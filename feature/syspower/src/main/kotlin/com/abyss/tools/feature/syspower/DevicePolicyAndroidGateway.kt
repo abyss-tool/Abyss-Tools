@@ -90,7 +90,7 @@ class AndroidDevicePolicyGateway(
 
                 DevicePolicyOp.WipeData -> manager.wipeData(0)
             }
-            PolicyOutcome.ok(describe(op).title + " 已生效")
+            PolicyOutcome.ok(DeviceAdminCatalog.describe(op).title + " 已生效")
         }.getOrElse { e ->
             PolicyOutcome.fail(humanize(e))
         }
