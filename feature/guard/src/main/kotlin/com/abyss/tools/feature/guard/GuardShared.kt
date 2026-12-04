@@ -85,10 +85,9 @@ internal fun GuardShizukuBanner(
     GuardInfoCard(
         title = if (running == null) "Shizuku 未运行" else "Shizuku 未授权",
         body = if (running == null) {
-            "护盾的处置动作（强制停止 / 卸载 / 清数据）经 Shizuku 以 adb shell " +
-                "上下文执行（免 Root）。请先启动 Shizuku（无线调试激活）。"
+            "处置动作经 Shizuku 的 adb shell 上下文执行（免 Root），请先启动 Shizuku"
         } else {
-            "Shizuku 已在运行，但深渊工具还没有获得授权 —— 授权一次，处置能力全开。"
+            "Shizuku 已在运行，但深渊工具还没获得授权"
         },
         tone = ChipTone.WARN,
     ) {

@@ -79,9 +79,7 @@ object GuardRisk {
         if (BIND_DEVICE_ADMIN in requestedPermissions || isDeviceAdmin) {
             signals += Signal("设备管理器（可锁屏 / 改密码 / 清数据）", W_DEVICE_ADMIN)
         }
-        if (SYSTEM_ALERT_WINDOW in requestedPermissions ||
-            SYSTEM_ALERT_WINDOW_ALIAS in requestedPermissions
-        ) {
+        if (SYSTEM_ALERT_WINDOW in requestedPermissions) {
             signals += Signal("悬浮窗（可全屏遮罩盖住系统界面）", W_OVERLAY)
         }
         if (REQUEST_INSTALL_PACKAGES in requestedPermissions) {

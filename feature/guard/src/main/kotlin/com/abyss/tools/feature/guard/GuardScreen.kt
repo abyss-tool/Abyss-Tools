@@ -151,7 +151,7 @@ fun GuardScreen(
                 if (!overlayGranted) {
                     GuardInfoCard(
                         title = "悬浮窗权限未授予",
-                        body = "拦截窗口（被病毒锁屏时唤出的应急面板）需要「显示在其他应用上层」权限，请先在系统设置里开启。",
+                        body = "拦截窗口需要「显示在其他应用上层」权限，请先在系统设置里开启",
                         tone = ChipTone.WARN,
                     ) {
                         OutlinedButton(onClick = {
@@ -167,7 +167,6 @@ fun GuardScreen(
         item {
             SectionHeader(
                 title = "自动防护",
-                subtitle = "前台守护常驻，监听快捷触发；病毒可强杀普通后台，护盾靠自保护回拉",
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
@@ -188,7 +187,6 @@ fun GuardScreen(
         item {
             SectionHeader(
                 title = "锁屏自救 · 快捷触发",
-                subtitle = "被病毒包裹、屏幕无法划动时，用音量键唤出拦截窗口",
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
@@ -224,8 +222,7 @@ fun GuardScreen(
                 Spacer(Modifier.size(8.dp))
                 GuardInfoCard(
                     title = "长按「音量 + 电源」组合键",
-                    body = "组合键捕获依赖无障碍服务（锁屏下电源键由系统优先处理），列入后续里程碑；" +
-                        "当前以「五击音量键」为可靠触发通道 —— 稳定、免无障碍、锁屏可用。",
+                    body = "电源键组合键由系统优先处理，暂未开放，当前以五击音量键为可靠通道",
                     tone = ChipTone.NEUTRAL,
                 )
             }
@@ -234,7 +231,6 @@ fun GuardScreen(
         item {
             SectionHeader(
                 title = "拦截窗口与处置",
-                subtitle = "触发后弹窗，由你决定「确定（立即处置）」还是「取消」",
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
@@ -283,7 +279,6 @@ fun GuardScreen(
         item {
             SectionHeader(
                 title = "巡检与一键处置",
-                subtitle = "本地高危权限画像快筛（默认只提示，防误杀）",
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
         }

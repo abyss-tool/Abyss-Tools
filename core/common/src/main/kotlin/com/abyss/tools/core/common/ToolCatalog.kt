@@ -265,11 +265,18 @@ object ToolCatalog {
         ToolDef(
             id = ID_ABYSS_GUARD,
             title = "深渊护盾",
-            summary = "锁机自救 + 应急处置：被病毒包裹、屏幕无法划动时，五击音量键唤出拦截窗，" +
-                "就地强制停止 / 卸载并清理病毒进程；带自动防护开关与前台自保护（扛强杀回拉）。",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
             iconKey = "shield",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(
+                    mode("自动防护", NONE, "本地巡检 + 开关，无需授权"),
+                    mode("锁屏自救", setOf(OV), "被病毒包裹时唤出拦截窗（需悬浮窗）"),
+                    mode("一键处置", setOf(SH), "强停 / 卸载并清理病毒进程"),
+                ),
+                guide = ToolGuide.SHIZUKU,
+            ),
         ),
 
         // ── 终端与脚本（v0.8.0 内置化：Shizuku Shell 真实执行）──────────

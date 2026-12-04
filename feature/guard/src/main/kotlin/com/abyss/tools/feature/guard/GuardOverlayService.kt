@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -110,8 +109,7 @@ class GuardOverlayService : Service() {
         card.addView(titleView("深渊护盾 · 应急拦截"))
         card.addView(
             bodyView(
-                "已由快捷触发唤出。选择要处置的应用（列出最近安装的第三方应用 —— " +
-                    "病毒通常刚被装进来）；点「取消」不做任何处置。",
+                "已由快捷触发唤出：选择要处置的应用，点「取消」不做处置",
             ),
         )
 
@@ -152,6 +150,7 @@ class GuardOverlayService : Service() {
     private fun loadCandidatesAsync() {
         scope.launch {
             val candidates = runCatching { loadCandidates() }.getOrDefault(emptyList())
+            currentCandidates = candidates.map { it.pkg }
             handler.post {
                 loading?.visibility = android.view.View.GONE
                 val rows = rowsContainer ?: return@post
