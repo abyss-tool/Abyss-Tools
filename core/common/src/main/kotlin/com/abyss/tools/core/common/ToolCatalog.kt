@@ -116,6 +116,9 @@ object ToolCatalog {
     const val ID_SYS_CONTROL = "system-control"
     const val ID_WIDGET_STUDIO = "widget-studio"
 
+    /** 深渊护盾（病毒拦截 / 锁机自救：音量键快捷触发 + 应急处置 + 自保护）。 */
+    const val ID_ABYSS_GUARD = "abyss-guard"
+
     /**
      * 仪表盘快捷工具单一数据源（FEAT-039 FR-007）：此前 `items(count = 4)`
      * 与 `listOf(...)` 双源，增删项必出 off-by-one；现在 count / key 全部
@@ -258,6 +261,15 @@ object ToolCatalog {
                 ),
                 guide = ToolGuide.DEVICE_ADMIN,
             ),
+        ),
+        ToolDef(
+            id = ID_ABYSS_GUARD,
+            title = "深渊护盾",
+            summary = "锁机自救 + 应急处置：被病毒包裹、屏幕无法划动时，五击音量键唤出拦截窗，" +
+                "就地强制停止 / 卸载并清理病毒进程；带自动防护开关与前台自保护（扛强杀回拉）。",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "shield",
         ),
 
         // ── 终端与脚本（v0.8.0 内置化：Shizuku Shell 真实执行）──────────
