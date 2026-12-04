@@ -39,7 +39,6 @@ import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
-import com.abyss.tools.core.shell.failureSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -104,7 +103,7 @@ fun GuardScreen(
                     }
                 },
                 onFailure = {
-                    feedback = "巡检失败：${it.failureSummary()}"
+                    feedback = "巡检失败：" + it.guardHumanMessage()
                     feedbackError = true
                 },
             )
@@ -119,7 +118,7 @@ fun GuardScreen(
                 feedbackError = !shell.isSuccess
                 feedbackDetail = (shell.stderr.ifBlank { shell.stdout }).trim().take(240).ifBlank { null }
             },
-            onFailure = { feedback = "强制停止失败：${it.failureSummary()}"; feedbackError = true },
+            onFailure = { feedback = "强制停止失败：" + it.guardHumanMessage(); feedbackError = true },
         )
     }
 
@@ -130,7 +129,7 @@ fun GuardScreen(
                 feedbackError = !shell.isSuccess
                 feedbackDetail = (shell.stderr.ifBlank { shell.stdout }).trim().take(240).ifBlank { null }
             },
-            onFailure = { feedback = "处置失败：${it.failureSummary()}"; feedbackError = true },
+            onFailure = { feedback = "处置失败：" + it.guardHumanMessage(); feedbackError = true },
         )
     }
 
@@ -379,6 +378,10 @@ private fun toneOf(level: GuardRisk.Level): ChipTone = when (level) {
     GuardRisk.Level.LOW -> ChipTone.INFO
     GuardRisk.Level.SAFE -> ChipTone.OK
 }
+
+/** Shizuku 通道抛出异常时的人话摘要（fold 的 onFailure 分支消费）。 */
+private fun Throwable.guardHumanMessage(): String =
+    message?.takeIf { it.isNotBlank() } ?: this::class.simpleName ?: "未知错误"
 
 /** 读取已装应用声明的权限全集 → 纯函数打分（读失败退化为 SAFE，绝不误报）。 */
 private fun assessInstalled(context: Context, pkg: String): GuardRisk.Assessment = runCatching {

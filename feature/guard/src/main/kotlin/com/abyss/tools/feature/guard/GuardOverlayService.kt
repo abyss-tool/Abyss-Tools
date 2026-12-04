@@ -171,7 +171,7 @@ class GuardOverlayService : Service() {
         val pm = packageManager
         val pkgs = pm.getInstalledPackages(0)
         return pkgs.asSequence()
-            .filter { (it.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0 }
+            .filter { ((it.applicationInfo?.flags ?: 0) and android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0 }
             .sortedByDescending { it.firstInstallTime }
             .take(5)
             .map { info ->
