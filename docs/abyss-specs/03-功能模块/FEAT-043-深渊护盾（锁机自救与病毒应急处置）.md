@@ -119,3 +119,4 @@ ToolDef(id = "abyss-guard", title = "深渊护盾", category = SYSTEM, status = 
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |
 | 0.1 | 2026-12-04 | 创建（v0.10.24）：`feature:guard` 内置模块立项并落地 —— 自动检查拦截开关 + 音量键快捷触发 + `TYPE_APPLICATION_OVERLAY` 应急拦截窗 + 两步处置（强停删进程 / 强制卸载清理残余）+ 开机重启自愈；`ToolCatalog` 矩阵 26 → 27 条（第四次计数对账），单测与文档同步。 |
+| 0.2 | 2026-12-04 | 自保护极限化（FR-011~FR-014）：新增自保护档位（标准 / 极限）+ 周期自愈任务（JobScheduler `setPersisted`）+ 闹钟兜底（`setInexactRepeating`）+ 多广播自愈（`BOOT_COMPLETED` / `LOCKED_BOOT_COMPLETED` / `MY_PACKAGE_REPLACED`）+ 跨进程守卫（`:shield` 进程）+ 销毁延迟回拉；新增 `GuardSelfProtectTest`；平台红线（`am force-stop` 后禁止自启）如实声明。 |

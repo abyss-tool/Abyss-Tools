@@ -99,6 +99,23 @@ class GuardSettings(context: Context) {
             prefs.edit().putBoolean(KEY_SELF_PROTECT, value).apply()
         }
 
+    private var _selfProtectLevel by mutableStateOf(
+        prefs.getString(KEY_SELF_PROTECT_LEVEL, GuardSelfProtect.LEVEL_STANDARD)
+            ?: GuardSelfProtect.LEVEL_STANDARD,
+    )
+
+    /**
+     * 自保护档位：[GuardSelfProtect.LEVEL_STANDARD] / [GuardSelfProtect.LEVEL_MAXIMUM]。
+     * 极限档叠加周期自愈 / 闹钟兜底 / 多广播 / 跨进程守卫（见 [GuardSelfProtect]）。
+     * 非法值一律收敛为标准档（fail-safe，绝不静默升档）。
+     */
+    var selfProtectLevel: String
+        get() = _selfProtectLevel
+        set(value) {
+            _selfProtectLevel = GuardSelfProtect.normalizeLevel(value)
+            prefs.edit().putString(KEY_SELF_PROTECT_LEVEL, _selfProtectLevel).apply()
+        }
+
     private var _whitelist by mutableStateOf(prefs.getStringSet(KEY_WHITELIST, emptySet()) ?: emptySet())
 
     /** 白名单（永不处置的包名；防误杀本人可信应用）。 */
@@ -146,6 +163,7 @@ class GuardSettings(context: Context) {
         private const val KEY_OVERLAY = "overlay_enabled"
         private const val KEY_DEFAULT_ACTION = "default_action"
         private const val KEY_SELF_PROTECT = "self_protect"
+        private const val KEY_SELF_PROTECT_LEVEL = "self_protect_level"
         private const val KEY_WHITELIST = "whitelist"
         private const val KEY_LAST_SCAN = "last_scan_at"
     }

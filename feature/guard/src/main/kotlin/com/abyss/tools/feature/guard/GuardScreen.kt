@@ -177,7 +177,14 @@ fun GuardScreen(
                     checked = settings.autoGuard,
                     onCheckedChange = { on ->
                         settings.autoGuard = on
-                        if (on) startGuardService(context) else stopGuardService(context)
+                        if (on) {
+                            startGuardService(context)
+                            GuardSentinel.arm(context)
+                        } else {
+                            GuardSentinel.disarm(context)
+                            context.stopService(Intent(context, GuardSentinelService::class.java))
+                            stopGuardService(context)
+                        }
                     },
                 )
             }
@@ -270,7 +277,54 @@ fun GuardScreen(
                     title = "自保护",
                     subtitle = "被强杀后自动回拉前台守护（让病毒杀不掉护盾）",
                     checked = settings.selfProtect,
-                    onCheckedChange = { settings.selfProtect = it },
+                    onCheckedChange = { on ->
+                        settings.selfProtect = on
+                        if (on) {
+                            GuardSentinel.arm(context)
+                            GuardSentinel.revive(context)
+                        } else {
+                            GuardSentinel.disarm(context)
+                            context.stopService(Intent(context, GuardSentinelService::class.java))
+                        }
+                    },
+                )
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    text = "自保护档位",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.size(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GuardSelectableChip(
+                        text = "标准",
+                        selected = settings.selfProtectLevel == GuardSelfProtect.LEVEL_STANDARD,
+                        onClick = {
+                            settings.selfProtectLevel = GuardSelfProtect.LEVEL_STANDARD
+                            GuardSentinel.arm(context)
+                            context.stopService(Intent(context, GuardSentinelService::class.java))
+                        },
+                    )
+                    GuardSelectableChip(
+                        text = "极限",
+                        selected = settings.selfProtectLevel == GuardSelfProtect.LEVEL_MAXIMUM,
+                        onClick = {
+                            settings.selfProtectLevel = GuardSelfProtect.LEVEL_MAXIMUM
+                            GuardSentinel.arm(context)
+                            GuardSentinel.revive(context)
+                        },
+                    )
+                }
+                Spacer(Modifier.size(6.dp))
+                GuardInfoCard(
+                    title = "极限档叠加的保活手段",
+                    body = "周期自愈 + 闹钟兜底 + 多广播自愈 + 跨进程守卫",
+                    tone = ChipTone.INFO,
+                )
+                GuardInfoCard(
+                    title = "自保护边界",
+                    body = "系统级强制停止后 Android 禁止自启，免 Root 无法突破",
+                    tone = ChipTone.WARN,
                 )
             }
         }

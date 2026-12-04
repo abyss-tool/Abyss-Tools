@@ -64,9 +64,19 @@ class GuardTriggerService : Service() {
         createChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
         registerVolumeChannels()
+        // 自保护：按档位幂等登记周期自愈 / 闹钟（关闭态则撤销登记）。
+        GuardSentinel.arm(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // 门禁：总开关已关时不得常驻（可能被跨进程守卫或系统误拉），自我停止。
+        if (!settings.autoGuard) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        // 极限档：确保跨进程守卫在线（不回拉自身，避免「服务拉自己」回调环）。
+        GuardSentinel.arm(this)
+        GuardSentinel.ensureSentinel(this)
         // START_STICKY：进程被系统回收后拉起（规格从 prefs 恢复）—— 自保护。
         return START_STICKY
     }
@@ -84,6 +94,8 @@ class GuardTriggerService : Service() {
     override fun onDestroy() {
         runCatching { contentResolver.unregisterContentObserver(volumeObserver) }
         runCatching { unregisterReceiver(volumeReceiver) }
+        // 自保护：被销毁（非用户关闭）时登记延迟回拉；用户关闭开关时 isEnabled 为假，不登记。
+        GuardSentinel.scheduleDelayedRevive(this)
         super.onDestroy()
     }
 
