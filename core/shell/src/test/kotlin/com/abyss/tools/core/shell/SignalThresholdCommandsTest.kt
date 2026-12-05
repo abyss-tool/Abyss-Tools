@@ -78,7 +78,7 @@ class SignalThresholdCommandsTest {
     }
 
     @Test
-    fun `回读坏值返回 null（缺括号 / 非数字 / 缺省 null / 元数不足）`() {
+    fun `回读坏值返回 null（缺括号、非数字、缺省 null、元数不足）`() {
         assertNull(SignalThresholdCommands.parseThresholds("null"))
         assertNull(SignalThresholdCommands.parseThresholds("-115,-105,-95,-85"))
         assertNull(SignalThresholdCommands.parseThresholds("[abc,def,ghi,jkl]"))
@@ -86,7 +86,7 @@ class SignalThresholdCommandsTest {
     }
 
     @Test
-    fun `0/1 解析与 SignalCommands 同纪律`() {
+    fun `0 与 1 解析与 SignalCommands 同纪律`() {
         assertEquals(true, SignalThresholdCommands.parseFlag("1"))
         assertEquals(false, SignalThresholdCommands.parseFlag("0"))
         assertNull(SignalThresholdCommands.parseFlag("null"))
