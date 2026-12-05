@@ -2,7 +2,7 @@
 # 工具链矩阵与 Android-Guru-Agent（Ultra-Guru/Android-Guru-Agent）已验证矩阵完全对齐：
 # vendored backdrop（Kyant0/AndroidLiquidGlass 上游 1.0.0 血统 + 热修）在该矩阵下
 # 经 GitHub Actions 全链路编译验证，本仓直接复用，避免重新踩版本组合坑。
-kotlin = "2.3.21"
+kotlin = "2.4.21"
 agp = "8.13.2"
 # Compose BOM 2026.02.00（Compose 1.10.3 / material3 1.4.0）：vendored backdrop
 # 的 GraphicsLayer / RenderEffect / Modifier.Node / RuntimeShader 桥接 API 需求
