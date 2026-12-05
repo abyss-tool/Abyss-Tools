@@ -64,6 +64,7 @@ import com.abyss.tools.feature.dashboard.ShizukuUi
 import com.abyss.tools.feature.disguise.BatterySpoofScreen
 import com.abyss.tools.feature.disguise.LocationSpoofScreen
 import com.abyss.tools.feature.disguise.ModelSpoofScreen
+import com.abyss.tools.feature.disguise.ProviderProbeScreen
 import com.abyss.tools.feature.disguise.SignalSpoofScreen
 import com.abyss.tools.feature.guard.GuardScreen
 import com.abyss.tools.feature.island.IslandScreen
@@ -737,6 +738,12 @@ fun AbyssRoot(
                                     settings = registry.guardSettings,
                                     onRequestShizukuPermission = onRequestShizukuPermission,
                                     onOpenShizuku = onOpenShizuku,
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── SHL-008（v0.11.14）：Provider 能力探测（只读诊断）──
+                                ToolCatalog.ID_PROVIDER_PROBE -> ProviderProbeScreen(
+                                    shizukuStatus = shizukuStatus,
                                     onBack = { backStack.pop() },
                                 )
 
