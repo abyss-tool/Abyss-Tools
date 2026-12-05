@@ -46,7 +46,11 @@ object ChannelPolicy {
         if (!REPO_PATTERN.matches(entry.repo)) {
             return "仓库不归属 $ORG 插件矩阵：${entry.repo}"
         }
-        if (!entry.repo.endsWith(entry.id)) {
+        // PLG-004 FR-001：末段「等于」id，而非「以 id 结尾」——
+        // endsWith 会让 id=app-manager 命中 abyss-plugin-old-app-manager，
+        // 把既有 id 挂到别的仓库上（同组织内的身份冒用）。
+        val repoSegment = entry.repo.substringAfterLast('/')
+        if (repoSegment != entry.id) {
             return "仓库末段与插件 id 不符：${entry.repo} vs ${entry.id}"
         }
         entry.patchChannel?.let { channel ->
@@ -54,9 +58,8 @@ object ChannelPolicy {
                 return "补丁通道形态非法：$channel"
             }
             // 补丁通道 URL 形态：https://raw.githubusercontent.com/abyss-tool/abyss-plugin-<id>/main/...
-            // repo 末段 = pluginId，因此必须包含 "/abyss-tool/<repo末段>/"
-            val pluginRepoSegment = entry.repo.substringAfterLast('/')
-            if (!channel.contains("/$ORG/$pluginRepoSegment/")) {
+            // repo 末段已逐字等于 pluginId，因此必须包含 "/abyss-tool/<id>/"
+            if (!channel.contains("/$ORG/$repoSegment/")) {
                 return "补丁通道不属于该插件仓库：$channel"
             }
         }

@@ -138,8 +138,10 @@ def check_plugin_index_fixture() -> None:
         repo = p.get("repo", "")
         if not REPO.match(repo):
             fail(f"{where}: repo 形态非法 → {repo!r}")
-        elif not repo.endswith(pid):
-            fail(f"{where}: repo 末段应等于插件 id")
+        elif repo.rsplit("/", 1)[-1] != pid:
+            # 末段逐字相等（PLG-004 FR-001）：endswith 会让 id 成为他仓末段的
+            # 子串（id=app-manager 命中 abyss-plugin-old-app-manager）。
+            fail(f"{where}: repo 末段应等于插件 id → {repo.rsplit('/', 1)[-1]!r} vs {pid!r}")
         check_version(p.get("version"), where)
         check_version(p.get("minApp"), where)
         channel = p.get("patchChannel", "")
