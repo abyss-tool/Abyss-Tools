@@ -26,12 +26,33 @@ enum class ThresholdDirection {
 }
 
 /**
+ * 触发类型的事件投递方式 —— Android 8.0（API 26）隐式广播限制下的注册义务划分
+ * （依据官方「隐式广播例外情况」清单）。
+ *
+ * 以 targetSdk ≥ 26 为目标的应用，**清单静态注册只能收到豁免广播**；其余隐式广播
+ * 必须由进程存活时 `Context.registerReceiver` 动态注册才收得到（清单里声明不报错，
+ * 但永不投递）。把义务写进契约，规格、接收器、单测共用同一事实源。
+ */
+enum class TriggerDelivery {
+
+    /** 系统豁免广播：清单静态注册即可，应用进程未启动也能收到（开机、卸载）。 */
+    MANIFEST_EXEMPT,
+
+    /**
+     * 非豁免隐式广播：清单静态注册在 targetSdk ≥ 26 恒不投递，必须进程内动态注册。
+     * 代价是只在应用进程存活期间有效 —— 本版不引入常驻前台服务换取该覆盖（诚实边界）。
+     */
+    CONTEXT_REGISTERED,
+}
+
+/**
  * 触发器类型（序列化按枚举名，白名单之外的值在反序列化即被拒）。
  *
  * @property label UI 徽章文案
  * @property requiredPermission 静态注册所需权限（null = 免权限，manifest 声明即可 —— FR-002）
  * @property thresholdDirection 支持电量阈值的类型给出比较方向（null = 不支持该字段）
  * @property packageScoped 支持包名过滤的类型为 true（安装 / 卸载类）
+ * @property delivery 事件投递方式（清单豁免 / 进程内动态注册 —— FR-006）
  */
 @Serializable
 enum class TriggerType(
@@ -39,27 +60,44 @@ enum class TriggerType(
     val requiredPermission: String? = null,
     val thresholdDirection: ThresholdDirection? = null,
     val packageScoped: Boolean = false,
+    val delivery: TriggerDelivery,
 ) {
     /** 开机完成（复用 BootReceiver，FR-005）。 */
-    BOOT("开机启动"),
+    BOOT("开机启动", delivery = TriggerDelivery.MANIFEST_EXEMPT),
 
-    /** 接通外部电源（包含 USB / 无线充电）。 */
-    POWER_CONNECTED("接通充电", thresholdDirection = ThresholdDirection.AT_LEAST),
+    /** 接通外部电源（包含 USB / 无线充电）—— 非豁免，须动态注册。 */
+    POWER_CONNECTED(
+        "接通充电",
+        thresholdDirection = ThresholdDirection.AT_LEAST,
+        delivery = TriggerDelivery.CONTEXT_REGISTERED,
+    ),
 
-    /** 断开外部电源。 */
-    POWER_DISCONNECTED("断开充电"),
+    /** 断开外部电源 —— 非豁免，须动态注册。 */
+    POWER_DISCONNECTED("断开充电", delivery = TriggerDelivery.CONTEXT_REGISTERED),
 
-    /** 系统低电量广播（可叠加阈值收紧）。 */
-    BATTERY_LOW("电量偏低", thresholdDirection = ThresholdDirection.AT_MOST),
+    /** 系统低电量广播（可叠加阈值收紧）—— 非豁免，须动态注册。 */
+    BATTERY_LOW(
+        "电量偏低",
+        thresholdDirection = ThresholdDirection.AT_MOST,
+        delivery = TriggerDelivery.CONTEXT_REGISTERED,
+    ),
 
-    /** 电量恢复正常广播。 */
-    BATTERY_OKAY("电量恢复", thresholdDirection = ThresholdDirection.AT_LEAST),
+    /** 电量恢复正常广播 —— 非豁免，须动态注册。 */
+    BATTERY_OKAY(
+        "电量恢复",
+        thresholdDirection = ThresholdDirection.AT_LEAST,
+        delivery = TriggerDelivery.CONTEXT_REGISTERED,
+    ),
 
-    /** 应用安装 / 升级完成。 */
-    PACKAGE_ADDED("应用安装", packageScoped = true),
+    /** 应用安装 / 升级完成 —— 非豁免，须动态注册。 */
+    PACKAGE_ADDED("应用安装", packageScoped = true, delivery = TriggerDelivery.CONTEXT_REGISTERED),
 
-    /** 应用卸载完成。 */
-    PACKAGE_REMOVED("应用卸载", packageScoped = true),
+    /**
+     * 应用卸载完成 —— 走系统豁免的 `ACTION_PACKAGE_FULLY_REMOVED`，可清单静态注册。
+     * `ACTION_PACKAGE_REMOVED` 属非豁免广播（清单恒不投递），本版不再使用它，
+     * 以免与豁免广播重复触发。
+     */
+    PACKAGE_REMOVED("应用卸载", packageScoped = true, delivery = TriggerDelivery.MANIFEST_EXEMPT),
 }
 
 /**
@@ -83,6 +121,70 @@ data class TriggerEvent(
     /** 事件相关的包名（仅安装 / 卸载类才有）。 */
     val packageName: String? = null,
 )
+
+/**
+ * 系统广播 action ↔ 触发类型的唯一映射（纯 JVM，零 Android 依赖 —— 可单测）。
+ *
+ * 有意使用字面量而非 `Intent.ACTION_*`：本文件是零 Android 依赖的判定内核，单测
+ * 可不依赖 android.jar 直接校验映射。字面量取值与对应 `Intent.ACTION_*` 常量逐一
+ * 相同（模块清单同名注释并列，便于人工对账）。
+ */
+object TriggerActions {
+
+    const val BOOT_COMPLETED = "android.intent.action.BOOT_COMPLETED"
+    const val POWER_CONNECTED = "android.intent.action.ACTION_POWER_CONNECTED"
+    const val POWER_DISCONNECTED = "android.intent.action.ACTION_POWER_DISCONNECTED"
+    const val BATTERY_LOW = "android.intent.action.BATTERY_LOW"
+    const val BATTERY_OKAY = "android.intent.action.BATTERY_OKAY"
+    const val PACKAGE_ADDED = "android.intent.action.PACKAGE_ADDED"
+
+    /** 卸载：清单静态注册用（系统豁免广播 `Intent.ACTION_PACKAGE_FULLY_REMOVED`）。 */
+    const val PACKAGE_FULLY_REMOVED = "android.intent.action.PACKAGE_FULLY_REMOVED"
+
+    /** 触发类型 → 承载它的系统广播 action。 */
+    fun actionFor(type: TriggerType): String = when (type) {
+        TriggerType.BOOT -> BOOT_COMPLETED
+        TriggerType.POWER_CONNECTED -> POWER_CONNECTED
+        TriggerType.POWER_DISCONNECTED -> POWER_DISCONNECTED
+        TriggerType.BATTERY_LOW -> BATTERY_LOW
+        TriggerType.BATTERY_OKAY -> BATTERY_OKAY
+        TriggerType.PACKAGE_ADDED -> PACKAGE_ADDED
+        TriggerType.PACKAGE_REMOVED -> PACKAGE_FULLY_REMOVED
+    }
+
+    /**
+     * 必须由进程动态注册的动作集 —— 由各类型的 [TriggerDelivery.CONTEXT_REGISTERED]
+     * 义务派生，杜绝「契约说动态注册、接收器却漏列」的两处失同步。
+     */
+    val dynamicActions: List<String> =
+        TriggerType.entries
+            .filter { it.delivery == TriggerDelivery.CONTEXT_REGISTERED }
+            .map { actionFor(it) }
+
+    /**
+     * 广播 → [TriggerEvent]（未知 / 空 action → null，绝不臆造事件）。
+     *
+     * 字段按类型适用范围裁剪：只有支持阈值的类型带电量、只有包名作用域的类型带
+     * 包名，避免把不相干字段塞进事件混淆判定。
+     */
+    fun toEvent(action: String?, dataPackage: String?, batteryPercent: Int?): TriggerEvent? {
+        val type = when (action) {
+            BOOT_COMPLETED -> TriggerType.BOOT
+            POWER_CONNECTED -> TriggerType.POWER_CONNECTED
+            POWER_DISCONNECTED -> TriggerType.POWER_DISCONNECTED
+            BATTERY_LOW -> TriggerType.BATTERY_LOW
+            BATTERY_OKAY -> TriggerType.BATTERY_OKAY
+            PACKAGE_ADDED -> TriggerType.PACKAGE_ADDED
+            PACKAGE_FULLY_REMOVED -> TriggerType.PACKAGE_REMOVED
+            else -> return null
+        }
+        return TriggerEvent(
+            type = type,
+            batteryPercent = if (type.thresholdDirection != null) batteryPercent else null,
+            packageName = if (type.packageScoped) dataPackage?.takeIf { it.isNotBlank() } else null,
+        )
+    }
+}
 
 /**
  * 触发器登记表：集中声明各类型的权限与降级行为（FR-001 / FR-002）。

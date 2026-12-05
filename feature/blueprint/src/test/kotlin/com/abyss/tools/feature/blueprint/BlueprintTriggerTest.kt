@@ -204,6 +204,56 @@ class BlueprintTriggerTest {
         assertNull(manifest.schedule)
     }
 
+    // ── TriggerActions（动作映射 / 投递义务一致性）────────────────────
+
+    @Test
+    fun `动态动作集与投递义务完全一致`() {
+        val expected = TriggerType.entries
+            .filter { it.delivery == TriggerDelivery.CONTEXT_REGISTERED }
+            .map { TriggerActions.actionFor(it) }
+        assertEquals(expected, TriggerActions.dynamicActions)
+        assertEquals(5, TriggerActions.dynamicActions.size)
+    }
+
+    @Test
+    fun `清单豁免动作不出现在动态集合`() {
+        assertFalse(TriggerActions.dynamicActions.contains(TriggerActions.BOOT_COMPLETED))
+        assertFalse(TriggerActions.dynamicActions.contains(TriggerActions.PACKAGE_FULLY_REMOVED))
+        assertEquals(TriggerDelivery.MANIFEST_EXEMPT, TriggerType.BOOT.delivery)
+        assertEquals(TriggerDelivery.MANIFEST_EXEMPT, TriggerType.PACKAGE_REMOVED.delivery)
+        assertEquals(TriggerDelivery.CONTEXT_REGISTERED, TriggerType.POWER_CONNECTED.delivery)
+        assertEquals(TriggerDelivery.CONTEXT_REGISTERED, TriggerType.PACKAGE_ADDED.delivery)
+    }
+
+    @Test
+    fun `卸载走豁免广播并映射为卸载事件`() {
+        val event = TriggerActions.toEvent(TriggerActions.PACKAGE_FULLY_REMOVED, "com.example.app", null)
+        assertEquals(TriggerType.PACKAGE_REMOVED, event?.type)
+        assertEquals("com.example.app", event?.packageName)
+        assertNull(event?.batteryPercent)
+    }
+
+    @Test
+    fun `安装与充电映射带对应字段`() {
+        val installed = TriggerActions.toEvent(TriggerActions.PACKAGE_ADDED, "com.example.app", 55)
+        assertEquals(TriggerType.PACKAGE_ADDED, installed?.type)
+        assertEquals("com.example.app", installed?.packageName)
+        // 安装类不支持电量阈值 → 事件不携带电量，避免不相干字段混入判定
+        assertNull(installed?.batteryPercent)
+
+        val charging = TriggerActions.toEvent(TriggerActions.POWER_CONNECTED, null, 88)
+        assertEquals(TriggerType.POWER_CONNECTED, charging?.type)
+        assertEquals(88, charging?.batteryPercent)
+        assertNull(charging?.packageName)
+    }
+
+    @Test
+    fun `未知动作与空动作不产生事件`() {
+        assertNull(TriggerActions.toEvent("android.intent.action.SOMETHING_ELSE", null, 50))
+        assertNull(TriggerActions.toEvent("android.intent.action.PACKAGE_REMOVED", "com.example.app", null))
+        assertNull(TriggerActions.toEvent(null, null, 50))
+    }
+
     // ── 断言助手 ──────────────────────────────────────────────────────
 
     private fun parseError(raw: String): String {
