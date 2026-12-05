@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.shell.ProviderCapability
+import com.abyss.tools.core.shell.ProviderId
 import com.abyss.tools.core.shell.ProviderRegistry
 import com.abyss.tools.core.shell.ShizukuVariant
 import com.abyss.tools.core.shell.SignalThresholdCommands
@@ -70,9 +71,9 @@ internal fun ThresholdBoostCard(
     // 否则说明走 BOOT_COMPLETED 开机链 —— 两条腿同一决策内核，诚实标注）。
     val followStartupGuide = if (
         (shizukuStatus as? ShizukuStatus.Running)?.installedVariants
-            ?.any { it.providerId == com.abyss.tools.core.shell.ProviderId.STELLAR } == true &&
+            ?.any { it.providerId == ProviderId.STELLAR } == true &&
         ProviderRegistry.supports(
-            com.abyss.tools.core.shell.ProviderId.STELLAR,
+            ProviderId.STELLAR,
             ProviderCapability.FOLLOW_STARTUP,
         )
     ) {

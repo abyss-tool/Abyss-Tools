@@ -318,6 +318,12 @@ object SignalThresholdPolicy {
     fun validateThresholds(values: List<Int>): Boolean =
         values.size == 4 && values.zipWithNext().all { (a, b) -> a < b } &&
             values.all { it in -140..-44 }
+
+    /**
+     * 是否允许 persistent=true 形态（Android 16 前唯一合法形态；
+     * 36+ 一律 false —— 安全补丁后 phone 进程异步崩，无从恢复）。
+     */
+    fun allowPersistentTrue(sdkInt: Int): Boolean = sdkInt < FORCE_PERSISTENT_FALSE_API
 }
 
 /** L1 阈值覆盖的指令编排（纯 Kotlin，零 Android 依赖 —— 可单测）。 */
