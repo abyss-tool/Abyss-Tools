@@ -28,6 +28,11 @@ import kotlin.math.sign
  *     —— 光带被甩向运动**反方向**，拉伸越大偏移与展宽越大；
  *  5. 返回**预乘 alpha**（Compose 合成器要求）。
  *
+ * 边缘光总闸（v0.11.12 · FEAT-042 FR-006）：调用方传入 `glow`（取自
+ * `LocalGlassEdgeGlow`）。0 → 本修饰符直接返回空 `Modifier`，连 draw 节点
+ * 都不建（关闭后静止零 invalidate）；(0,1] → 两档输出 alpha 同比缩放。
+ * 设置页「边缘渐变光」关掉时，栏顶 1px rim 与本层流光必须一起消失。
+ *
  * 双模式（FEAT-033）：[AbyssRimMode.FLOW] 为现状（速度驱动流光，参数
  * 逐字冻结）；[AbyssRimMode.CLEAR] 为清透玻璃档 —— 光带冻结中心、rim
  * 增益 1.45、四角镜面点光、相对侧（右下）轻暗边，**静止与运动下高光
