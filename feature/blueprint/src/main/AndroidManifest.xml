@@ -2,11 +2,13 @@
 <!--
   任务蓝图 / 自动化编排 —— 模块 manifest。
 
-  只声明两个 receiver，不声明前台服务：
+  声明三个 receiver，不声明前台服务：
    - ScheduleAlarmReceiver：AlarmManager 精确闹钟到期 → goAsync + 协程执行
      蓝图 → 重排下一次 → finish()。常规命令链在 goAsync 窗口内完成；
    - BootReceiver：RECEIVE_BOOT_COMPLETED → 重排所有带 schedule 的蓝图
-     （闹钟不随重启存活，纯 Context 操作，无 Compose 状态）。
+     （闹钟不随重启存活），并执行带 BOOT 触发器的蓝图（N-BP-002，FR-005）；
+   - TriggerReceiver：N-BP-002 事件触发（接通/断开充电、电量低/恢复、安装/卸载）
+     → goAsync + 协程执行命中的事件蓝图。
 
   权限说明：
    - RECEIVE_BOOT_COMPLETED：BootReceiver 必需，在本库 manifest 声明，
@@ -31,6 +33,27 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- N-BP-002 事件触发接收器（免权限类型，只收系统广播）。
+             两个 filter 拆分是必需的：带 <data scheme="package"> 的 filter 只
+             匹配带数据 URI 的意图（安装 / 卸载广播），不带 data 的意图（充电 /
+             电量广播）必须落在无 data 的 filter 上，否则永不触发。 -->
+        <receiver
+            android:name="com.abyss.tools.feature.blueprint.TriggerReceiver"
+            android:enabled="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.ACTION_POWER_CONNECTED" />
+                <action android:name="android.intent.action.ACTION_POWER_DISCONNECTED" />
+                <action android:name="android.intent.action.BATTERY_LOW" />
+                <action android:name="android.intent.action.BATTERY_OKAY" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_ADDED" />
+                <action android:name="android.intent.action.PACKAGE_REMOVED" />
+                <data android:scheme="package" />
             </intent-filter>
         </receiver>
 
