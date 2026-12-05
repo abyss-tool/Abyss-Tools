@@ -6,11 +6,13 @@ package com.abyss.tools.core.common
  * 与 tools/validate_manifests.py 同源校验 —— 升版只改这里 + 打 tag。
  */
 object AppInfo {
-    const val VERSION_NAME: String = "0.11.1"
-    const val VERSION_CODE: Int = 75
+    const val VERSION_NAME: String = "0.11.5"
+    const val VERSION_CODE: Int = 79
     const val CHANNEL: String = "stable"
     const val BUILD_TYPE: String = "release"
-    const val MIN_SDK: Int = 28
+    // SDK 档位与 app/build.gradle.kts 的 minSdk/targetSdk 同值（CORE-002 FR-005
+    // 门禁校验）：曾出现 MIN_SDK=28 而 gradle minSdk=26 的漂移。改档位须整组联动。
+    const val MIN_SDK: Int = 26
     const val TARGET_SDK: Int = 28
 
     val version: SemVer
