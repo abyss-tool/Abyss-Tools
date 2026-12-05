@@ -575,6 +575,23 @@ class ChannelPolicyTest {
                 entry(repo = "abyss-tool/abyss-plugin-backup"),
             ) != null,
         )
+        // PLG-004 FR-001：末段必须「逐字等于」id —— 旧实现用 endsWith，
+        // id=app-manager 会命中 abyss-plugin-old-app-manager（同组织内冒用 id）
+        assertTrue(
+            ChannelPolicy.validateEntry(
+                entry(id = "app-manager", repo = "abyss-tool/abyss-plugin-old-app-manager"),
+            ) != null,
+        )
+    }
+
+    @Test
+    fun `末段与 id 逐字相等时放行`() {
+        assertEquals(
+            null,
+            ChannelPolicy.validateEntry(
+                entry(id = "abyss-plugin-island", repo = "abyss-tool/abyss-plugin-island", patchChannel = null),
+            ),
+        )
     }
 
     @Test
