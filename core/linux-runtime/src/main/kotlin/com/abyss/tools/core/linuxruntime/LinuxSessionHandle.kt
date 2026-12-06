@@ -7,6 +7,7 @@ import com.abyss.plugin.linux.runtime.ILinuxSession
 import com.abyss.plugin.linux.runtime.IOutputSink
 import com.abyss.plugin.linux.runtime.SessionGrantData
 import com.abyss.tools.core.plugin.LinuxRuntimeRemedy
+import com.abyss.tools.core.plugin.LinuxSessionRegistry
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
