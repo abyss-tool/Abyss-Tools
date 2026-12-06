@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Animatable
@@ -56,6 +58,7 @@ import com.abyss.tools.core.designsystem.component.GatedToolCard
 import com.abyss.tools.core.designsystem.component.HelpIconButton
 import com.abyss.tools.core.designsystem.component.InteractiveStatusChip
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
+import com.abyss.tools.core.designsystem.component.MonoSkeleton
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.PermissionCenterCard
 import com.abyss.tools.core.designsystem.component.PrivilegeHeroCard
@@ -63,6 +66,7 @@ import com.abyss.tools.core.designsystem.component.TierBadge
 import com.abyss.tools.core.designsystem.component.TierExplanationDialog
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
+import com.abyss.tools.core.designsystem.theme.AbyssDisplayNum
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
 import com.abyss.tools.core.plugin.PluginIndex
 import com.abyss.tools.core.plugin.PluginRepository
@@ -136,7 +140,9 @@ fun DashboardScreen(
     var showTierDialog by remember { mutableStateOf(false) }
 
     // FEAT-039 FR-007：快捷工具单一数据源 —— count / key 全部由列表推导。
+    // ARC-012 §7.4：行内两列（2×2 网格），行数 = ceil(size / 2)。
     val quickTools = remember { ToolCatalog.QUICK_TOOL_IDS.mapNotNull(ToolCatalog::byId) }
+    val quickRows = remember(quickTools) { quickTools.chunked(2) }
 
     // ── 插件索引（仪表盘只取统计）────────────────────────────────────
     var indexState by remember { mutableStateOf<UiState<PluginIndex>>(UiState.Loading) }
@@ -229,6 +235,10 @@ fun DashboardScreen(
                             PrivilegeHeroCard(
                                 snapshot = snapshot,
                                 onExplain = { showTierDialog = true },
+                                // ARC-012 D-2：Hero 主按钮统一走 onOpenCapability
+                                // → CapabilityGuideIntents.open()（SHL-009 生效态
+                                // 断言：onResume 重探 = verify，引导仍在 = rollback）
+                                onOpenCapability = onOpenCapability,
                             )
                             // U3（M3E 改版 §6.1）：生效态概览行 —— 四态计数紧跟档位卡；
                             // 空态（全 0）不渲染，避免首次启动多一行无信息卡。
@@ -268,12 +278,12 @@ fun DashboardScreen(
                 }
             }
 
-            // ── 统计卡 ────────────────────────────────────────────────
+            // ── 统计卡（ARC-012 D-5 / §7.3）─────────────────────────────
             item {
                 Box(Modifier.fillMaxWidth().entranceStagger(2)) {
                     StatsRow(
                         indexState = indexState,
-                        installedPluginCount = installedPluginCount,
+                        updateUi = updateUi,
                     )
                 }
             }
@@ -289,24 +299,34 @@ fun DashboardScreen(
                 }
             }
 
-            // ── 快捷工具 ──────────────────────────────────────────────
+            // ── 快捷工具（ARC-012 §7.4：2×2 网格）─────────────────────
             item {
                 Box(Modifier.fillMaxWidth().entranceStagger(4)) {
                     SectionHeader(title = "快捷工具")
                 }
             }
+            // §7.4：行内两列、间距 12dp；卡片数量仍由 QUICK_TOOL_IDS
+            // 单一数据源推导（FEAT-039 FR-007），奇数尾行不补空卡。
             items(
-                count = quickTools.size,
-                key = { index -> "quick-${quickTools[index].id}" },
-            ) { index ->
-                val tool = quickTools[index]
-                Box(Modifier.fillMaxWidth().entranceStagger(5 + index)) {
-                    // 锁定 / 解锁由同一份快照裁决；点击统一交给 onOpenTool（AbyssRoot 裁决）
-                    GatedToolCard(
-                        tool = tool,
-                        snapshot = snapshot,
-                        onOpen = { onOpenTool(tool.id) },
-                    )
+                count = quickRows.size,
+                key = { row -> "quick-row-" + quickRows[row].joinToString("-") { it.id } },
+            ) { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    quickRows[row].forEachIndexed { col, tool ->
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .entranceStagger(5 + row * 2 + col),
+                        ) {
+                            // 锁定 / 解锁由同一份快照裁决；点击统一交给
+                            // onOpenTool（AbyssRoot 裁决：门禁说明页 / 真实页）
+                            GatedToolCard(
+                                tool = tool,
+                                snapshot = snapshot,
+                                onOpen = { onOpenTool(tool.id) },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -339,69 +359,117 @@ fun DashboardScreen(
     }
 }
 
+/**
+ * ARC-012 §7.3 · 数据卡取值四态：数字 / 骨架 / 「—」不适用 / 不可用。
+ *
+ * D-5 裁决：「—」仅表示「该项不适用」；加载中一律骨架（禁缓存值 /
+ * 禁假数字，NB-19 纪律不变）；拉取失败诚实显示「不可用」。
+ */
+private sealed interface StatValue {
+    data class Known(val value: Int) : StatValue
+    data object Skeleton : StatValue
+    data object NotApplicable : StatValue
+    data object Unavailable : StatValue
+}
+
 @Composable
-private fun StatsRow(indexState: UiState<PluginIndex>, installedPluginCount: Int) {
-    // NB-19（UiState 三态纪律 ARC-007 FR-001）：Loading / Error 禁止展示
-    // 编造数字 —— 此前 `?: 3` 在索引拉取失败时永久展示假统计。
-    val pluginCount: Int? = (indexState as? UiState.Data)?.value?.plugins?.size
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+private fun StatsRow(indexState: UiState<PluginIndex>, updateUi: UpdateUi) {
+    // ARC-012 D-5 / §7.3：三卡绑定 builtInCount / 插件索引 / UpdateChecker
+    // 待更新数 —— 数值禁止写死，全部实时统计（FEAT-001 FR-001 单一事实源）。
+    val pluginStat: StatValue = when (indexState) {
+        is UiState.Data -> StatValue.Known(indexState.value.plugins.size)
+        is UiState.Loading -> StatValue.Skeleton
+        is UiState.Error -> StatValue.Unavailable
+    }
+    val updateStat: StatValue = when (updateUi) {
+        is UpdateUi.Available -> StatValue.Known(1)
+        UpdateUi.UpToDate -> StatValue.Known(0)
+        UpdateUi.Checking -> StatValue.Skeleton
+        // 未检查时待更新数不适用 →「—」（D-5：「—」仅此一处语义）
+        UpdateUi.Idle -> StatValue.NotApplicable
+        is UpdateUi.Failed -> StatValue.Unavailable
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         StatCard(
-            value = ToolCatalog.builtInCount,
-            label = "主壳内置工具",
+            value = StatValue.Known(ToolCatalog.builtInCount),
+            label = "内置功能",
             modifier = Modifier.weight(1f),
         )
         StatCard(
-            value = pluginCount,
-            label = "引擎级插件",
+            value = pluginStat,
+            label = "引擎插件",
             modifier = Modifier.weight(1f),
         )
         StatCard(
-            value = installedPluginCount,
-            label = "本机已装插件",
+            value = updateStat,
+            label = "待更新",
             modifier = Modifier.weight(1f),
         )
     }
 }
 
 /**
- * 单张统计卡：数值从 0 滚动到目标值（v0.7.6）—— 与卡片错峰入场同步的
- * 仪式感。系统移除动画时直接显示终值；目标值变化时从当前值续动
- * （插件安装 / 索引刷新不跳变）。value == null（Loading / Error）时
- * 如实显示「—」，不缩回去造数字（NB-19）。
+ * 单张统计卡（ARC-012 §7.3）：40sp 等宽大数字（AbyssDisplayNum）+
+ * 11sp 说明；背景 surfaceContainerLow（Mono 档 #161616，比卡片更暗、
+ * 降低存在感）。已知值沿用 0→目标值滚动动画（v0.7.6 仪式感），目标值
+ * 变化时从当前值续动；reduced motion 直切。
  */
 @Composable
-private fun StatCard(value: Int?, label: String, modifier: Modifier = Modifier) {
+private fun StatCard(value: StatValue, label: String, modifier: Modifier = Modifier) {
     val reducedMotion = rememberReducedMotion()
-    val target = value ?: 0
-    val count = remember { Animatable(if (reducedMotion) target.toFloat() else 0f) }
-    LaunchedEffect(value) {
-        if (reducedMotion) {
-            count.snapTo(target.toFloat())
-        } else {
-            count.animateTo(
-                targetValue = target.toFloat(),
-                animationSpec = tween(durationMillis = 900, delayMillis = 220, easing = FastOutSlowInEasing),
-            )
-        }
-    }
     Column(
         modifier = modifier
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(vertical = 14.dp, horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = if (value == null) "—" else "${count.value.roundToInt()}",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-        )
+        when (value) {
+            is StatValue.Known -> {
+                val target = value.value
+                val count = remember { Animatable(if (reducedMotion) target.toFloat() else 0f) }
+                LaunchedEffect(target) {
+                    if (reducedMotion) {
+                        count.snapTo(target.toFloat())
+                    } else {
+                        count.animateTo(
+                            targetValue = target.toFloat(),
+                            animationSpec = tween(durationMillis = 900, delayMillis = 220, easing = FastOutSlowInEasing),
+                        )
+                    }
+                }
+                Text(
+                    text = "${count.value.roundToInt()}",
+                    style = AbyssDisplayNum,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+            // ARC-007 / D-5：加载中一律骨架，禁止显示缓存数值或「—」
+            StatValue.Skeleton -> MonoSkeleton(
+                modifier = Modifier
+                    .width(36.dp)
+                    .height(40.dp),
+            )
+            // D-5：「—」仅表示「不适用」（装饰层明度，不承载信息）
+            StatValue.NotApplicable -> Text(
+                text = "—",
+                style = AbyssDisplayNum,
+                color = MaterialTheme.colorScheme.outline,
+            )
+            StatValue.Unavailable -> Text(
+                text = "不可用",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
         Spacer(Modifier.size(2.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
         )
     }
 }
