@@ -1,7 +1,9 @@
 package com.abyss.tools.feature.plugins
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,8 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -45,8 +49,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.entranceStagger
@@ -67,6 +74,7 @@ import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
+import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.plugin.PermissionAudit
 import com.abyss.tools.core.plugin.PermissionGroup
 import com.abyss.tools.core.plugin.PluginChannelClient
@@ -222,6 +230,25 @@ fun PluginHubScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            // ARC-013 §4.5：页头通道健康徽章 —— UiState 三态派生（Loading 骨架 /
+            // Error 人话 / Data 计数），加载中不显示上次缓存数字（ARC-007）。
+            Spacer(Modifier.weight(1f))
+            when (val s = indexState) {
+                is UiState.Loading -> CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                )
+                is UiState.Error -> Text(
+                    text = "拉取失败",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                is UiState.Data -> Text(
+                    text = "${s.value.plugins.size} 个插件",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
 
         when (val state = indexState) {
@@ -259,6 +286,12 @@ fun PluginHubScreen(
                         //    下载 + sha256 强校验 + 系统安装器。置顶于镜像区
                         //    之前（用户指定「插件页面置顶」）。────────────────
                         if (agentRelease != null) {
+                            // ARC-013 §4.3：分区标题先行（四级分区各有标题节奏）
+                            item(key = "agent-pinned-header") {
+                                Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+                                    SectionHeader(title = "置顶 · 深渊agent")
+                                }
+                            }
                             item(key = "agent-pinned") {
                                 Box(Modifier.fillMaxWidth().entranceStagger(0)) {
                                     AgentPinnedCard(manager = agentRelease)
@@ -268,6 +301,11 @@ fun PluginHubScreen(
 
                         // ── 下载镜像（v0.7.0：国内反代 + 延迟实测）──────────
                         // 错峰入场（v0.7.6）：包裹 Box 挂 entranceStagger，区块零改动。
+                        // ARC-013 §4.4：分区间距 24dp（LazyColumn 基线 spacedBy 8dp + 分区隔断 Spacer 16dp）
+                        if (agentRelease != null || mirrorRouter != null) {
+                            item(key = "section-gap-1") { Spacer(Modifier.size(16.dp)) }
+                        }
+
                         if (mirrorRouter != null) {
                             item {
                                 Box(Modifier.fillMaxWidth().entranceStagger(0)) {
@@ -278,6 +316,11 @@ fun PluginHubScreen(
                                     )
                                 }
                             }
+                        }
+
+                        // ARC-013 §4.4：分区间距 24dp
+                        if (installedPlugins.isNotEmpty()) {
+                            item(key = "section-gap-2") { Spacer(Modifier.size(16.dp)) }
                         }
 
                         // ── 我的插件（本机已装）───────────────────────────────
@@ -365,12 +408,28 @@ fun PluginHubScreen(
 
                         item {
                             Box(Modifier.fillMaxWidth().entranceStagger(3)) {
-                                SectionHeader(title = "插件生态")
+                                // ARC-013 §4.3：「插件生态」标题补计数（trailing）
+                                SectionHeader(
+                                    title = "插件生态",
+                                    trailing = {
+                                        Text(
+                                            text = "${entries.size} 个插件",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                )
                             }
                         }
                         item {
                             Box(Modifier.fillMaxWidth().entranceStagger(4)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                // ARC-013 §4.7：大字模式 200% 下分类 chip 横向可滚动不截断
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
                                     FilterChip(text = "全部 ${entries.size}", selected = categoryFilter == null) {
                                         categoryFilter = null
                                     }
@@ -462,16 +521,21 @@ private fun FilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
-        // N-UI-001 D-02：选中态改用「同族底色 + 主文字色」对比，不再
-        // 白底填块抢占「下载并安装」唯一主操作（ARC-012 D-3 单屏唯一实心块）。
+        // ARC-013 §4.5：选中 = 1dp 描边 + 主文字色（不再白底填块抢占
+        // 「下载并安装」唯一主操作）；未选中 = 高档 surface 底 + 次要字色。
         color = if (selected) MaterialTheme.colorScheme.onSurface
         else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
             .pressScale(interaction)
             .clip(MaterialTheme.shapes.medium)
             .background(
-                if (selected) MaterialTheme.colorScheme.surfaceVariant
-                else MaterialTheme.colorScheme.surfaceContainerHighest
+                if (selected) Color.Transparent
+                else MaterialTheme.colorScheme.surfaceContainerHighest,
+            )
+            .border(
+                width = 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                shape = MaterialTheme.shapes.medium,
             )
             .clickable(
                 interactionSource = interaction,
@@ -489,6 +553,9 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
     // 整页点不进详情页（与导航页入口卡同族 bug）。interactionSource 自持
     // 同步喂给 clickable + pressScale，果冻按压反馈（与底栏同款纪律）。
     val interaction = remember { MutableInteractionSource() }
+    // ARC-013 D-07：Mono 档 emoji 图标降级为「中性底 + 首字」单色字形，
+    // 不改 plugins.json icon 契约（仅 UI 层映射）
+    val mono = LocalMonoTheme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -507,10 +574,21 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
             modifier = Modifier
                 .size(44.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(
+                    if (mono) MaterialTheme.colorScheme.surfaceContainerHighest
+                    else MaterialTheme.colorScheme.primaryContainer,
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text = entry.icon ?: "🧩", style = MaterialTheme.typography.titleMedium)
+            if (mono) {
+                Text(
+                    text = pluginDisplayName(entry.id, entry.name).take(1),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            } else {
+                Text(text = entry.icon ?: "🧩", style = MaterialTheme.typography.titleMedium)
+            }
         }
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
@@ -527,7 +605,14 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (installed) StatusChip("已安装", ChipTone.OK) else StatusChip("未安装", ChipTone.WARN)
+            // ARC-013 D-06：安装状态收编为「形状 + 文案」双通道（不再依赖
+            // 纯色点），颜色通道在 Mono 档退化为明度不承担语义
+            Text(
+                text = if (installed) "✓ 已安装" else "○ 未安装",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (installed) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Text(
                 text = categoryLabel(entry.category),
                 style = MaterialTheme.typography.labelSmall,
@@ -1895,6 +1980,20 @@ private fun agentBytesHuman(bytes: Long): String = when {
 }
 
 /**
+ * 发布时间本地化（ARC-013 §4.6）：ISO-8601 → 本地时区 yyyy-MM-dd HH:mm；
+ * 缺失 / 解析失败一律回落「未知时间」（fail-closed 的人话表达，不展示原始
+ * ISO 串让用户自己换算时区）。
+ */
+private fun agentFormatTime(iso: String?): String {
+    if (iso.isNullOrBlank()) return "未知时间"
+    return runCatching {
+        java.time.OffsetDateTime.parse(iso)
+            .atZoneSameInstant(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+    }.getOrDefault("未知时间")
+}
+
+/**
  * 「深渊agent」置顶卡：姊妹项目 Ultra-Guru/Android-Guru-Agent 的独立 APK
  * 直达下载 —— 通道清单（Guru 发布仓 version.json）→ 多镜像下载
  * （MirrorRouter 自动择优回退）→ sha256 强校验（fail-closed）→ 系统安装器。
@@ -1906,6 +2005,7 @@ private fun agentBytesHuman(bytes: Long): String = when {
 @Composable
 private fun AgentPinnedCard(manager: AgentReleaseManager) {
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboardManager.current
 
     var manifestState by remember { mutableStateOf<UiState<AgentReleaseManifest>>(UiState.Loading) }
     var retryKey by remember { mutableStateOf(0) }
@@ -1915,6 +2015,8 @@ private fun AgentPinnedCard(manager: AgentReleaseManager) {
     var progress by remember { mutableFloatStateOf(-1f) }
     var failure by remember { mutableStateOf<String?>(null) }
     var showConfirm by remember { mutableStateOf(false) }
+    // ARC-013 §4.6：SHA-256 完整摘要弹层（列表只展示前 8 位，弹层可复制全文）
+    var showSha by remember { mutableStateOf(false) }
 
     LaunchedEffect(retryKey) {
         manifestState = UiState.Loading
@@ -1936,15 +2038,24 @@ private fun AgentPinnedCard(manager: AgentReleaseManager) {
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
     ) {
         Column(Modifier.padding(18.dp)) {
+            // ARC-013 D-07：Mono 档 emoji 图标降级为「中性底 + 首字」单色字形
+            val mono = LocalMonoTheme.current
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .background(
+                            if (mono) MaterialTheme.colorScheme.surfaceContainerHighest
+                            else MaterialTheme.colorScheme.primaryContainer,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(text = "🤖", style = MaterialTheme.typography.headlineSmall)
+                    Text(
+                        text = if (mono) "深" else "🤖",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                 }
                 Spacer(Modifier.size(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -1961,10 +2072,13 @@ private fun AgentPinnedCard(manager: AgentReleaseManager) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                // ARC-013 D-06：版本号从纯色点升级为可读文字（圆点在 Mono 档
+                // 不承担语义，且用户实际需要读版本号）
                 when (val s = manifestState) {
-                    is UiState.Data -> StatusChip(
+                    is UiState.Data -> Text(
                         text = "v" + s.value.versionName,
-                        tone = ChipTone.INFO,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     else -> {}
                 }
@@ -1997,13 +2111,21 @@ private fun AgentPinnedCard(manager: AgentReleaseManager) {
 
                     InfoRow(
                         label = "版本 / 发布",
-                        value = manifest.resolvedTag + " · " + (manifest.publishedAt ?: "未知时间"),
+                        value = manifest.resolvedTag + " · " + agentFormatTime(manifest.publishedAt),
                     )
                     if (asset != null) {
+                        val sha = asset.sha256
                         InfoRow(
                             label = "大小 / SHA-256",
                             value = agentBytesHuman(asset.sizeBytes) + " · sha256 " +
-                                (asset.sha256?.take(8) ?: "—") + "…",
+                                (sha?.take(8) ?: "—") + "…",
+                            // ARC-013 §4.6：截断展示仅作人话缩略，弹层展示完整 64
+                            // 位并可复制（校验仍在 downloadVerified 全量比对）
+                            trailing = {
+                                if (sha != null) {
+                                    TextButton(onClick = { showSha = true }) { Text("查看摘要") }
+                                }
+                            },
                         )
                     }
 
@@ -2102,6 +2224,36 @@ private fun AgentPinnedCard(manager: AgentReleaseManager) {
                             },
                             dismissButton = {
                                 TextButton(onClick = { showConfirm = false }) { Text("取消") }
+                            },
+                        )
+                    }
+
+                    // ARC-013 §4.6：SHA-256 完整摘要弹层 —— 64 位全文可选中可复制；
+                    // 列表截断值仅作人话缩略，不当校验依据（校验在 downloadVerified）
+                    val shaFull = a.sha256
+                    if (showSha && shaFull != null) {
+                        AlertDialog(
+                            onDismissRequest = { showSha = false },
+                            title = { Text("SHA-256 摘要") },
+                            text = {
+                                SelectionContainer {
+                                    Text(
+                                        text = shaFull,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(
+                                    onClick = {
+                                        clipboard.setText(AnnotatedString(shaFull))
+                                        showSha = false
+                                    },
+                                ) { Text("复制") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showSha = false }) { Text("关闭") }
                             },
                         )
                     }
