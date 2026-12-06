@@ -3,11 +3,24 @@
 # vendored backdrop（Kyant0/AndroidLiquidGlass 上游 1.0.0 血统 + 热修）在该矩阵下
 # 经 GitHub Actions 全链路编译验证，本仓直接复用，避免重新踩版本组合坑。
 kotlin = "2.3.21"
-agp = "8.13.2"
-# Compose BOM 2026.02.00（Compose 1.10.3 / material3 1.4.0）：vendored backdrop
-# 的 GraphicsLayer / RenderEffect / Modifier.Node / RuntimeShader 桥接 API 需求
-# 在该线下向后兼容（Compose 二进制兼容承诺 + 参考仓 CI 实证）。
-compose-bom = "2026.02.00"
+# AGP 9.1.1（U0 整组联动）：material3 1.5.0 / Compose 1.13.1 线的
+# aar-metadata 同时要求 AGP ≥ 9.1.0（CI run #421 实证）与 Gradle ≥ 9.3.1
+# （AGP 9.1 官方兼容表）；JDK 17 / KGP ≥ 2.2.10（Kotlin 2.3.21 满足）。
+agp = "9.1.1"
+# Compose BOM 2026.12.00（Compose 1.13.1 / material3 1.5.0，2026-12-03 发布）：
+# 现代 M3 UI 改版（U0，方案《现代M3_UI改版》§2）的硬阻塞第一步 —— 1.5.0 起
+# MotionScheme / 十级 Shapes / emphasized 字阶 / LoadingIndicator 等转稳定。
+# vendored backdrop 的 GraphicsLayer / RenderEffect / Modifier.Node /
+# RuntimeShader 桥接 API 依赖 Compose 二进制兼容承诺；跨线风险按方案 §2
+# 处置：本提交独立成篇，GlassProbeTest（API 31/33 分支）与双变体构建由
+# CI 全量实证，红灯即回退。
+# 联动（CI run #420 实证）：该线的 material3 1.5.0 / Compose 1.13.1 全家
+# 与传导的 core-ktx 1.19.0 的 aar-metadata 要求 compileSdk ≥ 37 —— 27 模块
+# compileSdk 36 → 37 与 pr_guard SDK_PINS / AGENTS.md 工具链行同批整组
+# 联动（AGENTS.md「勿单独升降」纪律）；Compose 1.13 将 Paint
+# asFrameworkPaint() 升为 ERROR 级废弃，vendored backdrop 两处同步迁移
+# asAndroidPaint()（语义等价的平台特定扩展）。
+compose-bom = "2026.12.00"
 activity-compose = "1.9.3"
 lifecycle = "2.8.7"
 core-ktx = "1.15.0"

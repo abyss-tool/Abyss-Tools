@@ -1,14 +1,13 @@
 pluginManagement {
     repositories {
-        // NIA（android/nowinandroid）同款纪律：google() 只解析 Google 系 group，
-        // 防止其它坐标误走 google() 拉到非预期构件，同时减少无谓元数据请求。
-        google {
-            content {
-                includeGroupByRegex("com\\.android.*")
-                includeGroupByRegex("com\\.google.*")
-                includeGroupByRegex("androidx.*")
-            }
-        }
+        // NIA（android/nowinandroid）同款纪律原本在此对 google() 做 group
+        // 过滤；AGP 9.1.1（M3E 改版 U0）的插件类路径含 Google Maven 独有的
+        // 再分发构件（org.ow2.asm:asm 9.9 / org.jetbrains.kotlin:kotlin-stdlib
+        // 2.2.21 / org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm 1.9.0，
+        // CI run #427 实证 Central / Plugin Portal 均无），过滤导致插件解析
+        // 失败 —— 故插件解析层放开 google()；下方 dependencyResolutionManagement
+        // 的项目依赖纪律保持不动（业务依赖仍只认 Google 系 group）。
+        google()
         mavenCentral()
         gradlePluginPortal()
     }

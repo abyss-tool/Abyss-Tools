@@ -17,6 +17,12 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,6 +50,8 @@ import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.EffectBadgeTone
+import com.abyss.tools.core.designsystem.component.badgeIcon
 import com.abyss.tools.core.designsystem.component.GatedToolCard
 import com.abyss.tools.core.designsystem.component.HelpIconButton
 import com.abyss.tools.core.designsystem.component.InteractiveStatusChip
@@ -74,7 +82,9 @@ sealed interface ShizukuUi {
     data object Authorized : ShizukuUi
 }
 
-/** 仪表盘更新卡片状态（app 不直接消费 UpdateCheckResult，映射到此）。 */
+/**
+ * 仪表盘更新卡片状态（app 不直接消费 UpdateCheckResult，映射到此）。
+ */
 internal sealed interface UpdateUi {
     data object Idle : UpdateUi
     data object Checking : UpdateUi
@@ -86,6 +96,21 @@ internal sealed interface UpdateUi {
     ) : UpdateUi
 
     data class Failed(val message: String) : UpdateUi
+}
+
+/**
+ * 生效态四分类计数（U3，M3E 改版 §6.1「生效态概览」）：app 壳从
+ * core:shell EffectStateStore 映射传入 —— dashboard 零 shell 依赖
+ * （与 ShizukuUi 的「app 壳映射」模式同构）。null = 不渲染（旧调用零破坏）。
+ */
+data class EffectOverview(
+    val applied: Int,
+    val reverted: Int,
+    val blocked: Int,
+    val profileOnly: Int,
+) {
+    /** 登记总数（空态判定：全 0 不渲染概览行）。 */
+    val total: Int get() = applied + reverted + blocked + profileOnly
 }
 
 @Composable
@@ -104,6 +129,8 @@ fun DashboardScreen(
     snapshot: PrivilegeSnapshot? = null,
     /** 「去授权」统一落点（能力 → 系统页 / 请求）。 */
     onOpenCapability: (Capability) -> Unit = {},
+    /** U3：生效态四分类计数；null = 不渲染概览行（旧调用零破坏）。 */
+    effectOverview: EffectOverview? = null,
 ) {
     val scope = rememberCoroutineScope()
     var showTierDialog by remember { mutableStateOf(false) }
@@ -198,10 +225,18 @@ fun DashboardScreen(
                             )
                         }
                     } else {
-                        PrivilegeHeroCard(
-                            snapshot = snapshot,
-                            onExplain = { showTierDialog = true },
-                        )
+                        Column {
+                            PrivilegeHeroCard(
+                                snapshot = snapshot,
+                                onExplain = { showTierDialog = true },
+                            )
+                            // U3（M3E 改版 §6.1）：生效态概览行 —— 四态计数紧跟档位卡；
+                            // 空态（全 0）不渲染，避免首次启动多一行无信息卡。
+                            if (effectOverview != null && effectOverview.total > 0) {
+                                Spacer(Modifier.size(10.dp))
+                                EffectOverviewRow(overview = effectOverview)
+                            }
+                        }
                     }
                 }
             }
@@ -518,3 +553,86 @@ private fun RoadmapCard() {
     }
 }
 
+
+/**
+ * 生效态概览行（U3，M3E 改版 §6.1）：四态计数紧跟档位 hero 卡 ——
+ * 「● 已生效 12 ▲ 已回滚 1 ▣ 未就绪 3 ◇ 仅档案 2」。
+ *
+ * D-2 四通道冗余（色觉 / 灰度 / TalkBack 下均能区分）：
+ *  - 颜色 role：APPLIED→primary / REVERTED→error / BLOCKED→outline /
+ *    PROFILE_ONLY→tertiary（仅档案不是成功，不用主色绿系语义）；
+ *  - 图标：check_circle / undo / lock / description（与 EffectBadge 同源）；
+ *  - 数字 + 文案：状态词直接可见；
+ *  - contentDescription：整行完整语义（不只朗读数字）。
+ *
+ * 纯展示（点击跳诊断中心对应筛选列为后续 —— 诊断筛选器本身是未有能力，
+ * 方案 §6.1 的「每格可点」依赖它，诚实不假接线，pr_guard R1 纪律）。
+ */
+@Composable
+private fun EffectOverviewRow(overview: EffectOverview) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            EffectOverviewCell(
+                icon = EffectBadgeTone.APPLIED.badgeIcon(),
+                label = "已生效",
+                count = overview.applied,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            EffectOverviewCell(
+                icon = EffectBadgeTone.REVERTED.badgeIcon(),
+                label = "已回滚",
+                count = overview.reverted,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f),
+            )
+            EffectOverviewCell(
+                icon = EffectBadgeTone.BLOCKED.badgeIcon(),
+                label = "未就绪",
+                count = overview.blocked,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.weight(1f),
+            )
+            EffectOverviewCell(
+                icon = EffectBadgeTone.PROFILE_ONLY.badgeIcon(),
+                label = "仅档案",
+                count = overview.profileOnly,
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun EffectOverviewCell(
+    icon: ImageVector,
+    label: String,
+    count: Int,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = "$label $count 项" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+        Text(
+            text = count.toString(),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}

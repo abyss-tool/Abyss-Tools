@@ -11,13 +11,12 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 //     原子写往返 / 版本探测解析 / 命令构造纪律），对齐 feature:terminal 的形态。
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.compose)
+        alias(libs.plugins.kotlin.compose)
 }
 
 android {
     namespace = "com.abyss.tools.feature.scriptlab"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 26

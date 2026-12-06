@@ -2,7 +2,9 @@ package com.abyss.tools.core.designsystem.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -18,6 +20,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.LocalAbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.derivedGlassPalette
@@ -185,20 +188,42 @@ private val AbyssTypography = Typography(
     ),
 )
 
+/**
+ * 十级形状阶梯（M3 Expressive，U1，方案 §4.3）：
+ *  - `large 20 → 16`：与信息密集组件的 12dp 卡面拉开 optical roundness 层级；
+ *  - 新增 `largeIncreased 20`（中等强调、40dp 胶囊按钮）；
+ *  - 新增 `extraLargeIncreased 32`（hero 容器）与 `extraExtraLarge 48`
+ *    （极少数 hero 时刻）；
+ *  - `full` 为 Shapes 只读属性（默认 CircleShape，非构造参数）—— 按钮 /
+ *    chip / 徽章 / Applied 态徽章直接消费 `shapes.full` token（D-2 四通道
+ *    之一），不在此重复设置。
+ *  嵌套遵守 optical roundness（外半径 − padding ≈ 内半径）；信息密集组件
+ * （诊断表 / 终端输出）不得用 28dp 以上圆角（D-3 分层裁决）。
+ */
 private val AbyssShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
     small = RoundedCornerShape(8.dp),
     medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(16.dp),
+    largeIncreased = RoundedCornerShape(20.dp),
     extraLarge = RoundedCornerShape(28.dp),
+    extraLargeIncreased = RoundedCornerShape(32.dp),
+    extraExtraLarge = RoundedCornerShape(48.dp),
 )
 
 /**
- * 深渊主题（v0.9.6：注入玻璃色板 + 支持外观三态）。
+ * 深渊主题（v0.9.6：注入玻璃色板 + 支持外观三态；U1：动效 token 主题化）。
  *
  * @param darkTheme 深浅色：`true`=深色、`false`=浅色、`null`=跟随系统。
  * @param dynamicColor Android 12+ 且用户开启「跟随壁纸取色」时启用 Material You；
  *   玻璃色板同时按动态色派生，保持玻璃质感不丢失主题主色。
+ *
+ * U1（M3 Expressive 改版 §4.4/§4.5）：动效从自写 tween/spring 收敛到
+ * `MaterialTheme.motionScheme`（material3 1.5.0 稳定 API）—— 业务组件经
+ * `MaterialTheme.motionScheme.fastSpatialSpec()` 等六个 spec 消费，物理
+ * 弹簧参数（spatial 过冲 / effects 不过冲）由主题统一供给。
+ * `rememberReducedMotion()` 升级为总闸：命中时降级 `MotionScheme.standard()`
+ * （直切语义不变），fail-open 策略沿用（动效检测自身绝不能成为新故障源）。
  */
 @Composable
 fun AbyssTheme(
@@ -219,9 +244,16 @@ fun AbyssTheme(
     } else {
         if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
     }
+    // 动效方案（U1）：物理弹簧体系取代 duration/easing；reduced motion 总闸
+    val motionScheme = if (rememberReducedMotion()) {
+        MotionScheme.standard()
+    } else {
+        MotionScheme.expressive()
+    }
     CompositionLocalProvider(LocalAbyssGlassPalette provides glassPalette) {
         MaterialTheme(
             colorScheme = colorScheme,
+            motionScheme = motionScheme,
             typography = AbyssTypography,
             shapes = AbyssShapes,
             content = content,

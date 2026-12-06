@@ -53,7 +53,12 @@ import subprocess
 import sys
 
 # ── 规则配置 ─────────────────────────────────────────────────────────────
-SDK_PINS = {"targetSdk": 28, "minSdk": 26, "compileSdk": 36}
+# compileSdk 36 → 37（M3E 改版 U0 整组联动）：material3 1.5.0 / Compose
+# 1.13.1 全家与传导的 core-ktx 1.19.0 的 aar-metadata 均要求 compileSdk
+# ≥ 37（CI run #420 实证，13 条依赖同报）。属「升级须整组联动」范畴：
+# 27 模块 compileSdk + 本表 + AGENTS.md 工具链行同批提交；targetSdk 28
+# （ADR-003 SELinux 红线）与 minSdk 26 钉死不动。
+SDK_PINS = {"targetSdk": 28, "minSdk": 26, "compileSdk": 37}
 
 R2_EXCLUDE_PREFIXES = ("core/common/", "vendor/")
 R2_TEST_MARKERS = ("/src/test/", "/src/androidTest/")

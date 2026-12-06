@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +57,7 @@ import com.abyss.tools.core.designsystem.glass.LocalGlassTintOpacity
 import com.abyss.tools.core.designsystem.glass.abyssBackdropSource
 import com.abyss.tools.core.designsystem.glass.rememberAbyssBackdrop
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.shell.EffectStateStore
 import com.abyss.tools.feature.appmgr.AppDetailScreen
 import com.abyss.tools.feature.appmgr.AppManagerScreen
 import com.abyss.tools.feature.appmgr.AbyssAppInfo
@@ -64,6 +66,7 @@ import com.abyss.tools.feature.battery.BatteryDoctorScreen
 import com.abyss.tools.feature.blueprint.BlueprintScreen
 import com.abyss.tools.feature.blueprint.BlueprintTab
 import com.abyss.tools.feature.dashboard.DashboardScreen
+import com.abyss.tools.feature.dashboard.EffectOverview
 import com.abyss.tools.feature.dashboard.ShizukuUi
 import com.abyss.tools.feature.disguise.BatterySpoofScreen
 import com.abyss.tools.feature.disguise.LocationSpoofScreen
@@ -346,6 +349,20 @@ fun AbyssRoot(
     ) { AbyssBackStack(listOf(Screen.Dashboard)) }
     val settings = registry.settings
 
+    // U3（M3E 改版 §6.1）：生效态四分类计数 —— app 壳从 core:shell 登记簿
+    // 映射（与 shizukuUi 的壳层映射模式同构，dashboard 零 shell 依赖）。
+    val effectEntries by EffectStateStore.entries.collectAsState()
+    val effectOverview = remember(effectEntries) {
+        effectEntries.values.groupingBy { it.outcome }.eachCount().let { byOutcome ->
+            EffectOverview(
+                applied = byOutcome[EffectStateStore.Outcome.APPLIED] ?: 0,
+                reverted = byOutcome[EffectStateStore.Outcome.REVERTED] ?: 0,
+                blocked = byOutcome[EffectStateStore.Outcome.BLOCKED] ?: 0,
+                profileOnly = byOutcome[EffectStateStore.Outcome.PROFILE_ONLY] ?: 0,
+            )
+        }
+    }
+
     // 恢复出的待重挂应用详情（一次性消费）
     // NB-15：key 不能挂 pendingAppDetailPackage —— effect 开头就把它置
     // null，期间任意一次重组（如 ShizukuMonitor 立即回调把状态从
@@ -461,6 +478,9 @@ fun AbyssRoot(
                                 installPermGranted = registry.installPermGranted(),
                                 snapshot = privilegeSnapshot,
                                 onOpenCapability = onOpenCapability,
+                                // U3（M3E 改版 §6.1）：app 壳从 core:shell 登记簿映射
+                                // 四态计数（与 shizukuUi 的壳层映射模式同构）。
+                                effectOverview = effectOverview,
                             )
 
                             Screen.NavHub -> NavHubScreen(

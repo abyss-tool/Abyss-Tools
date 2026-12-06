@@ -2,8 +2,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.compose)
+        alias(libs.plugins.kotlin.compose)
 }
 
 // ── 版本单一事实源：AppInfo.kt（评审 #13）────────────────────────────
@@ -20,7 +19,7 @@ val appInfoVersionCode = Regex("""VERSION_CODE:\s*Int\s*=\s*(\d+)""")
 
 android {
     namespace = "com.abyss.tools"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.abyss.tools"

@@ -19,9 +19,9 @@
 ![targetSdk](https://img.shields.io/badge/targetSdk-28%20%28ADR--003%29-FF7043)
 
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?logo=kotlin&logoColor=white)
-![AGP](https://img.shields.io/badge/AGP-8.13.2-3DDC84?logo=android&logoColor=white)
-![Compose](https://img.shields.io/badge/Compose%20BOM-2026.02.00-4285F4?logo=jetpackcompose&logoColor=white)
-![Gradle](https://img.shields.io/badge/Gradle-8.14-02303A?logo=gradle&logoColor=white)
+![AGP](https://img.shields.io/badge/AGP-9.1.1-3DDC84?logo=android&logoColor=white)
+![Compose](https://img.shields.io/badge/Compose%20BOM-2026.12.00-4285F4?logo=jetpackcompose&logoColor=white)
+![Gradle](https://img.shields.io/badge/Gradle-9.3.1-02303A?logo=gradle&logoColor=white)
 ![JDK](https://img.shields.io/badge/JDK-17-orange?logo=openjdk&logoColor=white)
 
 <sub>
@@ -252,7 +252,7 @@ bash tools/local_gate.sh --jvm    # 轻量：仅 Python 门禁（无需 JDK / An
 bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 ```
 
-环境要求（**版本钉死，整组联动，勿单独升降**）：JDK 17 + Android SDK（compileSdk 36）+ Gradle 8.14 wrapper（自动拉取）+ Python 3.10+（仅 stdlib）。签名材料可选（`ABYSS_KEYSTORE_FILE` 等环境变量或 `local.properties`）—— 缺失时 release 自动降级为未签名产物，编译门禁照常。
+环境要求（**版本钉死，整组联动，勿单独升降**）：JDK 17 + Android SDK（compileSdk 37）+ Gradle 9.3.1 wrapper（自动拉取）+ Python 3.10+（仅 stdlib）。签名材料可选（`ABYSS_KEYSTORE_FILE` 等环境变量或 `local.properties`）—— 缺失时 release 自动降级为未签名产物，编译门禁照常。
 
 **CI 门禁清单**（[.github/workflows/ci.yml](.github/workflows/ci.yml)）：
 
