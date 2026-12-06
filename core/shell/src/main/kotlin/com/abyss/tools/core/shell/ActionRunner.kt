@@ -17,6 +17,9 @@ import kotlinx.coroutines.delay
  * （BatteryGuardService 等），执行器只负责单次动作的生效态裁决；
  * needsGuard 经 [EffectState.Applied.scope] 透出给 UI 决定是否拉起守护。
  *
+ * U3（M3E 改版 §6.1）：每次裁决就地登记 [EffectStateStore]（同 actionId
+ * 覆盖 —— 仪表盘四态概览要「现在的状态」，历史流水归诊断中心）。
+ *
  * 协程纪律：调用方取消（[CancellationException]）一律穿透，绝不吞成
  * Blocked / Reverted —— 取消不是失败。
  *
@@ -67,6 +70,7 @@ class ActionRunner(
                     detail = cause?.toString() ?: "unknown",
                 ),
             )
+            EffectStateStore.record(action.id, EffectStateStore.Outcome.BLOCKED, clock())
             return EffectState.Blocked(
                 ActionError(
                     code = CODE_APPLY_FAILED,
@@ -91,7 +95,9 @@ class ActionRunner(
                         detail = "attempt=$attempt 读回一致 value=$actual",
                     ),
                 )
-                return EffectState.Applied(actual, clock(), action.scope)
+                val verifiedAt = clock()
+                EffectStateStore.record(action.id, EffectStateStore.Outcome.APPLIED, verifiedAt)
+                return EffectState.Applied(actual, verifiedAt, action.scope)
             }
             sink.record(
                 ActionEvent(
@@ -110,6 +116,7 @@ class ActionRunner(
             ),
         )
         val invalidatedBy = action.scope.invalidatedBy.joinToString(" / ")
+        EffectStateStore.record(action.id, EffectStateStore.Outcome.REVERTED, clock())
         return EffectState.Reverted(
             reason = "系统未接受本次变更（常见于 $invalidatedBy），已自动回滚",
             raw = "耗时 ${clock() - startedAt}ms",
