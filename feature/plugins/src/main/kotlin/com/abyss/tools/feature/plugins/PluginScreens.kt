@@ -2230,7 +2230,7 @@ private fun AgentPinnedCard(manager: AgentReleaseManager) {
 
                     // ARC-013 §4.6：SHA-256 完整摘要弹层 —— 64 位全文可选中可复制；
                     // 列表截断值仅作人话缩略，不当校验依据（校验在 downloadVerified）
-                    val shaFull = a.sha256
+                    val shaFull = a?.sha256
                     if (showSha && shaFull != null) {
                         AlertDialog(
                             onDismissRequest = { showSha = false },
