@@ -672,6 +672,8 @@ fun AbyssRoot(
                                 )
 
                                 // ── v0.8.0：六插件内置化 + 新能力落地真实功能页 ──────
+                                ToolCatalog.ID_TERMINAL -> TerminalScreen(
+                                    shizukuStatus = shizukuStatus,
                                     gateway = registry.shellGateway,
                                     onRequestShizukuPermission = onRequestShizukuPermission,
                                     onOpenShizuku = onOpenShizuku,
