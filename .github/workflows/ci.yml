@@ -216,6 +216,9 @@ jobs:
       #            白名单 tools/ui_token_whitelist.txt fail-closed 登记）
       #      [11/11] ui_state_matrix.py  M3E 改版 §10：四态控件四通道完备性
       #            门禁（EffectBadge 颜色/图标/形状/文案矩阵，D-2 红线）
+      #      [12/12] ui_contrast_lint.py  ARC-013 §7.2 / N-UI-001 D-03：已适配
+      #            功能域 Text 显式取色门禁（组件托管容器豁免；白名单
+      #            tools/ui_contrast_whitelist.txt fail-closed 登记）
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
 
