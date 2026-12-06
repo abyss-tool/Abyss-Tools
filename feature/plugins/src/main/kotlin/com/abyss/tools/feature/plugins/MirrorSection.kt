@@ -2,6 +2,7 @@ package com.abyss.tools.feature.plugins
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,6 +55,11 @@ import kotlinx.coroutines.withContext
  * 选择即刻持久化（settings.downloadMirror），MirrorRouter 经 provider
  * 闭包实时读取 —— 后续所有下载立即走新偏好，无需重启。
  *
+ * N-UI-001 D-01：分区本体以 `Column(spacedBy 8dp)` 逐行堆叠 —— 此前
+ * SectionHeader 与各 MirrorRow 平铺直调，若父容器是 Box（外层
+ * entranceStagger 包裹盒），全部子项默认叠在左上角形成截图重影；
+ * 补 Column 后无论父容器语义如何，每行独立占位。
+ *
  * @param mirrorRouter  宿主 ServiceRegistry 的共享路由器（探测缓存互通）
  * @param preference    当前偏好（"auto" 或镜像 id）
  * @param onPreference  写回设置存储
@@ -101,58 +107,60 @@ fun MirrorSection(
         }
     }
 
-    SectionHeader(
-        title = "下载镜像",
-        trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (probing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.size(6.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeader(
+            title = "下载镜像",
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (probing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.size(6.dp))
+                    }
+                    IconButton(onClick = runProbe, enabled = !probing) {
+                        Icon(
+                            Icons.Rounded.Speed,
+                            contentDescription = "测速",
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
-                IconButton(onClick = runProbe, enabled = !probing) {
-                    Icon(
-                        Icons.Rounded.Speed,
-                        contentDescription = "测速",
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
+            },
+        )
+
+        // ── 自动（延迟择优）───────────────────────────────────────────
+        MirrorRow(
+            title = "自动（延迟择优）",
+            host = "按实测 TTFB 排序 · 失败自动回退",
+            latency = if (probes.isEmpty()) null else -1L, // -1 = 「有数据」哨兵
+            selected = preference == MIRROR_AUTO,
+            onClick = { onPreference(MIRROR_AUTO) },
+        )
+
+        // ── 全量镜像 ──────────────────────────────────────────────────
+        MirrorCatalog.all
+            .filter { it.strategy != com.abyss.tools.core.common.MirrorStrategy.DIRECT }
+            .forEach { mirror ->
+                MirrorRow(
+                    title = mirror.label,
+                    host = mirror.host,
+                    latency = probes[mirror.id],
+                    selected = preference == mirror.id,
+                    onClick = { onPreference(mirror.id) },
+                )
             }
-        },
-    )
 
-    // ── 自动（延迟择优）───────────────────────────────────────────────
-    MirrorRow(
-        title = "自动（延迟择优）",
-        host = "按实测 TTFB 排序 · 失败自动回退",
-        latency = if (probes.isEmpty()) null else -1L, // -1 = 「有数据」哨兵
-        selected = preference == MIRROR_AUTO,
-        onClick = { onPreference(MIRROR_AUTO) },
-    )
-
-    // ── 全量镜像 ──────────────────────────────────────────────────────
-    MirrorCatalog.all
-        .filter { it.strategy != com.abyss.tools.core.common.MirrorStrategy.DIRECT }
-        .forEach { mirror ->
-            MirrorRow(
-                title = mirror.label,
-                host = mirror.host,
-                latency = probes[mirror.id],
-                selected = preference == mirror.id,
-                onClick = { onPreference(mirror.id) },
-            )
-        }
-
-    // 直连（兜底，永在列）
-    MirrorRow(
-        title = MirrorCatalog.DIRECT.label,
-        host = "github.com 直连（不经过任何反代）",
-        latency = probes[MirrorCatalog.DIRECT.id],
-        selected = preference == MirrorCatalog.DIRECT.id,
-        onClick = { onPreference(MirrorCatalog.DIRECT.id) },
-    )
+        // 直连（兜底，永在列）
+        MirrorRow(
+            title = MirrorCatalog.DIRECT.label,
+            host = "github.com 直连（不经过任何反代）",
+            latency = probes[MirrorCatalog.DIRECT.id],
+            selected = preference == MirrorCatalog.DIRECT.id,
+            onClick = { onPreference(MirrorCatalog.DIRECT.id) },
+        )
+    }
 }
 
 @Composable
@@ -187,6 +195,9 @@ private fun MirrorRow(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.bodyMedium,
+                        // N-UI-001 D-03：信息文字显式取色 —— 深色 / Mono 档下
+                        // LocalContentColor 缺省为纯黑，黑底黑字近乎不可见。
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     )
                     Text(
