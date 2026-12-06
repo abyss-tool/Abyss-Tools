@@ -11,6 +11,12 @@ agp = "8.13.2"
 # RuntimeShader 桥接 API 依赖 Compose 二进制兼容承诺；跨线风险按方案 §2
 # 处置：本提交独立成篇，GlassProbeTest（API 31/33 分支）与双变体构建由
 # CI 全量实证，红灯即回退。
+# 联动（CI run #420 实证）：该线的 material3 1.5.0 / Compose 1.13.1 全家
+# 与传导的 core-ktx 1.19.0 的 aar-metadata 要求 compileSdk ≥ 37 —— 27 模块
+# compileSdk 36 → 37 与 pr_guard SDK_PINS / AGENTS.md 工具链行同批整组
+# 联动（AGENTS.md「勿单独升降」纪律）；Compose 1.13 将 Paint
+# asFrameworkPaint() 升为 ERROR 级废弃，vendored backdrop 两处同步迁移
+# asAndroidPaint()（语义等价的平台特定扩展）。
 compose-bom = "2026.12.00"
 activity-compose = "1.9.3"
 lifecycle = "2.8.7"

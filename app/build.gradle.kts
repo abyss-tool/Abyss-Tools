@@ -20,7 +20,7 @@ val appInfoVersionCode = Regex("""VERSION_CODE:\s*Int\s*=\s*(\d+)""")
 
 android {
     namespace = "com.abyss.tools"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.abyss.tools"

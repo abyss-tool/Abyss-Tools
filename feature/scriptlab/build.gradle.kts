@@ -17,7 +17,7 @@ plugins {
 
 android {
     namespace = "com.abyss.tools.feature.scriptlab"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 26

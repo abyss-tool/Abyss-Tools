@@ -17,7 +17,7 @@ plugins {
 
 android {
     namespace = "com.abyss.tools.feature.media"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 26
