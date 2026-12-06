@@ -279,6 +279,20 @@ class SettingsRepository(context: Context) {
 
     private var _dynamicColor by mutableStateOf(prefs.getBoolean(KEY_DYNAMIC_COLOR, false))
 
+    private var _monoTheme by mutableStateOf(prefs.getBoolean(KEY_MONO_THEME, false))
+
+    /**
+     * 单色 Mono 主题档（ARC-012 D-8，v0.11.x）：默认关闭 —— 可选档 +
+     * 灰度开关上线，关闭即回到现有 M3E 玻璃主题（回滚零成本）；开启时
+     * 动态取色自动失效（零色相优先于壁纸种子色），玻璃收敛为中性实底。
+     */
+    var monoTheme: Boolean
+        get() = _monoTheme
+        set(value) {
+            _monoTheme = value
+            prefs.edit().putBoolean(KEY_MONO_THEME, value).apply()
+        }
+
     private var _secureScreen by mutableStateOf(prefs.getBoolean(KEY_SECURE_SCREEN, false))
 
     /**
@@ -411,6 +425,7 @@ class SettingsRepository(context: Context) {
         const val KEY_ONBOARDING_DONE = "onboarding_completed"
         const val KEY_DOWNLOAD_MIRROR = "download_mirror"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        const val KEY_MONO_THEME = "theme_mono"
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_NAV_INDICATOR_STYLE = "nav_indicator_style"
         const val KEY_LAUNCHER_ICON = "launcher_icon"
@@ -675,11 +690,18 @@ private fun AppearanceSectionPage(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SectionHeader(title = "外观")
-            Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+            // ARC-012 §12.4：单色 Mono 开关（灰度入口，theme_mono_v1 控制
+            // 可见性；关闭即回滚，无需回滚二进制）
+            if (THEME_MONO_V1) {
+                Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+                    MonoThemeCard(settings)
+                }
+            }
+            Box(Modifier.fillMaxWidth().entranceStagger(1)) {
                 GlassIntensityCard(settings)
             }
             // FEAT-036：应用图标三选一（碧眼/绯眼/隐眼）
-            Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+            Box(Modifier.fillMaxWidth().entranceStagger(2)) {
                 LauncherIconCard(
                     settings = settings,
                     launcherIcons = launcherIcons,
@@ -694,6 +716,47 @@ private fun AppearanceSectionPage(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+    }
+}
+
+/**
+ * ARC-012 §12.4 · theme_mono_v1 灰度 flag：控制设置页「单色界面」入口
+ * 可见性（编译期开关，出现对比度 / 门禁 / 真机回归问题时置 false 即回
+ * 到现有 M3E 玻璃主题，无需回滚二进制）。稳定后再讨论是否默认开启。
+ */
+private const val THEME_MONO_V1 = true
+
+/**
+ * 单色界面开关（ARC-012 D-8）：零色相黑白灰主题档 —— 开启后动态取色
+ * 自动失效、玻璃底栏收敛为中性实底；关闭即回到现有玻璃主题。
+ */
+@Composable
+private fun MonoThemeCard(settings: SettingsRepository) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "单色界面",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "零色相黑白灰主题 · 开启后动态取色自动失效",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = settings.monoTheme,
+                onCheckedChange = { settings.monoTheme = it },
+            )
+        }
     }
 }
 

@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.CropDin
+import androidx.compose.material.icons.rounded.TripOrigin
 import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,6 +80,10 @@ private fun EffectBadgeTone.contentColor(): Color = when (this) {
 /**
  * 四态 → 图标（图标通道，灰度下仍可区分）。
  *
+ * ARC-012 §4.5：Mono 四态收敛为「对勾 / 回退箭头 / 空心圆 / 虚线框」
+ * —— BLOCKED 从锁改空心圆（与权限中心未开启图标同语义），
+ * PROFILE_ONLY 改空框（仅档案 ≠ 成功 ≠ 失败，中性容器 + 空框）。
+ *
  * public 单一事实源：概览行等聚合视图经此消费同一套图标语义，
  * feature 模块不必为四态图标引 material-icons-extended（仓库图标
  * 纪律：业务模块只用 icons-core，extended 集中在 designsystem）。
@@ -87,8 +91,8 @@ private fun EffectBadgeTone.contentColor(): Color = when (this) {
 fun EffectBadgeTone.badgeIcon(): ImageVector = when (this) {
     EffectBadgeTone.APPLIED -> Icons.Rounded.CheckCircle
     EffectBadgeTone.REVERTED -> Icons.Rounded.Undo
-    EffectBadgeTone.BLOCKED -> Icons.Rounded.Lock
-    EffectBadgeTone.PROFILE_ONLY -> Icons.Rounded.Description
+    EffectBadgeTone.BLOCKED -> Icons.Rounded.TripOrigin
+    EffectBadgeTone.PROFILE_ONLY -> Icons.Rounded.CropDin
 }
 
 /** 四态 → 形状（形状通道：Reverted 偏方制造 M3E shape tension；APPLIED

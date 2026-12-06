@@ -56,6 +56,7 @@ import com.abyss.tools.core.designsystem.glass.LocalGlassLensScale
 import com.abyss.tools.core.designsystem.glass.LocalGlassTintOpacity
 import com.abyss.tools.core.designsystem.glass.abyssBackdropSource
 import com.abyss.tools.core.designsystem.glass.rememberAbyssBackdrop
+import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.EffectStateStore
 import com.abyss.tools.feature.appmgr.AppDetailScreen
@@ -841,6 +842,9 @@ fun AbyssRoot(
 
             // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）
             if (backStack.showBottomBar) {
+                // ARC-012 §7.5：Mono 档底栏为全宽实底栏（非悬浮胶囊）——
+                // 去掉玻璃胶囊的悬浮边距，紧贴屏幕边缘 + 安全区。
+                val monoBar = LocalMonoTheme.current
                 AbyssGlassBottomBar(
                     backdrop = backdrop,
                     items = bottomItems,
@@ -852,7 +856,13 @@ fun AbyssRoot(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                        .then(
+                            if (monoBar) {
+                                Modifier
+                            } else {
+                                Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                            },
+                        ),
                 )
             }
         }

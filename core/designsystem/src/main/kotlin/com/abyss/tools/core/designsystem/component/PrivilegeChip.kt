@@ -223,6 +223,12 @@ fun TierExplanationDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                // ARC-012 §7.1：探测时间收进对话框，首屏不堆叠（Hero 只留动态提示）
+                Text(
+                    text = "探测时间：${formatProbeTime(snapshot.probedAtEpochMs)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         confirmButton = {
@@ -235,8 +241,11 @@ fun TierExplanationDialog(
 }
 
 /**
- * 门禁工具行：解锁 = 原状态圆点；锁定 = 锁形 + 「需 …」短文案 + 整卡降透明度。
+ * 门禁工具行：解锁 = 原状态圆点；锁定 = 白色小锁 + 「需 …」短文案。
  * 点击统一交给 [onOpen]（由 app 壳的 AbyssRoot 裁决进门禁说明页还是真实页）。
+ *
+ * ARC-012 D-4：移除整卡 `alpha 0.62` 压暗 —— 纯灰体系里会把文字压到
+ * 2.3:1 以下；锁定态改由灰度分层表达（卡面 / 白锁 / `#999999` 说明）。
  */
 @Composable
 fun GatedToolCard(
@@ -250,7 +259,7 @@ fun GatedToolCard(
     ListRowCard(
         icon = AbyssIcons.icon(tool.iconKey),
         title = tool.title,
-        modifier = modifier.lockedAlpha(!unlocked),
+        modifier = modifier,
         onClick = onOpen,
         badge = {
             if (unlocked) {
