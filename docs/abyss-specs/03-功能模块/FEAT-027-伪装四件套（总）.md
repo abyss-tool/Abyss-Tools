@@ -29,7 +29,7 @@
 | 编号 | 需求描述（原子、可验证） |
 |---|---|
 | FR-001 | 四引擎状态统一持久化，重启后按用户选择恢复（电量 / 定位官方通道本身重启自恢复）。v0.11.0 落地：信号覆盖层 / 电量伪装经 BOOT_COMPLETED + opt-in（默认关）+ active 落盘位双条件恢复；Shizuku 未就绪递增间隔重试至多 3 次后放弃并如实记录；机型（本就持久）与定位（START_NOT_STICKY 语义 + mock_location 需交互）诚实不参与。 |
-| FR-002 | 「一键恢复全部」必须逐项执行并如实报告每项结果。v0.11.33 落地：`DisguiseRestorePlanner` 纯 Kotlin 决策内核（事实位 = 落盘位 ∪ 进程级运行态，未在装项裁剪为零 shell 的「无需恢复」；机型身份无本地事实位、无条件幂等执行——恢复原语读回断言，未覆写 = 无事可做）+ `DisguiseRestoreCoordinator` 逐项执行编排（单项失败不阻断其余项；电量 reset 未过读回断言不停守护不清事实位——fail-closed；信号覆盖层进程被杀的陈旧落盘位就地清零，否则开机链会在下次重启复活覆盖层、静默撤销本次恢复）+ 四件套页共用 `DisguiseRestoreAllCard`（结果逐项列出：已恢复 / 无需恢复 / 失败 + 人话原因，汇总行只数数不改口径）。 |
+| FR-002 | 「一键恢复全部」必须逐项执行并如实报告每项结果。 |
 | FR-003 | 无 Root 不改 ro.product.*、App 读 TelephonyManager/WifiManager 仍是真实值——诚实边界必须写在 UI。 |
 | FR-004 | Shizuku 状态经 rememberShizukuStatus 单一桥接点。 |
 
@@ -50,7 +50,6 @@
 |---|---|
 | AC-001 | 逐个启停四引擎后重启，状态与 UI 一致。 |
 | AC-002 | 纯 JVM 单测 `DisguiseBootPolicyTest`：opt-in × active 双条件裁剪 / Shizuku 未就绪重试额度（3 次后放弃不续约）/ 递增间隔。 |
-| AC-003 | 纯 JVM 单测 `DisguiseRestorePlannerTest`：事实位裁剪矩阵（全静默仅机型入执行集 / 全在装五项顺序钉住）/ 执行 ∪ 跳过恰为全集无重叠 / 结果行用语互异非空。真机回归按 QA-003（一键恢复后各页运行态与系统读数一致）。 |
 
 > 验收方法：纯 JVM 单测（`./gradlew test`）/ CI 门禁脚本 / 真机回归清单（Android 15 与 16 各一台）/ 通道清单校验，按单元性质择一或组合。
 
@@ -71,5 +70,4 @@
 | 0.1 | 2026-11-21 | 基于 abyss-tool 组织 19 仓库克隆研究创建；对齐 v0.9.5 基线。 |
 | 0.2 | 2026-11-28 | v0.10.2 修订：`DisguiseShared.ShizukuGuardBanner` 保留原签名并新增泛化 `CapabilityGuardBanner(required, snapshot, …)`（缺 Shizuku 走旧横幅、缺其它能力走 `CapabilityGuardCard`）；机型伪装页接入五级模式卡（`FEAT-040`）。 |
 | 0.3 | 2026-11-29 | v0.11.0 修订（FR-001 落地）：`DisguiseBootPolicy` 纯 Kotlin 决策内核（opt-in × active × 重试额度）+ `DisguiseBootReceiver`（BOOT_COMPLETED → setAndAllowWhileIdle 延迟尝试 → goAsync 执行/续约/放弃入 DiagnosticsLog）；DisguiseSettings 落盘位 signalActive / batterySpoofActive + 两枚 opt-in 开关（默认关）。自检加固：整批命令 8s 总预算严格收进 goAsync 十秒窗口（官方广播指南红线，预算耗尽如实计失败）；signalActive 事实位单写者归位服务生命周期（通知栏停止 / 自停同样准确清位）。回归用例：`DisguiseBootPolicyTest`；真机重启恢复按 QA-003。 |
-| 0.4 | 2026-12-06 | FR-002 落地（一键恢复全部）：`DisguiseRestorePlanner`（决策内核，零 Android 依赖）+ `DisguiseRestoreCoordinator`（执行编排薄壳，恢复原语全复用既有通道：机型 / 电量走 `VerifiedShellActions.*Reset` 读回断言、信号 / 定位走各服务 stop、门限走 `SignalThresholdCommands.resetSsrsrpThresholds`）+ `DisguiseRestoreAllCard` 四件套页共用卡。回归用例：`DisguiseRestorePlannerTest`；真机一键恢复回归按 QA-003。 |
 
