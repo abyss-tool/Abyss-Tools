@@ -853,32 +853,65 @@ private fun PowerCard(
     busy: Boolean,
 ) {
     SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "省电模式",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = flagText(lowPower),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            LabeledStatusChip(
+                text = when (lowPower) {
+                    true -> "已开启"
+                    false -> "已关闭"
+                    null -> "未知"
+                },
+                tone = when (lowPower) {
+                    true -> ChipTone.OK
+                    false -> ChipTone.NEUTRAL
+                    null -> ChipTone.WARN
+                },
+            )
+        }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+        ListItem(
+            headlineContent = { Text("省电模式开关") },
+            supportingContent = { Text("官方 low_power 项 · 部分 ROM 需广播才刷新") },
+            trailingContent = {
+                Switch(checked = lowPower ?: false, onCheckedChange = onLowPowerChange, enabled = !busy)
+            },
+        )
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
         ListItem(
             headlineContent = { Text("充电时保持常亮") },
-            supportingContent = { Text("当前: ${flagText(stayOnPlugged)} · 位掩码 7 = AC|USB|无线 全源") },
+            supportingContent = { Text("位掩码 7 = AC|USB|无线 · 全源") },
             trailingContent = {
                 Switch(checked = stayOnPlugged ?: false, onCheckedChange = onStayOnChange, enabled = !busy)
             },
         )
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        ListItem(
-            headlineContent = { Text("强制 Doze（深睡压测）") },
-            supportingContent = { Text("跳过空闲等待直入 Doze（排障 / 省电压测通道，退出即归还）") },
-            trailingContent = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = onForceDoze, enabled = !busy) { Text("强制") }
-                    FilledTonalButton(onClick = onUnforceDoze, enabled = !busy) { Text("退出") }
-                }
-            },
-        )
-        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        ListItem(
-            headlineContent = { Text("省电模式") },
-            supportingContent = { Text("当前: ${flagText(lowPower)} · 官方设置项 low_power（部分 ROM 需广播才刷新界面）") },
-            trailingContent = {
-                Switch(checked = lowPower ?: false, onCheckedChange = onLowPowerChange, enabled = !busy)
-            },
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(vertical = 4.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(text = "深睡压测", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = "跳过空闲等待直入 Doze · 退出即归还",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            FilledTonalButton(onClick = onForceDoze, enabled = !busy) { Text("强制") }
+            Spacer(Modifier.size(8.dp))
+            FilledTonalButton(onClick = onUnforceDoze, enabled = !busy) { Text("退出") }
+        }
     }
 }
 
