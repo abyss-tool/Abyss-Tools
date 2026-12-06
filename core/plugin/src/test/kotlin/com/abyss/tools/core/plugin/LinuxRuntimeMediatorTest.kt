@@ -281,7 +281,9 @@ class LinuxSessionRegistryTest {
 
     @Test
     fun `插件签名校验：命中发布者指纹才放行`() {
-        assertNull(PluginSignerGuard.verify("76:03:78", "760378"))
+        // 形态不合法的摘要一律拒绝（fail-closed），不做冒号剔除之类的猜测
+        assertNotNull(PluginSignerGuard.verify("76:03:78", "760378"))
+        assertNotNull(PluginSignerGuard.verify("B".repeat(64), "760378"))
         assertNull(PluginSignerGuard.verify(signer.lowercase(), signer))
         assertNotNull(PluginSignerGuard.verify("B".repeat(64), signer))
         assertNotNull(PluginSignerGuard.verify(null, signer))
