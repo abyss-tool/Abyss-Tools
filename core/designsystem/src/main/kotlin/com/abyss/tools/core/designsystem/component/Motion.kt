@@ -85,7 +85,7 @@ fun Modifier.entranceStagger(index: Int): Modifier {
     var played by rememberSaveable { mutableStateOf(false) }
     val progress = remember { Animatable(if (played) 1f else 0f) }
     // spec 在组合期取（LaunchedEffect 体非 Composable 上下文）
-    val spec = MaterialTheme.motionScheme.defaultSpatialSpec()
+    val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     LaunchedEffect(Unit) {
         if (!played) {
             if (index < ENTRANCE_MAX_STAGGER_STEPS) {
@@ -116,7 +116,7 @@ fun Modifier.pressScale(interactionSource: MutableInteractionSource): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) PRESS_SCALE else 1f,
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
+        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>(),
         label = "press_scale",
     )
     return graphicsLayer {

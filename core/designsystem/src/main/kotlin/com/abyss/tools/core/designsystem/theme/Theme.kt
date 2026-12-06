@@ -194,8 +194,9 @@ private val AbyssTypography = Typography(
  *  - 新增 `largeIncreased 20`（中等强调、40dp 胶囊按钮）；
  *  - 新增 `extraLargeIncreased 32`（hero 容器）与 `extraExtraLarge 48`
  *    （极少数 hero 时刻）；
- *  - `full` 用 token（CircleShape）而非 50% 圆角 —— 按钮 / chip / 徽章 /
- *    Applied 态徽章共用（D-2 四通道之一）。
+ *  - `full` 为 Shapes 只读属性（默认 CircleShape，非构造参数）—— 按钮 /
+ *    chip / 徽章 / Applied 态徽章直接消费 `shapes.full` token（D-2 四通道
+ *    之一），不在此重复设置。
  *  嵌套遵守 optical roundness（外半径 − padding ≈ 内半径）；信息密集组件
  * （诊断表 / 终端输出）不得用 28dp 以上圆角（D-3 分层裁决）。
  */
@@ -208,7 +209,6 @@ private val AbyssShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
     extraLargeIncreased = RoundedCornerShape(32.dp),
     extraExtraLarge = RoundedCornerShape(48.dp),
-    full = CircleShape,
 )
 
 /**

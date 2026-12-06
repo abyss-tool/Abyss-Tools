@@ -3,6 +3,7 @@ package com.abyss.tools.core.designsystem.component
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -84,10 +85,12 @@ private fun EffectBadgeTone.badgeIcon(): ImageVector = when (this) {
     EffectBadgeTone.PROFILE_ONLY -> Icons.Rounded.Description
 }
 
-/** 四态 → 形状（形状通道：Reverted 偏方制造 M3E shape tension）。 */
+/** 四态 → 形状（形状通道：Reverted 偏方制造 M3E shape tension；APPLIED
+ *  胶囊 = corner-full 语义 —— shapes.full 属性在 1.5.0 带实验性注解，
+ *  直接取其语义实现 CircleShape（FR-004 不为标准形状引 OptIn）。 */
 @Composable
 private fun EffectBadgeTone.badgeShape(): Shape = when (this) {
-    EffectBadgeTone.APPLIED -> MaterialTheme.shapes.full
+    EffectBadgeTone.APPLIED -> CircleShape
     EffectBadgeTone.REVERTED -> MaterialTheme.shapes.small
     EffectBadgeTone.BLOCKED -> MaterialTheme.shapes.medium
     EffectBadgeTone.PROFILE_ONLY -> MaterialTheme.shapes.medium
@@ -109,12 +112,12 @@ fun EffectBadge(
     // motion 时 animateColorAsState 自动直切（motionScheme.standard 供给）
     val container by animateColorAsState(
         targetValue = tone.containerColor(),
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>(),
         label = "effect_badge_container",
     )
     val content by animateColorAsState(
         targetValue = tone.contentColor(),
-        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>(),
         label = "effect_badge_content",
     )
     Surface(
