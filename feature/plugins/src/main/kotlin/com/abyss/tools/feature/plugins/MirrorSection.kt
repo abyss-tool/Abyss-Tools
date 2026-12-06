@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -25,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +38,6 @@ import com.abyss.tools.core.common.AbyssChannels
 import com.abyss.tools.core.common.MIRROR_AUTO
 import com.abyss.tools.core.common.MirrorCatalog
 import com.abyss.tools.core.designsystem.component.ChipTone
-import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.update.MirrorLatencyProbe
 import com.abyss.tools.core.update.MirrorRouter
@@ -59,6 +61,9 @@ import kotlinx.coroutines.withContext
  * SectionHeader 与各 MirrorRow 平铺直调，若父容器是 Box（外层
  * entranceStagger 包裹盒），全部子项默认叠在左上角形成截图重影；
  * 补 Column 后无论父容器语义如何，每行独立占位。
+ *
+ * ARC-013 §4.3：镜像区降级为**可折叠次级分区**（默认收起）—— 把首屏
+ * 还给置顶卡与插件生态；标题行整体点击切换，测速按钮常驻可预热。
  *
  * @param mirrorRouter  宿主 ServiceRegistry 的共享路由器（探测缓存互通）
  * @param preference    当前偏好（"auto" 或镜像 id）
@@ -107,59 +112,79 @@ fun MirrorSection(
         }
     }
 
+    // ARC-013 §4.3：默认收起；状态经 rememberSaveable 过转场 / 旋转存活
+    var expanded by rememberSaveable { mutableStateOf(false) }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionHeader(
-            title = "下载镜像",
-            trailing = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (probing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        Spacer(Modifier.size(6.dp))
-                    }
-                    IconButton(onClick = runProbe, enabled = !probing) {
-                        Icon(
-                            Icons.Rounded.Speed,
-                            contentDescription = "测速",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            },
-        )
-
-        // ── 自动（延迟择优）───────────────────────────────────────────
-        MirrorRow(
-            title = "自动（延迟择优）",
-            host = "按实测 TTFB 排序 · 失败自动回退",
-            latency = if (probes.isEmpty()) null else -1L, // -1 = 「有数据」哨兵
-            selected = preference == MIRROR_AUTO,
-            onClick = { onPreference(MIRROR_AUTO) },
-        )
-
-        // ── 全量镜像 ──────────────────────────────────────────────────
-        MirrorCatalog.all
-            .filter { it.strategy != com.abyss.tools.core.common.MirrorStrategy.DIRECT }
-            .forEach { mirror ->
-                MirrorRow(
-                    title = mirror.label,
-                    host = mirror.host,
-                    latency = probes[mirror.id],
-                    selected = preference == mirror.id,
-                    onClick = { onPreference(mirror.id) },
+        // ── 分区标题行：整体点击折叠 / 展开，测速按钮常驻 ──────────────
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .clickable { expanded = !expanded }
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "下载通道",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            if (probing) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                )
+                Spacer(Modifier.size(6.dp))
+            }
+            IconButton(onClick = runProbe, enabled = !probing) {
+                Icon(
+                    Icons.Rounded.Speed,
+                    contentDescription = "测速",
+                    tint = MaterialTheme.colorScheme.primary,
                 )
             }
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = if (expanded) "收起下载通道" else "展开下载通道",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
-        // 直连（兜底，永在列）
-        MirrorRow(
-            title = MirrorCatalog.DIRECT.label,
-            host = "github.com 直连（不经过任何反代）",
-            latency = probes[MirrorCatalog.DIRECT.id],
-            selected = preference == MirrorCatalog.DIRECT.id,
-            onClick = { onPreference(MirrorCatalog.DIRECT.id) },
-        )
+        if (expanded) {
+            // ── 自动（延迟择优）───────────────────────────────────────
+            MirrorRow(
+                title = "自动（延迟择优）",
+                host = "按实测 TTFB 排序 · 失败自动回退",
+                latency = if (probes.isEmpty()) null else -1L, // -1 = 「有数据」哨兵
+                selected = preference == MIRROR_AUTO,
+                onClick = { onPreference(MIRROR_AUTO) },
+            )
+
+            // ── 全量镜像 ──────────────────────────────────────────────
+            MirrorCatalog.all
+                .filter { it.strategy != com.abyss.tools.core.common.MirrorStrategy.DIRECT }
+                .forEach { mirror ->
+                    MirrorRow(
+                        title = mirror.label,
+                        host = mirror.host,
+                        latency = probes[mirror.id],
+                        selected = preference == mirror.id,
+                        onClick = { onPreference(mirror.id) },
+                    )
+                }
+
+            // 直连（兜底，永在列）
+            MirrorRow(
+                title = MirrorCatalog.DIRECT.label,
+                host = "github.com 直连（不经过任何反代）",
+                latency = probes[MirrorCatalog.DIRECT.id],
+                selected = preference == MirrorCatalog.DIRECT.id,
+                onClick = { onPreference(MirrorCatalog.DIRECT.id) },
+            )
+        }
     }
 }
 
