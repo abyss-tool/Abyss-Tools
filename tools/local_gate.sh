@@ -26,8 +26,8 @@
 #
 # 环境要求（FR-002：版本钉死，与 AGENTS.md 工具链整组对齐，勿单独升降）：
 #   - JDK 17（temurin 推荐）
-#   - Android SDK：compileSdk 36 平台包（build-tools 版本由 AGP 8.13.2 自取）
-#   - Gradle 无需安装：仓库 wrapper（8.14）自动拉取发行版
+#   - Android SDK：compileSdk 37 平台包（build-tools 版本由 AGP 9.1.1 自取）
+#   - Gradle 无需安装：仓库 wrapper（9.3.1）自动拉取发行版
 #   - Python 3.10+（stdlib 即可，无第三方依赖）
 #
 # 签名材料（可选，FR-004）：ABYSS_KEYSTORE_FILE / ABYSS_KEYSTORE_PASSWORD /

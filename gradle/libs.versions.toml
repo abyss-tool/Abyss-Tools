@@ -3,7 +3,10 @@
 # vendored backdrop（Kyant0/AndroidLiquidGlass 上游 1.0.0 血统 + 热修）在该矩阵下
 # 经 GitHub Actions 全链路编译验证，本仓直接复用，避免重新踩版本组合坑。
 kotlin = "2.3.21"
-agp = "8.13.2"
+# AGP 9.1.1（U0 整组联动）：material3 1.5.0 / Compose 1.13.1 线的
+# aar-metadata 同时要求 AGP ≥ 9.1.0（CI run #421 实证）与 Gradle ≥ 9.3.1
+# （AGP 9.1 官方兼容表）；JDK 17 / KGP ≥ 2.2.10（Kotlin 2.3.21 满足）。
+agp = "9.1.1"
 # Compose BOM 2026.12.00（Compose 1.13.1 / material3 1.5.0，2026-12-03 发布）：
 # 现代 M3 UI 改版（U0，方案《现代M3_UI改版》§2）的硬阻塞第一步 —— 1.5.0 起
 # MotionScheme / 十级 Shapes / emphasized 字阶 / LoadingIndicator 等转稳定。
