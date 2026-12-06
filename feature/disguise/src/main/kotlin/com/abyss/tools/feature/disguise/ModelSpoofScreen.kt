@@ -482,14 +482,6 @@ fun ModelSpoofScreen(
                 }
             }
 
-            // ── 一键恢复全部（FEAT-027 FR-002，四件套页共用同一语义）──
-            item {
-                DisguiseRestoreAllCard(
-                    gateway = gateway,
-                    settings = settings,
-                )
-            }
-
             // ── 能力边界 ───────────────────────────────────────────────
             // UI-001：能力矩阵说明卡删除 —— 档位语义由「应用伪装（Ln）」按钮承载
         }
