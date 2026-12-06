@@ -95,10 +95,8 @@ object AppearancePipeline {
     private fun resolveSource(context: Context, uri: String): File? {
         AppearanceImageCache.cachedFile(context)?.let { return it }
         if (!uri.startsWith("content://")) return null
-        val copied = runCatching {
-            AppearanceImageCache.copyFromUri(context, android.net.Uri.parse(uri))
-        }.getOrNull()
-        return copied
+        // copyFromUri 自身即 Result（fail-closed），失败回落纯色
+        return AppearanceImageCache.copyFromUri(context, android.net.Uri.parse(uri)).getOrNull()
     }
 
     private fun decodeFile(file: File, opts: BitmapFactory.Options): Bitmap? =

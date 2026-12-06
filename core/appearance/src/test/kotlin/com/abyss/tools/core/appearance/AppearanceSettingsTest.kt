@@ -24,9 +24,9 @@ class AppearanceSettingsTest {
         assertEquals(BlurSpec.DEFAULT_RADIUS, s.blur.radius)
         assertEquals(BlurTarget.GLOBAL, s.blur.target)
         assertEquals(BlurQuality.BALANCED, s.blur.quality)
-        assertEquals(0.45f, s.scrim)
+        assertEquals(0.45f, s.scrim, 0f)
         assertTrue(s.grayscale)
-        assertEquals(1f, s.scale)
+        assertEquals(1f, s.scale, 0f)
     }
 
     // ── 未知枚举回落（读取侧 fail-closed，不静默当作成功）────────────
@@ -61,14 +61,14 @@ class AppearanceSettingsTest {
     fun `scrim 越界拒绝`() {
         assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scrimOrThrow(-0.01f) }
         assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scrimOrThrow(0.76f) }
-        assertEquals(0.75f, AppearanceSettings.scrimOrThrow(0.75f))
+        assertEquals(0.75f, AppearanceSettings.scrimOrThrow(0.75f), 0f)
     }
 
     @Test
     fun `scale 越界拒绝`() {
         assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scaleOrThrow(0.7f) }
         assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scaleOrThrow(1.5f) }
-        assertEquals(1.4f, AppearanceSettings.scaleOrThrow(1.4f))
+        assertEquals(1.4f, AppearanceSettings.scaleOrThrow(1.4f), 0f)
     }
 
     // ── Mono 档强制灰度（ADR-013-C：背景位图零色相）────────────────
