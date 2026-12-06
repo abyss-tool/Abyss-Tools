@@ -50,7 +50,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            AbyssTheme(dynamicColor = registry.settings.dynamicColor) {
+            // ARC-012 D-8：mono 单色主题档 —— 读设置仓储的 Compose 状态，
+            // 开关切换即时重换整套中性色板；关闭时 M3E 玻璃主题零回归。
+            AbyssTheme(
+                dynamicColor = registry.settings.dynamicColor,
+                mono = registry.settings.monoTheme,
+            ) {
                 val shizukuStatus by rememberShizukuStatus(ShizukuMonitor)
                 // ARC-011（v0.10.2）：权限能力快照 —— 仪表盘档位徽章 / 功能页门禁 /
                 // 引导页档位中心 / 伪装模式卡共用的单一事实源。
