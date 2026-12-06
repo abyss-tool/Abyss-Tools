@@ -3,6 +3,7 @@ package com.abyss.tools.core.designsystem.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,17 +63,70 @@ fun SectionHeader(
     }
 }
 
-/** 语气化状态色：PLUGIN(青) / READY(蓝) / NEUTRAL(灰) / ERROR(红) / MAX(橙) / ULTRA(紫)。 */
-enum class ChipTone(val container: Color, val content: Color) {
-    INFO(Color(0xFF0F454F), Color(0xFFB4EBF7)),
-    OK(Color(0xFF0E425F), Color(0xFFCBE5FF)),
-    NEUTRAL(Color(0xFF1A222D), Color(0xFFB3C0CF)),
-    WARN(Color(0xFF4A2B00), Color(0xFFFFDDB0)),
-    ERROR(Color(0xFF93000A), Color(0xFFFFDAD6)),
-    /** ARC-011 五档徽章：abyss-max（橙）。 */
-    MAX(Color(0xFF5A3A00), Color(0xFFFFCF8A)),
-    /** ARC-011 五档徽章：abyss-ultra（紫）。 */
-    ULTRA(Color(0xFF3B1E5C), Color(0xFFD9B8FF)),
+/**
+ * 语气化状态色（U1 语义化改造，M3E 改版 D-1/§5）：M3 颜色系统的 26+
+ * color role 表示「用途」而非「色相」—— 原六组硬编码 `Color(0xFF…)`
+ * 收敛为语义映射，动态取色 / 三档对比度 / 深色算法化对比度不再被旁路：
+ *  - 有对应 role 的语气（INFO/OK/NEUTRAL/ERROR/ULTRA）→ colorScheme role；
+ *  - 无对应 role 的语气（WARN/MAX）→ 官方「静态语义色」做法的本仓
+ *    简化：集中在调色板层成对定义（dark/light 两档，不随壁纸漂移），
+ *    与 AbyssDarkColors/AbyssLightColors 同构 —— 业务页零 hex
+ *    （ui_token_lint 的扫描面只豁免 core:designsystem 调色板定义层）。
+ * 属性从构造期 val 改为 @Composable getter：调用点语法零改动，但取值
+ * 始终来自当前主题（动态取色切换后新旧调用点都拿到正确色）。
+ */
+enum class ChipTone {
+    INFO,
+    OK,
+    NEUTRAL,
+    WARN,
+    ERROR,
+    /** ARC-011 五档徽章：abyss-max（橙，静态语义色对）。 */
+    MAX,
+    /** ARC-011 五档徽章：abyss-ultra（紫 → tertiaryContainer 同源）。 */
+    ULTRA,
+    ;
+
+    /** 容器底色：全部从当前主题取（role 优先 / 静态语义色兑底）。 */
+    val container: Color
+        @Composable get() = when (this) {
+            INFO -> MaterialTheme.colorScheme.secondaryContainer
+            OK -> MaterialTheme.colorScheme.primaryContainer
+            NEUTRAL -> MaterialTheme.colorScheme.surfaceContainerHigh
+            WARN -> warnStatic().container
+            ERROR -> MaterialTheme.colorScheme.errorContainer
+            MAX -> maxStatic().container
+            ULTRA -> MaterialTheme.colorScheme.tertiaryContainer
+        }
+
+    /** 容器上的内容色（文字 / 圆点 / 图标）。 */
+    val content: Color
+        @Composable get() = when (this) {
+            INFO -> MaterialTheme.colorScheme.onSecondaryContainer
+            OK -> MaterialTheme.colorScheme.onPrimaryContainer
+            NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+            WARN -> warnStatic().content
+            ERROR -> MaterialTheme.colorScheme.onErrorContainer
+            MAX -> maxStatic().content
+            ULTRA -> MaterialTheme.colorScheme.onTertiaryContainer
+        }
+}
+
+/** 静态语义色对（dark/light 成对，色相互换对称，调色板定义层合法持有）。 */
+private data class StaticTonePair(val container: Color, val content: Color)
+
+@Composable
+private fun warnStatic(): StaticTonePair = if (isSystemInDarkTheme()) {
+    StaticTonePair(container = Color(0xFF4A2B00), content = Color(0xFFFFDDB0))
+} else {
+    StaticTonePair(container = Color(0xFFFFDDB0), content = Color(0xFF4A2B00))
+}
+
+@Composable
+private fun maxStatic(): StaticTonePair = if (isSystemInDarkTheme()) {
+    StaticTonePair(container = Color(0xFF5A3A00), content = Color(0xFFFFCF8A))
+} else {
+    StaticTonePair(container = Color(0xFFFFCF8A), content = Color(0xFF5A3A00))
 }
 
 /**

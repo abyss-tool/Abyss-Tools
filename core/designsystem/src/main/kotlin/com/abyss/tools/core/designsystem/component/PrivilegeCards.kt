@@ -1,7 +1,6 @@
 package com.abyss.tools.core.designsystem.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,18 +45,19 @@ import java.util.Locale
  * 权限用品牌主色 —— 棕色 WARN 容器只保留「操作失败 / 高危确认」，不再承担
  * 「你还没装权限」这种**正常路径**。
  *
- * 文字色沿用项目既有「玻璃卡上不看 colorScheme.onSurface」惯例（见
- * `PrivilegeChip.kt` / `DashboardScreen.kt`）：玻璃面板上是 Fluent 深/浅底色，
- * 用 [privilegeCardTextColors] 取项目调色板的 primary / secondary，不跟
- * MaterialTheme 的 onSurface 走 —— 否则深色主题白字压玻璃发灰。
+ * 文字色（U1，M3E 改版 D-1）：全部走 `colorScheme` 的 onSurface /
+ * onSurfaceVariant role（[privilegeCardTextColors]），玻璃只承担装饰层 ——
+ * 对比度与动态取色由主题保证，不再手写 hex 分档。
  */
 
 /**
  * 卡片文字两档色：主档（标题 / 状态）与次档（说明 / 数值标签）。
  *
- * `isSystemInDarkTheme()` 是**系统**主题而不是 App 内主题 —— 后者在
- * `AbyssTheme` 里对玻璃面板单独调过底色；两处沿用同一判据，避免「App 浅色
- * + 系统深色」时字色跳变（与既有卡片的既有做法保持同源）。
+ * U1（M3E 改版 D-1）：从硬编码 `Color(0xFF…)` + isSystemInDarkTheme 分档
+ * 收敛回 `colorScheme` 的 onSurface / onSurfaceVariant role —— 原注
+ * 「玻璃卡上不看 colorScheme.onSurface」的设计债在于绕过了动态取色与
+ * 算法化对比度保证；收敛后对比度由主题保证，玻璃只承担装饰层职责
+ * （D-1：M3 是语义层，液态玻璃只做装饰层）。
  */
 data class PrivilegeCardTextColors(
     val primary: Color,
@@ -65,19 +65,19 @@ data class PrivilegeCardTextColors(
 )
 
 @Composable
-fun privilegeCardTextColors(): PrivilegeCardTextColors = if (isSystemInDarkTheme()) {
-    PrivilegeCardTextColors(primary = Color(0xFFF2F3F5), secondary = Color(0xFFB1B8C4))
-} else {
-    PrivilegeCardTextColors(primary = Color(0xFF1B1D22), secondary = Color(0xFF4E5663))
-}
+fun privilegeCardTextColors(): PrivilegeCardTextColors = PrivilegeCardTextColors(
+    primary = MaterialTheme.colorScheme.onSurface,
+    secondary = MaterialTheme.colorScheme.onSurfaceVariant,
+)
 
 /**
  * 卡片内的状态徽记：8dp 圆点 + 文字。
  *
- * 为什么不用 [LabeledStatusChip]：它的文字色取自 `ChipTone.content` —— 那是给
- * **深色容器**配的浅色值（OK = #CBE5FF）。本卡在浅色主题下是 #E4EBF2 浅底，
- * 浅字压浅底不可读。这里圆点保留语义色，文字一律走 [PrivilegeCardTextColors]：
- * 深色主题用 tone.content 亮圆点，浅色主题用 tone.container 深圆点。
+ * 为什么不用 [LabeledStatusChip]：它的容器色带 alpha 需要独立底色语境。
+ * 本卡圆点统一取 `tone.content`：U1 语义化后 onContainer 系 role 在
+ * 深 / 浅主题下恒为高对比内容色（对比度由 colorScheme 保证），不再需要
+ * 「深色取 content、浅色取 container」的手动分档 —— 原分档是硬编码色
+ * 时代的补偿逻辑，语义 role 下冗余。
  */
 @Composable
 private fun PrivilegeStateBadge(
@@ -86,13 +86,12 @@ private fun PrivilegeStateBadge(
     colors: PrivilegeCardTextColors,
     modifier: Modifier = Modifier,
 ) {
-    val dotColor = if (isSystemInDarkTheme()) tone.content else tone.container
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(dotColor),
+                .background(tone.content),
         )
         Spacer(Modifier.size(6.dp))
         Text(
