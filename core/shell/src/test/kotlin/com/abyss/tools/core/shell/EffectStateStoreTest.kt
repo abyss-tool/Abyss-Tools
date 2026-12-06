@@ -100,6 +100,7 @@ class EffectStateStoreTest {
             scope = scope(),
             apply = { "ok" },
             verify = { "mismatch" },
+            expect = { it == "ok" },  // 读回不一致 → 回滚路径（expect 默认恒真）
             rollback = { },
         )
         ActionRunner(verifyDelaysMs = listOf(1L)).run(action)
