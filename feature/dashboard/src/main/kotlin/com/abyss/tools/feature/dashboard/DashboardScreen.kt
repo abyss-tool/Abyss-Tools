@@ -51,6 +51,7 @@ import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
+import com.abyss.tools.core.designsystem.component.badgeIcon
 import com.abyss.tools.core.designsystem.component.GatedToolCard
 import com.abyss.tools.core.designsystem.component.HelpIconButton
 import com.abyss.tools.core.designsystem.component.InteractiveStatusChip
