@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import kotlinx.coroutines.delay
 
 /**
@@ -72,9 +73,17 @@ fun rememberReducedMotion(): Boolean {
  * 立即入场（LazyColumn 滚动复用场景不让人等）。每张只播一次：
  * rememberSaveable 记「已播」，滚动出屏再回来不重播。
  *
- * U1（§4.4）：入场 spec 从自写 tween 换 `defaultSpatialSpec`（会过冲的
- * 空间弹簧）；步进延迟保留 —— spring spec 无 delayMillis 参数，改由
- * kotlinx delay 承载（语义等价，仅换载体）。
+ * U1（§4.4）：入场 spec 从自写 tween 换 motionScheme 弹簧；步进延迟保留
+ * —— spring spec 无 delayMillis 参数，改由 kotlinx delay 承载（语义等价，
+ * 仅换载体）。
+ *
+ * N-UI-001 D-04（入场中断残留修复）：
+ *  - `played` 改为 `try/finally` 置位 —— 转场 / tab 切换中断 animateTo
+ *    时不再冻结在中间进度，重新组合即从 1f 起（无低 alpha 残影）；
+ *  - alpha 过冲 clamp 到 [0,1] —— 弹簧过冲属未定义输入；spec 换
+ *    `defaultEffectsSpec`（不过冲）消除过冲源头；
+ *  - Mono 档（ARC-012「不引入新动效」）：只保留 alpha 淡入，不做位移 ——
+ *    组合期取 LocalMonoTheme 一次，draw 阶段零组合调用。
  *
  * 用法：`item { Box(Modifier.fillMaxWidth().entranceStagger(i)) { Card() } }`
  * —— 包裹 Box 而非侵入卡片签名，业务卡零改动。
@@ -84,21 +93,32 @@ fun Modifier.entranceStagger(index: Int): Modifier {
     if (rememberReducedMotion()) return this
     var played by rememberSaveable { mutableStateOf(false) }
     val progress = remember { Animatable(if (played) 1f else 0f) }
-    // spec 在组合期取（LaunchedEffect 体非 Composable 上下文）
-    val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    // spec 在组合期取（LaunchedEffect 体非 Composable 上下文）；
+    // N-UI-001 D-04：defaultEffectsSpec 不过冲 —— 入场 alpha 不再越过 1f。
+    val spec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val mono = LocalMonoTheme.current
     LaunchedEffect(Unit) {
         if (!played) {
-            if (index < ENTRANCE_MAX_STAGGER_STEPS) {
-                delay(index * ENTRANCE_STAGGER_STEP_MS.toLong())
+            try {
+                if (index < ENTRANCE_MAX_STAGGER_STEPS) {
+                    delay(index * ENTRANCE_STAGGER_STEP_MS.toLong())
+                }
+                progress.animateTo(targetValue = 1f, animationSpec = spec)
+            } finally {
+                // 中断（转场 / tab 切换取消协程）也视为已播：重进组合从
+                // 1f 起，杜绝半透明残影常驻。
+                played = true
             }
-            progress.animateTo(targetValue = 1f, animationSpec = spec)
-            played = true
         }
     }
     return graphicsLayer {
-        // draw 阶段读值：动画全程不重组（对齐玻璃 lambda 记忆化纪律）
-        alpha = progress.value
-        translationY = (1f - progress.value) * 16.dp.toPx()
+        // draw 阶段读值：动画全程不重组（对齐玻璃 lambda 记忆化纪律）；
+        // 过冲值 clamp 到合法域（alpha ∈ [0,1]）。
+        val p = progress.value.coerceIn(0f, 1f)
+        alpha = p
+        if (!mono) {
+            translationY = (1f - p) * 16.dp.toPx()
+        }
     }
 }
 

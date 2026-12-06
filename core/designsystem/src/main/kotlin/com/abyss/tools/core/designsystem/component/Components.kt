@@ -65,6 +65,8 @@ fun SectionHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
+            // N-UI-001 D-03：章节标题显式取色（深色 / Mono 档可见性双保险）
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.weight(1f),
         )
@@ -242,6 +244,7 @@ fun ErrorState(
         Text(
             text = "⚠",
             style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.size(8.dp))
         Text(
@@ -264,7 +267,11 @@ fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(text = title, style = MaterialTheme.typography.titleSmall)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
         Spacer(Modifier.size(4.dp))
         Text(
             text = message,
@@ -292,6 +299,8 @@ fun InfoRow(label: String, value: String, modifier: Modifier = Modifier, trailin
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
+            // N-UI-001 D-03：键值信息行取值侧显式取色（与 label 同等可见性）
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         trailing?.invoke()

@@ -12,6 +12,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
@@ -273,6 +274,11 @@ fun AbyssTheme(
     CompositionLocalProvider(
         LocalMonoTheme provides mono,
         LocalAbyssGlassPalette provides glassPalette,
+        // N-UI-001 D-03：信息文字底色兼底 —— material3 的 LocalContentColor
+        // 缺省是纯黑，深色 / Mono 档页面底色近黑时，未显式取色的 Text/Icon
+        // 会黑底黑字近乎不可见（截图缺陷根因）。主题层统一提供 onSurface，
+        // 与各页显式取色双保险；业务组件显式 color 的优先级不变。
+        LocalContentColor provides colorScheme.onSurface,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

@@ -45,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.entranceStagger
@@ -210,6 +212,8 @@ fun PluginHubScreen(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
+                    // N-UI-001 D-03：页头标题显式取色（深色 / Mono 档可见性双保险）
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
@@ -429,6 +433,8 @@ private fun InstalledPluginRow(
             Text(
                 text = name,
                 style = MaterialTheme.typography.titleSmall,
+                // N-UI-001 D-03：已装插件名显式取色（深色 / Mono 档可见性双保险）
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
@@ -447,17 +453,32 @@ private fun InstalledPluginRow(
 
 @Composable
 private fun FilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    // 点击接线修复（N-UI-001 D-02）：onClick 形参此前从未接线 —— 分类筛选
+    // chip 只能看不能点（与 v0.7.6 修复的 InstalledPluginRow / PluginCard
+    // 同族 R1 死点击 bug，此处漏网）。接线方式与同文件既有修复一致：
+    // interactionSource 自持，同步喂给 clickable + pressScale，无涟漪果冻
+    // 按压；semantics 暴露 selected 状态给 TalkBack。
+    val interaction = remember { MutableInteractionSource() }
     Text(
         text = text,
         style = MaterialTheme.typography.labelMedium,
-        color = if (selected) MaterialTheme.colorScheme.onPrimary
+        // N-UI-001 D-02：选中态改用「同族底色 + 主文字色」对比，不再
+        // 白底填块抢占「下载并安装」唯一主操作（ARC-012 D-3 单屏唯一实心块）。
+        color = if (selected) MaterialTheme.colorScheme.onSurface
         else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
+            .pressScale(interaction)
             .clip(MaterialTheme.shapes.medium)
             .background(
-                if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.surfaceVariant
+                if (selected) MaterialTheme.colorScheme.surfaceVariant
+                else MaterialTheme.colorScheme.surfaceContainerHighest
             )
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            )
+            .semantics { this.selected = selected }
             .padding(horizontal = 12.dp, vertical = 6.dp),
     )
 }
@@ -497,6 +518,8 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
                 Text(
                     text = pluginDisplayName(entry.id, entry.name),
                     style = MaterialTheme.typography.titleSmall,
+                    // N-UI-001 D-03：插件名显式取色（深色 / Mono 档可见性双保险）
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.size(6.dp))
@@ -1928,6 +1951,8 @@ private fun AgentPinnedCard(manager: AgentReleaseManager) {
                     Text(
                         text = "深渊agent",
                         style = MaterialTheme.typography.titleLarge,
+                        // N-UI-001 D-03：置顶卡标题显式取色（深色 / Mono 档可见性双保险）
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
