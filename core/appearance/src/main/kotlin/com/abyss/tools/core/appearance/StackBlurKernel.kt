@@ -20,7 +20,8 @@ object StackBlurKernel : BlurKernel {
         require(radius in 0..BlurSpec.MAX_RADIUS) {
             "模糊半径越界：$radius（合法区间 0..${BlurSpec.MAX_RADIUS}）"
         }
-        if (radius == 0 || w < 3 || h < 3) return src.copyOf()
+        // 滑动窗口对任意 w/h ≥ 1 数学上均成立（边界 clamp 采样）；半径 0 无需计算
+        if (radius == 0) return src.copyOf()
         val tmp = IntArray(src.size)
         val out = IntArray(src.size)
         blurPass(src, tmp, w, h, radius, horizontal = true)

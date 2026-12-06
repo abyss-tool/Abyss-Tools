@@ -62,9 +62,11 @@ class StackBlurKernelTest {
 
     @Test
     fun `灰度输入模糊后仍 R=G=B（零色相保持）`() {
-        val src = IntArray(8 * 8) {
+        // 输入先灰度化（零色相前提来自 grayscale，非原始彩色像素）
+        val raw = IntArray(8 * 8) {
             if (it % 2 == 0) argb(255, 16, 32, 48) else argb(255, 64, 80, 96)
         }
+        val src = grayscale(raw)
         val out = StackBlurKernel.blur(src, 8, 8, 2)
         out.forEach { p ->
             val r = (p ushr 16) and 0xFF
