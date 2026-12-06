@@ -617,6 +617,14 @@ fun LocationSpoofScreen(
                 }
             }
 
+            // ── 一键恢复全部（FEAT-027 FR-002，四件套页共用同一语义）──
+            item {
+                DisguiseRestoreAllCard(
+                    gateway = gateway,
+                    settings = settings,
+                )
+            }
+
             // UI-001：原理与边界说明卡删除（FEAT-029 规格承载边界语义）
         }
     }
