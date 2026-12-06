@@ -11,8 +11,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 //     CommandHistory 去重与裁剪），对齐 core:shell 的 ShizukuCommandsTest 形态。
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.compose)
+        alias(libs.plugins.kotlin.compose)
 }
 
 android {

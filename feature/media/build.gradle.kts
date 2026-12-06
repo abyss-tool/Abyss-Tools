@@ -11,8 +11,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 //     + MediaJob 默认值语义）；MediaMux 的 android.media 部分由真机肉眼验收，不进单测。
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.compose)
+        alias(libs.plugins.kotlin.compose)
 }
 
 android {

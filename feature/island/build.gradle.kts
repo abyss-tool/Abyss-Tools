@@ -9,8 +9,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 //  3) 无单测（Android WindowManager / 前台服务依赖重），不引 testImplementation。
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.compose)
+        alias(libs.plugins.kotlin.compose)
 }
 
 android {
