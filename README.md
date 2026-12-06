@@ -69,6 +69,8 @@
 
 详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
+Linux 运行时能力中介（会话与授权、终端后端选择、ShizuPosed 环境检测）见 [docs/LINUX_RUNTIME_HOST.md](docs/LINUX_RUNTIME_HOST.md)。
+
 ## 仓库矩阵（双仓库 + 插件仓库群）
 
 | 仓库 | 角色 |

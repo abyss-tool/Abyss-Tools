@@ -57,6 +57,9 @@
         <!-- ARC-011：Dhizuku 提供端（原版 Dhizuku；Shevery 已在上表）—— 提供端
              是否为设备所有者由 DevicePolicyManager.isDeviceOwnerApp 交叉验证。 -->
         <package android:name="com.rosan.dhizuku" />
+        <!-- ShizuPosed 管理器：包名与状态 provider 的可见性（Android 11+ 包可见性限制） -->
+        <package android:name="com.shizuposed.manager" />
+        <provider android:authorities="com.shizuposed.manager.status" />
     </queries>
 
     <!-- allowBackup=false：伪装配置 / 指令历史 / 蓝图脚本不进云备份域
@@ -295,5 +298,13 @@
             android:enabled="true"
             android:exported="true"
             android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+            <!-- Linux 能力中介：消费方插件经此绑定，由主壳完成身份、签名、索引与依赖校验后下发会话 -->
+        <service
+            android:name="com.abyss.tools.linux.LinuxRuntimeBrokerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.abyss.tools.plugin.action.LINUX_RUNTIME_BROKER" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

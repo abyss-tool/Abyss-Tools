@@ -22,6 +22,20 @@ import com.abyss.tools.core.plugin.SessionGrantIssuer
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ShizukuShellGateway
+import com.abyss.tools.core.linuxruntime.LinuxPluginPackages
+import com.abyss.tools.core.linuxruntime.LinuxRuntimeGateway
+import com.abyss.tools.core.linuxruntime.PackageCallerTrust
+import com.abyss.tools.core.plugin.CapabilityBinder
+import com.abyss.tools.core.plugin.LinuxSessionRegistry
+import com.abyss.tools.core.shell.ShizuposedProbe
+import com.abyss.tools.core.shell.ShizuposedStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.HttpTransport
 import com.abyss.tools.core.update.MirrorRouter
@@ -105,6 +119,30 @@ object ServiceRegistry {
      * 底座未装即 E_RUNTIME_UNAVAILABLE（UI 一键引导），绝不谎报可用。
      */
     lateinit var pluginBroker: PluginBroker
+    lateinit var capabilityBinder: CapabilityBinder
+    lateinit var linuxRuntime: LinuxRuntimeGateway
+    lateinit var shizuposedProbe: ShizuposedProbe
+    val shizuposedStatus = MutableStateFlow<ShizuposedStatus?>(null)
+    private val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** 主壳启动预热：加载插件索引并读取一次 Linux 运行环境状态。 */
+    fun warmUpRuntime() {
+        linuxRuntime.warmUp(runtimeScope)
+    }
+
+    /** 刷新 Linux 运行环境与 ShizuPosed 状态（插件中心进入 / 点击重试时调用）。 */
+    fun refreshRuntimeEnvironment() {
+        runtimeScope.launch {
+            linuxRuntime.refresh()
+            shizuposedStatus.value = withContext(Dispatchers.IO) { shizuposedProbe.probe() }
+        }
+    }
+
+    /** 主壳进程退出：注销全部 grant 并断开与 Linux 插件的绑定。 */
+    fun shutdownRuntime() {
+        linuxRuntime.shutdown()
+        runtimeScope.cancel()
+    }
 
     val ready: Boolean
         get() = ::settings.isInitialized
@@ -157,9 +195,11 @@ object ServiceRegistry {
 
         // ARC-104 §4：宿主自消费通道 —— 宿主身份 = 自身包名 + 发布者指纹常量；
         // 审计走 DiagnosticsLog（PLUGIN_SESSION 分账，requesterId 为 subject）。
+        // 中介与能力绑定共用同一个签发器：grant 的签发 / 吊销走同一本账
+        val grantIssuer = SessionGrantIssuer()
         pluginBroker = PluginBroker(
             resolver = DependencyResolver(hostAppVersion = AppInfo.version),
-            grantIssuer = SessionGrantIssuer(),
+            grantIssuer = grantIssuer,
             hostPackage = appContext.packageName,
             hostSignerSha256 = PublisherSignatures.PINNED_SHA256,
             onAudit = { ev ->
@@ -170,6 +210,23 @@ object ServiceRegistry {
                         (ev.baseVersion?.let { " base=$it" } ?: ""),
                 )
             },
+        )
+        capabilityBinder = CapabilityBinder(
+            resolver = DependencyResolver(hostAppVersion = AppInfo.version),
+            grantIssuer = grantIssuer,
+            trust = PackageCallerTrust(appContext, PublisherSignatures.PINNED_SHA256) { installedPluginVersions() },
+        )
+        linuxRuntime = LinuxRuntimeGateway(
+            context = appContext,
+            broker = pluginBroker,
+            capabilityBinder = capabilityBinder,
+            registry = LinuxSessionRegistry(grantIssuer),
+            pluginPackage = LinuxPluginPackages.LINUX_PACKAGE,
+            publisherSha256 = PublisherSignatures.PINNED_SHA256,
+            hostPackage = appContext.packageName,
+            hostSignerSha256 = PublisherSignatures.PINNED_SHA256,
+            installedVersions = { installedPluginVersions() },
+            indexLoader = { pluginRepository.fetchIndex().getOrNull() },
         )
 
         // FEAT-037：深渊agent 直达下载（Guru 发布仓 version.json 固定通道；
@@ -233,6 +290,7 @@ class AbyssApplication : Application() {
         // Shevery / Shizuku+ 不需要，但也在此幂等探测一次。
         ShizukuMonitor.ensureInit(this)
         ServiceRegistry.init(this)
+        ServiceRegistry.warmUpRuntime()
 
         // ── N-BP-002 事件触发动态注册（v0.10.25）──────────────────────────
         // 充电 / 电量 / 安装类广播属「非豁免隐式广播」：targetSdk ≥ 26 时清单
@@ -270,5 +328,10 @@ class AbyssApplication : Application() {
         }
         // ③ DeviceAdminReceiver.onEnabled/onDisabled 在 receiver 内直接刷新
         // ④ 安装未知应用 / 悬浮窗 / Dhizuku 授权页返回：MainActivity.onResume
+    }
+
+    override fun onTerminate() {
+        ServiceRegistry.shutdownRuntime()
+        super.onTerminate()
     }
 }

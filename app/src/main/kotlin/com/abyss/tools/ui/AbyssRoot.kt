@@ -506,6 +506,10 @@ fun AbyssRoot(
                                 title = "插件",
                                 // FEAT-037：深渊agent 置顶直达
                                 agentRelease = registry.agentRelease,
+                                linuxRuntimeStatus = registry.linuxRuntime.status,
+                                shizuposedStatus = registry.shizuposedStatus,
+                                onRefreshRuntimeEnvironment = { registry.refreshRuntimeEnvironment() },
+                                onOpenShizuku = onOpenShizuku,
                             )
 
                             is Screen.PluginDetail -> PluginDetailScreen(
@@ -668,11 +672,10 @@ fun AbyssRoot(
                                 )
 
                                 // ── v0.8.0：六插件内置化 + 新能力落地真实功能页 ──────
-                                ToolCatalog.ID_TERMINAL -> TerminalScreen(
-                                    shizukuStatus = shizukuStatus,
                                     gateway = registry.shellGateway,
                                     onRequestShizukuPermission = onRequestShizukuPermission,
                                     onOpenShizuku = onOpenShizuku,
+                                    linux = registry.linuxRuntime.terminalBackend,
                                     onBack = { backStack.pop() },
                                 )
 
