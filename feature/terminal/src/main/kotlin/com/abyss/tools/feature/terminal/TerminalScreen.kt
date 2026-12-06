@@ -164,7 +164,7 @@ fun TerminalScreen(
     var linuxHostType by remember { mutableStateOf(linuxStatus.hostType) }
     var linuxRetryKey by remember { mutableStateOf(0) }
     var consolePx by remember { mutableStateOf(IntSize.Zero) }
-    val fontPx = with(LocalDensity.current) { FONT_SIZES[fontSizeIndex].toPx() }
+    val density = LocalDensity.current
     val linuxController = remember(linux) { LinuxTerminalController(linux) }
     val scope = rememberCoroutineScope()
 
@@ -263,6 +263,7 @@ fun TerminalScreen(
 
     LaunchedEffect(linux, consolePx, linuxRetryKey) {
         if (linux != null && consolePx.width > 0 && consolePx.height > 0) {
+            val fontPx = with(density) { FONT_SIZES[fontSizeIndex].toPx() }
             val (cols, rows) = terminalGrid(consolePx.width, consolePx.height, fontPx)
             linuxController.ensure(
                 scope = scope,
