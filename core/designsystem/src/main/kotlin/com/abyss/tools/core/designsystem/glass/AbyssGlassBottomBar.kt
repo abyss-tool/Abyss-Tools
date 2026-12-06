@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -40,10 +41,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
+import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.theme.MonoColors
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -66,6 +70,9 @@ data class AbyssNavItem(
 
 /** 玻璃底栏基准高度。 */
 val AbyssBottomBarHeight = 76.dp
+
+/** ARC-012 §7.5：Mono 档底栏高度（64dp + 安全区由调用方注入）。 */
+private val MonoBarHeight = 64.dp
 
 private val BarBodyHeight = 72.dp
 private val DropletHeight = 56.dp
@@ -127,6 +134,18 @@ fun AbyssGlassBottomBar(
     indicatorStyle: AbyssIndicatorStyle = AbyssIndicatorStyle.FROSTED,
     modifier: Modifier = Modifier,
 ) {
+    // ARC-012 D-7：Mono 档换实底单样式底栏 —— 组件签名与
+    // LocalAbyssGlassPalette 注入通道保持不变（模块纪律 1：业务零感知），
+    // 指示器双样式在 Mono 档收敛为单样式（§附录 B Q4）。
+    if (LocalMonoTheme.current) {
+        MonoBottomBar(
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            modifier = modifier,
+        )
+        return
+    }
     val motion = rememberAbyssLiquidMotion(selectedIndex, items.size)
     val iconsBackdrop = rememberLayerBackdrop()
     val lensBackdrop: Backdrop? = if (backdrop != null) iconsBackdrop else null
@@ -376,6 +395,97 @@ fun AbyssGlassBottomBar(
                                 .graphicsLayer { alpha = edgeGlow },
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * ARC-012 §7.5 单色档底栏：实底 `#1C1C1C` + 顶部 1dp 分割线，选中项
+ * 顶部 2dp 白色指示条（32dp 宽，2dp 圆角）；无 blur / lens / 液滴 / 彩色。
+ *
+ *  - 选中 = 白色线框图标 + `#FFFFFF` 11sp 文字；未选中 = `#888888`
+ *    （实测 4.81:1，AA）；
+ *  - badge 收敛为 4dp 白点且不带数字（不用红色 badge —— 零色相）；
+ *  - 不用白色填充块区分选中（会与 Hero 主按钮白块竞争，D-3 同源裁决）。
+ */
+@Composable
+private fun MonoBottomBar(
+    items: List<AbyssNavItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MonoColors.Surface),
+    ) {
+        // 顶部 1dp 分割线（§7.5：实底 + 分割线替代玻璃 rim）
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(MonoColors.Track),
+        )
+        Row(Modifier.fillMaxWidth().height(MonoBarHeight)) {
+            items.forEachIndexed { index, item ->
+                val selected = index == selectedIndex
+                val tint = if (selected) MonoColors.On else MonoColors.NavUnselected
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(
+                            onClickLabel = "切换到${item.label}",
+                            role = Role.Button,
+                        ) { onSelect(index) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    // 项顶部 2dp 白色指示条（选中）；未选中保持同槽位，文字基线不跳
+                    Box(
+                        Modifier
+                            .width(32.dp)
+                            .height(2.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (selected) MonoColors.On else Color.Transparent),
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    if (item.badge != null) {
+                        // §7.5：badge 用 4dp 白点且不带数字
+                        BadgedBox(
+                            badge = {
+                                Box(
+                                    Modifier
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(MonoColors.On),
+                                )
+                            },
+                        ) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.label,
+                                tint = tint,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = tint,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Spacer(Modifier.size(2.dp))
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tint,
+                    )
                 }
             }
         }

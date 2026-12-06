@@ -14,6 +14,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -212,11 +213,23 @@ private val AbyssShapes = Shapes(
 )
 
 /**
+ * ARC-012 D-8：单色（Mono）主题档开关的 CompositionLocal —— 由
+ * [AbyssTheme] 注入，组件层（玻璃底栏 / ChipTone / 骨架屏）据此切换
+ * 中性映射，业务页零感知。动态（compositionOf）而非 static：设置页
+ * 切换开关时整棵树即时重组，不残留旧档色彩。
+ */
+val LocalMonoTheme = compositionLocalOf { false }
+
+/**
  * 深渊主题（v0.9.6：注入玻璃色板 + 支持外观三态；U1：动效 token 主题化）。
  *
  * @param darkTheme 深浅色：`true`=深色、`false`=浅色、`null`=跟随系统。
  * @param dynamicColor Android 12+ 且用户开启「跟随壁纸取色」时启用 Material You；
  *   玻璃色板同时按动态色派生，保持玻璃质感不丢失主题主色。
+ * @param mono ARC-012 D-8：单色主题档（默认关闭，设置页「界面」分区可切）。
+ *   开启时 `dynamicColor` 强制失效（零色相优先于壁纸种子色），M3 色板换
+ *   [AbyssMonoColors]（全中性 role），玻璃注入 Mono 色板（无 blur / lens，
+ *   §4.5）；关闭即回到现有 M3E 玻璃主题 —— 回滚路径即开关本身。
  *
  * U1（M3 Expressive 改版 §4.4/§4.5）：动效从自写 tween/spring 收敛到
  * `MaterialTheme.motionScheme`（material3 1.5.0 稳定 API）—— 业务组件经
@@ -229,20 +242,27 @@ private val AbyssShapes = Shapes(
 fun AbyssTheme(
     darkTheme: Boolean? = null,
     dynamicColor: Boolean = false,
+    mono: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val isDark = darkTheme ?: isSystemInDarkTheme()
-    val colorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val context = LocalContext.current
-        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-        if (isDark) AbyssDarkColors else AbyssLightColors
+    // ARC-012 D-8：Mono 档短路动态取色 —— Android 12+ 也不取壁纸色，
+    // 「零彩色」目标优先；关闭 Mono 档时动态取色行为与现状逐字一致。
+    val effectiveDynamic = dynamicColor && !mono
+    val colorScheme = when {
+        mono -> AbyssMonoColors
+        effectiveDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            val context = LocalContext.current
+            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        else -> if (isDark) AbyssDarkColors else AbyssLightColors
     }
-    // 玻璃色板：固定明暗档色板；动态取色档用派生色板
-    val glassPalette = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        derivedGlassPalette(isDark)
-    } else {
-        if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
+    // 玻璃色板：Mono 档注入中性实底色板（§4.5：无 blur / 无 lens）；
+    // 动态取色档用派生色板；其余固定明暗档色板
+    val glassPalette = when {
+        mono -> AbyssGlassPalette.Mono
+        effectiveDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
+        else -> if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
     }
     // 动效方案（U1）：物理弹簧体系取代 duration/easing；reduced motion 总闸
     val motionScheme = if (rememberReducedMotion()) {
@@ -250,7 +270,10 @@ fun AbyssTheme(
     } else {
         MotionScheme.expressive()
     }
-    CompositionLocalProvider(LocalAbyssGlassPalette provides glassPalette) {
+    CompositionLocalProvider(
+        LocalMonoTheme provides mono,
+        LocalAbyssGlassPalette provides glassPalette,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             motionScheme = motionScheme,

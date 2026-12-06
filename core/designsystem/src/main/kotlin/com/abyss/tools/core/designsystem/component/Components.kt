@@ -1,5 +1,10 @@
 package com.abyss.tools.core.designsystem.component
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateColor
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,6 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +38,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.theme.MonoColors
 
 /**
  * 通用组件库：章节头 / 状态圆点 / 三态占位（Loading/Error/Empty）/
@@ -87,9 +96,13 @@ enum class ChipTone {
     ULTRA,
     ;
 
-    /** 容器底色：全部从当前主题取（role 优先 / 静态语义色兑底）。 */
+    /**
+     * 容器底色：全部从当前主题取（role 优先 / 静态语义色兑底）。
+     * ARC-012 D-6：Mono 档降级为明度 role（零色相）—— 档位与状态
+     * 改由 明度 + 形状 + 图标 + 文案 四通道表达，颜色通道不再承担语义。
+     */
     val container: Color
-        @Composable get() = when (this) {
+        @Composable get() = if (LocalMonoTheme.current) monoContainer() else when (this) {
             INFO -> MaterialTheme.colorScheme.secondaryContainer
             OK -> MaterialTheme.colorScheme.primaryContainer
             NEUTRAL -> MaterialTheme.colorScheme.surfaceContainerHigh
@@ -99,9 +112,13 @@ enum class ChipTone {
             ULTRA -> MaterialTheme.colorScheme.tertiaryContainer
         }
 
-    /** 容器上的内容色（文字 / 圆点 / 图标）。 */
+    /**
+     * 容器上的内容色（文字 / 圆点 / 图标）。
+     * ARC-012 D-6：Mono 档同降明度 —— 成功 / 高档位用最高明度（白），
+     * 警告 / 中性降为 #999999，错误不用色（§4.3），明度只分层不表意。
+     */
     val content: Color
-        @Composable get() = when (this) {
+        @Composable get() = if (LocalMonoTheme.current) monoContent() else when (this) {
             INFO -> MaterialTheme.colorScheme.onSecondaryContainer
             OK -> MaterialTheme.colorScheme.onPrimaryContainer
             NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -110,11 +127,27 @@ enum class ChipTone {
             MAX -> maxStatic().content
             ULTRA -> MaterialTheme.colorScheme.onTertiaryContainer
         }
+
+    /**
+     * Mono 档明度映射（ARC-012 §4.3 / D-6）：容器三档明度 ——
+     * Track（最高强调）→ Surface → SurfaceLow；内容两档 —— 白 / #999999。
+     * 状态可辨性由文案（徽章可见文字）与图标通道承担，不靠色相。
+     */
+    private fun monoContainer(): Color = when (this) {
+        OK, MAX, ULTRA -> MonoColors.Track
+        INFO, WARN, ERROR -> MonoColors.Surface
+        NEUTRAL -> MonoColors.SurfaceLow
+    }
+
+    /** Mono 档内容明度：成功 / 高档 / 提示 = 白；警告 / 中性 / 错误 = #999999。 */
+    private fun monoContent(): Color = when (this) {
+        OK, MAX, ULTRA, INFO -> MonoColors.On
+        WARN, NEUTRAL, ERROR -> MonoColors.OnVariant
+    }
 }
 
 /** 静态语义色对（dark/light 成对，色相互换对称，调色板定义层合法持有）。 */
 private data class StaticTonePair(val container: Color, val content: Color)
-
 @Composable
 private fun warnStatic(): StaticTonePair = if (isSystemInDarkTheme()) {
     StaticTonePair(container = Color(0xFF4A2B00), content = Color(0xFFFFDDB0))
@@ -142,6 +175,35 @@ fun StatusChip(text: String, tone: ChipTone = ChipTone.NEUTRAL, modifier: Modifi
             .size(8.dp)
             .clip(CircleShape)
             .background(tone.content),
+    )
+}
+
+/**
+ * 骨架屏占位（ARC-012 §9 MonoSkeleton）：`#202020` 圆角块，1Hz 明度呼吸
+ * （±4）；`rememberReducedMotion()` 命中时静态 —— 加载中禁止显示缓存值
+ * 或「—」（ARC-007 / D-5），骨架是唯一诚实的 Loading 态视觉。
+ */
+@Composable
+fun MonoSkeleton(modifier: Modifier = Modifier) {
+    val reduced = rememberReducedMotion()
+    val base = if (LocalMonoTheme.current) MonoColors.Skeleton else MaterialTheme.colorScheme.surfaceContainerHighest
+    val color by if (reduced) {
+        remember(base) { mutableStateOf(base) }
+    } else {
+        rememberInfiniteTransition(label = "mono_skeleton").animateColor(
+            initialValue = base,
+            targetValue = base.copy(alpha = 0.85f),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 500),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "mono_skeleton_breath",
+        )
+    }
+    Box(
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(color),
     )
 }
 
