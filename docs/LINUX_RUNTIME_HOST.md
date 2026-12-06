@@ -58,7 +58,7 @@
 - ShizuPosed 是免 root 的 Xposed 兼容框架，Apache-2.0 许可。它借助 Shizuku（shell uid 2000）启动 `app_process`，再把进程切换到目标应用的 uid，用 DexClassLoader 加载模块。Hook 在目标应用的 `Application.onCreate()` 之前生效，时机晚于 LSPosed（zygote 阶段），README 明确说明它不能直接替代 LSPosed。
 - 运行条件：Android 10 及以上、ARM64、Shizuku 13.1.1 及以上，约需 200 MB 存储。管理器包名 `com.shizuposed.manager`；管理器内的隐藏功能会把包名改成随机名称，因此按包名检测在隐藏后会失效。
 - 模块识别：扫描 APK 内的 `assets/xposed_init`（规范入口）、`assets/xposed_module`（旧格式）、`META-INF/xposed/module.prop`；作用域文件为 `assets/scope.list`；入口类继承 `io.github.libxposed.api.XposedModule` 或实现 `de.robv.android.xposed.IXposedHook*` 接口。
-- 状态读取：管理器提供 authority 为 `com.shizuposed.manager.status` 的 ContentProvider；Android 11 及以上需要在清单的 `<queries>` 里声明该 provider 才能解析到。
+- 状态读取：管理器提供 authority 为 `com.shizuposed.manager.status` 的 ContentProvider；Android 11 及以上需要让该 provider 对主壳可见才能解析到。主壳在清单 `<queries>` 里用 `<package>` 声明整个管理器包可见，没有采用 `<provider>` 写法，因为该写法会与依赖库 Dhizuku-API 的 queries 声明在清单合并时冲突。这种写法是否足以让 provider 解析成功，尚未在真机验证。
 - 版本号不一致：README 写 `XposedBridge.getXposedVersion()` 返回 101，XDA 帖写 100。两处来源不一致，主壳不依赖该值。
 - 限制：不能 hook `system_server`、zygote、`:remote` 进程和已经在运行的进程；激活不是追溯性的。
 
