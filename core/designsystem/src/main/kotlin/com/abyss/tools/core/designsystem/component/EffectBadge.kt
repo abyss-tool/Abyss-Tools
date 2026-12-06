@@ -77,8 +77,14 @@ private fun EffectBadgeTone.contentColor(): Color = when (this) {
     EffectBadgeTone.PROFILE_ONLY -> MaterialTheme.colorScheme.onSurfaceVariant
 }
 
-/** 四态 → 图标（图标通道，灰度下仍可区分）。 */
-private fun EffectBadgeTone.badgeIcon(): ImageVector = when (this) {
+/**
+ * 四态 → 图标（图标通道，灰度下仍可区分）。
+ *
+ * public 单一事实源：概览行等聚合视图经此消费同一套图标语义，
+ * feature 模块不必为四态图标引 material-icons-extended（仓库图标
+ * 纪律：业务模块只用 icons-core，extended 集中在 designsystem）。
+ */
+fun EffectBadgeTone.badgeIcon(): ImageVector = when (this) {
     EffectBadgeTone.APPLIED -> Icons.Rounded.CheckCircle
     EffectBadgeTone.REVERTED -> Icons.Rounded.Undo
     EffectBadgeTone.BLOCKED -> Icons.Rounded.Lock

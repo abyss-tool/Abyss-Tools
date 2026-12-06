@@ -17,11 +17,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.Button
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.ui.graphics.Color
@@ -55,6 +50,7 @@ import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.GatedToolCard
 import com.abyss.tools.core.designsystem.component.HelpIconButton
 import com.abyss.tools.core.designsystem.component.InteractiveStatusChip
@@ -583,28 +579,28 @@ private fun EffectOverviewRow(overview: EffectOverview) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             EffectOverviewCell(
-                icon = Icons.Rounded.CheckCircle,
+                icon = EffectBadgeTone.APPLIED.badgeIcon(),
                 label = "已生效",
                 count = overview.applied,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
             EffectOverviewCell(
-                icon = Icons.Rounded.Undo,
+                icon = EffectBadgeTone.REVERTED.badgeIcon(),
                 label = "已回滚",
                 count = overview.reverted,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.weight(1f),
             )
             EffectOverviewCell(
-                icon = Icons.Rounded.Lock,
+                icon = EffectBadgeTone.BLOCKED.badgeIcon(),
                 label = "未就绪",
                 count = overview.blocked,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.weight(1f),
             )
             EffectOverviewCell(
-                icon = Icons.Rounded.Description,
+                icon = EffectBadgeTone.PROFILE_ONLY.badgeIcon(),
                 label = "仅档案",
                 count = overview.profileOnly,
                 color = MaterialTheme.colorScheme.tertiary,
