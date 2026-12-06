@@ -32,6 +32,7 @@ kotlin {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:appearance")) // ARC-013 / FEAT-044：背景与模糊设置卡（契约 + AppearanceBackdrop 预览 + 私有缓存）
     implementation(project(":core:update"))
     implementation(project(":core:plugin"))
     implementation(project(":plugin-sdk:plugin-api"))
@@ -41,5 +42,7 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.core)
+    // ARC-013 / D-5：SAF 图片选择（OpenDocument launcher，无存储权限）
+    implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
 }

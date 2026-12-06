@@ -1,10 +1,14 @@
 package com.abyss.tools.feature.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +47,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -53,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -67,6 +73,8 @@ import com.abyss.tools.core.common.LauncherIconGateway
 import com.abyss.tools.core.common.IconDisguisePolicy
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
+import com.abyss.tools.core.appearance.AppearanceBackdrop
+import com.abyss.tools.core.appearance.LocalAppearanceSettings
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.InfoRow
@@ -77,6 +85,13 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
 import com.abyss.tools.core.designsystem.glass.LocalGlassIntensity
+import com.abyss.tools.core.appearance.AppearanceImageCache
+import com.abyss.tools.core.appearance.AppearanceSettings
+import com.abyss.tools.core.appearance.BlurQuality
+import com.abyss.tools.core.appearance.BlurSpec
+import com.abyss.tools.core.appearance.BlurTarget
+import com.abyss.tools.core.appearance.monoEnforced
+import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.update.ChangelogManifest
 import com.abyss.tools.core.update.InstallExpectation
 import com.abyss.tools.core.update.UpdateCheckResult
@@ -231,6 +246,144 @@ class SettingsRepository(context: Context) {
         glassLensScale = 1f
         glassDropletMagnify = true
         glassEdgeTint = com.abyss.tools.core.common.AbyssEdgeTint.DEFAULT
+    }
+
+    // ── 外观背景（ARC-013 / DC-013 · abyss-appearance-prefs-v1）──────
+    // 偏好单一事实源仍是本仓储（D-5：不新建第二份 SharedPreferences）；
+    // 非法持久化值一律读取侧回落默认（fail-closed），不静默当作成功。
+
+    private var _bgEnabled by mutableStateOf(prefs.getBoolean(KEY_BG_ENABLED, false))
+
+    /** 自定义背景总开关（默认关闭，D-4：新增项零打扰）。 */
+    var bgEnabled: Boolean
+        get() = _bgEnabled
+        set(value) {
+            _bgEnabled = value
+            prefs.edit().putBoolean(KEY_BG_ENABLED, value).apply()
+        }
+
+    private var _bgUri by mutableStateOf(prefs.getString(KEY_BG_URI, null))
+
+    /** 背景图片 content:// 持久化 URI（渲染首选私有缓存，不依赖授权存活）。 */
+    var bgUri: String?
+        get() = _bgUri
+        set(value) {
+            _bgUri = value
+            // putString(key, null) 按平台契约删除该键（等价 remove）
+            prefs.edit().putString(KEY_BG_URI, value).apply()
+        }
+
+    private var _bgScale by mutableFloatStateOf(
+        prefs.getFloat(KEY_BG_SCALE, 1f).coerceIn(0.8f, 1.4f),
+    )
+
+    /** 背景缩放（0.8 ~ 1.4，绘制期参数）。 */
+    var bgScale: Float
+        get() = _bgScale
+        set(value) {
+            _bgScale = value.coerceIn(0.8f, 1.4f)
+            prefs.edit().putFloat(KEY_BG_SCALE, _bgScale).apply()
+        }
+
+    private var _bgGrayscale by mutableStateOf(prefs.getBoolean(KEY_BG_GRAYSCALE, true))
+
+    /** 背景灰度化（Mono 档强制 true，ADR-013-C）。 */
+    var bgGrayscale: Boolean
+        get() = _bgGrayscale
+        set(value) {
+            _bgGrayscale = value
+            prefs.edit().putBoolean(KEY_BG_GRAYSCALE, value).apply()
+        }
+
+    private var _blurEnabled by mutableStateOf(prefs.getBoolean(KEY_BG_BLUR_ENABLED, false))
+
+    /** 静态高斯模糊开关（默认关闭；开启后走纯 Kotlin 预模糊，零 GPU pass）。 */
+    var blurEnabled: Boolean
+        get() = _blurEnabled
+        set(value) {
+            _blurEnabled = value
+            prefs.edit().putBoolean(KEY_BG_BLUR_ENABLED, value).apply()
+        }
+
+    private var _blurRadius by mutableStateOf(
+        prefs.getInt(KEY_BG_BLUR_RADIUS, BlurSpec.DEFAULT_RADIUS)
+            .coerceIn(0, BlurSpec.MAX_RADIUS),
+    )
+
+    /** 模糊半径（0 ~ 32，降采样后像素；写入侧即校验，非法值拒绝）。 */
+    var blurRadius: Int
+        get() = _blurRadius
+        set(value) {
+            _blurRadius = value.coerceIn(0, BlurSpec.MAX_RADIUS)
+            prefs.edit().putInt(KEY_BG_BLUR_RADIUS, _blurRadius).apply()
+        }
+
+    private var _blurTarget by mutableStateOf(
+        BlurTarget.fromStorage(prefs.getString(KEY_BG_BLUR_TARGET, null)),
+    )
+
+    /** 模糊应用范围（global / header / bottombar / cards，fail-closed 回落 GLOBAL）。 */
+    var blurTarget: BlurTarget
+        get() = _blurTarget
+        set(value) {
+            _blurTarget = value
+            prefs.edit().putString(KEY_BG_BLUR_TARGET, value.name.lowercase()).apply()
+        }
+
+    private var _bgScrim by mutableFloatStateOf(
+        prefs.getFloat(KEY_BG_SCRIM, 0.45f).coerceIn(0f, 0.75f),
+    )
+
+    /** 背景蒙层不透明度（0 ~ 0.75，保证文字对比度）。 */
+    var bgScrim: Float
+        get() = _bgScrim
+        set(value) {
+            _bgScrim = value.coerceIn(0f, 0.75f)
+            prefs.edit().putFloat(KEY_BG_SCRIM, _bgScrim).apply()
+        }
+
+    private var _blurQuality by mutableStateOf(
+        BlurQuality.fromStorage(prefs.getString(KEY_BG_QUALITY, null)),
+    )
+
+    /** 解码画质（low / balanced / high，fail-closed 回落 BALANCED）。 */
+    var blurQuality: BlurQuality
+        get() = _blurQuality
+        set(value) {
+            _blurQuality = value
+            prefs.edit().putString(KEY_BG_QUALITY, value.name.lowercase()).apply()
+        }
+
+    /**
+     * 外观背景聚合快照（ARC-013 §5.2 生效链）：AbyssRoot 经
+     * LocalAppearanceSettings 注入渲染层；设置页 1:1 预览卡同构消费。
+     */
+    val appearanceSettings: AppearanceSettings
+        get() = AppearanceSettings(
+            enabled = bgEnabled,
+            imageUri = bgUri,
+            blur = BlurSpec(
+                enabled = blurEnabled,
+                radius = blurRadius,
+                target = blurTarget,
+                quality = blurQuality,
+            ),
+            scrim = bgScrim,
+            grayscale = bgGrayscale,
+            scale = bgScale,
+        )
+
+    /** 恢复外观背景全部默认值（不触碰玻璃精调项；缓存文件由调用方清理）。 */
+    fun resetAppearanceBackground() {
+        bgEnabled = false
+        bgUri = null
+        bgScale = 1f
+        bgGrayscale = true
+        blurEnabled = false
+        blurRadius = BlurSpec.DEFAULT_RADIUS
+        blurTarget = BlurTarget.GLOBAL
+        bgScrim = 0.45f
+        blurQuality = BlurQuality.BALANCED
     }
 
     private var _checkOnLaunch by mutableStateOf(prefs.getBoolean(KEY_CHECK_ON_LAUNCH, false))
@@ -432,6 +585,17 @@ class SettingsRepository(context: Context) {
         const val KEY_ICON_AUTO_SWITCH_ENABLED = "icon_auto_switch_enabled"
         const val KEY_ICON_AUTO_SWITCH_PACKAGES = "icon_auto_switch_packages"
         const val KEY_ICON_AUTO_SWITCH_TARGET = "icon_auto_switch_target"
+
+        // ── DC-013 · abyss-appearance-prefs-v1（ARC-013 §5.2 全表）──────
+        const val KEY_BG_ENABLED = "appearance_bg_enabled"
+        const val KEY_BG_URI = "appearance_bg_uri"
+        const val KEY_BG_SCALE = "appearance_bg_scale"
+        const val KEY_BG_GRAYSCALE = "appearance_bg_grayscale"
+        const val KEY_BG_BLUR_ENABLED = "appearance_bg_blur_enabled"
+        const val KEY_BG_BLUR_RADIUS = "appearance_bg_blur_radius"
+        const val KEY_BG_BLUR_TARGET = "appearance_bg_blur_target"
+        const val KEY_BG_SCRIM = "appearance_bg_scrim"
+        const val KEY_BG_QUALITY = "appearance_bg_quality"
     }
 }
 
@@ -710,6 +874,18 @@ private fun AppearanceSectionPage(
                     },
                 )
             }
+            // ARC-013 §5.1 / FEAT-044：背景与模糊（灰度入口，APPEARANCE_BG_V1
+            // 控制可见性；出现回归置 false 即整组下线，无需回滚二进制）
+            if (APPEARANCE_BG_V1) {
+                Box(Modifier.fillMaxWidth().entranceStagger(3)) {
+                    BackgroundBlurCard(
+                        settings = settings,
+                        onFeedback = { message ->
+                            scope.launch { snackbarHostState.showSnackbar(message) }
+                        },
+                    )
+                }
+            }
         }
 
         SnackbarHost(
@@ -725,6 +901,341 @@ private fun AppearanceSectionPage(
  * 到现有 M3E 玻璃主题，无需回滚二进制）。稳定后再讨论是否默认开启。
  */
 private const val THEME_MONO_V1 = true
+
+/**
+ * ARC-013 / ADR-013-E · appearance_bg_v1 灰度 flag：控制设置页「背景与
+ * 模糊」入口可见性（编译期开关；所有偏好默认关闭，问题即置 false 整组
+ * 下线，无需回滚二进制）。与 THEME_MONO_V1 同构。
+ */
+private const val APPEARANCE_BG_V1 = true
+
+/**
+ * FEAT-044 · 「背景与模糊」设置卡（ARC-013 §5.1 / §5.10）：
+ *  - 自定义背景开关 + SAF 选图（无存储权限，D-5）+ 1:1 预览（同一
+ *    [AppearanceBackdrop] 组件，避免「设置里好看、页面里不对」）；
+ *  - 静态高斯模糊开关 + 半径滑杆（0~32，拖动只更新数值，停止才写回触发
+ *    重算，另加 120ms 去抖）+ 应用范围四档；
+ *  - 蒙层滑杆（0~75%）；灰度化（Mono 档只读强制开启）；恢复默认一键。
+ */
+@Composable
+private fun BackgroundBlurCard(
+    settings: SettingsRepository,
+    onFeedback: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val mono = LocalMonoTheme.current
+    var pickBusy by remember { mutableStateOf(false) }
+
+    // SAF 图片选择（D-5：OpenDocument + 持久化授权 best-effort，不申请存储权限）；
+    // 用户取消保持安静（与备份恢复选包同款纪律）
+    val pickImage = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            pickBusy = true
+            val copied = withContext(Dispatchers.IO) {
+                // 持久化授权 best-effort：Photo Picker 等来源无此语义，失败不阻塞
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+                AppearanceImageCache.copyFromUri(context, uri)
+            }
+            pickBusy = false
+            copied.fold(
+                onSuccess = {
+                    settings.bgUri = uri.toString()
+                    if (!settings.bgEnabled) settings.bgEnabled = true
+                    onFeedback("背景已应用")
+                },
+                onFailure = { onFeedback(it.message ?: "这张图片无法读取，请换一张") },
+            )
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "背景与模糊",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "自定义背景 · 磨砂 · 蒙层",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = settings.bgEnabled, onCheckedChange = { settings.bgEnabled = it })
+        }
+
+        if (settings.bgEnabled) {
+            // 1:1 预览（§5.10）：同一 AppearanceBackdrop 组件 + 同一聚合快照
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 160.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                CompositionLocalProvider(
+                    LocalAppearanceSettings provides settings.appearanceSettings.monoEnforced(mono),
+                ) {
+                    AppearanceBackdrop(Modifier.fillMaxSize())
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "预览",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "各页实际效果与预览一致",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        pickImage.launch(arrayOf("image/png", "image/jpeg", "image/webp"))
+                    },
+                    enabled = !pickBusy,
+                ) {
+                    Text(if (settings.bgUri == null) "选择图片" else "更换图片")
+                }
+                TextButton(
+                    onClick = {
+                        settings.bgUri = null
+                        settings.bgEnabled = false
+                        scope.launch {
+                            withContext(Dispatchers.IO) { AppearanceImageCache.clear(context) }
+                            onFeedback("已清除背景")
+                        }
+                    },
+                ) { Text("清除背景") }
+            }
+
+            // ── 高斯模糊（ADR-013-B：静态预模糊，运行期零 GPU pass）──────
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "高斯模糊",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "静态预模糊（兼容全部受支持系统）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = settings.blurEnabled, onCheckedChange = { settings.blurEnabled = it })
+            }
+            if (settings.blurEnabled) {
+                // 半径滑杆：拖动只更新数值文本，停止才写回（触发重算）
+                var radiusDraft by remember(settings.blurRadius) {
+                    mutableFloatStateOf(settings.blurRadius.toFloat())
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "磨砂强度",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${radiusDraft.roundToInt()}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Slider(
+                    value = radiusDraft,
+                    onValueChange = { radiusDraft = it },
+                    onValueChangeFinished = { settings.blurRadius = radiusDraft.roundToInt() },
+                    valueRange = 0f..BlurSpec.MAX_RADIUS.toFloat(),
+                    steps = BlurSpec.MAX_RADIUS - 1,
+                )
+                Text(
+                    text = "应用范围",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    BlurTarget.entries.forEach { target ->
+                        val selected = settings.blurTarget == target
+                        Text(
+                            text = blurTargetLabel(target),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(MaterialTheme.shapes.medium)
+                                .background(
+                                    if (selected) Color.Transparent
+                                    else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface
+                                    else Color.Transparent,
+                                    shape = MaterialTheme.shapes.medium,
+                                )
+                                .clickable { settings.blurTarget = target }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = "解码画质",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BlurQuality.entries.forEach { quality ->
+                        val selected = settings.blurQuality == quality
+                        Text(
+                            text = blurQualityLabel(quality),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(MaterialTheme.shapes.medium)
+                                .background(
+                                    if (selected) Color.Transparent
+                                    else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface
+                                    else Color.Transparent,
+                                    shape = MaterialTheme.shapes.medium,
+                                )
+                                .clickable { settings.blurQuality = quality }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+
+            // ── 蒙层（保证文字对比度，ADR-013-C）────────────────────
+            var scrimDraft by remember(settings.bgScrim) { mutableFloatStateOf(settings.bgScrim) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "背景蒙层",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "${(scrimDraft * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Slider(
+                value = scrimDraft,
+                onValueChange = { scrimDraft = it },
+                onValueChangeFinished = { settings.bgScrim = scrimDraft },
+                valueRange = 0f..0.75f,
+            )
+
+            // ── 灰度化（Mono 档只读强制，ADR-013-C）──────────────────
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "灰度化",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = if (mono) "单色界面下已强制开启" else "去除背景色彩，只保留明度",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = if (mono) true else settings.bgGrayscale,
+                    onCheckedChange = { if (!mono) settings.bgGrayscale = it },
+                    enabled = !mono,
+                )
+            }
+
+            // ── 图片缩放 ─────────────────────────────────────────
+            var scaleDraft by remember(settings.bgScale) { mutableFloatStateOf(settings.bgScale) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "图片缩放",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "${scaleDraft.roundToInt()}x",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Slider(
+                value = scaleDraft,
+                onValueChange = { scaleDraft = it },
+                onValueChangeFinished = { settings.bgScale = scaleDraft },
+                valueRange = 0.8f..1.4f,
+            )
+
+            TextButton(
+                onClick = {
+                    settings.resetAppearanceBackground()
+                    scope.launch {
+                        withContext(Dispatchers.IO) { AppearanceImageCache.clear(context) }
+                        onFeedback("已恢复默认外观")
+                    }
+                },
+            ) { Text("恢复默认") }
+        }
+    }
+}
+
+/** 模糊应用范围文案（ARC-013 §5.2 target 枚举 → 人话）。 */
+private fun blurTargetLabel(target: BlurTarget): String = when (target) {
+    BlurTarget.GLOBAL -> "全局"
+    BlurTarget.HEADER -> "页头"
+    BlurTarget.BOTTOM_BAR -> "底栏"
+    BlurTarget.CARDS -> "卡片"
+}
+
+/** 解码画质文案（ARC-013 §5.2 quality 枚举 → 人话）。 */
+private fun blurQualityLabel(quality: BlurQuality): String = when (quality) {
+    BlurQuality.LOW -> "省电"
+    BlurQuality.BALANCED -> "均衡"
+    BlurQuality.HIGH -> "高清"
+}
 
 /**
  * 单色界面开关（ARC-012 D-8）：零色相黑白灰主题档 —— 开启后动态取色

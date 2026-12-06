@@ -124,6 +124,7 @@ kotlin {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:appearance")) // ARC-013：AbyssRoot 背景层 + LocalAppearanceSettings 注入
     implementation(project(":core:update"))
     implementation(project(":core:plugin"))
     implementation(project(":core:shell"))

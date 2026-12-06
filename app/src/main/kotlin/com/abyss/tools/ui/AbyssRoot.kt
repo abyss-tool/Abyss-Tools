@@ -57,6 +57,9 @@ import com.abyss.tools.core.designsystem.glass.LocalGlassTintOpacity
 import com.abyss.tools.core.designsystem.glass.abyssBackdropSource
 import com.abyss.tools.core.designsystem.glass.rememberAbyssBackdrop
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.appearance.AppearanceBackdrop
+import com.abyss.tools.core.appearance.LocalAppearanceSettings
+import com.abyss.tools.core.appearance.monoEnforced
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.EffectStateStore
 import com.abyss.tools.feature.appmgr.AppDetailScreen
@@ -422,6 +425,9 @@ fun AbyssRoot(
         LocalGlassLensScale provides settings.glassLensScale,
         LocalGlassDropletMagnify provides settings.glassDropletMagnify,
         LocalGlassEdgeTint provides settings.glassEdgeTint,
+        // ARC-013 §5.2 生效链：外观背景聚合快照（DC-013 单一事实源 =
+        // SettingsRepository）→ 渲染层；Mono 档在快照上强制灰度（ADR-013-C）
+        LocalAppearanceSettings provides settings.appearanceSettings.monoEnforced(settings.monoTheme),
     ) {
         Box(
             modifier = Modifier
@@ -436,6 +442,11 @@ fun AbyssRoot(
                     .fillMaxSize()
                     .then(if (backdrop != null) Modifier.abyssBackdropSource(backdrop) else Modifier),
             ) {
+                // ARC-013 §5.5：自定义背景层 —— 必须是采样源 Box 的第一个子
+                // 节点（底栏 backdrop 才能采到背景，玻璃 / 模糊联动不丢层）；
+                // 同时位于 AnimatedContent 之下，转场不带着背景一起动画化。
+                // 解码 + 模糊全部 IO 后台静态预计算（ADR-013-B），零 GPU pass。
+                AppearanceBackdrop(Modifier.fillMaxSize())
                 // 屏幕转场（v0.7.6）：方向随返回栈语义 —— push 新页自右
                 // 滑入（旧页视差左移让位），pop 反向，tab 平级淡切；
                 // 系统移除动画时直切（无障碍，见 rememberReducedMotion）。

@@ -1,0 +1,85 @@
+package com.abyss.tools.core.appearance
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * 外观偏好契约语义测试（DC-013 · abyss-appearance-prefs-v1，纯 JVM）：
+ * 默认值（全关闭，新增项零打扰）、未知枚举回落（fail-closed 读取侧）、
+ * 越界拒绝（fail-closed 校验侧）、Mono 档强制灰度（ADR-013-C）。
+ */
+class AppearanceSettingsTest {
+
+    // ── 默认值：全关闭（D-4：所有新增项默认关闭）────────────────────
+
+    @Test
+    fun `默认值全关闭且半径合法`() {
+        val s = AppearanceSettings()
+        assertFalse(s.enabled)
+        assertEquals(null, s.imageUri)
+        assertFalse(s.blur.enabled)
+        assertEquals(BlurSpec.DEFAULT_RADIUS, s.blur.radius)
+        assertEquals(BlurTarget.GLOBAL, s.blur.target)
+        assertEquals(BlurQuality.BALANCED, s.blur.quality)
+        assertEquals(0.45f, s.scrim)
+        assertTrue(s.grayscale)
+        assertEquals(1f, s.scale)
+    }
+
+    // ── 未知枚举回落（读取侧 fail-closed，不静默当作成功）────────────
+
+    @Test
+    fun `未知 target 枚举回落 GLOBAL`() {
+        assertEquals(BlurTarget.GLOBAL, BlurTarget.fromStorage("bogus"))
+        assertEquals(BlurTarget.GLOBAL, BlurTarget.fromStorage(null))
+        assertEquals(BlurTarget.BOTTOM_BAR, BlurTarget.fromStorage("BOTTOM_BAR"))
+        assertEquals(BlurTarget.HEADER, BlurTarget.fromStorage("header"))
+    }
+
+    @Test
+    fun `未知 quality 枚举回落 BALANCED`() {
+        assertEquals(BlurQuality.BALANCED, BlurQuality.fromStorage("bogus"))
+        assertEquals(BlurQuality.BALANCED, BlurQuality.fromStorage(null))
+        assertEquals(BlurQuality.HIGH, BlurQuality.fromStorage("high"))
+        assertEquals(BlurQuality.LOW, BlurQuality.fromStorage("LOW"))
+    }
+
+    // ── 越界拒绝（校验侧 fail-closed：拒绝而非静默截断）──────────────
+
+    @Test
+    fun `radius 越界拒绝 —— 33 与负值均抛`() {
+        assertThrows(IllegalArgumentException::class.java) { BlurSpec.radiusOrThrow(33) }
+        assertThrows(IllegalArgumentException::class.java) { BlurSpec.radiusOrThrow(-1) }
+        assertEquals(0, BlurSpec.radiusOrThrow(0))
+        assertEquals(32, BlurSpec.radiusOrThrow(32))
+    }
+
+    @Test
+    fun `scrim 越界拒绝`() {
+        assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scrimOrThrow(-0.01f) }
+        assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scrimOrThrow(0.76f) }
+        assertEquals(0.75f, AppearanceSettings.scrimOrThrow(0.75f))
+    }
+
+    @Test
+    fun `scale 越界拒绝`() {
+        assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scaleOrThrow(0.7f) }
+        assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scaleOrThrow(1.5f) }
+        assertEquals(1.4f, AppearanceSettings.scaleOrThrow(1.4f))
+    }
+
+    // ── Mono 档强制灰度（ADR-013-C：背景位图零色相）────────────────
+
+    @Test
+    fun `monoEnforced 开启时强制灰度，关闭时保持用户值`() {
+        val s = AppearanceSettings(grayscale = false)
+        assertTrue(s.monoEnforced(mono = true).grayscale)
+        assertFalse(s.monoEnforced(mono = false).grayscale)
+        // 已灰度的设置保持不变
+        val g = AppearanceSettings(grayscale = true)
+        assertTrue(g.monoEnforced(mono = true).grayscale)
+    }
+}

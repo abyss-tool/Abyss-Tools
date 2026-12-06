@@ -1,0 +1,111 @@
+package com.abyss.tools.core.appearance
+
+/**
+ * 外观背景偏好数据模型（ARC-013 §5.3 / DC-013 · abyss-appearance-prefs-v1）。
+ *
+ * 纯 JVM：零 Android 依赖 —— 契约与回落规则可在 CI 零 Android 依赖单测
+ * （对齐 ARC-008 / core:update 的接口隔离做法）。偏好单一事实源仍是
+ * feature:settings 的 SettingsRepository（D-5 裁决：不新建第二份
+ * SharedPreferences），本类型只是其 Compose state 的聚合快照，经
+ * [LocalAppearanceSettings] 注入渲染层。
+ */
+
+/** 模糊应用范围（ARC-013 §5.2 appearance_bg_blur_target）。 */
+enum class BlurTarget {
+    GLOBAL,
+    HEADER,
+    BOTTOM_BAR,
+    CARDS,
+    ;
+
+    companion object {
+        /** fail-closed：未知枚举一律回落 GLOBAL（不静默当作成功，也不抛给用户）。 */
+        fun fromStorage(raw: String?): BlurTarget =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: GLOBAL
+    }
+}
+
+/** 解码画质（降采样分母；ARC-013 §5.2 appearance_bg_quality）。 */
+enum class BlurQuality(val downscale: Int) {
+    LOW(8),
+    BALANCED(4),
+    HIGH(2),
+    ;
+
+    companion object {
+        /** fail-closed：未知枚举一律回落 BALANCED。 */
+        fun fromStorage(raw: String?): BlurQuality =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: BALANCED
+    }
+}
+
+/**
+ * 模糊规格：radius 以「降采样后像素」计（ARC-013 §5.3），
+ * 静态预模糊内核消费 —— 运行期零 GPU pass（ADR-013-B）。
+ */
+data class BlurSpec(
+    val enabled: Boolean = false,
+    val radius: Int = DEFAULT_RADIUS,
+    val target: BlurTarget = BlurTarget.GLOBAL,
+    val quality: BlurQuality = BlurQuality.BALANCED,
+) {
+    companion object {
+        const val MAX_RADIUS = 32
+        const val DEFAULT_RADIUS = 12
+
+        /** fail-closed：越界拒绝（require 抛出）而非静默截断（ADR-007）。 */
+        fun radiusOrThrow(raw: Int): Int {
+            require(raw in 0..MAX_RADIUS) { "模糊半径越界：$raw（合法区间 0..$MAX_RADIUS）" }
+            return raw
+        }
+    }
+}
+
+/**
+ * 外观背景聚合设置（ARC-013 §5.2 全表的值域收敛层）：
+ * 非法持久化值在读取侧回落默认（见 SettingsRepository 各 property），
+ * 本类型到达渲染层时全部为合法域。
+ */
+data class AppearanceSettings(
+    val enabled: Boolean = false,
+    val imageUri: String? = null,
+    val blur: BlurSpec = BlurSpec(),
+    /** 0f..0.75f（DC-013；下限 20% 由设置页滑杆保证）。 */
+    val scrim: Float = 0.45f,
+    /** Mono 档强制 true（ADR-013-C：背景位图零色相）。 */
+    val grayscale: Boolean = true,
+    /** 0.8f..1.4f 图片缩放。 */
+    val scale: Float = 1f,
+) {
+    companion object {
+        val DISABLED = AppearanceSettings()
+
+        /** fail-closed：越界拒绝（require 抛出）而非静默截断。 */
+        fun scrimOrThrow(raw: Float): Float {
+            require(raw in 0f..0.75f) { "蒙层越界：$raw（合法区间 0..0.75）" }
+            return raw
+        }
+
+        /** fail-closed：越界拒绝（require 抛出）而非静默截断。 */
+        fun scaleOrThrow(raw: Float): Float {
+            require(raw in 0.8f..1.4f) { "缩放越界：$raw（合法区间 0.8..1.4）" }
+            return raw
+        }
+    }
+}
+
+/**
+ * Mono 档强制灰度化（ADR-013-C）：单色界面（ARC-012 零色相）下背景位图
+ * 必须灰度 —— 在聚合快照上收敛（AbyssRoot / 设置页预览同构调用），
+ * 渲染层零感知。
+ */
+fun AppearanceSettings.monoEnforced(mono: Boolean): AppearanceSettings =
+    if (mono) copy(grayscale = true) else this
+
+/**
+ * 模糊内核纯函数接口（ARC-013 §5.3 / ADR-013-B）：输入 ARGB 像素数组，
+ * 输出同尺寸模糊数组 —— 与 Bitmap 解耦，可 JVM 单测（零 Android 依赖）。
+ */
+interface BlurKernel {
+    fun blur(src: IntArray, w: Int, h: Int, radius: Int): IntArray
+}

@@ -41,6 +41,7 @@ rootProject.name = "abyss-tools"
 // :vendor:backdrop         液态玻璃底层（Kyant0/AndroidLiquidGlass vendored，Apache-2.0）
 // :core:common             纯 Kotlin：SemVer / UiState / 工具目录 / 渠道常量
 // :core:designsystem       M3 主题 + 液态玻璃组件库（GlassSurface / 玻璃底栏）
+// :core:appearance         外观背景层（ARC-013：契约 / StackBlurKernel 纯 JVM 内核 + 解码缓存 / AppearanceBackdrop）
 // :core:update             补丁更新引擎（version.json/patches.json 客户端 + 补丁应用）
 // :core:plugin             插件框架（仓库索引拉取 / 安装器 / 插件补丁通道）
 // :core:shell              Shizuku 执行层（伪装四件套 / 内置工具的 adb shell 通道）
@@ -55,6 +56,7 @@ include(":app")
 include(":vendor:backdrop")
 include(":core:common")
 include(":core:designsystem")
+include(":core:appearance") // ARC-013：外观背景层（自定义背景 + 静态预模糊，纯 JVM 内核 + Android 薄实现）
 include(":core:update")
 include(":core:plugin")
 include(":core:shell")
