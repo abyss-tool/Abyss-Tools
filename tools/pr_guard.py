@@ -121,8 +121,8 @@ def parse_added_lines(diff_text: str):
     new_line = 0
     for line in diff_text.splitlines():
         if line.startswith("diff --git "):
-            m = re.match(r'^diff --git "?a/(.*?)"? "?b/(.*?)"?$', line)
-            path = m.group(2) if m else None
+            paths = diff_git_paths(line)
+            path = paths[1] if paths else None
         elif line.startswith("@@"):
             m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", line)
             new_line = int(m.group(1)) if m else 0
@@ -235,16 +235,65 @@ BUSINESS_ROOTS = ("app/", "core/", "feature/", "plugin-")
 BUSINESS_SOURCE_SETS = ("/src/main/", "/src/androidMain/", "/src/jvmMain/")
 
 
+def unquote_git_path(raw: str) -> str:
+    """还原 git 的 C 风格引号路径（`core.quotePath=true` 默认行为）。
+
+    含非 ASCII / 空格 / 引号的路径会被 git 写成 `"a/中文.py"` 形态，其中非 ASCII
+    字节以八进制转义（`\344\270\255`）。不还原的话，`diff --git` 头部正则
+    匹配失败 → 该文件整条不进 `diff_file_stats`，R6（工具链净删 / 整文件删除）
+    静默放行：把一个门禁脚本改名成中文名，覆盖式回退就不再被看见。
+    """
+    if not (raw.startswith('"') and raw.endswith('"')) or len(raw) < 2:
+        return raw
+    body = raw[1:-1]
+    out = bytearray()
+    simple = {"n": 10, "t": 9, "r": 13, "a": 7, "b": 8, "f": 12, "v": 11,
+              '"': 34, "\\": 92}
+    i = 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\" and i + 1 < len(body):
+            nxt = body[i + 1]
+            if nxt in "01234567" and i + 3 < len(body) + 1:
+                out.append(int(body[i + 1:i + 4], 8))
+                i += 4
+                continue
+            if nxt in simple:
+                out.append(simple[nxt])
+                i += 2
+                continue
+            out.extend(nxt.encode("utf-8"))
+            i += 2
+            continue
+        out.extend(ch.encode("utf-8"))
+        i += 1
+    return out.decode("utf-8", "replace")
+
+
+def diff_git_paths(line: str) -> tuple[str, str] | None:
+    """`diff --git a/X b/Y` → (X, Y)，兼容两侧带引号的写法。"""
+    rest = line[len("diff --git "):]
+    idx = rest.rfind(' "b/')
+    if idx == -1:
+        idx = rest.rfind(" b/")
+    if idx == -1:
+        return None
+    left = unquote_git_path(rest[:idx])
+    right = unquote_git_path(rest[idx + 1:])
+    if not left.startswith("a/") or not right.startswith("b/"):
+        return None
+    return left[2:], right[2:]
+
 def diff_file_stats(diff_text: str) -> dict:
     """unified diff → {path: {"add": n, "del": n, "deleted": bool}}。"""
     files: dict = {}
     current = None
     for line in diff_text.splitlines():
         if line.startswith("diff --git "):
-            m = re.match(r"diff --git a/(.+?) b/(.+)$", line)
+            paths = diff_git_paths(line)
             current = None
-            if m:
-                current = files.setdefault(m.group(2), {"add": 0, "del": 0, "deleted": False})
+            if paths:
+                current = files.setdefault(paths[1], {"add": 0, "del": 0, "deleted": False})
             continue
         if current is None:
             continue
@@ -385,6 +434,20 @@ def self_test() -> int:
             print(f"[self-test] ✗ R6 {name}：期望{'红' if expect_red else '绿'}", file=sys.stderr)
         else:
             print(f"[self-test] ✓ R6 {name} → {'拦' if expect_red else '放'}")
+
+    # 引号路径还原：git 对非 ASCII / 含空格路径写 `"a/tools/\346\243\200.py"`，
+    # 解析不还原 → 文件不进 diff_file_stats → R6 静默放行（历史事故形态同款）
+    quoted_diff = (
+        'diff --git "a/tools/\\346\\243\\200\\346\\237\\245.py" '
+        '"b/tools/\\346\\243\\200\\346\\237\\245.py"\n'
+        "@@ -1,2 +1,1 @@\n-old\n-old2\n+new\n"
+    )
+    if "tools/检查.py" in diff_file_stats(quoted_diff):
+        print("[self-test] ✓ 引号路径还原 → tools/检查.py")
+    else:
+        failed += 1
+        print(f"[self-test] ✗ 引号路径未还原: {sorted(diff_file_stats(quoted_diff))}",
+              file=sys.stderr)
 
     if failed:
         print(f"[self-test] ✗ R5 例不符 —— 规则回归失败", file=sys.stderr)
