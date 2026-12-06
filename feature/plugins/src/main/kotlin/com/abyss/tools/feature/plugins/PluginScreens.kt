@@ -587,7 +587,11 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             } else {
-                Text(text = entry.icon ?: "🧩", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = entry.icon ?: "🧩",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
             }
         }
         Spacer(Modifier.size(12.dp))
@@ -702,6 +706,7 @@ private fun DetailBar(title: String, onBack: () -> Unit) {
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -927,6 +932,7 @@ private fun PluginDetailContent(
                                 Text(
                                     text = entry.icon ?: "🧩",
                                     style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                             }
                             Spacer(Modifier.size(14.dp))
@@ -935,6 +941,7 @@ private fun PluginDetailContent(
                                     text = pluginDisplayName(entry.id, entry.name),
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
                                     text = entry.id,
@@ -1238,7 +1245,11 @@ private fun DataInstallUi(
             DataInstallPhase.WORKING -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.size(8.dp))
-                Text("校验并落盘 manifest…", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "校验并落盘 manifest…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             DataInstallPhase.DONE -> Text(
@@ -1357,7 +1368,11 @@ private fun PatchApplyUi(
             PatchPhase.IDLE -> Button(onClick = onApply) { Text("下载并应用补丁") }
 
             PatchPhase.DOWNLOADING -> {
-                Text("下载补丁包…", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "下载补丁包…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.size(6.dp))
                 if (progress >= 0f) {
                     LinearProgressIndicator(
@@ -1372,13 +1387,21 @@ private fun PatchApplyUi(
             PatchPhase.VERIFYING -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.size(8.dp))
-                Text("SHA-256 校验中…", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "SHA-256 校验中…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             PatchPhase.APPLYING -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.size(8.dp))
-                Text("应用补丁（备份 → 替换 → 失败回滚）…", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "应用补丁（备份 → 替换 → 失败回滚）…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             PatchPhase.DONE -> Column {
@@ -1440,7 +1463,11 @@ private fun InstallFlowUi(
             }
 
             InstallPhase.DOWNLOADING -> {
-                Text("下载安装包…", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "下载安装包…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.size(6.dp))
                 if (progress >= 0f) {
                     LinearProgressIndicator(
@@ -1455,19 +1482,31 @@ private fun InstallFlowUi(
             InstallPhase.VERIFYING -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.size(8.dp))
-                Text("SHA-256 校验中…", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "SHA-256 校验中…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             InstallPhase.INSTALLING -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.size(8.dp))
-                Text("提交系统安装器（确认页如弹出请允许）…", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "提交系统安装器（确认页如弹出请允许）…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             InstallPhase.REGISTERING -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.size(8.dp))
-                Text("同步版本账本（plugin.json）…", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "同步版本账本（plugin.json）…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             InstallPhase.DONE -> Text(
@@ -1502,6 +1541,7 @@ private fun InfoCard(title: String, content: @Composable () -> Unit) {
             text = title,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(8.dp))
         content()
@@ -1786,6 +1826,7 @@ private fun PermissionItemRow(perm: PluginPermission, highlightTransmission: Boo
                 text = perm.label,
                 style = MaterialTheme.typography.bodySmall,
                 fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             StatusChip("风险：${perm.risk}", riskTone(perm.risk))
