@@ -27,6 +27,10 @@
   R3 SDK 整组红线    —— targetSdk=28(ADR-003 SELinux 红线)/ minSdk=26 /
                        compileSdk=36;单点改动即红,升级须整组联动
                        (AGENTS.md 工具链节「勿单独升降」)。
+                       两种拼写都算:`targetSdk = 29`(Gradle) 与
+                       `android:targetSdkVersion="29"`(AndroidManifest,
+                       AGP 未显式赋值时以它为准) —— 漏掉后者等于把红线
+                       留给 manifest 单点改动。
                        allowlist:vendor(上游快照按上游取交集自钉 minSdk)。
   R4 玻璃 API 归口   —— vendored 玻璃库(com.kyant.backdrop)只允许
                        core:designsystem glass 包与 vendor 本体引用
@@ -88,6 +92,12 @@ RE_CHANNEL_URL = re.compile(
     r"|https?://github\.com/[^\s\"']*/releases/download/"
 )
 RE_SDK_PIN = re.compile(r"\b(targetSdk|minSdk|compileSdk)\s*=\s*\"?(\d+)\"?")
+# AndroidManifest 的 `android:targetSdkVersion="29"` / `android:minSdkVersion="27"`
+# 是同一红线的第二种拼写：AGP 在 Gradle 未显式赋值时以 manifest 为准，
+# 只扫 .kts/.gradle/.toml 会把这半边门留给 PR。
+RE_XML_SDK_PIN = re.compile(r"""android:(targetSdkVersion|minSdkVersion)\s*=\s*["'](\d+)["']""")
+XML_SDK_KEY = {"targetSdkVersion": "targetSdk", "minSdkVersion": "minSdk"}
+
 RE_BACKDROP_IMPORT = re.compile(r"\bimport\s+com\.kyant\.backdrop\b")
 
 # R5 语言目录红线（N-LANG-001 §3.3）：app / core/* / feature/* 的 kotlin 源集
@@ -176,6 +186,13 @@ def scan(path: str, line_no: int, code: str) -> list[tuple[str, str]]:
             key, val = m.group(1), int(m.group(2))
             if key in SDK_PINS and val != SDK_PINS[key]:
                 violations.append(("R3", f"{path}: {key} = {val}(钉 {SDK_PINS[key]})"))
+    # R3 的第二种拼写：AndroidManifest 的 uses-sdk 属性（AGP 未显式赋值时以它为准）
+    if low.endswith(".xml") and not path.startswith(R3_EXCLUDE_PREFIXES):
+        for m in RE_XML_SDK_PIN.finditer(code):
+            key = XML_SDK_KEY[m.group(1)]
+            val = int(m.group(2))
+            if val != SDK_PINS[key]:
+                violations.append(("R3", f"{path}: android:{m.group(1)}=\"{val}\"(钉 {SDK_PINS[key]})"))
 
     # R4 玻璃 API 归口(.kt,allowlist:core/designsystem、vendor)
     if (low.endswith(".kt")
@@ -216,8 +233,11 @@ def self_test() -> int:
          'val u = "https://raw.githubusercontent.com/abyss-tool/x/main/index.json"', None),
         # R3 必须报(宿主 app 单点改动)
         ("app/build.gradle.kts", "targetSdk = 29", "R3"),
-        # R3 不许报(vendor 上游快照自钉 minSdk 21)
+        ("app/src/main/AndroidManifest.xml", '<uses-sdk android:targetSdkVersion="29" />', "R3"),
+        ("app/src/main/AndroidManifest.xml", '<uses-sdk android:minSdkVersion="27" />', "R3"),
+        # R3 不许报(vendor 上游快照自钉 minSdk 21 / manifest 钉值正确)
         (vendor_kts, "minSdk = 21", None),
+        ("app/src/main/AndroidManifest.xml", '<uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28" />', None),
         # R4 必须报(业务 UI 直连) / 不许报(designsystem 归口)
         (kt, "import com.kyant.backdrop.Backdrop", "R4"),
         (ds, "import com.kyant.backdrop.Backdrop", None),
