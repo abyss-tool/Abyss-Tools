@@ -32,6 +32,7 @@ import com.abyss.tools.core.common.background.BackgroundErrorCode
 import com.abyss.tools.core.common.background.BackgroundQuality
 import com.abyss.tools.core.common.background.SamplePolicy
 import com.abyss.tools.feature.background.BackgroundRepository
+import com.abyss.tools.feature.background.PkgmPackageDecoder
 import com.abyss.tools.feature.background.PosterExtractor
 import com.abyss.tools.feature.background.SafBackgroundAssetGateway
 import com.abyss.tools.feature.background.SystemWallpaperGateway
@@ -50,6 +51,8 @@ import kotlinx.coroutines.withContext
  *  - 通道 B「设为系统壁纸」（显式二次确认，只写静帧）；
  *  - 两条能力边界声明（FR-021）：「玻璃取低频帧」「手机端不运行桌面
  *    互动脚本」—— 不冒充实时折射或对等互动；
+ *  - N-BG-006 FR-009：「浏览包内容」入口（PKGM 真实容器只读浏览器，
+ *    独立 SAF 选择器；与 N-BG-005 ZIP 导入链互不触碰）；
  *  - 全部动作 Snackbar 人话回执（FEAT-005 FR-001 / UI-001 文案预算）。
  */
 @Composable
@@ -67,6 +70,13 @@ fun DynamicBackgroundCard(
     var importBusy by remember { mutableStateOf(false) }
     var confirmWallpaper by remember { mutableStateOf(false) }
     var confirmDisable by remember { mutableStateOf(false) }
+
+    // N-BG-006 §3.3：PKGM 真实容器只读浏览器（解码器无状态，卡片内构造；
+    // 零落盘零 DI 链改动）。
+    val pkgmDecoder = remember { PkgmPackageDecoder() }
+    var browserPackage by remember {
+        mutableStateOf<PkgmPackageDecoder.OpenedPackage?>(null)
+    }
 
     // SAF 导入（D-5 同款纪律：OpenDocument + 持久化授权 best-effort，
     // 不申请存储权限；用户取消保持安静）。
@@ -96,6 +106,22 @@ fun DynamicBackgroundCard(
                     onFeedback(importSuccessText(kind))
                 },
                 onFailure = { onFeedback(it.message ?: "导入失败") },
+            )
+        }
+    }
+
+    // N-BG-006 FR-009：浏览包内容（独立 SAF 选择器；PKGM 解码失败 Snackbar 人话）。
+    val browsePkg = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            importBusy = true
+            val opened = withContext(Dispatchers.IO) { pkgmDecoder.open(context, uri) }
+            importBusy = false
+            opened.fold(
+                onSuccess = { browserPackage = it },
+                onFailure = { onFeedback(it.message ?: "壁纸包打不开") },
             )
         }
     }
@@ -178,6 +204,26 @@ fun DynamicBackgroundCard(
                 Text(if (importBusy) "导入中" else "导入动态壁纸")
             }
         }
+
+        // N-BG-006 FR-009：浏览入口独立于播放态（未启用也可先看包内容）。
+        OutlinedButton(
+            onClick = {
+                importBusy = true
+                browsePkg.launch(arrayOf("application/octet-stream", "application/zip"))
+            },
+            enabled = !importBusy,
+        ) {
+            Text("浏览包内容")
+        }
+    }
+
+    // N-BG-006 §3.3：只读浏览器（关闭即无痕，零落盘 FR-008）。
+    browserPackage?.let { pkg ->
+        PkgmBrowserSheet(
+            opened = pkg,
+            decoder = pkgmDecoder,
+            onDismiss = { browserPackage = null },
+        )
     }
 
     // 通道 B 二次确认（FR-003：明示写入位置 / 只写静帧 / 可改回）。
