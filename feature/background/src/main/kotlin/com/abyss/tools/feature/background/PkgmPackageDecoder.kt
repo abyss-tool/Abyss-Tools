@@ -52,7 +52,14 @@ class PkgmPackageDecoder {
                 }
             } ?: throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_URI_REVOKED))
             val manifest = PkgmContract.decode(head, fileSize)
-                .getOrElse { throw IllegalStateException(errorTextOf(it)) }
+                .getOrElse { failure ->
+                    throw IllegalStateException(
+                        SafBackgroundAssetGateway.errorText(
+                            (failure as? com.abyss.tools.core.common.background.ContractException)
+                                ?.code ?: BackgroundErrorCode.E_BG_MPKG_INVALID,
+                        ),
+                    )
+                }
             OpenedPackage(manifest, uri, fileSize)
         } ?: throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_URI_REVOKED))
     }
@@ -102,14 +109,8 @@ class PkgmPackageDecoder {
                 ?: throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_DECODE_FAILED))
         }
 
-    // ── 错误映射（复用 DC-014 §5 文案；契约异常原样透传）────────────
+    // ── 错误映射（复用 DC-014 §5 文案）────────────────────────────
 
     private fun errorText(code: BackgroundErrorCode): String =
         SafBackgroundAssetGateway.errorText(code)
-
-    private fun errorText(t: Throwable): String = when (t) {
-        is com.abyss.tools.core.common.background.ContractException ->
-            SafBackgroundAssetGateway.errorText(t.code)
-        else -> t.message ?: SafBackgroundAssetGateway.errorText(BackgroundErrorCode.E_BG_MPKG_INVALID)
-    }
 }

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -380,7 +379,7 @@ private fun ImageBody(bytes: ByteArray) {
 private fun BinaryBody(entry: PkgmContract.PkgmEntry, bytes: ByteArray) {
     val head = bytes.take(8)
     val hex = head.joinToString(" ") { String.format(Locale.ROOT, "%02X", it) }
-    val magic = head.takeWhile { it in 0x20..0x7E }
+    val magic = head.takeWhile { it.toInt() in 0x20..0x7E }
         .toByteArray()
         .toString(Charsets.US_ASCII)
         .takeIf { it.length >= 4 }
