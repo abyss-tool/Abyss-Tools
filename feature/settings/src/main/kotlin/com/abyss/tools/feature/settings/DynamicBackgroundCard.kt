@@ -503,7 +503,7 @@ private fun GyroRow(
 // ── 路由执行（N-BG-008 §5.3 Stage 3，IO 侧收口）────────────────────
 
 /** 路由执行结果（UI 分派四态：浏览就绪 / 导入完成 / 引导回执 / 失败）。 */
-private sealed interface RouteDispatch {
+internal sealed interface RouteDispatch {
     /** PKGM 只读浏览就绪（零状态变更，拉起 PkgmBrowserSheet）。 */
     data class Browsed(val opened: PkgmPackageDecoder.OpenedPackage) : RouteDispatch
 
