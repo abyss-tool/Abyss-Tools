@@ -322,7 +322,7 @@ private fun PluginCarrierCard(
     // 每步的 fix action 均接既有真实链路（安装引导 / 能力授权 / 插件详情）。
     val isBase = pluginId == PluginBroker.LINUX_BASE_PLUGIN_ID
     val baseDone = !baseMissing
-    val shizukuReady = snapshot?.allows(Capability.SHIZUKU_SHELL) == true
+    val shizukuReady = snapshot?.allows(setOf(Capability.SHIZUKU_SHELL)) == true
     val steps = buildList {
         add(
             AbyssStep(
