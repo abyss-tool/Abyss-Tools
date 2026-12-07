@@ -266,14 +266,18 @@ class BackgroundFileSignatureTest {
 
     /** 宽 magicLen 夹具（版本区 = magicLen - 4 字节全数字；长度合法性归 Stage-2）。 */
     private fun pkgmHeadWide(magicLen: Int, entryCount: Int = 1): ByteArray {
-        // 数组按合法域 [8,64] 取宽（非法 magicLen 在域判定即被拒，不触索引）。
-        val out = ByteArray(minOf(64, maxOf(8, magicLen)) + 12)
+        // 夹具安全纪律：数组宽度与版本区一律按合法域 [8,64] 夹紧 —— 非法
+        // magicLen（0/4/7/65/超大 u32）在 isPkgmHeader 域判定即被拒、不触
+        // 任何后续索引，夹具无需（也不得）为非法值构造真实宽度，杜绝夹具
+        // 自身 OOM / Int 溢出（0x7FFFFFFF + 偏移会回绕成负下标）。
+        val width = if (magicLen in 8..64) magicLen else 64
+        val out = ByteArray(width + 12)
         u32le(magicLen).copyInto(out, 0)
         "PKGM".toByteArray(Charsets.US_ASCII).copyInto(out, 4)
-        val version = "9".repeat(maxOf(0, magicLen - 4))
-        version.toByteArray(Charsets.US_ASCII).copyInto(out, 8)
-        if (4 + magicLen + 4 <= out.size) {
-            u32le(entryCount).copyInto(out, 4 + magicLen)
+        val versionLen = if (magicLen in 8..64) magicLen - 4 else 0
+        "9".repeat(versionLen).toByteArray(Charsets.US_ASCII).copyInto(out, 8)
+        if (4 + width + 4 <= out.size) {
+            u32le(entryCount).copyInto(out, 4 + width)
         }
         return out
     }
