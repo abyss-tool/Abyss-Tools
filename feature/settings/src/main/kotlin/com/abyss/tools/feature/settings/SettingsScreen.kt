@@ -74,6 +74,9 @@ import com.abyss.tools.core.common.IconDisguisePolicy
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.appearance.AppearanceBackdrop
+import com.abyss.tools.feature.background.BackgroundRepository
+import com.abyss.tools.feature.background.SystemWallpaperGateway
+import com.abyss.tools.feature.interactive.MpkgExtractor
 import com.abyss.tools.core.appearance.LocalAppearanceSettings
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.ChipTone
@@ -742,6 +745,10 @@ fun SettingsSectionScreen(
     onClearPluginCache: () -> Unit,
     onRestartOnboarding: (() -> Unit)?,
     onBack: () -> Unit,
+    // N-BG-001 §3.2（第 33 / 34 个模块）：动态背景族注入（feature 不反向依赖 app）。
+    backgroundRepository: BackgroundRepository? = null,
+    mpkgExtractor: MpkgExtractor? = null,
+    systemWallpaperGateway: SystemWallpaperGateway? = null,
 ) {
     Column(
         modifier = Modifier
@@ -760,6 +767,9 @@ fun SettingsSectionScreen(
             SettingsSections.APPEARANCE -> AppearanceSectionPage(
                 settings = settings,
                 launcherIcons = launcherIcons,
+                backgroundRepository = backgroundRepository,
+                mpkgExtractor = mpkgExtractor,
+                systemWallpaperGateway = systemWallpaperGateway,
             )
             SettingsSections.UPDATE -> UpdateSectionPage(
                 settings = settings,
@@ -841,6 +851,9 @@ private fun SecureScreenCard(settings: SettingsRepository) {
 private fun AppearanceSectionPage(
     settings: SettingsRepository,
     launcherIcons: LauncherIconGateway,
+    backgroundRepository: BackgroundRepository? = null,
+    mpkgExtractor: MpkgExtractor? = null,
+    systemWallpaperGateway: SystemWallpaperGateway? = null,
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -886,6 +899,23 @@ private fun AppearanceSectionPage(
                     )
                 }
             }
+            // N-BG-001 FR-009：动态背景卡（GIF / 视频 / .mpkg；灰度入口同构，
+            // 出现回归置 false 即整组下线）
+            if (DYNAMIC_BG_V1 && backgroundRepository != null &&
+                mpkgExtractor != null && systemWallpaperGateway != null
+            ) {
+                Box(Modifier.fillMaxWidth().entranceStagger(4)) {
+                    DynamicBackgroundCard(
+                        settings = settings,
+                        repo = backgroundRepository,
+                        mpkg = mpkgExtractor,
+                        wallpaperGateway = systemWallpaperGateway,
+                        onFeedback = { message ->
+                            scope.launch { snackbarHostState.showSnackbar(message) }
+                        },
+                    )
+                }
+            }
         }
 
         SnackbarHost(
@@ -908,6 +938,12 @@ private const val THEME_MONO_V1 = true
  * 下线，无需回滚二进制）。与 THEME_MONO_V1 同构。
  */
 private const val APPEARANCE_BG_V1 = true
+
+/**
+ * N-BG-001 · dynamic_bg_v1 灰度 flag：控制设置页「动态背景」入口可见性
+ * （编译期开关，与 APPEARANCE_BG_V1 同构；关闭即整组下线，回滚零成本）。
+ */
+private const val DYNAMIC_BG_V1 = true
 
 /**
  * FEAT-044 · 「背景与模糊」设置卡（ARC-013 §5.1 / §5.10）：

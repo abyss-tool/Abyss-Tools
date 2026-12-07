@@ -17,6 +17,10 @@
          经 Settings.canDrawOverlays 引导，无运行时弹窗） -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- N-BG-004 FR-001：通道 B 系统静态壁纸（WallpaperManager.setStream 桥接；
+         targetSdk 28 下为普通权限，无需运行时弹窗；只写 poster 静帧） -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
     <!-- 二维码工坊：API 26-28 保存到公共相册（API 29+ 走 MediaStore 免权限） -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"

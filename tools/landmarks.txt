@@ -35,3 +35,11 @@ tools/local_gate.sh :: verified_action_guard.py :: SHL-009 静态门禁接入 lo
 
 # ── 门禁自保：证本地门禁仍包含本守卫 ─────────────────────────────────
 tools/local_gate.sh :: landmark_check.py :: N-ENG-011 接入 local_gate
+# ── N-BG-001~005 · 自定义动态背景与液态玻璃兼容（双平面解耦，2026-12-07）──
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/AnimatedBackgroundLayer.kt :: fun AnimatedBackgroundLayer( :: 可见播放面（采样源 Box 之外全速播放）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/BackdropSnapshotBridge.kt :: fun BackdropSnapshotBridge( :: 玻璃采样面（≤4 次/秒低频快照）
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundContract.kt :: object BackgroundContract :: DC-014 清单唯一入口
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/MpkgContract.kt :: object MpkgContract :: N-BG-005 解包校验契约
+feature/interactive/src/main/kotlin/com/abyss/tools/feature/interactive/MpkgExtractor.kt :: class MpkgExtractor :: N-BG-005 .mpkg 本地解包器
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/DynamicBackgroundCard.kt :: fun DynamicBackgroundCard( :: 动态背景设置卡（N-BG-001 FR-009）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/BackgroundGlass.kt :: object AdaptiveGlass :: 玻璃自适应乘性系数（N-BG-002）

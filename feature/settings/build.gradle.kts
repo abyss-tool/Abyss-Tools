@@ -33,6 +33,10 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:appearance")) // ARC-013 / FEAT-044：背景与模糊设置卡（契约 + AppearanceBackdrop 预览 + 私有缓存）
+    // N-BG-001 FR-009（第 33 / 34 个模块）：动态背景设置卡（SAF 导入 / 采样
+    // 策略 / 播放列表 / GYRO 开关 / 系统壁纸；feature 不反向依赖 app）。
+    implementation(project(":feature:background")) // DC-014 清单 / 导入网关 / poster
+    implementation(project(":feature:interactive")) // N-BG-005：.mpkg 解包器
     implementation(project(":core:update"))
     implementation(project(":core:plugin"))
     implementation(project(":plugin-sdk:plugin-api"))

@@ -153,6 +153,10 @@ dependencies {
     implementation(project(":feature:privacyguard")) // N-PRV-001：隐私守卫
     implementation(project(":feature:battery")) // N-BAT-001：电池与性能
     implementation(project(":feature:guard"))
+    // N-BG-001 §3.2（第 33 / 34 个模块）：动态背景族 —— 双平面播放 / 采样解耦、
+    // SAF 导入 / DC-014 清单、.mpkg 解包与轻量互动（零新增第三方依赖坐标）。
+    implementation(project(":feature:background")) // N-BG-001~004：动态背景与系统壁纸桥
+    implementation(project(":feature:interactive")) // N-BG-005：.mpkg 解包 + 轻量互动
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

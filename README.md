@@ -131,14 +131,15 @@
 
 ## 🧱 模块地图
 
-31 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
+34 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
 
 | 模块 | 职责 |
 | --- | :-- |
 | `:app` | 主壳：玻璃底栏四 tab（仪表盘 / 功能 / 插件 / 设置）、返回栈、手动 DI（ServiceRegistry） |
 | `:vendor:backdrop` | 液态玻璃底层（[Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) vendored，Apache-2.0 + 参考仓热修） |
 | `:core:designsystem` | M3 深渊色板 + 液态玻璃组件系统（GlassSurface / 玻璃底栏 / 通用组件） |
-| `:core:common` | 纯 Kotlin：SemVer / 工具目录 / 渠道常量 / UiState / 崩溃防护 |
+| `:core:common` | 纯 Kotlin：SemVer / 工具目录 / 渠道常量 / UiState / 崩溃防护 / 背景契约与策略（DC-014 · 双平面裁决数学） |
+| `:core:appearance` | 外观背景层（ARC-013：静态图自定义背景 + 静态预模糊，纯 JVM 内核 + Android 薄实现） |
 | `:core:update` | 补丁更新引擎：`version.json` 客户端 + `abyss-patch-v1` 数据补丁（备份 / 回滚） |
 | `:core:plugin` | 插件框架：中心索引 / 安装器 / 插件补丁通道 / 会话授权 |
 | `:core:shell` | Shizuku 执行层：`adb shell` 网关 + 指令编排（可单测） |
@@ -149,6 +150,7 @@
 | `:feature:disguise` · `privacyguard` | 伪装与隐私族：四件套 + 隐私守卫 |
 | `:feature:media` · `qrcraft` | 媒体族：媒体实验室 / 二维码工坊 |
 | `:feature:widgets` · `island` · `wallpaper` | 桌面族：组件工坊 / 灵动岛 / 动态壁纸 |
+| `:feature:background` · `interactive` | 动态背景族（N-BG-001~005）：双平面动态背景（播放 / 采样解耦 / 系统壁纸桥）+ `.mpkg` 解包与轻量互动 |
 | `:feature:netaudit` · `backup` | 网络与数据族：流量审计 / 备份迁移 |
 | `:feature:dashboard` · `navhub` · `plugins` · `onboarding` · `settings` | 框架族：仪表盘 / 分类导航 / 插件中心 / 新手引导 / 设置 |
 
@@ -202,7 +204,7 @@ flowchart TB
 
 | 仓库 | 说明 |
 | --- | --- |
-| [**Abyss-Tools-Preview**](https://github.com/abyss-tool/Abyss-Tools-Preview) | `:core:preview` 离线只读预览内核（markdown / json / csv / office / pdf / svg / apk 解析与渲染 + `PreviewScreen`）与 `tools/preview_gate.py`；与主仓同构工程独立演进，**尚未并入本仓模块地图**，故不计入上表 31 模块 |
+| [**Abyss-Tools-Preview**](https://github.com/abyss-tool/Abyss-Tools-Preview) | `:core:preview` 离线只读预览内核（markdown / json / csv / office / pdf / svg / apk 解析与渲染 + `PreviewScreen`）与 `tools/preview_gate.py`；与主仓同构工程独立演进，**尚未并入本仓模块地图**，故不计入上表 34 模块 |
 
 ### 归档仓（14，只读保留）
 
