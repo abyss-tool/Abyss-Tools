@@ -2,13 +2,16 @@
 """
 N-ENG-009 · 归档仓历史清单漂移审计（M1，P2）。
 
-背景（HUB-014 漂移台账）：13 个归档插件仓中 6 仓 plugin.json 的
+背景（HUB-014 漂移台账）：14 个归档插件仓中 6 仓 plugin.json 的
 repo / patchChannel 仍指向旧组织 Ultra-Guru —— GitHub 归档仓只读
 不可改，治理方式为「台账登记 + 持续审计」，绝不让漂移值被现网索引
 采纳（FR-001/FR-002：不复活、不进 plugins.json）。
+2026-12-08（C-06）：补登第 14 仓 abyss-plugin-virtual-machine
+（ADR-100 Linux 插件解耦时归档，实测无漂移）—— 此前台账漏登，
+README「14 个归档仓」与台账 13 仓口径漂移。
 
 检查项（全部 fail-closed）：
-  1. 台账与 HUB-014 规格 md 双向一致：13 仓名逐仓互查（防脚本/文档漂移）；
+  1. 台账与 HUB-014 规格 md 双向一致：14 仓名逐仓互查（防脚本/文档漂移）；
   2. 每仓 plugin.json 的 repo 字段与台账登记值一致 —— 出现台账未登记的
      新漂移（仓库改名 / 字段被改）即失败（FR-001 归档快照不得再动）；
   3. 归档仓 GitHub API archived=true（HUB-014 AC-002；--offline 跳过）；
@@ -31,7 +34,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-HUB014 = ROOT / "docs" / "abyss-specs" / "04-插件生态" / "HUB-014-13个归档插件仓治理.md"
+HUB014 = ROOT / "docs" / "abyss-specs" / "04-插件生态" / "HUB-014-14个归档插件仓治理.md"
 FIXTURE = ROOT / "core" / "plugin" / "src" / "test" / "resources" / "plugins-index.json"
 TEST = ROOT / "core" / "plugin" / "src" / "test" / "kotlin" / "com" / "abyss" / "tools" / "core" / "plugin" / "PluginFrameworkTest.kt"
 
@@ -112,6 +115,13 @@ LEDGER: dict[str, dict[str, object]] = {
     "abyss-plugin-backup": {
         "repo": "abyss-tool/abyss-plugin-backup",
         "patch_channel": "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-backup/main/patches/index.json",
+        "drift": False,
+    },
+    # ADR-100 Linux 插件解耦归档（2026-12-08 C-06 补登；实测 plugin.json
+    # 为 abyss-tool 前缀，无漂移）—— 收编为 abyss-plugin-linux 的 QEMU 执行域
+    "abyss-plugin-virtual-machine": {
+        "repo": "abyss-tool/abyss-plugin-virtual-machine",
+        "patch_channel": "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-virtual-machine/main/patches/index.json",
         "drift": False,
     },
 }
@@ -209,7 +219,7 @@ def check_fixture_exclusion() -> None:
 
 
 def check_retired_coverage() -> None:
-    """检查 5：PluginFrameworkTest retired 集合覆盖全部 13 归档 id（FR-004）。"""
+    """检查 5：PluginFrameworkTest retired 集合覆盖全部 14 归档 id（FR-004）。"""
     text = TEST.read_text(encoding="utf-8")
     m = re.search(r"val retired\s*=\s*setOf\((.*?)\)", text, re.DOTALL)
     if not m:
@@ -218,7 +228,7 @@ def check_retired_coverage() -> None:
     retired = set(re.findall(r'"(abyss-plugin-[a-z0-9-]+)"', m.group(1)))
     missing = set(LEDGER) - retired
     if missing:
-        fail(f"retired 集合缺归档 id：{sorted(missing)}（另：virtual-machine 亦应在内）")
+        fail(f"retired 集合缺归档 id：{sorted(missing)}")
 
 
 def main() -> int:
@@ -241,7 +251,7 @@ def main() -> int:
         return 1
 
     where = "（--offline 轻量模式）" if offline else "（含网络实测）"
-    print(f"[archived-audit] ✓ 13 归档仓治理审计通过 {where}：台账/规格/夹具/retired 四方一致，无未登记漂移")
+    print(f"[archived-audit] ✓ {len(LEDGER)} 归档仓治理审计通过 {where}：台账/规格/夹具/retired 四方一致，无未登记漂移")
     return 0
 
 

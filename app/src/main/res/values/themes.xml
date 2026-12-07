@@ -6,4 +6,12 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
+
+    <!-- N-ICON-001 FR-005（C-09）：深链恢复确认页 —— 半透明无底色，
+         AlertDialog 浮起即可，不闪全屏近黑背景（隐匿态下尤其突兀）。 -->
+    <style name="Theme.Abyss.Translucent" parent="Theme.Abyss">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+    </style>
 </resources>

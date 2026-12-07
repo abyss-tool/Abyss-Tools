@@ -27,7 +27,7 @@
                        */src/test/** 与 */src/androidTest/**(夹具)、
                        vendor/**(第三方库快照)。
   R3 SDK 整组红线    —— targetSdk=28(ADR-003 SELinux 红线)/ minSdk=26 /
-                       compileSdk=36;单点改动即红,升级须整组联动
+                       compileSdk=37;单点改动即红,升级须整组联动
                        (AGENTS.md 工具链节「勿单独升降」)。
                        allowlist:vendor(上游快照按上游取交集自钉 minSdk)。
   R4 玻璃 API 归口   —— vendored 玻璃库(com.kyant.backdrop)只允许
@@ -114,7 +114,7 @@ TITLE_RE = re.compile(
 RULE_MSG = {
     "R1": "R1 死点击族:onClick/clickable 收了空体 —— 点击无任何效果(本缺陷族历史上出现 4+ 次)。不可交互请改 StatusChip/纯展示组件;可交互请接线真实处理",
     "R2": "R2 渠道 URL 硬编码:raw/镜像/Release 资产 URL 仅允许 AbyssChannels/MirrorCatalog(core/common)与测试夹具 —— 业务代码一律走白名单(AGENTS.md 模块纪律 4)",
-    "R3": "R3 SDK 整组红线:targetSdk=28(ADR-003 SELinux 红线)/minSdk=26/compileSdk=36,禁止单点改动 —— 升级须整组联动并过全量 CI(AGENTS.md 工具链节)",
+    "R3": "R3 SDK 整组红线:targetSdk=28(ADR-003 SELinux 红线)/minSdk=26/compileSdk=37,禁止单点改动 —— 升级须整组联动并过全量 CI(AGENTS.md 工具链节)",
     "R4": "R4 玻璃 API 越界:vendored 玻璃库(com.kyant.backdrop)仅限 core:designsystem glass 包与 vendor 本体 —— 业务组件经 designsystem glass 包(AGENTS.md 模块纪律 1)",
     "R5": "R5 语言目录红线:app/core/feature 的 src/main/kotlin 源集内禁止新增 .java/.cpp/.lua/.sh —— 非 Kotlin 代码只允许进 N-LANG-001 §3.1 白名单目录(plugin-sdk/plugin-api、core/bridge、core/shell 资源、native/pty 等)",
 }

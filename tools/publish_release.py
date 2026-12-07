@@ -31,6 +31,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -45,6 +46,42 @@ import validate_release_notes as notes_gate  # noqa: E402  (N-ENG-010 共用同�
 API = "https://api.github.com"
 RELEASE_REPO = os.environ.get("ABYSS_RELEASE_REPO", "abyss-tool/Abyss-Tools-Release")
 TOKEN = os.environ.get("RELEASE_TOKEN", "")
+
+
+# ── C-02 修复（2026-12-08）：changelog 结构降级的发布侧兜底 ──────────────
+# 旧链路 auto-release.yml 把说明文件逐行喂进 --notes（含首行 H1 与生成器
+# 溯源行），四处上屏全部失真（v0.11.53 实测）：
+#   · changelog title 拼成 "v0.11.53 —— # v0.11.53 发布要点"（标题重复拼接）；
+#   · changelog notes[0] 是 Markdown H1 文本；
+#   · changelog markdown 给 H1 加 "- " 前缀，标题变成列表项；
+#   · Release 正文要点行双前缀 "- - fix(...)"。
+# 发布侧装配前剥掉「结构行」：Markdown 标题行是文件结构不是要点；要点
+# 自带的列表前缀在拼 title / Release 正文时剥除。工作流侧已同步只喂要点
+# 行（auto-release / release 同改），此处是最后一道防线 —— 手工 --notes
+# 误带标题行也不再上屏。
+HEADING_LINE = re.compile(r"^\s*#{1,6}\s")
+BULLET_MARK = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+# 生成器溯源行（gen_release_note.py 产出的固定开头）—— 文件结构，不是要点
+PROVENANCE_PREFIX = "本文件由 tools/gen_release_note.py 自动生成"
+
+
+def channel_notes(raw_notes: list[str]) -> list[str]:
+    """剥掉结构行（Markdown 标题 / 空行 / 生成器溯源行），其余原样保序。"""
+    return [
+        n for n in raw_notes
+        if n.strip() and not HEADING_LINE.match(n) and not n.lstrip().startswith(PROVENANCE_PREFIX)
+    ]
+
+
+def channel_title(tag: str, notes: list[str], fallback: str = "例行发布") -> str:
+    """「tag —— 首条要点」；要点自带的列表前缀剥除，无要点时用 fallback。"""
+    first = notes[0] if notes else ""
+    return f"{tag} —— {BULLET_MARK.sub('', first).strip() or fallback}"
+
+
+def release_body_lines(notes: list[str]) -> list[str]:
+    """Release 正文行：统一加 "- " 前缀，已带列表前缀的先剥掉（不双前缀）。"""
+    return [f"- {BULLET_MARK.sub('', n).strip()}" for n in notes]
 
 
 def die(msg: str) -> None:
@@ -223,7 +260,7 @@ def ensure_release_with_apk(
                 "tag_name": tag,
                 "target_commitish": "main",
                 "name": title or f"Abyss Tools {tag}",
-                "body": "\n".join(f"- {n}" for n in notes) or tag,
+                "body": ("\n".join(release_body_lines(notes))) or tag,
                 "draft": False,
                 "prerelease": False,
             },
@@ -244,6 +281,8 @@ def ensure_release_with_apk(
 
 
 def main() -> None:
+    if "--self-test" in sys.argv[1:]:
+        sys.exit(self_test())
     parser = argparse.ArgumentParser(description="Abyss-Tools 发布流水线")
     parser.add_argument("--tag", required=True, help="git tag，如 v0.1.1（必须等于 v{versionName}）")
     parser.add_argument("--version-code", type=int, required=True)
@@ -286,6 +325,11 @@ def main() -> None:
         die("RELEASE_TOKEN 未设置（需要具有 repo 权限的 PAT）")
     if not os.path.isfile(args.apk):
         die(f"APK 不存在：{args.apk}")
+
+    # C-02：--notes 进装配前先剥 Markdown 结构行（标题/空行）。
+    notes = channel_notes(args.notes)
+    if args.notes and not notes:
+        die("--notes 全部是结构行（标题/空行）—— 拒绝发布空要点（fail-closed）")
 
     # ── N-SEC-001（M1 起）：清单签名材料强制（fail-closed）──────────
     # 私钥/公钥缺失即拒绝发布 —— 「无签名也放行」的兼容后门不存在。
@@ -415,7 +459,7 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
     # ── N-ENG-010 发布说明质量门禁（B-05：与 validate_release_notes.py
     #    共用同一入口，发布侧 fail-closed —— notes 不合格 → 任何网络写
     #    发生之前拒绝，杜绝「先发布后补审」）
-    notes_text = "\n".join(args.notes) if args.notes else ""
+    notes_text = "\n".join(notes) if notes else ""
     try:
         notes_gate.validate(notes_text, args.tag.lstrip("v"))
     except SystemExit as e:
@@ -428,7 +472,7 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
         repo=RELEASE_REPO,
         tag=args.tag,
         title=args.title,
-        notes=args.notes,
+        notes=notes,
         apk_path=args.apk,
         asset_name=asset_name,
     )
@@ -505,7 +549,7 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
         "channel": args.channel,
         # B-05：notes 保留逐行结构（旧 "；" 单行压缩让逐行要点识别恒为 0，
         # 门禁形同虚设）。客户端 notes 为 String，多行文本直接展示。
-        "notes": "\n".join(args.notes) if args.notes else None,
+        "notes": "\n".join(notes) if notes else None,
         "download": {
             "url": download_url,
             "sizeBytes": apk_size,
@@ -576,12 +620,11 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
         "versionCode": args.version_code,
         "tag": args.tag,
         "date": today,
-        "title": args.title or f"{args.tag} —— {args.notes[0] if args.notes else '例行发布'}",
-        "notes": args.notes,
-        # 已带要点前缀的行不重复加（auto-release 结构化回退自带 "- "）
-        "markdown": ("\n".join(
-            (n if n.lstrip().startswith(("- ", "* ")) else f"- {n}") for n in args.notes
-        )) if args.notes else None,
+        # C-02：title 不再重复拼接 H1；notes 只含要点行；markdown 前缀统一
+        # （已带列表前缀的先剥再加，杜绝 "- - " 双前缀与 "- # 标题" 列表项）。
+        "title": args.title or channel_title(args.tag, notes),
+        "notes": notes,
+        "markdown": ("\n".join(release_body_lines(notes))) if notes else None,
         "releaseUrl": f"https://github.com/{RELEASE_REPO}/releases/tag/{args.tag}",
     }
     changelog["history"] = changelog.get("history", [])[:20]
@@ -651,7 +694,7 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
             repo=args.mirror_to_repo,
             tag=args.tag,
             title=args.title,
-            notes=args.notes,
+            notes=notes,
             apk_path=args.apk,
             asset_name=asset_name,
         )
@@ -664,6 +707,55 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
 
     print(f"[publish] ✓ 发布完成：{download_url}")
     print(f"[publish] ✓ version.json / patches.json / changelog.json 已同步（含写后自检）")
+
+
+def self_test() -> int:
+    """C-02 修复的自测夹具（纯函数，零网络 / 零签名材料）。
+
+    用 v0.11.53 的实测坏形态作输入，断言四处上屏全部矫正：
+    title 不再重复拼接 H1、notes 不含结构行、markdown 无 "- # " 列表项、
+    Release 正文无 "- - " 双前缀。
+    """
+    failed = 0
+
+    def check(desc: str, ok: bool, detail: str = "") -> None:
+        nonlocal failed
+        if ok:
+            print(f"[self-test] ✓ {desc}")
+        else:
+            failed += 1
+            print(f"[self-test] ✗ {desc} {detail}", file=sys.stderr)
+
+    raw = [
+        "# v0.11.53 发布要点",
+        "本文件由 tools/gen_release_note.py 自动生成（v0.11.53 / versionCode 127）；要点取自本版提交历史。",
+        "- fix(release): N-UPD-004 聚合窗口淘汰 toTag 漂移旧聚合 (#171)",
+        "- fix(background): N-BG-007 动态壁纸导入识别与显示缺陷修复 (#170)",
+        "  ",
+        "## 附注小节",
+    ]
+    notes = channel_notes(raw)
+    check("结构行（H1/空行/溯源/小节标题）全部剥除", notes == raw[2:4], f"→ {notes!r}")
+    title = channel_title("v0.11.53", notes)
+    check(
+        "title = tag —— 首条要点（无重复拼接、无列表前缀）",
+        title == "v0.11.53 —— fix(release): N-UPD-004 聚合窗口淘汰 toTag 漂移旧聚合 (#171)",
+        f"→ {title!r}",
+    )
+    body = release_body_lines(notes)
+    check(
+        "Release 正文统一前缀且无双前缀",
+        body == ["- fix(release): N-UPD-004 聚合窗口淘汰 toTag 漂移旧聚合 (#171)",
+                 "- fix(background): N-BG-007 动态壁纸导入识别与显示缺陷修复 (#170)"],
+        f"→ {body!r}",
+    )
+    check("无要点行时 title 用 fallback", channel_title("vX", []) == "vX —— 例行发布")
+    check("无要点行时正文为空列表", release_body_lines([]) == [])
+    if failed:
+        print(f"[self-test] ✗ {failed} 例不符 —— publish_release notes 装配回归失败", file=sys.stderr)
+        return 1
+    print("[self-test] ✓ publish_release notes 装配夹具全部符合预期")
+    return 0
 
 
 if __name__ == "__main__":

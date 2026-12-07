@@ -168,7 +168,10 @@ jobs:
             NOTES_FILE="docs/release-notes/v$NEW_VERSION.md"
             if [ ! -f "$NOTES_FILE" ]; then
               mkdir -p docs/release-notes
-              git log --pretty=format:%s -n 50 > "$RUNNER_TEMP/auto_note_subjects.txt"
+              # C-01：取数窗口放大到 200 条，由 gen_release_note 在最近一条
+              # 版本推进提交（上一版边界）处截断 —— 固定 50 条时版本节奏快于
+              # 窗口，同一批 PR 重复进入连续多版说明（v0.11.51 列了 #158–#167）。
+              git log --pretty=format:%s -n 200 > "$RUNNER_TEMP/auto_note_subjects.txt"
               if python3 tools/gen_release_note.py \
                    --version "$NEW_VERSION" --version-code "$NEW_CODE" \
                    --subjects "$RUNNER_TEMP/auto_note_subjects.txt" \
@@ -329,10 +332,24 @@ jobs:
             echo "差分资产：${{ steps.delta.outputs.patch_file }}"
           fi
           if [ -f "$NOTES_FILE" ]; then
-            while IFS= read -r n; do
-              [ -n "$n" ] && args+=(--notes "$n")
-            done < "$NOTES_FILE"
-            echo "更新要点来源：$NOTES_FILE"
+            # C-02：说明文件「首行 H1 = 标题 / 其余 = 要点」拆分 —— 只把要点行
+            # （- / * / 数字编号开头）喂给 --notes。旧链路整文件逐行喂入，H1 与
+            # 生成器溯源行进了 changelog：title 拼成 "vX —— # vX 发布要点"、
+            # notes[0] 是 H1、markdown 把标题变列表项、Release 正文双前缀。
+            NOTE_LINES=$(grep -E '^[[:space:]]*([-*+]|[0-9]+[.)])[[:space:]]+' "$NOTES_FILE" || true)
+            if [ -n "$NOTE_LINES" ]; then
+              while IFS= read -r n; do
+                [ -n "$n" ] && args+=(--notes "$n")
+              done <<< "$NOTE_LINES"
+              echo "更新要点来源：$NOTES_FILE（仅要点行，H1/溯源行不进通道）"
+            else
+              echo "::warning::$NOTES_FILE 无要点行 —— 回退结构化三要点（发布侧门禁兜底）"
+              args+=(
+                --notes "- 本版说明文件 $NOTES_FILE 无要点行，回退结构化要点"
+                --notes "- 变更明细见主仓提交历史与 CHANGELOG"
+                --notes "- 通道 stable · 清单 detached 签名（N-SEC-001）· APK 发布者指纹门禁（fail-closed）"
+              )
+            fi
           else
             # B-05：合并提交首行是「Merge pull request #N from …」形态，
             # 直接作 notes 违反 N-ENG-010（规约 1/5，实测 v0.9.19 通道

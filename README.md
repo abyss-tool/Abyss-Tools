@@ -230,7 +230,7 @@ flowchart TB
 
 </details>
 
-> **纪律**：归档仓一律 `archived=true` 且索引移除，治理台账见 [HUB-014](docs/abyss-specs/04-插件生态/HUB-014-13个归档插件仓治理.md)；`tools/audit_archived_repos.py` 在 CI 里逐仓核对「GitHub archived 状态 ↔ 台账 ↔ 索引快照」，漂移即红（N-ENG-009）。
+> **纪律**：归档仓一律 `archived=true` 且索引移除，治理台账见 [HUB-014](docs/abyss-specs/04-插件生态/HUB-014-14个归档插件仓治理.md)；`tools/audit_archived_repos.py` 在 CI 里逐仓核对「GitHub archived 状态 ↔ 台账 ↔ 索引快照」，漂移即红（N-ENG-009）。
 
 ### 数据在仓库之间怎么流
 
