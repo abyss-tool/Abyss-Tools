@@ -411,7 +411,12 @@ fun BatterySpoofScreen(
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.size(8.dp))
                         }
-                        Text(if (guardRunning) "更新伪装值" else "应用伪装")
+                        Text(
+                            if (guardRunning) "更新伪装值" else "应用伪装",
+                            // U1（M3E 改版 §4.2 主操作按钮行）：主 CTA 文字换
+                            // emphasized 档（labelLarge 官方 emphasized 派生）。
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                        )
                     }
                     OutlinedButton(
                         onClick = {

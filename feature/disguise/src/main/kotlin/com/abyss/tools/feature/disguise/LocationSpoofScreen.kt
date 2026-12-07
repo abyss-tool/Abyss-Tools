@@ -595,7 +595,12 @@ fun LocationSpoofScreen(
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.size(8.dp))
                         }
-                        Text(if (spoofing) "② 更新坐标与模式（引擎运行中）" else "② 开始伪装")
+                        Text(
+                            if (spoofing) "② 更新坐标与模式（引擎运行中）" else "② 开始伪装",
+                            // U1（M3E 改版 §4.2 主操作按钮行）：主 CTA 文字换
+                            // emphasized 档（labelLarge 官方 emphasized 派生）。
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                        )
                     }
                     Spacer(Modifier.size(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
