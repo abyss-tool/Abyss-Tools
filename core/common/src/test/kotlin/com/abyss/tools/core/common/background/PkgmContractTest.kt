@@ -90,9 +90,9 @@ class PkgmContractTest {
         assertEquals("0019", m.version)
         assertEquals(11, m.entries.size)
         assertEquals(100 + 200 + 300 + 400 + 50 + 1000 + 2000 + 500 + 80 + 60 + 10L, m.totalDataBytes)
-        // 数据区起点 = 头 16 + 条目表（4 + len + 8 每条）
+        // 数据区起点 = 头 16 + 条目表（4 + len + 8 每条）；L 后缀避免 Int/Long 装箱比较陷阱
         val tableBytes = m.entries.sumOf { 4 + it.path.toByteArray(Charsets.UTF_8).size + 8 }
-        assertEquals(16 + tableBytes, m.dataRegionStart)
+        assertEquals(16L + tableBytes, m.dataRegionStart)
     }
 
     @Test
@@ -107,7 +107,7 @@ class PkgmContractTest {
         assertEquals(63, m.entries.size)
         assertEquals(9491984L, m.totalDataBytes)
         val tableBytes = m.entries.sumOf { 4 + it.path.toByteArray(Charsets.UTF_8).size + 8 }
-        assertEquals(16 + tableBytes, m.dataRegionStart)
+        assertEquals(16L + tableBytes, m.dataRegionStart)
         // 偏移链连续（打包器习惯；解码器不依赖但真实包应满足）
         var expect = 0L
         m.entries.forEach {
