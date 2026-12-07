@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import kotlinx.coroutines.delay
 
@@ -114,10 +115,11 @@ fun Modifier.entranceStagger(index: Int): Modifier {
     return graphicsLayer {
         // draw 阶段读值：动画全程不重组（对齐玻璃 lambda 记忆化纪律）；
         // 过冲值 clamp 到合法域（alpha ∈ [0,1]）。
+        // N-UI-002 FR-002：入场位移 16dp = AbyssSpacing.L（token 化，值不变）。
         val p = progress.value.coerceIn(0f, 1f)
         alpha = p
         if (!mono) {
-            translationY = (1f - p) * 16.dp.toPx()
+            translationY = (1f - p) * AbyssSpacing.L.toPx()
         }
     }
 }

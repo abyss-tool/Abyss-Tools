@@ -274,6 +274,12 @@ fun AbyssTheme(
     CompositionLocalProvider(
         LocalMonoTheme provides mono,
         LocalAbyssGlassPalette provides glassPalette,
+        // N-UI-002 FR-002：语义间距 / 尺寸 token 注入（static —— 纯常量，
+        // 不随三档切换，业务页经 LocalAbyssSpacing / LocalAbyssDimens 消费，
+        // 替代散落的 dp 字面量梯度）；三档判定式与下方 LocalContentColor
+        // 语义零改动。
+        LocalAbyssSpacing provides AbyssSpacing,
+        LocalAbyssDimens provides AbyssDimens,
         // N-UI-001 D-03：信息文字底色兼底 —— material3 的 LocalContentColor
         // 缺省是纯黑，深色 / Mono 档页面底色近黑时，未显式取色的 Text/Icon
         // 会黑底黑字近乎不可见（截图缺陷根因）。主题层统一提供 onSurface，

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
+import com.abyss.tools.core.designsystem.theme.AbyssDimens
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
 import com.kyant.backdrop.Backdrop
@@ -68,11 +69,11 @@ data class AbyssNavItem(
     val badge: String? = null,
 )
 
-/** 玻璃底栏基准高度。 */
-val AbyssBottomBarHeight = 76.dp
+/** 玻璃底栏基准高度（N-UI-002 FR-002：语义尺寸 token 化，值不变）。 */
+val AbyssBottomBarHeight = AbyssDimens.GlassBottomBarHeight
 
-/** ARC-012 §7.5：Mono 档底栏高度（64dp + 安全区由调用方注入）。 */
-private val MonoBarHeight = 64.dp
+/** ARC-012 §7.5：Mono 档底栏高度（64dp + 安全区由调用方注入，N-UI-002 token 化，值不变）。 */
+private val MonoBarHeight = AbyssDimens.MonoBottomBarHeight
 
 private val BarBodyHeight = 72.dp
 private val DropletHeight = 56.dp
