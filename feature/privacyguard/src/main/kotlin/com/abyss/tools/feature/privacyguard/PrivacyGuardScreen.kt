@@ -158,6 +158,8 @@ fun PrivacyGuardScreen(
                 text = "隐私守卫",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             LabeledStatusChip(text = "主壳内置", tone = ChipTone.OK)
@@ -183,6 +185,8 @@ fun PrivacyGuardScreen(
                                 text = "FLAG_SECURE 窗口防护",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
+                                // N-UI-002 FR-003：标题显式取色（onSurface）
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text = "系统截图 / 录屏 / 最近任务缩略图无法捕获本 App 内容",
@@ -281,6 +285,8 @@ fun PrivacyGuardScreen(
                             text = "时序事件（${timeline.size} 条，最新在前）",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
+                            // N-UI-002 FR-003：标题显式取色（onSurface）
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         timeline.take(50).forEach { e ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -294,6 +300,8 @@ fun PrivacyGuardScreen(
                                     text = "${e.op} · ${e.pkg}",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
+                                    // N-UI-002 FR-003：事件行显式取色（onSurface）
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(0.5f),
                                 )
                                 Text(
@@ -325,6 +333,8 @@ fun PrivacyGuardScreen(
                             text = "最近一次采集（记账明细）",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
+                            // N-UI-002 FR-003：标题显式取色（onSurface）
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         watchedOps.forEach { (op, usages) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -332,6 +342,8 @@ fun PrivacyGuardScreen(
                                     text = op,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
+                                    // N-UI-002 FR-003：记账行显式取色（onSurface）
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(0.34f),
                                 )
                                 Text(

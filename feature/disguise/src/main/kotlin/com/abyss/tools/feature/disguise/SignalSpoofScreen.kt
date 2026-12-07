@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.designsystem.component.SectionHeader
+import com.abyss.tools.core.designsystem.theme.RemoteViewSimPalette
 import com.abyss.tools.core.shell.EffectState
 import com.abyss.tools.core.shell.OverlayCommands
 import com.abyss.tools.core.shell.ShellGateway
@@ -276,6 +277,8 @@ fun SignalSpoofScreen(
                         text = "网络Assertion",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.size(10.dp))
                     FakeNetworkType.entries.chunked(3).forEach { rowItems ->
@@ -297,6 +300,8 @@ fun SignalSpoofScreen(
                         text = "信号格数",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.size(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -311,7 +316,12 @@ fun SignalSpoofScreen(
                     Spacer(Modifier.size(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("伪装 Wi-Fi 已连接", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "伪装 Wi-Fi 已连接",
+                                style = MaterialTheme.typography.bodyMedium,
+                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
                             Text(
                                 text = "无 Wi-Fi / 关 Wi-Fi 时状态栏同样显示连接图标",
                                 style = MaterialTheme.typography.bodySmall,
@@ -352,6 +362,8 @@ fun SignalSpoofScreen(
                             text = "图标右缘留白",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
+                            // N-UI-002 FR-003：标题显式取色（onSurface）
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
@@ -376,7 +388,12 @@ fun SignalSpoofScreen(
                     Spacer(Modifier.size(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("遮挡条", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "遮挡条",
+                                style = MaterialTheme.typography.bodyMedium,
+                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
                             Text(
                                 text = "盖住真实信号位（如无 SIM 角标）的实心底条",
                                 style = MaterialTheme.typography.bodySmall,
@@ -403,6 +420,8 @@ fun SignalSpoofScreen(
                         text = "图标配色",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.size(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -575,6 +594,8 @@ fun SignalSpoofScreen(
                             Text(
                                 text = "重启后自动恢复",
                                 style = MaterialTheme.typography.bodyMedium,
+                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text = "开机后等 Shizuku 就绪再拉起覆盖层（最多重试 3 次）",
@@ -724,7 +745,9 @@ private fun SignalPreview(spec: SignalSpoofSpec) {
 
 @Composable
 private fun PreviewStrip(spec: SignalSpoofSpec, dark: Boolean, paint: NativePaint) {
-    val bg = if (dark) Color(0xFF101014) else Color(0xFFF2F2F5)
+    // N-UI-002 FR-004：RemoteViews 状态栏仿真色 → 语义派生（调色板层持有，
+    // 业务页零 hex；仿真的是系统底色，三档不随主题漂移）
+    val bg = if (dark) RemoteViewSimPalette.StatusBarDarkBg else RemoteViewSimPalette.StatusBarLightBg
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
@@ -757,7 +780,7 @@ private fun PreviewStrip(spec: SignalSpoofSpec, dark: Boolean, paint: NativePain
         // 描边一圈，避免浅底与页面背景融为一体
         drawRoundRect(
             cornerRadius = CornerRadius(10.dp.toPx()),
-            color = Color(0x14888888),
+            color = RemoteViewSimPalette.SimStripStroke,
             style = Stroke(width = 1.dp.toPx()),
         )
     }
@@ -773,7 +796,13 @@ private fun SwitchRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(text = title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：行标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
+            )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
