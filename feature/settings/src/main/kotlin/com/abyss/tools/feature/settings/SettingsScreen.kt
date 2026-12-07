@@ -625,6 +625,28 @@ class SettingsRepository(context: Context) {
         targetIcon = iconAutoSwitchTarget,
     )
 
+    // ── N-BG-008（v0.11.54）：.mpkg 全机扫描与关联打开 ──────────────
+
+    /**
+     * 通道 B 已授权目录树（≤8 棵；SAF 持久授权 URI —— 扫描发起时读取，
+     * 非响应式：新增 / 删除目录后重扫即可生效）。
+     */
+    var mpkgScanTreeUris: List<String>
+        get() = prefs.getStringSet(KEY_MPKG_SCAN_TREES, emptySet())?.toList() ?: emptyList()
+        set(value) {
+            prefs.edit().putStringSet(KEY_MPKG_SCAN_TREES, value.toSet()).apply()
+        }
+
+    /**
+     * FR-005「取消关联」开关（默认开；实际组件启停由 app 壳网关执行，
+     * 本仓只存偏好）。
+     */
+    var mpkgOpenAssociation: Boolean
+        get() = prefs.getBoolean(KEY_MPKG_OPEN_ASSOCIATION, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_MPKG_OPEN_ASSOCIATION, value).apply()
+        }
+
     private companion object {
         const val KEY_GLASS_INTENSITY = "glass_intensity"
         const val KEY_GLASS_CHROMATIC = "glass_chromatic"
@@ -655,6 +677,10 @@ class SettingsRepository(context: Context) {
         const val KEY_ICON_AUTO_SWITCH_ENABLED = "icon_auto_switch_enabled"
         const val KEY_ICON_AUTO_SWITCH_PACKAGES = "icon_auto_switch_packages"
         const val KEY_ICON_AUTO_SWITCH_TARGET = "icon_auto_switch_target"
+
+        // ── N-BG-008（v0.11.54）：扫描目录树 + 外部关联打开 ──────────
+        const val KEY_MPKG_SCAN_TREES = "mpkg_scan_tree_uris"
+        const val KEY_MPKG_OPEN_ASSOCIATION = "mpkg_open_association"
 
         // ── DC-013 · abyss-appearance-prefs-v1（ARC-013 §5.2 全表）──────
         const val KEY_BG_ENABLED = "appearance_bg_enabled"
@@ -782,7 +808,7 @@ fun SettingsScreen(
 
 /** 设置分区子页公共页头（与 NavHub DetailHeader 同构；settings 模块独立持有）。 */
 @Composable
-private fun SettingsDetailHeader(title: String, onBack: () -> Unit) {
+internal fun SettingsDetailHeader(title: String, onBack: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -826,6 +852,8 @@ fun SettingsSectionScreen(
     backgroundRepository: BackgroundRepository? = null,
     mpkgExtractor: MpkgExtractor? = null,
     systemWallpaperGateway: SystemWallpaperGateway? = null,
+    /** N-BG-008：扫描本机壁纸包入口（app 壳 push 扫描页）。 */
+    onOpenMpkgScan: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -847,6 +875,7 @@ fun SettingsSectionScreen(
                 backgroundRepository = backgroundRepository,
                 mpkgExtractor = mpkgExtractor,
                 systemWallpaperGateway = systemWallpaperGateway,
+                onOpenMpkgScan = onOpenMpkgScan,
             )
             SettingsSections.UPDATE -> UpdateSectionPage(
                 settings = settings,
@@ -947,6 +976,7 @@ private fun AppearanceSectionPage(
     backgroundRepository: BackgroundRepository? = null,
     mpkgExtractor: MpkgExtractor? = null,
     systemWallpaperGateway: SystemWallpaperGateway? = null,
+    onOpenMpkgScan: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -1006,6 +1036,8 @@ private fun AppearanceSectionPage(
                         onFeedback = { message ->
                             scope.launch { snackbarHostState.showSnackbar(message) }
                         },
+                        // N-BG-008：扫描本机壁纸包（返回栈 push 扫描页）。
+                        onOpenScan = { onOpenMpkgScan?.invoke() },
                     )
                 }
             }

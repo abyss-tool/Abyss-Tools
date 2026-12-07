@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.background.BackgroundErrorCode
 import com.abyss.tools.core.common.background.BackgroundFileSignature
 import com.abyss.tools.core.common.background.BackgroundQuality
+import com.abyss.tools.core.common.background.MpkgKind
+import com.abyss.tools.core.common.background.MpkgRecognizer
+import com.abyss.tools.core.common.background.MpkgSignature
 import com.abyss.tools.core.common.background.SamplePolicy
 import com.abyss.tools.core.common.background.toHumanMessage
 import com.abyss.tools.feature.background.BackgroundRepository
@@ -39,6 +42,8 @@ import com.abyss.tools.feature.background.PosterExtractor
 import com.abyss.tools.feature.background.SafBackgroundAssetGateway
 import com.abyss.tools.feature.background.SourceResolver
 import com.abyss.tools.feature.background.SystemWallpaperGateway
+import com.abyss.tools.feature.background.readProbeHead
+import com.abyss.tools.feature.background.zipHasSceneAt
 import com.abyss.tools.feature.interactive.MpkgExtractor
 import android.content.Intent
 import android.net.Uri
@@ -61,7 +66,10 @@ import kotlinx.coroutines.withContext
  *    「玻璃取底栏区域画面」「手机端不运行桌面互动脚本」—— 不冒充实时
  *    折射或对等互动；
  *  - N-BG-006 FR-009：「浏览包内容」入口（PKGM 真实容器只读浏览器，
- *    独立 SAF 选择器；与 N-BG-005 ZIP 导入链互不触碰）。
+ *    独立 SAF 选择器；与 N-BG-005 ZIP 导入链互不触碰）；
+ *  - N-BG-008：浏览入口统一 `*/*` + [MpkgRecognizer] 四态分派（FR-001/
+ *    FR-010）；导入链遇 PKGM 给「清扫描页浏览」人话引导（FR-009，
+ *    不再误报「认不出这个文件」）；新增「扫描本机壁纸包」入口。
  */
 @Composable
 fun DynamicBackgroundCard(
@@ -70,6 +78,7 @@ fun DynamicBackgroundCard(
     mpkg: MpkgExtractor,
     wallpaperGateway: SystemWallpaperGateway,
     onFeedback: (String) -> Unit,
+    onOpenScan: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -108,7 +117,7 @@ fun DynamicBackgroundCard(
         scope.launch {
             importBusy = true
             val outcome = withContext(Dispatchers.IO) {
-                importAsset(context, repo, mpkg, uri, settings.monoTheme)
+                importBackgroundAsset(context, repo, mpkg, uri, settings.monoTheme)
             }
             importBusy = false
             outcome.fold(
@@ -122,14 +131,20 @@ fun DynamicBackgroundCard(
         }
     }
 
-    // N-BG-006 FR-009：浏览包内容（独立 SAF 选择器；PKGM 解码失败 Snackbar 人话）。
+    // N-BG-006 FR-009 / N-BG-008 FR-001：浏览包内容（`*/*` ——「能不能选」
+    // 交系统、「是不是包」交应用；四态分派见 [openBrowseTarget]）。
     val browsePkg = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null) {
+            importBusy = false
+            return@rememberLauncherForActivityResult
+        }
         scope.launch {
             importBusy = true
-            val opened = withContext(Dispatchers.IO) { pkgmDecoder.open(context, uri) }
+            val opened = withContext(Dispatchers.IO) {
+                openBrowseTarget(context, uri, pkgmDecoder)
+            }
             importBusy = false
             opened.fold(
                 onSuccess = { browserPackage = it },
@@ -244,15 +259,24 @@ fun DynamicBackgroundCard(
             }
         }
 
-        // N-BG-006 FR-009：浏览入口独立于播放态（未启用也可先看包内容）。
+        // N-BG-006 FR-009：浏览入口独立于播放态（未启用也可先看包内容）；
+        // N-BG-008 FR-001：`*/*`（R-01：窄 MIME 硬过滤是 S1 直接来源）。
         OutlinedButton(
             onClick = {
                 importBusy = true
-                browsePkg.launch(arrayOf("application/octet-stream", "application/zip"))
+                browsePkg.launch(arrayOf("*/*"))
             },
             enabled = !importBusy,
         ) {
             Text("浏览包内容")
+        }
+
+        // N-BG-008 FR-018 入口：扫描本机壁纸包（经返回栈 push 扫描页）。
+        OutlinedButton(
+            onClick = onOpenScan,
+            enabled = !importBusy,
+        ) {
+            Text("扫描本机壁纸包")
         }
     }
 
@@ -463,8 +487,12 @@ private fun GyroRow(
  * SAF 导入统一入口（N-BG-007 §5）：URI 读一次 → 魔数判定 → 媒体 /
  * 壁纸包分派（R-03：`isZipStream` 整族误判删除；D-2：`.mpkg` 判定 =
  * ZIP 结构 + 包内唯一路径安全 scene.json）。
+ *
+ * N-BG-008 FR-009：PKGM 真实容器在此拦下 —— 人话引导扫描页浏览，
+ * 不进 `ZipFile` 解包链（不再误报「认不出这个文件」/「壁纸包打不开」）。
+ * 公共可见（扫描页 / 外部打开入口共复用同一条导入链，FR-010）。
  */
-private fun importAsset(
+fun importBackgroundAsset(
     context: android.content.Context,
     repo: BackgroundRepository,
     mpkg: MpkgExtractor,
@@ -475,6 +503,10 @@ private fun importAsset(
         // ① URI 只读一次（FR-002）：字节先进私有临时区，后续不再回读 URI。
         val snapshot = SourceResolver.resolve(context, uri, repo).getOrElse { throw it }
         try {
+            // N-BG-008 FR-009：PKGM 真实容器 → 人话引导（AC-004）。
+            if (MpkgSignature.isPkgmHead(snapshot.head)) {
+                throw IllegalStateException(MpkgRecognizer.REASON_REAL_CONTAINER)
+            }
             // ② 内容魔数判定（FR-003/004：魔数 > 扩展名 > 声明 MIME；
             //    zip 场景探测只枚举条目名，不解压）。
             val zipHead = snapshot.head.size >= 4 &&
@@ -522,11 +554,45 @@ private fun importAsset(
     }
 }
 
-private fun importSuccessText(kind: String): String = when (kind) {
+/** 导入成功回执（公共可见：扫描页 / 外部打开入口同口径）。 */
+fun importSuccessText(kind: String): String = when (kind) {
     "ANIMATED_IMAGE" -> "动图已应用"
     "VIDEO" -> "视频已应用"
     "MPKG", "MPKG_MEDIA" -> "壁纸包已解包"
     else -> "背景已应用"
+}
+
+/**
+ * N-BG-008 FR-010：浏览入口统一走 [MpkgRecognizer]（32 字节轻探读分派，
+ * 不整包复制 —— 大包浏览不受导入链 32MiB 临时区上限影响）：
+ * PKGM → 只读浏览器；ZIP 场景 / 媒体 → 人话引导导入入口；拒绝 → 人话。
+ */
+private fun openBrowseTarget(
+    context: android.content.Context,
+    uri: Uri,
+    decoder: PkgmPackageDecoder,
+): Result<PkgmPackageDecoder.OpenedPackage> = runCatching {
+    val head = readProbeHead(context, uri)
+        ?: throw IllegalStateException(
+            SafBackgroundAssetGateway.errorText(BackgroundErrorCode.E_BG_URI_REVOKED),
+        )
+    val isZip = head.size >= 4 &&
+        head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()
+    val recognition = MpkgRecognizer.recognize(
+        head = head,
+        displayName = null,
+        declaredMime = null,
+        zipHasScene = isZip && zipHasSceneAt(context, uri),
+    )
+    when (recognition.kind) {
+        MpkgKind.PKGM -> decoder.open(context, uri).getOrElse { throw it }
+        MpkgKind.ZIP_SCENE -> throw IllegalStateException("场景包请用导入入口")
+        MpkgKind.MEDIA -> throw IllegalStateException("媒体文件请用导入入口")
+        MpkgKind.REJECTED -> throw IllegalStateException(
+            recognition.reason
+                ?: SafBackgroundAssetGateway.errorText(BackgroundErrorCode.E_BG_UNSUPPORTED_MIME),
+        )
+    }
 }
 
 /** 通道 B：poster 重抽帧 + setStream（Binder 链路必须非主线程）。 */

@@ -92,3 +92,14 @@ feature/background/src/main/kotlin/com/abyss/tools/feature/background/SafBackgro
 feature/background/src/main/kotlin/com/abyss/tools/feature/background/BackgroundPlaybackState.kt :: fun beginSwitch( :: 相位机切换保留旧 poster（FR-013）
 feature/background/src/main/kotlin/com/abyss/tools/feature/background/BackgroundPlaybackState.kt :: enum class RenderPhase :: 渲染相位机（FR-014）
 feature/background/src/main/kotlin/com/abyss/tools/feature/background/AnimatedBackgroundLayer.kt :: state.playbackNote?.let :: 失败人话提示条（FR-015）
+
+# ── N-BG-008 · .mpkg 识别修复、全机扫描与扫描件预览（2026-12-08）─────
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/MpkgRecognizer.kt :: object MpkgRecognizer :: 统一识别层四态判定（N-BG-008 FR-007）
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/MpkgSignature.kt :: object MpkgSignature :: PKGM 头快速分类（N-BG-008 FR-006）
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/MpkgScanModels.kt :: data class MpkgScanItem :: 扫描件模型与 abyss-mpkg-scan-v1 契约（N-BG-008 FR-015/017）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgScanner.kt :: class MpkgScanner :: 三通道全机扫描内核（N-BG-008 FR-011/012）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgScanner.kt :: internal object BoundedZipReader :: 有界 ZIP 读取器（N-BG-008 FR-020 零落盘缩略图）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgScanStore.kt :: class MpkgScanStore :: 扫描索引仓储 7 天 TTL（N-BG-008 FR-016）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/MpkgScanScreen.kt :: fun MpkgScanScreen( :: 扫描件四态界面（N-BG-008 FR-018/019）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/MpkgPreviewSheet.kt :: fun MpkgPreviewSheet( :: 扫描件零落盘预览面板（N-BG-008 FR-020/021/022）
+app/src/main/kotlin/com/abyss/tools/MpkgOpenActivity.kt :: class MpkgOpenActivity :: 外部 ACTION_VIEW 关联 + 魔数闸门（N-BG-008 FR-002/003）

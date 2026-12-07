@@ -32,6 +32,12 @@
 - `feature:* → core:{common,plugin,update,shell}`
 - `feature:interactive → feature:background → core:common`（N-BG-001 §3.2：
   动态背景族依赖单向；契约 / 策略 / 数学在 core:common 纯 JVM；零 vendor 引用）
+- `.mpkg` 发现层（N-BG-008）：识别层与索引契约在 `core:common` 纯 JVM
+  （MpkgSignature / MpkgRecognizer / MpkgScanModels），三通道扫描内核与
+  预览供给在 `feature:background`（MpkgScanner / MpkgScanStore /
+  MpkgPreviewSource），扫描页与预览面板在 `feature:settings`，外部
+  ACTION_VIEW 入口 `MpkgOpenActivity` 在 `app`；索引
+  abyss-mpkg-scan-v1 与 DC-014 清单严格分界（零清单写入）
 - `core:plugin → core:update → core:common`；`core:plugin → plugin-sdk`
 - `core:shell`：Android 库（Shizuku AAR）但指令编排（ShizukuCommands）
   零 Android 依赖可单测；接口隔离（ShellGateway）对齐 ApkInstallGateway 模式

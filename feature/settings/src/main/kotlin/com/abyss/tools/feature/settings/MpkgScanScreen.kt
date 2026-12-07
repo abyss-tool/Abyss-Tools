@@ -1,0 +1,646 @@
+package com.abyss.tools.feature.settings
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.common.UiState
+import com.abyss.tools.core.common.background.MpkgKind
+import com.abyss.tools.core.common.background.MpkgRecognizer
+import com.abyss.tools.core.common.background.MpkgScanItem
+import com.abyss.tools.core.common.background.MpkgScanVerdict
+import com.abyss.tools.core.common.background.ScanChannel
+import com.abyss.tools.core.common.background.ScanProgress
+import com.abyss.tools.core.common.background.ScanRequest
+import com.abyss.tools.core.common.background.ScanResult
+import com.abyss.tools.core.common.background.toHumanMessage
+import com.abyss.tools.feature.background.BackgroundRepository
+import com.abyss.tools.feature.background.MpkgPreviewSource
+import com.abyss.tools.feature.background.MpkgScanStore
+import com.abyss.tools.feature.background.MpkgScanner
+import com.abyss.tools.feature.background.PkgmPackageDecoder
+import com.abyss.tools.feature.background.readProbeHead
+import com.abyss.tools.feature.background.zipHasSceneAt
+import com.abyss.tools.feature.interactive.MpkgExtractor
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * N-BG-008 §5.5 · 扫描件界面（四态控件 + 列表 + 筛选排序）。
+ *
+ *  - 四态真实（FR-018）：Loading（进度 + 停止）/ Empty（引导通道 B 与
+ *    「打开其他文件」）/ Error（人话 + 重试）/ Data（列表）；
+ *  - 扫描纯用户发起前台协程、可取消；取消保留上一轮 Data（FR-014）；
+ *  - 每条扫描件：容器徽标 / 大小 / 条目数 / 修改时间 / 来源通道 /
+ *    `NEED_AUTH` 置灰（FR-019）；
+ *  - 点击 → [MpkgPreviewSheet]（零落盘预览，FR-020~022）；
+ *  - 底部固定「取消关联」开关（FR-005）与「清理扫描缓存」（FR-016）；
+ *  - 手动 DI（AbyssRoot 注入 [MpkgScanner] / [MpkgScanStore]，零 Hilt）。
+ */
+@Composable
+fun MpkgScanScreen(
+    settings: SettingsRepository,
+    repo: BackgroundRepository,
+    mpkg: MpkgExtractor,
+    scanner: MpkgScanner,
+    store: MpkgScanStore,
+    applyOpenAssociation: (Boolean) -> Result<Unit>,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    val previewSource = remember { MpkgPreviewSource() }
+    val decoder = remember { PkgmPackageDecoder() }
+
+    var scanJob by remember { mutableStateOf<Job?>(null) }
+    var uiState by remember { mutableStateOf<UiState<ScanResult>>(UiState.Loading) }
+    var progress by remember { mutableStateOf<ScanProgress?>(null) }
+    var lastResult by remember { mutableStateOf<ScanResult?>(null) }
+    var filter by rememberSaveable { mutableStateOf(0) }
+    var sort by rememberSaveable { mutableStateOf(0) }
+    var previewItem by remember { mutableStateOf<MpkgScanItem?>(null) }
+    var externalPreview by remember { mutableStateOf<Pair<Uri, MpkgKind>?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    var importBusy by remember { mutableStateOf(false) }
+    var associationOn by remember { mutableStateOf(settings.mpkgOpenAssociation) }
+
+    fun feedback(message: String) {
+        scope.launch { snackbar.showSnackbar(message) }
+    }
+
+    fun runScan() {
+        scanJob?.cancel()
+        scanJob = scope.launch {
+            uiState = UiState.Loading
+            progress = null
+            val request = ScanRequest(
+                channels = setOf(ScanChannel.MEDIASTORE, ScanChannel.TREE),
+                treeUris = settings.mpkgScanTreeUris,
+            )
+            try {
+                val result = scanner.scan(context, request) { step -> progress = step }
+                lastResult = result
+                uiState = UiState.Data(result)
+            } catch (cancelled: CancellationException) {
+                // 取消：保留上一轮 Data（不显示半份列表，FR-014）。
+                uiState = lastResult?.let { UiState.Data(it) } ?: UiState.Error("扫描已停止")
+                throw cancelled
+            } catch (failure: Throwable) {
+                uiState = UiState.Error(failure.toHumanMessage())
+            }
+        }
+    }
+
+    // 首入自动扫描一次（用户进入页面即发起；可随时停止）。
+    LaunchedEffect(Unit) { runScan() }
+
+    // 离开页面清空位图缓存（FR-023）。
+    DisposableEffect(Unit) {
+        onDispose { previewSource.clearMemory() }
+    }
+
+    // 通道 B：目录树授权（FR-012：持久授权 best-effort + 偏好登记 ≤8 棵）。
+    val pickTree = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+        settings.mpkgScanTreeUris =
+            (settings.mpkgScanTreeUris + uri.toString()).takeLast(MAX_TREES)
+        runScan()
+    }
+
+    // 「打开其他文件」（FR-001：`*/*` —— 系统选文件，应用判内容）。
+    val openOther = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                val head = readProbeHead(context, uri)
+                if (head == null) {
+                    Result.failure<MpkgKind>(IllegalStateException("原文件不可用"))
+                } else {
+                    val isZip = head.size >= 4 &&
+                        head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()
+                    val recognition = MpkgRecognizer.recognize(
+                        head = head,
+                        displayName = null,
+                        declaredMime = null,
+                        zipHasScene = isZip && zipHasSceneAt(context, uri),
+                    )
+                    if (recognition.kind == MpkgKind.PKGM ||
+                        recognition.kind == MpkgKind.ZIP_SCENE
+                    ) {
+                        Result.success(recognition.kind)
+                    } else {
+                        Result.failure(
+                            IllegalStateException(recognition.reason ?: "认不出这个文件"),
+                        )
+                    }
+                }
+            }
+            outcome.fold(
+                onSuccess = { kind -> externalPreview = uri to kind },
+                onFailure = { feedback(it.toHumanMessage()) },
+            )
+        }
+    }
+
+    // 列表可见集（筛选 + 排序，默认按修改时间倒序）。
+    val allItems = (uiState as? UiState.Data)?.value?.items
+    val visible = remember(allItems, filter, sort) {
+        val base = when (filter) {
+            1 -> allItems?.filter { it.container == MpkgKind.PKGM.name }
+            2 -> allItems?.filter { it.container == MpkgKind.ZIP_SCENE.name }
+            3 -> allItems?.filter { it.verdict == MpkgScanVerdict.NEED_AUTH.name }
+            else -> allItems
+        } ?: emptyList()
+        when (sort) {
+            1 -> base.sortedBy { it.displayName.lowercase(Locale.ROOT) }
+            2 -> base.sortedByDescending { it.sizeBytes }
+            else -> base.sortedByDescending { it.lastModifiedMs }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            SettingsDetailHeader(title = "本机扫描", onBack = onBack)
+
+            when (val state = uiState) {
+                is UiState.Loading -> LoadingPane(progress) { scanJob?.cancel() }
+                is UiState.Error -> ErrorPane(state.message, onRetry = { runScan() }) {
+                    pickTree.launch(null)
+                }
+                is UiState.Data -> if (state.value.items.isEmpty()) {
+                    EmptyPane(
+                        onPickTree = { pickTree.launch(null) },
+                        onOpenOther = { openOther.launch(arrayOf("*/*")) },
+                    )
+                } else {
+                    DataPane(
+                        result = state.value,
+                        visible = visible,
+                        filter = filter,
+                        sort = sort,
+                        onFilter = { filter = it },
+                        onSort = { sort = it },
+                        onRescan = { runScan() },
+                        onOpenItem = { item ->
+                            if (item.verdict == MpkgScanVerdict.NEED_AUTH.name) {
+                                feedback("目录授权已失效")
+                            } else {
+                                previewItem = item
+                            }
+                        },
+                    )
+                }
+            }
+
+            // 底部固定：取消关联开关（FR-005）+ 清理缓存（FR-016）。
+            AssociationCard(
+                enabled = associationOn,
+                onToggle = { enabled ->
+                    applyOpenAssociation(enabled).fold(
+                        onSuccess = {
+                            associationOn = enabled
+                            settings.mpkgOpenAssociation = enabled
+                        },
+                        onFailure = { feedback(it.toHumanMessage()) },
+                    )
+                },
+                onClearCache = { confirmClear = true },
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
+    // ── 预览面板（扫描件 / 打开其他文件共用，FR-025）─────────────────
+    previewItem?.let { item ->
+        MpkgPreviewSheet(
+            displayName = item.displayName,
+            uri = Uri.parse(item.uri),
+            kind = if (item.container == MpkgKind.ZIP_SCENE.name) {
+                MpkgKind.ZIP_SCENE
+            } else {
+                MpkgKind.PKGM
+            },
+            previewSource = previewSource,
+            decoder = decoder,
+            onImportZipScene = {
+                if (!importBusy) {
+                    importBusy = true
+                    previewItem = null
+                    scope.launch {
+                        val outcome = withContext(Dispatchers.IO) {
+                            importBackgroundAsset(
+                                context,
+                                repo,
+                                mpkg,
+                                Uri.parse(item.uri),
+                                settings.monoTheme,
+                            )
+                        }
+                        importBusy = false
+                        outcome.fold(
+                            onSuccess = { feedback(importSuccessText(it)) },
+                            onFailure = { feedback(it.toHumanMessage()) },
+                        )
+                    }
+                }
+            },
+            onDismiss = { previewItem = null },
+            onFeedback = { feedback(it) },
+        )
+    }
+
+    externalPreview?.let { (uri, kind) ->
+        MpkgPreviewSheet(
+            displayName = null,
+            uri = uri,
+            kind = kind,
+            previewSource = previewSource,
+            decoder = decoder,
+            onImportZipScene = {
+                if (!importBusy) {
+                    importBusy = true
+                    externalPreview = null
+                    scope.launch {
+                        val outcome = withContext(Dispatchers.IO) {
+                            importBackgroundAsset(
+                                context,
+                                repo,
+                                mpkg,
+                                uri,
+                                settings.monoTheme,
+                            )
+                        }
+                        importBusy = false
+                        outcome.fold(
+                            onSuccess = { feedback(importSuccessText(it)) },
+                            onFailure = { feedback(it.toHumanMessage()) },
+                        )
+                    }
+                }
+            },
+            onDismiss = { externalPreview = null },
+            onFeedback = { feedback(it) },
+        )
+    }
+
+    // 清理扫描缓存（二次确认；索引删除即无痕，FR-016）。
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("清理扫描缓存") },
+            text = { Text("删除本机扫描索引，不影响已导入壁纸") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    store.clear()
+                    feedback("已清理")
+                }) { Text("清理") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+// ── 四态控件 ───────────────────────────────────────────────────────
+
+@Composable
+private fun LoadingPane(progress: ScanProgress?, onStop: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        CircularProgressIndicator()
+        Spacer(Modifier.size(12.dp))
+        Text(
+            text = "已扫 ${progress?.scanned ?: 0} 个 · 找到 ${progress?.candidates ?: 0} 个",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (progress != null) {
+            Text(
+                text = "正在扫描${channelLabel(listOf(progress.channel.name))}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.size(16.dp))
+        OutlinedButton(onClick = onStop) { Text("停止扫描") }
+    }
+}
+
+@Composable
+private fun EmptyPane(onPickTree: () -> Unit, onOpenOther: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = "没找到壁纸包",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = "扫描覆盖下载目录与授权目录",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.size(16.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onPickTree) { Text("选择扫描目录") }
+            OutlinedButton(onClick = onOpenOther) { Text("打开其他文件") }
+        }
+    }
+}
+
+@Composable
+private fun ErrorPane(
+    message: String,
+    onRetry: () -> Unit,
+    onPickTree: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+        Spacer(Modifier.size(16.dp))
+        OutlinedButton(onClick = onRetry) { Text("重试") }
+        TextButton(onClick = onPickTree) { Text("选择扫描目录") }
+    }
+}
+
+@Composable
+private fun DataPane(
+    result: ScanResult,
+    visible: List<MpkgScanItem>,
+    filter: Int,
+    sort: Int,
+    onFilter: (Int) -> Unit,
+    onSort: (Int) -> Unit,
+    onRescan: () -> Unit,
+    onOpenItem: (MpkgScanItem) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf("全部", "真实容器", "场景包", "需授权").forEachIndexed { index, label ->
+                    FilterChip(
+                        selected = filter == index,
+                        onClick = { onFilter(index) },
+                        label = { Text(label) },
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                listOf("按时间", "按名称", "按大小").forEachIndexed { index, label ->
+                    AssistChip(onClick = { onSort(index) }, label = { Text(label) })
+                }
+                TextButton(onClick = onRescan) { Text("重扫") }
+            }
+            if (result.truncated) {
+                Text(
+                    text = "结果较多，已显示前 2000 个",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(visible, key = { it.uri }) { item ->
+                ScanItemRow(item = item, onClick = { onOpenItem(item) })
+            }
+        }
+    }
+}
+
+// ── 扫描件行 ───────────────────────────────────────────────────────
+
+@Composable
+private fun ScanItemRow(item: MpkgScanItem, onClick: () -> Unit) {
+    val needAuth = item.verdict == MpkgScanVerdict.NEED_AUTH.name
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .clickable { onClick() }
+            .then(if (needAuth) Modifier.alpha(0.55f) else Modifier)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .sizeIn(minWidth = 56.dp, minHeight = 24.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer)
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = when {
+                    needAuth -> "需授权"
+                    item.verdict == MpkgScanVerdict.PENDING.name -> "待校验"
+                    item.container == MpkgKind.ZIP_SCENE.name -> "场景包"
+                    else -> "PKGM"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = item.displayName,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = listOfNotNull(
+                    humanBytes(item.sizeBytes),
+                    item.entryCount?.let { "$it 条目" },
+                    formatDate(item.lastModifiedMs),
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!needAuth) {
+                Text(
+                    text = item.projectTitle ?: channelLabel(item.sourceChannels),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+// ── 底部固定卡（关联开关 + 清理缓存）──────────────────────────────
+
+@Composable
+private fun AssociationCard(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onClearCache: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "文件管理器关联打开",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "关闭后不再出现在打开方式",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = enabled, onCheckedChange = onToggle)
+        }
+        TextButton(onClick = onClearCache) { Text("清理扫描缓存") }
+    }
+}
+
+// ── 工具 ───────────────────────────────────────────────────────────
+
+/** 通道徽标（中文短标签；未知通道人话占位，不崩）。 */
+private fun channelLabel(channels: List<String>): String = channels
+    .map { name ->
+        when (runCatching { ScanChannel.valueOf(name) }.getOrNull()) {
+            ScanChannel.MEDIASTORE -> "媒体库"
+            ScanChannel.TREE -> "目录"
+            ScanChannel.SHIZUKU -> "Shizuku"
+            null -> "未知"
+        }
+    }
+    .joinToString("/")
+
+private val scanDateFmt = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+
+private fun formatDate(ms: Long): String =
+    if (ms <= 0) "--" else scanDateFmt.format(Date(ms))
+
+private const val MAX_TREES = 8
