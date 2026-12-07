@@ -67,9 +67,9 @@ import kotlinx.coroutines.withContext
  *    折射或对等互动；
  *  - N-BG-006 FR-009：「浏览包内容」入口（PKGM 真实容器只读浏览器，
  *    独立 SAF 选择器；与 N-BG-005 ZIP 导入链互不触碰）；
- *  - N-BG-008：浏览入口统一 `*/*` + [MpkgRecognizer] 四态分派（FR-001/
- *    FR-010）；导入链遇 PKGM 给「清扫描页浏览」人话引导（FR-009，
- *    不再误报「认不出这个文件」）；新增「扫描本机壁纸包」入口。
+ *  - N-BG-008：浏览入口统一全类型通配 + [MpkgRecognizer] 四态分派
+ *    （FR-001/FR-010）；导入链遇 PKGM 给「去扫描页浏览」人话引导
+ *    （FR-009，不再误报「认不出这个文件」）；新增「扫描本机壁纸包」入口。
  */
 @Composable
 fun DynamicBackgroundCard(
