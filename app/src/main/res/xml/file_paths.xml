@@ -15,4 +15,8 @@
     <cache-path
         name="qrcraft_share"
         path="qr-craft/share/" />
+    <!-- 诊断中心（U3 收口，M3E 改版 §5）：导出日志分享缓存目录 -->
+    <cache-path
+        name="diag_share"
+        path="diag/share/" />
 </paths>

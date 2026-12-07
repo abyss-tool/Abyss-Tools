@@ -724,6 +724,7 @@ object SettingsSections {
     const val APPEARANCE = "appearance"
     const val UPDATE = "update"
     const val SESSION = "session"
+    const val DIAGNOSTICS = "diagnostics"
     const val ABOUT = "about"
 
     data class Entry(
@@ -738,6 +739,8 @@ object SettingsSections {
         Entry(APPEARANCE, "wallpaper", "界面"),
         Entry(UPDATE, "update", "更新"),
         Entry(SESSION, "history", "会话"),
+        // U3 收口（M3E 改版 §5 诊断中心行）：DiagnosticsLog 首个真实渲染页
+        Entry(DIAGNOSTICS, "bug_report", "诊断"),
         Entry(ABOUT, "info", "关于"),
     )
 
@@ -901,6 +904,9 @@ fun SettingsSectionScreen(
                     )
                 }
             }
+            // U3 收口（M3E 改版 §5 诊断中心行）：诊断时间线（ListItem 三行 +
+            // 级别徽章 + 筛选 + FloatingToolbar 导出）
+            SettingsSections.DIAGNOSTICS -> DiagnosticsSectionPage()
             else -> Column(Modifier.padding(20.dp)) {
                 Text(
                     text = "未知设置分区：$sectionId",
