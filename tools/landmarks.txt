@@ -80,3 +80,15 @@ tools/bench_update.py :: def new_chain( :: P0 性能基线仿真（T_check/R_eff
 
 # ── 门禁自保（15/15 步）：新脚本接入 local_gate ────────────────────────
 tools/local_gate.sh :: validate_patch_channel.py :: N-UPD-004 差分链契约门禁接入 local_gate [15/15]
+
+# ── N-BG-007 · 动态壁纸导入识别与显示缺陷修复（2026-12-07）────────────
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundFileSignature.kt :: object BackgroundFileSignature :: 魔数决策表（N-BG-007 FR-003）
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/AssetNormalizer.kt :: object AssetNormalizer :: 资产归一与抽帧分派（FR-007/008）
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/AssetNormalizer.kt :: object PlaybackGateSnapshot :: 写入时刻闸门快照（FR-010）
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundErrors.kt :: fun Throwable.toHumanMessage :: 统一人话回执（FR-012）
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/MpkgContract.kt :: fun isSceneEntryName( :: 子目录 scene 判定口径（FR-005）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/SourceResolver.kt :: fun resolve( :: SAF URI 只读一次（FR-002）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/SafBackgroundAssetGateway.kt :: fun importGate( :: 导入时刻真实闸门快照（FR-010）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/BackgroundPlaybackState.kt :: fun beginSwitch( :: 相位机切换保留旧 poster（FR-013）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/BackgroundPlaybackState.kt :: enum class RenderPhase :: 渲染相位机（FR-014）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/AnimatedBackgroundLayer.kt :: state.playbackNote?.let :: 失败人话提示条（FR-015）

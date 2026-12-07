@@ -5,24 +5,29 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.common.background.AssetNormalizer
 import com.abyss.tools.core.common.background.BackgroundAsset
 import com.abyss.tools.core.common.background.BackgroundErrorCode
 import com.abyss.tools.core.common.background.BackgroundQuality
@@ -34,20 +39,22 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
- * N-BG-002 §3.1 · 可见播放面（ADR-015 D-3 双平面之一）。
+ * N-BG-002 §3.1 · 可见播放面（ADR-015 D-3 双平面之一）；N-BG-007 §6.2 改造。
  *
  * **必须位于 `abyssBackdropSource` 采样源 Box 之外**（AbyssRoot 根 Box
  * 最底层）：30/24/15fps 全速播放动画与互动，帧更新**不得**使采样源
  * 玻璃重录（N-BG-002 FR-003）—— 玻璃折射由采样面 BackdropSnapshotBridge
  * 按 ≤4 次/秒低频快照独立供给，两平面共用同一资产 / 时钟。
  *
- * 承载（N-BG-003）：
- *  - LIVE：GIF 经 AnimatedImageDrawable（平台解码，静音）；视频经
- *    MediaMetadataRetriever 帧步进（平台白名单 API，不引第三方播放器）；
- *  - POSTER：能力闸门不满足 / 静态图 / MPKG_MEDIA —— poster 常驻静帧；
- *  - 播放列表切换（N-BG-003 FR-009）：调用方先在新 assetId 下生成新
- *    poster 再原子替换（本层对 asset?.id 的 LaunchedEffect 即「先生成
- *    后替换」—— 失败不清旧画面）。
+ * N-BG-007 修复（首帧必可见，FR-014/015）：
+ *  - 装配用 [BackgroundPlaybackState.beginSwitch]（保留旧 poster）取代
+ *    旧 `reset()`（先清空再装配 → 透明空窗，R-09）；
+ *  - 组合期 `when` 分支只读**可观察字段**（`gifDrawable` / `latestFrame`，
+ *    R-08：GIF 装配完成即自动升级画面，不依赖界面切换触发重组）；
+ *  - LIVE 分派按归一 mime（[AssetNormalizer.posterRoute]）：旧清单
+ *    `MPKG_MEDIA` 资产同样正确抽帧与播放（AC-013 向后兼容）；
+ *  - 解码失败渲染人话提示条 + 旧画面保留（R-12：不再只写 playbackNote
+ *    不展示 → 用户只看到「没画面」）。
  */
 @Composable
 fun AnimatedBackgroundLayer(
@@ -65,36 +72,31 @@ fun AnimatedBackgroundLayer(
 
     // ── 资产装配 / 播放循环（IO 全部 Dispatchers.IO）──────────────────
     LaunchedEffect(asset?.id, playback, quality) {
-        state.reset()
-        if (asset == null) return@LaunchedEffect
-        // ① poster + 统计（先生成再呈现 —— 切换无黑帧）。
+        if (asset == null) {
+            state.release()
+            return@LaunchedEffect
+        }
+        // ① 相位机：切换保留旧 poster（R-09：先生成后替换，无黑帧）。
+        state.beginSwitch()
         val posterResult = withContext(Dispatchers.IO) {
             PosterExtractor.extract(context, repo, asset, quality).getOrNull()
         }
         if (posterResult == null) {
-            state.playbackNote = SafBackgroundAssetGateway.errorText(
-                BackgroundErrorCode.E_BG_DECODE_FAILED,
-            )
+            // ② 失败可见（R-12）：人话提示条 + 旧 poster 保留 / 首次纯色底。
+            state.fail(SafBackgroundAssetGateway.errorText(BackgroundErrorCode.E_BG_DECODE_FAILED))
             return@LaunchedEffect
         }
-        state.poster = posterResult.poster
-        state.stats = posterResult.stats
-
+        // ③ poster 先行：POSTER_READY 即首帧可见（无需等 LIVE）。
+        state.commitPoster(posterResult.poster, posterResult.stats)
         if (playback != PlaybackMode.LIVE) {
             return@LaunchedEffect
         }
-        when (asset.kind) {
-            "ANIMATED_IMAGE" -> attachGif(repo, asset, state)
-            "VIDEO" -> runVideoLoop(repo, asset, quality, state, loop)
-            else -> Unit // 静态图 / MPKG 静帧：poster 常驻。
+        // ④ LIVE 装配：按归一 mime 分派（MPKG_MEDIA 旧资产按 mime 兼容）。
+        when (AssetNormalizer.posterRoute(asset.kind, asset.mime)) {
+            AssetNormalizer.PosterRoute.ANIMATED_FIRST_FRAME -> attachGif(repo, asset, state)
+            AssetNormalizer.PosterRoute.VIDEO_FRAME -> runVideoLoop(repo, asset, quality, state, loop)
+            AssetNormalizer.PosterRoute.STILL -> state.commitLive() // 静态图：poster 即终态
         }
-    }
-
-    val poster = state.poster
-    if (asset == null || poster == null) {
-        // 失败 / 未装配：透明占位（根 Box 纯色底即背景，绝不黑帧）。
-        Box(modifier)
-        return
     }
 
     // ── 绘制（可见面：全速；不参与玻璃采样）──────────────────────────
@@ -107,14 +109,18 @@ fun AnimatedBackgroundLayer(
                 translationY = parallax.y * size.height
             },
     ) {
+        val poster = state.poster
         val latest = state.latestFrame
+        val route = asset?.let { AssetNormalizer.posterRoute(it.kind, it.mime) }
         when {
-            playback == PlaybackMode.LIVE &&
-                asset.kind == "ANIMATED_IMAGE" && state.gifDrawable != null ->
+            // GIF：attachGif 写可观察字段 → 此分支自动升级（R-08 修复核心）。
+            poster != null && playback == PlaybackMode.LIVE &&
+                route == AssetNormalizer.PosterRoute.ANIMATED_FIRST_FRAME &&
+                state.gifDrawable != null ->
                 GifCanvas(state = state, quality = quality)
 
-            playback == PlaybackMode.LIVE &&
-                asset.kind == "VIDEO" && latest != null ->
+            poster != null && playback == PlaybackMode.LIVE &&
+                route == AssetNormalizer.PosterRoute.VIDEO_FRAME && latest != null ->
                 Image(
                     bitmap = latest,
                     contentDescription = null, // 装饰层
@@ -122,20 +128,39 @@ fun AnimatedBackgroundLayer(
                     modifier = Modifier.matchParentSize(),
                 )
 
-            else ->
+            poster != null ->
                 Image(
                     bitmap = poster,
                     contentDescription = null, // 装饰层
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize(),
                 )
+
+            // 装配中 / 失败无旧帧：透出根 Box 纯色底（绝不黑帧）。
+            else -> Unit
         }
         // scrim（FR-007：正文对比度 ≥4.5:1 由自适应 scrim 兜底；上限 0.55）。
-        if (scrim > 0f) {
+        if (scrim > 0f && poster != null) {
             Box(
                 Modifier
                     .matchParentSize()
                     .background(scrimColor().copy(alpha = scrim)),
+            )
+        }
+        // FR-015（R-12）：失败人话提示条 —— 可见、可读、旧画面保留。
+        state.playbackNote?.let { note ->
+            Text(
+                text = note,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(12.dp)
+                    .background(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f),
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
             )
         }
     }
@@ -145,7 +170,8 @@ fun AnimatedBackgroundLayer(
 @Composable
 private fun GifCanvas(state: BackgroundPlaybackState, quality: BackgroundQuality) {
     var tick by remember { mutableIntStateOf(0) }
-    // tick 上升沿驱动 Canvas 重绘（AnimatedImageDrawable 内部时钟自走）。
+    // tick 上升沿驱动 Canvas 重绘；key 读可观察 gifDrawable —— attach 后
+    // effect 自动重启（R-08：无需外部重组介入）。
     LaunchedEffect(state.gifDrawable, quality) {
         val interval = 1000L / quality.maxFps
         while (currentCoroutineContext().isActive) {
@@ -165,7 +191,7 @@ private fun GifCanvas(state: BackgroundPlaybackState, quality: BackgroundQuality
     }
 }
 
-/** GIF LIVE 装配：解码共享 Drawable + 启动动画时钟。 */
+/** GIF LIVE 装配：解码共享 Drawable + 启动动画时钟 + 相位升级。 */
 private suspend fun attachGif(
     repo: BackgroundRepository,
     asset: BackgroundAsset,
@@ -176,16 +202,18 @@ private suspend fun attachGif(
         PosterExtractor.gifDrawable(file) as? AnimatedImageDrawable
     }
     if (drawable == null) {
-        state.playbackNote = SafBackgroundAssetGateway.errorText(
-            BackgroundErrorCode.E_BG_DECODE_FAILED,
-        )
+        state.fail(SafBackgroundAssetGateway.errorText(BackgroundErrorCode.E_BG_DECODE_FAILED))
         return
     }
     drawable.start()
     state.attachGif(drawable, durationMs = null)
+    state.commitLive()
 }
 
-/** 视频 LIVE 帧循环：画质档帧率上限，先生成再原子替换（FR-009 无黑帧）。 */
+/**
+ * 视频 LIVE 帧循环：画质档帧率上限，先生成再原子替换（FR-009 无黑帧）；
+ * 首帧到达即 commitLive（poster → LIVE 平滑升级，无透明空窗）。
+ */
 private suspend fun runVideoLoop(
     repo: BackgroundRepository,
     asset: BackgroundAsset,
@@ -197,15 +225,14 @@ private suspend fun runVideoLoop(
     val durationMs = withContext(Dispatchers.IO) {
         PosterExtractor.videoDurationMs(file) ?: asset.durationMs
     }
-    state.attachVideoDuration(durationMs)
     if (durationMs == null || durationMs <= 0) {
-        state.playbackNote = SafBackgroundAssetGateway.errorText(
-            BackgroundErrorCode.E_BG_DECODE_FAILED,
-        )
+        state.fail(SafBackgroundAssetGateway.errorText(BackgroundErrorCode.E_BG_DECODE_FAILED))
         return
     }
+    state.attachVideoDuration(durationMs)
     val interval = 1000L / quality.maxFps
     var atUs = 0L
+    var live = false
     while (currentCoroutineContext().isActive) {
         val frame = withContext(Dispatchers.IO) {
             runCatching { PosterExtractor.extractVideoFrameAt(file, atUs, quality) }.getOrNull()
@@ -213,6 +240,10 @@ private suspend fun runVideoLoop(
         if (frame != null) {
             // 先生成再替换（FR-009）：旧帧保留到新帧就绪，无黑帧。
             state.latestFrame = frame
+            if (!live) {
+                live = true
+                state.commitLive()
+            }
         }
         atUs += interval * 1000
         if (atUs >= durationMs * 1000) {

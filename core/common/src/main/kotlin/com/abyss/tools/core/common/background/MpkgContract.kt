@@ -9,6 +9,8 @@ import kotlinx.serialization.json.Json
  * `.mpkg` 是桌面专有封装，本仓**本地解包**为媒体 + `scene.json`：
  *  - [inspect]：解压前全量校验清单（条目数 / 总字节 / 压缩比 / 路径穿越 /
  *    扩展名白名单），解压炸弹一律 `E_BG_MPKG_BOMB` 拒绝；
+ *    scene 判定放宽为「路径安全 + basename 精确等于 scene.json + 全局
+ *    唯一」（N-BG-007 FR-005 / R-04：允许 `scenes/scene.json` 子目录）；
  *  - [parseScene]：场景描述 fail-closed 解析（未知 schema / 未知枚举 /
  *    越界视差一律拒绝，不猜版本）；
  *  - 只保留白名单媒体 + `scene.json`；脚本 / so / dex / html 条目不属于
@@ -81,7 +83,16 @@ object MpkgContract {
                 throw ContractException(BackgroundErrorCode.E_BG_MPKG_INVALID, "路径越界 ${e.name}")
             }
             when {
-                e.name == SCENE_FILE -> scene = e
+                isSceneEntryName(e.name) -> {
+                    // N-BG-007 FR-005：basename 精确相等 + 全局唯一（双 scene 拒绝）。
+                    if (scene != null) {
+                        throw ContractException(
+                            BackgroundErrorCode.E_BG_MPKG_INVALID,
+                            "重复 $SCENE_FILE",
+                        )
+                    }
+                    scene = e
+                }
                 extOf(e.name) in MEDIA_EXTENSIONS -> media += e
                 else -> throw ContractException(
                     BackgroundErrorCode.E_BG_MPKG_INVALID,
@@ -125,6 +136,21 @@ object MpkgContract {
             interaction = scene.interaction,
         )
     }
+
+    /**
+     * scene 条目判定（N-BG-007 FR-005 / D-2）：路径安全 + basename 精确
+     * 等于 [SCENE_FILE]（子目录合法，如 `scenes/scene.json`）。
+     * [BackgroundFileSignature.zipHasSceneJson] 与 [inspect] 共用本口径。
+     */
+    fun isSceneEntryName(name: String): Boolean =
+        !isTraversal(name) && name.substringAfterLast('/') == SCENE_FILE
+
+    /**
+     * 主媒体归属校验（FR-005）：`scene.mediaFile` 必须是清单内白名单媒体
+     * 条目（防 scene 引用不存在 / 非白名单路径；返回 null = 不归属）。
+     */
+    fun mediaEntryOf(scene: SceneDescriptor, manifest: MpkgManifest): ZipEntryInfo? =
+        manifest.mediaEntries.firstOrNull { it.name == scene.mediaFile }
 
     private fun isTraversal(name: String): Boolean =
         name.startsWith("/") || name.startsWith("\\") || name.contains("..") ||

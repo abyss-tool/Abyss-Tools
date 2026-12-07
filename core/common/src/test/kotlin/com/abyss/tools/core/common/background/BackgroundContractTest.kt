@@ -233,6 +233,73 @@ class BackgroundContractTest {
         }
     }
 
+    // ── N-BG-007：sceneFile 专属校验口径（R-17）与旧清单兼容（AC-013）──
+
+    @Test
+    fun `MPKG sceneFile 合法路径通过（R-17 回归）`() {
+        // 旧实现把 sceneFile 按媒体扩展名口径校验（json 不在 EXT_WHITELIST）
+        // —— 每次合法 .mpkg 登记必拒 E_BG_PATH_TRAVERSAL。
+        val good = goodSpec().copy(
+            pkg = PackageConfig(
+                format = "MPKG",
+                sourceSha256 = DIGEST,
+                dir = "backgrounds/packages/$DIGEST",
+                entryCount = 3,
+                unpackedBytes = 1048576L,
+                maxRatio = 2,
+                sceneFile = "backgrounds/packages/$DIGEST/scene.json",
+            ),
+        )
+        BackgroundContract.validate(good).getOrThrow()
+    }
+
+    @Test
+    fun `MPKG 子目录 sceneFile 同样通过（FR-005）`() {
+        val good = goodSpec().copy(
+            pkg = PackageConfig(
+                format = "MPKG",
+                sceneFile = "backgrounds/packages/$DIGEST/scenes/scene.json",
+            ),
+        )
+        BackgroundContract.validate(good).getOrThrow()
+    }
+
+    @Test
+    fun `sceneFile 非 scene_json 文件名或穿越拒绝`() {
+        listOf(
+            "backgrounds/packages/$DIGEST/other.json",
+            "backgrounds/packages/$DIGEST/scene.txt",
+            "backgrounds/../../scene.json",
+            "other/scene.json",
+        ).forEach { ref ->
+            val bad = goodSpec().copy(
+                pkg = PackageConfig(format = "MPKG", sceneFile = ref),
+            )
+            assertErrorCode(bad) { it == BackgroundErrorCode.E_BG_PATH_TRAVERSAL }
+        }
+    }
+
+    @Test
+    fun `旧清单 MPKG_MEDIA 资产兼容解析并按 mime 分派（AC-013）`() {
+        val raw = this::class.java.classLoader
+            .getResourceAsStream("background_manifest_legacy_mpkg.json")!!
+            .readBytes().decodeToString()
+        val parsed = BackgroundContract.parse(raw).getOrThrow()
+        val legacy = parsed.assets.single()
+        assertEquals("MPKG_MEDIA", legacy.kind)
+        assertEquals("video/mp4", legacy.mime)
+        // R-06 修复核心断言：旧资产按归一 mime 走视频抽帧。
+        assertEquals(
+            AssetNormalizer.PosterRoute.VIDEO_FRAME,
+            AssetNormalizer.posterRoute(legacy.kind, legacy.mime),
+        )
+        // 旧清单 pkg.sceneFile（子目录形态）同样通过新口径。
+        assertEquals(
+            "backgrounds/packages/$OTHER_DIGEST/scenes/scene.json",
+            parsed.pkg.sceneFile,
+        )
+    }
+
     private fun assertErrorCode(
         spec: BackgroundSpec,
         predicate: (BackgroundErrorCode) -> Boolean,

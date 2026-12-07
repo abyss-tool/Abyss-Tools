@@ -3,24 +3,33 @@ package com.abyss.tools.feature.background
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
-import android.net.Uri
+import android.os.Build
+import com.abyss.tools.core.common.background.AssetNormalizer
 import com.abyss.tools.core.common.background.BackgroundAsset
 import com.abyss.tools.core.common.background.BackgroundContract
+import com.abyss.tools.core.common.background.BackgroundEnv
 import com.abyss.tools.core.common.background.BackgroundErrorCode
+import com.abyss.tools.core.common.background.BackgroundFileSignature
+import com.abyss.tools.core.common.background.PlaybackGateDto
+import com.abyss.tools.core.common.background.PlaybackGateSnapshot
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 
 /**
- * N-BG-001 FR-001/FR-002 · SAF 导入网关（Android 侧唯一搬运工）。
+ * N-BG-001 FR-001/FR-002 · SAF 导入网关；N-BG-007 §5.3 改造。
  *
- * - `ACTION_OPEN_DOCUMENT` 的 URI → 字节复制到 `filesDir/backgrounds/`
- *   `<sha256>.<ext>`（渲染不依赖 URI 授权存活）；
- * - mime / 尺寸 / 时长以**解码探测**为准，不按扩展名猜测（FR-002 白名单：
- *   JPEG / PNG / WEBP / HEIF / GIF / MP4 / WEBM）；
- * - 单文件 ≤20 MiB、视频 ≤1080×2400 / ≤30fps（N-BG-003 FR-004）；
- * - SHA-256 与契约互校（DC-014 FR-003）；
- * - `.mpkg` 不在本网关受理（走 N-BG-005 的 MpkgExtractor 解包链路）。
+ *  - 输入改为 [SourceResolver.SourceSnapshot]（URI 已由 SourceResolver
+ *    读一次落到私有临时区，本网关零 URI 回读，R-13）；
+ *  - mime / kind / ext 取 [BackgroundFileSignature.SignatureResult]
+ *    （内容魔数权威，D-1）；尺寸 / 时长 / fps 基于**本地临时文件**
+ *    解码探测（FR-009）；扩展名二次候选探测失败按「文件类型不匹配」拒；
+ *  - 落盘 = 临时文件原子改名 `backgrounds/<sha256>.<ext>`（盘上只一份）；
+ *  - `uriRef` 不落 SAF 文档 id（R-16）；
+ *  - [register] 闸门 = 写入时刻真实环境快照（FR-010 / R-14，不再
+ *    `gate = true` 硬编码沿用清单旧值）；闸门不全时 SAMPLE_4FPS 同步
+ *    降级 SAMPLE_1FPS（清单一致性，DC-014 FR-014）。
+ *  - 单文件 ≤20 MiB、视频 ≤1080×2400 / ≤30fps（N-BG-003 FR-004；
+ *    fps 元数据缺失时不因「无法判定」拒收，R-15）。
  */
 object SafBackgroundAssetGateway {
 
@@ -28,16 +37,6 @@ object SafBackgroundAssetGateway {
     const val MAX_VIDEO_WIDTH = 1080
     const val MAX_VIDEO_HEIGHT = 2400
     const val MAX_VIDEO_FPS = 30
-
-    private val EXT_BY_MIME = mapOf(
-        "image/jpeg" to "jpg",
-        "image/png" to "png",
-        "image/webp" to "webp",
-        "image/heif" to "heif",
-        "image/gif" to "gif",
-        "video/mp4" to "mp4",
-        "video/webm" to "webm",
-    )
 
     /** 探测结果（解码探测，无任何 I/O 副作用）。 */
     data class Probe(
@@ -50,64 +49,77 @@ object SafBackgroundAssetGateway {
     )
 
     /**
-     * SAF URI → 私有目录资产。任何一步失败 fail-closed（人话错误码），
-     * 不产生半份文件（临时文件失败即删）。
+     * 本地快照 + 签名 → DC-014 资产。任何一步失败 fail-closed（人话），
+     * 临时文件交由调用方清场（成功路径已原子改名 / 去重即弃）。
      */
-    fun import(context: Context, uri: Uri, repo: BackgroundRepository): Result<BackgroundAsset> {
-        val resolved = resolve(context, uri)
+    fun import(
+        snapshot: SourceResolver.SourceSnapshot,
+        signature: BackgroundFileSignature.SignatureResult,
+        repo: BackgroundRepository,
+    ): Result<BackgroundAsset> {
+        val mime = signature.mime
             ?: return Result.failure(IllegalStateException(errorText(BackgroundErrorCode.E_BG_UNSUPPORTED_MIME)))
-        val (bytes, sha256) = readAndDigest(context, uri)
-            ?: return Result.failure(IllegalStateException(errorText(BackgroundErrorCode.E_BG_URI_REVOKED)))
-        if (bytes.size.toLong() > BackgroundContract.MAX_SIZE_BYTES) {
+        if (snapshot.sizeBytes > BackgroundContract.MAX_SIZE_BYTES) {
             return Result.failure(IllegalStateException(errorText(BackgroundErrorCode.E_BG_RANGE)))
         }
-        // 解码探测（尺寸 / 时长 / 帧率；kind 由 mime + 探测综合判定）。
-        val probe = probe(context, uri, resolved)
-            ?: return Result.failure(IllegalStateException(errorText(BackgroundErrorCode.E_BG_DECODE_FAILED)))
+        // 解码探测（尺寸 / 时长 / fps；基于本地临时文件，R-13 / FR-009）。
+        val probe = probe(snapshot.file, mime)
+            ?: return Result.failure(
+                IllegalStateException(
+                    // 扩展名二次候选未被解码确认 → 类型不匹配（R-03 错配族）。
+                    if (signature.extCandidate) {
+                        BackgroundFileSignature.REASON_MISMATCH
+                    } else {
+                        errorText(BackgroundErrorCode.E_BG_DECODE_FAILED)
+                    },
+                ),
+            )
         if (probe.kind == "VIDEO") {
-            if (probe.width > MAX_VIDEO_WIDTH || probe.height > MAX_VIDEO_HEIGHT || (probe.fps ?: 0) > MAX_VIDEO_FPS) {
+            if (probe.width > MAX_VIDEO_WIDTH || probe.height > MAX_VIDEO_HEIGHT ||
+                (probe.fps ?: 0) > MAX_VIDEO_FPS
+            ) {
                 return Result.failure(IllegalStateException(errorText(BackgroundErrorCode.E_BG_RANGE)))
             }
         }
-        val ext = EXT_BY_MIME[probe.mime]
+        val ext = signature.ext
             ?: return Result.failure(IllegalStateException(errorText(BackgroundErrorCode.E_BG_UNSUPPORTED_MIME)))
 
-        // 复制到私有目录：`backgrounds/<sha256>.<ext>`（id = sha256 单一事实源）。
-        val target = File(repo.dirForAssets(), "$sha256.$ext")
+        // 落盘：临时文件原子改名 `backgrounds/<sha256>.<ext>`（id = sha256
+        // 单一事实源；同 sha256 幂等 —— 重复导入不占新位，tmp 即弃）。
+        val target = File(repo.dirForAssets(), "${snapshot.sha256}.$ext")
         return runCatching {
-            if (!target.exists()) {
-                val tmp = File(target.parentFile, "${sha256}.incoming")
-                try {
-                    tmp.writeBytes(bytes)
-                    if (!tmp.renameTo(target)) {
-                        tmp.delete()
-                        throw IOException(errorText(BackgroundErrorCode.E_BG_DECODE_FAILED))
-                    }
-                } catch (t: Throwable) {
-                    tmp.delete()
-                    throw t
-                }
+            if (target.exists()) {
+                snapshot.file.delete()
+            } else if (!snapshot.file.renameTo(target)) {
+                throw IOException(errorText(BackgroundErrorCode.E_BG_DECODE_FAILED))
             }
             BackgroundAsset(
-                id = sha256,
-                kind = probe.kind,
+                id = snapshot.sha256,
+                kind = signature.assetKind ?: AssetNormalizer.kindOf(mime),
                 source = "LOCAL_SAF",
-                file = "backgrounds/$sha256.$ext",
+                file = "backgrounds/${snapshot.sha256}.$ext",
                 posterFile = null,
-                mime = probe.mime,
-                sha256 = sha256,
+                mime = mime,
+                sha256 = snapshot.sha256,
                 width = probe.width,
                 height = probe.height,
-                sizeBytes = bytes.size.toLong(),
+                sizeBytes = snapshot.sizeBytes,
                 durationMs = probe.durationMs,
                 importedAt = nowIso8601(),
-                uriRef = "saf:${uri.lastPathSegment?.take(24) ?: "doc"}",
+                uriRef = "saf:imported", // R-16：不落 SAF 文档 id / 路径
             )
         }
     }
 
-    /** 登记进清单（导入 + 去重 + 激活，一次原子写）。 */
-    fun register(repo: BackgroundRepository, asset: BackgroundAsset, gate: Boolean): Result<BackgroundAsset> {
+    /**
+     * 登记进清单（导入 + 去重 + 激活，一次原子写）；闸门为写入时刻真实
+     * 快照（FR-010）：`mode` 由 `gate.all` 决定（LIVE ⇔ 全 true）。
+     */
+    fun register(
+        repo: BackgroundRepository,
+        asset: BackgroundAsset,
+        gate: PlaybackGateDto,
+    ): Result<BackgroundAsset> {
         val result = repo.update { current ->
             // 同 sha256 幂等（重复导入不占新位）。
             val assets = if (current.assets.any { it.id == asset.id }) {
@@ -115,93 +127,92 @@ object SafBackgroundAssetGateway {
             } else {
                 current.assets + asset
             }
-            val next = current.copy(assets = assets)
             if (assets.size > BackgroundContract.MAX_ASSETS) {
                 throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_RANGE))
             }
-            val gateDto = if (gate) {
-                next.playbackGate
-            } else {
-                next.playbackGate.copy(powerOk = false)
-            }
-            next.copy(
+            current.copy(
+                assets = assets,
                 enabled = true,
                 activeId = asset.id,
-                playback = next.playback.copy(mode = if (gate) "LIVE" else "POSTER"),
-                playbackGate = gateDto,
+                playback = current.playback.copy(mode = PlaybackGateSnapshot.modeOf(gate)),
+                playbackGate = gate,
+                // 闸门不全时 4FPS 采样档同步降级（清单一致性，DC-014 FR-014）。
+                samplePolicy = if (gate.all) current.samplePolicy else "SAMPLE_1FPS",
             )
         }
         return result.map { asset }
     }
 
-    // ── 探测与读取 ──────────────────────────────────────────────────
-
-    private fun resolve(context: Context, uri: Uri): String? {
-        val mime = context.contentResolver.getType(uri) ?: return null
-        // 视频白名单收紧到 mp4 / webm（OEM 解码面可控）。
-        return if (mime in EXT_BY_MIME.keys) mime else null
+    /**
+     * 导入 / 启用时刻闸门快照（§5.5 / R-14）：按真实环境一次性计算，
+     * 不沿用清单旧值；运行期由 BackgroundPolicy.resolve 现算，不回写。
+     * decodeOk = `MediaCodecList` 真实探测（WEBM 无硬解写 POSTER，不静默
+     * 假装 —— probeDecode 归口 BackgroundWiring）。
+     */
+    fun importGate(context: Context, mono: Boolean, videoMime: String?): PlaybackGateDto {
+        val env = BackgroundEnv(
+            apiLevel = Build.VERSION.SDK_INT,
+            powerSave = probePowerSave(context),
+            lowMemory = isLowRamDevice(context),
+            visible = true, // 导入 / 启用发生在设置页（前台）
+            mono = mono,
+            userOptInLive = true,
+            decodeOk = probeDecode(videoMime),
+        )
+        return PlaybackGateSnapshot.gateOf(env, env.decodeOk)
     }
 
-    private fun readAndDigest(context: Context, uri: Uri): Pair<ByteArray, String>? {
-        return runCatching {
-            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: return null
-            val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-            bytes to digest.joinToString("") { "%02x".format(it) }
-        }.getOrNull()
-    }
+    // ── 探测（全部基于本地文件，零 URI 回读）─────────────────────
 
-    private fun probe(context: Context, uri: Uri, mime: String): Probe? {
-        return runCatching {
-            when {
-                mime.startsWith("video/") -> probeVideo(context, uri, mime)
-                mime == "image/gif" -> probeGif(context, uri, mime)
-                else -> probeStill(context, uri, mime)
-            }
-        }.getOrNull()
-    }
-
-    private fun probeStill(context: Context, uri: Uri, mime: String): Probe? {
-        // 只探边界（inJustDecodeBounds：零像素分配，HEIF 平台解码器同样支持）。
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, bounds)
+    private fun probe(file: File, mime: String): Probe? = runCatching {
+        if (mime.startsWith("video/")) {
+            probeVideo(file, mime)
+        } else {
+            probeImage(file, mime)
         }
+    }.getOrNull()
+
+    /** 静态图 / 动图：只探边界（inJustDecodeBounds：零像素分配）。 */
+    private fun probeImage(file: File, mime: String): Probe {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
         val w = bounds.outWidth
         val h = bounds.outHeight
-        if (w <= 0 || h <= 0) return null
-        return Probe(mime = mime, kind = "IMAGE", width = w, height = h, durationMs = null, fps = null)
-    }
-
-    private fun probeGif(context: Context, uri: Uri, mime: String): Probe? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, bounds)
+        if (w <= 0 || h <= 0) {
+            throw IOException(errorText(BackgroundErrorCode.E_BG_DECODE_FAILED))
         }
-        val w = bounds.outWidth
-        val h = bounds.outHeight
-        if (w <= 0 || h <= 0) return null
-        return Probe(mime = mime, kind = "ANIMATED_IMAGE", width = w, height = h, durationMs = null, fps = null)
+        return Probe(
+            mime = mime,
+            kind = AssetNormalizer.kindOf(mime),
+            width = w,
+            height = h,
+            durationMs = null,
+            fps = null,
+        )
     }
 
-    private fun probeVideo(context: Context, uri: Uri, mime: String): Probe? {
+    private fun probeVideo(file: File, mime: String): Probe {
         val retriever = MediaMetadataRetriever()
         try {
-            retriever.setDataSource(context, uri)
-            val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull()
-                ?: return null
-            val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull()
-                ?: return null
-            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
-            val fps = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
-                ?.toDoubleOrNull()?.toInt()
+            retriever.setDataSource(file.absolutePath)
+            val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+                ?.toIntOrNull()
+                ?: throw IOException(errorText(BackgroundErrorCode.E_BG_DECODE_FAILED))
+            val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                ?.toIntOrNull()
+                ?: throw IOException(errorText(BackgroundErrorCode.E_BG_DECODE_FAILED))
+            val durationMs = retriever
+                .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
             return Probe(
                 mime = mime,
                 kind = "VIDEO",
                 width = w,
                 height = h,
                 durationMs = durationMs,
-                fps = fps,
+                // R-15：fps 元数据缺失 → null（不因「无法判定」拒收）。
+                fps = retriever
+                    .extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
+                    ?.toDoubleOrNull()?.takeIf { it > 0.0 && it.isFinite() }?.toInt(),
             )
         } finally {
             runCatching { retriever.release() }
