@@ -32,6 +32,8 @@ import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.common.ToolGuide
 import com.abyss.tools.core.common.ToolStatus
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssStep
+import com.abyss.tools.core.designsystem.component.AbyssStepChain
 import com.abyss.tools.core.plugin.PluginBroker
 import com.abyss.tools.core.designsystem.component.CapabilityGuardCard
 import com.abyss.tools.core.designsystem.component.ChipTone
@@ -258,6 +260,9 @@ fun ToolScreen(
                                 (tool.pluginId == PluginBroker.LINUX_BASE_PLUGIN_ID || tool.pluginId in PluginBroker.LINUX_DEPENDENT_PLUGIN_IDS),
                             installed = tool.pluginId != null && installedPluginIds?.contains(tool.pluginId) == true,
                             onEnterPlugin = onEnterPlugin,
+                            // U2 收口②（M3E 改版 §6.4）：依赖链三步的真实状态源
+                            snapshot = snapshot,
+                            onOpenCapability = onOpenCapability,
                         )
                     }
                 }
@@ -306,7 +311,63 @@ private fun PluginCarrierCard(
     baseMissing: Boolean = false,
     installed: Boolean = false,
     onEnterPlugin: (() -> Unit)? = null,
+    snapshot: PrivilegeSnapshot? = null,
+    onOpenCapability: (Capability) -> Unit = {},
 ) {
+    // U2 收口②（M3E 改版 §6.4）：依赖链可视化。方案原型的四步中「等资产」
+    // 就绪态属底座插件运行时（HandshakeGuide 在插件仓），本仓不可见 ——
+    // 按「不静默编造状态」纪律收敛为本仓有真实数据的三步：
+    //   ① Linux 底座（installedPluginIds 推导）→ ② Shizuku 授权
+    //   （PrivilegeSnapshot 推导）→ ③ 承载插件（installedPluginIds 推导）。
+    // 每步的 fix action 均接既有真实链路（安装引导 / 能力授权 / 插件详情）。
+    val isBase = pluginId == PluginBroker.LINUX_BASE_PLUGIN_ID
+    val baseDone = !baseMissing
+    val shizukuReady = snapshot?.allows(Capability.SHIZUKU_SHELL) == true
+    val steps = buildList {
+        add(
+            AbyssStep(
+                label = "Linux 底座",
+                done = baseDone,
+                reason = if (baseDone) null else "需先安装 Linux 运行环境",
+            ),
+        )
+        add(
+            AbyssStep(
+                label = "Shizuku 授权",
+                done = shizukuReady,
+                enabled = baseDone,
+                reason = when {
+                    shizukuReady -> null
+                    !baseDone -> "先装底座再授权"
+                    snapshot == null -> "授权态未知（快照未就绪）"
+                    else -> "底座需要单独授权一次"
+                },
+            ),
+        )
+        if (!isBase) {
+            add(
+                AbyssStep(
+                    label = "承载插件",
+                    done = installed,
+                    enabled = baseDone,
+                    reason = when {
+                        installed -> null
+                        !baseDone -> "先装底座"
+                        else -> "承载插件未安装"
+                    },
+                ),
+            )
+        }
+    }
+    // 当前步（首个未完成）的 fix action —— 与步进链点击同一接线
+    val currentStep = steps.indexOfFirst { !it.done }.let { if (it < 0) null else it }
+    fun stepAction(index: Int) {
+        when (index) {
+            0 -> onOpenPlugin(PluginBroker.LINUX_BASE_PLUGIN_ID)
+            1 -> onOpenCapability(Capability.SHIZUKU_SHELL)
+            else -> onOpenPlugin(if (pluginId.isBlank()) PluginBroker.LINUX_BASE_PLUGIN_ID else pluginId)
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -328,6 +389,23 @@ private fun PluginCarrierCard(
             color = if (baseMissing) ChipTone.WARN.content else MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(10.dp))
+        AbyssStepChain(
+            steps = steps,
+            onStepClick = ::stepAction,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // 诚实状态行（§6.4）：当前步的人话原因 —— 未就绪不流排，写明为什么
+        currentStep?.let { idx ->
+            steps[idx].reason?.let { reason ->
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text = "第${idx + 1}步未就绪：$reason",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.size(10.dp))
         if (installed && onEnterPlugin != null) {
             Button(onClick = onEnterPlugin, modifier = Modifier.fillMaxWidth()) {
                 Text("进入插件页面")
@@ -338,6 +416,17 @@ private fun PluginCarrierCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("查看插件详情")
+            }
+        } else if (currentStep != null) {
+            // 当前步主行动（§6.4 引导卡：「一步一键」）：与步进链同一动作
+            Button(onClick = { stepAction(currentStep) }, modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    when (currentStep) {
+                        0 -> "安装 Linux 运行环境"
+                        1 -> "去授权 Shizuku"
+                        else -> "安装承载插件"
+                    },
+                )
             }
         } else {
             Button(onClick = { onOpenPlugin(if (baseMissing) PluginBroker.LINUX_BASE_PLUGIN_ID else pluginId) }) {
