@@ -19,9 +19,14 @@ import com.abyss.tools.core.plugin.PluginChannelClient
 import com.abyss.tools.core.plugin.PluginInstaller
 import com.abyss.tools.core.plugin.PluginRepository
 import com.abyss.tools.core.plugin.SessionGrantIssuer
+import com.abyss.tools.core.shell.SessionActor
+import com.abyss.tools.core.shell.SessionLog
+import com.abyss.tools.core.shell.SessionOutcome
+import com.abyss.tools.core.shell.SessionRecorder
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ShizukuShellGateway
+import com.abyss.tools.core.shell.UndoCenter
 import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.HttpTransport
 import com.abyss.tools.core.update.MirrorRouter
@@ -106,6 +111,15 @@ object ServiceRegistry {
      */
     lateinit var pluginBroker: PluginBroker
 
+    /**
+     * N-EXP-002（v0.12）：统一会话日志（filesDir/session/session-log.jsonl，
+     * JSONL 只增不改；ActionRunner 终态经 [SessionRecorder] 全局入账）。
+     */
+    lateinit var sessionLog: SessionLog
+
+    /** N-EXP-002：撤销中心（进程内 rollbackRef 注册表 + 读回断言编排）。 */
+    lateinit var undoCenter: UndoCenter
+
     val ready: Boolean
         get() = ::settings.isInitialized
 
@@ -155,8 +169,24 @@ object ServiceRegistry {
             ),
         )
 
+        // ── N-EXP-002 统一会话日志与撤销中心（M2）──────────────────────
+        // ActionRunner 终态全局入账（与 EffectStateStore 的 object 登记簿同构）；
+        // 读档失败不阻断启动（坏行已在 load 内跳过并计数，诊断中心可查）。
+        sessionLog = SessionLog(file = File(appContext.filesDir, "session/session-log.jsonl"))
+        runCatching { sessionLog.load() }
+            .onFailure {
+                DiagnosticsLog.warn(
+                    DiagnosticsLog.Kind.GENERAL,
+                    subject = "session-log",
+                    message = "会话日志读档失败：${it.message ?: it.javaClass.simpleName}",
+                )
+            }
+        undoCenter = UndoCenter(sessionLog)
+        SessionRecorder.bridge = { actionId, state -> sessionLog.recordOutcome(actionId, state) }
+
         // ARC-104 §4：宿主自消费通道 —— 宿主身份 = 自身包名 + 发布者指纹常量；
-        // 审计走 DiagnosticsLog（PLUGIN_SESSION 分账，requesterId 为 subject）。
+        // 审计走 DiagnosticsLog（PLUGIN_SESSION 分账，requesterId 为 subject）
+        // + N-EXP-002 统一会话日志（非 EffectState 来源的直挂通道）。
         pluginBroker = PluginBroker(
             resolver = DependencyResolver(hostAppVersion = AppInfo.version),
             grantIssuer = SessionGrantIssuer(),
@@ -169,6 +199,21 @@ object ServiceRegistry {
                     "${ev.outcome} ${ev.capability} ${ev.sessionId}" +
                         (ev.baseVersion?.let { " base=$it" } ?: ""),
                 )
+                runCatching {
+                    sessionLog.append(
+                        sessionLog.newEvent(
+                            actionId = "plugin.session.${ev.capability}",
+                            toolId = "plugins",
+                            outcome = if (ev.outcome.startsWith("DENIED")) {
+                                SessionOutcome.BLOCKED
+                            } else {
+                                SessionOutcome.APPLIED
+                            },
+                            note = "${ev.outcome} ${ev.capability}（${ev.requesterId}）",
+                            actor = SessionActor.USER,
+                        ),
+                    )
+                }
             },
         )
 

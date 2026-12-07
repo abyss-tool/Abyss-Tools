@@ -59,6 +59,14 @@ class ActionRunner(
     }
 
     suspend fun <T> run(action: VerifiedAction<T>): EffectState<T> {
+        val state = runVerified(action)
+        // N-EXP-002（FR-002）：终态就地上报统一会话日志（bridge 未接 = 单测 /
+        // 纯内核场景，丢弃）—— 与 EffectStateStore 就地登记同构。
+        SessionRecorder.record(action.id, state)
+        return state
+    }
+
+    private suspend fun <T> runVerified(action: VerifiedAction<T>): EffectState<T> {
         val startedAt = clock()
         // ① 下发
         val applied = runCatchingKeepCancellation { action.apply() }

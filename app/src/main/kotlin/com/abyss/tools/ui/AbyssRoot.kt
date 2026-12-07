@@ -62,6 +62,7 @@ import com.abyss.tools.core.appearance.LocalAppearanceSettings
 import com.abyss.tools.core.appearance.monoEnforced
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.EffectStateStore
+import com.abyss.tools.core.shell.humanMessage
 import com.abyss.tools.feature.appmgr.AppDetailScreen
 import com.abyss.tools.feature.appmgr.AppManagerScreen
 import com.abyss.tools.feature.appmgr.AbyssAppInfo
@@ -519,6 +520,11 @@ fun AbyssRoot(
                                 launcherIcons = registry.launcherIconGateway,
                                 onClearPluginCache = { registry.pluginInstaller.clearCache() },
                                 onRestartOnboarding = onReopenOnboarding,
+                                // N-EXP-002：会话分区接线（全局单例 + 撤销中心人话出口）
+                                sessionLog = registry.sessionLog,
+                                onUndoEvent = { eventId ->
+                                    registry.undoCenter.undo(eventId).humanMessage()
+                                },
                                 onBack = { backStack.pop() },
                             )
 
