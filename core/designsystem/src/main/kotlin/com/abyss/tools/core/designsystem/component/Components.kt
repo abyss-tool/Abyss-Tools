@@ -220,7 +220,9 @@ fun LoadingState(message: String = "加载中…", modifier: Modifier = Modifier
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(32.dp))
+        // U2（M3E 改版 §5 LoadingState 行）：短等待 → shape-morphing
+        // LoadingIndicator（reduced motion 自动降级静态确定态）
+        AbyssLoadingIndicator(modifier = Modifier.size(32.dp))
         Spacer(Modifier.size(AbyssSpacing.M))
         Text(
             text = message,

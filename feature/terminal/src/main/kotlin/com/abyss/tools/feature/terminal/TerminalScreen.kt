@@ -80,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 import com.abyss.tools.core.designsystem.component.StatusChip
@@ -625,9 +626,10 @@ private fun InputRow(
             enabled = enabled && !running,
         ) {
             if (running) {
-                CircularProgressIndicator(
+                // U2（M3E 改版 §5）：单命令执行短等待 → shape-morphing
+                // LoadingIndicator（reduced motion 自动降级静态确定态）
+                AbyssLoadingIndicator(
                     modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
                 )
             } else {
                 Icon(

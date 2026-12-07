@@ -76,6 +76,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.graphics.drawable.toBitmap
 import com.abyss.tools.core.common.UiState
+import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
+import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.SectionHeader
@@ -670,7 +672,8 @@ private fun ApkLibraryCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                        // U2（M3E 改版 §5）：短等待 → LoadingIndicator（morph）
+                        AbyssLoadingIndicator(modifier = Modifier.size(20.dp))
                         Text(
                             text = "正在读取应用列表…",
                             style = MaterialTheme.typography.bodySmall,
@@ -723,7 +726,8 @@ private fun ApkLibraryCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.size(4.dp))
-            LinearProgressIndicator(
+            // U2（M3E 改版 §5）：备份导出长任务 → 波浪进度
+            AbyssWavyProgress(
                 progress = { exportProgress },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -875,7 +879,8 @@ private fun ConfigBackupCard(
         }
         if (busy) {
             Spacer(Modifier.size(8.dp))
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            // U2（M3E 改版 §5）：备份包生成长任务 → 波浪进度（不定态）
+            AbyssWavyProgress(modifier = Modifier.fillMaxWidth())
         }
         result?.let { zip ->
             Spacer(Modifier.size(10.dp))
@@ -937,7 +942,8 @@ private fun RestoreCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp))
+                    // U2（M3E 改版 §5）：恢复校验短等待 → LoadingIndicator
+                    AbyssLoadingIndicator(modifier = Modifier.size(20.dp))
                     Text(
                         text = "校验中（条目名 / 体量 / 根目录三道闸）…",
                         style = MaterialTheme.typography.bodySmall,

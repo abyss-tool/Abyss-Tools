@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.virus.VirusAuditLog
 import com.abyss.tools.core.common.virus.Verdict
+import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
@@ -465,7 +466,8 @@ fun GuardScreen(
                 }
                 if (deepBusy) {
                     Spacer(Modifier.size(8.dp))
-                    LinearProgressIndicator(
+                    // U2（M3E 改版 §5）：全盘哈希长任务 → 波浪进度
+                    AbyssWavyProgress(
                         progress = { deepProgress },
                         modifier = Modifier.fillMaxWidth(),
                     )

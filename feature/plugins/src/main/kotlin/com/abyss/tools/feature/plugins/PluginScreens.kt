@@ -65,6 +65,7 @@ import com.abyss.tools.core.common.AbyssChannels
 import com.abyss.tools.core.common.MIRROR_AUTO
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
+import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
@@ -1374,12 +1375,13 @@ private fun PatchApplyUi(
                 )
                 Spacer(Modifier.size(6.dp))
                 if (progress >= 0f) {
-                    LinearProgressIndicator(
+                    // U2（M3E 改版 §5）：补丁下载长任务 → 波浪进度
+                    AbyssWavyProgress(
                         progress = { progress },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    AbyssWavyProgress(modifier = Modifier.fillMaxWidth())
                 }
             }
 
@@ -1469,12 +1471,13 @@ private fun InstallFlowUi(
                 )
                 Spacer(Modifier.size(6.dp))
                 if (progress >= 0f) {
-                    LinearProgressIndicator(
+                    // U2（M3E 改版 §5）：APK 下载长任务 → 波浪进度
+                    AbyssWavyProgress(
                         progress = { progress },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    AbyssWavyProgress(modifier = Modifier.fillMaxWidth())
                 }
             }
 
@@ -2172,12 +2175,13 @@ private fun AgentPinnedCard(manager: AgentReleaseManager) {
                     Spacer(Modifier.size(8.dp))
                     if (phase == AgentPhase.DOWNLOADING) {
                         if (progress >= 0f) {
-                            LinearProgressIndicator(
+                            // U2（M3E 改版 §5）：Agent 下载长任务 → 波浪进度
+                            AbyssWavyProgress(
                                 progress = { progress },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
-                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                            AbyssWavyProgress(Modifier.fillMaxWidth())
                         }
                         Text(
                             text = "下载中（多镜像自动择优回退）…",

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
+import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.EffectBadge
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.SectionHeader
@@ -471,7 +472,9 @@ fun ModelSpoofScreen(
                         modifier = Modifier.weight(1f),
                     ) {
                         if (busy) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            // U2（M3E 改版 §5）：读回断言短等待 → shape-morphing
+                            // LoadingIndicator（reduced motion 自动降级静态确定态）
+                            AbyssLoadingIndicator(modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(8.dp))
                         }
                         Text(

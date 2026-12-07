@@ -81,6 +81,7 @@ import com.abyss.tools.feature.background.BackgroundRepository
 import com.abyss.tools.feature.background.SystemWallpaperGateway
 import com.abyss.tools.feature.interactive.MpkgExtractor
 import com.abyss.tools.core.appearance.LocalAppearanceSettings
+import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
@@ -2598,9 +2599,10 @@ private fun SelfUpdateUi(
                 )
                 Spacer(Modifier.size(6.dp))
                 if (progress >= 0f) {
-                    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                    // U2（M3E 改版 §5）：整包下载长任务 → 波浪进度
+                    AbyssWavyProgress(progress = { progress }, modifier = Modifier.fillMaxWidth())
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    AbyssWavyProgress(modifier = Modifier.fillMaxWidth())
                 }
             }
 
