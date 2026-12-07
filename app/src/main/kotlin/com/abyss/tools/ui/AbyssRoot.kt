@@ -720,6 +720,9 @@ fun AbyssRoot(
                                     gateway = registry.shellGateway,
                                     onRequestShizukuPermission = onRequestShizukuPermission,
                                     onOpenShizuku = onOpenShizuku,
+                                    // N-SCR-001 / N-EXP-002：签名脚本仓库 + 会话日志入账
+                                    scriptRepository = registry.scriptRepository,
+                                    sessionLog = registry.sessionLog,
                                     onBack = { backStack.pop() },
                                 )
 

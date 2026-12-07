@@ -32,6 +32,7 @@ import com.abyss.tools.core.update.HttpTransport
 import com.abyss.tools.core.update.MirrorRouter
 import com.abyss.tools.core.update.MirroredTransport
 import com.abyss.tools.core.update.OkHttpTransport
+import com.abyss.tools.core.update.ScriptRepository
 import com.abyss.tools.core.update.SignedHttpTransport
 import com.abyss.tools.core.update.UpdateManager
 import com.abyss.tools.core.update.signed
@@ -120,6 +121,12 @@ object ServiceRegistry {
     /** N-EXP-002：撤销中心（进程内 rollbackRef 注册表 + 读回断言编排）。 */
     lateinit var undoCenter: UndoCenter
 
+    /**
+     * N-SCR-001（v0.12）：签名脚本仓库（scripts/index.json 先验签再解析；
+     * 默认不自动检查 —— ScriptLab「刷新仓库」显式触发）。
+     */
+    lateinit var scriptRepository: ScriptRepository
+
     val ready: Boolean
         get() = ::settings.isInitialized
 
@@ -183,6 +190,10 @@ object ServiceRegistry {
             }
         undoCenter = UndoCenter(sessionLog)
         SessionRecorder.bridge = { actionId, state -> sessionLog.recordOutcome(actionId, state) }
+
+        // ── N-SCR-001 签名脚本仓库（M2）：.minisig 验签装饰器复用既有信任锚
+        val scriptIndexSigned = baseTransport.signed("scripts/index.json")
+        scriptRepository = ScriptRepository(scriptIndexSigned, AbyssChannels.SCRIPT_INDEX_JSON)
 
         // ARC-104 §4：宿主自消费通道 —— 宿主身份 = 自身包名 + 发布者指纹常量；
         // 审计走 DiagnosticsLog（PLUGIN_SESSION 分账，requesterId 为 subject）
