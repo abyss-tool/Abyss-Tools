@@ -40,7 +40,11 @@ class MpkgSignatureTest {
         }
         putU32(0, magicLen.toLong())
         magic.forEachIndexed { i, c -> bytes[4 + i] = c.code.toByte() }
-        version.forEachIndexed { i, c -> bytes[8 + i] = c.code.toByte() }
+        // 版本域只写探读窗口可容纳的部分（窗口外即 needsFullDecode 语义）。
+        version.forEachIndexed { i, c ->
+            val at = 8 + i
+            if (at < bytes.size) bytes[at] = c.code.toByte()
+        }
         val ecAt = 4 + magicLen
         if (ecAt + 4 <= probe) putU32(ecAt, entryCount)
         return bytes

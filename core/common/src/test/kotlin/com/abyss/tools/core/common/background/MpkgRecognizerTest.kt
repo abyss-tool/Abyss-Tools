@@ -40,7 +40,9 @@ class MpkgRecognizerTest {
         val head = ByteArray(probe)
         u32(magicLen).copyInto(head, 0)
         ascii(magic).copyInto(head, 4)
-        ascii(version).copyInto(head, 8)
+        // 版本域只写探读窗口可容纳的部分（窗口外即 needsFullDecode 语义）。
+        val verFit = minOf(version.length, (head.size - 8).coerceAtLeast(0))
+        if (verFit > 0) ascii(version).copyInto(head, 8, 0, verFit)
         if (4 + magicLen + 4 <= probe) u32(entryCount).copyInto(head, (4 + magicLen).toInt())
         return head
     }
