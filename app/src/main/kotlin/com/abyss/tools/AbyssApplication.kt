@@ -19,14 +19,20 @@ import com.abyss.tools.core.plugin.PluginChannelClient
 import com.abyss.tools.core.plugin.PluginInstaller
 import com.abyss.tools.core.plugin.PluginRepository
 import com.abyss.tools.core.plugin.SessionGrantIssuer
+import com.abyss.tools.core.shell.SessionActor
+import com.abyss.tools.core.shell.SessionLog
+import com.abyss.tools.core.shell.SessionOutcome
+import com.abyss.tools.core.shell.SessionLogHub
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ShizukuShellGateway
+import com.abyss.tools.core.shell.UndoCenter
 import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.HttpTransport
 import com.abyss.tools.core.update.MirrorRouter
 import com.abyss.tools.core.update.MirroredTransport
 import com.abyss.tools.core.update.OkHttpTransport
+import com.abyss.tools.core.update.ScriptRepository
 import com.abyss.tools.core.update.SignedHttpTransport
 import com.abyss.tools.core.update.UpdateManager
 import com.abyss.tools.core.update.signed
@@ -48,6 +54,7 @@ import com.abyss.tools.install.PublisherSignatures
 import com.abyss.tools.plugin.api.PluginContract
 import com.abyss.tools.privilege.AndroidPrivilegeProbe
 import com.abyss.tools.privilege.PrivilegeRepository
+import com.abyss.tools.privilege.UsageStatsForegroundSensor
 import java.io.File
 
 /**
@@ -110,6 +117,21 @@ object ServiceRegistry {
      */
     lateinit var pluginBroker: PluginBroker
 
+    /**
+     * N-EXP-002（v0.12）：统一会话日志（filesDir/session/session-log.jsonl，
+     * JSONL 只增不改；ActionRunner 终态经 [SessionLogHub] 全局入账）。
+     */
+    lateinit var sessionLog: SessionLog
+
+    /** N-EXP-002：撤销中心（进程内 rollbackRef 注册表 + 读回断言编排）。 */
+    lateinit var undoCenter: UndoCenter
+
+    /**
+     * N-SCR-001（v0.12）：签名脚本仓库（scripts/index.json 先验签再解析；
+     * 默认不自动检查 —— ScriptLab「刷新仓库」显式触发）。
+     */
+    lateinit var scriptRepository: ScriptRepository
+
     // ── N-BG-001 §3.2（第 33 / 34 个模块）：动态背景族装配 ──────────────
 
     /** DC-014 动态背景清单单一事实源（AbyssRoot 双平面 / 设置页共享）。 */
@@ -170,8 +192,28 @@ object ServiceRegistry {
             ),
         )
 
+        // ── N-EXP-002 统一会话日志与撤销中心（M2）──────────────────────
+        // ActionRunner 终态全局入账（与 EffectStateStore 的 object 登记簿同构）；
+        // 读档失败不阻断启动（坏行已在 load 内跳过并计数，诊断中心可查）。
+        sessionLog = SessionLog(file = File(appContext.filesDir, "session/session-log.jsonl"))
+        runCatching { sessionLog.load() }
+            .onFailure {
+                DiagnosticsLog.warn(
+                    DiagnosticsLog.Kind.GENERAL,
+                    subject = "session-log",
+                    message = "会话日志读档失败：${it.message ?: it.javaClass.simpleName}",
+                )
+            }
+        undoCenter = UndoCenter(sessionLog)
+        SessionLogHub.log = sessionLog
+
+        // ── N-SCR-001 签名脚本仓库（M2）：.minisig 验签装饰器复用既有信任锚
+        val scriptIndexSigned = baseTransport.signed("scripts/index.json")
+        scriptRepository = ScriptRepository(scriptIndexSigned, AbyssChannels.SCRIPT_INDEX_JSON)
+
         // ARC-104 §4：宿主自消费通道 —— 宿主身份 = 自身包名 + 发布者指纹常量；
-        // 审计走 DiagnosticsLog（PLUGIN_SESSION 分账，requesterId 为 subject）。
+        // 审计走 DiagnosticsLog（PLUGIN_SESSION 分账，requesterId 为 subject）
+        // + N-EXP-002 统一会话日志（非 EffectState 来源的直挂通道）。
         pluginBroker = PluginBroker(
             resolver = DependencyResolver(hostAppVersion = AppInfo.version),
             grantIssuer = SessionGrantIssuer(),
@@ -184,6 +226,21 @@ object ServiceRegistry {
                     "${ev.outcome} ${ev.capability} ${ev.sessionId}" +
                         (ev.baseVersion?.let { " base=$it" } ?: ""),
                 )
+                runCatching {
+                    sessionLog.append(
+                        sessionLog.newEvent(
+                            actionId = "plugin.session.${ev.capability}",
+                            toolId = "plugins",
+                            outcome = if (ev.outcome.startsWith("DENIED")) {
+                                SessionOutcome.BLOCKED
+                            } else {
+                                SessionOutcome.APPLIED
+                            },
+                            note = "${ev.outcome} ${ev.capability}（${ev.requesterId}）",
+                            actor = SessionActor.USER,
+                        ),
+                    )
+                }
             },
         )
 
@@ -270,6 +327,11 @@ class AbyssApplication : Application() {
             val preferred = ServiceRegistry.settings.launcherIcon
             Thread({ runCatching { gateway.reconcile(preferred) } }, "abyss-icon-reconcile").start()
         }
+
+        // ── N-ACC-001（v0.12）：UsageStats 前台感知传感器 ─────────────────
+        // 代点下线后 N-ICON-001 medium 模式的感知载体（轻量守护线程，无 FGS、
+        // 无开机自启链 —— Android 16 行为变更合规；未授权即优雅停摆）。
+        runCatching { UsageStatsForegroundSensor.start(this) }
 
         // ── ARC-011 FR-008 快照刷新时机（全部不跨会话缓存）────────────
         // ① Shizuku binder 生死 / 授权结果 → 重算快照（监听器首调即同步一次）

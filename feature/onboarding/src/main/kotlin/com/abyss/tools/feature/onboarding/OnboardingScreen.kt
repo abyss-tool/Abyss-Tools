@@ -672,7 +672,8 @@ private enum class TierCapability(
     val boundary: String,
     val action: String,
 ) {
-    ACCESS(Capability.ACCESSIBILITY, "自动化代点、场景化伪装", "Android 15+ 侧载需先允许受限设置，可跳过", "前往无障碍设置"),
+    // N-ACC-001（v0.12）：代点已下线 —— 该档位仅剩兼容期只读残留描述
+    ACCESS(Capability.ACCESSIBILITY, "兼容期前台感知残留", "代点已于 v0.12 下线，可跳过授予", "前往无障碍设置"),
     ADMIN(Capability.DEVICE_ADMIN_ACTIVE, "设备策略能力（ultra 档）", "占用设备管理员槽位，可随时取消", "激活设备管理员"),
     DHIZUKU(Capability.DHIZUKU_ACTIVE, "共享设备所有者身份（ultra 档）", "需提供端已是设备所有者", "打开 Dhizuku 授权"),
     OVERLAY(Capability.OVERLAY, "悬浮球与状态栏覆盖层", "仅影响显示，可随时关闭", "前往悬浮窗设置"),

@@ -4,6 +4,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.library)
         alias(libs.plugins.kotlin.compose)
+    // N-POL-001：abyss-policy-v1 模板契约（kotlinx-serialization 严格解析，
+    // 与 feature:blueprint 的 BlueprintStore 同构用法）
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -44,6 +47,9 @@ dependencies {
     implementation(libs.compose.material.icons.core)
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit)
+    // N-POL-001：VerifiedAction 执行语义需要协程测试（runTest 虚拟时钟）
+    testImplementation(libs.kotlinx.coroutines.test)
 }

@@ -39,6 +39,8 @@ dependencies {
     implementation(project(":feature:interactive")) // N-BG-005：.mpkg 解包器
     implementation(project(":core:update"))
     implementation(project(":core:plugin"))
+    // N-EXP-002：会话分区（统一会话日志 + 撤销中心 UI 消费 core:shell 的 SessionLog/SessionEvent）
+    implementation(project(":core:shell"))
     implementation(project(":plugin-sdk:plugin-api"))
 
     implementation(platform(libs.compose.bom))

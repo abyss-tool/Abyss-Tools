@@ -239,10 +239,12 @@
             </intent-filter>
         </receiver>
 
-        <!-- ARC-011 / FEAT-040（v0.10.2）：无障碍服务 —— 只做前台包名感知 +
-             手势代点两类原语；isAccessibilityTool=false 如实声明（冒称会被
-             设备保护机制拦截），不申请 canRetrieveWindowContent。配置见
-             res/xml/accessibility_service_config.xml。 -->
+        <!-- ARC-011 / FEAT-040（v0.10.2）→ N-ACC-001（v0.12）：无障碍服务 ——
+             兼容期只读残留：仅做前台包名感知快照（不驱动执行体）；手势代点
+             已按 Play 无障碍政策红线整段下线（canPerformGestures 移除、全仓
+             dispatchGesture 归零，verified_action_guard.py V4 守卫）；
+             isAccessibilityTool=false 如实声明，不申请 canRetrieveWindowContent。
+             配置见 res/xml/accessibility_service_config.xml。 -->
         <service
             android:name=".privilege.AbyssAccessibilityService"
             android:exported="false"

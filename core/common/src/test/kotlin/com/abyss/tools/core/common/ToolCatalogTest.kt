@@ -78,7 +78,7 @@ class ToolCatalogTest {
             "device-admin" to emptySet(),
             "media-lab" to emptySet(),
             "qr-craft" to emptySet(),
-            "automation" to setOf(Capability.SHIZUKU_SHELL, Capability.ACCESSIBILITY),
+            "automation" to setOf(Capability.SHIZUKU_SHELL),
             "widget-studio" to emptySet(),
             "dynamic-island" to setOf(Capability.OVERLAY),
             "live-wallpaper" to emptySet(),
@@ -167,5 +167,34 @@ class ToolCatalogTest {
                 tool.title.none { it in "。；——" },
             )
         }
+    }
+
+    // ── N-ACC-001（v0.12）：无障碍代点降级数据契约 ──────────────────────
+
+    @Test
+    fun `代点模式仅存在于两个已降级条目且均标记 deprecated`() {
+        val deprecatedModes = ToolCatalog.tools.flatMap { tool ->
+            tool.access.modes.filter { it.deprecated }.map { tool.id to it.name }
+        }
+        assertEquals(
+            setOf("task-blueprint" to "自动确认", "automation" to "代点"),
+            deprecatedModes.toSet(),
+        )
+    }
+
+    @Test
+    fun `无障碍能力不再作为整页执行门槛（仅残留在已降级模式内）`() {
+        ToolCatalog.tools.forEach { tool ->
+            assertTrue(
+                "access.required 仍含 ACCESSIBILITY（N-ACC-001 违约）: ${tool.id}",
+                Capability.ACCESSIBILITY !in tool.access.required,
+            )
+        }
+        val accActiveModes = ToolCatalog.tools.flatMap { tool ->
+            tool.access.modes
+                .filter { !it.deprecated && Capability.ACCESSIBILITY in it.required }
+                .map { tool.id to it.name }
+        }
+        assertTrue("仍有可用模式依赖无障碍: $accActiveModes", accActiveModes.isEmpty())
     }
 }

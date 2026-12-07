@@ -43,3 +43,25 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/background/MpkgContract.
 feature/interactive/src/main/kotlin/com/abyss/tools/feature/interactive/MpkgExtractor.kt :: class MpkgExtractor :: N-BG-005 .mpkg 本地解包器
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/DynamicBackgroundCard.kt :: fun DynamicBackgroundCard( :: 动态背景设置卡（N-BG-001 FR-009）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/BackgroundGlass.kt :: object AdaptiveGlass :: 玻璃自适应乘性系数（N-BG-002）
+# ── N-ACC-001（v0.12）：无障碍代点下线与 UsageStats 前台感知迁移 ──────────
+app/src/main/kotlin/com/abyss/tools/privilege/UsageStatsForegroundSensor.kt :: object UsageStatsForegroundSensor :: UsageStats 前台感知载体（代点替代）
+app/src/main/kotlin/com/abyss/tools/privilege/AbyssAccessibilityService.kt :: val bound: Boolean :: 无障碍服务兼容期只读残留（tap 已移除）
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolAccess.kt :: val deprecated: Boolean :: ToolMode 降级标记（FEAT-039 → N-ACC-001）
+
+# ── N-EXP-002（v0.12）：统一会话日志与撤销中心 ──────────────────────────
+core/shell/src/main/kotlin/com/abyss/tools/core/shell/SessionLog.kt :: object SessionLogHub :: ActionRunner 终态全局入账挂点
+core/shell/src/main/kotlin/com/abyss/tools/core/shell/SessionLog.kt :: object RollbackRegistry :: 撤销提供方全局注册表
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: const val SESSION = "session" :: 会话分区入口（撤销中心 UI）
+
+# ── N-SCR-001（v0.12）：签名脚本仓库与沙盒预演 ──────────────────────────
+core/update/src/main/kotlin/com/abyss/tools/core/update/ScriptRepository.kt :: class ScriptRepository :: 先验签再解析的脚本仓库客户端
+core/update/src/main/kotlin/com/abyss/tools/core/update/ScriptScanner.kt :: object ScriptScanner :: 六类静态红线扫描器
+feature/scriptlab/src/main/kotlin/com/abyss/tools/feature/scriptlab/ScriptRepoShared.kt :: fun buildPreview( :: 沙盒预演构建器（纯函数，零网关）
+
+# ── N-POL-001（v0.12）：权限策略模板与差异预览 ──────────────────────────
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/PolicyTemplate.kt :: object PolicyVerifiedActions :: 策略操作 VerifiedAction 工厂（读回断言）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/PolicyTemplatesCard.kt :: internal fun PolicyTemplatesCard( :: 策略模板卡（差异预览 + 撤销接线）
+
+# ── 门禁自保（13/14 步）：新脚本接入 local_gate ────────────────────────
+tools/local_gate.sh :: dcl_guard.py :: N-DCL-001 门禁接入 local_gate [13/14]
+tools/local_gate.sh :: policy_contract_test.py :: N-SCR-001/N-POL-001 契约夹具门禁接入 local_gate [14/14]

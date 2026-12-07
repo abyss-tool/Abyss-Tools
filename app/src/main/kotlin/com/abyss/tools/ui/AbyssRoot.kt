@@ -72,6 +72,7 @@ import com.abyss.tools.core.appearance.LocalAppearanceSettings
 import com.abyss.tools.core.appearance.monoEnforced
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.EffectStateStore
+import com.abyss.tools.core.shell.humanMessage
 import com.abyss.tools.feature.background.AnimatedBackgroundLayer
 import com.abyss.tools.feature.background.BackgroundPlaybackState
 import com.abyss.tools.feature.background.BackdropSnapshotBridge
@@ -647,6 +648,11 @@ fun AbyssRoot(
                                 launcherIcons = registry.launcherIconGateway,
                                 onClearPluginCache = { registry.pluginInstaller.clearCache() },
                                 onRestartOnboarding = onReopenOnboarding,
+                                // N-EXP-002：会话分区接线（全局单例 + 撤销中心人话出口）
+                                sessionLog = registry.sessionLog,
+                                onUndoEvent = { eventId ->
+                                    registry.undoCenter.undo(eventId).humanMessage()
+                                },
                                 onBack = { backStack.pop() },
                                 // N-BG-001 §3.2：动态背景族注入（手动 DI，
                                 // feature:settings 不反向依赖 app）。
@@ -721,6 +727,7 @@ fun AbyssRoot(
                                     // 可用」会让整页可进，而页内每个动作仍被 Shizuku 拦住。
                                     val anyModeUsable = gateTool.access.modes
                                         .filterNot { Capability.SHIZUKU_SHELL in it.required }
+                                        .filterNot { it.deprecated }
                                         .any { privilegeSnapshot.allows(it.required) }
                                     ToolScreen(
                                         toolId = screen.toolId,
@@ -846,6 +853,9 @@ fun AbyssRoot(
                                     gateway = registry.shellGateway,
                                     onRequestShizukuPermission = onRequestShizukuPermission,
                                     onOpenShizuku = onOpenShizuku,
+                                    // N-SCR-001 / N-EXP-002：签名脚本仓库 + 会话日志入账
+                                    scriptRepository = registry.scriptRepository,
+                                    sessionLog = registry.sessionLog,
                                     onBack = { backStack.pop() },
                                 )
 

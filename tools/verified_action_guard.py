@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""verified_action_guard.py —— 生效态断言静态门禁（SHL-009，P0）。
+"""verified_action_guard.py —— 生效态断言静态门禁（SHL-009，P0；N-ACC-001 V4）。
 
 《Abyss-Tools 功能实现调研与重写方案》附录 A.5.5 退出判据的落地：
 「local_gate.sh --jvm 能拦住一条故意写成 verify = { true } 的假 action」。
 
-三条规则（全部 fail-closed，坏输入必须被拒，绝无空跑通过）：
+四条规则（全部 fail-closed，坏输入必须被拒，绝无空跑通过）：
 
   V1 VerifiedAction 构造完整性（src/main 的 .kt）
      每处 `VerifiedAction(` 构造必须显式提供 `verify =` 与 `rollback =`
@@ -26,6 +26,14 @@
      含 @Composable 的文件不得直接调用 Shizuku API（`Shizuku.xxx`）——
      AGENTS.md 模块纪律 5：Shizuku AAR 只进网关实现（core/shell 的
      ShizukuShell），UI 层一律经 ShellGateway / ShizukuStatus。
+
+  V4 无障碍滥用红线（N-ACC-001 FR-005，src/main 的 .kt + res/xml）
+     - `dispatchGesture(`：Play 无障碍政策红线 —— 非无障碍用途不得自主
+       发起手势（代点已下线，代码里再出现即 CI 失败）；
+     - `performAction(`：AccessibilityNodeInfo 动作族同禁（读屏/操作
+       窗口内容不属于本应用定位）；
+     - `isAccessibilityTool="true"`（res/xml/*.xml）：如实声明被篡改回
+       true 即拒。判定均在掩码文本上做（注释 / 字符串里的历史描述不算）。
 
 用法：
   python3 tools/verified_action_guard.py             # 全仓扫描
@@ -68,10 +76,16 @@ RE_EMPTY_ONFAILURE = re.compile(
     re.DOTALL,
 )
 
-# ── V3：Composable 内直调 Shizuku ──────────────────────────────────────
+# ── V3：Composable 内直调 Shizuku ─────────────────────────────────────
 
 RE_COMPOSABLE = re.compile(r"@Composable\b")
 RE_SHIZUKU_CALL = re.compile(r"\bShizuku\.\w+")
+
+# ── V4：无障碍滥用红线（N-ACC-001 FR-005）────────────────────────────
+
+RE_DISPATCH_GESTURE = re.compile(r"\bdispatchGesture\s*\(")
+RE_PERFORM_ACTION = re.compile(r"\bperformAction\s*\(")
+RE_IS_A11Y_TOOL_TRUE = re.compile(r"isAccessibilityTool\s*=\s*\"true\"")
 
 
 def strip_comments_and_strings(code: str) -> str:
@@ -325,11 +339,46 @@ def scan_composable_shizuku(root: Path) -> list[str]:
     return violations
 
 
+def scan_accessibility_abuse(root: Path) -> list[str]:
+    """V4：无障碍滥用红线（N-ACC-001 FR-005）。
+
+    - src/main Kotlin：dispatchGesture / performAction 调用点（掩码判定，
+      KDoc 历史说明不算）；
+    - app res/xml：isAccessibilityTool="true"（如实声明被篡改即拒）。
+    """
+    violations: list[str] = []
+    for kt in sorted(root.rglob("*.kt")):
+        rel = kt.relative_to(root).as_posix()
+        if "/src/main/" not in f"/{rel}":
+            continue
+        stripped = strip_comments_and_strings(kt.read_text(encoding="utf-8"))
+        for m in RE_DISPATCH_GESTURE.finditer(stripped):
+            violations.append(
+                f"  · {rel}:{line_no(stripped, m.start())} dispatchGesture 调用点"
+                " —— Play 无障碍政策红线：非无障碍用途不得自主发起手势"
+                "（N-ACC-001 已下线，禁止回潮）"
+            )
+        for m in RE_PERFORM_ACTION.finditer(stripped):
+            violations.append(
+                f"  · {rel}:{line_no(stripped, m.start())} performAction 调用点"
+                " —— AccessibilityNodeInfo 动作族与代点同禁（N-ACC-001 FR-005）"
+            )
+    for xml in sorted((root / "app" / "src" / "main" / "res" / "xml").glob("*.xml")):
+        text = xml.read_text(encoding="utf-8")
+        for m in RE_IS_A11Y_TOOL_TRUE.finditer(text):
+            violations.append(
+                f"  · {xml.relative_to(root).as_posix()} isAccessibilityTool=\"true\""
+                " —— 如实声明被篡改：本服务不是无障碍工具（ARC-011 / N-ACC-001）"
+            )
+    return violations
+
+
 def run_all(root: Path) -> list[str]:
     return (
         scan_verified_actions(root)
         + scan_silent_failures(root)
         + scan_composable_shizuku(root)
+        + scan_accessibility_abuse(root)
     )
 
 
@@ -463,10 +512,64 @@ def self_test() -> int:
         if got != 0:
             failures += 1
             print(f"  ✗ 网关实现直调 Shizuku 应放行：实得 {got} 处违规")
+        # V4：无障碍滥用红线（N-ACC-001 FR-005）—— 掩码判定，KDoc 不算
+        a11y_dir = root / "app/src/main/kotlin/privilege"
+        a11y_dir.mkdir(parents=True)
+        (a11y_dir / "A11y.kt").write_text(
+            "package privilege\n"
+            "/** 历史说明：曾用 dispatchGesture(gesture) —— 文档不算数 */\n"
+            "fun oldTap() { }\n",
+            encoding="utf-8",
+        )
+        got = len(run_all(root))
+        if got != 0:
+            failures += 1
+            print(f"  ✗ KDoc 历史说明应放行：实得 {got} 处违规")
+        (a11y_dir / "BadTap.kt").write_text(
+            "package privilege\n"
+            "fun tap() { service.dispatchGesture(gesture, cb, handler) }\n",
+            encoding="utf-8",
+        )
+        got = len(run_all(root))
+        if got != 1:
+            failures += 1
+            print(f"  ✗ dispatchGesture 调用点必须被拒：实得 {got} 处违规")
+        (a11y_dir / "BadTap.kt").write_text(
+            "package privilege\n"
+            "fun act() { node.performAction(ACTION_CLICK) }\n",
+            encoding="utf-8",
+        )
+        got = len(run_all(root))
+        if got != 1:
+            failures += 1
+            print(f"  ✗ performAction 调用点必须被拒：实得 {got} 处违规")
+        (a11y_dir / "BadTap.kt").unlink()
+        # res/xml：isAccessibilityTool="true" 被拒（false 放行）
+        xml_dir = root / "app/src/main/res/xml"
+        xml_dir.mkdir(parents=True)
+        (xml_dir / "accessibility_service_config.xml").write_text(
+            '<?xml version="1.0"?><accessibility-service '
+            'android:isAccessibilityTool="false"/>\n',
+            encoding="utf-8",
+        )
+        got = len(run_all(root))
+        if got != 0:
+            failures += 1
+            print(f"  ✗ isAccessibilityTool=false 应放行：实得 {got} 处违规")
+        (xml_dir / "accessibility_service_config.xml").write_text(
+            '<?xml version="1.0"?><accessibility-service '
+            'android:isAccessibilityTool="true"/>\n',
+            encoding="utf-8",
+        )
+        got = len(run_all(root))
+        if got != 1:
+            failures += 1
+            print(f"  ✗ isAccessibilityTool=true 必须被拒：实得 {got} 处违规")
+        (xml_dir / "accessibility_service_config.xml").unlink()
     if failures:
         print(f"[verified-action-guard] ✗ 自测 {failures} 例未过", file=sys.stderr)
         return 1
-    print("[verified-action-guard] ✓ 自测 15 例全部通过（坏夹具均被拒）")
+    print("[verified-action-guard] ✓ 自测 20 例全部通过（坏夹具均被拒）")
     return 0
 
 
@@ -485,7 +588,7 @@ def main() -> int:
         for v in violations:
             print(v, file=sys.stderr)
         return 1
-    print("[verified-action-guard] ✓ V1 构造完整性 / V2 静默吞错 / V3 Composable 直调 全部通过")
+    print("[verified-action-guard] ✓ V1 构造完整性 / V2 静默吞错 / V3 Composable 直调 / V4 无障碍红线 全部通过")
     return 0
 
 

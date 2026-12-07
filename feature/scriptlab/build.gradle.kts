@@ -42,6 +42,8 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:shell"))
+    // N-SCR-001：签名脚本仓库（abyss-script-index-v1 解析 / 静态扫描 / 资产落盘）
+    implementation(project(":core:update"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

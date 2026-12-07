@@ -229,8 +229,10 @@ fun ToolScreen(
                 // 受限模式进入：任一**不依赖 Shizuku** 的模式门槛已满足 → 显式进入
                 // 真实页（页面内守卫继续兜底）。v0.11.17 与 AbyssRoot 的
                 // anyModeUsable 同一口径，避免「横幅可点、进去全是停用」。
+                // N-ACC-001：已降级模式（deprecated）不计入可用性裁决。
                 if (onEnterUngated != null && tool.access.modes
                         .filterNot { Capability.SHIZUKU_SHELL in it.required }
+                        .filterNot { it.deprecated }
                         .any { snapshot.allows(it.required) }
                 ) {
                     item {

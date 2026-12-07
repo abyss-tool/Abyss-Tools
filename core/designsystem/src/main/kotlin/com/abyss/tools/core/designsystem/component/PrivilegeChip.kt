@@ -327,7 +327,7 @@ fun CapabilityGuardCard(
     }
 }
 
-/** 多模式卡：逐条列出该工具的模式与当前是否可用（✓ / ✗）。 */
+/** 多模式卡：逐条列出该工具的模式与当前是否可用（✓ / ✗；已降级模式显式标注）。 */
 @Composable
 fun ToolModesCard(
     tool: ToolDef,
@@ -351,17 +351,21 @@ fun ToolModesCard(
             color = colors.primary,
         )
         tool.access.modes.forEach { mode ->
-            val ok = snapshot.allows(mode.required)
+            // N-ACC-001：已降级模式恒不可用（不随授权态变绿），✓/✗ 让位给
+            // 「已降级」徽章 —— 残留路径可见但不伪装成可用。
+            val ok = !mode.deprecated && snapshot.allows(mode.required)
             Row(
                 // mergeDescendants：整行已给出完整 description（同上，防重复朗读）。
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics(mergeDescendants = true) {
-                        contentDescription = "${mode.name}：${if (ok) "可用" else "缺 ${capabilityLabels(mode.required)}"}"
+                        contentDescription = "${mode.name}：" +
+                            if (mode.deprecated) "已降级，${mode.note}"
+                            else if (ok) "可用" else "缺 ${capabilityLabels(mode.required)}"
                     },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Dot(if (ok) ChipTone.OK else ChipTone.NEUTRAL)
+                Dot(if (mode.deprecated) ChipTone.NEUTRAL else if (ok) ChipTone.OK else ChipTone.NEUTRAL)
                 Spacer(Modifier.size(8.dp))
                 Text(
                     text = mode.name,
@@ -371,7 +375,8 @@ fun ToolModesCard(
                     modifier = Modifier.weight(0.42f),
                 )
                 Text(
-                    text = if (ok) mode.note else "缺 ${capabilityLabels(mode.required)}",
+                    text = if (mode.deprecated) "已降级 · ${mode.note}"
+                    else if (ok) mode.note else "缺 ${capabilityLabels(mode.required)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.secondary,
                     modifier = Modifier.weight(0.58f),

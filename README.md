@@ -265,7 +265,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | `pr-guard` | PR diff 红线扫描：R1 死点击族 / R2 渠道 URL 白名单 / R3 SDK 整组 / R4 玻璃 API 归口 / R5 语言目录 / R6 工具链覆盖式回退 |
 | `manifests` | `tools/local_gate.sh --jvm`（与本地同一入口）+ 归档仓漂移审计 |
 
-**`--jvm` 的九步 Python 门禁**：
+**`--jvm` 的十四步 Python 门禁**（v0.12 M2 批次扩至 14 步）：
 
 | # | 脚本 | 守什么 |
 | :-: | --- | --- |
@@ -277,7 +277,12 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 6 | `lang_budget.py` / `validate_shell_templates.py` / `validate_lua.py` | 语言预算 + 目录白名单 + Shell 占位符 + Lua 策略包（N-LANG-001/003/004） |
 | 7 | 门禁自测基线 | 循环所有实现 `--self-test` 的门禁：坏输入必须被拒（区分「规则修好」与「规则失灵」） |
 | 8 | `landmark_check.py` | 地标完整性：已合入的功能入口必须仍在代码里（N-ENG-011，合并静默回退守卫） |
-| 9 | `verified_action_guard.py` | 生效态断言：`VerifiedAction` 必须带 verify / rollback，禁假动作 / 静默吞错 / Composable 直调 Shizuku（SHL-009） |
+| 9 | `verified_action_guard.py` | 生效态断言：`VerifiedAction` 必须带 verify / rollback，禁假动作 / 静默吞错 / Composable 直调 Shizuku（SHL-009）+ 无障碍滥用红线（N-ACC-001 V4） |
+| 10 | `ui_token_lint.py` | 业务页硬编码 token（颜色 / 形状 / 动效一律走主题 token） |
+| 11 | `ui_state_matrix.py` | 四态控件四通道完备性（颜色 / 图标 / 形状 / 文案） |
+| 12 | `ui_contrast_lint.py` | 已适配功能域 Text 显式取色（ARC-013 §7.2） |
+| 13 | `dcl_guard.py` | DexClassLoader/PathClassLoader 构造点五类坏写法红线（N-DCL-001，归口 / 校验 / 内部存储） |
+| 14 | `policy_contract_test.py` | 新契约夹具校验 + 坏输入自测（DC-015 / DC-016，N-SCR-001 / N-POL-001） |
 
 ## 📦 发布与更新通道
 
@@ -316,9 +321,9 @@ tag v* ──→ release.yml ──→ assembleRelease（secrets 注入签名材
 | v0.10.24 | Phase 1b 前半 | 伪终端渲染内核（VT/ANSI 单元格矩阵，N-TERM-001） | ✅ |
 | v0.11.x | 产品级深化 | 系统控制中心性能页签 / 电量伪装电源控制 + STICKY 恢复 / 伪装开机自恢复 / Shizuku exec 选项化 | ✅ |
 | Phase 1b | 终端深化（后半） | 本地 bootstrap + PTY 进程管理（N-TERM-002） | ⬜ |
-| Phase 2 | 任务系统与插件内核 | 任务蓝图调用链（N-BP-001）+ DexClassLoader 插件加载（N-PLG-001） | ⬜ |
+| Phase 2 | 任务系统与插件内核 | 任务蓝图调用链（N-BP-001 ✅ v0.10.22）+ DexClassLoader 插件加载（N-PLG-001 ⬜，前置安全门禁 N-DCL-001 已落地） | 🟡 |
 | Phase 3 | 硬核功能接入 | 沙箱 Hook 层（机型档案消费方）/ Python 完整引擎（N-PY-001） | ⬜ |
-| Phase 4 | 完善与结项 | Web 控制台（N-WEB-001）/ 图标伪装（N-ICON-001）/ 阶段收口与文档归拢 | ⬜ |
+| Phase 4 | 完善与结项 | Web 控制台（N-WEB-001 ⬜）/ 图标伪装（N-ICON-001 ✅ v0.10.23，无障碍依赖已于 v0.12 迁移 UsageStats）/ 阶段收口与文档归拢 | 🟡 |
 
 ## 🤝 参与贡献
 
