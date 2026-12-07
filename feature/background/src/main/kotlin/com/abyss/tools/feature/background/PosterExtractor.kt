@@ -10,6 +10,7 @@ import android.graphics.drawable.Drawable
 import android.media.MediaMetadataRetriever
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.abyss.tools.core.common.background.AssetNormalizer
 import com.abyss.tools.core.common.background.BackgroundAsset
 import com.abyss.tools.core.common.background.BackgroundErrorCode
 import com.abyss.tools.core.common.background.BackgroundQuality
@@ -19,7 +20,10 @@ import kotlin.math.min
 
 /**
  * N-BG-003 FR-001 · poster 抽帧与背景统计（供 POSTER 降级档、采样快照
- * 与通道 B 共用同一产物）。
+ * 与通道 B 共用同一产物）；N-BG-007 FR-008 改造：抽帧分派按归一 mime
+ * （[AssetNormalizer.posterRoute]）—— 旧清单 `MPKG_MEDIA` 资产按 mime
+ * 兜底分流（AC-013 向后兼容：`MPKG_MEDIA + video/mp4` 走视频抽帧，
+ * R-06 修复的核心断言）。
  *
  * - 静态图 = 按画质长边降采样原图；GIF = 首帧；视频 = `OPTION_CLOSEST_SYNC`
  *   首个同步帧（快，壁纸场景足够）；
@@ -47,10 +51,10 @@ object PosterExtractor {
             if (!file.isFile) {
                 throw IllegalStateException(SafBackgroundAssetGateway.errorText(BackgroundErrorCode.E_BG_URI_REVOKED))
             }
-            val bitmap: Bitmap = when (asset.kind) {
-                "VIDEO" -> extractVideoFrame(file, 0L)
-                "ANIMATED_IMAGE" -> extractGifFirstFrame(context, file)
-                else -> decodeDownscaled(file, quality)
+            val bitmap: Bitmap = when (AssetNormalizer.posterRoute(asset.kind, asset.mime)) {
+                AssetNormalizer.PosterRoute.VIDEO_FRAME -> extractVideoFrame(file, 0L)
+                AssetNormalizer.PosterRoute.ANIMATED_FIRST_FRAME -> extractGifFirstFrame(context, file)
+                AssetNormalizer.PosterRoute.STILL -> decodeDownscaled(file, quality)
             } ?: throw IllegalStateException(
                 SafBackgroundAssetGateway.errorText(BackgroundErrorCode.E_BG_DECODE_FAILED),
             )

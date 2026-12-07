@@ -56,16 +56,22 @@ fun BackdropSnapshotBridge(
         return
     }
 
-    // 节流档：快照状态仅按策略频率替换（≤1 / ≤4 次/秒，硬上限 D-4）。
+    // 节流档：首帧订阅（N-BG-007 FR-016 / R-11）—— POSTER_READY 到达立即
+    // 提交一次快照（不再等 1 秒轮询补首帧）；此后按策略频率替换
+    // （≤1 / ≤4 次/秒，硬上限 D-4）。
     var snapshot by remember(asset.id, policy) { mutableStateOf<ImageBitmap?>(state.poster) }
-    LaunchedEffect(asset.id, policy) {
-        val interval = 1000L / policy.maxFps
-        while (isActive) {
+    LaunchedEffect(asset.id, policy, state.phase) {
+        fun captureNow() {
             val current = state.captureSnapshot(quality, policy)
             if (current != null && current != snapshot) {
                 snapshot = current
             }
+        }
+        captureNow()
+        val interval = 1000L / policy.maxFps
+        while (isActive) {
             delay(interval)
+            captureNow()
         }
     }
     val current = snapshot ?: return

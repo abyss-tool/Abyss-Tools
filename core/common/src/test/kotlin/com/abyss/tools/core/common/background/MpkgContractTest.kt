@@ -1,6 +1,7 @@
 package com.abyss.tools.core.common.background
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -105,6 +106,54 @@ class MpkgContractTest {
         val entries = goodEntries() + entry("media/", dir = true)
         val m = MpkgContract.inspect(entries).getOrThrow()
         assertEquals(2, m.mediaEntries.size)
+    }
+
+    // ── N-BG-007 FR-005：子目录 scene / 唯一性 / 归属校验 ─────────────
+
+    @Test
+    fun `子目录 scene_json 识别并按原路径回填`() {
+        val entries = listOf(
+            entry("scenes/scene.json", 256, 128),
+            entry("media/bg.mp4", 1_048_576, 524_288),
+        )
+        val m = MpkgContract.inspect(entries).getOrThrow()
+        assertEquals("scenes/scene.json", m.sceneEntry?.name)
+        assertEquals(1, m.mediaEntries.size)
+    }
+
+    @Test
+    fun `双 scene_json 拒绝 E_BG_MPKG_INVALID`() {
+        val entries = listOf(
+            entry("scene.json"),
+            entry("meta/scene.json"),
+            entry("a.png"),
+        )
+        assertCode(MpkgContract.inspect(entries)) { it == BackgroundErrorCode.E_BG_MPKG_INVALID }
+    }
+
+    @Test
+    fun `isSceneEntryName 精确 basename 且路径安全`() {
+        assertTrue(MpkgContract.isSceneEntryName("scene.json"))
+        assertTrue(MpkgContract.isSceneEntryName("scenes/scene.json"))
+        assertFalse(MpkgContract.isSceneEntryName("scene.json.bak"))
+        assertFalse(MpkgContract.isSceneEntryName("../scene.json"))
+        assertFalse(MpkgContract.isSceneEntryName("/scene.json"))
+        assertFalse(MpkgContract.isSceneEntryName(".hidden/scene.json"))
+    }
+
+    @Test
+    fun `mediaEntryOf 主媒体归属校验`() {
+        val manifest = MpkgContract.inspect(goodEntries()).getOrThrow()
+        val scene = MpkgContract.parseScene(
+            "{\"schema\":\"abyss-scene-v1\",\"mediaFile\":\"media/scene.webm\"}",
+        ).getOrThrow()
+        // 属于白名单媒体条目 → 返回条目。
+        assertEquals("media/scene.webm", MpkgContract.mediaEntryOf(scene, manifest)?.name)
+        // 不在清单内（或非白名单路径）→ null。
+        val stranger = MpkgContract.parseScene(
+            "{\"schema\":\"abyss-scene-v1\",\"mediaFile\":\"media/other.mp4\"}",
+        ).getOrThrow()
+        assertTrue(MpkgContract.mediaEntryOf(stranger, manifest) == null)
     }
 
     @Test

@@ -29,12 +29,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.background.BackgroundErrorCode
+import com.abyss.tools.core.common.background.BackgroundFileSignature
 import com.abyss.tools.core.common.background.BackgroundQuality
 import com.abyss.tools.core.common.background.SamplePolicy
+import com.abyss.tools.core.common.background.toHumanMessage
 import com.abyss.tools.feature.background.BackgroundRepository
 import com.abyss.tools.feature.background.PkgmPackageDecoder
 import com.abyss.tools.feature.background.PosterExtractor
 import com.abyss.tools.feature.background.SafBackgroundAssetGateway
+import com.abyss.tools.feature.background.SourceResolver
 import com.abyss.tools.feature.background.SystemWallpaperGateway
 import com.abyss.tools.feature.interactive.MpkgExtractor
 import android.content.Intent
@@ -44,16 +47,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * N-BG-001 FR-009 · 「动态背景」设置卡（FEAT-044「背景与模糊」卡之后）。
+ * N-BG-001 FR-009 · 「动态背景」设置卡；N-BG-007 改造（S1/S2/S3 闭环）。
  *
- *  - SAF 导入（GIF / MP4 / WEBM / `.mpkg`）+ 生效模式 / 采样策略 / 画质三档；
- *  - 播放列表（间隔循环开关）；GYRO 互动显式开关（默认关）；
+ *  - 导入入口统一全类型通配（FR-001）：「能不能选」交还系统、「能不能用」
+ *    交还应用层内容判定（魔数决策表 fail-closed，R-01）；
+ *  - URI 只读一次（FR-002）：[SourceResolver] → 魔数判定 → 媒体网关 /
+ *    解包链分派（R-03：`isZipStream` 整族误判删除）；
+ *  - 全链路失败 [toHumanMessage] 人话回执（FR-012：UI 无 `E_BG_*` 码）；
+ *  - 开启开关同样写真实闸门快照（FR-010：导入 / 启用同口径）；
+ *  - 采样策略 / 画质三档 / 播放列表 / GYRO 显式开关（默认关）；
  *  - 通道 B「设为系统壁纸」（显式二次确认，只写静帧）；
- *  - 两条能力边界声明（FR-021）：「玻璃取低频帧」「手机端不运行桌面
- *    互动脚本」—— 不冒充实时折射或对等互动；
+ *  - 三条能力边界声明（FR-018 / N-BG-001 FR-021）：「玻璃取低频帧」
+ *    「玻璃取底栏区域画面」「手机端不运行桌面互动脚本」—— 不冒充实时
+ *    折射或对等互动；
  *  - N-BG-006 FR-009：「浏览包内容」入口（PKGM 真实容器只读浏览器，
- *    独立 SAF 选择器；与 N-BG-005 ZIP 导入链互不触碰）；
- *  - 全部动作 Snackbar 人话回执（FEAT-005 FR-001 / UI-001 文案预算）。
+ *    独立 SAF 选择器；与 N-BG-005 ZIP 导入链互不触碰）。
  */
 @Composable
 fun DynamicBackgroundCard(
@@ -66,7 +74,9 @@ fun DynamicBackgroundCard(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val spec = repo.spec
-    val activeAsset = if (spec.enabled) spec.assets.firstOrNull { it.id == spec.activeId } else null
+    // N-BG-007：资产解析不再乘 enabled —— 关闭后仍可定位 activeId 再开启
+    // （旧实现关闭即失焦，开关「打开」分支不可达）。
+    val activeAsset = spec.assets.firstOrNull { it.id == spec.activeId }
     var importBusy by remember { mutableStateOf(false) }
     var confirmWallpaper by remember { mutableStateOf(false) }
     var confirmDisable by remember { mutableStateOf(false) }
@@ -88,7 +98,7 @@ fun DynamicBackgroundCard(
             return@rememberLauncherForActivityResult
         }
         // 持久化授权 best-effort（Photo Picker 等来源无此语义，失败不阻塞；
-        // 渲染不依赖授权存活 —— 字节已复制到私有目录）。
+        // N-BG-007 FR-002：渲染不依赖授权存活 —— 字节已在私有临时区）。
         runCatching {
             context.contentResolver.takePersistableUriPermission(
                 uri,
@@ -97,7 +107,9 @@ fun DynamicBackgroundCard(
         }
         scope.launch {
             importBusy = true
-            val outcome = withContext(Dispatchers.IO) { importAsset(context, repo, mpkg, uri) }
+            val outcome = withContext(Dispatchers.IO) {
+                importAsset(context, repo, mpkg, uri, settings.monoTheme)
+            }
             importBusy = false
             outcome.fold(
                 onSuccess = { kind ->
@@ -105,7 +117,7 @@ fun DynamicBackgroundCard(
                     if (settings.bgEnabled) settings.bgEnabled = false
                     onFeedback(importSuccessText(kind))
                 },
-                onFailure = { onFeedback(it.message ?: "导入失败") },
+                onFailure = { onFeedback(it.toHumanMessage()) },
             )
         }
     }
@@ -121,7 +133,7 @@ fun DynamicBackgroundCard(
             importBusy = false
             opened.fold(
                 onSuccess = { browserPackage = it },
-                onFailure = { onFeedback(it.message ?: "壁纸包打不开") },
+                onFailure = { onFeedback(it.toHumanMessage()) },
             )
         }
     }
@@ -144,7 +156,7 @@ fun DynamicBackgroundCard(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = if (activeAsset != null) "已启用" else "未启用",
+                    text = if (spec.enabled && activeAsset != null) "已启用" else "未启用",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -152,19 +164,43 @@ fun DynamicBackgroundCard(
             Switch(
                 checked = spec.enabled,
                 onCheckedChange = { checked ->
-                    if (checked && activeAsset != null) {
-                        repo.enable(activeAsset.id, gate = true)
-                            .onFailure { onFeedback(it.message ?: "开启失败") }
-                    } else if (!checked) {
-                        confirmDisable = true
+                    val asset = activeAsset
+                    when {
+                        checked && asset != null -> {
+                            // N-BG-007 FR-010：开启同样写真实闸门快照（R-14：
+                            // 不沿用清单旧值；LIVE ⇔ 闸门全 true）。
+                            scope.launch {
+                                importBusy = true
+                                val gate = withContext(Dispatchers.IO) {
+                                    SafBackgroundAssetGateway.importGate(
+                                        context,
+                                        settings.monoTheme,
+                                        asset.mime.takeIf { it.startsWith("video/") },
+                                    )
+                                }
+                                val outcome = withContext(Dispatchers.IO) {
+                                    SafBackgroundAssetGateway.register(repo, asset, gate)
+                                }
+                                importBusy = false
+                                outcome.onFailure { onFeedback(it.toHumanMessage()) }
+                            }
+                        }
+                        checked -> onFeedback("先导入一张壁纸")
+                        else -> confirmDisable = true
                     }
                 },
             )
         }
 
-        // 能力边界声明（FR-021，两条；不冒充实时折射 / 对等互动）。
+        // 能力边界声明（N-BG-001 FR-021 两条 + N-BG-007 FR-018 一条；
+        // 不冒充实时折射 / 对等互动；R1 采样面收敛后玻璃取底栏区域画面）。
         Text(
             text = "玻璃取低频帧",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = "玻璃取底栏区域画面",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -183,7 +219,10 @@ fun DynamicBackgroundCard(
                 OutlinedButton(
                     onClick = {
                         importBusy = true
-                        importMedia.launch(arrayOf("image/gif", "video/mp4", "video/webm", "application/zip", "application/octet-stream"))
+                        // N-BG-007 FR-001：`*/*` —— 系统只负责选文件，
+                        // 应用层负责内容判定（OEM Provider 的 image/* /
+                        // octet-stream 声明不再拦掉合法文件，R-01）。
+                        importMedia.launch(arrayOf("*/*"))
                     },
                     enabled = !importBusy,
                 ) {
@@ -197,7 +236,7 @@ fun DynamicBackgroundCard(
             OutlinedButton(
                 onClick = {
                     importBusy = true
-                    importMedia.launch(arrayOf("image/gif", "video/mp4", "video/webm", "application/zip", "application/octet-stream"))
+                    importMedia.launch(arrayOf("*/*"))
                 },
                 enabled = !importBusy,
             ) {
@@ -242,7 +281,7 @@ fun DynamicBackgroundCard(
                         }
                         outcome.fold(
                             onSuccess = { onFeedback("系统壁纸已更新") },
-                            onFailure = { onFeedback(it.message ?: "系统壁纸未写入") },
+                            onFailure = { onFeedback(it.toHumanMessage()) },
                         )
                     }
                 }) { Text("确认写入") }
@@ -263,7 +302,7 @@ fun DynamicBackgroundCard(
                 TextButton(onClick = {
                     confirmDisable = false
                     repo.disable()
-                        .onFailure { onFeedback(it.message ?: "关闭失败") }
+                        .onFailure { onFeedback(it.toHumanMessage()) }
                 }) { Text("关闭") }
             },
             dismissButton = {
@@ -293,7 +332,7 @@ private fun QualityRow(
             AssistChip(
                 onClick = {
                     repo.update { it.copy(render = it.render.copy(quality = q.name)) }
-                        .onFailure { onFeedback(it.message ?: "画质切换失败") }
+                        .onFailure { onFeedback(it.toHumanMessage()) }
                 },
                 label = {
                     Text(
@@ -340,7 +379,7 @@ private fun SamplePolicyRow(
                             )
                         }
                         current.copy(samplePolicy = policy.name)
-                    }.onFailure { onFeedback(it.message ?: "采样切换失败") }
+                    }.onFailure { onFeedback(it.toHumanMessage()) }
                 },
                 label = { Text(label) },
             )
@@ -372,7 +411,7 @@ private fun PlaylistRow(
             checked = spec.playlist.enabled,
             onCheckedChange = { checked ->
                 repo.update { it.copy(playlist = it.playlist.copy(enabled = checked)) }
-                    .onFailure { onFeedback(it.message ?: "播放列表切换失败") }
+                    .onFailure { onFeedback(it.toHumanMessage()) }
             },
         )
     }
@@ -412,7 +451,7 @@ private fun GyroRow(
                                 ).sorted(),
                         ),
                     )
-                }.onFailure { onFeedback(it.message ?: "互动切换失败") }
+                }.onFailure { onFeedback(it.toHumanMessage()) }
             },
         )
     }
@@ -420,38 +459,67 @@ private fun GyroRow(
 
 // ── IO 动作 ─────────────────────────────────────────────────────────
 
-/** SAF 导入统一入口：`.mpkg`（zip 魔数 / 扩展名）走解包链，其余走媒体网关。 */
+/**
+ * SAF 导入统一入口（N-BG-007 §5）：URI 读一次 → 魔数判定 → 媒体 /
+ * 壁纸包分派（R-03：`isZipStream` 整族误判删除；D-2：`.mpkg` 判定 =
+ * ZIP 结构 + 包内唯一路径安全 scene.json）。
+ */
 private fun importAsset(
     context: android.content.Context,
     repo: BackgroundRepository,
     mpkg: MpkgExtractor,
     uri: Uri,
+    mono: Boolean,
 ): Result<String> {
     return runCatching {
-        val isMpkg = uri.lastPathSegment?.endsWith(".mpkg", ignoreCase = true) == true ||
-            isZipStream(context, uri)
-        if (isMpkg) {
-            val unpacked = mpkg.extract(context, uri).getOrElse { throw it }
-            mpkg.register(unpacked, gate = true).getOrElse { throw it }
-            return@runCatching "MPKG"
+        // ① URI 只读一次（FR-002）：字节先进私有临时区，后续不再回读 URI。
+        val snapshot = SourceResolver.resolve(context, uri, repo).getOrElse { throw it }
+        try {
+            // ② 内容魔数判定（FR-003/004：魔数 > 扩展名 > 声明 MIME；
+            //    zip 场景探测只枚举条目名，不解压）。
+            val zipHead = snapshot.head.size >= 4 &&
+                snapshot.head[0] == 'P'.code.toByte() && snapshot.head[1] == 'K'.code.toByte()
+            val signature = BackgroundFileSignature.sniff(
+                head = snapshot.head,
+                displayName = snapshot.displayName,
+                declaredMime = snapshot.declaredMime,
+                zipHasScene = zipHead && SourceResolver.zipHasScene(snapshot.file),
+            )
+            when (signature.kind) {
+                BackgroundFileSignature.SourceKind.MPKG -> {
+                    val unpacked = mpkg.extract(snapshot).getOrElse { throw it }
+                    val gate = SafBackgroundAssetGateway.importGate(
+                        context,
+                        mono,
+                        unpacked.media.mime.takeIf { it.startsWith("video/") },
+                    )
+                    mpkg.register(unpacked, gate).getOrElse { throw it }
+                    "MPKG"
+                }
+                BackgroundFileSignature.SourceKind.MEDIA -> {
+                    val asset = SafBackgroundAssetGateway.import(snapshot, signature, repo)
+                        .getOrElse { throw it }
+                    val gate = SafBackgroundAssetGateway.importGate(
+                        context,
+                        mono,
+                        asset.mime.takeIf { it.startsWith("video/") },
+                    )
+                    SafBackgroundAssetGateway.register(repo, asset, gate).getOrElse { throw it }
+                    asset.kind
+                }
+                BackgroundFileSignature.SourceKind.REJECTED ->
+                    throw IllegalStateException(
+                        signature.reason
+                            ?: SafBackgroundAssetGateway.errorText(
+                                BackgroundErrorCode.E_BG_UNSUPPORTED_MIME,
+                            ),
+                    )
+            }
+        } finally {
+            // 临时区清场（媒体成功路径已原子改名 / 去重即弃；解包链读完即弃）。
+            runCatching { snapshot.file.delete() }
         }
-        val asset = SafBackgroundAssetGateway.import(context, uri, repo)
-            .getOrElse { throw it }
-        SafBackgroundAssetGateway.register(repo, asset, gate = true)
-            .getOrElse { throw it }
-        asset.kind
     }
-}
-
-/** zip 魔数探测（PK\x03\x04；不按扩展名猜 MIME 的同款纪律）。 */
-private fun isZipStream(context: android.content.Context, uri: Uri): Boolean {
-    return runCatching {
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            val head = ByteArray(4)
-            input.read(head) == 4 && head[0] == 'P'.code.toByte() &&
-                head[1] == 'K'.code.toByte()
-        } ?: false
-    }.getOrDefault(false)
 }
 
 private fun importSuccessText(kind: String): String = when (kind) {

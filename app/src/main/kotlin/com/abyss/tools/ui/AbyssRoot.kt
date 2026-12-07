@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -561,12 +562,21 @@ fun AbyssRoot(
                 // 采样源 Box 第一个子节点：按 SamplePolicy ≤1/≤4 次/秒把
                 // 低频快照画进采样层（重录仅由采样档驱动）；动态背景关闭时
                 // 零内容 —— 既有静态 AppearanceBackdrop 链路原样接管。
+                //
+                // N-BG-007 FR-017（R1，R-10 修复）：采样面收敛到**底栏采样
+                // 区**（宽满 / 高 = 底栏 + 24dp）—— 旧全屏不透明快照把采样
+                // 源 Box 之下 1mm 的可见播放面整层盖住，用户只能看到 ≤1fps
+                // 低频快照；收敛后其余区域透出下层全速播放面，底栏玻璃仍
+                // 录到背景快照（AC-008）；重录仍由 SamplePolicy 驱动不变。
                 BackdropSnapshotBridge(
                     asset = if (resolvedBackground.active) effectiveAsset else null,
                     policy = resolvedBackground.samplePolicy,
                     quality = resolvedBackground.quality,
                     state = playbackState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(AbyssBottomBarHeight + 24.dp)
+                        .align(Alignment.BottomCenter),
                 )
                 // ARC-013 §5.5：自定义背景层 —— 必须是采样源 Box 的第一个子
                 // 节点（底栏 backdrop 才能采到背景，玻璃 / 模糊联动不丢层）；

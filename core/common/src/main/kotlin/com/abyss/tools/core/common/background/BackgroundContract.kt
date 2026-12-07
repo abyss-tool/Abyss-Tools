@@ -180,12 +180,29 @@ object BackgroundContract {
         if (p.format != "MPKG" && p.format != "NONE") {
             throw ContractException(BackgroundErrorCode.E_BG_UNKNOWN_ENUM)
         }
-        if (p.sceneFile != null && !validateFileRef(p.sceneFile)) {
+        // N-BG-007 R-17：sceneFile 走 scene.json 专属口径 —— EXT_WHITELIST
+        // 只含媒体扩展名（json 不在内），沿用媒体口径会把每次合法 `.mpkg`
+        // 登记整单拒成 E_BG_PATH_TRAVERSAL（登记链断裂点，§3 RCA）。
+        if (p.sceneFile != null && !validateSceneFileRef(p.sceneFile)) {
             throw ContractException(BackgroundErrorCode.E_BG_PATH_TRAVERSAL)
         }
         if (p.entryCount > 64 || p.unpackedBytes > 64L * 1024 * 1024 || p.maxRatio > 64) {
             throw ContractException(BackgroundErrorCode.E_BG_MPKG_BOMB)
         }
+    }
+
+    /** sceneFile 专属：`backgrounds/` 前缀 + 安全路径 + 文件名恒为 scene.json。 */
+    private fun validateSceneFileRef(ref: String): Boolean {
+        if (ref.isEmpty() || ref.startsWith("/") || ref.startsWith("\\") ||
+            ref.contains("..") || ref.contains('\\')
+        ) {
+            return false
+        }
+        val segments = ref.split('/')
+        if (segments.size < 2 || segments.first() != "backgrounds") {
+            return false
+        }
+        return segments.last() == MpkgContract.SCENE_FILE
     }
 
     /** 64 位小写十六进制（FR-003）。 */
