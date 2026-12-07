@@ -114,6 +114,8 @@ fun DynamicBackgroundCard(
                     text = "动态背景",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = if (activeAsset != null) "已启用" else "未启用",
@@ -237,6 +239,8 @@ private fun QualityRow(
         Text(
             text = "画质",
             style = MaterialTheme.typography.bodyMedium,
+            // N-UI-002 FR-003：行标签显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.align(Alignment.CenterVertically),
         )
         BackgroundQuality.entries.forEach { q ->
@@ -269,6 +273,8 @@ private fun SamplePolicyRow(
         Text(
             text = "玻璃采样",
             style = MaterialTheme.typography.bodyMedium,
+            // N-UI-002 FR-003：行标签显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.align(Alignment.CenterVertically),
         )
         listOf(
@@ -307,6 +313,8 @@ private fun PlaylistRow(
             Text(
                 text = "播放列表",
                 style = MaterialTheme.typography.bodyMedium,
+                // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = "多张壁纸按间隔轮换",
@@ -335,6 +343,8 @@ private fun GyroRow(
             Text(
                 text = "倾斜视差",
                 style = MaterialTheme.typography.bodyMedium,
+                // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = "陀螺仪驱动背景偏移",

@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -1810,7 +1809,7 @@ private fun PermissionItemRow(perm: PluginPermission, highlightTransmission: Boo
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MaterialTheme.shapes.small)
             .background(
                 if (highlightTransmission && perm.dataTransmitted)
                     MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
@@ -1895,7 +1894,7 @@ internal fun PermissionReviewDialog(
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f))
                             .padding(10.dp),
                     ) {
@@ -1921,7 +1920,7 @@ internal fun PermissionReviewDialog(
                     Box(
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.4f))
                             .padding(10.dp),
                     ) {

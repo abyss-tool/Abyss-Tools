@@ -31,8 +31,16 @@ ROOT = Path(__file__).resolve().parent.parent
 WHITELIST = ROOT / "tools" / "ui_contrast_whitelist.txt"
 WHITELIST_TAG = "ARC-013"
 
-# 扫描面：ARC-013 已全量适配的功能域（扩面前先适配、后扩面，不一刀切全仓）
-SCAN_ROOTS = ("feature/plugins/src/main",)
+# 扫描面：ARC-013 已全量适配的功能域（扩面前先适配、后扩面，不一刀切全仓）。
+# N-UI-002 PR-2（D-02 批次 1/4）：+ 门面五页（dashboard / navhub / plugins /
+# settings / onboarding —— 58 处 Text 缺口已补齐，plugins 域 N-UI-001 零回退）。
+SCAN_ROOTS = (
+    "feature/plugins/src/main",
+    "feature/dashboard/src/main",
+    "feature/navhub/src/main",
+    "feature/settings/src/main",
+    "feature/onboarding/src/main",
+)
 
 # 词边界：拦 `Text(`，放 `MyText(` / `.Text(`（限定调用）；注释与字符串先剔除
 TEXT_CALL = re.compile(r"(?<![\w.])Text\s*\(")
@@ -42,6 +50,14 @@ COLOR_ARG = re.compile(r"\b(?:color|contentColor)\s*=")
 # 组件托管容器：组件向 content lambda 提供 LocalContentColor（含限定名形态，
 # 如 androidx.compose.material3.FilterChip）。词边界保证 IconButton( 不匹配
 # Button 规则、MyButton( 不被误豁免。
+#
+# N-UI-002 PR-2（FR-003 / D-02）追加三类「向 label/content 提供 LocalContentColor
+# 的 M3 调用面」——与 Button 族同构（组件自带状态化取色，强行显式 color =
+# 会冻结焦点 / 选中态配色，违反「保持 Material 3 风格」硬约束 1）：
+#   TextField / OutlinedTextField —— label / placeholder / trailingIcon 由
+#     字段按焦点态供给颜色；
+#   SegmentedButton —— label / content 按选中态供给颜色；
+#   AssistChip / InputChip —— label 由 chip 的 labelColor 供给。
 MANAGED_CALLS = (
     "Button",
     "TextButton",
@@ -53,6 +69,11 @@ MANAGED_CALLS = (
     "DropdownMenuItem",
     "ListItem",
     "Snackbar",
+    "TextField",
+    "OutlinedTextField",
+    "SegmentedButton",
+    "AssistChip",
+    "InputChip",
 )
 _MANAGED_ALT = "|".join(re.escape(name) for name in MANAGED_CALLS)
 MANAGED_CALL = re.compile(
@@ -274,6 +295,20 @@ def self_test() -> int:
         ok = False
     else:
         print("  [✓] 托管容器嵌套 Box 的 Text 放行（嵌套域判定生效）")
+
+    # N-UI-002 PR-2：字段 / 分段按钮 / 辅助 chip 三类托管面 —— M3 状态化
+    # 取色不得被显式 color = 冻结，也不许被本门禁误报。
+    for managed_sample in (
+        'OutlinedTextField(value = v, onValueChange = {}, label = { Text("包名") })',
+        'TextField(value = v, onValueChange = {}, label = { Text("包名") })',
+        'SegmentedButton(selected = true, onClick = {}, label = { Text("冷白") })',
+        'AssistChip(onClick = {}, label = { Text("高清") })',
+    ):
+        if scan_source(managed_sample):
+            print(f"  [✗] M3 托管面被误报：{managed_sample[:48]!r}")
+            ok = False
+        else:
+            print(f"  [✓] M3 托管面放行：{managed_sample[:48]!r}")
 
     # 白名单 fail-closed：缺关联编号的行必须被拒
     import tempfile

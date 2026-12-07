@@ -75,6 +75,8 @@ fun NavHubScreen(
                 text = "功能",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.size(8.dp))
         }
@@ -188,6 +190,8 @@ fun ToolScreen(
                             text = tool.title,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
+                            // N-UI-002 FR-003：工具卡标题显式取色（onSurface）
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(Modifier.size(8.dp))
                         StatusChip(text = tool.status.label, tone = tool.status.tone())
@@ -287,6 +291,8 @@ internal fun DetailHeader(title: String, onBack: () -> Unit) {
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -363,6 +369,8 @@ private fun BuiltInFeatureCard() {
             text = "主壳内置 · 无需安装插件",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -380,6 +388,8 @@ private fun ReadyPlaceholderCard() {
             text = "壳内可用",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
