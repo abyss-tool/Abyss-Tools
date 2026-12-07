@@ -525,6 +525,14 @@ fun SysControlScreen(
                             onAppSelected = { selectedApp = it },
                         )
                     }
+                    // N-POL-001：权限策略模板（差异预览 + 读回断言 + 撤销接线，
+                    // 代点下线后的场景化替代路径）
+                    item {
+                        PolicyTemplatesCard(
+                            gateway = gateway,
+                            authorized = (shizukuStatus as? ShizukuStatus.Running)?.authorized == true,
+                        )
+                    }
                 }
 
                 SysTab.PRIVACY -> {

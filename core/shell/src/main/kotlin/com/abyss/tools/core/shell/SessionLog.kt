@@ -16,8 +16,8 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * 分层（对齐 EffectStateStore / DiagnosticsLog 先例）：
  *  - 本文件纯 JVM 零 Android 依赖（AGENTS.md 模块纪律），JUnit 可单测；
- *  - [SessionRecorder] 是全局终态出口（[ActionRunner] 每次裁决就地上报），
- *    app 壳在 ServiceRegistry.init 桥接到 [SessionLog.recordOutcome]；
+ *  - [SessionLogHub] 是全局挂点（[ActionRunner] 每次裁决就地上报），
+ *    app 壳在 ServiceRegistry.init 把唯一实例挂上去；
  *  - 持久化 = 应用私有目录 `session/session-log.jsonl`（JSONL 追加写，
  *    坏行跳过不整档丢弃 —— AC-003；filesDir 本身即 0700 应用私有，文件
  *    权限最小化由此承担，FR-005 的加密存储仍按原计划留给 N-EXP-005）；
@@ -64,19 +64,48 @@ data class SessionEvent(
 )
 
 /**
- * 全局终态出口（N-EXP-002 FR-002）：[ActionRunner] 每次裁决就地上报，
- * app 层把 bridge 指向 [SessionLog.recordOutcome] —— 既有 / 未来的全部
- * ActionRunner 实例（伪装四件套、策略模板、撤销链）零改动自动入账，
- * 与 EffectStateStore 的 object 先例同构。
+ * 全局会话日志挂点（N-EXP-002 FR-002）：app 壳 init 时把 [log] 指向唯一
+ * 实例 —— 既有 / 未来的全部 [ActionRunner]（伪装四件套、策略模板、撤销
+ * 链）零改动自动入账；feature 层经 [declare] / [RollbackRegistry] 挂
+ * 富元数据与撤销提供方（与 EffectStateStore 的 object 先例同构）。
+ * log = null = 单测 / 纯内核场景（上报丢弃）。
  */
-object SessionRecorder {
+object SessionLogHub {
     @Volatile
-    var bridge: ((actionId: String, state: EffectState<*>) -> Unit)? = null
+    var log: SessionLog? = null
 
-    /** ActionRunner 终态上报入口（无 bridge = 单测 / 纯内核场景，丢弃）。 */
-    fun record(actionId: String, state: EffectState<*>) {
-        bridge?.invoke(actionId, state)
+    /** ActionRunner 终态上报入口。 */
+    fun recordOutcome(actionId: String, state: EffectState<*>) {
+        log?.recordOutcome(actionId, state)
     }
+
+    /** 执行方预声明（富元数据随终态一次性消费）。 */
+    fun declare(actionId: String, declaration: SessionDeclaration) {
+        log?.declare(actionId, declaration)
+    }
+}
+
+/**
+ * 撤销提供方注册表（进程内全局，N-EXP-002 FR-003 / N-POL-001 撤销接线）：
+ * 执行方在动作下发前注册 rollbackRef → 逆动作工厂；[UndoCenter] 消费即
+ * 取出（一次性）。跨模块（feature:syspower → app 的 UndoCenter）经全局
+ * 注册表解耦 —— 与 SessionLogHub 同构。
+ */
+object RollbackRegistry {
+    private val providers = ConcurrentHashMap<String, UndoCenter.RollbackProvider>()
+
+    fun register(rollbackRef: String, provider: UndoCenter.RollbackProvider) {
+        require(rollbackRef.isNotBlank()) { "rollbackRef 不能为空" }
+        providers[rollbackRef] = provider
+    }
+
+    fun isRegistered(rollbackRef: String): Boolean = providers.containsKey(rollbackRef)
+
+    /** 取出并移除（一次性消费 —— 撤销后引用即失效）。 */
+    internal fun take(rollbackRef: String): UndoCenter.RollbackProvider? = providers.remove(rollbackRef)
+
+    /** 单测隔离用（生产代码禁用）。 */
+    fun resetForTest() = providers.clear()
 }
 
 /** 执行方对即将运行的动作预声明富元数据（撤销位 / 归属域 / 发起方）。 */
@@ -330,7 +359,7 @@ class SessionLog(
  * （绝不「假装已撤销」）；rollbackRef 缺失 / 无注册（重启后失效）→
  * [UndoOutcome.Refused]（撤销按钮置灰的原因即此）；撤销动作本身再次走
  * ActionRunner（apply → verify 读回 → rollback），终态经
- * [SessionRecorder] 自动入账（actor=UNDO，见 [SessionLog.declare]）。
+ * [SessionLogHub] 自动入账（actor=UNDO，见 [SessionLog.declare]）。
  */
 class UndoCenter(
     private val log: SessionLog,
@@ -338,19 +367,16 @@ class UndoCenter(
 ) {
     /** 回滚动作工厂：返回一条完整的 VerifiedAction（自带 verify / rollback）。 */
     fun interface RollbackProvider {
-        suspend fun inverse(): VerifiedAction<Unit>
+        suspend fun inverse(): VerifiedAction<*>
     }
 
-    private val providers = ConcurrentHashMap<String, RollbackProvider>()
-
-    /** 注册 / 覆盖一个回滚引用（执行方在动作成功后注册）。 */
+    /** 注册 / 覆盖一个回滚引用（[RollbackRegistry] 全局表的便捷入口）。 */
     fun register(rollbackRef: String, provider: RollbackProvider) {
-        require(rollbackRef.isNotBlank()) { "rollbackRef 不能为空" }
-        providers[rollbackRef] = provider
+        RollbackRegistry.register(rollbackRef, provider)
     }
 
     /** 注册表是否仍持有该引用（UI 撤销按钮可用性判据之一）。 */
-    fun isRegistered(rollbackRef: String): Boolean = providers.containsKey(rollbackRef)
+    fun isRegistered(rollbackRef: String): Boolean = RollbackRegistry.isRegistered(rollbackRef)
 
     suspend fun undo(eventId: String): UndoOutcome {
         val event = log.events().firstOrNull { it.id == eventId }
@@ -358,10 +384,15 @@ class UndoCenter(
         if (!event.reversible) return UndoOutcome.Refused("该动作不可撤销")
         val rollbackRef = event.rollbackRef
             ?: return UndoOutcome.Refused("该事件未携带撤销引用")
-        val provider = providers.remove(rollbackRef)
+        val provider = RollbackRegistry.take(rollbackRef)
             ?: return UndoOutcome.Refused("撤销引用已过期（应用重启后失效），请用页面内恢复入口")
         val action = runCatching { provider.inverse() }
-            .getOrElse { return UndoOutcome.Failed("回滚动作构造失败：${it.message ?: it.javaClass.simpleName}") }
+            .getOrElse {
+                return UndoOutcome.Failed(
+                    event,
+                    "回滚动作构造失败：${it.message ?: it.javaClass.simpleName}",
+                )
+            }
         // 撤销链入账：actor=UNDO，撤销动作不可再撤销（防乒乓）
         log.declare(
             action.id,

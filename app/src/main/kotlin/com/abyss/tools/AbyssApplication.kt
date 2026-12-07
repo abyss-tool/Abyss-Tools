@@ -22,7 +22,7 @@ import com.abyss.tools.core.plugin.SessionGrantIssuer
 import com.abyss.tools.core.shell.SessionActor
 import com.abyss.tools.core.shell.SessionLog
 import com.abyss.tools.core.shell.SessionOutcome
-import com.abyss.tools.core.shell.SessionRecorder
+import com.abyss.tools.core.shell.SessionLogHub
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ShizukuShellGateway
@@ -50,6 +50,7 @@ import com.abyss.tools.install.PublisherSignatures
 import com.abyss.tools.plugin.api.PluginContract
 import com.abyss.tools.privilege.AndroidPrivilegeProbe
 import com.abyss.tools.privilege.PrivilegeRepository
+import com.abyss.tools.privilege.UsageStatsForegroundSensor
 import java.io.File
 
 /**
@@ -114,7 +115,7 @@ object ServiceRegistry {
 
     /**
      * N-EXP-002（v0.12）：统一会话日志（filesDir/session/session-log.jsonl，
-     * JSONL 只增不改；ActionRunner 终态经 [SessionRecorder] 全局入账）。
+     * JSONL 只增不改；ActionRunner 终态经 [SessionLogHub] 全局入账）。
      */
     lateinit var sessionLog: SessionLog
 
@@ -189,7 +190,7 @@ object ServiceRegistry {
                 )
             }
         undoCenter = UndoCenter(sessionLog)
-        SessionRecorder.bridge = { actionId, state -> sessionLog.recordOutcome(actionId, state) }
+        SessionLogHub.log = sessionLog
 
         // ── N-SCR-001 签名脚本仓库（M2）：.minisig 验签装饰器复用既有信任锚
         val scriptIndexSigned = baseTransport.signed("scripts/index.json")

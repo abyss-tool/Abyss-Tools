@@ -156,10 +156,9 @@ class SessionLogTest {
     // ── ActionRunner 终态自动入账（FR-002）──────────────────────────
 
     @Test
-    fun `ActionRunner 终态经 SessionRecorder 自动入账且 declare 一次性消费`() = runTest {
+    fun `ActionRunner 终态经 SessionLogHub 自动入账且 declare 一次性消费`() = runTest {
         val log = SessionLog(file = null)
-        var bridged = 0
-        SessionRecorder.bridge = { _, _ -> bridged++ }
+        SessionLogHub.log = log
         try {
             val action = VerifiedAction(
                 id = "syspower.policy.grant",
@@ -168,8 +167,8 @@ class SessionLogTest {
                 verify = { "granted" },
                 rollback = {},
             )
-            log.declare(
-                "syspower.policy.grant",
+            SessionLogHub.declare(
+                action.id,
                 SessionDeclaration(
                     toolId = "syspower",
                     reversible = true,
@@ -179,43 +178,23 @@ class SessionLogTest {
             val state = ActionRunner(verifyDelaysMs = listOf(1L)).run(action)
 
             assertTrue(state is EffectState.Applied<*>)
-            assertEquals(1, bridged)
-        } finally {
-            SessionRecorder.bridge = null
-        }
-
-        // bridge 指向 log：富元数据（reversible/rollbackRef）随终态入账
-        SessionRecorder.bridge = { actionId, state -> log.recordOutcome(actionId, state) }
-        try {
-            val action2 = VerifiedAction(
-                id = "syspower.policy.revoke",
-                scope = scope(),
-                apply = {},
-                verify = { "revoked" },
-                rollback = {},
-            )
-            log.declare(
-                "syspower.policy.revoke",
-                SessionDeclaration(toolId = "syspower", reversible = true, rollbackRef = "rb-2"),
-            )
-            ActionRunner(verifyDelaysMs = listOf(1L)).run(action2)
-
             val events = log.events()
             assertEquals(1, events.size)
             val ev = events.single()
-            assertEquals("syspower.policy.revoke", ev.actionId)
+            assertEquals("syspower.policy.grant", ev.actionId)
+            assertEquals("syspower", ev.toolId)
             assertEquals(SessionOutcome.APPLIED, ev.outcome)
             assertTrue(ev.reversible)
-            assertEquals("rb-2", ev.rollbackRef)
+            assertEquals("rb-1", ev.rollbackRef)
         } finally {
-            SessionRecorder.bridge = null
+            SessionLogHub.log = null
         }
     }
 
     @Test
     fun `未 declare 的动作按 actionId 前缀推导 toolId 且不可撤销`() = runTest {
         val log = SessionLog(file = null)
-        SessionRecorder.bridge = { actionId, state -> log.recordOutcome(actionId, state) }
+        SessionLogHub.log = log
         try {
             val action = VerifiedAction(
                 id = "disguise.battery-spoof",
@@ -233,7 +212,7 @@ class SessionLogTest {
             assertNull(ev.rollbackRef)
             assertTrue(ev.note.contains("命令下发失败"))
         } finally {
-            SessionRecorder.bridge = null
+            SessionLogHub.log = null
         }
     }
 
@@ -241,9 +220,10 @@ class SessionLogTest {
 
     @Test
     fun `撤销走 verify 读回断言且撤销事件 actor=UNDO`() = runTest {
+        RollbackRegistry.resetForTest()
         val log = SessionLog(file = null)
         val undoCenter = UndoCenter(log = log, runner = ActionRunner(verifyDelaysMs = listOf(1L)))
-        SessionRecorder.bridge = { actionId, state -> log.recordOutcome(actionId, state) }
+        SessionLogHub.log = log
         try {
             // ① 正向动作（可撤销，注册逆动作）
             var current = "granted"
@@ -265,7 +245,7 @@ class SessionLogTest {
                     id = "undo.rb-grant",
                     scope = scope(),
                     apply = { current = "default" },
-                    verify = { current },
+                    verify = { if (current == "default") Unit else null },
                     rollback = { current = "granted" },
                 )
             }
@@ -281,12 +261,14 @@ class SessionLogTest {
             assertEquals(SessionActor.UNDO, undoEvent.actor)
             assertFalse(undoEvent.reversible)
         } finally {
-            SessionRecorder.bridge = null
+            SessionLogHub.log = null
+            RollbackRegistry.resetForTest()
         }
     }
 
     @Test
     fun `回滚读回不一致撤销失败且不假装已撤销`() = runTest {
+        RollbackRegistry.resetForTest()
         val log = SessionLog(file = null)
         val undoCenter = UndoCenter(log = log, runner = ActionRunner(verifyDelaysMs = listOf(1L)))
         var current = "granted"
@@ -297,7 +279,7 @@ class SessionLogTest {
                 id = "undo.rb-x",
                 scope = scope(),
                 apply = { current = "default" },
-                verify = { "stuck-granted" }, // 读回不一致 → Reverted → Failed
+                verify = { null }, // 读回不一致（读不到）→ Reverted → Failed
                 rollback = { current = "granted" },
             )
         }
@@ -309,6 +291,7 @@ class SessionLogTest {
 
     @Test
     fun `不可撤销事件与过期引用均拒绝且给出原因（AC-004）`() = runTest {
+        RollbackRegistry.resetForTest()
         val log = SessionLog(file = null)
         val undoCenter = UndoCenter(log = log, runner = ActionRunner(verifyDelaysMs = listOf(1L)))
 

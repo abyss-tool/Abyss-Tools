@@ -2,6 +2,7 @@ package com.abyss.tools.core.update
 
 import com.abyss.tools.core.common.SemVer
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

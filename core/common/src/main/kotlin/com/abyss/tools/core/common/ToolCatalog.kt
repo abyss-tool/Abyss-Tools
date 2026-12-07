@@ -147,8 +147,12 @@ object ToolCatalog {
     private val NONE: Set<Capability> = emptySet()
     private val DO: Set<Capability> = setOf(DHZ, DAD)
 
-    private fun mode(name: String, required: Set<Capability>, note: String) =
-        ToolMode(name = name, required = required, note = note)
+    private fun mode(
+        name: String,
+        required: Set<Capability>,
+        note: String,
+        deprecated: Boolean = false,
+    ) = ToolMode(name = name, required = required, note = note, deprecated = deprecated)
 
     /** 只读 / 预览零权限 + 执行需 Shizuku 的标准双模式。 */
     private fun shizukuDual(readonly: String, exec: String, vararg extra: ToolMode): List<ToolMode> =
