@@ -21,6 +21,14 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // U4 收口（M3E 改版 §10.3）：EffectBadge 四态语义 golden（Robolectric）
+    // —— Compose ui-test 需要 Android 资源可见（限定符 / 主题解析）。
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 kotlin {
@@ -44,4 +52,13 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.core)
     implementation(libs.compose.material.icons.extended)
+
+    // U4 收口（M3E 改版 §10.3）：四态语义 golden —— Robolectric（MIT）为
+    // 测试源集专用依赖，不进运行时类路径（ARC-006「无新增外部依赖」指
+    // 运行时；测试基建在方案 §10.3 明文授权）。
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.compose.ui.test.manifest)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.junit)
 }
