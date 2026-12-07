@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.InfoRow
@@ -1042,7 +1043,9 @@ private fun OutputCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                // U2（M3E 改版 §5）：脚本执行短等待 → shape-morphing
+                // LoadingIndicator（reduced motion 自动降级静态确定态）
+                AbyssLoadingIndicator(modifier = Modifier.size(16.dp))
                 Text(
                     text = "执行中（单命令网关暂不支持中断，超时 30s 自动返回）…",
                     style = MaterialTheme.typography.bodySmall,
@@ -1217,7 +1220,8 @@ private fun ScriptRepoCard(
             }
             OutlinedButton(enabled = !busy, onClick = onRefresh) {
                 if (busy && state is UiState.Loading) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    // U2（M3E 改版 §5）：索引拉取短等待 → LoadingIndicator
+                    AbyssLoadingIndicator(modifier = Modifier.size(16.dp))
                     Spacer(Modifier.size(6.dp))
                 }
                 Text("刷新仓库")

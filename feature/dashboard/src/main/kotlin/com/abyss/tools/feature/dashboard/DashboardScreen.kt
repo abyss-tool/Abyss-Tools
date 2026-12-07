@@ -50,6 +50,7 @@ import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.common.UiState
+import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.badgeIcon
@@ -503,9 +504,8 @@ private fun UpdateCard(
                     modifier = Modifier.weight(1f),
                 )
                 when (updateUi) {
-                    is UpdateUi.Checking -> CircularProgressIndicator(
+                    is UpdateUi.Checking -> AbyssLoadingIndicator(
                         modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
                     )
 
                     is UpdateUi.UpToDate -> LabeledStatusChip("已是最新", ChipTone.OK)

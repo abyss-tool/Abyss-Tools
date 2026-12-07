@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.abyss.tools.core.common.UiState
+import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
@@ -686,11 +687,12 @@ private fun JobRow(
                     modifier = Modifier.width(140.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LinearProgressIndicator(
+                    // U2（M3E 改版 §5）：转码作业长任务 → 波浪进度
+                    AbyssWavyProgress(
                         progress = { job.progress },
                         modifier = Modifier
                             .weight(1f)
-                            .height(2.dp),
+                            .height(4.dp),
                     )
                     Spacer(Modifier.size(6.dp))
                     TextButton(
