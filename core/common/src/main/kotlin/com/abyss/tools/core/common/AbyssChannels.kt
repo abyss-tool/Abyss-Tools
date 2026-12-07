@@ -47,6 +47,17 @@ object AbyssChannels {
     const val SCRIPT_INDEX_JSON: String =
         "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/scripts/index.json"
 
+    /**
+     * 镜像目录清单（N-UPD-004 / ADR-016 方案 A）：`mirrors.json` +
+     * 同名 `.minisig`（detached 签名，先验签再解析）。**只用于排序 /
+     * 上下线 / region 标签，不下发新下载域**（新域必须 PR 修改
+     * [MirrorCatalog] + `FetchHostPolicy` 白名单并修订 ADR-016）。
+     * 验签失败 / TTL 过期 / 引用未登记镜像 → 回退内置目录（fail-closed
+     * 于「通路」而非「资产」，不阻断更新）。
+     */
+    const val MIRRORS_JSON: String =
+        "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/mirrors.json"
+
     /** GitHub 仓库页跳转（About 链接用）。 */
     fun repoUrl(repo: String): String = "https://github.com/$repo"
 

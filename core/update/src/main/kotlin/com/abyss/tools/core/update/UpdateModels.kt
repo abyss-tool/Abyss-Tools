@@ -18,6 +18,13 @@ data class DownloadInfo(
     val url: String,
     val sizeBytes: Long = 0,
     val sha256: String? = null,
+    /**
+     * N-UPD-004（FR-009 可选字段）：分片大小（与 [chunkSha256s] 成对出现，
+     * 缺省 = 通道未声明分片 → 客户端单连接）。受清单 detached 签名保护。
+     */
+    val chunkSize: Long? = null,
+    /** 分片逐段 SHA-256（与 [chunkSize] 成对；空 = 未声明）。 */
+    val chunkSha256s: List<String> = emptyList(),
 )
 
 @Serializable
@@ -39,6 +46,8 @@ data class PatchInfo(
      */
     val baseSha256: String? = null,
     val targetSha256: String? = null,
+    /** N-UPD-004：差分压缩工艺（信息性字段；xdelta3-lzma = 客户端解码器支持的 LZMA 二级压缩）。 */
+    val compression: String? = null,
 )
 
 @Serializable
@@ -64,6 +73,12 @@ data class PatchesManifest(
     val generatedAt: String? = null,
     val latestTag: String? = null,
     val patches: List<PatchInfo> = emptyList(),
+    /**
+     * N-UPD-004（R8）：聚合直达窗口 —— `fromTag → latestTag` 单跳差分
+     * （跨 N 版升级只发生 1 次下载/合成/安装，FR-012）；条目与 [patches]
+     * 同构，toTag 必须等于 latestTag（门禁镜像 validate_patch_channel.py）。
+     */
+    val aggregates: List<PatchInfo> = emptyList(),
 )
 
 object UpdateParsers {

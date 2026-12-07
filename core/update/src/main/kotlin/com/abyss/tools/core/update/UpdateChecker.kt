@@ -44,6 +44,10 @@ class UpdateChecker(
     private val versionJsonUrl: String,
     private val patchesJsonUrl: String? = null,
     private val signedTransport: SignedHttpTransport? = null,
+    /** N-UPD-004：快速链开关 provider（缺省全关 = 旧链行为，FR-016）。 */
+    private val fastFlags: () -> UpdateFastFlags = { UpdateFastFlags.LEGACY },
+    /** N-UPD-004：清单事件出口（MANIFEST_BATCH_FETCHED 等；缺省空操作）。 */
+    private val onEvent: (UpdateEvent) -> Unit = {},
 ) {
 
     /** 便捷构造：验签模式（M1 默认），传输层通过 [SignedHttpTransport] 内部 delegate 复用。 */
@@ -63,7 +67,27 @@ class UpdateChecker(
         currentTag: String = current.toTag(),
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         try {
-            val raw = fetchManifest(versionJsonUrl)
+            // N-UPD-004（R2）：batch 开启时 version + patches 一轮并发拉取
+            // （单份内部仍「先验签原始字节再解析」；任一失败整批 fail-closed）。
+            // 预拉取的 patches 清单同时供聚合直达与 BFS 复用，不再第二轮请求。
+            var preloadedPatches: PatchesManifest? = null
+            val raw: String = if (fastFlags().batch && signedTransport != null && patchesJsonUrl != null) {
+                val started = System.currentTimeMillis()
+                val batch = signedTransport.getSignedBatch(listOf(versionJsonUrl, patchesJsonUrl))
+                preloadedPatches = runCatching {
+                    UpdateParsers.parsePatchesManifest(batch.getValue(patchesJsonUrl))
+                }.getOrNull()
+                onEvent(
+                    UpdateEvent(
+                        phase = UpdateEvent.Phase.MANIFEST_BATCH_FETCHED,
+                        latencyMs = System.currentTimeMillis() - started,
+                        extra = mapOf("manifests" to "2"),
+                    ),
+                )
+                batch.getValue(versionJsonUrl)
+            } else {
+                fetchManifest(versionJsonUrl)
+            }
             val manifest = UpdateParsers.parseVersionManifest(raw)
             val latest = manifest.version
                 ?: return@withContext UpdateCheckResult.Failed(
@@ -77,8 +101,28 @@ class UpdateChecker(
                 // 跨 N 个版本的升级永远吃不到补丁。现在补上 patches.json
                 // 链式解析:从当前 tag 沿 fromTag→toTag 走到 latestTag 即
                 // 可用补丁（返回链的第一跳,装完下一轮检查继续吃下一跳）。
+                //
+                // N-UPD-004（R8，§5.8 决策优先级）：
+                //   ① version.json.patch 直达（fromTag == current，旧链既有）
+                //   ② aggregates[] 聚合直达（fromTag == current ∧ toTag ==
+                //      latest ∧ base/target 摘要齐全 —— delta 开关门控）
+                //   ③ BFS 多跳链（返回第一跳，旧链既有）
+                //   ④ 其余 → 整包；跨 N 版升级不再 N 次安装（FR-012）。
                 val direct = manifest.patch?.takeIf { it.fromTag == currentTag }
-                val patch = direct ?: resolvePatchChain(currentTag, latest.toTag())
+                // N-UPD-004（②）：聚合直达 —— delta 开启时才消费（关闭 = 旧链
+                // 只认直达 + BFS，FR-016）；缺 base/target 摘要的条目跳过（§5.8）。
+                val aggregate = if (fastFlags().delta) {
+                    val patchesManifest = preloadedPatches ?: fetchPatches()
+                    patchesManifest?.aggregates?.firstOrNull {
+                        it.fromTag == currentTag &&
+                            it.toTag == latest.toTag() &&
+                            !it.baseSha256.isNullOrBlank() &&
+                            !it.targetSha256.isNullOrBlank()
+                    }
+                } else {
+                    null
+                }
+                val patch = direct ?: aggregate ?: resolvePatchChain(currentTag, latest.toTag(), preloadedPatches)
                 val applicable = patch != null
                 UpdateCheckResult.Available(
                     manifest = manifest,
@@ -116,8 +160,12 @@ class UpdateChecker(
      * 边继续探索。防环：访问集上限 64；patches.json 缺失 / 解析失败 /
      * 链不可达 → null（诚实回退整包，绝不猜测）。toTag 空白条目跳过。
      */
-    private suspend fun resolvePatchChain(currentTag: String, latestTag: String): PatchInfo? {
-        val manifest = fetchPatches() ?: return null
+    private suspend fun resolvePatchChain(
+        currentTag: String,
+        latestTag: String,
+        preloaded: PatchesManifest? = null,
+    ): PatchInfo? {
+        val manifest = preloaded ?: fetchPatches() ?: return null
         if (manifest.patches.isEmpty()) return null
         if (currentTag == latestTag) return null // 调用侧已保证 latest > current，防御性兜底
         val byFrom = manifest.patches

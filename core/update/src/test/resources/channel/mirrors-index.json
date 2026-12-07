@@ -1,0 +1,30 @@
+{
+  "schema": "abyss-mirror-index-v1",
+  "generatedAt": "2026-12-07T00:00:00Z",
+  "ttlSeconds": 86400,
+  "mirrors": [
+    {
+      "id": "direct",
+      "region": "global",
+      "priority": 10,
+      "strategy": "DIRECT"
+    },
+    {
+      "id": "ghfast",
+      "region": "cn",
+      "priority": 40,
+      "strategy": "PREFIX",
+      "prefix": "https://ghfast.top/"
+    },
+    {
+      "id": "raw-gitmirror",
+      "region": "global",
+      "priority": 60,
+      "strategy": "HOST_SWAP",
+      "swapHost": "raw.gitmirror.com",
+      "appliesTo": [
+        "RAW"
+      ]
+    }
+  ]
+}

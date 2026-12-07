@@ -30,6 +30,11 @@ class UpdateManager(
      *  null = 不消费补丁链（旧行为）。装配处注入 AbyssChannels.PATCHES_JSON
      *  后,跨版本补丁链回放即可用。 */
     private val patchesJsonUrl: String? = null,
+    /** N-UPD-004：快速链开关 provider（缺省全关 = 旧链，FR-016）。 */
+    private val fastFlags: () -> UpdateFastFlags = { UpdateFastFlags.LEGACY },
+    /** N-UPD-004：链路事件出口（PATCH_SYNTHESIZED / VERIFY_COMPLETED 等，
+     *  落 DiagnosticsLog 供诊断导出；缺省空操作）。 */
+    private val onEvent: (UpdateEvent) -> Unit = {},
 ) {
     // versionSigned 非空 → version.json 走 .minisig detached 验签（fail-closed）；
     // 为空 → 保持旧行为（过渡兼容期）。
@@ -38,6 +43,8 @@ class UpdateManager(
         versionJsonUrl = versionJsonUrl,
         signedTransport = versionSigned,
         patchesJsonUrl = patchesJsonUrl,
+        fastFlags = fastFlags,
+        onEvent = onEvent,
     )
     private val applier: PatchApplier = ZipPatchApplier()
 
@@ -98,7 +105,7 @@ class UpdateManager(
                 throw IOException("补丁 SHA-256 校验失败 —— 已丢弃下载（fail-closed）")
             }
             val output = File(cacheDir, "synthesized-${patch.toTag ?: "next"}.apk")
-            VcdiffPatchApplier().apply(
+            val synthesized = VcdiffPatchApplier().apply(
                 baseApk = baseApk,
                 expectedBaseSha256 = patch.baseSha256!!,
                 patch = patchFile,
@@ -106,6 +113,19 @@ class UpdateManager(
                 expectedTargetSize = targetSizeBytes,
                 output = output,
             )
+            // N-UPD-004（R1）：合成事件（patchRatio = 差分体积 / 目标体积）
+            onEvent(
+                UpdateEvent(
+                    phase = UpdateEvent.Phase.PATCH_SYNTHESIZED,
+                    bytesDownloaded = synthesized.length(),
+                    extra = mapOf(
+                        "patchRatio" to if (targetSizeBytes > 0) {
+                            "%.3f".format(patch.sizeBytes.toDouble() / targetSizeBytes)
+                        } else "n/a",
+                    ),
+                ),
+            )
+            synthesized
         }
     }
 
@@ -129,12 +149,69 @@ class UpdateManager(
             if (dest.exists() && verify(dest, info.sha256)) {
                 return@runCatching dest
             }
-            transport.download(info.url, dest, onProgress)
-            if (!verify(dest, info.sha256)) {
+            // N-UPD-004（R5）：断点内容身份预检 —— meta.assetSha256 与本次清单
+            // 期望摘要不符 → 断点已失效，清理 .part / .meta 后重下（RESUME_STALE）
+            val staleMeta = ResumeMetaStore.read(dest)
+            if (staleMeta?.assetSha256 != null && info.sha256 != null &&
+                !staleMeta.assetSha256.equals(info.sha256, ignoreCase = true)
+            ) {
+                runCatching { ResumePlanner.partFileOf(dest).delete() }
+                ResumeMetaStore.clear(dest)
+                onEvent(
+                    UpdateEvent(
+                        phase = UpdateEvent.Phase.DOWNLOAD_RESTARTED,
+                        extra = mapOf("fallbackReason" to "断点资产摘要与本次清单不符（断点文件已失效）"),
+                    ),
+                )
+            }
+            // N-UPD-004（R6）：条件式分片 —— chunk 开关 ∧ 清单声明分片（chunkSize/
+            // chunkSha256s 受验签保护）∧ 体积 ≥ 8 MiB；ChunkedDownloader 内部
+            // 64 KiB 探测片实测吞吐（快 → 单连接，慢 → 2/4/8 段并发）。
+            val flags = fastFlags()
+            val chunked = flags.chunk &&
+                info.sizeBytes >= FastDownloadPlanner.MIN_CHUNK_SIZE_BYTES &&
+                info.chunkSize != null && info.chunkSize > 0
+            // N-UPD-004（FR-011）：流式摘要 —— 单连接路径用 downloadWithDigest
+            // 在写盘循环内顺带算 SHA-256（实现方无此能力时返回 null → 兜底
+            // Digests.sha256 全盘读，行为与旧链一致）。
+            val streamingDigest: String?
+            if (chunked) {
+                ChunkedDownloader(transport).download(
+                    url = info.url,
+                    dest = dest,
+                    sizeBytes = info.sizeBytes,
+                    chunkSize = info.chunkSize ?: FastDownloadPlanner.DEFAULT_CHUNK_SIZE,
+                    chunkSha256s = info.chunkSha256s,
+                    onProgress = onProgress,
+                )
+                streamingDigest = null
+            } else {
+                streamingDigest = transport.downloadWithDigest(info.url, dest, onProgress)
+            }
+            // 校验：流式摘要命中 → 字符串比对（verify_ms 接近常数，FR-011）；
+            // 否则全盘读（旧链语义）。两条路径都不降低强度。
+            val verifyStarted = System.currentTimeMillis()
+            val ok = if (streamingDigest != null && info.sha256 != null) {
+                streamingDigest.equals(info.sha256.trim(), ignoreCase = true)
+            } else {
+                verify(dest, info.sha256)
+            }
+            onEvent(
+                UpdateEvent(
+                    phase = UpdateEvent.Phase.VERIFY_COMPLETED,
+                    latencyMs = System.currentTimeMillis() - verifyStarted,
+                    extra = mapOf("matched" to ok.toString()),
+                ),
+            )
+            if (!ok) {
                 runCatching { dest.delete() }
                 runCatching { ResumePlanner.partFileOf(dest).delete() }
+                runCatching { ResumeMetaStore.clear(dest) }
                 throw IOException("SHA-256 校验失败 —— 已丢弃下载缓存（fail-closed）")
             }
+            // 校验通过 → 回写内容身份（assetSha256；下次同文件断点据此判定失效）
+            val freshMeta = ResumeMetaStore.read(dest) ?: ResumeMeta()
+            ResumeMetaStore.write(dest, freshMeta.copy(assetSha256 = info.sha256 ?: freshMeta.assetSha256))
             dest
         }
     }

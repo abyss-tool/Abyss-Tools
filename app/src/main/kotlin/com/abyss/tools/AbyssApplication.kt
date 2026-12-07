@@ -29,11 +29,14 @@ import com.abyss.tools.core.shell.ShizukuShellGateway
 import com.abyss.tools.core.shell.UndoCenter
 import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.HttpTransport
+import com.abyss.tools.core.update.MirrorHealthStore
 import com.abyss.tools.core.update.MirrorRouter
 import com.abyss.tools.core.update.MirroredTransport
 import com.abyss.tools.core.update.OkHttpTransport
 import com.abyss.tools.core.update.ScriptRepository
 import com.abyss.tools.core.update.SignedHttpTransport
+import com.abyss.tools.core.update.UpdateEvent
+import com.abyss.tools.core.update.UpdateFastFlags
 import com.abyss.tools.core.update.UpdateManager
 import com.abyss.tools.core.update.signed
 import com.abyss.tools.feature.appmgr.AppInfoProvider
@@ -163,6 +166,18 @@ object ServiceRegistry {
         // 索引 / APK 与补丁下载全链路按「用户偏好 / 延迟实测」择优镜像，
         // 单镜像失败自动回退下一镜像（国内网络下载可用性的一揽子修复）。
         mirrorRouter.preferenceProvider = { settings.downloadMirror }
+        // ── N-UPD-004（v0.12）：镜像健康分 + 竞速开关 + 地域粗判 ──────────
+        // 健康分本地持久化（filesDir，零外传，SEC-009）；race 关闭时路由行为
+        // 与旧链完全一致（FR-016）。地域粗判只用 Locale（不取定位权限）。
+        val mirrorHealthStore = MirrorHealthStore(
+            File(appContext.filesDir, "update/mirror-health.json"),
+        )
+        runCatching { mirrorHealthStore.load() }
+        mirrorRouter.healthStore = mirrorHealthStore
+        mirrorRouter.raceEnabled = { settings.fastRace }
+        mirrorRouter.localRegion = {
+            java.util.Locale.getDefault().country.ifBlank { null }?.lowercase()
+        }
         val baseTransport: HttpTransport = MirroredTransport(OkHttpTransport(), mirrorRouter)
 
         // ── N-SEC-001 清单 detached 签名验签装饰器（M1 默认开启，fail-closed） ──
@@ -279,7 +294,34 @@ object ServiceRegistry {
             // 跨版本补丁链回放自此可用（通道暂无资产时诚实回退整包）
             patchesJsonUrl = AbyssChannels.PATCHES_JSON,
             apkGateway = apkGateway,
+            // ── N-UPD-004（v0.12）：五闸门（默认全关 = 旧链，FR-016）+ 链路
+            // 事件落 DiagnosticsLog（诊断导出口径，零外传）
+            fastFlags = {
+                UpdateFastFlags(
+                    batch = settings.fastBatch,
+                    race = settings.fastRace,
+                    chunk = settings.fastChunk,
+                    delta = settings.fastDelta,
+                    prefetch = settings.fastPrefetch,
+                )
+            },
+            onEvent = { ev ->
+                DiagnosticsLog.info(
+                    DiagnosticsLog.Kind.UPDATE_DOWNLOAD,
+                    "update",
+                    ev.toJson(),
+                )
+            },
         )
+        // N-UPD-004（P4）：预热条件快照（WiFi / 电量由设置页在触发点刷新注入）
+        com.abyss.tools.core.update.PrefetchScheduler.currentConditions = {
+            com.abyss.tools.core.update.PrefetchScheduler.Conditions(
+                enabled = settings.fastPrefetch,
+                wifi = false,
+                batteryPct = 0,
+                lowPower = true,
+            )
+        }
     }
 
     /** 本机已装插件版本账本（PluginBroker.getInternalSession 的 installed 入参）。 */
