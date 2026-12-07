@@ -243,6 +243,8 @@ internal fun SysControlHeader(onBack: () -> Unit) {
             text = "系统控制中心",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
     }
@@ -282,6 +284,8 @@ internal fun InlineErrorChip(message: String?) {
         Text(
             text = message,
             style = MaterialTheme.typography.bodySmall,
+            // N-UI-002 FR-003：提示条正文显式取色（onErrorContainer）
+            color = MaterialTheme.colorScheme.onErrorContainer,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         )
     }
@@ -368,6 +372,8 @@ internal fun AuthorizationPanel(
                     text = "授权总管",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "敏感 AppOps 与运行时权限直改 · 先选应用",
@@ -428,7 +434,12 @@ internal fun AppRow(app: InstalledAppInfo, onClick: () -> Unit) {
         AppLeadingIcon(packageName = app.packageName, label = app.label)
         Spacer(Modifier.size(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(text = app.label, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.bodyMedium,
+                // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
+            )
             Text(
                 text = app.packageName,
                 style = MaterialTheme.typography.bodySmall,
@@ -576,6 +587,8 @@ internal fun AppAuthorizationSheet(
                 text = app.label,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = app.packageName,
@@ -587,6 +600,8 @@ internal fun AppAuthorizationSheet(
                 text = "敏感操作（AppOps）",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = "allow = 显式放行，ignore = 显式拒绝，" +
@@ -616,6 +631,8 @@ internal fun AppAuthorizationSheet(
                 text = "危险运行时权限（pm grant / revoke）",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = "只列 manifest 声明的危险权限（授予 / 回收即写即生效）",

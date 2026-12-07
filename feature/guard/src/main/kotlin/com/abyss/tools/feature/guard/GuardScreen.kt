@@ -274,6 +274,8 @@ fun GuardScreen(
                 Text(
                     text = "连击次数：${settings.triggerClicks} 下",
                     style = MaterialTheme.typography.bodyMedium,
+                    // N-UI-002 FR-003：参数行显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Slider(
                     value = settings.triggerClicks.toFloat(),
@@ -284,6 +286,8 @@ fun GuardScreen(
                 Text(
                     text = "识别时间窗：${settings.triggerWindowMs} 毫秒",
                     style = MaterialTheme.typography.bodyMedium,
+                    // N-UI-002 FR-003：参数行显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Slider(
                     value = settings.triggerWindowMs.toFloat(),
@@ -319,6 +323,8 @@ fun GuardScreen(
                     text = "触发后默认动作",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -359,6 +365,8 @@ fun GuardScreen(
                     text = "自保护档位",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -534,6 +542,8 @@ private fun FindingCard(
                     text = finding.packageName,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = finding.signals.joinToString(" · ") { it.label },
@@ -584,6 +594,8 @@ private fun DeepFindingCard(
                     text = finding.packageName,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "SHA-256 ${finding.sha256.take(12)}… · ${formatBytes(finding.apkSizeBytes)}",

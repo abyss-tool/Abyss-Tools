@@ -76,6 +76,8 @@ internal fun AppManagerHeader(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
@@ -157,6 +159,8 @@ internal fun AppFilterChip(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
+            // N-UI-002 FR-003：自绘按钮文字显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         )
     }

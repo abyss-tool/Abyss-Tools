@@ -381,6 +381,8 @@ private fun TerminalHeader(
             text = "内置终端",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         StatusChip(text = shizukuChipText(shizukuStatus), tone = shizukuChipTone(shizukuStatus))
@@ -423,6 +425,8 @@ private fun CapabilityBanner() {
             text = "能力边界",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(4.dp))
         Text(
@@ -525,6 +529,9 @@ private fun ConsoleLineText(line: ConsoleLine, fontSize: TextUnit) {
     if (line.spans.isNotEmpty()) {
         Text(
             text = vtAnnotatedString(line),
+            // N-UI-002 FR-003：SGR 分段基色显式取色（onSurface ——
+            // spans 段落色覆盖基色，未着色段落回落 onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
             fontStyle = baseFontStyle(line.kind),
             style = baseStyle,
             modifier = Modifier.fillMaxWidth(),
@@ -758,6 +765,8 @@ private fun HistorySheet(
                 text = "命令历史",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：弹层标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = "最近 ${commands.size} 条 · 点击回填（不自动执行）· 尾部 × 删除单条",
