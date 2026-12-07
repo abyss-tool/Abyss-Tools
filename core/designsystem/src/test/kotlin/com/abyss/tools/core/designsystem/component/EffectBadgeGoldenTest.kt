@@ -2,6 +2,7 @@ package com.abyss.tools.core.designsystem.component
 
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
