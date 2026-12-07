@@ -214,6 +214,8 @@ fun BatterySpoofScreen(
                             text = "伪装等级",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
+                            // N-UI-002 FR-003：标题显式取色（onSurface）
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
@@ -246,6 +248,8 @@ fun BatterySpoofScreen(
                         text = "伪装状态",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.size(10.dp))
                     BatteryStatus.entries.chunked(2).forEach { rowItems ->
@@ -268,6 +272,8 @@ fun BatterySpoofScreen(
                             Text(
                                 text = "同时强制拔掉电源",
                                 style = MaterialTheme.typography.bodyMedium,
+                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text = "压掉充电图标 / 动画，等级显示才干净",
@@ -285,6 +291,8 @@ fun BatterySpoofScreen(
                                 Text(
                                     text = "伪装 AC 充电源",
                                     style = MaterialTheme.typography.bodyMedium,
+                                    // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                             Switch(checked = ac, onCheckedChange = { ac = it })
@@ -294,6 +302,8 @@ fun BatterySpoofScreen(
                                 Text(
                                     text = "伪装 USB 充电源",
                                     style = MaterialTheme.typography.bodyMedium,
+                                    // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                             }
                             Switch(checked = usb, onCheckedChange = { usb = it })
@@ -305,6 +315,8 @@ fun BatterySpoofScreen(
                             Text(
                                 text = "持续保持（防 ROM 回写）",
                                 style = MaterialTheme.typography.bodyMedium,
+                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             // UI-001：守护服务说明段删除 —— 标题即语义
                         }
@@ -316,6 +328,8 @@ fun BatterySpoofScreen(
                             Text(
                                 text = "重启后自动恢复",
                                 style = MaterialTheme.typography.bodyMedium,
+                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text = "开机后等 Shizuku 就绪再重申伪装值（最多重试 3 次）",

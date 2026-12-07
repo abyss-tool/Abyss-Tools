@@ -520,6 +520,8 @@ private fun BackupHeader(title: String, onBack: () -> Unit) {
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -573,6 +575,8 @@ private fun HonestIntroCard() {
         Text(
             text = "内置级备份：APK 资料库 / 配置与插件清单包 / 恢复",
             style = MaterialTheme.typography.bodyMedium,
+            // N-UI-002 FR-003：边界说明显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         // UI-001：插件级边界说明段删除（能力边界走 FEAT-018 规格）
     }
@@ -607,6 +611,8 @@ private fun StatCard(value: Int?, label: String, modifier: Modifier = Modifier) 
             text = value?.toString() ?: "…",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
+            // N-UI-002 FR-003：统计大字显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
             text = label,
@@ -812,6 +818,8 @@ private fun ExportResultCard(
             text = "导出结果（Download/$BACKUP_DIR_NAME）",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(6.dp))
         exported.forEach { apk ->
@@ -823,6 +831,8 @@ private fun ExportResultCard(
                     Text(
                         text = apk.displayName,
                         style = MaterialTheme.typography.bodySmall,
+                        // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -878,6 +888,8 @@ private fun ConfigBackupCard(
                         text = zip.displayName,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：行卡标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -974,6 +986,8 @@ private fun RestorePreviewCard(
             text = "校验通过 —— 备份包预览",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(4.dp))
         InfoRow(label = "来源版本", value = preview.manifest.appVersion)
@@ -1039,6 +1053,8 @@ private fun RestoreReportCard(report: BackupEngine.RestoreReport) {
             text = "恢复完成 —— 执行报告",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(4.dp))
         InfoRow(label = "写入文件", value = report.restoredFiles.toString())
@@ -1064,6 +1080,8 @@ private fun SessionLogCard(sessionLog: List<LogEntry>) {
             text = "本次会话记录",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
             text = "仅本页内存记录，退出即清（不入盘、不上报）",

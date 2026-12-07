@@ -36,6 +36,8 @@ WHITELIST_TAG = "ARC-013"
 # settings / onboarding，plugins 域 N-UI-001 零回退）。
 # N-UI-002 PR-3（D-02 批次 2/4）：+ 系统工具域七页（syspower / shizukukit /
 # battery / guard / terminal / scriptlab / appmgr）。
+# N-UI-002 PR-4（D-02 批次 3/4）：+ 伪装与数据域七页（disguise / blueprint /
+# backup / sandbox / privacyguard / netaudit / media）。
 SCAN_ROOTS = (
     "feature/plugins/src/main",
     "feature/dashboard/src/main",
@@ -49,6 +51,13 @@ SCAN_ROOTS = (
     "feature/terminal/src/main",
     "feature/scriptlab/src/main",
     "feature/appmgr/src/main",
+    "feature/disguise/src/main",
+    "feature/blueprint/src/main",
+    "feature/backup/src/main",
+    "feature/sandbox/src/main",
+    "feature/privacyguard/src/main",
+    "feature/netaudit/src/main",
+    "feature/media/src/main",
 )
 
 # 词边界：拦 `Text(`，放 `MyText(` / `.Text(`（限定调用）；注释与字符串先剔除

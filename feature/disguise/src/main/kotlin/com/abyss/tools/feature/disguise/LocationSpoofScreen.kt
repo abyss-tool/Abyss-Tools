@@ -305,7 +305,12 @@ fun LocationSpoofScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.size(10.dp))
-                    Text(text = "常用城市（${cityPresets.size} 个）", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        text = "常用城市（${cityPresets.size} 个）",
+                        style = MaterialTheme.typography.labelLarge,
+                        // N-UI-002 FR-003：分区标签显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                     Spacer(Modifier.size(6.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(cityPresets.size) { index ->
@@ -420,6 +425,8 @@ fun LocationSpoofScreen(
                                         text = spot.name,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
+                                        // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
                                         text = String.format(Locale.US, "%.6f, %.6f", spot.lat, spot.lng),
@@ -503,6 +510,8 @@ fun LocationSpoofScreen(
                             Text(
                                 text = "微漂移幅度（随机游走半径）：",
                                 style = MaterialTheme.typography.bodySmall,
+                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Spacer(Modifier.size(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

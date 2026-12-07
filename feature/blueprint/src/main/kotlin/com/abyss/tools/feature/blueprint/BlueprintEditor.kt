@@ -193,6 +193,8 @@ internal fun BlueprintEditor(
                 text = if (initial == null) "新建蓝图" else "编辑蓝图",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -250,6 +252,8 @@ internal fun BlueprintEditor(
                         text = "校验通过：${manifest.name}",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.size(4.dp))
                     Text(
@@ -280,6 +284,8 @@ internal fun BlueprintEditor(
                     text = "调度模式",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(8.dp))
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -352,6 +358,8 @@ internal fun BlueprintEditor(
                                         text = "每天 ${SchedulePlanner.formatDailyMinute(dailyMinute)}",
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold,
+                                        // N-UI-002 FR-003：标题显式取色（onSurface）
+                                        color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
                                         text = "到期在后台自动执行本蓝图（时区跟随系统）",
@@ -411,6 +419,8 @@ internal fun BlueprintEditor(
                     text = "选择每日执行时刻",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(12.dp))
                 TimePicker(state = pickerState)

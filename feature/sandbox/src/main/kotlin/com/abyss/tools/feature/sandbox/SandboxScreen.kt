@@ -657,6 +657,8 @@ private fun SandboxHeader(title: String, busy: Boolean, onBack: () -> Unit) {
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         if (busy) {
@@ -859,6 +861,8 @@ private fun CreateSpaceCard(
             text = "创建隔离空间",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(10.dp))
         OutlinedTextField(
@@ -910,6 +914,8 @@ private fun TwinAppCard(
             text = "目标空间",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(8.dp))
         if (eligibleTargets.isEmpty()) {

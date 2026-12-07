@@ -402,6 +402,8 @@ fun ModelSpoofScreen(
                     Text(
                         text = "自定义档案（不选预置时生效）：",
                         style = MaterialTheme.typography.labelLarge,
+                        // N-UI-002 FR-003：分区标签显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.size(6.dp))
                     OutlinedTextField(
