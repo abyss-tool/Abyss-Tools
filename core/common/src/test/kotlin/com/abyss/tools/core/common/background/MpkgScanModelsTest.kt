@@ -24,6 +24,8 @@ class MpkgScanModelsTest {
         channels: List<String> = listOf("MEDIASTORE"),
         verdict: String = MpkgScanVerdict.VALID.name,
         readable: Boolean = true,
+        entryCount: Int? = null,
+        needsFullDecode: Boolean = false,
     ) = MpkgScanItem(
         uri = uri,
         displayName = name,
@@ -32,9 +34,11 @@ class MpkgScanModelsTest {
         fingerprint = fp,
         container = container,
         containerLabel = label,
+        entryCount = entryCount,
         sourceChannels = channels,
         verdict = verdict,
         readable = readable,
+        needsFullDecode = needsFullDecode,
     )
 
     // ── 指纹 ─────────────────────────────────────────────────────────
@@ -77,7 +81,7 @@ class MpkgScanModelsTest {
             readable = false,
             channels = listOf("MEDIASTORE"),
         )
-        val b = a.copy(channels = listOf("TREE"))
+        val b = a.copy(sourceChannels = listOf("TREE"))
         val (merged, _) = MpkgScanIndex.merge(listOf(a, b))
         assertEquals(1, merged.size)
         assertEquals(2, merged[0].sourceChannels.size)
