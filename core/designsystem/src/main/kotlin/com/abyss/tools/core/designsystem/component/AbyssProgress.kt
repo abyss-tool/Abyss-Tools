@@ -1,7 +1,7 @@
 package com.abyss.tools.core.designsystem.component
 
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
@@ -26,15 +26,16 @@ import androidx.compose.ui.Modifier
  *     morph / wave 动画不随 reduced motion 自动关闭，必须显式降级 ——
  *     方案 §5 验收「reduced motion 下显示静态确定态而非无限转圈」），
  *     fail-open 策略沿用 Motion.kt 既有语义；
- *  ③ 零新依赖：三个 API 全部来自既钉 BOM 2026.12.00（material3 1.5.0；
- *     LoadingIndicator / LinearWavyProgressIndicator / FloatingToolbar 在
- *     1.5.0 仍带 @ExperimentalMaterial3Api（ERROR 级）—— 按本组件集中
- *     OptIn（ARC-006 FR-004 登记面：本文件 3 处，业务页零扩散）。
+ *  ③ 零新依赖：三个 API 全部来自既钉 BOM 2026.12.00（material3 1.5.0）。
+ *     实验性登记（ARC-006 FR-004，CI run #47921657754 实证）：仅
+ *     LoadingIndicator 带 @ExperimentalMaterial3ExpressiveApi（ERROR 级）
+ *     —— 在本组件集中 OptIn，业务页零扩散；LinearWavyProgressIndicator
+ *     与 HorizontalFloatingToolbar 均已转稳定，无需登记。
  *
  * 颜色 / 形状 / 动效全部走主题 token（组件不自带 colorScheme 覆盖）；
  * 本文件位于 core:designsystem 调色板定义层（ui_token_lint 豁免面）。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AbyssLoadingIndicator(
     modifier: Modifier = Modifier,
@@ -53,7 +54,6 @@ fun AbyssLoadingIndicator(
 }
 
 /** 长任务波浪进度（方案 §5 长任务清单）；reduced motion 直切静态确定态。 */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AbyssWavyProgress(
     modifier: Modifier = Modifier,
@@ -76,7 +76,6 @@ fun AbyssWavyProgress(
  * 参数（scrollBehavior / colors 等）按需在调用点透传，避免本仓二次
  * 封装漂移。reduced motion 下工具栏本身无进场动画（M3 默认），无需降级。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AbyssFloatingToolbar(
     modifier: Modifier = Modifier,
