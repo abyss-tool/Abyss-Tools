@@ -186,6 +186,9 @@ fun AbyssGlassSurface(
     val edgeTint = LocalGlassEdgeTint.current
     val palette = LocalAbyssGlassPalette.current
     val edgeColor = resolveEdgeColor(palette, edgeTint)
+    // N-BG-002 §3.4：背景自适应乘性系数（仅缩放 tint alpha，用户 FEAT-042
+    // 精调值 tintOpacity 仍优先生效 —— 二者相乘，自适应只 0.6–1.2 内微调）。
+    val bgAdjust = LocalBackgroundGlassAdjustment.current
     val canRender = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH
     val hasLiveSource = backdrop != null && canSampleLive
@@ -261,7 +264,7 @@ fun AbyssGlassSurface(
     }
 
     val surfaceBlock: DrawScope.() -> Unit = remember(
-        style, palette, tintOpacity, edgeGlow, edgeColor,
+        style, palette, tintOpacity, edgeGlow, edgeColor, bgAdjust,
     ) {
         {
             val tint = style.solidTint
@@ -272,11 +275,16 @@ fun AbyssGlassSurface(
             } else {
                 // 整栏：135°对角渐变填充（iOS 26 液态玻璃白膜/黑膜）；
                 // FEAT-042：膜浓度系数缩放渐变两端 alpha（0.1 = 极透玻璃）
+                // N-BG-002：背景自适应 tintScale 乘性叠加（0.6–1.2 微调）。
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            palette.barTintStart.copy(alpha = palette.barTintStart.alpha * tintOpacity),
-                            palette.barTintEnd.copy(alpha = palette.barTintEnd.alpha * tintOpacity),
+                            palette.barTintStart.copy(
+                                alpha = palette.barTintStart.alpha * tintOpacity * bgAdjust.tintScale,
+                            ),
+                            palette.barTintEnd.copy(
+                                alpha = palette.barTintEnd.alpha * tintOpacity * bgAdjust.tintScale,
+                            ),
                         ),
                         start = Offset.Zero,
                         end = Offset(size.width, size.height),

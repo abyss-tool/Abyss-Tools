@@ -10,17 +10,13 @@
 #   3. 例外是债务，不是许可：对应文件迁移到语义 token 后必须删除本行
 #      （过期例外一样是漂移，ui_token_lint 对已收敛文件的白名单行同样报错）。
 #
-# 存量登记（M3E 改版 U4 起点，12 文件 —— 全部为改版前的既有实现，
-# 按 §10 门禁只拦新增的裁决全部显式登记；迁移随各页 M3E 改版推进）：
+# 存量登记（M3E 改版 U4 起点 12 文件；N-UI-002 PR-2 已迁移并删除 4 行，
+# 余 8 文件随 PR-3~PR-5 批次清偿；过期行同样 fail-closed）：
 
-feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt    # M3E-U4 存量：环形进度的 tween 过渡（动画编排待 motionScheme 化）
 feature/disguise/src/main/kotlin/com/abyss/tools/feature/disguise/SignalSpoofScreen.kt    # M3E-U4 存量：信号覆盖层定制色（RemoteViews 像素级配色，待语义色派生）
 feature/island/src/main/kotlin/com/abyss/tools/feature/island/IslandPrefs.kt    # M3E-U4 存量：灵动岛预设色板（用户可选字面色，语义 role 不适用，待静态语义色对收敛）
 feature/island/src/main/kotlin/com/abyss/tools/feature/island/IslandUi.kt    # M3E-U4 存量：悬浮球入场 tween
-feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt    # M3E-U4 存量：七步引导页转场 tween（NAV_TRANSITION_MS 存量消费点）
-feature/plugins/src/main/kotlin/com/abyss/tools/feature/plugins/PluginScreens.kt    # M3E-U4 存量：插件详情卡圆角字面量（待 shapes.largeIncreased 替换）
 feature/qrcraft/src/main/kotlin/com/abyss/tools/feature/qrcraft/QrPalette.kt    # M3E-U4 存量：二维码配色生成器（色彩学字面值，语义 role 不适用）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/UpdateFailureSheet.kt    # M3E-U4 存量：失败分类图标容器圆角字面量
 feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/AppOpsPanel.kt    # M3E-U4 存量：AppOps 行卡圆角字面量
 feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/ShizukuKitScreen.kt    # M3E-U4 存量：Shizuku 工具箱圆角字面量
 feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/ShizukuKitShared.kt    # M3E-U4 存量：指令面板动效 tween

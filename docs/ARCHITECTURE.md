@@ -13,6 +13,7 @@
 │ :feature:disguise │ :feature:onboarding │ :feature:settings    │
 │ :feature:appmgr │ :feature:shizukukit │ :feature:qrcraft         │
 │ :feature:blueprint │ :feature:island │ :feature:wallpaper        │
+│ :feature:background │ :feature:interactive（动态背景族 N-BG）   │
 │      （纯 Compose 界面层，依赖注入经由参数，不感知 DI 容器）      │
 ├───────────────┴───────────────┴───────────────────────────────┤
 │ :core:designsystem（M3 主题 + 液态玻璃组件）                    │
@@ -29,6 +30,8 @@
 
 - `app → feature:* → designsystem → vendor:backdrop`
 - `feature:* → core:{common,plugin,update,shell}`
+- `feature:interactive → feature:background → core:common`（N-BG-001 §3.2：
+  动态背景族依赖单向；契约 / 策略 / 数学在 core:common 纯 JVM；零 vendor 引用）
 - `core:plugin → core:update → core:common`；`core:plugin → plugin-sdk`
 - `core:shell`：Android 库（Shizuku AAR）但指令编排（ShizukuCommands）
   零 Android 依赖可单测；接口隔离（ShellGateway）对齐 ApkInstallGateway 模式

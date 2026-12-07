@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
 
@@ -59,7 +60,8 @@ fun SectionHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 8.dp),
+            // N-UI-002 FR-002：栅格 token 化（8dp 基线，值不变）
+            .padding(vertical = AbyssSpacing.S),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -214,12 +216,12 @@ fun LoadingState(message: String = "加载中…", modifier: Modifier = Modifier
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(32.dp),
+            .padding(AbyssSpacing.XXXL),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         CircularProgressIndicator(modifier = Modifier.size(32.dp))
-        Spacer(Modifier.size(12.dp))
+        Spacer(Modifier.size(AbyssSpacing.M))
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
@@ -237,7 +239,7 @@ fun ErrorState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(32.dp),
+            .padding(AbyssSpacing.XXXL),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -246,14 +248,14 @@ fun ErrorState(
             style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.size(8.dp))
+        Spacer(Modifier.size(AbyssSpacing.S))
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (onRetry != null) {
-            Spacer(Modifier.size(12.dp))
+            Spacer(Modifier.size(AbyssSpacing.M))
             Button(onClick = onRetry) { Text("重试") }
         }
     }
@@ -264,7 +266,7 @@ fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(32.dp),
+            .padding(AbyssSpacing.XXXL),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
@@ -272,7 +274,7 @@ fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        Spacer(Modifier.size(4.dp))
+        Spacer(Modifier.size(AbyssSpacing.XS))
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,

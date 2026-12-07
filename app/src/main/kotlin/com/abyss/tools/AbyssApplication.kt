@@ -38,7 +38,11 @@ import com.abyss.tools.core.update.UpdateManager
 import com.abyss.tools.core.update.signed
 import com.abyss.tools.feature.appmgr.AppInfoProvider
 import com.abyss.tools.feature.appmgr.PackageManagerProvider
+import com.abyss.tools.feature.background.AndroidSystemWallpaperGateway
+import com.abyss.tools.feature.background.BackgroundRepository
+import com.abyss.tools.feature.background.SystemWallpaperGateway
 import com.abyss.tools.feature.blueprint.TriggerReceiver
+import com.abyss.tools.feature.interactive.MpkgExtractor
 import com.abyss.tools.feature.disguise.DisguiseSettings
 import com.abyss.tools.feature.guard.GuardSettings
 import com.abyss.tools.feature.settings.SettingsRepository
@@ -127,6 +131,17 @@ object ServiceRegistry {
      * 默认不自动检查 —— ScriptLab「刷新仓库」显式触发）。
      */
     lateinit var scriptRepository: ScriptRepository
+
+    // ── N-BG-001 §3.2（第 33 / 34 个模块）：动态背景族装配 ──────────────
+
+    /** DC-014 动态背景清单单一事实源（AbyssRoot 双平面 / 设置页共享）。 */
+    lateinit var backgroundRepository: BackgroundRepository
+
+    /** N-BG-005：.mpkg 本地解包器（平台 ZipFile + MpkgContract 炸弹防护）。 */
+    lateinit var mpkgExtractor: MpkgExtractor
+
+    /** N-BG-004：通道 B 系统静态壁纸网关（只写 poster 静帧）。 */
+    lateinit var systemWallpaperGateway: SystemWallpaperGateway
 
     val ready: Boolean
         get() = ::settings.isInitialized
@@ -237,6 +252,11 @@ object ServiceRegistry {
             cacheDir = File(appContext.filesDir, "agent"),
             apkGateway = apkGateway,
         )
+
+        // N-BG-001 §3.2：动态背景族（清单 / 解包 / 系统壁纸桥）。
+        backgroundRepository = BackgroundRepository(appContext)
+        mpkgExtractor = MpkgExtractor(backgroundRepository)
+        systemWallpaperGateway = AndroidSystemWallpaperGateway(appContext)
 
         // 插件域：索引（插件中心仓）+ 补丁通道 + 安装器
         pluginRepository = PluginRepository(pluginIndexSigned, AbyssChannels.PLUGIN_INDEX_JSON)

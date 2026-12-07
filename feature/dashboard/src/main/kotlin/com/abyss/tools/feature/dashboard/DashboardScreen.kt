@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -29,6 +27,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -189,6 +188,8 @@ fun DashboardScreen(
                     text = "深渊工具",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(10.dp))
                 LabeledStatusChip(text = "v${AppInfo.VERSION_NAME}", tone = ChipTone.OK)
@@ -428,13 +429,19 @@ private fun StatCard(value: StatValue, label: String, modifier: Modifier = Modif
             is StatValue.Known -> {
                 val target = value.value
                 val count = remember { Animatable(if (reducedMotion) target.toFloat() else 0f) }
+                // N-UI-002 FR-005（D-04）：环形进度数值自写 tween（900/220）→
+                // motionScheme.defaultEffectsSpec（物理弹簧统一供给）；220ms 步进
+                // 延迟改由 kotlinx delay 承载（spring 无 delayMillis，语义等价，
+                // 与 entranceStagger 同款裁决）。
+                val countSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
                 LaunchedEffect(target) {
                     if (reducedMotion) {
                         count.snapTo(target.toFloat())
                     } else {
+                        delay(220)
                         count.animateTo(
                             targetValue = target.toFloat(),
-                            animationSpec = tween(durationMillis = 900, delayMillis = 220, easing = FastOutSlowInEasing),
+                            animationSpec = countSpec,
                         )
                     }
                 }
@@ -491,6 +498,8 @@ private fun UpdateCard(
                     text = "版本更新",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 when (updateUi) {
@@ -609,6 +618,8 @@ private fun RoadmapCard() {
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = desc,
@@ -696,6 +707,8 @@ private fun EffectOverviewCell(
             text = count.toString(),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：大数字显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Text(
             text = label,

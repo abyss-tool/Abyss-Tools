@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +34,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.ServiceRegistry
 import com.abyss.tools.core.common.AppInfo
@@ -45,6 +49,11 @@ import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
+import com.abyss.tools.core.designsystem.glass.AdaptiveGlass
+import com.abyss.tools.core.designsystem.glass.GlassBackgroundProfile
+import com.abyss.tools.core.designsystem.glass.LocalBackdropSourcePolicy
+import com.abyss.tools.core.designsystem.glass.LocalBackgroundGlassAdjustment
+import com.abyss.tools.core.designsystem.glass.LocalBackgroundGlassProfile
 import com.abyss.tools.core.designsystem.glass.LocalGlassBlurScale
 import com.abyss.tools.core.designsystem.glass.LocalGlassChromatic
 import com.abyss.tools.core.designsystem.glass.LocalGlassDropletMagnify
@@ -54,6 +63,7 @@ import com.abyss.tools.core.designsystem.glass.LocalGlassIntensity
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensEnabled
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensScale
 import com.abyss.tools.core.designsystem.glass.LocalGlassTintOpacity
+import com.abyss.tools.core.designsystem.glass.LocalPlaybackMode
 import com.abyss.tools.core.designsystem.glass.abyssBackdropSource
 import com.abyss.tools.core.designsystem.glass.rememberAbyssBackdrop
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
@@ -63,6 +73,14 @@ import com.abyss.tools.core.appearance.monoEnforced
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.EffectStateStore
 import com.abyss.tools.core.shell.humanMessage
+import com.abyss.tools.feature.background.AnimatedBackgroundLayer
+import com.abyss.tools.feature.background.BackgroundPlaybackState
+import com.abyss.tools.feature.background.BackdropSnapshotBridge
+import com.abyss.tools.feature.background.rememberBackgroundEnv
+import com.abyss.tools.feature.background.rememberPlaylistAssetId
+import com.abyss.tools.feature.background.rememberResolvedBackground
+import com.abyss.tools.feature.interactive.GyroInteractionSource
+import com.abyss.tools.feature.interactive.touchParallax
 import com.abyss.tools.feature.appmgr.AppDetailScreen
 import com.abyss.tools.feature.appmgr.AppManagerScreen
 import com.abyss.tools.feature.appmgr.AbyssAppInfo
@@ -354,6 +372,71 @@ fun AbyssRoot(
     ) { AbyssBackStack(listOf(Screen.Dashboard)) }
     val settings = registry.settings
 
+    // ── N-BG-001/002 · 动态背景双平面（ADR-015 D-3）───────────────────
+    // 环境快照（省电 / 低内存 / 可见 / 解码探测）+ 纯函数裁决，均由
+    // feature:background 提供；背景层零 LayerBackdrop 语义（R4 玻璃归口）。
+    val backgroundRepo = registry.backgroundRepository
+    val backgroundSpec = backgroundRepo.spec
+    val playlistAssetId = rememberPlaylistAssetId(backgroundSpec, backgroundSpec.enabled)
+    val effectiveAssetId = playlistAssetId ?: backgroundSpec.activeId
+    val effectiveAsset = backgroundSpec.assets.firstOrNull { it.id == effectiveAssetId }
+    val backgroundEnv = rememberBackgroundEnv(
+        mono = settings.monoTheme,
+        videoMime = effectiveAsset?.mime?.takeIf { it.startsWith("video/") },
+    )
+    val resolvedBackground = rememberResolvedBackground(backgroundSpec, backgroundEnv)
+    val playbackState = remember { BackgroundPlaybackState() }
+
+    // 自适应玻璃：背景统计（luma / 方差，poster 抽帧时产出）→ 乘性系数。
+    // 任何异常回落 NEUTRAL（AdaptiveGlass 内部 fail-open，不得成为崩溃源）。
+    val bgStats = playbackState.stats
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val glassProfileEnum = remember(backgroundSpec.render.glassProfile) {
+        GlassBackgroundProfile.entries.firstOrNull {
+            it.name.equals(backgroundSpec.render.glassProfile, ignoreCase = true)
+        } ?: GlassBackgroundProfile.AUTO
+    }
+    val glassAdjustment = remember(bgStats, darkTheme, glassProfileEnum) {
+        AdaptiveGlass.derive(
+            luma = bgStats.luma,
+            variance = bgStats.variance,
+            darkTheme = darkTheme,
+            profile = glassProfileEnum,
+        )
+    }
+    // 可见面 scrim = 用户值 + 自适应加深（上限 0.55；用户 FEAT-044 偏好优先）。
+    val backgroundScrim = (
+        backgroundSpec.render.scrim + glassAdjustment.scrimAlpha
+        ).coerceIn(0f, 0.55f)
+
+    // TOUCH / GYRO 轻量互动（N-BG-005 §5：只作用于可见播放面，不触发重录）。
+    val interactionEnabled = resolvedBackground.active &&
+        backgroundSpec.interaction.enabled &&
+        backgroundSpec.interaction.kinds.contains("TOUCH")
+    var touchParallaxOffset by remember { mutableStateOf(Offset.Zero) }
+    val appContext = LocalContext.current
+    val gyroSource = remember { GyroInteractionSource(appContext) }
+    val gyroEnabled = resolvedBackground.active &&
+        backgroundSpec.interaction.enabled &&
+        backgroundSpec.interaction.gyroUserOptIn &&
+        backgroundSpec.interaction.kinds.contains("GYRO")
+    DisposableEffect(gyroEnabled) {
+        if (gyroEnabled) {
+            gyroSource.start()
+        } else {
+            gyroSource.close()
+        }
+        onDispose { gyroSource.close() }
+    }
+    val gyroTiltX by gyroSource::tiltX
+    val gyroTiltY by gyroSource::tiltY
+    val parallaxOffset = remember(touchParallaxOffset, gyroTiltX, gyroTiltY) {
+        Offset(
+            (touchParallaxOffset.x + gyroTiltX * 0.08f).coerceIn(-0.2f, 0.2f),
+            (touchParallaxOffset.y + gyroTiltY * 0.08f).coerceIn(-0.2f, 0.2f),
+        )
+    }
+
     // U3（M3E 改版 §6.1）：生效态四分类计数 —— app 壳从 core:shell 登记簿
     // 映射（与 shizukuUi 的壳层映射模式同构，dashboard 零 shell 依赖）。
     val effectEntries by EffectStateStore.entries.collectAsState()
@@ -427,14 +510,46 @@ fun AbyssRoot(
         LocalGlassDropletMagnify provides settings.glassDropletMagnify,
         LocalGlassEdgeTint provides settings.glassEdgeTint,
         // ARC-013 §5.2 生效链：外观背景聚合快照（DC-013 单一事实源 =
-        // SettingsRepository）→ 渲染层；Mono 档在快照上强制灰度（ADR-013-C）
-        LocalAppearanceSettings provides settings.appearanceSettings.monoEnforced(settings.monoTheme),
+        // SettingsRepository）→ 渲染层；Mono 档在快照上强制灰度（ADR-013-C）。
+        // N-BG-001 §3.3 互斥：动态背景生效时静态层强制关（双背景不叠加），
+        // 静态偏好值不动 —— 动态关闭即原样恢复（回滚零成本）。
+        LocalAppearanceSettings provides settings.appearanceSettings
+            .monoEnforced(settings.monoTheme)
+            .let { if (resolvedBackground.active) it.copy(enabled = false) else it },
+        // N-BG-002 §3.2：背景派生玻璃档 / 采样策略 / 播放模式（单点 provide）。
+        LocalBackgroundGlassProfile provides glassProfileEnum,
+        LocalBackgroundGlassAdjustment provides glassAdjustment,
+        LocalBackdropSourcePolicy provides resolvedBackground.samplePolicy,
+        LocalPlaybackMode provides resolvedBackground.playback,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+                .background(MaterialTheme.colorScheme.background)
+                // N-BG-005 §5 TOUCH：空白区拖动驱动背景视差（子内容消费的
+                // 事件不扰动；只作用于可见播放面，不触发玻璃重录）。
+                .touchParallax(enabled = interactionEnabled) { delta ->
+                    touchParallaxOffset = Offset(
+                        (touchParallaxOffset.x + delta.x).coerceIn(-0.2f, 0.2f),
+                        (touchParallaxOffset.y + delta.y).coerceIn(-0.2f, 0.2f),
+                    )
+                },
         ) {
+            // ── N-BG-002 §3.1 可见播放面（ADR-015 D-3 双平面之一）──────
+            // 必须在采样源 Box 之外：30/24/15fps 全速播放，帧更新不使
+            // 采样源玻璃重录；玻璃折射由采样面 BackdropSnapshotBridge
+            // 按 ≤4 次/秒低频快照独立供给（重录仅由 SamplePolicy 驱动）。
+            AnimatedBackgroundLayer(
+                repo = backgroundRepo,
+                asset = effectiveAsset,
+                playback = resolvedBackground.playback,
+                quality = resolvedBackground.quality,
+                state = playbackState,
+                scrim = backgroundScrim,
+                parallax = parallaxOffset,
+                loop = backgroundSpec.playback.loop,
+                modifier = Modifier.fillMaxSize(),
+            )
             // 内容层 = 玻璃采样源：内容滚过底栏下方时被真实采样（采样源
             // 本体保留 —— 底栏折射需要它；页内玻璃卡不接 backdrop）。
             // （安全模式下无采样源 —— 修饰符链保持空操作，玻璃件全 Frosted）
@@ -443,10 +558,23 @@ fun AbyssRoot(
                     .fillMaxSize()
                     .then(if (backdrop != null) Modifier.abyssBackdropSource(backdrop) else Modifier),
             ) {
+                // ── N-BG-002 §3.1 玻璃采样面（双平面之二）──────────────
+                // 采样源 Box 第一个子节点：按 SamplePolicy ≤1/≤4 次/秒把
+                // 低频快照画进采样层（重录仅由采样档驱动）；动态背景关闭时
+                // 零内容 —— 既有静态 AppearanceBackdrop 链路原样接管。
+                BackdropSnapshotBridge(
+                    asset = if (resolvedBackground.active) effectiveAsset else null,
+                    policy = resolvedBackground.samplePolicy,
+                    quality = resolvedBackground.quality,
+                    state = playbackState,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 // ARC-013 §5.5：自定义背景层 —— 必须是采样源 Box 的第一个子
                 // 节点（底栏 backdrop 才能采到背景，玻璃 / 模糊联动不丢层）；
                 // 同时位于 AnimatedContent 之下，转场不带着背景一起动画化。
                 // 解码 + 模糊全部 IO 后台静态预计算（ADR-013-B），零 GPU pass。
+                // （N-BG-001 互斥：动态背景生效时本层由上方 LocalAppearanceSettings
+                //  强制关，静态位图不再叠加。）
                 AppearanceBackdrop(Modifier.fillMaxSize())
                 // 屏幕转场（v0.7.6）：方向随返回栈语义 —— push 新页自右
                 // 滑入（旧页视差左移让位），pop 反向，tab 平级淡切；
@@ -526,6 +654,11 @@ fun AbyssRoot(
                                     registry.undoCenter.undo(eventId).humanMessage()
                                 },
                                 onBack = { backStack.pop() },
+                                // N-BG-001 §3.2：动态背景族注入（手动 DI，
+                                // feature:settings 不反向依赖 app）。
+                                backgroundRepository = registry.backgroundRepository,
+                                mpkgExtractor = registry.mpkgExtractor,
+                                systemWallpaperGateway = registry.systemWallpaperGateway,
                             )
 
                             // FEAT-034 FR-004：插件中心升为顶层 tab —— onBack = null

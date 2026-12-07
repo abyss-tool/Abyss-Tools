@@ -77,6 +77,9 @@ import com.abyss.tools.core.common.IconDisguisePolicy
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.appearance.AppearanceBackdrop
+import com.abyss.tools.feature.background.BackgroundRepository
+import com.abyss.tools.feature.background.SystemWallpaperGateway
+import com.abyss.tools.feature.interactive.MpkgExtractor
 import com.abyss.tools.core.appearance.LocalAppearanceSettings
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.ChipTone
@@ -674,6 +677,8 @@ fun SettingsScreen(
                     text = "设置",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(10.dp))
             }
@@ -733,6 +738,8 @@ private fun SettingsDetailHeader(title: String, onBack: () -> Unit) {
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -756,6 +763,10 @@ fun SettingsSectionScreen(
     /** N-EXP-002：撤销回调（app 壳接 UndoCenter，返回人话结果）。 */
     onUndoEvent: (suspend (String) -> String)? = null,
     onBack: () -> Unit,
+    // N-BG-001 §3.2（第 33 / 34 个模块）：动态背景族注入（feature 不反向依赖 app）。
+    backgroundRepository: BackgroundRepository? = null,
+    mpkgExtractor: MpkgExtractor? = null,
+    systemWallpaperGateway: SystemWallpaperGateway? = null,
 ) {
     Column(
         modifier = Modifier
@@ -774,6 +785,9 @@ fun SettingsSectionScreen(
             SettingsSections.APPEARANCE -> AppearanceSectionPage(
                 settings = settings,
                 launcherIcons = launcherIcons,
+                backgroundRepository = backgroundRepository,
+                mpkgExtractor = mpkgExtractor,
+                systemWallpaperGateway = systemWallpaperGateway,
             )
             SettingsSections.UPDATE -> UpdateSectionPage(
                 settings = settings,
@@ -850,6 +864,8 @@ private fun SecureScreenCard(settings: SettingsRepository) {
                     text = "防截屏（FLAG_SECURE）",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "系统截图 / 录屏 / 最近任务缩略图无法捕获本 App 内容",
@@ -869,6 +885,9 @@ private fun SecureScreenCard(settings: SettingsRepository) {
 private fun AppearanceSectionPage(
     settings: SettingsRepository,
     launcherIcons: LauncherIconGateway,
+    backgroundRepository: BackgroundRepository? = null,
+    mpkgExtractor: MpkgExtractor? = null,
+    systemWallpaperGateway: SystemWallpaperGateway? = null,
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -914,6 +933,23 @@ private fun AppearanceSectionPage(
                     )
                 }
             }
+            // N-BG-001 FR-009：动态背景卡（GIF / 视频 / .mpkg；灰度入口同构，
+            // 出现回归置 false 即整组下线）
+            if (DYNAMIC_BG_V1 && backgroundRepository != null &&
+                mpkgExtractor != null && systemWallpaperGateway != null
+            ) {
+                Box(Modifier.fillMaxWidth().entranceStagger(4)) {
+                    DynamicBackgroundCard(
+                        settings = settings,
+                        repo = backgroundRepository,
+                        mpkg = mpkgExtractor,
+                        wallpaperGateway = systemWallpaperGateway,
+                        onFeedback = { message ->
+                            scope.launch { snackbarHostState.showSnackbar(message) }
+                        },
+                    )
+                }
+            }
         }
 
         SnackbarHost(
@@ -936,6 +972,12 @@ private const val THEME_MONO_V1 = true
  * 下线，无需回滚二进制）。与 THEME_MONO_V1 同构。
  */
 private const val APPEARANCE_BG_V1 = true
+
+/**
+ * N-BG-001 · dynamic_bg_v1 灰度 flag：控制设置页「动态背景」入口可见性
+ * （编译期开关，与 APPEARANCE_BG_V1 同构；关闭即整组下线，回滚零成本）。
+ */
+private const val DYNAMIC_BG_V1 = true
 
 /**
  * FEAT-044 · 「背景与模糊」设置卡（ARC-013 §5.1 / §5.10）：
@@ -1284,6 +1326,8 @@ private fun MonoThemeCard(settings: SettingsRepository) {
                     text = "单色界面",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "零色相黑白灰主题 · 开启后动态取色自动失效",
@@ -1591,6 +1635,8 @@ private fun LauncherIconCard(
                     text = "应用图标",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 StatusChip(
@@ -1699,6 +1745,8 @@ private fun LauncherIconCard(
                         text = "场景化自动切换",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     Switch(
@@ -1794,6 +1842,8 @@ private fun LauncherIconCard(
                         text = "隐匿模式",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                     )
                     Switch(
@@ -1884,6 +1934,8 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                     text = "玻璃强度",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 StatusChip(
@@ -1910,6 +1962,8 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                     text = "模糊强度",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 StatusChip(
@@ -1933,6 +1987,8 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                     text = "折射强度",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 StatusChip(
@@ -1959,6 +2015,8 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                     text = "折射色散",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 Switch(
@@ -1978,6 +2036,8 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                         text = "边缘渐变光",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = "关闭后栏顶光带与液滴边缘流光一并隐藏",
@@ -1997,6 +2057,8 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                 text = "边缘光色温",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.size(6.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -2025,6 +2087,8 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                     text = "边缘光泽",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 StatusChip(
@@ -2048,6 +2112,8 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                     text = "玻璃膜浓度",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 StatusChip(
@@ -2067,6 +2133,8 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                         text = "液滴放大图标",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = "关闭后液滴只保留玻璃透镜",
@@ -2093,6 +2161,8 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                     text = "滑动指示器样式",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 StatusChip(
@@ -2130,6 +2200,8 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                         text = "跟随壁纸动态取色",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 Switch(
@@ -2164,6 +2236,8 @@ private fun UpdateSectionCard(
                 text = "更新渠道",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             when (checkUi) {
@@ -2250,6 +2324,8 @@ private fun UpdateSectionCard(
             Text(
                 text = "启动时自动检查",
                 style = MaterialTheme.typography.bodySmall,
+                // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             Switch(
@@ -2292,7 +2368,12 @@ private fun SelfUpdateUi(
             }
 
             SelfUpdatePhase.DOWNLOADING -> {
-                Text("下载整包…（中断自动续传）", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "下载整包…（中断自动续传）",
+                    style = MaterialTheme.typography.bodySmall,
+                    // N-UI-002 FR-003：进度叙述显式取色（onSurfaceVariant）
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.size(6.dp))
                 if (progress >= 0f) {
                     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
@@ -2304,7 +2385,12 @@ private fun SelfUpdateUi(
             SelfUpdatePhase.INSTALLING -> Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.size(8.dp))
-                Text("校验通过 · 提交系统安装器（确认页如弹出请允许）…", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "校验通过 · 提交系统安装器（确认页如弹出请允许）…",
+                    style = MaterialTheme.typography.bodySmall,
+                    // N-UI-002 FR-003：进度叙述显式取色（onSurfaceVariant）
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             SelfUpdatePhase.DONE -> Text(
@@ -2478,6 +2564,8 @@ private fun AboutCard(versionName: String, onShowLicense: () -> Unit) {
             text = "深渊工具 Abyss Tools",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(8.dp))
         InfoRow(label = "版本", value = "v$versionName")
@@ -2522,6 +2610,8 @@ private fun DiagnosticsCard() {
                     text = "崩溃报告",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (lastReport == null) {
                     StatusChip("运行稳定", ChipTone.OK)
