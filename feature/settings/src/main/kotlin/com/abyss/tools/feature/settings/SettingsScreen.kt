@@ -2708,6 +2708,7 @@ private fun SessionSectionPage(
             onDismissRequest = { purgeConfirm = false },
             title = { Text(text = "清空会话日志？", fontWeight = FontWeight.SemiBold) },
             text = {
+                // keep-text: 高危确认（清空会话日志的不可恢复后果与留痕语义）
                 Text(
                     text = "删除后不可恢复（清理动作本身会留一条 PURGED 痕迹）；撤销引用同时失效",
                     style = MaterialTheme.typography.bodySmall,

@@ -288,3 +288,28 @@ class PolicyTemplateTest {
         assertTrue(gateway.commands.all { it.startsWith("appops ") })
     }
 }
+
+// ── 夹具镜像（DC-010：src/test/resources/policy/policy-templates.json）───
+
+/** 夹具外壳：templates[] 数组（与 tools/policy_contract_test.py 同源）。 */
+@kotlinx.serialization.Serializable
+private data class PolicyTemplatesFixture(
+    val templates: List<PolicyTemplate> = emptyList(),
+)
+
+class PolicyTemplateFixtureTest {
+
+    @Test
+    fun `夹具三模板与内置模板逐字段一致且全部合规（DC-010 镜像）`() {
+        val raw = javaClass.getResource("/policy/policy-templates.json")!!
+            .readText(Charsets.UTF_8)
+        val fixture = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+            .decodeFromString<PolicyTemplatesFixture>(raw)
+        assertEquals(PolicyTemplates.BUILT_INS.size, fixture.templates.size)
+        fixture.templates.forEach { t ->
+            assertEquals("夹具模板应合规：${t.id}", null, PolicyValidation.validate(t))
+            val builtIn = PolicyTemplates.BUILT_INS.first { it.id == t.id }
+            assertEquals("夹具与内置模板漂移：${t.id}", builtIn, t)
+        }
+    }
+}

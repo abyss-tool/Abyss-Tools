@@ -1230,7 +1230,7 @@ private fun ScriptRepoCard(
             null, is UiState.Loading -> if (current == null) {
                 Spacer(Modifier.size(8.dp))
                 Text(
-                    text = "默认不自动拉取（N-SCR-001 FR-007）—— 点「刷新仓库」显式检查",
+                    text = "默认不自动拉取，点「刷新仓库」显式检查",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1401,7 +1401,7 @@ private fun ScriptRepoPreviewDialog(
                             )
                         }
                         Text(
-                            text = "生效范围：${preview.effectScope.target}；${preview.effectScope.honestLabel}",
+                            text = "生效范围：${preview.effectScope.target}，${preview.effectScope.honestLabel}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
