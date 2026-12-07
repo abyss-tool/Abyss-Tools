@@ -4,7 +4,6 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,11 +67,14 @@ internal fun FloatingBall(
     var ringAlpha = 1f
     if (battery.charging) {
         val breath = rememberInfiniteTransition(label = "island_breath")
+        // N-UI-002 FR-005（D-04）：呼吸自写 duration tween → motionScheme
+        // defaultEffectsSpec（效果弹簧，不过冲；往复周期 = 弹簧收敛时长，
+        // 与骨架呼吸同族的物理观感）
         ringAlpha = breath.animateFloat(
             initialValue = 0.6f,
             targetValue = 1.0f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900),
+                animation = MaterialTheme.motionScheme.defaultEffectsSpec(),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "island_breath_alpha",
@@ -166,6 +168,8 @@ internal fun IslandPanel(
                 text = timeText,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：时间大字显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.weight(1f))
             BatteryIndicator(
@@ -179,6 +183,8 @@ internal fun IslandPanel(
                 text = if (battery.percent >= 0) "${battery.percent}%" else "--%",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：电量大字显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             if (battery.charging) {
                 Spacer(Modifier.size(6.dp))

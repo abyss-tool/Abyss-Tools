@@ -36,13 +36,9 @@ import kotlinx.coroutines.delay
  *  - [Modifier.pressScale]：按压缩放反馈（1f → 0.97）——「按进液体」手感。
  */
 
-/**
- * 屏幕转场时长（ms）：返回栈推入 / 弹出 / tab 切换共用的时间基准。
- * U1 存量兼容：AbyssRoot / Onboarding 的存量 tween 消费点登记在
- * tools/ui_token_whitelist.txt（M3E 改版 §10 门禁只拦新增），待 U4 后
- * 迁移到 motionScheme 转场 spec 后移除。
- */
-const val NAV_TRANSITION_MS = 260
+// N-UI-002 FR-005（D-04）：屏幕转场时长常量已删除 —— AbyssRoot /
+// Onboarding 的转场消费点全部迁移 motionScheme 六 spec 后零消费点，
+// 死常量按「同 PR 删除并登记」裁决移除（2026-12-07，PR-5）。
 
 /** 卡片错峰入场：步进间隔 / 最大步数（单张时长由 defaultSpatialSpec 供给）。 */
 const val ENTRANCE_STAGGER_STEP_MS = 40

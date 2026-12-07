@@ -44,7 +44,6 @@ import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.designsystem.component.AbyssIcons
-import com.abyss.tools.core.designsystem.component.NAV_TRANSITION_MS
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
@@ -579,6 +578,16 @@ fun AbyssRoot(
                 // 屏幕转场（v0.7.6）：方向随返回栈语义 —— push 新页自右
                 // 滑入（旧页视差左移让位），pop 反向，tab 平级淡切；
                 // 系统移除动画时直切（无障碍，见 rememberReducedMotion）。
+                //
+                // N-UI-002 FR-005 / FR-009（D-04，§4.4）：10 处自写转场
+                // duration tween 全部 → motionScheme 六 spec —— 滑动 =
+                // defaultSpatialSpec（空间弹簧）、淡入淡出 = defaultEffectsSpec、
+                // TAB 退出 = fastEffectsSpec（原 260/130ms 快退语义）。spec 在
+                // 组合期取（transitionSpec lambda 非组合上下文）；返回栈序列化
+                // token、栈模型与方向语义（it/4 视差、-it/6 让位）零改动。
+                val screenSlideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+                val screenFadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+                val screenFadeFastSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
                 AnimatedContent(
                     targetState = backStack.current,
                     transitionSpec = {
@@ -587,13 +596,13 @@ fun AbyssRoot(
                         } else {
                             when (backStack.lastAction) {
                                 NavAction.PUSH ->
-                                    (slideInHorizontally(tween(NAV_TRANSITION_MS)) { it / 4 } + fadeIn(tween(NAV_TRANSITION_MS))) togetherWith
-                                        (slideOutHorizontally(tween(NAV_TRANSITION_MS)) { -it / 6 } + fadeOut(tween(NAV_TRANSITION_MS)))
+                                    (slideInHorizontally(screenSlideSpec) { it / 4 } + fadeIn(screenFadeSpec)) togetherWith
+                                        (slideOutHorizontally(screenSlideSpec) { -it / 6 } + fadeOut(screenFadeSpec))
                                 NavAction.POP ->
-                                    (slideInHorizontally(tween(NAV_TRANSITION_MS)) { -it / 6 } + fadeIn(tween(NAV_TRANSITION_MS))) togetherWith
-                                        (slideOutHorizontally(tween(NAV_TRANSITION_MS)) { it / 4 } + fadeOut(tween(NAV_TRANSITION_MS)))
+                                    (slideInHorizontally(screenSlideSpec) { -it / 6 } + fadeIn(screenFadeSpec)) togetherWith
+                                        (slideOutHorizontally(screenSlideSpec) { it / 4 } + fadeOut(screenFadeSpec))
                                 NavAction.TAB ->
-                                    fadeIn(tween(NAV_TRANSITION_MS)) togetherWith fadeOut(tween(NAV_TRANSITION_MS / 2))
+                                    fadeIn(screenFadeSpec) togetherWith fadeOut(screenFadeFastSpec)
                             }
                         }
                     },

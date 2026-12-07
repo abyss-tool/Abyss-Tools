@@ -202,6 +202,8 @@ private fun WallpaperHeader(onBack: () -> Unit) {
             text = "动态壁纸",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         StatusChip(text = "系统托管", tone = ChipTone.INFO)
@@ -385,7 +387,12 @@ private fun WallpaperThemeChip(
                 }
             }
             Spacer(Modifier.size(8.dp))
-            Text(text = theme.name, style = MaterialTheme.typography.labelLarge)
+            Text(
+                text = theme.name,
+                style = MaterialTheme.typography.labelLarge,
+                // N-UI-002 FR-003：预设名显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
+            )
             if (selected) {
                 Spacer(Modifier.size(6.dp))
                 Icon(
@@ -421,6 +428,8 @@ private fun SpeedCard(
             text = "当前 ${formatSpeed(speedFactor)} · $pace",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：读数显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(4.dp))
         Slider(
@@ -492,6 +501,8 @@ private fun HowItWorksCard() {
             text = "说明",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         // UI-001：工作方式与功耗说明卡删除（30 fps 锁帧等参数见 FEAT-012 规格）
         Bullet("主题与速度保存后，回到桌面即生效")
