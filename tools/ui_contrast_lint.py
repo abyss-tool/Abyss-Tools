@@ -38,26 +38,12 @@ WHITELIST_TAG = "ARC-013"
 # battery / guard / terminal / scriptlab / appmgr）。
 # N-UI-002 PR-4（D-02 批次 3/4）：+ 伪装与数据域七页（disguise / blueprint /
 # backup / sandbox / privacyguard / netaudit / media）。
-SCAN_ROOTS = (
-    "feature/plugins/src/main",
-    "feature/dashboard/src/main",
-    "feature/navhub/src/main",
-    "feature/settings/src/main",
-    "feature/onboarding/src/main",
-    "feature/syspower/src/main",
-    "feature/shizukukit/src/main",
-    "feature/battery/src/main",
-    "feature/guard/src/main",
-    "feature/terminal/src/main",
-    "feature/scriptlab/src/main",
-    "feature/appmgr/src/main",
-    "feature/disguise/src/main",
-    "feature/blueprint/src/main",
-    "feature/backup/src/main",
-    "feature/sandbox/src/main",
-    "feature/privacyguard/src/main",
-    "feature/netaudit/src/main",
-    "feature/media/src/main",
+# N-UI-002 PR-5（D-02 批次 4/4，收口）：+ 美化四页（island / wallpaper /
+# qrcraft / widgets）与背景 / 交互两域 —— 扫描面覆盖全部 feature/*（AC-002）。
+SCAN_ROOTS = tuple(
+    f"feature/{d.name}/src/main"
+    for d in sorted((ROOT / "feature").iterdir())
+    if d.is_dir()
 )
 
 # 词边界：拦 `Text(`，放 `MyText(` / `.Text(`（限定调用）；注释与字符串先剔除

@@ -119,6 +119,8 @@ fun WidgetStudioScreen(
                 text = "组件工坊",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.size(8.dp))
             StatusChip(text = "v0.9.0 引力场", tone = ChipTone.OK)
@@ -317,6 +319,8 @@ private fun GravityFamilyCard(
             text = title,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：区块标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         FilledTonalButton(onClick = onPin) { Text("添加到桌面") }
         PinFeedbackText(pinFeedback)

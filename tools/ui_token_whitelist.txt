@@ -10,10 +10,10 @@
 #   3. 例外是债务，不是许可：对应文件迁移到语义 token 后必须删除本行
 #      （过期例外一样是漂移，ui_token_lint 对已收敛文件的白名单行同样报错）。
 #
-# 存量登记（M3E 改版 U4 起点 12 文件；N-UI-002 PR-2~PR-4 已迁移并删除 8 行，
-# 余 4 文件（IslandPrefs / IslandUi / QrPalette / AbyssRoot）随 PR-5 批次清偿）：
-
-feature/island/src/main/kotlin/com/abyss/tools/feature/island/IslandPrefs.kt    # M3E-U4 存量：灵动岛预设色板（用户可选字面色，语义 role 不适用，待静态语义色对收敛）
-feature/island/src/main/kotlin/com/abyss/tools/feature/island/IslandUi.kt    # M3E-U4 存量：悬浮球入场 tween
-feature/qrcraft/src/main/kotlin/com/abyss/tools/feature/qrcraft/QrPalette.kt    # M3E-U4 存量：二维码配色生成器（色彩学字面值，语义 role 不适用）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt    # M3E-U4 存量：返回栈转场 tween（NAV_TRANSITION_MS 存量消费点，待 defaultSpatialSpec 迁移）
+# 存量清偿记录（N-UI-002 FR-004 / D-03，白名单 12 → 0）：
+#   - PR-2：DashboardScreen / OnboardingScreen / PluginScreens / UpdateFailureSheet
+#   - PR-3：AppOpsPanel / ShizukuKitScreen / ShizukuKitShared
+#   - PR-4：SignalSpoofScreen（RemoteViews 仿真色 → RemoteViewSimPalette）
+#   - PR-5：IslandPrefs / QrPalette（预设色板 → PresetSwatches）、IslandUi（呼吸
+#     动效 → motionScheme）、AbyssRoot（转场 → motionScheme，NAV_TRANSITION_MS 删除）
+# 白名单当前为空 —— 新增例外必须带 <M3E-U4>（或后续裁决）关联编号与理由。
