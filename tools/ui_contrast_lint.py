@@ -33,13 +33,22 @@ WHITELIST_TAG = "ARC-013"
 
 # 扫描面：ARC-013 已全量适配的功能域（扩面前先适配、后扩面，不一刀切全仓）。
 # N-UI-002 PR-2（D-02 批次 1/4）：+ 门面五页（dashboard / navhub / plugins /
-# settings / onboarding —— 58 处 Text 缺口已补齐，plugins 域 N-UI-001 零回退）。
+# settings / onboarding，plugins 域 N-UI-001 零回退）。
+# N-UI-002 PR-3（D-02 批次 2/4）：+ 系统工具域七页（syspower / shizukukit /
+# battery / guard / terminal / scriptlab / appmgr）。
 SCAN_ROOTS = (
     "feature/plugins/src/main",
     "feature/dashboard/src/main",
     "feature/navhub/src/main",
     "feature/settings/src/main",
     "feature/onboarding/src/main",
+    "feature/syspower/src/main",
+    "feature/shizukukit/src/main",
+    "feature/battery/src/main",
+    "feature/guard/src/main",
+    "feature/terminal/src/main",
+    "feature/scriptlab/src/main",
+    "feature/appmgr/src/main",
 )
 
 # 词边界：拦 `Text(`，放 `MyText(` / `.Text(`（限定调用）；注释与字符串先剔除
@@ -58,6 +67,13 @@ COLOR_ARG = re.compile(r"\b(?:color|contentColor)\s*=")
 #     字段按焦点态供给颜色；
 #   SegmentedButton —— label / content 按选中态供给颜色；
 #   AssistChip / InputChip —— label 由 chip 的 labelColor 供给。
+# N-UI-002 PR-3（FR-003 / D-02）追加：
+#   PlainTooltip / RichTooltip —— tooltip 容器向 content 供给反色系
+#     LocalContentColor（inverseSurface 系）；
+#   FloatingActionButton / ExtendedFloatingActionButton —— FAB 族向
+#     text / icon content 供给 contentColor（与 Button 族同构）；
+#   SearchBar / DockedSearchBar —— placeholder / input 由 SearchBar 按
+#     状态供给颜色（PR-3：appmgr 搜索条）。
 MANAGED_CALLS = (
     "Button",
     "TextButton",
@@ -74,10 +90,18 @@ MANAGED_CALLS = (
     "SegmentedButton",
     "AssistChip",
     "InputChip",
+    "PlainTooltip",
+    "RichTooltip",
+    "FloatingActionButton",
+    "ExtendedFloatingActionButton",
+    "SearchBar",
+    "DockedSearchBar",
 )
 _MANAGED_ALT = "|".join(re.escape(name) for name in MANAGED_CALLS)
+# N-UI-002 PR-3：纯尾随 lambda 调用（如 `PlainTooltip { Text(…) }`，无括号）
+# 同属托管面 —— 括号或花括号起始均匹配。
 MANAGED_CALL = re.compile(
-    r"(?<![\w])(?:[\w.]+\.)?(?:" + _MANAGED_ALT + r")\s*\("
+    r"(?<![\w])(?:[\w.]+\.)?(?:" + _MANAGED_ALT + r")\s*[\({]"
 )
 
 
@@ -151,8 +175,14 @@ def _matching_brace(src: str, open_idx: int) -> int:
 def _managed_span(src: str, m: re.Match) -> tuple[int, int]:
     """托管容器括号域：调用名起点 → 配对右括号；若紧随尾随 lambda（Kotlin
     允许末参 lambda 提到括号外，如 `Button(…) { content }`），扩展到配对
-    右花括号（Button 族 / FilterChip 的 label content 即在此）。"""
+    右花括号（Button 族 / FilterChip 的 label content 即在此）。
+    纯尾随 lambda 调用（`PlainTooltip { … }`，无括号）：花括号域即全域。"""
     open_idx = m.end() - 1
+    if src[open_idx] == "{":
+        brace_end = _matching_brace(src, open_idx)
+        if brace_end < 0:
+            return (m.start(), -1)
+        return (m.start(), brace_end)
     close_idx = _matching_paren(src, open_idx)
     if close_idx < 0:
         return (m.start(), -1)
@@ -303,6 +333,9 @@ def self_test() -> int:
         'TextField(value = v, onValueChange = {}, label = { Text("包名") })',
         'SegmentedButton(selected = true, onClick = {}, label = { Text("冷白") })',
         'AssistChip(onClick = {}, label = { Text("高清") })',
+        'PlainTooltip { Text("返回") }',
+        'ExtendedFloatingActionButton(text = { Text("清屏") }, onClick = {})',
+        'SearchBar(query = q, onQueryChange = {}, placeholder = { Text("搜索") })',
     ):
         if scan_source(managed_sample):
             print(f"  [✗] M3 托管面被误报：{managed_sample[:48]!r}")

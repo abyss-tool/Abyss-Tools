@@ -372,6 +372,8 @@ fun BatteryDoctorScreen(
                     text = "电池与性能",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = "实时读数 · 免待机白名单 · 待机桶",
@@ -620,6 +622,8 @@ private fun OverviewTab(
                                 Text(
                                     text = pkgs.first(),
                                     style = MaterialTheme.typography.bodySmall,
+                                    // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
@@ -648,6 +652,8 @@ private fun OverviewTab(
                         text = "总计 ${info.memTotalKb / 1024} MB · 可用 ${(info.memAvailableKb ?: 0) / 1024} MB",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：统计标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.size(8.dp))
                     val percent = (info.availablePercent ?: 0).coerceIn(0, 100)
@@ -705,6 +711,8 @@ private fun BatteryHeroCard(
                 style = MaterialTheme.typography.displaySmall,
                 fontWeight = FontWeight.SemiBold,
                 fontFamily = FontFamily.Monospace,
+                // N-UI-002 FR-003：大数字显式取色（onSurface，≥7:1）
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             StatusChip(
@@ -751,6 +759,8 @@ private fun MiniStat(label: String, value: String) {
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             fontFamily = FontFamily.Monospace,
+            // N-UI-002 FR-003：统计值显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
@@ -772,6 +782,8 @@ private fun PowerBarRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
+                // N-UI-002 FR-003：行标签显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -857,6 +869,8 @@ private fun RestrainTab(
                     Text(
                         text = pkg,
                         style = MaterialTheme.typography.bodyMedium,
+                        // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -894,6 +908,8 @@ private fun RestrainTab(
                         "可用 ${(it.memAvailableKb ?: 0) / 1024} MB / 总计 ${it.memTotalKb / 1024} MB"
                     } ?: "内存未读取",
                     style = MaterialTheme.typography.bodyMedium,
+                    // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(6.dp))
                 val headPkg = apps.firstOrNull { row ->

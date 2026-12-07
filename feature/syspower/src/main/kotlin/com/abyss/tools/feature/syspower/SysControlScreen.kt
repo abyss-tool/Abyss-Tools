@@ -760,7 +760,12 @@ private fun DisplayDangerCard(
         InfoRow(label = "当前分辨率", value = activeSize?.let { (w, h) -> "${w} x $h" } ?: "读取失败")
         InfoRow(label = "当前 DPI", value = activeDensity?.toString() ?: "读取失败")
         Spacer(Modifier.size(10.dp))
-        Text(text = "分辨率预设", style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = "分辨率预设",
+            style = MaterialTheme.typography.labelLarge,
+            // N-UI-002 FR-003：分区标签显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
+        )
         Spacer(Modifier.size(6.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(SIZE_PRESETS) { (w, h) ->
@@ -801,7 +806,12 @@ private fun DisplayDangerCard(
         Spacer(Modifier.size(12.dp))
         HorizontalDivider()
         Spacer(Modifier.size(12.dp))
-        Text(text = "DPI（密度）预设", style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = "DPI（密度）预设",
+            style = MaterialTheme.typography.labelLarge,
+            // N-UI-002 FR-003：分区标签显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
+        )
         Spacer(Modifier.size(6.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(DENSITY_PRESETS) { d ->
@@ -859,11 +869,15 @@ private fun PowerCard(
                     text = "省电模式",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
                     text = flagText(lowPower),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：状态大字显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
             }
             LabeledStatusChip(
@@ -901,7 +915,12 @@ private fun PowerCard(
             modifier = Modifier.padding(vertical = 4.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text(text = "深睡压测", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = "深睡压测",
+                    style = MaterialTheme.typography.bodyMedium,
+                    // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 Text(
                     text = "跳过空闲等待直入 Doze · 退出即归还",
                     style = MaterialTheme.typography.bodySmall,
@@ -1035,6 +1054,8 @@ private fun JournalCard(
                 text = "已应用 ${rows.size} 条动作",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onUndoLast, enabled = !busy && rows.any { it.second }) {
@@ -1055,7 +1076,12 @@ private fun JournalCard(
                     modifier = Modifier.padding(vertical = 4.dp),
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(text = action.title, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = action.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                         Text(
                             text = action.command,
                             style = MaterialTheme.typography.labelSmall,

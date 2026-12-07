@@ -569,6 +569,8 @@ private fun ScriptLabHeader(shizukuStatus: ShizukuStatus, onBack: () -> Unit) {
             text = "脚本实验室",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         StatusChip(text = shizukuChipText(shizukuStatus), tone = shizukuChipTone(shizukuStatus))
@@ -604,6 +606,8 @@ private fun LabCard(
             text = title,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：卡片标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
         )
         if (subtitle != null) {
             Spacer(Modifier.size(2.dp))
