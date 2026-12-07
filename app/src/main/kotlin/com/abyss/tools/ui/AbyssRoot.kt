@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.MpkgOpenAssociation
 import com.abyss.tools.ServiceRegistry
 import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.Capability
@@ -111,6 +112,7 @@ import com.abyss.tools.feature.scriptlab.ScriptLabScreen
 import com.abyss.tools.feature.settings.SettingsScreen
 import com.abyss.tools.feature.settings.SettingsSectionScreen
 import com.abyss.tools.feature.settings.SettingsSections
+import com.abyss.tools.feature.settings.MpkgScanScreen
 import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
 import com.abyss.tools.feature.syspower.DeviceAdminScreen
 import com.abyss.tools.feature.syspower.SysControlScreen
@@ -133,6 +135,12 @@ sealed interface Screen {
     data object Settings : Screen
     data object PluginHub : Screen
     data class PluginDetail(val pluginId: String) : Screen
+
+    /**
+     * N-BG-009：.mpkg 全机扫描与扫描件预览页（动态背景族子流程，
+     * 不进 ToolCatalog —— 规格 §6「不新增 ToolCatalog 条目」决策）。
+     */
+    data object MpkgScan : Screen
 
     /**
      * 工具页（FEAT-039）：[ungated] = 用户已在门禁说明页显式选择「以受限模式
@@ -158,6 +166,7 @@ private fun Screen.stateKey(): String = when (this) {
     Screen.NavHub -> "navhub"
     Screen.Settings -> "settings"
     Screen.PluginHub -> "pluginhub"
+    Screen.MpkgScan -> "mpkgscan"
     is Screen.SettingsSection -> "settings:$sectionId"
     is Screen.PluginDetail -> "plugin:$pluginId"
     is Screen.Tool -> if (ungated) "tool!:$toolId" else "tool:$toolId"
@@ -231,7 +240,7 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
             // 详情页（FEAT-034 FR-002）：底栏隐藏（showBottomBar == false），
             // 无 tab 语义 —— fail-closed 返回越界值，绝不误高亮任何一格。
             is Screen.PluginDetail, is Screen.Tool, is Screen.AppManagerDetail,
-            is Screen.SettingsSection,
+            is Screen.SettingsSection, Screen.MpkgScan,
             -> -1
         }
 
@@ -277,6 +286,7 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
             Screen.NavHub -> TOKEN_NAVHUB
             Screen.Settings -> TOKEN_SETTINGS
             Screen.PluginHub -> TOKEN_PLUGINHUB
+            Screen.MpkgScan -> TOKEN_MPKGSCAN
             is Screen.SettingsSection -> "$PREFIX_SETTINGS${screen.sectionId}"
             is Screen.PluginDetail -> "$PREFIX_PLUGIN${screen.pluginId}"
             is Screen.Tool -> if (screen.ungated) "$PREFIX_TOOL_UNGATED${screen.toolId}" else "$PREFIX_TOOL${screen.toolId}"
@@ -289,6 +299,7 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
         private const val TOKEN_NAVHUB = "navhub"
         private const val TOKEN_SETTINGS = "settings"
         private const val TOKEN_PLUGINHUB = "pluginhub"
+        private const val TOKEN_MPKGSCAN = "mpkgscan"
         private const val PREFIX_SETTINGS = "settings:"
         private const val PREFIX_PLUGIN = "plugin:"
         private const val PREFIX_TOOL = "tool:"
@@ -305,6 +316,8 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
                     token == TOKEN_NAVHUB -> screens += Screen.NavHub
                     token == TOKEN_SETTINGS -> screens += Screen.Settings
                     token == TOKEN_PLUGINHUB -> screens += Screen.PluginHub
+                    // N-BG-009：扫描页（无参页面，token 直接恢复）
+                    token == TOKEN_MPKGSCAN -> screens += Screen.MpkgScan
                     // FEAT-035：设置分区子页 —— 未知 sectionId 整 token 丢弃（fail-closed）
                     token.startsWith(PREFIX_SETTINGS) -> {
                         val id = token.removePrefix(PREFIX_SETTINGS)
@@ -678,6 +691,23 @@ fun AbyssRoot(
                                 backgroundRepository = registry.backgroundRepository,
                                 mpkgExtractor = registry.mpkgExtractor,
                                 systemWallpaperGateway = registry.systemWallpaperGateway,
+                                // N-BG-009：扫描本机壁纸包入口（返回栈 push）。
+                                onOpenMpkgScan = { backStack.push(Screen.MpkgScan) },
+                            )
+
+                            // N-BG-009：.mpkg 全机扫描与扫描件预览（手动 DI：
+                            // 扫描内核 / 索引仓储 / 导入链均来自 ServiceRegistry；
+                            // 纯用户发起前台协程，零 FGS 零后台任务）。
+                            Screen.MpkgScan -> MpkgScanScreen(
+                                settings = registry.settings,
+                                repo = registry.backgroundRepository,
+                                mpkg = registry.mpkgExtractor,
+                                scanner = registry.mpkgScanner,
+                                store = registry.mpkgScanStore,
+                                applyOpenAssociation = { enabled ->
+                                    MpkgOpenAssociation.apply(appContext, enabled)
+                                },
+                                onBack = { backStack.pop() },
                             )
 
                             // FEAT-034 FR-004：插件中心升为顶层 tab —— onBack = null

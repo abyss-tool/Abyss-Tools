@@ -168,6 +168,38 @@
             </intent-filter>
         </activity>
 
+        <!-- N-BG-009 FR-002：.mpkg 系统 ACTION_VIEW 关联（宽 MIME 注册 +
+             应用层魔数闸门 —— MpkgOpenActivity 第一步读 32 字节经 N-BG-008
+             决策表判定，非壁纸包立即 finish：零授权 / 零落盘 / 零主界面跳转，
+             FR-003）。预览在本 Activity 内完成（content:// 临时读授权不转交，
+             FR-004）；「取消关联」开关经 setComponentEnabledSetting 显式
+             启停（默认开，FR-005）。file:// 分支仅为兼容旧文件管理器。 -->
+        <activity
+            android:name=".MpkgOpenActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.Abyss">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <!-- 宽 MIME：覆盖 octet-stream / zip / vnd.apple.installer+xml /
+                     null 兜底（Android 无统一 .mpkg MIME 映射） -->
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:pathPattern=".*\.mpkg" />
+                <data android:pathPattern=".*\.MPKG" />
+            </intent-filter>
+        </activity>
+
         <!-- 定位伪装引擎：mock_location 测试源注入（前台服务） -->
         <service
             android:name="com.abyss.tools.feature.disguise.LocationSpoofService"
