@@ -393,7 +393,7 @@ def main() -> None:
         apk_sha = sha256_of(args.apk)
         apk_size = os.path.getsize(args.apk)
         _main_publish(args, version_name, asset_name, apk_sha, apk_size, seed, keynum, pub_text,
-                      patch_meta=patch_meta, patch_snapshot=patch_snapshot)
+                      notes, patch_meta=patch_meta, patch_snapshot=patch_snapshot)
     finally:
         try:
             os.unlink(snapshot_path)
@@ -407,7 +407,7 @@ def main() -> None:
 
 
 def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_size: int,
-                  seed: bytes, keynum: bytes, pub_text: str,
+                  seed: bytes, keynum: bytes, pub_text: str, notes: list[str],
                   patch_meta: dict | None = None, patch_snapshot: str | None = None) -> None:
     published_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
