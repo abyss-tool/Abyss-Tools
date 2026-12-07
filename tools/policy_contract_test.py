@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """policy_contract_test.py —— 新契约夹具校验 + 坏输入自测（local_gate 第 14 步）。
 
-N-SCR-001（DC-014 abyss-script-index-v1）与 N-POL-001（DC-015
+N-SCR-001（DC-015 abyss-script-index-v1）与 N-POL-001（DC-016
 abyss-policy-v1）两份新契约的夹具镜像校验（DC-010 纪律：夹具即通道契约
 镜像，validate_manifests.py 同款思路的扩展步）：
 
@@ -343,7 +343,7 @@ def main() -> int:
         for e in errors:
             print(f"  - {e}", file=sys.stderr)
         return 1
-    print("[policy-contract] ✓ 脚本索引 / 策略模板夹具全部通过（DC-014 / DC-015 镜像校验）")
+    print("[policy-contract] ✓ 脚本索引 / 策略模板夹具全部通过（DC-015 / DC-016 镜像校验）")
     return 0
 
 

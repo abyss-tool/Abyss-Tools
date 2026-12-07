@@ -11,7 +11,7 @@
 | 当前状态 | 规划中 · 待实现（本规格为《深渊工具 · 新功能 Spec 方案》§5.5 改写，纯本地、零授权、零外传） |
 | 优先级 / 里程碑 | P1 / M3 |
 | 标签 | 本地遥测 · 时间线 · 数据可视化 · 隐私最小化 |
-| 关联规格 | `FEAT-017`（流量审计 netstats）、`N-BAT-001`（电池与性能）、`N-ENG-005`（崩溃与性能可观测性，边界已划清）、`DC-017`（abyss-telemetry-v1，随实现落盘）、`SEC-009`（隐私与数据最小化） |
+| 关联规格 | `FEAT-017`（流量审计 netstats）、`N-BAT-001`（电池与性能）、`N-ENG-005`（崩溃与性能可观测性，边界已划清）、`DC-018`（abyss-telemetry-v1，随实现落盘）、`SEC-009`（隐私与数据最小化） |
 | 建议落盘路径 | `docs/abyss-specs/05-新增能力/N-VIZ-001-设备健康时间线与本地遥测.md` |
 
 ---
@@ -46,7 +46,7 @@
 
 ## 4. 契约与接口
 
-契约草案（`DC-017 abyss-telemetry-v1`，随实现落盘并登记）：`{schema, sampledAt, battery{pct,charging,tempDeciC}, memory{availMb,totalMb}, storage{...}, netByApp[{pkg,rxBytes,txBytes}]}`；样本文件 `telemetry-YYYYMMDD.jsonl`，单行一 JSON，坏行跳过并记诊断，不整文件丢弃。
+契约草案（`DC-018 abyss-telemetry-v1`，随实现落盘并登记）：`{schema, sampledAt, battery{pct,charging,tempDeciC}, memory{availMb,totalMb}, storage{...}, netByApp[{pkg,rxBytes,txBytes}]}`；样本文件 `telemetry-YYYYMMDD.jsonl`，单行一 JSON，坏行跳过并记诊断，不整文件丢弃。
 
 接口边界沿用：本地 JSONL 不新增网络出口（不进 `FetchHostPolicy`）；聚合 / 滚动清理 / 导出脱敏为纯 JVM 可单测对象；`UiState` 三态统一出口。
 

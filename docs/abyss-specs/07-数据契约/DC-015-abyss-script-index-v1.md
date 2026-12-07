@@ -1,18 +1,18 @@
-# DC-014 · 签名脚本索引契约（abyss-script-index-v1）
+# DC-015 · 签名脚本索引契约（abyss-script-index-v1）
 
 > 深渊工具 Abyss Tools · 软件规格说明书（数据契约）  
 > 状态：**已实现（v0.12 客户端 + 夹具）** ｜ 优先级：**P0** ｜ 里程碑：**M2** ｜ 承载形态：**签名清单契约（新增）** ｜ 基线：**v0.11.39 / versionCode 113** ｜ 编制日期：**2026-12-07**
 
 | 项 | 值 |
 | --- | --- |
-| 规格编号 | `DC-014` |
+| 规格编号 | `DC-015` |
 | 所属域 | 数据契约 |
 | 承载形态 | 签名清单契约（新增；独立发布仓 / 插件中心式清单 + `.minisig`） |
 | 当前状态 | 已实现（v0.12 客户端 + 夹具）：契约字段表 + 校验规则已随 `N-SCR-001` 落地（`ScriptIndexModels` / `ScriptIndexPolicy` 同源）；夹具镜像 `core/update/src/test/resources/channel/script-index.json` + `policy_contract_test.py` 镜像校验；发布侧 `.minisig` 上线待发布仓 `scripts/` 通道 |
 | 优先级 / 里程碑 | P0 / M2 |
 | 标签 | 数据契约 · 签名清单 · SemVer · 白名单域 · 通道契约镜像 |
 | 关联规格 | `N-SCR-001`（能力规格与消费方）、`SEC-011`（可执行内容信任边界）、`DC-010`（夹具即通道契约镜像）、`DC-001`（abyss-version-v1 先验签同款路径）、`SEC-005` |
-| 建议落盘路径 | `docs/abyss-specs/07-数据契约/DC-014-abyss-script-index-v1.md` |
+| 建议落盘路径 | `docs/abyss-specs/07-数据契约/DC-015-abyss-script-index-v1.md` |
 
 ---
 

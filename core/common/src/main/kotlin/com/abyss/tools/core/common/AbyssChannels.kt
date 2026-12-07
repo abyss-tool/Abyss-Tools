@@ -40,7 +40,7 @@ object AbyssChannels {
         "https://raw.githubusercontent.com/abyss-tool/Abyss-Plugins/main/plugins.json"
 
     /**
-     * 签名脚本仓库索引（N-SCR-001 / DC-014）：发布仓 main 分支 scripts/ 下
+     * 签名脚本仓库索引（N-SCR-001 / DC-015）：发布仓 main 分支 scripts/ 下
      * 的 `index.json` + 同名 `.minisig`（Ed25519 detached 签名，先验签再解析）。
      * 默认关闭自动检查（FR-007）—— ScriptLab「刷新仓库」显式拉取。
      */

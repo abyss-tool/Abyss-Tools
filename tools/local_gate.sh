@@ -31,7 +31,7 @@
 #   [13/14] dcl_guard.py         N-DCL-001：DexClassLoader/PathClassLoader
 #                                   构造点五类坏写法红线（归口/校验/内部存储）
 #   [14/14] policy_contract_test.py  N-SCR-001/N-POL-001 新契约夹具校验
-#                                   （DC-014/DC-015 镜像 + 坏输入自测）
+#                                   （DC-015/DC-016 镜像 + 坏输入自测）
 #
 # 环境要求（FR-002：版本钉死，与 AGENTS.md 工具链整组对齐，勿单独升降）：
 #   - JDK 17（temurin 推荐）
@@ -191,7 +191,7 @@ run_python_gates() {
   python3 tools/dcl_guard.py
 
   # ── [14] 新契约夹具校验（N-SCR-001 / N-POL-001）───────────────
-  #   abyss-script-index-v1（DC-014）与 abyss-policy-v1（DC-015）
+  #   abyss-script-index-v1（DC-015）与 abyss-policy-v1（DC-016）
   #   夹具镜像校验 + 坏输入自测（DC-010 纪律的扩展步）。
   echo "── [14/14] 新契约夹具校验（policy_contract_test.py）"
   python3 tools/policy_contract_test.py

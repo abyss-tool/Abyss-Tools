@@ -11,7 +11,7 @@
 | 当前状态 | 规划中 · 待实现（本规格为《深渊工具 · 新功能 Spec 方案》§5.7 改写；默认关闭、只读优先、最小能力集、全程审计） |
 | 优先级 / 里程碑 | P2 / M4 |
 | 标签 | 局域网协同 · 配对 · TLS · 逐次授权 |
-| 关联规格 | `N-EXP-002`（跨设备动作审计入账）、`SEC-011`（可执行内容信任边界）、`SEC-002`（下载域白名单与重定向复检）、`SEC-009`（隐私与数据最小化）、`DC-018`（abyss-mesh-v1，随实现落盘） |
+| 关联规格 | `N-EXP-002`（跨设备动作审计入账）、`SEC-011`（可执行内容信任边界）、`SEC-002`（下载域白名单与重定向复检）、`SEC-009`（隐私与数据最小化）、`DC-019`（abyss-mesh-v1，随实现落盘） |
 | 建议落盘路径 | `docs/abyss-specs/05-新增能力/N-MULTI-001-局域网多设备协同.md` |
 
 ---
@@ -47,7 +47,7 @@
 
 ## 4. 契约与接口
 
-契约草案（`DC-018 abyss-mesh-v1`，随实现落盘并登记）：`{schema, peerId, pubKeyFingerprint, capabilities[], grantTtlSec, tlsPinnedCertSha256}`；消息体带 `nonce + issuedAt + signature`，重放与过期直接拒。
+契约草案（`DC-019 abyss-mesh-v1`，随实现落盘并登记）：`{schema, peerId, pubKeyFingerprint, capabilities[], grantTtlSec, tlsPinnedCertSha256}`；消息体带 `nonce + issuedAt + signature`，重放与过期直接拒。
 
 接口边界沿用：Ed25519 验签复用 `ChannelSignatureVerifier` 既有实现；令牌 TTL 与代际失效复用 `SessionGrantIssuer` 口径；审计统一经 `N-EXP-002` 会话日志。
 

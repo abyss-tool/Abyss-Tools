@@ -224,7 +224,7 @@ jobs:
       #            构造点五类坏写法红线（归口 core:plugin / 摘要+签名证据 /
       #            内部存储断言 / 禁外部存储与远程 dex —— N-PLG-001 前置防线）
       #      [14/14] policy_contract_test.py  N-SCR-001 / N-POL-001 新契约
-      #            夹具校验（DC-014 / DC-015 镜像 + 坏输入自测）
+      #            夹具校验（DC-015 / DC-016 镜像 + 坏输入自测）
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
 

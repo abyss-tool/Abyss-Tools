@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * 权限策略模板（N-POL-001，P0 · M2 / DC-015 `abyss-policy-v1`）。
+ * 权限策略模板（N-POL-001，P0 · M2 / DC-016 `abyss-policy-v1`）。
  *
  * 把「社交 / 支付 / 游戏」场景的最小权限集合做成可导入、可预览、可撤销
  * 的策略模板；同时作为 N-ACC-001 代点下线后的替代路径（appops + pm grant

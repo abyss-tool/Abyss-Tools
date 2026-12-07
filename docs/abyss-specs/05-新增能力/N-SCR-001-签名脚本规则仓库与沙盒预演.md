@@ -11,7 +11,7 @@
 | 当前状态 | 已实现（v0.12 批次）：索引契约 + 条目校验 + 六类红线扫描 + 摘要前置资产仓 + 先验签仓库 + ScriptLab 仓库卡与沙盒预演 + 14 例单测 + 夹具镜像均已落地；发布仓 `scripts/index.json` 尚未发布（待 `RELEASE_SIGNING_KEY` 签名），客户端先行 + 夹具镜像，通道上线后即通 |
 | 优先级 / 里程碑 | P0 / M2 |
 | 标签 | 签名脚本 · 沙盒预演 · fail-closed · 通道契约镜像 |
-| 关联规格 | `DC-014`（abyss-script-index-v1 契约）、`N-EXP-002`（运行入会话日志）、`SEC-011`（可执行内容信任边界）、`FEAT-014`（ScriptLab 载体）、`DC-010`（夹具即通道契约镜像）、`DC-007`（abyss-patch-v1 补丁纪律）、`SEC-005` |
+| 关联规格 | `DC-015`（abyss-script-index-v1 契约）、`N-EXP-002`（运行入会话日志）、`SEC-011`（可执行内容信任边界）、`FEAT-014`（ScriptLab 载体）、`DC-010`（夹具即通道契约镜像）、`DC-007`（abyss-patch-v1 补丁纪律）、`SEC-005` |
 | 建议落盘路径 | `docs/abyss-specs/05-新增能力/N-SCR-001-签名脚本规则仓库与沙盒预演.md` |
 
 ---
@@ -55,7 +55,7 @@ v0.12 批次已落地（主仓实测）：
 
 ## 4. 契约与接口
 
-契约：`DC-014 abyss-script-index-v1`（字段全表与校验规则见该规格）。索引示例：
+契约：`DC-015 abyss-script-index-v1`（字段全表与校验规则见该规格）。索引示例：
 
 ```json
 {
@@ -112,7 +112,7 @@ v0.12 批次已落地（主仓实测）：
 
 - `RELEASE_SIGNING_KEY` 与 `ChannelSignatureVerifier.TRUSTED_KEYS` 既有信任锚；
 - `N-EXP-002` 统一会话日志（FR-008 入账）；
-- `DC-007`（`abyss-patch-v1`）与 `DC-014` 契约、`DC-010` 夹具镜像纪律。
+- `DC-007`（`abyss-patch-v1`）与 `DC-015` 契约、`DC-010` 夹具镜像纪律。
 
 **风险**
 

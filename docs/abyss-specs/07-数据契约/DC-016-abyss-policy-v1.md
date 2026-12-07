@@ -1,18 +1,18 @@
-# DC-015 · 权限策略模板契约（abyss-policy-v1）
+# DC-016 · 权限策略模板契约（abyss-policy-v1）
 
 > 深渊工具 Abyss Tools · 软件规格说明书（数据契约）  
 > 状态：**已实现（v0.12）** ｜ 优先级：**P0** ｜ 里程碑：**M2** ｜ 承载形态：**签名资产包契约（新增）** ｜ 基线：**v0.11.39 / versionCode 113** ｜ 编制日期：**2026-12-07**
 
 | 项 | 值 |
 | --- | --- |
-| 规格编号 | `DC-015` |
+| 规格编号 | `DC-016` |
 | 所属域 | 数据契约 |
 | 承载形态 | 签名资产包契约（新增） |
 | 当前状态 | 已实现（v0.12）：`abyss-policy-v1` 字段表 + 校验规则已随 `N-POL-001` 落地（`PolicyTemplate` / `PolicyValidation` 同源）；内置三模板 + 夹具镜像 `feature/syspower/src/test/resources/policy/policy-templates.json` + 11 例单测 + `policy_contract_test.py` 镜像校验 |
 | 优先级 / 里程碑 | P0 / M2 |
 | 标签 | 数据契约 · 策略模板 · 包名精确匹配 · effectScope |
-| 关联规格 | `N-POL-001`（能力规格与消费方）、`N-SCR-001`（同一签名与摘要通道）、`DC-014`（同批新契约，校验同构）、`SEC-011`（规则 / 模板信任边界）、`DC-010`（夹具即通道契约镜像） |
-| 建议落盘路径 | `docs/abyss-specs/07-数据契约/DC-015-abyss-policy-v1.md` |
+| 关联规格 | `N-POL-001`（能力规格与消费方）、`N-SCR-001`（同一签名与摘要通道）、`DC-015`（同批新契约，校验同构）、`SEC-011`（规则 / 模板信任边界）、`DC-010`（夹具即通道契约镜像） |
+| 建议落盘路径 | `docs/abyss-specs/07-数据契约/DC-016-abyss-policy-v1.md` |
 
 ---
 
@@ -59,7 +59,7 @@
 
 - 解析：`PolicyParsers.parseTemplate`（kotlinx-serialization 严格解析）；
 - 校验：`PolicyValidation.validate`（返回 null = 合规，否则人话拒收理由）；
-- 导入 / 导出通道与签名、摘要纪律同 `DC-014` / `N-SCR-001`。
+- 导入 / 导出通道与签名、摘要纪律同 `DC-015` / `N-SCR-001`。
 
 ## 5. 失败语义与边界
 

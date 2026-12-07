@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * 签名脚本索引契约（N-SCR-001，P0 · M2 / DC-014 `abyss-script-index-v1`）。
+ * 签名脚本索引契约（N-SCR-001，P0 · M2 / DC-015 `abyss-script-index-v1`）。
  *
  * 为 ScriptLab 与未来的规则类资产提供「可发现、可验签、可预演、可回滚」的
  * 可信内容通道。分发纪律（对标 LibChecker 规则库分离 + Play DCL 缓解措施）：

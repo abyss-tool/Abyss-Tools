@@ -11,7 +11,7 @@
 | 当前状态 | 部分落地（v0.12：静态门禁先行）：`tools/dcl_guard.py` 五类坏写法红线（R1~R5）+ 7 例自测已接入 local_gate [13/14] 与 CI；DexClassLoader 加载实现本体待 `N-PLG-001` 落地时按本规格 FR 执行 |
 | 优先级 / 里程碑 | P1 / M3 |
 | 标签 | 动态代码加载 · DCL · 静态门禁 · fail-closed |
-| 关联规格 | `N-PLG-001`（DexClassLoader 进程内插件加载，硬前置对象）、`N-PLG-002` / `N-PLG-003`、`SEC-005`（插件资产 fail-closed）、`SEC-011`（可执行内容信任边界）、`DC-014`（脚本通道同等安全等级）、`PLG-002`（plugin.json v1） |
+| 关联规格 | `N-PLG-001`（DexClassLoader 进程内插件加载，硬前置对象）、`N-PLG-002` / `N-PLG-003`、`SEC-005`（插件资产 fail-closed）、`SEC-011`（可执行内容信任边界）、`DC-015`（脚本通道同等安全等级）、`PLG-002`（plugin.json v1） |
 | 建议落盘路径 | `docs/abyss-specs/05-新增能力/N-DCL-001-插件按需加载的DCL安全加固.md` |
 
 ---
