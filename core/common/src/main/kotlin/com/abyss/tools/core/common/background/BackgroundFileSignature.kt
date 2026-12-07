@@ -1,34 +1,55 @@
 package com.abyss.tools.core.common.background
 
 /**
- * N-BG-007 §5.2 / D-1 · 内容魔数决策表（纯 JVM，零 Android 依赖）。
+ * N-BG-007 §5.2 / D-1 · 内容魔数决策表（纯 JVM，零 Android 依赖）；
+ * N-BG-008 §5.2 增补 PKGM 一级签名与容器提示（双形态一等公民）。
  *
  * SAF Provider 声明的 MIME 不可信（R-01/R-02：OEM 把 GIF 报成泛型 image
  * 类型、MP4 报 `octet-stream`，旧实现按 MIME 字符串精确匹配整族误杀）；本对象
  * 以**内容魔数为唯一权威**，扩展名只做二次候选、声明 MIME 只做交叉线索：
  *
- * 仲裁顺序（D-1，fail-closed）：
- *  1. `head` 命中媒体魔数 → `MEDIA(mime, kind, ext)`；
- *  2. `head` 是 ZIP 家族 → `zipHasScene == true` → `MPKG`，否则
- *     `REJECTED("这是压缩包，不是壁纸包")`（普通 zip / APK / docx 一律
- *     不进解包链，R-03）；
- *  3. 空文件 / 魔数不命中 → `displayName` 扩展名二次候选（`extCandidate`
- *     标记，须由后续解码探测确认，确认失败按「文件类型不匹配」拒收）；
- *  4. `declaredMime` 永不单独放行（R-02：判定不得依赖 MIME 字符串）；
- *  5. 任何一步不合法 → `REJECTED` + 人话分类（不落英文码）。
+ * 仲裁顺序（N-BG-008 §5.2 六步，fail-closed）：
+ *  1. `head` 为空 → `REJECTED("认不出这个文件")`；
+ *  2. `head` 命中媒体魔数 → `MEDIA(mime, kind, ext)`（9 类决策表零改动）；
+ *  3. 命中 [isPkgmHeader] → `MPKG_PKGM` 候选（**先于 ZIP 家族** —— 二者
+ *     头字节不重叠，R-18；`needsStructuralProbe = true`，一级命中 ≠ 放行，
+ *     全维度校验由 `PkgmContract.decode` 承担，D-2 两阶段）；
+ *  4. ZIP 家族：`PK\x03\x04` + `zipHasScene == true` → `MPKG`
+ *     （`container = ZIP_SCENE`）；否则 `REJECTED("这是压缩包，不是壁纸包")`
+ *     （普通 zip / APK / docx 一律不进解包链，R-03）；
+ *  5. 魔数不命中 → `displayName` 媒体扩展名二次候选（`extCandidate` 标记，
+ *     须由后续解码探测确认）；名字以 `.mpkg` 结尾（大小写不敏感）→
+ *     `REJECTED("文件类型不匹配")`（D-6 容器提示：比「认不出」更可行动，
+ *     但**绝不因此放行**，fail-closed 不放宽）；
+ *  6. `declaredMime` 永不单独放行（R-02）；其余 `REJECTED` + 人话分类。
  *
  * `zipHasSceneJson` 只看条目名（不解压不读内容）：包内**唯一**、路径安全
  * 的 `scene.json`（basename 精确相等，允许 `scenes/scene.json` 子目录，
  * R-04）；全量校验仍由 [MpkgContract.inspect] 承担（纵深防御）。
+ *
+ * R-27 防误判：裸 ASCII `MPKG`（Mojo 预编译包）无 u32 长度前缀，第 3 步
+ * 即不命中；`PKGM` 必须位于偏移 4 且带 `magicLen ∈ [8,64]` 前缀。
  */
 object BackgroundFileSignature {
 
-    /** 判定结果三类（D-2：`.mpkg` 判定 = ZIP 结构 + 唯一安全 scene.json）。 */
-    enum class SourceKind { MEDIA, MPKG, REJECTED }
+    /**
+     * 判定结果四类（D-2：ZIP 形态 = ZIP 结构 + 唯一安全 scene.json；
+     * N-BG-008 D-1：`MPKG_PKGM` = PKGM 明文偏移容器候选，须 Stage-2
+     * 结构校验通过才产出浏览路由）。`MPKG` 既有语义与断言零改动。
+     */
+    enum class SourceKind { MEDIA, MPKG, MPKG_PKGM, REJECTED }
 
     /**
      * 判定结果：MEDIA 携带归一 (mime, kind, ext)；`extCandidate = true`
      * 表示结论来自扩展名二次候选（魔数未命中），消费方必须以解码探测确认。
+     *
+     * N-BG-008 新增三字段（内部判定模型，带默认值保证二进制兼容，不序列化、
+     * 不进 DC-014 清单）：
+     *  - [container]：容器形态归一（MPKG → ZIP_SCENE / MPKG_PKGM → PKGM / 其余 NONE）；
+     *  - [needsStructuralProbe]：PKGM 一级命中恒 true —— 32 字节只够路由，
+     *    结构合法性由 Stage-2 ≤2MiB 头部 + `PkgmContract.decode` 复核（R-21）；
+     *  - [containerVersion]：仅展示与脱敏诊断，**不做行为分支 / 白名单 /
+     *    放行条件**（FR-021，含 `0014` / `0019` 等外部版本，§1.3 口径）。
      */
     data class SignatureResult(
         val kind: SourceKind,
@@ -37,6 +58,9 @@ object BackgroundFileSignature {
         val ext: String?,
         val reason: String?,
         val extCandidate: Boolean = false,
+        val container: MpkgContainerKind = MpkgContainerKind.NONE,
+        val needsStructuralProbe: Boolean = false,
+        val containerVersion: String? = null,
     )
 
     /** 拒绝理由（人话分类，UI 直出；UI-001 ≤18 字，无英文码）。 */
@@ -79,23 +103,50 @@ object BackgroundFileSignature {
         if (head.isEmpty()) {
             return rejected(REASON_UNKNOWN)
         }
-        // ② 内容魔数为唯一权威（D-1）。
+        // ② 内容魔数为唯一权威（D-1）。命中媒体魔数的容器提示 / 名称一律让位
+        //    （AC-005：内容 PNG + 名字 scene.mpkg → 仍按 PNG 媒体归一）。
         matchMedia(head)?.let { (mime, kind, ext) ->
             return SignatureResult(SourceKind.MEDIA, mime, kind, ext, reason = null)
         }
-        // ③ ZIP 家族：结构 + 唯一安全 scene.json → MPKG；否则按压缩包拒（R-03）。
+        // ③ N-BG-008 R-18/D-2：PKGM 一级签名（先于 ZIP 家族 —— PKGM 头部
+        //    前 4 字节是 magicLen 小端 u32，与 PK\x03\x04 不重叠）。一级命中
+        //    只产出「候选 + needsStructuralProbe」，绝不等价放行（R-21：
+        //    32 字节不足以覆盖条目表，结构合法性交 Stage-2 复核）。
+        if (isPkgmHeader(head)) {
+            return SignatureResult(
+                kind = SourceKind.MPKG_PKGM,
+                mime = null,
+                assetKind = null,
+                ext = null,
+                reason = null,
+                extCandidate = false,
+                container = MpkgContainerKind.PKGM,
+                needsStructuralProbe = true,
+                containerVersion = pkgmContainerVersion(head),
+            )
+        }
+        // ④ ZIP 家族：结构 + 唯一安全 scene.json → MPKG（container = ZIP_SCENE）；
+        //    否则按压缩包拒（R-03）。
         if (isZipLocalHeader(head) || isZipEndMarker(head)) {
             return if (zipHasScene && isZipLocalHeader(head)) {
-                SignatureResult(SourceKind.MPKG, null, null, null, reason = null)
+                SignatureResult(
+                    SourceKind.MPKG, null, null, null, reason = null,
+                    container = MpkgContainerKind.ZIP_SCENE,
+                )
             } else {
                 rejected(REASON_PLAIN_ZIP)
             }
         }
-        // ④ 魔数未命中：displayName 扩展名二次候选（须解码探测确认，FR-003）。
+        // ⑤ 魔数未命中：displayName 扩展名二次候选（须解码探测确认，FR-003）；
+        //    名字像 `.mpkg`（容器提示，D-6）→ 文件类型不匹配 —— 比「认不出」
+        //    更可行动，但绝不因此放行（FR-005：不进 EXT_CANDIDATES）。
         extCandidateOf(displayName)?.let { (mime, kind, ext) ->
             return SignatureResult(SourceKind.MEDIA, mime, kind, ext, reason = null, extCandidate = true)
         }
-        // ⑤ declaredMime 永不单独放行；未知 fail-closed（人话分类）。
+        if (isMpkgName(displayName)) {
+            return rejected(REASON_MISMATCH)
+        }
+        // ⑥ declaredMime 永不单独放行；未知 fail-closed（人话分类）。
         return rejected(REASON_UNKNOWN)
     }
 
@@ -105,6 +156,40 @@ object BackgroundFileSignature {
      */
     fun zipHasSceneJson(entryNames: List<String>): Boolean =
         entryNames.count { MpkgContract.isSceneEntryName(it) } == 1
+
+    // ── N-BG-008 §5.2 · PKGM 一级签名（数值即规格）──────────────────
+
+    /**
+     * PKGM 一级签名（32 字节即可判定；Stage-1 只路由、不放行）：
+     *
+     *  1. `head.size >= 4` 且小端 `u32(head, 0) ∈ [8, 64]`（与 PkgmContract
+     *     同源的 magicLen 域；真实样本 = 8）；
+     *  2. `head.size >= 4 + magicLen + 4`（能读到 `entryCount` 字段；
+     *     数值合法性交 Stage-2）；
+     *  3. 偏移 4 是 ASCII `PKGM`（50 4B 47 4D）；
+     *  4. 版本区 `head[8 .. 4+magicLen)` 全为 ASCII 数字（**长度合法性由
+     *     Stage-2 复核** —— PkgmContract 要求恰 4 位，本层放宽至数字即可，
+     *     R-21 两阶段口径）。
+     *
+     * R-27 防误判：裸 `MPKG` 四字节（Mojo 预编译包，`4D 50 4B 47`）无长度
+     * 前缀，第 1 步即不命中；`PKGM` 必须位于偏移 4 且带前缀。
+     */
+    fun isPkgmHeader(head: ByteArray): Boolean {
+        if (head.size < 4) return false
+        val magicLen = u32At(head, 0)
+        if (magicLen < 8 || magicLen > 64) return false
+        val len = magicLen.toInt() // 已收窄至 [8,64]，可安全转 Int
+        if (head.size < 4 + len + 4) return false
+        if (!asciiEq(head, 4, MAGIC_PKGM)) return false
+        for (i in 8 until 4 + len) {
+            val b = head[i]
+            if (b < '0'.code.toByte() || b > '9'.code.toByte()) return false
+        }
+        return true
+    }
+
+    /** PKGM 魔数（与 `PkgmContract.MAGIC` 同值；常量独立声明避免跨对象耦合）。 */
+    private const val MAGIC_PKGM = "PKGM"
 
     // ── 魔数匹配 ──────────────────────────────────────────────────
 
@@ -172,6 +257,36 @@ object BackgroundFileSignature {
         val ext = name.substringAfterLast('.', "").lowercase()
         return EXT_CANDIDATES[ext]
     }
+
+    /**
+     * D-6 容器提示：名字以 `.mpkg` 结尾（大小写不敏感）。仅作回执分类
+     * 线索 —— 魔数不命中时给人话「文件类型不匹配」，**绝不放行**（FR-005：
+     * `mpkg` 不得进 [EXT_CANDIDATES]，扩展名不是判定权威）。
+     */
+    internal fun isMpkgName(displayName: String?): Boolean {
+        val name = displayName ?: return false
+        return name.length > 5 && name.endsWith(".mpkg", ignoreCase = true)
+    }
+
+    /**
+     * PKGM 版本区前 ≤4 字节（如 "0019"；仅展示与脱敏诊断用，FR-021：
+     * 版本号不做行为分支、白名单或放行条件 —— 外部生态另见 `0014`，同构
+     * 仅版本字段不同，一律按 Stage-2 全维度校验说话）。
+     */
+    internal fun pkgmContainerVersion(head: ByteArray): String? {
+        if (!isPkgmHeader(head)) return null
+        val magicLen = u32At(head, 0).toInt() // isPkgmHeader 已收窄至 [8,64]
+        val len = minOf(4, magicLen - 4)
+        if (len <= 0) return null
+        return String(head, 8, len, Charsets.US_ASCII)
+    }
+
+    /** 小端 u32 读取（越界由调用方的前置长度判定排除）。 */
+    private fun u32At(head: ByteArray, offset: Int): Long =
+        (head[offset].toLong() and 0xFF) or
+            ((head[offset + 1].toLong() and 0xFF) shl 8) or
+            ((head[offset + 2].toLong() and 0xFF) shl 16) or
+            ((head[offset + 3].toLong() and 0xFF) shl 24)
 
     private fun rejected(reason: String) =
         SignatureResult(SourceKind.REJECTED, null, null, null, reason)

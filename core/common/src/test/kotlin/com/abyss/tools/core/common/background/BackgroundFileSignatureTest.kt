@@ -240,4 +240,197 @@ class BackgroundFileSignatureTest {
         assertFalse(BackgroundFileSignature.zipHasSceneJson(listOf("scene.json.bak")))
         assertFalse(BackgroundFileSignature.zipHasSceneJson(listOf("my-scene.json")))
     }
+
+    // ── N-BG-008 §8.1 · PKGM 一级签名决策表（FR-001~004 / 021）──────────
+
+    /** 小端 u32 写入。 */
+    private fun u32le(v: Int): ByteArray = byteArrayOf(
+        (v and 0xFF).toByte(),
+        ((v ushr 8) and 0xFF).toByte(),
+        ((v ushr 16) and 0xFF).toByte(),
+        ((v ushr 24) and 0xFF).toByte(),
+    )
+
+    /**
+     * PKGM 头夹具（真实样本 `3422426571.mpkg` 同构：u32(8) + "PKGM" + 4 位
+     * ASCII 版本 + u32 entryCount，补零到 32 字节 —— Stage-1 只需 head32）。
+     */
+    private fun pkgmHead(version: String = "0019", entryCount: Int = 63): ByteArray {
+        val out = ByteArray(32)
+        u32le(8).copyInto(out, 0)
+        "PKGM".toByteArray(Charsets.US_ASCII).copyInto(out, 4)
+        version.toByteArray(Charsets.US_ASCII).copyInto(out, 8)
+        u32le(entryCount).copyInto(out, 12)
+        return out
+    }
+
+    /** 宽 magicLen 夹具（版本区 = magicLen - 4 字节全数字；长度合法性归 Stage-2）。 */
+    private fun pkgmHeadWide(magicLen: Int, entryCount: Int = 1): ByteArray {
+        // 夹具安全纪律：数组宽度与版本区一律按合法域 [8,64] 夹紧 —— 非法
+        // magicLen（0/4/7/65/超大 u32）在 isPkgmHeader 域判定即被拒、不触
+        // 任何后续索引，夹具无需（也不得）为非法值构造真实宽度，杜绝夹具
+        // 自身 OOM / Int 溢出（0x7FFFFFFF + 偏移会回绕成负下标）。
+        val width = if (magicLen in 8..64) magicLen else 64
+        val out = ByteArray(width + 12)
+        u32le(magicLen).copyInto(out, 0)
+        "PKGM".toByteArray(Charsets.US_ASCII).copyInto(out, 4)
+        val versionLen = if (magicLen in 8..64) magicLen - 4 else 0
+        "9".repeat(versionLen).toByteArray(Charsets.US_ASCII).copyInto(out, 8)
+        if (4 + width + 4 <= out.size) {
+            u32le(entryCount).copyInto(out, 4 + width)
+        }
+        return out
+    }
+
+    @Test
+    fun `PKGM 一级签名命中真实样本形态`() {
+        val r = sniff(pkgmHead(version = "0019", entryCount = 63), name = "3422426571.mpkg")
+        assertEquals(BackgroundFileSignature.SourceKind.MPKG_PKGM, r.kind)
+        assertTrue(r.needsStructuralProbe)
+        assertEquals(MpkgContainerKind.PKGM, r.container)
+        assertEquals("0019", r.containerVersion)
+        assertNull(r.reason)
+        assertFalse(r.extCandidate)
+    }
+
+    @Test
+    fun `PKGM 外部版本 0014 与 0016 同样命中且只作展示`() {
+        listOf("0014", "0016").forEach { v ->
+            val r = sniff(pkgmHead(version = v))
+            assertEquals(BackgroundFileSignature.SourceKind.MPKG_PKGM, r.kind)
+            assertEquals(v, r.containerVersion)
+        }
+    }
+
+    @Test
+    fun `PKGM magicLen 域 9 至 64 一级签名均可命中`() {
+        listOf(9, 12, 24, 64).forEach { len ->
+            assertTrue("magicLen=$len 应命中", BackgroundFileSignature.isPkgmHeader(pkgmHeadWide(len)))
+        }
+        // magicLen=12 的 containerVersion 只取前 4 位（FR-021 展示口径）。
+        val r = sniff(pkgmHeadWide(12))
+        assertEquals("9999", r.containerVersion)
+    }
+
+    @Test
+    fun `PKGM 声明 MIME 错配不改变结论（魔数权威）`() {
+        listOf(
+            "application/octet-stream", "application/zip",
+            "image/png", "video/mp4", null,
+        ).forEach { m ->
+            val r = sniff(pkgmHead(), name = "wall.mpkg", declared = m)
+            assertEquals(BackgroundFileSignature.SourceKind.MPKG_PKGM, r.kind)
+        }
+    }
+
+    @Test
+    fun `大写 MPKG 名称不影响 PKGM 判定（大小写不敏感）`() {
+        val r = sniff(pkgmHead(), name = "WALLPAPER.MPKG")
+        assertEquals(BackgroundFileSignature.SourceKind.MPKG_PKGM, r.kind)
+    }
+
+    // ── N-BG-008 §8.1 · PKGM 拒绝族（fail-closed + 防误判）──────────────
+
+    @Test
+    fun `坏 magicLen 域一级签名不命中（0_4_7_65_超大）`() {
+        // 0 / 4 / 7 低于下限；65 / 0x7FFFFFFF 超上限。
+        listOf(0, 4, 7, 65, 0x7FFFFFFF).forEach { len ->
+            assertFalse(
+                "magicLen=$len 不应命中",
+                BackgroundFileSignature.isPkgmHeader(pkgmHeadWide(len)),
+            )
+        }
+    }
+
+    @Test
+    fun `坏魔数 PKGV 一级签名不命中`() {
+        val head = pkgmHead().also { "PKGV".toByteArray(Charsets.US_ASCII).copyInto(it, 4) }
+        assertFalse(BackgroundFileSignature.isPkgmHeader(head))
+        // sniff 走未知拒绝（内容权威，不进任何容器分支）。
+        assertEquals(BackgroundFileSignature.SourceKind.REJECTED, sniff(head).kind)
+    }
+
+    @Test
+    fun `版本含字母一级签名不命中`() {
+        assertFalse(BackgroundFileSignature.isPkgmHeader(pkgmHead(version = "001A")))
+    }
+
+    @Test
+    fun `头部截断不足 entryCount 字段不命中（8_12 字节）`() {
+        val full = pkgmHead()
+        listOf(8, 12).forEach { n ->
+            assertFalse("$n 字节不应命中", BackgroundFileSignature.isPkgmHeader(full.copyOf(n)))
+        }
+        // 16 字节 = 4 + magicLen(8) + 4，恰能读到 entryCount → 命中（§5.2 公式）。
+        assertTrue(BackgroundFileSignature.isPkgmHeader(full.copyOf(16)))
+    }
+
+    @Test
+    fun `裸 MPKG 四字节不命中（Mojo 防误判 R-27）`() {
+        val bare = "MPKG".toByteArray(Charsets.US_ASCII)
+        assertFalse(BackgroundFileSignature.isPkgmHeader(bare))
+        val r = sniff(bare, name = "mojoc.pkg")
+        assertEquals(BackgroundFileSignature.SourceKind.REJECTED, r.kind)
+        assertEquals(BackgroundFileSignature.REASON_UNKNOWN, r.reason)
+    }
+
+    @Test
+    fun `PKGM 与 ZIP 家族头字节互不重叠（仲裁顺序不冲突）`() {
+        // ZIP 本地头 `50 4B 03 04` 作为小端 u32 = 0x04034B50 > 64 → 不是合法
+        // magicLen；PKGM 头前 4 字节是 `08 00 00 00` → 不是 PK 家族。
+        assertEquals(BackgroundFileSignature.SourceKind.MPKG_PKGM, sniff(pkgmHead()).kind)
+        assertEquals(BackgroundFileSignature.SourceKind.MPKG, sniff(zipLocal(), zipHasScene = true).kind)
+        assertEquals(BackgroundFileSignature.SourceKind.REJECTED, sniff(zipLocal(), zipHasScene = false).kind)
+    }
+
+    // ── N-BG-008 §8.1 · 容器提示族（D-6：名字线索，绝不放行）────────────
+
+    @Test
+    fun `mpkg 名字加未知魔数回执文件类型不匹配`() {
+        val r = sniff(head("00-11-22-33"), name = "notes.mpkg")
+        assertEquals(BackgroundFileSignature.SourceKind.REJECTED, r.kind)
+        assertEquals(BackgroundFileSignature.REASON_MISMATCH, r.reason)
+        // 大小写不敏感（AC-005：大写 .MPKG）。
+        val upper = sniff(head("00-11-22-33"), name = "WALLPAPER.MPKG")
+        assertEquals(BackgroundFileSignature.REASON_MISMATCH, upper.reason)
+    }
+
+    @Test
+    fun `内容 PNG 加 mpkg 名字仍按媒体归一（魔数权威 AC-005）`() {
+        val r = sniff(png(), name = "scene.mpkg")
+        assertEquals(BackgroundFileSignature.SourceKind.MEDIA, r.kind)
+        assertEquals("image/png", r.mime)
+        assertEquals(MpkgContainerKind.NONE, r.container)
+    }
+
+    @Test
+    fun `无扩展名与 document 形态未知魔数按未知拒绝`() {
+        assertEquals(
+            BackgroundFileSignature.REASON_UNKNOWN,
+            sniff(head("00-11-22-33"), name = "document:42").reason,
+        )
+        assertEquals(BackgroundFileSignature.REASON_UNKNOWN, sniff(head("00-11-22-33")).reason)
+    }
+
+    // ── N-BG-008 · container 归一与两阶段标记（D-1 / R-21）──────────────
+
+    @Test
+    fun `container 与 needsStructuralProbe 归一`() {
+        assertEquals(MpkgContainerKind.NONE, sniff(jpeg()).container)
+        assertEquals(MpkgContainerKind.NONE, sniff(head("00-11-22-33")).container)
+        assertEquals(MpkgContainerKind.ZIP_SCENE, sniff(zipLocal(), zipHasScene = true).container)
+        assertEquals(MpkgContainerKind.PKGM, sniff(pkgmHead()).container)
+        // needsStructuralProbe 只对 PKGM 候选为 true（R-21：一级命中 ≠ 放行）。
+        assertTrue(sniff(pkgmHead()).needsStructuralProbe)
+        assertFalse(sniff(zipLocal(), zipHasScene = true).needsStructuralProbe)
+        assertFalse(sniff(jpeg()).needsStructuralProbe)
+        assertFalse(sniff(head("00-11-22-33")).needsStructuralProbe)
+    }
+
+    @Test
+    fun `PKGM 一级命中不受 zipHasScene 参数影响（先于 ZIP 家族）`() {
+        // 即便调用方误传 zipHasScene=true，PKGM 头仍走 MPKG_PKGM 分支。
+        val r = sniff(pkgmHead(), zipHasScene = true)
+        assertEquals(BackgroundFileSignature.SourceKind.MPKG_PKGM, r.kind)
+    }
 }

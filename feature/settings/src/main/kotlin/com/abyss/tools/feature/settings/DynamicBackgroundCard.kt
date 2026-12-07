@@ -29,15 +29,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.background.BackgroundErrorCode
-import com.abyss.tools.core.common.background.BackgroundFileSignature
 import com.abyss.tools.core.common.background.BackgroundQuality
 import com.abyss.tools.core.common.background.SamplePolicy
 import com.abyss.tools.core.common.background.toHumanMessage
 import com.abyss.tools.feature.background.BackgroundRepository
+import com.abyss.tools.feature.background.ImportRoute
+import com.abyss.tools.feature.background.MpkgImportRouter
 import com.abyss.tools.feature.background.PkgmPackageDecoder
 import com.abyss.tools.feature.background.PosterExtractor
 import com.abyss.tools.feature.background.SafBackgroundAssetGateway
-import com.abyss.tools.feature.background.SourceResolver
 import com.abyss.tools.feature.background.SystemWallpaperGateway
 import com.abyss.tools.feature.interactive.MpkgExtractor
 import android.content.Intent
@@ -47,21 +47,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * N-BG-001 FR-009 · 「动态背景」设置卡；N-BG-007 改造（S1/S2/S3 闭环）。
+ * N-BG-001 FR-009 · 「动态背景」设置卡；N-BG-007 改造（S1/S2/S3 闭环）；
+ * N-BG-008 改造（双形态统一识别与路由，S1~S4 闭环）。
  *
- *  - 导入入口统一全类型通配（FR-001）：「能不能选」交还系统、「能不能用」
- *    交还应用层内容判定（魔数决策表 fail-closed，R-01）；
- *  - URI 只读一次（FR-002）：[SourceResolver] → 魔数判定 → 媒体网关 /
- *    解包链分派（R-03：`isZipStream` 整族误判删除）；
- *  - 全链路失败 [toHumanMessage] 人话回执（FR-012：UI 无 `E_BG_*` 码）；
+ *  - 导入 / 浏览两个入口统一全类型通配（N-BG-007 FR-001 + N-BG-008
+ *    FR-012 / R-23）：「能不能选」交还系统、「能不能用」交还应用层内容判定；
+ *  - N-BG-008 D-4：两入口共用 [MpkgImportRouter] 单路由分派（Stage 0~2），
+ *    删除 `zipHead` 手判与「浏览入口独立解码」两套分叉（R-20）；浏览入口
+ *    只受理 PKGM，其余回执「请用导入入口」；
+ *  - Stage 3（§5.3）：`ImportRoute.mutatesBackground` 决定静态让位与成功
+ *    文案 —— PKGM 浏览零状态变更、回执「已打开包内容」（FR-013 / R-25）；
+ *  - 全链路失败 [toHumanMessage] 人话回执（FR-014：UI 无 `E_BG_*` 码）；
  *  - 开启开关同样写真实闸门快照（FR-010：导入 / 启用同口径）；
  *  - 采样策略 / 画质三档 / 播放列表 / GYRO 显式开关（默认关）；
  *  - 通道 B「设为系统壁纸」（显式二次确认，只写静帧）；
- *  - 三条能力边界声明（FR-018 / N-BG-001 FR-021）：「玻璃取低频帧」
- *    「玻璃取底栏区域画面」「手机端不运行桌面互动脚本」—— 不冒充实时
- *    折射或对等互动；
+ *  - 四条能力边界声明（N-BG-001 FR-021 两条 + N-BG-007 FR-018 一条 +
+ *    N-BG-008 FR-015「桌面包仅可浏览」）—— 不冒充实时折射、对等互动或
+ *    可设为壁纸的桌面包；
  *  - N-BG-006 FR-009：「浏览包内容」入口（PKGM 真实容器只读浏览器，
- *    独立 SAF 选择器；与 N-BG-005 ZIP 导入链互不触碰）。
+ *    与导入链共享识别内核，不再独立解码）。
  */
 @Composable
 fun DynamicBackgroundCard(
@@ -82,14 +86,58 @@ fun DynamicBackgroundCard(
     var confirmDisable by remember { mutableStateOf(false) }
 
     // N-BG-006 §3.3：PKGM 真实容器只读浏览器（解码器无状态，卡片内构造；
-    // 零落盘零 DI 链改动）。
+    // 零落盘零 DI 链改动）。N-BG-008：由路由器产出（导入 / 浏览两入口同源）。
     val pkgmDecoder = remember { PkgmPackageDecoder() }
     var browserPackage by remember {
         mutableStateOf<PkgmPackageDecoder.OpenedPackage?>(null)
     }
 
+    // 持久化授权 best-effort（Photo Picker 等来源无此语义，失败不阻塞；
+    // N-BG-007 FR-002：渲染不依赖授权存活 —— 字节已在私有临时区；
+    // N-BG-008 §5.3 Stage-0：PKGM 浏览链条目级读取同受此惠）。
+    fun takePersistableBestEffort(uri: Uri) {
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        }
+    }
+
+    // N-BG-008 §5.3 Stage 3：单路由分派执行（IO 线程跑完路由与收口，
+    // importBusy 全分支复位；回执四态见 RouteDispatch）。
+    suspend fun handleRoute(uri: Uri, fromBrowse: Boolean) {
+        importBusy = true
+        val dispatch = withContext(Dispatchers.IO) {
+            MpkgImportRouter.resolve(context, uri, repo).fold(
+                onSuccess = { route ->
+                    executeRoute(context, repo, mpkg, route, settings.monoTheme, fromBrowse)
+                },
+                onFailure = { RouteDispatch.Failed(it) },
+            )
+        }
+        importBusy = false
+        when (dispatch) {
+            is RouteDispatch.Browsed -> {
+                // FR-022：两入口对同一 PKGM 文件给同一成功结果 —— 拉起只读
+                // 浏览器（零状态变更、零落盘）。
+                browserPackage = dispatch.opened
+                onFeedback("已打开包内容")
+            }
+            is RouteDispatch.Imported -> {
+                // 互斥（N-BG-001 §3.3）：动态生效即静态让位（偏好保留）——
+                // 仅 mutatesBackground 路由执行（FR-013：PKGM 浏览零变更）。
+                if (dispatch.mutates && settings.bgEnabled) settings.bgEnabled = false
+                onFeedback(importSuccessText(dispatch.kind))
+            }
+            is RouteDispatch.Feedback -> onFeedback(dispatch.human)
+            is RouteDispatch.Failed -> onFeedback(dispatch.error.toHumanMessage())
+        }
+    }
+
     // SAF 导入（D-5 同款纪律：OpenDocument + 持久化授权 best-effort，
-    // 不申请存储权限；用户取消保持安静）。
+    // 不申请存储权限；用户取消保持安静）。N-BG-008 D-4：导入与浏览两入口
+    // 统一 */* 并共用 handleRoute（R-20 / R-23）。
     val importMedia = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
@@ -97,45 +145,22 @@ fun DynamicBackgroundCard(
             importBusy = false
             return@rememberLauncherForActivityResult
         }
-        // 持久化授权 best-effort（Photo Picker 等来源无此语义，失败不阻塞；
-        // N-BG-007 FR-002：渲染不依赖授权存活 —— 字节已在私有临时区）。
-        runCatching {
-            context.contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
-        }
-        scope.launch {
-            importBusy = true
-            val outcome = withContext(Dispatchers.IO) {
-                importAsset(context, repo, mpkg, uri, settings.monoTheme)
-            }
-            importBusy = false
-            outcome.fold(
-                onSuccess = { kind ->
-                    // 互斥（N-BG-001 §3.3）：动态生效即静态让位（偏好保留）。
-                    if (settings.bgEnabled) settings.bgEnabled = false
-                    onFeedback(importSuccessText(kind))
-                },
-                onFailure = { onFeedback(it.toHumanMessage()) },
-            )
-        }
+        takePersistableBestEffort(uri)
+        scope.launch { handleRoute(uri, fromBrowse = false) }
     }
 
-    // N-BG-006 FR-009：浏览包内容（独立 SAF 选择器；PKGM 解码失败 Snackbar 人话）。
+    // N-BG-008 FR-012：浏览包内容 —— 同样 */*（R-23：OEM 把 .mpkg 报成
+    // application/vnd.* / null 时窄 MIME 会被系统选择器拦掉）；只受理
+    // MPKG_PKGM，媒体 / ZIP 场景回执「请用导入入口」，状态零变更。
     val browsePkg = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            importBusy = true
-            val opened = withContext(Dispatchers.IO) { pkgmDecoder.open(context, uri) }
+        if (uri == null) {
             importBusy = false
-            opened.fold(
-                onSuccess = { browserPackage = it },
-                onFailure = { onFeedback(it.toHumanMessage()) },
-            )
+            return@rememberLauncherForActivityResult
         }
+        takePersistableBestEffort(uri)
+        scope.launch { handleRoute(uri, fromBrowse = true) }
     }
 
     Column(
@@ -192,8 +217,9 @@ fun DynamicBackgroundCard(
             )
         }
 
-        // 能力边界声明（N-BG-001 FR-021 两条 + N-BG-007 FR-018 一条；
-        // 不冒充实时折射 / 对等互动；R1 采样面收敛后玻璃取底栏区域画面）。
+        // 能力边界声明（N-BG-001 FR-021 两条 + N-BG-007 FR-018 一条 +
+        // N-BG-008 FR-015 一条；不冒充实时折射 / 对等互动 / 可设为壁纸的
+        // 桌面包；R1 采样面收敛后玻璃取底栏区域画面）。
         Text(
             text = "玻璃取低频帧",
             style = MaterialTheme.typography.labelSmall,
@@ -206,6 +232,13 @@ fun DynamicBackgroundCard(
         )
         Text(
             text = "手机端不运行桌面互动脚本",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        // N-BG-008 FR-015：桌面包（PKGM）能力边界 —— 只读浏览、不可设为壁纸
+        //（S4 预期落差：与「壁纸包已解包」的解包文案严格区分）。
+        Text(
+            text = "桌面包仅可浏览",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -244,11 +277,12 @@ fun DynamicBackgroundCard(
             }
         }
 
-        // N-BG-006 FR-009：浏览入口独立于播放态（未启用也可先看包内容）。
+        // N-BG-006 FR-009 / N-BG-008 FR-012：浏览入口独立于播放态（未启用
+        // 也可先看包内容）；统一 */*（R-23），只受理 PKGM，其余引导导入入口。
         OutlinedButton(
             onClick = {
                 importBusy = true
-                browsePkg.launch(arrayOf("application/octet-stream", "application/zip"))
+                browsePkg.launch(arrayOf("*/*"))
             },
             enabled = !importBusy,
         ) {
@@ -457,68 +491,108 @@ private fun GyroRow(
     }
 }
 
-// ── IO 动作 ─────────────────────────────────────────────────────────
+// ── 路由执行（N-BG-008 §5.3 Stage 3，IO 侧收口）────────────────────
+
+/** 路由执行结果（UI 分派四态：浏览就绪 / 导入完成 / 引导回执 / 失败）。 */
+private sealed interface RouteDispatch {
+
+    /** PKGM 只读浏览就绪（零状态变更，拉起 PkgmBrowserSheet）。 */
+    data class Browsed(val opened: PkgmPackageDecoder.OpenedPackage) : RouteDispatch
+
+    /** 媒体 / ZIP 导入完成（kind → 成功文案；mutates 决定静态让位）。 */
+    data class Imported(val kind: String, val mutates: Boolean) : RouteDispatch
+
+    /** 人话回执（拒收 / 引导，零状态变更）。 */
+    data class Feedback(val human: String) : RouteDispatch
+
+    /** 失败（人话收敛在 UI 侧 toHumanMessage）。 */
+    data class Failed(val error: Throwable) : RouteDispatch
+}
 
 /**
- * SAF 导入统一入口（N-BG-007 §5）：URI 读一次 → 魔数判定 → 媒体 /
- * 壁纸包分派（R-03：`isZipStream` 整族误判删除；D-2：`.mpkg` 判定 =
- * ZIP 结构 + 包内唯一路径安全 scene.json）。
+ * Stage 3 执行（IO 线程）：Media / ZipScene 沿用 N-BG-007 的网关 / 解包器
+ * + 真实闸门快照（零改动收口）；浏览入口选到非 PKGM 时回执引导并丢弃已
+ * 搬运的整包产物（FR-012 / FR-016）；全部失败交 [RouteDispatch.Failed]。
  */
-private fun importAsset(
+private fun executeRoute(
     context: android.content.Context,
     repo: BackgroundRepository,
     mpkg: MpkgExtractor,
-    uri: Uri,
+    route: ImportRoute,
     mono: Boolean,
-): Result<String> {
-    return runCatching {
-        // ① URI 只读一次（FR-002）：字节先进私有临时区，后续不再回读 URI。
-        val snapshot = SourceResolver.resolve(context, uri, repo).getOrElse { throw it }
-        try {
-            // ② 内容魔数判定（FR-003/004：魔数 > 扩展名 > 声明 MIME；
-            //    zip 场景探测只枚举条目名，不解压）。
-            val zipHead = snapshot.head.size >= 4 &&
-                snapshot.head[0] == 'P'.code.toByte() && snapshot.head[1] == 'K'.code.toByte()
-            val signature = BackgroundFileSignature.sniff(
-                head = snapshot.head,
-                displayName = snapshot.displayName,
-                declaredMime = snapshot.declaredMime,
-                zipHasScene = zipHead && SourceResolver.zipHasScene(snapshot.file),
-            )
-            when (signature.kind) {
-                BackgroundFileSignature.SourceKind.MPKG -> {
-                    val unpacked = mpkg.extract(snapshot).getOrElse { throw it }
-                    val gate = SafBackgroundAssetGateway.importGate(
-                        context,
-                        mono,
-                        unpacked.media.mime.takeIf { it.startsWith("video/") },
-                    )
-                    mpkg.register(unpacked, gate).getOrElse { throw it }
-                    "MPKG"
-                }
-                BackgroundFileSignature.SourceKind.MEDIA -> {
-                    val asset = SafBackgroundAssetGateway.import(snapshot, signature, repo)
-                        .getOrElse { throw it }
-                    val gate = SafBackgroundAssetGateway.importGate(
-                        context,
-                        mono,
-                        asset.mime.takeIf { it.startsWith("video/") },
-                    )
-                    SafBackgroundAssetGateway.register(repo, asset, gate).getOrElse { throw it }
-                    asset.kind
-                }
-                BackgroundFileSignature.SourceKind.REJECTED ->
-                    throw IllegalStateException(
-                        signature.reason
-                            ?: SafBackgroundAssetGateway.errorText(
-                                BackgroundErrorCode.E_BG_UNSUPPORTED_MIME,
-                            ),
-                    )
+    fromBrowse: Boolean,
+): RouteDispatch = try {
+    when (route) {
+        is ImportRoute.Rejected -> RouteDispatch.Feedback(route.human)
+        is ImportRoute.PkgmBrowse -> RouteDispatch.Browsed(route.opened)
+        is ImportRoute.Media ->
+            if (fromBrowse) {
+                runCatching { route.snapshot.file.delete() }
+                RouteDispatch.Feedback("请用导入入口")
+            } else {
+                RouteDispatch.Imported(
+                    finishMediaImport(context, repo, route, mono),
+                    route.mutatesBackground,
+                )
             }
-        } finally {
-            // 临时区清场（媒体成功路径已原子改名 / 去重即弃；解包链读完即弃）。
-            runCatching { snapshot.file.delete() }
-        }
+        is ImportRoute.ZipScene ->
+            if (fromBrowse) {
+                runCatching { route.snapshot.file.delete() }
+                RouteDispatch.Feedback("请用导入入口")
+            } else {
+                RouteDispatch.Imported(
+                    finishZipImport(context, repo, mpkg, route, mono),
+                    route.mutatesBackground,
+                )
+            }
+    }
+} catch (t: Throwable) {
+    RouteDispatch.Failed(t)
+}
+
+/** 媒体收口（沿用 N-BG-007 语义：import → 导入时刻真实闸门快照 → register）。 */
+private fun finishMediaImport(
+    context: android.content.Context,
+    repo: BackgroundRepository,
+    route: ImportRoute.Media,
+    mono: Boolean,
+): String {
+    try {
+        val asset = SafBackgroundAssetGateway.import(route.snapshot, route.signature, repo)
+            .getOrElse { throw it }
+        val gate = SafBackgroundAssetGateway.importGate(
+            context,
+            mono,
+            asset.mime.takeIf { it.startsWith("video/") },
+        )
+        SafBackgroundAssetGateway.register(repo, asset, gate).getOrElse { throw it }
+        return asset.kind
+    } finally {
+        // 临时区清场（媒体成功路径已原子改名 / 去重即弃；失败即删半份文件）。
+        runCatching { route.snapshot.file.delete() }
+    }
+}
+
+/** ZIP 场景包收口（N-BG-005 链零改动：extract → 真实闸门快照 → register）。 */
+private fun finishZipImport(
+    context: android.content.Context,
+    repo: BackgroundRepository,
+    mpkg: MpkgExtractor,
+    route: ImportRoute.ZipScene,
+    mono: Boolean,
+): String {
+    try {
+        val unpacked = mpkg.extract(route.snapshot).getOrElse { throw it }
+        val gate = SafBackgroundAssetGateway.importGate(
+            context,
+            mono,
+            unpacked.media.mime.takeIf { it.startsWith("video/") },
+        )
+        mpkg.register(unpacked, gate).getOrElse { throw it }
+        return "MPKG"
+    } finally {
+        // 临时区清场（解包链读完即弃）。
+        runCatching { route.snapshot.file.delete() }
     }
 }
 
