@@ -543,7 +543,13 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
     patches["patches"] = ([patch_entry] if patch_entry else []) + prev_entries
     # 聚合窗口（R8）：toTag 必须等于最新 tag（validate_patch_channel 门禁镜像）；
     # 每版发布时用本版直达差分重建聚合（旧聚合因 toTag 漂移淘汰），上限 8。
+    # v0.11.52 发布自检断裂点（N-UPD-004 0.3）：旧实现只按 fromTag 去重、
+    # 未淘汰 toTag 漂移的旧聚合 —— 第三个差分版本起（首版聚合落库后的
+    # 第二次发布）aggregates[旧].toTag ≠ latestTag，写后自检必炸，主仓
+    # 镜像发布被阻断。聚合直达语义（FR-012）下未随本版重建的窗口没有
+    # 对应差分资产（FR-001 只写真实差分），一律淘汰。
     aggregates = [p for p in patches.get("aggregates", []) if isinstance(p, dict)]
+    aggregates = [p for p in aggregates if p.get("toTag") == args.tag]
     if patch_entry:
         aggregates = [p for p in aggregates if p.get("fromTag") != patch_entry["fromTag"]]
         aggregates.insert(0, dict(patch_entry))
