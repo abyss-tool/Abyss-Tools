@@ -145,6 +145,7 @@ internal fun PolicyTemplatesCard(
                 text = "权限策略模板",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             if (!authorized) {
@@ -287,6 +288,7 @@ private fun PolicyTemplateRow(
                 text = template.title.ifBlank { template.id },
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = template.match.packages.joinToString(" / "),

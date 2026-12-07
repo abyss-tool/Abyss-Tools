@@ -1206,6 +1206,7 @@ private fun ScriptRepoCard(
                     text = "签名脚本仓库",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(2.dp))
                 Text(
@@ -1303,6 +1304,7 @@ private fun ScriptRepoRow(
                     text = item.id,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(6.dp))
                 Text(
