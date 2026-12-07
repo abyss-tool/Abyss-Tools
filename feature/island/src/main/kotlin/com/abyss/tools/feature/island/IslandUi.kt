@@ -1,9 +1,6 @@
 package com.abyss.tools.feature.island
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import com.abyss.tools.core.designsystem.component.rememberBreathAlpha
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,23 +60,12 @@ internal fun FloatingBall(
 ) {
     val ballColor = prefs.ballRenderColor()
 
-    // 充电呼吸：外圈光环 alpha 0.6 ↔ 1.0 循环（非充电态静止）
-    var ringAlpha = 1f
-    if (battery.charging) {
-        val breath = rememberInfiniteTransition(label = "island_breath")
-        // N-UI-002 FR-005（D-04）：呼吸自写 duration tween → motionScheme
-        // defaultEffectsSpec（效果弹簧，不过冲；往复周期 = 弹簧收敛时长，
-        // 与骨架呼吸同族的物理观感）
-        ringAlpha = breath.animateFloat(
-            initialValue = 0.6f,
-            targetValue = 1.0f,
-            animationSpec = infiniteRepeatable(
-                animation = MaterialTheme.motionScheme.defaultEffectsSpec(),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "island_breath_alpha",
-        ).value
-    }
+    // 充电呼吸：外圈光环 alpha 0.6 ↔ 1.0 循环（非充电态静止）。
+    // N-UI-002 FR-005（D-04）：自写 duration tween → 动效系统统一载体
+    // rememberBreathAlpha（ambient 循环弹簧不适用 —— infiniteRepeatable 要求
+    // DurationBased，按 MonoSkeleton 呼吸同款裁决收口在 Motion.kt；业务页零
+    // 直接动画 API）。
+    val ringAlpha = rememberBreathAlpha(enabled = battery.charging)
 
     Box(modifier = modifier.size(prefs.ballSizeDp.dp), contentAlignment = Alignment.Center) {
         // 充电呼吸外圈（贴边细光）

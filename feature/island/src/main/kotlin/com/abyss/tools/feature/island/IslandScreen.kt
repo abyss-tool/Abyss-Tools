@@ -182,8 +182,6 @@ fun IslandScreen(onBack: () -> Unit) {
                                 else -> "已停止"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            // N-UI-002 FR-003：状态行显式取色（onSurface）
-                            color = MaterialTheme.colorScheme.onSurface,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

@@ -2,6 +2,11 @@ package com.abyss.tools.core.designsystem.component
 
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -118,6 +123,36 @@ fun Modifier.entranceStagger(index: Int): Modifier {
             translationY = (1f - p) * AbyssSpacing.L.toPx()
         }
     }
+}
+
+/**
+ * 环境呼吸 alpha（N-UI-002 FR-005 / §4.4 骨架呼吸同族）：[min] ↔ [max] 往复。
+ *
+ * 充电光环等环境性循环效果的统一载体 —— ambient 往复动效的物理弹簧
+ * 不适用（infiniteRepeatable 要求 DurationBasedAnimationSpec，motionScheme
+ * 六 spec 均为弹簧族），按 [MonoSkeleton] 呼吸同款裁决收口在本动效系统
+ * 文件（token 定义层，业务页零直接动画 API；D-04 十七处债务的例外
+ * 说明，非白名单例外）。
+ *
+ * [enabled] = false 或 reduced motion 命中时静态返回 [max]（呼吸即静止）。
+ */
+@Composable
+fun rememberBreathAlpha(
+    enabled: Boolean,
+    min: Float = 0.6f,
+    max: Float = 1.0f,
+): Float {
+    if (!enabled || rememberReducedMotion()) return max
+    val breath = rememberInfiniteTransition(label = "abyss_breath")
+    return breath.animateFloat(
+        initialValue = min,
+        targetValue = max,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "abyss_breath_alpha",
+    ).value
 }
 
 /**
