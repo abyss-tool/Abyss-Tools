@@ -89,3 +89,4 @@ include(":feature:guard")       // 深渊护盾（病毒拦截 / 锁机自救：
 //   background = SAF 导入 / DC-014 清单 / poster / 播放面 / 采样面 / 系统壁纸桥
 //   interactive = .mpkg 本地解包（N-BG-005）+ 四类轻量互动（TOUCH / GYRO / TIME / POWER）
 include(":feature:background")     // 动态背景（N-BG-001~004：双平面播放 / 采样解耦 / 系统壁纸）
+include(":feature:interactive")    // 互动壁纸（N-BG-005：.mpkg 解包 + 轻量互动引擎）
