@@ -44,6 +44,8 @@ work = "2.12.0"
 dhizuku = "2.8.0"
 # material-icons 官方已停止演进（BOM 2026.02.00 仍映射 1.7.8），显式 pin 同值
 compose-material-icons = "1.7.8"
+# U4 收口（M3E 改版 §10.3）：Robolectric 钉版（测试源集专用，MIT）
+robolectric = "4.18.1"
 junit = "4.13.2"
 # net.i2p.crypto:eddsa 0.3.0：纯 Java EdDSA (Ed25519) 实现，Android API 21+ 兼容，
 # 用于 N-SEC-001 通道清单 detached 签名验签（零原生依赖、长期稳定、minisign 可互验）。
@@ -65,6 +67,10 @@ compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 compose-material3-adaptive-navigation-suite = { group = "androidx.compose.material3", name = "material3-adaptive-navigation-suite" }
 compose-material-icons-core = { group = "androidx.compose.material", name = "material-icons-core", version.ref = "compose-material-icons" }
 compose-material-icons-extended = { group = "androidx.compose.material", name = "material-icons-extended", version.ref = "compose-material-icons" }
+# U4 收口（M3E 改版 §10.3）：四态语义 golden（Robolectric，测试源集专用）
+compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
+compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
