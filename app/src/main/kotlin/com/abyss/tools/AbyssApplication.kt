@@ -251,6 +251,11 @@ class AbyssApplication : Application() {
             Thread({ runCatching { gateway.reconcile(preferred) } }, "abyss-icon-reconcile").start()
         }
 
+        // ── N-ACC-001（v0.12）：UsageStats 前台感知传感器 ─────────────────
+        // 代点下线后 N-ICON-001 medium 模式的感知载体（轻量守护线程，无 FGS、
+        // 无开机自启链 —— Android 16 行为变更合规；未授权即优雅停摆）。
+        runCatching { UsageStatsForegroundSensor.start(this) }
+
         // ── ARC-011 FR-008 快照刷新时机（全部不跨会话缓存）────────────
         // ① Shizuku binder 生死 / 授权结果 → 重算快照（监听器首调即同步一次）
         runCatching {

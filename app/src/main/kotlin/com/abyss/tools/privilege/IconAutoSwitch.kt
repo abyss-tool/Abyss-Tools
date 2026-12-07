@@ -7,9 +7,10 @@ import com.abyss.tools.core.common.LauncherIcon
 /**
  * N-ICON-001 场景化自动切换引擎（medium 模式执行体）。
  *
- * 消费方：[AbyssAccessibilityService.onAccessibilityEvent]（前台包名事件，
- * 主线程回调）。判定纯函数在 [IconDisguisePolicy.effectiveIcon]（core:common
- * 可单测）；本类只做「读策略 → 判定 → 防抖落盘」接线，并守住两条纪律：
+ * 消费方（N-ACC-001 v0.12 迁移后）：[UsageStatsForegroundSensor] 轮询线程
+ * （前台包名变更，需「使用情况访问」权限；未授权即停摆 —— 不回退无障碍）。
+ * 判定纯函数在 [IconDisguisePolicy.effectiveIcon]（core:common 可单测）；
+ * 本类只做「读策略 → 判定 → 防抖落盘」接线，并守住两条纪律：
  *
  *  1. **防抖**：只在前台包跨越触发集边界时才动 PackageManager（进入触发
  *     集且当前图标 ≠ 目标 → 切；离开触发集且当前图标 = 目标（本引擎切过）
@@ -21,6 +22,9 @@ import com.abyss.tools.core.common.LauncherIcon
  * —— 视作「非目标档」，若触发集命中会尝试 apply(target)；该行为可接受
  * （隐匿本就是极端形态，恢复入口以深链为准），入口防御：策略未启用时
  * 引擎整体不动作。
+ *
+ * 线程纪律：[onForeground] 可从传感器守护线程调用（PackageManager binder
+ * 调用线程安全；全程 runCatching —— 绝不允许抛异常拖垮传感线程）。
  */
 object IconAutoSwitch {
 

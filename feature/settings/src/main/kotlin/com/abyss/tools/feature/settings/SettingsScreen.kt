@@ -4,6 +4,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import android.content.Intent
+import android.app.AppOpsManager
+import android.os.Process
+import android.provider.Settings as AndroidSystemSettings
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1537,6 +1540,13 @@ private fun LauncherIconCard(
     var currentIcon by remember { mutableStateOf(launcherIcons.current()) }
     val busy = remember { mutableStateOf(false) }
 
+    // N-ACC-001：使用情况访问权限态（前台感知迁移后的授权引导依据）
+    val context = LocalContext.current
+    var usageAccess by remember { mutableStateOf(hasUsageAccess(context)) }
+    LaunchedEffect(settings.iconAutoSwitchEnabled) {
+        usageAccess = hasUsageAccess(context)
+    }
+
     // N-ICON-001 状态：自动切换输入 / 目标档 / 隐匿双确认对话框
     var autoPackagesDraft by remember(settings.iconAutoSwitchPackages) {
         mutableStateOf(settings.iconAutoSwitchPackages.sorted().joinToString(", "))
@@ -1673,10 +1683,31 @@ private fun LauncherIconCard(
                 }
                 Spacer(Modifier.size(6.dp))
                 Text(
-                    text = "需开启本应用无障碍，前台进入触发包自动换图标，离开后恢复偏好档",
+                    text = "需授予使用情况访问权限，前台进入触发包自动换图标，离开后恢复偏好档",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // N-ACC-001：未授权即优雅停摆（不回退无障碍）—— 人话引导 + 系统授权页直达
+                if (settings.iconAutoSwitchEnabled && !usageAccess) {
+                    Spacer(Modifier.size(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "未授予使用情况访问权限，自动切换已停摆",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(AndroidSystemSettings.ACTION_USAGE_ACCESS_SETTINGS),
+                                    )
+                                }.onFailure { onFeedback(it.message ?: "无法打开系统授权页") }
+                            },
+                        ) { Text("去授权") }
+                    }
+                }
                 Spacer(Modifier.size(10.dp))
                 OutlinedTextField(
                     value = autoPackagesDraft,
@@ -2538,3 +2569,20 @@ private fun humanizeBytes(bytes: Long): String = when {
     bytes >= 1024L -> "%.0f KB".format(bytes / 1024f)
     else -> "$bytes B"
 }
+
+/**
+ * 使用情况访问权限探测（N-ACC-001 FR-002 引导依据）：AppOps 口径
+ * MODE_ALLOWED 即已授予；探测失败 → false（fail-closed，绝不猜已授权）。
+ * 与 app 侧 UsageStatsForegroundSensor.hasUsageAccess 同口径（双端一致）。
+ */
+private fun hasUsageAccess(context: Context): Boolean = runCatching {
+    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
+        ?: return false
+    @Suppress("DEPRECATION")
+    val mode = appOps.checkOpNoThrow(
+        AppOpsManager.OPSTR_GET_USAGE_STATS,
+        Process.myUid(),
+        context.packageName,
+    )
+    mode == AppOpsManager.MODE_ALLOWED
+}.getOrDefault(false)
