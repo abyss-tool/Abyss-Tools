@@ -92,3 +92,15 @@ feature/background/src/main/kotlin/com/abyss/tools/feature/background/SafBackgro
 feature/background/src/main/kotlin/com/abyss/tools/feature/background/BackgroundPlaybackState.kt :: fun beginSwitch( :: 相位机切换保留旧 poster（FR-013）
 feature/background/src/main/kotlin/com/abyss/tools/feature/background/BackgroundPlaybackState.kt :: enum class RenderPhase :: 渲染相位机（FR-014）
 feature/background/src/main/kotlin/com/abyss/tools/feature/background/AnimatedBackgroundLayer.kt :: state.playbackNote?.let :: 失败人话提示条（FR-015）
+
+# ── N-BG-008 · .mpkg 统一识别与双形态路由修复（2026-12-08）────────────
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/MpkgContainerKind.kt :: enum class MpkgContainerKind :: N-BG-008 容器形态枚举（D-1 双形态一等公民）
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundFileSignature.kt :: fun isPkgmHeader( :: PKGM 一级签名（N-BG-008 FR-003 / R-27 防误判）
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundFileSignature.kt :: MPKG_PKGM :: PKGM 候选分支（N-BG-008 FR-001 / R-18）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/SourceResolver.kt :: fun probe( :: Stage-0 局部探测一次描述符（N-BG-008 FR-007 / R-24）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/SourceResolver.kt :: fun resolveFrom( :: 同描述符整包搬运（N-BG-008 FR-007 / D-3）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgImportRouter.kt :: object MpkgImportRouter :: 统一导入路由器（N-BG-008 D-4 / FR-008）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgImportRouter.kt :: sealed interface ImportRoute :: 路由分派模型（N-BG-008 FR-008 / mutatesBackground）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/PkgmPackageDecoder.kt :: fun decodeHead( :: Stage-2 共用解码口径（N-BG-008 FR-011）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/DynamicBackgroundCard.kt :: 桌面包仅可浏览 :: 能力边界声明（N-BG-008 FR-015 / S4）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/DynamicBackgroundCard.kt :: 请用导入入口 :: 浏览入口受理收敛（N-BG-008 FR-012 / R-23）

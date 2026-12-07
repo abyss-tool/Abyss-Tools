@@ -8,10 +8,13 @@ import com.abyss.tools.core.common.background.BackgroundErrorCode
 import com.abyss.tools.core.common.background.PkgmContract
 
 /**
- * N-BG-006 §3.2 · PKGM 真实容器 Android 解码器（只读浏览，零落盘）。
+ * N-BG-006 §3.2 · PKGM 真实容器 Android 解码器（只读浏览，零落盘）；
+ * N-BG-008 §5.5 抽出 [decodeHead] 供导入路由器 Stage-2 复用同一校验与
+ * 错误映射（FR-011：杜绝两套 decode 口径漂移；`open` / `readEntry` /
+ * `OpenedPackage` 语义零变更）。
  *
  *  - [open]：SAF URI → AssetFileDescriptor 探读头部 [PkgmContract.HEAD_PROBE_BYTES]
- *    字节 → 契约解码（fail-closed）；不复制文件、不整包进内存；
+ *    字节 → [decodeHead]（fail-closed）；不复制文件、不整包进内存；
  *  - [readEntry]：条目级随机访问 —— 按 `dataRegionStart + dataOffset` 定位
  *    只读 `dataSize` 字节（短读 / 长读校验，不吞错）；
  *  - [readText] / [decodeImage]：浏览三平面的内容供给。
@@ -29,8 +32,34 @@ class PkgmPackageDecoder {
     )
 
     /**
-     * 打开容器（FR-006）：头部探读 + 契约解码。
-     * 每次调用独立打开描述符 —— 浏览器关闭即无痕（零落盘 FR-008）。
+     * 头部字节 → 契约解码 → 浏览会话（N-BG-008 §5.5：`open()` 与
+     * `MpkgImportRouter` Stage-2 共用同一校验与错误映射 —— `PkgmContract.decode`
+     * 的 `ContractException.code` 映射 `E_BG_MPKG_INVALID` / `E_BG_MPKG_BOMB` /
+     * `E_BG_PATH_TRAVERSAL` 人话，绝不出现「认得出但打不开」的中间态）。
+     *
+     * @param headBytes 文件头部探读字节（建议覆盖头部 + 完整条目表）
+     * @param fileSize 文件总字节
+     * @param source 源 URI（仅随会话携带，供条目级读取）
+     */
+    fun decodeHead(headBytes: ByteArray, fileSize: Long, source: Uri): Result<OpenedPackage> =
+        runCatching {
+            val manifest = PkgmContract.decode(headBytes, fileSize)
+                .getOrElse { failure ->
+                    throw IllegalStateException(
+                        SafBackgroundAssetGateway.errorText(
+                            (failure as? com.abyss.tools.core.common.background.ContractException)
+                                ?.code ?: BackgroundErrorCode.E_BG_MPKG_INVALID,
+                        ),
+                    )
+                }
+            OpenedPackage(manifest, source, fileSize)
+        }
+
+    /**
+     * 打开容器（FR-006）：头部探读 + 契约解码（内部走 [decodeHead] 同一口径）。
+     * 每次调用独立打开描述符 —— 浏览器关闭即无痕（零落盘 FR-008）；
+     * N-BG-008 FR-010：同时是导入路由器 Stage-2 的降级路径
+     * （`MpkgImportRouter` 同描述符二次流失败时独立局部打开一次）。
      */
     fun open(context: Context, uri: Uri): Result<OpenedPackage> = runCatching {
         context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
@@ -51,16 +80,7 @@ class PkgmPackageDecoder {
                     throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_URI_REVOKED))
                 }
             } ?: throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_URI_REVOKED))
-            val manifest = PkgmContract.decode(head, fileSize)
-                .getOrElse { failure ->
-                    throw IllegalStateException(
-                        SafBackgroundAssetGateway.errorText(
-                            (failure as? com.abyss.tools.core.common.background.ContractException)
-                                ?.code ?: BackgroundErrorCode.E_BG_MPKG_INVALID,
-                        ),
-                    )
-                }
-            OpenedPackage(manifest, uri, fileSize)
+            decodeHead(head, fileSize, uri).getOrThrow()
         } ?: throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_URI_REVOKED))
     }
 
