@@ -191,42 +191,61 @@ jobs:
       #    原四个内联步骤（validate_manifests / spec_lint / ui_text_budget /
       #    release-notes 逐文件循环）收敛进 tools/local_gate.sh --jvm ——
       #    本地贡献者跑同一脚本得到同一结果；脚本内容：
-      #      [1/14] validate_manifests.py  通道夹具 schema + 版本单一事实源
-      #      [2/14] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
-      #      [3/14] spec_lint.py           N-ENG-008 规格登记完整性
-      #      [4/14] ui_text_budget.py      UI-001 文案预算
-      #      [5/14] validate_release_notes.py --markdown  N-ENG-010 逐文件
-      #      [6/14] 语言门禁（N-LANG-001 §3.3）lang_budget.py（Kotlin ≥80% /
+      #      [1/15] validate_manifests.py  通道夹具 schema + 版本单一事实源
+      #      [2/15] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
+      #      [3/15] spec_lint.py           N-ENG-008 规格登记完整性
+      #      [4/15] ui_text_budget.py      UI-001 文案预算
+      #      [5/15] validate_release_notes.py --markdown  N-ENG-010 逐文件
+      #      [6/15] 语言门禁（N-LANG-001 §3.3）lang_budget.py（Kotlin ≥80% /
       #            Java ≤8% / C++ ≤6% / Lua ≤4% / Shell ≤2% / Python ≤5% +
       #            §3.1 目录白名单）+ validate_shell_templates.py（占位符 /
       #            元字符 / templates.json / shellcheck）+ validate_lua.py
       #            （块配对 + 禁用库）；三者均先跑 --self-test，防止空跑失灵
-      #      [7/14] 门禁自测基线：循环所有实现 --self-test 的门禁脚本（含本轮
+      #      [7/15] 门禁自测基线：循环所有实现 --self-test 的门禁脚本（含本轮
       #            为 validate_manifests / spec_lint / ui_text_budget /
       #            release-notes 补上的自测），坏输入夹具必须被拒 —— 把「人工
       #            深挖才发现门禁脚本自身有缺陷」变成 CI 自动发现
-      #      [8/14] landmark_check.py   N-ENG-011 地标完整性：已合入的功能入口
+      #      [8/15] landmark_check.py   N-ENG-011 地标完整性：已合入的功能入口
       #            必须仍在代码里（#102 被 #114 静默回退的事故守卫）
-      #      [9/14] verified_action_guard.py  SHL-009 + N-ACC-001 V4 静态门禁：
+      #      [9/15] verified_action_guard.py  SHL-009 + N-ACC-001 V4 静态门禁：
       #            VerifiedAction 必须带 verify/rollback（拦 verify = { true }
       #            假动作）+ 禁空 catch/空 onFailure + 禁 Composable 直调
       #            Shizuku + 无障碍滥用红线（dispatchGesture / performAction /
       #            isAccessibilityTool=true，Play 政策红线防回潮）
-      #      [10/14] ui_token_lint.py  M3E 改版 §10：业务页硬编码 token 门禁
+      #      [10/15] ui_token_lint.py  M3E 改版 §10：业务页硬编码 token 门禁
       #            （Color(0x / RoundedCornerShape(数字 / tween( / spring(，
       #            白名单 tools/ui_token_whitelist.txt fail-closed 登记）
-      #      [11/14] ui_state_matrix.py  M3E 改版 §10：四态控件四通道完备性
+      #      [11/15] ui_state_matrix.py  M3E 改版 §10：四态控件四通道完备性
       #            门禁（EffectBadge 颜色/图标/形状/文案矩阵，D-2 红线）
-      #      [12/14] ui_contrast_lint.py  ARC-013 §7.2 / N-UI-001 D-03：已适配
+      #      [12/15] ui_contrast_lint.py  ARC-013 §7.2 / N-UI-001 D-03：已适配
       #            功能域 Text 显式取色门禁（组件托管容器豁免；白名单
       #            tools/ui_contrast_whitelist.txt fail-closed 登记）
-      #      [13/14] dcl_guard.py  N-DCL-001 FR-007：DexClassLoader/PathClassLoader
+      #      [13/15] dcl_guard.py  N-DCL-001 FR-007：DexClassLoader/PathClassLoader
       #            构造点五类坏写法红线（归口 core:plugin / 摘要+签名证据 /
       #            内部存储断言 / 禁外部存储与远程 dex —— N-PLG-001 前置防线）
-      #      [14/14] policy_contract_test.py  N-SCR-001 / N-POL-001 新契约
+      #      [14/15] policy_contract_test.py  N-SCR-001 / N-POL-001 新契约
       #            夹具校验（DC-015 / DC-016 镜像 + 坏输入自测）
+      #      [15/15] validate_patch_channel.py  N-UPD-004 差分链契约门禁
+      #            （摘要 64hex / chunk 成对 / 链无环 / 聚合窗口≤8 / 体积比
+      #            ≤0.25 + 坏输入自测）
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
+
+      # ── N-UPD-004 P0：更新链性能基线仿真（FakeTransport 零网络）——产出
+      #    前后对比报告作为 CI 产物（QA-007 基线；真机 P50/P95 另由真机回归
+      #    补齐）。断言未过（弱网分片提速 <3× / D_ratio >0.25）时红灯。
+      - name: Update chain baseline (bench_update.py)
+        run: |
+          python3 tools/bench_update.py --self-test
+          python3 tools/bench_update.py --out "$RUNNER_TEMP/bench-report.json"
+          mkdir -p artifacts && cp "$RUNNER_TEMP/bench-report.json" artifacts/
+
+      - name: Upload bench report artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: abyss-bench-update-report
+          path: artifacts/bench-report.json
+          if-no-files-found: warn
 
       # ── N-ENG-009 归档仓漂移审计：13 归档仓 GitHub archived 状态 +
       #    plugin.json 快照与 HUB-014 漂移台账逐仓一致性（fail-closed；
