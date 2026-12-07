@@ -668,6 +668,13 @@ fun AbyssRoot(
                                 // U3（M3E 改版 §6.1）：app 壳从 core:shell 登记簿映射
                                 // 四态计数（与 shizukuUi 的壳层映射模式同构）。
                                 effectOverview = effectOverview,
+                                // U3 收口（M3E 改版 §6.1）：概览格 → 诊断中心
+                                // （N-EXP-003 v0.3 时间线页）
+                                onOpenDiagnostics = {
+                                    backStack.push(
+                                        Screen.SettingsSection(SettingsSections.DIAGNOSTICS),
+                                    )
+                                },
                             )
 
                             Screen.NavHub -> NavHubScreen(

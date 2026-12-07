@@ -1,6 +1,7 @@
 package com.abyss.tools.feature.dashboard
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -135,6 +136,8 @@ fun DashboardScreen(
     onOpenCapability: (Capability) -> Unit = {},
     /** U3：生效态四分类计数；null = 不渲染概览行（旧调用零破坏）。 */
     effectOverview: EffectOverview? = null,
+    /** U3 收口（M3E 改版 §6.1）：概览格点击 → 诊断中心（真实导航，非死点击）。 */
+    onOpenDiagnostics: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var showTierDialog by remember { mutableStateOf(false) }
@@ -246,7 +249,10 @@ fun DashboardScreen(
                             // 空态（全 0）不渲染，避免首次启动多一行无信息卡。
                             if (effectOverview != null && effectOverview.total > 0) {
                                 Spacer(Modifier.size(10.dp))
-                                EffectOverviewRow(overview = effectOverview)
+                                EffectOverviewRow(
+                                    overview = effectOverview,
+                                    onOpenDiagnostics = onOpenDiagnostics,
+                                )
                             }
                         }
                     }
@@ -644,11 +650,13 @@ private fun RoadmapCard() {
  *  - 数字 + 文案：状态词直接可见；
  *  - contentDescription：整行完整语义（不只朗读数字）。
  *
- * 纯展示（点击跳诊断中心对应筛选列为后续 —— 诊断筛选器本身是未有能力，
- * 方案 §6.1 的「每格可点」依赖它，诚实不假接线，pr_guard R1 纪律）。
+ * U3 收口（M3E 改版 §6.1）：每格可点 → 诊断中心（此前注释「点击跳诊断中心
+ * 为后续 —— 诊断筛选器是未有能力」的欠账在本轮补上：诊断中心已随 U3 落地，
+ * 四态级筛选属后续批次，先落「点开可看全量时间线」的真实导航 —— R1 纪律
+ * 不变：没有真实目的地的点击不接线）。
  */
 @Composable
-private fun EffectOverviewRow(overview: EffectOverview) {
+private fun EffectOverviewRow(overview: EffectOverview, onOpenDiagnostics: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = MaterialTheme.shapes.medium,
@@ -664,6 +672,7 @@ private fun EffectOverviewRow(overview: EffectOverview) {
                 count = overview.applied,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
+                onClick = onOpenDiagnostics,
             )
             EffectOverviewCell(
                 icon = EffectBadgeTone.REVERTED.badgeIcon(),
@@ -671,6 +680,7 @@ private fun EffectOverviewRow(overview: EffectOverview) {
                 count = overview.reverted,
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.weight(1f),
+                onClick = onOpenDiagnostics,
             )
             EffectOverviewCell(
                 icon = EffectBadgeTone.BLOCKED.badgeIcon(),
@@ -678,6 +688,7 @@ private fun EffectOverviewRow(overview: EffectOverview) {
                 count = overview.blocked,
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.weight(1f),
+                onClick = onOpenDiagnostics,
             )
             EffectOverviewCell(
                 icon = EffectBadgeTone.PROFILE_ONLY.badgeIcon(),
@@ -685,6 +696,7 @@ private fun EffectOverviewRow(overview: EffectOverview) {
                 count = overview.profileOnly,
                 color = MaterialTheme.colorScheme.tertiary,
                 modifier = Modifier.weight(1f),
+                onClick = onOpenDiagnostics,
             )
         }
     }
@@ -697,9 +709,14 @@ private fun EffectOverviewCell(
     count: Int,
     color: Color,
     modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
 ) {
     Column(
-        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = "$label $count 项" },
+        modifier = modifier
+            .clip(MaterialTheme.shapes.small)
+            .clickable(onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = "$label $count 项，点开诊断中心" }
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))

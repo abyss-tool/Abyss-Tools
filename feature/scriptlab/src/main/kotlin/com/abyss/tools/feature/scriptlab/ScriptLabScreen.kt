@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,7 +65,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
+import com.abyss.tools.core.designsystem.component.EffectBadge
+import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.InfoRow
@@ -282,6 +286,8 @@ fun ScriptLabScreen(
                 source = source,
                 stamp = timeNow(),
                 lines = listOf(OutputLine("无法运行：${e.message}", LineKind.STDERR)),
+                ok = false,
+                exitCode = null,
             )
             return
         }
@@ -291,6 +297,8 @@ fun ScriptLabScreen(
         scope.launch {
             val first = renderAttempt(gateway.exec(command))
             var lines = first.lines
+            // U3 收口：终局裁决取「末次尝试」（python 回退后以第二次为准）
+            var finalAttempt = first
             if (runLang == ScriptLang.PYTHON && !first.ok) {
                 val retryNote = OutputLine(
                     text = "python3 未成功（${first.exitCode?.let { "exit $it" } ?: "通道失败"}）—— 改试 python：",
@@ -298,8 +306,15 @@ fun ScriptLabScreen(
                 )
                 val second = renderAttempt(gateway.exec(buildPythonFallbackCommand(body)))
                 lines = first.lines + retryNote + second.lines
+                finalAttempt = second
             }
-            runReport = RunReport(source = source, stamp = timeNow(), lines = lines)
+            runReport = RunReport(
+                source = source,
+                stamp = timeNow(),
+                lines = lines,
+                ok = finalAttempt.ok,
+                exitCode = finalAttempt.exitCode,
+            )
             busy = false
             // FR-008：会话入账（id / version / sha256 / 结果 / 耗时）
             sessionLog?.let { log ->
@@ -718,6 +733,10 @@ private data class RunReport(
     val source: String,
     val stamp: String,
     val lines: List<OutputLine>,
+    /** 终局裁决：通道成功且 exit 0（重试后取末次尝试；U3 收口，徽章渲染用）。 */
+    val ok: Boolean = false,
+    /** 末次尝试退出码；null = 未上通道或通道失败（人话区分见输出行）。 */
+    val exitCode: Int? = null,
 ) {
     val raw: String get() = lines.joinToString("\n") { it.text }
 }
@@ -885,7 +904,14 @@ private fun LanguageCard(
         }
         if (selected == ScriptLang.PYTHON && !pythonAvailable) {
             Spacer(Modifier.size(6.dp))
-            WarnLine(text = "设备无系统 Python：运行将失败，可仍用于编辑保存")
+            WarnLine(text = "设备无系统 Python：运行将失败")
+            // U3 收口（M3E 改版 §5）：无运行时的真实出口（不摆假按钮）——
+            // ① 切 Shell（本机即可真实执行）；② 编辑保存 / 复制输出照常。
+            // 「在 Linux 域运行」属底座插件真会话能力，就绪前不提供
+            // （R1 禁死点击，能力边界明说）。
+            TextButton(onClick = { onSelect(ScriptLang.SHELL) }) {
+                Text("切到 Shell 运行")
+            }
         }
     }
 }
@@ -1038,6 +1064,23 @@ private fun OutputCard(
             TextButton(onClick = onCopy, enabled = report != null) { Text("复制输出") }
         }
         Spacer(Modifier.size(4.dp))
+        // U3 收口（M3E 改版 §5 脚本实验室行）：运行态四态徽章 —— 只映射
+        // 语义干净的两种：exit 0 → APPLIED（读回一致）；未上通道 / 通道
+        // 失败 → BLOCKED。exit≠0 是脚本自身失败，由输出行 errorContainer /
+        // 警示图标表达（§7 禁令②：失败不用主色收尾，也不冒充四态）。
+        if (!running && report != null) {
+            when {
+                report.ok -> EffectBadge(
+                    tone = EffectBadgeTone.APPLIED,
+                    honestLabel = "exit 0 · 会话已入账",
+                )
+                report.exitCode == null -> EffectBadge(
+                    tone = EffectBadgeTone.BLOCKED,
+                    honestLabel = "未上通道或通道失败（见输出行）",
+                )
+            }
+            Spacer(Modifier.size(6.dp))
+        }
         if (running) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1089,9 +1132,40 @@ private fun OutputLines(report: RunReport) {
     }
 }
 
-/** 单行渲染：等宽字体；stderr 与非零 exit 行按错误色（红即失败）。 */
+/** 单行渲染（U3 收口，M3E 改版 §5 脚本实验室行）：stderr 与非零 exit 行
+ *  不再只靠红字 —— errorContainer 容器 + 警示图标 + onErrorContainer 文字
+ *  （色彩不单独表意：灰度 / 色觉异常下容器层次与图标仍可辨）。 */
 @Composable
 private fun OutputLineText(line: OutputLine) {
+    val errorLine = line.kind == LineKind.STDERR || isNonZeroExitLine(line)
+    if (errorLine) {
+        Surface(
+            color = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            shape = MaterialTheme.shapes.extraSmall,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    imageVector = AbyssIcons.icon("warning"),
+                    contentDescription = null, // 行文本自述语义，图标不重复朗读
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    text = line.text,
+                    // N-UI-001 D-03：容器托管的错误行文本显式取色（Surface
+                    // contentColor 同源，双保险 —— ui_contrast_lint 要求）
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                )
+            }
+        }
+        return
+    }
     Text(
         text = line.text,
         color = when (line.kind) {

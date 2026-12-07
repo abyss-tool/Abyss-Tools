@@ -28,12 +28,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -314,7 +315,12 @@ fun OnboardingScreen(
             Button(
                 onClick = { if (step < TOTAL_STEPS - 1) step += 1 else onDone() },
                 enabled = step != 0 || disclaimerAccepted,
-                modifier = Modifier.weight(1.6f),
+                // U3 收口（M3E 改版 §5 引导页行）：主操作换 M3E 五档中的 L 档
+                // （52dp 最小高，信息密集页禁 XL）；按压形变由 material3 1.5.0
+                // Button 默认 shapes（pressedShape morph）提供，不自写。
+                modifier = Modifier
+                    .weight(1.6f)
+                    .heightIn(min = 52.dp),
             ) {
                 Text(
                     if (step == TOTAL_STEPS - 1) "进入深渊工具" else "下一步",
@@ -366,12 +372,16 @@ private fun WelcomeStep(disclaimerAccepted: Boolean, onDisclaimerChange: (Boolea
         ),
         tone = ChipTone.WARN,
     )
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = disclaimerAccepted, onCheckedChange = onDisclaimerChange)
+    // U3 收口（M3E 改版 §5 引导页行）：免责声明接受控件换 shape-morph
+    // ToggleButton（material3 1.5.0 稳定组件，checked 态默认形状形变；
+    // 整体 48dp 触控目标优于裸 Checkbox），文案入按钮体（朗读合并）。
+    ToggleButton(
+        checked = disclaimerAccepted,
+        onCheckedChange = onDisclaimerChange,
+    ) {
         Text(
             text = "我已阅读并同意上述声明",
             style = MaterialTheme.typography.bodyMedium,
-            // N-UI-002 FR-003：行主文本显式取色（onSurface）
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
