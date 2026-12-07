@@ -26,6 +26,14 @@ class PkgmContractTest {
     private class Builder {
         val entries = mutableListOf<Triple<String, Int, Int>>() // path, offset, size
 
+        /** 小端 u32 写入（嵌套类自带，避免外类接收者）。 */
+        private fun u32(v: Int): ByteArray = byteArrayOf(
+            (v and 0xFF).toByte(),
+            ((v ushr 8) and 0xFF).toByte(),
+            ((v ushr 16) and 0xFF).toByte(),
+            ((v ushr 24) and 0xFF).toByte(),
+        )
+
         fun add(path: String, size: Int): Builder {
             val offset = entries.sumOf { it.third }
             entries += Triple(path, offset, size)
