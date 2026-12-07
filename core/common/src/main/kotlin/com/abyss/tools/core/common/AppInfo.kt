@@ -6,8 +6,8 @@ package com.abyss.tools.core.common
  * 与 tools/validate_manifests.py 同源校验 —— 升版只改这里 + 打 tag。
  */
 object AppInfo {
-    const val VERSION_NAME: String = "0.11.41"
-    const val VERSION_CODE: Int = 115
+    const val VERSION_NAME: String = "0.11.42"
+    const val VERSION_CODE: Int = 116
     const val CHANNEL: String = "stable"
     const val BUILD_TYPE: String = "release"
     // SDK 档位与 app/build.gradle.kts 的 minSdk/targetSdk 同值（CORE-002 FR-005
