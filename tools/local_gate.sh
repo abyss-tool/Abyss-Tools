@@ -31,8 +31,10 @@
 #   [12/15] ui_contrast_lint.py  ARC-013 §7.2：已适配功能域 Text 显式取色门禁
 #   [13/15] dcl_guard.py         N-DCL-001：DexClassLoader/PathClassLoader
 #                                   构造点五类坏写法红线（归口/校验/内部存储）
-#   [14/15] policy_contract_test.py  N-SCR-001/N-POL-001 新契约夹具校验
-#                                   （DC-015/DC-016 镜像 + 坏输入自测）
+#   [14/15] policy_contract_test.py  N-SCR-001/N-POL-001/N-SCN-001/
+#                                   N-VIZ-001 新契约夹具校验（DC-015/DC-016/
+#                                   DC-017/DC-018 镜像 + 坏输入自测 + 遥测
+#                                   零网络静态断言 N-VIZ-001 AC-002）
 #   [15/15] validate_patch_channel.py  N-UPD-004 差分链契约门禁（DC-010 镜像：
 #                                   摘要 64hex / chunk 成对 / 链无环 / 聚合窗口≤8 /
 #                                   体积比≤0.25 + 坏输入自测）

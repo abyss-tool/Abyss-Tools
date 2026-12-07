@@ -46,6 +46,8 @@ import com.abyss.tools.feature.background.BackgroundRepository
 import com.abyss.tools.feature.background.MpkgScanStore
 import com.abyss.tools.feature.background.MpkgScanner
 import com.abyss.tools.feature.background.SystemWallpaperGateway
+import com.abyss.tools.feature.battery.TelemetryDiagnostics
+import com.abyss.tools.feature.battery.TelemetryHub
 import com.abyss.tools.feature.blueprint.TriggerReceiver
 import com.abyss.tools.feature.interactive.MpkgExtractor
 import com.abyss.tools.feature.disguise.DisguiseSettings
@@ -53,6 +55,7 @@ import com.abyss.tools.feature.guard.GuardSettings
 import com.abyss.tools.feature.settings.SettingsRepository
 import com.abyss.tools.feature.syspower.AndroidDevicePolicyGateway
 import com.abyss.tools.feature.syspower.DevicePolicyGateway
+import com.abyss.tools.telemetry.DeviceTelemetrySampler
 import com.abyss.tools.privilege.AbyssDeviceAdminReceiver
 import com.abyss.tools.install.PackageInstallerApkGateway
 import com.abyss.tools.install.PublisherSignatures
@@ -235,6 +238,18 @@ object ServiceRegistry {
             }
         undoCenter = UndoCenter(sessionLog)
         SessionLogHub.log = sessionLog
+
+        // ── N-VIZ-001 本地遥测（M3）──────────────────────────────────────
+        // 仅挂采样器与诊断出口（零作业：WorkManager 周期任务只有用户在
+        // 「设备健康时间线」页开启开关后才 enqueue —— 冷启动零后台动作）。
+        TelemetryHub.sampler = DeviceTelemetrySampler(appContext, shellGateway)
+        TelemetryDiagnostics.sink = TelemetryDiagnostics { msg ->
+            DiagnosticsLog.warn(
+                DiagnosticsLog.Kind.GENERAL,
+                subject = "telemetry",
+                message = msg,
+            )
+        }
 
         // ── N-SCR-001 签名脚本仓库（M2）：.minisig 验签装饰器复用既有信任锚
         val scriptIndexSigned = baseTransport.signed("scripts/index.json")
