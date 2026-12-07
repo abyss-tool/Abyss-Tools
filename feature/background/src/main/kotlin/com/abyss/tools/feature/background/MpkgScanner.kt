@@ -1,9 +1,9 @@
 package com.abyss.tools.feature.background
 
+import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.os.Build
-import android.provider.ContentUris
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.abyss.tools.core.common.background.BackgroundFileSignature

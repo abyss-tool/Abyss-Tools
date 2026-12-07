@@ -84,9 +84,12 @@ fun MpkgPreviewSheet(
     // ZIP 形态「浏览包内容」→ 条目名只读列表（展开态）。
     var zipEntries by remember { mutableStateOf<List<String>?>(null) }
 
-    browserPackage?.let { pkg ->
+    // N-BG-008 FR-022：PKGM「浏览包内容」→ 复用完整只读浏览器（N-BG-006，
+    // 关闭回到预览平面；两个 sheet 不同时存在）。局部化 + 提前返回。
+    val browsing = browserPackage
+    if (browsing != null) {
         PkgmBrowserSheet(
-            opened = pkg,
+            opened = browsing,
             decoder = decoder,
             onDismiss = { browserPackage = null },
         )

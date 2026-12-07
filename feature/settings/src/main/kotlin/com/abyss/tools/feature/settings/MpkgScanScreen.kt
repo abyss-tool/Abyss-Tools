@@ -394,9 +394,10 @@ private fun LoadingPane(progress: ScanProgress?, onStop: () -> Unit) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (progress != null) {
+        // 委托属性不做智能转换（let 局部化）。
+        progress?.let { step ->
             Text(
-                text = "正在扫描${channelLabel(listOf(progress.channel.name))}",
+                text = "正在扫描${channelLabel(listOf(step.channel.name))}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
