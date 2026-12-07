@@ -23,6 +23,14 @@ enum class UpdateFailureReason(
     HTTP_REDIRECT_TO_UNTRUSTED_HOST("服务器重定向到不可信域名，已拦截", false, "network"),
     MIRROR_ALL_UNREACHABLE("所有镜像均不可达，请稍后再试", true, "network"),
 
+    // ── N-UPD-004（v0.12）：热补丁链路新增三类（均 recoverable）────────
+    /** 单连接被限速 / 链路慢（§7.1：建议换网或换镜像，均人话可行动）。 */
+    SLOW_LINK("当前网络较慢，建议切换 Wi-Fi/移动数据或在插件中心更换镜像", true, "network"),
+    /** 分片摘要校验失败（坏片已自动重下，§7.1）。 */
+    CHUNK_VERIFY_FAILED("分片校验失败，已自动重下该分片", true, "security"),
+    /** 断点内容身份失效（ETag 变更 / 摘要不符 → 已自动重下，UPD-009 FR-003 落地）。 */
+    RESUME_STALE("断点文件已失效，已自动重新下载", true, "storage"),
+
     SIGNATURE_MISSING("更新文件缺少数字签名，已拒绝安装", false, "security"),
     SIGNATURE_VERIFICATION_FAILED("签名校验失败，文件可能被篡改", false, "security"),
     CHECKSUM_MISMATCH("文件哈希校验不匹配，下载已损坏，请切换网络重试", true, "security"),
@@ -104,6 +112,17 @@ object UpdateFailureClassifier {
                 || msg.contains("NoRouteToHost", ignoreCase = true)
                 || msg.contains("NetworkUnreachable", ignoreCase = true) ->
                 UpdateFailure(UpdateFailureReason.NETWORK_UNREACHABLE, msg)
+            // ── N-UPD-004：热补丁链路三类新原因 ───────────────────────────
+            msg.contains("slow link", ignoreCase = true)
+                || msg.contains("链路较慢", ignoreCase = true) ->
+                UpdateFailure(UpdateFailureReason.SLOW_LINK, msg)
+            msg.contains("分片", ignoreCase = true) && msg.contains("摘要不符", ignoreCase = true) ->
+                UpdateFailure(UpdateFailureReason.CHUNK_VERIFY_FAILED, msg)
+            msg.contains("断点", ignoreCase = true) && (
+                msg.contains("失效", ignoreCase = true) ||
+                    msg.contains("ETag 变更", ignoreCase = true)
+                ) ->
+                UpdateFailure(UpdateFailureReason.RESUME_STALE, msg)
             msg.contains("ENOSPC", ignoreCase = true)
                 || msg.contains("no space left", ignoreCase = true) ->
                 UpdateFailure(UpdateFailureReason.STORAGE_INSUFFICIENT, msg, throwable = throwable)

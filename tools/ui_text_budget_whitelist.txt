@@ -143,3 +143,7 @@ eb5539697809e34c2699218998025e98a47cc5879b889d5c69b90495e86d4d09  # 授权引导
 eecb350544c56ee0fa495e9b0d1496ed3d78d17fa9c2f0d6e380fc509db19658  # 授权引导：N-EXP-006 权限人话说明（PluginScreens.kt:1433）
 ee7a0255aa05dd1b7710848b1d795fcc05d02d50a44ef135efc61f1b3fcfb9e6  # 授权引导：N-EXP-006 权限人话说明（PluginScreens.kt:1440）
 155697b7d4535ba5a7b20c85bc3a14e40930b0d58cba972e4c1363f3fb11512a  # 授权引导：N-EXP-006 权限人话说明（PluginScreens.kt:1447）
+
+21e576e4c6dd4ce715ec034208f7e657eebd6555bb2c84f58c751a606d7eaf16  # 错误：N-UPD-004 SLOW_LINK 慢链路人话引导（feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/UpdateFailureSheet.kt:161）
+ebbed0f3be7c744c23477a0a1f586bf6a723eaffad979589b79d63763a4e251b  # 错误：N-UPD-004 CHUNK_VERIFY_FAILED 坏片重下人话引导（feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/UpdateFailureSheet.kt:163）
+80dfa52bb526c44c48e3f59d8f2fd7a8fb1639a26a2789fd5529bf86e4a2a278  # 错误：N-UPD-004 RESUME_STALE 断点失效人话引导（feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/UpdateFailureSheet.kt:165）

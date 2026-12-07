@@ -29,14 +29,26 @@ data class UpdateEvent(
         CHECK_STARTED,
         INDEX_FETCHED,
         INDEX_SIGNATURE_VERIFIED,
+        /** N-UPD-004：清单批量并发拉取完成（R2）。 */
+        MANIFEST_BATCH_FETCHED,
         MIRROR_PROBE_STARTED,
         MIRROR_SELECTED,
+        /** N-UPD-004：镜像竞速择首完成（R3/R4，含实测吞吐回写）。 */
+        MIRROR_RACE_COMPLETED,
         DOWNLOAD_STARTED,
         DOWNLOAD_PROGRESS,
         DOWNLOAD_RESUMED,
         DOWNLOAD_RESTARTED,
         DOWNLOAD_COMPLETED,
+        /** N-UPD-004：单个分片下载完成（FR-009）。 */
+        CHUNK_COMPLETED,
         CHUNK_VERIFIED,
+        /** N-UPD-004：流式摘要校验完成（FR-011，verify_ms 接近常数）。 */
+        VERIFY_COMPLETED,
+        /** N-UPD-004：vcdiff 增量合成完成（R1）。 */
+        PATCH_SYNTHESIZED,
+        /** N-UPD-004：闲时预热完成（只下载不安装，FR-015）。 */
+        PREFETCH_COMPLETED,
         PATCH_APPLIED,
         INSTALL_STARTED,
         INSTALL_COMPLETED,

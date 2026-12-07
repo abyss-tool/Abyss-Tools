@@ -4,16 +4,24 @@ import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.common.security.ChannelSignatureVerifier
 import com.abyss.tools.core.common.security.SignatureVerificationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /**
  * 已验签通道 HTTP 传输装饰器（N-SEC-001）。
  *
- * 行为：拉取任意通道清单（JSON）时，自动并行拉取同名 `.minisig` 签名文件，
+ * 行为：拉取任意通道清单（JSON）时，自动拉取同名 `.minisig` 签名文件，
  * **先验签再返回原文**。签名校验失败直接抛
  * [SignatureVerificationException]（fail-closed），上层折叠为
  * UiState.Error 并人话展示。
+ *
+ * KDoc 漂移收口（N-UPD-004 §2.3）：旧注释写「自动并行拉取」，实现是
+ * 严格串行 —— 本版把【单份内】串行字节保真语义保留（先清单后签名，
+ * 两者各自走原始字节路径），【多份间】并发由 [getSignedBatch] 提供；
+ * 单份拉取保持串行实现，行为与既有依赖方完全一致。
  *
  * 设计原则：
  *  - 不改变 [HttpTransport] 的接口语义：对调用方而言 [getSigned] 仍是返回
@@ -86,6 +94,27 @@ class SignedHttpTransport(
         withContext(Dispatchers.IO) {
             runCatching { getSigned(url) }
         }
+
+    /**
+     * N-UPD-004 §5.3 · 清单批量并发拉取与验签（R2：4–6 次串行 GET →
+     * ≤2 轮并发 RTT，FR-006）。
+     *
+     *  - 每份清单独立走 [getSigned]：**单份内部仍是严格「原始字节 → 同名
+     *    签名 → 验签 → 通过才 decode」**（UPD-006 B-04 字节保真不变量，
+     *    禁止 get() 字符串往返）；
+     *  - 多份之间在 [Dispatchers.IO] 上 `async + awaitAll` 并发；
+     *  - 任一清单签名缺失 / 不符 / 网络失败 → 整批抛出（fail-closed，
+     *    错误归类沿用 SIGNATURE_MISSING / SIGNATURE_VERIFICATION_FAILED）；
+     *  - 返回 url → 原文映射（顺序稳定，与入参一致）。
+     */
+    suspend fun getSignedBatch(urls: List<String>): Map<String, String> {
+        require(urls.isNotEmpty()) { "getSignedBatch：至少一份清单" }
+        return coroutineScope {
+            urls.map { url ->
+                async(Dispatchers.IO) { url to getSigned(url) }
+            }.awaitAll().toMap()
+        }
+    }
 }
 
 /**

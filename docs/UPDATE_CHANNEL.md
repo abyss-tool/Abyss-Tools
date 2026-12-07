@@ -195,6 +195,44 @@ patch-manifest.json          # 必须在包根
 发布后 `Abyss-Plugins` 的 `sync-index.yml`（每日 12:00 UTC / 手动）自动把
 新版本汇入 `plugins.json`。
 
+## 热补丁加速与 vcdiff 差分链（N-UPD-004，v0.12 起）
+
+**契约演进（只加可选字段，schema 不换，旧客户端零破坏）**：
+
+- `version.json` 的 `download` 增加可选 `chunkSize` / `chunkSha256s`（成对出现，
+  受 detached 签名保护 —— 分片摘要因此天然在信任链内）；
+- `version.json` 的 `patch` 写入真实差分对象（旧链恒 `null`），字段含
+  `baseSha256` / `targetSha256`（必填，缺失客户端跳过合成回退整包）与
+  `compression`（`xdelta3-lzma`）；
+- `patches.json` 增加 `aggregates[]`（聚合直达窗口：`fromTag → latestTag`
+  单跳差分，跨 N 版升级只发生 1 次下载/合成/安装；条目 toTag 必须等于
+  `latestTag`，窗口 ≤ 8）；
+- 差分资产命名 `abyss-<fromTag>-to-<toTag>.vcdiff`，由
+  `tools/make_vcdiff.py`（xdelta3 `-S lzma`，与 `VcdiffDecoderTest` 夹具同
+  工艺）生成：基 APK 摘要门禁 → 回读自验（`xdelta3 -d`）→ 体积门禁
+  （≤ 0.25 × 整包，超限诚实跳过只发整包）；
+- 客户端五个 `update.fast.*` 开关（batch / race / chunk / delta / prefetch，
+  默认全关 = 旧链行为）：`SignedHttpTransport.getSignedBatch` 清单并发验签、
+  `MirrorHealthStore` 健康分竞速（吞吐 0.45 > TTFB 0.25）、
+  `FastDownloadPlanner` + `ChunkedDownloader` 条件分片（≥8 MiB ∧ 206 ∧
+  限速三条件 + 64 KiB 探测片）、`ResumeMeta` 断点内容身份（ETag /
+  Last-Modified / assetSha256）、`PrefetchScheduler` WiFi 闲时预热（只下载
+  不安装）；
+- 镜像目录 `mirrors.json`（`abyss-mirror-index-v1`，带 `.minisig`）按
+  **ADR-016 方案 A** 只用于排序 / 上下线 / region 标签 —— **不下发新下载域**，
+  任何新增 host 必须走 PR 修改 `MirrorCatalog` + `FetchHostPolicy` 白名单；
+- 门禁：`tools/validate_patch_channel.py`（local_gate [15/15]）校验夹具与
+  通道镜像（摘要 64 hex / chunk 成对 / 链无环 / 聚合窗口 ≤ 8 / 体积比
+  ≤ 0.25）；`tools/bench_update.py` 产出 CI 性能基线产物（弱网分片提速
+  ≥ 3× / D_ratio ≤ 0.25 断言）。
+
+**客户端决策优先级**（`UpdateChecker` §5.8）：`version.json.patch` 直达 →
+`aggregates[]` 聚合直达 → BFS 多跳链（返回第一跳）→ 整包；任何缺
+`baseSha256` / `targetSha256` 的条目一律跳过并 fail-closed 回退整包。
+
+**回滚**：五开关逐项关闭即回旧链；发布侧停止传 `--patch-file` 即回
+`patch=null` 整包发布。
+
 ## 清单 detached 签名（v0.10 起，N-SEC-001）
 
 所有通道清单（version.json / patches.json / changelog.json / plugins.json /

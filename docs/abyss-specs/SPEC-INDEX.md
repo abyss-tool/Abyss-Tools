@@ -2,7 +2,7 @@
 
 > 基线 v0.9.5 / versionCode 28 ｜ 编制 2026-11-21（Linux 插件解耦套件并入 2026-11-22）｜ 来源：`github.com/abyss-tool` 组织 19 个仓库全量克隆研究。
 
-**规格总数：289 份**（含 Linux 插件解耦套件 v1.4 共 31 份；v0.10.2 新增权限能力与档位模型 4 份；多语言边界 `N-LANG-001`~`008` 8 份；合并静默回退守卫 `N-ENG-011` 1 份；生效态断言层 `SHL-009` 1 份；单色设计系统 `ARC-012` 1 份；单色全量适配与个性化背景套件 `ARC-013`/`ADR-013`/`FEAT-044`/`N-UI-001`/`DC-013` 5 份；自定义动态背景与液态玻璃兼容套件 `N-BG-001`~`005`/`DC-014`/`ADR-014`/`ADR-015` 8 份；PKGM 真实容器解码 `N-BG-006` 1 份；M3 风格全量界面优化与兼容性治理 `N-UI-002` 1 份；v0.12 M2 新增能力批次 10 份（`N-SCR-001`/`N-POL-001`/`N-ACC-001`/`N-SCN-001`/`N-VIZ-001`/`N-MULTI-001`/`N-DCL-001`/`DC-015`/`DC-016`/`SEC-011`，另 `N-EXP-002`/`N-UPD-001` 状态更新）；计数口径 = `tools/spec_lint.py` 已登记且落盘的编号数）
+**规格总数：291 份**（含 Linux 插件解耦套件 v1.4 共 31 份；v0.10.2 新增权限能力与档位模型 4 份；多语言边界 `N-LANG-001`~`008` 8 份；合并静默回退守卫 `N-ENG-011` 1 份；生效态断言层 `SHL-009` 1 份；单色设计系统 `ARC-012` 1 份；单色全量适配与个性化背景套件 `ARC-013`/`ADR-013`/`FEAT-044`/`N-UI-001`/`DC-013` 5 份；自定义动态背景与液态玻璃兼容套件 `N-BG-001`~`005`/`DC-014`/`ADR-014`/`ADR-015` 8 份；PKGM 真实容器解码 `N-BG-006` 1 份；M3 风格全量界面优化与兼容性治理 `N-UI-002` 1 份；v0.12 M2 新增能力批次 10 份（`N-SCR-001`/`N-POL-001`/`N-ACC-001`/`N-SCN-001`/`N-VIZ-001`/`N-MULTI-001`/`N-DCL-001`/`DC-015`/`DC-016`/`SEC-011`，另 `N-EXP-002`/`N-UPD-001` 状态更新）；v0.12 N-UPD-004 批次 2 份（`N-UPD-004`/`ADR-016`，另 `N-UPD-001`/`UPD-009` 状态更新）；计数口径 = `tools/spec_lint.py` 已登记且落盘的编号数）
 
 ## 目录结构
 
@@ -13,12 +13,12 @@
 | `02-核心模块/` | 核心 | 36 |
 | `03-功能模块/` | 功能 | 44 |
 | `04-插件生态/` | 插件生态 | 14 |
-| `05-新增能力/` | 新增能力 | 86 |
+| `05-新增能力/` | 新增能力 | 88 |
 | `06-平台与安全/` | 平台安全 | 11 |
 | `07-数据契约/` | 数据契约 | 16 |
 | `08-测试与验收/` | 测试验收 | 8 |
 | `09-路线图与风险/` | 路线图 | 6 |
-| `10-架构决策记录/` | ADR | 15 |
+| `10-架构决策记录/` | ADR | 16 |
 | `11-Linux插件解耦/` | Linux 插件解耦（Spec Set v1.4：31 份分子目录 + 索引 README + CHANGELOG） | 31 |
 
 ## 规格清单
@@ -74,7 +74,7 @@
 | `UPD-006` | HttpTransport 与 FetchHostPolicy | 基线已实现 | P0 | M0 |
 | `UPD-007` | MirrorRouter 与 MirrorLatencyProbe | 基线已实现 | P1 | M0 |
 | `UPD-008` | PatchEngine / ZipPatchApplier 数据补丁 | 基线已实现 | P0 | M0 |
-| `UPD-009` | Digests 与 Resume 断点续传 | 基线已实现 | P1 | M0 |
+| `UPD-009` | Digests 与 Resume 断点续传 | 基线已实现；FR-003 内容身份（ETag/Last-Modified/.part.meta）由 N-UPD-004 ResumeMeta 落地（v0.12） | P1 | M0 |
 | `UPD-010` | ApkInstallGateway 抽象 | 基线已实现 | P0 | M0 |
 | `PLG-001` | PluginContract HOST_API v1 | 基线已实现 | P0 | M0 |
 | `PLG-002` | PluginManifest schema v1 | 基线已实现 | P0 | M0 |
@@ -163,7 +163,7 @@
 | `HUB-013` | 虚拟机插件仓 | 较骨架描述明显推进（58 个 .kt，linux-runtime-v1 双执行域）· 待逐仓复核 | P1 | M2 |
 | `HUB-014` | 13 个归档插件仓治理 | 已归档 | P2 | M1 |
 
-### 05-新增能力 · 新增能力（86）
+### 05-新增能力 · 新增能力（88）
 
 | 编号 | 标题 | 状态 | 优先级 | 里程碑 |
 | --- | --- | --- | --- | --- |
@@ -214,9 +214,10 @@
 | `N-SEC-001` | 通道清单 detached 签名 | 已实现（M1 · v0.10） | P0 | M1 |
 | `N-SEC-002` | RELEASE_TOKEN 最小权限与轮换 | 已实现（M1 · v0.10） | P0 | M1 |
 | `N-SEC-003` | 签名密钥轮换与迁移路径 | 规划中 · 待实现 | P2 | M3 |
-| `N-UPD-001` | vcdiff 二进制增量合成 | 内核已有、端到端通道未接通（VcdiffDecoder/PatchApplier + 单测在仓，patches.json 空；收口 Spec v0.2） | P1 | M2 |
+| `N-UPD-001` | vcdiff 二进制增量合成 | 已实现（v0.12 · 端到端接通：make_vcdiff.py + publish_release.py 发布真实差分 + 客户端直达/聚合优先；N-UPD-004 承接） | P1 | M2 |
 | `N-UPD-002` | 灰度通道与一键回滚 | 规划中 · 待实现 | P2 | M2 |
-| `N-UPD-003` | 更新链可观测性与失败分类 | 已实现（v0.9.16 · UpdateTracer + UpdateFailureSheet） | P1 | M1 |
+| `N-UPD-003` | 更新链可观测性与失败分类 | 已实现（v0.9.16 · UpdateTracer + UpdateFailureSheet + N-UPD-004 扩展 7 Phase/8 extra/summary 指标） | P1 | M1 |
+| `N-UPD-004` | 热补丁下载加速与分发链路优化 | 已实现（v0.12 · P0–P4 单批：getSignedBatch 并发验签 / MirrorHealthStore 竞速 / FastDownloadPlanner+ChunkedDownloader 分片 / ResumeMeta 内容身份 / 流式摘要 / make_vcdiff+publish 端到端差分 / PrefetchScheduler 预热 / 五开关默认关 / validate_patch_channel 15 步门禁） | P1 | M2–M3 |
 | `N-CMP-001` | targetSdk 升级前置：执行域迁移 | 规划中 · 待实现 | P2 | M4 |
 | `N-CMP-002` | FGS 类型化与前台服务治理 | 规划中 · 待实现 | P2 | M4 |
 | `N-CMP-003` | 16KB 与 edge-to-edge 全量适配 | 规划中 · 待实现 | P2 | M3 |
@@ -335,6 +336,7 @@
 | `ADR-013` | Mono 档静态背景模糊例外裁决（修订 ARC-012 §8） | 已接受（M2 · v0.11.x） | P0 | M2 |
 | `ADR-014` | 自定义背景采样面与承载形态决策（部分被 ADR-015 取代） | 已接受（M2 · v0.12） | P1 | M2 |
 | `ADR-015` | v1 动态化与互动壁纸的架构后果（部分取代 ADR-014） | 已接受 · 已实现（待真机回归） | P0 | M1 |
+| `ADR-016` | 条件式分片下载与动态镜像目录的信任边界（N-UPD-004 §5.2 裁决） | 已决策 · 已实现（v0.12 · 方案 A：只排序不下发域） | P1 | M3 |
 
 ### 11-Linux插件解耦 · Spec Set v1.4（31）
 
