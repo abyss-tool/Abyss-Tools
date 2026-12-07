@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.designsystem.component.SectionHeader
+import com.abyss.tools.core.designsystem.theme.RemoteViewSimPalette
 import com.abyss.tools.core.shell.EffectState
 import com.abyss.tools.core.shell.OverlayCommands
 import com.abyss.tools.core.shell.ShellGateway
