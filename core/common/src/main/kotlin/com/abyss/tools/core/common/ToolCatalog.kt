@@ -329,7 +329,14 @@ object ToolCatalog {
                 required = setOf(SH),
                 modes = shizukuDual(
                     "编排 JSON", "执行步骤链",
-                    mode("自动确认", setOf(SH, ACC), "代点系统弹窗"),
+                    // N-ACC-001（v0.12）：无障碍代点已下线 —— 该模式仅作兼容期
+                    // 展示残留（deprecated），替代路径见系统控制中心权限策略模板。
+                    mode(
+                        "自动确认",
+                        setOf(SH, ACC),
+                        "已降级：请改用系统控制中心的权限策略模板",
+                        deprecated = true,
+                    ),
                 ),
                 guide = ToolGuide.SHIZUKU,
             ),
@@ -462,13 +469,20 @@ object ToolCatalog {
             status = ToolStatus.BUILT_IN,
             iconKey = "bolt",
             access = ToolAccess(
-                required = setOf(SH, ACC),
+                // N-ACC-001（v0.12）：代点模式已降级，无障碍不再作为执行能力，
+                // 整页门禁降为 Shizuku 单门槛（与 ID_TASK_BLUEPRINT 同构）。
+                required = setOf(SH),
                 modes = listOf(
                     mode("编排编辑", NONE, "无需授权"),
                     mode("命令编排", setOf(SH), "系统级执行"),
-                    mode("代点", setOf(ACC), "无障碍点击"),
+                    mode(
+                        "代点",
+                        setOf(ACC),
+                        "已降级：请改用系统控制中心的权限策略模板",
+                        deprecated = true,
+                    ),
                 ),
-                guide = ToolGuide.ACCESSIBILITY,
+                guide = ToolGuide.SHIZUKU,
             ),
         ),
 

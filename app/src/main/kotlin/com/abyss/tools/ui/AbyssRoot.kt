@@ -588,6 +588,7 @@ fun AbyssRoot(
                                     // 可用」会让整页可进，而页内每个动作仍被 Shizuku 拦住。
                                     val anyModeUsable = gateTool.access.modes
                                         .filterNot { Capability.SHIZUKU_SHELL in it.required }
+                                        .filterNot { it.deprecated }
                                         .any { privilegeSnapshot.allows(it.required) }
                                     ToolScreen(
                                         toolId = screen.toolId,
