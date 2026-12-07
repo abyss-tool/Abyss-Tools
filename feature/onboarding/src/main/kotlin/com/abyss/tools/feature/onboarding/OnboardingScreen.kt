@@ -316,7 +316,12 @@ fun OnboardingScreen(
                 enabled = step != 0 || disclaimerAccepted,
                 modifier = Modifier.weight(1.6f),
             ) {
-                Text(if (step == TOTAL_STEPS - 1) "进入深渊工具" else "下一步")
+                Text(
+                    if (step == TOTAL_STEPS - 1) "进入深渊工具" else "下一步",
+                    // U1（M3E 改版 §4.2 按钮文字行）：引导主操作换 emphasized 档
+                    // （labelLarge 官方 emphasized 派生，与伪装域主 CTA 同源）。
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                )
             }
         }
     }

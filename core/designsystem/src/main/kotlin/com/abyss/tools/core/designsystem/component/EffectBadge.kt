@@ -149,7 +149,10 @@ fun EffectBadge(
             Spacer(Modifier.size(6.dp))
             Text(
                 text = stateText,
-                style = MaterialTheme.typography.labelSmall,
+                // U1（M3E 改版 §4.2 状态徽章行）：状态词换 emphasized 档 ——
+                // material3 1.5.0 Typography 内置 15 档 emphasized（官方 token
+                // 派生）；显式 SemiBold 保留以稳定覆盖派生值（回退安全）。
+                style = MaterialTheme.typography.labelSmallEmphasized,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.size(6.dp))

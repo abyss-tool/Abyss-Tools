@@ -243,7 +243,10 @@ fun PrivilegeHeroCard(
             )
             Text(
                 text = "当前可用：${tier.label}",
-                style = MaterialTheme.typography.headlineSmall,
+                // U1（M3E 改版 §4.2 Hero 标题行）：hero 档位名换 emphasized 档
+                // （material3 1.5.0 内置 15 档 emphasized，官方 token 派生；
+                // 显式 Bold 保留，覆盖派生值以防回退）。
+                style = MaterialTheme.typography.headlineSmallEmphasized,
                 fontWeight = FontWeight.Bold,
                 color = colors.primary,
             )
