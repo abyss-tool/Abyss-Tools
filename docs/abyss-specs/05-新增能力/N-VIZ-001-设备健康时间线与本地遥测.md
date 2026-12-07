@@ -1,17 +1,17 @@
 # N-VIZ-001 · 设备健康时间线与本地遥测
 
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力）  
-> 状态：**规划中 · 待实现** ｜ 优先级：**P1** ｜ 里程碑：**M3** ｜ 承载形态：**BUILT_IN** ｜ 基线：**v0.11.39 / versionCode 113** ｜ 编制日期：**2026-12-07**
+> 状态：**已实现（v0.12 M3）** ｜ 优先级：**P1** ｜ 里程碑：**M3** ｜ 承载形态：**BUILT_IN** ｜ 基线：**v0.11.55 / versionCode 155** ｜ 编制日期：**2026-12-08**
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `N-VIZ-001` |
 | 所属域 | 新增能力 |
-| 承载形态 | BUILT_IN（建议新建 `:feature:telemetry`） |
-| 当前状态 | 规划中 · 待实现（本规格为《深渊工具 · 新功能 Spec 方案》§5.5 改写，纯本地、零授权、零外传） |
+| 承载形态 | BUILT_IN（落位 `:feature:battery`（模块数 37 已超方案上限 34，不新建模块）+ 独立工具页 `TelemetryScreen` + `ToolCatalog.ID_TELEMETRY` 路由） |
+| 当前状态 | 已实现（v0.12 M3）：DC-018 契约 + JSONL 时序库（坏行跳过 + 7 天滚动清理）+ WorkManager 周期采样（默认关，androidx.work 2.12.0）+ 聚合内核（纯 Kotlin）+ Compose 自绘趋势 + 三态真实界面 + 脱敏导出已落地 |
 | 优先级 / 里程碑 | P1 / M3 |
 | 标签 | 本地遥测 · 时间线 · 数据可视化 · 隐私最小化 |
-| 关联规格 | `FEAT-017`（流量审计 netstats）、`N-BAT-001`（电池与性能）、`N-ENG-005`（崩溃与性能可观测性，边界已划清）、`DC-018`（abyss-telemetry-v1，随实现落盘）、`SEC-009`（隐私与数据最小化） |
+| 关联规格 | `FEAT-017`（流量审计 netstats，`dumpsys netstats` 采集口径同源）、`N-BAT-001`（电池与性能，宿主模块）、`N-ENG-005`（崩溃与性能可观测性，边界已划清）、`DC-018`（abyss-telemetry-v1，已落盘）、`SEC-009`（隐私与数据最小化） |
 | 建议落盘路径 | `docs/abyss-specs/05-新增能力/N-VIZ-001-设备健康时间线与本地遥测.md` |
 
 ---
@@ -84,3 +84,4 @@
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-12-07 | 按《深渊工具 · 新功能 Spec 方案》§5.5 创建（规划态）。 |
+| 0.2 | 2026-12-08 | v0.12 M3 落地：状态转「已实现」——落位 `:feature:battery`（不新建模块，独立工具页 + ToolCatalog 路由）；`TelemetryModels.kt`（DC-018 契约 + JSONL 时序库 + 滚动清理 + 脱敏导出）/ `TelemetryTimelineMath.kt`（纯 Kotlin 聚合内核）/ `TelemetryWorker.kt`（WorkManager 2.12.0 官方口径：唯一周期任务 + KEEP 幂等 + 30min 区间，默认关）/ `TelemetryScreen.kt`（三态真实界面 + Canvas 自绘趋势 + 7 天清理二次确认 + SAF 导出）/ app 壳 `DeviceTelemetrySampler` 装配（BatteryManager / MemoryInfo / StatFs / UsageStats / netstats 全降级口径）/ 12 例单测 + 夹具镜像已交付；AC-001/004/005 单测覆盖，AC-002 双重保证（模块依赖图 + `policy_contract_test.py` 静态断言），AC-003 由 WorkManager 默认退避策略承担（无自造重试）。 |

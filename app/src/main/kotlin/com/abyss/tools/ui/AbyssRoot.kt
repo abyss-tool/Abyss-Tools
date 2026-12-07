@@ -87,6 +87,7 @@ import com.abyss.tools.feature.appmgr.AppManagerScreen
 import com.abyss.tools.feature.appmgr.AbyssAppInfo
 import com.abyss.tools.feature.backup.BackupScreen
 import com.abyss.tools.feature.battery.BatteryDoctorScreen
+import com.abyss.tools.feature.battery.TelemetryScreen
 import com.abyss.tools.feature.blueprint.BlueprintScreen
 import com.abyss.tools.feature.blueprint.BlueprintTab
 import com.abyss.tools.feature.dashboard.DashboardScreen
@@ -115,6 +116,7 @@ import com.abyss.tools.feature.settings.SettingsSections
 import com.abyss.tools.feature.settings.MpkgScanScreen
 import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
 import com.abyss.tools.feature.syspower.DeviceAdminScreen
+import com.abyss.tools.feature.syspower.ScenarioScreen
 import com.abyss.tools.feature.syspower.SysControlScreen
 import com.abyss.tools.feature.terminal.TerminalScreen
 import com.abyss.tools.feature.wallpaper.WallpaperScreen
@@ -1012,6 +1014,20 @@ fun AbyssRoot(
                                 // ── SHL-008（v0.11.14）：Provider 能力探测（只读诊断）──
                                 ToolCatalog.ID_PROVIDER_PROBE -> ProviderProbeScreen(
                                     shizukuStatus = shizukuStatus,
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── N-SCN-001（v0.12 M3）：场景化性能引擎 ──
+                                ToolCatalog.ID_SCENARIO_ENGINE -> ScenarioScreen(
+                                    shizukuStatus = shizukuStatus,
+                                    gateway = registry.shellGateway,
+                                    onRequestShizukuPermission = onRequestShizukuPermission,
+                                    onOpenShizuku = onOpenShizuku,
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── N-VIZ-001（v0.12 M3）：设备健康时间线（本地遥测）──
+                                ToolCatalog.ID_TELEMETRY -> TelemetryScreen(
                                     onBack = { backStack.pop() },
                                 )
 

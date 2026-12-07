@@ -3,7 +3,7 @@
 
 N-SCR-001（DC-015 abyss-script-index-v1）与 N-POL-001（DC-016
 abyss-policy-v1）两份新契约的夹具镜像校验（DC-010 纪律：夹具即通道契约
-镜像，validate_manifests.py 同款思路的扩展步）：
+镜像，validate_manifests.py 同款思路的扩展步）；v0.12 M3 批次扩容：
 
   1. 校验 `core/update/src/test/resources/channel/script-index.json`：
      schema / id 形态 / SemVer（无前导零、不超 Int）/ kind / riskLevel /
@@ -13,9 +13,21 @@ abyss-policy-v1）两份新契约的夹具镜像校验（DC-010 纪律：夹具�
      schema / id / SemVer / 包名精确（禁通配、须点分、不重复）/ 权限名形态 /
      appop 枚举（大写下划线 + allow/ignore/default）/ 触发器类型白名单 /
      invalidatedBy 非空 —— 与 Kotlin `PolicyValidation` 逐条同构；
-  3. `--self-test`：一组「必须被拒」的坏输入夹具（前导零 SemVer / 通配符
-     包名 / 非 https URL / 坏 sha256 / 空 invalidatedBy……），规则失灵
-     会在 CI 直接暴露（门禁自测基线纪律）。
+  3. 校验 `feature/syspower/src/test/resources/scenario/scenario-profiles.json`
+     （DC-017 abyss-scenario-v1）：字段分层三组（display / scheduler /
+     overlay）/ 取值域（refresh 30-240 或 auto、dpi 120-640、cache 16-128
+     或 default）/ 标题禁 shell 元字符 / 触发器白名单 / invalidatedBy
+     非空 —— 与 Kotlin `ScenarioValidation` 逐条同构；
+  4. 校验 `feature/battery/src/test/resources/telemetry/telemetry-samples.jsonl`
+     （DC-018 abyss-telemetry-v1）：逐行 JSON（单行一样本）/ schema /
+     sampledAt 正整数 / 不可读字段 null（绝不填 0）/ 夹具恰含 1 条坏行
+     （坏行跳过口径的镜像断言）—— 与 Kotlin `TelemetryParsers` 同构；
+  5. 遥测零网络静态断言（N-VIZ-001 AC-002）：`feature/battery` 源集与
+     构建脚本零网络引用（import 层面拒 okhttp / java.net / HttpClient /
+     core:update —— 模块依赖图的结构性保证升格为 CI 门禁）；
+  6. `--self-test`：一组「必须被拒」的坏输入夹具（前导零 SemVer / 通配符
+     包名 / 非 https URL / 坏 sha256 / 空 invalidatedBy / 超域 dpi / 元
+     字符标题……），规则失灵会在 CI 直接暴露（门禁自测基线纪律）。
 
 用法：
   python3 tools/policy_contract_test.py             # 夹具校验
@@ -48,6 +60,10 @@ RISK_LEVELS = {"low", "medium", "high"}
 APP_OP_MODES = {"allow", "ignore", "default"}
 KNOWN_CAPABILITIES = {"SHIZUKU_SHELL"}
 TRIGGER_TYPES = {"FOREGROUND_PACKAGE", "TIME", "BATTERY_LEVEL", "CHARGING"}
+SCENARIO_SHELL_METACHARS = set(";&|`$\"'\\<>")
+SCENARIO_REFRESH_MIN, SCENARIO_REFRESH_MAX = 30, 240
+SCENARIO_DPI_MIN, SCENARIO_DPI_MAX = 120, 640
+SCENARIO_CACHE_MIN, SCENARIO_CACHE_MAX = 16, 128
 SCRIPT_INDEX_HOSTS = {
     "raw.githubusercontent.com",
     "github.com",
@@ -232,6 +248,192 @@ def check_policy_fixture(root: Path) -> None:
         print(f"[policy-contract] 策略模板夹具：{len(templates)} 份模板校验通过")
 
 
+
+# ── DC-017 abyss-scenario-v1（N-SCN-001，与 Kotlin ScenarioValidation 同构）──
+
+
+def validate_scenario_profile(t, where: str) -> None:
+    if not isinstance(t, dict):
+        fail(f"{where}: 档位应为对象 → {t!r}")
+        return
+    if t.get("schema") != "abyss-scenario-v1":
+        fail(f"{where}: schema 应为 abyss-scenario-v1 → {t.get('schema')!r}")
+    pid = t.get("id", "")
+    if not isinstance(pid, str) or not POLICY_ID.match(pid):
+        fail(f"{where}: id 形态非法（仅小写字母/数字/中划线） → {pid!r}")
+    check_semver(t.get("version"), f"{where}.version")
+    title = t.get("title", "")
+    if not isinstance(title, str) or len(title) > 24:
+        fail(f"{where}: title 超长（≤24 字符） → {title!r}")
+    elif any(c in SCENARIO_SHELL_METACHARS for c in title):
+        fail(f"{where}: title 含命令元字符（档位禁携带可执行内容） → {title!r}")
+    # display 组
+    display = t.get("display", {})
+    if not isinstance(display, dict):
+        fail(f"{where}: display 应为对象")
+    else:
+        refresh = display.get("refreshRate", "auto")
+        if refresh != "auto" and not (
+            isinstance(refresh, str) and refresh.isdigit()
+            and SCENARIO_REFRESH_MIN <= int(refresh) <= SCENARIO_REFRESH_MAX
+        ):
+            fail(f"{where}: refreshRate 非法（auto 或 30-240 整数） → {refresh!r}")
+        dpi = display.get("dpi")
+        if dpi is not None and (not isinstance(dpi, int) or not SCENARIO_DPI_MIN <= dpi <= SCENARIO_DPI_MAX):
+            fail(f"{where}: dpi 超出取值域 120-640 → {dpi!r}")
+    # scheduler 组
+    scheduler = t.get("scheduler", {})
+    if not isinstance(scheduler, dict):
+        fail(f"{where}: scheduler 应为对象")
+    else:
+        cache = scheduler.get("deviceConfigCache", "default")
+        if cache != "default" and not (
+            isinstance(cache, str) and cache.isdigit()
+            and SCENARIO_CACHE_MIN <= int(cache) <= SCENARIO_CACHE_MAX
+        ):
+            fail(f"{where}: deviceConfigCache 非法（default 或 16-128 整数） → {cache!r}")
+    # overlay 组：enabled 允许 True（应用侧显式 ProfileOnly，见 N-SCN-001 FR-003）
+    overlay = t.get("overlay", {})
+    if not isinstance(overlay, dict) or not isinstance(overlay.get("enabled", False), bool):
+        fail(f"{where}: overlay.enabled 应为布尔")
+    # triggers：与策略模板同一白名单口径
+    for trig in t.get("triggers", []) or []:
+        if not isinstance(trig, dict) or trig.get("type") not in TRIGGER_TYPES:
+            fail(f"{where}: 触发器类型非法 → {trig!r}")
+        elif not str(trig.get("value", "")).strip():
+            fail(f"{where}: 触发器 value 为空 → {trig.get('type')!r}")
+        elif not isinstance(trig.get("cooldownSec", 60), int) or trig.get("cooldownSec", 60) < 0:
+            fail(f"{where}: 触发器 cooldownSec 为负 → {trig.get('cooldownSec')!r}")
+    scope = t.get("effectScope", {})
+    invalidated = scope.get("invalidatedBy", []) if isinstance(scope, dict) else []
+    if not invalidated:
+        fail(f"{where}: effectScope.invalidatedBy 不能为空（声称永不失效 = 撒谎）")
+
+
+def check_scenario_fixture(root: Path) -> None:
+    path = root / "feature/syspower/src/test/resources/scenario/scenario-profiles.json"
+    data = read_json(path)
+    if data is None:
+        return
+    before = len(errors)
+    profiles = data.get("profiles", [])
+    if not isinstance(profiles, list) or len(profiles) < 4:
+        fail(f"{path}: 档位夹具至少 4 份（三内置 + 自定义全字段示例，FR-001）")
+        return
+    seen = set()
+    for t in profiles:
+        tid = t.get("id", "unknown") if isinstance(t, dict) else "unknown"
+        validate_scenario_profile(t, f"{path}[{tid}]")
+        if isinstance(t, dict) and t.get("id") in seen:
+            fail(f"{path}: 档位 id 重复登记 → {t.get('id')}")
+        if isinstance(t, dict):
+            seen.add(t.get("id"))
+    if len(errors) == before:
+        print(f"[policy-contract] 场景档位夹具：{len(profiles)} 份档位校验通过")
+
+
+# ── DC-018 abyss-telemetry-v1（N-VIZ-001，与 Kotlin TelemetryParsers 同构）──
+
+
+def validate_telemetry_line(line: str, where: str) -> None:
+    try:
+        sample = json.loads(line)
+    except (json.JSONDecodeError, TypeError):
+        fail(f"{where}: 坏行（非法 JSON） → {line[:60]!r}")
+        return
+    if not isinstance(sample, dict):
+        fail(f"{where}: 样本应为对象 → {line[:60]!r}")
+        return
+    if sample.get("schema") != "abyss-telemetry-v1":
+        fail(f"{where}: schema 应为 abyss-telemetry-v1 → {sample.get('schema')!r}")
+    sampled_at = sample.get("sampledAt")
+    if not isinstance(sampled_at, int) or isinstance(sampled_at, bool) or sampled_at <= 0:
+        fail(f"{where}: sampledAt 应为正整数 → {sampled_at!r}")
+    battery = sample.get("battery")
+    if battery is not None:
+        if not isinstance(battery, dict):
+            fail(f"{where}: battery 应为对象或 null")
+        else:
+            pct = battery.get("pct")
+            if pct is not None and (not isinstance(pct, int) or not 0 <= pct <= 100):
+                fail(f"{where}: battery.pct 超出 0-100 → {pct!r}")
+    net = sample.get("netByApp", [])
+    if not isinstance(net, list):
+        fail(f"{where}: netByApp 应为数组")
+    else:
+        for entry in net:
+            if not isinstance(entry, dict):
+                fail(f"{where}: netByApp 项应为对象 → {entry!r}")
+                continue
+            if not isinstance(entry.get("pkg"), str) or not entry.get("pkg"):
+                fail(f"{where}: netByApp.pkg 应为非空字符串 → {entry.get('pkg')!r}")
+            for key in ("rxBytes", "txBytes"):
+                v = entry.get(key)
+                if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+                    fail(f"{where}: netByApp.{key} 应为非负整数 → {v!r}")
+
+
+def check_telemetry_fixture(root: Path) -> None:
+    path = root / "feature/battery/src/test/resources/telemetry/telemetry-samples.jsonl"
+    if not path.exists():
+        fail(f"{path}: 夹具文件缺失")
+        return
+    before = len(errors)
+    lines = [l.strip() for l in path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    # 夹具纪律：恰 1 条非 JSON 坏行（坏行跳过口径的镜像断言，Kotlin 侧 badLines 断言同源）
+    bad = [l for l in lines if not (l.startswith("{") and l.endswith("}"))]
+    if len(bad) != 1:
+        fail(f"{path}: 夹具应恰含 1 条非 JSON 坏行（实测 {len(bad)}）")
+    good = 0
+    for i, line in enumerate(lines, 1):
+        if line in bad:
+            continue
+        before_line = len(errors)
+        validate_telemetry_line(line, f"{path}:{i}")
+        if len(errors) == before_line:
+            good += 1
+    if len(errors) == before:
+        print(f"[policy-contract] 遥测样本夹具：{good} 条好行 + 1 条坏行（跳过口径）校验通过")
+
+
+# ── 遥测零网络静态断言（N-VIZ-001 AC-002）─────────────────────────────
+
+ZERO_NET_FORBIDDEN_IMPORTS = (
+    "okhttp3.",
+    "java.net.URL",
+    "java.net.HttpURLConnection",
+    "java.net.URI",
+    "HttpClient",
+    "com.abyss.tools.core.update",
+)
+
+
+def check_telemetry_zero_network(root: Path) -> None:
+    """feature:battery 源集 import 层零网络引用（AC-002 结构性保证的 CI 化）。
+
+    只扫 import / package 行与构建脚本依赖：注释里出现「okhttp」等说明词
+    不误伤（与 ui_text_budget 的词法口径同理，门禁不猜语义）。"""
+    before = len(errors)
+    src_root = root / "feature/battery/src/main/kotlin"
+    for kt in sorted(src_root.rglob("*.kt")):
+        rel = kt.relative_to(root)
+        for lineno, line in enumerate(kt.read_text(encoding="utf-8").splitlines(), 1):
+            stripped = line.strip()
+            if not (stripped.startswith("import ") or stripped.startswith("package ")):
+                continue
+            for token in ZERO_NET_FORBIDDEN_IMPORTS:
+                if token in stripped:
+                    fail(f"{rel}:{lineno}: 遥测零网络红线 → 引用 {token}（N-VIZ-001 AC-002）")
+    gradle = root / "feature/battery/build.gradle.kts"
+    if gradle.exists():
+        text = gradle.read_text(encoding="utf-8")
+        for token in ("okhttp", "core:update", "core:plugin"):
+            if token in text:
+                fail(f"{gradle.relative_to(root)}: 遥测模块依赖红线 → {token}")
+    if len(errors) == before:
+        print("[policy-contract] 遥测零网络静态断言：feature:battery 零网络引用")
+
+
 # ── 自测（坏输入必须被拒，行号 / 关键信息必须可读）──────────────────────
 
 
@@ -318,6 +520,63 @@ def self_test() -> int:
         errors.clear()
         validate_policy_template(base_policy, "self-test")
         check("策略模板合法输入不误报", not errors, f"→ {errors!r}")
+        errors.clear()
+
+        # 坏场景档位逐一被拒（DC-017）
+        base_scenario = {
+            "schema": "abyss-scenario-v1",
+            "id": "balanced",
+            "version": "1.0.0",
+            "title": "平衡",
+            "display": {"refreshRate": "120", "dpi": None},
+            "scheduler": {"deviceConfigCache": "default"},
+            "overlay": {"enabled": False},
+            "triggers": [],
+            "effectScope": {"invalidatedBy": ["REBOOT"], "needsGuard": False},
+        }
+        bad_scenarios = {
+            "坏 schema": {"schema": "abyss-scenario-v2"},
+            "坏 id": {"id": "../x"},
+            "坏 SemVer": {"version": "1.0"},
+            "超域 refreshRate": {"display": {"refreshRate": "300", "dpi": None}},
+            "非数字 refreshRate": {"display": {"refreshRate": "fast", "dpi": None}},
+            "超域 dpi": {"display": {"refreshRate": "auto", "dpi": 700}},
+            "超域 cache": {"scheduler": {"deviceConfigCache": "8"}},
+            "元字符 title": {"title": "bad;title"},
+            "超长 title": {"title": "x" * 25},
+            "坏触发器": {"triggers": [{"type": "SHAKE", "value": "x", "cooldownSec": 1}]},
+            "空 invalidatedBy": {"effectScope": {"invalidatedBy": [], "needsGuard": False}},
+        }
+        for name, patch in bad_scenarios.items():
+            t = {**base_scenario, **patch}
+            errors.clear()
+            validate_scenario_profile(t, "self-test")
+            check(f"场景档位坏输入被拒：{name}", bool(errors), f"→ {errors!r}")
+        errors.clear()
+        validate_scenario_profile(base_scenario, "self-test")
+        check("场景档位合法输入不误报", not errors, f"→ {errors!r}")
+        errors.clear()
+
+        # 坏遥测行逐一被拒（DC-018）
+        good_line = json.dumps({
+            "schema": "abyss-telemetry-v1", "sampledAt": 1796421600000,
+            "battery": {"pct": 88, "charging": False, "tempDeciC": 310},
+            "memory": {"availMb": 2048, "totalMb": 8192},
+            "storage": None, "netByApp": [], "foregroundCategory": None,
+        })
+        validate_telemetry_line(good_line, "self-test")
+        check("遥测好行不误报", not errors, f"→ {errors!r}")
+        for name, line in {
+            "坏 JSON": "{broken",
+            "坏 schema": json.dumps({"schema": "abyss-telemetry-v2", "sampledAt": 1}),
+            "坏 sampledAt": json.dumps({"schema": "abyss-telemetry-v1", "sampledAt": 0}),
+            "pct 超界": json.dumps({"schema": "abyss-telemetry-v1", "sampledAt": 1, "battery": {"pct": 150}}),
+            "坏 netByApp": json.dumps({"schema": "abyss-telemetry-v1", "sampledAt": 1, "netByApp": {"x": 1}}),
+        }.items():
+            errors.clear()
+            validate_telemetry_line(line, "self-test")
+            check(f"遥测坏行被拒：{name}", bool(errors), f"→ {errors!r}")
+        errors.clear()
     errors.clear()
 
     if failed:
@@ -328,7 +587,7 @@ def self_test() -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="新契约夹具校验 + 坏输入自测（N-SCR-001 / N-POL-001）")
+    parser = argparse.ArgumentParser(description="新契约夹具校验 + 坏输入自测（N-SCR-001 / N-POL-001 / N-SCN-001 / N-VIZ-001）")
     parser.add_argument("--root", type=Path, default=REPO_ROOT_DEFAULT)
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
@@ -338,12 +597,15 @@ def main() -> int:
 
     check_script_index_fixture(args.root)
     check_policy_fixture(args.root)
+    check_scenario_fixture(args.root)
+    check_telemetry_fixture(args.root)
+    check_telemetry_zero_network(args.root)
     if errors:
         print(f"\n[policy-contract] ✗ {len(errors)} 处校验失败：", file=sys.stderr)
         for e in errors:
             print(f"  - {e}", file=sys.stderr)
         return 1
-    print("[policy-contract] ✓ 脚本索引 / 策略模板夹具全部通过（DC-015 / DC-016 镜像校验）")
+    print("[policy-contract] ✓ 脚本索引 / 策略模板 / 场景档位 / 遥测样本夹具全部通过（DC-015/016/017/018 镜像 + 零网络断言）")
     return 0
 
 

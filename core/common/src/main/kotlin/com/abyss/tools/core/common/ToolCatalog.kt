@@ -127,6 +127,12 @@ object ToolCatalog {
     /** SHL-008（v0.11.14）：Provider 能力探测页（变体 × 能力面只读诊断）。 */
     const val ID_PROVIDER_PROBE = "provider-probe"
 
+    /** N-SCN-001（v0.12 M3）：场景化性能引擎（DC-017 配置档 + 差异预览）。 */
+    const val ID_SCENARIO_ENGINE = "scenario-engine"
+
+    /** N-VIZ-001（v0.12 M3）：设备健康时间线（本地遥测，零网络）。 */
+    const val ID_TELEMETRY = "telemetry"
+
     /**
      * 仪表盘快捷工具单一数据源（FEAT-039 FR-007）：此前 `items(count = 4)`
      * 与 `listOf(...)` 双源，增删项必出 off-by-one；现在 count / key 全部
@@ -303,6 +309,35 @@ object ToolCatalog {
                     mode("通道读数", setOf(SH), "binder / uid / 版本线"),
                 ),
                 guide = ToolGuide.SHIZUKU,
+            ),
+        ),
+        ToolDef(
+            id = ID_SCENARIO_ENGINE,
+            title = "场景性能引擎",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "speed",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(
+                    mode("本地预览", NONE, "零授权，纯函数差异预览"),
+                    mode("下发配置档", setOf(SH), "逐字段读回断言"),
+                ),
+                guide = ToolGuide.SHIZUKU,
+            ),
+        ),
+        ToolDef(
+            id = ID_TELEMETRY,
+            title = "设备健康时间线",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "timeline",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(
+                    mode("本地回看", NONE, "零授权，纯本机数据"),
+                    mode("周期采样", NONE, "默认关，用户开启"),
+                ),
             ),
         ),
 

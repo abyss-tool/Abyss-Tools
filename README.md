@@ -282,7 +282,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 11 | `ui_state_matrix.py` | 四态控件四通道完备性（颜色 / 图标 / 形状 / 文案） |
 | 12 | `ui_contrast_lint.py` | 已适配功能域 Text 显式取色（ARC-013 §7.2） |
 | 13 | `dcl_guard.py` | DexClassLoader/PathClassLoader 构造点五类坏写法红线（N-DCL-001，归口 / 校验 / 内部存储） |
-| 14 | `policy_contract_test.py` | 新契约夹具校验 + 坏输入自测（DC-015 / DC-016，N-SCR-001 / N-POL-001） |
+| 14 | `policy_contract_test.py` | 新契约夹具校验 + 坏输入自测（DC-015 / DC-016 / DC-017 / DC-018，N-SCR-001 / N-POL-001 / N-SCN-001 / N-VIZ-001）+ 遥测零网络静态断言（N-VIZ-001 AC-002） |
 
 ## 📦 发布与更新通道
 
@@ -320,6 +320,7 @@ tag v* ──→ release.yml ──→ assembleRelease（secrets 注入签名材
 | v0.10.0 | M1 信任链收官 | 通道清单 detached 签名 / 三插件首个切片 / 诊断中心 / 本地可复现门禁 / 归档仓漂移治理 | ✅ |
 | v0.10.24 | Phase 1b 前半 | 伪终端渲染内核（VT/ANSI 单元格矩阵，N-TERM-001） | ✅ |
 | v0.11.x | 产品级深化 | 系统控制中心性能页签 / 电量伪装电源控制 + STICKY 恢复 / 伪装开机自恢复 / Shizuku exec 选项化 | ✅ |
+| v0.12 新能力批次 | Spec 方案（M2 ✅ → M3 ✅） | M2：签名脚本仓库 / 权限策略模板 / 无障碍代点下线 / 会话撤销中心；M3：场景化性能引擎（N-SCN-001 · 差异预览 + 逐字段读回断言）/ 设备健康时间线与本地遥测（N-VIZ-001 · WorkManager 默认关 + 零网络）；M3/M4 衔接：存量 FGS 类型化评估（N-CMP-002 §8） | ✅ |
 | Phase 1b | 终端深化（后半） | 本地 bootstrap + PTY 进程管理（N-TERM-002） | ⬜ |
 | Phase 2 | 任务系统与插件内核 | 任务蓝图调用链（N-BP-001 ✅ v0.10.22）+ DexClassLoader 插件加载（N-PLG-001 ⬜，前置安全门禁 N-DCL-001 已落地） | 🟡 |
 | Phase 3 | 硬核功能接入 | 沙箱 Hook 层（机型档案消费方）/ Python 完整引擎（N-PY-001） | ⬜ |

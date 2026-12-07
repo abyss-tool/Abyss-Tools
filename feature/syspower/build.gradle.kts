@@ -46,6 +46,7 @@ dependencies {
     // 纪律：只用 material-icons-core 已有图标（ArrowBack/Warning/MoreVert），不引 extended。
     implementation(libs.compose.material.icons.core)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
