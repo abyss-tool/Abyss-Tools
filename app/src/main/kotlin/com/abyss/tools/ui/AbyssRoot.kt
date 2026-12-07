@@ -18,8 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.MpkgOpenAssociation
@@ -499,7 +501,13 @@ fun AbyssRoot(
     // 内容会销毁旧屏，返回后列表一律跳回顶部（用户明确反馈的痛点）。
     val stateHolder = rememberSaveableStateHolder()
 
-    val bottomClearance = AbyssBottomBarHeight + 24.dp
+    // U2 收口③（M3E 改版 §5 导航壳行）：窗口宽度分级断点（600dp，
+    // material3 窗口尺寸分级同源）—— 窄屏保留玻璃底栏布局（方案裁决：
+    // 手机不换壳，玻璃只做装饰层）；中等/展开宽度走 NavigationSuite
+    // Scaffold（rail 族），底栏让位后内容不再为悬浮胶囊预留大额底部净空
+    // （保留 24dp 基础呼吸位，手势导航不误触）。
+    val compactWidth = LocalConfiguration.current.screenWidthDp < 600
+    val bottomClearance = if (compactWidth) AbyssBottomBarHeight + 24.dp else 24.dp
 
     // 系统移除动画（无障碍）→ 屏幕转场直切；卡片入场 / 按压反馈由
     // Motion.kt 同款开关各自把关。
@@ -613,6 +621,10 @@ fun AbyssRoot(
                 val screenSlideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
                 val screenFadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
                 val screenFadeFastSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                // U2 收口③（M3E 改版 §5 导航壳行）：内容槽提取为 lambda，
+                // 供窄屏直排与 NavigationSuiteScaffold 两分支共用 ——
+                // AnimatedContent / 返回栈 / SaveableStateHolder 语义零改动。
+                val screenHost: @Composable () -> Unit = {
                 AnimatedContent(
                     targetState = backStack.current,
                     transitionSpec = {
@@ -1057,10 +1069,37 @@ fun AbyssRoot(
                         }
                     }
                 }
+                }
+                // ── U2 收口③：窗口自适应导航派发（§5 验收：三种窗口切换不丢栈）──
+                // 窄屏（<600dp）保留既有玻璃底栏布局（方案裁决：手机不换壳，
+                // 玻璃只做装饰层）；中等/展开宽度包进 NavigationSuiteScaffold
+                // （material3-adaptive-navigation-suite 1.5.0，BOM 既带）——
+                // 按 WindowAdaptiveInfo 自动在六型导航形态间切换（1.5.0 起
+                // shortNavigationBar* / wideNavigationRail* 官方裁决，不硬编码
+                // 单型）；详情页（stack > 1）沿用「导航隐藏」既有语义。
+                if (!compactWidth && backStack.showBottomBar) {
+                    NavigationSuiteScaffold(
+                        navigationSuiteItems = {
+                            bottomItems.forEachIndexed { index, item ->
+                                item(
+                                    icon = { Icon(item.icon, contentDescription = null) },
+                                    label = { Text(item.label) },
+                                    selected = backStack.tabIndex == index,
+                                    onClick = { backStack.selectTab(index) },
+                                )
+                            }
+                        },
+                    ) {
+                        screenHost()
+                    }
+                } else {
+                    screenHost()
+                }
             }
 
-            // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）
-            if (backStack.showBottomBar) {
+            // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）—— U2 收口③：
+            // 仅窄屏渲染；中/宽屏由 NavigationSuiteScaffold 的 rail 族接管。
+            if (backStack.showBottomBar && compactWidth) {
                 // ARC-012 §7.5：Mono 档底栏为全宽实底栏（非悬浮胶囊）——
                 // 去掉玻璃胶囊的悬浮边距，紧贴屏幕边缘 + 安全区。
                 val monoBar = LocalMonoTheme.current

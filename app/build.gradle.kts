@@ -165,6 +165,8 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.material3)
+    // U2 收口③（M3E 改版 §5 导航壳行）：中/宽屏自适应导航（BOM 管版本）
+    implementation(libs.compose.material3.adaptive.navigation.suite)
     implementation(libs.kotlinx.coroutines.android)
 
     implementation(libs.compose.ui.tooling.preview)
