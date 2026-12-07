@@ -74,6 +74,7 @@ fun DynamicBackgroundCard(
     mpkg: MpkgExtractor,
     wallpaperGateway: SystemWallpaperGateway,
     onFeedback: (String) -> Unit,
+    onOpenScan: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -288,6 +289,14 @@ fun DynamicBackgroundCard(
         ) {
             Text("浏览包内容")
         }
+
+        // N-BG-009 入口：扫描本机壁纸包（设置页 push 扫描页；S3/S4 闭环）。
+        OutlinedButton(
+            onClick = onOpenScan,
+            enabled = !importBusy,
+        ) {
+            Text("扫描本机壁纸包")
+        }
     }
 
     // N-BG-006 §3.3：只读浏览器（关闭即无痕，零落盘 FR-008）。
@@ -495,7 +504,6 @@ private fun GyroRow(
 
 /** 路由执行结果（UI 分派四态：浏览就绪 / 导入完成 / 引导回执 / 失败）。 */
 private sealed interface RouteDispatch {
-
     /** PKGM 只读浏览就绪（零状态变更，拉起 PkgmBrowserSheet）。 */
     data class Browsed(val opened: PkgmPackageDecoder.OpenedPackage) : RouteDispatch
 
@@ -513,8 +521,9 @@ private sealed interface RouteDispatch {
  * Stage 3 执行（IO 线程）：Media / ZipScene 沿用 N-BG-007 的网关 / 解包器
  * + 真实闸门快照（零改动收口）；浏览入口选到非 PKGM 时回执引导并丢弃已
  * 搬运的整包产物（FR-012 / FR-016）；全部失败交 [RouteDispatch.Failed]。
+ * N-BG-009 起 internal：扫描页 / 外部打开入口经 [importViaRouter] 共用。
  */
-private fun executeRoute(
+internal fun executeRoute(
     context: android.content.Context,
     repo: BackgroundRepository,
     mpkg: MpkgExtractor,
@@ -551,7 +560,7 @@ private fun executeRoute(
 }
 
 /** 媒体收口（沿用 N-BG-007 语义：import → 导入时刻真实闸门快照 → register）。 */
-private fun finishMediaImport(
+internal fun finishMediaImport(
     context: android.content.Context,
     repo: BackgroundRepository,
     route: ImportRoute.Media,
@@ -574,7 +583,7 @@ private fun finishMediaImport(
 }
 
 /** ZIP 场景包收口（N-BG-005 链零改动：extract → 真实闸门快照 → register）。 */
-private fun finishZipImport(
+internal fun finishZipImport(
     context: android.content.Context,
     repo: BackgroundRepository,
     mpkg: MpkgExtractor,
@@ -596,11 +605,38 @@ private fun finishZipImport(
     }
 }
 
-private fun importSuccessText(kind: String): String = when (kind) {
+/** 导入成功回执（N-BG-009 起公共可见：扫描页 / 外部打开入口同口径）。 */
+fun importSuccessText(kind: String): String = when (kind) {
     "ANIMATED_IMAGE" -> "动图已应用"
     "VIDEO" -> "视频已应用"
     "MPKG", "MPKG_MEDIA" -> "壁纸包已解包"
     else -> "背景已应用"
+}
+
+/**
+ * N-BG-009 · 外部入口统一导入（扫描页预览「导入为动态壁纸」/ 系统关联
+ * 打开 ACTION_VIEW 的 ZIP 场景包导入）：与主卡两入口共用
+ * [MpkgImportRouter] 单路由与收口（零第二套判定）。
+ *
+ * 返回值 = [importSuccessText] 的 kind；PKGM 路由（浏览语义，零状态变更）
+ * 返回 `"BROWSED"`，调用方按浏览处理；拒收 / 失败 → Result.failure 人话。
+ */
+fun importViaRouter(
+    context: android.content.Context,
+    repo: BackgroundRepository,
+    mpkg: MpkgExtractor,
+    uri: Uri,
+    mono: Boolean,
+): Result<String> = runCatching {
+    val route = MpkgImportRouter.resolve(context, uri, repo).getOrElse { original ->
+        throw original
+    }
+    when (route) {
+        is ImportRoute.Rejected -> throw IllegalStateException(route.human)
+        is ImportRoute.PkgmBrowse -> "BROWSED"
+        is ImportRoute.Media -> finishMediaImport(context, repo, route, mono)
+        is ImportRoute.ZipScene -> finishZipImport(context, repo, mpkg, route, mono)
+    }
 }
 
 /** 通道 B：poster 重抽帧 + setStream（Binder 链路必须非主线程）。 */

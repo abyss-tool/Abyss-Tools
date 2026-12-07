@@ -43,6 +43,8 @@ import com.abyss.tools.feature.appmgr.AppInfoProvider
 import com.abyss.tools.feature.appmgr.PackageManagerProvider
 import com.abyss.tools.feature.background.AndroidSystemWallpaperGateway
 import com.abyss.tools.feature.background.BackgroundRepository
+import com.abyss.tools.feature.background.MpkgScanStore
+import com.abyss.tools.feature.background.MpkgScanner
 import com.abyss.tools.feature.background.SystemWallpaperGateway
 import com.abyss.tools.feature.blueprint.TriggerReceiver
 import com.abyss.tools.feature.interactive.MpkgExtractor
@@ -145,6 +147,18 @@ object ServiceRegistry {
 
     /** N-BG-004：通道 B 系统静态壁纸网关（只写 poster 静帧）。 */
     lateinit var systemWallpaperGateway: SystemWallpaperGateway
+
+    /**
+     * N-BG-009：全机扫描内核（三通道 / 去重 / 增量 / 可取消；
+     * 纯用户发起前台协程，零 FGS 零后台任务）。
+     */
+    lateinit var mpkgScanner: MpkgScanner
+
+    /**
+     * N-BG-009：`abyss-mpkg-scan-v1` 本地索引仓储（发现层缓存，
+     * 与 DC-014 清单严格分界 —— 不递增 revision、不进诊断导出）。
+     */
+    lateinit var mpkgScanStore: MpkgScanStore
 
     val ready: Boolean
         get() = ::settings.isInitialized
@@ -272,6 +286,11 @@ object ServiceRegistry {
         backgroundRepository = BackgroundRepository(appContext)
         mpkgExtractor = MpkgExtractor(backgroundRepository)
         systemWallpaperGateway = AndroidSystemWallpaperGateway(appContext)
+
+        // N-BG-009 §5.3/§5.4：.mpkg 发现层装配（filesDir/mpkg_scan/index.json；
+        // 独立本地索引，非 DC-014 资产清单 —— 零清单写入）。
+        mpkgScanStore = MpkgScanStore(File(appContext.filesDir, "mpkg_scan/index.json"))
+        mpkgScanner = MpkgScanner(mpkgScanStore)
 
         // 插件域：索引（插件中心仓）+ 补丁通道 + 安装器
         pluginRepository = PluginRepository(pluginIndexSigned, AbyssChannels.PLUGIN_INDEX_JSON)
