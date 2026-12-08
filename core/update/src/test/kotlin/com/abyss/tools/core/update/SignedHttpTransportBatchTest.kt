@@ -29,7 +29,10 @@ class SignedHttpTransportBatchTest {
     private class FakeTransport(
         private val responses: Map<String, ByteArray>,
     ) : HttpTransport {
-        val requested = mutableListOf<String>()
+        // getSignedBatch 的 async(Dispatchers.IO) 并发调用本计数器 ——
+        // ArrayList 并发 += 会丢更新（本 PR 新增模块改变 Gradle 执行时序
+        // 后实测暴露），CopyOnWriteArrayList 消除竞态
+        val requested = java.util.concurrent.CopyOnWriteArrayList<String>()
         override fun get(url: String): String {
             requested += url
             return (responses[url] ?: throw IOException("404: $url")).decodeToString()

@@ -90,3 +90,6 @@ include(":feature:guard")       // 深渊护盾（病毒拦截 / 锁机自救：
 //   interactive = .mpkg 本地解包（N-BG-005）+ 四类轻量互动（TOUCH / GYRO / TIME / POWER）
 include(":feature:background")     // 动态背景（N-BG-001~004：双平面播放 / 采样解耦 / 系统壁纸）
 include(":feature:interactive")    // 互动壁纸（N-BG-005：.mpkg 解包 + 轻量互动引擎）
+// N-DL-001（第 35 个模块）：多线程下载器 —— 纯 JVM 引擎内核（探测 / 块表 /
+//   控制文件 / 分级重试 / 三级校验）+ HttpURLConnection 传输 + 前台服务 + 任务页
+include(":feature:downloader")     // 多线程下载器（N-DL-001：Range 分块 / 双文件持久化 / 完成断言）

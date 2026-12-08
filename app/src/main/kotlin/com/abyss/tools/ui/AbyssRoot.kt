@@ -109,6 +109,7 @@ import com.abyss.tools.feature.media.MediaLabScreen
 import com.abyss.tools.feature.navhub.NavHubScreen
 import com.abyss.tools.feature.navhub.ToolScreen
 import com.abyss.tools.feature.netaudit.NetAuditScreen
+import com.abyss.tools.feature.downloader.DownloaderScreen
 import com.abyss.tools.feature.plugins.PluginDetailScreen
 import com.abyss.tools.feature.plugins.PluginHubScreen
 import com.abyss.tools.feature.privacyguard.PrivacyGuardScreen
@@ -1031,6 +1032,11 @@ fun AbyssRoot(
                                 ToolCatalog.ID_NET_AUDIT -> NetAuditScreen(
                                     shizukuStatus = shizukuStatus,
                                     gateway = registry.shellGateway,
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── N-DL-001：多线程下载器（零能力门槛，快照流驱动）──
+                                ToolCatalog.ID_DOWNLOADER -> DownloaderScreen(
                                     onBack = { backStack.pop() },
                                 )
 
