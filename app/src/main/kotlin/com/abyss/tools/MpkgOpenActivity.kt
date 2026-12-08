@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.appearance.AppearanceImageCache
 import com.abyss.tools.core.common.background.BackgroundFileSignature
 import com.abyss.tools.core.common.background.MpkgContainerKind
 import com.abyss.tools.core.common.background.toHumanMessage
@@ -41,6 +42,7 @@ import com.abyss.tools.feature.background.zipHasSceneAt
 import com.abyss.tools.feature.settings.MpkgPreviewSheet
 import com.abyss.tools.feature.settings.importViaRouter
 import com.abyss.tools.feature.settings.importSuccessText
+import com.abyss.tools.feature.wallpaper.InAppWallpaperController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -177,6 +179,52 @@ class MpkgOpenActivity : ComponentActivity() {
                     }
                 }
             },
+            onSetWallpaper = {
+                // N-WP-003：PKGM「设为壁纸」直通 —— 提取包内最大图片 →
+                // 外观私有缓存 → 静态背景链路（ServiceRegistry 单一事实源）；
+                // 应用内动态壁纸经 yieldToStaticWallpaper 让位（替换语义）。
+                if (!importBusy) {
+                    importBusy = true
+                    scope.launch {
+                        val registry = ServiceRegistry
+                        val saved = withContext(Dispatchers.IO) {
+                            if (!registry.ready) {
+                                Result.failure<File>(IllegalStateException("应用初始化未完成，请稍后重试"))
+                            } else {
+                                previewSource.extractWallpaperImage(context, uri)
+                                    .mapCatching { image ->
+                                        AppearanceImageCache.saveBytes(
+                                            context,
+                                            image.bytes,
+                                            image.extension,
+                                        ).getOrThrow()
+                                    }
+                            }
+                        }
+                        importBusy = false
+                        saved.fold(
+                            onSuccess = {
+                                InAppWallpaperController.yieldToStaticWallpaper(context)
+                                registry.settings.bgUri = uri.toString()
+                                if (!registry.settings.bgEnabled) registry.settings.bgEnabled = true
+                                Toast.makeText(
+                                    context,
+                                    "已提取包内图片，设为应用内壁纸",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                            onFailure = { failure ->
+                                Toast.makeText(
+                                    context,
+                                    failure.toHumanMessage(),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            },
+                        )
+                    }
+                }
+            },
+            wallpaperBusy = importBusy,
             onDismiss = { finish() },
             onFeedback = { message ->
                 Toast.makeText(context, message, Toast.LENGTH_SHORT).show()

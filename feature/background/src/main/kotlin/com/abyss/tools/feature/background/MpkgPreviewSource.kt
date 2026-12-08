@@ -150,7 +150,6 @@ class MpkgPreviewSource(private val decoder: PkgmPackageDecoder = PkgmPackageDec
     }
 
     // ── 普通图片形态（N-WP-002 §4.4）─────────────────────────────
-
     /**
      * 直接图片预览：两遍流式解码（bounds → 采样解码，不整读字节进内存），
      * ≤maxDim 采样与 mpkg 缩略图同口径；流断 / 坏图 → 人话失败（UI 占位）。
@@ -184,6 +183,39 @@ class MpkgPreviewSource(private val decoder: PkgmPackageDecoder = PkgmPackageDec
         )
     }
 
+    // ── 壁纸图提取（N-WP-003）────────────────────────────────────
+
+    /**
+     * N-WP-003 §3.1 · 包内壁纸图提取（「设为壁纸」主行动作的数据面）。
+     *
+     * PKGM 条目里 [PkgmContract.EntryKind.IMAGE] 按 dataSize 取最大者
+     * （壁纸背景图通常是包内最大的图片资产；`preview.gif` 因体积小自然
+     * 让位，无需解码比较分辨率）。字节上限与外观缓存 [MAX_WALLPAPER_BYTES]
+     * 同口径；任何失败人话化由调用方展示，不落盘、不缓存整包。
+     */
+    suspend fun extractWallpaperImage(
+        context: Context,
+        uri: Uri,
+    ): Result<PkgmWallpaperImage> = runCatching {
+        withContext(Dispatchers.IO) {
+            val appContext = context.applicationContext
+            val opened = decoder.open(appContext, uri).getOrElse { failure -> throw failure }
+            val entry = pickWallpaperEntry(opened.manifest.entries)
+                ?: throw IllegalStateException("包内没有可用图片，无法设为壁纸")
+            if (entry.dataSize > MAX_WALLPAPER_BYTES) {
+                throw IllegalStateException(
+                    "包内图片过大（${entry.dataSize / 1024 / 1024} MB，上限 " +
+                        (MAX_WALLPAPER_BYTES / 1024 / 1024) + " MB）",
+                )
+            }
+            val bytes = decoder.readEntry(appContext, opened, entry).getOrElse { failure -> throw failure }
+            if (bytes.isEmpty()) {
+                throw IllegalStateException("包内图片读取失败，请重试")
+            }
+            PkgmWallpaperImage(bytes = bytes, extension = wallpaperExtension(entry.path))
+        }
+    }
+
     // ── 工具 ───────────────────────────────────────────────────────
 
     private fun cacheKey(uri: Uri, kind: MpkgContainerKind): String = "$kind:${uri}"
@@ -212,5 +244,34 @@ class MpkgPreviewSource(private val decoder: PkgmPackageDecoder = PkgmPackageDec
         const val SCENE_MAX_BYTES = 256 * 1024
         const val MEDIA_MAX_BYTES = 8 * 1024 * 1024
         val IMAGE_EXTS = setOf("jpg", "jpeg", "png", "webp", "gif", "heif")
+
+        /** N-WP-003：包内壁纸图字节上限（与 AppearanceImageCache 单图 32MB 同口径）。 */
+        const val MAX_WALLPAPER_BYTES = 32L * 1024 * 1024
     }
 }
+
+// ── N-WP-003 · 包内壁纸图选取（纯 JVM，可单测）────────────────────────
+
+/** 提取产物：原始图片字节 + 归一化扩展名（png / jpg / webp / gif）。 */
+data class PkgmWallpaperImage(
+    val bytes: ByteArray,
+    val extension: String,
+)
+
+/**
+ * N-WP-003 §3.1 · 选取规则（纯函数）：IMAGE 条目按 dataSize 取最大者；
+ * 零字节条目忽略（清单炸弹防线）；无 IMAGE 条目 → null（UI 如实置灰）。
+ */
+internal fun pickWallpaperEntry(entries: List<PkgmContract.PkgmEntry>): PkgmContract.PkgmEntry? =
+    entries
+        .filter { it.kind == PkgmContract.EntryKind.IMAGE && it.dataSize > 0 }
+        .maxByOrNull { it.dataSize }
+
+/** 扩展名归一（classify 只放行 gif/jpg/jpeg/png/webp，其余兜底 png）。 */
+internal fun wallpaperExtension(path: String): String =
+    when (path.substringAfterLast('.', "").lowercase()) {
+        "gif" -> "gif"
+        "jpg", "jpeg" -> "jpg"
+        "webp" -> "webp"
+        else -> "png"
+    }

@@ -26,6 +26,9 @@ object AppearanceImageCache {
 
     val ALLOWED_MIME = setOf("image/png", "image/jpeg", "image/webp")
 
+    /** N-WP-003：字节直存扩展名白名单（MIME 白名单的字节面等价物，含 GIF 首帧）。 */
+    val ALLOWED_EXTENSIONS = setOf("png", "jpg", "webp", "gif")
+
     fun dir(context: Context): File = File(context.filesDir, DIR_NAME)
 
     /** 当前缓存文件（目录内唯一 bg.* 文件；无则 null）。 */
@@ -71,5 +74,31 @@ object AppearanceImageCache {
     /** 清空缓存（清除设置 / 恢复默认时调用）。 */
     fun clear(context: Context) {
         dir(context).listFiles()?.forEach { it.delete() }
+    }
+
+    /**
+     * N-WP-003 §3.2 · 字节直存（壁纸包内图片提取专用）。
+     *
+     * 字节来自本仓 PKGM 解码器（非外部 URI），MIME 白名单等价收口为
+     * 扩展名白名单；其余纪律与 [copyFromUri] 完全一致：空字节 / 超限
+     * fail-closed、tmp + rename 原子替换、覆盖式单文件（LRU 上限 1 张）。
+     */
+    fun saveBytes(context: Context, bytes: ByteArray, extension: String): Result<File> = runCatching {
+        val ext = extension.lowercase()
+        require(ext in ALLOWED_EXTENSIONS) { "不支持的图片格式：$extension" }
+        require(bytes.isNotEmpty()) { "图片数据为空" }
+        require(bytes.size <= MAX_BYTES) {
+            "图片过大（${bytes.size / 1024 / 1024} MB，上限 ${MAX_BYTES / 1024 / 1024} MB）"
+        }
+        val cacheDir = dir(context).apply { mkdirs() }
+        val tmp = File(cacheDir, "$FILE_BASE.tmp")
+        tmp.writeBytes(bytes)
+        clear(context)
+        val dst = File(cacheDir, "$FILE_BASE.$ext")
+        if (!tmp.renameTo(dst)) {
+            tmp.delete()
+            error("缓存写入失败，请重试")
+        }
+        dst
     }
 }
