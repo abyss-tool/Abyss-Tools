@@ -300,7 +300,9 @@ class MpkgScanner(private val store: MpkgScanStore) {
         ) {
             return emptyList()
         }
-        val collection = MediaStore.Images.getContentUri("external")
+        // EXTERNAL_CONTENT_URI（API 1 经典常量）：与 .mpkg 查询的
+        // MediaStore.Files.getContentUri("external") 同一卷，无需 29+ 档位。
+        val collection = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(
             MediaStore.MediaColumns._ID,
             MediaStore.MediaColumns.DISPLAY_NAME,
