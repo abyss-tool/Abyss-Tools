@@ -326,6 +326,13 @@ def main() -> None:
     if not os.path.isfile(args.apk):
         die(f"APK 不存在：{args.apk}")
 
+    # C-02：--notes 进装配前先剥 Markdown 结构行（标题/空行/生成器溯源行）。
+    # 派生在 main()、经参数传入 _main_publish()（单一事实源；先于任何
+    # 网络调用做 fail-closed 校验）。
+    notes = channel_notes(args.notes)
+    if args.notes and not notes:
+        die("--notes 全部是结构行（标题/空行）—— 拒绝发布空要点（fail-closed）")
+
     # ── N-SEC-001（M1 起）：清单签名材料强制（fail-closed）──────────
     # 私钥/公钥缺失即拒绝发布 —— 「无签名也放行」的兼容后门不存在。
     if not args.seed_file or not args.pubkey_file:
@@ -407,14 +414,9 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
     published_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
-    # C-02：--notes 进装配前先剥 Markdown 结构行（标题/空行/生成器溯源行）。
-    # 注意必须在本函数作用域派生 —— v0.11.54 首次发布曾把定义留在 main()
-    # 而使用全在 _main_publish()，跨函数 NameError 中断发布（CI run
-    # 47906531872 实证；self_test 的接线冒烟即为此回归）。
-    notes = channel_notes(args.notes)
-    if args.notes and not notes:
-        die("--notes 全部是结构行（标题/空行）—— 拒绝发布空要点（fail-closed）")
-
+    # C-02：notes 经参数传入（派生在 main()，先于任何网络调用 fail-closed
+    # 校验）—— 跨函数接线由 self_test 的「静态断言 + 冒烟」双重把守
+    # （v0.11.54 首发的 NameError 与 v0.11.55 首发的缺参两种形态均实测过）。
     print(f"[publish] 版本 {version_name} (code {args.version_code}) · {asset_name}")
     print(f"[publish] sha256 = {apk_sha} · {apk_size} bytes")
 
@@ -795,7 +797,10 @@ def self_test() -> int:
             ],
         )
         try:
-            _main_publish(stub, "0.0.2", "abyss-tools-v0.0.2.apk", "0" * 64, 1024, b"s", b"k", "pub")
+            _main_publish(
+                stub, "0.0.2", "abyss-tools-v0.0.2.apk", "0" * 64, 1024,
+                b"s", b"k", "pub", notes=channel_notes(stub.notes),
+            )
         except _SmokeStop:
             pass
         except Exception as e:  # NameError 等接线缺陷 → 冒烟捕获并报人话
@@ -806,6 +811,38 @@ def self_test() -> int:
         "接线冒烟：装配路径（派生→预检→门禁→Release）无 NameError",
         reached == ["get_contents", "ensure_release"] and wiring_err is None,
         f"→ reached={reached} err={wiring_err!r}",
+    )
+
+    # main() 接线静态断言（两种实测中断形态的静态守卫：①调用点缺 notes 实参
+    # ②调用点传了未派生变量）—— main() 必须先有对 notes 的赋值（行号更早）
+    # 且 _main_publish 调用点带 notes 实参。
+    import ast as _ast
+
+    _tree = _ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    _main_fn = next(
+        n for n in _tree.body
+        if isinstance(n, _ast.FunctionDef) and n.name == "main"
+    )
+    _assigns = [
+        n.lineno for n in _ast.walk(_main_fn)
+        if isinstance(n, _ast.Assign)
+        and any(isinstance(t, _ast.Name) and t.id == "notes" for t in n.targets)
+    ]
+    _calls = [
+        n for n in _ast.walk(_main_fn)
+        if isinstance(n, _ast.Call)
+        and isinstance(n.func, _ast.Name)
+        and n.func.id == "_main_publish"
+    ]
+    _call_line = _calls[0].lineno if _calls else -1
+    _has_notes_arg = bool(_calls) and (
+        any(isinstance(a, _ast.Name) and a.id == "notes" for a in _calls[0].args)
+        or any(kw.arg == "notes" for kw in _calls[0].keywords)
+    )
+    check(
+        "main() 接线静态断言：notes 先派生后传参",
+        bool(_assigns) and all(l < _call_line for l in _assigns) and _has_notes_arg,
+        f"→ assigns={_assigns} call@{_call_line} has_notes_arg={_has_notes_arg}",
     )
     if failed:
         print(f"[self-test] ✗ {failed} 例不符 —— publish_release notes 装配回归失败", file=sys.stderr)
