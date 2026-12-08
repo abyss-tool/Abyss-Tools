@@ -215,6 +215,13 @@
             android:name="com.abyss.tools.feature.disguise.LocationSpoofService"
             android:exported="false" />
 
+        <!-- N-DL-001：多线程下载器前台服务（用户发起型，任务全部终态后自停；
+             targetSdk 28 豁免期不声明 foregroundServiceType，升 target 时按
+             N-CMP-002 清单整组改造，建议 dataSync） -->
+        <service
+            android:name="com.abyss.tools.feature.downloader.DownloaderService"
+            android:exported="false" />
+
         <!-- 电量伪装保持守护：周期重申 dumpsys battery 伪装值（前台服务） -->
         <service
             android:name="com.abyss.tools.feature.disguise.BatteryGuardService"

@@ -157,6 +157,8 @@ dependencies {
     // SAF 导入 / DC-014 清单、.mpkg 解包与轻量互动（零新增第三方依赖坐标）。
     implementation(project(":feature:background")) // N-BG-001~004：动态背景与系统壁纸桥
     implementation(project(":feature:interactive")) // N-BG-005：.mpkg 解包 + 轻量互动
+    // N-DL-001（第 35 个模块）：多线程下载器（Range 分块 / 双文件持久化 / 完成断言）
+    implementation(project(":feature:downloader"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

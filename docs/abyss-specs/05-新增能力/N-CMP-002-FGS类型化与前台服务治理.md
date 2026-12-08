@@ -83,6 +83,7 @@
 | 5 | `GuardOverlayService` | `TYPE_APPLICATION_OVERLAY` 应急拦截面板 | `specialUse` | `FOREGROUND_SERVICE_SPECIAL_USE` | 同上（subtype=guard-overlay-panel） | 同 3；应急面板仅在锁机自救场景拉起，频次低
 | 附 | `GuardSentinelService`（`:shield` 跨进程守卫） | 绑定主守护服务并回拉 | `specialUse`（与主守护同批） | 同上 | 升级 target 时与 2/4 同批整组改造（独立进程不豁免类型声明） | 极限自保护链路；若 Play 上架受限，可评估退役该环（守护主体已由 Job + Alarm 承担）
 | 附 | `GuardSentinelJob`（JobScheduler） | 周期自愈（非 FGS） | ——（JobService 不需类型） | —— | 无需改造；Android 16 配额下 setPersisted 仍可用 | 配额耗尽时任务延后 → 兜底由 `GuardReviveReceiver`（AlarmManager）与 BOOT 接收器承担 |
+| 6 | `DownloaderService`（N-DL-001，v0.11.x 新增） | 下载任务存活（用户发起型：任务活跃才在，全部终态自停） | `dataSync` | `FOREGROUND_SERVICE_DATA_SYNC`（normal） | `startForeground(id, note, FOREGROUND_SERVICE_TYPE_DATA_SYNC)`；仅 UI 前台动作拉起（后台零拉起点） | targetSdk 28 豁免期不声明类型；升 target 时随 5+2 存量服务整组改造（M4 / N-CMP-001 联动） |
 
 **改造前置与顺序建议（M4 批次）：**
 
@@ -102,5 +103,6 @@
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-11-21 | 基于 abyss-tool 组织 19 仓库克隆研究创建；对齐 v0.9.5 基线。 |
+| 0.3 | 2026-12-08 | N-DL-001 落库：迁移清单追加 `DownloaderService`（第 6 行，用户发起型下载 FGS，建议 `dataSync`）；本轮 targetSdk 28 豁免期不声明类型，改造面维持「升 target 时整组联动」裁定。 |
 | 0.2 | 2026-12-08 | v0.12 M3/M4 衔接：新增 §8 FGS 类型化评估报告（5 服务 + 2 附注逐项映射 / 权限 / 改造步骤 / 风险），满足方案 M3/M4 衔接退出判据（「5 个 FGS 有类型化改造方案，不要求本轮升 targetSdk」）；状态更新为「评估已交付 · 实现待 M4」。 |
 

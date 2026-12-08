@@ -101,6 +101,9 @@ object ToolCatalog {
     /** N-DO-001（v0.10.19）：设备管理器能力面板（官方 DPM 通道，零 Shizuku 依赖）。 */
     const val ID_DEVICE_ADMIN = "device-admin"
 
+    /** N-DL-001（v0.11.x）：多线程下载器（零能力门槛，直链下载工具）。 */
+    const val ID_DOWNLOADER = "downloader"
+
     /** N-PRV-001（v0.10.10）：隐私守卫占位转正。 */
     const val ID_PRIVACY_GUARD = "privacy-guard"
 
@@ -568,6 +571,19 @@ object ToolCatalog {
             access = ToolAccess(
                 required = NONE,
                 modes = shizukuDual("netstats 只读", "细粒度审计"),
+            ),
+        ),
+
+        // ── N-DL-001（v0.11.x）：多线程下载器（网络守护域，零能力门槛）──
+        ToolDef(
+            id = ID_DOWNLOADER,
+            title = "多线程下载器",
+            category = ToolCategory.NETWORK,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "download",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(mode("直链下载", NONE, "无需授权")),
             ),
         ),
 
