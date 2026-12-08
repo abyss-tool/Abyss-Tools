@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.WideNavigationRailDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -1163,6 +1166,26 @@ fun AbyssRoot(
                                 )
                             }
                         },
+                        // N-BG-002 §3.1 层级语义修复（U2③ 缺陷收口）：scaffold
+                        // 容器必须透明 —— 默认 containerColor =
+                        // colorScheme.background（不透明 Surface）会把采样源 Box
+                        // 下方的背景平面（动态背景 / 应用内壁纸 / 静态
+                        // AppearanceBackdrop）整层盖住，中/宽屏（≥600dp）丢失
+                        // 全部背景能力，与窄屏玻璃底栏「背景可见」的层级语义
+                        // 冲突。透明化后背景透出；rail 语义层（选中指示器 /
+                        // item 配色）仍走 M3 默认，M3 语义与玻璃装饰各归其位。
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onBackground,
+                        // rail / 底栏容器同口径透明：calculateFromAdaptiveInfo
+                        // 在宽屏矮窗口（minHeight compact）或 tabletop 姿态
+                        // 派发 NavigationBar 型 —— 该型容器色也必须让背景透出。
+                        navigationSuiteColors = NavigationSuiteDefaults.colors(
+                            wideNavigationRailColors = WideNavigationRailDefaults.colors(
+                                containerColor = Color.Transparent,
+                                contentColor = MaterialTheme.colorScheme.onBackground,
+                            ),
+                            navigationBarContainerColor = Color.Transparent,
+                        ),
                     ) {
                         screenHost()
                     }
