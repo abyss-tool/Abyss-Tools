@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.os.IBinder
-import com.abyss.tools.feature.downloader.engine.DownloadPhase
 import com.abyss.tools.feature.downloader.engine.TaskSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

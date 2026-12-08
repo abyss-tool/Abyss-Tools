@@ -88,7 +88,7 @@ class DownloaderEngine(
      * partFile / table / control 在探测落位后整体替换 —— 探测前是占位模型
      * （total=1 的单块表），不落盘。
      */
-    inner class TaskHandle(
+    private inner class TaskHandle(
         val taskId: String,
         @Volatile var spec: TaskSpec,
         @Volatile var control: ControlFileStore.ControlFileV1,
@@ -117,7 +117,7 @@ class DownloaderEngine(
         @Volatile var speedBps: Long = 0L,
         private var speedMarkReceived: Long = 0L,
         private var speedMarkAt: Long = 0L,
-        private val speedMutex = Object(),
+        private val speedMutex = Any(),
     ) {
         val totalBytes: Long get() = control.total
         val fileName: String get() = control.outName
