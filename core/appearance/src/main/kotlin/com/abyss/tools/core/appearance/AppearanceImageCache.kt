@@ -62,13 +62,7 @@ object AppearanceImageCache {
             tmp.delete()
             error("图片过大（${bytes / 1024 / 1024} MB，上限 ${MAX_BYTES / 1024 / 1024} MB）")
         }
-        clear(context)
-        val dst = File(cacheDir, "$FILE_BASE.$ext")
-        if (!tmp.renameTo(dst)) {
-            tmp.delete()
-            error("缓存写入失败，请重试")
-        }
-        dst
+        promoteTmp(cacheDir, ext)
     }
 
     /** 清空缓存（清除设置 / 恢复默认时调用）。 */
@@ -77,11 +71,36 @@ object AppearanceImageCache {
     }
 
     /**
+     * N-WP-003 变更记录 0.2 · tmp 落位（原子替换时序修复）。
+     *
+     * 缺陷形态（v0.11.66 必现「缓存写入失败，请重试」）：旧时序为
+     * 「写 tmp → [clear] 清空**整个目录** → rename」—— [clear] 连刚写好的
+     * `bg.tmp` 一并删除，rename 源文件已不存在，`renameTo` 恒 false。
+     * 设置页自定义背景（ARC-013）与壁纸包图片直存（N-WP-003）同坏同时序。
+     *
+     * 正确时序：只删除**其余**旧背景文件（bg.* 且非 tmp 本身）→ rename
+     * 落位。换扩展名时旧 bg.<旧ext> 被清、新 bg.<新ext> 原子落位；
+     * 写 tmp 阶段失败时旧背景原样保留（fail-closed 不丢用户设置）。
+     */
+    internal fun promoteTmp(cacheDir: File, ext: String): File {
+        val tmp = File(cacheDir, "$FILE_BASE.tmp")
+        cacheDir.listFiles()?.forEach { stale ->
+            if (stale.isFile && stale.name != tmp.name) stale.delete()
+        }
+        val dst = File(cacheDir, "$FILE_BASE.$ext")
+        if (!tmp.renameTo(dst)) {
+            tmp.delete()
+            error("缓存写入失败，请重试")
+        }
+        return dst
+    }
+
+    /**
      * N-WP-003 §3.2 · 字节直存（壁纸包内图片提取专用）。
      *
      * 字节来自本仓 PKGM 解码器（非外部 URI），MIME 白名单等价收口为
      * 扩展名白名单；其余纪律与 [copyFromUri] 完全一致：空字节 / 超限
-     * fail-closed、tmp + rename 原子替换、覆盖式单文件（LRU 上限 1 张）。
+     * fail-closed、tmp + rename 原子替换（[promoteTmp]）、覆盖式单文件。
      */
     fun saveBytes(context: Context, bytes: ByteArray, extension: String): Result<File> = runCatching {
         val ext = extension.lowercase()
@@ -93,12 +112,6 @@ object AppearanceImageCache {
         val cacheDir = dir(context).apply { mkdirs() }
         val tmp = File(cacheDir, "$FILE_BASE.tmp")
         tmp.writeBytes(bytes)
-        clear(context)
-        val dst = File(cacheDir, "$FILE_BASE.$ext")
-        if (!tmp.renameTo(dst)) {
-            tmp.delete()
-            error("缓存写入失败，请重试")
-        }
-        dst
+        promoteTmp(cacheDir, ext)
     }
 }

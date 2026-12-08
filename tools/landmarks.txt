@@ -146,3 +146,4 @@ feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgPrevie
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceImageCache.kt :: fun saveBytes( :: 提取图片字节直存外观缓存（N-WP-003 §3.2）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/MpkgScanScreen.kt :: fun applyPkgmWallpaper( :: 壁纸包设为壁纸直通主行动作（N-WP-003 §3.3）
 feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/InAppWallpaper.kt :: fun yieldToStaticWallpaper( :: 跨入口静态壁纸让位（N-WP-003 §3.3 MpkgOpenActivity 薄壳）
+core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceImageCache.kt :: fun promoteTmp( :: 缓存原子替换时序修复入口（N-WP-003 变更记录 0.2）
