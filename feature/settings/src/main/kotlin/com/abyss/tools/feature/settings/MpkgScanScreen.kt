@@ -92,7 +92,8 @@ import kotlinx.coroutines.withContext
  *  - 扫描纯用户发起前台协程、可取消；取消保留上一轮 Data（FR-014）；
  *  - 每条扫描件：容器徽标 / 大小 / 条目数 / 修改时间 / 来源通道 /
  *    `NEED_AUTH` 置灰（FR-019）；
- *  - 点击 → [MpkgPreviewSheet]（零落盘预览，FR-020~022）；
+ *  - 点击 → [MpkgPreviewSheet]（零落盘预览，FR-020~022）；PKGM「设为
+ *    壁纸」提取包内图片直通应用内壁纸（N-WP-003）；
  *    图片件（N-WP-002）→ [WallpaperImageSheet]（看图 → 设为壁纸）；
  *  - 底部固定「取消关联」开关（FR-005）与「清理扫描缓存」（FR-016）；
  *  - 手动 DI（AbyssRoot 注入 [MpkgScanner] / [MpkgScanStore] /
@@ -298,6 +299,36 @@ fun MpkgScanScreen(
         }
     }
 
+    // N-WP-003 · 壁纸包「设为壁纸」直通（移动端壁纸 App 主行动作）：
+    // 提取包内最大图片（PKGM IMAGE 条目 dataSize 最大者）→ 字节直存外观
+    // 私有缓存（AppearanceImageCache.saveBytes 原子替换，授权撤销不影响
+    // 已选壁纸）→ 静态背景链路（SettingsRepository 单一事实源，与直图
+    // 同链）→ 应用内动态壁纸让位（替换语义，N-WP-002 同口径）。
+    fun applyPkgmWallpaper(uri: Uri) {
+        if (imageApplyBusy) return
+        imageApplyBusy = true
+        previewItem = null
+        externalPreview = null
+        scope.launch {
+            val saved = withContext(Dispatchers.IO) {
+                previewSource.extractWallpaperImage(context, uri)
+                    .mapCatching { image ->
+                        AppearanceImageCache.saveBytes(context, image.bytes, image.extension).getOrThrow()
+                    }
+            }
+            imageApplyBusy = false
+            saved.fold(
+                onSuccess = {
+                    wallpaper.disable()
+                    settings.bgUri = uri.toString()
+                    if (!settings.bgEnabled) settings.bgEnabled = true
+                    feedback("已提取包内图片，设为应用内壁纸")
+                },
+                onFailure = { feedback(it.toHumanMessage()) },
+            )
+        }
+    }
+
     // 列表可见集（筛选 + 排序，默认按修改时间倒序；N-WP-002：+图片档）。
     val allItems = (uiState as? UiState.Data)?.value?.items
     val visible = remember(allItems, filter, sort) {
@@ -417,6 +448,8 @@ fun MpkgScanScreen(
             },
             onDismiss = { previewItem = null },
             onFeedback = { feedback(it) },
+            onSetWallpaper = { applyPkgmWallpaper(Uri.parse(item.uri)) },
+            wallpaperBusy = imageApplyBusy,
         )
     }
 
@@ -451,6 +484,8 @@ fun MpkgScanScreen(
             },
             onDismiss = { externalPreview = null },
             onFeedback = { feedback(it) },
+            onSetWallpaper = { applyPkgmWallpaper(uri) },
+            wallpaperBusy = imageApplyBusy,
         )
     }
 

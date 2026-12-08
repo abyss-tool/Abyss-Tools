@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.background.MpkgContainerKind
+import com.abyss.tools.core.common.background.PkgmContract
 import com.abyss.tools.core.common.background.toHumanMessage
 import com.abyss.tools.feature.background.MpkgPreviewSource
 import com.abyss.tools.feature.background.PkgmPackageDecoder
@@ -53,13 +54,15 @@ import kotlinx.coroutines.withContext
  * N-BG-009 §5.6 / D-5 · 扫描件预览面板（ModalBottomSheet，零落盘）。
  *
  * 三平面（缩略图 / 摘要 / 动作）双形态分派：
- *  - PKGM：`preview.gif` 首帧 + `project.json` 摘要 + 完整浏览器入口；
- *    「设为壁纸」置灰并如实标注（ADR-015 D-6 边界不放松）；
+ *  - PKGM：`preview.gif` 首帧 + `project.json` 摘要 + 完整浏览器入口 +
+ *    「设为壁纸」主行动作（N-WP-003：提取包内最大图片 → 应用内静态
+ *    壁纸链路；无图片条目时如实置灰 —— 预览绝不冒充可播放）；
  *  - ZIP 场景包：`scene.mediaFile` 首帧（视频诚实回落徽标占位）+
  *    条目名只读列表 + 导入转交（用户显式点按，FR-022）。
  *
- * 边界声明固定两行（FR-024）：「手机端不运行桌面互动脚本」+ PKGM
- * 额外「真实容器仅供浏览」—— 预览绝不冒充可播放。
+ * 边界声明固定两行（FR-024，N-WP-003 修订口径）：「手机端不运行桌面
+ * 互动脚本」+ PKGM「图片可设为壁纸，互动效果不运行」—— 浏览与提取
+ * 均诚实，不冒充可播放。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,6 +73,8 @@ fun MpkgPreviewSheet(
     previewSource: MpkgPreviewSource,
     decoder: PkgmPackageDecoder,
     onImportZipScene: () -> Unit,
+    onSetWallpaper: () -> Unit,
+    wallpaperBusy: Boolean,
     onDismiss: () -> Unit,
     onFeedback: (String) -> Unit,
 ) {
@@ -198,10 +203,16 @@ fun MpkgPreviewSheet(
                 }
             }
 
-            // ── 动作行（FR-022 三动作分派）───────────────────────────
+            // ── 动作行（FR-022 三动作分派 + N-WP-003 主行动作）─────────
             if (preview?.isSuccess == true) {
                 ActionRow(
                     kind = kind,
+                    canSetWallpaper = preview?.getOrNull()?.let { data ->
+                        data.bitmap != null || data.kindCounts.any { (entryKind, count) ->
+                            entryKind == PkgmContract.EntryKind.IMAGE && count > 0
+                        }
+                    } ?: false,
+                    wallpaperBusy = wallpaperBusy,
                     onBrowse = {
                         when (kind) {
                             MpkgContainerKind.PKGM -> scope.launch {
@@ -230,6 +241,7 @@ fun MpkgPreviewSheet(
                         }
                     },
                     onImportZipScene = onImportZipScene,
+                    onSetWallpaper = onSetWallpaper,
                     onShowInFiles = {
                         // ACTION_VIEW 兜底（best-effort：授予读权限，失败人话）。
                         runCatching {
@@ -243,7 +255,7 @@ fun MpkgPreviewSheet(
                 )
             }
 
-            // ── 边界声明（FR-024，固定两行口径）───────────────────────
+            // ── 边界声明（FR-024，固定两行口径；N-WP-003 修订）─────────
             Text(
                 text = "手机端不运行桌面互动脚本",
                 style = MaterialTheme.typography.labelSmall,
@@ -251,7 +263,7 @@ fun MpkgPreviewSheet(
             )
             if (kind == MpkgContainerKind.PKGM) {
                 Text(
-                    text = "真实容器仅供浏览",
+                    text = "图片可设为壁纸，互动效果不运行",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -357,13 +369,16 @@ private fun Badge(text: String) {
     }
 }
 
-// ── 动作行 ─────────────────────────────────────────────────────────
+// ── 动作行（N-WP-003：移动端壁纸 App 形态 —— 全宽主行动作优先）────────
 
 @Composable
 private fun ActionRow(
     kind: MpkgContainerKind,
+    canSetWallpaper: Boolean,
+    wallpaperBusy: Boolean,
     onBrowse: () -> Unit,
     onImportZipScene: () -> Unit,
+    onSetWallpaper: () -> Unit,
     onShowInFiles: () -> Unit,
     onFeedback: (String) -> Unit,
 ) {
@@ -371,33 +386,53 @@ private fun ActionRow(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // ── 主行动作（全宽 52dp，与 WallpaperImageSheet 同形）──────────
+        when (kind) {
+            // PKGM（N-WP-003）：有图片条目 → 提取包内最大图片设为应用内
+            // 壁纸（静态外观背景链路，液态玻璃采样源内渲染）；无图片 →
+            // 如实置灰 + 人话（非死点击，D-5 诚实边界不放松）。
+            MpkgContainerKind.PKGM -> Button(
+                onClick = if (canSetWallpaper) {
+                    onSetWallpaper
+                } else {
+                    { onFeedback("包内没有可用图片，无法设为壁纸") }
+                },
+                enabled = canSetWallpaper && !wallpaperBusy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = MaterialTheme.shapes.large,
+            ) {
+                Text(
+                    text = if (wallpaperBusy) "正在提取" else "设为壁纸",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            // ZIP 场景包：导入转交既有 importAsset 链（用户显式点按）。
+            else -> Button(
+                onClick = onImportZipScene,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = MaterialTheme.shapes.large,
+            ) {
+                Text(
+                    text = "导入为动态壁纸",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onBrowse) {
                 Text("浏览包内容")
             }
-            when (kind) {
-                // PKGM：置灰 + 如实标注（D-5：不制造「浏览 = 可播放」误解；
-                // AC-014）。onClick 给人话反馈（非死点击）。
-                MpkgContainerKind.PKGM -> Button(
-                    onClick = { onFeedback("仅供浏览，不能直接设为壁纸") },
-                    enabled = false,
-                ) {
-                    Text("设为壁纸")
-                }
-                // ZIP 场景包：导入转交既有 importAsset 链（用户显式点按）。
-                else -> Button(onClick = onImportZipScene) {
-                    Text("导入为动态壁纸")
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onShowInFiles) {
                 Text("在文件管理器显示")
             }
         }
         if (kind == MpkgContainerKind.PKGM) {
             Text(
-                text = "仅供浏览，不能直接设为壁纸",
+                text = if (canSetWallpaper) "提取包内图片，设为应用内壁纸" else "包内没有可用图片",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

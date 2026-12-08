@@ -140,3 +140,9 @@ feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScr
 feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgScanner.kt :: fun queryImageRows( :: 图片壁纸扫描行（N-WP-002 FR-008）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/WallpaperImageSheet.kt :: fun WallpaperImageSheet( :: 图片壁纸预览面板（N-WP-002 FR-009/010）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: InAppWallpaperLayer( :: 应用内壁纸双平面接线与互斥（N-WP-002 FR-003/005）
+# ── N-WP-003 · 壁纸包图片提取与应用内壁纸直通（缺陷修复三轮）──────────
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgPreviewSource.kt :: fun pickWallpaperEntry( :: 包内壁纸图选取纯函数（N-WP-003 §3.1）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgPreviewSource.kt :: fun extractWallpaperImage( :: 包内图片字节提取（N-WP-003 §3.2）
+core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceImageCache.kt :: fun saveBytes( :: 提取图片字节直存外观缓存（N-WP-003 §3.2）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/MpkgScanScreen.kt :: fun applyPkgmWallpaper( :: 壁纸包设为壁纸直通主行动作（N-WP-003 §3.3）
+feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/InAppWallpaper.kt :: fun yieldToStaticWallpaper( :: 跨入口静态壁纸让位（N-WP-003 §3.3 MpkgOpenActivity 薄壳）

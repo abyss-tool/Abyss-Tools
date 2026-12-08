@@ -65,6 +65,10 @@ import kotlin.math.roundToInt
  */
 class InAppWallpaperController(context: Context) {
 
+    init {
+        live = this
+    }
+
     private val prefs: SharedPreferences =
         context.getSharedPreferences(WallpaperPrefs.PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -110,6 +114,27 @@ class InAppWallpaperController(context: Context) {
     fun disable() {
         enabled = false
         WallpaperPrefs.writeInAppEnabled(prefs, false)
+    }
+
+    companion object {
+
+        /**
+         * 存活实例登记（AbyssRoot 组合期构造即登记；控制器只持偏好与
+         * Compose 状态，零 Context 引用 —— 进程级持有无泄漏面）。
+         */
+        private var live: InAppWallpaperController? = null
+
+        /**
+         * N-WP-003 §3.3 · 跨入口静态壁纸让位（MpkgOpenActivity 薄壳无
+         * 控制器注入）：写偏好 + 同步存活实例 —— 主壳后台存活时同帧
+         * 让位；未存活时下次构造读偏好即生效。替换语义与
+         * [InAppWallpaperController.disable] 完全一致。
+         */
+        fun yieldToStaticWallpaper(context: Context) {
+            val prefs = context.getSharedPreferences(WallpaperPrefs.PREFS_NAME, Context.MODE_PRIVATE)
+            WallpaperPrefs.writeInAppEnabled(prefs, false)
+            live?.enabled = false
+        }
     }
 }
 
