@@ -326,11 +326,6 @@ def main() -> None:
     if not os.path.isfile(args.apk):
         die(f"APK 不存在：{args.apk}")
 
-    # C-02：--notes 进装配前先剥 Markdown 结构行（标题/空行）。
-    notes = channel_notes(args.notes)
-    if args.notes and not notes:
-        die("--notes 全部是结构行（标题/空行）—— 拒绝发布空要点（fail-closed）")
-
     # ── N-SEC-001（M1 起）：清单签名材料强制（fail-closed）──────────
     # 私钥/公钥缺失即拒绝发布 —— 「无签名也放行」的兼容后门不存在。
     if not args.seed_file or not args.pubkey_file:
@@ -411,6 +406,14 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
                   patch_meta: dict | None = None, patch_snapshot: str | None = None) -> None:
     published_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    # C-02：--notes 进装配前先剥 Markdown 结构行（标题/空行/生成器溯源行）。
+    # 注意必须在本函数作用域派生 —— v0.11.54 首次发布曾把定义留在 main()
+    # 而使用全在 _main_publish()，跨函数 NameError 中断发布（CI run
+    # 47906531872 实证；self_test 的接线冒烟即为此回归）。
+    notes = channel_notes(args.notes)
+    if args.notes and not notes:
+        die("--notes 全部是结构行（标题/空行）—— 拒绝发布空要点（fail-closed）")
 
     print(f"[publish] 版本 {version_name} (code {args.version_code}) · {asset_name}")
     print(f"[publish] sha256 = {apk_sha} · {apk_size} bytes")
@@ -751,6 +754,59 @@ def self_test() -> int:
     )
     check("无要点行时 title 用 fallback", channel_title("vX", []) == "vX —— 例行发布")
     check("无要点行时正文为空列表", release_body_lines([]) == [])
+
+    # 接线冒烟（v0.11.54 发布中断回归，CI run 47906531872）：_main_publish
+    # 在装配路径（notes 派生 → 通道预检 → N-ENG-010 门禁 → Release 创建）
+    # 上不得 NameError —— C-02 改动曾把 notes 定义在 main() 而使用在
+    # _main_publish()，纯函数夹具覆盖不到跨函数作用域接线，此冒烟补位：
+    # monkeypatch 两个网络原语（通道预检回空、Release 创建即停），零外联。
+    import types
+
+    class _SmokeStop(Exception):
+        pass
+
+    reached: list[str] = []
+
+    def _fake_get_contents(*_a, **_k):
+        reached.append("get_contents")
+        return {"content": None}
+
+    def _fake_ensure_release(*_a, **_k):
+        reached.append("ensure_release")
+        raise _SmokeStop()
+
+    _saved = (globals()["get_contents"], globals()["ensure_release_with_apk"])
+    globals()["get_contents"] = _fake_get_contents
+    globals()["ensure_release_with_apk"] = _fake_ensure_release
+    wiring_err: Exception | None = None
+    try:
+        stub = types.SimpleNamespace(
+            tag="v0.0.2",
+            version_code=2,
+            title=None,
+            apk="stub.apk",
+            channel="stable",
+            commit_sha=None,
+            mirror_to_repo=None,
+            notes=[
+                "- 修复 A 问题说明文案",
+                "- 新增 B 功能说明文案",
+                "- 优化 C 流程说明文案",
+            ],
+        )
+        try:
+            _main_publish(stub, "0.0.2", "abyss-tools-v0.0.2.apk", "0" * 64, 1024, b"s", b"k", "pub")
+        except _SmokeStop:
+            pass
+        except Exception as e:  # NameError 等接线缺陷 → 冒烟捕获并报人话
+            wiring_err = e
+    finally:
+        globals()["get_contents"], globals()["ensure_release_with_apk"] = _saved
+    check(
+        "接线冒烟：装配路径（派生→预检→门禁→Release）无 NameError",
+        reached == ["get_contents", "ensure_release"] and wiring_err is None,
+        f"→ reached={reached} err={wiring_err!r}",
+    )
     if failed:
         print(f"[self-test] ✗ {failed} 例不符 —— publish_release notes 装配回归失败", file=sys.stderr)
         return 1
