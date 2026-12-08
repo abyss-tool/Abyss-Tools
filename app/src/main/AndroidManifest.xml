@@ -26,6 +26,16 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <!-- N-WP-001 FR-004（N-BG-009 通道 A 修订）：.mpkg 全机扫描的媒体库
+         通道可见性。API 29+ 的 scoped storage 下，无此权限的
+         MediaStore.Files 查询只返回本应用贡献的行（不抛异常、静默空
+         结果）——「本机扫描」恒空即此因。targetSdk 28 使本应用在
+         Android 10-16 上保持 legacy external storage，运行时授予后
+         files 表全可见。普通运行时权限（用户可拒，拒绝时扫描自动降级
+         SAF 目录树通道，MpkgScanner 侧跳过无效查询）；不申请
+         MANAGE_EXTERNAL_STORAGE（N-BG-009 红线不放松）。 -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+
     <!-- 定位伪装：前台服务持续供给测试坐标（targetSdk 28 同 Termux 语义，
          无 FGS type 强制） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

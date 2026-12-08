@@ -92,22 +92,69 @@ fun WallpaperScreen(onBack: () -> Unit) {
         WallpaperPrefs.writeThemeId(prefs, id) // 预览即时响应；引擎回到桌面时重读
     }
 
-    fun applyAsWallpaper() {
-        // 直达「设置此动态壁纸」系统确认页；部分 ROM 不支持 → 降级系统选择器
-        val direct = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(
-            WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-            ComponentName(context, AbyssWallpaperService::class.java),
-        )
+    /** 启动一级系统页：无处理器（OEM 裁剪）或被拒时返回 false 走下一级。 */
+    fun launchSystemPage(intent: Intent, successMessage: String): Boolean =
         try {
-            context.startActivity(direct)
-        } catch (e: ActivityNotFoundException) {
-            try {
-                context.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
-            } catch (e2: ActivityNotFoundException) {
-                feedbackMessage = "未找到系统壁纸设置入口，请在系统设置的壁纸里手动选择"
-                feedbackError = true
+            context.startActivity(intent)
+            feedbackMessage = successMessage
+            feedbackError = false
+            true
+        } catch (failure: ActivityNotFoundException) {
+            // 该级页面在本机不存在（OEM 裁剪）—— 逐级降级（N-WP-001 FR-002）
+            false
+        } catch (failure: SecurityException) {
+            // ROM 拒绝拉起 —— 继续降级
+            false
+        }
+
+    fun applyAsWallpaper() {
+        // N-WP-001：三级兼容链（系统确认页 → 动态壁纸选择器 → 系统壁纸
+        // 设置页）—— 对齐 Muzei（Google 官方 LWP）IntroFragment 的权威
+        // 降级实践并补系统设置页兜底；OEM ROM 普遍没有前两级 Intent
+        // 处理器，单靠 CHANGE_LIVE_WALLPAPER 会让「设为壁纸」形同虚设。
+        // setWallpaperComponent 为 @SystemApi 非公开，第三方无直设路径。
+        val manager = WallpaperManager.getInstance(context)
+        if (!manager.isWallpaperSupported) {
+            feedbackMessage = "此设备不支持壁纸"
+            feedbackError = true
+            return
+        }
+        val component = ComponentName(context, AbyssWallpaperService::class.java)
+        for (route in wallpaperApplyChain()) {
+            when (route) {
+                WallpaperApplyRoute.CONFIRM_PAGE -> {
+                    // Muzei 同款：直达「设置此动态壁纸」确认页（NEW_TASK 与
+                    // Muzei 对齐 —— 从任何 context 启动都不会因任务栈缺失被拒）。
+                    val direct = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
+                        .putExtra(
+                            WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
+                            component,
+                        )
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (launchSystemPage(direct, "已打开系统确认页，请点击设为壁纸")) return
+                }
+                WallpaperApplyRoute.LIVE_CHOOSER ->
+                    if (launchSystemPage(
+                            Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            "请在列表中选择深渊动态壁纸",
+                        )
+                    ) {
+                        return
+                    }
+                WallpaperApplyRoute.SYSTEM_SETTINGS ->
+                    if (launchSystemPage(
+                            Intent(ACTION_WALLPAPER_SETTINGS)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            "已打开系统壁纸设置，请手动选择深渊动态壁纸",
+                        )
+                    ) {
+                        return
+                    }
             }
         }
+        feedbackMessage = "未找到系统壁纸设置入口，请在系统设置的壁纸里手动选择"
+        feedbackError = true
     }
 
     Column(
