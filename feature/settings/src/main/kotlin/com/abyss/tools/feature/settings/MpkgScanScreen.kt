@@ -1,7 +1,10 @@
 package com.abyss.tools.feature.settings
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -146,8 +149,36 @@ fun MpkgScanScreen(
         }
     }
 
-    // 首入自动扫描一次（用户进入页面即发起；可随时停止）。
-    LaunchedEffect(Unit) { runScan() }
+    // N-WP-001 FR-005：通道 A 的 READ_EXTERNAL_STORAGE 运行时请求。
+    // Android 10+ 的 scoped storage 下无此权限则 MediaStore.Files 只见
+    // 自己贡献的行（本机扫描恒空的根因，R-03）；拒绝时通道 A 由
+    // MpkgScanner 前置闸门跳过、目录树照常 —— 空态页同步明示。
+    var hasStorageRead by remember {
+        mutableStateOf(
+            context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    val requestStorage = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasStorageRead = granted
+        runScan()
+    }
+    // 首入自动扫描一次（用户进入页面即发起；可随时停止）。API 29+ 且未
+    // 授权时先请求存储读取 —— 扫描即用户意图，运行时权限在用户操作语境
+    // 中请求；回调后无论授权与否都扫描（拒绝仅降级媒体库通道，目录树
+    // 照常，N-WP-001 FR-005）。
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 29 &&
+            context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            requestStorage.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+        } else {
+            runScan()
+        }
+    }
 
     // 离开页面清空位图缓存（FR-023）。
     DisposableEffect(Unit) {
@@ -169,6 +200,7 @@ fun MpkgScanScreen(
             (settings.mpkgScanTreeUris + uri.toString()).takeLast(MAX_TREES)
         runScan()
     }
+
 
     // 「打开其他文件」（FR-001：`*/*` —— 系统选文件，应用判内容）。
     val openOther = rememberLauncherForActivityResult(
@@ -238,6 +270,10 @@ fun MpkgScanScreen(
                 }
                 is UiState.Data -> if (state.value.items.isEmpty()) {
                     EmptyPane(
+                        hasStorageRead = hasStorageRead,
+                        onRequestPermission = {
+                            requestStorage.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+                        },
                         onPickTree = { pickTree.launch(null) },
                         onOpenOther = { openOther.launch(arrayOf("*/*")) },
                     )
@@ -407,8 +443,17 @@ private fun LoadingPane(progress: ScanProgress?, onStop: () -> Unit) {
     }
 }
 
+/**
+ * 空态：区分「真的没扫到」与「媒体库通道因未授权不可用」（N-WP-001
+ * FR-006 —— 未授权不再伪装成「没文件」），并提供再授权入口。
+ */
 @Composable
-private fun EmptyPane(onPickTree: () -> Unit, onOpenOther: () -> Unit) {
+private fun EmptyPane(
+    hasStorageRead: Boolean,
+    onRequestPermission: () -> Unit,
+    onPickTree: () -> Unit,
+    onOpenOther: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -425,11 +470,22 @@ private fun EmptyPane(onPickTree: () -> Unit, onOpenOther: () -> Unit) {
         )
         Spacer(Modifier.size(6.dp))
         Text(
-            text = "扫描覆盖下载目录与授权目录",
+            text = if (hasStorageRead) {
+                "扫描覆盖下载目录与授权目录"
+            } else {
+                "存储读取未授权，媒体库通道不可用"
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.size(16.dp))
+        if (!hasStorageRead) {
+            OutlinedButton(
+                onClick = onRequestPermission,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("授予存储权限") }
+            Spacer(Modifier.size(8.dp))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onPickTree) { Text("选择扫描目录") }
             OutlinedButton(onClick = onOpenOther) { Text("打开其他文件") }

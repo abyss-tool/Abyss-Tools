@@ -3,13 +3,20 @@
 
     <application>
         <!--
-          深渊动态壁纸：BIND_WALLPAPER 为系统签名级权限，只有系统进程能绑定；
-          exported=false（系统 WallpaperManagerService 以 SYSTEM_UID 绑定，
-          不受导出限制），app manifest 无需任何变更即随本模块合并生效。
+          深渊动态壁纸（N-WP-001 R-01 修复：exported 由 false 改 true）：
+          BIND_WALLPAPER 为 signature 级权限，只有持有平台签名的系统进程
+          能绑定 —— exported=true 不扩大攻击面（bind 仍仅系统可达）；
+          而系统 / 第三方壁纸选择器（Google Wallpaper Picker、各 OEM 选择
+          器，均以普通 app UID 运行）枚举动态壁纸列表依赖
+          queryIntentServices —— 非导出组件对第三方查询一律不可见，
+          exported=false 时「深渊动态壁纸」不出现在任何壁纸选择列表里，
+          用户无从设起。权威参照：Muzei（Google 官方动态壁纸应用）与
+          AOSP WallpaperService javadoc 示例均为
+          exported="true" + BIND_WALLPAPER。
         -->
         <service
             android:name=".AbyssWallpaperService"
-            android:exported="false"
+            android:exported="true"
             android:label="深渊动态壁纸"
             android:permission="android.permission.BIND_WALLPAPER">
             <intent-filter>

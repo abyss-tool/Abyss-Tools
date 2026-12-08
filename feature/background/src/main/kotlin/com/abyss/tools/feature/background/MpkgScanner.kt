@@ -2,10 +2,12 @@ package com.abyss.tools.feature.background
 
 import android.content.ContentUris
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import androidx.core.content.ContextCompat
 import com.abyss.tools.core.common.background.BackgroundFileSignature
 import com.abyss.tools.core.common.background.MpkgContainerKind
 import com.abyss.tools.core.common.background.MpkgScanIndex
@@ -203,9 +205,26 @@ class MpkgScanner(private val store: MpkgScanStore) {
 
     /** `DISPLAY_NAME LIKE '%.mpkg'`（SQLite LIKE 对 ASCII 大小写不敏感）。 */
     private fun queryMediaStoreRows(context: Context): List<RawRow> {
-        // MediaStore.Files 需 API 29（§5.3.1：API 26–28 设备由通道 B 兜底，
-        // 不申请任何新权限换覆盖率）。
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return emptyList()
+        // N-WP-001 R-03：可见性前置闸门（API 档位 + READ_EXTERNAL_STORAGE）。
+        // API 29+ 的 scoped storage 下，无此权限的 MediaStore.Files 查询只
+        // 返回本应用贡献的行（不抛异常、静默空结果）—— 原实现把「查不到
+        // 别人的行」误当「没有文件」，授权前跳过查询并留诊断痕迹；UI 侧
+        // （MpkgScanScreen）负责运行时请求与降级提示，内核只保证不空转。
+        if (!mediaStoreChannelVisible(
+                Build.VERSION.SDK_INT,
+                ContextCompat.checkSelfPermission(
+                    context,
+                    android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                ) == PackageManager.PERMISSION_GRANTED,
+            )
+        ) {
+            DiagnosticsLog.warn(
+                DiagnosticsLog.Kind.GENERAL,
+                subject = "mpkg-scan",
+                message = "MediaStore 通道不可用（API 档位或存储权限未授权），跳过",
+            )
+            return emptyList()
+        }
         val collection = MediaStore.Files.getContentUri("external")
         val projection = arrayOf(
             MediaStore.MediaColumns._ID,
@@ -339,6 +358,16 @@ class MpkgScanner(private val store: MpkgScanStore) {
 }
 
 // ── 公共探读入口（feature:settings / app 消费；识别与 N-BG-008 主链同源）──
+
+/**
+ * N-WP-001 · 通道 A 可见性决策（纯 JVM，可单测）：
+ *  - API < 29：无 MediaStore.Files 表（N-BG-009 §5.3.1，由通道 B 兜底）；
+ *  - API ≥ 29：scoped storage 下无 READ_EXTERNAL_STORAGE 的查询只返回
+ *    本应用贡献的行（不抛异常、静默空结果）—— 见 queryMediaStoreRows
+ *    前置闸门注释。
+ */
+fun mediaStoreChannelVisible(sdkInt: Int, readStorageGranted: Boolean): Boolean =
+    sdkInt >= 29 && readStorageGranted
 
 /**
  * 头 32 字节探读（FR-006）：失败返回 null（调用方按授权失效处理）；

@@ -276,7 +276,7 @@ head[8 .. 8+verLen) 全为 '0'..'9'
 
 | 通道 | 实现 | 权限 | 覆盖 | 默认 |
 | --- | --- | --- | --- | --- |
-| **A · MediaStore 快速索引** | `MediaStore.Files` 查询 `DISPLAY_NAME LIKE '%.mpkg'`（大小写不敏感），投影 `_ID / DISPLAY_NAME / SIZE / DATE_MODIFIED / MIME_TYPE / RELATIVE_PATH`；逐条 `ContentResolver.openInputStream` 只读前 32 字节分类 | 无新增权限；读失败标 `NEED_AUTH` 不崩 | `Download` / 公共媒体库已收录文件 | 开 |
+| **A · MediaStore 快速索引** | `MediaStore.Files` 查询 `DISPLAY_NAME LIKE '%.mpkg'`（大小写不敏感），投影 `_ID / DISPLAY_NAME / SIZE / DATE_MODIFIED / MIME_TYPE / RELATIVE_PATH`；逐条 `ContentResolver.openInputStream` 只读前 32 字节分类 | READ_EXTERNAL_STORAGE 运行时可选授权（`N-WP-001` 0.4 修订：API 29+ scoped storage 下无此权限的查询只返回本应用贡献的行、静默空 —— 原注「无新增权限」为设计期认知盲区）；读失败标 `NEED_AUTH` 不崩 | `Download` / 公共媒体库已收录文件 | 开 |
 | **B · SAF 目录树递归** | `ACTION_OPEN_DOCUMENT_TREE` → `DocumentsContract.buildChildDocumentsUriUsingTree` 递归遍历；`takePersistableUriPermission` 持久化；按 `DocumentsContract.Document.COLUMN_DISPLAY_NAME` 后缀 + 头 32 字节双条件入列 | 用户显式授权目录，免存储权限 | 用户选定目录 / SD 卡 / 网盘 Provider 挂载目录 | 开（需用户选一次根目录） |
 | **C · Shizuku 只读发现（可选增强，P2）** | 固定命令模板 `find /sdcard -type f -iname '*.mpkg'` + `stat`/`head -c 12`，输出经纯 JVM `MpkgFindOutputParser` 解析；**不接受用户输入路径**、经 `ShizukuCommands.requireSafeToken` / `shellQuote`；只把结果作为「路径线索」标 `NEED_AUTH`，用户点开时再经 A/B 反查 content Uri 或引导重新授权目录 | `ARC-011` 档位需 Shizuku 已授权 | 未被 MediaStore 收录的公共目录 | **关**（设置页显式开启 + 二次说明） |
 
@@ -439,7 +439,7 @@ class MpkgScanner(
 | FR-009 | 导入链接到 `PKGM` 回执「这是真实容器包，请到扫描页浏览」+ 去扫描动作；不进 `ZipFile` 解包链 | `DynamicBackgroundCard.importAsset` | R-04 / R-05 |
 | FR-010 | 扫描、预览、导入、外部打开四条路径共用同一 `MpkgRecognizer`，禁止第二套判定 | 全局 | R-04 |
 | **C · 全机扫描** | | | |
-| FR-011 | 通道 A：MediaStore.Files 按 `DISPLAY_NAME LIKE '%.mpkg'` 索引，逐条只读 32 字节分类；读失败标 `NEED_AUTH` | `MpkgScanner` | R-07 |
+| FR-011 | 通道 A：MediaStore.Files 按 `DISPLAY_NAME LIKE '%.mpkg'` 索引，逐条只读 32 字节分类；读失败标 `NEED_AUTH`。**0.4 修订（`N-WP-001`）**：前置 `mediaStoreChannelVisible` 闸门 —— API ≥ 29 需 READ_EXTERNAL_STORAGE 运行时授权（`MpkgScanScreen` 请求，用户可拒；拒绝时通道 A 跳过、通道 B 照常，FR-014 红线不变） | `MpkgScanner` | R-07 |
 | FR-012 | 通道 B：`ACTION_OPEN_DOCUMENT_TREE` 递归 + 持久授权；递归深度 ≤16、单目录 ≤5000，超限跳过并记诊断 | `MpkgScanner` | R-07 |
 | FR-013 | 通道 C（可选、默认关）：固定命令模板 + `SEC-003` 令牌/引号纪律 + 纯 JVM 输出解析；结果仅作 `NEED_AUTH` 线索，不绕过系统权限 | `MpkgScanner` / `MpkgFindOutputParser` | R-07 |
 | FR-014 | 不申请 `MANAGE_EXTERNAL_STORAGE`、不新增 FGS / 后台周期任务 / `BOOT_COMPLETED`；扫描仅用户发起的前台协程且可取消 | 全局 | R-07 / D-3 |
@@ -585,6 +585,7 @@ class MpkgScanner(
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |
 | 0.3 | 2026-12-08 | 落库实现（feat/bg009-mpkg-scan）：`MpkgScanModels`（abyss-mpkg-scan-v1 契约 + 指纹去重 / 增量 / TTL）+ `MpkgFindOutputParser`（通道 C 纯 JVM，默认关）+ `MpkgScanner`（A MediaStore / B SAF 目录树双通道 + 有界 ZIP 读取器）+ `MpkgScanStore` + `MpkgPreviewSource`（双形态缩略图）+ `MpkgScanScreen`（四态）+ `MpkgPreviewSheet`（三平面）+ `MpkgOpenActivity`（ACTION_VIEW 宽 MIME + 闸门）+ 主卡扫描入口。**识别层适配**：`N-BG-008` 已先行合并（PKGM 进决策表 + `MpkgImportRouter` 单路由），本规格删除初稿的并列识别层（`MpkgRecognizer` / `MpkgSignature` 不落库），扫描 / 预览 / 闸门 / 导入全部复用其决策表（FR-010 零第二套判定语义不变）。编号 `N-BG-008` → `N-BG-009`。 |
+| 0.4 | 2026-12-08 | 通道 A 权限语义修订（`N-WP-001`）：API 29+ 的 scoped storage 下，无 READ_EXTERNAL_STORAGE 的 MediaStore.Files 查询只返回本应用贡献的行（不抛异常、静默空）——「本机扫描恒空」缺陷根因。`MpkgScanner` 前置 `mediaStoreChannelVisible` 闸门（不可见跳过 + 诊断留痕），`MpkgScanScreen` 增运行时请求与空态诚实化，`app` manifest 增普通权限声明。FR-014 红线（不申请 MANAGE_EXTERNAL_STORAGE / 零 FGS / 零周期任务）不变。 |
 | 0.2 | 2026-12-08 | 初稿基线核对：v0.11.53 / 127 快照静态审计。 |
 | 0.1 | 2026-12-08 | 依据开发仓 main 快照（v0.11.53 / code 127）静态审计 + 用户截图样本 `3422426571.mpkg` 与 `N-BG-006 §2` 逆向结论建立：统一识别层 / 三入口选择与 ACTION_VIEW 关联 / 三通道全机扫描 / 扫描件零落盘预览；并列新增不改既有链；含 FR-001~030、AC-001~020、15 步门禁与 4 PR 拆单。状态「设计中 · 待评审」。 |
 
