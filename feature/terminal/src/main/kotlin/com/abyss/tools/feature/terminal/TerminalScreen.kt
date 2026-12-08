@@ -261,7 +261,6 @@ fun TerminalScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         TerminalHeader(
             shizukuStatus = shizukuStatus,

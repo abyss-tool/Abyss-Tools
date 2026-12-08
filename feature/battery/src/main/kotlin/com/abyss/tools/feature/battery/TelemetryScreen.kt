@@ -136,7 +136,6 @@ fun TelemetryScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         TelemetryHeader(onBack = onBack)
         LazyColumn(

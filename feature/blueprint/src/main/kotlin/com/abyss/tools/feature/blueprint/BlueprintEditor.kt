@@ -173,7 +173,6 @@ internal fun BlueprintEditor(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         // ── 页头 ─────────────────────────────────────────────────────
         Row(

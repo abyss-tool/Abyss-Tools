@@ -107,7 +107,6 @@ fun WallpaperScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         WallpaperHeader(onBack = onBack, active = wallpaper.enabled && !mono)
 

@@ -198,7 +198,6 @@ fun PluginHubScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         Row(
             modifier = Modifier
@@ -901,7 +900,6 @@ private fun PluginDetailContent(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         DetailBar(title = pluginDisplayName(entry.id, entry.name), onBack = onBack)
         LazyColumn(

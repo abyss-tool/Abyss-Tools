@@ -382,7 +382,6 @@ fun BackupScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         BackupHeader(title = "备份迁移", onBack = onBack)
         LazyColumn(

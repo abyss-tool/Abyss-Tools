@@ -205,7 +205,6 @@ fun SignalSpoofScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         SpoofHeader(title = "信号伪装", onBack = onBack)
         LazyColumn(

@@ -68,7 +68,6 @@ fun NavHubScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         // ── 页头 ─────────────────────────────────────────────────────
         Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) {
@@ -154,7 +153,6 @@ fun ToolScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         DetailHeader(title = tool?.title ?: "工具", onBack = onBack)
         LazyColumn(

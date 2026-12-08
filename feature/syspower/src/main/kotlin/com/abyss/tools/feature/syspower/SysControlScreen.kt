@@ -374,7 +374,6 @@ fun SysControlScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         SysControlHeader(onBack = onBack)
         SysStatusStrip(

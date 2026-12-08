@@ -201,7 +201,6 @@ fun BlueprintScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         BlueprintHeader(onBack = onBack) {
             StatusChip(text = "JSON 编排", tone = ChipTone.INFO)

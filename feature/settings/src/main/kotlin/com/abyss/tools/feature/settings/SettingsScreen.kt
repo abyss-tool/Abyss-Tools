@@ -757,7 +757,6 @@ fun SettingsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) {
@@ -862,7 +861,6 @@ fun SettingsSectionScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         SettingsDetailHeader(
             title = SettingsSections.byId(sectionId)?.title ?: "设置",

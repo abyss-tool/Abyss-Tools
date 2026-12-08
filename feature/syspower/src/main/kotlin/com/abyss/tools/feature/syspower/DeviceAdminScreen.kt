@@ -98,7 +98,6 @@ fun DeviceAdminScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         // 页头：返回 + 标题 + 状态徽章
         Row(

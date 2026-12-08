@@ -164,7 +164,6 @@ fun ShizukuKitScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         KitHeader(onBack = onBack)
 

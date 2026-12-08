@@ -697,6 +697,23 @@ fun AbyssRoot(
                     },
                     label = "abyss-screen",
                 ) { screen ->
+                    // N-WP-003 变更记录 0.3 · 页面透明化后的转场防叠影：
+                    // 各页根布局不再自涂不透明底色（背景平面 —— 静态壁纸 /
+                    // 应用内壁纸 / 动态背景 —— 从页面下透出），静止态页面
+                    // 透明；转场进行中铺一层底色，避免双页内容短暂叠影
+                    // （转场即整页滑入/淡切，语义仍是「换页」而非「透页」）。
+                    val transitionRunning = this.transition.isRunning
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (transitionRunning) {
+                                    Modifier.background(MaterialTheme.colorScheme.background)
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
                     stateHolder.SaveableStateProvider(key = screen.stateKey()) {
                         when (screen) {
                             Screen.Dashboard -> DashboardScreen(
@@ -1144,6 +1161,7 @@ fun AbyssRoot(
                                 }
                             }
                         }
+                    }
                     }
                 }
                 }

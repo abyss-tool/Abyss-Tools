@@ -227,7 +227,6 @@ fun ModelSpoofScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         SpoofHeader(title = "机型伪装", onBack = onBack)
         LazyColumn(

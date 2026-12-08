@@ -340,7 +340,6 @@ fun SandboxScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         SandboxHeader(title = "隔离空间", busy = busy, onBack = onBack)
         LazyColumn(

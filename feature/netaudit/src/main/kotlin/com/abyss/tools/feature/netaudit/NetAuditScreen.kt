@@ -213,7 +213,6 @@ fun NetAuditScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         NetAuditHeader(title = "流量审计", onBack = onBack)
 
