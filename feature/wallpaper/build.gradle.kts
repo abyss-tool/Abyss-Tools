@@ -1,12 +1,14 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // 与 feature:disguise 模板同构，差异：
-//  1) 不依赖 core:shell —— 壁纸纯本地渲染（Canvas 光斑 + SharedPreferences），
-//     无 Shizuku / shell 诉求；
-//  2) manifest 声明 AbyssWallpaperService（BIND_WALLPAPER，随模块 manifest
-//     合并进 app，app 侧零改动）；
-//  3) testImplementation junit —— WallpaperScene 建场 / 漂移几何纯 JVM 单测
-//     （drawFrame 的 android.graphics 部分由真机肉眼验收，不进单测）。
+//  1) 不依赖 core:shell —— 壁纸纯本地渲染（Compose Canvas 光斑 +
+//     SharedPreferences），无 Shizuku / shell 诉求；
+//  2) N-WP-002：应用内壁纸自渲染（InAppWallpaperLayer 可见面 +
+//     WallpaperGlassBridge 玻璃采样面），系统动态壁纸服务已移除，
+//     模块 manifest 零组件声明；
+//  3) testImplementation junit —— WallpaperScene 建场 / 漂移几何 /
+//     渲染裁决纯 JVM 单测（drawFrame 的 android.graphics 部分由真机
+//     肉眼验收，不进单测）。
 plugins {
     alias(libs.plugins.android.library)
         alias(libs.plugins.kotlin.compose)

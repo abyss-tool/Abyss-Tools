@@ -1,31 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <application>
-        <!--
-          深渊动态壁纸（N-WP-001 R-01 修复：exported 由 false 改 true）：
-          BIND_WALLPAPER 为 signature 级权限，只有持有平台签名的系统进程
-          能绑定 —— exported=true 不扩大攻击面（bind 仍仅系统可达）；
-          而系统 / 第三方壁纸选择器（Google Wallpaper Picker、各 OEM 选择
-          器，均以普通 app UID 运行）枚举动态壁纸列表依赖
-          queryIntentServices —— 非导出组件对第三方查询一律不可见，
-          exported=false 时「深渊动态壁纸」不出现在任何壁纸选择列表里，
-          用户无从设起。权威参照：Muzei（Google 官方动态壁纸应用）与
-          AOSP WallpaperService javadoc 示例均为
-          exported="true" + BIND_WALLPAPER。
-        -->
-        <service
-            android:name=".AbyssWallpaperService"
-            android:exported="true"
-            android:label="深渊动态壁纸"
-            android:permission="android.permission.BIND_WALLPAPER">
-            <intent-filter>
-                <action android:name="android.service.wallpaper.WallpaperService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.service.wallpaper"
-                android:resource="@xml/abyss_wallpaper" />
-        </service>
-    </application>
+    <!--
+      N-WP-002（方向裁决）：应用内壁纸自渲染，系统动态壁纸服务
+      AbyssWallpaperService（BIND_WALLPAPER）整体移除 —— 原「设为壁纸」
+      依赖系统壁纸选择链（OEM ROM 上链路落空）且服务导出/选择器可见性
+      修复均无法保证第三方 ROM 合作；壁纸改为本应用根布局背景层播放
+      （InAppWallpaperLayer），零系统组件、零权限。本模块不再持有任何
+      manifest 组件声明（删除即显式动作，规格与地标随同 PR 修订）。
+    -->
 
 </manifest>

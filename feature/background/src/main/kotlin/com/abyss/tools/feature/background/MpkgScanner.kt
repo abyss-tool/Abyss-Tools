@@ -89,6 +89,19 @@ class MpkgScanner(private val store: MpkgScanStore) {
                     onProgress(ScanProgress(scanned, collected.size, ScanChannel.MEDIASTORE))
                 }
             }
+            // N-WP-002 §4.4：图片壁纸行（媒体库 Images 表 —— 用户报告的
+            // 「无法扫描 wallpaper 壁纸文件」主体即普通图片，本仓 .mpkg
+            // 是自有格式，用户手里的壁纸文件给图片才是常态）。同权限
+            // 闸门（READ_EXTERNAL_STORAGE）；行上限独立护栏，海量相册
+            // 照片不淹没 .mpkg 件。
+            for (row in queryImageRows(appContext)) {
+                currentCoroutineContext().ensureActive()
+                scanned++
+                collected += imageRow(row)
+                if (scanned % PROGRESS_STEP == 0) {
+                    onProgress(ScanProgress(scanned, collected.size, ScanChannel.MEDIASTORE))
+                }
+            }
             onProgress(ScanProgress(scanned, collected.size, ScanChannel.MEDIASTORE))
         }
 
@@ -264,6 +277,91 @@ class MpkgScanner(private val store: MpkgScanStore) {
         return rows
     }
 
+    // ── 通道 A · 图片壁纸行（N-WP-002 §4.4）──────────────────────────
+
+    /**
+     * MediaStore.Images 图片行（MIME 白名单 {jpeg, png, webp} —— 与
+     * core:appearance 的 AppearanceImageCache.ALLOWED_MIME 同一集合，
+     * 改必双改：扫描列出的每张图都必须能落静态壁纸链路，gif / heif
+     * 不在白名单即不列，不给「看得见设不了」的半吊子体验）。
+     *
+     * 分类零内容嗅探（表内即图片，MediaStore 已归类）；行上限独立护栏
+     * [IMAGE_ROW_LIMIT]（近修改优先），海量相册照片不淹没 .mpkg 件。
+     */
+    private fun queryImageRows(context: Context): List<RawRow> {
+        // 同通道 A 权限闸门（与 .mpkg 查询同口径，N-WP-001 R-03 语义）。
+        if (!mediaStoreChannelVisible(
+                Build.VERSION.SDK_INT,
+                ContextCompat.checkSelfPermission(
+                    context,
+                    android.Manifest.permission.READ_EXTERNAL_STORAGE,
+                ) == PackageManager.PERMISSION_GRANTED,
+            )
+        ) {
+            return emptyList()
+        }
+        val collection = MediaStore.Images.getContentUri("external")
+        val projection = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED,
+            MediaStore.MediaColumns.MIME_TYPE,
+        )
+        val selection = buildString {
+            append("(")
+            WALLPAPER_IMAGE_MIMES.forEachIndexed { index, _ ->
+                if (index > 0) append(" OR ")
+                append("${MediaStore.MediaColumns.MIME_TYPE} = ?")
+            }
+            append(")")
+        }
+        val rows = mutableListOf<RawRow>()
+        runCatching {
+            context.contentResolver.query(
+                collection,
+                projection,
+                selection,
+                WALLPAPER_IMAGE_MIMES.toTypedArray(),
+                "${MediaStore.MediaColumns.DATE_MODIFIED} DESC",
+            )?.use { cursor ->
+                while (cursor.moveToNext() && rows.size < IMAGE_ROW_LIMIT) {
+                    val name = cursor.getString(1) ?: continue
+                    rows += RawRow(
+                        uri = ContentUris.withAppendedId(collection, cursor.getLong(0)),
+                        displayName = name,
+                        sizeBytes = cursor.getLong(2),
+                        // MediaStore DATE_MODIFIED 口径为秒。
+                        lastModifiedMs = cursor.getLong(3) * 1000L,
+                    )
+                }
+            }
+        }.onFailure { failure ->
+            // 整通道失败 → 其他通道 / .mpkg 行照常展示（§5.3.2 失败语义）。
+            DiagnosticsLog.warn(
+                DiagnosticsLog.Kind.GENERAL,
+                subject = "mpkg-scan",
+                message = "图片行查询失败：${failure.javaClass.simpleName}",
+            )
+        }
+        return rows
+    }
+
+    /** 图片行 → 扫描件（VALID 直判；零 IO —— mime 即分类，无 32 字节探读）。 */
+    private fun imageRow(row: RawRow): MpkgScanItem =
+        MpkgScanItem(
+            uri = row.uri.toString(),
+            displayName = row.displayName,
+            sizeBytes = row.sizeBytes,
+            lastModifiedMs = row.lastModifiedMs,
+            fingerprint = "", // 无头读；merge 以 uri 为主键去重
+            container = MpkgContainerKind.IMAGE.name,
+            containerLabel = null,
+            sourceChannels = listOf(ScanChannel.MEDIASTORE.name),
+            readable = true,
+            verdict = MpkgScanVerdict.VALID.name,
+        )
+
     // ── 通道 B · SAF 目录树 ─────────────────────────────────────────
 
     /** 递归遍历授权树（深度 ≤16 / 单目录 ≤5000；超限跳过并记诊断）。 */
@@ -354,10 +452,21 @@ class MpkgScanner(private val store: MpkgScanStore) {
 
         /** 进度上报步长（避免每行一次重组风暴）。 */
         const val PROGRESS_STEP = 8
+
+        /** 图片行上限（近修改优先）：相册海量照片不淹没 .mpkg 件。 */
+        const val IMAGE_ROW_LIMIT = 500
     }
 }
 
 // ── 公共探读入口（feature:settings / app 消费；识别与 N-BG-008 主链同源）──
+
+/**
+ * N-WP-002 §4.4 · 图片壁纸 MIME 白名单（文件级公共常量：扫描内核与
+ * 扫描页「打开其他文件」共用）—— 与 core:appearance 的
+ * AppearanceImageCache.ALLOWED_MIME 同一集合，改必双改：扫描列出的
+ * 每张图都必须能落静态壁纸链路，gif / heif 不在白名单即不列。
+ */
+val WALLPAPER_IMAGE_MIMES: List<String> = listOf("image/jpeg", "image/png", "image/webp")
 
 /**
  * N-WP-001 · 通道 A 可见性决策（纯 JVM，可单测）：

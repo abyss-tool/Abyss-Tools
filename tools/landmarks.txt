@@ -126,10 +126,17 @@ feature/battery/src/main/kotlin/com/abyss/tools/feature/battery/TelemetryWorker.
 feature/battery/src/main/kotlin/com/abyss/tools/feature/battery/TelemetryScreen.kt :: fun TelemetryScreen( :: 时间线工具页（三态真实界面 + Canvas 自绘）
 feature/battery/src/main/kotlin/com/abyss/tools/feature/battery/TelemetryModels.kt :: object TelemetryExport :: 脱敏导出载荷（AC-005 零敏感字段）
 
-# ── N-WP-001 · 动态壁纸设置链与扫描通道可见性缺陷修复（2026-12-08）──
-feature/wallpaper/src/main/AndroidManifest.xml :: android:exported="true" :: 壁纸服务对第三方选择器可见（N-WP-001 FR-001 / R-01）
-feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperApplyRoute.kt :: fun wallpaperApplyChain( :: 四级设置链决策（N-WP-001 FR-002 / R-02）
-feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScreen.kt :: fun launchSystemPage( :: 三级降级链系统页启动器（N-WP-001 FR-002/003 / R-02）
-feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgScanner.kt :: fun mediaStoreChannelVisible( :: 通道 A 可见性闸门（N-WP-001 FR-007 / R-03）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/MpkgScanScreen.kt :: ActivityResultContracts.RequestPermission( :: 存储权限运行时请求（N-WP-001 FR-005 / R-04）
-app/src/main/AndroidManifest.xml :: android.permission.READ_EXTERNAL_STORAGE :: 扫描通道可见性普通权限（N-WP-001 FR-004 / R-03）
+# ── N-WP-001 / N-WP-002 · 壁纸修复与方向重构（2026-12-08）──
+# N-WP-001 的系统壁纸链三地标（服务 exported / wallpaperApplyChain /
+# launchSystemPage）随方向废弃显式删除（N-WP-002 §3.1：系统壁纸链
+# 整体移除，AbyssWallpaperService / WallpaperApplyRoute 文件已不存在）；
+# 权限闸门 / 运行时请求 / 权限声明保留并由 N-WP-002 继承。
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgScanner.kt :: fun mediaStoreChannelVisible( :: 通道 A 可见性闸门（N-WP-001 FR-007 / R-03，N-WP-002 继承）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/MpkgScanScreen.kt :: ActivityResultContracts.RequestPermission( :: 存储权限运行时请求（N-WP-001 FR-005 / R-04，N-WP-002 继承）
+app/src/main/AndroidManifest.xml :: android.permission.READ_EXTERNAL_STORAGE :: 扫描通道可见性普通权限（N-WP-001 FR-004 / R-03，N-WP-002 继承）
+feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/InAppWallpaper.kt :: fun inAppWallpaperRendered( :: 应用内壁纸渲染三重闸门（N-WP-002 FR-005）
+feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/InAppWallpaper.kt :: fun WallpaperGlassBridge( :: 玻璃采样面低频快照桥（N-WP-002 FR-004 液态玻璃兼容）
+feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScreen.kt :: fun applyAsInAppWallpaper( :: 一键设为壁纸本地翻转（N-WP-002 FR-001）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgScanner.kt :: fun queryImageRows( :: 图片壁纸扫描行（N-WP-002 FR-008）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/WallpaperImageSheet.kt :: fun WallpaperImageSheet( :: 图片壁纸预览面板（N-WP-002 FR-009/010）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: InAppWallpaperLayer( :: 应用内壁纸双平面接线与互斥（N-WP-002 FR-003/005）
