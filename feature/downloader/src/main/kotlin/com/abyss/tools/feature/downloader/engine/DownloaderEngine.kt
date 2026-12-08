@@ -332,14 +332,12 @@ class DownloaderEngine(
         h.deleted = true
         closeOpenResponses(h)
         tasks.remove(taskId)
-        val removed = runCatching {
-            h.partFile.delete() &&
-                ControlFileStore.controlFile(dataDir, h.fileName).delete() &&
-                true
-        }.getOrDefault(false)
+        // 文件清理尽力而为（占位任务可能根本没有 .part），任务行移除即成功
+        runCatching { h.partFile.delete() }
+        runCatching { ControlFileStore.controlFile(dataDir, h.fileName).delete() }
         runCatching { ControlFileStore.finalFile(dataDir, h.fileName).delete() }
         publish()
-        removed
+        true
     }
 
     /** 成品文件（COMPLETED 任务交付物；FileProvider 分享 / 打开用，FR-016）。 */
@@ -519,9 +517,14 @@ class DownloaderEngine(
                     continue
                 }
                 val index = handle.table.claim() ?: return
+                val generation = handle.generation
                 if (!downloadChunk(handle, source, index, channel, taskLimiter)) {
-                    // 块被放弃（暂停/取消/换源/代际变更）：归还后继续外层
-                    handle.table.releaseInflight(index)
+                    // 块被放弃（暂停/取消/换源）：归还。代际已变（全量重下）
+                    // 时跳过 —— 块已被 resetAll 归还，且可能被其他 worker
+                    // 重新认领，误降级会打断新主。
+                    if (handle.generation == generation) {
+                        handle.table.releaseInflight(index)
+                    }
                 }
             }
         } finally {

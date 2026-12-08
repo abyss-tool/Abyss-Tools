@@ -3,6 +3,7 @@ package com.abyss.tools.feature.downloader
 import android.content.Context
 import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.feature.downloader.engine.DownloaderEngine
+import com.abyss.tools.feature.downloader.engine.TaskSnapshot
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -10,9 +11,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * N-DL-001 —— 下载器仓储（进程级单例，`ARC-003` 手动 DI 形态：
- * feature 模块不反向依赖 :app，宿主经 `DownloaderRepository.get(context)`
- * 或 ServiceRegistry 装配取用同一实例）。
+ * N-DL-001 —— 下载器仓储（进程级单例，`ARC-003` 手动 DI 形态：feature
+ * 模块不反向依赖 :app，宿主与前台服务经 [get] 取同一实例）。
  *
  * 存储边界（FR-016）：`getExternalFilesDir(null)/downloads/`（外部不可用
  * 回退 `filesDir/downloads/`）—— 零新权限；完成后经 FileProvider 分享 /
@@ -35,28 +35,29 @@ class DownloaderRepository private constructor(context: Context) {
         engine.restoreFromDisk()
     }
 
-    val snapshots: StateFlow<List<com.abyss.tools.feature.downloader.engine.TaskSnapshot>>
+    /** 任务快照流（§5 契约：UI 唯一消费面）。 */
+    val snapshots: StateFlow<List<TaskSnapshot>>
         get() = engine.snapshots
 
     fun submit(
         url: String,
         mirrors: List<String>,
         fileNameOverride: String?,
-    ) = engine.submit(
-        com.abyss.tools.feature.downloader.engine.DownloaderEngine.TaskSpec(
+    ): TaskSnapshot = engine.submit(
+        DownloaderEngine.TaskSpec(
             url = url,
             mirrors = mirrors,
             fileNameOverride = fileNameOverride?.takeIf { it.isNotBlank() },
         ),
     )
 
-    fun pause(taskId: String) = engine.pause(taskId)
+    fun pause(taskId: String): Boolean = engine.pause(taskId)
 
-    fun resume(taskId: String) = engine.resume(taskId)
+    fun resume(taskId: String): Boolean = engine.resume(taskId)
 
-    fun cancel(taskId: String) = engine.cancel(taskId)
+    fun cancel(taskId: String): Boolean = engine.cancel(taskId)
 
-    fun delete(taskId: String) = engine.delete(taskId)
+    fun delete(taskId: String): Boolean = engine.delete(taskId)
 
     fun completedFile(taskId: String): File? = engine.completedFile(taskId)
 

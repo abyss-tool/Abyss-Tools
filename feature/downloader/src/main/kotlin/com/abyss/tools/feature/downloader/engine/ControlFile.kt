@@ -6,7 +6,6 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
@@ -82,7 +81,7 @@ object ControlFileStore {
         dir.mkdirs()
         val dst = controlFile(dir, control.outName)
         val tmp = File(dir, control.outName + TMP_SUFFIX)
-        val bytes = json.encodeToString(control).encodeToByteArray()
+        val bytes = json.encodeToString(ControlFileV1.serializer(), control).encodeToByteArray()
         FileOutputStream(tmp).use { out ->
             out.write(bytes)
             out.flush()
@@ -105,7 +104,7 @@ object ControlFileStore {
     /** 拒载一切坏输入：坏 JSON / 版本不符 / 字段越界（调用方降级，不当真值）。 */
     fun load(file: File): ControlFileV1 {
         val control = try {
-            json.decodeFromString<ControlFileV1>(file.readText())
+            json.decodeFromString(ControlFileV1.serializer(), file.readText())
         } catch (e: SerializationException) {
             throw ControlFileException("控制文件损坏：${e.message}", e)
         } catch (e: IllegalArgumentException) {
