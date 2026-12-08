@@ -183,7 +183,6 @@ fun DashboardScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) {
             Spacer(Modifier.size(10.dp))

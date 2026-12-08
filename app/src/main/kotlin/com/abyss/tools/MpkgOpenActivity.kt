@@ -200,6 +200,11 @@ class MpkgOpenActivity : ComponentActivity() {
                                             image.extension,
                                         ).getOrThrow()
                                     }
+                                    // 替换语义（N-WP-003 0.3）：设壁纸同步关闭动态背景
+                                    .mapCatching { file ->
+                                        registry.backgroundRepository.disable().getOrThrow()
+                                        file
+                                    }
                             }
                         }
                         importBusy = false

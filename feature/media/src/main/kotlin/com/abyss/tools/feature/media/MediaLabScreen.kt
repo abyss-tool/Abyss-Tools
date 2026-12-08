@@ -297,7 +297,6 @@ fun MediaLabScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         MediaLabHeader(onBack = onBack)
 

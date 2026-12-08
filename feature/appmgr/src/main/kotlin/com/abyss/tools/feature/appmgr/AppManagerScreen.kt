@@ -174,7 +174,6 @@ fun AppManagerScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         AppManagerHeader(
             title = "应用管理器",

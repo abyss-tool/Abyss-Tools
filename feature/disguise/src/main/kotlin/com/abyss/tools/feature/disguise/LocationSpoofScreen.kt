@@ -212,7 +212,6 @@ fun LocationSpoofScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         SpoofHeader(title = "定位伪装", onBack = onBack)
         LazyColumn(

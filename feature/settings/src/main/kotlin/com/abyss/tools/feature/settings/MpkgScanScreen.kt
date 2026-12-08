@@ -285,6 +285,11 @@ fun MpkgScanScreen(
                     )
                 }
                 AppearanceImageCache.copyFromUri(context, uri)
+                    // 替换语义（N-WP-003 0.3）：直图设壁纸同样关闭动态背景。
+                    .mapCatching { file ->
+                        repo.disable().getOrThrow()
+                        file
+                    }
             }
             imageApplyBusy = false
             copied.fold(
@@ -314,6 +319,13 @@ fun MpkgScanScreen(
                 previewSource.extractWallpaperImage(context, uri)
                     .mapCatching { image ->
                         AppearanceImageCache.saveBytes(context, image.bytes, image.extension).getOrThrow()
+                    }
+                    .mapCatching { file ->
+                        // 替换语义（N-WP-003 0.3）：「设为壁纸」= 本图成为
+                        // 当前壁纸 —— 动态背景同步关闭，否则其优先级会压制
+                        // 静态壁纸（提示成功却不可见的缺陷形态）。
+                        repo.disable().getOrThrow()
+                        file
                     }
             }
             imageApplyBusy = false
@@ -349,7 +361,6 @@ fun MpkgScanScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             SettingsDetailHeader(title = "本机扫描", onBack = onBack)

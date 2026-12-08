@@ -180,7 +180,6 @@ fun ScenarioScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         ScenarioHeader(onBack = onBack)
         ScenarioStatusStrip(authorized = authorized, busy = busy)

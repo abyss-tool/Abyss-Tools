@@ -415,7 +415,6 @@ fun ScriptLabScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         ScriptLabHeader(shizukuStatus = shizukuStatus, onBack = onBack)
         LazyColumn(

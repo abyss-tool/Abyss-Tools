@@ -329,7 +329,6 @@ fun QrCraftScreen(onBack: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         QrCraftHeader(onBack = onBack)
 
