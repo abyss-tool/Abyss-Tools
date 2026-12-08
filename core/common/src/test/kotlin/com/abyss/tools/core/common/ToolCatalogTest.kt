@@ -53,8 +53,8 @@ class ToolCatalogTest {
     // ── FEAT-039（v0.10.2）：权限矩阵数据契约 ───────────────────────────
 
     @Test
-    fun `全部 30 条工具都登记了 access 且与权限矩阵一致`() {
-        assertEquals(30, ToolCatalog.tools.size)
+    fun `全部 31 条工具都登记了 access 且与权限矩阵一致`() {
+        assertEquals(31, ToolCatalog.tools.size)
         val expected: Map<String, Set<Capability>> = mapOf(
             "app-builder" to setOf(Capability.SHIZUKU_SHELL, Capability.INSTALL_UNKNOWN),
             "linux-runtime" to setOf(Capability.SHIZUKU_SHELL, Capability.INSTALL_UNKNOWN),
@@ -86,6 +86,8 @@ class ToolCatalogTest {
             "live-wallpaper" to emptySet(),
             "network-audit" to emptySet(),
             "backup-master" to emptySet(),
+            // N-DL-001：多线程下载器（零能力门槛，直链下载）
+            "downloader" to emptySet(),
         )
         assertEquals(expected.keys, ToolCatalog.tools.map { it.id }.toSet())
         ToolCatalog.tools.forEach { tool ->
@@ -127,7 +129,7 @@ class ToolCatalogTest {
                 "qr-craft", "media-lab", "backup-master", "network-audit",
                 "widget-studio", "live-wallpaper",
                 "battery-doctor", "privacy-guard", "device-admin", "abyss-guard",
-                "provider-probe", "scenario-engine", "telemetry",
+                "provider-probe", "scenario-engine", "telemetry", "downloader",
             ),
             zero,
         )
