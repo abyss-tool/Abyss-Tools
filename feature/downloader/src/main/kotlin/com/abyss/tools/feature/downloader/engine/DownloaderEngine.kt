@@ -768,6 +768,12 @@ class DownloaderEngine(
                     val finalFile = ControlFileStore.finalFile(dataDir, handle.fileName)
                     FileMoves.move(handle.partFile, finalFile)
                 }
+                // 终态持久化先于 COMPLETED 相位发布：快照可见 COMPLETED 时，
+                // 控制文件必已是终态（否则冷启 restore 会把节流期的中间态
+                // 误判为「改名后未持久化」降级 UNVERIFIED —— CI #561 实证）
+                if (!handle.deleted) {
+                    ControlFileStore.write(dataDir, handle.control)
+                }
             }
         }
         handle.error = null
