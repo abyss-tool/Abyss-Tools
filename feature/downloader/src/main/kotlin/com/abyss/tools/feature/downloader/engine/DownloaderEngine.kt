@@ -117,7 +117,7 @@ class DownloaderEngine(
         @Volatile var speedBps: Long = 0L,
         private var speedMarkReceived: Long = 0L,
         private var speedMarkAt: Long = 0L,
-        private val speedMutex = Any(),
+        private val speedMutex: Any = Any(),
     ) {
         val totalBytes: Long get() = control.total
         val fileName: String get() = control.outName
@@ -807,6 +807,9 @@ class DownloaderEngine(
     private fun setPhase(handle: TaskHandle, phase: DownloadPhase) {
         handle.phase = phase
         handle.eventSeq.incrementAndGet()
+        // 相位迁移即时发布（快照泵只节流进度刻度）：暂停 / 继续 / 终态的
+        // UI 反馈不等 500ms 节流窗，也消除 resume 后读到旧终态的竞态窗口。
+        publish()
         signalChange()
     }
 

@@ -30,7 +30,8 @@ class RangeProbeTest {
         headers: Map<String, String> = emptyMap(),
     ): HttpRangeResponse = HttpRangeResponse(
         statusCode = code,
-        headers = headers.mapValues { (k, v) -> listOf(v) },
+        // 键统一小写（与真实 HttpURLConnection headerFields 消费口径一致）
+        headers = headers.mapKeys { (k, _) -> k.lowercase() }.mapValues { (_, v) -> listOf(v) },
         body = ByteArrayInputStream(body),
     )
 

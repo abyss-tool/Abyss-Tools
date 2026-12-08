@@ -84,6 +84,7 @@ class RetryPolicyTest {
     @Test
     fun `退避基值可注入加速失败路径`() {
         val plan = RetryPolicy.decide(DownloadErrorKind.CONNECT, 3, Random(1), backoffBaseMs = 1L)
-        assertTrue("注入基值后退避为毫秒级", plan.backoffMs < 32L)
+        // 基值 1ms × 2^3 = 8ms + jitter(0..250) —— 毫秒级而非秒级
+        assertTrue("注入基值后退避为毫秒级", plan.backoffMs in 1L until 300L)
     }
 }

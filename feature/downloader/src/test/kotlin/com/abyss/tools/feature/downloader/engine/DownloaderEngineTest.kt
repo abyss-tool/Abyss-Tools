@@ -54,8 +54,9 @@ class DownloaderEngineTest {
                 ),
             )
         } else {
-            val end = minOf(rangeEndInclusive, data.size - 1L)
-            val slice = data.copyOfRange(rangeStart.toInt(), end.toInt() + 1)
+            val start = rangeStart
+            val end = minOf(rangeEndInclusive ?: (data.size - 1L), data.size - 1L)
+            val slice = data.copyOfRange(start.toInt(), end.toInt() + 1)
             response(
                 206,
                 slice,
@@ -95,8 +96,10 @@ class DownloaderEngineTest {
             rangeEndInclusive: Long?,
             ifRange: String?,
         ): HttpRangeResponse {
+            val start = rangeStart ?: 0L
+            val end = minOf(rangeEndInclusive ?: (data.size - 1L), data.size - 1L)
             val headerMap = mapOf(
-                "content-range" to listOf("bytes $rangeStart-${minOf(rangeEndInclusive ?: 0, data.size - 1L)}/${data.size}"),
+                "content-range" to listOf("bytes $start-$end/${data.size}"),
                 "etag" to listOf("\"v1\""),
                 "accept-ranges" to listOf("bytes"),
             )
@@ -107,18 +110,16 @@ class DownloaderEngineTest {
                     ByteArrayInputStream(data),
                 )
             } else if (gated) {
-                val end = minOf(rangeEndInclusive, data.size - 1L)
                 HttpRangeResponse(
                     206,
                     headerMap,
-                    GatedBody(data.copyOfRange(rangeStart.toInt(), end.toInt() + 1), firstBytes),
+                    GatedBody(data.copyOfRange(start.toInt(), end.toInt() + 1), firstBytes),
                 )
             } else {
-                val end = minOf(rangeEndInclusive, data.size - 1L)
                 HttpRangeResponse(
                     206,
                     headerMap,
-                    ByteArrayInputStream(data.copyOfRange(rangeStart.toInt(), end.toInt() + 1)),
+                    ByteArrayInputStream(data.copyOfRange(start.toInt(), end.toInt() + 1)),
                 )
             }
         }
@@ -199,6 +200,22 @@ class DownloaderEngineTest {
         throw AssertionError("进度未推进到 $minBytes 字节")
     }
 
+    /** 轮询等待快照 seq 越过旧值（resume / pause 生效的确定性闸门）。 */
+    private fun awaitSeqBeyond(
+        engine: DownloaderEngine,
+        taskId: String,
+        oldSeq: Long,
+        timeoutMs: Long = 10_000,
+    ): TaskSnapshot {
+        val start = System.currentTimeMillis()
+        while (System.currentTimeMillis() - start < timeoutMs) {
+            val snapshot = engine.snapshots.value.firstOrNull { it.taskId == taskId }
+            if (snapshot != null && snapshot.seq > oldSeq) return snapshot
+            Thread.sleep(20)
+        }
+        throw AssertionError("快照 seq 未越过 $oldSeq（resume 未生效）")
+    }
+
     // ── AC-001/010：多块完成 + 自洽校验回填 ───────────────────────────
 
     @Test
@@ -248,7 +265,9 @@ class DownloaderEngineTest {
         // 解除门控 → 继续 → 块内续传从 pos 收口 → 完成
         transport.gated = false
         assertTrue(engine.resume(snapshot.taskId))
-        val done = awaitSettled(engine, snapshot.taskId)
+        // 先等 resume 生效（seq 越过取消点）再判终态 —— 防止读到取消时的旧快照
+        val resumed = awaitSeqBeyond(engine, snapshot.taskId, canceled.seq)
+        val done = awaitSettled(engine, resumed.taskId)
         assertEquals(DownloadPhase.COMPLETED, done.state)
         assertTrue(
             "续传产物字节与源一致",
@@ -407,7 +426,7 @@ class DownloaderEngineTest {
     @Test
     fun `坏控制文件冷启扫描落失败占位不猜进度`() {
         val dir = tmp.newFolder()
-        File(ControlFileStore.controlFile(dir, "broken.zip")).writeText("{ not json")
+        ControlFileStore.controlFile(dir, "broken.zip").writeText("{ not json")
         val engine = newEngine(FakeTransport(ByteArray(10)), dir)
         engine.restoreFromDisk()
 

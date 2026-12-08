@@ -42,7 +42,7 @@ class ChunkTableTest {
 
     @Test
     fun `inflight 归还保留 pos 供块内续传`() {
-        val t = table(ChunkSpan(0, 9, ChunkState.PENDING, 0))
+        val t = table(ChunkSpan(0, 9, ChunkState.PENDING, 0), total = 10)
         t.claim()
         t.advance(0, 4)
         t.releaseInflight(0)
@@ -69,6 +69,7 @@ class ChunkTableTest {
         val t = table(
             ChunkSpan(0, 3, ChunkState.DONE, 4),
             ChunkSpan(4, 9, ChunkState.PENDING, 6),
+            total = 10,
         )
         assertEquals(4L + 2L, t.receivedBytes())
     }
@@ -99,6 +100,7 @@ class ChunkTableTest {
         val t = table(
             ChunkSpan(0, 3, ChunkState.DONE, 4),
             ChunkSpan(4, 7, ChunkState.INFLIGHT, 6),
+            total = 8,
         )
         t.resetAll()
         assertTrue(t.toSpans().all { it.state == ChunkState.PENDING && it.pos == it.start })
