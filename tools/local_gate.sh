@@ -110,7 +110,11 @@ run_python_gates() {
     echo "校验 $f"
     python3 tools/validate_release_notes.py --markdown "$f"
   done
-  echo "✓ ${#local_files[@]} 份发布说明全部通过质量门禁"
+  # C-01 跨版本归属断言：同一 PR 只归属首次发布版本的说明 —— 旧聚合窗口
+  # 固定取最近 50 条提交，同一批 PR 重复出现在连续多版说明里（v0.11.51
+  # 列了 #158–#167 旧 PR）。gen_release_note 已修窗口边界，此处守回归。
+  python3 tools/validate_release_notes.py --cross-version docs/release-notes
+  echo "✓ ${#local_files[@]} 份发布说明全部通过质量门禁（含跨版本归属断言）"
 
   # ── [6] 语言门禁（N-LANG-001 §3.3 / N-LANG-003 / N-LANG-004）─────
   # 三条门禁都先跑 --self-test：空跑通过（当前尚无 .sh/.lua 资产）无法区分

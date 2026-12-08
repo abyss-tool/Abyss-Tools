@@ -15,7 +15,10 @@ README 停在 v0.10.0/46 而 AppInfo 已是 v0.10.24/70）。
      minSdk / targetSdk（AGENTS.md 工具链整组纪律；pr_guard R3 只守
      字面量，守不住「两处不一致」）；
   4. README.md 若声明「当前版本 **vX.Y.Z / versionCode N**」，必须与
-     AppInfo 一致。
+     AppInfo 一致；
+  5. docs/ANDROID_COMPAT.md 若声明「基线：compileSdk N」，必须与
+     app/build.gradle.kts 的 compileSdk 同源（C-08：文档曾漂移在 36，
+     代码在 M3E 改版 U0 已整组联动到 37）。
 
 失败即 exit 1（fail-closed）；解析失败报人话原因，不静默跳过。
 """
@@ -42,7 +45,13 @@ READ_APPINFO = {
 READ_GRADLE = {
     "minSdk": re.compile(r"\bminSdk\s*=\s*(\d+)"),
     "targetSdk": re.compile(r"\btargetSdk\s*=\s*(\d+)"),
+    "compileSdk": re.compile(r"\bcompileSdk\s*=\s*(\d+)"),
 }
+
+# C-08：ANDROID_COMPAT.md 首行「基线」声明若存在，必须与 gradle 同源
+#（文档曾漂移在 compileSdk 36，代码已是 37 —— M3E 改版 U0 整组联动）。
+ANDROID_COMPAT = ROOT / "docs" / "ANDROID_COMPAT.md"
+READ_COMPAT_COMPILE = re.compile(r"基线[：:]\s*compileSdk\s*(\d+)")
 
 # 只认 README 的显式声明行；措辞变了（例如不再写「当前版本」）即视为不声明。
 READ_README_VERSION = re.compile(
@@ -97,6 +106,20 @@ def main() -> int:
                 f"SDK 档位漂移：AppInfo.{appinfo_key}={a} 而 app/build.gradle.kts "
                 f"{gradle_key}={g} —— 两处必须同值（升 SDK 须整组联动）"
             )
+
+    # ④ ANDROID_COMPAT.md 的「基线 compileSdk」声明（C-08：可选声明，
+    #    声明了就必须与 gradle 同源 —— 文档曾漂移在 36，代码已是 37）
+    if ANDROID_COMPAT.is_file():
+        compat_text = ANDROID_COMPAT.read_text(encoding="utf-8")
+        mc = READ_COMPAT_COMPILE.search(compat_text)
+        if mc is not None:
+            g_compile = gradle_values.get("compileSdk")
+            if g_compile is not None and mc.group(1) != g_compile:
+                errors.append(
+                    f"ANDROID_COMPAT.md 基线 compileSdk {mc.group(1)} 与 "
+                    f"app/build.gradle.kts compileSdk {g_compile} 不一致 —— "
+                    f"文档必须随整组联动同步（pr_guard R3）"
+                )
 
     # ③ README 的「当前版本」声明（可选声明，声明了就必须对）
     readme_text = README.read_text(encoding="utf-8")

@@ -1,7 +1,7 @@
 # Android 15 / 16 (API 35/36) 适配矩阵
 
 > 深渊工具在 Android 15/16 设备上的兼容立场与逐项对策。
-> 基线：compileSdk 36 / minSdk 26 / **targetSdk 28（刻意钉死）**。
+> 基线：compileSdk 37 / minSdk 26 / **targetSdk 28（刻意钉死）**。
 
 ## 为什么 targetSdk 钉 28（Termux 同款决策）
 

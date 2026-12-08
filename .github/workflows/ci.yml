@@ -18,7 +18,7 @@ concurrency:
 jobs:
   # ── 构建 + 单元测试 ────────────────────────────────────────────────────
   # 本仓库不做本地编译：全部编译验证走 GitHub Actions（ubuntu-latest 自带
-  # Android SDK cmdline-tools，Gradle 8.14 wrapper 自动拉取发行版）。
+  # Android SDK cmdline-tools，Gradle 9.3.1 wrapper 自动拉取发行版）。
   # debug + release 双变体：release 签名材料经 secrets 注入（主仓推送
   # 恒有 → CI 绿即代表可发布）；fork PR 无 secrets 时 release 降级为
   # 未签名产物（编译门禁照常，发布门禁由 release.yml 指纹校验兜底）。
