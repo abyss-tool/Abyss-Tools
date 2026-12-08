@@ -65,6 +65,7 @@ class MpkgPreviewSource(private val decoder: PkgmPackageDecoder = PkgmPackageDec
             val preview = when (kind) {
                 MpkgContainerKind.PKGM -> loadPkgm(appContext, uri, maxDim)
                 MpkgContainerKind.ZIP_SCENE -> loadZipScene(appContext, uri, maxDim)
+                MpkgContainerKind.IMAGE -> loadDirectImage(appContext, uri, maxDim)
                 MpkgContainerKind.NONE -> throw IllegalStateException(
                     SafBackgroundAssetGateway.errorText(BackgroundErrorCode.E_BG_MPKG_INVALID),
                 )
@@ -144,6 +145,41 @@ class MpkgPreviewSource(private val decoder: PkgmPackageDecoder = PkgmPackageDec
             entryCount = names.size,
             sceneMediaFile = scene.mediaFile,
             mediaCount = mediaCount,
+            bitmap = bitmap,
+        )
+    }
+
+    // ── 普通图片形态（N-WP-002 §4.4）─────────────────────────────
+
+    /**
+     * 直接图片预览：两遍流式解码（bounds → 采样解码，不整读字节进内存），
+     * ≤maxDim 采样与 mpkg 缩略图同口径；流断 / 坏图 → 人话失败（UI 占位）。
+     */
+    private fun loadDirectImage(context: Context, uri: Uri, maxDim: Int): Preview {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, bounds)
+        } ?: throw IllegalStateException("无法读取图片（来源已拒绝授权或已删除）")
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw IllegalStateException("这张图片无法解码，请换一张")
+        }
+        var sample = 1
+        while (
+            bounds.outWidth / (sample * 2) >= maxDim ||
+            bounds.outHeight / (sample * 2) >= maxDim
+        ) {
+            sample *= 2
+        }
+        val bitmap = context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(
+                input,
+                null,
+                BitmapFactory.Options().apply { inSampleSize = sample },
+            )
+        }
+        return Preview(
+            kind = MpkgContainerKind.IMAGE,
+            containerLabel = bounds.outMimeType,
             bitmap = bitmap,
         )
     }

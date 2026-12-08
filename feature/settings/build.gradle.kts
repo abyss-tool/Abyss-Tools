@@ -37,6 +37,9 @@ dependencies {
     // 策略 / 播放列表 / GYRO 开关 / 系统壁纸；feature 不反向依赖 app）。
     implementation(project(":feature:background")) // DC-014 清单 / 导入网关 / poster
     implementation(project(":feature:interactive")) // N-BG-005：.mpkg 解包器
+    // N-WP-002：扫描件图片壁纸应用接线（InAppWallpaperController 让位协调 ——
+    // 设静态图片壁纸时关闭应用内动态壁纸，替换语义单点裁决）。
+    implementation(project(":feature:wallpaper"))
     implementation(project(":core:update"))
     implementation(project(":core:plugin"))
     // N-EXP-002：会话分区（统一会话日志 + 撤销中心 UI 消费 core:shell 的 SessionLog/SessionEvent）

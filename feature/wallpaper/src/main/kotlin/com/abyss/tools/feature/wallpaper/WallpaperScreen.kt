@@ -1,10 +1,5 @@
 package com.abyss.tools.feature.wallpaper
 
-import android.app.WallpaperManager
-import android.content.ActivityNotFoundException
-import android.content.ComponentName
-import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -32,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,115 +41,67 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
- * 动态壁纸：实时预览 + 主题 / 速度设置 + 一键设为壁纸。
+ * N-WP-002 · 应用内壁纸页（移动端壁纸 App 形态：预览即所得 → 一键应用）。
  *
- * 双渲染层说明：壁纸引擎（AbyssWallpaperService）在无 Compose 运行时的
- * 服务进程里用 android.graphics 绘制；本页预览用 Compose Canvas 的
- * [drawAbyssPreview] 移植版。两端共享 WallpaperThemes / buildScene /
- * orbCenter 与 WallpaperScene 的全部几何常量 —— 同一几何、同一参数，
- * 只换画布 API，桌面与预览逐帧一致。
+ * 与原「设为动态壁纸」系统链的根本差异：应用与生效完全在本应用内
+ * 闭环 —— 点「设为壁纸」即写入本地偏好并翻转渲染层（无系统 Intent、
+ * 无权限、无降级链，任何 ROM 上行为一致）。预览与应用内生效层共享
+ * [drawWallpaperFrame] 单一绘制后端与 WallpaperScene 全部几何常量，
+ * 预览看到的即主页得到的。
  *
+ * 优先级语义（诚实展示）：动态背景（.mpkg）> 应用内壁纸 > 静态背景；
+ * Mono 主题自动停用（ARC-012 D-8）。应用时按替换语义让位动态背景。
+ *
+ * @param wallpaper 应用内壁纸控制器（AbyssRoot 注入，Compose state 扇出）
+ * @param staticBackgroundActive 静态外观背景是否生效（状态卡诚实展示）
+ * @param dynamicBackgroundActive 动态背景（.mpkg）是否生效
+ * @param onYieldDynamicBackground 应用时让位动态背景（AbyssRoot 接线）
  * @param onBack 返回上级路由
  */
 @Composable
-fun WallpaperScreen(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val prefs = remember(context) {
-        context.getSharedPreferences(WallpaperPrefs.PREFS_NAME, Context.MODE_PRIVATE)
-    }
-
-    var themeId by remember { mutableStateOf(WallpaperPrefs.readThemeId(prefs)) }
-    var speedFactor by remember { mutableFloatStateOf(WallpaperPrefs.readSpeedFactor(prefs)) }
+fun WallpaperScreen(
+    wallpaper: InAppWallpaperController,
+    staticBackgroundActive: Boolean,
+    dynamicBackgroundActive: Boolean,
+    onYieldDynamicBackground: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val mono = LocalMonoTheme.current
+    val themeId = wallpaper.themeId
+    val speedFactor = wallpaper.speedFactor
     val theme = remember(themeId) { WallpaperThemes.byId(themeId) }
 
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
     var feedbackError by remember { mutableStateOf(false) }
 
-    fun selectTheme(id: String) {
-        themeId = id
-        WallpaperPrefs.writeThemeId(prefs, id) // 预览即时响应；引擎回到桌面时重读
+    /** 一键应用（移动端壁纸 App 主行动作：本地翻转，恒成功）。 */
+    fun applyAsInAppWallpaper() {
+        // 替换语义：动态背景在位时先让位（用户意图 =「这就是我的壁纸」；
+        // 让位由 AbyssRoot 接线执行，失败留诊断不静默）。
+        if (dynamicBackgroundActive) onYieldDynamicBackground()
+        wallpaper.enable()
+        feedbackMessage = "已设为应用内壁纸，返回主页即可看到"
+        feedbackError = false
     }
 
-    /** 启动一级系统页：无处理器（OEM 裁剪）或被拒时返回 false 走下一级。 */
-    fun launchSystemPage(intent: Intent, successMessage: String): Boolean =
-        try {
-            context.startActivity(intent)
-            feedbackMessage = successMessage
-            feedbackError = false
-            true
-        } catch (failure: ActivityNotFoundException) {
-            // 该级页面在本机不存在（OEM 裁剪）—— 逐级降级（N-WP-001 FR-002）
-            false
-        } catch (failure: SecurityException) {
-            // ROM 拒绝拉起 —— 继续降级
-            false
-        }
-
-    fun applyAsWallpaper() {
-        // N-WP-001：三级兼容链（系统确认页 → 动态壁纸选择器 → 系统壁纸
-        // 设置页）—— 对齐 Muzei（Google 官方 LWP）IntroFragment 的权威
-        // 降级实践并补系统设置页兜底；OEM ROM 普遍没有前两级 Intent
-        // 处理器，单靠 CHANGE_LIVE_WALLPAPER 会让「设为壁纸」形同虚设。
-        // setWallpaperComponent 为 @SystemApi 非公开，第三方无直设路径。
-        val manager = WallpaperManager.getInstance(context)
-        if (!manager.isWallpaperSupported) {
-            feedbackMessage = "此设备不支持壁纸"
-            feedbackError = true
-            return
-        }
-        val component = ComponentName(context, AbyssWallpaperService::class.java)
-        for (route in wallpaperApplyChain()) {
-            when (route) {
-                WallpaperApplyRoute.CONFIRM_PAGE -> {
-                    // Muzei 同款：直达「设置此动态壁纸」确认页（NEW_TASK 与
-                    // Muzei 对齐 —— 从任何 context 启动都不会因任务栈缺失被拒）。
-                    val direct = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
-                        .putExtra(
-                            WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
-                            component,
-                        )
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    if (launchSystemPage(direct, "已打开系统确认页，请点击设为壁纸")) return
-                }
-                WallpaperApplyRoute.LIVE_CHOOSER ->
-                    if (launchSystemPage(
-                            Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            "请在列表中选择深渊动态壁纸",
-                        )
-                    ) {
-                        return
-                    }
-                WallpaperApplyRoute.SYSTEM_SETTINGS ->
-                    if (launchSystemPage(
-                            Intent(ACTION_WALLPAPER_SETTINGS)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            "已打开系统壁纸设置，请手动选择深渊动态壁纸",
-                        )
-                    ) {
-                        return
-                    }
-            }
-        }
-        feedbackMessage = "未找到系统壁纸设置入口，请在系统设置的壁纸里手动选择"
-        feedbackError = true
+    fun disableWallpaper() {
+        wallpaper.disable()
+        feedbackMessage = "已关闭，静态背景或纯色恢复"
+        feedbackError = false
     }
 
     Column(
@@ -162,7 +109,7 @@ fun WallpaperScreen(onBack: () -> Unit) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        WallpaperHeader(onBack = onBack)
+        WallpaperHeader(onBack = onBack, active = wallpaper.enabled && !mono)
 
         Column(
             modifier = Modifier
@@ -188,7 +135,7 @@ fun WallpaperScreen(onBack: () -> Unit) {
                     WallpaperThemeChip(
                         theme = preset,
                         selected = preset.id == themeId,
-                        onClick = { selectTheme(preset.id) },
+                        onClick = { wallpaper.selectTheme(preset.id) },
                     )
                 }
             }
@@ -198,20 +145,65 @@ fun WallpaperScreen(onBack: () -> Unit) {
             SectionHeader(title = "漂移速度")
             SpeedCard(
                 speedFactor = speedFactor,
-                onValueChange = { speedFactor = it },
-                onValueChangeFinished = { WallpaperPrefs.writeSpeedFactor(prefs, speedFactor) },
+                onValueChange = { wallpaper.liveSpeed(it) },
+                onValueChangeFinished = { wallpaper.commitSpeed() },
             )
 
             Spacer(Modifier.size(18.dp))
 
-            Button(
-                onClick = { applyAsWallpaper() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = MaterialTheme.shapes.large,
-            ) {
-                Text(text = "设为动态壁纸", style = MaterialTheme.typography.titleMedium)
+            if (wallpaper.enabled) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = { disableWallpaper() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp),
+                        shape = MaterialTheme.shapes.large,
+                    ) {
+                        Text(text = "关闭壁纸", style = MaterialTheme.typography.titleMedium)
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(52.dp)
+                            .clip(MaterialTheme.shapes.large),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.size(6.dp))
+                                Text(
+                                    text = "应用内生效中",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    // N-UI-002 FR-003：Surface 容器内仍显式取色
+                                    // （对比度门禁 C1：非 Button 族托管面）
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                Button(
+                    onClick = { applyAsInAppWallpaper() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = MaterialTheme.shapes.large,
+                ) {
+                    Text(text = "设为壁纸", style = MaterialTheme.typography.titleMedium)
+                }
             }
 
             Spacer(Modifier.size(10.dp))
@@ -219,7 +211,18 @@ fun WallpaperScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.size(18.dp))
 
-            SectionHeader(title = "工作方式与功耗")
+            SectionHeader(title = "当前状态")
+            StatusCard(
+                mono = mono,
+                wallpaperEnabled = wallpaper.enabled,
+                themeName = theme.name,
+                staticBackgroundActive = staticBackgroundActive,
+                dynamicBackgroundActive = dynamicBackgroundActive,
+            )
+
+            Spacer(Modifier.size(18.dp))
+
+            SectionHeader(title = "工作方式")
             HowItWorksCard()
 
             Spacer(Modifier.size(32.dp))
@@ -229,9 +232,9 @@ fun WallpaperScreen(onBack: () -> Unit) {
 
 // ── 页头 ────────────────────────────────────────────────────────────────────
 
-/** 页头（返回键 + 标题 + 尾随徽章，与兄弟模块页头同构）。 */
+/** 页头（返回键 + 标题 + 生效徽章，与兄弟模块页头同构）。 */
 @Composable
-private fun WallpaperHeader(onBack: () -> Unit) {
+private fun WallpaperHeader(onBack: () -> Unit, active: Boolean) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -246,21 +249,24 @@ private fun WallpaperHeader(onBack: () -> Unit) {
             )
         }
         Text(
-            text = "动态壁纸",
+            text = "应用内壁纸",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             // N-UI-002 FR-003：标题显式取色（onSurface）
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        StatusChip(text = "系统托管", tone = ChipTone.INFO)
+        StatusChip(
+            text = if (active) "生效中" else "应用内",
+            tone = if (active) ChipTone.OK else ChipTone.INFO,
+        )
     }
 }
 
-// ── 实时预览（Compose Canvas 第二渲染层）────────────────────────────────────
+// ── 实时预览（与生效层共享 drawWallpaperFrame 单一后端）──────────────────────
 
-/** 预览帧间隔：与引擎端 30 fps 对齐，预览不比桌面更费电。 */
-private const val PREVIEW_FRAME_NANOS = 33_000_000L
+/** 预览帧间隔：与生效层 30 fps 对齐，预览即所得。 */
+private const val PREVIEW_FRAME_NANOS = WALLPAPER_FRAME_NANOS
 
 /** 预览场景缓存（普通对象：只在 主题/尺寸 变化时重建，无需参与重组）。 */
 private class PreviewSceneCache {
@@ -273,8 +279,9 @@ private val CLOCK_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm
 private fun clockNow(): String = LocalTime.now().format(CLOCK_FORMAT)
 
 /**
- * 实时预览大卡（16:9，圆角 28dp）：Compose Canvas 逐帧重绘 +
- * 状态岛（时间 + 「预览」徽章）示意桌面效果。
+ * 实时预览大卡（16:9，圆角）：Compose Canvas 逐帧重绘 + 状态岛（时间 +
+ * 「预览」徽章）。绘制走 [drawWallpaperFrame] —— 与主页生效层同一后端
+ * 同一几何，逐参数一致。
  */
 @Composable
 private fun WallpaperPreviewCard(
@@ -323,11 +330,11 @@ private fun WallpaperPreviewCard(
                     sceneCache.orbs = buildScene(theme, w, h)
                 }
                 val effectiveT = tSeconds * theme.driftSpeedFactor * speedFactor
-                drawAbyssPreview(theme, sceneCache.orbs, effectiveT)
+                drawWallpaperFrame(theme, sceneCache.orbs, effectiveT)
             }
         }
 
-        // 状态岛：时间 + 预览徽章（模拟桌面时钟卡）
+        // 状态岛：时间 + 预览徽章（模拟主页时钟卡，示意玻璃浮层观感）
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -357,46 +364,9 @@ private fun WallpaperPreviewCard(
     }
 }
 
-/**
- * drawFrame 的 Compose 移植版（预览专用）。
- * 与引擎端共享几何 / 常量（ORB_INNER_ALPHA 等），此层每帧新建 Brush 属
- * Compose 常规开销（预览非电池敏感路径）；引擎端才做 Paint 池零分配。
- */
-private fun DrawScope.drawAbyssPreview(theme: WallpaperTheme, orbs: List<Orb>, t: Float) {
-    if (theme.colors.isEmpty()) return
-    val w = size.width.toInt()
-    val h = size.height.toInt()
-    drawRect(color = Color(theme.base.toInt()))
-    for (orb in orbs) {
-        val glow = Color(theme.colors[orb.colorIndex.coerceIn(theme.colors.indices)].toInt())
-        val fadeOut = glow.copy(alpha = 0f)
-        val (cx, cy) = orbCenter(orb, t, w, h)
-        val center = Offset(cx, cy)
-        // 先外晕（140）后内核（220）—— 与引擎端同参，液态玻璃双层柔光
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(glow.copy(alpha = ORB_OUTER_ALPHA / 255f), fadeOut),
-                center = center,
-                radius = orb.radius * ORB_OUTER_RADIUS_FACTOR,
-            ),
-            radius = orb.radius * ORB_OUTER_RADIUS_FACTOR,
-            center = center,
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(glow.copy(alpha = ORB_INNER_ALPHA / 255f), fadeOut),
-                center = center,
-                radius = orb.radius,
-            ),
-            radius = orb.radius,
-            center = center,
-        )
-    }
-}
-
 // ── 主题选择 / 速度 ─────────────────────────────────────────────────────────
 
-/** 主题 chip：名称 + 色点 Row（底色 + 三个光斑色，一眼读懂整套色板）。 */
+/** 主题 chip：名称 + 色点 Row（底色 + 光斑色，一眼读懂整套色板）。 */
 @Composable
 private fun WallpaperThemeChip(
     theme: WallpaperTheme,
@@ -511,7 +481,7 @@ private fun SpeedCard(
 private fun formatSpeed(factor: Float): String =
     String.format(Locale.ROOT, "%.1f×", factor)
 
-// ── 反馈条 / 说明卡 ─────────────────────────────────────────────────────────
+// ── 反馈条 / 状态卡 / 说明卡 ────────────────────────────────────────────────
 
 @Composable
 private fun FeedbackBar(message: String?, isError: Boolean) {
@@ -533,7 +503,55 @@ private fun FeedbackBar(message: String?, isError: Boolean) {
     }
 }
 
-/** 人话说明卡：托管机制 / 功耗代价 / 视差 / 生效时机。 */
+/** 状态卡（诚实展示生效链：谁在位 / 谁让位 / 为何停用）。 */
+@Composable
+private fun StatusCard(
+    mono: Boolean,
+    wallpaperEnabled: Boolean,
+    themeName: String,
+    staticBackgroundActive: Boolean,
+    dynamicBackgroundActive: Boolean,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val primary = when {
+            dynamicBackgroundActive -> "动态背景生效中，本壁纸已让位"
+            mono -> "Mono 主题下自动停用"
+            wallpaperEnabled -> "$themeName · 应用内生效中"
+            staticBackgroundActive -> "静态图片背景生效中"
+            else -> "未启用"
+        }
+        Text(
+            text = primary,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：状态主行显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (mono && !dynamicBackgroundActive) {
+            Text(
+                text = "关闭 Mono 主题后自动恢复",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (dynamicBackgroundActive) {
+            Text(
+                text = "关闭动态背景后即恢复本壁纸",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** 人话说明卡：应用内生效 / 玻璃联动 / 优先级。 */
 @Composable
 private fun HowItWorksCard() {
     Column(
@@ -551,8 +569,10 @@ private fun HowItWorksCard() {
             // N-UI-002 FR-003：标题显式取色（onSurface）
             color = MaterialTheme.colorScheme.onSurface,
         )
-        // UI-001：工作方式与功耗说明卡删除（30 fps 锁帧等参数见 FEAT-012 规格）
-        Bullet("主题与速度保存后，回到桌面即生效")
+        Bullet("壁纸作用于本应用内，返回主页即时可见")
+        Bullet("液态玻璃底栏折射壁纸（低频采样不耗帧）")
+        Bullet("主题与速度改动立即生效并保持")
+        Bullet("Mono 主题与动态背景优先级更高")
     }
 }
 

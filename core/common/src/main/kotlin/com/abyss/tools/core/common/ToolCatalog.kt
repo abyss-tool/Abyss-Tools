@@ -551,7 +551,7 @@ object ToolCatalog {
         ),
         ToolDef(
             id = ID_LIVE_WALLPAPER,
-            title = "动态壁纸",
+            title = "应用内壁纸",
             category = ToolCategory.DESKTOP,
             status = ToolStatus.BUILT_IN,
             iconKey = "wallpaper",

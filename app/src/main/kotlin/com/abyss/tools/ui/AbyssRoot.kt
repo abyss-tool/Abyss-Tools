@@ -121,7 +121,11 @@ import com.abyss.tools.feature.syspower.DeviceAdminScreen
 import com.abyss.tools.feature.syspower.ScenarioScreen
 import com.abyss.tools.feature.syspower.SysControlScreen
 import com.abyss.tools.feature.terminal.TerminalScreen
+import com.abyss.tools.feature.wallpaper.InAppWallpaperController
+import com.abyss.tools.feature.wallpaper.InAppWallpaperLayer
+import com.abyss.tools.feature.wallpaper.WallpaperGlassBridge
 import com.abyss.tools.feature.wallpaper.WallpaperScreen
+import com.abyss.tools.feature.wallpaper.inAppWallpaperRendered
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
 import com.kyant.backdrop.backdrops.LayerBackdrop
 
@@ -432,6 +436,18 @@ fun AbyssRoot(
         backgroundSpec.interaction.kinds.contains("TOUCH")
     var touchParallaxOffset by remember { mutableStateOf(Offset.Zero) }
     val appContext = LocalContext.current
+
+    // ── N-WP-002 · 应用内壁纸（InAppWallpaperController 单点状态）──────
+    // 状态扇出：壁纸页（选主题 / 速度 / 开关）与渲染层（双平面）读同一
+    // 实例即时重组；优先级 = 动态背景 > 应用内壁纸 > 静态外观背景 > 纯色
+    //（与 N-BG-001 §3.3 互斥语义同构 —— 让位只影响渲染层，静态偏好值
+    // 不动，回滚零成本）。
+    val wallpaperController = remember { InAppWallpaperController(appContext) }
+    val wallpaperRendered = inAppWallpaperRendered(
+        enabled = wallpaperController.enabled,
+        mono = settings.monoTheme,
+        dynamicBackgroundActive = resolvedBackground.active,
+    )
     val gyroSource = remember { GyroInteractionSource(appContext) }
     val gyroEnabled = resolvedBackground.active &&
         backgroundSpec.interaction.enabled &&
@@ -538,7 +554,13 @@ fun AbyssRoot(
         // 静态偏好值不动 —— 动态关闭即原样恢复（回滚零成本）。
         LocalAppearanceSettings provides settings.appearanceSettings
             .monoEnforced(settings.monoTheme)
-            .let { if (resolvedBackground.active) it.copy(enabled = false) else it },
+            .let {
+                if (resolvedBackground.active || wallpaperRendered) {
+                    it.copy(enabled = false)
+                } else {
+                    it
+                }
+            },
         // N-BG-002 §3.2：背景派生玻璃档 / 采样策略 / 播放模式（单点 provide）。
         LocalBackgroundGlassProfile provides glassProfileEnum,
         LocalBackgroundGlassAdjustment provides glassAdjustment,
@@ -573,6 +595,17 @@ fun AbyssRoot(
                 loop = backgroundSpec.playback.loop,
                 modifier = Modifier.fillMaxSize(),
             )
+            // ── N-WP-002 可见播放面（应用内壁纸）─────────────────────
+            // 与 AnimatedBackgroundLayer 同平面同纪律：在采样源 Box 之外
+            // 30fps 全速播放，帧更新不触发玻璃重录；动态背景生效时本层
+            // 不渲染（优先级：动态背景 > 应用内壁纸）。
+            if (wallpaperRendered) {
+                InAppWallpaperLayer(
+                    theme = wallpaperController.theme,
+                    speedFactor = wallpaperController.speedFactor,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             // 内容层 = 玻璃采样源：内容滚过底栏下方时被真实采样（采样源
             // 本体保留 —— 底栏折射需要它；页内玻璃卡不接 backdrop）。
             // （安全模式下无采样源 —— 修饰符链保持空操作，玻璃件全 Frosted）
@@ -601,12 +634,28 @@ fun AbyssRoot(
                         .height(AbyssBottomBarHeight + 24.dp)
                         .align(Alignment.BottomCenter),
                 )
+                // ── N-WP-002 玻璃采样面（应用内壁纸）─────────────────
+                // 与 BackdropSnapshotBridge 同位同口径：底栏采样区内以
+                // ≤4 次/秒位图替换驱动玻璃重录（液态玻璃折射到壁纸，
+                // 相位差 ≤250ms）；仅应用内壁纸渲染时占位，与
+                // BackdropSnapshotBridge 互斥（动态背景优先）。
+                if (wallpaperRendered) {
+                    WallpaperGlassBridge(
+                        theme = wallpaperController.theme,
+                        speedFactor = wallpaperController.speedFactor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(AbyssBottomBarHeight + 24.dp)
+                            .align(Alignment.BottomCenter),
+                    )
+                }
                 // ARC-013 §5.5：自定义背景层 —— 必须是采样源 Box 的第一个子
                 // 节点（底栏 backdrop 才能采到背景，玻璃 / 模糊联动不丢层）；
                 // 同时位于 AnimatedContent 之下，转场不带着背景一起动画化。
                 // 解码 + 模糊全部 IO 后台静态预计算（ADR-013-B），零 GPU pass。
                 // （N-BG-001 互斥：动态背景生效时本层由上方 LocalAppearanceSettings
-                //  强制关，静态位图不再叠加。）
+                //  强制关，静态位图不再叠加。N-WP-002 同构：应用内壁纸渲染时
+                //  本层同样强制关 —— 双背景不叠加。）
                 AppearanceBackdrop(Modifier.fillMaxSize())
                 // 屏幕转场（v0.7.6）：方向随返回栈语义 —— push 新页自右
                 // 滑入（旧页视差左移让位），pop 反向，tab 平级淡切；
@@ -725,6 +774,8 @@ fun AbyssRoot(
                                 mpkg = registry.mpkgExtractor,
                                 scanner = registry.mpkgScanner,
                                 store = registry.mpkgScanStore,
+                                // N-WP-002：图片壁纸应用接线（替换语义单点裁决）。
+                                wallpaper = wallpaperController,
                                 applyOpenAssociation = { enabled ->
                                     MpkgOpenAssociation.apply(appContext, enabled)
                                 },
@@ -906,6 +957,22 @@ fun AbyssRoot(
                                 )
 
                                 ToolCatalog.ID_LIVE_WALLPAPER -> WallpaperScreen(
+                                    wallpaper = wallpaperController,
+                                    staticBackgroundActive = settings.bgEnabled && settings.bgUri != null,
+                                    dynamicBackgroundActive = resolvedBackground.active,
+                                    // N-WP-002：替换语义 —— 应用时动态背景让位
+                                    //（同步调用，与 DynamicBackgroundCard 关闭确认同款纪律；
+                                    // 失败留诊断不静默，不影响本地状态翻转）。
+                                    onYieldDynamicBackground = {
+                                        backgroundRepo.disable()
+                                            .onFailure { failure ->
+                                                com.abyss.tools.core.common.diagnostics.DiagnosticsLog.warn(
+                                                    com.abyss.tools.core.common.diagnostics.DiagnosticsLog.Kind.GENERAL,
+                                                    subject = "in-app-wallpaper",
+                                                    message = "动态背景让位失败：${failure.javaClass.simpleName}",
+                                                )
+                                            }
+                                    },
                                     onBack = { backStack.pop() },
                                 )
 

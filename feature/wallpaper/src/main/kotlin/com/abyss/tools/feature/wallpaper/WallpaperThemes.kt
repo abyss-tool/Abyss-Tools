@@ -79,7 +79,7 @@ object WallpaperThemes {
     fun byId(id: String?): WallpaperTheme = presets.firstOrNull { it.id == id } ?: ABYSS_TEAL
 }
 
-/** 偏好读写（SharedPreferences "wallpaper_prefs"，主进程内 UI 与壁纸引擎共享）。 */
+/** 偏好读写（SharedPreferences "wallpaper_prefs"）。 */
 object WallpaperPrefs {
     const val PREFS_NAME = "wallpaper_prefs"
 
@@ -92,6 +92,10 @@ object WallpaperPrefs {
     private const val KEY_THEME_ID = "theme_id"
     private const val KEY_SPEED_FACTOR = "speed_factor"
 
+    // N-WP-002：应用内壁纸生效开关（替代原系统壁纸设置链 —— 状态与
+    // 渲染完全在本应用内闭环，不依赖任何系统 Intent / 权限）。
+    private const val KEY_IN_APP_ENABLED = "in_app_enabled"
+
     /** 当前主题 id（未知值回落默认 —— fail-safe，不 crash 不猜测）。 */
     fun readThemeId(prefs: SharedPreferences): String =
         prefs.getString(KEY_THEME_ID, null)
@@ -102,12 +106,20 @@ object WallpaperPrefs {
     fun readSpeedFactor(prefs: SharedPreferences): Float =
         prefs.getFloat(KEY_SPEED_FACTOR, SPEED_DEFAULT).coerceIn(SPEED_MIN, SPEED_MAX)
 
+    /** 应用内壁纸是否生效（默认关闭 —— 零打扰纪律）。 */
+    fun readInAppEnabled(prefs: SharedPreferences): Boolean =
+        prefs.getBoolean(KEY_IN_APP_ENABLED, false)
+
     fun writeThemeId(prefs: SharedPreferences, themeId: String) {
         prefs.edit().putString(KEY_THEME_ID, themeId).apply()
     }
 
     fun writeSpeedFactor(prefs: SharedPreferences, factor: Float) {
         prefs.edit().putFloat(KEY_SPEED_FACTOR, factor.coerceIn(SPEED_MIN, SPEED_MAX)).apply()
+    }
+
+    fun writeInAppEnabled(prefs: SharedPreferences, enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_IN_APP_ENABLED, enabled).apply()
     }
 }
 

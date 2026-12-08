@@ -64,14 +64,17 @@ import com.abyss.tools.core.common.background.ScanProgress
 import com.abyss.tools.core.common.background.ScanRequest
 import com.abyss.tools.core.common.background.ScanResult
 import com.abyss.tools.core.common.background.toHumanMessage
+import com.abyss.tools.core.appearance.AppearanceImageCache
 import com.abyss.tools.feature.background.BackgroundRepository
 import com.abyss.tools.feature.background.MpkgPreviewSource
 import com.abyss.tools.feature.background.MpkgScanStore
 import com.abyss.tools.feature.background.MpkgScanner
 import com.abyss.tools.feature.background.PkgmPackageDecoder
+import com.abyss.tools.feature.background.WALLPAPER_IMAGE_MIMES
 import com.abyss.tools.feature.background.readProbeHead
 import com.abyss.tools.feature.background.zipHasSceneAt
 import com.abyss.tools.feature.interactive.MpkgExtractor
+import com.abyss.tools.feature.wallpaper.InAppWallpaperController
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -90,8 +93,10 @@ import kotlinx.coroutines.withContext
  *  - 每条扫描件：容器徽标 / 大小 / 条目数 / 修改时间 / 来源通道 /
  *    `NEED_AUTH` 置灰（FR-019）；
  *  - 点击 → [MpkgPreviewSheet]（零落盘预览，FR-020~022）；
+ *    图片件（N-WP-002）→ [WallpaperImageSheet]（看图 → 设为壁纸）；
  *  - 底部固定「取消关联」开关（FR-005）与「清理扫描缓存」（FR-016）；
- *  - 手动 DI（AbyssRoot 注入 [MpkgScanner] / [MpkgScanStore]，零 Hilt）。
+ *  - 手动 DI（AbyssRoot 注入 [MpkgScanner] / [MpkgScanStore] /
+ *    [InAppWallpaperController]，零 Hilt）。
  */
 @Composable
 fun MpkgScanScreen(
@@ -100,6 +105,7 @@ fun MpkgScanScreen(
     mpkg: MpkgExtractor,
     scanner: MpkgScanner,
     store: MpkgScanStore,
+    wallpaper: InAppWallpaperController,
     applyOpenAssociation: (Boolean) -> Result<Unit>,
     onBack: () -> Unit,
 ) {
@@ -118,8 +124,12 @@ fun MpkgScanScreen(
     var sort by rememberSaveable { mutableStateOf(0) }
     var previewItem by remember { mutableStateOf<MpkgScanItem?>(null) }
     var externalPreview by remember { mutableStateOf<Pair<Uri, MpkgContainerKind>?>(null) }
+    // N-WP-002：图片壁纸预览（扫描件 / 打开其他文件共用；名称可空）。
+    var imagePreview by remember { mutableStateOf<Pair<Uri, String?>?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     var importBusy by remember { mutableStateOf(false) }
+    // N-WP-002：图片壁纸应用中（复制私有缓存，IO）。
+    var imageApplyBusy by remember { mutableStateOf(false) }
     var associationOn by remember { mutableStateOf(settings.mpkgOpenAssociation) }
 
     fun feedback(message: String) {
@@ -226,6 +236,16 @@ fun MpkgScanScreen(
                             Result.success(MpkgContainerKind.PKGM)
                         BackgroundFileSignature.SourceKind.MPKG ->
                             Result.success(MpkgContainerKind.ZIP_SCENE)
+                        // N-WP-002：白名单图片 → 图片壁纸预览（看图 → 设为
+                        // 壁纸）；非白名单媒体（gif / heif / 视频）保持人话拒绝。
+                        BackgroundFileSignature.SourceKind.MEDIA ->
+                            if (signature.mime in WALLPAPER_IMAGE_MIMES) {
+                                Result.success(MpkgContainerKind.IMAGE)
+                            } else {
+                                Result.failure(
+                                    IllegalStateException("该格式暂不支持，仅 PNG / JPEG / WebP"),
+                                )
+                            }
                         else -> Result.failure(
                             IllegalStateException(signature.reason ?: "认不出这个文件"),
                         )
@@ -233,19 +253,59 @@ fun MpkgScanScreen(
                 }
             }
             outcome.fold(
-                onSuccess = { kind -> externalPreview = uri to kind },
+                onSuccess = { kind ->
+                    // N-WP-002：图片走专用面板（看图 → 设为壁纸），
+                    // 其余容器走 mpkg 预览面板。
+                    if (kind == MpkgContainerKind.IMAGE) {
+                        imagePreview = uri to null
+                    } else {
+                        externalPreview = uri to kind
+                    }
+                },
                 onFailure = { feedback(it.toHumanMessage()) },
             )
         }
     }
 
-    // 列表可见集（筛选 + 排序，默认按修改时间倒序）。
+    // N-WP-002 · 图片壁纸应用（移动端壁纸 App 主行动作）：复制进私有缓存
+    // （授权撤销不影响已选壁纸，ARC-013 §5.4 ⑤）→ 静态背景链路（单一事实
+    // 源 SettingsRepository）→ 应用内动态壁纸让位（替换语义）。
+    fun applyImageWallpaper(uri: Uri) {
+        if (imageApplyBusy) return
+        imageApplyBusy = true
+        imagePreview = null
+        scope.launch {
+            val copied = withContext(Dispatchers.IO) {
+                // 持久化授权 best-effort（MediaStore 行无此语义，失败不阻塞）。
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+                AppearanceImageCache.copyFromUri(context, uri)
+            }
+            imageApplyBusy = false
+            copied.fold(
+                onSuccess = {
+                    wallpaper.disable()
+                    settings.bgUri = uri.toString()
+                    if (!settings.bgEnabled) settings.bgEnabled = true
+                    feedback("已设为应用内壁纸，返回主页即可看到")
+                },
+                onFailure = { feedback(it.message ?: "这张图片无法读取，请换一张") },
+            )
+        }
+    }
+
+    // 列表可见集（筛选 + 排序，默认按修改时间倒序；N-WP-002：+图片档）。
     val allItems = (uiState as? UiState.Data)?.value?.items
     val visible = remember(allItems, filter, sort) {
         val base = when (filter) {
             1 -> allItems?.filter { it.container == MpkgContainerKind.PKGM.name }
             2 -> allItems?.filter { it.container == MpkgContainerKind.ZIP_SCENE.name }
-            3 -> allItems?.filter { it.verdict == MpkgScanVerdict.NEED_AUTH.name }
+            3 -> allItems?.filter { it.container == MpkgContainerKind.IMAGE.name }
+            4 -> allItems?.filter { it.verdict == MpkgScanVerdict.NEED_AUTH.name }
             else -> allItems
         } ?: emptyList()
         when (sort) {
@@ -289,6 +349,8 @@ fun MpkgScanScreen(
                         onOpenItem = { item ->
                             if (item.verdict == MpkgScanVerdict.NEED_AUTH.name) {
                                 feedback("目录授权已失效")
+                            } else if (item.container == MpkgContainerKind.IMAGE.name) {
+                                imagePreview = Uri.parse(item.uri) to item.displayName
                             } else {
                                 previewItem = item
                             }
@@ -392,6 +454,18 @@ fun MpkgScanScreen(
         )
     }
 
+    // N-WP-002：图片壁纸预览面板（扫描件 / 打开其他文件共用）。
+    imagePreview?.let { (uri, name) ->
+        WallpaperImageSheet(
+            displayName = name,
+            uri = uri,
+            previewSource = previewSource,
+            busy = imageApplyBusy,
+            onApply = { applyImageWallpaper(uri) },
+            onDismiss = { if (!imageApplyBusy) imagePreview = null },
+        )
+    }
+
     // 清理扫描缓存（二次确认；索引删除即无痕，FR-016）。
     if (confirmClear) {
         AlertDialog(
@@ -463,7 +537,7 @@ private fun EmptyPane(
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            text = "没找到壁纸包",
+            text = "没找到壁纸包与图片",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
@@ -471,7 +545,7 @@ private fun EmptyPane(
         Spacer(Modifier.size(6.dp))
         Text(
             text = if (hasStorageRead) {
-                "扫描覆盖下载目录与授权目录"
+                "扫描覆盖壁纸包、相册图片与授权目录"
             } else {
                 "存储读取未授权，媒体库通道不可用"
             },
@@ -539,7 +613,7 @@ private fun DataPane(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                listOf("全部", "真实容器", "场景包", "需授权").forEachIndexed { index, label ->
+                listOf("全部", "真实容器", "场景包", "图片", "需授权").forEachIndexed { index, label ->
                     FilterChip(
                         selected = filter == index,
                         onClick = { onFilter(index) },
@@ -606,6 +680,7 @@ private fun ScanItemRow(item: MpkgScanItem, onClick: () -> Unit) {
                     needAuth -> "需授权"
                     item.verdict == MpkgScanVerdict.PENDING.name -> "待校验"
                     item.container == MpkgContainerKind.ZIP_SCENE.name -> "场景包"
+                    item.container == MpkgContainerKind.IMAGE.name -> "图片"
                     else -> "PKGM"
                 },
                 style = MaterialTheme.typography.labelSmall,
