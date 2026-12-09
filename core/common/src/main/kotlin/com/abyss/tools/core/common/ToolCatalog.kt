@@ -611,6 +611,30 @@ object ToolCatalog {
 
     fun byId(id: String): ToolDef? = tools.firstOrNull { it.id == id }
 
+    /**
+     * 功能页工具搜索（N-SRCH-001）：关键词在全量目录中过滤工具。
+     *
+     * 匹配面 = id / 标题 / 插件 id / 分类 id / 分类标题（一律小写化后
+     * contains，中文按原字符直接比对）；空白关键词 = 浏览态，返回全量
+     * 目录 —— 与分类视图同一数据源，不引入第二事实源。结果保持目录
+     * 注册序（目录按分类手工编排，序即语义），不做相关性排序。
+     */
+    fun search(rawQuery: String): List<ToolDef> {
+        val query = rawQuery.trim().lowercase()
+        if (query.isEmpty()) return tools
+        return tools.filter { tool -> searchHaystack(tool).contains(query) }
+    }
+
+    /** 单工具可检索文本：id / 标题 / 插件 id / 分类 id / 分类标题（小写）。 */
+    private fun searchHaystack(tool: ToolDef): String =
+        listOfNotNull(
+            tool.id,
+            tool.title,
+            tool.pluginId,
+            tool.category.id,
+            tool.category.title,
+        ).joinToString(separator = " ").lowercase()
+
     /** 插件承载形态的工具数（仪表盘统计用）。 */
     val pluginDrivenCount: Int get() = tools.count { it.status == ToolStatus.PLUGIN }
 
