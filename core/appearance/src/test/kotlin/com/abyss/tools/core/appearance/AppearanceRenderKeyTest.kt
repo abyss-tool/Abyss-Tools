@@ -62,7 +62,9 @@ class AppearanceRenderKeyTest {
 
     @Test
     fun `蒙层缩放填充平移与磨档区域不变键`() {
-        val a = key(base)
+        // 注意：只动绘制期参数 —— blur.target 变化不改键；但 blur.enabled
+        // 是重渲参数（上一版误把 enabled=true 混入本用例，与「磨砂开关
+        // 换键」用例语义冲突，CI ComparisonFailure 的直接根因）。
         val b = key(
             base.copy(
                 scrim = 0.75f,
@@ -70,10 +72,10 @@ class AppearanceRenderKeyTest {
                 fit = WallpaperFit.FIT,
                 offsetX = -0.8f,
                 offsetY = 0.6f,
-                blur = base.blur.copy(enabled = true, target = BlurTarget.HEADER),
+                blur = base.blur.copy(target = BlurTarget.HEADER),
             )
         )
-        assertEquals(a, b)
+        assertEquals(key(base), b)
     }
 
     // ── 键稳定性（缓存命中的前提）────────────────────────────
