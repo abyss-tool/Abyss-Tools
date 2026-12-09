@@ -310,7 +310,7 @@
 | `DC-017` | abyss-scenario-v1 场景配置档 | 已实现（v0.12 M3 · 内置三档 + 导出信封 + 夹具镜像） | P1 | M3 |
 | `DC-018` | abyss-telemetry-v1 本地遥测样本 | 已实现（v0.12 M3 · JSONL 时序库 + 脱敏导出 + 夹具镜像） | P1 | M3 |
 | `DC-019` | 外观效果偏好契约 v2（`abyss-appearance-prefs-v2` · 四层独立开关 · 等值幂等迁移 · fail-closed） | 已实现 · 待真机回归 | P0 | M2 |
-| `DC-020` | 分页动效 Token 契约（`abyss-paging-motion-v1` · PagingMotionTokens / ElasticMath · 编译期常量 fail-closed） | 设计稿 · 待评审（与 N-UI-004 / ADR-018 同批） | P1 | M2 |
+| `DC-020` | 分页动效 Token 契约（`abyss-paging-motion-v1` · PagingMotionTokens / ElasticMath · 编译期常量 fail-closed） | 已实现 · 待同批评审（core:common 纯 JVM 契约 + 单测 + ui_token_lint 分页扫描；与 N-UI-004 / ADR-018 同批） | P1 | M2 |
 
 ### 08-测试与验收 · 测试验收（8）
 

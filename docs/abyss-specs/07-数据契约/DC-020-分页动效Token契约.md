@@ -1,14 +1,14 @@
 # DC-020 · 分页动效 Token 契约（`abyss-paging-motion-v1`）
 
 > 深渊工具 Abyss Tools · 软件规格说明书（数据契约 / 编译期常量）  
-> 状态：**设计稿 · 待评审** ｜ 优先级：**P1** ｜ 里程碑：**M2** ｜ 承载形态：**`:core:common` 纯 JVM 编译期契约** ｜ 基线：**v0.11.83 / versionCode 157** ｜ 编制日期：**2026-12-10**
+> 状态：**已实现 · 待同批评审（契约代码 + 单测 + 门禁已随 PR 落地）** ｜ 优先级：**P1** ｜ 里程碑：**M2** ｜ 承载形态：**`:core:common` 纯 JVM 编译期契约** ｜ 基线：**v0.11.83 / versionCode 157** ｜ 编制日期：**2026-12-10**
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `DC-020` |
 | 契约名 | `abyss-paging-motion-v1` |
 | 所属域 | 07-数据契约 |
-| 当前状态 | 设计稿 · 待评审（与 `N-UI-004` / `ADR-018` 同批） |
+| 当前状态 | 已实现 · 待同批评审（与 `N-UI-004` / `ADR-018` 同批；`PagingMotionTokens` / `ElasticMath` 落 `core:common`，单测与门禁见 §7） |
 | 优先级 / 里程碑 | P1 / M2 |
 | 关联规格 | `ARC-006`（motionScheme / ui_token_lint）、`ARC-008`（纯 JVM 边界）、`ARC-012`（Mono 零动效）、`N-UI-002`、`N-UI-003`、`N-UI-004`、`ADR-018`、`QA-008` |
 | 标签 | 动效 token · 单一事实源 · 阻尼函数 · 弹簧回弹 · fail-closed |
@@ -233,7 +233,7 @@ object ElasticMath {
 | 用例 | 断言 |
 | --- | --- |
 | `PagingMotionTokensTest.validate_default` | `validate().isEmpty()` |
-| `PagingMotionTokensTest.frozen_fields` | 7 个 v1 冻结字段逐字等于 §3 默认值 |
+| `PagingMotionTokensTest.frozen_fields` | v1 冻结字段逐字等于 §3 默认值 |
 | `PagingMotionTokensTest.range_guard` | 构造越界副本（通过反射或测试替身）逐一返回违规字段名 |
 | `ElasticMathTest.offset_monotonic` | `offsetOf` 单调递增且 `<= MAX`；`rawDp → ∞` 渐近 `MAX` |
 | `ElasticMathTest.offset_invalid` | `0f` / 负值 / `NaN` / `Infinity` 一律 `0f` |
@@ -261,3 +261,4 @@ object ElasticMath {
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |
 | 0.1 | 2026-12-10 | 随 `N-UI-004` / `ADR-018` 同批创建：定义 `abyss-paging-motion-v1` 编译期常量契约（A/B/C 三组共 24 字段）、`ElasticMath` 阻尼与弹簧闭式解、fail-closed 校验、motionScheme 边界、单测与门禁。状态：设计稿 · 待评审。 |
+| 0.2 | 2026-12-10 | 实现落地：`PagingMotionTokens` / `ElasticMath` 落 `core:common`（纯 JVM，`validate()` 校验内核参数化供单测构造越界副本——const 字段编译期内联，反射改写不可行，走 §7 允许的测试替身路线）；`PagingMotionTokensTest` / `ElasticMathTest` 七用例；`ui_token_lint.py` 接入 `:app/ui/paging/**` T3c/T3d 扫描与白名单过期版本 fail-closed；地标双登记。状态转「已实现 · 待同批评审」。 |

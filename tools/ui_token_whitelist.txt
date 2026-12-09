@@ -17,3 +17,12 @@
 #   - PR-5：IslandPrefs / QrPalette（预设色板 → PresetSwatches）、IslandUi（呼吸
 #     动效 → motionScheme）、AbyssRoot（转场 → motionScheme，NAV_TRANSITION_MS 删除）
 # 白名单当前为空 —— 新增例外必须带 <M3E-U4>（或后续裁决）关联编号与理由。
+#
+# DC-020 · abyss-paging-motion-v1 追加（分页过渡壳 View 层红线）：
+#   - app/**/ui/paging/** 除 T1/T2/T3a/T3b 外加扫 T3c
+#     （ValueAnimator.ofFloat(数字字面量…) → ElasticMath + PagingMotionTokens）
+#     与 T3d（.setDuration(数字…) / .duration = 数字… → PagingMotionTokens 常量）；
+#   - 该路径的例外行除 <M3E-U4> 外必须另带「过期:vX.Y.Z」过期版本
+#     （当前版本取 AppInfo.VERSION_NAME，到达/超过过期线即报错——
+#     过期行报错，续期走显式改行，fail-closed）；
+#   - 示例：app/src/…/ui/paging/X.kt  # <M3E-U4> <DC-020> 过期:v0.12.3 理由
