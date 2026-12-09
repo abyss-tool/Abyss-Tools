@@ -65,7 +65,7 @@ class AppearanceSettingsTest {
     }
 
     @Test
-    fun `scale 越界拒绝（N-WP-004 扩域 0.8 至 3.0）`() {
+    fun `scale 越界拒绝（N-WP-004 扩域后）`() {
         assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scaleOrThrow(0.7f) }
         assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scaleOrThrow(3.1f) }
         assertEquals(3f, AppearanceSettings.scaleOrThrow(3f), 0f)
