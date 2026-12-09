@@ -286,18 +286,18 @@ class SettingsRepository(context: Context) {
         }
 
     private var _bgScale by mutableFloatStateOf(
-        prefs.getFloat(KEY_BG_SCALE, 1f).coerceIn(0.8f, 1.4f),
+        prefs.getFloat(KEY_BG_SCALE, 1f).coerceIn(0.8f, 3f),
     )
 
-    /** 背景缩放（0.8 ~ 1.4，绘制期参数）。 */
+    /** 背景缩放（0.8 ~ 3.0，绘制期参数；N-WP-004 扩域支持壁纸裁切构图）。 */
     var bgScale: Float
         get() = _bgScale
         set(value) {
-            _bgScale = value.coerceIn(0.8f, 1.4f)
+            _bgScale = value.coerceIn(0.8f, 3f)
             prefs.edit().putFloat(KEY_BG_SCALE, _bgScale).apply()
         }
 
-    private var _bgGrayscale by mutableStateOf(prefs.getBoolean(KEY_BG_GRAYSCALE, true))
+    private var _bgGrayscale by mutableStateOf(prefs.getBoolean(KEY_BG_GRAYSCALE, false))
 
     /** 背景灰度化（Mono 档强制 true，ADR-013-C）。 */
     var bgGrayscale: Boolean
@@ -343,7 +343,7 @@ class SettingsRepository(context: Context) {
         }
 
     private var _bgScrim by mutableFloatStateOf(
-        prefs.getFloat(KEY_BG_SCRIM, 0.45f).coerceIn(0f, 0.75f),
+        prefs.getFloat(KEY_BG_SCRIM, 0.25f).coerceIn(0f, 0.75f),
     )
 
     /** 背景蒙层不透明度（0 ~ 0.75，保证文字对比度）。 */
@@ -390,11 +390,11 @@ class SettingsRepository(context: Context) {
         bgEnabled = false
         bgUri = null
         bgScale = 1f
-        bgGrayscale = true
+        bgGrayscale = false
         blurEnabled = false
         blurRadius = BlurSpec.DEFAULT_RADIUS
         blurTarget = BlurTarget.GLOBAL
-        bgScrim = 0.45f
+        bgScrim = 0.25f
         blurQuality = BlurQuality.BALANCED
     }
 
@@ -1357,13 +1357,13 @@ private fun BackgroundBlurCard(
             var scaleDraft by remember(settings.bgScale) { mutableFloatStateOf(settings.bgScale) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "图片缩放",
+                    text = "壁纸缩放",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = "${scaleDraft.roundToInt()}x",
+                    text = "${((scaleDraft * 10).roundToInt()) / 10f}x",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1372,7 +1372,7 @@ private fun BackgroundBlurCard(
                 value = scaleDraft,
                 onValueChange = { scaleDraft = it },
                 onValueChangeFinished = { settings.bgScale = scaleDraft },
-                valueRange = 0.8f..1.4f,
+                valueRange = 0.8f..3f,
             )
 
             TextButton(

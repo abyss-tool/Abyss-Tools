@@ -213,6 +213,10 @@ class MpkgOpenActivity : ComponentActivity() {
                                 InAppWallpaperController.yieldToStaticWallpaper(context)
                                 registry.settings.bgUri = uri.toString()
                                 if (!registry.settings.bgEnabled) registry.settings.bgEnabled = true
+                                // N-WP-004 · 壁纸展示语义：彩色 / 全清晰 / 轻蒙层。
+                                registry.settings.bgGrayscale = false
+                                registry.settings.blurEnabled = false
+                                registry.settings.bgScrim = 0.2f
                                 Toast.makeText(
                                     context,
                                     "已提取包内图片，设为应用内壁纸",

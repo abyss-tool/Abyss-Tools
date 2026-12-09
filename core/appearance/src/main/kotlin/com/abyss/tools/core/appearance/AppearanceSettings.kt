@@ -70,11 +70,11 @@ data class AppearanceSettings(
     val enabled: Boolean = false,
     val imageUri: String? = null,
     val blur: BlurSpec = BlurSpec(),
-    /** 0f..0.75f（DC-013；下限 20% 由设置页滑杆保证）。 */
-    val scrim: Float = 0.45f,
-    /** Mono 档强制 true（ADR-013-C：背景位图零色相）。 */
-    val grayscale: Boolean = true,
-    /** 0.8f..1.4f 图片缩放。 */
+    /** 0f..0.75f（DC-013；下限 20% 由设置页滑杆保证；N-WP-004 轻档 0.25）。 */
+    val scrim: Float = 0.25f,
+    /** Mono 档强制 true（ADR-013-C）；默认彩色（N-WP-004：壁纸语义下色彩即预期）。 */
+    val grayscale: Boolean = false,
+    /** 0.8f..3.0f 图片缩放（N-WP-004 扩域：壁纸裁切构图）。 */
     val scale: Float = 1f,
 ) {
     companion object {
@@ -88,7 +88,7 @@ data class AppearanceSettings(
 
         /** fail-closed：越界拒绝（require 抛出）而非静默截断。 */
         fun scaleOrThrow(raw: Float): Float {
-            require(raw in 0.8f..1.4f) { "缩放越界：$raw（合法区间 0.8..1.4）" }
+            require(raw in 0.8f..3f) { "缩放越界：$raw（合法区间 0.8..3.0）" }
             return raw
         }
     }
