@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.common.wallpaper.DeviceScreenSpec
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -187,36 +188,47 @@ internal const val DEFAULT_GLASS_SNAPSHOT_SCALE = 2
  * 同一参数，预览即所得）。从 WallpaperScreen 的 drawAbyssPreview 收敛
  * 为模块级函数：N-WP-002 起预览与应用内生效层必须逐参数一致。
  */
-internal fun DrawScope.drawWallpaperFrame(theme: WallpaperTheme, orbs: List<Orb>, t: Float) {
+internal fun DrawScope.drawWallpaperFrame(
+    theme: WallpaperTheme,
+    orbs: List<Orb>,
+    t: Float,
+    sceneW: Int = size.width.toInt(),
+    sceneH: Int = size.height.toInt(),
+) {
     if (theme.colors.isEmpty() || orbs.isEmpty()) return
-    val w = size.width
-    val h = size.height
-    if (w <= 0f || h <= 0f) return
-    drawRect(color = Color(theme.base.toInt()))
-    for (orb in orbs) {
-        val glow = Color(theme.colors[orb.colorIndex.coerceIn(theme.colors.indices)].toInt())
-        val fadeOut = glow.copy(alpha = 0f)
-        val (cx, cy) = orbCenter(orb, t, w.toInt(), h.toInt())
-        val center = Offset(cx, cy)
-        // 先外晕后内核 —— 与引擎端同参，液态玻璃双层柔光
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(glow.copy(alpha = ORB_OUTER_ALPHA / 255f), fadeOut),
-                center = center,
+    if (sceneW <= 0 || sceneH <= 0) return
+    // N-WP-007（P2b）：场景坐标系 = sceneW×sceneH（设备逻辑尺寸）；
+    // Canvas 实际尺寸 ≠ 场景尺寸时等比缩放画布（预览面 / 分屏窗口），
+    // 场景几何（半径 / 锚点 / 漂移幅度）不变 —— 三面同一场景。
+    val sx = size.width / sceneW
+    val sy = size.height / sceneH
+    withTransform({ scale(sx, sy, pivot = Offset.Zero) }) {
+        drawRect(color = Color(theme.base.toInt()))
+        for (orb in orbs) {
+            val glow = Color(theme.colors[orb.colorIndex.coerceIn(theme.colors.indices)].toInt())
+            val fadeOut = glow.copy(alpha = 0f)
+            val (cx, cy) = orbCenter(orb, t, sceneW, sceneH)
+            val center = Offset(cx, cy)
+            // 先外晕后内核 —— 与引擎端同参，液态玻璃双层柔光
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(glow.copy(alpha = ORB_OUTER_ALPHA / 255f), fadeOut),
+                    center = center,
+                    radius = orb.radius * ORB_OUTER_RADIUS_FACTOR,
+                ),
                 radius = orb.radius * ORB_OUTER_RADIUS_FACTOR,
-            ),
-            radius = orb.radius * ORB_OUTER_RADIUS_FACTOR,
-            center = center,
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(glow.copy(alpha = ORB_INNER_ALPHA / 255f), fadeOut),
                 center = center,
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(glow.copy(alpha = ORB_INNER_ALPHA / 255f), fadeOut),
+                    center = center,
+                    radius = orb.radius,
+                ),
                 radius = orb.radius,
-            ),
-            radius = orb.radius,
-            center = center,
-        )
+                center = center,
+            )
+        }
     }
 }
 
@@ -261,6 +273,12 @@ private fun rememberPowerSave(): androidx.compose.runtime.MutableState<Boolean> 
  *
  * **必须位于 `abyssBackdropSource` 采样源 Box 之外**（AbyssRoot 接线）：
  * 30fps 帧更新不得使采样源玻璃重录。
+ *
+ * N-WP-007（P2b · FR-001）：[device] 非空时场景按设备逻辑尺寸建场
+ * （`buildSceneForDevice`），Canvas 只做等比缩放绘制（全屏窗口下
+ * 缩放比 ≈ 1:1；分屏 / 自由窗口下自动跟随）—— 与预览面 / 采样面
+ * 同一场景。null = 旧路径（按自身 Canvas 尺寸建场，过渡兼容一个
+ * 版本，P4 渲染层统一接线后移除）。
  */
 @Composable
 fun InAppWallpaperLayer(
@@ -268,6 +286,7 @@ fun InAppWallpaperLayer(
     speedFactor: Float,
     modifier: Modifier = Modifier,
     scrimLight: Float = IN_APP_SCRIM_LIGHT_DEFAULT,
+    device: DeviceScreenSpec? = null,
 ) {
     val powerSaveState = rememberPowerSave()
 
@@ -302,13 +321,32 @@ fun InAppWallpaperLayer(
             val w = size.width.toInt()
             val h = size.height.toInt()
             if (w > 0 && h > 0) {
-                val key = "${theme.id}:$w:$h"
-                if (sceneCache.key != key) {
-                    sceneCache.key = key
-                    sceneCache.orbs = buildScene(theme, w, h)
+                if (device != null) {
+                    // N-WP-007：设备逻辑尺寸建场 + 等比缩放绘制（分屏 / 自由
+                    // 窗口下 Canvas ≠ logical，缩放比自动跟随，场景不变）。
+                    val key = "${theme.id}:dev:${device.logicalW}x${device.logicalH}"
+                    if (sceneCache.key != key) {
+                        sceneCache.key = key
+                        sceneCache.orbs = buildSceneForDevice(theme, device)
+                    }
+                    val effectiveT = tSeconds * theme.driftSpeedFactor * speedFactor
+                    drawWallpaperFrame(
+                        theme = theme,
+                        orbs = sceneCache.orbs,
+                        t = effectiveT,
+                        sceneW = device.logicalW,
+                        sceneH = device.logicalH,
+                    )
+                } else {
+                    // 旧路径（按自身 Canvas 尺寸建场；P4 统一接线后移除）。
+                    val key = "${theme.id}:$w:$h"
+                    if (sceneCache.key != key) {
+                        sceneCache.key = key
+                        sceneCache.orbs = buildScene(theme, w, h)
+                    }
+                    val effectiveT = tSeconds * theme.driftSpeedFactor * speedFactor
+                    drawWallpaperFrame(theme, sceneCache.orbs, effectiveT)
                 }
-                val effectiveT = tSeconds * theme.driftSpeedFactor * speedFactor
-                drawWallpaperFrame(theme, sceneCache.orbs, effectiveT)
             }
         }
         // 蒙层（对比度兜底）：深色轻蒙层统一画面，浅色重蒙层保正文对比度。
@@ -331,6 +369,11 @@ fun InAppWallpaperLayer(
  * 绘制实现）—— 主线程低频调用（≤4fps），OrbPainter 单线程约定不破坏。
  * 快照分辨率 = 全屏 1/[snapshotScale]（玻璃高斯模糊后不可辨；默认
  * [DEFAULT_GLASS_SNAPSHOT_SCALE]，DC-019 可调）。
+ *
+ * N-WP-007（P2b · FR-001）：[device] 非空时场景按设备逻辑尺寸建场
+ * （与预览面 / 可见面同一场景），快照位图 1/N 分辨率下等比缩放绘制
+ * —— 三面同源根治（旧路径按快照尺寸另建场，半径 / 锚点与可见面
+ * 漂移；null = 旧路径，过渡兼容一个版本）。
  */
 @Composable
 fun WallpaperGlassBridge(
@@ -338,6 +381,7 @@ fun WallpaperGlassBridge(
     speedFactor: Float,
     modifier: Modifier = Modifier,
     snapshotScale: Int = DEFAULT_GLASS_SNAPSHOT_SCALE,
+    device: DeviceScreenSpec? = null,
 ) {
     val scale = snapshotScale.coerceIn(1, 3)
     val density = LocalDensity.current
@@ -352,13 +396,18 @@ fun WallpaperGlassBridge(
     //（漂移时间连续，乘入速度在渲染期完成，与可见面语义一致）。
     val startNanos = remember { System.nanoTime() }
 
-    LaunchedEffect(theme.id, speedFactor, snapW, snapH) {
-        val orbs = buildScene(theme, snapW, snapH)
+    LaunchedEffect(theme.id, speedFactor, snapW, snapH, device) {
+        // 三面同源：场景固定设备逻辑尺寸；快照位图（1/N）内等比缩放绘制。
+        val orbs = if (device != null) {
+            buildSceneForDevice(theme, device)
+        } else {
+            buildScene(theme, snapW, snapH)
+        }
         // 首帧立即到位（不空白等待第一个周期）；位图替换即重组重绘。
         fun render() {
             val t = (System.nanoTime() - startNanos) / 1_000_000_000f *
                 theme.driftSpeedFactor * speedFactor
-            renderSnapshot(theme, orbs, t, snapW, snapH)?.let { rendered ->
+            renderSnapshot(theme, orbs, t, snapW, snapH, device)?.let { rendered ->
                 snapshot = rendered
             }
         }
@@ -382,15 +431,29 @@ fun WallpaperGlassBridge(
     )
 }
 
-/** 快照位图渲染（主线程低频；任何失败返回 null 保持上一帧）。 */
+/**
+ * 快照位图渲染（主线程低频；任何失败返回 null 保持上一帧）。
+ *
+ * N-WP-007：[device] 非空时场景域 = device 逻辑尺寸，位图（1/N）内
+ * `canvas.scale` 等比缩放绘制 —— 采样面与可见面同一场景几何。
+ */
 private fun renderSnapshot(
     theme: WallpaperTheme,
     orbs: List<Orb>,
     t: Float,
     w: Int,
     h: Int,
+    device: DeviceScreenSpec? = null,
 ): ImageBitmap? = runCatching {
     val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-    drawFrame(Canvas(bitmap), theme, orbs, t, w, h)
+    val canvas = Canvas(bitmap)
+    if (device != null && device.logicalW > 0 && device.logicalH > 0) {
+        canvas.save()
+        canvas.scale(w / device.logicalW.toFloat(), h / device.logicalH.toFloat())
+        drawFrame(canvas, theme, orbs, t, device.logicalW, device.logicalH)
+        canvas.restore()
+    } else {
+        drawFrame(canvas, theme, orbs, t, w, h)
+    }
     bitmap.asImageBitmap()
 }.getOrNull()

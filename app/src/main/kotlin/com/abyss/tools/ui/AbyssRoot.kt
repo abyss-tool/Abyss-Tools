@@ -131,6 +131,8 @@ import com.abyss.tools.feature.wallpaper.InAppWallpaperLayer
 import com.abyss.tools.feature.wallpaper.WallpaperGlassBridge
 import com.abyss.tools.feature.wallpaper.WallpaperScreen
 import com.abyss.tools.feature.wallpaper.inAppWallpaperRendered
+import com.abyss.tools.feature.wallpaper.rememberDeviceScreenSpec
+import com.abyss.tools.core.appearance.FrostSpec
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
 import com.kyant.backdrop.backdrops.LayerBackdrop
 
@@ -448,6 +450,11 @@ fun AbyssRoot(
     //（与 N-BG-001 §3.3 互斥语义同构 —— 让位只影响渲染层，静态偏好值
     // 不动，回滚零成本）。
     val wallpaperController = remember { InAppWallpaperController(appContext) }
+    // N-WP-007（P2b · FR-001）：设备屏幕单一坐标系 —— 可见面 / 采样面 /
+    // 壁纸页预览同一实例（场景按设备逻辑尺寸建场，旋转 / 折叠 / 分屏
+    // 自动跟随）；静态背景链（AppearanceBackdrop）按窗口像素自适应，
+    // 不消费本实例（几何基准不同链路各自收敛，ADR-017 落库时登记）。
+    val device = rememberDeviceScreenSpec()
     val wallpaperRendered = inAppWallpaperRendered(
         enabled = wallpaperController.enabled,
         mono = settings.monoTheme,
@@ -630,6 +637,9 @@ fun AbyssRoot(
                     //（默认 0.25，替代硬编码 0.7 洗白；深色 0.12 常量在
                     // 层内自理）。
                     scrimLight = settings.inAppScrimLight,
+                    // N-WP-007（P2b · FR-001）：三面同源 —— 可见面场景按
+                    // 设备逻辑尺寸建场（与采样面 / 壁纸页预览同一实例）。
+                    device = device,
                 )
             }
             // 内容层 = 玻璃采样源：内容滚过底栏下方时被真实采样（采样源
@@ -672,6 +682,9 @@ fun AbyssRoot(
                         // DC-019（FR-005 / AC-005）：采样档从设置读入
                         //（1 高清 / 2 默认 / 3 性能；重录 ≤4fps 不变）。
                         snapshotScale = settings.glassSnapshotScale,
+                        // N-WP-007（P2b · FR-001）：三面同源 —— 采样面场景
+                        // 与可见面同一设备逻辑尺寸（1/N 位图内等比缩放绘制）。
+                        device = device,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(AbyssBottomBarHeight + 24.dp)
@@ -685,7 +698,15 @@ fun AbyssRoot(
                 // （N-BG-001 互斥：动态背景生效时本层由上方 LocalAppearanceSettings
                 //  强制关，静态位图不再叠加。N-WP-002 同构：应用内壁纸渲染时
                 //  本层同样强制关 —— 双背景不叠加。）
-                AppearanceBackdrop(Modifier.fillMaxSize())
+                // N-WP-007 / DC-019（P2b · FR-016）：L2 磨霜层参数从
+                // 设置读入（默认关 = 零打扰；P4 落开关 UI 后用户可调）。
+                AppearanceBackdrop(
+                    modifier = Modifier.fillMaxSize(),
+                    frost = FrostSpec(
+                        enabled = settings.frostEnabled,
+                        intensity = settings.frostIntensity,
+                    ),
+                )
                 // 屏幕转场（v0.7.6）：方向随返回栈语义 —— push 新页自右
                 // 滑入（旧页视差左移让位），pop 反向，tab 平级淡切；
                 // 系统移除动画时直切（无障碍，见 rememberReducedMotion）。

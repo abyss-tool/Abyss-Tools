@@ -62,20 +62,39 @@ val LocalAppearanceSettings = compositionLocalOf { AppearanceSettings() }
  *    （滑杆连发合并重算），首渲染（result == null 且缓存 miss）直行
  *    —— 冷启动少 120ms 空窗。
  */
+/**
+ * N-WP-007（第七轮方案 §4.5 / FR-007 · P2b）· 模糊层默认叠加透明度。
+ *
+ * S1 根因修复：旧实现 GLOBAL/CARDS 档以**不透明**模糊层整层盖死 sharp
+ * （半径 12 + BALANCED 降采样 4 双层 box blur 视觉即「全屏糊」）。改后
+ * sharp 常驻全分辨率、模糊层半透明叠加 —— 两效果全关 = 全清晰直出
+ * （AC-003）。工程默认值（无参考图依据；参考图标定协议 P5 落地后
+ * 由档位校准），显式常量登记，规格 FR 表同步。
+ */
+const val DEFAULT_BLUR_LAYER_ALPHA = 0.65f
+
 @Composable
-fun AppearanceBackdrop(modifier: Modifier = Modifier) {
+fun AppearanceBackdrop(
+    modifier: Modifier = Modifier,
+    // N-WP-007 / DC-019（FR-016 · P2b）：L2 磨霜层参数（null = 无霜面）。
+    frost: FrostSpec? = null,
+    // FR-007：模糊层叠加透明度（绘制期参数，不入缓存键）。
+    blurLayerAlpha: Float = DEFAULT_BLUR_LAYER_ALPHA,
+) {
     val settings = LocalAppearanceSettings.current
     val context = LocalContext.current
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val screenW = with(density) { configuration.screenWidthDp.dp.toPx() }.roundToInt()
     val screenH = with(density) { configuration.screenHeightDp.dp.toPx() }.roundToInt()
+    // 霜膜黑/白随主题明度（FrostKernel 输入；与 scrim 同口径）。
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-    // N-WP-006 · 缓存键 = 需要重解码 / 模糊的参数指纹（旧八键的等价
-    // 收敛，绘制期参数不入键，见 [renderCacheKey]）。remember 初值
-    // 同步读进程缓存 —— Activity 重建后组合期首帧即恢复壁纸。
-    val cacheKey = remember(settings, screenW, screenH) {
-        renderCacheKey(settings, screenW, screenH)
+    // N-WP-006 · 缓存键 = 需要重解码 / 模糊 / 霜面的参数指纹（FR-020：
+    // 磨霜键独立段）。remember 初值同步读进程缓存 —— Activity 重建后
+    // 组合期首帧即恢复壁纸。
+    val cacheKey = remember(settings, screenW, screenH, frost, darkTheme) {
+        renderCacheKey(settings, screenW, screenH, frost, darkTheme)
     }
     var result by remember(cacheKey) {
         mutableStateOf(AppearanceRenderCache.peek(cacheKey))
@@ -101,7 +120,7 @@ fun AppearanceBackdrop(modifier: Modifier = Modifier) {
         val rendered = withContext(Dispatchers.IO) {
             // fail-closed：解码 / 非图片 / 超大图 / 授权撤销 → null → 回落纯色
             runCatching {
-                AppearancePipeline.render(context, settings, screenW, screenH)
+                AppearancePipeline.render(context, settings, screenW, screenH, frost, darkTheme)
             }.getOrNull()
         }
         // 成功才入缓存（失败不缓存，下次组合重试 —— ADR-007 fail-closed）
@@ -178,6 +197,9 @@ fun AppearanceBackdrop(modifier: Modifier = Modifier) {
             filterQuality = FilterQuality.High,
             modifier = fitTransform,
         )
+        // N-WP-007（FR-007 · P2b）：模糊层**半透明叠加**而非整层盖死 ——
+        // sharp 常驻其下，两效果全关 = 全清晰直出（AC-003）；alpha 为
+        // 绘制期参数（不入缓存键）。
         val blurred = if (settings.blur.enabled) r.blurred else null
         if (blurred != null) {
             when (settings.blur.target) {
@@ -186,6 +208,7 @@ fun AppearanceBackdrop(modifier: Modifier = Modifier) {
                     contentDescription = null,
                     contentScale = fitContentScale,
                     filterQuality = FilterQuality.High,
+                    alpha = blurLayerAlpha,
                     modifier = fitTransform,
                 )
                 // 区域档：模糊层按区域渐隐（顶部 45% / 底部 45%），
@@ -196,6 +219,7 @@ fun AppearanceBackdrop(modifier: Modifier = Modifier) {
                     contentDescription = null,
                     contentScale = fitContentScale,
                     filterQuality = FilterQuality.High,
+                    alpha = blurLayerAlpha,
                     modifier = fitTransform
                         .graphicsLayer { }
                         .drawWithCache {
@@ -215,6 +239,7 @@ fun AppearanceBackdrop(modifier: Modifier = Modifier) {
                     contentDescription = null,
                     contentScale = fitContentScale,
                     filterQuality = FilterQuality.High,
+                    alpha = blurLayerAlpha,
                     modifier = fitTransform
                         .graphicsLayer { }
                         .drawWithCache {
@@ -230,6 +255,21 @@ fun AppearanceBackdrop(modifier: Modifier = Modifier) {
                         },
                 )
             }
+        }
+        // N-WP-007 / DC-019（FR-016 · P2b）：L2 磨霜层 —— 强度已烧进
+        // 位图像素（FrostKernel：tint + grain 均为 intensity 函数），
+        // 绘制 alpha 恒 1；层级 = 模糊层之上（霜面输入即模糊层产物，
+        // 两层叠加视觉连续）、scrim 之下。与 L1 正交：开关 / 强度 /
+        // 缓存键各自独立（FR-015）。
+        val frostLayer = if (frost != null && frost.enabled) r.frost else null
+        if (frostLayer != null) {
+            Image(
+                bitmap = frostLayer,
+                contentDescription = null, // 装饰层，不承载语义
+                contentScale = fitContentScale,
+                filterQuality = FilterQuality.High,
+                modifier = fitTransform,
+            )
         }
         Box(
             modifier = Modifier

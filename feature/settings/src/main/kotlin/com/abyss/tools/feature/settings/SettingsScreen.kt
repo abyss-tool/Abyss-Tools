@@ -78,7 +78,10 @@ import com.abyss.tools.core.common.LauncherIconGateway
 import com.abyss.tools.core.common.IconDisguisePolicy
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
+import com.abyss.tools.core.common.wallpaper.WallpaperTransform
 import com.abyss.tools.core.appearance.AppearanceBackdrop
+import com.abyss.tools.feature.wallpaper.DeviceScreenPreview
+import com.abyss.tools.feature.wallpaper.rememberDeviceScreenSpec
 import com.abyss.tools.feature.background.BackgroundRepository
 import com.abyss.tools.feature.background.SystemWallpaperGateway
 import com.abyss.tools.feature.interactive.MpkgExtractor
@@ -1384,53 +1387,52 @@ private fun BackgroundBlurCard(
             Switch(checked = settings.bgEnabled, onCheckedChange = { settings.bgEnabled = it })
         }
 
-        if (settings.bgEnabled) {
-            // 1:1 预览（§5.10）：同一 AppearanceBackdrop 组件 + 同一聚合快照；
-            // N-WP-005：预览可拖拽 —— 直接调整壁纸显示位置（归一化偏移，
-            // 拖动量按预览尺寸折算，与全屏渲染同参数即时生效）
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 200.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.background)
-                    .pointerInput(settings.bgFit) {
-                        detectDragGestures { change, dragAmount ->
-                            change.consume()
-                            // 归一化：拖动像素 → 偏移增量（以容器宽高为基准）。
-                            // 拖动方向与图像移动方向一致（跟随手指）。
-                            settings.bgOffsetX =
-                                (settings.bgOffsetX + dragAmount.x / size.width)
-                                    .coerceIn(-1f, 1f)
-                            settings.bgOffsetY =
-                                (settings.bgOffsetY + dragAmount.y / size.height)
-                                    .coerceIn(-1f, 1f)
+if (settings.bgEnabled) {
+            // N-WP-007（P3 · FR-002/003/004）：1:1 预览 → 设备屏幕镜像预览
+            //（比例 / insets / 圆角示意随设备实时刷新）；拖动 / 捏合 / 双击
+            // 重置经 WallpaperTransform 纯函数（P2a）写回 bgOffset / bgScale
+            // —— 与全屏渲染层（AppearanceBackdrop graphicsLayer 同公式）
+            // 逐像素对位，三入口同帧生效。
+            Box(modifier = Modifier.fillMaxWidth()) {
+                DeviceScreenPreview(
+                    device = rememberDeviceScreenSpec(),
+                    transform = WallpaperTransform(
+                        scale = settings.bgScale,
+                        offsetX = settings.bgOffsetX,
+                        offsetY = settings.bgOffsetY,
+                    ),
+                    onGesture = { next ->
+                        settings.bgScale = next.scale
+                        settings.bgOffsetX = next.offsetX
+                        settings.bgOffsetY = next.offsetY
+                    },
+                    content = {
+                        CompositionLocalProvider(
+                            LocalAppearanceSettings provides settings.appearanceSettings.monoEnforced(mono),
+                        ) {
+                            AppearanceBackdrop(Modifier.fillMaxSize())
                         }
                     },
-            ) {
-                CompositionLocalProvider(
-                    LocalAppearanceSettings provides settings.appearanceSettings.monoEnforced(mono),
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    AppearanceBackdrop(Modifier.fillMaxSize())
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "预览",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "拖动可调整显示位置，各页效果一致",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = "预览",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "拖动 / 捏合可调整位置与缩放，双击重置",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
+        }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
