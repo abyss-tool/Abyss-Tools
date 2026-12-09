@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.WindowManager
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.SideEffect
@@ -13,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentActivity
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.RenderSafeMode
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
@@ -27,7 +27,11 @@ import com.abyss.tools.ui.rememberPrivilegeSnapshot
 import com.abyss.tools.ui.rememberShizukuStatus
 import java.io.File
 
-class MainActivity : ComponentActivity() {
+// D7（N-UI-004 P1）：父类 ComponentActivity → FragmentActivity —— 后者是前者
+// 的子类，setContent / enableEdgeToEdge / OnBackPressedDispatcher 语义全部保留；
+// FragmentStateAdapter 需要 FragmentActivity 宿主。仅改此一行，不新增
+// Activity、不动 Manifest / activity-alias / 深链路径（AC-003）。
+class MainActivity : FragmentActivity() {
 
     /**
      * 进程门闩（CORE-006 v2 语义）：温重建（旋转 / 进程内 Activity 重建）

@@ -176,4 +176,12 @@ dependencies {
 
     // ARC-011（v0.10.2）：Dhizuku 公开 API —— 仅 app/privilege/DhizukuBridge 一处调用
     implementation(libs.dhizuku.api)
+
+    // ── N-UI-004 P1：分页过渡壳桥接层三坐标（D6 裁决）──────────────────────
+    // 仅 :app 消费；26 个 feature 模块零引用（接口隔离：PagerTabContract /
+    // NavLinkController 不暴露 View 类型）。flag（PAGING_BRIDGE_V1）默认关
+    // 时 View 树不 inflate、三坐标不参与运行期；删依赖即回退（ADR-018 §7）。
+    implementation(libs.androidx.viewpager2) // VP2 + FragmentStateAdapter
+    implementation(libs.androidx.fragment.ktx) // FragmentActivity 宿主 + ViewTree*Owner 接线
+    implementation(libs.google.material) // BottomNavigationView + Theme.Abyss.Paging 母体
 }
