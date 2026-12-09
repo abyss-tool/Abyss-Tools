@@ -9,7 +9,8 @@ import org.junit.Test
  *
  * - validate_default：默认值全部合法（fail-closed 校验基线）；
  * - frozen_fields：v1 冻结字段逐字等于 §3 默认值（防静默漂移）；
- * - range_guard：越界副本（validateValues 测试替身）逐一返回违规字段名。
+ * - range_guard：越界副本（validateValues 测试替身）逐一返回违规字段名；
+ *   跨字段耦合（HANDOFF ≤ MAX）触发时按校验序联合返回全部违规项。
  */
 class PagingMotionTokensTest {
 
@@ -36,7 +37,9 @@ class PagingMotionTokensTest {
 
     @Test // DC-020 §7 · range_guard
     fun `越界副本逐一返回违规字段名`() {
-        // 断言「恰好只返回这一个字段名」：其余字段保持默认 → 无连带误报
+        // 断言「恰好只返回这一个字段名」：其余字段保持默认 → 无连带误报；
+        // 例外：HANDOFF ≤ MAX 为跨字段耦合校验（DC-020 §5「HANDOFF > MAX 视为契约
+        // 违规，validate 覆盖」）—— 负 MAX 必然连带 HANDOFF 越界，按校验序联合返回
         fun assertViolates(expected: String, actual: List<String>) {
             assertEquals(listOf(expected), actual)
         }
@@ -50,7 +53,11 @@ class PagingMotionTokensTest {
         assertViolates("TOUCH_SLOP_RATIO", PagingMotionTokens.validateValues(touchSlopRatio = 2.1f))
 
         // B 组
-        assertViolates("ELASTIC_MAX_OFFSET_DP", PagingMotionTokens.validateValues(elasticMaxOffsetDp = -0.1f))
+        // MAX 为负：HANDOFF(48) 必然 > MAX → 两项按校验序联合违规（fail-closed 不吞并不静默）
+        assertEquals(
+            listOf("ELASTIC_MAX_OFFSET_DP", "ELASTIC_REFRESH_HANDOFF_DP"),
+            PagingMotionTokens.validateValues(elasticMaxOffsetDp = -0.1f),
+        )
         assertViolates("ELASTIC_MAX_OFFSET_DP", PagingMotionTokens.validateValues(elasticMaxOffsetDp = 160.5f))
         assertViolates("ELASTIC_RESISTANCE", PagingMotionTokens.validateValues(elasticResistance = 0.9f))
         assertViolates("ELASTIC_RESISTANCE", PagingMotionTokens.validateValues(elasticResistance = 5.1f))
