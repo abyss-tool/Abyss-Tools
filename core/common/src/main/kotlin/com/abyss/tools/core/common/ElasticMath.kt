@@ -3,6 +3,7 @@ package com.abyss.tools.core.common
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -42,4 +43,22 @@ object ElasticMath {
     /** 是否已达静止判据（调用方把 px 结果换算回 dp 后比较）。 */
     fun atRest(offsetDp: Float): Boolean =
         abs(offsetDp) < PagingMotionTokens.ELASTIC_REST_THRESHOLD_DP
+
+    /**
+     * 回弹收敛时长上界（秒，v1 增量函数）：包络 e^(-ζωn·t)·A 衰减到静止阈值
+     * 的时间 —— View 层 ValueAnimator 以 [springDisplacement] 闭式解采样时的
+     * duration 来源（非硬编码动效数值，DC-020 §4 红线：ui_token_lint T3d）。
+     * A ≤ 阈值时返回 0f（无动画）。
+     */
+    fun springSettleDurationSec(x0: Float, v0: Float = 0f): Float {
+        val amplitude = abs(x0)
+        val threshold = PagingMotionTokens.ELASTIC_REST_THRESHOLD_DP
+        if (amplitude <= threshold) return 0f
+        val z = PagingMotionTokens.ELASTIC_SPRING_DAMPING_RATIO.coerceIn(0.5f, 0.999f)
+        val wn = sqrt(PagingMotionTokens.ELASTIC_SPRING_STIFFNESS)
+        return (ln(amplitude / threshold) / (z * wn)).coerceAtLeast(0f)
+    }
+
+    /** 闭式解采样的时间原点（秒）：`ValueAnimator.ofFloat(TIME_ORIGIN_SEC, settleSec)` 区间起点（T3c 红线：View 层不得写字面量）。 */
+    const val TIME_ORIGIN_SEC: Float = 0f
 }

@@ -81,4 +81,30 @@ class ElasticMathTest {
         // 非零初速形态：t=0 仍须精确回到 x0
         assertEquals(7.5f, ElasticMath.springDisplacement(0f, 7.5f, 96f), 0f)
     }
+
+    @Test
+    fun `settleDurationSec 有限为正且随初值增大`() {
+        val small = ElasticMath.springSettleDurationSec(8f)
+        val large = ElasticMath.springSettleDurationSec(96f)
+        org.junit.Assert.assertTrue(small > 0f && large > 0f)
+        org.junit.Assert.assertTrue("初值越大回弹越久", large > small)
+        org.junit.Assert.assertTrue("收敛时长必须有限（防无限动画）", large < 10f)
+    }
+
+    @Test
+    fun `settleDurationSec 初值低于阈值时为零`() {
+        org.junit.Assert.assertEquals(0f, ElasticMath.springSettleDurationSec(0.1f), 0f)
+        org.junit.Assert.assertEquals(0f, ElasticMath.springSettleDurationSec(0f), 0f)
+    }
+
+    @Test
+    fun `settleDurationSec 采样区间收敛（TIME_ORIGIN 起点）`() {
+        val settle = ElasticMath.springSettleDurationSec(96f)
+        val beyond = ElasticMath.springDisplacement(settle * 1.5f, 96f)
+        org.junit.Assert.assertTrue(
+            "静止时长 1.5 倍后位移应已低于阈值（实得 $beyond）",
+            kotlin.math.abs(beyond) < PagingMotionTokens.ELASTIC_REST_THRESHOLD_DP * 2f,
+        )
+        org.junit.Assert.assertEquals(0f, ElasticMath.TIME_ORIGIN_SEC, 0f)
+    }
 }

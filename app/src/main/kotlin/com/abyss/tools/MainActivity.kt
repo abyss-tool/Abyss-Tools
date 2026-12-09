@@ -12,10 +12,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.fragment.app.FragmentActivity
 import com.abyss.tools.core.common.Capability
+import com.abyss.tools.core.common.PagingShellMode
 import com.abyss.tools.core.common.RenderSafeMode
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
+import com.abyss.tools.core.common.pagingShellMode
 import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ShizukuPermissionGuide
 import com.abyss.tools.core.shell.ShizukuPermissionOutcome
@@ -23,6 +26,9 @@ import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.feature.onboarding.OnboardingScreen
 import com.abyss.tools.privilege.CapabilityGuideIntents
 import com.abyss.tools.ui.AbyssRoot
+import com.abyss.tools.ui.paging.PagingShellController
+import com.abyss.tools.ui.paging.PagingShellFlags
+import com.abyss.tools.ui.paging.PagingShellHost
 import com.abyss.tools.ui.rememberPrivilegeSnapshot
 import com.abyss.tools.ui.rememberShizukuStatus
 import java.io.File
@@ -186,26 +192,62 @@ class MainActivity : FragmentActivity() {
                         },
                     )
                 } else {
-                    AbyssRoot(
-                        shizukuStatus = shizukuStatus,
-                        onRequestShizukuPermission = requestShizukuPermission,
-                        onOpenShizuku = openShizuku,
-                        onReopenOnboarding = { onboardingDone = false },
-                        privilegeSnapshot = privilegeSnapshot,
-                        onOpenCapability = openCapability,
-                        // CORE-006 v2（v0.11.81 恢复接线）：断路器档位映射 ——
-                        // FROSTED = 全玻璃下线（glassEnabled=false 即采样源
-                        // backdrop=null，AbyssRoot 既有语义）；NO_LENS = 只停
-                        // AGSL lens（GPU 驱动最脆弱面，代价最小中间档）；
-                        // FULL = 全效果。单会话内的 runCatching 单项降级
-                        //（blur/lens/renderEffect 各自守卫）保持不变，跨会话
-                        // 断路器只做分级止血。
-                        glassEnabled = safemodeDecision.glassMode != RenderSafeMode.GlassMode.FROSTED,
-                        lensEnabled = safemodeDecision.glassMode == RenderSafeMode.GlassMode.FULL,
-                    )
+                    // N-UI-004 P2 · 双壳派发（P1 骨架消费接线）：pagingShellMode
+                    // 纯函数内核裁决（FR-002/§6.4/§6.5）。flag 默认 false ——
+                    // 编译期常量分支消除，旧壳逐字保留（FR-001）。派发层
+                    // detailDepth 恒 1：详情页深度由过渡壳内部 §6.4 矩阵裁决
+                    //（留壳 + 横滑禁用 + 底栏常显，O-7），MainActivity 不感知。
+                    val compactWidth = LocalConfiguration.current.screenWidthDp < 600
+                    when (
+                        pagingShellMode(
+                            flagEnabled = PagingShellFlags.PAGING_BRIDGE_V1,
+                            compactWidth = compactWidth,
+                            detailDepth = 1,
+                        )
+                    ) {
+                        PagingShellMode.VIEW_PAGING -> PagingShellHost(
+                            activity = this,
+                            savedState = savedInstanceState,
+                            shizukuStatus = shizukuStatus,
+                            onRequestShizukuPermission = requestShizukuPermission,
+                            onOpenShizuku = openShizuku,
+                            onReopenOnboarding = { onboardingDone = false },
+                            privilegeSnapshot = privilegeSnapshot,
+                            onOpenCapability = openCapability,
+                            glassEnabled = safemodeDecision.glassMode != RenderSafeMode.GlassMode.FROSTED,
+                            lensEnabled = safemodeDecision.glassMode == RenderSafeMode.GlassMode.FULL,
+                            renderSafemodeEngaged = safemodeDecision.engage,
+                        )
+
+                        PagingShellMode.COMPOSE_LEGACY -> AbyssRoot(
+                            shizukuStatus = shizukuStatus,
+                            onRequestShizukuPermission = requestShizukuPermission,
+                            onOpenShizuku = openShizuku,
+                            onReopenOnboarding = { onboardingDone = false },
+                            privilegeSnapshot = privilegeSnapshot,
+                            onOpenCapability = openCapability,
+                            // CORE-006 v2（v0.11.81 恢复接线）：断路器档位映射 ——
+                            // FROSTED = 全玻璃下线（glassEnabled=false 即采样源
+                            // backdrop=null，AbyssRoot 既有语义）；NO_LENS = 只停
+                            // AGSL lens（GPU 驱动最脆弱面，代价最小中间档）；
+                            // FULL = 全效果。单会话内的 runCatching 单项降级
+                            //（blur/lens/renderEffect 各自守卫）保持不变，跨会话
+                            // 断路器只做分级止血。
+                            glassEnabled = safemodeDecision.glassMode != RenderSafeMode.GlassMode.FROSTED,
+                            lensEnabled = safemodeDecision.glassMode == RenderSafeMode.GlassMode.FULL,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // N-UI-004 §6.2：过渡壳状态保存（paging:* 前缀：tabIndex + 四子栈
+        // token + 横滑总闸）。flag 关闭时壳永不挂载（active 恒 null），
+        // 零写入、旧壳行为逐字不变（FR-001 / ADR-018 §7 一级回滚）。
+        PagingShellController.active?.saveState(outState)
     }
 
     override fun onResume() {

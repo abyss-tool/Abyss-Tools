@@ -5,7 +5,7 @@
 的门禁落地：把 Android 官方 DCL 缓解措施（可信来源 / 完整性校验 / 内部存储）
 变成可验收的 CI 红线 —— 「先加载后补安全」从类型上不可能。
 
-五类坏写法（N-DCL-001 AC-005，全部 fail-closed）：
+五类坏写法（N-DCL-001 AC-005，全部 fail-closed）＋ 插件句柄边界（N-UI-004）：
   R1 构造点越权：DexClassLoader/PathClassLoader 构造只允许出现在
      core/plugin/**（宿主插件安装器归口；app / feature 一律拒绝）；
   R2 缺完整性校验：构造点所在文件必须同时出现摘要校验词
@@ -15,7 +15,11 @@
   R4 远程资产：构造点所在文件出现 http(s) URL 字面量以 .jar/.dex/.apk
      结尾（禁止从 URL 直接加载远程 dex —— Play 政策红线）；
   R5 缺内部存储断言：构造点所在文件必须出现 canonical / filesDir / dataDir
-     之一（路径穿越断言的最低证据）。
+     之一（路径穿越断言的最低证据）；
+  R6 插件句柄边界（N-UI-004 §5.4 / FR-023）：plugin-sdk/** 与 core/plugin/**
+     不得引用 androidx.viewpager2 / material.bottomnavigation /
+     androidx.fragment.app / com.abyss.tools.ui.paging —— 插件只经
+     PagerTabContract 内容工厂进壳，不得获得导航容器句柄。
 
 判定全部在**掩码文本**上做（字符串 / 注释置空但保留换行）—— KDoc 示例
 与文档字符串里的类名不算构造点；真实代码位出现构造即按上述规则裁决。
@@ -39,6 +43,17 @@ from pathlib import Path
 REPO_ROOT_DEFAULT = Path(__file__).resolve().parent.parent
 
 RE_CLASS_LOADER_CTOR = re.compile(r"\b(?:DexClassLoader|PathClassLoader)\s*\(")
+
+# R6 插件句柄边界（N-UI-004 §5.4 / FR-023）：插件契约与插件框架不得
+# 引用过渡壳 View 系导航句柄 —— 插件 UI 只经 PagerTabContract 内容工厂
+# 进壳（纯 Composable），不得持有 BNV / VP2 / Fragment / 桥接层类型。
+R6_PLUGIN_PREFIXES = ("plugin-sdk/", "core/plugin/")
+RE_PLUGIN_HANDLE = re.compile(
+    r"\bandroidx\.viewpager2\b"
+    r"|\bcom\.google\.android\.material\.bottomnavigation\b"
+    r"|\bandroidx\.fragment\.app\b"
+    r"|\bcom\.abyss\.tools\.ui\.paging\b"
+)
 
 # R2 完整性证据（同文件内出现即算 —— 大小写不敏感子串：verifySha256 /
 # assertCanonical 这类标识符同样是证据，不要求独立词）
@@ -196,7 +211,28 @@ def scan_dcl(root: Path) -> list[str]:
 
 
 def run_all(root: Path) -> list[str]:
-    return scan_dcl(root)
+    return scan_dcl(root) + scan_plugin_boundary(root)
+
+
+def scan_plugin_boundary(root: Path) -> list[str]:
+    """R6：插件侧 View 系导航句柄扫描（掩码判定，KDoc 示例不算）。"""
+    violations: list[str] = []
+    sources = sorted(root.rglob("*.kt")) + sorted(root.rglob("*.java"))
+    for src in sources:
+        rel = src.relative_to(root).as_posix()
+        if not rel.startswith(R6_PLUGIN_PREFIXES):
+            continue
+        if "/src/main/" not in f"/{rel}":
+            continue
+        stripped = strip_comments_and_strings(src.read_text(encoding="utf-8"))
+        for m in RE_PLUGIN_HANDLE.finditer(stripped):
+            where = f"{rel}:{line_no(stripped, m.start())}"
+            violations.append(
+                f"  · {where} 插件侧引用 View 系导航句柄 {m.group(0)!r}（R6）——"
+                "插件不得获得 ViewPager2 / BottomNavigationView / Fragment /"
+                "过渡壳类型（N-UI-004 FR-023，经 PagerTabContract 内容工厂进壳）"
+            )
+    return violations
 
 
 # ── 自测（五类坏写法各 1 例 + 合法写法放行）──────────────────────────────
@@ -293,10 +329,31 @@ def self_test() -> int:
             failures += 1
             print("  ✗ KDoc / 字符串示例应放行")
 
+        # R6：插件契约引用 View 系导航句柄（N-UI-004 FR-023）
+        write(
+            "plugin-sdk/plugin-api/src/main/java/demo/Leak.java",
+            "import androidx.viewpager2.widget.ViewPager2;\n"
+            "import com.abyss.tools.ui.paging.PagerTabContract;\n",
+        )
+        got = count()
+        if got != 2 or "R6" not in " ".join(run_all(root)):
+            failures += 1
+            print(f"  ✗ R6 插件句柄越界未拦截：实得 {got}")
+        (root / "plugin-sdk/plugin-api/src/main/java/demo/Leak.java").unlink()
+
+        # R6 合法写法：插件契约零 View 系引用（纯 Composable 工厂）
+        write(
+            "plugin-sdk/plugin-api/src/main/java/demo/Good.java",
+            "public interface Good { int index(); }\n",
+        )
+        if count() != 0:
+            failures += 1
+            print("  ✗ R6 合法插件契约应放行")
+
     if failures:
         print(f"[dcl-guard] ✗ 自测 {failures} 例未过", file=sys.stderr)
         return 1
-    print("[dcl-guard] ✓ 自测 7 例全部通过（五类坏写法均被拒，合法写法放行）")
+    print("[dcl-guard] ✓ 自测 9 例全部通过（五类坏写法 + R6 插件句柄边界均被拒，合法写法放行）")
     return 0
 
 
@@ -315,7 +372,7 @@ def main() -> int:
         for v in violations:
             print(v, file=sys.stderr)
         return 1
-    print("[dcl-guard] ✓ R1 归口 / R2 完整性 / R3 内部存储 / R4 远程资产 / R5 路径断言 全部通过")
+    print("[dcl-guard] ✓ R1 归口 / R2 完整性 / R3 内部存储 / R4 远程资产 / R5 路径断言 / R6 插件句柄边界 全部通过")
     return 0
 
 

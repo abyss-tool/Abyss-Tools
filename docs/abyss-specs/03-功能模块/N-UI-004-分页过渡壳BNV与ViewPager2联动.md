@@ -1,13 +1,13 @@
 # N-UI-004 · 分页过渡壳（BottomNavigationView + ViewPager2 联动）
 
 > 深渊工具 Abyss Tools · 软件规格说明书（架构过渡方案 · Spec 设计稿）  
-> 状态：**设计稿 · 待评审（未落库实现）** ｜ 优先级：**P1** ｜ 里程碑：**M2→M3** ｜ 承载形态：**主壳内置（`:app` / `:core:common` / `:core:designsystem`，零新增 Gradle 模块）** ｜ 基线：**v0.11.83 / versionCode 157（开发仓 `main` 快照，2026-12-09 pushed）** ｜ 编制日期：**2026-12-10**
+> 状态：**已实现 · 灰度关闭（P1~P4 落库，PAGING_BRIDGE_V1 默认 false）· 待真机回归** ｜ 优先级：**P1** ｜ 里程碑：**M2→M3** ｜ 承载形态：**主壳内置（`:app` / `:core:common` / `:core:designsystem`，零新增 Gradle 模块）** ｜ 基线：**v0.11.83 / versionCode 157（开发仓 `main` 快照，2026-12-09 pushed）** ｜ 编制日期：**2026-12-10**
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `N-UI-004` |
 | 所属域 | 03-功能模块（导航壳 · 架构过渡） |
-| 当前状态 | 设计稿 · 待评审（本文件为方案，不代表代码已实现） |
+| 当前状态 | 已实现 · 灰度关闭（P1 骨架 #211/#213 + 本 PR P2~P4 桥接层；flag 默认 false，旧壳逐字保留；P5 真机灰度待排期） |
 | 优先级 / 里程碑 | P1 / M2→M3 |
 | 组织与基线 | `github.com/abyss-tool` 组织 21 个公开仓库全量克隆研究；主仓 `Abyss-Tools/main` 1087 blobs；`AppInfo.VERSION_NAME = 0.11.83` / `VERSION_CODE = 157` |
 | 关联规格 | `ARC-004`（导航与返回栈）、`ADR-005`（自维护返回栈替代 navigation-compose）、`ADR-010`（v0.8.0 大内置化）、`ARC-005`（玻璃三层能力）、`ARC-006`（M3 / motionScheme）、`ARC-012`（Mono 零动效）、`ARC-013`（静态预模糊例外）、`FEAT-033`（液滴双样式）、`FEAT-034`（四 tab）、`N-UI-002`（M3 动效 token）、`N-UI-003`（首页与底栏交互改造，含 0.4 P0 裁决）、`N-CMP-003`（16KB 与 edge-to-edge）、`N-ENG-007`（大屏适配）、`N-EXP-004`（DeepLink）、`QA-007`（性能基线）、`QA-008`（追溯矩阵）、`CORE-002`（AppInfo 单一事实源）、`DC-020`（本套件新增动效 token 契约）、`ADR-018`（本套件新增决策记录） |
@@ -757,3 +757,4 @@ docs/abyss-specs/07-数据契约/DC-020-分页动效Token契约.md
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |
 | 0.1 | 2026-12-10 | 基于 `github.com/abyss-tool` 组织 21 仓库全量克隆 + 主仓 `main`（v0.11.83 / 157）源码逐行核对编制；新增过渡壳总体架构、BNV↔VP2 联动、Flat Paging、顶部 Elastic Overscroll、8 项冲突裁决、迁移灰度与退出判据、FR/AC 追溯；配套 `ADR-018` / `DC-020`。状态为设计稿，未落库实现。 |
+| 0.2 | 2026-12-10 | **P1~P4 落库**（flag 默认 false，FR-001 旧壳逐字保留）。P1 骨架由 #211（`DC-020` 契约：`PagingMotionTokens` / `ElasticMath` + 单测 + ui_token_lint T3c/T3d）与 #213（三坐标钉版 / `Theme.Abyss.Paging` / `FragmentActivity` 宿主 / `pagingShellMode` 判定内核 / `PagingShellFlags`）先行合入；本 PR 补 P2~P4：桥接层 `app/ui/paging` 12 件（PagerTabContract / NavLinkController 双向联动 syncing 卫语句 / AbyssPagerAdapter + ComposeTabFragment nestedScrollInterop / PagingTabContent 旧壳路由镜像 + 四子栈 `tab:{i}:` 命名空间 / FlatPageTransformer 恒定量锁死 token / ElasticOverScrollLayout NSP3 三代接口 / ElasticRefreshGate / AbyssEdgeEffectFactory 零反射 / BackdropBridge 纯状态采样桥 / BarInsetPolicy / PagingShellRoot 装配 + 全局背景 host + PagingShellHost 派发）；`GlassProfile` PAGING_BRIDGE 档（core:designsystem）；MainActivity 双壳派发消费 `pagingShellMode()` 内核 + `onSaveInstanceState`（`paging:*` 前缀）；`ElasticMath` 增量 `springSettleDurationSec` / `TIME_ORIGIN_SEC`（v1 只增不减）；门禁同步（landmarks 3 条 / dcl_guard R6 插件句柄边界）。**实施修正登记**：① ElasticRefreshGate 按互操作边界把「48dp 冻结交回」收敛为「可刷新页整体让位页面内 PullToRefreshBox」（语义不变：refreshable=true 刷新入口可见 / false 零网络，见 §8.4 与 ADR-018 0.2）；② FR-002「详情页回落旧壳」按 §6.4 权威矩阵落为「详情页留壳 + 横滑禁用 + 底栏常显」（O-7 过渡态行为差异，`pagingShellMode` 的 detailDepth 判定由壳内 §6.4 矩阵承担）。P5 真机灰度（帧率 AC-051~053 / 旋转恢复 AC-023 / RTL AC-016 / TalkBack AC-045）与 O-1 落点 A/B 待排期如实标注。 |
