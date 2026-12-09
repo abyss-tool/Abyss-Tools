@@ -85,7 +85,7 @@ class AppearanceSettingsTest {
     }
 
     @Test
-    fun `offset 越界拒绝（N-WP-005 平移域 -1..1）`() {
+    fun `offset 越界拒绝（N-WP-005 平移域边界）`() {
         assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.offsetOrThrow(-1.01f) }
         assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.offsetOrThrow(1.01f) }
         assertEquals(-1f, AppearanceSettings.offsetOrThrow(-1f), 0f)
