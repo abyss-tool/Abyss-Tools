@@ -35,6 +35,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.abyss.tools.core.common.RenderSafeMode
 import com.abyss.tools.core.common.diagnostics.DiagnosticExporter
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.designsystem.component.AbyssFloatingToolbar
@@ -44,6 +45,7 @@ import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
+import androidx.compose.material3.TextButton
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -188,6 +190,13 @@ fun DiagnosticsSectionPage() {
             }
 
             Spacer(Modifier.size(4.dp))
+
+            // CORE-006 FR-002（v0.11.81 恢复）：安全模式手动解除入口 ——
+            // 断路器降级保主壳可用，解除权归用户；重置全零，下次启动生效。
+            RenderSafeModeSection(
+                onFeedback = { message -> scope.launch { snackbar.showSnackbar(message) } },
+            )
+
             Text(
                 text = "导出仅写本地缓存，分享由你显式发起",
                 style = MaterialTheme.typography.labelSmall,
@@ -258,6 +267,56 @@ private fun DiagnosticsEventRow(event: DiagnosticsLog.Event, timeText: String) {
                     DiagnosticsLog.Level.ERROR -> ChipTone.ERROR
                 },
             )
+        },
+    )
+}
+
+/**
+ * CORE-006 FR-002（v0.11.81 恢复接线）· 渲染安全模式状态与手动解除。
+ *
+ * 跨会话闪退循环断路器的诊断页落点：当前档位人话化（FULL 全效果 /
+ * NO_LENS 已停折射 / FROSTED 安全模式降级中）+ 连崩计数如实展示 +
+ * 「重置」全零下次启动生效。读侧 fail-open（状态文件损坏 = 正常档），
+ * 写侧 reset 幂等 —— 本组件自身不得成为新崩溃源（与断路器同纪律）。
+ */
+@Composable
+private fun RenderSafeModeSection(onFeedback: (String) -> Unit) {
+    val context = LocalContext.current
+    var decision by remember {
+        mutableStateOf(
+            RenderSafeMode.currentDecision(File(context.filesDir, RenderSafeMode.FILE_NAME)),
+        )
+    }
+
+    ListItem(
+        overlineContent = { Text(text = "崩溃防护") },
+        headlineContent = { Text(text = "渲染安全模式", fontWeight = FontWeight.SemiBold) },
+        supportingContent = {
+            Text(
+                text = when (decision.glassMode) {
+                    RenderSafeMode.GlassMode.FULL ->
+                        "当前全效果渲染，未检测到闪退循环（连崩计数已自愈或为零）"
+                    RenderSafeMode.GlassMode.NO_LENS ->
+                        // keep-text: 断路器降级状态反馈（错误类）——用户必须知道为何被降级与如何自愈
+                        "检测到近期异常终止，本会话已停 AGSL 折射（lens）保稳定；" +
+                            "正常使用后自动恢复"
+                    RenderSafeMode.GlassMode.FROSTED ->
+                        // keep-text: 安全模式降级状态反馈（错误类）——用户必须知道为何被降级与如何恢复
+                        "检测到连续异常退出，已降级渲染保主壳可用；" +
+                            "正常使用一段时间可自动恢复，或立即重置"
+                },
+            )
+        },
+        trailingContent = {
+            TextButton(
+                onClick = {
+                    RenderSafeMode.reset(File(context.filesDir, RenderSafeMode.FILE_NAME))
+                    decision = RenderSafeMode.currentDecision(
+                        File(context.filesDir, RenderSafeMode.FILE_NAME),
+                    )
+                    onFeedback("已重置渲染安全模式，下次启动恢复全效果")
+                },
+            ) { Text("重置") }
         },
     )
 }

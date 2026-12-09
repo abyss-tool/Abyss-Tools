@@ -67,4 +67,5 @@ OEM RenderEffect / AGSL 差异导致渲染异常时进入安全模式，效果�
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-11-21 | 基于 abyss-tool 组织 19 仓库克隆研究创建；对齐 v0.9.5 基线。 |
+| 0.2 | 2026-12-09 | v0.11.81 恢复跨会话断路器接线：v0.9.6 曾以「单会话 runCatching 降级」为由切断 MainActivity 接线（`glassEnabled` 硬编码 true，onColdStart/markStable/markCleanExit 零调用方，本规格与 SPEC-INDEX 未同步 —— 窗口期 v0.9.6~v0.11.80 期间跨会话闪退循环无止血防线）。恢复内容：进程门闩区分冷启动/温重建；`Decision.glassMode` 三档映射（FROSTED→glassEnabled=false / NO_LENS→lensEnabled=false / FULL→全开）；engage 人话 Toast（FR-003 补齐）；诊断页「重置渲染安全模式」入口（FR-002 手动解除补齐，此前设置页入口随接线一起消失）。单会话内 runCatching 单项降级保持不变，两者互补。 |
 
