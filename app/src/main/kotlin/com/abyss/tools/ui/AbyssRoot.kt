@@ -1345,6 +1345,24 @@ fun AbyssRoot(
                 // 按 WindowAdaptiveInfo 自动在六型导航形态间切换（1.5.0 起
                 // shortNavigationBar* / wideNavigationRail* 官方裁决，不硬编码
                 // 单型）；详情页（stack > 1）沿用「导航隐藏」既有语义。
+                // ── N-UI-003 R05 状态接力（v0.11.82 P0 修正）────────────────
+                // runtime-saveable 1.13.1 的 SaveableStateProvider 带显式卫语句
+                // require(key !in registries) { "Key $key was used multiple times " }
+                // —— 同一键在**同一 holder 上并存**必抛 IllegalStateException：
+                // 旧实现（正式路由照常组合 + 预览层同键再包）真机首次拖动必崩。
+                // 因此拖动期正式路由必须退场，预览层成为唯一内容组合方——
+                // 单一谓词 dragActiveDs 双端共用，杜绝半帧并存窗口：
+                //  - 退场时 provider onDispose 把真实状态存回 holder
+                //    （savedStates[key] = performSave()）；
+                //  - 预览层进场即恢复（滚动位置 / rememberSaveable 经 holder
+                //    接力，不跳顶、不丢态）；
+                //  - 吸附收尾 isSettling=false 与 onSettle→selectTab 同一快照
+                //    落一笔：预览层退场 → 正式页进场恢复目标页状态，全程
+                //    任意键同屏至多一个 provider（互斥不变量，
+                //    SaveableStateHandoffTest 钉住）。
+                val dragActiveDs = barDragState?.takeIf {
+                    (it.dragging || it.settling) && backStack.showBottomBar && compactWidth
+                }
                 if (!compactWidth && backStack.showBottomBar) {
                     NavigationSuiteScaffold(
                         navigationSuiteItems = {
@@ -1378,24 +1396,23 @@ fun AbyssRoot(
                             navigationBarContainerColor = Color.Transparent,
                         ),
                     ) {
-                        screenHost()
+                        if (dragActiveDs == null) screenHost()
                     }
                 } else {
-                    screenHost()
+                    if (dragActiveDs == null) screenHost()
                 }
 
                 // ── N-UI-003 R05：拖动预览层（拖动全程页面连续跟随）──────────
                 // 仅顶层 tab + 窄屏（玻璃拖拽仅窄屏生效）；dragging / settling
                 // 为组合期读值（起止各翻转一次），连续索引只在预览层内部
                 // graphicsLayer（draw 阶段）消费 —— 拖动全程零全页重组。
-                barDragState?.let { ds ->
-                    if ((ds.dragging || ds.settling) && backStack.showBottomBar && compactWidth) {
-                        NavDragPreviewLayer(
-                            dragState = ds,
-                            composeScreen = composeScreen,
-                            stateHolder = stateHolder,
-                        )
-                    }
+                // 门控与正式路由互斥（同一 dragActiveDs 谓词）：拖动期预览层
+                // 是唯一内容组合方，同键绝不并存（见上方状态接力注释）。
+                dragActiveDs?.let { ds ->
+                    NavDragPreviewLayer(
+                        dragState = ds,
+                        composeScreen = composeScreen,
+                    )
                 }
             }
 
