@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -379,6 +380,7 @@ private val EditRowHeight = 52.dp
  *  - 门禁语义零改动：编辑的只是 id 清单，`GatedToolCard` 的锁标 /
  *    未授权点击裁决仍在网格渲染层。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuickToolsEditSheet(
     draft: List<String>,

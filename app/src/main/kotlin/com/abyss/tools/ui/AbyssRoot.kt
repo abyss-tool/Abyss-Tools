@@ -796,7 +796,7 @@ fun AbyssRoot(
                 // fade，全部 motionScheme fast 档，零自写 tween —— T3a 红线）。
                 val tabScaleSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
                 val tabSlideSpec = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
-                val tabDipPx = with(LocalDensity.current) { TabTransitionDip.toPx() }
+                val tabDipPx = with(LocalDensity.current) { TabTransitionDip.roundToPx() }
                 // N-UI-003 R05：屏幕组合闭包拆分 —— AnimatedContent（正式路由）
                 // 与拖动预览层（NavDragPreviewLayer）共用同一份 when(screen)
                 // 派发与 SaveableStateHolder（预览页与正式页同键共享滚动 /
