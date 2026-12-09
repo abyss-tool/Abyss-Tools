@@ -324,7 +324,10 @@ class DownloaderEngineTest {
         slowIO.delayMs = 0
         transport.gated = false
         assertTrue(engine.resume(snapshot.taskId))
-        val done = awaitSettled(engine, snapshot.taskId)
+        // resume 是异步 launch —— 快照里可能还留着旧 CANCELED 终态，先等
+        // seq 越过取消点（新 job 相位落地）再判终态（原用例同款护栏）
+        val resumed = awaitSeqBeyond(engine, snapshot.taskId, canceled.seq)
+        val done = awaitSettled(engine, resumed.taskId)
         assertEquals(DownloadPhase.COMPLETED, done.state)
         assertTrue(
             "续传产物字节与源一致",
