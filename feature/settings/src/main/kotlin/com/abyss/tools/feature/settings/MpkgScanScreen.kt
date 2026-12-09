@@ -297,6 +297,11 @@ fun MpkgScanScreen(
                     wallpaper.disable()
                     settings.bgUri = uri.toString()
                     if (!settings.bgEnabled) settings.bgEnabled = true
+                    // N-WP-004 · 壁纸展示语义：彩色 / 全清晰 / 轻蒙层
+                    //（灰度与磨砂一并关、蒙层落轻档 —— 用户可在设置页重调）。
+                    settings.bgGrayscale = false
+                    settings.blurEnabled = false
+                    settings.bgScrim = 0.2f
                     feedback("已设为应用内壁纸，返回主页即可看到")
                 },
                 onFailure = { feedback(it.message ?: "这张图片无法读取，请换一张") },
@@ -334,6 +339,11 @@ fun MpkgScanScreen(
                     wallpaper.disable()
                     settings.bgUri = uri.toString()
                     if (!settings.bgEnabled) settings.bgEnabled = true
+                    // N-WP-004 · 壁纸展示语义：彩色 / 全清晰 / 轻蒙层
+                    //（与直图入口同口径，设置页可重调）。
+                    settings.bgGrayscale = false
+                    settings.blurEnabled = false
+                    settings.bgScrim = 0.2f
                     feedback("已提取包内图片，设为应用内壁纸")
                 },
                 onFailure = { feedback(it.toHumanMessage()) },

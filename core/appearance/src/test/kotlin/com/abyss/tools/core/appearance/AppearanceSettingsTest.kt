@@ -13,10 +13,10 @@ import org.junit.Test
  */
 class AppearanceSettingsTest {
 
-    // ── 默认值：全关闭（D-4：所有新增项默认关闭）────────────────────
+    // ── 默认值（N-WP-004 壁纸展示语义：彩色 / 轻蒙层；磨砂关）────────
 
     @Test
-    fun `默认值全关闭且半径合法`() {
+    fun `默认值为彩色轻蒙层且半径合法`() {
         val s = AppearanceSettings()
         assertFalse(s.enabled)
         assertEquals(null, s.imageUri)
@@ -24,8 +24,8 @@ class AppearanceSettingsTest {
         assertEquals(BlurSpec.DEFAULT_RADIUS, s.blur.radius)
         assertEquals(BlurTarget.GLOBAL, s.blur.target)
         assertEquals(BlurQuality.BALANCED, s.blur.quality)
-        assertEquals(0.45f, s.scrim, 0f)
-        assertTrue(s.grayscale)
+        assertEquals(0.25f, s.scrim, 0f)
+        assertFalse(s.grayscale)
         assertEquals(1f, s.scale, 0f)
     }
 
@@ -65,9 +65,10 @@ class AppearanceSettingsTest {
     }
 
     @Test
-    fun `scale 越界拒绝`() {
+    fun `scale 越界拒绝（N-WP-004 扩域 0.8..3.0）`() {
         assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scaleOrThrow(0.7f) }
-        assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scaleOrThrow(1.5f) }
+        assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scaleOrThrow(3.1f) }
+        assertEquals(3f, AppearanceSettings.scaleOrThrow(3f), 0f)
         assertEquals(1.4f, AppearanceSettings.scaleOrThrow(1.4f), 0f)
     }
 

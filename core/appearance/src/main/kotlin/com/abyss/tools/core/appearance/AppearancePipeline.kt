@@ -46,8 +46,11 @@ object AppearancePipeline {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         decodeFile(file, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        // 未启用模糊时 sharp 层仍按 1/2 降采样保留细节（预模糊开启时按画质档）
-        val downscale = if (settings.blur.enabled) settings.blur.quality.downscale else 2
+        // 未启用磨砂时 sharp 层按**全分辨率**解码（N-WP-004 画质修复：
+        // 旧 1/2 降采样在全屏壁纸显示下颗粒感明显；位图内存预算 §5.8
+        // 按像素数自然封顶——采样循环已把解码宽压到 ≤ 屏宽）。启用磨砂
+        // 时沿用画质档（磨砂美学本就偏软，且预模糊像素数组走 §5.8 预算）。
+        val downscale = if (settings.blur.enabled) settings.blur.quality.downscale else 1
         val targetW = (screenW / downscale).coerceAtLeast(64)
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= targetW) sample *= 2

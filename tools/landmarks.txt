@@ -152,3 +152,7 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: transition.isRunning :: �
 # ── N-DL-001（多线程下载器）──────────────────────────────────────────
 feature/downloader/src/main/kotlin/com/abyss/tools/feature/downloader/engine/DownloaderEngine.kt :: class DownloaderEngine( :: 下载引擎内核（探测/块表/控制文件/调度/校验）
 feature/downloader/src/main/kotlin/com/abyss/tools/feature/downloader/DownloaderScreen.kt :: fun DownloaderScreen( :: 任务页入口（工具目录网络守护域）
+# ── N-WP-004 · 应用内壁纸画质色彩通透度与缩放增强（缺陷修复四轮）──────
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: translucentBackdropSurfaces( :: 背景平面激活容器半透明化（N-WP-004 §2.3）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: val backdropActive = :: 背景平面激活单点判定与嵌套色板（N-WP-004 §2.3）
+core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearancePipeline.kt :: val downscale = if (settings.blur.enabled) :: 静态层全分辨率解码（N-WP-004 §2.2 画质修复）

@@ -73,6 +73,7 @@ import com.abyss.tools.core.designsystem.glass.LocalPlaybackMode
 import com.abyss.tools.core.designsystem.glass.abyssBackdropSource
 import com.abyss.tools.core.designsystem.glass.rememberAbyssBackdrop
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
 import com.abyss.tools.core.appearance.AppearanceBackdrop
 import com.abyss.tools.core.appearance.LocalAppearanceSettings
 import com.abyss.tools.core.appearance.monoEnforced
@@ -452,6 +453,15 @@ fun AbyssRoot(
         mono = settings.monoTheme,
         dynamicBackgroundActive = resolvedBackground.active,
     )
+    // N-WP-004 · 外观背景最终快照（互斥裁决后）：供 LocalAppearanceSettings
+    // 注入与「背景平面激活」判定共用（容器色板半透明化的开关）。
+    val appearanceSnapshot = settings.appearanceSettings
+        .monoEnforced(settings.monoTheme)
+        .let {
+            if (resolvedBackground.active || wallpaperRendered) it.copy(enabled = false) else it
+        }
+    // 背景平面激活 = 静态壁纸 / 应用内壁纸 / 动态背景任一生效。
+    val backdropActive = appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active
     val gyroSource = remember { GyroInteractionSource(appContext) }
     val gyroEnabled = resolvedBackground.active &&
         backgroundSpec.interaction.enabled &&
@@ -556,21 +566,26 @@ fun AbyssRoot(
         // SettingsRepository）→ 渲染层；Mono 档在快照上强制灰度（ADR-013-C）。
         // N-BG-001 §3.3 互斥：动态背景生效时静态层强制关（双背景不叠加），
         // 静态偏好值不动 —— 动态关闭即原样恢复（回滚零成本）。
-        LocalAppearanceSettings provides settings.appearanceSettings
-            .monoEnforced(settings.monoTheme)
-            .let {
-                if (resolvedBackground.active || wallpaperRendered) {
-                    it.copy(enabled = false)
-                } else {
-                    it
-                }
-            },
+        LocalAppearanceSettings provides appearanceSnapshot,
         // N-BG-002 §3.2：背景派生玻璃档 / 采样策略 / 播放模式（单点 provide）。
         LocalBackgroundGlassProfile provides glassProfileEnum,
         LocalBackgroundGlassAdjustment provides glassAdjustment,
         LocalBackdropSourcePolicy provides resolvedBackground.samplePolicy,
         LocalPlaybackMode provides resolvedBackground.playback,
     ) {
+        // N-WP-004 · 背景平面激活（静态壁纸 / 应用内壁纸 / 动态背景任一）
+        // → 容器色板半透明化（壁纸从卡片下透出，「不透明的地方太多」修复）。
+        // 嵌套 MaterialTheme 显式透传 typography / shapes / motion（嵌套
+        // 不传即回落默认值，会静默丢失 M3E 排版）。无背景平面时色板原样。
+        MaterialTheme(
+            colorScheme = if (backdropActive) {
+                MaterialTheme.colorScheme.translucentBackdropSurfaces()
+            } else {
+                MaterialTheme.colorScheme
+            },
+            typography = MaterialTheme.typography,
+            shapes = MaterialTheme.shapes,
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1244,6 +1259,7 @@ fun AbyssRoot(
                         ),
                 )
             }
+        }
         }
     }
 }

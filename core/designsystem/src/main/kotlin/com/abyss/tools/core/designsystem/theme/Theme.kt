@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -295,3 +296,25 @@ fun AbyssTheme(
         )
     }
 }
+
+/**
+ * N-WP-004 · 背景平面激活时的容器半透明化（「不透明的地方太多」修复）。
+ *
+ * 只调整**容器填充**角色（surface 家族 / surfaceVariant / secondary·
+ * tertiaryContainer / surfaceContainer 五档），文字（on*）与主色 /
+ * 反色角色零改动 —— 半透明卡片叠在已蒙层壁纸（AppearanceBackdrop
+ * scrim / InAppWallpaperLayer scrim）之上仍满足对比度；无背景平面时
+ * 不调用（视觉零变化）。这是 U2③「内容容器必须透明」层级语义的
+ * 推广：容器从「不透明实底」降为「玻璃式半透」，壁纸从卡片下透出。
+ */
+fun ColorScheme.translucentBackdropSurfaces(alpha: Float = 0.78f): ColorScheme = copy(
+    surface = surface.copy(alpha = alpha),
+    surfaceVariant = surfaceVariant.copy(alpha = alpha),
+    surfaceContainer = surfaceContainer.copy(alpha = alpha),
+    surfaceContainerLow = surfaceContainerLow.copy(alpha = alpha),
+    surfaceContainerLowest = surfaceContainerLowest.copy(alpha = alpha),
+    surfaceContainerHigh = surfaceContainerHigh.copy(alpha = alpha),
+    surfaceContainerHighest = surfaceContainerHighest.copy(alpha = alpha),
+    secondaryContainer = secondaryContainer.copy(alpha = alpha),
+    tertiaryContainer = tertiaryContainer.copy(alpha = alpha),
+)
