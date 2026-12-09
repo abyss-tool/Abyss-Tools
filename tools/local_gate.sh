@@ -28,6 +28,10 @@
 #                                   完整性 / 静默吞错 / Composable 直调 Shizuku /
 #                                   无障碍滥用红线（dispatchGesture 等）
 #   [10/16] ui_token_lint.py     M3E 改版 §10：业务页硬编码 token 门禁
+#                                   （DC-020 起分页路径 /ui/paging/** 加扫
+#                                   T3c/T3d：ValueAnimator.ofFloat 字面量 /
+#                                   setDuration 硬编码时长；例外须带过期版本，
+#                                   过期行报错）
 #   [11/16] ui_state_matrix.py   M3E 改版 §10：四态控件四通道完备性门禁
 #   [12/16] ui_contrast_lint.py  ARC-013 §7.2：已适配功能域 Text 显式取色门禁
 #   [13/16] dcl_guard.py         N-DCL-001：DexClassLoader/PathClassLoader

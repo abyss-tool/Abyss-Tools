@@ -189,3 +189,6 @@ core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceRender
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceSettings.kt :: fun legacyScrimMigrates( :: 存量蒙层等值迁移判定（纯 JVM，N-WP-006 §2.1）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: init { :: 仓储一次性蒙层迁移落点（N-WP-006 §2.1 升级即全彩）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: val transitionOverlayAlpha by animateFloatAsState( :: 转场防叠影底色背景感知渐变（N-WP-006 §2.2 闪屏根治）
+# ── DC-020 · 分页动效 Token 契约（abyss-paging-motion-v1，2026-12-10）──
+core/common/src/main/kotlin/com/abyss/tools/core/common/PagingMotionTokens.kt :: object PagingMotionTokens :: 契约常量唯一数值来源（DC-020 §3，A/B/C 三组 24 字段 + validate fail-closed）
+core/common/src/main/kotlin/com/abyss/tools/core/common/ElasticMath.kt :: object ElasticMath :: 阻尼与弹簧闭式解（DC-020 §3，View 层不得另写插值）

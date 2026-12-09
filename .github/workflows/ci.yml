@@ -214,7 +214,10 @@ jobs:
       #            isAccessibilityTool=true，Play 政策红线防回潮）
       #      [10/16] ui_token_lint.py  M3E 改版 §10：业务页硬编码 token 门禁
       #            （Color(0x / RoundedCornerShape(数字 / tween( / spring(，
-      #            白名单 tools/ui_token_whitelist.txt fail-closed 登记）
+      #            白名单 tools/ui_token_whitelist.txt fail-closed 登记；
+      #            DC-020 起分页路径 /ui/paging/** 加扫 T3c/T3d ——
+      #            ValueAnimator.ofFloat 字面量 / setDuration 硬编码时长，
+      #            例外须带过期版本，过期行报错）
       #      [11/16] ui_state_matrix.py  M3E 改版 §10：四态控件四通道完备性
       #            门禁（EffectBadge 颜色/图标/形状/文案矩阵，D-2 红线）
       #      [12/16] ui_contrast_lint.py  ARC-013 §7.2 / N-UI-001 D-03：已适配
