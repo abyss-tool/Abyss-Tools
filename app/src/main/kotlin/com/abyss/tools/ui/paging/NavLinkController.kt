@@ -3,6 +3,7 @@ package com.abyss.tools.ui.paging
 import android.os.Bundle
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.navigation.NavigationBarView
 
 /**
  * N-UI-004 §5.1 / §6.1 · BNV ↔ VP2 双向联动控制器：
@@ -52,8 +53,10 @@ class NavLinkController(
         }
     }
 
+    // 监听器接口定义在 NavigationBarView（BNV 的父类）—— Kotlin 不经
+    // 父类型解析嵌套分类器，须显式引 NavigationBarView.OnItemSelectedListener。
     private val itemSelectedListener =
-        BottomNavigationView.OnItemSelectedListener { item ->
+        NavigationBarView.OnItemSelectedListener { item ->
             val index = PagerTabs.indexOfMenuId(item.itemId)
             // FR-003：非法 menuId fail-closed —— 不切页，但监听器必须返回
             // true（返回 false 会吞掉选中态，§6.1）。

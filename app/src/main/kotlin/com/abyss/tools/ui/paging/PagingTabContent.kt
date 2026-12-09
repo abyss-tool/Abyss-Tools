@@ -29,6 +29,7 @@ import com.abyss.tools.ui.AbyssScreenContent
 import com.abyss.tools.ui.ScreenHost
 import com.abyss.tools.ui.rememberPrivilegeSnapshot
 import com.abyss.tools.ui.rememberShizukuStatus
+import com.abyss.tools.ui.stateKey
 
 /**
  * N-UI-004 P2 · 过渡壳 tab 内容：会话引导门 + 四 tab 子栈渲染 + 共享路由
