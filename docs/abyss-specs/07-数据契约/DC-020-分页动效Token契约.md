@@ -12,7 +12,6 @@
 | 优先级 / 里程碑 | P1 / M2 |
 | 关联规格 | `ARC-006`（motionScheme / ui_token_lint）、`ARC-008`（纯 JVM 边界）、`ARC-012`（Mono 零动效）、`N-UI-002`、`N-UI-003`、`N-UI-004`、`ADR-018`、`QA-008` |
 | 标签 | 动效 token · 单一事实源 · 阻尼函数 · 弹簧回弹 · fail-closed |
-| 建议落盘路径 | `docs/abyss-specs/07-数据契约/DC-020-分页动效Token契约.md` |
 
 ---
 
