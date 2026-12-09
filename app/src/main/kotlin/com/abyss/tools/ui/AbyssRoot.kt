@@ -9,7 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -721,13 +721,41 @@ fun AbyssRoot(
                     // 应用内壁纸 / 动态背景 —— 从页面下透出），静止态页面
                     // 透明；转场进行中铺一层底色，避免双页内容短暂叠影
                     // （转场即整页滑入/淡切，语义仍是「换页」而非「透页」）。
+                    //
+                    // N-WP-006 · 防叠影底色背景感知化（用户反馈「页面切换
+                    // 闪屏 + 壁纸在那一瞬间加载不出来」的转场侧根因）：旧
+                    // 实现在转场期间铺 **1.0 不透明**底色并硬切 —— 背景平面
+                    // 全程被盖，壁纸瞬时消失、转场结束又闪回。修复：背景
+                    // 平面激活（backdropActive）时底色降为 0.55 半透明并按
+                    // screenFadeSpec（defaultEffectsSpec，M3E 动效归口）渐入
+                    // 渐出（双页内容仍被同罩一层、叠影同样被压；壁纸全程
+                    // 可见，最深只被 55% 罩一个转场周期）；无背景平面时
+                    // 保持 1.0 原语义（对比度绝对优先）。静止态 alpha=0
+                    // 不挂 background 层，零常态 overdraw。无障碍直切
+                    // （reducedMotion，Enter/Exit None）isRunning 瞬时翻转，
+                    // alpha 恒 0 —— 不引入新闪屏。
                     val transitionRunning = this.transition.isRunning
+                    // 复用 screenFadeSpec（defaultEffectsSpec，M3E 动效
+                    // 归口 —— 自写 tween 属 ui-token-lint T3a 红线）
+                    val transitionOverlayAlpha by animateFloatAsState(
+                        targetValue = when {
+                            !transitionRunning -> 0f
+                            backdropActive -> 0.55f
+                            else -> 1f
+                        },
+                        animationSpec = screenFadeSpec,
+                        label = "screen-transition-overlay",
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
-                                if (transitionRunning) {
-                                    Modifier.background(MaterialTheme.colorScheme.background)
+                                if (transitionOverlayAlpha > 0.005f) {
+                                    Modifier.background(
+                                        MaterialTheme.colorScheme.background.copy(
+                                            alpha = transitionOverlayAlpha,
+                                        )
+                                    )
                                 } else {
                                     Modifier
                                 },

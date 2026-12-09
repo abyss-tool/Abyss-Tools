@@ -104,4 +104,27 @@ class AppearanceSettingsTest {
         val g = AppearanceSettings(grayscale = true)
         assertTrue(g.monoEnforced(mono = true).grayscale)
     }
+
+    // ── N-WP-006 · 存量蒙层迁移判定（等值迁移：程序足迹归零，用户偏好保留）──
+
+    @Test
+    fun `三个历史程序足迹值均触发迁移`() {
+        assertTrue(legacyScrimMigrates(0.45f)) // ARC-013 初代默认（#155）
+        assertTrue(legacyScrimMigrates(0.25f)) // N-WP-004 读取默认（2c9ad89）
+        assertTrue(legacyScrimMigrates(0.2f)) // N-WP-004 入口落值（2c9ad89）
+    }
+
+    @Test
+    fun `用户主动调整值与新默认不迁移 —— 偏好不被程序覆盖`() {
+        // 新默认 / 新入口落值（N-WP-005 已落，不是迁移对象）
+        assertFalse(legacyScrimMigrates(0.1f))
+        assertFalse(legacyScrimMigrates(0f))
+        // 用户拖动滑杆可落的任意档（非历史程序足迹）
+        assertFalse(legacyScrimMigrates(0.15f))
+        assertFalse(legacyScrimMigrates(0.3f))
+        assertFalse(legacyScrimMigrates(0.5f))
+        assertFalse(legacyScrimMigrates(0.75f))
+        // 键缺失哨兵（仓储迁移用 NaN 表示「无存量值」）
+        assertFalse(legacyScrimMigrates(Float.NaN))
+    }
 }

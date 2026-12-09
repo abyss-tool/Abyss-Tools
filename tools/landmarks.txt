@@ -167,3 +167,9 @@ feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: fun search( :: 搜索内核单一入口（纯 JVM 可单测，N-SRCH-001 §2.1）
 feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt :: ToolSearchField( :: 功能页搜索框接线（N-SRCH-001 §2.2）
 feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt :: "search-${results[index].id}" :: 搜索结果视图 key（扁平结果复用 GatedToolCard，N-SRCH-001 §2.2）
+# ── N-WP-006 · 壁纸观感对齐桌面级全彩与转场闪屏根治（缺陷修复六轮）────
+core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceRenderCache.kt :: fun renderCacheKey( :: 渲染缓存键参数指纹（纯 JVM 可单测，N-WP-006 §2.3）
+core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceRenderCache.kt :: object AppearanceRenderCache :: 渲染产物进程级单 entry 缓存（N-WP-006 §2.3 重建首帧即恢复）
+core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceSettings.kt :: fun legacyScrimMigrates( :: 存量蒙层等值迁移判定（纯 JVM，N-WP-006 §2.1）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: init { :: 仓储一次性蒙层迁移落点（N-WP-006 §2.1 升级即全彩）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: val transitionOverlayAlpha by animateFloatAsState( :: 转场防叠影底色背景感知渐变（N-WP-006 §2.2 闪屏根治）

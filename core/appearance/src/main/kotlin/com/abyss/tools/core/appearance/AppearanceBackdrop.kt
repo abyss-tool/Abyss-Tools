@@ -48,9 +48,19 @@ val LocalAppearanceSettings = compositionLocalOf { AppearanceSettings() }
  * BOTTOM_BAR 底部渐隐 / GLOBAL 全屏；CARDS v1 视同 GLOBAL，见 ARC-013
  * §5.5）→ scrim 遮罩（按主题明度自动黑 / 白，保证 §4.2 对比度指标）。
  *
- * 性能与降级（§5.8 / ADR-013-D）：解码 + 模糊全部走 Dispatchers.IO 的
- * 静态预模糊（去抖 120ms，滑杆停止才重算），冷启动延后到首帧之后
+ * 性能与降级（§5.8 / ADR-013-D / **N-WP-006 渲染缓存**）：解码 + 模糊
+ * 全部走 Dispatchers.IO 的静态预模糊；冷启动延后到首帧之后
  * （LaunchedEffect 组合完成后才跑）；任何失败回落纯色（fail-closed）。
+ *
+ * N-WP-006 两处冷路径提速（用户反馈「壁纸在那一瞬间加载不出来」的
+ * 渲染侧根因）：
+ *  - **进程级缓存**：成功产物存 [AppearanceRenderCache]（键 =
+ *    [renderCacheKey] 参数指纹），Activity 重建 / 回前台 / 页面导航后
+ *    组合期同步命中，首帧即上屏（旧实现只存组合期 remember，重建后
+ *    零状态、重走全量解码空窗）；
+ *  - **去抖收敛**：120ms 只对「参数变化且旧结果还在屏上」的路径生效
+ *    （滑杆连发合并重算），首渲染（result == null 且缓存 miss）直行
+ *    —— 冷启动少 120ms 空窗。
  */
 @Composable
 fun AppearanceBackdrop(modifier: Modifier = Modifier) {
@@ -61,31 +71,41 @@ fun AppearanceBackdrop(modifier: Modifier = Modifier) {
     val screenW = with(density) { configuration.screenWidthDp.dp.toPx() }.roundToInt()
     val screenH = with(density) { configuration.screenHeightDp.dp.toPx() }.roundToInt()
 
-    var result by remember { mutableStateOf<AppearancePipeline.RenderResult?>(null) }
+    // N-WP-006 · 缓存键 = 需要重解码 / 模糊的参数指纹（旧八键的等价
+    // 收敛，绘制期参数不入键，见 [renderCacheKey]）。remember 初值
+    // 同步读进程缓存 —— Activity 重建后组合期首帧即恢复壁纸。
+    val cacheKey = remember(settings, screenW, screenH) {
+        renderCacheKey(settings, screenW, screenH)
+    }
+    var result by remember(cacheKey) {
+        mutableStateOf(AppearanceRenderCache.peek(cacheKey))
+    }
 
-    // 重算键 = 需要重新解码 / 模糊的参数；scrim / scale / target 是绘制期参数，
-    // 即时重组不触发 IO。去抖 120ms（滑杆 onValueChangeFinished 后的二次保险）。
-    LaunchedEffect(
-        settings.enabled,
-        settings.imageUri,
-        settings.grayscale,
-        settings.blur.enabled,
-        settings.blur.radius,
-        settings.blur.quality,
-        screenW,
-        screenH,
-    ) {
+    // 重算键 = cacheKey + enabled（enabled 单列：入键不入指纹 —— 关闭态
+    // 换图再开启时组合位未动、必须重跑 effect；指纹不含 enabled 则缓存
+    // 与「关→开走渲染层闸」两不误）。命中缓存同帧返回零 IO；首渲染
+    // 直行（无连续变化源，去抖只会拖慢首帧）。
+    LaunchedEffect(cacheKey, settings.enabled) {
         if (!settings.enabled || settings.imageUri == null) {
             result = null
             return@LaunchedEffect
         }
-        delay(120)
+        val cached = AppearanceRenderCache.peek(cacheKey)
+        if (cached != null) {
+            result = cached
+            return@LaunchedEffect
+        }
+        // 去抖 120ms 只在「参数变化、旧结果还在屏」时生效（滑杆
+        // onValueChangeFinished 后的二次保险）；首渲染直行。
+        if (result != null) delay(120)
         val rendered = withContext(Dispatchers.IO) {
             // fail-closed：解码 / 非图片 / 超大图 / 授权撤销 → null → 回落纯色
             runCatching {
                 AppearancePipeline.render(context, settings, screenW, screenH)
             }.getOrNull()
         }
+        // 成功才入缓存（失败不缓存，下次组合重试 —— ADR-007 fail-closed）
+        if (rendered != null) AppearanceRenderCache.store(cacheKey, rendered)
         result = rendered
     }
 
