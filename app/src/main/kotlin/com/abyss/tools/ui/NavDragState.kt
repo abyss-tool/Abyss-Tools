@@ -3,7 +3,6 @@ package com.abyss.tools.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import com.abyss.tools.core.designsystem.glass.NavDragState
@@ -15,9 +14,14 @@ import com.abyss.tools.core.designsystem.glass.NavDragState
  *
  * 组合策略（性能纪律，§13 风险缓解的落地）：
  *  - 仅组合 [NavDragState.lowerIndex] / [NavDragState.upperIndex] 两个
- *    顶层 Screen（跨 0.5 边界才翻转的组合期读值），复用既有
- *    [SaveableStateHolder] 与 screenHost 组合闭包 —— 状态（滚动位置 /
- *    rememberSaveable）与正式页面同键共享；
+ *    顶层 Screen（跨 0.5 边界才翻转的组合期读值）；
+ *  - R05 热修（v0.11.82 崩溃根治）：页面内容经 [composeTab] 以
+ *    MovableContent **整体移动**进预览层 —— 本层不再自建
+ *    SaveableStateProvider（旧实现与正式路由槽同键双注册，
+ *    `IllegalArgumentException: Key dashboard was used multiple times`
+ *    拖动一起手必崩）。同一 MovableContent 至多一处组合，Provider 键
+ *    随实例移动，结构上杜绝双注册；状态（滚动位置 / rememberSaveable）
+ *    全程零销毁零重建，比「同键共享 holder」更强 —— 不依赖存取往返时序；
  *  - 拖动期间**不改** [AbyssBackStack]、不 push / pop —— 路由提交发生在
  *    吸附动画收尾（`endDrag` 的 onSettle → `selectTab`，lastAction = TAB）；
  *  - alpha / translationX 只在 `graphicsLayer`（draw 阶段）读
@@ -30,8 +34,7 @@ import com.abyss.tools.core.designsystem.glass.NavDragState
 @Composable
 internal fun NavDragPreviewLayer(
     dragState: NavDragState,
-    composeScreen: @Composable (Screen) -> Unit,
-    stateHolder: SaveableStateHolder,
+    composeTab: @Composable (Screen) -> Unit,
 ) {
     val lower = tabScreenFor(dragState.lowerIndex)
     val upper = tabScreenFor(dragState.upperIndex)
@@ -48,9 +51,7 @@ internal fun NavDragPreviewLayer(
                         translationX = -frac * size.width / 8f
                     },
             ) {
-                stateHolder.SaveableStateProvider(key = screen.stateKey()) {
-                    composeScreen(screen)
-                }
+                composeTab(screen)
             }
         }
         if (upper != lower) {
@@ -65,9 +66,7 @@ internal fun NavDragPreviewLayer(
                             translationX = (1f - frac) * size.width / 8f
                         },
                 ) {
-                    stateHolder.SaveableStateProvider(key = screen.stateKey()) {
-                        composeScreen(screen)
-                    }
+                    composeTab(screen)
                 }
             }
         }

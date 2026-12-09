@@ -33,9 +33,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MovableContent
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -188,8 +191,9 @@ sealed interface Screen {
  * 屏幕的 SaveableStateProvider 键（v0.8.5 滚动位置保持）：与序列化 token
  * 同源 —— 每个屏幕实例一个稳定键，推入详情页再返回时列表滚动位置 /
  * 入场动画已播标记等 rememberSaveable 状态全部原位恢复（不再跳回顶部）。
- * N-UI-003 R05：internal —— 拖动预览层（NavDragState.kt）与正式路由同键
- * 共享 SaveableStateHolder，预览组合与正式页状态互通。
+ * N-UI-003 R05：internal —— 拖动预览层（NavDragState.kt）与正式路由经
+ * MovableContent 同实例派发（R05 热修），预览组合与正式页状态互通且
+ * 同键不双注册。
  */
 internal fun Screen.stateKey(): String = when (this) {
     Screen.Dashboard -> "dashboard"
@@ -604,6 +608,19 @@ fun AbyssRoot(
     // NavDragState：组合期读整型态、draw 阶段读连续索引。
     var barDragState by remember { mutableStateOf<NavDragState?>(null) }
 
+    // N-UI-003 R05 热修配套：拖动吸附收尾提交路由的直切（None 过渡）锁存。
+    // 判定窗口：endDrag 协程里 `_isSettling.value = false` 与 onSettle →
+    // selectTab 在同一同步段，而 NavDragState 镜像经 snapshotFlow 收集、
+    // 由 handler.post 的下一帧 apply 才翻 false —— 提交回调此刻镜像仍处
+    // settling 窗口；点按路径则镜像恒 false。锁存只在本次 target 变更的
+    // transitionSpec 里消费（拖动预览层已演完整场交叉淡化，重播 TAB 过渡
+    // 会闪回旧页 + 重复淡入），随后由 LaunchedEffect 复位，后续点按切 tab
+    // 恢复 R04 过渡。
+    var dragCommitInstant by remember { mutableStateOf(false) }
+    LaunchedEffect(backStack.current) {
+        if (dragCommitInstant) dragCommitInstant = false
+    }
+
     // U2 收口③（M3E 改版 §5 导航壳行）：窗口宽度分级断点（600dp，
     // material3 窗口尺寸分级同源）—— 窄屏保留玻璃底栏布局（方案裁决：
     // 手机不换壳，玻璃只做装饰层）；中等/展开宽度走 NavigationSuite
@@ -799,9 +816,11 @@ fun AbyssRoot(
                 val tabDipPx = with(LocalDensity.current) { TabTransitionDip.roundToPx() }
                 // N-UI-003 R05：屏幕组合闭包拆分 —— AnimatedContent（正式路由）
                 // 与拖动预览层（NavDragPreviewLayer）共用同一份 when(screen)
-                // 派发与 SaveableStateHolder（预览页与正式页同键共享滚动 /
-                // rememberSaveable 状态）；拖动期间不改 backStack、不 push/pop，
-                // 路由提交发生在吸附动画收尾（endDrag onSettle → selectTab）。
+                // 派发与 SaveableStateHolder；R05 热修后顶层 tab 经
+                // tabMovables 同实例派发（预览页与正式页状态互通，且同键
+                // 不再双注册 —— 详见 tabMovables 落点注释）；拖动期间不改
+                // backStack、不 push/pop，路由提交发生在吸附动画收尾
+                // （endDrag onSettle → selectTab）。
                 val composeScreen: @Composable (Screen) -> Unit = { screen ->
                     stateHolder.SaveableStateProvider(key = screen.stateKey()) {
                         when (screen) {
@@ -1259,15 +1278,34 @@ fun AbyssRoot(
                         }
                     }
                 }
+                // ── N-UI-003 R05 热修（v0.11.82 崩溃根治）──────────────────
+                // 崩溃（真机崩溃报告 20261210-012613）：拖动一起手即
+                // `IllegalArgumentException: Key dashboard was used multiple
+                // times` —— 预览层自建 SaveableStateProvider 与正式路由槽
+                // （AnimatedContent 当前内容）同时组合同一 Screen，同键
+                // 双注册必崩。
+                // 根治：四个顶层 tab 内容各自包成 MovableContent —— 正式槽
+                // 与预览层调用同一实例，内容在两处之间**整体移动**（拖动
+                // 会话内正式槽让位，见下方内容 lambda 的 dragSessionActive），
+                // Provider 键随实例移动，结构上不可能双注册；拖动起止都是
+                // 同帧移动，滚动 / rememberSaveable 状态零销毁零重建。
+                val tabMovables = rememberTabMovableContents(
+                    tabs = listOf(Screen.Dashboard, Screen.NavHub, Screen.PluginHub, Screen.Settings),
+                    composeScreen = composeScreen,
+                )
                 // U2 收口③（M3E 改版 §5 导航壳行）+ N-UI-003 R04/R05：内容槽
                 // 提取为 lambda，供窄屏直排与 NavigationSuiteScaffold 两分支
                 // 共用 —— AnimatedContent / 返回栈 / SaveableStateHolder 语义
-                // 零改动；内部组合统一走 composeScreen（预览层同源）。
+                // 零改动；内部组合统一走 composeScreen（顶层 tab 经
+                // tabMovables 同实例派发，预览层同源）。
                 val screenHost: @Composable () -> Unit = {
                     AnimatedContent(
                         targetState = backStack.current,
                         transitionSpec = {
-                            if (reducedMotion) {
+                            if (reducedMotion || dragCommitInstant) {
+                                // R05 热修：拖动提交直切 —— 预览层已演完
+                                // 整场交叉淡化（吸附收敛到目标页），重播 TAB
+                                // 过渡会闪回旧页（outgoing alpha≈1 起步）。
                                 EnterTransition.None togetherWith ExitTransition.None
                             } else {
                                 when (backStack.lastAction) {
@@ -1334,7 +1372,20 @@ fun AbyssRoot(
                                     },
                                 ),
                         ) {
-                            composeScreen(screen)
+                            // N-UI-003 R05 热修：拖动会话期间正式槽让位 ——
+                            // 同一 MovableContent 只在一处组合（预览层已接管
+                            // 当前页与相邻页）；松手吸附收尾（dragging /
+                            // settling 双 false）本槽重新调用 movable 取回
+                            // 内容：同帧移动，状态零往返（含取消回原档 /
+                            // 落点即当前档两种收尾 —— 后者 AnimatedContent
+                            // target 不变，正是靠这里的读值驱动取回）。
+                            val dragSessionActive = barDragState?.let { ds ->
+                                (ds.dragging || ds.settling) &&
+                                    backStack.showBottomBar && compactWidth
+                            } == true
+                            if (!dragSessionActive) {
+                                tabMovables[screen]?.invoke(screen) ?: composeScreen(screen)
+                            }
                         }
                     }
                 }
@@ -1392,8 +1443,10 @@ fun AbyssRoot(
                     if ((ds.dragging || ds.settling) && backStack.showBottomBar && compactWidth) {
                         NavDragPreviewLayer(
                             dragState = ds,
-                            composeScreen = composeScreen,
-                            stateHolder = stateHolder,
+                            // R05 热修：经 movable 与正式槽同实例派发 ——
+                            // 内容整体移动进预览层（键不双注册，本层零自建
+                            // SaveableStateProvider）。
+                            composeTab = { screen -> tabMovables[screen]?.invoke(screen) },
                         )
                     }
                 }
@@ -1409,7 +1462,13 @@ fun AbyssRoot(
                     backdrop = backdrop,
                     items = bottomItems,
                     selectedIndex = backStack.tabIndex,
-                    onSelect = { backStack.selectTab(it) },
+                    onSelect = { index ->
+                        // R05 热修配套：判定本次提交是否来自拖动吸附收尾
+                        //（镜像滞后窗口，见 dragCommitInstant 声明处）——
+                        // 是则锁存直切，否则点按路径走 R04 TAB 过渡。
+                        dragCommitInstant = barDragState?.let { it.dragging || it.settling } == true
+                        backStack.selectTab(index)
+                    },
                     // FEAT-033：滑动指示器双样式（FROSTED 默认 / CLEAR 清透玻璃）；
                     // 档位只换 droplet 绘制参数，不进 motion 的 remember key。
                     indicatorStyle = settings.navIndicatorStyle,
@@ -1437,4 +1496,34 @@ private fun ShizukuStatus.toShizukuUi(): ShizukuUi = when (val s = this) {
     ShizukuStatus.NotRunning -> ShizukuUi.NotRunning
     is ShizukuStatus.Running ->
         if (s.authorized) ShizukuUi.Authorized else ShizukuUi.RunningUnauthorized
+}
+
+/**
+ * N-UI-003 R05 热修：四个顶层 tab 内容各自包成 [MovableContent]。
+ *
+ * 背景（v0.11.82 崩溃）：拖动预览层与正式路由槽（AnimatedContent 当前
+ * 内容）同时组合同一 Screen，`SaveableStateHolder` 同键双注册 →
+ * `IllegalArgumentException: Key dashboard was used multiple times`
+ * （拖动一起手必崩；预览层旧实现还叠加了自建 Provider 包 composeScreen
+ * 内 Provider 的嵌套双注册）。
+ *
+ * 方案：正式槽与预览层（NavDragPreviewLayer）调用同一 movable 实例 ——
+ * Compose 语义保证同一 MovableContent 至多一处组合（后来者整体移动接管，
+ * 原位置留空），SaveableStateProvider 键随实例移动，结构上杜绝双注册；
+ * 拖动起止是同帧移动，滚动 / rememberSaveable 状态零销毁零重建（比
+ * 「同键共享 holder」的原设计更强 —— 规避 SaveableStateHolder 同帧
+ * 存取时序，滚动不跳顶）。
+ *
+ * [rememberUpdatedState] 桥接：movable 内容闭包恒读最新 [composeScreen]
+ * （不捕获陈旧 lambda 实例，快捷工具等捕获参数变更即时生效）。
+ */
+@Composable
+private fun rememberTabMovableContents(
+    tabs: List<Screen>,
+    composeScreen: @Composable (Screen) -> Unit,
+): Map<Screen, MovableContent<Screen>> {
+    val latest by rememberUpdatedState(composeScreen)
+    return tabs.associateWith { screen ->
+        remember(screen) { movableContentOf<Screen> { tab -> latest(tab) } }
+    }
 }
