@@ -11,6 +11,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -360,6 +361,14 @@ class DownloaderEngine(
         handle.job = scope.launch {
             runCatching { taskMain(handle) }
                 .onFailure { e ->
+                    // 取消不是失败（结构化并发纪律）：resume 的 startJob 会先
+                    // cancel 仍在收尾（终态持久化 / IO 挂起点）的旧 job —— 旧
+                    // job 的 CancellationException 若被这里吞成 failTask(FAILED)，
+                    // 会毒化刚被 resume 重新拉起新 job 的任务（worker 见
+                    // error != null 即退出 → 续传任务莫名 FAILED，main CI
+                    // #48252892785 实证 flaky：取消后继续偶发失败）。取消
+                    // 原样上抛，不冒充任务失败。
+                    if (e is CancellationException) throw e
                     // 兜底：任何未分类异常 → 任务失败（人话），绝不静默吞掉
                     failTask(handle, humanError(e))
                 }
@@ -401,16 +410,24 @@ class DownloaderEngine(
             handle.cancelRequested -> {
                 handle.table.releaseAllInflight()
                 handle.error = null
+                // 终态持久化先于相位发布（N-DL-001 §0.3，与 COMPLETED 同纪律）：
+                // 快照可见 CANCELED 时控制文件必已落盘；旧 job 在相位发布后
+                // 只剩非挂起收尾 —— resume 的 startJob cancel 旧 job 不会再
+                // 打断终态持久化（取消异常毒化新任务的竞态窗口收口）。
+                persistControl(handle)
                 setPhase(handle, DownloadPhase.CANCELED)
             }
             handle.pauseRequested -> {
                 handle.table.releaseAllInflight()
+                persistControl(handle)
                 setPhase(handle, DownloadPhase.PAUSED)
             }
-            handle.error != null -> setPhase(handle, DownloadPhase.FAILED)
-            else -> verifyCompletion(handle)
+            handle.error != null -> {
+                persistControl(handle)
+                setPhase(handle, DownloadPhase.FAILED)
+            }
+            else -> verifyCompletion(handle) // 终态持久化已在内部先于 COMPLETED 发布
         }
-        persistControl(handle)
         signalChange()
     }
 
