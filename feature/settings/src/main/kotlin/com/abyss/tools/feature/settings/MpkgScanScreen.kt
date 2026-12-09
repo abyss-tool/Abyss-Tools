@@ -65,6 +65,7 @@ import com.abyss.tools.core.common.background.ScanRequest
 import com.abyss.tools.core.common.background.ScanResult
 import com.abyss.tools.core.common.background.toHumanMessage
 import com.abyss.tools.core.appearance.AppearanceImageCache
+import com.abyss.tools.core.appearance.WallpaperFit
 import com.abyss.tools.feature.background.BackgroundRepository
 import com.abyss.tools.feature.background.MpkgPreviewSource
 import com.abyss.tools.feature.background.MpkgScanStore
@@ -297,12 +298,15 @@ fun MpkgScanScreen(
                     wallpaper.disable()
                     settings.bgUri = uri.toString()
                     if (!settings.bgEnabled) settings.bgEnabled = true
-                    // N-WP-004 · 壁纸展示语义：彩色 / 全清晰 / 轻蒙层
-                    //（灰度与磨砂一并关、蒙层落轻档 —— 用户可在设置页重调）。
+                    // N-WP-005 · 壁纸展示语义（四入口统一口径）：彩色 ·
+                    // 全清晰 · 零蒙层，填充 / 位置回默认（设置可重调）。
                     settings.bgGrayscale = false
                     settings.blurEnabled = false
-                    settings.bgScrim = 0.2f
-                    feedback("已设为应用内壁纸，返回主页即可看到")
+                    settings.bgScrim = 0f
+                    settings.bgFit = WallpaperFit.CROP
+                    settings.bgOffsetX = 0f
+                    settings.bgOffsetY = 0f
+                    feedback("已设为应用内壁纸，填充与位置可在设置的背景与模糊中调整")
                 },
                 onFailure = { feedback(it.message ?: "这张图片无法读取，请换一张") },
             )
@@ -339,12 +343,16 @@ fun MpkgScanScreen(
                     wallpaper.disable()
                     settings.bgUri = uri.toString()
                     if (!settings.bgEnabled) settings.bgEnabled = true
-                    // N-WP-004 · 壁纸展示语义：彩色 / 全清晰 / 轻蒙层
-                    //（与直图入口同口径，设置页可重调）。
+                    // N-WP-005 · 壁纸展示语义（四入口统一口径）：彩色 ·
+                    // 全清晰 · 零蒙层，填充 / 位置回默认 —— 用户可在设置
+                    // 「背景与模糊」重调（填充方式 / 拖动位置 / 缩放 / 蒙层）。
                     settings.bgGrayscale = false
                     settings.blurEnabled = false
-                    settings.bgScrim = 0.2f
-                    feedback("已提取包内图片，设为应用内壁纸")
+                    settings.bgScrim = 0f
+                    settings.bgFit = WallpaperFit.CROP
+                    settings.bgOffsetX = 0f
+                    settings.bgOffsetY = 0f
+                    feedback("已设为应用内壁纸，填充与位置可在设置的背景与模糊中调整")
                 },
                 onFailure = { feedback(it.toHumanMessage()) },
             )

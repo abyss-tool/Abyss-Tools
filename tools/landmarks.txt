@@ -153,6 +153,13 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: transition.isRunning :: �
 feature/downloader/src/main/kotlin/com/abyss/tools/feature/downloader/engine/DownloaderEngine.kt :: class DownloaderEngine( :: 下载引擎内核（探测/块表/控制文件/调度/校验）
 feature/downloader/src/main/kotlin/com/abyss/tools/feature/downloader/DownloaderScreen.kt :: fun DownloaderScreen( :: 任务页入口（工具目录网络守护域）
 # ── N-WP-004 · 应用内壁纸画质色彩通透度与缩放增强（缺陷修复四轮）──────
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: translucentBackdropSurfaces( :: 背景平面激活容器半透明化（N-WP-004 §2.3）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: translucentBackdropSurfaces( :: 背景平面激活容器半透明化（N-WP-004 §2.3 → N-WP-005 alpha 0.55）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: val backdropActive = :: 背景平面激活单点判定与嵌套色板（N-WP-004 §2.3）
-core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearancePipeline.kt :: val downscale = if (settings.blur.enabled) :: 静态层全分辨率解码（N-WP-004 §2.2 画质修复）
+# N-WP-005：旧地标 `val downscale = if (settings.blur.enabled)`（本行原位）随预算采样
+# 重构删除 —— 非功能下线，由下方 pickSampleSize / budgetPx 接续承载（N-WP-005 §6）。
+# ── N-WP-005 · 应用内壁纸色彩画质与尺寸自定义根治（缺陷修复五轮）──────
+core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceSampling.kt :: fun pickSampleSize( :: 像素预算采样纯函数（N-WP-005 §2.2 画质修复）
+core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearancePipeline.kt :: val budgetPx = (screenW.toLong() :: 预算采样入口（N-WP-004 §2.2 原地标接续）
+core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceSettings.kt :: enum class WallpaperFit :: 填充方式三态（N-WP-005 §2.4 尺寸自定义）
+core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceBackdrop.kt :: filterQuality = FilterQuality.High :: mipmap 高质量缩放绘制（N-WP-005 §2.2 绘制侧画质）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: detectDragGestures { change, dragAmount -> :: 壁纸位置拖拽调整（N-WP-005 §2.4 定位自由度）

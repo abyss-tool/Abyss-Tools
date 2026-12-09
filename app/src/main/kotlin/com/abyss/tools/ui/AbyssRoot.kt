@@ -575,8 +575,10 @@ fun AbyssRoot(
     ) {
         // N-WP-004 · 背景平面激活（静态壁纸 / 应用内壁纸 / 动态背景任一）
         // → 容器色板半透明化（壁纸从卡片下透出，「不透明的地方太多」修复）。
-        // 嵌套 MaterialTheme 显式透传 typography / shapes / motion（嵌套
-        // 不传即回落默认值，会静默丢失 M3E 排版）。无背景平面时色板原样。
+        // 嵌套 MaterialTheme 显式透传 typography / shapes / motionScheme
+        //（嵌套不传即回落默认值，会静默丢失 M3E 排版与动效 —— N-WP-005
+        // 补透传 motionScheme，恢复屏幕转场动效与外层主题的一致性）。
+        // 无背景平面时色板原样。
         MaterialTheme(
             colorScheme = if (backdropActive) {
                 MaterialTheme.colorScheme.translucentBackdropSurfaces()
@@ -585,6 +587,7 @@ fun AbyssRoot(
             },
             typography = MaterialTheme.typography,
             shapes = MaterialTheme.shapes,
+            motionScheme = MaterialTheme.motionScheme,
         ) {
         Box(
             modifier = Modifier

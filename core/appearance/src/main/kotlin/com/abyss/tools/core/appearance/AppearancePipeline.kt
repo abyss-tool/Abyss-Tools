@@ -14,12 +14,14 @@ import java.io.File
  *
  *  ① 读取：私有缓存文件（首选，`AppearanceImageCache`）→ 内容 URI（兜底，
  *     授权撤销时为 null）；
- *  ② 边界探测 → inSampleSize 降采样（目标宽 = 屏宽 / quality.downscale，
- *     2 的幂；位图内存预算 ≤ 8MB，§5.8）；
+ *  ② 边界探测 → 像素预算采样（N-WP-005：屏幕像素 × 2.5，下限 2M；
+ *     纯函数 [pickSampleSize] 可 JVM 单测）；
  *  ③ 解码（OOM runCatching 兜底）→ EXIF 方向旋转（框架 ExifInterface，
  *     读取失败 fail-open rotation=0）；
- *  ④ getPixels → IntArray → [grayscale]（Mono 档）→ [StackBlurKernel]（纯
- *     Kotlin 两趟滑动窗口）→ 产出 sharp / blurred 两个 ImageBitmap；
+ *  ④ 灰度化（Mono 档）→ 静态预模糊（[StackBlurKernel] 纯 Kotlin 两趟
+ *     滑动窗口，磨砂输入 = 内存降采样副本，sharp 层不再被画质档连带
+ *     降采样）→ 产出 sharp / blurred 两个 ImageBitmap；灰度与磨砂全关时
+ *     零像素搬运（解码产物直供快路径）；
  *  ⑤ 任何一步失败 → null（调用方回落纯色背景，ADR-007 fail-closed，
  *     绝不静默当作成功）。
  *
@@ -42,18 +44,15 @@ object AppearancePipeline {
     ): RenderResult? {
         val uri = settings.imageUri ?: return null
         val file = resolveSource(context, uri) ?: return null
-        // ② 边界探测
+        // ② 边界探测 → 像素预算采样（N-WP-005 画质修复：旧宽度单维采样
+        // 在宽高比错配时高度不足由 Crop 放大补齐发虚；新语义以像素预算
+        // （屏幕像素 × 2.5，下限 2M）为内存硬上界，预算内取最小采样 ——
+        // 画质最大化，磨档开关不再影响 sharp 层清晰度）。
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         decodeFile(file, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        // 未启用磨砂时 sharp 层按**全分辨率**解码（N-WP-004 画质修复：
-        // 旧 1/2 降采样在全屏壁纸显示下颗粒感明显；位图内存预算 §5.8
-        // 按像素数自然封顶——采样循环已把解码宽压到 ≤ 屏宽）。启用磨砂
-        // 时沿用画质档（磨砂美学本就偏软，且预模糊像素数组走 §5.8 预算）。
-        val downscale = if (settings.blur.enabled) settings.blur.quality.downscale else 1
-        val targetW = (screenW / downscale).coerceAtLeast(64)
-        var sample = 1
-        while (bounds.outWidth / (sample * 2) >= targetW) sample *= 2
+        val budgetPx = (screenW.toLong() * screenH * 5 / 2).coerceAtLeast(2_000_000L)
+        val sample = pickSampleSize(bounds.outWidth, bounds.outHeight, budgetPx)
         // ③ 解码 + EXIF 旋转（runCatching 兜 OOM）
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
@@ -70,28 +69,46 @@ object AppearancePipeline {
                 raw
             }
         }.getOrNull() ?: return null
-        // ④ 像素处理：灰度（Mono 档强制）→ 静态预模糊
-        val w = decoded.width
-        val h = decoded.height
-        var pixels = IntArray(w * h)
-        decoded.getPixels(pixels, 0, w, 0, 0, w, h)
-        decoded.recycle()
-        if (settings.grayscale) pixels = grayscale(pixels)
-        val blurredPixels = if (settings.blur.enabled) {
-            try {
-                StackBlurKernel.blur(pixels, w, h, settings.blur.radius)
-            } catch (e: IllegalArgumentException) {
-                // radius 已在读取侧回落合法域，此处为二重防线：拒绝渲染而非崩溃
-                null
-            }
+        // ④ 像素处理（N-WP-005 重构）：灰度路径先行（Mono 档强制）；磨砂
+        // 输入 = sharp 层的内存降采样副本 —— 与 sharp 共享同一灰度结果，
+        // 层间色彩一致（旧实现同样先灰度后模糊）；灰度与磨砂全关时零
+        // 像素搬运（解码位图直供快路径，省 ~10MB 瞬时 IntArray）。
+        val sharp: Bitmap = if (settings.grayscale) {
+            val w = decoded.width
+            val h = decoded.height
+            var pixels = IntArray(w * h)
+            decoded.getPixels(pixels, 0, w, 0, 0, w, h)
+            decoded.recycle()
+            pixels = grayscale(pixels)
+            Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+        } else {
+            // 快路径：无灰度无像素级处理 —— 解码位图原样直供（asImageBitmap
+            // 是包装非拷贝，此分支禁止 recycle）
+            decoded
+        }
+        val blurredBitmap = if (settings.blur.enabled) {
+            runCatching {
+                val ds = settings.blur.quality.downscale
+                val bw = (sharp.width / ds).coerceAtLeast(1)
+                val bh = (sharp.height / ds).coerceAtLeast(1)
+                val scaled = Bitmap.createScaledBitmap(sharp, bw, bh, true)
+                val scaledPixels = IntArray(bw * bh)
+                scaled.getPixels(scaledPixels, 0, bw, 0, 0, bw, bh)
+                // 极小图（如 1×1 预览档）降采样原尺寸不变时 createScaledBitmap
+                // 返回原实例 —— 此处不得误 recycle sharp 层本体
+                if (scaled !== sharp) scaled.recycle()
+                val blurredPixels = try {
+                    StackBlurKernel.blur(scaledPixels, bw, bh, settings.blur.radius)
+                } catch (e: IllegalArgumentException) {
+                    // radius 已在读取侧回落合法域，此处为二重防线：拒绝渲染而非崩溃
+                    return@runCatching null
+                }
+                Bitmap.createBitmap(blurredPixels, bw, bh, Bitmap.Config.ARGB_8888)
+            }.getOrNull()
         } else {
             null
         }
-        val sharp = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
-        val blurred = blurredPixels?.let {
-            Bitmap.createBitmap(it, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
-        }
-        return RenderResult(sharp = sharp, blurred = blurred)
+        return RenderResult(sharp = sharp.asImageBitmap(), blurred = blurredBitmap?.asImageBitmap())
     }
 
     /** 缓存文件优先（渲染不依赖 URI 授权存活）；缓存缺失时从 URI 补拷一次。 */
