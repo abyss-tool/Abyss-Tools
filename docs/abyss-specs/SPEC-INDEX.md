@@ -144,7 +144,7 @@
 | `FEAT-043` | 深渊护盾（锁机自救与病毒应急处置） | 已实现（v0.10.24） | P1 | M1 |
 | `FEAT-044` | 设置页「背景与模糊」分区（SAF 选图 · 1:1 预览 · 灰度开关） | 已实现（v0.11.x） | P1 | M2 |
 | `N-UI-003` | 首页与底部导航交互改造（四段信息架构 · 权限管理合并 · 快捷工具自定义 · 单一图标源 · 拖动停哪落哪） | 已实现 · 待真机回归（v0.11.82 落库；档位模型保留仅下线首屏展示，ARC-012 / FEAT-001 / FEAT-038 / 039 同步标注） | P1 | M2 |
-| `N-UI-004` | 分页过渡壳（BNV + ViewPager2 联动 · Flat Paging · 顶部 Elastic Overscroll · PAGING_BRIDGE_V1 灰度可回滚） | 实施中（P1 骨架已落库：三坐标 + Theme.Abyss.Paging + FragmentActivity 宿主 + 灰度开关默认关；P2 联动起分批接线；与 ADR-018 / DC-020 同批） | P1 | M2→M3 |
+| `N-UI-004` | 分页过渡壳（BNV + ViewPager2 联动 · Flat Paging · 顶部 Elastic Overscroll · PAGING_BRIDGE_V1 灰度可回滚） | 实施中（P1 骨架 + P2 联动已落库：三坐标 / Theme.Abyss.Paging / FragmentActivity 宿主 / 灰度开关默认关 / 共享路由提取 / NavLinkController+syncing 卫语句 / 四 tab 子栈 / Bundle 恢复 / 返回键三级裁决；P3 动效起分批接线；与 ADR-018 / DC-020 同批） | P1 | M2→M3 |
 
 ### 04-插件生态 · 插件生态（14）
 

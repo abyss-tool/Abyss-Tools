@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- N-UI-004 P2 · 分页过渡壳根布局（§4.4 视图树的 P2 骨架子集）：
+     ViewPager2 全幅内容 + BottomNavigationView 贴底悬浮；AbyssBackdropHost
+     （全局背景 composition）与 ElasticOverScrollLayout（顶部弹性）按 WBS
+     于 P3/P4 批次叠加。经 ContextThemeWrapper(Theme.Abyss.Paging) inflate
+     （D1：BNV 主题母体），Theme.Abyss 零改动。 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/paging_shell_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="false">
+
+    <androidx.viewpager2.widget.ViewPager2
+        android:id="@+id/pager"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/bottom_nav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@android:color/transparent" />
+</FrameLayout>

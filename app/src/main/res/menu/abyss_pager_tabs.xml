@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- N-UI-004 P2 · 分页过渡壳 BNV 菜单（FR-003）：四 tab 顺序与 FEAT-034 /
+     AbyssRoot bottomItems 逐字对齐 —— 仪表盘 / 功能 / 插件 / 设置 → 0/1/2/3；
+     图标与 Compose 侧 AbyssIcons（dashboard / explore / extension / settings）
+     同名矢量（P2 过渡态，终态回归时随桥接层一并删除）。 -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/tab_dashboard"
+        android:icon="@drawable/ic_pager_dashboard"
+        android:title="@string/pager_tab_dashboard" />
+    <item
+        android:id="@+id/tab_features"
+        android:icon="@drawable/ic_pager_explore"
+        android:title="@string/pager_tab_features" />
+    <item
+        android:id="@+id/tab_plugins"
+        android:icon="@drawable/ic_pager_extension"
+        android:title="@string/pager_tab_plugins" />
+    <item
+        android:id="@+id/tab_settings"
+        android:icon="@drawable/ic_pager_settings"
+        android:title="@string/pager_tab_settings" />
+</menu>

@@ -25,6 +25,7 @@ import com.abyss.tools.privilege.CapabilityGuideIntents
 import com.abyss.tools.ui.AbyssRoot
 import com.abyss.tools.ui.rememberPrivilegeSnapshot
 import com.abyss.tools.ui.rememberShizukuStatus
+import com.abyss.tools.ui.paging.PagingShellInstaller
 import java.io.File
 
 // D7（N-UI-004 P1）：父类 ComponentActivity → FragmentActivity —— 后者是前者
@@ -44,6 +45,13 @@ class MainActivity : FragmentActivity() {
 
     /** 本次会话断路器判定（冷启动一次成型，温重建沿用；Compose 侧只读）。 */
     private lateinit var safemodeDecision: RenderSafeMode.Decision
+
+    /**
+     * N-UI-004 P2 · 过渡壳安装器（双壳派发的 View 侧半场）：
+     * 非空 = 本会话已装过渡壳（flag 开 + 窄屏 + 引导完成）；null = 旧壳。
+     * flag 默认关（PAGING_BRIDGE_V1）→ 恒为 null → 旧壳逐字零回归（AC-001）。
+     */
+    private var pagingShellInstaller: PagingShellInstaller? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,6 +105,12 @@ class MainActivity : FragmentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
 
+        // N-UI-004 P2 · 双壳派发（FR-001 / FR-002）：flag 开且窄屏且引导完成 →
+        // 装配 View 侧过渡壳（BNV + VP2 + 四 tab 子栈）；否则走旧壳
+        // setContent。条件判定收敛在 maybeInstall 内（fail-closed 四元组），
+        // 此处仅派发 —— 旧壳路径零改动。
+        pagingShellInstaller = PagingShellInstaller.maybeInstall(this, savedInstanceState)
+        if (pagingShellInstaller == null) {
         setContent {
             // v0.8.0：动态取色（Material You）—— 读取设置仓储的 Compose 状态，
             // 开关切换即时重换整套色板；老系统 / 关闭档回落深渊默认色板。
@@ -206,6 +220,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+        } // 旧壳（flag 关 / 宽屏 / 引导未完成）—— 双壳互斥：装了过渡壳即无 Compose 旧壳
     }
 
     override fun onResume() {
@@ -215,8 +230,19 @@ class MainActivity : FragmentActivity() {
         if (ServiceRegistry.ready) ServiceRegistry.privilegeRepository.refresh()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // N-UI-004 §6.2：过渡壳状态归 Activity Bundle（paging:* 前缀；
+        // 旧壳 AbyssBackStack 的 rememberSaveable 不受影响 —— 双壳各自归档）。
+        pagingShellInstaller?.saveState(outState)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        // N-UI-004 P2：过渡壳收尾（联动解绑 / 深度观察停摆 / 会话释放；
+        // 旋转重建时按实例相等释放，不误清新会话）。
+        pagingShellInstaller?.detach()
+        pagingShellInstaller = null
         // CORE-006 v2：干净退出标记 —— 用户主动离开（isFinishing 销毁）才补写；
         // 崩溃 / 被杀走不到这里，下次冷启动按异常终止计数（连崩阈值 3）。
         if (isFinishing) {

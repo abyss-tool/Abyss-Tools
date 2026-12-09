@@ -17,7 +17,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Pr
 feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/ShizukuKitShared.kt :: ShizukuGateNotice( :: 门禁卡收口
 feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/ShizukuKitShared.kt :: KitConsoleStrip( :: 工具箱通道状态带（就绪态；未就绪复用上一行提示）
 feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt :: filterNot { Capability.SHIZUKU_SHELL in it.required } :: 受限模式不得绕过 Shizuku
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: filterNot { Capability.SHIZUKU_SHELL in it.required } :: 同上（外壳口径）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssScreenContent.kt :: filterNot { Capability.SHIZUKU_SHELL in it.required } :: 同上（外壳口径；N-UI-004 P2 路由提取迁址，功能未删）
 
 # ── N-UI-003 · 首页与底部导航交互改造（2026-12）────────────────────
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun PermissionManagementCard( :: 权限管理单卡（R06 合并档位头卡+权限中心）
@@ -196,3 +196,9 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/ElasticMath.kt :: object
 core/common/src/main/kotlin/com/abyss/tools/core/common/PagingShellMode.kt :: fun pagingShellMode( :: 双壳派发判定内核（纯 JVM 可单测，FR-002 / §6.4 / §6.5）
 core/common/src/main/kotlin/com/abyss/tools/core/common/PagingShellMode.kt :: data class PagingNavState( :: 过渡壳状态快照（tabIndex fail-closed，FR-003 / AC-024）
 app/src/main/kotlin/com/abyss/tools/ui/paging/PagingShellFlags.kt :: const val PAGING_BRIDGE_V1 :: 过渡壳灰度总闸（默认关，FR-001 / ADR-018 §4.1）
+# ── N-UI-004 P2 · 分页过渡壳联动（共享路由提取 + BNV↔VP2 桥接，2026-12-10）──
+app/src/main/kotlin/com/abyss/tools/ui/AbyssScreenContent.kt :: internal fun AbyssScreenContent( :: 共享屏幕路由器（旧壳与过渡壳同源接线，§5.4 唯一入口）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: val screenHostParams = ScreenHost( :: 旧壳宿主构造 + 共享路由委托（P2 提取后单调用点）
+app/src/main/kotlin/com/abyss/tools/ui/paging/NavLinkController.kt :: private var syncing = false :: BNV↔VP2 双向联动卫语句（§6.1 唯一防递归手段，AC-022）
+app/src/main/kotlin/com/abyss/tools/ui/paging/PagingShellInstaller.kt :: fun maybeInstall( :: 双壳派发 View 侧装配入口（FR-001/FR-002 fail-closed 四元组）
+app/src/main/kotlin/com/abyss/tools/ui/paging/PagingTabContent.kt :: holder.SaveableStateProvider(key = "tab:$tabIndex: :: 四 tab 子栈 key 命名空间（§5.3 禁跨 tab 同键并存）
