@@ -102,6 +102,11 @@ import com.abyss.tools.core.appearance.BlurQuality
 import com.abyss.tools.core.appearance.BlurSpec
 import com.abyss.tools.core.appearance.BlurTarget
 import com.abyss.tools.core.appearance.WallpaperFit
+import com.abyss.tools.core.appearance.AppearancePrefsV2Migration
+import com.abyss.tools.core.appearance.FrostSpec
+import com.abyss.tools.core.appearance.GaussianBlurProfile
+import com.abyss.tools.core.appearance.GlassSampleSpec
+import com.abyss.tools.core.appearance.InAppWallpaperScrimPolicy
 import com.abyss.tools.core.appearance.legacyScrimMigrates
 import com.abyss.tools.core.appearance.monoEnforced
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
@@ -147,6 +152,30 @@ class SettingsRepository(context: Context) {
             if (legacyScrimMigrates(legacy)) {
                 prefs.edit().putFloat(KEY_BG_SCRIM, 0f).apply()
             }
+        }
+        // DC-019 · v2 效果分层一次性迁移（第七轮方案 §6，P1）：旧
+        // blur_enabled 等值拷入 gaussian_enabled，四层新键落程序足迹
+        // 默认值；幂等 flag + 已有值不覆盖 + 旧键保留一版 —— 决策纯函数
+        // 在 core:appearance 全组合单测，此处仅执行 I/O。同样必须先于
+        // 下方 _* 属性初始化执行。
+        val v2Writes = AppearancePrefsV2Migration.migrate { key ->
+            when (key) {
+                AppearancePrefsV2Migration.KEY_MIGRATED_FLAG ->
+                    if (prefs.contains(key)) prefs.getBoolean(key, false) else null
+                else -> if (prefs.contains(key)) prefs.all[key] else null
+            }
+        }
+        if (v2Writes.isNotEmpty()) {
+            val editor = prefs.edit()
+            for ((k, v) in v2Writes) {
+                when (v) {
+                    is Boolean -> editor.putBoolean(k, v)
+                    is Float -> editor.putFloat(k, v)
+                    is Int -> editor.putInt(k, v)
+                    is String -> editor.putString(k, v)
+                }
+            }
+            editor.apply()
         }
     }
 
@@ -375,6 +404,116 @@ class SettingsRepository(context: Context) {
             prefs.edit().putFloat(KEY_BG_SCRIM, _bgScrim).apply()
         }
 
+    // ── DC-019 · v2 效果分层四层（第七轮方案 §4.5 / §6，P1 契约层）──
+    // 高斯 / 磨砂 / 蒙层 / 玻璃采样各自独立开关 + 独立强度（FR-015/
+    // FR-020）；渲染层接线在 P2，总控卡 UI 在 P4 —— 本段只落偏好读写
+    // 与 fail-closed 值域，不触既有 v1 行为。
+
+    private var _gaussianEnabled by mutableStateOf(
+        if (prefs.contains(KEY_BG_GAUSSIAN_ENABLED)) {
+            prefs.getBoolean(KEY_BG_GAUSSIAN_ENABLED, false)
+        } else {
+            prefs.getBoolean(KEY_BG_BLUR_ENABLED, false)
+        },
+    )
+
+    /**
+     * L1 高斯模糊独立开关（v2）：迁移自旧 blur_enabled（等值继承，
+     * 观感连续）；旧键回退读取仅防御迁移失败场景，写入一律走新键
+     * （旧键保留一版不删，P6 再清理）。
+     */
+    var gaussianEnabled: Boolean
+        get() = _gaussianEnabled
+        set(value) {
+            _gaussianEnabled = value
+            prefs.edit().putBoolean(KEY_BG_GAUSSIAN_ENABLED, value).apply()
+        }
+
+    private var _gaussianProfile by mutableStateOf(
+        GaussianBlurProfile.fromStorage(prefs.getString(KEY_BG_GAUSSIAN_PROFILE, null)),
+    )
+
+    /**
+     * L1 高斯档位（baseline / light / standard / strong / reference）；
+     * REFERENCE 未标定前置灰（FR-019），UI 在 P4 接。
+     */
+    var gaussianProfile: GaussianBlurProfile
+        get() = _gaussianProfile
+        set(value) {
+            _gaussianProfile = value
+            prefs.edit().putString(KEY_BG_GAUSSIAN_PROFILE, value.name.lowercase()).apply()
+        }
+
+    private var _frostEnabled by mutableStateOf(prefs.getBoolean(KEY_BG_FROST_ENABLED, false))
+
+    /** L2 磨砂/霜面独立开关（默认关，零打扰；FR-015/FR-016）。 */
+    var frostEnabled: Boolean
+        get() = _frostEnabled
+        set(value) {
+            _frostEnabled = value
+            prefs.edit().putBoolean(KEY_BG_FROST_ENABLED, value).apply()
+        }
+
+    private var _frostIntensity by mutableFloatStateOf(
+        prefs.getFloat(KEY_BG_FROST_INTENSITY, FrostSpec.DEFAULT_INTENSITY).coerceIn(0f, 1f),
+    )
+
+    /** L2 磨砂强度（0 ~ 1，写入侧 coerce；即时预览 + 去抖在 P4 UI）。 */
+    var frostIntensity: Float
+        get() = _frostIntensity
+        set(value) {
+            _frostIntensity = value.coerceIn(0f, 1f)
+            prefs.edit().putFloat(KEY_BG_FROST_INTENSITY, _frostIntensity).apply()
+        }
+
+    private var _scrimEnabled by mutableStateOf(prefs.getBoolean(KEY_BG_SCRIM_ENABLED, true))
+
+    /**
+     * L3 蒙层总开关（默认开，保持既有 scrim 值语义；v2 起不再随高斯
+     * 开关一起隐藏 —— S4 根治）。
+     */
+    var scrimEnabled: Boolean
+        get() = _scrimEnabled
+        set(value) {
+            _scrimEnabled = value
+            prefs.edit().putBoolean(KEY_BG_SCRIM_ENABLED, value).apply()
+        }
+
+    private var _glassSnapshotScale by mutableStateOf(
+        GlassSampleSpec.snapshotScaleFromStorage(
+            prefs.getInt(KEY_WALLPAPER_GLASS_SNAPSHOT_SCALE, GlassSampleSpec.DEFAULT_SNAPSHOT_SCALE),
+        ),
+    )
+
+    /**
+     * L4 玻璃采样面分辨率档（1 高清 / 2 默认 / 3 性能；fail-closed
+     * 回落 2；采样面接线在 P2 —— FR-005 / AC-005）。
+     */
+    var glassSnapshotScale: Int
+        get() = _glassSnapshotScale
+        set(value) {
+            _glassSnapshotScale = GlassSampleSpec.snapshotScaleFromStorage(value)
+            prefs.edit().putInt(KEY_WALLPAPER_GLASS_SNAPSHOT_SCALE, _glassSnapshotScale).apply()
+        }
+
+    private var _inAppScrimLight by mutableFloatStateOf(
+        prefs.getFloat(
+            KEY_WALLPAPER_IN_APP_SCRIM_LIGHT,
+            InAppWallpaperScrimPolicy.LIGHT_DEFAULT,
+        ).coerceIn(0f, InAppWallpaperScrimPolicy.LIGHT_MAX),
+    )
+
+    /**
+     * 应用内壁纸浅色蒙层（FR-006 / AC-004）：替代硬编码 0.7f（S1
+     * 洗白根因）；深色 0.12 常量保留不参数化。消费方接线在 P2。
+     */
+    var inAppScrimLight: Float
+        get() = _inAppScrimLight
+        set(value) {
+            _inAppScrimLight = value.coerceIn(0f, InAppWallpaperScrimPolicy.LIGHT_MAX)
+            prefs.edit().putFloat(KEY_WALLPAPER_IN_APP_SCRIM_LIGHT, _inAppScrimLight).apply()
+        }
+
     private var _bgFit by mutableStateOf(
         WallpaperFit.fromStorage(prefs.getString(KEY_BG_FIT, null)),
     )
@@ -459,6 +598,15 @@ class SettingsRepository(context: Context) {
         bgFit = WallpaperFit.CROP
         bgOffsetX = 0f
         bgOffsetY = 0f
+        // DC-019（FR-020）：v2 四层新键同步归位（高斯 / 磨砂 / 蒙层 /
+        // 玻璃采样 + 应用内浅色蒙层）—— reset 不留半套旧值。
+        gaussianEnabled = false
+        gaussianProfile = GaussianBlurProfile.BASELINE
+        frostEnabled = false
+        frostIntensity = FrostSpec.DEFAULT_INTENSITY
+        scrimEnabled = true
+        glassSnapshotScale = GlassSampleSpec.DEFAULT_SNAPSHOT_SCALE
+        inAppScrimLight = InAppWallpaperScrimPolicy.LIGHT_DEFAULT
     }
 
     private var _checkOnLaunch by mutableStateOf(prefs.getBoolean(KEY_CHECK_ON_LAUNCH, false))
@@ -761,6 +909,17 @@ class SettingsRepository(context: Context) {
         const val KEY_BG_FIT = "appearance_bg_fit"
         const val KEY_BG_OFFSET_X = "appearance_bg_offset_x"
         const val KEY_BG_OFFSET_Y = "appearance_bg_offset_y"
+
+        // ── DC-019 · abyss-appearance-prefs-v2（第七轮方案 §6，P1）──
+        // 四层效果分层新键（高斯 / 磨砂 / 蒙层 / 玻璃采样）+ 应用内壁纸
+        // 浅色蒙层；旧键（blur_enabled / blur_radius 等）保留一版不删。
+        const val KEY_BG_GAUSSIAN_ENABLED = "appearance_bg_gaussian_enabled"
+        const val KEY_BG_GAUSSIAN_PROFILE = "appearance_bg_gaussian_profile"
+        const val KEY_BG_FROST_ENABLED = "appearance_bg_frost_enabled"
+        const val KEY_BG_FROST_INTENSITY = "appearance_bg_frost_intensity"
+        const val KEY_BG_SCRIM_ENABLED = "appearance_bg_scrim_enabled"
+        const val KEY_WALLPAPER_GLASS_SNAPSHOT_SCALE = "wallpaper_glass_snapshot_scale"
+        const val KEY_WALLPAPER_IN_APP_SCRIM_LIGHT = "wallpaper_in_app_scrim_light"
     }
 }
 
