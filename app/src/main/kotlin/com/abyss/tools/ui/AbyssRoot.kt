@@ -61,6 +61,7 @@ import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
 import com.abyss.tools.core.designsystem.glass.NavDragState
+import com.abyss.tools.core.designsystem.glass.rememberDragHandoffVisibility
 import com.abyss.tools.core.designsystem.glass.AdaptiveGlass
 import com.abyss.tools.core.designsystem.glass.GlassBackgroundProfile
 import com.abyss.tools.core.designsystem.glass.LocalBackdropSourcePolicy
@@ -1347,22 +1348,21 @@ fun AbyssRoot(
                 // 单型）；详情页（stack > 1）沿用「导航隐藏」既有语义。
                 // ── N-UI-003 R05 状态接力（v0.11.82 P0 修正）────────────────
                 // runtime-saveable 1.13.1 的 SaveableStateProvider 带显式卫语句
-                // require(key !in registries) { "Key $key was used multiple times " }
-                // —— 同一键在**同一 holder 上并存**必抛 IllegalStateException：
-                // 旧实现（正式路由照常组合 + 预览层同键再包）真机首次拖动必崩。
-                // 因此拖动期正式路由必须退场，预览层成为唯一内容组合方——
-                // 单一谓词 dragActiveDs 双端共用，杜绝半帧并存窗口：
-                //  - 退场时 provider onDispose 把真实状态存回 holder
-                //    （savedStates[key] = performSave()）；
-                //  - 预览层进场即恢复（滚动位置 / rememberSaveable 经 holder
-                //    接力，不跳顶、不丢态）；
-                //  - 吸附收尾 isSettling=false 与 onSettle→selectTab 同一快照
-                //    落一笔：预览层退场 → 正式页进场恢复目标页状态，全程
-                //    任意键同屏至多一个 provider（互斥不变量，
-                //    SaveableStateHandoffTest 钉住）。
+                // require(key !in registries)：同键在同一 holder 上并存必抛 ——
+                // 旧实现（正式路由照常组合 + 预览层同键再包 composeScreen 已包
+                // 的 provider）真机首次拖动必崩。且 provider 的恢复在组合期读
+                // holder savedStates，退场方落笔在应用期 onDispose —— 同帧互换
+                // 读到空 map（丢态跳顶）。故接力交给 rememberDragHandoffVisibility
+                // 时序器：互斥（formal/preview 恒不同真，同键绝不并存）+
+                // 错峰一帧（withFrameNanos 等退出效果派发完再入场）——
+                // 滚动位置 / rememberSaveable 经 holder 接力不丢态不跳顶；
+                // 吸附收尾 isSettling=false 与 onSettle→selectTab 同一快照，
+                // 预览层退场 → 正式页进场恢复目标页状态。
+                // SaveableStateHandoffTest 钉住互斥与接力双不变量。
                 val dragActiveDs = barDragState?.takeIf {
                     (it.dragging || it.settling) && backStack.showBottomBar && compactWidth
                 }
+                val handoff = rememberDragHandoffVisibility(dragActiveDs != null)
                 if (!compactWidth && backStack.showBottomBar) {
                     NavigationSuiteScaffold(
                         navigationSuiteItems = {
@@ -1396,23 +1396,25 @@ fun AbyssRoot(
                             navigationBarContainerColor = Color.Transparent,
                         ),
                     ) {
-                        if (dragActiveDs == null) screenHost()
+                        if (handoff.formalVisible) screenHost()
                     }
                 } else {
-                    if (dragActiveDs == null) screenHost()
+                    if (handoff.formalVisible) screenHost()
                 }
 
                 // ── N-UI-003 R05：拖动预览层（拖动全程页面连续跟随）──────────
                 // 仅顶层 tab + 窄屏（玻璃拖拽仅窄屏生效）；dragging / settling
                 // 为组合期读值（起止各翻转一次），连续索引只在预览层内部
                 // graphicsLayer（draw 阶段）消费 —— 拖动全程零全页重组。
-                // 门控与正式路由互斥（同一 dragActiveDs 谓词）：拖动期预览层
+                // 门控与正式路由互斥（handoff 时序器恒不同真）：拖动期预览层
                 // 是唯一内容组合方，同键绝不并存（见上方状态接力注释）。
-                dragActiveDs?.let { ds ->
-                    NavDragPreviewLayer(
-                        dragState = ds,
-                        composeScreen = composeScreen,
-                    )
+                if (handoff.previewVisible) {
+                    dragActiveDs?.let { ds ->
+                        NavDragPreviewLayer(
+                            dragState = ds,
+                            composeScreen = composeScreen,
+                        )
+                    }
                 }
             }
 

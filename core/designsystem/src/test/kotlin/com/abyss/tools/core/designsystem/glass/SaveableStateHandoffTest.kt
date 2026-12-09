@@ -8,8 +8,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,25 +24,27 @@ import org.robolectric.annotation.Config
  * N-UI-003 R05 状态接力不变量回归（v0.11.82 P0 崩溃修复的钉子）。
  *
  * **根因（runtime 契约，源码实证 runtime-saveable 1.13.1）**：
- * `SaveableStateProvider` 内部带显式卫语句
- * `require(key !in registries) { "Key $key was used multiple times " }` ——
- * 同一键在**同一 holder 上并存**必抛 IllegalStateException。#206 旧实现
- * 的拖动预览层与正式路由同键并存、且对 composeScreen 闭包（内部已包
- * provider）同键嵌套再包 —— 真机首次底栏拖动手势必崩。
+ *  1. `SaveableStateProvider` 带显式卫语句
+ *     `require(key !in registries) { "Key $key was used multiple times " }` ——
+ *     同一键在**同一 holder 上并存**必抛 IllegalStateException（#206 旧实现
+ *     预览层与正式路由同键并存 + 对 composeScreen 同键嵌套再包 → 首拖必崩）；
+ *  2. provider 的恢复在 `remember` 初始化（组合期）读 holder `savedStates`，
+ *     退场方落笔在 `onDispose`（应用期）—— 同帧互换读到空 map（丢态跳顶，
+ *     首版互斥门禁 CI 实证 AssertionError）。
  *
- * **修复语义（互斥不变量 + holder 接力）**：拖动期正式路由退场
- * （provider onDispose 把真实状态存回 holder `savedStates[key]`），
- * 预览层成为唯一内容组合方、进场即恢复；吸附收尾提交路由后预览层退场，
- * 正式页进场恢复目标页状态。任意时刻同一键至多一个 provider。
+ * **修复语义**：`rememberDragHandoffVisibility` 时序器 —— 互斥（formal /
+ * preview 恒不同真）+ 错峰一帧（withFrameNanos 等退出效果派发完再入场）；
+ * 滚动位置 / rememberSaveable 经 holder 接力不丢态不跳顶。
  *
- * **被测对象**：Compose runtime 契约 + AbyssRoot 同构门控模式
- * （`if (!dragActive) 正式页 else 预览层`，单一谓词双端互斥）。
- * 放在 designsystem 测试源集的原因：Robolectric + compose-ui-test
- * 基建仅本模块具备（app 模块无测试源集）；不变量与具体 Screen 类型无关。
+ * **被测对象**：时序器状态机 + holder 接力全链路（同构 AbyssRoot 门控：
+ * `if (formalVisible) 正式页` / `if (previewVisible) 预览层`）。
+ * 放在 designsystem 测试源集的原因：Robolectric + compose-ui-test 基建仅本
+ * 模块具备（app 模块无测试源集）；被测件 [rememberDragHandoffVisibility]
+ * 即本模块公开 API。
  *
  * **修复前的行为**（本测试钉死不复现）：同键并存抛
- * IllegalStateException；预览层实例全新状态（-1 哨兵可见）；
- * 接力断链（预览页状态不回写 holder）。
+ * IllegalStateException；预览层实例全新状态（-1 哨兵可见）；接力断链
+ * （预览页状态不回写 holder）。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -51,21 +57,25 @@ class SaveableStateHandoffTest {
     private val FRESH_SENTINEL = -1
 
     /**
-     * 互斥接力 · 拖动开始：正式页退场存真态 → 预览层进场必恢复真态
-     * （而非全新实例）—— 这是 v0.11.82 崩溃的触发场景（同键并存被
-     * 门控消除后，恢复路径必须仍然成立）。
+     * 接力开始：时序器先退正式页（存态落盘）再进预览层 —— 互斥（两标志
+     * 恒不同真）成立、不抛（修复前同键并存在此抛 IllegalStateException）、
+     * 预览层恢复真态 1（而非全新哨兵 -1，接力断链首版 CI 实证）。
      */
     @Test
-    fun `拖动开始 —— 正式页退场存态预览层进场恢复真态`() {
+    fun `接力开始 —— 互斥不并存且预览层恢复真态`() {
         val dragActive = mutableStateOf(false)
+        var handoffRef: DragHandoffVisibility? = null
         compose.setContent {
             val holder = rememberSaveableStateHolder()
-            if (!dragActive.value) {
+            val handoff = rememberDragHandoffVisibility(dragActive.value)
+            handoffRef = handoff
+            if (handoff.formalVisible) {
                 holder.SaveableStateProvider("tab") {
                     var saved by rememberSaveable { mutableStateOf(0) }
                     Button(onClick = { saved++ }) { Text("val=$saved") }
                 }
-            } else {
+            }
+            if (handoff.previewVisible) {
                 // 预览层同构：composeScreen 闭包同款（内部 provider），
                 // FRESH_SENTINEL 初值 —— 接力断链时哨兵可见。
                 holder.SaveableStateProvider("tab") {
@@ -78,28 +88,32 @@ class SaveableStateHandoffTest {
         compose.onNodeWithText("val=0").performClick()
         compose.onNodeWithText("val=1").assertExists()
 
-        // 拖动开始：同键切换（互斥门控）—— 不抛即互斥不变量成立
-        // （修复前：同键并存在此处抛 IllegalStateException）。
         compose.runOnIdle { dragActive.value = true }
+        compose.waitForIdle()
+        val h = checkNotNull(handoffRef) { "时序器未被创建" }
+        assertTrue("接力开始后正式路由必须退场", !h.formalVisible)
+        assertTrue("接力开始后预览层必须进场", h.previewVisible)
         // 预览层恢复真态 1（而非全新哨兵 -1）—— holder 接力成立。
         compose.onNodeWithText("val=1").assertExists()
     }
 
     /**
-     * 互斥接力 · 往返闭环：预览层退场存态 → 正式页进场恢复
-     * （吸附收尾提交路由后的正式页接力路径）+ 多轮拖动递进不回退。
+     * 接力收尾 + 多轮递进：预览层退场（存态）→ 正式页进场恢复；
+     * 第二轮拖动状态递进不回退（2 循环闭合）。
      */
     @Test
-    fun `拖动收尾 —— 预览层退场存态正式页进场恢复`() {
+    fun `接力收尾 —— 预览层退场存态正式页进场恢复且多轮递进`() {
         val dragActive = mutableStateOf(false)
         compose.setContent {
             val holder = rememberSaveableStateHolder()
-            if (!dragActive.value) {
+            val handoff = rememberDragHandoffVisibility(dragActive.value)
+            if (handoff.formalVisible) {
                 holder.SaveableStateProvider("tab") {
                     var saved by rememberSaveable { mutableStateOf(0) }
                     Button(onClick = { saved++ }) { Text("val=$saved") }
                 }
-            } else {
+            }
+            if (handoff.previewVisible) {
                 holder.SaveableStateProvider("tab") {
                     var saved by rememberSaveable { mutableStateOf(FRESH_SENTINEL) }
                     Button(onClick = { saved++ }) { Text("val=$saved") }
@@ -110,17 +124,60 @@ class SaveableStateHandoffTest {
         compose.onNodeWithText("val=0").performClick()
 
         compose.runOnIdle { dragActive.value = true }
-        compose.onNodeWithText("val=1").assertExists()
-        // 吸附收尾：预览层退场（存态）→ 正式页进场恢复。
-        compose.runOnIdle { dragActive.value = false }
+        compose.waitForIdle()
         compose.onNodeWithText("val=1").assertExists()
 
-        // 第二轮拖动接力（多次拖动状态递进不回退）：
+        compose.runOnIdle { dragActive.value = false }
+        compose.waitForIdle()
+        compose.onNodeWithText("val=1").assertExists()
+
+        // 第二轮：状态递进不回退。
         compose.onNodeWithText("val=1").performClick()
         compose.onNodeWithText("val=2").assertExists()
         compose.runOnIdle { dragActive.value = true }
+        compose.waitForIdle()
         compose.onNodeWithText("val=2").assertExists()
         compose.runOnIdle { dragActive.value = false }
+        compose.waitForIdle()
         compose.onNodeWithText("val=2").assertExists()
+    }
+
+    /**
+     * 快速取消恢复：正式路由已退场、预览层尚未进场（帧等待悬挂中）就取消
+     * 拖动 —— 状态机不得卡死「双不可见」空窗（branch3 恢复分支）。
+     */
+    @Test
+    fun `快速取消 —— 帧等待悬挂期取消不卡死空窗`() {
+        val dragActive = mutableStateOf(false)
+        var handoffRef: DragHandoffVisibility? = null
+        compose.setContent {
+            val handoff = rememberDragHandoffVisibility(dragActive.value)
+            handoffRef = handoff
+            if (handoff.formalVisible) {
+                Text("formal")
+            }
+            if (handoff.previewVisible) {
+                Text("preview")
+            }
+        }
+        compose.waitForIdle()
+
+        // 停帧：让 branch1 悬挂在 withFrameNanos（正式页已退场、预览层未进场）。
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { dragActive.value = true }
+        compose.waitForIdle()
+        val suspended = checkNotNull(handoffRef) { "时序器未被创建" }
+        assertFalse("悬挂期正式路由应已退场", suspended.formalVisible)
+        assertFalse("悬挂期预览层尚未进场", suspended.previewVisible)
+
+        // 悬挂期取消 → branch3 恢复分支：正式路由直接回归，不卡死空窗。
+        compose.runOnIdle { dragActive.value = false }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        val recovered = checkNotNull(handoffRef) { "时序器未被创建" }
+        assertTrue("快速取消后正式路由必须回归可见（不卡死空窗）", recovered.formalVisible)
+        assertFalse("快速取消后预览层不得残留", recovered.previewVisible)
+        compose.onNodeWithText("formal").assertExists()
+        assertEquals(0, compose.onAllNodesWithText("preview").fetchSemanticsNodes().size)
     }
 }
