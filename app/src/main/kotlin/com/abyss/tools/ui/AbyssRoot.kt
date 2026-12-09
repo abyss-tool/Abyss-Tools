@@ -33,7 +33,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MovableContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
@@ -1284,13 +1283,13 @@ fun AbyssRoot(
                 // times` —— 预览层自建 SaveableStateProvider 与正式路由槽
                 // （AnimatedContent 当前内容）同时组合同一 Screen，同键
                 // 双注册必崩。
-                // 根治：四个顶层 tab 内容各自包成 MovableContent —— 正式槽
-                // 与预览层调用同一实例，内容在两处之间**整体移动**（拖动
-                // 会话内正式槽让位，见下方内容 lambda 的 dragSessionActive），
-                // Provider 键随实例移动，结构上不可能双注册；拖动起止都是
+                // 根治：四个顶层 tab 内容各自经 movableContentOf 包成可移动
+                // 内容（rememberTabMovableContents）—— 正式槽与预览层调用
+                // 同一实例，内容在两处之间**整体移动**（拖动会话内正式槽
+                // 让位，见下方内容 lambda 的 dragSessionActive），Provider
+                // 键随实例移动，结构上不可能双注册；拖动起止都是
                 // 同帧移动，滚动 / rememberSaveable 状态零销毁零重建。
                 val tabMovables = rememberTabMovableContents(
-                    tabs = listOf(Screen.Dashboard, Screen.NavHub, Screen.PluginHub, Screen.Settings),
                     composeScreen = composeScreen,
                 )
                 // U2 收口③（M3E 改版 §5 导航壳行）+ N-UI-003 R04/R05：内容槽
@@ -1384,7 +1383,8 @@ fun AbyssRoot(
                                     backStack.showBottomBar && compactWidth
                             } == true
                             if (!dragSessionActive) {
-                                tabMovables[screen]?.invoke(screen) ?: composeScreen(screen)
+                                val tab = tabMovables[screen]
+                                if (tab != null) tab() else composeScreen(screen)
                             }
                         }
                     }
@@ -1446,7 +1446,10 @@ fun AbyssRoot(
                             // R05 热修：经 movable 与正式槽同实例派发 ——
                             // 内容整体移动进预览层（键不双注册，本层零自建
                             // SaveableStateProvider）。
-                            composeTab = { screen -> tabMovables[screen]?.invoke(screen) },
+                            composeTab = { screen ->
+                                val tab = tabMovables[screen]
+                                if (tab != null) tab()
+                            },
                         )
                     }
                 }
@@ -1499,7 +1502,10 @@ private fun ShizukuStatus.toShizukuUi(): ShizukuUi = when (val s = this) {
 }
 
 /**
- * N-UI-003 R05 热修：四个顶层 tab 内容各自包成 [MovableContent]。
+ * N-UI-003 R05 热修：四个顶层 tab 内容各自经 movableContentOf 包成
+ * 可移动内容（runtime 公开形态：`movableContentOf(content) →
+ * @Composable () -> Unit` —— 返回的可组合函数在多处调用时，内容与全部
+ * remember / rememberSaveable 状态整体移动到最新调用位置，原位置留空）。
  *
  * 背景（v0.11.82 崩溃）：拖动预览层与正式路由槽（AnimatedContent 当前
  * 内容）同时组合同一 Screen，`SaveableStateHolder` 同键双注册 →
@@ -1508,22 +1514,45 @@ private fun ShizukuStatus.toShizukuUi(): ShizukuUi = when (val s = this) {
  * 内 Provider 的嵌套双注册）。
  *
  * 方案：正式槽与预览层（NavDragPreviewLayer）调用同一 movable 实例 ——
- * Compose 语义保证同一 MovableContent 至多一处组合（后来者整体移动接管，
- * 原位置留空），SaveableStateProvider 键随实例移动，结构上杜绝双注册；
- * 拖动起止是同帧移动，滚动 / rememberSaveable 状态零销毁零重建（比
- * 「同键共享 holder」的原设计更强 —— 规避 SaveableStateHolder 同帧
- * 存取时序，滚动不跳顶）。
+ * 同一可移动内容至多一处组合，SaveableStateProvider 键随实例移动，
+ * 结构上杜绝双注册；拖动起止是同帧移动，滚动 / rememberSaveable
+ * 状态零销毁零重建（比「同键共享 holder」的原设计更强 —— 规避
+ * SaveableStateHolder 同帧存取时序，滚动不跳顶）。
  *
  * [rememberUpdatedState] 桥接：movable 内容闭包恒读最新 [composeScreen]
  * （不捕获陈旧 lambda 实例，快捷工具等捕获参数变更即时生效）。
  */
 @Composable
 private fun rememberTabMovableContents(
-    tabs: List<Screen>,
     composeScreen: @Composable (Screen) -> Unit,
-): Map<Screen, MovableContent<Screen>> {
+): TabMovableContents {
     val latest by rememberUpdatedState(composeScreen)
-    return tabs.associateWith { screen ->
-        remember(screen) { movableContentOf<Screen> { tab -> latest(tab) } }
+    return TabMovableContents(
+        dashboard = remember { movableContentOf { latest(Screen.Dashboard) } },
+        navHub = remember { movableContentOf { latest(Screen.NavHub) } },
+        pluginHub = remember { movableContentOf { latest(Screen.PluginHub) } },
+        settings = remember { movableContentOf { latest(Screen.Settings) } },
+    )
+}
+
+/**
+ * R05 热修载体：四个顶层 tab 的可移动内容函数（[rememberTabMovableContents]
+ * 构建）。四字段显式声明（不用 Map 泛型承载注解函数类型），[get] 按路由
+ * Screen 派发 —— 非顶层 tab 返回 null（fail-closed，调用方回退
+ * composeScreen 直组合）。索引语义与 AbyssBackStack.selectTab /
+ * tabScreenFor 同一映射。
+ */
+private class TabMovableContents(
+    val dashboard: @Composable () -> Unit,
+    val navHub: @Composable () -> Unit,
+    val pluginHub: @Composable () -> Unit,
+    val settings: @Composable () -> Unit,
+) {
+    operator fun get(screen: Screen): (@Composable () -> Unit)? = when (screen) {
+        Screen.Dashboard -> dashboard
+        Screen.NavHub -> navHub
+        Screen.PluginHub -> pluginHub
+        Screen.Settings -> settings
+        else -> null
     }
 }

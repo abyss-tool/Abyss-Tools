@@ -27,7 +27,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/NavDra
 core/common/src/main/kotlin/com/abyss/tools/core/common/QuickToolsPrefs.kt :: fun normalize( :: 快捷工具偏好归一化（R08）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeChip.kt :: widthIn(min = 128.dp) :: 快捷工具卡最小宽度（§7.4 标题竖排根治）
 # ── N-UI-003 R05 热修 · 拖动预览层同键双注册崩溃根治（2026-12-10）──
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: movableContentOf<Screen> :: tab 内容 Movable 化：正式槽与预览层同实例移动（v0.11.82 拖动必崩根治）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: movableContentOf { latest( :: tab 内容可移动化（movableContentOf）：正式槽与预览层同实例移动（v0.11.82 拖动必崩根治）
 app/src/main/kotlin/com/abyss/tools/ui/NavDragState.kt :: composeTab: @Composable (Screen) -> Unit :: 拖动预览层经 movable 派发（不再自建 SaveableStateProvider）
 
 # ── 档位模型（ARC-011 五档，权限判定单一事实源）────────────────────────
