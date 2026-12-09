@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.CrashGuard
+import com.abyss.tools.core.common.QuickToolsPrefs
+import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.common.AbyssChannels
 import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
@@ -649,6 +651,25 @@ class SettingsRepository(context: Context) {
             prefs.edit().putBoolean(KEY_CHECK_ON_LAUNCH, value).apply()
         }
 
+    // ── N-UI-003 R08：快捷工具自定义（abyss_settings 单一事实源，禁止第二份 prefs）──
+
+    /**
+     * 快捷工具有序 id 列表：读 = 存储串经 [QuickToolsPrefs.normalize]
+     * 归一化（未知 id 丢弃 / 去重 / 截断 8 / 坏值 fail-closed 回默认表，
+     * 绝不抛）；写 = 逗号串落盘。旧版本 / 坏数据升级零崩溃（AC-008）。
+     */
+    private var _quickToolIds by mutableStateOf(
+        QuickToolsPrefs.normalize(prefs.getString(KEY_QUICK_TOOLS, null), ToolCatalog.allIds),
+    )
+
+    /** 仪表盘快捷工具（有序，≤ [QuickToolsPrefs.MAX]；编辑面板退出时一次性回写）。 */
+    var quickToolIds: List<String>
+        get() = _quickToolIds
+        set(value) {
+            _quickToolIds = value
+            prefs.edit().putString(KEY_QUICK_TOOLS, value.joinToString(",")).apply()
+        }
+
     // ── N-UPD-004（v0.12）：更新链加速五闸门（默认全关 = 旧链，FR-016）──
 
     private var _fastBatch by mutableStateOf(prefs.getBoolean(KEY_FAST_BATCH, false))
@@ -910,6 +931,9 @@ class SettingsRepository(context: Context) {
         const val KEY_FAST_DELTA = "update_fast_delta"
         const val KEY_FAST_PREFETCH = "update_fast_prefetch"
         const val KEY_ONBOARDING_DONE = "onboarding_completed"
+
+        // ── N-UI-003 R08：快捷工具自定义 ──────────────────
+        const val KEY_QUICK_TOOLS = "quick_tool_ids"
         const val KEY_DOWNLOAD_MIRROR = "download_mirror"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_MONO_THEME = "theme_mono"

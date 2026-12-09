@@ -612,6 +612,13 @@ object ToolCatalog {
     fun byId(id: String): ToolDef? = tools.firstOrNull { it.id == id }
 
     /**
+     * 全量工具 id 集（N-UI-003 R08：快捷工具偏好的合法 id 域）。
+     * `QuickToolsPrefs.normalize` 用它裁决「未知 id 静默丢弃」；与
+     * [byId] 同一数据源，不引入第二事实源。
+     */
+    val allIds: Set<String> = tools.map { it.id }.toSet()
+
+    /**
      * 功能页工具搜索（N-SRCH-001）：关键词在全量目录中过滤工具。
      *
      * 匹配面 = id / 标题 / 插件 id / 分类 id / 分类标题（一律小写化后

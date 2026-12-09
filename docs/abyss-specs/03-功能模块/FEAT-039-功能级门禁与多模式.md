@@ -36,6 +36,8 @@
 
 ## 3. 功能需求
 
+> **N-UI-003 标注（2026-12-09）**：功能级门禁语义零改动 —— `ToolAccess` 契约、`GatedToolCard` 锁标与未授权点击裁决链原样；快捷工具改为偏好自定义（`abyss_settings.quick_tool_ids`，经 `QuickToolsPrefs.normalize` 归一化）后，`QUICK_TOOL_IDS` 从唯一数据源降级为「默认表」。
+
 | 编号 | 需求描述（原子、可验证） |
 |---|---|
 | FR-001 | `ToolAccess(required: Set<Capability>, modes: List<ToolMode>, guide: ToolGuide)` 挂到 `ToolDef`，默认 `ToolAccess()`（零权限）—— 既有构造零改动。 |

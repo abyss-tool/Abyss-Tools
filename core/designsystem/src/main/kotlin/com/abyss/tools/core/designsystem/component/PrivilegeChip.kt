@@ -1,6 +1,8 @@
 package com.abyss.tools.core.designsystem.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,9 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -21,12 +25,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.CapabilityGuide
@@ -246,6 +252,12 @@ fun TierExplanationDialog(
  *
  * ARC-012 D-4：移除整卡 `alpha 0.62` 压暗 —— 纯灰体系里会把文字压到
  * 2.3:1 以下；锁定态改由灰度分层表达（卡面 / 白锁 / `#999999` 说明）。
+ *
+ * N-UI-003 R08 §7.4（标题竖排溢出修复）：徽章从行尾改到标题下方独立成行，
+ * 标题 `maxLines = 1 + Ellipsis`、权限标签 `softWrap = false` 单行省略，
+ * 列最小宽度约束 —— 2×2 窄列网格下「标题 + 权限标签」不再互相挤压换行
+ * （「应用建器」等长标题单行显示，四卡等高）。门禁语义零改动：锁标与
+ * a11y 完整话术保留，未授权点击仍由 AbyssRoot 裁决。
  */
 @Composable
 fun GatedToolCard(
@@ -256,22 +268,82 @@ fun GatedToolCard(
 ) {
     val unlocked = snapshot == null || snapshot.allows(tool.access.required)
     val missing = if (snapshot == null) emptySet() else snapshot.missing(tool.access.required)
-    ListRowCard(
-        icon = AbyssIcons.icon(tool.iconKey),
-        title = tool.title,
-        modifier = modifier,
-        onClick = onOpen,
-        badge = {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            // §7.4：列最小宽度约束 —— 窗口再窄也保任标题 / 标签的横排空间
+            .widthIn(min = 128.dp)
+            .pressScale(interaction)
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .semantics { contentDescription = tool.title }
+            .clickable(
+                interactionSource = interaction,
+                indication = null, // 涟漪让位给果冻缩放（与 ListRowCard 同款纪律）
+                onClick = onOpen,
+            )
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Icon(
+                imageVector = AbyssIcons.icon(tool.iconKey),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier
+                    .padding(8.dp)
+                    .size(22.dp),
+            )
+        }
+        Spacer(Modifier.size(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = tool.title,
+                style = MaterialTheme.typography.titleSmall,
+                // N-UI-001 D-03：标题显式取色（深色 / Mono 档可见性双保险）
+                color = MaterialTheme.colorScheme.onSurface,
+                // §7.4：单行省略，禁止逐字竖排
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+            )
+            Spacer(Modifier.size(4.dp))
             if (unlocked) {
                 StatusChip(text = tool.status.label, tone = tool.status.tone())
             } else {
-                LockBadge(
-                    lockedText = lockedLabel(missing),
-                    a11y = "需${TierCalculator.minimumTier(tool.access.required).label}：${capabilityLabels(missing)}",
-                )
+                // §7.4：权限标签独立成行（与标题不共行），单行省略；
+                // a11y 携带完整「需档位：能力清单」话术（与 LockBadge 同源）。
+                Row(
+                    modifier = Modifier.semantics(mergeDescendants = true) {
+                        contentDescription =
+                            "需${TierCalculator.minimumTier(tool.access.required).label}：${capabilityLabels(missing)}"
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        text = lockedLabel(missing),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
+                    )
+                }
             }
-        },
-    )
+        }
+    }
 }
 
 /** 门禁说明页顶部：缺失能力 + 「去授权」。required 已满足时不渲染。 */
