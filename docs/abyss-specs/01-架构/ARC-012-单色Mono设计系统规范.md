@@ -149,6 +149,8 @@
 
 ## 6. 区块规格（仪表盘）
 
+> **N-UI-003 标注（2026-12-09）**：§6.1 / §6.2 描述的仪表盘首屏「档位头卡（PrivilegeHeroCard）+ 权限中心（PermissionCenterCard）」已合并为「权限管理」单卡（`PermissionManagementCard`）—— 首屏档位展示下线 = 显式删除，规格保留为历史基线；Mono 档纪律不变（新卡沿用 `surfaceContainerHigh` 容器、灰度分层与显式取色裁决，零新增动效例外维持）。现行区块规格以 N-UI-003 §3 四段式为准。
+
 ### 6.1 顶部状态区（Hero · `PrivilegeHeroCard`）
 
 容器：圆角 16dp，背景 `surfaceContainerHigh`（Mono 档 `#1C1C1C`），内边距 16dp，无描边、无阴影、无玻璃。

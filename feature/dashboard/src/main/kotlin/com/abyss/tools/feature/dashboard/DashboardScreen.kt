@@ -1,7 +1,16 @@
 package com.abyss.tools.feature.dashboard
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,24 +22,22 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import kotlinx.coroutines.delay
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,46 +45,47 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import com.abyss.tools.core.common.AppInfo
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import com.abyss.tools.core.common.Capability
-import com.abyss.tools.core.common.PrivilegeTier
 import com.abyss.tools.core.common.PrivilegeSnapshot
+import com.abyss.tools.core.common.QuickToolsPrefs
 import com.abyss.tools.core.common.ToolCatalog
-import com.abyss.tools.core.common.toUiState
-import com.abyss.tools.core.common.UiState
+import com.abyss.tools.core.update.UpdateCheckResult
+import com.abyss.tools.core.update.UpdateManager
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.badgeIcon
 import com.abyss.tools.core.designsystem.component.GatedToolCard
-import com.abyss.tools.core.designsystem.component.HelpIconButton
-import com.abyss.tools.core.designsystem.component.InteractiveStatusChip
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
-import com.abyss.tools.core.designsystem.component.MonoSkeleton
+import com.abyss.tools.core.designsystem.component.PermissionManagementCard
 import com.abyss.tools.core.designsystem.component.SectionHeader
-import com.abyss.tools.core.designsystem.component.PermissionCenterCard
-import com.abyss.tools.core.designsystem.component.PrivilegeHeroCard
-import com.abyss.tools.core.designsystem.component.TierBadge
-import com.abyss.tools.core.designsystem.component.TierExplanationDialog
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
-import com.abyss.tools.core.designsystem.theme.AbyssDisplayNum
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
-import com.abyss.tools.core.plugin.PluginIndex
-import com.abyss.tools.core.plugin.PluginRepository
-import com.abyss.tools.core.update.UpdateCheckResult
-import com.abyss.tools.core.update.UpdateManager
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.launch
 
 /**
- * 仪表盘 —— 主界面第一 tab：状态总览 / 快捷入口 / 补丁更新 / 插件本机态。
+ * 仪表盘 —— 主界面第一 tab（N-UI-003 四段式信息架构）：
+ * 页面头（仅标题）→ 权限管理 → 版本更新 → 快捷工具（可自定义）。
+ *
+ * R07：统计卡 / 插件生态入口 / 框架路线图下线（插件入口统一底部「插件」
+ * tab；仪表盘不再拉插件索引 —— 省一次首页网络请求）；R10：标题旁版本号
+ * chip 与副标题下线（版本语义保留在版本更新卡与设置页关于区，CORE-002
+ * `AppInfo` 单一事实源零改动）。
  */
 
 /** Shizuku 徽章语义（app 壳从 core:shell 状态映射，避免 dashboard 依赖 Shizuku AAR）。 */
@@ -121,12 +129,13 @@ data class EffectOverview(
 @Composable
 fun DashboardScreen(
     backdrop: Backdrop?,
-    pluginRepository: PluginRepository,
     updateManager: UpdateManager,
     onOpenTool: (String) -> Unit,
-    onOpenPlugins: () -> Unit,
     bottomClearance: Dp,
-    installedPluginCount: Int = 0,
+    /** N-UI-003 R08：快捷工具有序 id 列表（abyss_settings 单一事实源，读时已归一化）。 */
+    quickToolIds: List<String>,
+    /** R08：编辑面板退出时一次性回写（读写均经 SettingsRepository）。 */
+    onQuickToolsChange: (List<String>) -> Unit,
     autoCheckUpdates: Boolean = false,
     shizukuUi: ShizukuUi = ShizukuUi.NotRunning,
     installPermGranted: Boolean = false,
@@ -140,18 +149,17 @@ fun DashboardScreen(
     onOpenDiagnostics: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    var showTierDialog by remember { mutableStateOf(false) }
 
-    // FEAT-039 FR-007：快捷工具单一数据源 —— count / key 全部由列表推导。
-    // ARC-012 §7.4：行内两列（2×2 网格），行数 = ceil(size / 2)。
-    val quickTools = remember { ToolCatalog.QUICK_TOOL_IDS.mapNotNull(ToolCatalog::byId) }
+    // ── N-UI-003 R08：快捷工具数据源 = 偏好归一化结果（QUICK_TOOL_IDS
+    // 降级为「默认表」，不再是唯一数据源）；count / key 全部由列表推导
+    //（FEAT-039 FR-007 纪律不变）。
+    val quickTools = remember(quickToolIds) { quickToolIds.mapNotNull(ToolCatalog::byId) }
     val quickRows = remember(quickTools) { quickTools.chunked(2) }
 
-    // ── 插件索引（仪表盘只取统计）────────────────────────────────────
-    var indexState by remember { mutableStateOf<UiState<PluginIndex>>(UiState.Loading) }
-    LaunchedEffect(Unit) {
-        indexState = pluginRepository.fetchIndex().toUiState()
-    }
+    // R08 编辑态：工作副本在打开时重置为当前已存值，退出（完成 / 侧滑
+    // 关闭）才一次性落盘 —— 编辑中的增删 / 排序只动内存态，避免每步 IO。
+    var editing by remember { mutableStateOf(false) }
+    var draftIds by remember { mutableStateOf(quickToolIds) }
 
     // ── 更新检查 ─────────────────────────────────────────────────────
     var updateUi by remember { mutableStateOf<UpdateUi>(UpdateUi.Idle) }
@@ -184,23 +192,16 @@ fun DashboardScreen(
         modifier = Modifier
             .fillMaxSize()
     ) {
+        // ── 页面头（N-UI-003 R10：仅标题 —— 版本号 chip 与副标题下线，
+        // 版本语义保留在版本更新卡 / 设置页关于区，AppInfo 零改动）。──
         Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) {
             Spacer(Modifier.size(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "深渊工具",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    // N-UI-002 FR-003：标题显式取色（onSurface）
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.size(10.dp))
-                LabeledStatusChip(text = "v${AppInfo.VERSION_NAME}", tone = ChipTone.OK)
-            }
             Text(
-                text = "系统级超级工具箱 · 无 Root · Shizuku + 沙箱 + 脚本引擎",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = "深渊工具",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.size(10.dp))
         }
@@ -214,9 +215,10 @@ fun DashboardScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // ── 状态区（FEAT-038）：档位徽章 + 小问号 + 五枚能力片 + 环境提示 ──
-            // 快照为 null 的旧调用退回 v0.10.1 的两枚圆点（预览 / 旧测试零破坏）。
-            // 错峰入场（v0.7.6）：包裹 Box 挂 entranceStagger，卡片零改动。
+            // ── 区块一 · 权限管理（N-UI-003 R06：原档位头卡 + 权限中心
+            // 合并为单卡；档位是能力的派生展示标签，首屏不再呈现档位 /
+            // 能力条 / 升级话术 —— 档位模型 D3 裁决全保留）。快照为 null
+            // 的旧调用退回 v0.10.1 的两枚圆点（预览 / 旧测试零破坏）。
             item {
                 Box(Modifier.fillMaxWidth().entranceStagger(0)) {
                     if (snapshot == null) {
@@ -236,16 +238,12 @@ fun DashboardScreen(
                         }
                     } else {
                         Column {
-                            PrivilegeHeroCard(
+                            PermissionManagementCard(
                                 snapshot = snapshot,
-                                onExplain = { showTierDialog = true },
-                                // ARC-012 D-2：Hero 主按钮统一走 onOpenCapability
-                                // → CapabilityGuideIntents.open()（SHL-009 生效态
-                                // 断言：onResume 重探 = verify，引导仍在 = rollback）
                                 onOpenCapability = onOpenCapability,
                             )
-                            // U3（M3E 改版 §6.1）：生效态概览行 —— 四态计数紧跟档位卡；
-                            // 空态（全 0）不渲染，避免首次启动多一行无信息卡。
+                            // U3（M3E 改版 §6.1）：生效态概览行 —— 诊断中心入口
+                            // 保留；空态（全 0）不渲染，避免首次启动多一行无信息卡。
                             if (effectOverview != null && effectOverview.total > 0) {
                                 Spacer(Modifier.size(10.dp))
                                 EffectOverviewRow(
@@ -258,46 +256,9 @@ fun DashboardScreen(
                 }
             }
 
-            // ── 权限中心（v0.11.17）：五类系统授权集中一处 ─────────────
-            // 改造前：授权入口散落 18 个功能页的置顶棕色卡，进页面先被警告色
-            // 拦一道。改造后：功能页只留一行中性提示，授权动作统一在这里完成。
-            if (snapshot != null) {
-                item {
-                    Box(Modifier.fillMaxWidth().entranceStagger(1)) {
-                        PermissionCenterCard(
-                            snapshot = snapshot,
-                            onOpenCapability = onOpenCapability,
-                        )
-                    }
-                }
-            }
-
-            if (snapshot != null && showTierDialog) {
-                item {
-                    TierExplanationDialog(
-                        snapshot = snapshot,
-                        onDismiss = { showTierDialog = false },
-                        onOpenCapability = { cap ->
-                            showTierDialog = false
-                            onOpenCapability(cap)
-                        },
-                    )
-                }
-            }
-
-            // ── 统计卡（ARC-012 D-5 / §7.3）─────────────────────────────
+            // ── 区块二 · 版本更新（原样保留，含渠道文案与检查更新按钮）──
             item {
-                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
-                    StatsRow(
-                        indexState = indexState,
-                        updateUi = updateUi,
-                    )
-                }
-            }
-
-            // ── 版本更新卡（液态玻璃件：采样主内容）────────────────────
-            item {
-                Box(Modifier.fillMaxWidth().entranceStagger(3)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
                     UpdateCard(
                         backdrop = backdrop,
                         updateUi = updateUi,
@@ -306,14 +267,65 @@ fun DashboardScreen(
                 }
             }
 
-            // ── 快捷工具（ARC-012 §7.4：2×2 网格）─────────────────────
+            // ── 区块三 · 快捷工具（N-UI-003 R08：可自定义）────────────
             item {
-                Box(Modifier.fillMaxWidth().entranceStagger(4)) {
-                    SectionHeader(title = "快捷工具")
+                SectionHeader(
+                    title = "快捷工具",
+                    trailing = {
+                        TextButton(
+                            onClick = {
+                                draftIds = quickToolIds
+                                editing = true
+                            },
+                        ) {
+                            Text("自定义")
+                        }
+                    },
+                )
+            }
+            // R08 空态：未添加快捷工具（网格区不渲染）+ 恢复默认；
+            // 显隐走 fast 档小幅过渡（R09），reduced motion 直切。
+            item {
+                val reducedMotion = rememberReducedMotion()
+                AnimatedVisibility(
+                    visible = quickTools.isEmpty(),
+                    enter = if (reducedMotion) EnterTransition.None
+                    else fadeIn(MaterialTheme.motionScheme.fastEffectsSpec<Float>()) +
+                        expandVertically(
+                            MaterialTheme.motionScheme
+                                .fastSpatialSpec<androidx.compose.ui.unit.IntSize>(),
+                        ),
+                    exit = if (reducedMotion) ExitTransition.None
+                    else fadeOut(MaterialTheme.motionScheme.fastEffectsSpec<Float>()) +
+                        shrinkVertically(
+                            MaterialTheme.motionScheme
+                                .fastSpatialSpec<androidx.compose.ui.unit.IntSize>(),
+                        ),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "未添加快捷工具",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = { onQuickToolsChange(QuickToolsPrefs.DEFAULT) },
+                        ) {
+                            Text("恢复默认")
+                        }
+                    }
                 }
             }
-            // §7.4：行内两列、间距 12dp；卡片数量仍由 QUICK_TOOL_IDS
-            // 单一数据源推导（FEAT-039 FR-007），奇数尾行不补空卡。
+            // ARC-012 §7.4：行内两列、间距 12dp；卡片数量由偏好归一化结果
+            // 推导（FEAT-039 FR-007 单一数据源纪律延续），奇数尾行不补空卡。
             items(
                 count = quickRows.size,
                 key = { row -> "quick-row-" + quickRows[row].joinToString("-") { it.id } },
@@ -323,7 +335,7 @@ fun DashboardScreen(
                         Box(
                             Modifier
                                 .weight(1f)
-                                .entranceStagger(5 + row * 2 + col),
+                                .entranceStagger(3 + row * 2 + col),
                         ) {
                             // 锁定 / 解锁由同一份快照裁决；点击统一交给
                             // onOpenTool（AbyssRoot 裁决：门禁说明页 / 真实页）
@@ -336,154 +348,251 @@ fun DashboardScreen(
                     }
                 }
             }
-
-            // ── 插件生态入口 ──────────────────────────────────────────
-            item {
-                // 标题在错峰 Box 外（Box 子项堆叠会让标题与半透明卡面重叠）
-                Column {
-                    SectionHeader(title = "插件生态")
-                    Spacer(Modifier.size(6.dp))
-                    Box(Modifier.fillMaxWidth().entranceStagger(9)) {
-                        PluginEntryCard(
-                            indexState = indexState,
-                            installedPluginCount = installedPluginCount,
-                            onOpen = onOpenPlugins,
-                        )
-                    }
-                }
-            }
-
-            // ── 路线图 ────────────────────────────────────────────────
-            item {
-                Column {
-                    SectionHeader(title = "框架路线图")
-                    Box(Modifier.fillMaxWidth().entranceStagger(10)) {
-                        RoadmapCard()
-                    }
-                }
-            }
         }
+    }
+
+    // ── N-UI-003 R08：自定义编辑面板（退出即落盘）────────────────────
+    if (editing) {
+        QuickToolsEditSheet(
+            draft = draftIds,
+            onChange = { draftIds = it },
+            onRestoreDefault = { draftIds = QuickToolsPrefs.DEFAULT },
+            onDone = {
+                onQuickToolsChange(draftIds)
+                editing = false
+            },
+        )
     }
 }
 
+/** 编辑面板行高（固定值：拖拽排序的位移 → 目标档换算基准）。 */
+private val EditRowHeight = 52.dp
+
 /**
- * ARC-012 §7.3 · 数据卡取值四态：数字 / 骨架 / 「—」不适用 / 不可用。
+ * 快捷工具编辑面板（N-UI-003 R08 §7.2）：上半「已选」（长按拖拽排序 +
+ * 移除），下半「添加」（按 [com.abyss.tools.core.common.ToolCategory]
+ * 分组勾选，满 [QuickToolsPrefs.MAX] 停用），底部「恢复默认 / 完成」。
  *
- * D-5 裁决：「—」仅表示「该项不适用」；加载中一律骨架（禁缓存值 /
- * 禁假数字，NB-19 纪律不变）；拉取失败诚实显示「不可用」。
+ *  - 落盘时机：仅「完成」/ 侧滑关闭（onDismissRequest）时一次性回写，
+ *    编辑中的顺序变更即时写内存 state，避免每步 IO；
+ *  - 空态：已选区显示「未添加快捷工具」；
+ *  - 满额纪律：候选满 8 条后未选项停用（勾选态可反向取消）；
+ *  - 门禁语义零改动：编辑的只是 id 清单，`GatedToolCard` 的锁标 /
+ *    未授权点击裁决仍在网格渲染层。
  */
-private sealed interface StatValue {
-    data class Known(val value: Int) : StatValue
-    data object Skeleton : StatValue
-    data object NotApplicable : StatValue
-    data object Unavailable : StatValue
-}
-
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun StatsRow(indexState: UiState<PluginIndex>, updateUi: UpdateUi) {
-    // ARC-012 D-5 / §7.3：三卡绑定 builtInCount / 插件索引 / UpdateChecker
-    // 待更新数 —— 数值禁止写死，全部实时统计（FEAT-001 FR-001 单一事实源）。
-    val pluginStat: StatValue = when (indexState) {
-        is UiState.Data -> StatValue.Known(indexState.value.plugins.size)
-        is UiState.Loading -> StatValue.Skeleton
-        is UiState.Error -> StatValue.Unavailable
-    }
-    val updateStat: StatValue = when (updateUi) {
-        is UpdateUi.Available -> StatValue.Known(1)
-        UpdateUi.UpToDate -> StatValue.Known(0)
-        UpdateUi.Checking -> StatValue.Skeleton
-        // 未检查时待更新数不适用 →「—」（D-5：「—」仅此一处语义）
-        UpdateUi.Idle -> StatValue.NotApplicable
-        is UpdateUi.Failed -> StatValue.Unavailable
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatCard(
-            value = StatValue.Known(ToolCatalog.builtInCount),
-            label = "内置功能",
-            modifier = Modifier.weight(1f),
-        )
-        StatCard(
-            value = pluginStat,
-            label = "引擎插件",
-            modifier = Modifier.weight(1f),
-        )
-        StatCard(
-            value = updateStat,
-            label = "待更新",
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
+private fun QuickToolsEditSheet(
+    draft: List<String>,
+    onChange: (List<String>) -> Unit,
+    onRestoreDefault: () -> Unit,
+    onDone: () -> Unit,
+) {
+    val sheetState = androidx.compose.material3.rememberModalBottomSheetState()
+    val rowHeightPx = with(LocalDensity.current) { EditRowHeight.toPx() }
+    // 拖拽排序：draggingIndex = 当前拖拽行（-1 = 无）；dragOffset 仅在
+    // graphicsLayer（draw 阶段）消费 —— 拖动全程零重组。
+    var draggingIndex by remember { mutableStateOf(-1) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
 
-/**
- * 单张统计卡（ARC-012 §7.3）：40sp 等宽大数字（AbyssDisplayNum）+
- * 11sp 说明；背景 surfaceContainerLow（Mono 档 #161616，比卡片更暗、
- * 降低存在感）。已知值沿用 0→目标值滚动动画（v0.7.6 仪式感），目标值
- * 变化时从当前值续动；reduced motion 直切。
- */
-@Composable
-private fun StatCard(value: StatValue, label: String, modifier: Modifier = Modifier) {
-    val reducedMotion = rememberReducedMotion()
-    Column(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(vertical = 14.dp, horizontal = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    ModalBottomSheet(
+        onDismissRequest = onDone,
+        sheetState = sheetState,
     ) {
-        when (value) {
-            is StatValue.Known -> {
-                val target = value.value
-                val count = remember { Animatable(if (reducedMotion) target.toFloat() else 0f) }
-                // N-UI-002 FR-005（D-04）：环形进度数值自写 tween（900/220）→
-                // motionScheme.defaultEffectsSpec（物理弹簧统一供给）；220ms 步进
-                // 延迟改由 kotlinx delay 承载（spring 无 delayMillis，语义等价，
-                // 与 entranceStagger 同款裁决）。
-                val countSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-                LaunchedEffect(target) {
-                    if (reducedMotion) {
-                        count.snapTo(target.toFloat())
-                    } else {
-                        delay(220)
-                        count.animateTo(
-                            targetValue = target.toFloat(),
-                            animationSpec = countSpec,
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Text(
+                text = "自定义快捷工具",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.size(4.dp))
+            Text(
+                text = "长按拖动排序 · 上限 ${QuickToolsPrefs.MAX} 个",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.size(10.dp))
+
+            // ── 已选 ──────────────────────────────────────────────
+            Text(
+                text = "已选 ${draft.size}",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.size(4.dp))
+            if (draft.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(vertical = 20.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "未添加快捷工具",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                draft.forEachIndexed { index, id ->
+                    val tool = ToolCatalog.byId(id) ?: return@forEachIndexed
+                    val dragging = draggingIndex == index
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(EditRowHeight)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(
+                                if (dragging) {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                            )
+                            .zIndex(if (dragging) 1f else 0f)
+                            .graphicsLayer {
+                                // draw 阶段读拖拽偏移：拖动全程零重组
+                                if (dragging) translationY = dragOffset
+                            }
+                            .pointerInput(draft) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        draggingIndex = index
+                                        dragOffset = 0f
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragOffset += amount.y
+                                    },
+                                    onDragEnd = {
+                                        // 位移 → 目标档（固定行高换算），
+                                        // 钳制在合法域内 —— 停在哪落哪。
+                                        val target = (index + (dragOffset / rowHeightPx).roundToInt())
+                                            .coerceIn(0, draft.lastIndex)
+                                        if (target != index) {
+                                            onChange(
+                                                draft.toMutableList().apply { add(target, removeAt(index)) },
+                                            )
+                                        }
+                                        draggingIndex = -1
+                                        dragOffset = 0f
+                                    },
+                                    onDragCancel = {
+                                        draggingIndex = -1
+                                        dragOffset = 0f
+                                    },
+                                )
+                            }
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // 拖拽把手（≡）：长按任意位置即可拖动
+                        Text(
+                            text = "≡",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Spacer(Modifier.size(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = tool.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = tool.status.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(onClick = { onChange(draft - id) }) {
+                            Text("移除")
+                        }
+                    }
+                    Spacer(Modifier.size(4.dp))
+                }
+            }
+
+            Spacer(Modifier.size(8.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.size(8.dp))
+
+            // ── 添加（按 ToolCategory 分组勾选）────────────────────
+            Text(
+                text = "添加",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.size(2.dp))
+            ToolCatalog.tools.groupBy { it.category }.forEach { (category, tools) ->
+                Text(
+                    text = category.title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                )
+                tools.forEach { tool ->
+                    val checked = tool.id in draft
+                    val full = draft.size >= QuickToolsPrefs.MAX
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(EditRowHeight)
+                            .clickable(enabled = checked || !full) {
+                                onChange(if (checked) draft - tool.id else draft + tool.id)
+                            }
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = null,
+                            enabled = checked || !full,
+                        )
+                        Text(
+                            text = tool.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (!checked && full) {
+                            Text(
+                                text = "已满",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline,
+                            )
+                        }
                     }
                 }
-                Text(
-                    text = "${count.value.roundToInt()}",
-                    style = AbyssDisplayNum,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
             }
-            // ARC-007 / D-5：加载中一律骨架，禁止显示缓存数值或「—」
-            StatValue.Skeleton -> MonoSkeleton(
-                modifier = Modifier
-                    .width(36.dp)
-                    .height(40.dp),
-            )
-            // D-5：「—」仅表示「不适用」（装饰层明度，不承载信息）
-            StatValue.NotApplicable -> Text(
-                text = "—",
-                style = AbyssDisplayNum,
-                color = MaterialTheme.colorScheme.outline,
-            )
-            StatValue.Unavailable -> Text(
-                text = "不可用",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp),
-            )
+
+            // ── 底部：恢复默认 / 完成 ─────────────────────────────
+            Spacer(Modifier.size(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = onRestoreDefault,
+                    enabled = draft != QuickToolsPrefs.DEFAULT,
+                ) {
+                    Text("恢复默认")
+                }
+                Spacer(Modifier.weight(1f))
+                Button(onClick = onDone) {
+                    Text("完成")
+                }
+            }
         }
-        Spacer(Modifier.size(2.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
     }
 }
 
@@ -542,11 +651,27 @@ private fun UpdateCard(
 
                 is UpdateUi.Failed -> "更新通道不可达：${updateUi.message}"
             }
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // N-UI-003 R09：三态文案切换小幅快速过渡（Crossfade + fast 档，
+            // 零自写 tween）；reduced motion 直切。
+            if (rememberReducedMotion()) {
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                Crossfade(
+                    targetState = statusText,
+                    animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+                    label = "update-status",
+                ) { text ->
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Spacer(Modifier.size(12.dp))
             Button(onClick = onCheck, enabled = updateUi !is UpdateUi.Checking) {
                 Text("检查更新")
@@ -555,91 +680,8 @@ private fun UpdateCard(
     }
 }
 
-@Composable
-private fun PluginEntryCard(
-    indexState: UiState<PluginIndex>,
-    installedPluginCount: Int,
-    onOpen: () -> Unit,
-) {
-    // NB-19：三态如实 —— 不再用 `?: 13` 假计数。
-    val countText = when (indexState) {
-        is UiState.Data -> "插件中心 · ${indexState.value.plugins.size} 个引擎级插件"
-        is UiState.Loading -> "插件中心 · 读取中"
-        is UiState.Error -> "插件中心 · 索引不可用"
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
-            .padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = countText,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.weight(1f),
-            )
-            if (installedPluginCount > 0) {
-                LabeledStatusChip("本机已装 $installedPluginCount", ChipTone.OK)
-            }
-        }
-        Spacer(Modifier.size(10.dp))
-        Button(onClick = onOpen) { Text("进入插件中心") }
-    }
-}
-
-@Composable
-private fun RoadmapCard() {
-    val phases = listOf(
-        "Phase 1 框架与终端成型" to "三栏主界面 / 分类导航 / 插件框架 / 补丁更新引擎",
-        "Phase 2 任务系统与插件内核" to "任务→模块→特征调用链 · DexClassLoader 插件加载",
-        "Phase 3 硬核功能接入" to "沙箱双开 · Python 引擎 · 悬浮球与灵动岛",
-        "Phase 4 完善与结项" to "Web 控制台 · 设备管理器 · 图标伪装",
-        "v0.8.0 大内置化（已落地）" to "六插件内置化 · 系统控制中心 · 黑洞时钟组件 · M3 全面进化",
-    )
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        phases.forEachIndexed { index, (title, desc) ->
-            Row {
-                Text(
-                    text = "${index + 1}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (index == 0) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(end = 10.dp),
-                )
-                Column {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        // N-UI-002 FR-003：标题显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = desc,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
-}
-
-
 /**
- * 生效态概览行（U3，M3E 改版 §6.1）：四态计数紧跟档位 hero 卡 ——
+ * 生效态概览行（U3，M3E 改版 §6.1）：四态计数紧跟权限管理卡 ——
  * 「● 已生效 12 ▲ 已回滚 1 ▣ 未就绪 3 ◇ 仅档案 2」。
  *
  * D-2 四通道冗余（色觉 / 灰度 / TalkBack 下均能区分）：
@@ -649,14 +691,11 @@ private fun RoadmapCard() {
  *  - 数字 + 文案：状态词直接可见；
  *  - contentDescription：整行完整语义（不只朗读数字）。
  *
- * U3 收口（M3E 改版 §6.1）：每格可点 → 诊断中心（此前注释「点击跳诊断中心
- * 为后续 —— 诊断筛选器是未有能力」的欠账在本轮补上：诊断中心已随 U3 落地，
- * 四态级筛选属后续批次，先落「点开可看全量时间线」的真实导航 —— R1 纪律
- * 不变：没有真实目的地的点击不接线）。
+ * U3 收口（M3E 改版 §6.1）：每格可点 → 诊断中心（真实导航，非死点击）。
  */
 @Composable
 private fun EffectOverviewRow(overview: EffectOverview, onOpenDiagnostics: () -> Unit) {
-    Surface(
+    androidx.compose.material3.Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         shape = MaterialTheme.shapes.medium,
         modifier = Modifier.fillMaxWidth(),

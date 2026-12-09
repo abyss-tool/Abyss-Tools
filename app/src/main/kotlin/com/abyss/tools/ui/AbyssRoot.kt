@@ -6,8 +6,12 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -43,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.MpkgOpenAssociation
 import com.abyss.tools.ServiceRegistry
@@ -55,6 +60,7 @@ import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
+import com.abyss.tools.core.designsystem.glass.NavDragState
 import com.abyss.tools.core.designsystem.glass.AdaptiveGlass
 import com.abyss.tools.core.designsystem.glass.GlassBackgroundProfile
 import com.abyss.tools.core.designsystem.glass.LocalBackdropSourcePolicy
@@ -182,8 +188,10 @@ sealed interface Screen {
  * 屏幕的 SaveableStateProvider 键（v0.8.5 滚动位置保持）：与序列化 token
  * 同源 —— 每个屏幕实例一个稳定键，推入详情页再返回时列表滚动位置 /
  * 入场动画已播标记等 rememberSaveable 状态全部原位恢复（不再跳回顶部）。
+ * N-UI-003 R05：internal —— 拖动预览层（NavDragState.kt）与正式路由同键
+ * 共享 SaveableStateHolder，预览组合与正式页状态互通。
  */
-private fun Screen.stateKey(): String = when (this) {
+internal fun Screen.stateKey(): String = when (this) {
     Screen.Dashboard -> "dashboard"
     Screen.NavHub -> "navhub"
     Screen.Settings -> "settings"
@@ -201,6 +209,12 @@ private fun Screen.stateKey(): String = when (this) {
  * 首帧按 TAB 处理（恢复现场不播放推入动画）。
  */
 enum class NavAction { PUSH, POP, TAB }
+
+/**
+ * N-UI-003 R04：TAB 点按切页的入出场纵向位移（6dp → 0）—— 幅度常量
+ * （非动效 spec；spec 全部取 motionScheme fast 档，零自写 tween）。
+ */
+private val TabTransitionDip = 6.dp
 
 /**
  * 深渊工具主壳：
@@ -576,7 +590,6 @@ fun AbyssRoot(
     val installedPluginIds = remember(pluginStateVersion) {
         registry.pluginInstaller.installed().map { it.id }.toSet()
     }
-    val installedPluginCount = installedPluginIds.size
 
     BackHandler(enabled = backStack.canPop) { backStack.pop() }
 
@@ -585,6 +598,11 @@ fun AbyssRoot(
     // 自动存入 holder；pop 回来时原位恢复。此前 AnimatedContent 直接换
     // 内容会销毁旧屏，返回后列表一律跳回顶部（用户明确反馈的痛点）。
     val stateHolder = rememberSaveableStateHolder()
+
+    // N-UI-003 R05：底栏拖动态（由 AbyssGlassBottomBar 经 onDragStateChange
+    // 上抛的恒定实例；null = 底栏尚未组合 / 非窄屏）。读值纪律见
+    // NavDragState：组合期读整型态、draw 阶段读连续索引。
+    var barDragState by remember { mutableStateOf<NavDragState?>(null) }
 
     // U2 收口③（M3E 改版 §5 导航壳行）：窗口宽度分级断点（600dp，
     // material3 窗口尺寸分级同源）—— 窄屏保留玻璃底栏布局（方案裁决：
@@ -774,75 +792,17 @@ fun AbyssRoot(
                 val screenSlideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
                 val screenFadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
                 val screenFadeFastSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-                // U2 收口③（M3E 改版 §5 导航壳行）：内容槽提取为 lambda，
-                // 供窄屏直排与 NavigationSuiteScaffold 两分支共用 ——
-                // AnimatedContent / 返回栈 / SaveableStateHolder 语义零改动。
-                val screenHost: @Composable () -> Unit = {
-                AnimatedContent(
-                    targetState = backStack.current,
-                    transitionSpec = {
-                        if (reducedMotion) {
-                            EnterTransition.None togetherWith ExitTransition.None
-                        } else {
-                            when (backStack.lastAction) {
-                                NavAction.PUSH ->
-                                    (slideInHorizontally(screenSlideSpec) { it / 4 } + fadeIn(screenFadeSpec)) togetherWith
-                                        (slideOutHorizontally(screenSlideSpec) { -it / 6 } + fadeOut(screenFadeSpec))
-                                NavAction.POP ->
-                                    (slideInHorizontally(screenSlideSpec) { -it / 6 } + fadeIn(screenFadeSpec)) togetherWith
-                                        (slideOutHorizontally(screenSlideSpec) { it / 4 } + fadeOut(screenFadeSpec))
-                                NavAction.TAB ->
-                                    fadeIn(screenFadeSpec) togetherWith fadeOut(screenFadeFastSpec)
-                            }
-                        }
-                    },
-                    label = "abyss-screen",
-                ) { screen ->
-                    // N-WP-003 变更记录 0.3 · 页面透明化后的转场防叠影：
-                    // 各页根布局不再自涂不透明底色（背景平面 —— 静态壁纸 /
-                    // 应用内壁纸 / 动态背景 —— 从页面下透出），静止态页面
-                    // 透明；转场进行中铺一层底色，避免双页内容短暂叠影
-                    // （转场即整页滑入/淡切，语义仍是「换页」而非「透页」）。
-                    //
-                    // N-WP-006 · 防叠影底色背景感知化（用户反馈「页面切换
-                    // 闪屏 + 壁纸在那一瞬间加载不出来」的转场侧根因）：旧
-                    // 实现在转场期间铺 **1.0 不透明**底色并硬切 —— 背景平面
-                    // 全程被盖，壁纸瞬时消失、转场结束又闪回。修复：背景
-                    // 平面激活（backdropActive）时底色降为 0.55 半透明并按
-                    // screenFadeSpec（defaultEffectsSpec，M3E 动效归口）渐入
-                    // 渐出（双页内容仍被同罩一层、叠影同样被压；壁纸全程
-                    // 可见，最深只被 55% 罩一个转场周期）；无背景平面时
-                    // 保持 1.0 原语义（对比度绝对优先）。静止态 alpha=0
-                    // 不挂 background 层，零常态 overdraw。无障碍直切
-                    // （reducedMotion，Enter/Exit None）isRunning 瞬时翻转，
-                    // alpha 恒 0 —— 不引入新闪屏。
-                    val transitionRunning = this.transition.isRunning
-                    // 复用 screenFadeSpec（defaultEffectsSpec，M3E 动效
-                    // 归口 —— 自写 tween 属 ui-token-lint T3a 红线）
-                    val transitionOverlayAlpha by animateFloatAsState(
-                        targetValue = when {
-                            !transitionRunning -> 0f
-                            backdropActive -> 0.55f
-                            else -> 1f
-                        },
-                        animationSpec = screenFadeSpec,
-                        label = "screen-transition-overlay",
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (transitionOverlayAlpha > 0.005f) {
-                                    Modifier.background(
-                                        MaterialTheme.colorScheme.background.copy(
-                                            alpha = transitionOverlayAlpha,
-                                        )
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                    ) {
+                // N-UI-003 R04：TAB 小幅过渡 spec（scale 0.985→1 + Y 6dp→0 +
+                // fade，全部 motionScheme fast 档，零自写 tween —— T3a 红线）。
+                val tabScaleSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                val tabSlideSpec = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+                val tabDipPx = with(LocalDensity.current) { TabTransitionDip.roundToPx() }
+                // N-UI-003 R05：屏幕组合闭包拆分 —— AnimatedContent（正式路由）
+                // 与拖动预览层（NavDragPreviewLayer）共用同一份 when(screen)
+                // 派发与 SaveableStateHolder（预览页与正式页同键共享滚动 /
+                // rememberSaveable 状态）；拖动期间不改 backStack、不 push/pop，
+                // 路由提交发生在吸附动画收尾（endDrag onSettle → selectTab）。
+                val composeScreen: @Composable (Screen) -> Unit = { screen ->
                     stateHolder.SaveableStateProvider(key = screen.stateKey()) {
                         when (screen) {
                             Screen.Dashboard -> DashboardScreen(
@@ -850,14 +810,16 @@ fun AbyssRoot(
                                 // 页内玻璃卡全 Frosted（GPU 驱动崩溃排查中，页内玻璃
                                 // 后续再设计；恢复 = 本参数传回 backdrop 即可）
                                 backdrop = null,
-                                pluginRepository = registry.pluginRepository,
                                 updateManager = registry.updateManager,
                                 onOpenTool = { backStack.push(Screen.Tool(it)) },
-                                // FEAT-034 FR-010：仪表盘插件入口统一切到「插件」
-                                // 顶层 tab（stack.size == 1），不再产生二级同名页。
-                                onOpenPlugins = { backStack.selectTab(2) },
+                                // N-UI-003 R07：统计/插件生态/路线图下线，仪表盘
+                                // 不再拉插件索引（省一次首页网络请求）；插件入口
+                                // 统一底部「插件」tab。
                                 bottomClearance = bottomClearance,
-                                installedPluginCount = installedPluginCount,
+                                // N-UI-003 R08：快捷工具自定义（abyss_settings 单一
+                                // 事实源；读写均经 SettingsRepository）。
+                                quickToolIds = settings.quickToolIds,
+                                onQuickToolsChange = { settings.quickToolIds = it },
                                 autoCheckUpdates = settings.checkOnLaunch,
                                 shizukuUi = shizukuStatus.toShizukuUi(),
                                 installPermGranted = registry.installPermGranted(),
@@ -1296,8 +1258,85 @@ fun AbyssRoot(
                             }
                         }
                     }
-                    }
                 }
+                // U2 收口③（M3E 改版 §5 导航壳行）+ N-UI-003 R04/R05：内容槽
+                // 提取为 lambda，供窄屏直排与 NavigationSuiteScaffold 两分支
+                // 共用 —— AnimatedContent / 返回栈 / SaveableStateHolder 语义
+                // 零改动；内部组合统一走 composeScreen（预览层同源）。
+                val screenHost: @Composable () -> Unit = {
+                    AnimatedContent(
+                        targetState = backStack.current,
+                        transitionSpec = {
+                            if (reducedMotion) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                when (backStack.lastAction) {
+                                    // N-UI-003 R04：位移植收敛 it/4、it/6 → it/8、it/12
+                                    // （小幅让位，不做大幅滑屏）+ fast 淡入；方向语义不变。
+                                    NavAction.PUSH ->
+                                        (slideInHorizontally(screenSlideSpec) { it / 8 } + fadeIn(screenFadeFastSpec)) togetherWith
+                                            (slideOutHorizontally(screenSlideSpec) { -it / 12 } + fadeOut(screenFadeFastSpec))
+                                    NavAction.POP ->
+                                        (slideInHorizontally(screenSlideSpec) { -it / 12 } + fadeIn(screenFadeFastSpec)) togetherWith
+                                            (slideOutHorizontally(screenSlideSpec) { it / 8 } + fadeOut(screenFadeFastSpec))
+                                    // N-UI-003 R04：点按切 tab 小幅快速过渡 —— scale
+                                    // 0.985→1 + translationY 6dp→0 + fade（fast 档，
+                                    // 100~180ms 量级；液滴仍走 AbyssLiquidMotion spring）。
+                                    NavAction.TAB ->
+                                        (fadeIn(screenFadeSpec) +
+                                            scaleIn(initialScale = 0.985f, animationSpec = tabScaleSpec) +
+                                            slideInVertically(tabSlideSpec) { tabDipPx }) togetherWith
+                                            (fadeOut(screenFadeFastSpec) +
+                                                scaleOut(targetScale = 0.985f, animationSpec = tabScaleSpec) +
+                                                slideOutVertically(tabSlideSpec) { -tabDipPx })
+                                }
+                            }
+                        },
+                        label = "abyss-screen",
+                    ) { screen ->
+                        // N-WP-003 变更记录 0.3 · 页面透明化后的转场防叠影：
+                        // 各页根布局不再自涂不透明底色（背景平面 —— 静态壁纸 /
+                        // 应用内壁纸 / 动态背景 —— 从页面下透出），静止态页面
+                        // 透明；转场进行中铺一层底色，避免双页内容短暂叠影
+                        // （转场即整页滑入/淡切，语义仍是「换页」而非「透页」）。
+                        //
+                        // N-WP-006 · 防叠影底色背景感知化：背景平面激活
+                        // （backdropActive）时底色降为 0.55 半透明并按
+                        // screenFadeSpec 渐入渐出；无背景平面时保持 1.0 原语义。
+                        // 静止态 alpha=0 不挂 background 层，零常态 overdraw。
+                        // 无障碍直切（reducedMotion）isRunning 瞬时翻转，alpha
+                        // 恒 0 —— 不引入新闪屏。N-UI-003 R04 只叠加 scale/位移，
+                        // 本 overlay 判定逻辑零改动（§13 边界）。
+                        val transitionRunning = this.transition.isRunning
+                        // 复用 screenFadeSpec（defaultEffectsSpec，M3E 动效
+                        // 归口 —— 自写 tween 属 ui-token-lint T3a 红线）
+                        val transitionOverlayAlpha by animateFloatAsState(
+                            targetValue = when {
+                                !transitionRunning -> 0f
+                                backdropActive -> 0.55f
+                                else -> 1f
+                            },
+                            animationSpec = screenFadeSpec,
+                            label = "screen-transition-overlay",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (transitionOverlayAlpha > 0.005f) {
+                                        Modifier.background(
+                                            MaterialTheme.colorScheme.background.copy(
+                                                alpha = transitionOverlayAlpha,
+                                            )
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
+                            composeScreen(screen)
+                        }
+                    }
                 }
                 // ── U2 收口③：窗口自适应导航派发（§5 验收：三种窗口切换不丢栈）──
                 // 窄屏（<600dp）保留既有玻璃底栏布局（方案裁决：手机不换壳，
@@ -1344,6 +1383,20 @@ fun AbyssRoot(
                 } else {
                     screenHost()
                 }
+
+                // ── N-UI-003 R05：拖动预览层（拖动全程页面连续跟随）──────────
+                // 仅顶层 tab + 窄屏（玻璃拖拽仅窄屏生效）；dragging / settling
+                // 为组合期读值（起止各翻转一次），连续索引只在预览层内部
+                // graphicsLayer（draw 阶段）消费 —— 拖动全程零全页重组。
+                barDragState?.let { ds ->
+                    if ((ds.dragging || ds.settling) && backStack.showBottomBar && compactWidth) {
+                        NavDragPreviewLayer(
+                            dragState = ds,
+                            composeScreen = composeScreen,
+                            stateHolder = stateHolder,
+                        )
+                    }
+                }
             }
 
             // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）—— U2 收口③：
@@ -1360,6 +1413,8 @@ fun AbyssRoot(
                     // FEAT-033：滑动指示器双样式（FROSTED 默认 / CLEAR 清透玻璃）；
                     // 档位只换 droplet 绘制参数，不进 motion 的 remember key。
                     indicatorStyle = settings.navIndicatorStyle,
+                    // N-UI-003 R05：拖动态上抛（实例恒定；松手吸附收尾才提交路由）
+                    onDragStateChange = { barDragState = it },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()

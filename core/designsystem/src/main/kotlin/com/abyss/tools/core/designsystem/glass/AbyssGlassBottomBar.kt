@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -26,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,12 +65,43 @@ import kotlin.math.roundToInt
  * 在 Composable 体内从 [LocalAbyssGlassPalette] 读取当前明暗档色板 ——
  * 修 v0.9.5 白天模式硬编码近黑 0xD90A0E13 的 Bug。整栏 blur 从 26dp 收敛
  * 到 14dp，浅色模式白膜已足够塑形，过度模糊会让底色透不出来发灰。
+ *
+ * N-UI-003（图标偏上 / 图标重复根治）：
+ *  - R02 单一几何基准：[navGlyphBaseline] —— 以 [BarBodyHeight] 为唯一
+ *    测量高度；液滴路径（② / 4c）图标几何中心 = 槽位几何中心（= 底栏
+ *    几何中心），删除旧 `-8dp` 跨高度 offset 补偿；放大对整列统一缩放
+ *    并固定 [TransformOrigin.Center]（缩放后几何中心不漂移）。
+ *  - R03 单一图标源（裁决 D4）：[NavGlyphSource] 由 magnify 与
+ *    indicatorStyle 一次性裁决当前唯一图标提供方 —— 任意开关组合下
+ *    同一 tab 只有一个可见图标，杜绝「透镜折射 + 4c 副本」重影。
+ *  - R05 拖动上抛：[NavDragState] 经 [onDragStateChange] 上抛（组合期
+ *    读整型态、draw 阶段读连续索引 —— 全页零逐帧重组）。
  */
 data class AbyssNavItem(
     val icon: ImageVector,
     val label: String,
     val badge: String? = null,
 )
+
+/**
+ * R03 裁决 D4「单一图标源」：当前唯一可见图标的提供方。
+ *
+ *  - [LENS]：`magnify = false && FROSTED`（默认档）—— 选中图标由 ② 的
+ *    `layerBackdrop` 经液滴透镜折射提供（既有路径，字形改为居中绘制）；
+ *  - [SINGLE_FRONT]：`magnify = true || CLEAR` —— 图标由液滴 4c 唯一
+ *    前景层提供；② 不再登记字形副本（透镜改采真实背景），③ 选中项
+ *    alpha 恒 0 —— 三层绝不重复绘制同一字形。
+ */
+private enum class NavGlyphSource { LENS, SINGLE_FRONT }
+
+/** R03：一次性裁决当前唯一图标提供方（设置项字段与存储值零改动）。 */
+private fun resolveGlyphSource(
+    magnify: Boolean,
+    style: AbyssIndicatorStyle,
+): NavGlyphSource = when {
+    magnify || style == AbyssIndicatorStyle.CLEAR -> NavGlyphSource.SINGLE_FRONT
+    else -> NavGlyphSource.LENS
+}
 
 /** 玻璃底栏基准高度（N-UI-002 FR-002：语义尺寸 token 化，值不变）。 */
 val AbyssBottomBarHeight = AbyssDimens.GlassBottomBarHeight
@@ -79,6 +113,14 @@ private val BarBodyHeight = 72.dp
 private val DropletHeight = 56.dp
 private val BarHorizontalPadding = 12.dp
 private val SlotSpacing = 4.dp
+
+/**
+ * R02 单一垂直基准：② / ③ 图标行共用的垂直 padding（Base 列布局的
+ * 图标 + 标签与液滴路径的居中图标都以 [BarBodyHeight] 为唯一测量高度，
+ * 由 [NavGlyph] 的 `centerIcon` 形态保证几何中心 = 槽位几何中心 ——
+ * 三套 y 口径收敛为一条公式，不再各自推导）。
+ */
+private val NavGlyphRowVerticalPadding = 6.dp
 
 @Composable
 private fun rememberBarStyle(): AbyssGlassStyle {
@@ -134,6 +176,8 @@ fun AbyssGlassBottomBar(
     onSelect: (Int) -> Unit,
     indicatorStyle: AbyssIndicatorStyle = AbyssIndicatorStyle.FROSTED,
     modifier: Modifier = Modifier,
+    /** R05：拖动态上抛（实例恒定，组合期读整型态 / draw 阶段读连续索引）。 */
+    onDragStateChange: (NavDragState) -> Unit = {},
 ) {
     // ARC-012 D-7：Mono 档换实底单样式底栏 —— 组件签名与
     // LocalAbyssGlassPalette 注入通道保持不变（模块纪律 1：业务零感知），
@@ -149,18 +193,34 @@ fun AbyssGlassBottomBar(
     }
     val motion = rememberAbyssLiquidMotion(selectedIndex, items.size)
     val iconsBackdrop = rememberLayerBackdrop()
-    val lensBackdrop: Backdrop? = if (backdrop != null) iconsBackdrop else null
+    val magnify = LocalGlassDropletMagnify.current
+    // R03 D4：一次性裁决当前唯一图标提供方
+    val glyphSource = resolveGlyphSource(magnify, indicatorStyle)
+    // LENS 档透镜采 ②（字形副本层）；SINGLE_FRONT 档 ② 不登记字形，
+    // 透镜改采真实背景（纯背景采样 —— 折射内容而非图标，图标让位 4c）。
+    val lensBackdrop: Backdrop? = when {
+        backdrop == null -> null
+        glyphSource == NavGlyphSource.LENS -> iconsBackdrop
+        else -> backdrop
+    }
     val currentOnSelect by rememberUpdatedState(onSelect)
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val density = LocalDensity.current
     val palette = LocalAbyssGlassPalette.current
     // v0.11.12：边缘光总闸（0 = 设置页「边缘渐变光」已关）—— 液滴 4d 与
     // 整栏 top rim（Glass.kt surfaceBlock）共用同一系数，开关才名副其实。
     val edgeGlow = LocalGlassEdgeGlow.current
-    val magnify = LocalGlassDropletMagnify.current
     val edgeTint = LocalGlassEdgeTint.current
     val edgeColor = resolveEdgeColor(palette, edgeTint)
     val barStyle = rememberBarStyle()
     val dropletStyle = rememberDropletStyle(indicatorStyle)
+
+    // R05：拖动态派生 + 一次性上抛（实例恒定；读值纪律见 NavDragState）
+    val dragState = rememberNavDragState(motion)
+    val currentOnDragStateChange by rememberUpdatedState(onDragStateChange)
+    LaunchedEffect(dragState, currentOnDragStateChange) {
+        currentOnDragStateChange(dragState)
+    }
 
     // FEAT-033：4b 薄膜 alpha 与 4d 边缘光模式按档位分支；FROSTED 档数值
     // 与 v0.9.10 逐字一致（dropletIndicatorAlpha / press*0.08 / FLOW）。
@@ -199,7 +259,13 @@ fun AbyssGlassBottomBar(
                 var lastUptime = 0L
                 detectHorizontalDragGestures(
                     onDragStart = { lastUptime = 0L; motion.beginDrag() },
-                    onDragEnd = { motion.endDrag { currentOnSelect(it) } },
+                    onDragEnd = {
+                        // R05：吸附动画收尾才提交路由（预览层与液滴同步收敛）；
+                        // target 与当前 tab 相同 → 不触发二次切页。
+                        motion.endDrag { target ->
+                            if (target != currentSelectedIndex) currentOnSelect(target)
+                        }
+                    },
                     onDragCancel = { motion.cancelDrag() },
                 ) { change, dragAmount ->
                     change.consume()
@@ -221,31 +287,35 @@ fun AbyssGlassBottomBar(
             modifier = Modifier.matchParentSize(),
         ) {}
 
-        // ② 图标副本源（供液滴透镜采样）
-        // v0.11.12：与 ③ 同构 —— 标签保留占位但 alpha=0。此前隐藏标签让
-        // 副本列高比可见层矮 18dp，透镜采到的图标比真身高 9dp，边缘折射
-        // 因此"咬"不到真实字形。
+        // ② 背景采样源（R03 D4）：LENS 档登记「居中字形副本」供液滴透镜
+        // 折射（图标几何中心 = 槽位几何中心，R02）；SINGLE_FRONT 档不登记
+        // 字形（空层）—— 透镜改采真实背景，杜绝「折射 + 4c 副本」双重图标。
         Row(
             modifier = Modifier
                 .matchParentSize()
                 .graphicsLayer { alpha = 0f }
                 .then(if (backdrop != null) Modifier.layerBackdrop(iconsBackdrop) else Modifier)
-                .padding(horizontal = BarHorizontalPadding, vertical = 6.dp),
+                .padding(horizontal = BarHorizontalPadding, vertical = NavGlyphRowVerticalPadding),
             horizontalArrangement = Arrangement.spacedBy(SlotSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            items.forEachIndexed { index, item ->
-                NavGlyph(
-                    item = item,
-                    tint = if (index == selectedIndex) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.weight(1f),
-                    showLabel = true,
-                    labelAlpha = 0f,
-                )
+            if (glyphSource == NavGlyphSource.LENS) {
+                items.forEachIndexed { index, item ->
+                    NavGlyph(
+                        item = item,
+                        tint = if (index == selectedIndex) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        // 满高约束：图标几何中心 = 槽位几何中心（= 底栏几何中心）
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        showLabel = false,
+                        centerIcon = true,
+                    )
+                }
             }
         }
 
@@ -253,7 +323,7 @@ fun AbyssGlassBottomBar(
         Row(
             modifier = Modifier
                 .matchParentSize()
-                .padding(horizontal = BarHorizontalPadding, vertical = 6.dp),
+                .padding(horizontal = BarHorizontalPadding, vertical = NavGlyphRowVerticalPadding),
             horizontalArrangement = Arrangement.spacedBy(SlotSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -321,13 +391,12 @@ fun AbyssGlassBottomBar(
                             .background(MaterialTheme.colorScheme.primary, CircleShape),
                     )
 
-                    // 4c 放大的图标副本（v0.11.22 重写：逐项绝对定位）
-                    // 旧实现用「整栏 Row + translationX = -dropletX」做位移，液滴
-                    // 的 x 与图标槽位各自推导，任何一边的 padding / requiredWidth
-                    // 口径不一致都会让液滴里显示相邻 tab 的图标（实测滑到仪表盘
-                    // 出现插件图标、滑到插件出现设置图标）。现在每个图标直接按
-                    // 「自身槽位 - 液滴位置」绝对定位，映射关系只剩一条公式。
-                    if (magnify) {
+                    // 4c 唯一图标层（SINGLE GLYPH · R02/R03）：SINGLE_FRONT 档
+                    // 绘制唯一一份选中图标 —— 逐项绝对定位（「自身槽位 - 液滴
+                    // 位置」，v0.11.22 公式不变）；容器与液滴同高、居中对齐
+                    // （几何中心 = 液滴中心，无跨高度 offset 补偿）；放大对整列
+                    // 统一缩放（TransformOrigin.Center，几何中心不漂移）。
+                    if (glyphSource == NavGlyphSource.SINGLE_FRONT) {
                         Box(Modifier.matchParentSize()) {
                             items.forEachIndexed { index, item ->
                                 Box(
@@ -338,9 +407,8 @@ fun AbyssGlassBottomBar(
                                                 0,
                                             )
                                         }
-                                        .offset(y = (DropletHeight - BarBodyHeight) * 0.5f)
                                         .requiredWidth(slotWidthDp)
-                                        .requiredHeight(BarBodyHeight)
+                                        .requiredHeight(DropletHeight)
                                         .graphicsLayer {
                                             val distance = abs(motion.visualIndex.value - index)
                                             alpha = ((0.62f - distance) / 0.34f).coerceIn(0f, 1f)
@@ -350,11 +418,10 @@ fun AbyssGlassBottomBar(
                                     NavGlyph(
                                         item = item,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        // 标签占位、alpha=0：列高与 ③ 一致，图标 y 逐像素对齐
-                                        showLabel = true,
-                                        labelAlpha = 0f,
-                                        iconScale = 1.18f,
-                                        modifier = Modifier.fillMaxWidth(),
+                                        showLabel = false,
+                                        centerIcon = true,
+                                        iconScale = if (magnify) 1.18f else 1f,
+                                        modifier = Modifier.fillMaxSize(),
                                     )
                                 }
                             }
@@ -493,6 +560,16 @@ private fun MonoBottomBar(
     }
 }
 
+/**
+ * 槽位字形（② 采样副本 / ③ Base 层 / 4c 唯一图标层共用，R02 单一基准）：
+ *
+ *  - `centerIcon = false`（③ Base 列布局）：图标 + 标签两段列
+ *    （[NavGlyphRowVerticalPadding] 统一垂直 padding）—— 未选中项可读标签；
+ *  - `centerIcon = true`（② / 4c 液滴路径）：容器填满槽位高、图标几何
+ *    中心 = 槽位几何中心（= 底栏几何中心）；[iconScale] 对整个图标块
+ *    `graphicsLayer` 缩放并固定 [TransformOrigin.Center] —— 放大后几何
+ *    中心不漂移（旧实现只缩 Icon 且用 -8dp 跨高度补偿，视觉重心上移）。
+ */
 @Composable
 private fun NavGlyph(
     item: AbyssNavItem,
@@ -501,13 +578,46 @@ private fun NavGlyph(
     showLabel: Boolean = true,
     iconScale: Float = 1f,
     /**
-     * 标签透明度。0 = 保留排版占位但不可见 —— 4c / ② 需要与 ③ 完全同构的
-     * 列高才能让图标落在同一 y（隐藏标签会少掉 label 行高，图标整体偏下）。
+     * 标签透明度。0 = 保留排版占位但不可见 —— 列布局里需要与可见层完全
+     * 同构的列高才能让图标落在同一 y（隐藏标签会少掉 label 行高）。
      */
     labelAlpha: Float = 1f,
+    /** R02：图标几何中心对齐槽位几何中心（液滴路径）。 */
+    centerIcon: Boolean = false,
 ) {
+    if (centerIcon) {
+        Box(
+            modifier = modifier.graphicsLayer {
+                scaleX = iconScale
+                scaleY = iconScale
+                transformOrigin = TransformOrigin.Center
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (item.badge != null) {
+                BadgedBox(
+                    badge = {
+                        Text(
+                            text = item.badge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onError,
+                            modifier = Modifier
+                                .clip(MaterialTheme.shapes.small)
+                                .background(MaterialTheme.colorScheme.error)
+                                .padding(horizontal = 4.dp),
+                        )
+                    },
+                ) {
+                    GlyphIcon(item, tint)
+                }
+            } else {
+                GlyphIcon(item, tint)
+            }
+        }
+        return
+    }
     Column(
-        modifier = modifier.padding(vertical = 6.dp),
+        modifier = modifier.padding(vertical = NavGlyphRowVerticalPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (item.badge != null) {
@@ -524,10 +634,10 @@ private fun NavGlyph(
                     )
                 },
             ) {
-                GlyphIcon(item, tint, iconScale)
+                GlyphIcon(item, tint)
             }
         } else {
-            GlyphIcon(item, tint, iconScale)
+            GlyphIcon(item, tint)
         }
         if (showLabel) {
             Spacer(Modifier.height(2.dp))
@@ -541,16 +651,11 @@ private fun NavGlyph(
 }
 
 @Composable
-private fun GlyphIcon(item: AbyssNavItem, tint: Color, scale: Float) {
+private fun GlyphIcon(item: AbyssNavItem, tint: Color) {
     Icon(
         imageVector = item.icon,
         contentDescription = item.label,
         tint = tint,
-        modifier = Modifier
-            .size(24.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            },
+        modifier = Modifier.size(24.dp),
     )
 }

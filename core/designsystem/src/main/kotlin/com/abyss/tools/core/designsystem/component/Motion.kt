@@ -177,3 +177,41 @@ fun Modifier.pressScale(interactionSource: MutableInteractionSource): Modifier {
         scaleY = scale
     }
 }
+
+/**
+ * 小幅快速显隐过渡（N-UI-003 R09）：alpha 0↔1 + scale 0.97↔1 +
+ * translationY ≤ 8dp（[AbyssSpacing.S]，从下方轻浮入）。
+ *
+ * 定量边界（§8.1）：位移 ≤ 8dp / 缩放 0.97–1.0 / 无大幅过冲 / 静止态零
+ * 常驻动画 —— spec 只取 `motionScheme.fastEffectsSpec`（不过冲，alpha 域
+ * 安全），业务页禁止自写 tween（ui_token_lint T3a 红线）。
+ *
+ * 消费面：权限管理系统信息展开 / 收起、版本更新卡三态、快捷工具编辑
+ * 面板显隐等「打开 / 关闭」类小控件；页面级转场（TAB / push / pop）仍由
+ * AbyssRoot 的 AnimatedContent 承担，不与本件叠加。
+ *
+ * 无障碍：`rememberReducedMotion()` 命中时直切（本修饰符链原样返回，
+ * 显隐语义交给组合 / 布局本身）；Mono 档维持 ARC-012「不引入新动效」
+ * 裁决 —— Mono 档调用方自行跳过（本件不读 Mono 开关，避免装饰层反向
+ * 依赖主题档位语义）。
+ *
+ * @param visible true = 目标可见态（alpha 1 / scale 1 / 位移 0）
+ */
+@Composable
+fun Modifier.abyssQuickTransition(visible: Boolean): Modifier {
+    if (rememberReducedMotion()) return this
+    val progress by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>(),
+        label = "abyss_quick_transition",
+    )
+    return graphicsLayer {
+        // draw 阶段读值：动画全程不重组（对齐 entranceStagger 纪律）；
+        // fastEffectsSpec 不过冲，clamp 仅为防御未来 spec 替换。
+        val p = progress.coerceIn(0f, 1f)
+        alpha = p
+        scaleX = 0.97f + 0.03f * p
+        scaleY = 0.97f + 0.03f * p
+        translationY = (1f - p) * AbyssSpacing.S.toPx()
+    }
+}

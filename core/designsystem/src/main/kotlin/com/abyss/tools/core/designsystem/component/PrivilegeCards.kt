@@ -1,5 +1,12 @@
 package com.abyss.tools.core.designsystem.component
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -42,12 +49,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
-import com.abyss.tools.core.designsystem.theme.AbyssTabularNum
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -186,122 +192,12 @@ fun MonoCapabilityProgress(
     }
 }
 
-/** D-2：主按钮文案动态绑定 —— 仅当首缺项 = 无障碍时用草案原文，否则「去授权 · {能力}」。 */
-private fun heroPrimaryLabel(target: Capability): String =
-    if (target == Capability.ACCESSIBILITY) "立即开启无障碍" else "去授权 · ${target.label}"
-
-/**
- * §7.1 下一档提示（真实语义出口，替代假进度）：「开启{X}后可升级{档位}」；
- * 已到顶显示「已是最高档」。
- */
-internal fun nextTierHint(snapshot: PrivilegeSnapshot): String {
-    val next = snapshot.toNextTier
-    return when {
-        next == null -> "已是最高档"
-        next.second.isEmpty() -> "「${next.first.label}」条件已满足"
-        else -> "开启${capabilityLabels(next.second)}后可升级${next.first.label}"
-    }
-}
-
-/**
- * 权限中心 · 总览头卡（ARC-012 §7.1 重排）。
- *
- * 眉标 / 大标题「当前可用：{档位}」/ 已获得 n / 8 项能力 + 8 段能力条 /
- * 下一档提示 / 单屏唯一主操作按钮（白底黑字，Mono 档）。点卡面看档位说明 ——
- * 「距下一档」明细与「探测时间」保留在 [TierExplanationDialog] 内，首屏
- * 不堆叠（草案「降低信息密度」）。
- */
-@Composable
-fun PrivilegeHeroCard(
-    snapshot: PrivilegeSnapshot,
-    onExplain: () -> Unit,
-    modifier: Modifier = Modifier,
-    onOpenCapability: (Capability) -> Unit = {},
-) {
-    val tier = snapshot.tier
-    val acquired = snapshot.capabilities.size
-    val total = Capability.entries.size
-    // D-2：主按钮动态绑定 guideTarget（缺失能力里引导优先级最高者）；
-    // 已到顶（无缺失能力）→ MAXED 态，主按钮位降级为灰字「权限已就绪」。
-    val target = snapshot.guideTarget()
-    val colors = privilegeCardTextColors()
-    Surface(
-        onClick = onExplain,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = colors.primary,
-        shape = MaterialTheme.shapes.large,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = "当前档位",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.secondary,
-            )
-            Text(
-                text = "当前可用：${tier.label}",
-                // U1（M3E 改版 §4.2 Hero 标题行）：hero 档位名换 emphasized 档
-                // （material3 1.5.0 内置 15 档 emphasized，官方 token 派生；
-                // 显式 Bold 保留，覆盖派生值以防回退）。
-                style = MaterialTheme.typography.headlineSmallEmphasized,
-                fontWeight = FontWeight.Bold,
-                color = colors.primary,
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "已获得 $acquired / $total 项能力",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.secondary,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = "$acquired/$total",
-                    style = AbyssTabularNum,
-                    color = colors.primary,
-                )
-            }
-            MonoCapabilityProgress(acquired = acquired, total = total)
-            Text(
-                text = nextTierHint(snapshot),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.secondary,
-            )
-            if (target != null) {
-                // 单屏唯一高对比主操作（§7.1）：48dp 全宽实心按钮。
-                // 生效态断言由 onResume 重探承担（verify）+ 未生效仍回到本态
-                // （rollback = 引导仍在），按钮统一走 onOpenCapability →
-                // CapabilityGuideIntents.open()，Composable 零 Shizuku 直调。
-                Button(
-                    onClick = { onOpenCapability(target) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                    shape = MaterialTheme.shapes.medium,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                ) {
-                    Text(
-                        text = heroPrimaryLabel(target),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-            } else {
-                // MAXED（§7.1 状态机）：主按钮替换为灰字「权限已就绪」
-                Text(
-                    text = "权限已就绪",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.secondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
-}
+// ── N-UI-003 R06（2026-12）：PrivilegeHeroCard / heroPrimaryLabel /
+// nextTierHint 已删除 —— 首屏不再呈现「当前档位 / n/8 能力条 / 升级
+// 话术」（文案黑名单见 N-UI-003 §R06）。裁决 D3：档位模型
+// PrivilegeTier / TierCalculator / PrivilegeSnapshot.allows() 全保留
+//（ARC-011 单一事实源不变）；MonoCapabilityProgress 组件保留
+//（公开件，非首屏消费）。──
 
 /** 权限中心列的是「用户要去系统里点的」五项，顺序 = 授权频率从高到低。 */
 private val CENTER_CAPABILITIES = listOf(
@@ -340,133 +236,10 @@ private fun systemSettingsName(cap: Capability): String = when (cap) {
     else -> cap.label
 }
 
-/**
- * 权限中心 · 五类系统授权卡片（ARC-012 §7.2 重排）。
- *
- * 行结构：「[状态图标 24dp] [名称] [说明 单行省略] [操作区]」；整行与右侧
- * 按钮共用同一 [onOpenCapability]，行合并为一个可聚焦节点（TalkBack 播报
- * 「名称，状态，说明，双击去开启」），触控区 ≥ 48dp。
- *
- * 按 D-3：未开启 = 1dp 灰描边「去开启」；异常 = 白描边「重新授权」；
- * 已开启 = 无按钮，右侧灰字「已开启」—— 白底实心块仅 Hero 主按钮一处。
- * 不做刷新按钮：快照由外壳在回到前台时重探，卡面只如实呈现当前快照。
- */
-@Composable
-fun PermissionCenterCard(
-    snapshot: PrivilegeSnapshot,
-    onOpenCapability: (Capability) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = privilegeCardTextColors()
-    var showSystemFacts by remember { mutableStateOf(false) }
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "权限中心",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.primary,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "${CENTER_CAPABILITIES.size} 项",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.secondary,
-            )
-        }
-        Spacer(Modifier.size(4.dp))
-        // §7.2：状态权重二次排序（未开启 > 异常 > 已开启，引导优先），
-        // 同权重时保持 CENTER_CAPABILITIES 既有顺序（授权频率从高到低）
-        val orderedRows = CENTER_CAPABILITIES
-            .mapIndexed { order, cap ->
-                val viaDhizuku = cap == Capability.DEVICE_ADMIN_ACTIVE &&
-                    !snapshot.has(cap) && snapshot.has(Capability.DHIZUKU_ACTIVE)
-                Triple(
-                    cap,
-                    centerRowWeight(
-                        granted = snapshot.has(cap) || viaDhizuku,
-                        hasReason = snapshot.reasons[cap] != null,
-                    ),
-                    order,
-                )
-            }
-            .sortedWith(compareBy({ it.second }, { it.third }))
-        orderedRows.forEachIndexed { rowIndex, (cap, _, _) ->
-            if (rowIndex > 0) {
-                HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.padding(start = 32.dp, top = 2.dp, bottom = 2.dp),
-                )
-            }
-            CenterCapabilityRow(
-                cap = cap,
-                snapshot = snapshot,
-                onOpenCapability = onOpenCapability,
-                colors = colors,
-            )
-        }
-        // ── 系统信息折叠区（§7.2）：系统事实 / 交叉验证项，只读无按钮 ──
-        Spacer(Modifier.size(8.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.medium)
-                .clickable(onClickLabel = "系统信息") { showSystemFacts = !showSystemFacts }
-                .padding(vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "系统信息",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.primary,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = if (showSystemFacts) "收起" else "展开",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.secondary,
-            )
-        }
-        if (showSystemFacts) {
-            SYSTEM_FACT_CAPABILITIES.forEach { cap ->
-                val active = snapshot.has(cap)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (active) colors.primary else colors.secondary),
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        text = cap.label,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.primary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = if (active) "已就绪" else "未就绪",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.secondary,
-                    )
-                }
-            }
-        }
-    }
-}
+// ── N-UI-003 R06（2026-12）：PermissionCenterCard 已删除 —— 与档位头卡
+// 合并为 PermissionManagementCard（首屏档位展示下线 = 显式删除，
+// 地标同步见 tools/landmarks.txt；行结构 / 排序 / Dhizuku 归并逻辑
+// 由新卡原样沿用）。──
 
 /** §7.2 行结构：状态图标 + 名称 + 单行说明 + 操作区（整行一个可聚焦节点）。 */
 @Composable
@@ -595,10 +368,179 @@ private fun CenterCapabilityRow(
 }
 
 /**
+ * 权限管理 · 仪表盘首屏单卡（N-UI-003 R06）：原「档位头卡 + 权限中心」
+ * 合并为一个中性模块 —— 档位是能力的派生展示标签（ARC-011），首屏不再
+ * 呈现「档位 / 能力条 / 升级话术」。
+ *
+ * 结构：标题「权限管理」+ 右侧中性计数「5 项」（不写成 n/8 能力）→
+ * 一行中性说明 → 5 行系统授权（行结构 / Dhizuku 归并 / 排序权重与
+ * [PermissionCenterCard] 完全同源）→「系统信息」折叠区（3 项只读事实 +
+ * 探测时间，展开 / 收起走 abyssQuickTransition）。
+ *
+ * 裁决 D3（UI 去档位化 ≠ 删档位模型）：`PrivilegeTier` / `TierCalculator` /
+ * `PrivilegeSnapshot.allows()` 全保留 —— 本卡只消费快照事实，不做档位
+ * 派生展示；授权动作仍统一 `onOpenCapability`，Composable 零 Shizuku
+ * 直调（SHL-009 / verified_action_guard 红线）。
+ */
+@Composable
+fun PermissionManagementCard(
+    snapshot: PrivilegeSnapshot,
+    onOpenCapability: (Capability) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = privilegeCardTextColors()
+    var showSystemFacts by remember { mutableStateOf(false) }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "权限管理",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.primary,
+                modifier = Modifier.weight(1f),
+            )
+            // 中性计数：只陈述行数，不写成「n/8 项能力」（档位话术黑名单）
+            Text(
+                text = "${CENTER_CAPABILITIES.size} 项",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.secondary,
+            )
+        }
+        Spacer(Modifier.size(4.dp))
+        Text(
+            text = "5 项系统授权 · 状态随回到前台自动刷新",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.secondary,
+        )
+        Spacer(Modifier.size(8.dp))
+        // §7.2 既有排序与归并逻辑原样沿用：未开启 > 异常 > 已开启，
+        // 同权重保持授权频率序；Dhizuku 归并在行内裁决。
+        val orderedRows = CENTER_CAPABILITIES
+            .mapIndexed { order, cap ->
+                val viaDhizuku = cap == Capability.DEVICE_ADMIN_ACTIVE &&
+                    !snapshot.has(cap) && snapshot.has(Capability.DHIZUKU_ACTIVE)
+                Triple(
+                    cap,
+                    centerRowWeight(
+                        granted = snapshot.has(cap) || viaDhizuku,
+                        hasReason = snapshot.reasons[cap] != null,
+                    ),
+                    order,
+                )
+            }
+            .sortedWith(compareBy({ it.second }, { it.third }))
+        orderedRows.forEachIndexed { rowIndex, (cap, _, _) ->
+            if (rowIndex > 0) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(start = 32.dp, top = 2.dp, bottom = 2.dp),
+                )
+            }
+            CenterCapabilityRow(
+                cap = cap,
+                snapshot = snapshot,
+                onOpenCapability = onOpenCapability,
+                colors = colors,
+            )
+        }
+        // ── 系统信息折叠区（§7.2）：只读事实 + 探测时间，无操作按钮 ──
+        Spacer(Modifier.size(8.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(onClickLabel = "系统信息") { showSystemFacts = !showSystemFacts }
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "系统信息",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.primary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = if (showSystemFacts) "收起" else "展开",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.secondary,
+            )
+        }
+        // R09：展开 / 收起小幅快速过渡。展开/收起属布局相位动画
+        //（高度参与布局，abyssQuickTransition 的 draw 相位显隐不改变
+        // 占位），故用 AnimatedVisibility + motionScheme fast 档 —— 与
+        // abyssQuickTransition 同一 spec 族，零自写 tween（T3a 红线）；
+        // reduced motion 直切（Enter/Exit None）。
+        val factsEnter = if (rememberReducedMotion()) {
+            EnterTransition.None
+        } else {
+            fadeIn(MaterialTheme.motionScheme.fastEffectsSpec<Float>()) +
+                expandVertically(MaterialTheme.motionScheme.fastSpatialSpec<IntSize>())
+        }
+        val factsExit = if (rememberReducedMotion()) {
+            ExitTransition.None
+        } else {
+            fadeOut(MaterialTheme.motionScheme.fastEffectsSpec<Float>()) +
+                shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec<IntSize>())
+        }
+        AnimatedVisibility(
+            visible = showSystemFacts,
+            enter = factsEnter,
+            exit = factsExit,
+        ) {
+            Column {
+                SYSTEM_FACT_CAPABILITIES.forEach { cap ->
+                    val active = snapshot.has(cap)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (active) colors.primary else colors.secondary),
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = cap.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = if (active) "已就绪" else "未就绪",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.secondary,
+                        )
+                    }
+                }
+                // 探测时间（N-UI-003 R06）：从档位说明对话框收编进折叠区 ——
+                // 对话框入口已随档位头卡下线，快照新鲜度语义不能丢。
+                Text(
+                    text = "探测于 ${formatProbeTime(snapshot.probedAtEpochMs)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.secondary,
+                )
+            }
+        }
+    }
+}
+
+/**
  * 功能页 / 门禁页的**一行中性提示**（替代各页私有棕色大卡）。
  *
  * 位置纪律：置于页面内容顶部、`SectionHeader` 之前，未授权才渲染；已授权
- * **什么都不渲染**（不打扰）。不做跳转按钮 —— 修复动作统一由「权限中心」
+ * **什么都不渲染**（不打扰）。不做跳转按钮 —— 修复动作统一由「权限管理」
  * 承担，功能页只负责说明「这个页面的哪些动作被停用了」。
  */
 @Composable
@@ -625,9 +567,9 @@ fun ShizukuGateNotice(
         Spacer(Modifier.size(6.dp))
         Text(
             text = if (running) {
-                "需要 Shizuku 的操作已停用 · 到「仪表盘 · 权限中心」授权即可恢复"
+                "需要 Shizuku 的操作已停用 · 到「仪表盘 · 权限管理」授权即可恢复"
             } else {
-                "需要 Shizuku 的操作已停用 · 先启动 Shizuku，再到「仪表盘 · 权限中心」授权"
+                "需要 Shizuku 的操作已停用 · 先启动 Shizuku，再到「仪表盘 · 权限管理」授权"
             },
             style = MaterialTheme.typography.labelSmall,
             color = colors.secondary,

@@ -10,15 +10,22 @@
 #   3. 清单只增不减地膨胀也不行：功能真正下线时同步删条目。
 
 # ── 权限中心（PR #102 / #121；曾被 #114 静默回退一次）──────────────────
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun PrivilegeHeroCard( :: 仪表盘档位头卡
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun PermissionCenterCard( :: 五类授权集中入口
+# N-UI-003 R06（2026-12）：档位展示下线 = 显式删除 —— fun PrivilegeHeroCard
+# 与 fun PermissionCenterCard 旧件已删（合并为 PermissionManagementCard，
+# 消费点见下方 N-UI-003 段）；档位模型 ARC-011 单一事实源保留不动。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun ShizukuGateNotice( :: 功能页一行中性提示
-feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: PermissionCenterCard( :: 仪表盘接入权限中心
-feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: PrivilegeHeroCard( :: 仪表盘接入档位头卡
 feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/ShizukuKitShared.kt :: ShizukuGateNotice( :: 门禁卡收口
 feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/ShizukuKitShared.kt :: KitConsoleStrip( :: 工具箱通道状态带（就绪态；未就绪复用上一行提示）
 feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt :: filterNot { Capability.SHIZUKU_SHELL in it.required } :: 受限模式不得绕过 Shizuku
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: filterNot { Capability.SHIZUKU_SHELL in it.required } :: 同上（外壳口径）
+
+# ── N-UI-003 · 首页与底部导航交互改造（2026-12）────────────────────
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun PermissionManagementCard( :: 权限管理单卡（R06 合并档位头卡+权限中心）
+feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: PermissionManagementCard( :: 仪表盘接入权限管理（R06）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Motion.kt :: fun Modifier.abyssQuickTransition( :: 小幅快速显隐过渡（R09）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/NavDragState.kt :: class NavDragState internal constructor :: 底栏拖动态单一数据源（R05）
+core/common/src/main/kotlin/com/abyss/tools/core/common/QuickToolsPrefs.kt :: fun normalize( :: 快捷工具偏好归一化（R08）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeChip.kt :: widthIn(min = 128.dp) :: 快捷工具卡最小宽度（§7.4 标题竖排根治）
 
 # ── 档位模型（ARC-011 五档，权限判定单一事实源）────────────────────────
 core/common/src/main/kotlin/com/abyss/tools/core/common/PrivilegeModels.kt :: enum class PrivilegeTier :: 档位枚举
