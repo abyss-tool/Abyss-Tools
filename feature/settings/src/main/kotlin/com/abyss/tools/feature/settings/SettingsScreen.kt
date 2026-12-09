@@ -102,6 +102,7 @@ import com.abyss.tools.core.appearance.BlurQuality
 import com.abyss.tools.core.appearance.BlurSpec
 import com.abyss.tools.core.appearance.BlurTarget
 import com.abyss.tools.core.appearance.WallpaperFit
+import com.abyss.tools.core.appearance.legacyScrimMigrates
 import com.abyss.tools.core.appearance.monoEnforced
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.update.ChangelogManifest
@@ -131,6 +132,23 @@ import kotlin.math.roundToInt
 class SettingsRepository(context: Context) {
 
     private val prefs = context.getSharedPreferences("abyss_settings", Context.MODE_PRIVATE)
+
+    init {
+        // N-WP-006 · 存量蒙层一次性迁移（升级即全彩，用户三图对照反馈的
+        // 直接根因）：N-WP-005 只改了默认值与四入口落值，存量用户 prefs
+        // 里的历史程序足迹值（0.45 初代默认 / 0.25 N-WP-004 默认 /
+        // 0.2 N-WP-004 入口落值）升级后原样生效 —— 壁纸继续被罩。等值
+        // 迁移到 0f（全彩直出）；用户主动调过的任意其他值原样保留
+        //（偏好不被程序覆盖）。flag 幂等，全进程只跑一次。
+        // 必须先于下方所有 _bg* 属性初始化执行（属性声明序 = 初始化序）。
+        if (!prefs.getBoolean(KEY_BG_SCRIM_V3_MIGRATED, false)) {
+            prefs.edit().putBoolean(KEY_BG_SCRIM_V3_MIGRATED, true).apply()
+            val legacy = prefs.getFloat(KEY_BG_SCRIM, Float.NaN)
+            if (legacyScrimMigrates(legacy)) {
+                prefs.edit().putFloat(KEY_BG_SCRIM, 0f).apply()
+            }
+        }
+    }
 
     private var _glassIntensity by androidx.compose.runtime.mutableFloatStateOf(
         prefs.getFloat(KEY_GLASS_INTENSITY, 1f)
@@ -737,6 +755,8 @@ class SettingsRepository(context: Context) {
         const val KEY_BG_BLUR_RADIUS = "appearance_bg_blur_radius"
         const val KEY_BG_BLUR_TARGET = "appearance_bg_blur_target"
         const val KEY_BG_SCRIM = "appearance_bg_scrim"
+        // N-WP-006 · 存量蒙层一次性迁移幂等 flag（只跑一次）
+        const val KEY_BG_SCRIM_V3_MIGRATED = "appearance_bg_scrim_v3_migrated"
         const val KEY_BG_QUALITY = "appearance_bg_quality"
         const val KEY_BG_FIT = "appearance_bg_fit"
         const val KEY_BG_OFFSET_X = "appearance_bg_offset_x"

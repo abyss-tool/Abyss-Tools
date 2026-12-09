@@ -141,6 +141,26 @@ fun AppearanceSettings.monoEnforced(mono: Boolean): AppearanceSettings =
     if (mono) copy(grayscale = true) else this
 
 /**
+ * N-WP-006 · 存量蒙层迁移判定（纯 JVM，可单测）。
+ *
+ * 历史上由**程序写入**的三个蒙层值（非用户主动调整的足迹）：
+ *  - `0.45f`：ARC-013 初代默认（`AppearanceSettings.scrim`，#155）；
+ *  - `0.25f`：N-WP-004 读取默认（2c9ad89）；
+ *  - `0.2f`：N-WP-004「设为壁纸」三入口统一落值（2c9ad89）。
+ *
+ * N-WP-005 起壁纸语义 = 全彩直出（默认 0.1 / 四入口 0f），但**存量
+ * 持久化值升级后原样生效** —— 老用户壁纸继续被历史蒙层罩着（本轮
+ * 用户截图三图对照的直接根因之一）。迁移语义：存量值恰等于这三个
+ * 程序足迹值时视为「程序写入」，等值迁移到 `0f`；其余任意值 = 用户
+ * 主动调整过的偏好，**原样保留**（程序不覆盖用户选择）。
+ *
+ * 等值比较的可靠性：SharedPreferences putFloat/getFloat 是 IEEE-754
+ * 位型精确往返，且历史写入源均为上述字面量常量 —— `==` 判定安全。
+ */
+fun legacyScrimMigrates(raw: Float): Boolean =
+    raw == 0.45f || raw == 0.25f || raw == 0.2f
+
+/**
  * 模糊内核纯函数接口（ARC-013 §5.3 / ADR-013-B）：输入 ARGB 像素数组，
  * 输出同尺寸模糊数组 —— 与 Bitmap 解耦，可 JVM 单测（零 Android 依赖）。
  */

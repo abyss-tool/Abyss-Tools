@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -94,9 +93,12 @@ fun DownloaderScreen(onBack: () -> Unit) {
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
+        // N-WP-006 · 页面透明化补漏：N-WP-003 0.3 批次漏改的最后一处页面
+        // 级不透明底色 —— 背景平面（静态壁纸 / 应用内壁纸 / 动态背景）
+        // 本应从页面下透出，此页却自涂 background 全遮。删底色后与其它
+        // 页同口径：无背景平面时根 Box 基础色兜底，视觉零变化；背景平面
+        // 激活时壁纸从页面下透出。
+        modifier = Modifier.fillMaxSize(),
     ) {
         DownloaderHeader(title = "多线程下载器", onBack = onBack)
 
