@@ -14,4 +14,16 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:backgroundDimEnabled">true</item>
     </style>
+
+    <!-- N-UI-004 D1（P1 骨架）：分页过渡壳局部主题 —— 仅经 ContextThemeWrapper
+         包裹 BNV / VP2 的 inflate 上下文，永不作 Activity 主题。母体取
+         Theme.Material3.DayNight.NoActionBar（Material Components 需要），
+         只提供控件所需属性；Theme.Abyss 与冷启动 windowBackground 零改动
+         （AC-001 / AC-041）。色板双源风险按 O-2 处置：颜色一律由 AbyssColors
+         → XML 同源生成，不在本主题内自定颜色字面量。 -->
+    <style name="Theme.Abyss.Paging" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/abyss_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

@@ -192,3 +192,7 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: val transitionOverlayAlph
 # ── DC-020 · 分页动效 Token 契约（abyss-paging-motion-v1，2026-12-10）──
 core/common/src/main/kotlin/com/abyss/tools/core/common/PagingMotionTokens.kt :: object PagingMotionTokens :: 契约常量唯一数值来源（DC-020 §3，A/B/C 三组 24 字段 + validate fail-closed）
 core/common/src/main/kotlin/com/abyss/tools/core/common/ElasticMath.kt :: object ElasticMath :: 阻尼与弹簧闭式解（DC-020 §3，View 层不得另写插值）
+# ── N-UI-004 P1 · 分页过渡壳骨架（双壳派发模式 + 灰度开关，2026-12-10）──
+core/common/src/main/kotlin/com/abyss/tools/core/common/PagingShellMode.kt :: fun pagingShellMode( :: 双壳派发判定内核（纯 JVM 可单测，FR-002 / §6.4 / §6.5）
+core/common/src/main/kotlin/com/abyss/tools/core/common/PagingShellMode.kt :: data class PagingNavState( :: 过渡壳状态快照（tabIndex fail-closed，FR-003 / AC-024）
+app/src/main/kotlin/com/abyss/tools/ui/paging/PagingShellFlags.kt :: const val PAGING_BRIDGE_V1 :: 过渡壳灰度总闸（默认关，FR-001 / ADR-018 §4.1）
