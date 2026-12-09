@@ -1,6 +1,8 @@
 package com.abyss.tools
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -12,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.abyss.tools.core.common.Capability
+import com.abyss.tools.core.common.RenderSafeMode
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ShizukuPermissionGuide
@@ -22,11 +25,67 @@ import com.abyss.tools.privilege.CapabilityGuideIntents
 import com.abyss.tools.ui.AbyssRoot
 import com.abyss.tools.ui.rememberPrivilegeSnapshot
 import com.abyss.tools.ui.rememberShizukuStatus
+import java.io.File
 
 class MainActivity : ComponentActivity() {
+
+    /**
+     * 进程门闩（CORE-006 v2 语义）：温重建（旋转 / 进程内 Activity 重建）
+     * 不重复计数 —— onColdStart / markStable 全进程只走一次。
+     */
+    private companion object {
+        @Volatile
+        var coldStartHandled = false
+    }
+
+    /** 本次会话断路器判定（冷启动一次成型，温重建沿用；Compose 侧只读）。 */
+    private lateinit var safemodeDecision: RenderSafeMode.Decision
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        // CORE-006 v2（v0.11.81 恢复接线）：跨会话闪退循环断路器 —— 从
+        // 「进程死亡 → 快速重启」的外部行为特征识别闪退循环（Java / 原生
+        // 崩溃全适用，不依赖崩溃类型），engaged 后本会话强制降级渲染档，
+        // 保主壳可用、诊断可读（历史 #1 RenderThread 栈溢出剧本的最后一道
+        // 防线）。v0.9.6 曾以「单会话 runCatching 降级」为由切断接线 —— 但
+        // 单会话降级拦不住跨会话循环：任何渲染链在真机崩溃（OEM 差异 /
+        // OOM / AGSL）时用户将陷入无限闪退、连诊断页都进不去。
+        if (!coldStartHandled) {
+            coldStartHandled = true
+            val stateFile = File(filesDir, RenderSafeMode.FILE_NAME)
+            safemodeDecision = RenderSafeMode.onColdStart(stateFile)
+            // 会话存活达标 → 清快速计数与 engaged（慢性 crashStreak 保留，
+            // 由 RenderSafeMode 语义控制 —— 一次干净退出才归零）。
+            Handler(Looper.getMainLooper()).postDelayed(
+                { RenderSafeMode.markStable(stateFile) },
+                RenderSafeMode.STABLE_AFTER_MS,
+            )
+            // FR-003：进入安全模式必须给人话提示（降级可见、可自愈、可解除）。
+            if (safemodeDecision.engage) {
+                Toast.makeText(
+                    this,
+                    "检测到连续异常退出，已临时降级渲染效果保主壳可用；" +
+                        "正常使用一段时间或到 设置 → 诊断 重置即可恢复",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+            if (safemodeDecision.glassMode == RenderSafeMode.GlassMode.NO_LENS) {
+                DiagnosticsLog.warn(
+                    DiagnosticsLog.Kind.CRASH,
+                    "render-safemode",
+                    "检测到近期异常终止，本会话已停 AGSL lens 档（NO_LENS 中间档止血；" +
+                        "一次干净退出自愈，阈值 ${RenderSafeMode.TRIGGER_CRASH_STREAK} 见 CORE-006 v2）",
+                )
+            }
+        } else {
+            // 温重建：只读判定，不计数（档位与冷启动一致 —— 状态文件可能已被
+            // markStable 清零 engaged，currentDecision 按实时状态报告）。
+            safemodeDecision = RenderSafeMode.currentDecision(
+                File(filesDir, RenderSafeMode.FILE_NAME),
+            )
+        }
 
         // N-PRV-001 FR-001：防截屏开关 —— 首帧即生效（设置仓储在
         // Application.onCreate 已就绪，ServiceRegistry.ready 先于 Activity）。
@@ -130,11 +189,15 @@ class MainActivity : ComponentActivity() {
                         onReopenOnboarding = { onboardingDone = false },
                         privilegeSnapshot = privilegeSnapshot,
                         onOpenCapability = openCapability,
-                        // v0.9.6：移除跨会话 RenderSafeMode 断路器；玻璃能力改为
-                        // 单次会话内的 API 能力降级（runCatching + SDK 守卫），
-                        // 不再持久化崩溃计数、不再依赖跨进程文件状态机。
-                        glassEnabled = true,
-                        lensEnabled = true,
+                        // CORE-006 v2（v0.11.81 恢复接线）：断路器档位映射 ——
+                        // FROSTED = 全玻璃下线（glassEnabled=false 即采样源
+                        // backdrop=null，AbyssRoot 既有语义）；NO_LENS = 只停
+                        // AGSL lens（GPU 驱动最脆弱面，代价最小中间档）；
+                        // FULL = 全效果。单会话内的 runCatching 单项降级
+                        //（blur/lens/renderEffect 各自守卫）保持不变，跨会话
+                        // 断路器只做分级止血。
+                        glassEnabled = safemodeDecision.glassMode != RenderSafeMode.GlassMode.FROSTED,
+                        lensEnabled = safemodeDecision.glassMode == RenderSafeMode.GlassMode.FULL,
                     )
                 }
             }
@@ -146,5 +209,14 @@ class MainActivity : ComponentActivity() {
         // ARC-011 FR-008：从系统设置返回（安装未知应用 / 悬浮窗 / Dhizuku 授权 /
         // 无障碍 / 设备管理员）后重读真值 —— 这几项没有通用广播可用。
         if (ServiceRegistry.ready) ServiceRegistry.privilegeRepository.refresh()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        // CORE-006 v2：干净退出标记 —— 用户主动离开（isFinishing 销毁）才补写；
+        // 崩溃 / 被杀走不到这里，下次冷启动按异常终止计数（连崩阈值 3）。
+        if (isFinishing) {
+            RenderSafeMode.markCleanExit(File(filesDir, RenderSafeMode.FILE_NAME))
+        }
     }
 }
