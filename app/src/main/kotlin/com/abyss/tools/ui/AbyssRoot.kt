@@ -626,6 +626,10 @@ fun AbyssRoot(
                     theme = wallpaperController.theme,
                     speedFactor = wallpaperController.speedFactor,
                     modifier = Modifier.fillMaxSize(),
+                    // DC-019（FR-006 / AC-004）：浅色蒙层从设置读入
+                    //（默认 0.25，替代硬编码 0.7 洗白；深色 0.12 常量在
+                    // 层内自理）。
+                    scrimLight = settings.inAppScrimLight,
                 )
             }
             // 内容层 = 玻璃采样源：内容滚过底栏下方时被真实采样（采样源
@@ -665,6 +669,9 @@ fun AbyssRoot(
                     WallpaperGlassBridge(
                         theme = wallpaperController.theme,
                         speedFactor = wallpaperController.speedFactor,
+                        // DC-019（FR-005 / AC-005）：采样档从设置读入
+                        //（1 高清 / 2 默认 / 3 性能；重录 ≤4fps 不变）。
+                        snapshotScale = settings.glassSnapshotScale,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(AbyssBottomBarHeight + 24.dp)

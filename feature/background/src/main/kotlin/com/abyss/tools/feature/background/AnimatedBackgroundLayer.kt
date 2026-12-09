@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -125,6 +126,9 @@ fun AnimatedBackgroundLayer(
                     bitmap = latest,
                     contentDescription = null, // 装饰层
                     contentScale = ContentScale.Crop,
+                    // DC-019（N-WP-007 FR-008）：视频帧显式高质量采样
+                    //（默认双线性在缩小时丢细节，S1 画质根因之一）。
+                    filterQuality = FilterQuality.High,
                     modifier = Modifier.matchParentSize(),
                 )
 
@@ -133,6 +137,8 @@ fun AnimatedBackgroundLayer(
                     bitmap = poster,
                     contentDescription = null, // 装饰层
                     contentScale = ContentScale.Crop,
+                    // DC-019（N-WP-007 FR-008）：poster 静帧同口径。
+                    filterQuality = FilterQuality.High,
                     modifier = Modifier.matchParentSize(),
                 )
 
