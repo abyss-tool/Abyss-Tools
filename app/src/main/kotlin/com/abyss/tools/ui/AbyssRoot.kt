@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -61,7 +62,6 @@ import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
 import com.abyss.tools.core.designsystem.glass.NavDragState
-import com.abyss.tools.core.designsystem.glass.rememberDragHandoffVisibility
 import com.abyss.tools.core.designsystem.glass.AdaptiveGlass
 import com.abyss.tools.core.designsystem.glass.GlassBackgroundProfile
 import com.abyss.tools.core.designsystem.glass.LocalBackdropSourcePolicy
@@ -147,6 +147,7 @@ import com.abyss.tools.core.common.background.WallpaperSourceResolver
 import com.abyss.tools.core.common.background.WallpaperSourceKind
 import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
 import com.kyant.backdrop.backdrops.LayerBackdrop
 
@@ -798,11 +799,10 @@ fun AbyssRoot(
                 val tabScaleSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
                 val tabSlideSpec = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
                 val tabDipPx = with(LocalDensity.current) { TabTransitionDip.roundToPx() }
-                // N-UI-003 R05：屏幕组合闭包拆分 —— AnimatedContent（正式路由）
-                // 与拖动预览层（NavDragPreviewLayer）共用同一份 when(screen)
-                // 派发与 SaveableStateHolder（预览页与正式页同键共享滚动 /
-                // rememberSaveable 状态）；拖动期间不改 backStack、不 push/pop，
-                // 路由提交发生在吸附动画收尾（endDrag onSettle → selectTab）。
+                // N-UI-003 R05 v2：正式路由是四个 tab 页 SaveableStateProvider 的
+                // 唯一组合方（单调用点）—— 拖动期间不改 backStack、不 push/pop，
+                // 路由提交发生在吸附动画收尾（endDrag onSettle → selectTab）；
+                // 页面侧拖动反馈由容器 graphicsLayer 承担（见下方 else 分支）。
                 val composeScreen: @Composable (Screen) -> Unit = { screen ->
                     stateHolder.SaveableStateProvider(key = screen.stateKey()) {
                         when (screen) {
@@ -1346,23 +1346,19 @@ fun AbyssRoot(
                 // 按 WindowAdaptiveInfo 自动在六型导航形态间切换（1.5.0 起
                 // shortNavigationBar* / wideNavigationRail* 官方裁决，不硬编码
                 // 单型）；详情页（stack > 1）沿用「导航隐藏」既有语义。
-                // ── N-UI-003 R05 状态接力（v0.11.82 P0 修正）────────────────
-                // runtime-saveable 1.13.1 的 SaveableStateProvider 带显式卫语句
-                // require(key !in registries)：同键在同一 holder 上并存必抛 ——
-                // 旧实现（正式路由照常组合 + 预览层同键再包 composeScreen 已包
-                // 的 provider）真机首次拖动必崩。且 provider 的恢复在组合期读
-                // holder savedStates，退场方落笔在应用期 onDispose —— 同帧互换
-                // 读到空 map（丢态跳顶）。故接力交给 rememberDragHandoffVisibility
-                // 时序器：互斥（formal/preview 恒不同真，同键绝不并存）+
-                // 错峰一帧（withFrameNanos 等退出效果派发完再入场）——
-                // 滚动位置 / rememberSaveable 经 holder 接力不丢态不跳顶；
-                // 吸附收尾 isSettling=false 与 onSettle→selectTab 同一快照，
-                // 预览层退场 → 正式页进场恢复目标页状态。
-                // SaveableStateHandoffTest 钉住互斥与接力双不变量。
-                val dragActiveDs = barDragState?.takeIf {
-                    (it.dragging || it.settling) && backStack.showBottomBar && compactWidth
-                }
-                val handoff = rememberDragHandoffVisibility(dragActiveDs != null)
+                // ── N-UI-003 R05 v2（回退方案落地，v0.11.82 P0 崩溃修正）────
+                // 双页拖动预览被三重 runtime 契约证死（N-UI-003 0.4 变更记录
+                // 有完整裁决）：① 同键 SaveableStateProvider 并存触发
+                // require(key !in registries) 卫语句 —— 首拖必崩；② provider
+                // 恢复在组合期读 savedStates、退场落笔在应用期 onDispose，
+                // 同帧互换必读空 map；③ rememberSaveable autoKey 源自组合位置
+                // 复合键哈希，跨调用点（预览层 vs AnimatedContent）永不匹配，
+                // holder 接力成功、内层状态仍全新（Robolectric 实证），而
+                // movableContent 与 AnimatedContent 转场不兼容（同时调用非法）。
+                // 故拖动页反馈降级为 draw-phase 缩淡形变：正式路由全程不离场
+                // （provider 零进出，状态零风险、零重组），落点吸附收尾提交
+                // 路由走既有 R04 TAB 过渡。拖动态读纪律不变：仅 graphicsLayer
+                // （draw 阶段）读 NavDragState（其设计消费模式）。
                 if (!compactWidth && backStack.showBottomBar) {
                     NavigationSuiteScaffold(
                         navigationSuiteItems = {
@@ -1396,24 +1392,28 @@ fun AbyssRoot(
                             navigationBarContainerColor = Color.Transparent,
                         ),
                     ) {
-                        if (handoff.formalVisible) screenHost()
+                        screenHost()
                     }
                 } else {
-                    if (handoff.formalVisible) screenHost()
-                }
-
-                // ── N-UI-003 R05：拖动预览层（拖动全程页面连续跟随）──────────
-                // 仅顶层 tab + 窄屏（玻璃拖拽仅窄屏生效）；dragging / settling
-                // 为组合期读值（起止各翻转一次），连续索引只在预览层内部
-                // graphicsLayer（draw 阶段）消费 —— 拖动全程零全页重组。
-                // 门控与正式路由互斥（handoff 时序器恒不同真）：拖动期预览层
-                // 是唯一内容组合方，同键绝不并存（见上方状态接力注释）。
-                if (handoff.previewVisible) {
-                    dragActiveDs?.let { ds ->
-                        NavDragPreviewLayer(
-                            dragState = ds,
-                            composeScreen = composeScreen,
-                        )
+                    // 拖动页反馈（窄屏顶层 tab 专属；graphicsLayer 内读拖动态 =
+                    // draw 阶段读，拖动全程零重组）：拖得越远页越缩淡（半程达
+                    // 上限），吸附收尾提交路由后 frac 归零形变解除，R04 TAB
+                    // 过渡落位。中/宽屏无拖拽（NavigationSuiteScaffold 分支
+                    // 不包裹），详情页无底栏 barDragState 恒 null（恒等）。
+                    Box(
+                        modifier = Modifier.graphicsLayer {
+                            val ds = barDragState ?: return@graphicsLayer
+                            if (!ds.dragging && !ds.settling) return@graphicsLayer
+                            val frac = abs(ds.continuousIndex - backStack.tabIndex)
+                                .coerceIn(0f, 1f)
+                            val eased = frac * 0.5f
+                            val s = 1f - 0.06f * eased
+                            alpha = 1f - 0.45f * eased
+                            scaleX = s
+                            scaleY = s
+                        },
+                    ) {
+                        screenHost()
                     }
                 }
             }
