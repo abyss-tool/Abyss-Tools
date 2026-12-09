@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.luminance
@@ -152,11 +153,21 @@ fun inAppWallpaperRendered(
 
 /**
  * 可见面蒙层（纯 JVM，可单测）：按主题明度自动黑 / 白。
- * 深色主题光斑本身深底 —— 轻蒙层统一画面；浅色主题正文为深色字，
- * 需要重蒙层保对比度（与 AppearanceBackdrop / AnimatedBackgroundLayer
- * 的 scrim 同口径，数值即规格）。
+ * 深色主题光斑本身深底 —— 轻蒙层统一画面（DC-019 AC-004：0.12
+ * 常量保留不参数化）；浅色主题蒙层可调（FR-006：硬编码 0.7 洗白
+ * 根治为默认 0.25，AbyssRoot 从设置读入传参，值域 0..0.75）。
  */
-fun inAppWallpaperScrim(darkTheme: Boolean): Float = if (darkTheme) 0.12f else 0.7f
+fun inAppWallpaperScrim(darkTheme: Boolean, lightScrim: Float = IN_APP_SCRIM_LIGHT_DEFAULT): Float =
+    if (darkTheme) IN_APP_SCRIM_DARK else lightScrim.coerceIn(0f, IN_APP_SCRIM_LIGHT_MAX)
+
+/** DC-019（FR-006 / AC-004）：深色蒙层常量（不参数化）。 */
+const val IN_APP_SCRIM_DARK = 0.12f
+
+/** DC-019（FR-006 / AC-004）：浅色蒙层默认（0.7 硬编码根治）。 */
+const val IN_APP_SCRIM_LIGHT_DEFAULT = 0.25f
+
+/** DC-019：浅色蒙层值域上限（与 DC-013 scrim 同口径）。 */
+const val IN_APP_SCRIM_LIGHT_MAX = 0.75f
 
 /** 可见面帧率（与预览页 / 原引擎 30fps 对齐）。 */
 internal const val WALLPAPER_FRAME_NANOS = 33_000_000L
@@ -164,8 +175,12 @@ internal const val WALLPAPER_FRAME_NANOS = 33_000_000L
 /** 玻璃采样频率（毫秒）—— 与 SamplePolicy.SAMPLE_4FPS 的 250ms 同口径。 */
 internal const val GLASS_SAMPLE_INTERVAL_MS = 250L
 
-/** 采样快照降采样分母。 */
-internal const val GLASS_SNAPSHOT_SCALE = 3
+/**
+ * 玻璃采样面降采样分母默认档（DC-019 FR-005 / AC-005：1 高清无 3×
+ * 放大糊 / 2 默认 / 3 性能；旧硬编码 3 根治为可调，AbyssRoot 从设置
+ * 读入传参；重录硬上限 ≤4fps 不变）。
+ */
+internal const val DEFAULT_GLASS_SNAPSHOT_SCALE = 2
 
 /**
  * 光斑场景 Compose 绘制（可见面与预览页共享的单一后端 —— 同一几何
@@ -252,6 +267,7 @@ fun InAppWallpaperLayer(
     theme: WallpaperTheme,
     speedFactor: Float,
     modifier: Modifier = Modifier,
+    scrimLight: Float = IN_APP_SCRIM_LIGHT_DEFAULT,
 ) {
     val powerSaveState = rememberPowerSave()
 
@@ -279,7 +295,7 @@ fun InAppWallpaperLayer(
     // 蒙层色（黑 / 白按主题明度，同 AppearanceBackdrop / AnimatedBackgroundLayer 口径）。
     val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val scrimColor = if (darkTheme) Color.Black else Color.White
-    val scrim = inAppWallpaperScrim(darkTheme)
+    val scrim = inAppWallpaperScrim(darkTheme, scrimLight)
 
     Box(modifier.clipToBounds()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -313,20 +329,23 @@ fun InAppWallpaperLayer(
  *
  * 渲染走 [drawFrame]（android.graphics 后端，与原系统壁纸引擎同一
  * 绘制实现）—— 主线程低频调用（≤4fps），OrbPainter 单线程约定不破坏。
- * 快照分辨率 = 全屏 1/[GLASS_SNAPSHOT_SCALE]（玻璃高斯模糊后不可辨）。
+ * 快照分辨率 = 全屏 1/[snapshotScale]（玻璃高斯模糊后不可辨；默认
+ * [DEFAULT_GLASS_SNAPSHOT_SCALE]，DC-019 可调）。
  */
 @Composable
 fun WallpaperGlassBridge(
     theme: WallpaperTheme,
     speedFactor: Float,
     modifier: Modifier = Modifier,
+    snapshotScale: Int = DEFAULT_GLASS_SNAPSHOT_SCALE,
 ) {
+    val scale = snapshotScale.coerceIn(1, 3)
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val screenW = with(density) { configuration.screenWidthDp.dp.toPx() }.roundToInt()
     val screenH = with(density) { configuration.screenHeightDp.dp.toPx() }.roundToInt()
-    val snapW = (screenW / GLASS_SNAPSHOT_SCALE).coerceAtLeast(1)
-    val snapH = (screenH / GLASS_SNAPSHOT_SCALE).coerceAtLeast(1)
+    val snapW = (screenW / scale).coerceAtLeast(1)
+    val snapH = (screenH / scale).coerceAtLeast(1)
 
     var snapshot by remember { mutableStateOf<ImageBitmap?>(null) }
     // 时钟锚点在 remember —— 速度 / 主题变更重启 effect 时钟不归零
@@ -355,6 +374,9 @@ fun WallpaperGlassBridge(
         bitmap = current,
         contentDescription = null, // 采样面：只供玻璃折射，非可见内容
         contentScale = ContentScale.Crop,
+        // DC-019 FR-005：采样面显式高质量绘制（1/N 位图放大 N× 不再
+        // 双重损失）；重录频率 ≤4fps 硬上限不变。
+        filterQuality = FilterQuality.High,
         alignment = Alignment.BottomCenter,
         modifier = modifier,
     )

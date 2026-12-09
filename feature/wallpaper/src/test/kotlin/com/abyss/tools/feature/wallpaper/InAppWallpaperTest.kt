@@ -38,13 +38,16 @@ class InAppWallpaperTest {
     // ── inAppWallpaperScrim（蒙层双档）────────────────────────────────────
 
     @Test
-    fun `深色主题轻蒙层 浅色主题重蒙层`() {
+    fun `深色主题轻蒙层 浅色主题默认 0_25 可调`() {
         assertEquals(0.12f, inAppWallpaperScrim(darkTheme = true), 1e-6f)
-        assertEquals(0.7f, inAppWallpaperScrim(darkTheme = false), 1e-6f)
-        // 浅色蒙层必须显著重于深色（正文对比度方向性，不能倒挂）
+        // DC-019（FR-006 / AC-004）：浅色默认 0.25（旧 0.7 硬编码洗白
+        // 根治 —— S1 根因），AbyssRoot 从设置读入传参可调 0..0.75。
+        assertEquals(0.25f, inAppWallpaperScrim(darkTheme = false), 1e-6f)
+        assertEquals(0.5f, inAppWallpaperScrim(darkTheme = false, lightScrim = 0.5f), 1e-6f)
+        // 越界钳制（fail-closed 值域，与 DC-013 scrim 硬顶同口径）。
+        assertEquals(0.75f, inAppWallpaperScrim(darkTheme = false, lightScrim = 0.9f), 1e-6f)
+        // 浅色默认仍重于深色（正文对比度方向性，不能倒挂）。
         assertTrue(inAppWallpaperScrim(darkTheme = false) > inAppWallpaperScrim(darkTheme = true))
-        // 上限语义：浅色档也不得越 AppearanceSettings 的蒙层硬顶 0.75
-        assertTrue(inAppWallpaperScrim(darkTheme = false) <= 0.75f)
     }
 
     // ── 主题与常量规格（N-WP-002 生效链不变量）────────────────────────────
@@ -64,6 +67,8 @@ class InAppWallpaperTest {
     @Test
     fun `玻璃采样频率与 4fps 口径对齐`() {
         assertEquals(250L, GLASS_SAMPLE_INTERVAL_MS)
-        assertTrue(GLASS_SNAPSHOT_SCALE >= 2)
+        // DC-019（FR-005）：采样档默认 2（1 高清 / 2 默认 / 3 性能），
+        // 旧硬编码 3 根治为可调（AbyssRoot 从设置传参）。
+        assertEquals(2, DEFAULT_GLASS_SNAPSHOT_SCALE)
     }
 }
