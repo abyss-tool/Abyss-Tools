@@ -145,7 +145,9 @@ fun WallpaperImageSheet(
                 shape = MaterialTheme.shapes.large,
             ) {
                 Text(
-                    text = if (busy) "正在应用" else "设为壁纸",
+                    // N-BG-010（FR-021 · P4）：静态图明示无动画 ——
+                    // 不冒充动态（S5：打开的是静帧是设计语义）。
+                    text = if (busy) "正在应用" else "设为壁纸（静态图无动画）",
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
