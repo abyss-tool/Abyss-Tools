@@ -163,3 +163,7 @@ core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearancePipeli
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceSettings.kt :: enum class WallpaperFit :: 填充方式三态（N-WP-005 §2.4 尺寸自定义）
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceBackdrop.kt :: filterQuality = FilterQuality.High :: mipmap 高质量缩放绘制（N-WP-005 §2.2 绘制侧画质）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: detectDragGestures { change, dragAmount -> :: 壁纸位置拖拽调整（N-WP-005 §2.4 定位自由度）
+# ── N-SRCH-001 · 功能页工具搜索（就地过滤）───────────────────────────
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: fun search( :: 搜索内核单一入口（纯 JVM 可单测，N-SRCH-001 §2.1）
+feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt :: ToolSearchField( :: 功能页搜索框接线（N-SRCH-001 §2.2）
+feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt :: "search-${results[index].id}" :: 搜索结果视图 key（扁平结果复用 GatedToolCard，N-SRCH-001 §2.2）

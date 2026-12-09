@@ -14,12 +14,21 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +46,7 @@ import com.abyss.tools.core.designsystem.component.AbyssStepChain
 import com.abyss.tools.core.plugin.PluginBroker
 import com.abyss.tools.core.designsystem.component.CapabilityGuardCard
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.GatedToolCard
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
@@ -58,6 +68,11 @@ import com.abyss.tools.core.designsystem.component.tone
  * FEAT-039（v0.10.2）：全量工具行换 [GatedToolCard] —— 锁定行显示
  * 「需 Shizuku」短文案，点击统一交给 onOpenTool（AbyssRoot 裁决进
  * 门禁说明页还是真实页）；三处消费同一份 [PrivilegeSnapshot]。
+ *
+ * N-SRCH-001（v0.11.x）：页头新增工具搜索 —— 关键词过滤目录（id /
+ * 标题 / 插件 id / 分类），非空即从分类视图切换为扁平结果视图，
+ * 结果行复用 [GatedToolCard]（门禁语义与分类视图同源）；清空即回
+ * 分类视图。查询态 rememberSaveable —— 切 tab 不丢关键词。
  */
 @Composable
 fun NavHubScreen(
@@ -65,6 +80,13 @@ fun NavHubScreen(
     onOpenTool: (String) -> Unit,
     snapshot: PrivilegeSnapshot? = null,
 ) {
+    // 搜索关键词（N-SRCH-001）：rememberSaveable 跨切 tab 存活 ——
+    // 用户切到仪表盘再回来，过滤态与结果不丢。
+    var query by rememberSaveable { mutableStateOf("") }
+    val keyword = query.trim()
+    val searching = keyword.isNotEmpty()
+    val results = remember(keyword) { ToolCatalog.search(keyword) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -80,6 +102,11 @@ fun NavHubScreen(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.size(8.dp))
+            ToolSearchField(
+                query = query,
+                onQueryChange = { query = it },
+            )
+            Spacer(Modifier.size(8.dp))
         }
 
         LazyColumn(
@@ -91,37 +118,116 @@ fun NavHubScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ToolCatalog.categories.forEachIndexed { catIndex, category ->
-                // 错峰入场（v0.7.6）：屏内序号 = 分类偏移 + 分类内序号 ——
-                // 前 ENTRANCE_MAX_STAGGER_STEPS 张依次延迟形成波浪，更深的
-                // 卡片立即入场（滚动复用不让人等）。分类内工具数 < 10。
-                item(key = "header-${category.id}") {
+            if (searching) {
+                // ── 搜索视图：扁平结果（不分类，保持目录注册序）────────
+                item(key = "search-header") {
                     SectionHeader(
-                        title = category.title,
-                        modifier = Modifier.entranceStagger(catIndex * ENTRIES_PER_CATEGORY),
+                        title = "搜索结果",
+                        trailing = {
+                            StatusChip(
+                                text = "${results.size} 个",
+                                tone = ChipTone.NEUTRAL,
+                            )
+                        },
                     )
                 }
-                val tools = ToolCatalog.toolsOf(category)
-                items(
-                    count = tools.size,
-                    key = { index -> "tool-${tools[index].id}" },
-                ) { index ->
-                    val tool = tools[index]
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .entranceStagger(catIndex * ENTRIES_PER_CATEGORY + index + 1),
-                    ) {
-                        GatedToolCard(
-                            tool = tool,
-                            snapshot = snapshot,
-                            onOpen = { onOpenTool(tool.id) },
+                if (results.isEmpty()) {
+                    item(key = "search-empty") {
+                        EmptyState(
+                            title = "没有匹配的工具",
+                            message = "换个关键词试试",
                         )
+                    }
+                } else {
+                    items(
+                        count = results.size,
+                        key = { index -> "search-${results[index].id}" },
+                    ) { index ->
+                        val tool = results[index]
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .entranceStagger(index + 1),
+                        ) {
+                            GatedToolCard(
+                                tool = tool,
+                                snapshot = snapshot,
+                                onOpen = { onOpenTool(tool.id) },
+                            )
+                        }
+                    }
+                }
+            } else {
+                ToolCatalog.categories.forEachIndexed { catIndex, category ->
+                    // 错峰入场（v0.7.6）：屏内序号 = 分类偏移 + 分类内序号 ——
+                    // 前 ENTRANCE_MAX_STAGGER_STEPS 张依次延迟形成波浪，更深的
+                    // 卡片立即入场（滚动复用不让人等）。分类内工具数 < 10。
+                    item(key = "header-${category.id}") {
+                        SectionHeader(
+                            title = category.title,
+                            modifier = Modifier.entranceStagger(catIndex * ENTRIES_PER_CATEGORY),
+                        )
+                    }
+                    val tools = ToolCatalog.toolsOf(category)
+                    items(
+                        count = tools.size,
+                        key = { index -> "tool-${tools[index].id}" },
+                    ) { index ->
+                        val tool = tools[index]
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .entranceStagger(catIndex * ENTRIES_PER_CATEGORY + index + 1),
+                        ) {
+                            GatedToolCard(
+                                tool = tool,
+                                snapshot = snapshot,
+                                onOpen = { onOpenTool(tool.id) },
+                            )
+                        }
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * 工具搜索输入框（N-SRCH-001）：M3 OutlinedTextField + 搜索 / 清空
+ * 图标；单行、无 label（占位符即语义），颜色全部由字段按焦点态供给
+ * （ui_contrast_lint 托管容器）。不用 M3 SearchBar —— 后者是「展开式
+ * 搜索视图」形态（appmgr 应用搜索需要建议区），目录搜索是「就地
+ * 过滤」，输入框常驻页头更直接。
+ */
+@Composable
+private fun ToolSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        shape = MaterialTheme.shapes.large,
+        placeholder = { Text("搜索工具") },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+            )
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "清空搜索",
+                    )
+                }
+            }
+        },
+    )
 }
 
 /**
