@@ -9,6 +9,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+import com.abyss.tools.core.common.wallpaper.DeviceScreenSpec
 
 /**
  * 场景几何与双渲染层的共享内核。
@@ -95,6 +96,24 @@ fun buildScene(theme: WallpaperTheme, w: Int, h: Int, randomSeed: Long = 42L): L
         )
     }
 }
+
+/**
+ * N-WP-007（第七轮方案 §4.4 / FR-001 · P2b）· 设备逻辑尺寸建场。
+ *
+ * 场景唯一建场入口：`buildScene` 的 w/h 固定为 [DeviceScreenSpec] 的
+ * logicalW/H —— 半径 / 锚点由设备逻辑尺寸决定，与渲染 Canvas 实际
+ * 尺寸无关（Canvas 只做等比缩放绘制）。三面（壁纸页预览 / 可见播放
+ * 面 / 玻璃采样面）消费同一 device 实例 → 同一场景（预览即所得，
+ * S2「尺寸没有适配」根治）。
+ *
+ * 等价于 `buildScene(theme, device.logicalW, device.logicalH, seed)`；
+ * 独立命名以供 landmark / 规格 FR 表锚定。
+ */
+fun buildSceneForDevice(
+    theme: WallpaperTheme,
+    device: DeviceScreenSpec,
+    randomSeed: Long = 42L,
+): List<Orb> = buildScene(theme, device.logicalW, device.logicalH, randomSeed)
 
 /**
  * 光斑中心随时间缓慢漂移（正弦轨迹，无累积误差）。

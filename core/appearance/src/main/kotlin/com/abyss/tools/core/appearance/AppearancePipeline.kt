@@ -34,6 +34,9 @@ object AppearancePipeline {
     data class RenderResult(
         val sharp: ImageBitmap,
         val blurred: ImageBitmap?,
+        // N-WP-007 / DC-019（FR-016 · P2b）：L2 磨砂霜面层位图 ——
+        // FrostKernel 输出（强度已烧进像素），绘制侧 alpha 恒 1。
+        val frost: ImageBitmap? = null,
     )
 
     fun render(
@@ -41,6 +44,8 @@ object AppearancePipeline {
         settings: AppearanceSettings,
         screenW: Int,
         screenH: Int,
+        frost: FrostSpec? = null,
+        darkTheme: Boolean = false,
     ): RenderResult? {
         val uri = settings.imageUri ?: return null
         val file = resolveSource(context, uri) ?: return null
@@ -108,7 +113,33 @@ object AppearancePipeline {
         } else {
             null
         }
-        return RenderResult(sharp = sharp.asImageBitmap(), blurred = blurredBitmap?.asImageBitmap())
+        // N-WP-007 / DC-019（FR-016 · P2b）：L2 磨霜层 —— 输入 = 模糊层
+        //（高斯开，共享同一降采样副本）/ sharp（高斯关，全分辨率）；强度
+        // 已烧进像素（tint + grain 都是 intensity 的函数），绘制侧零再算。
+        // FrostKernel 纯函数（seed 固定逐像素可复现）；任何失败回落
+        // 无霜面（fail-closed，不成为渲染失败源）。
+        val frostBitmap = if (frost != null && frost.enabled && frost.intensity > 0f) {
+            runCatching {
+                val src: Bitmap = blurredBitmap ?: sharp
+                val fw = src.width
+                val fh = src.height
+                if (fw > 0 && fh > 0) {
+                    val pixels = IntArray(fw * fh)
+                    src.getPixels(pixels, 0, fw, 0, 0, fw, fh)
+                    val frosted = FrostKernel.apply(pixels, fw, fh, frost.intensity, darkTheme)
+                    Bitmap.createBitmap(frosted, fw, fh, Bitmap.Config.ARGB_8888)
+                } else {
+                    null
+                }
+            }.getOrNull()
+        } else {
+            null
+        }
+        return RenderResult(
+            sharp = sharp.asImageBitmap(),
+            blurred = blurredBitmap?.asImageBitmap(),
+            frost = frostBitmap?.asImageBitmap(),
+        )
     }
 
     /** 缓存文件优先（渲染不依赖 URI 授权存活）；缓存缺失时从 URI 补拷一次。 */

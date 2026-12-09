@@ -78,7 +78,17 @@ import com.abyss.tools.core.common.LauncherIconGateway
 import com.abyss.tools.core.common.IconDisguisePolicy
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
+import com.abyss.tools.core.common.wallpaper.WallpaperTransform
+import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
+import com.abyss.tools.core.common.background.WallpaperReasonCode
+import com.abyss.tools.core.common.background.WallpaperFixAction
+import com.abyss.tools.core.common.background.WallpaperSourceKind
+import com.abyss.tools.feature.wallpaper.InAppWallpaperController
+import com.abyss.tools.feature.wallpaper.LocalWallpaperResolution
+import com.abyss.tools.feature.wallpaper.LocalWallpaperFrameHeartbeat
 import com.abyss.tools.core.appearance.AppearanceBackdrop
+import com.abyss.tools.feature.wallpaper.DeviceScreenPreview
+import com.abyss.tools.feature.wallpaper.rememberDeviceScreenSpec
 import com.abyss.tools.feature.background.BackgroundRepository
 import com.abyss.tools.feature.background.SystemWallpaperGateway
 import com.abyss.tools.feature.interactive.MpkgExtractor
@@ -514,6 +524,23 @@ class SettingsRepository(context: Context) {
             prefs.edit().putFloat(KEY_WALLPAPER_IN_APP_SCRIM_LIGHT, _inAppScrimLight).apply()
         }
 
+    private var _wallpaperSourceChoice by mutableStateOf(
+        WallpaperSourceChoice.fromStorage(prefs.getString(KEY_WALLPAPER_SOURCE_CHOICE, null)),
+    )
+
+    /**
+     * N-BG-010（FR-010 · P4）· 壁纸源总控卡四选一：
+     * AUTO（默认，按三源开关推导 —— 存量用户零打扰）/ 显式四选一
+     * （选择 + 联动翻源开关，旧源参数偏好保留不删，回滚零成本）。
+     * fail-closed：非法值回落 AUTO（FR-018）。
+     */
+    var wallpaperSourceChoice: WallpaperSourceChoice
+        get() = _wallpaperSourceChoice
+        set(value) {
+            _wallpaperSourceChoice = value
+            prefs.edit().putString(KEY_WALLPAPER_SOURCE_CHOICE, value.storage).apply()
+        }
+
     private var _bgFit by mutableStateOf(
         WallpaperFit.fromStorage(prefs.getString(KEY_BG_FIT, null)),
     )
@@ -576,7 +603,10 @@ class SettingsRepository(context: Context) {
                 target = blurTarget,
                 quality = blurQuality,
             ),
-            scrim = bgScrim,
+            // N-WP-007 / DC-019（FR-015 · P4）：L3 蒙层独立开关折算 ——
+            // 关 = 渲染层按 0（AppearanceBackdrop scrim 段），滑杆值
+            // 保留可调（偏好不丢）。
+            scrim = if (scrimEnabled) bgScrim else 0f,
             grayscale = bgGrayscale,
             scale = bgScale,
             fit = bgFit,
@@ -920,6 +950,9 @@ class SettingsRepository(context: Context) {
         const val KEY_BG_SCRIM_ENABLED = "appearance_bg_scrim_enabled"
         const val KEY_WALLPAPER_GLASS_SNAPSHOT_SCALE = "wallpaper_glass_snapshot_scale"
         const val KEY_WALLPAPER_IN_APP_SCRIM_LIGHT = "wallpaper_in_app_scrim_light"
+
+        // N-BG-010（FR-010 · P4）：壁纸源总控卡选择（AUTO = 推导模式默认）。
+        const val KEY_WALLPAPER_SOURCE_CHOICE = "wallpaper_source_choice"
     }
 }
 
@@ -1229,11 +1262,24 @@ private fun AppearanceSectionPage(
                     MonoThemeCard(settings)
                 }
             }
-            Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+            // N-BG-010（FR-010/FR-013 · P4）：壁纸源总控卡 —— 四选一 +
+            // 状态诊断 + 一键修复（wallpaper_v2_v1 灰度入口同构）。
+            if (WALLPAPER_V2_V1) {
+                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+                    WallpaperSourceCard(
+                        settings = settings,
+                        backgroundRepository = backgroundRepository,
+                        onFeedback = { message ->
+                            scope.launch { snackbarHostState.showSnackbar(message) }
+                        },
+                    )
+                }
+            }
+            Box(Modifier.fillMaxWidth().entranceStagger(2)) {
                 GlassIntensityCard(settings)
             }
             // FEAT-036：应用图标三选一（碧眼/绯眼/隐眼）
-            Box(Modifier.fillMaxWidth().entranceStagger(2)) {
+            Box(Modifier.fillMaxWidth().entranceStagger(3)) {
                 LauncherIconCard(
                     settings = settings,
                     launcherIcons = launcherIcons,
@@ -1245,7 +1291,7 @@ private fun AppearanceSectionPage(
             // ARC-013 §5.1 / FEAT-044：背景与模糊（灰度入口，APPEARANCE_BG_V1
             // 控制可见性；出现回归置 false 即整组下线，无需回滚二进制）
             if (APPEARANCE_BG_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(3)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(4)) {
                     BackgroundBlurCard(
                         settings = settings,
                         onFeedback = { message ->
@@ -1254,12 +1300,13 @@ private fun AppearanceSectionPage(
                     )
                 }
             }
-            // N-BG-001 FR-009：动态背景卡（GIF / 视频 / .mpkg；灰度入口同构，
-            // 出现回归置 false 即整组下线）
+            // N-BG-010（FR-011 · P4）：动态背景卡不再因注入缺失整卡静默
+            // 消失 —— 依赖不齐时显示人话占位 + 直达导入/诊断入口
+            //（DYNAMIC_BG_V1 只控灰度，不控可见性有无提示）。
             if (DYNAMIC_BG_V1 && backgroundRepository != null &&
                 mpkgExtractor != null && systemWallpaperGateway != null
             ) {
-                Box(Modifier.fillMaxWidth().entranceStagger(4)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(5)) {
                     DynamicBackgroundCard(
                         settings = settings,
                         repo = backgroundRepository,
@@ -1270,6 +1317,15 @@ private fun AppearanceSectionPage(
                         },
                         // N-BG-009：扫描本机壁纸包（返回栈 push 扫描页）。
                         onOpenScan = { onOpenMpkgScan?.invoke() },
+                    )
+                }
+            } else if (DYNAMIC_BG_V1) {
+                // FR-011：占位卡 —— 说清缺什么、怎么补，不再「整卡消失」。
+                Box(Modifier.fillMaxWidth().entranceStagger(5)) {
+                    DynamicBackgroundUnavailableCard(
+                        missingRepository = backgroundRepository == null,
+                        missingExtractor = mpkgExtractor == null,
+                        missingGateway = systemWallpaperGateway == null,
                     )
                 }
             }
@@ -1301,6 +1357,250 @@ private const val APPEARANCE_BG_V1 = true
  * （编译期开关，与 APPEARANCE_BG_V1 同构；关闭即整组下线，回滚零成本）。
  */
 private const val DYNAMIC_BG_V1 = true
+
+/**
+ * N-WP-007 / N-BG-010（第七轮 P4）· wallpaper_v2_v1 灰度 flag：控制
+ * 「壁纸源」总控卡（四选一 + 状态诊断 + 一键修复）可见性（编译期开关，
+ * 与 APPEARANCE_BG_V1 同构；出现回归置 false 即整卡下线，回滚零成本）。
+ */
+private const val WALLPAPER_V2_V1 = true
+
+/**
+ * N-BG-010（第七轮方案 FR-010/FR-013 · P4）· 壁纸源总控卡。
+ *
+ * 四选一 + AUTO（推导模式默认，存量用户零打扰）：
+ *  - 切换即更换唯一源 —— 写选择 + 联动翻源开关（开新源 / 关旧源）；
+ *    旧源的**参数**偏好（主题 / 图片 / 资产 / 强度）保留不删，回滚 =
+ *    切回来，零成本；
+ *  - 状态诊断行消费 [LocalWallpaperResolution]（AbyssRoot 单点 resolve
+ *    的结论 ——「想要的 vs 实际渲染的」永远同源，S3/S5 根治）；
+ *  - 一键修复（fixAction 分派）：IMPORT_ASSET / TURN_OFF_RIVAL /
+ *    RESUME_PLAYBACK / OPEN_*（只做直达提示，绝不代改系统设置）；
+ *  - 帧心跳（FR-014，内存计数零落盘）：最近 1s 渲染帧数，静态 / 暂停 /
+ *    让位 = 0，不冒充播放。
+ */
+@Composable
+private fun WallpaperSourceCard(
+    settings: SettingsRepository,
+    backgroundRepository: BackgroundRepository?,
+    onFeedback: (String) -> Unit,
+) {
+    val resolution = LocalWallpaperResolution.current
+    val heartbeat = LocalWallpaperFrameHeartbeat.current
+    val choice = settings.wallpaperSourceChoice
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "壁纸源",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = resolution?.let { it.humanReason } ?: "裁决未接线",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // 帧心跳（FR-014）：动画源在播 > 0；POSTER / 暂停 / 让位 = 0。
+            Text(
+                text = when {
+                    resolution == null -> "帧 · 未接线"
+                    heartbeat != null && heartbeat > 0 -> "帧 $heartbeat/s"
+                    else -> "已暂停"
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        // 四选一 + 自动 chip 行（与既有「应用范围」chip 同风格）。
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf(
+                WallpaperSourceChoice.AUTO to "自动",
+                WallpaperSourceChoice.NONE to "无",
+                WallpaperSourceChoice.STATIC_IMAGE to "静态图",
+                WallpaperSourceChoice.IN_APP_LIVE to "应用内动态",
+                WallpaperSourceChoice.DYNAMIC_MEDIA to "动态背景",
+            ).forEach { (value, label) ->
+                val selected = choice == value
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(
+                            if (selected) Color.Transparent
+                            else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface
+                            else Color.Transparent,
+                            shape = MaterialTheme.shapes.medium,
+                        )
+                        .clickable { applySourceChoice(settings, backgroundRepository, value, onFeedback) }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        // 状态诊断行：想要的 vs 实际渲染的（同源结论，FR-009）。
+        if (resolution != null && resolution.reasonCode != WallpaperReasonCode.OK) {
+            Text(
+                text = "想要的 ${sourceChoiceLabel(choice)} · 实际在放 ${renderedSourceLabel(resolution.renderedSource)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // 一键修复（FR-013）：按 fixAction 分派；OPEN_* 只做直达提示。
+            when (resolution.fixAction) {
+                WallpaperFixAction.IMPORT_ASSET -> {
+                    TextButton(onClick = { onFeedback("先在下方动态背景卡导入一张壁纸") }) { Text("去导入") }
+                }
+                WallpaperFixAction.TURN_OFF_RIVAL -> {
+                    TextButton(
+                        onClick = {
+                            backgroundRepository?.update { it.copy(enabled = false) }
+                                ?.onFailure { onFeedback(it.message ?: "关闭让位源失败") }
+                            if (backgroundRepository == null) onFeedback("本机暂不可用")
+                        },
+                    ) { Text("关闭让位源") }
+                }
+                WallpaperFixAction.RESUME_PLAYBACK -> {
+                    TextButton(onClick = { onFeedback("在下方动态背景卡恢复播放授权") }) { Text("恢复播放") }
+                }
+                WallpaperFixAction.OPEN_APPEARANCE -> {
+                    // Mono / 省电只给直达提示，不代改系统设置（FR-013）。
+                    TextButton(onClick = { onFeedback(resolution.humanReason) }) { Text("查看说明") }
+                }
+                WallpaperFixAction.OPEN_DIAGNOSTICS -> {
+                    TextButton(onClick = { onFeedback("能力受限：${resolution.humanReason}") }) { Text("查看诊断") }
+                }
+                WallpaperFixAction.NONE -> Unit
+            }
+        } else if (resolution != null) {
+            Text(
+                text = "动态播放中 · 帧心跳 ${heartbeat ?: 0}/s",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** 总控卡切换动作（FR-010）：写选择 + 联动翻源开关（旧源参数保留不删）。 */
+private fun applySourceChoice(
+    settings: SettingsRepository,
+    backgroundRepository: BackgroundRepository?,
+    next: WallpaperSourceChoice,
+    onFeedback: (String) -> Unit,
+) {
+    val controller = InAppWallpaperController.liveOrNull()
+    // 先关旧源（动态注册链复杂，仅翻 enabled；开启动态由其卡片走导入链）
+    if (next != WallpaperSourceChoice.AUTO) {
+        if (next != WallpaperSourceChoice.STATIC_IMAGE) settings.bgEnabled = false
+        if (next != WallpaperSourceChoice.IN_APP_LIVE) controller?.disable()
+        if (next != WallpaperSourceChoice.DYNAMIC_MEDIA) {
+            backgroundRepository?.update { it.copy(enabled = false) }
+        }
+    }
+    when (next) {
+        WallpaperSourceChoice.AUTO -> onFeedback("已切回自动推导（按开关裁决）")
+        WallpaperSourceChoice.NONE -> Unit
+        WallpaperSourceChoice.STATIC_IMAGE -> {
+            settings.bgEnabled = true
+            if (settings.bgUri == null) onFeedback("先在下方背景与模糊卡选一张图片")
+        }
+        WallpaperSourceChoice.IN_APP_LIVE -> controller?.enable()
+        WallpaperSourceChoice.DYNAMIC_MEDIA -> {
+            val spec = backgroundRepository?.spec
+            if (spec == null || !spec.enabled) {
+                onFeedback("请在下方动态背景卡开启并导入资产")
+            }
+        }
+    }
+    settings.wallpaperSourceChoice = next
+}
+
+/** choice → 状态行标签（AUTO 显示推导结论源）。 */
+private fun sourceChoiceLabel(choice: WallpaperSourceChoice): String = when (choice) {
+    WallpaperSourceChoice.AUTO -> "自动"
+    WallpaperSourceChoice.NONE -> "无"
+    WallpaperSourceChoice.STATIC_IMAGE -> "静态图"
+    WallpaperSourceChoice.IN_APP_LIVE -> "应用内动态"
+    WallpaperSourceChoice.DYNAMIC_MEDIA -> "动态背景"
+}
+
+/** renderedSource → 状态行标签（S5：如实说「实际在放谁」）。 */
+private fun renderedSourceLabel(kind: WallpaperSourceKind): String = when (kind) {
+    WallpaperSourceKind.NONE -> "无"
+    WallpaperSourceKind.STATIC_IMAGE -> "静态图（无动画）"
+    WallpaperSourceKind.IN_APP_LIVE -> "应用内动态光斑"
+    WallpaperSourceKind.DYNAMIC_MEDIA -> "动态媒体"
+}
+
+/**
+ * N-BG-010（FR-011 · P4）· 动态背景不可用占位卡。
+ *
+ * 依赖注入缺失（背景仓库 / 解包器 / 系统壁纸网关任一为 null）时不再
+ * 整卡静默消失 —— 说清缺什么、本机环境如何，与「能开但没资产」严格
+ * 分开（后者走正常卡 + NO_ASSET 回执）。
+ */
+@Composable
+private fun DynamicBackgroundUnavailableCard(
+    missingRepository: Boolean,
+    missingExtractor: Boolean,
+    missingGateway: Boolean,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "动态背景",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = "本机环境暂不支持动态背景（能力缺失，非内容缺失）",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val missing = buildList {
+            if (missingRepository) add("背景仓库")
+            if (missingExtractor) add("解包器")
+            if (missingGateway) add("系统壁纸网关")
+        }
+        if (missing.isNotEmpty()) {
+            Text(
+                text = "未就绪：${missing.joinToString(" / ")}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
 
 /**
  * FEAT-044 · 「背景与模糊」设置卡（ARC-013 §5.1 / §5.10）：
@@ -1384,53 +1684,52 @@ private fun BackgroundBlurCard(
             Switch(checked = settings.bgEnabled, onCheckedChange = { settings.bgEnabled = it })
         }
 
-        if (settings.bgEnabled) {
-            // 1:1 预览（§5.10）：同一 AppearanceBackdrop 组件 + 同一聚合快照；
-            // N-WP-005：预览可拖拽 —— 直接调整壁纸显示位置（归一化偏移，
-            // 拖动量按预览尺寸折算，与全屏渲染同参数即时生效）
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 200.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.background)
-                    .pointerInput(settings.bgFit) {
-                        detectDragGestures { change, dragAmount ->
-                            change.consume()
-                            // 归一化：拖动像素 → 偏移增量（以容器宽高为基准）。
-                            // 拖动方向与图像移动方向一致（跟随手指）。
-                            settings.bgOffsetX =
-                                (settings.bgOffsetX + dragAmount.x / size.width)
-                                    .coerceIn(-1f, 1f)
-                            settings.bgOffsetY =
-                                (settings.bgOffsetY + dragAmount.y / size.height)
-                                    .coerceIn(-1f, 1f)
+if (settings.bgEnabled) {
+            // N-WP-007（P3 · FR-002/003/004）：1:1 预览 → 设备屏幕镜像预览
+            //（比例 / insets / 圆角示意随设备实时刷新）；拖动 / 捏合 / 双击
+            // 重置经 WallpaperTransform 纯函数（P2a）写回 bgOffset / bgScale
+            // —— 与全屏渲染层（AppearanceBackdrop graphicsLayer 同公式）
+            // 逐像素对位，三入口同帧生效。
+            Box(modifier = Modifier.fillMaxWidth()) {
+                DeviceScreenPreview(
+                    device = rememberDeviceScreenSpec(),
+                    transform = WallpaperTransform(
+                        scale = settings.bgScale,
+                        offsetX = settings.bgOffsetX,
+                        offsetY = settings.bgOffsetY,
+                    ),
+                    onGesture = { next ->
+                        settings.bgScale = next.scale
+                        settings.bgOffsetX = next.offsetX
+                        settings.bgOffsetY = next.offsetY
+                    },
+                    content = {
+                        CompositionLocalProvider(
+                            LocalAppearanceSettings provides settings.appearanceSettings.monoEnforced(mono),
+                        ) {
+                            AppearanceBackdrop(Modifier.fillMaxSize())
                         }
                     },
-            ) {
-                CompositionLocalProvider(
-                    LocalAppearanceSettings provides settings.appearanceSettings.monoEnforced(mono),
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    AppearanceBackdrop(Modifier.fillMaxSize())
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "预览",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "拖动可调整显示位置，各页效果一致",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        text = "预览",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "拖动 / 捏合可调整位置与缩放，双击重置",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
+        }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
@@ -1561,6 +1860,53 @@ private fun BackgroundBlurCard(
                 }
             }
 
+            // ── N-WP-007 / DC-019（FR-015/FR-016 · P4）：L2 磨霜独立开关 ──
+            // 与高斯正交：独立开关 + 独立强度（0~100%），互不牵连
+            //（S4 根治：不再全挤在 blurEnabled 一个开关下）。
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "磨砂霜面",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "霜膜 + 颗粒（与高斯正交，可叠加）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.frostEnabled,
+                    onCheckedChange = { settings.frostEnabled = it },
+                )
+            }
+            if (settings.frostEnabled) {
+                var frostDraft by remember(settings.frostIntensity) {
+                    mutableFloatStateOf(settings.frostIntensity)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "磨砂强度",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${(frostDraft * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Slider(
+                    value = frostDraft,
+                    onValueChange = { frostDraft = it },
+                    // 去抖：拖动只更新读数，停止才写回（触发霜面重算）
+                    onValueChangeFinished = { settings.frostIntensity = frostDraft },
+                    valueRange = 0f..1f,
+                )
+            }
+
             // ── 填充方式（N-WP-005：尺寸自定义三选一）──────────────
             Text(
                 text = "填充方式",
@@ -1601,6 +1947,28 @@ private fun BackgroundBlurCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+
+            // ── N-WP-007 / DC-019（FR-015 · P4）：L3 蒙层总开关（独立）──
+            // v2 起蒙层不再随高斯开关一起隐藏（S4 根治）；关 = 渲染层按
+            // scrimEnabled 折算为 0（P4 快照接线），滑杆值保留可调。
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "蒙层开关",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "保证文字对比度（ADR-013-C）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.scrimEnabled,
+                    onCheckedChange = { settings.scrimEnabled = it },
+                )
+            }
 
             // ── 蒙层（保证文字对比度，ADR-013-C）─────────────
             var scrimDraft by remember(settings.bgScrim) { mutableFloatStateOf(settings.bgScrim) }
@@ -1645,6 +2013,75 @@ private fun BackgroundBlurCard(
                 )
             }
 
+            // ── N-WP-007 / DC-019（FR-005 · P4）：L4 玻璃采样档 ──────────
+            // 1 高清 / 2 默认 / 3 性能（重录 ≤4fps 硬上限不变；AC-005：
+            // 高清档底栏玻璃不再 3× 放大糊）。
+            Text(
+                text = "玻璃采样清晰度",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    1 to "高清",
+                    2 to "均衡",
+                    3 to "性能",
+                ).forEach { (scaleValue, label) ->
+                    val selected = settings.glassSnapshotScale == scaleValue
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(
+                                if (selected) Color.Transparent
+                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface
+                                else Color.Transparent,
+                                shape = MaterialTheme.shapes.medium,
+                            )
+                            .clickable { settings.glassSnapshotScale = scaleValue }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Text(
+                text = "底栏玻璃折射壁纸的采样分辨率（重录频率不变）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            // ── N-WP-007（FR-006 · P4）：应用内壁纸浅色蒙层 ──────────────
+            // 0 ~ 75% 可调（默认 0.25，替代硬编码 0.7 洗白；深色 0.12
+            // 常量不参数化 —— AC-004）。
+            var inAppScrimDraft by remember(settings.inAppScrimLight) {
+                mutableFloatStateOf(settings.inAppScrimLight)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "应用内壁纸浅色蒙层",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "${(inAppScrimDraft * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Slider(
+                value = inAppScrimDraft,
+                onValueChange = { inAppScrimDraft = it },
+                onValueChangeFinished = { settings.inAppScrimLight = inAppScrimDraft },
+                valueRange = 0f..0.75f,
+            )
+
             // ── 图片缩放 ─────────────────────────────────────────
             var scaleDraft by remember(settings.bgScale) { mutableFloatStateOf(settings.bgScale) }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1678,7 +2115,6 @@ private fun BackgroundBlurCard(
             ) { Text("恢复默认") }
         }
     }
-}
 
 /** 模糊应用范围文案（ARC-013 §5.2 target 枚举 → 人话）。 */
 private fun blurTargetLabel(target: BlurTarget): String = when (target) {
@@ -3145,6 +3581,33 @@ private fun DiagnosticsCard() {
                 } else {
                     StatusChip("$reportCount 份记录", ChipTone.WARN)
                 }
+            }
+
+            // N-WP-007 / N-BG-010（FR-014 · P4）：壁纸帧行 —— 最近 1s 渲染
+            // 帧数（内存计数，零网络零落盘）；null = 未接线（动态媒体链
+            // 帧心跳未接线，如实标注）；0 = 暂停 / 静帧 / 让位（不冒充播放）。
+            val wallpaperHeartbeat = LocalWallpaperFrameHeartbeat.current
+            val wallpaperResolution = LocalWallpaperResolution.current
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "壁纸帧",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = when {
+                        wallpaperResolution == null -> "未接线"
+                        wallpaperHeartbeat == null -> "未接线"
+                        wallpaperHeartbeat > 0 -> "${'$'}{wallpaperHeartbeat}/s"
+                        else -> wallpaperResolution.humanReason
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             if (lastReport == null) {

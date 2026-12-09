@@ -131,6 +131,15 @@ import com.abyss.tools.feature.wallpaper.InAppWallpaperLayer
 import com.abyss.tools.feature.wallpaper.WallpaperGlassBridge
 import com.abyss.tools.feature.wallpaper.WallpaperScreen
 import com.abyss.tools.feature.wallpaper.inAppWallpaperRendered
+import com.abyss.tools.feature.wallpaper.rememberDeviceScreenSpec
+import com.abyss.tools.feature.wallpaper.LocalWallpaperResolution
+import com.abyss.tools.feature.wallpaper.LocalWallpaperFrameHeartbeat
+import com.abyss.tools.core.appearance.FrostSpec
+import com.abyss.tools.core.common.background.WallpaperSourceInputs
+import com.abyss.tools.core.common.background.WallpaperSourceResolver
+import com.abyss.tools.core.common.background.WallpaperSourceKind
+import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
+import kotlinx.coroutines.delay
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
 import com.kyant.backdrop.backdrops.LayerBackdrop
 
@@ -448,11 +457,57 @@ fun AbyssRoot(
     //（与 N-BG-001 §3.3 互斥语义同构 —— 让位只影响渲染层，静态偏好值
     // 不动，回滚零成本）。
     val wallpaperController = remember { InAppWallpaperController(appContext) }
-    val wallpaperRendered = inAppWallpaperRendered(
-        enabled = wallpaperController.enabled,
-        mono = settings.monoTheme,
-        dynamicBackgroundActive = resolvedBackground.active,
+    // N-WP-007（P2b · FR-001）：设备屏幕单一坐标系 —— 可见面 / 采样面 /
+    // 壁纸页预览同一实例（场景按设备逻辑尺寸建场，旋转 / 折叠 / 分屏
+    // 自动跟随）；静态背景链（AppearanceBackdrop）按窗口像素自适应，
+    // 不消费本实例（几何基准不同链路各自收敛，ADR-017 落库时登记）。
+    val device = rememberDeviceScreenSpec()
+
+    // ── N-BG-010（第七轮 FR-009 · P4）：壁纸源统一裁决单点接线 ──────
+    // 旧三源互斥散落表达式（inAppWallpaperRendered / appearanceSnapshot
+    // 强制关 / backdropActive 拼接）收敛为 resolveWallpaperSource 一次
+    // 调用 —— 状态卡与渲染层共用同一结论（「想要的 vs 实际的」同源，
+    // S3/S5 根治）。渲染语义与旧表达式逐字一致（P0 单测钉死）；
+    // inAppWallpaperRendered 保留为兼容包装一个版本（FR-022）。
+    val sourceInputs = WallpaperSourceInputs(
+        requested = if (settings.wallpaperSourceChoice == WallpaperSourceChoice.AUTO) {
+            WallpaperSourceResolver.requestedOf(
+                staticEnabled = settings.bgEnabled,
+                inAppEnabled = wallpaperController.enabled,
+                dynamicEnabled = backgroundSpec.enabled,
+            )
+        } else {
+            settings.wallpaperSourceChoice.toKind()
+        },
+        staticEnabled = settings.bgEnabled,
+        inAppEnabled = wallpaperController.enabled,
+        dynamicEnabled = backgroundSpec.enabled,
+        // 动态链占用渲染平面（含 POSTER 静帧）—— 与 resolvedBackground.active
+        // 同口径（BackgroundPolicy 裁决，闸门静帧不降源）。
+        dynamicHasActiveAsset = resolvedBackground.active,
+        env = backgroundEnv,
     )
+    val sourceResolution = remember(sourceInputs) {
+        WallpaperSourceResolver.resolve(sourceInputs)
+    }
+    // 渲染层开关只认 renderedSource（闸门静帧不降源；让位不画本层）。
+    val wallpaperRendered = sourceResolution.renderedSource == WallpaperSourceKind.IN_APP_LIVE
+
+    // ── N-WP-007（FR-014 · P4）：帧心跳 —— 最近 1s 渲染帧数（内存计数，
+    // 零网络零落盘）；t 真实累加才跳（省电冻结静帧不冒充播放）。
+    var wallpaperFrameTicks by remember { mutableStateOf(0) }
+    var wallpaperFrameHeartbeat by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(wallpaperRendered) {
+        if (!wallpaperRendered) {
+            wallpaperFrameHeartbeat = 0
+            return@LaunchedEffect
+        }
+        while (true) {
+            val start = wallpaperFrameTicks
+            delay(1000)
+            wallpaperFrameHeartbeat = wallpaperFrameTicks - start
+        }
+    }
     // N-WP-004 · 外观背景最终快照（互斥裁决后）：供 LocalAppearanceSettings
     // 注入与「背景平面激活」判定共用（容器色板半透明化的开关）。
     val appearanceSnapshot = settings.appearanceSettings
@@ -567,6 +622,10 @@ fun AbyssRoot(
         // N-BG-001 §3.3 互斥：动态背景生效时静态层强制关（双背景不叠加），
         // 静态偏好值不动 —— 动态关闭即原样恢复（回滚零成本）。
         LocalAppearanceSettings provides appearanceSnapshot,
+        // N-BG-010（FR-009/013/014 · P4）：裁决结论 + 帧心跳注入
+        //（设置页状态诊断卡消费同一结论）。
+        LocalWallpaperResolution provides sourceResolution,
+        LocalWallpaperFrameHeartbeat provides wallpaperFrameHeartbeat,
         // N-BG-002 §3.2：背景派生玻璃档 / 采样策略 / 播放模式（单点 provide）。
         LocalBackgroundGlassProfile provides glassProfileEnum,
         LocalBackgroundGlassAdjustment provides glassAdjustment,
@@ -630,6 +689,11 @@ fun AbyssRoot(
                     //（默认 0.25，替代硬编码 0.7 洗白；深色 0.12 常量在
                     // 层内自理）。
                     scrimLight = settings.inAppScrimLight,
+                    // N-WP-007（P2b · FR-001）：三面同源 —— 可见面场景按
+                    // 设备逻辑尺寸建场（与采样面 / 壁纸页预览同一实例）。
+                    device = device,
+                    // FR-014：帧心跳回调（t 累加才跳，省电静帧不冒充）。
+                    onFrameTick = { wallpaperFrameTicks += 1 },
                 )
             }
             // 内容层 = 玻璃采样源：内容滚过底栏下方时被真实采样（采样源
@@ -672,6 +736,9 @@ fun AbyssRoot(
                         // DC-019（FR-005 / AC-005）：采样档从设置读入
                         //（1 高清 / 2 默认 / 3 性能；重录 ≤4fps 不变）。
                         snapshotScale = settings.glassSnapshotScale,
+                        // N-WP-007（P2b · FR-001）：三面同源 —— 采样面场景
+                        // 与可见面同一设备逻辑尺寸（1/N 位图内等比缩放绘制）。
+                        device = device,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(AbyssBottomBarHeight + 24.dp)
@@ -685,7 +752,15 @@ fun AbyssRoot(
                 // （N-BG-001 互斥：动态背景生效时本层由上方 LocalAppearanceSettings
                 //  强制关，静态位图不再叠加。N-WP-002 同构：应用内壁纸渲染时
                 //  本层同样强制关 —— 双背景不叠加。）
-                AppearanceBackdrop(Modifier.fillMaxSize())
+                // N-WP-007 / DC-019（P2b · FR-016）：L2 磨霜层参数从
+                // 设置读入（默认关 = 零打扰；P4 落开关 UI 后用户可调）。
+                AppearanceBackdrop(
+                    modifier = Modifier.fillMaxSize(),
+                    frost = FrostSpec(
+                        enabled = settings.frostEnabled,
+                        intensity = settings.frostIntensity,
+                    ),
+                )
                 // 屏幕转场（v0.7.6）：方向随返回栈语义 —— push 新页自右
                 // 滑入（旧页视差左移让位），pop 反向，tab 平级淡切；
                 // 系统移除动画时直切（无障碍，见 rememberReducedMotion）。

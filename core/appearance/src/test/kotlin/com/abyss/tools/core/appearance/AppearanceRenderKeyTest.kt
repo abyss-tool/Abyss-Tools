@@ -87,4 +87,42 @@ class AppearanceRenderKeyTest {
         // null 与空串 / 有值互不相同
         assertNotEquals(key(AppearanceSettings()), key(base))
     }
+
+    // ── N-WP-007 / DC-019（FR-020 · P2b）：磨霜层缓存键独立段 ──────────
+
+    @Test
+    fun `磨霜开关与强度与主题均换键`() {
+        val off = key(base)
+        val on = renderCacheKey(base, 1080, 2400, FrostSpec(enabled = true, intensity = 0.35f))
+        assertNotEquals(off, on)
+        // 强度变化换键（霜面是像素级处理，必须重渲染）
+        assertNotEquals(
+            renderCacheKey(base, 1080, 2400, FrostSpec(enabled = true, intensity = 0.35f)),
+            renderCacheKey(base, 1080, 2400, FrostSpec(enabled = true, intensity = 0.7f)),
+        )
+        // 主题明度换键（霜膜黑/白随主题 —— FrostKernel darkTheme 入参）
+        assertNotEquals(
+            renderCacheKey(base, 1080, 2400, FrostSpec(enabled = true), darkTheme = false),
+            renderCacheKey(base, 1080, 2400, FrostSpec(enabled = true), darkTheme = true),
+        )
+    }
+
+    @Test
+    fun `磨霜默认参不改变存量键语义`() {
+        // frost = null（调用方未升级）与旧签名同键 —— 存量调用点零破坏。
+        assertEquals(key(base), renderCacheKey(base, 1080, 2400))
+        assertEquals(key(base), renderCacheKey(base, 1080, 2400, frost = null))
+    }
+
+    @Test
+    fun `绘制期参数与磨霜正交 - 只调霜面不动模糊缓存段`() {
+        // 高斯三元不变、霜面变化：模糊段字符相同（前缀相同），仅霜面段不同
+        //（FR-015 正交：任一层变化不影响其他层缓存）。
+        val a = renderCacheKey(base, 1080, 2400, FrostSpec(enabled = false))
+        val b = renderCacheKey(base, 1080, 2400, FrostSpec(enabled = true, intensity = 0.5f))
+        val segA = a.substringBefore("|f:")
+        val segB = b.substringBefore("|f:")
+        assertEquals(segA, segB)
+        assertNotEquals(a, b)
+    }
 }
