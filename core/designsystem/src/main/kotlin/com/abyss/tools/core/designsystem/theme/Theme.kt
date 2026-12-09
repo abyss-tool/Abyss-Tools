@@ -302,12 +302,14 @@ fun AbyssTheme(
  *
  * 只调整**容器填充**角色（surface 家族 / surfaceVariant / secondary·
  * tertiaryContainer / surfaceContainer 五档），文字（on*）与主色 /
- * 反色角色零改动 —— 半透明卡片叠在已蒙层壁纸（AppearanceBackdrop
- * scrim / InAppWallpaperLayer scrim）之上仍满足对比度；无背景平面时
- * 不调用（视觉零变化）。这是 U2③「内容容器必须透明」层级语义的
- * 推广：容器从「不透明实底」降为「玻璃式半透」，壁纸从卡片下透出。
+ * 反色角色零改动。N-WP-005 把默认 alpha 从 0.78 收到 **0.55**：旧值
+ * 透出率仅 22%，叠加蒙层后与实底几乎不可区分（用户五轮反馈「不透明
+ * 的地方太多」仍复现）；0.55 下壁纸透出 45%，文字对比度由容器底色 +
+ * 蒙层（可调，默认 0.1）双保险，壁纸语义优先。无背景平面时不调用
+ * （视觉零变化）。这是 U2③「内容容器必须透明」层级语义的推广：
+ * 容器从「不透明实底」降为「玻璃式半透」，壁纸从卡片下透出。
  */
-fun ColorScheme.translucentBackdropSurfaces(alpha: Float = 0.78f): ColorScheme = copy(
+fun ColorScheme.translucentBackdropSurfaces(alpha: Float = 0.55f): ColorScheme = copy(
     surface = surface.copy(alpha = alpha),
     surfaceVariant = surfaceVariant.copy(alpha = alpha),
     surfaceContainer = surfaceContainer.copy(alpha = alpha),

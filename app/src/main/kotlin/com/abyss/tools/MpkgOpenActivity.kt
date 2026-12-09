@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.appearance.AppearanceImageCache
+import com.abyss.tools.core.appearance.WallpaperFit
 import com.abyss.tools.core.common.background.BackgroundFileSignature
 import com.abyss.tools.core.common.background.MpkgContainerKind
 import com.abyss.tools.core.common.background.toHumanMessage
@@ -213,13 +214,18 @@ class MpkgOpenActivity : ComponentActivity() {
                                 InAppWallpaperController.yieldToStaticWallpaper(context)
                                 registry.settings.bgUri = uri.toString()
                                 if (!registry.settings.bgEnabled) registry.settings.bgEnabled = true
-                                // N-WP-004 · 壁纸展示语义：彩色 / 全清晰 / 轻蒙层。
+                                // N-WP-005 · 壁纸展示语义：彩色 · 全清晰 · 零蒙层
+                                //（四入口统一口径；填充 / 位置 / 大小可在
+                                // 设置「背景与模糊」重调）。
                                 registry.settings.bgGrayscale = false
                                 registry.settings.blurEnabled = false
-                                registry.settings.bgScrim = 0.2f
+                                registry.settings.bgScrim = 0f
+                                registry.settings.bgFit = WallpaperFit.CROP
+                                registry.settings.bgOffsetX = 0f
+                                registry.settings.bgOffsetY = 0f
                                 Toast.makeText(
                                     context,
-                                    "已提取包内图片，设为应用内壁纸",
+                                    "已设为应用内壁纸，填充与位置可在设置的背景与模糊中调整",
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             },

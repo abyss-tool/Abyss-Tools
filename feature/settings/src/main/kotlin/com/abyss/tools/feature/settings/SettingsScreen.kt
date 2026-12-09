@@ -60,8 +60,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -99,6 +101,7 @@ import com.abyss.tools.core.appearance.AppearanceSettings
 import com.abyss.tools.core.appearance.BlurQuality
 import com.abyss.tools.core.appearance.BlurSpec
 import com.abyss.tools.core.appearance.BlurTarget
+import com.abyss.tools.core.appearance.WallpaperFit
 import com.abyss.tools.core.appearance.monoEnforced
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.update.ChangelogManifest
@@ -343,15 +346,51 @@ class SettingsRepository(context: Context) {
         }
 
     private var _bgScrim by mutableFloatStateOf(
-        prefs.getFloat(KEY_BG_SCRIM, 0.25f).coerceIn(0f, 0.75f),
+        prefs.getFloat(KEY_BG_SCRIM, 0.1f).coerceIn(0f, 0.75f),
     )
 
-    /** 背景蒙层不透明度（0 ~ 0.75，保证文字对比度）。 */
+    /** 背景蒙层不透明度（0 ~ 0.75，保证文字对比度；N-WP-005 默认 0.1 轻蒙）。 */
     var bgScrim: Float
         get() = _bgScrim
         set(value) {
             _bgScrim = value.coerceIn(0f, 0.75f)
             prefs.edit().putFloat(KEY_BG_SCRIM, _bgScrim).apply()
+        }
+
+    private var _bgFit by mutableStateOf(
+        WallpaperFit.fromStorage(prefs.getString(KEY_BG_FIT, null)),
+    )
+
+    /** 壁纸填充方式（crop / fit / stretch，fail-closed 回落 CROP；N-WP-005）。 */
+    var bgFit: WallpaperFit
+        get() = _bgFit
+        set(value) {
+            _bgFit = value
+            prefs.edit().putString(KEY_BG_FIT, value.name.lowercase()).apply()
+        }
+
+    private var _bgOffsetX by mutableFloatStateOf(
+        prefs.getFloat(KEY_BG_OFFSET_X, 0f).coerceIn(-1f, 1f),
+    )
+
+    /** 壁纸水平平移（-1 ~ 1 归一化，绘制期参数；N-WP-005）。 */
+    var bgOffsetX: Float
+        get() = _bgOffsetX
+        set(value) {
+            _bgOffsetX = value.coerceIn(-1f, 1f)
+            prefs.edit().putFloat(KEY_BG_OFFSET_X, _bgOffsetX).apply()
+        }
+
+    private var _bgOffsetY by mutableFloatStateOf(
+        prefs.getFloat(KEY_BG_OFFSET_Y, 0f).coerceIn(-1f, 1f),
+    )
+
+    /** 壁纸垂直平移（-1 ~ 1 归一化，绘制期参数；N-WP-005）。 */
+    var bgOffsetY: Float
+        get() = _bgOffsetY
+        set(value) {
+            _bgOffsetY = value.coerceIn(-1f, 1f)
+            prefs.edit().putFloat(KEY_BG_OFFSET_Y, _bgOffsetY).apply()
         }
 
     private var _blurQuality by mutableStateOf(
@@ -383,6 +422,9 @@ class SettingsRepository(context: Context) {
             scrim = bgScrim,
             grayscale = bgGrayscale,
             scale = bgScale,
+            fit = bgFit,
+            offsetX = bgOffsetX,
+            offsetY = bgOffsetY,
         )
 
     /** 恢复外观背景全部默认值（不触碰玻璃精调项；缓存文件由调用方清理）。 */
@@ -394,8 +436,11 @@ class SettingsRepository(context: Context) {
         blurEnabled = false
         blurRadius = BlurSpec.DEFAULT_RADIUS
         blurTarget = BlurTarget.GLOBAL
-        bgScrim = 0.25f
+        bgScrim = 0.1f
         blurQuality = BlurQuality.BALANCED
+        bgFit = WallpaperFit.CROP
+        bgOffsetX = 0f
+        bgOffsetY = 0f
     }
 
     private var _checkOnLaunch by mutableStateOf(prefs.getBoolean(KEY_CHECK_ON_LAUNCH, false))
@@ -693,6 +738,9 @@ class SettingsRepository(context: Context) {
         const val KEY_BG_BLUR_TARGET = "appearance_bg_blur_target"
         const val KEY_BG_SCRIM = "appearance_bg_scrim"
         const val KEY_BG_QUALITY = "appearance_bg_quality"
+        const val KEY_BG_FIT = "appearance_bg_fit"
+        const val KEY_BG_OFFSET_X = "appearance_bg_offset_x"
+        const val KEY_BG_OFFSET_Y = "appearance_bg_offset_y"
     }
 }
 
@@ -1116,7 +1164,16 @@ private fun BackgroundBlurCard(
                 onSuccess = {
                     settings.bgUri = uri.toString()
                     if (!settings.bgEnabled) settings.bgEnabled = true
-                    onFeedback("背景已应用")
+                    // N-WP-005 · 壁纸展示语义（与设为壁纸四入口同口径）：
+                    // 彩色 · 全清晰 · 零蒙层，填充 / 位置回到默认，
+                    // 用户可在下方控件重调。
+                    settings.bgGrayscale = false
+                    settings.blurEnabled = false
+                    settings.bgScrim = 0f
+                    settings.bgFit = WallpaperFit.CROP
+                    settings.bgOffsetX = 0f
+                    settings.bgOffsetY = 0f
+                    onFeedback("背景已应用，填充方式与位置可在下方调整")
                 },
                 onFailure = { onFeedback(it.message ?: "这张图片无法读取，请换一张") },
             )
@@ -1149,13 +1206,28 @@ private fun BackgroundBlurCard(
         }
 
         if (settings.bgEnabled) {
-            // 1:1 预览（§5.10）：同一 AppearanceBackdrop 组件 + 同一聚合快照
+            // 1:1 预览（§5.10）：同一 AppearanceBackdrop 组件 + 同一聚合快照；
+            // N-WP-005：预览可拖拽 —— 直接调整壁纸显示位置（归一化偏移，
+            // 拖动量按预览尺寸折算，与全屏渲染同参数即时生效）
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 160.dp)
+                    .heightIn(min = 200.dp)
                     .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.background),
+                    .background(MaterialTheme.colorScheme.background)
+                    .pointerInput(settings.bgFit) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            // 归一化：拖动像素 → 偏移增量（以容器宽高为基准）。
+                            // 拖动方向与图像移动方向一致（跟随手指）。
+                            settings.bgOffsetX =
+                                (settings.bgOffsetX + dragAmount.x / size.width)
+                                    .coerceIn(-1f, 1f)
+                            settings.bgOffsetY =
+                                (settings.bgOffsetY + dragAmount.y / size.height)
+                                    .coerceIn(-1f, 1f)
+                        }
+                    },
             ) {
                 CompositionLocalProvider(
                     LocalAppearanceSettings provides settings.appearanceSettings.monoEnforced(mono),
@@ -1173,7 +1245,7 @@ private fun BackgroundBlurCard(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "各页实际效果与预览一致",
+                            text = "拖动可调整显示位置，各页效果一致",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1310,7 +1382,48 @@ private fun BackgroundBlurCard(
                 }
             }
 
-            // ── 蒙层（保证文字对比度，ADR-013-C）────────────────────
+            // ── 填充方式（N-WP-005：尺寸自定义三选一）──────────────
+            Text(
+                text = "填充方式",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                WallpaperFit.entries.forEach { fit ->
+                    val selected = settings.bgFit == fit
+                    Text(
+                        text = wallpaperFitLabel(fit),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(
+                                if (selected) Color.Transparent
+                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface
+                                else Color.Transparent,
+                                shape = MaterialTheme.shapes.medium,
+                            )
+                            .clickable { settings.bgFit = fit }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Text(
+                text = when (settings.bgFit) {
+                    WallpaperFit.CROP -> "等比缩放铺满屏幕，超出部分裁切，拖动预览选构图"
+                    WallpaperFit.FIT -> "完整显示整张图，空余处为背景底色"
+                    WallpaperFit.STRETCH -> "拉伸至铺满屏幕，不保持比例可能变形"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            // ── 蒙层（保证文字对比度，ADR-013-C）─────────────
             var scrimDraft by remember(settings.bgScrim) { mutableFloatStateOf(settings.bgScrim) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -1394,6 +1507,13 @@ private fun blurTargetLabel(target: BlurTarget): String = when (target) {
     BlurTarget.HEADER -> "页头"
     BlurTarget.BOTTOM_BAR -> "底栏"
     BlurTarget.CARDS -> "卡片"
+}
+
+/** 填充方式文案（N-WP-005 · WallpaperFit 枚举 → 人话）。 */
+private fun wallpaperFitLabel(fit: WallpaperFit): String = when (fit) {
+    WallpaperFit.CROP -> "裁切填满"
+    WallpaperFit.FIT -> "完整显示"
+    WallpaperFit.STRETCH -> "拉伸铺满"
 }
 
 /** 解码画质文案（ARC-013 §5.2 quality 枚举 → 人话）。 */

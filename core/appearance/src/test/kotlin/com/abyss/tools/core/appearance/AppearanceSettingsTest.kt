@@ -13,10 +13,11 @@ import org.junit.Test
  */
 class AppearanceSettingsTest {
 
-    // ── 默认值（N-WP-004 壁纸展示语义：彩色 / 轻蒙层；磨砂关）────────
+    // ── 默认值（N-WP-005 壁纸展示语义：彩色 · 轻蒙 0.1 · 磨砂关 ·
+    // 裁切填满 · 居中零平移）────────────────────────────────
 
     @Test
-    fun `默认值为彩色轻蒙层且半径合法`() {
+    fun `默认值为彩色轻蒙层裁切填满且半径合法`() {
         val s = AppearanceSettings()
         assertFalse(s.enabled)
         assertEquals(null, s.imageUri)
@@ -24,9 +25,12 @@ class AppearanceSettingsTest {
         assertEquals(BlurSpec.DEFAULT_RADIUS, s.blur.radius)
         assertEquals(BlurTarget.GLOBAL, s.blur.target)
         assertEquals(BlurQuality.BALANCED, s.blur.quality)
-        assertEquals(0.25f, s.scrim, 0f)
+        assertEquals(0.1f, s.scrim, 0f)
         assertFalse(s.grayscale)
         assertEquals(1f, s.scale, 0f)
+        assertEquals(WallpaperFit.CROP, s.fit)
+        assertEquals(0f, s.offsetX, 0f)
+        assertEquals(0f, s.offsetY, 0f)
     }
 
     // ── 未知枚举回落（读取侧 fail-closed，不静默当作成功）────────────
@@ -45,6 +49,14 @@ class AppearanceSettingsTest {
         assertEquals(BlurQuality.BALANCED, BlurQuality.fromStorage(null))
         assertEquals(BlurQuality.HIGH, BlurQuality.fromStorage("high"))
         assertEquals(BlurQuality.LOW, BlurQuality.fromStorage("LOW"))
+    }
+
+    @Test
+    fun `未知 fit 枚举回落 CROP（N-WP-005）`() {
+        assertEquals(WallpaperFit.CROP, WallpaperFit.fromStorage("bogus"))
+        assertEquals(WallpaperFit.CROP, WallpaperFit.fromStorage(null))
+        assertEquals(WallpaperFit.FIT, WallpaperFit.fromStorage("fit"))
+        assertEquals(WallpaperFit.STRETCH, WallpaperFit.fromStorage("STRETCH"))
     }
 
     // ── 越界拒绝（校验侧 fail-closed：拒绝而非静默截断）──────────────
@@ -70,6 +82,15 @@ class AppearanceSettingsTest {
         assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.scaleOrThrow(3.1f) }
         assertEquals(3f, AppearanceSettings.scaleOrThrow(3f), 0f)
         assertEquals(1.4f, AppearanceSettings.scaleOrThrow(1.4f), 0f)
+    }
+
+    @Test
+    fun `offset 越界拒绝（N-WP-005 平移域 -1..1）`() {
+        assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.offsetOrThrow(-1.01f) }
+        assertThrows(IllegalArgumentException::class.java) { AppearanceSettings.offsetOrThrow(1.01f) }
+        assertEquals(-1f, AppearanceSettings.offsetOrThrow(-1f), 0f)
+        assertEquals(0f, AppearanceSettings.offsetOrThrow(0f), 0f)
+        assertEquals(1f, AppearanceSettings.offsetOrThrow(1f), 0f)
     }
 
     // ── Mono 档强制灰度（ADR-013-C：背景位图零色相）────────────────

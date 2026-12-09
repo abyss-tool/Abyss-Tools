@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
@@ -97,16 +98,65 @@ fun AppearanceBackdrop(modifier: Modifier = Modifier) {
         Color.White
     }
     Box(modifier.clipToBounds()) {
+        // N-WP-005 · 填充 / 缩放 / 平移三合一变换（绘制期参数，零重解码）：
+        // fit 决定 ContentScale 与内容基准尺寸；scale 在其上整体缩放；
+        // offset 以内容超出容器的溢出量为基准 ±1 贴边（内容小于容器时
+        // 忽略平移保持居中 —— FIT 留白态语义）。
+        val srcW = r.sharp.width
+        val srcH = r.sharp.height
+        val fitContentScale = when (settings.fit) {
+            WallpaperFit.CROP -> ContentScale.Crop
+            WallpaperFit.FIT -> ContentScale.Fit
+            WallpaperFit.STRETCH -> ContentScale.FillBounds
+        }
+        // 变换修饰符（sharp 与模糊层共用，保证像素级对齐）：FilterQuality
+        // 显式 High（N-WP-005 画质修复：Image 缺省 Low 无 mipmap，缩放绘制
+        // 颗粒 / 抖动感的主要绘制侧根因）
+        val fitTransform: Modifier = Modifier
+            .matchParentSize()
+            .graphicsLayer {
+                scaleX = settings.scale
+                scaleY = settings.scale
+                if (size.width > 0f && size.height > 0f && srcW > 0 && srcH > 0) {
+                    val contentW: Float
+                    val contentH: Float
+                    when (settings.fit) {
+                        WallpaperFit.CROP -> {
+                            val cover = maxOf(size.width / srcW, size.height / srcH)
+                            contentW = srcW * cover
+                            contentH = srcH * cover
+                        }
+                        WallpaperFit.FIT -> {
+                            val fit = minOf(size.width / srcW, size.height / srcH)
+                            contentW = srcW * fit
+                            contentH = srcH * fit
+                        }
+                        WallpaperFit.STRETCH -> {
+                            contentW = size.width
+                            contentH = size.height
+                        }
+                    }
+                    val scaledW = contentW * settings.scale
+                    val scaledH = contentH * settings.scale
+                    // 平移只在溢出时生效（±1 贴边；留白态保持居中）
+                    translationX = if (scaledW > size.width) {
+                        settings.offsetX * (scaledW - size.width) / 2f
+                    } else {
+                        0f
+                    }
+                    translationY = if (scaledH > size.height) {
+                        settings.offsetY * (scaledH - size.height) / 2f
+                    } else {
+                        0f
+                    }
+                }
+            }
         Image(
             bitmap = r.sharp,
             contentDescription = null, // 装饰层，不承载语义
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    scaleX = settings.scale
-                    scaleY = settings.scale
-                },
+            contentScale = fitContentScale,
+            filterQuality = FilterQuality.High,
+            modifier = fitTransform,
         )
         val blurred = if (settings.blur.enabled) r.blurred else null
         if (blurred != null) {
@@ -114,17 +164,19 @@ fun AppearanceBackdrop(modifier: Modifier = Modifier) {
                 BlurTarget.GLOBAL, BlurTarget.CARDS -> Image(
                     bitmap = blurred,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize(),
+                    contentScale = fitContentScale,
+                    filterQuality = FilterQuality.High,
+                    modifier = fitTransform,
                 )
                 // 区域档：模糊层按区域渐隐（顶部 45% / 底部 45%），
-                // 图形层隔离 DstIn 遮罩（只作用于本层，不影响下层原图）
+                // 图形层隔离 DstIn 遮罩（只作用于本层，不影响下层原图）；
+                // 模糊层与原图层共用同一 fit 变换（像素级对位，N-WP-005）
                 BlurTarget.HEADER -> Image(
                     bitmap = blurred,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
+                    contentScale = fitContentScale,
+                    filterQuality = FilterQuality.High,
+                    modifier = fitTransform
                         .graphicsLayer { }
                         .drawWithCache {
                             val brush = Brush.verticalGradient(
@@ -141,9 +193,9 @@ fun AppearanceBackdrop(modifier: Modifier = Modifier) {
                 BlurTarget.BOTTOM_BAR -> Image(
                     bitmap = blurred,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
+                    contentScale = fitContentScale,
+                    filterQuality = FilterQuality.High,
+                    modifier = fitTransform
                         .graphicsLayer { }
                         .drawWithCache {
                             val brush = Brush.verticalGradient(
