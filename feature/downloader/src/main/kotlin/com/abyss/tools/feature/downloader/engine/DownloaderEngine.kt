@@ -787,8 +787,18 @@ class DownloaderEngine(
                 }
                 // 终态持久化先于 COMPLETED 相位发布：快照可见 COMPLETED 时，
                 // 控制文件必已是终态（否则冷启 restore 会把节流期的中间态
-                // 误判为「改名后未持久化」降级 UNVERIFIED —— CI #561 实证）
+                // 误判为「改名后未持久化」降级 UNVERIFIED —— CI #561 实证）。
+                // 块态必须从内存真值刷新（markAllVerified 后全 VERIFIED）——
+                // handle.control.chunks 还是上一次节流持久化的旧快照，直写
+                // 会把终态文件落成「verifyState=终态 + 块态=下载中间态」的
+                // 自相矛盾体（旧实现靠 taskMain 末尾的 persistControl 补救，
+                // 该补写曾把窗口藏在相位发布之后 —— 本轮收口为单次真值落盘）
                 if (!handle.deleted) {
+                    handle.control = handle.control.copy(
+                        seq = handle.control.seq + 1,
+                        updatedAt = System.currentTimeMillis(),
+                        chunks = ControlFileStore.toSpanJson(handle.table.toSpans()),
+                    )
                     ControlFileStore.write(dataDir, handle.control)
                 }
             }
