@@ -36,15 +36,16 @@ import org.robolectric.annotation.Config
  * preview 恒不同真）+ 错峰一帧（withFrameNanos 等退出效果派发完再入场）；
  * 滚动位置 / rememberSaveable 经 holder 接力不丢态不跳顶。
  *
+ * **时钟纪律（CI 实证）**：recomposer 的组合循环是帧驱动的 —— withFrameNanos
+ * 悬挂不随 waitForIdle 自动推进（run 48355781979 三例 AssertionError 实证），
+ * 断言前必须 `mainClock.advanceTimeBy` 显式推帧；停帧（autoAdvance=false）
+ * 期间连首次重组与 effect 启动都不会发生。
+ *
  * **被测对象**：时序器状态机 + holder 接力全链路（同构 AbyssRoot 门控：
  * `if (formalVisible) 正式页` / `if (previewVisible) 预览层`）。
  * 放在 designsystem 测试源集的原因：Robolectric + compose-ui-test 基建仅本
  * 模块具备（app 模块无测试源集）；被测件 [rememberDragHandoffVisibility]
  * 即本模块公开 API。
- *
- * **修复前的行为**（本测试钉死不复现）：同键并存抛
- * IllegalStateException；预览层实例全新状态（-1 哨兵可见）；接力断链
- * （预览页状态不回写 holder）。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -55,6 +56,12 @@ class SaveableStateHandoffTest {
 
     /** 预览层实例的全新态哨兵：若接力断链，预览页将显示 -1 而非恢复真态。 */
     private val FRESH_SENTINEL = -1
+
+    /** 显式推帧：接力错峰（退场帧 → 入场帧）至少跨两帧，100ms 足够收敛。 */
+    private fun advanceFrames() {
+        compose.mainClock.advanceTimeBy(100)
+        compose.waitForIdle()
+    }
 
     /**
      * 接力开始：时序器先退正式页（存态落盘）再进预览层 —— 互斥（两标志
@@ -84,12 +91,13 @@ class SaveableStateHandoffTest {
                 }
             }
         }
+        compose.waitForIdle()
         compose.onNodeWithText("val=0").assertExists()
         compose.onNodeWithText("val=0").performClick()
         compose.onNodeWithText("val=1").assertExists()
 
         compose.runOnIdle { dragActive.value = true }
-        compose.waitForIdle()
+        advanceFrames()
         val h = checkNotNull(handoffRef) { "时序器未被创建" }
         assertTrue("接力开始后正式路由必须退场", !h.formalVisible)
         assertTrue("接力开始后预览层必须进场", h.previewVisible)
@@ -120,25 +128,26 @@ class SaveableStateHandoffTest {
                 }
             }
         }
+        compose.waitForIdle()
         compose.onNodeWithText("val=0").assertExists()
         compose.onNodeWithText("val=0").performClick()
 
         compose.runOnIdle { dragActive.value = true }
-        compose.waitForIdle()
+        advanceFrames()
         compose.onNodeWithText("val=1").assertExists()
 
         compose.runOnIdle { dragActive.value = false }
-        compose.waitForIdle()
+        advanceFrames()
         compose.onNodeWithText("val=1").assertExists()
 
         // 第二轮：状态递进不回退。
         compose.onNodeWithText("val=1").performClick()
         compose.onNodeWithText("val=2").assertExists()
         compose.runOnIdle { dragActive.value = true }
-        compose.waitForIdle()
+        advanceFrames()
         compose.onNodeWithText("val=2").assertExists()
         compose.runOnIdle { dragActive.value = false }
-        compose.waitForIdle()
+        advanceFrames()
         compose.onNodeWithText("val=2").assertExists()
     }
 
@@ -161,17 +170,19 @@ class SaveableStateHandoffTest {
             }
         }
         compose.waitForIdle()
+        compose.onNodeWithText("formal").assertExists()
 
-        // 停帧：让 branch1 悬挂在 withFrameNanos（正式页已退场、预览层未进场）。
+        // 停帧：只推一拍让 branch1 悬挂在 withFrameNanos（正式页已退场、预览层未进场）。
         compose.mainClock.autoAdvance = false
         compose.runOnIdle { dragActive.value = true }
-        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(20)
         val suspended = checkNotNull(handoffRef) { "时序器未被创建" }
         assertFalse("悬挂期正式路由应已退场", suspended.formalVisible)
         assertFalse("悬挂期预览层尚未进场", suspended.previewVisible)
 
         // 悬挂期取消 → branch3 恢复分支：正式路由直接回归，不卡死空窗。
         compose.runOnIdle { dragActive.value = false }
+        compose.mainClock.advanceTimeBy(50)
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         val recovered = checkNotNull(handoffRef) { "时序器未被创建" }
