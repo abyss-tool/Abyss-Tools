@@ -162,7 +162,16 @@ core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceSampli
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearancePipeline.kt :: val budgetPx = (screenW.toLong() :: 预算采样入口（N-WP-004 §2.2 原地标接续）
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceSettings.kt :: enum class WallpaperFit :: 填充方式三态（N-WP-005 §2.4 尺寸自定义）
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceBackdrop.kt :: filterQuality = FilterQuality.High :: mipmap 高质量缩放绘制（N-WP-005 §2.2 绘制侧画质）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: detectDragGestures { change, dragAmount -> :: 壁纸位置拖拽调整（N-WP-005 §2.4 定位自由度）
+# N-WP-007（P3）：手势迁移 detectDragGestures → detectTransformGestures
+# （拖动 / 捏合 / 双击重置三合一，WallpaperTransform 纯函数消费）——
+# N-WP-005 §2.4 定位自由度语义保留，自由度扩展见第七轮方案 FR-003。
+feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/DeviceScreenPreview.kt :: detectTransformGestures { _, pan, zoom, _ -> :: 设备镜像预览三合一手势（N-WP-007 FR-003，接替 N-WP-005 §2.4 拖拽地标）
+feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScene.kt :: fun buildSceneForDevice( :: 设备逻辑尺寸建场单一入口（N-WP-007 FR-001 三面同源）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun WallpaperSourceCard( :: 壁纸源总控卡四选一与状态诊断（N-BG-010 FR-010/FR-013）
+core/common/src/main/kotlin/com/abyss/tools/core/common/wallpaper/WallpaperSourceChoice.kt :: enum class WallpaperSourceChoice( :: 总控卡选择枚举 fail-closed（N-BG-010 FR-010）
+feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/InAppWallpaper.kt :: fun liveOrNull( :: 控制器存活实例只读口（N-BG-010 FR-013 切换源联动）
+core/common/src/main/kotlin/com/abyss/tools/core/common/wallpaper/DeviceScreenSpec.kt :: data class DeviceScreenSpec( :: 设备屏幕单一坐标系（N-WP-007 §4.2）
+core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceBackdrop.kt :: const val DEFAULT_BLUR_LAYER_ALPHA :: 模糊层半透明叠加默认（FR-007，不再整层盖死 sharp）
 # ── N-SRCH-001 · 功能页工具搜索（就地过滤）───────────────────────────
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: fun search( :: 搜索内核单一入口（纯 JVM 可单测，N-SRCH-001 §2.1）
 feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt :: ToolSearchField( :: 功能页搜索框接线（N-SRCH-001 §2.2）

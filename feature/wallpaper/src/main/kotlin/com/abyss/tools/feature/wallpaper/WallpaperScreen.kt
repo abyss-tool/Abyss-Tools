@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import com.abyss.tools.core.common.wallpaper.DeviceScreenSpec
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -119,7 +119,14 @@ fun WallpaperScreen(
             Spacer(Modifier.size(12.dp))
 
             SectionHeader(title = "实时预览")
-            WallpaperPreviewCard(theme = theme, speedFactor = speedFactor)
+            // N-WP-007（P3 · FR-002）：设备屏幕镜像预览（比例 / insets /
+            // 圆角示意随设备实时刷新）；场景按设备逻辑尺寸建场 ——
+            // 与主页生效层同一场景（预览即所得，S2 根治）。
+            WallpaperPreviewCard(
+                theme = theme,
+                speedFactor = speedFactor,
+                device = rememberDeviceScreenSpec(),
+            )
 
             Spacer(Modifier.size(18.dp))
 
@@ -201,7 +208,9 @@ fun WallpaperScreen(
                         .height(52.dp),
                     shape = MaterialTheme.shapes.large,
                 ) {
-                    Text(text = "设为壁纸", style = MaterialTheme.typography.titleMedium)
+                    // N-BG-010（FR-021 · P4）：文案分化 —— 应用内动态壁纸
+                    // 明示「动态生效」，不冒充系统壁纸（B 通道静帧语义另册）。
+                    Text(text = "设为壁纸（应用内动态生效）", style = MaterialTheme.typography.titleMedium)
                 }
             }
 
@@ -278,16 +287,19 @@ private val CLOCK_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm
 private fun clockNow(): String = LocalTime.now().format(CLOCK_FORMAT)
 
 /**
- * 实时预览大卡（16:9，圆角）：Compose Canvas 逐帧重绘 + 状态岛（时间 +
- * 「预览」徽章）。绘制走 [drawWallpaperFrame] —— 与主页生效层同一后端
- * 同一几何，逐参数一致。
+ * 实时预览大卡（N-WP-007 · P3 设备屏幕镜像）：容器比例 = [device.aspect]
+ * （真实设备比例，旋转 / 折叠 / 分屏实时刷新）；场景按设备逻辑尺寸建场
+ * （`buildSceneForDevice`），Canvas 等比缩放绘制 —— 与主页生效层同一
+ * 后端同一几何，逐参数一致（P2b 三面同源，S2「尺寸没有适配」根治）。
+ * 状态岛（时间 + 「预览」徽章）位于系统栏示意层之上，不跟手。
  */
 @Composable
 private fun WallpaperPreviewCard(
     theme: WallpaperTheme,
     speedFactor: Float,
+    device: DeviceScreenSpec,
 ) {
-    // 30 fps 节流的漂移时钟：t 只按发射帧间的真实流逝累加（跳帧不偷时间）
+    // 30 fps 节流的漂移时钟：t 只按帧间真实流逝累加（跳帧不偷时间）
     var tSeconds by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         var lastEmitted = -1L
@@ -313,31 +325,35 @@ private fun WallpaperPreviewCard(
 
     val sceneCache = remember { PreviewSceneCache() }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(16f / 9f)
-            .clip(MaterialTheme.shapes.extraLarge),
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width.toInt()
-            val h = size.height.toInt()
-            if (w > 0 && h > 0) {
-                val key = "${theme.id}:$w:$h"
-                if (sceneCache.key != key) {
-                    sceneCache.key = key
-                    sceneCache.orbs = buildScene(theme, w, h)
+    Box(modifier = Modifier.fillMaxWidth()) {
+        DeviceScreenPreview(
+            device = device,
+            content = {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    // 三面同源：场景按设备逻辑尺寸建场，Canvas 等比缩放绘制。
+                    val key = "${'$'}{theme.id}:dev:${'$'}{device.logicalW}x${'$'}{device.logicalH}"
+                    if (sceneCache.key != key) {
+                        sceneCache.key = key
+                        sceneCache.orbs = buildSceneForDevice(theme, device)
+                    }
+                    val effectiveT = tSeconds * theme.driftSpeedFactor * speedFactor
+                    drawWallpaperFrame(
+                        theme = theme,
+                        orbs = sceneCache.orbs,
+                        t = effectiveT,
+                        sceneW = device.logicalW,
+                        sceneH = device.logicalH,
+                    )
                 }
-                val effectiveT = tSeconds * theme.driftSpeedFactor * speedFactor
-                drawWallpaperFrame(theme, sceneCache.orbs, effectiveT)
-            }
-        }
+            },
+        )
 
-        // 状态岛：时间 + 预览徽章（模拟主页时钟卡，示意玻璃浮层观感）
+        // 状态岛：时间 + 预览徽章（模拟主页时钟卡；位于系统栏示意层之上，
+        // 不随手势缩放 —— 前景演示内容与背景画面分层）。
         Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 16.dp)
+                .padding(top = (device.statusBarDp + 12).dp)
                 .clip(MaterialTheme.shapes.large)
                 .background(Color.Black.copy(alpha = 0.35f))
                 .padding(horizontal = 16.dp, vertical = 8.dp),

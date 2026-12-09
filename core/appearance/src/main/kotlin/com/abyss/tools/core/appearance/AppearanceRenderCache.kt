@@ -20,6 +20,8 @@ fun renderCacheKey(
     settings: AppearanceSettings,
     screenW: Int,
     screenH: Int,
+    frost: FrostSpec? = null,
+    darkTheme: Boolean = false,
 ): String = buildString {
     append(settings.imageUri ?: "-")
     append('|').append(settings.grayscale)
@@ -27,6 +29,12 @@ fun renderCacheKey(
     append('|').append(settings.blur.radius)
     append('|').append(settings.blur.quality.name)
     append('|').append(screenW).append('x').append(screenH)
+    // N-WP-007 / DC-019（FR-020 · P2b）：磨霜层缓存键独立 —— 高斯
+    // 参数不变、只调霜面强度时，sharp / blurred 复用旧产物，仅霜面
+    // 重算（霜面变化是像素级处理，必须入键触发重渲染）。
+    append("|f:").append(frost?.enabled ?: false)
+            .append(':').append(frost?.intensity ?: 0f)
+            .append(':').append(darkTheme)
 }
 
 /**
