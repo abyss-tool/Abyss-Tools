@@ -48,7 +48,7 @@ class SaveableStateHandoffTest {
     val compose = createComposeRule()
 
     /** 预览层实例的全新态哨兵：若接力断链，预览页将显示 -1 而非恢复真态。 */
-    private const val FRESH_SENTINEL = -1
+    private val FRESH_SENTINEL = -1
 
     /**
      * 互斥接力 · 拖动开始：正式页退场存真态 → 预览层进场必恢复真态
