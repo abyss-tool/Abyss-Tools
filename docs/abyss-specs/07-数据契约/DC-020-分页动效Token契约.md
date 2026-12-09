@@ -1,14 +1,14 @@
 # DC-020 · 分页动效 Token 契约（`abyss-paging-motion-v1`）
 
 > 深渊工具 Abyss Tools · 软件规格说明书（数据契约 / 编译期常量）  
-> 状态：**已实现 · 待同批评审（契约代码 + 单测 + 门禁已随 PR 落地）** ｜ 优先级：**P1** ｜ 里程碑：**M2** ｜ 承载形态：**`:core:common` 纯 JVM 编译期契约** ｜ 基线：**v0.11.83 / versionCode 157** ｜ 编制日期：**2026-12-10**
+> 状态：**已实现（契约代码 + 单测 + 门禁 #211；消费方接线随 N-UI-004 P2~P4 完成）** ｜ 优先级：**P1** ｜ 里程碑：**M2** ｜ 承载形态：**`:core:common` 纯 JVM 编译期契约** ｜ 基线：**v0.11.83 / versionCode 157** ｜ 编制日期：**2026-12-10**
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `DC-020` |
 | 契约名 | `abyss-paging-motion-v1` |
 | 所属域 | 07-数据契约 |
-| 当前状态 | 已实现 · 待同批评审（与 `N-UI-004` / `ADR-018` 同批；`PagingMotionTokens` / `ElasticMath` 落 `core:common`，单测与门禁见 §7） |
+| 当前状态 | 已实现（`PagingMotionTokens` / `ElasticMath` 落 `core:common` + 单测与门禁（#211）；P2~P4 桥接层消费接线完成（`FlatPageTransformer` A 组恒定量 / `ElasticOverScrollLayout` B 组 + ELASTIC_ENABLED 与门 / `AbyssEdgeEffect` B 组横向 / BNV `BNV_LABEL_VISIBILITY` 映射 / `springSettleDurationSec` / `TIME_ORIGIN_SEC` 增量） |
 | 优先级 / 里程碑 | P1 / M2 |
 | 关联规格 | `ARC-006`（motionScheme / ui_token_lint）、`ARC-008`（纯 JVM 边界）、`ARC-012`（Mono 零动效）、`N-UI-002`、`N-UI-003`、`N-UI-004`、`ADR-018`、`QA-008` |
 | 标签 | 动效 token · 单一事实源 · 阻尼函数 · 弹簧回弹 · fail-closed |
@@ -262,3 +262,4 @@ object ElasticMath {
 | --- | --- | --- |
 | 0.1 | 2026-12-10 | 随 `N-UI-004` / `ADR-018` 同批创建：定义 `abyss-paging-motion-v1` 编译期常量契约（A/B/C 三组共 24 字段）、`ElasticMath` 阻尼与弹簧闭式解、fail-closed 校验、motionScheme 边界、单测与门禁。状态：设计稿 · 待评审。 |
 | 0.2 | 2026-12-10 | 实现落地：`PagingMotionTokens` / `ElasticMath` 落 `core:common`（纯 JVM，`validate()` 校验内核参数化供单测构造越界副本——const 字段编译期内联，反射改写不可行，走 §7 允许的测试替身路线）；`PagingMotionTokensTest` / `ElasticMathTest` 七用例；`ui_token_lint.py` 接入 `:app/ui/paging/**` T3c/T3d 扫描与白名单过期版本 fail-closed；地标双登记。状态转「已实现 · 待同批评审」。 |
+| 0.3 | 2026-12-10 | **消费方接线（N-UI-004 P2~P4）**：`FlatPageTransformer` 恒定量（FLAT_ALPHA/FLAT_SCALE/FLAT_TRANSLATION_Z）走 A 组锁死 token；`ElasticOverScrollLayout` 接 `ELASTIC_ENABLED` 与门 + `offsetOf`/`springDisplacement` 闭式解采样；`AbyssEdgeEffect` 消费 `ELASTIC_HORIZONTAL_MAX_DP`(12f) / `ELASTIC_EDGE_TILT_DEG`(1.5f)；BNV `labelVisibilityMode` 经 `BNV_LABEL_VISIBILITY` 契约映射；增量函数 `springSettleDurationSec(x0, v0)`（回弹收敛时长上界：T3d 红线下 ValueAnimator duration 的派生来源）与 `TIME_ORIGIN_SEC`（闭式解采样时间原点：T3c 红线下 ofFloat 区间起点）—— v1 只增不减；`ElasticMathTest` 增 3 例（收敛时长有限性 / 低于阈值归零 / 采样区间收敛）。 |

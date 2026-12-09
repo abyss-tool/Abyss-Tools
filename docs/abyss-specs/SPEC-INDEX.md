@@ -144,7 +144,7 @@
 | `FEAT-043` | 深渊护盾（锁机自救与病毒应急处置） | 已实现（v0.10.24） | P1 | M1 |
 | `FEAT-044` | 设置页「背景与模糊」分区（SAF 选图 · 1:1 预览 · 灰度开关） | 已实现（v0.11.x） | P1 | M2 |
 | `N-UI-003` | 首页与底部导航交互改造（四段信息架构 · 权限管理合并 · 快捷工具自定义 · 单一图标源 · 拖动停哪落哪） | 已实现 · 待真机回归（v0.11.82 落库；档位模型保留仅下线首屏展示，ARC-012 / FEAT-001 / FEAT-038 / 039 同步标注） | P1 | M2 |
-| `N-UI-004` | 分页过渡壳（BNV + ViewPager2 联动 · Flat Paging · 顶部 Elastic Overscroll · PAGING_BRIDGE_V1 灰度可回滚） | 实施中（P1 骨架已落库：三坐标 + Theme.Abyss.Paging + FragmentActivity 宿主 + 灰度开关默认关；P2 联动起分批接线；与 ADR-018 / DC-020 同批） | P1 | M2→M3 |
+| `N-UI-004` | 分页过渡壳（BNV + ViewPager2 联动 · Flat Paging · 顶部 Elastic Overscroll · PAGING_BRIDGE_V1 灰度可回滚） | 已实现 · 灰度关闭（P1 骨架 #211/#213 + P2~P4 桥接层落库；flag 默认 false 旧壳逐字保留；P5 真机灰度待排期） | P1 | M2→M3 |
 
 ### 04-插件生态 · 插件生态（14）
 
@@ -310,7 +310,7 @@
 | `DC-017` | abyss-scenario-v1 场景配置档 | 已实现（v0.12 M3 · 内置三档 + 导出信封 + 夹具镜像） | P1 | M3 |
 | `DC-018` | abyss-telemetry-v1 本地遥测样本 | 已实现（v0.12 M3 · JSONL 时序库 + 脱敏导出 + 夹具镜像） | P1 | M3 |
 | `DC-019` | 外观效果偏好契约 v2（`abyss-appearance-prefs-v2` · 四层独立开关 · 等值幂等迁移 · fail-closed） | 已实现 · 待真机回归 | P0 | M2 |
-| `DC-020` | 分页动效 Token 契约（`abyss-paging-motion-v1` · PagingMotionTokens / ElasticMath · 编译期常量 fail-closed） | 已实现 · 待同批评审（core:common 纯 JVM 契约 + 单测 + ui_token_lint 分页扫描；与 N-UI-004 / ADR-018 同批） | P1 | M2 |
+| `DC-020` | 分页动效 Token 契约（`abyss-paging-motion-v1` · PagingMotionTokens / ElasticMath · 编译期常量 fail-closed） | 已实现（#211 契约 + 单测 + ui_token_lint T3c/T3d 分页扫描；P2~P4 桥接层消费接线完成） | P1 | M2 |
 
 ### 08-测试与验收 · 测试验收（8）
 
@@ -357,7 +357,7 @@
 | `ADR-015` | v1 动态化与互动壁纸的架构后果（部分取代 ADR-014） | 已接受 · 已实现（待真机回归） | P0 | M1 |
 | `ADR-016` | 条件式分片下载与动态镜像目录的信任边界（N-UPD-004 §5.2 裁决） | 已决策 · 已实现（v0.12 · 方案 A：只排序不下发域） | P1 | M3 |
 | `ADR-017` | 效果分层与三面同源裁决（取代散落优先级表达式 · 显式传参契约 · 四层正交 · 闸门镜像纪律） | 已接受 | P0 | M2 |
-| `ADR-018` | 分页过渡壳与终态回归（BNV+VP2 灰度桥接 · 90 天窗口 · E1–E4 退出判据 · 终态 T-A 回归全 Compose） | 提议 · 待评审（与 N-UI-004 同批评审，未生效） | P1 | M2→M3 |
+| `ADR-018` | 分页过渡壳与终态回归（BNV+VP2 灰度桥接 · 90 天窗口 · E1–E4 退出判据 · 终态 T-A 回归全 Compose） | 已接受（P1~P4 随实施 PR 落库生效；flag 灰度关闭态，§5 窗口起点未至） | P1 | M2→M3 |
 
 ### 11-Linux插件解耦 · Spec Set v1.4（31）
 

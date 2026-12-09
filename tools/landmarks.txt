@@ -196,3 +196,10 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/ElasticMath.kt :: object
 core/common/src/main/kotlin/com/abyss/tools/core/common/PagingShellMode.kt :: fun pagingShellMode( :: 双壳派发判定内核（纯 JVM 可单测，FR-002 / §6.4 / §6.5）
 core/common/src/main/kotlin/com/abyss/tools/core/common/PagingShellMode.kt :: data class PagingNavState( :: 过渡壳状态快照（tabIndex fail-closed，FR-003 / AC-024）
 app/src/main/kotlin/com/abyss/tools/ui/paging/PagingShellFlags.kt :: const val PAGING_BRIDGE_V1 :: 过渡壳灰度总闸（默认关，FR-001 / ADR-018 §4.1）
+
+# ── N-UI-004 P2~P4 · 分页过渡壳桥接层（联动 / 动效 / 视觉门禁，flag 默认关，2026-12-10）──
+# P1 骨架（三坐标 / Theme.Abyss.Paging / FragmentActivity / 灰度开关）已由 #213 落库；
+# 本段登记桥接层核心件。终态回归 PR（ADR-018 §5）删除壳时同步删本段。
+app/src/main/kotlin/com/abyss/tools/ui/paging/NavLinkController.kt :: class NavLinkController :: BNV↔VP2 双向联动单一事实源（§6.1 syncing 卫语句防递归 + 四子栈 tab:{i}: 命名空间）
+app/src/main/kotlin/com/abyss/tools/ui/paging/PagingTabContent.kt :: fun PagingTabContent( :: 过渡壳单 tab 子栈与路由镜像入口（FR-005/FR-023，26 个 feature 模块零改动）
+app/src/main/kotlin/com/abyss/tools/ui/paging/ElasticOverScrollLayout.kt :: class ElasticOverScrollLayout :: 顶部弹性 NestedScrollingParent3 三代接口（FR-011 只认垂直轴，AC-032 不吞横滑）
