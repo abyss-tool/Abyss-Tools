@@ -5,7 +5,9 @@ import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
+import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -159,6 +161,7 @@ class DownloaderEngineTest {
         transport: HttpRangeTransport,
         dir: File,
         threads: Int = 1,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     ): DownloaderEngine = DownloaderEngine(
         transport = transport,
         dataDir = dir,
@@ -168,7 +171,24 @@ class DownloaderEngineTest {
             backoffBaseMs = 1L,
         ),
         random = Random(42),
+        ioDispatcher = ioDispatcher,
     )
+
+    /**
+     * 可调慢的 IO 调度器（竞态窗口拉宽器）：delayMs > 0 时每个进入的
+     * dispatch 先睡 delayMs —— 把「CANCELED 相位发布 → 终态持久化完成」
+     * 之间的收尾窗口拉宽到测试线程必然可观察的量级（150ms ≫ 调度抖动）。
+     */
+    private class SlowIODispatcher(
+        private val delegate: CoroutineDispatcher = Dispatchers.IO,
+    ) : CoroutineDispatcher() {
+        @Volatile var delayMs = 0L
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            val d = delayMs
+            if (d > 0) Thread.sleep(d)
+            delegate.dispatch(context, block)
+        }
+    }
 
     /** 轮询等待任务离开活跃态（快照泵节流 500ms；超时 10s fail-closed）。 */
     private fun awaitSettled(
@@ -266,6 +286,46 @@ class DownloaderEngineTest {
         transport.gated = false
         assertTrue(engine.resume(snapshot.taskId))
         // 先等 resume 生效（seq 越过取消点）再判终态 —— 防止读到取消时的旧快照
+        val resumed = awaitSeqBeyond(engine, snapshot.taskId, canceled.seq)
+        val done = awaitSettled(engine, resumed.taskId)
+        assertEquals(DownloadPhase.COMPLETED, done.state)
+        assertTrue(
+            "续传产物字节与源一致",
+            ControlFileStore.finalFile(dir, done.fileName).readBytes().contentEquals(data),
+        )
+    }
+
+    // ── N-DL-001 §0.3：取消收尾被慢速持久化拉宽时立即继续不被毒化 ──────
+
+    /**
+     * main CI #48252892785 实证 flaky 的确定性复现：CANCELED 相位发布后
+     * 终态持久化还压在收尾窗口里，此刻 resume 会对旧 job 下 cancel ——
+     * 旧 job 的 CancellationException 不得被 runCatching 吞成
+     * failTask(FAILED) 毒化刚被重新拉起的续传任务（终态必为 COMPLETED）。
+     */
+    @Test
+    fun `取消收尾被慢速持久化拉宽时立即继续不被取消异常毒化`() {
+        val dir = tmp.newFolder()
+        val data = ByteArray(1024 * 1024) { (it % 241).toByte() } // 1 MiB → 4 块
+        val transport = GatedTransport(data, firstBytes = 100 * 1024)
+        val slowIO = SlowIODispatcher()
+        val engine = newEngine(transport, dir, threads = 1, ioDispatcher = slowIO)
+        val snapshot = engine.submit(DownloaderEngine.TaskSpec("https://example.com/race.bin"))
+
+        // 首块吐出 100 KiB 后阻塞（慢速网络）→ 拉宽收尾窗口再取消
+        awaitProgress(engine, snapshot.taskId, 100 * 1024)
+        slowIO.delayMs = 150
+        assertTrue(engine.cancel(snapshot.taskId))
+        val canceled = awaitSettled(engine, snapshot.taskId)
+        assertEquals(DownloadPhase.CANCELED, canceled.state)
+
+        // 不等收尾落定 —— 立即解除门控并 resume，最大化旧 job 在收尾窗口内
+        // 被 cancel 的窗口（修复前：CancellationException 被吞 → FAILED）
+        slowIO.delayMs = 0
+        transport.gated = false
+        assertTrue(engine.resume(snapshot.taskId))
+        // resume 是异步 launch —— 快照里可能还留着旧 CANCELED 终态，先等
+        // seq 越过取消点（新 job 相位落地）再判终态（原用例同款护栏）
         val resumed = awaitSeqBeyond(engine, snapshot.taskId, canceled.seq)
         val done = awaitSettled(engine, resumed.taskId)
         assertEquals(DownloadPhase.COMPLETED, done.state)
