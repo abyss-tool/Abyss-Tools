@@ -127,6 +127,8 @@ import com.abyss.tools.feature.scriptlab.ScriptLabScreen
 import com.abyss.tools.feature.settings.SettingsScreen
 import com.abyss.tools.feature.settings.SettingsSectionScreen
 import com.abyss.tools.feature.settings.SettingsSections
+import com.abyss.tools.feature.settings.AppearanceDetailPages
+import com.abyss.tools.feature.settings.AppearanceDetailScreen
 import com.abyss.tools.feature.settings.MpkgScanScreen
 import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
 import com.abyss.tools.feature.syspower.DeviceAdminScreen
@@ -182,6 +184,13 @@ sealed interface Screen {
     /** 设置分区子页（FEAT-035）：sectionId ∈ SettingsSections，未知 id fail-closed 丢弃。 */
     data class SettingsSection(val sectionId: String) : Screen
 
+    /**
+     * N-UI-005 · 外观三级详情页（设置 → 界面 → 详情）：pageId ∈
+     * AppearanceDetailPages（壁纸与背景 / 玻璃与液滴 / 应用图标），
+     * 未知 id fail-closed 丢弃（与 SettingsSection 同纪律）。
+     */
+    data class AppearanceDetail(val pageId: String) : Screen
+
     /** 应用管理器 → 应用详情（v0.4：冻结 / 强停 / 提取等真实动作）。 */
     data class AppManagerDetail(val app: AbyssAppInfo) : Screen
 }
@@ -200,6 +209,7 @@ internal fun Screen.stateKey(): String = when (this) {
     Screen.PluginHub -> "pluginhub"
     Screen.MpkgScan -> "mpkgscan"
     is Screen.SettingsSection -> "settings:$sectionId"
+    is Screen.AppearanceDetail -> "appearance:$pageId"
     is Screen.PluginDetail -> "plugin:$pluginId"
     is Screen.Tool -> if (ungated) "tool!:$toolId" else "tool:$toolId"
     is Screen.AppManagerDetail -> "appmgr:${app.packageName}"
@@ -278,7 +288,7 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
             // 详情页（FEAT-034 FR-002）：底栏隐藏（showBottomBar == false），
             // 无 tab 语义 —— fail-closed 返回越界值，绝不误高亮任何一格。
             is Screen.PluginDetail, is Screen.Tool, is Screen.AppManagerDetail,
-            is Screen.SettingsSection, Screen.MpkgScan,
+            is Screen.SettingsSection, Screen.MpkgScan, is Screen.AppearanceDetail,
             -> -1
         }
 
@@ -326,6 +336,7 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
             Screen.PluginHub -> TOKEN_PLUGINHUB
             Screen.MpkgScan -> TOKEN_MPKGSCAN
             is Screen.SettingsSection -> "$PREFIX_SETTINGS${screen.sectionId}"
+            is Screen.AppearanceDetail -> "$PREFIX_APPEARANCE${screen.pageId}"
             is Screen.PluginDetail -> "$PREFIX_PLUGIN${screen.pluginId}"
             is Screen.Tool -> if (screen.ungated) "$PREFIX_TOOL_UNGATED${screen.toolId}" else "$PREFIX_TOOL${screen.toolId}"
             is Screen.AppManagerDetail -> "$PREFIX_APPMGR${screen.app.packageName}"
@@ -339,6 +350,7 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
         private const val TOKEN_PLUGINHUB = "pluginhub"
         private const val TOKEN_MPKGSCAN = "mpkgscan"
         private const val PREFIX_SETTINGS = "settings:"
+        private const val PREFIX_APPEARANCE = "appearance:"
         private const val PREFIX_PLUGIN = "plugin:"
         private const val PREFIX_TOOL = "tool:"
         private const val PREFIX_TOOL_UNGATED = "tool!:"
@@ -360,6 +372,13 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
                     token.startsWith(PREFIX_SETTINGS) -> {
                         val id = token.removePrefix(PREFIX_SETTINGS)
                         if (SettingsSections.byId(id) != null) screens += Screen.SettingsSection(id)
+                    }
+                    // N-UI-005：外观三级详情页 —— 未知 pageId 整 token 丢弃
+                    token.startsWith(PREFIX_APPEARANCE) -> {
+                        val id = token.removePrefix(PREFIX_APPEARANCE)
+                        if (AppearanceDetailPages.byId(id) != null) {
+                            screens += Screen.AppearanceDetail(id)
+                        }
                     }
                     token.startsWith(PREFIX_PLUGIN) -> {
                         val id = token.removePrefix(PREFIX_PLUGIN)
@@ -874,6 +893,22 @@ fun AbyssRoot(
                                 mpkgExtractor = registry.mpkgExtractor,
                                 systemWallpaperGateway = registry.systemWallpaperGateway,
                                 // N-BG-009：扫描本机壁纸包入口（返回栈 push）。
+                                onOpenMpkgScan = { backStack.push(Screen.MpkgScan) },
+                                // N-UI-005：外观三级详情页入口（返回栈 push）。
+                                onOpenAppearanceDetail = { pageId ->
+                                    backStack.push(Screen.AppearanceDetail(pageId))
+                                },
+                            )
+
+                            // N-UI-005 · 外观三级详情页（设置 → 界面 → 详情）
+                            is Screen.AppearanceDetail -> AppearanceDetailScreen(
+                                pageId = screen.pageId,
+                                settings = registry.settings,
+                                launcherIcons = registry.launcherIconGateway,
+                                onBack = { backStack.pop() },
+                                backgroundRepository = registry.backgroundRepository,
+                                mpkgExtractor = registry.mpkgExtractor,
+                                systemWallpaperGateway = registry.systemWallpaperGateway,
                                 onOpenMpkgScan = { backStack.push(Screen.MpkgScan) },
                             )
 
