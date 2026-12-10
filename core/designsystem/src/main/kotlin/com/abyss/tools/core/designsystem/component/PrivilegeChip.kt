@@ -278,6 +278,10 @@ fun GatedToolCard(
             // 时卡片无缝展开成整页、pop 反向收回；未挂 scope / 无障碍 /
             // Mono 档自动零效果（见 SharedTransition.kt）。
             .abyssSharedBounds(AbyssSharedBoundsKeys.tool(tool.id))
+            // N-ANIM-001 动画二：点击圆心捕获（passive 不消费事件，不干扰
+            // clickable / pressScale / 滚动；未接线处零开销）—— 壳侧
+            // NavHub 链路据此发起圆形揭示会话。
+            .revealOriginCapture()
             .pressScale(interaction)
             .clip(MaterialTheme.shapes.large)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
