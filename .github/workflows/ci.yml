@@ -238,7 +238,7 @@ jobs:
       #      [17/17] motion_transition_lint.py  N-ANIM-002 换页动效链路门禁
       #            （M1 零飞行 sharedBounds / M2 零晃动缩放纵向视差倾斜 /
       #            M3 转场底色恒定 / M4 参数二次断言 / M5 灰度 flag 解耦；
-      #            P0 存量 TODO 模式 → P4 收口转 --strict 硬失败）
+      #            P4 起硬失败 —— 任何禁用符号回归即红）
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
 

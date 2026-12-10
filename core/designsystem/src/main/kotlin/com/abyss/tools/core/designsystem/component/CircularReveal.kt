@@ -32,7 +32,8 @@ import kotlin.math.hypot
  * 扩散进入（内容伴随淡入）；返回时逆向收缩回原点击点（由宿主壳在
  * pop 转场期间驱动 [AbyssCircularRevealState.shrink]）。
  *
- * 与 [abyssSharedBounds]（容器变换，PR #223）同构的纪律：
+ * N-ANIM-002：本修饰符是卡片 → 详情视觉连续性的**唯一承接方**（容器
+ * 变换 / 共享元素已随「零飞行」规格全链路下线）。纪律：
  *  - 动效 spec 一律由调用方从 `MaterialTheme.motionScheme` 取
  *    （ui_token_lint T3a/T3b 红线，本文件零自写 tween/spring）；
  *  - 四重降级 —— active=false / 系统移除动画 / Mono 档 / 缺圆心时

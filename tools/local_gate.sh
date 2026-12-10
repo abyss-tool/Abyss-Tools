@@ -234,14 +234,14 @@ run_python_gates() {
   echo "── [16/17] 参考图标定常量门禁（DC-019 validate_blur_reference.py）"
   python3 tools/validate_blur_reference.py
 
-  # ── [17] 换页动效链路门禁（N-ANIM-002 §5.3）────────────────────
+  # ── [17] 换页动效链路门禁（N-ANIM-002 §5.3，P4 起硬失败）──────────
   #   零飞行（M1 sharedBounds 全链路下线）/ 零晃动（M2 缩放 / 纵向 /
   #   it÷8·÷12 视差 / rotation）/ 转场底色恒定（M3 禁 animateFloatAsState
   #   渐变）/ 参数二次断言（M4）/ 灰度 flag 解耦（M5）。
-  #   P0 落库形态：存量命中 → TODO 警告（规格 §8.1：五小步内清零）；
-  #   P4 收口：改 --strict 转硬失败（存量清零后两模式等价）。
-  echo "── [17/17] 换页动效链路门禁（N-ANIM-002 motion_transition_lint.py）"
-  python3 tools/motion_transition_lint.py
+  #   P0 落库时存量命中为 TODO 警告形态；P4 收口（SharedTransition.kt 删除、
+  #   换页链路全直切）起转 --strict 硬失败 —— 任何禁用符号回归即红。
+  echo "── [17/17] 换页动效链路门禁（N-ANIM-002 motion_transition_lint.py --strict）"
+  python3 tools/motion_transition_lint.py --strict
 }
 
 if [ "$RUN_GRADLE" -eq 1 ]; then

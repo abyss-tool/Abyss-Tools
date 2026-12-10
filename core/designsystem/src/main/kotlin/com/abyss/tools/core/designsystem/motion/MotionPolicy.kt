@@ -23,8 +23,9 @@ import java.io.File
  *
  * - **自动开启**：编译期默认 [AbyssMotionMode.FULL] —— 新装 / 覆盖升级 /
  *   清数据首启零配置即见两种动效（TAB 横向全景平移 + 卡片圆形揭示）；
- *   无用户设置项、无 SharedPreferences 键、无首次引导询问、不挂
- *   `PAGING_BRIDGE_V1` 灰度 flag（FR-007 flag 解耦红线）。
+ *   无用户设置项、无 SharedPreferences 键、无首次引导询问、不挂任何
+ *   灰度 flag（FR-007：动效开关与分页桥灰度 flag 解耦 —— 动效代码
+ *   零引用该 flag，flag 开关不造成动效有无变化）。
  * - **自动降级**：命中任一降级源 → [AbyssMotionMode.REDUCED] 全直切
  *   （`EnterTransition.None togetherWith ExitTransition.None`；reveal 修饰符
  *   原样返回、TAB 零位移、无半透明残影零闪屏）：
