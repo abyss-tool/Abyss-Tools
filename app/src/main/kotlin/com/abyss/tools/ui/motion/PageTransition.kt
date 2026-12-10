@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.toIntSize
 import com.abyss.tools.core.common.PageTransitionMath
 import com.abyss.tools.core.common.PageTransitionStyle
-import com.abyss.tools.core.common.StackBlurKernel
+import com.abyss.tools.core.appearance.StackBlurKernel
 import com.abyss.tools.core.designsystem.glass.NavDragState
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -188,11 +188,14 @@ fun rememberPageTransition(
     val scope = rememberCoroutineScope()
     val layer = rememberGraphicsLayer()
 
+    // 组合期读主题（@Composable getter 只能在组合期调用），经 SideEffect 写入
+    // draw 消费态 —— 覆盖层 draw 阶段零 MaterialTheme 依赖。
+    val themeBacking = androidx.compose.material3.MaterialTheme.colorScheme.background
     SideEffect {
         state.enabled = enabled
         state.stylePref = style
         state.spec = spec
-        state.backingColor = androidx.compose.material3.MaterialTheme.colorScheme.background
+        state.backingColor = themeBacking
     }
 
     // 拖动会话观察：起拖建会话、松手收敛后无提交即回位释放。
@@ -360,7 +363,8 @@ private suspend fun captureInto(
     state.captureRequestEpoch += 1
     val epoch = state.captureRequestEpoch
     state.captureWanted = true
-    repeat(6) {
+    // 等帧直到 draw 端回执对齐（repeat lambda 不支持 break —— 用 for 循环）。
+    for (i in 0 until 6) {
         withFrameNanos { }
         if (state.captureDoneEpoch == epoch) break
     }
