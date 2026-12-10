@@ -1909,11 +1909,6 @@ private fun WallpaperBridgeCard(
                     }
                 }
             }
-            Text(
-                text = "仅本应用内显示；玻璃折射采样属位图镜像（待评审），不冒充实时折射",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
