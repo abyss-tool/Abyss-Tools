@@ -38,7 +38,6 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.abyss.tools.core.common.AbyssEdgeTint
-
 /**
  * ═══════════════════════════════════════════════════════════════════
  *  液态玻璃系统（Kyant0/AndroidLiquidGlass vendored 底座）
@@ -75,6 +74,15 @@ val LocalGlassIntensity = compositionLocalOf { 1f }
  * 取与（AND）—— 件级关闭 + 全局关闭任一命中即无色散。
  */
 val LocalGlassChromatic = compositionLocalOf { true }
+
+/**
+ * 透镜凸起开关（N-UI-006 光学升级）：传给 vendored lens 的 depthEffect ——
+ * 折射梯度上叠加径向分量，中心内容被微微放大，是「水滴透镜」的核心
+ * 光学特征（对齐技术调研截图结论：真折射需 AGSL API 33+，仅液滴等
+ * 小胶囊启用；整栏大平面不启用，避免背后整层内容畸变）。默认 false
+ * 零回归 —— 只有液滴档显式开启。
+ */
+val LocalGlassLensDepth = compositionLocalOf { true }
 
 /**
  * 边缘光泽系数（0f 无光泽 ~ 1f 默认，FEAT-042 精调面板）：乘进
@@ -150,6 +158,12 @@ data class AbyssGlassStyle(
     val lensHeight: Dp = 2.dp,
     val lensAmount: Dp = 10.dp,
     val chromaticAberration: Boolean = true,
+    /**
+     * 透镜凸起（N-UI-006）：true = lens 的 depthEffect 分量开启 —— 折射
+     * 梯度叠加径向凸起，中心内容微放大（水滴透镜光学特征）。AGSL
+     * API 33+ 独占；低版本 lens() 整体跳过，本字段无副作用。
+     */
+    val lensDepth: Boolean = false,
     val edgeAlpha: Float = 0.9f,
     /** 覆写 tint（null 则用 palette 默认渐变；液滴等小胶囊传单色） */
     val solidTint: Color? = null,
@@ -180,6 +194,7 @@ fun AbyssGlassSurface(
     val lensScale = LocalGlassLensScale.current
     val nestingDepth = LocalGlassNestingDepth.current
     val lensEnabled = LocalGlassLensEnabled.current
+    val lensDepthGlobal = LocalGlassLensDepth.current
     val chromatic = LocalGlassChromatic.current
     val edgeGlow = LocalGlassEdgeGlow.current
     val tintOpacity = LocalGlassTintOpacity.current
@@ -213,7 +228,7 @@ fun AbyssGlassSurface(
     val shapeBlock = remember(shape) { { shape } }
 
     val effectsBlock: BackdropEffectScope.() -> Unit = remember(
-        style, intensity, blurScale, lensScale, lensEnabled, chromatic,
+        style, intensity, blurScale, lensScale, lensEnabled, lensDepthGlobal, chromatic,
     ) {
         {
             // OEM RenderEffect/AGSL 差异防御：单项失败降级为无该效果，
@@ -222,6 +237,8 @@ fun AbyssGlassSurface(
             // + blur —— 背景像素不被模糊、不被饱和度增强；lens 保留供边缘
             // 带折射（仅边缘带，中心区域清晰）。
             // FEAT-042：色散与件级开关取与（件级 CLEAR/FROSTED 自定义优先保留）。
+            // N-UI-006：depthEffect = 件级 lensDepth 且全局 LocalGlassLensDepth ——
+            // 双闸取与，液滴透镜凸起可在设置层整体关断。
             if (style.blurEnabled) {
                 runCatching { vibrancy() }
                 runCatching { blur((style.blurRadius * intensity * blurScale).toPx()) }
@@ -231,6 +248,7 @@ fun AbyssGlassSurface(
                     lens(
                         refractionHeight = (style.lensHeight * intensity * lensScale).toPx(),
                         refractionAmount = (style.lensAmount * intensity * lensScale).toPx(),
+                        depthEffect = style.lensDepth && lensDepthGlobal,
                         chromaticAberration = style.chromaticAberration && chromatic,
                     )
                 }
@@ -244,10 +262,7 @@ fun AbyssGlassSurface(
                 width = 0.8.dp,
                 blurRadius = 1.2.dp,
                 alpha = (style.edgeAlpha * edgeGlow).coerceIn(0f, 1f),
-                style = HighlightStyle.Plain(
-                    color = edgeColor,
-                    blendMode = palette.highlightBlendMode,
-                ),
+                style = resolveHighlightStyle(edgeColor, palette),
             )
         }
     }
@@ -375,3 +390,24 @@ internal fun resolveEdgeColor(palette: AbyssGlassPalette, tint: AbyssEdgeTint): 
     AbyssEdgeTint.WARM -> Color(0xFFFFC98A).copy(alpha = palette.rimColor.alpha)
     AbyssEdgeTint.AURORA -> Color(0xFF7DD8FF).copy(alpha = palette.rimColor.alpha)
 }
+
+/**
+ * 高光样式解析（N-UI-006 光学升级）：方向性镜面高光替代均匀描边光。
+ *
+ *  - [HighlightStyle.Default]（AGSL，API 33+）：受光法线 225°（左上主光 +
+ *    右下环境补光，falloff 1.5 聚焦对角亮带）—— 对齐截图调研里 iOS 级
+ *    液态玻璃库（Glasmio / AndroidLiquidGlassView）的「真实受光」卖点；
+ *  - API 31/32：Default.createShader 返回 null → 纯色描边（即旧 Plain
+ *    观感），降级链零额外代码；
+ *  - BlendMode 沿用 palette 明暗分档（浅色 SrcOver 防过曝 / 深色 Plus），
+ *    与旧 Plain 实现同源。
+ */
+internal fun resolveHighlightStyle(
+    edgeColor: Color,
+    palette: AbyssGlassPalette,
+): HighlightStyle = HighlightStyle.Default(
+    color = edgeColor,
+    blendMode = palette.highlightBlendMode,
+    angle = 225f,
+    falloff = 1.5f,
+)
