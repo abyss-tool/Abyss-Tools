@@ -239,3 +239,12 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/AbyssG
 core/wallpaper-bridge/src/main/kotlin/com/abyss/tools/core/wallpaperbridge/WallpaperWindow.kt :: private var lastWindow: :: 窗口透传同步幂等去重（SideEffect 每帧重置窗口背景的 churn 根治）
 core/wallpaper-bridge/src/main/kotlin/com/abyss/tools/core/wallpaperbridge/WallpaperColorsMonitor.kt :: mutableStateOf(bridgeEnabled && TransparencyProbe.probe(context)) :: 探针同步种子（冷启/开桥首帧不再异步判负白闪）
 app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: WallpaperWindowController.apply( :: 桥开冷启窗口预热（透传用户首帧即壁纸，§5.1.1 冷启门禁透传态补全）
+
+# ── N-WP-008 补丁三轮（透传窗口残影根治，2026-12）────────────────────
+# 用户三轮反馈收口：切界面互相遮挡 / 拖影会一直叠加 / 滑后台再打开才恢复 ——
+# 根因是不透明渲染器（format=OPAQUE 创建）保留缓冲区、透传态大量像素故意
+# 不画 → 残影累积；双管修复 = 窗口 format 翻 TRANSLUCENT（渲染器逐帧原生
+# 清屏，冷开桥主路径）+ 透传态根 Box 首笔 BlendMode.Clear 显式清屏（运行中
+# 开桥时渲染器 opacity 已定型的兜底）。
+core/wallpaper-bridge/src/main/kotlin/com/abyss/tools/core/wallpaperbridge/WallpaperWindow.kt :: window.setFormat(android.graphics.PixelFormat.TRANSLUCENT) :: 透传窗口 format 同步（FLAG_SHOW_WALLPAPER 第三条件，不透明渲染器残影根治）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: Modifier.clearWindowStalePixels() :: 透传态根 Box 首笔全屏清屏（运行中开桥兜底，Clear 后壁纸直透内容重画）
