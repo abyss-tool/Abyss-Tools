@@ -228,3 +228,14 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/motion/Motio
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/motion/MotionPolicy.kt :: fun rememberAbyssMotionMode( :: 装配期单点判定（FR-002 双壳一致：旧壳与过渡壳共用，flag 解耦）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/CircularReveal.kt :: fun Modifier.abyssCircularReveal( :: 圆形揭示承接卡片→详情（FR-004/FR-005：容器变换下线后的视觉连续性唯一来源）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: EnterTransition.None togetherWith ExitTransition.None :: 换页直切分派（FR-006 视差下线 + REDUCED 全直切）
+
+# ── N-WP-008 补丁二轮（透传直出与拖动重影根治，2026-12）──────────────
+# 用户二轮反馈四症状收口：颜色太淡/雾蒙蒙（全屏纱罩下线）、切界面背景变白
+# （窗口 churn + 探针异步白闪）、拖动痕迹/重影叠加（透传态玻璃采样让位）、
+# 二级界面桥不生效（详情页不透明底色让位）。
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: val effectiveBackdrop = :: T0 透传玻璃采样让位（底栏/液滴回落 M3 半透卡面，拖动重影根治 + 采样源停录）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: if (detailOpaqueScreen && !transparencyLive) :: 二级界面不透明底色让位透传（桥开时壁纸直达详情页，桥关保留 N-WP-003 0.4 语义）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/AbyssGlassBottomBar.kt :: val glyphSource = if (backdrop == null) :: 无采样源时选中图标 4c 前景兜底（防 T0/安全模式 LENS 档图标消失）
+core/wallpaper-bridge/src/main/kotlin/com/abyss/tools/core/wallpaperbridge/WallpaperWindow.kt :: private var lastWindow: :: 窗口透传同步幂等去重（SideEffect 每帧重置窗口背景的 churn 根治）
+core/wallpaper-bridge/src/main/kotlin/com/abyss/tools/core/wallpaperbridge/WallpaperColorsMonitor.kt :: mutableStateOf(bridgeEnabled && TransparencyProbe.probe(context)) :: 探针同步种子（冷启/开桥首帧不再异步判负白闪）
+app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: WallpaperWindowController.apply( :: 桥开冷启窗口预热（透传用户首帧即壁纸，§5.1.1 冷启门禁透传态补全）
