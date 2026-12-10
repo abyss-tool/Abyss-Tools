@@ -279,9 +279,13 @@ fun WidgetStudioScreen(
                         TextButton(onClick = { onOpenTool(ToolCatalog.ID_DYNAMIC_ISLAND) }) { Text("打开") }
                     },
                 )
-                // N-UI-006（2026-12-11）：「动态壁纸」条目删除 —— 应用内壁纸
-                // 迁入设置 → 外观 → 自定义壁纸（不再是工具目录 / 组件工坊可
-                // 直达的功能页；本行随 ID_LIVE_WALLPAPER 下线同步移除）。
+                ListItem(
+                    headlineContent = { Text("动态壁纸") },
+                    supportingContent = { Text("WallpaperService 引擎：液态玻璃同源光斑工坊") },
+                    trailingContent = {
+                        TextButton(onClick = { onOpenTool(ToolCatalog.ID_LIVE_WALLPAPER) }) { Text("打开") }
+                    },
+                )
             }
         }
     }
