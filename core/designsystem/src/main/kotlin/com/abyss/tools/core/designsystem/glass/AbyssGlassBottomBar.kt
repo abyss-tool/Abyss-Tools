@@ -124,15 +124,21 @@ private val NavGlyphRowVerticalPadding = 6.dp
 
 @Composable
 private fun rememberBarStyle(): AbyssGlassStyle {
-    // 整栏玻璃：blur 14dp（v0.9.6 从26dp收敛，浅色白膜不需要重模糊）
-    return AbyssGlassStyle(
-        blurRadius = 14.dp,
-        lensHeight = 2.5.dp,
-        lensAmount = 12.dp,
-        chromaticAberration = true,
-        // solidTint = null → 走 palette 默认 135° 对角渐变
-    )
+    // 整栏玻璃：blur 14dp（v0.9.6 从26dp收敛，浅色白膜不需要重模糊）；
+    // N-UI-006：整栏不启用 lensDepth —— 大平面径向凸起会让背后整层内容
+    // 畸变，透镜凸起只留给液滴小胶囊。
+    return remember { resolveBarGlassStyle() }
 }
+
+/** N-UI-006：整栏样式纯函数（单测锚点 —— 光学参数冻结面）。 */
+internal fun resolveBarGlassStyle(): AbyssGlassStyle = AbyssGlassStyle(
+    blurRadius = 14.dp,
+    lensHeight = 2.5.dp,
+    lensAmount = 12.dp,
+    chromaticAberration = true,
+    lensDepth = false,
+    // solidTint = null → 走 palette 默认 135° 对角渐变
+)
 
 @Composable
 private fun rememberDropletStyle(indicatorStyle: AbyssIndicatorStyle): AbyssGlassStyle {
@@ -140,32 +146,51 @@ private fun rememberDropletStyle(indicatorStyle: AbyssIndicatorStyle): AbyssGlas
     // FEAT-033：dropletStyle 的 remember(key) 只换参数对象 —— 指示器档位
     // 严禁进 rememberAbyssLiquidMotion 的 key（重建 motion 会清空拖动状态、
     // 弹簧从头起跳，见 AbyssLiquidMotion 已登记教训）。
-    return remember(indicatorStyle, palette) {
-        when (indicatorStyle) {
-            // FROSTED 档（FR-008）：参数逐字冻结 = v0.9.10 现状，零回归
-            AbyssIndicatorStyle.FROSTED -> AbyssGlassStyle(
-                blurRadius = 4.dp,
-                blurEnabled = true,
-                lensHeight = 1.5.dp,
-                lensAmount = 7.dp,
-                chromaticAberration = false,
-                solidTint = palette.dropletTint,
-                edgeAlpha = 1f,
-            )
-            // CLEAR 档（§4.2）：blurEnabled = false 跳过 vibrancy + blur（零
-            // 模糊，背景 100% 清晰透出）；lens 只走边缘带（2.0/10dp）+ 色散；
-            // 液滴膜 tint 用 clearDropletTint 极薄白/黑纱（≤0.08 alpha）
-            AbyssIndicatorStyle.CLEAR -> AbyssGlassStyle(
-                blurRadius = 0.dp,
-                blurEnabled = false,
-                lensHeight = 2.0.dp,
-                lensAmount = 10.dp,
-                chromaticAberration = true,
-                solidTint = palette.clearDropletTint,
-                edgeAlpha = 1f,
-            )
-        }
-    }
+    return remember(indicatorStyle, palette) { resolveDropletGlassStyle(indicatorStyle, palette) }
+}
+
+/**
+ * N-UI-006：液滴样式纯函数（单测锚点）。
+ *
+ * 光学升级（依据技术调研截图结论 —— 真折射/色散/透镜凸起需 AGSL API 33+，
+ * 低版本 lens() 整体跳过自动降级为纯模糊）：
+ *  - 两档均启用 lensDepth（depthEffect）：折射梯度叠加径向凸起，中心
+ *    内容微放大 —— 「水滴透镜」核心光学特征；
+ *  - FROSTED 档色散解冻（FEAT-033 冻结范围收窄，见 N-UI-006 §3 修订
+ *    记录）：玻璃珠边缘彩虹色散，受全局 LocalGlassChromatic 总闸；
+ *  - 其余幅度参数（blur 4dp / lens 1.5dp·7dp / solidTint / edgeAlpha）
+ *    仍逐字冻结 = v0.9.10 现状。
+ */
+internal fun resolveDropletGlassStyle(
+    indicatorStyle: AbyssIndicatorStyle,
+    palette: AbyssGlassPalette,
+): AbyssGlassStyle = when (indicatorStyle) {
+    // FROSTED 档：幅度参数逐字冻结 = v0.9.10 现状；N-UI-006 只解冻
+    // 色散与透镜凸起两个光学开关。
+    AbyssIndicatorStyle.FROSTED -> AbyssGlassStyle(
+        blurRadius = 4.dp,
+        blurEnabled = true,
+        lensHeight = 1.5.dp,
+        lensAmount = 7.dp,
+        chromaticAberration = true,
+        lensDepth = true,
+        solidTint = palette.dropletTint,
+        edgeAlpha = 1f,
+    )
+    // CLEAR 档（§4.2）：blurEnabled = false 跳过 vibrancy + blur（零
+    // 模糊，背景 100% 清晰透出）；lens 只走边缘带（2.0/10dp）+ 色散；
+    // 液滴膜 tint 用 clearDropletTint 极薄白/黑纱（≤0.08 alpha）；
+    // N-UI-006：叠加透镜凸起（lensDepth）。
+    AbyssIndicatorStyle.CLEAR -> AbyssGlassStyle(
+        blurRadius = 0.dp,
+        blurEnabled = false,
+        lensHeight = 2.0.dp,
+        lensAmount = 10.dp,
+        chromaticAberration = true,
+        lensDepth = true,
+        solidTint = palette.clearDropletTint,
+        edgeAlpha = 1f,
+    )
 }
 
 @Composable
