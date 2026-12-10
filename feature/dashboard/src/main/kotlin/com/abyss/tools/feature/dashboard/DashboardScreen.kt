@@ -74,6 +74,7 @@ import com.abyss.tools.core.designsystem.component.PermissionManagementCard
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
+import com.abyss.tools.core.designsystem.component.rememberSheetHideExit
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.launch
@@ -389,6 +390,9 @@ private fun QuickToolsEditSheet(
     onDone: () -> Unit,
 ) {
     val sheetState = androidx.compose.material3.rememberModalBottomSheetState()
+    // 平滑退场（过渡动画优化）：完成先播 M3 隐场动画再落盘 —— 弹层不再
+    // 瞬移消失（侧滑 / scrim 路径 ModalBottomSheet 内部本就先 hide 再回调）。
+    val exitSheet = rememberSheetHideExit(sheetState, onDone)
     val rowHeightPx = with(LocalDensity.current) { EditRowHeight.toPx() }
     // 拖拽排序：draggingIndex = 当前拖拽行（-1 = 无）；dragOffset 仅在
     // graphicsLayer（draw 阶段）消费 —— 拖动全程零重组。
@@ -588,7 +592,7 @@ private fun QuickToolsEditSheet(
                     Text("恢复默认")
                 }
                 Spacer(Modifier.weight(1f))
-                Button(onClick = onDone) {
+                Button(onClick = exitSheet) {
                     Text("完成")
                 }
             }

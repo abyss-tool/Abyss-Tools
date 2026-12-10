@@ -20,6 +20,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.background.MpkgContainerKind
 import com.abyss.tools.core.common.background.toHumanMessage
 import com.abyss.tools.feature.background.MpkgPreviewSource
+import com.abyss.tools.core.designsystem.component.rememberSheetHideExit
 import androidx.compose.material3.ExperimentalMaterial3Api
 
 /**
@@ -59,6 +61,12 @@ fun WallpaperImageSheet(
 ) {
     val context = LocalContext.current
 
+    // 平滑退场（过渡动画优化）：设为壁纸先播 M3 隐场动画再触发应用链路 ——
+    // 调用方的状态翻转发生在动画收尾后，弹层不再瞬移消失；busy 守卫语义
+    // 不变（隐场期间按钮已不可再点）。
+    val sheetState = rememberModalBottomSheetState()
+    val exitOnApply = rememberSheetHideExit(sheetState, onApply)
+
     // 预览三态：加载中 / 失败人话 / 就绪（produceState 自动取消旧加载）。
     val preview by produceState<Result<MpkgPreviewSource.Preview>?>(
         initialValue = null,
@@ -67,7 +75,10 @@ fun WallpaperImageSheet(
         value = previewSource.load(context, uri, MpkgContainerKind.IMAGE)
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -137,7 +148,7 @@ fun WallpaperImageSheet(
 
             // ── 动作行：设为壁纸（移动端壁纸 App 主行动作）────────────
             Button(
-                onClick = onApply,
+                onClick = exitOnApply,
                 enabled = !busy && preview?.isSuccess == true,
                 modifier = Modifier
                     .fillMaxWidth()

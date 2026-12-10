@@ -10,12 +10,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -25,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 全局动效系统（v0.7.6；U1 收敛：自写 tween/spring → MaterialTheme
@@ -39,6 +44,8 @@ import kotlinx.coroutines.delay
  *  - [Modifier.entranceStagger]：卡片错峰入场（alpha 0→1 + 上滑 16dp），
  *    屏内序号决定延迟步进，每张只播一次（LazyColumn 滚动复用不重播）。
  *  - [Modifier.pressScale]：按压缩放反馈（1f → 0.97）——「按进液体」手感。
+ *  - [rememberSheetHideExit]：BottomSheet 应用内关闭的平滑退场（先播
+ *    M3 隐场动画再回调，弹层不再瞬移消失）。
  */
 
 // N-UI-002 FR-005（D-04）：屏幕转场时长常量已删除 —— AbyssRoot /
@@ -213,5 +220,30 @@ fun Modifier.abyssQuickTransition(visible: Boolean): Modifier {
         scaleX = 0.97f + 0.03f * p
         scaleY = 0.97f + 0.03f * p
         translationY = (1f - p) * AbyssSpacing.S.toPx()
+    }
+}
+
+/**
+ * BottomSheet 平滑退场（过渡动画优化：状态切换的收尾半边）：应用内
+ * 动作（完成 / 应用 / 选择）关闭弹层时，先播 M3 hide() 隐场动画、动画
+ * 收尾再回调 [onExit] —— 杜绝「按钮一按状态翻面、弹层瞬移消失」。
+ *
+ *  - scrim / 返回键路径不受影响：ModalBottomSheet 内部 settleToDismiss
+ *    本就先 hide() 再 onDismissRequest，与本件幂等（重复触发只多一次
+ *    已隐藏态的 hide，语义安全）；
+ *  - 无障碍：reduced motion 下 M3 hide() 自身直切，语义不变；
+ *  - [rememberUpdatedState] 承接最新回调（remember 键只挂 sheetState，
+ *    回调身份变化不致引用旧闭包）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun rememberSheetHideExit(sheetState: SheetState, onExit: () -> Unit): () -> Unit {
+    val scope = rememberCoroutineScope()
+    val currentOnExit by rememberUpdatedState(onExit)
+    return remember(sheetState) {
+        {
+            scope.launch { sheetState.hide() }
+                .invokeOnCompletion { currentOnExit() }
+        }
     }
 }

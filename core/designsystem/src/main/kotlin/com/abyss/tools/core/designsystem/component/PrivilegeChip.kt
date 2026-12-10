@@ -274,6 +274,10 @@ fun GatedToolCard(
             .fillMaxWidth()
             // §7.4：列最小宽度约束 —— 窗口再窄也保任标题 / 标签的横排空间
             .widthIn(min = 128.dp)
+            // 容器变换来源端（过渡动画优化）：与 Tool 详情页同 key —— push
+            // 时卡片无缝展开成整页、pop 反向收回；未挂 scope / 无障碍 /
+            // Mono 档自动零效果（见 SharedTransition.kt）。
+            .abyssSharedBounds(AbyssSharedBoundsKeys.tool(tool.id))
             .pressScale(interaction)
             .clip(MaterialTheme.shapes.large)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))

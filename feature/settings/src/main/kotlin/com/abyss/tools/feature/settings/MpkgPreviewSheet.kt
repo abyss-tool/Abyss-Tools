@@ -23,6 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +47,7 @@ import com.abyss.tools.core.common.background.toHumanMessage
 import com.abyss.tools.feature.background.MpkgPreviewSource
 import com.abyss.tools.feature.background.PkgmPackageDecoder
 import com.abyss.tools.feature.background.zipEntryNamesAt
+import com.abyss.tools.core.designsystem.component.rememberSheetHideExit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,6 +83,13 @@ fun MpkgPreviewSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    // 平滑退场（过渡动画优化）：导入 / 设为壁纸先播 M3 隐场动画再回调 ——
+    // 调用方的状态翻转发生在动画收尾后，弹层不再瞬移消失；busy 守卫
+    // 语义不变（隐场期间动作已不可再点）。
+    val sheetState = rememberModalBottomSheetState()
+    val exitOnImport = rememberSheetHideExit(sheetState, onImportZipScene)
+    val exitOnWallpaper = rememberSheetHideExit(sheetState, onSetWallpaper)
+
     // N-BG-009 FR-022：PKGM「浏览包内容」→ 复用完整只读浏览器（N-BG-006，
     // 关闭回到预览平面；两个 sheet 不同时存在）。
     var browserPackage by remember {
@@ -110,7 +119,10 @@ fun MpkgPreviewSheet(
         value = previewSource.load(context, uri, kind)
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -240,8 +252,8 @@ fun MpkgPreviewSheet(
                             }
                         }
                     },
-                    onImportZipScene = onImportZipScene,
-                    onSetWallpaper = onSetWallpaper,
+                    onImportZipScene = exitOnImport,
+                    onSetWallpaper = exitOnWallpaper,
                     onShowInFiles = {
                         // ACTION_VIEW 兜底（best-effort：授予读权限，失败人话）。
                         runCatching {
