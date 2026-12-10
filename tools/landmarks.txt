@@ -158,6 +158,7 @@ core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceImageC
 # `val transitionOverlayAlpha = when {`（N-WP-006 恒定底色）随两种换页动效全量下线
 # 显式删除 —— 直切换页无转场期，防叠影底色触发源不复存在；二级界面不透明
 # 底色（本行下方 detailOpaqueScreen）接续承载「换页不透明」语义。
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: val detailOpaqueScreen = :: 二级界面不透明底色（N-WP-003 变更记录 0.4：点开二级界面透明收口；直切换页后只承载详情页不透明语义）
 
 # ── N-DL-001（多线程下载器）──────────────────────────────────────────
 feature/downloader/src/main/kotlin/com/abyss/tools/feature/downloader/engine/DownloaderEngine.kt :: class DownloaderEngine( :: 下载引擎内核（探测/块表/控制文件/调度/校验）

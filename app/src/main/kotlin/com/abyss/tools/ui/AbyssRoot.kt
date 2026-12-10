@@ -1350,8 +1350,26 @@ fun AbyssRoot(
                         },
                         label = "abyss-screen",
                     ) { screen ->
+                        // N-WP-003 变更记录 0.4（用户反馈收口）：二级界面（详情页）不再透明 ——
+                        // 点开二级界面时整页透明是用户明确反馈的问题；顶层 tab 保留
+                        // 「背景从卡片下透出」的既有玻璃设计，push 进栈的详情页在壳层
+                        // 铺不透明底色（background role 不受 translucentBackdropSurfaces
+                        // 影响、恒不透明），恢复「实页」观感。直切换页下无转场期叠影，
+                        // 该底色不承担防叠影职责，只承载详情页不透明语义。
+                        val detailOpaqueScreen = screen !is Screen.Dashboard &&
+                            screen !is Screen.NavHub &&
+                            screen !is Screen.Settings &&
+                            screen !is Screen.PluginHub
                         Box(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (detailOpaqueScreen) {
+                                        Modifier.background(MaterialTheme.colorScheme.background)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                         ) {
                             composeScreen(screen)
                         }
