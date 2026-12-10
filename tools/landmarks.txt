@@ -154,7 +154,10 @@ core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceImageC
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/MpkgScanScreen.kt :: fun applyPkgmWallpaper( :: 壁纸包设为壁纸直通主行动作（N-WP-003 §3.3）
 feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/InAppWallpaper.kt :: fun yieldToStaticWallpaper( :: 跨入口静态壁纸让位（N-WP-003 §3.3 MpkgOpenActivity 薄壳）
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceImageCache.kt :: fun promoteTmp( :: 缓存原子替换时序修复入口（N-WP-003 变更记录 0.2）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: transition.isRunning :: 页面透明化转场防叠影（N-WP-003 变更记录 0.3）
+# N-ANIM-003（换页动效下线）：旧地标 `transition.isRunning`（N-WP-003 转场防叠影）与
+# `val transitionOverlayAlpha = when {`（N-WP-006 恒定底色）随两种换页动效全量下线
+# 显式删除 —— 直切换页无转场期，防叠影底色触发源不复存在；二级界面不透明
+# 底色（本行下方 detailOpaqueScreen）接续承载「换页不透明」语义。
 
 # ── N-DL-001（多线程下载器）──────────────────────────────────────────
 feature/downloader/src/main/kotlin/com/abyss/tools/feature/downloader/engine/DownloaderEngine.kt :: class DownloaderEngine( :: 下载引擎内核（探测/块表/控制文件/调度/校验）
@@ -188,7 +191,6 @@ core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceRender
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceRenderCache.kt :: object AppearanceRenderCache :: 渲染产物进程级单 entry 缓存（N-WP-006 §2.3 重建首帧即恢复）
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceSettings.kt :: fun legacyScrimMigrates( :: 存量蒙层等值迁移判定（纯 JVM，N-WP-006 §2.1）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: init { :: 仓储一次性蒙层迁移落点（N-WP-006 §2.1 升级即全彩）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: val transitionOverlayAlpha = when { :: 转场防叠影底色恒定切换（N-WP-006 §2.2 防叠影语义保留；N-ANIM-002 FR-006③ 改恒定值 + snap，整屏明暗呼吸下线）
 # ── DC-020 · 分页动效 Token 契约（abyss-paging-motion-v1，2026-12-10）──
 core/common/src/main/kotlin/com/abyss/tools/core/common/PagingMotionTokens.kt :: object PagingMotionTokens :: 契约常量唯一数值来源（DC-020 §3，A/B/C 三组 24 字段 + validate fail-closed）
 core/common/src/main/kotlin/com/abyss/tools/core/common/ElasticMath.kt :: object ElasticMath :: 阻尼与弹簧闭式解（DC-020 §3，View 层不得另写插值）

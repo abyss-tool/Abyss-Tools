@@ -68,12 +68,6 @@ fun AnimatedBackgroundLayer(
     parallax: Offset,
     loop: Boolean,
     modifier: Modifier = Modifier,
-    /**
-     * N-ANIM-002 FR-006⑤：换页转场进行中冻结互动视差 —— 转场期间
-     * translationX/Y 保持上一帧值不更新（页面动 + 背景动的叠加是
-     * 「换页面很晃」的组成源）；静止后恢复跟随。默认 false（行为不变）。
-     */
-    parallaxFrozen: Boolean = false,
 ) {
     val context = LocalContext.current
 
@@ -107,27 +101,15 @@ fun AnimatedBackgroundLayer(
     }
 
     // ── 绘制（可见面：全速；不参与玻璃采样）──────────────────────────
-    // N-ANIM-002 FR-006⑤：冻结期保持上一帧位移 —— remember 数组跨重组
-    // 存续，graphicsLayer（draw/layer 阶段）读写零重组。
-    val lastParallaxPx = remember { FloatArray(2) }
+    // N-ANIM-003（换页动效下线收尾）：parallaxFrozen 冻结分支随换页转场
+    // 一并移除 —— 直切换页没有转场期，冻结视差的触发源不复存在。
     Box(
         modifier
             .clipToBounds()
             .graphicsLayer {
                 // 互动视差（N-BG-005 TOUCH / GYRO 归一化偏移 × 屏幕边）。
-                // 换页转场进行中（parallaxFrozen）：translationX/Y 冻结在
-                // 上一帧值（页面动 + 背景动的叠加晃动源根治）。
-                if (parallaxFrozen) {
-                    translationX = lastParallaxPx[0]
-                    translationY = lastParallaxPx[1]
-                } else {
-                    val px = parallax.x * size.width
-                    val py = parallax.y * size.height
-                    lastParallaxPx[0] = px
-                    lastParallaxPx[1] = py
-                    translationX = px
-                    translationY = py
-                }
+                translationX = parallax.x * size.width
+                translationY = parallax.y * size.height
             },
     ) {
         val poster = state.poster
