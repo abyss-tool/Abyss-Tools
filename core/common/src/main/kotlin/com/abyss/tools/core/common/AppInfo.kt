@@ -9,8 +9,8 @@ object AppInfo {
     // v0.12.0（N-WP-008 M0）：系统壁纸桥 —— T0 透传 + T1 语义色
     //（wallpaper-bridge-v1，bridge_enabled 默认关）；T2 待探针 + ADR-019。
     // versionCode 169：167/168 已被 v0.11.93（N-UI-005）与 v0.11.94（N-UI-006）占用。
-    const val VERSION_NAME: String = "0.12.0"
-    const val VERSION_CODE: Int = 169
+    const val VERSION_NAME: String = "0.12.1"
+    const val VERSION_CODE: Int = 170
     const val CHANNEL: String = "stable"
     const val BUILD_TYPE: String = "release"
     // SDK 档位与 app/build.gradle.kts 的 minSdk/targetSdk 同值（CORE-002 FR-005
