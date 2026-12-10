@@ -80,6 +80,23 @@ PAGING_RULES = {
     ),
 }
 
+# N-ANIM-002 §5.3 / FR-011 T3e：换页链路文件（旧壳 AbyssRoot.kt +
+# 过渡壳 PagingTabContent.kt）禁用 TAB 换页禁用符号 —— 换页位移只允许
+# X 轴 1:1（sweep * it 履带语义，§3.2 单轴硬约束）；缩放 / 纵向位移是
+# 「换页面很晃」的直接来源（症状②），与 motion_transition_lint M2 双保险。
+TRANSITION_PATHS = {
+    "app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt",
+    "app/src/main/kotlin/com/abyss/tools/ui/paging/PagingTabContent.kt",
+}
+TRANSITION_RULES = {
+    "T3e": (
+        re.compile(
+            r"\bscaleIn\s*\(|\bscaleOut\s*\(|\bslideInVertically\s*\(|\bslideOutVertically\s*\("
+        ),
+        "换页链路禁用符号（缩放 / 纵向位移）→ N-ANIM-002 零晃动：纯 X 轴 1:1（sweep * it）或圆形揭示",
+    ),
+}
+
 
 def _current_version() -> tuple[int, int, int] | None:
     """读 AppInfo.VERSION_NAME（CORE-002 单一事实源）→ (major, minor, patch)。
@@ -155,10 +172,13 @@ def scan(whitelist: dict[str, dict]) -> tuple[list[str], list[str]]:
             if SRC_MAIN not in rel:
                 continue
             text = kt.read_text(encoding="utf-8")
-            # DC-020：分页过渡壳 View 层启用 T3c/T3d 加扫
+            # DC-020：分页过渡壳 View 层启用 T3c/T3d 加扫；
+            # N-ANIM-002：换页链路文件（AbyssRoot / PagingTabContent）启用 T3e 加扫
             rules: dict[str, tuple[re.Pattern[str], str]] = dict(RULES)
             if PAGING_PATH_MARK in rel:
                 rules.update(PAGING_RULES)
+            if rel in TRANSITION_PATHS:
+                rules.update(TRANSITION_RULES)
             entry = whitelist.get(rel)
             if entry is not None and entry["expired"]:
                 # 过期例外不再是例外（DC-020 §4：过期行报错，见尾部清单）
@@ -225,10 +245,15 @@ def self_test() -> int:
         ("animator.setDuration(220)", "T3d", True),
         ("animator.duration = 220L", "T3d", True),
         ("animator.setDuration(PagingMotionTokens.FLAT_SCROLL_DURATION_MS.toLong())", "T3d", False),
+        # N-ANIM-002 · T3e（换页链路）：缩放 / 纵向位移必须被拒，纯 X 平移不许误报
+        ("scaleIn(initialScale = 0.985f)", "T3e", True),
+        ("slideInVertically(spec) { dipPx }", "T3e", True),
+        ("slideOutVertically(spec) { -dipPx }", "T3e", True),
+        ("slideInHorizontally(tabSweepSpec) { sweep * it }", "T3e", False),
     ]
     ok = True
     for sample, rule_id, should_reject in cases:
-        pat = RULES[rule_id][0] if rule_id in RULES else PAGING_RULES[rule_id][0]
+        pat = (RULES | PAGING_RULES | TRANSITION_RULES)[rule_id][0]
         rejected = pat.search(sample) is not None
         mark = "✓" if rejected == should_reject else "✗"
         if rejected != should_reject:
