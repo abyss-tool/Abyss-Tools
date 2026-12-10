@@ -237,6 +237,34 @@ class WallpaperBridgeDecisionTest {
         )
     }
 
+    // ── N-WP-008 补丁 · DARK_TEXT 极性修正（用户反馈「颜色失真 / 太暗」）──
+
+    @Test
+    fun `scrim DARK_TEXT 语义修正 —— 暗字可读即亮壁纸，走白纱口径`() {
+        // HINT_SUPPORTS_DARK_TEXT = 暗字可读 = 壁纸偏亮：旧实现误判为暗壁纸
+        // 命中黑纱（深色主题下亮壁纸被整片压暗失真），修正为浅蒙层。
+        val darkTextHint = themeOf(colorHints = WallpaperThemeSnapshot.HINT_SUPPORTS_DARK_TEXT)
+        assertEquals(
+            WALLPAPER_SCRIM_LIGHT_DEFAULT,
+            wallpaperScrimOf(darkTextHint, darkTheme = true),
+            0f,
+        )
+        // 纱色判定口径同步：亮壁纸 false（白纱）/ 暗壁纸 true（黑纱）。
+        org.junit.Assert.assertFalse(wallpaperScrimIsDark(darkTextHint, darkTheme = true))
+        assertTrue(
+            wallpaperScrimIsDark(
+                themeOf(colorHints = WallpaperThemeSnapshot.HINT_SUPPORTS_DARK_THEME),
+                darkTheme = false,
+            ),
+        )
+        // 透明度与纱色共用单一口径：DARK_THEME hint 仍为深色轻蒙层。
+        assertEquals(
+            WALLPAPER_SCRIM_DARK,
+            wallpaperScrimOf(themeOf(colorHints = WallpaperThemeSnapshot.HINT_SUPPORTS_DARK_THEME), darkTheme = false),
+            0f,
+        )
+    }
+
     // ── §6.2 契约：cacheKey 组装 + 快照失效（id 变化）─────────────
 
     @Test

@@ -42,18 +42,31 @@ fun wallpaperScrimOf(
     darkTheme: Boolean,
     lightScrim: Float = WALLPAPER_SCRIM_LIGHT_DEFAULT,
 ): Float {
-    val wallpaperIsDark = when {
-        snapshot == null -> darkTheme
-        snapshot.colorHints and WallpaperThemeSnapshot.HINT_SUPPORTS_DARK_THEME != 0 -> true
-        snapshot.colorHints and WallpaperThemeSnapshot.HINT_SUPPORTS_DARK_TEXT != 0 -> true
-        snapshot.primaryColor != null -> snapshot.primaryColor.isDarkColor()
-        else -> darkTheme
-    }
+    val wallpaperIsDark = wallpaperScrimIsDark(snapshot, darkTheme)
     return if (wallpaperIsDark) {
         WALLPAPER_SCRIM_DARK
     } else {
         lightScrim.coerceIn(0f, WALLPAPER_SCRIM_LIGHT_MAX)
     }
+}
+
+/**
+ * 壁纸明暗单一判定口径（透明度与纱色共用，防两处口径漂移）。
+ *
+ * 用户反馈「颜色失真 / 太暗」的根因修正：HINT_SUPPORTS_DARK_TEXT 语义
+ * 是「暗字可读」—— 即壁纸偏亮；旧实现误把它当暗壁纸处理（命中即盖
+ * 0.12 黑纱），亮壁纸被整片压暗失真。现修正为亮壁纸 → 白纱口径；
+ * HINT_SUPPORTS_DARK_THEME（壁纸偏暗）→ 黑纱口径不变。
+ */
+fun wallpaperScrimIsDark(
+    snapshot: WallpaperThemeSnapshot?,
+    darkTheme: Boolean,
+): Boolean = when {
+    snapshot == null -> darkTheme
+    snapshot.colorHints and WallpaperThemeSnapshot.HINT_SUPPORTS_DARK_THEME != 0 -> true
+    snapshot.colorHints and WallpaperThemeSnapshot.HINT_SUPPORTS_DARK_TEXT != 0 -> false
+    snapshot.primaryColor != null -> snapshot.primaryColor.isDarkColor()
+    else -> darkTheme
 }
 
 /** 简化亮度判定（hint 缺席时的兜底；ARGB 直算，不读像素）。 */

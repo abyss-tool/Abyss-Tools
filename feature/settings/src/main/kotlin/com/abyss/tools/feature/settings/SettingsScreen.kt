@@ -1281,12 +1281,31 @@ private fun AppearanceSectionPage(
                     MonoThemeCard(settings)
                 }
             }
+            // N-WP-008 补丁（用户反馈）：系统壁纸桥独立一键启动卡 —— 与
+            // 「单色界面」同级的专属入口（不再埋在壁纸源总控卡之后）：
+            // 一键启动 = 显式选「系统桥」（透传最高优先级，AUTO 下动态
+            // 媒体在位时让位的规则不再挡路）；一键停止 = 回 AUTO 显式
+            // 回滚（旧源参数偏好保留，零成本切回）。
+            if (WALLPAPER_V2_V1) {
+                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+                    WallpaperBridgeCard(
+                        settings = settings,
+                        backgroundRepository = backgroundRepository,
+                        onOpenWallpaperDetail = {
+                            onOpenAppearanceDetail?.invoke(AppearanceDetailPages.WALLPAPER)
+                        },
+                        onFeedback = { message ->
+                            scope.launch { snackbarHostState.showSnackbar(message) }
+                        },
+                    )
+                }
+            }
             // N-BG-010（FR-010/FR-013 · P4）：壁纸源总控卡 —— 四选一 +
             // 状态诊断 + 一键修复（wallpaper_v2_v1 灰度入口同构）。
             // N-UI-005：IDLE 态「一键启用光斑壁纸」快捷动作 + 修复入口
             // 导航化（直达三级详情页，不再「看提示找卡片」）。
             if (WALLPAPER_V2_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
                     WallpaperSourceCard(
                         settings = settings,
                         backgroundRepository = backgroundRepository,
@@ -1298,22 +1317,12 @@ private fun AppearanceSectionPage(
                         },
                     )
                 }
-                // N-WP-008 M0：系统壁纸桥卡 —— T0 透传开关 + T1 语义色
-                // 状态行（honestLabel 如实标注，§5.5）。
-                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
-                    WallpaperBridgeCard(
-                        settings = settings,
-                        onFeedback = { message ->
-                            scope.launch { snackbarHostState.showSnackbar(message) }
-                        },
-                    )
-                }
             }
             // N-UI-005 · 三级详情入口：原「界面」页六卡长滚动按域拆页 ——
             // 枢纽页只留状态卡（壁纸源 / 单色）+ 三个入口，调校细节
             // 全部下沉到三级页（壁纸与背景 / 玻璃与液滴 / 应用图标）。
             AppearanceDetailPages.ALL.forEachIndexed { index, entry ->
-                Box(Modifier.fillMaxWidth().entranceStagger(2 + index)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(3 + index)) {
                     AppearanceDetailEntryCard(
                         entry = entry,
                         settings = settings,
@@ -1780,20 +1789,23 @@ private fun WallpaperSourceCard(
 }
 
 /**
- * N-WP-008 M0 · 系统壁纸桥卡（T0 透传 + T1 语义色）。
+ * N-WP-008 补丁（用户反馈）· 系统壁纸桥独立一键启动卡（与「单色界面」同级）。
  *
- *  - 开关行：`bridge_enabled`（默认关 —— 存量零打扰；开 = 透传候选 +
- *    语义色常驻监听，关闭即注销监听并清快照，AC-4 / AC-6）；
- *  - 状态行：消费 [LocalWallpaperResolution]（resolver 终裁结论 ——
- *    「本机型不支持透传」「透传壁纸中」等如实回显，§5.5 文案表）；
- *  - T1 色点：[LocalWallpaperThemeSnapshot] 主色 / 次色 / 三色
- *    （零权限语义色，API 26 无色通道时如实缺席）；
+ *  - 一键启动 = [applySourceChoice] 显式选「系统桥」：透传升为最高优先级
+ *    （AUTO 推导下动态媒体在位时桥让位 ——「开了桥没反应」的让位规则
+ *    不再挡路）、旧源开关联动关闭（旧源参数偏好保留，回滚 = 切回零
+ *    成本）、桥开关联动打开（探针因 bridgeEnabled 键控即时重跑）；
+ *  - 一键停止 = 桥关 + 回 AUTO：与 applySourceChoice(AUTO) 同款回滚语义
+ *    （AUTO 分支本就不动其他源偏好），按钮语境下给人话反馈；
+ *  - 状态行 + T1 色点保留（resolver 终裁结论同源回显，§5.5 文案表）；
  *  - 诚实口径：透传不冒充实时折射 —— 玻璃采样属 T2（M1，待探针 +
  *    ADR-019），本卡不承诺。
  */
 @Composable
 private fun WallpaperBridgeCard(
     settings: SettingsRepository,
+    backgroundRepository: BackgroundRepository?,
+    onOpenWallpaperDetail: (() -> Unit)?,
     onFeedback: (String) -> Unit,
 ) {
     val resolution = LocalWallpaperResolution.current
@@ -1817,21 +1829,32 @@ private fun WallpaperBridgeCard(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "桌面壁纸直接透入应用背景，动态壁纸照常动",
+                    text = "一键把桌面壁纸透入应用背景，动态壁纸照常动",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(
-                checked = bridgeOn,
-                onCheckedChange = { on ->
-                    settings.bridgeEnabled = on
-                    onFeedback(
-                        if (on) "已开启：自检通过后桌面壁纸将透入背景"
-                        else "已关闭：回退到既有背景链（偏好保留）",
-                    )
+            Button(
+                onClick = {
+                    if (bridgeOn) {
+                        // 停止：桥关 + 回 AUTO（applySourceChoice 的 AUTO 分支
+                        // 语义 —— 不动其他源偏好；按钮语境给人话反馈）。
+                        settings.bridgeEnabled = false
+                        settings.wallpaperSourceChoice = WallpaperSourceChoice.AUTO
+                        onFeedback("已停止透传：回退到既有背景链（偏好保留）")
+                    } else {
+                        applySourceChoice(
+                            settings = settings,
+                            backgroundRepository = backgroundRepository,
+                            next = WallpaperSourceChoice.SYSTEM_BRIDGE,
+                            onOpenWallpaperDetail = onOpenWallpaperDetail,
+                            onFeedback = onFeedback,
+                        )
+                    }
                 },
-            )
+            ) {
+                Text(if (bridgeOn) "停止" else "一键启动")
+            }
         }
 
         if (bridgeOn) {

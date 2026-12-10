@@ -7,12 +7,16 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.awaitCancellation
 
 /**
@@ -138,10 +142,27 @@ fun rememberWallpaperBridgeState(
     // T1 快照：组合直接观察 monitor 状态源（listener 直推，零拷贝）。
     val theme = monitor.snapshot
 
-    // T0 自检：失效事件（开关 / 壁纸 id / Mono / 用户改选）到来才重跑，
-    // 一次成型、不反复重试（§5.1 探测与降级）。
+    // T0 自检：失效事件（开关 / 壁纸 id / Mono / 用户改选 / **回前台**）到
+    // 来才重跑，一次成型、不在每次重组重探（§5.1 探测与降级）。
+    //
+    // 失灵时不灵（用户反馈）根因修正：壁纸服务冷启瞬态（服务未就绪 /
+    // id 暂 0 / OEM 慢热）下一次探针判负后，旧键组合一整个会话不再触发
+    // —— 桥「死了」直到重启。ON_RESUME epoch 重探（MotionPolicy 同款
+    // 生命周期观察器模式）让回前台即自愈，不引入轮询、不破「不反复重试」
+    // 纪律（每回前台至多一次，仍是事件驱动）。
     var probeOk by remember(bridgeEnabled) { mutableStateOf(false) }
-    LaunchedEffect(bridgeEnabled, theme?.wallpaperId, monoTheme, userSelectedInApp) {
+    var probeEpoch by remember { mutableStateOf(0) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, bridgeEnabled) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && bridgeEnabled) {
+                probeEpoch += 1
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(bridgeEnabled, theme?.wallpaperId, monoTheme, userSelectedInApp, probeEpoch) {
         if (!bridgeEnabled) {
             probeOk = false
             return@LaunchedEffect

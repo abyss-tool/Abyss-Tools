@@ -53,7 +53,14 @@ import java.io.File
  * `REDUCED` 不回滚 APK）。
  */
 enum class AbyssMotionMode {
-    /** 两种动效自动生效（TAB Shared Axis X + 卡片 Circular Reveal）。 */
+    /**
+     * View 侧动效（弹性过滚动 / View 圆形揭示 Helper）自动生效。
+     *
+     * N-ANIM-003：旧壳（AbyssRoot）的两种 Compose 换页动效（TAB
+     * Shared Axis X / 卡片 Circular Reveal）已全量下线、不再消费本单点；
+     * 本档现在只服务分页过渡壳（PagingShellRoot，灰度 flag 关）的 View
+     * 侧动效门控。
+     */
     FULL,
 
     /** 全直切（任一降级源命中；设置恢复后自动回到 [FULL]）。 */
