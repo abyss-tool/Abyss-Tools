@@ -129,6 +129,23 @@ class BackgroundContractTest {
     }
 
     @Test
+    fun `包内提取媒体使用独立上限，直接 SAF 仍保持 20MiB`() {
+        val localPkg = goodSpec().copy(
+            assets = listOf(
+                goodAsset(
+                    sizeBytes = 25L * 1024 * 1024,
+                    source = "LOCAL_MPKG",
+                ),
+            ),
+        )
+        assertTrue(BackgroundContract.validate(localPkg).isSuccess)
+        val directSaf = goodSpec().copy(
+            assets = listOf(goodAsset(sizeBytes = 25L * 1024 * 1024)),
+        )
+        assertErrorCode(directSaf) { it == BackgroundErrorCode.E_BG_RANGE }
+    }
+
+    @Test
     fun `资产超上限 24 条拒绝`() {
         val tooMany = (1..25).map { goodAsset() }
         val bad = goodSpec().copy(assets = tooMany)

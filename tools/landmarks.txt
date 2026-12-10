@@ -109,7 +109,7 @@ feature/background/src/main/kotlin/com/abyss/tools/feature/background/SourceReso
 feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgImportRouter.kt :: object MpkgImportRouter :: 统一导入路由器（N-BG-008 D-4 / FR-008）
 feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgImportRouter.kt :: sealed interface ImportRoute :: 路由分派模型（N-BG-008 FR-008 / mutatesBackground）
 feature/background/src/main/kotlin/com/abyss/tools/feature/background/PkgmPackageDecoder.kt :: fun decodeHead( :: Stage-2 共用解码口径（N-BG-008 FR-011）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/DynamicBackgroundCard.kt :: 桌面包仅可浏览 :: 能力边界声明（N-BG-008 FR-015 / S4）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/DynamicBackgroundCard.kt :: 场景包可提取媒体 :: 能力边界声明（N-BG-011；脚本运行时仍不执行）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/DynamicBackgroundCard.kt :: 请用导入入口 :: 浏览入口受理收敛（N-BG-008 FR-012 / R-23）
 
 # ── N-BG-009 · .mpkg 全机扫描与扫描件预览（2026-12-08）─────────────
@@ -121,6 +121,16 @@ feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgScanSt
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/MpkgScanScreen.kt :: fun MpkgScanScreen( :: 扫描件四态界面（N-BG-009 FR-018/019）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/MpkgPreviewSheet.kt :: fun MpkgPreviewSheet( :: 扫描件零落盘预览面板（N-BG-009 FR-020/021/022）
 app/src/main/kotlin/com/abyss/tools/MpkgOpenActivity.kt :: class MpkgOpenActivity :: 外部 ACTION_VIEW 关联 + 魔数闸门（N-BG-009 FR-002/003）
+
+# ── N-BG-011 · Wallpaper Engine PKG 媒体导入（2026-12-10）──────────────
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/PkgmContract.kt :: internal val CONTAINER_MAGICS :: PKGM / PKGV 同一 fail-closed 容器契约
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/WallpaperTexDecoder.kt :: object WallpaperTexDecoder :: TEX 头与像素解码内核（N-BG-011 FR-003/004）
+core/common/src/main/kotlin/com/abyss/tools/core/common/background/PkgmMediaPlanner.kt :: object PkgmMediaPlanner :: 视频优先 / 主图排序 / 逐项 fallback（FR-006）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/PkgmMediaImporter.kt :: class PkgmMediaImporter :: 包内媒体流式提取与 DC-014 登记（FR-005/007）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/PkgmPackageDecoder.kt :: fun copyRangeTo( :: 大视频片段流式复制（FR-005）
+feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgImportRouter.kt :: data class PkgmPackage( :: 导入 / 浏览共享 PKG 路由（FR-008）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/DynamicBackgroundCard.kt :: fun finishPkgmImport( :: 媒体导入收口（FR-007/008）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/MpkgPreviewSheet.kt :: 导入为动态背景 :: 扫描预览显式导入动作（FR-010）
 
 # ── N-SCN-001（v0.12 M3）：场景化性能引擎与配置档 ──────────────────────
 feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioProfile.kt :: object ScenarioEngine :: 档位应用引擎（逐字段 VerifiedAction 读回断言）

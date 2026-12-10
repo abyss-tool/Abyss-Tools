@@ -11,7 +11,8 @@ package com.abyss.tools.core.common.background
  * 仲裁顺序（N-BG-008 §5.2 六步，fail-closed）：
  *  1. `head` 为空 → `REJECTED("认不出这个文件")`；
  *  2. `head` 命中媒体魔数 → `MEDIA(mime, kind, ext)`（9 类决策表零改动）；
- *  3. 命中 [isPkgmHeader] → `MPKG_PKGM` 候选（**先于 ZIP 家族** —— 二者
+ *  3. 命中 [isPkgmHeader] / [isPkgvHeader] → `MPKG_PKGM` / `MPKG_PKGV`
+ *     候选（**先于 ZIP 家族** —— 二者
  *     头字节不重叠，R-18；`needsStructuralProbe = true`，一级命中 ≠ 放行，
  *     全维度校验由 `PkgmContract.decode` 承担，D-2 两阶段）；
  *  4. ZIP 家族：`PK\x03\x04` + `zipHasScene == true` → `MPKG`
@@ -37,7 +38,7 @@ object BackgroundFileSignature {
      * N-BG-008 D-1：`MPKG_PKGM` = PKGM 明文偏移容器候选，须 Stage-2
      * 结构校验通过才产出浏览路由）。`MPKG` 既有语义与断言零改动。
      */
-    enum class SourceKind { MEDIA, MPKG, MPKG_PKGM, REJECTED }
+    enum class SourceKind { MEDIA, MPKG, MPKG_PKGM, MPKG_PKGV, REJECTED }
 
     /**
      * 判定结果：MEDIA 携带归一 (mime, kind, ext)；`extCandidate = true`
@@ -112,17 +113,25 @@ object BackgroundFileSignature {
         //    前 4 字节是 magicLen 小端 u32，与 PK\x03\x04 不重叠）。一级命中
         //    只产出「候选 + needsStructuralProbe」，绝不等价放行（R-21：
         //    32 字节不足以覆盖条目表，结构合法性交 Stage-2 复核）。
-        if (isPkgmHeader(head)) {
+        pkgContainerFamily(head)?.let { family ->
             return SignatureResult(
-                kind = SourceKind.MPKG_PKGM,
+                kind = if (family == MAGIC_PKGV) {
+                    SourceKind.MPKG_PKGV
+                } else {
+                    SourceKind.MPKG_PKGM
+                },
                 mime = null,
                 assetKind = null,
                 ext = null,
                 reason = null,
                 extCandidate = false,
-                container = MpkgContainerKind.PKGM,
+                container = if (family == MAGIC_PKGV) {
+                    MpkgContainerKind.PKGV
+                } else {
+                    MpkgContainerKind.PKGM
+                },
                 needsStructuralProbe = true,
-                containerVersion = pkgmContainerVersion(head),
+                containerVersion = pkgContainerVersion(head),
             )
         }
         // ④ ZIP 家族：结构 + 唯一安全 scene.json → MPKG（container = ZIP_SCENE）；
@@ -174,22 +183,32 @@ object BackgroundFileSignature {
      * R-27 防误判：裸 `MPKG` 四字节（Mojo 预编译包，`4D 50 4B 47`）无长度
      * 前缀，第 1 步即不命中；`PKGM` 必须位于偏移 4 且带前缀。
      */
-    fun isPkgmHeader(head: ByteArray): Boolean {
-        if (head.size < 4) return false
+    fun isPkgmHeader(head: ByteArray): Boolean = pkgContainerFamily(head) == MAGIC_PKGM
+
+    /** PKGV 一级签名（桌面端 `scene.pkg`；Stage-1 只路由、不放行）。 */
+    fun isPkgvHeader(head: ByteArray): Boolean = pkgContainerFamily(head) == MAGIC_PKGV
+
+    private fun pkgContainerFamily(head: ByteArray): String? {
+        if (head.size < 4) return null
         val magicLen = u32At(head, 0)
-        if (magicLen < 8 || magicLen > 64) return false
+        if (magicLen < 8 || magicLen > 64) return null
         val len = magicLen.toInt() // 已收窄至 [8,64]，可安全转 Int
-        if (head.size < 4 + len + 4) return false
-        if (!asciiEq(head, 4, MAGIC_PKGM)) return false
+        if (head.size < 4 + len + 4) return null
+        val family = when {
+            asciiEq(head, 4, MAGIC_PKGM) -> MAGIC_PKGM
+            asciiEq(head, 4, MAGIC_PKGV) -> MAGIC_PKGV
+            else -> return null
+        }
         for (i in 8 until 4 + len) {
             val b = head[i]
-            if (b < '0'.code.toByte() || b > '9'.code.toByte()) return false
+            if (b < '0'.code.toByte() || b > '9'.code.toByte()) return null
         }
-        return true
+        return family
     }
 
-    /** PKGM 魔数（与 `PkgmContract.MAGIC` 同值；常量独立声明避免跨对象耦合）。 */
+    /** PKGM / PKGV 魔数（与 `PkgmContract` 同值；常量独立声明避免跨对象耦合）。 */
     private const val MAGIC_PKGM = "PKGM"
+    private const val MAGIC_PKGV = "PKGV"
 
     // ── 魔数匹配 ──────────────────────────────────────────────────
 
@@ -273,9 +292,12 @@ object BackgroundFileSignature {
      * 版本号不做行为分支、白名单或放行条件 —— 外部生态另见 `0014`，同构
      * 仅版本字段不同，一律按 Stage-2 全维度校验说话）。
      */
-    internal fun pkgmContainerVersion(head: ByteArray): String? {
-        if (!isPkgmHeader(head)) return null
-        val magicLen = u32At(head, 0).toInt() // isPkgmHeader 已收窄至 [8,64]
+    internal fun pkgmContainerVersion(head: ByteArray): String? =
+        if (isPkgmHeader(head)) pkgContainerVersion(head) else null
+
+    internal fun pkgContainerVersion(head: ByteArray): String? {
+        if (pkgContainerFamily(head) == null) return null
+        val magicLen = u32At(head, 0).toInt() // family 判定已收窄至 [8,64]
         val len = minOf(4, magicLen - 4)
         if (len <= 0) return null
         return String(head, 8, len, Charsets.US_ASCII)

@@ -423,6 +423,7 @@ internal fun kindLabel(kind: PkgmContract.EntryKind): String = when (kind) {
     PkgmContract.EntryKind.JSON -> "JSON"
     PkgmContract.EntryKind.SHADER -> "着色器"
     PkgmContract.EntryKind.IMAGE -> "图片"
+    PkgmContract.EntryKind.VIDEO -> "视频"
     PkgmContract.EntryKind.TEXTURE -> "纹理"
     PkgmContract.EntryKind.MODEL -> "模型"
     PkgmContract.EntryKind.FONT -> "字体"

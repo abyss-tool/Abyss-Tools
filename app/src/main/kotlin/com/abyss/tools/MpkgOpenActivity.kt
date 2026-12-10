@@ -269,6 +269,8 @@ class MpkgOpenActivity : ComponentActivity() {
         return when (signature.kind) {
             BackgroundFileSignature.SourceKind.MPKG_PKGM ->
                 GateResult.Allowed(MpkgContainerKind.PKGM)
+            BackgroundFileSignature.SourceKind.MPKG_PKGV ->
+                GateResult.Allowed(MpkgContainerKind.PKGV)
             BackgroundFileSignature.SourceKind.MPKG ->
                 GateResult.Allowed(MpkgContainerKind.ZIP_SCENE)
             else -> GateResult.Rejected

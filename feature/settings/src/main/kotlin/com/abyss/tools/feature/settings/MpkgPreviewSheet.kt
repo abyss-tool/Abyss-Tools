@@ -152,7 +152,8 @@ fun MpkgPreviewSheet(
                     )
                 }
                 Badge(text = when (kind) {
-                    MpkgContainerKind.PKGM -> "真实容器"
+                    MpkgContainerKind.PKGM -> "移动容器"
+                    MpkgContainerKind.PKGV -> "桌面容器"
                     else -> "场景包"
                 })
             }
@@ -227,7 +228,7 @@ fun MpkgPreviewSheet(
                     wallpaperBusy = wallpaperBusy,
                     onBrowse = {
                         when (kind) {
-                            MpkgContainerKind.PKGM -> scope.launch {
+                            MpkgContainerKind.PKGM, MpkgContainerKind.PKGV -> scope.launch {
                                 val opened = withContext(Dispatchers.IO) {
                                     decoder.open(context, uri)
                                 }
@@ -340,7 +341,9 @@ private fun PreviewBody(
             data.projectTitle?.let { SummaryLine("标题", it) }
             data.projectType?.let { SummaryLine("类型", it) }
             data.projectDescription?.let { SummaryLine("描述", it) }
-            if (kind == MpkgContainerKind.PKGM && data.kindCounts.isNotEmpty()) {
+            if (kind in setOf(MpkgContainerKind.PKGM, MpkgContainerKind.PKGV) &&
+                data.kindCounts.isNotEmpty()
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -403,22 +406,31 @@ private fun ActionRow(
             // PKGM（N-WP-003）：有图片条目 → 提取包内最大图片设为应用内
             // 壁纸（静态外观背景链路，液态玻璃采样源内渲染）；无图片 →
             // 如实置灰 + 人话（非死点击，D-5 诚实边界不放松）。
-            MpkgContainerKind.PKGM -> Button(
-                onClick = if (canSetWallpaper) {
-                    onSetWallpaper
-                } else {
-                    { onFeedback("包内没有可用图片，无法设为壁纸") }
-                },
-                enabled = canSetWallpaper && !wallpaperBusy,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = MaterialTheme.shapes.large,
-            ) {
-                Text(
-                    text = if (wallpaperBusy) "正在提取" else "设为壁纸",
-                    style = MaterialTheme.typography.titleMedium,
-                )
+            MpkgContainerKind.PKGM -> {
+                Button(
+                    onClick = if (canSetWallpaper) {
+                        onSetWallpaper
+                    } else {
+                        { onFeedback("包内没有可用图片，无法设为壁纸") }
+                    },
+                    enabled = canSetWallpaper && !wallpaperBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = MaterialTheme.shapes.large,
+                ) {
+                    Text(
+                        text = if (wallpaperBusy) "正在提取" else "设为壁纸",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onImportZipScene,
+                    enabled = !wallpaperBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("导入为动态背景")
+                }
             }
             // ZIP 场景包：导入转交既有 importAsset 链（用户显式点按）。
             else -> Button(
@@ -442,9 +454,9 @@ private fun ActionRow(
                 Text("在文件管理器显示")
             }
         }
-        if (kind == MpkgContainerKind.PKGM) {
+        if (kind == MpkgContainerKind.PKGM || kind == MpkgContainerKind.PKGV) {
             Text(
-                text = if (canSetWallpaper) "提取包内图片，设为应用内壁纸" else "包内没有可用图片",
+                text = if (canSetWallpaper) "可提取图片或视频，脚本不运行" else "包内没有现成图片",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

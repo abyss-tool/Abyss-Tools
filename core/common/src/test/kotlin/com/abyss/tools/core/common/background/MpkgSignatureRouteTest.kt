@@ -102,6 +102,8 @@ class MpkgSignatureRouteTest {
         assertEquals("0019", sig.containerVersion)
         // Stage-2：全维度校验 → manifest（版本 / 条目数 / 数据区起点）。
         val m = PkgmContract.decode(bytes, bytes.size.toLong()).getOrThrow()
+        assertEquals("PKGM0019", m.magic)
+        assertEquals(MpkgContainerKind.PKGM, m.container)
         assertEquals("0019", m.version)
         assertEquals(11, m.entries.size)
         val tableBytes = m.entries.sumOf { 4 + it.path.toByteArray(Charsets.UTF_8).size + 8 }
@@ -234,6 +236,18 @@ class MpkgSignatureRouteTest {
                 assertTrue(r.needsStructuralProbe)
             }
         }
+    }
+
+    @Test
+    fun `路由矩阵 - PKGV 桌面 scene_pkg 零落盘通道`() {
+        val bytes = Builder().add("scene.json", 10).build(magic = "PKGV", version = "0012")
+        val r = sniffStage1(bytes, name = "scene.pkg", mime = "application/octet-stream")
+        assertEquals(BackgroundFileSignature.SourceKind.MPKG_PKGV, r.kind)
+        assertEquals(MpkgContainerKind.PKGV, r.container)
+        assertTrue(r.needsStructuralProbe)
+        val m = PkgmContract.decode(bytes, bytes.size.toLong()).getOrThrow()
+        assertEquals("PKGV0012", m.magic)
+        assertEquals(MpkgContainerKind.PKGV, m.container)
     }
 
     @Test

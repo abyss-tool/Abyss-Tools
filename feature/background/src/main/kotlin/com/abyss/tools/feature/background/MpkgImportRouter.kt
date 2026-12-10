@@ -21,12 +21,12 @@ import com.abyss.tools.core.common.background.toHumanMessage
  * 决策表零改动复用 —— MEDIA → 整包搬运（`resolveFrom`）；ZIP 本地头先按
  * 「待复核的 MPKG」放行到搬运、复制完成后 `zipHasScene(file)` 复核一次
  * （Stage-0 只有 32 字节无法枚举条目，§5.3 注；复核沿用 N-BG-007 FR-004
- * 口径，不改变最终判定结论）；`MPKG_PKGM` 候选进 Stage 2（**不调用任何
+ * 口径，不改变最终判定结论）；`MPKG_PKGM` / `MPKG_PKGV` 候选进 Stage 2（**不调用任何
  * `resolve*()`、不整包复制、不受 32MiB 前置门约束**，FR-008 / R-22）；
  * REJECTED → 人话。
  *
- * Stage 2 · PKGM 结构校验（同一 `afd` 局部读 ≤2MiB，fail-closed，FR-009）：
- * `PkgmContract.decode` 全维度校验通过才产出 [ImportRoute.PkgmBrowse]；
+ * Stage 2 · PKG（PKGM / PKGV）结构校验（同一 `afd` 局部读 ≤2MiB，fail-closed，FR-009）：
+ * `PkgmContract.decode` 全维度校验通过才产出 [ImportRoute.PkgmPackage]；
  * 失败按既有错误码人话（`E_BG_MPKG_INVALID` / `E_BG_MPKG_BOMB` /
  * `E_BG_PATH_TRAVERSAL`），**绝不降级成「认得出但打不开」**。Provider 不支持
  * 同一描述符二次 `createInputStream`（B 级风险，R-24）时降级为
@@ -57,9 +57,9 @@ sealed interface ImportRoute {
         override val mutatesBackground = true
     }
 
-    /** N-BG-006 只读浏览：零落盘、零清单写入、零状态变更（Stage-2 校验已通过）。 */
-    data class PkgmBrowse(val opened: PkgmPackageDecoder.OpenedPackage) : ImportRoute {
-        override val mutatesBackground = false
+    /** N-BG-011 可导入包：Stage-2 校验已通过；导入分支提取媒体，浏览分支只打开浏览器。 */
+    data class PkgmPackage(val opened: PkgmPackageDecoder.OpenedPackage) : ImportRoute {
+        override val mutatesBackground = true
     }
 
     /** 拒收（人话直出，无 `E_BG_*` 英文码，FR-014）。 */
@@ -116,7 +116,8 @@ object MpkgImportRouter {
                         }
                     }
 
-                    BackgroundFileSignature.SourceKind.MPKG_PKGM ->
+                    BackgroundFileSignature.SourceKind.MPKG_PKGM,
+                    BackgroundFileSignature.SourceKind.MPKG_PKGV ->
                         // 不调用任何 resolve*()、不整包复制、不受 32MiB 前置门
                         // 约束（FR-008 / R-22：256MiB 上限由 PkgmContract 独立承担）。
                         stage2(context, uri, probe)
@@ -132,7 +133,7 @@ object MpkgImportRouter {
             }
         }
 
-    // ── Stage 2 · PKGM 结构校验（同一 afd 局部读 ≤2MiB，fail-closed）──────
+    // ── Stage 2 · PKG（PKGM / PKGV）结构校验（同一 afd 局部读 ≤2MiB，fail-closed）──────
 
     private fun stage2(
         context: Context,
@@ -167,7 +168,7 @@ object MpkgImportRouter {
         if (head2 != null) {
             // 同一校验与错误映射归口 decodeHead（FR-011：杜绝两套 decode 口径漂移）。
             return decoder.decodeHead(head2, probe.fileSize, uri).fold(
-                onSuccess = { ImportRoute.PkgmBrowse(it) },
+                onSuccess = { ImportRoute.PkgmPackage(it) },
                 onFailure = { ImportRoute.Rejected(it.toHumanMessage()) },
             )
         }
@@ -175,7 +176,7 @@ object MpkgImportRouter {
         //    2MiB 探读（最多两次局部打开，仍不复制整包）；两次都失败 → 人话。
         runCatching { probe.afd.close() }
         return decoder.open(context, uri).fold(
-            onSuccess = { ImportRoute.PkgmBrowse(it) },
+            onSuccess = { ImportRoute.PkgmPackage(it) },
             onFailure = { ImportRoute.Rejected(it.toHumanMessage()) },
         )
     }

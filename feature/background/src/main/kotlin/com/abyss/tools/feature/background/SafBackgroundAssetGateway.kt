@@ -28,15 +28,24 @@ import java.io.IOException
  *  - [register] 闸门 = 写入时刻真实环境快照（FR-010 / R-14，不再
  *    `gate = true` 硬编码沿用清单旧值）；闸门不全时 SAMPLE_4FPS 同步
  *    降级 SAMPLE_1FPS（清单一致性，DC-014 FR-014）。
- *  - 单文件 ≤20 MiB、视频 ≤1080×2400 / ≤30fps（N-BG-003 FR-004；
+ *  - 直接 SAF：单文件 ≤20 MiB、视频 ≤1080×2400 / ≤30fps（N-BG-003 FR-004；
  *    fps 元数据缺失时不因「无法判定」拒收，R-15）。
+ *  - N-BG-011 包内媒体：`ImportProfile.PACKAGE_MEDIA` 允许 ≤256 MiB、
+ *    ≤4K / ≤60fps；最终播放仍由画质档与真实解码探测约束。
  */
 object SafBackgroundAssetGateway {
 
-    /** 视频分辨率 / 帧率上限（OEM 合成安全线，N-BG-003 FR-004）。 */
+    /** 直接 SAF 导入的视频上限（OEM 合成安全线，N-BG-003 FR-004）。 */
     const val MAX_VIDEO_WIDTH = 1080
     const val MAX_VIDEO_HEIGHT = 2400
     const val MAX_VIDEO_FPS = 30
+
+    /** 壁纸包内媒体上限：4K / 60fps 原片允许导入，播放仍受画质档约束。 */
+    const val MAX_PACKAGE_VIDEO_WIDTH = 3840
+    const val MAX_PACKAGE_VIDEO_HEIGHT = 3840
+    const val MAX_PACKAGE_VIDEO_FPS = 60
+
+    enum class ImportProfile { SAF, PACKAGE_MEDIA }
 
     /** 探测结果（解码探测，无任何 I/O 副作用）。 */
     data class Probe(
@@ -56,10 +65,17 @@ object SafBackgroundAssetGateway {
         snapshot: SourceResolver.SourceSnapshot,
         signature: BackgroundFileSignature.SignatureResult,
         repo: BackgroundRepository,
+        source: String = "LOCAL_SAF",
+        profile: ImportProfile = ImportProfile.SAF,
     ): Result<BackgroundAsset> {
         val mime = signature.mime
             ?: return Result.failure(IllegalStateException(errorText(BackgroundErrorCode.E_BG_UNSUPPORTED_MIME)))
-        if (snapshot.sizeBytes > BackgroundContract.MAX_SIZE_BYTES) {
+        val maxBytes = if (profile == ImportProfile.PACKAGE_MEDIA) {
+            BackgroundContract.MAX_MPKG_MEDIA_BYTES
+        } else {
+            BackgroundContract.MAX_SIZE_BYTES
+        }
+        if (snapshot.sizeBytes > maxBytes) {
             return Result.failure(IllegalStateException(errorText(BackgroundErrorCode.E_BG_RANGE)))
         }
         // 解码探测（尺寸 / 时长 / fps；基于本地临时文件，R-13 / FR-009）。
@@ -75,8 +91,23 @@ object SafBackgroundAssetGateway {
                 ),
             )
         if (probe.kind == "VIDEO") {
-            if (probe.width > MAX_VIDEO_WIDTH || probe.height > MAX_VIDEO_HEIGHT ||
-                (probe.fps ?: 0) > MAX_VIDEO_FPS
+            val maxWidth = if (profile == ImportProfile.PACKAGE_MEDIA) {
+                MAX_PACKAGE_VIDEO_WIDTH
+            } else {
+                MAX_VIDEO_WIDTH
+            }
+            val maxHeight = if (profile == ImportProfile.PACKAGE_MEDIA) {
+                MAX_PACKAGE_VIDEO_HEIGHT
+            } else {
+                MAX_VIDEO_HEIGHT
+            }
+            val maxFps = if (profile == ImportProfile.PACKAGE_MEDIA) {
+                MAX_PACKAGE_VIDEO_FPS
+            } else {
+                MAX_VIDEO_FPS
+            }
+            if (probe.width > maxWidth || probe.height > maxHeight ||
+                (probe.fps ?: 0) > maxFps
             ) {
                 return Result.failure(IllegalStateException(errorText(BackgroundErrorCode.E_BG_RANGE)))
             }
@@ -96,7 +127,7 @@ object SafBackgroundAssetGateway {
             BackgroundAsset(
                 id = snapshot.sha256,
                 kind = signature.assetKind ?: AssetNormalizer.kindOf(mime),
-                source = "LOCAL_SAF",
+                source = source,
                 file = "backgrounds/${snapshot.sha256}.$ext",
                 posterFile = null,
                 mime = mime,

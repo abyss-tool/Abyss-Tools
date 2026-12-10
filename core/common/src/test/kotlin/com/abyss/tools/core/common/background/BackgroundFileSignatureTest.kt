@@ -255,10 +255,14 @@ class BackgroundFileSignatureTest {
      * PKGM 头夹具（真实样本 `3422426571.mpkg` 同构：u32(8) + "PKGM" + 4 位
      * ASCII 版本 + u32 entryCount，补零到 32 字节 —— Stage-1 只需 head32）。
      */
-    private fun pkgmHead(version: String = "0019", entryCount: Int = 63): ByteArray {
+    private fun pkgmHead(
+        version: String = "0019",
+        entryCount: Int = 63,
+        family: String = "PKGM",
+    ): ByteArray {
         val out = ByteArray(32)
         u32le(8).copyInto(out, 0)
-        "PKGM".toByteArray(Charsets.US_ASCII).copyInto(out, 4)
+        family.toByteArray(Charsets.US_ASCII).copyInto(out, 4)
         version.toByteArray(Charsets.US_ASCII).copyInto(out, 8)
         u32le(entryCount).copyInto(out, 12)
         return out
@@ -343,10 +347,22 @@ class BackgroundFileSignatureTest {
     }
 
     @Test
-    fun `坏魔数 PKGV 一级签名不命中`() {
-        val head = pkgmHead().also { "PKGV".toByteArray(Charsets.US_ASCII).copyInto(it, 4) }
+    fun `PKGV 桌面 scene_pkg 一级签名独立命中`() {
+        val head = pkgmHead(version = "0012", family = "PKGV")
         assertFalse(BackgroundFileSignature.isPkgmHeader(head))
-        // sniff 走未知拒绝（内容权威，不进任何容器分支）。
+        assertTrue(BackgroundFileSignature.isPkgvHeader(head))
+        val r = sniff(head, name = "scene.pkg")
+        assertEquals(BackgroundFileSignature.SourceKind.MPKG_PKGV, r.kind)
+        assertEquals(MpkgContainerKind.PKGV, r.container)
+        assertEquals("0012", r.containerVersion)
+        assertTrue(r.needsStructuralProbe)
+    }
+
+    @Test
+    fun `坏魔数 PKGX 一级签名不命中`() {
+        val head = pkgmHead(family = "PKGX")
+        assertFalse(BackgroundFileSignature.isPkgmHeader(head))
+        assertFalse(BackgroundFileSignature.isPkgvHeader(head))
         assertEquals(BackgroundFileSignature.SourceKind.REJECTED, sniff(head).kind)
     }
 
@@ -420,7 +436,11 @@ class BackgroundFileSignatureTest {
         assertEquals(MpkgContainerKind.NONE, sniff(head("00-11-22-33")).container)
         assertEquals(MpkgContainerKind.ZIP_SCENE, sniff(zipLocal(), zipHasScene = true).container)
         assertEquals(MpkgContainerKind.PKGM, sniff(pkgmHead()).container)
-        // needsStructuralProbe 只对 PKGM 候选为 true（R-21：一级命中 ≠ 放行）。
+        assertEquals(
+            MpkgContainerKind.PKGV,
+            sniff(pkgmHead(version = "0012", family = "PKGV")).container,
+        )
+        // needsStructuralProbe 只对 PKG 候选为 true（R-21：一级命中 ≠ 放行）。
         assertTrue(sniff(pkgmHead()).needsStructuralProbe)
         assertFalse(sniff(zipLocal(), zipHasScene = true).needsStructuralProbe)
         assertFalse(sniff(jpeg()).needsStructuralProbe)
@@ -428,9 +448,15 @@ class BackgroundFileSignatureTest {
     }
 
     @Test
-    fun `PKGM 一级命中不受 zipHasScene 参数影响（先于 ZIP 家族）`() {
-        // 即便调用方误传 zipHasScene=true，PKGM 头仍走 MPKG_PKGM 分支。
-        val r = sniff(pkgmHead(), zipHasScene = true)
-        assertEquals(BackgroundFileSignature.SourceKind.MPKG_PKGM, r.kind)
+    fun `PKG 一级命中不受 zipHasScene 参数影响（先于 ZIP 家族）`() {
+        // 即便调用方误传 zipHasScene=true，PKG 头仍走对应容器分支。
+        assertEquals(
+            BackgroundFileSignature.SourceKind.MPKG_PKGM,
+            sniff(pkgmHead(), zipHasScene = true).kind,
+        )
+        assertEquals(
+            BackgroundFileSignature.SourceKind.MPKG_PKGV,
+            sniff(pkgmHead(version = "0012", family = "PKGV"), zipHasScene = true).kind,
+        )
     }
 }

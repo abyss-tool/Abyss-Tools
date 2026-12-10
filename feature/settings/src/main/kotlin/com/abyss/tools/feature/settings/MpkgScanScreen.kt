@@ -236,6 +236,8 @@ fun MpkgScanScreen(
                     when (signature.kind) {
                         BackgroundFileSignature.SourceKind.MPKG_PKGM ->
                             Result.success(MpkgContainerKind.PKGM)
+                        BackgroundFileSignature.SourceKind.MPKG_PKGV ->
+                            Result.success(MpkgContainerKind.PKGV)
                         BackgroundFileSignature.SourceKind.MPKG ->
                             Result.success(MpkgContainerKind.ZIP_SCENE)
                         // N-WP-002：白名单图片 → 图片壁纸预览（看图 → 设为
