@@ -564,7 +564,7 @@ class AbyssEdgeEffectFactory : RecyclerView.EdgeEffectFactory() {
 - 首 tab 继续右拖 / 末 tab 继续左拖才生效；中间页横拖是正常分页，不产生边界弹性；
 - `SDK_INT >= 31`：可用 `EdgeEffect.getDistance()/setDistance()` 的 stretch 语义（compileSdk 37 可编译，运行时按 SDK 判定）；26–30：`onPull(deltaDistance)` 累积后对内容根施加 ≤ `ELASTIC_HORIZONTAL_MAX_DP` 的 `translationX`，`onRelease` 弹簧归零；
 - 禁止反射 `RecyclerView` 私有 `mLeftGlow/mRightGlow`；注入方式是给 VP2 内部 RecyclerView 设置 `edgeEffectFactory`（通过 `ViewPager2.getChildAt(0) as RecyclerView`，并做类型校验，取不到则 fail-closed 关闭 B 降级为纯分页）；
-- 边界倾斜 ≤ `ELASTIC_EDGE_TILT_DEG`，Mono / reducedMotion 下关闭。
+- 边界倾斜 ≤ `ELASTIC_EDGE_TILT_DEG`（N-ANIM-002 FR-006⑥ 起默认 0f —— 换页零晃动根治，机制保留），Mono / reducedMotion 下关闭。
 
 ### 8.6 手势仲裁矩阵
 

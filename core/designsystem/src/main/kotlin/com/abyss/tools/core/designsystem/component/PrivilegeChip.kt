@@ -274,13 +274,10 @@ fun GatedToolCard(
             .fillMaxWidth()
             // §7.4：列最小宽度约束 —— 窗口再窄也保任标题 / 标签的横排空间
             .widthIn(min = 128.dp)
-            // 容器变换来源端（过渡动画优化）：与 Tool 详情页同 key —— push
-            // 时卡片无缝展开成整页、pop 反向收回；未挂 scope / 无障碍 /
-            // Mono 档自动零效果（见 SharedTransition.kt）。
-            .abyssSharedBounds(AbyssSharedBoundsKeys.tool(tool.id))
-            // N-ANIM-001 动画二：点击圆心捕获（passive 不消费事件，不干扰
-            // clickable / pressScale / 滚动；未接线处零开销）—— 壳侧
-            // NavHub 链路据此发起圆形揭示会话。
+            // N-ANIM-001 动画二 + N-ANIM-002 FR-004：点击圆心捕获（passive
+            // 不消费事件，不干扰 clickable / pressScale / 滚动；未接线处零
+            // 开销）—— 壳侧 NavHub 链路据此发起圆形揭示会话；容器变换已随
+            // 零飞行规格下线（designsystem 同名文件 no-op 归档）。
             .revealOriginCapture()
             .pressScale(interaction)
             .clip(MaterialTheme.shapes.large)

@@ -57,7 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.component.pressScale
-import com.abyss.tools.core.designsystem.component.abyssSharedBounds
+import com.abyss.tools.core.designsystem.component.revealOriginCapture
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -66,7 +66,6 @@ import com.abyss.tools.core.common.AbyssChannels
 import com.abyss.tools.core.common.MIRROR_AUTO
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
-import com.abyss.tools.core.designsystem.component.AbyssSharedBoundsKeys
 import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
@@ -560,10 +559,11 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // 容器变换来源端（过渡动画优化）：与插件详情页同 key —— push 时
-            // 卡片无缝展开成整页、pop 反向收回；未挂 scope / 无障碍 / Mono
-            // 档自动零效果（见 designsystem SharedTransition.kt）。
-            .abyssSharedBounds(AbyssSharedBoundsKeys.plugin(entry.id))
+            // N-ANIM-002 FR-004：插件卡 → 插件详情统一接圆形揭示 —— 点击
+            // 圆心捕获（passive 不消费事件；未接线处零开销），壳侧
+            // PluginHub 链路据此建 reveal 会话；容器变换已随零飞行规格
+            // 下线（不再挂共享 bounds 键）。
+            .revealOriginCapture()
             .pressScale(interaction)
             .clip(MaterialTheme.shapes.large)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))

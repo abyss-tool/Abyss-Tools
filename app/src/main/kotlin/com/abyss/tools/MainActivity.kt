@@ -235,7 +235,6 @@ class MainActivity : FragmentActivity() {
                             onOpenCapability = openCapability,
                             glassEnabled = safemodeDecision.glassMode != RenderSafeMode.GlassMode.FROSTED,
                             lensEnabled = safemodeDecision.glassMode == RenderSafeMode.GlassMode.FULL,
-                            renderSafemodeEngaged = safemodeDecision.engage,
                         )
 
                         PagingShellMode.COMPOSE_LEGACY -> AbyssRoot(

@@ -265,28 +265,15 @@ fun PagingShellHost(
     onOpenCapability: (com.abyss.tools.core.common.Capability) -> Unit,
     glassEnabled: Boolean,
     lensEnabled: Boolean,
-    renderSafemodeEngaged: Boolean,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val composeReducedMotion =
-        com.abyss.tools.core.designsystem.component.rememberReducedMotion()
-    // View 侧双读：系统「移除动画」（ANIMATOR_DURATION_SCALE == 0）
-    val viewAnimatorOff = remember(context) {
-        runCatching {
-            android.provider.Settings.Global.getFloat(
-                context.contentResolver,
-                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) == 0f
-        }.getOrDefault(false)
-    }
-    val lowRam = remember(context) {
-        (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
-            ?.isLowRamDevice == true
-    }
-    val mono = ServiceRegistry.settings.monoTheme
-    val motionEnabled = !composeReducedMotion && !viewAnimatorOff && !mono &&
-        !renderSafemodeEngaged && !lowRam
+    // N-ANIM-002 FR-002 / FR-007 双壳一致：换页动效策略单点化 —— 此前
+    // 过渡壳自持五源判定链（reducedMotion / animatorOff / mono /
+    // safemode / lowRam）与旧壳各写一套，flag 一开即口径漂移；现统一
+    // 读 MotionPolicy（ON_RESUME 重读自动恢复 / fail-open / 可观测），
+    // 与灰度 flag 解耦（动效自动开启不依赖 PAGING_BRIDGE_V1）。
+    val motionMode = com.abyss.tools.core.designsystem.motion.rememberAbyssMotionMode()
+    val motionEnabled = motionMode == com.abyss.tools.core.designsystem.motion.AbyssMotionMode.FULL
 
     // 装配一次性（Activity + savedInstanceState 键控；配置变更重建即重装）
     val shell = remember(activity, savedState) {
