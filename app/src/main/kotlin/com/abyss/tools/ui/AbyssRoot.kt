@@ -75,6 +75,7 @@ import com.abyss.tools.core.wallpaperbridge.LocalWallpaperThemeSnapshot
 import com.abyss.tools.core.wallpaperbridge.WallpaperSource as BridgeSource
 import com.abyss.tools.core.wallpaperbridge.WallpaperWindowController
 import com.abyss.tools.core.wallpaperbridge.rememberWallpaperBridgeState
+import com.abyss.tools.core.wallpaperbridge.wallpaperScrimIsDark
 import com.abyss.tools.core.wallpaperbridge.wallpaperScrimOf
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.EffectStateStore
@@ -704,6 +705,14 @@ fun AbyssRoot(
         //（窗口透明 + FLAG_SHOW_WALLPAPER，系统壁纸层直接透进来），
         // 只保留 scrim（对比度门禁保障，系数沿用 inAppWallpaperScrim()
         // 同款口径 —— T1 语义色 HINT 优先，wallpaperScrimOf 驱动）。
+        // N-WP-008 补丁（用户反馈「颜色失真 / 太暗」）：scrim 纱色改随壁纸
+        // 明暗（暗壁纸黑纱 / 亮壁纸白纱），不再取主题 scrim role —— 深色
+        // 主题下亮壁纸被盖黑纱正是失真发暗的直接来源；透明度仍由
+        // wallpaperScrimOf 按 HINT / 主色亮度单一口径裁决。
+        val t0ScrimDark = wallpaperScrimIsDark(
+            snapshot = wallpaperBridge.theme,
+            darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+        )
         val t0Scrim = wallpaperScrimOf(
             snapshot = wallpaperBridge.theme,
             darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f,
@@ -730,8 +739,12 @@ fun AbyssRoot(
                 // 否则：现状近黑底色逐字不变。
                 .let { m ->
                     if (transparencyLive) {
-                        // 黑纱 scrim 取 M3 scrim role（语义匹配 + token 门禁）。
-                        m.background(MaterialTheme.colorScheme.scrim.copy(alpha = t0Scrim))
+                        // 黑纱 / 白纱随壁纸明暗（与 AnimatedBackgroundLayer
+                        // scrimColor 同款口径），壁纸本色直出、不发灰不发暗。
+                        m.background(
+                            (if (t0ScrimDark) Color.Black else Color.White)
+                                .copy(alpha = t0Scrim),
+                        )
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }

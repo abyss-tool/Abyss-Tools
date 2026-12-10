@@ -45,6 +45,10 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
+    // N-WP-008 补丁（失灵时不灵）：rememberWallpaperBridgeState 的 ON_RESUME
+    // 重探需要 LifecycleEventObserver —— 传递依赖不承诺编译类路径，显式自持
+    //（designsystem core-ktx 同款纪律）。
+    implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
