@@ -12,9 +12,10 @@
      换页位移只允许 X 轴 1:1 反向（§3.2 单轴硬约束，sweep * it）；
   M3 转场防叠影底色恒定：transitionOverlayAlpha 禁 animateFloatAsState
      渐变（必须 snap() / 常量 —— FR-006③ 整屏明暗呼吸根治）；
-  M4 参数二次断言：app 侧换页链路文件零自写 tween( / spring(（主拦在
-     ui_token_lint T3a/T3b —— 本规则只做换页链路二次断言；designsystem
-     token 定义层豁免，与 ui_token_lint 扫描面（feature/app）对齐）；
+  M4 参数二次断言：换页链路文件（含 N-ANIM-003 快照覆盖层
+     PageTransition.kt）零自写 tween( / spring(（主拦在 ui_token_lint
+     T3a/T3b —— 本规则只做换页链路二次断言；designsystem token 定义层
+     豁免，与 ui_token_lint 扫描面（feature/app）对齐）；
   M5 flag 解耦：动效代码零引用 PAGING_BRIDGE_V1（FR-007 —— 动效自动
      开启不依赖灰度 flag；PagingShellFlags.kt 定义与 MainActivity /
      PagingShellRoot 装配层不在此列）。
@@ -57,7 +58,11 @@ M123_DIRS = [
 ]
 # M4：app 侧换页链路（designsystem 是 token 定义层，与 ui_token_lint
 # 扫描面（feature/app）对齐豁免 —— Motion.kt 的 tween 是 spec 持有层）
-M4_FILES = M123_FILES
+M4_FILES = M123_FILES + [
+    # N-ANIM-003：六样式快照覆盖层 —— 几何唯一来源 PageTransitionMath，
+    # 动画 spec 唯一来源 motionScheme（装配期传入）；本文件零字面量。
+    "app/src/main/kotlin/com/abyss/tools/ui/motion/PageTransition.kt",
+]
 # M5：动效代码清单（SharedTransition.kt 存在时纳入 —— 删除后自动跳过）
 M5_FILES = M123_FILES + [
     "core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Motion.kt",

@@ -14,16 +14,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -47,7 +44,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.SectionHeader
-import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -55,13 +51,18 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
- * N-WP-002 · 应用内壁纸页（移动端壁纸 App 形态：预览即所得 → 一键应用）。
+ * N-WP-002 · 自定义壁纸主体（N-UI-006 迁入设置外观三级页）。
  *
  * 与原「设为动态壁纸」系统链的根本差异：应用与生效完全在本应用内
  * 闭环 —— 点「设为壁纸」即写入本地偏好并翻转渲染层（无系统 Intent、
  * 无权限、无降级链，任何 ROM 上行为一致）。预览与应用内生效层共享
  * [drawWallpaperFrame] 单一绘制后端与 WallpaperScene 全部几何常量，
  * 预览看到的即主页得到的。
+ *
+ * N-UI-006（2026-12-11）：本组件自功能页（ToolCatalog.ID_LIVE_WALLPAPER
+ * 路由）迁入设置 → 外观 → 自定义壁纸三级页 —— 页头（返回 / 标题 /
+ * 徽章）由设置侧 SettingsDetailHeader 统一承载，此处只保留主体内容；
+ * 「应用内壁纸」不再是工具目录条目（功能页入口删除，产品口径收敛）。
  *
  * 优先级语义（诚实展示）：动态背景（.mpkg）> 应用内壁纸 > 静态背景；
  * Mono 主题自动停用（ARC-012 D-8）。应用时按替换语义让位动态背景。
@@ -70,15 +71,13 @@ import kotlinx.coroutines.delay
  * @param staticBackgroundActive 静态外观背景是否生效（状态卡诚实展示）
  * @param dynamicBackgroundActive 动态背景（.mpkg）是否生效
  * @param onYieldDynamicBackground 应用时让位动态背景（AbyssRoot 接线）
- * @param onBack 返回上级路由
  */
 @Composable
-fun WallpaperScreen(
+fun CustomWallpaperBody(
     wallpaper: InAppWallpaperController,
     staticBackgroundActive: Boolean,
     dynamicBackgroundActive: Boolean,
     onYieldDynamicBackground: () -> Unit,
-    onBack: () -> Unit,
 ) {
     val mono = LocalMonoTheme.current
     val themeId = wallpaper.themeId
@@ -94,7 +93,7 @@ fun WallpaperScreen(
         // 让位由 AbyssRoot 接线执行，失败留诊断不静默）。
         if (dynamicBackgroundActive) onYieldDynamicBackground()
         wallpaper.enable()
-        feedbackMessage = "已设为应用内壁纸，返回主页即可看到"
+        feedbackMessage = "已设为自定义壁纸，返回主页即可看到"
         feedbackError = false
     }
 
@@ -107,167 +106,127 @@ fun WallpaperScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp),
     ) {
-        WallpaperHeader(onBack = onBack, active = wallpaper.enabled && !mono)
+        Spacer(Modifier.size(12.dp))
 
-        Column(
+        SectionHeader(title = "实时预览")
+        // N-WP-007（P3 · FR-002）：设备屏幕镜像预览（比例 / insets /
+        // 圆角示意随设备实时刷新）；场景按设备逻辑尺寸建场 ——
+        // 与主页生效层同一场景（预览即所得，S2 根治）。
+        WallpaperPreviewCard(
+            theme = theme,
+            speedFactor = speedFactor,
+            device = rememberDeviceScreenSpec(),
+        )
+
+        Spacer(Modifier.size(18.dp))
+
+        SectionHeader(title = "主题")
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Spacer(Modifier.size(12.dp))
-
-            SectionHeader(title = "实时预览")
-            // N-WP-007（P3 · FR-002）：设备屏幕镜像预览（比例 / insets /
-            // 圆角示意随设备实时刷新）；场景按设备逻辑尺寸建场 ——
-            // 与主页生效层同一场景（预览即所得，S2 根治）。
-            WallpaperPreviewCard(
-                theme = theme,
-                speedFactor = speedFactor,
-                device = rememberDeviceScreenSpec(),
-            )
-
-            Spacer(Modifier.size(18.dp))
-
-            SectionHeader(title = "主题")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                WallpaperThemes.presets.forEach { preset ->
-                    WallpaperThemeChip(
-                        theme = preset,
-                        selected = preset.id == themeId,
-                        onClick = { wallpaper.selectTheme(preset.id) },
-                    )
-                }
+            WallpaperThemes.presets.forEach { preset ->
+                WallpaperThemeChip(
+                    theme = preset,
+                    selected = preset.id == themeId,
+                    onClick = { wallpaper.selectTheme(preset.id) },
+                )
             }
+        }
 
-            Spacer(Modifier.size(18.dp))
+        Spacer(Modifier.size(18.dp))
 
-            SectionHeader(title = "漂移速度")
-            SpeedCard(
-                speedFactor = speedFactor,
-                onValueChange = { wallpaper.liveSpeed(it) },
-                onValueChangeFinished = { wallpaper.commitSpeed() },
-            )
+        SectionHeader(title = "漂移速度")
+        SpeedCard(
+            speedFactor = speedFactor,
+            onValueChange = { wallpaper.liveSpeed(it) },
+            onValueChangeFinished = { wallpaper.commitSpeed() },
+        )
 
-            Spacer(Modifier.size(18.dp))
+        Spacer(Modifier.size(18.dp))
 
-            if (wallpaper.enabled) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    OutlinedButton(
-                        onClick = { disableWallpaper() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp),
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        Text(text = "关闭壁纸", style = MaterialTheme.typography.titleMedium)
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        shape = MaterialTheme.shapes.large,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(52.dp)
-                            .clip(MaterialTheme.shapes.large),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.size(6.dp))
-                                Text(
-                                    text = "应用内生效中",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    // N-UI-002 FR-003：Surface 容器内仍显式取色
-                                    // （对比度门禁 C1：非 Button 族托管面）
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                Button(
-                    onClick = { applyAsInAppWallpaper() },
+        if (wallpaper.enabled) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { disableWallpaper() },
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .height(52.dp),
                     shape = MaterialTheme.shapes.large,
                 ) {
-                    // N-BG-010（FR-021 · P4）：文案分化 —— 应用内动态壁纸
-                    // 明示「动态生效」，不冒充系统壁纸（B 通道静帧语义另册）。
-                    Text(text = "设为壁纸（应用内动态生效）", style = MaterialTheme.typography.titleMedium)
+                    Text(text = "关闭壁纸", style = MaterialTheme.typography.titleMedium)
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .clip(MaterialTheme.shapes.large),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.size(6.dp))
+                            Text(
+                                text = "应用内生效中",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                // N-UI-002 FR-003：Surface 容器内仍显式取色
+                                //（对比度门禁 C1：非 Button 族托管面）
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
                 }
             }
-
-            Spacer(Modifier.size(10.dp))
-            FeedbackBar(message = feedbackMessage, isError = feedbackError)
-
-            Spacer(Modifier.size(18.dp))
-
-            SectionHeader(title = "当前状态")
-            StatusCard(
-                mono = mono,
-                wallpaperEnabled = wallpaper.enabled,
-                themeName = theme.name,
-                staticBackgroundActive = staticBackgroundActive,
-                dynamicBackgroundActive = dynamicBackgroundActive,
-            )
-
-            Spacer(Modifier.size(18.dp))
-
-            SectionHeader(title = "工作方式")
-            HowItWorksCard()
-
-            Spacer(Modifier.size(32.dp))
+        } else {
+            Button(
+                onClick = { applyAsInAppWallpaper() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = MaterialTheme.shapes.large,
+            ) {
+                // N-BG-010（FR-021 · P4）：文案分化 —— 应用内动态壁纸
+                // 明示「动态生效」，不冒充系统壁纸（B 通道静帧语义另册）。
+                Text(text = "设为壁纸（应用内动态生效）", style = MaterialTheme.typography.titleMedium)
+            }
         }
-    }
-}
 
-// ── 页头 ────────────────────────────────────────────────────────────────────
+        Spacer(Modifier.size(10.dp))
+        FeedbackBar(message = feedbackMessage, isError = feedbackError)
 
-/** 页头（返回键 + 标题 + 生效徽章，与兄弟模块页头同构）。 */
-@Composable
-private fun WallpaperHeader(onBack: () -> Unit, active: Boolean) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "返回",
-            )
-        }
-        Text(
-            text = "应用内壁纸",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            // N-UI-002 FR-003：标题显式取色（onSurface）
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
+        Spacer(Modifier.size(18.dp))
+
+        SectionHeader(title = "当前状态")
+        StatusCard(
+            mono = mono,
+            wallpaperEnabled = wallpaper.enabled,
+            themeName = theme.name,
+            staticBackgroundActive = staticBackgroundActive,
+            dynamicBackgroundActive = dynamicBackgroundActive,
         )
-        StatusChip(
-            text = if (active) "生效中" else "应用内",
-            tone = if (active) ChipTone.OK else ChipTone.INFO,
-        )
+
+        Spacer(Modifier.size(18.dp))
+
+        SectionHeader(title = "工作方式")
+        HowItWorksCard()
+
+        Spacer(Modifier.size(32.dp))
     }
 }
 

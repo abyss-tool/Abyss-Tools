@@ -71,7 +71,6 @@ import com.abyss.tools.feature.syspower.ScenarioScreen
 import com.abyss.tools.feature.syspower.SysControlScreen
 import com.abyss.tools.feature.terminal.TerminalScreen
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
-import com.abyss.tools.feature.wallpaper.WallpaperScreen
 import com.abyss.tools.ui.AbyssBackStack
 import com.abyss.tools.ui.NavAction
 import com.abyss.tools.ui.Screen
@@ -322,10 +321,8 @@ private fun PagingScreenRouter(
                 registry.undoCenter.undo(eventId).humanMessage()
             },
             onBack = { backStack.pop() },
-            backgroundRepository = registry.backgroundRepository,
-            mpkgExtractor = registry.mpkgExtractor,
-            systemWallpaperGateway = registry.systemWallpaperGateway,
-            onOpenMpkgScan = { backStack.push(Screen.MpkgScan) },
+            // N-UI-006：自定义壁纸状态注入（双壳同构，旧壳同款单点扇出）。
+            wallpaper = controller.wallpaperController,
             onOpenAppearanceDetail = { pageId ->
                 backStack.push(Screen.AppearanceDetail(pageId))
             },
@@ -337,10 +334,20 @@ private fun PagingScreenRouter(
             settings = registry.settings,
             launcherIcons = registry.launcherIconGateway,
             onBack = { backStack.pop() },
-            backgroundRepository = registry.backgroundRepository,
-            mpkgExtractor = registry.mpkgExtractor,
-            systemWallpaperGateway = registry.systemWallpaperGateway,
-            onOpenMpkgScan = { backStack.push(Screen.MpkgScan) },
+            // N-UI-006：自定义壁纸页注入（双壳同构；动态背景让位接线同旧壳）。
+            wallpaper = controller.wallpaperController,
+            staticBackgroundActive = settings.bgEnabled && settings.bgUri != null,
+            dynamicBackgroundActive = controller.dynamicBackgroundActive,
+            onYieldDynamicBackground = {
+                registry.backgroundRepository.disable()
+                    .onFailure { failure ->
+                        DiagnosticsLog.warn(
+                            DiagnosticsLog.Kind.GENERAL,
+                            subject = "in-app-wallpaper",
+                            message = "动态背景让位失败：${failure.javaClass.simpleName}",
+                        )
+                    }
+            },
         )
 
         Screen.MpkgScan -> MpkgScanScreen(
@@ -515,22 +522,8 @@ private fun PagingScreenRouter(
                     onBack = { backStack.pop() },
                 )
 
-                ToolCatalog.ID_LIVE_WALLPAPER -> WallpaperScreen(
-                    wallpaper = controller.wallpaperController,
-                    staticBackgroundActive = settings.bgEnabled && settings.bgUri != null,
-                    dynamicBackgroundActive = controller.dynamicBackgroundActive,
-                    onYieldDynamicBackground = {
-                        registry.backgroundRepository.disable()
-                            .onFailure { failure ->
-                                DiagnosticsLog.warn(
-                                    DiagnosticsLog.Kind.GENERAL,
-                                    subject = "in-app-wallpaper",
-                                    message = "动态背景让位失败：${failure.javaClass.simpleName}",
-                                )
-                            }
-                    },
-                    onBack = { backStack.pop() },
-                )
+                // N-UI-006：ID_LIVE_WALLPAPER 分支删除 —— 应用内壁纸迁入设置
+                // → 外观 → 自定义壁纸三级页（工具路由整体下线）。
 
                 ToolCatalog.ID_TERMINAL -> TerminalScreen(
                     shizukuStatus = shizukuStatus,

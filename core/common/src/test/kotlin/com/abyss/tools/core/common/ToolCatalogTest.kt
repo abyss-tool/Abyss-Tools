@@ -83,7 +83,7 @@ class ToolCatalogTest {
             "automation" to setOf(Capability.SHIZUKU_SHELL),
             "widget-studio" to emptySet(),
             "dynamic-island" to setOf(Capability.OVERLAY),
-            "live-wallpaper" to emptySet(),
+            // N-UI-006：live-wallpaper 工具条目已删（迁入设置自定义壁纸页）
             "network-audit" to emptySet(),
             "backup-master" to emptySet(),
             // N-DL-001：多线程下载器（零能力门槛，直链下载）
@@ -127,7 +127,7 @@ class ToolCatalogTest {
         assertEquals(
             setOf(
                 "qr-craft", "media-lab", "backup-master", "network-audit",
-                "widget-studio", "live-wallpaper",
+                "widget-studio",
                 "battery-doctor", "privacy-guard", "device-admin", "abyss-guard",
                 "provider-probe", "scenario-engine", "telemetry", "downloader",
             ),
