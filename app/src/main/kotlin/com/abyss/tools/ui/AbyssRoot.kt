@@ -57,6 +57,9 @@ import com.abyss.tools.core.designsystem.component.LocalCircularRevealOrigin
 import com.abyss.tools.core.designsystem.component.abyssCircularReveal
 import com.abyss.tools.core.designsystem.component.rememberAbyssCircularRevealState
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
+import com.abyss.tools.core.designsystem.motion.AbyssMotionMode
+import com.abyss.tools.core.designsystem.motion.LocalAbyssMotionMode
+import com.abyss.tools.core.designsystem.motion.rememberAbyssMotionMode
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
@@ -666,9 +669,12 @@ fun AbyssRoot(
     val compactWidth = LocalConfiguration.current.screenWidthDp < 600
     val bottomClearance = if (compactWidth) AbyssBottomBarHeight + 24.dp else 24.dp
 
-    // 系统移除动画（无障碍）→ 屏幕转场直切；卡片入场 / 按压反馈由
-    // Motion.kt 同款开关各自把关。
-    val reducedMotion = rememberReducedMotion()
+    // N-ANIM-002 FR-001/FR-002：换页动效策略单点 —— 编译期默认 FULL
+    //（自动开启，零用户开关 / 零偏好键 / 不挂灰度 flag）；任一降级源
+    //（系统移除动画 / Mono / RenderSafeMode / LowRam / 远程 kill-switch）
+    // → REDUCED 全直切；ON_RESUME 重读自动恢复（MotionPolicy 单点判定，
+    // 卡片入场 / 按压反馈仍由 Motion.kt 同款开关各自把关）。
+    val motionMode = rememberAbyssMotionMode()
 
     // ── N-ANIM-001 动画二 · 圆形揭示会话 ──────────────────────────
     // 会话三件：目标屏键（stateKey 同构）+ 点击圆心（组合根坐标系，由
@@ -691,8 +697,13 @@ fun AbyssRoot(
     val monoTheme = LocalMonoTheme.current
     LaunchedEffect(backStack.current, backStack.lastAction) {
         val key = revealKey ?: return@LaunchedEffect
-        // Mono 档（ARC-012）：会话不驱动（修饰符侧同样原样返回，双闸一致）
-        if (monoTheme) return@LaunchedEffect
+        // Mono 档（ARC-012）：会话不驱动（修饰符侧同样原样返回，双闸一致）。
+        // N-ANIM-002 FR-002：REDUCED 降级档同闸 —— 进度瞬归零（修饰符全显，
+        // 换页语义完整落回直切），无半透明残影零闪屏。
+        if (monoTheme || motionMode == AbyssMotionMode.REDUCED) {
+            revealState.reset()
+            return@LaunchedEffect
+        }
         val top = backStack.current
         when {
             // push 会话屏：半径扩散（LaunchedEffect 在目标屏首帧组合后启动
@@ -720,6 +731,9 @@ fun AbyssRoot(
     }
 
     CompositionLocalProvider(
+        // N-ANIM-002 FR-001：动效策略单点注入（装配期自动接线 —— 深层
+        // 消费者读单点，不自带第二套降级判定；只表达开关不携带数值）。
+        LocalAbyssMotionMode provides motionMode,
         LocalGlassIntensity provides settings.glassIntensity,
         // 分级降级（v0.7.8）：NO_LENS 档全玻璃件跳过 AGSL lens，其余效果保留
         LocalGlassLensEnabled provides lensEnabled,
@@ -1476,7 +1490,7 @@ fun AbyssRoot(
                         AnimatedContent(
                             targetState = backStack.current,
                             transitionSpec = {
-                                if (reducedMotion) {
+                                if (motionMode == AbyssMotionMode.REDUCED) {
                                     EnterTransition.None togetherWith ExitTransition.None
                                 } else {
                                     when (backStack.lastAction) {
@@ -1660,7 +1674,7 @@ fun AbyssRoot(
                     Box(
                         modifier = Modifier.graphicsLayer {
                             val ds = barDragState ?: return@graphicsLayer
-                            if (reducedMotion) return@graphicsLayer
+                            if (motionMode == AbyssMotionMode.REDUCED) return@graphicsLayer
                             if (!ds.dragging && !ds.settling) return@graphicsLayer
                             val diff = ds.continuousIndex - backStack.tabIndex
                             translationX = -diff.coerceIn(-1f, 1f) * size.width

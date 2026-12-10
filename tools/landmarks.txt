@@ -209,3 +209,9 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/LauncherIcon.kt :: fun f
 core/common/src/main/kotlin/com/abyss/tools/core/common/AdaptiveIconCrop.kt :: object AdaptiveIconCrop :: 自定义图标裁剪数学（FR-004 纯 JVM 可单测）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/CustomIconPinner.kt :: fun requestPin( :: ShortcutManager 钉自定义图（FR-004）
 feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: fun QuickToolsEditSheet( :: 快捷工具编辑面板 v2（N-UI-003 R12）
+
+# ── N-ANIM-002（v0.12）：过渡动画体系 V2（自动开启 · 零晃动 · 零飞行）──
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/motion/MotionPolicy.kt :: enum class AbyssMotionMode :: 换页动效策略单点（FR-001/FR-002：编译期默认 FULL 自动开启，五源降级 REDUCED，ON_RESUME 自动恢复）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/motion/MotionPolicy.kt :: fun rememberAbyssMotionMode( :: 装配期单点判定（FR-002 双壳一致：旧壳与过渡壳共用，flag 解耦）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/CircularReveal.kt :: fun Modifier.abyssCircularReveal( :: 圆形揭示承接卡片→详情（FR-004/FR-005：容器变换下线后的视觉连续性唯一来源）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: EnterTransition.None togetherWith ExitTransition.None :: 换页直切分派（FR-006 视差下线 + REDUCED 全直切）
