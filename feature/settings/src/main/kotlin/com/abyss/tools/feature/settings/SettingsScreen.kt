@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -46,6 +47,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,6 +72,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.CrashGuard
+import com.abyss.tools.core.common.RenderSafeMode
 import com.abyss.tools.core.common.QuickToolsPrefs
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.common.AbyssChannels
@@ -124,6 +127,7 @@ import com.abyss.tools.core.appearance.monoEnforced
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.update.ChangelogManifest
 import com.abyss.tools.core.update.InstallExpectation
+import com.abyss.tools.core.update.InstallExpectationViolation
 import com.abyss.tools.core.update.UpdateCheckResult
 import com.abyss.tools.core.update.UpdateManager
 import com.abyss.tools.core.update.VersionManifest
@@ -989,6 +993,9 @@ private sealed interface CheckUi {
         val patchApplicable: Boolean,
         /** BUG-P1（补丁更新排查报告 §三）：可用补丁不再在映射时丢弃。 */
         val patch: PatchInfo? = null,
+        /** P0 硬卡死修复（N-UPD-004 0.4）：补丁链全路径 —— 调用方沿链一次
+         * 合成到终态后安装（首跳中间产物会被期望门禁拒且旧链无回退）。 */
+        val patchChain: List<PatchInfo> = emptyList(),
     ) : CheckUi
     data class Failed(val message: String) : CheckUi
 }
@@ -2231,6 +2238,7 @@ private fun UpdateSectionPage(
     val downloadAndInstall: () -> Unit = {
         val state = checkUi as? CheckUi.Available
         val download = state?.manifest?.download
+        val patchChain = state?.patchChain.orEmpty()
         val patch = state?.patch?.takeIf { it.baseSha256 != null }
         val busy = selfPhase == SelfUpdatePhase.DOWNLOADING ||
             selfPhase == SelfUpdatePhase.INSTALLING
@@ -2246,6 +2254,13 @@ private fun UpdateSectionPage(
                 val expectation = InstallExpectation(
                     expectedVersionCode = state.manifest.versionCode.toLong(),
                 )
+                // P0 硬卡死修复（N-UPD-004 0.4）：期望违约回退闩 —— 只允许
+                // 自动改走整包一次；若整包也违约（通道级资产错位），如实
+                // 失败展示，绝不无限「回退→安装→回退」循环。
+                // Kotlin 局部函数不允许前向引用：installVerified 回退调用
+                // 后声明的 downloadWholePackage 经由此变量间接分发。
+                var expectationFallbackUsed = false
+                var fallbackToWholePackage: suspend () -> Unit = {}
                 suspend fun installVerified(file: File) {
                     selfPhase = SelfUpdatePhase.INSTALLING
                     val result = withContext(Dispatchers.IO) {
@@ -2254,13 +2269,25 @@ private fun UpdateSectionPage(
                     result
                         .onSuccess { selfPhase = SelfUpdatePhase.DONE }
                         .onFailure {
-                            selfPhase = SelfUpdatePhase.FAILED
-                            // BUG-P0(补丁更新排查报告 §三):原始 message(含
-                            // status=-2147483648 之类)直出 —— 改经分类器映射
-                            // 为人话 + 可行动提示(UpdateFailureClassifier 的
-                            // INSTALL_* 映射此前全仓无调用点)
-                            selfFailure = UpdateFailureClassifier
-                                .classify(it).formatUserMessage()
+                            // P0 硬卡死修复（N-UPD-004 0.4）：装前期望违约（清单
+                            // 声明与 APK 版本不一致）不再死胡同 —— 同一清单的
+                            // 整包资产与声明恒一致，自动回退整包下载即自救
+                            //（v0.11.89 → v0.11.91 跨版本链首跳被拒且无回退
+                            // 的事故复盘；其余安装失败仍如实展示人话原因）。
+                            if (it is InstallExpectationViolation && !expectationFallbackUsed) {
+                                expectationFallbackUsed = true
+                                selfPhase = SelfUpdatePhase.DOWNLOADING
+                                selfStage = "版本校验未过，改走整包下载" // keep-text: N-UPD-004 阶段进度（期望违约回退）
+                                fallbackToWholePackage()
+                            } else {
+                                selfPhase = SelfUpdatePhase.FAILED
+                                // BUG-P0(补丁更新排查报告 §三):原始 message(含
+                                // status=-2147483648 之类)直出 —— 改经分类器映射
+                                // 为人话 + 可行动提示(UpdateFailureClassifier 的
+                                // INSTALL_* 映射此前全仓无调用点)
+                                selfFailure = UpdateFailureClassifier
+                                    .classify(it).formatUserMessage()
+                            }
                         }
                 }
                 suspend fun downloadWholePackage() {
@@ -2283,7 +2310,19 @@ private fun UpdateSectionPage(
                                 .classify(it).formatUserMessage()
                         }
                 }
-                if (patch != null) {
+                // 间接分发接线（installVerified → downloadWholePackage 的后向
+                // 引用经 fallbackToWholePackage 变量；赋值先于任何调用发生）。
+                fallbackToWholePackage = { downloadWholePackage() }
+                // P0 硬卡死修复（N-UPD-004 0.4）：多跳链一次合成到终态 ——
+                // 旧链只装 BFS 首跳（中间产物 versionCode ≠ 最新版），装前
+                // 期望门禁必拒且无整包回退，跨版本用户永久卡死（v0.11.89 →
+                // v0.11.91 实证：合成 164 / 期望 165 拒装）。链尾 toTag 必须
+                // 等于通道最新 tag（防清单漂移）；任一跳缺 base/target 摘要
+                // （旧清单）→ 诚实整包，绝不盲合成。
+                val chainUsable = patchChain.isNotEmpty() &&
+                    patchChain.all { !it.baseSha256.isNullOrBlank() && !it.targetSha256.isNullOrBlank() } &&
+                    patchChain.last().toTag == state.manifest.resolvedTag
+                if (chainUsable) {
                     // ── BUG-P1(排查报告 §五·P1-1):优先增量补丁合成 ——
                     // base/target 双重校验在 VcdiffPatchApplier 内;任何一步
                     // 失败自动回退整包下载(合成绝不产生半截可安装文件)
@@ -2293,13 +2332,18 @@ private fun UpdateSectionPage(
                     if (baseApk == null) {
                         downloadWholePackage()
                     } else {
-                        selfStage = "下载增量补丁并合成（vcdiff）" // keep-text: N-UPD-004 阶段进度（增量合成）
-                        updateManager.downloadAndSynthesize(
-                            patch = patch,
-                            // 摘要优先取补丁自带 targetSha256（与通道双重校验语义一致），
-                            // 兜底 download.sha256；都缺 → 空串，Applier 拒绝合成回退整包
-                            targetSha256 = patch.targetSha256 ?: download?.sha256 ?: "",
-                            targetSizeBytes = download?.sizeBytes ?: 0L,
+                        selfStage = if (patchChain.size > 1) {
+                            "下载增量补丁链并逐跳合成（${patchChain.size} 跳）" // keep-text: N-UPD-004 阶段进度（多跳链合成）
+                        } else {
+                            "下载增量补丁并合成（vcdiff）" // keep-text: N-UPD-004 阶段进度（增量合成）
+                        }
+                        updateManager.downloadAndSynthesizeChain(
+                            chain = patchChain,
+                            // 终态双重锚点：通道整包摘要（version.json.download
+                            // .sha256）；链尾 targetSha256 已在跳内校验，此处再对齐
+                            // 整包声明，防清单漂移（都缺时链内已拒绝合成）。
+                            finalSha256 = download?.sha256 ?: patchChain.last().targetSha256 ?: "",
+                            finalSizeBytes = download?.sizeBytes ?: 0L,
                             baseApk = baseApk,
                         ) { read, total ->
                             selfProgress = if (total > 0) read.toFloat() / total else -1f
@@ -2333,6 +2377,7 @@ private fun UpdateSectionPage(
                         manifest = r.manifest,
                         patchApplicable = r.patchApplicable,
                         patch = r.patch,
+                        patchChain = r.patchChain,
                     )
 
                     is UpdateCheckResult.Failed -> CheckUi.Failed(
@@ -2894,15 +2939,69 @@ private fun LauncherIconCard(
     }
 }
 
+/**
+ * CORE-006 v2 · 断路器降级横幅（玻璃调校页专用）：调校被启动档位冻结时
+ * 的可见解释 —— 纯展示（无 onClick，pr_guard R1 死点击族合规）。
+ * 取色全部走 colorScheme 语义角色（N-UI-002 FR-003 / ui_contrast_lint）。
+ */
+@Composable
+private fun GlassSafeModeBanner(text: String) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .background(MaterialTheme.colorScheme.error, CircleShape),
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    Spacer(Modifier.size(10.dp))
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GlassIntensityCard(settings: SettingsRepository) {
+    // CORE-006 v2（断路器可见性收口）：玻璃调校页必须如实告知「为什么调了
+    // 不生效」—— 断路器降级档（NO_LENS / FROSTED）下本页参数被启动档位钉死，
+    // 用户看到的却是滑杆全失效。横幅只读启动时档位（与 MainActivity 同一
+    // Decision 快照语义，不重复计数）；读取失败 fail-open（横幅不显示，
+    // 不阻设置页可用）。
+    val context = LocalContext.current
+    val safeGlassMode = remember {
+        runCatching {
+            RenderSafeMode.currentDecision(
+                File(context.filesDir, RenderSafeMode.FILE_NAME),
+            ).glassMode
+        }.getOrNull()
+    }
     AbyssGlassSurface(
         backdrop = null,
         shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(18.dp)) {
+            if (safeGlassMode == RenderSafeMode.GlassMode.NO_LENS) {
+                GlassSafeModeBanner(
+                    text = "检测到近期异常退出，折射（lens）已临时停用 —— 本页折射 / 色散调校暂不生效；正常使用后自动恢复", // keep-text: 断路器降级状态反馈（NO_LENS 档）——调校不生效必须可解释
+                )
+            } else if (safeGlassMode == RenderSafeMode.GlassMode.FROSTED) {
+                GlassSafeModeBanner(
+                    text = "渲染安全模式已启用：为保主壳可用，玻璃效果已整体降级，本页调校暂不生效；正常使用一段时间自动恢复，或到 设置 → 诊断 立即重置", // keep-text: 断路器降级状态反馈（FROSTED 档）——调校不生效必须可解释 + 可自愈路径
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "玻璃强度",

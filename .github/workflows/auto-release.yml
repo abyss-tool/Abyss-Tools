@@ -249,6 +249,14 @@ jobs:
       # xdelta3 编码 → 回读自验 → 体积门禁（≤0.25）。任何一步不划算/失败
       # → exit 3（continue-on-error 吸收）→ 不传 --patch-file → 整包发布照常
       # （诚实回退，N-UPD-001 FR-004；差分失败只告警不红灯）。
+      #
+      # P0 硬卡死修复（N-UPD-004 0.4）：多基座差分 —— 除 N-1→N 直达外，
+      # 再为最近 3 个历史基座（N-2/N-3/N-4）各生成 base→N 聚合差分，随
+      # patches.json patches[]（旧客户端 BFS 单跳逃生）+ aggregates[]（delta
+      # 用户聚合直达）落库。事故复盘：v0.11.90→91 发布间隔仅 15 分钟，
+      # 未及升级的用户落在 N-2 基座上，旧客户端 BFS 只取首跳（N-1 中间
+      # 产物）被装前期望门禁拒绝且无整包回退 → 永久卡死。多基座聚合腿
+      # 让任意近三版基座都有单跳直达路径（FR-012 跨 N 版单次安装）。
       - name: Generate vcdiff delta patch (N-UPD-004)
         id: delta
         continue-on-error: true
@@ -282,6 +290,54 @@ jobs:
             echo "skip=1" >> "$GITHUB_OUTPUT"
             exit 3
           fi
+
+          # ── 多基座聚合腿（P0 修复）：最近 3 个历史 tag（不含 N-1 直达基）
+          #    任一失败只告警（该基座回退 BFS/整包，不阻断发布）；产出的
+          #    (patch, meta) 对写入 extras.list（TAB 分隔），由 Publish 步经
+          #    --extra-patch-list 消费 —— 动态数量不经 step outputs 传递。
+          #    基摘要门禁（NB-24）也从 patches.json 历史腿回查：tag 的 APK
+          #    摘要 = 任一 toTag==tag 条目的 targetSha256（清单受 detached
+          #    签名保护，可信）；查不到 → 不传 --base-sha256，make_vcdiff
+          #    按下载实测摘要记录 baseSha256（客户端合成侧仍有双重校验）。
+          AGGREGATE_COUNT=0
+          EXTRAS_LIST="$RUNNER_TEMP/abyss-delta/extras.list"
+          : > "$EXTRAS_LIST"
+          PATCHES_JSON=$(curl -fsSL --max-time 30 \
+            -H "Authorization: Bearer $RELEASE_TOKEN" \
+            -H "Accept: application/vnd.github.raw" \
+            "https://api.github.com/repos/abyss-tool/Abyss-Tools-Release/contents/patches.json?ref=main" || echo '{}')
+          HISTORY_TAGS=$(curl -fsSL --max-time 30 \
+            -H "Authorization: Bearer $RELEASE_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/abyss-tool/Abyss-Tools-Release/releases?per_page=8" \
+            | jq -r '[.[] | select(.draft == false) | .tag_name] | .[1:4] | .[]' || echo '')
+          for BASE_TAG in $HISTORY_TAGS; do
+            [ -z "$BASE_TAG" ] && continue
+            BASE_SHA=$(echo "$PATCHES_JSON" | jq -r \
+              --arg t "$BASE_TAG" \
+              '[(.patches // [])[], (.aggregates // [])[]] | map(select(.toTag == $t and .targetSha256 != null)) | .[0].targetSha256 // empty')
+            BASE_ARGS=()
+            if [ -n "$BASE_SHA" ]; then
+              BASE_ARGS=(--base-sha256 "$BASE_SHA")
+            fi
+            if python3 tools/make_vcdiff.py \
+                --target "${{ steps.apk.outputs.path }}" \
+                --from-tag "$BASE_TAG" \
+                --to-tag "v${{ steps.version.outputs.version_name }}" \
+                "${BASE_ARGS[@]}" \
+                --out "$RUNNER_TEMP/abyss-delta/extra-${BASE_TAG}.vcdiff" \
+                --meta-out "$RUNNER_TEMP/abyss-delta/extra-${BASE_TAG}-meta.json"; then
+              AGGREGATE_COUNT=$((AGGREGATE_COUNT + 1))
+              printf '%s\t%s\n' \
+                "$RUNNER_TEMP/abyss-delta/extra-${BASE_TAG}.vcdiff" \
+                "$RUNNER_TEMP/abyss-delta/extra-${BASE_TAG}-meta.json" >> "$EXTRAS_LIST"
+            else
+              echo "::warning::聚合腿 $BASE_TAG 生成跳过（体积不划算 / 基线不可得）—— 该基座回退 BFS/整包"
+            fi
+          done
+          echo "aggregate_count=$AGGREGATE_COUNT" >> "$GITHUB_OUTPUT"
+          echo "extra_bundle=$EXTRAS_LIST" >> "$GITHUB_OUTPUT"
+          echo "✓ 多基座聚合腿：$AGGREGATE_COUNT 条 → $EXTRAS_LIST"
 
       # ── N-SEC-001 清单签名材料准备（fail-closed：缺 secret 拒绝发布）──
       # 公钥唯一事实源 = ChannelSignatureVerifier.kt TRUSTED_KEYS，
@@ -330,6 +386,12 @@ jobs:
               --patch-meta "${{ steps.delta.outputs.patch_meta }}"
             )
             echo "差分资产：${{ steps.delta.outputs.patch_file }}"
+          fi
+          # N-UPD-004 0.4（P0 硬卡死修复）：多基座聚合腿随发布落库 ——
+          # patches[]（旧客户端 BFS 单跳逃生）+ aggregates[]（delta 聚合直达）。
+          if [ -n "${{ steps.delta.outputs.extra_bundle }}" ] && [ -s "${{ steps.delta.outputs.extra_bundle }}" ]; then
+            args+=(--extra-patch-list "${{ steps.delta.outputs.extra_bundle }}")
+            echo "多基座聚合腿：$(wc -l < "${{ steps.delta.outputs.extra_bundle }}") 条"
           fi
           if [ -f "$NOTES_FILE" ]; then
             # C-02：说明文件「首行 H1 = 标题 / 其余 = 要点」拆分 —— 只把要点行
