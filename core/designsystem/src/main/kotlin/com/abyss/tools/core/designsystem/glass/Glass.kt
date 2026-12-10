@@ -279,9 +279,13 @@ fun AbyssGlassSurface(
     }
 
     val surfaceBlock: DrawScope.() -> Unit = remember(
-        style, palette, tintOpacity, edgeGlow, edgeColor, bgAdjust,
+        style, palette, tintOpacity, edgeGlow, edgeColor, bgAdjust, shape,
     ) {
         {
+            // N-UI-007：shape 进 remember key —— 下方 sweep 描边 createOutline
+            // 捕获了 shape，动态形状调用方（当前无，但 API 面允许）换形状时若
+            // key 缺位会画旧轮廓（其余效果块 shapeBlock 已有 shape key，此处
+            // 补齐后三块一致）。
             val tint = style.solidTint
             if (tint != null) {
                 // 液滴等小胶囊：单色填充（FEAT-042 膜浓度只管整栏渐变，
@@ -305,44 +309,39 @@ fun AbyssGlassSurface(
                         end = Offset(size.width, size.height),
                     ),
                 )
-                // 顶部 1px 三段式 rim：左暗-中亮-右暗（模拟顶部受光）。
+                // 顶部 1px 三段式 rim：左暗-峰亮-右暗。
                 // v0.11.12：这条光带此前不受任何开关约束（Slider 归零只压
                 // Highlight）—— 现在与 Highlight / 液滴边缘流光同受
                 // LocalGlassEdgeGlow 总闸控制，0 时整条不绘制。
+                // N-UI-007：峰位从居中 0.5 左移到 [TOP_RIM_PEAK_T]（0.30）——
+                // 顶边受光最强处在左上主光（225°）的投影侧，与 AGSL
+                // DefaultHighlight 同一光源，不再「居中发光」。
                 val rimHeightPx = 1.dp.toPx()
                 val rimWidth = size.width
                 if (rimWidth > 0f && edgeGlow > 0f) {
                     drawRect(
                         brush = Brush.horizontalGradient(
-                            colors = listOf(
-                                edgeColor.copy(alpha = 0f),
-                                edgeColor.copy(alpha = edgeColor.alpha * edgeGlow),
-                                edgeColor.copy(alpha = 0f),
+                            *arrayOf(
+                                0f to edgeColor.copy(alpha = 0f),
+                                TOP_RIM_PEAK_T to edgeColor.copy(
+                                    alpha = edgeColor.alpha * edgeGlow,
+                                ),
+                                1f to edgeColor.copy(alpha = 0f),
                             ),
-                            startX = rimWidth * 0.1f,
-                            endX = rimWidth * 0.9f,
+                            startX = rimWidth * TOP_RIM_SPAN_START_T,
+                            endX = rimWidth * TOP_RIM_SPAN_END_T,
                         ),
                         size = Size(rimWidth, rimHeightPx),
                     )
                     // v0.11.22：真正的「边缘渐变高光」—— 沿胶囊轮廓扫一圈
-                    // 渐变描边（左上与右下各一段受光，中间渐隐），让开关
-                    // 关闭时整条渐变边光与 1px 顶 rim 一起消失。
+                    // 渐变描边，让开关关闭时整条渐变边光与 1px 顶 rim 一起
+                    // 消失。N-UI-007：停靠位置与权重改由 [resolveEdgeSweepStops]
+                    // 从 225° 受光角推导（旧实现亮带在右缘 0.06/0.94，与
+                    // AGSL 高光的左上主光相互打架 —— 同一块玻璃两个光源）。
                     val outline = shape.createOutline(size, layoutDirection, this)
-                    val borderBrush = Brush.sweepGradient(
-                        0f to edgeColor.copy(alpha = 0f),
-                        0.06f to edgeColor.copy(alpha = edgeColor.alpha * 0.85f),
-                        0.16f to edgeColor.copy(alpha = 0f),
-                        0.42f to edgeColor.copy(alpha = 0f),
-                        0.50f to edgeColor.copy(alpha = edgeColor.alpha * 0.55f),
-                        0.58f to edgeColor.copy(alpha = 0f),
-                        0.84f to edgeColor.copy(alpha = 0f),
-                        0.94f to edgeColor.copy(alpha = edgeColor.alpha * 0.85f),
-                        1f to edgeColor.copy(alpha = 0f),
-                        center = Offset(size.width * 0.5f, size.height * 0.5f),
-                    )
                     drawOutline(
                         outline = outline,
-                        brush = borderBrush,
+                        brush = resolveRimSweepBrush(edgeColor),
                         style = Stroke(width = 1.4.dp.toPx()),
                         alpha = edgeGlow,
                     )
@@ -391,6 +390,80 @@ internal fun resolveEdgeColor(palette: AbyssGlassPalette, tint: AbyssEdgeTint): 
     AbyssEdgeTint.AURORA -> Color(0xFF7DD8FF).copy(alpha = palette.rimColor.alpha)
 }
 
+// ── N-UI-007 · 光向统一：Canvas 轮廓光带的 225° 受光模型 ──────────────────
+//
+// 背景：N-UI-006 已把 AGSL 高光升级为 225° 方向性受光（左上主光 + 右下
+// 环境补光），但 Canvas 绘制的两处轮廓光带（整栏 sweep 描边 / 液滴 4e
+// 描边）仍是旧「右缘受光」模型（亮带在 0.06/0.94 两段）—— 同一块玻璃
+// 上叠加两个互相打架的光源。本批把 Canvas 光带全部改为从同一受光角推导，
+// 与 AGSL 高光同向；API 31/32（无 AGSL 高光档）由此免费获得方向性受光
+// （技术调研截图结论：低版本降级为磨砂模糊时，受光感无需 AGSL）。
+
+/** 受光法线角（N-UI-007）：AGSL DefaultHighlight 与 Canvas 光带共用的光源方向。 */
+internal const val GLASS_LIGHT_ANGLE_DEG = 225f
+
+/**
+ * 光向角 → sweep 停靠位置。sweep 渐变 0f = 3 点钟起顺时针（0.25 = 6 点 /
+ * 0.5 = 9 点 / 0.75 = 12 点），与屏幕坐标（y 向下）下数学角同向 ——
+ * 225° 受光边缘（左上角）恰落在 t = 225 / 360 = 0.625。
+ */
+internal fun lightAngleToSweepT(angleDeg: Float): Float =
+    (((angleDeg % 360f) + 360f) % 360f) / 360f
+
+/** sweep 光带停靠点：t 位置 × 边缘光 alpha 系数（单测锚点，EdgeLightModelTest）。 */
+internal data class RimSweepStop(val t: Float, val alphaScale: Float)
+
+/** 左上主光峰值 / 相邻边次级亮带 / 对角环境补光的 alpha 权重。 */
+internal const val RIM_SWEEP_PEAK_ALPHA = 0.90f
+internal const val RIM_SWEEP_SECONDARY_ALPHA = 0.55f
+internal const val RIM_SWEEP_AMBIENT_ALPHA = 0.38f
+
+/**
+ * 225° 受光模型的 sweep 停笛推导（N-UI-007）:
+ *  - 主光峰位 = [GLASS_LIGHT_ANGLE_DEG] 映射（0.625，左上角）；
+ *  - 次级亮带 = 峰位 ± 45°（相邻的左 / 顶两边中点）；
+ *  - 环境补光 = 对角（右下角，AGSL DefaultHighlight 的 abs(dot) 对角亮线同源）；
+ *  - 右上 / 底边两段无光（abs(dot) 模型下恒暗的两条边）；
+ *  - 0f 与 1f 双端点归零，保证环回处（3 点钟）渐变连续。
+ */
+internal fun resolveEdgeSweepStops(): List<RimSweepStop> {
+    val peak = lightAngleToSweepT(GLASS_LIGHT_ANGLE_DEG)
+    val ambient = (peak + 0.5f) % 1f
+    val secondaryLow = (peak + 0.875f) % 1f
+    val secondaryHigh = (peak + 0.125f) % 1f
+    val darkClock = (peak + 0.25f) % 1f
+    val darkCounter = (peak + 0.625f) % 1f
+    return listOf(
+        RimSweepStop(0f, 0f),
+        RimSweepStop(ambient, RIM_SWEEP_AMBIENT_ALPHA),
+        RimSweepStop(darkCounter, 0f),
+        RimSweepStop(secondaryLow, RIM_SWEEP_SECONDARY_ALPHA),
+        RimSweepStop(peak, RIM_SWEEP_PEAK_ALPHA),
+        RimSweepStop(secondaryHigh, RIM_SWEEP_SECONDARY_ALPHA),
+        RimSweepStop(darkClock, 0f),
+        RimSweepStop(1f, 0f),
+    ).sortedBy { it.t }
+}
+
+/**
+ * Canvas 轮廓光带刷（N-UI-007）：整栏 sweep 描边与液滴 4e 描边共用同一
+ * 225° 受光模型 —— 光向单一事实源，两处先同步同调。center 缺省
+ * （[androidx.compose.ui.geometry.Offset.Unspecified]），绘制期取绘制区域
+ * 中心（旧实现两处都传矩形中心，语义等价）。
+ */
+internal fun resolveRimSweepBrush(edgeColor: Color): Brush = Brush.sweepGradient(
+    *resolveEdgeSweepStops()
+        .map { it.t to edgeColor.copy(alpha = edgeColor.alpha * it.alphaScale) }
+        .toTypedArray(),
+)
+
+/** 顶部 1px rim 主光带峰位（N-UI-007：225° 左上主光的顶边投影，偏左不居中）。 */
+internal const val TOP_RIM_PEAK_T = 0.30f
+
+/** 顶 rim 渐变跨度（0.04 ~ 0.92，旧 0.1 ~ 0.9 收窄两端暗边）。 */
+internal const val TOP_RIM_SPAN_START_T = 0.04f
+internal const val TOP_RIM_SPAN_END_T = 0.92f
+
 /**
  * 高光样式解析（N-UI-006 光学升级）：方向性镜面高光替代均匀描边光。
  *
@@ -408,6 +481,8 @@ internal fun resolveHighlightStyle(
 ): HighlightStyle = HighlightStyle.Default(
     color = edgeColor,
     blendMode = palette.highlightBlendMode,
-    angle = 225f,
+    // N-UI-007：受光角升格为共享常量 —— Canvas 轮廓光带（resolveEdgeSweepStops）
+    // 从同一角度推导，AGSL 高光与 Canvas 光带永不再各自为政。
+    angle = GLASS_LIGHT_ANGLE_DEG,
     falloff = 1.5f,
 )

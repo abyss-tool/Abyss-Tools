@@ -36,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -468,17 +467,12 @@ fun AbyssGlassBottomBar(
 
                     // 4e 液滴轮廓渐变描边（v0.11.22）：与整栏 ① 的边缘渐变高光
                     // 同一色温、同一总闸；关闭时整条不绘制。
+                    // N-UI-007：停靠位置改由 [resolveRimSweepBrush] 从 225°
+                    // 受光角推导 —— 与整栏描边、AGSL 高光同一光源（旧实现
+                    // 亮带在右缘 0.08/0.92，与左上主光打架）。
                     if (edgeGlow > 0f) {
                         val dropletBorder = remember(edgeColor) {
-                            Brush.sweepGradient(
-                                0f to edgeColor.copy(alpha = 0f),
-                                0.08f to edgeColor.copy(alpha = edgeColor.alpha * 0.9f),
-                                0.22f to edgeColor.copy(alpha = 0f),
-                                0.5f to edgeColor.copy(alpha = edgeColor.alpha * 0.5f),
-                                0.78f to edgeColor.copy(alpha = 0f),
-                                0.92f to edgeColor.copy(alpha = edgeColor.alpha * 0.9f),
-                                1f to edgeColor.copy(alpha = 0f),
-                            )
+                            resolveRimSweepBrush(edgeColor)
                         }
                         Box(
                             Modifier
