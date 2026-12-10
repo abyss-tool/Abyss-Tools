@@ -88,6 +88,8 @@ class PkgmContractTest {
         val (bytes, _) = realLike()
         val m = PkgmContract.decode(bytes, bytes.size.toLong()).getOrThrow()
         assertEquals("0019", m.version)
+        assertEquals("PKGM0019", m.magic)
+        assertEquals(MpkgContainerKind.PKGM, m.container)
         assertEquals(11, m.entries.size)
         assertEquals(100 + 200 + 300 + 400 + 50 + 1000 + 2000 + 500 + 80 + 60 + 10L, m.totalDataBytes)
         // 数据区起点 = 头 16 + 条目表（4 + len + 8 每条）；L 后缀避免 Int/Long 装箱比较陷阱
@@ -143,8 +145,17 @@ class PkgmContractTest {
     // ── FR-002 fail-closed 校验族 ────────────────────────────────────
 
     @Test
+    fun `PKGV 桌面容器解码成功`() {
+        val (bytes, _) = Builder().add("scene.json", 10).build(magic = "PKGV", version = "0012")
+        val m = PkgmContract.decode(bytes, bytes.size.toLong()).getOrThrow()
+        assertEquals("PKGV0012", m.magic)
+        assertEquals("0012", m.version)
+        assertEquals(MpkgContainerKind.PKGV, m.container)
+    }
+
+    @Test
     fun `坏魔数拒绝`() {
-        val (bytes, _) = Builder().add("a.json", 10).build(magic = "PKGV")
+        val (bytes, _) = Builder().add("a.json", 10).build(magic = "PKGX")
         assertCode(PkgmContract.decode(bytes, bytes.size.toLong())) { it == BackgroundErrorCode.E_BG_MPKG_INVALID }
     }
 
@@ -249,6 +260,8 @@ class PkgmContractTest {
             "shader.glsl" to PkgmContract.EntryKind.SHADER,
             "preview.gif" to PkgmContract.EntryKind.IMAGE,
             "poster.jpg" to PkgmContract.EntryKind.IMAGE,
+            "wallpaper.mp4" to PkgmContract.EntryKind.VIDEO,
+            "clip.webm" to PkgmContract.EntryKind.VIDEO,
             "photo.jpeg" to PkgmContract.EntryKind.IMAGE,
             "a.png" to PkgmContract.EntryKind.IMAGE,
             "b.webp" to PkgmContract.EntryKind.IMAGE,

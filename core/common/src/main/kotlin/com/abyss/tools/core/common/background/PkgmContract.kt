@@ -3,8 +3,10 @@ package com.abyss.tools.core.common.background
 /**
  * N-BG-006 §3.1 · `.mpkg` 真实容器（PKGM）解码契约（纯 JVM，零 Android 依赖）。
  *
- * Wallpaper Engine 真实导出包是 `PKGM` 前缀的**明文偏移容器**（非 ZIP）：
- *  - 头部：u32 magicLen（=8）+ `"PKGM"` + 4 字节 ASCII 版本 + u32 条目数；
+ * Wallpaper Engine 导出的 PKG 家族是 `PKGM` / `PKGV` 前缀的**明文偏移容器**
+ * （非 ZIP）：
+ *  - 头部：u32 magicLen（=8）+ `"PKGM"` / `"PKGV"` + 4 字节 ASCII 版本 +
+ *    u32 条目数；
  *  - 条目表 × N：u32 pathLen + UTF-8 路径 + u32 dataOffset + u32 dataSize；
  *  - 数据区：紧随条目表，明文不压缩，偏移相对数据区起点。
  *
@@ -13,8 +15,13 @@ package com.abyss.tools.core.common.background
  */
 object PkgmContract {
 
-    /** 容器魔数（N-BG-006 §2 实测）。 */
+    /** 移动端容器魔数（N-BG-006 §2 实测；保留既有常量语义）。 */
     const val MAGIC = "PKGM"
+
+    /** 桌面端 scene.pkg 容器魔数（N-BG-011 扩展）。 */
+    const val MAGIC_PKGV = "PKGV"
+
+    internal val CONTAINER_MAGICS = setOf(MAGIC, MAGIC_PKGV)
 
     /** 条目数上限（防清单炸弹；真实样本 63，余量 32 倍）。 */
     const val MAX_ENTRIES = 2048
@@ -38,7 +45,7 @@ object PkgmContract {
     private const val SUMMARY_DESC_LIMIT = 120
 
     /** 浏览分类（N-BG-006 §4 三平面：文本 / 图片 / 二进制元信息）。 */
-    enum class EntryKind { JSON, SHADER, IMAGE, TEXTURE, MODEL, FONT, TEXT, BINARY }
+    enum class EntryKind { JSON, SHADER, IMAGE, VIDEO, TEXTURE, MODEL, FONT, TEXT, BINARY }
 
     /** 解码后的单条条目（偏移相对数据区起点）。 */
     data class PkgmEntry(
@@ -50,6 +57,10 @@ object PkgmContract {
 
     /** 容器清单（校验通过后输出）。 */
     data class PkgmManifest(
+        /** Full 8-byte family/version prefix, e.g. `PKGM0019` / `PKGV0012`. */
+        val magic: String,
+        /** Normalized container family. */
+        val container: MpkgContainerKind,
         val version: String,
         /** 数据区在文件内的绝对起点（= 头部 + 条目表总长）。 */
         val dataRegionStart: Long,
@@ -82,11 +93,11 @@ object PkgmContract {
         if (magicLen < MAGIC.length + VERSION_BYTES || magicLen > 64) {
             throw ContractException(BackgroundErrorCode.E_BG_MPKG_INVALID, "magicLen $magicLen")
         }
-        val magic = view.ascii(MAGIC.length.toLong())
-        if (magic != MAGIC) {
+        val family = view.ascii(4)
+        if (family !in CONTAINER_MAGICS) {
             throw ContractException(BackgroundErrorCode.E_BG_MPKG_INVALID, "魔数不符")
         }
-        val version = view.ascii(magicLen - MAGIC.length)
+        val version = view.ascii(magicLen - 4)
         if (version.length != VERSION_BYTES || version.any { it !in '0'..'9' }) {
             throw ContractException(BackgroundErrorCode.E_BG_MPKG_INVALID, "版本非四位数字")
         }
@@ -133,6 +144,12 @@ object PkgmContract {
             total += e.dataSize
         }
         PkgmManifest(
+            magic = family + version,
+            container = if (family == MAGIC_PKGV) {
+                MpkgContainerKind.PKGV
+            } else {
+                MpkgContainerKind.PKGM
+            },
             version = version,
             dataRegionStart = dataRegionStart,
             entries = entries,
@@ -150,6 +167,7 @@ object PkgmContract {
             "json" -> EntryKind.JSON
             "frag", "vert", "glsl" -> EntryKind.SHADER
             "gif", "jpg", "jpeg", "png", "webp" -> EntryKind.IMAGE
+            "mp4", "m4v", "webm" -> EntryKind.VIDEO
             "tex" -> EntryKind.TEXTURE
             "mdl" -> EntryKind.MODEL
             "otf", "ttf" -> EntryKind.FONT

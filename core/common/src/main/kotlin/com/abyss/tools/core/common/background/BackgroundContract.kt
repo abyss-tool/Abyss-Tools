@@ -32,8 +32,14 @@ object BackgroundContract {
     /** 资产库上限（防私有目录膨胀；DC-014 FR-005）。 */
     const val MAX_ASSETS = 24
 
-    /** 单文件上限（20 MiB）。 */
+    /** SAF 单文件上限（20 MiB）。 */
     const val MAX_SIZE_BYTES = 20L * 1024 * 1024
+
+    /**
+     * N-BG-011：从本机壁纸包内提取出的媒体上限（256 MiB）。
+     * 仅 `source = LOCAL_MPKG` 可用；直接 SAF 媒体仍走 20 MiB 上限。
+     */
+    const val MAX_MPKG_MEDIA_BYTES = 256L * 1024 * 1024
 
     /** scrim 上限（0–0.55）。 */
     const val MAX_SCRIM = 0.55f
@@ -60,10 +66,11 @@ object BackgroundContract {
         setOf("TOUCH", "GYRO", "TIME_OF_DAY", "POWER_STATE")
     private val PLAYLIST_WHITELIST = setOf("INTERVAL", "BY_TIME_OF_DAY")
     private val MIME_WHITELIST = setOf(
-        "image/jpeg", "image/png", "image/webp", "image/heif", "image/gif",
+        "image/jpeg", "image/png", "image/webp", "image/heif", "image/gif", "image/bmp",
         "video/mp4", "video/webm",
     )
-    private val EXT_WHITELIST = setOf("jpg", "jpeg", "png", "webp", "heif", "gif", "mp4", "webm")
+    private val EXT_WHITELIST =
+        setOf("jpg", "jpeg", "png", "webp", "heif", "gif", "bmp", "mp4", "webm")
 
     /** 解析（DC-014 FR-001…FR-014 全量 fail-closed 校验）。 */
     fun parse(raw: String): Result<BackgroundSpec> = runCatching {
@@ -161,7 +168,12 @@ object BackgroundContract {
         if (a.posterFile != null && !validateFileRef(a.posterFile)) {
             throw ContractException(BackgroundErrorCode.E_BG_PATH_TRAVERSAL)
         }
-        if (a.sizeBytes <= 0 || a.sizeBytes > MAX_SIZE_BYTES) {
+        val maxBytes = if (a.source == "LOCAL_MPKG") {
+            MAX_MPKG_MEDIA_BYTES
+        } else {
+            MAX_SIZE_BYTES
+        }
+        if (a.sizeBytes <= 0 || a.sizeBytes > maxBytes) {
             throw ContractException(BackgroundErrorCode.E_BG_RANGE)
         }
         if (a.width <= 0 || a.height <= 0) {

@@ -30,6 +30,7 @@ object AssetNormalizer {
         "image/webp" -> "webp"
         "image/heif" -> "heif"
         "image/gif" -> "gif"
+        "image/bmp" -> "bmp"
         "video/mp4" -> "mp4"
         "video/webm" -> "webm"
         else -> "bin"
