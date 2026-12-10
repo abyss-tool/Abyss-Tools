@@ -202,7 +202,7 @@ class PageTransitionMathTest {
     }
 
     @Test
-    fun `透明度全程有界 0..1`() {
+    fun `透明度全程有界`() {
         styles.forEach { style ->
             (0..10).forEach { i ->
                 val f = i / 10f
