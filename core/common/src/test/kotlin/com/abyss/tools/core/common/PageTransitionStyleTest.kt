@@ -1,8 +1,7 @@
 package com.abyss.tools.core.common
 
-import org.junit.Test
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /**
  * N-ANIM-003 · 换页动效样式存储契约单测（fail-closed 纪律）。
@@ -12,7 +11,7 @@ class PageTransitionStyleTest {
     @Test
     fun `storage 值域稳定且互异`() {
         val values = PageTransitionStyle.entries.map { it.storage }
-        assertEquals(values.size, values.toSet().size, "storage 值必须互异")
+        assertEquals("storage 值必须互异", values.size, values.toSet().size)
         assertEquals(
             listOf("classic", "outer_box", "inner_box", "cross_flip", "wave", "glass"),
             values,
