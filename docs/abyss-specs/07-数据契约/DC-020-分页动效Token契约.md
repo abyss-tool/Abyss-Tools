@@ -68,7 +68,7 @@
 | `ELASTIC_REST_THRESHOLD_DP` | `Float` | `0.5f` | `(0f, 2f]` | 回弹结束判定 | `|offset| < 阈值` 即归零，禁止残留抖动 |
 | `ELASTIC_REFRESH_HANDOFF_DP` | `Float` | `48f` | `(0f, MAX]` | `ElasticRefreshGate` | 超阈值且 `refreshable = true` 才交回 `PullToRefreshBox` |
 | `ELASTIC_HORIZONTAL_MAX_DP` | `Float` | `12f` | `[0f, 32f]` | `AbyssEdgeEffect` | 首/末页横向边界弹性位移上限 |
-| `ELASTIC_EDGE_TILT_DEG` | `Float` | `1.5f` | `[0f, 4f]` | 同上 | 边界倾斜上限，Mono / reducedMotion 关闭 |
+| `ELASTIC_EDGE_TILT_DEG` | `Float` | `0f`（v0.2 起，N-ANIM-002 FR-006⑥ 调 0） | `[0f, 4f]` | 同上 | 边界倾斜上限，Mono / reducedMotion 关闭；机制保留，默认零倾斜（换页零晃动根治） |
 | `ELASTIC_ENABLED` | `Boolean` | `true` | `{true, false}` | 弹性总闸 | 实际生效再与 `PagingNavState.motionEnabled` 取与 |
 
 ### 2.3 形状与兼容（C 组）
@@ -118,7 +118,7 @@ object PagingMotionTokens {
     const val ELASTIC_REST_THRESHOLD_DP: Float = 0.5f
     const val ELASTIC_REFRESH_HANDOFF_DP: Float = 48f
     const val ELASTIC_HORIZONTAL_MAX_DP: Float = 12f
-    const val ELASTIC_EDGE_TILT_DEG: Float = 1.5f
+    const val ELASTIC_EDGE_TILT_DEG: Float = 0f
     const val ELASTIC_ENABLED: Boolean = true
 
     // C · 形状与兼容

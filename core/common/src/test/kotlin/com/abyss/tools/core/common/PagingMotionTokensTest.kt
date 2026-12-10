@@ -29,6 +29,9 @@ class PagingMotionTokensTest {
         assertEquals(0f, PagingMotionTokens.FLAT_TRANSLATION_Z, 0f)
         assertEquals(false, PagingMotionTokens.FLING_MOMENTUM_ENABLED)
         assertEquals(PagingLabelVisibility.LABELED, PagingMotionTokens.BNV_LABEL_VISIBILITY)
+        // N-ANIM-002 FR-006⑥：边界倾斜默认调 0（合法区间内默认值调整，
+        // 不属 v1 冻结清单 —— 换页零晃动根治，机制保留默认零倾斜）。
+        assertEquals(0f, PagingMotionTokens.ELASTIC_EDGE_TILT_DEG, 0f)
         assertEquals(false, PagingMotionTokens.HEADER_ELASTIC_ENABLED)
         assertEquals(31, PagingMotionTokens.EDGE_EFFECT_STRETCH_MIN_SDK)
         // 契约版本串同步钉死

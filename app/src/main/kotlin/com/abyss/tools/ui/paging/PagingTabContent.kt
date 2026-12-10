@@ -5,18 +5,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -29,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.MpkgOpenAssociation
 import com.abyss.tools.ServiceRegistry
@@ -38,7 +28,6 @@ import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
-import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.shell.EffectStateStore
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.humanMessage
@@ -128,7 +117,8 @@ fun PagingTabContentHost(tabIndex: Int) {
 
 /**
  * 单 tab 内容（N-UI-004 FR-005/006/007）：本 tab 独立 AbyssBackStack 子栈 +
- * AnimatedContent 详情转场（旧壳同款 motionScheme spec，零自写 tween）+
+ * AnimatedContent 路由承载（N-ANIM-002 换页链路全直切：跨 tab 平移由
+ * VP2 FlatPageTransformer 唯一承担，两套转场不同时可见触发）+
  * 屏幕路由镜像（旧壳 AbyssRoot 的 when 分支逐字对齐，参数改由依赖快照与
  * 本 tab 栈供给；26 个 feature 模块签名零改动，FR-023）。
  *
@@ -223,42 +213,17 @@ fun PagingTabContent(
         (barMetrics.barHeightPx + barMetrics.imeInsetPx).toDp()
     } + BottomBreathingRoom
 
-    // 系统移除动画 → 详情转场直切（无障碍，旧壳 rememberReducedMotion 同源）
-    val reducedMotion = rememberReducedMotion()
-
-    // 详情转场 spec（旧壳同款 motionScheme 归口，零自写 tween —— T3a 红线）
-    val screenSlideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-    val screenFadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val screenFadeFastSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val tabScaleSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val tabSlideSpec = MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>()
-    val tabDipPx = with(LocalDensity.current) { TabTransitionDip.roundToPx() }
-
+    // N-ANIM-002 FR-006①② / FR-007 双壳一致：过渡壳换页链路**全直切** ——
+    // ① PUSH/POP 视差（it÷8 对 -it÷12）与 TAB 缩放 + 6dp 纵向位移档是
+    // 「换页面很晃」的根因（症状②：flag 一旦开启即复发），全链路下线
+    //（旧壳同批收口，两壳同一张动效分派表）；
+    // ② 跨 tab 平移由 VP2 FlatPageTransformer（1:1 履带）唯一承担 ——
+    // 本页 AnimatedContent 只承载同 tab 栈内路由，两套转场不得同时
+    // 可见触发（N-UI-004 §7.5）；REDUCED 降级档语义重合（同为直切）。
     AnimatedContent(
         targetState = currentScreen,
         transitionSpec = {
-            if (reducedMotion) {
-                EnterTransition.None togetherWith ExitTransition.None
-            } else {
-                when (backStack.lastAction) {
-                    NavAction.PUSH ->
-                        (slideInHorizontally(screenSlideSpec) { it / 8 } + fadeIn(screenFadeFastSpec)) togetherWith
-                            (slideOutHorizontally(screenSlideSpec) { -it / 12 } + fadeOut(screenFadeFastSpec))
-                    NavAction.POP ->
-                        (slideInHorizontally(screenSlideSpec) { -it / 12 } + fadeIn(screenFadeFastSpec)) togetherWith
-                            (slideOutHorizontally(screenSlideSpec) { it / 8 } + fadeOut(screenFadeFastSpec))
-                    NavAction.TAB ->
-                        // 同 tab 栈复位（如插件中心空 id → selectTab(2)）时旧壳
-                        // 同款小幅过渡；跨 tab 切换由 VP2 Flat Paging 承担，
-                        // 本页通常已离屏（§7.5：两套转场不同时可见触发）
-                        (fadeIn(screenFadeSpec) +
-                            scaleIn(initialScale = 0.985f, animationSpec = tabScaleSpec) +
-                            slideInVertically(tabSlideSpec) { tabDipPx }) togetherWith
-                            (fadeOut(screenFadeFastSpec) +
-                                scaleOut(targetScale = 0.985f, animationSpec = tabScaleSpec) +
-                                slideOutVertically(tabSlideSpec) { -tabDipPx })
-                }
-            }
+            EnterTransition.None togetherWith ExitTransition.None
         },
         label = "paging-tab-$tabIndex",
     ) { screen ->
@@ -283,9 +248,6 @@ fun PagingTabContent(
         }
     }
 }
-
-/** N-UI-003 R04 同款 TAB 纵向位移幅度（幅度常量，spec 全走 motionScheme fast 档）。 */
-private val TabTransitionDip = 6.dp
 
 /** tab 内容底部呼吸位（BNV 已按实测栏高让位，此处补旧壳同款净空语义）。 */
 private val BottomBreathingRoom = 24.dp

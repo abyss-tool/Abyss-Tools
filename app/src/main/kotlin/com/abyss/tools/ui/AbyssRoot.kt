@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -680,6 +679,10 @@ fun AbyssRoot(
     var revealKey by remember { mutableStateOf<String?>(null) }
     val revealOrigin = remember { mutableStateOf<Offset?>(null) }
     val revealState = rememberAbyssCircularRevealState()
+    // N-ANIM-002 FR-006⑤：换页转场进行中标记（内容槽 AnimatedContent 的
+    // transition.isRunning 上抛）—— 换页期冻结背景互动视差，页面动 +
+    // 背景动的叠加晃动源根治（AnimatedBackgroundLayer parallaxFrozen）。
+    var screenTransitionRunning by remember { mutableStateOf(false) }
     // reveal 扩散 / 收缩的动效 spec（组合期取 —— LaunchedEffect 体非
     // Composable 上下文，与下方转场 spec 同款纪律）。
     val revealSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
@@ -830,6 +833,9 @@ fun AbyssRoot(
                 parallax = parallaxOffset,
                 loop = backgroundSpec.playback.loop,
                 modifier = Modifier.fillMaxSize(),
+                // N-ANIM-002 FR-006⑤：换页期冻结互动视差（页面动 + 背景
+                // 动的叠加晃动根治；静止态恢复跟随，偏好与视差语义零改动）。
+                parallaxFrozen = screenTransitionRunning,
             )
             // ── N-WP-002 可见播放面（应用内壁纸）─────────────────────
             // 与 AnimatedBackgroundLayer 同平面同纪律：在采样源 Box 之外
@@ -920,13 +926,13 @@ fun AbyssRoot(
                 // 滑入（旧页视差左移让位），pop 反向，tab 平级淡切；
                 // 系统移除动画时直切（无障碍，见 rememberReducedMotion）。
                 //
-                // N-UI-002 FR-005 / FR-009（D-04，§4.4）：10 处自写转场
-                // duration tween 全部 → motionScheme 六 spec —— 滑动 =
-                // defaultSpatialSpec（空间弹簧）、淡入淡出 = defaultEffectsSpec、
-                // TAB 退出 = fastEffectsSpec（原 260/130ms 快退语义）。spec 在
-                // 组合期取（transitionSpec lambda 非组合上下文）；返回栈序列化
-                // token、栈模型与方向语义（it/4 视差、-it/6 让位）零改动。
-                val screenSlideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
+                // N-UI-002 FR-005 / FR-009（D-04，§4.4）：自写转场 duration
+                // tween 全部 → motionScheme 六 spec —— 淡入淡出 =
+                // defaultEffectsSpec、TAB 退出 = fastEffectsSpec（原 260/130ms
+                // 快退语义）。spec 在组合期取（transitionSpec lambda 非组合
+                // 上下文）；返回栈序列化 token 与栈模型零改动。
+                // N-ANIM-002 P2：PUSH/POP 视差（八分之一对负十二分之一滑屏）
+                // 全链路下线，空间位移 spec 仅剩 TAB 扫动一档。
                 val screenFadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
                 val screenFadeFastSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
                 // N-ANIM-001 动画一：TAB 扫动位移 spec（空间 fast 档，点按切页
@@ -1477,26 +1483,32 @@ fun AbyssRoot(
                                         // N-ANIM-001 动画二：reveal 会话 push —— 新页
                                         // snap 立即接管 alpha（圆形扩散由内容槽
                                         // abyssCircularReveal 呈现），旧页下层渐隐让位
-                                        //（水波纹盖过旧页）；非会话 push 既有滑动淡切。
+                                        //（水波纹盖过旧页）。
+                                        // N-ANIM-002 FR-006① 零晃动：非会话 push
+                                        //（仪表盘快捷卡 / 搜索 / WidgetStudio / 外部
+                                        // 入口 / DeepLink / 门禁 ungated replace）一律
+                                        // 直切 —— 异比例视差滑屏（小幅让位 + 淡切
+                                        // 叠加）是「换页面很晃」症状①的根因，全链
+                                        // 路下线。
                                         NavAction.PUSH ->
                                             if (revealSession && targetState.stateKey() == revealKey) {
                                                 fadeIn(animationSpec = snap()) togetherWith
                                                     fadeOut(screenFadeSpec)
                                             } else {
-                                                (slideInHorizontally(screenSlideSpec) { it / 8 } + fadeIn(screenFadeFastSpec)) togetherWith
-                                                    (slideOutHorizontally(screenSlideSpec) { -it / 12 } + fadeOut(screenFadeFastSpec))
+                                                EnterTransition.None togetherWith ExitTransition.None
                                             }
                                         // N-ANIM-001：reveal 会话 pop —— 旧页
                                         // ExitTransition.None 保留至转场结束（收缩在
                                         // exit 内容里收尾），父页下层淡入同步 —— 圆
-                                        // 收缩逐渐露出父页；非会话 pop 既有滑动淡切。
+                                        // 收缩逐渐露出父页。
+                                        // N-ANIM-002 FR-006①：非会话 pop 一律直切
+                                        //（同 push，视差滑屏全链路下线）。
                                         NavAction.POP ->
                                             if (revealSession && initialState.stateKey() == revealKey) {
                                                 fadeIn(screenFadeSpec) togetherWith
                                                     ExitTransition.None
                                             } else {
-                                                (slideInHorizontally(screenSlideSpec) { -it / 12 } + fadeIn(screenFadeFastSpec)) togetherWith
-                                                    (slideOutHorizontally(screenSlideSpec) { it / 8 } + fadeOut(screenFadeFastSpec))
+                                                EnterTransition.None togetherWith ExitTransition.None
                                             }
                                         // N-ANIM-001 动画一 · 横向全景平移（Shared
                                         // Axis X）：纯 X 轴位移，新页 / 旧页 1:1 反向
@@ -1529,23 +1541,24 @@ fun AbyssRoot(
                             //（转场即整页淡切，语义仍是「换页」而非「透页」）。
                             //
                             // N-WP-006 · 防叠影底色背景感知化：背景平面激活
-                            //（backdropActive）时底色降为 0.55 半透明并按
-                            // screenFadeSpec 渐入渐出；无背景平面时保持 1.0 原语义。
-                            // 静止态 alpha=0 不挂 background 层，零常态 overdraw。
-                            // 无障碍直切（reducedMotion）isRunning 瞬时翻转，alpha
-                            // 恒 0 —— 不引入新闪屏。
+                            //（backdropActive）时底色降为 0.55 半透明；无背景平面时
+                            // 保持 1.0 原语义。静止态 alpha=0 不挂 background 层，
+                            // 零常态 overdraw。
+                            // N-ANIM-002 FR-006③ 零晃动根治：底色改**恒定值 +
+                            // snap 切换**（此前 animateFloatAsState 随 fade 渐变
+                            // 0↔0.55/1.0，整屏明暗呼吸 = 症状③「晃」的直接来源；
+                            // 无障碍直切 isRunning 瞬时翻转，恒 0 无新闪屏）。
                             val transitionRunning = this.transition.isRunning
-                            // 复用 screenFadeSpec（defaultEffectsSpec，M3E 动效
-                            // 归口 —— 自写 tween 属 ui-token-lint T3a 红线）
-                            val transitionOverlayAlpha by animateFloatAsState(
-                                targetValue = when {
-                                    !transitionRunning -> 0f
-                                    backdropActive -> 0.55f
-                                    else -> 1f
-                                },
-                                animationSpec = screenFadeSpec,
-                                label = "screen-transition-overlay",
-                            )
+                            // N-ANIM-002 FR-006⑤：转场状态上抛壳层（背景视差
+                            // 冻结消费；多页并存时同值幂等，LaunchedEffect 键控）。
+                            LaunchedEffect(transitionRunning) {
+                                screenTransitionRunning = transitionRunning
+                            }
+                            val transitionOverlayAlpha = when {
+                                !transitionRunning -> 0f
+                                backdropActive -> 0.55f
+                                else -> 1f
+                            }
                             // N-ANIM-002 FR-005 零飞行：共享元素目标端下线 ——
                             // 详情页不再挂 sharedBounds 键（跨页元素飞行 / 拉伸 /
                             // 形变的唯一来源，全链路 no-op 化）；reveal 修饰符仅
@@ -1636,21 +1649,21 @@ fun AbyssRoot(
                     }
                 } else {
                     // 拖动页反馈（窄屏顶层 tab 专属；graphicsLayer 内读拖动态 =
-                    // draw 阶段读，拖动全程零重组）：拖得越远页越缩淡（半程达
-                    // 上限），吸附收尾提交路由后 frac 归零形变解除，R04 TAB
-                    // 过渡落位。中/宽屏无拖拽（NavigationSuiteScaffold 分支
-                    // 不包裹），详情页无底栏 barDragState 恒 null（恒等）。
+                    // draw 阶段读，拖动全程零重组）。
+                    // N-ANIM-002 FR-006④ 零晃动根治：拖动预览去缩淡形变
+                    //（scale 0.94 + alpha 0.775 的缩淡是「换页很晃」症状④），
+                    // 仅保留与正式 TAB 同构的**纯 X 位移**（连续索引差 → 整页
+                    // 平移，最大一屏，与 VP2 FlatPageTransformer 履带语义一致；
+                    // REDUCED 降级档零位移）；吸附收尾提交路由走 Shared Axis X。
+                    // 中/宽屏无拖拽（NavigationSuiteScaffold 分支不包裹），详情页
+                    // 无底栏 barDragState 恒 null（恒等）。
                     Box(
                         modifier = Modifier.graphicsLayer {
                             val ds = barDragState ?: return@graphicsLayer
+                            if (reducedMotion) return@graphicsLayer
                             if (!ds.dragging && !ds.settling) return@graphicsLayer
-                            val frac = abs(ds.continuousIndex - backStack.tabIndex)
-                                .coerceIn(0f, 1f)
-                            val eased = frac * 0.5f
-                            val s = 1f - 0.06f * eased
-                            alpha = 1f - 0.45f * eased
-                            scaleX = s
-                            scaleY = s
+                            val diff = ds.continuousIndex - backStack.tabIndex
+                            translationX = -diff.coerceIn(-1f, 1f) * size.width
                         },
                     ) {
                         screenHost()

@@ -40,7 +40,10 @@ object PagingMotionTokens {
     const val ELASTIC_REST_THRESHOLD_DP: Float = 0.5f
     const val ELASTIC_REFRESH_HANDOFF_DP: Float = 48f
     const val ELASTIC_HORIZONTAL_MAX_DP: Float = 12f
-    const val ELASTIC_EDGE_TILT_DEG: Float = 1.5f
+    // N-ANIM-002 FR-006⑥：默认 1.5f → 0f（合法区间 [0,4] 内调整，不升
+    // v2）—— 换页期边界倾斜是「晃」的组成源；机制保留（消费方
+    // AbyssEdgeEffect 照常读取），后续真机验收后如需恢复为显式改值。
+    const val ELASTIC_EDGE_TILT_DEG: Float = 0f
     const val ELASTIC_ENABLED: Boolean = true
 
     // C · 形状与兼容

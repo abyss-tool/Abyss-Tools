@@ -26,4 +26,3 @@
 #     （当前版本取 AppInfo.VERSION_NAME，到达/超过过期线即报错——
 #     过期行报错，续期走显式改行，fail-closed）；
 #   - 示例：app/src/…/ui/paging/X.kt  # <M3E-U4> <DC-020> 过期:v0.12.3 理由
-app/src/main/kotlin/com/abyss/tools/ui/paging/PagingTabContent.kt  # <M3E-U4> <N-ANIM-002> 过期:v0.12.7 P0 存量豁免：过渡壳 TAB 分支 scaleIn(0.985)+slideInVertically(6dp) 与 PUSH/POP it/8·it/12 视差 —— N-ANIM-002 P2 零晃动批次删除（换页链路 T3e 红线，规格 §8.1 五小步内清零）
