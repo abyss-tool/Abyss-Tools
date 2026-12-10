@@ -15,6 +15,18 @@
         <item name="android:backgroundDimEnabled">true</item>
     </style>
 
+    <!-- N-WP-008 M0（§5.1 改动点 1）· T0 系统壁纸透传主题 —— 备案登记：
+         M0 实际启用走「运行时动态切换」（WallpaperWindowController：flag +
+         setBackgroundDrawable 幂等同步，冷启动近黑背景零变化，§5.1.1 冷
+         启动门禁无白/黑闪）；本主题不挂 Manifest，供后续静态启用评估
+         （真机矩阵验证 OEM windowShowWallpaper 行为后再议）。 -->
+    <style name="Theme.Abyss.Wallpaper" parent="Theme.Abyss">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
+
     <!-- N-UI-004 D1（P1 骨架）：分页过渡壳局部主题 —— 仅经 ContextThemeWrapper
          包裹 BNV / VP2 的 inflate 上下文，永不作 Activity 主题。母体取
          Theme.Material3.DayNight.NoActionBar（Material Components 需要），

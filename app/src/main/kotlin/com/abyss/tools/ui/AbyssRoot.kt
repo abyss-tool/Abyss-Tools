@@ -84,6 +84,11 @@ import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
 import com.abyss.tools.core.appearance.AppearanceBackdrop
 import com.abyss.tools.core.appearance.LocalAppearanceSettings
 import com.abyss.tools.core.appearance.monoEnforced
+import com.abyss.tools.core.wallpaperbridge.LocalWallpaperThemeSnapshot
+import com.abyss.tools.core.wallpaperbridge.WallpaperSource as BridgeSource
+import com.abyss.tools.core.wallpaperbridge.WallpaperWindowController
+import com.abyss.tools.core.wallpaperbridge.rememberWallpaperBridgeState
+import com.abyss.tools.core.wallpaperbridge.wallpaperScrimOf
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.EffectStateStore
 import com.abyss.tools.core.shell.humanMessage
@@ -498,6 +503,21 @@ fun AbyssRoot(
     // 不消费本实例（几何基准不同链路各自收敛，ADR-017 落库时登记）。
     val device = rememberDeviceScreenSpec()
 
+    // ── N-WP-008 M0 · 系统壁纸桥（T0 透传 + T1 语义色）────────────
+    // bridge 决策树（§4.3）：开关开 + 自检过 + 非 Mono + 未显式选应用内源
+    // → SYSTEM_TRANSPARENCY 候选；T1 语义快照常驻并行（scrim / 状态行）。
+    val wallpaperBridge = rememberWallpaperBridgeState(
+        context = appContext,
+        bridgeEnabled = settings.bridgeEnabled,
+        monoTheme = settings.monoTheme,
+        userSelectedInApp = settings.wallpaperSourceChoice != WallpaperSourceChoice.AUTO &&
+            settings.wallpaperSourceChoice != WallpaperSourceChoice.SYSTEM_BRIDGE,
+        inAppWallpaperEnabled = wallpaperController.enabled,
+    )
+    // T0 透传候选（进入 resolver 终裁 —— AUTO 下次位于动态媒体，
+    // 显式「系统桥」时最高，见 WallpaperSourceResolver §③）。
+    val systemBridgeActive = wallpaperBridge.source == BridgeSource.SYSTEM_TRANSPARENCY
+
     // ── N-BG-010（第七轮 FR-009 · P4）：壁纸源统一裁决单点接线 ──────
     // 旧三源互斥散落表达式（inAppWallpaperRendered / appearanceSnapshot
     // 强制关 / backdropActive 拼接）收敛为 resolveWallpaperSource 一次
@@ -510,6 +530,7 @@ fun AbyssRoot(
                 staticEnabled = settings.bgEnabled,
                 inAppEnabled = wallpaperController.enabled,
                 dynamicEnabled = backgroundSpec.enabled,
+                systemBridgeActive = systemBridgeActive,
             )
         } else {
             settings.wallpaperSourceChoice.toKind()
@@ -521,12 +542,17 @@ fun AbyssRoot(
         // 同口径（BackgroundPolicy 裁决，闸门静帧不降源）。
         dynamicHasActiveAsset = resolvedBackground.active,
         env = backgroundEnv,
+        // N-WP-008 M0：T0 候选进入终裁（默认 false 时三源裁决逐字不变）。
+        systemBridgeActive = systemBridgeActive,
     )
     val sourceResolution = remember(sourceInputs) {
         WallpaperSourceResolver.resolve(sourceInputs)
     }
     // 渲染层开关只认 renderedSource（闸门静帧不降源；让位不画本层）。
     val wallpaperRendered = sourceResolution.renderedSource == WallpaperSourceKind.IN_APP_LIVE
+    // N-WP-008 M0 · T0 透传生效 = resolver 终裁输出 SYSTEM_TRANSPARENCY
+    //（显式选桥但自检失败 → TRANSPARENCY_UNAVAILABLE，透传不挂）。
+    val transparencyLive = sourceResolution.renderedSource == WallpaperSourceKind.SYSTEM_TRANSPARENCY
 
     // ── N-WP-007（FR-014 · P4）：帧心跳 —— 最近 1s 渲染帧数（内存计数，
     // 零网络零落盘）；t 真实累加才跳（省电冻结静帧不冒充播放）。
@@ -548,10 +574,10 @@ fun AbyssRoot(
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (resolvedBackground.active || wallpaperRendered) it.copy(enabled = false) else it
+            if (resolvedBackground.active || wallpaperRendered || transparencyLive) it.copy(enabled = false) else it
         }
-    // 背景平面激活 = 静态壁纸 / 应用内壁纸 / 动态背景任一生效。
-    val backdropActive = appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active
+    // 背景平面激活 = 静态壁纸 / 应用内壁纸 / 动态背景 / 系统透传任一生效。
+    val backdropActive = appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
     val gyroSource = remember { GyroInteractionSource(appContext) }
     val gyroEnabled = resolvedBackground.active &&
         backgroundSpec.interaction.enabled &&
@@ -665,6 +691,8 @@ fun AbyssRoot(
         //（设置页状态诊断卡消费同一结论）。
         LocalWallpaperResolution provides sourceResolution,
         LocalWallpaperFrameHeartbeat provides wallpaperFrameHeartbeat,
+        // N-WP-008 M0 · T1 语义快照（设置页色点 / 状态行消费；桥关 = null）。
+        LocalWallpaperThemeSnapshot provides wallpaperBridge.theme,
         // N-BG-002 §3.2：背景派生玻璃档 / 采样策略 / 播放模式（单点 provide）。
         LocalBackgroundGlassProfile provides glassProfileEnum,
         LocalBackgroundGlassAdjustment provides glassAdjustment,
@@ -687,10 +715,41 @@ fun AbyssRoot(
             shapes = MaterialTheme.shapes,
             motionScheme = MaterialTheme.motionScheme,
         ) {
+        // N-WP-008 M0 §5.1 改动点 3：T0 透传生效时根 Box 不绘制不透明底色
+        //（窗口透明 + FLAG_SHOW_WALLPAPER，系统壁纸层直接透进来），
+        // 只保留 scrim（对比度门禁保障，系数沿用 inAppWallpaperScrim()
+        // 同款口径 —— T1 语义色 HINT 优先，wallpaperScrimOf 驱动）。
+        val t0Scrim = wallpaperScrimOf(
+            snapshot = wallpaperBridge.theme,
+            darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+        )
+        // N-WP-008 M0 §5.1 改动点 2：窗口侧透传同步（Activity 级 flag，
+        // 与 MainActivity secureScreen 的 SideEffect 同款即时同步模式；
+        // 透明 → WMS 合成系统壁纸窗口，含动态壁纸实时帧）。
+        val activityWindow = (LocalContext.current as? android.app.Activity)?.window
+        val fallbackBackgroundColor = androidx.core.content.ContextCompat.getColor(
+            LocalContext.current,
+            com.abyss.tools.R.color.abyss_background,
+        )
+        // 幂等同步（SideEffect 每次重组后执行 —— add/clear 幂等，频次无关；
+        // 与 MainActivity secureScreen 同款模式）。
+        androidx.compose.runtime.SideEffect {
+            activityWindow?.let {
+                WallpaperWindowController.apply(it, transparencyLive, fallbackBackgroundColor)
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                // T0 生效：零底色 + 黑纱 scrim（壁纸直射，对比度保障）；
+                // 否则：现状近黑底色逐字不变。
+                .let { m ->
+                    if (transparencyLive) {
+                        m.background(Color(0xFF000000).copy(alpha = t0Scrim))
+                    } else {
+                        m.background(MaterialTheme.colorScheme.background)
+                    }
+                }
                 // N-BG-005 §5 TOUCH：空白区拖动驱动背景视差（子内容消费的
                 // 事件不扰动；只作用于可见播放面，不触发玻璃重录）。
                 .touchParallax(enabled = interactionEnabled) { delta ->
@@ -706,7 +765,10 @@ fun AbyssRoot(
             // 按 ≤4 次/秒低频快照独立供给（重录仅由 SamplePolicy 驱动）。
             AnimatedBackgroundLayer(
                 repo = backgroundRepo,
-                asset = effectiveAsset,
+                // N-WP-008 M0：T0 透传接管渲染平面时本层让位（asset 置 null
+                // —— 不与闸门静帧不降源冲突：透传是更高优先级源的接管，
+                // 而非闸门拒绝；偏好不动，回滚零成本，§4.3 让位语义同构）。
+                asset = if (transparencyLive) null else effectiveAsset,
                 playback = resolvedBackground.playback,
                 quality = resolvedBackground.quality,
                 state = playbackState,

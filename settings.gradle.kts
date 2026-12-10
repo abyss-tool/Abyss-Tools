@@ -57,6 +57,7 @@ include(":vendor:backdrop")
 include(":core:common")
 include(":core:designsystem")
 include(":core:appearance") // ARC-013：外观背景层（自定义背景 + 静态预模糊，纯 JVM 内核 + Android 薄实现）
+include(":core:wallpaper-bridge") // N-WP-008 M0：系统壁纸层映射（T0 透传 + T1 语义色；T2 待探针 + ADR-019，M1）
 include(":core:update")
 include(":core:plugin")
 include(":core:shell")

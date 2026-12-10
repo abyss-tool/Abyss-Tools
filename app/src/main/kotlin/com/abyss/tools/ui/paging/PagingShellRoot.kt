@@ -361,12 +361,28 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
 
     // N-WP-002 / N-BG-010：壁纸源统一裁决单点（旧壳同源镜像）
     val wallpaperController = controller.wallpaperController
+
+    // N-WP-008 M0 · 系统壁纸桥（旧壳同源镜像）：bridge 决策树产出 T0
+    // 候选 + T1 语义快照；进入 resolver 终裁（AUTO 次位于动态媒体）。
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    val wallpaperBridge = com.abyss.tools.core.wallpaperbridge.rememberWallpaperBridgeState(
+        context = appContext,
+        bridgeEnabled = settings.bridgeEnabled,
+        monoTheme = settings.monoTheme,
+        userSelectedInApp = settings.wallpaperSourceChoice != WallpaperSourceChoice.AUTO &&
+            settings.wallpaperSourceChoice != WallpaperSourceChoice.SYSTEM_BRIDGE,
+        inAppWallpaperEnabled = wallpaperController.enabled,
+    )
+    val systemBridgeActive =
+        wallpaperBridge.source == com.abyss.tools.core.wallpaperbridge.WallpaperSource.SYSTEM_TRANSPARENCY
+
     val sourceInputs = WallpaperSourceInputs(
         requested = if (settings.wallpaperSourceChoice == WallpaperSourceChoice.AUTO) {
             WallpaperSourceResolver.requestedOf(
                 staticEnabled = settings.bgEnabled,
                 inAppEnabled = wallpaperController.enabled,
                 dynamicEnabled = backgroundSpec.enabled,
+                systemBridgeActive = systemBridgeActive,
             )
         } else {
             settings.wallpaperSourceChoice.toKind()
@@ -376,18 +392,21 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
         dynamicEnabled = backgroundSpec.enabled,
         dynamicHasActiveAsset = resolvedBackground.active,
         env = backgroundEnv,
+        // N-WP-008 M0：T0 候选进入终裁（旧壳同款）。
+        systemBridgeActive = systemBridgeActive,
     )
     val sourceResolution = remember(sourceInputs) {
         WallpaperSourceResolver.resolve(sourceInputs)
     }
     val wallpaperRendered = sourceResolution.renderedSource == WallpaperSourceKind.IN_APP_LIVE
+    val transparencyLive = sourceResolution.renderedSource == WallpaperSourceKind.SYSTEM_TRANSPARENCY
 
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (resolvedBackground.active || wallpaperRendered) it.copy(enabled = false) else it
+            if (resolvedBackground.active || wallpaperRendered || transparencyLive) it.copy(enabled = false) else it
         }
-    val backdropActive = appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active
+    val backdropActive = appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
 
     // 发布（D3 单点采样描述）：tab 侧只读 BackdropBridge；动态链激活态另发
     // controller（WallpaperScreen 让位语义消费）—— SideEffect 保证组合成功
@@ -409,13 +428,47 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
         shapes = MaterialTheme.shapes,
         motionScheme = MaterialTheme.motionScheme,
     ) {
-        CompositionLocalProvider(LocalAppearanceSettings provides appearanceSnapshot) {
-        Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(
+            LocalAppearanceSettings provides appearanceSnapshot,
+            // N-WP-008 M0 · T1 语义快照（旧壳同款注入，设置页消费）。
+            com.abyss.tools.core.wallpaperbridge.LocalWallpaperThemeSnapshot provides wallpaperBridge.theme,
+        ) {
+        // N-WP-008 M0 §5.1 改动点 2/3：窗口侧透传同步 + 根 Box 零底色
+        //（旧壳同款：SideEffect 幂等 add/clear flag + 背景透明/恢复）。
+        val t0Scrim = com.abyss.tools.core.wallpaperbridge.wallpaperScrimOf(
+            snapshot = wallpaperBridge.theme,
+            darkTheme = darkTheme,
+        )
+        val activityWindow = (appContext as? android.app.Activity)?.window
+        val fallbackBackgroundColor = androidx.core.content.ContextCompat.getColor(
+            appContext,
+            com.abyss.tools.R.color.abyss_background,
+        )
+        // 幂等同步（SideEffect 每次重组后执行 —— add/clear 幂等，旧壳同款）。
+        androidx.compose.runtime.SideEffect {
+            activityWindow?.let {
+                com.abyss.tools.core.wallpaperbridge.WallpaperWindowController.apply(
+                    it, transparencyLive, fallbackBackgroundColor,
+                )
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .let { m ->
+                    if (transparencyLive) {
+                        m.background(androidx.compose.ui.graphics.Color(0xFF000000).copy(alpha = t0Scrim))
+                    } else {
+                        m.background(MaterialTheme.colorScheme.background)
+                    }
+                },
+        ) {
             // 可见播放面（动态背景，双平面之一：采样面语义在过渡壳收敛到
             // 静态 tint —— 无实时玻璃重录，帧更新零干扰）
             AnimatedBackgroundLayer(
                 repo = backgroundRepo,
-                asset = effectiveAsset,
+                // N-WP-008 M0：T0 接管时本层让位（旧壳同款，asset 置 null）。
+                asset = if (transparencyLive) null else effectiveAsset,
                 playback = resolvedBackground.playback,
                 quality = resolvedBackground.quality,
                 state = playbackState,

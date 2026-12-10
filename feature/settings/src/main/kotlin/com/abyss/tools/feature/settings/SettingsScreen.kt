@@ -86,6 +86,7 @@ import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.common.wallpaper.WallpaperTransform
 import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
+import com.abyss.tools.core.wallpaperbridge.LocalWallpaperThemeSnapshot
 import com.abyss.tools.core.common.background.WallpaperReasonCode
 import com.abyss.tools.core.common.background.WallpaperFixAction
 import com.abyss.tools.core.common.background.WallpaperSourceKind
@@ -548,6 +549,20 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString(KEY_WALLPAPER_SOURCE_CHOICE, value.storage).apply()
         }
 
+    private var _bridgeEnabled by mutableStateOf(prefs.getBoolean(KEY_WALLPAPER_BRIDGE_ENABLED, false))
+
+    /**
+     * N-WP-008 M0（§6.4）· 系统壁纸桥总开关（bridge_enabled，默认 false
+     * —— 存量用户零打扰，AC-6 回滚零成本）。开 = T0 透传候选 + T1 语义
+     * 色常驻（AUTO 下次位于动态媒体，显式选「系统桥」时最高）。
+     */
+    var bridgeEnabled: Boolean
+        get() = _bridgeEnabled
+        set(value) {
+            _bridgeEnabled = value
+            prefs.edit().putBoolean(KEY_WALLPAPER_BRIDGE_ENABLED, value).apply()
+        }
+
     private var _bgFit by mutableStateOf(
         WallpaperFit.fromStorage(prefs.getString(KEY_BG_FIT, null)),
     )
@@ -982,6 +997,9 @@ class SettingsRepository(context: Context) {
 
         // N-BG-010（FR-010 · P4）：壁纸源总控卡选择（AUTO = 推导模式默认）。
         const val KEY_WALLPAPER_SOURCE_CHOICE = "wallpaper_source_choice"
+
+        // N-WP-008 M0（§6.4）：系统壁纸桥总开关（默认 false）。
+        const val KEY_WALLPAPER_BRIDGE_ENABLED = "bridge_enabled"
     }
 }
 
@@ -1308,6 +1326,16 @@ private fun AppearanceSectionPage(
                         onOpenWallpaperDetail = {
                             onOpenAppearanceDetail?.invoke(AppearanceDetailPages.WALLPAPER)
                         },
+                        onFeedback = { message ->
+                            scope.launch { snackbarHostState.showSnackbar(message) }
+                        },
+                    )
+                }
+                // N-WP-008 M0：系统壁纸桥卡 —— T0 透传开关 + T1 语义色
+                // 状态行（honestLabel 如实标注，§5.5）。
+                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+                    WallpaperBridgeCard(
+                        settings = settings,
                         onFeedback = { message ->
                             scope.launch { snackbarHostState.showSnackbar(message) }
                         },
@@ -1668,6 +1696,8 @@ private fun WallpaperSourceCard(
                 WallpaperSourceChoice.STATIC_IMAGE to "静态图",
                 WallpaperSourceChoice.IN_APP_LIVE to "应用内动态",
                 WallpaperSourceChoice.DYNAMIC_MEDIA to "动态背景",
+                // N-WP-008 M0：T0 系统壁纸透传（显式选桥时透传最高）。
+                WallpaperSourceChoice.SYSTEM_BRIDGE to "系统桥",
             ).forEach { (value, label) ->
                 val selected = choice == value
                 Text(
@@ -1781,6 +1811,113 @@ private fun WallpaperSourceCard(
     }
 }
 
+/**
+ * N-WP-008 M0 · 系统壁纸桥卡（T0 透传 + T1 语义色）。
+ *
+ *  - 开关行：`bridge_enabled`（默认关 —— 存量零打扰；开 = 透传候选 +
+ *    语义色常驻监听，关闭即注销监听并清快照，AC-4 / AC-6）；
+ *  - 状态行：消费 [LocalWallpaperResolution]（resolver 终裁结论 ——
+ *    「本机型不支持透传」「透传壁纸中」等如实回显，§5.5 文案表）；
+ *  - T1 色点：[LocalWallpaperThemeSnapshot] 主色 / 次色 / 三色
+ *    （零权限语义色，API 26 无色通道时如实缺席）；
+ *  - 诚实口径：透传不冒充实时折射 —— 玻璃采样属 T2（M1，待探针 +
+ *    ADR-019），本卡不承诺。
+ */
+@Composable
+private fun WallpaperBridgeCard(
+    settings: SettingsRepository,
+    onFeedback: (String) -> Unit,
+) {
+    val resolution = LocalWallpaperResolution.current
+    val theme = LocalWallpaperThemeSnapshot.current
+    val bridgeOn = settings.bridgeEnabled
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "系统壁纸桥（透传）",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "桌面壁纸直接透入应用背景，动态壁纸照常动",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = bridgeOn,
+                onCheckedChange = { on ->
+                    settings.bridgeEnabled = on
+                    onFeedback(
+                        if (on) "已开启：自检通过后桌面壁纸将透入背景"
+                        else "已关闭：回退到既有背景链（偏好保留）",
+                    )
+                },
+            )
+        }
+
+        if (bridgeOn) {
+            // 状态行：resolver 终裁结论（同源状态卡，S3/S5 纪律）。
+            val status = when {
+                resolution == null -> "裁决未接线"
+                resolution.renderedSource == WallpaperSourceKind.SYSTEM_TRANSPARENCY ->
+                    "透传壁纸中（含动态壁纸）"
+                resolution.requested == WallpaperSourceKind.SYSTEM_TRANSPARENCY ->
+                    "本机型不支持透传，已按壁纸配色显示"
+                else -> "透传候选待命中（动态背景优先时让位）"
+            }
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // T1 语义色点（零权限 WallpaperColors；26 无通道时如实缺席）。
+            if (theme != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (theme.isLive) "动态壁纸 · 语义色" else "语义色",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    listOfNotNull(
+                        theme.primaryColor,
+                        theme.secondaryColor,
+                        theme.tertiaryColor,
+                    ).forEach { argb ->
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(MaterialTheme.shapes.small)
+                                .background(
+                                    androidx.compose.ui.graphics.Color(argb)
+                                        .copy(alpha = 1f),
+                                ),
+                        )
+                    }
+                }
+            }
+            Text(
+                text = "仅本应用内显示；玻璃折射采样属位图镜像（待评审），不冒充实时折射",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 /** 总控卡切换动作（FR-010）：写选择 + 联动翻源开关（旧源参数保留不删）。 */
 private fun applySourceChoice(
     settings: SettingsRepository,
@@ -1797,6 +1934,9 @@ private fun applySourceChoice(
         if (next != WallpaperSourceChoice.DYNAMIC_MEDIA) {
             backgroundRepository?.update { it.copy(enabled = false) }
         }
+        // N-WP-008 M0：选「系统桥」联动开桥；选其他显式源联动关桥
+        //（旧源偏好保留不删，回滚 = 切回，零成本，同款总控卡语义）。
+        settings.bridgeEnabled = next == WallpaperSourceChoice.SYSTEM_BRIDGE
     }
     when (next) {
         WallpaperSourceChoice.AUTO -> onFeedback("已切回自动推导（按开关裁决）")
@@ -1822,6 +1962,9 @@ private fun applySourceChoice(
                 }
             }
         }
+        // N-WP-008 M0：透传候选挂起（结构自检 + 壁纸在位后即透；
+        // OEM 自检失败自动落 T1+下家，状态行如实回显）。
+        WallpaperSourceChoice.SYSTEM_BRIDGE -> onFeedback("系统桥已启用：桌面壁纸将透入应用背景")
     }
     settings.wallpaperSourceChoice = next
 }
@@ -1833,6 +1976,7 @@ private fun sourceChoiceLabel(choice: WallpaperSourceChoice): String = when (cho
     WallpaperSourceChoice.STATIC_IMAGE -> "静态图"
     WallpaperSourceChoice.IN_APP_LIVE -> "应用内动态"
     WallpaperSourceChoice.DYNAMIC_MEDIA -> "动态背景"
+    WallpaperSourceChoice.SYSTEM_BRIDGE -> "系统桥"
 }
 
 /** renderedSource → 状态行标签（S5：如实说「实际在放谁」）。 */
@@ -1841,6 +1985,8 @@ private fun renderedSourceLabel(kind: WallpaperSourceKind): String = when (kind)
     WallpaperSourceKind.STATIC_IMAGE -> "静态图（无动画）"
     WallpaperSourceKind.IN_APP_LIVE -> "应用内动态光斑"
     WallpaperSourceKind.DYNAMIC_MEDIA -> "动态媒体"
+    // N-WP-008 M0：T0 透传（WMS 合成，App 零帧）。
+    WallpaperSourceKind.SYSTEM_TRANSPARENCY -> "系统壁纸（透传）"
 }
 
 /**
