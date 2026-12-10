@@ -25,7 +25,7 @@
 v0.12 批次已落地（主仓实测）：
 
 - `app/src/main/kotlin/com/abyss/tools/privilege/AbyssAccessibilityService.kt`：已移除 `tap()` / `dispatchGesture`；`app/src/main/res/xml/accessibility_service_config.xml` 移除 `canPerformGestures`，保持 `isAccessibilityTool="false"` 如实声明；服务收窄为前台包名只读快照（`typeWindowStateChanged` + `flagDefault`，不申请 `canRetrieveWindowContent`），可被用户随时关闭；
-- `app/.../privilege/UsageStatsForegroundSensor.kt`（新增）：使用情况访问权限探测 + 近窗前台包名 + 3s 轻量守护线程；未授权优雅停摆（不回退无障碍）；
+- `app/.../privilege/UsageStatsForegroundSensor.kt`（新增后随 N-ICON-002 转拉取式）：近窗前台包名只读接口（`latestForeground`，遥测消费），未授权无数据 → null（不猜）；
 - `core/common/.../ToolCatalog.kt`：`ToolMode` 新增 `deprecated` 字段（默认 false，向后兼容既有 28 条 `ToolDef` 构造）；`ID_TASK_BLUEPRINT` 自动确认与 `ID_AUTOMATION` 代点均标记已降级（`ID_AUTOMATION` 整页 required 降为 SH 单门槛），文案统一「已降级：请改用系统控制中心的权限策略模板」；
 - `ToolModesCard` 渲染「已降级」徽章（非 ✓/✗）；`anyModeUsable` 裁决排除 deprecated 模式（导航与横幅同口径，避免「可点进去全是停用」）；
 - `tools/verified_action_guard.py` V4 红线：新代码出现 `dispatchGesture` / `performAction` / `isAccessibilityTool=true` 即 CI 失败（自测 20 例，接入 local_gate [9/14]）；
@@ -37,7 +37,7 @@ v0.12 批次已落地（主仓实测）：
 | 编号 | 需求描述（原子、可验证） |
 |---|---|
 | FR-001 | `ToolCatalog` 中「代点 / 自动确认」模式改为 `DEPRECATED` 展示 + 一键跳转 `N-POL-001` 策略模板，不再作为可用执行路径。 |
-| FR-002 | 前台包名感知迁移到 `UsageStatsManager`（需用户授予使用情况访问权限，未授权时 `IconAutoSwitch` 优雅停摆并给出人话引导）。 |
+| FR-002 | 前台包名感知迁移到 `UsageStatsManager`（需用户授予使用情况访问权限，未授权时无数据即 null，不推断不猜）。**N-ICON-002（2026-12-10）后续**：场景化自动切换整体下线，传感器转拉取式仅存遥测职责。 |
 | FR-003 | `AbyssAccessibilityService` 保留但收窄：移除 `tap()` 与 `canPerformGestures`，配置改为 `flagDefault` + 仅 `typeWindowStateChanged`；服务可被用户随时关闭。 |
 | FR-004 | 蓝图引擎中依赖代点的步骤类型标记为 `unsupported`，执行到该步返回 `EffectState.Blocked` 并提示替代方案，禁止静默跳过。 |
 | FR-005 | `verified_action_guard.py` 增加静态红线：新代码出现 `dispatchGesture` / `performAction` / `isAccessibilityTool=true` 即 CI 失败。 |
@@ -49,7 +49,7 @@ v0.12 批次已落地（主仓实测）：
 ## 4. 契约与接口
 
 - 无新增远端契约；`ToolAccess.modes` 新增 `deprecated: Boolean` 字段（默认 false，纯 JVM 数据类，向后兼容既有 28 条 `ToolDef` 构造）；
-- 前台感知出口：`UsageStatsForegroundSensor`（权限探测 + 近窗包名 + 3s 轻量守护线程），`IconAutoSwitch` 及未来消费方统一从该出口取值，不再读无障碍执行能力；
+- 前台感知出口：`UsageStatsForegroundSensor`（近窗包名只读，遥测消费），未来消费方统一从该出口取值，不再读无障碍执行能力（原 `IconAutoSwitch` 消费方随 N-ICON-002 场景化下线删除）；
 - `verified_action_guard.py` V4 红线纳入 local_gate [9/14] 与 CI（src/main Kotlin + `res/xml` 双扫描）。
 
 ## 5. 失败语义与边界
@@ -74,7 +74,7 @@ v0.12 批次已落地（主仓实测）：
 
 **依赖**
 
-- `N-ICON-001` 已落地，迁移不改其纯判定 `IconDisguisePolicy`；
+- `N-ICON-001` 已落地，迁移不改其纯判定 `IconDisguisePolicy`（后随 N-ICON-002 场景化下线整体删除，判定件历史行为见 N-ICON-001 变更记录 1.2）；
 - `N-POL-001`（替代路径，成对交付）。
 
 **风险**
