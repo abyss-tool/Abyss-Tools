@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -57,6 +58,10 @@ import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssSharedBoundsKeys
+import com.abyss.tools.core.designsystem.component.LocalNavAnimatedVisibilityScope
+import com.abyss.tools.core.designsystem.component.LocalSharedTransitionScope
+import com.abyss.tools.core.designsystem.component.abyssSharedBounds
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
@@ -218,6 +223,19 @@ internal fun Screen.stateKey(): String = when (this) {
     is Screen.PluginDetail -> "plugin:$pluginId"
     is Screen.Tool -> if (ungated) "tool!:$toolId" else "tool:$toolId"
     is Screen.AppManagerDetail -> "appmgr:${app.packageName}"
+}
+
+/**
+ * 容器变换匹配键（过渡动画优化，见 designsystem SharedTransition.kt）：
+ * 卡片 → 详情共享 bounds 的目标端键，与来源卡（GatedToolCard /
+ * PluginCard）单一事实源 [AbyssSharedBoundsKeys] 对齐。null = 该屏
+ * 不参与容器变换，走既有滑动淡切转场（门禁说明页 ungated 进门不改键 ——
+ * 同一工具详情始终对应同一张来源卡）。
+ */
+private fun Screen.sharedBoundsKey(): String? = when (this) {
+    is Screen.Tool -> AbyssSharedBoundsKeys.tool(toolId)
+    is Screen.PluginDetail -> AbyssSharedBoundsKeys.plugin(pluginId)
+    else -> null
 }
 
 /**
@@ -1363,77 +1381,110 @@ fun AbyssRoot(
                 // 共用 —— AnimatedContent / 返回栈 / SaveableStateHolder 语义
                 // 零改动；内部组合统一走 composeScreen（预览层同源）。
                 val screenHost: @Composable () -> Unit = {
-                    AnimatedContent(
-                        targetState = backStack.current,
-                        transitionSpec = {
-                            if (reducedMotion) {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            } else {
-                                when (backStack.lastAction) {
-                                    // N-UI-003 R04：位移植收敛 it/4、it/6 → it/8、it/12
-                                    // （小幅让位，不做大幅滑屏）+ fast 淡入；方向语义不变。
-                                    NavAction.PUSH ->
-                                        (slideInHorizontally(screenSlideSpec) { it / 8 } + fadeIn(screenFadeFastSpec)) togetherWith
-                                            (slideOutHorizontally(screenSlideSpec) { -it / 12 } + fadeOut(screenFadeFastSpec))
-                                    NavAction.POP ->
-                                        (slideInHorizontally(screenSlideSpec) { -it / 12 } + fadeIn(screenFadeFastSpec)) togetherWith
-                                            (slideOutHorizontally(screenSlideSpec) { it / 8 } + fadeOut(screenFadeFastSpec))
-                                    // N-UI-003 R04：点按切 tab 小幅快速过渡 —— scale
-                                    // 0.985→1 + translationY 6dp→0 + fade（fast 档，
-                                    // 100~180ms 量级；液滴仍走 AbyssLiquidMotion spring）。
-                                    NavAction.TAB ->
-                                        (fadeIn(screenFadeSpec) +
-                                            scaleIn(initialScale = 0.985f, animationSpec = tabScaleSpec) +
-                                            slideInVertically(tabSlideSpec) { tabDipPx }) togetherWith
-                                            (fadeOut(screenFadeFastSpec) +
-                                                scaleOut(targetScale = 0.985f, animationSpec = tabScaleSpec) +
-                                                slideOutVertically(tabSlideSpec) { -tabDipPx })
+                    // 过渡动画优化（容器变换）：屏幕壳唯一的共享过渡作用域，
+                    // 且仅包裹内容槽（液态玻璃底栏在作用域外，零 lookahead 开销）。
+                    // 来源卡（GatedToolCard / PluginCard）与目标详情页经两个
+                    // CompositionLocal 相遇；未接线 / 无匹配来源 / 无障碍 /
+                    // Mono 档优雅降级为既有滑动淡切（见 SharedTransition.kt）。
+                    SharedTransitionScope { sharedScopeModifier ->
+                        CompositionLocalProvider(
+                            LocalSharedTransitionScope provides this,
+                        ) {
+                            AnimatedContent(
+                                // 共享过渡作用域根修饰符（库要求挂最顶层子节点：
+                                // 取根坐标 + 建 overlay —— 共享 bounds 的渲染层；
+                                // 单子节点无 zIndex 顾虑，AnimatedContent 即根）。
+                                modifier = sharedScopeModifier,
+                                targetState = backStack.current,
+                                transitionSpec = {
+                                    if (reducedMotion) {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    } else {
+                                        when (backStack.lastAction) {
+                                            // N-UI-003 R04：位移植收敛 it/4、it/6 → it/8、it/12
+                                            // （小幅让位，不做大幅滑屏）+ fast 淡入；方向语义不变。
+                                            NavAction.PUSH ->
+                                                (slideInHorizontally(screenSlideSpec) { it / 8 } + fadeIn(screenFadeFastSpec)) togetherWith
+                                                    (slideOutHorizontally(screenSlideSpec) { -it / 12 } + fadeOut(screenFadeFastSpec))
+                                            NavAction.POP ->
+                                                (slideInHorizontally(screenSlideSpec) { -it / 12 } + fadeIn(screenFadeFastSpec)) togetherWith
+                                                    (slideOutHorizontally(screenSlideSpec) { it / 8 } + fadeOut(screenFadeFastSpec))
+                                            // N-UI-003 R04：点按切 tab 小幅快速过渡 —— scale
+                                            // 0.985→1 + translationY 6dp→0 + fade（fast 档，
+                                            // 100~180ms 量级；液滴仍走 AbyssLiquidMotion spring）。
+                                            NavAction.TAB ->
+                                                (fadeIn(screenFadeSpec) +
+                                                    scaleIn(initialScale = 0.985f, animationSpec = tabScaleSpec) +
+                                                    slideInVertically(tabSlideSpec) { tabDipPx }) togetherWith
+                                                    (fadeOut(screenFadeFastSpec) +
+                                                        scaleOut(targetScale = 0.985f, animationSpec = tabScaleSpec) +
+                                                        slideOutVertically(tabSlideSpec) { -tabDipPx })
+                                        }
+                                    }
+                                },
+                                label = "abyss-screen",
+                            ) { screen ->
+                                // N-WP-003 变更记录 0.3 · 页面透明化后的转场防叠影：
+                                // 各页根布局不再自涂不透明底色（背景平面 —— 静态壁纸 /
+                                // 应用内壁纸 / 动态背景 —— 从页面下透出），静止态页面
+                                // 透明；转场进行中铺一层底色，避免双页内容短暂叠影
+                                // （转场即整页滑入/淡切，语义仍是「换页」而非「透页」。
+                                // 容器变换命中时该 overlay 随 bounds 一起进 overlay 层，
+                                // 叠影防护语义不变）。
+                                //
+                                // N-WP-006 · 防叠影底色背景感知化：背景平面激活
+                                // （backdropActive）时底色降为 0.55 半透明并按
+                                // screenFadeSpec 渐入渐出；无背景平面时保持 1.0 原语义。
+                                // 静止态 alpha=0 不挂 background 层，零常态 overdraw。
+                                // 无障碍直切（reducedMotion）isRunning 瞬时翻转，alpha
+                                // 恒 0 —— 不引入新闪屏。N-UI-003 R04 只叠加 scale/位移，
+                                // 本 overlay 判定逻辑零改动（§13 边界）。
+                                val transitionRunning = this.transition.isRunning
+                                // 复用 screenFadeSpec（defaultEffectsSpec，M3E 动效
+                                // 归口 —— 自写 tween 属 ui-token-lint T3a 红线）
+                                val transitionOverlayAlpha by animateFloatAsState(
+                                    targetValue = when {
+                                        !transitionRunning -> 0f
+                                        backdropActive -> 0.55f
+                                        else -> 1f
+                                    },
+                                    animationSpec = screenFadeSpec,
+                                    label = "screen-transition-overlay",
+                                )
+                                // 容器变换目标端（过渡动画优化）：详情页容器与来源卡
+                                // 同 key —— push/pop 期间 bounds 空间连续；key = null
+                                // 的屏不参与，无匹配来源时 sharedBounds 自动零效果，
+                                // 均退回既有滑动淡切，零特殊分支。
+                                val sharedBoundsKey = screen.sharedBoundsKey()
+                                CompositionLocalProvider(
+                                    LocalNavAnimatedVisibilityScope provides this,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .then(
+                                                if (sharedBoundsKey != null) {
+                                                    Modifier.abyssSharedBounds(sharedBoundsKey)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .then(
+                                                if (transitionOverlayAlpha > 0.005f) {
+                                                    Modifier.background(
+                                                        MaterialTheme.colorScheme.background.copy(
+                                                            alpha = transitionOverlayAlpha,
+                                                        )
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                },
+                                            ),
+                                    ) {
+                                        composeScreen(screen)
+                                    }
                                 }
                             }
-                        },
-                        label = "abyss-screen",
-                    ) { screen ->
-                        // N-WP-003 变更记录 0.3 · 页面透明化后的转场防叠影：
-                        // 各页根布局不再自涂不透明底色（背景平面 —— 静态壁纸 /
-                        // 应用内壁纸 / 动态背景 —— 从页面下透出），静止态页面
-                        // 透明；转场进行中铺一层底色，避免双页内容短暂叠影
-                        // （转场即整页滑入/淡切，语义仍是「换页」而非「透页」）。
-                        //
-                        // N-WP-006 · 防叠影底色背景感知化：背景平面激活
-                        // （backdropActive）时底色降为 0.55 半透明并按
-                        // screenFadeSpec 渐入渐出；无背景平面时保持 1.0 原语义。
-                        // 静止态 alpha=0 不挂 background 层，零常态 overdraw。
-                        // 无障碍直切（reducedMotion）isRunning 瞬时翻转，alpha
-                        // 恒 0 —— 不引入新闪屏。N-UI-003 R04 只叠加 scale/位移，
-                        // 本 overlay 判定逻辑零改动（§13 边界）。
-                        val transitionRunning = this.transition.isRunning
-                        // 复用 screenFadeSpec（defaultEffectsSpec，M3E 动效
-                        // 归口 —— 自写 tween 属 ui-token-lint T3a 红线）
-                        val transitionOverlayAlpha by animateFloatAsState(
-                            targetValue = when {
-                                !transitionRunning -> 0f
-                                backdropActive -> 0.55f
-                                else -> 1f
-                            },
-                            animationSpec = screenFadeSpec,
-                            label = "screen-transition-overlay",
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .then(
-                                    if (transitionOverlayAlpha > 0.005f) {
-                                        Modifier.background(
-                                            MaterialTheme.colorScheme.background.copy(
-                                                alpha = transitionOverlayAlpha,
-                                            )
-                                        )
-                                    } else {
-                                        Modifier
-                                    },
-                                ),
-                        ) {
-                            composeScreen(screen)
                         }
                     }
                 }

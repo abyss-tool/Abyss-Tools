@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.component.pressScale
+import com.abyss.tools.core.designsystem.component.abyssSharedBounds
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -65,6 +66,7 @@ import com.abyss.tools.core.common.AbyssChannels
 import com.abyss.tools.core.common.MIRROR_AUTO
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
+import com.abyss.tools.core.designsystem.component.AbyssSharedBoundsKeys
 import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
@@ -558,6 +560,10 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // 容器变换来源端（过渡动画优化）：与插件详情页同 key —— push 时
+            // 卡片无缝展开成整页、pop 反向收回；未挂 scope / 无障碍 / Mono
+            // 档自动零效果（见 designsystem SharedTransition.kt）。
+            .abyssSharedBounds(AbyssSharedBoundsKeys.plugin(entry.id))
             .pressScale(interaction)
             .clip(MaterialTheme.shapes.large)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
