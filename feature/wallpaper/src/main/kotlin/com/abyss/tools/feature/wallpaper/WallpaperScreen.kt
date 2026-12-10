@@ -55,16 +55,11 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 /**
- * N-WP-002 · 应用内壁纸页（移动端壁纸 App 形态：预览即所得 → 一键应用）。
+ * N-WP-002 · 应用内壁纸页（工具页壳：页头 + 主体）。
  *
- * 与原「设为动态壁纸」系统链的根本差异：应用与生效完全在本应用内
- * 闭环 —— 点「设为壁纸」即写入本地偏好并翻转渲染层（无系统 Intent、
- * 无权限、无降级链，任何 ROM 上行为一致）。预览与应用内生效层共享
- * [drawWallpaperFrame] 单一绘制后端与 WallpaperScene 全部几何常量，
- * 预览看到的即主页得到的。
- *
- * 优先级语义（诚实展示）：动态背景（.mpkg）> 应用内壁纸 > 静态背景；
- * Mono 主题自动停用（ARC-012 D-8）。应用时按替换语义让位动态背景。
+ * N-WP-009 v2（2026-12-11）：主体拆出 [CustomWallpaperBody] —— 设置 →
+ * 外观 →「自定义壁纸」三级页与工具页共用同一主体（预览即所得 → 一键
+ * 应用）；本壳只保留功能页页头（返回键 + 标题 + 生效徽章）。
  *
  * @param wallpaper 应用内壁纸控制器（AbyssRoot 注入，Compose state 扇出）
  * @param staticBackgroundActive 静态外观背景是否生效（状态卡诚实展示）
@@ -81,6 +76,44 @@ fun WallpaperScreen(
     onBack: () -> Unit,
 ) {
     val mono = LocalMonoTheme.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+    ) {
+        WallpaperHeader(onBack = onBack, active = wallpaper.enabled && !mono)
+
+        // N-WP-009 v2：主体下沉共用件（weight 占满页头以下空间）。
+        CustomWallpaperBody(
+            wallpaper = wallpaper,
+            staticBackgroundActive = staticBackgroundActive,
+            dynamicBackgroundActive = dynamicBackgroundActive,
+            onYieldDynamicBackground = onYieldDynamicBackground,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/**
+ * N-WP-002 · 自定义壁纸主体（N-WP-009 v2：设置三级页与工具页共用）。
+ *
+ * 与原「设为动态壁纸」系统链的根本差异：应用与生效完全在本应用内
+ * 闭环 —— 点「设为壁纸」即写入本地偏好并翻转渲染层（无系统 Intent、
+ * 无权限、无降级链，任何 ROM 上行为一致）。预览与应用内生效层共享
+ * [drawWallpaperFrame] 单一绘制后端与 WallpaperScene 全部几何常量，
+ * 预览看到的即主页得到的。
+ *
+ * 优先级语义（诚实展示）：动态背景（.mpkg）> 应用内壁纸 > 静态背景；
+ * Mono 主题自动停用（ARC-012 D-8）。应用时按替换语义让位动态背景。
+ */
+@Composable
+fun CustomWallpaperBody(
+    wallpaper: InAppWallpaperController,
+    staticBackgroundActive: Boolean,
+    dynamicBackgroundActive: Boolean,
+    onYieldDynamicBackground: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val mono = LocalMonoTheme.current
     val themeId = wallpaper.themeId
     val speedFactor = wallpaper.speedFactor
     val theme = remember(themeId) { WallpaperThemes.byId(themeId) }
@@ -94,7 +127,7 @@ fun WallpaperScreen(
         // 让位由 AbyssRoot 接线执行，失败留诊断不静默）。
         if (dynamicBackgroundActive) onYieldDynamicBackground()
         wallpaper.enable()
-        feedbackMessage = "已设为应用内壁纸，返回主页即可看到"
+        feedbackMessage = "已设为自定义壁纸，返回主页即可看到"
         feedbackError = false
     }
 
@@ -105,17 +138,11 @@ fun WallpaperScreen(
     }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp),
     ) {
-        WallpaperHeader(onBack = onBack, active = wallpaper.enabled && !mono)
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp),
-        ) {
             Spacer(Modifier.size(12.dp))
 
             SectionHeader(title = "实时预览")
@@ -234,7 +261,6 @@ fun WallpaperScreen(
             HowItWorksCard()
 
             Spacer(Modifier.size(32.dp))
-        }
     }
 }
 

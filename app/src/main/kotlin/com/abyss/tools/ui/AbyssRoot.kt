@@ -967,12 +967,11 @@ fun AbyssRoot(
                                     registry.undoCenter.undo(eventId).humanMessage()
                                 },
                                 onBack = { backStack.pop() },
-                                // N-BG-001 §3.2（第 33 / 34 个模块）：动态背景族注入（feature 不反向依赖 app）。
+                                // N-BG-001 §3.2：动态背景仓储（系统壁纸桥一键启动消费；
+                                // N-WP-009 v2：壁纸与背景页/壁纸源总控卡下线后仅桥卡需要）。
                                 backgroundRepository = registry.backgroundRepository,
-                                mpkgExtractor = registry.mpkgExtractor,
-                                systemWallpaperGateway = registry.systemWallpaperGateway,
-                                // N-BG-009：扫描本机壁纸包入口（返回栈 push）。
-                                onOpenMpkgScan = { backStack.push(Screen.MpkgScan) },
+                                // N-UI-006：自定义壁纸状态注入（应用内壁纸控制器单点扇出）。
+                                wallpaper = wallpaperController,
                                 // N-UI-005：外观三级详情页入口（返回栈 push）。
                                 onOpenAppearanceDetail = { pageId ->
                                     backStack.push(Screen.AppearanceDetail(pageId))
@@ -985,12 +984,24 @@ fun AbyssRoot(
                                 settings = registry.settings,
                                 launcherIcons = registry.launcherIconGateway,
                                 onBack = { backStack.pop() },
-                                // N-BG-001 §3.2：动态背景族注入（feature 不反向依赖 app）。
-                                backgroundRepository = registry.backgroundRepository,
-                                mpkgExtractor = registry.mpkgExtractor,
-                                systemWallpaperGateway = registry.systemWallpaperGateway,
-                                // N-BG-009：扫描本机壁纸包入口（返回栈 push）。
-                                onOpenMpkgScan = { backStack.push(Screen.MpkgScan) },
+                                // N-UI-006 · 自定义壁纸页注入（应用内壁纸控制器 +
+                                // 静态/动态背景状态 + 让位接线，与渲染层同源；
+                                // N-WP-009 v2：壁纸与背景页下线，本页承载自定义壁纸）。
+                                wallpaper = wallpaperController,
+                                staticBackgroundActive = settings.bgEnabled && settings.bgUri != null,
+                                dynamicBackgroundActive = resolvedBackground.active,
+                                onYieldDynamicBackground = {
+                                    // N-WP-002：替换语义 —— 应用时动态背景让位
+                                    //（失败留诊断不静默，不影响本地状态翻转）。
+                                    backgroundRepo.disable()
+                                        .onFailure { failure ->
+                                            com.abyss.tools.core.common.diagnostics.DiagnosticsLog.warn(
+                                                com.abyss.tools.core.common.diagnostics.DiagnosticsLog.Kind.GENERAL,
+                                                subject = "in-app-wallpaper",
+                                                message = "动态背景让位失败：${failure.javaClass.simpleName}",
+                                            )
+                                        }
+                                },
                             )
 
                             // N-BG-009：.mpkg 全机扫描与扫描件预览（手动 DI：

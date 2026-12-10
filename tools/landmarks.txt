@@ -108,12 +108,12 @@ feature/background/src/main/kotlin/com/abyss/tools/feature/background/SourceReso
 feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgImportRouter.kt :: object MpkgImportRouter :: 统一导入路由器（N-BG-008 D-4 / FR-008）
 feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgImportRouter.kt :: sealed interface ImportRoute :: 路由分派模型（N-BG-008 FR-008 / mutatesBackground）
 feature/background/src/main/kotlin/com/abyss/tools/feature/background/PkgmPackageDecoder.kt :: fun decodeHead( :: Stage-2 共用解码口径（N-BG-008 FR-011）
-# N-WP-009 回滚（2026-12-11 · 用户指令「删掉自定义壁纸、恢复系统壁纸桥按钮」）：
-# 壁纸分区重组整体回滚 —— 卡片 UI（DynamicBackgroundCard / BackgroundBlurCard）、
-# 壁纸源总控卡与系统壁纸桥一键启动卡全部恢复，自定义壁纸三级页下线；
+# N-WP-009 v2（2026-12-11 · 用户指令「删掉壁纸与背景、壁纸源整个模块」）：
+# `fun DynamicBackgroundCard(`（N-BG-001 FR-009 卡片 UI）、`场景包可提取媒体`
+#（N-BG-011 能力边界行）与 `private fun WallpaperSourceCard(`（N-BG-010 总控卡）
+# 三地标随设置页壁纸分区重组显式删除 —— 卡片 UI / 壁纸源总控卡下线，系统壁纸桥
+# 一键启动卡保留（下方 N-WP-008 段），页面由「自定义壁纸」三级页接续承载；
 # 裁决内核（WallpaperSourceResolver）与导入路由助手原样保留。
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/DynamicBackgroundCard.kt :: fun DynamicBackgroundCard( :: 动态背景设置卡（N-BG-001 FR-009，回滚恢复）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/DynamicBackgroundCard.kt :: 场景包可提取媒体 :: 能力边界声明（N-BG-011，回滚恢复）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/DynamicBackgroundCard.kt :: 请用导入入口 :: 浏览入口受理收敛（N-BG-008 FR-012 / R-23）
 
 # ── N-BG-009 · .mpkg 全机扫描与扫描件预览（2026-12-08）─────────────
@@ -192,7 +192,8 @@ core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceBackdr
 # N-WP-005 §2.4 定位自由度语义保留，自由度扩展见第七轮方案 FR-003。
 feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/DeviceScreenPreview.kt :: detectTransformGestures { _, pan, zoom, _ -> :: 设备镜像预览三合一手势（N-WP-007 FR-003，接替 N-WP-005 §2.4 拖拽地标）
 feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScene.kt :: fun buildSceneForDevice( :: 设备逻辑尺寸建场单一入口（N-WP-007 FR-001 三面同源）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun WallpaperSourceCard( :: 壁纸源总控卡四选一与状态诊断（N-BG-010 FR-010/FR-013，回滚恢复）
+# N-WP-009 v2：`private fun WallpaperSourceCard(`（N-BG-010 总控卡）随壁纸源模块
+# 下线显式删除 —— 壁纸源快捷入口收敛为系统壁纸桥一键启动卡（WALLPAPER_BRIDGE_V1）。
 core/common/src/main/kotlin/com/abyss/tools/core/common/wallpaper/WallpaperSourceChoice.kt :: enum class WallpaperSourceChoice( :: 总控卡选择枚举 fail-closed（N-BG-010 FR-010）
 feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/InAppWallpaper.kt :: fun liveOrNull( :: 控制器存活实例只读口（N-BG-010 FR-013 切换源联动）
 core/common/src/main/kotlin/com/abyss/tools/core/common/wallpaper/DeviceScreenSpec.kt :: data class DeviceScreenSpec( :: 设备屏幕单一坐标系（N-WP-007 §4.2）
@@ -265,5 +266,7 @@ app/src/main/kotlin/com/abyss/tools/ui/motion/PageTransition.kt :: fun attachNav
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: val pageTransition = rememberPageTransition( :: 壳层覆盖层装配与三路接线（N-ANIM-003 §3）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun MotionDetailPage( :: 换页动效六选一三级页（N-ANIM-003 FR-008）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun PageTransitionStyleCard( :: 样式选择卡（N-ANIM-003 FR-008，徽章同源）
-# N-WP-009 回滚：自定义壁纸三级页与应用内壁纸工具路由随分区重组回滚删除，
-# 恢复地标见上方 N-BG-001 / N-BG-010 / N-WP-009 段。
+# ── N-WP-009 v2（2026-12-11）：设置页壁纸分区重组与自定义壁纸直通 ────
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun CustomWallpaperPage( :: 自定义壁纸三级页（N-WP-009 v2 FR-001，设置壳承载页头）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun startWallpaperBridge( :: 系统壁纸桥一键启动源联动（N-WP-009 v2：桥卡保留为唯一壁纸源快捷开关）
+feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScreen.kt :: fun CustomWallpaperBody( :: 应用内壁纸主体（设置三级页与工具页共用，N-WP-009 v2 FR-003）
