@@ -80,7 +80,12 @@ import kotlinx.coroutines.launch
  *    阶段读，零重组纪律）；松手吸附 / 取消由液滴收敛曲线自然驱动，
  *    `endDrag → onSelect` 提交路由后播入页动画；
  *  - 位图生命周期 = 转场生命周期：入场动画结束即清空引用（一个转场
- *    至多两张全屏位图 + 玻璃窗两张 1/8 模糊副本，短命对象交 GC）。
+ *    至多两张全屏位图 + 玻璃窗两张 1/8 模糊副本，短命对象交 GC）；
+ *  - **draw 读字段一律快照态**（PageTransitionState 全字段纪律）：
+ *    覆盖层 Canvas 靠 draw 阶段读快照态逐帧重绘 —— 任何新引入的
+ *    运行态字段若忘了 `by mutableStateOf`，覆盖层首帧后即冻结，
+ *    活页又被 suppressContent 压住，表现为「整屏空白 / 闪屏、无动画」
+ *    （v0.12.14 缺陷根因，勿复发）。
  */
 
 /** 转场阶段（覆盖层与压页的语义状态机；任何翻转伴随一次快照态写入驱动重绘）。 */
@@ -98,7 +103,16 @@ internal enum class PagePhase {
     PLAY,
 }
 
-/** 覆盖层运行时状态（全部短命运行态，零 rememberSaveable、零序列化）。 */
+/**
+ * 覆盖层运行时状态（全部短命运行态，零 rememberSaveable、零序列化）。
+ *
+ * **绘制读字段一律快照态（v0.12.14 闪屏根因修复）**：覆盖层 Canvas
+ * 在 draw lambda 里读 phase / 位图 / 进度等字段 —— 普通字段写入不会
+ * 使 draw 失效，覆盖层首帧（空白）之后永不重绘；而 suppressContent
+ * 已压住活页 → 转场全程内容区空白透底（用户观感：闪屏 + 无动画）。
+ * 故所有 draw 读字段必须 `by mutableStateOf`，位图赋值 / 阶段翻转 /
+ * 拖动跟手才能逐帧驱动覆盖层重绘。
+ */
 internal class PageTransitionState {
     /** 装配期写入：MotionPolicy FULL 才激活（REDUCED 一切直切）。 */
     var enabled: Boolean by mutableStateOf(true)
@@ -134,40 +148,48 @@ internal class PageTransitionState {
     var captureDoneEpoch: Int by mutableIntStateOf(0)
         internal set
 
-    /** 当前阶段。 */
-    var phase: PagePhase = PagePhase.IDLE
+    /** 当前阶段（draw 读 —— 快照态，翻转即驱动覆盖层重绘）。 */
+    var phase: PagePhase by mutableStateOf(PagePhase.IDLE)
         internal set
 
-    /** 本次转场会话定格的样式 / 方向（会话内不变，避免中途跳变）。 */
-    var style: PageTransitionStyle = PageTransitionStyle.CLASSIC_SMOOTH
+    /** 本次转场会话定格的样式 / 方向（会话内不变，避免中途跳变；draw 读）。 */
+    var style: PageTransitionStyle by mutableStateOf(PageTransitionStyle.CLASSIC_SMOOTH)
         internal set
-    var forward: Boolean = true
-        internal set
-
-    /** OUT 阶段进度：拖动会话由连续索引实时驱动；点按保持 = 0f；拖动提交后 = 1f。 */
-    var outHoldF: Float = 0f
+    var forward: Boolean by mutableStateOf(true)
         internal set
 
-    /** 旧页 / 新页位图（玻璃窗附 1/8 预模糊副本；转场结束即清空）。 */
-    var oldBitmap: ImageBitmap? = null
+    /** OUT 阶段进度：拖动会话由连续索引实时驱动；点按保持 = 0f；拖动提交后冻结在提交瞬间拖动进度。 */
+    var outHoldF: Float by mutableStateOf(0f)
         internal set
-    var newBitmap: ImageBitmap? = null
+
+    /**
+     * PLAY 起始进度（拖动提交连续性）：旧页从拖动当前进度继续退场，
+     * 映射 f01 = playFromF + (1 − playFromF)·f；点按路径恒 0（退化为
+     * 旧实现同式）。draw 读。
+     */
+    var playFromF: Float by mutableStateOf(0f)
         internal set
-    var oldBlur: ImageBitmap? = null
+
+    /** 旧页 / 新页位图（玻璃窗附 1/8 预模糊副本；转场结束即清空；draw 读）。 */
+    var oldBitmap: ImageBitmap? by mutableStateOf(null)
         internal set
-    var newBlur: ImageBitmap? = null
+    var newBitmap: ImageBitmap? by mutableStateOf(null)
+        internal set
+    var oldBlur: ImageBitmap? by mutableStateOf(null)
+        internal set
+    var newBlur: ImageBitmap? by mutableStateOf(null)
         internal set
 
     /** 拖动态（快照引用：起拖 / 拖动布尔翻转发 snapshotFlow）。 */
     var drag: NavDragState? by mutableStateOf(null)
         internal set
 
-    /** OUT 阶段进度由连续索引驱动（拖动跟手）。 */
-    var dragDriven: Boolean = false
+    /** OUT 阶段进度由连续索引驱动（拖动跟手；draw 读）。 */
+    var dragDriven: Boolean by mutableStateOf(false)
         internal set
 
-    /** 点按路径：旧页与新页同进度对向动画；拖动提交路径：旧页冻结、只播新页。 */
-    var oldAnimates: Boolean = false
+    /** 点按路径：旧页与新页同进度对向动画；拖动提交路径：旧页自拖动进度继续退场。 */
+    var oldAnimates: Boolean by mutableStateOf(false)
         internal set
 
     /** 入页动画进度（Animatable 背书，draw 读）。 */
@@ -199,18 +221,20 @@ fun rememberPageTransition(
     }
 
     // 拖动会话观察：起拖建会话、松手收敛后无提交即回位释放。
+    // 观察面含 phase（快照态）：取消回位（phase 回 IDLE）期间若用户
+    // 已再次按住拖动（dragging 先行翻转、当时 phase 仍是 OUT 未建会话），
+    // phase 翻 IDLE 会再发一帧 —— 会话不遗漏（快速连续拖动场景）。
     LaunchedEffect(state) {
         snapshotFlow {
             val d = state.drag ?: return@snapshotFlow null
-            Triple(d, d.dragging, d.settling)
-        }.collect { triple ->
-            if (triple == null) return@collect
-            val drag = triple.first
-            val dragging = triple.second
-            val settling = triple.third
-            if (dragging && state.phase == PagePhase.IDLE && state.enabled) {
+            DragWatch(d, d.dragging, d.settling, state.phase)
+        }.collect { w ->
+            val drag = w.drag
+            if (w.dragging && w.phase == PagePhase.IDLE && state.enabled) {
                 startDragSession(state, scope, layer)
-            } else if (!dragging && !settling && state.phase == PagePhase.OUT && state.dragDriven) {
+            } else if (!w.dragging && !w.settling &&
+                w.phase == PagePhase.OUT && state.dragDriven
+            ) {
                 // 取消判定带两帧宽限：液滴 endDrag 收敛在即，若紧随
                 // onSelect 提交（phase 离开 OUT / dragDriven 翻 false），
                 // 本次检查自然落空；真取消则回位释放（f≈0 时位图与
@@ -263,11 +287,20 @@ class PageTransitionHandle internal constructor(
             state.style = state.stylePref
             state.forward = target > currentIndex
             if (fromDrag) {
-                // 拖动提交：旧页位图已就绪、覆盖层在位 —— 冻结在完全离场位，
-                // 提交后补录新页再播入页动画。
+                // 拖动提交：旧页位图已就绪、覆盖层在位 —— 冻结在提交瞬间的
+                // 拖动进度（补录新页的空档零跳变），PLAY 阶段旧页自该进度
+                // 继续退场、新页自 0 入场（playFromF 连续性，取代旧实现
+                // 「瞬间跳到完全离场」的断裂感）。
+                val dragNow = state.drag
+                val f0 = if (dragNow != null) {
+                    abs(dragNow.continuousIndex - dragNow.fromIndex).coerceIn(0f, 1f)
+                } else {
+                    1f
+                }
                 state.dragDriven = false
-                state.outHoldF = 1f
-                state.oldAnimates = false
+                state.playFromF = f0
+                state.outHoldF = f0
+                state.oldAnimates = true
                 state.phase = PagePhase.OUT
                 commit()
                 if (!captureNew(state, layer)) {
@@ -278,11 +311,8 @@ class PageTransitionHandle internal constructor(
                 // 点按路径：取消任何在途会话，采旧 → 保持旧页静帧 → 提交 → 补采新。
                 resetIdle(state)
                 state.phase = PagePhase.PREP
-                // BUG 修复（换页动效无法使用）：采集修饰符以 `visible` 为第一道
-                // 门控（IDLE 快路径原样直画），而旧实现先采集、后置 visible ——
-                // captureWanted 永远等不到 draw 端回执，六帧超时后一律退化成
-                // 直切，六种样式全部「选了没反应」。必须先让覆盖层进入接管态
-                // （visible=true）再请求采集；采集失败由 resetIdle 收口回直切。
+                // 先接管再采集：采集修饰符以 visible 为第一道门控（IDLE 快
+                // 路径原样直画），先采集后置 visible 会六帧超时全退化为直切。
                 state.visible = true
                 if (!captureOld(state, layer)) {
                     resetIdle(state)
@@ -308,6 +338,14 @@ class PageTransitionHandle internal constructor(
     }
 }
 
+/** 拖动观察快照（drag 引用 + 布尔 + 阶段；snapshotFlow 变化检测用）。 */
+private data class DragWatch(
+    val drag: NavDragState,
+    val dragging: Boolean,
+    val settling: Boolean,
+    val phase: PagePhase,
+)
+
 /** 拖动会话：起拖即采旧页，OUT 阶段由连续索引驱动出页变换。 */
 private fun startDragSession(
     state: PageTransitionState,
@@ -318,9 +356,8 @@ private fun startDragSession(
     state.job = scope.launch {
         state.style = state.stylePref
         state.phase = PagePhase.PREP
-        // BUG 修复（换页动效无法使用）：与点按路径同因 —— 采集前必须先让
-        // 覆盖层 visible=true，否则 pageTransitionCapture 走 IDLE 快路径，
-        // 永不回执采集纪元。拖动会话同样先接管、失败 resetIdle 回位。
+        // 先接管再采集（与点按路径同因）：采集修饰符以 visible 为第一道门控，
+        // 先采集后置 visible 会六帧超时直接放弃 —— 拖动预览整体失效。
         state.visible = true
         if (!captureOld(state, layer)) {
             resetIdle(state)
@@ -418,6 +455,7 @@ private fun resetIdle(state: PageTransitionState) {
     state.dragDriven = false
     state.oldAnimates = false
     state.outHoldF = 0f
+    state.playFromF = 0f
 }
 
 // ── 采集修饰符 ────────────────────────────────────────────────────────────
@@ -486,10 +524,13 @@ private fun DrawScope.drawTransitionFrame(state: PageTransitionState) {
         }
         PagePhase.PLAY -> {
             val f = state.progress.value.coerceIn(0f, 1f)
+            // 拖动提交连续性：旧页 / 玻璃扫掠自拖动进度 playFromF 续接
+            //（点按路径 playFromF=0，与原式恒等）；新页恒自 0 入场。
+            val fCont = state.playFromF + (1f - state.playFromF) * f
             if (state.style == PageTransitionStyle.GLASS) {
-                drawGlassFrame(state, old, f)
+                drawGlassFrame(state, old, fCont)
             } else {
-                val fOld = if (state.oldAnimates) f else 1f
+                val fOld = if (state.oldAnimates) fCont else 1f
                 if (fOld < 1f || state.oldAnimates) {
                     drawPageBitmap(state, old, exiting = true, f01 = fOld)
                 }
