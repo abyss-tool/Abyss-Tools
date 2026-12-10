@@ -18,6 +18,11 @@ package com.abyss.tools.core.common.background
  *
  *  - 优先级：`DYNAMIC_MEDIA > IN_APP_LIVE > STATIC_IMAGE > NONE`
  *    （`.mpkg` 动态媒体在位时最高，应用内光斑次之，静态图兜底）；
+ *    N-WP-008 M0：`SYSTEM_TRANSPARENCY`（T0 系统壁纸透传）加入优先级链
+ *    —— AUTO 推导下次于动态媒体（存量用户开着动态背景 + 打开桥时行为
+ *    不变，最小惊讶）；显式总控卡选「系统桥」时最高（§4.3 首行「保留
+ *    用户主动选择」同构）；`systemBridgeActive` 默认 false —— 不传即
+ *    现状逐字不变（AC-6 回滚零成本）；
  *  - `mono = true` → 一切让位（ARC-012 D-8 零色相纪律），回 `GATE_MONO`；
  *  - 动态媒体「开关开但无资产」→ 回 `NO_ASSET`，渲染层落到下一优先级
  *    （与现状 `resolvedBackground.active = false` 时静态接管同构）；
@@ -97,9 +102,17 @@ object WallpaperSourceResolver {
         val inAppCandidate = inputs.inAppEnabled
         val staticCandidate = inputs.staticEnabled
 
-        // ③ 渲染源裁决（优先级 DYNAMIC > IN_APP > STATIC > NONE）。
+        // ③ 渲染源裁决（N-WP-008 M0 优先级：显式透传 + 候选在位 > 动态 >
+        //    AUTO 透传 > 光斑 > 静态 > 无；透传候选只认 bridge 决策树产出的
+        //    systemBridgeActive —— 开关开 + 自检过 + 非 Mono + 未显式选
+        //    应用内源。显式选「系统桥」但候选缺席（OEM 自检失败 / 桥被关）
+        //    → 落下家 + TRANSPARENCY_UNAVAILABLE（不冒充、不弹错）。
+        val explicitTransparency = inputs.requested == WallpaperSourceKind.SYSTEM_TRANSPARENCY
+        val systemCandidate = inputs.systemBridgeActive
         val renderedSource = when {
+            explicitTransparency && systemCandidate -> WallpaperSourceKind.SYSTEM_TRANSPARENCY
             dynamicReady -> WallpaperSourceKind.DYNAMIC_MEDIA
+            systemCandidate -> WallpaperSourceKind.SYSTEM_TRANSPARENCY
             inAppCandidate -> WallpaperSourceKind.IN_APP_LIVE
             staticCandidate -> WallpaperSourceKind.STATIC_IMAGE
             else -> WallpaperSourceKind.NONE
@@ -121,6 +134,8 @@ object WallpaperSourceResolver {
             )
 
             WallpaperSourceKind.STATIC_IMAGE -> resolveStaticRequested(renderedSource)
+
+            WallpaperSourceKind.SYSTEM_TRANSPARENCY -> resolveTransparencyRequested(renderedSource)
 
             WallpaperSourceKind.NONE -> WallpaperResolution(
                 requested = WallpaperSourceKind.NONE,
@@ -239,6 +254,38 @@ object WallpaperSourceResolver {
         )
     }
 
+    /**
+     * N-WP-008 M0 · requested = SYSTEM_TRANSPARENCY（总控卡显式选「系统桥」）：
+     * 候选在位即透传（即使动态媒体在位 —— 显式选择优先）；候选缺席
+     * （OEM 自检失败 / 关了桥）→ 落下家 + 如实回显（§5.5 文案表，
+     * 不弹错、不重试）。T0 由 WMS 合成、App 零帧 —— animating 恒 false
+     * （帧心跳不冒充）。
+     */
+    private fun resolveTransparencyRequested(
+        renderedSource: WallpaperSourceKind,
+    ): WallpaperResolution {
+        val live = renderedSource == WallpaperSourceKind.SYSTEM_TRANSPARENCY
+        val reason = if (live) {
+            WallpaperReasonCode.TRANSPARENCY_LIVE
+        } else {
+            WallpaperReasonCode.TRANSPARENCY_UNAVAILABLE
+        }
+        return WallpaperResolution(
+            requested = WallpaperSourceKind.SYSTEM_TRANSPARENCY,
+            activeSource = if (live) {
+                WallpaperSourceKind.SYSTEM_TRANSPARENCY
+            } else {
+                renderedSource
+            },
+            renderedSource = renderedSource,
+            reasonCode = reason,
+            humanReason = reason.humanReason,
+            fixAction = reason.fixAction,
+            animating = false,
+            playback = PlaybackMode.POSTER,
+        )
+    }
+
     /** requested = STATIC_IMAGE：静态图无动画是设计语义，非缺陷（S5 文案分化）。 */
     private fun resolveStaticRequested(renderedSource: WallpaperSourceKind): WallpaperResolution {
         val yielded = renderedSource != WallpaperSourceKind.STATIC_IMAGE
@@ -273,15 +320,17 @@ object WallpaperSourceResolver {
         staticEnabled: Boolean,
         inAppEnabled: Boolean,
         dynamicEnabled: Boolean,
+        systemBridgeActive: Boolean = false,
     ): WallpaperSourceKind = when {
         dynamicEnabled -> WallpaperSourceKind.DYNAMIC_MEDIA
+        systemBridgeActive -> WallpaperSourceKind.SYSTEM_TRANSPARENCY
         inAppEnabled -> WallpaperSourceKind.IN_APP_LIVE
         staticEnabled -> WallpaperSourceKind.STATIC_IMAGE
         else -> WallpaperSourceKind.NONE
     }
 }
 
-/** 壁纸源四分类（第七轮方案 §4.2 `WallpaperRenderSpec.source` 同名口径）。 */
+/** 壁纸源五分类（N-WP-008 M0 增 `SYSTEM_TRANSPARENCY`，第七轮方案 §4.2 同名口径）。 */
 enum class WallpaperSourceKind {
     /** 未启用任何壁纸 / 背景。 */
     NONE,
@@ -294,6 +343,13 @@ enum class WallpaperSourceKind {
 
     /** 动态媒体背景（`feature:background`：GIF / 视频 / .mpkg 场景）。 */
     DYNAMIC_MEDIA,
+
+    /**
+     * N-WP-008 M0 · T0 系统壁纸透传（`core:wallpaper-bridge` 决策树产出
+     * 候选，本裁决器终裁归属）：FLAG_SHOW_WALLPAPER 让 WMS 把系统壁纸
+     * 窗口合成到本窗口背后，App 零帧零解码，动态壁纸实时帧天然成立。
+     */
+    SYSTEM_TRANSPARENCY,
 }
 
 /**
@@ -338,6 +394,12 @@ enum class WallpaperReasonCode(
 
     /** 静态图无动画 —— 设计语义，非缺陷（文案不冒充动态）。 */
     STATIC_BY_DESIGN("静态图无动画", WallpaperFixAction.NONE),
+
+    /** N-WP-008 M0 · T0 透传生效中（系统壁纸层直接透进窗口，含动态壁纸）。 */
+    TRANSPARENCY_LIVE("透传壁纸中", WallpaperFixAction.NONE),
+
+    /** N-WP-008 M0 · 桥已开但本机型自检未过 / 桥被关 —— 落下家，如实回显。 */
+    TRANSPARENCY_UNAVAILABLE("本机型不支持透传", WallpaperFixAction.OPEN_APPEARANCE),
 }
 
 /**
@@ -380,6 +442,12 @@ data class WallpaperSourceInputs(
     val inAppPausedByUser: Boolean = false,
     /** 环境快照（复用 [BackgroundEnv]，与 BackgroundPolicy 同一口径）。 */
     val env: BackgroundEnv = BackgroundEnv(),
+    /**
+     * N-WP-008 M0 · T0 透传候选（`core:wallpaper-bridge` 决策树产出：
+     * 开关开 + 自检过 + 非 Mono + 未显式选应用内源）。默认 false ——
+     * 不传即现状逐字不变（存量零回归）。
+     */
+    val systemBridgeActive: Boolean = false,
 )
 
 /** 裁决输出：UI 状态卡与渲染层共用的唯一结论（FR-009）。 */

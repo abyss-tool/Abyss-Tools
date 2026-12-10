@@ -1,0 +1,58 @@
+package com.abyss.tools.core.wallpaperbridge
+
+import android.app.WallpaperManager
+import android.content.Context
+import android.view.Window
+
+/**
+ * N-WP-008 v2.1 §5.1 · T0 结构自检（M0 口径）。
+ *
+ * 「探测与降级」纪律：一次性判定，失败即落 T1 + 现有链（T4），不反复
+ * 重试（§5.1 探测与降级段）；像素级「窗口底部采样与壁纸色直方图比对」
+ * 属真机矩阵项（§10），M0 交付结构性自检：
+ *  - 系统壁纸在位（动态壁纸组件存在，或静态壁纸有效 id 非零）；
+ *  - 无「壁纸不可用」类系统级拒绝。
+ * 自检结果由调用方 remember 缓存（进程内一次），失效事件（onResume /
+ * 壁纸 id 变化 / 用户重开开关）时才重跑 —— 与 §4.3 失效事件清单同源。
+ */
+object TransparencyProbe {
+
+    /** @return 探针通过 = T0 可挂（渲染层透传生效仍需窗口侧 flag 同步）。 */
+    fun probe(context: Context): Boolean = runCatching {
+        val wm = WallpaperManager.getInstance(context)
+        when {
+            // 动态壁纸组件在位（Engine 持续产帧，透传天然成立）。
+            wm.wallpaperInfo != null -> true
+            // 静态壁纸：有效 id 非零（默认 0 = 无壁纸 → T0 无内容可透）。
+            // getWallpaperId 为 API 22+，minSdk 26 恒可用，无需 SDK_INT 分支。
+            else -> wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) != 0
+        }
+    }.getOrDefault(false)
+}
+
+/**
+ * N-WP-008 v2.1 §5.1 改动点 1/2 · 窗口侧透传同步（Activity 级，非 Compose 级）。
+ *
+ * FLAG_SHOW_WALLPAPER 的两条件（§3.1）：窗口背景透明 + flag 挂上。
+ * M0 采用**运行时动态切换**（不换 Activity 主题、不挂 Manifest —— 冷启动
+ * 近黑背景零变化，§5.1.1 冷启动门禁「无白/黑闪」）：
+ *  - 透传开：setBackgroundDrawable(透明) + addFlags(FLAG_SHOW_WALLPAPER)
+ *    → WMS 把系统壁纸窗口（含动态壁纸实时帧）合成到本窗口背后；
+ *  - 透传关：clearFlags + 恢复调用方传入的回退底色（窗口再不透明）。
+ *
+ * `setWallpaperOffsets`（§5.1 改动点 2 后半）M0 不接 —— 附录 B-6 遗留项：
+ * 非 Launcher 窗口的翻页跟随实际效果待真机验证后再评估接入。
+ */
+object WallpaperWindowController {
+
+    /** 幂等同步（与 MainActivity secureScreen 的 SideEffect 同款模式）。 */
+    fun apply(window: Window, active: Boolean, fallbackColor: Int) {
+        if (active) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(fallbackColor))
+        }
+    }
+}
