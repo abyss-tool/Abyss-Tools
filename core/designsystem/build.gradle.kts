@@ -45,6 +45,10 @@ dependencies {
     // 玻璃管线探针（v0.7.8）：AbyssGlassSurface 效果链落 GlassProbe 里程碑
     implementation(project(":core:common"))
 
+    // N-ANIM-001：CircularRevealHelper（ViewAnimationUtils）—— androidx.core
+    // 显式化（Compose ui 传递依赖不承诺编译类路径，直接 import 需自持）。
+    implementation(libs.androidx.core.ktx)
+
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.graphics)

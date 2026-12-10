@@ -7,14 +7,11 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -49,7 +46,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.MpkgOpenAssociation
 import com.abyss.tools.ServiceRegistry
@@ -59,9 +55,12 @@ import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.AbyssSharedBoundsKeys
+import com.abyss.tools.core.designsystem.component.LocalCircularRevealOrigin
 import com.abyss.tools.core.designsystem.component.LocalNavAnimatedVisibilityScope
 import com.abyss.tools.core.designsystem.component.LocalSharedTransitionScope
+import com.abyss.tools.core.designsystem.component.abyssCircularReveal
 import com.abyss.tools.core.designsystem.component.abyssSharedBounds
+import com.abyss.tools.core.designsystem.component.rememberAbyssCircularRevealState
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
@@ -160,6 +159,7 @@ import com.abyss.tools.core.common.background.WallpaperSourceKind
 import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
 import kotlinx.coroutines.delay
 import kotlin.math.abs
+import kotlin.math.sign
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
 import com.kyant.backdrop.backdrops.LayerBackdrop
 
@@ -246,12 +246,6 @@ private fun Screen.sharedBoundsKey(): String? = when (this) {
 enum class NavAction { PUSH, POP, TAB }
 
 /**
- * N-UI-003 R04：TAB 点按切页的入出场纵向位移（6dp → 0）—— 幅度常量
- * （非动效 spec；spec 全部取 motionScheme fast 档，零自写 tween）。
- */
-private val TabTransitionDip = 6.dp
-
-/**
  * 深渊工具主壳：
  *
  *  ┌────────────────────────────┐
@@ -272,6 +266,15 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
 
     /** 最近一次导航动作（v0.7.6）：转场动效的方向依据，随动作即时更新。 */
     var lastAction by mutableStateOf(NavAction.TAB)
+        private set
+
+    /**
+     * N-ANIM-001 动画一 · TAB 扫动方向：selectTab 时 = 目标索引 − 改栈
+     * 前 tabIndex 的符号（+1 = 新页自右扫入，-1 = 自左，0 = 进程恢复 /
+     * 同键重按；详情页 tabIndex=-1 经由页内入口 selectTab 同样归一化）。
+     * 运行时状态，不参与序列化 —— 恢复后首帧按 0 处理（零幽灵扫动）。
+     */
+    var tabDirection by mutableStateOf(0)
         private set
 
     /** 恢复出的待重挂应用详情包名（一次性；查不到则丢弃，诚实降级）。 */
@@ -345,6 +348,10 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
             3 -> Screen.Settings
             else -> return
         }
+        // N-ANIM-001：扫动方向 = 目标 − 当前（改栈前取值；.sign 归一化 ——
+        // 页内入口（如 ToolScreen onOpenPlugin 空值）selectTab 时当前是
+        // 详情页 tabIndex=-1，符号化后仍 ∈ {-1,0,1}，位移系数不越界）。
+        tabDirection = (index - tabIndex).sign
         lastAction = NavAction.TAB
         gatePassed.clear()
         stack = listOf(target)
@@ -681,6 +688,45 @@ fun AbyssRoot(
     // Motion.kt 同款开关各自把关。
     val reducedMotion = rememberReducedMotion()
 
+    // ── N-ANIM-001 动画二 · 圆形揭示会话 ──────────────────────────
+    // 会话三件：目标屏键（stateKey 同构）+ 点击圆心（组合根坐标系，由
+    // GatedToolCard 的 revealOriginCapture 写回）+ 揭示进度 state。
+    // 会话起 = NavHub onOpenTool 且圆心已捕获；会话终 = 下一次导航事件
+    // 顺带清理（tab 切换 / push 非会话屏）—— POP 转场存续期不清（会话屏
+    // 在 exit 内容里收缩收尾，提前摘 active 会闪现全屏，规格 §5）。
+    var revealKey by remember { mutableStateOf<String?>(null) }
+    val revealOrigin = remember { mutableStateOf<Offset?>(null) }
+    val revealState = rememberAbyssCircularRevealState()
+    // reveal 扩散 / 收缩的动效 spec（组合期取 —— LaunchedEffect 体非
+    // Composable 上下文，与下方转场 spec 同款纪律）。
+    val revealSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    // Mono 档（ARC-012「不引入新动效」）：会话不启用，分派回落既有
+    // PUSH/POP 滑动淡切 + 容器变换（与 abyssSharedBounds 同款裁决）。
+    val monoTheme = LocalMonoTheme.current
+    LaunchedEffect(backStack.current, backStack.lastAction) {
+        val key = revealKey ?: return@LaunchedEffect
+        // Mono 档（ARC-012）：会话不驱动（修饰符侧同样原样返回，双闸一致）
+        if (monoTheme) return@LaunchedEffect
+        val top = backStack.current
+        when {
+            // push 会话屏：半径扩散（LaunchedEffect 在目标屏首帧组合后启动
+            // —— 渲染完成再动画；首帧 fraction=0 全隐，零闪烁）。
+            backStack.lastAction == NavAction.PUSH &&
+                top.stateKey() == key && revealOrigin.value != null ->
+                revealState.expand(revealSpec)
+            // pop 离开会话屏：逆收缩回原点击点（与父页淡入并行；转场结束
+            // exit 内容 dispose，会话屏收缩未完即销毁亦无可见跳变）。
+            backStack.lastAction == NavAction.POP && top.stateKey() != key ->
+                revealState.shrink(revealSpec)
+            // tab 切换 / push 其他屏（含 ungated replace）：会话关闭，
+            // 进度瞬归零（防残留 fraction=1 让下一次会话无水波）。
+            else -> {
+                revealKey = null
+                revealState.reset()
+            }
+        }
+    }
+
     CompositionLocalProvider(
         LocalGlassIntensity provides settings.glassIntensity,
         // 分级降级（v0.7.8）：NO_LENS 档全玻璃件跳过 AGSL lens，其余效果保留
@@ -894,11 +940,9 @@ fun AbyssRoot(
                 val screenSlideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntOffset>()
                 val screenFadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
                 val screenFadeFastSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-                // N-UI-003 R04：TAB 小幅过渡 spec（scale 0.985→1 + Y 6dp→0 +
-                // fade，全部 motionScheme fast 档，零自写 tween —— T3a 红线）。
-                val tabScaleSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-                val tabSlideSpec = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
-                val tabDipPx = with(LocalDensity.current) { TabTransitionDip.roundToPx() }
+                // N-ANIM-001 动画一：TAB 扫动位移 spec（空间 fast 档，点按切页
+                // 快速扫过；轻淡切沿用上方两档，零自写 tween —— T3a 红线）。
+                val tabSweepSpec = MaterialTheme.motionScheme.fastSpatialSpec<androidx.compose.ui.unit.IntOffset>()
                 // N-UI-003 R05 v2：正式路由是四个 tab 页 SaveableStateProvider 的
                 // 唯一组合方（单调用点）—— 拖动期间不改 backStack、不 push/pop，
                 // 路由提交发生在吸附动画收尾（endDrag onSettle → selectTab）；
@@ -912,7 +956,12 @@ fun AbyssRoot(
                                 // 后续再设计；恢复 = 本参数传回 backdrop 即可）
                                 backdrop = null,
                                 updateManager = registry.updateManager,
-                                onOpenTool = { backStack.push(Screen.Tool(it)) },
+                                // N-ANIM-001：非 NavHub 入口清会话（防 push
+                                // 同键屏误用旧圆心），走既有滑动淡切。
+                                onOpenTool = {
+                                    revealKey = null
+                                    backStack.push(Screen.Tool(it))
+                                },
                                 // N-UI-003 R07：统计/插件生态/路线图下线，仪表盘
                                 // 不再拉插件索引（省一次首页网络请求）；插件入口
                                 // 统一底部「插件」tab。
@@ -940,9 +989,17 @@ fun AbyssRoot(
 
                             Screen.NavHub -> NavHubScreen(
                                 bottomClearance = bottomClearance,
-                                // FEAT-039 FR-006：路由裁决 —— 解锁直接进真实页；
-                                // 锁定进 ToolScreen 门禁说明页（ungated=false）
-                                onOpenTool = { backStack.push(Screen.Tool(it)) },
+                                // N-ANIM-001 动画二：圆心已捕获（GatedToolCard 的
+                                // revealOriginCapture）→ 建 reveal 会话（目标屏键
+                                // + 圆心），push 转场分派为圆形扩散；圆心缺失
+                                //（分页壳 / 进程恢复）→ 既有滑动淡切。
+                                onOpenTool = { id ->
+                                    revealOrigin.value?.let { center ->
+                                        revealKey = "tool:$id"
+                                        revealState.center = center
+                                    }
+                                    backStack.push(Screen.Tool(id))
+                                },
                                 snapshot = privilegeSnapshot,
                             )
 
@@ -1260,7 +1317,11 @@ fun AbyssRoot(
                                 )
 
                                 ToolCatalog.ID_WIDGET_STUDIO -> WidgetStudioScreen(
-                                    onOpenTool = { backStack.push(Screen.Tool(it)) },
+                                    // N-ANIM-001：非 NavHub 入口清会话（同仪表盘）。
+                                    onOpenTool = {
+                                        revealKey = null
+                                        backStack.push(Screen.Tool(it))
+                                    },
                                     onBack = { backStack.pop() },
                                 )
 
@@ -1389,7 +1450,15 @@ fun AbyssRoot(
                     SharedTransitionScope { sharedScopeModifier ->
                         CompositionLocalProvider(
                             LocalSharedTransitionScope provides this,
+                            // N-ANIM-001 动画二：点击圆心槽注入内容树（来源卡
+                            // GatedToolCard 的 revealOriginCapture 消费；分页壳
+                            // 独立组合树 / 预览读 null → 零捕获零开销）。
+                            LocalCircularRevealOrigin provides revealOrigin,
                         ) {
+                            // N-ANIM-001：reveal 会话有效判定（组合期取一次，
+                            // transitionSpec lambda 内消费 —— 与 spec 同款纪律）。
+                            val revealSession =
+                                revealKey != null && revealOrigin.value != null && !monoTheme
                             AnimatedContent(
                                 // 共享过渡作用域根修饰符（库要求挂最顶层子节点：
                                 // 取根坐标 + 建 overlay —— 共享 bounds 的渲染层；
@@ -1403,22 +1472,49 @@ fun AbyssRoot(
                                         when (backStack.lastAction) {
                                             // N-UI-003 R04：位移植收敛 it/4、it/6 → it/8、it/12
                                             // （小幅让位，不做大幅滑屏）+ fast 淡入；方向语义不变。
+                                            // N-ANIM-001 动画二：reveal 会话 push —— 新页
+                                            // snap 立即接管 alpha（圆形扩散由内容槽
+                                            // abyssCircularReveal 呈现），旧页下层渐隐让位
+                                            //（水波纹盖过旧页）；非会话 push 逐字不变。
                                             NavAction.PUSH ->
-                                                (slideInHorizontally(screenSlideSpec) { it / 8 } + fadeIn(screenFadeFastSpec)) togetherWith
-                                                    (slideOutHorizontally(screenSlideSpec) { -it / 12 } + fadeOut(screenFadeFastSpec))
+                                                if (revealSession && targetState.stateKey() == revealKey) {
+                                                    fadeIn(animationSpec = snap()) togetherWith
+                                                        fadeOut(screenFadeSpec)
+                                                } else {
+                                                    (slideInHorizontally(screenSlideSpec) { it / 8 } + fadeIn(screenFadeFastSpec)) togetherWith
+                                                        (slideOutHorizontally(screenSlideSpec) { -it / 12 } + fadeOut(screenFadeFastSpec))
+                                                }
+                                            // N-ANIM-001：reveal 会话 pop —— 旧页
+                                            // ExitTransition.None 保留至转场结束（收缩在
+                                            // exit 内容里收尾），父页下层淡入同步 —— 圆
+                                            // 收缩逐渐露出父页；非会话 pop 逐字不变。
                                             NavAction.POP ->
-                                                (slideInHorizontally(screenSlideSpec) { -it / 12 } + fadeIn(screenFadeFastSpec)) togetherWith
-                                                    (slideOutHorizontally(screenSlideSpec) { it / 8 } + fadeOut(screenFadeFastSpec))
-                                            // N-UI-003 R04：点按切 tab 小幅快速过渡 —— scale
-                                            // 0.985→1 + translationY 6dp→0 + fade（fast 档，
-                                            // 100~180ms 量级；液滴仍走 AbyssLiquidMotion spring）。
-                                            NavAction.TAB ->
-                                                (fadeIn(screenFadeSpec) +
-                                                    scaleIn(initialScale = 0.985f, animationSpec = tabScaleSpec) +
-                                                    slideInVertically(tabSlideSpec) { tabDipPx }) togetherWith
-                                                    (fadeOut(screenFadeFastSpec) +
-                                                        scaleOut(targetScale = 0.985f, animationSpec = tabScaleSpec) +
-                                                        slideOutVertically(tabSlideSpec) { -tabDipPx })
+                                                if (revealSession && initialState.stateKey() == revealKey) {
+                                                    fadeIn(screenFadeSpec) togetherWith
+                                                        ExitTransition.None
+                                                } else {
+                                                    (slideInHorizontally(screenSlideSpec) { -it / 12 } + fadeIn(screenFadeFastSpec)) togetherWith
+                                                        (slideOutHorizontally(screenSlideSpec) { it / 8 } + fadeOut(screenFadeFastSpec))
+                                                }
+                                            // N-ANIM-001 动画一 · 横向全景平移（Shared
+                                            // Axis X）：纯 X 轴位移，新页 / 旧页 1:1 反向
+                                            //（任意时刻首尾相接，履带语义），方向随
+                                            // tabDirection；无缩放、无纵向位移、轻淡切
+                                            //（fast 档，M3 SharedAxis 同款，非剧烈透明度
+                                            // 变化）。旧 R04 的 scale+dip 档位随本规格下线。
+                                            NavAction.TAB -> {
+                                                val sweep = backStack.tabDirection
+                                                if (sweep == 0) {
+                                                    // 进程恢复 / 同键重按：轻淡切（零位移）
+                                                    fadeIn(screenFadeSpec) togetherWith
+                                                        fadeOut(screenFadeFastSpec)
+                                                } else {
+                                                    (slideInHorizontally(tabSweepSpec) { sweep * it } +
+                                                        fadeIn(screenFadeSpec)) togetherWith
+                                                        (slideOutHorizontally(tabSweepSpec) { sweep * -it } +
+                                                            fadeOut(screenFadeFastSpec))
+                                                }
+                                            }
                                         }
                                     }
                                 },
@@ -1455,13 +1551,29 @@ fun AbyssRoot(
                                 // 同 key —— push/pop 期间 bounds 空间连续；key = null
                                 // 的屏不参与，无匹配来源时 sharedBounds 自动零效果，
                                 // 均退回既有滑动淡切，零特殊分支。
-                                val sharedBoundsKey = screen.sharedBoundsKey()
+                                //
+                                // N-ANIM-001 转场分派：reveal 会话屏不挂目标键
+                                //（圆形扩散与 bounds 形变互斥，两动画叠加会打架；
+                                // 来源键保留、无匹配自动零效果 —— 插件卡容器变换
+                                // 链路零改动）；reveal 修饰符同样仅会话屏 active
+                                //（四重降级后非会话屏全显，PR #223 语义不回退）。
+                                val revealScreen =
+                                    revealSession && screen.stateKey() == revealKey
+                                val sharedBoundsKey =
+                                    if (revealScreen) null else screen.sharedBoundsKey()
                                 CompositionLocalProvider(
                                     LocalNavAnimatedVisibilityScope provides this,
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
+                                            // N-ANIM-001：圆形揭示（会话屏以点击点
+                                            // 为圆心裁剪 + 内容淡入；非会话屏 / 无障碍 /
+                                            // Mono / 未接线原样返回）
+                                            .abyssCircularReveal(
+                                                state = revealState,
+                                                active = revealScreen,
+                                            )
                                             .then(
                                                 if (sharedBoundsKey != null) {
                                                     Modifier.abyssSharedBounds(sharedBoundsKey)
