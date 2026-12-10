@@ -249,7 +249,7 @@ class WallpaperBridgeDecisionTest {
     }
 
     @Test
-    fun `读快照契约语义 —— isDefault / isLive 时无位图资产`() {
+    fun `读快照契约语义 —— isDefault 与 isLive 时无位图资产`() {
         val live = WallpaperReadSnapshot(wallpaperId = 3, isDefaultWallpaper = false, isLive = true, cacheKey = "k", hasBitmapAsset = false)
         assertTrue(!live.hasBitmapAsset)
         val default = WallpaperReadSnapshot(wallpaperId = 0, isDefaultWallpaper = true, isLive = false, cacheKey = "k", hasBitmapAsset = false)
