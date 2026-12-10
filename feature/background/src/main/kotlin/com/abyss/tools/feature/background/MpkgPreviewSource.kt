@@ -63,7 +63,7 @@ class MpkgPreviewSource(private val decoder: PkgmPackageDecoder = PkgmPackageDec
             val appContext = context.applicationContext
             bitmapCache.get(cacheKey(uri, kind))?.let { return@withContext it }
             val preview = when (kind) {
-                MpkgContainerKind.PKGM -> loadPkgm(appContext, uri, maxDim)
+                MpkgContainerKind.PKGM, MpkgContainerKind.PKGV -> loadPkgm(appContext, uri, maxDim)
                 MpkgContainerKind.ZIP_SCENE -> loadZipScene(appContext, uri, maxDim)
                 MpkgContainerKind.IMAGE -> loadDirectImage(appContext, uri, maxDim)
                 MpkgContainerKind.NONE -> throw IllegalStateException(
@@ -104,7 +104,7 @@ class MpkgPreviewSource(private val decoder: PkgmPackageDecoder = PkgmPackageDec
         }
         return Preview(
             kind = MpkgContainerKind.PKGM,
-            containerLabel = PkgmContract.MAGIC + manifest.version,
+            containerLabel = manifest.magic,
             entryCount = manifest.entries.size,
             totalDataBytes = manifest.totalDataBytes,
             kindCounts = counts,

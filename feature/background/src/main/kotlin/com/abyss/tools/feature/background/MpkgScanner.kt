@@ -174,19 +174,25 @@ class MpkgScanner(private val store: MpkgScanStore) {
         )
         // ④ 非壁纸包不列（fail-closed：普通 zip / APK / 媒体 / 未知一律不进清单）。
         return when (signature.kind) {
-            BackgroundFileSignature.SourceKind.MPKG_PKGM -> {
-                // PKGM：Stage-1 候选（needsStructuralProbe 恒 true）——结构
-                // 合法性由预览阶段 PkgmContract.decode 全量复核（N-BG-008
+            BackgroundFileSignature.SourceKind.MPKG_PKGM,
+            BackgroundFileSignature.SourceKind.MPKG_PKGV -> {
+                // PKGM / PKGV：Stage-1 候选（needsStructuralProbe 恒 true）——
+                // 结构合法性由预览阶段 PkgmContract.decode 全量复核（N-BG-008
                 // Stage-2 同口径）；entryCount 越界 → 待校验。
                 val entryCount = pkgmEntryCountAt(head)
+                val magic = if (signature.container == MpkgContainerKind.PKGV) {
+                    PkgmContract.MAGIC_PKGV
+                } else {
+                    PkgmContract.MAGIC
+                }
                 MpkgScanItem(
                     uri = uriText,
                     displayName = row.displayName,
                     sizeBytes = row.sizeBytes,
                     lastModifiedMs = row.lastModifiedMs,
                     fingerprint = MpkgScanIndex.fingerprint(head, row.sizeBytes),
-                    container = MpkgContainerKind.PKGM.name,
-                    containerLabel = PkgmContract.MAGIC + (signature.containerVersion ?: ""),
+                    container = signature.container.name,
+                    containerLabel = magic + (signature.containerVersion ?: ""),
                     version = signature.containerVersion,
                     entryCount = entryCount,
                     sourceChannels = listOf(channel.name),

@@ -150,7 +150,7 @@
 | `:feature:disguise` · `privacyguard` | 伪装与隐私族：四件套 + 隐私守卫 |
 | `:feature:media` · `qrcraft` | 媒体族：媒体实验室 / 二维码工坊 |
 | `:feature:widgets` · `island` · `wallpaper` | 桌面族：组件工坊 / 灵动岛 / 动态壁纸 |
-| `:feature:background` · `interactive` | 动态背景族（N-BG-001~005）：双平面动态背景（播放 / 采样解耦 / 系统壁纸桥）+ `.mpkg` 解包与轻量互动 |
+| `:feature:background` · `interactive` | 动态背景族（N-BG-001~005 / 011）：双平面动态背景（播放 / 采样解耦 / 系统壁纸桥）+ `.mpkg` 解包与轻量互动 + PKGM/PKGV 容器与 TEX 图片/视频媒体导入 |
 | `:feature:netaudit` · `backup` | 网络与数据族：流量审计 / 备份迁移 |
 | `:feature:dashboard` · `navhub` · `plugins` · `onboarding` · `settings` | 框架族：仪表盘 / 分类导航 / 插件中心 / 新手引导 / 设置 |
 

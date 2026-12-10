@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import com.abyss.tools.core.common.background.BackgroundErrorCode
 import com.abyss.tools.core.common.background.PkgmContract
+import java.io.InputStream
+import java.io.OutputStream
 
 /**
  * N-BG-006 §3.2 · PKGM 真实容器 Android 解码器（只读浏览，零落盘）；
@@ -89,34 +91,150 @@ class PkgmPackageDecoder {
      * 只读 `dataSize` 字节；短读 / 流断即失败（fail-closed）。
      */
     fun readEntry(context: Context, opened: OpenedPackage, entry: PkgmContract.PkgmEntry): Result<ByteArray> =
-        runCatching {
-            context.contentResolver.openInputStream(opened.source)?.use { input ->
-                val absolute = opened.manifest.dataRegionStart + entry.dataOffset
-                var skipped = 0L
-                while (skipped < absolute) {
-                    val n = input.skip(absolute - skipped)
-                    if (n <= 0) {
-                        // skip 返回 0（EOF / 协议不支持）：退化单字节推进探测
-                        if (input.read() < 0) {
-                            throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_URI_REVOKED))
-                        }
-                        skipped += 1
-                    } else {
-                        skipped += n
-                    }
-                }
-                val out = ByteArray(entry.dataSize.toInt())
-                var read = 0
-                while (read < out.size) {
-                    val n = input.read(out, read, out.size - read)
-                    if (n < 0) {
-                        throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_DECODE_FAILED))
-                    }
-                    read += n
-                }
-                out
-            } ?: throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_URI_REVOKED))
+        readRange(context, opened, entry, 0L, entry.dataSize)
+
+    /**
+     * N-BG-011：读取条目内的一段连续字节（图片解码 / TEX 头探读用）。
+     * 只分配调用方明确请求的长度；越界请求 fail-closed。
+     */
+    fun readRange(
+        context: Context,
+        opened: OpenedPackage,
+        entry: PkgmContract.PkgmEntry,
+        offsetInEntry: Long,
+        length: Long,
+    ): Result<ByteArray> = runCatching {
+        if (offsetInEntry < 0 || length < 0 || length > Int.MAX_VALUE ||
+            offsetInEntry > entry.dataSize || length > entry.dataSize - offsetInEntry
+        ) {
+            throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_MPKG_INVALID))
         }
+        val out = ByteArray(length.toInt())
+        openRangeStream(context, opened, entry, offsetInEntry, length).getOrThrow().use { input ->
+            var read = 0
+            while (read < out.size) {
+                val n = input.read(out, read, out.size - read)
+                if (n < 0) {
+                    throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_DECODE_FAILED))
+                }
+                read += n
+            }
+        }
+        out
+    }
+
+    /** 条目前缀探读（不读取整条 TEX / 视频）。 */
+    fun readEntryPrefix(
+        context: Context,
+        opened: OpenedPackage,
+        entry: PkgmContract.PkgmEntry,
+        maxBytes: Int,
+    ): Result<ByteArray> = readRange(
+        context,
+        opened,
+        entry,
+        0L,
+        minOf(entry.dataSize, maxBytes.toLong()),
+    )
+
+    /**
+     * N-BG-011：流式复制条目内片段到 [out]。视频纹理可达到数百 MiB，
+     * 绝不整段进内存；实际写入长度不足即失败。
+     */
+    fun copyRangeTo(
+        context: Context,
+        opened: OpenedPackage,
+        entry: PkgmContract.PkgmEntry,
+        offsetInEntry: Long,
+        length: Long,
+        out: OutputStream,
+    ): Result<Long> = runCatching {
+        if (offsetInEntry < 0 || length < 0 ||
+            offsetInEntry > entry.dataSize || length > entry.dataSize - offsetInEntry
+        ) {
+            throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_MPKG_INVALID))
+        }
+        var written = 0L
+        openRangeStream(context, opened, entry, offsetInEntry, length).getOrThrow().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (written < length) {
+                val want = minOf(buffer.size.toLong(), length - written).toInt()
+                val n = input.read(buffer, 0, want)
+                if (n < 0) {
+                    throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_DECODE_FAILED))
+                }
+                if (n > 0) {
+                    out.write(buffer, 0, n)
+                    written += n
+                }
+            }
+        }
+        written
+    }
+
+    /**
+     * 打开条目内片段的有界输入流（LZ4 视频纹理解压用）。关闭返回值会关闭
+     * 底层 ContentResolver 流。
+     */
+    fun openRangeStream(
+        context: Context,
+        opened: OpenedPackage,
+        entry: PkgmContract.PkgmEntry,
+        offsetInEntry: Long,
+        length: Long,
+    ): Result<InputStream> = runCatching {
+        if (offsetInEntry < 0 || length < 0 ||
+            offsetInEntry > entry.dataSize || length > entry.dataSize - offsetInEntry
+        ) {
+            throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_MPKG_INVALID))
+        }
+        val input = context.contentResolver.openInputStream(opened.source)
+            ?: throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_URI_REVOKED))
+        try {
+            val absolute = opened.manifest.dataRegionStart + entry.dataOffset + offsetInEntry
+            skipFully(input, absolute)
+            BoundedInputStream(input, length)
+        } catch (t: Throwable) {
+            runCatching { input.close() }
+            throw t
+        }
+    }
+
+    private fun skipFully(input: InputStream, count: Long) {
+        var skipped = 0L
+        while (skipped < count) {
+            val n = input.skip(count - skipped)
+            if (n > 0) {
+                skipped += n
+            } else {
+                if (input.read() < 0) {
+                    throw IllegalStateException(errorText(BackgroundErrorCode.E_BG_URI_REVOKED))
+                }
+                skipped += 1
+            }
+        }
+    }
+
+    private class BoundedInputStream(
+        private val delegate: InputStream,
+        private var remaining: Long,
+    ) : InputStream() {
+        override fun read(): Int {
+            if (remaining <= 0) return -1
+            val b = delegate.read()
+            if (b >= 0) remaining--
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (remaining <= 0) return -1
+            val n = delegate.read(b, off, minOf(len.toLong(), remaining).toInt())
+            if (n > 0) remaining -= n
+            return n
+        }
+
+        override fun close() = delegate.close()
+    }
 
     /** 文本条目（JSON / SHADER / TEXT）UTF-8 读取。 */
     fun readText(context: Context, opened: OpenedPackage, entry: PkgmContract.PkgmEntry): Result<String> =

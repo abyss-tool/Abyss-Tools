@@ -35,6 +35,7 @@ import com.abyss.tools.core.common.background.toHumanMessage
 import com.abyss.tools.feature.background.BackgroundRepository
 import com.abyss.tools.feature.background.ImportRoute
 import com.abyss.tools.feature.background.MpkgImportRouter
+import com.abyss.tools.feature.background.PkgmMediaImporter
 import com.abyss.tools.feature.background.PkgmPackageDecoder
 import com.abyss.tools.feature.background.PosterExtractor
 import com.abyss.tools.feature.background.SafBackgroundAssetGateway
@@ -62,7 +63,7 @@ import kotlinx.coroutines.withContext
  *  - 采样策略 / 画质三档 / 播放列表 / GYRO 显式开关（默认关）；
  *  - 通道 B「设为系统壁纸」（显式二次确认，只写静帧）；
  *  - 四条能力边界声明（N-BG-001 FR-021 两条 + N-BG-007 FR-018 一条 +
- *    N-BG-008 FR-015「桌面包仅可浏览」）—— 不冒充实时折射、对等互动或
+ *    N-BG-011「场景包可提取媒体」）—— 不冒充实时折射、对等互动或
  *    可设为壁纸的桌面包；
  *  - N-BG-006 FR-009：「浏览包内容」入口（PKGM 真实容器只读浏览器，
  *    与导入链共享识别内核，不再独立解码）。
@@ -236,10 +237,9 @@ fun DynamicBackgroundCard(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        // N-BG-008 FR-015：桌面包（PKGM）能力边界 —— 只读浏览、不可设为壁纸
-        //（S4 预期落差：与「壁纸包已解包」的解包文案严格区分）。
+        // N-BG-011：PKG 容器可提取现成图片/视频；场景脚本仍不在手机端运行。
         Text(
-            text = "桌面包仅可浏览",
+            text = "场景包可提取媒体",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -504,7 +504,7 @@ private fun GyroRow(
 
 /** 路由执行结果（UI 分派四态：浏览就绪 / 导入完成 / 引导回执 / 失败）。 */
 internal sealed interface RouteDispatch {
-    /** PKGM 只读浏览就绪（零状态变更，拉起 PkgmBrowserSheet）。 */
+    /** PKG 只读浏览就绪（零状态变更，拉起 PkgmBrowserSheet）。 */
     data class Browsed(val opened: PkgmPackageDecoder.OpenedPackage) : RouteDispatch
 
     /** 媒体 / ZIP 导入完成（kind → 成功文案；mutates 决定静态让位）。 */
@@ -533,7 +533,15 @@ internal fun executeRoute(
 ): RouteDispatch = try {
     when (route) {
         is ImportRoute.Rejected -> RouteDispatch.Feedback(route.human)
-        is ImportRoute.PkgmBrowse -> RouteDispatch.Browsed(route.opened)
+        is ImportRoute.PkgmPackage ->
+            if (fromBrowse) {
+                RouteDispatch.Browsed(route.opened)
+            } else {
+                val imported = PkgmMediaImporter()
+                    .import(context, repo, route.opened, mono)
+                    .getOrElse { throw it }
+                RouteDispatch.Imported(imported.kind, mutates = true)
+            }
         is ImportRoute.Media ->
             if (fromBrowse) {
                 runCatching { route.snapshot.file.delete() }
@@ -605,6 +613,20 @@ internal fun finishZipImport(
     }
 }
 
+
+/** N-BG-011：PKG 容器媒体提取 → 同一 DC-014 注册链；返回播放资产 kind。 */
+internal fun finishPkgmImport(
+    context: android.content.Context,
+    repo: BackgroundRepository,
+    route: ImportRoute.PkgmPackage,
+    mono: Boolean,
+): String {
+    return PkgmMediaImporter()
+        .import(context, repo, route.opened, mono)
+        .getOrElse { throw it }
+        .kind
+}
+
 /** 导入成功回执（N-BG-009 起公共可见：扫描页 / 外部打开入口同口径）。 */
 fun importSuccessText(kind: String): String = when (kind) {
     "ANIMATED_IMAGE" -> "动图已应用"
@@ -618,8 +640,7 @@ fun importSuccessText(kind: String): String = when (kind) {
  * 打开 ACTION_VIEW 的 ZIP 场景包导入）：与主卡两入口共用
  * [MpkgImportRouter] 单路由与收口（零第二套判定）。
  *
- * 返回值 = [importSuccessText] 的 kind；PKGM 路由（浏览语义，零状态变更）
- * 返回 `"BROWSED"`，调用方按浏览处理；拒收 / 失败 → Result.failure 人话。
+ * 返回值 = [importSuccessText] 的 kind；浏览分支由 UI 直接打开浏览器；导入分支提取媒体并返回资产 kind；拒收 / 失败 → Result.failure 人话。
  */
 fun importViaRouter(
     context: android.content.Context,
@@ -633,7 +654,7 @@ fun importViaRouter(
     }
     when (route) {
         is ImportRoute.Rejected -> throw IllegalStateException(route.human)
-        is ImportRoute.PkgmBrowse -> "BROWSED"
+        is ImportRoute.PkgmPackage -> finishPkgmImport(context, repo, route, mono)
         is ImportRoute.Media -> finishMediaImport(context, repo, route, mono)
         is ImportRoute.ZipScene -> finishZipImport(context, repo, mpkg, route, mono)
     }

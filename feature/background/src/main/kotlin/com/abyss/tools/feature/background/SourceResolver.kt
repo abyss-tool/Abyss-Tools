@@ -142,6 +142,40 @@ object SourceResolver {
         stream.use { copyToSnapshot(it, displayName, declaredMime, repo) }
     }
 
+    /**
+     * N-BG-011：把已提取到私有临时区的文件包装成同一 [SourceSnapshot]，
+     * 供 [SafBackgroundAssetGateway] 原子落盘 / 去重。**不复制文件**，
+     * 只计算 SHA-256 / 头部魔数；文件所有权仍归调用方。
+     */
+    fun snapshotOf(file: File, displayName: String?, declaredMime: String?): SourceSnapshot {
+        require(file.isFile && file.length() > 0) { "snapshot file missing or empty" }
+        val digest = MessageDigest.getInstance("SHA-256")
+        val head = ByteArray(HEAD_BYTES)
+        var filled = 0
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                if (n == 0) continue
+                if (filled < HEAD_BYTES) {
+                    val take = minOf(n, HEAD_BYTES - filled)
+                    System.arraycopy(buf, 0, head, filled, take)
+                    filled += take
+                }
+                digest.update(buf, 0, n)
+            }
+        }
+        return SourceSnapshot(
+            file = file,
+            head = head.copyOf(filled),
+            displayName = displayName,
+            declaredMime = declaredMime,
+            sizeBytes = file.length(),
+            sha256 = digest.digest().joinToString("") { "%02x".format(it) },
+        )
+    }
+
     /** SAF URI → 私有临时快照（IO 阻塞 —— 调用方走 Dispatchers.IO；
      *  N-BG-008 D-3：正常路径由 `resolveFrom` 接替，本入口保留作 Provider
      *  降级路径与既有调用点，语义零改动）。 */
