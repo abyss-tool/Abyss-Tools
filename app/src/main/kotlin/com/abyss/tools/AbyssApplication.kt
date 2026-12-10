@@ -9,6 +9,7 @@ import android.provider.Settings
 import com.abyss.tools.core.common.AbyssChannels
 import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.CrashGuard
+import com.abyss.tools.core.common.LauncherIcon
 import com.abyss.tools.core.common.LauncherIconGateway
 import com.abyss.tools.core.common.SemVer
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
@@ -62,7 +63,6 @@ import com.abyss.tools.install.PublisherSignatures
 import com.abyss.tools.plugin.api.PluginContract
 import com.abyss.tools.privilege.AndroidPrivilegeProbe
 import com.abyss.tools.privilege.PrivilegeRepository
-import com.abyss.tools.privilege.UsageStatsForegroundSensor
 import java.io.File
 
 /**
@@ -394,20 +394,25 @@ class AbyssApplication : Application() {
         // 触发器注册阻断启动）。
         runCatching { TriggerReceiver.register(this) }
 
-        // ── FEAT-036 图标档位自愈（后台线程）──────────────────────────────
+        // ── FEAT-036 图标档位自愈 + N-ICON-002 旧档迁移（后台线程）──────
         // 档位扩容后老用户可能残留「两枚 alias 同时 enabled」（manifest 默认
         // 只对从未显式设置过的组件生效）。此处仅在数量异常时按偏好收敛，
         // 恰好一枚 = 零动作；失败静默，绝不因图标状态阻断启动。
+        // N-ICON-002（2026-12-10）：UI 已精简为「少女」单档 —— 组件态仍停在
+        // legacy 四档（少年/碧眼/绯眼/隐眼）的存量用户，启动即迁回默认档
+        //（apply 互斥启停；隐匿态 current() 回退默认档，不误伤）。
         runCatching {
             val gateway = ServiceRegistry.launcherIconGateway
             val preferred = ServiceRegistry.settings.launcherIcon
-            Thread({ runCatching { gateway.reconcile(preferred) } }, "abyss-icon-reconcile").start()
+            Thread({
+                runCatching { gateway.reconcile(preferred) }
+                runCatching {
+                    if (!gateway.current().selectable) {
+                        gateway.apply(LauncherIcon.DEFAULT)
+                    }
+                }
+            }, "abyss-icon-reconcile").start()
         }
-
-        // ── N-ACC-001（v0.12）：UsageStats 前台感知传感器 ─────────────────
-        // 代点下线后 N-ICON-001 medium 模式的感知载体（轻量守护线程，无 FGS、
-        // 无开机自启链 —— Android 16 行为变更合规；未授权即优雅停摆）。
-        runCatching { UsageStatsForegroundSensor.start(this) }
 
         // ── ARC-011 FR-008 快照刷新时机（全部不跨会话缓存）────────────
         // ① Shizuku binder 生死 / 授权结果 → 重算快照（监听器首调即同步一次）
