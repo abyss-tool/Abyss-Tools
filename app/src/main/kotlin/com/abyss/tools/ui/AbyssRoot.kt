@@ -131,7 +131,6 @@ import com.abyss.tools.feature.terminal.TerminalScreen
 import com.abyss.tools.feature.wallpaper.InAppWallpaperController
 import com.abyss.tools.feature.wallpaper.InAppWallpaperLayer
 import com.abyss.tools.feature.wallpaper.WallpaperGlassBridge
-import com.abyss.tools.feature.wallpaper.WallpaperScreen
 import com.abyss.tools.feature.wallpaper.inAppWallpaperRendered
 import com.abyss.tools.feature.wallpaper.rememberDeviceScreenSpec
 import com.abyss.tools.feature.wallpaper.LocalWallpaperResolution
@@ -144,6 +143,11 @@ import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
 import kotlinx.coroutines.delay
 import kotlin.math.sign
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
+import com.abyss.tools.core.designsystem.motion.AbyssMotionMode
+import com.abyss.tools.core.designsystem.motion.rememberAbyssMotionMode
+import com.abyss.tools.ui.motion.PageTransitionOverlay
+import com.abyss.tools.ui.motion.pageTransitionCapture
+import com.abyss.tools.ui.motion.rememberPageTransition
 import com.kyant.backdrop.backdrops.LayerBackdrop
 
 /**
@@ -651,6 +655,21 @@ fun AbyssRoot(
     // 内容会销毁旧屏，返回后列表一律跳回顶部（用户明确反馈的痛点）。
     val stateHolder = rememberSaveableStateHolder()
 
+    // ── N-ANIM-003 · 六种换页动效覆盖层（TAB 切换 / 底栏拖动专用）──────
+    // 快照覆盖层架构（§3.3）：同一时刻只有一页活组合 —— 旧页在提交路由前
+    // 录位图、新页在提交后一帧补录，覆盖层只画位图并压住活页；背景平面
+    //（应用内壁纸 / 动态背景 / 系统透传）在下层照常实时渲染。双页实时
+    // 组合（N-UI-003 R05 三重契约证死）与转场期半透双页透叠（#231
+    //「重影」）无复发面；REDUCED（系统移除动画 / Mono / SafeMode /
+    // LowRam）全直切零激活；样式六选一由设置 → 外观 → 换页动效自主
+    // 选择（默认经典平滑），参数单一来源 motionScheme。
+    val motionMode = rememberAbyssMotionMode()
+    val pageTransition = rememberPageTransition(
+        enabled = motionMode == AbyssMotionMode.FULL,
+        style = settings.pageTransitionStyle,
+        spec = MaterialTheme.motionScheme.fastSpatialSpec<Float>(),
+    )
+
     // U2 收口③（M3E 改版 §5 导航壳行）：窗口宽度分级断点（600dp，
     // material3 窗口尺寸分级同源）—— 窄屏保留玻璃底栏布局（方案裁决：
     // 手机不换壳，玻璃只做装饰层）；中等/展开宽度走 NavigationSuite
@@ -947,13 +966,9 @@ fun AbyssRoot(
                                     registry.undoCenter.undo(eventId).humanMessage()
                                 },
                                 onBack = { backStack.pop() },
-                                // N-BG-001 §3.2：动态背景族注入（手动 DI，
-                                // feature:settings 不反向依赖 app）。
-                                backgroundRepository = registry.backgroundRepository,
-                                mpkgExtractor = registry.mpkgExtractor,
-                                systemWallpaperGateway = registry.systemWallpaperGateway,
-                                // N-BG-009：扫描本机壁纸包入口（返回栈 push）。
-                                onOpenMpkgScan = { backStack.push(Screen.MpkgScan) },
+                                // N-UI-006：自定义壁纸状态注入（应用内壁纸控制器
+                                // 单点扇出 —— 徽章读同一实例即时刷新）。
+                                wallpaper = wallpaperController,
                                 // N-UI-005：外观三级详情页入口（返回栈 push）。
                                 onOpenAppearanceDetail = { pageId ->
                                     backStack.push(Screen.AppearanceDetail(pageId))
@@ -966,10 +981,23 @@ fun AbyssRoot(
                                 settings = registry.settings,
                                 launcherIcons = registry.launcherIconGateway,
                                 onBack = { backStack.pop() },
-                                backgroundRepository = registry.backgroundRepository,
-                                mpkgExtractor = registry.mpkgExtractor,
-                                systemWallpaperGateway = registry.systemWallpaperGateway,
-                                onOpenMpkgScan = { backStack.push(Screen.MpkgScan) },
+                                // N-UI-006：自定义壁纸页注入（应用内壁纸控制器 +
+                                // 静态/动态背景状态 + 让位接线，与渲染层同源）。
+                                wallpaper = wallpaperController,
+                                staticBackgroundActive = settings.bgEnabled && settings.bgUri != null,
+                                dynamicBackgroundActive = resolvedBackground.active,
+                                onYieldDynamicBackground = {
+                                    // N-WP-002：替换语义 —— 应用时动态背景让位
+                                    //（失败留诊断不静默，不影响本地状态翻转）。
+                                    backgroundRepo.disable()
+                                        .onFailure { failure ->
+                                            com.abyss.tools.core.common.diagnostics.DiagnosticsLog.warn(
+                                                com.abyss.tools.core.common.diagnostics.DiagnosticsLog.Kind.GENERAL,
+                                                subject = "in-app-wallpaper",
+                                                message = "动态背景让位失败：${failure.javaClass.simpleName}",
+                                            )
+                                        }
+                                },
                             )
 
                             // N-BG-009：.mpkg 全机扫描与扫描件预览（手动 DI：
@@ -1165,25 +1193,9 @@ fun AbyssRoot(
                                     onBack = { backStack.pop() },
                                 )
 
-                                ToolCatalog.ID_LIVE_WALLPAPER -> WallpaperScreen(
-                                    wallpaper = wallpaperController,
-                                    staticBackgroundActive = settings.bgEnabled && settings.bgUri != null,
-                                    dynamicBackgroundActive = resolvedBackground.active,
-                                    // N-WP-002：替换语义 —— 应用时动态背景让位
-                                    //（同步调用，与 DynamicBackgroundCard 关闭确认同款纪律；
-                                    // 失败留诊断不静默，不影响本地状态翻转）。
-                                    onYieldDynamicBackground = {
-                                        backgroundRepo.disable()
-                                            .onFailure { failure ->
-                                                com.abyss.tools.core.common.diagnostics.DiagnosticsLog.warn(
-                                                    com.abyss.tools.core.common.diagnostics.DiagnosticsLog.Kind.GENERAL,
-                                                    subject = "in-app-wallpaper",
-                                                    message = "动态背景让位失败：${failure.javaClass.simpleName}",
-                                                )
-                                            }
-                                    },
-                                    onBack = { backStack.pop() },
-                                )
+                                // N-UI-006：应用内壁纸工具路由删除 —— 页面迁入设置 →
+                                // 外观 → 自定义壁纸三级页（ToolCatalog 条目同步
+                                // 下线，功能页入口整体移除）。
 
                                 // ── v0.8.0：六插件内置化 + 新能力落地真实功能页 ──────
                                 ToolCatalog.ID_TERMINAL -> TerminalScreen(
@@ -1394,6 +1406,13 @@ fun AbyssRoot(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                // N-ANIM-003 · 快照覆盖层采集点：转场期录当前页
+                                // 位图 / 压住活页直画（IDLE 时零开销原样直画；
+                                // isCurrent 在 draw 阶段读 —— 零重组纪律）。
+                                .pageTransitionCapture(
+                                    handle = pageTransition,
+                                    isCurrent = { screen.stateKey() == backStack.current.stateKey() },
+                                )
                                 .then(
                                     if (detailOpaqueScreen && !transparencyLive) {
                                         Modifier.background(MaterialTheme.colorScheme.background)
@@ -1433,7 +1452,14 @@ fun AbyssRoot(
                                     icon = { Icon(item.icon, contentDescription = null) },
                                     label = { Text(item.label) },
                                     selected = backStack.tabIndex == index,
-                                    onClick = { backStack.selectTab(index) },
+                                    // N-ANIM-003：rail 点按同走 TAB 提交入口
+                                    //（宽屏 rail 版换页动效，与窄屏底栏同源）。
+                                    onClick = {
+                                        pageTransition.switchTab(
+                                            target = index,
+                                            currentIndex = backStack.tabIndex,
+                                        ) { backStack.selectTab(index) }
+                                    },
                                 )
                             }
                         },
@@ -1458,14 +1484,22 @@ fun AbyssRoot(
                             navigationBarContainerColor = Color.Transparent,
                         ),
                     ) {
-                        screenHost()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            screenHost()
+                            // N-ANIM-003 · 覆盖层（宽屏：内容槽内 —— rail 由
+                            // scaffold 自绘，天然位于覆盖层之上不受遮挡）。
+                            PageTransitionOverlay(pageTransition)
+                        }
                     }
                 } else {
-                    // N-ANIM-003 收口（用户反馈）：拖动页预览位移随换页动效
-                    // 一并下线 —— 底栏拖动期间页面纹丝不动，只动底栏液滴
-                    // 指示器；松手吸附收尾提交路由后同帧直切（零位移零叠加
-                    // 动画，拖动期整页平移的「晃动 / 模块移动」不复存在）。
                     screenHost()
+                    // N-ANIM-003（2026-12-11 用户指令「六样式自主选择、作用于
+                    // 底部导航栏拖动」收口）：拖动页反馈回归 —— 出页变换由
+                    // 覆盖层位图驱动、拖动跟手（连续索引 draw 读零重组），
+                    // 松手吸附收尾提交路由后播入页动画；快照架构下活页
+                    // 始终唯一，#231 的「晃动 / 重影」根因无复发面。覆盖层
+                    // 位于页内容之上、玻璃底栏之下（bar 后置仍居顶层）。
+                    PageTransitionOverlay(pageTransition)
                 }
             }
 
@@ -1479,7 +1513,14 @@ fun AbyssRoot(
                     backdrop = effectiveBackdrop,
                     items = bottomItems,
                     selectedIndex = backStack.tabIndex,
-                    onSelect = { backStack.selectTab(it) },
+                    // N-ANIM-003：TAB 提交入口（底栏点按 / 拖动吸附收尾共用）
+                    // —— 同 tab 直提；REDUCED / 采集失败自动退化为直切。
+                    onSelect = { index ->
+                        pageTransition.switchTab(
+                            target = index,
+                            currentIndex = backStack.tabIndex,
+                        ) { backStack.selectTab(index) }
+                    },
                     // FEAT-033：滑动指示器双样式（FROSTED 默认 / CLEAR 清透玻璃）；
                     // 档位只换 droplet 绘制参数，不进 motion 的 remember key。
                     indicatorStyle = settings.navIndicatorStyle,
@@ -1493,6 +1534,9 @@ fun AbyssRoot(
                                 Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             },
                         ),
+                    // N-ANIM-003：拖动态上抛 —— 出页变换拖动跟手（连续索引
+                    // draw 阶段读，零重组；松手取消由液滴回位曲线带回零）。
+                    onDragStateChange = { pageTransition.attachNavDrag(it) },
                 )
             }
         }
