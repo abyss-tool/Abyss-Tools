@@ -5,6 +5,7 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -14,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
@@ -121,8 +123,9 @@ fun Modifier.abyssCircularReveal(
             val radius = f * hypot(size.width, size.height)
             if (radius <= 0f) return@drawWithContent
             circlePath.reset()
-            circlePath.addCircle(centerX = c.x, centerY = c.y, radius = radius)
-            clipPath(circlePath) { drawContent() }
+            // Path 无 addCircle —— 圆 = 特殊椭圆：Rect(center, radius) 正圆裁剪
+            circlePath.addOval(Rect(center = c, radius = radius))
+            clipPath(circlePath) { this@drawWithContent.drawContent() }
         }
 }
 

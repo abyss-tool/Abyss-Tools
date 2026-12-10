@@ -38,13 +38,14 @@ object CircularRevealHelper {
     /**
      * 进入扩散：目标视图**渲染完成后**（doOnPreDraw）才启动 —— 避免透明
      * 主题 Activity 首帧白闪（规格红线：先渲染后动画）。圆心 [cx]/[cy] 为
-     * 视图**本地坐标系**（Activity A → B 传屏坐标时由调用方换算，见文末
-     * 范式）。返回 Animator 供调用方主动 cancel；未 attach 直接 onEnd。
+     * 视图**本地坐标系**像素整数（ViewAnimationUtils 同口径；Activity A →
+     * B 传屏坐标时由调用方换算，见文末范式）。返回 Animator 供调用方
+     * 主动 cancel；未 attach 直接 onEnd。
      */
     fun revealEnter(
         view: View,
-        cx: Float,
-        cy: Float,
+        cx: Int,
+        cy: Int,
         duration: Long = REVEAL_ENTER_DURATION_MS,
         onEnd: (() -> Unit)? = null,
     ): Animator? {
@@ -74,8 +75,8 @@ object CircularRevealHelper {
      */
     fun revealExit(
         view: View,
-        cx: Float,
-        cy: Float,
+        cx: Int,
+        cy: Int,
         duration: Long = REVEAL_EXIT_DURATION_MS,
         onEnd: (() -> Unit)? = null,
     ): Animator? {
@@ -122,29 +123,32 @@ object CircularRevealHelper {
  *
  * A 侧（点击坐标用 MotionEvent rawX/rawY 换算为目标视图本地坐标）：
  *
- *     card.setOnClickListener { event ->
- *         // rawX/rawY 是屏幕绝对坐标 → 减去状态栏与目标布局偏移得本地；
- *         // 同窗口内简化做法：在 onTouch 事件里取 x/y（视图本地）
- *         val loc = IntArray(2).also { card.getLocationOnScreen(it) }
- *         val cx = event.rawX - loc[0]
- *         val cy = event.rawY - loc[1]
+ *     card.setOnTouchListener { v, event ->
+ *         if (event.action != MotionEvent.ACTION_UP) return@setOnTouchListener false
+ *         // rawX/rawY 是屏幕绝对坐标 → 减去目标视图在屏上的原点得本地
+ *         //（ViewAnimationUtils 圆心口径：像素整数）
+ *         val loc = IntArray(2).also { v.getLocationOnScreen(it) }
+ *         val cx = (event.rawX - loc[0]).toInt()
+ *         val cy = (event.rawY - loc[1]).toInt()
  *         startActivity(
  *             Intent(this, DetailActivity::class.java)
  *                 .putExtra("reveal_cx", cx)
  *                 .putExtra("reveal_cy", cy),
  *         )
+ *         false
  *     }
  *
  * B 侧（透明主题 —— 沿用 Theme.Abyss.Translucent：windowIsTranslucent +
  *     透明背景，Manifest 注册 android:theme="@style/Theme.Abyss.Translucent"）：
  *
  *     class DetailActivity : AppCompatActivity() {
+ *         private val cx by lazy { intent.getIntExtra("reveal_cx", 0) }
+ *         private val cy by lazy { intent.getIntExtra("reveal_cy", 0) }
+ *
  *         override fun onCreate(savedInstanceState: Bundle?) {
  *             super.onCreate(savedInstanceState)
  *             setContentView(R.layout.activity_detail)  // 根视图透明背景
- *             val cx = intent.getFloatExtra("reveal_cx", 0f)
- *             val cy = intent.getFloatExtra("reveal_cy", 0f)
- *             root.viewTreeObserver.addOnPreDrawListener { ... }
+ *             // 目标渲染完成后再启动（doOnPreDraw 内部兜底，不闪烁）
  *             CircularRevealHelper.revealEnter(root, cx, cy)
  *         }
  *
