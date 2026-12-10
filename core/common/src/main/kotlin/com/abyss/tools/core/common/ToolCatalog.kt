@@ -96,8 +96,7 @@ object ToolCatalog {
     const val ID_TASK_BLUEPRINT = "task-blueprint"
     const val ID_AUTOMATION = "automation"
     const val ID_DYNAMIC_ISLAND = "dynamic-island"
-    // N-UI-006（2026-12-11）：ID_LIVE_WALLPAPER（live-wallpaper）工具条目删除 ——
-    // 应用内壁纸迁入设置 → 外观 → 自定义壁纸三级页，功能页入口整体下线。
+    const val ID_LIVE_WALLPAPER = "live-wallpaper"
 
     /** N-DO-001（v0.10.19）：设备管理器能力面板（官方 DPM 通道，零 Shizuku 依赖）。 */
     const val ID_DEVICE_ADMIN = "device-admin"
@@ -553,9 +552,14 @@ object ToolCatalog {
                 guide = ToolGuide.OVERLAY,
             ),
         ),
-        // N-UI-006（2026-12-11）：应用内壁纸工具条目删除 —— 迁入设置 → 外观 →
-        // 自定义壁纸三级页（预览即所得 → 一键应用，本体见 feature:wallpaper
-        // 的 CustomWallpaperBody；ID_LIVE_WALLPAPER 常量同批下线）。
+        ToolDef(
+            id = ID_LIVE_WALLPAPER,
+            title = "应用内壁纸",
+            category = ToolCategory.DESKTOP,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "wallpaper",
+            access = ToolAccess(),
+        ),
 
         // ── 网络守护（v0.8.0 内置化：netstats 流量审计）────────────────
         ToolDef(

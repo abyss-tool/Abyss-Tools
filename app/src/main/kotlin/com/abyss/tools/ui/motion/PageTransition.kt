@@ -278,14 +278,19 @@ class PageTransitionHandle internal constructor(
                 // 点按路径：取消任何在途会话，采旧 → 保持旧页静帧 → 提交 → 补采新。
                 resetIdle(state)
                 state.phase = PagePhase.PREP
+                // BUG 修复（换页动效无法使用）：采集修饰符以 `visible` 为第一道
+                // 门控（IDLE 快路径原样直画），而旧实现先采集、后置 visible ——
+                // captureWanted 永远等不到 draw 端回执，六帧超时后一律退化成
+                // 直切，六种样式全部「选了没反应」。必须先让覆盖层进入接管态
+                // （visible=true）再请求采集；采集失败由 resetIdle 收口回直切。
+                state.visible = true
                 if (!captureOld(state, layer)) {
-                    state.phase = PagePhase.IDLE
+                    resetIdle(state)
                     commit()
                     return@launch
                 }
                 state.outHoldF = 0f
                 state.phase = PagePhase.OUT
-                state.visible = true
                 state.suppressContent = true
                 commit()
                 if (!captureNew(state, layer)) {
@@ -313,15 +318,18 @@ private fun startDragSession(
     state.job = scope.launch {
         state.style = state.stylePref
         state.phase = PagePhase.PREP
+        // BUG 修复（换页动效无法使用）：与点按路径同因 —— 采集前必须先让
+        // 覆盖层 visible=true，否则 pageTransitionCapture 走 IDLE 快路径，
+        // 永不回执采集纪元。拖动会话同样先接管、失败 resetIdle 回位。
+        state.visible = true
         if (!captureOld(state, layer)) {
-            state.phase = PagePhase.IDLE
+            resetIdle(state)
             return@launch
         }
         state.dragDriven = true
         state.oldAnimates = false
         state.forward = true
         state.phase = PagePhase.OUT
-        state.visible = true
         state.suppressContent = true
         // 拖动会话不设主动画：进度恒由 NavDragState.continuousIndex 驱动，
         // 松手取消 = 液滴回位曲线自然带回 f→0；吸附提交走 switchTab。
