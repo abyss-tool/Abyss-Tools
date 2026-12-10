@@ -70,6 +70,7 @@ import com.abyss.tools.feature.privacyguard.PrivacyGuardScreen
 import com.abyss.tools.feature.qrcraft.QrCraftScreen
 import com.abyss.tools.feature.sandbox.SandboxScreen
 import com.abyss.tools.feature.scriptlab.ScriptLabScreen
+import com.abyss.tools.feature.settings.AppearanceDetailScreen
 import com.abyss.tools.feature.settings.MpkgScanScreen
 import com.abyss.tools.feature.settings.SettingsRepository
 import com.abyss.tools.feature.settings.SettingsScreen
@@ -358,6 +359,21 @@ private fun PagingScreenRouter(
             onUndoEvent = { eventId ->
                 registry.undoCenter.undo(eventId).humanMessage()
             },
+            onBack = { backStack.pop() },
+            backgroundRepository = registry.backgroundRepository,
+            mpkgExtractor = registry.mpkgExtractor,
+            systemWallpaperGateway = registry.systemWallpaperGateway,
+            onOpenMpkgScan = { backStack.push(Screen.MpkgScan) },
+            onOpenAppearanceDetail = { pageId ->
+                backStack.push(Screen.AppearanceDetail(pageId))
+            },
+        )
+
+        // N-UI-005 · 外观三级详情页（设置 → 界面 → 详情，双壳同构）
+        is Screen.AppearanceDetail -> AppearanceDetailScreen(
+            pageId = screen.pageId,
+            settings = registry.settings,
+            launcherIcons = registry.launcherIconGateway,
             onBack = { backStack.pop() },
             backgroundRepository = registry.backgroundRepository,
             mpkgExtractor = registry.mpkgExtractor,

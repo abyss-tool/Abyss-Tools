@@ -1,8 +1,12 @@
 package com.abyss.tools
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.system.OsConstants
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
@@ -46,6 +50,15 @@ class MainActivity : FragmentActivity() {
     private companion object {
         @Volatile
         var coldStartHandled = false
+
+        /** N-UI-005：崩溃类致命信号（SIGKILL 系统杀不在此列 —— 非崩溃）。 */
+        val FATAL_SIGNALS = intArrayOf(
+            OsConstants.SIGILL,
+            OsConstants.SIGABRT,
+            OsConstants.SIGBUS,
+            OsConstants.SIGFPE,
+            OsConstants.SIGSEGV,
+        )
     }
 
     /** 本次会话断路器判定（冷启动一次成型，温重建沿用；Compose 侧只读）。 */
@@ -65,7 +78,13 @@ class MainActivity : FragmentActivity() {
         if (!coldStartHandled) {
             coldStartHandled = true
             val stateFile = File(filesDir, RenderSafeMode.FILE_NAME)
-            safemodeDecision = RenderSafeMode.onColdStart(stateFile)
+            // v3（N-UI-005）：exit-info 感知 —— API 30+ 查询上一进程真实
+            // 死因，崩溃类才计数；滑卡 / LRU 回收 / 系统杀不再误触 FROSTED
+            //（国产 ROM 误伤链根治，详见 RenderSafeMode v3 语义表）。
+            safemodeDecision = RenderSafeMode.onColdStart(
+                stateFile,
+                previousExitAbnormal = previousExitAbnormal(),
+            )
             // 会话存活达标 → 清快速计数与 engaged（慢性 crashStreak 保留，
             // 由 RenderSafeMode 语义控制 —— 一次干净退出才归零）。
             Handler(Looper.getMainLooper()).postDelayed(
@@ -264,5 +283,42 @@ class MainActivity : FragmentActivity() {
         if (isFinishing) {
             RenderSafeMode.markCleanExit(File(filesDir, RenderSafeMode.FILE_NAME))
         }
+    }
+
+    /**
+     * N-UI-005 · 上一进程死因三态查询（RenderSafeMode v3 接线）。
+     *
+     * API 30+ 经 [ApplicationExitInfo] 拿到系统记录的上一进程真实死因：
+     *  - 崩溃类（REASON_CRASH / CRASH_NATIVE / ANR / SIGSEGV 等致命信号）
+     *    → `true`（连崩 +1，真防护）；
+     *  - 非崩溃类（REASON_USER_REQUESTED 滑卡清理 / REASON_LOW_MEMORY LRU
+     *    回收 / SIGKILL 系统杀 / REASON_EXIT_SELF / REASON_OTHER）→ `false`
+     *    （连崩归零 + 释放粘滞 engaged —— v2 已知误伤在国产 ROM 上成为
+     *    常态：滑卡三次 = FROSTED 三连降级，用户看到「进 App 弹提示 +
+     *    液态玻璃变哑光 + 调校页全冻结」）；
+     *  - 查不到（API < 30 / 无记录 / 查询异常）→ `null`（维持 v2
+     *    lastCleanExit 启发式，保守方向不变）。
+     *
+     * 查询自身 runCatching 兜底（fail-open：查不到 ≠ 崩溃，交给断路器
+     * 既有启发式），绝不成为新的崩溃源。
+     */
+    private fun previousExitAbnormal(): Boolean? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return runCatching {
+            val am = getSystemService(ActivityManager::class.java) ?: return null
+            val last = am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull()
+                ?: return null
+            // 致命信号集合：崩溃类 SIGILL / SIGABRT / SIGBUS / SIGFPE /
+            // SIGSEGV；SIGKILL 是系统杀 / LMK，归非崩溃。
+            when (last.reason) {
+                ApplicationExitInfo.REASON_CRASH,
+                ApplicationExitInfo.REASON_CRASH_NATIVE,
+                ApplicationExitInfo.REASON_ANR,
+                -> true
+                ApplicationExitInfo.REASON_SIGNALED ->
+                    last.status in FATAL_SIGNALS
+                else -> false
+            }
+        }.getOrNull()
     }
 }

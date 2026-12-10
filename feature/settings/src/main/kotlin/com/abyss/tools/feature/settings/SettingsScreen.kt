@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AppInfo
@@ -1148,6 +1149,8 @@ fun SettingsSectionScreen(
     systemWallpaperGateway: SystemWallpaperGateway? = null,
     /** N-BG-009：扫描本机壁纸包入口（app 壳 push 扫描页）。 */
     onOpenMpkgScan: (() -> Unit)? = null,
+    /** N-UI-005：外观三级详情页入口（app 壳 push Screen.AppearanceDetail）。 */
+    onOpenAppearanceDetail: ((String) -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -1165,10 +1168,10 @@ fun SettingsSectionScreen(
             SettingsSections.APPEARANCE -> AppearanceSectionPage(
                 settings = settings,
                 launcherIcons = launcherIcons,
+                onOpenAppearanceDetail = onOpenAppearanceDetail,
                 backgroundRepository = backgroundRepository,
                 mpkgExtractor = mpkgExtractor,
                 systemWallpaperGateway = systemWallpaperGateway,
-                onOpenMpkgScan = onOpenMpkgScan,
             )
             SettingsSections.UPDATE -> UpdateSectionPage(
                 settings = settings,
@@ -1269,10 +1272,10 @@ private fun SecureScreenCard(settings: SettingsRepository) {
 private fun AppearanceSectionPage(
     settings: SettingsRepository,
     launcherIcons: LauncherIconGateway,
+    onOpenAppearanceDetail: ((String) -> Unit)? = null,
     backgroundRepository: BackgroundRepository? = null,
     mpkgExtractor: MpkgExtractor? = null,
     systemWallpaperGateway: SystemWallpaperGateway? = null,
-    onOpenMpkgScan: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -1295,34 +1298,179 @@ private fun AppearanceSectionPage(
             }
             // N-BG-010（FR-010/FR-013 · P4）：壁纸源总控卡 —— 四选一 +
             // 状态诊断 + 一键修复（wallpaper_v2_v1 灰度入口同构）。
+            // N-UI-005：IDLE 态「一键启用光斑壁纸」快捷动作 + 修复入口
+            // 导航化（直达三级详情页，不再「看提示找卡片」）。
             if (WALLPAPER_V2_V1) {
                 Box(Modifier.fillMaxWidth().entranceStagger(1)) {
                     WallpaperSourceCard(
                         settings = settings,
                         backgroundRepository = backgroundRepository,
+                        onOpenWallpaperDetail = {
+                            onOpenAppearanceDetail?.invoke(AppearanceDetailPages.WALLPAPER)
+                        },
                         onFeedback = { message ->
                             scope.launch { snackbarHostState.showSnackbar(message) }
                         },
                     )
                 }
             }
-            Box(Modifier.fillMaxWidth().entranceStagger(2)) {
-                GlassIntensityCard(settings)
+            // N-UI-005 · 三级详情入口：原「界面」页六卡长滚动按域拆页 ——
+            // 枢纽页只留状态卡（壁纸源 / 单色）+ 三个入口，调校细节
+            // 全部下沉到三级页（壁纸与背景 / 玻璃与液滴 / 应用图标）。
+            AppearanceDetailPages.ALL.forEachIndexed { index, entry ->
+                Box(Modifier.fillMaxWidth().entranceStagger(2 + index)) {
+                    AppearanceDetailEntryCard(
+                        entry = entry,
+                        settings = settings,
+                        onClick = { onOpenAppearanceDetail?.invoke(entry.id) },
+                    )
+                }
             }
-            // FEAT-036：应用图标三选一（碧眼/绯眼/隐眼）
-            Box(Modifier.fillMaxWidth().entranceStagger(3)) {
-                LauncherIconCard(
-                    settings = settings,
-                    launcherIcons = launcherIcons,
-                    onFeedback = { message ->
-                        scope.launch { snackbarHostState.showSnackbar(message) }
-                    },
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+/**
+ * N-UI-005 · 外观分区三级页面目录（设置 → 界面 → 详情）。
+ *
+ * pageId 进返回栈 token（`appearance:` 前缀）与 SaveableStateProvider 键
+ * —— 未知 id fail-closed 丢弃（与 SettingsSections 同纪律）；app 壳
+ * 序列化恢复时经 [byId] 校验，本对象是唯一事实源。
+ */
+object AppearanceDetailPages {
+    /** 壁纸与背景：静态图 / 磨砂蒙层 + 动态媒体导入播放。 */
+    const val WALLPAPER = "wallpaper"
+
+    /** 玻璃与液滴：强度三参 / 色散 / 边缘光 / 指示器 / 采样档。 */
+    const val GLASS = "glass"
+
+    /** 应用图标：五档图标 / 场景化自动切换 / 隐匿模式。 */
+    const val ICONS = "icons"
+
+    data class Entry(
+        val id: String,
+        val iconKey: String,
+        val title: String,
+    )
+
+    val ALL: List<Entry> = listOf(
+        Entry(WALLPAPER, "image", "壁纸与背景"),
+        Entry(GLASS, "brush", "玻璃与液滴"),
+        Entry(ICONS, "apps", "应用图标"),
+    )
+
+    fun byId(id: String): Entry? = ALL.firstOrNull { it.id == id }
+}
+
+/**
+ * N-UI-005 · 三级入口卡：图标 + 标题 + 实时状态徽章（ListRowCard 形制，
+ * 与设置分区入口同款按压反馈；徽章读各自域的 Compose 状态即时刷新）。
+ */
+@Composable
+private fun AppearanceDetailEntryCard(
+    entry: AppearanceDetailPages.Entry,
+    settings: SettingsRepository,
+    onClick: () -> Unit,
+) {
+    ListRowCard(
+        icon = AbyssIcons.icon(entry.iconKey),
+        title = entry.title,
+        badge = {
+            StatusChip(
+                text = when (entry.id) {
+                    AppearanceDetailPages.WALLPAPER ->
+                        LocalWallpaperResolution.current?.humanReason ?: "裁决未接线"
+                    AppearanceDetailPages.GLASS ->
+                        String.format(Locale.ROOT, "%.1f×", settings.glassIntensity)
+                    else -> settings.launcherIcon.label
+                },
+                tone = ChipTone.INFO,
+            )
+        },
+        onClick = onClick,
+    )
+}
+
+/**
+ * N-UI-005 · 外观三级详情页（FEAT-035 分区页之下再一级）：
+ *  - 壁纸与背景：背景与模糊卡（总开关联动版）+ 动态背景卡；
+ *  - 玻璃与液滴：玻璃调校卡（含断路器横幅）+ 采样档 / 浅色蒙层；
+ *  - 应用图标：五档图标 + 场景化自动切换（收折式）+ 隐匿模式。
+ * 未知 pageId 诚实报错（fail-closed，与 SettingsSectionScreen 同纪律）。
+ */
+@Composable
+fun AppearanceDetailScreen(
+    pageId: String,
+    settings: SettingsRepository,
+    launcherIcons: LauncherIconGateway,
+    onBack: () -> Unit,
+    // N-BG-001 §3.2：动态背景族注入（feature 不反向依赖 app）。
+    backgroundRepository: BackgroundRepository? = null,
+    mpkgExtractor: MpkgExtractor? = null,
+    systemWallpaperGateway: SystemWallpaperGateway? = null,
+    // N-BG-009：扫描本机壁纸包入口（app 壳 push 扫描页）。
+    onOpenMpkgScan: (() -> Unit)? = null,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        SettingsDetailHeader(
+            title = AppearanceDetailPages.byId(pageId)?.title ?: "外观",
+            onBack = onBack,
+        )
+        when (pageId) {
+            AppearanceDetailPages.WALLPAPER -> WallpaperDetailPage(
+                settings = settings,
+                backgroundRepository = backgroundRepository,
+                mpkgExtractor = mpkgExtractor,
+                systemWallpaperGateway = systemWallpaperGateway,
+                onOpenMpkgScan = onOpenMpkgScan,
+            )
+            AppearanceDetailPages.GLASS -> GlassDetailPage(settings)
+            AppearanceDetailPages.ICONS -> IconsDetailPage(
+                settings = settings,
+                launcherIcons = launcherIcons,
+            )
+            else -> Column(Modifier.padding(20.dp)) {
+                Text(
+                    text = "未知外观详情页：$pageId",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
-            // ARC-013 §5.1 / FEAT-044：背景与模糊（灰度入口，APPEARANCE_BG_V1
-            // 控制可见性；出现回归置 false 即整组下线，无需回滚二进制）
+        }
+    }
+}
+
+/** 三级页 · 壁纸与背景（静态图调校 + 动态媒体导入播放）。 */
+@Composable
+private fun WallpaperDetailPage(
+    settings: SettingsRepository,
+    backgroundRepository: BackgroundRepository?,
+    mpkgExtractor: MpkgExtractor?,
+    systemWallpaperGateway: SystemWallpaperGateway?,
+    onOpenMpkgScan: (() -> Unit)?,
+) {
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SectionHeader(title = "壁纸与背景")
+            // ARC-013 / ADR-013-E · appearance_bg_v1 灰度 flag 沿用（置
+            // false 即背景调校组整组下线，回滚零成本）；N-UI-005：总开关
+            // 联动版 —— 关闭时折叠全部背景调校（见卡内）。
             if (APPEARANCE_BG_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(4)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(0)) {
                     BackgroundBlurCard(
                         settings = settings,
                         onFeedback = { message ->
@@ -1331,13 +1479,11 @@ private fun AppearanceSectionPage(
                     )
                 }
             }
-            // N-BG-010（FR-011 · P4）：动态背景卡不再因注入缺失整卡静默
-            // 消失 —— 依赖不齐时显示人话占位 + 直达导入/诊断入口
-            //（DYNAMIC_BG_V1 只控灰度，不控可见性有无提示）。
+            // N-BG-010（FR-011 · P4）：动态背景卡不因注入缺失整卡静默消失。
             if (DYNAMIC_BG_V1 && backgroundRepository != null &&
                 mpkgExtractor != null && systemWallpaperGateway != null
             ) {
-                Box(Modifier.fillMaxWidth().entranceStagger(5)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
                     DynamicBackgroundCard(
                         settings = settings,
                         repo = backgroundRepository,
@@ -1346,19 +1492,71 @@ private fun AppearanceSectionPage(
                         onFeedback = { message ->
                             scope.launch { snackbarHostState.showSnackbar(message) }
                         },
-                        // N-BG-009：扫描本机壁纸包（返回栈 push 扫描页）。
                         onOpenScan = { onOpenMpkgScan?.invoke() },
                     )
                 }
             } else if (DYNAMIC_BG_V1) {
-                // FR-011：占位卡 —— 说清缺什么、怎么补，不再「整卡消失」。
-                Box(Modifier.fillMaxWidth().entranceStagger(5)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
                     DynamicBackgroundUnavailableCard(
                         missingRepository = backgroundRepository == null,
                         missingExtractor = mpkgExtractor == null,
                         missingGateway = systemWallpaperGateway == null,
                     )
                 }
+            }
+        }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+}
+
+/** 三级页 · 玻璃与液滴（断路器横幅 + 强度三参 + 边缘光 + 指示器 + 采样档）。 */
+@Composable
+private fun GlassDetailPage(settings: SettingsRepository) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        SectionHeader(title = "玻璃与液滴")
+        Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+            GlassIntensityCard(settings)
+        }
+    }
+}
+
+/** 三级页 · 应用图标（五档图标 + 场景化自动切换 + 隐匿模式）。 */
+@Composable
+private fun IconsDetailPage(
+    settings: SettingsRepository,
+    launcherIcons: LauncherIconGateway,
+) {
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SectionHeader(title = "应用图标")
+            Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+                LauncherIconCard(
+                    settings = settings,
+                    launcherIcons = launcherIcons,
+                    onFeedback = { message ->
+                        scope.launch { snackbarHostState.showSnackbar(message) }
+                    },
+                )
             }
         }
 
@@ -1414,6 +1612,7 @@ private const val WALLPAPER_V2_V1 = true
 private fun WallpaperSourceCard(
     settings: SettingsRepository,
     backgroundRepository: BackgroundRepository?,
+    onOpenWallpaperDetail: (() -> Unit)? = null,
     onFeedback: (String) -> Unit,
 ) {
     val resolution = LocalWallpaperResolution.current
@@ -1443,10 +1642,12 @@ private fun WallpaperSourceCard(
                 )
             }
             // 帧心跳（FR-014）：动画源在播 > 0；POSTER / 暂停 / 让位 = 0。
+            // N-UI-005：IDLE（三源全关）如实报「未启用」，不冒充「已暂停」。
             Text(
                 text = when {
                     resolution == null -> "帧 · 未接线"
                     heartbeat != null && heartbeat > 0 -> "帧 $heartbeat/s"
+                    resolution.reasonCode == WallpaperReasonCode.IDLE -> "未启用"
                     else -> "已暂停"
                 },
                 style = MaterialTheme.typography.labelMedium,
@@ -1486,7 +1687,15 @@ private fun WallpaperSourceCard(
                             else Color.Transparent,
                             shape = MaterialTheme.shapes.medium,
                         )
-                        .clickable { applySourceChoice(settings, backgroundRepository, value, onFeedback) }
+                        .clickable {
+                            applySourceChoice(
+                                settings = settings,
+                                backgroundRepository = backgroundRepository,
+                                next = value,
+                                onOpenWallpaperDetail = onOpenWallpaperDetail,
+                                onFeedback = onFeedback,
+                            )
+                        }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
@@ -1499,10 +1708,39 @@ private fun WallpaperSourceCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            // 一键修复（FR-013）：按 fixAction 分派；OPEN_* 只做直达提示。
+            // N-UI-005 · IDLE 快捷启用：AUTO 推导出「全关」时，给零依赖、
+            // 零导入的应用内光斑壁纸一键入口（程序化生成即开即播）——
+            // 根治「想要的自动 · 实际在放无」的死胡同；用户显式选「无」
+            // 则尊重选择，不打扰。
+            if (
+                resolution.reasonCode == WallpaperReasonCode.IDLE &&
+                choice == WallpaperSourceChoice.AUTO
+            ) {
+                TextButton(
+                    onClick = {
+                        val controller = InAppWallpaperController.liveOrNull()
+                        if (controller != null) {
+                            controller.enable()
+                            onFeedback("光斑壁纸已启用，动效即刻生效")
+                        } else {
+                            onFeedback("壁纸控制器未就绪，重启应用后重试")
+                        }
+                    },
+                ) { Text("启用光斑壁纸") }
+            }
+            // 一键修复（FR-013）：按 fixAction 分派；OPEN_* 只做直达提示；
+            // N-UI-005：能导航的改导航（直达三级页），不再「看提示找卡片」。
             when (resolution.fixAction) {
                 WallpaperFixAction.IMPORT_ASSET -> {
-                    TextButton(onClick = { onFeedback("先在下方动态背景卡导入一张壁纸") }) { Text("去导入") }
+                    TextButton(
+                        onClick = {
+                            if (onOpenWallpaperDetail != null) {
+                                onOpenWallpaperDetail()
+                            } else {
+                                onFeedback("到「壁纸与背景」页导入一张壁纸")
+                            }
+                        },
+                    ) { Text("去导入") }
                 }
                 WallpaperFixAction.TURN_OFF_RIVAL -> {
                     TextButton(
@@ -1514,7 +1752,15 @@ private fun WallpaperSourceCard(
                     ) { Text("关闭让位源") }
                 }
                 WallpaperFixAction.RESUME_PLAYBACK -> {
-                    TextButton(onClick = { onFeedback("在下方动态背景卡恢复播放授权") }) { Text("恢复播放") }
+                    TextButton(
+                        onClick = {
+                            if (onOpenWallpaperDetail != null) {
+                                onOpenWallpaperDetail()
+                            } else {
+                                onFeedback("在动态背景卡恢复播放授权")
+                            }
+                        },
+                    ) { Text("恢复播放") }
                 }
                 WallpaperFixAction.OPEN_APPEARANCE -> {
                     // Mono / 省电只给直达提示，不代改系统设置（FR-013）。
@@ -1540,6 +1786,7 @@ private fun applySourceChoice(
     settings: SettingsRepository,
     backgroundRepository: BackgroundRepository?,
     next: WallpaperSourceChoice,
+    onOpenWallpaperDetail: (() -> Unit)?,
     onFeedback: (String) -> Unit,
 ) {
     val controller = InAppWallpaperController.liveOrNull()
@@ -1556,13 +1803,23 @@ private fun applySourceChoice(
         WallpaperSourceChoice.NONE -> Unit
         WallpaperSourceChoice.STATIC_IMAGE -> {
             settings.bgEnabled = true
-            if (settings.bgUri == null) onFeedback("先在下方背景与模糊卡选一张图片")
+            if (settings.bgUri == null) {
+                if (onOpenWallpaperDetail != null) {
+                    onOpenWallpaperDetail()
+                } else {
+                    onFeedback("先在背景与模糊卡选一张图片")
+                }
+            }
         }
         WallpaperSourceChoice.IN_APP_LIVE -> controller?.enable()
         WallpaperSourceChoice.DYNAMIC_MEDIA -> {
             val spec = backgroundRepository?.spec
             if (spec == null || !spec.enabled) {
-                onFeedback("请在下方动态背景卡开启并导入资产")
+                if (onOpenWallpaperDetail != null) {
+                    onOpenWallpaperDetail()
+                } else {
+                    onFeedback("请在动态背景卡开启并导入资产")
+                }
             }
         }
     }
@@ -1782,6 +2039,11 @@ if (settings.bgEnabled) {
                     },
                 ) { Text("清除背景") }
             }
+
+            // N-UI-005 · 总开关联动：关闭时折叠全部背景相关调校（磨砂 /
+            // 填充 / 蒙层 / 灰度 / 缩放 / 恢复默认），只留选图入口（选图
+            // 即自动开启）—— 根治「开关关了子项全可点」的状态不一致。
+            if (settings.bgEnabled) {
 
             // ── 高斯模糊（ADR-013-B：静态预模糊，运行期零 GPU pass）──────
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2044,75 +2306,6 @@ if (settings.bgEnabled) {
                 )
             }
 
-            // ── N-WP-007 / DC-019（FR-005 · P4）：L4 玻璃采样档 ──────────
-            // 1 高清 / 2 默认 / 3 性能（重录 ≤4fps 硬上限不变；AC-005：
-            // 高清档底栏玻璃不再 3× 放大糊）。
-            Text(
-                text = "玻璃采样清晰度",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(
-                    1 to "高清",
-                    2 to "均衡",
-                    3 to "性能",
-                ).forEach { (scaleValue, label) ->
-                    val selected = settings.glassSnapshotScale == scaleValue
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .clip(MaterialTheme.shapes.medium)
-                            .background(
-                                if (selected) Color.Transparent
-                                else MaterialTheme.colorScheme.surfaceContainerHighest,
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) MaterialTheme.colorScheme.onSurface
-                                else Color.Transparent,
-                                shape = MaterialTheme.shapes.medium,
-                            )
-                            .clickable { settings.glassSnapshotScale = scaleValue }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
-            }
-            Text(
-                text = "底栏玻璃折射壁纸的采样分辨率（重录频率不变）",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            // ── N-WP-007（FR-006 · P4）：应用内壁纸浅色蒙层 ──────────────
-            // 0 ~ 75% 可调（默认 0.25，替代硬编码 0.7 洗白；深色 0.12
-            // 常量不参数化 —— AC-004）。
-            var inAppScrimDraft by remember(settings.inAppScrimLight) {
-                mutableFloatStateOf(settings.inAppScrimLight)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "应用内壁纸浅色蒙层",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = "${(inAppScrimDraft * 100).roundToInt()}%",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Slider(
-                value = inAppScrimDraft,
-                onValueChange = { inAppScrimDraft = it },
-                onValueChangeFinished = { settings.inAppScrimLight = inAppScrimDraft },
-                valueRange = 0f..0.75f,
-            )
-
             // ── 图片缩放 ─────────────────────────────────────────
             var scaleDraft by remember(settings.bgScale) { mutableFloatStateOf(settings.bgScale) }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2144,6 +2337,13 @@ if (settings.bgEnabled) {
                     }
                 },
             ) { Text("恢复默认") }
+            } else {
+                Text(
+                    text = "开启上方开关或选择图片后，可调整磨砂与填充",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 
@@ -2800,6 +3000,10 @@ private fun LauncherIconCard(
                         ) { Text("去授权") }
                     }
                 }
+                // N-UI-005 · 开关联动收折：开关关闭时配置区整体收起
+                //（根治「开关关了输入框 / 分段按钮 / 保存键全裸露可点」的
+                // 状态不一致；保存键不再出现「禁用灰到看不见」的死态）。
+                if (settings.iconAutoSwitchEnabled) {
                 Spacer(Modifier.size(10.dp))
                 OutlinedTextField(
                     value = autoPackagesDraft,
@@ -2816,23 +3020,45 @@ private fun LauncherIconCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                // 五档分两行（3+2），与图标网格同构 —— 窄屏不溢出
+                // 五档分两行（3+2）等宽 chip 网格 —— N-UI-005：弃
+                // SegmentedButtonRow（末行两项被拉宽，两行宽度口径不一
+                // 致），改与图标网格同构的 weight 等宽 + 末行补空位。
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     LauncherIcon.entries.chunked(3).forEach { rowIcons ->
-                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                            rowIcons.forEachIndexed { indexInRow, icon ->
-                                SegmentedButton(
-                                    selected = autoTarget == icon,
-                                    onClick = {
-                                        autoTarget = icon
-                                        settings.iconAutoSwitchTarget = icon
-                                    },
-                                    shape = SegmentedButtonDefaults.itemShape(
-                                        index = indexInRow,
-                                        count = rowIcons.size,
-                                    ),
-                                ) { Text(icon.label) }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            rowIcons.forEach { icon ->
+                                val selected = autoTarget == icon
+                                Text(
+                                    text = icon.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .background(
+                                            if (selected) Color.Transparent
+                                            else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        )
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.onSurface
+                                            else Color.Transparent,
+                                            shape = MaterialTheme.shapes.medium,
+                                        )
+                                        .clickable {
+                                            autoTarget = icon
+                                            settings.iconAutoSwitchTarget = icon
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
                             }
+                            // 末行不足三格：补空位，避免剩余 chip 被拉伸
+                            repeat(3 - rowIcons.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -2851,6 +3077,7 @@ private fun LauncherIconCard(
                         },
                     ) { Text("保存触发包") }
                 }
+                } // end if (settings.iconAutoSwitchEnabled)
 
                 // ── N-ICON-001：隐匿模式（hide）+ 深链恢复入口 ──────────
                 Spacer(Modifier.size(14.dp))
@@ -3220,6 +3447,84 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                     onCheckedChange = { settings.glassDropletMagnify = it },
                 )
             }
+
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+
+            // ── N-WP-007 / DC-019（FR-005 · P4）：L4 玻璃采样档 ──────────
+            // 1 高清 / 2 默认 / 3 性能（重录 ≤4fps 硬上限不变；AC-005：
+            // 高清档底栏玻璃不再 3× 放大糊）。
+            // N-UI-005：自「背景与模糊」卡迁入 —— 采样档调的是底栏玻璃
+            // 折射壁纸的分辨率，语义归玻璃域，不再与静态背景卡混排。
+            Text(
+                text = "玻璃采样清晰度",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    1 to "高清",
+                    2 to "均衡",
+                    3 to "性能",
+                ).forEach { (scaleValue, label) ->
+                    val selected = settings.glassSnapshotScale == scaleValue
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(
+                                if (selected) Color.Transparent
+                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface
+                                else Color.Transparent,
+                                shape = MaterialTheme.shapes.medium,
+                            )
+                            .clickable { settings.glassSnapshotScale = scaleValue }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Text(
+                text = "底栏玻璃折射壁纸的采样分辨率（重录频率不变）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Spacer(Modifier.size(12.dp))
+
+            // ── N-WP-007（FR-006 · P4）：应用内壁纸浅色蒙层 ──────────────
+            // 0 ~ 75% 可调（默认 0.25，替代硬编码 0.7 洗白；深色 0.12
+            // 常量不参数化 —— AC-004）。N-UI-005：自「背景与模糊」卡迁入
+            //（作用对象是应用内壁纸渲染面，与静态背景无关）。
+            var inAppScrimDraft by remember(settings.inAppScrimLight) {
+                mutableFloatStateOf(settings.inAppScrimLight)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "应用内壁纸浅色蒙层",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "${(inAppScrimDraft * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Slider(
+                value = inAppScrimDraft,
+                onValueChange = { inAppScrimDraft = it },
+                onValueChangeFinished = { settings.inAppScrimLight = inAppScrimDraft },
+                valueRange = 0f..0.75f,
+            )
 
             TextButton(onClick = { settings.resetGlassSettings() }) {
                 Text("恢复玻璃默认值")
