@@ -8,7 +8,7 @@
 | 规格编号 | `N-ICON-001` |
 | 所属域 | 新增能力 |
 | 承载形态 | 新增能力 |
-| 当前状态 | 已实现（v0.10.23 · medium 自动切换 + 隐匿模式 + 深链恢复；2026-12-08 C-09 恢复闸门加固） |
+| 当前状态 | 已实现（v0.10.23 · 隐匿模式 + 深链恢复；2026-12-08 C-09 恢复闸门加固；2026-12-10 medium 自动切换随 N-ICON-002 下线） |
 | 优先级 / 里程碑 | P3 / M4（提前落地） |
 | 组织与基线 | abyss-tool 组织 19 仓库克隆研究；v0.9.5 / versionCode 28 |
 | 标签 | Phase 4 · ActivityAlias |
@@ -79,3 +79,4 @@ Phase 4：通过 activity-alias 切换宿主自身启动图标与名称，支持
 
 | 1.1 | 2026-12-08 | C-09 深链恢复加固：新增 FR-005 恢复闸门（`RestoreGatePolicy` 纯 JVM 决策 + 3 例单测）—— 未隐匿 NO-OP（不再重置用户已选档位）、已隐匿必须用户确认（SEC-010，防第三方静默去隐匿化）；确认页换半透明主题；审计留痕细化（拉起/取消/确认/失败四态）。 |
 | 1.0 | 2026-11-29 | v0.10.23：完成收口 —— **medium 场景化自动切换**（`IconDisguisePolicy` 纯 JVM 判定 + `IconAutoSwitch` 防抖引擎接线 `AbyssAccessibilityService` 前台包名事件；触发包名解析 fail-closed + round-trip 单测 10 例）+ **隐匿模式**（`LauncherIconGateway.hide()/currentHidden()/restore()`，全部别名 DISABLED）+ **深链恢复入口**（`RestoreAliasActivity`，`abyss://restore` BROWSABLE，恢复默认档 + Toast 回执 + 诊断留痕）。FR-002 裁决：五档常规切换维持 FEAT-036 的立即应用 + Snackbar 预期管理（低风险动作不设对话框，SEC-010 分级纪律）；隐匿（不可逆面）双确认 + 恢复链接先行告知。 |
+| 1.2 | 2026-12-10 | medium 场景化自动切换随 N-ICON-002 产品裁决下线：`IconDisguisePolicy` / `IconAutoSwitch` / 触发包名设置 UI / `icon_auto_switch_*` 三键位删除，`UsageStatsForegroundSensor` 转拉取式（遥测消费）；隐匿模式 / 深链恢复 / `RestoreGatePolicy` 闸门（FR-005）全部保留。本条目为历史行为存档。 |

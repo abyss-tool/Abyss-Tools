@@ -291,7 +291,7 @@
 | FR | 描述 |
 | --- | --- |
 | FR-001 | `ToolCatalog` 中「代点 / 自动确认」模式改为 `DEPRECATED` 展示 + 一键跳转 `N-POL-001` 策略模板，不再作为可用执行路径 |
-| FR-002 | 前台包名感知迁移到 `UsageStatsManager`（需用户授予使用情况访问权限，未授权时 `IconAutoSwitch` 优雅停摆并给出人话引导） |
+| FR-002 | 前台包名感知迁移到 `UsageStatsManager`（需用户授予使用情况访问权限，未授权时无数据即 null 不推断；`IconAutoSwitch` 消费方随 N-ICON-002 场景化下线删除，传感器转遥测拉取式） |
 | FR-003 | `AbyssAccessibilityService` 保留但收窄：移除 `tap()` 与 `canPerformGestures`，配置改为 `flagDefault` + 仅 `typeWindowStateChanged`；服务可被用户随时关闭 |
 | FR-004 | 蓝图引擎中依赖代点的步骤类型标记为 `unsupported`，执行到该步返回 `EffectState.Blocked` 并提示替代方案，禁止静默跳过 |
 | FR-005 | `verified_action_guard.py` 增加静态红线：新代码出现 `dispatchGesture` / `performAction` / `isAccessibilityTool=true` 即 CI 失败 |
@@ -304,7 +304,7 @@
 
 **验收标准**：AC-001 全仓 `dispatchGesture` 调用点为 0（静态扫描）；AC-002 `isAccessibilityTool` 保持 `false` 且 `canPerformGestures` 移除；AC-003 关闭无障碍服务后 `N-ICON-001` 不崩溃、权限档位正确降档；AC-004 含代点步骤的蓝图执行返回 `Blocked` 且诊断中心可查；AC-005 `spec_lint` / `landmark_check` / `verified_action_guard` 全绿。
 
-**依赖与风险**：`N-ICON-001` 已落地，迁移不改其纯判定 `IconDisguisePolicy`；风险是部分 OEM 的 `UsageStatsManager` 可用性差异 → 保留「无数据即停摆」的诚实降级，不回退无障碍。
+**依赖与风险**：`N-ICON-001` 已落地，迁移不改其纯判定 `IconDisguisePolicy`（后随 N-ICON-002 场景化下线整体删除）；风险是部分 OEM 的 `UsageStatsManager` 可用性差异 → 保留「无数据即 null」的诚实降级，不回退无障碍。
 
 **变更记录**：v1（2026-12-07）新建；属于合规重构，优先级 P0。
 
