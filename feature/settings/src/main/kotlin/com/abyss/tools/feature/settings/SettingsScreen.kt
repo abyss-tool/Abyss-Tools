@@ -127,6 +127,7 @@ import com.abyss.tools.core.appearance.monoEnforced
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.update.ChangelogManifest
 import com.abyss.tools.core.update.InstallExpectation
+import com.abyss.tools.core.update.InstallExpectationViolation
 import com.abyss.tools.core.update.UpdateCheckResult
 import com.abyss.tools.core.update.UpdateManager
 import com.abyss.tools.core.update.VersionManifest
@@ -2256,7 +2257,10 @@ private fun UpdateSectionPage(
                 // P0 硬卡死修复（N-UPD-004 0.4）：期望违约回退闩 —— 只允许
                 // 自动改走整包一次；若整包也违约（通道级资产错位），如实
                 // 失败展示，绝不无限「回退→安装→回退」循环。
+                // Kotlin 局部函数不允许前向引用：installVerified 回退调用
+                // 后声明的 downloadWholePackage 经由此变量间接分发。
                 var expectationFallbackUsed = false
+                var fallbackToWholePackage: suspend () -> Unit = {}
                 suspend fun installVerified(file: File) {
                     selfPhase = SelfUpdatePhase.INSTALLING
                     val result = withContext(Dispatchers.IO) {
@@ -2274,7 +2278,7 @@ private fun UpdateSectionPage(
                                 expectationFallbackUsed = true
                                 selfPhase = SelfUpdatePhase.DOWNLOADING
                                 selfStage = "版本校验未过，改走整包下载" // keep-text: N-UPD-004 阶段进度（期望违约回退）
-                                downloadWholePackage()
+                                fallbackToWholePackage()
                             } else {
                                 selfPhase = SelfUpdatePhase.FAILED
                                 // BUG-P0(补丁更新排查报告 §三):原始 message(含
@@ -2306,6 +2310,9 @@ private fun UpdateSectionPage(
                                 .classify(it).formatUserMessage()
                         }
                 }
+                // 间接分发接线（installVerified → downloadWholePackage 的后向
+                // 引用经 fallbackToWholePackage 变量；赋值先于任何调用发生）。
+                fallbackToWholePackage = { downloadWholePackage() }
                 // P0 硬卡死修复（N-UPD-004 0.4）：多跳链一次合成到终态 ——
                 // 旧链只装 BFS 首跳（中间产物 versionCode ≠ 最新版），装前
                 // 期望门禁必拒且无整包回退，跨版本用户永久卡死（v0.11.89 →
