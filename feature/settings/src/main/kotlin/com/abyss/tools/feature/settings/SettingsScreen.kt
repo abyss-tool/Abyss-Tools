@@ -4,9 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import android.content.Intent
-import android.app.AppOpsManager
-import android.os.Process
-import android.provider.Settings as AndroidSystemSettings
+import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,7 +38,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -65,10 +62,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AppInfo
@@ -81,7 +78,6 @@ import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
 import com.abyss.tools.core.common.LauncherIcon
 import com.abyss.tools.core.common.LauncherIconGateway
-import com.abyss.tools.core.common.IconDisguisePolicy
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.common.wallpaper.WallpaperTransform
@@ -863,50 +859,23 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString(KEY_LAUNCHER_ICON, value.storageValue).apply()
         }
 
-    // ── N-ICON-001（v0.10.23）：场景化图标自动切换策略（medium 模式）──
+    // ── N-ICON-002：自定义图片模式（用户意图标记，真值以组件态为准）──
 
-    private var _iconAutoSwitchEnabled by mutableStateOf(
-        prefs.getBoolean(KEY_ICON_AUTO_SWITCH_ENABLED, false),
+    private var _iconCustomMode by mutableStateOf(
+        prefs.getBoolean(KEY_ICON_CUSTOM_MODE, false),
     )
 
-    /** 自动切换总开关（关闭时策略空转，引擎不动作）。 */
-    var iconAutoSwitchEnabled: Boolean
-        get() = _iconAutoSwitchEnabled
+    /**
+     * 自定义图片模式（FR-004）：true = 用户已确认「钉自定义图 + 隐匿原图标」。
+     * 恢复三入口（深链 / 隐匿开关 / 点少女）均清零；显示真值仍以
+     * LauncherIconGateway 组件态（全部别名 DISABLED）为准。
+     */
+    var iconCustomMode: Boolean
+        get() = _iconCustomMode
         set(value) {
-            _iconAutoSwitchEnabled = value
-            prefs.edit().putBoolean(KEY_ICON_AUTO_SWITCH_ENABLED, value).apply()
+            _iconCustomMode = value
+            prefs.edit().putBoolean(KEY_ICON_CUSTOM_MODE, value).apply()
         }
-
-    private var _iconAutoSwitchPackages by mutableStateOf(
-        IconDisguisePolicy.parsePackages(prefs.getString(KEY_ICON_AUTO_SWITCH_PACKAGES, null)),
-    )
-
-    /** 触发包名集合（只存排序后的逗号串，解析 fail-closed）。 */
-    var iconAutoSwitchPackages: Set<String>
-        get() = _iconAutoSwitchPackages
-        set(value) {
-            _iconAutoSwitchPackages = value
-            prefs.edit().putString(KEY_ICON_AUTO_SWITCH_PACKAGES, value.sorted().joinToString(",")).apply()
-        }
-
-    private var _iconAutoSwitchTarget by mutableStateOf(
-        com.abyss.tools.core.common.LauncherIcon.from(prefs.getString(KEY_ICON_AUTO_SWITCH_TARGET, null)),
-    )
-
-    /** 触发时切换到的目标图标档。 */
-    var iconAutoSwitchTarget: com.abyss.tools.core.common.LauncherIcon
-        get() = _iconAutoSwitchTarget
-        set(value) {
-            _iconAutoSwitchTarget = value
-            prefs.edit().putString(KEY_ICON_AUTO_SWITCH_TARGET, value.storageValue).apply()
-        }
-
-    /** 快照装配（IconAutoSwitch 消费；解析侧一律 fail-closed）。 */
-    fun iconAutoSwitchPolicy(): IconDisguisePolicy = IconDisguisePolicy(
-        enabled = iconAutoSwitchEnabled,
-        triggerPackages = iconAutoSwitchPackages,
-        targetIcon = iconAutoSwitchTarget,
-    )
 
     // ── N-BG-009：.mpkg 全机扫描与关联打开 ──────────────────────
 
@@ -960,9 +929,7 @@ class SettingsRepository(context: Context) {
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_NAV_INDICATOR_STYLE = "nav_indicator_style"
         const val KEY_LAUNCHER_ICON = "launcher_icon"
-        const val KEY_ICON_AUTO_SWITCH_ENABLED = "icon_auto_switch_enabled"
-        const val KEY_ICON_AUTO_SWITCH_PACKAGES = "icon_auto_switch_packages"
-        const val KEY_ICON_AUTO_SWITCH_TARGET = "icon_auto_switch_target"
+        const val KEY_ICON_CUSTOM_MODE = "icon_custom_mode"
 
         // ── N-BG-009：扫描目录树 + 外部关联打开 ──────────
         const val KEY_MPKG_SCAN_TREES = "mpkg_scan_tree_uris"
@@ -1377,7 +1344,7 @@ object AppearanceDetailPages {
     /** 玻璃与液滴：强度三参 / 色散 / 边缘光 / 指示器 / 采样档。 */
     const val GLASS = "glass"
 
-    /** 应用图标：五档图标 / 场景化自动切换 / 隐匿模式。 */
+    /** 应用图标：少女 / 自定义图片 / 隐匿模式（N-ICON-002 精简版）。 */
     const val ICONS = "icons"
 
     data class Entry(
@@ -1415,7 +1382,8 @@ private fun AppearanceDetailEntryCard(
                         LocalWallpaperResolution.current?.humanReason ?: "裁决未接线"
                     AppearanceDetailPages.GLASS ->
                         String.format(Locale.ROOT, "%.1f×", settings.glassIntensity)
-                    else -> settings.launcherIcon.label
+                    // N-ICON-002：图标区徽章自定义态感知（偏好缓存口径）
+                    else -> if (settings.iconCustomMode) "自定义" else settings.launcherIcon.label
                 },
                 tone = ChipTone.INFO,
             )
@@ -1428,7 +1396,7 @@ private fun AppearanceDetailEntryCard(
  * N-UI-005 · 外观三级详情页（FEAT-035 分区页之下再一级）：
  *  - 壁纸与背景：背景与模糊卡（总开关联动版）+ 动态背景卡；
  *  - 玻璃与液滴：玻璃调校卡（含断路器横幅）+ 采样档 / 浅色蒙层；
- *  - 应用图标：五档图标 + 场景化自动切换（收折式）+ 隐匿模式。
+ *  - 应用图标：少女 + 自定义图片 + 隐匿模式（N-ICON-002 精简版，场景化自动切换下线）。
  * 未知 pageId 诚实报错（fail-closed，与 SettingsSectionScreen 同纪律）。
  */
 @Composable
@@ -1559,7 +1527,7 @@ private fun GlassDetailPage(settings: SettingsRepository) {
     }
 }
 
-/** 三级页 · 应用图标（五档图标 + 场景化自动切换 + 隐匿模式）。 */
+/** 三级页 · 应用图标（少女 + 自定义图片 + 隐匿模式，N-ICON-002 精简版）。 */
 @Composable
 private fun IconsDetailPage(
     settings: SettingsRepository,
@@ -2949,13 +2917,18 @@ private fun AboutSectionPage(versionName: String) {
 }
 
 /**
- * 应用图标三选一（FEAT-036）：三张前景预览卡，选中 = 主色描边 +
- * StatusChip 回显；切换走 LauncherIconGateway（PackageManager 别名互斥
- * 启停，阻塞调用切 IO 线程），成功才写偏好，失败人话回执不崩。
+ * 应用图标卡（FEAT-036 + N-ICON-002 精简版）：选择网格只保留「少女」+
+ * 「自定义图片」两选项；切换走 LauncherIconGateway（PackageManager 别名
+ * 互斥启停，阻塞调用切 IO 线程），成功才写偏好，失败人话回执不崩。
  *
- * N-ICON-001（v0.10.23）扩两区：
- *  - 场景化自动切换（medium 模式）：触发包名 + 目标档，无障碍前台感知驱动；
- *  - 隐匿模式：全部别名 DISABLED，双确认（FR-002）+ 深链恢复入口说明。
+ * N-ICON-002（2026-12-10）：
+ *  - 档位精简：旧四档（少年/碧眼/绯眼/隐眼）UI 下线，legacy 组件态由
+ *    启动自愈线程迁回默认档（本卡只呈现 selectable 档）；
+ *  - 自定义图片：SAF 选图 → 居中裁方落盘 → 全别名 DISABLED +
+ *    ShortcutManager 钉图标（确认对话框先行，FR-004）；
+ *  - 场景化自动切换整体下线（UI / 键位 / 引擎删除，FR-003）；
+ *  - 隐匿模式零改动（N-ICON-001 双确认 + 深链恢复，FR-007）—— 自定义
+ *    模式与其共享「全部别名 DISABLED」底层态，恢复三入口共用。
  */
 @Composable
 private fun LauncherIconCard(
@@ -2964,25 +2937,42 @@ private fun LauncherIconCard(
     onFeedback: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     // 真值源：gateway 组件态（切换成功后本地刷新 —— 组件态非 Compose state，
     // 用本地快照驱动选中描边重绘）。
     var currentIcon by remember { mutableStateOf(launcherIcons.current()) }
     val busy = remember { mutableStateOf(false) }
-
-    // N-ACC-001：使用情况访问权限态（前台感知迁移后的授权引导依据）
-    val context = LocalContext.current
-    var usageAccess by remember { mutableStateOf(hasUsageAccess(context)) }
-    LaunchedEffect(settings.iconAutoSwitchEnabled) {
-        usageAccess = hasUsageAccess(context)
-    }
-
-    // N-ICON-001 状态：自动切换输入 / 目标档 / 隐匿双确认对话框
-    var autoPackagesDraft by remember(settings.iconAutoSwitchPackages) {
-        mutableStateOf(settings.iconAutoSwitchPackages.sorted().joinToString(", "))
-    }
-    var autoTarget by remember { mutableStateOf(settings.iconAutoSwitchTarget) }
-    var hideConfirm by remember { mutableStateOf(false) }
     var hiddenNow by remember { mutableStateOf(launcherIcons.currentHidden()) }
+
+    // N-ICON-002：自定义图预览（已落盘图 / 刚选图共用）+ 桌面钉图支持探测
+    var customPreview by remember { mutableStateOf<Bitmap?>(null) }
+    var pinSupported by remember { mutableStateOf(true) }
+    var customConfirm by remember { mutableStateOf(false) }
+    var hideConfirm by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        pinSupported = CustomIconPinner.isSupported(context)
+        customPreview = withContext(Dispatchers.IO) { CustomIconPinner.loadSaved(context) }
+    }
+    val customActive = settings.iconCustomMode && hiddenNow
+
+    // SAF 图片选择（与背景选图同款纪律：免存储权限；取消保持安静）
+    val pickImage = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            busy.value = true
+            val decoded = withContext(Dispatchers.IO) { CustomIconPinner.decodeAndSave(context, uri) }
+            busy.value = false
+            decoded.fold(
+                onSuccess = { bitmap ->
+                    customPreview = bitmap
+                    customConfirm = true
+                },
+                onFailure = { onFeedback(it.message ?: "这张图片无法读取，请换一张") },
+            )
+        }
+    }
 
     AbyssGlassSurface(
         backdrop = null,
@@ -3000,266 +2990,252 @@ private fun LauncherIconCard(
                     modifier = Modifier.weight(1f),
                 )
                 StatusChip(
-                    text = currentIcon.label,
+                    text = if (customActive) "自定义" else if (hiddenNow) "隐匿" else currentIcon.label,
                     tone = ChipTone.INFO,
                 )
             }
             Spacer(Modifier.size(6.dp))
             Text(
-                text = "五款图标随选随换（图标刷新可能延迟数秒）",
+                text = "图标随选随换（刷新可能延迟数秒）",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.size(12.dp))
-            // 五款图标按三列网格铺开（v0.11.x 扩档）：五张挤一行在窄屏会溢出。
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                LauncherIcon.entries.chunked(3).forEach { rowIcons ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        rowIcons.forEach { icon ->
-                            val selected = currentIcon == icon
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .clickable(enabled = !busy.value) {
-                                        if (busy.value || selected) return@clickable
-                                        busy.value = true
-                                        scope.launch {
-                                            val result = withContext(Dispatchers.IO) {
-                                                launcherIcons.apply(icon)
-                                            }
-                                            busy.value = false
-                                            result
-                                                .onSuccess {
-                                                    currentIcon = icon
-                                                    settings.launcherIcon = icon
-                                                    onFeedback("已切换为「${icon.label}」，桌面图标稍后刷新")
-                                                }
-                                                .onFailure {
-                                                    onFeedback(it.message ?: "图标切换失败")
-                                                }
-                                        }
-                                    }
-                                    .padding(vertical = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(MaterialTheme.shapes.large)
-                                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        .then(
-                                            if (selected) {
-                                                Modifier.border(
-                                                    width = 2.dp,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    shape = MaterialTheme.shapes.large,
-                                                )
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .padding(8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Image(
-                                        painter = painterResource(
-                                            when (icon) {
-                                                LauncherIcon.GIRL -> com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground_girl
-                                                LauncherIcon.BOY -> com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground_boy
-                                                LauncherIcon.CYAN -> com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground
-                                                LauncherIcon.RED -> com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground_red
-                                                LauncherIcon.BLUE -> com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground_blue
-                                            },
-                                        ),
-                                        contentDescription = icon.label,
-                                        modifier = Modifier.size(48.dp),
-                                    )
+            // N-ICON-002 两选项：少女（selectable 档唯一）+ 自定义图片
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                // ── 少女（默认档；点按 = 立即应用，FR-002 裁决沿承 FEAT-036）──
+                val girlSelected = !hiddenNow && !customActive && currentIcon == LauncherIcon.GIRL
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable(enabled = !busy.value && !girlSelected) {
+                            if (busy.value || girlSelected) return@clickable
+                            busy.value = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) {
+                                    launcherIcons.apply(LauncherIcon.GIRL)
                                 }
-                                Spacer(Modifier.size(6.dp))
-                                Text(
-                                    text = icon.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                )
-                            }
-                        }
-                        // 末行不足三格：补空位，避免剩余卡片被拉伸（纯占位，不可点击）
-                        repeat(3 - rowIcons.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
-
-                // ── N-ICON-001（v0.10.23）：场景化自动切换（medium 模式）──
-                Spacer(Modifier.size(14.dp))
-                HorizontalDivider()
-                Spacer(Modifier.size(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "场景化自动切换",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        // N-UI-002 FR-003：标题显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = settings.iconAutoSwitchEnabled,
-                        onCheckedChange = { settings.iconAutoSwitchEnabled = it },
-                    )
-                }
-                Spacer(Modifier.size(6.dp))
-                Text(
-                    text = "需授予使用情况访问权限，前台进入触发包自动换图标，离开后恢复偏好档",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                // N-ACC-001：未授权即优雅停摆（不回退无障碍）—— 人话引导 + 系统授权页直达
-                if (settings.iconAutoSwitchEnabled && !usageAccess) {
-                    Spacer(Modifier.size(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "未授予使用情况访问权限，自动切换已停摆",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(
-                            onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(AndroidSystemSettings.ACTION_USAGE_ACCESS_SETTINGS),
-                                    )
-                                }.onFailure { onFeedback(it.message ?: "无法打开系统授权页") }
-                            },
-                        ) { Text("去授权") }
-                    }
-                }
-                // N-UI-005 · 开关联动收折：开关关闭时配置区整体收起
-                //（根治「开关关了输入框 / 分段按钮 / 保存键全裸露可点」的
-                // 状态不一致；保存键不再出现「禁用灰到看不见」的死态）。
-                if (settings.iconAutoSwitchEnabled) {
-                Spacer(Modifier.size(10.dp))
-                OutlinedTextField(
-                    value = autoPackagesDraft,
-                    onValueChange = { autoPackagesDraft = it },
-                    label = { Text("触发包名（逗号分隔）") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.size(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "触发图标",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                // 五档分两行（3+2）等宽 chip 网格 —— N-UI-005：弃
-                // SegmentedButtonRow（末行两项被拉宽，两行宽度口径不一
-                // 致），改与图标网格同构的 weight 等宽 + 末行补空位。
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LauncherIcon.entries.chunked(3).forEach { rowIcons ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            rowIcons.forEach { icon ->
-                                val selected = autoTarget == icon
-                                Text(
-                                    text = icon.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) MaterialTheme.colorScheme.onSurface
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(MaterialTheme.shapes.medium)
-                                        .background(
-                                            if (selected) Color.Transparent
-                                            else MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        )
-                                        .border(
-                                            width = 1.dp,
-                                            color = if (selected) MaterialTheme.colorScheme.onSurface
-                                            else Color.Transparent,
-                                            shape = MaterialTheme.shapes.medium,
-                                        )
-                                        .clickable {
-                                            autoTarget = icon
-                                            settings.iconAutoSwitchTarget = icon
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                )
-                            }
-                            // 末行不足三格：补空位，避免剩余 chip 被拉伸
-                            repeat(3 - rowIcons.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    OutlinedButton(
-                        enabled = settings.iconAutoSwitchEnabled,
-                        onClick = {
-                            val parsed = IconDisguisePolicy.parsePackages(autoPackagesDraft)
-                            settings.iconAutoSwitchPackages = parsed
-                            autoPackagesDraft = parsed.sorted().joinToString(", ")
-                            if (parsed.isEmpty()) {
-                                onFeedback("未解析到合法包名（仅字母数字点下划线，逗号分隔）")
-                            } else {
-                                onFeedback("已保存 ${parsed.size} 个触发包")
-                            }
-                        },
-                    ) { Text("保存触发包") }
-                }
-                } // end if (settings.iconAutoSwitchEnabled)
-
-                // ── N-ICON-001：隐匿模式（hide）+ 深链恢复入口 ──────────
-                Spacer(Modifier.size(14.dp))
-                HorizontalDivider()
-                Spacer(Modifier.size(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "隐匿模式",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        // N-UI-002 FR-003：标题显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(
-                        checked = hiddenNow,
-                        enabled = !busy.value,
-                        onCheckedChange = { want ->
-                            if (want) hideConfirm = true
-                            else scope.launch {
-                                busy.value = true
-                                val result = withContext(Dispatchers.IO) { launcherIcons.restore() }
                                 busy.value = false
-                                result.onSuccess {
-                                    hiddenNow = false
-                                    currentIcon = LauncherIcon.DEFAULT
-                                    settings.launcherIcon = LauncherIcon.DEFAULT
-                                    onFeedback("已恢复默认图标")
-                                }.onFailure { onFeedback(it.message ?: "恢复失败") }
+                                result
+                                    .onSuccess {
+                                        currentIcon = LauncherIcon.GIRL
+                                        settings.launcherIcon = LauncherIcon.GIRL
+                                        settings.iconCustomMode = false
+                                        hiddenNow = false
+                                        onFeedback("已切换为「少女」，桌面图标稍后刷新")
+                                    }
+                                    .onFailure {
+                                        onFeedback(it.message ?: "图标切换失败")
+                                    }
                             }
+                        }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .then(
+                                if (girlSelected) {
+                                    Modifier.border(
+                                        width = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = MaterialTheme.shapes.large,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(
+                                com.abyss.tools.core.designsystem.R.drawable.ic_launcher_foreground_girl,
+                            ),
+                            contentDescription = LauncherIcon.GIRL.label,
+                            modifier = Modifier.size(48.dp),
+                        )
+                    }
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = LauncherIcon.GIRL.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (girlSelected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
                 }
-                Spacer(Modifier.size(6.dp))
+
+                // ── 自定义图片（选图 → 确认 → 钉到桌面 + 原图标隐匿）──
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable(enabled = !busy.value) {
+                            if (busy.value) return@clickable
+                            if (!pinSupported) {
+                                onFeedback("当前桌面不支持添加自定义图标")
+                                return@clickable
+                            }
+                            runCatching { pickImage.launch(arrayOf("image/*")) }
+                                .onFailure { onFeedback("无法打开系统选图器") }
+                        }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .then(
+                                if (customActive) {
+                                    Modifier.border(
+                                        width = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        shape = MaterialTheme.shapes.large,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .padding(8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val preview = customPreview
+                        if (preview != null) {
+                            Image(
+                                bitmap = preview.asImageBitmap(),
+                                contentDescription = "自定义图片",
+                                modifier = Modifier.size(48.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = AbyssIcons.icon("image"),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = "自定义图片",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (customActive) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+
+            // ── N-ICON-001：隐匿模式（hide）+ 深链恢复入口 ──────────
+            Spacer(Modifier.size(14.dp))
+            HorizontalDivider()
+            Spacer(Modifier.size(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "桌面图标全部隐藏，深链 abyss://restore 一键恢复（先记下该链接）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "隐匿模式",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = hiddenNow,
+                    enabled = !busy.value,
+                    onCheckedChange = { want ->
+                        if (want) hideConfirm = true
+                        else scope.launch {
+                            busy.value = true
+                            val result = withContext(Dispatchers.IO) { launcherIcons.restore() }
+                            busy.value = false
+                            result.onSuccess {
+                                hiddenNow = false
+                                currentIcon = LauncherIcon.DEFAULT
+                                settings.launcherIcon = LauncherIcon.DEFAULT
+                                settings.iconCustomMode = false
+                                onFeedback("已恢复默认图标")
+                            }.onFailure { onFeedback(it.message ?: "恢复失败") }
+                        }
+                    },
                 )
             }
+            Spacer(Modifier.size(6.dp))
+            Text(
+                text = "桌面图标全部隐藏，深链 abyss://restore 一键恢复（先记下该链接）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+    }
+
+    // 自定义图标确认（FR-004：影响 + 恢复路径先行告知，与隐匿双确认同纪律）
+    if (customConfirm) {
+        AlertDialog(
+            onDismissRequest = { customConfirm = false },
+            title = { Text("钉自定义图标？") },
+            text = {
+                Column {
+                    Text("选好的图片将钉到桌面作为图标，原图标同时隐藏")
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = "图片按桌面默认形状裁边显示，桌面弹窗若取消可经深链恢复",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = "abyss://restore",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    customConfirm = false
+                    if (busy.value) return@TextButton
+                    busy.value = true
+                    scope.launch {
+                        // 先隐匿原图标（与隐匿模式同一底层态），再请求钉图
+                        //（系统弹窗由用户最终决定；取消即隐匿态，恢复三入口可达）
+                        val hidden = withContext(Dispatchers.IO) { launcherIcons.hide() }
+                        hidden.fold(
+                            onSuccess = {
+                                hiddenNow = true
+                                settings.iconCustomMode = true
+                                val pinned = CustomIconPinner.requestPin(context)
+                                pinned.fold(
+                                    onSuccess = {
+                                        onFeedback("已发起添加，请在桌面弹窗中确认")
+                                    },
+                                    onFailure = { onFeedback(it.message ?: "钉图标失败") },
+                                )
+                            },
+                            onFailure = { onFeedback(it.message ?: "隐匿失败") },
+                        )
+                        busy.value = false
+                    }
+                }) { Text("钉到桌面") }
+            },
+            dismissButton = {
+                TextButton(onClick = { customConfirm = false }) { Text("取消") }
+            },
+        )
     }
 
     // 隐匿双确认（FR-002：影响 + 恢复路径先行告知；不可达恢复 = 拒绝隐匿）
@@ -4243,23 +4219,6 @@ private fun humanizeBytes(bytes: Long): String = when {
     bytes >= 1024L -> "%.0f KB".format(bytes / 1024f)
     else -> "$bytes B"
 }
-
-/**
- * 使用情况访问权限探测（N-ACC-001 FR-002 引导依据）：AppOps 口径
- * MODE_ALLOWED 即已授予；探测失败 → false（fail-closed，绝不猜已授权）。
- * 与 app 侧 UsageStatsForegroundSensor.hasUsageAccess 同口径（双端一致）。
- */
-private fun hasUsageAccess(context: Context): Boolean = runCatching {
-    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
-        ?: return false
-    @Suppress("DEPRECATION")
-    val mode = appOps.checkOpNoThrow(
-        AppOpsManager.OPSTR_GET_USAGE_STATS,
-        Process.myUid(),
-        context.packageName,
-    )
-    mode == AppOpsManager.MODE_ALLOWED
-}.getOrDefault(false)
 
 // ── N-EXP-002：会话分区（统一会话日志 + 撤销中心 UI）─────────────────
 

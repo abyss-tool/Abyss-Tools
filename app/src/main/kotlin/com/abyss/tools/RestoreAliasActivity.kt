@@ -71,6 +71,11 @@ class RestoreAliasActivity : Activity() {
     private fun performRestore(gateway: LauncherIconGateway) {
         // restore() 返回 Result 不抛（人话在 Result 里）。
         val outcome: Result<Unit> = gateway.restore()
+        // N-ICON-002：恢复 = 三入口共用反操作 —— 自定义模式意图标记一并清零
+        //（真值以组件态为准；桌面已钉的自定义图标由用户长按手动删除）。
+        if (outcome.isSuccess) {
+            runCatching { ServiceRegistry.settings.iconCustomMode = false }
+        }
         audit(
             if (outcome.isSuccess) "hidden -> ${LauncherIcon.DEFAULT.storageValue} (user confirmed)"
             else "hidden restore FAILED (user confirmed)",

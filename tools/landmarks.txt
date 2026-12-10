@@ -203,3 +203,9 @@ app/src/main/kotlin/com/abyss/tools/ui/paging/PagingShellFlags.kt :: const val P
 app/src/main/kotlin/com/abyss/tools/ui/paging/NavLinkController.kt :: class NavLinkController :: BNV↔VP2 双向联动单一事实源（§6.1 syncing 卫语句防递归 + 四子栈 tab:{i}: 命名空间）
 app/src/main/kotlin/com/abyss/tools/ui/paging/PagingTabContent.kt :: fun PagingTabContent( :: 过渡壳单 tab 子栈与路由镜像入口（FR-005/FR-023，26 个 feature 模块零改动）
 app/src/main/kotlin/com/abyss/tools/ui/paging/ElasticOverScrollLayout.kt :: class ElasticOverScrollLayout :: 顶部弹性 NestedScrollingParent3 三代接口（FR-011 只认垂直轴，AC-032 不吞横滑）
+
+# ── N-ICON-002（v0.12）：应用图标精简与自定义图片 ─────────────────────
+core/common/src/main/kotlin/com/abyss/tools/core/common/LauncherIcon.kt :: fun from( :: 档位精简 fail-closed 解析（FR-001/002，legacy 四档回退默认档）
+core/common/src/main/kotlin/com/abyss/tools/core/common/AdaptiveIconCrop.kt :: object AdaptiveIconCrop :: 自定义图标裁剪数学（FR-004 纯 JVM 可单测）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/CustomIconPinner.kt :: fun requestPin( :: ShortcutManager 钉自定义图（FR-004）
+feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: fun QuickToolsEditSheet( :: 快捷工具编辑面板 v2（N-UI-003 R12）

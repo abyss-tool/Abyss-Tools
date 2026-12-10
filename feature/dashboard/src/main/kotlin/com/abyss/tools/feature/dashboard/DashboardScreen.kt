@@ -14,6 +14,8 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,8 +28,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +66,7 @@ import com.abyss.tools.core.common.QuickToolsPrefs
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.update.UpdateCheckResult
 import com.abyss.tools.core.update.UpdateManager
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
@@ -370,18 +373,21 @@ fun DashboardScreen(
 private val EditRowHeight = 52.dp
 
 /**
- * 快捷工具编辑面板（N-UI-003 R08 §7.2）：上半「已选」（长按拖拽排序 +
- * 移除），下半「添加」（按 [com.abyss.tools.core.common.ToolCategory]
- * 分组勾选，满 [QuickToolsPrefs.MAX] 停用），底部「恢复默认 / 完成」。
+ * 快捷工具编辑面板（N-UI-003 R08 §7.2；R12 v2）：上半「已选」（长按拖拽排序 +
+ * 工具图标 + 移除），下半「添加」（按 [com.abyss.tools.core.common.ToolCategory]
+ * 分组 FilterChip 流式排布，满 [QuickToolsPrefs.MAX] 停用），底部「恢复默认 / 完成」。
  *
  *  - 落盘时机：仅「完成」/ 侧滑关闭（onDismissRequest）时一次性回写，
  *    编辑中的顺序变更即时写内存 state，避免每步 IO；
  *  - 空态：已选区显示「未添加快捷工具」；
- *  - 满额纪律：候选满 8 条后未选项停用（勾选态可反向取消）；
+ *  - 满额纪律：候选满 8 条后未选项停用（选中态可反向取消）；
  *  - 门禁语义零改动：编辑的只是 id 清单，`GatedToolCard` 的锁标 /
- *    未授权点击裁决仍在网格渲染层。
+ *    未授权点击裁决仍在网格渲染层；
+ *  - R12：拖拽反馈补 draw-phase 缩放（拖动全程零重组纪律不变），
+ *    已选计数直读上限（N / 8），添加区整行 Checkbox 改芯片（同屏候选翻倍，
+ *    存储契约 / 归一化 / 满额纪律零变更）。
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun QuickToolsEditSheet(
     draft: List<String>,
@@ -425,7 +431,7 @@ private fun QuickToolsEditSheet(
 
             // ── 已选 ──────────────────────────────────────────────
             Text(
-                text = "已选 ${draft.size}",
+                text = "已选 ${draft.size} / ${QuickToolsPrefs.MAX}",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -464,8 +470,13 @@ private fun QuickToolsEditSheet(
                             )
                             .zIndex(if (dragging) 1f else 0f)
                             .graphicsLayer {
-                                // draw 阶段读拖拽偏移：拖动全程零重组
-                                if (dragging) translationY = dragOffset
+                                // draw 阶段读拖拽偏移：拖动全程零重组；
+                                // R12 补缩放反馈（底色抬升 + 轻微放大）
+                                if (dragging) {
+                                    translationY = dragOffset
+                                    scaleX = 1.03f
+                                    scaleY = 1.03f
+                                }
                             }
                             .pointerInput(draft) {
                                 detectDragGesturesAfterLongPress(
@@ -505,6 +516,22 @@ private fun QuickToolsEditSheet(
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Spacer(Modifier.size(8.dp))
+                        // R12：与 GatedToolCard 同源的工具图标（扫视可辨）
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(MaterialTheme.shapes.small)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = AbyssIcons.icon(tool.iconKey),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                         Spacer(Modifier.size(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -531,13 +558,24 @@ private fun QuickToolsEditSheet(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(Modifier.size(8.dp))
 
-            // ── 添加（按 ToolCategory 分组勾选）────────────────────
-            Text(
-                text = "添加",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            // ── 添加（按 ToolCategory 分组芯片，R12 v2）──────────────
+            val full = draft.size >= QuickToolsPrefs.MAX
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "添加",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (full) {
+                    Text(
+                        text = "已满",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                }
+            }
             Spacer(Modifier.size(2.dp))
             ToolCatalog.tools.groupBy { it.category }.forEach { (category, tools) ->
                 Text(
@@ -546,38 +584,26 @@ private fun QuickToolsEditSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
                 )
-                tools.forEach { tool ->
-                    val checked = tool.id in draft
-                    val full = draft.size >= QuickToolsPrefs.MAX
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(EditRowHeight)
-                            .clickable(enabled = checked || !full) {
-                                onChange(if (checked) draft - tool.id else draft + tool.id)
-                            }
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = null,
+                // R12：整行 Checkbox → FilterChip 流式排布（chip = 图标 + 标题；
+                // label 颜色由组件托管供给，满 8 未选项停用语义不变）
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    tools.forEach { tool ->
+                        val checked = tool.id in draft
+                        FilterChip(
+                            selected = checked,
                             enabled = checked || !full,
+                            onClick = {
+                                onChange(if (checked) draft - tool.id else draft + tool.id)
+                            },
+                            label = { Text(tool.title, maxLines = 1) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = AbyssIcons.icon(tool.iconKey),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
                         )
-                        Text(
-                            text = tool.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (!checked && full) {
-                            Text(
-                                text = "已满",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.outline,
-                            )
-                        }
                     }
                 }
             }
