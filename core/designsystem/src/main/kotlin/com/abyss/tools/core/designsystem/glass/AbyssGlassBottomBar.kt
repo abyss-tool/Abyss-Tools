@@ -218,8 +218,16 @@ fun AbyssGlassBottomBar(
     val motion = rememberAbyssLiquidMotion(selectedIndex, items.size)
     val iconsBackdrop = rememberLayerBackdrop()
     val magnify = LocalGlassDropletMagnify.current
-    // R03 D4：一次性裁决当前唯一图标提供方
-    val glyphSource = resolveGlyphSource(magnify, indicatorStyle)
+    // R03 D4：一次性裁决当前唯一图标提供方。
+    // N-WP-008 补丁二轮：无采样源（T0 透传让位 / FROSTED 断路 / 一切
+    // backdrop == null 场景）时 ② 字形副本层不登记、LENS 档透镜折射
+    // 无从提供选中图标 —— 此时统一裁决 SINGLE_FRONT，由 4c 前景层兜底
+    // 绘制，杜绝「无源时选中图标整格消失」（安全模式存量缺陷一并收口）。
+    val glyphSource = if (backdrop == null) {
+        NavGlyphSource.SINGLE_FRONT
+    } else {
+        resolveGlyphSource(magnify, indicatorStyle)
+    }
     // LENS 档透镜采 ②（字形副本层）；SINGLE_FRONT 档 ② 不登记字形，
     // 透镜改采真实背景（纯背景采样 —— 折射内容而非图标，图标让位 4c）。
     val lensBackdrop: Backdrop? = when {

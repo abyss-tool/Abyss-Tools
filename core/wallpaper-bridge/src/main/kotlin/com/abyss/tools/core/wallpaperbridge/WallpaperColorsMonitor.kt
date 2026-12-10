@@ -150,7 +150,16 @@ fun rememberWallpaperBridgeState(
     // —— 桥「死了」直到重启。ON_RESUME epoch 重探（MotionPolicy 同款
     // 生命周期观察器模式）让回前台即自愈，不引入轮询、不破「不反复重试」
     // 纪律（每回前台至多一次，仍是事件驱动）。
-    var probeOk by remember(bridgeEnabled) { mutableStateOf(false) }
+    //
+    // N-WP-008 补丁二轮（用户反馈「启动瞬间背景变白」）：初值改为同步种子
+    // —— 旧实现 probeOk 恒以 false 起步、LaunchedEffect 异步补探，冷启 /
+    // 开桥的首帧组合里 transparencyLive 必为 false，根 Box 先画近白回退底
+    // 色再翻透明（一帧白闪）。remember(bridgeEnabled) 语义不变（开关翻转
+    // 事件才重探一次），只是把那一次搬到组合期同步完成 —— binder 快调用
+    // 单次，主线程可承受；探针失败仍由后续失效事件自愈。
+    var probeOk by remember(bridgeEnabled) {
+        mutableStateOf(bridgeEnabled && TransparencyProbe.probe(context))
+    }
     var probeEpoch by remember { mutableStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, bridgeEnabled) {
@@ -162,7 +171,11 @@ fun rememberWallpaperBridgeState(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(bridgeEnabled, theme?.wallpaperId, monoTheme, userSelectedInApp, probeEpoch) {
+    // 键位追加「T1 首帧快照到达」（theme null → 非 null 一次性翻位）：
+    // 壁纸服务冷启慢热时首次探针可判负，监听器随后才产出首份语义快照 ——
+    // 该到达本身就是「服务已就绪」的事件证据，驱动一次重探（仍是事件
+    // 驱动，非轮询；快照已到位时键值不变、零重探）。
+    LaunchedEffect(bridgeEnabled, theme?.wallpaperId, theme != null, monoTheme, userSelectedInApp, probeEpoch) {
         if (!bridgeEnabled) {
             probeOk = false
             return@LaunchedEffect

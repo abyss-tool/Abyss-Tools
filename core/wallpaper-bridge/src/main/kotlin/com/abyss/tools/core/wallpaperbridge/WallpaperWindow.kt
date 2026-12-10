@@ -45,8 +45,28 @@ object TransparencyProbe {
  */
 object WallpaperWindowController {
 
-    /** 幂等同步（与 MainActivity secureScreen 的 SideEffect 同款模式）。 */
+    /**
+     * 幂等去重（N-WP-008 补丁二轮，用户反馈「切界面时背景变白 / 拖动抖动」）：
+     * 调用点挂在 Compose [SideEffect] 上，每次重组都会执行 —— 旧实现每次
+     * new 一个 ColorDrawable 再 setBackgroundDrawable，DecorView 判「背景
+     * 已变化」→ 每帧重组都触发一次窗口背景重置 + requestLayout 抖动（切页 /
+     * 拖动期重组风暴下尤为密集）。同窗口同状态（active + fallbackColor 一致）
+     * 直接跳过，窗口侧零调用；状态翻转才真正落笔。
+     * WeakReference 防泄漏：窗口销毁后旧引用可回收，新窗口重新落笔。
+     */
+    private var lastWindow: java.lang.ref.WeakReference<Window>? = null
+    private var lastActive: Boolean = false
+    private var lastFallbackColor: Int = 0
+
+    /**
+     * 幂等同步（与 MainActivity secureScreen 的 SideEffect 同款模式）：
+     * 状态与上次一致 → 零系统调用；否则按目标态落笔并记录。
+     */
     fun apply(window: Window, active: Boolean, fallbackColor: Int) {
+        val sameWindow = lastWindow?.get() === window
+        if (sameWindow && lastActive == active && lastFallbackColor == fallbackColor) {
+            return
+        }
         if (active) {
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
@@ -54,5 +74,8 @@ object WallpaperWindowController {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(fallbackColor))
         }
+        lastWindow = java.lang.ref.WeakReference(window)
+        lastActive = active
+        lastFallbackColor = fallbackColor
     }
 }

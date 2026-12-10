@@ -17,12 +17,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PagingShellMode
 import com.abyss.tools.core.common.RenderSafeMode
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.common.pagingShellMode
+import com.abyss.tools.core.wallpaperbridge.WallpaperWindowController
 import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ShizukuPermissionGuide
 import com.abyss.tools.core.shell.ShizukuPermissionOutcome
@@ -120,6 +122,23 @@ class MainActivity : FragmentActivity() {
         // Application.onCreate 已就绪，ServiceRegistry.ready 先于 Activity）。
         if (ServiceRegistry.ready && ServiceRegistry.settings.secureScreen) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+
+        // N-WP-008 补丁二轮（用户反馈「冷启瞬间背景变白」）：桥开着时窗口
+        // 预热进透传形态 —— Theme.Abyss 的 windowBackground 是浅色近白冷启
+        // 底色（v0.9.6 改浅），透传用户冷启会先见一帧近白、待 Compose 侧
+        // WallpaperWindowController 翻透明才露出壁纸（§5.1.1 冷启门禁
+        // 「无白/黑闪」的透传态漏洞）。此处只做预热不做裁决：按
+        // bridgeEnabled 单开关提前挂 FLAG_SHOW_WALLPAPER + 透明底（幂等去重
+        // 见 WallpaperWindowController），探针 / 让位 / Mono 终裁仍由
+        // AbyssRoot 的 SideEffect 收口 —— 探针失败会翻回既有底色，语义
+        // 不变（回滚零变化）。
+        if (ServiceRegistry.ready && ServiceRegistry.settings.bridgeEnabled) {
+            WallpaperWindowController.apply(
+                window = window,
+                active = true,
+                fallbackColor = ContextCompat.getColor(this, R.color.abyss_background),
+            )
         }
 
         setContent {

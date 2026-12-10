@@ -75,8 +75,6 @@ import com.abyss.tools.core.wallpaperbridge.LocalWallpaperThemeSnapshot
 import com.abyss.tools.core.wallpaperbridge.WallpaperSource as BridgeSource
 import com.abyss.tools.core.wallpaperbridge.WallpaperWindowController
 import com.abyss.tools.core.wallpaperbridge.rememberWallpaperBridgeState
-import com.abyss.tools.core.wallpaperbridge.wallpaperScrimIsDark
-import com.abyss.tools.core.wallpaperbridge.wallpaperScrimOf
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.EffectStateStore
 import com.abyss.tools.core.shell.humanMessage
@@ -549,6 +547,16 @@ fun AbyssRoot(
     //（显式选桥但自检失败 → TRANSPARENCY_UNAVAILABLE，透传不挂）。
     val transparencyLive = sourceResolution.renderedSource == WallpaperSourceKind.SYSTEM_TRANSPARENCY
 
+    // N-WP-008 补丁二轮（用户反馈「拖动有痕迹 / 重影叠加」）：T0 透传接管
+    // 渲染平面时，玻璃采样链整条让位 —— 系统壁纸由 WMS 合成在 App 窗口
+    // 之下，应用侧 GraphicsLayer 采不到壁纸像素（折射采样属 T2 位图镜像，
+    // M1 待 ADR-019 批准）；旧实现在透传态仍跑整栏 blur/lens 与液滴折射，
+    // 采到的是「近空层 + 半透卡片」，与窗口直透的真内容叠出双重像（重影），
+    // 液滴拖动时折射副本随位置重采样，视觉即「拖动痕迹」。让位后底栏/液滴
+    // 回落 M3 半透卡面（同款 FROSTED 断路路径），采样源 Box 同步停止每帧
+    // GraphicsLayer 录制（透传态零采样成本）。
+    val effectiveBackdrop = if (transparencyLive) null else backdrop
+
     // ── N-WP-007（FR-014 · P4）：帧心跳 —— 最近 1s 渲染帧数（内存计数，
     // 零网络零落盘）；t 真实累加才跳（省电冻结静帧不冒充播放）。
     var wallpaperFrameTicks by remember { mutableStateOf(0) }
@@ -702,21 +710,15 @@ fun AbyssRoot(
             motionScheme = MaterialTheme.motionScheme,
         ) {
         // N-WP-008 M0 §5.1 改动点 3：T0 透传生效时根 Box 不绘制不透明底色
-        //（窗口透明 + FLAG_SHOW_WALLPAPER，系统壁纸层直接透进来），
-        // 只保留 scrim（对比度门禁保障，系数沿用 inAppWallpaperScrim()
-        // 同款口径 —— T1 语义色 HINT 优先，wallpaperScrimOf 驱动）。
-        // N-WP-008 补丁（用户反馈「颜色失真 / 太暗」）：scrim 纱色改随壁纸
-        // 明暗（暗壁纸黑纱 / 亮壁纸白纱），不再取主题 scrim role —— 深色
-        // 主题下亮壁纸被盖黑纱正是失真发暗的直接来源；透明度仍由
-        // wallpaperScrimOf 按 HINT / 主色亮度单一口径裁决。
-        val t0ScrimDark = wallpaperScrimIsDark(
-            snapshot = wallpaperBridge.theme,
-            darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f,
-        )
-        val t0Scrim = wallpaperScrimOf(
-            snapshot = wallpaperBridge.theme,
-            darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f,
-        )
+        //（窗口透明 + FLAG_SHOW_WALLPAPER，系统壁纸层直接透进来）。
+        // N-WP-008 补丁二轮（用户反馈「颜色太淡 / 雾蒙蒙 / 背景变白」）：
+        // 透传态整屏纱罩全量下线 —— 旧实现铺 0.25 白纱 / 0.12 黑纱
+        //（wallpaperScrimOf 口径），亮壁纸被白纱盖出发淡发雾，卡片密集页
+        // 再叠 0.55 半透容器观感即「背景发白」；透传的价值就是壁纸本色
+        // 直出（§3.1「视觉完全一致」），正文可读性由 translucentBackdrop
+        // Surfaces 半透容器与底栏 M3 卡面承载，不再整屏压纱。
+        // wallpaperScrimOf / wallpaperScrimIsDark 保留为 T1 / M3 语义契约
+        //（WallpaperBridgeDecisionTest 钉死），透传态不再消费。
         // N-WP-008 M0 §5.1 改动点 2：窗口侧透传同步（Activity 级 flag，
         // 与 MainActivity secureScreen 的 SideEffect 同款即时同步模式；
         // 透明 → WMS 合成系统壁纸窗口，含动态壁纸实时帧）。
@@ -735,16 +737,11 @@ fun AbyssRoot(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                // T0 生效：零底色 + 黑纱 scrim（壁纸直射，对比度保障）；
-                // 否则：现状近黑底色逐字不变。
+                // T0 生效：零底色零纱罩（壁纸本色直出）；
+                // 否则：现状底色逐字不变（透传关闭时回滚零变化）。
                 .let { m ->
                     if (transparencyLive) {
-                        // 黑纱 / 白纱随壁纸明暗（与 AnimatedBackgroundLayer
-                        // scrimColor 同款口径），壁纸本色直出、不发灰不发暗。
-                        m.background(
-                            (if (t0ScrimDark) Color.Black else Color.White)
-                                .copy(alpha = t0Scrim),
-                        )
+                        m
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }
@@ -802,7 +799,7 @@ fun AbyssRoot(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (backdrop != null) Modifier.abyssBackdropSource(backdrop) else Modifier),
+                    .then(if (effectiveBackdrop != null) Modifier.abyssBackdropSource(effectiveBackdrop) else Modifier),
             ) {
                 // ── N-BG-002 §3.1 玻璃采样面（双平面之二）──────────────
                 // 采样源 Box 第一个子节点：按 SamplePolicy ≤1/≤4 次/秒把
@@ -1369,6 +1366,10 @@ fun AbyssRoot(
                         // 铺不透明底色（background role 不受 translucentBackdropSurfaces
                         // 影响、恒不透明），恢复「实页」观感。直切换页下无转场期叠影，
                         // 该底色不承担防叠影职责，只承载详情页不透明语义。
+                        // N-WP-008 补丁二轮（用户反馈「点开二级界面壁纸桥无法生效」）：
+                        // 透传生效时详情页让位 —— 不透明底色会整屏盖住系统壁纸层，
+                        // 桥开时壁纸应直达详情页（与顶层 tab 同一观感），仅桥关 /
+                        // 透传未生效时保留 N-WP-003 0.4 的不透明语义（回滚零变化）。
                         val detailOpaqueScreen = screen !is Screen.Dashboard &&
                             screen !is Screen.NavHub &&
                             screen !is Screen.Settings &&
@@ -1377,7 +1378,7 @@ fun AbyssRoot(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .then(
-                                    if (detailOpaqueScreen) {
+                                    if (detailOpaqueScreen && !transparencyLive) {
                                         Modifier.background(MaterialTheme.colorScheme.background)
                                     } else {
                                         Modifier
@@ -1458,7 +1459,7 @@ fun AbyssRoot(
                 // 去掉玻璃胶囊的悬浮边距，紧贴屏幕边缘 + 安全区。
                 val monoBar = LocalMonoTheme.current
                 AbyssGlassBottomBar(
-                    backdrop = backdrop,
+                    backdrop = effectiveBackdrop,
                     items = bottomItems,
                     selectedIndex = backStack.tabIndex,
                     onSelect = { backStack.selectTab(it) },
