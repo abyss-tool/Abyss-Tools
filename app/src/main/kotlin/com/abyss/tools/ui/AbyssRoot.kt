@@ -745,7 +745,8 @@ fun AbyssRoot(
                 // 否则：现状近黑底色逐字不变。
                 .let { m ->
                     if (transparencyLive) {
-                        m.background(Color(0xFF000000).copy(alpha = t0Scrim))
+                        // 黑纱 scrim 取 M3 scrim role（语义匹配 + token 门禁）。
+                        m.background(MaterialTheme.colorScheme.scrim.copy(alpha = t0Scrim))
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }
