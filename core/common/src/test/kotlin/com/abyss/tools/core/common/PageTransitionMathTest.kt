@@ -2,8 +2,8 @@ package com.abyss.tools.core.common
 
 import org.junit.Test
 import kotlin.math.abs
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 
 /**
  * N-ANIM-003 · 六种换页动效变换数学单测（纯 JVM 钉死几何语义）。

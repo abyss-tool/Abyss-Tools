@@ -1,8 +1,8 @@
 package com.abyss.tools.core.common
 
 import org.junit.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 
 /**
  * N-ANIM-003 · 换页动效样式存储契约单测（fail-closed 纪律）。
