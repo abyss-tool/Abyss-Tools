@@ -24,6 +24,10 @@
 N-UPD-004（v0.12）：--patch-file/--patch-meta 由 tools/make_vcdiff.py 产出；
 传入时上传差分资产并写入 version.json.patch 与 patches.json（直达 + 聚合
 窗口）；缺失/失败 → 整包发布照常（诚实回退，N-UPD-001 FR-004）。
+
+N-UPD-004 0.4（P0 硬卡死修复）：另支持 --extra-patch-list 多基座聚合腿 ——
+为最近 3 个历史基座各生成 base→N 差分，随 patches[]（旧客户端 BFS 单跳
+逃生）+ aggregates[]（delta 聚合直达）落库；任一条失败只告警不阻断。
 """
 from __future__ import annotations
 
@@ -319,6 +323,14 @@ def main() -> None:
         help="（N-UPD-004）差分元数据 JSON（make_vcdiff --meta-out 产出，"
         "含 fromTag/toTag/baseSha256/targetSha256/chunk 摘要）。",
     )
+    parser.add_argument(
+        "--extra-patch-list", type=Path, default=None,
+        help="（N-UPD-004 0.4 · P0 硬卡死修复）多基座聚合腿清单：每行 "
+        "'<patch.vcdiff>\\t<meta.json>'（auto-release delta 步产出 extras.list）。"
+        "每条校验通过后上传为 abyss-<from>-to-<to>.vcdiff 资产，并写入 "
+        "patches.json patches[]（旧客户端 BFS 单跳逃生）+ aggregates[]（delta "
+        "聚合直达）；任一条失败只告警跳过，不阻断发布。",
+    )
     args = parser.parse_args()
 
     if not TOKEN:
@@ -391,11 +403,52 @@ def main() -> None:
         patch_fd, patch_snapshot = tempfile.mkstemp(suffix=".vcdiff", prefix="abyss-publish-")
         os.close(patch_fd)
         shutil.copyfile(str(args.patch_file), patch_snapshot)
+
+    # ── N-UPD-004 0.4（P0 硬卡死修复）：多基座聚合腿预读 + 快照 ──────
+    # 任一条损坏 / toTag 漂移 / 摘要不符 → 告警跳过该条（诚实回退，绝不
+    # 阻断发布；与主差分同款 fail-closed 校验 + 同款快照纪律）。
+    extra_patches: list[tuple[dict, str]] = []
+    if args.extra_patch_list is not None:
+        if not args.extra_patch_list.is_file():
+            print("[publish] ⚠ --extra-patch-list 文件不存在 —— 忽略聚合腿（不影响发布）")
+        else:
+            for line_no, raw_line in enumerate(
+                args.extra_patch_list.read_text(encoding="utf-8").splitlines(), 1,
+            ):
+                line = raw_line.strip()
+                if not line:
+                    continue
+                parts = line.split("\t")
+                if len(parts) != 2:
+                    print(f"[publish] ⚠ 聚合腿清单第 {line_no} 行非 <patch>\t<meta> 格式 —— 跳过该行")
+                    continue
+                patch_path, meta_path = Path(parts[0]), Path(parts[1])
+                try:
+                    extra_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                except Exception as e:  # noqa: BLE001
+                    print(f"[publish] ⚠ 聚合腿 {meta_path} 元数据解析失败（{e}）—— 跳过")
+                    continue
+                if extra_meta.get("toTag") != args.tag:
+                    print(f"[publish] ⚠ 聚合腿 toTag({extra_meta.get('toTag')}) ≠ 本次 tag({args.tag}) —— 跳过（防错位差分）")
+                    continue
+                if not extra_meta.get("baseSha256") or not extra_meta.get("targetSha256"):
+                    print(f"[publish] ⚠ 聚合腿 {extra_meta.get('fromTag')} 缺 base/target 摘要 —— 跳过（FR-002）")
+                    continue
+                if not patch_path.is_file() or sha256_of(str(patch_path)) != extra_meta.get("sha256"):
+                    print(f"[publish] ⚠ 聚合腿 {patch_path} 摘要与元数据不符 —— 跳过（fail-closed）")
+                    continue
+                extra_fd, extra_snap = tempfile.mkstemp(suffix=".vcdiff", prefix="abyss-publish-extra-")
+                os.close(extra_fd)
+                shutil.copyfile(str(patch_path), extra_snap)
+                extra_patches.append((extra_meta, extra_snap))
+            if extra_patches:
+                print(f"[publish] ✓ 多基座聚合腿预读通过：{len(extra_patches)} 条")
     try:
         apk_sha = sha256_of(args.apk)
         apk_size = os.path.getsize(args.apk)
         _main_publish(args, version_name, asset_name, apk_sha, apk_size, seed, keynum, pub_text,
-                      notes, patch_meta=patch_meta, patch_snapshot=patch_snapshot)
+                      notes, patch_meta=patch_meta, patch_snapshot=patch_snapshot,
+                      extra_patches=extra_patches)
     finally:
         try:
             os.unlink(snapshot_path)
@@ -406,11 +459,17 @@ def main() -> None:
                 os.unlink(patch_snapshot)
             except OSError:
                 pass
+        for _meta, snap in extra_patches:
+            try:
+                os.unlink(snap)
+            except OSError:
+                pass
 
 
 def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_size: int,
                   seed: bytes, keynum: bytes, pub_text: str, notes: list[str],
-                  patch_meta: dict | None = None, patch_snapshot: str | None = None) -> None:
+                  patch_meta: dict | None = None, patch_snapshot: str | None = None,
+                  extra_patches: list[tuple[dict, str]] | None = None) -> None:
     published_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
@@ -521,6 +580,38 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
         }
         print(f"[publish] ✓ 差分资产已上传 → {patch_url}（{patch_size} B）")
 
+    # ── 2b. N-UPD-004 0.4（P0 硬卡死修复）：多基座聚合腿上传 ──────
+    # 与主差分同款纪律：同名旧资产先删后传 + 回读摘要自验；任一条失败
+    # die（预读已验元数据，上传失败属网络/仓库异常，fail-closed 拒绝半写）。
+    extra_entries: list[dict] = []
+    if extra_patches:
+        existing_assets = {
+            a["name"]: a for a in api("GET", f"/repos/{RELEASE_REPO}/releases/{release_id}/assets", TOKEN)
+        }
+        for extra_meta, extra_snap in extra_patches:
+            extra_asset = f"abyss-{extra_meta.get('fromTag')}-to-{extra_meta.get('toTag')}.vcdiff"
+            if extra_asset in existing_assets:
+                api("DELETE", existing_assets[extra_asset]["url"], TOKEN)
+                print(f"[publish] 已移除旧聚合腿资产 {extra_asset}，重新上传")
+            extra_upload = (
+                f"https://uploads.github.com/repos/{RELEASE_REPO}/releases/{release_id}"
+                f"/assets?name={extra_asset}"
+            )
+            with open(extra_snap, "rb") as f:
+                api("POST", extra_upload, TOKEN, raw=f.read(), base="https://uploads.github.com")
+            verify_uploaded_asset(RELEASE_REPO, release_id, extra_asset, extra_meta["sha256"])
+            extra_entries.append({
+                "fromTag": extra_meta["fromTag"],
+                "toTag": extra_meta["toTag"],
+                "url": f"https://github.com/{RELEASE_REPO}/releases/download/{args.tag}/{extra_asset}",
+                "sizeBytes": extra_meta["sizeBytes"],
+                "sha256": extra_meta["sha256"],
+                "baseSha256": extra_meta["baseSha256"],
+                "targetSha256": extra_meta["targetSha256"],
+                "compression": extra_meta.get("compression", "xdelta3-lzma"),
+            })
+            print(f"[publish] ✓ 聚合腿资产已上传 → {extra_asset}（{extra_meta['sizeBytes']} B）")
+
     # ── 3. version.json（单调门禁已在上传前预检，此处只写）────────────
     import base64
 
@@ -589,7 +680,14 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
     # 直达条目去重置顶（FR-001：只写真实差分，无资产不写条目）
     direct_key = ((patch_entry or {}).get("fromTag"), (patch_entry or {}).get("toTag"))
     prev_entries = [p for p in prev_entries if (p.get("fromTag"), p.get("toTag")) != direct_key]
-    patches["patches"] = ([patch_entry] if patch_entry else []) + prev_entries
+    # N-UPD-004 0.4（P0 硬卡死修复）：多基座聚合腿补进 patches[] —— 旧客户端
+    # BFS 从任意近三版基座单跳直达最新版（不再走「首跳中间产物被期望门禁
+    # 拒绝且无回退」的死路）；同 (from, to) 去重，新边置顶。
+    extra_keys = {(e["fromTag"], e["toTag"]) for e in extra_entries}
+    prev_entries = [p for p in prev_entries if (p.get("fromTag"), p.get("toTag")) not in extra_keys]
+    patches["patches"] = (
+        ([patch_entry] if patch_entry else []) + list(extra_entries) + prev_entries
+    )
     # 聚合窗口（R8）：toTag 必须等于最新 tag（validate_patch_channel 门禁镜像）；
     # 每版发布时用本版直达差分重建聚合（旧聚合因 toTag 漂移淘汰），上限 8。
     # v0.11.52 发布自检断裂点（N-UPD-004 0.3）：旧实现只按 fromTag 去重、
@@ -597,11 +695,15 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
     # 第二次发布）aggregates[旧].toTag ≠ latestTag，写后自检必炸，主仓
     # 镜像发布被阻断。聚合直达语义（FR-012）下未随本版重建的窗口没有
     # 对应差分资产（FR-001 只写真实差分），一律淘汰。
+    # 0.4 修订：多基座聚合腿（本版真实生成 base→N 差分）随直达一并入窗。
     aggregates = [p for p in patches.get("aggregates", []) if isinstance(p, dict)]
     aggregates = [p for p in aggregates if p.get("toTag") == args.tag]
     if patch_entry:
         aggregates = [p for p in aggregates if p.get("fromTag") != patch_entry["fromTag"]]
         aggregates.insert(0, dict(patch_entry))
+    for e in extra_entries:
+        aggregates = [p for p in aggregates if p.get("fromTag") != e["fromTag"]]
+        aggregates.append(dict(e))
     patches["aggregates"] = aggregates[:MAX_AGGREGATES]
     put_manifest_signed(
         "patches.json",
@@ -683,6 +785,14 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
                     die(f"写后自检失败：patches.json aggregates[{agg.get('fromTag')}] toTag ≠ {args.tag}")
             if len(data.get("aggregates", []) or []) > MAX_AGGREGATES:
                 die(f"写后自检失败：patches.json aggregates 超上限 {MAX_AGGREGATES}")
+            # N-UPD-004 0.4：本版新增条目（直达 + 聚合腿，toTag == 本次 tag）
+            # 必须 base/target 摘要齐全（FR-002 —— 客户端合成前置条件）。
+            for p in data.get("patches", []) or []:
+                if p.get("toTag") == args.tag and (not p.get("baseSha256") or not p.get("targetSha256")):
+                    die(
+                        f"写后自检失败：patches.json 本版条目（{p.get('fromTag')} → {args.tag}）"
+                        "缺 baseSha256/targetSha256（FR-002）"
+                    )
         else:
             if not data.get("latest") or data["latest"].get("tag") != args.tag:
                 die(f"写后自检失败：changelog.json latest ≠ {args.tag}")

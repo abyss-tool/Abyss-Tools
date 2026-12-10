@@ -100,7 +100,7 @@ SettingsScreen.downloadAndInstall
 | R5 | **镜像切换/续传语义含漂移**：注释称从零重下，实现仍对同一 `.part` 带 Range 发给新镜像；`UPD-009` FR-003 承诺的 ETag/Last-Modified 一致性在 `Resume.kt` 中不存在 | `MirroredTransport.kt` L155–160/L191–203；`Resume.kt` 全文；`UPD-009` FR-003 | 跨镜像拼接错位字节 → 整包 SHA-256 失败后全量重下 | 跨镜像 ETag 变更 / 416 / 部分内容夹具 |
 | R6 | **单连接 + 后置全盘哈希**：无 Range 多段并发、无连接复用调优、无退避重试；下载后整包二次读，vcdiff 再多两次全文件哈希 | `HttpTransport.kt` L92–95/L135–195；`Digests.kt`；`VcdiffPatchApplier.kt` L50/L67 | 单连接被限速时吞吐上不去；`verify_ms` 随体积线性增长 | 限速 FakeTransport + 计时 |
 | R7 | **零预热**：用户点击才开始全部流程，`checkOnLaunch` 默认关闭 | `SettingsScreen.kt` L1368–1455；`SettingsRepository` L400–408 | 用户体感 = 全链路耗时 | 会话耗时分解 |
-| R8 | **跨版本链逐跳安装**：BFS 只返回第一跳，装完再检查吃下一跳；auto-release 版本密集 | `UpdateChecker.resolvePatchChain` L119–145；`auto-release.yml` | 跨 N 版需 N 次「下载→合成→安装」，差分接通后反而放大总时长 | 3 跳链端到端仿真 |
+| R8 | **跨版本链逐跳安装（0.4 已收口）**：旧链 BFS 只返回第一跳，装完再检查吃下一跳；auto-release 版本密集 | ~~`UpdateChecker.resolvePatchChain` L119–145~~ 0.4 改全链返回；`auto-release.yml` 多基座聚合腿 | ~~跨 N 版需 N 次「下载→合成→安装」~~ **0.4 收口：且旧链与装前期望门禁结构性冲突 —— 首跳中间产物（N-1 版）被拒且无整包回退，跨版本用户硬卡死（v0.11.89 → v0.11.91 实证）**；修复后单次下载 + 单次合成 + 单次安装（FR-012） | 3 跳链端到端仿真 + 全链合成 JVM 测试 |
 | R9 | **通道单源**：`download.url` 只指向发布仓资产；双仓 APK 镜像未参与分发，无签名镜像目录可动态演进 | `publish_release.py` L370；`AbyssChannels.kt` | 主源故障时只能逐镜硬试 | 主源 5xx + 镜像资产可用性夹具 |
 
 ### 2.3 两处「文档 ↔ 实现」漂移（顺带收口）
@@ -568,6 +568,7 @@ docs/release-notes/v<版本>.md（每个发布批次一行一条，N-ENG-010 门
 | 0.1 | 2026-12-07 | 基于 main 源码快照（v0.11.46 / versionCode 120，913 文件）完成全面设计；状态「设计完成 · 待评审」，未改运行时代码。 |
 | 0.2 | 2026-12-07 | P0–P4 单批实现：埋点扩展（7 Phase + 8 extra + summary 指标）；`getSignedBatch` 并发验签 + KDoc 漂移收口；`MirrorHealthStore` 健康分/竞速/回写 + 缺省序修正（race 开关内）；`ResumeMeta`（abyss-resume-v1 内容身份决策表）；`OkHttpTransport.downloadWithDigest` 流式摘要；`FastDownloadPlanner` + `ChunkedDownloader`（64KiB 探测 + 2/4/8 段 + 坏片只重下）；`MirrorIndexModels`（abyss-mirror-index-v1，方案 A 只排序不下发域）；`make_vcdiff.py`（xdelta3 同源 + 回读自验 + 体积门禁）+ `publish_release.py` 差分资产/聚合补丁 + 双工作流接线；`validate_patch_channel.py` 入 local_gate [15/15]；`bench_update.py` 仿真基线（CI 产物）；五个 `update.fast.*` 开关（默认全关 = 旧链，FR-016）；预热 `PrefetchScheduler`（默认关）。差分生成器选型落地为 xdelta3（`VcdiffDecoderTest` 夹具同源，未决问题 1 收口：zstd 弃用 —— 客户端解码器仅支持 xdelta3 LZMA 二级压缩）。 |
 | 0.3 | 2026-12-07 | 发布侧热修：`publish_release.py` 聚合窗口**淘汰 toTag 漂移**的旧聚合（0.2 只按 fromTag 去重 —— v0.11.52 发布时 `aggregates[v0.11.50].toTag ≠ latestTag` 写后自检必炸，主仓镜像与 tag 被阻断；聚合直达语义 FR-012 下未随本版重建的窗口无真实差分资产，按 FR-001 一律淘汰）。v0.11.52 通道产物已完整落发布仓（APK/差分/三件套签名），主仓镜像由 v0.11.53 补齐。 |
+| 0.4 | 2026-12-10 | **P0 硬卡死事故修复（用户实测反馈：v0.11.89 → v0.11.91 升级失败「APK 版本（164）与通道声明（165）不一致」）**。根因三叠：① 发布节奏（90→91 间隔 15 分钟）把用户落在 N-2 基座；② 旧链 BFS 只取首跳，合成 N-1 中间产物；③ 装前期望门禁（`InstallExpectation`）钉最新版 versionCode → 首跳必拒，且该失败无整包回退 —— 跨版本用户永久卡死。修复（三面）：**客户端** `resolvePatchChain` 改返回全链路径（`Available.patchChain`），`UpdateManager.downloadAndSynthesizeChain` 逐跳一次合成到终态（每跳双重摘要校验 + 终态与通道整包摘要复核 + 中间产物清理），设置页自更新流沿链合成；**兑底**：`InstallExpectationViolation` 类型化 —— 装前版本不一致自动回退整包下载，不再死胡同；**发布侧**：`auto-release.yml` delta 步为最近 3 个历史基座各生成 base→N 聚合差分（extras.list），`publish_release.py --extra-patch-list` 校验后上传并把聚合腿同时写进 `patches[]`（旧客户端 BFS 单跳逃生）与 `aggregates[]`（delta 聚合直达），写后自检新增本版条目 base/target 摘要齐全门禁（FR-002）。验证：UpdateCheckerTest 新增 5 例（全路径 / 聚合腿最短路 / 两跳真差分链式合成 / 中间跳篡改失败清理 / 空链旧清单拒绝）+ 通道契约夹具补聚合腿镜像。状态：已实施。 |
 
 ---
 
