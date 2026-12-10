@@ -49,7 +49,7 @@ class AdaptiveIconCropTest {
     }
 
     @Test
-    fun `大图采样落点区间 512..1023（最长边 ≥ MAX_EDGE 且 < 2·MAX_EDGE）`() {
+    fun `大图采样落点区间不小于上限且不足两倍上限`() {
         // 4000×3000 → sample 4 → 1000×750
         assertEquals(4, AdaptiveIconCrop.sampleSize(4000, 3000))
         // 2000×2000 → sample 2 → 1000×1000
