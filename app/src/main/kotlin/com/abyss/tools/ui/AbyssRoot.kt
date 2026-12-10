@@ -33,7 +33,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
@@ -737,6 +739,21 @@ fun AbyssRoot(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                // N-WP-008 补丁三轮（用户反馈「切界面互相遮挡 / 拖影会一直
+                // 叠加 / 滑后台再打开才正常」残影根治）：T0 透传态根 Box 首笔
+                // 全屏清屏。窗口侧 format 同步（WallpaperWindowController 补丁
+                // 三轮，setFormat(TRANSLUCENT)）在冷开桥会话下让渲染器按半
+                // 透明窗口逐帧原生清屏；但运行中开桥时渲染器 opacity 已在
+                // 窗口挂载时定型，OEM 实现仍可能保留缓冲区旧像素（AOSP
+                // HardwareRenderer.setOpaque 语义：不透明渲染器「app 自证每
+                // 像素全覆盖，否则 corruption」，透传态恰恰大量像素故意不画）
+                // —— 切页旧屏残影盖住新屏（互相遮挡）、液滴拖动每帧留一份旧
+                // 像（拖影叠加）、滑后台重建 Surface 才清零。此修饰符把「每个
+                // 绘制帧首笔把窗口清成全透明」变成 Compose 侧显式动作：清屏
+                // 后壁纸直透（WMS 合成在窗口之下），本帧内容在其上重画，被
+                // 上一帧占据的脏区随重画同步清零 —— 残影的成因链断在源头。
+                // 仅透传态启用；桥关时根 Box 有不透明底色逐字覆盖，零开销。
+                .then(if (transparencyLive) Modifier.clearWindowStalePixels() else Modifier)
                 // T0 生效：零底色零纱罩（壁纸本色直出）；
                 // 否则：现状底色逐字不变（透传关闭时回滚零变化）。
                 .let { m ->
@@ -1488,4 +1505,18 @@ private fun ShizukuStatus.toShizukuUi(): ShizukuUi = when (val s = this) {
     ShizukuStatus.NotRunning -> ShizukuUi.NotRunning
     is ShizukuStatus.Running ->
         if (s.authorized) ShizukuUi.Authorized else ShizukuUi.RunningUnauthorized
+}
+
+/**
+ * N-WP-008 补丁三轮 · 透传态窗口残影清屏（T0 专用，见根 Box 接线处注释）。
+ *
+ * 首笔把修饰符所在绘制区整体清成 alpha=0（BlendMode.Clear 写零四通道），
+ * 之后再由本帧内容在其上重画 —— 无论渲染器以何种语义管理窗口缓冲区
+ * （保留 / 丢弃、脏区 / 全量），被清屏覆盖的区域不可能残留上一帧像素。
+ * 清屏必须直写窗口缓冲区：本修饰符不包 graphicsLayer（离层会让 Clear
+ * 只清层内容而非窗口像素），且作为 drawBehind 首笔先于任何内容绘制。
+ * 颜色参数与 Clear 语义无关（四通道一律写零），填 Black 仅为可读性。
+ */
+private fun Modifier.clearWindowStalePixels(): Modifier = drawBehind {
+    drawRect(color = Color.Black, blendMode = BlendMode.Clear)
 }

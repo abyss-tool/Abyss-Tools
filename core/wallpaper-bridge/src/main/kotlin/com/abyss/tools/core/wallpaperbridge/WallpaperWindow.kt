@@ -33,12 +33,15 @@ object TransparencyProbe {
 /**
  * N-WP-008 v2.1 §5.1 改动点 1/2 · 窗口侧透传同步（Activity 级，非 Compose 级）。
  *
- * FLAG_SHOW_WALLPAPER 的两条件（§3.1）：窗口背景透明 + flag 挂上。
- * M0 采用**运行时动态切换**（不换 Activity 主题、不挂 Manifest —— 冷启动
- * 近黑背景零变化，§5.1.1 冷启动门禁「无白/黑闪」）：
- *  - 透传开：setBackgroundDrawable(透明) + addFlags(FLAG_SHOW_WALLPAPER)
- *    → WMS 把系统壁纸窗口（含动态壁纸实时帧）合成到本窗口背后；
- *  - 透传关：clearFlags + 恢复调用方传入的回退底色（窗口再不透明）。
+ * FLAG_SHOW_WALLPAPER 的两条件（§3.1）：窗口背景透明 + flag 挂上；补丁
+ * 三轮补齐第三条件：窗口 format 半透明（官方文档原话「The window surface
+ * must be translucent」）。M0 采用**运行时动态切换**（不换 Activity 主题、
+ * 不挂 Manifest —— 冷启动近黑背景零变化，§5.1.1 冷启动门禁「无白/黑闪」）：
+ *  - 透传开：setFormat(TRANSLUCENT) + setBackgroundDrawable(透明) +
+ *    addFlags(FLAG_SHOW_WALLPAPER) → WMS 把系统壁纸窗口（含动态壁纸实时
+ *    帧）合成到本窗口背后，渲染器按半透明窗口逐帧清屏（见 apply 注释）；
+ *  - 透传关：clearFlags + 恢复调用方传入的回退底色 + 恢复原 format
+ *    （窗口再不透明，语义与改动前逐字一致）。
  *
  * `setWallpaperOffsets`（§5.1 改动点 2 后半）M0 不接 —— 附录 B-6 遗留项：
  * 非 Launcher 窗口的翻页跟随实际效果待真机验证后再评估接入。
@@ -59,20 +62,59 @@ object WallpaperWindowController {
     private var lastFallbackColor: Int = 0
 
     /**
+     * 本窗口未被本控制器改写前的原 format（Activity 重建 = 新窗口 → 重新
+     * 快照；窗口内存期间首次触碰时 attributes.format 尚为主题原值）。
+     */
+    private var lastOriginalFormat: Int = android.graphics.PixelFormat.OPAQUE
+
+    /**
      * 幂等同步（与 MainActivity secureScreen 的 SideEffect 同款模式）：
      * 状态与上次一致 → 零系统调用；否则按目标态落笔并记录。
+     *
+     * ## N-WP-008 补丁三轮 · format 同步（透传态残影根治）
+     *
+     * 用户三轮反馈「切界面互相遮挡 / 拖影叠加 / 滑后台再打开才正常」的
+     * 根因：窗口以不透明 format（Theme.Abyss 默认，无 windowIsTranslucent）
+     * 创建 → ViewRootImpl 在窗口挂载时以 `attrs.format == OPAQUE` 判定
+     * 「不透明」→ ThreadedRenderer 以 translucent=false 创建 →
+     * `HardwareRenderer.setOpaque(true)`。AOSP 文档原话：不透明渲染器下
+     * 「it is the app's responsibility to ensure that the content renders
+     * to every pixel of the Surface, **otherwise corruption may result**」
+     * （保留缓冲区 + 脏区渲染，不清屏）；而 translucent 渲染器
+     * 「will **clear to transparent at the start of every frame**」。
+     * 透传态 T0 恰恰大量像素故意不画（根 Box 零底色 / 半透容器 / 详情页
+     * 让位）→ 没画的像素永久保留上一帧内容：切页旧屏残影盖新屏（互相
+     * 遮挡）、液滴拖动每帧留一份旧像（拖影叠加）、滑后台重建 Surface 才
+     * 清零（「再打开才正常」）。
+     *
+     * 修法：透传开 → `setFormat(TRANSLUCENT)`。MainActivity 冷启预热在
+     * setContent 之前调 apply → format 先于窗口挂载落位（PhoneWindow.
+     * generateLayout 不回写 format，Window.setFormat 以 mHaveWindowFormat
+     * 固化，relayout 前不会被覆盖）→ 渲染器直接以 translucent 创建，
+     * 逐帧清屏从根上成立（冷开桥会话 = 主路径全覆盖）。运行中开桥时
+     * 渲染器 opacity 已定 → 由 AbyssRoot 根 Box 的显式清屏修饰符兜底
+     * （透传态首笔 BlendMode.Clear，见 AbyssRoot 补丁三轮注释）。
+     *
+     * 透传关 → 恢复原 format：窗口回到不透明渲染语义，与改动前逐字一致。
      */
     fun apply(window: Window, active: Boolean, fallbackColor: Int) {
         val sameWindow = lastWindow?.get() === window
         if (sameWindow && lastActive == active && lastFallbackColor == fallbackColor) {
             return
         }
+        // 新窗口首次触碰 → 先快照原 format（此刻尚未被本控制器改写），
+        // 关桥时原样归还（OEM 差异下原值未必是 OPAQUE，不猜测、记什么还什么）。
+        if (!sameWindow) {
+            lastOriginalFormat = window.attributes.format
+        }
         if (active) {
+            window.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
             window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         } else {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(fallbackColor))
+            window.setFormat(lastOriginalFormat)
         }
         lastWindow = java.lang.ref.WeakReference(window)
         lastActive = active
