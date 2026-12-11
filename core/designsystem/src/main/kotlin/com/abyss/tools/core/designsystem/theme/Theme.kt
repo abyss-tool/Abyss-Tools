@@ -24,6 +24,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abyss.tools.core.designsystem.R
@@ -261,6 +262,14 @@ private val CyberpunkShapes = Shapes(
  */
 private val AbyssCyberpunkTypography = AbyssTypography.withCyberTypeface(Rajdhani)
 
+/**
+ * label 族字距平移（+0.4sp HUD 疏排，D-10）：经 `.value` 取值相加后用
+ * `.sp` 工厂重建 —— 基准 letterSpacing 全部为 sp 单位（[AbyssTypography]
+ * 15 槽位逐一手写），不依赖 `TextUnit.plus` 扩展操作符（避免隐式 import
+ * 契约，跨 Compose 版本零漂移）。
+ */
+private fun TextUnit.plusSp(delta: Float): TextUnit = (value + delta).sp
+
 private fun Typography.withCyberTypeface(ff: FontFamily): Typography = copy(
     displayLarge = displayLarge.copy(fontFamily = ff),
     displayMedium = displayMedium.copy(fontFamily = ff),
@@ -274,9 +283,9 @@ private fun Typography.withCyberTypeface(ff: FontFamily): Typography = copy(
     bodyLarge = bodyLarge.copy(fontFamily = ff),
     bodyMedium = bodyMedium.copy(fontFamily = ff),
     bodySmall = bodySmall.copy(fontFamily = ff),
-    labelLarge = labelLarge.copy(fontFamily = ff, letterSpacing = labelLarge.letterSpacing + 0.4.sp),
-    labelMedium = labelMedium.copy(fontFamily = ff, letterSpacing = labelMedium.letterSpacing + 0.4.sp),
-    labelSmall = labelSmall.copy(fontFamily = ff, letterSpacing = labelSmall.letterSpacing + 0.4.sp),
+    labelLarge = labelLarge.copy(fontFamily = ff, letterSpacing = labelLarge.letterSpacing.plusSp(0.4f)),
+    labelMedium = labelMedium.copy(fontFamily = ff, letterSpacing = labelMedium.letterSpacing.plusSp(0.4f)),
+    labelSmall = labelSmall.copy(fontFamily = ff, letterSpacing = labelSmall.letterSpacing.plusSp(0.4f)),
 )
 
 /**
