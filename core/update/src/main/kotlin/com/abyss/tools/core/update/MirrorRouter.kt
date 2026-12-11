@@ -12,6 +12,12 @@ import okhttp3.Request
 /**
  * 镜像路由器（v0.7.0）：统一决策「这个 URL 走哪个镜像」。
  *
+ * N-UPD-004 v3（v0.12.20）· 实验全量下线裁决（用户指令：「下载速度还没
+ * 之前快，恢复之前的下载方式，实验性内容直接不要了」）：镜像竞速健康分
+ * 排序（race / MirrorHealthStore）与远端镜像目录消费（RemoteMirrorIndex）
+ * 全量移除 —— 择镜恢复 v0.11.49 基线行为（目录序 + probeCache 延迟
+ * 升序 + 失败冷却回退），与速度实验无关的 NB-1 探测修复保留。
+ *
  * 决策输入：
  *  - 用户偏好（[preference]，id 或 [MIRROR_AUTO]；由宿主设置页注入）；
  *  - 探测缓存（[probeCache]：UI「测速」按钮刷新；MirroredTransport 首
@@ -30,22 +36,6 @@ class MirrorRouter {
      */
     @Volatile
     var preferenceProvider: () -> String = { MIRROR_AUTO }
-
-    /**
-     * N-UPD-004（R3/R4）：镜像健康分仓储（本地持久化，零外传）。
-     * null = 未装配（旧行为：目录序 + probeCache）；非 null 且新鲜 →
-     * 按「吞吐 0.45 > TTFB 0.25」评分排序（[MirrorHealthScoring]）。
-     */
-    @Volatile
-    var healthStore: MirrorHealthStore? = null
-
-    /** N-UPD-004：竞速开关（update.fast.race；false = 旧链目录序）。 */
-    @Volatile
-    var raceEnabled: () -> Boolean = { false }
-
-    /** 本机地域粗判（Locale/时区，不取定位权限；null = 不加分）。 */
-    @Volatile
-    var localRegion: () -> String? = { null }
 
     /** 探测缓存：mirror.id → 延迟毫秒（null 值记录「不可达」）。 */
     @Volatile
@@ -72,14 +62,6 @@ class MirrorRouter {
      *
      * 自动模式且缓存过期时同步探测一次（调用方已在 IO 线程；探测并发
      * 全镜像，总耗时 ≤ 单镜像超时）。
-     *
-     * N-UPD-004（§5.4）：`update.fast.race` 开启时 ——
-     *  - 健康分新鲜 → 按 MirrorHealthScoring 评分降序（吞吐 0.45 >
-     *    TTFB 0.25 + 成功率 + 地域加分，「最快镜像」=「最快下载」）；
-     *  - 无新鲜健康分 → 竞速探测一次（refreshProbeCache 顺带回写健康
-     *    分），远端镜像目录（RemoteMirrorIndex，ADR-016 方案 A）
-     *    仅重排序 / region 标签，不下发新域；
-     *  - 关闭时保持旧链行为（目录序 + probeCache，FR-016）。
      */
     fun orderedMirrors(url: String, lazyProbe: Boolean = true): List<DownloadMirror> {
         val kind = MirrorCatalog.assetKindOf(url) ?: return listOf(MirrorCatalog.DIRECT)
@@ -91,16 +73,6 @@ class MirrorRouter {
                 listOf(MirrorCatalog.DIRECT)
             } else {
                 listOf(manual, MirrorCatalog.DIRECT)
-            }
-        }
-
-        val store = healthStore
-        if (raceEnabled() && store != null) {
-            if (!store.isFresh()) {
-                if (lazyProbe) refreshProbeCache(url)
-            }
-            if (store.isFresh()) {
-                return rankByHealth(candidates)
             }
         }
 
@@ -117,23 +89,6 @@ class MirrorRouter {
             ),
         )
     }
-
-    /** 健康分降序（同分保持目录序稳定性；不可达殿后）。 */
-    private fun rankByHealth(candidates: List<DownloadMirror>): List<DownloadMirror> {
-        val store = healthStore ?: return candidates
-        val snapshot = store.snapshot()
-        val region = localRegion()
-        return candidates.sortedByDescending { mirror ->
-            MirrorHealthScoring.score(
-                snapshot[mirror.id] ?: MirrorHealth(mirrorId = mirror.id, region = regionMirror(mirror.id)),
-                snapshot.values.toList(),
-                region,
-            )
-        }
-    }
-
-    /** 地域标签优先取远端镜像目录（ADR-016 方案 A），回退 null。 */
-    private fun regionMirror(mirrorId: String): String? = RemoteMirrorIndex.regionOf(mirrorId)
 
     /**
      * 并发探测全部候选镜像并写缓存（探测对象 = url 的真实资产路径）。
@@ -152,16 +107,9 @@ class MirrorRouter {
             Thread {
                 val latency = probeSync(mirror, url)
                 raw[mirror.id] = latency ?: PROBE_UNREACHABLE
-                // N-UPD-004：探测结果同步回写健康分（TTFB 样本 + 成败样本）
-                healthStore?.recordProbe(
-                    mirrorId = mirror.id,
-                    ttfbMs = latency,
-                    region = RemoteMirrorIndex.regionOf(mirror.id),
-                )
             }.apply { isDaemon = true; start() }
         }
         threads.forEach { runCatching { it.join(PROBE_JOIN_MS) } }
-        healthStore?.save()
         probeCache = raw.toMap().mapValues { (_, v) ->
             if (v == PROBE_UNREACHABLE) null else v
         }
@@ -260,56 +208,9 @@ class MirroredTransport(
         }
     }
 
-    /** N-UPD-004：分片原语镜像链转发（逐镜改写 + 失败回退，FR-009）。 */
-    override fun downloadRange(url: String, startByte: Long, endByte: Long, dest: File) {
-        if (MirrorCatalog.assetKindOf(url) == null) {
-            return base.downloadRange(url, startByte, endByte, dest)
-        }
-        tryEachMirror(url) {
-            base.downloadRange(MirrorCatalog.rewrite(it, url), startByte, endByte, dest)
-            Unit
-        }
-    }
-
-    /**
-     * N-UPD-004：流式摘要镜像链转发 —— 成功后把实测吞吐/成败回写
-     * [MirrorHealthStore]（热路径闭环，FR-007），择镜失败冷却纪律不变。
-     */
-    override fun downloadWithDigest(
-        url: String,
-        dest: File,
-        onProgress: (readBytes: Long, totalBytes: Long) -> Unit,
-    ): String? {
-        if (MirrorCatalog.assetKindOf(url) == null) {
-            return base.downloadWithDigest(url, dest, onProgress)
-        }
-        val started = System.nanoTime()
-        val store = router.healthStore
-        return tryEachMirror(url) { mirror ->
-            val digest = base.downloadWithDigest(MirrorCatalog.rewrite(mirror, url), dest, onProgress)
-            // 回写实测吞吐（成功样本；KB/s = bytes/1024/秒）。
-            // 兑底语义：实现方无流式摘要能力 → digest 为 null，调用方回退全盘读。
-            if (store != null) {
-                store.recordDownload(
-                    mirrorId = mirror.id,
-                    bytes = dest.length(),
-                    wallMs = (System.nanoTime() - started) / 1_000_000,
-                    ok = true,
-                    region = RemoteMirrorIndex.regionOf(mirror.id),
-                )
-                store.save()
-            }
-            digest
-        }
-    }
-
     /** 可用镜像链：应用失败冷却过滤；但至少保留链尾一个（防全跳过成空链）。 */
     private fun activeChain(url: String): List<DownloadMirror> {
-        // N-UPD-004（§5.4）：race 开启时允许竞速探测（有新鲜健康分直接用；
-        // 无 → orderedMirrors 内部懒探测一次）；关闭时维持旧链热路径不隐式
-        // 探测（lazyProbe=false，FR-016）。
-        val lazy = router.raceEnabled()
-        var chain = router.orderedMirrors(url, lazyProbe = lazy)
+        var chain = router.orderedMirrors(url, lazyProbe = false) // 热路径不隐式探测（UI 负责填缓存）
         val cooled = chain.filter { cooledOut(it.id) }
         if (cooled.isNotEmpty()) chain = cooled
         return chain
@@ -318,7 +219,7 @@ class MirroredTransport(
     /**
      * 逐镜像尝试通用骨架：首个成功即返回并清失败记忆；单镜失败（网络 /
      * 4xx-5xx）记忆失败时刻后换下一镜；全部失败抛**最后一次**异常
-     * （如实上报，不吞错）。N-UPD-004：下载类失败同时回写健康分失败样本。
+     * （如实上报，不吞错）。
      */
     private fun <T> tryEachMirror(url: String, fetch: (DownloadMirror) -> T): T {
         var lastError: Exception? = null
@@ -330,13 +231,6 @@ class MirroredTransport(
             } catch (e: Exception) {
                 lastError = e
                 recentFailures[mirror.id] = System.currentTimeMillis()
-                router.healthStore?.recordDownload(
-                    mirrorId = mirror.id,
-                    bytes = 0,
-                    wallMs = 0,
-                    ok = false,
-                    region = RemoteMirrorIndex.regionOf(mirror.id),
-                )
             }
         }
         throw lastError ?: IllegalStateException("镜像链为空：$url")

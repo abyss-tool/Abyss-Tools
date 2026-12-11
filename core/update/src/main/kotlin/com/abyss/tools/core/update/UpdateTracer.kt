@@ -83,34 +83,9 @@ class UpdateTracer(
         emit(UpdateEvent(phase = UpdateEvent.Phase.CHUNK_VERIFIED,
             mirrorId = mirrorId, bytesDownloaded = bytes, latencyMs = latencyMs))
 
-    // ── N-UPD-004（v0.12）：热补丁链路新埋点（§7.1）──────────────────────
-
-    fun manifestBatchFetched(count: Int, latencyMs: Long) =
-        emit(UpdateEvent(phase = UpdateEvent.Phase.MANIFEST_BATCH_FETCHED,
-            latencyMs = latencyMs, extra = mapOf("manifests" to count.toString())))
-
-    fun mirrorRaceCompleted(mirrorId: String, latencyMs: Long, throughputKbps: Long) =
-        emit(UpdateEvent(phase = UpdateEvent.Phase.MIRROR_RACE_COMPLETED,
-            mirrorId = mirrorId, latencyMs = latencyMs,
-            extra = mapOf("throughputKbps" to throughputKbps.toString())))
-
-    fun chunkCompleted(mirrorId: String, chunkIndex: Int, bytes: Long) =
-        emit(UpdateEvent(phase = UpdateEvent.Phase.CHUNK_COMPLETED,
-            mirrorId = mirrorId, bytesDownloaded = bytes,
-            extra = mapOf("chunkIndex" to chunkIndex.toString())))
-
-    fun verifyCompleted(verifyMs: Long, matched: Boolean) =
-        emit(UpdateEvent(phase = UpdateEvent.Phase.VERIFY_COMPLETED,
-            latencyMs = verifyMs, extra = mapOf("matched" to matched.toString())))
-
-    fun patchSynthesized(sizeBytes: Long, patchRatio: Double) =
-        emit(UpdateEvent(phase = UpdateEvent.Phase.PATCH_SYNTHESIZED,
-            bytesDownloaded = sizeBytes,
-            extra = mapOf("patchRatio" to "%.3f".format(patchRatio))))
-
-    fun prefetchCompleted(sizeBytes: Long) =
-        emit(UpdateEvent(phase = UpdateEvent.Phase.PREFETCH_COMPLETED,
-            bytesDownloaded = sizeBytes))
+    // N-UPD-004 v3（v0.12.20）· 实验下线裁决：批量并发 / 竞速 / 分片 /
+    // 流式摘要 / 合成 / 预热六类实验埋点随实验链一并移除（调用方已不存在），
+    // 基线埋点（N-UPD-003 全集）零改动。
 
     fun installStarted() =
         emit(UpdateEvent(phase = UpdateEvent.Phase.INSTALL_STARTED))

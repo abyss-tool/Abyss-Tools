@@ -30,14 +30,11 @@ import com.abyss.tools.core.shell.ShizukuShellGateway
 import com.abyss.tools.core.shell.UndoCenter
 import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.HttpTransport
-import com.abyss.tools.core.update.MirrorHealthStore
 import com.abyss.tools.core.update.MirrorRouter
 import com.abyss.tools.core.update.MirroredTransport
 import com.abyss.tools.core.update.OkHttpTransport
 import com.abyss.tools.core.update.ScriptRepository
 import com.abyss.tools.core.update.SignedHttpTransport
-import com.abyss.tools.core.update.UpdateEvent
-import com.abyss.tools.core.update.UpdateFastFlags
 import com.abyss.tools.core.update.UpdateManager
 import com.abyss.tools.core.update.signed
 import com.abyss.tools.feature.appmgr.AppInfoProvider
@@ -183,19 +180,10 @@ object ServiceRegistry {
         // 索引 / APK 与补丁下载全链路按「用户偏好 / 延迟实测」择优镜像，
         // 单镜像失败自动回退下一镜像（国内网络下载可用性的一揽子修复）。
         mirrorRouter.preferenceProvider = { settings.downloadMirror }
-        // ── N-UPD-004 v2（v0.12.17）：镜像健康分 + 竞速内置化 ──────────
-        // 健康分本地持久化（filesDir，零外传，SEC-009）；竞速常开（每次下载
-        // 按「吞吐 0.45 > TTFB 0.25」自动择优，失败逐镜回退）。地域粗判只用
-        // Locale（不取定位权限）。实验开关 update_fast_race 已删除。
-        val mirrorHealthStore = MirrorHealthStore(
-            File(appContext.filesDir, "update/mirror-health.json"),
-        )
-        runCatching { mirrorHealthStore.load() }
-        mirrorRouter.healthStore = mirrorHealthStore
-        mirrorRouter.raceEnabled = { true }
-        mirrorRouter.localRegion = {
-            java.util.Locale.getDefault().country.ifBlank { null }?.lowercase()
-        }
+        // N-UPD-004 v3（v0.12.20）· 实验全量下线裁决：镜像健康分 + 竞速内置化
+        // （MirrorHealthStore / raceEnabled / localRegion）随实验链移除 ——
+        // 择镜回退 v0.11.49 基线（目录序 + probeCache 延迟升序 + 失败冷却），
+        // 用户偏好镜像锁定行为与现状一致。
         val baseTransport: HttpTransport = MirroredTransport(OkHttpTransport(), mirrorRouter)
 
         // ── N-SEC-001 清单 detached 签名验签装饰器（M1 默认开启，fail-closed） ──
@@ -329,64 +317,15 @@ object ServiceRegistry {
             // 跨版本补丁链回放自此可用（通道暂无资产时诚实回退整包）
             patchesJsonUrl = AbyssChannels.PATCHES_JSON,
             apkGateway = apkGateway,
-            // ── N-UPD-004 v2（v0.12.17）：更新加速内置化 ──实验开关全部
-            // 删除，装配侧恒注入 AUTO（五链常开，逐项运行时自动检测最佳
-            // 方案；链路事件落 DiagnosticsLog 供诊断导出，零外传）。
-            fastFlags = { UpdateFastFlags.AUTO },
-            onEvent = { ev ->
-                DiagnosticsLog.info(
-                    DiagnosticsLog.Kind.UPDATE_DOWNLOAD,
-                    "update",
-                    ev.toJson(),
-                )
-            },
         )
-        // N-UPD-004 v2：预热条件读取器进程级安装（WiFi / 电量 / 省电模式
-        // 实测；enabled 恒 true —— 预热内置，安全门槛自动判定）。任一项
-        // 读取失败 → 保守值（不预热，fail-closed）。
-        com.abyss.tools.core.update.PrefetchScheduler.currentConditions = {
-            readPrefetchConditions(appContext)
-        }
+        // N-UPD-004 v3（v0.12.20）· 实验全量下线（用户指令：「下载速度还没
+        // 之前快，恢复之前的下载方式，实验性内容直接不要了」）：加速链
+        // AUTO 注入与 WiFi 预热条件安装器全量移除 —— 更新域回退 v0.11.49
+        // 基线行为（逐份验签 + 单连接断点续传 + 整包缓存命中秒回）。
     }
 
     /**
-     * N-UPD-004 v2（内置化）：预热条件快照（AC-014 的 Android 侧判定）——
-     * WiFi = ConnectivityManager 活动网络；电量 = 粘性电池广播；低电量 =
-     * PowerManager 省电模式。任何一项读取失败 → 保守值（不预热，fail-closed）。
-     */
-    private fun readPrefetchConditions(
-        context: Context,
-    ): com.abyss.tools.core.update.PrefetchScheduler.Conditions {
-        var wifi = false
-        var batteryPct = 0
-        var lowPower = true
-        runCatching {
-            val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
-            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
-            wifi = caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
-        }
-        runCatching {
-            val intent = context.registerReceiver(
-                null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED),
-            )
-            val level = intent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
-            val scale = intent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
-            batteryPct = if (level >= 0 && scale > 0) level * 100 / scale else 0
-            lowPower = intent?.getIntExtra(
-                android.os.BatteryManager.EXTRA_STATUS, -1,
-            ) == android.os.BatteryManager.BATTERY_STATUS_NOT_CHARGING &&
-                batteryPct < 20
-        }
-        runCatching {
-            val pm = context.getSystemService(android.os.PowerManager::class.java)
-            if (pm != null) lowPower = pm.isPowerSaveMode
-        }
-        return com.abyss.tools.core.update.PrefetchScheduler.Conditions(
-            enabled = true, wifi = wifi, batteryPct = batteryPct, lowPower = lowPower,
-        )
-    }
-
-    /** 本机已装插件版本账本（PluginBroker.getInternalSession 的 installed 入参）。 */
+     * 本机已装插件版本账本（PluginBroker.getInternalSession 的 installed 入参）。 */
     fun installedPluginVersions(): Map<String, SemVer> =
         runCatching {
             pluginInstaller.installed().mapNotNull { m ->

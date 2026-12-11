@@ -17,6 +17,14 @@ import com.abyss.tools.core.update.VcdiffPatchApplier
  *    PackageInstallerApkGateway，含同签名门禁与用户确认页转发）；
  *  - APK 二进制增量的合成（vcdiff）仍属发布流水线的一部分，v0.2 接入 ——
  *    当前 applyDataPatch 只服务数据层资产（abyss-patch-v1）。
+ *
+ * N-UPD-004 v3（v0.12.20）· 实验全量下线裁决（用户指令：「下载速度还没
+ * 之前快，恢复之前的下载方式，实验性内容直接不要了」）：条件式分片
+ * （chunk）/ 流式摘要 / 断点内容身份（ResumeMeta）/ 预热缓存复用四条
+ * 实验链全量移除 —— 下载编排恢复 v0.11.49 基线行为（单连接 `.part`
+ * 断点续传 + 全盘 SHA-256 校验 + 整包缓存命中秒回），仅保留与速度实验
+ * 无关的 **0.4 P0 硬卡死根治**（[downloadAndSynthesizeChain] 全链一次
+ * 合成语义）。
  */
 class UpdateManager(
     private val transport: HttpTransport,
@@ -30,12 +38,6 @@ class UpdateManager(
      *  null = 不消费补丁链（旧行为）。装配处注入 AbyssChannels.PATCHES_JSON
      *  后,跨版本补丁链回放即可用。 */
     private val patchesJsonUrl: String? = null,
-    /** N-UPD-004 v2：策略 provider —— 装配侧恒注入 [UpdateFastFlags.AUTO]；
-     * LEGACY 缺省仅存留为测试锚点。 */
-    private val fastFlags: () -> UpdateFastFlags = { UpdateFastFlags.LEGACY },
-    /** N-UPD-004：链路事件出口（PATCH_SYNTHESIZED / VERIFY_COMPLETED 等，
-     *  落 DiagnosticsLog 供诊断导出；缺省空操作）。 */
-    private val onEvent: (UpdateEvent) -> Unit = {},
 ) {
     // versionSigned 非空 → version.json 走 .minisig detached 验签（fail-closed）；
     // 为空 → 保持旧行为（过渡兼容期）。
@@ -44,8 +46,6 @@ class UpdateManager(
         versionJsonUrl = versionJsonUrl,
         signedTransport = versionSigned,
         patchesJsonUrl = patchesJsonUrl,
-        fastFlags = fastFlags,
-        onEvent = onEvent,
     )
     private val applier: PatchApplier = ZipPatchApplier()
 
@@ -69,16 +69,7 @@ class UpdateManager(
     suspend fun downloadPatch(
         patch: PatchInfo,
         onProgress: (readBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
-    ): Result<File> {
-        // N-UPD-004 v2（预热复用）：补丁缓存命中秒回 —— 同名文件存在且
-        // SHA-256 通过则不重付流量（与 downloadVerifiedApk 同一纪律）。
-        // 预热阶段下载过的补丁，用户点「下载并安装」时直接复用。
-        val dest = File(cacheDir, fileNameOf(patch.url))
-        if (dest.exists() && Digests.verify(dest, patch.sha256)) {
-            return Result.success(dest)
-        }
-        return download(patch.url, fileNameOf(patch.url), onProgress)
-    }
+    ): Result<File> = download(patch.url, fileNameOf(patch.url), onProgress)
 
     suspend fun downloadApk(
         info: DownloadInfo,
@@ -115,7 +106,7 @@ class UpdateManager(
                 throw IOException("补丁 SHA-256 校验失败 —— 已丢弃下载（fail-closed）")
             }
             val output = File(cacheDir, "synthesized-${patch.toTag ?: "next"}.apk")
-            val synthesized = VcdiffPatchApplier().apply(
+            VcdiffPatchApplier().apply(
                 baseApk = baseApk,
                 expectedBaseSha256 = patch.baseSha256!!,
                 patch = patchFile,
@@ -123,19 +114,6 @@ class UpdateManager(
                 expectedTargetSize = targetSizeBytes,
                 output = output,
             )
-            // N-UPD-004（R1）：合成事件（patchRatio = 差分体积 / 目标体积）
-            onEvent(
-                UpdateEvent(
-                    phase = UpdateEvent.Phase.PATCH_SYNTHESIZED,
-                    bytesDownloaded = synthesized.length(),
-                    extra = mapOf(
-                        "patchRatio" to if (targetSizeBytes > 0) {
-                            "%.3f".format(patch.sizeBytes.toDouble() / targetSizeBytes)
-                        } else "n/a",
-                    ),
-                ),
-            )
-            synthesized
         }
     }
 
@@ -181,14 +159,12 @@ class UpdateManager(
             val hopOutputs = mutableListOf<File>()
             try {
                 var currentBase = baseApk
-                var totalPatchBytes = 0L
                 chain.forEachIndexed { index, hop ->
                     val patchFile = downloadPatch(hop, onProgress).getOrThrow()
                     patchFiles += patchFile
                     if (!Digests.verify(patchFile, hop.sha256)) {
                         throw IOException("补丁 SHA-256 校验失败 —— 已丢弃下载（fail-closed）")
                     }
-                    totalPatchBytes += hop.sizeBytes
                     val isLast = index == chain.lastIndex
                     val output = File(cacheDir, "synthesized-hop${index + 1}-${hop.toTag ?: "next"}.apk")
                     VcdiffPatchApplier().apply(
@@ -213,18 +189,6 @@ class UpdateManager(
                 // 成功：清理中间产物与补丁文件，只留终态（不占 30MB 级缓存坑）。
                 hopOutputs.dropLast(1).forEach { runCatching { it.delete() } }
                 patchFiles.forEach { runCatching { it.delete() } }
-                onEvent(
-                    UpdateEvent(
-                        phase = UpdateEvent.Phase.PATCH_SYNTHESIZED,
-                        bytesDownloaded = totalPatchBytes,
-                        extra = mapOf(
-                            "hops" to chain.size.toString(),
-                            "patchRatio" to if (finalSizeBytes > 0) {
-                                "%.3f".format(totalPatchBytes.toDouble() / finalSizeBytes)
-                            } else "n/a",
-                        ),
-                    ),
-                )
                 finalApk
             } catch (t: Throwable) {
                 // 失败：全链产物与补丁文件清零 —— 绝不留半截可安装文件。
@@ -255,87 +219,12 @@ class UpdateManager(
             if (dest.exists() && verify(dest, info.sha256)) {
                 return@runCatching dest
             }
-            // N-UPD-004（R5）：断点内容身份预检 —— meta.assetSha256 与本次清单
-            // 期望摘要不符 → 断点已失效，清理 .part / .meta 后重下（RESUME_STALE）
-            val staleMeta = ResumeMetaStore.read(dest)
-            if (staleMeta?.assetSha256 != null && info.sha256 != null &&
-                !staleMeta.assetSha256.equals(info.sha256, ignoreCase = true)
-            ) {
-                runCatching { ResumePlanner.partFileOf(dest).delete() }
-                ResumeMetaStore.clear(dest)
-                onEvent(
-                    UpdateEvent(
-                        phase = UpdateEvent.Phase.DOWNLOAD_RESTARTED,
-                        extra = mapOf("fallbackReason" to "断点资产摘要与本次清单不符（断点文件已失效）"),
-                    ),
-                )
-            }
-            // N-UPD-004（R6 → v2 内置）：条件式分片自动检测 —— 入口仅保留
-            // 体积门槛（≥ 8 MiB）；清单声明分片（chunkSize/chunkSha256s 受
-            // 验签保护）则用声明值，未声明时用默认分片大小（分片摘要为空
-            // → 只做整包级 SHA-256 终局校验，ADR-008 纪律不降）。是否真
-            // 分片由 ChunkedDownloader 64 KiB 探测片**实测吞吐**自动裁决：
-            // 快（≥ 500 KB/s）→ 单连接；慢 → 2/4/8 段并发；无 206 / 探测
-            // 失败 → 单连接兜底。
-            val flags = fastFlags()
-            val chunked = flags.chunk &&
-                info.sizeBytes >= FastDownloadPlanner.MIN_CHUNK_SIZE_BYTES
-            // N-UPD-004（FR-011）：流式摘要 —— 单连接路径用 downloadWithDigest
-            // 在写盘循环内顺带算 SHA-256（实现方无此能力时返回 null → 兜底
-            // Digests.sha256 全盘读，行为与旧链一致）。
-            val streamingDigest: String?
-            if (chunked) {
-                val outcome = ChunkedDownloader(transport).download(
-                    url = info.url,
-                    dest = dest,
-                    sizeBytes = info.sizeBytes,
-                    chunkSize = info.chunkSize ?: FastDownloadPlanner.DEFAULT_CHUNK_SIZE,
-                    chunkSha256s = info.chunkSha256s,
-                    onProgress = onProgress,
-                )
-                // v2 内置：自动选型结果落诊断（可观测 —— 诊断导出可见本次
-                // 更新自动选了分片还是单连接及原因）。
-                onEvent(
-                    UpdateEvent(
-                        phase = UpdateEvent.Phase.DOWNLOAD_STARTED,
-                        extra = mapOf(
-                            "autoScheme" to when (outcome) {
-                                is ChunkedDownloader.Outcome.Chunked ->
-                                    "chunked×${outcome.chunks}（重下坏片 ${outcome.retriedChunks}）"
-                                is ChunkedDownloader.Outcome.SingleConnection ->
-                                    "single（${outcome.reason}）"
-                            },
-                        ),
-                    ),
-                )
-                streamingDigest = null
-            } else {
-                streamingDigest = transport.downloadWithDigest(info.url, dest, onProgress)
-            }
-            // 校验：流式摘要命中 → 字符串比对（verify_ms 接近常数，FR-011）；
-            // 否则全盘读（旧链语义）。两条路径都不降低强度。
-            val verifyStarted = System.currentTimeMillis()
-            val ok = if (streamingDigest != null && info.sha256 != null) {
-                streamingDigest.equals(info.sha256.trim(), ignoreCase = true)
-            } else {
-                verify(dest, info.sha256)
-            }
-            onEvent(
-                UpdateEvent(
-                    phase = UpdateEvent.Phase.VERIFY_COMPLETED,
-                    latencyMs = System.currentTimeMillis() - verifyStarted,
-                    extra = mapOf("matched" to ok.toString()),
-                ),
-            )
-            if (!ok) {
+            transport.download(info.url, dest, onProgress)
+            if (!verify(dest, info.sha256)) {
                 runCatching { dest.delete() }
                 runCatching { ResumePlanner.partFileOf(dest).delete() }
-                runCatching { ResumeMetaStore.clear(dest) }
                 throw IOException("SHA-256 校验失败 —— 已丢弃下载缓存（fail-closed）")
             }
-            // 校验通过 → 回写内容身份（assetSha256；下次同文件断点据此判定失效）
-            val freshMeta = ResumeMetaStore.read(dest) ?: ResumeMeta()
-            ResumeMetaStore.write(dest, freshMeta.copy(assetSha256 = info.sha256 ?: freshMeta.assetSha256))
             dest
         }
     }

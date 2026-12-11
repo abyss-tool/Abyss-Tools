@@ -35,6 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -48,10 +51,11 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
 import com.abyss.tools.core.designsystem.theme.AbyssDimens
+import com.abyss.tools.core.designsystem.theme.CyberpunkColors
+import com.abyss.tools.core.designsystem.theme.CyberpunkDecor
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
-import com.abyss.tools.core.designsystem.theme.CyberpunkColors
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -619,6 +623,9 @@ private fun CyberpunkBottomBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // ARC-014 M3 D-13：选中强调色改消费 colorScheme.primary —— 强调色子档
+    // 跟随（红态红条 / 青态青条，视频整体换色语义）；未选中仍静态中性灰。
+    val accent = MaterialTheme.colorScheme.primary
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -634,7 +641,7 @@ private fun CyberpunkBottomBar(
         Row(Modifier.fillMaxWidth().height(CyberpunkBarHeight)) {
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
-                val tint = if (selected) CyberpunkColors.Primary else CyberpunkColors.NavUnselected
+                val tint = if (selected) accent else CyberpunkColors.NavUnselected
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -646,24 +653,40 @@ private fun CyberpunkBottomBar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    // 项顶部 2dp 荧光黄指示条（选中）；未选中保持同槽位，文字基线不跳
+                    // 项顶部 2dp 强调指示条（选中）；未选中保持同槽位，文字基线不跳。
+                    // ARC-014 M3 D-14：选中指示条加同色纵向辉光（视频霓虹辉光
+                    // 复刻 —— 同色低透明度渐隐，纯绘制无模糊开销）。
                     Box(
                         Modifier
                             .width(32.dp)
-                            .height(2.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(if (selected) CyberpunkColors.Primary else Color.Transparent),
+                            .height(6.dp)
+                            .drawBehind {
+                                val glowH = 6.dp.toPx()
+                                val barH = 2.dp.toPx()
+                                if (selected) {
+                                    drawRect(
+                                        color = accent.copy(alpha = CyberpunkDecor.IndicatorGlowAlpha),
+                                        topLeft = Offset.Zero,
+                                        size = Size(size.width, glowH),
+                                    )
+                                    drawRect(
+                                        color = accent,
+                                        topLeft = Offset.Zero,
+                                        size = Size(size.width, barH),
+                                    )
+                                }
+                            },
                     )
                     Spacer(Modifier.size(6.dp))
                     if (item.badge != null) {
-                        // §7：badge 用 4dp 荧光黄点且不带数字
+                        // §7：badge 用 4dp 强调色点且不带数字（子档跟随）
                         BadgedBox(
                             badge = {
                                 Box(
                                     Modifier
                                         .size(4.dp)
                                         .clip(CircleShape)
-                                        .background(CyberpunkColors.Primary),
+                                        .background(accent),
                                 )
                             },
                         ) {
