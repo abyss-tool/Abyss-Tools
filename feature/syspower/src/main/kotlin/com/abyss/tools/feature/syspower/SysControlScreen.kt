@@ -764,8 +764,25 @@ private fun DisplayDangerCard(
             )
         }
         Spacer(Modifier.size(8.dp))
-        InfoRow(label = "当前分辨率", value = activeSize?.let { (w, h) -> "${w} x $h" } ?: "读取失败")
-        InfoRow(label = "当前 DPI", value = activeDensity?.toString() ?: "读取失败")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = activeSize?.let { (w, h) -> "$w × $h" } ?: "读取失败",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                    text = activeDensity?.let { "当前 DPI $it" } ?: "DPI 读取失败",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+            LabeledStatusChip(
+                text = if (activeSize == null || activeDensity == null) "部分未知" else "已读取",
+                tone = if (activeSize == null || activeDensity == null) ChipTone.WARN else ChipTone.INFO,
+            )
+        }
         Spacer(Modifier.size(10.dp))
         Text(
             text = "分辨率预设",

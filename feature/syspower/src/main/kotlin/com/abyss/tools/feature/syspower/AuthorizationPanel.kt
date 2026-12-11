@@ -382,7 +382,11 @@ internal fun AuthorizationPanel(
                 )
             }
             LabeledStatusChip(
-                text = if (filtered == null) "加载中" else "${filtered.size} 个应用",
+                text = when {
+                    filtered == null -> "加载中"
+                    keyword.isEmpty() -> "${filtered.size} 个应用"
+                    else -> "命中 ${filtered.size} 个"
+                },
                 tone = if (filtered == null) ChipTone.NEUTRAL else ChipTone.INFO,
             )
         }
