@@ -968,6 +968,8 @@ fun AbyssRoot(
                                 versionName = AppInfo.VERSION_NAME,
                                 launcherIcons = registry.launcherIconGateway,
                                 onClearPluginCache = { registry.pluginInstaller.clearCache() },
+                                // N-UPD-005：更新分区镜像可选（共享路由器，probeCache 互通）
+                                mirrorRouter = registry.mirrorRouter,
                                 onRestartOnboarding = onReopenOnboarding,
                                 // N-EXP-002：会话分区接线（全局单例 + 撤销中心人话出口）
                                 sessionLog = registry.sessionLog,

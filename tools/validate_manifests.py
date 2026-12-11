@@ -107,6 +107,20 @@ def check_channel_fixtures() -> None:
             for field in ("baseSha256", "targetSha256"):
                 if patch.get(field) is not None and not HEX64.match(str(patch[field])):
                     fail(f"{path}: patch.{field} 须为 64 位 hex")
+        # N-UPD-005（[1/18]）：delivery 可选字段 schema 级校验（完整一致性
+        # 规则在 validate_patch_channel.py [15/18]——含 delivery.patch=true
+        # 必带 patch 资产的对照用例；此处只做类型 / 前缀基础校验）
+        delivery = data.get("delivery")
+        if delivery is not None:
+            if not isinstance(delivery, dict):
+                fail(f"{path}: delivery 应为对象 → {delivery!r}")
+            else:
+                for field in ("patch", "full"):
+                    if delivery.get(field) is not None and not isinstance(delivery.get(field), bool):
+                        fail(f"{path}: delivery.{field} 应为布尔 → {delivery.get(field)!r}")
+                pft = delivery.get("patchFromTag")
+                if pft is not None and (not isinstance(pft, str) or not pft.startswith("v")):
+                    fail(f"{path}: delivery.patchFromTag 应为 v 前缀 tag → {pft!r}")
     patches_index = base / "patches-index.json"
     if patches_index.exists():
         data = read_json(patches_index)

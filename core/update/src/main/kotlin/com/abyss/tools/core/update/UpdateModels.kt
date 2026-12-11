@@ -46,6 +46,28 @@ data class PatchInfo(
     // 字段随实验链移除（通道仍可携带，ignoreUnknownKeys 前向兼容忽略）。
 )
 
+/**
+ * 发布侧交付声明（N-UPD-005 · FR-004，可选字段，旧清单缺省 null）。
+ *
+ * 发布流水线按 `delivery_mode` 如实写入：`patch` 模式 `patch=true`（缺
+ * 真实差分资产即红灯拒发）；`full` 模式 `patch=false`；`auto` 模式按
+ * 实际产物写（诚实降级）。客户端只把它当**通道元数据**用于 UI 提示与
+ * 诊断 —— 模式裁决以补丁链可用性三判据为准（UpdateModeResolver），
+ * 永不因 delivery.patch=true 就盲信链可合成（信任锚仍是 SHA-256 摘要）。
+ *
+ * 前向兼容：全部字段可选、不换 schema；旧客户端 ignoreUnknownKeys
+ * 直接忽略；坏类型解析失败进 Failed（fail-closed）。
+ */
+@Serializable
+data class DeliveryInfo(
+    /** 本次发布是否携带真实差分资产（patch 模式红灯语义的通道面声明）。 */
+    val patch: Boolean = false,
+    /** 是否发布整包资产（恒 true —— 通道从不发布无整包的版本）。 */
+    val full: Boolean = true,
+    /** 差分基线 tag（诊断展示用；无差分时 null）。 */
+    val patchFromTag: String? = null,
+)
+
 @Serializable
 data class VersionManifest(
     val schema: String = "abyss-version-v1",
@@ -57,6 +79,8 @@ data class VersionManifest(
     val channel: String? = null,
     val download: DownloadInfo? = null,
     val patch: PatchInfo? = null,
+    /** N-UPD-005：发布侧交付声明（可选；旧清单无此字段 → null，零破坏）。 */
+    val delivery: DeliveryInfo? = null,
     val commitSha: String? = null,
 ) {
     val resolvedTag: String get() = tag ?: "v$versionName"
