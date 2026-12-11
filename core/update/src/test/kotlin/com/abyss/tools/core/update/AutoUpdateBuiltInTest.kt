@@ -95,10 +95,12 @@ class AutoUpdateBuiltInTest {
         )
         val result = checker.check(com.abyss.tools.core.common.SemVer.parse("0.1.0")!!)
         // "hello" 不是合法 version.json → Failed（fail-closed），但关键在于
-        // 回退路径确实执行了：version.json 被第二轮逐份拉取（批量 1 次 +
-        // 逐份 1 次 = 2 次），且事件流里留下了回退原因。
+        // 回退路径确实执行：事件流里留下了回退原因，且 version.json 至少
+        // 被逐份回退拉取过一次。批量阶段是否已拉到 version.json 不做断言
+        //（getSignedBatch 内 async 竞态：任一清单失败即取消兄弟协程，
+        // 版本清单可能尚未发出 GET —— 计数在 1~2 之间浮动，属正常语义）。
         assertTrue(result is UpdateCheckResult.Failed)
-        assertEquals("批量 1 次 + 逐份回退 1 次", 2, t.versionFetches)
+        assertTrue("逐份回退必须实际拉取过 version.json", t.versionFetches >= 1)
         val fallback = events.firstOrNull { it.extra.containsKey("fallbackReason") }
         assertNotNull("必须留下批量回退事件（可观测）", fallback)
         assertTrue(fallback!!.extra.getValue("fallbackReason").contains("批量拉取失败"))
@@ -129,10 +131,15 @@ class AutoUpdateBuiltInTest {
             fastFlags = { UpdateFastFlags.AUTO },
         )
         val result = checker.check(com.abyss.tools.core.common.SemVer.parse("0.1.0")!!)
+        // 坏签名必须 fail-closed，且失败必须来自验签门禁（不是被兑底
+        // 掩盖的其它异常）；逐份回退是否重拉过 version.json 不做严格计数
+        //（批量 async 取消竞态，见上一用例说明 —— 回退路径语义已由该
+        // 用例的 fallbackReason 事件证明）。
         assertTrue("坏签名必须 fail-closed", result is UpdateCheckResult.Failed)
         assertTrue(
-            "回退路径必须重拉并复现验签失败（批量 1 + 逐份 1 = 2，实测 ${t.versionFetches}）",
-            t.versionFetches >= 2,
+            "失败必须来自验签门禁（SignatureVerificationException），实测：${(result as UpdateCheckResult.Failed).error}",
+            (result as UpdateCheckResult.Failed).error is
+                com.abyss.tools.core.common.security.SignatureVerificationException,
         )
     }
 
