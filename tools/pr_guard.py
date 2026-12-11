@@ -244,14 +244,19 @@ def scan(path: str, line_no: int, code: str) -> list[tuple[str, str]]:
     return violations
 
 
-# ── R6 工具链覆盖式回退（N-ENG-009）──────────────────────────────────────
+# ── R6 工具链覆盖式回退（AGENTS.md 工具链节；出处 #114 事故复盘）────────────
 # 事故形态（2026-12-05 `f8bdeaaa`）：业务提交从**修复之前的基线**长出来，合入时把
 # `tools/` 整目录按旧内容写了回去 —— 一次改 33 文件、其中 7 个在 tools/、全部净删行。
 # 六处门禁修复与自测基线全被回退，而 CI 依旧全绿（旧门禁本来就该绿）。
-# 规则：tools/ 单文件净删 >= 30 行 → 必须显式说明（PR 正文 `tools-rewrite: <理由>`）；
-#       整文件删除同样必须带理由。阈值 30 取自历次门禁修复的真实体量
-#       （+35/−6 ~ +123/−333）：正常小改远低于此，覆盖式回退必然是大额净删。
+# 规则：tools/ 单文件净删 >= 30 行 **或** 删行 >= 20 行 → 必须显式说明
+#       （PR 正文 `tools-rewrite: <理由>`）；整文件删除同样必须带理由。
+#       只看净删会漏掉「删 39 行、加回 14 行」这种形态（#114 的 local_gate.sh
+#       正是净删 25），故删行体量单独设阈；正常小改（如 +12/−17）仍在阈值下。
 TOOLS_NET_DEL_THRESHOLD = 30
+# 事故实测（#114 · f8bdeaaa）：`tools/local_gate.sh` +14/−39 —— 净删只有 25，
+# 旧阈值 30 放行；加行把净删冲掉正是覆盖式回退的常见形态（旧内容被写回时
+# 同样有 + 行）。故补一条「删行体量」判据：单文件删行 >= 20 也要理由。
+TOOLS_DEL_THRESHOLD = 20
 TOOLS_REWRITE_RE = re.compile(r"^\s*tools-rewrite:\s*(\S.{5,})$", re.MULTILINE)
 BUSINESS_ROOTS = ("app/", "core/", "feature/", "plugin-")
 BUSINESS_SOURCE_SETS = ("/src/main/", "/src/androidMain/", "/src/jvmMain/")
@@ -352,11 +357,16 @@ def tools_regression(files: dict, body: str) -> list:
                 out.append(f"{path}: 工具链文件被整文件删除，但 PR 正文没有 "
                            "`tools-rewrite: <理由>`（工具链只应显式下线）")
             continue
-        if net_del < TOOLS_NET_DEL_THRESHOLD or has_reason:
+        if has_reason:
+            continue
+        big_del = stat["del"] >= TOOLS_DEL_THRESHOLD
+        if net_del < TOOLS_NET_DEL_THRESHOLD and not big_del:
             continue
         mixed = (f"且本 PR 同时改动了业务源码（{'、'.join(biz[:3])}"
                  f"{'…' if len(biz) > 3 else ''}）") if biz else "本 PR 只动工具链"
-        out.append(f"{path}: 净删 {net_del} 行（+{stat['add']}/−{stat['del']}），{mixed}。"
+        why = (f"净删 {net_del} 行" if net_del >= TOOLS_NET_DEL_THRESHOLD
+               else f"删行 {stat['del']} 行（净删仅 {net_del}，被加行冲掉）")
+        out.append(f"{path}: {why}（+{stat['add']}/−{stat['del']}），{mixed}。"
                    "工具链大额删行须拆成独立 PR 并在正文写 `tools-rewrite: <理由>` —— "
                    "覆盖式回退正是这么发生的")
     return out
@@ -436,9 +446,11 @@ def self_test() -> int:
     r6_cases = [
         ("业务功能 PR 不碰工具链", {biz_path: {"add": 80, "del": 10, "deleted": False}}, "", False),
         ("工具链小改（净删 5）", {"tools/pr_guard.py": {"add": 12, "del": 17, "deleted": False}}, "", False),
-        ("净删 29（阈值下）+ 业务改动",
-         {"tools/lang_budget.py": {"add": 2, "del": 31, "deleted": False},
+        ("删行 19（两阈值下）+ 业务改动",
+         {"tools/lang_budget.py": {"add": 2, "del": 19, "deleted": False},
           biz_path: {"add": 9, "del": 1, "deleted": False}}, "", False),
+        ("#114 同款 +14/−39（净删 25，旧阈值放行）",
+         {"tools/local_gate.sh": {"add": 14, "del": 39, "deleted": False}}, "", True),
         ("净删 30（阈值上）+ 业务改动",
          {"tools/lang_budget.py": {"add": 2, "del": 32, "deleted": False},
           biz_path: {"add": 9, "del": 1, "deleted": False}}, "", True),
