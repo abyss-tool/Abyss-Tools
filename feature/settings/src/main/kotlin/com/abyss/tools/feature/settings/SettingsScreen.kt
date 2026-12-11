@@ -136,8 +136,6 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.abyss.tools.core.update.PatchInfo
-import com.abyss.tools.core.update.UpdateFailureClassifier
 import com.abyss.tools.core.shell.SessionEvent
 import com.abyss.tools.core.shell.SessionLog
 import com.abyss.tools.core.shell.SessionOutcome

@@ -736,6 +736,22 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
     patches["generatedAt"] = published_at
     patches["latestTag"] = args.tag
     prev_entries = [p for p in patches.get("patches", []) if isinstance(p, dict)]
+    # N-UPD-005（通道清账）：历史段同 (fromTag, toTag) 重复去重（保留首条）
+    # —— 同 tag 幂等重发 / 聚合腿重建曾把字节相同的历史段写两份（v0.12.22
+    # 实测：v0.12.10→v0.12.11 双份，客户端 BFS 无害但发布仓 validate 门禁
+    # 拒收）；通道数据只能经签名发布修改，本去重在下次发布时自动清账。
+    seen_keys: set[tuple] = set()
+    deduped_entries: list[dict] = []
+    for entry in prev_entries:
+        key = (entry.get("fromTag"), entry.get("toTag"))
+        if key in seen_keys:
+            print(f"[publish] ⚠ patches.json 历史段重复（{key}）—— 去重保留首条（通道清账）")
+            continue
+        seen_keys.add(key)
+        deduped_entries.append(entry)
+    if len(deduped_entries) != len(prev_entries):
+        print(f"[publish] ✓ 历史段去重：{len(prev_entries)} → {len(deduped_entries)} 条")
+    prev_entries = deduped_entries
     # 直达条目去重置顶（FR-001：只写真实差分，无资产不写条目）
     direct_key = ((patch_entry or {}).get("fromTag"), (patch_entry or {}).get("toTag"))
     prev_entries = [p for p in prev_entries if (p.get("fromTag"), p.get("toTag")) != direct_key]

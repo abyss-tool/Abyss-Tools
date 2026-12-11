@@ -8,7 +8,7 @@
 | 规格编号 | `UPD-005` |
 | 所属域 | 核心 |
 | 承载形态 | 纯 JVM + 网关 |
-| 当前状态 | 基线已实现 |
+| 当前状态 | 基线已实现 + N-UPD-005 联动（新增 plan() 检查 + 模式裁决一步到位；downloadAndSynthesizeChain / downloadVerifiedApk 不动） |
 | 优先级 / 里程碑 | P0 / M0 |
 | 组织与基线 | abyss-tool 组织 19 仓库克隆研究；v0.9.5 / versionCode 28 |
 | 标签 | 更新 · 安装 · 信任链 |
