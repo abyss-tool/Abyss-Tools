@@ -269,3 +269,7 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: Modifier.clearWindowStale
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun CustomWallpaperPage( :: 自定义壁纸三级页（N-WP-009 v3 FR-001，设置壳承载页头）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun startWallpaperBridge( :: 系统壁纸桥一键启动源联动（N-WP-009 v2：桥卡保留为唯一壁纸源快捷开关）
 feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScreen.kt :: fun CustomWallpaperBody( :: 自定义壁纸主体（相册选图/视频，设置三级页与工具页共用，N-WP-009 v3 FR-003）
+
+# ── ARC-014 · 霓虹夜城赛博主题档（2026-12-11）────────────────────
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun CyberpunkThemeCard( :: 赛博档设置入口（ARC-014 D-3 互斥开关，theme_cyberpunk_v1 灰度）
+core/common/src/main/kotlin/com/abyss/tools/core/common/ThemeFlags.kt :: fun ThemeFlags.withCyberpunk( :: 主题档互斥裁决内核（ARC-014 D-1 后开者胜，纯 JVM 可单测）
