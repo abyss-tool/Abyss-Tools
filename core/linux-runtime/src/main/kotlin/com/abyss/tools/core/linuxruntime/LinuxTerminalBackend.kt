@@ -11,8 +11,9 @@ class LinuxUnavailableException(val code: String, val reason: String, val remedy
 /**
  * 一条已打开的 Linux 交互式 shell（PTY 主端描述符）。
  *
- * 已知契约缺口：插件的 openPtyFd 只回传主端描述符，不回传 ptyId，因此宿主无法按 id
- * 调用 resizePty / closePty；窗口尺寸只在打开时生效，关闭靠关闭描述符与 close()。
+ * v2 修订后 openPtyFd 回传 PtyHandleData：本类同时持有 ptyId 与主端描述符，
+ * [resize] 走 resizePty（TIOCSWINSZ / SIGWINCH），[close] 先按 id 关 PTY
+ * 再关会话 —— 窗口尺寸打开后可调整（v1 已知契约缺口已闭合）。
  */
 class LinuxShell internal constructor(
     val fd: ParcelFileDescriptor,
@@ -28,6 +29,8 @@ class LinuxShell internal constructor(
     }
 
     fun close() {
+        val id = ptyId
+        if (id != null) runCatching { handle.closePty(id) }
         runCatching { fd.close() }
         handle.close("terminal:closed")
     }
@@ -61,7 +64,8 @@ class HostLinuxTerminalBackend(private val gateway: LinuxRuntimeGateway) : Linux
                         )
                     }
                     is LinuxCall.Ok -> {
-                        val fd = call.value
+                        val handleData = call.value
+                        val fd = handleData.masterPfd
                         if (fd == null) {
                             handle.close("pty:no-fd")
                             Result.failure(
@@ -72,7 +76,7 @@ class HostLinuxTerminalBackend(private val gateway: LinuxRuntimeGateway) : Linux
                                 ),
                             )
                         } else {
-                            Result.success(LinuxShell(fd, null, handle.sessionId, handle))
+                            Result.success(LinuxShell(fd, handleData.ptyId, handle.sessionId, handle))
                         }
                     }
                 }

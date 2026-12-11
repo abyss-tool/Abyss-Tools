@@ -278,6 +278,8 @@ fun TerminalScreen(
                 onLines = ::renderLinuxLines,
                 onState = ::applyLinuxState,
             )
+            // v2 修订：连接后与每次窗口尺寸变化都同步 PTY 网格（打开后可调）。
+            linuxController.resize(cols, rows)
         }
     }
 
