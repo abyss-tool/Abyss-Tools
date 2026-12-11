@@ -5,6 +5,7 @@ import com.abyss.plugin.linux.runtime.ExecCommandData
 import com.abyss.plugin.linux.runtime.ExecResultData
 import com.abyss.plugin.linux.runtime.ILinuxSession
 import com.abyss.plugin.linux.runtime.IOutputSink
+import com.abyss.plugin.linux.runtime.PtyHandleData
 import com.abyss.plugin.linux.runtime.SessionGrantData
 import com.abyss.tools.core.plugin.LinuxRuntimeRemedy
 import com.abyss.tools.core.plugin.LinuxSessionRegistry
@@ -32,7 +33,7 @@ class LinuxSessionHandle internal constructor(
         }
     }
 
-    fun openPtyFd(cols: Int, rows: Int): LinuxCall<ParcelFileDescriptor> =
+    fun openPtyFd(cols: Int, rows: Int): LinuxCall<PtyHandleData> =
         linuxCall { session.openPtyFd(cols, rows, grantData()) }
 
     fun exec(command: ExecCommandData, sink: IOutputSink?): LinuxCall<ExecResultData> =
