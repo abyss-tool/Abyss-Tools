@@ -215,8 +215,8 @@ class MpkgOpenActivity : ComponentActivity() {
                                 registry.settings.bgUri = uri.toString()
                                 if (!registry.settings.bgEnabled) registry.settings.bgEnabled = true
                                 // N-WP-005 · 壁纸展示语义：彩色 · 全清晰 · 零蒙层
-                                //（四入口统一口径；填充 / 位置 / 大小可在
-                                // 设置「背景与模糊」重调）。
+                                //（四入口统一口径；填充 / 位置 / 大小回默认，
+                                // 静态背景调校 UI 已随 N-WP-009 v2 分区重组下线）。
                                 registry.settings.bgGrayscale = false
                                 registry.settings.blurEnabled = false
                                 registry.settings.bgScrim = 0f
@@ -225,7 +225,7 @@ class MpkgOpenActivity : ComponentActivity() {
                                 registry.settings.bgOffsetY = 0f
                                 Toast.makeText(
                                     context,
-                                    "已设为应用内壁纸，填充与位置可在设置的背景与模糊中调整",
+                                    "已设为应用背景（自定义）",
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             },

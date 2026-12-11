@@ -308,7 +308,7 @@ fun MpkgScanScreen(
                     settings.bgFit = WallpaperFit.CROP
                     settings.bgOffsetX = 0f
                     settings.bgOffsetY = 0f
-                    feedback("已设为应用内壁纸，填充与位置可在设置的背景与模糊中调整")
+                    feedback("已设为应用背景（自定义）")
                 },
                 onFailure = { feedback(it.message ?: "这张图片无法读取，请换一张") },
             )
@@ -346,15 +346,16 @@ fun MpkgScanScreen(
                     settings.bgUri = uri.toString()
                     if (!settings.bgEnabled) settings.bgEnabled = true
                     // N-WP-005 · 壁纸展示语义（四入口统一口径）：彩色 ·
-                    // 全清晰 · 零蒙层，填充 / 位置回默认 —— 用户可在设置
-                    // 「背景与模糊」重调（填充方式 / 拖动位置 / 缩放 / 蒙层）。
+                    // 全清晰 · 零蒙层，填充 / 位置回默认（静态背景调校
+                    // UI 已随 N-WP-009 v2 分区重组下线，壁纸入口见
+                    // 设置 → 外观 → 自定义壁纸）。
                     settings.bgGrayscale = false
                     settings.blurEnabled = false
                     settings.bgScrim = 0f
                     settings.bgFit = WallpaperFit.CROP
                     settings.bgOffsetX = 0f
                     settings.bgOffsetY = 0f
-                    feedback("已设为应用内壁纸，填充与位置可在设置的背景与模糊中调整")
+                    feedback("已设为应用背景（自定义）")
                 },
                 onFailure = { feedback(it.toHumanMessage()) },
             )

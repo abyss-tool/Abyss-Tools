@@ -322,12 +322,10 @@ private fun PagingScreenRouter(
                 registry.undoCenter.undo(eventId).humanMessage()
             },
             onBack = { backStack.pop() },
-            // N-BG-001 §3.2（第 33 / 34 个模块）：动态背景族注入（双壳同构）。
+            // N-BG-001 §3.2：动态背景仓储（系统壁纸桥一键启动消费；双壳同构）。
             backgroundRepository = registry.backgroundRepository,
-            mpkgExtractor = registry.mpkgExtractor,
-            systemWallpaperGateway = registry.systemWallpaperGateway,
-            // N-BG-009：扫描本机壁纸包入口（返回栈 push）。
-            onOpenMpkgScan = { backStack.push(Screen.MpkgScan) },
+            // N-UI-006：自定义壁纸状态注入（双壳同构，旧壳同款单点扇出）。
+            wallpaper = controller.wallpaperController,
             onOpenAppearanceDetail = { pageId ->
                 backStack.push(Screen.AppearanceDetail(pageId))
             },
@@ -339,12 +337,20 @@ private fun PagingScreenRouter(
             settings = registry.settings,
             launcherIcons = registry.launcherIconGateway,
             onBack = { backStack.pop() },
-            // N-BG-001 §3.2：动态背景族注入（双壳同构，与旧壳同一签名）。
-            backgroundRepository = registry.backgroundRepository,
-            mpkgExtractor = registry.mpkgExtractor,
-            systemWallpaperGateway = registry.systemWallpaperGateway,
-            // N-BG-009：扫描本机壁纸包入口（返回栈 push）。
-            onOpenMpkgScan = { backStack.push(Screen.MpkgScan) },
+            // N-UI-006 · 自定义壁纸页注入（双壳同构；动态背景让位接线同旧壳）。
+            wallpaper = controller.wallpaperController,
+            staticBackgroundActive = settings.bgEnabled && settings.bgUri != null,
+            dynamicBackgroundActive = controller.dynamicBackgroundActive,
+            onYieldDynamicBackground = {
+                registry.backgroundRepository.disable()
+                    .onFailure { failure ->
+                        DiagnosticsLog.warn(
+                            DiagnosticsLog.Kind.GENERAL,
+                            subject = "in-app-wallpaper",
+                            message = "动态背景让位失败：${failure.javaClass.simpleName}",
+                        )
+                    }
+            },
         )
 
         Screen.MpkgScan -> MpkgScanScreen(
