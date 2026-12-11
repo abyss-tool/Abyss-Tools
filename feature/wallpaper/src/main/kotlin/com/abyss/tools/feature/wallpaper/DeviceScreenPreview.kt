@@ -39,10 +39,11 @@ import com.abyss.tools.core.common.wallpaper.reset
  * ## 与旧预览的差异（S2 根治）
  *
  *  - 旧：壁纸页固定 16:9、设置页 `fillMaxWidth + min 200dp` —— 三处尺寸
- *    各异，`buildScene` 按各自 Canvas 建场，半径 / 锚点各不相同；
+ *    各异；
  *  - 新：容器比例 = [DeviceScreenSpec.aspect]（真实设备比例，旋转 / 折叠 /
- *    分屏实时刷新），场景按设备逻辑尺寸建场（消费方经
- *    `buildSceneForDevice`），Canvas 只做等比缩放绘制。
+ *    分屏实时刷新），壁纸画面 ContentScale.Crop 铺满。
+ *    （N-WP-009 v3：光斑建场引擎已随预设主题下线，本组件保留屏幕
+ *    镜像预览形态。）
  *
  * ## 结构（自底向上）
  *

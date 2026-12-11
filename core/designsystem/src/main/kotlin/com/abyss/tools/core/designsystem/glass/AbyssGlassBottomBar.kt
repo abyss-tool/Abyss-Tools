@@ -27,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -73,8 +72,9 @@ import kotlin.math.roundToInt
  *  - R03 单一图标源（裁决 D4）：[NavGlyphSource] 由 magnify 与
  *    indicatorStyle 一次性裁决当前唯一图标提供方 —— 任意开关组合下
  *    同一 tab 只有一个可见图标，杜绝「透镜折射 + 4c 副本」重影。
- *  - R05 拖动上抛：[NavDragState] 经 [onDragStateChange] 上抛（组合期
- *    读整型态、draw 阶段读连续索引 —— 全页零逐帧重组）。
+ *  - R05 拖动上抛已随 N-ANIM-003 换页动效整体下线（2026-12-11 用户指令
+ *    「删掉换页动效」）：NavDragState / onDragStateChange 接线删除，
+ *    拖动反馈只剩液滴自身的位移动画（本文件内闭环）。
  */
 data class AbyssNavItem(
     val icon: ImageVector,
@@ -200,8 +200,6 @@ fun AbyssGlassBottomBar(
     onSelect: (Int) -> Unit,
     indicatorStyle: AbyssIndicatorStyle = AbyssIndicatorStyle.FROSTED,
     modifier: Modifier = Modifier,
-    /** R05：拖动态上抛（实例恒定，组合期读整型态 / draw 阶段读连续索引）。 */
-    onDragStateChange: (NavDragState) -> Unit = {},
 ) {
     // ARC-012 D-7：Mono 档换实底单样式底栏 —— 组件签名与
     // LocalAbyssGlassPalette 注入通道保持不变（模块纪律 1：业务零感知），
@@ -247,13 +245,6 @@ fun AbyssGlassBottomBar(
     val barStyle = rememberBarStyle()
     val dropletStyle = rememberDropletStyle(indicatorStyle)
 
-    // R05：拖动态派生 + 一次性上抛（实例恒定；读值纪律见 NavDragState）
-    val dragState = rememberNavDragState(motion)
-    val currentOnDragStateChange by rememberUpdatedState(onDragStateChange)
-    LaunchedEffect(dragState, currentOnDragStateChange) {
-        currentOnDragStateChange(dragState)
-    }
-
     // FEAT-033：4b 薄膜 alpha 与 4d 边缘光模式按档位分支；FROSTED 档数值
     // 与 v0.9.10 逐字一致（dropletIndicatorAlpha / press*0.08 / FLOW）。
     val indicatorAlpha = when (indicatorStyle) {
@@ -292,7 +283,7 @@ fun AbyssGlassBottomBar(
                 detectHorizontalDragGestures(
                     onDragStart = { lastUptime = 0L; motion.beginDrag() },
                     onDragEnd = {
-                        // R05：吸附动画收尾才提交路由（预览层与液滴同步收敛）；
+                        // 拖动吸附收尾才提交路由（液滴先收敛再切页）；
                         // target 与当前 tab 相同 → 不触发二次切页。
                         motion.endDrag { target ->
                             if (target != currentSelectedIndex) currentOnSelect(target)
@@ -395,10 +386,16 @@ fun AbyssGlassBottomBar(
                         .width(slotWidthDp)
                         .height(DropletHeight)
                         .graphicsLayer {
-                            val stretch = motion.stretch.value
+                            // N-UI-003 变更（2026-12-11 用户反馈「拖动会拉长」）：
+                            // 速度驱动的横向拉伸形变（旧 scaleX = 1 + stretch*0.34、
+                            // scaleY = 1 - stretch*0.10）全量下线 —— 拖动中液滴
+                            // 横向最长被拉到 1.34×（叠按压 1.42×），观感即「拉长」。
+                            // 现在只保留等轴按压膨胀（press，两轴同比例 +6%），
+                            // 「液态感」由 4d 流光（stretch/velocity 甩光带）继续
+                            // 承担 —— 形状永不再被拉长。
                             val bulb = 1f + motion.press.value * 0.06f
-                            scaleX = (1f + stretch * 0.34f) * bulb
-                            scaleY = (1f - stretch * 0.10f) * bulb
+                            scaleX = bulb
+                            scaleY = bulb
                         }
                         .clip(CircleShape),
                 ) {

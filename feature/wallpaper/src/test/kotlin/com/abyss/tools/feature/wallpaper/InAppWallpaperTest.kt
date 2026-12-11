@@ -2,13 +2,15 @@ package com.abyss.tools.feature.wallpaper
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * N-WP-002 · 应用内壁纸裁决逻辑纯 JVM 单测：渲染三重闸门 / 蒙层双档 /
- * 主题解析 / 帧率常量 —— 零 android 依赖（ARC-008 边界纪律），渲染
- * 本体（Compose / android.graphics）由真机肉眼验收，不进单测。
+ * N-WP-002 / N-WP-009 v3 · 自定义壁纸裁决逻辑纯 JVM 单测：渲染三重闸门 /
+ * 蒙层双档 / MIME → 素材类型 / 存储契约 / 常量口径 —— 零 android 依赖
+ * （ARC-008 边界纪律），渲染本体（Compose / BitmapFactory /
+ * MediaMetadataRetriever）由真机肉眼验收，不进单测。
  */
 class InAppWallpaperTest {
 
@@ -50,25 +52,47 @@ class InAppWallpaperTest {
         assertTrue(inAppWallpaperScrim(darkTheme = false) > inAppWallpaperScrim(darkTheme = true))
     }
 
-    // ── 主题与常量规格（N-WP-002 生效链不变量）────────────────────────────
+    // ── wallpaperKindOfMime（N-WP-009 v3：相册素材类型裁决）──────────────
 
     @Test
-    fun `主题解析未知 id 兜底深渊青 不返回 null`() {
-        assertEquals(WallpaperThemes.ABYSS_TEAL, WallpaperThemes.byId(null))
-        assertEquals(WallpaperThemes.ABYSS_TEAL, WallpaperThemes.byId("不存在的主题"))
-        assertEquals(WallpaperThemes.EMBER, WallpaperThemes.byId("ember"))
+    fun `图片 MIME 解析为图片素材`() {
+        assertEquals(WallpaperKind.IMAGE, wallpaperKindOfMime("image/png"))
+        assertEquals(WallpaperKind.IMAGE, wallpaperKindOfMime("image/jpeg"))
+        assertEquals(WallpaperKind.IMAGE, wallpaperKindOfMime("IMAGE/WEBP"))
     }
 
     @Test
-    fun `生效层与预览共享帧率常量 预览即所得`() {
-        assertEquals(33_000_000L, WALLPAPER_FRAME_NANOS)
+    fun `视频 MIME 解析为视频素材`() {
+        assertEquals(WallpaperKind.VIDEO, wallpaperKindOfMime("video/mp4"))
+        assertEquals(WallpaperKind.VIDEO, wallpaperKindOfMime("VIDEO/WEBM"))
     }
 
     @Test
-    fun `玻璃采样频率与 4fps 口径对齐`() {
+    fun `非媒体与空值 fail_closed 拒绝`() {
+        assertNull(wallpaperKindOfMime(null))
+        assertNull(wallpaperKindOfMime("application/pdf"))
+        assertNull(wallpaperKindOfMime("text/plain"))
+        assertNull(wallpaperKindOfMime(""))
+    }
+
+    // ── WallpaperKind 存储契约（fail-closed 不猜测）──────────────────────
+
+    @Test
+    fun `素材类型存取往返 未知值回落 null`() {
+        assertEquals(WallpaperKind.IMAGE, WallpaperKind.fromStorage("image"))
+        assertEquals(WallpaperKind.VIDEO, WallpaperKind.fromStorage("video"))
+        assertNull(WallpaperKind.fromStorage(null))
+        assertNull(WallpaperKind.fromStorage("theme")) // 旧光斑主题键残留：不冒充素材
+        assertNull(WallpaperKind.fromStorage(""))
+    }
+
+    // ── 常量口径（生效链不变量）──────────────────────────────────────────
+
+    @Test
+    fun `视频帧间隔 30fps 与玻璃采样 4fps 口径对齐`() {
+        assertEquals(33L, WALLPAPER_FRAME_INTERVAL_MS)
         assertEquals(250L, GLASS_SAMPLE_INTERVAL_MS)
-        // DC-019（FR-005）：采样档默认 2（1 高清 / 2 默认 / 3 性能），
-        // 旧硬编码 3 根治为可调（AbyssRoot 从设置传参）。
+        // DC-019（FR-005）：采样档默认 2（1 高清 / 2 默认 / 3 性能）。
         assertEquals(2, DEFAULT_GLASS_SNAPSHOT_SCALE)
     }
 }

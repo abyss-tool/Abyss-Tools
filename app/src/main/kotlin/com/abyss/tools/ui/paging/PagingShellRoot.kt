@@ -49,7 +49,7 @@ import com.abyss.tools.feature.background.rememberPlaylistAssetId
 import com.abyss.tools.feature.background.rememberResolvedBackground
 import com.abyss.tools.feature.wallpaper.InAppWallpaperController
 import com.abyss.tools.feature.wallpaper.InAppWallpaperLayer
-import com.abyss.tools.feature.wallpaper.rememberDeviceScreenSpec
+import com.abyss.tools.feature.wallpaper.rememberCustomWallpaperPlayback
 import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.bottomnavigation.LabelVisibilityMode
 import java.io.File
@@ -469,11 +469,10 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
             // 可见播放面（应用内壁纸；与动态背景互斥，优先级让位语义同旧壳）
             if (wallpaperRendered) {
                 InAppWallpaperLayer(
-                    theme = wallpaperController.theme,
-                    speedFactor = wallpaperController.speedFactor,
+                    wallpaper = wallpaperController,
+                    playback = rememberCustomWallpaperPlayback(),
                     modifier = Modifier.fillMaxSize(),
                     scrimLight = settings.inAppScrimLight,
-                    device = rememberDeviceScreenSpec(),
                     onFrameTick = { /* 采样面已收敛静态 tint：帧心跳不计（§4.5 降级） */ },
                 )
             }

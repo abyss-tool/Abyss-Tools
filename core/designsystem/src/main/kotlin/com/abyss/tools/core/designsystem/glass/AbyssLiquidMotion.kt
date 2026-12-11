@@ -33,9 +33,11 @@ import kotlin.math.roundToInt
  * 3. **静止不跑任何循环动画**：常驻底栏做无限缓动高光会让背景每帧重录，
  *    Convx 实测约 45fps 全屏重采样、耗电 ~400mA，最终把高光角度冻结在中点。
  *    本类只在拖动 / 切 tab / 显式滚动相位更新时变值，静止时零 invalidate。
- * 4. **速度驱动拉伸；松手停哪落哪（N-UI-003 R05 裁决）**：velocity 归一化
- *    到 [-1,1]，stretch = |velocity| 决定液滴横向拉长与光带被「甩」到后方
- *    的距离；**松手不再按速度外推**（旧 `projected = index + velocity * 0.4`
+ * 4. **速度只驱动流光；液滴形状永不拉伸（2026-12-11 变更）**：velocity
+ *    归一化到 [-1,1]，stretch = |velocity| 只决定光带被「甩」到后方的
+ *    距离与展宽（4d 流光 / AGSL uStretch）—— 不再参与任何 scaleX/scaleY
+ *    形变（旧「横向拉长 1.34×」即用户反馈的「拖动会拉长」，已下线）；
+ *    **松手不再按速度外推**（旧 `projected = index + velocity * 0.4`
  *    的动量甩档已删除）—— target = round(当前连续索引)，快甩不越档，
  *    吸附 spring 阻尼 0.9（小幅、无甩动）。取消（手势打断 / 系统返回）
  *    保守回到 fromIndex，不提交路由。
@@ -43,7 +45,7 @@ import kotlin.math.roundToInt
 @Stable
 class AbyssLiquidMotion internal constructor(
     initialIndex: Float,
-    /** 档位数（只读暴露：NavDragState 的 floor/ceil 钳制上界）。 */
+    /** 档位数（只读暴露：吸附目标的索引钳制上界）。 */
     val itemCount: Int,
     private val scope: CoroutineScope,
 ) {

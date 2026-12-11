@@ -2,7 +2,6 @@ package com.abyss.tools.feature.wallpaper
 
 import androidx.compose.runtime.compositionLocalOf
 import com.abyss.tools.core.common.background.WallpaperResolution
-import com.abyss.tools.core.common.wallpaper.DeviceScreenSpec
 
 /**
  * N-WP-007 / N-BG-010（第七轮方案 FR-009/FR-013/FR-014 · P4）·
@@ -20,6 +19,3 @@ val LocalWallpaperResolution = compositionLocalOf<WallpaperResolution?> { null }
 
 /** 最近 1s 窗口帧心跳（null = 未接线 / 无动画源在播）。 */
 val LocalWallpaperFrameHeartbeat = compositionLocalOf<Int?> { null }
-
-/** 设备屏幕单一坐标系注入点（AbyssRoot 单次填充向下扇出，FR-001）。 */
-val LocalDeviceScreenSpec = compositionLocalOf<DeviceScreenSpec?> { null }

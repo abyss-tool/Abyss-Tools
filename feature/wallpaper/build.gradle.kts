@@ -47,8 +47,13 @@ dependencies {
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
-    // 纪律：只用 material-icons-core 已有图标（ArrowBack / Check），不引 extended。
+    // 纪律：只用 material-icons-core 已有图标（ArrowBack / Check），
+    // 其余图标经 core:designsystem 的 AbyssIcons（icons-extended 由
+    // designsystem 自持，本模块零直接依赖）。
     implementation(libs.compose.material.icons.core)
+    // N-WP-009 v3：相册选图 / 选视频（Photo Picker —— 相册临时授权 URI
+    // 导入即拷贝进私有目录，与 feature:settings 同款依赖）。
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
 

@@ -44,6 +44,7 @@ dependencies {
     // 设计系统 —— 与 :core:appearance 同款模块边界纪律。
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
+    implementation(libs.compose.ui.graphics)
     implementation(libs.compose.foundation)
     // N-WP-008 补丁（失灵时不灵）：rememberWallpaperBridgeState 的 ON_RESUME
     // 重探需要 LifecycleEventObserver —— 传递依赖不承诺编译类路径，显式自持
