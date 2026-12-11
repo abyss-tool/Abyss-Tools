@@ -28,6 +28,15 @@ N-UPD-004（v0.12）：--patch-file/--patch-meta 由 tools/make_vcdiff.py 产出
 N-UPD-004 0.4（P0 硬卡死修复）：另支持 --extra-patch-list 多基座聚合腿 ——
 为最近 3 个历史基座各生成 base→N 差分，随 patches[]（旧客户端 BFS 单跳
 逃生）+ aggregates[]（delta 聚合直达）落库；任一条失败只告警不阻断。
+
+N-UPD-005（v0.12.23）：交付模式三档 —— --delivery-mode auto|patch|full：
+  - auto：按实际产物如实写 delivery（差分缺失 → patch:false，诚实降级）；
+  - patch：--require-patch 硬门禁 —— 差分资产缺失 / 校验不过即 die() 红灯
+    拒发（杜绝「说好的补丁其实没资产」，R1 收口）；
+  - full：显式整包交付（通道不写 patch，客户端 PATCH 档诚实提示整包交付）。
+  同时 version.json 新增可选 delivery{patch,full,patchFromTag} 声明（随清单
+  detached 签名覆盖）；清理 download.chunkSize/chunkSha256s 实验残留写入
+  （旧客户端 ignoreUnknownKeys 已忽略，通道不再携带）。
 """
 from __future__ import annotations
 
@@ -67,6 +76,31 @@ HEADING_LINE = re.compile(r"^\s*#{1,6}\s")
 BULLET_MARK = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
 # 生成器溯源行（gen_release_note.py 产出的固定开头）—— 文件结构，不是要点
 PROVENANCE_PREFIX = "本文件由 tools/gen_release_note.py 自动生成"
+
+
+def enforce_delivery_mode(mode: str, require_patch: bool, patch_meta: dict | None) -> dict | None:
+    """N-UPD-005（FR-005）：交付模式裁决（纯函数，先于任何网络写）。
+
+    - full  → 显式丢弃差分产物（通道不写 patch，交付声明 patch:false）；
+    - patch → 差分资产缺失即 die() 红灯拒发（绝不「静默整包」；模式开关
+              必须与 --require-patch 成对，防误用）；
+    - auto  → 按实际产物如实声明（现状语义，诚实降级）。
+    返回裁决后的 patch_meta（full 模式恒 None）。
+    """
+    if mode == "full" and patch_meta is not None:
+        print("[publish] delivery_mode=full：显式整包交付 —— 差分产物不上传、通道不写 patch")
+        return None
+    if mode == "patch":
+        if patch_meta is None:
+            die(
+                "delivery_mode=patch 但差分资产不可用（--patch-file/--patch-meta 缺失、"
+                "损坏或校验不过）—— 红灯拒发（N-UPD-005 FR-005：绝不「静默整包」）"
+            )
+        if not require_patch:
+            die("delivery_mode=patch 必须与 --require-patch 同用（模式开关与门禁成对，防误用）")
+    if mode == "auto" and patch_meta is None:
+        print("[publish] delivery_mode=auto：无差分产物 —— 诚实整包交付（delivery.patch=false）")
+    return patch_meta
 
 
 def channel_notes(raw_notes: list[str]) -> list[str]:
@@ -324,6 +358,17 @@ def main() -> None:
         "含 fromTag/toTag/baseSha256/targetSha256/chunk 摘要）。",
     )
     parser.add_argument(
+        "--delivery-mode", choices=["auto", "patch", "full"], default="auto",
+        help="(N-UPD-005) 交付模式：auto=按实际产物如实声明（诚实降级）；"
+        "patch=差分硬门禁（须配 --require-patch，缺差分资产即红灯拒发）；"
+        "full=显式整包交付（通道不写 patch 资产）。",
+    )
+    parser.add_argument(
+        "--require-patch", action="store_true",
+        help="(N-UPD-005) patch 交付模式的硬门禁开关：差分产物 / 元数据缺失或"
+        "校验不过时 die() 拒发（fail-closed，绝不静默整包）。",
+    )
+    parser.add_argument(
         "--extra-patch-list", type=Path, default=None,
         help="（N-UPD-004 0.4 · P0 硬卡死修复）多基座聚合腿清单：每行 "
         "'<patch.vcdiff>\\t<meta.json>'（auto-release delta 步产出 extras.list）。"
@@ -386,6 +431,9 @@ def main() -> None:
                 and sha256_of(str(args.patch_file)) != patch_meta.get("sha256"):
             print("[publish] ⚠ 差分产物摘要与元数据不符 —— 本次降级为整包发布（fail-closed）")
             patch_meta = None
+
+    # ── N-UPD-005（FR-005）：交付模式裁决（先于任何网络写）────────────
+    patch_meta = enforce_delivery_mode(args.delivery_mode, args.require_patch, patch_meta)
 
     # ── 快照（v0.7.0 加固）：构建产物复制到不可变临时路径，后续哈希 / 双仓
     # 上传全部消费快照 —— 构建目录里的源文件即使在脚本执行期间被改写
@@ -636,6 +684,15 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
             f"chore(channel): {path}.minisig detached 签名（N-SEC-001）[skip ci]",
         )
 
+    # N-UPD-005（FR-004/005）：交付声明 —— 与实际产物恒一致。
+    #    patch 模式：红灯已保 patch_entry 非空（delivery_mode 裁决前置门禁）；
+    #    full 模式：patch_meta 已显式丢弃 → patch_entry 必为 null；
+    #    auto 模式：按实际产物如实写（诚实降级）。
+    delivery_entry = {
+        "patch": patch_entry is not None,
+        "full": True,
+        "patchFromTag": patch_entry.get("fromTag") if patch_entry else None,
+    }
     version = {
         "schema": "abyss-version-v1",
         "versionName": version_name,
@@ -650,14 +707,16 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
             "url": download_url,
             "sizeBytes": apk_size,
             "sha256": apk_sha,
-            # N-UPD-004（FR-009 可选字段）：分片大小与逐段摘要 —— 受清单
-            # detached 签名保护（v3 客户端实验下线后停读 —— ignoreUnknownKeys 前向兼容忽略）。
-            "chunkSize": CHUNK_SIZE,
-            "chunkSha256s": chunk_digests(args.apk),
+            # N-UPD-005（实验残留清理）：chunkSize / chunkSha256s 分片声明
+            # 自本版起不再写入（N-UPD-004 v3 实验下线后客户端停读；
+            # ignoreUnknownKeys 前向兼容 —— 旧客户端零影响，通道不再携带）。
         },
         # N-UPD-004（R1 收口）：真实差分对象（旧链恒 null）；baseSha256 /
         # targetSha256 必填（缺失时客户端跳过合成回退整包，FR-002）。
         "patch": patch_entry,
+        # N-UPD-005：交付声明（可选字段，随清单 detached 签名覆盖；
+        # 旧客户端 ignoreUnknownKeys 忽略，零破坏）。
+        "delivery": delivery_entry,
         "commitSha": args.commit_sha,
     }
     put_manifest_signed(
@@ -776,6 +835,16 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
                     die("写后自检失败：version.json.patch 缺 baseSha256/targetSha256（FR-002）")
                 if remote_patch.get("sha256") != (patch_entry or {}).get("sha256"):
                     die("写后自检失败：version.json.patch 摘要与已上传差分资产不符")
+            # N-UPD-005（FR-005）：delivery 声明与实际产物恒一致 —— 通道
+            # 「说有补丁却无资产」或反之，写后自检当场红灯。
+            remote_delivery = data.get("delivery")
+            if not isinstance(remote_delivery, dict):
+                die("写后自检失败：version.json.delivery 缺失或非对象（N-UPD-005 交付声明强制）")
+            if remote_delivery.get("patch") != (patch_entry is not None):
+                die(
+                    f"写后自检失败：delivery.patch({remote_delivery.get('patch')}) 与"
+                    f" patch 资产({'存在' if patch_entry else '缺失'})不一致 —— 通道交付声明失真"
+                )
         elif path_ == "patches.json":
             if data.get("latestTag") != args.tag:
                 die(f"写后自检失败：patches.json latestTag ≠ {args.tag}")
@@ -866,6 +935,41 @@ def self_test() -> int:
     )
     check("无要点行时 title 用 fallback", channel_title("vX", []) == "vX —— 例行发布")
     check("无要点行时正文为空列表", release_body_lines([]) == [])
+
+    # ── N-UPD-005（FR-005 / AC-004）：交付模式门禁四例 ──────────────
+    meta = {"fromTag": "v0.12.22", "toTag": "v0.12.23", "sha256": "a" * 64,
+            "baseSha256": "b" * 64, "targetSha256": "c" * 64}
+    check("auto + 差分可用 → 原样采用", enforce_delivery_mode("auto", False, meta) is meta)
+    check("auto + 无差分 → 诚实整包（返回 None 不拒发）",
+          enforce_delivery_mode("auto", False, None) is None)
+    check("full + 差分可用 → 显式丢弃（通道不写 patch）",
+          enforce_delivery_mode("full", False, meta) is None)
+    died = []
+    real_die = die
+
+    def spy_die(msg):
+        died.append(msg)
+        raise SystemExit(1)
+
+    import builtins
+    orig_die = globals()["die"]
+    globals()["die"] = spy_die
+    try:
+        enforce_delivery_mode("patch", True, meta)
+        check("patch + 差分可用 + 门禁 → 原样采用（红灯不误伤）", not died)
+        try:
+            enforce_delivery_mode("patch", True, None)
+        except SystemExit:
+            pass
+        check("patch + 无差分 → 红灯拒发（绝不静默整包）", any("红灯拒发" in m for m in died))
+        died.clear()
+        try:
+            enforce_delivery_mode("patch", False, meta)
+        except SystemExit:
+            pass
+        check("patch 未带 --require-patch → 拒发（开关与门禁成对）", any("require-patch" in m for m in died))
+    finally:
+        globals()["die"] = orig_die
 
     # 接线冒烟（v0.11.54 发布中断回归，CI run 47906531872）：_main_publish
     # 在装配路径（notes 派生 → 通道预检 → N-ENG-010 门禁 → Release 创建）

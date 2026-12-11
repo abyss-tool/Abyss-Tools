@@ -14,6 +14,14 @@ name: Mirror Probe (N-UPD-005)
 
 on:
   workflow_dispatch: {}
+  # 准入证据进 PR：触碰探测工具或镜像目录的 PR 自动跑一遍双形态探测
+  #（PR body 可直接引用 run URL 作为准入 / 下架证据）。
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/mirror-probe.yml'
+      - 'core/common/src/main/kotlin/com/abyss/tools/core/common/MirrorCatalog.kt'
+      - 'docs/UPDATE_CHANNEL.md'
   schedule:
     # 每日 00:00 UTC 一次存活观察（N-UPD-005 §5.6.3：连续 24h 不可达即下架候选）
     - cron: '0 0 * * *'
