@@ -20,8 +20,9 @@ import java.util.concurrent.TimeUnit
 /**
  * Linux 插件与已知消费方插件的包名。
  *
- * 假设：插件索引条目不带包名，宿主侧只能静态登记「消费方包名 → 插件 id」；
- * 新增消费方插件时必须在此登记，否则 [com.abyss.tools.core.plugin.CapabilityBinder] 拒绝授权。
+ * 静态表是「兜底」：插件索引与 manifest 自 0.5.0 起携带 packageName，宿主
+ * [PackageCallerTrust] 动态登记已装插件的包名 —— 新消费方插件升版即自动入册，
+ * 此表只为不带包名的旧插件保留。
  */
 object LinuxPluginPackages {
     const val LINUX_PACKAGE: String = "com.abyss.plugin.linux"
