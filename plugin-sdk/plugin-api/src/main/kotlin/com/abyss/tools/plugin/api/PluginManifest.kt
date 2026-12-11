@@ -131,6 +131,8 @@ data class PluginManifest(
     val capabilities: JsonObject? = null,
     /** abyss-asset-v1 大资产通道 URL（null = 无大资产）。 */
     val assetChannel: String? = null,
+    /** APK 类插件的 Android 包名（hubVersion 0.5.0 起索引透传；宿主据此动态登记消费方）。 */
+    val packageName: String? = null,
 ) {
     /** 快捷判定：是否为 `linux-runtime-v1` 的提供方（当前唯一引擎级能力）。 */
     val providesLinuxRuntime: Boolean

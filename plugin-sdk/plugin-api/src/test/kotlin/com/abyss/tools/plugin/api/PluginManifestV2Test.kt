@@ -80,7 +80,8 @@ class PluginManifestV2Test {
               "optional": false,
               "reason": "构建需要 Linux 运行环境，由 Linux 插件统一提供并持有 Shizuku 授权。"
             }
-          ]
+          ],
+          "packageName": "com.abyss.plugin.appbuilder"
         }
     """.trimIndent()
 
@@ -93,6 +94,8 @@ class PluginManifestV2Test {
         assertTrue(m.depends.isEmpty())
         assertNull(m.capabilities)
         assertNull(m.assetChannel)
+        // v1 无包名字段：动态登记回退静态兜底表（宿主 PackageCallerTrust 语义）
+        assertNull(m.packageName)
         // v1 插件在 v2 宿主可加载（宿主侧判定锚点：minHost ≤ HOST_API_VERSION）
         assertTrue(m.minHost <= PluginContract.HOST_API_VERSION)
     }
@@ -144,6 +147,7 @@ class PluginManifestV2Test {
         assertEquals("abyss-plugin-app-builder", m.id)
         assertEquals(2, m.minHost)
         assertNull(m.shizuku) // APP-100 FR-001：瘦客户端不得声明 Shizuku
+        assertEquals("com.abyss.plugin.appbuilder", m.packageName)
         assertEquals(1, m.depends.size)
         val dep = m.depends.single()
         assertEquals("abyss-plugin-linux", dep.pluginId)

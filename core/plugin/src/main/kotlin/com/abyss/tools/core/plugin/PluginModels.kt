@@ -56,6 +56,8 @@ data class PluginIndexEntry(
     val capabilities: JsonObject? = null,
     /** abyss-asset-v1 大资产通道 URL（null = 无大资产）。 */
     val assetChannel: String? = null,
+    /** APK 类插件的 Android 包名（hubVersion 0.5.0 起透传；宿主动态登记消费方的依据）。 */
+    val packageName: String? = null,
     /** APK 下载资产（null = 尚未发布，框架预览期常态）。 */
     val apk: PluginApkInfo? = null,
     /** 该插件的补丁通道（缺省按约定推导）。 */
