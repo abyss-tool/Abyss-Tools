@@ -217,6 +217,8 @@ class PagingShellController private constructor(
                 AbyssTheme(
                     dynamicColor = ServiceRegistry.settings.dynamicColor,
                     mono = ServiceRegistry.settings.monoTheme,
+                    // ARC-014 D-3：赛博档同构接线（背景 composition 单点）。
+                    cyberpunk = ServiceRegistry.settings.cyberpunkTheme,
                 ) {
                     AbyssBackdropHostContent(shell)
                 }

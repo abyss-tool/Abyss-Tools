@@ -74,6 +74,9 @@ import com.abyss.tools.core.common.LauncherIcon
 import com.abyss.tools.core.common.LauncherIconGateway
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
+import com.abyss.tools.core.common.ThemeFlags
+import com.abyss.tools.core.common.withCyberpunk
+import com.abyss.tools.core.common.withMono
 import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
 import com.abyss.tools.core.wallpaperbridge.LocalWallpaperThemeSnapshot
 import com.abyss.tools.core.common.background.WallpaperSourceKind
@@ -721,16 +724,45 @@ class SettingsRepository(context: Context) {
 
     private var _monoTheme by mutableStateOf(prefs.getBoolean(KEY_MONO_THEME, false))
 
+    private var _cyberpunkTheme by mutableStateOf(prefs.getBoolean(KEY_CYBERPUNK_THEME, false))
+
     /**
      * 单色 Mono 主题档（ARC-012 D-8，v0.11.x）：默认关闭 —— 可选档 +
      * 灰度开关上线，关闭即回到现有 M3E 玻璃主题（回滚零成本）；开启时
      * 动态取色自动失效（零色相优先于壁纸种子色），玻璃收敛为中性实底。
+     * ARC-014 D-1：与赛博档互斥（后开者胜）—— 写入侧经 [ThemeFlags]
+     * 单点裁决，全局仅 默认 / Mono / 赛博 三合法态。
      */
     var monoTheme: Boolean
         get() = _monoTheme
         set(value) {
-            _monoTheme = value
-            prefs.edit().putBoolean(KEY_MONO_THEME, value).apply()
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme).withMono(value)
+            _monoTheme = next.mono
+            _cyberpunkTheme = next.cyberpunk
+            prefs.edit()
+                .putBoolean(KEY_MONO_THEME, next.mono)
+                .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
+                .apply()
+        }
+
+    /**
+     * 霓虹夜城赛博主题档（ARC-014，v0.12.x）：默认关闭 —— 可选档 + 灰度
+     * 开关上线，关闭即回到现有主题（回滚零成本）；开启时动态取色自动
+     * 失效（主题语义优先于壁纸种子色），底栏换近黑实底 + 2dp 荧光黄指示
+     * 条。互斥裁决同 [monoTheme]（后开者胜）。不强制灰度（ARC-014 裁决
+     * 三）：外观背景用户偏好原样生效 —— 与 Mono 档 ADR-013-C 形成对照，
+     * 赛博档靠霓虹三色 role 映射表达，不靠背景让位。
+     */
+    var cyberpunkTheme: Boolean
+        get() = _cyberpunkTheme
+        set(value) {
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme).withCyberpunk(value)
+            _monoTheme = next.mono
+            _cyberpunkTheme = next.cyberpunk
+            prefs.edit()
+                .putBoolean(KEY_MONO_THEME, next.mono)
+                .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
+                .apply()
         }
 
     private var _secureScreen by mutableStateOf(prefs.getBoolean(KEY_SECURE_SCREEN, false))
@@ -866,6 +898,7 @@ class SettingsRepository(context: Context) {
         const val KEY_DOWNLOAD_MIRROR = "download_mirror"
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_MONO_THEME = "theme_mono"
+        const val KEY_CYBERPUNK_THEME = "theme_cyberpunk"
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_NAV_INDICATOR_STYLE = "nav_indicator_style"
         const val KEY_LAUNCHER_ICON = "launcher_icon"
@@ -1220,6 +1253,13 @@ private fun AppearanceSectionPage(
                     MonoThemeCard(settings)
                 }
             }
+            // ARC-014 §9：霓虹夜城赛博档开关（灰度入口，theme_cyberpunk_v1
+            // 控制可见性；与单色界面互斥 —— 后开者胜，裁决在仓储写入侧）
+            if (THEME_CYBERPUNK_V1) {
+                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+                    CyberpunkThemeCard(settings)
+                }
+            }
             // N-WP-008 补丁（用户反馈）：系统壁纸桥独立一键启动卡 —— 与
             // 「单色界面」同级的专属入口：一键启动 = 显式选「系统桥」
             //（透传最高优先级，AUTO 下动态媒体在位时让位的规则不再挡路）；
@@ -1228,7 +1268,7 @@ private fun AppearanceSectionPage(
             // 整个模块」）：壁纸源总控卡随分区重组下线，本卡保留为唯一
             // 壁纸源快捷开关。
             if (WALLPAPER_BRIDGE_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
                     WallpaperBridgeCard(
                         settings = settings,
                         backgroundRepository = backgroundRepository,
@@ -1243,7 +1283,7 @@ private fun AppearanceSectionPage(
             // 壁纸源总控卡与「壁纸与背景」页随用户指令下线；
             // 「换页动效」页随 N-ANIM-003 整体下线（2026-12-11 用户指令）。
             AppearanceDetailPages.ALL.forEachIndexed { index, entry ->
-                Box(Modifier.fillMaxWidth().entranceStagger(2 + index)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(3 + index)) {
                     AppearanceDetailEntryCard(
                         entry = entry,
                         settings = settings,
@@ -1473,6 +1513,14 @@ private fun IconsDetailPage(
 private const val THEME_MONO_V1 = true
 
 /**
+ * ARC-014 §9 · theme_cyberpunk_v1 灰度 flag：控制设置页「霓虹夜城」入口
+ * 可见性（编译期开关，出现对比度 / 门禁 / 真机回归问题时置 false 即
+ * 回到现有主题，无需回滚二进制）。与 THEME_MONO_V1 相互独立：两卡同屏
+ * 可见，档位互斥由仓储写入侧裁决（后开者胜）。
+ */
+private const val THEME_CYBERPUNK_V1 = true
+
+/**
  * N-WP-009 v2（2026-12-11）· wallpaper_bridge_v1 灰度 flag：控制设置页
  * 「系统壁纸桥」一键启动卡可见性（编译期开关；出现回归置 false 即整卡
  * 下线，回滚零成本）。appearance_bg_v1 / dynamic_bg_v1 / wallpaper_v2_v1
@@ -1652,6 +1700,43 @@ private fun MonoThemeCard(settings: SettingsRepository) {
             Switch(
                 checked = settings.monoTheme,
                 onCheckedChange = { settings.monoTheme = it },
+            )
+        }
+    }
+}
+
+/**
+ * 霓虹夜城开关（ARC-014 D-3）：赛博朋克风三色霓虹主题档 —— 开启后动态
+ * 取色自动失效、底栏换近黑实底 + 2dp 荧光黄指示条；与单色界面互斥
+ * （后开者胜，写入侧经 ThemeFlags 单点裁决）；关闭即回到现有主题。
+ */
+@Composable
+private fun CyberpunkThemeCard(settings: SettingsRepository) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "霓虹夜城",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "赛博霓虹三色主题 · 与单色界面互斥",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = settings.cyberpunkTheme,
+                onCheckedChange = { settings.cyberpunkTheme = it },
             )
         }
     }
