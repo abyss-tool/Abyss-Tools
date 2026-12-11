@@ -70,6 +70,9 @@ ASSET_EXT = {
     ".toml", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".gif",
     ".jar", ".aar", ".apk", ".so", ".dylib", ".bat", ".ps1", ".pyc", ".minisig",
     ".jks", ".keystore", ".pem", ".crt", ".lock", ".gradle",
+    # 字体资产（ARC-014 M2：Rajdhani OFL 拉丁子集，res/font 形态）——
+    # 与 .png/.svg 同属「不是代码」的资源形态，不入分子分母。
+    ".ttf", ".otf",
 }
 
 # 目录级排除（相对仓库根，前缀匹配）+ 任意层级的目录名排除。
@@ -320,7 +323,8 @@ def self_test() -> int:
 
     # 未登记语言 vs 资源 vs 产物（fail-closed 边界）
     for ext, expect_registered in ((".rs", False), (".go", False), (".ts", False),
-                                   (".xml", True), (".png", True), (".pyc", True)):
+                                   (".xml", True), (".png", True), (".pyc", True),
+                                   (".ttf", True), (".otf", True)):
         registered = ext in ASSET_EXT
         if registered != expect_registered:
             failed += 1
