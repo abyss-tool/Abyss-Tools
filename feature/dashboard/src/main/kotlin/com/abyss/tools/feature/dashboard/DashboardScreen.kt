@@ -171,17 +171,33 @@ fun DashboardScreen(
         if (updateUi !is UpdateUi.Checking) {
             updateUi = UpdateUi.Checking
             scope.launch {
-                updateUi = when (val r = updateManager.checkForUpdate(AppInfo.version)) {
+                val result = updateManager.checkForUpdate(AppInfo.version)
+                updateUi = when (result) {
                     is UpdateCheckResult.UpToDate -> UpdateUi.UpToDate
                     is UpdateCheckResult.Available -> UpdateUi.Available(
-                        version = r.manifest.versionName,
-                        notes = r.manifest.notes,
-                        patchApplicable = r.patchApplicable,
+                        version = result.manifest.versionName,
+                        notes = result.manifest.notes,
+                        patchApplicable = result.patchApplicable,
                     )
 
                     is UpdateCheckResult.Failed -> UpdateUi.Failed(
-                        r.error.message ?: r.error.javaClass.simpleName
+                        result.error.message ?: result.error.javaClass.simpleName
                     )
+                }
+                // N-UPD-004 v2（内置化）：检查到新版本后自动按最佳方案预热
+                // （补丁链优先 / 否则整包）—— WiFi + 电量门槛由
+                // PrefetchScheduler 自动判定（不满足 → 零后台动作；
+                // 只下载已校验资产，绝不自动安装）。嵌套 launch：检查协程
+                // 即刻收口，预热在后台独立推进。
+                val available = result as? UpdateCheckResult.Available
+                if (available != null) {
+                    scope.launch {
+                        com.abyss.tools.core.update.PrefetchScheduler.prefetchBest(
+                            manager = updateManager,
+                            info = available.manifest.download,
+                            patchChain = available.patchChain,
+                        )
+                    }
                 }
             }
         }

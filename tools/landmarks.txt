@@ -78,13 +78,19 @@ core/update/src/main/kotlin/com/abyss/tools/core/update/ChunkedDownloader.kt :: 
 core/update/src/main/kotlin/com/abyss/tools/core/update/MirrorHealthStore.kt :: object MirrorHealthScoring :: 镜像健康评分（R3/R4：吞吐 0.45 > TTFB 0.25）
 core/update/src/main/kotlin/com/abyss/tools/core/update/ResumeMeta.kt :: data class ResumeMeta :: .part.meta 内容身份（R5：ETag/Last-Modified/assetSha256）
 core/update/src/main/kotlin/com/abyss/tools/core/update/MirrorIndexModels.kt :: object RemoteMirrorIndex :: abyss-mirror-index-v1 进程级 holder（ADR-016 方案 A）
-core/update/src/main/kotlin/com/abyss/tools/core/update/PrefetchScheduler.kt :: object PrefetchScheduler :: WiFi 闲时预热（默认关，FR-015）
+core/update/src/main/kotlin/com/abyss/tools/core/update/PrefetchScheduler.kt :: object PrefetchScheduler :: WiFi 闲时预热内置化（v2：门槛自动判定，补丁链优先）
+core/update/src/main/kotlin/com/abyss/tools/core/update/PrefetchScheduler.kt :: suspend fun prefetchBest( :: v2 预热方案自动检测（补丁链优先 / 无链整包）
+core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateFastFlags.kt :: val AUTO: UpdateFastFlags :: v2 加速内置化哨兵（五链常开，装配侧唯一注入值）
 tools/make_vcdiff.py :: def run_xdelta3_encode( :: vcdiff 差分生成（R1：与 VcdiffDecoderTest 夹具同工艺）
 tools/publish_release.py :: --patch-file :: 差分资产上传 + 聚合补丁窗口（N-UPD-004 发布侧）
 tools/bench_update.py :: def new_chain( :: P0 性能基线仿真（T_check/R_eff/D_ratio 前后对比）
 
 # ── 门禁自保（15/15 步）：新脚本接入 local_gate ────────────────────────
 tools/local_gate.sh :: validate_patch_channel.py :: N-UPD-004 差分链契约门禁接入 local_gate [15/15]
+
+# ── N-UPD-004 v2 · 更新加速内置化（2026-12-11，实验开关下线）──────
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: 下载方案 :: 更新卡自动检测方案信息行（v2 用户侧可见入口）
+app/src/main/kotlin/com/abyss/tools/AbyssApplication.kt :: fastFlags = { UpdateFastFlags.AUTO } :: v2 装配侧加速常开注入（五开关删除后的唯一事实源）
 
 # ── N-BG-007 · 动态壁纸导入识别与显示缺陷修复（2026-12-07）────────────
 core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundFileSignature.kt :: object BackgroundFileSignature :: 魔数决策表（N-BG-007 FR-003）

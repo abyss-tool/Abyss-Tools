@@ -211,13 +211,16 @@ patch-manifest.json          # 必须在包根
   `tools/make_vcdiff.py`（xdelta3 `-S lzma`，与 `VcdiffDecoderTest` 夹具同
   工艺）生成：基 APK 摘要门禁 → 回读自验（`xdelta3 -d`）→ 体积门禁
   （≤ 0.25 × 整包，超限诚实跳过只发整包）；
-- 客户端五个 `update.fast.*` 开关（batch / race / chunk / delta / prefetch，
-  默认全关 = 旧链行为）：`SignedHttpTransport.getSignedBatch` 清单并发验签、
-  `MirrorHealthStore` 健康分竞速（吞吐 0.45 > TTFB 0.25）、
-  `FastDownloadPlanner` + `ChunkedDownloader` 条件分片（≥8 MiB ∧ 206 ∧
-  限速三条件 + 64 KiB 探测片）、`ResumeMeta` 断点内容身份（ETag /
-  Last-Modified / assetSha256）、`PrefetchScheduler` WiFi 闲时预热（只下载
-  不安装）；
+- 客户端更新加速**内置化**（v0.12.17 起，N-UPD-004 v2）：五个
+  `update.fast.*` 实验开关删除，加速链装配侧恒注入 `UpdateFastFlags.AUTO`
+  —— `SignedHttpTransport.getSignedBatch` 清单并发验签（传输层失败自动
+  回退逐份验签拉取，验签纪律不降）、`MirrorHealthStore` 健康分竞速
+  （吞吐 0.45 > TTFB 0.25，每次下载自动择优）、`ChunkedDownloader`
+  条件分片（≥ 8 MiB 入口门槛 + 64 KiB 探测片实测吞吐自动裁决单连接 /
+  2/4/8 段，选型结果落诊断事件 `autoScheme`）、`ResumeMeta` 断点内容
+  身份（ETag / Last-Modified / assetSha256）、聚合直达增量优先、
+  `PrefetchScheduler` WiFi 闲时预热内置（补丁链优先 / 无链整包，
+  WiFi + 电量门槛自动判定，只下载不安装）；
 - 镜像目录 `mirrors.json`（`abyss-mirror-index-v1`，带 `.minisig`）按
   **ADR-016 方案 A** 只用于排序 / 上下线 / region 标签 —— **不下发新下载域**，
   任何新增 host 必须走 PR 修改 `MirrorCatalog` + `FetchHostPolicy` 白名单；
@@ -230,8 +233,9 @@ patch-manifest.json          # 必须在包根
 `aggregates[]` 聚合直达 → BFS 多跳链（返回第一跳）→ 整包；任何缺
 `baseSha256` / `targetSha256` 的条目一律跳过并 fail-closed 回退整包。
 
-**回滚**：五开关逐项关闭即回旧链；发布侧停止传 `--patch-file` 即回
-`patch=null` 整包发布。
+**回滚**：客户端加速链回退 = 装配侧 `UpdateFastFlags.AUTO` 改回
+`LEGACY`（实验开关 UI 已删除，不再逐项可关）；发布侧停止传
+`--patch-file` 即回 `patch=null` 整包发布。
 
 ## 清单 detached 签名（v0.10 起，N-SEC-001）
 

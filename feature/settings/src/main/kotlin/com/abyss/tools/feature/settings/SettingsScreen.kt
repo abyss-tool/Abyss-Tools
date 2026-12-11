@@ -678,57 +678,10 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString(KEY_QUICK_TOOLS, value.joinToString(",")).apply()
         }
 
-    // ── N-UPD-004（v0.12）：更新链加速五闸门（默认全关 = 旧链，FR-016）──
-
-    private var _fastBatch by mutableStateOf(prefs.getBoolean(KEY_FAST_BATCH, false))
-
-    /** 清单批量并发验签（R2：4–6 次串行 GET → ≤2 轮并发）。 */
-    var fastBatch: Boolean
-        get() = _fastBatch
-        set(value) {
-            _fastBatch = value
-            prefs.edit().putBoolean(KEY_FAST_BATCH, value).apply()
-        }
-
-    private var _fastRace by mutableStateOf(prefs.getBoolean(KEY_FAST_RACE, false))
-
-    /** 镜像竞速 + 健康分排序（R3/R4：吞吐 0.45 > TTFB 0.25）。 */
-    var fastRace: Boolean
-        get() = _fastRace
-        set(value) {
-            _fastRace = value
-            prefs.edit().putBoolean(KEY_FAST_RACE, value).apply()
-        }
-
-    private var _fastChunk by mutableStateOf(prefs.getBoolean(KEY_FAST_CHUNK, false))
-
-    /** 条件式分片下载（R6：≥8 MiB ∧ 206 ∧ 限速三条件）。 */
-    var fastChunk: Boolean
-        get() = _fastChunk
-        set(value) {
-            _fastChunk = value
-            prefs.edit().putBoolean(KEY_FAST_CHUNK, value).apply()
-        }
-
-    private var _fastDelta by mutableStateOf(prefs.getBoolean(KEY_FAST_DELTA, false))
-
-    /** 聚合直达补丁（R8：跨 N 版升级不再 N 次安装）。 */
-    var fastDelta: Boolean
-        get() = _fastDelta
-        set(value) {
-            _fastDelta = value
-            prefs.edit().putBoolean(KEY_FAST_DELTA, value).apply()
-        }
-
-    private var _fastPrefetch by mutableStateOf(prefs.getBoolean(KEY_FAST_PREFETCH, false))
-
-    /** WiFi 闲时预热（R7：只下载不安装，仅 WiFi + 电量门槛）。 */
-    var fastPrefetch: Boolean
-        get() = _fastPrefetch
-        set(value) {
-            _fastPrefetch = value
-            prefs.edit().putBoolean(KEY_FAST_PREFETCH, value).apply()
-        }
+    // ── N-UPD-004 v2（v0.12.17）：更新链加速实验开关已删除 ── 加速内置到
+    //    补丁更新流程（装配侧恒注入 UpdateFastFlags.AUTO，逐项运行时自动
+    //    检测最佳方案），用户侧不再存在任何手动开关。旧键 update_fast_*
+    //    停读停写（SharedPreferences 残值无害，自然过期）。
 
     private var _lastCheckSummary by mutableStateOf(prefs.getString(KEY_LAST_CHECK, null) ?: "尚未检查")
 
@@ -905,12 +858,7 @@ class SettingsRepository(context: Context) {
         const val KEY_LAST_CHECK = "last_check_summary"
         const val KEY_LAST_CHECK_AT = "last_check_at"
 
-        // ── N-UPD-004（v0.12）：更新链加速五闸门（默认全关 = 旧链）────────
-        const val KEY_FAST_BATCH = "update_fast_batch"
-        const val KEY_FAST_RACE = "update_fast_race"
-        const val KEY_FAST_CHUNK = "update_fast_chunk"
-        const val KEY_FAST_DELTA = "update_fast_delta"
-        const val KEY_FAST_PREFETCH = "update_fast_prefetch"
+        // N-UPD-004 v2：update_fast_* 五键已删除（加速内置化，停读停写）。
         const val KEY_ONBOARDING_DONE = "onboarding_completed"
 
         // ── N-UI-003 R08：快捷工具自定义 ──────────────────
@@ -1896,17 +1844,20 @@ private fun UpdateSectionPage(
                     else -> "—"
                 }
                 selfStage = null
-                // ── N-UPD-004（P4）：WiFi 闲时预热（默认关，FR-015）───────
-                // 只下载不安装、零网络外传；条件不满足时零后台动作（AC-014）。
+                // ── N-UPD-004 v2（内置化）：WiFi 闲时预热自动触发 ──
+                // 不再有用户开关：检查到新版本后自动按最佳方案预热（补丁链
+                // 优先 / 否则整包），WiFi + 电量门槛由 PrefetchScheduler 内部
+                // 自动判定（条件不满足 → 零后台动作；只下载绝不安装）。
+                // Android 侧条件读取器已由 AbyssApplication 进程级安装。
                 val available = checkUi as? CheckUi.Available
                 val prefetchInfo = available?.manifest?.download
-                if (available != null && prefetchInfo != null && settings.fastPrefetch) {
-                    com.abyss.tools.core.update.PrefetchScheduler.currentConditions = {
-                        readPrefetchConditions(context, enabled = settings.fastPrefetch)
-                    }
+                if (available != null) {
                     scope.launch {
-                        com.abyss.tools.core.update.PrefetchScheduler
-                            .prefetch(updateManager, prefetchInfo)
+                        com.abyss.tools.core.update.PrefetchScheduler.prefetchBest(
+                            manager = updateManager,
+                            info = prefetchInfo,
+                            patchChain = available.patchChain.orEmpty(),
+                        )
                     }
                 }
             }
@@ -1935,10 +1886,6 @@ private fun UpdateSectionPage(
                     onDownloadAndInstall = downloadAndInstall,
                     onOpenChangelog = openChangelog,
                 )
-            }
-
-            Box(Modifier.fillMaxWidth().entranceStagger(1)) {
-                FastFlagsCard(settings = settings)
             }
 
             SectionHeader(title = "插件")
@@ -1975,93 +1922,11 @@ private fun UpdateSectionPage(
 }
 
 /**
- * N-UPD-004 §5.10 · 更新链加速五闸门（实验，默认全关 = 旧链行为，FR-016）。
- *
- * 逐项可关闭；关闭后行为与旧链一致（旧链代码保留至少两个发布版本）。
- * 文案全部短句（UI-001 预算纪律）；Text 显式取色（N-UI-002 FR-003）。
+ * N-UPD-004 v2（v0.12.17）：更新加速实验开关卡已删除 ── 加速内置到补丁
+ * 更新流程，每次更新自动检测最佳下载方案（批量并发验签 / 镜像竞速 /
+ * 条件分片 / 聚合直达增量 / WiFi 预热），用户侧无需任何手动设置。
+ * 自动选型结果可通过「诊断导出」的 update 链路事件查看（autoScheme 字段）。
  */
-@Composable
-private fun FastFlagsCard(settings: SettingsRepository) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .entranceStagger(1),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            text = "更新加速（实验，默认关闭）",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = "逐项独立开关，关闭即回到旧链",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FastFlagRow(label = "清单并发验签", value = settings.fastBatch) { settings.fastBatch = it }
-        FastFlagRow(label = "镜像竞速择优", value = settings.fastRace) { settings.fastRace = it }
-        FastFlagRow(label = "条件分片下载", value = settings.fastChunk) { settings.fastChunk = it }
-        FastFlagRow(label = "聚合直达增量", value = settings.fastDelta) { settings.fastDelta = it }
-        FastFlagRow(label = "WiFi 闲时预热", value = settings.fastPrefetch) { settings.fastPrefetch = it }
-        Text(
-            text = "预热仅在 WiFi 且电量充足时静默下载已校验资产，绝不自动安装",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun FastFlagRow(label: String, value: Boolean, onToggle: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(checked = value, onCheckedChange = onToggle)
-    }
-}
-
-/**
- * N-UPD-004（P4）：预热条件快照（AC-014 的 Android 侧判定）——
- * WiFi = ConnectivityManager 活动网络；电量 = 粘性电池广播；低电量 =
- * PowerManager 省电模式。任何一项读取失败 → 保守值（不预热，fail-closed）。
- */
-private fun readPrefetchConditions(
-    context: android.content.Context,
-    enabled: Boolean,
-): com.abyss.tools.core.update.PrefetchScheduler.Conditions {
-    var wifi = false
-    var batteryPct = 0
-    var lowPower = true
-    runCatching {
-        val cm = context.getSystemService(android.net.ConnectivityManager::class.java)
-        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
-        wifi = caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
-    }
-    runCatching {
-        val intent = context.registerReceiver(
-            null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED),
-        )
-        val level = intent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = intent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) ?: 100
-        batteryPct = if (level >= 0 && scale > 0) level * 100 / scale else 0
-        lowPower = intent?.getIntExtra(
-            android.os.BatteryManager.EXTRA_STATUS, -1,
-        ) == android.os.BatteryManager.BATTERY_STATUS_NOT_CHARGING &&
-            batteryPct < 20
-    }
-    runCatching {
-        val pm = context.getSystemService(android.os.PowerManager::class.java)
-        if (pm != null) lowPower = pm.isPowerSaveMode
-    }
-    return com.abyss.tools.core.update.PrefetchScheduler.Conditions(
-        enabled = enabled, wifi = wifi, batteryPct = batteryPct, lowPower = lowPower,
-    )
-}
 
 @Composable
 private fun AboutSectionPage(versionName: String) {
@@ -2942,6 +2807,9 @@ private fun UpdateSectionCard(
         Spacer(Modifier.size(8.dp))
         InfoRow(label = "发布仓", value = AbyssChannels.RELEASE_REPO)
         InfoRow(label = "清单", value = "version.json / patches.json / changelog.json")
+        // N-UPD-004 v2（内置化）：加速已内置，每次更新自动检测最佳下载方案
+        // （增量优先 · 镜像竞速 · 条件分片 · WiFi 预热），无手动开关。
+        InfoRow(label = "下载方案", value = "自动检测 · 增量优先 · 镜像竞速")
         InfoRow(label = "当前版本", value = "v${AppInfo.VERSION_NAME}（${AppInfo.VERSION_CODE}）")
         val time = settings.lastCheckAt
         InfoRow(

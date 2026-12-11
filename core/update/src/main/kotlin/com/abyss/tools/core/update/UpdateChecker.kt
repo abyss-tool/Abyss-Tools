@@ -41,6 +41,10 @@ sealed interface UpdateCheckResult {
  * v0.10（N-SEC-001）：支持强制 detached 签名校验，传入 [signedTransport]
  * 时走 `.minisig` 验签路径，fail-closed；否则保留旧行为（过渡期间兼容）。
  *
+ * N-UPD-004 v2（v0.12.17）：更新加速内置化 —— 装配侧恒注入
+ * [UpdateFastFlags.AUTO]，每次检查自动选择最佳方案（批量并发验签 +
+ * 聚合直达增量优先）。
+ *
  * 决策表：
  *  - latest <= current            → UpToDate
  *  - latest > current 且 patch 命中 → Available(增量)
@@ -52,7 +56,8 @@ class UpdateChecker(
     private val versionJsonUrl: String,
     private val patchesJsonUrl: String? = null,
     private val signedTransport: SignedHttpTransport? = null,
-    /** N-UPD-004：快速链开关 provider（缺省全关 = 旧链行为，FR-016）。 */
+    /** N-UPD-004 v2：策略 provider —— 装配侧恒注入 [UpdateFastFlags.AUTO]；
+     * LEGACY 缺省仅存留为测试锚点。 */
     private val fastFlags: () -> UpdateFastFlags = { UpdateFastFlags.LEGACY },
     /** N-UPD-004：清单事件出口（MANIFEST_BATCH_FETCHED 等；缺省空操作）。 */
     private val onEvent: (UpdateEvent) -> Unit = {},
@@ -75,24 +80,48 @@ class UpdateChecker(
         currentTag: String = current.toTag(),
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         try {
-            // N-UPD-004（R2）：batch 开启时 version + patches 一轮并发拉取
-            // （单份内部仍「先验签原始字节再解析」；任一失败整批 fail-closed）。
-            // 预拉取的 patches 清单同时供聚合直达与 BFS 复用，不再第二轮请求。
+            // N-UPD-004（R2 → v2 内置）：batch 常开 —— version + patches 一轮
+            // 并发拉取（单份内部仍「先验签原始字节再解析」；验签失败整批
+            // fail-closed，不被回退兜底掩盖）。预拉取的 patches 清单同时供
+            // 聚合直达与 BFS 复用，不再第二轮请求。
+            // v2 内置加固：批量路径传输层异常（连接重置 / 镜像批量端点异常）
+            // 自动回退逐份拉取 —— 回退路径同样走 [signedTransport] 验签
+            // 通道，验签纪律不降级；验签失败类异常同样会被逐份路径复现并
+            // fail-closed，不存在「批量失败放松验签」的窗口。
             var preloadedPatches: PatchesManifest? = null
             val raw: String = if (fastFlags().batch && signedTransport != null && patchesJsonUrl != null) {
                 val started = System.currentTimeMillis()
-                val batch = signedTransport.getSignedBatch(listOf(versionJsonUrl, patchesJsonUrl))
-                preloadedPatches = runCatching {
-                    UpdateParsers.parsePatchesManifest(batch.getValue(patchesJsonUrl))
-                }.getOrNull()
-                onEvent(
-                    UpdateEvent(
-                        phase = UpdateEvent.Phase.MANIFEST_BATCH_FETCHED,
-                        latencyMs = System.currentTimeMillis() - started,
-                        extra = mapOf("manifests" to "2"),
-                    ),
-                )
-                batch.getValue(versionJsonUrl)
+                // 批量失败 → 逐份回退（null 哨兵），回退路径同样走验签通道
+                val batch: Map<String, String>? = runCatching {
+                    signedTransport.getSignedBatch(listOf(versionJsonUrl, patchesJsonUrl))
+                }.getOrElse {
+                    onEvent(
+                        UpdateEvent(
+                            phase = UpdateEvent.Phase.MANIFEST_BATCH_FETCHED,
+                            extra = mapOf(
+                                "fallbackReason" to "批量拉取失败，已回退逐份验签拉取：${it.message ?: it.javaClass.simpleName}",
+                            ),
+                        ),
+                    )
+                    null
+                }
+                if (batch == null) {
+                    // 逐份回退：仅拉 version.json —— patches 清单留给聚合/BFS
+                    // 路径按需拉取（fetchPatches 内部同样走验签通道）。
+                    fetchManifest(versionJsonUrl)
+                } else {
+                    preloadedPatches = runCatching {
+                        UpdateParsers.parsePatchesManifest(batch.getValue(patchesJsonUrl))
+                    }.getOrNull()
+                    onEvent(
+                        UpdateEvent(
+                            phase = UpdateEvent.Phase.MANIFEST_BATCH_FETCHED,
+                            latencyMs = System.currentTimeMillis() - started,
+                            extra = mapOf("manifests" to "2"),
+                        ),
+                    )
+                    batch.getValue(versionJsonUrl)
+                }
             } else {
                 fetchManifest(versionJsonUrl)
             }
@@ -125,8 +154,9 @@ class UpdateChecker(
                 //   ③ BFS 多跳链（返回全链路径，一次合成到终态）
                 //   ④ 其余 → 整包；跨 N 版升级不再 N 次安装（FR-012）。
                 val direct = manifest.patch?.takeIf { it.fromTag == currentTag }
-                // N-UPD-004（②）：聚合直达 —— delta 开启时才消费（关闭 = 旧链
-                // 只认直达 + BFS，FR-016）；缺 base/target 摘要的条目跳过（§5.8）。
+                // N-UPD-004（② → v2 内置）：聚合直达常开（delta = AUTO）——
+                // 下载量最小方案优先；缺 base/target 摘要的条目跳过（§5.8，
+                // fail-closed 不盲合成），未命中自动回退 BFS 链 → 整包。
                 val aggregate = if (fastFlags().delta) {
                     val patchesManifest = preloadedPatches ?: fetchPatches()
                     patchesManifest?.aggregates?.firstOrNull {
