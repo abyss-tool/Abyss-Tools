@@ -86,8 +86,10 @@ enum class WallpaperKind(val storage: String) {
 }
 
 /**
- * MIME → 素材类型（纯 JVM，可单测）：image/* → 图片，video/* → 视频，
+ * MIME → 素材类型（纯 JVM，可单测）：image 前缀 → 图片，video 前缀 → 视频，
  * 其余（含 null / 非 media）→ null（不支持，导入拒绝）。
+ * NB：此处不写 image 斜杠星号的通配形态 —— Kotlin 块注释支持嵌套，
+ * 星斜杠字面量会吞掉本 KDoc 的闭合符（CI 实证：Unclosed comment）。
  */
 fun wallpaperKindOfMime(mime: String?): WallpaperKind? = when {
     mime == null -> null
