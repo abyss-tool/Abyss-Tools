@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -72,6 +73,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 
 /**
@@ -240,6 +243,8 @@ internal fun SysControlHeader(onBack: () -> Unit) {
             text = "系统控制中心",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
+            // N-UI-002 FR-003：标题显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
     }
@@ -279,6 +284,8 @@ internal fun InlineErrorChip(message: String?) {
         Text(
             text = message,
             style = MaterialTheme.typography.bodySmall,
+            // N-UI-002 FR-003：提示条正文显式取色（onErrorContainer）
+            color = MaterialTheme.colorScheme.onErrorContainer,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         )
     }
@@ -345,19 +352,40 @@ internal fun AuthorizationPanel(
         apps = withContext(Dispatchers.IO) { loadInstalledApps(context) }
     }
 
+    val keyword = search.trim().lowercase()
+    val filtered = remember(apps, keyword) {
+        val list = apps
+        when {
+            list == null -> null
+            keyword.isEmpty() -> list
+            else -> list.filter {
+                it.label.lowercase().contains(keyword) ||
+                    it.packageName.lowercase().contains(keyword)
+            }
+        }
+    }
+
     SectionCard {
-        Text(
-            text = "授权总管",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.size(4.dp))
-        Text(
-            text = "系统授权的深度利用：对任意应用的敏感 AppOps 与运行时权限做 " +
-                "allow / ignore / default 直改（adb 官方通道，免 Root），先选择目标应用",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "授权总管",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "敏感 AppOps 与运行时权限直改 · 先选应用",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            LabeledStatusChip(
+                text = if (filtered == null) "加载中" else "${filtered.size} 个应用",
+                tone = if (filtered == null) ChipTone.NEUTRAL else ChipTone.INFO,
+            )
+        }
         Spacer(Modifier.size(10.dp))
         OutlinedTextField(
             value = search,
@@ -367,41 +395,25 @@ internal fun AuthorizationPanel(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.size(8.dp))
-        when (val list = apps) {
-            null -> Text(
+        when {
+            filtered == null -> Text(
                 text = "应用清单加载中…",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            else -> {
-                val keyword = search.trim().lowercase()
-                val filtered = remember(list, keyword) {
-                    if (keyword.isEmpty()) {
-                        list
-                    } else {
-                        list.filter {
-                            it.label.lowercase().contains(keyword) ||
-                                it.packageName.lowercase().contains(keyword)
-                        }
-                    }
-                }
-                if (filtered.isEmpty()) {
-                    Text(
-                        text = "无匹配应用",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 360.dp),
-                        contentPadding = PaddingValues(bottom = 8.dp),
-                    ) {
-                        items(filtered, key = { it.packageName }) { app ->
-                            AppRow(app = app, onClick = { onAppSelected(app) })
-                        }
-                    }
+            filtered.isEmpty() -> Text(
+                text = "无匹配应用",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            else -> LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp),
+                contentPadding = PaddingValues(bottom = 8.dp),
+            ) {
+                items(filtered, key = { it.packageName }) { app ->
+                    AppRow(app = app, onClick = { onAppSelected(app) })
                 }
             }
         }
@@ -422,13 +434,23 @@ internal fun AppRow(app: InstalledAppInfo, onClick: () -> Unit) {
         AppLeadingIcon(packageName = app.packageName, label = app.label)
         Spacer(Modifier.size(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(text = app.label, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = app.label,
+                style = MaterialTheme.typography.bodyMedium,
+                // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
+            )
             Text(
                 text = app.packageName,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -565,6 +587,8 @@ internal fun AppAuthorizationSheet(
                 text = app.label,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = app.packageName,
@@ -576,6 +600,8 @@ internal fun AppAuthorizationSheet(
                 text = "敏感操作（AppOps）",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = "allow = 显式放行，ignore = 显式拒绝，" +
@@ -605,6 +631,8 @@ internal fun AppAuthorizationSheet(
                 text = "危险运行时权限（pm grant / revoke）",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
                 text = "只列 manifest 声明的危险权限（授予 / 回收即写即生效）",

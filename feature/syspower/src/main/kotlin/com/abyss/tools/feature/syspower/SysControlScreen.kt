@@ -47,7 +47,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.InfoRow
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -372,29 +374,33 @@ fun SysControlScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
     ) {
         SysControlHeader(onBack = onBack)
+        SysStatusStrip(
+            shizukuStatus = shizukuStatus,
+            busy = runner.busy,
+            journalCount = journalRows.size,
+        )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { ShizukuGateCard(shizukuStatus, onRequestShizukuPermission, onOpenShizuku) }
             item { InlineErrorChip(runner.error) }
 
-            // 域分页（M3 SegmentedButton）：门禁卡 / 错误条 / 会话日志在页签外共用
+            // 域分页（可横滑 FilterChip）：五域等宽分段在窄屏会挤成两行，
+            // 改横向滚动保持单行；选中态由 M3 FilterChip 自带容器色承担。
             item {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SysTab.entries.forEachIndexed { index, tab ->
-                        SegmentedButton(
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(SysTab.entries) { tab ->
+                        FilterChip(
                             selected = selectedTab == tab,
                             onClick = { selectedTab = tab },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = SysTab.entries.size,
-                            ),
-                        ) { Text(tab.label) }
+                            label = { Text(tab.label) },
+                        )
                     }
                 }
             }
@@ -518,6 +524,14 @@ fun SysControlScreen(
                             onAppSelected = { selectedApp = it },
                         )
                     }
+                    // N-POL-001：权限策略模板（差异预览 + 读回断言 + 撤销接线，
+                    // 代点下线后的场景化替代路径）
+                    item {
+                        PolicyTemplatesCard(
+                            gateway = gateway,
+                            authorized = (shizukuStatus as? ShizukuStatus.Running)?.authorized == true,
+                        )
+                    }
                 }
 
                 SysTab.PRIVACY -> {
@@ -572,6 +586,44 @@ fun SysControlScreen(
                 onJournalChanged = { refreshJournal() },
             )
         }
+    }
+}
+
+/**
+ * 页面状态带（v0.12 页面重做）：一行给出「授权 / 可撤销条数 / 忙闲」，
+ * 替代原先常驻的整卡门禁 —— 已授权时不再占首屏，未授权时仍是中性提示
+ * （授权动作统一由仪表盘 · 权限中心承担，本页不放按钮）。
+ */
+@Composable
+private fun SysStatusStrip(
+    shizukuStatus: ShizukuStatus,
+    busy: Boolean,
+    journalCount: Int,
+) {
+    val running = shizukuStatus as? ShizukuStatus.Running
+    val tone = when {
+        running == null -> ChipTone.NEUTRAL
+        running.authorized -> ChipTone.OK
+        else -> ChipTone.WARN
+    }
+    val label = when {
+        running == null -> "未运行"
+        running.authorized -> "已授权"
+        else -> "未授权"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LabeledStatusChip(text = label, tone = tone)
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = if (busy) "执行中" else "${journalCount} 条可撤销",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -715,7 +767,12 @@ private fun DisplayDangerCard(
         InfoRow(label = "当前分辨率", value = activeSize?.let { (w, h) -> "${w} x $h" } ?: "读取失败")
         InfoRow(label = "当前 DPI", value = activeDensity?.toString() ?: "读取失败")
         Spacer(Modifier.size(10.dp))
-        Text(text = "分辨率预设", style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = "分辨率预设",
+            style = MaterialTheme.typography.labelLarge,
+            // N-UI-002 FR-003：分区标签显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
+        )
         Spacer(Modifier.size(6.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(SIZE_PRESETS) { (w, h) ->
@@ -756,7 +813,12 @@ private fun DisplayDangerCard(
         Spacer(Modifier.size(12.dp))
         HorizontalDivider()
         Spacer(Modifier.size(12.dp))
-        Text(text = "DPI（密度）预设", style = MaterialTheme.typography.labelLarge)
+        Text(
+            text = "DPI（密度）预设",
+            style = MaterialTheme.typography.labelLarge,
+            // N-UI-002 FR-003：分区标签显式取色（onSurface）
+            color = MaterialTheme.colorScheme.onSurface,
+        )
         Spacer(Modifier.size(6.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(DENSITY_PRESETS) { d ->
@@ -808,32 +870,74 @@ private fun PowerCard(
     busy: Boolean,
 ) {
     SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "省电模式",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = flagText(lowPower),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：状态大字显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            LabeledStatusChip(
+                text = when (lowPower) {
+                    true -> "已开启"
+                    false -> "已关闭"
+                    null -> "未知"
+                },
+                tone = when (lowPower) {
+                    true -> ChipTone.OK
+                    false -> ChipTone.NEUTRAL
+                    null -> ChipTone.WARN
+                },
+            )
+        }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
+        ListItem(
+            headlineContent = { Text("省电模式开关") },
+            supportingContent = { Text("官方 low_power 项 · 部分 ROM 需广播才刷新") },
+            trailingContent = {
+                Switch(checked = lowPower ?: false, onCheckedChange = onLowPowerChange, enabled = !busy)
+            },
+        )
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
         ListItem(
             headlineContent = { Text("充电时保持常亮") },
-            supportingContent = { Text("当前: ${flagText(stayOnPlugged)} · 位掩码 7 = AC|USB|无线 全源") },
+            supportingContent = { Text("位掩码 7 = AC|USB|无线 · 全源") },
             trailingContent = {
                 Switch(checked = stayOnPlugged ?: false, onCheckedChange = onStayOnChange, enabled = !busy)
             },
         )
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        ListItem(
-            headlineContent = { Text("强制 Doze（深睡压测）") },
-            supportingContent = { Text("跳过空闲等待直入 Doze（排障 / 省电压测通道，退出即归还）") },
-            trailingContent = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = onForceDoze, enabled = !busy) { Text("强制") }
-                    FilledTonalButton(onClick = onUnforceDoze, enabled = !busy) { Text("退出") }
-                }
-            },
-        )
-        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        ListItem(
-            headlineContent = { Text("省电模式") },
-            supportingContent = { Text("当前: ${flagText(lowPower)} · 官方设置项 low_power（部分 ROM 需广播才刷新界面）") },
-            trailingContent = {
-                Switch(checked = lowPower ?: false, onCheckedChange = onLowPowerChange, enabled = !busy)
-            },
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(vertical = 4.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "深睡压测",
+                    style = MaterialTheme.typography.bodyMedium,
+                    // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "跳过空闲等待直入 Doze · 退出即归还",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            FilledTonalButton(onClick = onForceDoze, enabled = !busy) { Text("强制") }
+            Spacer(Modifier.size(8.dp))
+            FilledTonalButton(onClick = onUnforceDoze, enabled = !busy) { Text("退出") }
+        }
     }
 }
 
@@ -957,6 +1061,8 @@ private fun JournalCard(
                 text = "已应用 ${rows.size} 条动作",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = onUndoLast, enabled = !busy && rows.any { it.second }) {
@@ -977,7 +1083,12 @@ private fun JournalCard(
                     modifier = Modifier.padding(vertical = 4.dp),
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(text = action.title, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = action.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            // N-UI-002 FR-003：行主文本显式取色（onSurface）
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                         Text(
                             text = action.command,
                             style = MaterialTheme.typography.labelSmall,
