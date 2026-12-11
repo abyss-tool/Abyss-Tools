@@ -43,12 +43,15 @@ data class UpdatePlan(
     val chain: List<PatchInfo> = emptyList(),
     val reason: String? = null,
     val allowSilentFallback: Boolean = false,
+    /** 整包计划字节数（manifest.download.sizeBytes；PATCH_CHAIN / UNAVAILABLE 恒 0）。 */
+    val fullSizeBytes: Long = 0L,
 ) {
-    /** 计划字节数（按钮 / 文案用）：补丁链 = 各跳 sizeBytes 之和；整包 = download.sizeBytes。 */
+    /** 计划字节数（按钮 / 文案用）：补丁链 = 各跳 sizeBytes 之和；整包 = [fullSizeBytes]。 */
     val sizeBytes: Long
         get() = when (kind) {
             UpdatePlanKind.PATCH_CHAIN -> chain.sumOf { it.sizeBytes }
-            UpdatePlanKind.FULL_APK, UpdatePlanKind.UNAVAILABLE -> 0L
+            UpdatePlanKind.FULL_APK -> fullSizeBytes
+            UpdatePlanKind.UNAVAILABLE -> 0L
         }
 
     val isPatchChain: Boolean get() = kind == UpdatePlanKind.PATCH_CHAIN
@@ -78,9 +81,13 @@ object UpdateModeResolver {
             chain.last().toTag == result.manifest.resolvedTag &&
             baseApkAvailable
         val hasFull = result.manifest.download != null
+        val fullSizeBytes = result.manifest.download?.sizeBytes ?: 0L
+        // delivery 通道面声明（显式入参优先，缺省回退 manifest 内嵌字段 ——
+        // 调用方两形态等价；仅细化人话原因，不参与矩阵裁决）。
+        val effectiveDelivery = delivery ?: result.manifest.delivery
         return when (mode) {
             UpdateMode.FULL -> if (hasFull) {
-                UpdatePlan(UpdatePlanKind.FULL_APK, mode)
+                UpdatePlan(UpdatePlanKind.FULL_APK, mode, fullSizeBytes = fullSizeBytes)
             } else {
                 UpdatePlan(UpdatePlanKind.UNAVAILABLE, mode, reason = "通道未发布整包资产")
             }
@@ -91,7 +98,7 @@ object UpdateModeResolver {
                 UpdatePlan(
                     UpdatePlanKind.UNAVAILABLE,
                     mode,
-                    reason = patchUnavailableReason(result, delivery, baseApkAvailable),
+                    reason = patchUnavailableReason(result, effectiveDelivery, baseApkAvailable),
                 )
             }
 
@@ -103,7 +110,12 @@ object UpdateModeResolver {
                     allowSilentFallback = true,
                 )
             } else if (hasFull) {
-                UpdatePlan(UpdatePlanKind.FULL_APK, mode, allowSilentFallback = true)
+                UpdatePlan(
+                    UpdatePlanKind.FULL_APK,
+                    mode,
+                    allowSilentFallback = true,
+                    fullSizeBytes = fullSizeBytes,
+                )
             } else {
                 UpdatePlan(UpdatePlanKind.UNAVAILABLE, mode, reason = "通道暂无可用更新资产")
             }
