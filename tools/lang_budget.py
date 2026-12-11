@@ -60,6 +60,7 @@ CLASSIFY = {
     ".sh": "shell",
     ".bash": "shell",
     ".py": "python",
+    ".aidl": "aidl",
 }
 
 # 资源/文档/生成物扩展名：既不进分母，也不触发「未登记语言」红线。
@@ -126,6 +127,7 @@ ALLOWED_DIRS: dict[str, tuple[str, ...]] = {
         "app/src/main/cpp/**",
     ),
     "python": ("tools/**",),
+    "aidl": ("core/linux-runtime/src/main/aidl/**",),
 }
 
 SPEC_ID_IN_COMMENT_RE = re.compile(r"N-[A-Z]+-\d{3}")
@@ -298,6 +300,7 @@ def print_report(budget: Budget, violations: list[str], whitelisted: list[str]) 
 
 
 def self_test() -> int:
+    assert CLASSIFY[".aidl"] == "aidl" and ALLOWED_DIRS["aidl"] == ("core/linux-runtime/src/main/aidl/**",)
     """glob 语义 + 占比计算回归：全部样例取自本仓真实路径形态。"""
     cases = [
         ("plugin-sdk/plugin-api/src/main/java/com/abyss/tools/plugin/api/AbyssPlugin.java",

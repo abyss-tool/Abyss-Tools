@@ -61,6 +61,7 @@ include(":core:wallpaper-bridge") // N-WP-008 M0：系统壁纸层映射（T0 �
 include(":core:update")
 include(":core:plugin")
 include(":core:shell")
+include(":core:linux-runtime")
 include(":plugin-sdk:plugin-api")
 include(":feature:dashboard")
 include(":feature:navhub")

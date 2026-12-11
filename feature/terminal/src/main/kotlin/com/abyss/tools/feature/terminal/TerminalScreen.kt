@@ -57,6 +57,11 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,6 +94,10 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.shell.ShellResult
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.linuxruntime.LinuxTerminalBackend
+import com.abyss.tools.core.plugin.LinuxRuntimePhase
+import com.abyss.tools.core.plugin.LinuxRuntimeStatus
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 /** 快捷命令预设（点填不执行 —— 用户看清了再点发送，防误触发系统级写操作）。 */
@@ -147,8 +156,19 @@ fun TerminalScreen(
     onRequestShizukuPermission: () -> Unit,
     onOpenShizuku: () -> Unit,
     onBack: () -> Unit,
+    linux: LinuxTerminalBackend? = null,
 ) {
     val context = LocalContext.current
+    // ── Linux 终端后端：已安装 Linux 插件且运行环境可用时走 PTY，否则回退内置 Shell ──
+    val linuxStatus by (linux?.status
+        ?: MutableStateFlow(LinuxRuntimeStatus(phase = LinuxRuntimePhase.NOT_INSTALLED))).collectAsState()
+    var linuxBackend by remember { mutableStateOf(TerminalBackend.LOCAL) }
+    var linuxReason by remember { mutableStateOf(linuxStatus.reason) }
+    var linuxHostType by remember { mutableStateOf(linuxStatus.hostType) }
+    var linuxRetryKey by remember { mutableStateOf(0) }
+    var consolePx by remember { mutableStateOf(IntSize.Zero) }
+    val density = LocalDensity.current
+    val linuxController = remember(linux) { LinuxTerminalController(linux) }
     val scope = rememberCoroutineScope()
 
     // ── 状态持有（ConsoleBuffer / CommandHistory 均为普通对象，
@@ -232,14 +252,53 @@ fun TerminalScreen(
     }
 
 
+    fun renderLinuxLines(lines: List<String>) {
+        appendBatch(lines.map { ConsoleLine(it, LineKind.OUTPUT) })
+    }
+
+    fun applyLinuxState(backend: TerminalBackend, reason: String, hostType: String) {
+        linuxBackend = backend
+        linuxReason = reason
+        linuxHostType = hostType
+    }
+
+    fun retryLinux() {
+        linuxController.close()
+        linuxRetryKey++
+    }
+
+    LaunchedEffect(linux, consolePx, linuxRetryKey) {
+        if (linux != null && consolePx.width > 0 && consolePx.height > 0) {
+            val fontPx = with(density) { FONT_SIZES[fontSizeIndex].toPx() }
+            val (cols, rows) = terminalGrid(consolePx.width, consolePx.height, fontPx)
+            linuxController.ensure(
+                scope = scope,
+                cols = cols,
+                rows = rows,
+                onLines = ::renderLinuxLines,
+                onState = ::applyLinuxState,
+            )
+        }
+    }
+
+    DisposableEffect(linux) {
+        onDispose { linuxController.close() }
+    }
+
     /** 执行一条命令：先回显输入（含历史记录），再等通道结果；运行中 / 未授权不重复触发。 */
     fun execute(command: String) {
         val cmd = command.trim()
-        if (cmd.isEmpty() || running || !authorized) return
+        if (cmd.isEmpty() || running) return
+        val viaLinux = linuxBackend == TerminalBackend.LINUX && linuxController.send(cmd + "\r")
+        if (!viaLinux && !authorized) return
         appendBatch(listOf(ConsoleLine(cmd, LineKind.INPUT)))
         history.record(cmd)
         historyLines = history.all()
         input = ""
+        if (viaLinux) {
+            linuxController.flushPending { renderLinuxLines(listOf(it)) }
+            return
+        }
         running = true
         scope.launch {
             gateway.exec(cmd)
@@ -270,6 +329,15 @@ fun TerminalScreen(
 
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
             CapabilityBanner()
+            if (linux != null) {
+                Spacer(Modifier.size(6.dp))
+                LinuxBackendBanner(
+                    backend = linuxBackend,
+                    reason = linuxReason,
+                    hostType = linuxHostType,
+                    onRetry = { retryLinux() },
+                )
+            }
             if (!authorized) {
                 Spacer(Modifier.size(10.dp))
                 ShizukuGateCard(
@@ -290,6 +358,7 @@ fun TerminalScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .onSizeChanged { consolePx = it }
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         )
 
@@ -345,9 +414,18 @@ fun TerminalScreen(
                 value = input,
                 onValueChange = { input = it },
                 running = running,
-                enabled = authorized,
+                enabled = authorized || linuxBackend == TerminalBackend.LINUX,
                 onSend = { execute(input) },
             )
+            if (linuxBackend == TerminalBackend.LINUX) {
+                LinuxControlRow(
+                    onControl = { linuxController.control(it) },
+                    onExit = {
+                        linuxController.close()
+                        appendBatch(listOf(ConsoleLine("已退出 Linux 会话，回到内置 Shell", LineKind.SYSTEM)))
+                    },
+                )
+            }
             if (historyLines.isNotEmpty()) {
                 Spacer(Modifier.size(10.dp))
                 RecentHistoryRow(

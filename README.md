@@ -156,6 +156,8 @@
 
 详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
+Linux 运行时能力中介（会话与授权、终端后端选择、ShizuPosed 环境检测）见 [docs/LINUX_RUNTIME_HOST.md](docs/LINUX_RUNTIME_HOST.md)。
+
 ## 🕸 组织仓库矩阵
 
 深渊工具不是单仓项目，而是 **「一仓开发 · 一仓发布 · 一仓聚合 · 多仓引擎」** 的组织级生态。三者之间的契约全部落成可校验文件，而非口头约定。

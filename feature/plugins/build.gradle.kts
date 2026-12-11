@@ -35,6 +35,8 @@ dependencies {
     implementation(project(":core:update"))
     implementation(project(":core:plugin"))
     implementation(project(":plugin-sdk:plugin-api"))
+    implementation(project(":core:shell"))
+    implementation(project(":core:linux-runtime"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

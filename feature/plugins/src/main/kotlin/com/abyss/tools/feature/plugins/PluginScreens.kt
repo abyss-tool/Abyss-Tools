@@ -38,6 +38,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -68,6 +70,15 @@ import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
 import com.abyss.tools.core.designsystem.component.ChipTone
+import kotlinx.coroutines.flow.StateFlow
+
+import kotlinx.coroutines.flow.MutableStateFlow
+
+import com.abyss.tools.core.plugin.LinuxRuntimePhase
+import com.abyss.tools.core.plugin.LinuxRuntimeStatus
+import com.abyss.tools.core.shell.ShizuposedStatus
+import com.abyss.tools.core.plugin.PluginBroker
+
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.InfoRow
@@ -143,6 +154,11 @@ fun PluginHubScreen(
     title: String = "插件中心",
     /** 深渊agent 直达下载（FEAT-037）：null = 未装配（服务未初始化时隐藏置顶卡）。 */
     agentRelease: AgentReleaseManager? = null,
+    /** Linux 运行环境状态流与 ShizuPosed 检测结果（null = 未装配，隐藏对应卡片）。 */
+    linuxRuntimeStatus: StateFlow<LinuxRuntimeStatus>? = null,
+    shizuposedStatus: StateFlow<ShizuposedStatus?>? = null,
+    onRefreshRuntimeEnvironment: () -> Unit = {},
+    onOpenShizuku: (() -> Unit)? = null,
 ) {
     var indexState by remember { mutableStateOf<UiState<PluginIndex>>(UiState.Loading) }
     var retryKey by remember { mutableStateOf(0) }
@@ -153,6 +169,11 @@ fun PluginHubScreen(
     // 时列表原地保留（不闪全屏 Loading），进度交给 PullToRefreshBox 指示器；
     // 首载 / 错误重试仍走全屏 Loading（原行为不变）。
     var pullRefreshing by remember { mutableStateOf(false) }
+    val linuxRuntime by (linuxRuntimeStatus
+        ?: MutableStateFlow(LinuxRuntimeStatus(phase = LinuxRuntimePhase.NOT_INSTALLED))).collectAsState()
+    val shizuposed = shizuposedStatus?.collectAsState()?.value
+
+    LaunchedEffect(Unit) { onRefreshRuntimeEnvironment() }
 
     LaunchedEffect(retryKey) {
         if (indexState is UiState.Data) pullRefreshing = true else indexState = UiState.Loading
@@ -285,6 +306,25 @@ fun PluginHubScreen(
                         //    Ultra-Guru/Android-Guru-Agent 独立 APK，多镜像
                         //    下载 + sha256 强校验 + 系统安装器。置顶于镜像区
                         //    之前（用户指定「插件页面置顶」）。────────────────
+                        // ── Linux 运行环境与 ShizuPosed 状态卡：进入插件中心即刷新 ──────
+                        item(key = "linux-runtime") {
+                            LinuxRuntimeSectionCard(
+                                status = linuxRuntime,
+                                onInstall = { onOpenPlugin(PluginBroker.LINUX_BASE_PLUGIN_ID) },
+                                onOpenPlugin = { onOpenPlugin(PluginBroker.LINUX_BASE_PLUGIN_ID) },
+                                onOpenShizuku = onOpenShizuku,
+                                onRetry = { onRefreshRuntimeEnvironment() },
+                            )
+                        }
+                        if (shizuposed != null) {
+                            item(key = "shizuposed") {
+                                ShizuposedSectionCard(
+                                    status = shizuposed,
+                                    onRefresh = { onRefreshRuntimeEnvironment() },
+                                    onOpenShizuku = onOpenShizuku,
+                                )
+                            }
+                        }
                         if (agentRelease != null) {
                             // ARC-013 §4.3：分区标题先行（四级分区各有标题节奏）
                             item(key = "agent-pinned-header") {
