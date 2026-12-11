@@ -74,6 +74,12 @@ object AbyssDimens {
 
     /** Mono 底栏顶部指示条高度（ARC-012：2dp）。 */
     val MonoBottomBarIndicatorHeight: Dp = 2.dp
+
+    /** 赛博实底底栏高度（ARC-014：64dp + 顶部 2dp 荧光黄指示条，与 Mono 同高）。 */
+    val CyberpunkBottomBarHeight: Dp = 64.dp
+
+    /** 赛博底栏顶部指示条高度（ARC-014：2dp）。 */
+    val CyberpunkBottomBarIndicatorHeight: Dp = 2.dp
 }
 
 /**

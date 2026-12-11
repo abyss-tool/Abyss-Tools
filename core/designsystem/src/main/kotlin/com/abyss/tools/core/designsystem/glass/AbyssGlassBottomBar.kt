@@ -50,6 +50,8 @@ import com.abyss.tools.core.common.AbyssIndicatorStyle
 import com.abyss.tools.core.designsystem.theme.AbyssDimens
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
+import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
+import com.abyss.tools.core.designsystem.theme.CyberpunkColors
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -107,6 +109,9 @@ val AbyssBottomBarHeight = AbyssDimens.GlassBottomBarHeight
 
 /** ARC-012 §7.5：Mono 档底栏高度（64dp + 安全区由调用方注入，N-UI-002 token 化，值不变）。 */
 private val MonoBarHeight = AbyssDimens.MonoBottomBarHeight
+
+/** ARC-014 §7：赛博档底栏高度（与 Mono 同高，N-UI-002 token 化）。 */
+private val CyberpunkBarHeight = AbyssDimens.CyberpunkBottomBarHeight
 
 private val BarBodyHeight = 72.dp
 private val DropletHeight = 56.dp
@@ -206,6 +211,18 @@ fun AbyssGlassBottomBar(
     // 指示器双样式在 Mono 档收敛为单样式（§附录 B Q4）。
     if (LocalMonoTheme.current) {
         MonoBottomBar(
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            modifier = modifier,
+        )
+        return
+    }
+    // ARC-014 §7：赛博档换实底单样式底栏 —— 组件签名与
+    // LocalAbyssGlassPalette 注入通道同样保持不变（模块纪律 1：业务
+    // 零感知），荧光黄指示条为 Mono §7.5 白色指示条的同构镜像。
+    if (LocalCyberpunkTheme.current) {
+        CyberpunkBottomBar(
             items = items,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
@@ -554,6 +571,99 @@ private fun MonoBottomBar(
                                         .size(4.dp)
                                         .clip(CircleShape)
                                         .background(MonoColors.On),
+                                )
+                            },
+                        ) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.label,
+                                tint = tint,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = tint,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Spacer(Modifier.size(2.dp))
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tint,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * ARC-014 §7 赛博档实底底栏：实底 `#14141F` + 顶部 1dp 分割线，选中项
+ * 顶部 2dp 荧光黄指示条（32dp 宽，2dp 圆角）；无 blur / lens / 液滴。
+ *
+ *  - 选中 = 荧光黄图标 + 11sp 文字（16.29:1 AAA on 实底）；未选中 =
+ *    `#7C8698`（实测 4.98:1，AA）；
+ *  - badge 收敛为 4dp 荧光黄点且不带数字（对齐 Mono 档 §7.5 白点裁决，
+ *    小体量霓虹面积记入 70-20-10 的一成配额内）；
+ *  - 顶部 1dp 分割线用 `#2E2E44` 装饰层（1.38:1，禁止承载信息）——
+ *    实底 + 分割线替代玻璃 rim，与 Mono 档同构。
+ */
+@Composable
+private fun CyberpunkBottomBar(
+    items: List<AbyssNavItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(CyberpunkColors.Surface),
+    ) {
+        // 顶部 1dp 分割线（§7：实底 + 分割线替代玻璃 rim）
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(CyberpunkColors.Outline),
+        )
+        Row(Modifier.fillMaxWidth().height(CyberpunkBarHeight)) {
+            items.forEachIndexed { index, item ->
+                val selected = index == selectedIndex
+                val tint = if (selected) CyberpunkColors.Primary else CyberpunkColors.NavUnselected
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(
+                            onClickLabel = "切换到${item.label}",
+                            role = Role.Button,
+                        ) { onSelect(index) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    // 项顶部 2dp 荧光黄指示条（选中）；未选中保持同槽位，文字基线不跳
+                    Box(
+                        Modifier
+                            .width(32.dp)
+                            .height(2.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (selected) CyberpunkColors.Primary else Color.Transparent),
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    if (item.badge != null) {
+                        // §7：badge 用 4dp 荧光黄点且不带数字
+                        BadgedBox(
+                            badge = {
+                                Box(
+                                    Modifier
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(CyberpunkColors.Primary),
                                 )
                             },
                         ) {

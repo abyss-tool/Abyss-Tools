@@ -223,15 +223,33 @@ private val AbyssShapes = Shapes(
 val LocalMonoTheme = compositionLocalOf { false }
 
 /**
+ * ARC-014 D-3：赛博朋克主题档开关的 CompositionLocal —— 与 [LocalMonoTheme]
+ * 同构，由 [AbyssTheme] 注入，组件层（玻璃底栏实底分支等框架级组件）据此
+ * 切换，业务页零感知。动态（compositionOf）：设置页切换开关时整棵树
+ * 即时重组，不残留旧档色彩。互斥裁决（ThemeFlags，写入侧单点）保证
+ * mono / cyberpunk 至多一档开启；本档与业务组件消费仅凭此 Local 驱动，
+ * 色彩仍一律走 colorScheme 语义 role（ARC-006 FR-002 纪律不变）。
+ */
+val LocalCyberpunkTheme = compositionLocalOf { false }
+
+/**
  * 深渊主题（v0.9.6：注入玻璃色板 + 支持外观三态；U1：动效 token 主题化）。
  *
  * @param darkTheme 深浅色：`true`=深色、`false`=浅色、`null`=跟随系统。
  * @param dynamicColor Android 12+ 且用户开启「跟随壁纸取色」时启用 Material You；
  *   玻璃色板同时按动态色派生，保持玻璃质感不丢失主题主色。
- * @param mono ARC-012 D-8：单色主题档（默认关闭，设置页「界面」分区可切）。
+ * @param mono ARC-012 D-8：单色主题档（默认关闭，设置页「外观」分区可切）。
  *   开启时 `dynamicColor` 强制失效（零色相优先于壁纸种子色），M3 色板换
  *   [AbyssMonoColors]（全中性 role），玻璃注入 Mono 色板（无 blur / lens，
  *   §4.5）；关闭即回到现有 M3E 玻璃主题 —— 回滚路径即开关本身。
+ * @param cyberpunk ARC-014 D-3：赛博朋克主题档（默认关闭，设置页「外观」
+ *   分区可切，与 mono 互斥 —— 写入侧经 ThemeFlags「后开者胜」单点裁决，
+ *   读取侧由下方 when{} 分支顺序 mono 优先构成防御性兜底）。开启时
+ *   `dynamicColor` 强制失效（主题语义优先于壁纸种子色），M3 色板换
+ *   [AbyssCyberpunkColors]（荧光黄主操作 / 冷青系统状态 / 品红高危 /
+ *   提亮红错误，容器近黑实底），玻璃注入 Cyber 色板；不强制灰度
+ *   （裁决三：外观背景用户偏好原样生效，与 Mono 档 ADR-013-C 对照）；
+ *   关闭即回到现有主题 —— 回滚路径即开关本身。
  *
  * U1（M3 Expressive 改版 §4.4/§4.5）：动效从自写 tween/spring 收敛到
  * `MaterialTheme.motionScheme`（material3 1.5.0 稳定 API）—— 业务组件经
@@ -245,14 +263,18 @@ fun AbyssTheme(
     darkTheme: Boolean? = null,
     dynamicColor: Boolean = false,
     mono: Boolean = false,
+    cyberpunk: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val isDark = darkTheme ?: isSystemInDarkTheme()
-    // ARC-012 D-8：Mono 档短路动态取色 —— Android 12+ 也不取壁纸色，
-    // 「零彩色」目标优先；关闭 Mono 档时动态取色行为与现状逐字一致。
-    val effectiveDynamic = dynamicColor && !mono
+    // ARC-012 D-8 / ARC-014 D-2：主题档短路动态取色 —— Android 12+ 也不取
+    // 壁纸色，「主题语义优先于壁纸种子色」；关闭两档时动态取色行为与现状
+    // 逐字一致。mono 分支顺序在 cyberpunk 之前：互斥裁决已在写入侧保证至多
+    // 一档开启，此顺序仅为持久化层被外部写入坏值时的确定性兜底。
+    val effectiveDynamic = dynamicColor && !mono && !cyberpunk
     val colorScheme = when {
         mono -> AbyssMonoColors
+        cyberpunk -> AbyssCyberpunkColors
         effectiveDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -260,9 +282,11 @@ fun AbyssTheme(
         else -> if (isDark) AbyssDarkColors else AbyssLightColors
     }
     // 玻璃色板：Mono 档注入中性实底色板（§4.5：无 blur / 无 lens）；
-    // 动态取色档用派生色板；其余固定明暗档色板
+    // 赛博档注入近黑实底 + 霓虹 rim 色板（ARC-014 §7：底栏另有实底绘制，
+    // 本色板保底注入）；动态取色档用派生色板；其余固定明暗档色板
     val glassPalette = when {
         mono -> AbyssGlassPalette.Mono
+        cyberpunk -> AbyssGlassPalette.Cyberpunk
         effectiveDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
         else -> if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
     }
@@ -274,6 +298,7 @@ fun AbyssTheme(
     }
     CompositionLocalProvider(
         LocalMonoTheme provides mono,
+        LocalCyberpunkTheme provides cyberpunk,
         LocalAbyssGlassPalette provides glassPalette,
         // N-UI-002 FR-002：语义间距 / 尺寸 token 注入（static —— 纯常量，
         // 不随三档切换，业务页经 LocalAbyssSpacing / LocalAbyssDimens 消费，
