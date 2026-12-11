@@ -229,6 +229,7 @@ fun rememberPageTransition(
             val d = state.drag ?: return@snapshotFlow null
             DragWatch(d, d.dragging, d.settling, state.phase)
         }.collect { w ->
+            if (w == null) return@collect
             val drag = w.drag
             if (w.dragging && w.phase == PagePhase.IDLE && state.enabled) {
                 startDragSession(state, scope, layer)
