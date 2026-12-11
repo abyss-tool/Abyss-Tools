@@ -954,6 +954,60 @@ def self_test() -> int:
         bool(_assigns) and all(l < _call_line for l in _assigns) and _has_notes_arg,
         f"→ assigns={_assigns} call@{_call_line} has_notes_arg={_has_notes_arg}",
     )
+    # ── 资产回读 fail-closed 四路（N-SEC/FR-007；#117 修复的回归钉）──────────
+    # digest 缺失时旧实现「跳过比对」直接放行 —— 截断 / 被替换的资产照样通过。
+    # 用本地 HTTP 夹具（零外联）证明三条拒绝路径真的拒绝，且正常路径不白下载。
+    import http.server
+    import threading
+
+    good = b"GOOD-APK-BYTES" * 64
+    bad = b"TRUNCATED" * 31
+    hits = {"n": 0}
+
+    class _AssetHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            hits["n"] += 1
+            body = bad if self.path.endswith("/bad") else good
+            self.send_response(404 if self.path.endswith("/404") else 200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *a):  # 静音访问日志
+            pass
+
+    _srv = http.server.HTTPServer(("127.0.0.1", 0), _AssetHandler)
+    threading.Thread(target=_srv.serve_forever, daemon=True).start()
+    _base = f"http://127.0.0.1:{_srv.server_address[1]}"
+    _expected = hashlib.sha256(good).hexdigest()
+    _saved_api = globals()["api"]
+
+    def _probe(desc: str, digest, path: str, expect_ok: bool, expect_dl: int) -> None:
+        before = hits["n"]
+        globals()["api"] = lambda *a, **k: [
+            {"name": "x.apk", "digest": digest, "url": _base + path}
+        ]
+        try:
+            verify_uploaded_asset("o/r", 1, "x.apk", _expected)
+            ok, detail = True, "通过"
+        except SystemExit as e:
+            ok, detail = False, f"拒绝(code={e.code})"
+        dl = hits["n"] - before
+        check(
+            f"资产回读：{desc}",
+            ok == expect_ok and dl == expect_dl,
+            f"→ {detail} / 下载 {dl} 次（期望 {'通过' if expect_ok else '拒绝'} / {expect_dl}）",
+        )
+
+    try:
+        _probe("① digest 缺失 + 字节一致", None, "/good", True, 1)
+        _probe("② digest 缺失 + 字节被截断", None, "/bad", False, 1)
+        _probe("③ digest 缺失 + 回读 404", None, "/404", False, 1)
+        _probe("④ digest 存在 + 字节一致（不下载）", f"sha256:{_expected}", "/good", True, 0)
+    finally:
+        globals()["api"] = _saved_api
+        _srv.shutdown()
+
     if failed:
         print(f"[self-test] ✗ {failed} 例不符 —— publish_release notes 装配回归失败", file=sys.stderr)
         return 1
