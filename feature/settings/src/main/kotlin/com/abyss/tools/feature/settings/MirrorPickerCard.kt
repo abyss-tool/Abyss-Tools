@@ -89,7 +89,7 @@ internal fun MirrorPickerCard(
                     val probe = MirrorLatencyProbe()
                     // Release 资产路径（APK 下载真实链路）+ raw 文本路径
                     // （索引 / 清单）双形态实测；镜像各取其服务形态的值。
-                    val byRelease = probe.probeAll(RELEASE_PROBE_URL)
+                    val byRelease = probe.probeAll(AbyssChannels.RELEASE_PROBE_ASSET)
                         .associate { it.mirror.id to it.latencyMs }
                     val byRaw = probe.probeAll(AbyssChannels.PLUGIN_INDEX_JSON)
                         .associate { it.mirror.id to it.latencyMs }
@@ -278,7 +278,3 @@ private fun MirrorLatencyChip(latency: Long?) {
     }
     StatusChip(text, tone)
 }
-
-/** 探测用的真实资产路径（Release 形态：一个真实存在的 APK 资产）。 */
-private const val RELEASE_PROBE_URL =
-    "https://github.com/abyss-tool/Abyss-Tools-Release/releases/download/v0.3.0/abyss-tools-v0.3.0.apk"
