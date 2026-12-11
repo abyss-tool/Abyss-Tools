@@ -320,7 +320,14 @@ object ServiceRegistry {
         capabilityBinder = CapabilityBinder(
             resolver = DependencyResolver(hostAppVersion = AppInfo.version),
             grantIssuer = grantIssuer,
-            trust = PackageCallerTrust(appContext, PublisherSignatures.PINNED_SHA256) { installedPluginVersions() },
+            trust = PackageCallerTrust(
+                context = appContext,
+                publisherSha256 = PublisherSignatures.PINNED_SHA256,
+                installed = { installedPluginVersions() },
+                // 动态登记：已装插件 manifest 的 packageName（hub 0.5.0 起透传）→
+                // 包名到插件 id 的映射；缺字段时退静态兜底表。
+                installedPackageNames = { installedPluginPackageNames() },
+            ),
         )
         linuxRuntime = LinuxRuntimeGateway(
             context = appContext,
@@ -388,6 +395,14 @@ object ServiceRegistry {
         runCatching {
             pluginInstaller.installed().mapNotNull { m ->
                 SemVer.parse(m.version)?.let { m.id to it }
+            }.toMap()
+        }.getOrDefault(emptyMap())
+
+    /** 已装插件 manifest 的「Android 包名 → 插件 id」册子（Linux 消费方动态登记）。 */
+    fun installedPluginPackageNames(): Map<String, String> =
+        runCatching {
+            pluginInstaller.installed().mapNotNull { m ->
+                m.packageName?.takeIf { it.isNotBlank() }?.let { it to m.id }
             }.toMap()
         }.getOrDefault(emptyMap())
 
