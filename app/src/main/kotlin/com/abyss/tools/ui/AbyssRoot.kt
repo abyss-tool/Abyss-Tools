@@ -72,6 +72,7 @@ import com.abyss.tools.core.designsystem.glass.LocalPlaybackMode
 import com.abyss.tools.core.designsystem.glass.abyssBackdropSource
 import com.abyss.tools.core.designsystem.glass.rememberAbyssBackdrop
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
 import com.abyss.tools.core.appearance.AppearanceBackdrop
 import com.abyss.tools.core.appearance.LocalAppearanceSettings
@@ -1507,9 +1508,10 @@ fun AbyssRoot(
             // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）—— U2 收口③：
             // 仅窄屏渲染；中/宽屏由 NavigationSuiteScaffold 的 rail 族接管。
             if (backStack.showBottomBar && compactWidth) {
-                // ARC-012 §7.5：Mono 档底栏为全宽实底栏（非悬浮胶囊）——
-                // 去掉玻璃胶囊的悬浮边距，紧贴屏幕边缘 + 安全区。
-                val monoBar = LocalMonoTheme.current
+                // ARC-012 §7.5 / ARC-014 §7：Mono / 赛博档底栏为全宽实底栏
+                //（非悬浮胶囊）—— 去掉玻璃胶囊的悬浮边距，紧贴屏幕边缘 +
+                // 安全区；赛博档实底 + 2dp 荧光黄指示条为同构镜像。
+                val solidBar = LocalMonoTheme.current || LocalCyberpunkTheme.current
                 AbyssGlassBottomBar(
                     backdrop = effectiveBackdrop,
                     items = bottomItems,
@@ -1524,7 +1526,7 @@ fun AbyssRoot(
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .then(
-                            if (monoBar) {
+                            if (solidBar) {
                                 Modifier
                             } else {
                                 Modifier.padding(horizontal = 16.dp, vertical = 10.dp)

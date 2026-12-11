@@ -46,6 +46,8 @@ class ComposeTabFragment : Fragment() {
                 AbyssTheme(
                     dynamicColor = ServiceRegistry.settings.dynamicColor,
                     mono = ServiceRegistry.settings.monoTheme,
+                    // ARC-014 D-3：赛博档同构接线（tab 与全局背景 host 同档）。
+                    cyberpunk = ServiceRegistry.settings.cyberpunkTheme,
                 ) {
                     if (tabIndex !in 0..3) {
                         // 非法索引 fail-closed：空内容 + 诊断（FR-003，不猜不闪退）

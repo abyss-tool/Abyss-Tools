@@ -81,6 +81,8 @@ class MpkgOpenActivity : ComponentActivity() {
             AbyssTheme(
                 dynamicColor = if (ready) registry.settings.dynamicColor else false,
                 mono = if (ready) registry.settings.monoTheme else false,
+                // ARC-014 D-3：赛博档同构接线（与主壳同源，竞态期诚实回落）。
+                cyberpunk = if (ready) registry.settings.cyberpunkTheme else false,
             ) {
                 GateSurface(uri)
             }
