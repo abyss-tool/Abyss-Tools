@@ -51,6 +51,8 @@ import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.CyberpunkGlitchHost
+import com.abyss.tools.core.designsystem.component.CyberpunkHudOverlay
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
@@ -457,6 +459,9 @@ fun AbyssRoot(
     val effectiveAsset = backgroundSpec.assets.firstOrNull { it.id == effectiveAssetId }
     val backgroundEnv = rememberBackgroundEnv(
         mono = settings.monoTheme,
+        // ARC-014 D-8（M2 修订）：赛博档环境快照进裁决层 —— 背景本体保留，
+        // 仅背景玻璃档位强制 NEUTRAL（液态玻璃像 Mono 档一样不再生效）。
+        cyberpunk = settings.cyberpunkTheme,
         videoMime = effectiveAsset?.mime?.takeIf { it.startsWith("video/") },
     )
     val resolvedBackground = rememberResolvedBackground(backgroundSpec, backgroundEnv)
@@ -1504,6 +1509,14 @@ fun AbyssRoot(
                     screenHost()
                 }
             }
+
+            // ── ARC-014 M2 · 赛博档 HUD 装饰层 + 换档 glitch 转场 ──────────
+            // 均为纯绘制层（无 pointerInput，穿透点击）；HUD 档内常驻
+            //（扫描线 alpha 0.05 + 四角 L 角标），glitch 宿主恒组合、仅在
+            // 档位翻转时播放一次（减弱动效自动降级直切）。z 序：内容
+            // 之上、底栏之下 —— 底栏为近黑实底，扫描线不覆盖底栏。
+            CyberpunkHudOverlay()
+            CyberpunkGlitchHost()
 
             // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）—— U2 收口③：
             // 仅窄屏渲染；中/宽屏由 NavigationSuiteScaffold 的 rail 族接管。

@@ -41,7 +41,11 @@ import kotlinx.coroutines.delay
  *    时段，M1 交付，ADR-015 D-7）。
  */
 @Composable
-fun rememberBackgroundEnv(mono: Boolean, videoMime: String?): BackgroundEnv {
+fun rememberBackgroundEnv(
+    mono: Boolean,
+    cyberpunk: Boolean = false,
+    videoMime: String?,
+): BackgroundEnv {
     val context = LocalContext.current
     var powerSave by remember { mutableStateOf(probePowerSave(context)) }
     var lowMemory by remember { mutableStateOf(false) }
@@ -90,13 +94,16 @@ fun rememberBackgroundEnv(mono: Boolean, videoMime: String?): BackgroundEnv {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    return remember(mono, powerSave, lowMemory, visible, decodeOk) {
+    return remember(mono, cyberpunk, powerSave, lowMemory, visible, decodeOk) {
         BackgroundEnv(
             apiLevel = Build.VERSION.SDK_INT,
             powerSave = powerSave,
             lowMemory = lowMemory,
             visible = visible,
             mono = mono,
+            // ARC-014 D-8（M2 修订）：赛博档环境快照 —— 背景本体保留，
+            // 仅背景玻璃档位在裁决层强制 NEUTRAL。
+            cyberpunk = cyberpunk,
             userOptInLive = true,
             decodeOk = decodeOk,
         )
