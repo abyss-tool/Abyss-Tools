@@ -6,6 +6,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,8 +37,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -77,6 +80,7 @@ import com.abyss.tools.core.wallpaperbridge.LocalWallpaperThemeSnapshot
 import com.abyss.tools.core.wallpaperbridge.WallpaperSource as BridgeSource
 import com.abyss.tools.core.wallpaperbridge.WallpaperWindowController
 import com.abyss.tools.core.wallpaperbridge.rememberWallpaperBridgeState
+import com.abyss.tools.core.wallpaperbridge.rememberSystemWallpaperMirror
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.EffectStateStore
 import com.abyss.tools.core.shell.humanMessage
@@ -133,7 +137,7 @@ import com.abyss.tools.feature.wallpaper.InAppWallpaperLayer
 import com.abyss.tools.feature.wallpaper.WallpaperGlassBridge
 import com.abyss.tools.feature.wallpaper.WallpaperScreen
 import com.abyss.tools.feature.wallpaper.inAppWallpaperRendered
-import com.abyss.tools.feature.wallpaper.rememberDeviceScreenSpec
+import com.abyss.tools.feature.wallpaper.rememberCustomWallpaperPlayback
 import com.abyss.tools.feature.wallpaper.LocalWallpaperResolution
 import com.abyss.tools.feature.wallpaper.LocalWallpaperFrameHeartbeat
 import com.abyss.tools.core.appearance.FrostSpec
@@ -144,11 +148,6 @@ import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
 import kotlinx.coroutines.delay
 import kotlin.math.sign
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
-import com.abyss.tools.core.designsystem.motion.AbyssMotionMode
-import com.abyss.tools.core.designsystem.motion.rememberAbyssMotionMode
-import com.abyss.tools.ui.motion.PageTransitionOverlay
-import com.abyss.tools.ui.motion.pageTransitionCapture
-import com.abyss.tools.ui.motion.rememberPageTransition
 import com.kyant.backdrop.backdrops.LayerBackdrop
 
 /**
@@ -492,16 +491,14 @@ fun AbyssRoot(
     val appContext = LocalContext.current
 
     // ── N-WP-002 · 应用内壁纸（InAppWallpaperController 单点状态）──────
-    // 状态扇出：壁纸页（选主题 / 速度 / 开关）与渲染层（双平面）读同一
+    // 状态扇出：壁纸页（选图 / 选视频 / 开关）与渲染层（双平面）读同一
     // 实例即时重组；优先级 = 动态背景 > 应用内壁纸 > 静态外观背景 > 纯色
     //（与 N-BG-001 §3.3 互斥语义同构 —— 让位只影响渲染层，静态偏好值
     // 不动，回滚零成本）。
     val wallpaperController = remember { InAppWallpaperController(appContext) }
-    // N-WP-007（P2b · FR-001）：设备屏幕单一坐标系 —— 可见面 / 采样面 /
-    // 壁纸页预览同一实例（场景按设备逻辑尺寸建场，旋转 / 折叠 / 分屏
-    // 自动跟随）；静态背景链（AppearanceBackdrop）按窗口像素自适应，
-    // 不消费本实例（几何基准不同链路各自收敛，ADR-017 落库时登记）。
-    val device = rememberDeviceScreenSpec()
+    // N-WP-009 v3：播放态（可见面与玻璃采样面共享单一帧源 —— 视频只
+    // 解码一次，玻璃低频取帧，与 BackdropSnapshotBridge 同构 ADR-015 D-3）。
+    val wallpaperPlayback = rememberCustomWallpaperPlayback()
 
     // ── N-WP-008 M0 · 系统壁纸桥（T0 透传 + T1 语义色）────────────
     // bridge 决策树（§4.3）：开关开 + 自检过 + 非 Mono + 未显式选应用内源
@@ -554,15 +551,22 @@ fun AbyssRoot(
     //（显式选桥但自检失败 → TRANSPARENCY_UNAVAILABLE，透传不挂）。
     val transparencyLive = sourceResolution.renderedSource == WallpaperSourceKind.SYSTEM_TRANSPARENCY
 
-    // N-WP-008 补丁二轮（用户反馈「拖动有痕迹 / 重影叠加」）：T0 透传接管
-    // 渲染平面时，玻璃采样链整条让位 —— 系统壁纸由 WMS 合成在 App 窗口
-    // 之下，应用侧 GraphicsLayer 采不到壁纸像素（折射采样属 T2 位图镜像，
-    // M1 待 ADR-019 批准）；旧实现在透传态仍跑整栏 blur/lens 与液滴折射，
-    // 采到的是「近空层 + 半透卡片」，与窗口直透的真内容叠出双重像（重影），
-    // 液滴拖动时折射副本随位置重采样，视觉即「拖动痕迹」。让位后底栏/液滴
-    // 回落 M3 半透卡面（同款 FROSTED 断路路径），采样源 Box 同步停止每帧
-    // GraphicsLayer 录制（透传态零采样成本）。
-    val effectiveBackdrop = if (transparencyLive) null else backdrop
+    // N-WP-008 补丁二轮 → M1 修订（2026-12-11 用户反馈「玻璃与液滴面板
+    // 所有功能失效」）：T0 透传接管渲染平面时，系统壁纸由 WMS 合成在 App
+    // 窗口之下，应用侧 GraphicsLayer 采不到壁纸像素 —— 旧实现让玻璃采样链
+    // 整条下线（重影根治），代价是桥模式下设置页全部玻璃调校在真机上
+    // 不可见。M1 落地规格既定的 T2 位图镜像（ADR-019 最小实现）：
+    //  - 透传态把系统壁纸读成低分辨率位图镜像（[rememberSystemWallpaperMirror]，
+    //    事件驱动刷新：换壁纸 / 回前台），画进底栏采样区 —— 玻璃链保持
+    //    活态，底栏 / 液滴折射壁纸镜像（模糊后与实况不可辨），真透传
+    //    观感不变（背景仍由窗口直透）；
+    //  - 镜像不可得（动态壁纸无快照 / OEM 拒读）→ 回落旧让位行为
+    //    （M3 半透卡面，同 FROSTED 断路路径），不阻塞透传。
+    val bridgeMirror = rememberSystemWallpaperMirror(
+        active = transparencyLive,
+        wallpaperId = wallpaperBridge.theme?.wallpaperId ?: 0,
+    )
+    val effectiveBackdrop = if (transparencyLive && bridgeMirror == null) null else backdrop
 
     // ── N-WP-007（FR-014 · P4）：帧心跳 —— 最近 1s 渲染帧数（内存计数，
     // 零网络零落盘）；t 真实累加才跳（省电冻结静帧不冒充播放）。
@@ -655,21 +659,6 @@ fun AbyssRoot(
     // 自动存入 holder；pop 回来时原位恢复。此前 AnimatedContent 直接换
     // 内容会销毁旧屏，返回后列表一律跳回顶部（用户明确反馈的痛点）。
     val stateHolder = rememberSaveableStateHolder()
-
-    // ── N-ANIM-003 · 六种换页动效覆盖层（TAB 切换 / 底栏拖动专用）──────
-    // 快照覆盖层架构（§3.3）：同一时刻只有一页活组合 —— 旧页在提交路由前
-    // 录位图、新页在提交后一帧补录，覆盖层只画位图并压住活页；背景平面
-    //（应用内壁纸 / 动态背景 / 系统透传）在下层照常实时渲染。双页实时
-    // 组合（N-UI-003 R05 三重契约证死）与转场期半透双页透叠（#231
-    //「重影」）无复发面；REDUCED（系统移除动画 / Mono / SafeMode /
-    // LowRam）全直切零激活；样式六选一由设置 → 外观 → 换页动效自主
-    // 选择（默认经典平滑），参数单一来源 motionScheme。
-    val motionMode = rememberAbyssMotionMode()
-    val pageTransition = rememberPageTransition(
-        enabled = motionMode == AbyssMotionMode.FULL,
-        style = settings.pageTransitionStyle,
-        spec = MaterialTheme.motionScheme.fastSpatialSpec<Float>(),
-    )
 
     // U2 收口③（M3E 改版 §5 导航壳行）：窗口宽度分级断点（600dp，
     // material3 窗口尺寸分级同源）—— 窄屏保留玻璃底栏布局（方案裁决：
@@ -810,23 +799,21 @@ fun AbyssRoot(
                 loop = backgroundSpec.playback.loop,
                 modifier = Modifier.fillMaxSize(),
             )
-            // ── N-WP-002 可见播放面（应用内壁纸）─────────────────────
+            // ── N-WP-009 v3 可见播放面（应用内壁纸：用户自选图 / 视频）─────────────────────
             // 与 AnimatedBackgroundLayer 同平面同纪律：在采样源 Box 之外
-            // 30fps 全速播放，帧更新不触发玻璃重录；动态背景生效时本层
-            // 不渲染（优先级：动态背景 > 应用内壁纸）。
+            // 全速渲染（视频 30fps 抽帧），帧更新不触发玻璃重录；动态背景
+            // 生效时本层不渲染（优先级：动态背景 > 应用内壁纸）。
             if (wallpaperRendered) {
                 InAppWallpaperLayer(
-                    theme = wallpaperController.theme,
-                    speedFactor = wallpaperController.speedFactor,
+                    wallpaper = wallpaperController,
+                    playback = wallpaperPlayback,
                     modifier = Modifier.fillMaxSize(),
                     // DC-019（FR-006 / AC-004）：浅色蒙层从设置读入
                     //（默认 0.25，替代硬编码 0.7 洗白；深色 0.12 常量在
                     // 层内自理）。
                     scrimLight = settings.inAppScrimLight,
-                    // N-WP-007（P2b · FR-001）：三面同源 —— 可见面场景按
-                    // 设备逻辑尺寸建场（与采样面 / 壁纸页预览同一实例）。
-                    device = device,
-                    // FR-014：帧心跳回调（t 累加才跳，省电静帧不冒充）。
+                    // FR-014：帧心跳回调（视频出新帧才跳，静态图 / 省电
+                    // 静帧不冒充）。
                     onFrameTick = { wallpaperFrameTicks += 1 },
                 )
             }
@@ -838,6 +825,25 @@ fun AbyssRoot(
                     .fillMaxSize()
                     .then(if (effectiveBackdrop != null) Modifier.abyssBackdropSource(effectiveBackdrop) else Modifier),
             ) {
+                // ── N-WP-008 M1 · T2 玻璃采样面（透传态系统壁纸镜像）────
+                // 采样源 Box 第一个子节点（z 序最底）：透传态底栏玻璃
+                // 折射系统壁纸位图镜像（详见上方 effectiveBackdrop 接线处
+                // 注释；镜像不可得时 effectiveBackdrop 已为 null，本分支
+                // 不占位）。位图静态常驻 —— 镜像刷新（换壁纸 / 回前台）
+                // 即位图替换即重录，零常驻循环。
+                if (transparencyLive && bridgeMirror != null) {
+                    Image(
+                        bitmap = bridgeMirror,
+                        contentDescription = null, // 采样面：只供玻璃折射，非可见内容
+                        contentScale = ContentScale.Crop,
+                        filterQuality = FilterQuality.High,
+                        alignment = Alignment.BottomCenter,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(AbyssBottomBarHeight + 24.dp)
+                            .align(Alignment.BottomCenter),
+                    )
+                }
                 // ── N-BG-002 §3.1 玻璃采样面（双平面之二）──────────────
                 // 采样源 Box 第一个子节点：按 SamplePolicy ≤1/≤4 次/秒把
                 // 低频快照画进采样层（重录仅由采样档驱动）；动态背景关闭时
@@ -865,14 +871,11 @@ fun AbyssRoot(
                 // BackdropSnapshotBridge 互斥（动态背景优先）。
                 if (wallpaperRendered) {
                     WallpaperGlassBridge(
-                        theme = wallpaperController.theme,
-                        speedFactor = wallpaperController.speedFactor,
+                        wallpaper = wallpaperController,
+                        playback = wallpaperPlayback,
                         // DC-019（FR-005 / AC-005）：采样档从设置读入
                         //（1 高清 / 2 默认 / 3 性能；重录 ≤4fps 不变）。
                         snapshotScale = settings.glassSnapshotScale,
-                        // N-WP-007（P2b · FR-001）：三面同源 —— 采样面场景
-                        // 与可见面同一设备逻辑尺寸（1/N 位图内等比缩放绘制）。
-                        device = device,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(AbyssBottomBarHeight + 24.dp)
@@ -895,11 +898,10 @@ fun AbyssRoot(
                         intensity = settings.frostIntensity,
                     ),
                 )
-                // 屏幕转场（N-ANIM-003 收口）：两种换页动效（TAB 横向全景平移 /
-                // 卡片圆形揭示）随用户反馈全量下线 —— 换页一律直切
+                // 屏幕内容槽（N-ANIM-003 换页动效已整体删除）：换页一律直切
                 //（EnterTransition.None togetherWith ExitTransition.None，见下方
                 // AnimatedContent），零位移零缩放零双页并存：旧页立即退场、新页
-                // 立即接管，换页晃动 / 模块飞行 / 转场期双页重叠重影同步根治。
+                // 立即接管。
                 val composeScreen: @Composable (Screen) -> Unit = { screen ->
                     stateHolder.SaveableStateProvider(key = screen.stateKey()) {
                         when (screen) {
@@ -1398,10 +1400,9 @@ fun AbyssRoot(
                 // 共用 —— AnimatedContent / 返回栈 / SaveableStateHolder 语义
                 // 零改动；内部组合统一走 composeScreen（预览层同源）。
                 val screenHost: @Composable () -> Unit = {
-                    // N-ANIM-003 收口（用户反馈）：两种换页动效（TAB 横向全景平移 /
-                    // 卡片圆形揭示）全量下线 —— 换页一律直切（同帧整页交换）：
-                    // 旧页立即退场、新页立即接管，转场期双页并存（重影）与
-                    // 新页淡入半透明（二级界面透明感的来源之一）不复存在。
+                    // 换页动效已随 N-ANIM-003 整体下线（2026-12-11 用户指令
+                    //「删掉换页动效」）：快照覆盖层 / 六样式 / 换页动效设置页
+                    // 全删，换页一律直切（同帧整页交换）。
                     // AnimatedContent 仅保留 SaveableStateProvider 键控组合语义
                     // （滚动位置 / 入场已播标记原位恢复），动画语义为零。
                     AnimatedContent(
@@ -1428,13 +1429,6 @@ fun AbyssRoot(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                // N-ANIM-003 · 快照覆盖层采集点：转场期录当前页
-                                // 位图 / 压住活页直画（IDLE 时零开销原样直画；
-                                // isCurrent 在 draw 阶段读 —— 零重组纪律）。
-                                .pageTransitionCapture(
-                                    handle = pageTransition,
-                                    isCurrent = { screen.stateKey() == backStack.current.stateKey() },
-                                )
                                 .then(
                                     if (detailOpaqueScreen && !transparencyLive) {
                                         Modifier.background(MaterialTheme.colorScheme.background)
@@ -1474,14 +1468,9 @@ fun AbyssRoot(
                                     icon = { Icon(item.icon, contentDescription = null) },
                                     label = { Text(item.label) },
                                     selected = backStack.tabIndex == index,
-                                    // N-ANIM-003：rail 点按同走 TAB 提交入口
-                                    //（宽屏 rail 版换页动效，与窄屏底栏同源）。
-                                    onClick = {
-                                        pageTransition.switchTab(
-                                            target = index,
-                                            currentIndex = backStack.tabIndex,
-                                        ) { backStack.selectTab(index) }
-                                    },
+                                    // 换页动效已下线（N-ANIM-003 整体删除）：
+                                    // rail 点按直提 selectTab，直切换页。
+                                    onClick = { backStack.selectTab(index) },
                                 )
                             }
                         },
@@ -1508,20 +1497,10 @@ fun AbyssRoot(
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             screenHost()
-                            // N-ANIM-003 · 覆盖层（宽屏：内容槽内 —— rail 由
-                            // scaffold 自绘，天然位于覆盖层之上不受遮挡）。
-                            PageTransitionOverlay(pageTransition)
                         }
                     }
                 } else {
                     screenHost()
-                    // N-ANIM-003（2026-12-11 用户指令「六样式自主选择、作用于
-                    // 底部导航栏拖动」收口）：拖动页反馈回归 —— 出页变换由
-                    // 覆盖层位图驱动、拖动跟手（连续索引 draw 读零重组），
-                    // 松手吸附收尾提交路由后播入页动画；快照架构下活页
-                    // 始终唯一，#231 的「晃动 / 重影」根因无复发面。覆盖层
-                    // 位于页内容之上、玻璃底栏之下（bar 后置仍居顶层）。
-                    PageTransitionOverlay(pageTransition)
                 }
             }
 
@@ -1535,14 +1514,9 @@ fun AbyssRoot(
                     backdrop = effectiveBackdrop,
                     items = bottomItems,
                     selectedIndex = backStack.tabIndex,
-                    // N-ANIM-003：TAB 提交入口（底栏点按 / 拖动吸附收尾共用）
-                    // —— 同 tab 直提；REDUCED / 采集失败自动退化为直切。
-                    onSelect = { index ->
-                        pageTransition.switchTab(
-                            target = index,
-                            currentIndex = backStack.tabIndex,
-                        ) { backStack.selectTab(index) }
-                    },
+                    // 换页动效已下线（N-ANIM-003 整体删除）：点按 / 拖动
+                    // 吸附收尾都直提 selectTab，直切换页。
+                    onSelect = { index -> backStack.selectTab(index) },
                     // FEAT-033：滑动指示器双样式（FROSTED 默认 / CLEAR 清透玻璃）；
                     // 档位只换 droplet 绘制参数，不进 motion 的 remember key。
                     indicatorStyle = settings.navIndicatorStyle,
@@ -1556,9 +1530,6 @@ fun AbyssRoot(
                                 Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             },
                         ),
-                    // N-ANIM-003：拖动态上抛 —— 出页变换拖动跟手（连续索引
-                    // draw 阶段读，零重组；松手取消由液滴回位曲线带回零）。
-                    onDragStateChange = { pageTransition.attachNavDrag(it) },
                 )
             }
         }

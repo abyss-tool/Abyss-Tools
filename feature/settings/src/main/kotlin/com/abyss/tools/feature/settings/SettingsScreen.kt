@@ -26,8 +26,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -74,7 +72,6 @@ import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
 import com.abyss.tools.core.common.LauncherIcon
 import com.abyss.tools.core.common.LauncherIconGateway
-import com.abyss.tools.core.common.PageTransitionStyle
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
@@ -300,7 +297,11 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString(KEY_GLASS_EDGE_TINT, value.storageValue).apply()
         }
 
-    /** 恢复液态玻璃全部精调项的默认值（不含指示器样式）。 */
+    /**
+     * 恢复「玻璃与液滴」面板全部精调项默认值（不含滑动指示器样式 ——
+     * 独立域；同面板的玻璃采样清晰度与应用内壁纸浅色蒙层一并纳入 ——
+     * 面板内所见即所复）。
+     */
     fun resetGlassSettings() {
         glassIntensity = 1f
         glassChromatic = true
@@ -311,6 +312,8 @@ class SettingsRepository(context: Context) {
         glassLensScale = 1f
         glassDropletMagnify = true
         glassEdgeTint = com.abyss.tools.core.common.AbyssEdgeTint.DEFAULT
+        glassSnapshotScale = GlassSampleSpec.DEFAULT_SNAPSHOT_SCALE
+        inAppScrimLight = InAppWallpaperScrimPolicy.LIGHT_DEFAULT
     }
 
     // ── 外观背景（ARC-013 / DC-013 · abyss-appearance-prefs-v1）──────
@@ -832,27 +835,6 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString(KEY_NAV_INDICATOR_STYLE, value.storageValue).apply()
         }
 
-    private var _pageTransitionStyle by mutableStateOf(
-        com.abyss.tools.core.common.PageTransitionStyle.fromStorage(
-            prefs.getString(KEY_PAGE_TRANSITION_STYLE, null),
-        ),
-    )
-
-    /**
-     * 换页动效样式（N-ANIM-003 · 六选一用户自主选择）：只存字符串
-     * "classic"/"outer_box"/"inner_box"/"cross_flip"/"wave"/"glass"
-     * （不存 ordinal / 类名）；读取端 fail-closed —— 任何非法值（含空串
-     * / 旧版残留 / 被篡改）回退经典平滑，不抛、不写回覆盖用户原值。
-     * 作用于底部导航 TAB 切换与拖动（点按 / 吸附 / rail）；REDUCED
-     *（系统移除动画 / Mono / SafeMode / LowRam）一律直切。
-     */
-    var pageTransitionStyle: com.abyss.tools.core.common.PageTransitionStyle
-        get() = _pageTransitionStyle
-        set(value) {
-            _pageTransitionStyle = value
-            prefs.edit().putString(KEY_PAGE_TRANSITION_STYLE, value.storage).apply()
-        }
-
     private var _launcherIcon by mutableStateOf(
         com.abyss.tools.core.common.LauncherIcon.from(prefs.getString(KEY_LAUNCHER_ICON, null)),
     )
@@ -938,7 +920,6 @@ class SettingsRepository(context: Context) {
         const val KEY_MONO_THEME = "theme_mono"
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_NAV_INDICATOR_STYLE = "nav_indicator_style"
-        const val KEY_PAGE_TRANSITION_STYLE = "page_transition_style"
         const val KEY_LAUNCHER_ICON = "launcher_icon"
         const val KEY_ICON_CUSTOM_MODE = "icon_custom_mode"
 
@@ -1310,8 +1291,9 @@ private fun AppearanceSectionPage(
                 }
             }
             // N-WP-009 v2 · 三级详情入口：壁纸链收敛为「自定义壁纸」三级页
-            //（应用内壁纸主体，N-UI-006 迁入）+ 玻璃与液滴 / 换页动效 /
-            // 应用图标；壁纸源总控卡与「壁纸与背景」页随用户指令下线。
+            //（应用内壁纸主体，N-UI-006 迁入）+ 玻璃与液滴 / 应用图标；
+            // 壁纸源总控卡与「壁纸与背景」页随用户指令下线；
+            // 「换页动效」页随 N-ANIM-003 整体下线（2026-12-11 用户指令）。
             AppearanceDetailPages.ALL.forEachIndexed { index, entry ->
                 Box(Modifier.fillMaxWidth().entranceStagger(2 + index)) {
                     AppearanceDetailEntryCard(
@@ -1340,17 +1322,15 @@ private fun AppearanceSectionPage(
  *
  * N-WP-009 v2（2026-12-11）：WALLPAPER 页由「壁纸与背景」改为「自定义壁纸」
  *（应用内壁纸主体迁入，pageId 字符串不变 —— 返回栈 token / 键存量兼容）；
- * N-ANIM-003 新增 `motion` 换页动效页。
+ * N-ANIM-003 `motion` 换页动效页已随换页动效整体下线删除（2026-12-11
+ * 用户指令「删掉换页动效」，存量 token fail-closed 丢弃）。
  */
 object AppearanceDetailPages {
-    /** 自定义壁纸：应用内动态光斑壁纸（预览即所得 → 一键应用）。 */
+    /** 自定义壁纸：用户自选本地图片 / 视频（预览即所得 → 一键应用）。 */
     const val WALLPAPER = "wallpaper"
 
     /** 玻璃与液滴：强度三参 / 色散 / 边缘光 / 指示器 / 采样档。 */
     const val GLASS = "glass"
-
-    /** 换页动效：六样式自主选择（N-ANIM-003）。 */
-    const val MOTION = "motion"
 
     /** 应用图标：少女 / 自定义图片 / 隐匿模式（N-ICON-002 精简版）。 */
     const val ICONS = "icons"
@@ -1364,7 +1344,6 @@ object AppearanceDetailPages {
     val ALL: List<Entry> = listOf(
         Entry(WALLPAPER, "wallpaper", "自定义壁纸"),
         Entry(GLASS, "brush", "玻璃与液滴"),
-        Entry(MOTION, "swap", "换页动效"),
         Entry(ICONS, "apps", "应用图标"),
     )
 
@@ -1394,8 +1373,6 @@ private fun AppearanceDetailEntryCard(
                         if (wallpaper != null && wallpaper.enabled && !mono) "生效中" else "未启用"
                     AppearanceDetailPages.GLASS ->
                         String.format(Locale.ROOT, "%.1f×", settings.glassIntensity)
-                    // N-ANIM-003：换页动效徽章 = 当前样式名。
-                    AppearanceDetailPages.MOTION -> pageTransitionStyleLabel(settings.pageTransitionStyle)
                     // N-ICON-002：图标区徽章自定义态感知（偏好缓存口径）
                     else -> if (settings.iconCustomMode) "自定义" else settings.launcherIcon.label
                 },
@@ -1408,9 +1385,8 @@ private fun AppearanceDetailEntryCard(
 
 /**
  * N-UI-005 · 外观三级详情页（FEAT-035 分区页之下再一级）：
- *  - 自定义壁纸：应用内动态光斑壁纸（N-UI-006 迁入，预览即所得）；
+ *  - 自定义壁纸：用户自选本地图片 / 视频（N-WP-009 v3，预览即所得）；
  *  - 玻璃与液滴：玻璃调校卡（含断路器横幅）+ 采样档 / 浅色蒙层；
- *  - 换页动效：六样式互斥单选（N-ANIM-003）；
  *  - 应用图标：少女 + 自定义图片 + 隐匿模式（N-ICON-002 精简版）。
  * 未知 pageId 诚实报错（fail-closed，与 SettingsSectionScreen 同纪律）。
  */
@@ -1450,7 +1426,6 @@ fun AppearanceDetailScreen(
                 }
             }
             AppearanceDetailPages.GLASS -> GlassDetailPage(settings)
-            AppearanceDetailPages.MOTION -> MotionDetailPage(settings)
             AppearanceDetailPages.ICONS -> IconsDetailPage(
                 settings = settings,
                 launcherIcons = launcherIcons,
@@ -1486,109 +1461,6 @@ private fun CustomWallpaperPage(
             onYieldDynamicBackground = onYieldDynamicBackground,
         )
     }
-}
-
-/** 三级页 · 换页动效（N-ANIM-003：六样式互斥单选，即时生效重启保持）。 */
-@Composable
-private fun MotionDetailPage(settings: SettingsRepository) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 8.dp)
-            .padding(bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        SectionHeader(title = "换页动效")
-        // 文案预算口径（UI-001）：装饰性长段禁止 —— 降级直切语义由
-        // MotionPolicy 单点承载，本页不重复解释（N-ANIM-003 FR-002）。
-        Text(
-            text = "切换与拖动过渡样式，即时生效",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        PageTransitionStyle.entries.forEach { style ->
-            PageTransitionStyleCard(
-                style = style,
-                selected = settings.pageTransitionStyle == style,
-                onClick = { settings.pageTransitionStyle = style },
-            )
-        }
-    }
-}
-
-/** 换页动效样式卡：名称 + 一句人话 + 选中态（N-ANIM-003 专用选择卡）。 */
-@Composable
-private fun PageTransitionStyleCard(
-    style: PageTransitionStyle,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Surface(
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        },
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = pageTransitionStyleLabel(style),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    // N-UI-002 FR-003：标题显式取色（onSurface）
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = pageTransitionStyleDesc(style),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = "当前样式",
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-    }
-}
-
-/** N-ANIM-003 · 换页动效样式名（人话，徽章与选择卡共用）。 */
-private fun pageTransitionStyleLabel(style: PageTransitionStyle): String = when (style) {
-    PageTransitionStyle.CLASSIC_SMOOTH -> "经典平滑"
-    PageTransitionStyle.OUTER_BOX -> "外盒子"
-    PageTransitionStyle.INNER_BOX -> "内盒子"
-    PageTransitionStyle.CROSS_FLIP -> "十字翻转"
-    PageTransitionStyle.WAVE -> "波浪"
-    PageTransitionStyle.GLASS -> "玻璃窗"
-}
-
-/** N-ANIM-003 · 换页动效样式一句话说明（≤18 字，ui_text_budget 口径）。 */
-private fun pageTransitionStyleDesc(style: PageTransitionStyle): String = when (style) {
-    PageTransitionStyle.CLASSIC_SMOOTH -> "新旧页 1:1 对向平移"
-    PageTransitionStyle.OUTER_BOX -> "双页绕外侧棱对旋翻开"
-    PageTransitionStyle.INNER_BOX -> "双页绕共享棱向内翻合"
-    PageTransitionStyle.CROSS_FLIP -> "双页绕中轴对旋交叉"
-    PageTransitionStyle.WAVE -> "横条错峰波浪推进"
-    PageTransitionStyle.GLASS -> "磨砂玻璃带扫掠揭页"
 }
 
 /** 三级页 · 玻璃与液滴（断路器横幅 + 强度三参 + 边缘光 + 指示器 + 采样档）。 */
@@ -1676,8 +1548,9 @@ private const val WALLPAPER_BRIDGE_V1 = true
  *    成本）、桥开关联动打开（探针因 bridgeEnabled 键控即时重跑）；
  *  - 一键停止 = 桥关 + 回 AUTO：不动其他源偏好，按钮语境下给人话反馈；
  *  - 状态行 + T1 色点保留（resolver 终裁结论同源回显，§5.5 文案表）；
- *  - 诚实口径：透传不冒充实时折射 —— 玻璃采样属 T2（M1，待探针 +
- *    ADR-019），本卡不承诺。
+ *  - 诚实口径（M1 更新）：透传态玻璃经 T2 位图镜像折射系统壁纸
+ *    （静态快照，玻璃调校照常生效）；镜像不可得（动态壁纸无快照 /
+ *    OEM 拒读）时玻璃回落 M3 卡面 —— 不冒充实时折射。
  */
 @Composable
 private fun WallpaperBridgeCard(

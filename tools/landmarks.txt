@@ -23,7 +23,6 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: filterNot { Capability.SH
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun PermissionManagementCard( :: 权限管理单卡（R06 合并档位头卡+权限中心）
 feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: PermissionManagementCard( :: 仪表盘接入权限管理（R06）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Motion.kt :: fun Modifier.abyssQuickTransition( :: 小幅快速显隐过渡（R09）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/NavDragState.kt :: class NavDragState internal constructor :: 底栏拖动态单一数据源（R05）
 core/common/src/main/kotlin/com/abyss/tools/core/common/QuickToolsPrefs.kt :: fun normalize( :: 快捷工具偏好归一化（R08）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeChip.kt :: widthIn(min = 128.dp) :: 快捷工具卡最小宽度（§7.4 标题竖排根治）
 
@@ -167,6 +166,10 @@ feature/background/src/main/kotlin/com/abyss/tools/feature/background/MpkgPrevie
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceImageCache.kt :: fun saveBytes( :: 提取图片字节直存外观缓存（N-WP-003 §3.2）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/MpkgScanScreen.kt :: fun applyPkgmWallpaper( :: 壁纸包设为壁纸直通主行动作（N-WP-003 §3.3）
 feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/InAppWallpaper.kt :: fun yieldToStaticWallpaper( :: 跨入口静态壁纸让位（N-WP-003 §3.3 MpkgOpenActivity 薄壳）
+feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/InAppWallpaper.kt :: suspend fun importMedia( :: 相册素材导入（拷贝私有目录 + 大小/类型裁决，N-WP-009 v3 FR-002）
+feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/InAppWallpaper.kt :: fun wallpaperKindOfMime( :: MIME→素材类型纯函数（N-WP-009 v3 fail-closed 拒绝非媒体）
+feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/InAppWallpaper.kt :: fun rememberCustomWallpaperPlayback( :: 播放态单实例（可见面与采样面共享帧源，视频单解码）
+core/wallpaper-bridge/src/main/kotlin/com/abyss/tools/core/wallpaperbridge/SystemWallpaperMirror.kt :: fun rememberSystemWallpaperMirror( :: T2 系统壁纸位图镜像（N-WP-008 M1：透传态玻璃折射复活）
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceImageCache.kt :: fun promoteTmp( :: 缓存原子替换时序修复入口（N-WP-003 变更记录 0.2）
 # N-ANIM-003（换页动效下线）：旧地标 `transition.isRunning`（N-WP-003 转场防叠影）与
 # `val transitionOverlayAlpha = when {`（N-WP-006 恒定底色）随两种换页动效全量下线
@@ -191,7 +194,6 @@ core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceBackdr
 # （拖动 / 捏合 / 双击重置三合一，WallpaperTransform 纯函数消费）——
 # N-WP-005 §2.4 定位自由度语义保留，自由度扩展见第七轮方案 FR-003。
 feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/DeviceScreenPreview.kt :: detectTransformGestures { _, pan, zoom, _ -> :: 设备镜像预览三合一手势（N-WP-007 FR-003，接替 N-WP-005 §2.4 拖拽地标）
-feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScene.kt :: fun buildSceneForDevice( :: 设备逻辑尺寸建场单一入口（N-WP-007 FR-001 三面同源）
 # N-WP-009 v2：`private fun WallpaperSourceCard(`（N-BG-010 总控卡）随壁纸源模块
 # 下线显式删除 —— 壁纸源快捷入口收敛为系统壁纸桥一键启动卡（WALLPAPER_BRIDGE_V1）。
 core/common/src/main/kotlin/com/abyss/tools/core/common/wallpaper/WallpaperSourceChoice.kt :: enum class WallpaperSourceChoice( :: 总控卡选择枚举 fail-closed（N-BG-010 FR-010）
@@ -257,16 +259,7 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: Modifier.clearWindowStale
 # 用户指令「十字翻转 波浪 外盒子 内盒子 玻璃窗 经典平滑 —— 作用于底部导航栏拖动；
 # 让这些过渡动画能自主选择」。#231 直切收口后由本规格恢复为六样式，快照覆盖层
 # 单活组合架构根治转场期双页并存（重影）复发面。
-core/common/src/main/kotlin/com/abyss/tools/core/common/PageTransitionStyle.kt :: enum class PageTransitionStyle( :: 六样式存储契约 fail-closed（N-ANIM-003 §2）
-core/common/src/main/kotlin/com/abyss/tools/core/common/PageTransitionMath.kt :: object PageTransitionMath :: 六样式变换数学单一来源（N-ANIM-003 §2，绘制层零自写插值）
-app/src/main/kotlin/com/abyss/tools/ui/motion/PageTransition.kt :: fun rememberPageTransition( :: 快照覆盖层装配入口（N-ANIM-003 §3）
-app/src/main/kotlin/com/abyss/tools/ui/motion/PageTransition.kt :: fun Modifier.pageTransitionCapture( :: 采集与压页修饰符（N-ANIM-003 §3：record 不上屏 / isCurrent draw 门控 / IDLE 零开销）
-app/src/main/kotlin/com/abyss/tools/ui/motion/PageTransition.kt :: fun switchTab( :: TAB 提交入口三路共用（N-ANIM-003 FR-001：点按 / 拖动吸附收尾 / rail）
-app/src/main/kotlin/com/abyss/tools/ui/motion/PageTransition.kt :: fun attachNavDrag( :: 拖动态上抛跟手接线（N-ANIM-003 FR-006：连续索引 draw 读零重组）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: val pageTransition = rememberPageTransition( :: 壳层覆盖层装配与三路接线（N-ANIM-003 §3）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun MotionDetailPage( :: 换页动效六选一三级页（N-ANIM-003 FR-008）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun PageTransitionStyleCard( :: 样式选择卡（N-ANIM-003 FR-008，徽章同源）
 # ── N-WP-009 v2（2026-12-11）：设置页壁纸分区重组与自定义壁纸直通 ────
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun CustomWallpaperPage( :: 自定义壁纸三级页（N-WP-009 v2 FR-001，设置壳承载页头）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun CustomWallpaperPage( :: 自定义壁纸三级页（N-WP-009 v3 FR-001，设置壳承载页头）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun startWallpaperBridge( :: 系统壁纸桥一键启动源联动（N-WP-009 v2：桥卡保留为唯一壁纸源快捷开关）
-feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScreen.kt :: fun CustomWallpaperBody( :: 应用内壁纸主体（设置三级页与工具页共用，N-WP-009 v2 FR-003）
+feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScreen.kt :: fun CustomWallpaperBody( :: 自定义壁纸主体（相册选图/视频，设置三级页与工具页共用，N-WP-009 v3 FR-003）
