@@ -23,6 +23,15 @@ object AbyssChannels {
     const val RELEASE_REPO: String = "abyss-tool/Abyss-Tools-Release"
     const val PLUGIN_HUB_REPO: String = "abyss-tool/Abyss-Plugins"
 
+    /**
+     * 镜像测速的 RELEASE 形态探测锚点（v0.7.0 MirrorLatencyProbe 消费；
+     * N-UPD-005 起设置页 MirrorPickerCard 与插件中心 MirrorSection 共用）：
+     * 真实已发布的 APK 资产路径（v0.3.0 稳定存在的历史 Release 资产）。
+     * R2 渠道 URL 纪律：业务代码一律引用本常量，禁止散落硬编码。
+     */
+    const val RELEASE_PROBE_ASSET: String =
+        "https://github.com/abyss-tool/Abyss-Tools-Release/releases/download/v0.3.0/abyss-tools-v0.3.0.apk"
+
     /** App 更新清单（发布仓 main 分支根，客户端检查更新的固定读取点）。 */
     const val VERSION_JSON: String =
         "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/version.json"

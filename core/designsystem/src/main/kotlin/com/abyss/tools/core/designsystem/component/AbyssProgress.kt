@@ -8,6 +8,7 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 
 /**
  * M3E 进度指示族（U2 收口，方案 §5「LoadingState / 进度」行 + §7 动效编排）：
@@ -32,6 +33,17 @@ import androidx.compose.ui.Modifier
  *     —— 在本组件集中 OptIn，业务页零扩散；LinearWavyProgressIndicator
  *     与 HorizontalFloatingToolbar 均已转稳定，无需登记。
  *
+ * N-UPD-005（P0）：进度条末端 stop indicator 小圆点根治 —— material3 1.5.0
+ * 确定态 LinearProgressIndicator / LinearWavyProgressIndicator 默认在轨道
+ * 末端绘制 stop indicator 小圆点（LinearTrackStopIndicatorSize），全部下载
+ * 类进度条末端常驻一个小点，用户可见缺陷。本封装显式关闭：
+ *  - LinearProgressIndicator → drawStopIndicator = {}（空 lambda 即禁用）；
+ *  - LinearWavyProgressIndicator determinate → stopSize = 0.dp。
+ * 一处收口全仓生效（20 个调用点全部经此封装，无裸调）；不定态 wavy 无
+ * stopSize 参数、无末端小点，不动。StatusChip 状态圆点与文案省略号不受
+ * 影响（那是语义载体，不是装饰）。防回潮门禁：tools/progress_indicator_lint.py
+ * （local_gate [18/18]）—— 业务页裸调 M3 进度条且未显式关闭 stop 参数即红。
+ *
  * 颜色 / 形状 / 动效全部走主题 token（组件不自带 colorScheme 覆盖）；
  * 本文件位于 core:designsystem 调色板定义层（ui_token_lint 豁免面）。
  */
@@ -45,7 +57,13 @@ fun AbyssLoadingIndicator(
     if (rememberReducedMotion()) {
         // 直切语义（Motion.kt 总闸）：静态确定态 —— 有进度显示进度，
         // 无进度停在轨道起点（不播任何循环动画）。
-        LinearProgressIndicator(progress = progress ?: { 0f }, modifier = modifier)
+        // N-UPD-005（P0）：drawStopIndicator 空 lambda —— 关闭确定态轨道末端的
+        // stop indicator 小圆点（1.5.0 默认 drawStopIndicator(...) 会画 4dp 圆点）。
+        LinearProgressIndicator(
+            progress = progress ?: { 0f },
+            modifier = modifier,
+            drawStopIndicator = {},
+        )
     } else if (progress != null) {
         LoadingIndicator(progress = progress, modifier = modifier)
     } else {
@@ -61,10 +79,24 @@ fun AbyssWavyProgress(
     progress: (() -> Float)? = null,
 ) {
     if (rememberReducedMotion()) {
-        LinearProgressIndicator(progress = progress ?: { 0f }, modifier = modifier)
+        // N-UPD-005（P0）：与 AbyssLoadingIndicator 同款 —— 关闭确定态末端
+        // stop indicator 小圆点（reduced motion 降级路径同样不能带点）。
+        LinearProgressIndicator(
+            progress = progress ?: { 0f },
+            modifier = modifier,
+            drawStopIndicator = {},
+        )
     } else if (progress != null) {
-        LinearWavyProgressIndicator(progress = progress, modifier = modifier)
+        // N-UPD-005（P0）：stopSize = 0.dp —— determinate 默认
+        // WavyProgressIndicatorDefaults.LinearTrackStopIndicatorSize 会在轨道
+        // 末端画小圆点（20 个下载类调用点全部经此封装收口）。
+        LinearWavyProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            stopSize = 0.dp,
+        )
     } else {
+        // 不定态无 stopSize 参数、无末端小点（波幅往复形态），保持默认。
         LinearWavyProgressIndicator(modifier = modifier)
     }
 }

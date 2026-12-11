@@ -8,7 +8,7 @@
 | 规格编号 | `UPD-007` |
 | 所属域 | 核心 |
 | 承载形态 | 纯 JVM |
-| 当前状态 | 基线已实现 |
+| 当前状态 | 基线已实现 + N-UPD-005 联动（probeCache 双消费方：插件中心 MirrorSection + 设置页 MirrorPickerCard；测速证据共享） |
 | 优先级 / 里程碑 | P1 / M0 |
 | 组织与基线 | abyss-tool 组织 19 仓库克隆研究；v0.9.5 / versionCode 28 |
 | 标签 | 镜像 · 测速 · 回退链 |

@@ -5,6 +5,11 @@
   "tag": "v0.2.0",
   "publishedAt": "2026-11-01T12:00:00Z",
   "notes": "本地 fixture：fromTag 命中 v0.1.0 → 增量补丁可用。",
+  "delivery": {
+    "patch": true,
+    "full": true,
+    "patchFromTag": "v0.1.0"
+  },
   "download": {
     "url": "https://example.com/abyss-v0.2.0.apk",
     "sizeBytes": 12345678,

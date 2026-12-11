@@ -1,0 +1,232 @@
+package com.abyss.tools.core.update
+
+import com.abyss.tools.core.common.UpdateMode
+import java.io.File
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * UpdateModeResolver 决策矩阵单测（N-UPD-005 FR-002/003 · AC-002，纯 JVM）。
+ *
+ * 15 夹具 = 3 模式 × 5 链状态（可用 / 空链 / 缺摘要 / 链尾漂移 / baseApk
+ * 不可得）—— 结果与规格 §4.2 矩阵逐格对照；allowSilentFallback 仅 AUTO
+ * 为真（R7：PATCH 静默改走整包违背「可选」语义）。
+ */
+class UpdateModeResolverTest {
+
+    private val goodHop = PatchInfo(
+        url = "https://example.com/p.vcdiff",
+        fromTag = "v0.11.0",
+        toTag = "v0.12.0",
+        sizeBytes = 234567,
+        sha256 = "1cea8d657b7140a540576b0dcb959eed46abe6917d39feba49ab3e27d49f9eb6",
+        baseSha256 = "c4177ca28907a273d3d0c410a2d3ecd2d082a70c4e54d60fc9a44d9c67a67c7b",
+        targetSha256 = "7be6b2b7353c6e58a0123c3506e4e4c39254a938504c4154762409d60b760931",
+    )
+
+    private fun available(
+        chain: List<PatchInfo>,
+        withFull: Boolean = true,
+        delivery: DeliveryInfo? = null,
+    ): UpdateCheckResult.Available = UpdateCheckResult.Available(
+        manifest = VersionManifest(
+            versionName = "0.12.0",
+            versionCode = 12,
+            tag = "v0.12.0",
+            download = if (withFull) DownloadInfo(
+                url = "https://example.com/a.apk",
+                sizeBytes = 12345678,
+                sha256 = "7be6b2b7353c6e58a0123c3506e4e4c39254a938504c4154762409d60b760931",
+            ) else null,
+            delivery = delivery,
+        ),
+        latest = com.abyss.tools.core.common.SemVer.parse("0.12.0")!!,
+        patchApplicable = chain.isNotEmpty(),
+        patch = chain.firstOrNull(),
+        patchChain = chain,
+    )
+
+    // ── AUTO 档（默认，等价基线）──────────────────────────────────────
+
+    @Test
+    fun `AUTO 链可用 → PATCH_CHAIN 且允许静默回退`() {
+        val plan = UpdateModeResolver.resolve(UpdateMode.AUTO, available(listOf(goodHop)))
+        assertEquals(UpdatePlanKind.PATCH_CHAIN, plan.kind)
+        assertEquals(listOf(goodHop), plan.chain)
+        assertTrue(plan.allowSilentFallback)
+    }
+
+    @Test
+    fun `AUTO 空链 → FULL_APK 且允许静默回退`() {
+        val plan = UpdateModeResolver.resolve(UpdateMode.AUTO, available(emptyList()))
+        assertEquals(UpdatePlanKind.FULL_APK, plan.kind)
+        assertTrue(plan.allowSilentFallback)
+    }
+
+    @Test
+    fun `AUTO 缺摘要链 → FULL_APK（盲合成必拒）`() {
+        val hop = goodHop.copy(baseSha256 = null)
+        val plan = UpdateModeResolver.resolve(UpdateMode.AUTO, available(listOf(hop)))
+        assertEquals(UpdatePlanKind.FULL_APK, plan.kind)
+    }
+
+    @Test
+    fun `AUTO 链尾漂移 → FULL_APK（防清单漂移）`() {
+        val hop = goodHop.copy(toTag = "v0.11.99")
+        val plan = UpdateModeResolver.resolve(UpdateMode.AUTO, available(listOf(hop)))
+        assertEquals(UpdatePlanKind.FULL_APK, plan.kind)
+    }
+
+    @Test
+    fun `AUTO baseApk 不可得 → FULL_APK（合成无基线）`() {
+        val plan = UpdateModeResolver.resolve(
+            UpdateMode.AUTO, available(listOf(goodHop)), baseApkAvailable = false,
+        )
+        assertEquals(UpdatePlanKind.FULL_APK, plan.kind)
+    }
+
+    // ── PATCH 档（优先补丁，失败不静默回退）──────────────────────────
+
+    @Test
+    fun `PATCH 链可用 → PATCH_CHAIN 且不允许静默回退`() {
+        val plan = UpdateModeResolver.resolve(UpdateMode.PATCH, available(listOf(goodHop)))
+        assertEquals(UpdatePlanKind.PATCH_CHAIN, plan.kind)
+        assertFalse(plan.allowSilentFallback)
+    }
+
+    @Test
+    fun `PATCH 空链 → UNAVAILABLE 人话原因（禁用主按钮）`() {
+        val plan = UpdateModeResolver.resolve(UpdateMode.PATCH, available(emptyList()))
+        assertEquals(UpdatePlanKind.UNAVAILABLE, plan.kind)
+        assertNotNull(plan.reason)
+        assertEquals("通道暂无增量补丁资产", plan.reason)
+    }
+
+    @Test
+    fun `PATCH 缺摘要链 → UNAVAILABLE（不盲合成）`() {
+        val hop = goodHop.copy(targetSha256 = null)
+        val plan = UpdateModeResolver.resolve(UpdateMode.PATCH, available(listOf(hop)))
+        assertEquals(UpdatePlanKind.UNAVAILABLE, plan.kind)
+        assertEquals("补丁链校验未过（缺摘要或链尾漂移）", plan.reason)
+    }
+
+    @Test
+    fun `PATCH 链尾漂移 → UNAVAILABLE（防清单漂移）`() {
+        val hop = goodHop.copy(toTag = "v0.11.99")
+        val plan = UpdateModeResolver.resolve(UpdateMode.PATCH, available(listOf(hop)))
+        assertEquals(UpdatePlanKind.UNAVAILABLE, plan.kind)
+    }
+
+    @Test
+    fun `PATCH baseApk 不可得 → UNAVAILABLE（人话原因含基线）`() {
+        val plan = UpdateModeResolver.resolve(
+            UpdateMode.PATCH, available(listOf(goodHop)), baseApkAvailable = false,
+        )
+        assertEquals(UpdatePlanKind.UNAVAILABLE, plan.kind)
+        assertEquals("无法定位本机安装包基线", plan.reason)
+    }
+
+    // ── FULL 档（完整包覆盖，不碰补丁资产）──────────────────────────
+
+    @Test
+    fun `FULL 链可用 → FULL_APK（不解析不下载补丁）`() {
+        val plan = UpdateModeResolver.resolve(UpdateMode.FULL, available(listOf(goodHop)))
+        assertEquals(UpdatePlanKind.FULL_APK, plan.kind)
+        assertTrue(plan.chain.isEmpty())
+    }
+
+    @Test
+    fun `FULL 空链 → FULL_APK`() {
+        val plan = UpdateModeResolver.resolve(UpdateMode.FULL, available(emptyList()))
+        assertEquals(UpdatePlanKind.FULL_APK, plan.kind)
+    }
+
+    @Test
+    fun `FULL 缺摘要链 → FULL_APK（链状态与 FULL 档无关）`() {
+        val hop = goodHop.copy(baseSha256 = null)
+        val plan = UpdateModeResolver.resolve(UpdateMode.FULL, available(listOf(hop)))
+        assertEquals(UpdatePlanKind.FULL_APK, plan.kind)
+    }
+
+    @Test
+    fun `FULL 链尾漂移 → FULL_APK（链状态与 FULL 档无关）`() {
+        val hop = goodHop.copy(toTag = "v0.11.99")
+        val plan = UpdateModeResolver.resolve(UpdateMode.FULL, available(listOf(hop)))
+        assertEquals(UpdatePlanKind.FULL_APK, plan.kind)
+    }
+
+    @Test
+    fun `FULL 无整包资产 → UNAVAILABLE 人话原因`() {
+        val plan = UpdateModeResolver.resolve(UpdateMode.FULL, available(listOf(goodHop), withFull = false))
+        assertEquals(UpdatePlanKind.UNAVAILABLE, plan.kind)
+        assertEquals("通道未发布整包资产", plan.reason)
+    }
+
+    // ── AUTO 兜底 / delivery 元数据 / plan 派生量 ──────────────────
+
+    @Test
+    fun `AUTO 链与整包全无 → UNAVAILABLE 人话原因`() {
+        val plan = UpdateModeResolver.resolve(UpdateMode.AUTO, available(emptyList(), withFull = false))
+        assertEquals(UpdatePlanKind.UNAVAILABLE, plan.kind)
+        assertEquals("通道暂无可用更新资产", plan.reason)
+    }
+
+    @Test
+    fun `旧清单无 delivery → 解析为 null 且矩阵不变（前向兼容）`() {
+        val result = available(listOf(goodHop), delivery = null)
+        assertNull(result.manifest.delivery)
+        val plan = UpdateModeResolver.resolve(UpdateMode.PATCH, result)
+        assertEquals(UpdatePlanKind.PATCH_CHAIN, plan.kind)
+    }
+
+    @Test
+    fun `delivery patch=false 时 PATCH 空链原因如实声明整包交付`() {
+        val plan = UpdateModeResolver.resolve(
+            UpdateMode.PATCH,
+            available(emptyList(), delivery = DeliveryInfo(patch = false, full = true)),
+        )
+        assertEquals(UpdatePlanKind.UNAVAILABLE, plan.kind)
+        assertEquals("通道声明本版为整包交付", plan.reason)
+    }
+
+    @Test
+    fun `plan sizeBytes 补丁链 = 各跳之和，整包 = download sizeBytes`() {
+        val twoHops = listOf(goodHop, goodHop.copy(fromTag = "v0.12.0"))
+        val patchPlan = UpdateModeResolver.resolve(UpdateMode.AUTO, available(twoHops))
+        assertEquals(goodHop.sizeBytes * 2, patchPlan.sizeBytes)
+        val fullPlan = UpdateModeResolver.resolve(UpdateMode.FULL, available(twoHops))
+        assertEquals(12345678L, fullPlan.sizeBytes)
+    }
+
+    @Test
+    fun `UpdateManager plan 组合检查与裁决（fixture 通道）`() = runTest {
+        val raw = javaClass.classLoader!!.getResourceAsStream("channel/version-available-patch.json")!!
+            .use { it.readBytes() }.decodeToString()
+        val transport = object : HttpTransport {
+            override fun get(url: String): String = raw
+            override fun download(url: String, dest: File, onProgress: (Long, Long) -> Unit) {}
+        }
+        val manager = UpdateManager(
+            transport = transport,
+            versionJsonUrl = "https://x/version.json",
+            cacheDir = File(System.getProperty("java.io.tmpdir"), "resolver-test"),
+        )
+        val current = com.abyss.tools.core.common.SemVer.parse("0.1.0")!!
+        // AUTO：fixture 直达链可用（fromTag=v0.1.0 命中）→ PATCH_CHAIN
+        val planned = manager.plan(current, UpdateMode.AUTO, baseApkAvailable = true)
+        assertTrue(planned.check is UpdateCheckResult.Available)
+        assertEquals(UpdatePlanKind.PATCH_CHAIN, planned.plan!!.kind)
+        // PATCH：同链可用；baseApk 不可得 → UNAVAILABLE + 基线人话原因
+        val noBase = manager.plan(current, UpdateMode.PATCH, baseApkAvailable = false)
+        assertEquals(UpdatePlanKind.UNAVAILABLE, noBase.plan!!.kind)
+        assertEquals("无法定位本机安装包基线", noBase.plan!!.reason)
+        // FULL：恒整包（fixture 带整包资产）
+        val full = manager.plan(current, UpdateMode.FULL, baseApkAvailable = true)
+        assertEquals(UpdatePlanKind.FULL_APK, full.plan!!.kind)
+    }
+}

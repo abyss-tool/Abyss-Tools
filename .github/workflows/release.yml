@@ -31,6 +31,13 @@ on:
         description: '通道标识'
         required: false
         default: 'framework-preview'
+      # N-UPD-005（FR-005）：交付模式（patch = 差分硬门禁红灯；full = 显式
+      # 整包；auto = 按产物诚实降级 —— tag 触发恒 auto）。
+      delivery_mode:
+        description: '交付方式（N-UPD-005）'
+        type: choice
+        options: [auto, patch, full]
+        default: auto
 
 concurrency:
   group: release-${{ github.ref }}
@@ -44,6 +51,9 @@ jobs:
     name: Build & Publish
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # N-UPD-005：交付模式单一事实源（tag 触发无 inputs → 恒 auto 基线）。
+      DELIVERY_MODE: ${{ github.event.inputs.delivery_mode || 'auto' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -160,14 +170,20 @@ jobs:
 
       # ── N-UPD-004（v0.12）：vcdiff 差分生成（tag 发布路径与 auto-release 同源）
       # 失败/不划算 → exit 3（continue-on-error 吸收）→ 整包发布照常。
+      # N-UPD-005（§4.3）：full 跳过 / patch 红灯 / auto 诚实降级（同 auto-release）。
       - name: Generate vcdiff delta patch (N-UPD-004)
         if: steps.version.outputs.skip != 'true'
         id: delta
-        continue-on-error: true
+        continue-on-error: ${{ env.DELIVERY_MODE != 'patch' }}
         env:
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xdelta3
+          if [ "$DELIVERY_MODE" = "full" ]; then
+            echo "::notice::delivery_mode=full —— 显式整包交付，跳过差分生成"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           CHANNEL_JSON=$(curl -fsSL --max-time 30 \
             -H "Authorization: Bearer $RELEASE_TOKEN" \
             -H "Accept: application/vnd.github.raw" \
@@ -175,6 +191,10 @@ jobs:
           PREV_TAG=$(echo "$CHANNEL_JSON" | jq -r '.tag // empty')
           PREV_SHA=$(echo "$CHANNEL_JSON" | jq -r '.download.sha256 // empty')
           if [ -z "$PREV_TAG" ] || [ -z "$PREV_SHA" ]; then
+            if [ "$DELIVERY_MODE" = "patch" ]; then
+              echo "::error::delivery_mode=patch 但通道无上一版基线 —— 红灯拒发（N-UPD-005）"
+              exit 1
+            fi
             echo "::warning::通道无上一版基线（首次发布？）—— 跳过差分，整包发布"
             echo "skip=1" >> "$GITHUB_OUTPUT"
             exit 3
@@ -190,6 +210,10 @@ jobs:
             echo "patch_file=$RUNNER_TEMP/abyss-delta/patch.vcdiff" >> "$GITHUB_OUTPUT"
             echo "patch_meta=$RUNNER_TEMP/abyss-delta/patch-meta.json" >> "$GITHUB_OUTPUT"
           else
+            if [ "$DELIVERY_MODE" = "patch" ]; then
+              echo "::error::delivery_mode=patch 差分生成失败 —— 红灯拒发，绝不静默整包（N-UPD-005）"
+              exit 1
+            fi
             echo "::warning::差分生成跳过/失败 —— 整包发布照常"
             echo "skip=1" >> "$GITHUB_OUTPUT"
             exit 3
@@ -231,7 +255,12 @@ jobs:
             --commit-sha "${{ github.sha }}"
             --seed-file "$SEED_FILE"
             --pubkey-file "$PUBKEY_FILE"
+            # N-UPD-005（FR-005）：交付模式随发布落通道 delivery 声明。
+            --delivery-mode "$DELIVERY_MODE"
           )
+          if [ "$DELIVERY_MODE" = "patch" ]; then
+            args+=(--require-patch)
+          fi
           # N-UPD-004：差分产物就绪时才传（skip / 失败 → 不传 → 整包发布）
           if [ -n "${{ steps.delta.outputs.patch_file }}" ] && [ -f "${{ steps.delta.outputs.patch_file }}" ]; then
             args+=(

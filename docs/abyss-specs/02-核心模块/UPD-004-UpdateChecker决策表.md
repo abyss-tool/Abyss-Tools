@@ -8,7 +8,7 @@
 | 规格编号 | `UPD-004` |
 | 所属域 | 核心 |
 | 承载形态 | 纯 JVM |
-| 当前状态 | 基线已实现 |
+| 当前状态 | 基线已实现 + N-UPD-005 联动（决策表之后新增 UpdateModeResolver 模式裁决层：AUTO/PATCH/FULL 三档，本表本身零改动） |
 | 优先级 / 里程碑 | P0 / M0 |
 | 组织与基线 | abyss-tool 组织 19 仓库克隆研究；v0.9.5 / versionCode 28 |
 | 标签 | 决策表 · fail-closed |

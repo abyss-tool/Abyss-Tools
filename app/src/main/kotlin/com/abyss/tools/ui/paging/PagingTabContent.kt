@@ -316,6 +316,8 @@ private fun PagingScreenRouter(
             versionName = AppInfo.VERSION_NAME,
             launcherIcons = registry.launcherIconGateway,
             onClearPluginCache = { registry.pluginInstaller.clearCache() },
+            // N-UPD-005：更新分区镜像可选（共享路由器，probeCache 互通）
+            mirrorRouter = registry.mirrorRouter,
             onRestartOnboarding = deps.onReopenOnboarding,
             sessionLog = registry.sessionLog,
             onUndoEvent = { eventId ->

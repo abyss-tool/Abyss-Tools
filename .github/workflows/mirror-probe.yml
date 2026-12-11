@@ -1,0 +1,88 @@
+name: Mirror Probe (N-UPD-005)
+
+# ── N-UPD-005 · §5.6 镜像准入实测工具 ─────────────────────────────────
+# 用途：对 MirrorCatalog 既有条目 + 候选镜像做「双形态 HEAD+Range 探测」
+# （RELEASE 用真实 APK 资产路径、RAW 用插件中心索引），产出 TTFB 证据表
+# —— 候选准入（TTFB ≤ 1.5s 且双形态可达）与死镜像下架（连续 24h 不可达
+# 观察）共用本入口。
+#
+# 触发：workflow_dispatch（手工 / 调度）。探测只读公共资产，零 secrets。
+# 证据落点：run summary + 日志（PR 引用 run URL 即准入证据）。
+# 注意 vantage：GitHub runner（Azure 海外节点）证明「镜像存活且正确
+# 服务 GitHub 资产」；大陆用户的实际时延以客户端 MirrorLatencyProbe
+# （设置页 / 插件中心「测速」）为准 —— 两层证据互补，缺一不可。
+
+on:
+  workflow_dispatch: {}
+  # 准入证据进 PR：触碰探测工具或镜像目录的 PR 自动跑一遍双形态探测
+  #（PR body 可直接引用 run URL 作为准入 / 下架证据）。
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/mirror-probe.yml'
+      - 'core/common/src/main/kotlin/com/abyss/tools/core/common/MirrorCatalog.kt'
+      - 'docs/UPDATE_CHANNEL.md'
+  schedule:
+    # 每日 00:00 UTC 一次存活观察（N-UPD-005 §5.6.3：连续 24h 不可达即下架候选）
+    - cron: '0 0 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Dual-form TTFB probe
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Probe mirrors (RELEASE + RAW dual form)
+        run: |
+          set -euo pipefail
+          APK="https://github.com/abyss-tool/Abyss-Tools-Release/releases/download/v0.12.22/abyss-tools-v0.12.22.apk"
+          RAW="https://raw.githubusercontent.com/abyss-tool/Abyss-Plugins/main/plugins.json"
+          # 既有目录（id|prefix/说明）+ N-UPD-005 候选（准入待定）。
+          MIRRORS=(
+            "ghfast|https://ghfast.top/|existing"
+            "ghproxy-net|https://ghproxy.net/|existing"
+            "gh-proxy-com|https://gh-proxy.com/|existing"
+            "ghproxy-cn|https://ghproxy.cn/|existing"
+            "raw-gitmirror|HOST_SWAP:raw.gitmirror.com|existing"
+            "ghproxy-cc|https://ghproxy.cc/|candidate"
+            "gh-llkk|https://gh.llkk.cc/|candidate"
+            "hub-gitmirror|https://hub.gitmirror.com/|candidate"
+          )
+          probe() { # $1 = full url → "status ttfb_ms"
+            local start end code
+            start=$(date +%s%3N)
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 -I -H "Range: bytes=0-0" "$1" 2>/dev/null || true)
+            end=$(date +%s%3N)
+            echo "$code $((end - start))"
+          }
+          {
+            echo "| 镜像 | 形态 | 状态 | 来源 | TTFB |"
+            echo "| --- | --- | --- | --- | --- |"
+            for entry in "${MIRRORS[@]}"; do
+              IFS='|' read -r id aff kind <<< "$entry"
+              if [[ "$aff" == HOST_SWAP:* ]]; then
+                host="${aff#HOST_SWAP:}"
+                rel_url="$APK"; raw_url="https://${host}/abyss-tool/Abyss-Plugins/main/plugins.json"
+              else
+                rel_url="${aff}${APK}"; raw_url="${aff}${RAW}"
+              fi
+              read -r rc rt < <(probe "$rel_url")
+              echo "| $id | RELEASE | $rc | $kind | ${rt} ms |"
+              if [[ "$aff" != HOST_SWAP:* ]]; then
+                read -r wc wt < <(probe "$raw_url")
+                echo "| $id | RAW | $wc | $kind | ${wt} ms |"
+              else
+                echo "| $id | RAW(swap) | n/a | $kind | host 形态仅服务 raw |"
+              fi
+            done
+            echo ""
+            echo "判据（N-UPD-005 §5.6 准入表）：双形态 HEAD+Range 可达（2xx/3xx）且 TTFB ≤ 1500 ms。"
+            echo "vantage = GitHub Actions runner（存活证据）；大陆时延证据由客户端 MirrorLatencyProbe 补齐。"
+          } | tee probe-table.md
+          {
+            echo "### N-UPD-005 镜像双形态探测"
+            cat probe-table.md
+          } >> "$GITHUB_STEP_SUMMARY"

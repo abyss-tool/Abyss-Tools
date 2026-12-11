@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""N-UPD-004 · 差分链与契约门禁（local_gate [15/15]）。
+"""N-UPD-004 · 差分链与契约门禁（local_gate [15/18]）。
 
 校验对象（DC-010 纪律：测试夹具即通道契约镜像）：
   - core/update/src/test/resources/channel/version-*.json：
@@ -7,6 +7,9 @@
       · download.chunkSize ↔ download.chunkSha256s 成对出现（有 chunk 必有
         摘要列表，反之亦然；逐条 64 位 hex）；
       · patch.sizeBytes ≤ 0.25 × download.sizeBytes（体积门禁镜像，FR-014）；
+      · N-UPD-005：delivery（存在时）可选字段合法性 —— patch / full 布尔、
+        patchFromTag v 前缀 tag；且 delivery.patch=true 必带 patch 资产
+        （「说有补丁却无资产」即红灯，FR-004/005 通道面一致性）；
   - core/update/src/test/resources/channel/patches-index.json：
       · patches[] 无重复 (fromTag, toTag) 段；
       · patches[] / aggregates[] 摘要字段 64 位 hex；
@@ -16,8 +19,9 @@
         UpdateChecker.resolvePatchChain 同语义）。
 
 带 --self-test：坏输入夹具（坏 hex / chunk 不成对 / 链有环 / latestTag
-漂移 / 聚合超窗 / 体积超比）必须被拒 —— 规则失灵与规则通过可区分
-（local_gate [7/15] 自测基线自动纳入）。
+漂移 / 聚合超窗 / 体积超比 / delivery 坏类型 / delivery.patch 与资产
+错配）必须被拒 —— 规则失灵与规则通过可区分（local_gate [7/18] 自测基线
+自动纳入）。
 """
 from __future__ import annotations
 
@@ -66,6 +70,27 @@ def _check_chunks(obj: dict, ctx: str) -> None:
         _check_hex(sha, f"{ctx}.chunkSha256s[{i}]")
 
 
+def _check_delivery(data: dict, ctx: str) -> None:
+    """N-UPD-005：delivery 可选字段合法性 + 与 patch 资产的通道面一致性。"""
+    delivery = data.get("delivery")
+    if delivery is None:
+        return
+    if not isinstance(delivery, dict):
+        fail(f"{ctx}: delivery 应为对象 → {delivery!r}")
+        return
+    for field in ("patch", "full"):
+        value = delivery.get(field)
+        if value is None:
+            continue
+        if not isinstance(value, bool):
+            fail(f"{ctx}: delivery.{field} 应为布尔（实测 {value!r}）")
+    from_tag = delivery.get("patchFromTag")
+    if from_tag is not None and (not isinstance(from_tag, str) or not from_tag.startswith("v")):
+        fail(f"{ctx}: delivery.patchFromTag 应为 v 前缀 tag（实测 {from_tag!r}）")
+    if delivery.get("patch") is True and not isinstance(data.get("patch"), dict):
+        fail(f"{ctx}: delivery.patch=true 但通道无 patch 资产（「说有补丁却无资产」红灯）")
+
+
 def check_version_fixtures(base: Path) -> None:
     for path in sorted(base.glob("version-*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -87,6 +112,7 @@ def check_version_fixtures(base: Path) -> None:
                         f"{path.name}: patch 体积 {patch['sizeBytes']} B 超过整包 "
                         f"{MAX_PATCH_RATIO:.0%}（实测 {ratio:.0%}，FR-014 体积门禁镜像）"
                     )
+        _check_delivery(data, path.name)
 
 
 def _has_cycle(patches: list) -> bool:
@@ -213,6 +239,29 @@ def self_test() -> None:
             '"chunkSha256s": ["' + "b" * 64 + '", "' + "c" * 64 + '"]')}, False),
         ("体积超比被拒", {"version-bad.json": good_ver.replace('"sizeBytes": 100,', '"sizeBytes": 999,')}, False),
     ]
+
+    # ── N-UPD-005：delivery 字段契约自测 ──────────────────────────
+    good_delivery = good_ver.replace(
+        '"patch": {',
+        '"delivery": {"patch": true, "full": true, "patchFromTag": "v0.1.0"},\n        "patch": {',
+        1,
+    )
+    cases += [
+        ("delivery 合法夹具全绿", {"version-delivery.json": good_delivery}, True),
+        ("delivery.patch 非布尔被拒", {"version-bad.json": good_delivery.replace(
+            '"patch": true, "full": true', '"patch": "yes", "full": true')}, False),
+        ("delivery.patchFromTag 无 v 前缀被拒", {"version-bad.json": good_delivery.replace(
+            '"patchFromTag": "v0.1.0"', '"patchFromTag": "0.1.0"')}, False),
+    ]
+    # delivery.patch=true 但通道无 patch 资产（「说有补丁却无资产」）—— 经
+    # json 解析改写（字符串替换对 json.dumps 紧凑形态不可靠）。
+    bad_no_patch = json.loads(good_delivery)
+    bad_no_patch["patch"] = None
+    cases.append((
+        "delivery.patch=true 无 patch 资产被拒",
+        {"version-bad.json": json.dumps(bad_no_patch)},
+        False,
+    ))
     import copy
 
     bad_cycle = json.loads(good_idx)

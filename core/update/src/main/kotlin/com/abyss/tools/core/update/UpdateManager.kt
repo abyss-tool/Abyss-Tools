@@ -1,11 +1,24 @@
 package com.abyss.tools.core.update
 
 import com.abyss.tools.core.common.SemVer
+import com.abyss.tools.core.common.UpdateMode
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.abyss.tools.core.update.VcdiffPatchApplier
+
+/**
+ * N-UPD-005 · 检查 + 模式裁决的复合产物（UpdateManager.plan 出参）。
+ *
+ * [plan] 仅在 [check] 为 Available 时非 null（UpToDate / Failed 不存在
+ * 「执行计划」语义）；UI 消费：文案 / 按钮形态 / 下载分支全部以 plan
+ * 为单一事实源，不再各自内联 chainUsable 判据（杜绝 UI 与 core 两处漂移）。
+ */
+data class PlannedUpdate(
+    val check: UpdateCheckResult,
+    val plan: UpdatePlan?,
+)
 
 /**
  * 更新编排器：检查 → 下载 → 校验 → （应用 / 安装）。
@@ -53,6 +66,36 @@ class UpdateManager(
         current: SemVer,
         currentTag: String = current.toTag(),
     ): UpdateCheckResult = checker.check(current, currentTag)
+
+    /**
+     * N-UPD-005：检查更新 + 模式裁决一步到位（FR-002）。
+     *
+     * 内部 = [checkForUpdate] + [UpdateModeResolver.resolve]；[checkForUpdate]
+     * 原签名零破坏（既有调用方 / 测试不受影响）。模式按次由 UI 传入
+     * （设置页三档实时读 settings.updateMode），不注入装配层 —— 手动 DI
+     * 纪律：新依赖先问能不能接口隔离（此处连接口都不需要，纯参数）。
+     *
+     * @param baseApkAvailable 本机安装包基线可得（applicationInfo.sourceDir
+     *        非空的布尔；Android 依赖隔离在调用点，core:update 保持纯 JVM
+     *        —— ARC-008 纪律）。
+     */
+    suspend fun plan(
+        current: SemVer,
+        mode: UpdateMode,
+        currentTag: String = current.toTag(),
+        baseApkAvailable: Boolean = true,
+    ): PlannedUpdate {
+        val check = checkForUpdate(current, currentTag)
+        val plan = (check as? UpdateCheckResult.Available)?.let {
+            UpdateModeResolver.resolve(
+                mode = mode,
+                result = it,
+                delivery = it.manifest.delivery,
+                baseApkAvailable = baseApkAvailable,
+            )
+        }
+        return PlannedUpdate(check, plan)
+    }
 
     /** 更新日志（changelog.json）。未配置通道地址 → 人话失败。 */
     suspend fun fetchChangelog(): Result<ChangelogManifest> = withContext(Dispatchers.IO) {

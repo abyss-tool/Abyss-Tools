@@ -77,6 +77,14 @@
   递归校验内嵌的 GitHub 白名单 URL）；一切资产仍强制 SHA-256 校验
   （fail-closed）—— 镜像被劫持最多表现为「下载失败 / 校验不过」，
   不可能植入被篡改的载荷。
+- **设置页镜像可选（N-UPD-005，v0.12.23 起）**：更新分区「下载通道」卡
+  （MirrorPickerCard）与插件中心共用 `settings.downloadMirror` 偏好与
+  `probeCache` 探测缓存 —— 自更新场景不再需要绕道插件页切镜像。
+- **新域准入流程（ADR-016 方案 A）**：候选经双形态实测准入才可入
+  `MirrorCatalog`（准入工具 `.github/workflows/mirror-probe.yml`，判据 =
+  HEAD+Range 双形态可达且 TTFB ≤ 1.5s；连续 24h 不可达按目录纪律下架，
+  PR 删除即可、持久化偏好未知 id 经 `byId → null` 回退自动模式不炸）；
+  远端动态下发域继续禁止。
 
 ## 自动发布（v0.7.0 起，auto-release.yml）
 
@@ -113,14 +121,29 @@ VERSION_NAME 原样采用；已发布过则 patch 自动递增，versionCode 恒
 →「下载并安装整包」→ 下载 → SHA-256 校验 → PackageInstaller 安装
 （入库 keystore 同签名 → 覆盖安装零冲突）。
 
-## 客户端决策表（core:update UpdateChecker）
+## 客户端决策表（core:update UpdateChecker + UpdateModeResolver）
+
+**第一层：检查更新（UpdateChecker 决策表，零改动）**
 
 | 条件 | 结果 |
 | --- | --- |
 | `latest <= current` | UpToDate |
-| `latest > current` 且 `patch.fromTag == 当前 tag` | Available（**增量**） |
+| `latest > current` 且 `patch.fromTag == 当前 tag` | Available（**直达增量**） |
+| `latest > current` 且 patches.json 存在 `当前 tag → latestTag` 可达链 | Available（**BFS 全链**，一次合成到终态） |
 | `latest > current` 其余情形 | Available（整包 / 资产未发布） |
 | 网络 / JSON / 版本号非法 | Failed（fail-closed，绝不猜测） |
+
+**第二层：模式裁决（N-UPD-005 · UpdateModeResolver 纯函数，v0.12.23 起）**
+
+用户偏好三档 `settings.updateMode`（auto / patch / full，默认 auto = 基线行为），
+对 Available 结果 + `baseApk` 可得性产出 `UpdatePlan`（UI 文案 / 按钮形态 /
+下载分支 / 诊断事件的单一事实源）：
+
+| 模式 | 链可用（非空 + 每跳双摘要 + 链尾 == latestTag + 基线 APK 可得） | 链不可用 |
+| --- | --- | --- |
+| AUTO（默认） | PATCH_CHAIN；失败自动回退 FULL_APK（诚实降级） | FULL_APK |
+| PATCH（优先补丁） | PATCH_CHAIN；失败**不静默回退**，人话原因 + 显式「改用完整包」 | UNAVAILABLE（禁用主按钮 + 人话原因） |
+| FULL（完整包覆盖） | FULL_APK（不解析 / 不下载补丁资产） | FULL_APK；无整包资产时 UNAVAILABLE |
 
 ## 数据补丁格式（abyss-patch-v1，已可用）
 
@@ -229,6 +252,15 @@ patch-manifest.json          # 必须在包根
 **客户端决策优先级**（`UpdateChecker` §5.8，v3 基线）：`version.json.patch`
 直达 → BFS 多跳链（返回**全链路径**，一次合成到终态后安装）→ 整包；任何缺
 `baseSha256` / `targetSha256` 的条目一律跳过并 fail-closed 回退整包。
+
+**交付声明（N-UPD-005，v0.12.23 起可选字段）**：`version.json.delivery` =
+`{patch, full, patchFromTag}` —— 发布流水线按 `delivery_mode`
+（auto / patch / full）如实写入：`patch` 模式差分缺失红灯拒发（绝不静默
+整包）；`full` 模式显式跳过差分；`auto` 按实际产物诚实降级。客户端把
+delivery 当通道元数据（UI 提示 + 诊断），模式裁决以补丁链可用性为准，
+永不因 `delivery.patch=true` 盲信链可合成（信任锚仍是 SHA-256 摘要）。
+同时自 v0.12.23 起 `download.chunkSize` / `chunkSha256s` 实验残留不再写入
+（旧客户端 `ignoreUnknownKeys` 忽略，零影响）。
 
 **回滚**：客户端加速实验已整体下线（不存在回退开关 —— 实验链代码已删除，
 行为即 v0.11.49 基线）；发布侧停止传 `--patch-file` 即回 `patch=null`

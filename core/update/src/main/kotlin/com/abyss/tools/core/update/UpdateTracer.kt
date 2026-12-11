@@ -83,6 +83,36 @@ class UpdateTracer(
         emit(UpdateEvent(phase = UpdateEvent.Phase.CHUNK_VERIFIED,
             mirrorId = mirrorId, bytesDownloaded = bytes, latencyMs = latencyMs))
 
+    // ── N-UPD-005（§5.8 可观测）：模式 / 交付 / 回退进 extra（Phase 不变）──
+    // INDEX_FETCHED 复用语义：清单拉取完成即裁决出 [UpdatePlan]；
+    // DOWNLOAD_RESTARTED 复用语义：下载换资产重下（AUTO 静默回退整包 /
+    // 期望违约回退）—— fallbackReason 可证「说好的补丁究竟走了哪条路」。
+
+    fun modeResolved(
+        mode: String,
+        plan: String,
+        deliveryPatch: Boolean?,
+        mirrorId: String? = null,
+    ) = emit(UpdateEvent(
+        phase = UpdateEvent.Phase.INDEX_FETCHED,
+        mirrorId = mirrorId,
+        extra = buildMap {
+            put("updateMode", mode)
+            put("updatePlan", plan)
+            deliveryPatch?.let { put("deliveryPatch", it.toString()) }
+        },
+    ))
+
+    fun planFallback(reason: String, mode: String, mirrorId: String? = null) = emit(UpdateEvent(
+        phase = UpdateEvent.Phase.DOWNLOAD_RESTARTED,
+        mirrorId = mirrorId,
+        extra = mapOf(
+            "mode" to "fallback",
+            "updateMode" to mode,
+            "fallbackReason" to reason,
+        ),
+    ))
+
     // N-UPD-004 v3（v0.12.20）· 实验下线裁决：批量并发 / 竞速 / 分片 /
     // 流式摘要 / 合成 / 预热六类实验埋点随实验链一并移除（调用方已不存在），
     // 基线埋点（N-UPD-003 全集）零改动。
