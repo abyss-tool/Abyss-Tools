@@ -195,47 +195,44 @@ patch-manifest.json          # 必须在包根
 发布后 `Abyss-Plugins` 的 `sync-index.yml`（每日 12:00 UTC / 手动）自动把
 新版本汇入 `plugins.json`。
 
-## 热补丁加速与 vcdiff 差分链（N-UPD-004，v0.12 起）
+## 热补丁差分链（N-UPD-004，v0.12 起；v3 实验下线见下）
 
 **契约演进（只加可选字段，schema 不换，旧客户端零破坏）**：
 
-- `version.json` 的 `download` 增加可选 `chunkSize` / `chunkSha256s`（成对出现，
-  受 detached 签名保护 —— 分片摘要因此天然在信任链内）；
 - `version.json` 的 `patch` 写入真实差分对象（旧链恒 `null`），字段含
   `baseSha256` / `targetSha256`（必填，缺失客户端跳过合成回退整包）与
   `compression`（`xdelta3-lzma`）；
-- `patches.json` 增加 `aggregates[]`（聚合直达窗口：`fromTag → latestTag`
-  单跳差分，跨 N 版升级只发生 1 次下载/合成/安装；条目 toTag 必须等于
-  `latestTag`，窗口 ≤ 8）；
+- `patches.json` 可含 `aggregates[]`（聚合直达窗口：`fromTag → latestTag`
+  单跳差分，条目 toTag 必须等于 `latestTag`，窗口 ≤ 8）——
+  **v0.12.20 起（N-UPD-004 v3）客户端不再读该字段**（BFS 天然按最短路
+  消费 patches[] 内的同构聚合腿），字段保留为通道元数据，
+  `ignoreUnknownKeys` 前向兼容；
+- 同理，`download` 的可选 `chunkSize` / `chunkSha256s` 分片声明字段
+  客户端已停读（通道继续发布不影响任何版本客户端）；
 - 差分资产命名 `abyss-<fromTag>-to-<toTag>.vcdiff`，由
   `tools/make_vcdiff.py`（xdelta3 `-S lzma`，与 `VcdiffDecoderTest` 夹具同
   工艺）生成：基 APK 摘要门禁 → 回读自验（`xdelta3 -d`）→ 体积门禁
   （≤ 0.25 × 整包，超限诚实跳过只发整包）；
-- 客户端更新加速**内置化**（v0.12.17 起，N-UPD-004 v2）：五个
-  `update.fast.*` 实验开关删除，加速链装配侧恒注入 `UpdateFastFlags.AUTO`
-  —— `SignedHttpTransport.getSignedBatch` 清单并发验签（传输层失败自动
-  回退逐份验签拉取，验签纪律不降）、`MirrorHealthStore` 健康分竞速
-  （吞吐 0.45 > TTFB 0.25，每次下载自动择优）、`ChunkedDownloader`
-  条件分片（≥ 8 MiB 入口门槛 + 64 KiB 探测片实测吞吐自动裁决单连接 /
-  2/4/8 段，选型结果落诊断事件 `autoScheme`）、`ResumeMeta` 断点内容
-  身份（ETag / Last-Modified / assetSha256）、聚合直达增量优先、
-  `PrefetchScheduler` WiFi 闲时预热内置（补丁链优先 / 无链整包，
-  WiFi + 电量门槛自动判定，只下载不安装）；
-- 镜像目录 `mirrors.json`（`abyss-mirror-index-v1`，带 `.minisig`）按
-  **ADR-016 方案 A** 只用于排序 / 上下线 / region 标签 —— **不下发新下载域**，
-  任何新增 host 必须走 PR 修改 `MirrorCatalog` + `FetchHostPolicy` 白名单；
+- **N-UPD-004 v3（v0.12.20）· 实验全量下线裁决**（用户指令：「下载速度
+  还没之前快，恢复之前的下载方式，实验性内容直接不要了」）：批量并发
+  验签（batch）、镜像健康分竞速（race）、条件分片（chunk）、聚合直达
+  增量（delta）、WiFi 闲时预热（prefetch）五条实验链与 v2 AUTO 内置化
+  **整体移除**，客户端下载回退 v0.11.49 基线行为（逐份验签拉取 + 单连接
+  `.part` 断点续传 + 整包 SHA-256 校验 + 整包缓存命中秒回 + 跨版本
+  补丁链一次合成到终态）；镜像目录 `mirrors.json`（ADR-016 方案 A）
+  客户端已停读（发布仓资产保留，择镜回退内置 `MirrorCatalog` +
+  `probeCache`）；
 - 门禁：`tools/validate_patch_channel.py`（local_gate [15/15]）校验夹具与
   通道镜像（摘要 64 hex / chunk 成对 / 链无环 / 聚合窗口 ≤ 8 / 体积比
-  ≤ 0.25）；`tools/bench_update.py` 产出 CI 性能基线产物（弱网分片提速
-  ≥ 3× / D_ratio ≤ 0.25 断言）。
+  ≤ 0.25）—— 发布侧契约照常生效。
 
-**客户端决策优先级**（`UpdateChecker` §5.8）：`version.json.patch` 直达 →
-`aggregates[]` 聚合直达 → BFS 多跳链（返回第一跳）→ 整包；任何缺
+**客户端决策优先级**（`UpdateChecker` §5.8，v3 基线）：`version.json.patch`
+直达 → BFS 多跳链（返回**全链路径**，一次合成到终态后安装）→ 整包；任何缺
 `baseSha256` / `targetSha256` 的条目一律跳过并 fail-closed 回退整包。
 
-**回滚**：客户端加速链回退 = 装配侧 `UpdateFastFlags.AUTO` 改回
-`LEGACY`（实验开关 UI 已删除，不再逐项可关）；发布侧停止传
-`--patch-file` 即回 `patch=null` 整包发布。
+**回滚**：客户端加速实验已整体下线（不存在回退开关 —— 实验链代码已删除，
+行为即 v0.11.49 基线）；发布侧停止传 `--patch-file` 即回 `patch=null`
+整包发布。
 
 ## 清单 detached 签名（v0.10 起，N-SEC-001）
 

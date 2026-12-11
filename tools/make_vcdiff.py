@@ -35,7 +35,7 @@ from pathlib import Path
 
 API = "https://api.github.com"
 DEFAULT_REPO = os.environ.get("ABYSS_RELEASE_REPO", "abyss-tool/Abyss-Tools-Release")
-DEFAULT_CHUNK_SIZE = 2 * 1024 * 1024  # 2 MiB（与客户端 FastDownloadPlanner 对齐）
+DEFAULT_CHUNK_SIZE = 2 * 1024 * 1024  # 2 MiB 分片口径常量（v3 客户端实验下线后停读）
 DEFAULT_MAX_RATIO = 0.25
 
 

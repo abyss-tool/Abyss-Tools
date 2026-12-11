@@ -1,15 +1,15 @@
 # N-UPD-004 · 热补丁下载加速与分发链路优化
 
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力 · 设计方案）
-> 状态：**已实现（v0.12 单批落地 + v0.12.17 v2 内置化：五开关下线、加速内置补丁更新流程、每次更新自动检测最佳下载方案，见变更记录 0.5）** ｜ 优先级：**P1** ｜ 里程碑：**M2（Phase 0/1 可提前热修）– M3** ｜ 承载形态：**新增能力** ｜ 基线：**main 源码快照 v0.11.46 / versionCode 120（2026-12-07 拉取，913 个文件）** ｜ 编制日期：**2026-12-07**
+> 状态：**实验全量下线（v0.12.20 v3：五开关机制、AUTO 内置化、分片 / 竞速 / 批量验签 / 聚合直达 / 预热五实验链整体移除，下载回退 v0.11.49 基线；仅保留与速度实验无关的 0.4 P0 硬卡死根治与发布侧差分链，见变更记录 0.6）** ｜ 优先级：**P1** ｜ 里程碑：**收口** ｜ 承载形态：**新增能力** ｜ 基线：**main 源码快照 v0.11.46 / versionCode 120（2026-12-07 拉取，913 个文件）** ｜ 编制日期：**2026-12-07**
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `N-UPD-004` |
 | 所属域 | 新增能力（更新链 / 分发） |
 | 承载形态 | 新增能力（发布侧工具 + core:update 纯 JVM + 设置页 + 门禁） |
-| 当前状态 | 已实现（v0.12 单批交付，见变更记录 0.2；设计文档全文保留为验收基线） |
-| 优先级 / 里程碑 | P1 / M2–M3（Phase 0/1 为低风险热修，可提前） |
+| 当前状态 | 实验全量下线（v0.12.20 v3 裁决，见变更记录 0.6）：五实验链与 AUTO 内置化整体移除，下载回退 v0.11.49 基线行为；保留 0.4 P0 硬卡死根治（patchChain 全路径 + 一次合成到终态）与发布侧差分链（make_vcdiff / publish_release / validate_patch_channel 门禁）|
+| 优先级 / 里程碑 | P1 / 收口（0.4 P0 根治为唯一保留交付面） |
 | 组织与基线 | abyss-tool/Abyss-Tools main 源码快照；AppInfo v0.11.46 / versionCode 120；发布仓 Abyss-Tools-Release |
 | 标签 | 热补丁 · 增量更新 · 下载加速 · 镜像调度 · 断点续传 · fail-closed |
 
@@ -571,6 +571,7 @@ docs/release-notes/v<版本>.md（每个发布批次一行一条，N-ENG-010 门
 | 0.2 | 2026-12-07 | P0–P4 单批实现：埋点扩展（7 Phase + 8 extra + summary 指标）；`getSignedBatch` 并发验签 + KDoc 漂移收口；`MirrorHealthStore` 健康分/竞速/回写 + 缺省序修正（race 开关内）；`ResumeMeta`（abyss-resume-v1 内容身份决策表）；`OkHttpTransport.downloadWithDigest` 流式摘要；`FastDownloadPlanner` + `ChunkedDownloader`（64KiB 探测 + 2/4/8 段 + 坏片只重下）；`MirrorIndexModels`（abyss-mirror-index-v1，方案 A 只排序不下发域）；`make_vcdiff.py`（xdelta3 同源 + 回读自验 + 体积门禁）+ `publish_release.py` 差分资产/聚合补丁 + 双工作流接线；`validate_patch_channel.py` 入 local_gate [15/15]；`bench_update.py` 仿真基线（CI 产物）；五个 `update.fast.*` 开关（默认全关 = 旧链，FR-016）；预热 `PrefetchScheduler`（默认关）。差分生成器选型落地为 xdelta3（`VcdiffDecoderTest` 夹具同源，未决问题 1 收口：zstd 弃用 —— 客户端解码器仅支持 xdelta3 LZMA 二级压缩）。 |
 | 0.3 | 2026-12-07 | 发布侧热修：`publish_release.py` 聚合窗口**淘汰 toTag 漂移**的旧聚合（0.2 只按 fromTag 去重 —— v0.11.52 发布时 `aggregates[v0.11.50].toTag ≠ latestTag` 写后自检必炸，主仓镜像与 tag 被阻断；聚合直达语义 FR-012 下未随本版重建的窗口无真实差分资产，按 FR-001 一律淘汰）。v0.11.52 通道产物已完整落发布仓（APK/差分/三件套签名），主仓镜像由 v0.11.53 补齐。 |
 | 0.4 | 2026-12-10 | **P0 硬卡死事故修复（用户实测反馈：v0.11.89 → v0.11.91 升级失败「APK 版本（164）与通道声明（165）不一致」）**。根因三叠：① 发布节奏（90→91 间隔 15 分钟）把用户落在 N-2 基座；② 旧链 BFS 只取首跳，合成 N-1 中间产物；③ 装前期望门禁（`InstallExpectation`）钉最新版 versionCode → 首跳必拒，且该失败无整包回退 —— 跨版本用户永久卡死。修复（三面）：**客户端** `resolvePatchChain` 改返回全链路径（`Available.patchChain`），`UpdateManager.downloadAndSynthesizeChain` 逐跳一次合成到终态（每跳双重摘要校验 + 终态与通道整包摘要复核 + 中间产物清理），设置页自更新流沿链合成；**兑底**：`InstallExpectationViolation` 类型化 —— 装前版本不一致自动回退整包下载，不再死胡同；**发布侧**：`auto-release.yml` delta 步为最近 3 个历史基座各生成 base→N 聚合差分（extras.list），`publish_release.py --extra-patch-list` 校验后上传并把聚合腿同时写进 `patches[]`（旧客户端 BFS 单跳逃生）与 `aggregates[]`（delta 聚合直达），写后自检新增本版条目 base/target 摘要齐全门禁（FR-002）。验证：UpdateCheckerTest 新增 5 例（全路径 / 聚合腿最短路 / 两跳真差分链式合成 / 中间跳篡改失败清理 / 空链旧清单拒绝）+ 通道契约夹具补聚合腿镜像。状态：已实施。 |
+| 0.6 | 2026-12-11 | **v3 实验全量下线裁决（用户指令：「下载速度还没之前快，恢复之前的下载方式，实验性内容直接不要了」）**。五条加速实验链与 v2 AUTO 内置化**整体移除**：① batch（getSignedBatch 批量并发验签 + 逐份回退事件）删除，检查链回退逐份验签拉取；② race（MirrorHealthStore 健康分 / raceEnabled / localRegion / RemoteMirrorIndex 远端镜像目录消费）删除，择镜回退目录序 + probeCache 延迟升序 + 失败冷却（NB-1 探测修复保留）；③ chunk（ChunkedDownloader / FastDownloadPlanner / downloadRange / 清单 chunkSize·chunkSha256s 字段）删除，回退单连接 `.part` 断点续传；④ delta（aggregates 聚合直达消费与字段）删除，跨版本链回 BFS 全链（发布侧写入 patches[] 的聚合腿同构天然被 BFS 最短路消费，无需客户端专用逻辑）；⑤ prefetch（PrefetchScheduler / AbyssApplication 条件读取器 / 仪表盘与设置页 prefetchBest 接线）删除，回退用户显式点击才下载；⑥ 流式摘要（downloadWithDigest / RESUME_STALE / SLOW_LINK / CHUNK_VERIFY_FAILED 实验失败分类）删除，校验回退全盘 SHA-256。实验链九处地标显式下线；`AutoUpdateBuiltInTest` / `UpdateCheckerFastTest` 等实验单测删除；`bench_update.py` 与其 CI 仿真步骤下线。**保留（与速度实验无关）**：0.4 P0 硬卡死根治（patchChain 全路径 + downloadAndSynthesizeChain 一次合成到终态 + 期望违约回退闩，UpdateEngineTest 全链用例钉死）与发布侧差分链（make_vcdiff / publish_release 聚合腿 ——客户端 ignoreUnknownKeys 前向兼容停读）、validate_patch_channel 契约门禁。下载行为 = v0.11.49 基线（单连接断点续传 + 整包缓存命中秒回 + 跨版本链一次合成）。状态：已实施。 |
 | 0.5 | 2026-12-11 | **v2 内置化（用户指令：「将更新加速等实验性功能内置到补丁更新里，每次更新自动检测最佳下载方案」）**。五个 `update.fast.*` 实验开关与设置页「更新加速（实验，默认关闭）」卡片全量删除（FR-016 就地修订）；加速链装配侧恒注入 `UpdateFastFlags.AUTO`（新哨兵，五链常开）：① batch 常开 + 传输层失败自动回退逐份验签拉取（验签失败不被兑底掩盖，fail-closed 不降）；② race 常开（`MirrorRouter.raceEnabled = { true }`，每次下载健康分自动择优）；③ chunk 入口仅保留体积门槛（≥ 8 MiB，不再要求清单声明 chunkSize —— 未声明时用默认分片大小，分片摘要为空 → 整包级 SHA-256 终局校验），是否真分片由 64 KiB 探测片实测吞吐自动裁决，选型结果落诊断事件 `autoScheme`（可观测）；④ delta 常开（聚合直达 = 下载量最小方案优先）；⑤ prefetch 内置（WiFi/电量门槛自动判定，Android 条件读取器进程级安装于 `AbyssApplication`；`PrefetchScheduler.prefetchBest` 方案自动检测：补丁链优先预热（`downloadPatch` 新增缓存命中秒回 + 坏缓存自愈）→ 无链才预热整包；设置页与仪表盘启动自动检查两路均接线）。单测新增 `AutoUpdateBuiltInTest`（AUTO 哨兵 / 批量回退 / 验签不放松 / 补丁缓存秒回 / 分片自动检测 / 预热方案检测六组）；`UPDATE_CHANNEL.md` 同步。状态：已实施。 |
 
 ---

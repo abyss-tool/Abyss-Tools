@@ -157,12 +157,8 @@ private fun suggestionFor(r: UpdateFailureReason): String = when (r) {
     UpdateFailureReason.MIRROR_ALL_UNREACHABLE,
     UpdateFailureReason.HTTP_5XX_SERVER ->
         "当前所有镜像均不可用，可能是服务器临时故障，建议 5–10 分钟后再试。"
-    UpdateFailureReason.SLOW_LINK ->
-        "当前网络下载速度较慢。可切换 Wi-Fi/移动数据，或在插件中心「镜像测速」里更换更快的镜像。"
-    UpdateFailureReason.CHUNK_VERIFY_FAILED ->
-        "分片数据在传输中损坏，系统已自动重下该分片，无需处理；若反复出现请切换网络。"
-    UpdateFailureReason.RESUME_STALE ->
-        "断点文件与最新资产不匹配（远端已变更），已自动重新下载，无需处理。"
+    // N-UPD-004 v3（v0.12.20）· 实验下线裁决：SLOW_LINK / CHUNK_VERIFY_FAILED /
+    // RESUME_STALE 三类实验失败引导随实验链移除（相关失败回归既有分类映射）。
     UpdateFailureReason.SSL_HANDSHAKE_FAILED,
     UpdateFailureReason.HTTP_REDIRECT_TO_UNTRUSTED_HOST ->
         "可能是网络被劫持、公司代理或证书异常，请先尝试切换到可信网络。如问题持续，勿继续安装。"

@@ -242,21 +242,10 @@ jobs:
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
 
-      # ── N-UPD-004 P0：更新链性能基线仿真（FakeTransport 零网络）——产出
-      #    前后对比报告作为 CI 产物（QA-007 基线；真机 P50/P95 另由真机回归
-      #    补齐）。断言未过（弱网分片提速 <3× / D_ratio >0.25）时红灯。
-      - name: Update chain baseline (bench_update.py)
-        run: |
-          python3 tools/bench_update.py --self-test
-          python3 tools/bench_update.py --out "$RUNNER_TEMP/bench-report.json"
-          mkdir -p artifacts && cp "$RUNNER_TEMP/bench-report.json" artifacts/
-
-      - name: Upload bench report artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: abyss-bench-update-report
-          path: artifacts/bench-report.json
-          if-no-files-found: warn
+      # N-UPD-004 v3（v0.12.20）· 实验全量下线裁决：bench_update.py 更新链
+      # 性能基线仿真（旧链 vs 实验新链）随加速实验链移除 —— 基线对象已不存在，
+      # 断言（弱网分片提速 ≥3× / D_ratio ≤0.25）与产物上传步骤一并下线；
+      # core:update 真实行为由 JVM 单测（UpdateEngineTest 全链用例）钉死。
 
       # ── N-ENG-009 归档仓漂移审计：13 归档仓 GitHub archived 状态 +
       #    plugin.json 快照与 HUB-014 漂移台账逐仓一致性（fail-closed；

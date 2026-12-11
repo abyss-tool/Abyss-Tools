@@ -119,6 +119,38 @@ object CyberpunkDecor {
 
     /** glitch 切片条带基色透明度（乘进度包络，峰值不超此值）。 */
     const val GlitchSliceAlpha: Float = 0.16f
+
+    // ── M3（v0.12.20）· HUD 密度深化 token（ARC-014 D-14，视频条码装饰复刻）──
+
+    /** 顶部条码装饰条厚度（视频口径 ~3dp 等比换算；全宽、装饰层禁承载信息）。 */
+    val BarcodeStripHeight: Dp = 3.dp
+
+    /** 条码亮段透明度（primary 消费 —— 强调色子档跟随；装饰可见但不抢信息）。 */
+    const val BarcodeBrightAlpha: Float = 0.22f
+
+    /** 条码暗段透明度（Track 装饰层 —— 明暗交替制造「条码」节律）。 */
+    const val BarcodeDimAlpha: Float = 0.10f
+
+    /** 右缘刻度线间距（视频右缘竖排刻度线复刻；装饰层）。 */
+    val EdgeTickSpacing: Dp = 24.dp
+
+    /** 右缘刻度线长度（横向 6dp 短线）。 */
+    val EdgeTickLength: Dp = 6.dp
+
+    /** 右缘刻度线粗细。 */
+    val EdgeTickStroke: Dp = 1.dp
+
+    /** 右缘刻度线透明度（primary 消费，子档跟随）。 */
+    const val EdgeTickAlpha: Float = 0.18f
+
+    /** 卡面霓虹描边透明度（D-14：赛博档卡面 1dp primary 描边，强调色子档跟随）。 */
+    const val CardAccentStrokeAlpha: Float = 0.45f
+
+    /** 卡面霓虹描边粗细（视频双层描边的外层口径，内层由 surface 明度差承担）。 */
+    val CardAccentStrokeWidth: Dp = 1.dp
+
+    /** 底栏选中指示条辉光透明度（视频霓虹辉光复刻；同色低透明度纵向渐隐）。 */
+    const val IndicatorGlowAlpha: Float = 0.35f
 }
 
 /**

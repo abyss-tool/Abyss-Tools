@@ -111,6 +111,8 @@ import com.abyss.tools.core.appearance.GaussianBlurProfile
 import com.abyss.tools.core.appearance.GlassSampleSpec
 import com.abyss.tools.core.appearance.InAppWallpaperScrimPolicy
 import com.abyss.tools.core.appearance.legacyScrimMigrates
+import androidx.compose.ui.semantics.Role
+import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.update.ChangelogManifest
 import com.abyss.tools.core.update.InstallExpectation
@@ -681,10 +683,11 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString(KEY_QUICK_TOOLS, value.joinToString(",")).apply()
         }
 
-    // ── N-UPD-004 v2（v0.12.17）：更新链加速实验开关已删除 ── 加速内置到
-    //    补丁更新流程（装配侧恒注入 UpdateFastFlags.AUTO，逐项运行时自动
-    //    检测最佳方案），用户侧不再存在任何手动开关。旧键 update_fast_*
-    //    停读停写（SharedPreferences 残值无害，自然过期）。
+    // ── N-UPD-004 v3（v0.12.20）· 实验全量下线裁决（用户指令：「下载速度
+    //    还没之前快，恢复之前的下载方式，实验性内容直接不要了」）：加速
+    //    机制整体移除，下载回退 v0.11.49 基线（单连接断点续传 + 整包缓存
+    //    命中秒回 + 跨版本补丁链一次合成）。旧键 update_fast_* / 自动预热
+    //    残值停读停写（SharedPreferences 残值无害，自然过期）。
 
     private var _lastCheckSummary by mutableStateOf(prefs.getString(KEY_LAST_CHECK, null) ?: "尚未检查")
 
@@ -726,6 +729,10 @@ class SettingsRepository(context: Context) {
 
     private var _cyberpunkTheme by mutableStateOf(prefs.getBoolean(KEY_CYBERPUNK_THEME, false))
 
+    private var _cyberpunkAccent by mutableStateOf(
+        CyberpunkAccent.parse(prefs.getString(KEY_CYBERPUNK_ACCENT, null))
+    )
+
     /**
      * 单色 Mono 主题档（ARC-012 D-8，v0.11.x）：默认关闭 —— 可选档 +
      * 灰度开关上线，关闭即回到现有 M3E 玻璃主题（回滚零成本）；开启时
@@ -763,6 +770,19 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
                 .apply()
+        }
+
+    /**
+     * 霓虹夜城强调色子档（ARC-014 M3 D-13，v0.12.20）：义眼红（视频红态，
+     * 默认）/ 霓虹青（视频青态）/ 荧光黄（M2 存量档）三选 —— 同一套布局
+     * 仅替换强调色族（视频「区域状态整体换色」语义）。仅赛博档开启时生效；
+     * 未知 / 损坏持久化值经 [CyberpunkAccent.parse] fail-closed 回落义眼红档。
+     */
+    var cyberpunkAccent: CyberpunkAccent
+        get() = _cyberpunkAccent
+        set(value) {
+            _cyberpunkAccent = value
+            prefs.edit().putString(KEY_CYBERPUNK_ACCENT, value.key).apply()
         }
 
     private var _secureScreen by mutableStateOf(prefs.getBoolean(KEY_SECURE_SCREEN, false))
@@ -890,7 +910,7 @@ class SettingsRepository(context: Context) {
         const val KEY_LAST_CHECK = "last_check_summary"
         const val KEY_LAST_CHECK_AT = "last_check_at"
 
-        // N-UPD-004 v2：update_fast_* 五键已删除（加速内置化，停读停写）。
+        // N-UPD-004 v3：update_fast_* 五键与加速机制全量下线（停读停写）。
         const val KEY_ONBOARDING_DONE = "onboarding_completed"
 
         // ── N-UI-003 R08：快捷工具自定义 ──────────────────
@@ -899,6 +919,9 @@ class SettingsRepository(context: Context) {
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_MONO_THEME = "theme_mono"
         const val KEY_CYBERPUNK_THEME = "theme_cyberpunk"
+
+        /** ARC-014 M3 D-13：强调色子档持久化键（eye_red / neon_cyan / flux_yellow）。 */
+        const val KEY_CYBERPUNK_ACCENT = "theme_cyberpunk_accent"
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_NAV_INDICATOR_STYLE = "nav_indicator_style"
         const val KEY_LAUNCHER_ICON = "launcher_icon"
@@ -1706,12 +1729,15 @@ private fun MonoThemeCard(settings: SettingsRepository) {
 }
 
 /**
- * 霓虹夜城开关（ARC-014 D-3）：赛博朋克风三色霓虹主题档 —— 开启后动态
- * 取色自动失效、底栏换近黑实底 + 2dp 荧光黄指示条；与单色界面互斥
+ * 霓虹夜城开关（ARC-014 D-3 → M3 D-13）：赛博朋克风主题档 —— 开启后动态
+ * 取色自动失效、底栏换近黑实底 + 2dp 强调色指示条；与单色界面互斥
  * （后开者胜，写入侧经 ThemeFlags 单点裁决）；关闭即回到现有主题。
+ * M3：开启后展开「强调色」子档三选（义眼红 / 霓虹青 / 荧光黄，视频红青
+ * 双态换装复刻）—— 切换即整树换色 + 一次性 glitch 换装转场。
  */
 @Composable
 private fun CyberpunkThemeCard(settings: SettingsRepository) {
+    val accent = settings.cyberpunkAccent
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1738,6 +1764,63 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
                 checked = settings.cyberpunkTheme,
                 onCheckedChange = { settings.cyberpunkTheme = it },
             )
+        }
+        // ── ARC-014 M3 D-13：强调色子档三选（仅档内展开）─────────────
+        // 视频「区域状态」换装复刻：义眼红（红态 · 默认）/ 霓虹青（青态）/
+        // 荧光黄（M2 存量）。色样 = 各档 primary（token 经 CyberpunkAccent.swatch
+        // 消费，业务页零硬编码）；选中态描边走 colorScheme.primary 同源。
+        if (settings.cyberpunkTheme) {
+            Spacer(Modifier.size(12.dp))
+            Text(
+                text = "强调色 // ACCENT",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.size(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CyberpunkAccent.entries.forEach { option ->
+                    val selected = option == accent
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(MaterialTheme.shapes.small)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .border(
+                                width = if (selected) 1.5.dp else 1.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                                shape = MaterialTheme.shapes.small,
+                            )
+                            .clickable(
+                                onClickLabel = "切换强调色到${option.label}",
+                                role = Role.Button,
+                            ) { settings.cyberpunkAccent = option }
+                            .padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(18.dp)
+                                .clip(MaterialTheme.shapes.extraSmall)
+                                .background(option.swatch),
+                        )
+                        Text(
+                            text = option.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = option.labelEn,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1929,22 +2012,9 @@ private fun UpdateSectionPage(
                     else -> "—"
                 }
                 selfStage = null
-                // ── N-UPD-004 v2（内置化）：WiFi 闲时预热自动触发 ──
-                // 不再有用户开关：检查到新版本后自动按最佳方案预热（补丁链
-                // 优先 / 否则整包），WiFi + 电量门槛由 PrefetchScheduler 内部
-                // 自动判定（条件不满足 → 零后台动作；只下载绝不安装）。
-                // Android 侧条件读取器已由 AbyssApplication 进程级安装。
-                val available = checkUi as? CheckUi.Available
-                val prefetchInfo = available?.manifest?.download
-                if (available != null) {
-                    scope.launch {
-                        com.abyss.tools.core.update.PrefetchScheduler.prefetchBest(
-                            manager = updateManager,
-                            info = prefetchInfo,
-                            patchChain = available.patchChain.orEmpty(),
-                        )
-                    }
-                }
+                // N-UPD-004 v3（v0.12.20）· 实验下线裁决：检查到新版本后的
+                // WiFi 闲时预热（prefetchBest）随实验链移除 —— 回退 v0.11.49
+                // 基线行为（用户点击「下载并安装」才发生下载，零后台流量）。
             }
         }
     }
@@ -2892,9 +2962,9 @@ private fun UpdateSectionCard(
         Spacer(Modifier.size(8.dp))
         InfoRow(label = "发布仓", value = AbyssChannels.RELEASE_REPO)
         InfoRow(label = "清单", value = "version.json / patches.json / changelog.json")
-        // N-UPD-004 v2（内置化）：加速已内置，每次更新自动检测最佳下载方案
-        // （增量优先 · 镜像竞速 · 条件分片 · WiFi 预热），无手动开关。
-        InfoRow(label = "下载方案", value = "自动检测 · 增量优先 · 镜像竞速")
+        // N-UPD-004 v3（v0.12.20）· 实验下线裁决：「下载方案：自动检测」
+        // 信息行随加速实验移除 —— 下载方式回退 v0.11.49 基线（单连接
+        // 断点续传 + 整包缓存命中秒回 + 跨版本补丁链一次合成）。
         InfoRow(label = "当前版本", value = "v${AppInfo.VERSION_NAME}（${AppInfo.VERSION_CODE}）")
         val time = settings.lastCheckAt
         InfoRow(

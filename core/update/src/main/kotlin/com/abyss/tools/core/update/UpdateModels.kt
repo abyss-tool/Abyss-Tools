@@ -18,13 +18,9 @@ data class DownloadInfo(
     val url: String,
     val sizeBytes: Long = 0,
     val sha256: String? = null,
-    /**
-     * N-UPD-004（FR-009 可选字段）：分片大小（与 [chunkSha256s] 成对出现，
-     * 缺省 = 通道未声明分片 → 客户端单连接）。受清单 detached 签名保护。
-     */
-    val chunkSize: Long? = null,
-    /** 分片逐段 SHA-256（与 [chunkSize] 成对；空 = 未声明）。 */
-    val chunkSha256s: List<String> = emptyList(),
+    // N-UPD-004 v3（v0.12.20）· 实验下线裁决：chunkSize / chunkSha256s 分片
+    // 声明字段随条件式分片实验移除 —— 通道清单如仍携带该字段，
+    // ignoreUnknownKeys 前向兼容直接忽略（客户端一律单连接下载）。
 )
 
 @Serializable
@@ -46,8 +42,8 @@ data class PatchInfo(
      */
     val baseSha256: String? = null,
     val targetSha256: String? = null,
-    /** N-UPD-004：差分压缩工艺（信息性字段；xdelta3-lzma = 客户端解码器支持的 LZMA 二级压缩）。 */
-    val compression: String? = null,
+    // N-UPD-004 v3（v0.12.20）· 实验下线裁决：compression 差分工艺信息性
+    // 字段随实验链移除（通道仍可携带，ignoreUnknownKeys 前向兼容忽略）。
 )
 
 @Serializable
@@ -73,12 +69,10 @@ data class PatchesManifest(
     val generatedAt: String? = null,
     val latestTag: String? = null,
     val patches: List<PatchInfo> = emptyList(),
-    /**
-     * N-UPD-004（R8）：聚合直达窗口 —— `fromTag → latestTag` 单跳差分
-     * （跨 N 版升级只发生 1 次下载/合成/安装，FR-012）；条目与 [patches]
-     * 同构，toTag 必须等于 latestTag（门禁镜像 validate_patch_channel.py）。
-     */
-    val aggregates: List<PatchInfo> = emptyList(),
+    // N-UPD-004 v3（v0.12.20）· 实验下线裁决：aggregates 聚合直达窗口随
+    // delta 实验链移除 —— 发布侧写入 patches[] 的聚合腿与普通腿同构，
+    // BFS 按最短路天然消费（单跳聚合腿即最短路径），无需专用字段；
+    // 通道清单如仍携带 aggregates，ignoreUnknownKeys 前向兼容忽略。
 )
 
 object UpdateParsers {

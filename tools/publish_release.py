@@ -168,7 +168,7 @@ def sha256_of(path: str) -> str:
     return h.hexdigest()
 
 
-CHUNK_SIZE = 2 * 1024 * 1024  # N-UPD-004 §5.5：与客户端 FastDownloadPlanner 对齐
+CHUNK_SIZE = 2 * 1024 * 1024  # N-UPD-004 §5.5：分片口径常量（v3 客户端实验下线后停读，字段保留为通道元数据）
 MAX_AGGREGATES = 8            # §11：聚合窗口上限（防组合爆炸）
 
 
@@ -651,7 +651,7 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
             "sizeBytes": apk_size,
             "sha256": apk_sha,
             # N-UPD-004（FR-009 可选字段）：分片大小与逐段摘要 —— 受清单
-            # detached 签名保护，客户端 ChunkedDownloader 据此分片。
+            # detached 签名保护（v3 客户端实验下线后停读 —— ignoreUnknownKeys 前向兼容忽略）。
             "chunkSize": CHUNK_SIZE,
             "chunkSha256s": chunk_digests(args.apk),
         },

@@ -47,16 +47,11 @@ object AbyssChannels {
     const val SCRIPT_INDEX_JSON: String =
         "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/scripts/index.json"
 
-    /**
-     * 镜像目录清单（N-UPD-004 / ADR-016 方案 A）：`mirrors.json` +
-     * 同名 `.minisig`（detached 签名，先验签再解析）。**只用于排序 /
-     * 上下线 / region 标签，不下发新下载域**（新域必须 PR 修改
-     * [MirrorCatalog] + `FetchHostPolicy` 白名单并修订 ADR-016）。
-     * 验签失败 / TTL 过期 / 引用未登记镜像 → 回退内置目录（fail-closed
-     * 于「通路」而非「资产」，不阻断更新）。
-     */
-    const val MIRRORS_JSON: String =
-        "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/mirrors.json"
+    // N-UPD-004 v3（v0.12.20）· 实验全量下线裁决：远端镜像目录清单
+    // （MIRRORS_JSON / abyss-mirror-index-v1）随镜像竞速实验移除 —— 择镜
+    // 回退内置 MirrorCatalog + probeCache 基线；发布仓 mirrors.json 如仍
+    // 存在仅作历史资产，客户端不再读取。新域准入纪律（ADR-016）不变：
+    // 必须走 PR 修改 [MirrorCatalog] + FetchHostPolicy 白名单。
 
     /** GitHub 仓库页跳转（About 链接用）。 */
     fun repoUrl(repo: String): String = "https://github.com/$repo"

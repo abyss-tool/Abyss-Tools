@@ -307,6 +307,16 @@ val LocalMonoTheme = compositionLocalOf { false }
 val LocalCyberpunkTheme = compositionLocalOf { false }
 
 /**
+ * ARC-014 M3 · D-13：赛博强调色子档的 CompositionLocal —— 义眼红 /
+ * 霓虹青 / 荧光黄三选（视频「红青双态换装」复刻）。动态注入：设置页
+ * 切换子档时整树即时换色；[CyberpunkGlitchHost] 据此在子档翻转时播放
+ * 换态 glitch 转场（视频红→青切换同款）。仅赛博档内生效（档外恒
+ * EYE_RED 缺省，无消费面）。色彩消费仍一律走 colorScheme 语义 role
+ * —— 子档只换 role 映射，组件层零分支。
+ */
+val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
+
+/**
  * 深渊主题（v0.9.6：注入玻璃色板 + 支持外观三态；U1：动效 token 主题化）。
  *
  * @param darkTheme 深浅色：`true`=深色、`false`=浅色、`null`=跟随系统。
@@ -320,10 +330,14 @@ val LocalCyberpunkTheme = compositionLocalOf { false }
  *   分区可切，与 mono 互斥 —— 写入侧经 ThemeFlags「后开者胜」单点裁决，
  *   读取侧由下方 when{} 分支顺序 mono 优先构成防御性兜底）。开启时
  *   `dynamicColor` 强制失效（主题语义优先于壁纸种子色），M3 色板换
- *   [AbyssCyberpunkColors]（荧光黄主操作 / 冷青系统状态 / 品红高危 /
- *   提亮红错误，容器近黑实底），玻璃注入 Cyber 色板；不强制灰度
- *   （裁决三：外观背景用户偏好原样生效，与 Mono 档 ADR-013-C 对照）；
- *   关闭即回到现有主题 —— 回滚路径即开关本身。
+ *   [cyberpunkColorSchemeOf]（义眼红 / 霓虹青 / 荧光黄三子档，容器近黑
+ *   实底），玻璃注入 Cyber 色板；不强制灰度（裁决三：外观背景用户偏好
+ *   原样生效，与 Mono 档 ADR-013-C 对照）；关闭即回到现有主题 ——
+ *   回滚路径即开关本身。
+ * @param cyberpunkAccent ARC-014 M3 D-13：赛博强调色子档（默认
+ *   [CyberpunkAccent.EYE_RED] 义眼红 —— 演示视频红态口径）。仅
+ *   `cyberpunk = true` 时生效；未知 / 损坏持久化值经
+ *   [CyberpunkAccent.parse] fail-closed 回落义眼红档。
  *
  * U1（M3 Expressive 改版 §4.4/§4.5）：动效从自写 tween/spring 收敛到
  * `MaterialTheme.motionScheme`（material3 1.5.0 稳定 API）—— 业务组件经
@@ -338,6 +352,7 @@ fun AbyssTheme(
     dynamicColor: Boolean = false,
     mono: Boolean = false,
     cyberpunk: Boolean = false,
+    cyberpunkAccent: CyberpunkAccent = CyberpunkAccent.EYE_RED,
     content: @Composable () -> Unit,
 ) {
     val isDark = darkTheme ?: isSystemInDarkTheme()
@@ -348,7 +363,7 @@ fun AbyssTheme(
     val effectiveDynamic = dynamicColor && !mono && !cyberpunk
     val colorScheme = when {
         mono -> AbyssMonoColors
-        cyberpunk -> AbyssCyberpunkColors
+        cyberpunk -> cyberpunkColorSchemeOf(cyberpunkAccent)
         effectiveDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -373,6 +388,9 @@ fun AbyssTheme(
     CompositionLocalProvider(
         LocalMonoTheme provides mono,
         LocalCyberpunkTheme provides cyberpunk,
+        // ARC-014 M3 D-13：子档注入（档外恒 EYE_RED 缺省，无消费面）；
+        // 动态注入 → 切换子档即整树换色 + glitch 宿主可感知翻转。
+        LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
         LocalAbyssGlassPalette provides glassPalette,
         // N-UI-002 FR-002：语义间距 / 尺寸 token 注入（static —— 纯常量，
         // 不随三档切换，业务页经 LocalAbyssSpacing / LocalAbyssDimens 消费，
