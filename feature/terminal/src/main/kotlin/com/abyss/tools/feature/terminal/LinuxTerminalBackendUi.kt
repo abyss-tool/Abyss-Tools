@@ -162,6 +162,11 @@ internal class LinuxTerminalController(private val backend: LinuxTerminalBackend
     /** 返回 false 表示当前没有可用的 Linux 会话，调用方走内置 Shell。 */
     fun send(text: String): Boolean = driver?.send(text) ?: false
 
+    /** 窗口尺寸变化：转发到 resizePty（TIOCSWINSZ → SIGWINCH），无会话时静默。 */
+    fun resize(cols: Int, rows: Int) {
+        driver?.resize(cols, rows)
+    }
+
     fun control(code: Int): Boolean = driver?.sendControl(code) ?: false
 
     fun flushPending(emit: (String) -> Unit) {
