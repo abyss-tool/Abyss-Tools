@@ -694,24 +694,19 @@ private fun AppOpsRow(
     var menuExpanded by remember { mutableStateOf(false) }
     ListItem(
         leadingContent = {
-            Badge(
-                containerColor = when (mode) {
-                    "allow" -> MaterialTheme.colorScheme.primaryContainer
-                    "ignore" -> MaterialTheme.colorScheme.errorContainer
-                    "default" -> MaterialTheme.colorScheme.surfaceVariant
-                    else -> MaterialTheme.colorScheme.outlineVariant
+            // 状态徽章前置：一眼判读 allow/ignore/default，未知不冒充默认
+            LabeledStatusChip(
+                text = AppOpsMode.entries.firstOrNull { it.cli == mode }?.label ?: "未知",
+                tone = when (mode) {
+                    "allow" -> ChipTone.OK
+                    "ignore" -> ChipTone.ERROR
+                    "default" -> ChipTone.NEUTRAL
+                    else -> ChipTone.WARN
                 },
-                contentColor = when (mode) {
-                    "allow" -> MaterialTheme.colorScheme.onPrimaryContainer
-                    "ignore" -> MaterialTheme.colorScheme.onErrorContainer
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            ) {
-                Text(mode ?: "未知")
-            }
+            )
         },
         headlineContent = { Text(opLabel(op)) },
-        supportingContent = { Text("当前: ${mode ?: "未知"}") },
+        supportingContent = { Text(op) },
         trailingContent = {
             Box {
                 IconButton(onClick = { menuExpanded = true }, enabled = !busy) {
@@ -750,14 +745,22 @@ private fun PermRow(
     onRevoke: () -> Unit,
 ) {
     ListItem(
-        headlineContent = { Text(permLabel(perm)) },
-        supportingContent = {
-            Text("$perm · 当前: " + when (state) {
-                true -> "已授予"
-                false -> "未授予"
-                null -> "未知"
-            })
+        leadingContent = {
+            LabeledStatusChip(
+                text = when (state) {
+                    true -> "已授予"
+                    false -> "未授予"
+                    null -> "未知"
+                },
+                tone = when (state) {
+                    true -> ChipTone.OK
+                    false -> ChipTone.NEUTRAL
+                    null -> ChipTone.WARN
+                },
+            )
         },
+        headlineContent = { Text(permLabel(perm)) },
+        supportingContent = { Text(perm) },
         trailingContent = {
             Row {
                 // pm grant 对已授予权限直接报错（pm revoke 对未授予同理）——
