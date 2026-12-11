@@ -43,30 +43,34 @@ internal fun LinuxRuntimeSectionCard(
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(text = "Linux 运行环境", style = MaterialTheme.typography.titleMedium)
+            Text(text = "Linux 运行环境", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(6.dp))
             StatusChip(text = linuxPhaseLabel(status.phase), tone = linuxPhaseTone(status.phase))
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "已安装版本：${status.installedVersion ?: "未安装"}",
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (status.pluginVersion.isNotEmpty()) {
                 Text(
                     text = "插件上报：${status.pluginVersion}（HOST_API ${status.hostApi}）",
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
                     text = "组件：${if (status.assetsReady) "已就绪" else "未就绪"}",
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(text = "宿主类型：${status.hostType}", style = MaterialTheme.typography.bodySmall)
+                Text(text = "宿主类型：${status.hostType}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     text = "Shizuku：${LinuxRuntimeStatusReducer.shizukuLabel(status.shizukuState)}",
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text(text = "原因：${status.reason}", style = MaterialTheme.typography.bodySmall)
+            Text(text = "原因：${status.reason}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 when (status.remedy) {
                     LinuxRuntimeRemedy.INSTALL -> TextButton(onClick = onInstall) { Text("去安装") }
@@ -106,14 +110,15 @@ internal fun ShizuposedSectionCard(
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(text = "ShizuPosed（Xposed 兼容框架）", style = MaterialTheme.typography.titleMedium)
+            Text(text = "ShizuPosed（Xposed 兼容框架）", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(6.dp))
             StatusChip(text = label, tone = tone)
             Spacer(Modifier.height(6.dp))
-            Text(text = status.summary, style = MaterialTheme.typography.bodySmall)
+            Text(text = status.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 text = "说明：主壳未声明为 Xposed 模块，不会被 ShizuPosed 激活，这里只做环境检测与跳转引导",
                 style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 when (status.action) {

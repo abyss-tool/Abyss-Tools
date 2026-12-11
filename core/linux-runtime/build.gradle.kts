@@ -15,13 +15,12 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 // 必须同步本模块。
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.parcelize)
 }
 
 android {
     namespace = "com.abyss.tools.core.linuxruntime"
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 26
