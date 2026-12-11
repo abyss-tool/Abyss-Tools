@@ -3,6 +3,7 @@ package com.abyss.tools.core.designsystem.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
@@ -20,9 +21,13 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.abyss.tools.core.designsystem.R
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.LocalAbyssGlassPalette
@@ -215,6 +220,75 @@ private val AbyssShapes = Shapes(
 )
 
 /**
+ * ARC-014 M2 · 赛博档拉丁字体：Rajdhani 静态三字重拉丁子集（SIL OFL 1.1，
+ * res/font，~60KB/字重；子集覆盖 Basic Latin / Latin-1 / Latin Ext-A /
+ * 常用标点与箭头，授权与来源见 docs/THIRD_PARTY_NOTICES.md）。
+ *
+ * 只换拉丁与数字的字形（赛博朋克 2077 界面字体），中文与 emoji 走系统
+ * 回退（Noto Sans SC）—— 字体回退由平台字体协商自动完成，业务页零
+ * 改动。字重映射：400=Regular / 500~600=SemiBold（最近可用档收敛）/
+ * 700=Bold。
+ */
+val Rajdhani = FontFamily(
+    Font(R.font.rajdhani_regular, FontWeight.Normal),
+    Font(R.font.rajdhani_semibold, FontWeight.SemiBold),
+    Font(R.font.rajdhani_bold, FontWeight.Bold),
+)
+
+/**
+ * ARC-014 M2 · 赛博档切角形状阶梯（义眼 HUD 45° 切角族）：整档替换
+ * [MaterialTheme.shapes] —— 卡片 / 按钮 / 芯片 / 对话框自动获得 HUD
+ * 几何，业务页零改动；「真圆」语义组件（`shapes.full` 开关滑轨等）
+ * 不受影响（full 是 Shapes 只读属性，恒为 CircleShape）。切角尺寸
+ * 刻意小于既有圆角阶梯（M1 值的 1/2 档），信息密集组件不放大，
+ * 触控目标与布局尺寸零变化（切角只裁四角几何）。
+ */
+private val CyberpunkShapes = Shapes(
+    extraSmall = CutCornerShape(2.dp),
+    small = CutCornerShape(4.dp),
+    medium = CutCornerShape(6.dp),
+    large = CutCornerShape(8.dp),
+    largeIncreased = CutCornerShape(10.dp),
+    extraLarge = CutCornerShape(12.dp),
+    extraLargeIncreased = CutCornerShape(14.dp),
+    extraExtraLarge = CutCornerShape(20.dp),
+)
+
+/**
+ * ARC-014 M2 · 赛博档排版映射：整张 [AbyssTypography] 换装 [Rajdhani] ——
+ * 拉丁与数字自动 HUD 化，中文回落系统字体不变；label 族字距 +0.4sp
+ * 制造 HUD 标签的疏排感。业务页照常消费 `MaterialTheme.typography`，
+ * 零改动（theme 层换装，非逐页适配）。
+ */
+private val AbyssCyberpunkTypography = AbyssTypography.withCyberTypeface(Rajdhani)
+
+/**
+ * label 族字距平移（+0.4sp HUD 疏排，D-10）：经 `.value` 取值相加后用
+ * `.sp` 工厂重建 —— 基准 letterSpacing 全部为 sp 单位（[AbyssTypography]
+ * 15 槽位逐一手写），不依赖 `TextUnit.plus` 扩展操作符（避免隐式 import
+ * 契约，跨 Compose 版本零漂移）。
+ */
+private fun TextUnit.plusSp(delta: Float): TextUnit = (value + delta).sp
+
+private fun Typography.withCyberTypeface(ff: FontFamily): Typography = copy(
+    displayLarge = displayLarge.copy(fontFamily = ff),
+    displayMedium = displayMedium.copy(fontFamily = ff),
+    displaySmall = displaySmall.copy(fontFamily = ff),
+    headlineLarge = headlineLarge.copy(fontFamily = ff),
+    headlineMedium = headlineMedium.copy(fontFamily = ff),
+    headlineSmall = headlineSmall.copy(fontFamily = ff),
+    titleLarge = titleLarge.copy(fontFamily = ff),
+    titleMedium = titleMedium.copy(fontFamily = ff),
+    titleSmall = titleSmall.copy(fontFamily = ff),
+    bodyLarge = bodyLarge.copy(fontFamily = ff),
+    bodyMedium = bodyMedium.copy(fontFamily = ff),
+    bodySmall = bodySmall.copy(fontFamily = ff),
+    labelLarge = labelLarge.copy(fontFamily = ff, letterSpacing = labelLarge.letterSpacing.plusSp(0.4f)),
+    labelMedium = labelMedium.copy(fontFamily = ff, letterSpacing = labelMedium.letterSpacing.plusSp(0.4f)),
+    labelSmall = labelSmall.copy(fontFamily = ff, letterSpacing = labelSmall.letterSpacing.plusSp(0.4f)),
+)
+
+/**
  * ARC-012 D-8：单色（Mono）主题档开关的 CompositionLocal —— 由
  * [AbyssTheme] 注入，组件层（玻璃底栏 / ChipTone / 骨架屏）据此切换
  * 中性映射，业务页零感知。动态（compositionOf）而非 static：设置页
@@ -315,8 +389,11 @@ fun AbyssTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             motionScheme = motionScheme,
-            typography = AbyssTypography,
-            shapes = AbyssShapes,
+            // ARC-014 M2：赛博档整档注入切角形状阶梯 + Rajdhani 排版 ——
+            // 开关切换即整树换装（动态 CompositionLocal 驱动重组），关闭
+            // 瞬间回到 M3 圆角 + 默认字体，零残留（回滚路径即开关本身）。
+            typography = if (cyberpunk) AbyssCyberpunkTypography else AbyssTypography,
+            shapes = if (cyberpunk) CyberpunkShapes else AbyssShapes,
             content = content,
         )
     }

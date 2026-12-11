@@ -39,6 +39,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
+import com.abyss.tools.core.designsystem.theme.CyberpunkColors
+import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
 
@@ -153,14 +155,23 @@ enum class ChipTone {
 /** 静态语义色对（dark/light 成对，色相互换对称，调色板定义层合法持有）。 */
 private data class StaticTonePair(val container: Color, val content: Color)
 @Composable
-private fun warnStatic(): StaticTonePair = if (isSystemInDarkTheme()) {
+private fun warnStatic(): StaticTonePair = if (LocalCyberpunkTheme.current) {
+    // ARC-014 M2（§11-4）：赛博档 WARN → 品红系 —— tertiaryContainer 近黑
+    // 实底 #30172E + 品红亮字（4.75:1 AA），静态语义色与三色霓虹同源；
+    // 四通道表意中色彩仅其一，图标 / 形状 / 文案通道零改动（去色可辨不退化）。
+    StaticTonePair(container = Color(0xFF30172E), content = CyberpunkColors.Tertiary)
+} else if (isSystemInDarkTheme()) {
     StaticTonePair(container = Color(0xFF4A2B00), content = Color(0xFFFFDDB0))
 } else {
     StaticTonePair(container = Color(0xFFFFDDB0), content = Color(0xFF4A2B00))
 }
 
 @Composable
-private fun maxStatic(): StaticTonePair = if (isSystemInDarkTheme()) {
+private fun maxStatic(): StaticTonePair = if (LocalCyberpunkTheme.current) {
+    // ARC-014 M2（§11-4）：赛博档 MAX → 冷青系 —— secondaryContainer 近黑
+    // 实底 #122E3A + 冷青亮字（10.09:1 AAA），「高档位」语义与系统状态色同源。
+    StaticTonePair(container = Color(0xFF122E3A), content = CyberpunkColors.Secondary)
+} else if (isSystemInDarkTheme()) {
     StaticTonePair(container = Color(0xFF5A3A00), content = Color(0xFFFFCF8A))
 } else {
     StaticTonePair(container = Color(0xFFFFCF8A), content = Color(0xFF5A3A00))

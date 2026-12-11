@@ -34,6 +34,12 @@ object BackgroundPolicy {
     fun resolve(spec: BackgroundSpec, env: BackgroundEnv): ResolvedBackground {
         val quality = qualityOf(spec.render.quality)
         val glassProfile = glassProfileOf(spec.render.glassProfile)
+        // ARC-014 D-8（M2 修订）：赛博档背景本体保留（裁决三 D-3 不让位），
+        // 但背景玻璃档位一律降 NEUTRAL —— 液态玻璃像 Mono 档一样不再
+        // 生效，背景平面只以中性实底参与分层（与底栏实底、AbyssGlassSurface
+        // 归口闸门构成三重防线）。
+        val effectiveGlassProfile =
+            if (env.cyberpunk) GlassProfile.NEUTRAL else glassProfile
 
         // Mono 互斥（ARC-012 D-8）：动态背景禁用并回显原因。
         if (env.mono) {
@@ -51,7 +57,7 @@ object BackgroundPolicy {
                 playback = PlaybackMode.POSTER,
                 samplePolicy = SamplePolicy.SAMPLE_PAUSED,
                 quality = quality,
-                glassProfile = glassProfile,
+                glassProfile = effectiveGlassProfile,
                 active = false,
             )
         }
@@ -63,7 +69,7 @@ object BackgroundPolicy {
                 playback = PlaybackMode.POSTER,
                 samplePolicy = SamplePolicy.SAMPLE_PAUSED,
                 quality = quality,
-                glassProfile = glassProfile,
+                glassProfile = effectiveGlassProfile,
                 active = true,
                 gateReason = denial,
             )
@@ -79,7 +85,7 @@ object BackgroundPolicy {
             playback = PlaybackMode.LIVE,
             samplePolicy = sample,
             quality = quality,
-            glassProfile = glassProfile,
+            glassProfile = effectiveGlassProfile,
             active = true,
         )
     }

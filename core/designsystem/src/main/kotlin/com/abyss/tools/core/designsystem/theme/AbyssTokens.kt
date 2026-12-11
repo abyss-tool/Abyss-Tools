@@ -83,6 +83,45 @@ object AbyssDimens {
 }
 
 /**
+ * ARC-014 M2 · 赛博档质感深化 token 层（HUD 装饰 / glitch 换档转场）。
+ *
+ * 全部常量只供本档消费（[com.abyss.tools.core.designsystem.component.CyberpunkHudOverlay] /
+ * [com.abyss.tools.core.designsystem.component.CyberpunkGlitchHost]），与
+ * 明暗 / 动态取色 / Mono 三档判定正交，业务页零感知。
+ */
+object CyberpunkDecor {
+    /** HUD 扫描线间距（§6.2：每 4dp 一条 1dp 横线，CRT 静态纹理）。 */
+    val ScanlineSpacing: Dp = 4.dp
+
+    /** HUD 扫描线粗细（1dp）。 */
+    val ScanlineHeight: Dp = 1.dp
+
+    /** HUD 扫描线透明度（§6.2 红线：≤ 0.06 —— 装饰层禁止承载信息）。 */
+    const val ScanlineAlpha: Float = 0.05f
+
+    /** 四角 L 角标臂长（义眼 HUD 瞄准框语义，装饰层）。 */
+    val HudBracketArm: Dp = 18.dp
+
+    /** 四角 L 角标描边粗细。 */
+    val HudBracketStroke: Dp = 1.5.dp
+
+    /** 四角 L 角标与屏幕边缘内缩（避开状态栏图标与底栏安全区）。 */
+    val HudBracketInset: Dp = 12.dp
+
+    /** 四角 L 角标透明度（冷青 13.98:1 on Bg，仅装饰）。 */
+    const val HudBracketAlpha: Float = 0.85f
+
+    /** 换档 glitch 转场时长（§6.3：约 250ms 一次性切片位移 + 通道分离）。 */
+    const val GlitchDurationMs: Int = 250
+
+    /** glitch 切片最大水平位移振幅（绘制期正弦抖动上限，非布局位移）。 */
+    val GlitchSliceMaxShift: Dp = 14.dp
+
+    /** glitch 切片条带基色透明度（乘进度包络，峰值不超此值）。 */
+    const val GlitchSliceAlpha: Float = 0.16f
+}
+
+/**
  * 间距 / 尺寸注入通道（N-UI-002 §7.1：`object` 常量 + `CompositionLocal`）。
  *
  * static（而非 compositionOf）：token 是纯常量，永不随主题档切换 ——

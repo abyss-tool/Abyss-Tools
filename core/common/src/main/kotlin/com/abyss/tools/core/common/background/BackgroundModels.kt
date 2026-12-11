@@ -128,6 +128,12 @@ data class BackgroundEnv(
     val lowMemory: Boolean = false,
     val visible: Boolean = true,
     val mono: Boolean = false,
+    /**
+     * 赛博档（ARC-014 D-8 M2 修订）：背景本体保留（裁决三 D-3 不让位 ——
+     * 动态视频 / 静态图 / 透传照常），仅背景玻璃档位强制 NEUTRAL ——
+     * 液态玻璃像 Mono 档一样不再生效。与 [mono]（背景整档禁用）语义分层。
+     */
+    val cyberpunk: Boolean = false,
     val userOptInLive: Boolean = true,
     /** 解码能力探测（视频 / GIF 软硬解可用）。 */
     val decodeOk: Boolean = true,

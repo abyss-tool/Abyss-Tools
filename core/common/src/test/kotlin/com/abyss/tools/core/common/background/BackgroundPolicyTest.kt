@@ -157,4 +157,42 @@ class BackgroundPolicyTest {
         // 全 true → 允许。
         assertNull(BackgroundPolicy.playbackGateDenial(BackgroundEnv(apiLevel = 31)))
     }
+
+    // ── ARC-014 D-8（M2 修订）：赛博档背景本体保留 + 玻璃档位强制 NEUTRAL ──
+
+    @Test
+    fun `赛博档背景照常播放但玻璃档位强制 NEUTRAL（D-8 修订）`() {
+        val r = BackgroundPolicy.resolve(spec, okEnv.copy(cyberpunk = true))
+        // 背景本体保留（裁决三 D-3 不让位）：播放与活性与默认档一致。
+        assertEquals(PlaybackMode.LIVE, r.playback)
+        assertTrue(r.active)
+        assertNull(r.gateReason)
+        // 只有玻璃档位让位：液态玻璃像 Mono 档一样不再生效。
+        assertEquals(GlassProfile.NEUTRAL, r.glassProfile)
+        assertEquals(SamplePolicy.SAMPLE_1FPS, r.samplePolicy)
+    }
+
+    @Test
+    fun `赛博档闸门能力与默认档同口径（不额外禁播）`() {
+        // 赛博档不给播放能力闸门加新拒绝理由（与 Mono 的总闸门语义分层）。
+        assertNull(BackgroundPolicy.playbackGateDenial(okEnv.copy(cyberpunk = true)))
+        // 但闸门自身照常裁决（省电仍切静帧），只是不再叠加赛博特例。
+        assertEquals(
+            PlaybackMode.POSTER,
+            BackgroundPolicy.resolve(spec, okEnv.copy(cyberpunk = true, powerSave = true)).playback,
+        )
+    }
+
+    @Test
+    fun `赛博档未启用背景时不产生活性且玻璃档位仍为 NEUTRAL`() {
+        val r = BackgroundPolicy.resolve(spec.copy(enabled = false), okEnv.copy(cyberpunk = true))
+        assertFalse(r.active)
+        assertEquals(GlassProfile.NEUTRAL, r.glassProfile)
+    }
+
+    @Test
+    fun `默认档玻璃档位仍从契约解析（赛博短路零回归）`() {
+        val r = BackgroundPolicy.resolve(spec, okEnv)
+        assertEquals(BackgroundPolicy.glassProfileOf(spec.render.glassProfile), r.glassProfile)
+    }
 }

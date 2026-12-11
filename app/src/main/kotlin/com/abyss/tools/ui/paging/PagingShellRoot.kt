@@ -324,6 +324,9 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
     val effectiveAsset = backgroundSpec.assets.firstOrNull { it.id == effectiveAssetId }
     val backgroundEnv = rememberBackgroundEnv(
         mono = settings.monoTheme,
+        // ARC-014 D-8（M2 修订）：过渡壳同口径 —— 赛博档背景本体保留，
+        // 仅背景玻璃档位强制 NEUTRAL。
+        cyberpunk = settings.cyberpunkTheme,
         videoMime = effectiveAsset?.mime?.takeIf { it.startsWith("video/") },
     )
     val resolvedBackground = rememberResolvedBackground(backgroundSpec, backgroundEnv)
