@@ -52,6 +52,9 @@ dependencies {
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.core)
+    // N-UPD-005：MirrorPickerCard 测速按钮图标（Icons.Rounded.Speed 在
+    // extended 集；与 feature:plugins MirrorSection 同款依赖）。
+    implementation(libs.compose.material.icons.extended)
     // ARC-013 / D-5：SAF 图片选择（OpenDocument launcher，无存储权限）
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
