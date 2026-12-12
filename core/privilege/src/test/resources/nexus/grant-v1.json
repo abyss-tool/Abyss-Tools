@@ -1,0 +1,11 @@
+{
+  "schema": "abyss-nexus-grant-v1",
+  "grantId": "nx-0123456789abcdef",
+  "certDigest": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+  "uid": 10234,
+  "packageName": "com.abyss.tools",
+  "capabilities": [0, 2],
+  "issuedAtEpochMs": 1734489600000,
+  "ttlMs": 60000,
+  "scope": "host"
+}
