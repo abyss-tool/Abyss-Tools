@@ -106,6 +106,9 @@ fun Modifier.hudBackdrop(): Modifier {
                 HudBackdropChrome.SweepBandWidth.toPx(),
             )
         }
+        // 5. M5 样貌升级：全屏辉光 + 3dp 粗横带 + 侧竖轨 + 四角角标
+        //    （静态几何，单笔 drawBehind 内完成 —— 每屏只画一次，§8）
+        drawHudGlobalChrome(tokens, profile)
     }
 }
 
@@ -176,7 +179,8 @@ fun HudOverlay(modifier: Modifier = Modifier) {
                     }
                 }
                 Spacer(Modifier.width(12.dp))
-                // 右簇：ZONE 状态 + 警示三角（amber；FULL 档闪烁后停）
+                // 右簇：ZONE 状态 + 警示三角 + 六边形雷达盘（M5 样貌升级；
+                // amber 警示 + cyan 雷达读数，青色面积仍 <15%）
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     HudWarnTriangle(tokens.Amber, profile)
                     Spacer(Modifier.width(6.dp))
@@ -184,16 +188,20 @@ fun HudOverlay(modifier: Modifier = Modifier) {
                         text = HudDecor.ZONE_ACTIVE,
                         color = tokens.Amber,
                     )
+                    Spacer(Modifier.width(8.dp))
+                    HudHexRadar()
                 }
             }
             Spacer(Modifier.height(4.dp))
-            // 条底 1dp 暗红结构分隔线（HUD 顶条收口）
+            // 条底 3dp 粗横带（M5：1dp 暗红结构线升级为 hud.red @55% 粗横带）
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(1.dp)
+                    .height(HudChrome.BandHeight)
                     // drawBehind 单笔绘制（装饰色不进无障碍树）
-                    .drawBehind { drawRect(tokens.RedDim) },
+                    .drawBehind {
+                        drawRect(tokens.Red.copy(alpha = HudChrome.BandAlpha))
+                    },
             )
         }
     }

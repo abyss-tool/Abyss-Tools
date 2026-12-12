@@ -1481,6 +1481,12 @@ fun AbyssRoot(
                                     if (detailOpaqueScreen && !transparencyLive) {
                                         if (LocalCyberpunkTheme.current) {
                                             Modifier.nightCityBackdrop()
+                                        } else if (LocalHudTheme.current != null) {
+                                            // N-UI-008 M5：详情页不透明底色位换装
+                                            // hudBackdrop —— 一层 colorScheme.background
+                                            // 会盖住根 Box 的 HUD 栅格（全局覆盖
+                                            // 断点，§5.1 锚点 6）。
+                                            Modifier.hudBackdrop()
                                         } else {
                                             Modifier.background(MaterialTheme.colorScheme.background)
                                         }

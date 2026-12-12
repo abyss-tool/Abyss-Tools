@@ -335,3 +335,20 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Co
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTokens.kt :: val Readout = 14.sp :: HUD 等宽三档字阶冻结锚点（N-UI-008 M2 §3.3：micro 9sp / label 11sp / readout 14sp，HudThemeTest 同批冻结）
 feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt :: fun PermissionCard( :: 新手引导卡面 HUD 切角卡分支（N-UI-008 M2：免责声明与八步卡面单点收口）
 core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudM3SnapshotTest.kt :: fun 五色板工厂_派生值逐项命中冻结表() :: AC-9 十组件主题快照（N-UI-008 M2：色板工厂冻结 + 同屏组合语义锚）
+
+# ── N-UI-008 M5 · 全局覆盖与样貌升级批次（2026-12-12）──────────────────
+# 九处消费锚点 + 四装配点同档：通用组件 / 玻璃卡面 / 详情页底色 / 三个独立
+# composition 全部接 hudBackdrop + HudOverlay；HudChrome 静态几何（辉光 /
+# 粗横带 / 侧竖轨 / 四角角标 / 六边形雷达）；第 22 步全局覆盖门禁。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun Modifier.hudPanelChrome( :: 切角面板 chrome（N-UI-008 M5：描边 + 四角角标，静态几何零持续 invalidation）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun DrawScope.drawHudGlobalChrome( :: 全屏 HUD chrome（N-UI-008 M5：顶部辉光 + 3dp 粗横带 + 侧竖轨 + 四角角标，hudBackdrop 单笔绘制）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun HudHexRadar( :: 六边形雷达盘（N-UI-008 M5：复用 hexagonVertices，青色内环 + 指针，纯装饰）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/AbyssCard.kt :: val hud = LocalHudTheme.current :: 卡片 HUD 分支（N-UI-008 M5：切角 + HudTokens.Surface + hudPanelChrome）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: private val hudBranchActive :: 通用组件 HUD 分支判定（N-UI-008 M5：SectionHeader / hudHeaderDivider / warnStatic / maxStatic / InfoRow / ListRowCard 六处）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/Glass.kt :: val hud = LocalHudTheme.current :: 玻璃 M3 卡面档 HUD 分支（N-UI-008 M5：切角深红卡面，不触碰 canSampleLive）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: drawHudGlobalChrome(tokens, profile) :: 根底色位接全屏 chrome（N-UI-008 M5）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: Modifier.hudBackdrop() :: 详情页不透明底色位 HUD 换装（N-UI-008 M5：不再被 colorScheme.background 盖住栅格）
+app/src/main/kotlin/com/abyss/tools/ui/paging/PagingShellRoot.kt :: m.hudBackdrop() :: 背景宿主底色位 HUD 换装 + HudOverlay（N-UI-008 M5）
+app/src/main/kotlin/com/abyss/tools/ui/paging/ComposeTabFragment.kt :: HudOverlay() :: tab 宿主内容层 HUD 覆盖层（N-UI-008 M5）
+app/src/main/kotlin/com/abyss/tools/MpkgOpenActivity.kt :: m.hudBackdrop() :: mpkg 打开页识别态底色位 + HudOverlay（N-UI-008 M5）
+tools/hud_global_coverage_lint.py :: def check_consumer_anchors( :: 第 22 步门禁（N-UI-008 M5：九锚点 / 四装配点 / 隔离红线 / 零漂移 / 语义清空）

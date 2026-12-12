@@ -41,6 +41,11 @@ import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.NightCityDecor
+import com.abyss.tools.core.designsystem.theme.hud.HudShapes
+import com.abyss.tools.core.designsystem.theme.hud.HudTokens
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
+import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
+import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
 /**
  * ═══════════════════════════════════════════════════════════════════
  *  液态玻璃系统（Kyant0/AndroidLiquidGlass vendored 底座）
@@ -245,6 +250,24 @@ fun AbyssGlassSurface(
                 modifier = modifier,
                 shape = NightCityDecor.panelShape(),
                 color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ) {
+                CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
+                    content()
+                }
+            }
+            return
+        }
+        // N-UI-008 M5（全局覆盖）：默认 M3 卡面档增 HUD 切角深红卡面分支 ——
+        // 仅在深渊 HUD 开启且 mono / cyber 均未接管时生效；**不触碰**
+        // canSampleLive 判定（有活源仍走原玻璃管线，AC-11）。
+        val hud = LocalHudTheme.current
+        if (hud != null && !mono && !cyberpunk) {
+            val hudShape = HudShapes.cutMediumShape()
+            val hudThick = hud.resolvedMotionProfile().strokeThick
+            Surface(
+                modifier = modifier.hudPanelChrome(shape = hudShape, thick = hudThick),
+                shape = hudShape,
+                color = HudTokens.Surface,
             ) {
                 CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
                     content()

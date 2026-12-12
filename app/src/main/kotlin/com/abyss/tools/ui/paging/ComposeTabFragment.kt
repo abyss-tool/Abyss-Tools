@@ -16,6 +16,7 @@ import com.abyss.tools.ServiceRegistry
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.hud.HudOverlay
 import com.abyss.tools.core.designsystem.theme.hud.HudTheme
 
 /**
@@ -76,6 +77,9 @@ class ComposeTabFragment : Fragment() {
                                 .nestedScroll(rememberNestedScrollInteropConnection()),
                         ) {
                             PagingTabContentHost(tabIndex = tabIndex)
+                            // N-UI-008 M5：tab 宿主内容层挂 HudOverlay（§5.1
+                            // 锚点 8）—— 与壳 / 背景宿主 / mpkg 页同档。
+                            HudOverlay()
                         }
                     }
                 }
