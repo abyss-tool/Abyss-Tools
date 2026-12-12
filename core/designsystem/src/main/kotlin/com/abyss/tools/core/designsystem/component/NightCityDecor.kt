@@ -23,6 +23,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -367,5 +368,107 @@ private fun NightCityRadarDisc() {
     }
 }
 
-/** 条码段宽表（单位 = [NightCityDecor.BarcodeSegmentBase] 倍数，8 段一循环）。 */
+/** 条码段宽表（单位 = [NightCityDecor.BarcodeSegmentBase] 值倍数，8 段一循环）。 */
 private val NightCityBarcodeSegments = intArrayOf(2, 1, 3, 1, 2, 2, 1, 3)
+
+/**
+ * FEAT-046 M3（v0.12.35 · 全页适配批次）· 夜之城红黑渐变底 + 粗线族修饰符。
+ *
+ * 用户指令落点：「背景从上到下从红到黑，而且还有大量粗线条混合在其中」。
+ * [Modifier.nightCityBackdrop] 承载页面底色层：近黑本底之上叠 primary 辉光
+ * 纵向渐变（顶部最亮 → [NightCityDecor.BackdropGlowEndFraction] 高度回落
+ * 本底），再混入确定性粗线族 —— 4dp 粗横线 ×2（其一伴行 2dp 细线构成
+ * 双线 motif）、3dp 侧缘竖粗线 ×2、3dp 斜切粗线 ×2、青焦点短粗线 ×1
+ * （参考图「少量青焦点」语汇）。强调色族随 [LocalCyberpunkAccent] 整档
+ * 换装（义眼红 = 红 → 黑；霓虹青 / 荧光黄同构）。
+ *
+ * 工程红线：
+ *  - **纯底色层**：drawBehind 首笔绘制（内容之下），无 pointerInput
+ *    （穿透点击）、背景绘制无语义不进无障碍树；
+ *  - **位置全部确定性分数**（无运行期随机，截图可复现 —— 与条码段宽表
+ *    同款纪律）；
+ *  - 色彩一律 colorScheme 语义 role（本层零 hex，ARC-006 FR-002）；
+ *  - 仅赛博档挂载（调用点分支保证，非赛博档不进组合树 = 关闭态零漂移）；
+ *  - 挂载点：`AbyssRoot` 根底色 / 详情页不透明底位（两处同源），透明
+ *    透传态（壁纸桥）不挂载 —— 用户壁纸偏好原样生效（ARC-014 裁决不变）。
+ */
+@Composable
+fun Modifier.nightCityBackdrop(): Modifier {
+    val base = MaterialTheme.colorScheme.background
+    val glow = MaterialTheme.colorScheme.primary
+    val line = MaterialTheme.colorScheme.primary
+    val edgeLine = MaterialTheme.colorScheme.outline
+    val focus = MaterialTheme.colorScheme.secondary
+    return drawBehind {
+        drawRect(base)
+        // ── 红到黑纵向渐变（顶部 primary 辉光 → 55% 高度回落近黑本底）──
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to glow.copy(alpha = NightCityDecor.BackdropGlowTopAlpha),
+                NightCityDecor.BackdropGlowEndFraction * 0.55f to
+                    glow.copy(alpha = NightCityDecor.BackdropGlowMidAlpha),
+                NightCityDecor.BackdropGlowEndFraction to glow.copy(alpha = 0f),
+            ),
+        )
+        // ── 粗线族（全部确定性分数坐标，无运行期随机）──────────────────────
+        val w = size.width
+        val h = size.height
+        val th = NightCityDecor.BackdropLineStroke.toPx()
+        val sub = NightCityDecor.BackdropLineSubStroke.toPx()
+        val edge = NightCityDecor.BackdropEdgeStroke.toPx()
+        if (w <= 0f || h <= 0f) return@drawBehind
+        // 粗横线 1：顶部 HUD 条正下方（全宽 88%，4dp primary）
+        drawLine(
+            line.copy(alpha = NightCityDecor.BackdropLineAlpha),
+            start = Offset(w * 0.06f, h * 0.135f),
+            end = Offset(w * 0.94f, h * 0.135f),
+            strokeWidth = th,
+        )
+        // 粗横线 2：下部（部分宽 4dp）+ 伴行 2dp 细线（双线 motif）
+        drawLine(
+            line.copy(alpha = NightCityDecor.BackdropLineAlpha * 0.7f),
+            start = Offset(w * 0.10f, h * 0.72f),
+            end = Offset(w * 0.55f, h * 0.72f),
+            strokeWidth = th,
+        )
+        drawLine(
+            edgeLine.copy(alpha = NightCityDecor.BackdropLineDimAlpha),
+            start = Offset(w * 0.10f, h * 0.72f + th * 2.4f),
+            end = Offset(w * 0.34f, h * 0.72f + th * 2.4f),
+            strokeWidth = sub,
+        )
+        // 侧缘竖粗线（左右缘，3dp outline 结构线）
+        drawLine(
+            edgeLine.copy(alpha = NightCityDecor.BackdropLineDimAlpha),
+            start = Offset(w * 0.025f, h * 0.18f),
+            end = Offset(w * 0.025f, h * 0.44f),
+            strokeWidth = edge,
+        )
+        drawLine(
+            edgeLine.copy(alpha = NightCityDecor.BackdropLineDimAlpha),
+            start = Offset(w * 0.975f, h * 0.52f),
+            end = Offset(w * 0.975f, h * 0.78f),
+            strokeWidth = edge,
+        )
+        // 斜切粗线 ×2（与 NightCityHudOverlay 的 1dp 斜线错位加粗）
+        drawLine(
+            line.copy(alpha = 0.30f),
+            start = Offset(w * 0.10f, h * 0.88f),
+            end = Offset(w * 0.32f, h * 0.745f),
+            strokeWidth = edge,
+        )
+        drawLine(
+            line.copy(alpha = 0.26f),
+            start = Offset(w * 0.66f, h * 0.335f),
+            end = Offset(w * 0.90f, h * 0.215f),
+            strokeWidth = edge,
+        )
+        // 青焦点短粗线（参考图「少量青焦点」语汇，secondary 消费）
+        drawLine(
+            focus.copy(alpha = 0.50f),
+            start = Offset(w * 0.045f, h * 0.565f),
+            end = Offset(w * 0.185f, h * 0.565f),
+            strokeWidth = sub,
+        )
+    }
+}

@@ -77,7 +77,9 @@ fun HudPanel(
             .then(
                 if (hud) {
                     Modifier.border(
-                        width = NightCityDecor.PanelStrokeWidth,
+                        // FEAT-046 M3（v0.12.35 · 全页适配）：面板描边 1dp → 2dp
+                        // 粗线族（用户指令「大量粗线条」，卡面模块粗描边语汇）。
+                        width = NightCityDecor.PanelHeavyStroke,
                         color = MaterialTheme.colorScheme.outline,
                         shape = shape,
                     )
