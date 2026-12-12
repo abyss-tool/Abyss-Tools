@@ -36,7 +36,14 @@ class RouteSessionTest {
         }
     }
 
-    private fun applied() = RouteExecution(EffectEvidence(commandOk = true, appReadOk = true))
+    /**
+     * 全证据齐的成功取证：覆盖 R / C / P 三层各自的决定性通道。
+     * 只给 appReadOk 仅够 R 层 —— P 层路由（BATTERY_DEMO / SIGNAL_DEMO_NETWORK）
+     * 只认 pixelOk，按层取证纪律缺像素证据不得判 APPLIED。
+     */
+    private fun applied() = RouteExecution(
+        EffectEvidence(commandOk = true, configOk = true, pixelOk = true, appReadOk = true),
+    )
 
     @Test
     fun `首次成功即停并写账本`() {
