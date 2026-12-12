@@ -1,10 +1,8 @@
 <div align="center">
 
-<img src="core/designsystem/src/main/res/drawable/ic_launcher_foreground.png" width="128" alt="深渊工具 Abyss Tools" />
+<img src="docs/assets/readme-hero.svg" alt="深渊工具 · Abyss Tools —— 主壳轻，能力重" width="100%" />
 
 # 深渊工具 · Abyss Tools
-
-**🕳 面向极客的 Android 系统级超级工具箱**
 
 液态玻璃 M3 · 大内置化（只剩三个引擎级插件）· 隐私与管控四面板 · 组件银河四桌面组件 · 补丁热更新 · Android 15 / 16 适配
 
