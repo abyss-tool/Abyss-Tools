@@ -128,6 +128,26 @@ ghproxy.net / gh-proxy.com / ghproxy.cn / raw.gitmirror.com）。信任模型：
 - Shizuku 网关并发消费 stdout/stderr + 1 MB 单流上限 + 真实超时，
   大输出命令不再有管道死锁面。
 
+## 归墟引擎（N-NXS / ADR-020）
+
+- **唯一取权入口**：feature 不直连 Shizuku 授权，取权只能经 `PrivilegeClient`
+  （`:core:privilege`）；`PrivilegeSnapshot.allows(required)` 是唯一放行分支，
+  Provider 排序只影响「先问谁」。
+- **证书级 grant**：`NexusGrant` 绑定签名证书摘要 + uid + TTL；吊销即时失效；
+  `consume` 以签发记录为权威，拒绝用真实 grantId 伪造高能力集（DC-021）。
+- **starter 红线**：`app_process` 必须继承 `BOOTCLASSPATH`、仅 unset
+  `CLASSPATH`；缺失时走 `.pb` 回退，失败即拒绝启动，绝不带空值硬启。
+- **Binder 服务**：`INexusRuntime` 唯一契约；`issueGrant` 用
+  `Binder.getCallingUid()` 校验调用方，不信任客户端自报身份；AIDL 与
+  `@Parcelize` 数据类只落 `core/linux-runtime/src/main/aidl`。
+- **净室与许可**：不引上游 AAR / jar / so / 子模块，不捆绑可执行文件，
+  不移植 XStealth；FG-1～FG-5 未清不得发布（N-NXS-004 §3）。
+- **审计**：取权 / 签发 / 吊销 / 作用域拒绝 / starter 失败落
+  `DiagnosticsLog.Kind.NEXUS` + `SessionLog`；终端输入明文不入日志。
+- **静态门禁**：`tools/nexus_invariant_gate.py`（Provider 七变体 / 入口唯一 /
+  纯 JVM / targetSdk 28 / 净室 / 作用域）与 `tools/nexus_aidl_gate.py`
+  （契约唯一 / 方法齐全 / 字段顺序 / 禁反射替代），均在 `local_gate.sh --jvm`。
+
 ## 插件链路
 
 - 插件中心索引在运行时逐条校验（`ChannelPolicy`）：id 形态 / 仓库

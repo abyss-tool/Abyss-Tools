@@ -14,6 +14,7 @@ import com.abyss.tools.core.shell.ProviderState
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.ShizukuVariant
 import com.abyss.tools.core.shell.ShizukuVariants
+<<<<<<< HEAD
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.feature.settings.NexusPermissionSummary
 import com.abyss.tools.feature.shizukukit.NexusActivationChannel
@@ -24,11 +25,19 @@ import com.abyss.tools.feature.shizukukit.NexusConsoleState
  * 归墟控制台状态装配（N-NXS-001）：把 `NexusRuntimeMonitor`、Shizuku 通道状态、
  * ARC-011 权限快照与 SessionLog 审计映射为 `feature:shizukukit` 的
  * `NexusConsoleState`，避免 feature 模块反向依赖 app。
+=======
+import com.abyss.tools.feature.shizukukit.NexusConsoleState
+
+/**
+ * 归墟控制台状态装配（N-NXS-001）：把 `NexusRuntimeMonitor` 与 Shizuku 通道状态
+ * 映射为 `feature:shizukukit` 的 `NexusConsoleState`，避免 feature 模块反向依赖 app。
+>>>>>>> origin/main
  *
  * Provider 矩阵是**展示 hint**（SHL-006 纪律）：binder 通道与授权态来自同一份
  * ShizukuMonitor，归墟自身来自 monitor；不做「活跃 Provider」硬判定。
  */
 @Composable
+<<<<<<< HEAD
 fun rememberNexusConsoleState(
     shizukuStatus: ShizukuStatus,
     privilegeSnapshot: PrivilegeSnapshot = PrivilegeSnapshot(),
@@ -53,12 +62,22 @@ fun rememberNexusPermissionSummary(): NexusPermissionSummary {
             uid = runtime.uid,
         )
     }
+=======
+fun rememberNexusConsoleState(shizukuStatus: ShizukuStatus): NexusConsoleState {
+    val registry = ServiceRegistry
+    val context = LocalContext.current
+    val runtime by registry.nexusRuntime.state.collectAsState()
+    return remember(runtime, shizukuStatus) { buildConsoleState(context, shizukuStatus, runtime) }
+>>>>>>> origin/main
 }
 
 private fun buildConsoleState(
     context: Context,
     shizukuStatus: ShizukuStatus,
+<<<<<<< HEAD
     privilegeSnapshot: PrivilegeSnapshot,
+=======
+>>>>>>> origin/main
     runtime: NexusRuntimeState,
 ): NexusConsoleState {
     val installed = ShizukuVariants.installed(context)
@@ -88,6 +107,7 @@ private fun buildConsoleState(
         }
     }
 
+<<<<<<< HEAD
     // 归墟审计：SessionLog 里 toolId=nexus 的最近事件（新到旧，至多 8 条）。
     // 只读快照 + 人话 note；绝不包含命令明文（N-NXS-002 FR-010）。
     val audit = runCatching {
@@ -98,6 +118,8 @@ private fun buildConsoleState(
             .map { NexusAuditRow(atMs = it.atMs, text = it.note) }
     }.getOrDefault(emptyList())
 
+=======
+>>>>>>> origin/main
     return NexusConsoleState(
         phase = runtime.phase.name,
         binderAlive = runtime.binderAlive,
@@ -107,6 +129,7 @@ private fun buildConsoleState(
         providers = providers,
         adbCommand = NexusStarter.adbCommand(context.packageCodePath),
         hookEnabled = false,
+<<<<<<< HEAD
         tier = privilegeSnapshot.tier.label,
         tierCapabilities = privilegeSnapshot.capabilities.map { it.label },
         tierMissing = privilegeSnapshot.toNextTier?.second?.map { it.label } ?: emptyList(),
@@ -148,3 +171,7 @@ private fun activationChannels(): List<NexusActivationChannel> = listOf(
         detail = "待验证（Q-25 未实测不声明）",
     ),
 )
+=======
+    )
+}
+>>>>>>> origin/main

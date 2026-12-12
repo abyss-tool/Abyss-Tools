@@ -39,7 +39,10 @@ import com.abyss.tools.core.designsystem.component.nightCityBackdrop
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
+import com.abyss.tools.core.designsystem.theme.hud.HudOverlay
 import com.abyss.tools.core.designsystem.theme.hud.HudTheme
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
+import com.abyss.tools.core.designsystem.theme.hud.hudBackdrop
 import com.abyss.tools.feature.background.MpkgPreviewSource
 import com.abyss.tools.feature.background.PkgmPackageDecoder
 import com.abyss.tools.feature.background.readProbeHead
@@ -96,7 +99,13 @@ class MpkgOpenActivity : ComponentActivity() {
                     // ARC-014 M3 D-13：强调色子档同源接线（竞态期回 EYE_RED 缺省）。
                     cyberpunkAccent = if (ready) registry.settings.cyberpunkAccent else CyberpunkAccent.EYE_RED,
                 ) {
-                    GateSurface(uri)
+                    // N-UI-008 M5：mpkg 打开页同档装配 —— GateSurface 外包 Box
+                    // 挂 HudOverlay（§5.1 锚点 9）；ready 竞态期 HUD 关闭时
+                    // HudOverlay 早退，零额外绘制。
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        GateSurface(uri)
+                        HudOverlay()
+                    }
                 }
             }
         }
@@ -126,6 +135,10 @@ class MpkgOpenActivity : ComponentActivity() {
                     .let { m ->
                         if (LocalCyberpunkTheme.current) {
                             m.nightCityBackdrop()
+                        } else if (LocalHudTheme.current != null) {
+                            // N-UI-008 M5：识别态底色位换装 hudBackdrop（§5.1
+                            // 锚点 9）—— 不再退回 colorScheme.background。
+                            m.hudBackdrop()
                         } else {
                             m.background(MaterialTheme.colorScheme.background)
                         }
