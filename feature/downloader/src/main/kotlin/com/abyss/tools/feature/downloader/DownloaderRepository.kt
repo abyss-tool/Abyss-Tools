@@ -25,7 +25,10 @@ class DownloaderRepository private constructor(context: Context) {
         ?: File(context.filesDir, DIR_NAME)
 
     val engine: DownloaderEngine = DownloaderEngine(
-        transport = AndroidRangeTransport("Abyss-Tools/${AppInfo.VERSION_NAME}"),
+        // N-DL-002 U11：默认切换到 OkHttp 传输（连接池 / HTTP2 / 手动重定向）。
+        // AndroidRangeTransport 保留为 HttpURLConnection 回退基线，需要时
+        // 仅改这一行即可回退，引擎与 UI 零改动（HttpRangeTransport 接口不变）。
+        transport = OkHttpRangeTransport("Abyss-Tools/${AppInfo.VERSION_NAME}"),
         dataDir = dataDir,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
@@ -39,17 +42,32 @@ class DownloaderRepository private constructor(context: Context) {
     val snapshots: StateFlow<List<TaskSnapshot>>
         get() = engine.snapshots
 
+    /**
+     * 提交任务。新增参数均带默认值 —— 现有「任意直链」页面调用点零改动；
+     * 开源下载中心传入签名索引的 [sha256]、[priorBps] 与 [hostGuard] 即启用
+     * 强校验 + 冷启动择优 + 严格通道白名单（N-DL-002 U5/U6/U12）。
+     */
     fun submit(
         url: String,
         mirrors: List<String>,
         fileNameOverride: String?,
+        sha256: String? = null,
+        priorBps: Map<String, Long> = emptyMap(),
+        hostGuard: ((String) -> Unit)? = null,
     ): TaskSnapshot = engine.submit(
         DownloaderEngine.TaskSpec(
             url = url,
             mirrors = mirrors,
             fileNameOverride = fileNameOverride?.takeIf { it.isNotBlank() },
+            sha256 = sha256,
+            priorBps = priorBps,
+            hostGuard = hostGuard,
         ),
     )
+
+    /** 冷启恢复 / 续传任务重新注入索引期望值（U5）。 */
+    fun setExpectedSha(taskId: String, sha256: String?): Boolean =
+        engine.setExpectedSha(taskId, sha256)
 
     fun pause(taskId: String): Boolean = engine.pause(taskId)
 
