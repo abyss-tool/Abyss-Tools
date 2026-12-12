@@ -24,11 +24,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.abyss.tools.core.designsystem.theme.hud.HudDecor
+import com.abyss.tools.core.designsystem.theme.hud.HudMono
 import com.abyss.tools.core.designsystem.theme.hud.HudMotion
+import com.abyss.tools.core.designsystem.theme.hud.hudMonoStyle
 import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.HudTokens
 
@@ -166,18 +166,12 @@ private fun HudPreviewPanel(motion: HudMotion) {
         ) {
             Text(
                 text = HudDecor.MICROCODE,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                ),
+                style = hudMonoStyle(HudMono.Micro),
                 color = HudTokens.TextDim,
             )
             Text(
                 text = HudDecor.ZONE_ACTIVE,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                ),
+                style = hudMonoStyle(HudMono.Label),
                 color = HudTokens.Amber,
             )
         }
@@ -187,18 +181,12 @@ private fun HudPreviewPanel(motion: HudMotion) {
         ) {
             Text(
                 text = "${HudDecor.LINK} · ${HudDecor.READOUT}",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                ),
+                style = hudMonoStyle(HudMono.Readout),
                 color = HudTokens.Cyan,
             )
             Text(
                 text = motion.label,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.sp,
-                    fontFamily = FontFamily.Monospace,
-                ),
+                style = hudMonoStyle(HudMono.Label),
                 color = HudTokens.Text,
             )
         }
