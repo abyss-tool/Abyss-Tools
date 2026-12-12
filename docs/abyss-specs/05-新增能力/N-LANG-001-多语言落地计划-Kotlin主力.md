@@ -97,8 +97,8 @@
 | --- | --- | --- |
 | 语言预算 + 目录归属 | `tools/lang_budget.py` | 按扩展名统计文件数，阈值与 §3.1 白名单双校验；`vendor/**`、`docs/**`、`src/test/resources/**`、`build/`、`.gradle/`、`node_modules/` 不计入；`--json` 供报表消费；`--self-test` 覆盖 glob 语义与占比计算 |
 | 例外登记 | `tools/lang_budget_whitelist.txt` | 每行 `glob  # N-XXX-NNN 理由`；无 spec 编号即判未登记 → CI 红；当前 0 条例外 |
-| Shell 模板资产 | `tools/validate_shell_templates.py` | 占位符 schema（`{{[a-z][a-z0-9_]*}}`）+ 首行 `# tokens:` 声明一致 + 未转义 `; \| & \`` `$(` 拒绝 + `templates.json` 登记完整 + `shellcheck -s sh -S warning` 零告警；`--self-test` 9 例 |
-| Lua 策略包 | `tools/validate_lua.py` | 块关键字配对（`function/if/for/while/do/repeat…until`）+ 禁用库扫描（`os.execute/io.*/package.loadlib/debug/require/动态加载`）；字符串与注释按 Lua 词法跳过；`--self-test` 13 例 |
+| Shell 模板资产 | `tools/validate_shell_templates.py` | 占位符 schema（`{{[a-z][a-z0-9_]*}}`）+ 首行 `# tokens:` 声明一致 + 未转义 `; \| & \`` `$(` 拒绝 + `templates.json` 登记完整 + `shellcheck -s sh -S warning` 零告警；`--self-test` 全绿自报例数 |
+| Lua 策略包 | `tools/validate_lua.py` | 块关键字配对（`function/if/for/while/do/repeat…until`）+ 禁用库扫描（`os.execute/io.*/package.loadlib/debug/require/动态加载`）；字符串与注释按 Lua 词法跳过；`--self-test` 全绿自报例数 |
 | PR 新增文件红线 | `tools/pr_guard.py` **R5** | `app` / `core/*` / `feature/*` 的 `src/main/kotlin/` 源集内禁止新增 `.java/.cpp/.cc/.c/.h/.hpp/.lua/.sh` |
 | 本地 / CI 同源 | `tools/local_gate.sh --jvm` 第 `[6/8]` 步 + `.github/workflows/ci.yml` `manifests` 注释 | 三支门禁各先跑 `--self-test` 再跑实扫，杜绝「空跑通过 = 规则失灵」 |
 
