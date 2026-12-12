@@ -48,7 +48,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
-import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.shell.ShellGateway
@@ -741,6 +740,8 @@ private fun DisplayDangerCard(
     onResetDensity: () -> Unit,
     busy: Boolean,
 ) {
+    var showCustom by rememberSaveable { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -804,29 +805,37 @@ private fun DisplayDangerCard(
                 AssistChip(onClick = onResetSize, label = { Text("恢复默认") }, enabled = !busy)
             }
         }
-        Spacer(Modifier.size(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = customW,
-                onValueChange = onCustomWChange,
-                label = { Text("宽（3-4 位）") },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            OutlinedTextField(
-                value = customH,
-                onValueChange = onCustomHChange,
-                label = { Text("高（3-4 位）") },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-        }
         Spacer(Modifier.size(6.dp))
-        Button(
-            onClick = onApplyCustomSize,
-            enabled = !busy && customW.matches(SIZE_INPUT) && customH.matches(SIZE_INPUT),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("应用自定义分辨率") }
+        AssistChip(
+            onClick = { showCustom = !showCustom },
+            label = { Text(if (showCustom) "收起自定义" else "自定义…") },
+            enabled = !busy,
+        )
+        if (showCustom) {
+            Spacer(Modifier.size(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = customW,
+                    onValueChange = onCustomWChange,
+                    label = { Text("宽（3-4 位）") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    value = customH,
+                    onValueChange = onCustomHChange,
+                    label = { Text("高（3-4 位）") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Spacer(Modifier.size(6.dp))
+            Button(
+                onClick = onApplyCustomSize,
+                enabled = !busy && customW.matches(SIZE_INPUT) && customH.matches(SIZE_INPUT),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("应用自定义分辨率") }
+        }
         Spacer(Modifier.size(12.dp))
         HorizontalDivider()
         Spacer(Modifier.size(12.dp))
@@ -850,20 +859,22 @@ private fun DisplayDangerCard(
                 AssistChip(onClick = onResetDensity, label = { Text("恢复默认") }, enabled = !busy)
             }
         }
-        Spacer(Modifier.size(8.dp))
-        OutlinedTextField(
-            value = customDensity,
-            onValueChange = onCustomDensityChange,
-            label = { Text("自定义 DPI（3 位数字，写入时夹取 120-640）") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.size(6.dp))
-        Button(
-            onClick = onApplyCustomDensity,
-            enabled = !busy && customDensity.matches(DENSITY_INPUT),
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("应用自定义 DPI") }
+        if (showCustom) {
+            Spacer(Modifier.size(8.dp))
+            OutlinedTextField(
+                value = customDensity,
+                onValueChange = onCustomDensityChange,
+                label = { Text("自定义 DPI（3 位数字，写入时夹取 120-640）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.size(6.dp))
+            Button(
+                onClick = onApplyCustomDensity,
+                enabled = !busy && customDensity.matches(DENSITY_INPUT),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("应用自定义 DPI") }
+        }
         Spacer(Modifier.size(8.dp))
         Text(
             text = "重启或「恢复默认」可还原（部分 ROM 需重启生效）" +
