@@ -48,11 +48,14 @@ import kotlin.math.sin
  * 斜切装饰线。
  *
  * 合并批次（v0.12.33）：皮肤档删除 —— 本装饰层随赛博档整体生效
- * （LocalCyberpunkTheme 单一判定）；同时输出两个共享词汇件供
- * Glass.kt / HudPanel / 底栏消费：
- *  - [NightCityFilmStrip]：胶片条方块行（顶条 + dock 顶部 chrome 同源）；
- *  - [Modifier.nightCityPanelBrackets]：卡面四角 L 角标（参考图 HUD
- *    brackets「[ ]」语汇，整档卡面 chrome）。
+ * （LocalCyberpunkTheme 单一判定）；同时输出共享词汇件供 Glass.kt /
+ * HudPanel / 底栏消费：
+ *  - [NightCityFilmStrip]：胶片条方块行（顶条 + dock 顶部 chrome 同源）。
+ *
+ * FEAT-046 M4（v0.12.37 · 无框色块批次）：`Modifier.nightCityPanelBrackets`
+ * （四角 L 角标）随用户指令「取消所有边框，原边框内用符合整体风格的色块
+ * 填充」整体退役 —— 卡面模块改实色块底座（Glass / HudPanel / dock 消费点
+ * 同批换装），本文件保留顶条 / 胶片条 / 渐变底等线条语汇装饰层不动。
  *
  * 工程红线（与 CyberpunkHudOverlay 同源纪律，FEAT-046 §8）：
  *  - **纯装饰层，禁承载信息**：时间 / 电量 / 信号等真实系统状态一律
@@ -190,51 +193,15 @@ fun NightCityHudOverlay(modifier: Modifier = Modifier) {
 }
 
 /**
- * v0.12.33 · 卡面 HUD 四角 L 角标修饰符（参考图「HUD brackets [ ]」语汇）。
- *
- * 消费面：HudPanel / Glass.kt HUD 卡面分支 / 底栏 dock —— 整档卡面统一
- * 获得「四角 L 形瞄准角标」chrome。工程红线：
- *  - `drawWithContent` 先画内容再叠角标（角标压在卡面之上、bounding box
- *    直角处，切角卡面处角标压过斜边 = 参考图「角标骑在框上」的原生观感）；
- *  - 角标 = outline 结构线（LineDim，1.83:1 —— 仅装饰层禁承载信息），
- *    色彩经 colorScheme 语义 role 消费（本层零 hex）；
- *  - 纯绘制无语义：调用方负责组合语境（HUD 态才挂本修饰符）。
- */
-@Composable
-fun Modifier.nightCityPanelBrackets(): Modifier {
-    val bracketColor = MaterialTheme.colorScheme.outline
-    return drawWithContent {
-        drawContent()
-        val arm = NightCityDecor.PanelBracketArm.toPx()
-        val stroke = NightCityDecor.PanelBracketStroke.toPx()
-        val w = size.width
-        val h = size.height
-        if (w > 0f && h > 0f) {
-            // 四角 L 形角标：角点 + 两臂（横 / 竖），臂长受卡片尺寸钳制。
-            val armX = arm.coerceAtMost(w / 3f)
-            val armY = arm.coerceAtMost(h / 3f)
-            // 左上角
-            drawLine(bracketColor, Offset(0f, 0f), Offset(armX, 0f), stroke)
-            drawLine(bracketColor, Offset(0f, 0f), Offset(0f, armY), stroke)
-            // 右上角
-            drawLine(bracketColor, Offset(w, 0f), Offset(w - armX, 0f), stroke)
-            drawLine(bracketColor, Offset(w, 0f), Offset(w, armY), stroke)
-            // 左下角
-            drawLine(bracketColor, Offset(0f, h), Offset(armX, h), stroke)
-            drawLine(bracketColor, Offset(0f, h), Offset(0f, h - armY), stroke)
-            // 右下角
-            drawLine(bracketColor, Offset(w, h), Offset(w - armX, h), stroke)
-            drawLine(bracketColor, Offset(w, h), Offset(w, h - armY), stroke)
-        }
-    }
-}
-
-/**
  * v0.12.33 · 胶片条方块行（参考图顶条 / 底栏 chrome「小红方块 film-strip」）。
  *
  * 确定性方块数（无运行期随机，截图可复现），明暗交替（primary 亮 /
  * outline 暗）；纯装饰：不进无障碍树（调用方整行 clearAndSetSemantics）、
  * 禁承载信息、无点击。色彩经 colorScheme 语义 role 消费（本层零 hex）。
+ *
+ * FEAT-046 M4（v0.12.37）：四角 L 角标修饰符（nightCityPanelBrackets，
+ * v0.12.33 HUD brackets 语汇）随「取消所有边框」用户指令随源删除 ——
+ * 卡面统一换实色块底座（原描边位置由色块填充），历史裁决见 FEAT-046 §14。
  */
 @Composable
 fun NightCityFilmStrip(

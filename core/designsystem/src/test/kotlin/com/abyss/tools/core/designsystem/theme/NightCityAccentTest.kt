@@ -63,6 +63,17 @@ class NightCityAccentTest {
         }
     }
 
+    // ── FEAT-046 M4（v0.12.37 · 单控点击轮换）──────────────────────────
+
+    @Test
+    fun next_单控点击轮换_义眼红霓虹青荧光黄循环() {
+        // 用户指令「将三个强调色选项整合成一个，由点击触发切换」：设置页
+        // 单控件消费 next() —— 持久化键 / parse fail-closed 契约零改动。
+        assertEquals(CyberpunkAccent.NEON_CYAN, CyberpunkAccent.EYE_RED.next())
+        assertEquals(CyberpunkAccent.FLUX_YELLOW, CyberpunkAccent.NEON_CYAN.next())
+        assertEquals(CyberpunkAccent.EYE_RED, CyberpunkAccent.FLUX_YELLOW.next())
+    }
+
     // ── 2. 冻结色板（FEAT-046 §3 表 + 合并批次线族逐 hex 断言）─────────
 
     @Test

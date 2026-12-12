@@ -1,7 +1,6 @@
 package com.abyss.tools.core.designsystem.glass
 
 import android.os.Build
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,7 +38,6 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.abyss.tools.core.common.AbyssEdgeTint
-import com.abyss.tools.core.designsystem.component.nightCityPanelBrackets
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.NightCityDecor
@@ -235,23 +233,18 @@ fun AbyssGlassSurface(
     // ── M3 卡面档
     if (!hasLiveSource) {
         // ── FEAT-046 合并批次 · 夜之城 HUD 卡面（v0.12.33）：整档换装钥匙 ──
-        // 赛博档：近黑实底（colorScheme.surface）+ 1dp 暗红描边（outline =
-        // LineDim，装饰层禁承载信息）+ 左上/右下 8dp 斜切 + **四角 L 角标**
-        //（v0.12.33 UI 重构增量，参考图 HUD brackets 语汇）+ 底栏/顶条胶片条
-        // 同源 chrome。归口层换装 = 全部业务卡面零改动获得参考图「切角面板 +
-        // 暗红结构线 + 四角角标」语汇；其余两态（默认 / Mono）逐字保留原 M3
-        // 卡面（关闭态零差异的结构性保证不变，第 19 步门禁 S4 锚点同源）。
+        // 赛博档：**实色块底座**（surfaceContainerHighest，#2A0F11 近黑红块
+        // —— FEAT-046 M4（v0.12.37）用户指令「取消所有边框，原边框内用符合
+        // 整体风格的色块填充」：M3 的 2dp 粗描边与四角 L 角标整体退役，模块
+        // 化方格改由色块底座承载，色块随强调色族整档换装）+ 左上/右下 8dp 斜
+        // 切 + 底栏/顶条胶片条同源 chrome。归口层换装 = 全部业务卡面零改动获
+        // 得「切角色块面板」语汇；其余两态（默认 / Mono）逐字保留原 M3 卡面
+        //（关闭态零差异的结构性保证不变，第 19 步门禁 S4 锚点同源）。
         if (cyberpunk) {
             Surface(
-                modifier = modifier.then(Modifier.nightCityPanelBrackets()),
+                modifier = modifier,
                 shape = NightCityDecor.panelShape(),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    // FEAT-046 M3（v0.12.35 · 全页适配）：卡面描边 1dp → 2dp
-                    // 粗线族（用户指令「大量粗线条混合其中」，粗描边语汇）。
-                    NightCityDecor.PanelHeavyStroke,
-                    MaterialTheme.colorScheme.outline,
-                ),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
             ) {
                 CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
                     content()

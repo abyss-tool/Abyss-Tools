@@ -1,7 +1,6 @@
 package com.abyss.tools.core.designsystem.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -33,19 +32,25 @@ import kotlin.math.sin
 
 /**
  * FEAT-046 §8 · 夜之城 HUD 词汇组件（v0.12.29 M1；v0.12.33 合并批次
- * 整档生效 + 四角 L 角标 chrome）。
+ * 整档生效 + 四角 L 角标 chrome → v0.12.37 M4 无框色块批次）。
  *
- * 「档内分支 + 内容恒组合」裁决：HUD 铬框（切角 / 1dp 暗红描边 /
- * **四角 L 角标** / 编号徽标 / DANGER 标签）仅在赛博档渲染；其余两态
- * （默认 / Mono）回落为与既有卡片一致的普通面板 —— 内容 lambda 恒
- * 组合，档外零内容丢失、零状态丢失（关闭态零差异 T01 / T03 的结构性
- * 保证）。业务页把 HudPanel 作为 GlassSurface 的档内替身消费。
+ * 「档内分支 + 内容恒组合」裁决：HUD 铬框（切角 / 实色块底座 / 编号徽标 /
+ * DANGER 标签）仅在赛博档渲染；其余两态（默认 / Mono）回落为与既有卡片
+ * 一致的普通面板 —— 内容 lambda 恒组合，档外零内容丢失、零状态丢失
+ *（关闭态零差异 T01 / T03 的结构性保证）。业务页把 HudPanel 作为
+ * GlassSurface 的档内替身消费。
+ *
+ * FEAT-046 M4（v0.12.37 · 无框色块批次）：用户指令「取消所有边框，原边
+ * 框内用符合整体风格的色块填充」—— 面板族描边（1dp / 2dp）与四角 L 角
+ * 标整体退役，HudPanel 改 surfaceContainerHighest 实色块底座、HudButton /
+ * HudHexButton 改 primaryContainer 强调色块（色块随强调色族整档换装）；
+ * 切角形状保留，其余两态零改动。
  *
  * 工程红线：
  *  - 色彩一律消费 `colorScheme` 语义 role（赛博档下由
  *    nightCityColorScheme(accent) 供给三强调色族），本层零 hex（ARC-006
  *    FR-002 纪律）；
- *  - 编号徽标 / DANGER 标签 / 四角 L 角标为**纯装饰**（无语义、无点击），
+ *  - 编号徽标 / DANGER 标签为**纯装饰**（无语义、无点击），
  *    文案恒短于 UI 文案预算红线（UI-001）；
  *  - 形状消费 [NightCityDecor.panelShape]（左上 + 右下斜切）；大字号
  *    退化白名单（fontScale ≥1.3 退化为 2dp 圆角）由 M2 批次的 SkinScope
@@ -62,29 +67,14 @@ fun HudPanel(
     val shape = if (hud) nightCityPanelShape() else MaterialTheme.shapes.large
     Column(
         modifier = modifier
-            // v0.12.33：HUD 四角 L 角标（drawWithContent 压在整卡之上，
-            // 含切角卡面处骑边观感 —— 参考图 HUD brackets 语汇；纯装饰）。
-            .then(if (hud) Modifier.nightCityPanelBrackets() else Modifier)
             .clip(shape)
             .background(
                 if (hud) {
-                    MaterialTheme.colorScheme.surface
+                    // M4 无框色块：实色块底座取代描边 + 角标（关闭态分支零差异不变）。
+                    MaterialTheme.colorScheme.surfaceContainerHighest
                 } else {
                     // 非 HUD 态与既有卡片（MonoThemeCard / CyberpunkThemeCard）同款底
                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                },
-            )
-            .then(
-                if (hud) {
-                    Modifier.border(
-                        // FEAT-046 M3（v0.12.35 · 全页适配）：面板描边 1dp → 2dp
-                        // 粗线族（用户指令「大量粗线条」，卡面模块粗描边语汇）。
-                        width = NightCityDecor.PanelHeavyStroke,
-                        color = MaterialTheme.colorScheme.outline,
-                        shape = shape,
-                    )
-                } else {
-                    Modifier
                 },
             )
             .padding(16.dp),
@@ -110,9 +100,11 @@ fun HudPanel(
 }
 
 /**
- * HUD 斜切按钮：HUD 态 = 近黑面板底 + 暗红描边 + 主描边红文案（参考图
- * 「红描边 + 暗底」按钮语汇）；非 HUD 态 = 既有 M3 Button 原样（零差异）。
- * 触控目标与布局尺寸不变（形状只裁几何，AGENTS.md「勿单独升降」同源纪律）。
+ * HUD 斜切按钮：HUD 态 = **primaryContainer 强调色块** + onPrimaryContainer
+ * 亮色文案（FEAT-046 M4 无框色块批次：1dp 描边退役，按钮改实色块 —— 参
+ * 考图「红块按钮」语汇，色块随强调色族整档换装，对比度 ≥5.42:1 AA）；
+ * 非 HUD 态 = 既有 M3 Button 原样（零差异）。触控目标与布局尺寸不变
+ * （形状只裁几何，AGENTS.md「勿单独升降」同源纪律）。
  */
 @Composable
 fun HudButton(
@@ -126,27 +118,23 @@ fun HudButton(
         Button(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
         return
     }
-    val shape = MaterialTheme.shapes.small
     Button(
         onClick = onClick,
-        modifier = modifier.border(
-            width = NightCityDecor.PanelStrokeWidth,
-            color = MaterialTheme.colorScheme.outline,
-            shape = shape,
-        ),
+        modifier = modifier,
         enabled = enabled,
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            contentColor = MaterialTheme.colorScheme.primary,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         ),
         content = content,
     )
 }
 
 /**
- * HUD 六边形按钮（参考图 1 媒体控制簇语汇）：HUD 态 = 近黑底 + 1dp 暗红
- * 描边的正六边形 [IconButton]；非 HUD 态 = 既有圆形 IconButton 原样。
- * 图标仍由调用方注入（单一职责，不做图标库绑定）。
+ * HUD 六边形按钮（参考图 1 媒体控制簇语汇）：HUD 态 = **primaryContainer
+ * 强调色块**的正六边形 [IconButton]（FEAT-046 M4 无框色块批次：1dp 描边
+ * 退役改实色块，色块随强调色族整档换装）；非 HUD 态 = 既有圆形 IconButton
+ * 原样。图标仍由调用方注入（单一职责，不做图标库绑定）。
  */
 @Composable
 fun HudHexButton(
@@ -166,12 +154,7 @@ fun HudHexButton(
         modifier = modifier
             .size((NightCityDecor.HexRadius.value * 2).dp)
             .clip(hex)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(
-                width = NightCityDecor.PanelStrokeWidth,
-                color = MaterialTheme.colorScheme.outline,
-                shape = hex,
-            ),
+            .background(MaterialTheme.colorScheme.primaryContainer),
         enabled = enabled,
     ) {
         icon()
