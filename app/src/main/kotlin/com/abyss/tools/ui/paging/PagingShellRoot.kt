@@ -38,7 +38,10 @@ import com.abyss.tools.core.designsystem.glass.GlassBackgroundProfile
 import com.abyss.tools.core.designsystem.glass.GlassProfile
 import com.abyss.tools.core.designsystem.glass.resolveGlassProfile
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
+import com.abyss.tools.core.designsystem.theme.hud.HudOverlay
 import com.abyss.tools.core.designsystem.theme.hud.HudTheme
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
+import com.abyss.tools.core.designsystem.theme.hud.hudBackdrop
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
@@ -470,6 +473,10 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
                         // nightCityBackdrop（红黑渐变 + 粗线族，与主壳 AbyssRoot
                         // 同源同观感）；非赛博档逐字保留旧壳底色。
                         m.nightCityBackdrop()
+                    } else if (LocalHudTheme.current != null) {
+                        // N-UI-008 M5：背景宿主底色位换装 hudBackdrop（§5.1
+                        // 锚点 7）—— 壳 / tab / 背景宿主同档，不再退回平铺近黑。
+                        m.hudBackdrop()
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }
@@ -507,6 +514,9 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
                     intensity = settings.frostIntensity,
                 ),
             )
+            // N-UI-008 M5：背景宿主内容之上挂 HudOverlay（§5.1 锚点 7）——
+            // 四个独立 composition 同档装配；纯装饰、不进无障碍树、穿透点击。
+            HudOverlay()
         }
         }
     }

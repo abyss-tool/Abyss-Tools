@@ -14,6 +14,11 @@ import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
+import com.abyss.tools.core.designsystem.theme.hud.HudShapes
+import com.abyss.tools.core.designsystem.theme.hud.HudTokens
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
+import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
+import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
 
 /**
  * 统一卡片容器（N-UI-002 FR-002 / §4.5 组件映射 —— 新增统一件）。
@@ -61,15 +66,31 @@ fun AbyssCard(
     // 所有边框，原边框内用符合整体风格的色块填充」；Mono 与默认档保持无
     // 描边现状，零回归）。
     val cyber = LocalCyberpunkTheme.current
+    // N-UI-008 M5（全局覆盖）：默认 M3 玻璃档上叠加深渊 HUD 切角卡面 ——
+    // 仅在 mono / cyber 均未接管时生效（渲染共存裁决：既有档位优先，
+    // 档位值本身零读写）；contentPadding 与调用方 modifier 零改动。
+    val hud = LocalHudTheme.current
+    val hudActive = hud != null && !mono && !cyber
+    val hudShape = HudShapes.cutMediumShape()
+    val hudThick = hud?.resolvedMotionProfile()?.strokeThick == true
     Surface(
-        modifier = modifier,
-        shape = shape,
+        modifier = if (hudActive) {
+            modifier.hudPanelChrome(shape = hudShape, thick = hudThick)
+        } else {
+            modifier
+        },
+        shape = if (hudActive) hudShape else shape,
         color = when {
             mono -> MonoColors.Surface
             cyber -> MaterialTheme.colorScheme.surfaceContainerHighest
+            hudActive -> HudTokens.Surface
             else -> containerRole
         },
-        contentColor = if (mono) MonoColors.On else MaterialTheme.colorScheme.onSurface,
+        contentColor = when {
+            mono -> MonoColors.On
+            hudActive -> HudTokens.Text
+            else -> MaterialTheme.colorScheme.onSurface
+        },
     ) {
         Column(
             modifier = Modifier.padding(contentPadding),
