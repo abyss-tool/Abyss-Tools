@@ -283,3 +283,11 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Cy
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/CyberpunkGlitch.kt :: fun CyberpunkGlitchHost( :: 赛博档换档 glitch 转场宿主（ARC-014 M2 D-12 一次性 250ms，减弱动效降级直切）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/Glass.kt :: fun AbyssGlassSurface( :: 液态玻璃统一容器归口闸门（ARC-014 D-8 修订：Mono/赛博档真实采样结构性关闭）
 core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundPolicy.kt :: object BackgroundPolicy :: 背景生效裁决纯函数（ARC-014 D-8 修订：赛博档背景玻璃档位 NEUTRAL 强制，背景本体保留）
+
+# ── FEAT-046 · 夜之城 HUD 皮肤（2026-12-12）────────────────────
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/CyberpunkSkin.kt :: fun parse( :: 皮肤档 fail-closed 解析（FEAT-046 未知/损坏值回落 VIDEO_NEON）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/NightCityColors.kt :: object NightCityColors :: 冻结红黑战术色板（FEAT-046 §3，12 token 由第 19 步门禁逐 hex 断言）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/NightCityDecor.kt :: fun NightCityHudOverlay( :: 夜之城 HUD 装饰层（FEAT-046 顶条微码/条码/ZONE:DANGER/雷达盘，clearAndSetSemantics 不进无障碍树）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/HudPanel.kt :: fun HudPanel( :: HUD 词汇组件（FEAT-046 切角面板，M2/M3 消费面）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun NightCitySkinCard( :: 皮肤选择卡入口（FEAT-046 仅赛博档开启时可见，默认 VIDEO_NEON 零差异）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: NightCityHudOverlay( :: 皮肤装饰层挂载（FEAT-046 内容之上底栏之下，与 CyberpunkHudOverlay 同 z 序）

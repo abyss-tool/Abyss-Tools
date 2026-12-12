@@ -154,6 +154,64 @@ object CyberpunkDecor {
 }
 
 /**
+ * FEAT-046 · 夜之城 HUD 皮肤装饰 token 层（v0.12.29 M1，§2.5 形状与装饰语言）。
+ *
+ * 全部常量只供 NCITY_HUD 皮肤消费（[com.abyss.tools.core.designsystem.component.NightCityHudOverlay]
+ * 与 HudPanel 族词汇组件），与明暗 / 动态取色 / Mono / 赛博三子档判定正交，
+ * 业务页零感知。装饰层红线（FEAT-046 §8）：纯视觉、无语义、不进无障碍树、
+ * 禁承载信息 —— 透明度档位全部压在「可见但不抢信息」区间。
+ */
+object NightCityDecor {
+    /** 顶部 HUD 条整体高度（微码 / 条码 / 雷达 / DANGER 一行的容器高）。 */
+    val TopStripHeight: Dp = 28.dp
+
+    /** 微码文字高度（labelSmall 口径；`//SYS.NCITY` 装饰行）。 */
+    val MicrocodeTextHeight: Dp = 14.dp
+
+    /** 微码行与条码行的纵向间距。 */
+    val MicrocodeSpacing: Dp = 3.dp
+
+    /** 条码段宽表一循环的基线段宽（确定性常量，无运行期随机）。 */
+    val BarcodeSegmentBase: Dp = 3.dp
+
+    /** 条码段高（装饰层）。 */
+    val BarcodeSegmentHeight: Dp = 6.dp
+
+    /** 雷达圆盘直径（顶条右侧，静态）。 */
+    val RadarDiscSize: Dp = 18.dp
+
+    /** 雷达盘环描边粗细。 */
+    val RadarRingStroke: Dp = 1.dp
+
+    /** 雷达扫描针长度（盘半径内，固定角度 —— M1 全静态，动效随 M2 批次）。 */
+    val RadarNeedleLength: Dp = 7.dp
+
+    /** DANGER 三角边长（等边三角装饰）。 */
+    val DangerTriangleSize: Dp = 10.dp
+
+    /** HUD 条底缘结构分隔线粗细（1dp LineDim，参考图「顶部红色分隔线」）。 */
+    val StripDividerStroke: Dp = 1.dp
+
+    /** 全屏斜切装饰线透明度（LineDim 消费，装饰层 ≤0.10 上限）。 */
+    const val SlashAlpha: Float = 0.10f
+
+    /** 斜切装饰线粗细。 */
+    val SlashStroke: Dp = 1.dp
+
+    /** HudPanel 编号徽标字高（HUD 编号 `01 / C1` 语汇）。 */
+    val PanelIndexTextHeight: Dp = 12.dp
+
+    /** HudPanel 描边粗细（1dp LineDim，FEAT-046 §2.5 统一 1dp 描边裁决）。 */
+    val PanelStrokeWidth: Dp = 1.dp
+
+    /** HudPanel 切角尺寸（左上 + 右下 8dp 斜切，仿游戏 UI）。 */
+    val PanelNotch: Dp = 8.dp
+
+    /** HudHexButton 六边形外接圆半径（边长 28dp 口径的内切控件尺寸）。 */
+    val HexRadius: Dp = 28.dp
+}
+
+/**
  * 间距 / 尺寸注入通道（N-UI-002 §7.1：`object` 常量 + `CompositionLocal`）。
  *
  * static（而非 compositionOf）：token 是纯常量，永不随主题档切换 ——

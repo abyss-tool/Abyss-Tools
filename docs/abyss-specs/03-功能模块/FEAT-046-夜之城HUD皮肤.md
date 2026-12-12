@@ -1,0 +1,169 @@
+> 深渊工具 Abyss Tools · 软件规格说明书（功能）
+> 状态：**已实现（v0.12.29 M1 皮肤内核）** ｜ 优先级：**P2** ｜ 里程碑：**收口** ｜ 承载形态：**主壳内置** ｜ 基线：**v0.12.27 / versionCode 196** ｜ 编制日期：**2026-12-12**
+
+| 项 | 值 |
+| --- | --- |
+| 规格编号 | `FEAT-046` |
+| 所属域 | 功能 |
+| 承载形态 | 主壳内置 |
+| 当前状态 | M1 皮肤内核已实现（v0.12.29：皮肤枚举 + 冻结色板 + 主题装配 + 设置卡 + HUD 装饰层 + 第 19 步门禁）；M2 词汇组件消费 / M3 全页适配 / M4 外围生态 / M5 加权相似度 ≥75% 验收按 §9 分批推进 |
+| 优先级 / 里程碑 | P2 / 收口 |
+| 标签 | 外观 · 主题档 · 赛博朋克 · 夜之城 HUD · 皮肤 · 相似度门禁 |
+| 关联规格 | `ARC-014`（赛博主题档，本规格为其档内皮肤增强，零改动零降级）、`ARC-012`（Mono 档互斥裁决不变）、`FEAT-035`（设置分区注册表不变）、`FEAT-044`（外观分区挂载点） |
+| 建议落盘路径 | `docs/abyss-specs/03-功能模块/FEAT-046-夜之城HUD皮肤.md` |
+| 来源提案 | 用户提供的《赛博朋克 2077「夜之城 HUD」皮肤 · 完整规格方案》（提案编号 FEAT-NCITY-001，入库按 SPEC-INDEX 既有 FEAT 序列顺延为 `FEAT-046`） |
+
+---
+
+## 1. 目标与范围
+
+在不改动、不替换、不降级既有 `ARC-014` 霓虹夜城赛博主题档（含义眼红 / 霓虹青 / 荧光黄三强调色子档）的前提下，于赛博档内新增一枚**皮肤档** `NCITY_HUD`，复刻用户提供的 3 张实机参考图（媒体控制页 / 极简桌面页 / 通知快捷面板页）的「暗红结构线为主 + 近黑大面积留黑 + 少量青焦点 + 切角 / 六边形 / 编号分区 + 警告标签」语汇，并满足三硬约束：
+
+1. **不影响任何原有功能**：功能层（ViewModel / UseCase / Repository / Shizuku 执行 / 更新链 / 插件 ABI / 签名信任链）零改动；
+2. **一键开启 / 一键关闭**：复用既有 `cyberpunkTheme` 总开关与「后开者胜」互斥裁决，皮肤只是赛博档内的选择项，**不新增第二套开关体系**；
+3. **与三张参考图相似度 ≥ 75%**：建立量化加权维度表（§5）+ 静态门禁（`tools/check_nightcity_similarity.py`，第 19 步）+ golden 截图自动化（M5 批次），把主观相似度变成可自动验收的工程判据。
+
+范围外：`ThemeFlags` 合法态矩阵、三强调色子档色值、`SettingsRepository` 既有键、`core:{update,plugin,shell,linux-runtime}` 与 `vendor` / `plugin-sdk`、发布仓 / 插件索引仓 / 归档仓——全部零改动；本特性**不发热补丁**（皮肤资源随 APK 全量发布）。
+
+## 2. 现状校准（v0.12.27 实测）
+
+| 诉求 | 仓库现状 | 本规格要做的事 |
+| --- | --- | --- |
+| 「赛博朋克风格选项」 | `ARC-014` 已实现：纯黑基底、三强调色子档、切角阶梯、Rajdhani 字体、HUD 扫描线 / 条码 / L 角标、glitch 换档转场 | 不重做，新增 `NCITY_HUD` 档内皮肤补齐「暗红结构线 + 战术面板」语汇 |
+| 「一键开启关闭」 | `MonoThemeCard` / `CyberpunkThemeCard` 同级开关；`ThemeFlags` 后开者胜 | 复用总开关；皮肤卡仅赛博档开启时可见，默认 `VIDEO_NEON` = 现状 |
+| 「不影响原有功能」 | 17+1 步门禁体系（`ui_token_lint` / `ui_contrast_lint` / `verified_action_guard` 等） | 沿用同一纪律并新增第 19 步；既有 18 步全绿是合并前置 |
+| 「相似度 ≥75%」 | 现有档偏「亮霓虹 + 纯黑」，三图偏「暗红结构线 + 近黑 ≥45% + 青 ≤3%」 | 冻结色板 + 加权维度表 + 静态门禁先行，golden 截图门禁随 M5 |
+
+## 3. 冻结色板（`NightCityColors`，FEAT-046 §2.4）
+
+对三张参考图屏幕区域取像素统计后的冻结取值（色值定义层 = `core:designsystem` token 家，业务页零 hex）：
+
+| Token | 色值 | 语义（面积纪律） |
+| --- | --- | --- |
+| `Bg` | `#080405` | 近黑主底，不可被壁染（背景占比 ≥45%，硬验收项） |
+| `Surface` | `#14090C` | 面板底 |
+| `SurfaceAlt` | `#1E0C10` | 次级面板 / 列表按压 |
+| `LineDim` | `#6E1F24` | 结构暗红线（分隔、边框、条码；**禁止承载信息**） |
+| `Line` | `#C8363C` | 主描边 / 标题 / 图标（= role `primary`） |
+| `LineBright` | `#FF4A4F` | 1px 高亮 / DANGER 点 / 焦点环，全屏面积 ≤1% |
+| `AccentCyan` | `#25A6B4` | 选中态 / 进度 / 歌词高亮（= role `secondary`），全屏面积 ≤3% |
+| `AccentCyanDim` | `#2D7B86` | 青色弱化 |
+| `TextPrimary` | `#F0DAD8` | 暖白正文（on Bg 实测 ≥14:1，AAA） |
+| `TextSecondary` | `#A87373` | 次要文字（on SurfaceAlt 实测 ≥4.5:1，AA） |
+| `TextGhost` | `#5A3033` | 装饰乱码（不可交互、无语义、不进无障碍树） |
+| `WarnAmber` | `#D8A03A` | 仅 `ZONE : DANGER` 三角与告警条 |
+
+角色映射（`nightCityColorScheme()`，`darkColorScheme` 语义不变）：
+
+- `primary = Line`（图标 / 主操作描边），`onPrimary = Bg`；`primaryContainer = Line @12% 预混 Surface`，`onPrimaryContainer = LineBright`（实测 ≥4.5:1）；
+- `secondary = AccentCyan`（选中态 / 进度），`onSecondary = Bg`；`secondaryContainer = AccentCyanDim 预混近黑`，`onSecondaryContainer = AccentCyan`；
+- `tertiary = WarnAmber`（告警族）；`error = LineBright`（提亮红，实测 ≥4.5:1，`#FF2E3D` 官方红 4.42:1 仍仅装饰口径——沿用 `ARC-014` 裁决）；
+- `outline = LineDim`（1.38:1 级装饰线，**禁止承载信息**）、`outlineVariant = Track 近黑`；
+- 正文对比度红线：正文恒 `TextPrimary`，暗红只用于非文本结构线（无障碍 §7 红线不可为相似度牺牲）。
+
+## 4. 状态模型与生效链路
+
+```
+feature/settings/SettingsRepository.kt   既有 monoTheme / cyberpunkTheme / cyberpunkAccent
+   + cyberpunkSkin: CyberpunkSkin { VIDEO_NEON(默认) | NCITY_HUD }   ← 新键 theme_cyberpunk_skin
+        ↓ 沿用既有 SharedPreferences 与 setter 范式（不新建第二份存储）
+core/common/ThemeFlags.kt              mono/cyberpunk 互斥裁决【零改动】
+core/designsystem/theme/Theme.kt       AbyssTheme(cyberpunk=true) 分支内
+                                        CompositionLocal<CyberpunkSkin> 下发（LocalCyberpunkSkin）
+        ↓ 皮肤档内分发 nightCityColorScheme()（VIDEO_NEON 走既有 cyberpunkColorSchemeOf(accent)）
+所有 @Composable 表现层（Rajdhani / 切角阶梯 / 装饰层消费 Local 自动换装）
+RemoteViews 层经 RemoteViewSimPalette 固定色值投影（NightCity* token，M4 批次消费）
+```
+
+开关语义（三态零歧义）：
+
+- `cyberpunkTheme = false` → 无论皮肤选什么，原主题（关闭态与基线零差异）；
+- `cyberpunkTheme = true` 且 `skin = VIDEO_NEON` → 现状赛博档（**逐字保留，零差异**）；
+- `cyberpunkTheme = true` 且 `skin = NCITY_HUD` → 夜之城 HUD 皮肤。
+
+皮肤切换触发既有 `CyberpunkGlitchHost` 换档 glitch 转场（皮肤翻转纳入翻转检测）；关闭赛博档即整树回落（动态 CompositionLocal 重组，零残留）。皮肤状态不写入 `version.json / patches.json`，不发热补丁，更新链零风险。
+
+## 5. 「相似度 ≥75%」的可验收定义
+
+加权维度表（总分 100，≥75 才允许 M5 收口；D1 静态部分先行落门禁）：
+
+| 维度 | 权重 | 验收方法 | 达标线 |
+| --- | --- | --- | --- |
+| D1 色彩分布 | 20 | 冻结色板门禁（已实现）+ 截图色彩直方图相关系数（M5 golden）；近黑占比 ≥45%；青面积 ≤3%、亮红 ≤1% | ≥15 |
+| D2 版式骨架 | 20 | 顶 HUD 条 / 主内容 / 底部控制簇 / 留黑比的 SSIM（M5 golden） | ≥15 |
+| D3 组件形态 | 20 | 切角、六边形、1dp 描边、圆图标、C1/C2/C3 分区（M2/M3 消费面落地后人工 + golden 双核对） | ≥15 |
+| D4 装饰语言 | 15 | `ZONE : DANGER` / 微码 / 条码 / 雷达 / 扫描线 5 类出现率 ≥4/5（M1 已实现前 5 类中的 4 类挂载） | ≥11 |
+| D5 字体与信息密度 | 10 | Rajdhani 覆盖数字英文（M1 整档继承 `ARC-014` 排版映射）；图 2 留黑 ≥55%（M4 桌面档） | ≥7 |
+| D6 动效气质 | 10 | 扫描 sweep / glitch / 雷达旋转 / 呼吸描边 ≥3 项且可降级（M1 静态优先：glitch 已继承，其余随 M2 动效批次） | ≥7 |
+| D7 跨页一致性 | 5 | 四 tab + 终端 + 灵动岛 + 桌面组件抽样 8 页全部换肤（M3/M4） | ≥5 |
+
+静态门禁（`tools/check_nightcity_similarity.py`，`local_gate.sh` 第 [19/19] 步，CI manifests 任务同源执行）：
+
+1. **冻结色板校验**：`NightCityColors` 12 token 与 §3 表逐 hex 相等，漂移即红；
+2. **WCAG 对比度断言**：`TextPrimary/Bg`、`TextPrimary/Surface`、`TextSecondary/SurfaceAlt`、`AccentCyan/Bg`、`LineBright/Bg` 全部 ≥4.5:1（同款断言在 `CyberpunkSkinTest` 单测钉死，双保险）；
+3. **fail-closed 解析**：`CyberpunkSkin.parse` 未知 / 损坏值必须回落 `VIDEO_NEON`；
+4. **关闭态零漂移守卫**：`AbyssTheme` 皮肤参数默认 `VIDEO_NEON`、`LocalCyberpunkSkin` 缺省 `VIDEO_NEON`、四装配点全部接线（app 侧 grep 断言）；
+5. **功能层零改动红线（SkinGuard）**：`NightCity` / `NCITY` 引用只允许出现在 `core/designsystem`、`feature/settings` 皮肤卡、app 壳装配点、docs 与 tools；出现在 `core:{common,update,plugin,shell,linux-runtime,wallpaper-bridge,preview,appearance}`、`vendor`、`plugin-sdk`、其余 feature 页即红。
+
+## 6. 交互入口与回落
+
+| 入口 | 位置 | 行为 |
+| --- | --- | --- |
+| 皮肤选择卡 | 设置 → 外观 → 霓虹夜城卡之下（`NIGHTCITY_SKIN_V1` 灰度 flag，仅赛博档开启时可见） | 「霓虹夜城 / 夜之城 HUD」二选一，即时换装 + glitch 转场；与强调色子档正交（VIDEO_NEON 档内子档原样生效） |
+| 仪表盘快捷 tile | M3 批次 | 赛博档未开时点击先引导开启 |
+| 组件工坊 1×1 开关 | M4 批次 | 桌面一键直切 |
+
+回落校验（验收必跑）：关闭赛博档后——色板回 `AbyssTokens` / 动态取色、底栏回玻璃 blur + lens、图标回用户原图标、字体回默认字族、动效回 `MotionPolicy` 原值、装饰层完全不渲染（不是透明度 0，是不进组合树）、皮肤偏好原样保留（下次开启赛博档自动复现）。
+
+## 7. 工程边界（「不影响原有功能」的硬边界）
+
+| 层 | 允许改动 | 禁止改动 |
+| --- | --- | --- |
+| `core/designsystem` | 增色板 / 形状 / 组件 / 装饰 / token；**只增不删** | 删除或改写原 M3 / 玻璃 / 赛博组件与色值 |
+| `core/appearance` | ——（M4 批次再评估） | 本批次零改动 |
+| `feature/*` | `@Composable` 内消费既有组件与 token（M3 批次逐页适配） | ViewModel / UseCase / Repository / 权限逻辑 / Shizuku 调用 |
+| `app` | 四装配点皮肤接线 + `AbyssRoot` 装饰层挂载 | `ServiceRegistry` DI、返回栈、四 tab 路由 |
+| `core:{update,plugin,shell,linux-runtime}` | **零改动** | 全部 |
+| 发布 / 签名 / 补丁 / 归档仓 | **零改动** | 全部 |
+
+## 8. HUD 装饰层与词汇组件
+
+- **`NightCityHudOverlay`**（挂载 `AbyssRoot`，内容之上底栏之下，与 `CyberpunkHudOverlay` 同 z 序）：顶部 HUD 条（`//SYS.NCITY` 微码 + 条码左簇；`ZONE : DANGER` 三角 + 静态雷达圆盘右簇；底缘 1dp `LineDim` 结构分隔线）+ 全屏暗红斜切装饰线（低 alpha）。**纯装饰层红线**：`clearAndSetSemantics {}` 不进无障碍树、无 `contentDescription`、无 `pointerInput`（穿透点击）、不承载信息、M1 全静态（减弱动效零特判）；
+- **`HudPanel` / `HudButton` / `HudHexButton`**（词汇组件，M2/M3 消费）：切角 0dp 圆角 + 编号徽标 + 1dp `LineDim` 描边；非 NCITY 态渲染为无 HUD 铬框的普通面板（内容恒组合，皮肤档外零内容丢失）；
+- **`CyberpunkGlitchHost`**：翻转检测纳入 `LocalCyberpunkSkin`（皮肤切换 = 换装转场，切片双色自动消费新档 primary / secondary）。
+
+## 9. 实施批次
+
+| 批次 | 内容 | 判据 |
+| --- | --- | --- |
+| M1 皮肤内核（本批，v0.12.29） | `CyberpunkSkin` 枚举 / 冻结色板 / `Theme.kt` 装配 / 仓储键 / 设置卡 / HUD 装饰层 / glitch 皮肤触发 / RemoteViews 投影 token / 单测 / 第 19 步门禁 / 地标 / 规格登记 | T01、T03、T04、T05-静态、T06（功能零改动经 SkinGuard）、T11、T12 |
+| M2 全局骨架 | HUD 顶条组件化、切角底栏深化、C1/C2/C3 分段、动效与降级 | D1 / D3 / D4 / D6 分项达标 |
+| M3 全页适配 | 四 tab + feature 页逐页换肤、终端 ANSI 映射 | D2、D7；T06 全量功能回归 |
+| M4 外围生态 | 桌面组件 / 壁纸档 / 灵动岛 / 图标包 / 插件只读色值 | T07–T09 |
+| M5 验收发布 | golden 截图相似度自动化 ≥75、性能门禁 | T05 全量、T10 |
+
+## 10. 测试矩阵
+
+| 编号 | 用例 | M1 判据 |
+| --- | --- | --- |
+| T01 | 默认安装首启 | `cyberpunkTheme = false`，`cyberpunkSkin = VIDEO_NEON`，UI 与 v0.12.27 零差异 |
+| T02 | 开赛博档 + 选 NCITY_HUD | 整树换装即时生效，无重启；VIDEO_NEON 一键切回零差异 |
+| T03 | 开启后关闭赛博档 | §6 回落清单全过，皮肤偏好保留 |
+| T04 | 杀进程重启 | 皮肤状态持久化正确（fail-closed 回落 VIDEO_NEON） |
+| T05 | 相似度 | 静态门禁 5 项全绿（冻结色板 / 对比度 / fail-closed / 零漂移 / SkinGuard）；D1-D7 golden ≥75 随 M5 |
+| T06 | 功能回归 | 功能层零改动（SkinGuard 静态证明 + 既有 18 步门禁全绿） |
+| T07 | 无障碍 | 装饰层不进语义树；正文对比度 ≥4.5:1（门禁断言） |
+| T11 | 门禁自检 | `check_nightcity_similarity.py --self-test` 纳入 [7/18] 自测基线 |
+| T12 | 版本号 | `validate_appinfo.py` 绿：v0.12.29 / versionCode 198 单调 +1 |
+
+## 11. 风险与明确不做项
+
+| 风险 | 缓解 |
+| --- | --- |
+| 为追相似度改动功能层 | SkinGuard 红线（第 19 步门禁）+ PR 模板勾选 |
+| 关闭态被色板污染 | 默认态 = VIDEO_NEON + 皮肤分发仅嵌套在 cyberpunk 分支内 + 门禁零漂移守卫 |
+| 暗红文字对比度不足 | 正文恒 `TextPrimary`；对比度门禁 + 单测双断言 |
+| 装饰乱码被读屏读出 | `clearAndSetSemantics {}`，无 `contentDescription` |
+| 静态门禁与 golden 截图口径脱节 | §5 维度表单点登记，M5 批次补齐截图通道并复用同一冻结表 |
+
+**明确不做**：不做第二套开关体系；不做常驻悬浮窗；不新增权限；不改 `version.json / patches.json / changelog.json` 结构；不发表现层热补丁；不改插件 ABI、不要求插件重新发版、不动归档仓；不覆盖系统状态栏（与「信号显示伪装」互不干扰、可共存）；不牺牲无障碍与功能回归换相似度。

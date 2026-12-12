@@ -19,7 +19,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.theme.CyberpunkColors
 import com.abyss.tools.core.designsystem.theme.CyberpunkDecor
+import com.abyss.tools.core.designsystem.theme.CyberpunkSkin
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.LocalCyberpunkSkin
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import kotlin.math.sin
 
@@ -31,7 +33,10 @@ import kotlin.math.sin
  *  - **M3 D-13**：`LocalCyberpunkAccent` 翻转（义眼红 ↔ 霓虹青 ↔ 荧光黄
  *    子档切换）—— 视频里「点击区域状态 → 整屏 glitch → 落入另一色态」
  *    的换装转场即此；切片色带消费当前子档 primary / secondary（红态 =
- *    红青通道分离，青态 = 青品红，黄态 = 黄冷青 —— 子档跟随）。
+ *    红青通道分离，青态 = 青品红，黄态 = 黄冷青 —— 子档跟随）；
+ *  - **FEAT-046**：`LocalCyberpunkSkin` 翻转（霓虹夜城 ↔ 夜之城 HUD
+ *    皮肤切换）—— 档内换装与子档换装同源语义；NCITY_HUD 态切片色带
+ *    自动消费新 role（primary 暗红 / secondary 焦点青）。
  * 一次性切片位移 + 通道分离：双色条带左右错位、白色撕裂线横扫、屏幕
  * 两缘通道分离边带闪烁；进度驱动包络（快起慢收），播完即整层消失，
  * 常驻成本为零。
@@ -51,16 +56,20 @@ import kotlin.math.sin
 fun CyberpunkGlitchHost(modifier: Modifier = Modifier) {
     val cyber = LocalCyberpunkTheme.current
     val accent = LocalCyberpunkAccent.current
+    val skin = LocalCyberpunkSkin.current
     val reducedMotion = rememberReducedMotion()
     var previousCyber by remember { mutableStateOf(cyber) }
     var previousAccent by remember { mutableStateOf(accent) }
+    var previousSkin by remember { mutableStateOf(skin) }
     val progress = remember { Animatable(1f) }
     var active by remember { mutableStateOf(false) }
-    LaunchedEffect(cyber, accent) {
-        val flipped = cyber != previousCyber || (cyber && accent != previousAccent)
+    LaunchedEffect(cyber, accent, skin) {
+        val flipped = cyber != previousCyber ||
+            (cyber && (accent != previousAccent || skin != previousSkin))
         if (flipped) {
             previousCyber = cyber
             previousAccent = accent
+            previousSkin = skin
             // §6.3：减弱动效（系统「移除动画」/ SafeMode / 远程 kill-switch
             // 任一命中）→ 不播，直切；档位 / 子档切换本身是 CompositionLocal
             // 瞬时重组，无中间态可残留。

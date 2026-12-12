@@ -30,6 +30,7 @@ import com.abyss.tools.core.shell.ShizukuPermissionGuide
 import com.abyss.tools.core.shell.ShizukuPermissionOutcome
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.CyberpunkSkin
 import com.abyss.tools.feature.onboarding.OnboardingScreen
 import com.abyss.tools.privilege.CapabilityGuideIntents
 import com.abyss.tools.ui.AbyssRoot
@@ -168,6 +169,8 @@ class MainActivity : FragmentActivity() {
                 cyberpunk = registry.settings.cyberpunkTheme,
                 // ARC-014 M3 D-13：强调色子档同源接线（义眼红 / 霓虹青 / 荧光黄）。
                 cyberpunkAccent = registry.settings.cyberpunkAccent,
+                // FEAT-046：档内皮肤档同源接线（霓虹夜城 / 夜之城 HUD）。
+                cyberpunkSkin = registry.settings.cyberpunkSkin,
             ) {
                 val shizukuStatus by rememberShizukuStatus(ShizukuMonitor)
                 // ARC-011（v0.10.2）：权限能力快照 —— 仪表盘档位徽章 / 功能页门禁 /
