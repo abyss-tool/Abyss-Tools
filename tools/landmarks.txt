@@ -312,3 +312,15 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: m.nightCityBackdrop() :: 
 # 底座（描边/角标族退役），强调色单控点击轮换 + 整树换装过渡动画。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: fun animateNightCityScheme( :: 赛博档强调色换装过渡动画（FEAT-046 M4：线族 role 420ms 平滑渐变 + 减弱动效降级直切，仅赛博分支接线）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/CyberpunkColors.kt :: fun next( :: 强调色单控点击轮换（FEAT-046 M4：义眼红→霓虹青→荧光黄循环，纯 Kotlin 可单测）
+
+# ── N-UI-008 · 深渊 HUD 独立主题（2026-12-12，M0+M1+M2 切片一）──────
+# 旁路皮肤通道：LocalHudTheme 与既有主题体系并存，不改写任何既有 Local；
+# 独立 pref 文件 abyss_hud_theme；装饰串门禁第 21 步。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudThemeContract.kt :: val LocalHudTheme = compositionLocalOf<HudThemeContract?> :: 旁路 CompositionLocal（N-UI-008 隔离核心：缺省 null = 默认路径逐字节不变）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTokens.kt :: val Bg = Color(0xFF0A0A0F) :: 冻结色板首 token（hud.* 命名空间，三源冻结表锚点）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: fun Modifier.hudBackdrop( :: HUD 根底色位修饰符（近黑底 + 栅格 + 扫描线，AbyssRoot 旁路分支消费）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudGlass.kt :: fun toBarStyle( :: 玻璃外观变体派生（AC-11：乘性 copy，基线 AbyssGlassStyle 实例零改动）
+feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/AnsiHudColorTable.kt :: object AnsiHudColorTable :: 终端 ANSI 16 色 HUD 映射（M1 首发页，仅 UI 取色层换表）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/HudThemeSection.kt :: fun HudThemeCard( :: 设置页深渊 HUD 独立条目（开关 + 四档动效 + 内嵌预览，独立 pref 不联动既有选项）
+app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: HudTheme( :: 根 Composable 旁路 wrapper 外包（四 AbyssTheme 装配点的单点接线）
+tools/hud_decoration_lint.py :: def check_strings_files( :: 第 21 步门禁（HUD 装饰串零 strings.xml + 冻结表三源同值 + 语义清空锚点）

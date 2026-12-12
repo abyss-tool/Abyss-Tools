@@ -190,7 +190,7 @@ jobs:
       # ── N-ENG-001 本地/CI 同源门禁（FR-003：杜绝「CI 绿本地红」）──────
       #    原四个内联步骤（validate_manifests / spec_lint / ui_text_budget /
       #    release-notes 逐文件循环）收敛进 tools/local_gate.sh --jvm ——
-      #    本地贡献者跑同一脚本得到同一结果；脚本内容（20 步）：
+      #    本地贡献者跑同一脚本得到同一结果；脚本内容（21 步）：
       #      [1/20] validate_manifests.py  通道夹具 schema + 版本单一事实源
       #      [2/20] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
       #      [3/20] spec_lint.py           N-ENG-008 规格登记完整性
@@ -254,6 +254,9 @@ jobs:
       #            persistent / recovery 齐全 + 套件分组完整 + 路由名与权威
       #            清单一致 + 判定内核 fail-closed 哨兵在位；带 --self-test
       #            自动纳入 [7] 自测基线）
+      #      [21/21] hud_decoration_lint.py  N-UI-008 深渊 HUD 装饰串门禁
+      #            （HUD 装饰串零 strings.xml + 冻结表三源同值 + 装饰层
+      #            语义清空锚点；带 --self-test 自动纳入 [7] 自测基线）
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
 
