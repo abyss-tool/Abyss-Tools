@@ -1,7 +1,7 @@
 package com.abyss.tools.core.designsystem.theme
 
 /**
- * FEAT-046 · 赛博档内皮肤档（v0.12.28 M1 皮肤内核）。
+ * FEAT-046 · 赛博档内皮肤档（v0.12.29 M1 皮肤内核）。
  *
  * 在不改动、不替换、不降级 `ARC-014` 既有能力的前提下，为赛博主题档
  * （`cyberpunk = true`）提供**档内皮肤**选择：

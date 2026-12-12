@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * FEAT-046 · 夜之城 HUD 皮肤内核单测（v0.12.28 M1，T04/T05/T07/T12）。
+ * FEAT-046 · 夜之城 HUD 皮肤内核单测（v0.12.29 M1，T04/T05/T07/T12）。
  *
  * 覆盖四层（与 `tools/check_nightcity_similarity.py` 第 19 步门禁互为
  * 双保险 —— 单测钉 Kotlin 侧，门禁钉 CI 侧）：

@@ -317,7 +317,7 @@ val LocalCyberpunkTheme = compositionLocalOf { false }
 val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
 
 /**
- * FEAT-046 · 赛博档内皮肤档的 CompositionLocal（v0.12.28 M1 皮肤内核）：
+ * FEAT-046 · 赛博档内皮肤档的 CompositionLocal（v0.12.29 M1 皮肤内核）：
  * [CyberpunkSkin.VIDEO_NEON]（现状档，默认 —— 关闭态与基线零差异）/
  * [CyberpunkSkin.NCITY_HUD]（夜之城 HUD 皮肤）。动态注入：设置页切换
  * 皮肤时整树即时换装；[CyberpunkGlitchHost] 据此在皮肤翻转时播放换档

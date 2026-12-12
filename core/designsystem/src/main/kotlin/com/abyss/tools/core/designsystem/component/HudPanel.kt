@@ -35,7 +35,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * FEAT-046 §8 · 夜之城 HUD 皮肤词汇组件（v0.12.28 M1）。
+ * FEAT-046 §8 · 夜之城 HUD 皮肤词汇组件（v0.12.29 M1）。
  *
  * 「档内分支 + 内容恒组合」裁决：HUD 铬框（切角 / 1dp 暗红描边 / 编号
  * 徽标 / DANGER 标签）**仅在赛博档 + NCITY_HUD 皮肤态**渲染；其余三态

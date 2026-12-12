@@ -34,7 +34,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * FEAT-046 · 夜之城 HUD 皮肤装饰层（v0.12.28 M1，§8）。
+ * FEAT-046 · 夜之城 HUD 皮肤装饰层（v0.12.29 M1，§8）。
  *
  * 复刻参考图顶部 HUD 状态条语汇：左簇「//SYS 微码 + 条码」、右簇
  * 「ZONE : DANGER 三角 + 静态雷达圆盘」、条底 1dp 暗红结构分隔线，

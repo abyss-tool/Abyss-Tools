@@ -264,7 +264,7 @@ run_python_gates() {
   echo "── [18/19] 进度条 stop indicator 防回潮门禁（N-UPD-005 progress_indicator_lint.py）"
   python3 tools/progress_indicator_lint.py
 
-  # ── [19] 夜之城 HUD 皮肤门禁（FEAT-046 · v0.12.28）──────────────
+  # ── [19] 夜之城 HUD 皮肤门禁（FEAT-046 · v0.12.29）──────────────
   #   「相似度 ≥75%」的静态可验收部分：[S1] 冻结色板逐 hex / [S2] WCAG
   #   对比度红线（信息层 ≥4.5:1、图形 ≥3:1）/ [S3] 皮肤解析 fail-closed /
   #   [S4] 关闭态零漂移守卫（默认 VIDEO_NEON + 皮肤分发仅嵌套在 cyberpunk

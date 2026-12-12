@@ -154,7 +154,7 @@ object CyberpunkDecor {
 }
 
 /**
- * FEAT-046 · 夜之城 HUD 皮肤装饰 token 层（v0.12.28 M1，§2.5 形状与装饰语言）。
+ * FEAT-046 · 夜之城 HUD 皮肤装饰 token 层（v0.12.29 M1，§2.5 形状与装饰语言）。
  *
  * 全部常量只供 NCITY_HUD 皮肤消费（[com.abyss.tools.core.designsystem.component.NightCityHudOverlay]
  * 与 HudPanel 族词汇组件），与明暗 / 动态取色 / Mono / 赛博三子档判定正交，

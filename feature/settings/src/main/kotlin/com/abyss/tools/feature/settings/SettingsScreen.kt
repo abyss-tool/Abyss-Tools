@@ -799,7 +799,7 @@ class SettingsRepository(context: Context) {
     )
 
     /**
-     * 霓虹夜城档内皮肤档（FEAT-046，v0.12.28）：霓虹夜城（VIDEO_NEON，默认
+     * 霓虹夜城档内皮肤档（FEAT-046，v0.12.29）：霓虹夜城（VIDEO_NEON，默认
      * —— 现状三强调色子档原样生效，零差异）/ 夜之城 HUD（NCITY_HUD ——
      * 冻结红黑战术色板整档换装）二选。仅赛博档开启时生效（关闭态与基线
      * 零差异）；不新增第二套开关体系（总开关仍是 [cyberpunkTheme]）；
