@@ -84,14 +84,18 @@ class NexusRuntimeMonitor(
             uid = info.uid,
             pid = info.pid,
             niceName = info.niceName,
-            capabilities = info.capabilities.toCaps() ?: emptySet(),
+            capabilities = NexusCapability.fromCodes(info.capabilities) ?: emptySet(),
             note = null,
             probedAtEpochMs = clock(),
         )
     }
 
     private fun rebindDeath(binder: IBinder) {
-        runCatching { boundBinder?.unlinkToDeath(recipient, 0) }
+        val oldRecipient = recipient
+        val oldBinder = boundBinder
+        if (oldRecipient != null && oldBinder != null) {
+            runCatching { oldBinder.unlinkToDeath(oldRecipient, 0) }
+        }
         val newRecipient = IBinder.DeathRecipient {
             _state.value = NexusRuntimeState(
                 phase = NexusPhase.Dead,
