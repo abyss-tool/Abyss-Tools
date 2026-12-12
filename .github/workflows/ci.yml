@@ -190,64 +190,70 @@ jobs:
       # ── N-ENG-001 本地/CI 同源门禁（FR-003：杜绝「CI 绿本地红」）──────
       #    原四个内联步骤（validate_manifests / spec_lint / ui_text_budget /
       #    release-notes 逐文件循环）收敛进 tools/local_gate.sh --jvm ——
-      #    本地贡献者跑同一脚本得到同一结果；脚本内容（19 步）：
-      #      [1/19] validate_manifests.py  通道夹具 schema + 版本单一事实源
-      #      [2/19] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
-      #      [3/19] spec_lint.py           N-ENG-008 规格登记完整性
-      #      [4/19] ui_text_budget.py      UI-001 文案预算
-      #      [5/19] validate_release_notes.py --markdown  N-ENG-010 逐文件
-      #      [6/19] 语言门禁（N-LANG-001 §3.3）lang_budget.py（Kotlin ≥80% /
+      #    本地贡献者跑同一脚本得到同一结果；脚本内容（20 步）：
+      #      [1/20] validate_manifests.py  通道夹具 schema + 版本单一事实源
+      #      [2/20] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
+      #      [3/20] spec_lint.py           N-ENG-008 规格登记完整性
+      #      [4/20] ui_text_budget.py      UI-001 文案预算
+      #      [5/20] validate_release_notes.py --markdown  N-ENG-010 逐文件
+      #      [6/20] 语言门禁（N-LANG-001 §3.3）lang_budget.py（Kotlin ≥80% /
       #            Java ≤8% / C++ ≤6% / Lua ≤4% / Shell ≤2% / Python ≤5% +
       #            §3.1 目录白名单）+ validate_shell_templates.py（占位符 /
       #            元字符 / templates.json / shellcheck）+ validate_lua.py
       #            （块配对 + 禁用库）；三者均先跑 --self-test，防止空跑失灵
-      #      [7/19] 门禁自测基线：循环所有实现 --self-test 的门禁脚本（含本轮
+      #      [7/20] 门禁自测基线：循环所有实现 --self-test 的门禁脚本（含本轮
       #            为 validate_manifests / spec_lint / ui_text_budget /
       #            release-notes 补上的自测），坏输入夹具必须被拒 —— 把「人工
       #            深挖才发现门禁脚本自身有缺陷」变成 CI 自动发现
-      #      [8/19] landmark_check.py   N-ENG-011 地标完整性：已合入的功能入口
+      #      [8/20] landmark_check.py   N-ENG-011 地标完整性：已合入的功能入口
       #            必须仍在代码里（#102 被 #114 静默回退的事故守卫）
-      #      [9/19] verified_action_guard.py  SHL-009 + N-ACC-001 V4 静态门禁：
+      #      [9/20] verified_action_guard.py  SHL-009 + N-ACC-001 V4 静态门禁：
       #            VerifiedAction 必须带 verify/rollback（拦 verify = { true }
       #            假动作）+ 禁空 catch/空 onFailure + 禁 Composable 直调
       #            Shizuku + 无障碍滥用红线（dispatchGesture / performAction /
       #            isAccessibilityTool=true，Play 政策红线防回潮）
-      #      [10/19] ui_token_lint.py  M3E 改版 §10：业务页硬编码 token 门禁
+      #      [10/20] ui_token_lint.py  M3E 改版 §10：业务页硬编码 token 门禁
       #            （Color(0x / RoundedCornerShape(数字 / tween( / spring(，
       #            白名单 tools/ui_token_whitelist.txt fail-closed 登记；
       #            DC-020 起分页路径 /ui/paging/** 加扫 T3c/T3d ——
       #            ValueAnimator.ofFloat 字面量 / setDuration 硬编码时长，
       #            例外须带过期版本，过期行报错）
-      #      [11/19] ui_state_matrix.py  M3E 改版 §10：四态控件四通道完备性
+      #      [11/20] ui_state_matrix.py  M3E 改版 §10：四态控件四通道完备性
       #            门禁（EffectBadge 颜色/图标/形状/文案矩阵，D-2 红线）
-      #      [12/19] ui_contrast_lint.py  ARC-013 §7.2 / N-UI-001 D-03：已适配
+      #      [12/20] ui_contrast_lint.py  ARC-013 §7.2 / N-UI-001 D-03：已适配
       #            功能域 Text 显式取色门禁（组件托管容器豁免；白名单
       #            tools/ui_contrast_whitelist.txt fail-closed 登记）
-      #      [13/19] dcl_guard.py  N-DCL-001 FR-007：DexClassLoader/PathClassLoader
+      #      [13/20] dcl_guard.py  N-DCL-001 FR-007：DexClassLoader/PathClassLoader
       #            构造点五类坏写法红线（归口 core:plugin / 摘要+签名证据 /
       #            内部存储断言 / 禁外部存储与远程 dex —— N-PLG-001 前置防线）
-      #      [14/19] policy_contract_test.py  N-SCR-001 / N-POL-001 / N-SCN-001 /
+      #      [14/20] policy_contract_test.py  N-SCR-001 / N-POL-001 / N-SCN-001 /
       #            N-VIZ-001 新契约夹具校验（DC-015/016/017/018 镜像 + 坏输入
       #            自测 + 遥测零网络静态断言）
-      #      [15/19] validate_patch_channel.py  N-UPD-004 差分链契约门禁
+      #      [15/20] validate_patch_channel.py  N-UPD-004 差分链契约门禁
       #            （摘要 64hex / chunk 成对 / 链无环 / 聚合窗口≤8 / 体积比
       #            ≤0.25 + 坏输入自测）
-      #      [16/19] validate_blur_reference.py  DC-019 参考图标定常量门禁
+      #      [16/20] validate_blur_reference.py  DC-019 参考图标定常量门禁
       #            （未标定态诚实 null / 已标定八字段 + 64hex hash 与夹具
       #            一致 + 坏输入自测；N-WP-007 第七轮 P5）
-      #      [17/19] motion_transition_lint.py  N-ANIM-002 换页动效链路门禁
+      #      [17/20] motion_transition_lint.py  N-ANIM-002 换页动效链路门禁
       #            （M1 零飞行 sharedBounds / M2 零晃动缩放纵向视差倾斜 /
       #            M3 转场底色恒定 / M4 参数二次断言 / M5 灰度 flag 解耦；
       #            P4 起硬失败 —— 任何禁用符号回归即红）
-      #      [18/19] progress_indicator_lint.py  N-UPD-005 P0 进度条 stop
+      #      [18/20] progress_indicator_lint.py  N-UPD-005 P0 进度条 stop
       #            indicator 防回潮门禁（确定态裸调 M3 进度条且未显式关闭
       #            drawStopIndicator / stopSize 即红；core:designsystem 封装层
       #            为唯一豁免面；--self-test 自入 [7] 基线）
-      #      [19/19] check_nightcity_similarity.py  FEAT-046 夜之城 HUD 皮肤
+      #      [19/20] check_nightcity_similarity.py  FEAT-046 夜之城 HUD 皮肤
       #            门禁（M1 静态面：冻结色板 12 token / WCAG 对比度红线 /
       #            fail-closed 解析 / 关闭态零漂移守卫 / SkinGuard 功能层
       #            零改动红线；--self-test 自入 [7] 基线；golden 截图 D1-D7
       #            通道随 M5 验收批次接入）
+      #      [20/20] route_metadata_lint.py  N-DSG-001 伪装策略路由元数据门禁
+      #            （报告第六章「策略路由设计」/ 第五章「四层判定」的静态
+      #            防线：14 条路由五元元数据 suite / maxLayer / requires /
+      #            persistent / recovery 齐全 + 套件分组完整 + 路由名与权威
+      #            清单一致 + 判定内核 fail-closed 哨兵在位；带 --self-test
+      #            自动纳入 [7] 自测基线）
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
 
