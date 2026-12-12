@@ -11,8 +11,8 @@ object AppInfo {
     // v0.12.29（FEAT-046 M1）：夜之城 HUD 皮肤内核 —— 赛博档内皮肤档
     //（冻结红黑战术色板 + HUD 装饰层 + 第 19 步门禁）。
     // versionCode 169：167/168 已被 v0.11.93（N-UI-005）与 v0.11.94（N-UI-006）占用。
-    const val VERSION_NAME: String = "0.12.48"
-    const val VERSION_CODE: Int = 217
+    const val VERSION_NAME: String = "0.12.49"
+    const val VERSION_CODE: Int = 218
     const val CHANNEL: String = "stable"
     const val BUILD_TYPE: String = "release"
     // SDK 档位与 app/build.gradle.kts 的 minSdk/targetSdk 同值（CORE-002 FR-005
