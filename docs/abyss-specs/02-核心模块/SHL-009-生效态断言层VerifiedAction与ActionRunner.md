@@ -75,7 +75,7 @@ verify 返回 null 只表示「读不到」（命令失败 / 网关异常，重�
 | 编号 | 验收条件 |
 |---|---|
 | AC-001 | `ActionRunnerTest` + `VerifiedShellActionsTest` + `VerifiedEffectUiTest` 共 39 例纯 JVM 单测全绿（含假网关回放 / 取消穿透 / 回滚语义）。 |
-| AC-002 | `tools/verified_action_guard.py --self-test` 15 例坏夹具全部被拒；`local_gate.sh --jvm` 第 9 步对全仓扫描零误报。 |
+| AC-002 | `tools/verified_action_guard.py --self-test` 坏夹具全部被拒，末行自报例数（不钉死绝对值）；`local_gate.sh --jvm` 第 9 步对全仓扫描零误报。 |
 | AC-003 | 伪装三屏的「应用 / 恢复 / 开关」反馈只在读回一致后出现「已生效（读回一致）」；Reverted / Blocked 分别人话 + 回滚动作可见。 |
 | AC-004 | `NavHubScreen` 的 `FRAMEWORK` 死分支与 `ToolStatus.FRAMEWORK` 词汇位一并删除（FEAT-041 清零后的收尾），`ToolCatalogTest` 同步更新。 |
 
