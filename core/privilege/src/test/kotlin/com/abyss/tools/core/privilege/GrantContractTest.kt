@@ -52,7 +52,7 @@ class GrantContractTest {
     }
 
     @Test
-    fun `坏 grantId / 坏证书 / 空 caps / 坏 scope / 超限 ttl - 逐类拒绝`() {
+    fun `坏 grantId、坏证书、空 caps、坏 scope、超限 ttl - 逐类拒绝`() {
         val cases = listOf(
             fixture().replace("nx-0123456789abcdef", "nx-ZZZ") to GrantErrorCode.BAD_GRANT_ID,
             fixture().replace("9f9f", "zzzz") to GrantErrorCode.BAD_CERT,
