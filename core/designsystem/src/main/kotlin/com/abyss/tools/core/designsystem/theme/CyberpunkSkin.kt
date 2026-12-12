@@ -5,17 +5,20 @@ package com.abyss.tools.core.designsystem.theme
  *
  * 在不改动、不替换、不降级 `ARC-014` 既有能力的前提下，为赛博主题档
  * （`cyberpunk = true`）提供**档内皮肤**选择：
- *  - [VIDEO_NEON]：现状档（义眼红 / 霓虹青 / 荧光黄强调色子档原样生效，
- *    **默认值 = 与 v0.12.27 基线逐字一致，零差异**）；
+ *  - [VIDEO_NEON]：现状档（义眼红 / 霓虹青 / 荧光黄强调色子档原样生效）；
  *  - [NCITY_HUD]：夜之城 HUD 皮肤（参考图「暗红结构线 + 近黑留黑 +
  *    少量青焦点 + 切角 / 编号分区 / 警告标签」语汇复刻，色板见
  *    [NightCityColors]）。
  *
+ * v0.12.32（FEAT-046 M2 命名 + 缺省翻转裁决）：设置侧主题档用户面命名
+ * 「赛博朋克2077」，档内缺省皮肤翻转为 NCITY_HUD —— 主题开箱即参考图
+ * 红黑视觉；[parse] 的 fail-closed 回落仍钉 VIDEO_NEON（历史损坏值回落
+ * 现状霓虹档 = 已知安全态，第 19 步门禁与 CyberpunkSkinTest 双锚不变）。
+ *
  * 工程纪律（与 [CyberpunkAccent] 同源）：
  *  - **纯 Kotlin 枚举（零 Compose 状态）**：持久化字符串经 [parse]
- *    fail-closed 收敛 —— 未知 / 空 / 损坏值一律回落 [VIDEO_NEON]（默认
- *    档 = 关闭态零差异），绝不猜测（与 ThemeFlags / CyberpunkAccent
- *    同款纪律）；
+ *    fail-closed 收敛 —— 未知 / 空 / 损坏值一律回落 [VIDEO_NEON]（已知
+ *    安全档），绝不猜测（与 ThemeFlags / CyberpunkAccent 同款纪律）；
  *  - 皮肤只是「档内选择项」：总开关仍是既有 `cyberpunkTheme`（互斥
  *    裁决、后开者胜、ThemeFlags 单点全部零改动）—— **禁止第二套
  *    开关体系**（FEAT-046 §1 硬约束二）；
