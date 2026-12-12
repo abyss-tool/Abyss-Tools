@@ -1196,6 +1196,10 @@ fun SettingsSectionScreen(
     hudTheme: HudThemeController? = null,
     /** N-UI-005：外观三级详情页入口（app 壳 push Screen.AppearanceDetail）。 */
     onOpenAppearanceDetail: ((String) -> Unit)? = null,
+    /** N-NXS-001：归墟引擎摘要（null = 权限分区不渲染归墟卡）。 */
+    nexusSummary: NexusPermissionSummary? = null,
+    /** N-NXS-001：前往归墟控制台（app 壳 push Screen.Tool）。 */
+    onOpenNexus: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -1209,6 +1213,8 @@ fun SettingsSectionScreen(
             SettingsSections.PERMISSION -> PermissionSectionPage(
                 settings = settings,
                 onRestartOnboarding = onRestartOnboarding,
+                nexus = nexusSummary,
+                onOpenNexus = onOpenNexus,
             )
             SettingsSections.APPEARANCE -> AppearanceSectionPage(
                 settings = settings,
@@ -1256,10 +1262,23 @@ fun SettingsSectionScreen(
     }
 }
 
+/**
+ * 归墟引擎设置区摘要（N-NXS-001 §2.1：归墟挂在设置 → 权限下）。
+ *
+ * 只携带相位 / Binder / uid 三个事实；控制台详情在 feature:shizukukit 二级页。
+ */
+data class NexusPermissionSummary(
+    val phase: String,
+    val binderAlive: Boolean,
+    val uid: Int?,
+)
+
 @Composable
 private fun PermissionSectionPage(
     settings: SettingsRepository,
     onRestartOnboarding: (() -> Unit)?,
+    nexus: NexusPermissionSummary? = null,
+    onOpenNexus: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -1270,13 +1289,64 @@ private fun PermissionSectionPage(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SectionHeader(title = "权限与引导")
+        // N-NXS-001：归墟引擎卡（第 7 Provider 状态一览，前往控制台入口）
+        if (nexus != null) {
+            Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+                NexusSectionCard(nexus, onOpenNexus)
+            }
+        }
         // N-PRV-001：防截屏开关（零授权；隐私守卫页同款状态源）
-        Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+        Box(Modifier.fillMaxWidth().entranceStagger(1)) {
             SecureScreenCard(settings)
         }
         if (onRestartOnboarding != null) {
-            Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+            Box(Modifier.fillMaxWidth().entranceStagger(2)) {
                 OnboardingSectionCard(onRestart = onRestartOnboarding)
+            }
+        }
+    }
+}
+
+/** 归墟引擎卡：相位徽章 + uid + 前往控制台（进入工具箱页头二级页）。 */
+@Composable
+private fun NexusSectionCard(
+    nexus: NexusPermissionSummary,
+    onOpenNexus: (() -> Unit)?,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "归墟引擎",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "uid ${nexus.uid ?: "未知"} · 唯一取权入口",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            LabeledStatusChip(
+                text = nexus.phase,
+                tone = if (nexus.binderAlive) ChipTone.OK else ChipTone.WARN,
+            )
+        }
+        if (onOpenNexus != null) {
+            Spacer(Modifier.size(8.dp))
+            OutlinedButton(onClick = onOpenNexus) {
+                Text(
+                    text = "前往控制台",
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
         }
     }
