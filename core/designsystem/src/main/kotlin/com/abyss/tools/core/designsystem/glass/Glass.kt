@@ -126,6 +126,17 @@ val LocalGlassDropletMagnify = compositionLocalOf { true }
 val LocalGlassEdgeTint = compositionLocalOf { AbyssEdgeTint.COLD }
 
 /**
+ * 液滴弹动效果开关（设置页「液态玻璃弹动」）：false = 现状平稳吸附
+ *（spring 阻尼 0.9 / stiffness 420，N-UI-003 R05 手感）；true = 恢复
+ * 弹性回弹（阻尼 0.62 / stiffness 380，切换与松手吸附带回弹）。
+ *
+ * 只改弹簧参数，不进 [rememberAbyssLiquidMotion] 的 remember key ——
+ * 开关切换不得重建 motion、不得清空拖动状态（FEAT-033 已登记教训）。
+ * 默认 false = 存量用户零回归，设置页可随时互切、重启保持。
+ */
+val LocalGlassLiquidBounce = compositionLocalOf { false }
+
+/**
  * 玻璃嵌套深度（v0.7.4）：玻璃件组合树内的层级，根为 0。
  * 供 [AbyssGlassSurface] 计算深度预算 —— 超深内层自动 Frosted。
  */

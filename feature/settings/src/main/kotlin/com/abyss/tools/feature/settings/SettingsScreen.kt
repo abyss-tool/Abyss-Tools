@@ -311,6 +311,22 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString(KEY_GLASS_EDGE_TINT, value.storageValue).apply()
         }
 
+    private var _glassLiquidBounce by mutableStateOf(
+        prefs.getBoolean(KEY_GLASS_LIQUID_BOUNCE, false)
+    )
+
+    /**
+     * 液滴弹动效果开关：true = 切换 tab / 松手吸附恢复弹性回弹，
+     * false = N-UI-003 R05 现状平稳吸附；只换弹簧参数，不重建
+     * AbyssLiquidMotion（拖动中切换即时生效、不打断手势）。
+     */
+    var glassLiquidBounce: Boolean
+        get() = _glassLiquidBounce
+        set(value) {
+            _glassLiquidBounce = value
+            prefs.edit().putBoolean(KEY_GLASS_LIQUID_BOUNCE, value).apply()
+        }
+
     /**
      * 恢复「玻璃与液滴」面板全部精调项默认值（不含滑动指示器样式 ——
      * 独立域；同面板的玻璃采样清晰度与应用内壁纸浅色蒙层一并纳入 ——
@@ -325,6 +341,7 @@ class SettingsRepository(context: Context) {
         glassBlurScale = 1f
         glassLensScale = 1f
         glassDropletMagnify = true
+        glassLiquidBounce = false
         glassEdgeTint = com.abyss.tools.core.common.AbyssEdgeTint.DEFAULT
         glassSnapshotScale = GlassSampleSpec.DEFAULT_SNAPSHOT_SCALE
         inAppScrimLight = InAppWallpaperScrimPolicy.LIGHT_DEFAULT
@@ -959,6 +976,8 @@ class SettingsRepository(context: Context) {
         const val KEY_GLASS_LENS_SCALE = "glass_lens_scale"
         const val KEY_GLASS_DROPLET_MAGNIFY = "glass_droplet_magnify"
         const val KEY_GLASS_EDGE_TINT = "glass_edge_tint"
+        /** 液滴弹动效果开关（设置页「液态玻璃弹动」；缺省 false = 现状平稳吸附）。 */
+        const val KEY_GLASS_LIQUID_BOUNCE = "glass_liquid_bounce"
         const val KEY_CHECK_ON_LAUNCH = "check_updates_on_launch"
         const val KEY_LAST_CHECK = "last_check_summary"
         const val KEY_LAST_CHECK_AT = "last_check_at"
@@ -3052,6 +3071,28 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                 Switch(
                     checked = settings.glassDropletMagnify,
                     onCheckedChange = { settings.glassDropletMagnify = it },
+                )
+            }
+
+            // 液滴弹动效果开关：与「液滴放大图标」同域，随时互切、重启保持；
+            // 只换 AbyssLiquidMotion 的弹簧档，不重建 motion、不打断拖拽。
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "液态玻璃弹动",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "开启后吸附带回弹",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.glassLiquidBounce,
+                    onCheckedChange = { settings.glassLiquidBounce = it },
                 )
             }
 

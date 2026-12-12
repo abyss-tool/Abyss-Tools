@@ -249,7 +249,7 @@ fun AbyssGlassBottomBar(
         }
         return
     }
-    val motion = rememberAbyssLiquidMotion(selectedIndex, items.size)
+    val motion = rememberAbyssLiquidMotion(selectedIndex, items.size, LocalGlassLiquidBounce.current)
     val iconsBackdrop = rememberLayerBackdrop()
     val magnify = LocalGlassDropletMagnify.current
     // R03 D4：一次性裁决当前唯一图标提供方。
@@ -289,12 +289,12 @@ fun AbyssGlassBottomBar(
     }
     val indicatorPressGain = if (indicatorStyle == AbyssIndicatorStyle.FROSTED) 0.08f else 0.04f
     val rimMode = if (indicatorStyle == AbyssIndicatorStyle.CLEAR) AbyssRimMode.CLEAR else AbyssRimMode.FLOW
-    // v0.11.22：色温档位对流光生效；FROSTED + 冷白保持原 Color.White 观感零回归。
-    val rimColor = if (indicatorStyle == AbyssIndicatorStyle.FROSTED && edgeTint == AbyssEdgeTint.COLD) {
-        Color.White
-    } else {
-        edgeColor
-    }
+    // 色温档位与明暗双档同时对流光生效：FROSTED + 冷白旧实现强制
+    // Color.White(alpha=1)，绕过 palette.rimColor 的深/浅档 alpha
+    //（深色 0.42 / 浅色 0.55）—— 黑夜模式下 Pure White 叠加
+    // BlendMode.Plus 高光即用户反馈的「指示器发白过曝」。统一取
+    // resolveEdgeColor(palette, edgeTint)，与整栏描边 / AGSL 高光同色同强度。
+    val rimColor = edgeColor
 
     var barWidthPx by remember { mutableIntStateOf(0) }
     val count = items.size.coerceAtLeast(1)
@@ -456,12 +456,20 @@ fun AbyssGlassBottomBar(
                             .background(MaterialTheme.colorScheme.primary, CircleShape),
                     )
 
-                    // 4c 唯一图标层（SINGLE GLYPH · R02/R03）：SINGLE_FRONT 档
+                    // 4c 唯一图标层（SINGLE GLYPH · R03）：SINGLE_FRONT 档
                     // 绘制唯一一份选中图标 —— 逐项绝对定位（「自身槽位 - 液滴
-                    // 位置」，v0.11.22 公式不变）；容器与液滴同高、居中对齐
-                    // （几何中心 = 液滴中心，无跨高度 offset 补偿）；放大对整列
-                    // 统一缩放（TransformOrigin.Center，几何中心不漂移）。
+                    // 位置」，v0.11.22 公式不变）。
+                    // 修复（用户反馈「先消失后进入液滴再下移」）：4c 复刻 ③
+                    // Base 列布局（showLabel + labelAlpha=0 保留标签占位），容器
+                    // 高取 BarBodyHeight 并上移 (72-56)/2 —— 图标中心与 ③ 的
+                    // 27dp 基准重合（旧 centerIcon 居中于液滴 = 36dp，差 9dp，
+                    // 即 FEAT-033 修订 0.5 登记过的「跳到偏下位置」）。
+                    // alpha 区间与 ③ 的 ((d-0.5)/0.25) 交叉衔接：d=0.5 时 4c
+                    // 全显、③ 全隐，中间无「两层都隐」的图标消失空档。
                     if (glyphSource == NavGlyphSource.SINGLE_FRONT) {
+                        val dropletToBarOffsetPx = with(density) {
+                            ((BarBodyHeight - DropletHeight) / 2f).toPx()
+                        }
                         Box(Modifier.matchParentSize()) {
                             items.forEachIndexed { index, item ->
                                 Box(
@@ -469,22 +477,22 @@ fun AbyssGlassBottomBar(
                                         .offset {
                                             IntOffset(
                                                 (padPx + index * stridePx - dropletX()).roundToInt(),
-                                                0,
+                                                -dropletToBarOffsetPx.roundToInt(),
                                             )
                                         }
                                         .requiredWidth(slotWidthDp)
-                                        .requiredHeight(DropletHeight)
+                                        .requiredHeight(BarBodyHeight)
                                         .graphicsLayer {
                                             val distance = abs(motion.visualIndex.value - index)
-                                            alpha = ((0.62f - distance) / 0.34f).coerceIn(0f, 1f)
+                                            alpha = ((0.78f - distance) / 0.28f).coerceIn(0f, 1f)
                                         },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     NavGlyph(
                                         item = item,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        showLabel = false,
-                                        centerIcon = true,
+                                        showLabel = true,
+                                        labelAlpha = 0f,
                                         iconScale = if (magnify) 1.18f else 1f,
                                         modifier = Modifier.fillMaxSize(),
                                     )
@@ -906,7 +914,18 @@ private fun NavGlyph(
         return
     }
     Column(
-        modifier = modifier.padding(vertical = NavGlyphRowVerticalPadding),
+        modifier = modifier
+            // 4c 复刻 ③ 列布局后仍需「液滴放大图标」：整列统一缩放并固定
+            // TransformOrigin.Center，放大后图标几何中心不漂移（与
+            // centerIcon 分支同款语义，③ 的 iconScale=1f 不加图层）。
+            .then(
+                if (iconScale != 1f) Modifier.graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                    transformOrigin = TransformOrigin.Center
+                } else Modifier,
+            )
+            .padding(vertical = NavGlyphRowVerticalPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (item.badge != null) {
