@@ -611,7 +611,7 @@ private fun MonoBottomBar(
  * chrome + 1dp 结构分隔线。
  *
  * 工程红线：
- *  - 触控目标不缩水：整槽位可点（[AbyssDimens.DockHeight] ≥ 48dp），
+ *  - 触控目标不缩水：整槽位可点（[NightCityDecor.DockHeight] ≥ 48dp），
  *    点击语义 / contentDescription / Role 与既有底栏同构（AGENTS.md
  *    「勿单独升降」同源纪律）；
  *  - 反白选中态 = primary + onPrimary（图形档 ≥3:1，红 3.93 / 青 6.98 /
@@ -655,7 +655,7 @@ private fun NightCityHudBottomBar(
                 .height(1.dp)
                 .background(slotOutline.copy(alpha = 0.7f)),
         )
-        Row(Modifier.fillMaxWidth().height(AbyssDimens.DockHeight)) {
+        Row(Modifier.fillMaxWidth().height(NightCityDecor.DockHeight)) {
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
                 if (index > 0) {
@@ -694,7 +694,7 @@ private fun NightCityHudBottomBar(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.72f)
-                            .height(AbyssDimens.DockSlotHeight)
+                            .height(NightCityDecor.DockSlotHeight)
                             .clip(slotShape)
                             .background(if (selected) accent else slotSurface)
                             .border(
