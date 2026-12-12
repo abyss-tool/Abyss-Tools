@@ -24,6 +24,25 @@
 6. **手动 DI（ServiceRegistry）**：框架期不引 Hilt/KSP/kapt —— 新依赖
    先问「能不能用接口隔离」。
 
+## 归墟引擎纪律（N-NXS / ADR-020）
+
+1. **全 App 唯一取权入口**：feature 页面不得自行持有授权动作；取权只能经
+   `PrivilegeClient`（`:core:privilege`），`ShellGateway` 门面内部经它取权。
+   静态门禁：`tools/nexus_invariant_gate.py`。
+2. **放行公式不变**：`PrivilegeSnapshot.allows(required)` 是唯一放行分支；
+   Provider 排序只影响「先问谁」，禁止「活跃 Provider」硬判定短路。
+3. **Provider 七变体**：`ABYSS_NEXUS` 能力位只标 `BASELINE_CAPS`；
+   `FOLLOW_STARTUP` / `PERSISTENT_CONFIG` 未真机实测不得声明（Q-25）。
+4. **starter 红线**：`app_process` 必须继承 `BOOTCLASSPATH`、仅 unset
+   `CLASSPATH`；差异集合必须 ⊆ `{CLASSPATH}`；缺失时走 `.pb` 回退，失败拒绝启动。
+5. **AIDL 唯一**：归墟契约与 `@Parcelize` 数据类只落
+   `core/linux-runtime/src/main/aidl`（N-LANG-001 §3.1 唯一白名单目录）；
+   `tools/nexus_aidl_gate.py` 守卫，禁止第二副本与反射替代。
+6. **净室**：不引上游 AAR / jar / so / 子模块，不捆绑可执行文件，不移植
+   XStealth；FG-1～FG-5 未清不得发布。
+7. **审计**：取权 / 签发 / 吊销 / 作用域拒绝 / starter 失败落
+   `DiagnosticsLog.Kind.NEXUS` + `SessionLog`；终端输入明文不入日志。
+
 ## 数据契约纪律（fail-closed）
 
 - 坏 JSON / 坏版本号 / 路径穿越 / 签名不符 → **一律拒绝并给人话错误**，
