@@ -1,5 +1,6 @@
 package com.abyss.tools.core.designsystem.theme
 
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -209,6 +210,44 @@ object NightCityDecor {
 
     /** HudHexButton 六边形外接圆半径（边长 28dp 口径的内切控件尺寸）。 */
     val HexRadius: Dp = 28.dp
+
+    // ── v0.12.32（FEAT-046 M2 · 全局骨架增量 token）──────────────────
+
+    /** HUD 切角面板共享形状工厂：Glass.kt HUD 卡面分支与 HudPanel 同源单点。 */
+    fun panelShape(): CutCornerShape = CutCornerShape(topStart = PanelNotch, bottomEnd = PanelNotch)
+
+    /** 仪表条行高（微码行下的青/红双仪表条装饰，参考图顶条双进度条语汇）。 */
+    val GaugeStripHeight: Dp = 3.dp
+
+    /** 青色细仪表条宽（参考图「青色细进度条」，确定性定宽零随机）。 */
+    val GaugeCyanWidth: Dp = 72.dp
+
+    /** 红色粗仪表条宽（参考图「红色粗电量条」，确定性定宽零随机）。 */
+    val GaugeRedWidth: Dp = 140.dp
+
+    /** 仪表条透明度（AccentCyan / Line 消费，装饰层档位）。 */
+    const val GaugeAlpha: Float = 0.7f
+
+    /** 刻度行竖线高（参考图「红色竖线刻度条码」装饰）。 */
+    val GaugeTickHeight: Dp = 5.dp
+
+    /** 刻度竖线宽。 */
+    val GaugeTickWidth: Dp = 1.dp
+
+    /** 刻度竖线间距。 */
+    val GaugeTickSpacing: Dp = 3.dp
+
+    /** 刻度行透明度（LineDim 消费）。 */
+    const val GaugeTickAlpha: Float = 0.55f
+
+    /** 仪表条组与微码行的纵向间距。 */
+    val GaugeRowSpacing: Dp = 2.dp
+
+    /** 侧缘竖排微码文案（参考图左缘旋转 90° 装饰文字，纯装饰零语义不承载信息）。 */
+    const val SideMicrocode: String = "//NCITY.CH-07 //EST-08 //FLATLINE-2077"
+
+    /** 侧缘竖排微码透明度（TextGhost 消费，装饰层「可见但不抢信息」档）。 */
+    const val SideMicrocodeAlpha: Float = 0.8f
 }
 
 /**
