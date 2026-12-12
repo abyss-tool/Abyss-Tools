@@ -171,4 +171,74 @@ class PrivilegedProviderTest {
             assertTrue("${variant.name} 缺 providerId 注册", ProviderRegistry.caps.containsKey(variant.providerId))
         }
     }
+
+    // ── N-NXS-002：第 7 个 Provider ABYSS_NEXUS ────────────────────────
+
+    @Test
+    fun `归墟是第 7 个 Provider 且能力位只含基线三件套`() {
+        assertEquals(7, ProviderId.entries.size)
+        assertEquals("归墟引擎", ProviderId.ABYSS_NEXUS.displayName)
+        val caps = requireNotNull(ProviderRegistry.caps[ProviderId.ABYSS_NEXUS])
+        assertEquals(
+            setOf(
+                ProviderCapability.REMOTE_BINDER,
+                ProviderCapability.USER_SERVICE,
+                ProviderCapability.NEW_PROCESS,
+            ),
+            caps,
+        )
+        // Q-25：follow-startup / persistent 未真机实测，不得虚标。
+        assertFalse(ProviderRegistry.supports(ProviderId.ABYSS_NEXUS, ProviderCapability.FOLLOW_STARTUP))
+        assertFalse(ProviderRegistry.supports(ProviderId.ABYSS_NEXUS, ProviderCapability.PERSISTENT_CONFIG))
+    }
+
+    @Test
+    fun `probeById 对归墟按 binder 通道裁决 - 不做包可见硬判`() {
+        val state = ProviderDetector.probeById(
+            id = ProviderId.ABYSS_NEXUS,
+            installedPackage = false,
+            binderAlive = true,
+            authorized = true,
+            uid = 2000,
+        )
+        assertEquals(ProviderStatus.AVAILABLE, state.status)
+        assertEquals(2000, state.uid)
+        assertEquals(ProviderId.ABYSS_NEXUS, state.id)
+
+        val needAuth = ProviderDetector.probeById(
+            id = ProviderId.ABYSS_NEXUS,
+            installedPackage = true,
+            binderAlive = true,
+            authorized = false,
+            uid = 2000,
+        )
+        assertEquals(ProviderStatus.NEED_AUTH, needAuth.status)
+    }
+
+    @Test
+    fun `ordering 在同级 AVAILABLE 中把归墟置首`() {
+        val nexus = ProviderState(ProviderId.ABYSS_NEXUS, ProviderStatus.AVAILABLE)
+        val stellar = ProviderState(ProviderId.STELLAR, ProviderStatus.AVAILABLE)
+        val shizuku = ProviderState(ProviderId.SHIZUKU, ProviderStatus.AVAILABLE)
+        val shevery = ProviderState(ProviderId.SHEVERY, ProviderStatus.AVAILABLE)
+        val ordered = ProviderDetector.ordering(listOf(shizuku, shevery, stellar, nexus))
+        assertEquals(ProviderId.ABYSS_NEXUS, ordered[0].id)
+        assertEquals(ProviderId.STELLAR, ordered[1].id)
+        assertEquals(ProviderId.SHEVERY, ordered[2].id)
+        assertEquals(ProviderId.SHIZUKU, ordered[3].id)
+    }
+
+    @Test
+    fun `NEED_AUTH 的归墟不高于 AVAILABLE 的官方变体`() {
+        val needAuth = ProviderState(ProviderId.ABYSS_NEXUS, ProviderStatus.NEED_AUTH)
+        val available = ProviderState(ProviderId.SHIZUKU, ProviderStatus.AVAILABLE)
+        val ordered = ProviderDetector.ordering(listOf(needAuth, available))
+        assertEquals(ProviderId.SHIZUKU, ordered[0].id)
+    }
+
+    @Test
+    fun `followStartupCapable 不把归墟算作可重放挂点`() {
+        val states = listOf(ProviderState(ProviderId.ABYSS_NEXUS, ProviderStatus.AVAILABLE))
+        assertTrue(ProviderDetector.followStartupCapable(states).isEmpty())
+    }
 }

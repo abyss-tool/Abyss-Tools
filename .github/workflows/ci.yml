@@ -243,6 +243,10 @@ jobs:
       #            indicator 防回潮门禁（确定态裸调 M3 进度条且未显式关闭
       #            drawStopIndicator / stopSize 即红；core:designsystem 封装层
       #            为唯一豁免面；--self-test 自入 [7] 基线）
+      #      [19/19] nexus_invariant_gate.py  归墟静态不变式门禁（N-NXS-002 /
+      #            ADR-020：Provider 七变体与能力位不虚标 / PrivilegeClient 与
+      #            授权动作唯一 / core:privilege 纯 JVM / targetSdk 28 / 净室
+      #            无上游二进制与 XStealth / HookScope 禁止项；--self-test 自入 [7]）
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
 

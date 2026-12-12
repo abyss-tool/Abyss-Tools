@@ -12,11 +12,12 @@
 #   bash tools/local_gate.sh --jvm      # 轻量：仅 Python 门禁（无需 JDK / Android SDK）
 #   bash tools/local_gate.sh --gradle   # 仅 Gradle（assembleDebug/Release + test）
 #
-# Python 门禁共 18 步（与 ci.yml manifests 注释逐条对齐；D-3 修正：
+# Python 门禁共 19 步（与 ci.yml manifests 注释逐条对齐；N-NXS 批次新增
+# [19/19] 归墟静态不变式门禁；AIDL 契约门禁随 N-NXS-003 实现批次追加）：
 # 文件头此前的 [1/9]…[9/9] 为历史残留 —— 实际步骤数以 echo 标签为准；
 # N-UPD-004 起新增 [15/18] 差分链契约门禁；DC-019 第七轮起新增
 # [16/18] 参考图标定常量门禁；N-ANIM-002 起新增 [17/18] 换页动效门禁；
-# N-UPD-005 起新增 [18/18] 进度条 stop indicator 防回潮门禁）：
+# N-UPD-005 起新增 [18/18] 进度条 stop indicator 防回潮门禁）。
 #   [1/18] validate_manifests.py  通道夹具 schema + 版本单一事实源
 #   [2/18] validate_appinfo.py    AppInfo ↔ gradle ↔ README（CORE-002 FR-005）
 #   [3/18] spec_lint.py           N-ENG-008 规格登记完整性
@@ -58,6 +59,12 @@
 #                                   显式关闭 drawStopIndicator / stopSize
 #                                   即红；core:designsystem 封装层为唯一
 #                                   豁免面；--self-test 自入 [7] 基线）
+#   [19/19] nexus_invariant_gate.py  归墟静态不变式门禁（N-NXS-002 / ADR-020：
+#                                   Provider 恰 7 项 + ABYSS_NEXUS 不虚标 /
+#                                   PrivilegeClient 与授权动作唯一 / core:privilege
+#                                   零 Android 依赖 / targetSdk 28 / 净室无上游
+#                                   二进制与 XStealth / HookScope 禁止项齐备；
+#                                   --self-test 自入 [7] 基线）
 #
 # 环境要求（FR-002：版本钉死，与 AGENTS.md 工具链整组对齐，勿单独升降）：
 #   - JDK 17（temurin 推荐）
@@ -257,6 +264,13 @@ run_python_gates() {
   #   调用未显式关闭 stop 参数即红（带 --self-test，自入 [7] 基线）。
   echo "── [18/18] 进度条 stop indicator 防回潮门禁（N-UPD-005 progress_indicator_lint.py）"
   python3 tools/progress_indicator_lint.py
+
+  # ── [19] 归墟静态不变式门禁（N-NXS-002 / ADR-020）─────────────────
+  #   Provider 七变体与能力位不虚标、PrivilegeClient 与授权动作唯一、
+  #   core:privilege 纯 JVM、targetSdk 28、净室无上游二进制/XStealth、
+  #   HookScope 禁止项齐备、settings 单次登记。带 --self-test。
+  echo "── [19/19] 归墟静态不变式门禁（nexus_invariant_gate.py）"
+  python3 tools/nexus_invariant_gate.py
 }
 
 if [ "$RUN_GRADLE" -eq 1 ]; then
@@ -266,4 +280,4 @@ if [ "$RUN_PYTHON" -eq 1 ]; then
   run_python_gates
 fi
 
-echo "── N-ENG-001 本地门禁全部通过（与 GitHub Actions CI 同一组命令，共 18 步）"
+echo "── N-ENG-001 本地门禁全部通过（与 GitHub Actions CI 同一组命令，共 19 步）"
