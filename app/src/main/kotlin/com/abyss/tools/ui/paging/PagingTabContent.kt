@@ -66,6 +66,7 @@ import com.abyss.tools.feature.settings.SettingsScreen
 import com.abyss.tools.feature.settings.SettingsSectionScreen
 import com.abyss.tools.feature.settings.SettingsSections
 import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
+import com.abyss.tools.nexus.rememberNexusConsoleState
 import com.abyss.tools.feature.syspower.DeviceAdminScreen
 import com.abyss.tools.feature.syspower.ScenarioScreen
 import com.abyss.tools.feature.syspower.SysControlScreen
@@ -496,13 +497,19 @@ private fun PagingScreenRouter(
                     onOpenApp = { backStack.push(Screen.AppManagerDetail(it)) },
                 )
 
-                ToolCatalog.ID_SHIZUKU_KIT -> ShizukuKitScreen(
-                    gateway = registry.shellGateway,
-                    shizukuStatus = shizukuStatus,
-                    onRequestShizukuPermission = deps.onRequestShizukuPermission,
-                    onOpenShizuku = deps.onOpenShizuku,
-                    onBack = { backStack.pop() },
-                )
+                ToolCatalog.ID_SHIZUKU_KIT -> {
+                    val nexusConsole = rememberNexusConsoleState(shizukuStatus)
+                    ShizukuKitScreen(
+                        gateway = registry.shellGateway,
+                        shizukuStatus = shizukuStatus,
+                        onRequestShizukuPermission = deps.onRequestShizukuPermission,
+                        onOpenShizuku = deps.onOpenShizuku,
+                        onBack = { backStack.pop() },
+                        nexus = nexusConsole,
+                        onRefreshNexus = { registry.refreshNexus() },
+                        onStartNexus = { registry.startNexus() },
+                    )
+                }
 
                 ToolCatalog.ID_QR_CRAFT -> QrCraftScreen(
                     onBack = { backStack.pop() },

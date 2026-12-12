@@ -1,0 +1,38 @@
+{
+  "schema": "abyss-nexus-cleanroom-v1",
+  "note": "FG-1~FG-5 未清前不发布归墟能力；byteScanHash 在 FG-2 GPL 字节扫描后回填；reviewer 待架构/安全/法务会签。本台账只记录实现方式，不作为法务结论。",
+  "entries": [
+    {
+      "spec": "N-NXS-001",
+      "origin": "Shizuku / AxManager / ShizuPosed 公开行为规格（仅参考，不引代码、不引 AAR/jar/so/子模块）",
+      "method": "净室重写",
+      "reviewer": "pending-legal",
+      "byteScanHash": "pending-fg2",
+      "status": "pending"
+    },
+    {
+      "spec": "N-NXS-002",
+      "origin": "Shizuku 兼容 Provider 与 SessionGrant 的公开行为语义",
+      "method": "净室重写",
+      "reviewer": "pending-legal",
+      "byteScanHash": "pending-fg2",
+      "status": "pending"
+    },
+    {
+      "spec": "N-NXS-003",
+      "origin": "app_process 启动器与常驻 Binder 服务的公开行为语义（BOOTCLASSPATH 红线为公开实测记录）",
+      "method": "净室重写",
+      "reviewer": "pending-legal",
+      "byteScanHash": "pending-fg2",
+      "status": "pending"
+    },
+    {
+      "spec": "N-NXS-004",
+      "origin": "Hook 作用域与 spawn-only 证据链的公开行为语义",
+      "method": "净室重写",
+      "reviewer": "pending-legal",
+      "byteScanHash": "pending-fg2",
+      "status": "pending"
+    }
+  ]
+}

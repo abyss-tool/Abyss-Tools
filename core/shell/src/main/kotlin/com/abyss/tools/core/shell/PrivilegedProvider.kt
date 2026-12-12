@@ -31,6 +31,19 @@ enum class ProviderId(val displayName: String) {
     AXMANAGER("AxManager"),
     SHIZUKU_PLUS("Shizuku+"),
     SUI("Sui"),
+
+    /**
+     * 归墟引擎（Abyss Nexus / NEXUS）自身 —— 第 7 个 Provider（N-NXS-002）。
+     *
+     * 与六变体的区别：它不是「包管理里可见的管理器」，而是本 APK 自己经
+     * `app_process` 拉起的常驻 Binder 服务 `abyss_nexusd`。探测输入由
+     * `NexusRuntimeMonitor` 提供（binder 存活 / 已授权 / 服务端 uid），
+     * 包可见性不参与判定（`probeById` 对 installed 语义做宽松处理）。
+     *
+     * 能力位纪律（Q-25）：只标 `BASELINE_CAPS`；`FOLLOW_STARTUP` /
+     * `PERSISTENT_CONFIG` 须真机实测后才允许声明，禁止虚标。
+     */
+    ABYSS_NEXUS("归墟引擎"),
 }
 
 /**
@@ -111,6 +124,9 @@ object ProviderRegistry {
         ProviderId.SHIZUKU_PLUS to BASELINE_CAPS,
         // Sui：Root 集成形态（Magisk），自动接线、无需手动激活。
         ProviderId.SUI to BASELINE_CAPS,
+        // 归墟引擎（N-NXS-002 / Q-25）：本 APK 自带的常驻 Binder 服务。
+        // 只标兼容基线三件套；follow-startup / persistent 未真机实测，不虚标。
+        ProviderId.ABYSS_NEXUS to BASELINE_CAPS,
     )
 
     fun supports(id: ProviderId, cap: ProviderCapability): Boolean =
@@ -135,8 +151,22 @@ object ProviderDetector {
         binderAlive: Boolean,
         authorized: Boolean,
         uid: Int?,
+    ): ProviderState = probeById(variant.providerId, installedPackage, binderAlive, authorized, uid)
+
+    /**
+     * 直接按 `ProviderId` 探测（N-NXS-002 FR-003）。
+     *
+     * 归墟自身不是包管理形态：`installed` 语义为「本 APK 自身存在」
+     * （恒 true），判定仍以 binder 通道为准 —— 与 [probe] 共用同一张
+     * 裁决表，不引入「活跃 Provider」硬判定。
+     */
+    fun probeById(
+        id: ProviderId,
+        installedPackage: Boolean,
+        binderAlive: Boolean,
+        authorized: Boolean,
+        uid: Int?,
     ): ProviderState {
-        val id = variant.providerId
         val caps = ProviderRegistry.caps[id] ?: emptySet()
         // 安装态与授权态正交；binder 在但包不可见（stub 共用包名形态：
         // Shevery / Shizuku-Next 的服务端以 moe.shizuku.privileged.api 出现）
@@ -198,6 +228,8 @@ object ProviderDetector {
     fun ordering(states: List<ProviderState>): List<ProviderState> =
         states.sortedWith(
             compareByDescending<ProviderState> { it.status == ProviderStatus.AVAILABLE }
+                // N-NXS-002 FR-004：归墟在同级 AVAILABLE 中置首（只影响「先问谁」）。
+                .thenByDescending { it.id == ProviderId.ABYSS_NEXUS }
                 .thenByDescending { it.id == ProviderId.STELLAR }
                 .thenByDescending { it.id == ProviderId.SHEVERY }
                 .thenByDescending { it.id == ProviderId.AXMANAGER }
