@@ -347,6 +347,21 @@ tag v* ──→ release.yml ──→ assembleRelease（secrets 注入签名材
 | Phase 3 | 硬核功能接入 | 沙箱 Hook 层（机型档案消费方）/ Python 完整引擎（N-PY-001） | ⬜ |
 | Phase 4 | 完善与结项 | Web 控制台（N-WEB-001 ⬜）/ 图标伪装（N-ICON-001 ✅ v0.10.23，无障碍依赖已于 v0.12 迁移 UsageStats）/ 阶段收口与文档归拢 | 🟡 |
 
+## 📊 仓库指标
+
+<sub>每日自动刷新 · [lowlighter/metrics](https://github.com/lowlighter/metrics)（`template: repository`）— 数据取自 GitHub API，产物直接入库，不依赖任何第三方托管服务</sub>
+
+<img src="docs/assets/metrics.repository.svg" width="480" alt="仓库指标：星标 / 分叉 / Issue 与 PR 计数、贡献者、语言构成与代码行数" />
+
+<sub>每周自动刷新 · [Platane/snk](https://github.com/Platane/snk)（维护者贡献热力）</sub>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/snake-dark.svg" />
+  <img src="docs/assets/snake-light.svg" width="100%" alt="维护者贡献热力贪吃蛇" />
+</picture>
+
+> 两张图由 `.github/workflows/readme-metrics.yml` 与 `readme-snake.yml` 定时生成并提交，提交信息带 `[skip ci]`，不会拖动构建门禁；原始 SVG 在 `docs/assets/`，可 diff、可审计。
+
 ## 🤝 参与贡献
 
 欢迎在 fork 上提交改动。开始前请先读两份必读件：
