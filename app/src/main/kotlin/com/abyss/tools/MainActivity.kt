@@ -30,6 +30,7 @@ import com.abyss.tools.core.shell.ShizukuPermissionGuide
 import com.abyss.tools.core.shell.ShizukuPermissionOutcome
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.hud.HudTheme
 import com.abyss.tools.feature.onboarding.OnboardingScreen
 import com.abyss.tools.privilege.CapabilityGuideIntents
 import com.abyss.tools.ui.AbyssRoot
@@ -162,6 +163,13 @@ class MainActivity : FragmentActivity() {
             // 开关切换即时重换整套中性色板；关闭时 M3E 玻璃主题零回归。
             // ARC-014 D-3：cyberpunk 赛博主题档同构接线 —— 霓虹三色 role
             // 映射 + 实底底栏；与 mono 经仓储写入侧互斥（后开者胜）。
+            // N-UI-008：深渊 HUD 旁路 wrapper 外包（根 Composable 单点，
+            // §2.1 —— 不改 AbyssTheme 签名与内部实现；enabled=false 时
+            // LocalHudTheme 为 null，默认路径与基线逐字节一致）。
+            HudTheme(
+                enabled = registry.hudTheme.hudEnabled,
+                motion = registry.hudTheme.hudMotion,
+            ) {
             AbyssTheme(
                 dynamicColor = registry.settings.dynamicColor,
                 mono = registry.settings.monoTheme,
@@ -280,6 +288,7 @@ class MainActivity : FragmentActivity() {
                             lensEnabled = safemodeDecision.glassMode == RenderSafeMode.GlassMode.FULL,
                         )
                     }
+                }
                 }
             }
         }

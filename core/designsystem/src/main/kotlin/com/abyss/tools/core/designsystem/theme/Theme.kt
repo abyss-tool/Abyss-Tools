@@ -15,9 +15,12 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -307,12 +310,13 @@ val LocalMonoTheme = compositionLocalOf { false }
 val LocalCyberpunkTheme = compositionLocalOf { false }
 
 /**
- * ARC-014 M3 · D-13：赛博强调色子档的 CompositionLocal —— 义眼红 /
- * 霓虹青 / 荧光黄三选（视频「红青双态换装」复刻）。动态注入：设置页
- * 切换子档时整树即时换色；[CyberpunkGlitchHost] 据此在子档翻转时播放
- * 换态 glitch 转场（视频红→青切换同款）。仅赛博档内生效（档外恒
- * EYE_RED 缺省，无消费面）。色彩消费仍一律走 colorScheme 语义 role
- * —— 子档只换 role 映射，组件层零分支。
+ * FEAT-046 合并批次（v0.12.33）：赛博档内皮肤档删除 —— 霓虹夜城与
+ * 夜之城 HUD 合并为唯一皮肤（夜之城 HUD 结构语言），强调色子档
+ * （义眼红 / 霓虹青 / 荧光黄）从「仅霓虹夜城生效」升格为「整档生效」：
+ * 结构骨架（近黑底 / 面板阶梯 / 暖白正文）冻结共享，线族随强调色换装
+ * （[nightCityColorScheme] 分发）。[CyberpunkGlitchHost] 据此在强调色
+ * 翻转时播放换态 glitch 转场。仅赛博档内生效（档外无消费面）；色彩
+ * 消费仍一律走 colorScheme 语义 role —— 换装只换 role 映射，组件层零分支。
  */
 val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
 
@@ -339,6 +343,12 @@ val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
  *   `cyberpunk = true` 时生效；未知 / 损坏持久化值经
  *   [CyberpunkAccent.parse] fail-closed 回落义眼红档。
  *
+ * FEAT-046 合并批次（v0.12.33）：皮肤档参数整体删除 —— 霓虹夜城与
+ * 夜之城 HUD 合并为唯一夜之城 HUD 皮肤，强调色子档升格为整档生效
+ * （义眼红 / 霓虹青 / 荧光黄三选换线族，骨架冻结共享）。存量的
+ * `theme_cyberpunk_skin` 持久化键不再被读取（迁移语义：不猜旧值，
+ * 回落即当前强调色），不发热补丁（资源随 APK 全量发布）。
+ *
  * U1（M3 Expressive 改版 §4.4/§4.5）：动效从自写 tween/spring 收敛到
  * `MaterialTheme.motionScheme`（material3 1.5.0 稳定 API）—— 业务组件经
  * `MaterialTheme.motionScheme.fastSpatialSpec()` 等六个 spec 消费，物理
@@ -361,15 +371,27 @@ fun AbyssTheme(
     // 逐字一致。mono 分支顺序在 cyberpunk 之前：互斥裁决已在写入侧保证至多
     // 一档开启，此顺序仅为持久化层被外部写入坏值时的确定性兜底。
     val effectiveDynamic = dynamicColor && !mono && !cyberpunk
-    val colorScheme = when {
+    val targetScheme = when {
         mono -> AbyssMonoColors
-        cyberpunk -> cyberpunkColorSchemeOf(cyberpunkAccent)
+        // FEAT-046 合并批次：赛博档整档走夜之城 HUD 色板，强调色三选
+        // 换线族（义眼红 / 霓虹青 / 荧光黄 —— 骨架冻结共享），分发仅嵌套在
+        // cyberpunk 分支内（关闭态零漂移不变）。
+        cyberpunk -> nightCityColorScheme(cyberpunkAccent)
         effectiveDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         else -> if (isDark) AbyssDarkColors else AbyssLightColors
     }
+    // FEAT-046 M4（v0.12.37 · 强调色单控点击换装）：用户指令「由点击触发
+    // 切换，并增加过渡动画」—— 赛博档下 [LocalCyberpunkAccent] 翻转（设置
+    // 页单控点击轮换三线族）时，[animateNightCityScheme] 对夜之城色板的线
+    // 族 role 逐一做 [NightCityDecor.AccentSwapDurationMs] 平滑渐变（整树色
+    // 块 / 线族 / 文字强调同步过渡，与 glitch 换档转场叠加构成「点击 → 闪
+    // 切 → 平滑落色」）；减弱动效命中即降级直切（与 CyberpunkGlitchHost
+    // 同源 fail-open 纪律）；其余档位（默认 / Mono / 动态）零改动直用目标
+    // 色板，关闭态零漂移不变（第 19 步门禁 S4 锚点同源）。
+    val colorScheme = if (cyberpunk) animateNightCityScheme(targetScheme) else targetScheme
     // 玻璃色板：Mono 档注入中性实底色板（§4.5：无 blur / 无 lens）；
     // 赛博档注入近黑实底 + 霓虹 rim 色板（ARC-014 §7：底栏另有实底绘制，
     // 本色板保底注入）；动态取色档用派生色板；其余固定明暗档色板
@@ -390,6 +412,7 @@ fun AbyssTheme(
         LocalCyberpunkTheme provides cyberpunk,
         // ARC-014 M3 D-13：子档注入（档外恒 EYE_RED 缺省，无消费面）；
         // 动态注入 → 切换子档即整树换色 + glitch 宿主可感知翻转。
+        // FEAT-046 合并批次：合并后子档即整档强调色（皮肤档已删）。
         LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
         LocalAbyssGlassPalette provides glassPalette,
         // N-UI-002 FR-002：语义间距 / 尺寸 token 注入（static —— 纯常量，
@@ -415,6 +438,62 @@ fun AbyssTheme(
             content = content,
         )
     }
+}
+
+/**
+ * FEAT-046 M4（v0.12.37 · 强调色单控点击换装）· 夜之城色板换装过渡动画。
+ *
+ * 用户指令「将三个强调色选项整合成一个，由点击触发切换，并增加过渡动画」
+ * 的主题层落点：[AbyssTheme] 赛博分支把 [nightCityColorScheme] 的目标色板
+ * 交给本件 —— 强调色翻转（[LocalCyberpunkAccent] 变更，设置页单控点击
+ * 轮换义眼红 / 霓虹青 / 荧光黄）时，线族 role（primary / container 家族 /
+ * secondary / tertiary / outline / surfaceTint）逐一
+ * [animateColorAsState] 平滑渐变，整树「色块底座 / 粗线族 / 强调文字」同步
+ * 过渡（M4 无框色块批次新增换装观感）。
+ *
+ * 工程红线：
+ *  - **只动画线族 role**：骨架（Bg / Surface 阶梯 / 暖白正文 / error 恒红）
+ *    三线族冻结共享（FEAT-046 §3 / 合并批次裁决），目标值相同则动画零帧
+ *    直通 —— 结构性保证不漂移骨架；
+ *  - **时长 token 化**：[NightCityDecor.AccentSwapDurationMs]（§9.2 门禁：
+ *    动效时长不散落字面量；core:designsystem 为 T3 豁免面，与
+ *    CyberpunkGlitchHost 的 [keyframes] 同源纪律）；
+ *  - **减弱动效降级直切**：rememberReducedMotion 命中即原样返回目标
+ *    色板（fail-open —— 动效检测自身绝不能成为新故障源，与 glitch 宿主
+ *    同款裁决）；
+ *  - **仅赛博档消费**：AbyssTheme 内 cyberpunk 分支单点接线，其余档位
+ *    零改动（关闭态零漂移，第 19 步门禁 S4 锚点同源）。
+ */
+@Composable
+internal fun animateNightCityScheme(target: ColorScheme): ColorScheme {
+    if (rememberReducedMotion()) return target
+    val spec = tween<Color>(durationMillis = NightCityDecor.AccentSwapDurationMs)
+    val primary by animateColorAsState(target.primary, spec)
+    val primaryContainer by animateColorAsState(target.primaryContainer, spec)
+    val onPrimaryContainer by animateColorAsState(target.onPrimaryContainer, spec)
+    val inversePrimary by animateColorAsState(target.inversePrimary, spec)
+    val secondary by animateColorAsState(target.secondary, spec)
+    val secondaryContainer by animateColorAsState(target.secondaryContainer, spec)
+    val onSecondaryContainer by animateColorAsState(target.onSecondaryContainer, spec)
+    val tertiary by animateColorAsState(target.tertiary, spec)
+    val tertiaryContainer by animateColorAsState(target.tertiaryContainer, spec)
+    val onTertiaryContainer by animateColorAsState(target.onTertiaryContainer, spec)
+    val surfaceTint by animateColorAsState(target.surfaceTint, spec)
+    val outline by animateColorAsState(target.outline, spec)
+    return target.copy(
+        primary = primary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        inversePrimary = inversePrimary,
+        secondary = secondary,
+        secondaryContainer = secondaryContainer,
+        onSecondaryContainer = onSecondaryContainer,
+        tertiary = tertiary,
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = onTertiaryContainer,
+        surfaceTint = surfaceTint,
+        outline = outline,
+    )
 }
 
 /**

@@ -53,6 +53,9 @@ import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.CyberpunkGlitchHost
 import com.abyss.tools.core.designsystem.component.CyberpunkHudOverlay
+import com.abyss.tools.core.designsystem.component.NightCityHudOverlay
+import com.abyss.tools.core.designsystem.component.nightCityBackdrop
+import com.abyss.tools.core.designsystem.theme.NightCityDecor
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
@@ -69,6 +72,7 @@ import com.abyss.tools.core.designsystem.glass.LocalGlassEdgeTint
 import com.abyss.tools.core.designsystem.glass.LocalGlassIntensity
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensEnabled
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensScale
+import com.abyss.tools.core.designsystem.glass.LocalGlassLiquidBounce
 import com.abyss.tools.core.designsystem.glass.LocalGlassTintOpacity
 import com.abyss.tools.core.designsystem.glass.LocalPlaybackMode
 import com.abyss.tools.core.designsystem.glass.abyssBackdropSource
@@ -76,6 +80,9 @@ import com.abyss.tools.core.designsystem.glass.rememberAbyssBackdrop
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
+import com.abyss.tools.core.designsystem.theme.hud.HudOverlay
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
+import com.abyss.tools.core.designsystem.theme.hud.hudBackdrop
 import com.abyss.tools.core.appearance.AppearanceBackdrop
 import com.abyss.tools.core.appearance.LocalAppearanceSettings
 import com.abyss.tools.core.appearance.monoEnforced
@@ -693,6 +700,9 @@ fun AbyssRoot(
         LocalGlassLensScale provides settings.glassLensScale,
         LocalGlassDropletMagnify provides settings.glassDropletMagnify,
         LocalGlassEdgeTint provides settings.glassEdgeTint,
+        // 液滴弹动效果：设置页「液态玻璃弹动」→ AbyssLiquidMotion 弹簧档
+        //（组合期同步，不进 remember key，拖拽中不重建 motion）。
+        LocalGlassLiquidBounce provides settings.glassLiquidBounce,
         // ARC-013 §5.2 生效链：外观背景聚合快照（DC-013 单一事实源 =
         // SettingsRepository）→ 渲染层；Mono 档在快照上强制灰度（ADR-013-C）。
         // N-BG-001 §3.3 互斥：动态背景生效时静态层强制关（双背景不叠加），
@@ -771,9 +781,21 @@ fun AbyssRoot(
                 .then(if (transparencyLive) Modifier.clearWindowStalePixels() else Modifier)
                 // T0 生效：零底色零纱罩（壁纸本色直出）；
                 // 否则：现状底色逐字不变（透传关闭时回滚零变化）。
+                // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档底色位换装
+                // nightCityBackdrop —— 红到黑纵向渐变 + 粗线族（用户指令
+                // 「背景从上到下从红到黑 + 大量粗线条」）；顶层 tab 之下
+                // 的全页共享同一底色层；透传态（壁纸桥）不挂载，用户壁纸
+                // 偏好原样生效（ARC-014 裁决不变）。非赛博档逐字保留现状。
                 .let { m ->
                     if (transparencyLive) {
                         m
+                    } else if (LocalCyberpunkTheme.current) {
+                        m.nightCityBackdrop()
+                    } else if (LocalHudTheme.current != null) {
+                        // N-UI-008 M1：深渊 HUD 底色位（旁路分支，在既有
+                        // mono / 赛博分支之后 —— 渲染共存裁决：既有档位优先，
+                        // 深渊 HUD 仅在默认档上生效，档位值本身零读写）。
+                        m.hudBackdrop()
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }
@@ -982,6 +1004,8 @@ fun AbyssRoot(
                                 backgroundRepository = registry.backgroundRepository,
                                 // N-UI-006：自定义壁纸状态注入（应用内壁纸控制器单点扇出）。
                                 wallpaper = wallpaperController,
+                                // N-UI-008：深渊 HUD 独立主题控制器（独立 pref，不读写既有键）。
+                                hudTheme = registry.hudTheme,
                                 // N-UI-005：外观三级详情页入口（返回栈 push）。
                                 onOpenAppearanceDetail = { pageId ->
                                     backStack.push(Screen.AppearanceDetail(pageId))
@@ -1435,6 +1459,10 @@ fun AbyssRoot(
                         // 透传生效时详情页让位 —— 不透明底色会整屏盖住系统壁纸层，
                         // 桥开时壁纸应直达详情页（与顶层 tab 同一观感），仅桥关 /
                         // 透传未生效时保留 N-WP-003 0.4 的不透明语义（回滚零变化）。
+                        // FEAT-046 M3（v0.12.35 · 全页适配）：用户指令「二级 / 三级
+                        // 界面等全部更改」—— 赛博档下该不透明底色位换装
+                        // nightCityBackdrop（红黑渐变 + 粗线族与顶层 tab 同源同观感，
+                        // 详情页不再是平铺近黑）；其余档位逐字保留现状。
                         val detailOpaqueScreen = screen !is Screen.Dashboard &&
                             screen !is Screen.NavHub &&
                             screen !is Screen.Settings &&
@@ -1444,7 +1472,11 @@ fun AbyssRoot(
                                 .fillMaxSize()
                                 .then(
                                     if (detailOpaqueScreen && !transparencyLive) {
-                                        Modifier.background(MaterialTheme.colorScheme.background)
+                                        if (LocalCyberpunkTheme.current) {
+                                            Modifier.nightCityBackdrop()
+                                        } else {
+                                            Modifier.background(MaterialTheme.colorScheme.background)
+                                        }
                                     } else {
                                         Modifier
                                     },
@@ -1523,15 +1555,30 @@ fun AbyssRoot(
             // 档位翻转时播放一次（减弱动效自动降级直切）。z 序：内容
             // 之上、底栏之下 —— 底栏为近黑实底，扫描线不覆盖底栏。
             CyberpunkHudOverlay()
+            // FEAT-046 · 夜之城 HUD 皮肤装饰层（仅赛博档 + NCITY_HUD 组合
+            // 时组合，非该态 if 早退零成本）：顶 HUD 条（微码 / 条码 /
+            // ZONE:DANGER / 雷达盘）+ 斜切装饰线；纯装饰不进无障碍树。
+            NightCityHudOverlay()
             CyberpunkGlitchHost()
+            // N-UI-008 M1 · 深渊 HUD 页顶装饰条覆盖层（仅深渊 HUD 开启时
+            // 组合，非该态 if 早退零成本）：微码 / ZONE 状态 / 警示三角 /
+            // 结构分隔线；纯装饰不进无障碍树、穿透点击，与既有 HUD 覆盖
+            // 层同 z 序（内容之上、底栏之下）。
+            HudOverlay()
 
             // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）—— U2 收口③：
             // 仅窄屏渲染；中/宽屏由 NavigationSuiteScaffold 的 rail 族接管。
             if (backStack.showBottomBar && compactWidth) {
-                // ARC-012 §7.5 / ARC-014 §7：Mono / 赛博档底栏为全宽实底栏
-                //（非悬浮胶囊）—— 去掉玻璃胶囊的悬浮边距，紧贴屏幕边缘 +
-                // 安全区；赛博档实底 + 2dp 荧光黄指示条为同构镜像。
-                val solidBar = LocalMonoTheme.current || LocalCyberpunkTheme.current
+                // ARC-012 §7.5：Mono 档底栏为全宽实底栏（非悬浮胶囊）—— 去掉
+                // 玻璃胶囊的悬浮边距，紧贴屏幕边缘 + 安全区（零回归不变）。
+                // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档反向裁决 —— dock 改
+                // 「悬浮模块」：用户指令「让下方导航栏不紧贴边界，让其作为模块
+                // 悬浮在下方」—— 左右 14dp / 底 10dp 内缩（安全区之上再悬空一
+                // 层），配合 dock 切角外框 + 2dp 粗描边 + 四角角标（组件层
+                // NightCityHudBottomBar）与全屏红黑渐变底，构成参考图「模块化
+                // 浮岛」布局语汇；默认玻璃档原样保留胶囊悬浮边距。
+                val solidBar = LocalMonoTheme.current
+                val cyberFloat = LocalCyberpunkTheme.current
                 AbyssGlassBottomBar(
                     backdrop = effectiveBackdrop,
                     items = bottomItems,
@@ -1546,10 +1593,13 @@ fun AbyssRoot(
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .then(
-                            if (solidBar) {
-                                Modifier
-                            } else {
-                                Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                            when {
+                                solidBar -> Modifier
+                                cyberFloat -> Modifier.padding(
+                                    horizontal = NightCityDecor.DockFloatHorizontal,
+                                    vertical = NightCityDecor.DockFloatBottom,
+                                )
+                                else -> Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             },
                         ),
                 )

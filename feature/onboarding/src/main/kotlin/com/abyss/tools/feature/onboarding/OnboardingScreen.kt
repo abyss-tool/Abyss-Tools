@@ -17,6 +17,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,6 +66,10 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.TierBadge
 import com.abyss.tools.core.designsystem.component.TierExplanationDialog
 import com.abyss.tools.core.designsystem.component.capabilityLabels
+import com.abyss.tools.core.designsystem.theme.hud.HudShapes
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
+import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
+import com.abyss.tools.core.designsystem.theme.hud.HudTokens
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.ShizukuVariant
 import com.abyss.tools.core.shell.ShizukuVariants
@@ -159,13 +164,13 @@ fun OnboardingScreen(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 // N-UI-002 FR-003：页头标题显式取色（onSurface）
-                color = MaterialTheme.colorScheme.onSurface,
+                color = hudHeadingColor(),
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = "新手引导 · ${step + 1} / $TOTAL_STEPS",
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = hudBodyColor(),
             )
         }
 
@@ -340,19 +345,19 @@ private fun WelcomeStep(disclaimerAccepted: Boolean, onDisclaimerChange: (Boolea
         text = "🕳",
         style = MaterialTheme.typography.displayMedium,
         // N-UI-002 FR-003：装饰 emoji 显式取色（Mono 档单色降级，N-UI-001 D-06 同构）
-        color = MaterialTheme.colorScheme.onSurface,
+        color = hudHeadingColor(),
     )
     Text(
         text = "欢迎来到深渊工具",
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
         // N-UI-002 FR-003：步骤标题显式取色（onSurface）
-        color = MaterialTheme.colorScheme.onSurface,
+        color = hudHeadingColor(),
     )
     Text(
         text = "系统级超级工具箱（免 Root · Shizuku + 沙箱 + 脚本引擎）",
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = hudBodyColor(),
     )
     PermissionCard(
         title = "你将获得",
@@ -381,7 +386,7 @@ private fun WelcomeStep(disclaimerAccepted: Boolean, onDisclaimerChange: (Boolea
         Text(
             text = "我已阅读并同意上述声明",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = hudHeadingColor(),
         )
     }
 }
@@ -398,14 +403,14 @@ private fun ShizukuExplainerStep(shizukuStatus: ShizukuStatus) {
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
         // N-UI-002 FR-003：步骤标题显式取色（onSurface）
-        color = MaterialTheme.colorScheme.onSurface,
+        color = hudHeadingColor(),
     )
     Text(
         text = "Shizuku 是一个免 Root 提权框架：在设备上以 adb shell（uid 2000）权限" +
             "运行一个小型服务端，普通应用（比如深渊工具）经它执行系统级操作 —— " +
             "伪装机型 / 冻结应用 / 改系统设置都不需要解锁 Bootloader。",
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = hudBodyColor(),
     )
     PermissionCard(
         title = "深渊工具拿它做什么",
@@ -431,7 +436,7 @@ private fun ShizukuExplainerStep(shizukuStatus: ShizukuStatus) {
             Text(
                 text = "本机已装：",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = hudBodyColor(),
             )
             installedVariants.forEach { variant ->
                 StatusChip(text = "${variant.displayName} ✓", tone = ChipTone.OK)
@@ -442,7 +447,7 @@ private fun ShizukuExplainerStep(shizukuStatus: ShizukuStatus) {
         text = "Sui 为 Root 集成形态（Magisk 模块），深渊工具会在启动时自动接线，无需手动打开；" +
             "其余实现装好后在下一步启动并授权。",
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = hudBodyColor(),
     )
 }
 
@@ -463,13 +468,13 @@ private fun ShizukuSetupStep(
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
         // N-UI-002 FR-003：步骤标题显式取色（onSurface）
-        color = MaterialTheme.colorScheme.onSurface,
+        color = hudHeadingColor(),
     )
     Text(
         text = "Shizuku 是全部系统级功能的钥匙。先把它的服务端跑起来，再给深渊工具授权 —— " +
             "授权一次，之后一直有效。",
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = hudBodyColor(),
     )
     PermissionCard(
         title = "当前状态",
@@ -511,7 +516,7 @@ private fun ShizukuSetupStep(
         Text(
             text = "授权无反应请点「去授权管理」，旧版 Shizuku 请升级到 13.x",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = hudBodyColor(),
         )
     }
     PermissionCard(
@@ -528,7 +533,7 @@ private fun ShizukuSetupStep(
         text = "有电脑？USB 连接后 Shizuku 内可一键「通过连接电脑启动」；Root 用户直接在 Shizuku 内" +
             "「通过 Root 启动」。还没准备好也可以先跳过 —— 用到系统级功能时会再次引导。",
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = hudBodyColor(),
     )
 }
 
@@ -545,13 +550,13 @@ private fun InstallPermStep(
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
         // N-UI-002 FR-003：步骤标题显式取色（onSurface）
-        color = MaterialTheme.colorScheme.onSurface,
+        color = hudHeadingColor(),
     )
     Text(
         text = "插件安装与深渊工具自更新都走系统 PackageInstaller 通道 ——" +
             "需要一次「允许安装未知应用」授权（系统级开关，只授一次）。",
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = hudBodyColor(),
     )
     PermissionCard(
         title = "当前状态",
@@ -582,12 +587,12 @@ private fun OptionalPermStep(
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
         // N-UI-002 FR-003：步骤标题显式取色（onSurface）
-        color = MaterialTheme.colorScheme.onSurface,
+        color = hudHeadingColor(),
     )
     Text(
         text = "以下权限都不影响核心功能 —— 关闭也完全可用，用到时随时在功能页内授权。",
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = hudBodyColor(),
     )
     PermissionCard(
         title = "精确定位（可选）",
@@ -624,12 +629,12 @@ private fun TierCenterStep(
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
         // N-UI-002 FR-003：步骤标题显式取色（onSurface）
-        color = MaterialTheme.colorScheme.onSurface,
+        color = hudHeadingColor(),
     )
     Text(
         text = "五档由已授权能力自动判定，不是手动开关",
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = hudBodyColor(),
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
         TierBadge(snapshot = snapshot, onClick = { showExplain = true })
@@ -644,7 +649,7 @@ private fun TierCenterStep(
                 else -> "距 ${next.first.label} 还差 ${capabilityLabels(next.second)}"
             },
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = hudBodyColor(),
             textAlign = TextAlign.End,
         )
     }
@@ -674,7 +679,7 @@ private fun TierCenterStep(
         Text(
             text = note,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = hudBodyColor(),
         )
     }
 }
@@ -703,7 +708,7 @@ private fun FeatureTourStep() {
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
         // N-UI-002 FR-003：步骤标题显式取色（onSurface）
-        color = MaterialTheme.colorScheme.onSurface,
+        color = hudHeadingColor(),
     )
     PermissionCard(
         title = "功能分类一览（${ToolCatalog.tools.size} 项工具 · ${ToolCatalog.categories.size} 个分类）",
@@ -722,7 +727,7 @@ private fun FeatureTourStep() {
     Text(
         text = "小技巧：在 设置 → 权限与新手引导 里可随时重跑本引导",
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = hudBodyColor(),
     )
 }
 
@@ -736,19 +741,19 @@ private fun ReadyStep(shizukuStatus: ShizukuStatus, snapshot: PrivilegeSnapshot)
         text = "🌌",
         style = MaterialTheme.typography.displayMedium,
         // N-UI-002 FR-003：装饰 emoji 显式取色（Mono 档单色降级，N-UI-001 D-06 同构）
-        color = MaterialTheme.colorScheme.onSurface,
+        color = hudHeadingColor(),
     )
     Text(
         text = "一切就绪",
         style = MaterialTheme.typography.headlineMedium,
         fontWeight = FontWeight.Bold,
         // N-UI-002 FR-003：步骤标题显式取色（onSurface）
-        color = MaterialTheme.colorScheme.onSurface,
+        color = hudHeadingColor(),
     )
     Text(
         text = "深渊工具主界面见：仪表盘实时显示 Shizuku 通道与插件状态",
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = hudBodyColor(),
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
         TierBadge(snapshot = snapshot, onClick = {})
@@ -760,7 +765,7 @@ private fun ReadyStep(shizukuStatus: ShizukuStatus, snapshot: PrivilegeSnapshot)
                 else -> "到 ${next.first.label} 还差 ${capabilityLabels(next.second)}"
             },
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = hudBodyColor(),
         )
     }
     PermissionCard(
@@ -794,24 +799,48 @@ private fun ReadyStep(shizukuStatus: ShizukuStatus, snapshot: PrivilegeSnapshot)
 
 // ── 通用卡片 ──────────────────────────────────────────────────────────
 
+/** N-UI-008 M2：引导页标题取色 —— HUD 态取 hud.text（旁路解析，关闭态回落 onSurface）。 */
+@Composable
+private fun hudHeadingColor() =
+    HudThemeResolver.color(HudTokens.Text, MaterialTheme.colorScheme.onSurface)
+
+/** N-UI-008 M2：引导页正文取色 —— HUD 态取 hud.textDim（关闭态回落 onSurfaceVariant）。 */
+@Composable
+private fun hudBodyColor() =
+    HudThemeResolver.color(HudTokens.TextDim, MaterialTheme.colorScheme.onSurfaceVariant)
+
 @Composable
 private fun PermissionCard(
     title: String,
     rows: List<Pair<String, String>>,
     tone: ChipTone = ChipTone.NEUTRAL,
 ) {
+    // N-UI-008 M2：HUD 态切角卡（cutMedium + 深红卡底 + 1dp 红描边，
+    // §4「新手引导统一 HudBackground + 切角卡」—— 页面底色由 AbyssRoot
+    // 根底色位全局提供；关闭态走原路径逐字节一致）。
+    val hud = LocalHudTheme.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(tone.container.copy(alpha = 0.35f))
+            .let { m ->
+                if (hud != null) {
+                    m
+                        .clip(HudShapes.cutMediumShape())
+                        .background(HudTokens.Surface)
+                        .border(1.dp, HudTokens.Stroke, HudShapes.cutMediumShape())
+                } else {
+                    m
+                        .clip(MaterialTheme.shapes.large)
+                        .background(tone.container.copy(alpha = 0.35f))
+                }
+            }
             .padding(16.dp),
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = tone.content,
+            color = if (hud != null) HudTokens.Red else tone.content,
         )
         Spacer(Modifier.size(6.dp))
         rows.forEach { (k, v) ->
@@ -823,14 +852,14 @@ private fun PermissionCard(
                 Text(
                     text = k,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = hudBodyColor(),
                     modifier = Modifier.weight(0.3f),
                 )
                 Text(
                     text = v,
                     style = MaterialTheme.typography.bodySmall,
-                    // N-UI-002 FR-003：键值行取值侧显式取色（onSurface）
-                    color = MaterialTheme.colorScheme.onSurface,
+                    // N-UI-002 FR-003：键值行取值侧显式取色（HUD 态取 hud.text）
+                    color = hudHeadingColor(),
                     modifier = Modifier.weight(1f),
                 )
             }

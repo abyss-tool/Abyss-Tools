@@ -40,6 +40,7 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.theme.NightCityDecor
 /**
  * ═══════════════════════════════════════════════════════════════════
  *  液态玻璃系统（Kyant0/AndroidLiquidGlass vendored 底座）
@@ -120,6 +121,17 @@ val LocalGlassDropletMagnify = compositionLocalOf { true }
 
 /** 边缘光色温档位（v0.11.22）：冷白 / 暖金 / 极光。 */
 val LocalGlassEdgeTint = compositionLocalOf { AbyssEdgeTint.COLD }
+
+/**
+ * 液滴弹动效果开关（设置页「液态玻璃弹动」）：false = 现状平稳吸附
+ *（spring 阻尼 0.9 / stiffness 420，N-UI-003 R05 手感）；true = 恢复
+ * 弹性回弹（阻尼 0.62 / stiffness 380，切换与松手吸附带回弹）。
+ *
+ * 只改弹簧参数，不进 [rememberAbyssLiquidMotion] 的 remember key ——
+ * 开关切换不得重建 motion、不得清空拖动状态（FEAT-033 已登记教训）。
+ * 默认 false = 存量用户零回归，设置页可随时互切、重启保持。
+ */
+val LocalGlassLiquidBounce = compositionLocalOf { false }
 
 /**
  * 玻璃嵌套深度（v0.7.4）：玻璃件组合树内的层级，根为 0。
@@ -220,6 +232,26 @@ fun AbyssGlassSurface(
 
     // ── M3 卡面档
     if (!hasLiveSource) {
+        // ── FEAT-046 合并批次 · 夜之城 HUD 卡面（v0.12.33）：整档换装钥匙 ──
+        // 赛博档：**实色块底座**（surfaceContainerHighest，#2A0F11 近黑红块
+        // —— FEAT-046 M4（v0.12.37）用户指令「取消所有边框，原边框内用符合
+        // 整体风格的色块填充」：M3 的 2dp 粗描边与四角 L 角标整体退役，模块
+        // 化方格改由色块底座承载，色块随强调色族整档换装）+ 左上/右下 8dp 斜
+        // 切 + 底栏/顶条胶片条同源 chrome。归口层换装 = 全部业务卡面零改动获
+        // 得「切角色块面板」语汇；其余两态（默认 / Mono）逐字保留原 M3 卡面
+        //（关闭态零差异的结构性保证不变，第 19 步门禁 S4 锚点同源）。
+        if (cyberpunk) {
+            Surface(
+                modifier = modifier,
+                shape = NightCityDecor.panelShape(),
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ) {
+                CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
+                    content()
+                }
+            }
+            return
+        }
         Surface(
             modifier = modifier,
             shape = shape,

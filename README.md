@@ -8,7 +8,10 @@
 
 液态玻璃 M3 · 大内置化（只剩三个引擎级插件）· 隐私与管控四面板 · 组件银河四桌面组件 · 补丁热更新 · Android 15 / 16 适配
 
-<sub>*A system-level geek toolbox for Android — liquid glass M3 · mass built-in-ization · patch-based hot updates.*</sub>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/typing.svg" />
+  <img src="docs/assets/typing-light.svg" width="780" alt="liquid glass M3 · patch-based hot updates · contract first" />
+</picture>
 
 <br/>
 
@@ -23,6 +26,11 @@
 ![Compose](https://img.shields.io/badge/Compose%20BOM-2026.12.00-4285F4?logo=jetpackcompose&logoColor=white)
 ![Gradle](https://img.shields.io/badge/Gradle-9.3.1-02303A?logo=gradle&logoColor=white)
 ![JDK](https://img.shields.io/badge/JDK-17-orange?logo=openjdk&logoColor=white)
+
+[![Last commit](https://img.shields.io/github/last-commit/abyss-tool/Abyss-Tools?label=last%20commit&color=4FD8EB)](https://github.com/abyss-tool/Abyss-Tools/commits/main)
+[![Commits](https://img.shields.io/github/commit-activity/m/abyss-tool/Abyss-Tools?label=commits%2Fmonth&color=4FD8EB)](https://github.com/abyss-tool/Abyss-Tools/graphs/commit-activity)
+[![Code size](https://img.shields.io/github/languages/code-size/abyss-tool/Abyss-Tools?label=code&color=4FD8EB)](https://github.com/abyss-tool/Abyss-Tools)
+[![Contributors](https://img.shields.io/github/contributors/abyss-tool/Abyss-Tools?label=contributors&color=4FD8EB)](https://github.com/abyss-tool/Abyss-Tools/graphs/contributors)
 
 <sub>
 
@@ -54,7 +62,7 @@
 | **引擎级插件**（`ToolStatus.PLUGIN`） | 自带完整引擎（构建底座 / 特征库 / 虚拟化），独立 CI + 独立补丁通道 | **3 个**：应用构建器 / 深渊守护（病毒拦截）/ Linux 运行环境 |
 | **框架轻壳** | 玻璃底栏四 tab、返回栈、手动 DI、补丁引擎、插件框架 | 常驻，永不承载业务重逻辑 |
 
-> 当前版本 **v0.12.27 / versionCode 196**（`AppInfo.kt` 单一事实源，CORE-002 门禁校验 README 与之一致）：v0.10.x M1 里程碑收官（通道签名 / 三插件切片 / 诊断中心）→ 官方 v0.10.19-0.10.24（图标伪装收口 N-ICON-001 / 任务蓝图调用链 N-BP-001 / 终端 VT/ANSI 渲染内核 N-TERM-001，#52-#54）→ **v0.11.0 产品级深化**：系统控制中心性能页签（刷新率 / device_config 缓存进程 / 性能预设）· 电量伪装充电源控制 + 守护 STICKY 恢复与连续核验 · 伪装开机自动恢复（FEAT-027 FR-001）· Shizuku 网关 exec 选项化 + 并发闸门（SHL-003），见 [SPEC-INDEX](docs/abyss-specs/SPEC-INDEX.md) 与 `docs/abyss-specs/深渊工具_整体增强方案.md`。**v0.12.0（N-WP-008 M0）**：系统壁纸桥 wallpaper-bridge-v1 —— T0 FLAG_SHOW_WALLPAPER 透传（桌面壁纸原样透入应用背景，含动态壁纸实时帧，零权限零像素）+ T1 语义色常驻（scrim / 状态行），`bridge_enabled` 默认关，降级链全通（探针失败自动落 T1 + 既有链）。
+> 当前版本 **v0.12.40 / versionCode 209**（`AppInfo.kt` 单一事实源，CORE-002 门禁校验 README 与之一致）：v0.10.x M1 里程碑收官（通道签名 / 三插件切片 / 诊断中心）→ 官方 v0.10.19-0.10.24（图标伪装收口 N-ICON-001 / 任务蓝图调用链 N-BP-001 / 终端 VT/ANSI 渲染内核 N-TERM-001，#52-#54）→ **v0.11.0 产品级深化**：系统控制中心性能页签（刷新率 / device_config 缓存进程 / 性能预设）· 电量伪装充电源控制 + 守护 STICKY 恢复与连续核验 · 伪装开机自动恢复（FEAT-027 FR-001）· Shizuku 网关 exec 选项化 + 并发闸门（SHL-003），见 [SPEC-INDEX](docs/abyss-specs/SPEC-INDEX.md) 与 `docs/abyss-specs/深渊工具_整体增强方案.md`。**v0.12.0（N-WP-008 M0）**：系统壁纸桥 wallpaper-bridge-v1 —— T0 FLAG_SHOW_WALLPAPER 透传（桌面壁纸原样透入应用背景，含动态壁纸实时帧，零权限零像素）+ T1 语义色常驻（scrim / 状态行），`bridge_enabled` 默认关，降级链全通（探针失败自动落 T1 + 既有链）。**v0.12.29（FEAT-046 M1）**：夜之城 HUD 皮肤 —— 赛博档内皮肤档 NCITY_HUD（冻结红黑战术色板 · HUD 装饰层 · 一键换装零漂移 · 十九步门禁），`ARC-014` 零改动零降级。
 
 **设计取舍**（成文纪律，不是口号）：
 
@@ -264,6 +272,8 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 
 环境要求（**版本钉死，整组联动，勿单独升降**）：JDK 17 + Android SDK（compileSdk 37）+ Gradle 9.3.1 wrapper（自动拉取）+ Python 3.10+（仅 stdlib）。签名材料可选（`ABYSS_KEYSTORE_FILE` 等环境变量或 `local.properties`）—— 缺失时 release 自动降级为未签名产物，编译门禁照常。
 
+<img src="docs/assets/stack.svg" height="52" alt="技术栈：Kotlin · Java · Android Studio · Gradle · GitHub Actions · Git · GitHub · JetBrains" />
+
 **CI 门禁清单**（[.github/workflows/ci.yml](.github/workflows/ci.yml)）：
 
 | 任务 | 内容 |
@@ -338,6 +348,21 @@ tag v* ──→ release.yml ──→ assembleRelease（secrets 注入签名材
 | Phase 3 | 硬核功能接入 | 沙箱 Hook 层（机型档案消费方）/ Python 完整引擎（N-PY-001） | ⬜ |
 | Phase 4 | 完善与结项 | Web 控制台（N-WEB-001 ⬜）/ 图标伪装（N-ICON-001 ✅ v0.10.23，无障碍依赖已于 v0.12 迁移 UsageStats）/ 阶段收口与文档归拢 | 🟡 |
 
+## 📊 仓库指标
+
+<sub>每日自动刷新 · [lowlighter/metrics](https://github.com/lowlighter/metrics)（`template: repository`）— 数据取自 GitHub API，产物直接入库，不依赖任何第三方托管服务</sub>
+
+<img src="docs/assets/metrics.repository.svg" width="480" alt="仓库指标：星标 / 分叉 / Issue 与 PR 计数、贡献者、语言构成与代码行数" />
+
+<sub>每周自动刷新 · [Platane/snk](https://github.com/Platane/snk)（维护者贡献热力）</sub>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/snake-dark.svg" />
+  <img src="docs/assets/snake-light.svg" width="100%" alt="维护者贡献热力贪吃蛇" />
+</picture>
+
+> 两张图由 `.github/workflows/readme-metrics.yml` 与 `.github/workflows/readme-snake.yml` 定时生成并提交，提交信息带 `[skip ci]`，不会拖动构建门禁；原始 SVG 在 `docs/assets/`，可 diff、可审计。
+
 ## 🤝 参与贡献
 
 欢迎在 fork 上提交改动。开始前请先读两份必读件：
@@ -361,5 +386,6 @@ tag v* ──→ release.yml ──→ assembleRelease（secrets 注入签名材
 ---
 
 <div align="center">
+<img src="docs/assets/footer-wave.svg" width="100%" alt="" />
 <sub>🕳 <b>Abyss Tools</b> · 深渊工具 —— 主壳轻，能力重；契约先于功能，门禁先于合并。</sub>
 </div>

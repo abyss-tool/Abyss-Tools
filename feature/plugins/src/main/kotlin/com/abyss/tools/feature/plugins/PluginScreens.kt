@@ -36,10 +36,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -71,14 +69,11 @@ import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
 import com.abyss.tools.core.designsystem.component.ChipTone
 import kotlinx.coroutines.flow.StateFlow
-
 import kotlinx.coroutines.flow.MutableStateFlow
-
 import com.abyss.tools.core.plugin.LinuxRuntimePhase
 import com.abyss.tools.core.plugin.LinuxRuntimeStatus
 import com.abyss.tools.core.shell.ShizuposedStatus
 import com.abyss.tools.core.plugin.PluginBroker
-
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.InfoRow
@@ -87,6 +82,7 @@ import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.plugin.PermissionAudit
 import com.abyss.tools.core.plugin.PermissionGroup
 import com.abyss.tools.core.plugin.PluginChannelClient
@@ -102,6 +98,7 @@ import com.abyss.tools.core.update.AgentReleaseManifest
 import com.abyss.tools.core.update.DownloadInfo
 import com.abyss.tools.core.update.MirrorRouter
 import com.abyss.tools.core.update.PatchReport
+import com.abyss.tools.core.designsystem.theme.hud.HudPullToRefreshBox
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -225,7 +222,8 @@ fun PluginHubScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .hudHeaderDivider(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 顶层 tab 态（FEAT-034 FR-006）：无返回语义 —— 不渲染返回箭头；
@@ -288,7 +286,7 @@ fun PluginHubScreen(
                 // 按钮共用同一条 retryKey 索引重取管线 —— 不另起网络逻辑；
                 // 数据态触发时上方 LaunchedEffect 已保证列表原地保留，
                 // 仅顶部指示器转圈。页头保留在刷新区之外（不随下拉位移）。
-                PullToRefreshBox(
+                HudPullToRefreshBox(
                     isRefreshing = pullRefreshing,
                     onRefresh = { retryKey++ },
                     modifier = Modifier.fillMaxSize(),
@@ -741,7 +739,8 @@ private fun DetailBar(title: String, onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {

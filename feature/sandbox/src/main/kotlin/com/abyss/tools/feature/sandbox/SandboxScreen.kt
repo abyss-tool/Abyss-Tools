@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -41,7 +40,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -70,8 +68,11 @@ import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.theme.hud.HudListItem
+import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -643,7 +644,8 @@ private fun SandboxHeader(title: String, busy: Boolean, onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
@@ -747,7 +749,7 @@ private fun UserRow(
 ) {
     val systemSide = user.isSystemSideUser()
     var menuExpanded by remember { mutableStateOf(false) }
-    ListItem(
+    HudListItem(
         headlineContent = {
             Text(
                 text = user.name.ifBlank { "未知" },
@@ -771,7 +773,7 @@ private fun UserRow(
                 ) {
                     // 运行态 Badge：running = 主题容器高亮、stopped = 中性灰
                     // （颜色只取 MaterialTheme.colorScheme，不手写色彩）
-                    Badge(
+                    HudBadge(
                         containerColor = if (user.running) {
                             MaterialTheme.colorScheme.primaryContainer
                         } else {
@@ -1037,7 +1039,7 @@ private fun AppRow(
     onUninstall: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    ListItem(
+    HudListItem(
         leadingContent = { AppLeadingVisual(app = app, modifier = Modifier.size(36.dp)) },
         headlineContent = {
             Text(

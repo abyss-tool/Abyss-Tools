@@ -30,7 +30,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -56,6 +55,8 @@ import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -108,7 +109,8 @@ fun WidgetStudioScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .hudHeaderDivider(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
@@ -198,7 +200,7 @@ fun WidgetStudioScreen(
 
             // ── 节奏（一个开关管全部四组件）─────────────────────────────
             item {
-                ListItem(
+                HudListItem(
                     headlineContent = { Text("整分重绘（推荐）") },
                     trailingContent = {
                         Switch(
@@ -272,14 +274,14 @@ fun WidgetStudioScreen(
             // ── 桌面美化家族 ──────────────────────────────────────────
             item {
                 SectionHeader(title = "桌面美化家族")
-                ListItem(
+                HudListItem(
                     headlineContent = { Text("灵动岛与悬浮球") },
                     supportingContent = { Text("WindowManager 悬浮件：拖拽 / 吸附 / 状态岛动画") },
                     trailingContent = {
                         TextButton(onClick = { onOpenTool(ToolCatalog.ID_DYNAMIC_ISLAND) }) { Text("打开") }
                     },
                 )
-                ListItem(
+                HudListItem(
                     headlineContent = { Text("动态壁纸") },
                     supportingContent = { Text("WallpaperService 引擎：液态玻璃同源光斑工坊") },
                     trailingContent = {

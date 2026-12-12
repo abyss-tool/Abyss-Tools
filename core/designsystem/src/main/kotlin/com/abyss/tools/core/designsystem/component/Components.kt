@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,8 +34,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +47,11 @@ import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
+import com.abyss.tools.core.designsystem.theme.NightCityDecor
+import com.abyss.tools.core.designsystem.theme.hud.HudEmptyState
+import com.abyss.tools.core.designsystem.theme.hud.HudErrorState
+import com.abyss.tools.core.designsystem.theme.hud.HudLoadingState
+import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
 
 /**
  * 通用组件库：章节头 / 状态圆点 / 三态占位（Loading/Error/Empty）/
@@ -58,6 +68,47 @@ fun SectionHeader(
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档章节头换装 HUD 模块语汇 ——
+    // 「//」微码前缀（纯装饰 clearAndSetSemantics，不进无障碍树）+ 底部 2dp
+    // primary 粗分隔线（用户指令「整体更模块化 + 大量粗线条」的章节级落点）；
+    // 其余两态（默认 / Mono）逐字保留原 Row 树（关闭态零差异）。
+    if (LocalCyberpunkTheme.current) {
+        Column(modifier = modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = AbyssSpacing.S),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "//",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
+                Spacer(Modifier.size(AbyssSpacing.S))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                trailing?.invoke()
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(NightCityDecor.HeaderDividerStroke)
+                    .background(
+                        MaterialTheme.colorScheme.primary.copy(
+                            alpha = NightCityDecor.HeaderDividerAlpha,
+                        ),
+                    ),
+            )
+        }
+        return
+    }
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -74,6 +125,34 @@ fun SectionHeader(
             modifier = Modifier.weight(1f),
         )
         trailing?.invoke()
+    }
+}
+
+/**
+ * FEAT-046 M3（v0.12.35 · 全页适配）· 页头粗分隔线修饰符。
+ *
+ * 二级 / 三级界面页头（返回键 + 标题行）统一挂载的「模块收口」：赛博档在
+ * 页头底缘叠 2dp primary 粗分隔线（[NightCityDecor.HeaderDividerStroke]，
+ * 装饰层不承载信息）；非赛博档原样返回（关闭态零差异）。与各 feature 模块
+ * 的页头自持件（GuardHeader / AppManagerHeader 等 25 处 internal 同构拷贝）
+ * 组成「页头 = 悬浮模块顶盖」的参考图布局语汇 —— 命名不含 NightCity /
+ * NCITY 字样（SkinGuard：本件被 feature 页消费，属通用组件命名面）。
+ */
+@Composable
+fun Modifier.hudHeaderDivider(): Modifier {
+    if (!LocalCyberpunkTheme.current) return this
+    val divider = MaterialTheme.colorScheme.primary.copy(
+        alpha = NightCityDecor.HeaderDividerAlpha,
+    )
+    return drawWithContent {
+        drawContent()
+        val stroke = NightCityDecor.HeaderDividerStroke.toPx()
+        drawLine(
+            divider,
+            start = Offset(0f, size.height - stroke / 2f),
+            end = Offset(size.width, size.height - stroke / 2f),
+            strokeWidth = stroke,
+        )
     }
 }
 
@@ -231,6 +310,11 @@ fun MonoSkeleton(modifier: Modifier = Modifier) {
 
 @Composable
 fun LoadingState(message: String = "加载中…", modifier: Modifier = Modifier) {
+    // N-UI-008 M2：HUD 态整体委托切角卡版本（feature 侧 16 处消费方零改动）
+    if (HudThemeResolver.hudActive) {
+        HudLoadingState(message, modifier)
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -256,6 +340,10 @@ fun ErrorState(
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
 ) {
+    if (HudThemeResolver.hudActive) {
+        HudErrorState(message, modifier, onRetry)
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -283,6 +371,10 @@ fun ErrorState(
 
 @Composable
 fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
+    if (HudThemeResolver.hudActive) {
+        HudEmptyState(title, message, modifier)
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -306,12 +398,24 @@ fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
 /** 键值信息行（插件详情 / 设置页通用）。 */
 @Composable
 fun InfoRow(label: String, value: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+    // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档行首加 2dp outline 竖条
+    // （参考图「每行左侧彩色竖条」语汇，装饰层禁承载信息）；其余两态原样。
+    val cyber = LocalCyberpunkTheme.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (cyber) {
+            Box(
+                modifier = Modifier
+                    .width(NightCityDecor.InfoRowTickWidth)
+                    .height(NightCityDecor.InfoRowTickHeight)
+                    .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.9f)),
+            )
+            Spacer(Modifier.size(AbyssSpacing.S))
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
@@ -342,13 +446,25 @@ fun ListRowCard(
     // pressScale —— 按下整卡「按进液体」缩放，spring 回弹。
     // UI-001：summary 摘要行删除；可点击卡片挂 contentDescription = title，
     // 摘要语义由 badge 内 StatusChip 圆点的 contentDescription 承接。
+    // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档行卡换装 HUD 模块语汇 ——
+    // 近黑实底（红黑渐变底不再透进行卡本体）；M4（v0.12.37 · 无框色块
+    // 批次）：1dp 描边退役，行卡改 **surfaceContainerHighest 实色块底座**
+    //（用户指令「取消所有边框，原边框内用符合整体风格的色块填充」，切角由
+    // 赛博档 shapes.large 自动获得）；其余两态逐字原样。
+    val cyber = LocalCyberpunkTheme.current
     val interaction = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .pressScale(interaction)
             .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .background(
+                if (cyber) {
+                    MaterialTheme.colorScheme.surfaceContainerHighest
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                },
+            )
             .then(
                 if (onClick != null) {
                     Modifier
