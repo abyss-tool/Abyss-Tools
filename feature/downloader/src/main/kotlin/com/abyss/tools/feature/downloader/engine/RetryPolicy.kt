@@ -17,6 +17,12 @@ object RetryPolicy {
     const val BACKOFF_BASE_MS = 500L
     const val BACKOFF_JITTER_MS = 250L
 
+    /**
+     * N-DL-002 U2：退避封顶。旧式 `500 shl attempt` 在第 8 次可达 64s，
+     * 单块累计退避 >2min，慢源把 worker 钉死；统一钳到 30s。
+     */
+    const val BACKOFF_CAP_MS = 30_000L
+
     enum class Decision {
         /** 同源退避重试（连接级 / 403 首次）。 */
         RETRY_SAME_SOURCE,
@@ -49,10 +55,14 @@ object RetryPolicy {
             // 连接级：同源退避重试，attempt 从 0 计，上限 8 次；超出 → 换源
             DownloadErrorKind.CONNECT ->
                 if (attempt < MAX_CONNECT_RETRIES) {
-                    val exp = backoffBaseMs shl attempt.coerceAtMost(10)
+                    // N-DL-002 U2：封顶 + 全抖动（jitter 上限取 min(cap, exp)）——
+                    // 多 worker 同源失败时错峰重连，避免惊群打爆反代。
+                    val exp = (backoffBaseMs shl attempt.coerceAtMost(10))
+                        .coerceAtMost(BACKOFF_CAP_MS)
+                    val jitterCap = minOf(exp, BACKOFF_JITTER_MS)
                     RetryPlan(
                         decision = Decision.RETRY_SAME_SOURCE,
-                        backoffMs = exp + random.nextLong(BACKOFF_JITTER_MS),
+                        backoffMs = exp + if (jitterCap > 0L) random.nextLong(jitterCap) else 0L,
                     )
                 } else {
                     RetryPlan(
