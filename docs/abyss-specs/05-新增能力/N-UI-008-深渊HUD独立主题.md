@@ -209,9 +209,9 @@
 | 页面底色 / 顶条 | `hudBackdrop()`（近黑底 + 栅格 + 扫描线，单 drawBehind）+ `HudOverlay()`（微码 / ZONE / 警示三角 / 分隔线，不进无障碍树） | ✅ |
 | 终端 | **首发页**：ANSI 16 色 HUD 映射（红→`hud.red`、绿→`hud.cyan`、黄→`hud.amber`、青→`hud.cyan`、黑→`hud.bg`、白→`hud.text`；亮色族同构；16-255 回落 `VtPalette` 原值），仅 UI 取色层换表，`N-TERM-001` 状态机与单元格矩阵零改动 | ✅ |
 | 设置 | 「外观」分区**独立条目**：开关 + 四档动效 + 内嵌小预览卡（预览即所得，令牌同源）。与「单色 / 赛博」并列，**不互斥、不联动、不重置** | ✅ |
-| M3 组件体系 | SearchBar / TimePicker / PullToRefreshBox / InputChip / TooltipBox / SegmentedButton / ModalBottomSheet / ListItem / Badge / SnackbarHost 逐一换肤 + 主题快照 | ⏳ M2 全量 |
-| 全局状态视图 | 加载 / 空 / 错误 / 免责声明 / 新手引导统一 `HudBackground` + 切角卡 | ⏳ M2 全量 |
-| 其他 `:feature:*` | 由 `HudThemeResolver` 统一继承；自绘图形按 `hud.*` 取色 | ⏳ M2 全量 |
+| M3 组件体系 | SearchBar / TimePicker / PullToRefreshBox / InputChip / TooltipBox / SegmentedButton / ModalBottomSheet / ListItem / Badge / SnackbarHost 逐一换肤 + 主题快照：`theme/hud/HudM3.kt` 归口包装（早退委托，null 路径逐参直传零漂移）；HUD 态仅注入 colors / border（形状全保 M3 —— ListItem 1.5.0 经典重载无 shape 参数，容器固定 M3 形状）；AC-9 快照 = HudM3SnapshotTest（五色板工厂冻结 + 同屏组合语义锚） | ✅ M2 全量 |
+| 全局状态视图 | 加载 / 空 / 错误：Components.kt 三件套 HUD 早退分支 → `HudStateViews.kt` 切角卡（cutMedium + Surface + 1dp Stroke，feature 侧 16 处消费方零改动）；免责声明 + 新手引导：OnboardingScreen PermissionCard HUD 切角卡分支 + 30 处标题/正文 resolver 取色（hudHeadingColor / hudBodyColor）；设置页 UGRL 复读弹窗不重设（引导页为免责声明主面） | ✅ M2 全量 |
+| 其他 `:feature:*` | 由 `HudThemeResolver` 统一继承；自绘图形按 `hud.*` 取色；十组件 68 处调用点（43 文件）路由至 HudM3 归口（含 Badge 语义色透传：显式传入的状态色优先于 HUD 默认） | ✅ M2 全量 |
 
 **偏差登记：** 提案「光标改青色块」—— 仓库终端页为滚动回看式控制台（无块状光标渲染），本批次不做光标改动（保持 `N-TERM-001` 零改动红线）；后续若做行内 PTY 输入区，随 M2 批次补。
 
@@ -265,7 +265,7 @@ bash tools/local_gate.sh         # 全量：assembleDebug + assembleRelease + te
 - [ ] `AC-6`（M3 批次）Given 主题包 SHA-256 不符 / 签名校验失败，Then 仅回滚 HUD 自身开关、无部分应用、无崩溃
 - [x] `AC-7` Given 应用未获任何系统级权限 / 未授权 Shizuku，When 切换主题，Then 全部应用内页面正常渲染、无权限请求弹窗（仅应用内渲染层）
 - [x] `AC-8` Given `N-TERM-001` 全量单测（VtKernelTest），When 切换 `hudEnabled`，Then 全部原样全绿、单元格矩阵与状态机零改动（映射仅在 UI 取色层；AnsiHudColorTableTest 钉映射表）
-- [ ] `AC-9`（M2 全量）When 遍历 M3 组件清单，Then 每个组件在 HUD 下均有主题快照且无默认色残留
+- [x] `AC-9`（M2 全量）When 遍历 M3 组件清单，Then 每个组件在 HUD 下均有主题快照且无默认色残留（HudM3SnapshotTest：五色板工厂逐 val 断言 == HudTokens 冻结表 + hex 镜像；十包装件同屏组合语义锚齐全；另五组件直接 Color 注入，冻结责任在 HudTokens 冻结表 + HudThemeTest）
 - [x] `AC-10`（隔离核心）When 对既有配置区做「切换前 → 切换 HUD → 切回后」快照，Then 值逐字节一致，且 `LocalColorScheme` 未被 `provides` 覆盖（独立 pref 文件物理隔离 + HudThemeIsolationTest 运行时断言）
 - [x] `AC-11` Given 玻璃开关为关（无活源），Then 开启 HUD 不激活任何玻璃渲染（实底路径）；Given 玻璃开关为开（活源在位），Then HUD 仅改变外观参数（乘性 copy 派生），不改变开关值与 `AbyssGlassStyle` 既有实例（HudThemeTest 基线零改动断言）
 - [x] `AC-12` When `tools/local_gate.sh` 与 CI 执行，Then 两者结果一致（同入口脚本）
@@ -291,10 +291,10 @@ bash tools/local_gate.sh         # 全量：assembleDebug + assembleRelease + te
 | **M0 契约** | `theme/hud/` 八文件（契约 / 令牌 / 形状 / 装饰 / wrapper / 解析器 / 玻璃外观）+ 单测 | 纯 Kotlin + 单测（令牌快照 / 动效矩阵 / 隔离断言） | `AC-2 AC-3 AC-10`，`--jvm` 绿 | ✅ |
 | **M1 首发** | `hudBackdrop` / `HudOverlay` / `HudGlassSpec` + 底栏外观变体 + 终端 ANSI 映射 + 四装配点接线 | 打开独立开关即见 2077 观感 | `AC-1 AC-4 AC-8 AC-11`，`N-TERM-001` 全绿 | ✅ |
 | **M2 切片一** | 设置独立条目（开关 + 四档动效 + 内嵌预览） | 独立 pref + 设置卡 | `AC-7`；附录 B 未决项 1/2 裁决落地 | ✅ |
-| **M2 全量** | 四 tab 全组件逐项换肤 + 全局状态视图 + M3 组件快照 + 等宽 label/readout 字阶 | 全 App 一致、无默认色残留 | `AC-5 AC-9` | ⏳ |
+| **M2 全量** | 四 tab 全组件逐项换肤（十组件 68 处调用点归口 HudM3）+ 全局状态视图（三件套切角卡 + 引导页）+ M3 组件快照（AC-9）+ 等宽 label/readout 字阶（HudMono 三档 + hudMonoStyle 归口，预览卡分层消费） | 全 App 一致、无默认色残留 | `AC-5 AC-9` | ✅ |
 | **M3 可选** | `theme-pack` 经 `abyss-patch-v1` 下发 / 验签 / 回滚 | 不发 APK 即可更新本套主题 | `AC-6`，CI 绿 | ⏳ 暂缓（附录 B 未决项 3） |
 
-只做应用内独立主题的话，M0→M2 即完整交付；本批次 = M0 + M1 + M2 切片一，版本号仍只由发布流水线改 `AppInfo.kt`。
+只做应用内独立主题的话，M0→M2 即完整交付；M2 全量批次 = 十组件归口 + 状态视图 + 引导页 + 字阶收口，版本号仍只由发布流水线改 `AppInfo.kt`。
 
 ## 附录 A 落库文件清单（本批次实际）
 
@@ -328,6 +328,26 @@ docs/abyss-specs/SPEC-INDEX.md          # 登记（规格计数 327 → 328）
 ```
 
 > 既有 designsystem 文件接入改动仅一处：`AbyssGlassBottomBar` 增旁路早退分支（不改签名与既有实现）；`Theme.kt` 本体零 diff。
+
+**M2 全量批次新增（在其上顺延）：**
+
+```
+core/designsystem/.../theme/hud/
+  HudM3.kt             # M3 十组件 HUD 归口包装（早退委托 + hud*Colors 色板工厂）
+  HudStateViews.kt     # 状态视图三件套 HUD 切角卡（internal）
+  HudTokens.kt         # 增 HudMono 等宽三档（micro 9sp / label 11sp / readout 14sp）
+  HudBackground.kt     # 增 hudMonoStyle() 公开组装器（M0 既有组装收口，视觉零变化）
+core/designsystem/.../component/Components.kt
+                       # 三件套（Loading/Error/Empty）HUD 早退分支（+4 import）
+core/designsystem/src/test/.../theme/hud/
+  HudM3SnapshotTest.kt # AC-9 主题快照（五色板工厂冻结 + 同屏组合语义锚，Robolectric）
+  HudThemeTest.kt      # 增 HudMono 三档冻结断言
+feature/**（43 文件）  # 十组件 68 处调用点路由 HudXxx 归口（import 换装 + 调用改名）
+feature/onboarding/.../OnboardingScreen.kt
+                       # PermissionCard HUD 切角卡分支 + hudHeadingColor/hudBodyColor（30 处）
+feature/settings/.../HudThemeSection.kt
+                       # 预览卡四处字阶分层归口（micro/label/readout 令牌同源）
+```
 
 ## 附录 B 未决项（提案遗留 → 落库裁决）
 

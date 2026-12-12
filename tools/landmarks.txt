@@ -324,3 +324,14 @@ feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/AnsiHudColorTa
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/HudThemeSection.kt :: fun HudThemeCard( :: 设置页深渊 HUD 独立条目（开关 + 四档动效 + 内嵌预览，独立 pref 不联动既有选项）
 app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: HudTheme( :: 根 Composable 旁路 wrapper 外包（四 AbyssTheme 装配点的单点接线）
 tools/hud_decoration_lint.py :: def check_strings_files( :: 第 21 步门禁（HUD 装饰串零 strings.xml + 冻结表三源同值 + 语义清空锚点）
+
+# ── N-UI-008 M2 全量 · 深渊 HUD 组件归口批次（2026-12-12）──────────────
+# M0→M1→M2 收口：M3 十组件 68 处调用点归口 HudM3（早退委托，null 路径
+# 逐参直传）；状态视图三件套 HUD 切角卡；引导页 PermissionCard HUD 分支；
+# HudMono 等宽三档字阶；AC-9 主题快照。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudM3.kt :: fun HudListItem( :: M3 十组件 HUD 归口包装（N-UI-008 M2：SearchBar/TimePicker/PullToRefreshBox/InputChip/PlainTooltip/SegmentedButton/ModalBottomSheet/ListItem/Badge/SnackbarHost 早退委托 + hud*Colors 色板工厂）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudStateViews.kt :: fun HudStateCard( :: 状态视图三件套 HUD 切角卡（N-UI-008 M2：cutMedium + Surface + 1dp Stroke，Loading/Error/Empty 早退委托）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: fun LoadingState( :: 三态占位件 HUD 早退分支挂载（N-UI-008 M2：HudThemeResolver.hudActive 委托 HudLoadingState）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTokens.kt :: val Readout = 14.sp :: HUD 等宽三档字阶冻结锚点（N-UI-008 M2 §3.3：micro 9sp / label 11sp / readout 14sp，HudThemeTest 同批冻结）
+feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt :: fun PermissionCard( :: 新手引导卡面 HUD 切角卡分支（N-UI-008 M2：免责声明与八步卡面单点收口）
+core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudM3SnapshotTest.kt :: fun 五色板工厂_派生值逐项命中冻结表() :: AC-9 十组件主题快照（N-UI-008 M2：色板工厂冻结 + 同屏组合语义锚）
