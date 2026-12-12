@@ -28,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SearchBar
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +51,7 @@ import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.theme.hud.HudSearchBar
 import kotlinx.coroutines.launch
 
 /** 列表排序模式。 */
@@ -241,7 +241,7 @@ fun AppManagerScreen(
                         // 时会占满父级给出的全部高度 —— 不设上限会把下方
                         // 过滤 chip 行与冻结卡挤成 0 高；限高后固定区其余
                         // 部分始终可见，建议区超高时内部滚动。
-                        SearchBar(
+                        HudSearchBar(
                             query = query,
                             onQueryChange = { query = it },
                             onSearch = { submitted ->

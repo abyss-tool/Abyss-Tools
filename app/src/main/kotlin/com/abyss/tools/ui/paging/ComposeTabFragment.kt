@@ -16,6 +16,7 @@ import com.abyss.tools.ServiceRegistry
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.hud.HudTheme
 
 /**
  * tab 宿主 Fragment（N-UI-004 §4.4 / §8.3 / FR-023）：每 tab 一个
@@ -44,31 +45,38 @@ class ComposeTabFragment : Fragment() {
         val tabIndex = arguments?.getInt(KEY_TAB, -1) ?: -1
         return ComposeView(requireContext()).apply {
             setContent {
-                AbyssTheme(
-                    dynamicColor = ServiceRegistry.settings.dynamicColor,
-                    mono = ServiceRegistry.settings.monoTheme,
-                    // ARC-014 D-3：赛博档同构接线（tab 与全局背景 host 同档）。
-                    cyberpunk = ServiceRegistry.settings.cyberpunkTheme,
-                    // ARC-014 M3 D-13：强调色子档同构接线。
-                    cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
+                // N-UI-008：深渊 HUD 旁路 wrapper 同构接线（tab 宿主独立
+                // composition 单点 —— 壳与 tab / 背景宿主同档，§5）。
+                HudTheme(
+                    enabled = ServiceRegistry.hudTheme.hudEnabled,
+                    motion = ServiceRegistry.hudTheme.hudMotion,
                 ) {
-                    if (tabIndex !in 0..3) {
-                        // 非法索引 fail-closed：空内容 + 诊断（FR-003，不猜不闪退）
-                        DiagnosticsLog.warn(
-                            DiagnosticsLog.Kind.GENERAL,
-                            subject = "paging-shell",
-                            message = "ComposeTabFragment 收到非法 tabIndex=$tabIndex（fail-closed 渲染空页）",
-                        )
-                        Box(Modifier.fillMaxSize())
-                        return@AbyssTheme
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            // 嵌套滚动互操作：Compose overscroll 上抛 View 弹性层（§8.3）
-                            .nestedScroll(rememberNestedScrollInteropConnection()),
+                    AbyssTheme(
+                        dynamicColor = ServiceRegistry.settings.dynamicColor,
+                        mono = ServiceRegistry.settings.monoTheme,
+                        // ARC-014 D-3：赛博档同构接线（tab 与全局背景 host 同档）。
+                        cyberpunk = ServiceRegistry.settings.cyberpunkTheme,
+                        // ARC-014 M3 D-13：强调色子档同构接线。
+                        cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
                     ) {
-                        PagingTabContentHost(tabIndex = tabIndex)
+                        if (tabIndex !in 0..3) {
+                            // 非法索引 fail-closed：空内容 + 诊断（FR-003，不猜不闪退）
+                            DiagnosticsLog.warn(
+                                DiagnosticsLog.Kind.GENERAL,
+                                subject = "paging-shell",
+                                message = "ComposeTabFragment 收到非法 tabIndex=$tabIndex（fail-closed 渲染空页）",
+                            )
+                            Box(Modifier.fillMaxSize())
+                            return@AbyssTheme
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                // 嵌套滚动互操作：Compose overscroll 上抛 View 弹性层（§8.3）
+                                .nestedScroll(rememberNestedScrollInteropConnection()),
+                        ) {
+                            PagingTabContentHost(tabIndex = tabIndex)
+                        }
                     }
                 }
             }

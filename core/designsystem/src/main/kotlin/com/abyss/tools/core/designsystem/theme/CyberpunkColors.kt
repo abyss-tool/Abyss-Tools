@@ -70,17 +70,24 @@ object CyberpunkColors {
 }
 
 /**
- * ARC-014 M3 · D-13 赛博强调色子档（视频红 / 青双态换装复刻）。
+ * ARC-014 M3 D-13 → FEAT-046 M4（v0.12.37）· 赛博强调色子档（视频红 /
+ * 青双态换装复刻）。
  *
  * 视频演示的手机主题以「区域状态」切换整体色相：红态（默认）与青态共用
  * 同一套布局，仅替换强调色族；荧光黄档为 M1/M2 已上线的存量语义（保留
  * 为第三选择，老用户可切回）。
  *
+ * FEAT-046 M4（用户指令「将三个强调色选项取消掉，整合成一个，由点击触
+ * 发切换」）：设置页三选瓦片 UI 退役，改**单控件点击轮换**（[next] 纯
+ * Kotlin 循环推进，枚举 / 持久化键 / [parse] fail-closed 契约零改动 ——
+ * 老用户存量值原样保留）；换装过渡动画见 Theme 装配层
+ * [animateNightCityScheme]。
+ *
  * 工程纪律：
  *  - **纯 Kotlin 枚举（零 Compose 状态）**：持久化字符串经 [parse]
  *    fail-closed 收敛 —— 未知 / 损坏值一律回落 [EYE_RED]（默认档），
  *    绝不猜测（与 ThemeFlags 同源纪律）；
- *  - [swatch] / [label] / [labelEn] 为设置页选择器消费的 token 属性
+ *  - [swatch] / [label] / [labelEn] 为设置页单控消费的 token 属性
  *    （色值仍定义在 designsystem 本层，业务页零硬编码）；
  *  - 子档只换「强调色族」（primary / secondary / tertiary 与容器预混
  *    底），近黑基底（[CyberpunkColors.Bg] / Surface 阶梯）三档共享。
@@ -118,6 +125,17 @@ enum class CyberpunkAccent(val key: String) {
             NEON_CYAN -> "NEON CYAN"
             FLUX_YELLOW -> "FLUX YELLOW"
         }
+
+    /**
+     * 单控点击轮换（FEAT-046 M4，v0.12.37）：义眼红 → 霓虹青 → 荧光黄 →
+     * 循环回义眼红 —— 设置页单控件 onClick 消费（纯 Kotlin 可单测）；
+     * 持久化 / parse 契约零改动（存量值不迁移）。
+     */
+    fun next(): CyberpunkAccent = when (this) {
+        EYE_RED -> NEON_CYAN
+        NEON_CYAN -> FLUX_YELLOW
+        FLUX_YELLOW -> EYE_RED
+    }
 
     companion object {
         /** 持久化解析（fail-closed）：未知 / 空 / 损坏值回落默认档 EYE_RED。 */

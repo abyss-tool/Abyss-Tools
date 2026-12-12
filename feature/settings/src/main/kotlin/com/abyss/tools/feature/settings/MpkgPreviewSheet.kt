@@ -21,7 +21,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
@@ -48,6 +47,7 @@ import com.abyss.tools.feature.background.MpkgPreviewSource
 import com.abyss.tools.feature.background.PkgmPackageDecoder
 import com.abyss.tools.feature.background.zipEntryNamesAt
 import com.abyss.tools.core.designsystem.component.rememberSheetHideExit
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -119,7 +119,7 @@ fun MpkgPreviewSheet(
         value = previewSource.load(context, uri, kind)
     }
 
-    ModalBottomSheet(
+    HudModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {

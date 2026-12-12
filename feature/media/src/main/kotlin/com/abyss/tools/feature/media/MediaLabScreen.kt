@@ -30,7 +30,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,9 +38,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
@@ -74,6 +71,10 @@ import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.theme.hud.HudListItem
+import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -396,7 +397,8 @@ private fun MediaLabHeader(onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
@@ -451,7 +453,7 @@ private fun PickCard(
         Button(onClick = onPick) { Text("选择视频") }
         if (sourceName != null) {
             Spacer(Modifier.size(4.dp))
-            ListItem(
+            HudListItem(
                 headlineContent = {
                     Text(
                         text = sourceName,
@@ -461,7 +463,7 @@ private fun PickCard(
                 },
                 leadingContent = {
                     BadgedBox(
-                        badge = { Badge { Text("已选择") } },
+                        badge = { HudBadge { Text("已选择") } },
                     ) {
                         Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null)
                     }
@@ -560,7 +562,7 @@ private fun OpChooserCard(
         Spacer(Modifier.size(10.dp))
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             MediaOp.entries.forEachIndexed { index, candidate ->
-                SegmentedButton(
+                HudSegmentedButton(
                     selected = op == candidate,
                     onClick = { onOpChange(candidate) },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = MediaOp.entries.size),
@@ -660,7 +662,7 @@ private fun JobRow(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    ListItem(
+    HudListItem(
         headlineContent = {
             Text(
                 text = "${job.op.title} · ${job.sourceName}",

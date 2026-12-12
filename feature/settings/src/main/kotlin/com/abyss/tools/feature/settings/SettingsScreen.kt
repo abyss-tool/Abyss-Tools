@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,11 +36,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -117,6 +116,7 @@ import com.abyss.tools.core.appearance.legacyScrimMigrates
 import androidx.compose.ui.semantics.Role
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.update.ChangelogManifest
 import com.abyss.tools.core.update.InstallExpectation
 import com.abyss.tools.core.update.InstallExpectationViolation
@@ -139,6 +139,8 @@ import kotlinx.coroutines.withContext
 import com.abyss.tools.core.shell.SessionEvent
 import com.abyss.tools.core.shell.SessionLog
 import com.abyss.tools.core.shell.SessionOutcome
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
 import java.io.File
 import androidx.compose.ui.platform.LocalContext
 import kotlin.math.roundToInt
@@ -310,6 +312,22 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString(KEY_GLASS_EDGE_TINT, value.storageValue).apply()
         }
 
+    private var _glassLiquidBounce by mutableStateOf(
+        prefs.getBoolean(KEY_GLASS_LIQUID_BOUNCE, false)
+    )
+
+    /**
+     * 液滴弹动效果开关：true = 切换 tab / 松手吸附恢复弹性回弹，
+     * false = N-UI-003 R05 现状平稳吸附；只换弹簧参数，不重建
+     * AbyssLiquidMotion（拖动中切换即时生效、不打断手势）。
+     */
+    var glassLiquidBounce: Boolean
+        get() = _glassLiquidBounce
+        set(value) {
+            _glassLiquidBounce = value
+            prefs.edit().putBoolean(KEY_GLASS_LIQUID_BOUNCE, value).apply()
+        }
+
     /**
      * 恢复「玻璃与液滴」面板全部精调项默认值（不含滑动指示器样式 ——
      * 独立域；同面板的玻璃采样清晰度与应用内壁纸浅色蒙层一并纳入 ——
@@ -324,6 +342,7 @@ class SettingsRepository(context: Context) {
         glassBlurScale = 1f
         glassLensScale = 1f
         glassDropletMagnify = true
+        glassLiquidBounce = false
         glassEdgeTint = com.abyss.tools.core.common.AbyssEdgeTint.DEFAULT
         glassSnapshotScale = GlassSampleSpec.DEFAULT_SNAPSHOT_SCALE
         inAppScrimLight = InAppWallpaperScrimPolicy.LIGHT_DEFAULT
@@ -933,6 +952,8 @@ class SettingsRepository(context: Context) {
         const val KEY_GLASS_LENS_SCALE = "glass_lens_scale"
         const val KEY_GLASS_DROPLET_MAGNIFY = "glass_droplet_magnify"
         const val KEY_GLASS_EDGE_TINT = "glass_edge_tint"
+        /** 液滴弹动效果开关（设置页「液态玻璃弹动」；缺省 false = 现状平稳吸附）。 */
+        const val KEY_GLASS_LIQUID_BOUNCE = "glass_liquid_bounce"
         const val KEY_CHECK_ON_LAUNCH = "check_updates_on_launch"
         const val KEY_LAST_CHECK = "last_check_summary"
         const val KEY_LAST_CHECK_AT = "last_check_at"
@@ -951,6 +972,7 @@ class SettingsRepository(context: Context) {
 
         /** ARC-014 M3 D-13：强调色子档持久化键（eye_red / neon_cyan / flux_yellow）。 */
         const val KEY_CYBERPUNK_ACCENT = "theme_cyberpunk_accent"
+
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_NAV_INDICATOR_STYLE = "nav_indicator_style"
         const val KEY_LAUNCHER_ICON = "launcher_icon"
@@ -1107,7 +1129,7 @@ fun SettingsScreen(
 
         // 沉在悬浮玻璃底栏上方（bottomClearance 与列表底部预留同一基准），
         // 瞬时确认不遮挡列表关键内容。
-        SnackbarHost(
+        HudSnackbarHost(
             hostState = remember { SnackbarHostState() },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -1123,7 +1145,8 @@ internal fun SettingsDetailHeader(title: String, onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
@@ -1169,6 +1192,8 @@ fun SettingsSectionScreen(
     backgroundRepository: BackgroundRepository? = null,
     // N-UI-006：自定义壁纸状态注入（应用内壁纸控制器；app 壳单点接线）。
     wallpaper: InAppWallpaperController? = null,
+    /** N-UI-008：深渊 HUD 独立主题控制器（独立 pref，不读写既有外观键；null = 不渲染该卡） */
+    hudTheme: HudThemeController? = null,
     /** N-UI-005：外观三级详情页入口（app 壳 push Screen.AppearanceDetail）。 */
     onOpenAppearanceDetail: ((String) -> Unit)? = null,
 ) {
@@ -1191,6 +1216,7 @@ fun SettingsSectionScreen(
                 onOpenAppearanceDetail = onOpenAppearanceDetail,
                 backgroundRepository = backgroundRepository,
                 wallpaper = wallpaper,
+                hudTheme = hudTheme,
             )
             SettingsSections.UPDATE -> UpdateSectionPage(
                 settings = settings,
@@ -1297,6 +1323,8 @@ private fun AppearanceSectionPage(
     backgroundRepository: BackgroundRepository? = null,
     // N-UI-006：自定义壁纸状态徽章（应用内壁纸控制器注入；null = 未接线）。
     wallpaper: InAppWallpaperController? = null,
+    // N-UI-008：深渊 HUD 独立主题控制器（旁路皮肤，不互斥不联动不重置）。
+    hudTheme: HudThemeController? = null,
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -1317,11 +1345,20 @@ private fun AppearanceSectionPage(
                     MonoThemeCard(settings)
                 }
             }
-            // ARC-014 §9：霓虹夜城赛博档开关（灰度入口，theme_cyberpunk_v1
-            // 控制可见性；与单色界面互斥 —— 后开者胜，裁决在仓储写入侧）
+            // ARC-014 §9（FEAT-046 M2 命名）：赛博朋克2077主题档开关（灰度
+            // 入口，theme_cyberpunk_v1 控制可见性；与单色界面互斥 —— 后开者
+            // 胜，裁决在仓储写入侧）
             if (THEME_CYBERPUNK_V1) {
                 Box(Modifier.fillMaxWidth().entranceStagger(1)) {
                     CyberpunkThemeCard(settings)
+                }
+            }
+            // N-UI-008 · 深渊 HUD 独立主题条目（M2 切片）：与单色 / 赛博档
+            // 并列且不互斥、不联动、不重置 —— 旁路皮肤，只读写自有
+            // abyss_hud_theme 存储；null = 宿主未接线不渲染（缺省零破坏）。
+            if (hudTheme != null) {
+                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
+                    HudThemeCard(hudTheme)
                 }
             }
             // N-WP-008 补丁（用户反馈）：系统壁纸桥独立一键启动卡 —— 与
@@ -1358,7 +1395,7 @@ private fun AppearanceSectionPage(
             }
         }
 
-        SnackbarHost(
+        HudSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -1562,7 +1599,7 @@ private fun IconsDetailPage(
             }
         }
 
-        SnackbarHost(
+        HudSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -1770,11 +1807,18 @@ private fun MonoThemeCard(settings: SettingsRepository) {
 }
 
 /**
- * 霓虹夜城开关（ARC-014 D-3 → M3 D-13）：赛博朋克风主题档 —— 开启后动态
- * 取色自动失效、底栏换近黑实底 + 2dp 强调色指示条；与单色界面互斥
+ * 赛博朋克2077开关（ARC-014 D-3 → M3 D-13 → FEAT-046 M2 命名）：赛博朋克
+ * 风主题档 —— 开启后动态取色自动失效、底栏换近黑实底；与单色界面互斥
  * （后开者胜，写入侧经 ThemeFlags 单点裁决）；关闭即回到现有主题。
- * M3：开启后展开「强调色」子档三选（义眼红 / 霓虹青 / 荧光黄，视频红青
- * 双态换装复刻）—— 切换即整树换色 + 一次性 glitch 换装转场。
+ * v0.12.32：用户面命名「赛博朋克2077」（参考图口径，设置卡唯一命名点）。
+ * v0.12.33（FEAT-046 合并批次）：霓虹夜城与夜之城 HUD 皮肤合并为唯一
+ * 主题（夜之城 HUD 结构语言），「强调色」子档三选（义眼红 / 霓虹青 /
+ * 荧光黄）升格为整档生效 —— 切换即整树换线族 + 一次性 glitch 换装转场。
+ * v0.12.37（FEAT-046 M4 无框色块批次）：用户指令「将三个强调色选项取消
+ * 掉，整合成一个，由点击触发切换，并增加过渡动画」—— 三选瓦片 UI 退役
+ * 改**单控件点击轮换**（义眼红 → 霓虹青 → 荧光黄循环，色样平滑换色，
+ * 整树换装过渡由 Theme 层 animateNightCityScheme 承接）；底栏编号 HUD
+ * dock 同批换无框色块（四角 L 角标 / 描边族退役）。
  */
 @Composable
 private fun CyberpunkThemeCard(settings: SettingsRepository) {
@@ -1789,14 +1833,17 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "霓虹夜城",
+                    // v0.12.32（FEAT-046 M2 命名裁决）：主题档用户面命名对齐参考
+                    // 图口径 —— 「赛博朋克2077」（设置卡唯一命名点；档内皮肤卡与
+                    // ARC-014 规格术语不变，代码零改名）。
+                    text = "赛博朋克2077",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     // N-UI-002 FR-003：标题显式取色（onSurface）
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "赛博霓虹三色主题 · 与单色界面互斥",
+                    text = "夜之城HUD · 点击切换强调色 · 与单色界面互斥",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1806,10 +1853,14 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
                 onCheckedChange = { settings.cyberpunkTheme = it },
             )
         }
-        // ── ARC-014 M3 D-13：强调色子档三选（仅档内展开）─────────────
-        // 视频「区域状态」换装复刻：义眼红（红态 · 默认）/ 霓虹青（青态）/
-        // 荧光黄（M2 存量）。色样 = 各档 primary（token 经 CyberpunkAccent.swatch
-        // 消费，业务页零硬编码）；选中态描边走 colorScheme.primary 同源。
+        // ── ARC-014 M3 D-13 → FEAT-046 M4（v0.12.37 · 单控点击轮换）─────
+        // 用户指令「将三个强调色选项取消掉，整合成一个，由点击触发切换，
+        // 并增加过渡动画」：三选瓦片 UI 退役 —— 单控件点击循环轮换三线族
+        //（义眼红 → 霓虹青 → 荧光黄，CyberpunkAccent.next 纯 Kotlin 单测
+        // 循环；色样 = 各档 primary，token 经 swatch 消费，业务页零硬编码）；
+        // 色样经 animateColorAsState（motionScheme spec，ARC-006 动效纪律）
+        // 平滑换色，整树换装过渡由 Theme 装配层 animateNightCityScheme 承接
+        //（420ms 线族 role 渐变 + glitch 换档转场叠加）。关闭态零差异不变。
         if (settings.cyberpunkTheme) {
             Spacer(Modifier.size(12.dp))
             Text(
@@ -1818,49 +1869,48 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.size(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CyberpunkAccent.entries.forEach { option ->
-                    val selected = option == accent
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .border(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant
-                                },
-                                shape = MaterialTheme.shapes.small,
-                            )
-                            .clickable(
-                                onClickLabel = "切换强调色到${option.label}",
-                                role = Role.Button,
-                            ) { settings.cyberpunkAccent = option }
-                            .padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(18.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
-                                .background(option.swatch),
-                        )
-                        Text(
-                            text = option.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = option.labelEn,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+            val next = accent.next()
+            val swatch by animateColorAsState(
+                targetValue = accent.swatch,
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(
+                        onClickLabel = "切换强调色到${next.label}",
+                        role = Role.Button,
+                    ) { settings.cyberpunkAccent = next }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(20.dp)
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(swatch),
+                )
+                Spacer(Modifier.size(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = accent.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = accent.labelEn,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
+                Text(
+                    text = "点击切换 ${next.label}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
         }
     }
@@ -2209,7 +2259,7 @@ private fun UpdateSectionPage(
             }
         }
 
-        SnackbarHost(
+        HudSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -2848,7 +2898,7 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
             Spacer(Modifier.size(6.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 AbyssEdgeTint.entries.forEachIndexed { index, tint ->
-                    SegmentedButton(
+                    HudSegmentedButton(
                         selected = settings.glassEdgeTint == tint,
                         onClick = { settings.glassEdgeTint = tint },
                         shape = SegmentedButtonDefaults.itemShape(index, AbyssEdgeTint.entries.size),
@@ -2930,6 +2980,28 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                 Switch(
                     checked = settings.glassDropletMagnify,
                     onCheckedChange = { settings.glassDropletMagnify = it },
+                )
+            }
+
+            // 液滴弹动效果开关：与「液滴放大图标」同域，随时互切、重启保持；
+            // 只换 AbyssLiquidMotion 的弹簧档，不重建 motion、不打断拖拽。
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "液态玻璃弹动",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "开启后吸附带回弹",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.glassLiquidBounce,
+                    onCheckedChange = { settings.glassLiquidBounce = it },
                 )
             }
 
@@ -3039,7 +3111,7 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
             Spacer(Modifier.size(8.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 AbyssIndicatorStyle.entries.forEachIndexed { index, style ->
-                    SegmentedButton(
+                    HudSegmentedButton(
                         selected = settings.navIndicatorStyle == style,
                         onClick = { settings.navIndicatorStyle = style },
                         shape = SegmentedButtonDefaults.itemShape(index, AbyssIndicatorStyle.entries.size),
@@ -3148,7 +3220,7 @@ private fun UpdateSectionCard(
         Spacer(Modifier.size(8.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             UpdateMode.entries.forEachIndexed { index, mode ->
-                SegmentedButton(
+                HudSegmentedButton(
                     selected = settings.updateMode == mode,
                     onClick = { onModeChange(mode) },
                     shape = SegmentedButtonDefaults.itemShape(index, UpdateMode.entries.size),

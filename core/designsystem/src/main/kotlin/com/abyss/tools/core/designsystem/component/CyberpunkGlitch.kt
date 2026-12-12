@@ -28,10 +28,12 @@ import kotlin.math.sin
  *
  * 对齐视频「红青双色 glitch 换装」语义，两类翻转双向触发：
  *  - `LocalCyberpunkTheme` 翻转（开启 / 关闭档位）；
- *  - **M3 D-13**：`LocalCyberpunkAccent` 翻转（义眼红 ↔ 霓虹青 ↔ 荧光黄
- *    子档切换）—— 视频里「点击区域状态 → 整屏 glitch → 落入另一色态」
- *    的换装转场即此；切片色带消费当前子档 primary / secondary（红态 =
- *    红青通道分离，青态 = 青品红，黄态 = 黄冷青 —— 子档跟随）。
+ *  - ARC-014 M3 D-13：`LocalCyberpunkAccent` 翻转（义眼红 ↔ 霓虹青 ↔
+ *    荧光黄子档切换）—— 视频里「点击区域状态 → 整屏 glitch → 落入
+ *    另一色态」的换装转场即此；切片色带消费当前子档 primary /
+ *    secondary（红态 = 红青通道分离，青态 = 青品红，黄态 = 黄冷青 ——
+ *    子档跟随）。FEAT-046 合并批次（v0.12.33）：皮肤档删除，子档即
+ *    整档强调色 —— glitch 触发面收敛为「档位翻转 + 强调色翻转」两类。
  * 一次性切片位移 + 通道分离：双色条带左右错位、白色撕裂线横扫、屏幕
  * 两缘通道分离边带闪烁；进度驱动包络（快起慢收），播完即整层消失，
  * 常驻成本为零。
@@ -57,7 +59,8 @@ fun CyberpunkGlitchHost(modifier: Modifier = Modifier) {
     val progress = remember { Animatable(1f) }
     var active by remember { mutableStateOf(false) }
     LaunchedEffect(cyber, accent) {
-        val flipped = cyber != previousCyber || (cyber && accent != previousAccent)
+        val flipped = cyber != previousCyber ||
+            (cyber && accent != previousAccent)
         if (flipped) {
             previousCyber = cyber
             previousAccent = accent
