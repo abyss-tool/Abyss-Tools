@@ -75,11 +75,7 @@ class GrantContractTest {
 
     @Test
     fun `坏 JSON 语法 - BAD_SCHEMA 而非崩溃`() {
-        try {
-            GrantContract.parse("{not-json", issuedAt)
-            fail("坏 JSON 必须被拒绝")
-        } catch (e: NexusGrantException) {
-            assertEquals(GrantErrorCode.BAD_SCHEMA, e.code)
-        }
+        val result = GrantContract.parse("{not-json", issuedAt)
+        assertEquals(GrantErrorCode.BAD_SCHEMA, (result.exceptionOrNull() as NexusGrantException).code)
     }
 }
