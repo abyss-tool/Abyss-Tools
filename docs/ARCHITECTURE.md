@@ -21,6 +21,7 @@
 ├───────────────────────────────────────────────────────────────┤
 │ :core:plugin（索引/安装器/插件补丁通道）  :core:update（补丁引擎）│
 │ :core:shell（Shizuku adb shell 网关 + 指令编排，伪装四件套共用）│
+│ :core:privilege（归墟契约：能力面/快照/grant，纯 JVM）          │
 │    └── :plugin-sdk:plugin-api（契约）      └── :core:common     │
 │                                                （SemVer/目录/渠道）│
 └───────────────────────────────────────────────────────────────┘
@@ -41,7 +42,12 @@
 - `core:plugin → core:update → core:common`；`core:plugin → plugin-sdk`
 - `core:shell`：Android 库（Shizuku AAR）但指令编排（ShizukuCommands）
   零 Android 依赖可单测；接口隔离（ShellGateway）对齐 ApkInstallGateway 模式
-- 纯 JVM 模块（common / update / plugin / plugin-sdk）：单测零 Android
+- `core:privilege`（N-NXS-002）：纯 JVM 归墟契约（能力面 / 快照 / grant /
+  BootEnv / HookScope / PrivilegeClient），零 `android.*`、零 AIDL；Android 侧
+  实现（`abyss_nexusd` starter / Binder / 审计 / 门面）在 `app/.../nexus`
+- `app → core:privilege`；`feature:shizukukit` 只消费 app 装配的 `NexusConsoleState`，
+  不反向依赖 app（N-NXS-001 §1）
+- 纯 JVM 模块（common / update / plugin / plugin-sdk / privilege）：单测零 Android
   依赖，CI 上 `./gradlew test` 即全量行为验证。
 
 ## 伪装四件套（v0.3 内置，v0.6 信号显示伪装落地；:feature:disguise + :core:shell）

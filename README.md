@@ -142,7 +142,7 @@
 
 ## 🧱 模块地图
 
-37 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
+38 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
 
 | 模块 | 职责 |
 | --- | :-- |
@@ -156,8 +156,9 @@
 | `:core:update` | 补丁更新引擎：`version.json` 客户端 + `abyss-patch-v1` 数据补丁（备份 / 回滚） |
 | `:core:plugin` | 插件框架：中心索引 / 安装器 / 插件补丁通道 / 会话授权 |
 | `:core:shell` | Shizuku 执行层：`adb shell` 网关 + 指令编排（可单测） |
+| `:core:privilege` | 归墟契约（N-NXS-002）：能力面 / 快照 / grant / BootEnv / HookScope / PrivilegeClient，纯 JVM 零 Android 依赖 |
 | `:plugin-sdk:plugin-api` | 插件契约（宿主 ↔ 插件共享 ABI，含 ABI 快照门禁） |
-| `:feature:appmgr` · `shizukukit` · `syspower` · `battery` · `guard` | 系统工具族：应用管理器 / Shizuku 工具箱 / 系统控制中心 / 电池与性能 / 深渊护盾 |
+| `:feature:appmgr` · `shizukukit` · `syspower` · `battery` · `guard` | 系统工具族：应用管理器 / Shizuku 工具箱（页头可进归墟引擎控制台）/ 系统控制中心 / 电池与性能 / 深渊护盾 |
 | `:feature:terminal` · `scriptlab` · `blueprint` | 终端与脚本族：内置终端（VT/ANSI 内核）/ 脚本实验室 / 任务蓝图 |
 | `:feature:sandbox` | 沙箱族：隔离空间（多用户双开） |
 | `:feature:disguise` · `privacyguard` | 伪装与隐私族：四件套 + 隐私守卫 |
@@ -219,7 +220,7 @@ flowchart TB
 
 | 仓库 | 说明 |
 | --- | --- |
-| [**Abyss-Tools-Preview**](https://github.com/abyss-tool/Abyss-Tools-Preview) | `:core:preview` 离线只读预览内核（markdown / json / csv / office / pdf / svg / apk 解析与渲染 + `PreviewScreen`）与 `tools/preview_gate.py`；与主仓同构工程独立演进，**尚未并入本仓模块地图**，故不计入上表 37 模块 |
+| [**Abyss-Tools-Preview**](https://github.com/abyss-tool/Abyss-Tools-Preview) | `:core:preview` 离线只读预览内核（markdown / json / csv / office / pdf / svg / apk 解析与渲染 + `PreviewScreen`）与 `tools/preview_gate.py`；与主仓同构工程独立演进，**尚未并入本仓模块地图**，故不计入上表 38 模块 |
 
 ### 归档仓（14，只读保留）
 
