@@ -69,6 +69,7 @@ import com.abyss.tools.core.designsystem.glass.LocalGlassEdgeTint
 import com.abyss.tools.core.designsystem.glass.LocalGlassIntensity
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensEnabled
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensScale
+import com.abyss.tools.core.designsystem.glass.LocalGlassLiquidBounce
 import com.abyss.tools.core.designsystem.glass.LocalGlassTintOpacity
 import com.abyss.tools.core.designsystem.glass.LocalPlaybackMode
 import com.abyss.tools.core.designsystem.glass.abyssBackdropSource
@@ -693,6 +694,9 @@ fun AbyssRoot(
         LocalGlassLensScale provides settings.glassLensScale,
         LocalGlassDropletMagnify provides settings.glassDropletMagnify,
         LocalGlassEdgeTint provides settings.glassEdgeTint,
+        // 液滴弹动效果：设置页「液态玻璃弹动」→ AbyssLiquidMotion 弹簧档
+        //（组合期同步，不进 remember key，拖拽中不重建 motion）。
+        LocalGlassLiquidBounce provides settings.glassLiquidBounce,
         // ARC-013 §5.2 生效链：外观背景聚合快照（DC-013 单一事实源 =
         // SettingsRepository）→ 渲染层；Mono 档在快照上强制灰度（ADR-013-C）。
         // N-BG-001 §3.3 互斥：动态背景生效时静态层强制关（双背景不叠加），
