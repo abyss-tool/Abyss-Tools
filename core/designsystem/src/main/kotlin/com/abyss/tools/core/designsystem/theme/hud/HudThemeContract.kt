@@ -6,10 +6,12 @@ import androidx.compose.runtime.compositionLocalOf
  * N-UI-008 · 「深渊 HUD」独立主题 —— 契约与旁路 CompositionLocal。
  *
  * v3 隔离版核心裁决（§0 决策摘要）：
- *  - **不覆盖**：[LocalHudTheme] 是新增的旁路 Local，与既有
- *    `LocalColorScheme` / `LocalAbyssGlassPalette` / `MaterialTheme` 的
- *    Typography / Shapes 并存；本包内**禁止**对任何既有 Local 做
- *    `provides` 覆盖或对全局单例赋值（AC-10 隔离核心）。
+ *  - **不回写**：[LocalHudTheme] 是新增的旁路 Local，与既有
+ *    `LocalAbyssGlassPalette` / `MaterialTheme` 的 Typography / Shapes 并存；
+ *    本包内**禁止**对任何既有 Local 做 `provides` 覆盖或对全局单例赋值
+ *    （AC-10 隔离核心）。M5.1 起 HUD 作用域内以 [hudColorScheme] 派生
+ *    一层**新的** `MaterialTheme` 色板（修复一级 / 二级 / 三级页面不适配），
+ *    派生实例不回写 AbyssTheme 原色板。
  *  - **不联动**：开关与动效档是独立设置项，与「图标 / 指示器 / 玻璃 /
  *    动态取色 / 既有主题档」互不读写、互不重置。
  *  - **旁路可选**：`enabled = false` 时 Local 提供 `null`，所有消费方

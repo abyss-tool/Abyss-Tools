@@ -96,6 +96,15 @@
 
 四装配点（`MainActivity` / `MpkgOpenActivity` / `ComposeTabFragment` / `PagingShellRoot`）的 `HudTheme` wrapper 接线本身是齐的——**问题不在装配链，在消费面与底色位**。
 
+### 2.3b M5.1 页面级适配修复（用户实测反馈）
+
+M5 九处锚点改造后，一级 / 二级 / 三级页面仍出现「底栏红黑、页面蓝黑」的断裂：页面里大量 `Surface` / `Scaffold` / `ListItem` 直接消费 `MaterialTheme.colorScheme`，未逐个接入 HUD 分支。M5.1 的修复：
+
+- `HudTheme` 在 HUD 作用域内以 `hudColorScheme()` 派生一层**新的** `MaterialTheme`，让全部 M3 组件自动获得红黑战术色；
+- 四装配点统一移到 `AbyssTheme` 内侧，读取 mono / cyber 档位；`enabled && !mono && !cyber` 才派生，mono / cyber 档优先不变；
+- 派生实例不回写 AbyssTheme 原色板、不写任何既有 pref；关闭态 `LocalHudTheme = null` 且不包 `MaterialTheme`，默认路径逐字不变；
+- `HudThemeIsolationTest` 同步改为「关闭态零漂移 + mono 档不接管 + HUD 作用域派生色板」三断言。
+
 ### 2.4 边界声明
 
 - 仅应用内；不改状态栏、不接 Shizuku 状态栏覆盖层、不碰「信号显示伪装」；

@@ -352,3 +352,10 @@ app/src/main/kotlin/com/abyss/tools/ui/paging/PagingShellRoot.kt :: m.hudBackdro
 app/src/main/kotlin/com/abyss/tools/ui/paging/ComposeTabFragment.kt :: HudOverlay() :: tab 宿主内容层 HUD 覆盖层（N-UI-008 M5）
 app/src/main/kotlin/com/abyss/tools/MpkgOpenActivity.kt :: m.hudBackdrop() :: mpkg 打开页识别态底色位 + HudOverlay（N-UI-008 M5）
 tools/hud_global_coverage_lint.py :: def check_consumer_anchors( :: 第 22 步门禁（N-UI-008 M5：九锚点 / 四装配点 / 隔离红线 / 零漂移 / 语义清空）
+
+# ── N-UI-008 M5.1 · 页面级适配修复（2026-12-12）──────────────────────
+# 用户实测：一级/二级/三级页面仍蓝黑；根因是页面大量 Surface/Scaffold/ListItem
+# 直接消费 MaterialTheme.colorScheme。修复：HudTheme 在 HUD 作用域内派生红黑
+# MaterialTheme 色板；四装配点移入 AbyssTheme 内侧读取 mono/cyber 档位。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudColorScheme.kt :: fun hudColorScheme( :: HUD 作用域红黑色板（N-UI-008 M5.1：全部 M3 组件自动适配）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTheme.kt :: val hudActive = enabled && !mono && !cyber :: HUD wrapper 档位裁决（N-UI-008 M5.1：mono/cyber 优先，HUD 仅默认档派生）

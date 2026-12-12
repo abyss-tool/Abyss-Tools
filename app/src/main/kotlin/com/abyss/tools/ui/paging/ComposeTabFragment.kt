@@ -47,18 +47,19 @@ class ComposeTabFragment : Fragment() {
         return ComposeView(requireContext()).apply {
             setContent {
                 // N-UI-008：深渊 HUD 旁路 wrapper 同构接线（tab 宿主独立
-                // composition 单点 —— 壳与 tab / 背景宿主同档，§5）。
-                HudTheme(
-                    enabled = ServiceRegistry.hudTheme.hudEnabled,
-                    motion = ServiceRegistry.hudTheme.hudMotion,
+                // composition 单点 —— 壳与 tab / 背景宿主同档，§5）。M5.1 起
+                // 放在 AbyssTheme 内侧，读取 mono / cyber 档位并派生红黑色板。
+                AbyssTheme(
+                    dynamicColor = ServiceRegistry.settings.dynamicColor,
+                    mono = ServiceRegistry.settings.monoTheme,
+                    // ARC-014 D-3：赛博档同构接线（tab 与全局背景 host 同档）。
+                    cyberpunk = ServiceRegistry.settings.cyberpunkTheme,
+                    // ARC-014 M3 D-13：强调色子档同构接线。
+                    cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
                 ) {
-                    AbyssTheme(
-                        dynamicColor = ServiceRegistry.settings.dynamicColor,
-                        mono = ServiceRegistry.settings.monoTheme,
-                        // ARC-014 D-3：赛博档同构接线（tab 与全局背景 host 同档）。
-                        cyberpunk = ServiceRegistry.settings.cyberpunkTheme,
-                        // ARC-014 M3 D-13：强调色子档同构接线。
-                        cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
+                    HudTheme(
+                        enabled = ServiceRegistry.hudTheme.hudEnabled,
+                        motion = ServiceRegistry.hudTheme.hudMotion,
                     ) {
                         if (tabIndex !in 0..3) {
                             // 非法索引 fail-closed：空内容 + 诊断（FR-003，不猜不闪退）
@@ -68,7 +69,7 @@ class ComposeTabFragment : Fragment() {
                                 message = "ComposeTabFragment 收到非法 tabIndex=$tabIndex（fail-closed 渲染空页）",
                             )
                             Box(Modifier.fillMaxSize())
-                            return@AbyssTheme
+                            return@HudTheme
                         }
                         Box(
                             modifier = Modifier

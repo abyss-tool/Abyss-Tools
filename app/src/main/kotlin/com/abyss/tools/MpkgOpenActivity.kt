@@ -86,18 +86,19 @@ class MpkgOpenActivity : ComponentActivity() {
             val registry = ServiceRegistry
             val ready = registry.ready
             // N-UI-008：深渊 HUD 旁路 wrapper 同构接线（竞态期诚实回落关闭，
-            // 与赛博档同款 ready 门控 —— §5 状态机）。
-            HudTheme(
-                enabled = ready && registry.hudTheme.hudEnabled,
-                motion = registry.hudTheme.hudMotion,
+            // 与赛博档同款 ready 门控 —— §5 状态机）。M5.1 起放在 AbyssTheme
+            // 内侧，读取 mono / cyber 档位并派生红黑色板。
+            AbyssTheme(
+                dynamicColor = if (ready) registry.settings.dynamicColor else false,
+                mono = if (ready) registry.settings.monoTheme else false,
+                // ARC-014 D-3：赛博档同构接线（与主壳同源，竞态期诚实回落）。
+                cyberpunk = if (ready) registry.settings.cyberpunkTheme else false,
+                // ARC-014 M3 D-13：强调色子档同源接线（竞态期回 EYE_RED 缺省）。
+                cyberpunkAccent = if (ready) registry.settings.cyberpunkAccent else CyberpunkAccent.EYE_RED,
             ) {
-                AbyssTheme(
-                    dynamicColor = if (ready) registry.settings.dynamicColor else false,
-                    mono = if (ready) registry.settings.monoTheme else false,
-                    // ARC-014 D-3：赛博档同构接线（与主壳同源，竞态期诚实回落）。
-                    cyberpunk = if (ready) registry.settings.cyberpunkTheme else false,
-                    // ARC-014 M3 D-13：强调色子档同源接线（竞态期回 EYE_RED 缺省）。
-                    cyberpunkAccent = if (ready) registry.settings.cyberpunkAccent else CyberpunkAccent.EYE_RED,
+                HudTheme(
+                    enabled = ready && registry.hudTheme.hudEnabled,
+                    motion = registry.hudTheme.hudMotion,
                 ) {
                     // N-UI-008 M5：mpkg 打开页同档装配 —— GateSurface 外包 Box
                     // 挂 HudOverlay（§5.1 锚点 9）；ready 竞态期 HUD 关闭时
