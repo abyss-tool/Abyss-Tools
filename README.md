@@ -8,7 +8,10 @@
 
 液态玻璃 M3 · 大内置化（只剩三个引擎级插件）· 隐私与管控四面板 · 组件银河四桌面组件 · 补丁热更新 · Android 15 / 16 适配
 
-<sub>*A system-level geek toolbox for Android — liquid glass M3 · mass built-in-ization · patch-based hot updates.*</sub>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/typing.svg" />
+  <img src="docs/assets/typing-light.svg" width="780" alt="liquid glass M3 · patch-based hot updates · contract first" />
+</picture>
 
 <br/>
 
@@ -23,6 +26,11 @@
 ![Compose](https://img.shields.io/badge/Compose%20BOM-2026.12.00-4285F4?logo=jetpackcompose&logoColor=white)
 ![Gradle](https://img.shields.io/badge/Gradle-9.3.1-02303A?logo=gradle&logoColor=white)
 ![JDK](https://img.shields.io/badge/JDK-17-orange?logo=openjdk&logoColor=white)
+
+[![Last commit](https://img.shields.io/github/last-commit/abyss-tool/Abyss-Tools?label=last%20commit&color=4FD8EB)](https://github.com/abyss-tool/Abyss-Tools/commits/main)
+[![Commits](https://img.shields.io/github/commit-activity/m/abyss-tool/Abyss-Tools?label=commits%2Fmonth&color=4FD8EB)](https://github.com/abyss-tool/Abyss-Tools/graphs/commit-activity)
+[![Code size](https://img.shields.io/github/languages/code-size/abyss-tool/Abyss-Tools?label=code&color=4FD8EB)](https://github.com/abyss-tool/Abyss-Tools)
+[![Contributors](https://img.shields.io/github/contributors/abyss-tool/Abyss-Tools?label=contributors&color=4FD8EB)](https://github.com/abyss-tool/Abyss-Tools/graphs/contributors)
 
 <sub>
 
@@ -263,6 +271,8 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 
 环境要求（**版本钉死，整组联动，勿单独升降**）：JDK 17 + Android SDK（compileSdk 37）+ Gradle 9.3.1 wrapper（自动拉取）+ Python 3.10+（仅 stdlib）。签名材料可选（`ABYSS_KEYSTORE_FILE` 等环境变量或 `local.properties`）—— 缺失时 release 自动降级为未签名产物，编译门禁照常。
 
+<img src="docs/assets/stack.svg" height="52" alt="技术栈：Kotlin · Java · Android Studio · Gradle · GitHub Actions · Git · GitHub · JetBrains" />
+
 **CI 门禁清单**（[.github/workflows/ci.yml](.github/workflows/ci.yml)）：
 
 | 任务 | 内容 |
@@ -360,5 +370,6 @@ tag v* ──→ release.yml ──→ assembleRelease（secrets 注入签名材
 ---
 
 <div align="center">
+<img src="docs/assets/footer-wave.svg" width="100%" alt="" />
 <sub>🕳 <b>Abyss Tools</b> · 深渊工具 —— 主壳轻，能力重；契约先于功能，门禁先于合并。</sub>
 </div>
