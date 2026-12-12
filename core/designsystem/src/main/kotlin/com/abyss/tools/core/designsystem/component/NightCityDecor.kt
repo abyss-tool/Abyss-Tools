@@ -174,8 +174,9 @@ private fun NightCityRadarDisc() {
     val ring = MaterialTheme.colorScheme.outline
     val needle = MaterialTheme.colorScheme.primary
     val focus = MaterialTheme.colorScheme.secondary
-    val stroke = NightCityDecor.RadarRingStroke.toPx()
     Canvas(modifier = Modifier.size(NightCityDecor.RadarDiscSize)) {
+        // toPx 是 DrawScope 扩展 —— 须在 Canvas 绘制域内求值（px 密度相关）
+        val stroke = NightCityDecor.RadarRingStroke.toPx()
         val r = min(size.width, size.height) / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
         drawCircle(ring, radius = r, center = center, style = Stroke(stroke))
