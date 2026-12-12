@@ -53,6 +53,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class HudM3SnapshotTest {
 
+    /** 组合锚点击记录（onClick 全部真实接线 —— 零死点击，pr-guard R1 红线）。 */
+    private var anchorClicks = 0
+
     @get:Rule
     val compose = createComposeRule()
 
@@ -137,7 +140,7 @@ class HudM3SnapshotTest {
                         HudBadge(content = { M3Text("HUD徽标锚") })
                         HudInputChip(
                             selected = false,
-                            onClick = {},
+                            onClick = { anchorClicks++ },
                             label = { M3Text("HUD芯片锚") },
                         )
                         SingleChoiceRowAnchor()
@@ -201,7 +204,7 @@ class HudM3SnapshotTest {
         SingleChoiceSegmentedButtonRow {
             HudSegmentedButton(
                 selected = false,
-                onClick = {},
+                onClick = { anchorClicks++ },
                 shape = SegmentedButtonDefaults.itemShape(0, 1),
                 label = { M3Text("HUD分段锚") },
             )
