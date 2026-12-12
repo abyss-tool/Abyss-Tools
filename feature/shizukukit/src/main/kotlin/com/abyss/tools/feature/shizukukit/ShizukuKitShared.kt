@@ -28,6 +28,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,9 +68,9 @@ import kotlinx.coroutines.launch
  * 视觉全部来自 AbyssTheme 与 ChipTone，无硬编码色值（ARC-006 FR-002）。
  */
 
-/** 页头（返回 + 标题 + 一行能力说明）。 */
+/** 页头（返回 + 标题 + 一行能力说明；可选「归墟引擎」二级页入口）。 */
 @Composable
-internal fun KitHeader(onBack: () -> Unit) {
+internal fun KitHeader(onBack: () -> Unit, onOpenNexus: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -98,6 +99,14 @@ internal fun KitHeader(onBack: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+        if (onOpenNexus != null) {
+            TextButton(onClick = onOpenNexus) {
+                Text(
+                    text = "归墟引擎",
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
     }
 }

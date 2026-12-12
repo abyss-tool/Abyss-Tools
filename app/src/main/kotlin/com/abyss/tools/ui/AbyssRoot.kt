@@ -131,6 +131,7 @@ import com.abyss.tools.feature.settings.AppearanceDetailPages
 import com.abyss.tools.feature.settings.AppearanceDetailScreen
 import com.abyss.tools.feature.settings.MpkgScanScreen
 import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
+import com.abyss.tools.nexus.rememberNexusConsoleState
 import com.abyss.tools.feature.syspower.DeviceAdminScreen
 import com.abyss.tools.feature.syspower.ScenarioScreen
 import com.abyss.tools.feature.syspower.SysControlScreen
@@ -1178,13 +1179,19 @@ fun AbyssRoot(
                                     onOpenApp = { backStack.push(Screen.AppManagerDetail(it)) },
                                 )
 
-                                ToolCatalog.ID_SHIZUKU_KIT -> ShizukuKitScreen(
-                                    gateway = registry.shellGateway,
-                                    shizukuStatus = shizukuStatus,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                )
+                                ToolCatalog.ID_SHIZUKU_KIT -> {
+                                    val nexusConsole = rememberNexusConsoleState(shizukuStatus)
+                                    ShizukuKitScreen(
+                                        gateway = registry.shellGateway,
+                                        shizukuStatus = shizukuStatus,
+                                        onRequestShizukuPermission = onRequestShizukuPermission,
+                                        onOpenShizuku = onOpenShizuku,
+                                        onBack = { backStack.pop() },
+                                        nexus = nexusConsole,
+                                        onRefreshNexus = { registry.refreshNexus() },
+                                        onStartNexus = { registry.startNexus() },
+                                    )
+                                }
 
                                 ToolCatalog.ID_QR_CRAFT -> QrCraftScreen(
                                     onBack = { backStack.pop() },

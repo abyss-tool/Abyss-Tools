@@ -72,6 +72,9 @@ fun ShizukuKitScreen(
     onRequestShizukuPermission: () -> Unit,
     onOpenShizuku: () -> Unit,
     onBack: () -> Unit,
+    nexus: NexusConsoleState? = null,
+    onRefreshNexus: () -> Unit = {},
+    onStartNexus: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -161,11 +164,24 @@ fun ShizukuKitScreen(
         }
     }
 
+    // ── N-NXS：归墟引擎二级页（不新增第五个 tab；入口在页头）──────
+    var showNexus by rememberSaveable { mutableStateOf(false) }
+    if (showNexus && nexus != null) {
+        NexusConsoleScreen(
+            state = nexus,
+            onBack = { showNexus = false },
+            onRefresh = onRefreshNexus,
+            onStartRoot = onStartNexus,
+            onOpenShizuku = onOpenShizuku,
+        )
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
     ) {
-        KitHeader(onBack = onBack)
+        KitHeader(onBack = onBack, onOpenNexus = nexus?.let { { showNexus = true } })
 
         KitConsoleStrip(
             shizukuStatus = shizukuStatus,

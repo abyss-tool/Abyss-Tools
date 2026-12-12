@@ -50,6 +50,7 @@ import com.abyss.tools.nexus.NexusHookScheduler
 import com.abyss.tools.nexus.NexusPrivilegeClient
 import com.abyss.tools.nexus.NexusRuntimeMonitor
 import com.abyss.tools.nexus.NexusShellAdapter
+import com.abyss.tools.nexus.NexusStarter
 import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.HttpTransport
 import com.abyss.tools.core.update.MirrorRouter
@@ -192,6 +193,14 @@ object ServiceRegistry {
     /** 控制台 / onResume 触发归墟 Binder 重探（N-NXS-003）。 */
     fun refreshNexus() {
         nexusRuntime.refresh()
+    }
+
+    /** Root 激活归墟；返回人话结果（UI 直接展示），并触发一次重探。 */
+    fun startNexus(): String {
+        val apkPath = appContextRef?.packageCodePath ?: return "无法获取 APK 路径"
+        val attempt = NexusStarter.start(apkPath)
+        nexusRuntime.refresh()
+        return attempt.note
     }
 
     /**
