@@ -19,7 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
-import com.abyss.tools.core.designsystem.component.AbyssSpacing
+import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 
 /**
  * N-UI-008 §4 M2 全量 · 全局状态视图 HUD 面（加载 / 空 / 错误）。
