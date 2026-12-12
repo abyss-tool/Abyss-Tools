@@ -42,6 +42,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.abyss.tools.core.shell.UndoCenter
+import com.abyss.tools.core.privilege.CallerIdentity
+import com.abyss.tools.core.privilege.PrivilegeClient
+import com.abyss.tools.nexus.NexusAuditBridge
+import com.abyss.tools.nexus.NexusCallerResolver
+import com.abyss.tools.nexus.NexusHookScheduler
+import com.abyss.tools.nexus.NexusPrivilegeClient
+import com.abyss.tools.nexus.NexusRuntimeMonitor
+import com.abyss.tools.nexus.NexusShellAdapter
 import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.HttpTransport
 import com.abyss.tools.core.update.MirrorRouter
@@ -122,6 +130,26 @@ object ServiceRegistry {
      */
     lateinit var privilegeRepository: PrivilegeRepository
 
+    // ── N-NXS：归墟引擎（第 7 Provider / 唯一取权入口 / 常驻 Binder 监控）─────
+
+    /** 归墟运行态监控（Binder 发现 / 死亡回调 / 相位扇出）。 */
+    lateinit var nexusRuntime: NexusRuntimeMonitor
+
+    /** 全 App 唯一取权入口（N-NXS-002 §4.2 / V-007）。 */
+    lateinit var privilegeClient: PrivilegeClient
+
+    /** uid → 包名 + 签名证书摘要反查（ADR-020 D-3）。 */
+    lateinit var nexusCallerResolver: NexusCallerResolver
+
+    /** 沙箱限定 Hook 调度（N-NXS-004）。 */
+    lateinit var nexusHookScheduler: NexusHookScheduler
+
+    /**
+     * 归墟兼容门面（实现 ShellGateway，内部经 PrivilegeClient 取权）。
+     * 灰度期保留 [shellGateway] 直连；取权失败 fail-closed，不绕过门面。
+     */
+    lateinit var nexusShellGateway: com.abyss.tools.core.shell.ShellGateway
+
     /**
      * N-DO-001（v0.10.19）：设备管理器面板的 DPM 网关 —— 官方
      * DevicePolicyManager 通道（与 Shizuku 无关），receiver 组件名由
@@ -152,12 +180,18 @@ object ServiceRegistry {
             linuxRuntime.refresh()
             shizuposedStatus.value = withContext(Dispatchers.IO) { shizuposedProbe.probe() }
         }
+        nexusRuntime.refresh()
     }
 
     /** 主壳进程退出：注销全部 grant 并断开与 Linux 插件的绑定。 */
     fun shutdownRuntime() {
         linuxRuntime.shutdown()
         runtimeScope.cancel()
+    }
+
+    /** 控制台 / onResume 触发归墟 Binder 重探（N-NXS-003）。 */
+    fun refreshNexus() {
+        nexusRuntime.refresh()
     }
 
     /**
@@ -265,6 +299,27 @@ object ServiceRegistry {
             }
         undoCenter = UndoCenter(sessionLog)
         SessionLogHub.log = sessionLog
+
+        // ── N-NXS 归墟引擎装配（M1）：监控 + 唯一取权入口 + 审计 + 门面 ──
+        // 宿主自身身份用发布者指纹常量（与 PublisherSignatures 同源，零反查开销）；
+        // 客户端身份由 NexusCallerResolver 在跨进程场景反查。
+        nexusCallerResolver = NexusCallerResolver(appContext)
+        nexusRuntime = NexusRuntimeMonitor(runtimeScope)
+        val nexusAudit = NexusAuditBridge(sessionLog)
+        privilegeClient = NexusPrivilegeClient(monitor = nexusRuntime, audit = nexusAudit)
+        nexusHookScheduler = NexusHookScheduler(audit = nexusAudit)
+        nexusShellGateway = NexusShellAdapter(
+            delegate = shellGateway,
+            client = privilegeClient,
+            caller = CallerIdentity(
+                uid = android.os.Process.myUid(),
+                packageName = appContext.packageName,
+                // 发布者指纹常量是冒号分隔大写十六进制；CallerIdentity 契约要求
+                // 64 位小写十六进制（与 NexusCallerResolver 同口径），此处归一。
+                certDigest = PublisherSignatures.PINNED_SHA256.replace(":", "").lowercase(),
+            ),
+        )
+        nexusRuntime.refresh()
 
         // ── N-VIZ-001 本地遥测（M3）──────────────────────────────────────
         // 仅挂采样器与诊断出口（零作业：WorkManager 周期任务只有用户在

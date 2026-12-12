@@ -1,0 +1,31 @@
+package com.abyss.tools.nexus
+
+import android.os.IBinder
+
+/**
+ * ServiceManager 发布/发现（归墟唯一反射点，ADR-020 D-5）。
+ *
+ * 为什么允许反射：`android.os.ServiceManager` 是 hidden API，但它属于
+ * greylist（targetSdk 28 下允许），且 daemon 进程由 adb/root 以 shell 身份
+ * 运行，不受应用 hidden API 策略限制。本仓其它位置仍禁止用反射替代契约
+ * （`dcl_guard` 红线）—— 这里只做「把 Binder 挂到系统服务表」这一件事。
+ *
+ * 失败语义：反射异常 / addService 返回 false 一律如实返回 false，不猜成功。
+ */
+object NexusServiceManager {
+    const val SERVICE_NAME = "abyss_nexus"
+
+    fun addService(binder: IBinder): Boolean = runCatching {
+        val clazz = Class.forName("android.os.ServiceManager")
+        val method = clazz.getMethod("addService", String::class.java, IBinder::class.java)
+        (method.invoke(null, SERVICE_NAME, binder) as? Boolean) ?: true
+    }.getOrDefault(false)
+
+    fun getService(): IBinder? = runCatching {
+        val clazz = Class.forName("android.os.ServiceManager")
+        val method = clazz.getMethod("getService", String::class.java)
+        method.invoke(null, SERVICE_NAME) as? IBinder
+    }.getOrNull()
+
+    fun isPresent(): Boolean = getService() != null
+}
