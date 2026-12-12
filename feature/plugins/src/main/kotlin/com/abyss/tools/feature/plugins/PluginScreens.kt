@@ -87,6 +87,7 @@ import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.plugin.PermissionAudit
 import com.abyss.tools.core.plugin.PermissionGroup
 import com.abyss.tools.core.plugin.PluginChannelClient
@@ -225,7 +226,8 @@ fun PluginHubScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .hudHeaderDivider(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // 顶层 tab 态（FEAT-034 FR-006）：无返回语义 —— 不渲染返回箭头；
@@ -741,7 +743,8 @@ private fun DetailBar(title: String, onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {

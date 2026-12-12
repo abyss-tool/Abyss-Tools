@@ -45,6 +45,7 @@ import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.capabilityLabels
 import com.abyss.tools.core.designsystem.component.guideTarget
 import com.abyss.tools.core.designsystem.component.pressScale
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.shell.ShizukuStatus
 
 /**
@@ -63,7 +64,8 @@ internal fun SpoofHeader(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {

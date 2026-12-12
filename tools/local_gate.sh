@@ -269,15 +269,17 @@ run_python_gates() {
   echo "── [18/20] 进度条 stop indicator 防回潮门禁（N-UPD-005 progress_indicator_lint.py）"
   python3 tools/progress_indicator_lint.py
 
-  # ── [19] 夜之城 HUD 皮肤门禁（FEAT-046 · v0.12.29）──────────────
-  #   「相似度 ≥75%」的静态可验收部分：[S1] 冻结色板逐 hex / [S2] WCAG
-  #   对比度红线（信息层 ≥4.5:1、图形 ≥3:1）/ [S3] 皮肤解析 fail-closed /
-  #   [S4] 关闭态零漂移守卫（默认 VIDEO_NEON + 皮肤分发仅嵌套在 cyberpunk
-  #   分支内 + 四装配点接线）/ [S5] SkinGuard：NightCity 引用越出表现层
+  # ── [19] 夜之城 HUD 主题门禁（FEAT-046 · v0.12.33 合并批次）────────
+  #   「相似度 ≥75%」的静态可验收部分：[S1] 冻结色板逐 hex（骨架 12 +
+  #   青/黄线族 16 token）/ [S2] WCAG 对比度红线（信息层 ≥4.5:1、图形
+  #   ≥3:1）/ [S3] 强调色解析 fail-closed / [S3b] 皮肤档回潮守卫
+  #   （CyberpunkSkin 在 main 源集零出现，合并裁决回归红线）/ [S4] 关闭
+  #   态零漂移守卫（默认 EYE_RED + 夜之城分发仅嵌套在 cyberpunk 分支内 +
+  #   四装配点 accent 接线）/ [S5] SkinGuard：NightCity 引用越出表现层
   #   （core 引擎模块 / vendor / plugin-sdk / 豁免面外 feature 页）即红。
-  #   与 core:designsystem CyberpunkSkinTest 单测互为双保险；带 --self-test
+  #   与 core:designsystem NightCityAccentTest 单测互为双保险；带 --self-test
   #   自入 [7/20] 自测基线；golden 截图 D1-D7 通道随 M5 验收批次接入。
-  echo "── [19/20] 夜之城 HUD 皮肤门禁（FEAT-046 check_nightcity_similarity.py）"
+  echo "── [19/20] 夜之城 HUD 主题门禁（FEAT-046 check_nightcity_similarity.py）"
   python3 tools/check_nightcity_similarity.py
 
   # ── [20] 伪装策略路由元数据门禁（N-DSG-001）──────────────────────

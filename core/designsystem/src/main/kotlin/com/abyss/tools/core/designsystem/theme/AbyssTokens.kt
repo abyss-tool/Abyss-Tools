@@ -1,5 +1,6 @@
 package com.abyss.tools.core.designsystem.theme
 
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -209,6 +210,147 @@ object NightCityDecor {
 
     /** HudHexButton 六边形外接圆半径（边长 28dp 口径的内切控件尺寸）。 */
     val HexRadius: Dp = 28.dp
+
+    // ── v0.12.32（FEAT-046 M2 · 全局骨架增量 token）──────────────────
+
+    /** HUD 切角面板共享形状工厂：Glass.kt HUD 卡面分支与 HudPanel 同源单点。 */
+    fun panelShape(): CutCornerShape = CutCornerShape(topStart = PanelNotch, bottomEnd = PanelNotch)
+
+    /** 仪表条行高（微码行下的青/红双仪表条装饰，参考图顶条双进度条语汇）。 */
+    val GaugeStripHeight: Dp = 3.dp
+
+    /** 青色细仪表条宽（参考图「青色细进度条」，确定性定宽零随机）。 */
+    val GaugeCyanWidth: Dp = 72.dp
+
+    /** 红色粗仪表条宽（参考图「红色粗电量条」，确定性定宽零随机）。 */
+    val GaugeRedWidth: Dp = 140.dp
+
+    /** 仪表条透明度（AccentCyan / Line 消费，装饰层档位）。 */
+    const val GaugeAlpha: Float = 0.7f
+
+    /** 刻度行竖线高（参考图「红色竖线刻度条码」装饰）。 */
+    val GaugeTickHeight: Dp = 5.dp
+
+    /** 刻度竖线宽。 */
+    val GaugeTickWidth: Dp = 1.dp
+
+    /** 刻度竖线间距。 */
+    val GaugeTickSpacing: Dp = 3.dp
+
+    /** 刻度行透明度（LineDim 消费）。 */
+    const val GaugeTickAlpha: Float = 0.55f
+
+    /** 仪表条组与微码行的纵向间距。 */
+    val GaugeRowSpacing: Dp = 2.dp
+
+    /** 侧缘竖排微码文案（参考图左缘旋转 90° 装饰文字，纯装饰零语义不承载信息）。 */
+    const val SideMicrocode: String = "//NCITY.CH-07 //EST-08 //FLATLINE-2077"
+
+    /** 侧缘竖排微码透明度（TextGhost 消费，装饰层「可见但不抢信息」档）。 */
+    const val SideMicrocodeAlpha: Float = 0.8f
+
+    // ── v0.12.33（FEAT-046 合并批次 · UI 重构增量 token）──────────────
+    // 用户指令「按参考图改 UI 与布局」：底栏换编号 HUD 舱位 dock、卡面加
+    // 四角 L 角标、顶条加胶片条行 —— 全部只进赛博档（关闭态零漂移）。
+
+    /** 卡面 HUD 四角 L 角标臂长（参考图「HUD brackets [ ]」语汇，纯装饰）。 */
+    val PanelBracketArm: Dp = 10.dp
+
+    /** 卡面 HUD 四角 L 角标描边粗细。 */
+    val PanelBracketStroke: Dp = 1.5.dp
+
+    /** 底栏 HUD 舱位 dock 整体高度（编号行 + 切角舱位 + 标签行）。 */
+    val DockHeight: Dp = 88.dp
+
+    /** 底栏 HUD 舱位切角尺寸（topStart + bottomEnd 斜切，panelShape 同族）。 */
+    val DockSlotNotch: Dp = 6.dp
+
+    /** 底栏 HUD 舱位分隔竖线粗细（1dp LineDim 结构线，装饰层）。 */
+    val DockDividerStroke: Dp = 1.dp
+
+    /** 底栏 HUD 舱位高度（切角方框本体，图标 + 反白选中态容器）。 */
+    val DockSlotHeight: Dp = 44.dp
+
+    /** 底栏 HUD 舱位形状工厂：topStart + bottomEnd 斜切（与 panelShape 同族单点）。 */
+    fun dockSlotShape(): CutCornerShape = CutCornerShape(topStart = DockSlotNotch, bottomEnd = DockSlotNotch)
+
+    /** 胶片条装饰方块边长（顶条 / dock 顶部 chrome 行，参考图 film-strip 语汇）。 */
+    val FilmSquareSize: Dp = 3.dp
+
+    /** 胶片条方块间距。 */
+    val FilmSquareSpacing: Dp = 4.dp
+
+    /** 胶片条亮方块透明度（primary 消费，装饰层「可见但不抢信息」档）。 */
+    const val FilmBrightAlpha: Float = 0.45f
+
+    /** 胶片条暗方块透明度（outline 消费，明暗交替制造节律）。 */
+    const val FilmDimAlpha: Float = 0.18f
+
+    /** 胶片条默认方块数（确定性常量，无运行期随机 —— 截图可复现）。 */
+    const val FilmSquareCount: Int = 16
+
+    // ── v0.12.35（FEAT-046 M3 · 全页适配批次）────────────────────────
+    // 用户指令「二级 / 三级界面等全部更改；整体更模块化（底栏不紧贴边界、
+    // 悬浮在下方）；背景从上到下从红到黑 + 大量粗线条混合其中」：
+    // 红黑渐变底 / 粗线族 / dock 悬浮模块 / 面板粗描边 / 页头粗分隔线
+    // 六组增量 token —— 全部只进赛博档（关闭态零漂移不变）。
+
+    /** 背景渐变顶部辉光透明度（primary 消费 —— 义眼红态即「顶部红」）。 */
+    const val BackdropGlowTopAlpha: Float = 0.32f
+
+    /** 背景渐变中段辉光透明度（渐变行程 ~31% 高度处）。 */
+    const val BackdropGlowMidAlpha: Float = 0.10f
+
+    /** 背景渐变终止高度占比（此高度以下回落近黑本底 = 「到底黑」）。 */
+    const val BackdropGlowEndFraction: Float = 0.55f
+
+    /** 背景粗横线粗细（参考图 3~6px 粗线语汇的 dp 口径）。 */
+    val BackdropLineStroke: Dp = 4.dp
+
+    /** 背景次级横线粗细（双线 motif 的伴行细线）。 */
+    val BackdropLineSubStroke: Dp = 2.dp
+
+    /** 背景侧缘竖粗线 / 斜切粗线粗细。 */
+    val BackdropEdgeStroke: Dp = 3.dp
+
+    /** 背景粗横线透明度（primary 消费，装饰层「可见但不抢信息」档）。 */
+    const val BackdropLineAlpha: Float = 0.50f
+
+    /** 背景次级线透明度（outline 消费）。 */
+    const val BackdropLineDimAlpha: Float = 0.80f
+
+    /** 面板粗描边（Glass / HudPanel HUD 卡面 2dp 粗线族，粗线条语汇）。 */
+    val PanelHeavyStroke: Dp = 2.dp
+
+    /** dock 悬浮模块左右内缩（不紧贴边界 —— 模块浮岛语汇）。 */
+    val DockFloatHorizontal: Dp = 14.dp
+
+    /** dock 悬浮模块底部内缩（安全区之上的悬浮高度）。 */
+    val DockFloatBottom: Dp = 10.dp
+
+    /** dock 悬浮模块外框切角尺寸。 */
+    val DockModuleNotch: Dp = 10.dp
+
+    /** dock 悬浮模块形状工厂：外框 topStart + bottomEnd 斜切（panelShape 同族）。 */
+    fun dockModuleShape(): CutCornerShape = CutCornerShape(
+        topStart = DockModuleNotch,
+        bottomEnd = DockModuleNotch,
+    )
+
+    /** dock 顶部 chrome 分隔粗线（胶片条行之下的结构线，粗线族）。 */
+    val DockChromeDivider: Dp = 2.dp
+
+    /** 页头粗分隔线粗细（二级 / 三级界面页头模块收口，primary 装饰档）。 */
+    val HeaderDividerStroke: Dp = 2.dp
+
+    /** 页头粗分隔线透明度。 */
+    const val HeaderDividerAlpha: Float = 0.55f
+
+    /** 信息行左侧竖条宽（参考图「每行左侧彩色竖条」语汇，outline 装饰档）。 */
+    val InfoRowTickWidth: Dp = 2.dp
+
+    /** 信息行左侧竖条高。 */
+    val InfoRowTickHeight: Dp = 14.dp
 }
 
 /**

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButton
@@ -26,8 +25,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.abyss.tools.core.designsystem.theme.CyberpunkSkin
-import com.abyss.tools.core.designsystem.theme.LocalCyberpunkSkin
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.NightCityDecor
 import kotlin.math.cos
@@ -35,24 +32,24 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * FEAT-046 §8 · 夜之城 HUD 皮肤词汇组件（v0.12.29 M1）。
+ * FEAT-046 §8 · 夜之城 HUD 词汇组件（v0.12.29 M1；v0.12.33 合并批次
+ * 整档生效 + 四角 L 角标 chrome）。
  *
- * 「档内分支 + 内容恒组合」裁决：HUD 铬框（切角 / 1dp 暗红描边 / 编号
- * 徽标 / DANGER 标签）**仅在赛博档 + NCITY_HUD 皮肤态**渲染；其余三态
- * （默认 / Mono / 赛博 VIDEO_NEON）回落为与既有卡片一致的普通面板 ——
- * 内容 lambda 恒组合，皮肤档外零内容丢失、零状态丢失（关闭态零差异
- * T01 / T03 的结构性保证）。业务页 M3 批次起把 HudPanel 作为 GlassSurface
- * 的皮肤档内替身消费；本层与 M2/M3 消费面解耦交付。
+ * 「档内分支 + 内容恒组合」裁决：HUD 铬框（切角 / 1dp 暗红描边 /
+ * **四角 L 角标** / 编号徽标 / DANGER 标签）仅在赛博档渲染；其余两态
+ * （默认 / Mono）回落为与既有卡片一致的普通面板 —— 内容 lambda 恒
+ * 组合，档外零内容丢失、零状态丢失（关闭态零差异 T01 / T03 的结构性
+ * 保证）。业务页把 HudPanel 作为 GlassSurface 的档内替身消费。
  *
  * 工程红线：
- *  - 色彩一律消费 `colorScheme` 语义 role（NCITY_HUD 态下由
- *    [com.abyss.tools.core.designsystem.theme.nightCityColorScheme] 供给
- *    冻结红黑色板），本层零 hex（ARC-006 FR-002 纪律）；
- *  - 编号徽标 / DANGER 标签为**纯装饰**（无语义、无点击），文案恒短于
- *    UI 文案预算红线（UI-001）；
- *  - 形状消费 [CutCornerShape]（左上 + 右下斜切，FEAT-046 §2.5「仿游戏
- *    UI 切角」）；大字号退化白名单（fontScale ≥1.3 退化为 2dp 圆角）由
- *    M2 批次的 SkinScope 提供，本层不自行读 fontScale。
+ *  - 色彩一律消费 `colorScheme` 语义 role（赛博档下由
+ *    nightCityColorScheme(accent) 供给三强调色族），本层零 hex（ARC-006
+ *    FR-002 纪律）；
+ *  - 编号徽标 / DANGER 标签 / 四角 L 角标为**纯装饰**（无语义、无点击），
+ *    文案恒短于 UI 文案预算红线（UI-001）；
+ *  - 形状消费 [NightCityDecor.panelShape]（左上 + 右下斜切）；大字号
+ *    退化白名单（fontScale ≥1.3 退化为 2dp 圆角）由 M2 批次的 SkinScope
+ *    提供，本层不自行读 fontScale。
  */
 @Composable
 fun HudPanel(
@@ -61,10 +58,13 @@ fun HudPanel(
     danger: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val hud = LocalCyberpunkTheme.current && LocalCyberpunkSkin.current == CyberpunkSkin.NCITY_HUD
+    val hud = LocalCyberpunkTheme.current
     val shape = if (hud) nightCityPanelShape() else MaterialTheme.shapes.large
     Column(
         modifier = modifier
+            // v0.12.33：HUD 四角 L 角标（drawWithContent 压在整卡之上，
+            // 含切角卡面处骑边观感 —— 参考图 HUD brackets 语汇；纯装饰）。
+            .then(if (hud) Modifier.nightCityPanelBrackets() else Modifier)
             .clip(shape)
             .background(
                 if (hud) {
@@ -77,7 +77,9 @@ fun HudPanel(
             .then(
                 if (hud) {
                     Modifier.border(
-                        width = NightCityDecor.PanelStrokeWidth,
+                        // FEAT-046 M3（v0.12.35 · 全页适配）：面板描边 1dp → 2dp
+                        // 粗线族（用户指令「大量粗线条」，卡面模块粗描边语汇）。
+                        width = NightCityDecor.PanelHeavyStroke,
                         color = MaterialTheme.colorScheme.outline,
                         shape = shape,
                     )
@@ -119,7 +121,7 @@ fun HudButton(
     enabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val hud = LocalCyberpunkTheme.current && LocalCyberpunkSkin.current == CyberpunkSkin.NCITY_HUD
+    val hud = LocalCyberpunkTheme.current
     if (!hud) {
         Button(onClick = onClick, modifier = modifier, enabled = enabled, content = content)
         return
@@ -153,7 +155,7 @@ fun HudHexButton(
     enabled: Boolean = true,
     icon: @Composable () -> Unit,
 ) {
-    val hud = LocalCyberpunkTheme.current && LocalCyberpunkSkin.current == CyberpunkSkin.NCITY_HUD
+    val hud = LocalCyberpunkTheme.current
     if (!hud) {
         IconButton(onClick = onClick, modifier = modifier, enabled = enabled, content = icon)
         return
@@ -176,11 +178,8 @@ fun HudHexButton(
     }
 }
 
-/** HudPanel 切角形状：0dp 圆角 + 左上 / 右下 8dp 斜切（FEAT-046 §2.5）。 */
-private fun nightCityPanelShape() = CutCornerShape(
-    topStart = NightCityDecor.PanelNotch,
-    bottomEnd = NightCityDecor.PanelNotch,
-)
+/** HudPanel 切角形状：共享工厂（v0.12.32 起 Glass.kt HUD 卡面分支同源消费）。 */
+private fun nightCityPanelShape() = NightCityDecor.panelShape()
 
 /**
  * 正六边形（尖顶朝上，外接圆 = 控件内切圆）：确定性几何 —— 无运行期
