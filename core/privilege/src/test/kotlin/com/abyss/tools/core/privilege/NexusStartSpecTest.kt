@@ -21,7 +21,7 @@ class NexusStartSpecTest {
         assertTrue(shell.startsWith("env -u CLASSPATH "))
         assertTrue(shell.contains("-Djava.class.path=/data/app/abyss/base.apk"))
         assertTrue(shell.contains("--nice-name=abyss_nexusd"))
-        assertTrue(shell.endsWith("com.abyss.tools.nexus.NexusMain"))
+        assertTrue(shell.endsWith("'com.abyss.tools.nexus.NexusMain'"))
         assertFalse("不得清空 BOOTCLASSPATH", shell.contains("BOOTCLASSPATH="))
         assertFalse("不得用 -Xbootclasspath 覆盖", shell.contains("-Xbootclasspath"))
         assertEquals(
