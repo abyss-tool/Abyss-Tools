@@ -29,9 +29,21 @@ object RangeProbe {
         val declaresAcceptRanges: Boolean,
     )
 
-    /** 探测一个源（IO 异常 / 4xx-5xx 原样抛出，由调用方分类）。 */
-    fun probe(transport: HttpRangeTransport, url: String): ProbeResult {
-        transport.get(url, 0L, PROBE_END, ifRange = null).use { resp ->
+    /**
+     * 探测一个源（IO 异常 / 4xx-5xx 原样抛出，由调用方分类）。
+     * N-DL-002 U12：guard 非空且传输支持时，探测的重定向链同样逐跳校验。
+     */
+    fun probe(
+        transport: HttpRangeTransport,
+        url: String,
+        guard: ((String) -> Unit)? = null,
+    ): ProbeResult {
+        val opened = if (guard != null && transport is GuardedHttpRangeTransport) {
+            transport.get(url, 0L, PROBE_END, null, guard)
+        } else {
+            transport.get(url, 0L, PROBE_END, ifRange = null)
+        }
+        opened.use { resp ->
             val etag = resp.etag()
             val lastModified = resp.lastModified()
             val declares = resp.acceptRanges()
