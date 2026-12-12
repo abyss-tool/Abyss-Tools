@@ -117,6 +117,7 @@ import com.abyss.tools.core.appearance.legacyScrimMigrates
 import androidx.compose.ui.semantics.Role
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.update.ChangelogManifest
 import com.abyss.tools.core.update.InstallExpectation
 import com.abyss.tools.core.update.InstallExpectationViolation
@@ -310,6 +311,22 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString(KEY_GLASS_EDGE_TINT, value.storageValue).apply()
         }
 
+    private var _glassLiquidBounce by mutableStateOf(
+        prefs.getBoolean(KEY_GLASS_LIQUID_BOUNCE, false)
+    )
+
+    /**
+     * 液滴弹动效果开关：true = 切换 tab / 松手吸附恢复弹性回弹，
+     * false = N-UI-003 R05 现状平稳吸附；只换弹簧参数，不重建
+     * AbyssLiquidMotion（拖动中切换即时生效、不打断手势）。
+     */
+    var glassLiquidBounce: Boolean
+        get() = _glassLiquidBounce
+        set(value) {
+            _glassLiquidBounce = value
+            prefs.edit().putBoolean(KEY_GLASS_LIQUID_BOUNCE, value).apply()
+        }
+
     /**
      * 恢复「玻璃与液滴」面板全部精调项默认值（不含滑动指示器样式 ——
      * 独立域；同面板的玻璃采样清晰度与应用内壁纸浅色蒙层一并纳入 ——
@@ -324,6 +341,7 @@ class SettingsRepository(context: Context) {
         glassBlurScale = 1f
         glassLensScale = 1f
         glassDropletMagnify = true
+        glassLiquidBounce = false
         glassEdgeTint = com.abyss.tools.core.common.AbyssEdgeTint.DEFAULT
         glassSnapshotScale = GlassSampleSpec.DEFAULT_SNAPSHOT_SCALE
         inAppScrimLight = InAppWallpaperScrimPolicy.LIGHT_DEFAULT
@@ -933,6 +951,8 @@ class SettingsRepository(context: Context) {
         const val KEY_GLASS_LENS_SCALE = "glass_lens_scale"
         const val KEY_GLASS_DROPLET_MAGNIFY = "glass_droplet_magnify"
         const val KEY_GLASS_EDGE_TINT = "glass_edge_tint"
+        /** 液滴弹动效果开关（设置页「液态玻璃弹动」；缺省 false = 现状平稳吸附）。 */
+        const val KEY_GLASS_LIQUID_BOUNCE = "glass_liquid_bounce"
         const val KEY_CHECK_ON_LAUNCH = "check_updates_on_launch"
         const val KEY_LAST_CHECK = "last_check_summary"
         const val KEY_LAST_CHECK_AT = "last_check_at"
@@ -951,6 +971,7 @@ class SettingsRepository(context: Context) {
 
         /** ARC-014 M3 D-13：强调色子档持久化键（eye_red / neon_cyan / flux_yellow）。 */
         const val KEY_CYBERPUNK_ACCENT = "theme_cyberpunk_accent"
+
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_NAV_INDICATOR_STYLE = "nav_indicator_style"
         const val KEY_LAUNCHER_ICON = "launcher_icon"
@@ -1123,7 +1144,8 @@ internal fun SettingsDetailHeader(title: String, onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
@@ -1317,8 +1339,9 @@ private fun AppearanceSectionPage(
                     MonoThemeCard(settings)
                 }
             }
-            // ARC-014 §9：霓虹夜城赛博档开关（灰度入口，theme_cyberpunk_v1
-            // 控制可见性；与单色界面互斥 —— 后开者胜，裁决在仓储写入侧）
+            // ARC-014 §9（FEAT-046 M2 命名）：赛博朋克2077主题档开关（灰度
+            // 入口，theme_cyberpunk_v1 控制可见性；与单色界面互斥 —— 后开者
+            // 胜，裁决在仓储写入侧）
             if (THEME_CYBERPUNK_V1) {
                 Box(Modifier.fillMaxWidth().entranceStagger(1)) {
                     CyberpunkThemeCard(settings)
@@ -1770,11 +1793,14 @@ private fun MonoThemeCard(settings: SettingsRepository) {
 }
 
 /**
- * 霓虹夜城开关（ARC-014 D-3 → M3 D-13）：赛博朋克风主题档 —— 开启后动态
- * 取色自动失效、底栏换近黑实底 + 2dp 强调色指示条；与单色界面互斥
+ * 赛博朋克2077开关（ARC-014 D-3 → M3 D-13 → FEAT-046 M2 命名）：赛博朋克
+ * 风主题档 —— 开启后动态取色自动失效、底栏换近黑实底；与单色界面互斥
  * （后开者胜，写入侧经 ThemeFlags 单点裁决）；关闭即回到现有主题。
- * M3：开启后展开「强调色」子档三选（义眼红 / 霓虹青 / 荧光黄，视频红青
- * 双态换装复刻）—— 切换即整树换色 + 一次性 glitch 换装转场。
+ * v0.12.32：用户面命名「赛博朋克2077」（参考图口径，设置卡唯一命名点）。
+ * v0.12.33（FEAT-046 合并批次）：霓虹夜城与夜之城 HUD 皮肤合并为唯一
+ * 主题（夜之城 HUD 结构语言），「强调色」子档三选（义眼红 / 霓虹青 /
+ * 荧光黄）升格为整档生效 —— 切换即整树换线族 + 一次性 glitch 换装转场；
+ * 底栏同步换编号 HUD 舱位 dock（01/02/03 切角方框 + 反白选中态）。
  */
 @Composable
 private fun CyberpunkThemeCard(settings: SettingsRepository) {
@@ -1789,14 +1815,17 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "霓虹夜城",
+                    // v0.12.32（FEAT-046 M2 命名裁决）：主题档用户面命名对齐参考
+                    // 图口径 —— 「赛博朋克2077」（设置卡唯一命名点；档内皮肤卡与
+                    // ARC-014 规格术语不变，代码零改名）。
+                    text = "赛博朋克2077",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     // N-UI-002 FR-003：标题显式取色（onSurface）
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "赛博霓虹三色主题 · 与单色界面互斥",
+                    text = "夜之城HUD · 强调色三选 · 与单色界面互斥",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1810,6 +1839,9 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
         // 视频「区域状态」换装复刻：义眼红（红态 · 默认）/ 霓虹青（青态）/
         // 荧光黄（M2 存量）。色样 = 各档 primary（token 经 CyberpunkAccent.swatch
         // 消费，业务页零硬编码）；选中态描边走 colorScheme.primary 同源。
+        // FEAT-046 合并批次（v0.12.33）：皮肤档删除 —— 强调色三选升格为整档
+        // 生效（夜之城 HUD 骨架冻结共享，线族随强调色换装），档内常驻；
+        // 关闭态零差异不变。
         if (settings.cyberpunkTheme) {
             Spacer(Modifier.size(12.dp))
             Text(
@@ -2930,6 +2962,28 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                 Switch(
                     checked = settings.glassDropletMagnify,
                     onCheckedChange = { settings.glassDropletMagnify = it },
+                )
+            }
+
+            // 液滴弹动效果开关：与「液滴放大图标」同域，随时互切、重启保持；
+            // 只换 AbyssLiquidMotion 的弹簧档，不重建 motion、不打断拖拽。
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "液态玻璃弹动",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "开启后吸附带回弹",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.glassLiquidBounce,
+                    onCheckedChange = { settings.glassLiquidBounce = it },
                 )
             }
 

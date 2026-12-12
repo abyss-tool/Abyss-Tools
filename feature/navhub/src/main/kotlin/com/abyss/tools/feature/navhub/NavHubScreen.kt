@@ -53,6 +53,7 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.ToolModesCard
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.component.tone
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 
 /**
  * 功能页 —— 全部工具的分类目录（主界面的第二 tab）。
@@ -389,7 +390,8 @@ internal fun DetailHeader(title: String, onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         androidx.compose.material3.IconButton(onClick = onBack) {

@@ -1,6 +1,7 @@
 package com.abyss.tools.core.designsystem.glass
 
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -38,8 +39,10 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.abyss.tools.core.common.AbyssEdgeTint
+import com.abyss.tools.core.designsystem.component.nightCityPanelBrackets
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.theme.NightCityDecor
 /**
  * ═══════════════════════════════════════════════════════════════════
  *  液态玻璃系统（Kyant0/AndroidLiquidGlass vendored 底座）
@@ -120,6 +123,17 @@ val LocalGlassDropletMagnify = compositionLocalOf { true }
 
 /** 边缘光色温档位（v0.11.22）：冷白 / 暖金 / 极光。 */
 val LocalGlassEdgeTint = compositionLocalOf { AbyssEdgeTint.COLD }
+
+/**
+ * 液滴弹动效果开关（设置页「液态玻璃弹动」）：false = 现状平稳吸附
+ *（spring 阻尼 0.9 / stiffness 420，N-UI-003 R05 手感）；true = 恢复
+ * 弹性回弹（阻尼 0.62 / stiffness 380，切换与松手吸附带回弹）。
+ *
+ * 只改弹簧参数，不进 [rememberAbyssLiquidMotion] 的 remember key ——
+ * 开关切换不得重建 motion、不得清空拖动状态（FEAT-033 已登记教训）。
+ * 默认 false = 存量用户零回归，设置页可随时互切、重启保持。
+ */
+val LocalGlassLiquidBounce = compositionLocalOf { false }
 
 /**
  * 玻璃嵌套深度（v0.7.4）：玻璃件组合树内的层级，根为 0。
@@ -220,6 +234,31 @@ fun AbyssGlassSurface(
 
     // ── M3 卡面档
     if (!hasLiveSource) {
+        // ── FEAT-046 合并批次 · 夜之城 HUD 卡面（v0.12.33）：整档换装钥匙 ──
+        // 赛博档：近黑实底（colorScheme.surface）+ 1dp 暗红描边（outline =
+        // LineDim，装饰层禁承载信息）+ 左上/右下 8dp 斜切 + **四角 L 角标**
+        //（v0.12.33 UI 重构增量，参考图 HUD brackets 语汇）+ 底栏/顶条胶片条
+        // 同源 chrome。归口层换装 = 全部业务卡面零改动获得参考图「切角面板 +
+        // 暗红结构线 + 四角角标」语汇；其余两态（默认 / Mono）逐字保留原 M3
+        // 卡面（关闭态零差异的结构性保证不变，第 19 步门禁 S4 锚点同源）。
+        if (cyberpunk) {
+            Surface(
+                modifier = modifier.then(Modifier.nightCityPanelBrackets()),
+                shape = NightCityDecor.panelShape(),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    // FEAT-046 M3（v0.12.35 · 全页适配）：卡面描边 1dp → 2dp
+                    // 粗线族（用户指令「大量粗线条混合其中」，粗描边语汇）。
+                    NightCityDecor.PanelHeavyStroke,
+                    MaterialTheme.colorScheme.outline,
+                ),
+            ) {
+                CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
+                    content()
+                }
+            }
+            return
+        }
         Surface(
             modifier = modifier,
             shape = shape,

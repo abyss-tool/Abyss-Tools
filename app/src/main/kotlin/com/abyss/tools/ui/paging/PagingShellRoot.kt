@@ -32,12 +32,14 @@ import com.abyss.tools.core.common.background.WallpaperSourceInputs
 import com.abyss.tools.core.common.background.WallpaperSourceKind
 import com.abyss.tools.core.common.background.WallpaperSourceResolver
 import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
+import com.abyss.tools.core.designsystem.component.nightCityBackdrop
 import com.abyss.tools.core.designsystem.glass.AdaptiveGlass
 import com.abyss.tools.core.designsystem.glass.GlassBackgroundProfile
 import com.abyss.tools.core.designsystem.glass.GlassProfile
 import com.abyss.tools.core.designsystem.glass.resolveGlassProfile
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
 import com.abyss.tools.core.appearance.AppearanceBackdrop
 import com.abyss.tools.core.appearance.FrostSpec
@@ -455,6 +457,11 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
                     if (transparencyLive) {
                         // 黑纱 scrim 取 M3 scrim role（旧壳同款 + token 门禁）。
                         m.background(MaterialTheme.colorScheme.scrim.copy(alpha = t0Scrim))
+                    } else if (LocalCyberpunkTheme.current) {
+                        // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档底色位换装
+                        // nightCityBackdrop（红黑渐变 + 粗线族，与主壳 AbyssRoot
+                        // 同源同观感）；非赛博档逐字保留旧壳底色。
+                        m.nightCityBackdrop()
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }

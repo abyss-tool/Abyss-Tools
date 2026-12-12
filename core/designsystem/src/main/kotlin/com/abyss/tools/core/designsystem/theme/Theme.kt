@@ -307,12 +307,13 @@ val LocalMonoTheme = compositionLocalOf { false }
 val LocalCyberpunkTheme = compositionLocalOf { false }
 
 /**
- * ARC-014 M3 · D-13：赛博强调色子档的 CompositionLocal —— 义眼红 /
- * 霓虹青 / 荧光黄三选（视频「红青双态换装」复刻）。动态注入：设置页
- * 切换子档时整树即时换色；[CyberpunkGlitchHost] 据此在子档翻转时播放
- * 换态 glitch 转场（视频红→青切换同款）。仅赛博档内生效（档外恒
- * EYE_RED 缺省，无消费面）。色彩消费仍一律走 colorScheme 语义 role
- * —— 子档只换 role 映射，组件层零分支。
+ * FEAT-046 合并批次（v0.12.33）：赛博档内皮肤档删除 —— 霓虹夜城与
+ * 夜之城 HUD 合并为唯一皮肤（夜之城 HUD 结构语言），强调色子档
+ * （义眼红 / 霓虹青 / 荧光黄）从「仅霓虹夜城生效」升格为「整档生效」：
+ * 结构骨架（近黑底 / 面板阶梯 / 暖白正文）冻结共享，线族随强调色换装
+ * （[nightCityColorScheme] 分发）。[CyberpunkGlitchHost] 据此在强调色
+ * 翻转时播放换态 glitch 转场。仅赛博档内生效（档外无消费面）；色彩
+ * 消费仍一律走 colorScheme 语义 role —— 换装只换 role 映射，组件层零分支。
  */
 val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
 
@@ -339,6 +340,12 @@ val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
  *   `cyberpunk = true` 时生效；未知 / 损坏持久化值经
  *   [CyberpunkAccent.parse] fail-closed 回落义眼红档。
  *
+ * FEAT-046 合并批次（v0.12.33）：皮肤档参数整体删除 —— 霓虹夜城与
+ * 夜之城 HUD 合并为唯一夜之城 HUD 皮肤，强调色子档升格为整档生效
+ * （义眼红 / 霓虹青 / 荧光黄三选换线族，骨架冻结共享）。存量的
+ * `theme_cyberpunk_skin` 持久化键不再被读取（迁移语义：不猜旧值，
+ * 回落即当前强调色），不发热补丁（资源随 APK 全量发布）。
+ *
  * U1（M3 Expressive 改版 §4.4/§4.5）：动效从自写 tween/spring 收敛到
  * `MaterialTheme.motionScheme`（material3 1.5.0 稳定 API）—— 业务组件经
  * `MaterialTheme.motionScheme.fastSpatialSpec()` 等六个 spec 消费，物理
@@ -363,7 +370,10 @@ fun AbyssTheme(
     val effectiveDynamic = dynamicColor && !mono && !cyberpunk
     val colorScheme = when {
         mono -> AbyssMonoColors
-        cyberpunk -> cyberpunkColorSchemeOf(cyberpunkAccent)
+        // FEAT-046 合并批次：赛博档整档走夜之城 HUD 色板，强调色三选
+        // 换线族（义眼红 / 霓虹青 / 荧光黄 —— 骨架冻结共享），分发仅嵌套在
+        // cyberpunk 分支内（关闭态零漂移不变）。
+        cyberpunk -> nightCityColorScheme(cyberpunkAccent)
         effectiveDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -390,6 +400,7 @@ fun AbyssTheme(
         LocalCyberpunkTheme provides cyberpunk,
         // ARC-014 M3 D-13：子档注入（档外恒 EYE_RED 缺省，无消费面）；
         // 动态注入 → 切换子档即整树换色 + glitch 宿主可感知翻转。
+        // FEAT-046 合并批次：合并后子档即整档强调色（皮肤档已删）。
         LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
         LocalAbyssGlassPalette provides glassPalette,
         // N-UI-002 FR-002：语义间距 / 尺寸 token 注入（static —— 纯常量，
