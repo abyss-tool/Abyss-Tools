@@ -41,6 +41,7 @@ object DiagnosticsLog {
         CRASH("崩溃防护"),
         VIRUS_SCAN("深渊守护"),
         PLUGIN_SESSION("插件会话"),
+        NEXUS("归墟引擎"),
         GENERAL("通用"),
     }
 
