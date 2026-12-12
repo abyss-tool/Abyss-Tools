@@ -24,14 +24,44 @@ interface HttpRangeTransport {
     ): HttpRangeResponse
 }
 
+/**
+ * N-DL-002 U12：可选的任务级通道守卫扩展（[HttpRangeTransport] 零改动）。
+ *
+ * 开源下载中心只对「来自签名索引」的任务启用严格 URL 白名单（宿主注入
+ * core:update/FetchHostPolicy 等价校验，含重定向每一跳）；通用直链任务
+ * 不传 guard，保持「任意 http(s) 链接」的既有能力。守卫按任务隔离，
+ * 避免单例传输上的全局开关串扰。
+ */
+interface GuardedHttpRangeTransport : HttpRangeTransport {
+    fun get(
+        url: String,
+        rangeStart: Long?,
+        rangeEndInclusive: Long?,
+        ifRange: String?,
+        guard: ((String) -> Unit)?,
+    ): HttpRangeResponse
+}
+
 /** 一次 Range GET 的响应（headers 键已统一小写）。 */
 class HttpRangeResponse(
     val statusCode: Int,
     val headers: Map<String, List<String>>,
     val body: InputStream?,
+    /**
+     * N-DL-002 U11：传输层可观测元数据（可选，旧实现不传即 null / -1，
+     * HttpRangeTransport 接口零改动）。供后续把 TTFB / 协议喂进源健康度。
+     */
+    val protocol: String? = null,
+    val ttfbMs: Long = -1L,
+    /** close() 时额外触发（OkHttp 传 call.cancel()，保证在途读立即断连）。 */
+    private val onClose: (() -> Unit)? = null,
 ) : AutoCloseable {
     override fun close() {
-        body?.close()
+        try {
+            body?.close()
+        } finally {
+            onClose?.invoke()
+        }
     }
 
     fun header(name: String): String? = headers[name.lowercase()]?.firstOrNull { it.isNotBlank() }
