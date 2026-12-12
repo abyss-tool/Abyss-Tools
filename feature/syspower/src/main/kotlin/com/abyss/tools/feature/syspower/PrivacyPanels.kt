@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.StatusChip
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -573,19 +574,34 @@ internal fun DeviceIdlePanel(
     }
 
     SectionCard {
-        Text(
-            text = "Doze 白名单（deviceidle whitelist）",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            // N-UI-002 FR-003：标题显式取色（onSurface）
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.size(4.dp))
-        Text(
-            text = "Doze 深睡期保留网络 / 同步豁免（系统内置条目由系统维护，移除会被拒绝）",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Doze 白名单（deviceidle whitelist）",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Doze 深睡期保留网络 / 同步豁免（系统内置条目由系统维护，移除会被拒绝）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            LabeledStatusChip(
+                text = when {
+                    loadFailed -> "读取失败"
+                    entries == null -> "读取中"
+                    else -> "${entries.orEmpty().size} 条"
+                },
+                tone = when {
+                    loadFailed -> ChipTone.ERROR
+                    entries == null -> ChipTone.NEUTRAL
+                    else -> ChipTone.INFO
+                },
+            )
+        }
         Spacer(Modifier.size(10.dp))
         OutlinedTextField(
             value = newPkg,
