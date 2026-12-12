@@ -360,7 +360,7 @@ tag v* ──→ release.yml ──→ assembleRelease（secrets 注入签名材
   <img src="docs/assets/snake-light.svg" width="100%" alt="维护者贡献热力贪吃蛇" />
 </picture>
 
-> 两张图由 `.github/workflows/readme-metrics.yml` 与 `readme-snake.yml` 定时生成并提交，提交信息带 `[skip ci]`，不会拖动构建门禁；原始 SVG 在 `docs/assets/`，可 diff、可审计。
+> 两张图由 `.github/workflows/readme-metrics.yml` 与 `.github/workflows/readme-snake.yml` 定时生成并提交，提交信息带 `[skip ci]`，不会拖动构建门禁；原始 SVG 在 `docs/assets/`，可 diff、可审计。
 
 ## 🤝 参与贡献
 
