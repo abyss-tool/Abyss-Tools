@@ -50,7 +50,7 @@
 
 | 承载形态 | 判据 | 现状 |
 | --- | --- | --- |
-| **主壳内置**（`ToolStatus.BUILT_IN`） | 能力可被主壳直接实现，无需自带引擎 | **25 个功能页**：终端 / 脚本 / 沙箱 / 媒体 / 流量 / 备份 / 伪装四件套 / 隐私与管控 / 组件银河…… |
+| **主壳内置**（`ToolStatus.BUILT_IN`） | 能力可被主壳直接实现，无需自带引擎 | **28 个功能页**：终端 / 脚本 / 沙箱 / 媒体 / 流量 / 备份 / 伪装四件套 / 隐私与管控 / 组件银河 / 性能与健康…… |
 | **引擎级插件**（`ToolStatus.PLUGIN`） | 自带完整引擎（构建底座 / 特征库 / 虚拟化），独立 CI + 独立补丁通道 | **3 个**：应用构建器 / 深渊守护（病毒拦截）/ Linux 运行环境 |
 | **框架轻壳** | 玻璃底栏四 tab、返回栈、手动 DI、补丁引擎、插件框架 | 常驻，永不承载业务重逻辑 |
 
@@ -69,7 +69,7 @@
 
 ## ✨ 能力全景
 
-28 个工具 · 10 个分类（`ToolCatalog` 是导航页唯一数据底座）：
+31 个工具 · 10 个分类（`ToolCatalog` 是导航页唯一数据底座）：
 
 | 分类 | 工具 | 职责 | 形态 |
 | --- | --- | --- | :--: |
@@ -77,6 +77,8 @@
 | | 系统控制中心 | 显示 / 电源 / 授权总管 / 隐私与管控（v0.11 五页签） | 内置 |
 | | Shizuku 工具箱 | `appops` · `settings` · `dumpsys` 指令面板 | 内置 |
 | | 电池与性能 | 耗电排行 / 后台收编 / 内存信息 | 内置 |
+| | 场景性能引擎 | 场景化性能档：差异预览 + 逐字段读回断言（N-SCN-001） | 内置 |
+| | 设备健康时间线 | 本地遥测：WorkManager 采样默认关 · 零网络（N-VIZ-001） | 内置 |
 | | 设备管理器 | 官方 DPM 通道，零 Shizuku 依赖 | 内置 |
 | | 深渊护盾 | 锁机自救 / 病毒应急处置 / 音量键快捷触发 / 自保护 | 内置 |
 | | Provider 探测 | Shizuku 变体与信号阈值页 | 内置 |
@@ -96,8 +98,9 @@
 | **自动化** | 自动化编排 | 任务蓝图 JSON 调度入口 | 内置 |
 | **桌面美化** | 组件工坊 | 组件银河四成员（黑洞时钟 / 引力电池 / 星轨日历 / 深渊引力仪） | 内置 |
 | | 灵动岛与悬浮球 | WindowManager 悬浮件 + 真实电量 | 内置 |
-| | 动态壁纸 | WallpaperService 液态玻璃光斑引擎 | 内置 |
+| | 应用内壁纸 | 相册选图 / 选视频 → 应用内直通，画质 / 色彩 / 缩放可自定义（N-WP-002~007） | 内置 |
 | **网络守护** | 流量审计 | `dumpsys netstats` 应用维度画像 | 内置 |
+| | 多线程下载器 | Range 分块 / 双文件持久化 / 三级校验 / 完成断言（N-DL-001） | 内置 |
 | **数据与备份** | 备份迁移 | APK 库 + zip 导出 + 防护恢复 | 内置 |
 | **开发与构建** | 应用构建器 🏗 | 手机端 APK 构建：三路径编排 / 产物签名与安装闭环 | **插件** |
 | | Linux 运行环境 🐧 | PRoot 用户态 + QEMU 完整系统双执行域，`linux-runtime-v1` | **插件** |
@@ -131,7 +134,7 @@
 
 ## 🧱 模块地图
 
-34 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
+37 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
 
 | 模块 | 职责 |
 | --- | :-- |
@@ -140,6 +143,8 @@
 | `:core:designsystem` | M3 深渊色板 + 液态玻璃组件系统（GlassSurface / 玻璃底栏 / 通用组件） |
 | `:core:common` | 纯 Kotlin：SemVer / 工具目录 / 渠道常量 / UiState / 崩溃防护 / 背景契约与策略（DC-014 · 双平面裁决数学） |
 | `:core:appearance` | 外观背景层（ARC-013：静态图自定义背景 + 静态预模糊，纯 JVM 内核 + Android 薄实现） |
+| `:core:wallpaper-bridge` | 系统壁纸桥 `wallpaper-bridge-v1`（N-WP-008：T0 `FLAG_SHOW_WALLPAPER` 透传 + T1 语义色，M1 位图镜像） |
+| `:core:linux-runtime` | Linux 运行时能力中介：Linux 插件契约 AIDL 主壳副本 / `ILinuxRuntimeBroker` / 会话签发与续期（见 [docs/LINUX_RUNTIME_HOST.md](docs/LINUX_RUNTIME_HOST.md)） |
 | `:core:update` | 补丁更新引擎：`version.json` 客户端 + `abyss-patch-v1` 数据补丁（备份 / 回滚） |
 | `:core:plugin` | 插件框架：中心索引 / 安装器 / 插件补丁通道 / 会话授权 |
 | `:core:shell` | Shizuku 执行层：`adb shell` 网关 + 指令编排（可单测） |
@@ -149,9 +154,9 @@
 | `:feature:sandbox` | 沙箱族：隔离空间（多用户双开） |
 | `:feature:disguise` · `privacyguard` | 伪装与隐私族：四件套 + 隐私守卫 |
 | `:feature:media` · `qrcraft` | 媒体族：媒体实验室 / 二维码工坊 |
-| `:feature:widgets` · `island` · `wallpaper` | 桌面族：组件工坊 / 灵动岛 / 动态壁纸 |
+| `:feature:widgets` · `island` · `wallpaper` | 桌面族：组件工坊 / 灵动岛 / 应用内壁纸 |
 | `:feature:background` · `interactive` | 动态背景族（N-BG-001~005 / 011）：双平面动态背景（播放 / 采样解耦 / 系统壁纸桥）+ `.mpkg` 解包与轻量互动 + PKGM/PKGV 容器与 TEX 图片/视频媒体导入 |
-| `:feature:netaudit` · `backup` | 网络与数据族：流量审计 / 备份迁移 |
+| `:feature:netaudit` · `downloader` · `backup` | 网络与数据族：流量审计 / 多线程下载器（N-DL-001）/ 备份迁移 |
 | `:feature:dashboard` · `navhub` · `plugins` · `onboarding` · `settings` | 框架族：仪表盘 / 分类导航 / 插件中心 / 新手引导 / 设置 |
 
 详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
@@ -206,7 +211,7 @@ flowchart TB
 
 | 仓库 | 说明 |
 | --- | --- |
-| [**Abyss-Tools-Preview**](https://github.com/abyss-tool/Abyss-Tools-Preview) | `:core:preview` 离线只读预览内核（markdown / json / csv / office / pdf / svg / apk 解析与渲染 + `PreviewScreen`）与 `tools/preview_gate.py`；与主仓同构工程独立演进，**尚未并入本仓模块地图**，故不计入上表 34 模块 |
+| [**Abyss-Tools-Preview**](https://github.com/abyss-tool/Abyss-Tools-Preview) | `:core:preview` 离线只读预览内核（markdown / json / csv / office / pdf / svg / apk 解析与渲染 + `PreviewScreen`）与 `tools/preview_gate.py`；与主仓同构工程独立演进，**尚未并入本仓模块地图**，故不计入上表 37 模块 |
 
 ### 归档仓（14，只读保留）
 
@@ -267,7 +272,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | `pr-guard` | PR diff 红线扫描：R1 死点击族 / R2 渠道 URL 白名单 / R3 SDK 整组 / R4 玻璃 API 归口 / R5 语言目录 / R6 工具链覆盖式回退 |
 | `manifests` | `tools/local_gate.sh --jvm`（与本地同一入口）+ 归档仓漂移审计 |
 
-**`--jvm` 的十四步 Python 门禁**（v0.12 M2 批次扩至 14 步）：
+**`--jvm` 的十八步 Python 门禁**（v0.12 批次扩至 18 步，与 `tools/local_gate.sh` 逐条对齐）：
 
 | # | 脚本 | 守什么 |
 | :-: | --- | --- |
@@ -285,6 +290,10 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 12 | `ui_contrast_lint.py` | 已适配功能域 Text 显式取色（ARC-013 §7.2） |
 | 13 | `dcl_guard.py` | DexClassLoader/PathClassLoader 构造点五类坏写法红线（N-DCL-001，归口 / 校验 / 内部存储） |
 | 14 | `policy_contract_test.py` | 新契约夹具校验 + 坏输入自测（DC-015 / DC-016 / DC-017 / DC-018，N-SCR-001 / N-POL-001 / N-SCN-001 / N-VIZ-001）+ 遥测零网络静态断言（N-VIZ-001 AC-002） |
+| 15 | `validate_patch_channel.py` | 差分链契约：增量补丁链 fail-closed（N-UPD-004 · DC-010 镜像） |
+| 16 | `validate_blur_reference.py` | 参考图标定常量（DC-019；未标定态如实报告，不静默通过） |
+| 17 | `motion_transition_lint.py` | 换页动效链路：零飞行 / 零晃动 / 参数单一事实源（N-ANIM-002） |
+| 18 | `progress_indicator_lint.py` | 进度条 stop indicator 收口，防回潮（N-UPD-005） |
 
 ## 📦 发布与更新通道
 
