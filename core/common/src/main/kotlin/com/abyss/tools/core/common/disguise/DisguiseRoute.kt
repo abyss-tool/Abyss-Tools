@@ -59,8 +59,9 @@ enum class RecoveryKind(val label: String, val rank: Int, val needsRestore: Bool
  * 伪装路由枚举（报告第六章「策略枚举与选择键」）。
  *
  * 每条路由携带静态元数据：套件、可达层、所需能力、持久性、恢复代价、OEM
- * 黑名单。`tools/route_metadata_lint.py`（N-DSG-001 静态门禁）按本表逐条
- * 校验元数据齐全，缺失即 CI 红 —— 防止「新增一路却漏报恢复代价」式漂移。
+ * 黑名单、是否需要当次确认（[needsConfirm]）。`tools/route_metadata_lint.py`
+ * （N-DSG-001 静态门禁）按本表逐条校验元数据齐全，缺失即 CI 红 —— 防止
+ * 「新增一路却漏报恢复代价」式漂移。
  *
  * 命名纪律：`套件_路径` 形态，与 [suite] 一一对应。
  */
@@ -71,6 +72,12 @@ enum class DisguiseRoute(
     val persistent: Boolean,
     val recovery: RecoveryKind,
     val oemBlacklist: Set<String> = emptySet(),
+    /**
+     * 是否需用户当次确认才执行。报告第六章：真断网路由「永远需要当次确认，
+     * 且不参与自动降级链，只能被显式锁定」。缺省 false；[SIGNAL_REAL_CONNECTIVITY]
+     * 为 true，由 `tools/route_metadata_lint.py` 哨兵钉住。
+     */
+    val needsConfirm: Boolean = false,
 ) {
     // ── 电量（报告第四章「电量多路」）
     BATTERY_DUMPSYS(
@@ -152,6 +159,7 @@ enum class DisguiseRoute(
         requires = setOf(Capability.SHIZUKU_SHELL),
         persistent = false,
         recovery = RecoveryKind.REVERSIBLE_WRITE,
+        needsConfirm = true,
     ),
     // ── 定位（报告第四章「定位多路」）
     LOCATION_TEST_PROVIDER(

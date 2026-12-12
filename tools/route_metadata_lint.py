@@ -5,10 +5,12 @@ N-DSG-001 · 伪装策略路由元数据完整性门禁。
 把「每条路由必须自报套件 / 可达层 / 所需能力 / 持久性 / 恢复代价」从
 代码注释升级为 CI 可执行门禁：
 
-  1. 解析 `DisguiseRoute.kt` 的枚举常量，逐条校验五个元数据字段齐全；
+  1. 解析 `DisguiseRoute.kt` 的枚举常量，逐条校验五个必填元数据字段齐全；
   2. 路由名集合必须等于本脚本内嵌的权威清单（改名 / 删除 / 新增漏登记 → 红）；
   3. 每个套件至少一条路由；可达层取值只能是 R / C / P；
-  4. 判定内核 `EffectJudgement.kt` 必须保留 fail-closed 哨兵：层 R 的决定性
+  4. 需当次确认的路由（如真断网）必须标 `needsConfirm = true`，其余路由不得误标
+     （报告：真断网路由不参与自动降级链，只能被显式锁定）；
+  5. 判定内核 `EffectJudgement.kt` 必须保留 fail-closed 哨兵：层 R 的决定性
      证据是 appReadOk、仅配置回读给 CONFIG_WRITTEN_ONLY（防「自洽即满分」回归）。
 
 退出码：0 = 通过；1 = 违规；2 = 运行环境或输入错误。
@@ -46,6 +48,10 @@ EXPECTED_ROUTES = [
 
 EXPECTED_SUITES = {"BATTERY", "MODEL", "SIGNAL", "LOCATION"}
 VALID_LAYERS = {"R", "C", "P"}
+
+# 需用户当次确认、不参与自动降级链的路由（报告：真断网路由只能被显式锁定）。
+CONFIRM_ROUTES = {"SIGNAL_REAL_CONNECTIVITY"}
+NEEDS_CONFIRM_RE = re.compile(r"needsConfirm\s*=\s*true")
 
 # 每条路由块必须出现的元数据字段（`<字段> =` 形态）。
 REQUIRED_FIELDS = ("suite =", "maxLayer =", "requires =", "persistent =", "recovery =")
@@ -124,6 +130,12 @@ def check_route_source(text: str) -> list[str]:
             problems.append(f"路由 {name} 缺 `suite = DisguiseSuite.<套件>`")
         elif s.group(1) not in EXPECTED_SUITES:
             problems.append(f"路由 {name} 的套件非法：{s.group(1)}")
+        marked = bool(NEEDS_CONFIRM_RE.search(block))
+        if name in CONFIRM_ROUTES and not marked:
+            problems.append(
+                f"需当次确认路由 {name} 缺 `needsConfirm = true`（真断网路由不得进自动降级链）")
+        if name not in CONFIRM_ROUTES and marked:
+            problems.append(f"路由 {name} 误标 `needsConfirm = true`（未登记为需确认路由）")
 
     for suite in EXPECTED_SUITES:
         if not any(SUITE_VALUE_RE.search(b) and SUITE_VALUE_RE.search(b).group(1) == suite
@@ -153,15 +165,18 @@ def _good_route_source() -> str:
     ]
     for name in EXPECTED_ROUTES:
         suite = name.split("_")[0]
-        lines += [
+        block = [
             f"    {name}(",
             f"        suite = DisguiseSuite.{suite},",
             "        maxLayer = EffectLayer.R,",
             "        requires = setOf(Capability.SHIZUKU_SHELL),",
             "        persistent = false,",
             "        recovery = RecoveryKind.REVERSIBLE_WRITE,",
-            "    ),",
         ]
+        if name in CONFIRM_ROUTES:
+            block.append("        needsConfirm = true,")
+        block.append("    ),")
+        lines += block
     lines += ["    ;", "}"]
     return "\n".join(lines) + "\n"
 
@@ -190,6 +205,12 @@ def self_test() -> int:
          "没有任何路由"),
         ("路由改名未登记", check_route_source(good.replace("    LOCATION_TEST_PROVIDER(", "    LOCATION_PROBE_X(", 1)),
          "权威路由"),
+        ("需确认路由漏标", check_route_source(good.replace("        needsConfirm = true,\n", "", 1)),
+         "needsConfirm"),
+        ("普通路由误标", check_route_source(good.replace(
+            "        recovery = RecoveryKind.REVERSIBLE_WRITE,\n",
+            "        recovery = RecoveryKind.REVERSIBLE_WRITE,\n        needsConfirm = true,\n", 1)),
+         "误标"),
         ("判定内核缺哨兵", check_judge_source("public fun judge() {}"), "appReadOk"),
         ("空源拒收", check_route_source(""), "主体起始"),
     ]
@@ -242,7 +263,7 @@ def main() -> int:
         return 1
 
     print(f"[route-metadata-lint] ✓ {len(EXPECTED_ROUTES)} 条路由元数据齐全，"
-          f"套件分组完整，判定内核 fail-closed 哨兵在位")
+          f"套件分组完整，需确认标记就位，判定内核 fail-closed 哨兵在位")
     return 0
 
 
