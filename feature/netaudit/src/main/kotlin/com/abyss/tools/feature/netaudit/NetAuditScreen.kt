@@ -4,7 +4,6 @@ package com.abyss.tools.feature.netaudit
 // 单一命名空间，消费方经 import 拿到与测试同构的形态）。
 import com.abyss.tools.feature.netaudit.NetStatsParser.NetStatsSnapshot
 import com.abyss.tools.feature.netaudit.NetStatsParser.UidTraffic
-
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.compose.foundation.Image
@@ -29,14 +28,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Badge
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -66,6 +63,8 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.theme.hud.HudListItem
+import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -555,7 +554,7 @@ private fun UidTrafficRow(
     entry: NetStatsParser.UidTraffic,
     info: UidAppInfo,
 ) {
-    ListItem(
+    HudListItem(
         headlineContent = {
             Text(
                 text = info.label,
@@ -577,7 +576,7 @@ private fun UidTrafficRow(
             UidLeadingVisual(info = info)
         },
         trailingContent = {
-            Badge(
+            HudBadge(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {

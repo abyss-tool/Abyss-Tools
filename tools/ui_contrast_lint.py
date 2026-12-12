@@ -91,6 +91,17 @@ MANAGED_CALLS = (
     "ExtendedFloatingActionButton",
     "SearchBar",
     "DockedSearchBar",
+    # N-UI-008 M2（N-UI-002 FR-003 同构追加）：深渊 HUD 归口包装件 ——
+    # 早退委托上述 M3 托管容器（null 路径逐参直传），content / label /
+    # tooltip 槽的 LocalContentColor 供给链不变；HUD 态改的仅是容器自身
+    # colors，不影响槽内组件托管取色语义。
+    "HudListItem",
+    "HudSegmentedButton",
+    "HudInputChip",
+    "HudPlainTooltip",
+    "HudSearchBar",
+    "HudSnackbarHost",
+    "HudBadge",
 )
 _MANAGED_ALT = "|".join(re.escape(name) for name in MANAGED_CALLS)
 # N-UI-002 PR-3：纯尾随 lambda 调用（如 `PlainTooltip { Text(…) }`，无括号）

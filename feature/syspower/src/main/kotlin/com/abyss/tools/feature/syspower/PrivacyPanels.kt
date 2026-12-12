@@ -14,15 +14,12 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -43,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
+import com.abyss.tools.core.designsystem.theme.hud.HudListItem
+import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -264,7 +264,7 @@ private fun PermissionAuditSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .padding(horizontal = 20.dp)
@@ -364,7 +364,7 @@ private fun AuditPermRow(
         false -> "未授予" to ChipTone.NEUTRAL
         null -> "未知" to ChipTone.WARN
     }
-    ListItem(
+    HudListItem(
         leadingContent = { StatusChip(text = chipText, tone = chipTone) },
         headlineContent = { Text(permLabel(perm)) },
         supportingContent = { Text(perm) },
@@ -494,9 +494,9 @@ internal fun SensitiveOpsPanel(runner: SysRunner) {
 /** 记账行：包名 + 当前模式徽章（人话；未知模式原样展示）。 */
 @Composable
 private fun OpUsageRow(usage: OpUsage) {
-    ListItem(
+    HudListItem(
         leadingContent = {
-            Badge(
+            HudBadge(
                 containerColor = when (usage.mode) {
                     "allow" -> MaterialTheme.colorScheme.primaryContainer
                     "ignore" -> MaterialTheme.colorScheme.errorContainer
@@ -827,7 +827,7 @@ internal fun NetPolicyPanel(
             restrictBg == false -> "已关闭"
             else -> "未知（输出无法解析）"
         }
-        ListItem(
+        HudListItem(
             headlineContent = { Text("全局流量节省（限制后台数据）") },
             supportingContent = {
                 Text(text = "当前: $restrictText · 计量网络下全系统限制后台数据")

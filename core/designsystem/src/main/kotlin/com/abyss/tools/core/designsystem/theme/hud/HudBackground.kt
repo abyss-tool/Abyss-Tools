@@ -28,9 +28,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * N-UI-008 §6 · HUD 背景层（页面根底色位）。
@@ -203,13 +204,27 @@ fun HudOverlay(modifier: Modifier = Modifier) {
 private fun HudDecorText(text: String, color: Color) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 9.sp,
-            fontFamily = FontFamily.Monospace,
-        ),
+        style = hudMonoStyle(HudMono.Micro),
         color = color,
     )
 }
+
+/**
+ * N-UI-008 §3.3 · HUD 等宽字阶组装器（公开单点，M3 `labelSmall` 基座）。
+ *
+ * - 基座取 `MaterialTheme.typography.labelSmall`（行高 / 字距跟 M3 基线走，
+ *   只覆写字号与字族）—— 与 M0 批次 `HudDecorText` 的既有组装逐字节一致
+ *   （本函数即那次组装的收口，非新视觉）；
+ * - 冻结档位见 [HudMono]（micro 9sp / label 11sp / readout 14sp）；
+ * - 仅供 HUD 作用域内的装饰 / 读数消费面取用 —— 语义文案继续走
+ *   `MaterialTheme.typography` 正常字阶（§2.3 文案治理红线不动）。
+ */
+@Composable
+fun hudMonoStyle(size: TextUnit): TextStyle =
+    MaterialTheme.typography.labelSmall.copy(
+        fontSize = size,
+        fontFamily = FontFamily.Monospace,
+    )
 
 /** 警示三角（HUD 战术语汇；FULL 档 3 次 × 900ms 闪烁后常亮）。 */
 @Composable

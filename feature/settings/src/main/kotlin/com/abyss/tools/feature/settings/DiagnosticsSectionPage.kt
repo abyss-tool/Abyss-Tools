@@ -14,10 +14,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +43,8 @@ import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
+import com.abyss.tools.core.designsystem.theme.hud.HudListItem
+import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
 import androidx.compose.material3.TextButton
 import kotlinx.coroutines.launch
 import java.io.File
@@ -228,7 +228,7 @@ fun DiagnosticsSectionPage() {
         }
 
         // Snackbar 在工具栏上方弹出（不遮挡操作目标）
-        SnackbarHost(
+        HudSnackbarHost(
             hostState = snackbar,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -240,7 +240,7 @@ fun DiagnosticsSectionPage() {
 /** 时间线单行（ListItem 三行 + 级别徽章 —— 方案 §5「三行 + Badge」）。 */
 @Composable
 private fun DiagnosticsEventRow(event: DiagnosticsLog.Event, timeText: String) {
-    ListItem(
+    HudListItem(
         overlineContent = {
             Text(text = "$timeText · ${event.kind.label}")
         },
@@ -288,7 +288,7 @@ private fun RenderSafeModeSection(onFeedback: (String) -> Unit) {
         )
     }
 
-    ListItem(
+    HudListItem(
         overlineContent = { Text(text = "崩溃防护") },
         headlineContent = { Text(text = "渲染安全模式", fontWeight = FontWeight.SemiBold) },
         supportingContent = {

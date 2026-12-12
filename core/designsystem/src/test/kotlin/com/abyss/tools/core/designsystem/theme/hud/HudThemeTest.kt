@@ -2,6 +2,7 @@ package com.abyss.tools.core.designsystem.theme.hud
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,6 +28,15 @@ class HudThemeTest {
         assertEquals(Color(0xFFFF8A00), HudTokens.Amber)
         assertEquals(Color(0xFFF2E9EA), HudTokens.Text)
         assertEquals(Color(0xFF9A8589), HudTokens.TextDim)
+    }
+
+    // ── §3.3 等宽三层字阶冻结（M2 组件批次）──────────────────────────
+
+    @Test
+    fun 等宽三层字阶_档位值冻结9_11_14sp() {
+        assertEquals(9.sp, HudMono.Micro)
+        assertEquals(11.sp, HudMono.Label)
+        assertEquals(14.sp, HudMono.Readout)
     }
 
     @Test

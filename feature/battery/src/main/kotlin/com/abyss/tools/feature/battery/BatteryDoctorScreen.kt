@@ -31,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
@@ -62,6 +61,7 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -485,7 +485,7 @@ private fun BatteryTabStrip(selected: BatteryTab, onSelect: (BatteryTab) -> Unit
             .padding(horizontal = 20.dp, vertical = 4.dp),
     ) {
         BatteryTab.entries.forEachIndexed { index, item ->
-            SegmentedButton(
+            HudSegmentedButton(
                 selected = item == selected,
                 onClick = { onSelect(item) },
                 shape = SegmentedButtonDefaults.itemShape(index, BatteryTab.entries.size),
