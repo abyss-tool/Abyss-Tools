@@ -43,9 +43,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -76,6 +74,8 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
+import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 
 /**
  * 共享执行器：busy 单旗守卫顺序执行（页面全部写动作共用，防并发写互踩
@@ -582,7 +582,7 @@ internal fun AppAuthorizationSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .padding(horizontal = 20.dp)
@@ -693,7 +693,7 @@ private fun AppOpsRow(
     onApply: (AppOpsMode) -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    ListItem(
+    HudListItem(
         leadingContent = {
             // 状态徽章前置：一眼判读 allow/ignore/default，未知不冒充默认
             LabeledStatusChip(
@@ -745,7 +745,7 @@ private fun PermRow(
     onGrant: () -> Unit,
     onRevoke: () -> Unit,
 ) {
-    ListItem(
+    HudListItem(
         leadingContent = {
             LabeledStatusChip(
                 text = when (state) {

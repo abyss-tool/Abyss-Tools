@@ -18,7 +18,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 
 /** 已装应用条目（选择器数据；本模块不依赖工具箱模块，故自带一份）。 */
 internal data class InstalledApp(
@@ -491,7 +491,7 @@ private fun AppPickerSheet(
     onDismiss: () -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             Text(
                 text = title,

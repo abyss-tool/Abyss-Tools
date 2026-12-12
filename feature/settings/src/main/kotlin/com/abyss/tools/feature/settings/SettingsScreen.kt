@@ -36,11 +36,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -141,6 +139,8 @@ import kotlinx.coroutines.withContext
 import com.abyss.tools.core.shell.SessionEvent
 import com.abyss.tools.core.shell.SessionLog
 import com.abyss.tools.core.shell.SessionOutcome
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
 import java.io.File
 import androidx.compose.ui.platform.LocalContext
 import kotlin.math.roundToInt
@@ -1129,7 +1129,7 @@ fun SettingsScreen(
 
         // 沉在悬浮玻璃底栏上方（bottomClearance 与列表底部预留同一基准），
         // 瞬时确认不遮挡列表关键内容。
-        SnackbarHost(
+        HudSnackbarHost(
             hostState = remember { SnackbarHostState() },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -1395,7 +1395,7 @@ private fun AppearanceSectionPage(
             }
         }
 
-        SnackbarHost(
+        HudSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -1599,7 +1599,7 @@ private fun IconsDetailPage(
             }
         }
 
-        SnackbarHost(
+        HudSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -2259,7 +2259,7 @@ private fun UpdateSectionPage(
             }
         }
 
-        SnackbarHost(
+        HudSnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -2898,7 +2898,7 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
             Spacer(Modifier.size(6.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 AbyssEdgeTint.entries.forEachIndexed { index, tint ->
-                    SegmentedButton(
+                    HudSegmentedButton(
                         selected = settings.glassEdgeTint == tint,
                         onClick = { settings.glassEdgeTint = tint },
                         shape = SegmentedButtonDefaults.itemShape(index, AbyssEdgeTint.entries.size),
@@ -3111,7 +3111,7 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
             Spacer(Modifier.size(8.dp))
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 AbyssIndicatorStyle.entries.forEachIndexed { index, style ->
-                    SegmentedButton(
+                    HudSegmentedButton(
                         selected = settings.navIndicatorStyle == style,
                         onClick = { settings.navIndicatorStyle = style },
                         shape = SegmentedButtonDefaults.itemShape(index, AbyssIndicatorStyle.entries.size),
@@ -3220,7 +3220,7 @@ private fun UpdateSectionCard(
         Spacer(Modifier.size(8.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             UpdateMode.entries.forEachIndexed { index, mode ->
-                SegmentedButton(
+                HudSegmentedButton(
                     selected = settings.updateMode == mode,
                     onClick = { onModeChange(mode) },
                     shape = SegmentedButtonDefaults.itemShape(index, UpdateMode.entries.size),

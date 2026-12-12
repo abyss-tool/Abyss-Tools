@@ -41,12 +41,10 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.SegmentedButton
+
+
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
@@ -100,6 +98,10 @@ import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.linuxruntime.LinuxTerminalBackend
 import com.abyss.tools.core.plugin.LinuxRuntimePhase
 import com.abyss.tools.core.plugin.LinuxRuntimeStatus
+import com.abyss.tools.core.designsystem.theme.hud.HudInputChip
+import com.abyss.tools.core.designsystem.theme.hud.HudPlainTooltip
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -493,7 +495,7 @@ private fun TerminalSettingsSheet(
     onToggleVtRender: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -534,7 +536,7 @@ private fun TerminalHeader(
     ) {
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(),
-            tooltip = { PlainTooltip { Text("返回") } },
+            tooltip = { HudPlainTooltip { Text("返回") } },
             state = rememberTooltipState(),
         ) {
             IconButton(onClick = onBack) {
@@ -555,7 +557,7 @@ private fun TerminalHeader(
         StatusChip(text = shizukuChipText(shizukuStatus), tone = shizukuChipTone(shizukuStatus))
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(),
-            tooltip = { PlainTooltip { Text("历史记录") } },
+            tooltip = { HudPlainTooltip { Text("历史记录") } },
             state = rememberTooltipState(),
         ) {
             IconButton(onClick = onHistory) {
@@ -864,7 +866,7 @@ private fun FontSizeRow(
         )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
             FONT_LABELS.forEachIndexed { index, label ->
-                SegmentedButton(
+                HudSegmentedButton(
                     selected = selectedIndex == index,
                     onClick = { onSelect(index) },
                     shape = SegmentedButtonDefaults.itemShape(
@@ -926,7 +928,7 @@ private fun HistorySheet(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             Text(
                 text = "命令历史",
@@ -999,7 +1001,7 @@ private fun HistoryChip(
     onPick: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    InputChip(
+    HudInputChip(
         selected = false,
         onClick = onPick,
         label = {

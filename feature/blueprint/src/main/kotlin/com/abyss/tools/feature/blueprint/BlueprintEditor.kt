@@ -24,16 +24,13 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -51,6 +48,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.rememberSheetHideExit
+import com.abyss.tools.core.designsystem.theme.hud.HudTimePicker
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -291,7 +291,7 @@ internal fun BlueprintEditor(
                 Spacer(Modifier.size(8.dp))
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                     ScheduleMode.entries.forEachIndexed { index, mode ->
-                        SegmentedButton(
+                        HudSegmentedButton(
                             selected = scheduleMode == mode,
                             onClick = {
                                 scheduleMode = mode
@@ -412,7 +412,7 @@ internal fun BlueprintEditor(
         // 弹层不再瞬移消失（scrim 路径 ModalBottomSheet 内部本就先 hide 再回调）。
         val pickerSheetState = rememberModalBottomSheetState()
         val exitPicker = rememberSheetHideExit(pickerSheetState) { timePickerVisible = false }
-        ModalBottomSheet(
+        HudModalBottomSheet(
             onDismissRequest = { timePickerVisible = false },
             sheetState = pickerSheetState,
         ) {
@@ -431,7 +431,7 @@ internal fun BlueprintEditor(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(12.dp))
-                TimePicker(state = pickerState)
+                HudTimePicker(state = pickerState)
                 Spacer(Modifier.size(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = exitPicker) { Text("取消") }

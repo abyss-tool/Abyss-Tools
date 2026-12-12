@@ -19,7 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import com.abyss.tools.core.common.background.MpkgContainerKind
 import com.abyss.tools.core.common.background.toHumanMessage
 import com.abyss.tools.feature.background.MpkgPreviewSource
 import com.abyss.tools.core.designsystem.component.rememberSheetHideExit
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
 
 /**
@@ -75,7 +75,7 @@ fun WallpaperImageSheet(
         value = previewSource.load(context, uri, MpkgContainerKind.IMAGE)
     }
 
-    ModalBottomSheet(
+    HudModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
