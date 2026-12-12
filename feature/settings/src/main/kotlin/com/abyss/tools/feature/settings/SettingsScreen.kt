@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1799,8 +1800,12 @@ private fun MonoThemeCard(settings: SettingsRepository) {
  * v0.12.32：用户面命名「赛博朋克2077」（参考图口径，设置卡唯一命名点）。
  * v0.12.33（FEAT-046 合并批次）：霓虹夜城与夜之城 HUD 皮肤合并为唯一
  * 主题（夜之城 HUD 结构语言），「强调色」子档三选（义眼红 / 霓虹青 /
- * 荧光黄）升格为整档生效 —— 切换即整树换线族 + 一次性 glitch 换装转场；
- * 底栏同步换编号 HUD 舱位 dock（01/02/03 切角方框 + 反白选中态）。
+ * 荧光黄）升格为整档生效 —— 切换即整树换线族 + 一次性 glitch 换装转场。
+ * v0.12.37（FEAT-046 M4 无框色块批次）：用户指令「将三个强调色选项取消
+ * 掉，整合成一个，由点击触发切换，并增加过渡动画」—— 三选瓦片 UI 退役
+ * 改**单控件点击轮换**（义眼红 → 霓虹青 → 荧光黄循环，色样平滑换色，
+ * 整树换装过渡由 Theme 层 animateNightCityScheme 承接）；底栏编号 HUD
+ * dock 同批换无框色块（四角 L 角标 / 描边族退役）。
  */
 @Composable
 private fun CyberpunkThemeCard(settings: SettingsRepository) {
@@ -1825,7 +1830,7 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "夜之城HUD · 强调色三选 · 与单色界面互斥",
+                    text = "夜之城HUD · 点击切换强调色 · 与单色界面互斥",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1835,13 +1840,14 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
                 onCheckedChange = { settings.cyberpunkTheme = it },
             )
         }
-        // ── ARC-014 M3 D-13：强调色子档三选（仅档内展开）─────────────
-        // 视频「区域状态」换装复刻：义眼红（红态 · 默认）/ 霓虹青（青态）/
-        // 荧光黄（M2 存量）。色样 = 各档 primary（token 经 CyberpunkAccent.swatch
-        // 消费，业务页零硬编码）；选中态描边走 colorScheme.primary 同源。
-        // FEAT-046 合并批次（v0.12.33）：皮肤档删除 —— 强调色三选升格为整档
-        // 生效（夜之城 HUD 骨架冻结共享，线族随强调色换装），档内常驻；
-        // 关闭态零差异不变。
+        // ── ARC-014 M3 D-13 → FEAT-046 M4（v0.12.37 · 单控点击轮换）─────
+        // 用户指令「将三个强调色选项取消掉，整合成一个，由点击触发切换，
+        // 并增加过渡动画」：三选瓦片 UI 退役 —— 单控件点击循环轮换三线族
+        //（义眼红 → 霓虹青 → 荧光黄，CyberpunkAccent.next 纯 Kotlin 单测
+        // 循环；色样 = 各档 primary，token 经 swatch 消费，业务页零硬编码）；
+        // 色样经 animateColorAsState（motionScheme spec，ARC-006 动效纪律）
+        // 平滑换色，整树换装过渡由 Theme 装配层 animateNightCityScheme 承接
+        //（420ms 线族 role 渐变 + glitch 换档转场叠加）。关闭态零差异不变。
         if (settings.cyberpunkTheme) {
             Spacer(Modifier.size(12.dp))
             Text(
@@ -1850,49 +1856,48 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.size(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CyberpunkAccent.entries.forEach { option ->
-                    val selected = option == accent
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .border(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant
-                                },
-                                shape = MaterialTheme.shapes.small,
-                            )
-                            .clickable(
-                                onClickLabel = "切换强调色到${option.label}",
-                                role = Role.Button,
-                            ) { settings.cyberpunkAccent = option }
-                            .padding(vertical = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .size(18.dp)
-                                .clip(MaterialTheme.shapes.extraSmall)
-                                .background(option.swatch),
-                        )
-                        Text(
-                            text = option.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = option.labelEn,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+            val next = accent.next()
+            val swatch by animateColorAsState(
+                targetValue = accent.swatch,
+                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(
+                        onClickLabel = "切换强调色到${next.label}",
+                        role = Role.Button,
+                    ) { settings.cyberpunkAccent = next }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier
+                        .size(20.dp)
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(swatch),
+                )
+                Spacer(Modifier.size(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = accent.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = accent.labelEn,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
+                Text(
+                    text = "点击切换 ${next.label}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
         }
     }
