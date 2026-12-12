@@ -194,9 +194,14 @@ def check_disabled_zero_drift(root: Path) -> list[str]:
     if text is None:
         return [f"  · [C4] 找不到 {PATH_WRAPPER}"]
     errors: list[str] = []
-    if "val contract = if (enabled)" not in text:
+    if "val hudActive = enabled && !mono && !cyber" not in text:
         errors.append(
-            "  · [C4] HudTheme wrapper 缺少 `val contract = if (enabled)` 单通道"
+            "  · [C4] HudTheme wrapper 缺少 `val hudActive = enabled && !mono && !cyber`"
+            "（mono / cyber 档必须早退，HUD 不接管）"
+        )
+    if "val contract = if (hudActive)" not in text:
+        errors.append(
+            "  · [C4] HudTheme wrapper 缺少 `val contract = if (hudActive)` 单通道"
             "（关闭态必须提供 null，AC-1 零漂移）"
         )
     if "else" not in text or "null" not in text:
@@ -259,7 +264,8 @@ def _fixture_root(td: Path) -> Path:
     ]) + "\n")
     _write(td, PATH_WRAPPER, "\n".join([
         "fun HudTheme(enabled: Boolean) {",
-        "  val contract = if (enabled) DefaultHudTheme() else null",
+        "  val hudActive = enabled && !mono && !cyber",
+        "  val contract = if (hudActive) DefaultHudTheme() else null",
         "  CompositionLocalProvider(LocalHudTheme provides contract) {}",
         "}",
     ]) + "\n")
@@ -362,7 +368,7 @@ def self_test() -> int:
         _write(
             root,
             PATH_WRAPPER,
-            wrapper.replace("val contract = if (enabled) DefaultHudTheme() else null", "val contract = DefaultHudTheme()"),
+            wrapper.replace("val contract = if (hudActive) DefaultHudTheme() else null", "val contract = DefaultHudTheme()"),
         )
         errors = check_tree(root)
         check(

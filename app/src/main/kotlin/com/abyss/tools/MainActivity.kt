@@ -163,13 +163,10 @@ class MainActivity : FragmentActivity() {
             // 开关切换即时重换整套中性色板；关闭时 M3E 玻璃主题零回归。
             // ARC-014 D-3：cyberpunk 赛博主题档同构接线 —— 霓虹三色 role
             // 映射 + 实底底栏；与 mono 经仓储写入侧互斥（后开者胜）。
-            // N-UI-008：深渊 HUD 旁路 wrapper 外包（根 Composable 单点，
-            // §2.1 —— 不改 AbyssTheme 签名与内部实现；enabled=false 时
-            // LocalHudTheme 为 null，默认路径与基线逐字节一致）。
-            HudTheme(
-                enabled = registry.hudTheme.hudEnabled,
-                motion = registry.hudTheme.hudMotion,
-            ) {
+            // N-UI-008：深渊 HUD 旁路 wrapper —— M5.1 起放在 AbyssTheme
+            // 内侧，读取 mono / cyber 档位；HUD 作用域内派生红黑色板，让
+            // 一级 / 二级 / 三级页面的全部 M3 组件自动适配（关闭态仍为 null，
+            // 默认路径与基线逐字节一致）。
             AbyssTheme(
                 dynamicColor = registry.settings.dynamicColor,
                 mono = registry.settings.monoTheme,
@@ -177,6 +174,10 @@ class MainActivity : FragmentActivity() {
                 // ARC-014 M3 D-13：强调色子档同源接线（义眼红 / 霓虹青 / 荧光黄）。
                 cyberpunkAccent = registry.settings.cyberpunkAccent,
             ) {
+                HudTheme(
+                    enabled = registry.hudTheme.hudEnabled,
+                    motion = registry.hudTheme.hudMotion,
+                ) {
                 val shizukuStatus by rememberShizukuStatus(ShizukuMonitor)
                 // ARC-011（v0.10.2）：权限能力快照 —— 仪表盘档位徽章 / 功能页门禁 /
                 // 引导页档位中心 / 伪装模式卡共用的单一事实源。

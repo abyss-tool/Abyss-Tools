@@ -18,8 +18,9 @@ import org.robolectric.annotation.Config
  * Robolectric + Compose UI 规则（与 EffectBadgeGoldenTest 同基线机制）：
  *  - 关闭态：[LocalHudTheme] 为 null，`MaterialTheme.colorScheme` 在
  *    wrapper 内外逐字节一致（默认路径与基线零差异）；
- *  - 开启态：契约可读、动效档正确下发；既有 colorScheme **不被改写**
- *    （旁路 Local 不覆盖既有 Local —— §2.1 硬约束 1）。
+ *  - 开启态：契约可读、动效档正确下发；HUD 作用域内派生红黑色板（M5.1
+ *    页面级适配修复），AbyssTheme 原色板实例不被回写；mono 档下 HUD
+ *    不接管，色板零漂移。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -48,7 +49,7 @@ class HudThemeIsolationTest {
     }
 
     @Test
-    fun 开启态_契约下发动效档且既有色板不被改写() {
+    fun 开启态_契约下发动效档且HUD作用域派生红黑色板() {
         var hudSeen: HudThemeContract? = null
         var insideScheme: ColorScheme? = null
         var outsideScheme: ColorScheme? = null
@@ -64,7 +65,32 @@ class HudThemeIsolationTest {
         composeRule.waitForIdle()
         assertNotNull(hudSeen)
         assertEquals(HudMotion.STATIC, hudSeen!!.motion)
-        // AC-10：LocalColorScheme 未被 provides 覆盖 —— wrapper 内外同实例
+        // M5.1 全局覆盖修复：HUD 作用域内派生红黑色板，让一级 / 二级 /
+        // 三级页面的全部 M3 组件自动适配；派生的是新实例，AbyssTheme
+        // 原 colorScheme 未被回写（outside 仍为原蓝黑色板）。
+        assertEquals(HudTokens.Bg, insideScheme!!.background)
+        assertEquals(HudTokens.Surface, insideScheme.surface)
+        assertEquals(HudTokens.Red, insideScheme.primary)
+        assertEquals(HudTokens.Text, insideScheme.onSurface)
+        org.junit.Assert.assertNotEquals(outsideScheme, insideScheme)
+    }
+
+    @Test
+    fun mono档_HUD不接管且色板零漂移() {
+        var hudSeen: HudThemeContract? = DefaultHudTheme(HudMotion.FULL) // 哨兵
+        var insideScheme: ColorScheme? = null
+        var outsideScheme: ColorScheme? = null
+        composeRule.setContent {
+            com.abyss.tools.core.designsystem.theme.AbyssTheme(mono = true) {
+                outsideScheme = MaterialTheme.colorScheme
+                HudTheme(enabled = true) {
+                    hudSeen = LocalHudTheme.current
+                    insideScheme = MaterialTheme.colorScheme
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertNull(hudSeen)
         assertEquals(outsideScheme, insideScheme)
     }
 
