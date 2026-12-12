@@ -54,6 +54,8 @@ import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
 import com.abyss.tools.core.designsystem.theme.NightCityDecor
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
+import com.abyss.tools.core.designsystem.theme.hud.HudGlassBottomBar
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -225,6 +227,24 @@ fun AbyssGlassBottomBar(
             items = items,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
+            modifier = modifier,
+        )
+        return
+    }
+    // N-UI-008 M1 · 深渊 HUD 独立主题底栏外观变体（旁路分支）：仅在 HUD
+    // 作用域内生效（LocalHudTheme != null）；玻璃开关为开（backdrop 活源）
+    // 时取 HudGlassSpec 外观变体（低透深红 + 更硬 blur + ×0.4 折射 + 红切角
+    // 描边），无活源走实底 —— 不激活任何玻璃渲染（AC-11）；指示器选项值
+    // 照常消费不覆写；四 tab 结构不变。与 mono / cyberpunk 分支同构的早退
+    // 委托（组件签名与注入通道零改动）。
+    LocalHudTheme.current?.let { hud ->
+        HudGlassBottomBar(
+            hud = hud,
+            backdrop = backdrop,
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            indicatorStyle = indicatorStyle,
             modifier = modifier,
         )
         return

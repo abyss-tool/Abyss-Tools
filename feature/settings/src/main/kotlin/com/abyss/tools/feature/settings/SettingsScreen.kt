@@ -1192,6 +1192,8 @@ fun SettingsSectionScreen(
     backgroundRepository: BackgroundRepository? = null,
     // N-UI-006：自定义壁纸状态注入（应用内壁纸控制器；app 壳单点接线）。
     wallpaper: InAppWallpaperController? = null,
+    /** N-UI-008：深渊 HUD 独立主题控制器（独立 pref，不读写既有外观键；null = 不渲染该卡） */
+    hudTheme: HudThemeController? = null,
     /** N-UI-005：外观三级详情页入口（app 壳 push Screen.AppearanceDetail）。 */
     onOpenAppearanceDetail: ((String) -> Unit)? = null,
 ) {
@@ -1214,6 +1216,7 @@ fun SettingsSectionScreen(
                 onOpenAppearanceDetail = onOpenAppearanceDetail,
                 backgroundRepository = backgroundRepository,
                 wallpaper = wallpaper,
+                hudTheme = hudTheme,
             )
             SettingsSections.UPDATE -> UpdateSectionPage(
                 settings = settings,
@@ -1320,6 +1323,8 @@ private fun AppearanceSectionPage(
     backgroundRepository: BackgroundRepository? = null,
     // N-UI-006：自定义壁纸状态徽章（应用内壁纸控制器注入；null = 未接线）。
     wallpaper: InAppWallpaperController? = null,
+    // N-UI-008：深渊 HUD 独立主题控制器（旁路皮肤，不互斥不联动不重置）。
+    hudTheme: HudThemeController? = null,
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -1346,6 +1351,14 @@ private fun AppearanceSectionPage(
             if (THEME_CYBERPUNK_V1) {
                 Box(Modifier.fillMaxWidth().entranceStagger(1)) {
                     CyberpunkThemeCard(settings)
+                }
+            }
+            // N-UI-008 · 深渊 HUD 独立主题条目（M2 切片）：与单色 / 赛博档
+            // 并列且不互斥、不联动、不重置 —— 旁路皮肤，只读写自有
+            // abyss_hud_theme 存储；null = 宿主未接线不渲染（缺省零破坏）。
+            if (hudTheme != null) {
+                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
+                    HudThemeCard(hudTheme)
                 }
             }
             // N-WP-008 补丁（用户反馈）：系统壁纸桥独立一键启动卡 —— 与

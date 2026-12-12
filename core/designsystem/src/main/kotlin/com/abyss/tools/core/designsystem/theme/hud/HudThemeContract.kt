@@ -1,0 +1,126 @@
+package com.abyss.tools.core.designsystem.theme.hud
+
+import androidx.compose.runtime.compositionLocalOf
+
+/**
+ * N-UI-008 · 「深渊 HUD」独立主题 —— 契约与旁路 CompositionLocal。
+ *
+ * v3 隔离版核心裁决（§0 决策摘要）：
+ *  - **不覆盖**：[LocalHudTheme] 是新增的旁路 Local，与既有
+ *    `LocalColorScheme` / `LocalAbyssGlassPalette` / `MaterialTheme` 的
+ *    Typography / Shapes 并存；本包内**禁止**对任何既有 Local 做
+ *    `provides` 覆盖或对全局单例赋值（AC-10 隔离核心）。
+ *  - **不联动**：开关与动效档是独立设置项，与「图标 / 指示器 / 玻璃 /
+ *    动态取色 / 既有主题档」互不读写、互不重置。
+ *  - **旁路可选**：`enabled = false` 时 Local 提供 `null`，所有消费方
+ *    走原路径 —— 默认路径与落地前逐字节一致（AC-1 零回归）。
+ *  - **只读解析**：消费方经 [HudThemeResolver] 决定「读 HUD 令牌还是读
+ *    原令牌」，解析器只读、不回写（§2.1 硬约束 2）。
+ *
+ * 与既有 FEAT-046 夜之城皮肤（赛博档内整档换装 `colorScheme`）的分工：
+ * 夜之城是**整档替换**（LocalCyberpunkTheme 分支接管 M3 全链）；深渊
+ * HUD 是**旁路皮肤**（不改写任何既有 Local，仅在自身作用域内叠一层 HUD
+ * 观感）。渲染共存裁决：mono / cyberpunk 档优先接管（既有早退分支在前），
+ * 深渊 HUD 仅在默认 M3 玻璃档上生效 —— 档位值本身零读写。
+ *
+ * 本文件为纯契约（无 Android / Compose 绘制依赖，可 JVM 单测）。
+ */
+interface HudThemeContract {
+    /** 全部 `hud.*` 前缀的冻结色板令牌（§3.1）。 */
+    val tokens: HudTokens
+
+    /** 「玻璃长什么样」的外观变体参数（§2.2）—— 不是玻璃开关。 */
+    val glassAppearance: HudGlassSpec
+
+    /** 装饰文案绘制规格（§2.3：不进 strings.xml、不参与朗读）。 */
+    val decoration: HudDecorationSpec
+
+    /** 动效档位（四档，独立 pref，§3.4）。 */
+    val motion: HudMotion
+}
+
+/**
+ * 深渊 HUD 旁路 Local。缺省 `null` = 未启用（所有消费方走原路径）。
+ *
+ * 动态（[compositionLocalOf]）：设置页翻转独立开关时整树即时重组，无残留；
+ * 装配点（MainActivity / 过渡壳背景宿主 / 分页 tab 宿主 / mpkg 打开页）
+ * 经 `HudTheme { }` wrapper 外包注入，与既有 Local 同树并存。
+ */
+val LocalHudTheme = compositionLocalOf<HudThemeContract?> { null }
+
+/**
+ * 动效四档（§3.4，独立 pref `theme_hud_motion`）。
+ *
+ * - [FULL]：扫描线 2000ms 线性扫掠 + 警示闪 3 次 × 900ms 后停；系统
+ *   「减少动态效果」开启时自动落 [REDUCED_MOTION]（只读系统设置，
+ *   不改系统、不改既有 pref）；
+ * - [REDUCED_MOTION]：扫描线为静态纹理；
+ * - [STATIC]：0 持续重绘（扫描线 / 警示闪 / 栅格动画全关）；
+ * - [HIGH_CONTRAST]：0 重绘 + 描边加粗至 2dp + 栅格关。
+ */
+enum class HudMotion(val key: String, val label: String) {
+    FULL("full", "全量动效"),
+    REDUCED_MOTION("reduced", "减弱动效"),
+    STATIC("static", "静态"),
+    HIGH_CONTRAST("high_contrast", "高对比"),
+    ;
+
+    companion object {
+        /**
+         * fail-closed 解析：未知 / 损坏持久化值回落缺省 [FULL]（与
+         * `CyberpunkAccent.parse` 同构 —— 绝不猜测、绝不静默降级成第三态）。
+         */
+        fun parse(raw: String?): HudMotion =
+            entries.firstOrNull { it.key == raw } ?: FULL
+    }
+}
+
+/** 扫描线形态（§3.4 表的运行时投影）。 */
+enum class HudScanline {
+    /** 2000ms 线性扫掠（仅 FULL 且系统未开减弱动效）。 */
+    SWEEP,
+
+    /** 静态纹理（REDUCED_MOTION，及系统减弱动效兜底）。 */
+    STATIC,
+
+    /** 关（STATIC / HIGH_CONTRAST）。 */
+    OFF,
+}
+
+/**
+ * 动效档位的运行时投影（§3.4 表）—— 纯函数，JVM 单测锚点。
+ *
+ * @param motion 用户所选动效档（独立 pref 值）
+ * @param systemReducedMotion 系统「减少动态效果」是否开启（只读探测）
+ */
+data class HudMotionProfile(
+    val scanline: HudScanline,
+    val warnFlash: Boolean,
+    val refraction: Boolean,
+    val strokeThick: Boolean,
+    val grid: Boolean,
+)
+
+fun resolveHudMotion(motion: HudMotion, systemReducedMotion: Boolean): HudMotionProfile =
+    when (motion) {
+        // FULL：系统减弱动效开启 → 自动落 REDUCED_MOTION（§3.4 末段）
+        HudMotion.FULL ->
+            if (systemReducedMotion) {
+                HudMotionProfile(HudScanline.STATIC, warnFlash = false, refraction = true, strokeThick = false, grid = true)
+            } else {
+                HudMotionProfile(HudScanline.SWEEP, warnFlash = true, refraction = true, strokeThick = false, grid = true)
+            }
+        HudMotion.REDUCED_MOTION ->
+            HudMotionProfile(HudScanline.STATIC, warnFlash = false, refraction = true, strokeThick = false, grid = true)
+        HudMotion.STATIC ->
+            HudMotionProfile(HudScanline.OFF, warnFlash = false, refraction = false, strokeThick = false, grid = true)
+        HudMotion.HIGH_CONTRAST ->
+            HudMotionProfile(HudScanline.OFF, warnFlash = false, refraction = false, strokeThick = true, grid = false)
+    }
+
+/** 缺省契约实现（令牌 / 玻璃外观 / 装饰规格全部冻结缺省值）。 */
+internal data class DefaultHudTheme(override val motion: HudMotion) : HudThemeContract {
+    override val tokens: HudTokens = HudTokens
+    override val glassAppearance: HudGlassSpec = HudGlassSpec()
+    override val decoration: HudDecorationSpec = HudDecorationSpec()
+}

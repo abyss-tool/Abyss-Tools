@@ -65,6 +65,7 @@ import com.abyss.tools.feature.blueprint.TriggerReceiver
 import com.abyss.tools.feature.interactive.MpkgExtractor
 import com.abyss.tools.feature.disguise.DisguiseSettings
 import com.abyss.tools.feature.guard.GuardSettings
+import com.abyss.tools.feature.settings.HudThemeController
 import com.abyss.tools.feature.settings.SettingsRepository
 import com.abyss.tools.feature.syspower.AndroidDevicePolicyGateway
 import com.abyss.tools.feature.syspower.DevicePolicyGateway
@@ -88,6 +89,13 @@ object ServiceRegistry {
     lateinit var channelClient: PluginChannelClient
     lateinit var pluginInstaller: PluginInstaller
     lateinit var updateManager: UpdateManager
+
+    /**
+     * N-UI-008 · 深渊 HUD 独立主题控制器（旁路皮肤）：独立 pref 文件
+     * abyss_hud_theme，不读写 settings 任何键 —— 独立实例与既有主题仓储
+     * 物理隔离（§0「不写共享存储」）。
+     */
+    lateinit var hudTheme: HudThemeController
 
     /** 桌面图标三选一网关（FEAT-036，PackageManager 别名互斥启停实现）。 */
     lateinit var launcherIconGateway: LauncherIconGateway
@@ -233,6 +241,10 @@ object ServiceRegistry {
         appContextRef = appContext
 
         settings = SettingsRepository(appContext)
+        // N-UI-008：深渊 HUD 独立控制器先行装配（在 ready 判定依赖的
+        // settings 之后、与其它仓储同批；mpkg 打开页竞态期读它时 ready
+        // 门控已生效）。
+        hudTheme = HudThemeController(appContext)
         disguiseSettings = DisguiseSettings(appContext)
         guardSettings = GuardSettings(appContext)
         appInfoProvider = PackageManagerProvider(appContext)

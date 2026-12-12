@@ -92,6 +92,8 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudThemeContract
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.shell.ShellResult
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -679,9 +681,13 @@ private fun ConsoleArea(
 @Composable
 private fun ConsoleLineText(line: ConsoleLine, fontSize: TextUnit) {
     val baseStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = fontSize)
+    // N-UI-008 M1：深渊 HUD 作用域内 ANSI 16 色换 hud 令牌表（AnsiHudColorTable）
+    // —— N-TERM-001 状态机与单元格矩阵零改动，仅 UI 取色层换表；HUD 关闭
+    // （hud = null）走原 vtColor 路径，默认路径与基线逐字节一致（AC-1 / AC-8）。
+    val hud = LocalHudTheme.current
     if (line.spans.isNotEmpty()) {
         Text(
-            text = vtAnnotatedString(line),
+            text = vtAnnotatedString(line, hud),
             // N-UI-002 FR-003：SGR 分段基色显式取色（onSurface ——
             // spans 段落色覆盖基色，未着色段落回落 onSurface）
             color = MaterialTheme.colorScheme.onSurface,
@@ -700,15 +706,22 @@ private fun ConsoleLineText(line: ConsoleLine, fontSize: TextUnit) {
     )
 }
 
-/** spans → AnnotatedString（VT 色板序号 → ARGB；bold / fg / bg 逐段落实）。 */
-private fun vtAnnotatedString(line: ConsoleLine): AnnotatedString =
+/** spans → AnnotatedString（VT 色板序号 → ARGB；bold / fg / bg 逐段落实）。
+ * N-UI-008：hud != null 时 0-15 序号经 AnsiHudColorTable 映射 hud 令牌。 */
+private fun vtAnnotatedString(line: ConsoleLine, hud: HudThemeContract? = null): AnnotatedString =
     buildAnnotatedString {
+        val paletteColor: (Int) -> Color =
+            if (hud != null) {
+                { index -> AnsiHudColorTable.color(index, hud.tokens) }
+            } else {
+                ::vtColor
+            }
         line.spans.forEach { span ->
             val style = span.style
             pushStyle(
                 SpanStyle(
-                    color = style.fg?.let(::vtColor) ?: Color.Unspecified,
-                    background = style.bg?.let(::vtColor) ?: Color.Unspecified,
+                    color = style.fg?.let(paletteColor) ?: Color.Unspecified,
+                    background = style.bg?.let(paletteColor) ?: Color.Unspecified,
                     fontWeight = if (style.bold) FontWeight.Bold else null,
                 ),
             )
