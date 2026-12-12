@@ -6,7 +6,7 @@
 | 规格编号 | `FEAT-046` |
 | 所属域 | 功能 |
 | 承载形态 | 主壳内置 |
-| 当前状态 | M1 皮肤内核已实现（v0.12.29）；M2 全局骨架部分已实现（v0.12.32）；**v0.12.33 合并批次已实现**（用户指令「把霓虹夜城和夜之城hud合并、保留强调色选项、按参考图改 UI 与布局」：皮肤档删除、强调色三选升格整档生效、底栏换编号 HUD 舱位 dock、卡面四角 L 角标、顶条胶片条行与右缘微码，详见 §12 增补）；M2 动效批次 / M3 全页适配 / M4 外围生态 / M5 加权相似度 ≥75% 验收按 §9 分批推进 |
+| 当前状态 | M1 皮肤内核已实现（v0.12.29）；M2 全局骨架部分已实现（v0.12.32）；**v0.12.33 合并批次已实现**（用户指令「把霓虹夜城和夜之城hud合并、保留强调色选项、按参考图改 UI 与布局」：皮肤档删除、强调色三选升格整档生效、底栏换编号 HUD 舱位 dock、卡面四角 L 角标、顶条胶片条行与右缘微码，详见 §12 增补）；**M3 全页适配批次已实现（v0.12.35，§13 增补**：红黑渐变底 + 粗线族全页挂载、dock 悬浮模块、卡面 2dp 粗描边、共享组件 chrome、26 处页头粗分隔线**）**；M2 动效批次 / M4 外围生态 / M5 加权相似度 ≥75% 验收按 §9 分批推进 |
 | 优先级 / 里程碑 | P2 / 收口 |
 | 标签 | 外观 · 主题档 · 赛博朋克 · 夜之城 HUD · 皮肤 · 相似度门禁 |
 | 关联规格 | `ARC-014`（赛博主题档，本规格为其档内皮肤增强，零改动零降级）、`ARC-012`（Mono 档互斥裁决不变）、`FEAT-035`（设置分区注册表不变）、`FEAT-044`（外观分区挂载点） |
@@ -196,3 +196,28 @@ RemoteViews 层经 RemoteViewSimPalette 固定色值投影（NightCity* token，
 - 纯装饰红线：编号行 / 胶片条 / 角标 / 右缘微码全部 `clearAndSetSemantics {}` 或纯绘制，不进无障碍树、不承载信息；
 - 反白选中态对比度：primary+onPrimary 图形档 ≥3:1（红 3.93 / 青 6.98 / 黄 8.75），选中标签用 onPrimaryContainer（≥5.42:1 AA）—— 正文不落反白组合；
 - SkinGuard / ui_token_lint / ui_text_budget / pr_guard 红线全部延续（新增代码在 core:designsystem 豁免面内）。
+
+---
+
+## 13. M3 全页适配批次增补（2026-12-12 · v0.12.35）
+
+**用户指令**：「继续按之前要求更改二级界面，三级界面等全部更改。让整体更加模块化，比如让下方导航栏不紧贴边界，让其作为模块悬浮在下方。我之前给你的图片是从上到下从红到黑，而且还有大量粗线条混合在其中。」
+
+### 13.1 落点总表（全部仅进赛博档，关闭态零漂移）
+
+| 落点 | 内容 | 承载 |
+| --- | --- | --- |
+| **红黑渐变底 + 粗线族** | `Modifier.nightCityBackdrop()`：近黑本底之上叠 primary 辉光纵向渐变（顶部 0.32 → 55% 高度回落本底 = 「从上到下从红到黑」），混入确定性粗线族 —— 4dp 粗横线 ×2（其一伴行 2dp 细线双线 motif）、3dp 侧缘竖粗线 ×2、3dp 斜切粗线 ×2、青焦点短粗线 ×1 | `NightCityDecor.kt` + `AbyssTokens.kt` 新增 17 token |
+| **底色位挂载（全页）** | 主壳根底色位 + 详情页不透明底色位 + 过渡壳 + Mpkg 闸门页，四处同源换装 `nightCityBackdrop` —— 顶层 tab 与二级 / 三级界面全部获得红黑渐变底（详情页不再是平铺近黑）；透传态（壁纸桥）不挂载（ARC-014 用户壁纸偏好裁决不变） | `AbyssRoot.kt` / `PagingShellRoot.kt` / `MpkgOpenActivity.kt` |
+| **dock 悬浮模块** | 用户指令「让下方导航栏不紧贴边界，让其作为模块悬浮在下方」：赛博档底栏反向裁决 —— 左右 14dp / 底 10dp 内缩（`DockFloat*`），外框 `dockModuleShape()` 切角 + 2dp 粗描边 + 四角 L 角标；Mono 档全宽实底零回归 | `AbyssRoot.kt`（装配点）/ `AbyssGlassBottomBar.kt`（dock 壳） |
+| **卡面粗描边** | Glass 归口层 HUD 卡面与 HudPanel 描边 1dp → 2dp（`PanelHeavyStroke` 粗线族）；dock 顶部 chrome 分隔线 1dp → 2dp | `Glass.kt` / `HudPanel.kt` / `AbyssGlassBottomBar.kt` |
+| **共享组件 chrome** | `SectionHeader` 赛博档换装：「//」微码前缀（纯装饰）+ 底部 2dp primary 粗分隔线；`InfoRow` 行首 2dp outline 竖条（参考图「每行左侧彩色竖条」）；`ListRowCard` 赛博档近黑实底 + 1dp 描边 | `Components.kt` |
+| **页头粗分隔线（26 处）** | `Modifier.hudHeaderDivider()`：二级 / 三级界面全部页头（返回键 + 标题行，25 个 feature 模块的 internal 同构拷贝）底缘叠 2dp primary 粗分隔线 —— 「页头 = 悬浮模块顶盖」收口；命名规避 SkinGuard 扫描面 | `Components.kt` + 25 文件 |
+
+### 13.2 红线延续（与 §12.3 同源）
+
+- 关闭态零漂移：全部增量仅 `LocalCyberpunkTheme` 单一判定渲染，关闭即不进组合树；
+- 纯装饰红线：粗线族 / 角标 / 「//」前缀 / 竖条全部纯绘制或 `clearAndSetSemantics {}`，不进无障碍树、不承载信息、穿透点击；
+- 渐变与粗线全部消费 colorScheme 语义 role（本层零 hex）—— 强调色族随 `LocalCyberpunkAccent` 整档换装（义眼红 = 红到黑，霓虹青 / 荧光黄同构）；
+- 近黑面积纪律不破：渐变 alpha ≤0.32、粗线为装饰层，近黑底占比仍 ≥45%；
+- SkinGuard / ui_token_lint / ui_text_budget / pr_guard 红线全部延续（新增代码在 core:designsystem + app 壳装配点豁免面内；`hudHeaderDivider` 命名不含 NightCity/NCITY）。

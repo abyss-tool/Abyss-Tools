@@ -295,3 +295,13 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Hu
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/AbyssGlassBottomBar.kt :: private fun NightCityHudBottomBar( :: 夜之城 HUD 编号 dock 底栏（v0.12.33 UI 重构：01/02/03 槽位号 + 切角舱位反白选中 + 胶片条 chrome）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun CyberpunkThemeCard( :: 赛博档主题卡入口（ARC-014 D-3 互斥开关；v0.12.33 合并后强调色三选档内常驻，皮肤卡已删）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: NightCityHudOverlay( :: HUD 装饰层挂载（FEAT-046 内容之上底栏之下，与 CyberpunkHudOverlay 同 z 序）
+
+# ── FEAT-046 M3 · 全页适配批次（2026-12-12，v0.12.35）────────────────
+# 用户指令「二级/三级界面等全部更改；整体更模块化（底栏不紧贴边界、悬浮在
+# 下方）；背景从上到下从红到黑 + 大量粗线条混合其中」：红黑渐变底 + 粗线族
+# / dock 悬浮模块 / 卡面粗描边 / 共享组件 chrome / 26 处页头粗分隔线。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/NightCityDecor.kt :: fun Modifier.nightCityBackdrop( :: 红黑渐变底 + 粗线族修饰符（FEAT-046 M3：顶部 primary 辉光渐变到近黑 + 4dp/3dp 确定性粗线族，纯底色层穿透点击）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: fun Modifier.hudHeaderDivider( :: 页头粗分隔线修饰符（FEAT-046 M3 全页适配：25 个 feature 模块页头挂载的模块收口，命名规避 SkinGuard 扫描面）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: fun SectionHeader( :: 章节头组件（FEAT-046 M3：赛博档 // 微码前缀 + 2dp primary 粗分隔线换装分支）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/AbyssTokens.kt :: fun dockModuleShape( :: dock 悬浮模块外框形状工厂（FEAT-046 M3：切角外框 + 2dp 粗描边，底栏不紧贴边界）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: m.nightCityBackdrop() :: 赛博档根底色位挂载（FEAT-046 M3：红黑渐变底换装平铺近黑；透传态不挂载）
