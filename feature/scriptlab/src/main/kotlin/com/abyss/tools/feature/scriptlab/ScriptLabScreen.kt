@@ -93,6 +93,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 
 /**
  * 脚本实验室 —— v0.8.0「Python 插件内置化」的第一阶：
@@ -767,7 +768,8 @@ private fun ScriptLabHeader(shizukuStatus: ShizukuStatus, onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
