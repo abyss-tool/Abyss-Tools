@@ -1,6 +1,8 @@
 package com.abyss.tools.core.designsystem.theme.hud
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 
 /**
  * N-UI-008 §3.1 · 深渊 HUD 冻结色板（`hud.*` 独立命名空间）。
@@ -52,4 +54,25 @@ object HudTokens {
 
     /** `hud.stroke` —— 切角描边（hud.red @ 55%）。 */
     val Stroke = Red.copy(alpha = 0.55f)
+}
+
+/**
+ * N-UI-008 §3.3 · HUD 等宽三层字阶（冻结档位值）。
+ *
+ * **不注册进 `Typography`**（§3.3：十五级 M3 字阶一个不动）—— 档位值由
+ * [hudMonoStyle] 以 M3 `labelSmall` 为基座组装（等宽字族 + 档位字号），
+ * 消费面在 HUD 作用域内取用；micro 档先行落库（M0），label / readout 随
+ * M2 组件批次补全（规格 §3.3 原文）。冻结口径与 HudThemeTest 三档断言
+ * 同源（改档位值必须同批改测试）。
+ */
+object HudMono {
+
+    /** micro 9sp —— 装饰微码层（§2.3 治理：不进 strings.xml / 不参与朗读）。 */
+    val Micro = 9.sp
+
+    /** label 11sp —— HUD 标签 / 状态行（M2 批次）。 */
+    val Label = 11.sp
+
+    /** readout 14sp —— HUD 数据读数（M2 批次）。 */
+    val Readout = 14.sp
 }
