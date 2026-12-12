@@ -34,6 +34,7 @@ import com.abyss.tools.core.plugin.CapabilityBinder
 import com.abyss.tools.core.plugin.LinuxSessionRegistry
 import com.abyss.tools.core.shell.ShizuposedProbe
 import com.abyss.tools.core.shell.ShizuposedStatus
+import com.abyss.tools.core.shell.ShizukuStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -146,11 +147,37 @@ object ServiceRegistry {
         linuxRuntime.warmUp(runtimeScope)
     }
 
-    /** 刷新 Linux 运行环境与 ShizuPosed 状态（插件中心进入 / 点击重试时调用）。 */
+    /**
+     * 刷新 Linux 运行环境与 ShizuPosed 状态（插件中心进入 / 点击重试时调用）。
+     *
+     * 崩溃边界（v0.12.28 崩溃报告 20261212-110159 实证）：运行环境刷新是
+     * **诊断性动作**，任何失败只落 DiagnosticsLog、状态保持「未探测」（null），
+     * 绝不把探测异常放大成进程闪退 —— 旧实现里 shizuposedProbe 未装配时
+     * UninitializedPropertyAccessException 在 DefaultDispatcher 工作线程直接
+     * 杀死进程（报文 Suppressed 可见 StandaloneCoroutine{Cancelling}，退出中
+     * 亦炸）。装配修复见 init() 内 shizuposedProbe 初始化；此处是同源防线。
+     */
     fun refreshRuntimeEnvironment() {
         runtimeScope.launch {
-            linuxRuntime.refresh()
-            shizuposedStatus.value = withContext(Dispatchers.IO) { shizuposedProbe.probe() }
+            runCatching { linuxRuntime.refresh() }
+                .onFailure {
+                    DiagnosticsLog.warn(
+                        DiagnosticsLog.Kind.GENERAL,
+                        subject = "runtime-env",
+                        message = "Linux 运行环境刷新失败：${it.message ?: it.javaClass.simpleName}",
+                    )
+                }
+            shizuposedStatus.value = withContext(Dispatchers.IO) {
+                runCatching { shizuposedProbe.probe() }
+                    .onFailure {
+                        DiagnosticsLog.warn(
+                            DiagnosticsLog.Kind.GENERAL,
+                            subject = "shizuposed",
+                            message = "ShizuPosed 探测失败：${it.message ?: it.javaClass.simpleName}",
+                        )
+                    }
+                    .getOrNull()
+            }
         }
     }
 
@@ -340,6 +367,17 @@ object ServiceRegistry {
             hostSignerSha256 = PublisherSignatures.PINNED_SHA256,
             installedVersions = { installedPluginVersions() },
             indexLoader = { pluginRepository.fetchIndex().getOrNull() },
+        )
+
+        // ── 崩溃修复（v0.12.28 崩溃报告 20261212-110159）───────────────
+        // 补上 #142 遗漏的装配：shizuposedProbe 自引入起只有声明、从未初始化，
+        // 插件中心进入即触发 refreshRuntimeEnvironment() →
+        // UninitializedPropertyAccessException（AbyssApplication.kt:140）闪退。
+        // 探测器入参只有 context + Shizuku 运行态闭包（宿主注入，避免本类依赖
+        // Shizuku API 初始化时序，见 ShizuposedProbe KDoc）；current() 恒不抛。
+        shizuposedProbe = ShizuposedProbe(
+            context = appContext,
+            shizukuRunning = { ShizukuMonitor.current() is ShizukuStatus.Running },
         )
 
         // FEAT-037：深渊agent 直达下载（Guru 发布仓 version.json 固定通道；
