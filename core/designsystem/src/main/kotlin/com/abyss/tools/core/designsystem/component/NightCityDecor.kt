@@ -20,14 +20,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import com.abyss.tools.core.designsystem.theme.CyberpunkSkin
-import com.abyss.tools.core.designsystem.theme.LocalCyberpunkSkin
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.NightCityColors
 import com.abyss.tools.core.designsystem.theme.NightCityDecor
@@ -36,36 +35,41 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * FEAT-046 · 夜之城 HUD 皮肤装饰层（v0.12.29 M1 §8；v0.12.32 M2 全局
- * 骨架增量）。
+ * FEAT-046 · 夜之城 HUD 装饰层（v0.12.29 M1 §8；v0.12.32 M2 全局骨架；
+ * v0.12.33 合并批次 · UI 重构深化）。
  *
  * 复刻参考图顶部 HUD 状态条语汇：左簇「//SYS 微码 + 条码」、右簇
  * 「ZONE : DANGER 三角 + 静态雷达圆盘」、仪表条组「青色细进度条 +
- * 红色粗电量条 + 红色竖线刻度条码」（M2 增量，纯装饰定宽零随机）、
- * 条底 1dp 暗红结构分隔线、左缘竖排微码（M2 增量，参考图左缘旋转
- * 90° 装饰文字），外加全屏低透明度斜切装饰线（参考图 1「红色斜切装饰
- * 片零星分布」）。
+ * 红色粗电量条 + 红色竖线刻度条码」、**胶片条行（v0.12.33 增量，参考图
+ * 顶条下方全宽小红方块 film-strip 行）**、条底 1dp 暗红结构分隔线、
+ * 左缘 + **右缘**竖排微码（v0.12.33 增量：参考图两侧边缘均有旋转装饰
+ * 文字，左缘 rotate 90° / 右缘 rotate -90° 镜像），外加全屏低透明度
+ * 斜切装饰线。
  *
- * 工程红线（与 [CyberpunkHudOverlay] 同源纪律，FEAT-046 §8）：
+ * 合并批次（v0.12.33）：皮肤档删除 —— 本装饰层随赛博档整体生效
+ * （LocalCyberpunkTheme 单一判定）；同时输出两个共享词汇件供
+ * Glass.kt / HudPanel / 底栏消费：
+ *  - [NightCityFilmStrip]：胶片条方块行（顶条 + dock 顶部 chrome 同源）；
+ *  - [Modifier.nightCityPanelBrackets]：卡面四角 L 角标（参考图 HUD
+ *    brackets「[ ]」语汇，整档卡面 chrome）。
+ *
+ * 工程红线（与 CyberpunkHudOverlay 同源纪律，FEAT-046 §8）：
  *  - **纯装饰层，禁承载信息**：时间 / 电量 / 信号等真实系统状态一律
- *    不画（不冒充系统状态栏，不与「信号显示伪装」功能重叠 —— 二者
- *    互不干扰）；微码 / DANGER / 条码 / 雷达全部为固定文案装饰；
+ *    不画（不冒充系统状态栏）；微码 / DANGER / 条码 / 雷达全部为固定
+ *    文案装饰；
  *  - **不进无障碍树**：整条 `clearAndSetSemantics {}`，无
  *    contentDescription，TalkBack 顺序与基线零变化（T07）；
  *  - **穿透点击**：无 pointerInput，Compose 命中测试结构性不拦截触摸；
- *  - **M1 全静态**：雷达针固定角度、无动画无状态 —— 减弱动效零特判
- *    （动效气质 D6 的雷达旋转 / 描边呼吸随 M2 批次）；
- *  - **零组合成本**：非 NCITY_HUD 态（含赛博 VIDEO_NEON 档与关闭态）
- *    整层 if 早退不组合 —— 关闭态与基线零差异（T01）；
- *  - 装配点：`AbyssRoot` 内容之上、底栏之下，与 [CyberpunkHudOverlay]
+ *  - **M1 全静态**：雷达针固定角度、无动画无状态 —— 减弱动效零特判；
+ *  - **零组合成本**：非赛博档整层 if 早退不组合 —— 关闭态与基线零
+ *    差异（T01）；
+ *  - 装配点：`AbyssRoot` 内容之上、底栏之下，与 CyberpunkHudOverlay
  *    同 z 序（底栏近黑实底，装饰不覆盖底栏）。
  */
 @Composable
 fun NightCityHudOverlay(modifier: Modifier = Modifier) {
     val cyber = LocalCyberpunkTheme.current
-    val skin = LocalCyberpunkSkin.current
-    // 双重判定：皮肤装饰仅赛博档 + NCITY_HUD 皮肤态组合（档外零成本）。
-    if (!cyber || skin != CyberpunkSkin.NCITY_HUD) return
+    if (!cyber) return
     val lineDim = MaterialTheme.colorScheme.outline
     Box(
         modifier = modifier
@@ -130,19 +134,26 @@ fun NightCityHudOverlay(modifier: Modifier = Modifier) {
                     NightCityRadarDisc()
                 }
             }
-            // ── FEAT-046 M2 · 仪表条组（v0.12.32）：参考图顶条「青色细进度
-            //    条 + 红色粗电量条 + 红色竖线刻度条码」语汇复刻，纯装饰
-            //    定宽零随机（不承载任何系统状态，禁冒充系统状态栏红线不变）。
+            // ── 仪表条组（参考图顶条「青色细进度条 + 红色粗电量条 + 红色
+            //    竖线刻度条码」语汇复刻，纯装饰定宽零随机）。
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    // 装饰层红线：整组清空语义 —— 不进无障碍树（T07）。
                     .clearAndSetSemantics { }
                     .padding(horizontal = 16.dp)
                     .padding(top = NightCityDecor.GaugeRowSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 NightCityGaugeStrips()
+            }
+            // ── v0.12.33 · 胶片条行（参考图顶条下「全宽小红方块 film-strip」）──
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clearAndSetSemantics { }
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+            ) {
+                NightCityFilmStrip(count = NightCityDecor.FilmSquareCount)
             }
             // ── 条底 1dp 暗红结构分隔线（参考图「顶部红色分隔线」）──────────
             Box(
@@ -153,9 +164,7 @@ fun NightCityHudOverlay(modifier: Modifier = Modifier) {
                     .background(lineDim.copy(alpha = 0.6f)),
             )
         }
-        // ── FEAT-046 M2 · 左缘竖排微码（v0.12.32）：参考图左缘旋转 90° 装饰
-        //    文字语汇，TextGhost 装饰色（不可交互、无语义、不进无障碍树、
-        //    禁承载信息 —— 与微码 / 乱码同款红线）。
+        // ── 左缘竖排微码（参考图左缘旋转 90° 装饰文字，TextGhost 装饰色）。
         Text(
             text = NightCityDecor.SideMicrocode,
             style = MaterialTheme.typography.labelSmall,
@@ -165,6 +174,85 @@ fun NightCityHudOverlay(modifier: Modifier = Modifier) {
                 .rotate(90f)
                 .clearAndSetSemantics { },
         )
+        // ── v0.12.33 · 右缘竖排微码（参考图右缘旋转 -90° 装饰文字，
+        //    左缘镜像 —— 「NO SIGNAL」类终端读出语汇，纯装饰禁承载信息）。
+        Text(
+            text = NightCityDecor.SideMicrocode,
+            style = MaterialTheme.typography.labelSmall,
+            color = NightCityColors.TextGhost.copy(alpha = NightCityDecor.SideMicrocodeAlpha),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .rotate(-90f)
+                .clearAndSetSemantics { },
+        )
+    }
+}
+
+/**
+ * v0.12.33 · 卡面 HUD 四角 L 角标修饰符（参考图「HUD brackets [ ]」语汇）。
+ *
+ * 消费面：HudPanel / Glass.kt HUD 卡面分支 / 底栏 dock —— 整档卡面统一
+ * 获得「四角 L 形瞄准角标」chrome。工程红线：
+ *  - `drawWithContent` 先画内容再叠角标（角标压在卡面之上、bounding box
+ *    直角处，切角卡面处角标压过斜边 = 参考图「角标骑在框上」的原生观感）；
+ *  - 角标 = outline 结构线（LineDim，1.83:1 —— 仅装饰层禁承载信息），
+ *    色彩经 colorScheme 语义 role 消费（本层零 hex）；
+ *  - 纯绘制无语义：调用方负责组合语境（HUD 态才挂本修饰符）。
+ */
+@Composable
+fun Modifier.nightCityPanelBrackets(): Modifier {
+    val bracketColor = MaterialTheme.colorScheme.outline
+    return drawWithContent {
+        drawContent()
+        val arm = NightCityDecor.PanelBracketArm.toPx()
+        val stroke = NightCityDecor.PanelBracketStroke.toPx()
+        val w = size.width
+        val h = size.height
+        if (w > 0f && h > 0f) {
+            // 四角 L 形角标：角点 + 两臂（横 / 竖），臂长受卡片尺寸钳制。
+            val armX = arm.coerceAtMost(w / 3f)
+            val armY = arm.coerceAtMost(h / 3f)
+            // 左上角
+            drawLine(bracketColor, Offset(0f, 0f), Offset(armX, 0f), stroke)
+            drawLine(bracketColor, Offset(0f, 0f), Offset(0f, armY), stroke)
+            // 右上角
+            drawLine(bracketColor, Offset(w, 0f), Offset(w - armX, 0f), stroke)
+            drawLine(bracketColor, Offset(w, 0f), Offset(w, armY), stroke)
+            // 左下角
+            drawLine(bracketColor, Offset(0f, h), Offset(armX, h), stroke)
+            drawLine(bracketColor, Offset(0f, h), Offset(0f, h - armY), stroke)
+            // 右下角
+            drawLine(bracketColor, Offset(w, h), Offset(w - armX, h), stroke)
+            drawLine(bracketColor, Offset(w, h), Offset(w, h - armY), stroke)
+        }
+    }
+}
+
+/**
+ * v0.12.33 · 胶片条方块行（参考图顶条 / 底栏 chrome「小红方块 film-strip」）。
+ *
+ * 确定性方块数（无运行期随机，截图可复现），明暗交替（primary 亮 /
+ * outline 暗）；纯装饰：不进无障碍树（调用方整行 clearAndSetSemantics）、
+ * 禁承载信息、无点击。色彩经 colorScheme 语义 role 消费（本层零 hex）。
+ */
+@Composable
+fun NightCityFilmStrip(
+    modifier: Modifier = Modifier,
+    count: Int = NightCityDecor.FilmSquareCount,
+) {
+    val bright = MaterialTheme.colorScheme.primary.copy(alpha = NightCityDecor.FilmBrightAlpha)
+    val dim = MaterialTheme.colorScheme.outline.copy(alpha = NightCityDecor.FilmDimAlpha)
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(NightCityDecor.FilmSquareSpacing),
+    ) {
+        repeat(count) { i ->
+            Box(
+                modifier = Modifier
+                    .size(NightCityDecor.FilmSquareSize)
+                    .background(if (i % 2 == 0) bright else dim),
+            )
+        }
     }
 }
 

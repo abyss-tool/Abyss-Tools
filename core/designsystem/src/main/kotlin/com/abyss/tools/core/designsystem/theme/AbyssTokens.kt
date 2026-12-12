@@ -248,6 +248,46 @@ object NightCityDecor {
 
     /** 侧缘竖排微码透明度（TextGhost 消费，装饰层「可见但不抢信息」档）。 */
     const val SideMicrocodeAlpha: Float = 0.8f
+
+    // ── v0.12.33（FEAT-046 合并批次 · UI 重构增量 token）──────────────
+    // 用户指令「按参考图改 UI 与布局」：底栏换编号 HUD 舱位 dock、卡面加
+    // 四角 L 角标、顶条加胶片条行 —— 全部只进赛博档（关闭态零漂移）。
+
+    /** 卡面 HUD 四角 L 角标臂长（参考图「HUD brackets [ ]」语汇，纯装饰）。 */
+    val PanelBracketArm: Dp = 10.dp
+
+    /** 卡面 HUD 四角 L 角标描边粗细。 */
+    val PanelBracketStroke: Dp = 1.5.dp
+
+    /** 底栏 HUD 舱位 dock 整体高度（编号行 + 切角舱位 + 标签行）。 */
+    val DockHeight: Dp = 88.dp
+
+    /** 底栏 HUD 舱位切角尺寸（topStart + bottomEnd 斜切，panelShape 同族）。 */
+    val DockSlotNotch: Dp = 6.dp
+
+    /** 底栏 HUD 舱位分隔竖线粗细（1dp LineDim 结构线，装饰层）。 */
+    val DockDividerStroke: Dp = 1.dp
+
+    /** 底栏 HUD 舱位高度（切角方框本体，图标 + 反白选中态容器）。 */
+    val DockSlotHeight: Dp = 44.dp
+
+    /** 底栏 HUD 舱位形状工厂：topStart + bottomEnd 斜切（与 panelShape 同族单点）。 */
+    fun dockSlotShape(): CutCornerShape = CutCornerShape(topStart = DockSlotNotch, bottomEnd = DockSlotNotch)
+
+    /** 胶片条装饰方块边长（顶条 / dock 顶部 chrome 行，参考图 film-strip 语汇）。 */
+    val FilmSquareSize: Dp = 3.dp
+
+    /** 胶片条方块间距。 */
+    val FilmSquareSpacing: Dp = 4.dp
+
+    /** 胶片条亮方块透明度（primary 消费，装饰层「可见但不抢信息」档）。 */
+    const val FilmBrightAlpha: Float = 0.45f
+
+    /** 胶片条暗方块透明度（outline 消费，明暗交替制造节律）。 */
+    const val FilmDimAlpha: Float = 0.18f
+
+    /** 胶片条默认方块数（确定性常量，无运行期随机 —— 截图可复现）。 */
+    const val FilmSquareCount: Int = 16
 }
 
 /**

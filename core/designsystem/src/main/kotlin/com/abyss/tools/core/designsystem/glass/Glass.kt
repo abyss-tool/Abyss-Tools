@@ -39,8 +39,7 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.abyss.tools.core.common.AbyssEdgeTint
-import com.abyss.tools.core.designsystem.theme.CyberpunkSkin
-import com.abyss.tools.core.designsystem.theme.LocalCyberpunkSkin
+import com.abyss.tools.core.designsystem.component.nightCityPanelBrackets
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.NightCityDecor
@@ -235,17 +234,16 @@ fun AbyssGlassSurface(
 
     // ── M3 卡面档
     if (!hasLiveSource) {
-        // ── FEAT-046 M2 · 夜之城 HUD 卡面（v0.12.32）：整树面板换装钥匙 ──
-        // 赛博档 + NCITY_HUD 皮肤态：近黑实底（colorScheme.surface = 冻结
-        // Surface）+ 1dp 暗红描边（outline = LineDim，装饰层禁承载信息）+
-        // 左上/右下 8dp 斜切（[NightCityDecor.panelShape] 与 HudPanel 同源
-        // 单点）。归口层换装 = 全部业务卡面零改动获得参考图「切角面板 +
-        // 暗红结构线」语汇；其余三态（默认 / Mono / 赛博 VIDEO_NEON）逐字
-        // 保留原 M3 卡面（关闭态零差异的结构性保证不变，第 19 步门禁 S4
-        // 锚点零触碰）。
-        if (cyberpunk && LocalCyberpunkSkin.current == CyberpunkSkin.NCITY_HUD) {
+        // ── FEAT-046 合并批次 · 夜之城 HUD 卡面（v0.12.33）：整档换装钥匙 ──
+        // 赛博档：近黑实底（colorScheme.surface）+ 1dp 暗红描边（outline =
+        // LineDim，装饰层禁承载信息）+ 左上/右下 8dp 斜切 + **四角 L 角标**
+        //（v0.12.33 UI 重构增量，参考图 HUD brackets 语汇）+ 底栏/顶条胶片条
+        // 同源 chrome。归口层换装 = 全部业务卡面零改动获得参考图「切角面板 +
+        // 暗红结构线 + 四角角标」语汇；其余两态（默认 / Mono）逐字保留原 M3
+        // 卡面（关闭态零差异的结构性保证不变，第 19 步门禁 S4 锚点同源）。
+        if (cyberpunk) {
             Surface(
-                modifier = modifier,
+                modifier = modifier.then(Modifier.nightCityPanelBrackets()),
                 shape = NightCityDecor.panelShape(),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(

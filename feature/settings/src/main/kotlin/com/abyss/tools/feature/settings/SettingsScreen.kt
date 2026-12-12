@@ -116,7 +116,6 @@ import com.abyss.tools.core.appearance.InAppWallpaperScrimPolicy
 import com.abyss.tools.core.appearance.legacyScrimMigrates
 import androidx.compose.ui.semantics.Role
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
-import com.abyss.tools.core.designsystem.theme.CyberpunkSkin
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.update.ChangelogManifest
 import com.abyss.tools.core.update.InstallExpectation
@@ -811,31 +810,6 @@ class SettingsRepository(context: Context) {
             prefs.edit().putString(KEY_CYBERPUNK_ACCENT, value.key).apply()
         }
 
-    private var _cyberpunkSkin by mutableStateOf(
-        // v0.12.32（FEAT-046 M2 命名裁决）：设置层缺省皮肤翻转为 NCITY_HUD ——
-        // 主题开箱即「夜之城 HUD」红黑视觉（参考图风格）；存量用户已选
-        // 「霓虹夜城」的键值不受影响，未选过皮肤的用户进档即见参考图风格。
-        // 损坏 / 未知持久化值仍经 parse fail-closed 回落 VIDEO_NEON（已知
-        // 安全档，单测与第 19 步门禁双钉）。
-        CyberpunkSkin.parse(prefs.getString(KEY_CYBERPUNK_SKIN, CyberpunkSkin.NCITY_HUD.key))
-    )
-
-    /**
-     * 赛博朋克2077档内皮肤档（FEAT-046，v0.12.29）：霓虹夜城（VIDEO_NEON ——
-     * 现状三强调色子档原样生效）/ 夜之城 HUD（NCITY_HUD —— 冻结红黑战术
-     * 色板整档换装）二选，v0.12.32 起设置层缺省 NCITY_HUD（主题开箱即
-     * 参考图红黑视觉）。仅赛博档开启时生效（关闭态与基线零差异）；不
-     * 新增第二套开关体系（总开关仍是 [cyberpunkTheme]）；未知 / 损坏
-     * 持久化值经 [CyberpunkSkin.parse] fail-closed 回落现状档。
-     * 皮肤状态不进热补丁（FEAT-046 §4：资源随 APK 全量发布，更新链零风险）。
-     */
-    var cyberpunkSkin: CyberpunkSkin
-        get() = _cyberpunkSkin
-        set(value) {
-            _cyberpunkSkin = value
-            prefs.edit().putString(KEY_CYBERPUNK_SKIN, value.key).apply()
-        }
-
     private var _secureScreen by mutableStateOf(prefs.getBoolean(KEY_SECURE_SCREEN, false))
 
     /**
@@ -997,8 +971,6 @@ class SettingsRepository(context: Context) {
         /** ARC-014 M3 D-13：强调色子档持久化键（eye_red / neon_cyan / flux_yellow）。 */
         const val KEY_CYBERPUNK_ACCENT = "theme_cyberpunk_accent"
 
-        /** FEAT-046：档内皮肤档持久化键（video_neon / ncity_hud；v0.12.32 起缺省 ncity_hud —— 主题开箱即夜之城 HUD 视觉）。 */
-        const val KEY_CYBERPUNK_SKIN = "theme_cyberpunk_skin"
         const val KEY_SECURE_SCREEN = "secure_screen"
         const val KEY_NAV_INDICATOR_STYLE = "nav_indicator_style"
         const val KEY_LAUNCHER_ICON = "launcher_icon"
@@ -1373,14 +1345,6 @@ private fun AppearanceSectionPage(
                     CyberpunkThemeCard(settings)
                 }
             }
-            // FEAT-046 §6：夜之城 HUD 皮肤选择卡（仅赛博档开启时可见；
-            // v0.12.32 起缺省 NCITY_HUD = 主题开箱即参考图红黑视觉，
-            // 不新增第二套开关体系）
-            if (NIGHTCITY_SKIN_V1 && settings.cyberpunkTheme) {
-                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
-                    NightCitySkinCard(settings)
-                }
-            }
             // N-WP-008 补丁（用户反馈）：系统壁纸桥独立一键启动卡 —— 与
             // 「单色界面」同级的专属入口：一键启动 = 显式选「系统桥」
             //（透传最高优先级，AUTO 下动态媒体在位时让位的规则不再挡路）；
@@ -1642,14 +1606,6 @@ private const val THEME_MONO_V1 = true
 private const val THEME_CYBERPUNK_V1 = true
 
 /**
- * FEAT-046 · nightcity_skin_v1 灰度 flag：控制设置页「夜之城皮肤」选择卡
- * 可见性（编译期开关，出现对比度 / 门禁 / 真机回归问题时置 false 即整卡
- * 下线，皮肤偏好不丢、回滚零成本）。与 THEME_CYBERPUNK_V1 叠加生效：
- * 总开关仍由赛博档卡持有（本卡仅档内选择，不新增第二套开关体系）。
- */
-private const val NIGHTCITY_SKIN_V1 = true
-
-/**
  * N-WP-009 v2（2026-12-11）· wallpaper_bridge_v1 灰度 flag：控制设置页
  * 「系统壁纸桥」一键启动卡可见性（编译期开关；出现回归置 false 即整卡
  * 下线，回滚零成本）。appearance_bg_v1 / dynamic_bg_v1 / wallpaper_v2_v1
@@ -1838,10 +1794,11 @@ private fun MonoThemeCard(settings: SettingsRepository) {
  * 赛博朋克2077开关（ARC-014 D-3 → M3 D-13 → FEAT-046 M2 命名）：赛博朋克
  * 风主题档 —— 开启后动态取色自动失效、底栏换近黑实底；与单色界面互斥
  * （后开者胜，写入侧经 ThemeFlags 单点裁决）；关闭即回到现有主题。
- * v0.12.32：用户面命名「赛博朋克2077」（参考图口径，设置卡唯一命名
- * 点），档内缺省皮肤 = 夜之城 HUD（红黑视觉开箱即达）；M3：霓虹夜城
- * 皮肤内展开「强调色」子档三选（义眼红 / 霓虹青 / 荧光黄，视频红青
- * 双态换装复刻）—— 切换即整树换色 + 一次性 glitch 换装转场。
+ * v0.12.32：用户面命名「赛博朋克2077」（参考图口径，设置卡唯一命名点）。
+ * v0.12.33（FEAT-046 合并批次）：霓虹夜城与夜之城 HUD 皮肤合并为唯一
+ * 主题（夜之城 HUD 结构语言），「强调色」子档三选（义眼红 / 霓虹青 /
+ * 荧光黄）升格为整档生效 —— 切换即整树换线族 + 一次性 glitch 换装转场；
+ * 底栏同步换编号 HUD 舱位 dock（01/02/03 切角方框 + 反白选中态）。
  */
 @Composable
 private fun CyberpunkThemeCard(settings: SettingsRepository) {
@@ -1866,7 +1823,7 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "红黑夜之城 · 与单色界面互斥",
+                    text = "夜之城HUD · 强调色三选 · 与单色界面互斥",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1880,10 +1837,10 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
         // 视频「区域状态」换装复刻：义眼红（红态 · 默认）/ 霓虹青（青态）/
         // 荧光黄（M2 存量）。色样 = 各档 primary（token 经 CyberpunkAccent.swatch
         // 消费，业务页零硬编码）；选中态描边走 colorScheme.primary 同源。
-        // v0.12.32（FEAT-046 M2）：强调色子档仅 VIDEO_NEON 皮肤内生效
-        // （NCITY_HUD 冻结红黑色板，换色语义让位）—— 档内皮肤 = 夜之城 HUD
-        // 时折叠三选行，切回「霓虹夜城」皮肤即恢复；关闭态零差异不变。
-        if (settings.cyberpunkTheme && settings.cyberpunkSkin == CyberpunkSkin.VIDEO_NEON) {
+        // FEAT-046 合并批次（v0.12.33）：皮肤档删除 —— 强调色三选升格为整档
+        // 生效（夜之城 HUD 骨架冻结共享，线族随强调色换装），档内常驻；
+        // 关闭态零差异不变。
+        if (settings.cyberpunkTheme) {
             Spacer(Modifier.size(12.dp))
             Text(
                 text = "强调色 // ACCENT",
@@ -1933,74 +1890,6 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-/**
- * FEAT-046 §6 · 夜之城 HUD 皮肤选择卡（仅赛博档开启时可见）：
- * 「霓虹夜城 / 夜之城 HUD」二选一 —— v0.12.32 起缺省夜之城 HUD（主题
- * 开箱即参考图红黑视觉，存量已选键值不受影响）：霓虹夜城（VIDEO_NEON）
- * = 现状三强调色子档原样生效；夜之城 HUD（NCITY_HUD）= 冻结红黑战术
- * 色板整档换装（暗红结构线 + 近黑留黑 + 焦点青 + HUD 装饰层）。切换即时生效
- * （CompositionLocal 动态下发整树换装）并触发换档 glitch 转场；
- * 关闭赛博档即整树回落原主题（皮肤偏好保留，再开自动复现）。
- * 与强调色子档正交：VIDEO_NEON 档内子档选择原样生效；NCITY_HUD
- * 固定色板（设计意图：皮肤锁定固定色板，动态取色与子档换色让位）。
- */
-@Composable
-private fun NightCitySkinCard(settings: SettingsRepository) {
-    val skin = settings.cyberpunkSkin
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(16.dp),
-    ) {
-        Text(
-            text = "皮肤 // SKIN",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.size(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            CyberpunkSkin.entries.forEach { option ->
-                val selected = option == skin
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(
-                            width = if (selected) 1.5.dp else 1.dp,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
-                            },
-                            shape = MaterialTheme.shapes.small,
-                        )
-                        .clickable(
-                            onClickLabel = "切换皮肤到${option.label}",
-                            role = Role.Button,
-                        ) { settings.cyberpunkSkin = option }
-                        .padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = option.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = option.labelEn,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }
