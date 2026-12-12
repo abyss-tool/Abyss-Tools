@@ -12,8 +12,8 @@
 #   bash tools/local_gate.sh --jvm      # 轻量：仅 Python 门禁（无需 JDK / Android SDK）
 #   bash tools/local_gate.sh --gradle   # 仅 Gradle（assembleDebug/Release + test）
 #
-# Python 门禁共 19 步（与 ci.yml manifests 注释逐条对齐；N-NXS 批次新增
-# [19/19] 归墟静态不变式门禁；AIDL 契约门禁随 N-NXS-003 实现批次追加）：
+# Python 门禁共 20 步（与 ci.yml manifests 注释逐条对齐；N-NXS 批次新增
+# [19/20] 归墟静态不变式门禁 + [20/20] 归墟 AIDL 契约门禁）：
 # 文件头此前的 [1/9]…[9/9] 为历史残留 —— 实际步骤数以 echo 标签为准；
 # N-UPD-004 起新增 [15/18] 差分链契约门禁；DC-019 第七轮起新增
 # [16/18] 参考图标定常量门禁；N-ANIM-002 起新增 [17/18] 换页动效门禁；
@@ -59,11 +59,15 @@
 #                                   显式关闭 drawStopIndicator / stopSize
 #                                   即红；core:designsystem 封装层为唯一
 #                                   豁免面；--self-test 自入 [7] 基线）
-#   [19/19] nexus_invariant_gate.py  归墟静态不变式门禁（N-NXS-002 / ADR-020：
+#   [19/20] nexus_invariant_gate.py  归墟静态不变式门禁（N-NXS-002 / ADR-020：
 #                                   Provider 恰 7 项 + ABYSS_NEXUS 不虚标 /
 #                                   PrivilegeClient 与授权动作唯一 / core:privilege
 #                                   零 Android 依赖 / targetSdk 28 / 净室无上游
 #                                   二进制与 XStealth / HookScope 禁止项齐备；
+#                                   --self-test 自入 [7] 基线）
+#   [20/20] nexus_aidl_gate.py      归墟 AIDL 契约门禁（N-NXS-003 D-6：契约文件
+#                                   唯一 / INexusRuntime 四方法齐全 /
+#                                   Parcelable 字段顺序一致 / 禁反射替代；
 #                                   --self-test 自入 [7] 基线）
 #
 # 环境要求（FR-002：版本钉死，与 AGENTS.md 工具链整组对齐，勿单独升降）：
@@ -269,8 +273,14 @@ run_python_gates() {
   #   Provider 七变体与能力位不虚标、PrivilegeClient 与授权动作唯一、
   #   core:privilege 纯 JVM、targetSdk 28、净室无上游二进制/XStealth、
   #   HookScope 禁止项齐备、settings 单次登记。带 --self-test。
-  echo "── [19/19] 归墟静态不变式门禁（nexus_invariant_gate.py）"
+  echo "── [19/20] 归墟静态不变式门禁（nexus_invariant_gate.py）"
   python3 tools/nexus_invariant_gate.py
+
+  # ── [20] 归墟 AIDL 契约门禁（N-NXS-003 §6 / ADR-020 D-6）────────────
+  #   契约文件唯一（全仓 basename 查重）/ INexusRuntime 四方法齐全 /
+  #   Parcelable 字段顺序一致 / 禁反射替代。带 --self-test。
+  echo "── [20/20] 归墟 AIDL 契约门禁（nexus_aidl_gate.py）"
+  python3 tools/nexus_aidl_gate.py
 }
 
 if [ "$RUN_GRADLE" -eq 1 ]; then
@@ -280,4 +290,4 @@ if [ "$RUN_PYTHON" -eq 1 ]; then
   run_python_gates
 fi
 
-echo "── N-ENG-001 本地门禁全部通过（与 GitHub Actions CI 同一组命令，共 19 步）"
+echo "── N-ENG-001 本地门禁全部通过（与 GitHub Actions CI 同一组命令，共 20 步）"
