@@ -1,0 +1,42 @@
+name: README · 贡献热力
+
+on:
+  schedule:
+    - cron: "17 3 * * 0" # 每周日 11:17（北京时间）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: readme-snake
+  cancel-in-progress: true
+
+jobs:
+  snake:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 生成贡献热力蛇（Platane/snk）
+        uses: Platane/snk@v3
+        with:
+          github_user_name: abysssnare
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          outputs: |
+            dist/snake-dark.svg?palette=github-dark
+            dist/snake-light.svg?palette=github-light
+
+      - name: 提交变更
+        run: |
+          cp dist/snake-dark.svg docs/assets/snake-dark.svg
+          cp dist/snake-light.svg docs/assets/snake-light.svg
+          git add docs/assets/snake-dark.svg docs/assets/snake-light.svg
+          if git diff --staged --quiet; then
+            echo "蛇图无变化，跳过提交"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(readme): 刷新贡献热力蛇 [skip ci]"
+          git push

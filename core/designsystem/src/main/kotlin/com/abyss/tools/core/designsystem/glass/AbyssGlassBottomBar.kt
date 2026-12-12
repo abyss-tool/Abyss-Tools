@@ -35,9 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -46,16 +43,19 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
+import com.abyss.tools.core.designsystem.component.NightCityFilmStrip
 import com.abyss.tools.core.designsystem.theme.AbyssDimens
-import com.abyss.tools.core.designsystem.theme.CyberpunkColors
-import com.abyss.tools.core.designsystem.theme.CyberpunkDecor
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
+import com.abyss.tools.core.designsystem.theme.NightCityDecor
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
+import com.abyss.tools.core.designsystem.theme.hud.HudGlassBottomBar
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -113,9 +113,6 @@ val AbyssBottomBarHeight = AbyssDimens.GlassBottomBarHeight
 
 /** ARC-012 §7.5：Mono 档底栏高度（64dp + 安全区由调用方注入，N-UI-002 token 化，值不变）。 */
 private val MonoBarHeight = AbyssDimens.MonoBottomBarHeight
-
-/** ARC-014 §7：赛博档底栏高度（与 Mono 同高，N-UI-002 token 化）。 */
-private val CyberpunkBarHeight = AbyssDimens.CyberpunkBottomBarHeight
 
 private val BarBodyHeight = 72.dp
 private val DropletHeight = 56.dp
@@ -222,11 +219,11 @@ fun AbyssGlassBottomBar(
         )
         return
     }
-    // ARC-014 §7：赛博档换实底单样式底栏 —— 组件签名与
-    // LocalAbyssGlassPalette 注入通道同样保持不变（模块纪律 1：业务
-    // 零感知），荧光黄指示条为 Mono §7.5 白色指示条的同构镜像。
+    // ARC-014 §7 → FEAT-046 合并批次（v0.12.33）：赛博档换夜之城 HUD 编号
+    // dock 底栏 —— 组件签名与 LocalAbyssGlassPalette 注入通道保持不变
+    //（模块纪律 1：业务零感知）；合并后无皮肤分发，整档走 dock。
     if (LocalCyberpunkTheme.current) {
-        CyberpunkBottomBar(
+        NightCityHudBottomBar(
             items = items,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
@@ -234,7 +231,25 @@ fun AbyssGlassBottomBar(
         )
         return
     }
-    val motion = rememberAbyssLiquidMotion(selectedIndex, items.size)
+    // N-UI-008 M1 · 深渊 HUD 独立主题底栏外观变体（旁路分支）：仅在 HUD
+    // 作用域内生效（LocalHudTheme != null）；玻璃开关为开（backdrop 活源）
+    // 时取 HudGlassSpec 外观变体（低透深红 + 更硬 blur + ×0.4 折射 + 红切角
+    // 描边），无活源走实底 —— 不激活任何玻璃渲染（AC-11）；指示器选项值
+    // 照常消费不覆写；四 tab 结构不变。与 mono / cyberpunk 分支同构的早退
+    // 委托（组件签名与注入通道零改动）。
+    LocalHudTheme.current?.let { hud ->
+        HudGlassBottomBar(
+            hud = hud,
+            backdrop = backdrop,
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            indicatorStyle = indicatorStyle,
+            modifier = modifier,
+        )
+        return
+    }
+    val motion = rememberAbyssLiquidMotion(selectedIndex, items.size, LocalGlassLiquidBounce.current)
     val iconsBackdrop = rememberLayerBackdrop()
     val magnify = LocalGlassDropletMagnify.current
     // R03 D4：一次性裁决当前唯一图标提供方。
@@ -274,12 +289,12 @@ fun AbyssGlassBottomBar(
     }
     val indicatorPressGain = if (indicatorStyle == AbyssIndicatorStyle.FROSTED) 0.08f else 0.04f
     val rimMode = if (indicatorStyle == AbyssIndicatorStyle.CLEAR) AbyssRimMode.CLEAR else AbyssRimMode.FLOW
-    // v0.11.22：色温档位对流光生效；FROSTED + 冷白保持原 Color.White 观感零回归。
-    val rimColor = if (indicatorStyle == AbyssIndicatorStyle.FROSTED && edgeTint == AbyssEdgeTint.COLD) {
-        Color.White
-    } else {
-        edgeColor
-    }
+    // 色温档位与明暗双档同时对流光生效：FROSTED + 冷白旧实现强制
+    // Color.White(alpha=1)，绕过 palette.rimColor 的深/浅档 alpha
+    //（深色 0.42 / 浅色 0.55）—— 黑夜模式下 Pure White 叠加
+    // BlendMode.Plus 高光即用户反馈的「指示器发白过曝」。统一取
+    // resolveEdgeColor(palette, edgeTint)，与整栏描边 / AGSL 高光同色同强度。
+    val rimColor = edgeColor
 
     var barWidthPx by remember { mutableIntStateOf(0) }
     val count = items.size.coerceAtLeast(1)
@@ -441,12 +456,20 @@ fun AbyssGlassBottomBar(
                             .background(MaterialTheme.colorScheme.primary, CircleShape),
                     )
 
-                    // 4c 唯一图标层（SINGLE GLYPH · R02/R03）：SINGLE_FRONT 档
+                    // 4c 唯一图标层（SINGLE GLYPH · R03）：SINGLE_FRONT 档
                     // 绘制唯一一份选中图标 —— 逐项绝对定位（「自身槽位 - 液滴
-                    // 位置」，v0.11.22 公式不变）；容器与液滴同高、居中对齐
-                    // （几何中心 = 液滴中心，无跨高度 offset 补偿）；放大对整列
-                    // 统一缩放（TransformOrigin.Center，几何中心不漂移）。
+                    // 位置」，v0.11.22 公式不变）。
+                    // 修复（用户反馈「先消失后进入液滴再下移」）：4c 复刻 ③
+                    // Base 列布局（showLabel + labelAlpha=0 保留标签占位），容器
+                    // 高取 BarBodyHeight 并上移 (72-56)/2 —— 图标中心与 ③ 的
+                    // 27dp 基准重合（旧 centerIcon 居中于液滴 = 36dp，差 9dp，
+                    // 即 FEAT-033 修订 0.5 登记过的「跳到偏下位置」）。
+                    // alpha 区间与 ③ 的 ((d-0.5)/0.25) 交叉衔接：d=0.5 时 4c
+                    // 全显、③ 全隐，中间无「两层都隐」的图标消失空档。
                     if (glyphSource == NavGlyphSource.SINGLE_FRONT) {
+                        val dropletToBarOffsetPx = with(density) {
+                            ((BarBodyHeight - DropletHeight) / 2f).toPx()
+                        }
                         Box(Modifier.matchParentSize()) {
                             items.forEachIndexed { index, item ->
                                 Box(
@@ -454,22 +477,22 @@ fun AbyssGlassBottomBar(
                                         .offset {
                                             IntOffset(
                                                 (padPx + index * stridePx - dropletX()).roundToInt(),
-                                                0,
+                                                -dropletToBarOffsetPx.roundToInt(),
                                             )
                                         }
                                         .requiredWidth(slotWidthDp)
-                                        .requiredHeight(DropletHeight)
+                                        .requiredHeight(BarBodyHeight)
                                         .graphicsLayer {
                                             val distance = abs(motion.visualIndex.value - index)
-                                            alpha = ((0.62f - distance) / 0.34f).coerceIn(0f, 1f)
+                                            alpha = ((0.78f - distance) / 0.28f).coerceIn(0f, 1f)
                                         },
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     NavGlyph(
                                         item = item,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        showLabel = false,
-                                        centerIcon = true,
+                                        showLabel = true,
+                                        labelAlpha = 0f,
                                         iconScale = if (magnify) 1.18f else 1f,
                                         modifier = Modifier.fillMaxSize(),
                                     )
@@ -606,42 +629,79 @@ private fun MonoBottomBar(
 }
 
 /**
- * ARC-014 §7 赛博档实底底栏：实底 `#14141F` + 顶部 1dp 分割线，选中项
- * 顶部 2dp 荧光黄指示条（32dp 宽，2dp 圆角）；无 blur / lens / 液滴。
+ * FEAT-046 合并批次（v0.12.33 · UI 重构）· 夜之城 HUD 编号 dock 底栏。
  *
- *  - 选中 = 荧光黄图标 + 11sp 文字（16.29:1 AAA on 实底）；未选中 =
- *    `#7C8698`（实测 4.98:1，AA）；
- *  - badge 收敛为 4dp 荧光黄点且不带数字（对齐 Mono 档 §7.5 白点裁决，
- *    小体量霓虹面积记入 70-20-10 的一成配额内）；
- *  - 顶部 1dp 分割线用 `#2E2E44` 装饰层（1.38:1，禁止承载信息）——
- *    实底 + 分割线替代玻璃 rim，与 Mono 档同构。
+ * 参考图底栏语汇的**布局级重构**（用户指令「按参考图改 UI 和布局」落点）：
+ * 旧「2dp 指示条 + 图标 + 文字」三段槽位 → 换为「编号行 + 切角舱位方框 +
+ * 标签行」结构 —— 顶行 HUD 槽位号（01 / 02 / 03 …）、切角方框舱位
+ * （[NightCityDecor.dockSlotShape]，选中态反白填充：accent 实底 + 近黑
+ * 图标 = 参考图「入场」选中舱位语汇）、顶部胶片条 chrome + 2dp 结构
+ * 分隔粗线。
+ *
+ * FEAT-046 M4（v0.12.37 · 无框色块批次）：用户指令「取消所有边框，原边框
+ * 内用符合整体风格的色块填充」—— 壳体 2dp 粗描边 / 四角 L 角标 / 舱位
+ * 1.5dp·1dp 描边 / 舱位分隔竖线整体退役：壳体改 surfaceContainerHighest
+ * 实色块底座，舱位改「选中 accent 色块 + 未选中 outline @ DockSlotIdleAlpha
+ * idle 色块」双色块自分隔（模块化方格语汇）。
+ *
+ * 工程红线：
+ *  - 触控目标不缩水：整槽位可点（[NightCityDecor.DockHeight] ≥ 48dp），
+ *    点击语义 / contentDescription / Role 与既有底栏同构（AGENTS.md
+ *    「勿单独升降」同源纪律）；
+ *  - 反白选中态 = primary + onPrimary（图形档 ≥3:1，红 3.93 / 青 6.98 /
+ *    黄 8.75 —— 义眼红档沿用 ARC-014「红底近黑字」红线口径）；选中
+ *    标签 = onPrimaryContainer 亮强调（5.42:1+，AA）；
+ *  - 编号行 / 胶片条 / 分隔线为纯装饰（不进无障碍树、不承载信息）；
+ *  - 色彩一律消费 colorScheme 语义 role（三强调色族随 [LocalCyberpunkAccent]
+ *    整档换装），本层零 hex。
  */
 @Composable
-private fun CyberpunkBottomBar(
+private fun NightCityHudBottomBar(
     items: List<AbyssNavItem>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // ARC-014 M3 D-13：选中强调色改消费 colorScheme.primary —— 强调色子档
-    // 跟随（红态红条 / 青态青条，视频整体换色语义）；未选中仍静态中性灰。
+    // 赛博档下 colorScheme = 夜之城 HUD 色板（强调色分发线族），本层零 hex。
     val accent = MaterialTheme.colorScheme.primary
+    val onAccent = MaterialTheme.colorScheme.onPrimary
+    val slotOutline = MaterialTheme.colorScheme.outline
+    val unselected = MaterialTheme.colorScheme.onSurfaceVariant
+    val selectedLabel = MaterialTheme.colorScheme.onPrimaryContainer
+    // FEAT-046 M3（v0.12.35 · 全页适配）· dock 悬浮模块壳（用户指令「让
+    // 下方导航栏不紧贴边界，让其作为模块悬浮在下方」）→ M4（v0.12.37 ·
+    // 无框色块批次）：用户指令「取消所有边框，原边框内用符合整体风格的色
+    // 块填充」—— 2dp 粗描边 / 四角 L 角标 / 舱位描边族整体退役，壳体改
+    // **surfaceContainerHighest 实色块底座**（悬浮于红黑渐变底之上的模块
+    // 浮岛），舱位改 idle / 选中双色块自分隔；悬浮边距由壳层装配点
+    // （AbyssRoot）注入（M3 裁决不变）。
+    val dockShape = NightCityDecor.dockModuleShape()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(CyberpunkColors.Surface),
+            .clip(dockShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
-        // 顶部 1dp 分割线（§7：实底 + 分割线替代玻璃 rim）
+        // ── 顶部 chrome：胶片条 + 2dp 结构分隔粗线（参考图 dock 顶部行）──
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clearAndSetSemantics { }
+                .padding(horizontal = 16.dp, vertical = 3.dp),
+        ) {
+            NightCityFilmStrip()
+        }
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(1.dp)
-                .background(CyberpunkColors.Outline),
+                .height(NightCityDecor.DockChromeDivider)
+                .background(slotOutline.copy(alpha = 0.7f)),
         )
-        Row(Modifier.fillMaxWidth().height(CyberpunkBarHeight)) {
+        Row(Modifier.fillMaxWidth().height(NightCityDecor.DockHeight)) {
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
-                val tint = if (selected) accent else CyberpunkColors.NavUnselected
+                // FEAT-046 M4：舱位分隔竖线随描边族退役 —— idle / 选中色块
+                // 自分隔（方格化），整行更模块化。
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -653,63 +713,69 @@ private fun CyberpunkBottomBar(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    // 项顶部 2dp 强调指示条（选中）；未选中保持同槽位，文字基线不跳。
-                    // ARC-014 M3 D-14：选中指示条加同色纵向辉光（视频霓虹辉光
-                    // 复刻 —— 同色低透明度渐隐，纯绘制无模糊开销）。
-                    Box(
-                        Modifier
-                            .width(32.dp)
-                            .height(6.dp)
-                            .drawBehind {
-                                val glowH = 6.dp.toPx()
-                                val barH = 2.dp.toPx()
-                                if (selected) {
-                                    drawRect(
-                                        color = accent.copy(alpha = CyberpunkDecor.IndicatorGlowAlpha),
-                                        topLeft = Offset.Zero,
-                                        size = Size(size.width, glowH),
-                                    )
-                                    drawRect(
-                                        color = accent,
-                                        topLeft = Offset.Zero,
-                                        size = Size(size.width, barH),
-                                    )
-                                }
-                            },
+                    // ── 编号行：HUD 槽位号（01/02/03…，纯装饰 —— 真实语义名
+                    //    由图标 contentDescription 与标签行承载，编号不进
+                    //    无障碍树）。
+                    Text(
+                        text = "%02d".format(index + 1),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) accent else unselected,
+                        modifier = Modifier.clearAndSetSemantics { },
                     )
-                    Spacer(Modifier.size(6.dp))
-                    if (item.badge != null) {
-                        // §7：badge 用 4dp 强调色点且不带数字（子档跟随）
-                        BadgedBox(
-                            badge = {
-                                Box(
-                                    Modifier
-                                        .size(4.dp)
-                                        .clip(CircleShape)
-                                        .background(accent),
+                    Spacer(Modifier.size(2.dp))
+                    // ── 切角舱位色块（FEAT-046 M4 无框色块批次）：选中 =
+                    //    accent 实底反白（参考图「入场」选中舱位语汇）；未选
+                    //    中 = outline @ DockSlotIdleAlpha 近黑 idle 色块 —— 描边
+                    //    退役，方格由 idle / 选中色块构成（装饰层禁承载信息）。
+                    val slotShape = NightCityDecor.dockSlotShape()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.72f)
+                            .height(NightCityDecor.DockSlotHeight)
+                            .clip(slotShape)
+                            .background(
+                                if (selected) {
+                                    accent
+                                } else {
+                                    slotOutline.copy(alpha = NightCityDecor.DockSlotIdleAlpha)
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (item.badge != null) {
+                            // badge 收敛为 4dp 强调色点（与 Mono 档同款裁决；
+                            // 选中态反白舱位上用近黑点，未选中用强调色点）
+                            BadgedBox(
+                                badge = {
+                                    Box(
+                                        Modifier
+                                            .size(4.dp)
+                                            .clip(CircleShape)
+                                            .background(if (selected) onAccent else accent),
+                                    )
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = item.label,
+                                    tint = if (selected) onAccent else unselected,
+                                    modifier = Modifier.size(24.dp),
                                 )
-                            },
-                        ) {
+                            }
+                        } else {
                             Icon(
                                 imageVector = item.icon,
                                 contentDescription = item.label,
-                                tint = tint,
+                                tint = if (selected) onAccent else unselected,
                                 modifier = Modifier.size(24.dp),
                             )
                         }
-                    } else {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = item.label,
-                            tint = tint,
-                            modifier = Modifier.size(24.dp),
-                        )
                     }
-                    Spacer(Modifier.size(2.dp))
+                    Spacer(Modifier.size(3.dp))
                     Text(
                         text = item.label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = tint,
+                        color = if (selected) selectedLabel else unselected,
                     )
                 }
             }
@@ -774,7 +840,18 @@ private fun NavGlyph(
         return
     }
     Column(
-        modifier = modifier.padding(vertical = NavGlyphRowVerticalPadding),
+        modifier = modifier
+            // 4c 复刻 ③ 列布局后仍需「液滴放大图标」：整列统一缩放并固定
+            // TransformOrigin.Center，放大后图标几何中心不漂移（与
+            // centerIcon 分支同款语义，③ 的 iconScale=1f 不加图层）。
+            .then(
+                if (iconScale != 1f) Modifier.graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                    transformOrigin = TransformOrigin.Center
+                } else Modifier,
+            )
+            .padding(vertical = NavGlyphRowVerticalPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (item.badge != null) {

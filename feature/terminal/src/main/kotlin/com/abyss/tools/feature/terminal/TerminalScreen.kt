@@ -41,12 +41,10 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.SegmentedButton
+
+
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
@@ -91,12 +89,19 @@ import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudThemeContract
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.shell.ShellResult
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.linuxruntime.LinuxTerminalBackend
 import com.abyss.tools.core.plugin.LinuxRuntimePhase
 import com.abyss.tools.core.plugin.LinuxRuntimeStatus
+import com.abyss.tools.core.designsystem.theme.hud.HudInputChip
+import com.abyss.tools.core.designsystem.theme.hud.HudPlainTooltip
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -490,7 +495,7 @@ private fun TerminalSettingsSheet(
     onToggleVtRender: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -525,12 +530,13 @@ private fun TerminalHeader(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(),
-            tooltip = { PlainTooltip { Text("返回") } },
+            tooltip = { HudPlainTooltip { Text("返回") } },
             state = rememberTooltipState(),
         ) {
             IconButton(onClick = onBack) {
@@ -551,7 +557,7 @@ private fun TerminalHeader(
         StatusChip(text = shizukuChipText(shizukuStatus), tone = shizukuChipTone(shizukuStatus))
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(),
-            tooltip = { PlainTooltip { Text("历史记录") } },
+            tooltip = { HudPlainTooltip { Text("历史记录") } },
             state = rememberTooltipState(),
         ) {
             IconButton(onClick = onHistory) {
@@ -677,9 +683,13 @@ private fun ConsoleArea(
 @Composable
 private fun ConsoleLineText(line: ConsoleLine, fontSize: TextUnit) {
     val baseStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = fontSize)
+    // N-UI-008 M1：深渊 HUD 作用域内 ANSI 16 色换 hud 令牌表（AnsiHudColorTable）
+    // —— N-TERM-001 状态机与单元格矩阵零改动，仅 UI 取色层换表；HUD 关闭
+    // （hud = null）走原 vtColor 路径，默认路径与基线逐字节一致（AC-1 / AC-8）。
+    val hud = LocalHudTheme.current
     if (line.spans.isNotEmpty()) {
         Text(
-            text = vtAnnotatedString(line),
+            text = vtAnnotatedString(line, hud),
             // N-UI-002 FR-003：SGR 分段基色显式取色（onSurface ——
             // spans 段落色覆盖基色，未着色段落回落 onSurface）
             color = MaterialTheme.colorScheme.onSurface,
@@ -698,15 +708,22 @@ private fun ConsoleLineText(line: ConsoleLine, fontSize: TextUnit) {
     )
 }
 
-/** spans → AnnotatedString（VT 色板序号 → ARGB；bold / fg / bg 逐段落实）。 */
-private fun vtAnnotatedString(line: ConsoleLine): AnnotatedString =
+/** spans → AnnotatedString（VT 色板序号 → ARGB；bold / fg / bg 逐段落实）。
+ * N-UI-008：hud != null 时 0-15 序号经 AnsiHudColorTable 映射 hud 令牌。 */
+private fun vtAnnotatedString(line: ConsoleLine, hud: HudThemeContract? = null): AnnotatedString =
     buildAnnotatedString {
+        val paletteColor: (Int) -> Color =
+            if (hud != null) {
+                { index -> AnsiHudColorTable.color(index, hud.tokens) }
+            } else {
+                ::vtColor
+            }
         line.spans.forEach { span ->
             val style = span.style
             pushStyle(
                 SpanStyle(
-                    color = style.fg?.let(::vtColor) ?: Color.Unspecified,
-                    background = style.bg?.let(::vtColor) ?: Color.Unspecified,
+                    color = style.fg?.let(paletteColor) ?: Color.Unspecified,
+                    background = style.bg?.let(paletteColor) ?: Color.Unspecified,
                     fontWeight = if (style.bold) FontWeight.Bold else null,
                 ),
             )
@@ -849,7 +866,7 @@ private fun FontSizeRow(
         )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
             FONT_LABELS.forEachIndexed { index, label ->
-                SegmentedButton(
+                HudSegmentedButton(
                     selected = selectedIndex == index,
                     onClick = { onSelect(index) },
                     shape = SegmentedButtonDefaults.itemShape(
@@ -911,7 +928,7 @@ private fun HistorySheet(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.padding(horizontal = 20.dp)) {
             Text(
                 text = "命令历史",
@@ -984,7 +1001,7 @@ private fun HistoryChip(
     onPick: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    InputChip(
+    HudInputChip(
         selected = false,
         onClick = onPick,
         label = {

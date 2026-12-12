@@ -328,6 +328,8 @@ private fun PagingScreenRouter(
             backgroundRepository = registry.backgroundRepository,
             // N-UI-006：自定义壁纸状态注入（双壳同构，旧壳同款单点扇出）。
             wallpaper = controller.wallpaperController,
+            // N-UI-008：深渊 HUD 独立主题控制器（双壳同构，独立 pref）。
+            hudTheme = registry.hudTheme,
             onOpenAppearanceDetail = { pageId ->
                 backStack.push(Screen.AppearanceDetail(pageId))
             },

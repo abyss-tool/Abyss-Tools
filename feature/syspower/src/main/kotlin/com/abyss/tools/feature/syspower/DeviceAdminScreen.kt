@@ -41,6 +41,7 @@ import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 
 /**
  * 设备管理器能力面板（N-DO-001，v0.10.19）—— 官方 DPM 通道的诚实面板：
@@ -104,7 +105,8 @@ fun DeviceAdminScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .hudHeaderDivider(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {

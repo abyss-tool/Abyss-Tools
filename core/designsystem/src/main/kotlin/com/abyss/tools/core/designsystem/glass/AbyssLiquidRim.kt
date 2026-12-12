@@ -137,6 +137,18 @@ private fun Modifier.rimGradient(
             }
         } else {
             onDrawBehind {
+                // 与 AGSL 档同款静态底光：速度为零 / 液滴停在 tab 上时仍有
+                // 一圈受光渐变，不再出现「高光先消失」。
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0f to rimColor.copy(alpha = 0f),
+                        0.30f to rimColor.copy(alpha = rimColor.alpha * 0.10f),
+                        1f to rimColor.copy(alpha = 0f),
+                    ),
+                    topLeft = Offset.Zero,
+                    size = Size(w, h),
+                    alpha = glow,
+                )
                 val stretch = motion.stretch.value
                 val velocity = motion.velocity.value
                 val bandCenter = 0.5f - sign(velocity) * stretch * 0.35f
@@ -234,8 +246,13 @@ half4 main(float2 fragCoord) {
         base = base * band * 1.35 + rim * spec * 0.55 * 1.45;
         sheen = base + corner * 0.85 * (0.35 + 0.65 * rim) - darkEdge;
     } else {
-        sheen = rim * (0.30 + 0.70 * fresnel) * (0.55 + 0.45 * spec);
-        sheen = sheen * band * 1.35 + rim * spec * 0.55;
+        // 静态底光（用户反馈「触到 tab 时渐变高光先消失」）：旧 FLOW 档
+        // 全部亮度都乘 band（速度甩光带），静止零 invalidate 时只剩上一次
+        // 甩带残值 —— 液滴停靠到底栏 tab 上便像高光消失。加一条与速度
+        // 无关的静态 rim 底光，任意停靠位置都有 225° 受光渐变，甩光带仍
+        // 作为叠加层（纯几何光，不写 state，零常驻 invalidate 纪律不变）。
+        float staticSheen = rim * (0.30 + 0.70 * fresnel) * (0.55 + 0.45 * spec);
+        sheen = staticSheen * 0.42 + staticSheen * band * 1.05 + rim * spec * 0.55;
     }
 
     float a = clamp(sheen, 0.0, 1.0);

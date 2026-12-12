@@ -23,10 +23,8 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
@@ -52,6 +50,8 @@ import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 
 /** 动画速度档位（0x = 全关提速感；0.5x 半速；1x 系统默认）。 */
 private val ANIM_OPTIONS: List<Pair<String, Float>> = listOf(
@@ -645,7 +645,7 @@ private fun DisplayAppearanceCard(
     busy: Boolean,
 ) {
     SectionCard {
-        ListItem(
+        HudListItem(
             headlineContent = { Text("深色模式") },
             supportingContent = { Text("当前: ${flagText(darkMode)} · cmd uimode night 全局即时切换") },
             trailingContent = {
@@ -653,7 +653,7 @@ private fun DisplayAppearanceCard(
             },
         )
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        ListItem(
+        HudListItem(
             headlineContent = { Text("亮度") },
             supportingContent = { Text("当前: ${brightnessRead?.toString() ?: "未知"} / 255 · 松手生效") },
             trailingContent = {
@@ -672,7 +672,7 @@ private fun DisplayAppearanceCard(
             onValueChangeFinished = onBrightnessApply,
             enabled = !busy,
         )
-        ListItem(
+        HudListItem(
             headlineContent = { Text("自动亮度（感光调节）") },
             supportingContent = { Text("当前: ${flagText(autoBrightness)} · 开启后手动亮度被系统接管") },
             trailingContent = {
@@ -680,13 +680,13 @@ private fun DisplayAppearanceCard(
             },
         )
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        ListItem(
+        HudListItem(
             headlineContent = { Text("动画速度") },
             supportingContent = { Text("当前: ${animScale?.let { scaleLabel(it) } ?: "未知"} · 三张动画表同步写入") },
         )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             ANIM_OPTIONS.forEachIndexed { index, (label, value) ->
-                SegmentedButton(
+                HudSegmentedButton(
                     selected = animScale == value,
                     onClick = { onAnimScaleSelect(value) },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = ANIM_OPTIONS.size),
@@ -704,13 +704,13 @@ private fun DisplayAppearanceCard(
                 )
             }
         }
-        ListItem(
+        HudListItem(
             headlineContent = { Text("休眠时间（熄屏）") },
             supportingContent = { Text("当前: ${timeoutSeconds?.let { timeoutLabel(it) } ?: "未知"} · 毫秒存储") },
         )
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             TIMEOUT_OPTIONS.forEachIndexed { index, (label, value) ->
-                SegmentedButton(
+                HudSegmentedButton(
                     selected = timeoutSeconds == value,
                     onClick = { onTimeoutSelect(value) },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = TIMEOUT_OPTIONS.size),
@@ -929,7 +929,7 @@ private fun PowerCard(
             )
         }
         HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-        ListItem(
+        HudListItem(
             headlineContent = { Text("省电模式开关") },
             supportingContent = { Text("官方 low_power 项 · 部分 ROM 需广播才刷新") },
             trailingContent = {
@@ -937,7 +937,7 @@ private fun PowerCard(
             },
         )
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        ListItem(
+        HudListItem(
             headlineContent = { Text("充电时保持常亮") },
             supportingContent = { Text("位掩码 7 = AC|USB|无线 · 全源") },
             trailingContent = {
@@ -977,7 +977,7 @@ private fun PerformancePresetCard(
 ) {
     SectionCard {
         PerformanceCommands.Preset.entries.forEachIndexed { index, preset ->
-            ListItem(
+            HudListItem(
                 headlineContent = { Text(preset.label) },
                 supportingContent = { Text(preset.hint) },
                 trailingContent = {
@@ -1007,7 +1007,7 @@ private fun RefreshRateCard(
     busy: Boolean,
 ) {
     SectionCard {
-        ListItem(
+        HudListItem(
             headlineContent = { Text("屏幕刷新率") },
             supportingContent = {
                 Text(
@@ -1047,7 +1047,7 @@ private fun CachedProcessesCard(
     busy: Boolean,
 ) {
     SectionCard {
-        ListItem(
+        HudListItem(
             headlineContent = { Text("后台缓存进程上限") },
             supportingContent = {
                 Text("当前: ${maxCached?.toString() ?: "未知"} · AOSP 默认 ${DeviceConfigCommands.CACHED_DEFAULT}")

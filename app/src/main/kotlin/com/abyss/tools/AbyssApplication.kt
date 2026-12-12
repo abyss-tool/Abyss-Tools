@@ -34,6 +34,7 @@ import com.abyss.tools.core.plugin.CapabilityBinder
 import com.abyss.tools.core.plugin.LinuxSessionRegistry
 import com.abyss.tools.core.shell.ShizuposedProbe
 import com.abyss.tools.core.shell.ShizuposedStatus
+import com.abyss.tools.core.shell.ShizukuStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,6 +73,7 @@ import com.abyss.tools.feature.blueprint.TriggerReceiver
 import com.abyss.tools.feature.interactive.MpkgExtractor
 import com.abyss.tools.feature.disguise.DisguiseSettings
 import com.abyss.tools.feature.guard.GuardSettings
+import com.abyss.tools.feature.settings.HudThemeController
 import com.abyss.tools.feature.settings.SettingsRepository
 import com.abyss.tools.feature.syspower.AndroidDevicePolicyGateway
 import com.abyss.tools.feature.syspower.DevicePolicyGateway
@@ -95,6 +97,13 @@ object ServiceRegistry {
     lateinit var channelClient: PluginChannelClient
     lateinit var pluginInstaller: PluginInstaller
     lateinit var updateManager: UpdateManager
+
+    /**
+     * N-UI-008 · 深渊 HUD 独立主题控制器（旁路皮肤）：独立 pref 文件
+     * abyss_hud_theme，不读写 settings 任何键 —— 独立实例与既有主题仓储
+     * 物理隔离（§0「不写共享存储」）。
+     */
+    lateinit var hudTheme: HudThemeController
 
     /** 桌面图标三选一网关（FEAT-036，PackageManager 别名互斥启停实现）。 */
     lateinit var launcherIconGateway: LauncherIconGateway
@@ -174,11 +183,37 @@ object ServiceRegistry {
         linuxRuntime.warmUp(runtimeScope)
     }
 
-    /** 刷新 Linux 运行环境与 ShizuPosed 状态（插件中心进入 / 点击重试时调用）。 */
+    /**
+     * 刷新 Linux 运行环境与 ShizuPosed 状态（插件中心进入 / 点击重试时调用）。
+     *
+     * 崩溃边界（v0.12.28 崩溃报告 20261212-110159 实证）：运行环境刷新是
+     * **诊断性动作**，任何失败只落 DiagnosticsLog、状态保持「未探测」（null），
+     * 绝不把探测异常放大成进程闪退 —— 旧实现里 shizuposedProbe 未装配时
+     * UninitializedPropertyAccessException 在 DefaultDispatcher 工作线程直接
+     * 杀死进程（报文 Suppressed 可见 StandaloneCoroutine{Cancelling}，退出中
+     * 亦炸）。装配修复见 init() 内 shizuposedProbe 初始化；此处是同源防线。
+     */
     fun refreshRuntimeEnvironment() {
         runtimeScope.launch {
-            linuxRuntime.refresh()
-            shizuposedStatus.value = withContext(Dispatchers.IO) { shizuposedProbe.probe() }
+            runCatching { linuxRuntime.refresh() }
+                .onFailure {
+                    DiagnosticsLog.warn(
+                        DiagnosticsLog.Kind.GENERAL,
+                        subject = "runtime-env",
+                        message = "Linux 运行环境刷新失败：${it.message ?: it.javaClass.simpleName}",
+                    )
+                }
+            shizuposedStatus.value = withContext(Dispatchers.IO) {
+                runCatching { shizuposedProbe.probe() }
+                    .onFailure {
+                        DiagnosticsLog.warn(
+                            DiagnosticsLog.Kind.GENERAL,
+                            subject = "shizuposed",
+                            message = "ShizuPosed 探测失败：${it.message ?: it.javaClass.simpleName}",
+                        )
+                    }
+                    .getOrNull()
+            }
         }
         nexusRuntime.refresh()
     }
@@ -240,6 +275,10 @@ object ServiceRegistry {
         appContextRef = appContext
 
         settings = SettingsRepository(appContext)
+        // N-UI-008：深渊 HUD 独立控制器先行装配（在 ready 判定依赖的
+        // settings 之后、与其它仓储同批；mpkg 打开页竞态期读它时 ready
+        // 门控已生效）。
+        hudTheme = HudThemeController(appContext)
         disguiseSettings = DisguiseSettings(appContext)
         guardSettings = GuardSettings(appContext)
         appInfoProvider = PackageManagerProvider(appContext)
@@ -256,15 +295,23 @@ object ServiceRegistry {
         // （MirrorHealthStore / raceEnabled / localRegion）随实验链移除 ——
         // 择镜回退 v0.11.49 基线（目录序 + probeCache 延迟升序 + 失败冷却），
         // 用户偏好镜像锁定行为与现状一致。
-        val baseTransport: HttpTransport = MirroredTransport(OkHttpTransport(), mirrorRouter)
+        // ── v0.12.28 更新失败修复（同源成对验签）──────────────────────
+        // 验签装饰器改为**直连 delegate + 自控镜像改写**（signed(...) 注入
+        // mirrorRouter）：清单与 .minisig 成对走同一镜像源，验签失败成对
+        // 换源重试，杜绝「清单走 A 镜像、签名走 B 镜像」的 CDN 缓存错配
+        // 伪验签失败（发布仓签名本身合法，实测失败全在拉取侧错配）。
+        // delegate 必须是直连实现 —— 镜像改写由装饰器按源自控，叠一层
+        // MirroredTransport 会双重择镜。
+        val directTransport: HttpTransport = OkHttpTransport()
+        val baseTransport: HttpTransport = MirroredTransport(directTransport, mirrorRouter)
 
         // ── N-SEC-001 清单 detached 签名验签装饰器（M1 默认开启，fail-closed） ──
         // 版本清单 / 插件索引 / 插件补丁通道 三份清单均走 .minisig 验签；
         // APK 与补丁二进制不走 minisign（走 SHA-256 摘要 + Android 安装器签名校验）。
-        val versionSigned = baseTransport.signed("version.json")
-        val changelogSigned = baseTransport.signed("changelog.json")
-        val pluginIndexSigned = baseTransport.signed("plugins.json")
-        val pluginPatchSigned = baseTransport.signed("patches/index.json")
+        val versionSigned = directTransport.signed("version.json", mirrorRouter = mirrorRouter)
+        val changelogSigned = directTransport.signed("changelog.json", mirrorRouter = mirrorRouter)
+        val pluginIndexSigned = directTransport.signed("plugins.json", mirrorRouter = mirrorRouter)
+        val pluginPatchSigned = directTransport.signed("patches/index.json", mirrorRouter = mirrorRouter)
 
         // APK 安装网关（真实实现）：宿主自更新与 APK 插件共用同一条
         // PackageInstaller 通道（同签名门禁 + 用户确认页转发 + 结果广播等待）。
@@ -334,7 +381,8 @@ object ServiceRegistry {
         }
 
         // ── N-SCR-001 签名脚本仓库（M2）：.minisig 验签装饰器复用既有信任锚
-        val scriptIndexSigned = baseTransport.signed("scripts/index.json")
+        // （同源成对拉取：直连 delegate + 路由器注入，同 v0.12.28 修复语义）
+        val scriptIndexSigned = directTransport.signed("scripts/index.json", mirrorRouter = mirrorRouter)
         scriptRepository = ScriptRepository(scriptIndexSigned, AbyssChannels.SCRIPT_INDEX_JSON)
 
         // ARC-104 §4：宿主自消费通道 —— 宿主身份 = 自身包名 + 发布者指纹常量；
@@ -395,6 +443,17 @@ object ServiceRegistry {
             hostSignerSha256 = PublisherSignatures.PINNED_SHA256,
             installedVersions = { installedPluginVersions() },
             indexLoader = { pluginRepository.fetchIndex().getOrNull() },
+        )
+
+        // ── 崩溃修复（v0.12.28 崩溃报告 20261212-110159）───────────────
+        // 补上 #142 遗漏的装配：shizuposedProbe 自引入起只有声明、从未初始化，
+        // 插件中心进入即触发 refreshRuntimeEnvironment() →
+        // UninitializedPropertyAccessException（AbyssApplication.kt:140）闪退。
+        // 探测器入参只有 context + Shizuku 运行态闭包（宿主注入，避免本类依赖
+        // Shizuku API 初始化时序，见 ShizuposedProbe KDoc）；current() 恒不抛。
+        shizuposedProbe = ShizuposedProbe(
+            context = appContext,
+            shizukuRunning = { ShizukuMonitor.current() is ShizukuStatus.Running },
         )
 
         // FEAT-037：深渊agent 直达下载（Guru 发布仓 version.json 固定通道；

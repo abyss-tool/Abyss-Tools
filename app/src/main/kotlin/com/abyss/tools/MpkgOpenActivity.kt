@@ -35,8 +35,11 @@ import com.abyss.tools.core.appearance.WallpaperFit
 import com.abyss.tools.core.common.background.BackgroundFileSignature
 import com.abyss.tools.core.common.background.MpkgContainerKind
 import com.abyss.tools.core.common.background.toHumanMessage
+import com.abyss.tools.core.designsystem.component.nightCityBackdrop
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
+import com.abyss.tools.core.designsystem.theme.hud.HudTheme
 import com.abyss.tools.feature.background.MpkgPreviewSource
 import com.abyss.tools.feature.background.PkgmPackageDecoder
 import com.abyss.tools.feature.background.readProbeHead
@@ -79,15 +82,22 @@ class MpkgOpenActivity : ComponentActivity() {
             // 主题与主壳同构（Application 竞态期诚实回落默认色板）。
             val registry = ServiceRegistry
             val ready = registry.ready
-            AbyssTheme(
-                dynamicColor = if (ready) registry.settings.dynamicColor else false,
-                mono = if (ready) registry.settings.monoTheme else false,
-                // ARC-014 D-3：赛博档同构接线（与主壳同源，竞态期诚实回落）。
-                cyberpunk = if (ready) registry.settings.cyberpunkTheme else false,
-                // ARC-014 M3 D-13：强调色子档同源接线（竞态期回 EYE_RED 缺省）。
-                cyberpunkAccent = if (ready) registry.settings.cyberpunkAccent else CyberpunkAccent.EYE_RED,
+            // N-UI-008：深渊 HUD 旁路 wrapper 同构接线（竞态期诚实回落关闭，
+            // 与赛博档同款 ready 门控 —— §5 状态机）。
+            HudTheme(
+                enabled = ready && registry.hudTheme.hudEnabled,
+                motion = registry.hudTheme.hudMotion,
             ) {
-                GateSurface(uri)
+                AbyssTheme(
+                    dynamicColor = if (ready) registry.settings.dynamicColor else false,
+                    mono = if (ready) registry.settings.monoTheme else false,
+                    // ARC-014 D-3：赛博档同构接线（与主壳同源，竞态期诚实回落）。
+                    cyberpunk = if (ready) registry.settings.cyberpunkTheme else false,
+                    // ARC-014 M3 D-13：强调色子档同源接线（竞态期回 EYE_RED 缺省）。
+                    cyberpunkAccent = if (ready) registry.settings.cyberpunkAccent else CyberpunkAccent.EYE_RED,
+                ) {
+                    GateSurface(uri)
+                }
             }
         }
     }
@@ -110,7 +120,16 @@ class MpkgOpenActivity : ComponentActivity() {
             null -> Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+                    // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档底色位换装
+                    // nightCityBackdrop（红黑渐变 + 粗线族，与主壳同源观感）；
+                    // 非赛博档逐字保留既有平铺底色。
+                    .let { m ->
+                        if (LocalCyberpunkTheme.current) {
+                            m.nightCityBackdrop()
+                        } else {
+                            m.background(MaterialTheme.colorScheme.background)
+                        }
+                    }
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
