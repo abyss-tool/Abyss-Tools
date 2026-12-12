@@ -288,6 +288,69 @@ object NightCityDecor {
 
     /** 胶片条默认方块数（确定性常量，无运行期随机 —— 截图可复现）。 */
     const val FilmSquareCount: Int = 16
+
+    // ── v0.12.35（FEAT-046 M3 · 全页适配批次）────────────────────────
+    // 用户指令「二级 / 三级界面等全部更改；整体更模块化（底栏不紧贴边界、
+    // 悬浮在下方）；背景从上到下从红到黑 + 大量粗线条混合其中」：
+    // 红黑渐变底 / 粗线族 / dock 悬浮模块 / 面板粗描边 / 页头粗分隔线
+    // 六组增量 token —— 全部只进赛博档（关闭态零漂移不变）。
+
+    /** 背景渐变顶部辉光透明度（primary 消费 —— 义眼红态即「顶部红」）。 */
+    const val BackdropGlowTopAlpha: Float = 0.32f
+
+    /** 背景渐变中段辉光透明度（渐变行程 ~31% 高度处）。 */
+    const val BackdropGlowMidAlpha: Float = 0.10f
+
+    /** 背景渐变终止高度占比（此高度以下回落近黑本底 = 「到底黑」）。 */
+    const val BackdropGlowEndFraction: Float = 0.55f
+
+    /** 背景粗横线粗细（参考图 3~6px 粗线语汇的 dp 口径）。 */
+    val BackdropLineStroke: Dp = 4.dp
+
+    /** 背景次级横线粗细（双线 motif 的伴行细线）。 */
+    val BackdropLineSubStroke: Dp = 2.dp
+
+    /** 背景侧缘竖粗线 / 斜切粗线粗细。 */
+    val BackdropEdgeStroke: Dp = 3.dp
+
+    /** 背景粗横线透明度（primary 消费，装饰层「可见但不抢信息」档）。 */
+    const val BackdropLineAlpha: Float = 0.50f
+
+    /** 背景次级线透明度（outline 消费）。 */
+    const val BackdropLineDimAlpha: Float = 0.80f
+
+    /** 面板粗描边（Glass / HudPanel HUD 卡面 2dp 粗线族，粗线条语汇）。 */
+    val PanelHeavyStroke: Dp = 2.dp
+
+    /** dock 悬浮模块左右内缩（不紧贴边界 —— 模块浮岛语汇）。 */
+    val DockFloatHorizontal: Dp = 14.dp
+
+    /** dock 悬浮模块底部内缩（安全区之上的悬浮高度）。 */
+    val DockFloatBottom: Dp = 10.dp
+
+    /** dock 悬浮模块外框切角尺寸。 */
+    val DockModuleNotch: Dp = 10.dp
+
+    /** dock 悬浮模块形状工厂：外框 topStart + bottomEnd 斜切（panelShape 同族）。 */
+    fun dockModuleShape(): CutCornerShape = CutCornerShape(
+        topStart = DockModuleNotch,
+        bottomEnd = DockModuleNotch,
+    )
+
+    /** dock 顶部 chrome 分隔粗线（胶片条行之下的结构线，粗线族）。 */
+    val DockChromeDivider: Dp = 2.dp
+
+    /** 页头粗分隔线粗细（二级 / 三级界面页头模块收口，primary 装饰档）。 */
+    val HeaderDividerStroke: Dp = 2.dp
+
+    /** 页头粗分隔线透明度。 */
+    const val HeaderDividerAlpha: Float = 0.55f
+
+    /** 信息行左侧竖条宽（参考图「每行左侧彩色竖条」语汇，outline 装饰档）。 */
+    val InfoRowTickWidth: Dp = 2.dp
+
+    /** 信息行左侧竖条高。 */
+    val InfoRowTickHeight: Dp = 14.dp
 }
 
 /**

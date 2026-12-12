@@ -75,6 +75,7 @@ import kotlinx.coroutines.withContext
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 
 /**
  * 共享执行器：busy 单旗守卫顺序执行（页面全部写动作共用，防并发写互踩
@@ -229,7 +230,8 @@ internal fun SysControlHeader(onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {

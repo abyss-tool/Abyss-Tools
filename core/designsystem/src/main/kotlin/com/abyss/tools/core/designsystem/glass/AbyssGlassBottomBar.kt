@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
 import com.abyss.tools.core.designsystem.component.NightCityFilmStrip
+import com.abyss.tools.core.designsystem.component.nightCityPanelBrackets
 import com.abyss.tools.core.designsystem.theme.AbyssDimens
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
@@ -643,12 +644,24 @@ private fun NightCityHudBottomBar(
     val slotSurface = MaterialTheme.colorScheme.surface
     val unselected = MaterialTheme.colorScheme.onSurfaceVariant
     val selectedLabel = MaterialTheme.colorScheme.onPrimaryContainer
+    // FEAT-046 M3（v0.12.35 · 全页适配）· dock 悬浮模块壳：用户指令「让
+    // 下方导航栏不紧贴边界，让其作为模块悬浮在下方」—— 外层加切角外框
+    // （dockModuleShape）+ 2dp 粗描边（PanelHeavyStroke，粗线条语汇）+
+    // 四角 L 角标 chrome；悬浮边距由壳层装配点（AbyssRoot）注入。
+    val dockShape = NightCityDecor.dockModuleShape()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(slotSurface),
+            .clip(dockShape)
+            .background(slotSurface)
+            .border(
+                width = NightCityDecor.PanelHeavyStroke,
+                color = slotOutline,
+                shape = dockShape,
+            )
+            .then(Modifier.nightCityPanelBrackets()),
     ) {
-        // ── 顶部 chrome：胶片条 + 1dp 结构分隔线（参考图 dock 顶部行）──
+        // ── 顶部 chrome：胶片条 + 2dp 结构分隔粗线（参考图 dock 顶部行）──
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -660,7 +673,7 @@ private fun NightCityHudBottomBar(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(1.dp)
+                .height(NightCityDecor.DockChromeDivider)
                 .background(slotOutline.copy(alpha = 0.7f)),
         )
         Row(Modifier.fillMaxWidth().height(NightCityDecor.DockHeight)) {

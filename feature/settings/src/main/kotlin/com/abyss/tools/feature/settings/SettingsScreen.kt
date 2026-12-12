@@ -117,6 +117,7 @@ import com.abyss.tools.core.appearance.legacyScrimMigrates
 import androidx.compose.ui.semantics.Role
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.update.ChangelogManifest
 import com.abyss.tools.core.update.InstallExpectation
 import com.abyss.tools.core.update.InstallExpectationViolation
@@ -1143,7 +1144,8 @@ internal fun SettingsDetailHeader(title: String, onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {

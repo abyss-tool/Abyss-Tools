@@ -247,7 +247,9 @@ fun AbyssGlassSurface(
                 shape = NightCityDecor.panelShape(),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(
-                    NightCityDecor.PanelStrokeWidth,
+                    // FEAT-046 M3（v0.12.35 · 全页适配）：卡面描边 1dp → 2dp
+                    // 粗线族（用户指令「大量粗线条混合其中」，粗描边语汇）。
+                    NightCityDecor.PanelHeavyStroke,
                     MaterialTheme.colorScheme.outline,
                 ),
             ) {

@@ -54,6 +54,8 @@ import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.CyberpunkGlitchHost
 import com.abyss.tools.core.designsystem.component.CyberpunkHudOverlay
 import com.abyss.tools.core.designsystem.component.NightCityHudOverlay
+import com.abyss.tools.core.designsystem.component.nightCityBackdrop
+import com.abyss.tools.core.designsystem.theme.NightCityDecor
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
@@ -776,9 +778,16 @@ fun AbyssRoot(
                 .then(if (transparencyLive) Modifier.clearWindowStalePixels() else Modifier)
                 // T0 生效：零底色零纱罩（壁纸本色直出）；
                 // 否则：现状底色逐字不变（透传关闭时回滚零变化）。
+                // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档底色位换装
+                // nightCityBackdrop —— 红到黑纵向渐变 + 粗线族（用户指令
+                // 「背景从上到下从红到黑 + 大量粗线条」）；顶层 tab 之下
+                // 的全页共享同一底色层；透传态（壁纸桥）不挂载，用户壁纸
+                // 偏好原样生效（ARC-014 裁决不变）。非赛博档逐字保留现状。
                 .let { m ->
                     if (transparencyLive) {
                         m
+                    } else if (LocalCyberpunkTheme.current) {
+                        m.nightCityBackdrop()
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }
@@ -1440,6 +1449,10 @@ fun AbyssRoot(
                         // 透传生效时详情页让位 —— 不透明底色会整屏盖住系统壁纸层，
                         // 桥开时壁纸应直达详情页（与顶层 tab 同一观感），仅桥关 /
                         // 透传未生效时保留 N-WP-003 0.4 的不透明语义（回滚零变化）。
+                        // FEAT-046 M3（v0.12.35 · 全页适配）：用户指令「二级 / 三级
+                        // 界面等全部更改」—— 赛博档下该不透明底色位换装
+                        // nightCityBackdrop（红黑渐变 + 粗线族与顶层 tab 同源同观感，
+                        // 详情页不再是平铺近黑）；其余档位逐字保留现状。
                         val detailOpaqueScreen = screen !is Screen.Dashboard &&
                             screen !is Screen.NavHub &&
                             screen !is Screen.Settings &&
@@ -1449,7 +1462,11 @@ fun AbyssRoot(
                                 .fillMaxSize()
                                 .then(
                                     if (detailOpaqueScreen && !transparencyLive) {
-                                        Modifier.background(MaterialTheme.colorScheme.background)
+                                        if (LocalCyberpunkTheme.current) {
+                                            Modifier.nightCityBackdrop()
+                                        } else {
+                                            Modifier.background(MaterialTheme.colorScheme.background)
+                                        }
                                     } else {
                                         Modifier
                                     },
@@ -1537,10 +1554,16 @@ fun AbyssRoot(
             // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）—— U2 收口③：
             // 仅窄屏渲染；中/宽屏由 NavigationSuiteScaffold 的 rail 族接管。
             if (backStack.showBottomBar && compactWidth) {
-                // ARC-012 §7.5 / ARC-014 §7：Mono / 赛博档底栏为全宽实底栏
-                //（非悬浮胶囊）—— 去掉玻璃胶囊的悬浮边距，紧贴屏幕边缘 +
-                // 安全区；赛博档实底 + 2dp 荧光黄指示条为同构镜像。
-                val solidBar = LocalMonoTheme.current || LocalCyberpunkTheme.current
+                // ARC-012 §7.5：Mono 档底栏为全宽实底栏（非悬浮胶囊）—— 去掉
+                // 玻璃胶囊的悬浮边距，紧贴屏幕边缘 + 安全区（零回归不变）。
+                // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档反向裁决 —— dock 改
+                // 「悬浮模块」：用户指令「让下方导航栏不紧贴边界，让其作为模块
+                // 悬浮在下方」—— 左右 14dp / 底 10dp 内缩（安全区之上再悬空一
+                // 层），配合 dock 切角外框 + 2dp 粗描边 + 四角角标（组件层
+                // NightCityHudBottomBar）与全屏红黑渐变底，构成参考图「模块化
+                // 浮岛」布局语汇；默认玻璃档原样保留胶囊悬浮边距。
+                val solidBar = LocalMonoTheme.current
+                val cyberFloat = LocalCyberpunkTheme.current
                 AbyssGlassBottomBar(
                     backdrop = effectiveBackdrop,
                     items = bottomItems,
@@ -1555,10 +1578,13 @@ fun AbyssRoot(
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .then(
-                            if (solidBar) {
-                                Modifier
-                            } else {
-                                Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                            when {
+                                solidBar -> Modifier
+                                cyberFloat -> Modifier.padding(
+                                    horizontal = NightCityDecor.DockFloatHorizontal,
+                                    vertical = NightCityDecor.DockFloatBottom,
+                                )
+                                else -> Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             },
                         ),
                 )
