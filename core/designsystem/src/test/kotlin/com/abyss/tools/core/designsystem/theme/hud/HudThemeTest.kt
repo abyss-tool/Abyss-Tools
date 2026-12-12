@@ -78,10 +78,12 @@ class HudThemeTest {
         val derived = HudGlassSpec().toBarStyle(baseline)
         // 基线实例不被改动（AC-11：不改变 GlassSpec 既有实例）
         assertEquals(before, baseline)
-        // blur 14dp × 0.6 = 8.4dp / lens 2.5dp × 0.4 = 1dp / 12dp × 0.4 = 4.8dp
-        assertEquals(8.4.dp, derived.blurRadius)
-        assertEquals(1.dp, derived.lensHeight)
-        assertEquals(4.8.dp, derived.lensAmount)
+        // blur 14dp × 0.6 ≈ 8.4dp / lens 2.5dp × 0.4 ≈ 1dp / 12dp × 0.4 ≈ 4.8dp
+        // —— Float 乘性派生非精确十进制，断言带容差（冻结的是乘性系数与
+        // 派生关系本身，不是位级十进制字面量）
+        assertEquals(8.4f, derived.blurRadius.value, 0.001f)
+        assertEquals(1f, derived.lensHeight.value, 0.001f)
+        assertEquals(4.8f, derived.lensAmount.value, 0.001f)
         // 底色换 hud.surface @ 82%（低透深红）
         assertEquals(HudTokens.Surface.copy(alpha = 0.82f), derived.solidTint)
     }
