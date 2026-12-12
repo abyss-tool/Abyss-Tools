@@ -37,6 +37,7 @@ import com.abyss.tools.core.common.background.MpkgContainerKind
 import com.abyss.tools.core.common.background.toHumanMessage
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.CyberpunkSkin
 import com.abyss.tools.feature.background.MpkgPreviewSource
 import com.abyss.tools.feature.background.PkgmPackageDecoder
 import com.abyss.tools.feature.background.readProbeHead
@@ -86,6 +87,8 @@ class MpkgOpenActivity : ComponentActivity() {
                 cyberpunk = if (ready) registry.settings.cyberpunkTheme else false,
                 // ARC-014 M3 D-13：强调色子档同源接线（竞态期回 EYE_RED 缺省）。
                 cyberpunkAccent = if (ready) registry.settings.cyberpunkAccent else CyberpunkAccent.EYE_RED,
+                // FEAT-046：档内皮肤档同源接线（竞态期回 VIDEO_NEON 缺省）。
+                cyberpunkSkin = if (ready) registry.settings.cyberpunkSkin else CyberpunkSkin.VIDEO_NEON,
             ) {
                 GateSurface(uri)
             }

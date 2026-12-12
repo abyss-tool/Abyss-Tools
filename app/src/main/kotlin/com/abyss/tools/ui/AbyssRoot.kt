@@ -53,6 +53,7 @@ import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.CyberpunkGlitchHost
 import com.abyss.tools.core.designsystem.component.CyberpunkHudOverlay
+import com.abyss.tools.core.designsystem.component.NightCityHudOverlay
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
@@ -1523,6 +1524,10 @@ fun AbyssRoot(
             // 档位翻转时播放一次（减弱动效自动降级直切）。z 序：内容
             // 之上、底栏之下 —— 底栏为近黑实底，扫描线不覆盖底栏。
             CyberpunkHudOverlay()
+            // FEAT-046 · 夜之城 HUD 皮肤装饰层（仅赛博档 + NCITY_HUD 组合
+            // 时组合，非该态 if 早退零成本）：顶 HUD 条（微码 / 条码 /
+            // ZONE:DANGER / 雷达盘）+ 斜切装饰线；纯装饰不进无障碍树。
+            NightCityHudOverlay()
             CyberpunkGlitchHost()
 
             // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）—— U2 收口③：

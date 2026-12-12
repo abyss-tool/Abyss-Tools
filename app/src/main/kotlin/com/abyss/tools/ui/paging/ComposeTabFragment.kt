@@ -16,6 +16,7 @@ import com.abyss.tools.ServiceRegistry
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.CyberpunkSkin
 
 /**
  * tab 宿主 Fragment（N-UI-004 §4.4 / §8.3 / FR-023）：每 tab 一个
@@ -51,6 +52,8 @@ class ComposeTabFragment : Fragment() {
                     cyberpunk = ServiceRegistry.settings.cyberpunkTheme,
                     // ARC-014 M3 D-13：强调色子档同构接线。
                     cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
+                    // FEAT-046：档内皮肤档同构接线（tab 与全局 host 同皮肤）。
+                    cyberpunkSkin = ServiceRegistry.settings.cyberpunkSkin,
                 ) {
                     if (tabIndex !in 0..3) {
                         // 非法索引 fail-closed：空内容 + 诊断（FR-003，不猜不闪退）

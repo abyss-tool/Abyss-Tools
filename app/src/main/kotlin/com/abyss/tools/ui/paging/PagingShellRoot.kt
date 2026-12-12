@@ -38,6 +38,7 @@ import com.abyss.tools.core.designsystem.glass.GlassProfile
 import com.abyss.tools.core.designsystem.glass.resolveGlassProfile
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.CyberpunkSkin
 import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
 import com.abyss.tools.core.appearance.AppearanceBackdrop
 import com.abyss.tools.core.appearance.FrostSpec
@@ -222,6 +223,8 @@ class PagingShellController private constructor(
                     cyberpunk = ServiceRegistry.settings.cyberpunkTheme,
                     // ARC-014 M3 D-13：强调色子档同构接线。
                     cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
+                    // FEAT-046：档内皮肤档同构接线（背景 host 同档）。
+                    cyberpunkSkin = ServiceRegistry.settings.cyberpunkSkin,
                 ) {
                     AbyssBackdropHostContent(shell)
                 }
