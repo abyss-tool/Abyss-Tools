@@ -53,8 +53,11 @@ import com.abyss.tools.core.common.AbyssIndicatorStyle
 import com.abyss.tools.core.designsystem.theme.AbyssDimens
 import com.abyss.tools.core.designsystem.theme.CyberpunkColors
 import com.abyss.tools.core.designsystem.theme.CyberpunkDecor
+import com.abyss.tools.core.designsystem.theme.CyberpunkSkin
+import com.abyss.tools.core.designsystem.theme.LocalCyberpunkSkin
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
+import com.abyss.tools.core.designsystem.theme.NightCityColors
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -225,13 +228,25 @@ fun AbyssGlassBottomBar(
     // ARC-014 §7：赛博档换实底单样式底栏 —— 组件签名与
     // LocalAbyssGlassPalette 注入通道同样保持不变（模块纪律 1：业务
     // 零感知），荧光黄指示条为 Mono §7.5 白色指示条的同构镜像。
+    // FEAT-046 M2（v0.12.32）：赛博档内按皮肤分发 —— NCITY_HUD 走
+    // 夜之城 HUD 底栏（冻结红黑 chrome），VIDEO_NEON 原样走既有底栏
+    //（零差异）；分发仅嵌套在赛博档分支内，关闭态零漂移不变。
     if (LocalCyberpunkTheme.current) {
-        CyberpunkBottomBar(
-            items = items,
-            selectedIndex = selectedIndex,
-            onSelect = onSelect,
-            modifier = modifier,
-        )
+        if (LocalCyberpunkSkin.current == CyberpunkSkin.NCITY_HUD) {
+            NightCityHudBottomBar(
+                items = items,
+                selectedIndex = selectedIndex,
+                onSelect = onSelect,
+                modifier = modifier,
+            )
+        } else {
+            CyberpunkBottomBar(
+                items = items,
+                selectedIndex = selectedIndex,
+                onSelect = onSelect,
+                modifier = modifier,
+            )
+        }
         return
     }
     val motion = rememberAbyssLiquidMotion(selectedIndex, items.size)
@@ -680,6 +695,123 @@ private fun CyberpunkBottomBar(
                     Spacer(Modifier.size(6.dp))
                     if (item.badge != null) {
                         // §7：badge 用 4dp 强调色点且不带数字（子档跟随）
+                        BadgedBox(
+                            badge = {
+                                Box(
+                                    Modifier
+                                        .size(4.dp)
+                                        .clip(CircleShape)
+                                        .background(accent),
+                                )
+                            },
+                        ) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.label,
+                                tint = tint,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = tint,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Spacer(Modifier.size(2.dp))
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = tint,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * FEAT-046 M2（v0.12.32）· 夜之城 HUD 底栏：冻结红黑战术 chrome 整档
+ * 换装 —— 近黑实底（[NightCityColors.Surface]）+ 顶部「两端 4dp 暗红方块
+ * 角标 + 1dp LineDim 结构分隔线」（参考图底栏红色分隔线 + 小方块角标
+ * 语汇，纯装饰禁承载信息）+ 选中主描边红指示条（2dp + 同色低透明度
+ * 辉光，[CyberpunkBottomBar] 同构镜像）+ 未选中 TextSecondary 次要文字
+ * 色（4.81:1 AA）。选中强调色消费 colorScheme.primary（NCITY_HUD 态下
+ * = [NightCityColors.Line] 主描边红）；badge 收敛为 4dp 强调色点（与
+ * Mono / 赛博档同款裁决）。非 NCITY_HUD 态不进本分支（调用侧分发）。
+ */
+@Composable
+private fun NightCityHudBottomBar(
+    items: List<AbyssNavItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // NCITY_HUD 态下 colorScheme.primary = Line 主描边红（皮肤只换 role
+    // 映射，本层零 hex —— 消费语义 role 的纪律与档外一致）。
+    val accent = MaterialTheme.colorScheme.primary
+    val unselected = NightCityColors.TextSecondary
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(NightCityColors.Surface),
+    ) {
+        // ── 顶部 chrome：两端 4dp 方块角标 + 1dp 暗红结构分隔线 ─────────
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(4.dp).background(NightCityColors.LineDim))
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(1.dp)
+                    .background(NightCityColors.LineDim.copy(alpha = 0.7f)),
+            )
+            Box(Modifier.size(4.dp).background(NightCityColors.LineDim))
+        }
+        Row(Modifier.fillMaxWidth().height(CyberpunkBarHeight)) {
+            items.forEachIndexed { index, item ->
+                val selected = index == selectedIndex
+                val tint = if (selected) accent else unselected
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(
+                            onClickLabel = "切换到${item.label}",
+                            role = Role.Button,
+                        ) { onSelect(index) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    // 项顶部 2dp 主描边红指示条（选中）+ 同色低透明度辉光
+                    //（与 CyberpunkBottomBar 同构，槽位与文字基线零变化）。
+                    Box(
+                        Modifier
+                            .width(32.dp)
+                            .height(6.dp)
+                            .drawBehind {
+                                val glowH = 6.dp.toPx()
+                                val barH = 2.dp.toPx()
+                                if (selected) {
+                                    drawRect(
+                                        color = accent.copy(alpha = CyberpunkDecor.IndicatorGlowAlpha),
+                                        topLeft = Offset.Zero,
+                                        size = Size(size.width, glowH),
+                                    )
+                                    drawRect(
+                                        color = accent,
+                                        topLeft = Offset.Zero,
+                                        size = Size(size.width, barH),
+                                    )
+                                }
+                            },
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    if (item.badge != null) {
                         BadgedBox(
                             badge = {
                                 Box(

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.IconButton
@@ -50,7 +49,7 @@ import kotlin.math.sin
  *    冻结红黑色板），本层零 hex（ARC-006 FR-002 纪律）；
  *  - 编号徽标 / DANGER 标签为**纯装饰**（无语义、无点击），文案恒短于
  *    UI 文案预算红线（UI-001）；
- *  - 形状消费 [CutCornerShape]（左上 + 右下斜切，FEAT-046 §2.5「仿游戏
+ *  - 形状消费 [NightCityDecor.panelShape]（左上 + 右下斜切，FEAT-046 §2.5「仿游戏
  *    UI 切角」）；大字号退化白名单（fontScale ≥1.3 退化为 2dp 圆角）由
  *    M2 批次的 SkinScope 提供，本层不自行读 fontScale。
  */
@@ -176,11 +175,8 @@ fun HudHexButton(
     }
 }
 
-/** HudPanel 切角形状：0dp 圆角 + 左上 / 右下 8dp 斜切（FEAT-046 §2.5）。 */
-private fun nightCityPanelShape() = CutCornerShape(
-    topStart = NightCityDecor.PanelNotch,
-    bottomEnd = NightCityDecor.PanelNotch,
-)
+/** HudPanel 切角形状：共享工厂（v0.12.32 起 Glass.kt HUD 卡面分支同源消费）。 */
+private fun nightCityPanelShape() = NightCityDecor.panelShape()
 
 /**
  * 正六边形（尖顶朝上，外接圆 = 控件内切圆）：确定性几何 —— 无运行期
