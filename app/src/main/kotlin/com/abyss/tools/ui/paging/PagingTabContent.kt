@@ -67,6 +67,7 @@ import com.abyss.tools.feature.settings.SettingsSectionScreen
 import com.abyss.tools.feature.settings.SettingsSections
 import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
 import com.abyss.tools.nexus.rememberNexusConsoleState
+import com.abyss.tools.nexus.rememberNexusPermissionSummary
 import com.abyss.tools.feature.syspower.DeviceAdminScreen
 import com.abyss.tools.feature.syspower.ScenarioScreen
 import com.abyss.tools.feature.syspower.SysControlScreen
@@ -334,6 +335,9 @@ private fun PagingScreenRouter(
             onOpenAppearanceDetail = { pageId ->
                 backStack.push(Screen.AppearanceDetail(pageId))
             },
+            // N-NXS-001：归墟引擎摘要与控制台入口（设置 → 权限分区，双壳同构）
+            nexusSummary = rememberNexusPermissionSummary(),
+            onOpenNexus = { backStack.push(Screen.Tool(ToolCatalog.ID_SHIZUKU_KIT)) },
         )
 
         // N-UI-005 · 外观三级详情页（设置 → 界面 → 详情，双壳同构）
@@ -498,7 +502,7 @@ private fun PagingScreenRouter(
                 )
 
                 ToolCatalog.ID_SHIZUKU_KIT -> {
-                    val nexusConsole = rememberNexusConsoleState(shizukuStatus)
+                    val nexusConsole = rememberNexusConsoleState(shizukuStatus, privilegeSnapshot)
                     ShizukuKitScreen(
                         gateway = registry.shellGateway,
                         shizukuStatus = shizukuStatus,

@@ -139,6 +139,7 @@ import com.abyss.tools.feature.settings.AppearanceDetailScreen
 import com.abyss.tools.feature.settings.MpkgScanScreen
 import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
 import com.abyss.tools.nexus.rememberNexusConsoleState
+import com.abyss.tools.nexus.rememberNexusPermissionSummary
 import com.abyss.tools.feature.syspower.DeviceAdminScreen
 import com.abyss.tools.feature.syspower.ScenarioScreen
 import com.abyss.tools.feature.syspower.SysControlScreen
@@ -1000,6 +1001,9 @@ fun AbyssRoot(
                                     registry.undoCenter.undo(eventId).humanMessage()
                                 },
                                 onBack = { backStack.pop() },
+                                // N-NXS-001：归墟引擎摘要与控制台入口（设置 → 权限分区）
+                                nexusSummary = rememberNexusPermissionSummary(),
+                                onOpenNexus = { backStack.push(Screen.Tool(ToolCatalog.ID_SHIZUKU_KIT)) },
                                 // N-BG-001 §3.2：动态背景仓储（系统壁纸桥一键启动消费；
                                 // N-WP-009 v2：壁纸与背景页/壁纸源总控卡下线后仅桥卡需要）。
                                 backgroundRepository = registry.backgroundRepository,
@@ -1204,7 +1208,7 @@ fun AbyssRoot(
                                 )
 
                                 ToolCatalog.ID_SHIZUKU_KIT -> {
-                                    val nexusConsole = rememberNexusConsoleState(shizukuStatus)
+                                    val nexusConsole = rememberNexusConsoleState(shizukuStatus, privilegeSnapshot)
                                     ShizukuKitScreen(
                                         gateway = registry.shellGateway,
                                         shizukuStatus = shizukuStatus,
