@@ -55,6 +55,10 @@ dependencies {
     // 控制文件 abyssdl-v1 JSON 持久化（downloads/*.abyssdl.json）
     implementation(libs.kotlinx.serialization.json)
 
+    // N-DL-002 U11：OkHttp 传输（连接池 / HTTP2 / 手动重定向）。版本复用
+    // gradle/libs.versions.toml 的 okhttp 4.12.1，与 core:update 同客户端族。
+    implementation(libs.okhttp)
+
     testImplementation(libs.junit)
     // 引擎语义单测：runTest 虚拟时钟（退避 / 取消 / 续传）
     testImplementation(libs.kotlinx.coroutines.test)

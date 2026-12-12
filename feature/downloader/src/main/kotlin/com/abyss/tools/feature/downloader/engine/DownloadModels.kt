@@ -100,6 +100,13 @@ data class TaskSnapshot(
     val degraded: Boolean,
     /** Failed 态人话回执（上游 FR-DL-05 分类语义的 UI 出口）。 */
     val error: String?,
+    /**
+     * N-DL-002 U1：预计剩余毫秒（速度 EWMA 有效且处于 DOWNLOADING 时非空，
+     * 否则 null —— 绝不显示假 ETA）。
+     */
+    val etaMs: Long? = null,
+    /** N-DL-002 U1：当前仍可参与选源的健康源数（镜像看板用）。 */
+    val activeSources: Int = 0,
 )
 
 /** 错误分类（上游 FR-DL-05 决策表的输入面；重试策略见 [RetryPolicy]）。 */
