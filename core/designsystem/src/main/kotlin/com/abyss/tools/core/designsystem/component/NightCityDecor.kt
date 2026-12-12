@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -28,17 +29,22 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.theme.CyberpunkSkin
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkSkin
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
+import com.abyss.tools.core.designsystem.theme.NightCityColors
 import com.abyss.tools.core.designsystem.theme.NightCityDecor
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * FEAT-046 · 夜之城 HUD 皮肤装饰层（v0.12.29 M1，§8）。
+ * FEAT-046 · 夜之城 HUD 皮肤装饰层（v0.12.29 M1 §8；v0.12.32 M2 全局
+ * 骨架增量）。
  *
  * 复刻参考图顶部 HUD 状态条语汇：左簇「//SYS 微码 + 条码」、右簇
- * 「ZONE : DANGER 三角 + 静态雷达圆盘」、条底 1dp 暗红结构分隔线，
- * 外加全屏低透明度斜切装饰线（参考图 1「红色斜切装饰片零星分布」）。
+ * 「ZONE : DANGER 三角 + 静态雷达圆盘」、仪表条组「青色细进度条 +
+ * 红色粗电量条 + 红色竖线刻度条码」（M2 增量，纯装饰定宽零随机）、
+ * 条底 1dp 暗红结构分隔线、左缘竖排微码（M2 增量，参考图左缘旋转
+ * 90° 装饰文字），外加全屏低透明度斜切装饰线（参考图 1「红色斜切装饰
+ * 片零星分布」）。
  *
  * 工程红线（与 [CyberpunkHudOverlay] 同源纪律，FEAT-046 §8）：
  *  - **纯装饰层，禁承载信息**：时间 / 电量 / 信号等真实系统状态一律
@@ -124,6 +130,20 @@ fun NightCityHudOverlay(modifier: Modifier = Modifier) {
                     NightCityRadarDisc()
                 }
             }
+            // ── FEAT-046 M2 · 仪表条组（v0.12.32）：参考图顶条「青色细进度
+            //    条 + 红色粗电量条 + 红色竖线刻度条码」语汇复刻，纯装饰
+            //    定宽零随机（不承载任何系统状态，禁冒充系统状态栏红线不变）。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // 装饰层红线：整组清空语义 —— 不进无障碍树（T07）。
+                    .clearAndSetSemantics { }
+                    .padding(horizontal = 16.dp)
+                    .padding(top = NightCityDecor.GaugeRowSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                NightCityGaugeStrips()
+            }
             // ── 条底 1dp 暗红结构分隔线（参考图「顶部红色分隔线」）──────────
             Box(
                 modifier = Modifier
@@ -133,8 +153,60 @@ fun NightCityHudOverlay(modifier: Modifier = Modifier) {
                     .background(lineDim.copy(alpha = 0.6f)),
             )
         }
+        // ── FEAT-046 M2 · 左缘竖排微码（v0.12.32）：参考图左缘旋转 90° 装饰
+        //    文字语汇，TextGhost 装饰色（不可交互、无语义、不进无障碍树、
+        //    禁承载信息 —— 与微码 / 乱码同款红线）。
+        Text(
+            text = NightCityDecor.SideMicrocode,
+            style = MaterialTheme.typography.labelSmall,
+            color = NightCityColors.TextGhost.copy(alpha = NightCityDecor.SideMicrocodeAlpha),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .rotate(90f)
+                .clearAndSetSemantics { },
+        )
     }
 }
+
+/** 仪表条组（青细条 / 红粗条 / 竖线刻度行，确定性定宽，无运行期随机）。 */
+@Composable
+private fun NightCityGaugeStrips() {
+    val cyan = MaterialTheme.colorScheme.secondary.copy(alpha = NightCityDecor.GaugeAlpha)
+    val red = MaterialTheme.colorScheme.primary.copy(alpha = NightCityDecor.GaugeAlpha)
+    val tick = MaterialTheme.colorScheme.outline.copy(alpha = NightCityDecor.GaugeTickAlpha)
+    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // 青色细仪表条（参考图「青色细进度条」；secondary = AccentCyan）
+            Box(
+                Modifier
+                    .width(NightCityDecor.GaugeCyanWidth)
+                    .height(2.dp)
+                    .background(cyan),
+            )
+            // 红色粗仪表条（参考图「红色粗电量条」；primary = Line）
+            Box(
+                Modifier
+                    .width(NightCityDecor.GaugeRedWidth)
+                    .height(NightCityDecor.GaugeStripHeight)
+                    .background(red),
+            )
+        }
+        // 竖线刻度行（参考图「红色竖线刻度条码」，LineDim 消费）
+        Row(horizontalArrangement = Arrangement.spacedBy(NightCityDecor.GaugeTickSpacing)) {
+            repeat(NightCityGaugeTickCount) {
+                Box(
+                    Modifier
+                        .width(NightCityDecor.GaugeTickWidth)
+                        .height(NightCityDecor.GaugeTickHeight)
+                        .background(tick),
+                )
+            }
+        }
+    }
+}
+
+/** 刻度行竖线数（确定性常量，与条码段宽表同款纪律 —— 截图可复现）。 */
+private const val NightCityGaugeTickCount = 28
 
 /** 条码装饰（确定性段宽表，明暗交替；M1 静态，无运行期随机）。 */
 @Composable
