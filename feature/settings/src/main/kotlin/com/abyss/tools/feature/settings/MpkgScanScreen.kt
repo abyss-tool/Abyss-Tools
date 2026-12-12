@@ -32,7 +32,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -76,6 +75,7 @@ import com.abyss.tools.feature.background.readProbeHead
 import com.abyss.tools.feature.background.zipHasSceneAt
 import com.abyss.tools.feature.interactive.MpkgExtractor
 import com.abyss.tools.feature.wallpaper.InAppWallpaperController
+import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -438,7 +438,7 @@ fun MpkgScanScreen(
             )
         }
 
-        SnackbarHost(
+        HudSnackbarHost(
             hostState = snackbar,
             modifier = Modifier.align(Alignment.BottomCenter),
         )

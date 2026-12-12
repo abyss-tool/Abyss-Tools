@@ -80,6 +80,9 @@ import com.abyss.tools.core.designsystem.glass.rememberAbyssBackdrop
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
+import com.abyss.tools.core.designsystem.theme.hud.HudOverlay
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
+import com.abyss.tools.core.designsystem.theme.hud.hudBackdrop
 import com.abyss.tools.core.appearance.AppearanceBackdrop
 import com.abyss.tools.core.appearance.LocalAppearanceSettings
 import com.abyss.tools.core.appearance.monoEnforced
@@ -788,6 +791,11 @@ fun AbyssRoot(
                         m
                     } else if (LocalCyberpunkTheme.current) {
                         m.nightCityBackdrop()
+                    } else if (LocalHudTheme.current != null) {
+                        // N-UI-008 M1：深渊 HUD 底色位（旁路分支，在既有
+                        // mono / 赛博分支之后 —— 渲染共存裁决：既有档位优先，
+                        // 深渊 HUD 仅在默认档上生效，档位值本身零读写）。
+                        m.hudBackdrop()
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }
@@ -996,6 +1004,8 @@ fun AbyssRoot(
                                 backgroundRepository = registry.backgroundRepository,
                                 // N-UI-006：自定义壁纸状态注入（应用内壁纸控制器单点扇出）。
                                 wallpaper = wallpaperController,
+                                // N-UI-008：深渊 HUD 独立主题控制器（独立 pref，不读写既有键）。
+                                hudTheme = registry.hudTheme,
                                 // N-UI-005：外观三级详情页入口（返回栈 push）。
                                 onOpenAppearanceDetail = { pageId ->
                                     backStack.push(Screen.AppearanceDetail(pageId))
@@ -1550,6 +1560,11 @@ fun AbyssRoot(
             // ZONE:DANGER / 雷达盘）+ 斜切装饰线；纯装饰不进无障碍树。
             NightCityHudOverlay()
             CyberpunkGlitchHost()
+            // N-UI-008 M1 · 深渊 HUD 页顶装饰条覆盖层（仅深渊 HUD 开启时
+            // 组合，非该态 if 早退零成本）：微码 / ZONE 状态 / 警示三角 /
+            // 结构分隔线；纯装饰不进无障碍树、穿透点击，与既有 HUD 覆盖
+            // 层同 z 序（内容之上、底栏之下）。
+            HudOverlay()
 
             // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）—— U2 收口③：
             // 仅窄屏渲染；中/宽屏由 NavigationSuiteScaffold 的 rail 族接管。

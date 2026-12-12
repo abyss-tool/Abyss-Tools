@@ -286,14 +286,14 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundPol
 # ── FEAT-046 · 夜之城 HUD 皮肤 → v0.12.33 合并批次（2026-12-12）──────
 # 皮肤档删除（霓虹夜城与夜之城HUD合并为唯一主题，强调色三选整档生效）：
 # CyberpunkSkin 枚举 / NightCitySkinCard 皮肤卡两地标随源删除而退役，
-# 合并世界以强调色分发 + 编号 dock + 四角 L 角标三新地标接续守卫。
+# 合并世界以强调色分发 + 编号 dock 两新地标接续守卫；四角 L 角标地标随
+# M4 无框色块批次（v0.12.37「取消所有边框」用户指令）随源删除而退役。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/NightCityColors.kt :: object NightCityColors :: 冻结红黑战术色板（FEAT-046 §3 → v0.12.33 合并批次骨架 + 青/黄线族，第 19 步门禁逐 hex 断言）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/NightCityColors.kt :: fun nightCityColorScheme( :: 强调色分发入口（v0.12.33 合并批次：义眼红/霓虹青/荧光黄三线族换装，骨架冻结共享）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/NightCityDecor.kt :: fun NightCityHudOverlay( :: 夜之城 HUD 装饰层（FEAT-046 顶条微码/条码/ZONE:DANGER/雷达盘/胶片条/双缘微码，clearAndSetSemantics 不进无障碍树）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/NightCityDecor.kt :: fun Modifier.nightCityPanelBrackets( :: 卡面四角 L 角标修饰符（v0.12.33 UI 重构：参考图 HUD brackets 语汇）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/HudPanel.kt :: fun HudPanel( :: HUD 词汇组件（FEAT-046 切角面板 + 四角 L 角标，档内替身消费面）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/AbyssGlassBottomBar.kt :: private fun NightCityHudBottomBar( :: 夜之城 HUD 编号 dock 底栏（v0.12.33 UI 重构：01/02/03 槽位号 + 切角舱位反白选中 + 胶片条 chrome）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun CyberpunkThemeCard( :: 赛博档主题卡入口（ARC-014 D-3 互斥开关；v0.12.33 合并后强调色三选档内常驻，皮肤卡已删）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/HudPanel.kt :: fun HudPanel( :: HUD 词汇组件（FEAT-046 切角面板 → M4 无框实色块底座，档内替身消费面）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/AbyssGlassBottomBar.kt :: private fun NightCityHudBottomBar( :: 夜之城 HUD 编号 dock 底栏（v0.12.33 UI 重构 → M4 无框色块：01/02/03 槽位号 + 切角舱位色块选中 + 胶片条 chrome）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun CyberpunkThemeCard( :: 赛博档主题卡入口（ARC-014 D-3 互斥开关；v0.12.37 M4 后强调色单控点击轮换档内常驻）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: NightCityHudOverlay( :: HUD 装饰层挂载（FEAT-046 内容之上底栏之下，与 CyberpunkHudOverlay 同 z 序）
 
 # ── FEAT-046 M3 · 全页适配批次（2026-12-12，v0.12.35）────────────────
@@ -303,5 +303,35 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: NightCityHudOverlay( :: H
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/NightCityDecor.kt :: fun Modifier.nightCityBackdrop( :: 红黑渐变底 + 粗线族修饰符（FEAT-046 M3：顶部 primary 辉光渐变到近黑 + 4dp/3dp 确定性粗线族，纯底色层穿透点击）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: fun Modifier.hudHeaderDivider( :: 页头粗分隔线修饰符（FEAT-046 M3 全页适配：25 个 feature 模块页头挂载的模块收口，命名规避 SkinGuard 扫描面）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: fun SectionHeader( :: 章节头组件（FEAT-046 M3：赛博档 // 微码前缀 + 2dp primary 粗分隔线换装分支）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/AbyssTokens.kt :: fun dockModuleShape( :: dock 悬浮模块外框形状工厂（FEAT-046 M3：切角外框 + 2dp 粗描边，底栏不紧贴边界）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/AbyssTokens.kt :: fun dockModuleShape( :: dock 悬浮模块外框形状工厂（FEAT-046 M3：切角外框悬浮模块，M4 起无框色块底座）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: m.nightCityBackdrop() :: 赛博档根底色位挂载（FEAT-046 M3：红黑渐变底换装平铺近黑；透传态不挂载）
+
+# ── FEAT-046 M4 · 无框色块批次（2026-12-12，v0.12.37）──────────────
+# 用户指令「取消所有边框，原边框内用符合整体风格的色块填充；三个强调色
+# 选项整合成一个，由点击触发切换并增加过渡动画」：模块方格全部换实色块
+# 底座（描边/角标族退役），强调色单控点击轮换 + 整树换装过渡动画。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: fun animateNightCityScheme( :: 赛博档强调色换装过渡动画（FEAT-046 M4：线族 role 420ms 平滑渐变 + 减弱动效降级直切，仅赛博分支接线）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/CyberpunkColors.kt :: fun next( :: 强调色单控点击轮换（FEAT-046 M4：义眼红→霓虹青→荧光黄循环，纯 Kotlin 可单测）
+
+# ── N-UI-008 · 深渊 HUD 独立主题（2026-12-12，M0+M1+M2 切片一）──────
+# 旁路皮肤通道：LocalHudTheme 与既有主题体系并存，不改写任何既有 Local；
+# 独立 pref 文件 abyss_hud_theme；装饰串门禁第 21 步。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudThemeContract.kt :: val LocalHudTheme = compositionLocalOf<HudThemeContract?> :: 旁路 CompositionLocal（N-UI-008 隔离核心：缺省 null = 默认路径逐字节不变）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTokens.kt :: val Bg = Color(0xFF0A0A0F) :: 冻结色板首 token（hud.* 命名空间，三源冻结表锚点）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: fun Modifier.hudBackdrop( :: HUD 根底色位修饰符（近黑底 + 栅格 + 扫描线，AbyssRoot 旁路分支消费）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudGlass.kt :: fun toBarStyle( :: 玻璃外观变体派生（AC-11：乘性 copy，基线 AbyssGlassStyle 实例零改动）
+feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/AnsiHudColorTable.kt :: object AnsiHudColorTable :: 终端 ANSI 16 色 HUD 映射（M1 首发页，仅 UI 取色层换表）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/HudThemeSection.kt :: fun HudThemeCard( :: 设置页深渊 HUD 独立条目（开关 + 四档动效 + 内嵌预览，独立 pref 不联动既有选项）
+app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: HudTheme( :: 根 Composable 旁路 wrapper 外包（四 AbyssTheme 装配点的单点接线）
+tools/hud_decoration_lint.py :: def check_strings_files( :: 第 21 步门禁（HUD 装饰串零 strings.xml + 冻结表三源同值 + 语义清空锚点）
+
+# ── N-UI-008 M2 全量 · 深渊 HUD 组件归口批次（2026-12-12）──────────────
+# M0→M1→M2 收口：M3 十组件 68 处调用点归口 HudM3（早退委托，null 路径
+# 逐参直传）；状态视图三件套 HUD 切角卡；引导页 PermissionCard HUD 分支；
+# HudMono 等宽三档字阶；AC-9 主题快照。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudM3.kt :: fun HudListItem( :: M3 十组件 HUD 归口包装（N-UI-008 M2：SearchBar/TimePicker/PullToRefreshBox/InputChip/PlainTooltip/SegmentedButton/ModalBottomSheet/ListItem/Badge/SnackbarHost 早退委托 + hud*Colors 色板工厂）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudStateViews.kt :: fun HudStateCard( :: 状态视图三件套 HUD 切角卡（N-UI-008 M2：cutMedium + Surface + 1dp Stroke，Loading/Error/Empty 早退委托）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: fun LoadingState( :: 三态占位件 HUD 早退分支挂载（N-UI-008 M2：HudThemeResolver.hudActive 委托 HudLoadingState）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTokens.kt :: val Readout = 14.sp :: HUD 等宽三档字阶冻结锚点（N-UI-008 M2 §3.3：micro 9sp / label 11sp / readout 14sp，HudThemeTest 同批冻结）
+feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt :: fun PermissionCard( :: 新手引导卡面 HUD 切角卡分支（N-UI-008 M2：免责声明与八步卡面单点收口）
+core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudM3SnapshotTest.kt :: fun 五色板工厂_派生值逐项命中冻结表() :: AC-9 十组件主题快照（N-UI-008 M2：色板工厂冻结 + 同屏组合语义锚）

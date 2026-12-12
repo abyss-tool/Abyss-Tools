@@ -38,6 +38,7 @@ import com.abyss.tools.core.designsystem.glass.GlassBackgroundProfile
 import com.abyss.tools.core.designsystem.glass.GlassProfile
 import com.abyss.tools.core.designsystem.glass.resolveGlassProfile
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
+import com.abyss.tools.core.designsystem.theme.hud.HudTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
@@ -217,15 +218,22 @@ class PagingShellController private constructor(
 
             // 全局背景 composition（D3 单点采样）：AbyssBackdropHost 独立 ComposeView
             backdropHost.setContent {
-                AbyssTheme(
-                    dynamicColor = ServiceRegistry.settings.dynamicColor,
-                    mono = ServiceRegistry.settings.monoTheme,
-                    // ARC-014 D-3：赛博档同构接线（背景 composition 单点）。
-                    cyberpunk = ServiceRegistry.settings.cyberpunkTheme,
-                    // ARC-014 M3 D-13：强调色子档同构接线。
-                    cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
+                // N-UI-008：深渊 HUD 旁路 wrapper 同构接线（背景 composition
+                // 单点 —— 壳与 tab / 背景宿主同档，§5 状态机）。
+                HudTheme(
+                    enabled = ServiceRegistry.hudTheme.hudEnabled,
+                    motion = ServiceRegistry.hudTheme.hudMotion,
                 ) {
-                    AbyssBackdropHostContent(shell)
+                    AbyssTheme(
+                        dynamicColor = ServiceRegistry.settings.dynamicColor,
+                        mono = ServiceRegistry.settings.monoTheme,
+                        // ARC-014 D-3：赛博档同构接线（背景 composition 单点）。
+                        cyberpunk = ServiceRegistry.settings.cyberpunkTheme,
+                        // ARC-014 M3 D-13：强调色子档同构接线。
+                        cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
+                    ) {
+                        AbyssBackdropHostContent(shell)
+                    }
                 }
             }
             return shell

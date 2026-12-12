@@ -1,12 +1,12 @@
 > 深渊工具 Abyss Tools · 软件规格说明书（功能）
-> 状态：**已实现（v0.12.29 M1 皮肤内核 + v0.12.32 M2 全局骨架部分 + v0.12.33 合并批次）** ｜ 优先级：**P2** ｜ 里程碑：**收口** ｜ 承载形态：**主壳内置** ｜ 基线：**v0.12.27 / versionCode 196** ｜ 编制日期：**2026-12-12**（v0.12.32 增补：2026-12-12；v0.12.33 合并批次增补：2026-12-12）
+> 状态：**已实现（v0.12.29 M1 皮肤内核 + v0.12.32 M2 全局骨架部分 + v0.12.33 合并批次 + v0.12.35 M3 全页适配 + v0.12.37 M4 无框色块批次）** ｜ 优先级：**P2** ｜ 里程碑：**收口** ｜ 承载形态：**主壳内置** ｜ 基线：**v0.12.27 / versionCode 196** ｜ 编制日期：**2026-12-12**（v0.12.32 / v0.12.33 / v0.12.35 / v0.12.37 增补：2026-12-12）
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `FEAT-046` |
 | 所属域 | 功能 |
 | 承载形态 | 主壳内置 |
-| 当前状态 | M1 皮肤内核已实现（v0.12.29）；M2 全局骨架部分已实现（v0.12.32）；**v0.12.33 合并批次已实现**（用户指令「把霓虹夜城和夜之城hud合并、保留强调色选项、按参考图改 UI 与布局」：皮肤档删除、强调色三选升格整档生效、底栏换编号 HUD 舱位 dock、卡面四角 L 角标、顶条胶片条行与右缘微码，详见 §12 增补）；**M3 全页适配批次已实现（v0.12.35，§13 增补**：红黑渐变底 + 粗线族全页挂载、dock 悬浮模块、卡面 2dp 粗描边、共享组件 chrome、26 处页头粗分隔线**）**；M2 动效批次 / M4 外围生态 / M5 加权相似度 ≥75% 验收按 §9 分批推进 |
+| 当前状态 | M1 皮肤内核已实现（v0.12.29）；M2 全局骨架部分已实现（v0.12.32）；**v0.12.33 合并批次已实现**（用户指令「把霓虹夜城和夜之城hud合并、保留强调色选项、按参考图改 UI 与布局」：皮肤档删除、强调色三选升格整档生效、底栏换编号 HUD 舱位 dock、卡面四角 L 角标、顶条胶片条行与右缘微码，详见 §12 增补）；**M3 全页适配批次已实现（v0.12.35，§13 增补**：红黑渐变底 + 粗线族全页挂载、dock 悬浮模块、卡面 2dp 粗描边、共享组件 chrome、26 处页头粗分隔线**）**；**M4 无框色块批次已实现（v0.12.37，§14 增补**：用户指令「取消所有边框，原边框内用符合整体风格的色块填充；三个强调色选项整合成一个，点击触发切换 + 过渡动画」—— 描边 / 角标族整体退役、模块方格换实色块底座、强调色单控点击轮换 + 420ms 换装过渡动画，外围生态 / 验收批次顺延为 M5 / M6**）**；M2 动效批次 / M5 外围生态 / M6 加权相似度 ≥75% 验收按 §9 分批推进 |
 | 优先级 / 里程碑 | P2 / 收口 |
 | 标签 | 外观 · 主题档 · 赛博朋克 · 夜之城 HUD · 皮肤 · 相似度门禁 |
 | 关联规格 | `ARC-014`（赛博主题档，本规格为其档内皮肤增强，零改动零降级）、`ARC-012`（Mono 档互斥裁决不变）、`FEAT-035`（设置分区注册表不变）、`FEAT-044`（外观分区挂载点） |
@@ -139,8 +139,9 @@ RemoteViews 层经 RemoteViewSimPalette 固定色值投影（NightCity* token，
 | M1 皮肤内核（v0.12.29） | `CyberpunkSkin` 枚举 / 冻结色板 / `Theme.kt` 装配 / 仓储键 / 设置卡 / HUD 装饰层 / glitch 皮肤触发 / RemoteViews 投影 token / 单测 / 第 19 步门禁 / 地标 / 规格登记 | T01、T03、T04、T05-静态、T06（功能零改动经 SkinGuard）、T11、T12 |
 | M2 全局骨架（**部分，v0.12.32**） | 已落：主题档用户面命名「赛博朋克2077」（设置卡唯一命名点）+ 设置层缺省皮肤翻转 NCITY_HUD（主题开箱即参考图风格）+ `AbyssGlassSurface` HUD 卡面（Glass 归口层换装：近黑实底 + 1dp LineDim 描边 + 切角，整树面板零改动获得 HUD 语汇）+ 底栏 NCITY chrome（两端方块角标 + 1dp 结构分隔线 + 主描边红指示条）+ HUD 顶条仪表条组（青细条 / 红粗条 / 竖线刻度）与左缘竖排微码（纯装饰定宽零随机）。未落：HUD 顶条动效批次（雷达旋转 / 描边呼吸 + 减弱动效降级） | D1 / D3 / D4 部分达标（静态面）；D6 随动效批次 |
 | M2 剩余 → M3 全页适配 | HUD 顶条动效、终端 ANSI 映射、逐页深化 | D2、D7；T06 全量功能回归 |
-| M4 外围生态 | 桌面组件 / 壁纸档 / 灵动岛 / 图标包 / 插件只读色值 | T07–T09 |
-| M5 验收发布 | golden 截图相似度自动化 ≥75、性能门禁 | T05 全量、T10 |
+| M4 无框色块批次（v0.12.37 · 用户指令插入，原 M4/M5 顺延） | 描边 / 角标族整体退役 → 实色块底座；强调色三选 UI 整合为单控点击轮换 + 换装过渡动画 | T01、T03、T05-静态、T12 |
+| M5 外围生态（原 M4 · 批次顺延） | 桌面组件 / 壁纸档 / 灵动岛 / 图标包 / 插件只读色值 | T07–T09 |
+| M6 验收发布（原 M5 · 批次顺延） | golden 截图相似度自动化 ≥75、性能门禁 | T05 全量、T10 |
 
 ## 10. 测试矩阵
 
@@ -221,3 +222,30 @@ RemoteViews 层经 RemoteViewSimPalette 固定色值投影（NightCity* token，
 - 渐变与粗线全部消费 colorScheme 语义 role（本层零 hex）—— 强调色族随 `LocalCyberpunkAccent` 整档换装（义眼红 = 红到黑，霓虹青 / 荧光黄同构）；
 - 近黑面积纪律不破：渐变 alpha ≤0.32、粗线为装饰层，近黑底占比仍 ≥45%；
 - SkinGuard / ui_token_lint / ui_text_budget / pr_guard 红线全部延续（新增代码在 core:designsystem + app 壳装配点豁免面内；`hudHeaderDivider` 命名不含 NightCity/NCITY）。
+
+---
+
+## 14. M4 无框色块批次增补（2026-12-12 · v0.12.37）
+
+**用户指令**：「让整体方格更模块化，但是取消所有边框，原边框内用符合整体风格的色块填充。将三个强调色选项取消掉，整合成一个。由点击触发切换，并增加过度动画。」
+
+### 14.1 落点总表（全部仅进赛博档，关闭态零漂移）
+
+| 落点 | 内容 | 承载 |
+| --- | --- | --- |
+| **模块无框色块底座** | 描边族整体退役（Glass 2dp 粗描边 / HudPanel 2dp / AbyssCard 1dp 强调描边 / ListRowCard 1dp）：四类卡面统一换 **surfaceContainerHighest 实色块底座**（#2A0F11 近黑红块，正文 13.4:1 / 次要文字 4.56:1）—— 模块化方格由色块明度差承载，切角形状保留 | `Glass.kt` / `HudPanel.kt` / `AbyssCard.kt` / `Components.kt` |
+| **四角 L 角标退役** | `Modifier.nightCityPanelBrackets` 修饰符随源删除（Glass / HudPanel / dock 三消费点同批摘除）；角标 token 随源退役 | `NightCityDecor.kt` / `AbyssTokens.kt` |
+| **HUD 按钮 / 六边形色块** | HudButton / HudHexButton 描边退役改 **primaryContainer 强调色块** + onPrimaryContainer 亮色文案（≥5.42:1 AA，随强调色族整档换装） | `HudPanel.kt` |
+| **dock 无框色块** | 壳体 2dp 粗描边 + 角标退役改 surfaceContainerHighest 实色块底座；舱位描边（1.5dp / 1dp）与 1dp 分隔竖线退役，改「选中 accent 色块 + 未选中 outline @ DockSlotIdleAlpha 近黑 idle 色块」双色块自分隔（悬浮浮岛裁决不变） | `AbyssGlassBottomBar.kt` / `AbyssTokens.kt` |
+| **强调色单控点击轮换** | 设置页三选瓦片 UI 退役 → **单控件点击循环轮换**（义眼红 → 霓虹青 → 荧光黄，`CyberpunkAccent.next` 纯 Kotlin 单测；枚举 / 持久化键 / parse fail-closed / 四装配点接线零改动，存量值不迁移）；色样 `animateColorAsState`（motionScheme spec）平滑换色 | `SettingsScreen.kt` / `CyberpunkColors.kt` |
+| **换装过渡动画** | Theme 装配层 `animateNightCityScheme`：线族 role（primary / container 家族 / secondary / tertiary / outline / surfaceTint）逐一 `animateColorAsState` 平滑渐变（`AccentSwapDurationMs` = 420ms token 化）；减弱动效降级直切（fail-open）；与 glitch 换档转场叠加 = 「点击 → 闪切 → 平滑落色」；仅 cyberpunk 分支接线，其余档位直用目标色板 | `Theme.kt` |
+
+### 14.2 红线延续（与 §12.3 / §13.2 同源）
+
+- 关闭态零漂移：全部增量仅 `LocalCyberpunkTheme` 单一判定渲染（`animateNightCityScheme` 仅赛博分支接线），关闭即不进组合树；
+- 色块一律 colorScheme 语义 role（本层零 hex）：模块底座 surfaceContainerHighest（正文 13.4:1 / 次要文字 4.56:1 —— 信息层红线不破），idle 色块 = outline 装饰档禁承载信息；
+- 强调色契约零改动：`CyberpunkAccent` 三档枚举 / `theme_cyberpunk_accent` 键 / `parse` fail-closed / 四装配点接线 / `accent != previousAccent` glitch 锚点全部不变（第 19 步门禁 S3 / S4 同源）；UI 层仅「三选瓦片 → 单控点击轮换」，存量持久化值原样生效；
+- 动效纪律：时长 token 化（`AccentSwapDurationMs`）；设置页色样动画走 `motionScheme` spec（T3 零新增白名单）；减弱动效降级直切（fail-open）；
+- 近黑面积纪律不破：色块底座为近黑系（#2A0F11），近黑底占比仍 ≥45%；
+- token 退役清单（消费点全部同批删除，无死 token 残留）：`PanelStrokeWidth` / `PanelHeavyStroke` / `PanelBracketArm` / `PanelBracketStroke` / `DockDividerStroke` / `CardAccentStrokeWidth` / `CardAccentStrokeAlpha`；新增 `AccentSwapDurationMs` / `DockSlotIdleAlpha`；
+- SkinGuard / ui_token_lint / ui_text_budget / pr_guard 红线全部延续。

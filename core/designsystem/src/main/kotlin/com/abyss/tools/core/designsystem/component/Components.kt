@@ -6,7 +6,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -49,6 +48,10 @@ import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
 import com.abyss.tools.core.designsystem.theme.NightCityDecor
+import com.abyss.tools.core.designsystem.theme.hud.HudEmptyState
+import com.abyss.tools.core.designsystem.theme.hud.HudErrorState
+import com.abyss.tools.core.designsystem.theme.hud.HudLoadingState
+import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
 
 /**
  * 通用组件库：章节头 / 状态圆点 / 三态占位（Loading/Error/Empty）/
@@ -307,6 +310,11 @@ fun MonoSkeleton(modifier: Modifier = Modifier) {
 
 @Composable
 fun LoadingState(message: String = "加载中…", modifier: Modifier = Modifier) {
+    // N-UI-008 M2：HUD 态整体委托切角卡版本（feature 侧 16 处消费方零改动）
+    if (HudThemeResolver.hudActive) {
+        HudLoadingState(message, modifier)
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -332,6 +340,10 @@ fun ErrorState(
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
 ) {
+    if (HudThemeResolver.hudActive) {
+        HudErrorState(message, modifier, onRetry)
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -359,6 +371,10 @@ fun ErrorState(
 
 @Composable
 fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
+    if (HudThemeResolver.hudActive) {
+        HudEmptyState(title, message, modifier)
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -431,8 +447,10 @@ fun ListRowCard(
     // UI-001：summary 摘要行删除；可点击卡片挂 contentDescription = title，
     // 摘要语义由 badge 内 StatusChip 圆点的 contentDescription 承接。
     // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档行卡换装 HUD 模块语汇 ——
-    // 近黑实底（surface，红黑渐变底不再透进行卡本体）+ 1dp outline 描边
-    // （切角由赛博档 shapes.large 自动获得）；其余两态逐字原样。
+    // 近黑实底（红黑渐变底不再透进行卡本体）；M4（v0.12.37 · 无框色块
+    // 批次）：1dp 描边退役，行卡改 **surfaceContainerHighest 实色块底座**
+    //（用户指令「取消所有边框，原边框内用符合整体风格的色块填充」，切角由
+    // 赛博档 shapes.large 自动获得）；其余两态逐字原样。
     val cyber = LocalCyberpunkTheme.current
     val interaction = remember { MutableInteractionSource() }
     Row(
@@ -442,20 +460,9 @@ fun ListRowCard(
             .clip(MaterialTheme.shapes.large)
             .background(
                 if (cyber) {
-                    MaterialTheme.colorScheme.surface
+                    MaterialTheme.colorScheme.surfaceContainerHighest
                 } else {
                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                },
-            )
-            .then(
-                if (cyber) {
-                    Modifier.border(
-                        width = NightCityDecor.PanelStrokeWidth,
-                        color = MaterialTheme.colorScheme.outline,
-                        shape = MaterialTheme.shapes.large,
-                    )
-                } else {
-                    Modifier
                 },
             )
             .then(

@@ -49,12 +49,13 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
 import com.abyss.tools.core.designsystem.component.NightCityFilmStrip
-import com.abyss.tools.core.designsystem.component.nightCityPanelBrackets
 import com.abyss.tools.core.designsystem.theme.AbyssDimens
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
 import com.abyss.tools.core.designsystem.theme.NightCityDecor
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
+import com.abyss.tools.core.designsystem.theme.hud.HudGlassBottomBar
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -226,6 +227,24 @@ fun AbyssGlassBottomBar(
             items = items,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
+            modifier = modifier,
+        )
+        return
+    }
+    // N-UI-008 M1 · 深渊 HUD 独立主题底栏外观变体（旁路分支）：仅在 HUD
+    // 作用域内生效（LocalHudTheme != null）；玻璃开关为开（backdrop 活源）
+    // 时取 HudGlassSpec 外观变体（低透深红 + 更硬 blur + ×0.4 折射 + 红切角
+    // 描边），无活源走实底 —— 不激活任何玻璃渲染（AC-11）；指示器选项值
+    // 照常消费不覆写；四 tab 结构不变。与 mono / cyberpunk 分支同构的早退
+    // 委托（组件签名与注入通道零改动）。
+    LocalHudTheme.current?.let { hud ->
+        HudGlassBottomBar(
+            hud = hud,
+            backdrop = backdrop,
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            indicatorStyle = indicatorStyle,
             modifier = modifier,
         )
         return
@@ -616,8 +635,14 @@ private fun MonoBottomBar(
  * 旧「2dp 指示条 + 图标 + 文字」三段槽位 → 换为「编号行 + 切角舱位方框 +
  * 标签行」结构 —— 顶行 HUD 槽位号（01 / 02 / 03 …）、切角方框舱位
  * （[NightCityDecor.dockSlotShape]，选中态反白填充：accent 实底 + 近黑
- * 图标 = 参考图「入场」选中舱位语汇）、1dp 舱位分隔竖线、顶部胶片条
- * chrome + 1dp 结构分隔线。
+ * 图标 = 参考图「入场」选中舱位语汇）、顶部胶片条 chrome + 2dp 结构
+ * 分隔粗线。
+ *
+ * FEAT-046 M4（v0.12.37 · 无框色块批次）：用户指令「取消所有边框，原边框
+ * 内用符合整体风格的色块填充」—— 壳体 2dp 粗描边 / 四角 L 角标 / 舱位
+ * 1.5dp·1dp 描边 / 舱位分隔竖线整体退役：壳体改 surfaceContainerHighest
+ * 实色块底座，舱位改「选中 accent 色块 + 未选中 outline @ DockSlotIdleAlpha
+ * idle 色块」双色块自分隔（模块化方格语汇）。
  *
  * 工程红线：
  *  - 触控目标不缩水：整槽位可点（[NightCityDecor.DockHeight] ≥ 48dp），
@@ -641,25 +666,21 @@ private fun NightCityHudBottomBar(
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
     val slotOutline = MaterialTheme.colorScheme.outline
-    val slotSurface = MaterialTheme.colorScheme.surface
     val unselected = MaterialTheme.colorScheme.onSurfaceVariant
     val selectedLabel = MaterialTheme.colorScheme.onPrimaryContainer
-    // FEAT-046 M3（v0.12.35 · 全页适配）· dock 悬浮模块壳：用户指令「让
-    // 下方导航栏不紧贴边界，让其作为模块悬浮在下方」—— 外层加切角外框
-    // （dockModuleShape）+ 2dp 粗描边（PanelHeavyStroke，粗线条语汇）+
-    // 四角 L 角标 chrome；悬浮边距由壳层装配点（AbyssRoot）注入。
+    // FEAT-046 M3（v0.12.35 · 全页适配）· dock 悬浮模块壳（用户指令「让
+    // 下方导航栏不紧贴边界，让其作为模块悬浮在下方」）→ M4（v0.12.37 ·
+    // 无框色块批次）：用户指令「取消所有边框，原边框内用符合整体风格的色
+    // 块填充」—— 2dp 粗描边 / 四角 L 角标 / 舱位描边族整体退役，壳体改
+    // **surfaceContainerHighest 实色块底座**（悬浮于红黑渐变底之上的模块
+    // 浮岛），舱位改 idle / 选中双色块自分隔；悬浮边距由壳层装配点
+    // （AbyssRoot）注入（M3 裁决不变）。
     val dockShape = NightCityDecor.dockModuleShape()
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(dockShape)
-            .background(slotSurface)
-            .border(
-                width = NightCityDecor.PanelHeavyStroke,
-                color = slotOutline,
-                shape = dockShape,
-            )
-            .then(Modifier.nightCityPanelBrackets()),
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
         // ── 顶部 chrome：胶片条 + 2dp 结构分隔粗线（参考图 dock 顶部行）──
         Row(
@@ -679,15 +700,8 @@ private fun NightCityHudBottomBar(
         Row(Modifier.fillMaxWidth().height(NightCityDecor.DockHeight)) {
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
-                if (index > 0) {
-                    // 舱位分隔竖线（1dp 结构线，装饰层禁承载信息）
-                    Box(
-                        Modifier
-                            .width(NightCityDecor.DockDividerStroke)
-                            .fillMaxHeight()
-                            .background(slotOutline.copy(alpha = 0.5f)),
-                    )
-                }
+                // FEAT-046 M4：舱位分隔竖线随描边族退役 —— idle / 选中色块
+                // 自分隔（方格化），整行更模块化。
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -709,19 +723,22 @@ private fun NightCityHudBottomBar(
                         modifier = Modifier.clearAndSetSemantics { },
                     )
                     Spacer(Modifier.size(2.dp))
-                    // ── 切角舱位方框：选中 = accent 实底反白（参考图「入场」
-                    //    选中舱位语汇）；未选中 = 近黑底 + 1dp 结构线描边。
+                    // ── 切角舱位色块（FEAT-046 M4 无框色块批次）：选中 =
+                    //    accent 实底反白（参考图「入场」选中舱位语汇）；未选
+                    //    中 = outline @ DockSlotIdleAlpha 近黑 idle 色块 —— 描边
+                    //    退役，方格由 idle / 选中色块构成（装饰层禁承载信息）。
                     val slotShape = NightCityDecor.dockSlotShape()
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.72f)
                             .height(NightCityDecor.DockSlotHeight)
                             .clip(slotShape)
-                            .background(if (selected) accent else slotSurface)
-                            .border(
-                                width = if (selected) 1.5.dp else 1.dp,
-                                color = if (selected) accent else slotOutline,
-                                shape = slotShape,
+                            .background(
+                                if (selected) {
+                                    accent
+                                } else {
+                                    slotOutline.copy(alpha = NightCityDecor.DockSlotIdleAlpha)
+                                },
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
