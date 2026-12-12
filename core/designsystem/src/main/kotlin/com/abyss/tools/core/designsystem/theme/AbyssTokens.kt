@@ -144,11 +144,10 @@ object CyberpunkDecor {
     /** 右缘刻度线透明度（primary 消费，子档跟随）。 */
     const val EdgeTickAlpha: Float = 0.18f
 
-    /** 卡面霓虹描边透明度（D-14：赛博档卡面 1dp primary 描边，强调色子档跟随）。 */
-    const val CardAccentStrokeAlpha: Float = 0.45f
-
-    /** 卡面霓虹描边粗细（视频双层描边的外层口径，内层由 surface 明度差承担）。 */
-    val CardAccentStrokeWidth: Dp = 1.dp
+    // FEAT-046 M4（v0.12.37 · 无框色块批次）：CardAccentStrokeAlpha /
+    // CardAccentStrokeWidth（D-14 赛博档卡面 1dp 强调描边 token）随「取消
+    // 所有边框」用户指令退役 —— AbyssCard 卡面改实色块底座（M3 描边消费
+    // 点同批删除）；历史裁决见 FEAT-046 §14。
 
     /** 底栏选中指示条辉光透明度（视频霓虹辉光复刻；同色低透明度纵向渐隐）。 */
     const val IndicatorGlowAlpha: Float = 0.35f
@@ -202,8 +201,9 @@ object NightCityDecor {
     /** HudPanel 编号徽标字高（HUD 编号 `01 / C1` 语汇）。 */
     val PanelIndexTextHeight: Dp = 12.dp
 
-    /** HudPanel 描边粗细（1dp LineDim，FEAT-046 §2.5 统一 1dp 描边裁决）。 */
-    val PanelStrokeWidth: Dp = 1.dp
+    // FEAT-046 M4（v0.12.37 · 无框色块批次）：PanelStrokeWidth / PanelBracket* /
+    // PanelHeavyStroke 描边族 token 随「取消所有边框」用户指令整体退役
+    //（历史：FEAT-046 §2.5 统一 1dp 描边 → M3 升 2dp 粗描边 → M4 色块底座）。
 
     /** HudPanel 切角尺寸（左上 + 右下 8dp 斜切，仿游戏 UI）。 */
     val PanelNotch: Dp = 8.dp
@@ -252,21 +252,14 @@ object NightCityDecor {
     // ── v0.12.33（FEAT-046 合并批次 · UI 重构增量 token）──────────────
     // 用户指令「按参考图改 UI 与布局」：底栏换编号 HUD 舱位 dock、卡面加
     // 四角 L 角标、顶条加胶片条行 —— 全部只进赛博档（关闭态零漂移）。
-
-    /** 卡面 HUD 四角 L 角标臂长（参考图「HUD brackets [ ]」语汇，纯装饰）。 */
-    val PanelBracketArm: Dp = 10.dp
-
-    /** 卡面 HUD 四角 L 角标描边粗细。 */
-    val PanelBracketStroke: Dp = 1.5.dp
+    // M4（v0.12.37）：PanelBracketArm / PanelBracketStroke 随「取消所有边框」
+    // 指令退役（四角 L 角标 chrome 整体下线，卡面改实色块底座）。
 
     /** 底栏 HUD 舱位 dock 整体高度（编号行 + 切角舱位 + 标签行）。 */
     val DockHeight: Dp = 88.dp
 
     /** 底栏 HUD 舱位切角尺寸（topStart + bottomEnd 斜切，panelShape 同族）。 */
     val DockSlotNotch: Dp = 6.dp
-
-    /** 底栏 HUD 舱位分隔竖线粗细（1dp LineDim 结构线，装饰层）。 */
-    val DockDividerStroke: Dp = 1.dp
 
     /** 底栏 HUD 舱位高度（切角方框本体，图标 + 反白选中态容器）。 */
     val DockSlotHeight: Dp = 44.dp
@@ -319,8 +312,8 @@ object NightCityDecor {
     /** 背景次级线透明度（outline 消费）。 */
     const val BackdropLineDimAlpha: Float = 0.80f
 
-    /** 面板粗描边（Glass / HudPanel HUD 卡面 2dp 粗线族，粗线条语汇）。 */
-    val PanelHeavyStroke: Dp = 2.dp
+    // FEAT-046 M4（v0.12.37 · 无框色块批次）：PanelHeavyStroke（M3 2dp 粗描
+    // 边）随「取消所有边框、原边框内用色块填充」指令退役 —— 卡面改实色块底座。
 
     /** dock 悬浮模块左右内缩（不紧贴边界 —— 模块浮岛语汇）。 */
     val DockFloatHorizontal: Dp = 14.dp
@@ -351,6 +344,17 @@ object NightCityDecor {
 
     /** 信息行左侧竖条高。 */
     val InfoRowTickHeight: Dp = 14.dp
+
+    // ── v0.12.37（FEAT-046 M4 · 无框色块批次）──────────────────────────
+    // 用户指令「取消所有边框，原边框内用符合整体风格的色块填充；三个强调色
+    // 选项整合成一个，由点击触发切换并增加过渡动画」：模块方格全部换实色块
+    // 底座（描边 / 角标 token 族整体退役），强调色换装加 ColorScheme 过渡。
+
+    /** 强调色换装过渡时长（Theme 装配层 animateNightCityScheme 消费；减弱动效降级直切）。 */
+    const val AccentSwapDurationMs: Int = 420
+
+    /** dock 舱位未选中态色块透明度（outline 消费 —— 近黑 idle 色块，与选中 accent 色块构成方格）。 */
+    const val DockSlotIdleAlpha: Float = 0.35f
 }
 
 /**
