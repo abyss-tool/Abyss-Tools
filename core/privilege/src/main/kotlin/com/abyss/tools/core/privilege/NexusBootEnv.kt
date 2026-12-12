@@ -15,7 +15,7 @@ data class BootEnv(
 ) {
     /** 是否符合 starter 红线（V-010 / V-017 的断言对象）。 */
     val isCompliant: Boolean
-        get() = REQUIRED_PRESERVED in preserved && removed.all { it in EXPECTED_REMOVED }
+        get() = preserved.containsAll(REQUIRED_PRESERVED) && removed.all { it in EXPECTED_REMOVED }
 
     companion object {
         const val BOOTCLASSPATH = "BOOTCLASSPATH"
