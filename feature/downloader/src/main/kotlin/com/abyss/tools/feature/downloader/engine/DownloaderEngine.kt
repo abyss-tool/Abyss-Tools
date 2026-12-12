@@ -12,6 +12,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +63,12 @@ class DownloaderEngine(
         val perTaskBps: Long = 0L,
         /** 退避基值（默认 500ms；测试注入 1ms 加速失败路径）。 */
         val backoffBaseMs: Long = 500L,
+        /** N-DL-002 U3：并发上限（多源时按活源数弹性扩线程，但绝不越界）。 */
+        val maxThreads: Int = 8,
+        /** N-DL-002 U4：死源半开复活冷却（0 = 禁用复活，保持旧语义）。 */
+        val reviveCooldownMs: Long = 60_000L,
+        /** N-DL-002 U4：单次失败的健康度衰减因子（下限 [MIN_HEALTH]）。 */
+        val healthDecay: Double = 0.5,
     )
 
     /** 新建任务的输入面（UI → 引擎唯一入口参数；强校验清单随任务走）。 */
@@ -69,6 +77,21 @@ class DownloaderEngine(
         val mirrors: List<String> = emptyList(),
         val fileNameOverride: String? = null,
         val chunkSha256s: List<String>? = null,
+        /**
+         * N-DL-002 U5：整文件 SHA-256 期望值（开源下载中心签名索引提供）。
+         * 非空时完成断言后必须比对，不匹配即 fail-closed，不得改名放行。
+         */
+        val sha256: String? = null,
+        /**
+         * N-DL-002 U6：冷启动吞吐先验（url → BPS，来自 MirrorLatencyProbe
+         * 的 TTFB 反推或历史 EWMA）。避免前几块在所有源间等权随机试错。
+         */
+        val priorBps: Map<String, Long> = emptyMap(),
+        /**
+         * N-DL-002 U12：可选通道守卫（仅签名索引任务启用）。传给
+         * GuardedHttpRangeTransport 后对每一跳重定向生效，抛异常即拒绝。
+         */
+        val hostGuard: ((String) -> Unit)? = null,
     )
 
     /** 源运行态（EWMA 吞吐 + 失败衰减 + 连续成功 8 次清零，FR-011）。 */
@@ -80,8 +103,22 @@ class DownloaderEngine(
         @Volatile var ewmaBps: Long = 0L,
         @Volatile var inFlight: Int = 0,
         @Volatile var successStreak: Int = 0,
+        /** N-DL-002 U4：最近一次失效时刻（半开复活计时基准；0 = 从未失效）。 */
+        @Volatile var failedAt: Long = 0L,
     ) {
         fun snapshot() = SourceHealthSnapshot(url, health, ewmaBps, dead, rejectReason)
+
+        /** 半开复活：冷却到期后以最低健康度重新入场（不冒充从未失败）。 */
+        fun revive(now: Long, cooldownMs: Long, floor: Double): Boolean {
+            if (!dead || cooldownMs <= 0L || failedAt == 0L || now - failedAt < cooldownMs) return false
+            dead = false
+            rejectReason = null
+            failedAt = 0L
+            successStreak = 0
+            health = floor
+            ewmaBps = 0L
+            return true
+        }
     }
 
     /**
@@ -152,6 +189,13 @@ class DownloaderEngine(
             rangesSupported = control.ranges,
             degraded = control.degraded,
             error = error,
+            // N-DL-002 U1：速度 EWMA > 0 且仍在下载才给 ETA，其余一律 null
+            etaMs = if (phase == DownloadPhase.DOWNLOADING && speedBps > 0L) {
+                (totalBytes - table.receivedBytes()).coerceAtLeast(0L) * 1000L / speedBps
+            } else {
+                null
+            },
+            activeSources = sources.count { !it.dead },
         )
     }
 
@@ -317,6 +361,16 @@ class DownloaderEngine(
         }
     }
 
+    /**
+     * N-DL-002 U5：为冷启恢复 / 续传任务重新注入索引期望值。
+     * 期望值属「索引信任」不属下载进度，故不写进 abyssdl-v1 控制文件
+     * （避免格式升级破坏存量任务）；宿主在 resume 前调用即可恢复强校验。
+     */
+    fun setExpectedSha(taskId: String, sha256: String?): Boolean = withHandle(taskId) { h ->
+        h.spec = h.spec.copy(sha256 = sha256)
+        true
+    }
+
     fun cancel(taskId: String): Boolean = withHandle(taskId) { h ->
         if (h.phase.isActive) {
             h.cancelRequested = true
@@ -398,7 +452,9 @@ class DownloaderEngine(
 
         setPhase(handle, DownloadPhase.DOWNLOADING)
 
-        val threads = if (handle.control.ranges) config.threads else 1
+        // N-DL-002 U3：多镜像时把分片摊到更多连接，但受 maxThreads 与
+        // perSourceConnections 双重约束（反代按连接整形，虚增线程只会惊群）。
+        val threads = if (handle.control.ranges) effectiveThreads(handle) else 1
         val taskLimiter = RateLimiter(config.perTaskBps)
         coroutineScope {
             repeat(threads) { workerId ->
@@ -434,23 +490,37 @@ class DownloaderEngine(
     /** 探测 + 长度准入 + 块规划 + 双文件初始化（FR-002/003/004/007）。 */
     private suspend fun probeAndPlan(handle: TaskHandle) {
         val spec = handle.spec
-        val main = withContext(ioDispatcher) {
-            runCatching { RangeProbe.probe(transport, spec.url) }
-                .getOrElse { throw IllegalStateException("探测失败：${humanError(it)}", it) }
+        // N-DL-002 U7：主源 + 全镜像**并发**探测（旧实现串行，最坏
+        // N × 15s 连接超时才进下载页）。总耗时 = 最慢一个探测的超时，
+        // 与 core:update/MirrorLatencyProbe.probeAll 同构。
+        val (main, mirrorProbes) = coroutineScope {
+            val mainDeferred = async {
+                withContext(ioDispatcher) {
+                    runCatching { RangeProbe.probe(transport, spec.url, spec.hostGuard) }
+                        .getOrElse { throw IllegalStateException("探测失败：${humanError(it)}", it) }
+                }
+            }
+            val mirrorDeferred = spec.mirrors.map { mirror ->
+                async {
+                    mirror to withContext(ioDispatcher) {
+                        runCatching { RangeProbe.probe(transport, mirror, spec.hostGuard) }.getOrNull()
+                    }
+                }
+            }
+            mainDeferred.await() to mirrorDeferred.awaitAll()
         }
 
         // 多源长度一致性准入（FR-003）：长度不一致的镜像记录原因并忽略
         val admitted = ArrayList<String>()
         val sources = ArrayList<SourceState>()
-        sources.add(SourceState(spec.url))
-        for (mirror in spec.mirrors) {
-            val probe = withContext(ioDispatcher) {
-                runCatching { RangeProbe.probe(transport, mirror) }.getOrNull()
-            }
+        // N-DL-002 U6：先验吞吐只影响首轮选源权重，首块成功后被真实 EWMA 覆盖
+        sources.add(SourceState(spec.url).also { it.ewmaBps = spec.priorBps[spec.url] ?: 0L })
+        for ((mirror, probe) in mirrorProbes) {
             if (probe != null && probe.totalBytes == main.totalBytes) {
                 admitted.add(mirror)
-                sources.add(SourceState(mirror))
+                sources.add(SourceState(mirror).also { it.ewmaBps = spec.priorBps[mirror] ?: 0L })
             } else {
+                // 准入失败为「源本身不适用」：failedAt 保持 0，不参与半开复活
                 sources.add(SourceState(mirror).also {
                     it.dead = true
                     it.rejectReason = "长度不一致或探测失败"
@@ -522,6 +592,9 @@ class DownloaderEngine(
         try {
             while (true) {
                 if (handle.cancelRequested || handle.pauseRequested || handle.error != null) return
+                // N-DL-002 U4：冷却到期先做半开复活，再判「全源死亡」——
+                // 长任务里镜像恢复后能重新入场，且不会立刻判任务失败。
+                reviveSourcesIfDue(handle)
                 val anyAlive = handle.sources.any { !it.dead }
                 if (!anyAlive) {
                     failTask(handle, "全部下载源均不可用")
@@ -579,12 +652,24 @@ class DownloaderEngine(
                 val attemptStart = System.currentTimeMillis()
                 try {
                     val response = withContext(ioDispatcher) {
-                        transport.get(
-                            url = source.url,
-                            rangeStart = if (handle.control.ranges) pos else null,
-                            rangeEndInclusive = if (handle.control.ranges) span.endInclusive else null,
-                            ifRange = if (handle.control.ranges) ifRange else null,
-                        )
+                        val guard = handle.spec.hostGuard
+                        if (guard != null && transport is GuardedHttpRangeTransport) {
+                            // U12：守卫型传输把校验带进重定向链内部
+                            transport.get(
+                                url = source.url,
+                                rangeStart = if (handle.control.ranges) pos else null,
+                                rangeEndInclusive = if (handle.control.ranges) span.endInclusive else null,
+                                ifRange = if (handle.control.ranges) ifRange else null,
+                                guard = guard,
+                            )
+                        } else {
+                            transport.get(
+                                url = source.url,
+                                rangeStart = if (handle.control.ranges) pos else null,
+                                rangeEndInclusive = if (handle.control.ranges) span.endInclusive else null,
+                                ifRange = if (handle.control.ranges) ifRange else null,
+                            )
+                        }
                     }
                     handle.openResponses[response] = true
                     response.use { resp ->
@@ -604,7 +689,10 @@ class DownloaderEngine(
 
                             // 200 = 内容变更（If-Range 未命中）→ 全量重下（FR-006）
                             resp.statusCode == 200 && handle.control.ranges -> {
-                                restartTask(handle)
+                                // N-DL-002 U8：吸收新响应的校验器。旧实现只清块表，
+                                // control.etag 仍是旧值 → 重下继续带旧 If-Range，
+                                // 可能反复 200 / 反复全量重下。
+                                restartTask(handle, resp.etag(), resp.lastModified())
                                 return false
                             }
 
@@ -621,15 +709,20 @@ class DownloaderEngine(
                         val buffer = ByteArray(BUFFER_BYTES)
                         while (true) {
                             if (handle.cancelRequested || handle.pauseRequested) return false
-                            val n = withContext(ioDispatcher) { body.read(buffer) }
+                            // N-DL-002 U9：读 + 定长写合并进一次 IO 切换（旧实现每
+                            // 缓冲两次 withContext；16KiB 时每 MB 约 128 次无谓调度）。
+                            val n = withContext(ioDispatcher) {
+                                val read = body.read(buffer)
+                                if (read > 0) channel.write(ByteBuffer.wrap(buffer, 0, read), pos)
+                                read
+                            }
                             if (n < 0) break
                             if (n == 0) continue
                             if (handle.cancelRequested || handle.pauseRequested) return false
+                            // 令牌按已读字节结算；下一轮读前必然先过桶，稳态与
+                            // 旧「读后限速」等价，且 TCP 背压不会被写盘放大。
                             taskLimiter.acquire(n)
                             globalLimiter.acquire(n)
-                            withContext(ioDispatcher) {
-                                channel.write(ByteBuffer.wrap(buffer, 0, n), pos)
-                            }
                             handle.table.advance(index, n.toLong())
                             pos += n
                         }
@@ -702,7 +795,7 @@ class DownloaderEngine(
         }
         if (candidates.isEmpty()) return null
         val weights = candidates.map { s ->
-            maxOf(s.ewmaBps, 1L).toDouble() * s.health.coerceAtLeast(0.05)
+            maxOf(s.ewmaBps, 1L).toDouble() * s.health.coerceAtLeast(MIN_HEALTH)
         }
         val total = weights.sum()
         if (total <= 0.0) return candidates.first()
@@ -715,11 +808,19 @@ class DownloaderEngine(
     }
 
     /** FR-006：200 → 块表清零 + 代际 +1（全量重下，绝不拼接新旧字节）。 */
-    private suspend fun restartTask(handle: TaskHandle) {
+    private suspend fun restartTask(
+        handle: TaskHandle,
+        etag: String? = null,
+        lastModified: String? = null,
+    ) {
         handle.controlMutex.withLock {
             handle.generation++
             handle.table.resetAll()
             handle.control = handle.control.copy(
+                // N-DL-002 U8：以触发 200 的新响应的校验器为准；两者皆无则清空，
+                // 后续不带 If-Range 直接请求 206，避免旧 validator 反复触发重启。
+                etag = etag,
+                lastModified = lastModified,
                 degraded = true,
                 seq = handle.control.seq + 1,
                 updatedAt = System.currentTimeMillis(),
@@ -733,9 +834,37 @@ class DownloaderEngine(
     }
 
     private fun killSource(source: SourceState, reason: String) {
+        // N-DL-002 U4：FR-011 注释承诺的「失败衰减」此前从未落地，health 恒 1.0
+        // → 加权选源实际只由 ewma 决定；补齐衰减并写入半开复活计时基准。
+        source.health = (source.health * config.healthDecay).coerceAtLeast(MIN_HEALTH)
         source.dead = true
         source.rejectReason = reason
         source.successStreak = 0
+        source.failedAt = System.currentTimeMillis()
+    }
+
+    /** N-DL-002 U4：冷却到期的死源以最低健康度半开复活（一次只放一个，防惊群）。 */
+    private fun reviveSourcesIfDue(handle: TaskHandle) {
+        if (config.reviveCooldownMs <= 0L) return
+        val now = System.currentTimeMillis()
+        val revived = handle.sources.any { it.revive(now, config.reviveCooldownMs, MIN_HEALTH) }
+        if (revived) {
+            handle.eventSeq.incrementAndGet()
+            signalChange()
+        }
+    }
+
+    /**
+     * N-DL-002 U3：worker 数随活源弹性增长，受每源连接数与全局上限双重约束。
+     *
+     * 单源时保持调用方给定的 threads —— 不得因 perSourceConnections 虚增连接
+     * （否则「一个源 1 条连接」的既有语义被改，416 类用例的首请求计数漂移）。
+     */
+    private fun effectiveThreads(handle: TaskHandle): Int {
+        val alive = handle.sources.count { !it.dead }
+        if (alive <= 1) return config.threads
+        return maxOf(config.threads, alive * config.perSourceConnections)
+            .coerceAtMost(config.maxThreads)
     }
 
     /** 任务失败：置位 + 落终态（幂等；首个错误胜出）。 */
@@ -768,11 +897,29 @@ class DownloaderEngine(
 
         handle.controlMutex.withLock {
             // ③ 强校验已在逐块完成；此处收口校验态（三级降级，FR-009）
+            // N-DL-002 U5：整文件 SHA-256 一律计算（供签名索引期望值比对与回填）。
+            val digest = withContext(ioDispatcher) { digestWholeFile(handle.partFile) }
+            val expected = handle.spec.sha256
+            if (expected != null && !digest.equals(expected.trim(), ignoreCase = true)) {
+                // fail-closed：不改名、不标 COMPLETED、保留 .part 供排查；
+                // 如实标 UNVERIFIED，终态控制文件先落盘再发布 FAILED。
+                handle.control = handle.control.copy(
+                    wholeFileSha256 = digest,
+                    verifyState = VerifyState.UNVERIFIED.name,
+                    seq = handle.control.seq + 1,
+                    updatedAt = System.currentTimeMillis(),
+                )
+                withContext(ioDispatcher) {
+                    if (!handle.deleted) ControlFileStore.write(dataDir, handle.control)
+                }
+                handle.error = "校验失败：SHA-256 与索引不符，文件已保留未放行"
+                setPhase(handle, DownloadPhase.FAILED)
+                return
+            }
             val verifyState = if (handle.spec.chunkSha256s != null) {
                 VerifyState.STRONG
             } else {
                 // 自洽校验：整文件 SHA-256 回填控制文件（供复用）
-                val digest = withContext(ioDispatcher) { digestWholeFile(handle.partFile) }
                 handle.control = handle.control.copy(wholeFileSha256 = digest)
                 VerifyState.SELF_CONSISTENT
             }
@@ -813,8 +960,19 @@ class DownloaderEngine(
     private suspend fun maybePersist(handle: TaskHandle) {
         val now = System.currentTimeMillis()
         if (now - handle.lastPersistAt >= PERSIST_THROTTLE_MS) {
-            handle.lastPersistAt = now
-            persistControl(handle)
+            // N-DL-002 U10：控制文件是真值，先刷数据再落控制文件。否则掉电后
+            // 控制文件记 DONE、.part 字节还在 page cache —— 恢复出「长度对、
+            // 内容空洞」的假进度，且无逐块强校验时根本发现不了。
+            val synced = withContext(ioDispatcher) {
+                runCatching {
+                    RandomAccessFile(handle.partFile, "rw").use { it.channel.force(false) }
+                }.isSuccess
+            }
+            // fsync 失败就跳过本次写盘，绝不写一个超前于数据的控制文件
+            if (synced) {
+                handle.lastPersistAt = now
+                persistControl(handle)
+            }
         }
     }
 
@@ -923,8 +1081,11 @@ class DownloaderEngine(
         )
 
     companion object {
-        const val BUFFER_BYTES = 16 * 1024
+        /** N-DL-002 U9：64 KiB（原 16 KiB）—— 减少系统调用与令牌桶结算次数。 */
+        const val BUFFER_BYTES = 64 * 1024
         const val DIGEST_BUFFER_BYTES = 64 * 1024
+        /** N-DL-002 U4：健康度下限（衰减 / 半开复活的地板，与 pickSource 同值）。 */
+        const val MIN_HEALTH = 0.05
         const val SNAPSHOT_THROTTLE_MS = 500L
         const val PERSIST_THROTTLE_MS = 2_000L
         const val PICK_SOURCE_BACKOFF_MS = 50L
