@@ -48,6 +48,10 @@ import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
 import com.abyss.tools.core.designsystem.theme.NightCityDecor
+import com.abyss.tools.core.designsystem.theme.hud.HudEmptyState
+import com.abyss.tools.core.designsystem.theme.hud.HudErrorState
+import com.abyss.tools.core.designsystem.theme.hud.HudLoadingState
+import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
 
 /**
  * 通用组件库：章节头 / 状态圆点 / 三态占位（Loading/Error/Empty）/
@@ -306,6 +310,11 @@ fun MonoSkeleton(modifier: Modifier = Modifier) {
 
 @Composable
 fun LoadingState(message: String = "加载中…", modifier: Modifier = Modifier) {
+    // N-UI-008 M2：HUD 态整体委托切角卡版本（feature 侧 16 处消费方零改动）
+    if (HudThemeResolver.hudActive) {
+        HudLoadingState(message, modifier)
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -331,6 +340,10 @@ fun ErrorState(
     modifier: Modifier = Modifier,
     onRetry: (() -> Unit)? = null,
 ) {
+    if (HudThemeResolver.hudActive) {
+        HudErrorState(message, modifier, onRetry)
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -358,6 +371,10 @@ fun ErrorState(
 
 @Composable
 fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
+    if (HudThemeResolver.hudActive) {
+        HudEmptyState(title, message, modifier)
+        return
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()

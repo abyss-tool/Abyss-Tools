@@ -1,0 +1,120 @@
+package com.abyss.tools.core.designsystem.theme.hud
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
+import com.abyss.tools.core.designsystem.component.AbyssSpacing
+
+/**
+ * N-UI-008 §4 M2 全量 · 全局状态视图 HUD 面（加载 / 空 / 错误）。
+ *
+ * 消费方式：`Components.kt` 的 LoadingState / ErrorState / EmptyState 顶部
+ * 早退分支（`HudThemeResolver.hudActive` 为真时整体委托本文件，与
+ * AbyssGlassBottomBar 的 HUD 早退委托分支同构）—— feature 侧 16 处
+ * 消费方零改动即得 HUD 态。
+ *
+ * 视觉语言（§4「统一 HudBackground + 切角卡」）：
+ *  - 页面底色 / 栅格 / 扫描线由 AbyssRoot 根底色位（hudBackdrop）全局
+ *    提供，状态视图自身不再叠栅格；
+ *  - 容器为切角卡：[HudShapes] cutMedium 12dp + 深红卡底 + 1dp 红描边
+ *    （§3.2 分工规则：仪表 / 控制 / 卡片用切角）；
+ *  - 文案与图标继续承载语义（朗读 / 大字号路径与基线一致），装饰层
+ *    零 strings.xml（§2.3）—— 本文件不引入装饰串。
+ */
+@Composable
+internal fun HudLoadingState(message: String, modifier: Modifier) {
+    HudStateCard(modifier) {
+        // 与基线同源（M3E §5）：shape-morphing 指示器（减弱动效自动降级
+        // 静态确定态）—— 仅换主题色，不换指示器形态。
+        AbyssLoadingIndicator(modifier = Modifier.size(32.dp))
+        Spacer(Modifier.size(AbyssSpacing.M))
+        Text(
+            text = message,
+            style = hudMonoStyle(HudMono.Label),
+            color = HudTokens.TextDim,
+        )
+    }
+}
+
+@Composable
+internal fun HudErrorState(message: String, modifier: Modifier, onRetry: (() -> Unit)?) {
+    HudStateCard(modifier) {
+        Text(
+            text = "⚠",
+            style = MaterialTheme.typography.headlineMedium,
+            color = HudTokens.Amber,
+        )
+        Spacer(Modifier.size(AbyssSpacing.S))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = HudTokens.Text,
+        )
+        if (onRetry != null) {
+            Spacer(Modifier.size(AbyssSpacing.M))
+            Button(
+                onClick = onRetry,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = HudTokens.Red,
+                    contentColor = HudTokens.Text,
+                ),
+            ) { Text("重试") }
+        }
+    }
+}
+
+@Composable
+internal fun HudEmptyState(title: String, message: String, modifier: Modifier) {
+    HudStateCard(modifier) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = HudTokens.Text,
+        )
+        Spacer(Modifier.size(AbyssSpacing.XS))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = HudTokens.TextDim,
+        )
+    }
+}
+
+/**
+ * 状态视图共用切角卡：cutMedium 12dp + Surface 深红卡底 + 1dp Stroke 描边。
+ * 内距与基线三件套同构（外层 XXXL 留白保持，卡内收 XL / L）。
+ */
+@Composable
+private fun HudStateCard(
+    modifier: Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(AbyssSpacing.XXXL)
+            .clip(HudShapes.cutMediumShape())
+            .background(HudTokens.Surface)
+            .border(1.dp, HudTokens.Stroke, HudShapes.cutMediumShape())
+            .padding(vertical = AbyssSpacing.XL, horizontal = AbyssSpacing.L),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        content = content,
+    )
+}
