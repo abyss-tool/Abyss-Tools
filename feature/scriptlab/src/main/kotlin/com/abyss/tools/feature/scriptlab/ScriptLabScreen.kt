@@ -36,11 +36,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
@@ -93,6 +91,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 
 /**
  * 脚本实验室 —— v0.8.0「Python 插件内置化」的第一阶：
@@ -767,7 +768,8 @@ private fun ScriptLabHeader(shizukuStatus: ShizukuStatus, onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {
@@ -889,7 +891,7 @@ private fun LanguageCard(
     LabCard(title = "语言") {
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             ScriptLang.entries.forEachIndexed { index, option ->
-                SegmentedButton(
+                HudSegmentedButton(
                     selected = selected == option,
                     onClick = { onSelect(option) },
                     shape = SegmentedButtonDefaults.itemShape(
@@ -1203,7 +1205,7 @@ private fun ScriptRow(
     onDirectRun: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    ListItem(
+    HudListItem(
         modifier = Modifier
             .clip(MaterialTheme.shapes.large)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),

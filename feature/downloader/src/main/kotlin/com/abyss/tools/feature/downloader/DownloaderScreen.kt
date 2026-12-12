@@ -43,6 +43,7 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.feature.downloader.engine.DownloadPhase
 import com.abyss.tools.feature.downloader.engine.TaskSnapshot
 import com.abyss.tools.feature.downloader.engine.VerifyState
@@ -220,7 +221,8 @@ private fun DownloaderHeader(title: String, onBack: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onBack) {

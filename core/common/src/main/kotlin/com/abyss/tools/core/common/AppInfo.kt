@@ -8,9 +8,11 @@ package com.abyss.tools.core.common
 object AppInfo {
     // v0.12.0（N-WP-008 M0）：系统壁纸桥 —— T0 透传 + T1 语义色
     //（wallpaper-bridge-v1，bridge_enabled 默认关）；T2 待探针 + ADR-019。
+    // v0.12.29（FEAT-046 M1）：夜之城 HUD 皮肤内核 —— 赛博档内皮肤档
+    //（冻结红黑战术色板 + HUD 装饰层 + 第 19 步门禁）。
     // versionCode 169：167/168 已被 v0.11.93（N-UI-005）与 v0.11.94（N-UI-006）占用。
-    const val VERSION_NAME: String = "0.12.27"
-    const val VERSION_CODE: Int = 196
+    const val VERSION_NAME: String = "0.12.40"
+    const val VERSION_CODE: Int = 209
     const val CHANNEL: String = "stable"
     const val BUILD_TYPE: String = "release"
     // SDK 档位与 app/build.gradle.kts 的 minSdk/targetSdk 同值（CORE-002 FR-005

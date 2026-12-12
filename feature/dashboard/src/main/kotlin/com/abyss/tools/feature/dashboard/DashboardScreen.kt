@@ -33,7 +33,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -79,6 +78,7 @@ import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.component.rememberSheetHideExit
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.launch
 
@@ -409,7 +409,7 @@ private fun QuickToolsEditSheet(
     var draggingIndex by remember { mutableStateOf(-1) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
 
-    ModalBottomSheet(
+    HudModalBottomSheet(
         onDismissRequest = onDone,
         sheetState = sheetState,
     ) {

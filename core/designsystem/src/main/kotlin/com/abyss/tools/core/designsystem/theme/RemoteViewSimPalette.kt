@@ -26,4 +26,24 @@ object RemoteViewSimPalette {
 
     /** 仿真条描边（装饰层半透明灰，≈8% alpha —— 不承载信息）。 */
     val SimStripStroke: Color = Color(0x14888888)
+
+    // ── FEAT-046 · 夜之城 HUD 皮肤投影（RemoteViews 固定色值，M4 批次消费）──
+    // RemoteViews 不支持 Compose，皮肤投影 = 固定色值位图/布局；数值与
+    // [NightCityColors] 冻结表同源（漂移由第 19 步门禁的冻结校验兜住，
+    // 本处为 RemoteViews 渲染内核的常量投影面）。
+
+    /** 夜之城投影 · 近黑主底（= NightCityColors.Bg）。 */
+    val NightCityBg: Color = Color(0xFF080405)
+
+    /** 夜之城投影 · 面板底（= NightCityColors.Surface）。 */
+    val NightCityPanel: Color = Color(0xFF14090C)
+
+    /** 夜之城投影 · 主描边红（= NightCityColors.Line）。 */
+    val NightCityLine: Color = Color(0xFFC8363C)
+
+    /** 夜之城投影 · 焦点青（= NightCityColors.AccentCyan；面积 ≤3% 纪律同样适用）。 */
+    val NightCityCyan: Color = Color(0xFF25A6B4)
+
+    /** 夜之城投影 · 暖白正文（= NightCityColors.TextPrimary）。 */
+    val NightCityText: Color = Color(0xFFF0DAD8)
 }

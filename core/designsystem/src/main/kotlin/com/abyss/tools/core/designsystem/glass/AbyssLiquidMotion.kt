@@ -48,7 +48,17 @@ class AbyssLiquidMotion internal constructor(
     /** 档位数（只读暴露：吸附目标的索引钳制上界）。 */
     val itemCount: Int,
     private val scope: CoroutineScope,
+    /**
+     * 弹动档开关（设置页「液态玻璃弹动」经 [LocalGlassLiquidBounce] 下发）：
+     * 组合期同步，**绝不进 remember key**（重建 motion 会清空拖动状态、
+     * 弹簧从头起跳，见 FEAT-033 已登记教训）。
+     */
+    var bounceEnabled: Boolean = false,
 ) {
+    /** 平稳档 = N-UI-003 R05 现状；弹动档 = 恢复弹性回弹的旧手感。 */
+    private val settleDamping: Float get() = if (bounceEnabled) 0.62f else 0.9f
+    private val settleStiffness: Float get() = if (bounceEnabled) 380f else 420f
+
     private val indexAnim = Animatable(initialIndex)
     private val pressAnim = Animatable(0f)
     private val stretchAnim = Animatable(0f)
@@ -112,7 +122,7 @@ class AbyssLiquidMotion internal constructor(
         settleJob = scope.launch {
             indexAnim.animateTo(
                 index.coerceIn(0, itemCount - 1).toFloat(),
-                spring(dampingRatio = 0.9f, stiffness = 420f),
+                spring(dampingRatio = settleDamping, stiffness = settleStiffness),
             )
         }
     }
@@ -165,7 +175,7 @@ class AbyssLiquidMotion internal constructor(
             launch { stretchAnim.animateTo(0f, spring(0.70f, 300f)) }
             launch { velocityAnim.animateTo(0f, spring(0.70f, 260f)) }
             launch { pressAnim.animateTo(0f, tween(180)) }
-            indexAnim.animateTo(target.toFloat(), spring(dampingRatio = 0.9f, stiffness = 420f))
+            indexAnim.animateTo(target.toFloat(), spring(dampingRatio = settleDamping, stiffness = settleStiffness))
             _isSettling.value = false
             onSettle(target)
         }
@@ -200,13 +210,17 @@ class AbyssLiquidMotion internal constructor(
 fun rememberAbyssLiquidMotion(
     selectedIndex: Int,
     itemCount: Int,
+    /** 弹动档开关：组合期同步到既有 motion，不进 remember key。 */
+    bounce: Boolean = false,
 ): AbyssLiquidMotion {
     val scope = rememberCoroutineScope()
     // selectedIndex 只作初始动画起点：key 里绝不能带它，否则每次切 tab 都
     // 重建整个 motion（弹簧从头开始，拖动状态被清空）。
+    // 弹动开关同理：只更新既有实例的弹簧档，切换当下立即生效且拖拽不中断。
     val motion = remember(itemCount, scope) {
-        AbyssLiquidMotion(selectedIndex.toFloat(), itemCount, scope)
+        AbyssLiquidMotion(selectedIndex.toFloat(), itemCount, scope, bounce)
     }
+    motion.bounceEnabled = bounce
     val currentSelected by rememberUpdatedState(selectedIndex)
 
     // 外部状态 → 内部动画；拖动 / 吸附中不回灌（手势与吸附优先），松手
