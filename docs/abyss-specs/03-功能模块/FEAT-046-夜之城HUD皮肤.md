@@ -1,12 +1,12 @@
 > 深渊工具 Abyss Tools · 软件规格说明书（功能）
-> 状态：**已实现（v0.12.29 M1 皮肤内核 + v0.12.32 M2 全局骨架部分）** ｜ 优先级：**P2** ｜ 里程碑：**收口** ｜ 承载形态：**主壳内置** ｜ 基线：**v0.12.27 / versionCode 196** ｜ 编制日期：**2026-12-12**（v0.12.32 增补：2026-12-12）
+> 状态：**已实现（v0.12.29 M1 皮肤内核 + v0.12.32 M2 全局骨架部分 + v0.12.33 合并批次）** ｜ 优先级：**P2** ｜ 里程碑：**收口** ｜ 承载形态：**主壳内置** ｜ 基线：**v0.12.27 / versionCode 196** ｜ 编制日期：**2026-12-12**（v0.12.32 增补：2026-12-12；v0.12.33 合并批次增补：2026-12-12）
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `FEAT-046` |
 | 所属域 | 功能 |
 | 承载形态 | 主壳内置 |
-| 当前状态 | M1 皮肤内核已实现（v0.12.29：皮肤枚举 + 冻结色板 + 主题装配 + 设置卡 + HUD 装饰层 + 第 19 步门禁）；M2 全局骨架部分已实现（v0.12.32：主题档用户面命名「赛博朋克2077」+ 设置层缺省皮肤翻转 NCITY_HUD + `AbyssGlassSurface` HUD 卡面整树换装 + 底栏 NCITY chrome + HUD 顶条仪表条组 / 侧缘竖排微码）；M2 动效批次 / M3 全页适配 / M4 外围生态 / M5 加权相似度 ≥75% 验收按 §9 分批推进 |
+| 当前状态 | M1 皮肤内核已实现（v0.12.29）；M2 全局骨架部分已实现（v0.12.32）；**v0.12.33 合并批次已实现**（用户指令「把霓虹夜城和夜之城hud合并、保留强调色选项、按参考图改 UI 与布局」：皮肤档删除、强调色三选升格整档生效、底栏换编号 HUD 舱位 dock、卡面四角 L 角标、顶条胶片条行与右缘微码，详见 §12 增补）；M2 动效批次 / M3 全页适配 / M4 外围生态 / M5 加权相似度 ≥75% 验收按 §9 分批推进 |
 | 优先级 / 里程碑 | P2 / 收口 |
 | 标签 | 外观 · 主题档 · 赛博朋克 · 夜之城 HUD · 皮肤 · 相似度门禁 |
 | 关联规格 | `ARC-014`（赛博主题档，本规格为其档内皮肤增强，零改动零降级）、`ARC-012`（Mono 档互斥裁决不变）、`FEAT-035`（设置分区注册表不变）、`FEAT-044`（外观分区挂载点） |
@@ -167,3 +167,32 @@ RemoteViews 层经 RemoteViewSimPalette 固定色值投影（NightCity* token，
 | 静态门禁与 golden 截图口径脱节 | §5 维度表单点登记，M5 批次补齐截图通道并复用同一冻结表 |
 
 **明确不做**：不做第二套开关体系；不做常驻悬浮窗；不新增权限；不改 `version.json / patches.json / changelog.json` 结构；不发表现层热补丁；不改插件 ABI、不要求插件重新发版、不动归档仓；不覆盖系统状态栏（与「信号显示伪装」互不干扰、可共存）；不牺牲无障碍与功能回归换相似度。
+
+---
+
+## 12. v0.12.33 合并批次增补（2026-12-12）
+
+**用户指令**：「把霓虹夜城和夜之城 hud 合并，保留强调色选项」；「我说允许你改 UI 和布局你怎么不改？现在给我改，按照之前发给你的图改」。
+
+### 12.1 合并裁决（皮肤档删除）
+
+- `CyberpunkSkin` 枚举（`VIDEO_NEON` / `NCITY_HUD`）、`LocalCyberpunkSkin`、`theme_cyberpunk_skin` 持久化键、设置页皮肤选择卡整体删除：霓虹夜城与夜之城 HUD 合并为**唯一主题**（夜之城 HUD 结构语言），不再存在档内二选；
+- **强调色三选（义眼红 / 霓虹青 / 荧光黄）升格为整档生效**：`AbyssTheme` 赛博分支分发 `nightCityColorScheme(accent)` —— 近黑骨架（Bg / Surface 阶梯 / 正文暖白）冻结共享，**线族**随强调色换装（新增 `NightCityCyan` / `NightCityYellow` 线族表，色值与对比度实测全绿）；存量 `theme_cyberpunk_skin` 键不再读取（迁移语义：不猜旧值，回落即当前强调色）；
+- 门禁同步：第 19 步 `check_nightcity_similarity.py` 改钉「骨架 12 + 线族 16 冻结 token + 24 条对比度 + accent fail-closed + **皮肤档回潮守卫（S3b：main 源集零 `CyberpunkSkin` 引用）** + 关闭态零漂移（accent 接线口径）」；`CyberpunkSkinTest` 更名为 `NightCityAccentTest`（accent 分发 / 线族冻结 / 对比度全量钉死）；
+- 单测与门禁双锚、地标（`nightCityColorScheme` 分发入口 / dock / L 角标 / 胶片条）同步更新。
+
+### 12.2 UI 与布局重构（参考图语汇落点）
+
+| 落点 | 内容 | 状态 |
+| --- | --- | --- |
+| 底栏（布局级重构） | 旧「2dp 指示条 + 图标 + 文字」槽位 → **编号 HUD 舱位 dock**：槽位号行（01/02/03…）+ 切角舱位方框（选中反白填充：accent 实底 + 近黑图标，参考图「入场」选中语汇）+ 1dp 舱位分隔竖线 + 顶部胶片条 chrome + 1dp 结构分隔线；触控目标 ≥48dp、点击语义与 contentDescription 同构 | `NightCityHudBottomBar`（`AbyssGlassBottomBar.kt`） |
+| 顶条（结构增量） | 仪表条组之下新增**胶片条方块行**（参考图顶条下全宽 film-strip）；**右缘竖排微码**（rotate -90°，左缘镜像，参考图两侧边缘装饰） | `NightCityHudOverlay`（`NightCityDecor.kt`） |
+| 全部卡面（chrome 增量） | **四角 L 角标**（参考图 HUD brackets「[ ]」语汇）：`Modifier.nightCityPanelBrackets()`（drawWithContent 压角标于整卡之上）挂 `HudPanel` 与 `AbyssGlassSurface` HUD 卡面分支 —— 整档业务卡面零改动获得角标 chrome | `NightCityDecor.kt` / `Glass.kt` |
+| 词汇共享件 | `NightCityFilmStrip`（胶片条，顶条与 dock 同源）+ `nightCityPanelBrackets`（角标）+ `dockSlotShape` 形状族（`NightCityDecor` token 层新增 10 项，全部只进赛博档） | `AbyssTokens.kt` |
+
+### 12.3 红线延续
+
+- 关闭态零漂移：全部新增 chrome 仅赛博档渲染（`LocalCyberpunkTheme` 单一判定），关闭即不进组合树；
+- 纯装饰红线：编号行 / 胶片条 / 角标 / 右缘微码全部 `clearAndSetSemantics {}` 或纯绘制，不进无障碍树、不承载信息；
+- 反白选中态对比度：primary+onPrimary 图形档 ≥3:1（红 3.93 / 青 6.98 / 黄 8.75），选中标签用 onPrimaryContainer（≥5.42:1 AA）—— 正文不落反白组合；
+- SkinGuard / ui_token_lint / ui_text_budget / pr_guard 红线全部延续（新增代码在 core:designsystem 豁免面内）。

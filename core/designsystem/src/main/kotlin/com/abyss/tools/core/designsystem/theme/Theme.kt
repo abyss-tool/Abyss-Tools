@@ -307,26 +307,15 @@ val LocalMonoTheme = compositionLocalOf { false }
 val LocalCyberpunkTheme = compositionLocalOf { false }
 
 /**
- * ARC-014 M3 · D-13：赛博强调色子档的 CompositionLocal —— 义眼红 /
- * 霓虹青 / 荧光黄三选（视频「红青双态换装」复刻）。动态注入：设置页
- * 切换子档时整树即时换色；[CyberpunkGlitchHost] 据此在子档翻转时播放
- * 换态 glitch 转场（视频红→青切换同款）。仅赛博档内生效（档外恒
- * EYE_RED 缺省，无消费面）。色彩消费仍一律走 colorScheme 语义 role
- * —— 子档只换 role 映射，组件层零分支。
+ * FEAT-046 合并批次（v0.12.33）：赛博档内皮肤档删除 —— 霓虹夜城与
+ * 夜之城 HUD 合并为唯一皮肤（夜之城 HUD 结构语言），强调色子档
+ * （义眼红 / 霓虹青 / 荧光黄）从「仅霓虹夜城生效」升格为「整档生效」：
+ * 结构骨架（近黑底 / 面板阶梯 / 暖白正文）冻结共享，线族随强调色换装
+ * （[nightCityColorScheme] 分发）。[CyberpunkGlitchHost] 据此在强调色
+ * 翻转时播放换态 glitch 转场。仅赛博档内生效（档外无消费面）；色彩
+ * 消费仍一律走 colorScheme 语义 role —— 换装只换 role 映射，组件层零分支。
  */
 val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
-
-/**
- * FEAT-046 · 赛博档内皮肤档的 CompositionLocal（v0.12.29 M1 皮肤内核）：
- * [CyberpunkSkin.VIDEO_NEON]（现状档，默认 —— 关闭态与基线零差异）/
- * [CyberpunkSkin.NCITY_HUD]（夜之城 HUD 皮肤）。动态注入：设置页切换
- * 皮肤时整树即时换装；[CyberpunkGlitchHost] 据此在皮肤翻转时播放换档
- * glitch 转场（换装语义与子档翻转同源）；[NightCityHudOverlay] 等
- * 表现层凭此 Local 切换装饰。仅赛博档内生效（档外恒 VIDEO_NEON 缺省，
- * 无消费面）；色彩消费仍一律走 colorScheme 语义 role —— 皮肤只换 role
- * 映射（[nightCityColorScheme]），组件层零分支。
- */
-val LocalCyberpunkSkin = compositionLocalOf { CyberpunkSkin.VIDEO_NEON }
 
 /**
  * 深渊主题（v0.9.6：注入玻璃色板 + 支持外观三态；U1：动效 token 主题化）。
@@ -350,13 +339,12 @@ val LocalCyberpunkSkin = compositionLocalOf { CyberpunkSkin.VIDEO_NEON }
  *   [CyberpunkAccent.EYE_RED] 义眼红 —— 演示视频红态口径）。仅
  *   `cyberpunk = true` 时生效；未知 / 损坏持久化值经
  *   [CyberpunkAccent.parse] fail-closed 回落义眼红档。
- * @param cyberpunkSkin FEAT-046：赛博档内皮肤档（默认
- *   [CyberpunkSkin.VIDEO_NEON] 现状档 —— 关闭态与基线零差异）。仅
- *   `cyberpunk = true` 时生效：VIDEO_NEON 走既有 [cyberpunkColorSchemeOf]
- *   （强调色子档原样生效，零差异）；NCITY_HUD 整档换装
- *   [nightCityColorScheme]（冻结红黑战术色板）。未知 / 损坏持久化值经
- *   [CyberpunkSkin.parse] fail-closed 回落现状档（FEAT-046 §4 开关
- *   三态零歧义：不新增第二套开关体系，总开关仍是 cyberpunk）。
+ *
+ * FEAT-046 合并批次（v0.12.33）：皮肤档参数整体删除 —— 霓虹夜城与
+ * 夜之城 HUD 合并为唯一夜之城 HUD 皮肤，强调色子档升格为整档生效
+ * （义眼红 / 霓虹青 / 荧光黄三选换线族，骨架冻结共享）。存量的
+ * `theme_cyberpunk_skin` 持久化键不再被读取（迁移语义：不猜旧值，
+ * 回落即当前强调色），不发热补丁（资源随 APK 全量发布）。
  *
  * U1（M3 Expressive 改版 §4.4/§4.5）：动效从自写 tween/spring 收敛到
  * `MaterialTheme.motionScheme`（material3 1.5.0 稳定 API）—— 业务组件经
@@ -372,7 +360,6 @@ fun AbyssTheme(
     mono: Boolean = false,
     cyberpunk: Boolean = false,
     cyberpunkAccent: CyberpunkAccent = CyberpunkAccent.EYE_RED,
-    cyberpunkSkin: CyberpunkSkin = CyberpunkSkin.VIDEO_NEON,
     content: @Composable () -> Unit,
 ) {
     val isDark = darkTheme ?: isSystemInDarkTheme()
@@ -383,13 +370,10 @@ fun AbyssTheme(
     val effectiveDynamic = dynamicColor && !mono && !cyberpunk
     val colorScheme = when {
         mono -> AbyssMonoColors
-        // FEAT-046：皮肤分发仅嵌套在 cyberpunk 分支内（关闭态零漂移）——
-        // VIDEO_NEON = 既有三子档色板逐字保留；NCITY_HUD = 冻结红黑战术色板。
-        cyberpunk -> if (cyberpunkSkin == CyberpunkSkin.NCITY_HUD) {
-            nightCityColorScheme()
-        } else {
-            cyberpunkColorSchemeOf(cyberpunkAccent)
-        }
+        // FEAT-046 合并批次：赛博档整档走夜之城 HUD 色板，强调色三选
+        // 换线族（义眼红 / 霓虹青 / 荧光黄 —— 骨架冻结共享），分发仅嵌套在
+        // cyberpunk 分支内（关闭态零漂移不变）。
+        cyberpunk -> nightCityColorScheme(cyberpunkAccent)
         effectiveDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
@@ -416,10 +400,8 @@ fun AbyssTheme(
         LocalCyberpunkTheme provides cyberpunk,
         // ARC-014 M3 D-13：子档注入（档外恒 EYE_RED 缺省，无消费面）；
         // 动态注入 → 切换子档即整树换色 + glitch 宿主可感知翻转。
+        // FEAT-046 合并批次：合并后子档即整档强调色（皮肤档已删）。
         LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
-        // FEAT-046：皮肤注入（档外恒 VIDEO_NEON 缺省，无消费面）；动态
-        // 注入 → 切换皮肤即整树换装 + glitch 宿主可感知翻转 + HUD 装饰层切换。
-        LocalCyberpunkSkin provides if (cyberpunk) cyberpunkSkin else CyberpunkSkin.VIDEO_NEON,
         LocalAbyssGlassPalette provides glassPalette,
         // N-UI-002 FR-002：语义间距 / 尺寸 token 注入（static —— 纯常量，
         // 不随三档切换，业务页经 LocalAbyssSpacing / LocalAbyssDimens 消费，
