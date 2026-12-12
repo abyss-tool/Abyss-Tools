@@ -282,10 +282,10 @@
 | `N-VIZ-001` | 设备健康时间线与本地遥测 | 已实现（v0.12 M3 · WorkManager 采样默认关 + 零网络） | P1 | M3 |
 | `N-MULTI-001` | 局域网多设备协同 | 规划中 · 待实现 | P2 | M4 |
 | `N-DCL-001` | 插件按需加载的 DCL 安全加固 | 部分落地（v0.12 · dcl_guard.py 五类红线入 local_gate [13/14]；加载本体待 N-PLG-001） | P1 | M3 |
-| `N-NXS-001` | 归墟引擎总体规格（能力融合模型与唯一取权入口 · L0-L3 四层 · 放行公式不变） | 实现中（N-NXS 批次落库；真机验收见 `QA-009`） | P0 | M1 |
-| `N-NXS-002` | 第 7 个 ProviderId 与统一取权契约（`ABYSS_NEXUS` · `PrivilegeClient` · 证书级 grant · 审计分账） | 实现中（N-NXS 批次落库） | P0 | M1 |
-| `N-NXS-003` | 常驻 Binder 服务与 app_process 启动器（`abyss_nexusd` · BOOTCLASSPATH 继承 · 死亡回收 · AIDL） | 实现中（N-NXS 批次落库） | P0 | M1 |
-| `N-NXS-004` | 沙箱限定 Hook 调度与净室边界（HookScope · spawn 证据 · FG-1~FG-5 许可闸门） | 实现中（策略与调度骨架；真机待验） | P0 | M2 |
+| `N-NXS-001` | 归墟引擎总体规格（能力融合模型与唯一取权入口 · L0-L3 四层 · 放行公式不变） | 实现中（代码 PR #256/#257 待合并；真机待验） | P0 | M1 |
+| `N-NXS-002` | 第 7 个 ProviderId 与统一取权契约（`ABYSS_NEXUS` · `PrivilegeClient` · 证书级 grant · 审计分账） | 实现中（代码 PR #256/#257 待合并） | P0 | M1 |
+| `N-NXS-003` | 常驻 Binder 服务与 app_process 启动器（`abyss_nexusd` · BOOTCLASSPATH 继承 · 死亡回收 · AIDL） | 实现中（代码 PR #256/#257 待合并） | P0 | M1 |
+| `N-NXS-004` | 沙箱限定 Hook 调度与净室边界（HookScope · spawn 证据 · FG-1~FG-5 许可闸门） | 实现中（调度骨架 PR #257；真机待验） | P0 | M2 |
 
 ### 06-平台与安全 · 平台安全（11）
 
@@ -327,7 +327,7 @@
 | `DC-018` | abyss-telemetry-v1 本地遥测样本 | 已实现（v0.12 M3 · JSONL 时序库 + 脱敏导出 + 夹具镜像） | P1 | M3 |
 | `DC-019` | 外观效果偏好契约 v2（`abyss-appearance-prefs-v2` · 四层独立开关 · 等值幂等迁移 · fail-closed） | 已实现 · 待真机回归 | P0 | M2 |
 | `DC-020` | 分页动效 Token 契约（`abyss-paging-motion-v1` · PagingMotionTokens / ElasticMath · 编译期常量 fail-closed） | 已实现（#211 契约 + 单测 + ui_token_lint T3c/T3d 分页扫描；P2~P4 桥接层消费接线完成） | P1 | M2 |
-| `DC-021` | abyss-nexus-grant-v1 取权凭证契约（AIDL Parcelable + 审计 JSON 双形态 · 证书摘要 · fail-closed） | 实现中（N-NXS 批次落库） | P0 | M1 |
+| `DC-021` | abyss-nexus-grant-v1 取权凭证契约（AIDL Parcelable + 审计 JSON 双形态 · 证书摘要 · fail-closed） | 实现中（代码 PR #256/#257 待合并） | P0 | M1 |
 
 ### 08-测试与验收 · 测试验收（9）
 
@@ -341,7 +341,7 @@
 | `QA-006` | 安全回归用例集 | 基线已实现 + 待补 | P0 | M1 |
 | `QA-007` | 性能回归基线 | 规划中 · 待实现 | P2 | M2 |
 | `QA-008` | 需求追溯矩阵 | 部分落地（v0.10.2：ARC-011 / FEAT-038/039/040 已登记） | P1 | M1 |
-| `QA-009` | 归墟引擎验收清单（V-001~V-024 · 门禁矩阵 · 真机 T-01~T-08 · 五方签字） | 执行中（单测与静态门禁可本地复现；真机项待开放） | P0 | M1–M2 |
+| `QA-009` | 归墟引擎验收清单（V-001~V-024 · 门禁矩阵 · 真机 T-01~T-08 · 五方签字） | 执行中（单测与静态门禁已绿；真机待执行） | P0 | M1–M2 |
 
 ### 09-路线图与风险 · 路线图（6）
 
@@ -377,7 +377,7 @@
 | `ADR-017` | 效果分层与三面同源裁决（取代散落优先级表达式 · 显式传参契约 · 四层正交 · 闸门镜像纪律） | 已接受 | P0 | M2 |
 | `ADR-018` | 分页过渡壳与终态回归（BNV+VP2 灰度桥接 · 90 天窗口 · E1–E4 退出判据 · 终态 T-A 回归全 Compose） | 已接受（P1~P4 随实施 PR 落库生效；flag 灰度关闭态，§5 窗口起点未至） | P1 | M2→M3 |
 | `ADR-019` | 系统壁纸 FR-008 窄豁免与只读桥接（`wallpaper-bridge-v1` · FR008-EXEMPT-01/02/03 静态门禁 · 默认关 opt-in · 探针证据前置） | 提案 · 待评审（待 M0-pre 探针 V-1~V-3 证据；批准前 T2 不进实现；原提案编号 ADR-018 因冲突改号） | P1 | M2→M3 |
-| `ADR-020` | 归墟引擎：单一特权入口、证书级授权与破坏性迁移（D-1~D-6 子决策 · 授权点收回宿主 · 净室闸门 · starter 红线 · AIDL 唯一性） | 已接受（N-NXS 批次落库；真机验收见 `QA-009`） | P0 | M1 |
+| `ADR-020` | 归墟引擎：单一特权入口、证书级授权与破坏性迁移（D-1~D-6 子决策 · 授权点收回宿主 · 净室闸门 · starter 红线 · AIDL 唯一性） | 已接受（代码 PR #256/#257/#258 待合并；真机待验） | P0 | M1 |
 
 ### 11-Linux插件解耦 · Spec Set v1.4（31）
 

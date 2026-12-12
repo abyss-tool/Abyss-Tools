@@ -1,14 +1,14 @@
 # N-NXS-003 · 常驻 Binder 服务与 app_process 启动器
 
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力 · 归墟引擎）  
-> 状态：**实现中（N-NXS 批次落库）** ｜ 优先级：**P0** ｜ 里程碑：**M1** ｜ 承载形态：**主壳内置** ｜ 基线：**v0.12.27 / versionCode 196** ｜ 编制日期：**2026-12-12**
+> 状态：**实现中（代码 PR #257 待合并）** ｜ 优先级：**P0** ｜ 里程碑：**M1** ｜ 承载形态：**主壳内置** ｜ 基线：**v0.12.27 / versionCode 196** ｜ 编制日期：**2026-12-12**
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `N-NXS-003` |
 | 所属域 | 新增能力 · 归墟引擎 |
-| 承载形态 | `:app/.../nexus`（Android 实现）+ `app/src/main/aidl/com/abyss/tools/nexus` |
-| 当前状态 | 实现中（代码落库批次；真机验收见 `QA-009`） |
+| 承载形态 | `:app/.../nexus`（Android 实现）+ `core/linux-runtime/src/main/aidl/com/abyss/tools/nexus`（AIDL 唯一落点） |
+| 当前状态 | 实现中（代码 PR #257 待合并；真机待验） |
 | 优先级 / 里程碑 | P0 / M1 |
 | 标签 | abyss_nexusd · BOOTCLASSPATH · Binder · AIDL · 死亡回收 |
 
@@ -75,7 +75,8 @@
 ## 6. AIDL 契约
 
 ```aidl
-// app/src/main/aidl/com/abyss/tools/nexus/INexusRuntime.aidl
+// core/linux-runtime/src/main/aidl/com/abyss/tools/nexus/INexusRuntime.aidl
+// 本仓 AIDL 唯一白名单目录（N-LANG-001 §3.1）；:app 侧只保留映射与实现。
 package com.abyss.tools.nexus;
 
 interface INexusRuntime {
@@ -116,6 +117,11 @@ parcelable CallerIdentityData {
 ```
 
 纪律：AIDL 是**唯一**契约层；禁止用反射替代契约（`dcl_guard` 红线）；`NexusSessionGrantData` 的 Parcelable 实现必须与 AIDL 字段顺序一致（`nexus_aidl_gate.py` 校验方法签名与字段清单）。
+
+> 落点纠偏：上游方案把 AIDL 放在 `:app/.../nexus`，但本仓 `N-LANG-001 §3.1` 只允许
+> `.aidl` 落在 `core/linux-runtime/src/main/aidl/**`。归墟 AIDL 与 `@Parcelize` 数据类
+> 统一放在该白名单目录，`:app/.../nexus` 只保留 `NexusParcels.kt` 映射与 Android 实现
+> —— 这是本仓纪律的强制约束，不属可选优化。
 
 ## 7. 激活矩阵
 
