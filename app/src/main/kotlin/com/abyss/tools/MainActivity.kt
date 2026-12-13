@@ -9,14 +9,24 @@ import android.os.Looper
 import android.system.OsConstants
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.abyss.tools.core.common.Capability
@@ -30,16 +40,24 @@ import com.abyss.tools.core.shell.ShizukuPermissionGuide
 import com.abyss.tools.core.shell.ShizukuPermissionOutcome
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.hud.HudSignalCurtainHost
 import com.abyss.tools.core.designsystem.theme.hud.HudTheme
+import com.abyss.tools.core.designsystem.theme.hud.LocalCyberpunkThemeRequester
+import com.abyss.tools.core.designsystem.theme.hud.rememberCyberpunkThemeTransitionController
 import com.abyss.tools.feature.onboarding.OnboardingScreen
 import com.abyss.tools.privilege.CapabilityGuideIntents
+import com.abyss.tools.ui.AbyssBackStack
 import com.abyss.tools.ui.AbyssRoot
+import com.abyss.tools.ui.Screen
 import com.abyss.tools.ui.paging.PagingShellController
 import com.abyss.tools.ui.paging.PagingShellFlags
 import com.abyss.tools.ui.paging.PagingShellHost
 import com.abyss.tools.ui.rememberPrivilegeSnapshot
 import com.abyss.tools.ui.rememberShizukuStatus
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 // D7（N-UI-004 P1）：父类 ComponentActivity → FragmentActivity —— 后者是前者
 // 的子类，setContent / enableEdgeToEdge / OnBackPressedDispatcher 语义全部保留；
@@ -159,6 +177,44 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
+            // ── N-UI-009 §5.2 · 导航状态上提（P0 根因修复）──────────────────
+            // 返回栈与页面状态 holder 原先在 AbyssRoot 内部、HudTheme 的
+            // content() 之下：主题开关时 content 在两个组合分支间迁移，
+            // composition identity 变化 → rememberSaveable 直接丢弃旧状态
+            //（返回栈重置回 Dashboard、列表滚动位置丢失）。现上提到
+            // setContent 顶层（AbyssTheme / HudTheme 之外）：主题开关不
+            // 触碰导航栈与页面状态（FR-001/FR-002）；key 只用于区分未来
+            // 迁移，不新增 pref 键。
+            val backStack = rememberSaveable(
+                key = "abyss-navigation-v1",
+                saver = listSaver<AbyssBackStack, String>(
+                    save = { it.serialize() },
+                    restore = { tokens -> AbyssBackStack.restore(tokens) },
+                ),
+            ) { AbyssBackStack(listOf(Screen.Dashboard)) }
+            val stateHolder = rememberSaveableStateHolder()
+
+            // ── N-UI-009 §5.3 · 主题切换控制器（请求 → 覆盖 → 提交 → 揭示）──
+            // 设置写入只发生在幕布不透明后（SWAPPING）；快速重复点击被
+            // 忽略；超时 fail-open（绝不把动效异常放大为导航异常，D-10）。
+            val themeRequester = rememberCyberpunkThemeTransitionController(
+                scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) },
+                currentValue = { registry.settings.cyberpunkTheme },
+                commit = { registry.settings.cyberpunkTheme = it },
+            )
+            val themeTransitioning = themeRequester.isTransitioning.value
+
+            Box(modifier = Modifier.fillMaxSize()) {
+            // N-UI-009 §8.1：幕布期间底层语义隔离（TalkBack 不可达；幕布
+            // 自身 clearAndSetSemantics，真实状态由设置页 Switch 朗读）。
+            Box(
+                modifier = if (themeTransitioning) {
+                    Modifier.clearAndSetSemantics { }
+                } else {
+                    Modifier
+                },
+            ) {
+            CompositionLocalProvider(LocalCyberpunkThemeRequester provides themeRequester) {
             // ARC-012 D-8：mono 单色主题档 —— 读设置仓储的 Compose 状态，
             // 开关切换即时重换整套中性色板；关闭时 M3E 玻璃主题零回归。
             // ARC-014 D-3：cyberpunk 赛博主题档同构接线 —— 霓虹三色 role
@@ -167,6 +223,8 @@ class MainActivity : FragmentActivity() {
             // 内侧，读取 mono / cyber 档位；HUD 作用域内派生红黑色板，让
             // 一级 / 二级 / 三级页面的全部 M3 组件自动适配（关闭态仍为 null，
             // 默认路径与基线逐字节一致）。
+            // N-UI-009 §5.1：HudTheme 稳定壳 + snapScheme —— 主题转场期间
+            // 跳过 420ms 线族渐变直接落位（幕布揭示前颜色已就位）。
             AbyssTheme(
                 dynamicColor = registry.settings.dynamicColor,
                 mono = registry.settings.monoTheme,
@@ -188,6 +246,7 @@ class MainActivity : FragmentActivity() {
                 HudTheme(
                     enabled = registry.settings.cyberpunkTheme,
                     motion = registry.hudTheme.hudMotion,
+                    snapScheme = themeRequester.snapScheme.value,
                 ) {
                 val shizukuStatus by rememberShizukuStatus(ShizukuMonitor)
                 // ARC-011（v0.10.2）：权限能力快照 —— 仪表盘档位徽章 / 功能页门禁 /
@@ -283,6 +342,10 @@ class MainActivity : FragmentActivity() {
                         )
 
                         PagingShellMode.COMPOSE_LEGACY -> AbyssRoot(
+                            // N-UI-009 §5.2：导航状态由 MainActivity 上提注入
+                            //（主题开关不再重建返回栈 / 滚动位置，FR-001/FR-002）。
+                            backStack = backStack,
+                            stateHolder = stateHolder,
                             shizukuStatus = shizukuStatus,
                             onRequestShizukuPermission = requestShizukuPermission,
                             onOpenShizuku = openShizuku,
@@ -302,6 +365,19 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 }
+            }
+            }
+            }
+            // N-UI-009 §5.4：转场期间返回全拦截（FR-006；幕布揭示完成前不响应，
+            // 不 pop 返回栈）。
+            BackHandler(enabled = themeTransitioning) { }
+            // N-UI-009 §5.5：顶层信号幕布（setContent 顶层 Box 内 fillMaxSize +
+            // zIndex，不进 AbyssRoot 内容层 —— 避免被 HUD 背景 / 底栏遮挡；
+            // edge-to-edge 下延伸到系统栏下方）。
+            HudSignalCurtainHost(
+                controller = themeRequester,
+                motion = registry.hudTheme.hudMotion,
+            )
             }
         }
     }

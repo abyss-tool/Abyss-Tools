@@ -187,4 +187,9 @@ dependencies {
     implementation(libs.androidx.viewpager2) // VP2 + FragmentStateAdapter
     implementation(libs.androidx.fragment.ktx) // FragmentActivity 宿主 + ViewTree*Owner 接线
     implementation(libs.google.material) // BottomNavigationView + Theme.Abyss.Paging 母体
+
+    // N-UI-009 §9.1：app 模块首个 JVM 单测源集（AbyssNavigationStateTest ——
+    // 返回栈序列化 / 恢复 / 主题切换前后 token 一致性纯函数验收）。仅 JUnit，
+    // 不引 Robolectric（compose runtime snapshot 在 JVM 上原样可用）。
+    testImplementation(libs.junit)
 }
