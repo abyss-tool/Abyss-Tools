@@ -245,7 +245,7 @@ class MainActivity : FragmentActivity() {
             ) {
                 HudTheme(
                     enabled = registry.settings.cyberpunkTheme,
-                    motion = registry.hudTheme.hudMotion,
+                    motion = registry.hudTheme.effectiveMotion,
                     snapScheme = themeRequester.snapScheme.value,
                 ) {
                 val shizukuStatus by rememberShizukuStatus(ShizukuMonitor)
@@ -376,7 +376,7 @@ class MainActivity : FragmentActivity() {
             // edge-to-edge 下延伸到系统栏下方）。
             HudSignalCurtainHost(
                 controller = themeRequester,
-                motion = registry.hudTheme.hudMotion,
+                motion = registry.hudTheme.effectiveMotion,
             )
             }
         }

@@ -101,7 +101,7 @@ class MpkgOpenActivity : ComponentActivity() {
             ) {
                 HudTheme(
                     enabled = ready && registry.settings.cyberpunkTheme,
-                    motion = registry.hudTheme.hudMotion,
+                    motion = registry.hudTheme.effectiveMotion,
                 ) {
                     // N-UI-008 M5：mpkg 打开页同档装配 —— GateSurface 外包 Box
                     // 挂 HudOverlay（§5.1 锚点 9）；ready 竞态期 HUD 关闭时

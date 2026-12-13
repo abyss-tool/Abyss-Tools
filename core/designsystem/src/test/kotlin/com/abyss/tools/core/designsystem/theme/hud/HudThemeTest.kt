@@ -195,6 +195,20 @@ class HudThemeTest {
         assertEquals(HudMotion.REDUCED_MOTION, HudMotion.parse("reduced"))
         assertEquals(HudMotion.STATIC, HudMotion.parse("static"))
         assertEquals(HudMotion.HIGH_CONTRAST, HudMotion.parse("high_contrast"))
+        // §19 融合档：设置态唯一用户面档，逐键还原；投影由 effectiveMotion
+        // 下发的四档承担（FUSION 直调投影防御性回落 FULL，见下）。
+        assertEquals(HudMotion.FUSION, HudMotion.parse("fusion"))
+    }
+
+    @Test
+    fun 融合档直调投影_防御性回落FULL投影() {
+        val fusion = resolveHudMotion(HudMotion.FUSION, systemReducedMotion = false)
+        assertEquals(resolveHudMotion(HudMotion.FULL, systemReducedMotion = false), fusion)
+        // 系统减弱动效同源降级（与 FULL 同构，不产生第三态）。
+        assertEquals(
+            resolveHudMotion(HudMotion.FULL, systemReducedMotion = true),
+            resolveHudMotion(HudMotion.FUSION, systemReducedMotion = true),
+        )
     }
 
     // ── §2.3 装饰串冻结（AC-3 的 JVM 侧快照；strings.xml 扫描在门禁）──

@@ -79,6 +79,8 @@ import com.abyss.tools.core.designsystem.glass.rememberAbyssBackdrop
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
 import com.abyss.tools.core.designsystem.theme.hud.HudChrome
+import com.abyss.tools.core.designsystem.theme.hud.HudMotion
+import com.abyss.tools.core.designsystem.theme.hud.HudMotionFusion
 import com.abyss.tools.core.designsystem.theme.hud.HudOverlay
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudBackdrop
@@ -487,6 +489,18 @@ fun AbyssRoot(
                         trigger = Random.nextFloat(),
                         pick = Random.nextFloat(),
                     )?.let { settings.cyberpunkAccent = it }
+                    // ── 融合动效批次（2026-12-14 用户指令「把四个动效融合为
+                    // 一个，随机触发切换」）：四档收敛为唯一「融合动效」入口，
+                    // 四档成为随机池；与强调色同导航节拍，以 1/3 概率换档
+                    //（目标在其余三档均匀随机），结果经 fusionMotion 持久化，
+                    // 四装配点经 effectiveMotion 即时换装。
+                    if (registry.hudTheme.hudMotion == HudMotion.FUSION) {
+                        HudMotionFusion.roll(
+                            current = registry.hudTheme.fusionMotion,
+                            trigger = Random.nextFloat(),
+                            pick = Random.nextFloat(),
+                        )?.let { registry.hudTheme.fusionMotion = it }
+                    }
                 }
             }
     }
