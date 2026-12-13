@@ -104,7 +104,8 @@ fun SectionHeader(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = HudTokens.Text,
+                    // §15 去白：HUD 标题 = onSurface（随机字色，白字退役）。
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
@@ -434,7 +435,8 @@ fun InfoRow(label: String, value: String, modifier: Modifier = Modifier, trailin
             text = value,
             style = MaterialTheme.typography.bodyMedium,
             // N-UI-001 D-03：键值信息行取值侧显式取色（与 label 同等可见性）
-            color = if (hud) HudTokens.Text else MaterialTheme.colorScheme.onSurface,
+            // §15 去白：HUD 取值侧 = onSurface（随机字色，白字退役）。
+            color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
         trailing?.invoke()
@@ -520,7 +522,9 @@ fun ListRowCard(
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
-            color = if (hud) HudTokens.Text else Color.Unspecified,
+            // §15 去白：HUD 标题 = onSurface（随机字色）；关闭态
+            // Unspecified（回落 contentColor 语义不变）。
+            color = if (hud) MaterialTheme.colorScheme.onSurface else Color.Unspecified,
             modifier = Modifier.weight(1f),
         )
         badge?.invoke()

@@ -8,12 +8,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abyss.tools.core.update.UpdateFailure
 import com.abyss.tools.core.update.UpdateFailureReason
 import com.abyss.tools.core.update.UpdateSessionSummary
+import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
 
 /**
  * N-UPD-003 · 更新失败详情底部抽屉
@@ -67,7 +69,9 @@ fun UpdateFailureSheet(
                         .width(36.dp).height(4.dp)
                         // N-UI-002 FR-004：2dp 字面量 → 形状 token（4dp 高胶囊
                         // 全圆角 = 原 2dp 视觉逐字一致）
-                        .background(cs.outlineVariant, CircleShape)
+                        // §15 赛博直角：HUD 态经解析器换直角拖拽条（关闭态
+                        // 逐字保留胶囊口径）。
+                        .background(cs.outlineVariant, HudThemeResolver.shape(RectangleShape, CircleShape))
                 )
             }
 

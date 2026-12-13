@@ -64,7 +64,8 @@ internal fun HudErrorState(message: String, modifier: Modifier, onRetry: (() -> 
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            color = HudTokens.Text,
+            // §15 去白：正文 = onSurface（未启用强调色随机档）。
+            color = MaterialTheme.colorScheme.onSurface,
         )
         if (onRetry != null) {
             Spacer(Modifier.size(AbyssSpacing.M))
@@ -86,7 +87,8 @@ internal fun HudEmptyState(title: String, message: String, modifier: Modifier) {
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
-            color = HudTokens.Text,
+            // §15 去白：标题 = onSurface（随机字色）。
+            color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(AbyssSpacing.XS))
         Text(

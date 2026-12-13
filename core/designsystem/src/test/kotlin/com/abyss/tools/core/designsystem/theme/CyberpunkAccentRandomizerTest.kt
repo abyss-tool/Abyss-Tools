@@ -98,4 +98,60 @@ class CyberpunkAccentRandomizerTest {
     fun 概率口径_三分之一() {
         assertEquals(0.33333334f, CyberpunkAccentRandomizer.TriggerProbability, 1e-4f)
     }
+
+    // ── §15 去白批次 · 字色随机裁决（rollTextAccent）──────────────────
+
+    @Test
+    fun 字色裁决_永不返回当前档() {
+        CyberpunkAccent.entries.forEach { current ->
+            repeat(100) { i ->
+                val text = CyberpunkAccentRandomizer.rollTextAccent(current, i / 100f)
+                assertNotEquals("字色不得为当前档 $current（pick=${i / 100f}）", current, text)
+            }
+        }
+    }
+
+    @Test
+    fun 字色裁决_候选集恰为未启用两档() {
+        CyberpunkAccent.entries.forEach { current ->
+            val others = CyberpunkAccent.entries.filter { it != current }.toSet()
+            repeat(100) { i ->
+                val text = CyberpunkAccentRandomizer.rollTextAccent(current, i / 100f)
+                org.junit.Assert.assertTrue(
+                    "字色必须是未启用两强调色之一：current=$current got=$text",
+                    text in others,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun 字色裁决_两档均匀覆盖无偏() {
+        CyberpunkAccent.entries.forEach { current ->
+            val others = CyberpunkAccent.entries.filter { it != current }
+            val counts = mutableMapOf<CyberpunkAccent, Int>()
+            val total = 1000
+            repeat(total) { i ->
+                val text = CyberpunkAccentRandomizer.rollTextAccent(current, i / total.toFloat())
+                counts[text] = (counts[text] ?: 0) + 1
+            }
+            others.forEach { target ->
+                assertEquals(
+                    "字色档 $target 应覆盖一半区间（current=$current）",
+                    total / 2,
+                    counts[target],
+                )
+            }
+        }
+    }
+
+    @Test
+    fun 字色裁决_越界与NaN_fail_closed回落确定性首选() {
+        CyberpunkAccent.entries.forEach { current ->
+            val fallback = CyberpunkAccent.entries.filter { it != current }.first()
+            assertEquals(fallback, CyberpunkAccentRandomizer.rollTextAccent(current, -0.01f))
+            assertEquals(fallback, CyberpunkAccentRandomizer.rollTextAccent(current, 1.5f))
+            assertEquals(fallback, CyberpunkAccentRandomizer.rollTextAccent(current, Float.NaN))
+        }
+    }
 }

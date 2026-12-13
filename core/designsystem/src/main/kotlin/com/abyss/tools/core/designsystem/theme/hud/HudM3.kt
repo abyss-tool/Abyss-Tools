@@ -1,9 +1,12 @@
 package com.abyss.tools.core.designsystem.theme.hud
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgeDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -11,6 +14,7 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.PlainTooltip
@@ -38,7 +42,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.dp
 
 /**
  * N-UI-008 §4 M2 全量 · M3 十组件 HUD 归口包装。
@@ -54,11 +60,12 @@ import androidx.compose.ui.graphics.Shape
  *  - HUD 开用 → 仅在组件自身 colors / border 参数位注入 [HudTokens] 冻结
  *    派生（不 provides 任何既有 Local，AC-10）。
  *
- * **形状纪律（§3.2 分工规则）**：切角保留给容器级卡片（状态视图 / 底栏），
- * M3 组件体系的形状**一个不改** —— ModalBottomSheet / SegmentedButton /
- * TimePicker / SearchBar / Snackbar 等保持 M3 圆角（「混用是刻意的」）；
- * ListItem 在 material3 1.5.0 经典重载无 shape 参数，容器 Surface 固定 M3
- * 形状 —— 本批换肤仅颜色层，与分工规则一致。
+ * **形状纪律（§3.2 分工规则 → §15 修订）**：HUD 作用域 M3 形状阶梯已由
+ * wrapper 整档替换为 HudNoRoundShapes（全零）—— 卡面 / 弹层 / 输入件等
+ * 阶梯驱动件自动直角化；CornerFull 硬编码家族（SearchBar 胶囊 /
+ * SegmentedButton 端帽 / 弹层拖拽条）无法经阶梯覆盖，在归口件内显式
+ * 传直角 shape 收口；TimePicker 刻盘等控件本体几何（圆）为几何原语，
+ * 不在「圆角」裁决射程内（§15.2 台账）。
  *
  * **语义色保留**：调用方显式传入的颜色（如 Badge 状态色）优先于 HUD 默认
  * —— 允许 / 拒绝等语义不因换肤失效（§5 既有配置区精神）。
@@ -111,12 +118,15 @@ fun HudSearchBar(
         placeholder = placeholder,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
+        // §15 赛博直角：SearchBar 默认胶囊为 CornerFull 硬编码
+        //（material3 1.5.0 旁路主题阶梯），归口件内显式传直角 shape 收口。
+        shape = RectangleShape,
         colors = hudSearchBarColors(),
         content = content,
     )
 }
 
-/** SearchBar HUD 外观：深红卡底 + 描边色分隔（输入件保 M3 圆角）。 */
+/** SearchBar HUD 外观：深红卡底 + 描边色分隔（§15：直角 shape 由归口件下发）。 */
 @Composable
 internal fun hudSearchBarColors(): SearchBarColors =
     SearchBarDefaults.colors(
@@ -140,23 +150,27 @@ fun HudTimePicker(state: TimePickerState, modifier: Modifier = Modifier) {
     )
 }
 
-/** TimePicker HUD 外观：近黑刻盘 + 红选择器 + 暗红时段选中底。 */
+/**
+ * TimePicker HUD 外观：近黑刻盘 + 线族选择器 + 冻结对选中态（§15：
+ * selector = primary 随强调色换装；选中容器/内容 = secondaryContainer /
+ * onSecondaryContainer 冻结对 —— 12.84:1（义眼红档），白字退役）。
+ */
 @Composable
 internal fun hudTimePickerColors(): TimePickerColors =
     TimePickerDefaults.colors(
         clockDialColor = HudTokens.Bg,
-        clockDialSelectedContentColor = HudTokens.Text,
+        clockDialSelectedContentColor = MaterialTheme.colorScheme.secondary,
         clockDialContentColor = HudTokens.TextDim,
-        selectorColor = HudTokens.Red,
+        selectorColor = MaterialTheme.colorScheme.primary,
         containerColor = HudTokens.Surface,
         periodSelectorBorderColor = HudTokens.Stroke,
-        periodSelectorSelectedContainerColor = HudTokens.RedDim,
+        periodSelectorSelectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         periodSelectorContainerColor = HudTokens.Bg,
-        periodSelectorSelectedContentColor = HudTokens.Text,
+        periodSelectorSelectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         periodSelectorContentColor = HudTokens.TextDim,
-        timeSelectorSelectedContainerColor = HudTokens.RedDim,
+        timeSelectorSelectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         timeSelectorContainerColor = HudTokens.Bg,
-        timeSelectorSelectedContentColor = HudTokens.Text,
+        timeSelectorSelectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         timeSelectorContentColor = HudTokens.TextDim,
     )
 
@@ -196,7 +210,7 @@ fun HudPullToRefreshBox(
                 isRefreshing = isRefreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
                 containerColor = HudTokens.Bg,
-                color = HudTokens.Cyan,
+                color = MaterialTheme.colorScheme.secondary,
             )
         },
         content = content,
@@ -237,32 +251,36 @@ fun HudInputChip(
     )
 }
 
-/** InputChip HUD 外观：近黑底 + 青色尾部图标 + 暗红选中底。 */
+/**
+ * InputChip HUD 外观（§15：label = onSurface 随机字色；选中 / 尾标 =
+ * secondary 冻结对 —— 线族随强调色换装，白字退役）。
+ */
 @Composable
 internal fun hudInputChipColors() = InputChipDefaults.inputChipColors(
     containerColor = HudTokens.Bg,
-    labelColor = HudTokens.Text,
-    trailingIconColor = HudTokens.Cyan,
-    selectedContainerColor = HudTokens.RedDim,
-    selectedLabelColor = HudTokens.Text,
-    selectedTrailingIconColor = HudTokens.Cyan,
+    labelColor = MaterialTheme.colorScheme.onSurface,
+    trailingIconColor = MaterialTheme.colorScheme.secondary,
+    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
 )
 
-/** InputChip HUD 描边：常态红描边（hud.stroke），选中态实红。 */
+/** InputChip HUD 描边：常态红描边（hud.stroke），选中态线族实线。 */
 @Composable
 internal fun hudInputChipBorder(selected: Boolean): BorderStroke? =
     InputChipDefaults.inputChipBorder(
         enabled = true,
         selected = selected,
         borderColor = HudTokens.Stroke,
-        selectedBorderColor = HudTokens.Red,
+        selectedBorderColor = MaterialTheme.colorScheme.primary,
     )
 
 // ── Tooltip（终端页两处 PlainTooltip）────────────────────────────────
 
 /**
  * M3 [PlainTooltip] 的 HUD 归口（挂 TooltipBox 的 tooltip 槽内）。
- * HUD 态换深红底 + 暖白文字；形状随 M3 默认（浮层保圆角）。
+ * HUD 态换深红底 + 随机字色（§15：onSurface，白字退役）；浮层容器
+ * 形状随零阶梯直角化。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -273,7 +291,7 @@ fun TooltipScope.HudPlainTooltip(content: @Composable () -> Unit) {
     }
     PlainTooltip(
         containerColor = HudTokens.Surface,
-        contentColor = HudTokens.Text,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         content = content,
     )
 }
@@ -281,8 +299,9 @@ fun TooltipScope.HudPlainTooltip(content: @Composable () -> Unit) {
 // ── SegmentedButton（全仓 SingleChoice 调用面）────────────────────────
 
 /**
- * M3 单选 SegmentedButton 的 HUD 归口（§3.2：分段控件保留 M3 形状，
- * 仅换 active / inactive 双态配色 —— 选中即暗红底，未选近黑底）。
+ * M3 单选 SegmentedButton 的 HUD 归口（§15 修订：分段控件端帽在 HUD 态
+ * 直角化 —— CornerFull 硬编码无法经阶梯覆盖；双态配色 —— 选中即暗红底，
+ * 未选近黑底）。
  */
 @Composable
 fun SingleChoiceSegmentedButtonRowScope.HudSegmentedButton(
@@ -303,19 +322,25 @@ fun SingleChoiceSegmentedButtonRowScope.HudSegmentedButton(
     SegmentedButton(
         selected = selected,
         onClick = onClick,
-        shape = shape,
+        // §15 赛博直角：分段按钮端帽为 CornerFull 硬编码（itemShape
+        // 派生自 CornerFull，1.5.0 旁路主题阶梯）—— HUD 态改传直角
+        // shape，关闭态调用方 itemShape 逐字透传（上方早退分支）。
+        shape = RectangleShape,
         label = label,
         colors = hudSegmentedButtonColors(),
     )
 }
 
-/** SegmentedButton HUD 外观：暗红选中 / 近黑未选 + 红 / 描边双态边。 */
+/**
+ * SegmentedButton HUD 外观（§15：选中 = secondary 冻结对 + primary
+ * 线族边 —— 随强调色换装，白字退役；未选近黑 + 描边双态不变）。
+ */
 @Composable
 internal fun hudSegmentedButtonColors(): SegmentedButtonColors =
     SegmentedButtonDefaults.colors(
-        activeContainerColor = HudTokens.RedDim,
-        activeContentColor = HudTokens.Text,
-        activeBorderColor = HudTokens.Red,
+        activeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        activeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        activeBorderColor = MaterialTheme.colorScheme.primary,
         inactiveContainerColor = HudTokens.Bg,
         inactiveContentColor = HudTokens.TextDim,
         inactiveBorderColor = HudTokens.Stroke,
@@ -324,7 +349,8 @@ internal fun hudSegmentedButtonColors(): SegmentedButtonColors =
 // ── ModalBottomSheet（全仓 11 处弹层）─────────────────────────────────
 
 /**
- * M3 ModalBottomSheet 的 HUD 归口（§3.2：弹窗保留 M3 圆角，仅换底色）。
+ * M3 ModalBottomSheet 的 HUD 归口（§15 修订：弹层容器随零阶梯直角化，
+ * 拖拽条胶囊改直角，底色口径不变）。
  * `sheetState` 为空时不传 —— M3 内部默认取值链逐字节保持（关闭态零漂移）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -357,7 +383,8 @@ fun HudModalBottomSheet(
             onDismissRequest = onDismissRequest,
             modifier = modifier,
             containerColor = HudTokens.Bg,
-            contentColor = HudTokens.Text,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            dragHandle = { HudSquareDragHandle() },
             content = content,
         )
     } else {
@@ -366,10 +393,25 @@ fun HudModalBottomSheet(
             modifier = modifier,
             sheetState = sheetState,
             containerColor = HudTokens.Bg,
-            contentColor = HudTokens.Text,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            dragHandle = { HudSquareDragHandle() },
             content = content,
         )
     }
+}
+
+/**
+ * §15 赛博直角：弹层拖拽条 —— M3 默认拖拽条为胶囊（CornerFull 硬编码，
+ * 1.5.0 无法经主题阶梯直角化），HUD 态改传直角拖拽条（同尺寸 32×4dp，
+ * 底色 TextDim @40% 与 M3 默认拖拽条同透明度口径）。
+ */
+@Composable
+private fun HudSquareDragHandle() {
+    Box(
+        modifier = Modifier
+            .size(width = 32.dp, height = 4.dp)
+            .background(HudTokens.TextDim.copy(alpha = 0.4f)),
+    )
 }
 
 // ── ListItem（全仓 ~27 处设置 / 授权 / 隐私行）───────────────────────
@@ -410,12 +452,15 @@ fun HudListItem(
     )
 }
 
-/** ListItem HUD 外观：行底 Surface / 正文 Text / 辅助 TextDim / 尾件 Cyan。 */
+/**
+ * ListItem HUD 外观（§15：正文 = onSurface 随机字色，白字退役；辅助
+ * TextDim / 尾件 Cyan / 红序行口径不变）。
+ */
 @Composable
 internal fun hudListItemColors(): ListItemColors =
     ListItemDefaults.colors(
         containerColor = HudTokens.Surface,
-        contentColor = HudTokens.Text,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         leadingContentColor = HudTokens.TextDim,
         trailingContentColor = HudTokens.Cyan,
         overlineContentColor = HudTokens.Red,
@@ -427,7 +472,8 @@ internal fun hudListItemColors(): ListItemColors =
 /**
  * M3 Badge 的 HUD 归口。**语义色保留**：调用方显式传入的
  * containerColor / contentColor 原样透传（允许 / 拒绝等状态色不因换肤
- * 失效）；仅在调用方依赖默认值时 HUD 取红底暖白（§3.1 图形档）。
+ * 失效）；仅在调用方依赖默认值时 HUD 取线族底 + 近黑字（§15 去白：
+ * 原红底暖白退役，onPrimary 近黑 on 线族 ≥5:1）。
  */
 @Composable
 fun HudBadge(
@@ -439,12 +485,12 @@ fun HudBadge(
     val hud = LocalHudTheme.current
     val resolvedContainer = when {
         containerColor != null -> containerColor
-        hud != null -> HudTokens.Red
+        hud != null -> MaterialTheme.colorScheme.primary
         else -> BadgeDefaults.containerColor
     }
     val resolvedContent = when {
         contentColor != null -> contentColor
-        hud != null && containerColor == null -> HudTokens.Text
+        hud != null && containerColor == null -> MaterialTheme.colorScheme.onPrimary
         else -> contentColorFor(resolvedContainer)
     }
     Badge(
@@ -459,7 +505,8 @@ fun HudBadge(
 
 /**
  * M3 SnackbarHost 的 HUD 归口 —— HUD 态经自定义 snackbar 槽注入
- * 深红卡底 + 暖白正文 + 青色动作（§3.2：浮层保 M3 圆角）。
+ * 深红卡底 + 随机字色正文 + 线族状态色动作（§15：白字退役；浮层
+ * 容器随零阶梯直角化）。
  */
 @Composable
 fun HudSnackbarHost(
@@ -477,8 +524,8 @@ fun HudSnackbarHost(
             Snackbar(
                 snackbarData = data,
                 containerColor = HudTokens.Surface,
-                contentColor = HudTokens.Text,
-                actionColor = HudTokens.Cyan,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                actionColor = MaterialTheme.colorScheme.secondary,
             )
         },
     )

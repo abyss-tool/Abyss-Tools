@@ -3,6 +3,7 @@ package com.abyss.tools.core.designsystem.theme.hud
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,7 +27,8 @@ class HudThemeTest {
         assertEquals(Color(0xFFB31E2C), HudTokens.RedDim)
         assertEquals(Color(0xFF00E5FF), HudTokens.Cyan)
         assertEquals(Color(0xFFFF8A00), HudTokens.Amber)
-        assertEquals(Color(0xFFF2E9EA), HudTokens.Text)
+        // §15 去白：hud.text #F2E9EA 暖白正文 token 整体退役删除 ——
+        // 正文色改由未启用强调色随机档承载（见下方字色对比度钉死）。
         assertEquals(Color(0xFF9A8589), HudTokens.TextDim)
     }
 
@@ -50,10 +52,21 @@ class HudThemeTest {
     // ── §3.1 可读性硬规则（WCAG 对比度红线）────────────────────────────
 
     @Test
-    fun 正文对比度_信息层不低于15比1且次级不低于4_5比1() {
-        assertTrue(contrast(HudTokens.Text, HudTokens.Bg) >= 15f)
-        assertTrue(contrast(HudTokens.Text, HudTokens.Surface) >= 15f)
-        assertTrue(contrast(HudTokens.TextDim, HudTokens.Bg) >= 4.5f)
+    fun 字色对比度_三强调色档_信息层不低于4_5比1() {
+        // §15 去白：正文 = 未启用强调色随机档（rollTextAccent 裁决）——
+        // 三档 swatch 全部同时充当字色候选，逐档钉 ≥4.5:1（5.33 / 12.84 /
+        // 16.34 on Bg；on Surface 只高不低）；次级 TextDim 口径不变。
+        CyberpunkAccent.entries.forEach { accent ->
+            assertTrue(
+                "${accent} swatch on Bg ≥4.5:1，实测 ${contrast(accent.swatch, HudTokens.Bg)}",
+                contrast(accent.swatch, HudTokens.Bg) >= 4.5,
+            )
+            assertTrue(
+                "${accent} swatch on Surface ≥4.5:1，实测 ${contrast(accent.swatch, HudTokens.Surface)}",
+                contrast(accent.swatch, HudTokens.Surface) >= 4.5,
+            )
+        }
+        assertTrue(contrast(HudTokens.TextDim, HudTokens.Bg) >= 4.5)
     }
 
     @Test
@@ -177,6 +190,22 @@ class HudThemeTest {
         assertEquals(12.dp, HudShapes.CutMedium)
         assertEquals(20.dp, HudShapes.CutLarge)
         assertTrue(HudShapes.cutSmallShape() is androidx.compose.foundation.shape.CutCornerShape)
+    }
+
+    @Test
+    fun 赛博直角阶梯_八档全零() {
+        // §15：HUD 作用域 M3 形状阶梯整档替换为全零（用户裁决「赛博朋克
+        // 2077 开启时不允许有圆角」）；关闭态零漂移由 wrapper 分支结构性
+        // 保证（不进 HUD 分支 = AbyssShapes 基线逐字保留）。
+        val zero = androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
+        assertEquals(zero, HudNoRoundShapes.extraSmall)
+        assertEquals(zero, HudNoRoundShapes.small)
+        assertEquals(zero, HudNoRoundShapes.medium)
+        assertEquals(zero, HudNoRoundShapes.large)
+        assertEquals(zero, HudNoRoundShapes.largeIncreased)
+        assertEquals(zero, HudNoRoundShapes.extraLarge)
+        assertEquals(zero, HudNoRoundShapes.extraLargeIncreased)
+        assertEquals(zero, HudNoRoundShapes.extraExtraLarge)
     }
 
     @Test

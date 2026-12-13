@@ -2,6 +2,7 @@ package com.abyss.tools.core.designsystem.theme.hud
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 
 /**
@@ -25,6 +26,15 @@ object HudThemeResolver {
      */
     @Composable
     fun color(hud: Color, original: Color): Color =
+        if (LocalHudTheme.current != null) hud else original
+
+    /**
+     * 形状令牌二选一（§15 赛博直角批次）：HUD 启用取 [hud]（直角 / 切角），
+     * 否则取 [original]（既有圆角 / 胶囊）。feature 侧胶囊拖拽条等散点
+     * 消费方经此收口，不直接读 [LocalHudTheme]。
+     */
+    @Composable
+    fun shape(hud: Shape, original: Shape): Shape =
         if (LocalHudTheme.current != null) hud else original
 }
 

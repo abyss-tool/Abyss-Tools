@@ -582,7 +582,7 @@ docs/release-notes/v<版本>.md           # 一行一条，命中 N-ENG-010
   第二入口（随机触发为唯一换装通道，展示态只读）；HudM3 微调面不随
   强调色漂移（战术装饰细节冻结义眼红基准）。
 
-## 14. 赛博布局批次增补（2026-12-13）· 开启态整体布局（左舷舰轨）
+## 14. 赛博布局批次增补（2026-12-13）· 开启态整体布局（左舷舰轨 → §15 右舷修订）
 
 **用户指令**：「我允许你更改应用整体布局，不过仅限于赛博朋克2077开启时。
 不开启时还是原来那样」。
@@ -646,3 +646,90 @@ docs/release-notes/v<版本>.md           # 一行一条，命中 N-ENG-010
   纯 JVM 纪律、AC-10 / AC-11 全部延续；无新开关、无新 pref 键、
   无路由变更（`AbyssBackStack` 语义与 4 tab 结构零改动）；
 - 布局切换一律直切（N-ANIM-003 换页动效下线裁决延续）。
+
+
+## 15. 赛博收口批次增补（2026-12-13）· 右舷舰轨 / 开启态直角 / 字色随机去白
+
+**用户指令**（三条，同批落地）：
+
+1. 「把导航栏移到右边」；
+2. 「赛博朋克2077主题开启时不允许有圆角」；
+3. 「不允许出现白色，字体颜色用强调色未被启用的两个颜色中随机选择」。
+
+### 15.1 右舷舰轨（§14 布局裁决修订）
+
+- §14 的「左舷舰轨 + 内容舱」修订为「内容舱 + 右舷舰轨」：App 壳
+  `AbyssRoot` 的开启态 `Row` 槽序对调（内容舱首槽、`HudGlassNavRail`
+  尾槽靠右舷）；结构分界发丝线由舰轨右缘改**左缘**（分界随舰轨走）；
+- 编号槽位 / 语义 / 触控 / TopClearance 让位口径全部不变（零行为面
+  改动）；关闭态原路径逐字保留（AC-1 延续）；装饰层双侧竖轨
+  （`drawHudGlobalChrome` 左右对称双轨）与右舷舰轨天然平衡，零调整。
+
+### 15.2 开启态直角（M3 形状阶梯全零 + CornerFull 台账）
+
+- **阶梯全零**：`HudNoRoundShapes`（八档 0dp）由 `HudTheme` wrapper 在
+  HUD 作用域内整档替换 `MaterialTheme.shapes` —— 卡面 / 对话框 / 菜单 /
+  文本框 / Snackbar / M3 chip / FAB / 底部弹层 / ListItem 容器等阶梯
+  驱动件全部直角化（material3 1.5.0 `Shapes.fromToken` 阶梯档位 →
+  `MaterialTheme.shapes.*`）；关闭态不进分支，AbyssShapes 基线逐字
+  保留（AC-1）；
+- **CornerFull 硬编码台账**（1.5.0 `fromToken(CornerFull) → CircleShape`
+  旁路主题阶梯，Shapes 构造器无 full/none 档，1.6 起可主题化）：
+  - 本批收口：`HudSearchBar`（胶囊）与 `HudSegmentedButton`（端帽）
+    归口件内显式传 `RectangleShape`；`HudModalBottomSheet` 默认拖拽条
+    胶囊改直角 `HudSquareDragHandle`（32×4dp，TextDim @40%）；
+    `EffectBadge` 四态 HUD 一律 `cutSmall` 切角（APPLIED 胶囊退役）；
+    `UpdateFailureSheet` 拖拽条经 `HudThemeResolver.shape` 收口；
+  - **登记待收口**：M3 `Button` / `IconButton` / `Badge` / `Switch` /
+    `Slider` 默认形（CornerFull 家族）在 1.5.0 无法经主题直角化 ——
+    逐调用点迁移（370+ 处）或升 material3 ≥ 1.6（full/none 可主题化）
+    后同批收口，不阻塞本节；
+- **控件本体几何不在射程**：开关胶囊 / 单选圆 / 时钟表盘 / 进度圆环 /
+  状态圆点（8dp）为几何原语而非「圆角」，保留（本节「圆角」= 角半径
+  与全圆角容器语汇）；HUD 切角（CutCorner 45°）为直线几何非圆角，
+  全量保留。
+
+### 15.3 字色随机去白（暖白 token 退役 + rollTextAccent）
+
+- **HudTokens.Text（#F2E9EA 暖白正文）整体退役删除**：HUD 作用域白色
+  零残留；
+- **字色裁决**：`CyberpunkAccentRandomizer.rollTextAccent(current, pick)`
+  纯函数 —— 「未被启用的两个强调色」中均匀随机；永不返回当前档、永不
+  返回白色；fail-closed（pick 越界 / NaN 回落确定性首选）；
+- **挂接节拍**：`HudTheme` wrapper `remember(accent)` —— 强调色每次
+  随机换装（§13 随机界面随机触发）字色同批重掷；无第二持久化键、无第
+  二数据链（单一事实源纪律延续）；
+- **下发通道**：`hudColorScheme(accent, textAccent)` 双入参 —— 正文族
+  role（onBackground / onSurface / onError / onErrorContainer /
+  onPrimaryContainer / inverseSurface）= 字色档 swatch，并入 420ms 换装
+  过渡（animateHudScheme 扩集）；`HudLineFamily.onLineContainer` 字段
+  随之退役（线族冻结表 11 → 10 token）；
+- **语义色保留**（非白，四通道表意不动）：TextDim 次级信息 / 状态青 /
+  告警琥珀；HudM3 归口件选中 / 激活槽改用 `secondary` /
+  `secondaryContainer` 冻结对（线族随强调色换装，红 on 红容器 4.81:1
+  不失守）；Badge 默认容器 → primary、内容 → onPrimary（近黑 on 线族）；
+- **终端 ANSI 表**：白色槽位（7/15）改经 `text` 入参下发（TerminalScreen
+  注入 `onSurface` 随机字色），表保持纯函数（AC-8 延续）；
+- **对比度红线收紧**：线色兼任字色候选，第 19 步门禁与 HudAccentSchemeTest
+  红线从「图形档 ≥3:1」收紧到「信息层 ≥4.5:1」并补 Surface 底（三档
+  swatch on Bg = 5.33 / 12.84 / 16.34:1，on Surface 只高不低）。
+
+### 15.4 门禁与测试同步
+
+| 项 | 变更 |
+| --- | --- |
+| 第 19 步门禁 | `check_hud_accent_gate.py`：冻结表删 onLineContainer×3 与 HudTokens.Text；对比度规则改字色候选口径（4.5:1）；`ANCHOR_HUD_DISPATCH` 更新为双入参；新增 `ANCHOR_TEXT_ROLL`（wrapper 字色裁决锚点）；自测夹具同步 |
+| 单测 | `CyberpunkAccentRandomizerTest`（rollTextAccent 永不当前档 / 候选集 / 均匀无偏 / fail-closed）；`HudAccentSchemeTest`（双入参 role 映射 + 全组合去白不变式 + 线族 4.5:1）；`HudThemeTest`（字色对比度三档 + 直角阶梯八档全零）；`HudThemeIsolationTest`（字色 ∈ 未启用两档）；`HudM3SnapshotTest`（同源 scheme 消解随机性）；`AnsiHudColorTableTest`（text 入参） |
+| 地标 | 新增 `rollTextAccent` / `HudNoRoundShapes` 两处；§14 三处描述同步右舷 |
+| 退役 | `HudTokens.Text` 暖白 token；`HudLineFamily.onLineContainer` 字段 |
+
+### 15.5 覆盖面边界与红线延续
+
+- 关闭态零漂移（AC-1）：右舷槽序仅开启态分支可达；直角阶梯与随机字色
+  均由 wrapper 分支承载，关闭态逐字保留基线；
+- 互斥语义（ThemeFlags 后开者胜）、装饰层红线、纯 JVM 纪律、AC-10 /
+  AC-11 全部延续；无新开关、无新 pref 键、无路由变更；
+- 四装配点（MainActivity / MpkgOpenActivity / ComposeTabFragment /
+  PagingShellRoot）字色裁决由各自 `HudTheme` wrapper 独立掷签 —— 分属
+  独立 composition 宿主（mpkg 独立窗口 / 分页桥壳编译期关闭），字色
+  各自随机属预期（无跨宿主一致性契约）。

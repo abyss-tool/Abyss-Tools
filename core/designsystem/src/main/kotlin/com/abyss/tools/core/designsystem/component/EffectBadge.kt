@@ -27,6 +27,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.theme.hud.HudShapes
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 
 /**
  * 生效态徽章（SHL-009 落地，U2 升级为四通道冗余 —— M3E 改版 D-2 / §4.1）：
@@ -97,14 +99,17 @@ fun EffectBadgeTone.badgeIcon(): ImageVector = when (this) {
 
 /** 四态 → 形状（形状通道：Reverted 偏方制造 M3E shape tension；APPLIED
  *  胶囊 = corner-full 语义 —— shapes.full 属性在 1.5.0 带实验性注解，
- *  直接取其语义实现 CircleShape（FR-004 不为标准形状引 OptIn）。 */
+ *  直接取其语义实现 CircleShape（FR-004 不为标准形状引 OptIn）；
+ *  §15 赛博直角：HUD 作用域内四态一律切角（cutSmall 6dp）—— APPLIED
+ *  胶囊与直角化后的兄弟档位统一为切角语汇，圆角在开启态零残留）。 */
 @Composable
-private fun EffectBadgeTone.badgeShape(): Shape = when (this) {
-    EffectBadgeTone.APPLIED -> CircleShape
-    EffectBadgeTone.REVERTED -> MaterialTheme.shapes.small
-    EffectBadgeTone.BLOCKED -> MaterialTheme.shapes.medium
-    EffectBadgeTone.PROFILE_ONLY -> MaterialTheme.shapes.medium
-}
+private fun EffectBadgeTone.badgeShape(): Shape =
+    if (LocalHudTheme.current != null) HudShapes.cutSmallShape() else when (this) {
+        EffectBadgeTone.APPLIED -> CircleShape
+        EffectBadgeTone.REVERTED -> MaterialTheme.shapes.small
+        EffectBadgeTone.BLOCKED -> MaterialTheme.shapes.medium
+        EffectBadgeTone.PROFILE_ONLY -> MaterialTheme.shapes.medium
+    }
 
 /**
  * 生效态徽章：状态词 + 诚实标注一行（如「读回一致 · 全局真实生效 · 怕 ROM

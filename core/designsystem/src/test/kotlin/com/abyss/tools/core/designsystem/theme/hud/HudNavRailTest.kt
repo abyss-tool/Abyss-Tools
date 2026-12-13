@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * N-UI-008 §14 · 左舷舰轨（开启态整体布局导航轨）组合测试。
+ * N-UI-008 §14 · 右舷舰轨（开启态整体布局导航轨，§15 修订）组合测试。
  *
  *  - 编号纯函数 [hudSlotNumber]：零基 → 两位零填充（"01".."04"），
  *    负索引（详情页 tabIndex = -1 语义）fail-closed 回落 "00"；
