@@ -57,8 +57,10 @@ import com.abyss.tools.core.designsystem.theme.hud.HudErrorState
 import com.abyss.tools.core.designsystem.theme.hud.HudLoadingState
 import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
+import com.abyss.tools.core.designsystem.theme.hud.hudDotStrip
 import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
 import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
+import com.abyss.tools.core.designsystem.theme.hud.sectionEn
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
@@ -160,7 +162,11 @@ fun SectionHeader(
     // 3dp 粗横带（§5.1 锚点 2）；结构线色 = colorScheme.primary（HUD 作用
     // 域内随强调色整档换装，随机翻转时与全树同步 420ms 过渡）；mono 档
     // 早退不接管，其余档位逐字原样。
+    // §17 视觉精化：① 双语微标签 —— 已登记标题的英文全大写微标并入
+    // 「//」前缀（fail-closed：未登记保持纯「//」，装饰层不进无障碍树）；
+    // ② 粗横带下增点阵数据流带（参考图「点阵分隔带」语汇，纯装饰）。
     if (hudBranchActive) {
+        val microcode = "//" + (sectionEn(title)?.let { " $it" } ?: "")
         Column(modifier = modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -169,7 +175,7 @@ fun SectionHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "//",
+                    text = microcode,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.clearAndSetSemantics { },
@@ -190,6 +196,17 @@ fun SectionHeader(
                     .fillMaxWidth()
                     .height(HudChrome.BandHeight)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = HudChrome.BandAlpha)),
+            )
+            // §17 点阵数据流带（参考图「点阵分隔带」语汇；纯装饰 —— 绘制层
+            // 零语义，不进无障碍树；随强调色线族整档换装）
+            Spacer(Modifier.height(2.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(HudChrome.DotSize)
+                    .hudDotStrip(
+                        MaterialTheme.colorScheme.primary.copy(alpha = HudChrome.DotAlpha),
+                    ),
             )
         }
         return

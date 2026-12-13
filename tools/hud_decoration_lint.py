@@ -4,12 +4,14 @@
 N-UI-008 §2.3 装饰文案治理的静态防线（漂移即红，fail-closed）：
 
   [H1] 装饰串零 strings.xml：HUD 装饰串（ZONE ACTIVE / LINK / NO TELEMETRY
-       等通用战术术语）只允许 Canvas / Compose 绘制层持有 —— 出现在任何
+       等通用战术术语，含 §17 双语章节微标签英文值）只允许 Canvas /
+       Compose 绘制层持有 —— 出现在任何
        main 源集的 strings.xml 即红（不进资源文案、不参与 UI-001 文案
        预算计数、不参与朗读，AC-3）；
   [H2] 冻结表三源同值：HudDecoration.kt 的 `HudDecor` 常量表与本门禁的
        FROZEN_MARKERS、HudThemeTest.kt 的冻结快照逐串相等（改串须三处
-       同批，与 FEAT-046 夜之城冻结色板门禁同构的镜像纪律）；
+       同批，与 FEAT-046 夜之城冻结色板门禁同构的镜像纪律）；[H2b] §17
+       双语章节微标签 SECTION_EN 映射值同构三源冻结；
   [H3] 语义清空在位：装饰层 HudBackground.kt 必须持有
        `clearAndSetSemantics`（T07 / AC-5：HUD 装饰不进无障碍树 ——
        anchor 消失即红，防止装饰文案悄悄变成可朗读文案）。
@@ -48,6 +50,35 @@ FROZEN_MARKERS: tuple[str, ...] = (
     "THEME OFFLINE",
 )
 
+# ── [H2b] N-UI-008 §17 双语章节微标签冻结映射值（HudDecoration.SECTION_EN /\n#    本表 / HudThemeTest 三源同值；键为中文标题字面量，仅镜像英文值 ——
+#    中文键是既有 SectionHeader 调用面文案，不属装饰串扫描面）────────
+FROZEN_SECTION_EN: tuple[str, ...] = (
+    "QUICK TOOLS",
+    "PATCH UPDATE",
+    "DISGUISE MODE",
+    "LIVE PREVIEW",
+    "SESSION LOG",
+    "TASK LIST",
+    "TASK QUEUE",
+    "SEARCH RESULTS",
+    "MEMORY USAGE",
+    "POWER RANKING",
+    "BATTERY TREND",
+    "POWER & PERFORMANCE",
+    "AUTO GUARD",
+    "DEEP SWEEP",
+    "USER SPACE",
+    "MY PLUGINS",
+    "PLUGIN ECOSYSTEM",
+    "CONFIG BACKUP",
+    "SCRIPT LIBRARY",
+    "APK LIBRARY",
+    "ASSET AUDIT",
+    "DIAGNOSTICS",
+    "DISPLAY & APPEARANCE",
+    "PRIVACY & CONTROL",
+)
+
 # ── 路径契约 ─────────────────────────────────────────────────────────────
 DS = "core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud"
 PATH_DECOR = f"{DS}/HudDecoration.kt"
@@ -74,19 +105,20 @@ def _read(root: Path, rel: str) -> str | None:
 
 
 def check_strings_files(root: Path) -> list[str]:
-    """[H1] HUD 装饰串零 strings.xml。"""
+    """[H1] HUD 装饰串零 strings.xml（冻结串 + §17 双语微标签值）。"""
     errors: list[str] = []
     seen = 0
+    markers = FROZEN_MARKERS + FROZEN_SECTION_EN
     for pattern in STRINGS_GLOBS:
         for p in sorted(root.glob(pattern)):
             seen += 1
             rel = p.relative_to(root).as_posix()
             text = p.read_text(encoding="utf-8", errors="replace")
-            for marker in FROZEN_MARKERS:
+            for marker in markers:
                 if marker in text:
                     errors.append(
                         f"  · [H1] {rel} 出现 HUD 装饰串 {marker!r}"
-                        "（N-UI-008 §2.3：装饰串只允许绘制层持有，不进资源文案）"
+                        "（N-UI-008 §2.3 / §17：装饰串只允许绘制层持有，不进资源文案）"
                     )
     if seen == 0:
         errors.append("  · [H1] 未找到任何 strings.xml（目录结构漂移？fail-closed 拒绝空跑）")
@@ -106,6 +138,14 @@ def check_frozen_mirror(root: Path) -> list[str]:
                     f"  · [H2] 冻结装饰串 {marker!r} 缺失于 HudDecoration.kt"
                     "（改串须三处同批：HudDecor / 本门禁 / HudThemeTest）"
                 )
+        # [H2b] §17 双语章节微标签：英文值必须落在 HudDecoration.kt
+        #（SECTION_EN 冻结映射）—— 缺失即门禁红。
+        for value in FROZEN_SECTION_EN:
+            if value not in decor:
+                errors.append(
+                    f"  · [H2b] 双语章节微标签 {value!r} 缺失于 HudDecoration.kt"
+                    "（§17 三源同批：SECTION_EN 映射 / 本门禁 / HudThemeTest）"
+                )
     test = _read(root, PATH_TEST)
     if test is None:
         errors.append(f"  · [H2] 找不到冻结快照测试 {PATH_TEST}")
@@ -115,6 +155,12 @@ def check_frozen_mirror(root: Path) -> list[str]:
                 errors.append(
                     f"  · [H2] 冻结快照 HudThemeTest 未登记装饰串 {marker!r}"
                     "（三源同值纪律，防门禁与实现各自漂移）"
+                )
+        for value in FROZEN_SECTION_EN:
+            if f'"{value}"' not in test:
+                errors.append(
+                    f"  · [H2b] 冻结快照 HudThemeTest 未登记双语微标签 {value!r}"
+                    "（§17 三源同值纪律，防门禁与实现各自漂移）"
                 )
     return errors
 
@@ -150,25 +196,41 @@ def _write(root: Path, rel: str, text: str) -> None:
 
 
 def _fixture_root(td: Path) -> Path:
-    """最小合规夹具：冻结表齐全 + 装饰层锚点在位 + strings.xml 干净。"""
+    """最小合规夹具：冻结表齐全（含 §17 双语微标签）+ 装饰层锚点在位 + strings.xml 干净。"""
     markers_block = "\n".join(
         f'    const val M{i} = "{m}",' for i, m in enumerate(FROZEN_MARKERS)
+    )
+    section_block = "\n".join(
+        f'    "章节{i}" to "{v}",' for i, v in enumerate(FROZEN_SECTION_EN)
     )
     _write(
         root=td,
         rel=PATH_DECOR,
-        text=f"object HudDecor {{\n{markers_block}\n}}\n",
+        text=(
+            f"object HudDecor {{\n{markers_block}\n}}\n"
+            f"val SECTION_EN = mapOf(\n{section_block}\n)\n"
+        ),
     )
     _write(
         root=td,
         rel=PATH_BACKGROUND,
         text="@Composable\nfun HudOverlay() {\n    Box(Modifier.clearAndSetSemantics { })\n}\n",
     )
-    test_block = "\n".join(f'                "{m}",' for m in FROZEN_MARKERS)
+    test_markers = "\n".join(f'                "{m}",' for m in FROZEN_MARKERS)
+    test_sections = "\n".join(f'                "{v}",' for v in FROZEN_SECTION_EN)
     _write(
         root=td,
         rel=PATH_TEST,
-        text=f"class HudThemeTest {{\n    val frozen = listOf(\n{test_block}\n    )\n}}\n",
+        text=(
+            "class HudThemeTest {\n"
+            "    val frozen = listOf(\n"
+            f"{test_markers}\n"
+            "    )\n"
+            "    val sections = listOf(\n"
+            f"{test_sections}\n"
+            "    )\n"
+            "}\n"
+        ),
     )
     _write(
         root=td,
@@ -253,6 +315,42 @@ def self_test() -> int:
             f"→ {errors}",
         )
 
+    # 夹具 6：§17 双语微标签丢值（SECTION_EN 少一个英文值）→ [H2b] 必须报
+    with tempfile.TemporaryDirectory() as td:
+        root = _fixture_root(Path(td))
+        decor_path = root / PATH_DECOR
+        decor_path.write_text(
+            decor_path.read_text(encoding="utf-8").replace(
+                f'"{FROZEN_SECTION_EN[0]}",', "", 1
+            ),
+            encoding="utf-8",
+        )
+        errors = check_tree(root)
+        check(
+            "双语微标签丢值必须被拒（[H2b]）",
+            any("[H2b]" in e for e in errors),
+            f"→ {errors}",
+        )
+
+    # 夹具 7：双语微标签进 strings.xml → [H1] 必须报
+    with tempfile.TemporaryDirectory() as td:
+        root = _fixture_root(Path(td))
+        _write(
+            root=root,
+            rel="feature/settings/src/main/res/values/strings.xml",
+            text=(
+                '<resources>\n'
+                f'    <string name="hud_section">{FROZEN_SECTION_EN[1]}</string>\n'
+                '</resources>\n'
+            ),
+        )
+        errors = check_tree(root)
+        check(
+            "双语微标签进 strings.xml 必须被拒（[H1]）",
+            any("[H1]" in e for e in errors),
+            f"→ {errors}",
+        )
+
     if failed:
         print(f"[self-test] ✗ {failed} 例不符 —— hud_decoration_lint 门禁回归失败", file=sys.stderr)
         return 1
@@ -270,7 +368,8 @@ def main() -> int:
             print(e, file=sys.stderr)
         return 1
     print(
-        f"✅ hud_decoration_lint 通过：{len(FROZEN_MARKERS)} 个装饰串零 strings.xml，"
+        f"✅ hud_decoration_lint 通过：{len(FROZEN_MARKERS)} 个装饰串 + "
+        f"{len(FROZEN_SECTION_EN)} 个双语章节微标签零 strings.xml，"
         "冻结表三源同值，语义清空锚点在位"
     )
     return 0

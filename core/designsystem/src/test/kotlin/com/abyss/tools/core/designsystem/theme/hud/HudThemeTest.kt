@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -200,6 +201,49 @@ class HudThemeTest {
         assertTrue(runCatching { HudDecorationSpec(density = 1.4f) }.isFailure)
         assertTrue(runCatching { HudDecorationSpec(density = -0.1f) }.isFailure)
         assertTrue(runCatching { HudDecorationSpec(density = 0f) }.isSuccess)
+    }
+
+    // ── §17 双语章节微标签冻结映射（三源同值：HudDecoration / 门禁 / 本表）──
+
+    @Test
+    fun 双语章节微标签_冻结映射逐项一致() {
+        assertEquals(
+            mapOf(
+                "快捷工具" to "QUICK TOOLS",
+                "补丁更新" to "PATCH UPDATE",
+                "伪装模式" to "DISGUISE MODE",
+                "实时预览" to "LIVE PREVIEW",
+                "会话日志" to "SESSION LOG",
+                "任务列表" to "TASK LIST",
+                "任务队列" to "TASK QUEUE",
+                "搜索结果" to "SEARCH RESULTS",
+                "内存" to "MEMORY USAGE",
+                "耗电排行" to "POWER RANKING",
+                "电量趋势" to "BATTERY TREND",
+                "电源与性能" to "POWER & PERFORMANCE",
+                "自动防护" to "AUTO GUARD",
+                "深度查杀" to "DEEP SWEEP",
+                "用户空间" to "USER SPACE",
+                "我的插件" to "MY PLUGINS",
+                "插件生态" to "PLUGIN ECOSYSTEM",
+                "配置与插件备份" to "CONFIG BACKUP",
+                "脚本库" to "SCRIPT LIBRARY",
+                "APK 资料库" to "APK LIBRARY",
+                "资产盘点" to "ASSET AUDIT",
+                "诊断" to "DIAGNOSTICS",
+                "显示与外观" to "DISPLAY & APPEARANCE",
+                "隐私与管控" to "PRIVACY & CONTROL",
+            ),
+            SECTION_EN,
+        )
+    }
+
+    @Test
+    fun 双语章节微标签_未登记标题fail_closed回落null() {
+        // fail-closed：未登记标题不渲染英文微标（保持纯「//」前缀）
+        assertNull(sectionEn("未登记的章节标题"))
+        assertEquals("QUICK TOOLS", sectionEn("快捷工具"))
+        assertNull(sectionEn(""))
     }
 
     // ── §3.2 形状令牌 ─────────────────────────────────────────────────
