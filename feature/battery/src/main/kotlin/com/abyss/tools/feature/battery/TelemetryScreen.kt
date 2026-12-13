@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -51,6 +52,7 @@ import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -365,8 +367,12 @@ private fun TelemetryHeader(onBack: () -> Unit) {
             .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
-            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+        // §16 返回键右舷：HUD 开启态返回键镜像至行尾右舷（关闭态左舷逐字保留）。
+        val backOnEnd = hudBackMirrored()
+        if (!backOnEnd) {
+            IconButton(onClick = onBack) {
+                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+            }
         }
         Text(
             text = "设备健康时间线",
@@ -375,6 +381,11 @@ private fun TelemetryHeader(onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
+        if (backOnEnd) {
+            IconButton(onClick = onBack) {
+                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+            }
+        }
     }
 }
 

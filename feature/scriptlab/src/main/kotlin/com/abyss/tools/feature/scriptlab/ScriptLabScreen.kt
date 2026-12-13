@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.AlertDialog
@@ -94,6 +95,7 @@ import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
+import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 
 /**
  * 脚本实验室 —— v0.8.0「Python 插件内置化」的第一阶：
@@ -772,8 +774,12 @@ private fun ScriptLabHeader(shizukuStatus: ShizukuStatus, onBack: () -> Unit) {
             .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
-            Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+        // §16 返回键右舷：HUD 开启态返回键镜像至行尾右舷（关闭态左舷逐字保留）。
+        val backOnEnd = hudBackMirrored()
+        if (!backOnEnd) {
+            IconButton(onClick = onBack) {
+                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+            }
         }
         Text(
             text = "脚本实验室",
@@ -784,6 +790,11 @@ private fun ScriptLabHeader(shizukuStatus: ShizukuStatus, onBack: () -> Unit) {
             modifier = Modifier.weight(1f),
         )
         StatusChip(text = shizukuChipText(shizukuStatus), tone = shizukuChipTone(shizukuStatus))
+        if (backOnEnd) {
+            IconButton(onClick = onBack) {
+                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+            }
+        }
     }
 }
 

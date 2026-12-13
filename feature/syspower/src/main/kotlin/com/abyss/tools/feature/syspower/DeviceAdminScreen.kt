@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,6 +43,7 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 
 /**
  * 设备管理器能力面板（N-DO-001，v0.10.19）—— 官方 DPM 通道的诚实面板：
@@ -109,8 +111,12 @@ fun DeviceAdminScreen(
                 .hudHeaderDivider(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+            // §16 返回键右舷：HUD 开启态返回键镜像至行尾右舷（关闭态左舷逐字保留）。
+            val backOnEnd = hudBackMirrored()
+            if (!backOnEnd) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                }
             }
             Text(
                 text = "设备管理器",
@@ -124,6 +130,11 @@ fun DeviceAdminScreen(
                 text = if (identity.adminActive) "已激活" else "未激活",
                 tone = if (identity.adminActive) ChipTone.OK else ChipTone.NEUTRAL,
             )
+            if (backOnEnd) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+                }
+            }
         }
 
         LazyColumn(

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -47,6 +48,7 @@ import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.feature.syspower.OpUsage
 import com.abyss.tools.feature.syspower.PermissionAuditCommands
 import com.abyss.tools.feature.syspower.SensitiveOpsCommands
+import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -152,8 +154,12 @@ fun PrivacyGuardScreen(
                 .hudHeaderDivider(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+            // §16 返回键右舷：HUD 开启态返回键镜像至行尾右舷（关闭态左舷逐字保留）。
+            val backOnEnd = hudBackMirrored()
+            if (!backOnEnd) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                }
             }
             Text(
                 text = "隐私守卫",
@@ -164,6 +170,11 @@ fun PrivacyGuardScreen(
                 modifier = Modifier.weight(1f),
             )
             LabeledStatusChip(text = "主壳内置", tone = ChipTone.OK)
+            if (backOnEnd) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+                }
+            }
         }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
