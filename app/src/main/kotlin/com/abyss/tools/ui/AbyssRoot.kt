@@ -70,6 +70,10 @@ import com.abyss.tools.core.designsystem.glass.LocalGlassIntensity
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensEnabled
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensScale
 import com.abyss.tools.core.designsystem.glass.LocalGlassLiquidBounce
+import com.abyss.tools.core.designsystem.glass.LocalGlassPressDeform
+import com.abyss.tools.core.designsystem.glass.LocalGlassReboundDamping
+import com.abyss.tools.core.designsystem.glass.LocalGlassTouchRim
+import com.abyss.tools.core.designsystem.glass.LocalGlassZeroDisplacement
 import com.abyss.tools.core.designsystem.glass.LocalGlassTintOpacity
 import com.abyss.tools.core.designsystem.glass.LocalPlaybackMode
 import com.abyss.tools.core.designsystem.glass.abyssBackdropSource
@@ -756,6 +760,13 @@ fun AbyssRoot(
         // 液滴弹动效果：设置页「液态玻璃弹动」→ AbyssLiquidMotion 弹簧档
         //（组合期同步，不进 remember key，拖拽中不重建 motion）。
         LocalGlassLiquidBounce provides settings.glassLiquidBounce,
+        // FR-TOUCH-001 / FR-TOUCH-002 触感反馈批次：图标零位移开关、
+        // 触碰弧光强度、长按形变幅度、回弹阻尼（单一事实源仍 =
+        // SettingsRepository，resetGlassSettings 同步复位）。
+        LocalGlassZeroDisplacement provides settings.glassZeroDisplacement,
+        LocalGlassTouchRim provides settings.glassTouchRim,
+        LocalGlassPressDeform provides settings.glassPressDeform,
+        LocalGlassReboundDamping provides settings.glassReboundDamping,
         // ARC-013 §5.2 生效链：外观背景聚合快照（DC-013 单一事实源 =
         // SettingsRepository）→ 渲染层；Mono 档在快照上强制灰度（ADR-013-C）。
         // N-BG-001 §3.3 互斥：动态背景生效时静态层强制关（双背景不叠加），
