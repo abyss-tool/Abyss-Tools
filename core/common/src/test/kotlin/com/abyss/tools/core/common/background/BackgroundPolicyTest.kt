@@ -191,6 +191,19 @@ class BackgroundPolicyTest {
     }
 
     @Test
+    fun `HUD 实底画布让位所有背景源且保留偏好语义`() {
+        val r = BackgroundPolicy.resolve(
+            spec,
+            okEnv.copy(cyberpunk = true, solidCanvas = true),
+        )
+        assertFalse(r.active)
+        assertEquals(PlaybackMode.POSTER, r.playback)
+        assertEquals(SamplePolicy.SAMPLE_PAUSED, r.samplePolicy)
+        assertEquals(GlassProfile.NEUTRAL, r.glassProfile)
+        assertEquals("HUD 实底画布下背景不可用", r.gateReason)
+    }
+
+    @Test
     fun `默认档玻璃档位仍从契约解析（赛博短路零回归）`() {
         val r = BackgroundPolicy.resolve(spec, okEnv)
         assertEquals(BackgroundPolicy.glassProfileOf(spec.render.glassProfile), r.glassProfile)

@@ -458,6 +458,8 @@ fun AbyssRoot(
         ),
     ) { AbyssBackStack(listOf(Screen.Dashboard)) }
     val settings = registry.settings
+    // HUD 实底画布：背景三源在渲染层整体让位，偏好保留，退出即恢复。
+    val solidHudCanvas = LocalHudTheme.current != null
 
     // ── 合并批次 · 强调色「随机界面随机触发」换装（N-UI-008 合并批次）────
     // 观察返回栈页变更（一级 tab / 二级 / 三级页 / 闸门全覆盖）：每次界面
@@ -495,6 +497,7 @@ fun AbyssRoot(
         // ARC-014 D-8（M2 修订）：赛博档环境快照进裁决层 —— 背景本体保留，
         // 仅背景玻璃档位强制 NEUTRAL（液态玻璃像 Mono 档一样不再生效）。
         cyberpunk = settings.cyberpunkTheme,
+        solidCanvas = solidHudCanvas,
         videoMime = effectiveAsset?.mime?.takeIf { it.startsWith("video/") },
     )
     val resolvedBackground = rememberResolvedBackground(backgroundSpec, backgroundEnv)
@@ -544,8 +547,8 @@ fun AbyssRoot(
     // → SYSTEM_TRANSPARENCY 候选；T1 语义快照常驻并行（scrim / 状态行）。
     val wallpaperBridge = rememberWallpaperBridgeState(
         context = appContext,
-        bridgeEnabled = settings.bridgeEnabled,
-        monoTheme = settings.monoTheme,
+        bridgeEnabled = settings.bridgeEnabled && !solidHudCanvas,
+        monoTheme = settings.monoTheme || solidHudCanvas,
         userSelectedInApp = settings.wallpaperSourceChoice != WallpaperSourceChoice.AUTO &&
             settings.wallpaperSourceChoice != WallpaperSourceChoice.SYSTEM_BRIDGE,
         inAppWallpaperEnabled = wallpaperController.enabled,
@@ -561,25 +564,27 @@ fun AbyssRoot(
     // S3/S5 根治）。渲染语义与旧表达式逐字一致（P0 单测钉死）；
     // inAppWallpaperRendered 保留为兼容包装一个版本（FR-022）。
     val sourceInputs = WallpaperSourceInputs(
-        requested = if (settings.wallpaperSourceChoice == WallpaperSourceChoice.AUTO) {
+        requested = if (solidHudCanvas) {
+            WallpaperSourceKind.NONE
+        } else if (settings.wallpaperSourceChoice == WallpaperSourceChoice.AUTO) {
             WallpaperSourceResolver.requestedOf(
-                staticEnabled = settings.bgEnabled,
-                inAppEnabled = wallpaperController.enabled,
-                dynamicEnabled = backgroundSpec.enabled,
-                systemBridgeActive = systemBridgeActive,
+                staticEnabled = settings.bgEnabled && !solidHudCanvas,
+                inAppEnabled = wallpaperController.enabled && !solidHudCanvas,
+                dynamicEnabled = backgroundSpec.enabled && !solidHudCanvas,
+                systemBridgeActive = systemBridgeActive && !solidHudCanvas,
             )
         } else {
             settings.wallpaperSourceChoice.toKind()
         },
-        staticEnabled = settings.bgEnabled,
-        inAppEnabled = wallpaperController.enabled,
-        dynamicEnabled = backgroundSpec.enabled,
+        staticEnabled = settings.bgEnabled && !solidHudCanvas,
+        inAppEnabled = wallpaperController.enabled && !solidHudCanvas,
+        dynamicEnabled = backgroundSpec.enabled && !solidHudCanvas,
         // 动态链占用渲染平面（含 POSTER 静帧）—— 与 resolvedBackground.active
         // 同口径（BackgroundPolicy 裁决，闸门静帧不降源）。
         dynamicHasActiveAsset = resolvedBackground.active,
         env = backgroundEnv,
         // N-WP-008 M0：T0 候选进入终裁（默认 false 时三源裁决逐字不变）。
-        systemBridgeActive = systemBridgeActive,
+        systemBridgeActive = systemBridgeActive && !solidHudCanvas,
     )
     val sourceResolution = remember(sourceInputs) {
         WallpaperSourceResolver.resolve(sourceInputs)
@@ -632,7 +637,7 @@ fun AbyssRoot(
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas) {
+            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas) {
                 it.copy(enabled = false)
             } else {
                 it
@@ -644,7 +649,7 @@ fun AbyssRoot(
     // ARC-016 D-6：毛线计数档同款裁决（贴纸平涂色禁半透，风格卡 §7）。
     val backdropActive = (
         appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
-        ) && !stompboxCanvas && !tuftCanvas
+        ) && !stompboxCanvas && !tuftCanvas && !solidHudCanvas
     val gyroSource = remember { GyroInteractionSource(appContext) }
     val gyroEnabled = resolvedBackground.active &&
         backgroundSpec.interaction.enabled &&
@@ -866,7 +871,7 @@ fun AbyssRoot(
                 // ARC-015 D-6：海报档实底画布同款让位（动态背景偏好保留，
                 // 关档即回）。
                 // ARC-016 D-6：毛线计数档实底画布同款让位（奶油贴纸画布优先）。
-                asset = if (transparencyLive || stompboxCanvas || tuftCanvas) null else effectiveAsset,
+                asset = if (solidHudCanvas || transparencyLive || stompboxCanvas || tuftCanvas) null else effectiveAsset,
                 playback = resolvedBackground.playback,
                 quality = resolvedBackground.quality,
                 state = playbackState,
@@ -881,7 +886,7 @@ fun AbyssRoot(
             // 生效时本层不渲染（优先级：动态背景 > 应用内壁纸）。
             // ARC-015 D-6：海报档实底画布让位（壁纸偏好保留，关档即回）。
             // ARC-016 D-6：毛线计数档实底画布同款让位。
-            if (wallpaperRendered && !stompboxCanvas && !tuftCanvas) {
+            if (wallpaperRendered && !solidHudCanvas && !stompboxCanvas && !tuftCanvas) {
                 InAppWallpaperLayer(
                     wallpaper = wallpaperController,
                     playback = wallpaperPlayback,
@@ -932,22 +937,24 @@ fun AbyssRoot(
                 // 源 Box 之下 1mm 的可见播放面整层盖住，用户只能看到 ≤1fps
                 // 低频快照；收敛后其余区域透出下层全速播放面，底栏玻璃仍
                 // 录到背景快照（AC-008）；重录仍由 SamplePolicy 驱动不变。
-                BackdropSnapshotBridge(
-                    asset = if (resolvedBackground.active) effectiveAsset else null,
-                    policy = resolvedBackground.samplePolicy,
-                    quality = resolvedBackground.quality,
-                    state = playbackState,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(AbyssBottomBarHeight + 24.dp)
-                        .align(Alignment.BottomCenter),
-                )
+                if (!solidHudCanvas) {
+                    BackdropSnapshotBridge(
+                        asset = if (resolvedBackground.active) effectiveAsset else null,
+                        policy = resolvedBackground.samplePolicy,
+                        quality = resolvedBackground.quality,
+                        state = playbackState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(AbyssBottomBarHeight + 24.dp)
+                            .align(Alignment.BottomCenter),
+                    )
+                }
                 // ── N-WP-002 玻璃采样面（应用内壁纸）─────────────────
                 // 与 BackdropSnapshotBridge 同位同口径：底栏采样区内以
                 // ≤4 次/秒位图替换驱动玻璃重录（液态玻璃折射到壁纸，
                 // 相位差 ≤250ms）；仅应用内壁纸渲染时占位，与
                 // BackdropSnapshotBridge 互斥（动态背景优先）。
-                if (wallpaperRendered) {
+                if (wallpaperRendered && !solidHudCanvas) {
                     WallpaperGlassBridge(
                         wallpaper = wallpaperController,
                         playback = wallpaperPlayback,
@@ -969,13 +976,15 @@ fun AbyssRoot(
                 //  本层同样强制关 —— 双背景不叠加。）
                 // N-WP-007 / DC-019（P2b · FR-016）：L2 磨霜层参数从
                 // 设置读入（默认关 = 零打扰；P4 落开关 UI 后用户可调）。
-                AppearanceBackdrop(
-                    modifier = Modifier.fillMaxSize(),
-                    frost = FrostSpec(
-                        enabled = settings.frostEnabled,
-                        intensity = settings.frostIntensity,
-                    ),
-                )
+                if (!solidHudCanvas) {
+                    AppearanceBackdrop(
+                        modifier = Modifier.fillMaxSize(),
+                        frost = FrostSpec(
+                            enabled = settings.frostEnabled,
+                            intensity = settings.frostIntensity,
+                        ),
+                    )
+                }
                 // 屏幕内容槽（N-ANIM-003 换页动效已整体删除）：换页一律直切
                 //（EnterTransition.None togetherWith ExitTransition.None，见下方
                 // AnimatedContent），零位移零缩放零双页并存：旧页立即退场、新页

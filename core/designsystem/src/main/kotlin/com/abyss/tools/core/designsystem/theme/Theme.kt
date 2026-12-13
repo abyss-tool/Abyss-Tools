@@ -390,10 +390,9 @@ fun AbyssTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             motionScheme = motionScheme,
-            // 合并批次：排版与形状阶梯恒 M3 基线 —— HUD 主线的形状语汇由
-            // HudShapes / hudPanelChrome 在 HUD 作用域内自持（N-UI-008
-            // §4.2/§4.3：M3 组件契约保留，切角给仪表 / 控制 / 卡面），
-            // 不再整档替换全局排版与形状（赛博拉丁字体排版随合并退役）。
+            // AbyssTheme 本层保持 M3 基线；HUD 主线的等宽标题 / 标签字阶
+            // 与直角阶梯由 HudTheme wrapper 在 HUD 作用域内派生，关闭态
+            // 零漂移（N-UI-008 §4.2/§4.3）。
             // ARC-015 D-3 唯一例外：stompbox 档在本层整档替换排版（黑重
             // 字阶）与形状（方角阶梯）—— 海报字语汇是档位核心（风格卡
             // §3「width does the hierarchy」），不换字即不换档。
