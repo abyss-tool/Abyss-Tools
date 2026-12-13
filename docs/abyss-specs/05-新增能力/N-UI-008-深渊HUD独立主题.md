@@ -856,3 +856,104 @@ docs/release-notes/v<版本>.md           # 一行一条，命中 N-ENG-010
 | 单测 | 新增 `HudBarsTest`（满段计数 / 边界段比例 / fail-closed NaN 越界非法段数 / 段数尺寸常量冻结）；`HudThemeTest` 增双语映射冻结快照 + fail-closed 回落断言 |
 | 地标 | 新增 8 处：`drawHudDotStrip` / `drawHudLockBrackets` / `HudSegmentBar` / `hudSegmentFillCount` / `SECTION_EN` / 章节头双语微码 / 进度族分段条接管 / 舰轨方向标 |
 | 退役 | 无（本批全部为新增语汇，既有件零删除） |
+
+
+## 18. 视觉反馈二批增补（2026-12-14）· 权限卡鲜艳化 / 装饰去遮挡 / 舰轨居中
+
+**用户指令**（四条，v0.12.64 真机截图反馈，同批落地）：
+
+1. 「权限管理那个颜色很难看，要更鲜艳一点」；
+2. 「其他模块也改一下」；
+3. 「有些装饰互相遮挡，修复问题」；
+4. 「把右边导航栏移到中间」。
+
+**授权边界**：与 §14/§17 同源 —— 仅 `theme_cyberpunk` 开启（HUD 作用域，
+`LocalHudTheme.current != null`，mono 早退优先口径延续）时生效；关闭态
+路径逐字保留（AC-1 零漂移）；本批次改动落在 `core:designsystem` HUD
+旁路体系 + App 壳开启态分支，`Theme.kt` / ThemeFlags / pref 键 / 路由
+零触碰。
+
+### 18.1 鲜艳化（权限管理卡 + 全模块 chrome 提浓）
+
+- **病灶**（v0.12.64 截图反馈）：权限管理卡 = M3 `surfaceContainerHigh`
+  深栗底（#1C0A10）on 近黑页底（#0A0A0F）—— 底色几乎不可分、无描边无
+  角标（唯一未接锁定框语汇的大卡），整卡观感「发糊的暗块」；行内按钮
+  全系强调色红描边（警报色承担常规动作，语义错位）；全屏 chrome
+  （描边 / 粗横带 / 点阵带）仍处 §16 之前的 55% 暗底混色发糊档；
+- **权限管理卡（PermissionManagementCard）HUD 分支**：
+  - 卡面 = `primaryContainer`（强调色预混容器，随整档换装）+
+    `HudShapes.cutMediumShape()` 切角 + `hudPanelChrome` 锁定框（与
+    AbyssCard / ListRowCard / UpdateCard 同构 —— 「其他模块也改一下」
+    的统一语汇面）；
+  - 状态图标 / 状态字：已开启 = `HudTokens.Green`（14.9:1）对勾与
+    「已开启」；未开启 = `HudTokens.Amber`（8.36:1）空心圆；
+  - 行内按钮：重新授权（异常）= `HudTokens.Magenta`（5.15:1 on
+    primaryContainer）描边 + 同色字；去开启（未开启）= `HudTokens.Cyan`
+    （11.6:1）描边 + 同色字 —— 与 ChipTone HUD 映射（ERROR 洋红 /
+    INFO 青）同源，警报红不再承担常规动作；
+- **门禁工具卡（GatedToolCard）HUD 分支**：卡面同上（primaryContainer +
+  切角 + 锁定框）；图标方格 = `secondaryContainer` + 全亮青图标
+  （secondary，消除随机字色图标在深栗底上的发糊观感）；锁定标 =
+  `HudTokens.Amber`；
+- **全模块 chrome 提浓**（§16「用户未裁决加浓」自此获用户裁决）：
+  - `HudChrome.StrokeAlpha` 0.55 → **0.85**（切角描边 / 舰轨发丝线 /
+    侧竖轨全线族）；
+  - `HudChrome.BandAlpha` 0.55 → **0.80**（粗横带）；
+  - `HudChrome.DotAlpha` 0.45 → **0.70**（点阵带）；
+  - `HudChrome.EdgeTabAlpha` 0.85 → **1.0**（顶缘色签全亮）；
+  - 新增 `HudChrome.BracketAlpha = 1.0`：锁定框角标与角位方点全亮 ——
+    与 0.85 连续描边形成层级断离（消除「角标与描边糊成双框」观感）；
+  - `HudTokens.Stroke`（冻结红族 95%）与冻结色板 hex 零改动（§16
+    口径不变，两口径注释互指防漂移）。
+
+### 18.2 装饰去遮挡（七处病灶收口）
+
+| # | 病灶（v0.12.64 截图实测） | 收口裁决 |
+|---|---|---|
+| 1 | 页顶装饰条左簇微码与页面大标题（「深渊工具」）同位叠压 | 开启态内容舱顶部净空 `HudChrome.ContentTopClearance`（40dp，AbyssRoot 内容舱 / 详情页同口径挂载）—— 页面标题自此让位页顶装饰条；关闭态零消费 |
+| 2 | 页顶装饰条右簇（ZONE 警示牌 + 雷达盘）与右舷舰轨顶部簇（舰轨自持雷达盘）双盘贴叠 | 舰轨自持 `HudHexRadar` 退役（`RadarGap` token 随批删除）—— 单盘归页顶装饰层 |
+| 3 | 页顶装饰条粗横带 / 点阵带全屏横铺，越过舰轨分界与舰轨区互叠 | `HudOverlay` 增 `contentInsetEnd` 入参 —— App 壳顶层 tab 态传 `hudRailWidth(...)`，装饰簇收缩到内容舱内绘制；详情页 / mpkg / 分页桥壳默认 0 整宽原样 |
+| 4 | 舰轨槽位角标与舰轨分界发丝线贴线三重堆叠 | 锁定框归选中态专属（§14.2 既有裁决的代码对齐：`hudPanelChrome` 仅选中槽挂载，未选槽零描边零角标）+ `RailPadding` 8 → 10dp |
+| 5 | 舰轨底部点阵带与 NODE-07 节点标识贴叠 | 舰轨底部点阵带退役（`NodeGap` token 随批删除，仅留节点标识）；§17 点阵带三处装配收口为**页顶装饰条唯一装配点**（章节头装配同批退役 —— 粗横带下再叠点阵带的「双分隔线」病灶） |
+| 6 | 屏幕级 y=0 顶带被状态栏压半截、与页顶装饰条粗横带叠成双横带 | `drawHudGlobalChrome` 顶带退役（页顶粗横带由 HudOverlay 在状态栏下方完整绘制） |
+| 7 | 屏幕四角 L 角标：右舷两角被舰轨盖住、左舷两角与状态栏 / 手势区互叠，且与锁定框角标语汇重复 | `drawHudGlobalChrome` 四角角标退役 —— 角标语汇归 `hudPanelChrome` 锁定框专属；侧竖轨保留（无遮挡面） |
+| 8 | 背景栅格 / 扫描线 / 侧竖轨从舰轨 92% 结构底透出（右舷双线观感） | `RailSurfaceAlpha` 0.92 → 1.0（舰轨分界发丝线为右舷唯一结构线） |
+
+`drawHudGlobalChrome` 签名随角标退役收窄（`profile` 入参删除，
+HudBackground 调用点同批）。
+
+### 18.3 舰轨居中（「把右边导航栏移到中间」）
+
+- **裁决**：舰轨槽位簇（01-04）自「顶部紧凑堆叠」（§17 截图实测：槽位
+  簇占屏高上 1/4，下 3/4 为空轨）改为**上下对称 weight 让位居中** ——
+  槽位簇落在舰轨纵向中位；
+- 结构：`TopClearance`（让位页顶装饰条）→ `weight(1f)` → 槽位簇 →
+  `weight(1f)` → NODE-07；
+- 编号 / 图标 / 标签 / 触控目标（56dp × 轨宽）/ `Role.Button` /
+  `onClickLabel` 朗读语义 / onSelect 回调**零改动**；expanded（≥600dp）
+  形态同口径居中。
+
+### 18.4 门禁与测试同步
+
+| 项 | 变更 |
+| --- | --- |
+| 第 22 步门禁 | `hud_global_coverage_lint.py` [C1]：AbyssRoot 锚点 `HudOverlay()` → `HudOverlay(contentInsetEnd`（调用签名随 §18 参数化，锚点同批收紧）；自测夹具同步 |
+| 单测 | `HudThemeTest` 增 §18 冻结两档：chrome 鲜艳化透明度族（StrokeAlpha 0.85 / BandAlpha 0.80 / DotAlpha 0.70 / EdgeTabAlpha 1.0 / BracketAlpha 1.0）+ `ContentTopClearance` 40dp；`HudNavRailTest` 增 `hudRailWidth` 访问器冻结（64/168dp） |
+| 地标 | 新增 4 处：`hudRailWidth` / HudOverlay contentInsetEnd / 权限卡 HUD 锁定框分支 / AbyssRoot 舰轨避让接线；§17 既有地标描述同步（点阵带装配面收口） |
+| 退役 | `HudRailChrome.RadarGap` / `NodeGap`；舰轨自持雷达盘；舰轨底部与章节头点阵带装配；`drawHudGlobalChrome` 顶带 / 四角角标与 `profile` 入参 |
+
+### 18.5 覆盖面边界与红线延续
+
+- 关闭态零漂移（AC-1）：权限卡 / 门禁工具卡鲜艳化分支、内容顶部净空、
+  舰轨居中全部仅开启态分支可达（`LocalHudTheme.current != null`）；
+  chrome 提浓为 HUD 作用域 token 值变更（关闭态不消费 HudTokens /
+  HudChrome，HudGlassSpec 冻结快照零改动）；
+- 互斥语义（ThemeFlags 后开者胜；mono 档整档优先早退）、装饰层红线
+  （语义清空 / 穿透点击 / 零 strings.xml）、纯 JVM 纪律、AC-10 / AC-11
+  全部延续；无新开关、无新 pref 键、无路由变更；
+- 分页桥壳（PagingShellRoot / ComposeTabFragment，编译期关闭灰度）与
+  mpkg 独立窗口不在本批覆盖面（HudOverlay 默认整宽原样）；后续灰度
+  开启需同批镜像 contentInsetEnd / 顶部净空（与 §14.4 口径一致）；
+- 对比度红线：新增消费色全部走 HudThemeTest 已冻结的信息层语义色
+  （Green 14.9 / Cyan 12.84 / Amber 8.36 / Magenta on primaryContainer
+  5.15:1，全部 ≥4.5:1），第 19 步门禁口径零改动。

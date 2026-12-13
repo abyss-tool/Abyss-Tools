@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
 import org.junit.Assert.assertEquals
@@ -61,6 +62,16 @@ class HudNavRailTest {
     fun 编号_两位以上自然进位不截断() {
         assertEquals("10", hudSlotNumber(9))
         assertEquals("100", hudSlotNumber(99))
+    }
+
+    // ── §18 舰轨宽度公开访问器（HudOverlay contentInsetEnd 同源）──────
+
+    @Test
+    fun 舰轨宽度访问器_compact与expanded档冻结() {
+        // §18 去遮挡：App 壳 HudOverlay 的右舷避让宽度与舰轨实际轨宽
+        // 同源（hudRailWidth 唯一公开读出口，杜绝 app 模块散落 64/168dp）。
+        assertEquals(64.dp, hudRailWidth(expanded = false))
+        assertEquals(168.dp, hudRailWidth(expanded = true))
     }
 
     // ── 开启态组合语义 ──────────────────────────────────────────────

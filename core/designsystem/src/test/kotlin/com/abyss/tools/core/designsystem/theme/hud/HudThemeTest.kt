@@ -58,6 +58,29 @@ class HudThemeTest {
         assertEquals(HudTokens.Red.copy(alpha = 0.95f), HudTokens.Stroke)
     }
 
+    // ── §18 鲜艳化 chrome 透明度族冻结（用户裁决「要更鲜艳」）──────────
+
+    @Test
+    fun chrome鲜艳化透明度族_18批提浓档位冻结() {
+        // §16 曾冻结强调色线族 55%（当时用户未裁决加浓）；§18 用户裁决
+        // 「权限管理那个颜色很难看，要更鲜艳一点，其他模块也改一下」——
+        // 提浓口径自此全线族化：描边 0.85 / 粗横带 0.80 / 点阵带 0.70 /
+        // 色签 1.0 / 角标 1.0（层级断离：全亮角标 > 0.85 描边）。
+        assertEquals(0.85f, HudChrome.StrokeAlpha, 0f)
+        assertEquals(0.8f, HudChrome.BandAlpha, 0f)
+        assertEquals(0.7f, HudChrome.DotAlpha, 0f)
+        assertEquals(1.0f, HudChrome.EdgeTabAlpha, 0f)
+        assertEquals(1.0f, HudChrome.BracketAlpha, 0f)
+    }
+
+    @Test
+    fun 内容顶部净空_18批去遮挡档位冻结() {
+        // 页顶装饰条（微码两行 + 4dp + 粗横带 3dp + 2dp + 点阵带 3dp
+        // ≈ 状态栏下 38dp）与页面标题互不遮挡的最小让位高度（AbyssRoot
+        // 开启态内容舱消费；关闭态零消费）。
+        assertEquals(40.dp, HudChrome.ContentTopClearance)
+    }
+
     // ── §3.1 可读性硬规则（WCAG 对比度红线）────────────────────────────
 
     @Test

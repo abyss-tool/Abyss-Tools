@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -113,9 +114,10 @@ fun Modifier.hudBackdrop(): Modifier {
                 HudBackdropChrome.SweepBandWidth.toPx(),
             )
         }
-        // 5. M5 样貌升级：全屏辉光 + 3dp 粗横带 + 侧竖轨 + 四角角标
-        //    （静态几何，单笔 drawBehind 内完成 —— 每屏只画一次，§8）
-        drawHudGlobalChrome(line, profile)
+        // 5. M5 样貌升级 → §18 去遮挡收口：全屏辉光 + 侧竖轨（单笔
+        //    drawBehind 内完成 —— 每屏只画一次，§8；屏幕 y=0 顶带 / 四角
+        //    角标随 §18 退役，页顶粗横带由 HudOverlay 承载）
+        drawHudGlobalChrome(line)
     }
 }
 
@@ -151,9 +153,15 @@ object HudBackdropChrome {
  *    零差异（AC-1）；警示三角闪烁仅 FULL 档（3 次 × 900ms 后停，
  *    §3.4 —— 静置后 0 invalidation，AC-4）；
  *  - 装配点：AbyssRoot 内容之上、底栏之下（与既有 HUD 覆盖层同 z 序）。
+ *
+ * §18 去遮挡（用户指令「有些装饰互相遮挡，修复问题」）：
+ *  - [contentInsetEnd] —— 右舷舰轨在位时传舰轨宽度（App 壳
+ *    `hudRailWidth(...)`），页顶装饰簇（ZONE 警示牌 / 雷达盘 / 粗横
+ *    带 / 点阵带）收缩到内容舱内绘制，不再越过舰轨分界与舰轨顶部
+ *    装饰互相遮挡；默认 0（详情页 / mpkg / 分页桥壳整宽原样）。
  */
 @Composable
-fun HudOverlay(modifier: Modifier = Modifier) {
+fun HudOverlay(modifier: Modifier = Modifier, contentInsetEnd: Dp = 0.dp) {
     val hud = LocalHudTheme.current ?: return
     val tokens = hud.tokens
     val profile = hud.resolvedMotionProfile()
@@ -171,6 +179,11 @@ fun HudOverlay(modifier: Modifier = Modifier) {
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
                 .fillMaxWidth()
+                // §18 去遮挡：右舷舰轨在位时，页顶装饰簇（ZONE 警示牌 /
+                // 雷达盘 / 粗横带 / 点阵带）收缩到内容舱内绘制 —— 不再
+                // 越过舰轨分界线与舰轨顶部簇（雷达盘）互相遮挡；
+                // 详情页 / 其余宿主（contentInsetEnd = 0）整宽原样。
+                .padding(end = contentInsetEnd)
                 .padding(horizontal = 16.dp, vertical = 2.dp),
         ) {
             Row(
@@ -211,7 +224,9 @@ fun HudOverlay(modifier: Modifier = Modifier) {
                         drawRect(line.copy(alpha = HudChrome.BandAlpha))
                     },
             )
-            // §17 点阵数据流带（参考图「点阵分隔带」语汇；纯装饰，随强调色换装）
+            // §17 点阵数据流带（参考图「点阵分隔带」语汇；纯装饰，随强调色换装
+            // ；§18 装配面收口：页顶装饰条为唯一装配点，章节头 / 舰轨底部
+            // 两处随去遮挡批次退役）
             Spacer(Modifier.height(2.dp))
             Box(
                 modifier = Modifier

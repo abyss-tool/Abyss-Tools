@@ -31,19 +31,37 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
 import java.util.Locale
 
 /**
  * N-UI-008 §14 · 赛博布局批次 —— 右舷舰轨（开启态整体布局的导航轨，
- * §15 修订：用户指令「把导航栏移到右边」）。
+ * §15 修订：用户指令「把导航栏移到右边」；§18 修订：用户指令「把
+ * 右边导航栏移到中间」）。
  *
  * 用户裁决（2026-12-13）：「我允许你更改应用整体布局，不过仅限于
  * 赛博朋克2077开启时。不开启时还是原来那样」—— 开启态（`LocalHudTheme`
  * 作用域内）导航从底部玻璃栏迁至右侧全高舰轨（编号槽位语汇），全宽度
  * 统一（不再按 compactWidth 派发 NavigationSuiteScaffold / 底栏双形态）；
  * 关闭态本组件**不被组合**（AbyssRoot 布局派发分支之外，AC-1 零漂移）。
+ *
+ * §18 视觉反馈二批（2026-12-14，v0.12.64 截图反馈）同批修订：
+ *  - **槽位簇垂直居中**（「把右边导航栏移到中间」）：槽位簇自顶部
+ *    紧凑堆叠改为上下对称 weight 让位居中 —— 槽位簇落在舰轨纵向
+ *    中位；编号 / 图标 / 标签 / 触控目标 / 回调零改动；
+ *  - **雷达盘去重**：舰轨自持 HudHexRadar 退役 —— HudOverlay 页顶
+ *    装饰簇已有同款雷达盘，两盘在舰轨顶部几乎贴叠（截图反馈的互相
+ *    遮挡病灶之一），单盘归页顶装饰层；
+ *  - **未选槽去框**：hudPanelChrome 锁定框归选中态专属（对齐 §14.2
+ *    既有裁决「选中态 = 实色块底座 + 切角描边 + 四角角标」）；未选
+ *    槽位不再逐槽画角标 —— 消除角标与舰轨分界发丝线的三重堆叠；
+ *  - **底部点阵带退役**：舰轨底部仅留节点标识（点阵带三处装配随
+ *    §18 收口为页顶装饰条唯一装配点）；
+ *  - **结构底不透**：RailSurfaceAlpha 0.92 → 1.0 —— 背景栅格 /
+ *    扫描线 / 侧竖轨不再从舰轨底下透出（舰轨分界发丝线为唯一结构
+ *    线，消除右舷双线观感）。
  *
  * 隔离纪律（§13.5 红线延续）：
  *  - 消费面唯一：App 壳 `AbyssRoot` 的 `LocalHudTheme.current != null`
@@ -97,8 +115,9 @@ fun HudGlassNavRail(
         ) {
             // 让位 HudOverlay 顶部簇（微码两行 + 3dp 粗横带，含余量）
             Spacer(Modifier.height(HudRailChrome.TopClearance))
-            HudHexRadar()
-            Spacer(Modifier.height(HudRailChrome.RadarGap))
+            // §18 槽位簇垂直居中（「移到中间」）：上让位 + 下让位对称
+            // weight —— 槽位簇落在舰轨纵向中位，其余结构零改动。
+            Spacer(Modifier.weight(1f))
             items.forEachIndexed { index, item ->
                 if (index > 0) Spacer(Modifier.height(HudRailChrome.SlotSpacing))
                 HudRailSlot(
@@ -113,16 +132,8 @@ fun HudGlassNavRail(
                 )
             }
             Spacer(Modifier.weight(1f))
-            // §17 底部点阵数据流带（参考图「点阵分隔带」语汇；纯装饰，
-            // 随强调色线族换装；不进无障碍树）
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(HudChrome.DotSize)
-                    .hudDotStrip(line.copy(alpha = HudChrome.DotAlpha)),
-            )
-            Spacer(Modifier.height(HudRailChrome.NodeGap))
-            // 底部节点标识（战术装饰：不进无障碍树、零 strings.xml）
+            // 底部节点标识（战术装饰：不进无障碍树、零 strings.xml；
+            // §18：舰轨底部点阵带退役，仅留节点标识）
             Text(
                 text = HudDecor.NODE,
                 style = hudMonoStyle(HudMono.Micro),
@@ -140,7 +151,8 @@ fun HudGlassNavRail(
  * 强调色实色块底座 + 切角描边 + 四角角标（[hudPanelChrome]，FEAT-046
  * M4「实色块底座」语汇延续）+ §17 左舷方向标（指向内容舱的实心
  * 三角，纯装饰绘制层零语义），编号 / 图标 / 标签 cyan（与既有 HUD 底栏
- * 槽位同源口径）。
+ * 槽位同源口径）；§18 未选槽去框 —— 锁定框归选中态专属（消除未选槽
+ * 角标与舰轨分界发丝线的堆叠）。
  */
 @Composable
 private fun HudRailSlot(
@@ -168,7 +180,9 @@ private fun HudRailSlot(
                     drawHudDirectionMarker(line, Offset(0f, cy), HudRailChrome.MarkerArm.toPx())
                 }
             }
-            .hudPanelChrome(shape = shape, thick = thick, line = line)
+            // §18 锁定框归选中态专属（§14.2 既有裁决的代码对齐）：未选槽
+            // 零描边零角标，舰轨分界发丝线不再被角标堆叠。
+            .let { m -> if (selected) m.hudPanelChrome(shape = shape, thick = thick, line = line) else m }
             .clickable(
                 onClickLabel = "切换到${item.label}",
                 role = Role.Button,
@@ -251,6 +265,15 @@ private fun DrawScope.drawHudDirectionMarker(color: Color, apex: Offset, arm: Fl
     drawPath(path, color = color.copy(alpha = HudRailChrome.MarkerAlpha))
 }
 
+/**
+ * 舰轨宽度公开访问器（§18）：App 壳 AbyssRoot 消费 —— HudOverlay 页顶
+ * 装饰簇的右舷避让宽度（contentInsetEnd）与舰轨实际轨宽同源，
+ * 杜绝 app 模块散落 64/168dp 字面量（[HudRailChrome] internal 冻结表
+ * 的唯一公开读出口）。
+ */
+fun hudRailWidth(expanded: Boolean): Dp =
+    if (expanded) HudRailChrome.RailWidthExpanded else HudRailChrome.RailWidthCompact
+
 /** 舰轨 chrome 常量（单一事实源，避免散落字面量；与 HudBarChrome 同构）。 */
 internal object HudRailChrome {
     /** compact 轨宽（编号 + 图标纵排；M3 rail 触控线之上）。 */
@@ -265,8 +288,9 @@ internal object HudRailChrome {
     /** 槽位纵排间距。 */
     val SlotSpacing = 6.dp
 
-    /** 舰轨内容水平内距。 */
-    val RailPadding = 8.dp
+    /** 舰轨内容水平内距（§18：8 → 10dp —— 选中槽角标臂与舰轨分界
+     *  发丝线的间隙拉开，消除贴线堆叠观感）。 */
+    val RailPadding = 10.dp
 
     /** expanded 槽内横排元素间距。 */
     val SlotExpandedPadding = 8.dp
@@ -275,11 +299,9 @@ internal object HudRailChrome {
      *  + 2dp + 3dp 点阵带，含余量）。 */
     val TopClearance = 48.dp
 
-    /** 雷达盘与槽位簇间距。 */
-    val RadarGap = 24.dp
-
-    /** 舰轨结构底 alpha（= HudGlassBottomBar 无活源档同口径 92%）。 */
-    const val RailSurfaceAlpha = 0.92f
+    /** 舰轨结构底 alpha（§18：0.92 → 1.0 —— 背景栅格 / 扫描线 / 侧竖轨
+     *  不再从舰轨底下透出，舰轨分界发丝线为右舷唯一结构线）。 */
+    const val RailSurfaceAlpha = 1.0f
 
     /** 选中槽实色块底座 alpha（FEAT-046 M4 实色块语汇延续）。 */
     const val SelectedFillAlpha = 0.12f
@@ -289,7 +311,4 @@ internal object HudRailChrome {
 
     /** §17 选中槽方向标 alpha（强调色线族口径）。 */
     const val MarkerAlpha = 0.9f
-
-    /** §17 底部点阵带与节点标识间距。 */
-    val NodeGap = 8.dp
 }

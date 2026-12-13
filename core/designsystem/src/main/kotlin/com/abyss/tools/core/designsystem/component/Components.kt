@@ -57,7 +57,6 @@ import com.abyss.tools.core.designsystem.theme.hud.HudErrorState
 import com.abyss.tools.core.designsystem.theme.hud.HudLoadingState
 import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
-import com.abyss.tools.core.designsystem.theme.hud.hudDotStrip
 import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
 import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
 import com.abyss.tools.core.designsystem.theme.hud.sectionEn
@@ -162,9 +161,10 @@ fun SectionHeader(
     // 3dp 粗横带（§5.1 锚点 2）；结构线色 = colorScheme.primary（HUD 作用
     // 域内随强调色整档换装，随机翻转时与全树同步 420ms 过渡）；mono 档
     // 早退不接管，其余档位逐字原样。
-    // §17 视觉精化：① 双语微标签 —— 已登记标题的英文全大写微标并入
-    // 「//」前缀（fail-closed：未登记保持纯「//」，装饰层不进无障碍树）；
-    // ② 粗横带下增点阵数据流带（参考图「点阵分隔带」语汇，纯装饰）。
+    // §17 视觉精化：双语微标签 —— 已登记标题的英文全大写微标并入
+    // 「//」前缀（fail-closed：未登记保持纯「//」，装饰层不进无障碍树）。
+    // §18 去遮挡：§17 增设的粗横带下点阵带退役（双分隔线堆叠病灶），
+    // 章节头仅保留 3dp 粗横带。
     if (hudBranchActive) {
         val microcode = "//" + (sectionEn(title)?.let { " $it" } ?: "")
         Column(modifier = modifier.fillMaxWidth()) {
@@ -197,17 +197,10 @@ fun SectionHeader(
                     .height(HudChrome.BandHeight)
                     .background(MaterialTheme.colorScheme.primary.copy(alpha = HudChrome.BandAlpha)),
             )
-            // §17 点阵数据流带（参考图「点阵分隔带」语汇；纯装饰 —— 绘制层
-            // 零语义，不进无障碍树；随强调色线族整档换装）
-            Spacer(Modifier.height(2.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(HudChrome.DotSize)
-                    .hudDotStrip(
-                        MaterialTheme.colorScheme.primary.copy(alpha = HudChrome.DotAlpha),
-                    ),
-            )
+            // §17 点阵数据流带随 §18 去遮挡批次于此退役 —— 粗横带下再叠
+            // 点阵带形成「双分隔线」堆叠（v0.12.64 截图反馈的互相遮挡
+            // 病灶之一）；点阵带自此收口为页顶装饰条（HudOverlay）唯一
+            // 装配点，章节头仅保留 3dp 粗横带。
         }
         return
     }

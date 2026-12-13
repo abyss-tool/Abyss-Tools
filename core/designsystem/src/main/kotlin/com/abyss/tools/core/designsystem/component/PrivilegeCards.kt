@@ -54,9 +54,26 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
+import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.theme.hud.HudShapes
+import com.abyss.tools.core.designsystem.theme.hud.HudTokens
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
+import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
+import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/**
+ * N-UI-008 §18 · HUD 旁路分支是否接管本文件卡族（与 Components.kt
+ * `hudBranchActive` 同构判定）：mono 档整档替换优先早退；赛博
+ * （HUD）作用域内权限卡 / 门禁工具卡切鲜艳化分支（用户指令「权限
+ * 管理那个颜色很难看，要更鲜艳一点，其他模块也改一下」），关闭态
+ * 逐字原样（AC-1 零漂移）。
+ */
+private val hudPrivilegeBranchActive: Boolean
+    @Composable get() = LocalHudTheme.current != null &&
+        !LocalMonoTheme.current
 
 /**
  * 权限中心卡片族（v0.11.17 仪表盘权限中心改造 · 新增件；
@@ -249,6 +266,10 @@ private fun CenterCapabilityRow(
     onOpenCapability: (Capability) -> Unit,
     colors: PrivilegeCardTextColors,
 ) {
+    // §18 鲜艳化（HUD 分支）：状态图标 / 状态文字 / 行内按钮切 HUD 冻结
+    // 语义色（与 ChipTone HUD 映射同源：成功绿 / 待办琥珀 / 危险洋红 /
+    // 交互青）—— 关闭态逐字原样（AC-1）。
+    val hud = hudPrivilegeBranchActive
     // Dhizuku 设备所有者与设备管理员在档位模型里同属「设备管理」组（ARC-011）：
     // 只列 DEVICE_ADMIN_ACTIVE 时，Dhizuku 用户不该被显示成「未开启」。
     val viaDhizuku = cap == Capability.DEVICE_ADMIN_ACTIVE &&
@@ -284,11 +305,17 @@ private fun CenterCapabilityRow(
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 状态图标通道（§7.2 / §4.3）：已开启 = 白色对勾，未开启 = 空心圆
+        // 状态图标通道（§7.2 / §4.3）：已开启 = 对勾，未开启 = 空心圆；
+        // HUD 档（§18 鲜艳化）= 冻结语义色全亮（成功绿 / 待办琥珀），
+        // 关闭态 = 原 role 取色。
         Icon(
             imageVector = if (granted) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
             contentDescription = null,
-            tint = if (granted) colors.primary else colors.secondary,
+            tint = if (hud) {
+                if (granted) HudTokens.Green else HudTokens.Amber
+            } else {
+                if (granted) colors.primary else colors.secondary
+            },
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.size(12.dp))
@@ -338,18 +365,36 @@ private fun CenterCapabilityRow(
         if (!granted) {
             // D-3：描边按钮统一 h=32dp。未开启 = 灰描边「去开启」；
             // 异常（探测到人话原因）= 白描边「重新授权」。
+            // §18 鲜艳化（HUD 分支）：行内动作按钮切 HUD 冻结语义色描边
+            //（去开启 = 交互青 / 重新授权 = 危险洋红，与 ChipTone HUD
+            //  映射同源 —— 消除「粉色警报色承担常规动作」的语义错位）；
+            // 关闭态原 role 取色逐字保留。
             val error = reason != null
+            val actionColor: Color
+            val actionBorder: Color
+            if (hud) {
+                // HUD 档：文字与描边同色全亮语义色（洋红 / 青）
+                actionColor = if (error) HudTokens.Magenta else HudTokens.Cyan
+                actionBorder = actionColor
+            } else {
+                actionColor = if (error) colors.primary else colors.secondary
+                actionBorder = if (error) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.outline
+                }
+            }
             OutlinedButton(
                 onClick = { onOpenCapability(cap) },
                 modifier = Modifier.height(32.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                 shape = MaterialTheme.shapes.small,
                 colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = if (error) colors.primary else colors.secondary,
+                    contentColor = actionColor,
                 ),
                 border = BorderStroke(
                     1.dp,
-                    if (error) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    actionBorder,
                 ),
             ) {
                 Text(
@@ -361,7 +406,9 @@ private fun CenterCapabilityRow(
             Text(
                 text = "已开启",
                 style = MaterialTheme.typography.labelSmall,
-                color = colors.secondary,
+                // §18 鲜艳化（HUD 分支）：已开启状态字 = 成功绿（信息层
+                // 对比度 14.9:1 ≥4.5:1，HudThemeTest 数据强调色红线同源）。
+                color = if (hud) HudTokens.Green else colors.secondary,
             )
         }
     }
@@ -390,11 +437,38 @@ fun PermissionManagementCard(
 ) {
     val colors = privilegeCardTextColors()
     var showSystemFacts by remember { mutableStateOf(false) }
+    // §18 鲜艳化（HUD 分支）：卡面切 HUD 切角锁定框语汇（与 AbyssCard /
+    // ListRowCard / UpdateCard 同构 —— 用户指令「权限管理那个颜色很难
+    // 看要更鲜艳 + 其他模块也改一下」；病灶：原 M3 surfaceContainerHigh
+    // 深栗底与页面底色几乎不可分、无描边无角标，整卡观感「发糊的暗块」）
+    // —— 底色 = 强调色预混容器（primaryContainer，随强调色整档换装），
+    // 描边 + 四角角标 + 顶缘色签 = hudPanelChrome（线族全亮提浓）；
+    // 关闭态逐字原样（AC-1 零漂移）。
+    val hud = hudPrivilegeBranchActive
+    val hudShape = HudShapes.cutMediumShape()
+    val hudThick = LocalHudTheme.current?.resolvedMotionProfile()?.strokeThick == true
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .let { m ->
+                if (hud) {
+                    m.hudPanelChrome(
+                        shape = hudShape,
+                        thick = hudThick,
+                        line = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    m
+                }
+            }
+            .clip(if (hud) hudShape else MaterialTheme.shapes.large)
+            .background(
+                if (hud) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
+            )
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
