@@ -69,7 +69,10 @@ fun HudTheme(
             MaterialTheme(
                 colorScheme = animateHudScheme(hudColorScheme(accent)),
                 typography = MaterialTheme.typography,
-                shapes = MaterialTheme.shapes,
+                // §15 赛博直角批次：HUD 作用域内 M3 形状阶梯整档替换为
+                // 全零阶梯（用户裁决「赛博朋克2077开启时不允许有圆角」）——
+                // 关闭态不进本分支，AbyssShapes 基线逐字保留（AC-1）。
+                shapes = HudNoRoundShapes,
                 motionScheme = MaterialTheme.motionScheme,
                 content = content,
             )

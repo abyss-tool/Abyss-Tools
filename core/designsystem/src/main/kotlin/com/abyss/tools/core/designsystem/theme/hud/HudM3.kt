@@ -1,9 +1,12 @@
 package com.abyss.tools.core.designsystem.theme.hud
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgeDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,7 +41,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.dp
 
 /**
  * N-UI-008 §4 M2 全量 · M3 十组件 HUD 归口包装。
@@ -54,11 +59,12 @@ import androidx.compose.ui.graphics.Shape
  *  - HUD 开用 → 仅在组件自身 colors / border 参数位注入 [HudTokens] 冻结
  *    派生（不 provides 任何既有 Local，AC-10）。
  *
- * **形状纪律（§3.2 分工规则）**：切角保留给容器级卡片（状态视图 / 底栏），
- * M3 组件体系的形状**一个不改** —— ModalBottomSheet / SegmentedButton /
- * TimePicker / SearchBar / Snackbar 等保持 M3 圆角（「混用是刻意的」）；
- * ListItem 在 material3 1.5.0 经典重载无 shape 参数，容器 Surface 固定 M3
- * 形状 —— 本批换肤仅颜色层，与分工规则一致。
+ * **形状纪律（§3.2 分工规则 → §15 修订）**：HUD 作用域 M3 形状阶梯已由
+ * wrapper 整档替换为 HudNoRoundShapes（全零）—— 卡面 / 弹层 / 输入件等
+ * 阶梯驱动件自动直角化；CornerFull 硬编码家族（SearchBar 胶囊 /
+ * SegmentedButton 端帽 / 弹层拖拽条）无法经阶梯覆盖，在归口件内显式
+ * 传直角 shape 收口；TimePicker 刻盘等控件本体几何（圆）为几何原语，
+ * 不在「圆角」裁决射程内（§15.2 台账）。
  *
  * **语义色保留**：调用方显式传入的颜色（如 Badge 状态色）优先于 HUD 默认
  * —— 允许 / 拒绝等语义不因换肤失效（§5 既有配置区精神）。
@@ -111,12 +117,15 @@ fun HudSearchBar(
         placeholder = placeholder,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
+        // §15 赛博直角：SearchBar 默认胶囊为 CornerFull 硬编码
+        //（material3 1.5.0 旁路主题阶梯），归口件内显式传直角 shape 收口。
+        shape = RectangleShape,
         colors = hudSearchBarColors(),
         content = content,
     )
 }
 
-/** SearchBar HUD 外观：深红卡底 + 描边色分隔（输入件保 M3 圆角）。 */
+/** SearchBar HUD 外观：深红卡底 + 描边色分隔（§15：直角 shape 由归口件下发）。 */
 @Composable
 internal fun hudSearchBarColors(): SearchBarColors =
     SearchBarDefaults.colors(
@@ -281,8 +290,9 @@ fun TooltipScope.HudPlainTooltip(content: @Composable () -> Unit) {
 // ── SegmentedButton（全仓 SingleChoice 调用面）────────────────────────
 
 /**
- * M3 单选 SegmentedButton 的 HUD 归口（§3.2：分段控件保留 M3 形状，
- * 仅换 active / inactive 双态配色 —— 选中即暗红底，未选近黑底）。
+ * M3 单选 SegmentedButton 的 HUD 归口（§15 修订：分段控件端帽在 HUD 态
+ * 直角化 —— CornerFull 硬编码无法经阶梯覆盖；双态配色 —— 选中即暗红底，
+ * 未选近黑底）。
  */
 @Composable
 fun SingleChoiceSegmentedButtonRowScope.HudSegmentedButton(
@@ -303,7 +313,10 @@ fun SingleChoiceSegmentedButtonRowScope.HudSegmentedButton(
     SegmentedButton(
         selected = selected,
         onClick = onClick,
-        shape = shape,
+        // §15 赛博直角：分段按钮端帽为 CornerFull 硬编码（itemShape
+        // 派生自 CornerFull，1.5.0 旁路主题阶梯）—— HUD 态改传直角
+        // shape，关闭态调用方 itemShape 逐字透传。
+        shape = if (LocalHudTheme.current == null) shape else RectangleShape,
         label = label,
         colors = hudSegmentedButtonColors(),
     )
@@ -324,7 +337,8 @@ internal fun hudSegmentedButtonColors(): SegmentedButtonColors =
 // ── ModalBottomSheet（全仓 11 处弹层）─────────────────────────────────
 
 /**
- * M3 ModalBottomSheet 的 HUD 归口（§3.2：弹窗保留 M3 圆角，仅换底色）。
+ * M3 ModalBottomSheet 的 HUD 归口（§15 修订：弹层容器随零阶梯直角化，
+ * 拖拽条胶囊改直角，底色口径不变）。
  * `sheetState` 为空时不传 —— M3 内部默认取值链逐字节保持（关闭态零漂移）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -358,6 +372,7 @@ fun HudModalBottomSheet(
             modifier = modifier,
             containerColor = HudTokens.Bg,
             contentColor = HudTokens.Text,
+            dragHandle = { HudSquareDragHandle() },
             content = content,
         )
     } else {
@@ -367,9 +382,24 @@ fun HudModalBottomSheet(
             sheetState = sheetState,
             containerColor = HudTokens.Bg,
             contentColor = HudTokens.Text,
+            dragHandle = { HudSquareDragHandle() },
             content = content,
         )
     }
+}
+
+/**
+ * §15 赛博直角：弹层拖拽条 —— M3 默认拖拽条为胶囊（CornerFull 硬编码，
+ * 1.5.0 无法经主题阶梯直角化），HUD 态改传直角拖拽条（同尺寸 32×4dp，
+ * 底色 TextDim @40% 与 M3 默认拖拽条同透明度口径）。
+ */
+@Composable
+private fun HudSquareDragHandle() {
+    Box(
+        modifier = Modifier
+            .size(width = 32.dp, height = 4.dp)
+            .background(HudTokens.TextDim.copy(alpha = 0.4f)),
+    )
 }
 
 // ── ListItem（全仓 ~27 处设置 / 授权 / 隐私行）───────────────────────

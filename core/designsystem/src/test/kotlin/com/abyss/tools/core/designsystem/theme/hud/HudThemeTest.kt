@@ -180,6 +180,22 @@ class HudThemeTest {
     }
 
     @Test
+    fun 赛博直角阶梯_八档全零() {
+        // §15：HUD 作用域 M3 形状阶梯整档替换为全零（用户裁决「赛博朋克
+        // 2077 开启时不允许有圆角」）；关闭态零漂移由 wrapper 分支结构性
+        // 保证（不进 HUD 分支 = AbyssShapes 基线逐字保留）。
+        val zero = androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
+        assertEquals(zero, HudNoRoundShapes.extraSmall)
+        assertEquals(zero, HudNoRoundShapes.small)
+        assertEquals(zero, HudNoRoundShapes.medium)
+        assertEquals(zero, HudNoRoundShapes.large)
+        assertEquals(zero, HudNoRoundShapes.largeIncreased)
+        assertEquals(zero, HudNoRoundShapes.extraLarge)
+        assertEquals(zero, HudNoRoundShapes.extraLargeIncreased)
+        assertEquals(zero, HudNoRoundShapes.extraExtraLarge)
+    }
+
+    @Test
     fun 六边形顶点_六点等距外接圆() {
         val vertices = HudShapes.hexagonVertices(
             center = androidx.compose.ui.geometry.Offset(100f, 100f),
