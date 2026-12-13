@@ -60,10 +60,11 @@ class AbyssTouchRimTest {
         assertTrue(touchRimCenterBias(2.3f, 2) < 0f)
         // 2.7 档靠近图标 3（右侧）→ 弧光中心右偏（正值）
         assertTrue(touchRimCenterBias(2.7f, 3) > 0f)
-        // 偏移随接近度增大：1.9 比 2.3 更靠近 2，偏移更大
+        // 越接近停靠偏移越小（趋于中心柔和底光）：2.3 比 1.9 离图标 2
+        // 更远，偏向幅度更大
         assertTrue(
-            kotlin.math.abs(touchRimCenterBias(1.9f, 2)) >
-                kotlin.math.abs(touchRimCenterBias(2.3f, 2)),
+            kotlin.math.abs(touchRimCenterBias(2.3f, 2)) >
+                kotlin.math.abs(touchRimCenterBias(1.9f, 2)),
         )
     }
 
