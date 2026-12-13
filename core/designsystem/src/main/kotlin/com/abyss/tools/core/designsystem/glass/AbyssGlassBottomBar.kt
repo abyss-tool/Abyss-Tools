@@ -48,12 +48,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
-import com.abyss.tools.core.designsystem.component.NightCityFilmStrip
 import com.abyss.tools.core.designsystem.theme.AbyssDimens
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
-import com.abyss.tools.core.designsystem.theme.NightCityDecor
-import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.hud.HudGlassBottomBar
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.kyant.backdrop.Backdrop
@@ -219,24 +216,14 @@ fun AbyssGlassBottomBar(
         )
         return
     }
-    // ARC-014 §7 → FEAT-046 合并批次（v0.12.33）：赛博档换夜之城 HUD 编号
-    // dock 底栏 —— 组件签名与 LocalAbyssGlassPalette 注入通道保持不变
-    //（模块纪律 1：业务零感知）；合并后无皮肤分发，整档走 dock。
-    if (LocalCyberpunkTheme.current) {
-        NightCityHudBottomBar(
-            items = items,
-            selectedIndex = selectedIndex,
-            onSelect = onSelect,
-            modifier = modifier,
-        )
-        return
-    }
+    // 合并批次：夜之城编号 dock 底栏早退分支随整档替换路线退役删除 ——
+    // 赛博档（HUD 主线）走下方深渊 HUD 底栏外观变体（HudGlassBottomBar）。
     // N-UI-008 M1 · 深渊 HUD 独立主题底栏外观变体（旁路分支）：仅在 HUD
     // 作用域内生效（LocalHudTheme != null）；玻璃开关为开（backdrop 活源）
     // 时取 HudGlassSpec 外观变体（低透深红 + 更硬 blur + ×0.4 折射 + 红切角
     // 描边），无活源走实底 —— 不激活任何玻璃渲染（AC-11）；指示器选项值
-    // 照常消费不覆写；四 tab 结构不变。与 mono / cyberpunk 分支同构的早退
-    // 委托（组件签名与注入通道零改动）。
+    // 照常消费不覆写；四 tab 结构不变。与 mono 分支同构的早退委托
+    //（组件签名与注入通道零改动；合并批次后即赛博档唯一底栏观感）。
     LocalHudTheme.current?.let { hud ->
         HudGlassBottomBar(
             hud = hud,
@@ -628,160 +615,6 @@ private fun MonoBottomBar(
     }
 }
 
-/**
- * FEAT-046 合并批次（v0.12.33 · UI 重构）· 夜之城 HUD 编号 dock 底栏。
- *
- * 参考图底栏语汇的**布局级重构**（用户指令「按参考图改 UI 和布局」落点）：
- * 旧「2dp 指示条 + 图标 + 文字」三段槽位 → 换为「编号行 + 切角舱位方框 +
- * 标签行」结构 —— 顶行 HUD 槽位号（01 / 02 / 03 …）、切角方框舱位
- * （[NightCityDecor.dockSlotShape]，选中态反白填充：accent 实底 + 近黑
- * 图标 = 参考图「入场」选中舱位语汇）、顶部胶片条 chrome + 2dp 结构
- * 分隔粗线。
- *
- * FEAT-046 M4（v0.12.37 · 无框色块批次）：用户指令「取消所有边框，原边框
- * 内用符合整体风格的色块填充」—— 壳体 2dp 粗描边 / 四角 L 角标 / 舱位
- * 1.5dp·1dp 描边 / 舱位分隔竖线整体退役：壳体改 surfaceContainerHighest
- * 实色块底座，舱位改「选中 accent 色块 + 未选中 outline @ DockSlotIdleAlpha
- * idle 色块」双色块自分隔（模块化方格语汇）。
- *
- * 工程红线：
- *  - 触控目标不缩水：整槽位可点（[NightCityDecor.DockHeight] ≥ 48dp），
- *    点击语义 / contentDescription / Role 与既有底栏同构（AGENTS.md
- *    「勿单独升降」同源纪律）；
- *  - 反白选中态 = primary + onPrimary（图形档 ≥3:1，红 3.93 / 青 6.98 /
- *    黄 8.75 —— 义眼红档沿用 ARC-014「红底近黑字」红线口径）；选中
- *    标签 = onPrimaryContainer 亮强调（5.42:1+，AA）；
- *  - 编号行 / 胶片条 / 分隔线为纯装饰（不进无障碍树、不承载信息）；
- *  - 色彩一律消费 colorScheme 语义 role（三强调色族随 [LocalCyberpunkAccent]
- *    整档换装），本层零 hex。
- */
-@Composable
-private fun NightCityHudBottomBar(
-    items: List<AbyssNavItem>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    // 赛博档下 colorScheme = 夜之城 HUD 色板（强调色分发线族），本层零 hex。
-    val accent = MaterialTheme.colorScheme.primary
-    val onAccent = MaterialTheme.colorScheme.onPrimary
-    val slotOutline = MaterialTheme.colorScheme.outline
-    val unselected = MaterialTheme.colorScheme.onSurfaceVariant
-    val selectedLabel = MaterialTheme.colorScheme.onPrimaryContainer
-    // FEAT-046 M3（v0.12.35 · 全页适配）· dock 悬浮模块壳（用户指令「让
-    // 下方导航栏不紧贴边界，让其作为模块悬浮在下方」）→ M4（v0.12.37 ·
-    // 无框色块批次）：用户指令「取消所有边框，原边框内用符合整体风格的色
-    // 块填充」—— 2dp 粗描边 / 四角 L 角标 / 舱位描边族整体退役，壳体改
-    // **surfaceContainerHighest 实色块底座**（悬浮于红黑渐变底之上的模块
-    // 浮岛），舱位改 idle / 选中双色块自分隔；悬浮边距由壳层装配点
-    // （AbyssRoot）注入（M3 裁决不变）。
-    val dockShape = NightCityDecor.dockModuleShape()
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(dockShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-    ) {
-        // ── 顶部 chrome：胶片条 + 2dp 结构分隔粗线（参考图 dock 顶部行）──
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clearAndSetSemantics { }
-                .padding(horizontal = 16.dp, vertical = 3.dp),
-        ) {
-            NightCityFilmStrip()
-        }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(NightCityDecor.DockChromeDivider)
-                .background(slotOutline.copy(alpha = 0.7f)),
-        )
-        Row(Modifier.fillMaxWidth().height(NightCityDecor.DockHeight)) {
-            items.forEachIndexed { index, item ->
-                val selected = index == selectedIndex
-                // FEAT-046 M4：舱位分隔竖线随描边族退役 —— idle / 选中色块
-                // 自分隔（方格化），整行更模块化。
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(
-                            onClickLabel = "切换到${item.label}",
-                            role = Role.Button,
-                        ) { onSelect(index) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    // ── 编号行：HUD 槽位号（01/02/03…，纯装饰 —— 真实语义名
-                    //    由图标 contentDescription 与标签行承载，编号不进
-                    //    无障碍树）。
-                    Text(
-                        text = "%02d".format(index + 1),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) accent else unselected,
-                        modifier = Modifier.clearAndSetSemantics { },
-                    )
-                    Spacer(Modifier.size(2.dp))
-                    // ── 切角舱位色块（FEAT-046 M4 无框色块批次）：选中 =
-                    //    accent 实底反白（参考图「入场」选中舱位语汇）；未选
-                    //    中 = outline @ DockSlotIdleAlpha 近黑 idle 色块 —— 描边
-                    //    退役，方格由 idle / 选中色块构成（装饰层禁承载信息）。
-                    val slotShape = NightCityDecor.dockSlotShape()
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.72f)
-                            .height(NightCityDecor.DockSlotHeight)
-                            .clip(slotShape)
-                            .background(
-                                if (selected) {
-                                    accent
-                                } else {
-                                    slotOutline.copy(alpha = NightCityDecor.DockSlotIdleAlpha)
-                                },
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (item.badge != null) {
-                            // badge 收敛为 4dp 强调色点（与 Mono 档同款裁决；
-                            // 选中态反白舱位上用近黑点，未选中用强调色点）
-                            BadgedBox(
-                                badge = {
-                                    Box(
-                                        Modifier
-                                            .size(4.dp)
-                                            .clip(CircleShape)
-                                            .background(if (selected) onAccent else accent),
-                                    )
-                                },
-                            ) {
-                                Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = item.label,
-                                    tint = if (selected) onAccent else unselected,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
-                        } else {
-                            Icon(
-                                imageVector = item.icon,
-                                contentDescription = item.label,
-                                tint = if (selected) onAccent else unselected,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.size(3.dp))
-                    Text(
-                        text = item.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) selectedLabel else unselected,
-                    )
-                }
-            }
-        }
-    }
-}
 
 /**
  * 槽位字形（② 采样副本 / ③ Base 层 / 4c 唯一图标层共用，R02 单一基准）：

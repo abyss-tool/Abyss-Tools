@@ -58,7 +58,7 @@ class ComposeTabFragment : Fragment() {
                     cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
                 ) {
                     HudTheme(
-                        enabled = ServiceRegistry.hudTheme.hudEnabled,
+                        enabled = ServiceRegistry.settings.cyberpunkTheme,
                         motion = ServiceRegistry.hudTheme.hudMotion,
                     ) {
                         if (tabIndex !in 0..3) {

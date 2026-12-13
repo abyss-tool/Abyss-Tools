@@ -62,11 +62,11 @@
 #                                   显式关闭 drawStopIndicator / stopSize
 #                                   即红；core:designsystem 封装层为唯一
 #                                   豁免面；--self-test 自入 [7] 基线）
-#   [19/24] check_nightcity_similarity.py  FEAT-046 夜之城皮肤门禁（冻结
-#                                   色板 12 token / WCAG 对比度红线 /
-#                                   fail-closed 解析 / 关闭态零漂移守卫 /
-#                                   SkinGuard 功能层零改动红线；--self-test
-#                                   自入 [7] 基线；golden 截图通道随 M5）
+#   [19/24] check_hud_accent_gate.py   N-UI-008 合并批次 HUD 强调色
+#                                   线族门禁（三线族冻结 hex / WCAG 对比
+#                                   度 / fail-closed / 夜之城整档替换路线
+#                                   退役守卫含字体资产 / 换装链路与随机触发
+#                                   接线锚点；--self-test 自入 [7] 基线）
 #   [20/24] route_metadata_lint.py
 #   [21/24] hud_decoration_lint.py   N-UI-008 HUD 装饰串零 strings.xml
 #                                   + 冻结表三源同值 + 语义清空锚点
@@ -282,18 +282,18 @@ run_python_gates() {
   echo "── [18/24] 进度条 stop indicator 防回潮门禁（N-UPD-005 progress_indicator_lint.py）"
   python3 tools/progress_indicator_lint.py
 
-  # ── [19] 夜之城 HUD 主题门禁（FEAT-046 · v0.12.33 合并批次）────────
-  #   「相似度 ≥75%」的静态可验收部分：[S1] 冻结色板逐 hex（骨架 12 +
-  #   青/黄线族 16 token）/ [S2] WCAG 对比度红线（信息层 ≥4.5:1、图形
-  #   ≥3:1）/ [S3] 强调色解析 fail-closed / [S3b] 皮肤档回潮守卫
-  #   （CyberpunkSkin 在 main 源集零出现，合并裁决回归红线）/ [S4] 关闭
-  #   态零漂移守卫（默认 EYE_RED + 夜之城分发仅嵌套在 cyberpunk 分支内 +
-  #   四装配点 accent 接线）/ [S5] SkinGuard：NightCity 引用越出表现层
-  #   （core 引擎模块 / vendor / plugin-sdk / 豁免面外 feature 页）即红。
-  #   与 core:designsystem NightCityAccentTest 单测互为双保险；带 --self-test
-  #   自入 [7/20] 自测基线；golden 截图 D1-D7 通道随 M5 验收批次接入。
-  echo "── [19/24] 夜之城 HUD 主题门禁（FEAT-046 check_nightcity_similarity.py）"
-  python3 tools/check_nightcity_similarity.py
+  # ── [19] HUD 强调色线族门禁（N-UI-008 合并批次）────────────────────
+  #   合并批次（赛博朋克2077 = 深渊HUD主线）的静态可验收部分：[S1] 三线族
+  #   冻结 hex（义眼红 / 霓虹青 / 荧光黄 11 token × 3 档）/ [S2] WCAG
+  #   对比度红线（信息层 ≥4.5:1、图形 ≥3:1）/ [S3] 强调色解析 fail-closed
+  #   / [S3b] 皮肤档回潮守卫（CyberpunkSkin 零出现）/ [S3c] 夜之城整档
+  #   替换路线退役守卫（NightCity / 赛博拉丁字体 / glitch 宿主等 token 与
+  #   字体资产在 main 源集零出现）/ [S4] 关闭态零漂移 + 四装配点 accent
+  #   接线 + App 壳随机触发接线锚点。与 core:designsystem
+  #   HudAccentSchemeTest / CyberpunkAccentRandomizerTest 单测互为双保险；
+  #   带 --self-test 自入 [7/20] 自测基线。
+  echo "── [19/24] HUD 强调色线族门禁（N-UI-008 合并批次 check_hud_accent_gate.py）"
+  python3 tools/check_hud_accent_gate.py
 
   # ── [20] 伪装策略路由元数据门禁（N-DSG-001）──────────────────────
   #   报告第六章「策略路由设计」/ 第五章「四层判定」的静态防线：

@@ -38,9 +38,7 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.abyss.tools.core.common.AbyssEdgeTint
-import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
-import com.abyss.tools.core.designsystem.theme.NightCityDecor
 import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.HudTokens
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
@@ -220,52 +218,35 @@ fun AbyssGlassSurface(
     val edgeTint = LocalGlassEdgeTint.current
     val palette = LocalAbyssGlassPalette.current
     val edgeColor = resolveEdgeColor(palette, edgeTint)
-    // ARC-012 §4.5 / ARC-014 D-8（M2 修订）：主题档结构性关闭真实采样 ——
-    // Mono / 赛博档下液态玻璃整档失效（底栏另有实底绘制）：即便未来
-    // 某调用方传入活源 backdrop，也在此归口层被拦下、结构性落 M3 卡面
-    // 档，绝不出现「档内残留玻璃」。此前这一约束由调用侧约定（只底栏
-    // 一处接活源）维持，M2 起升格为组件层硬契约 ——
-    // 「玻璃件在 Mono / 赛博档不生效」不再依赖调用方自觉。
+    // ARC-012 §4.5：主题档结构性关闭真实采样 —— Mono 档下液态玻璃整档
+    // 失效（底栏另有实底绘制）：即便未来某调用方传入活源 backdrop，也在此
+    // 归口层被拦下、结构性落 M3 卡面档，绝不出现「档内残留玻璃」。合并
+    // 批次后赛博档（HUD 主线）不再结构性关玻璃 —— HUD 是旁路观感变体
+    //（HudGlassSpec，AC-11），有活源时仍走真实玻璃管线。
     val mono = LocalMonoTheme.current
-    val cyberpunk = LocalCyberpunkTheme.current
     // N-BG-002 §3.4：背景自适应乘性系数（仅缩放 tint alpha，用户 FEAT-042
     // 精调值 tintOpacity 仍优先生效 —— 二者相乘，自适应只 0.6–1.2 内微调）。
     val bgAdjust = LocalBackgroundGlassAdjustment.current
     val canRender = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !cyberpunk
+    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono
     val hasLiveSource = backdrop != null && canSampleLive
 
     // ── M3 卡面档
     if (!hasLiveSource) {
-        // ── FEAT-046 合并批次 · 夜之城 HUD 卡面（v0.12.33）：整档换装钥匙 ──
-        // 赛博档：**实色块底座**（surfaceContainerHighest，#2A0F11 近黑红块
-        // —— FEAT-046 M4（v0.12.37）用户指令「取消所有边框，原边框内用符合
-        // 整体风格的色块填充」：M3 的 2dp 粗描边与四角 L 角标整体退役，模块
-        // 化方格改由色块底座承载，色块随强调色族整档换装）+ 左上/右下 8dp 斜
-        // 切 + 底栏/顶条胶片条同源 chrome。归口层换装 = 全部业务卡面零改动获
-        // 得「切角色块面板」语汇；其余两态（默认 / Mono）逐字保留原 M3 卡面
-        //（关闭态零差异的结构性保证不变，第 19 步门禁 S4 锚点同源）。
-        if (cyberpunk) {
-            Surface(
-                modifier = modifier,
-                shape = NightCityDecor.panelShape(),
-                color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ) {
-                CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
-                    content()
-                }
-            }
-            return
-        }
-        // N-UI-008 M5（全局覆盖）：默认 M3 卡面档增 HUD 切角深红卡面分支 ——
-        // 仅在深渊 HUD 开启且 mono / cyber 均未接管时生效；**不触碰**
-        // canSampleLive 判定（有活源仍走原玻璃管线，AC-11）。
+        // N-UI-008 M5（全局覆盖）→ 合并批次：HUD 切角深红卡面分支 ——
+        // 仅在深渊 HUD 开启且 mono 未接管时生效；**不触碰**
+        // canSampleLive 判定（有活源仍走原玻璃管线，AC-11）；结构线随
+        // 强调色 colorScheme.primary 换装。
         val hud = LocalHudTheme.current
-        if (hud != null && !mono && !cyberpunk) {
+        if (hud != null && !mono) {
             val hudShape = HudShapes.cutMediumShape()
             val hudThick = hud.resolvedMotionProfile().strokeThick
             Surface(
-                modifier = modifier.hudPanelChrome(shape = hudShape, thick = hudThick),
+                modifier = modifier.hudPanelChrome(
+                    shape = hudShape,
+                    thick = hudThick,
+                    line = MaterialTheme.colorScheme.primary,
+                ),
                 shape = hudShape,
                 color = HudTokens.Surface,
             ) {

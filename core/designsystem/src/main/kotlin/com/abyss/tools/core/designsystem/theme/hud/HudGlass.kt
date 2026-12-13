@@ -96,6 +96,11 @@ data class HudGlassSpec(
  *  - 选中态用 `hud.cyan` 指示器，[indicatorStyle] 选项值照常消费
  *    （FROSTED = 实心青条 / CLEAR = 青描边环 —— 选项本身的值不被改写）；
  *  - 本层零 strings.xml 文案；色彩全部消费 [HudTokens] 冻结令牌。
+ *
+ * 合并批次：结构线三处（切角描边 / 栅格叠加 / 扫描线叠加）改随强调色
+ * 线族（HUD 作用域内 colorScheme.primary）—— [HudGlassSpec] 冻结基线
+ *（义眼红口径）保留为规格快照面（HudThemeTest 锚点），本层不再直接
+ * 消费其三色字段，改在组合期从派生色板取线。
  */
 @Composable
 internal fun HudGlassBottomBar(
@@ -112,6 +117,12 @@ internal fun HudGlassBottomBar(
     val profile = hud.resolvedMotionProfile()
     val shape = HudShapes.cutMediumShape()
     val stroke = if (profile.strokeThick) 2.dp else spec.strokeWidth
+    // 合并批次：强调色线族（colorScheme.primary）接管结构线三色
+    //（透明度口径与 HudGlassSpec 冻结基线同源：描边 55% / 栅格 6% / 扫描 4%）。
+    val line = MaterialTheme.colorScheme.primary
+    val lineStroke = line.copy(alpha = HudChrome.StrokeAlpha)
+    val lineGrid = line.copy(alpha = HudChrome.GridLineAlpha)
+    val lineScan = line.copy(alpha = HudChrome.ScanLineAlpha)
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -122,18 +133,18 @@ internal fun HudGlassBottomBar(
                 val gridStep = HudBarChrome.GridStep.toPx()
                 var x = 0f
                 while (x < size.width) {
-                    drawLine(spec.gridOverlay, Offset(x, 0f), Offset(x, size.height), 1f)
+                    drawLine(lineGrid, Offset(x, 0f), Offset(x, size.height), 1f)
                     x += gridStep
                 }
                 val scanStep = HudBarChrome.ScanStep.toPx()
                 var y = 0f
                 while (y < size.height) {
-                    drawLine(spec.scanOverlay, Offset(0f, y), Offset(size.width, y), 1f)
+                    drawLine(lineScan, Offset(0f, y), Offset(size.width, y), 1f)
                     y += scanStep
                 }
             }
-            // 切角描边（hud.stroke @1dp；HIGH_CONTRAST 档加粗至 2dp）
-            .border(width = stroke, color = spec.strokeColor, shape = shape),
+            // 切角描边（线族色 @55%；HIGH_CONTRAST 档加粗至 2dp）
+            .border(width = stroke, color = lineStroke, shape = shape),
     ) {
         if (backdrop != null) {
             AbyssGlassSurface(

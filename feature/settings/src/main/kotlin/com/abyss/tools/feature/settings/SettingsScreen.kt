@@ -42,6 +42,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -113,7 +114,6 @@ import com.abyss.tools.core.appearance.GaussianBlurProfile
 import com.abyss.tools.core.appearance.GlassSampleSpec
 import com.abyss.tools.core.appearance.InAppWallpaperScrimPolicy
 import com.abyss.tools.core.appearance.legacyScrimMigrates
-import androidx.compose.ui.semantics.Role
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
@@ -140,6 +140,7 @@ import com.abyss.tools.core.shell.SessionEvent
 import com.abyss.tools.core.shell.SessionLog
 import com.abyss.tools.core.shell.SessionOutcome
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.theme.hud.HudMotion
 import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
 import java.io.File
 import androidx.compose.ui.platform.LocalContext
@@ -800,10 +801,13 @@ class SettingsRepository(context: Context) {
         }
 
     /**
-     * 霓虹夜城强调色子档（ARC-014 M3 D-13，v0.12.20）：义眼红（视频红态，
-     * 默认）/ 霓虹青（视频青态）/ 荧光黄（M2 存量档）三选 —— 同一套布局
-     * 仅替换强调色族（视频「区域状态整体换色」语义）。仅赛博档开启时生效；
-     * 未知 / 损坏持久化值经 [CyberpunkAccent.parse] fail-closed 回落义眼红档。
+     * 赛博强调色（ARC-014 M3 D-13 → FEAT-046 M4 → N-UI-008 合并批次）：
+     * 义眼红（默认）/ 霓虹青 / 荧光黄 —— 骨架冻结共享，线族随强调色换装
+     *（hudColorScheme 线族分发）。仅赛博档开启时生效；未知 / 损坏持久化值
+     * 经 [CyberpunkAccent.parse] fail-closed 回落义眼红档。合并批次：换装
+     * 改**随机界面随机触发**（CyberpunkAccentRandomizer，App 壳观察返回
+     * 栈页变更以 1/3 概率随机翻转，M4 单控点击轮换退役）；写入即经
+     * LocalCyberpunkAccent 下发，展示态与本属性同源。
      */
     var cyberpunkAccent: CyberpunkAccent
         get() = _cyberpunkAccent
@@ -1415,20 +1419,14 @@ private fun AppearanceSectionPage(
                     MonoThemeCard(settings)
                 }
             }
-            // ARC-014 §9（FEAT-046 M2 命名）：赛博朋克2077主题档开关（灰度
-            // 入口，theme_cyberpunk_v1 控制可见性；与单色界面互斥 —— 后开者
-            // 胜，裁决在仓储写入侧）
+            // ARC-014 §9（FEAT-046 M2 命名）→ N-UI-008 合并批次：赛博朋克
+            // 2077 唯一主题卡（灰度入口，theme_cyberpunk_v1 控制可见性；
+            // 与单色界面互斥 —— 后开者胜，裁决在仓储写入侧）。合并批次：
+            // 「深渊 HUD」独立卡并入本卡（动效四档 + 内嵌预览随迁），HUD
+            // 渲染主线；强调色随界面导航随机换装。
             if (THEME_CYBERPUNK_V1) {
                 Box(Modifier.fillMaxWidth().entranceStagger(1)) {
-                    CyberpunkThemeCard(settings)
-                }
-            }
-            // N-UI-008 · 深渊 HUD 独立主题条目（M2 切片）：与单色 / 赛博档
-            // 并列且不互斥、不联动、不重置 —— 旁路皮肤，只读写自有
-            // abyss_hud_theme 存储；null = 宿主未接线不渲染（缺省零破坏）。
-            if (hudTheme != null) {
-                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
-                    HudThemeCard(hudTheme)
+                    CyberpunkThemeCard(settings, hudTheme)
                 }
             }
             // N-WP-008 补丁（用户反馈）：系统壁纸桥独立一键启动卡 —— 与
@@ -1877,21 +1875,26 @@ private fun MonoThemeCard(settings: SettingsRepository) {
 }
 
 /**
- * 赛博朋克2077开关（ARC-014 D-3 → M3 D-13 → FEAT-046 M2 命名）：赛博朋克
- * 风主题档 —— 开启后动态取色自动失效、底栏换近黑实底；与单色界面互斥
- * （后开者胜，写入侧经 ThemeFlags 单点裁决）；关闭即回到现有主题。
- * v0.12.32：用户面命名「赛博朋克2077」（参考图口径，设置卡唯一命名点）。
- * v0.12.33（FEAT-046 合并批次）：霓虹夜城与夜之城 HUD 皮肤合并为唯一
- * 主题（夜之城 HUD 结构语言），「强调色」子档三选（义眼红 / 霓虹青 /
- * 荧光黄）升格为整档生效 —— 切换即整树换线族 + 一次性 glitch 换装转场。
- * v0.12.37（FEAT-046 M4 无框色块批次）：用户指令「将三个强调色选项取消
- * 掉，整合成一个，由点击触发切换，并增加过渡动画」—— 三选瓦片 UI 退役
- * 改**单控件点击轮换**（义眼红 → 霓虹青 → 荧光黄循环，色样平滑换色，
- * 整树换装过渡由 Theme 层 animateNightCityScheme 承接）；底栏编号 HUD
- * dock 同批换无框色块（四角 L 角标 / 描边族退役）。
+ * 赛博朋克2077主题卡（ARC-014 D-3 → FEAT-046 M2 命名 → N-UI-008 合并
+ * 批次）：「赛博朋克2077」与「深渊 HUD」两主题卡合并后的唯一主题卡 ——
+ * 深渊 HUD 渲染主线（近黑底 + 结构线栅格 + 切角卡面 + 四档动效），开启
+ * 后动态取色自动失效；与单色界面互斥（后开者胜，写入侧经 ThemeFlags
+ * 单点裁决）；关闭即回到现有主题。
+ *
+ * 合并批次（用户指令「合并赛博朋克2077和深渊HUD为赛博朋克2077，以深渊
+ * HUD为主，将强调色切换改为随机界面随机触发」）：
+ *  - 原深渊 HUD 独立卡的动效四档与内嵌预览随卡并入（独立 pref
+ *    abyss_hud_theme 存储不动，AC-10 隔离延续）；
+ *  - 强调色（义眼红 / 霓虹青 / 荧光黄）改**随机界面随机触发**换装 ——
+ *    CyberpunkAccentRandomizer 在界面导航时以 1/3 概率随机翻转（结果
+ *    写入 theme_cyberpunk_accent，与展示态同源）；FEAT-046 M4 的单控
+ *    点击轮换 UI 退役，本卡只读展示当前档（色样平滑换色 + 换装说明）。
  */
 @Composable
-private fun CyberpunkThemeCard(settings: SettingsRepository) {
+private fun CyberpunkThemeCard(
+    settings: SettingsRepository,
+    hudTheme: HudThemeController?,
+) {
     val accent = settings.cyberpunkAccent
     Column(
         modifier = Modifier
@@ -1913,7 +1916,7 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "夜之城HUD · 点击切换强调色 · 与单色界面互斥",
+                    text = "深渊HUD战术观感 · 强调色随机换装 · 与单色界面互斥",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1923,23 +1926,52 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
                 onCheckedChange = { settings.cyberpunkTheme = it },
             )
         }
-        // ── ARC-014 M3 D-13 → FEAT-046 M4（v0.12.37 · 单控点击轮换）─────
-        // 用户指令「将三个强调色选项取消掉，整合成一个，由点击触发切换，
-        // 并增加过渡动画」：三选瓦片 UI 退役 —— 单控件点击循环轮换三线族
-        //（义眼红 → 霓虹青 → 荧光黄，CyberpunkAccent.next 纯 Kotlin 单测
-        // 循环；色样 = 各档 primary，token 经 swatch 消费，业务页零硬编码）；
-        // 色样经 animateColorAsState（motionScheme spec，ARC-006 动效纪律）
-        // 平滑换色，整树换装过渡由 Theme 装配层 animateNightCityScheme 承接
-        //（420ms 线族 role 渐变 + glitch 换档转场叠加）。关闭态零差异不变。
         if (settings.cyberpunkTheme) {
-            Spacer(Modifier.size(12.dp))
+            // ── 合并批次 · 动效四档（原深渊 HUD 卡内嵌项随卡并入）─────────
+            // 独立 pref abyss_hud_theme 存储（AC-10 隔离延续）；fail-closed
+            // 解析回落 FULL；null = 宿主未接线不渲染（缺省零破坏）。
+            if (hudTheme != null) {
+                Spacer(Modifier.size(12.dp))
+                Text(
+                    text = "动效 // MOTION",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HudMotion.entries.forEach { motion ->
+                        FilterChip(
+                            selected = hudTheme.hudMotion == motion,
+                            onClick = { hudTheme.hudMotion = motion },
+                            label = {
+                                Text(
+                                    text = motion.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.size(12.dp))
+            }
+            // ── 合并批次 · 强调色展示态（只读：随机界面随机触发换装）─────
+            // 用户指令「将强调色切换改为随机界面随机触发」：换装由
+            // CyberpunkAccentRandomizer 在界面导航时以 1/3 概率随机翻转
+            //（目标在其余两档均匀随机，写入 theme_cyberpunk_accent，与
+            // 展示态同源 —— 随机换装后本行即时刷新）；色样经
+            // animateColorAsState（motionScheme spec，ARC-006 动效纪律）
+            // 平滑换色，整树换装过渡由 HudTheme wrapper 的 animateHudScheme
+            // 承接（420ms 线族渐变，减弱动效降级直切）。
             Text(
                 text = "强调色 // ACCENT",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.size(8.dp))
-            val next = accent.next()
             val swatch by animateColorAsState(
                 targetValue = accent.swatch,
                 animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
@@ -1949,10 +1981,6 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.large)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(
-                        onClickLabel = "切换强调色到${next.label}",
-                        role = Role.Button,
-                    ) { settings.cyberpunkAccent = next }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1977,10 +2005,15 @@ private fun CyberpunkThemeCard(settings: SettingsRepository) {
                     )
                 }
                 Text(
-                    text = "点击切换 ${next.label}",
+                    text = "随机换装中",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
+            }
+            // ── 合并批次 · 内嵌预览（预览即所得，令牌同源）────────────────
+            if (hudTheme != null) {
+                Spacer(Modifier.size(12.dp))
+                HudPreviewPanel(hudTheme.hudMotion)
             }
         }
     }

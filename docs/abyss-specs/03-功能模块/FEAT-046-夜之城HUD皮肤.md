@@ -1,5 +1,5 @@
 > 深渊工具 Abyss Tools · 软件规格说明书（功能）
-> 状态：**已实现（v0.12.29 M1 皮肤内核 + v0.12.32 M2 全局骨架部分 + v0.12.33 合并批次 + v0.12.35 M3 全页适配 + v0.12.37 M4 无框色块批次）** ｜ 优先级：**P2** ｜ 里程碑：**收口** ｜ 承载形态：**主壳内置** ｜ 基线：**v0.12.27 / versionCode 196** ｜ 编制日期：**2026-12-12**（v0.12.32 / v0.12.33 / v0.12.35 / v0.12.37 增补：2026-12-12）
+> 状态：**已实现（M1→M4 全批次）→ 合并批次（2026-12-13）：整档替换路线退役，并入 N-UI-008 HUD 主线（§15）** ｜ 优先级：**P2** ｜ 里程碑：**收口** ｜ 承载形态：**主壳内置** ｜ 基线：**v0.12.27 / versionCode 196** ｜ 编制日期：**2026-12-12**（v0.12.32 / v0.12.33 / v0.12.35 / v0.12.37 增补：2026-12-12）
 
 | 项 | 值 |
 | --- | --- |
@@ -249,3 +249,56 @@ RemoteViews 层经 RemoteViewSimPalette 固定色值投影（NightCity* token，
 - 近黑面积纪律不破：色块底座为近黑系（#2A0F11），近黑底占比仍 ≥45%；
 - token 退役清单（消费点全部同批删除，无死 token 残留）：`PanelStrokeWidth` / `PanelHeavyStroke` / `PanelBracketArm` / `PanelBracketStroke` / `DockDividerStroke` / `CardAccentStrokeWidth` / `CardAccentStrokeAlpha`；新增 `AccentSwapDurationMs` / `DockSlotIdleAlpha`；
 - SkinGuard / ui_token_lint / ui_text_budget / pr_guard 红线全部延续。
+
+---
+
+## 15. 合并批次增补（2026-12-13）· 整档替换路线退役并入 N-UI-008 HUD 主线
+
+**用户指令**：「合并赛博朋克2077和深渊HUD为赛博朋克2077，以深渊HUD为主，
+将强调色切换改为随机界面随机触发」。
+
+### 15.1 合并裁决
+
+- 「赛博朋克2077」与「深渊 HUD」合并为**唯一**「赛博朋克2077」主题卡，
+  **以深渊 HUD（N-UI-008）为渲染主线**：本规格的整档替换路线
+  （nightCityColorScheme 整档 colorScheme 分发 / 赛博拉丁字体排版
+  Rajdhani / 全局切角形状阶梯 CyberpunkShapes / 编号 HUD 舱位 dock /
+  胶片条 / 红黑渐变底 nightCityBackdrop / ZONE:DANGER 顶条 / glitch
+  换档宿主 CyberpunkGlitchHost / CyberpunkGlass 玻璃色板 / CyberpunkDecor
+  token 层）整体退役删除 —— 挂载点 / 底色位 / 卡面 / 页头分隔线等全部
+  落位改由 N-UI-008 旁路通道承接（HUD 全局覆盖矩阵）；
+- **强调色（本规格 M4 单控点击轮换的存续语义）**：义眼红 / 霓虹青 /
+  荧光黄三档枚举与 `theme_cyberpunk_accent` 持久化键原样保留，改经
+  `hudColorScheme(accent)` 线族换装承载（骨架冻结共享，N-UI-008 §13.2）；
+  `CyberpunkAccent.next()` 顺序轮换随点击控制 UI 退役删除，由
+  `CyberpunkAccentRandomizer`（随机界面随机触发，1/3 概率）整体替代；
+- 赛博拉丁字体资产（res/font 三字重）随整档排版退役删除（HUD 主线沿用
+  M3 默认字族 + 等宽系统字体，N-UI-008 §4.3 裁决不变），授权声明同步
+  下线（docs/THIRD_PARTY_NOTICES.md）。
+
+### 15.2 退役清单（与第 19 步门禁 S3c 退役守卫同源）
+
+- 源文件整删：`theme/NightCityColors.kt`、`component/NightCityDecor.kt`
+  （组件层）、`component/CyberpunkHud.kt`、`component/CyberpunkGlitch.kt`、
+  `component/HudPanel.kt`（词汇组件，零外部消费面）、
+  `res/font/rajdhani_{regular,semibold,bold}.ttf`；
+- token 退役：`CyberpunkDecor` / `NightCityDecor` 两对象
+  （AbyssTokens.kt）与 `CyberpunkBottomBarHeight` 家族；存续语义迁入
+  HudChrome（AccentSwapDurationMs / GridLineAlpha / ScanLineAlpha /
+  StrokeAlpha / InfoRowTickHeight / DockFloat*）；
+- 分支退役：共享组件（Components / AbyssCard / Glass /
+  AbyssGlassBottomBar / GlassPalette）与三装配点底色位的 cyber 早退
+  分支整删，HUD 分支成为唯一赛博观感分支；
+- `LocalCyberpunkTheme` CompositionLocal 整删（消费面零存续）；
+  `LocalCyberpunkAccent` 保留为强调色总线；
+- `RemoteViewSimPalette` 夜之城投影五常量（始终无消费方）随源退役。
+
+### 15.3 门禁与测试同步
+
+- 第 19 步门禁 `check_nightcity_similarity.py` 更名重写为
+  `check_hud_accent_gate.py`（N-UI-008 §13.4）；本规格 §5 加权维度表 /
+  §9 批次表 / §10-14 各批次为历史记录，验收口径随合并裁决终止；
+- `NightCityAccentTest` 退役删除，fail-closed / 对比度断言由
+  `HudAccentSchemeTest` + `CyberpunkAccentRandomizerTest` 承接；
+- 本规格状态改「整档替换路线已退役（并入 N-UI-008 HUD 主线）」，
+  与 SPEC-INDEX 登记同步。

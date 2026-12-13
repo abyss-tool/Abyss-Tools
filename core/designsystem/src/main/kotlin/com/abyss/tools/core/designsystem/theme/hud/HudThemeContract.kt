@@ -19,11 +19,13 @@ import androidx.compose.runtime.compositionLocalOf
  *  - **只读解析**：消费方经 [HudThemeResolver] 决定「读 HUD 令牌还是读
  *    原令牌」，解析器只读、不回写（§2.1 硬约束 2）。
  *
- * 与既有 FEAT-046 夜之城皮肤（赛博档内整档换装 `colorScheme`）的分工：
- * 夜之城是**整档替换**（LocalCyberpunkTheme 分支接管 M3 全链）；深渊
- * HUD 是**旁路皮肤**（不改写任何既有 Local，仅在自身作用域内叠一层 HUD
- * 观感）。渲染共存裁决：mono / cyberpunk 档优先接管（既有早退分支在前），
- * 深渊 HUD 仅在默认 M3 玻璃档上生效 —— 档位值本身零读写。
+ * 合并批次（赛博朋克2077 = 深渊HUD主线）：本通道即「赛博朋克2077」
+ * 唯一主题的渲染主线 —— 原 FEAT-046 夜之城整档替换路线（整档色板
+ * 分发 / 赛博拉丁排版 / 切角形状阶梯 / dock 与顶条 chrome）
+ * 随合并退役，强调色（义眼红 / 霓虹青 / 荧光黄）改经 [hudColorScheme]
+ * 线族换装 + 随机界面随机触发（CyberpunkAccentRandomizer）。渲染共存
+ * 裁决延续：mono 档优先接管（早退分支在前），本主题仅在默认 M3 玻璃
+ * 档上生效 —— 档位值本身零读写。
  *
  * 本文件为纯契约（无 Android / Compose 绘制依赖，可 JVM 单测）。
  */

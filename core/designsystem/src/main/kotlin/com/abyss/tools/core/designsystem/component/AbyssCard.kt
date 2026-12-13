@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
-import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
 import com.abyss.tools.core.designsystem.theme.hud.HudShapes
@@ -35,12 +34,10 @@ import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
  *    [MonoColors.Surface]（#1C1C1C，卡片底唯一值），内容色
  *    [MonoColors.On]（#FFFFFF，≥17:1）—— 即使调用方传入带色相的
  *    role，Mono 档像素也零色相（R=G=B，ARC-012 D-6）；
- *  - 赛博档（ARC-014 M3 D-14 → M4 无框色块批次，由 [LocalCyberpunkTheme]
- *    驱动）：卡面 = **surfaceContainerHighest 实色块底座**（用户指令
- *    v0.12.37「取消所有边框，原边框内用符合整体风格的色块填充」—— M3 的
- *    1dp 强调色描边退役，模块化方格改由色块底座承载，随强调色族整档换
- *    装；调用方传入的近黑 containerRole 与色块底座同亮度带，覆写无视觉
- *    断崖），描边不承载信息，关闭态零差异。
+ *  - HUD 档（N-UI-008 M5 全局覆盖 → 合并批次：赛博朋克2077 主线，由
+ *    [LocalHudTheme] 驱动）：卡面 = [HudTokens.Surface] 切角卡 +
+ *    hudPanelChrome 描边 / 角标（结构线随强调色 colorScheme.primary
+ *    换装），内容色 = [HudTokens.Text]。
  *
  * 栅格（§4.3）：内边距默认 [AbyssSpacing.Card]（16dp）、圆角默认
  * `shapes.large`（16dp —— optical roundness：外 16 − padding 16/2 ≈
@@ -61,28 +58,26 @@ fun AbyssCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val mono = LocalMonoTheme.current
-    // ARC-014 M3 D-14 → FEAT-046 M4（v0.12.37 · 无框色块批次）：赛博档卡
-    // 面改实色块底座（surfaceContainerHighest，描边退役 —— 用户指令「取消
-    // 所有边框，原边框内用符合整体风格的色块填充」；Mono 与默认档保持无
-    // 描边现状，零回归）。
-    val cyber = LocalCyberpunkTheme.current
-    // N-UI-008 M5（全局覆盖）：默认 M3 玻璃档上叠加深渊 HUD 切角卡面 ——
-    // 仅在 mono / cyber 均未接管时生效（渲染共存裁决：既有档位优先，
-    // 档位值本身零读写）；contentPadding 与调用方 modifier 零改动。
+    // N-UI-008 M5（全局覆盖）→ 合并批次：默认 M3 玻璃档上叠加深渊 HUD 切角
+    // 卡面 —— 仅 mono 未接管时生效（渲染共存裁决：mono 优先，档位值零
+    // 读写）；contentPadding 与调用方 modifier 零改动。
     val hud = LocalHudTheme.current
-    val hudActive = hud != null && !mono && !cyber
+    val hudActive = hud != null && !mono
     val hudShape = HudShapes.cutMediumShape()
     val hudThick = hud?.resolvedMotionProfile()?.strokeThick == true
     Surface(
         modifier = if (hudActive) {
-            modifier.hudPanelChrome(shape = hudShape, thick = hudThick)
+            modifier.hudPanelChrome(
+                shape = hudShape,
+                thick = hudThick,
+                line = MaterialTheme.colorScheme.primary,
+            )
         } else {
             modifier
         },
         shape = if (hudActive) hudShape else shape,
         color = when {
             mono -> MonoColors.Surface
-            cyber -> MaterialTheme.colorScheme.surfaceContainerHighest
             hudActive -> HudTokens.Surface
             else -> containerRole
         },

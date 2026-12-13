@@ -243,11 +243,10 @@ jobs:
       #            indicator 防回潮门禁（确定态裸调 M3 进度条且未显式关闭
       #            drawStopIndicator / stopSize 即红；core:designsystem 封装层
       #            为唯一豁免面；--self-test 自入 [7] 基线）
-      #      [19/24] check_nightcity_similarity.py  FEAT-046 夜之城 HUD 皮肤
-      #            门禁（M1 静态面：冻结色板 12 token / WCAG 对比度红线 /
-      #            fail-closed 解析 / 关闭态零漂移守卫 / SkinGuard 功能层
-      #            零改动红线；--self-test 自入 [7] 基线；golden 截图 D1-D7
-      #            通道随 M5 验收批次接入）
+      #      [19/24] check_hud_accent_gate.py  N-UI-008 合并批次 HUD 强调色
+      #            线族门禁（三线族冻结 hex / WCAG 对比度 / fail-closed /
+      #            夜之城整档替换路线退役守卫含字体资产 / 换装链路与随机
+      #            触发接线锚点；--self-test 自入 [7] 基线）
       #      [20/24] route_metadata_lint.py  N-DSG-001 伪装策略路由元数据门禁
       #            （报告第六章「策略路由设计」/ 第五章「四层判定」的静态
       #            防线：14 条路由五元元数据 suite / maxLayer / requires /
