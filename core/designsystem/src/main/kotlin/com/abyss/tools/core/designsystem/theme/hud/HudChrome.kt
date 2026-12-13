@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -19,16 +20,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * N-UI-008 §4.5 · 深渊 HUD 样貌升级 chrome（M5）。
+ * N-UI-008 §4.5 · 深渊 HUD 样貌升级 chrome（M5 → §17 视觉精化）。
  *
  * 全部为**静态几何绘制**（零持续 invalidation、无 pointerInput）：
  *  - [drawHudGlobalChrome]：全屏顶部线→黑纵向辉光 + 3dp 粗横带 + 左右
  *    2dp 侧竖轨 + 四角 L 角标，单笔 [DrawScope] 直画（无 Path 重建，
  *    §8 性能预算）；
- *  - [hudPanelChrome]：切角面板描边 + 四角角标（[drawWithContent] 叠加，
- *    与既有面板语汇同构但只消费 HUD 令牌）；
+ *  - [hudPanelChrome]：切角面板描边 + 四角角标 + 顶缘实心色签 + 角位
+ *    方点（[drawWithContent] 叠加，与既有面板语汇同构但只消费 HUD 令牌；
+ *    §17 参考图精化：锁定框角标加粗断离）；
  *  - [HudHexRadar]：六边形雷达盘（复用 [HudShapes.hexagonVertices]
- *    纯函数，青色内环 + 指针）。
+ *    纯函数，青色内环 + 指针）；
+ *  - [drawHudDotStrip]：点阵数据流带（§17：胶片孔式方点行，纯装饰）。
  *
  * 合并批次（赛博朋克2077 = 深渊HUD主线）：结构线色不再固定读
  * [HudTokens.Red]，由调用方传入强调色线族色（HUD 作用域内 =
@@ -56,8 +59,40 @@ object HudChrome {
     /** 左右侧竖轨 / 信息行行首竖条宽度（§4.5）。 */
     val SideRailWidth = 2.dp
 
-    /** 四角 L 角标臂长（§4.5）。 */
+    /** 四角 L 角标臂长（§4.5；§17 锁定框语汇：臂长不变、线宽加粗断离）。 */
     val CornerArm = 10.dp
+
+    // ── §17 视觉精化批次（2026-12-14 用户指令「根据三张图优化赛博朋克
+    //    主题」）：锁定框边框语汇 —— 角标线宽 ×1.5 提重、顶缘实心色签 +
+    //    角位方点；点阵数据流带（胶片孔式方点行）常量族。
+
+    /** 锁定框角标臂线宽倍率（§17：相对描边基准 ×1.5 —— 目标锁定框提重）。 */
+    const val BracketArmStrokeScale = 1.5f
+
+    /** 顶缘实心色签宽度（§17：参考图「实心红条压框」语汇；自角标臂 +
+     *  断口隙之后起笔，安全避开切角区）。 */
+    val EdgeTabWidth = 20.dp
+
+    /** 顶缘实心色签高度（§17）。 */
+    val EdgeTabHeight = 3.dp
+
+    /** 顶缘实心色签 alpha（§17：结构线族 @85%，随强调色换装）。 */
+    const val EdgeTabAlpha = 0.85f
+
+    /** 角位方点边长（§17：参考图 ■ 角标编号语汇，右上角顶缘）。 */
+    val CornerDot = 3.dp
+
+    /** 角位方点与角标臂末端的额外间隙（§17）。 */
+    val CornerDotGap = 6.dp
+
+    /** 点阵数据流带：方点边长（§17：纯装饰，不承载信息）。 */
+    val DotSize = 3.dp
+
+    /** 点阵数据流带：方点间距（§17）。 */
+    val DotGap = 5.dp
+
+    /** 点阵数据流带 alpha（§17：结构线族口径，随强调色换装）。 */
+    const val DotAlpha = 0.45f
 
     /** 六边形雷达外接圆半径（§4.5）。 */
     val HexRadius = 14.dp
@@ -103,12 +138,18 @@ object HudChrome {
 }
 
 /**
- * 切角面板 chrome：描边 + 四角角标。
+ * 切角面板 chrome：描边 + 四角角标 + 顶缘实心色签 + 角位方点。
  *
  * 修饰符**不内含 clip** —— 调用方按需先 `clip(shape)` 裁内容，本件叠加
  * 在裁剪之外绘制，保证切角处的 L 角标仍可见（与 AbyssCard Surface /
  * Glass Surface 的内层 clip 互补，不重复裁剪）。
  *
+ * §17 视觉精化（三张参考图「断口锁定框 / 实心红条压框 / ■ 角位编号」
+ * 语汇）：连续描边（随切角形状走）之上叠加 —— 角标臂线宽 ×1.5 提重、
+ * 顶缘左舷实心色签（BandAlpha 口径）、右上角顶缘全亮方点；全部静态
+ * 几何直画，零持续 invalidation（§8 预算延续）。
+ *
+ * @param shape 面板形状（描边经 `createOutline` 跟随切角几何）。
  * @param line 结构线色（HUD 作用域内传 `MaterialTheme.colorScheme.primary`
  *  —— 随强调色整档换装；描边透明度 [HudChrome.StrokeAlpha] 冻结）。
  */
@@ -121,7 +162,73 @@ fun Modifier.hudPanelChrome(
     val stroke = HudChrome.strokeWidth(thick).toPx()
     val outline = shape.createOutline(size, layoutDirection, this)
     drawOutline(outline, color = line.copy(alpha = HudChrome.StrokeAlpha), style = Stroke(stroke))
-    drawHudCornerArms(line.copy(alpha = HudChrome.StrokeAlpha), stroke)
+    drawHudLockBrackets(line, stroke)
+}
+
+/**
+ * §17 锁定框角标族：加粗 L 角标 + 顶缘实心色签 + 右上角方点。
+ *
+ * 全部确定性端点（无运行期随机）；几何均从组件 bounds 推导，小尺寸
+ * 组件（舰轨槽位 / 警示牌）自动降级 —— 越界的片段被 `coerceAtMost`
+ * 收口，不产生负坐标绘制。
+ */
+private fun DrawScope.drawHudLockBrackets(line: Color, stroke: Float) {
+    val color = line.copy(alpha = HudChrome.StrokeAlpha)
+    // 1. 四角 L 角标（§17：臂线宽 ×1.5 —— 锁定框提重，与连续描边断离）
+    drawHudCornerArms(color, stroke * HudChrome.BracketArmStrokeScale)
+    val w = size.width
+    val arm = HudChrome.CornerArm.toPx()
+    val lead = arm + HudChrome.CornerDotGap.toPx()
+    // 2. 顶缘左舷实心色签（参考图「实心红条压框」；起笔避开切角区）
+    val tabWidth = HudChrome.EdgeTabWidth.toPx().coerceAtMost((w - lead * 2f).coerceAtLeast(0f))
+    if (tabWidth > 0f) {
+        drawRect(
+            color = line.copy(alpha = HudChrome.EdgeTabAlpha),
+            topLeft = Offset(lead, 0f),
+            size = Size(tabWidth, HudChrome.EdgeTabHeight.toPx()),
+        )
+    }
+    // 3. 右上角顶缘方点（■ 角位编号语汇；全亮强调色）
+    val dot = HudChrome.CornerDot.toPx()
+    val dotX = w - lead - dot
+    if (dotX > lead) {
+        drawRect(
+            color = line.copy(alpha = HudChrome.StrokeAlpha),
+            topLeft = Offset(dotX, 0f),
+            size = Size(dot, dot),
+        )
+    }
+}
+
+/**
+ * 点阵数据流带（§17）：胶片孔式方点行 —— 参考图「点阵分隔带 / 弹匣孔」
+ * 语汇，纯装饰（不承载信息、不进无障碍树 —— 调用方负责语义清空）。
+ *
+ * 静态几何直画：方点 [HudChrome.DotSize] 见方、间距 [HudChrome.DotGap]，
+ * 在当前 bounds 内纵向居中横向铺满（确定性排布，无运行期随机）。
+ *
+ * @param color 点阵色（调用方传结构线族派生色，随强调色整档换装）。
+ */
+fun DrawScope.drawHudDotStrip(color: Color) {
+    val dot = HudChrome.DotSize.toPx()
+    val gap = HudChrome.DotGap.toPx()
+    val y = (size.height - dot) / 2f
+    var x = 0f
+    while (x < size.width) {
+        drawRect(color, topLeft = Offset(x, y), size = Size(dot, dot))
+        x += dot + gap
+    }
+}
+
+/**
+ * 点阵数据流带修饰符入口（§17）：典型用法为
+ * `Box(Modifier.fillMaxWidth().height(HudChrome.DotSize).hudDotStrip(color))`。
+ *
+ * 非组合修饰符（颜色由调用方组合期捕获传入，DrawScope 内零主题读取），
+ * 与 [hudPanelChrome] 同纪律 —— 不含 clip、不改语义、零持续 invalidation。
+ */
+fun Modifier.hudDotStrip(color: Color): Modifier = this.drawBehind {
+    drawHudDotStrip(color)
 }
 
 /**

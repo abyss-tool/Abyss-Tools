@@ -72,3 +72,49 @@ object HudDecor {
         THEME_ONLINE, THEME_OFFLINE,
     )
 }
+
+/**
+ * N-UI-008 §17 · 双语章节微标签冻结映射（装饰层，不进无障碍树）。
+ *
+ * 参考图三「中文主标题 + 英文全大写副标」语汇的收口：键 = 既有
+ * [SectionHeader][com.abyss.tools.core.designsystem.component.SectionHeader]
+ * 中文标题字面量，值 = 英文全大写微标签；HUD 章节头把命中项并入「//」
+ * 前缀微码（如 `// QUICK TOOLS`），中文标题保持朗读语义。
+ *
+ * 纪律（与 [HudDecor] 冻结串同构）：
+ *  - **装饰文案**：零 `strings.xml`、不参与文案预算、不参与朗读
+ *    （消费处 `clearAndSetSemantics`）；
+ *  - **三源同值**：本表 / `tools/hud_decoration_lint.py` 的
+ *    `FROZEN_SECTION_EN` / `HudThemeTest` 快照 —— 改映射须三处同批；
+ *  - **fail-closed**：未登记标题 [sectionEn] 回落 `null`，调用方不渲染
+ *    英文微标（保持纯「//」前缀，杜绝逐页散落英文字面量）。
+ */
+val SECTION_EN: Map<String, String> = mapOf(
+    "快捷工具" to "QUICK TOOLS",
+    "补丁更新" to "PATCH UPDATE",
+    "伪装模式" to "DISGUISE MODE",
+    "实时预览" to "LIVE PREVIEW",
+    "会话日志" to "SESSION LOG",
+    "任务列表" to "TASK LIST",
+    "任务队列" to "TASK QUEUE",
+    "搜索结果" to "SEARCH RESULTS",
+    "内存" to "MEMORY USAGE",
+    "耗电排行" to "POWER RANKING",
+    "电量趋势" to "BATTERY TREND",
+    "电源与性能" to "POWER & PERFORMANCE",
+    "自动防护" to "AUTO GUARD",
+    "深度查杀" to "DEEP SWEEP",
+    "用户空间" to "USER SPACE",
+    "我的插件" to "MY PLUGINS",
+    "插件生态" to "PLUGIN ECOSYSTEM",
+    "配置与插件备份" to "CONFIG BACKUP",
+    "脚本库" to "SCRIPT LIBRARY",
+    "APK 资料库" to "APK LIBRARY",
+    "资产盘点" to "ASSET AUDIT",
+    "诊断" to "DIAGNOSTICS",
+    "显示与外观" to "DISPLAY & APPEARANCE",
+    "隐私与管控" to "PRIVACY & CONTROL",
+)
+
+/** 双语微标签 fail-closed 查询：未登记标题 → `null`（不渲染英文微标）。 */
+fun sectionEn(title: String): String? = SECTION_EN[title]

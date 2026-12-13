@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -133,6 +134,9 @@ object HudBackdropChrome {
     const val WarnFlashLow = 0.25f
     val WarnTriangle = 12.dp
     val WarnTriangleStroke = 1.dp
+
+    /** §17 ZONE 警示牌描边 alpha（告警琥珀口径，不随强调色漂移）。 */
+    const val ZoneTagStrokeAlpha = 0.7f
 }
 
 /**
@@ -187,15 +191,11 @@ fun HudOverlay(modifier: Modifier = Modifier) {
                     }
                 }
                 Spacer(Modifier.width(12.dp))
-                // 右簇：ZONE 状态 + 警示三角 + 六边形雷达盘（M5 样貌升级；
-                // amber 警示 + cyan 雷达读数，青色面积仍 <15%）
+                // 右簇：ZONE 警示牌（§17：描边切角框化，参考图「ZONE : DANGER」
+                // 警示牌语汇）+ 六边形雷达盘（M5 样貌升级；amber 警示 +
+                // cyan 雷达读数，青色面积仍 <15%）
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    HudWarnTriangle(tokens.Amber, profile)
-                    Spacer(Modifier.width(6.dp))
-                    HudDecorText(
-                        text = HudDecor.ZONE_ACTIVE,
-                        color = tokens.Amber,
-                    )
+                    HudZoneTag(tokens.Amber, profile)
                     Spacer(Modifier.width(8.dp))
                     HudHexRadar()
                 }
@@ -211,7 +211,42 @@ fun HudOverlay(modifier: Modifier = Modifier) {
                         drawRect(line.copy(alpha = HudChrome.BandAlpha))
                     },
             )
+            // §17 点阵数据流带（参考图「点阵分隔带」语汇；纯装饰，随强调色换装）
+            Spacer(Modifier.height(2.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(HudChrome.DotSize)
+                    .hudDotStrip(line.copy(alpha = HudChrome.DotAlpha)),
+            )
         }
+    }
+}
+
+/**
+ * §17 ZONE 警示牌：切角描边框 + 警示三角 + 冻结串（参考图警示牌语汇）。
+ *
+ * 纯装饰（外层 [HudOverlay] 已整层 `clearAndSetSemantics`）；描边色 =
+ * 告警语义琥珀（四通道表意不动），闪烁档位接既有 [HudWarnTriangle]。
+ */
+@Composable
+private fun HudZoneTag(color: Color, profile: HudMotionProfile) {
+    Row(
+        modifier = Modifier
+            .border(
+                width = HudChrome.StrokeWidth,
+                color = color.copy(alpha = HudBackdropChrome.ZoneTagStrokeAlpha),
+                shape = HudShapes.cutSmallShape(),
+            )
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HudWarnTriangle(color, profile)
+        Spacer(Modifier.width(4.dp))
+        HudDecorText(
+            text = HudDecor.ZONE_ACTIVE,
+            color = color,
+        )
     }
 }
 

@@ -395,3 +395,19 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudSignalCurtain.kt :: fun HudSignalCurtain( :: 主题开/关信号幕布（N-UI-009 §5.5：Canvas 纯绘制单活页 + 输入全拦截 + clearAndSetSemantics，降级档仅 120ms 淡出）
 app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: key = "abyss-navigation-v1", :: 导航状态上提（N-UI-009 §5.2：backStack/stateHolder 在主题壳之外创建，主题开关不再重建返回栈与滚动位置）
 app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: HudSignalCurtainHost( :: 顶层幕布宿主接线（N-UI-009 §5.5：setContent 顶层 Box + zIndex，转场期间 BackHandler 拦截 + 底层语义隔离）
+
+# ── N-UI-008 §17 · 三图视觉精化批次（2026-12-14）────────────────────
+# 用户指令「根据这三张图优化赛博朋克主题，我允许你对应用整体进行重构。
+# 不过仅限于赛博朋克主题开启时，未开启是保持原样」：参考图三要素收口 ——
+# 断口锁定框面板 chrome（角标加粗 + 顶缘实心色签 + ■ 角位方点）、点阵
+# 数据流带（页顶/章节头/舰轨底部三处装配）、ZONE 警示牌框化、分段式
+# 数据条（进度语汇）、双语章节微标签冻结映射；全部仅 HUD 作用域生效，
+# 关闭态零漂移（AC-1 延续）。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun DrawScope.drawHudDotStrip( :: 点阵数据流带绘制（N-UI-008 §17：胶片孔式方点行，纯装饰零语义，页顶装饰条/章节头/舰轨底部三处消费）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: private fun DrawScope.drawHudLockBrackets( :: 锁定框角标族（N-UI-008 §17：角标臂 ×1.5 提重 + 顶缘实心色签 + 右上角方点，参考图目标锁定框语汇）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBars.kt :: fun HudSegmentBar( :: 分段式数据条（N-UI-008 §17：弹药/生命条语汇，进度 → N 段离散方段，draw 阶段读值零重组，仅 HUD 作用域组合）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBars.kt :: fun hudSegmentFillCount( :: 满段计数纯函数（N-UI-008 §17：fail-closed NaN/越界/非法段数归零，JVM 单测锚点）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDecoration.kt :: val SECTION_EN :: 双语章节微标签冻结映射（N-UI-008 §17：中文标题 → 英文全大写微标，三源同值 HudDecoration/门禁/HudThemeTest，fail-closed 未登记回落 null）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: val microcode = "//" + (sectionEn(title)?.let { " $it" } ?: "") :: 章节头双语微码前缀（N-UI-008 §17：已登记标题并入英文微标 + 粗横带下点阵带，关闭态原「//」口径逐字保留）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/AbyssProgress.kt :: HudSegmentBar(progress = progress, modifier = modifier) :: 进度族 HUD 档确定态分段条接管（N-UI-008 §17：AbyssLoadingIndicator/AbyssWavyProgress 双封装，20 调用点自动继承，不定态不接管）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudNavRail.kt :: private fun DrawScope.drawHudDirectionMarker( :: 选中槽左舷方向标（N-UI-008 §17：指向内容舱的实心三角，纯装饰绘制层零语义）
