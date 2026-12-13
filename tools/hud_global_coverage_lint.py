@@ -11,8 +11,9 @@ M5「全局覆盖 + 样貌升级」的静态防线（漂移即红，fail-closed�
        PagingShellRoot 各自外包 `HudTheme { }`；
   [C3] 隔离红线：Theme.kt 不得出现 `LocalHudTheme provides`；
        `effectiveDynamic = dynamicColor && !mono && !cyberpunk` 裁决不得改写；
-  [C4] 关闭态零漂移：HudTheme wrapper 必须由 `if (enabled)` 单一通道下发，
-       关闭时 contract 为 null；
+  [C4] 关闭态零漂移：HudTheme wrapper 必须由单一通道下发（合并批次：
+       `val hudActive = enabled && !mono` —— 赛博档即本主题，mono 早退
+       优先），关闭时 contract 为 null；
   [C5] 装饰层语义清空：HudBackground.kt 持有 `clearAndSetSemantics { }`。
 
 职责边界：色板 / 对比度 / 动效矩阵由 HudThemeTest 承担；装饰串冻结由第 21 步
@@ -194,10 +195,10 @@ def check_disabled_zero_drift(root: Path) -> list[str]:
     if text is None:
         return [f"  · [C4] 找不到 {PATH_WRAPPER}"]
     errors: list[str] = []
-    if "val hudActive = enabled && !mono && !cyber" not in text:
+    if "val hudActive = enabled && !mono" not in text:
         errors.append(
-            "  · [C4] HudTheme wrapper 缺少 `val hudActive = enabled && !mono && !cyber`"
-            "（mono / cyber 档必须早退，HUD 不接管）"
+            "  · [C4] HudTheme wrapper 缺少 `val hudActive = enabled && !mono`"
+            "（合并批次：mono 档必须早退，HUD 不接管；赛博档即本主题）"
         )
     if "val contract = if (hudActive)" not in text:
         errors.append(
@@ -264,7 +265,7 @@ def _fixture_root(td: Path) -> Path:
     ]) + "\n")
     _write(td, PATH_WRAPPER, "\n".join([
         "fun HudTheme(enabled: Boolean) {",
-        "  val hudActive = enabled && !mono && !cyber",
+        "  val hudActive = enabled && !mono",
         "  val contract = if (hudActive) DefaultHudTheme() else null",
         "  CompositionLocalProvider(LocalHudTheme provides contract) {}",
         "}",

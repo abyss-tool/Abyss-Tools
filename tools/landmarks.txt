@@ -278,8 +278,6 @@ feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScr
 
 # ── ARC-014 · 霓虹夜城赛博主题档（2026-12-11）────────────────────
 core/common/src/main/kotlin/com/abyss/tools/core/common/ThemeFlags.kt :: fun ThemeFlags.withCyberpunk( :: 主题档互斥裁决内核（ARC-014 D-1 后开者胜，纯 JVM 可单测）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/CyberpunkHud.kt :: fun CyberpunkHudOverlay( :: 赛博档 HUD 装饰层（ARC-014 M2 D-11 扫描线 + 四角 L 角标，纯绘制穿透点击）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/CyberpunkGlitch.kt :: fun CyberpunkGlitchHost( :: 赛博档换档 glitch 转场宿主（ARC-014 M2 D-12 一次性 250ms，减弱动效降级直切）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/Glass.kt :: fun AbyssGlassSurface( :: 液态玻璃统一容器归口闸门（ARC-014 D-8 修订：Mono/赛博档真实采样结构性关闭）
 core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundPolicy.kt :: object BackgroundPolicy :: 背景生效裁决纯函数（ARC-014 D-8 修订：赛博档背景玻璃档位 NEUTRAL 强制，背景本体保留）
 
@@ -288,30 +286,19 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundPol
 # CyberpunkSkin 枚举 / NightCitySkinCard 皮肤卡两地标随源删除而退役，
 # 合并世界以强调色分发 + 编号 dock 两新地标接续守卫；四角 L 角标地标随
 # M4 无框色块批次（v0.12.37「取消所有边框」用户指令）随源删除而退役。
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/NightCityColors.kt :: object NightCityColors :: 冻结红黑战术色板（FEAT-046 §3 → v0.12.33 合并批次骨架 + 青/黄线族，第 19 步门禁逐 hex 断言）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/NightCityColors.kt :: fun nightCityColorScheme( :: 强调色分发入口（v0.12.33 合并批次：义眼红/霓虹青/荧光黄三线族换装，骨架冻结共享）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/NightCityDecor.kt :: fun NightCityHudOverlay( :: 夜之城 HUD 装饰层（FEAT-046 顶条微码/条码/ZONE:DANGER/雷达盘/胶片条/双缘微码，clearAndSetSemantics 不进无障碍树）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/HudPanel.kt :: fun HudPanel( :: HUD 词汇组件（FEAT-046 切角面板 → M4 无框实色块底座，档内替身消费面）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/AbyssGlassBottomBar.kt :: private fun NightCityHudBottomBar( :: 夜之城 HUD 编号 dock 底栏（v0.12.33 UI 重构 → M4 无框色块：01/02/03 槽位号 + 切角舱位色块选中 + 胶片条 chrome）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun CyberpunkThemeCard( :: 赛博档主题卡入口（ARC-014 D-3 互斥开关；v0.12.37 M4 后强调色单控点击轮换档内常驻）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: NightCityHudOverlay( :: HUD 装饰层挂载（FEAT-046 内容之上底栏之下，与 CyberpunkHudOverlay 同 z 序）
 
 # ── FEAT-046 M3 · 全页适配批次（2026-12-12，v0.12.35）────────────────
 # 用户指令「二级/三级界面等全部更改；整体更模块化（底栏不紧贴边界、悬浮在
 # 下方）；背景从上到下从红到黑 + 大量粗线条混合其中」：红黑渐变底 + 粗线族
 # / dock 悬浮模块 / 卡面粗描边 / 共享组件 chrome / 26 处页头粗分隔线。
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/NightCityDecor.kt :: fun Modifier.nightCityBackdrop( :: 红黑渐变底 + 粗线族修饰符（FEAT-046 M3：顶部 primary 辉光渐变到近黑 + 4dp/3dp 确定性粗线族，纯底色层穿透点击）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: fun Modifier.hudHeaderDivider( :: 页头粗分隔线修饰符（FEAT-046 M3 全页适配：25 个 feature 模块页头挂载的模块收口，命名规避 SkinGuard 扫描面）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: fun SectionHeader( :: 章节头组件（FEAT-046 M3：赛博档 // 微码前缀 + 2dp primary 粗分隔线换装分支）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/AbyssTokens.kt :: fun dockModuleShape( :: dock 悬浮模块外框形状工厂（FEAT-046 M3：切角外框悬浮模块，M4 起无框色块底座）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: m.nightCityBackdrop() :: 赛博档根底色位挂载（FEAT-046 M3：红黑渐变底换装平铺近黑；透传态不挂载）
 
 # ── FEAT-046 M4 · 无框色块批次（2026-12-12，v0.12.37）──────────────
 # 用户指令「取消所有边框，原边框内用符合整体风格的色块填充；三个强调色
 # 选项整合成一个，由点击触发切换并增加过渡动画」：模块方格全部换实色块
 # 底座（描边/角标族退役），强调色单控点击轮换 + 整树换装过渡动画。
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: fun animateNightCityScheme( :: 赛博档强调色换装过渡动画（FEAT-046 M4：线族 role 420ms 平滑渐变 + 减弱动效降级直切，仅赛博分支接线）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/CyberpunkColors.kt :: fun next( :: 强调色单控点击轮换（FEAT-046 M4：义眼红→霓虹青→荧光黄循环，纯 Kotlin 可单测）
 
 # ── N-UI-008 · 深渊 HUD 独立主题（2026-12-12，M0+M1+M2 切片一）──────
 # 旁路皮肤通道：LocalHudTheme 与既有主题体系并存，不改写任何既有 Local；
@@ -321,7 +308,6 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: fun Modifier.hudBackdrop( :: HUD 根底色位修饰符（近黑底 + 栅格 + 扫描线，AbyssRoot 旁路分支消费）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudGlass.kt :: fun toBarStyle( :: 玻璃外观变体派生（AC-11：乘性 copy，基线 AbyssGlassStyle 实例零改动）
 feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/AnsiHudColorTable.kt :: object AnsiHudColorTable :: 终端 ANSI 16 色 HUD 映射（M1 首发页，仅 UI 取色层换表）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/HudThemeSection.kt :: fun HudThemeCard( :: 设置页深渊 HUD 独立条目（开关 + 四档动效 + 内嵌预览，独立 pref 不联动既有选项）
 app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: HudTheme( :: 根 Composable 旁路 wrapper 外包（四 AbyssTheme 装配点的单点接线）
 tools/hud_decoration_lint.py :: def check_strings_files( :: 第 21 步门禁（HUD 装饰串零 strings.xml + 冻结表三源同值 + 语义清空锚点）
 
@@ -346,7 +332,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/AbyssCard.kt :: val hud = LocalHudTheme.current :: 卡片 HUD 分支（N-UI-008 M5：切角 + HudTokens.Surface + hudPanelChrome）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: private val hudBranchActive :: 通用组件 HUD 分支判定（N-UI-008 M5：SectionHeader / hudHeaderDivider / warnStatic / maxStatic / InfoRow / ListRowCard 六处）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/Glass.kt :: val hud = LocalHudTheme.current :: 玻璃 M3 卡面档 HUD 分支（N-UI-008 M5：切角深红卡面，不触碰 canSampleLive）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: drawHudGlobalChrome(tokens, profile) :: 根底色位接全屏 chrome（N-UI-008 M5）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: drawHudGlobalChrome(line, profile) :: 根底色位接全屏 chrome（N-UI-008 M5 → 合并批次：结构线色改经强调色线族 line 传参，随 CyberpunkAccent 整档换装）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: Modifier.hudBackdrop() :: 详情页不透明底色位 HUD 换装（N-UI-008 M5：不再被 colorScheme.background 盖住栅格）
 app/src/main/kotlin/com/abyss/tools/ui/paging/PagingShellRoot.kt :: m.hudBackdrop() :: 背景宿主底色位 HUD 换装 + HudOverlay（N-UI-008 M5）
 app/src/main/kotlin/com/abyss/tools/ui/paging/ComposeTabFragment.kt :: HudOverlay() :: tab 宿主内容层 HUD 覆盖层（N-UI-008 M5）
@@ -358,4 +344,16 @@ tools/hud_global_coverage_lint.py :: def check_consumer_anchors( :: 第 22 步�
 # 直接消费 MaterialTheme.colorScheme。修复：HudTheme 在 HUD 作用域内派生红黑
 # MaterialTheme 色板；四装配点移入 AbyssTheme 内侧读取 mono/cyber 档位。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudColorScheme.kt :: fun hudColorScheme( :: HUD 作用域红黑色板（N-UI-008 M5.1：全部 M3 组件自动适配）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTheme.kt :: val hudActive = enabled && !mono && !cyber :: HUD wrapper 档位裁决（N-UI-008 M5.1：mono/cyber 优先，HUD 仅默认档派生）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTheme.kt :: val hudActive = enabled && !mono :: HUD wrapper 档位裁决（合并批次：赛博档即本主题，mono 早退优先；enabled 由四装配点接 settings.cyberpunkTheme）
+
+# ── 合并批次 · 赛博朋克2077 = 深渊HUD主线（强调色随机界面随机触发）──
+# 用户指令「合并赛博朋克2077和深渊HUD为赛博朋克2077，以深渊HUD为主，
+# 将强调色切换改为随机界面随机触发」：夜之城整档替换路线退役，HUD
+# 通道即唯一主题；强调色线族 + 随机换装裁决入标。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/CyberpunkAccentRandomizer.kt :: fun roll( :: 强调色随机换装裁决（合并批次：随机界面随机触发 —— 1/3 概率、其余两档均匀、fail-closed，纯 JVM 可单测）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudColorScheme.kt :: fun hudLineFamilyOf( :: 强调色线族分发入口（合并批次：义眼红/霓虹青/荧光黄三线族，骨架冻结共享）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudColorScheme.kt :: fun animateHudScheme( :: HUD 线族换装过渡动画（合并批次：420ms 线族 role 渐变，减弱动效降级直切，替代原赛博档换装动画）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: val LocalCyberpunkAccent = compositionLocalOf :: 强调色总线（合并批次：随机翻转/展示态更新经同一 Local 下发，HudTheme wrapper 消费线族分发）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: CyberpunkAccentRandomizer.roll( :: 随机界面随机触发挂载（合并批次：观察返回栈页变更，仅赛博档开启时裁决）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: const val AccentSwapDurationMs :: 换装时长 token（合并批次：随原赛博 token 层退役迁入 HudChrome 单点冻结）
+
