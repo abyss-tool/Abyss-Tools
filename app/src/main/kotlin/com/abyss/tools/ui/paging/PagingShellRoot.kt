@@ -231,6 +231,8 @@ class PagingShellController private constructor(
                     cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
                     // ARC-015 D-5：海报档同构接线（背景 composition 单点）。
                     stompbox = ServiceRegistry.settings.stompboxTheme,
+                    // ARC-016 D-5：毛线计数档同构接线（背景 composition 单点）。
+                    tuft = ServiceRegistry.settings.tuftTheme,
                 ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
@@ -414,10 +416,12 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
     // ARC-015 D-6：海报档实底画布让位（旧壳同源镜像）—— 静态外观背景
     // 让位 + 容器恒实底（平涂海报色禁半透，风格卡 §7）。
     val stompboxCanvas = settings.stompboxTheme
+    // ARC-016 D-6：毛线计数档实底画布同款让位（旧壳同源镜像，风格卡 §7）。
+    val tuftCanvas = settings.tuftTheme
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas) {
+            if (resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas) {
                 it.copy(enabled = false)
             } else {
                 it
@@ -425,7 +429,7 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
         }
     val backdropActive = (
         appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
-        ) && !stompboxCanvas
+        ) && !stompboxCanvas && !tuftCanvas
 
     // 发布（D3 单点采样描述）：tab 侧只读 BackdropBridge；动态链激活态另发
     // controller（WallpaperScreen 让位语义消费）—— SideEffect 保证组合成功
@@ -494,7 +498,8 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
                 repo = backgroundRepo,
                 // N-WP-008 M0：T0 接管时本层让位（旧壳同款，asset 置 null）。
                 // ARC-015 D-6：海报档实底画布同款让位（旧壳同源镜像）。
-                asset = if (transparencyLive || stompboxCanvas) null else effectiveAsset,
+                // ARC-016 D-6：毛线计数档实底画布同款让位。
+                asset = if (transparencyLive || stompboxCanvas || tuftCanvas) null else effectiveAsset,
                 playback = resolvedBackground.playback,
                 quality = resolvedBackground.quality,
                 state = playbackState,
@@ -505,7 +510,8 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
             )
             // 可见播放面（应用内壁纸；与动态背景互斥，优先级让位语义同旧壳）
             // ARC-015 D-6：海报档实底画布让位（旧壳同源镜像）。
-            if (wallpaperRendered && !stompboxCanvas) {
+            // ARC-016 D-6：毛线计数档实底画布同款让位。
+            if (wallpaperRendered && !stompboxCanvas && !tuftCanvas) {
                 InAppWallpaperLayer(
                     wallpaper = wallpaperController,
                     playback = rememberCustomWallpaperPlayback(),

@@ -96,6 +96,8 @@ class MpkgOpenActivity : ComponentActivity() {
                 // ARC-015 D-5：海报档同构接线（竞态期诚实回落关闭，与主壳
                 // 同款 ready 门控）。
                 stompbox = if (ready) registry.settings.stompboxTheme else false,
+                // ARC-016 D-5：毛线计数档同构接线（竞态期诚实回落关闭）。
+                tuft = if (ready) registry.settings.tuftTheme else false,
             ) {
                 HudTheme(
                     enabled = ready && registry.settings.cyberpunkTheme,
