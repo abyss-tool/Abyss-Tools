@@ -148,6 +148,39 @@ val LocalGlassEdgeTint = compositionLocalOf { AbyssEdgeTint.COLD }
  */
 val LocalGlassLiquidBounce = compositionLocalOf { false }
 
+// ── FR-TOUCH-001 / FR-TOUCH-002 触感反馈批次（液态玻璃指示器）─────────
+
+/**
+ * 图标零位移开关（设置页「图标零位移」，FR-TOUCH-001，默认 true）：
+ * true = ③ 图标层 `zIndex` 恒在液滴之上、恒定可见（只换 tint），
+ * ② 字形副本与 4c 液滴内图标整层下线，透镜改采真实背景 —— 触碰反馈
+ * 只在玻璃材质绘制层（液滴形变 / 触碰弧光）发生，图标节点零位移。
+ * false = 逐字还原旧交接观感（③ 淡出 + 4c 淡入的跨层字形交接）。
+ */
+val LocalGlassZeroDisplacement = compositionLocalOf { true }
+
+/**
+ * 触碰弧光强度（0 无 ~ 1 满，设置页「触碰弧光强度」，FR-TOUCH-001，
+ * 默认 0.75）：乘进 [abyssTouchRim] 的输出 alpha；与
+ * [LocalGlassEdgeGlow] 总闸相乘 —— 整条边缘光链关闭时弧光一并下线。
+ */
+val LocalGlassTouchRim = compositionLocalOf { 0.75f }
+
+/**
+ * 长按形变幅度（0 关闭 ~ 0.25，设置页「长按形变幅度」，FR-TOUCH-002，
+ * 默认 0.10）：液滴沿水平拉伸 / 纵向收窄的比例上限。0 = 功能关闭
+ *（[AbyssLiquidMotion.beginLongPressDeform] 幂等直接返回）。Apple 未公布数值，
+ * 工程起始值。
+ */
+val LocalGlassPressDeform = compositionLocalOf { DEFAULT_PRESS_DEFORM }
+
+/**
+ * 回弹 spring 阻尼比（0.3 果冻 ~ 1 无过冲，设置页「回弹阻尼」，
+ * FR-TOUCH-002，默认 0.5）：长按形变松手回弹的弹簧阻尼 —— <1 允许
+ * 果冻式过冲，静止后不留残影。只换弹簧参数，不重建 motion。
+ */
+val LocalGlassReboundDamping = compositionLocalOf { DEFAULT_REBOUND_DAMPING }
+
 /**
  * 玻璃嵌套深度（v0.7.4）：玻璃件组合树内的层级，根为 0。
  * 供 [AbyssGlassSurface] 计算深度预算 —— 超深内层自动 Frosted。

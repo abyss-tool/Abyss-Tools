@@ -3,8 +3,10 @@ package com.abyss.tools.core.designsystem.glass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +50,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
 import com.abyss.tools.core.designsystem.theme.AbyssDimens
@@ -96,6 +100,17 @@ import kotlin.math.roundToInt
  *  - R05 拖动上抛已随 N-ANIM-003 换页动效整体下线（2026-12-11 用户指令
  *    「删掉换页动效」）：NavDragState / onDragStateChange 接线删除，
  *    拖动反馈只剩液滴自身的位移动画（本文件内闭环）。
+ *
+ * FR-TOUCH-001 / FR-TOUCH-002（图标零位移 + 边缘高光 / 长按形变）：
+ *  - 零位移模式（[LocalGlassZeroDisplacement] 默认开）：③ 图标层
+ *    `zIndex(1f)` 恒在液滴之上、恒定可见（只换 tint）；② 字形副本与
+ *    4c 液滴内图标整层下线，透镜改采真实背景 —— 旧「③ 淡出 + 4c 淡入」
+ *    交接期间两层同字形同时可见的错位 / 重影根因整体移除；关闭开关
+ *    逐字还原旧交接观感。
+ *  - 触碰反馈只发生在玻璃材质绘制层：4d-2 触碰弧光（[abyssTouchRim]）
+ *    + 长按形变（[AbyssLiquidMotion.deform] 独立通道，回弹 spring 阻尼
+ *    可调）；③ 的 PressInteraction 收集只驱动 motion（按下膨胀 / 松手
+ *    回弹），图标节点本身零位移、零缩放、零 alpha 变化。
  */
 data class AbyssNavItem(
     val icon: ImageVector,
@@ -278,21 +293,40 @@ fun AbyssGlassBottomBar(
         )
         return
     }
-    val motion = rememberAbyssLiquidMotion(selectedIndex, items.size, LocalGlassLiquidBounce.current)
+    val motion = rememberAbyssLiquidMotion(
+        selectedIndex = selectedIndex,
+        itemCount = items.size,
+        bounce = LocalGlassLiquidBounce.current,
+        // FR-TOUCH-002：长按形变 / 回弹参数组合期同步到既有 motion
+        // （同步纪律同 bounce —— 不进 remember key，不重建 motion）。
+        pressDeform = LocalGlassPressDeform.current,
+        reboundDamping = LocalGlassReboundDamping.current,
+    )
     val iconsBackdrop = rememberLayerBackdrop()
     val magnify = LocalGlassDropletMagnify.current
+    // FR-TOUCH-001 零位移模式（默认开）：③ 图标层 zIndex 恒在液滴之上、
+    // 恒定可见（只换 tint）；② 字形副本与 4c 液滴内图标整层下线，透镜改采
+    // 真实背景 —— 触碰反馈只在玻璃材质绘制层（液滴形变 / 触碰弧光）发生。
+    // false = 逐字还原旧交接观感（③ 淡出 + 4c 淡入的跨层字形交接）。
+    val zeroDisplacement = LocalGlassZeroDisplacement.current
     // R03 D4：一次性裁决当前唯一图标提供方。
     // N-WP-008 补丁二轮：无采样源（T0 透传让位 / FROSTED 断路 / 一切
     // backdrop == null 场景）时 ② 字形副本层不登记、LENS 档透镜折射
     // 无从提供选中图标 —— 此时统一裁决 SINGLE_FRONT，由 4c 前景层兜底
     // 绘制，杜绝「无源时选中图标整格消失」（安全模式存量缺陷一并收口）。
+    // FR-TOUCH-001 零位移模式同样裁决 SINGLE_FRONT —— 但 4c 不上线
+    //（图标恒定可见于 ③，zIndex 在液滴之上），透镜直接采真实背景
+    //（纯背景采样，图标让位 ③）。
     val glyphSource = if (backdrop == null) {
+        NavGlyphSource.SINGLE_FRONT
+    } else if (zeroDisplacement) {
         NavGlyphSource.SINGLE_FRONT
     } else {
         resolveGlyphSource(magnify, indicatorStyle)
     }
     // LENS 档透镜采 ②（字形副本层）；SINGLE_FRONT 档 ② 不登记字形，
     // 透镜改采真实背景（纯背景采样 —— 折射内容而非图标，图标让位 4c）。
+    // 零位移模式 ② 不登记（字形副本整层下线），透镜同样采真实背景。
     val lensBackdrop: Backdrop? = when {
         backdrop == null -> null
         glyphSource == NavGlyphSource.LENS -> iconsBackdrop
@@ -307,6 +341,8 @@ fun AbyssGlassBottomBar(
     val edgeGlow = LocalGlassEdgeGlow.current
     val edgeTint = LocalGlassEdgeTint.current
     val edgeColor = resolveEdgeColor(palette, edgeTint)
+    // FR-TOUCH-001：触碰弧光强度（0 = 整层下线）。
+    val touchRim = LocalGlassTouchRim.current
     val barStyle = rememberBarStyle()
     val dropletStyle = rememberDropletStyle(indicatorStyle)
 
@@ -378,11 +414,19 @@ fun AbyssGlassBottomBar(
         // ② 背景采样源（R03 D4）：LENS 档登记「居中字形副本」供液滴透镜
         // 折射（图标几何中心 = 槽位几何中心，R02）；SINGLE_FRONT 档不登记
         // 字形（空层）—— 透镜改采真实背景，杜绝「折射 + 4c 副本」双重图标。
+        // FR-TOUCH-001 零位移模式：字形副本整层下线（无 glyph 登记 → 本层
+        // 不注册采样源，透镜改采真实背景，图标让位 ③）。
         Row(
             modifier = Modifier
                 .matchParentSize()
                 .graphicsLayer { alpha = 0f }
-                .then(if (backdrop != null) Modifier.layerBackdrop(iconsBackdrop) else Modifier)
+                .then(
+                    if (backdrop != null && glyphSource == NavGlyphSource.LENS) {
+                        Modifier.layerBackdrop(iconsBackdrop)
+                    } else {
+                        Modifier
+                    }
+                )
                 .padding(horizontal = BarHorizontalPadding, vertical = NavGlyphRowVerticalPadding),
             horizontalArrangement = Arrangement.spacedBy(SlotSpacing),
             verticalAlignment = Alignment.CenterVertically,
@@ -407,16 +451,33 @@ fun AbyssGlassBottomBar(
             }
         }
 
-        // ③ 可见 Base 层
+        // ③ 可见 Base 层：零位移模式（默认）zIndex 恒在液滴之上、恒定可见
+        //（只换 tint，无 offset / scale / alpha —— FR-TOUCH-001 的硬条件：
+        // 任意滑动 / 长按前后图标节点 getBoundsInRoot() 完全相等）；旧交接
+        // 观感（zero_displacement = false）保留逐字淡出公式。
         Row(
             modifier = Modifier
                 .matchParentSize()
+                .then(if (zeroDisplacement) Modifier.zIndex(1f) else Modifier)
                 .padding(horizontal = BarHorizontalPadding, vertical = NavGlyphRowVerticalPadding),
             horizontalArrangement = Arrangement.spacedBy(SlotSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             items.forEachIndexed { index, item ->
                 val interaction = remember { MutableInteractionSource() }
+                // FR-TOUCH-002：按下即起效（不等长按阈值，90ms tween 膨胀）；
+                // Release / Cancel 一律回弹（膨胀归零 + 形变回弹，幂等）。
+                // 拖动中 releasePress 不收口 —— 膨胀由 beginDrag / endDrag 链接管。
+                LaunchedEffect(interaction, motion) {
+                    interaction.interactions.collect { event ->
+                        when (event) {
+                            is PressInteraction.Press -> motion.onPress()
+                            is PressInteraction.Release,
+                            is PressInteraction.Cancel,
+                            -> motion.releasePress()
+                        }
+                    }
+                }
                 val tint = if (index == selectedIndex) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -428,15 +489,25 @@ fun AbyssGlassBottomBar(
                     showLabel = true,
                     modifier = Modifier
                         .weight(1f)
-                        .graphicsLayer {
-                            val d = abs(motion.visualIndex.value - index)
-                            alpha = ((d - 0.5f) / 0.25f).coerceIn(0f, 1f)
-                        }
+                        .then(
+                            if (zeroDisplacement) {
+                                Modifier
+                            } else {
+                                Modifier.graphicsLayer {
+                                    val d = abs(motion.visualIndex.value - index)
+                                    alpha = ((d - 0.5f) / 0.25f).coerceIn(0f, 1f)
+                                }
+                            }
+                        )
                         .clip(CircleShape)
-                        .clickable(
+                        .combinedClickable(
                             interactionSource = interaction,
                             indication = null,
-                        ) { currentOnSelect(index) },
+                            // FR-TOUCH-002：长按超过系统阈值触发形变起跳
+                            //（onClick / 无障碍语义与旧 clickable 完全一致）。
+                            onLongClick = { motion.beginLongPressDeform() },
+                            onClick = { currentOnSelect(index) },
+                        ),
                 )
             }
         }
@@ -457,10 +528,16 @@ fun AbyssGlassBottomBar(
                             // 横向最长被拉到 1.34×（叠按压 1.42×），观感即「拉长」。
                             // 现在只保留等轴按压膨胀（press，两轴同比例 +6%），
                             // 「液态感」由 4d 流光（stretch/velocity 甩光带）继续
-                            // 承担 —— 形状永不再被拉长。
+                            // 承担 —— 速度通道永不参与形变。
+                            // FR-TOUCH-002：长按形变走独立 deform 通道 ——
+                            // 沿水平拉伸 / 纵向收窄（果冻形变只发生在玻璃材质
+                            // 绘制层，与 indexAnim / pressAnim 互不抢属性，
+                            // 松手回弹 spring 阻尼可调）。
                             val bulb = 1f + motion.press.value * 0.06f
-                            scaleX = bulb
-                            scaleY = bulb
+                            val stretch = 1f + motion.deform.value * motion.deformAmplitude
+                            val thin = 1f - motion.deform.value * motion.deformAmplitude * 0.35f
+                            scaleX = bulb * stretch
+                            scaleY = bulb * thin
                         }
                         .clip(CircleShape),
                 ) {
@@ -495,7 +572,9 @@ fun AbyssGlassBottomBar(
                     // 即 FEAT-033 修订 0.5 登记过的「跳到偏下位置」）。
                     // alpha 区间与 ③ 的 ((d-0.5)/0.25) 交叉衔接：d=0.5 时 4c
                     // 全显、③ 全隐，中间无「两层都隐」的图标消失空档。
-                    if (glyphSource == NavGlyphSource.SINGLE_FRONT) {
+                    // FR-TOUCH-001：零位移模式本层整层下线 —— 图标恒定在 ③
+                    //（zIndex 在液滴之上），液滴只留玻璃材质与光效。
+                    if (glyphSource == NavGlyphSource.SINGLE_FRONT && !zeroDisplacement) {
                         val dropletToBarOffsetPx = with(density) {
                             ((BarBodyHeight - DropletHeight) / 2f).toPx()
                         }
@@ -539,6 +618,22 @@ fun AbyssGlassBottomBar(
                                 motion,
                                 mode = rimMode,
                                 rimColor = rimColor,
+                                glow = edgeGlow,
+                            ),
+                    )
+
+                    // 4d-2 触碰弧光（FR-TOUCH-001）：滑近图标时液滴边缘触碰
+                    // 高光 —— 径向光晕 + 近侧上下渐隐短弧，Plus 加光；与整栏
+                    // 边缘光同一色温（resolveEdgeColor）与同一总闸
+                    //（LocalGlassEdgeGlow），强度取「触碰弧光强度」滑杆；
+                    // 全版本普通 paint，零常驻 invalidate。
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .abyssTouchRim(
+                                motion,
+                                rimColor = edgeColor,
+                                strength = touchRim,
                                 glow = edgeGlow,
                             ),
                     )
