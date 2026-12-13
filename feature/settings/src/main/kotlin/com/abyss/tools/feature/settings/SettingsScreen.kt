@@ -117,6 +117,7 @@ import com.abyss.tools.core.appearance.InAppWallpaperScrimPolicy
 import com.abyss.tools.core.appearance.legacyScrimMigrates
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxPosterPreview
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.update.ChangelogManifest
 import com.abyss.tools.core.update.InstallExpectation
@@ -763,6 +764,8 @@ class SettingsRepository(context: Context) {
         CyberpunkAccent.parse(prefs.getString(KEY_CYBERPUNK_ACCENT, null))
     )
 
+    private var _stompboxTheme by mutableStateOf(prefs.getBoolean(KEY_THEME_STOMPBOX, false))
+
     /**
      * 单色 Mono 主题档（ARC-012 D-8，v0.11.x）：默认关闭 —— 可选档 +
      * 灰度开关上线，关闭即回到现有 M3E 玻璃主题（回滚零成本）；开启时
@@ -773,12 +776,14 @@ class SettingsRepository(context: Context) {
     var monoTheme: Boolean
         get() = _monoTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme).withMono(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme).withMono(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
+            _stompboxTheme = next.stompbox
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
+                .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
                 .apply()
         }
 
@@ -793,12 +798,35 @@ class SettingsRepository(context: Context) {
     var cyberpunkTheme: Boolean
         get() = _cyberpunkTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme).withCyberpunk(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme).withCyberpunk(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
+            _stompboxTheme = next.stompbox
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
+                .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
+                .apply()
+        }
+
+    /**
+     * 演出海报（Stompbox Gig）主题档（ARC-015 D-1，v0.12.x）：默认关闭 ——
+     * 奶油画布 + 墨描边 + 硬投影 + 方角字阶的海报墙观感；开启时动态取色
+     * 自动失效（海报色优先于壁纸种子色），玻璃收敛为平涂实底。互斥裁决
+     * 同 [monoTheme]（后开者胜 —— 与单色 / 赛博经 ThemeFlags 三档单点
+     * 裁决）；关闭即回到现有主题（回滚零成本）。
+     */
+    var stompboxTheme: Boolean
+        get() = _stompboxTheme
+        set(value) {
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme).withStompbox(value)
+            _monoTheme = next.mono
+            _cyberpunkTheme = next.cyberpunk
+            _stompboxTheme = next.stompbox
+            prefs.edit()
+                .putBoolean(KEY_MONO_THEME, next.mono)
+                .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
+                .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
                 .apply()
         }
 
@@ -975,6 +1003,9 @@ class SettingsRepository(context: Context) {
         const val KEY_DYNAMIC_COLOR = "dynamic_color"
         const val KEY_MONO_THEME = "theme_mono"
         const val KEY_CYBERPUNK_THEME = "theme_cyberpunk"
+
+        /** ARC-015 D-1：演出海报（Stompbox Gig）档持久化键。 */
+        const val KEY_THEME_STOMPBOX = "theme_stompbox"
 
         /** ARC-014 M3 D-13：强调色子档持久化键（eye_red / neon_cyan / flux_yellow）。 */
         const val KEY_CYBERPUNK_ACCENT = "theme_cyberpunk_accent"
@@ -1441,6 +1472,13 @@ private fun AppearanceSectionPage(
                     CyberpunkThemeCard(settings, hudTheme)
                 }
             }
+            // ARC-015 §9：演出海报（Stompbox Gig）主题卡 —— 第三主题档，
+            // 灰度入口同构（与单色 / 赛博互斥 —— 后开者胜，写入侧裁决）。
+            if (THEME_STOMPBOX_V1) {
+                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
+                    StompboxThemeCard(settings)
+                }
+            }
             // N-WP-008 补丁（用户反馈）：系统壁纸桥独立一键启动卡 —— 与
             // 「单色界面」同级的专属入口：一键启动 = 显式选「系统桥」
             //（透传最高优先级，AUTO 下动态媒体在位时让位的规则不再挡路）；
@@ -1449,7 +1487,7 @@ private fun AppearanceSectionPage(
             // 整个模块」）：壁纸源总控卡随分区重组下线，本卡保留为唯一
             // 壁纸源快捷开关。
             if (WALLPAPER_BRIDGE_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(3)) {
                     WallpaperBridgeCard(
                         settings = settings,
                         backgroundRepository = backgroundRepository,
@@ -1464,7 +1502,7 @@ private fun AppearanceSectionPage(
             // 壁纸源总控卡与「壁纸与背景」页随用户指令下线；
             // 「换页动效」页随 N-ANIM-003 整体下线（2026-12-11 用户指令）。
             AppearanceDetailPages.ALL.forEachIndexed { index, entry ->
-                Box(Modifier.fillMaxWidth().entranceStagger(3 + index)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(4 + index)) {
                     AppearanceDetailEntryCard(
                         entry = entry,
                         settings = settings,
@@ -2028,6 +2066,55 @@ private fun CyberpunkThemeCard(
                 HudPreviewPanel(hudTheme.hudMotion)
             }
         }
+    }
+}
+
+/**
+ * ARC-015 §9 · theme_stompbox_v1 灰度 flag：控制设置页「演出海报」入口
+ * 可见性（编译期开关，出现对比度 / 门禁 / 真机回归问题时置 false 即整卡
+ * 下线，回滚零成本）。与 THEME_MONO_V1 / THEME_CYBERPUNK_V1 相互独立：三卡
+ * 同屏可见，档位互斥由仓储写入侧裁决（后开者胜）。
+ */
+private const val THEME_STOMPBOX_V1 = true
+
+/**
+ * 演出海报（Stompbox Gig）主题卡（ARC-015）：奶油画布 + 墨描边 + 硬投影
+ * + 方角字阶的海报墙档 —— 卡内嵌 [StompboxPosterPreview] 海报标本（预览
+ * 即所得：令牌同源自 designsystem 调色板层）；与单色 / 赛博互斥（后开
+ * 者胜，写入侧经 ThemeFlags 三档单点裁决）；关闭即回到现有主题。
+ */
+@Composable
+private fun StompboxThemeCard(settings: SettingsRepository) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "演出海报 · Stompbox Gig",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "奶油画布 · 黑描边硬投影 · 与单色/赛博互斥",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = settings.stompboxTheme,
+                onCheckedChange = { settings.stompboxTheme = it },
+            )
+        }
+        // ARC-015 §9：内嵌海报标本（预览即所得，令牌同源）
+        StompboxPosterPreview()
     }
 }
 
