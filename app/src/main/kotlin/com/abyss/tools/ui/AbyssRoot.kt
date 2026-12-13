@@ -624,13 +624,24 @@ fun AbyssRoot(
     }
     // N-WP-004 · 外观背景最终快照（互斥裁决后）：供 LocalAppearanceSettings
     // 注入与「背景平面激活」判定共用（容器色板半透明化的开关）。
+    // ARC-015 D-6：海报档实底画布优先 —— 静态外观背景让位（与「其他
+    // 平面激活即让位」同构扩展；用户偏好不删，关档即回）。
+    val stompboxCanvas = settings.stompboxTheme
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (resolvedBackground.active || wallpaperRendered || transparencyLive) it.copy(enabled = false) else it
+            if (resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas) {
+                it.copy(enabled = false)
+            } else {
+                it
+            }
         }
     // 背景平面激活 = 静态壁纸 / 应用内壁纸 / 动态背景 / 系统透传任一生效。
-    val backdropActive = appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
+    // ARC-015 D-6：海报档容器恒实底（translucentBackdropSurfaces 不接管 ——
+    // 平涂海报色禁半透，风格卡 §7「Don't use transparency tints」）。
+    val backdropActive = (
+        appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
+        ) && !stompboxCanvas
     val gyroSource = remember { GyroInteractionSource(appContext) }
     val gyroEnabled = resolvedBackground.active &&
         backgroundSpec.interaction.enabled &&
@@ -849,7 +860,9 @@ fun AbyssRoot(
                 // N-WP-008 M0：T0 透传接管渲染平面时本层让位（asset 置 null
                 // —— 不与闸门静帧不降源冲突：透传是更高优先级源的接管，
                 // 而非闸门拒绝；偏好不动，回滚零成本，§4.3 让位语义同构）。
-                asset = if (transparencyLive) null else effectiveAsset,
+                // ARC-015 D-6：海报档实底画布同款让位（动态背景偏好保留，
+                // 关档即回）。
+                asset = if (transparencyLive || stompboxCanvas) null else effectiveAsset,
                 playback = resolvedBackground.playback,
                 quality = resolvedBackground.quality,
                 state = playbackState,
@@ -862,7 +875,8 @@ fun AbyssRoot(
             // 与 AnimatedBackgroundLayer 同平面同纪律：在采样源 Box 之外
             // 全速渲染（视频 30fps 抽帧），帧更新不触发玻璃重录；动态背景
             // 生效时本层不渲染（优先级：动态背景 > 应用内壁纸）。
-            if (wallpaperRendered) {
+            // ARC-015 D-6：海报档实底画布让位（壁纸偏好保留，关档即回）。
+            if (wallpaperRendered && !stompboxCanvas) {
                 InAppWallpaperLayer(
                     wallpaper = wallpaperController,
                     playback = wallpaperPlayback,

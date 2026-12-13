@@ -229,6 +229,8 @@ class PagingShellController private constructor(
                     cyberpunk = ServiceRegistry.settings.cyberpunkTheme,
                     // ARC-014 M3 D-13：强调色子档同构接线。
                     cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
+                    // ARC-015 D-5：海报档同构接线（背景 composition 单点）。
+                    stompbox = ServiceRegistry.settings.stompboxTheme,
                 ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
@@ -409,12 +411,21 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
     val wallpaperRendered = sourceResolution.renderedSource == WallpaperSourceKind.IN_APP_LIVE
     val transparencyLive = sourceResolution.renderedSource == WallpaperSourceKind.SYSTEM_TRANSPARENCY
 
+    // ARC-015 D-6：海报档实底画布让位（旧壳同源镜像）—— 静态外观背景
+    // 让位 + 容器恒实底（平涂海报色禁半透，风格卡 §7）。
+    val stompboxCanvas = settings.stompboxTheme
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (resolvedBackground.active || wallpaperRendered || transparencyLive) it.copy(enabled = false) else it
+            if (resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas) {
+                it.copy(enabled = false)
+            } else {
+                it
+            }
         }
-    val backdropActive = appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
+    val backdropActive = (
+        appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
+        ) && !stompboxCanvas
 
     // 发布（D3 单点采样描述）：tab 侧只读 BackdropBridge；动态链激活态另发
     // controller（WallpaperScreen 让位语义消费）—— SideEffect 保证组合成功
@@ -482,7 +493,8 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
             AnimatedBackgroundLayer(
                 repo = backgroundRepo,
                 // N-WP-008 M0：T0 接管时本层让位（旧壳同款，asset 置 null）。
-                asset = if (transparencyLive) null else effectiveAsset,
+                // ARC-015 D-6：海报档实底画布同款让位（旧壳同源镜像）。
+                asset = if (transparencyLive || stompboxCanvas) null else effectiveAsset,
                 playback = resolvedBackground.playback,
                 quality = resolvedBackground.quality,
                 state = playbackState,
@@ -492,7 +504,8 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
                 modifier = Modifier.fillMaxSize(),
             )
             // 可见播放面（应用内壁纸；与动态背景互斥，优先级让位语义同旧壳）
-            if (wallpaperRendered) {
+            // ARC-015 D-6：海报档实底画布让位（旧壳同源镜像）。
+            if (wallpaperRendered && !stompboxCanvas) {
                 InAppWallpaperLayer(
                     wallpaper = wallpaperController,
                     playback = rememberCustomWallpaperPlayback(),

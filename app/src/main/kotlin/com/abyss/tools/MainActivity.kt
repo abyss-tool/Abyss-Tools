@@ -176,6 +176,10 @@ class MainActivity : FragmentActivity() {
                 // 合并批次：强调色同源接线（随机界面随机触发 / 设置页展示态
                 // 同一数据链；详见 CyberpunkAccentRandomizer）。
                 cyberpunkAccent = registry.settings.cyberpunkAccent,
+                // ARC-015 D-5：演出海报（Stompbox Gig）档同构接线 —— 与
+                // mono / cyberpunk 经 ThemeFlags 三档互斥（后开者胜）；
+                // 设置页开关切换即时重换整档色板 / 字阶 / 形状。
+                stompbox = registry.settings.stompboxTheme,
             ) {
                 HudTheme(
                     enabled = registry.settings.cyberpunkTheme,
