@@ -55,8 +55,20 @@ object HudDecor {
     /** 装饰性读数（明示非真实遥测 —— 仅 Canvas 绘制，不绑定数据）。 */
     const val READOUT = "84 40"
 
+    /**
+     * N-UI-009 §4.4 · 主题转场状态串（开启）：幕布全黑保持期绘制。
+     *
+     * 新增转场装饰串只允许 `THEME ONLINE` / `THEME OFFLINE`，且必须三源
+     * 同批冻结：本表 / `tools/hud_decoration_lint.py` / `HudThemeTest`。
+     */
+    const val THEME_ONLINE = "THEME ONLINE"
+
+    /** N-UI-009 §4.4 · 主题转场状态串（关闭）。三源冻结同 [THEME_ONLINE]。 */
+    const val THEME_OFFLINE = "THEME OFFLINE"
+
     /** 冻结装饰串全集（门禁镜像源）。 */
     val ALL_MARKERS: List<String> = listOf(
         MICROCODE, ZONE_ACTIVE, LINK, NODE, HANDSHAKE, NO_TELEMETRY, BUFFER_EMPTY, READOUT,
+        THEME_ONLINE, THEME_OFFLINE,
     )
 }

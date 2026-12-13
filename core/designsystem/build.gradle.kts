@@ -72,4 +72,6 @@ dependencies {
     testImplementation(libs.compose.ui.test.manifest)
     testImplementation(libs.robolectric)
     testImplementation(libs.junit)
+    // N-UI-009 §9.1：主题幕布状态机纯 JVM 验收（虚拟时钟驱动超时路径）。
+    testImplementation(libs.kotlinx.coroutines.test)
 }
