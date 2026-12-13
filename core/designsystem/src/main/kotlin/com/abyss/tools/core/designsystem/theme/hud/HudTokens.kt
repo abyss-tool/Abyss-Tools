@@ -48,6 +48,14 @@ object HudTokens {
     /** `hud.cyan` #00E5FF —— 进度 / 选中态 / 数据读数（12.84:1）。 */
     val Cyan = Color(0xFF00E5FF)
 
+    /**
+     * `hud.green` #2BFF9B —— 成功 / 已开启语义（14.9:1 on Bg）。
+     *
+     * 仅由 `ChipTone.OK` 消费，不参与「义眼红 / 霓虹青 / 荧光黄」强调色
+     * 轮换；避免 HUD 红族线色把成功态误读成警告/危险。
+     */
+    val Green = Color(0xFF2BFF9B)
+
     /** `hud.amber` #FF8A00 —— 警示三角（8.36:1）。 */
     val Amber = Color(0xFFFF8A00)
 

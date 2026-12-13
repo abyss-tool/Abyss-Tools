@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import com.abyss.tools.core.designsystem.theme.AbyssSystemBarIcons
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccentRandomizer
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
@@ -85,7 +86,12 @@ fun HudTheme(
                 // 关闭态不进本分支，AbyssShapes 基线逐字保留（AC-1）。
                 shapes = HudNoRoundShapes,
                 motionScheme = MaterialTheme.motionScheme,
-                content = content,
+                content = {
+                    // HUD 派生色板恒为近黑底；按派生后的实际背景同步系统栏
+                    // 图标，覆盖 AbyssTheme 外层基于普通色板做出的初判。
+                    AbyssSystemBarIcons(MaterialTheme.colorScheme.background)
+                    content()
+                },
             )
         } else {
             content()

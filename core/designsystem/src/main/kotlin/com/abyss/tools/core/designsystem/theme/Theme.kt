@@ -409,7 +409,12 @@ fun AbyssTheme(
                 stompbox -> StompboxShapes
                 else -> AbyssShapes
             },
-            content = content,
+            content = {
+                // 固定深/浅色主题也可能与系统模式相反：按真实画布亮度
+                // 同步系统栏图标，避免浅色模式 + 深色画布出现黑图标。
+                AbyssSystemBarIcons(colorScheme.background)
+                content()
+            },
         )
     }
 }
