@@ -42,6 +42,22 @@ import com.abyss.tools.core.common.TierCalculator
 import com.abyss.tools.core.common.ToolDef
 import com.abyss.tools.core.common.ToolStatus
 import com.abyss.tools.core.common.lockedLabel
+import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
+import com.abyss.tools.core.designsystem.theme.hud.HudShapes
+import com.abyss.tools.core.designsystem.theme.hud.HudTokens
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
+import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
+import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
+
+/**
+ * N-UI-008 §18 · HUD 旁路分支是否接管本文件（与 Components.kt
+ * `hudBranchActive` / PrivilegeCards.kt `hudPrivilegeBranchActive` 同构
+ * 判定）：mono 档整档替换优先早退；赛博（HUD）作用域内门禁工具卡切
+ * 鲜艳化分支（用户指令「其他模块也改一下」），关闭态逐字原样（AC-1）。
+ */
+private val hudGateBranchActive: Boolean
+    @Composable get() = LocalHudTheme.current != null &&
+        !LocalMonoTheme.current
 
 /**
  * 权限档位与门禁组件（FEAT-038 / FEAT-039，v0.10.2）。
@@ -269,6 +285,13 @@ fun GatedToolCard(
     val unlocked = snapshot == null || snapshot.allows(tool.access.required)
     val missing = if (snapshot == null) emptySet() else snapshot.missing(tool.access.required)
     val interaction = remember { MutableInteractionSource() }
+    // §18 鲜艳化（HUD 分支，用户指令「其他模块也改一下」）：快捷工具行卡
+    // 切 HUD 切角锁定框语汇（与 AbyssCard / ListRowCard / 权限管理卡同构）
+    // —— 底色 = 强调色预混容器、图标方格 = 状态族容器 + 全亮青图标
+    //（消除原随机字色图标在深栗底上的发糊观感）；关闭态逐字原样（AC-1）。
+    val hud = hudGateBranchActive
+    val hudShape = HudShapes.cutMediumShape()
+    val hudThick = LocalHudTheme.current?.resolvedMotionProfile()?.strokeThick == true
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -280,8 +303,25 @@ fun GatedToolCard(
             // 零飞行规格下线（designsystem 同名文件 no-op 归档）。
             .revealOriginCapture()
             .pressScale(interaction)
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .let { m ->
+                if (hud) {
+                    m.hudPanelChrome(
+                        shape = hudShape,
+                        thick = hudThick,
+                        line = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    m
+                }
+            }
+            .clip(if (hud) hudShape else MaterialTheme.shapes.large)
+            .background(
+                if (hud) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                },
+            )
             .semantics { contentDescription = tool.title }
             .clickable(
                 interactionSource = interaction,
@@ -292,13 +332,21 @@ fun GatedToolCard(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = MaterialTheme.shapes.medium,
+            color = if (hud) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.primaryContainer
+            },
+            shape = if (hud) HudShapes.cutSmallShape() else MaterialTheme.shapes.medium,
         ) {
             Icon(
                 imageVector = AbyssIcons.icon(tool.iconKey),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                tint = if (hud) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                },
                 modifier = Modifier
                     .padding(8.dp)
                     .size(22.dp),
@@ -332,7 +380,9 @@ fun GatedToolCard(
                     Icon(
                         imageVector = Icons.Rounded.Lock,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        // §18 鲜艳化（HUD 分支）：锁定标 = 告警琥珀全亮
+                        //（8.36:1，HudTokens 冻结语义色）；关闭态原 role 取色。
+                        tint = if (hud) HudTokens.Amber else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(14.dp),
                     )
                     Spacer(Modifier.size(4.dp))
