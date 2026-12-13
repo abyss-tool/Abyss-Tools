@@ -3445,7 +3445,7 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                     text = "${(settings.glassReboundDamping * 100).roundToInt()}%",
                     tone = ChipTone.INFO,
                 )
-            )
+            }
             Slider(
                 value = settings.glassReboundDamping,
                 onValueChange = { settings.glassReboundDamping = it },
