@@ -379,3 +379,19 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 # 鲜艳，现在有点糊」：hudBackMirrored 单点裁决 26 处页头开启态镜像行尾
 # + 冻结红族提纯提亮（Red/RedDim/Stroke 三值）。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackMirror.kt :: fun hudBackMirrored( :: 返回键右舷单点裁决（N-UI-008 §16：HUD 开启态返回键镜像行尾右舷，关闭态左舷逐字保留零漂移）
+
+# ── N-UI-009 · 赛博朋克2077文字体系与主题过渡动画（2026-12-14）────────
+# 用户指令「文字风格改成赛博朋克2077风格 / 过渡动画改成赛博朋克2077
+# 风格 / 修复开关主题强制返回首页 / 开关主题必须有过渡动画」：Rajdhani
+# 字族恢复 + HudTextRole 补充角色 + 稳定主题壳（单点 MaterialTheme/
+# content）+ 导航状态上提 + 主题幕布状态机（请求→覆盖→提交→揭示）。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTypography.kt :: internal fun hudTypography(base: Typography): Typography :: HUD 字阶 role-aware 映射（N-UI-009 §4.2：Rajdhani 标题/标签 + 系统正文 + 等宽读数经 HudTextRole，不再整档 Monospace）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTypography.kt :: internal val HudRajdhani: FontFamily :: Rajdhani 三字重拉丁子集字族（N-UI-009 §4.1：OFL 1.1，display/headline/title/label 消费，CJK 系统回退）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudText.kt :: object HudTextRole :: 补充文字角色（N-UI-009 §4.3：Hero/Data/DataHero/Micro/Code，不注册进 M3 Typography，Micro 9sp 仅装饰）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTheme.kt :: val scheme = if (snapScheme) targetScheme else animateHudScheme(targetScheme) :: 稳定主题壳色板单点派发（N-UI-009 §5.1：两态共用同一派生链；转场 snap 直落位 / 随机换装 420ms 渐变）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/CyberpunkThemeRequester.kt :: interface CyberpunkThemeRequester :: 主题切换请求通道（N-UI-009 §5.3：设置写入移到幕布不透明后，缺省 null = 宿主未接线 fallback 直写）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/CyberpunkThemeRequester.kt :: fun requestCyberpunkTheme(enabled: Boolean) :: 主题切换状态机入口（N-UI-009 §5.4：COVERING→SWAPPING→REVEALING→IDLE，generation 防过期回调 + 超时 fail-open）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTransitionTokens.kt :: object HudTransitionTokens :: 主题转场集中 token（N-UI-009 §5.5/FR-019：时长/颜色/条数唯一登记处，开启≈440ms 关闭≈420ms）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudSignalCurtain.kt :: fun HudSignalCurtain( :: 主题开/关信号幕布（N-UI-009 §5.5：Canvas 纯绘制单活页 + 输入全拦截 + clearAndSetSemantics，降级档仅 120ms 淡出）
+app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: key = "abyss-navigation-v1", :: 导航状态上提（N-UI-009 §5.2：backStack/stateHolder 在主题壳之外创建，主题开关不再重建返回栈与滚动位置）
+app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: HudSignalCurtainHost( :: 顶层幕布宿主接线（N-UI-009 §5.5：setContent 顶层 Box + zIndex，转场期间 BackHandler 拦截 + 底层语义隔离）
