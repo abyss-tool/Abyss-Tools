@@ -149,7 +149,9 @@ def check_consumer_anchors(root: Path) -> list[str]:
         (
             "LocalHudTheme.current != null",
             "Modifier.hudBackdrop()",
-            "HudOverlay()",
+            # §18 去遮挡：App 壳 HudOverlay 携 contentInsetEnd（舰轨避让）
+            # —— 锚点随调用签名同批收紧。
+            "HudOverlay(contentInsetEnd",
             "HudGlassNavRail(",
         ),
         "C1",
@@ -315,7 +317,7 @@ def _fixture_root(td: Path) -> Path:
     _write(td, PATH_ROOT, "\n".join([
         "LocalHudTheme.current != null",
         "Modifier.hudBackdrop()",
-        "HudOverlay()",
+        "HudOverlay(contentInsetEnd = 0.dp)",
         "HudGlassNavRail(",
     ]) + "\n")
     _write(td, PATH_PAGING, "hudBackdrop()\nHudOverlay()\nHudTheme(\n")
