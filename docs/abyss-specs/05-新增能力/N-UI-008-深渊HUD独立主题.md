@@ -196,15 +196,15 @@ M5 九处锚点改造后，一级 / 二级 / 三级页面仍出现「底栏红�
 |---|---|---|---|
 | `hud.bg` | `#0A0A0F` | 应用内全屏底 | — |
 | `hud.surface` | `#14070B` | 卡片/玻璃底 | — |
-| `hud.red` | `#FF2B3D` | 主强调、描边、警示 | 5.33:1（图形档） |
-| `hud.redDim` | `#B31E2C` | 次级红（**仅装饰，禁承载信息**） | 2.95:1 |
+| `hud.red` | `#FF0A3C`（§16 红艳） | 主强调、描边、警示 | 5.04:1（图形档） |
+| `hud.redDim` | `#E01238`（§16 红艳） | 次级红（**仅装饰，禁承载信息**） | 4.06:1（仍处装饰档 <4.5:1） |
 | `hud.cyan` | `#00E5FF` | 进度条、选中态、数据读数 | 12.84:1 |
 | `hud.amber` | `#FF8A00` | 警示三角 | 8.36:1 |
 | `hud.text` | `#F2E9EA` | 正文（暖近白） | 16.57:1 |
 | `hud.textDim` | `#9A8589` | 次要信息 | 5.73:1 |
 | `hud.gridLine` | `hud.red @ 6%` | 背景栅格 | — |
 | `hud.scanLine` | `hud.red @ 4%` | 扫描线 | — |
-| `hud.stroke` | `hud.red @ 55%` | 切角描边 | — |
+| `hud.stroke` | `hud.red @ 95%`（§16 红艳） | 切角描边 | — |
 
 **语义规则**：红色 = 结构（边框/标题/图标），青色 = 状态/进度/选中态/读数，琥珀 = 告警；**青色面积 <15%**，否则画面会脏。`hud.red` 仅用于描边/图标/强调，**禁止作为正文文字色叠在红底上**；正文一律 `hud.text` on `hud.bg`；信息层 ≥4.5:1、图形层 ≥3:1；`hud.redDim` 仅装饰。对比度矩阵由 `HudThemeTest` 钉死，改色须同批改快照与门禁。
 
@@ -430,7 +430,7 @@ bash tools/local_gate.sh         # 全量：assembleDebug + assembleRelease + te
 | Pager | 3 页 HorizontalPager（HUD / 音乐 / 状态） | 不新增页面，保留四 tab + `AbyssBackStack` | C1 / 路由纪律 |
 | 小组件 | Glance / KWGT 2×4 | **删除** | 仅应用内 |
 | 主背景 | `#05070A` | `#0A0A0F` | `HudTokens` 已冻结，门禁快照锁定 |
-| 主红 | `#E5273A` | `#FF2B3D` | 同上，5.33:1 |
+| 主红 | `#E5273A` | `#FF0A3C`（§16 红艳） | 同上，5.04:1 |
 | 琥珀 | `#FFB000` | `#FF8A00` | 同上，8.36:1 |
 | 网格线 | 红 @35% | 红 @6% | @35% 盖住内容，与玻璃层叠加过脏 |
 | 扫描线 | `#000`@28%，每帧下移 1px | 红 @4% 静态纹理 + FULL 档 2000ms 单条扫掠 | `STATIC` 严格 0 invalidation，144Hz 不掉帧 |
@@ -733,3 +733,74 @@ docs/release-notes/v<版本>.md           # 一行一条，命中 N-ENG-010
   PagingShellRoot）字色裁决由各自 `HudTheme` wrapper 独立掷签 —— 分属
   独立 composition 宿主（mpkg 独立窗口 / 分页桥壳编译期关闭），字色
   各自随机属预期（无跨宿主一致性契约）。
+
+
+## 16. 赛博收口二批增补（2026-12-13）· 返回键右舷 / 红族鲜艳化
+
+**用户指令**（两条，v0.12.53 真机截图反馈，同批落地）：
+
+1. 「为什么界面的返回键还在左边，解决这个问题」；
+2. 「让红色部分更加鲜艳，现在有点糊」。
+
+### 16.1 返回键右舷（26 处页头镜像）
+
+- **裁决**：§15 已把开启态导航迁至右舷舰轨，但各二级 / 三级页头返回键
+  仍在左舷 —— 与右舷导航语汇自相矛盾。开启态（HUD 作用域）返回键镜像
+  至**页头行尾右舷**，箭头改指右舷（`Icons.AutoMirrored.Filled.ArrowForward`
+  —— 返回 = 回到右舷舰轨；与 RTL 语汇下 AutoMirrored.ArrowBack 自动
+  右指同构）；关闭态左舷原布局**逐字保留**（AC-1 零漂移）；
+- **单点裁决**：`HudBackMirror.kt` 的 `hudBackMirrored()`（读
+  `LocalHudTheme`）为唯一镜像判定入口 —— 消费面覆盖全仓 26 处
+  `*Header` 同构页头（settings / navhub / blueprint / widgets /
+  downloader / battery×2 / sandbox / guard / privacyguard / plugins×2 /
+  scriptlab / backup / shizukukit / wallpaper / media / terminal /
+  disguise / syspower×3 / qrcraft / island / netaudit / appmgr），
+  杜绝各页散落 `LocalHudTheme.current != null` 判定漂移；
+- **形态规则**：原 IconButton 块整体包入 `if (!backOnEnd)`（调用形状
+  零改动）；镜像块按各页头原调用形状复刻（TooltipBox 托管形态随迁，
+  terminal）；无既有 `weight` 的页头在镜像分支内补 `Spacer(weight(1f))`
+  推至行尾（关闭态不组合，零漂移）；插件仓顶层 tab 态（`onBack == null`
+  无返回语义）双舷均不渲染（FEAT-034 FR-006 语义保留）；
+- **无行为面改动**：`onBack` 回调、触控目标（48dp IconButton）、
+  contentDescription（「返回」朗读语义）全部原样；无新 pref 键、无新
+  Local、无路由变更；舷侧切换无过渡动画（N-ANIM-003 直切纪律延续）。
+
+### 16.2 红族鲜艳化（冻结红族提纯提亮）
+
+- **病灶**（v0.12.53 截图像素实测）：可见红（设置页预览框描边 / M3
+  分隔线族）= `HudTokens.Stroke` = 红 @55% on 近黑底 ≈ RGB(145,28,40)
+  —— 暗底 55% 混色发糊发暗，「糊」的根因是 alpha 而非色相本身；
+- **三值修订**（冻结红族，骨架纪律延续 —— 近黑底 / 面板阶梯不动）：
+  - `HudTokens.Red`：`#FF2B3D` → `#FF0A3C`（去绿相泥感，纯霓虹红；
+    on Bg 5.04:1 / on Surface 5.03:1，字色候选红线 ≥4.5:1 不失守）；
+  - `HudTokens.RedDim`：`#B31E2C` → `#E01238`（仍处装饰档 4.06:1
+    <4.5:1，「仅装饰禁承载信息」口径不变；终端 ANSI 品红槽位随批提纯）；
+  - `HudTokens.Stroke`：红 @55% → 红 @95%（暗底混色发糊根因修正，
+    实渲染 ≈ RGB(243,18,58) 鲜艳霓虹红）；
+- **口径分道**：`HudChrome.StrokeAlpha`（强调色线族 chrome：舰轨发丝
+  线 / 切角描边 / 侧竖轨 / 角标）**仍冻结 55%** —— 黄 / 青高亮度线族
+  55% 已够鲜艳（用户未裁决加浓），仅冻结红族单独提浓；两口径自此分离，
+  `HudTokens.kt` / `HudChrome.kt` 注释互指防漂移；
+- **同步面**：`CyberpunkAccent.EYE_RED.swatch` 同批提纯（展示态色样
+  与线族 primary 同源）；`EYE_RED.line` / `NEON_CYAN.status` 经
+  `HudTokens.Red` 引用自动跟随（线族冻结表结构不变）。
+
+### 16.3 门禁与测试同步
+
+| 项 | 变更 |
+| --- | --- |
+| 第 19 步门禁 | `check_hud_accent_gate.py`：`HUD_TOKENS_FROZEN` Red → `FF0A3C` / RedDim → `E01238`（§16 注释登记裁决出处）；对比度规则（Red on Bg / Surface ≥4.5:1）数值自动重算通过 |
+| 单测 | `HudThemeTest`：冻结色板逐 hex（Red / RedDim）+ 派生令牌透明度族（stroke @0.95f）+ 字色对比度注释（5.33 → 5.04）三处同步；`HudAccentSchemeTest` / `HudM3SnapshotTest` 经 `HudTokens.*` 关系断言自动跟随 |
+| 地标 | 新增 `HudBackMirror.kt :: fun hudBackMirrored(`（§16 返回键右舷单点裁决） |
+| 文档 | §4.1 冻结色板表（red / redDim / stroke 三行）+ 参考对照表（主红行）§16 标注 |
+
+### 16.4 覆盖面边界与红线延续
+
+- 关闭态零漂移（AC-1）：返回键右舷仅开启态分支可达（`hudBackMirrored()`
+  返回 false 时原 IconButton 块逐字组合）；红族修订为 token 层值变更，
+  关闭态不消费 HudTokens（HUD 作用域外零影响）；
+- 互斥语义（ThemeFlags 后开者胜）、装饰层红线、纯 JVM 纪律、AC-10 /
+  AC-11 全部延续；无新开关、无新 pref 键、无路由变更；
+- 分页桥壳（PagingShellRoot / ComposeTabFragment，编译期关闭灰度
+  路径）不在 26 处页头覆盖面 —— 桥壳页头无独立返回键（tab 宿主语义），
+  后续若灰度开启需同批镜像（与 §14.4 边界口径一致）。
