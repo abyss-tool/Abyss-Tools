@@ -78,6 +78,13 @@ object AbyssDimens {
 
     /** Mono 底栏顶部指示条高度（ARC-012：2dp）。 */
     val MonoBottomBarIndicatorHeight: Dp = 2.dp
+
+    /**
+     * 行卡图标边长（22dp）—— ListRowCard 图标芯片的缺省档尺寸
+     * （精修批次：Stompbox / Tuft 档各有主题令牌，本值是 M3 缺省档的
+     * 语义化落位，替代散落字面量）。
+     */
+    val ListRowIconSize: Dp = 22.dp
 }
 
 /**

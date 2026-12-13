@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.AbyssCard
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.ListRowCard
@@ -31,20 +30,20 @@ import com.abyss.tools.core.designsystem.theme.AbyssTheme
  * widthDp 402。
  */
 
-@Preview(name = "Hero · light", showBackground = true, backgroundColor = 0xFFF8EBE2L)
+@Preview(name = "Hero · light", showBackground = true, backgroundColor = TuftTallyPreviewConsts.CANVAS_BG)
 @Composable
 private fun TuftTallyHeroPreviewShot() {
     TuftTallyHeroPreview(modifier = Modifier.padding(TuftTallyDimens.Margin))
 }
 
-@Preview(name = "Vocabulary · light", showBackground = true, backgroundColor = 0xFFF8EBE2L)
+@Preview(name = "Vocabulary · light", showBackground = true, backgroundColor = TuftTallyPreviewConsts.CANVAS_BG)
 @Composable
 private fun TuftTallyVocabularyShot() {
     Column(
         modifier = Modifier.padding(TuftTallyDimens.Margin),
         verticalArrangement = Arrangement.spacedBy(TuftTallyDimens.CardGap),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(TuftTallyPreviewDimens.TagGap)) {
             TuftTag(text = "All 4", selected = true)
             TuftTag(text = "Knit 3")
             TuftTag(text = "Crochet 1")
@@ -54,7 +53,7 @@ private fun TuftTallyVocabularyShot() {
             TuftSwatchTile(kind = TuftSwatchKind.GRANNY, base = TuftTallyColors.Sage, stitch = TuftTallyColors.Ink)
             TuftSwatchTile(kind = TuftSwatchKind.STRIPES, base = TuftTallyColors.Sky, stitch = TuftTallyColors.Ink)
         }
-        TuftSpoolMascot(size = 44.dp)
+        TuftSpoolMascot(size = TuftTallyPreviewDimens.VocabularyMascotSize)
     }
 }
 
@@ -66,7 +65,7 @@ private fun TuftTallySpecimenLightShot() {
     }
 }
 
-@Preview(name = "Specimen · dark", showBackground = true, widthDp = 402, backgroundColor = 0xFF241214L)
+@Preview(name = "Specimen · dark", showBackground = true, widthDp = 402, backgroundColor = TuftTallyPreviewConsts.INK_BG)
 @Composable
 private fun TuftTallySpecimenDarkShot() {
     AbyssTheme(tuft = true, darkTheme = true) {
@@ -103,10 +102,10 @@ private fun TuftTallySpecimen() {
             title = if (tapped) "已压进投影边" else "仪表盘",
             onClick = { tapped = !tapped },
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(TuftTallyPreviewDimens.TagGap)) {
             TuftTag(text = "All 4", selected = true)
             TuftTag(text = "Hiber 2")
         }
-        TuftSpoolMascot(size = 40.dp)
+        TuftSpoolMascot(size = TuftTallyDimens.MascotSize)
     }
 }

@@ -43,7 +43,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * ARC-016 §4.1 · 贴纸投影边（Solid Drop Edge）—— 风格卡签名语汇。
@@ -183,7 +182,7 @@ fun TuftTag(
             .clip(CircleShape)
             .background(if (selected) TuftTallyColors.Ink else fill)
             .border(TuftTallyDimens.TagBorder, TuftTallyColors.Ink, CircleShape)
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = TuftTallyDimens.TagHPadding),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -415,7 +414,7 @@ fun TuftTallyHeroPreview(modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxWidth()) {
         // 波浪头 + 标题块（眉标 + 粗黑标题，全大写语汇）
         TuftWaveHeader(
-            height = 118.dp,
+            height = TuftTallyPreviewDimens.WaveHeight,
             showStitchLine = true,
         ) {
             Column(
@@ -423,7 +422,7 @@ fun TuftTallyHeroPreview(modifier: Modifier = Modifier) {
                     .align(Alignment.TopStart)
                     .padding(
                         start = TuftTallyDimens.Margin,
-                        top = 16.dp,
+                        top = TuftTallyPreviewDimens.TitleTop,
                         end = TuftTallyDimens.Margin,
                     ),
             ) {
@@ -436,9 +435,10 @@ fun TuftTallyHeroPreview(modifier: Modifier = Modifier) {
                 Text(
                     text = "毛线计数",
                     style = TextStyle(
+                        fontFamily = TuftTallyDisplayFont,
                         fontWeight = FontWeight.Black,
-                        fontSize = 30.sp,
-                        lineHeight = 28.sp,
+                        fontSize = TuftTallyPreviewDimens.TitleSize,
+                        lineHeight = TuftTallyPreviewDimens.TitleLineHeight,
                     ),
                     color = TuftTallyColors.Ink,
                 )
@@ -447,8 +447,8 @@ fun TuftTallyHeroPreview(modifier: Modifier = Modifier) {
             TuftSpoolMascot(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 10.dp, end = TuftTallyDimens.Margin),
-                size = 36.dp,
+                    .padding(top = TuftTallyPreviewDimens.MascotTop, end = TuftTallyDimens.Margin),
+                size = TuftTallyPreviewDimens.MascotSize,
             )
         }
         // 贴纸计数卡：上缘压住波浪下缘（风格卡 §5「first card overlaps
@@ -456,7 +456,7 @@ fun TuftTallyHeroPreview(modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 88.dp)
+                .padding(top = TuftTallyPreviewDimens.CardOverlap)
                 .fillMaxWidth()
                 .padding(horizontal = TuftTallyDimens.Margin)
                 .tuftDropEdge(
@@ -466,10 +466,16 @@ fun TuftTallyHeroPreview(modifier: Modifier = Modifier) {
                 )
                 .clip(cardShape)
                 .background(TuftTallyColors.Surface)
+                // 精修批次：贴纸卡微渐变占位（位图补强接口 ——
+                // TuftTallyTextureSlot.STICKER_SHEEN，出图参数见素材
+                // 切图需求清单）
+                .tuftTexture(TuftTallyTextureSlot.STICKER_SHEEN)
                 .border(TuftTallyDimens.Outline, TuftTallyColors.Ink, cardShape)
                 .padding(TuftTallyDimens.CardPadding),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(TuftTallyPreviewDimens.RowGap),
+            ) {
                 // 计数行：Blush 减号 / 大数字 / Flame 加号（唯一主操作）
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -500,10 +506,11 @@ fun TuftTallyHeroPreview(modifier: Modifier = Modifier) {
                         Text(
                             text = "86",
                             style = TextStyle(
+                                fontFamily = TuftTallyDisplayFont,
                                 fontWeight = FontWeight.Black,
-                                fontSize = 44.sp,
-                                lineHeight = 44.sp,
-                                letterSpacing = (-2).sp,
+                                fontSize = TuftTallyPreviewDimens.CounterSize,
+                                lineHeight = TuftTallyPreviewDimens.CounterLineHeight,
+                                letterSpacing = TuftTallyPreviewDimens.CounterTracking,
                                 fontFeatureSettings = "tnum",
                             ),
                             color = TuftTallyColors.Ink,
@@ -538,7 +545,7 @@ fun TuftTallyHeroPreview(modifier: Modifier = Modifier) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(10.dp)
+                        .height(TuftTallyDimens.ProgressHeight)
                         .clip(CircleShape)
                         .background(TuftTallyColors.Blush)
                         .border(TuftTallyDimens.TagBorder, TuftTallyColors.Ink, CircleShape),
@@ -552,18 +559,18 @@ fun TuftTallyHeroPreview(modifier: Modifier = Modifier) {
                 }
                 // 标签行：选中反转 Ink + 未选中白底
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(TuftTallyPreviewDimens.TagGap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     TuftTag(text = "All 4", selected = true)
                     TuftTag(text = "Knit 3")
                     TuftTag(text = "Crochet 1")
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(TuftTallyPreviewDimens.TagSpacer))
                     TuftSwatchTile(
                         kind = TuftSwatchKind.CHEVRON,
                         base = TuftTallyColors.Butter,
                         stitch = TuftTallyColors.Brick,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(TuftTallyPreviewDimens.SwatchSize),
                     )
                 }
             }

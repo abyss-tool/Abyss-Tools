@@ -37,7 +37,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -107,7 +106,10 @@ fun StompboxSticker(
             .clip(shape)
             .background(fill)
             .border(StompboxDimens.StickerBorder, StompboxColors.Ink, shape)
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(
+                horizontal = StompboxDimens.StickerPaddingH,
+                vertical = StompboxDimens.StickerPaddingV,
+            ),
     ) {
         Text(
             text = text,
@@ -141,7 +143,9 @@ fun StompboxKnobRow(
                 val radians = angle * kotlin.math.PI.toFloat() / 180f
                 val pointerLength = radius * 0.78f
                 drawLine(
-                    color = Color.White,
+                    // 白指针 = OnCobalt 语义位（风格卡 §6「2.5pt white
+                    // pointer」—— 精修批次起角色化，不再裸写 Color.White）
+                    color = StompboxColors.OnCobalt,
                     start = center,
                     end = Offset(
                         x = center.x + pointerLength * cos(radians),
@@ -170,7 +174,7 @@ fun StompboxPosterPreview(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(140.dp)
+            .height(StompboxPreviewDimens.PosterHeight)
             .stompboxHardShadow(
                 shape = shape,
                 offset = StompboxDimens.PosterShadowOffset,
@@ -178,6 +182,9 @@ fun StompboxPosterPreview(modifier: Modifier = Modifier) {
             )
             .clip(shape)
             .background(StompboxColors.Cobalt)
+            // 精修批次：海报场丝印质感占位（位图补强接口 —— Stompbox
+            // TextureSlot.POSTER_FIELD，出图参数见素材切图需求清单）
+            .stompboxTexture(StompboxTextureSlot.POSTER_FIELD)
             .border(StompboxDimens.Border, StompboxColors.Ink, shape)
             .padding(StompboxDimens.PosterPadding),
     ) {
@@ -190,43 +197,53 @@ fun StompboxPosterPreview(modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.Bold,
                 color = StompboxColors.Yellow,
             )
-            Spacer(modifier = Modifier.size(4.dp))
+            Spacer(modifier = Modifier.size(StompboxPreviewDimens.EyebrowGap))
             // 堆叠主标：白行 + 荧光黄末行（风格卡 §3 末行换色纪律）
             Text(
                 text = "TONIGHT",
                 style = TextStyle(
+                    fontFamily = StompboxDisplayFont,
                     fontWeight = FontWeight.Black,
-                    fontSize = 30.sp,
-                    lineHeight = 28.sp,
+                    fontSize = StompboxPreviewDimens.TitleSize,
+                    lineHeight = StompboxPreviewDimens.TitleLineHeight,
                 ),
-                color = Color.White,
+                color = StompboxColors.OnCobalt,
             )
             Text(
                 text = "深渊工具",
                 style = TextStyle(
+                    fontFamily = StompboxDisplayFont,
                     fontWeight = FontWeight.Black,
-                    fontSize = 30.sp,
-                    lineHeight = 28.sp,
+                    fontSize = StompboxPreviewDimens.TitleSize,
+                    lineHeight = StompboxPreviewDimens.TitleLineHeight,
                 ),
                 color = StompboxColors.Yellow,
             )
-            Spacer(modifier = Modifier.size(10.dp))
+            Spacer(modifier = Modifier.size(StompboxPreviewDimens.KnobTopGap))
             StompboxKnobRow()
         }
         // 同心圆出血：父容器 clip 兜住出血量（风格卡 §4 构图）
         Canvas(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .size(96.dp)
-                .graphicsLayer { translationX = 24.dp.toPx() },
+                .size(StompboxPreviewDimens.BleedSize)
+                .graphicsLayer {
+                    translationX = StompboxPreviewDimens.BleedOffsetX.toPx()
+                },
         ) {
             drawCircle(
                 color = StompboxColors.Tomato,
-                radius = 46.dp.toPx(),
+                radius = StompboxPreviewDimens.BleedOuterRadius.toPx(),
                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = StompboxDimens.Border.toPx()),
             )
-            drawCircle(color = StompboxColors.Yellow, radius = 32.dp.toPx())
-            drawCircle(color = StompboxColors.Ink, radius = 9.dp.toPx())
+            drawCircle(
+                color = StompboxColors.Yellow,
+                radius = StompboxPreviewDimens.BleedInnerRadius.toPx(),
+            )
+            drawCircle(
+                color = StompboxColors.Ink,
+                radius = StompboxPreviewDimens.BleedDotRadius.toPx(),
+            )
         }
         StompboxSticker(
             text = "LIVE FEEDBACK",

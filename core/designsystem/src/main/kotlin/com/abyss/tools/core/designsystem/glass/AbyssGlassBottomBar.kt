@@ -58,12 +58,14 @@ import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxNightColors
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxPreviewConsts
 import com.abyss.tools.core.designsystem.theme.stompbox.stompboxHardShadow
 import com.abyss.tools.core.designsystem.theme.stompbox.stompboxPressIntoShadow
 import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDimens
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyNightColors
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyPillShape
 import com.abyss.tools.core.designsystem.theme.tufttally.tuftDropEdge
 import com.abyss.tools.core.designsystem.theme.tufttally.tuftPressIntoEdge
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
@@ -679,7 +681,10 @@ private fun StompboxBottomBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = StompboxDimens.Margin, vertical = 8.dp),
+            .padding(
+                horizontal = StompboxDimens.Margin,
+                vertical = StompboxDimens.BarOuterPaddingV,
+            ),
         horizontalArrangement = Arrangement.spacedBy(StompboxDimens.BarItemGap),
     ) {
         items.forEachIndexed { index, item ->
@@ -713,7 +718,7 @@ private fun StompboxBottomBar(
                         badge = {
                             Box(
                                 Modifier
-                                    .size(4.dp)
+                                    .size(StompboxDimens.BadgeDot)
                                     .clip(CircleShape)
                                     .background(StompboxColors.Ink),
                             )
@@ -724,7 +729,7 @@ private fun StompboxBottomBar(
                 } else {
                     BarGlyph(item, selected)
                 }
-                Spacer(Modifier.size(4.dp))
+                Spacer(Modifier.size(StompboxDimens.BarGlyphGap))
                 Text(
                     text = item.label,
                     style = MaterialTheme.typography.labelMedium,
@@ -742,11 +747,11 @@ private fun BarGlyph(item: AbyssNavItem, selected: Boolean) {
         imageVector = item.icon,
         contentDescription = item.label,
         tint = if (selected) StompboxColors.Yellow else StompboxColors.Ink,
-        modifier = Modifier.size(20.dp),
+        modifier = Modifier.size(StompboxDimens.BarGlyphSize),
     )
 }
 
-@Preview(name = "ARC-015 · Stompbox 底栏", showBackground = true, backgroundColor = 0xFFF4F0E4L)
+@Preview(name = "ARC-015 · Stompbox 底栏", showBackground = true, backgroundColor = StompboxPreviewConsts.CANVAS_BG)
 @Composable
 private fun StompboxBottomBarPreview() {
     AbyssTheme(stompbox = true, darkTheme = false) {
@@ -918,14 +923,14 @@ private fun TuftTallyBottomBar(
                 .background(barFill)
                 .border(TuftTallyDimens.Outline, edge, barShape)
                 .padding(TuftTallyDimens.TabInnerPadding),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(TuftTallyDimens.TabItemGap),
         ) {
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
                 val interaction = remember { MutableInteractionSource() }
                 if (selected) {
                     // 选中项：展开为描边火焰橙药丸（图标 + 白标签）。
-                    val pillShape = RoundedCornerShape(50)
+                    val pillShape = TuftTallyPillShape
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -946,14 +951,14 @@ private fun TuftTallyBottomBar(
                         Icon(
                             imageVector = item.icon,
                             contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
+                            tint = TuftTallyColors.OnFlame,
+                            modifier = Modifier.size(TuftTallyDimens.PillGlyphSize),
                         )
-                        Spacer(Modifier.size(4.dp))
+                        Spacer(Modifier.size(TuftTallyDimens.BarGlyphGap))
                         Text(
                             text = item.label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
+                            color = TuftTallyColors.OnFlame,
                         )
                     }
                 } else {
@@ -978,7 +983,7 @@ private fun TuftTallyBottomBar(
                                 badge = {
                                     Box(
                                         Modifier
-                                            .size(4.dp)
+                                            .size(TuftTallyDimens.BadgeDot)
                                             .clip(CircleShape)
                                             .background(flame),
                                     )
@@ -1003,6 +1008,6 @@ private fun TuftBarGlyph(item: AbyssNavItem, tint: Color) {
         imageVector = item.icon,
         contentDescription = item.label,
         tint = tint,
-        modifier = Modifier.size(20.dp),
+        modifier = Modifier.size(TuftTallyDimens.BarGlyphSize),
     )
 }
