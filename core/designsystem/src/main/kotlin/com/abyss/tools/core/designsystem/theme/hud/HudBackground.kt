@@ -43,15 +43,21 @@ import androidx.compose.ui.unit.dp
  *    invalidation**（无 infiniteTransition 组合 —— AC-4）；
  *  - [HudMotion.FULL] 档仅一条 2000ms 线性扫掠带（≤1 invalidation/帧）。
  *
- * 装配点：AbyssRoot 根 Box 底色位（与 `nightCityBackdrop()` 同位，§2.5
+ * 装配点：AbyssRoot 根 Box 底色位（与原赛博档背景修饰符同位，§2.5
  * 「应用内页顶装饰条 + 全屏栅格」）—— 由 abyss 主题档之外的独立分支
- * 消费，既有 mono / cyberpunk / 默认底色分支逐字不变。
+ * 消费，既有 mono / 默认底色分支逐字不变。
  */
 @Composable
 fun Modifier.hudBackdrop(): Modifier {
     val hud = LocalHudTheme.current ?: return this
     val profile = hud.resolvedMotionProfile()
     val tokens = hud.tokens
+    // 合并批次：结构线色 = 强调色线族（HUD 作用域内 colorScheme.primary，
+    // 随义眼红 / 霓虹青 / 荧光黄整档换装 + 420ms 过渡）；骨架色
+    //（近黑底 / 正文）继续消费冻结令牌。
+    val line = MaterialTheme.colorScheme.primary
+    val gridLine = line.copy(alpha = HudChrome.GridLineAlpha)
+    val scanLine = line.copy(alpha = HudChrome.ScanLineAlpha)
     // FULL 扫掠带：2000ms 线性，单条 2dp 亮带（REDUCED/STATIC/HIGH_CONTRAST
     // 不组合 infiniteTransition —— 结构性零重绘，AC-4）。
     val sweep: Float = if (profile.scanline == HudScanline.SWEEP) {
@@ -72,35 +78,35 @@ fun Modifier.hudBackdrop(): Modifier {
     return drawBehind {
         // 1. 全屏底色（hud.bg —— 近黑基底）
         drawRect(tokens.Bg)
-        // 2. 红色栅格（hud.gridLine；HIGH_CONTRAST 档结构性不画）
+        // 2. 结构线栅格（强调色线族 @6%；HIGH_CONTRAST 档结构性不画）
         if (profile.grid) {
             val step = HudBackdropChrome.GridStep.toPx()
             var x = 0f
             while (x < size.width) {
-                drawLine(tokens.GridLine, Offset(x, 0f), Offset(x, size.height), 1f)
+                drawLine(gridLine, Offset(x, 0f), Offset(x, size.height), 1f)
                 x += step
             }
             var y = 0f
             while (y < size.height) {
-                drawLine(tokens.GridLine, Offset(0f, y), Offset(size.width, y), 1f)
+                drawLine(gridLine, Offset(0f, y), Offset(size.width, y), 1f)
                 y += step
             }
         }
-        // 3. 静态扫描线（hud.scanLine，每 4dp 一条 —— CRT 纹理；
+        // 3. 静态扫描线（强调色线族 @4%，每 4dp 一条 —— CRT 纹理；
         //    STATIC / HIGH_CONTRAST 档结构性不画）
         if (profile.scanline != HudScanline.OFF) {
             val step = HudBackdropChrome.ScanStep.toPx()
             var y = 0f
             while (y < size.height) {
-                drawLine(tokens.ScanLine, Offset(0f, y), Offset(size.width, y), 1f)
+                drawLine(scanLine, Offset(0f, y), Offset(size.width, y), 1f)
                 y += step
             }
         }
-        // 4. FULL 扫掠亮带（2dp @ hud.red 24% —— 单条扫掠，非整屏呼吸）
+        // 4. FULL 扫掠亮带（2dp @ 线族色 24% —— 单条扫掠，非整屏呼吸）
         if (profile.scanline == HudScanline.SWEEP) {
             val bandY = sweep * size.height
             drawLine(
-                tokens.Red.copy(alpha = HudBackdropChrome.SweepBandAlpha),
+                line.copy(alpha = HudBackdropChrome.SweepBandAlpha),
                 Offset(0f, bandY),
                 Offset(size.width, bandY),
                 HudBackdropChrome.SweepBandWidth.toPx(),
@@ -108,7 +114,7 @@ fun Modifier.hudBackdrop(): Modifier {
         }
         // 5. M5 样貌升级：全屏辉光 + 3dp 粗横带 + 侧竖轨 + 四角角标
         //    （静态几何，单笔 drawBehind 内完成 —— 每屏只画一次，§8）
-        drawHudGlobalChrome(tokens, profile)
+        drawHudGlobalChrome(line, profile)
     }
 }
 
@@ -148,6 +154,8 @@ fun HudOverlay(modifier: Modifier = Modifier) {
     val tokens = hud.tokens
     val profile = hud.resolvedMotionProfile()
     val density = hud.decoration.density
+    // 合并批次：结构线色组合期捕获（drawBehind 内不可调用组合性取色）。
+    val line = MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -193,14 +201,14 @@ fun HudOverlay(modifier: Modifier = Modifier) {
                 }
             }
             Spacer(Modifier.height(4.dp))
-            // 条底 3dp 粗横带（M5：1dp 暗红结构线升级为 hud.red @55% 粗横带）
+            // 条底 3dp 粗横带（M5：结构线色 @55%，随强调色换装）
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(HudChrome.BandHeight)
                     // drawBehind 单笔绘制（装饰色不进无障碍树）
                     .drawBehind {
-                        drawRect(tokens.Red.copy(alpha = HudChrome.BandAlpha))
+                        drawRect(line.copy(alpha = HudChrome.BandAlpha))
                     },
             )
         }

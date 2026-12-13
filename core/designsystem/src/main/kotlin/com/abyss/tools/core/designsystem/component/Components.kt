@@ -44,10 +44,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
-import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
-import com.abyss.tools.core.designsystem.theme.NightCityDecor
 import com.abyss.tools.core.designsystem.theme.hud.HudChrome
 import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.HudTokens
@@ -69,13 +67,14 @@ import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
  */
 
 /**
- * N-UI-008 M5：HUD 旁路分支是否接管本组件。mono / cyber 两档为整档替换，
- * 早退优先；深渊 HUD 仅在默认 M3 玻璃档上生效（§3.1 渲染共存裁决）。
+ * N-UI-008 M5 → 合并批次：HUD 旁路分支是否接管本组件。mono 档为整档
+ * 替换，早退优先；合并批次后「赛博朋克2077」即本主题（HUD 主线），
+ * 原 cyber 早退分支随夜之城整档替换路线退役删除（§3.1 渲染共存裁决
+ * 延续：mono 优先，HUD 接管其余档位）。
  */
 private val hudBranchActive: Boolean
     @Composable get() = LocalHudTheme.current != null &&
-        !LocalMonoTheme.current &&
-        !LocalCyberpunkTheme.current
+        !LocalMonoTheme.current
 
 @Composable
 fun SectionHeader(
@@ -83,11 +82,11 @@ fun SectionHeader(
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档章节头换装 HUD 模块语汇 ——
-    // 「//」微码前缀（纯装饰 clearAndSetSemantics，不进无障碍树）+ 底部 2dp
-    // primary 粗分隔线（用户指令「整体更模块化 + 大量粗线条」的章节级落点）；
-    // 其余两态（默认 / Mono）逐字保留原 Row 树（关闭态零差异）。
-    if (LocalCyberpunkTheme.current) {
+    // N-UI-008 M5（全局覆盖）→ 合并批次：深渊 HUD 章节头「//」微码前缀 +
+    // 3dp 粗横带（§5.1 锚点 2）；结构线色 = colorScheme.primary（HUD 作用
+    // 域内随强调色整档换装，随机翻转时与全树同步 420ms 过渡）；mono 档
+    // 早退不接管，其余档位逐字原样。
+    if (hudBranchActive) {
         Column(modifier = modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
@@ -105,45 +104,6 @@ fun SectionHeader(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                trailing?.invoke()
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(NightCityDecor.HeaderDividerStroke)
-                    .background(
-                        MaterialTheme.colorScheme.primary.copy(
-                            alpha = NightCityDecor.HeaderDividerAlpha,
-                        ),
-                    ),
-            )
-        }
-        return
-    }
-    // N-UI-008 M5（全局覆盖）：深渊 HUD 章节头换装「//」微码前缀 + 3dp
-    // 粗横带（§5.1 锚点 2）；mono / cyber 未接管时才生效，其余档位逐字原样。
-    if (hudBranchActive) {
-        Column(modifier = modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = AbyssSpacing.S),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "//",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = HudTokens.Red,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
-                Spacer(Modifier.size(AbyssSpacing.S))
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
                     color = HudTokens.Text,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
@@ -154,7 +114,7 @@ fun SectionHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(HudChrome.BandHeight)
-                    .background(HudTokens.Red.copy(alpha = HudChrome.BandAlpha)),
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = HudChrome.BandAlpha)),
             )
         }
         return
@@ -179,45 +139,30 @@ fun SectionHeader(
 }
 
 /**
- * FEAT-046 M3（v0.12.35 · 全页适配）· 页头粗分隔线修饰符。
+ * 页头粗分隔线修饰符。
  *
- * 二级 / 三级界面页头（返回键 + 标题行）统一挂载的「模块收口」：赛博档在
- * 页头底缘叠 2dp primary 粗分隔线（[NightCityDecor.HeaderDividerStroke]，
- * 装饰层不承载信息）；非赛博档原样返回（关闭态零差异）。与各 feature 模块
- * 的页头自持件（GuardHeader / AppManagerHeader 等 25 处 internal 同构拷贝）
- * 组成「页头 = 悬浮模块顶盖」的参考图布局语汇 —— 命名不含 NightCity /
- * NCITY 字样（SkinGuard：本件被 feature 页消费，属通用组件命名面）。
+ * 二级 / 三级界面页头（返回键 + 标题行）统一挂载的「模块收口」：HUD 档在
+ * 页头底缘叠 3dp 粗横带（[HudChrome.BandHeight]，结构线 =
+ * `colorScheme.primary` 随强调色换装；装饰层不承载信息）；非 HUD 档原样
+ * 返回（关闭态零差异）。与各 feature 模块的页头自持件（GuardHeader /
+ * AppManagerHeader 等 25 处 internal 同构拷贝）组成「页头 = 悬浮模块顶盖」
+ * 布局语汇。
  */
 @Composable
 fun Modifier.hudHeaderDivider(): Modifier {
-    val cyber = LocalCyberpunkTheme.current
-    val hud = hudBranchActive
-    if (!cyber && !hud) return this
+    if (!hudBranchActive) return this
     // 颜色读取必须在 drawWithContent 的 DrawScope 之外（组合期读取主题）。
-    val cyberDivider = MaterialTheme.colorScheme.primary.copy(
-        alpha = NightCityDecor.HeaderDividerAlpha,
-    )
+    val band = MaterialTheme.colorScheme.primary.copy(alpha = HudChrome.BandAlpha)
     return drawWithContent {
         drawContent()
-        // N-UI-008 M5：深渊 HUD 页头底缘 3dp 粗横带（hud.red @55%）；
-        // 赛博档保持既有 2dp primary 分隔线逐字不变。
-        if (hud) {
-            val stroke = HudChrome.BandHeight.toPx()
-            drawLine(
-                HudTokens.Red.copy(alpha = HudChrome.BandAlpha),
-                start = Offset(0f, size.height - stroke / 2f),
-                end = Offset(size.width, size.height - stroke / 2f),
-                strokeWidth = stroke,
-            )
-        } else {
-            val stroke = NightCityDecor.HeaderDividerStroke.toPx()
-            drawLine(
-                cyberDivider,
-                start = Offset(0f, size.height - stroke / 2f),
-                end = Offset(size.width, size.height - stroke / 2f),
-                strokeWidth = stroke,
-            )
-        }
+        // 页头底缘 3dp 粗横带（结构线 = colorScheme.primary @55%）
+        val stroke = HudChrome.BandHeight.toPx()
+        drawLine(
+            band,
+            start = Offset(0f, size.height - stroke / 2f),
+            end = Offset(size.width, size.height - stroke / 2f),
+            strokeWidth = stroke,
+        )
     }
 }
 
@@ -305,15 +250,6 @@ private fun warnStatic(): StaticTonePair = if (hudBranchActive) {
         container = HudTokens.Amber.copy(alpha = 0.16f),
         content = HudTokens.Amber,
     )
-} else if (LocalCyberpunkTheme.current) {
-    // ARC-014 M3（D-13）：赛博档 WARN → tertiary 系 role 消费 —— 强调色子档
-    // 跟随（红态 / 青态 = 周期警示黄 #FFD400 on #302B1B，9.86:1 AA；黄态 =
-    // 品红 #FF2E9C on #30172E，4.75:1 AA）。四通道表意中色彩仅其一，
-    // 图标 / 形状 / 文案通道零改动（去色可辨不退化）。
-    StaticTonePair(
-        container = MaterialTheme.colorScheme.tertiaryContainer,
-        content = MaterialTheme.colorScheme.onTertiaryContainer,
-    )
 } else if (isSystemInDarkTheme()) {
     StaticTonePair(container = Color(0xFF4A2B00), content = Color(0xFFFFDDB0))
 } else {
@@ -327,14 +263,6 @@ private fun maxStatic(): StaticTonePair = if (hudBranchActive) {
     StaticTonePair(
         container = HudTokens.Cyan.copy(alpha = 0.16f),
         content = HudTokens.Cyan,
-    )
-} else if (LocalCyberpunkTheme.current) {
-    // ARC-014 M3（D-13）：赛博档 MAX → secondary 系 role 消费 —— 强调色
-    // 子档跟随（红态 = 冷青 #00E5FF on #122D3A，9.34:1 AA；青态 = 品红
-    // 4.75:1；黄态 = 冷青 10.09:1 AAA），「高档位」语义与系统状态色同源。
-    StaticTonePair(
-        container = MaterialTheme.colorScheme.secondaryContainer,
-        content = MaterialTheme.colorScheme.onSecondaryContainer,
     )
 } else if (isSystemInDarkTheme()) {
     StaticTonePair(container = Color(0xFF5A3A00), content = Color(0xFFFFCF8A))
@@ -477,10 +405,9 @@ fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
 /** 键值信息行（插件详情 / 设置页通用）。 */
 @Composable
 fun InfoRow(label: String, value: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
-    // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档行首加 2dp outline 竖条
-    // （参考图「每行左侧彩色竖条」语汇，装饰层禁承载信息）；其余两态原样。
-    // N-UI-008 M5：深渊 HUD 行首同宽 2dp 红竖条（§5.1 锚点 2）。
-    val cyber = LocalCyberpunkTheme.current
+    // N-UI-008 M5：深渊 HUD 行首 2dp 结构竖条（§5.1 锚点 2）→ 合并批次：
+    // 竖条色改随强调色线族（colorScheme.primary），与页头 / 章节头同源；
+    // 装饰层禁承载信息；非 HUD 档原样。
     val hud = hudBranchActive
     Row(
         modifier = modifier
@@ -488,14 +415,12 @@ fun InfoRow(label: String, value: String, modifier: Modifier = Modifier, trailin
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (cyber || hud) {
+        if (hud) {
             Box(
                 modifier = Modifier
                     .width(HudChrome.SideRailWidth)
-                    .height(NightCityDecor.InfoRowTickHeight)
-                    .background(
-                        if (hud) HudTokens.Red else MaterialTheme.colorScheme.outline.copy(alpha = 0.9f),
-                    ),
+                    .height(HudChrome.InfoRowTickHeight)
+                    .background(MaterialTheme.colorScheme.primary),
             )
             Spacer(Modifier.size(AbyssSpacing.S))
         }
@@ -529,12 +454,9 @@ fun ListRowCard(
     // pressScale —— 按下整卡「按进液体」缩放，spring 回弹。
     // UI-001：summary 摘要行删除；可点击卡片挂 contentDescription = title，
     // 摘要语义由 badge 内 StatusChip 圆点的 contentDescription 承接。
-    // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档行卡换装 HUD 模块语汇 ——
-    // 近黑实底（红黑渐变底不再透进行卡本体）；M4（v0.12.37 · 无框色块
-    // 批次）：1dp 描边退役，行卡改 **surfaceContainerHighest 实色块底座**
-    //（用户指令「取消所有边框，原边框内用符合整体风格的色块填充」，切角由
-    // 赛博档 shapes.large 自动获得）；其余两态逐字原样。
-    val cyber = LocalCyberpunkTheme.current
+    // N-UI-008 M5 → 合并批次：HUD 行卡切角色块底座 + hudPanelChrome
+    //（描边 / 角标在 clip 之外绘制，切角处角标仍可见；结构线随强调色
+    // colorScheme.primary 换装）；非 HUD 档逐字原样（关闭态零差异）。
     val hud = hudBranchActive
     val interaction = remember { MutableInteractionSource() }
     val rowShape = if (hud) HudShapes.cutMediumShape() else MaterialTheme.shapes.large
@@ -543,11 +465,10 @@ fun ListRowCard(
         .pressScale(interaction)
         .then(
             if (hud) {
-                // N-UI-008 M5：行卡换装切角色块底座 + hudPanelChrome
-                //（描边/角标在 clip 之外绘制，切角处角标仍可见）
                 Modifier.hudPanelChrome(
                     shape = rowShape,
                     thick = LocalHudTheme.current?.resolvedMotionProfile()?.strokeThick == true,
+                    line = MaterialTheme.colorScheme.primary,
                 )
             } else {
                 Modifier
@@ -557,7 +478,6 @@ fun ListRowCard(
         .background(
             when {
                 hud -> HudTokens.Surface
-                cyber -> MaterialTheme.colorScheme.surfaceContainerHighest
                 else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
             },
         )
@@ -581,7 +501,7 @@ fun ListRowCard(
     ) {
         Surface(
             color = if (hud) {
-                HudTokens.Red.copy(alpha = 0.14f)
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
             } else {
                 MaterialTheme.colorScheme.primaryContainer
             },

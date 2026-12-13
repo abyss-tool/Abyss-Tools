@@ -66,6 +66,7 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.TierBadge
 import com.abyss.tools.core.designsystem.component.TierExplanationDialog
 import com.abyss.tools.core.designsystem.component.capabilityLabels
+import com.abyss.tools.core.designsystem.theme.hud.HudChrome
 import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
@@ -815,10 +816,13 @@ private fun PermissionCard(
     rows: List<Pair<String, String>>,
     tone: ChipTone = ChipTone.NEUTRAL,
 ) {
-    // N-UI-008 M2：HUD 态切角卡（cutMedium + 深红卡底 + 1dp 红描边，
-    // §4「新手引导统一 HudBackground + 切角卡」—— 页面底色由 AbyssRoot
-    // 根底色位全局提供；关闭态走原路径逐字节一致）。
+    // N-UI-008 M2 → 合并批次：HUD 态切角卡（cutMedium + 深红卡底 + 1dp
+    // 线族描边，结构线色随强调色换装 —— §4「新手引导统一 HudBackground +
+    // 切角卡」；页面底色由 AbyssRoot 根底色位全局提供；关闭态走原路径逐字
+    // 节一致）。
     val hud = LocalHudTheme.current
+    // 合并批次：结构线色组合期捕获（仅 HUD 分支消费，随强调色换装）。
+    val hudLine = MaterialTheme.colorScheme.primary
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -827,7 +831,11 @@ private fun PermissionCard(
                     m
                         .clip(HudShapes.cutMediumShape())
                         .background(HudTokens.Surface)
-                        .border(1.dp, HudTokens.Stroke, HudShapes.cutMediumShape())
+                        .border(
+                            1.dp,
+                            hudLine.copy(alpha = HudChrome.StrokeAlpha),
+                            HudShapes.cutMediumShape(),
+                        )
                 } else {
                     m
                         .clip(MaterialTheme.shapes.large)
@@ -840,7 +848,7 @@ private fun PermissionCard(
             text = title,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = if (hud != null) HudTokens.Red else tone.content,
+            color = if (hud != null) hudLine else tone.content,
         )
         Spacer(Modifier.size(6.dp))
         rows.forEach { (k, v) ->

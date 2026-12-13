@@ -2,8 +2,6 @@ package com.abyss.tools.core.designsystem.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
@@ -15,22 +13,15 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.Font
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.abyss.tools.core.designsystem.R
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.LocalAbyssGlassPalette
@@ -223,75 +214,6 @@ private val AbyssShapes = Shapes(
 )
 
 /**
- * ARC-014 M2 · 赛博档拉丁字体：Rajdhani 静态三字重拉丁子集（SIL OFL 1.1，
- * res/font，~60KB/字重；子集覆盖 Basic Latin / Latin-1 / Latin Ext-A /
- * 常用标点与箭头，授权与来源见 docs/THIRD_PARTY_NOTICES.md）。
- *
- * 只换拉丁与数字的字形（赛博朋克 2077 界面字体），中文与 emoji 走系统
- * 回退（Noto Sans SC）—— 字体回退由平台字体协商自动完成，业务页零
- * 改动。字重映射：400=Regular / 500~600=SemiBold（最近可用档收敛）/
- * 700=Bold。
- */
-val Rajdhani = FontFamily(
-    Font(R.font.rajdhani_regular, FontWeight.Normal),
-    Font(R.font.rajdhani_semibold, FontWeight.SemiBold),
-    Font(R.font.rajdhani_bold, FontWeight.Bold),
-)
-
-/**
- * ARC-014 M2 · 赛博档切角形状阶梯（义眼 HUD 45° 切角族）：整档替换
- * [MaterialTheme.shapes] —— 卡片 / 按钮 / 芯片 / 对话框自动获得 HUD
- * 几何，业务页零改动；「真圆」语义组件（`shapes.full` 开关滑轨等）
- * 不受影响（full 是 Shapes 只读属性，恒为 CircleShape）。切角尺寸
- * 刻意小于既有圆角阶梯（M1 值的 1/2 档），信息密集组件不放大，
- * 触控目标与布局尺寸零变化（切角只裁四角几何）。
- */
-private val CyberpunkShapes = Shapes(
-    extraSmall = CutCornerShape(2.dp),
-    small = CutCornerShape(4.dp),
-    medium = CutCornerShape(6.dp),
-    large = CutCornerShape(8.dp),
-    largeIncreased = CutCornerShape(10.dp),
-    extraLarge = CutCornerShape(12.dp),
-    extraLargeIncreased = CutCornerShape(14.dp),
-    extraExtraLarge = CutCornerShape(20.dp),
-)
-
-/**
- * ARC-014 M2 · 赛博档排版映射：整张 [AbyssTypography] 换装 [Rajdhani] ——
- * 拉丁与数字自动 HUD 化，中文回落系统字体不变；label 族字距 +0.4sp
- * 制造 HUD 标签的疏排感。业务页照常消费 `MaterialTheme.typography`，
- * 零改动（theme 层换装，非逐页适配）。
- */
-private val AbyssCyberpunkTypography = AbyssTypography.withCyberTypeface(Rajdhani)
-
-/**
- * label 族字距平移（+0.4sp HUD 疏排，D-10）：经 `.value` 取值相加后用
- * `.sp` 工厂重建 —— 基准 letterSpacing 全部为 sp 单位（[AbyssTypography]
- * 15 槽位逐一手写），不依赖 `TextUnit.plus` 扩展操作符（避免隐式 import
- * 契约，跨 Compose 版本零漂移）。
- */
-private fun TextUnit.plusSp(delta: Float): TextUnit = (value + delta).sp
-
-private fun Typography.withCyberTypeface(ff: FontFamily): Typography = copy(
-    displayLarge = displayLarge.copy(fontFamily = ff),
-    displayMedium = displayMedium.copy(fontFamily = ff),
-    displaySmall = displaySmall.copy(fontFamily = ff),
-    headlineLarge = headlineLarge.copy(fontFamily = ff),
-    headlineMedium = headlineMedium.copy(fontFamily = ff),
-    headlineSmall = headlineSmall.copy(fontFamily = ff),
-    titleLarge = titleLarge.copy(fontFamily = ff),
-    titleMedium = titleMedium.copy(fontFamily = ff),
-    titleSmall = titleSmall.copy(fontFamily = ff),
-    bodyLarge = bodyLarge.copy(fontFamily = ff),
-    bodyMedium = bodyMedium.copy(fontFamily = ff),
-    bodySmall = bodySmall.copy(fontFamily = ff),
-    labelLarge = labelLarge.copy(fontFamily = ff, letterSpacing = labelLarge.letterSpacing.plusSp(0.4f)),
-    labelMedium = labelMedium.copy(fontFamily = ff, letterSpacing = labelMedium.letterSpacing.plusSp(0.4f)),
-    labelSmall = labelSmall.copy(fontFamily = ff, letterSpacing = labelSmall.letterSpacing.plusSp(0.4f)),
-)
-
-/**
  * ARC-012 D-8：单色（Mono）主题档开关的 CompositionLocal —— 由
  * [AbyssTheme] 注入，组件层（玻璃底栏 / ChipTone / 骨架屏）据此切换
  * 中性映射，业务页零感知。动态（compositionOf）而非 static：设置页
@@ -300,23 +222,15 @@ private fun Typography.withCyberTypeface(ff: FontFamily): Typography = copy(
 val LocalMonoTheme = compositionLocalOf { false }
 
 /**
- * ARC-014 D-3：赛博朋克主题档开关的 CompositionLocal —— 与 [LocalMonoTheme]
- * 同构，由 [AbyssTheme] 注入，组件层（玻璃底栏实底分支等框架级组件）据此
- * 切换，业务页零感知。动态（compositionOf）：设置页切换开关时整棵树
- * 即时重组，不残留旧档色彩。互斥裁决（ThemeFlags，写入侧单点）保证
- * mono / cyberpunk 至多一档开启；本档与业务组件消费仅凭此 Local 驱动，
- * 色彩仍一律走 colorScheme 语义 role（ARC-006 FR-002 纪律不变）。
- */
-val LocalCyberpunkTheme = compositionLocalOf { false }
-
-/**
- * FEAT-046 合并批次（v0.12.33）：赛博档内皮肤档删除 —— 霓虹夜城与
- * 夜之城 HUD 合并为唯一皮肤（夜之城 HUD 结构语言），强调色子档
- * （义眼红 / 霓虹青 / 荧光黄）从「仅霓虹夜城生效」升格为「整档生效」：
- * 结构骨架（近黑底 / 面板阶梯 / 暖白正文）冻结共享，线族随强调色换装
- * （[nightCityColorScheme] 分发）。[CyberpunkGlitchHost] 据此在强调色
- * 翻转时播放换态 glitch 转场。仅赛博档内生效（档外无消费面）；色彩
- * 消费仍一律走 colorScheme 语义 role —— 换装只换 role 映射，组件层零分支。
+ * 合并批次（赛博朋克2077 = 深渊HUD主线）· 赛博强调色 CompositionLocal
+ * —— 由 [AbyssTheme] 注入（仅 `cyberpunk = true` 时下发力效值，档外恒
+ * EYE_RED 缺省），[com.abyss.tools.core.designsystem.theme.hud.HudTheme]
+ * wrapper 在 HUD 作用域内消费（[com.abyss.tools.core.designsystem.theme.hud.hudColorScheme]
+ * 线族分发 + 420ms 换装过渡）。随机翻转由
+ * [CyberpunkAccentRandomizer]（随机界面随机触发）写入既有
+ * `theme_cyberpunk_accent` 持久化键后经本 Local 单通道下发 —— 无第二
+ * 数据链。动态（compositionOf）：换装即整树重组 + 结构线 chrome 同步
+ * 过渡。
  */
 val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
 
@@ -330,24 +244,23 @@ val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
  *   开启时 `dynamicColor` 强制失效（零色相优先于壁纸种子色），M3 色板换
  *   [AbyssMonoColors]（全中性 role），玻璃注入 Mono 色板（无 blur / lens，
  *   §4.5）；关闭即回到现有 M3E 玻璃主题 —— 回滚路径即开关本身。
- * @param cyberpunk ARC-014 D-3：赛博朋克主题档（默认关闭，设置页「外观」
- *   分区可切，与 mono 互斥 —— 写入侧经 ThemeFlags「后开者胜」单点裁决，
- *   读取侧由下方 when{} 分支顺序 mono 优先构成防御性兜底）。开启时
- *   `dynamicColor` 强制失效（主题语义优先于壁纸种子色），M3 色板换
- *   [cyberpunkColorSchemeOf]（义眼红 / 霓虹青 / 荧光黄三子档，容器近黑
- *   实底），玻璃注入 Cyber 色板；不强制灰度（裁决三：外观背景用户偏好
- *   原样生效，与 Mono 档 ADR-013-C 对照）；关闭即回到现有主题 ——
- *   回滚路径即开关本身。
- * @param cyberpunkAccent ARC-014 M3 D-13：赛博强调色子档（默认
- *   [CyberpunkAccent.EYE_RED] 义眼红 —— 演示视频红态口径）。仅
- *   `cyberpunk = true` 时生效；未知 / 损坏持久化值经
- *   [CyberpunkAccent.parse] fail-closed 回落义眼红档。
+ * @param cyberpunk 合并批次（赛博朋克2077 = 深渊HUD主线）：赛博朋克主题档
+ *   开关（默认关闭，设置页「外观」分区唯一主题卡，与 mono 互斥 —— 写入侧
+ *   经 ThemeFlags「后开者胜」单点裁决）。开启时 `dynamicColor` 强制失效
+ *   （主题语义优先于壁纸种子色），强调色经 [LocalCyberpunkAccent] 下发，
+ *   由装配点内侧的 HudTheme wrapper 在 HUD 作用域内派生红黑战术色板
+ *   （线族随强调色换装 + 420ms 过渡）—— 本层色板保持默认明暗档
+ *   （关闭态零漂移不变）；关闭即回到现有主题 —— 回滚路径即开关本身。
+ * @param cyberpunkAccent 赛博强调色（默认 [CyberpunkAccent.EYE_RED] 义眼
+ *   红）。仅 `cyberpunk = true` 时生效；未知 / 损坏持久化值经
+ *   [CyberpunkAccent.parse] fail-closed 回落义眼红档。随机换装由
+ *   [CyberpunkAccentRandomizer]（随机界面随机触发）写入既有持久化键，
+ *   与设置页展示态同源。
  *
- * FEAT-046 合并批次（v0.12.33）：皮肤档参数整体删除 —— 霓虹夜城与
- * 夜之城 HUD 合并为唯一夜之城 HUD 皮肤，强调色子档升格为整档生效
- * （义眼红 / 霓虹青 / 荧光黄三选换线族，骨架冻结共享）。存量的
- * `theme_cyberpunk_skin` 持久化键不再被读取（迁移语义：不猜旧值，
- * 回落即当前强调色），不发热补丁（资源随 APK 全量发布）。
+ * 合并批次：「赛博朋克2077」与「深渊 HUD」两主题卡合并为
+ *   唯一「赛博朋克2077」卡（深渊 HUD 渲染主线）—— 存量
+ *   `theme_hud_enabled` 持久化键不再被读取（迁移语义：不猜旧值，回落
+ *   即 `theme_cyberpunk` 开关），不发热补丁（资源随 APK 全量发布）。
  *
  * U1（M3 Expressive 改版 §4.4/§4.5）：动效从自写 tween/spring 收敛到
  * `MaterialTheme.motionScheme`（material3 1.5.0 稳定 API）—— 业务组件经
@@ -371,33 +284,25 @@ fun AbyssTheme(
     // 逐字一致。mono 分支顺序在 cyberpunk 之前：互斥裁决已在写入侧保证至多
     // 一档开启，此顺序仅为持久化层被外部写入坏值时的确定性兜底。
     val effectiveDynamic = dynamicColor && !mono && !cyberpunk
+    // 合并批次：cyberpunk 档不再在本层换色板 —— 渲染主线在装配点内侧的
+    // HudTheme wrapper（HUD 作用域内派生 hudColorScheme(accent) 线族色板，
+    // 详见 hud/HudTheme.kt）；本层仅保留「主题语义优先于壁纸种子色」的
+    // 动态取色短路（effectiveDynamic 裁决，第 22 步门禁 C3 锚点同源）。
     val targetScheme = when {
         mono -> AbyssMonoColors
-        // FEAT-046 合并批次：赛博档整档走夜之城 HUD 色板，强调色三选
-        // 换线族（义眼红 / 霓虹青 / 荧光黄 —— 骨架冻结共享），分发仅嵌套在
-        // cyberpunk 分支内（关闭态零漂移不变）。
-        cyberpunk -> nightCityColorScheme(cyberpunkAccent)
         effectiveDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
         else -> if (isDark) AbyssDarkColors else AbyssLightColors
     }
-    // FEAT-046 M4（v0.12.37 · 强调色单控点击换装）：用户指令「由点击触发
-    // 切换，并增加过渡动画」—— 赛博档下 [LocalCyberpunkAccent] 翻转（设置
-    // 页单控点击轮换三线族）时，[animateNightCityScheme] 对夜之城色板的线
-    // 族 role 逐一做 [NightCityDecor.AccentSwapDurationMs] 平滑渐变（整树色
-    // 块 / 线族 / 文字强调同步过渡，与 glitch 换档转场叠加构成「点击 → 闪
-    // 切 → 平滑落色」）；减弱动效命中即降级直切（与 CyberpunkGlitchHost
-    // 同源 fail-open 纪律）；其余档位（默认 / Mono / 动态）零改动直用目标
-    // 色板，关闭态零漂移不变（第 19 步门禁 S4 锚点同源）。
-    val colorScheme = if (cyberpunk) animateNightCityScheme(targetScheme) else targetScheme
-    // 玻璃色板：Mono 档注入中性实底色板（§4.5：无 blur / 无 lens）；
-    // 赛博档注入近黑实底 + 霓虹 rim 色板（ARC-014 §7：底栏另有实底绘制，
-    // 本色板保底注入）；动态取色档用派生色板；其余固定明暗档色板
+    val colorScheme = targetScheme
+    // 玻璃色板：Mono 档注入中性实底色板（§4.5：无 blur / 无 lens）；赛博
+    // 档（HUD 主线）不注入特化色板 —— 玻璃开关与外观参数保持用户原值，
+    // HUD 作用域内由 HudGlassSpec 外观变体接管观感（AC-11 隔离裁决）；
+    // 动态取色档用派生色板；其余固定明暗档色板。
     val glassPalette = when {
         mono -> AbyssGlassPalette.Mono
-        cyberpunk -> AbyssGlassPalette.Cyberpunk
         effectiveDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
         else -> if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
     }
@@ -409,10 +314,8 @@ fun AbyssTheme(
     }
     CompositionLocalProvider(
         LocalMonoTheme provides mono,
-        LocalCyberpunkTheme provides cyberpunk,
-        // ARC-014 M3 D-13：子档注入（档外恒 EYE_RED 缺省，无消费面）；
-        // 动态注入 → 切换子档即整树换色 + glitch 宿主可感知翻转。
-        // FEAT-046 合并批次：合并后子档即整档强调色（皮肤档已删）。
+        // 合并批次：强调色总线（随机翻转 / 展示态更新经同一 Local 下发，
+        // HudTheme wrapper 消费线族分发；档外恒 EYE_RED 缺省）。
         LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
         LocalAbyssGlassPalette provides glassPalette,
         // N-UI-002 FR-002：语义间距 / 尺寸 token 注入（static —— 纯常量，
@@ -430,70 +333,15 @@ fun AbyssTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             motionScheme = motionScheme,
-            // ARC-014 M2：赛博档整档注入切角形状阶梯 + Rajdhani 排版 ——
-            // 开关切换即整树换装（动态 CompositionLocal 驱动重组），关闭
-            // 瞬间回到 M3 圆角 + 默认字体，零残留（回滚路径即开关本身）。
-            typography = if (cyberpunk) AbyssCyberpunkTypography else AbyssTypography,
-            shapes = if (cyberpunk) CyberpunkShapes else AbyssShapes,
+            // 合并批次：排版与形状阶梯恒 M3 基线 —— HUD 主线的形状语汇由
+            // HudShapes / hudPanelChrome 在 HUD 作用域内自持（N-UI-008
+            // §4.2/§4.3：M3 组件契约保留，切角给仪表 / 控制 / 卡面），
+            // 不再整档替换全局排版与形状（赛博拉丁字体排版随合并退役）。
+            typography = AbyssTypography,
+            shapes = AbyssShapes,
             content = content,
         )
     }
-}
-
-/**
- * FEAT-046 M4（v0.12.37 · 强调色单控点击换装）· 夜之城色板换装过渡动画。
- *
- * 用户指令「将三个强调色选项整合成一个，由点击触发切换，并增加过渡动画」
- * 的主题层落点：[AbyssTheme] 赛博分支把 [nightCityColorScheme] 的目标色板
- * 交给本件 —— 强调色翻转（[LocalCyberpunkAccent] 变更，设置页单控点击
- * 轮换义眼红 / 霓虹青 / 荧光黄）时，线族 role（primary / container 家族 /
- * secondary / tertiary / outline / surfaceTint）逐一
- * [animateColorAsState] 平滑渐变，整树「色块底座 / 粗线族 / 强调文字」同步
- * 过渡（M4 无框色块批次新增换装观感）。
- *
- * 工程红线：
- *  - **只动画线族 role**：骨架（Bg / Surface 阶梯 / 暖白正文 / error 恒红）
- *    三线族冻结共享（FEAT-046 §3 / 合并批次裁决），目标值相同则动画零帧
- *    直通 —— 结构性保证不漂移骨架；
- *  - **时长 token 化**：[NightCityDecor.AccentSwapDurationMs]（§9.2 门禁：
- *    动效时长不散落字面量；core:designsystem 为 T3 豁免面，与
- *    CyberpunkGlitchHost 的 [keyframes] 同源纪律）；
- *  - **减弱动效降级直切**：rememberReducedMotion 命中即原样返回目标
- *    色板（fail-open —— 动效检测自身绝不能成为新故障源，与 glitch 宿主
- *    同款裁决）；
- *  - **仅赛博档消费**：AbyssTheme 内 cyberpunk 分支单点接线，其余档位
- *    零改动（关闭态零漂移，第 19 步门禁 S4 锚点同源）。
- */
-@Composable
-internal fun animateNightCityScheme(target: ColorScheme): ColorScheme {
-    if (rememberReducedMotion()) return target
-    val spec = tween<Color>(durationMillis = NightCityDecor.AccentSwapDurationMs)
-    val primary by animateColorAsState(target.primary, spec)
-    val primaryContainer by animateColorAsState(target.primaryContainer, spec)
-    val onPrimaryContainer by animateColorAsState(target.onPrimaryContainer, spec)
-    val inversePrimary by animateColorAsState(target.inversePrimary, spec)
-    val secondary by animateColorAsState(target.secondary, spec)
-    val secondaryContainer by animateColorAsState(target.secondaryContainer, spec)
-    val onSecondaryContainer by animateColorAsState(target.onSecondaryContainer, spec)
-    val tertiary by animateColorAsState(target.tertiary, spec)
-    val tertiaryContainer by animateColorAsState(target.tertiaryContainer, spec)
-    val onTertiaryContainer by animateColorAsState(target.onTertiaryContainer, spec)
-    val surfaceTint by animateColorAsState(target.surfaceTint, spec)
-    val outline by animateColorAsState(target.outline, spec)
-    return target.copy(
-        primary = primary,
-        primaryContainer = primaryContainer,
-        onPrimaryContainer = onPrimaryContainer,
-        inversePrimary = inversePrimary,
-        secondary = secondary,
-        secondaryContainer = secondaryContainer,
-        onSecondaryContainer = onSecondaryContainer,
-        tertiary = tertiary,
-        tertiaryContainer = tertiaryContainer,
-        onTertiaryContainer = onTertiaryContainer,
-        surfaceTint = surfaceTint,
-        outline = outline,
-    )
 }
 
 /**

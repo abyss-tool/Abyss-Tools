@@ -99,27 +99,10 @@ data class AbyssGlassPalette(
             clearIndicatorAlpha = 0f,
         )
 
-        /**
-         * 赛博档（ARC-014 §7）：近黑实底 + 荧光黄指示语义 —— 赛博底栏走
-         * 实底 `#14141F` + 顶部 2dp 荧光黄指示条，与 Mono 变体同构镜像
-         *（无 blur / lens / 液滴，底栏另有实底绘制，本色板仅保底注入）；
-         * rim 用暗紫描边（1.38:1 装饰层，不承载信息），阴影全部纯黑
-         * 中性，高光 BlendMode 换 SrcOver 防低版本 `BlendMode.Plus`
-         * 过曝（与 Mono 变体 §11 平台兼容裁决同源）。
-         */
-        val Cyberpunk = AbyssGlassPalette(
-            barTintStart = Color(0xFF14141F).copy(alpha = 0f),
-            barTintEnd = Color(0xFF14141F).copy(alpha = 0f),
-            rimColor = Color(0xFF2E2E44),
-            innerShadowColor = Color.Black.copy(alpha = 0.30f),
-            ambientShadowColor = Color.Black.copy(alpha = 0.40f),
-            spotShadowColor = Color.Black.copy(alpha = 0.40f),
-            highlightBlendMode = androidx.compose.ui.graphics.BlendMode.SrcOver,
-            dropletTint = Color(0xFF14141F),
-            dropletIndicatorAlpha = 0f,
-            clearDropletTint = Color(0xFF14141F),
-            clearIndicatorAlpha = 0f,
-        )
+        // 合并批次：赛博特化色板（近黑实底 + 暗紫 rim 保底注入）随夜之城
+        // 整档替换路线退役删除 —— 赛博档（HUD 主线）不再特化玻璃色板，玻璃
+        // 开关与明暗档保持用户原值，HUD 作用域内由 HudGlassSpec 外观变体
+        // 接管观感（N-UI-008 §2.2 / AC-11 隔离裁决）。
     }
 }
 
@@ -141,17 +124,15 @@ object AbyssGlass {
  * 取色板基础上做白膜/黑膜覆盖，保持玻璃质感又不丢失主题主色。
  * ARC-012 D-8：`mono = true` 时一律返回 [AbyssGlassPalette.Mono] ——
  * 动态取色档与 Mono 档互斥，Mono 下永不取壁纸种子色。
- * ARC-014 D-2：`cyberpunk = true` 时一律返回 [AbyssGlassPalette.Cyberpunk] ——
- * 同构裁决，赛博下永不取壁纸种子色（主题语义优先）。
+ * 合并批次：`cyberpunk` 参数随赛博特化色板退役删除 —— 赛博档（HUD
+ * 主线）不再特化玻璃色板（隔离裁决见上）。
  */
 @Composable
 fun derivedGlassPalette(
     darkTheme: Boolean,
     mono: Boolean = false,
-    cyberpunk: Boolean = false,
 ): AbyssGlassPalette {
     if (mono) return AbyssGlassPalette.Mono
-    if (cyberpunk) return AbyssGlassPalette.Cyberpunk
     val scheme = MaterialTheme.colorScheme
     return if (darkTheme) {
         // 动态深色：基于 surface 做黑膜
