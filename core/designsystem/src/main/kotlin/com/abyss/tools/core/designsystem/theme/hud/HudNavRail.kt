@@ -34,11 +34,12 @@ import com.abyss.tools.core.designsystem.glass.AbyssNavItem
 import java.util.Locale
 
 /**
- * N-UI-008 §14 · 赛博布局批次 —— 左舷舰轨（开启态整体布局的导航轨）。
+ * N-UI-008 §14 · 赛博布局批次 —— 右舷舰轨（开启态整体布局的导航轨，
+ * §15 修订：用户指令「把导航栏移到右边」）。
  *
  * 用户裁决（2026-12-13）：「我允许你更改应用整体布局，不过仅限于
  * 赛博朋克2077开启时。不开启时还是原来那样」—— 开启态（`LocalHudTheme`
- * 作用域内）导航从底部玻璃栏迁至左侧全高舰轨（编号槽位语汇），全宽度
+ * 作用域内）导航从底部玻璃栏迁至右侧全高舰轨（编号槽位语汇），全宽度
  * 统一（不再按 compactWidth 派发 NavigationSuiteScaffold / 底栏双形态）；
  * 关闭态本组件**不被组合**（AbyssRoot 布局派发分支之外，AC-1 零漂移）。
  *
@@ -74,11 +75,12 @@ fun HudGlassNavRail(
             .drawBehind {
                 // 舰轨结构底：深红黑（与 HudGlassBottomBar 无活源档同口径）
                 drawRect(color = tokens.Surface.copy(alpha = HudRailChrome.RailSurfaceAlpha))
-                // 右缘发丝线：舰轨 / 内容舱的结构分界（强调色线族 @55%）
+                // 左缘发丝线：舰轨 / 内容舱的结构分界（§15 右舷 —— 分界在
+                // 左缘；强调色线族 @55%）
                 val hairline = HudChrome.StrokeWidth.toPx()
                 drawRect(
                     color = line.copy(alpha = HudChrome.StrokeAlpha),
-                    topLeft = Offset(size.width - hairline, 0f),
+                    topLeft = Offset(0f, 0f),
                     size = Size(hairline, size.height),
                 )
             },

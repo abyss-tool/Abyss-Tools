@@ -705,9 +705,10 @@ fun AbyssRoot(
     // Scaffold（rail 族），底栏让位后内容不再为悬浮胶囊预留大额底部净空
     // （保留 24dp 基础呼吸位，手势导航不误触）。
     val compactWidth = LocalConfiguration.current.screenWidthDp < 600
-    // N-UI-008 §14 赛博布局批次：开启态导航迁至左舷舰轨，窄屏不再组合底栏
-    // —— 内容舱无需为悬浮胶囊预留大额底部净空（与中/宽屏同口径 24dp 呼吸位）；
-    // 关闭态（HUD 未启用 / mono 档）底栏照常组合，净空原样。
+    // N-UI-008 §14 赛博布局批次（§15 修订为右舷）：开启态导航迁至右舷舰轨，
+    // 窄屏不再组合底栏 —— 内容舱无需为悬浮胶囊预留大额底部净空（与中/
+    // 宽屏同口径 24dp 呼吸位）；关闭态（HUD 未启用 / mono 档）底栏照常组合，
+    // 净空原样。
     val bottomClearance = when {
         !compactWidth -> 24.dp
         LocalHudTheme.current != null -> 24.dp
@@ -1538,16 +1539,21 @@ fun AbyssRoot(
                 //
                 // ── N-UI-008 §14 · 赛博布局批次（2026-12-13 用户裁决）──────
                 // 「我允许你更改应用整体布局，不过仅限于赛博朋克2077开启时。
-                // 不开启时还是原来那样」：开启态（HUD 作用域）整体布局改为
-                // 「左舷舰轨 + 内容舱」—— 导航迁至左侧全高编号舰轨，全宽度
-                // 统一（不再按 compactWidth 双形态派发）；详情页舰轨隐藏，
-                // 与「导航隐藏」既有语义同构；关闭态本分支不组合，下方两条
-                // 原路径逐字保留（AC-1 零漂移口径延续）。布局切换无过渡动画
-                // （N-ANIM-003 换页动效下线裁决延续：一律直切）。
+                // 不开启时还是原来那样」：开启态（HUD 作用域）整体布局为
+                // 「内容舱 + 右舷舰轨」（§15 修订：用户指令「把导航栏移到
+                // 右边」—— 导航迁至右侧全高编号舰轨，全宽度统一（不再按
+                // compactWidth 双形态派发）；详情页舰轨隐藏，与「导航隐藏」
+                // 既有语义同构；关闭态本分支不组合，下方两条原路径逐字保留
+                // （AC-1 零漂移口径延续）。布局切换无过渡动画（N-ANIM-003
+                // 换页动效下线裁决延续：一律直切）。
                 val cyberpunkLayout = LocalHudTheme.current != null
                 if (cyberpunkLayout) {
                     if (backStack.showBottomBar) {
                         Row(modifier = Modifier.fillMaxSize()) {
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                screenHost()
+                            }
+                            // §15 右舷舰轨：内容舱在左，舰轨靠右舷（Row 尾槽）。
                             HudGlassNavRail(
                                 items = bottomItems,
                                 selectedIndex = backStack.tabIndex,
@@ -1557,9 +1563,6 @@ fun AbyssRoot(
                                 expanded = !compactWidth,
                                 modifier = Modifier.fillMaxHeight(),
                             )
-                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                                screenHost()
-                            }
                         }
                     } else {
                         // 详情页：舰轨隐藏（沉浸语义），内容舱整屏。
@@ -1634,8 +1637,8 @@ fun AbyssRoot(
 
             // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）—— U2 收口③：
             // 仅窄屏渲染；中/宽屏由 NavigationSuiteScaffold 的 rail 族接管。
-            // N-UI-008 §14 赛博布局批次：开启态导航由左舷舰轨接管，底栏
-            // （含 HUD 悬浮模块档）不再组合 —— 原「悬浮模块」用户指令在
+            // N-UI-008 §14 赛博布局批次（§15 修订为右舷）：开启态导航由右舷
+            // 舰轨接管，底栏（含 HUD 悬浮模块档）不再组合 —— 原「悬浮模块」用户指令在
             // 关闭态原样成立（HUD 档不存在第二消费方，无死分支）。直接读
             // LocalHudTheme（舰轨派发 val 在采样源 Box 内层作用域，不跨层）。
             if (LocalHudTheme.current == null && backStack.showBottomBar && compactWidth) {
