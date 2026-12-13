@@ -149,7 +149,7 @@ class ThemeTransitionStateMachineTest {
         scope.cancel() // 动画协程取消
         assertEquals("取消必须清除幕布回 IDLE", HudThemeCurtainPhase.IDLE, controller.phase.value)
         assertFalse(controller.snapScheme.value)
-        assertTrue("已提交保持新主题", current)
+        assertTrue("已提交保持新主题", current.value)
         scope.cancel()
     }
 
