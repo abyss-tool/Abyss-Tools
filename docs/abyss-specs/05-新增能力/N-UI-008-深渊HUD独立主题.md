@@ -804,3 +804,55 @@ docs/release-notes/v<版本>.md           # 一行一条，命中 N-ENG-010
 - 分页桥壳（PagingShellRoot / ComposeTabFragment，编译期关闭灰度
   路径）不在 26 处页头覆盖面 —— 桥壳页头无独立返回键（tab 宿主语义），
   后续若灰度开启需同批镜像（与 §14.4 边界口径一致）。
+
+
+## 17. 三图视觉精化批次增补（2026-12-14）· 断口锁定框 / 点阵带 / 分段数据条 / 双语微标
+
+**用户指令**：「根据这三张图优化赛博朋克主题，我允许你对应用整体进行
+重构。不过仅限于赛博朋克主题开启时，未开启是保持原样」。
+
+**授权边界**：与 §14 同构 —— 用户裁决显式放宽开启态视觉面（「应用
+整体」= 全部 HUD 作用域消费面），关闭态路径逐字保留（AC-1 零漂移
+口径不变）；本批次全部改动落在 `core:designsystem` HUD 旁路体系内，
+`Theme.kt` / ThemeFlags / pref 键 / 路由零触碰。
+
+### 17.1 参考图要素 → 实现裁决（五件）
+
+三张参考帧（快手「糖果城主题」展示帧，§2.1 视觉事实源）中尚未收口的
+五组标志性语汇，本批次逐件落地：
+
+| # | 参考图语汇 | 落地件 | 裁决 |
+|---|---|---|---|
+| 1 | 断口锁定框（「边框局部断口 / 加粗，目标锁定框」）| `HudChrome.hudPanelChrome` v2 | 连续描边（随切角形状走）保留 + 角标臂线宽 ×1.5 提重（`BracketArmStrokeScale`）+ 顶缘左舷实心色签（`EdgeTab*`，「实心红条压框」）+ 右上角方点（`CornerDot`，「■ 角位编号」）；全部确定性端点、小尺寸组件 `coerceAtMost` 自动降级 |
+| 2 | 点阵数据流带（「点阵分隔带 / 弹匣孔」）| `HudChrome.drawHudDotStrip` + `Modifier.hudDotStrip` | 3dp 方点 × 5dp 间距横向铺满、纵向居中；装配三处 —— HudOverlay 粗横带下（+2dp）、SectionHeader 粗横带下（+2dp）、舰轨底部（节点标识上方 +8dp）；纯装饰零语义、随强调色线族换装（`DotAlpha` 0.45） |
+| 3 | ZONE 警示牌（「⚠ ZONE : DANGER 描边框警示牌」）| `HudBackground.HudZoneTag` | 冻结串 `ZONE ACTIVE` 不动，警示三角 + 冻结串包入 `cutSmall` 切角描边框（告警琥珀 @0.7，`ZoneTagStrokeAlpha`）；闪烁档位接既有 `HudWarnTriangle`，外层 `clearAndSetSemantics` 延续 |
+| 4 | 分段式数据条（「弹药 / 生命体征条：一格格短竖条」）| `HudBars.HudSegmentBar` | 数据绑定的确定态进度件：进度 → 16 段离散方段（满段 + 边界段按比例部分填充）+ 低透明度底槽；填充 = `colorScheme.secondary`（状态族，义眼红档 → 霓虹青，与 PullToRefresh HUD 指示器同源）；draw 阶段读值零重组、零新增动画（四档动效全兼容）；消费面唯一：`AbyssLoadingIndicator` / `AbyssWavyProgress` HUD 档确定态分支（20 个调用点自动继承），不定态不接管 |
+| 5 | 双语微标签（「中文主标题 + 英文全大写副标」）| `HudDecoration.SECTION_EN` + `sectionEn()` | 24 条冻结映射（高频章节标题 → 英文全大写微标）；SectionHeader HUD 分支把命中项并入「//」前缀（`// QUICK TOOLS`），未登记 fail-closed 回落纯「//」；三源同值入第 21 步门禁（`FROZEN_SECTION_EN` + [H2b] 断言 + 自测夹具 6/7） |
+
+**配套件**：舰轨选中槽左舷方向标（`drawHudDirectionMarker`，指向内容舱
+的实心三角，纯装饰绘制层零语义，`MarkerArm` 5dp / `MarkerAlpha` 0.9）。
+
+### 17.2 红线延续
+
+- **仅开启态生效**：五件全部在 `LocalHudTheme.current != null` 分支内
+  组合（HudSegmentBar 双保险早退），关闭态代码路径逐字保留（AC-1）；
+- **零新增动画**：chrome / 点阵带 / 方向标 / 警示牌 / 分段条全部静态
+  几何直画（AC-4 / §8 预算延续）；分段条进度推进由调用方状态驱动重绘；
+- **装饰治理**：双语微标签值入冻结表三源同值（第 21 步 [H2b]）；零
+  `strings.xml`、不参与文案预算、不进无障碍树（微码前缀
+  `clearAndSetSemantics` 延续）；
+- **色语义不漂移**：警示牌恒琥珀、分段条恒状态族（secondary）、
+  锁定框 / 点阵带 / 方向标 = 强调色线族（primary，随整档换装 + 420ms
+  过渡）—— 四通道表意与 §13.2 线族裁决零冲突；
+- **既有配置区零写入**（AC-10）、玻璃隔离（AC-11）、互斥语义
+  （ThemeFlags 后开者胜）、纯 JVM 纪律全部延续；无新开关、无新
+  pref 键、无路由变更。
+
+### 17.3 门禁与测试同步
+
+| 项 | 变更 |
+| --- | --- |
+| 第 21 步门禁 | `hud_decoration_lint.py`：新增 `FROZEN_SECTION_EN`（24 值）镜像 + [H2b] 三源断言（HudDecoration.kt / 本门禁 / HudThemeTest 逐值登记）+ [H1] 扫描面并入双语值；自测夹具 6（丢值必须拒）/ 7（进 strings.xml 必须拒） |
+| 单测 | 新增 `HudBarsTest`（满段计数 / 边界段比例 / fail-closed NaN 越界非法段数 / 段数尺寸常量冻结）；`HudThemeTest` 增双语映射冻结快照 + fail-closed 回落断言 |
+| 地标 | 新增 8 处：`drawHudDotStrip` / `drawHudLockBrackets` / `HudSegmentBar` / `hudSegmentFillCount` / `SECTION_EN` / 章节头双语微码 / 进度族分段条接管 / 舰轨方向标 |
+| 退役 | 无（本批全部为新增语汇，既有件零删除） |
