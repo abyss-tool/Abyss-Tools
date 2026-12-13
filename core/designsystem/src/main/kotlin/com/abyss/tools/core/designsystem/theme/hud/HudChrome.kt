@@ -20,18 +20,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * N-UI-008 §4.5 · 深渊 HUD 样貌升级 chrome（M5 → §17 视觉精化）。
+ * N-UI-008 §4.5 · 深渊 HUD 样貌升级 chrome（M5 → §17 视觉精化 → §18 鲜艳化）。
  *
  * 全部为**静态几何绘制**（零持续 invalidation、无 pointerInput）：
- *  - [drawHudGlobalChrome]：全屏顶部线→黑纵向辉光 + 3dp 粗横带 + 左右
- *    2dp 侧竖轨 + 四角 L 角标，单笔 [DrawScope] 直画（无 Path 重建，
- *    §8 性能预算）；
+ *  - [drawHudGlobalChrome]：全屏顶部线→黑纵向辉光 + 左右 2dp 侧竖轨，
+ *    单笔 [DrawScope] 直画（无 Path 重建，§8 性能预算；§18 去遮挡：
+ *    屏幕级顶带 / 四角角标退役 —— 页顶粗横带由 [HudOverlay] 在状态栏
+ *    下方绘制，角标语汇归锁定框面板 chrome 承载，不再叠在状态栏 /
+ *    右舷舰轨之上）；
  *  - [hudPanelChrome]：切角面板描边 + 四角角标 + 顶缘实心色签 + 角位
  *    方点（[drawWithContent] 叠加，与既有面板语汇同构但只消费 HUD 令牌；
- *    §17 参考图精化：锁定框角标加粗断离）；
+ *    §17 参考图精化：锁定框角标加粗断离；§18 鲜艳化：角标全亮、描边
+ *    提浓，层级断离）；
  *  - [HudHexRadar]：六边形雷达盘（复用 [HudShapes.hexagonVertices]
  *    纯函数，青色内环 + 指针）；
- *  - [drawHudDotStrip]：点阵数据流带（§17：胶片孔式方点行，纯装饰）。
+ *  - [drawHudDotStrip]：点阵数据流带（§17：胶片孔式方点行，纯装饰；
+ *    §18 装配面收口：仅页顶装饰条一处）。
  *
  * 合并批次（赛博朋克2077 = 深渊HUD主线）：结构线色不再固定读
  * [HudTokens.Red]，由调用方传入强调色线族色（HUD 作用域内 =
@@ -53,8 +57,8 @@ object HudChrome {
     /** 页顶 / 章节头 / 页头粗横带高度（§4.5）。 */
     val BandHeight = 3.dp
 
-    /** 粗横带 alpha（§4.5）。 */
-    const val BandAlpha = 0.55f
+    /** 粗横带 alpha（§18 鲜艳化：0.55 → 0.80，用户裁决「更鲜艳」）。 */
+    const val BandAlpha = 0.8f
 
     /** 左右侧竖轨 / 信息行行首竖条宽度（§4.5）。 */
     val SideRailWidth = 2.dp
@@ -76,8 +80,8 @@ object HudChrome {
     /** 顶缘实心色签高度（§17）。 */
     val EdgeTabHeight = 3.dp
 
-    /** 顶缘实心色签 alpha（§17：结构线族 @85%，随强调色换装）。 */
-    const val EdgeTabAlpha = 0.85f
+    /** 顶缘实心色签 alpha（§18 鲜艳化：0.85 → 1.0 全亮，随强调色换装）。 */
+    const val EdgeTabAlpha = 1.0f
 
     /** 角位方点边长（§17：参考图 ■ 角标编号语汇，右上角顶缘）。 */
     val CornerDot = 3.dp
@@ -91,8 +95,8 @@ object HudChrome {
     /** 点阵数据流带：方点间距（§17）。 */
     val DotGap = 5.dp
 
-    /** 点阵数据流带 alpha（§17：结构线族口径，随强调色换装）。 */
-    const val DotAlpha = 0.45f
+    /** 点阵数据流带 alpha（§18 鲜艳化：0.45 → 0.70，随强调色换装）。 */
+    const val DotAlpha = 0.7f
 
     /** 六边形雷达外接圆半径（§4.5）。 */
     val HexRadius = 14.dp
@@ -106,9 +110,10 @@ object HudChrome {
     // ── 合并批次 · 强调色线族透明度族（与 HudTokens.GridLine/ScanLine
     //    三值同源；结构线色改由 colorScheme.primary 承载后，透明度口径在此
     //    单点冻结，杜绝散落字面量）────────────────────────────────────
-    //    §16 红艳修订：强调色线族切角描边仍冻结 55%（黄 / 青高亮度线族
-    //    55% 已够鲜艳，用户未裁决加浓）；HudTokens.Stroke（冻结红族
-    //    描边）单独提浓至 95% —— 两口径自此分道，注释互指防漂移。
+    //    §16 红艳修订：强调色线族切角描边曾冻结 55%（黄 / 青高亮度线族
+    //    当时用户未裁决加浓）；§18 鲜艳化（用户裁决「要更鲜艳」）：
+    //    55% → 85% —— 暗底混色发糊的口径修正扩展到全部强调色线族；
+    //    HudTokens.Stroke（冻结红族描边 95%）口径不变，注释互指防漂移。
 
     /** 背景栅格线 alpha（= HudTokens.GridLine 同口径 6%）。 */
     const val GridLineAlpha = 0.06f
@@ -116,9 +121,19 @@ object HudChrome {
     /** 扫描线 alpha（= HudTokens.ScanLine 同口径 4%）。 */
     const val ScanLineAlpha = 0.04f
 
-    /** 切角描边 alpha（强调色线族口径 55%；§16 起与 HudTokens.Stroke
-     *  （冻结红族 95%）分离 —— 见上方批次注释）。 */
-    const val StrokeAlpha = 0.55f
+    /** 切角描边 alpha（强调色线族口径；§18 鲜艳化 0.55 → 0.85，用户裁决
+     *  「要更鲜艳」；与 HudTokens.Stroke（冻结红族 95%）分道口径延续）。 */
+    const val StrokeAlpha = 0.85f
+
+    /** 锁定框角标全亮 alpha（§18 鲜艳化：角标 = 描边 ×1.5 线宽之上再
+     *  全亮，与 0.85 描边形成层级断离 —— 消除 §17 截图反馈「角标与
+     *  描边糊成双框」观感）。 */
+    const val BracketAlpha = 1.0f
+
+    /** HUD 内容顶部净空（§18 去遮挡：页顶装饰条（微码两行 + 粗横带 +
+     *  点阵带 ≈ 状态栏下 38dp）与页面标题互不遮挡的最小让位高度；由
+     *  App 壳 AbyssRoot 开启态内容舱挂载，关闭态零消费）。 */
+    val ContentTopClearance = 40.dp
 
     /** 信息行行首竖条高度（§5.1 锚点 2；合并批次随 FEAT-046 token 退役迁入）。 */
     val InfoRowTickHeight = 14.dp
@@ -148,6 +163,8 @@ object HudChrome {
  * 语汇）：连续描边（随切角形状走）之上叠加 —— 角标臂线宽 ×1.5 提重、
  * 顶缘左舷实心色签（BandAlpha 口径）、右上角顶缘全亮方点；全部静态
  * 几何直画，零持续 invalidation（§8 预算延续）。
+ * §18 鲜艳化：描边提浓至 [HudChrome.StrokeAlpha] 0.85、角标全亮
+ * （[HudChrome.BracketAlpha]）—— 角标与描边层级断离。
  *
  * @param shape 面板形状（描边经 `createOutline` 跟随切角几何）。
  * @param line 结构线色（HUD 作用域内传 `MaterialTheme.colorScheme.primary`
@@ -171,11 +188,15 @@ fun Modifier.hudPanelChrome(
  * 全部确定性端点（无运行期随机）；几何均从组件 bounds 推导，小尺寸
  * 组件（舰轨槽位 / 警示牌）自动降级 —— 越界的片段被 `coerceAtMost`
  * 收口，不产生负坐标绘制。
+ *
+ * §18 鲜艳化：角标改 [HudChrome.BracketAlpha] 全亮、方点全亮 ——
+ * 与连续描边（0.85）层级断离（用户裁决「要更鲜艳」；病灶：§17 截图
+ * 反馈角标与描边糊成双框）。
  */
 private fun DrawScope.drawHudLockBrackets(line: Color, stroke: Float) {
-    val color = line.copy(alpha = HudChrome.StrokeAlpha)
-    // 1. 四角 L 角标（§17：臂线宽 ×1.5 —— 锁定框提重，与连续描边断离）
-    drawHudCornerArms(color, stroke * HudChrome.BracketArmStrokeScale)
+    // 1. 四角 L 角标（§17 臂线宽 ×1.5 提重；§18 全亮 —— 锁定框提重，
+    //    层级：全亮角标 > 0.85 连续描边）
+    drawHudCornerArms(line.copy(alpha = HudChrome.BracketAlpha), stroke * HudChrome.BracketArmStrokeScale)
     val w = size.width
     val arm = HudChrome.CornerArm.toPx()
     val lead = arm + HudChrome.CornerDotGap.toPx()
@@ -188,12 +209,12 @@ private fun DrawScope.drawHudLockBrackets(line: Color, stroke: Float) {
             size = Size(tabWidth, HudChrome.EdgeTabHeight.toPx()),
         )
     }
-    // 3. 右上角顶缘方点（■ 角位编号语汇；全亮强调色）
+    // 3. 右上角顶缘方点（■ 角位编号语汇；§18 全亮强调色）
     val dot = HudChrome.CornerDot.toPx()
     val dotX = w - lead - dot
     if (dotX > lead) {
         drawRect(
-            color = line.copy(alpha = HudChrome.StrokeAlpha),
+            color = line.copy(alpha = HudChrome.BracketAlpha),
             topLeft = Offset(dotX, 0f),
             size = Size(dot, dot),
         )
@@ -232,17 +253,23 @@ fun Modifier.hudDotStrip(color: Color): Modifier = this.drawBehind {
 }
 
 /**
- * 全屏 HUD chrome：顶部辉光 + 粗横带 + 侧竖轨 + 四角角标。
+ * 全屏 HUD chrome：顶部辉光 + 左右侧竖轨。
  *
  * 由 [hudBackdrop] 的单个 `drawBehind` 在底色 / 栅格 / 扫描线之后调用，
  * 每屏只画一次（§8），不 per-item 绘制。
  *
+ * §18 去遮挡收口（用户指令「有些装饰互相遮挡，修复问题」）：
+ *  - 屏幕 y=0 顶带退役 —— 原位置被系统状态栏压住只余半截，与
+ *    [HudOverlay] 的页顶粗横带（状态栏下方完整绘制）叠成双横带；
+ *  - 屏幕四角 L 角标退役 —— 右舷两角被舰轨盖住、左舷两角与状态栏 /
+ *    手势区互叠，且与面板锁定框角标语汇重复；角标自此归
+ *    [hudPanelChrome] 锁定框专属；
+ *  - 侧竖轨保留（全高结构线，与舰轨分界发丝线 / 信息行行首竖条同宽
+ *    同色，无互相遮挡面）。
+ *
  * @param line 结构线色（HUD 作用域内传 `MaterialTheme.colorScheme.primary`）。
  */
-fun DrawScope.drawHudGlobalChrome(
-    line: Color,
-    profile: HudMotionProfile,
-) {
+fun DrawScope.drawHudGlobalChrome(line: Color) {
     val width = size.width
     val height = size.height
     // 1. 顶部线→黑纵向辉光（GlowTopAlpha → 透明，止于 42% 高度）
@@ -260,12 +287,7 @@ fun DrawScope.drawHudGlobalChrome(
             size = Size(width, glowHeight),
         )
     }
-    // 2. 页顶 3dp 粗横带（结构主色，不随动效档闪烁）
-    drawRect(
-        color = line.copy(alpha = HudChrome.BandAlpha),
-        size = Size(width, HudChrome.BandHeight.toPx()),
-    )
-    // 3. 左右侧竖轨（2dp；与信息行行首竖条同宽同色）
+    // 2. 左右侧竖轨（2dp；与信息行行首竖条同宽同色）
     val rail = HudChrome.SideRailWidth.toPx()
     drawRect(color = line.copy(alpha = HudChrome.StrokeAlpha), size = Size(rail, height))
     drawRect(
@@ -273,9 +295,6 @@ fun DrawScope.drawHudGlobalChrome(
         topLeft = Offset(width - rail, 0f),
         size = Size(rail, height),
     )
-    // 4. 四角 L 角标（HIGH_CONTRAST 档随 strokeThick 加粗）
-    val stroke = HudChrome.strokeWidth(profile.strokeThick).toPx()
-    drawHudCornerArms(line.copy(alpha = HudChrome.StrokeAlpha), stroke)
 }
 
 /** 四角 L 角标（确定性端点，无运行期随机）。 */
