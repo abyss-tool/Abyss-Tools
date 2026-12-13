@@ -158,4 +158,64 @@ class ThemeFlagsTest {
         assertEquals(stompOn, stompOn.withStompbox(true))
         assertEquals(stompOn, stompOn.withMono(false))
     }
+
+    @Test // ARC-016 D-1：毛线计数档互斥矩阵（后开者胜 + 关闭不连带）
+    fun `毛线计数档互斥矩阵`() {
+        // 第五合法态：毛线计数档
+        assertTrue(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true).isLegal)
+        // 任意两档同开非法（毛线计数参与的三种两档组合）
+        assertFalse(ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = true, stompbox = false, tuft = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = true, tuft = true).isLegal)
+        // 开毛线计数 → 其余三档强制关闭（即便此前开着）
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true),
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false).withTuft(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true),
+            ThemeFlags(mono = false, cyberpunk = true, stompbox = false).withTuft(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true).withTuft(true),
+        )
+        // 开其余三档 → 毛线计数强制关闭
+        assertEquals(
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true).withMono(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = true, stompbox = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true).withCyberpunk(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true).withStompbox(true),
+        )
+        // 关毛线计数不连带：其余档态保持（回滚路径）
+        assertEquals(
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false),
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false).withTuft(false),
+        )
+    }
+
+    @Test // ARC-016 D-1：四档坏值经一次写入收敛到合法态
+    fun `四档坏值经一次写入收敛`() {
+        val corrupted = ThemeFlags(mono = true, cyberpunk = true, stompbox = true, tuft = true)
+        assertFalse(corrupted.isLegal)
+        // 后开者胜：tuft 后开 → 毛线计数生效
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true),
+            corrupted.withTuft(true),
+        )
+        assertTrue(corrupted.withTuft(true).isLegal)
+        assertTrue(corrupted.withStompbox(true).isLegal)
+        assertTrue(corrupted.withMono(true).isLegal)
+        assertTrue(corrupted.withCyberpunk(true).isLegal)
+        // 幂等：重复开 / 关结论不变
+        val tuftOn = ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true)
+        assertEquals(tuftOn, tuftOn.withTuft(true))
+        assertEquals(tuftOn, tuftOn.withMono(false))
+    }
 }

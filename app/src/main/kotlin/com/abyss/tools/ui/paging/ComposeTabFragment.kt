@@ -58,6 +58,8 @@ class ComposeTabFragment : Fragment() {
                     cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
                     // ARC-015 D-5：海报档同构接线（tab 与全局背景 host 同档）。
                     stompbox = ServiceRegistry.settings.stompboxTheme,
+                    // ARC-016 D-5：毛线计数档同构接线（tab 与全局背景 host 同档）。
+                    tuft = ServiceRegistry.settings.tuftTheme,
                 ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,

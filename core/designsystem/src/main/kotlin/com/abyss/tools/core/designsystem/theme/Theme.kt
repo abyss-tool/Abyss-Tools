@@ -31,6 +31,11 @@ import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDarkColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxLightColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxShapes
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxTypography
+import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDarkColors
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyLightColors
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyShapes
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyTypography
 
 /**
  * 深渊色板 —— 近黑蓝底 + 冷冽青蓝主色（「深渊之光」隐喻）。
@@ -270,6 +275,17 @@ val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
  *   （零 blur / 零 lens，§4.1 结构性失效）；组件层（玻璃面 / 底栏 /
  *   卡 / 章节头 / 行卡）经 [LocalStompboxTheme] 换海报观感。关闭即回
  *   到现有主题 —— 回滚路径即开关本身（档位零改动，关闭态零漂移）。
+ * @param tuft ARC-016 D-4：毛线计数（Tuft Tally）主题档 —— 与 mono /
+ *   cyberpunk / stompbox 经 [com.abyss.tools.core.common.ThemeFlags]
+ *   写入侧互斥（后开者胜）。开启时：动态取色短路（贴纸色优先于壁纸
+ *   种子色）、色板整档换 [TuftTallyLightColors]/[TuftTallyDarkColors]
+ *   （奶油画布 / 深红描边 / 玫瑰波浪 / 火焰橙）、排版换
+ *   [TuftTallyTypography]（Expanded 黑重 + tnum 数字位）、形状换
+ *   [TuftTallyShapes]（贴纸圆角阶梯）、玻璃注入 Tuft Tally 平涂色板
+ *   （零 blur / 零 lens，§4.1 结构性失效 —— 风格卡禁模糊投影与透明）；
+ *   组件层（玻璃面 / 底栏 / 卡 / 章节头 / 行卡）经 [LocalTuftTallyTheme]
+ *   换贴纸观感。关闭即回到现有主题 —— 回滚路径即开关本身（档位零
+ *   改动，关闭态零漂移）。
  *
  * 合并批次：「赛博朋克2077」与「深渊 HUD」两主题卡合并为
  *   唯一「赛博朋克2077」卡（深渊 HUD 渲染主线）—— 存量
@@ -291,6 +307,7 @@ fun AbyssTheme(
     cyberpunk: Boolean = false,
     cyberpunkAccent: CyberpunkAccent = CyberpunkAccent.EYE_RED,
     stompbox: Boolean = false,
+    tuft: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val isDark = darkTheme ?: isSystemInDarkTheme()
@@ -303,6 +320,9 @@ fun AbyssTheme(
     // C3 门禁钉死上行裁决表达式（逐字保留），档位短路在派生 val 接力：
     // 裁决语义不变仅加档（三个主题档全部优先于壁纸种子色）。
     val effectiveDynamicResolved = effectiveDynamic && !stompbox
+    // ARC-016 D-2：tuft 档同口径短路动态取色 —— 派生 val 二级接力
+    //（裁决语义不变仅加档，四个主题档全部优先于壁纸种子色）。
+    val effectiveDynamicTuft = effectiveDynamicResolved && !tuft
     // 合并批次：cyberpunk 档不再在本层换色板 —— 渲染主线在装配点内侧的
     // HudTheme wrapper（HUD 作用域内派生 hudColorScheme(accent) 线族色板，
     // 详见 hud/HudTheme.kt）；本层仅保留「主题语义优先于壁纸种子色」的
@@ -312,7 +332,10 @@ fun AbyssTheme(
         // ARC-015 D-3：stompbox 整档替换色板（Mono 同构路径，无旁路 wrapper；
         // 分支顺序 mono → stompbox → dynamic → 默认，坏值兑底确定性）。
         stompbox -> if (isDark) StompboxDarkColors else StompboxLightColors
-        effectiveDynamicResolved && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        // ARC-016 D-3：tuft 整档替换色板（Mono / stompbox 同构路径；分支
+        // 顺序 mono → stompbox → tuft → dynamic → 默认，坏值兑底确定性）。
+        tuft -> if (isDark) TuftTallyDarkColors else TuftTallyLightColors
+        effectiveDynamicTuft && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -328,7 +351,10 @@ fun AbyssTheme(
         // ARC-015：海报档平涂色板（玻璃结构性失效，AbyssGlassSurface 早退
         // 分支消费；此处为保底注入 —— 与 Mono 色板同构语义）。
         stompbox -> AbyssGlassPalette.Stompbox
-        effectiveDynamicResolved && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
+        // ARC-016：毛线计数档平涂色板（同构保底注入；风格卡 §7 禁模糊 /
+        // 禁透明 —— 贴纸档无玻璃语汇）。
+        tuft -> AbyssGlassPalette.TuftTally
+        effectiveDynamicTuft && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
         else -> if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
     }
     // 动效方案（U1）：物理弹簧体系取代 duration/easing；reduced motion 总闸
@@ -342,6 +368,9 @@ fun AbyssTheme(
         // ARC-015 D-4：演出海报档注入通道（与 LocalMonoTheme 同构 —— 组件
         // 层据此换海报观感，业务页零感知；动态 compositionOf 即时重组）。
         LocalStompboxTheme provides stompbox,
+        // ARC-016 D-4：毛线计数档注入通道（四档同构 —— 组件层据此换
+        // 贴纸观感，业务页零感知；动态 compositionOf 即时重组）。
+        LocalTuftTallyTheme provides tuft,
         // 合并批次：强调色总线（随机翻转 / 展示态更新经同一 Local 下发，
         // HudTheme wrapper 消费线族分发；档外恒 EYE_RED 缺省）。
         LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
@@ -368,8 +397,18 @@ fun AbyssTheme(
             // ARC-015 D-3 唯一例外：stompbox 档在本层整档替换排版（黑重
             // 字阶）与形状（方角阶梯）—— 海报字语汇是档位核心（风格卡
             // §3「width does the hierarchy」），不换字即不换档。
-            typography = if (stompbox) StompboxTypography else AbyssTypography,
-            shapes = if (stompbox) StompboxShapes else AbyssShapes,
+            // ARC-016 D-3 同构例外：tuft 档整档换贴纸字阶（Expanded 黑重
+            // + tnum）与贴纸圆角阶梯（风格卡 §3 同源裁决）。
+            typography = when {
+                tuft -> TuftTallyTypography
+                stompbox -> StompboxTypography
+                else -> AbyssTypography
+            },
+            shapes = when {
+                tuft -> TuftTallyShapes
+                stompbox -> StompboxShapes
+                else -> AbyssShapes
+            },
             content = content,
         )
     }

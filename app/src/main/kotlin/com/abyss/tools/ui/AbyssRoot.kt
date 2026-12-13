@@ -627,10 +627,12 @@ fun AbyssRoot(
     // ARC-015 D-6：海报档实底画布优先 —— 静态外观背景让位（与「其他
     // 平面激活即让位」同构扩展；用户偏好不删，关档即回）。
     val stompboxCanvas = settings.stompboxTheme
+    // ARC-016 D-6：毛线计数档实底画布同款让位（奶油画布优先，偏好保留）。
+    val tuftCanvas = settings.tuftTheme
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas) {
+            if (resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas) {
                 it.copy(enabled = false)
             } else {
                 it
@@ -639,9 +641,10 @@ fun AbyssRoot(
     // 背景平面激活 = 静态壁纸 / 应用内壁纸 / 动态背景 / 系统透传任一生效。
     // ARC-015 D-6：海报档容器恒实底（translucentBackdropSurfaces 不接管 ——
     // 平涂海报色禁半透，风格卡 §7「Don't use transparency tints」）。
+    // ARC-016 D-6：毛线计数档同款裁决（贴纸平涂色禁半透，风格卡 §7）。
     val backdropActive = (
         appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
-        ) && !stompboxCanvas
+        ) && !stompboxCanvas && !tuftCanvas
     val gyroSource = remember { GyroInteractionSource(appContext) }
     val gyroEnabled = resolvedBackground.active &&
         backgroundSpec.interaction.enabled &&
@@ -862,7 +865,8 @@ fun AbyssRoot(
                 // 而非闸门拒绝；偏好不动，回滚零成本，§4.3 让位语义同构）。
                 // ARC-015 D-6：海报档实底画布同款让位（动态背景偏好保留，
                 // 关档即回）。
-                asset = if (transparencyLive || stompboxCanvas) null else effectiveAsset,
+                // ARC-016 D-6：毛线计数档实底画布同款让位（奶油贴纸画布优先）。
+                asset = if (transparencyLive || stompboxCanvas || tuftCanvas) null else effectiveAsset,
                 playback = resolvedBackground.playback,
                 quality = resolvedBackground.quality,
                 state = playbackState,
@@ -876,7 +880,8 @@ fun AbyssRoot(
             // 全速渲染（视频 30fps 抽帧），帧更新不触发玻璃重录；动态背景
             // 生效时本层不渲染（优先级：动态背景 > 应用内壁纸）。
             // ARC-015 D-6：海报档实底画布让位（壁纸偏好保留，关档即回）。
-            if (wallpaperRendered && !stompboxCanvas) {
+            // ARC-016 D-6：毛线计数档实底画布同款让位。
+            if (wallpaperRendered && !stompboxCanvas && !tuftCanvas) {
                 InAppWallpaperLayer(
                     wallpaper = wallpaperController,
                     playback = wallpaperPlayback,

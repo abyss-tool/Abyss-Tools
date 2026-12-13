@@ -180,6 +180,10 @@ class MainActivity : FragmentActivity() {
                 // mono / cyberpunk 经 ThemeFlags 三档互斥（后开者胜）；
                 // 设置页开关切换即时重换整档色板 / 字阶 / 形状。
                 stompbox = registry.settings.stompboxTheme,
+                // ARC-016 D-5：毛线计数（Tuft Tally）档同构接线 —— 四档经
+                // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
+                // 色板 / 字阶 / 形状 / 组件贴纸观感。
+                tuft = registry.settings.tuftTheme,
             ) {
                 HudTheme(
                     enabled = registry.settings.cyberpunkTheme,

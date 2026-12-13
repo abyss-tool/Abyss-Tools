@@ -51,6 +51,11 @@ import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxNightColors
 import com.abyss.tools.core.designsystem.theme.stompbox.stompboxHardShadow
+import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDimens
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyNightColors
+import com.abyss.tools.core.designsystem.theme.tufttally.tuftDropEdge
 /**
  * ═══════════════════════════════════════════════════════════════════
  *  液态玻璃系统（Kyant0/AndroidLiquidGlass vendored 底座）
@@ -235,11 +240,15 @@ fun AbyssGlassSurface(
     // 活源 backdrop 也在此归口层被拦下）：实底白卡 + 墨描边 + 硬投影，
     // 绝不出现「档内残留玻璃」（与 Mono §4.5 同构裁决）。
     val stompbox = LocalStompboxTheme.current
+    // ARC-016 §4.1：毛线计数档 —— 同构结构性关闭真实采样（即便未来调用方
+    // 传入活源 backdrop 也在此归口层被拦下）：实底贴纸卡 + 1.5dp 深红描边 +
+    // 4dp 实心投影边，绝不出现「档内残留玻璃」（风格卡 §7 禁玻璃语汇）。
+    val tuft = LocalTuftTallyTheme.current
     // N-BG-002 §3.4：背景自适应乘性系数（仅缩放 tint alpha，用户 FEAT-042
     // 精调值 tintOpacity 仍优先生效 —— 二者相乘，自适应只 0.6–1.2 内微调）。
     val bgAdjust = LocalBackgroundGlassAdjustment.current
     val canRender = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !stompbox
+    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !stompbox && !tuft
     val hasLiveSource = backdrop != null && canSampleLive
 
     // ── ARC-015 §4.1 海报面板档：白实底 + 3dp 墨描边 + 5dp 硬投影
@@ -257,6 +266,31 @@ fun AbyssGlassSurface(
             shape = shape,
             color = m3Container ?: MaterialTheme.colorScheme.surfaceContainerHigh,
             border = BorderStroke(StompboxDimens.Border, StompboxColors.Ink),
+        ) {
+            CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
+                content()
+            }
+        }
+        return
+    }
+
+    // ── ARC-016 §4.1 毛线计数档：贴纸实底 + 1.5dp 深红描边 + 4dp 实心投影边
+    //（深色档描边 / 投影边翻奶白剪影 —— 风格卡 dark.ink；卡面随画布走深档
+    // Surface，与 stompbox「恒白卡」不同源：风格卡 dark.surface 原生给定）。
+    if (tuft) {
+        val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val tuftEdge = if (darkCanvas) TuftTallyNightColors.Edge else TuftTallyColors.Ink
+        val tuftFill = m3Container
+            ?: if (darkCanvas) TuftTallyNightColors.Surface else TuftTallyColors.Surface
+        Surface(
+            modifier = modifier.tuftDropEdge(
+                shape = shape,
+                offset = TuftTallyDimens.DropEdge,
+                color = tuftEdge,
+            ),
+            shape = shape,
+            color = tuftFill,
+            border = BorderStroke(TuftTallyDimens.Outline, tuftEdge),
         ) {
             CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
                 content()
