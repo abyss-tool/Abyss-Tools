@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -272,7 +271,12 @@ enum class ChipTone {
     val container: Color
         @Composable get() = if (LocalMonoTheme.current) monoContainer() else when (this) {
             INFO -> MaterialTheme.colorScheme.secondaryContainer
-            OK -> MaterialTheme.colorScheme.primaryContainer
+            // 赛博 HUD 线色可能是红族；成功态必须与警告/危险分色。
+            OK -> if (LocalHudTheme.current != null) {
+                HudTokens.Green.copy(alpha = 0.16f)
+            } else {
+                MaterialTheme.colorScheme.primaryContainer
+            }
             NEUTRAL -> MaterialTheme.colorScheme.surfaceContainerHigh
             WARN -> warnStatic().container
             ERROR -> MaterialTheme.colorScheme.errorContainer
@@ -288,7 +292,11 @@ enum class ChipTone {
     val content: Color
         @Composable get() = if (LocalMonoTheme.current) monoContent() else when (this) {
             INFO -> MaterialTheme.colorScheme.onSecondaryContainer
-            OK -> MaterialTheme.colorScheme.onPrimaryContainer
+            OK -> if (LocalHudTheme.current != null) {
+                HudTokens.Green
+            } else {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            }
             NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
             WARN -> warnStatic().content
             ERROR -> MaterialTheme.colorScheme.onErrorContainer
@@ -324,7 +332,7 @@ private fun warnStatic(): StaticTonePair = if (hudBranchActive) {
         container = HudTokens.Amber.copy(alpha = 0.16f),
         content = HudTokens.Amber,
     )
-} else if (isSystemInDarkTheme()) {
+} else if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
     StaticTonePair(container = Color(0xFF4A2B00), content = Color(0xFFFFDDB0))
 } else {
     StaticTonePair(container = Color(0xFFFFDDB0), content = Color(0xFF4A2B00))
@@ -338,7 +346,7 @@ private fun maxStatic(): StaticTonePair = if (hudBranchActive) {
         container = HudTokens.Cyan.copy(alpha = 0.16f),
         content = HudTokens.Cyan,
     )
-} else if (isSystemInDarkTheme()) {
+} else if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
     StaticTonePair(container = Color(0xFF5A3A00), content = Color(0xFFFFCF8A))
 } else {
     StaticTonePair(container = Color(0xFFFFCF8A), content = Color(0xFF5A3A00))

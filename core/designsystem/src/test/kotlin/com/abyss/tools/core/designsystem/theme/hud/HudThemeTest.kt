@@ -28,6 +28,8 @@ class HudThemeTest {
         // §16 红艳：#B31E2C → #E01238（仍处装饰档 <4.5:1）。
         assertEquals(Color(0xFFE01238), HudTokens.RedDim)
         assertEquals(Color(0xFF00E5FF), HudTokens.Cyan)
+        // 成功态语义绿：仅 ChipTone.OK 消费，不进入三强调色轮换。
+        assertEquals(Color(0xFF2BFF9B), HudTokens.Green)
         assertEquals(Color(0xFFFF8A00), HudTokens.Amber)
         // §15 去白：hud.text #F2E9EA 暖白正文 token 整体退役删除 ——
         // 正文色改由未启用强调色随机档承载（见下方字色对比度钉死）。
@@ -78,6 +80,9 @@ class HudThemeTest {
         assertTrue(contrast(HudTokens.Cyan, HudTokens.Bg) >= 4.5f)
         assertTrue(contrast(HudTokens.Cyan, HudTokens.Surface) >= 4.5f)
         assertTrue(contrast(HudTokens.Amber, HudTokens.Bg) >= 4.5f)
+        // 成功态绿信息层 ≥4.5:1（容器为绿 @16% 预混，正文仍用全亮绿）。
+        assertTrue(contrast(HudTokens.Green, HudTokens.Bg) >= 4.5f)
+        assertTrue(contrast(HudTokens.Green, HudTokens.Surface) >= 4.5f)
     }
 
     @Test
