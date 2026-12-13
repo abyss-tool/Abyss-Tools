@@ -6,6 +6,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextUnit
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -74,6 +75,13 @@ object StompboxColors {
 
     /** 墨色面上的文字（on-ink = Canvas）。 */
     val OnInk = Canvas
+
+    /**
+     * 海报场（Cobalt）上的白字 / 白指针：风格卡 §2「其上文字白或黄」的
+     * 白位角色化（钴蓝场眉标、TONIGHT 白行、旋钮白指针、行卡钴蓝芯片
+     * 白图标 —— 精修批次前散落 Color.White，现一律经本令牌取值）。
+     */
+    val OnCobalt = Color(0xFFFFFFFF)
 }
 
 /**
@@ -161,6 +169,85 @@ object StompboxDimens {
 
     /** 贴纸旋转上限（+7°）。 */
     const val StickerRotationMax: Float = 7f
+
+    /** 贴纸第三角度档（−3°，标本 / 预览用 —— 风格卡「never level」）。 */
+    const val StickerRotationAlt: Float = -3f
+
+    /** 贴纸水平内距（8pt）。 */
+    val StickerPaddingH: Dp = 8.dp
+
+    /** 贴纸垂直内距（3pt）。 */
+    val StickerPaddingV: Dp = 3.dp
+
+    /** 底栏外沿垂直留白（8pt —— 条目自带硬投影，外沿留呼吸位）。 */
+    val BarOuterPaddingV: Dp = 8.dp
+
+    /** 底栏角标墨点直径（4pt —— badge 在海报档收敛为格右上墨点）。 */
+    val BadgeDot: Dp = 4.dp
+
+    /** 底栏字形边长（20pt）。 */
+    val BarGlyphSize: Dp = 20.dp
+
+    /** 底栏字形与标签间距（4pt）。 */
+    val BarGlyphGap: Dp = 4.dp
+
+    /** 行卡图标芯片内距（8pt）。 */
+    val RowIconInset: Dp = 8.dp
+
+    /** 行卡图标边长（22pt）。 */
+    val RowIconSize: Dp = 22.dp
+
+    /** 行卡图标与标题间距（12pt）。 */
+    val RowGap: Dp = 12.dp
+}
+
+/**
+ * 标本预览专用尺寸（设置页主题卡内嵌标本 / @Preview 样张 —— 风格卡
+ * 语汇的卡片化收敛位；此前散落 Decor 文件的字面量，精修批次统一
+ * 收口至令牌层）。
+ */
+object StompboxPreviewDimens {
+    /** 海报标本高度（140pt）。 */
+    val PosterHeight: Dp = 140.dp
+
+    /** 眉标与主标间距（4pt）。 */
+    val EyebrowGap: Dp = 4.dp
+
+    /** 标本主标字号（30sp）。 */
+    val TitleSize: TextUnit = 30.sp
+
+    /** 标本主标行高（28sp —— 负行距语汇）。 */
+    val TitleLineHeight: TextUnit = 28.sp
+
+    /** 旋钮排与主标间距（10pt）。 */
+    val KnobTopGap: Dp = 10.dp
+
+    /** 同心圆出血组件边长（96pt）。 */
+    val BleedSize: Dp = 96.dp
+
+    /** 同心圆出血右向平移量（24pt —— bleed off the corner）。 */
+    val BleedOffsetX: Dp = 24.dp
+
+    /** 外环半径（46pt）。 */
+    val BleedOuterRadius: Dp = 46.dp
+
+    /** 内盘半径（32pt）。 */
+    val BleedInnerRadius: Dp = 32.dp
+
+    /** 中心墨点半径（9pt）。 */
+    val BleedDotRadius: Dp = 9.dp
+}
+
+/**
+ * @Preview 注解背景色常量（注解参数须编译期常量，故以 const 持有于
+ * 令牌层 —— 值与 [StompboxColors] 同源，改档只改一处）。
+ */
+object StompboxPreviewConsts {
+    /** 浅色画布底（= Canvas #F4F0E4）。 */
+    const val CANVAS_BG: Long = 0xFFF4F0E4L
+
+    /** 深色墨墙底（= Ink #111111）。 */
+    const val INK_BG: Long = 0xFF111111L
 }
 
 /**
@@ -182,63 +269,82 @@ val StompboxShapes: Shapes = Shapes(
 /**
  * 排版阶梯（风格卡 §3 角色表 pt→sp 映射；行高 = 字号 × 卡内 lineHeight）。
  *
- * Android 化调整（无授权 SF Pro 字族，ARC-015 §3 裁决）：
- *  - 「Compressed 大字」→ 字重 900 + 行高贴字（bill 54×0.9=49）；
- *  - 「Expanded 小标」→ label 族字重 900 + 正字距 1~1.5sp；
- *  - 「SF Mono 元数据」→ bodySmall/labelSmall 挂系统 Monospace；
- *  - 中文界面无大小写之分，大写语汇由字重/字距/留白承担。
+ * 精修批次（v0.12.x）：大标题字族落位 [StompboxDisplayFont]（Archivo
+ * Black，OFL —— ARC-015 §3 的字族补强），字距 / 行高按真实字面微调：
+ *  - Archivo Black 天生宽字面：大字位字距收敛为 −0.5sp（替代旧「0 宽」），
+ *    堆叠负行距语汇保留（bill 54×0.9）；
+ *  - 「Expanded 小标」→ 正字距收至 0.8~1.2sp（旧 1~1.5sp 为系统 Sans
+ *    顶替期的补偿值，真字面下偏宽）；
+ *  - 「SF Mono 元数据」→ bodySmall/labelSmall 挂系统 Monospace 不变；
+ *  - 中文界面无大小写之分，大写语汇由字重/字距/留白承担；
+ *  - body / 行文位不换字族（海报的行文可读性优先，保持系统 Sans）。
  */
 val StompboxTypography: Typography = Typography(
     // bill 54pt/0.9 —— 海报主标（两三行堆叠，负行距语汇 = 行高 < 字号）
     displayLarge = TextStyle(
+        fontFamily = StompboxDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 54.sp,
         lineHeight = 49.sp,
-        letterSpacing = 0.sp,
+        letterSpacing = (-0.5).sp,
     ),
     // feed ticket 46pt（两行压缩标题）
     displayMedium = TextStyle(
+        fontFamily = StompboxDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 46.sp,
         lineHeight = 42.sp,
+        letterSpacing = (-0.5).sp,
     ),
     // figure 40pt（统计数字）
     displaySmall = TextStyle(
+        fontFamily = StompboxDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 40.sp,
         lineHeight = 40.sp,
+        letterSpacing = 0.sp,
     ),
     // screen-title 50pt 的 Android 化收敛（全屏 50sp 过大，44 保留语汇）
     headlineLarge = TextStyle(
+        fontFamily = StompboxDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 44.sp,
         lineHeight = 41.sp,
+        letterSpacing = (-0.5).sp,
     ),
     // 屏幕标题（既有页 headlineMedium 消费位）
     headlineMedium = TextStyle(
+        fontFamily = StompboxDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 34.sp,
         lineHeight = 32.sp,
+        letterSpacing = (-0.25).sp,
     ),
     // row-number 26pt（行号 / 表盘读数）
     headlineSmall = TextStyle(
+        fontFamily = StompboxDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 26.sp,
         lineHeight = 26.sp,
+        letterSpacing = 0.sp,
     ),
     // action 22pt（slab 按钮 / 踏板名）
     titleLarge = TextStyle(
+        fontFamily = StompboxDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 22.sp,
         lineHeight = 22.sp,
     ),
     titleMedium = TextStyle(
+        fontFamily = StompboxDisplayFont,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 17.sp,
         lineHeight = 21.sp,
+        letterSpacing = 0.25.sp,
     ),
     // row-title 15pt/800（唯一非大写语汇位）
     titleSmall = TextStyle(
+        fontFamily = StompboxDisplayFont,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 15.sp,
         lineHeight = 19.sp,
@@ -260,18 +366,20 @@ val StompboxTypography: Typography = Typography(
         fontSize = 12.sp,
         lineHeight = 16.sp,
     ),
-    // section 12pt Expanded（黑重 + 宽字距表达）
+    // section 12pt Expanded（Archivo Black 宽字面 + 正字距表达）
     labelLarge = TextStyle(
+        fontFamily = StompboxDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 14.sp,
         lineHeight = 17.sp,
-        letterSpacing = 1.5.sp,
+        letterSpacing = 1.2.sp,
     ),
     labelMedium = TextStyle(
+        fontFamily = StompboxDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 12.sp,
         lineHeight = 15.sp,
-        letterSpacing = 1.sp,
+        letterSpacing = 0.8.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.Monospace,

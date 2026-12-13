@@ -6,6 +6,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextUnit
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -128,8 +129,10 @@ object TuftTallyNightColors {
     /** 深色档发丝线。 */
     val Hairline = Color(0xFF4A2B2D)
 
-    /** 深色档火焰橙（提亮一档保 on-flame 白字对比）。 */
-    val Flame = Color(0xFFFF6A36)
+    /** 深色档火焰橙（白字标签 18pt ExtraBold 大字号语义，WCAG AA 大
+     * 字号下限 3.0:1 —— 风格卡原值 #FF6A36 白字实测 2.85:1 差一口气，
+     * Android 化修正收至 #FF5C24 = 3.08:1；对深画布仍 5.81:1 高可见）。 */
+    val Flame = Color(0xFFFF5C24)
 
     /** 深色档砖红。 */
     val Brick = Color(0xFFD56A6C)
@@ -240,6 +243,110 @@ object TuftTallyDimens {
 
     /** 吉祥物（线轴）默认边长。 */
     val MascotSize: Dp = 40.dp
+
+    /** 章节头火焰圆点（8pt —— 风格卡 §2「in-progress section marker =
+     * Flame」的尺寸位；精修批次前散落 Components 字面量）。 */
+    val SectionDot: Dp = 8.dp
+
+    /** 胶囊标签水平内距（10pt）。 */
+    val TagHPadding: Dp = 10.dp
+
+    /** 进度条高度（10pt —— 风格卡 §6 计数器）。 */
+    val ProgressHeight: Dp = 10.dp
+
+    /** 底栏条目间距（4pt）。 */
+    val TabItemGap: Dp = 4.dp
+
+    /** 底栏角标火焰点直径（4pt）。 */
+    val BadgeDot: Dp = 4.dp
+
+    /** 未选中底栏字形边长（20pt）。 */
+    val BarGlyphSize: Dp = 20.dp
+
+    /** 选中药丸内字形边长（18pt）。 */
+    val PillGlyphSize: Dp = 18.dp
+
+    /** 药丸内字形与标签间距（4pt）。 */
+    val BarGlyphGap: Dp = 4.dp
+
+    /** 行卡图标芯片内距（8pt）。 */
+    val RowIconInset: Dp = 8.dp
+
+    /** 行卡图标边长（22pt）。 */
+    val RowIconSize: Dp = 22.dp
+
+    /** 行卡图标与标题间距（12pt）。 */
+    val RowGap: Dp = 12.dp
+}
+
+/**
+ * 药丸形状（底栏选中项展开态）：风格卡 rounded `tag/round-button: 9999px`
+ * 的等比映射（50% 全圆角胶囊 —— Compose 的 percent 圆角表达）。
+ */
+val TuftTallyPillShape: RoundedCornerShape = RoundedCornerShape(50)
+
+/**
+ * 标本预览专用尺寸（设置页主题卡内嵌标本 / @Preview 样张 —— 此前散落
+ * Decor 文件的字面量，精修批次统一收口至令牌层）。
+ */
+object TuftTallyPreviewDimens {
+    /** 标本波浪头高度（118pt）。 */
+    val WaveHeight: Dp = 118.dp
+
+    /** 标本标题块顶部内距（16pt —— 风格卡 §5「标题块起点 = 安全区下
+     * 10pt」在卡片化标本里的收敛位）。 */
+    val TitleTop: Dp = 16.dp
+
+    /** 标本标题字号（30sp）。 */
+    val TitleSize: TextUnit = 30.sp
+
+    /** 标本标题行高（28sp —— 负行距堆叠语汇）。 */
+    val TitleLineHeight: TextUnit = 28.sp
+
+    /** 吉祥物顶部内距（10pt）。 */
+    val MascotTop: Dp = 10.dp
+
+    /** 标本吉祥物边长（36pt）。 */
+    val MascotSize: Dp = 36.dp
+
+    /** 词表样张吉祥物边长（44pt —— 词汇标本里的放大展示位）。 */
+    val VocabularyMascotSize: Dp = 44.dp
+
+    /** 首卡上压波浪下缘量（88pt —— 风格卡 §5「first card overlaps
+     * the wave's lower edge」在标本里的落位）。 */
+    val CardOverlap: Dp = 88.dp
+
+    /** 卡内行间距（10pt）。 */
+    val RowGap: Dp = 10.dp
+
+    /** 标本计数大数字字号（44sp）。 */
+    val CounterSize: TextUnit = 44.sp
+
+    /** 标本计数大数字行高（44sp）。 */
+    val CounterLineHeight: TextUnit = 44.sp
+
+    /** 标本计数大数字字距（−2sp —— counter 语汇的标本位收敛）。 */
+    val CounterTracking: TextUnit = (-2).sp
+
+    /** 标签行间距（8pt）。 */
+    val TagGap: Dp = 8.dp
+
+    /** 标签行尾部留白（4pt）。 */
+    val TagSpacer: Dp = 4.dp
+
+    /** 标本织片样本边长（28pt）。 */
+    val SwatchSize: Dp = 28.dp
+}
+
+/**
+ * @Preview 注解背景色常量（注解参数须编译期常量 —— 令牌层唯一持有点）。
+ */
+object TuftTallyPreviewConsts {
+    /** 浅色画布底（= Canvas #F8EBE2）。 */
+    const val CANVAS_BG: Long = 0xFFF8EBE2L
+
+    /** 深色画布底（= NightColors.Canvas #241214）。 */
+    const val INK_BG: Long = 0xFF241214L
 }
 
 /**
@@ -264,33 +371,38 @@ val TuftTallyShapes: Shapes = Shapes(
  * 排版阶梯（风格卡 typography 角色表 pt→sp 映射；行高 = 字号 × 卡内
  * lineHeight）。
  *
- * Android 化调整（无授权 SF Pro 字族，ARC-016 §3 裁决）：
- *  - 「Expanded Black 大字」（wordmark/display/counter/figure）→ 字重
- *    900 + 原生负字距（−1.5~−3sp）+ 数字位挂 `tnum`（tabular figures
- *    表达 `.monospacedDigit()`）；
- *  - 「Rounded 正文」（card-title/button/instruction/body/meta/tag）→
- *    字重 600~800 + 系统默认 Sans（圆体感由字重承担）；
+ * 精修批次（v0.12.x）：字族落位（ARC-016 §3 补强）——「SF Pro
+ * Expanded」→ [TuftTallyDisplayFont]（Baloo 2 ExtraBold，OFL）、
+ * 「SF Pro Rounded」→ [TuftTallyTextFont]（Baloo 2 600/700/800），
+ * 并按真字面重调字距 / 行高：
+ *  - Baloo 2 字面圆润宽厚：counter / figure 负字距从 −3/−2sp 收至
+ *    −2/−1.5sp（圆弧笔画贴太近会糊成团），tnum 数字位真字族原生支持；
+ *  - 行高整体按卡内比率保留，button / tag 的 ×1.0 直落（Baloo 2 的
+ *    ascender 较高，视觉下沉感天然成立，不再需要行高补偿）；
  *  - 中文界面无大小写之分，大写语汇由字重 / 字距 / 留白承担。
  */
 val TuftTallyTypography: Typography = Typography(
-    // counter 68pt/900/−3 —— 当前行大数字（数字位 tnum）
+    // counter 68pt/900/−2 —— 当前行大数字（数字位 tnum，Baloo 2 原生支持）
     displayLarge = TextStyle(
+        fontFamily = TuftTallyDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 68.sp,
         lineHeight = 68.sp,
-        letterSpacing = (-3).sp,
-        fontFeatureSettings = "tnum",
-    ),
-    // figure 52pt/900/−2 —— 统计数字
-    displayMedium = TextStyle(
-        fontWeight = FontWeight.Black,
-        fontSize = 52.sp,
-        lineHeight = 52.sp,
         letterSpacing = (-2).sp,
         fontFeatureSettings = "tnum",
     ),
-    // wordmark 50pt/900/−1.5 × 0.86 —— 封面标两行堆叠（负行距语汇）
+    // figure 52pt/900/−1.5 —— 统计数字
+    displayMedium = TextStyle(
+        fontFamily = TuftTallyDisplayFont,
+        fontWeight = FontWeight.Black,
+        fontSize = 52.sp,
+        lineHeight = 52.sp,
+        letterSpacing = (-1.5).sp,
+        fontFeatureSettings = "tnum",
+    ),
+    // wordmark 50pt/900/−1 × 0.86 —— 封面标两行堆叠（负行距语汇）
     displaySmall = TextStyle(
+        fontFamily = TuftTallyDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 50.sp,
         lineHeight = 43.sp,
@@ -298,6 +410,7 @@ val TuftTallyTypography: Typography = Typography(
     ),
     // display 34pt/900/−1 × 0.92 —— 大屏标题（全大写语汇位）
     headlineLarge = TextStyle(
+        fontFamily = TuftTallyDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 34.sp,
         lineHeight = 31.sp,
@@ -305,6 +418,7 @@ val TuftTallyTypography: Typography = Typography(
     ),
     // display 32pt（屏标题 —— 既有页 headlineMedium 消费位）
     headlineMedium = TextStyle(
+        fontFamily = TuftTallyDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 32.sp,
         lineHeight = 30.sp,
@@ -312,6 +426,7 @@ val TuftTallyTypography: Typography = Typography(
     ),
     // 小数字 / 行号（counter 语汇的小号位，tnum）
     headlineSmall = TextStyle(
+        fontFamily = TuftTallyDisplayFont,
         fontWeight = FontWeight.Black,
         fontSize = 26.sp,
         lineHeight = 26.sp,
@@ -320,54 +435,63 @@ val TuftTallyTypography: Typography = Typography(
     ),
     // card-title 22pt/800 × 1.15 —— 主视觉项目名
     titleLarge = TextStyle(
+        fontFamily = TuftTallyTextFont,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 22.sp,
         lineHeight = 25.sp,
     ),
     // row-title 17pt/800 —— 列表名 / 章节头
     titleMedium = TextStyle(
+        fontFamily = TuftTallyTextFont,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 17.sp,
         lineHeight = 20.sp,
     ),
     // row-title 小号位 15pt/800
     titleSmall = TextStyle(
+        fontFamily = TuftTallyTextFont,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 15.sp,
         lineHeight = 18.sp,
     ),
     // instruction 18pt/600 × 1.35 —— 行说明文
     bodyLarge = TextStyle(
+        fontFamily = TuftTallyTextFont,
         fontWeight = FontWeight.SemiBold,
         fontSize = 18.sp,
         lineHeight = 24.sp,
     ),
     // body 14pt/600 × 1.35 —— 副行
     bodyMedium = TextStyle(
+        fontFamily = TuftTallyTextFont,
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 19.sp,
     ),
     // meta 13pt/700 × 1.3 —— 时间戳 / 元数据
     bodySmall = TextStyle(
+        fontFamily = TuftTallyTextFont,
         fontWeight = FontWeight.Bold,
         fontSize = 13.sp,
         lineHeight = 17.sp,
     ),
     // button 18pt/800 × 1.0 —— 全部按钮标签（M3 Button 缺省消费位）
     labelLarge = TextStyle(
+        fontFamily = TuftTallyTextFont,
         fontWeight = FontWeight.ExtraBold,
         fontSize = 18.sp,
         lineHeight = 18.sp,
     ),
     // meta 小号位 13pt/700
     labelMedium = TextStyle(
+        fontFamily = TuftTallyTextFont,
         fontWeight = FontWeight.Bold,
         fontSize = 13.sp,
         lineHeight = 17.sp,
     ),
     // tag 12pt/700 × 1.0 —— 胶囊标签
     labelSmall = TextStyle(
+        fontFamily = TuftTallyTextFont,
         fontWeight = FontWeight.Bold,
         fontSize = 12.sp,
         lineHeight = 12.sp,
