@@ -9,6 +9,8 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentBar
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 
 /**
  * M3E 进度指示族（U2 收口，方案 §5「LoadingState / 进度」行 + §7 动效编排）：
@@ -54,6 +56,13 @@ fun AbyssLoadingIndicator(
     /** 确定进度（0f..1f）；null = 不定态（morph 循环）。 */
     progress: (() -> Float)? = null,
 ) {
+    // N-UI-008 §17 · HUD 档确定态 → 分段式数据条（参考图弹药/生命条语汇；
+    // 静态直画零新增动画，四档动效全兼容，reduced-motion 无需降级分支）。
+    // 不定态不接管（morph 循环无分段等价物，颜色随 HUD 派生色板自动适配）。
+    if (progress != null && LocalHudTheme.current != null) {
+        HudSegmentBar(progress = progress, modifier = modifier)
+        return
+    }
     if (rememberReducedMotion()) {
         // 直切语义（Motion.kt 总闸）：静态确定态 —— 有进度显示进度，
         // 无进度停在轨道起点（不播任何循环动画）。
@@ -78,6 +87,12 @@ fun AbyssWavyProgress(
     /** 确定进度（0f..1f）；null = 不定态（波幅往复）。 */
     progress: (() -> Float)? = null,
 ) {
+    // N-UI-008 §17 · HUD 档确定态 → 分段式数据条（与 AbyssLoadingIndicator
+    // 同口径；20 个下载/备份/扫描类调用点经两封装自动继承）。
+    if (progress != null && LocalHudTheme.current != null) {
+        HudSegmentBar(progress = progress, modifier = modifier)
+        return
+    }
     if (rememberReducedMotion()) {
         // N-UPD-005（P0）：与 AbyssLoadingIndicator 同款 —— 关闭确定态末端
         // stop indicator 小圆点（reduced motion 降级路径同样不能带点）。
