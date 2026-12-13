@@ -59,8 +59,16 @@ object PluginContract {
     /** Linux 运行时服务动作串（abyss-plugin-linux 的 LinuxRuntimeService 发现）。 */
     const val ACTION_LINUX_RUNTIME: String = "com.abyss.tools.plugin.action.LINUX_RUNTIME"
 
-    /** 当前组织内唯一注册的能力 id（abyss-plugin-linux 提供）。 */
+    /** 组织内已注册能力 id —— 底座类（abyss-plugin-linux 提供）。 */
     const val CAPABILITY_LINUX_RUNTIME_V1: String = "linux-runtime-v1"
+
+    /**
+     * 组织内已注册能力 id —— 病毒拦截（abyss-plugin-virus-guard 提供，
+     * FEAT-045 双 APK 对抗 P0）：宿主侧经 `PluginBroker.getInternalSession` 消费
+     * Gen-20 判定内核（安装事件归一判定 / 全盘扫描）；插件仓经 AIDL 双向桥
+     * （ACTION_PLUGIN）暴露能力，SessionGrant 鉴权与 linux 底座同款纪律。
+     */
+    const val CAPABILITY_ANTIVIRUS_ENGINE_V1: String = "antivirus-engine-v1"
 
     /** 能力 id 合法形态：`^[a-z0-9-]+-v[0-9]+$`（主版本变化必须新开 id）。 */
     val CAPABILITY_PATTERN: Regex = Regex("^[a-z0-9-]+-v[0-9]+$")

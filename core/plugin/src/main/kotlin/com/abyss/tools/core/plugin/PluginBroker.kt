@@ -4,6 +4,21 @@ import com.abyss.tools.core.common.SemVer
 import com.abyss.tools.plugin.api.PluginContract
 
 /**
+ * 底座绑定注册表项（capability → 底座插件）：宿主自消费通道的能力白名单。
+ * 能力收敛（④）仍以索引 provides 为准 —— 本表只声明「宿主内部模块可向哪个
+ * 底座发起会话」与引导文案，不替代四重校验。新增能力先在主仓
+ * [com.abyss.tools.plugin.api.PluginContract] 登记常量，再在此注册。
+ */
+data class BaseBinding(
+    /** 能力 id（已注册常量，形如 `linux-runtime-v1` / `antivirus-engine-v1`）。 */
+    val capability: String,
+    /** 底座插件 id（索引快照中存在且 provides 该能力）。 */
+    val pluginId: String,
+    /** 人话名称（未安装 / 需升级引导文案用）。 */
+    val displayName: String,
+)
+
+/**
  * 宿主 PluginBroker（ARC-104 §4 —— 主壳自消费通道，纯 JVM 可单测）。
  *
  * 三个事实先摆清楚（为什么需要这个类）：
@@ -19,6 +34,10 @@ import com.abyss.tools.plugin.api.PluginContract
  * 能力 ∈ 底座 provides、minHost / minApp、ChannelPolicy、底座已安装、审计、一次性
  * nonce、DeathRecipient 撤销全部照做。grant TTL 收紧到 ≤60s，底座未装即
  * `E_RUNTIME_UNAVAILABLE` + 一键引导，绝不谎报可用。
+ *
+ * FEAT-045 P0：能力白名单从「仅 linux-runtime-v1」扩展为 [BaseBinding] 注册表
+ * —— 病毒拦截（antivirus-engine-v1，宿主守护模块消费 Gen-20 判定内核）入表，
+ * 新增能力不动校验链，只登记「能力 → 底座 + 引导文案」。
  */
 class PluginBroker(
     private val resolver: DependencyResolver,
@@ -27,8 +46,8 @@ class PluginBroker(
     private val hostPackage: String,
     /** 宿主自身发布签名指纹（64 位 hex，冒号 / 空行归一后比对；fail-closed）。 */
     hostSignerSha256: String,
-    /** Linux 底座插件 id（SRS-106：abyss-plugin-linux）。 */
-    private val basePluginId: String = LINUX_BASE_PLUGIN_ID,
+    /** 能力白名单注册表（capability → 底座插件 + 引导文案；FEAT-045 P0 起多能力）。 */
+    private val bindings: Map<String, BaseBinding> = DEFAULT_BINDINGS,
     /** 审计出口（Android 侧接 DiagnosticsLog；单测收集到列表）。 */
     private val onAudit: (AuditEvent) -> Unit = {},
 ) {
@@ -111,10 +130,11 @@ class PluginBroker(
         if (sessionId.isBlank()) {
             return denied("E_GRANT_INVALID", "会话标识为空 —— 拒绝签发内部令牌（请重试并携带 sessionId）")
         }
-        // ① 能力必须是注册能力（当前唯一：linux-runtime-v1）
-        if (request.capability != PluginContract.CAPABILITY_LINUX_RUNTIME_V1) {
-            return denied("E_CAPABILITY_MISMATCH", "请求的能力未注册：${request.capability}")
-        }
+        // ① 能力必须在白名单注册表内（linux-runtime-v1 / antivirus-engine-v1 / 后续登记项）
+        val binding = bindings[request.capability]
+            ?: return denied("E_CAPABILITY_MISMATCH", "请求的能力未注册：${request.capability}")
+        val basePluginId = binding.pluginId
+        val baseName = binding.displayName
         // ② 宿主自校验：包名 + 签名指纹必须就是宿主自己（不给自己发免检通行证）
         val callerSigner = normalizeSha256(request.callerSignerSha256)
         if (request.callerPackage != hostPackage || callerSigner == null || callerSigner != hostSigner) {
@@ -124,7 +144,7 @@ class PluginBroker(
         val base = index.plugins.firstOrNull { it.id == basePluginId }
             ?: return denied(
                 "E_RUNTIME_UNAVAILABLE",
-                "Linux 运行环境（$basePluginId）未上架或已归档 —— 无法建立会话",
+                "${binding.displayName}（$basePluginId）未上架或已归档 —— 无法建立会话",
                 Remedy.INSTALL_BASE_PLUGIN,
             )
         when (val resolution = resolver.resolve(basePluginId, index, installed)) {
@@ -140,7 +160,7 @@ class PluginBroker(
         }
         // ④ 能力收敛：请求能力 ∈ 底座 provides（能力可收紧不可放宽）
         val provide = base.provides.firstOrNull { it.capability == request.capability }
-            ?: return denied("E_CAPABILITY_MISMATCH", "$basePluginId 未提供 ${request.capability} 能力（能力版本不兼容）")
+            ?: return denied("E_CAPABILITY_MISMATCH", "$baseName 未提供 ${request.capability} 能力（能力版本不兼容）")
         ChannelPolicy.validateEntry(base)?.let { reason ->
             return denied("E_CAPABILITY_MISMATCH", "底座插件渠道不合规（$reason）—— 已拒绝解析", Remedy.RETRY)
         }
@@ -148,7 +168,7 @@ class PluginBroker(
         val baseVersion = installed[basePluginId]
             ?: return denied(
                 "E_RUNTIME_UNAVAILABLE",
-                "请先安装 Linux 运行环境（$basePluginId）再使用此功能",
+                "请先安装${binding.displayName}（$basePluginId）再使用此功能",
                 Remedy.INSTALL_BASE_PLUGIN,
             )
         // ⑤′ since 门槛（NB-27）：能力自 provide.since 版本起才存在 —— 已装版本
@@ -162,7 +182,7 @@ class PluginBroker(
         if (since != null && baseVersion < since) {
             return denied(
                 "E_DEP_VERSION",
-                "Linux 运行环境需升级到 ${provide.since} 才提供 ${request.capability}（当前已装 $baseVersion）",
+                "${binding.displayName}需升级到 ${provide.since} 才提供 ${request.capability}（当前已装 $baseVersion）",
                 Remedy.INSTALL_BASE_PLUGIN,
             )
         }
@@ -181,6 +201,27 @@ class PluginBroker(
     companion object {
         /** Linux 底座插件 id（与 ToolCatalog 的 linux-runtime 条目 pluginId 同源）。 */
         const val LINUX_BASE_PLUGIN_ID: String = "abyss-plugin-linux"
+
+        /** 病毒拦截插件 id（FEAT-045 双 APK 对抗：Gen-20 判定内核提供方）。 */
+        const val ANTIVIRUS_PLUGIN_ID: String = "abyss-plugin-virus-guard"
+
+        /**
+         * 宿主自消费通道的能力白名单注册表（FEAT-045 P0 起多能力）：
+         * 能力 id 全部来自 [PluginContract] 已登记常量；新增能力 = 先登记常量，
+         * 再在此注册底座映射，宿主侧校验链（签名 / provides / 版本门槛）零改动。
+         */
+        val DEFAULT_BINDINGS: Map<String, BaseBinding> = linkedMapOf(
+            PluginContract.CAPABILITY_LINUX_RUNTIME_V1 to BaseBinding(
+                capability = PluginContract.CAPABILITY_LINUX_RUNTIME_V1,
+                pluginId = LINUX_BASE_PLUGIN_ID,
+                displayName = "Linux 运行环境",
+            ),
+            PluginContract.CAPABILITY_ANTIVIRUS_ENGINE_V1 to BaseBinding(
+                capability = PluginContract.CAPABILITY_ANTIVIRUS_ENGINE_V1,
+                pluginId = ANTIVIRUS_PLUGIN_ID,
+                displayName = "病毒拦截",
+            ),
+        )
 
         /**
          * 依赖底座的消费方插件 id（宿主侧静态知识，与 plugins.json hubVersion 0.4.0 的 depends 对齐）：

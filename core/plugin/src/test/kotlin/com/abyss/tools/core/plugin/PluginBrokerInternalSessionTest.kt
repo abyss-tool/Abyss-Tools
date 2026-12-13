@@ -1,6 +1,7 @@
 package com.abyss.tools.core.plugin
 
 import com.abyss.tools.core.common.SemVer
+import com.abyss.tools.plugin.api.ProvideSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -218,5 +219,80 @@ class PluginBrokerInternalSessionTest {
         assertNotNull(PluginBroker.normalizeSha256(hostSignerHex))
         assertNull(PluginBroker.normalizeSha256("zz"))
         assertNull(PluginBroker.normalizeSha256(null))
+    }
+
+    // ── FEAT-045 P0：antivirus-engine-v1 注册进能力白名单（双 APK 对抗）────
+
+    /** 索引中的病毒拦截条目声明 antivirus-engine-v1（hub 同步前的等价形态）。 */
+    private fun antivirusIndex(since: String = "0.2.0"): PluginIndex = fixtureIndex().let { idx ->
+        idx.copy(
+            plugins = idx.plugins.map { e ->
+                if (e.id == PluginBroker.ANTIVIRUS_PLUGIN_ID) {
+                    e.copy(provides = listOf(ProvideSpec(capability = "antivirus-engine-v1", since = since)))
+                } else {
+                    e
+                }
+            },
+        )
+    }
+
+    @Test
+    fun `FEAT-045 - antivirus-engine-v1 注册在白名单且正向签发 INTERNAL 令牌`() {
+        val audit = mutableListOf<PluginBroker.AuditEvent>()
+        val binding = broker(audit).getInternalSession(
+            request(requesterId = "internal:guard", capability = "antivirus-engine-v1"),
+            antivirusIndex(),
+            mapOf(PluginBroker.ANTIVIRUS_PLUGIN_ID to SemVer.parse("0.2.0")!!),
+            "sess-av-1",
+        )
+        val ok = binding as PluginBroker.Binding.Authorized
+        assertEquals(PluginBroker.ANTIVIRUS_PLUGIN_ID, ok.basePluginId)
+        assertEquals("antivirus-engine-v1", ok.capability)
+        assertEquals(GrantScope.INTERNAL, ok.grant.scope)
+        assertEquals("internal:guard", ok.grant.requesterId)
+        assertEquals("AUTHORIZED", audit.single().outcome)
+    }
+
+    @Test
+    fun `FEAT-045 - 索引未声明 provides 该能力 - E_CAPABILITY_MISMATCH（能力收敛不虚标）`() {
+        // hub 同步前的真实索引形态：条目在、能力没声明 —— 拒签且人话点名
+        val binding = broker().getInternalSession(
+            request(capability = "antivirus-engine-v1"),
+            fixtureIndex(),
+            mapOf(PluginBroker.ANTIVIRUS_PLUGIN_ID to SemVer.parse("0.1.0")!!),
+            "sess-x",
+        )
+        val denied = binding as PluginBroker.Binding.Denied
+        assertEquals("E_CAPABILITY_MISMATCH", denied.code)
+        assertTrue(denied.humanReason.contains("未提供 antivirus-engine-v1"))
+    }
+
+    @Test
+    fun `FEAT-045 - 插件未安装 - E_RUNTIME_UNAVAILABLE 一键引导绝不谎报可用`() {
+        val binding = broker().getInternalSession(
+            request(capability = "antivirus-engine-v1"),
+            antivirusIndex(),
+            installed = emptyMap(),
+            "sess-x",
+        )
+        val denied = binding as PluginBroker.Binding.Denied
+        assertEquals("E_RUNTIME_UNAVAILABLE", denied.code)
+        assertEquals(PluginBroker.Remedy.INSTALL_BASE_PLUGIN, denied.remedy)
+        assertTrue(denied.humanReason.contains("病毒拦截"))
+        assertTrue(denied.humanReason.contains("请先安装"))
+    }
+
+    @Test
+    fun `FEAT-045 - 已装版本低于 since 门槛 - E_DEP_VERSION 升级引导（NB-27 同款）`() {
+        val binding = broker().getInternalSession(
+            request(capability = "antivirus-engine-v1"),
+            antivirusIndex(since = "0.2.0"),
+            mapOf(PluginBroker.ANTIVIRUS_PLUGIN_ID to SemVer.parse("0.1.0")!!),
+            "sess-x",
+        )
+        val denied = binding as PluginBroker.Binding.Denied
+        assertEquals("E_DEP_VERSION", denied.code)
+        assertEquals(PluginBroker.Remedy.INSTALL_BASE_PLUGIN, denied.remedy)
+        assertTrue(denied.humanReason.contains("升级"))
     }
 }
