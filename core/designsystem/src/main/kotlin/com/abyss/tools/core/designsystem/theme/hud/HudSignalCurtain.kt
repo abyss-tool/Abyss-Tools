@@ -47,7 +47,7 @@ import kotlin.math.abs
  *    主题跳动；无圆角、无投影、无图片（§5.5 视觉红线）。
  *
  * 放在 `core:designsystem`（theme/hud），不进 motion_transition_lint 的
- * M123 扫描面（AbyssRoot / PagingTabContent / component/**）—— 幕布是
+ * M123 扫描面（AbyssRoot / PagingTabContent / component 目录）—— 幕布是
  * token 定义层的一部分，AbyssRoot 换页链路保持直切纪律零动画（§7.1）。
  */
 @Composable

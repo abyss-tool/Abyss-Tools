@@ -21,20 +21,23 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ThemeTransitionStateMachineTest {
 
+    /** 可变布尔持有者（currentValue 闭包与断言共享同一真值）。 */
+    private class Flag(var value: Boolean)
+
     private fun makeController(
-        current: Boolean,
+        current: Flag,
         commits: MutableList<Boolean>,
         scope: CoroutineScope,
     ) = CyberpunkThemeTransitionController(
         scope = scope,
-        currentValue = { current },
-        commit = { current = it; commits += it },
+        currentValue = { current.value },
+        commit = { current.value = it; commits += it },
         awaitSettleFrames = { /* 测试即时：换帧等待由真机验证 */ },
     )
 
     @Test
     fun `完整转场 request 覆盖后提交 揭示后回 IDLE`() = runTest {
-        var current = false
+        val current = Flag(false)
         val commits = mutableListOf<Boolean>()
         val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         val controller = makeController(current, commits, scope)
@@ -50,7 +53,7 @@ class ThemeTransitionStateMachineTest {
         // 幕布覆盖完成回执（generation 匹配）→ SWAPPING 提交 + 揭示等待。
         controller.onCovered(1)
         assertEquals(listOf(true), commits)
-        assertTrue("提交值已写入", current)
+        assertTrue("提交值已写入", current.value)
         assertTrue("SWAPPING/REVEALING 期间 snapScheme 必须为 true", controller.snapScheme.value)
         assertEquals(HudThemeCurtainPhase.REVEALING, controller.phase.value)
 
@@ -65,7 +68,7 @@ class ThemeTransitionStateMachineTest {
 
     @Test
     fun `目标等于当前值时直接返回不播放幕布`() = runTest {
-        var current = false
+        val current = Flag(false)
         val commits = mutableListOf<Boolean>()
         val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         val controller = makeController(current, commits, scope)
@@ -79,7 +82,7 @@ class ThemeTransitionStateMachineTest {
 
     @Test
     fun `转场期间快速重复请求被忽略`() = runTest {
-        var current = false
+        val current = Flag(false)
         val commits = mutableListOf<Boolean>()
         val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         val controller = makeController(current, commits, scope)
@@ -96,7 +99,7 @@ class ThemeTransitionStateMachineTest {
 
     @Test
     fun `过期 generation 回执被忽略`() = runTest {
-        var current = false
+        val current = Flag(false)
         val commits = mutableListOf<Boolean>()
         val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         val controller = makeController(current, commits, scope)
@@ -115,7 +118,7 @@ class ThemeTransitionStateMachineTest {
 
     @Test
     fun `COVERING 回执超时 fail_open 立即提交进入揭示`() = runTest {
-        var current = false
+        val current = Flag(false)
         val commits = mutableListOf<Boolean>()
         val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         val controller = makeController(current, commits, scope)
@@ -129,13 +132,13 @@ class ThemeTransitionStateMachineTest {
         advanceTimeBy((HudTransitionTokens.RevealTimeoutMs + 10).toLong())
         assertEquals(HudThemeCurtainPhase.IDLE, controller.phase.value)
         assertFalse(controller.snapScheme.value)
-        assertTrue("已提交值保持新主题", current)
+        assertTrue("已提交值保持新主题", current.value)
         scope.cancel()
     }
 
     @Test
     fun `协程取消 已提交保持新主题 清幕回 IDLE`() = runTest {
-        var current = false
+        val current = Flag(false)
         val commits = mutableListOf<Boolean>()
         val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         val controller = makeController(current, commits, scope)
@@ -152,7 +155,7 @@ class ThemeTransitionStateMachineTest {
 
     @Test
     fun `协程取消 未提交保持旧主题 清幕回 IDLE`() = runTest {
-        var current = false
+        val current = Flag(false)
         val commits = mutableListOf<Boolean>()
         val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
         val controller = makeController(current, commits, scope)
@@ -162,7 +165,7 @@ class ThemeTransitionStateMachineTest {
         scope.cancel() // 覆盖阶段取消：未提交
         assertEquals(HudThemeCurtainPhase.IDLE, controller.phase.value)
         assertTrue("未提交保持旧主题（零提交）", commits.isEmpty())
-        assertFalse(current)
+        assertFalse(current.value)
         scope.cancel()
     }
 }

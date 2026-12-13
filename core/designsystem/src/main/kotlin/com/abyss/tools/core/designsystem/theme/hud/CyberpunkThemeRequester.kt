@@ -34,7 +34,7 @@ interface CyberpunkThemeRequester {
 }
 
 /** 主题切换请求通道；缺省 null = 宿主未接线（调用方 fallback 直写）。 */
-val LocalCyberpunkThemeRequester = compositionLocalOf<CyberpunkThemeRequester?>(null)
+val LocalCyberpunkThemeRequester = compositionLocalOf<CyberpunkThemeRequester?> { null }
 
 /**
  * N-UI-009 §5.4 · 主题幕布状态机（COVERING → SWAPPING → REVEALING → IDLE）。
