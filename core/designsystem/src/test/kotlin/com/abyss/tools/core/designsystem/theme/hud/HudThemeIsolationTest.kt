@@ -2,6 +2,8 @@ package com.abyss.tools.core.designsystem.theme.hud
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.ui.test.junit4.createComposeRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -34,18 +36,30 @@ class HudThemeIsolationTest {
         var hudSeen: HudThemeContract? = DefaultHudTheme(HudMotion.FULL) // 哨兵：非 null 初值防假绿
         var insideScheme: ColorScheme? = null
         var outsideScheme: ColorScheme? = null
+        // N-UI-009 §5.1：稳定壳 —— 关闭态 typography / shapes 也必须与
+        // wrapper 外逐字段相等（恒定 MaterialTheme 结构，AC-1 零漂移）。
+        var insideTypography: Typography? = null
+        var outsideTypography: Typography? = null
+        var insideShapes: Shapes? = null
+        var outsideShapes: Shapes? = null
         composeRule.setContent {
             com.abyss.tools.core.designsystem.theme.AbyssTheme {
                 outsideScheme = MaterialTheme.colorScheme
+                outsideTypography = MaterialTheme.typography
+                outsideShapes = MaterialTheme.shapes
                 HudTheme(enabled = false) {
                     hudSeen = LocalHudTheme.current
                     insideScheme = MaterialTheme.colorScheme
+                    insideTypography = MaterialTheme.typography
+                    insideShapes = MaterialTheme.shapes
                 }
             }
         }
         composeRule.waitForIdle()
         assertNull(hudSeen)
         assertEquals(outsideScheme, insideScheme)
+        assertEquals(outsideTypography, insideTypography)
+        assertEquals(outsideShapes, insideShapes)
     }
 
     @Test

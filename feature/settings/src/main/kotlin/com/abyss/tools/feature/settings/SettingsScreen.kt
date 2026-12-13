@@ -147,6 +147,7 @@ import com.abyss.tools.core.shell.SessionOutcome
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudMotion
 import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
+import com.abyss.tools.core.designsystem.theme.hud.LocalCyberpunkThemeRequester
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import java.io.File
 import androidx.compose.ui.platform.LocalContext
@@ -2059,6 +2060,11 @@ private fun CyberpunkThemeCard(
     settings: SettingsRepository,
     hudTheme: HudThemeController?,
 ) {
+    // N-UI-009 §5.3：开关经主题切换请求通道（请求 → 覆盖 → 提交 → 揭示）
+    //—— 设置写入发生在幕布不透明后；无宿主（预览 / 单测 / 旧宿主）时
+    // fallback 直写，稳定壳仍生效（不再强制回首页）。
+    val requester = LocalCyberpunkThemeRequester.current
+    val themeTransitioning = requester?.isTransitioning?.value ?: false
     val accent = settings.cyberpunkAccent
     Column(
         modifier = Modifier
@@ -2087,7 +2093,27 @@ private fun CyberpunkThemeCard(
             }
             Switch(
                 checked = settings.cyberpunkTheme,
-                onCheckedChange = { settings.cyberpunkTheme = it },
+                // N-UI-009 FR-017：转场期间 disabled（TalkBack 可读），
+                // 不得双重提交；快速重复点击由控制器忽略（FR-006）。
+                enabled = !themeTransitioning,
+                onCheckedChange = { enabled ->
+                    val r = requester
+                    if (r != null) {
+                        r.requestCyberpunkTheme(enabled)
+                    } else {
+                        settings.cyberpunkTheme = enabled
+                    }
+                },
+            )
+        }
+        // N-UI-009 FR-017：转场期间旁路状态行（同步中；完成态由 Switch
+        // 真实状态朗读，不依赖颜色单独表意）。
+        if (themeTransitioning) {
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = "LINK SYNC // 同步中",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (settings.cyberpunkTheme) {

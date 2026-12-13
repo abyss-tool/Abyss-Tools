@@ -42,6 +42,10 @@ FROZEN_MARKERS: tuple[str, ...] = (
     "NO TELEMETRY",
     "BUFFER EMPTY",
     "84 40",
+    # N-UI-009 §4.4：主题转场状态串（THEME ONLINE / THEME OFFLINE）入表
+    #（三源同批冻结：本表 / HudDecor / HudThemeTest）。
+    "THEME ONLINE",
+    "THEME OFFLINE",
 )
 
 # ── 路径契约 ─────────────────────────────────────────────────────────────

@@ -187,6 +187,9 @@ class HudThemeTest {
                 "NO TELEMETRY",
                 "BUFFER EMPTY",
                 "84 40",
+                // N-UI-009 §4.4：主题转场状态串三源冻结（HudDecor / 门禁 / 本表）。
+                "THEME ONLINE",
+                "THEME OFFLINE",
             ),
             HudDecor.ALL_MARKERS,
         )

@@ -18,9 +18,11 @@ HUD 强调色线族门禁（第 19 步；由 FEAT-046 check_nightcity_similarity
   [S3b] 皮肤档回潮红线：`CyberpunkSkin` / `LocalCyberpunkSkin` /
        `cyberpunkSkin` 在全部 main 源集零出现（v0.12.33 合并裁决守卫延续）；
   [S3c] 夜之城整档替换路线退役守卫（本批次新增）：`NightCity` / `NCITY` /
-       `Rajdhani` / `LocalCyberpunkTheme` / glitch 宿主 / 夜之城背景修饰
-       符 / 赛博拉丁字体资产 在 main 源集零出现（含注释与 res/font）——
-       再入仓即红；
+       `LocalCyberpunkTheme` / glitch 宿主 / 夜之城背景修饰
+       符 在 main 源集零出现（含注释）—— 再入仓即红。
+       N-UI-009 修订：Rajdhani 字体资产经规格评审恢复（§4.1 三字重
+       OFL 1.1 拉丁子集），移出退役清单；仅保留夜之城整档替换路线的
+       其余 token 退役。
   [S4] 关闭态零漂移与接线锚点：AbyssTheme 强调色参数缺省 EYE_RED、
        LocalCyberpunkAccent 缺省与 provides、HudTheme wrapper 单点消费
        （hudActive = enabled && !mono + hudColorScheme(accent, textAccent)
@@ -136,8 +138,10 @@ LINE_FAMILY_CONTRAST_RULES: list[tuple[str, str, str, str, float, str]] = [
 RETIRED_TOKENS = (
     "NightCity",
     "NCITY",
-    "Rajdhani",
-    "LocalCyberpunkTheme",
+    # N-UI-009：新增 LocalCyberpunkThemeRequester（主题切换请求通道）经
+    # 评审入仓 —— 负向断言放行；夜之城整档替换主题通道本体仍零出现
+    #（本表自 N-UI-009 起按正则匹配，其余为普通子串）。
+    r"LocalCyberpunkTheme(?!Requester)",
     "CyberpunkGlitchHost",
     "CyberpunkHudOverlay",
     "nightCityBackdrop",
@@ -146,8 +150,8 @@ RETIRED_TOKENS = (
 )
 # 皮肤档回潮红线（v0.12.33 合并裁决守卫延续）
 SKIN_REGRESSION_TOKENS = ("CyberpunkSkin", "LocalCyberpunkSkin", "cyberpunkSkin")
-# 退役字体资产（res/font 目录内不得残留）
-RETIRED_FONT_FILES = ("rajdhani_regular.ttf", "rajdhani_semibold.ttf", "rajdhani_bold.ttf")
+# N-UI-009 §4.1：rajdhani_*.ttf 三字重经规格评审恢复（OFL 1.1 拉丁子集，
+# 预算 ≤200KB）—— 字体退役清单清空；res/font 内 Rajdhani 存在属预期。
 
 # main 源集扫描面（docs / tools / release-notes / 测试夹具为历史记录，不在
 # 扫描面 —— 语义为「源码不得再消费退役路线」）。
@@ -182,8 +186,10 @@ ANCHOR_DEFAULT_PARAM = "cyberpunkAccent: CyberpunkAccent = CyberpunkAccent.EYE_R
 ANCHOR_LOCAL_DEFAULT = "compositionLocalOf { CyberpunkAccent.EYE_RED }"
 ANCHOR_LOCAL_PROVIDES = "LocalCyberpunkAccent provides"
 ANCHOR_HUD_ACTIVE = "val hudActive = enabled && !mono"
-# §15：hudColorScheme 双入参（accent + textAccent）—— 字色随强调色同批随机。
-ANCHOR_HUD_DISPATCH = "animateHudScheme(hudColorScheme(accent, textAccent))"
+# N-UI-009 §5.1 稳定壳：HUD 派生色板双入参（accent + textAccent）单点分发
+# —— 稳定壳内两态共用同一派生链；animateHudScheme 随 snapScheme 裁决
+#（主题转场直落位 / 随机换装 420ms 渐变）。
+ANCHOR_HUD_DISPATCH = "hudColorScheme(accent, textAccent)"
 ANCHOR_TEXT_ROLL = "CyberpunkAccentRandomizer.rollTextAccent("
 ANCHOR_RANDOMIZER_WIRE = "CyberpunkAccentRandomizer.roll("
 
@@ -355,21 +361,18 @@ def check_retired_regression(root: Path) -> list[str]:
                     break
             else:
                 for token in RETIRED_TOKENS:
-                    if token in text:
+                    # N-UI-009 起本表按正则匹配（LocalCyberpunkTheme 带
+                    # (?!Requester) 负向断言放行新请求通道）。
+                    if re.search(token, text):
                         errors.append(
                             f"  · [S3c] 夜之城路线回潮：{rel} 出现 `{token}`"
                             "（合并批次：赛博朋克2077 = 深渊HUD主线，"
                             "整档替换路线必须保持退役删除态，再入仓即红）"
                         )
                         break
-    font_dir = root / FONT_DIR
-    if font_dir.is_dir():
-        for name in RETIRED_FONT_FILES:
-            if (font_dir / name).is_file():
-                errors.append(
-                    f"  · [S3c] 退役字体资产残留：{FONT_DIR}/{name}"
-                    "（赛博拉丁字体随合并批次退役，死资产不得残留 APK）"
-                )
+    # N-UI-009 §4.1：Rajdhani 三字重经规格评审恢复 —— 字体资产退役检查
+    # 整体移除（res/font 内 rajdhani_*.ttf 存在属预期，预算 ≤200KB 由
+    # 规格验收而非本门禁承担）。
     return errors
 
 
@@ -393,7 +396,7 @@ def check_zero_drift(root: Path) -> list[str]:
     else:
         for anchor, why in (
             (ANCHOR_HUD_ACTIVE, "HudTheme 档位裁决必须 `enabled && !mono`（mono 早退，合并批次口径）"),
-            (ANCHOR_HUD_DISPATCH, "HUD 作用域色板必须 `animateHudScheme(hudColorScheme(accent, textAccent))` 单点分发（§15 双入参）"),
+            (ANCHOR_HUD_DISPATCH, "HUD 作用域色板必须 `hudColorScheme(accent, textAccent)` 双入参单点分发（§15 去白 + N-UI-009 稳定壳）"),
             (ANCHOR_TEXT_ROLL, "HudTheme wrapper 必须经 `CyberpunkAccentRandomizer.rollTextAccent(` 随机字色裁决（§15 去白）"),
         ):
             if anchor not in wrapper:
@@ -555,22 +558,31 @@ def self_test() -> int:
                      encoding="utf-8")
         check("fail-closed 回落缺失被拒", any("[S3]" in e for e in check_tree(root)))
 
-    # 夹具 4：夜之城路线回潮必须被拒（main 源集 + 字体资产双区）
+    # 夹具 4：夜之城路线回潮必须被拒（main 源集；N-UI-009 起 Rajdhani
+    # 字体资产经规格评审恢复，不再属坏输入 —— 同批补正向夹具防误伤）。
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
         _fixture_tree(root)
         _write(root, "feature/settings/src/main/kotlin/x/Leak.kt",
                "val leak = LocalCyberpunkTheme.current\n")
         _write(root, "core/update/src/main/kotlin/x/Engine.kt",
-               "val font = Rajdhani\n")
-        _write(root, f"{FONT_DIR}/rajdhani_regular.ttf", "fake")
+               "val night = nightCityBackdrop()\n")
         errs = check_tree(root)
         check("main 源集退役 token 回潮被拒",
               any("[S3c]" in e and "Leak.kt" in e for e in errs))
         check("引擎层退役 token 回潮被拒",
               any("[S3c]" in e and "Engine.kt" in e for e in errs))
-        check("退役字体资产残留被拒",
-              any("[S3c]" in e and "rajdhani_regular.ttf" in e for e in errs))
+
+    # 夹具 4b（N-UI-009 正向）：Rajdhani 字族引用 + 字体资产必须放行
+    #（评审恢复裁决 —— 恢复后误拒即门禁回归）。
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        _fixture_tree(root)
+        _write(root, "core/designsystem/src/main/kotlin/x/Fonts.kt",
+               "val hudRajdhani = FontFamily(Font(R.font.rajdhani_regular))\n")
+        _write(root, f"{FONT_DIR}/rajdhani_regular.ttf", "fake")
+        check("Rajdhani 字族与字体资产恢复后不再被误拒",
+              not any("[S3c]" in e for e in check_tree(root)))
 
     # 夹具 5：装配点接线被删必须被拒
     with tempfile.TemporaryDirectory() as td:

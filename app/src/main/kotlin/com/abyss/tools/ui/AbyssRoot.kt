@@ -30,9 +30,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -436,8 +434,15 @@ private val bottomItems = listOf(
     AbyssNavItem(AbyssIcons.icon("settings"), "设置"),
 )
 
+/**
+ * N-UI-009 §5.2 · 导航状态上提注入：返回栈与页面状态 holder 均由
+ * MainActivity 在主题壳（AbyssTheme / HudTheme）之外创建后传入 —— 主题
+ * 开关只换样式不换结构，返回栈 / 滚动位置不再被重建（FR-001/FR-002）。
+ */
 @Composable
 fun AbyssRoot(
+    backStack: AbyssBackStack,
+    stateHolder: SaveableStateHolder,
     shizukuStatus: ShizukuStatus,
     onRequestShizukuPermission: () -> Unit,
     onOpenShizuku: () -> Unit,
@@ -453,14 +458,10 @@ fun AbyssRoot(
     // v0.9.6：glassEnabled 保留参数位用于 API 能力降级；单次会话内 runCatching
     // 单项降级（blur/lens/renderEffect 各自守卫），不再由跨会话断路器控制。
     val backdrop: LayerBackdrop? = if (glassEnabled) rememberAbyssBackdrop() else null
-    // 返回栈持久化（评审 #10）：旋转 / 进程重建后原位恢复；应用详情经
-    // Provider 异步重挂（包名查不到则诚实留在列表页，绝不展示猜测数据）。
-    val backStack = rememberSaveable(
-        saver = listSaver<AbyssBackStack, String>(
-            save = { it.serialize() },
-            restore = { tokens -> AbyssBackStack.restore(tokens) },
-        ),
-    ) { AbyssBackStack(listOf(Screen.Dashboard)) }
+    // N-UI-009 §5.2：backStack / stateHolder 改由 MainActivity 上提注入
+    //（主题壳之外）—— 主题开关、底栏 ⇄ 右舷舰轨布局切换时栈深与滚动
+    // 位置保持；冷启动 / 进程重建仍由既有序列化恢复（ saver 逻辑随参数
+    // 上移，不新增 pref 键）。
     val settings = registry.settings
     // HUD 实底画布：背景三源在渲染层整体让位，偏好保留，退出即恢复。
     val solidHudCanvas = LocalHudTheme.current != null
@@ -718,9 +719,10 @@ fun AbyssRoot(
 
     // 屏幕级状态保持（v0.8.5）：每个屏幕在 SaveableStateHolder 下组合 ——
     // push 详情页时旧屏的 rememberSaveable（列表滚动位置 / 入场已播标记）
-    // 自动存入 holder；pop 回来时原位恢复。此前 AnimatedContent 直接换
-    // 内容会销毁旧屏，返回后列表一律跳回顶部（用户明确反馈的痛点）。
-    val stateHolder = rememberSaveableStateHolder()
+    // 自动存入 holder；pop 回来时原位恢复（此前直接换内容会销毁旧屏，
+    // 返回后列表一律跳回顶部 —— 用户明确反馈的痛点）。
+    // N-UI-009 §5.2：holder 改由 MainActivity 注入（主题壳之外创建，
+    // 主题开关不再丢弃键控滚动位置）。
 
     // U2 收口③（M3E 改版 §5 导航壳行）：窗口宽度分级断点（600dp，
     // material3 窗口尺寸分级同源）—— 窄屏保留玻璃底栏布局（方案裁决：
