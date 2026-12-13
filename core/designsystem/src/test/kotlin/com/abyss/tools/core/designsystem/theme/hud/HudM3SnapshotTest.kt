@@ -1,8 +1,10 @@
 package com.abyss.tools.core.designsystem.theme.hud
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItemColors
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBarColors
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.SegmentedButtonColors
@@ -68,9 +70,14 @@ class HudM3SnapshotTest {
         var chip: SelectableChipColors? = null
         var seg: SegmentedButtonColors? = null
         var item: ListItemColors? = null
+        var scheme: ColorScheme? = null
         compose.setContent {
             AbyssTheme {
                 HudTheme(enabled = true, motion = HudMotion.STATIC) {
+                    // §15：同一次组合内捕获 HUD 作用域色板（含随机字色
+                    // role）—— 工厂派生值与 scheme role 逐项相等即契约成立
+                    //（随机性被同源实例消解，断言确定性不飘）。
+                    scheme = MaterialTheme.colorScheme
                     search = hudSearchBarColors()
                     time = hudTimePickerColors()
                     chip = hudInputChipColors()
@@ -86,32 +93,48 @@ class HudM3SnapshotTest {
         assertEquals(HudTokens.Stroke, search!!.dividerColor)
         assertEquals(Color(0xFF14070B), search!!.containerColor)
 
-        // TimePicker：近黑刻盘 / 红选择器 / 暗红时段选中底
+        // §15 去白总闸：默认义眼红档下随机字色 ∈ {霓虹青, 荧光黄} swatch，
+        // 暖白 #F2E9EA 零复现（rollTextAccent 随机裁决的不变式）。
+        val textCandidates = listOf(
+            com.abyss.tools.core.designsystem.theme.CyberpunkAccent.NEON_CYAN.swatch,
+            com.abyss.tools.core.designsystem.theme.CyberpunkAccent.FLUX_YELLOW.swatch,
+        )
+        org.junit.Assert.assertTrue(
+            "随机字色必须是未启用两强调色之一：${scheme!!.onSurface}",
+            scheme!!.onSurface in textCandidates,
+        )
+
+        // TimePicker：近黑刻盘 / 线族选择器 / 冻结对选中态（§15：
+        // selector = primary；选中容器/内容 = secondary 冻结对）
         assertEquals(HudTokens.Surface, time!!.containerColor)
         assertEquals(HudTokens.Bg, time!!.clockDialColor)
-        assertEquals(HudTokens.Red, time!!.selectorColor)
-        assertEquals(HudTokens.RedDim, time!!.periodSelectorSelectedContainerColor)
-        assertEquals(HudTokens.Text, time!!.clockDialSelectedContentColor)
+        assertEquals(scheme!!.primary, time!!.selectorColor)
+        assertEquals(scheme!!.secondaryContainer, time!!.periodSelectorSelectedContainerColor)
+        assertEquals(scheme!!.secondary, time!!.clockDialSelectedContentColor)
+        assertEquals(scheme!!.onSecondaryContainer, time!!.periodSelectorSelectedContentColor)
+        assertEquals(scheme!!.secondaryContainer, time!!.timeSelectorSelectedContainerColor)
+        assertEquals(scheme!!.onSecondaryContainer, time!!.timeSelectorSelectedContentColor)
         assertEquals(HudTokens.TextDim, time!!.clockDialContentColor)
 
-        // InputChip：近黑底 / 青尾标 / 暗红选中底
+        // InputChip：近黑底 / 随机字色正文 / 冻结对选中（§15：白字退役）
         assertEquals(HudTokens.Bg, chip!!.containerColor)
-        assertEquals(HudTokens.Text, chip!!.labelColor)
-        assertEquals(HudTokens.Cyan, chip!!.trailingIconColor)
-        assertEquals(HudTokens.RedDim, chip!!.selectedContainerColor)
-        assertEquals(HudTokens.Text, chip!!.selectedLabelColor)
+        assertEquals(scheme!!.onSurface, chip!!.labelColor)
+        assertEquals(scheme!!.secondary, chip!!.trailingIconColor)
+        assertEquals(scheme!!.secondaryContainer, chip!!.selectedContainerColor)
+        assertEquals(scheme!!.onSecondaryContainer, chip!!.selectedLabelColor)
+        assertEquals(scheme!!.onSecondaryContainer, chip!!.selectedTrailingIconColor)
 
-        // SegmentedButton：暗红选中 / 近黑未选 / 双态红边
-        assertEquals(HudTokens.RedDim, seg!!.activeContainerColor)
-        assertEquals(HudTokens.Text, seg!!.activeContentColor)
-        assertEquals(HudTokens.Red, seg!!.activeBorderColor)
+        // SegmentedButton：冻结对选中 / 近黑未选 / 线族边（§15）
+        assertEquals(scheme!!.secondaryContainer, seg!!.activeContainerColor)
+        assertEquals(scheme!!.onSecondaryContainer, seg!!.activeContentColor)
+        assertEquals(scheme!!.primary, seg!!.activeBorderColor)
         assertEquals(HudTokens.Bg, seg!!.inactiveContainerColor)
         assertEquals(HudTokens.TextDim, seg!!.inactiveContentColor)
         assertEquals(HudTokens.Stroke, seg!!.inactiveBorderColor)
 
-        // ListItem：深红行底 / 暖白正文 / 暗红辅助 / 青尾件 / 红序行
+        // ListItem：深红行底 / 随机字色正文 / 暗红辅助 / 青尾件 / 红序行
         assertEquals(HudTokens.Surface, item!!.containerColor)
-        assertEquals(HudTokens.Text, item!!.contentColor)
+        assertEquals(scheme!!.onSurface, item!!.contentColor)
         assertEquals(HudTokens.TextDim, item!!.supportingContentColor)
         assertEquals(HudTokens.TextDim, item!!.leadingContentColor)
         assertEquals(HudTokens.Cyan, item!!.trailingContentColor)

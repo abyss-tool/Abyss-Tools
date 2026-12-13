@@ -37,7 +37,8 @@ import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
  *  - HUD 档（N-UI-008 M5 全局覆盖 → 合并批次：赛博朋克2077 主线，由
  *    [LocalHudTheme] 驱动）：卡面 = [HudTokens.Surface] 切角卡 +
  *    hudPanelChrome 描边 / 角标（结构线随强调色 colorScheme.primary
- *    换装），内容色 = [HudTokens.Text]。
+ *    换装），内容色 = colorScheme.onSurface（§15：未启用强调色随机档，
+ *    白字退役）。
  *
  * 栅格（§4.3）：内边距默认 [AbyssSpacing.Card]（16dp）、圆角默认
  * `shapes.large`（16dp —— optical roundness：外 16 − padding 16/2 ≈
@@ -83,7 +84,9 @@ fun AbyssCard(
         },
         contentColor = when {
             mono -> MonoColors.On
-            hudActive -> HudTokens.Text
+            // §15 去白：HUD 正文色 = onSurface（未启用强调色随机档，
+            // HudTheme wrapper 派生），暖白 token 退役。
+            hudActive -> MaterialTheme.colorScheme.onSurface
             else -> MaterialTheme.colorScheme.onSurface
         },
     ) {

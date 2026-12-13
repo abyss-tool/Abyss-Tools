@@ -3,6 +3,7 @@ package com.abyss.tools.core.designsystem.theme.hud
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,7 +27,8 @@ class HudThemeTest {
         assertEquals(Color(0xFFB31E2C), HudTokens.RedDim)
         assertEquals(Color(0xFF00E5FF), HudTokens.Cyan)
         assertEquals(Color(0xFFFF8A00), HudTokens.Amber)
-        assertEquals(Color(0xFFF2E9EA), HudTokens.Text)
+        // §15 去白：hud.text #F2E9EA 暖白正文 token 整体退役删除 ——
+        // 正文色改由未启用强调色随机档承载（见下方字色对比度钉死）。
         assertEquals(Color(0xFF9A8589), HudTokens.TextDim)
     }
 
@@ -50,10 +52,21 @@ class HudThemeTest {
     // ── §3.1 可读性硬规则（WCAG 对比度红线）────────────────────────────
 
     @Test
-    fun 正文对比度_信息层不低于15比1且次级不低于4_5比1() {
-        assertTrue(contrast(HudTokens.Text, HudTokens.Bg) >= 15f)
-        assertTrue(contrast(HudTokens.Text, HudTokens.Surface) >= 15f)
-        assertTrue(contrast(HudTokens.TextDim, HudTokens.Bg) >= 4.5f)
+    fun 字色对比度_三强调色档_信息层不低于4_5比1() {
+        // §15 去白：正文 = 未启用强调色随机档（rollTextAccent 裁决）——
+        // 三档 swatch 全部同时充当字色候选，逐档钉 ≥4.5:1（5.33 / 12.84 /
+        // 16.34 on Bg；on Surface 只高不低）；次级 TextDim 口径不变。
+        CyberpunkAccent.entries.forEach { accent ->
+            assertTrue(
+                "${accent} swatch on Bg ≥4.5:1，实测 ${contrast(accent.swatch, HudTokens.Bg)}",
+                contrast(accent.swatch, HudTokens.Bg) >= 4.5,
+            )
+            assertTrue(
+                "${accent} swatch on Surface ≥4.5:1，实测 ${contrast(accent.swatch, HudTokens.Surface)}",
+                contrast(accent.swatch, HudTokens.Surface) >= 4.5,
+            )
+        }
+        assertTrue(contrast(HudTokens.TextDim, HudTokens.Bg) >= 4.5)
     }
 
     @Test

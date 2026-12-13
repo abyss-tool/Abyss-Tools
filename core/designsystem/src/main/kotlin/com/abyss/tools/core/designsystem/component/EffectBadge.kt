@@ -101,19 +101,15 @@ fun EffectBadgeTone.badgeIcon(): ImageVector = when (this) {
  *  胶囊 = corner-full 语义 —— shapes.full 属性在 1.5.0 带实验性注解，
  *  直接取其语义实现 CircleShape（FR-004 不为标准形状引 OptIn）；
  *  §15 赛博直角：HUD 作用域内四态一律切角（cutSmall 6dp）—— APPLIED
- *  胶囊与阶梯直角化后的兄弟档位统一为切角语汇，圆角在开启态零残留）。 */
+ *  胶囊与直角化后的兄弟档位统一为切角语汇，圆角在开启态零残留）。 */
 @Composable
-private fun EffectBadgeTone.badgeShape(): Shape {
-    if (LocalHudTheme.current != null) {
-        return HudShapes.cutSmallShape()
-    }
-    return when (this) {
+private fun EffectBadgeTone.badgeShape(): Shape =
+    if (LocalHudTheme.current != null) HudShapes.cutSmallShape() else when (this) {
         EffectBadgeTone.APPLIED -> CircleShape
         EffectBadgeTone.REVERTED -> MaterialTheme.shapes.small
         EffectBadgeTone.BLOCKED -> MaterialTheme.shapes.medium
         EffectBadgeTone.PROFILE_ONLY -> MaterialTheme.shapes.medium
     }
-}
 
 /**
  * 生效态徽章：状态词 + 诚实标注一行（如「读回一致 · 全局真实生效 · 怕 ROM

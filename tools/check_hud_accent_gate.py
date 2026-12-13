@@ -8,9 +8,11 @@ HUD 强调色线族门禁（第 19 步；由 FEAT-046 check_nightcity_similarity
 漂移即红：
 
   [S1] 线族冻结表：HudAccentLineFamilies 三档（义眼红 / 霓虹青 / 荧光黄）
-       11 token 逐值与规格表相等（漂移 = 契约失守，fail-closed）；
-  [S2] WCAG 对比度红线：线族图形档 ≥3:1、信息层 ≥4.5:1（骨架正文与
-       HudThemeTest 双锚同源）；
+       10 token 逐值与规格表相等（漂移 = 契约失守，fail-closed；
+       §15：onLineContainer 随去白裁决退役 —— 容器正文色改由随机字色
+       入参承载，不再冻结在线族表）；
+  [S2] WCAG 对比度红线：信息层 ≥4.5:1（§15：线色兼任字色候选，
+       红线从图形档 3:1 收紧到 4.5:1；骨架与 HudThemeTest 双锚同源）；
   [S3] fail-closed 解析：CyberpunkAccent.parse 未知 / 损坏值必须回落
        EYE_RED（合并后强调色即整档唯一变体维度，绝不猜测）；
   [S3b] 皮肤档回潮红线：`CyberpunkSkin` / `LocalCyberpunkSkin` /
@@ -21,9 +23,9 @@ HUD 强调色线族门禁（第 19 步；由 FEAT-046 check_nightcity_similarity
        再入仓即红；
   [S4] 关闭态零漂移与接线锚点：AbyssTheme 强调色参数缺省 EYE_RED、
        LocalCyberpunkAccent 缺省与 provides、HudTheme wrapper 单点消费
-       （hudActive = enabled && !mono + hudColorScheme(accent) +
-       animateHudScheme 过渡）、四装配点 accent 接线、App 壳随机触发
-       接线（CyberpunkAccentRandomizer.roll）。
+       （hudActive = enabled && !mono + hudColorScheme(accent, textAccent)
+       双入参 + animateHudScheme 过渡 + rollTextAccent 字色裁决）、
+       四装配点 accent 接线、App 壳随机触发接线（CyberpunkAccentRandomizer.roll）。
 
 职责边界：装饰串冻结由第 21 步 hud_decoration_lint.py 承担；九处消费
 锚点 / 四装配点 wrapper 由第 22 步 hud_global_coverage_lint.py 承担；
@@ -48,7 +50,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # 键 = <family>.<field>；值 = 6 位 RGB hex 或 HudTokens.<token> 引用。
 FROZEN_LINE_FAMILIES: dict[str, str] = {
     "EYE_RED.line": "HudTokens.Red",
-    "EYE_RED.onLineContainer": "HudTokens.Text",
     "EYE_RED.lineContainer": "2A0F14",
     "EYE_RED.status": "HudTokens.Cyan",
     "EYE_RED.statusContainer": "0E2A30",
@@ -59,7 +60,6 @@ FROZEN_LINE_FAMILIES: dict[str, str] = {
     "EYE_RED.outlineVariant": "3A1218",
     "EYE_RED.inverseLine": "HudTokens.Red",
     "NEON_CYAN.line": "HudTokens.Cyan",
-    "NEON_CYAN.onLineContainer": "HudTokens.Cyan",
     "NEON_CYAN.lineContainer": "0E2A30",
     "NEON_CYAN.status": "HudTokens.Red",
     "NEON_CYAN.statusContainer": "2A0F14",
@@ -70,7 +70,6 @@ FROZEN_LINE_FAMILIES: dict[str, str] = {
     "NEON_CYAN.outlineVariant": "10333A",
     "NEON_CYAN.inverseLine": "00606B",
     "FLUX_YELLOW.line": "FCEE0A",
-    "FLUX_YELLOW.onLineContainer": "FCEE0A",
     "FLUX_YELLOW.lineContainer": "2A2408",
     "FLUX_YELLOW.status": "HudTokens.Cyan",
     "FLUX_YELLOW.statusContainer": "0E2A30",
@@ -82,7 +81,9 @@ FROZEN_LINE_FAMILIES: dict[str, str] = {
     "FLUX_YELLOW.inverseLine": "6B6200",
 }
 
-# HudTokens 骨架冻结（HudThemeTest 同源；供 HudTokens.* 引用解析与 [S2]）
+# HudTokens 骨架冻结（HudThemeTest 同源；供 HudTokens.* 引用解析与 [S2]）。
+# §15 去白：hud.text 暖白正文 token 退役删除 —— 正文色 = 未启用强调色
+# 随机档（rollTextAccent），白色零复现。
 HUD_TOKENS_FROZEN: dict[str, str] = {
     "Bg": "0A0A0F",
     "Surface": "14070B",
@@ -90,15 +91,18 @@ HUD_TOKENS_FROZEN: dict[str, str] = {
     "RedDim": "B31E2C",
     "Cyan": "00E5FF",
     "Amber": "FF8A00",
-    "Text": "F2E9EA",
     "TextDim": "9A8589",
 }
 
 # ── [S2] 对比度红线（前景, 背景, 下限, 说明；前景 / 背景均为冻结表键）────
 CONTRACT_FLOOR_INFO, CONTRACT_FLOOR_GRAPHIC = 4.5, 3.0
 CONTRAST_RULES: list[tuple[str, str, float, str]] = [
-    ("Text", "Bg", 4.5, "正文暖白 on 近黑主底"),
-    ("Text", "Surface", 4.5, "正文暖白 on 面板底"),
+    # §15：三强调色 swatch 全部兼任字色候选 —— 逐档钉 Bg / Surface 双底
+    #（5.33 / 12.84 / 16.34 on Bg，on Surface 只高不低）。
+    ("Red", "Bg", 4.5, "义眼红 swatch（字色候选）on 近黑主底"),
+    ("Red", "Surface", 4.5, "义眼红 swatch（字色候选）on 面板底"),
+    ("Cyan", "Bg", 4.5, "霓虹青 swatch（字色候选）on 近黑主底"),
+    ("Cyan", "Surface", 4.5, "霓虹青 swatch（字色候选）on 面板底"),
     ("TextDim", "Surface", 4.5, "次要文字 on 面板底"),
     ("Amber", "Bg", 4.5, "告警琥珀 on 近黑主底"),
     ("Cyan", "Bg", 4.5, "状态青 on 近黑主底"),
@@ -107,18 +111,20 @@ CONTRAST_RULES: list[tuple[str, str, float, str]] = [
 # 线族对比度（键 = FROZEN_LINE_FAMILIES 同名口径；按档全量）
 LINE_FAMILY_CONTRAST_RULES: list[tuple[str, str, str, str, float, str]] = [
     # (family, fg 字段, bg 字段或骨架 token, 下限, 说明)
-    ("EYE_RED", "line", "token:Bg", 3.0, "义眼红线 on Bg（图形）"),
-    ("NEON_CYAN", "line", "token:Bg", 3.0, "霓虹青线 on Bg（图形）"),
-    ("FLUX_YELLOW", "line", "token:Bg", 3.0, "荧光黄线 on Bg（图形）"),
+    # §15：线色兼任字色候选 —— 红线从图形档 3:1 收紧到信息层 4.5:1，
+    # 并补 Surface 底（卡面正文场景）。
+    ("EYE_RED", "line", "token:Bg", 4.5, "义眼红线 on Bg（兼字色候选）"),
+    ("EYE_RED", "line", "token:Surface", 4.5, "义眼红线 on Surface（字色候选）"),
+    ("NEON_CYAN", "line", "token:Bg", 4.5, "霓虹青线 on Bg（兼字色候选）"),
+    ("NEON_CYAN", "line", "token:Surface", 4.5, "霓虹青线 on Surface（字色候选）"),
+    ("FLUX_YELLOW", "line", "token:Bg", 4.5, "荧光黄线 on Bg（兼字色候选）"),
+    ("FLUX_YELLOW", "line", "token:Surface", 4.5, "荧光黄线 on Surface（字色候选）"),
     ("EYE_RED", "status", "token:Bg", 4.5, "义眼红状态色 on Bg"),
     ("NEON_CYAN", "status", "token:Bg", 4.5, "霓虹青状态色（红）on Bg"),
     ("FLUX_YELLOW", "status", "token:Bg", 4.5, "荧光黄状态色（青）on Bg"),
     ("EYE_RED", "warn", "token:Bg", 4.5, "义眼红告警 on Bg"),
     ("NEON_CYAN", "warn", "token:Bg", 4.5, "霓虹青告警 on Bg"),
     ("FLUX_YELLOW", "warn", "token:Bg", 4.5, "荧光黄告警 on Bg"),
-    ("EYE_RED", "onLineContainer", "lineContainer", 4.5, "义眼红 onLineContainer on 容器"),
-    ("NEON_CYAN", "onLineContainer", "lineContainer", 4.5, "霓虹青 onLineContainer on 容器"),
-    ("FLUX_YELLOW", "onLineContainer", "lineContainer", 4.5, "荧光黄 onLineContainer on 容器"),
     ("EYE_RED", "onStatusContainer", "statusContainer", 4.5, "义眼红 onStatusContainer on 容器"),
     ("NEON_CYAN", "onStatusContainer", "statusContainer", 4.5, "霓虹青 onStatusContainer on 容器"),
     ("FLUX_YELLOW", "onStatusContainer", "statusContainer", 4.5, "荧光黄 onStatusContainer on 容器"),
@@ -174,7 +180,9 @@ ANCHOR_DEFAULT_PARAM = "cyberpunkAccent: CyberpunkAccent = CyberpunkAccent.EYE_R
 ANCHOR_LOCAL_DEFAULT = "compositionLocalOf { CyberpunkAccent.EYE_RED }"
 ANCHOR_LOCAL_PROVIDES = "LocalCyberpunkAccent provides"
 ANCHOR_HUD_ACTIVE = "val hudActive = enabled && !mono"
-ANCHOR_HUD_DISPATCH = "animateHudScheme(hudColorScheme(accent))"
+# §15：hudColorScheme 双入参（accent + textAccent）—— 字色随强调色同批随机。
+ANCHOR_HUD_DISPATCH = "animateHudScheme(hudColorScheme(accent, textAccent))"
+ANCHOR_TEXT_ROLL = "CyberpunkAccentRandomizer.rollTextAccent("
 ANCHOR_RANDOMIZER_WIRE = "CyberpunkAccentRandomizer.roll("
 
 FAMILY_BLOCK_RE = re.compile(r"val\s+(EYE_RED|NEON_CYAN|FLUX_YELLOW)\s*=\s*HudLineFamily\((.*?)\n\s*\)", re.S)
@@ -383,7 +391,8 @@ def check_zero_drift(root: Path) -> list[str]:
     else:
         for anchor, why in (
             (ANCHOR_HUD_ACTIVE, "HudTheme 档位裁决必须 `enabled && !mono`（mono 早退，合并批次口径）"),
-            (ANCHOR_HUD_DISPATCH, "HUD 作用域色板必须 `animateHudScheme(hudColorScheme(accent))` 单点分发"),
+            (ANCHOR_HUD_DISPATCH, "HUD 作用域色板必须 `animateHudScheme(hudColorScheme(accent, textAccent))` 单点分发（§15 双入参）"),
+            (ANCHOR_TEXT_ROLL, "HudTheme wrapper 必须经 `CyberpunkAccentRandomizer.rollTextAccent(` 随机字色裁决（§15 去白）"),
         ):
             if anchor not in wrapper:
                 errors.append(f"  · [S4] HudTheme wrapper 缺结构锚点：{why}（`{anchor}`）")
@@ -483,7 +492,11 @@ def _fixture_tree(root: Path) -> None:
     _write(
         root,
         PATH_WRAPPER,
-        f"fun HudTheme() {{\n    {ANCHOR_HUD_ACTIVE}\n    {ANCHOR_HUD_DISPATCH}\n}}\n",
+        "fun HudTheme() {\n"
+        f"    {ANCHOR_HUD_ACTIVE}\n"
+        f"    {ANCHOR_TEXT_ROLL}accent, pick)\n"
+        f"    {ANCHOR_HUD_DISPATCH}\n"
+        "}\n",
     )
     _write(root, PATH_ROOT, f"val wire = \"{ANCHOR_RANDOMIZER_WIRE}x)\"\n")
     for rel in ASSEMBLY_POINTS:

@@ -11,9 +11,15 @@ import androidx.compose.ui.unit.sp
  * 结果（动态取色开关保持用户原值，关闭 HUD 后动态取色立即按原值生效，
  * 无需恢复逻辑，§2.2）。
  *
- * 可读性硬规则（§3.1，WCAG 实测值见 [HudThemeTest]）：
- *  - 正文一律 [Text] on [Bg]（16.57:1）；[Red] **禁止**作为正文文字色叠
- *    在红底上 —— 仅用于描边 / 图标 / 强调（on Bg 5.33:1，图形档）；
+ * 可读性硬规则（§3.1 → §15 修订，WCAG 实测值见 [HudThemeTest]）：
+ *  - **正文色不在本表**：§15 去白裁决（用户指令「不允许出现白色，字体
+ *   颜色用强调色未被启用的两个颜色中随机选择」）—— 原 `hud.text`
+ *   #F2E9EA 暖白正文 token 整体退役，正文色 = 未启用强调色随机档
+ *   （`CyberpunkAccentRandomizer.rollTextAccent`，经 hudColorScheme
+ *   text 入参 / colorScheme.onSurface 下发）；三强调色 on Bg 5.33 /
+ *   12.84 / 16.34:1，全部 ≥4.5:1；
+ *  - [Red] **禁止**作为正文文字色叠在红底上 —— 仅用于描边 / 图标 / 强调
+ *   （on Bg 5.33:1，图形档）；
  *  - [Cyan] on [Bg] 12.84:1、[Amber] on [Bg] 8.36:1（信息层 ≥4.5:1）；
  *  - [RedDim] on [Bg] 2.95:1 —— **仅装饰**（与既有暗红结构线同口径，
  *    禁承载信息）。
@@ -40,10 +46,14 @@ object HudTokens {
     /** `hud.amber` #FF8A00 —— 警示三角（8.36:1）。 */
     val Amber = Color(0xFFFF8A00)
 
-    /** `hud.text` #F2E9EA —— 正文（暖近白，非纯白；16.57:1）。 */
-    val Text = Color(0xFFF2E9EA)
+    /**
+     * `hud.text` #F2E9EA 暖白正文 —— **§15 去白裁决整体退役删除**
+     * （用户指令「不允许出现白色」）：正文色改由未启用强调色随机档
+     * 承载（CyberpunkAccentRandomizer.rollTextAccent → hudColorScheme
+     * text 入参），白色零残留。
+     */
 
-    /** `hud.textDim` #9A8589 —— 次要信息（5.73:1）。 */
+    /** `hud.textDim` #9A8589 —— 次要信息（5.73:1；非白，次级灰调保留）。 */
     val TextDim = Color(0xFF9A8589)
 
     /** `hud.gridLine` —— 背景栅格（hud.red @ 6%）。 */

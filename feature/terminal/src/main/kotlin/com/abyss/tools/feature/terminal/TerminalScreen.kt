@@ -687,9 +687,12 @@ private fun ConsoleLineText(line: ConsoleLine, fontSize: TextUnit) {
     // —— N-TERM-001 状态机与单元格矩阵零改动，仅 UI 取色层换表；HUD 关闭
     // （hud = null）走原 vtColor 路径，默认路径与基线逐字节一致（AC-1 / AC-8）。
     val hud = LocalHudTheme.current
+    // §15 去白：HUD 态 ANSI 白色槽位（7/15）注入随机字色（onSurface，
+    // 未启用强调色档）；非 composable 的 vtAnnotatedString 经参数携带。
+    val hudText = if (hud != null) MaterialTheme.colorScheme.onSurface else Color.Unspecified
     if (line.spans.isNotEmpty()) {
         Text(
-            text = vtAnnotatedString(line, hud),
+            text = vtAnnotatedString(line, hud, hudText),
             // N-UI-002 FR-003：SGR 分段基色显式取色（onSurface ——
             // spans 段落色覆盖基色，未着色段落回落 onSurface）
             color = MaterialTheme.colorScheme.onSurface,
@@ -709,12 +712,17 @@ private fun ConsoleLineText(line: ConsoleLine, fontSize: TextUnit) {
 }
 
 /** spans → AnnotatedString（VT 色板序号 → ARGB；bold / fg / bg 逐段落实）。
- * N-UI-008：hud != null 时 0-15 序号经 AnsiHudColorTable 映射 hud 令牌。 */
-private fun vtAnnotatedString(line: ConsoleLine, hud: HudThemeContract? = null): AnnotatedString =
+ * N-UI-008：hud != null 时 0-15 序号经 AnsiHudColorTable 映射 hud 令牌；
+ * §15：白色槽位（7/15）经 [text] 注入随机字色（白退役）。 */
+private fun vtAnnotatedString(
+    line: ConsoleLine,
+    hud: HudThemeContract? = null,
+    text: Color = Color.Unspecified,
+): AnnotatedString =
     buildAnnotatedString {
         val paletteColor: (Int) -> Color =
             if (hud != null) {
-                { index -> AnsiHudColorTable.color(index, hud.tokens) }
+                { index -> AnsiHudColorTable.color(index, hud.tokens, text) }
             } else {
                 ::vtColor
             }

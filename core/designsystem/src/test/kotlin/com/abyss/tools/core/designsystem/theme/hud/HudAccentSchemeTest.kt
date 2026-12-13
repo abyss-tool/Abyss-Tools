@@ -67,7 +67,7 @@ class HudAccentSchemeTest {
     fun 线族冻结表_义眼红档_与规格表逐值一致() {
         val f = HudAccentLineFamilies.EYE_RED
         assertEquals(HudTokens.Red, f.line)
-        assertEquals(HudTokens.Text, f.onLineContainer)
+        // §15：onLineContainer 退役 —— 容器正文色改由随机字色入参承载。
         assertEquals(Color(0xFF2A0F14), f.lineContainer)
         assertEquals(HudTokens.Cyan, f.status)
         assertEquals(Color(0xFF0E2A30), f.statusContainer)
@@ -83,7 +83,6 @@ class HudAccentSchemeTest {
     fun 线族冻结表_霓虹青档_与规格表逐值一致() {
         val f = HudAccentLineFamilies.NEON_CYAN
         assertEquals(HudTokens.Cyan, f.line)
-        assertEquals(HudTokens.Cyan, f.onLineContainer)
         assertEquals(Color(0xFF0E2A30), f.lineContainer)
         assertEquals(HudTokens.Red, f.status)
         assertEquals(Color(0xFF2A0F14), f.statusContainer)
@@ -99,7 +98,6 @@ class HudAccentSchemeTest {
     fun 线族冻结表_荧光黄档_与规格表逐值一致() {
         val f = HudAccentLineFamilies.FLUX_YELLOW
         assertEquals(Color(0xFFFCEE0A), f.line)
-        assertEquals(Color(0xFFFCEE0A), f.onLineContainer)
         assertEquals(Color(0xFF2A2408), f.lineContainer)
         assertEquals(HudTokens.Cyan, f.status)
         assertEquals(Color(0xFF0E2A30), f.statusContainer)
@@ -118,11 +116,11 @@ class HudAccentSchemeTest {
         assertEquals(HudAccentLineFamilies.FLUX_YELLOW, hudLineFamilyOf(CyberpunkAccent.FLUX_YELLOW))
     }
 
-    // ── 3. 作用域色板 role 分发（hudColorScheme）──────────────────────
+    // ── 3. 作用域色板 role 分发（hudColorScheme，§15 起双入参）──────
 
     @Test
-    fun hudColorScheme_义眼红档_role映射() {
-        val scheme = hudColorScheme(CyberpunkAccent.EYE_RED)
+    fun hudColorScheme_义眼红档_role映射与随机字色() {
+        val scheme = hudColorScheme(CyberpunkAccent.EYE_RED, CyberpunkAccent.NEON_CYAN)
         assertEquals(HudTokens.Red, scheme.primary)
         assertEquals(HudTokens.Bg, scheme.onPrimary)
         assertEquals(HudTokens.Cyan, scheme.secondary)
@@ -130,13 +128,33 @@ class HudAccentSchemeTest {
         // 骨架冻结共享
         assertEquals(HudTokens.Bg, scheme.background)
         assertEquals(HudTokens.Surface, scheme.surface)
-        assertEquals(HudTokens.Text, scheme.onSurface)
         assertEquals(HudTokens.TextDim, scheme.onSurfaceVariant)
+        // §15 随机字色：正文族 role 逐一 = 字色档 swatch（白字退役）
+        assertEquals(CyberpunkAccent.NEON_CYAN.swatch, scheme.onSurface)
+        assertEquals(CyberpunkAccent.NEON_CYAN.swatch, scheme.onBackground)
+        assertEquals(CyberpunkAccent.NEON_CYAN.swatch, scheme.onError)
+        assertEquals(CyberpunkAccent.NEON_CYAN.swatch, scheme.onErrorContainer)
+        assertEquals(CyberpunkAccent.NEON_CYAN.swatch, scheme.onPrimaryContainer)
+        assertEquals(CyberpunkAccent.NEON_CYAN.swatch, scheme.inverseSurface)
+    }
+
+    @Test
+    fun hudColorScheme_字色档与当前档全部组合_正文永不白且永不为当前线色() {
+        CyberpunkAccent.entries.forEach { accent ->
+            CyberpunkAccent.entries.filter { it != accent }.forEach { textAccent ->
+                val scheme = hudColorScheme(accent, textAccent)
+                assertEquals(textAccent.swatch, scheme.onSurface)
+                // 永不白：暖白 #F2E9EA 已退役，任何组合不得复现
+                org.junit.Assert.assertNotEquals(Color(0xFFF2E9EA), scheme.onSurface)
+                // 永不为当前线色：字色恒为未启用档
+                org.junit.Assert.assertNotEquals(scheme.primary, scheme.onSurface)
+            }
+        }
     }
 
     @Test
     fun hudColorScheme_霓虹青档_线族换装() {
-        val scheme = hudColorScheme(CyberpunkAccent.NEON_CYAN)
+        val scheme = hudColorScheme(CyberpunkAccent.NEON_CYAN, CyberpunkAccent.FLUX_YELLOW)
         assertEquals(HudTokens.Cyan, scheme.primary)
         assertEquals(HudTokens.Red, scheme.secondary)
         // 骨架零漂移（冻结共享）
@@ -146,18 +164,11 @@ class HudAccentSchemeTest {
 
     @Test
     fun hudColorScheme_荧光黄档_线族换装() {
-        val scheme = hudColorScheme(CyberpunkAccent.FLUX_YELLOW)
+        val scheme = hudColorScheme(CyberpunkAccent.FLUX_YELLOW, CyberpunkAccent.EYE_RED)
         assertEquals(Color(0xFFFCEE0A), scheme.primary)
         assertEquals(HudTokens.Cyan, scheme.secondary)
         assertEquals(HudTokens.Bg, scheme.background)
-    }
-
-    @Test
-    fun hudColorScheme_缺省入参_义眼红口径() {
-        assertEquals(
-            hudColorScheme(CyberpunkAccent.EYE_RED).primary,
-            hudColorScheme().primary,
-        )
+        assertEquals(CyberpunkAccent.EYE_RED.swatch, scheme.onSurface)
     }
 
     // ── 4. WCAG 对比度红线（信息层 ≥4.5:1 / 图形档 ≥3:1）────────────
@@ -168,8 +179,12 @@ class HudAccentSchemeTest {
         CyberpunkAccent.entries.forEach { accent ->
             val f = hudLineFamilyOf(accent)
             assertTrue(
-                "$accent 主线 on Bg 图形档 ≥3:1，实测 ${contrast(f.line, bg)}",
-                contrast(f.line, bg) >= 3.0,
+                "$accent 主线 on Bg 信息层 ≥4.5:1（§15：线色兼任字色候选），实测 ${contrast(f.line, bg)}",
+                contrast(f.line, bg) >= 4.5,
+            )
+            assertTrue(
+                "$accent 主线 on Surface 信息层 ≥4.5:1（字色候选），实测 ${contrast(f.line, HudTokens.Surface)}",
+                contrast(f.line, HudTokens.Surface) >= 4.5,
             )
             assertTrue(
                 "$accent 状态色 on Bg 信息层 ≥4.5:1，实测 ${contrast(f.status, bg)}",
@@ -178,10 +193,6 @@ class HudAccentSchemeTest {
             assertTrue(
                 "$accent 告警色 on Bg 信息层 ≥4.5:1，实测 ${contrast(f.warn, bg)}",
                 contrast(f.warn, bg) >= 4.5,
-            )
-            assertTrue(
-                "$accent onLineContainer on lineContainer ≥4.5:1，实测 ${contrast(f.onLineContainer, f.lineContainer)}",
-                contrast(f.onLineContainer, f.lineContainer) >= 4.5,
             )
             assertTrue(
                 "$accent onStatusContainer on statusContainer ≥4.5:1，实测 ${contrast(f.onStatusContainer, f.statusContainer)}",

@@ -800,10 +800,13 @@ private fun ReadyStep(shizukuStatus: ShizukuStatus, snapshot: PrivilegeSnapshot)
 
 // ── 通用卡片 ──────────────────────────────────────────────────────────
 
-/** N-UI-008 M2：引导页标题取色 —— HUD 态取 hud.text（旁路解析，关闭态回落 onSurface）。 */
+/**
+ * N-UI-008 M2 → §15 修订：引导页标题取色 —— HUD 态 onSurface 即随机
+ * 字色（HudTheme wrapper 派生，白字退役），关闭态同一 role 回落默认
+ * 色板；解析器二选一坍缩为单通道 scheme 读取。
+ */
 @Composable
-private fun hudHeadingColor() =
-    HudThemeResolver.color(HudTokens.Text, MaterialTheme.colorScheme.onSurface)
+private fun hudHeadingColor() = MaterialTheme.colorScheme.onSurface
 
 /** N-UI-008 M2：引导页正文取色 —— HUD 态取 hud.textDim（关闭态回落 onSurfaceVariant）。 */
 @Composable

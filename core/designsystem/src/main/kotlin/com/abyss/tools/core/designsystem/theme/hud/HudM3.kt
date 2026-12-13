@@ -149,23 +149,27 @@ fun HudTimePicker(state: TimePickerState, modifier: Modifier = Modifier) {
     )
 }
 
-/** TimePicker HUD 外观：近黑刻盘 + 红选择器 + 暗红时段选中底。 */
+/**
+ * TimePicker HUD 外观：近黑刻盘 + 线族选择器 + 冻结对选中态（§15：
+ * selector = primary 随强调色换装；选中容器/内容 = secondaryContainer /
+ * onSecondaryContainer 冻结对 —— 12.84:1（义眼红档），白字退役）。
+ */
 @Composable
 internal fun hudTimePickerColors(): TimePickerColors =
     TimePickerDefaults.colors(
         clockDialColor = HudTokens.Bg,
-        clockDialSelectedContentColor = HudTokens.Text,
+        clockDialSelectedContentColor = MaterialTheme.colorScheme.secondary,
         clockDialContentColor = HudTokens.TextDim,
-        selectorColor = HudTokens.Red,
+        selectorColor = MaterialTheme.colorScheme.primary,
         containerColor = HudTokens.Surface,
         periodSelectorBorderColor = HudTokens.Stroke,
-        periodSelectorSelectedContainerColor = HudTokens.RedDim,
+        periodSelectorSelectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         periodSelectorContainerColor = HudTokens.Bg,
-        periodSelectorSelectedContentColor = HudTokens.Text,
+        periodSelectorSelectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         periodSelectorContentColor = HudTokens.TextDim,
-        timeSelectorSelectedContainerColor = HudTokens.RedDim,
+        timeSelectorSelectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         timeSelectorContainerColor = HudTokens.Bg,
-        timeSelectorSelectedContentColor = HudTokens.Text,
+        timeSelectorSelectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         timeSelectorContentColor = HudTokens.TextDim,
     )
 
@@ -205,7 +209,7 @@ fun HudPullToRefreshBox(
                 isRefreshing = isRefreshing,
                 modifier = Modifier.align(Alignment.TopCenter),
                 containerColor = HudTokens.Bg,
-                color = HudTokens.Cyan,
+                color = MaterialTheme.colorScheme.secondary,
             )
         },
         content = content,
@@ -246,32 +250,36 @@ fun HudInputChip(
     )
 }
 
-/** InputChip HUD 外观：近黑底 + 青色尾部图标 + 暗红选中底。 */
+/**
+ * InputChip HUD 外观（§15：label = onSurface 随机字色；选中 / 尾标 =
+ * secondary 冻结对 —— 线族随强调色换装，白字退役）。
+ */
 @Composable
 internal fun hudInputChipColors() = InputChipDefaults.inputChipColors(
     containerColor = HudTokens.Bg,
-    labelColor = HudTokens.Text,
-    trailingIconColor = HudTokens.Cyan,
-    selectedContainerColor = HudTokens.RedDim,
-    selectedLabelColor = HudTokens.Text,
-    selectedTrailingIconColor = HudTokens.Cyan,
+    labelColor = MaterialTheme.colorScheme.onSurface,
+    trailingIconColor = MaterialTheme.colorScheme.secondary,
+    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
 )
 
-/** InputChip HUD 描边：常态红描边（hud.stroke），选中态实红。 */
+/** InputChip HUD 描边：常态红描边（hud.stroke），选中态线族实线。 */
 @Composable
 internal fun hudInputChipBorder(selected: Boolean): BorderStroke? =
     InputChipDefaults.inputChipBorder(
         enabled = true,
         selected = selected,
         borderColor = HudTokens.Stroke,
-        selectedBorderColor = HudTokens.Red,
+        selectedBorderColor = MaterialTheme.colorScheme.primary,
     )
 
 // ── Tooltip（终端页两处 PlainTooltip）────────────────────────────────
 
 /**
  * M3 [PlainTooltip] 的 HUD 归口（挂 TooltipBox 的 tooltip 槽内）。
- * HUD 态换深红底 + 暖白文字；形状随 M3 默认（浮层保圆角）。
+ * HUD 态换深红底 + 随机字色（§15：onSurface，白字退役）；浮层容器
+ * 形状随零阶梯直角化。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -282,7 +290,7 @@ fun TooltipScope.HudPlainTooltip(content: @Composable () -> Unit) {
     }
     PlainTooltip(
         containerColor = HudTokens.Surface,
-        contentColor = HudTokens.Text,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         content = content,
     )
 }
@@ -315,20 +323,23 @@ fun SingleChoiceSegmentedButtonRowScope.HudSegmentedButton(
         onClick = onClick,
         // §15 赛博直角：分段按钮端帽为 CornerFull 硬编码（itemShape
         // 派生自 CornerFull，1.5.0 旁路主题阶梯）—— HUD 态改传直角
-        // shape，关闭态调用方 itemShape 逐字透传。
-        shape = if (LocalHudTheme.current == null) shape else RectangleShape,
+        // shape，关闭态调用方 itemShape 逐字透传（上方早退分支）。
+        shape = RectangleShape,
         label = label,
         colors = hudSegmentedButtonColors(),
     )
 }
 
-/** SegmentedButton HUD 外观：暗红选中 / 近黑未选 + 红 / 描边双态边。 */
+/**
+ * SegmentedButton HUD 外观（§15：选中 = secondary 冻结对 + primary
+ * 线族边 —— 随强调色换装，白字退役；未选近黑 + 描边双态不变）。
+ */
 @Composable
 internal fun hudSegmentedButtonColors(): SegmentedButtonColors =
     SegmentedButtonDefaults.colors(
-        activeContainerColor = HudTokens.RedDim,
-        activeContentColor = HudTokens.Text,
-        activeBorderColor = HudTokens.Red,
+        activeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+        activeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        activeBorderColor = MaterialTheme.colorScheme.primary,
         inactiveContainerColor = HudTokens.Bg,
         inactiveContentColor = HudTokens.TextDim,
         inactiveBorderColor = HudTokens.Stroke,
@@ -371,7 +382,7 @@ fun HudModalBottomSheet(
             onDismissRequest = onDismissRequest,
             modifier = modifier,
             containerColor = HudTokens.Bg,
-            contentColor = HudTokens.Text,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             dragHandle = { HudSquareDragHandle() },
             content = content,
         )
@@ -381,7 +392,7 @@ fun HudModalBottomSheet(
             modifier = modifier,
             sheetState = sheetState,
             containerColor = HudTokens.Bg,
-            contentColor = HudTokens.Text,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             dragHandle = { HudSquareDragHandle() },
             content = content,
         )
@@ -440,12 +451,15 @@ fun HudListItem(
     )
 }
 
-/** ListItem HUD 外观：行底 Surface / 正文 Text / 辅助 TextDim / 尾件 Cyan。 */
+/**
+ * ListItem HUD 外观（§15：正文 = onSurface 随机字色，白字退役；辅助
+ * TextDim / 尾件 Cyan / 红序行口径不变）。
+ */
 @Composable
 internal fun hudListItemColors(): ListItemColors =
     ListItemDefaults.colors(
         containerColor = HudTokens.Surface,
-        contentColor = HudTokens.Text,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         leadingContentColor = HudTokens.TextDim,
         trailingContentColor = HudTokens.Cyan,
         overlineContentColor = HudTokens.Red,
@@ -457,7 +471,8 @@ internal fun hudListItemColors(): ListItemColors =
 /**
  * M3 Badge 的 HUD 归口。**语义色保留**：调用方显式传入的
  * containerColor / contentColor 原样透传（允许 / 拒绝等状态色不因换肤
- * 失效）；仅在调用方依赖默认值时 HUD 取红底暖白（§3.1 图形档）。
+ * 失效）；仅在调用方依赖默认值时 HUD 取线族底 + 近黑字（§15 去白：
+ * 原红底暖白退役，onPrimary 近黑 on 线族 ≥5:1）。
  */
 @Composable
 fun HudBadge(
@@ -469,12 +484,12 @@ fun HudBadge(
     val hud = LocalHudTheme.current
     val resolvedContainer = when {
         containerColor != null -> containerColor
-        hud != null -> HudTokens.Red
+        hud != null -> MaterialTheme.colorScheme.primary
         else -> BadgeDefaults.containerColor
     }
     val resolvedContent = when {
         contentColor != null -> contentColor
-        hud != null && containerColor == null -> HudTokens.Text
+        hud != null && containerColor == null -> MaterialTheme.colorScheme.onPrimary
         else -> contentColorFor(resolvedContainer)
     }
     Badge(
@@ -489,7 +504,8 @@ fun HudBadge(
 
 /**
  * M3 SnackbarHost 的 HUD 归口 —— HUD 态经自定义 snackbar 槽注入
- * 深红卡底 + 暖白正文 + 青色动作（§3.2：浮层保 M3 圆角）。
+ * 深红卡底 + 随机字色正文 + 线族状态色动作（§15：白字退役；浮层
+ * 容器随零阶梯直角化）。
  */
 @Composable
 fun HudSnackbarHost(
@@ -507,8 +523,8 @@ fun HudSnackbarHost(
             Snackbar(
                 snackbarData = data,
                 containerColor = HudTokens.Surface,
-                contentColor = HudTokens.Text,
-                actionColor = HudTokens.Cyan,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                actionColor = MaterialTheme.colorScheme.secondary,
             )
         },
     )
