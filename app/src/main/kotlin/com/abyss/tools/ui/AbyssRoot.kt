@@ -8,6 +8,8 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,7 +79,7 @@ import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
 import com.abyss.tools.core.designsystem.theme.hud.HudOverlay
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudBackdrop
-import com.abyss.tools.core.designsystem.theme.hud.HudChrome
+import com.abyss.tools.core.designsystem.theme.hud.HudGlassNavRail
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccentRandomizer
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
@@ -703,7 +705,14 @@ fun AbyssRoot(
     // Scaffold（rail 族），底栏让位后内容不再为悬浮胶囊预留大额底部净空
     // （保留 24dp 基础呼吸位，手势导航不误触）。
     val compactWidth = LocalConfiguration.current.screenWidthDp < 600
-    val bottomClearance = if (compactWidth) AbyssBottomBarHeight + 24.dp else 24.dp
+    // N-UI-008 §14 赛博布局批次：开启态导航迁至左舷舰轨，窄屏不再组合底栏
+    // —— 内容舱无需为悬浮胶囊预留大额底部净空（与中/宽屏同口径 24dp 呼吸位）；
+    // 关闭态（HUD 未启用 / mono 档）底栏照常组合，净空原样。
+    val bottomClearance = when {
+        !compactWidth -> 24.dp
+        LocalHudTheme.current != null -> 24.dp
+        else -> AbyssBottomBarHeight + 24.dp
+    }
 
     CompositionLocalProvider(
         LocalGlassIntensity provides settings.glassIntensity,
@@ -1526,6 +1535,37 @@ fun AbyssRoot(
                 // 按 WindowAdaptiveInfo 自动在六型导航形态间切换（1.5.0 起
                 // shortNavigationBar* / wideNavigationRail* 官方裁决，不硬编码
                 // 单型）；详情页（stack > 1）沿用「导航隐藏」既有语义。
+                //
+                // ── N-UI-008 §14 · 赛博布局批次（2026-12-13 用户裁决）──────
+                // 「我允许你更改应用整体布局，不过仅限于赛博朋克2077开启时。
+                // 不开启时还是原来那样」：开启态（HUD 作用域）整体布局改为
+                // 「左舷舰轨 + 内容舱」—— 导航迁至左侧全高编号舰轨，全宽度
+                // 统一（不再按 compactWidth 双形态派发）；详情页舰轨隐藏，
+                // 与「导航隐藏」既有语义同构；关闭态本分支不组合，下方两条
+                // 原路径逐字保留（AC-1 零漂移口径延续）。布局切换无过渡动画
+                // （N-ANIM-003 换页动效下线裁决延续：一律直切）。
+                val cyberpunkLayout = LocalHudTheme.current != null
+                if (cyberpunkLayout) {
+                    if (backStack.showBottomBar) {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            HudGlassNavRail(
+                                items = bottomItems,
+                                selectedIndex = backStack.tabIndex,
+                                // 换页动效已下线（N-ANIM-003）：舰轨点按
+                                // 直提 selectTab，直切换页。
+                                onSelect = { index -> backStack.selectTab(index) },
+                                expanded = !compactWidth,
+                                modifier = Modifier.fillMaxHeight(),
+                            )
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                                screenHost()
+                            }
+                        }
+                    } else {
+                        // 详情页：舰轨隐藏（沉浸语义），内容舱整屏。
+                        screenHost()
+                    }
+                } else if (!compactWidth && backStack.showBottomBar) {
                 // ── N-UI-003 R05 v2（回退方案落地，v0.11.82 P0 崩溃修正）────
                 // 双页拖动预览被三重 runtime 契约证死（N-UI-003 0.4 变更记录
                 // 有完整裁决）：① 同键 SaveableStateProvider 并存触发
@@ -1538,7 +1578,8 @@ fun AbyssRoot(
                 // 故拖动页反馈降级为 draw-phase 缩淡形变（历史裁决）；N-ANIM-003
                 // 起拖动页反馈整体下线 —— 拖动只动底栏液滴指示器，页面纹丝不动，
                 // 路由提交发生在吸附动画收尾（endDrag onSettle → selectTab）。
-                if (!compactWidth && backStack.showBottomBar) {
+                // （§14 赛博布局批次：以下 NavigationSuiteScaffold / 窄屏底栏
+                // 双形态仅关闭态可达 —— 开启态由上方舰轨分支整体接管。）
                     NavigationSuiteScaffold(
                         navigationSuiteItems = {
                             bottomItems.forEachIndexed { index, item ->
@@ -1585,24 +1626,23 @@ fun AbyssRoot(
             // ── N-UI-008 M1 → 合并批次 · HUD 页顶装饰条覆盖层 ─────────────
             // 仅主题开启时组合（非该态 if 早退零成本）：微码 / ZONE 状态 /
             // 警示三角 / 结构分隔线；纯装饰不进无障碍树、穿透点击；z 序：
-            // 内容之上、底栏之下。合并批次：原赛博档双覆盖层与 glitch 宿主
-            // 随夜之城整档替换路线退役删除（换装瞬间由 animateHudScheme
-            // 420ms 线族渐变承接，不再叠加 glitch 切片）。
+            // 内容之上（§14 赛博布局批次：开启态舰轨之上、底栏不组合 ——
+            // 舰轨顶部簇由 TopClearance 让位；穿透点击不拦截槽位触控）。
+            // 合并批次：原赛博档双覆盖层与 glitch 宿主随夜之城整档替换
+            // 路线退役删除（换装瞬间由 animateHudScheme 420ms 线族渐变承接）。
             HudOverlay()
 
             // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）—— U2 收口③：
             // 仅窄屏渲染；中/宽屏由 NavigationSuiteScaffold 的 rail 族接管。
-            if (backStack.showBottomBar && compactWidth) {
+            // N-UI-008 §14 赛博布局批次：开启态导航由左舷舰轨接管，底栏
+            // （含 HUD 悬浮模块档）不再组合 —— 原「悬浮模块」用户指令在
+            // 关闭态原样成立（HUD 档不存在第二消费方，无死分支）。直接读
+            // LocalHudTheme（舰轨派发 val 在采样源 Box 内层作用域，不跨层）。
+            if (LocalHudTheme.current == null && backStack.showBottomBar && compactWidth) {
                 // ARC-012 §7.5：Mono 档底栏为全宽实底栏（非悬浮胶囊）—— 去掉
-                // 玻璃胶囊的悬浮边距，紧贴屏幕边缘 + 安全区（零回归不变）。
-                // FEAT-046 M3 → 合并批次：HUD 档（赛博朋克2077 主线）沿用
-                // 「悬浮模块」裁决 —— 用户指令「让下方导航栏不紧贴边界，让其
-                // 作为模块悬浮在下方」：左右 14dp / 底 10dp 内缩（安全区之上
-                // 再悬空一层），配合 HUD 底栏切角描边 + 全屏栅格辉光底，
-                // 构成「模块化浮岛」布局语汇（token 迁 HudChrome.DockFloat*）；
-                // 默认玻璃档原样保留胶囊悬浮边距。
+                // 玻璃胶囊的悬浮边距，紧贴屏幕边缘 + 安全区（零回归不变）；
+                // 默认玻璃档保留胶囊悬浮边距（16/10dp）。
                 val solidBar = LocalMonoTheme.current
-                val hudFloat = LocalHudTheme.current != null
                 AbyssGlassBottomBar(
                     backdrop = effectiveBackdrop,
                     items = bottomItems,
@@ -1617,13 +1657,10 @@ fun AbyssRoot(
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .then(
-                            when {
-                                solidBar -> Modifier
-                                hudFloat -> Modifier.padding(
-                                    horizontal = HudChrome.DockFloatHorizontal,
-                                    vertical = HudChrome.DockFloatBottom,
-                                )
-                                else -> Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                            if (solidBar) {
+                                Modifier
+                            } else {
+                                Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             },
                         ),
                 )

@@ -581,3 +581,68 @@ docs/release-notes/v<版本>.md           # 一行一条，命中 N-ENG-010
 - **明确不做**：不新增第二开关体系；不发热补丁；不做点击切换强调色的
   第二入口（随机触发为唯一换装通道，展示态只读）；HudM3 微调面不随
   强调色漂移（战术装饰细节冻结义眼红基准）。
+
+## 14. 赛博布局批次增补（2026-12-13）· 开启态整体布局（左舷舰轨）
+
+**用户指令**：「我允许你更改应用整体布局，不过仅限于赛博朋克2077开启时。
+不开启时还是原来那样」。
+
+### 14.1 布局裁决（开启态 = 左舷舰轨 + 内容舱）
+
+- **授权边界**：本节为「整体布局」修改的**唯一授权面** —— 仅
+  `theme_cyberpunk` 开启（HUD 作用域，`LocalHudTheme.current != null`，
+  mono 早退优先口径延续）时生效；关闭态布局路径逐字保留（§2.4 边界与
+  §3.1「组件树结构零改动」约束在关闭态继续成立，开启态由本节用户裁决
+  显式放宽）；
+- **开启态布局**：App 壳 `AbyssRoot` 导航派发改为「左舷舰轨 + 内容舱」
+  `Row`—— 左侧全高 `HudGlassNavRail`（编号槽位 01-04 + 切角实色块
+  底座 + 右缘发丝线），右侧内容舱 `Box(weight(1f))`；**全宽度统一**
+  （不再按 600dp 断点派发 NavigationSuiteScaffold / 窄屏底栏双形态，
+  expanded ≥600dp 档舰轨加宽并显示标签）；
+- **详情页语义同构**：舰轨仅在顶层 tab（`showBottomBar`，stack = 1）
+  组合，详情页舰轨隐藏、内容舱整屏 —— 与「导航隐藏」既有语义一致；
+- **底栏退役（开启态）**：HUD 档不再组合 `AbyssGlassBottomBar` 的
+  HUD 悬浮模块分支 —— 原「让下方导航栏作为模块悬浮在下方」用户指令
+  的消费面（HUD 档）随导航迁移整体退役，**关闭态底栏胶囊悬浮边距
+  （16/10dp）逐字保留，原指令在关闭态继续成立**；`HudChrome.DockFloat*`
+  token 随之退役删除（无第二消费方，无死分支）；
+- **内容净空联动**：`bottomClearance` 在开启态窄屏不再为底栏预留
+  `AbyssBottomBarHeight`（与中/宽屏同口径 24dp 呼吸位）；关闭态原值。
+
+### 14.2 舰轨组件（HudNavRail.kt）
+
+- **`HudGlassNavRail(items, selectedIndex, onSelect, expanded)`**：关闭态
+  `LocalHudTheme.current ?: return` 整层不组合（AC-1）；结构底
+  `HudTokens.Surface @92%`（与底栏无活源档同口径）+ 右缘发丝线
+  （强调色线族 @55%，随 `CyberpunkAccent` 整档换装）；
+- **槽位语汇**：编号（`hudSlotNumber` 等宽 micro 档，负索引 fail-closed
+  回落 "00"）+ 图标 24dp（compact）/ 编号 + 图标 + 标签（expanded）；选中态
+  = 强调色实色块底座 @12% + `hudPanelChrome` 切角描边 + cyan 文字
+  （与既有 HUD 底栏槽位同源口径）；触控目标 56dp × 轨宽（≥64dp），
+  `Role.Button` + `onClickLabel` 与既有底栏同构；
+- **装饰红线分层**：槽位为真实导航控件（图标 contentDescription / 标签
+  承载可朗读语义）；编号微码与底部节点标识（`HudDecor.NODE` 冻结串）
+  `clearAndSetSemantics { }` 不进无障碍树；零 strings.xml；顶部簇由
+  `TopClearance`（48dp）让位 `HudOverlay` 页顶装饰条（穿透点击不拦截
+  槽位触控）；
+- **token 单点冻结**：`HudRailChrome`（轨宽 64/168dp、槽高 56dp、间距、
+  透明度族）与 `HudBarChrome` 同构，杜绝散落字面量。
+
+### 14.3 门禁与测试同步
+
+| 项 | 变更 |
+| --- | --- |
+| 第 22 步门禁 | `hud_global_coverage_lint.py` [C1] 扩为十处锚点：新增 `HudNavRail.kt`（组件在位 / `hudPanelChrome` / 装饰语义清空）与 `AbyssRoot` 布局派发 `HudGlassNavRail(` 锚点；自测夹具同步 |
+| 单测 | 新增 `HudNavRailTest`：编号纯函数（零填充 / fail-closed / 进位）+ 开启态槽位点击回调与 compact 图标语义 + 装饰微码零朗读 + 关闭态整层不组合零语义节点 |
+| 地标 | 新增 `HudGlassNavRail` / `hudSlotNumber` / AbyssRoot 派发接线三处 |
+| 退役 | `HudChrome.DockFloatHorizontal` / `DockFloatBottom` 随开启态底栏退役删除（关闭态字面量 16/10dp 于调用点保留） |
+
+### 14.4 覆盖面边界与红线延续
+
+- **分页桥壳不在覆盖面**：`PagingShellRoot` / `ComposeTabFragment`
+  （`PAGING_BRIDGE_V1` 编译期关闭的灰度路径）维持现状 —— 后续若灰度
+  开启需同批镜像舰轨布局并过本节门禁；
+- 关闭态零漂移（AC-1）、互斥语义（ThemeFlags 后开者胜）、装饰层红线、
+  纯 JVM 纪律、AC-10 / AC-11 全部延续；无新开关、无新 pref 键、
+  无路由变更（`AbyssBackStack` 语义与 4 tab 结构零改动）；
+- 布局切换一律直切（N-ANIM-003 换页动效下线裁决延续）。

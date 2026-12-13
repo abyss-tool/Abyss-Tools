@@ -357,3 +357,12 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: CyberpunkAccentRandomizer.roll( :: 随机界面随机触发挂载（合并批次：观察返回栈页变更，仅赛博档开启时裁决）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: const val AccentSwapDurationMs :: 换装时长 token（合并批次：随原赛博 token 层退役迁入 HudChrome 单点冻结）
 
+
+# ── N-UI-008 §14 · 赛博布局批次（2026-12-13）──────────────────────────
+# 用户指令「我允许你更改应用整体布局，不过仅限于赛博朋克2077开启时。
+# 不开启时还是原来那样」：开启态整体布局改「左舷舰轨 + 内容舱」—— 导航
+# 迁至左侧全高编号舰轨（全宽度统一），底栏在开启态不组合；关闭态原路径
+# 逐字保留（AC-1）。DockFloat* token 随开启态导航迁移退役删除。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudNavRail.kt :: fun HudGlassNavRail( :: 左舷舰轨（N-UI-008 §14 赛博布局批次：开启态整体布局导航轨，编号槽位 + 切角实色块底座，关闭态整层不组合零漂移）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudNavRail.kt :: fun hudSlotNumber( :: 舰轨槽位编号纯函数（N-UI-008 §14：零基两位零填充，负索引 fail-closed 回落 00，JVM 单测锚点）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: HudGlassNavRail( :: 赛博布局派发接线（N-UI-008 §14：开启态 Row 舰轨+内容舱接管导航派发，关闭态 NavigationSuiteScaffold/底栏原路径逐字保留）

@@ -88,7 +88,8 @@ object AbyssDimens {
  * dock 舱位 / 胶片条 / 红黑渐变底 / 页头分隔线等）随夜之城整档替换路线
  * 退役删除 —— 存续语义已迁入 theme/hud 命名空间（扫描线 →
  * HudBackdropChrome / HudBarChrome；结构线透明度与页头分隔线 → HudChrome；
- * dock 悬浮内缩 → HudChrome.DockFloat*；换装时长 →
+ * dock 悬浮内缩 → HudChrome.DockFloat*（§14 赛博布局批次再退役，
+ * 舰轨接管开启态导航）；换装时长 →
  * HudChrome.AccentSwapDurationMs），退役清单见 FEAT-046 §15 增补。
  */
 val LocalAbyssSpacing = staticCompositionLocalOf { AbyssSpacing }

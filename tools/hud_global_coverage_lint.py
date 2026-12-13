@@ -3,10 +3,12 @@
 
 M5「全局覆盖 + 样貌升级」的静态防线（漂移即红，fail-closed）：
 
-  [C1] 九处消费锚点在位：AbyssCard / Components×6 / Glass / HudBackground /
-       HudChrome / AbyssRoot / PagingShellRoot / ComposeTabFragment /
-       MpkgOpenActivity 均接 HUD 旁路分支，缺一处即红（防「底栏红黑、二级页
-       退回 M3 默认圆角」的覆盖回潮）；
+  [C1] 十处消费锚点在位：AbyssCard / Components×6 / Glass / HudBackground /
+       HudChrome / HudNavRail / AbyssRoot / PagingShellRoot /
+       ComposeTabFragment / MpkgOpenActivity 均接 HUD 旁路分支，缺一处即红
+       （防「底栏红黑、二级页退回 M3 默认圆角」的覆盖回潮；
+       §14 赛博布局批次：AbyssRoot 舰轨派发 + HudNavRail 零消费面
+       双锚点入列）；
   [C2] 四个装配点在位：MainActivity / MpkgOpenActivity / ComposeTabFragment /
        PagingShellRoot 各自外包 `HudTheme { }`；
   [C3] 隔离红线：Theme.kt 不得出现 `LocalHudTheme provides`；
@@ -41,6 +43,7 @@ APP = "app/src/main/kotlin/com/abyss/tools"
 
 PATH_CHROME = f"{HUD}/HudChrome.kt"
 PATH_BACKGROUND = f"{HUD}/HudBackground.kt"
+PATH_RAIL = f"{HUD}/HudNavRail.kt"
 PATH_WRAPPER = f"{HUD}/HudTheme.kt"
 PATH_THEME = f"{DS}/theme/Theme.kt"
 PATH_CARD = f"{COMPONENT}/AbyssCard.kt"
@@ -129,9 +132,26 @@ def check_consumer_anchors(root: Path) -> list[str]:
         ),
         "C1",
     )
+    # §14 赛博布局批次：开启态整体布局 —— 左舷舰轨双锚点（组件在位 +
+    # 装饰微码语义清空）；AbyssRoot 布局派发接线。
+    _require(
+        errors, root, PATH_RAIL,
+        (
+            "fun HudGlassNavRail(",
+            "LocalHudTheme.current",
+            "hudPanelChrome",
+            "clearAndSetSemantics { }",
+        ),
+        "C1",
+    )
     _require(
         errors, root, PATH_ROOT,
-        ("LocalHudTheme.current != null", "Modifier.hudBackdrop()", "HudOverlay()"),
+        (
+            "LocalHudTheme.current != null",
+            "Modifier.hudBackdrop()",
+            "HudOverlay()",
+            "HudGlassNavRail(",
+        ),
         "C1",
     )
     _require(
@@ -296,11 +316,19 @@ def _fixture_root(td: Path) -> Path:
         "LocalHudTheme.current != null",
         "Modifier.hudBackdrop()",
         "HudOverlay()",
+        "HudGlassNavRail(",
     ]) + "\n")
     _write(td, PATH_PAGING, "hudBackdrop()\nHudOverlay()\nHudTheme(\n")
     _write(td, PATH_TAB, "HudOverlay()\nHudTheme(\n")
     _write(td, PATH_MPKG, "hudBackdrop()\nHudOverlay()\nHudTheme(\n")
     _write(td, PATH_MAIN, "HudTheme(\n")
+    _write(td, PATH_RAIL, "\n".join([
+        "fun HudGlassNavRail() {",
+        "  val hud = LocalHudTheme.current",
+        "  Box(Modifier.hudPanelChrome(shape))",
+        "  Text(\"x\", Modifier.clearAndSetSemantics { })",
+        "}",
+    ]) + "\n")
     return td
 
 
@@ -410,7 +438,7 @@ def main() -> int:
             print(e, file=sys.stderr)
         return 1
     print(
-        "✅ hud_global_coverage_lint 通过：九处消费锚点 / 四装配点 / "
+        "✅ hud_global_coverage_lint 通过：十处消费锚点 / 四装配点 / "
         "隔离红线 / 关闭态零漂移 / 语义清空五类断言全部在位"
     )
     return 0
