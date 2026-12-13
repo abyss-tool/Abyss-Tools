@@ -99,6 +99,26 @@ data class AbyssGlassPalette(
             clearIndicatorAlpha = 0f,
         )
 
+        /**
+         * ARC-015 §4.1：演出海报档平涂色板 —— 玻璃结构性失效（零 blur /
+         * 零 lens / 零透镜膜）。与 Mono 色板同构的保底注入：真实消费面在
+         * AbyssGlassSurface 的 stompbox 早退分支（实底 + 墨描边 + 硬投影），
+         * 本色板仅在旁路路径被读取时保证零玻璃质感。
+         */
+        val Stompbox = AbyssGlassPalette(
+            barTintStart = Color(0xFF111111).copy(alpha = 0f),
+            barTintEnd = Color(0xFF111111).copy(alpha = 0f),
+            rimColor = Color(0xFF111111),
+            innerShadowColor = Color.Black.copy(alpha = 0.30f),
+            ambientShadowColor = Color.Black.copy(alpha = 0.40f),
+            spotShadowColor = Color.Black.copy(alpha = 0.40f),
+            highlightBlendMode = androidx.compose.ui.graphics.BlendMode.SrcOver,
+            dropletTint = Color(0xFF111111),
+            dropletIndicatorAlpha = 0f,
+            clearDropletTint = Color(0xFF111111),
+            clearIndicatorAlpha = 0f,
+        )
+
         // 合并批次：赛博特化色板（近黑实底 + 暗紫 rim 保底注入）随夜之城
         // 整档替换路线退役删除 —— 赛博档（HUD 主线）不再特化玻璃色板，玻璃
         // 开关与明暗档保持用户原值，HUD 作用域内由 HudGlassSpec 外观变体

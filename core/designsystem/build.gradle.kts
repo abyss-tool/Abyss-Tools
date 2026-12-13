@@ -57,6 +57,13 @@ dependencies {
     implementation(libs.compose.material.icons.core)
     implementation(libs.compose.material.icons.extended)
 
+    // ARC-015 §8：@Preview 预览件支持（StompboxPreviews / 底栏预览）——
+    // ui-tooling-preview 编译期引入（注解只在预览消费）；ui-tooling 仅
+    // debug 源集 —— 预览能力不进 release 运行时类路径（ARC-006 无新增
+    // 运行时外部依赖纪律保持）。
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
+
     // U4 收口（M3E 改版 §10.3）：四态语义 golden —— Robolectric（MIT）为
     // 测试源集专用依赖，不进运行时类路径（ARC-006「无新增外部依赖」指
     // 运行时；测试基建在方案 §10.3 明文授权）。
