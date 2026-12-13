@@ -82,6 +82,7 @@ import com.abyss.tools.core.common.ThemeFlags
 import com.abyss.tools.core.common.withCyberpunk
 import com.abyss.tools.core.common.withMono
 import com.abyss.tools.core.common.withStompbox
+import com.abyss.tools.core.common.withTuft
 import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
 import com.abyss.tools.core.wallpaperbridge.LocalWallpaperThemeSnapshot
 import com.abyss.tools.core.common.background.WallpaperSourceKind
@@ -119,6 +120,7 @@ import com.abyss.tools.core.appearance.legacyScrimMigrates
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxPosterPreview
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyHeroPreview
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.update.ChangelogManifest
 import com.abyss.tools.core.update.InstallExpectation
@@ -767,6 +769,8 @@ class SettingsRepository(context: Context) {
 
     private var _stompboxTheme by mutableStateOf(prefs.getBoolean(KEY_THEME_STOMPBOX, false))
 
+    private var _tuftTheme by mutableStateOf(prefs.getBoolean(KEY_THEME_TUFT, false))
+
     /**
      * 单色 Mono 主题档（ARC-012 D-8，v0.11.x）：默认关闭 —— 可选档 +
      * 灰度开关上线，关闭即回到现有 M3E 玻璃主题（回滚零成本）；开启时
@@ -777,14 +781,16 @@ class SettingsRepository(context: Context) {
     var monoTheme: Boolean
         get() = _monoTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme).withMono(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme).withMono(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
+            _tuftTheme = next.tuft
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
                 .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
+                .putBoolean(KEY_THEME_TUFT, next.tuft)
                 .apply()
         }
 
@@ -799,14 +805,16 @@ class SettingsRepository(context: Context) {
     var cyberpunkTheme: Boolean
         get() = _cyberpunkTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme).withCyberpunk(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme).withCyberpunk(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
+            _tuftTheme = next.tuft
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
                 .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
+                .putBoolean(KEY_THEME_TUFT, next.tuft)
                 .apply()
         }
 
@@ -820,14 +828,40 @@ class SettingsRepository(context: Context) {
     var stompboxTheme: Boolean
         get() = _stompboxTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme).withStompbox(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme).withStompbox(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
+            _tuftTheme = next.tuft
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
                 .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
+                .putBoolean(KEY_THEME_TUFT, next.tuft)
+                .apply()
+        }
+
+    /**
+     * 毛线计数（Tuft Tally）主题档（ARC-016 D-1，v0.12.x）：默认关闭 ——
+     * 奶油画布 + 玫瑰波浪 + 深红描边贴纸卡 + 实心投影边 + 火焰橙唯一主
+     * 操作的贴纸观感；开启时动态取色自动失效（贴纸色优先于壁纸种子色），
+     * 玻璃收敛为平涂实底。互斥裁决同 [monoTheme]（后开者胜 —— 与单色 /
+     * 赛博 / 海报经 ThemeFlags 四档单点裁决）；关闭即回到现有主题
+     *（回滚零成本）。
+     */
+    var tuftTheme: Boolean
+        get() = _tuftTheme
+        set(value) {
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme).withTuft(value)
+            _monoTheme = next.mono
+            _cyberpunkTheme = next.cyberpunk
+            _stompboxTheme = next.stompbox
+            _tuftTheme = next.tuft
+            prefs.edit()
+                .putBoolean(KEY_MONO_THEME, next.mono)
+                .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
+                .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
+                .putBoolean(KEY_THEME_TUFT, next.tuft)
                 .apply()
         }
 
@@ -1007,6 +1041,9 @@ class SettingsRepository(context: Context) {
 
         /** ARC-015 D-1：演出海报（Stompbox Gig）档持久化键。 */
         const val KEY_THEME_STOMPBOX = "theme_stompbox"
+
+        /** ARC-016 D-1：毛线计数（Tuft Tally）档持久化键。 */
+        const val KEY_THEME_TUFT = "theme_tuft"
 
         /** ARC-014 M3 D-13：强调色子档持久化键（eye_red / neon_cyan / flux_yellow）。 */
         const val KEY_CYBERPUNK_ACCENT = "theme_cyberpunk_accent"
@@ -1480,6 +1517,13 @@ private fun AppearanceSectionPage(
                     StompboxThemeCard(settings)
                 }
             }
+            // ARC-016 §9：毛线计数（Tuft Tally）主题卡 —— 第四主题档，
+            // 灰度入口同构（与单色 / 赛博 / 海报互斥 —— 后开者胜，写入侧裁决）。
+            if (THEME_TUFT_V1) {
+                Box(Modifier.fillMaxWidth().entranceStagger(3)) {
+                    TuftTallyThemeCard(settings)
+                }
+            }
             // N-WP-008 补丁（用户反馈）：系统壁纸桥独立一键启动卡 —— 与
             // 「单色界面」同级的专属入口：一键启动 = 显式选「系统桥」
             //（透传最高优先级，AUTO 下动态媒体在位时让位的规则不再挡路）；
@@ -1488,7 +1532,7 @@ private fun AppearanceSectionPage(
             // 整个模块」）：壁纸源总控卡随分区重组下线，本卡保留为唯一
             // 壁纸源快捷开关。
             if (WALLPAPER_BRIDGE_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(3)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(4)) {
                     WallpaperBridgeCard(
                         settings = settings,
                         backgroundRepository = backgroundRepository,
@@ -1503,7 +1547,7 @@ private fun AppearanceSectionPage(
             // 壁纸源总控卡与「壁纸与背景」页随用户指令下线；
             // 「换页动效」页随 N-ANIM-003 整体下线（2026-12-11 用户指令）。
             AppearanceDetailPages.ALL.forEachIndexed { index, entry ->
-                Box(Modifier.fillMaxWidth().entranceStagger(4 + index)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(5 + index)) {
                     AppearanceDetailEntryCard(
                         entry = entry,
                         settings = settings,
@@ -2079,6 +2123,15 @@ private fun CyberpunkThemeCard(
 private const val THEME_STOMPBOX_V1 = true
 
 /**
+ * ARC-016 §9 · theme_tuft_v1 灰度 flag：控制设置页「毛线计数」入口
+ * 可见性（编译期开关，出现对比度 / 门禁 / 真机回归问题时置 false 即整卡
+ * 下线，回滚零成本）。与 THEME_MONO_V1 / THEME_CYBERPUNK_V1 /
+ * THEME_STOMPBOX_V1 相互独立：四卡同屏可见，档位互斥由仓储写入侧裁决
+ *（后开者胜）。
+ */
+private const val THEME_TUFT_V1 = true
+
+/**
  * 演出海报（Stompbox Gig）主题卡（ARC-015）：奶油画布 + 墨描边 + 硬投影
  * + 方角字阶的海报墙档 —— 卡内嵌 [StompboxPosterPreview] 海报标本（预览
  * 即所得：令牌同源自 designsystem 调色板层）；与单色 / 赛博互斥（后开
@@ -2116,6 +2169,48 @@ private fun StompboxThemeCard(settings: SettingsRepository) {
         }
         // ARC-015 §9：内嵌海报标本（预览即所得，令牌同源）
         StompboxPosterPreview()
+    }
+}
+
+/**
+ * 毛线计数（Tuft Tally）主题卡（ARC-016）：奶油画布 + 玫瑰波浪 + 深红
+ * 描边贴纸卡 + 实心投影边 + 火焰橙唯一主操作的贴纸档 —— 卡内嵌
+ * [TuftTallyHeroPreview] 贴纸标本（预览即所得：令牌同源自 designsystem
+ * 调色板层）；与单色 / 赛博 / 海报互斥（后开者胜，写入侧经 ThemeFlags
+ * 四档单点裁决）；关闭即回到现有主题。
+ */
+@Composable
+private fun TuftTallyThemeCard(settings: SettingsRepository) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "毛线计数 · Tuft Tally",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "奶油贴纸 · 深红描边投影边 · 与单色/赛博/海报互斥",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = settings.tuftTheme,
+                onCheckedChange = { settings.tuftTheme = it },
+            )
+        }
+        // ARC-016 §9：内嵌贴纸标本（预览即所得，令牌同源）
+        TuftTallyHeroPreview()
     }
 }
 
