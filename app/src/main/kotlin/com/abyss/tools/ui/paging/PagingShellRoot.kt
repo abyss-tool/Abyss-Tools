@@ -336,6 +336,7 @@ fun PagingShellHost(
 private fun AbyssBackdropHostContent(controller: PagingShellController) {
     val registry = ServiceRegistry
     val settings = registry.settings
+    val solidHudCanvas = LocalHudTheme.current != null
     val backgroundRepo = registry.backgroundRepository
     val backgroundSpec = backgroundRepo.spec
     val playlistAssetId = rememberPlaylistAssetId(backgroundSpec, backgroundSpec.enabled)
@@ -346,6 +347,7 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
         // ARC-014 D-8（M2 修订）：过渡壳同口径 —— 赛博档背景本体保留，
         // 仅背景玻璃档位强制 NEUTRAL。
         cyberpunk = settings.cyberpunkTheme,
+        solidCanvas = solidHudCanvas,
         videoMime = effectiveAsset?.mime?.takeIf { it.startsWith("video/") },
     )
     val resolvedBackground = rememberResolvedBackground(backgroundSpec, backgroundEnv)
@@ -379,8 +381,8 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
     val appContext = androidx.compose.ui.platform.LocalContext.current
     val wallpaperBridge = com.abyss.tools.core.wallpaperbridge.rememberWallpaperBridgeState(
         context = appContext,
-        bridgeEnabled = settings.bridgeEnabled,
-        monoTheme = settings.monoTheme,
+        bridgeEnabled = settings.bridgeEnabled && !solidHudCanvas,
+        monoTheme = settings.monoTheme || solidHudCanvas,
         userSelectedInApp = settings.wallpaperSourceChoice != WallpaperSourceChoice.AUTO &&
             settings.wallpaperSourceChoice != WallpaperSourceChoice.SYSTEM_BRIDGE,
         inAppWallpaperEnabled = wallpaperController.enabled,
@@ -389,23 +391,25 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
         wallpaperBridge.source == com.abyss.tools.core.wallpaperbridge.WallpaperSource.SYSTEM_TRANSPARENCY
 
     val sourceInputs = WallpaperSourceInputs(
-        requested = if (settings.wallpaperSourceChoice == WallpaperSourceChoice.AUTO) {
+        requested = if (solidHudCanvas) {
+            WallpaperSourceKind.NONE
+        } else if (settings.wallpaperSourceChoice == WallpaperSourceChoice.AUTO) {
             WallpaperSourceResolver.requestedOf(
-                staticEnabled = settings.bgEnabled,
-                inAppEnabled = wallpaperController.enabled,
-                dynamicEnabled = backgroundSpec.enabled,
-                systemBridgeActive = systemBridgeActive,
+                staticEnabled = settings.bgEnabled && !solidHudCanvas,
+                inAppEnabled = wallpaperController.enabled && !solidHudCanvas,
+                dynamicEnabled = backgroundSpec.enabled && !solidHudCanvas,
+                systemBridgeActive = systemBridgeActive && !solidHudCanvas,
             )
         } else {
             settings.wallpaperSourceChoice.toKind()
         },
-        staticEnabled = settings.bgEnabled,
-        inAppEnabled = wallpaperController.enabled,
-        dynamicEnabled = backgroundSpec.enabled,
+        staticEnabled = settings.bgEnabled && !solidHudCanvas,
+        inAppEnabled = wallpaperController.enabled && !solidHudCanvas,
+        dynamicEnabled = backgroundSpec.enabled && !solidHudCanvas,
         dynamicHasActiveAsset = resolvedBackground.active,
         env = backgroundEnv,
         // N-WP-008 M0：T0 候选进入终裁（旧壳同款）。
-        systemBridgeActive = systemBridgeActive,
+        systemBridgeActive = systemBridgeActive && !solidHudCanvas,
     )
     val sourceResolution = remember(sourceInputs) {
         WallpaperSourceResolver.resolve(sourceInputs)
@@ -421,7 +425,7 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas) {
+            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas) {
                 it.copy(enabled = false)
             } else {
                 it
@@ -429,7 +433,7 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
         }
     val backdropActive = (
         appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
-        ) && !stompboxCanvas && !tuftCanvas
+        ) && !stompboxCanvas && !tuftCanvas && !solidHudCanvas
 
     // 发布（D3 单点采样描述）：tab 侧只读 BackdropBridge；动态链激活态另发
     // controller（WallpaperScreen 让位语义消费）—— SideEffect 保证组合成功
@@ -499,7 +503,7 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
                 // N-WP-008 M0：T0 接管时本层让位（旧壳同款，asset 置 null）。
                 // ARC-015 D-6：海报档实底画布同款让位（旧壳同源镜像）。
                 // ARC-016 D-6：毛线计数档实底画布同款让位。
-                asset = if (transparencyLive || stompboxCanvas || tuftCanvas) null else effectiveAsset,
+                asset = if (solidHudCanvas || transparencyLive || stompboxCanvas || tuftCanvas) null else effectiveAsset,
                 playback = resolvedBackground.playback,
                 quality = resolvedBackground.quality,
                 state = playbackState,
@@ -511,7 +515,7 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
             // 可见播放面（应用内壁纸；与动态背景互斥，优先级让位语义同旧壳）
             // ARC-015 D-6：海报档实底画布让位（旧壳同源镜像）。
             // ARC-016 D-6：毛线计数档实底画布同款让位。
-            if (wallpaperRendered && !stompboxCanvas && !tuftCanvas) {
+            if (wallpaperRendered && !solidHudCanvas && !stompboxCanvas && !tuftCanvas) {
                 InAppWallpaperLayer(
                     wallpaper = wallpaperController,
                     playback = rememberCustomWallpaperPlayback(),
@@ -521,13 +525,15 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
                 )
             }
             // 自定义静态外观背景（ARC-013；让位语义同旧壳）
-            AppearanceBackdrop(
-                modifier = Modifier.fillMaxSize(),
-                frost = FrostSpec(
-                    enabled = settings.frostEnabled,
-                    intensity = settings.frostIntensity,
-                ),
-            )
+            if (!solidHudCanvas) {
+                AppearanceBackdrop(
+                    modifier = Modifier.fillMaxSize(),
+                    frost = FrostSpec(
+                        enabled = settings.frostEnabled,
+                        intensity = settings.frostIntensity,
+                    ),
+                )
+            }
             // N-UI-008 M5：背景宿主内容之上挂 HudOverlay（§5.1 锚点 7）——
             // 四个独立 composition 同档装配；纯装饰、不进无障碍树、穿透点击。
             HudOverlay()

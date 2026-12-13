@@ -269,19 +269,18 @@ enum class ChipTone {
      * 改由 明度 + 形状 + 图标 + 文案 四通道表达，颜色通道不再承担语义。
      */
     val container: Color
-        @Composable get() = if (LocalMonoTheme.current) monoContainer() else when (this) {
-            INFO -> MaterialTheme.colorScheme.secondaryContainer
-            // 赛博 HUD 线色可能是红族；成功态必须与警告/危险分色。
-            OK -> if (LocalHudTheme.current != null) {
-                HudTokens.Green.copy(alpha = 0.16f)
-            } else {
-                MaterialTheme.colorScheme.primaryContainer
+        @Composable get() = when {
+            LocalMonoTheme.current -> monoContainer()
+            LocalHudTheme.current != null -> hudContainer()
+            else -> when (this) {
+                INFO -> MaterialTheme.colorScheme.secondaryContainer
+                OK -> MaterialTheme.colorScheme.primaryContainer
+                NEUTRAL -> MaterialTheme.colorScheme.surfaceContainerHigh
+                WARN -> warnStatic().container
+                ERROR -> MaterialTheme.colorScheme.errorContainer
+                MAX -> maxStatic().container
+                ULTRA -> MaterialTheme.colorScheme.tertiaryContainer
             }
-            NEUTRAL -> MaterialTheme.colorScheme.surfaceContainerHigh
-            WARN -> warnStatic().container
-            ERROR -> MaterialTheme.colorScheme.errorContainer
-            MAX -> maxStatic().container
-            ULTRA -> MaterialTheme.colorScheme.tertiaryContainer
         }
 
     /**
@@ -290,19 +289,45 @@ enum class ChipTone {
      * 警告 / 中性降为 #999999，错误不用色（§4.3），明度只分层不表意。
      */
     val content: Color
-        @Composable get() = if (LocalMonoTheme.current) monoContent() else when (this) {
-            INFO -> MaterialTheme.colorScheme.onSecondaryContainer
-            OK -> if (LocalHudTheme.current != null) {
-                HudTokens.Green
-            } else {
-                MaterialTheme.colorScheme.onPrimaryContainer
+        @Composable get() = when {
+            LocalMonoTheme.current -> monoContent()
+            LocalHudTheme.current != null -> hudContent()
+            else -> when (this) {
+                INFO -> MaterialTheme.colorScheme.onSecondaryContainer
+                OK -> MaterialTheme.colorScheme.onPrimaryContainer
+                NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
+                WARN -> warnStatic().content
+                ERROR -> MaterialTheme.colorScheme.onErrorContainer
+                MAX -> maxStatic().content
+                ULTRA -> MaterialTheme.colorScheme.onTertiaryContainer
             }
-            NEUTRAL -> MaterialTheme.colorScheme.onSurfaceVariant
-            WARN -> warnStatic().content
-            ERROR -> MaterialTheme.colorScheme.onErrorContainer
-            MAX -> maxStatic().content
-            ULTRA -> MaterialTheme.colorScheme.onTertiaryContainer
         }
+
+    /**
+     * HUD 状态语义独立映射：不与当前强调色线族混用。
+     * - 成功绿 / 信息青 / 警告琥珀 / 危险洋红 / 超高档紫；
+     * - MAX 走数据青，NEUTRAL 走面板灰；
+     * - 容器统一 16% 预混（NEUTRAL 实底），内容为全亮语义色。
+     */
+    @Composable
+    private fun hudContainer(): Color = when (this) {
+        INFO, MAX -> HudTokens.Cyan.copy(alpha = HUD_CHIP_FILL_ALPHA)
+        OK -> HudTokens.Green.copy(alpha = HUD_CHIP_FILL_ALPHA)
+        NEUTRAL -> HudTokens.Surface
+        WARN -> HudTokens.Amber.copy(alpha = HUD_CHIP_FILL_ALPHA)
+        ERROR -> HudTokens.Magenta.copy(alpha = HUD_CHIP_FILL_ALPHA)
+        ULTRA -> HudTokens.Violet.copy(alpha = HUD_CHIP_FILL_ALPHA)
+    }
+
+    @Composable
+    private fun hudContent(): Color = when (this) {
+        INFO, MAX -> HudTokens.Cyan
+        OK -> HudTokens.Green
+        NEUTRAL -> HudTokens.TextDim
+        WARN -> HudTokens.Amber
+        ERROR -> HudTokens.Magenta
+        ULTRA -> HudTokens.Violet
+    }
 
     /**
      * Mono 档明度映射（ARC-012 §4.3 / D-6）：容器三档明度 ——
@@ -322,31 +347,22 @@ enum class ChipTone {
     }
 }
 
+/** HUD 状态容器预混透明度（与桌面端 HUD 低透明同色底座口径一致）。 */
+private const val HUD_CHIP_FILL_ALPHA = 0.16f
+
 /** 静态语义色对（dark/light 成对，色相互换对称，调色板定义层合法持有）。 */
 private data class StaticTonePair(val container: Color, val content: Color)
 @Composable
-private fun warnStatic(): StaticTonePair = if (hudBranchActive) {
-    // N-UI-008 M5：深渊 HUD WARN → hud.amber（8.36:1）；四通道表意中
-    // 色彩仅其一，图标 / 形状 / 文案通道零改动。
-    StaticTonePair(
-        container = HudTokens.Amber.copy(alpha = 0.16f),
-        content = HudTokens.Amber,
-    )
-} else if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+private fun warnStatic(): StaticTonePair =
+    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
     StaticTonePair(container = Color(0xFF4A2B00), content = Color(0xFFFFDDB0))
 } else {
     StaticTonePair(container = Color(0xFFFFDDB0), content = Color(0xFF4A2B00))
 }
 
 @Composable
-private fun maxStatic(): StaticTonePair = if (hudBranchActive) {
-    // N-UI-008 M5：深渊 HUD MAX → hud.cyan（12.84:1），「高档位」语义
-    // 与 HUD 数据读数同源；四通道表意不退化。
-    StaticTonePair(
-        container = HudTokens.Cyan.copy(alpha = 0.16f),
-        content = HudTokens.Cyan,
-    )
-} else if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+private fun maxStatic(): StaticTonePair =
+    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
     StaticTonePair(container = Color(0xFF5A3A00), content = Color(0xFFFFCF8A))
 } else {
     StaticTonePair(container = Color(0xFFFFCF8A), content = Color(0xFF5A3A00))

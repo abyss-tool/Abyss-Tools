@@ -2011,7 +2011,7 @@ private fun CyberpunkThemeCard(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "深渊HUD战术观感 · 强调色随机换装 · 与单色界面互斥",
+                    text = "实底画布让位壁纸 · 右侧舰轨 · 强调色随机换装",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -135,7 +135,10 @@ class HudAccentSchemeTest {
         assertEquals(CyberpunkAccent.NEON_CYAN.swatch, scheme.onError)
         assertEquals(CyberpunkAccent.NEON_CYAN.swatch, scheme.onErrorContainer)
         assertEquals(CyberpunkAccent.NEON_CYAN.swatch, scheme.onPrimaryContainer)
-        assertEquals(CyberpunkAccent.NEON_CYAN.swatch, scheme.inverseSurface)
+        // Snackbar / Tooltip：深底浮层 + 随机强调字色，不再闪亮底。
+        assertEquals(HudTokens.Surface, scheme.inverseSurface)
+        assertEquals(CyberpunkAccent.NEON_CYAN.swatch, scheme.inverseOnSurface)
+        assertTrue(contrast(scheme.inverseOnSurface, scheme.inverseSurface) >= 4.5)
     }
 
     @Test

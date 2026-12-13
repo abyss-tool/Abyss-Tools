@@ -34,12 +34,25 @@ object BackgroundPolicy {
     fun resolve(spec: BackgroundSpec, env: BackgroundEnv): ResolvedBackground {
         val quality = qualityOf(spec.render.quality)
         val glassProfile = glassProfileOf(spec.render.glassProfile)
-        // ARC-014 D-8（M2 修订）：赛博档背景本体保留（裁决三 D-3 不让位），
-        // 但背景玻璃档位一律降 NEUTRAL —— 液态玻璃像 Mono 档一样不再
-        // 生效，背景平面只以中性实底参与分层（与底栏实底、AbyssGlassSurface
-        // 归口闸门构成三重防线）。
+        // ARC-014 D-8：赛博档的背景玻璃档位一律降 NEUTRAL。HUD 开启态
+        // 由 solidCanvas 在上方整体让位背景源；cyberpunk 的 NEUTRAL 兜底
+        // 仍保留，供非实底 HUD/旧装配点使用。
         val effectiveGlassProfile =
             if (env.cyberpunk) GlassProfile.NEUTRAL else glassProfile
+
+        // 赛博朋克 2077 HUD 实底画布（N-UI-008 solidCanvas）：
+        // 外观背景 / 应用内壁纸 / 动态背景 / 系统透传在渲染层整体让位，
+        // 由 HUD 近黑画布承担底色。偏好不写、退出 HUD 即恢复。
+        if (env.solidCanvas) {
+            return ResolvedBackground(
+                playback = PlaybackMode.POSTER,
+                samplePolicy = SamplePolicy.SAMPLE_PAUSED,
+                quality = quality,
+                glassProfile = GlassProfile.NEUTRAL,
+                active = false,
+                gateReason = "HUD 实底画布下背景不可用",
+            )
+        }
 
         // Mono 互斥（ARC-012 D-8）：动态背景禁用并回显原因。
         if (env.mono) {

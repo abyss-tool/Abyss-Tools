@@ -59,6 +59,12 @@ object HudTokens {
     /** `hud.amber` #FF8A00 —— 警示三角（8.36:1）。 */
     val Amber = Color(0xFFFF8A00)
 
+    /** `hud.magenta` #FF2D95 —— 危险 / 错误语义（仅 ChipTone.ERROR 消费）。 */
+    val Magenta = Color(0xFFFF2D95)
+
+    /** `hud.violet` #B99CFF —— 超高档语义（仅 ChipTone.ULTRA 消费）。 */
+    val Violet = Color(0xFFB99CFF)
+
     /**
      * `hud.text` #F2E9EA 暖白正文 —— **§15 去白裁决整体退役删除**
      * （用户指令「不允许出现白色」）：正文色改由未启用强调色随机档

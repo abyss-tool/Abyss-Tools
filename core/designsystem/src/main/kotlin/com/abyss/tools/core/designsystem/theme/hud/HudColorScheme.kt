@@ -138,9 +138,10 @@ fun hudLineFamilyOf(accent: CyberpunkAccent): HudLineFamily = when (accent) {
  * 骨架冻结共享（近黑底 / 面板阶梯 / error 恒红）+ 线族换装 + §15 随机字色。
  *
  * 正文族 role（onBackground / onSurface / onError / onErrorContainer /
- * inverseSurface / onPrimaryContainer）= [text]（未启用强调色随机档，
- * rollTextAccent 裁决）—— 白色零残留；次级信息 TextDim 与状态 / 告警
- * 语义色不动（非白，且承载四通道表意）。
+ * inverseOnSurface / onPrimaryContainer）= [text]（未启用强调色随机档，
+ * rollTextAccent 裁决）—— 白色零残留；`inverseSurface` 固定深面板，
+ * Snackbar / Tooltip 不再闪亮底。次级信息 TextDim 与状态 / 告警语义色
+ * 保持独立。
  */
 private fun hudScheme(family: HudLineFamily, text: Color): ColorScheme = darkColorScheme(
     primary = family.line,
@@ -167,8 +168,9 @@ private fun hudScheme(family: HudLineFamily, text: Color): ColorScheme = darkCol
     surfaceVariant = Color(0xFF1E0A10),
     onSurfaceVariant = HudTokens.TextDim,
     surfaceTint = family.line,
-    inverseSurface = text,
-    inverseOnSurface = HudTokens.Bg,
+    // Snackbar / Tooltip 的深底浮层：不再把随机强调字色当整块亮底。
+    inverseSurface = HudTokens.Surface,
+    inverseOnSurface = text,
     outline = family.outline,
     outlineVariant = family.outlineVariant,
     scrim = Color.Black,
@@ -213,6 +215,7 @@ internal fun animateHudScheme(target: ColorScheme): ColorScheme {
     val onError by animateColorAsState(target.onError, spec)
     val onErrorContainer by animateColorAsState(target.onErrorContainer, spec)
     val inverseSurface by animateColorAsState(target.inverseSurface, spec)
+    val inverseOnSurface by animateColorAsState(target.inverseOnSurface, spec)
     val inversePrimary by animateColorAsState(target.inversePrimary, spec)
     val secondary by animateColorAsState(target.secondary, spec)
     val secondaryContainer by animateColorAsState(target.secondaryContainer, spec)
@@ -232,6 +235,7 @@ internal fun animateHudScheme(target: ColorScheme): ColorScheme {
         onError = onError,
         onErrorContainer = onErrorContainer,
         inverseSurface = inverseSurface,
+        inverseOnSurface = inverseOnSurface,
         inversePrimary = inversePrimary,
         secondary = secondary,
         secondaryContainer = secondaryContainer,

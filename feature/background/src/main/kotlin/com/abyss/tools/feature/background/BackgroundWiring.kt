@@ -44,6 +44,7 @@ import kotlinx.coroutines.delay
 fun rememberBackgroundEnv(
     mono: Boolean,
     cyberpunk: Boolean = false,
+    solidCanvas: Boolean = false,
     videoMime: String?,
 ): BackgroundEnv {
     val context = LocalContext.current
@@ -94,7 +95,7 @@ fun rememberBackgroundEnv(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    return remember(mono, cyberpunk, powerSave, lowMemory, visible, decodeOk) {
+    return remember(mono, cyberpunk, solidCanvas, powerSave, lowMemory, visible, decodeOk) {
         BackgroundEnv(
             apiLevel = Build.VERSION.SDK_INT,
             powerSave = powerSave,
@@ -104,6 +105,7 @@ fun rememberBackgroundEnv(
             // ARC-014 D-8（M2 修订）：赛博档环境快照 —— 背景本体保留，
             // 仅背景玻璃档位在裁决层强制 NEUTRAL。
             cyberpunk = cyberpunk,
+            solidCanvas = solidCanvas,
             userOptInLive = true,
             decodeOk = decodeOk,
         )

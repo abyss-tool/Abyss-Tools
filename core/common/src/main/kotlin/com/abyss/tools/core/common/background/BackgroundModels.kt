@@ -134,6 +134,12 @@ data class BackgroundEnv(
      * 液态玻璃像 Mono 档一样不再生效。与 [mono]（背景整档禁用）语义分层。
      */
     val cyberpunk: Boolean = false,
+    /**
+     * 赛博朋克 2077 HUD 实底画布：背景三源在渲染层整体让位，由 HUD 的
+     * 近黑画布 / 栅格 / 扫描线承担底色。与 [cyberpunk]（背景本体保留、
+     * 仅玻璃质感降级）分层；用户偏好值不删除，退出 HUD 后原样恢复。
+     */
+    val solidCanvas: Boolean = false,
     val userOptInLive: Boolean = true,
     /** 解码能力探测（视频 / GIF 软硬解可用）。 */
     val decodeOk: Boolean = true,

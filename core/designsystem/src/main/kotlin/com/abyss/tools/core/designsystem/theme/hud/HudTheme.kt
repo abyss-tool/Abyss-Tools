@@ -15,8 +15,8 @@ import kotlin.random.Random
  * → 合并批次（赛博朋克2077 = 深渊HUD主线）唯一主题入口。
  *
  * 只在本子树内 `provides` [LocalHudTheme]（旁路 Local）；**不**改写既有
- * `LocalAbyssGlassPalette` / Typography / Shapes / LocalMonoTheme ——
- * 这些 Local 原样透传（§2.1 硬约束 1/4）。
+ * `LocalAbyssGlassPalette` / LocalMonoTheme。HUD 作用域内由本 wrapper
+ * 派生独立的 MaterialTheme typography（等宽标题/标签）与直角 shapes。
  *
  * M5.1 全局覆盖修复（用户反馈「一级界面 / 二级页面 / 三级页面无法适配」）：
  * 九处锚点改造只能覆盖 `AbyssCard` / `Components` / `Glass` 等组件，页面里
@@ -78,9 +78,11 @@ fun HudTheme(
             val textAccent = remember(accent) {
                 CyberpunkAccentRandomizer.rollTextAccent(accent, Random.nextFloat())
             }
+            val baseTypography = MaterialTheme.typography
+            val hudType = remember(baseTypography) { hudTypography(baseTypography) }
             MaterialTheme(
                 colorScheme = animateHudScheme(hudColorScheme(accent, textAccent)),
-                typography = MaterialTheme.typography,
+                typography = hudType,
                 // §15 赛博直角批次：HUD 作用域内 M3 形状阶梯整档替换为
                 // 全零阶梯（用户裁决「赛博朋克2077开启时不允许有圆角」）——
                 // 关闭态不进本分支，AbyssShapes 基线逐字保留（AC-1）。
