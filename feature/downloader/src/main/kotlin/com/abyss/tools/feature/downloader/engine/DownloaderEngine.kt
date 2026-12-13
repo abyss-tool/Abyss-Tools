@@ -641,6 +641,13 @@ class DownloaderEngine(
         try {
             while (true) {
                 if (handle.cancelRequested || handle.pauseRequested) return false
+                // N-DL-002 U8b（Flaky 修复）：代际守卫 —— 全量重下发号后，旧代
+                // worker 不得再领命重试（旧实现在此缺守卫：旧代 206 流中被
+                // resetAll 打断 → advance 抛 ISE → classify 兜底 CONNECT →
+                // 重试读到的已是 PENDING 块 → 再抛 ISE → 八次耗尽 FAIL_TASK，
+                // 即 CI 偶发的「ETag 重校验」红灯；守卫后旧代直切放弃，新代
+                // worker 领新块，任务确定性收敛）。
+                if (generation != handle.generation) return false
                 var span = handle.table.spanAt(index)
                 // 非 Range 单连接模式：服务端只从头给 —— 续传位不可信，归零
                 if (!handle.control.ranges && span.pos != span.start) {
@@ -719,6 +726,13 @@ class DownloaderEngine(
                             if (n < 0) break
                             if (n == 0) continue
                             if (handle.cancelRequested || handle.pauseRequested) return false
+                            // N-DL-002 U8b（Flaky 修复）：读后写前代际守卫 ——
+                            // 旧代 worker 的 body 读阻塞期间发号（200 重下）
+                            // 时，读返回后立即放弃，不再对已被 resetAll 归还
+                            // 的 PENDING 块 advance（否则 ISE 走 CONNECT 退避
+                            // 风暴）。与重试循环顶守卫双保险：即使守卫与发号
+                            // 之间存在极窄窗口，恢复路径也在下一轮退出。
+                            if (generation != handle.generation) return false
                             // 令牌按已读字节结算；下一轮读前必然先过桶，稳态与
                             // 旧「读后限速」等价，且 TCP 背压不会被写盘放大。
                             taskLimiter.acquire(n)
