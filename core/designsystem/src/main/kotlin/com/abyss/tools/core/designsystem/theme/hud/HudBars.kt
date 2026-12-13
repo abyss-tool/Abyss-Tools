@@ -40,19 +40,19 @@ import androidx.compose.ui.unit.dp
 fun HudSegmentBar(
     progress: () -> Float,
     modifier: Modifier = Modifier,
-    segments: Int = HudBarChrome.SegmentCount,
+    segments: Int = HudSegmentBarChrome.SegmentCount,
 ) {
     if (LocalHudTheme.current == null) return
     // 状态族（secondary）：进度语义色，随强调色档位互换
     val fill = MaterialTheme.colorScheme.secondary
-    val track = fill.copy(alpha = HudBarChrome.TrackAlpha)
+    val track = fill.copy(alpha = HudSegmentBarChrome.TrackAlpha)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(HudBarChrome.BarHeight)
+            .height(HudSegmentBarChrome.BarHeight)
             .drawBehind {
                 val segCount = segments.coerceAtLeast(1)
-                val gap = HudBarChrome.SegmentGap.toPx()
+                val gap = HudSegmentBarChrome.SegmentGap.toPx()
                 val cellW = ((size.width - gap * (segCount - 1)) / segCount)
                     .coerceAtLeast(0f)
                 if (cellW <= 0f) return@drawBehind
@@ -102,7 +102,7 @@ fun hudSegmentPartial(progress: Float, segments: Int): Float {
 }
 
 /** 分段条 chrome 常量（单一事实源，避免散落字面量）。 */
-object HudBarChrome {
+object HudSegmentBarChrome {
 
     /** 默认段数（参考图弹药条密度：16 段 / 屏宽）。 */
     const val SegmentCount = 16

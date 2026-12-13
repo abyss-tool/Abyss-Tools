@@ -71,9 +71,9 @@ class HudBarsTest {
 
     @Test
     fun 分段条常量_段数与尺寸冻结() {
-        assertEquals(16, HudBarChrome.SegmentCount)
-        assertEquals(4f, HudBarChrome.BarHeight.value, 0f)
-        assertEquals(2f, HudBarChrome.SegmentGap.value, 0f)
-        assertEquals(0.16f, HudBarChrome.TrackAlpha, 0f)
+        assertEquals(16, HudSegmentBarChrome.SegmentCount)
+        assertEquals(4f, HudSegmentBarChrome.BarHeight.value, 0f)
+        assertEquals(2f, HudSegmentBarChrome.SegmentGap.value, 0f)
+        assertEquals(0.16f, HudSegmentBarChrome.TrackAlpha, 0f)
     }
 }
