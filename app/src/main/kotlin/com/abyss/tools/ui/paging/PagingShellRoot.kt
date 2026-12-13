@@ -236,7 +236,7 @@ class PagingShellController private constructor(
                 ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
-                        motion = ServiceRegistry.hudTheme.hudMotion,
+                        motion = ServiceRegistry.hudTheme.effectiveMotion,
                     ) {
                         AbyssBackdropHostContent(shell)
                     }

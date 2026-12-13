@@ -2128,24 +2128,26 @@ private fun CyberpunkThemeCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.size(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    HudMotion.entries.forEach { motion ->
-                        FilterChip(
-                            selected = hudTheme.hudMotion == motion,
-                            onClick = { hudTheme.hudMotion = motion },
-                            label = {
-                                Text(
-                                    text = motion.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            },
+                // ── 融合批次（2026-12-14 用户指令「把四个动效融合为一个，随机
+                // 触发切换」）：四档收敛为唯一「融合动效」入口；四档成为随机池，
+                // App 壳在界面导航时以 1/3 概率随机换档（HudMotionFusion）。
+                FilterChip(
+                    selected = hudTheme.hudMotion == HudMotion.FUSION,
+                    onClick = { hudTheme.hudMotion = HudMotion.FUSION },
+                    label = {
+                        Text(
+                            text = HudMotion.FUSION.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
-                    }
-                }
+                    },
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text = "四档随机切换 · 当前 ${hudTheme.effectiveMotion.label}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.size(12.dp))
             }
             // ── 合并批次 · 强调色展示态（只读：随机界面随机触发换装）─────
@@ -2203,7 +2205,10 @@ private fun CyberpunkThemeCard(
             // ── 合并批次 · 内嵌预览（预览即所得，令牌同源）────────────────
             if (hudTheme != null) {
                 Spacer(Modifier.size(12.dp))
-                HudPreviewPanel(hudTheme.hudMotion)
+                HudPreviewPanel(
+                    hudTheme.effectiveMotion,
+                    fusion = hudTheme.hudMotion == HudMotion.FUSION,
+                )
             }
         }
     }

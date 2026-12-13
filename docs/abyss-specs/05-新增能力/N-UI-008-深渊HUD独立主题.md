@@ -1,11 +1,11 @@
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力 · 最终收口版）
-> 规格编号：`N-UI-008` ｜ 状态：**M0→M2 + M5 已实现 · 合并批次（赛博朋克2077 = 深渊HUD主线 + 强调色随机界面随机触发）已实现待 CI** ｜ 优先级：**P2** ｜ 里程碑：**M2** ｜ 承载形态：**主壳内置** ｜ 基线：`v0.12.49 / versionCode 218 / main` ｜ 收口日期：**2026-12-12**（合并批次增补：2026-12-13）
+> 规格编号：`N-UI-008` ｜ 状态：**M0→M2 + M5 已实现 · 合并批次（赛博朋克2077 = 深渊HUD主线 + 强调色随机界面随机触发）已实现 · §19 融合动效批次（2026-12-14）已实现待 CI** ｜ 优先级：**P2** ｜ 里程碑：**M2** ｜ 承载形态：**主壳内置** ｜ 基线：`v0.12.49 / versionCode 218 / main` ｜ 收口日期：**2026-12-12**（合并批次增补：2026-12-13；融合动效增补：2026-12-14）
 > **本文件为整个对话的唯一最终裁决稿。** 落库动作 = 原地修订 `docs/abyss-specs/05-新增能力/N-UI-008-深渊HUD独立主题.md` 并同步 `SPEC-INDEX.md`；**不新增规格编号、不新增落库 .md 文件、不改规格计数**。
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `N-UI-008` |
-| 当前状态 | M0 契约 / M1 首发 / M2 全量 / M5 全局覆盖已实现（仓库既有）；**合并批次已实现：赛博朋克2077 与深渊 HUD 两主题卡合并为唯一「赛博朋克2077」卡（HUD 渲染主线），强调色线族随强调色换装 + 随机界面随机触发，夜之城整档替换路线退役（§13）**；M3 主题包暂缓；M6 Glitch 标志性瞬间维持未实现 |
+| 当前状态 | M0 契约 / M1 首发 / M2 全量 / M5 全局覆盖已实现（仓库既有）；**合并批次已实现：赛博朋克2077 与深渊 HUD 两主题卡合并为唯一「赛博朋克2077」卡（HUD 渲染主线），强调色线族随强调色换装 + 随机界面随机触发，夜之城整档替换路线退役（§13）**；**§19 融合动效批次（2026-12-14）已实现待 CI：四档动效收敛为唯一「融合动效」入口 + 四档随机池 + 随机界面随机触发换档**；M3 主题包暂缓；M6 Glitch 标志性瞬间维持未实现 |
 | 优先级 / 里程碑 | P2 / M2 |
 | 所属域 | 新增能力（界面 / 主题） |
 | 承载形态 | 主壳内置（**仅应用内**；不触系统状态栏 / 桌面组件 / 锁屏 / 动态壁纸） |
@@ -53,7 +53,7 @@
 | 原则 | 实现 |
 |---|---|
 | 不覆盖 | `LocalHudTheme` 旁路 `CompositionLocal`，与 `LocalColorScheme` / `LocalAbyssGlassPalette` / `Typography` / `Shapes` / `LocalMonoTheme` / `LocalCyberpunkTheme` 并存；禁止对既有 Local 做 `provides` 覆盖 |
-| 不联动 | 独立开关 + 四档动效，与「图标五选一 / 指示器 / 玻璃 / 动态取色 / 单色 / 赛博」并列，不互斥、不重置、不读写对方值 |
+| 不联动 | 独立开关 + 融合动效（四档随机池，§19），与「图标五选一 / 指示器 / 玻璃 / 动态取色 / 单色 / 赛博」并列，不互斥、不重置、不读写对方值 |
 | 不写共享存储 | 独立 pref 文件 `abyss_hud_theme`；不参与 `ThemeFlags` 互斥矩阵 |
 | 不污染命名空间 | 全部令牌 `hud.*` 前缀，`HudShapes` 独立令牌表，不注册进 M3 |
 | 不删玻璃 | 玻璃**开关**保持用户原值；HUD 只在自身作用域内提供「玻璃长什么样」的外观变体 `HudGlassSpec` |
@@ -221,7 +221,9 @@ M5 九处锚点改造后，一级 / 二级 / 三级页面仍出现「底栏红�
 - 既有 `Rajdhani` 三字重拉丁子集属赛博档，**不被 HUD 档联动**；HUD 装饰用 `hudMonoStyle()` 以 M3 `labelSmall` 为基座组装等宽三档：`micro 9sp` / `label 11sp` / `readout 14sp`（`FontFamily.Monospace`），不注册进 `Typography`。
 - 英文标签大写；中文回落系统字体；同一行不混排（装饰走 Canvas，语义走正常文本）。
 
-### 4.4 动效（四档，独立 pref `theme_hud_motion`）
+### 4.4 动效（四档随机池 → 融合档，独立 pref `theme_hud_motion`）
+
+> §19（2026-12-14）：四档用户面选择器收敛为唯一「融合动效」；四档成为随机池 `HudMotionFusion.pool`，由 App 壳在界面导航时以 1/3 概率随机换档（结果经 `theme_hud_fusion_motion` 持久化）；下表四档投影矩阵零改动。
 
 | 档位 | 扫描线 | 警示闪 | 折射 | 重绘 |
 |---|---|---|---|---|
@@ -957,3 +959,66 @@ HudBackground 调用点同批）。
 - 对比度红线：新增消费色全部走 HudThemeTest 已冻结的信息层语义色
   （Green 14.9 / Cyan 12.84 / Amber 8.36 / Magenta on primaryContainer
   5.15:1，全部 ≥4.5:1），第 19 步门禁口径零改动。
+
+---
+
+## 19. 融合动效批次（2026-12-14）· 四档合一 · 随机界面随机触发
+
+**用户指令**：「把四个动效融合为一个，随机触发切换」。
+
+### 19.1 裁决（四档合一 · 唯一「融合动效」入口）
+
+- **用户面收敛**：设置页「赛博朋克2077」卡内动效四档选择器退役 —— 原
+  「全量动效 / 减弱动效 / 静态 / 高对比」四枚 `FilterChip` 收敛为唯一
+  「融合动效」`FilterChip`（`HudMotion.FUSION`，key `fusion`，label
+  「融合动效」）；四档投影矩阵（§4.4 表）与 `resolveHudMotion` 纯函数
+  **零改动**，四档成为随机池 `HudMotionFusion.pool`（顺序冻结
+  `FULL` / `REDUCED_MOTION` / `STATIC` / `HIGH_CONTRAST`）。
+- **迁移语义**：`HudThemeController` 的用户面档恒初始化为 `FUSION`
+  （历史 `theme_hud_motion` 不再决定可选档）；存量键仅在首次启动时作为
+  「初始活动档」读取，保留升级前观感；`FUSION` 拒入随机池
+  （`resolveHudMotion(FUSION)` 防御性回落 `FULL` 投影，绝不产生第三态）。
+- **运行时链路**：新增独立 pref 键 `theme_hud_fusion_motion`（同
+  `abyss_hud_theme` 文件，物理隔离延续）持久化当前活动档；
+  `effectiveMotion` 单点下发四装配点（MainActivity ×2 / MpkgOpenActivity
+  / ComposeTabFragment / PagingShellRoot），装配链与所有消费者零改动。
+
+### 19.2 随机触发（与强调色同批同节拍）
+
+- **随机界面**：App 壳（`AbyssRoot`）观察返回栈页变更（一级 tab /
+  二级 / 三级页 / 闸门全覆盖），与 `CyberpunkAccentRandomizer` 同一
+  `snapshotFlow` 节拍；
+- **随机触发**：每次界面变更以 `HudMotionFusion.TriggerProbability =
+  1/3` 概率换档，目标在「其余三档」中均匀随机；未命中不换档；
+- **裁决纪律**：纯函数、随机值注入（`trigger` / `pick`）、**永不返回
+  当前档**、fail-closed（NaN / 越界 → `null` 不换档，绝不猜测）；
+- **门控**：仅「赛博朋克2077」开启且 `hudMotion == FUSION` 时裁决；
+  主题关闭、单色档早退、系统减弱动效降级均不新增任何动画；
+- **持久化**：换档结果经 `fusionMotion` 即时写入
+  `theme_hud_fusion_motion`，重启保持最近档；`theme_hud_motion` 仍承载
+  「是否融合」设置态。
+
+### 19.3 测试与门禁
+
+- 新增 `HudMotionFusionTest`：随机池冻结 / 1/3 概率冻结 / 触发态永不
+  返回当前档 / 其余三档均匀可达 / 融合档作当前时候选为完整四档 /
+  NaN 与越界 fail-closed；
+- `HudThemeTest` 增 `parse("fusion") == FUSION` 与
+  `resolveHudMotion(FUSION)` 防御性回落 `FULL` 投影（系统减弱动效同构）；
+- 第 19 步门禁 `check_hud_accent_gate.py` 的随机触发接线锚点
+  `CyberpunkAccentRandomizer.roll(` 保留（同批新增
+  `HudMotionFusion.roll(` 不影响原锚点）；第 22 步门禁四装配点
+  `HudTheme(` 锚点保留（`effectiveMotion` 接线不换装配点）。
+
+### 19.4 覆盖面边界与红线延续
+
+- **关闭态零漂移（AC-1）**：随机换档仅 HUD 作用域生效
+  （`LocalHudTheme != null`）；主题关闭时 `HudTheme(enabled=false)`
+  contract 为 `null`，全部消费者走原路径；
+- **隔离红线（AC-10）**：两个 pref 键均在 `abyss_hud_theme`，不读写
+  `abyss_settings` / `ThemeFlags`；`theme_cyberpunk` 开关语义零改动；
+- **无新动画原语**：换档只改变既有四档投影（扫描线 / 警示闪 / 折射 /
+  描边 / 栅格），不新增 `infiniteRepeatable` / alpha 动画；
+  `STATIC` / `HIGH_CONTRAST` 仍为 0 持续重绘；
+- **性能**：随机裁决仅在界面导航时发生，冷启动不换档（`drop(1)` 跳过
+  首帧初值），无后台定时器、无逐帧随机。

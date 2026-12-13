@@ -63,7 +63,7 @@ class ComposeTabFragment : Fragment() {
                 ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
-                        motion = ServiceRegistry.hudTheme.hudMotion,
+                        motion = ServiceRegistry.hudTheme.effectiveMotion,
                     ) {
                         if (tabIndex !in 0..3) {
                             // 非法索引 fail-closed：空内容 + 诊断（FR-003，不猜不闪退）
