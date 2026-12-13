@@ -327,12 +327,12 @@ core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 # composition 全部接 hudBackdrop + HudOverlay；HudChrome 静态几何（辉光 /
 # 粗横带 / 侧竖轨 / 四角角标 / 六边形雷达）；第 22 步全局覆盖门禁。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun Modifier.hudPanelChrome( :: 切角面板 chrome（N-UI-008 M5：描边 + 四角角标，静态几何零持续 invalidation）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun DrawScope.drawHudGlobalChrome( :: 全屏 HUD chrome（N-UI-008 M5：顶部辉光 + 3dp 粗横带 + 侧竖轨 + 四角角标，hudBackdrop 单笔绘制）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun DrawScope.drawHudGlobalChrome( :: 全屏 HUD chrome（N-UI-008 M5：顶部辉光 + 侧竖轨；§18 去遮挡：屏幕 y=0 顶带与四角角标退役，hudBackdrop 单笔绘制）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun HudHexRadar( :: 六边形雷达盘（N-UI-008 M5：复用 hexagonVertices，青色内环 + 指针，纯装饰）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/AbyssCard.kt :: val hud = LocalHudTheme.current :: 卡片 HUD 分支（N-UI-008 M5：切角 + HudTokens.Surface + hudPanelChrome）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: private val hudBranchActive :: 通用组件 HUD 分支判定（N-UI-008 M5：SectionHeader / hudHeaderDivider / warnStatic / maxStatic / InfoRow / ListRowCard 六处）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/Glass.kt :: val hud = LocalHudTheme.current :: 玻璃 M3 卡面档 HUD 分支（N-UI-008 M5：切角深红卡面，不触碰 canSampleLive）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: drawHudGlobalChrome(line, profile) :: 根底色位接全屏 chrome（N-UI-008 M5 → 合并批次：结构线色改经强调色线族 line 传参，随 CyberpunkAccent 整档换装）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: drawHudGlobalChrome(line) :: 根底色位接全屏 chrome（N-UI-008 M5 → 合并批次：结构线色改经强调色线族 line 传参，随 CyberpunkAccent 整档换装；§18 角标退役后 profile 入参删除）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: Modifier.hudBackdrop() :: 详情页不透明底色位 HUD 换装（N-UI-008 M5：不再被 colorScheme.background 盖住栅格）
 app/src/main/kotlin/com/abyss/tools/ui/paging/PagingShellRoot.kt :: m.hudBackdrop() :: 背景宿主底色位 HUD 换装 + HudOverlay（N-UI-008 M5）
 app/src/main/kotlin/com/abyss/tools/ui/paging/ComposeTabFragment.kt :: HudOverlay() :: tab 宿主内容层 HUD 覆盖层（N-UI-008 M5）
@@ -403,11 +403,24 @@ app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: HudSignalCurtainHost( :: 
 # 数据流带（页顶/章节头/舰轨底部三处装配）、ZONE 警示牌框化、分段式
 # 数据条（进度语汇）、双语章节微标签冻结映射；全部仅 HUD 作用域生效，
 # 关闭态零漂移（AC-1 延续）。
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun DrawScope.drawHudDotStrip( :: 点阵数据流带绘制（N-UI-008 §17：胶片孔式方点行，纯装饰零语义，页顶装饰条/章节头/舰轨底部三处消费）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun DrawScope.drawHudDotStrip( :: 点阵数据流带绘制（N-UI-008 §17：胶片孔式方点行，纯装饰零语义；§18 装配面收口：仅页顶装饰条一处消费）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: private fun DrawScope.drawHudLockBrackets( :: 锁定框角标族（N-UI-008 §17：角标臂 ×1.5 提重 + 顶缘实心色签 + 右上角方点，参考图目标锁定框语汇）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBars.kt :: fun HudSegmentBar( :: 分段式数据条（N-UI-008 §17：弹药/生命条语汇，进度 → N 段离散方段，draw 阶段读值零重组，仅 HUD 作用域组合）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBars.kt :: fun hudSegmentFillCount( :: 满段计数纯函数（N-UI-008 §17：fail-closed NaN/越界/非法段数归零，JVM 单测锚点）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDecoration.kt :: val SECTION_EN :: 双语章节微标签冻结映射（N-UI-008 §17：中文标题 → 英文全大写微标，三源同值 HudDecoration/门禁/HudThemeTest，fail-closed 未登记回落 null）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: val microcode = "//" + (sectionEn(title)?.let { " $it" } ?: "") :: 章节头双语微码前缀（N-UI-008 §17：已登记标题并入英文微标 + 粗横带下点阵带，关闭态原「//」口径逐字保留）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: val microcode = "//" + (sectionEn(title)?.let { " $it" } ?: "") :: 章节头双语微码前缀（N-UI-008 §17：已登记标题并入英文微标；§18 章节头点阵带退役仅留粗横带，关闭态原「//」口径逐字保留）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/AbyssProgress.kt :: HudSegmentBar(progress = progress, modifier = modifier) :: 进度族 HUD 档确定态分段条接管（N-UI-008 §17：AbyssLoadingIndicator/AbyssWavyProgress 双封装，20 调用点自动继承，不定态不接管）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudNavRail.kt :: private fun DrawScope.drawHudDirectionMarker( :: 选中槽左舷方向标（N-UI-008 §17：指向内容舱的实心三角，纯装饰绘制层零语义）
+
+# ── N-UI-008 §18 · 视觉反馈二批（2026-12-14）────────────────
+# 用户指令「权限管理那个颜色很难看，要更鲜艳一点，其他模块也改一下 /
+# 有些装饰互相遮挡，修复问题 / 把右边导航栏移到中间」（v0.12.64 截图
+# 反馈）：权限卡+门禁工具卡 HUD 鲜艳化分支（锁定框语汇 + 语义色按钮
+# 图标）、chrome 提浓（描边 0.85/粗横带 0.80/点阵 0.70/角标全亮）、
+# 装饰去遮挡八处收口（内容顶部净空 / 舰轨避让 / 双雷达盘去重 / 点阵
+# 带装配收口 / 屏幕级顶带角标退役 / 舰轨不透底）、舰轨槽位簇垂直居中；
+# 全部仅 HUD 作用域生效，关闭态零漂移（AC-1 延续）。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudNavRail.kt :: fun hudRailWidth( :: 舰轨宽度公开访问器（N-UI-008 §18：App 壳 HudOverlay 右舷避让宽度与轨宽同源，HudRailChrome internal 冻结表唯一公开读出口）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: fun HudOverlay(modifier: Modifier = Modifier, contentInsetEnd: Dp = 0.dp) :: 页顶装饰条右舷避让入参（N-UI-008 §18：舰轨在位时装饰簇收缩到内容舱内绘制，不再越过舰轨分界互相遮挡；默认 0 整宽）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: val hudPrivilegeBranchActive :: 权限卡族 HUD 鲜艳化分支判定（N-UI-008 §18：权限管理卡切 primaryContainer + hudPanelChrome 锁定框 + 语义色按钮/图标，关闭态逐字原样）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: HudOverlay(contentInsetEnd :: 舰轨避让接线（N-UI-008 §18：App 壳顶层 tab 态传 hudRailWidth，页顶装饰簇不越舰轨分界；配套内容舱顶部净空 ContentTopClearance）
