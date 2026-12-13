@@ -100,45 +100,13 @@ data class AbyssGlassPalette(
         )
 
         /**
-         * ARC-015 §4.1：演出海报档平涂色板 —— 玻璃结构性失效（零 blur /
-         * 零 lens / 零透镜膜）。与 Mono 色板同构的保底注入：真实消费面在
-         * AbyssGlassSurface 的 stompbox 早退分支（实底 + 墨描边 + 硬投影），
-         * 本色板仅在旁路路径被读取时保证零玻璃质感。
+         * 精修批次（v0.12.x）：Stompbox / Tuft Tally 平涂色板随主题令牌
+         * 化迁入各自主题包（theme/stompbox/StompboxGlassPalette.kt 与
+         * theme/tufttally/TuftTallyGlassPalette.kt）—— 色值从令牌取，
+         * glass 包不再反向 import 主题包（依赖单向：theme → glass），
+         * [com.abyss.tools.core.designsystem.theme.AbyssTheme] 装配点
+         * 同步改引新位。
          */
-        val Stompbox = AbyssGlassPalette(
-            barTintStart = Color(0xFF111111).copy(alpha = 0f),
-            barTintEnd = Color(0xFF111111).copy(alpha = 0f),
-            rimColor = Color(0xFF111111),
-            innerShadowColor = Color.Black.copy(alpha = 0.30f),
-            ambientShadowColor = Color.Black.copy(alpha = 0.40f),
-            spotShadowColor = Color.Black.copy(alpha = 0.40f),
-            highlightBlendMode = androidx.compose.ui.graphics.BlendMode.SrcOver,
-            dropletTint = Color(0xFF111111),
-            dropletIndicatorAlpha = 0f,
-            clearDropletTint = Color(0xFF111111),
-            clearIndicatorAlpha = 0f,
-        )
-
-        /**
-         * ARC-016 §4.1：毛线计数（Tuft Tally）档平涂色板 —— 玻璃结构性
-         * 失效（风格卡 §7「Don't use blurred shadows, gradients, glass」）。
-         * 与 Mono / Stompbox 色板同构的保底注入：真实消费面在
-         * AbyssGlassSurface 的 tuft 早退分支（实底 + 1.5dp 深红描边 +
-         * 4dp 实心投影边），本色板仅在旁路路径被读取时保证零玻璃质感。
-         */
-        val TuftTally = AbyssGlassPalette(
-            barTintStart = Color(0xFFF8EBE2).copy(alpha = 0f),
-            barTintEnd = Color(0xFFF8EBE2).copy(alpha = 0f),
-            rimColor = Color(0xFF5E1A1E),
-            innerShadowColor = Color.Black.copy(alpha = 0.30f),
-            ambientShadowColor = Color.Black.copy(alpha = 0.40f),
-            spotShadowColor = Color.Black.copy(alpha = 0.40f),
-            highlightBlendMode = androidx.compose.ui.graphics.BlendMode.SrcOver,
-            dropletTint = Color(0xFF5E1A1E),
-            dropletIndicatorAlpha = 0f,
-            clearDropletTint = Color(0xFF5E1A1E),
-            clearIndicatorAlpha = 0f,
-        )
 
         // 合并批次：赛博特化色板（近黑实底 + 暗紫 rim 保底注入）随夜之城
         // 整档替换路线退役删除 —— 赛博档（HUD 主线）不再特化玻璃色板，玻璃

@@ -28,11 +28,13 @@ import com.abyss.tools.core.designsystem.glass.LocalAbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.derivedGlassPalette
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDarkColors
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxGlassPalette
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxLightColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxShapes
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxTypography
 import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDarkColors
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyGlassPalette
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyLightColors
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyShapes
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyTypography
@@ -349,11 +351,12 @@ fun AbyssTheme(
     val glassPalette = when {
         mono -> AbyssGlassPalette.Mono
         // ARC-015：海报档平涂色板（玻璃结构性失效，AbyssGlassSurface 早退
-        // 分支消费；此处为保底注入 —— 与 Mono 色板同构语义）。
-        stompbox -> AbyssGlassPalette.Stompbox
+        // 分支消费；精修批次迁入主题包 —— StompboxGlassPalette，色值全
+        // 令牌化）。
+        stompbox -> StompboxGlassPalette
         // ARC-016：毛线计数档平涂色板（同构保底注入；风格卡 §7 禁模糊 /
-        // 禁透明 —— 贴纸档无玻璃语汇）。
-        tuft -> AbyssGlassPalette.TuftTally
+        // 禁透明 —— 贴纸档无玻璃语汇；精修批次迁入 TuftTallyGlassPalette）。
+        tuft -> TuftTallyGlassPalette
         effectiveDynamicTuft && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
         else -> if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
     }

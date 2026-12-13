@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.theme.AbyssDimens
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
@@ -139,7 +141,7 @@ fun SectionHeader(
         ) {
             Box(
                 Modifier
-                    .size(8.dp)
+                    .size(TuftTallyDimens.SectionDot)
                     .clip(CircleShape)
                     .background(TuftTallyColors.Flame),
             )
@@ -638,7 +640,21 @@ fun ListRowCard(
                     Modifier
                 }
             )
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(
+                when {
+                    // 海报 / 毛线档行距走各自令牌（风格卡：列表行 12pt）；
+                    // 其余档维持原 14/12 语义（AbyssSpacing 体系内取近似档）。
+                    stompbox -> PaddingValues(
+                        horizontal = StompboxDimens.BoxPadding,
+                        vertical = StompboxDimens.BoxPadding,
+                    )
+                    tuft -> PaddingValues(
+                        horizontal = TuftTallyDimens.RowPadding,
+                        vertical = TuftTallyDimens.RowPadding,
+                    )
+                    else -> PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                },
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
@@ -659,17 +675,37 @@ fun ListRowCard(
                 imageVector = icon,
                 contentDescription = null,
                 tint = when {
-                    stompbox -> Color.White
+                    stompbox -> StompboxColors.OnCobalt
                     tuft -> tuftEdge
                     hud -> HudTokens.Cyan
                     else -> MaterialTheme.colorScheme.onPrimaryContainer
                 },
                 modifier = Modifier
-                    .padding(8.dp)
-                    .size(22.dp),
+                    .padding(
+                        when {
+                            stompbox -> StompboxDimens.RowIconInset
+                            tuft -> TuftTallyDimens.RowIconInset
+                            else -> AbyssSpacing.S
+                        },
+                    )
+                    .size(
+                        when {
+                            stompbox -> StompboxDimens.RowIconSize
+                            tuft -> TuftTallyDimens.RowIconSize
+                            else -> ListRowIconSize
+                        },
+                    ),
             )
         }
-        Spacer(Modifier.size(12.dp))
+        Spacer(
+            Modifier.size(
+                when {
+                    stompbox -> StompboxDimens.RowGap
+                    tuft -> TuftTallyDimens.RowGap
+                    else -> AbyssSpacing.M
+                },
+            ),
+        )
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
