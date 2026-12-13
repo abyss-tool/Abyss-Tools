@@ -267,14 +267,13 @@ private fun DrawScope.drawCurtain(
         size = Size(lineW, lineH),
         alpha = 0.85f * railKeep,
     )
-    // 状态行淡出（Settle 收口并入选示尾段）：以 TextLayoutResult.copy 换色
-    // 控制透明度（版本安全，不依赖 drawText 的 alpha 重载）。
+    // 状态行淡出（Settle 收口并入选示尾段）：经 drawText 的 color 覆盖参数
+    // 控制透明度（稳定 API：覆盖 layout 样式色，不重建测量）。
     val textAlpha = (1f - reveal * 2f).coerceIn(0f, 1f)
     if (textAlpha > 0f) {
         drawText(
-            textLayoutResult = statusLayout.copy(
-                color = HudTransitionTokens.ScanCyan.copy(alpha = textAlpha),
-            ),
+            textLayoutResult = statusLayout,
+            color = HudTransitionTokens.ScanCyan.copy(alpha = textAlpha),
             topLeft = Offset(
                 (w - statusLayout.size.width) / 2f,
                 h / 2f + 28.dp.toPx(),
