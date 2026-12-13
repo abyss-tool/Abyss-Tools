@@ -16,8 +16,8 @@ import com.abyss.tools.core.shell.ShizukuVariant
 import com.abyss.tools.core.shell.ShizukuVariants
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.feature.settings.NexusPermissionSummary
-import com.abyss.tools.feature.shizukukit.NexusActivationChannel
 import com.abyss.tools.feature.shizukukit.NexusAuditRow
+import com.abyss.tools.feature.shizukukit.NexusConsoleLogic
 import com.abyss.tools.feature.shizukukit.NexusConsoleState
 
 /**
@@ -98,6 +98,7 @@ private fun buildConsoleState(
             .map { NexusAuditRow(atMs = it.atMs, text = it.note) }
     }.getOrDefault(emptyList())
 
+    val adbCommand = NexusStarter.adbCommand(context.packageCodePath)
     return NexusConsoleState(
         phase = runtime.phase.name,
         binderAlive = runtime.binderAlive,
@@ -105,46 +106,12 @@ private fun buildConsoleState(
         capabilities = runtime.capabilities.map { it.name },
         note = runtime.note,
         providers = providers,
-        adbCommand = NexusStarter.adbCommand(context.packageCodePath),
+        adbCommand = adbCommand,
         hookEnabled = false,
         tier = privilegeSnapshot.tier.label,
         tierCapabilities = privilegeSnapshot.capabilities.map { it.label },
         tierMissing = privilegeSnapshot.toNextTier?.second?.map { it.label } ?: emptyList(),
         audit = audit,
-        activationChannels = activationChannels(),
+        activationChannels = NexusConsoleLogic.activationChannels(adbCommand),
     )
 }
-
-/** N-NXS-003 §7：激活矩阵六通道 —— 只做展示，未实测通道标「待验证」。 */
-private fun activationChannels(): List<NexusActivationChannel> = listOf(
-    NexusActivationChannel(
-        channel = "Root",
-        identity = "root",
-        detail = "su -c 启动（控制台 Root 启动按钮）",
-    ),
-    NexusActivationChannel(
-        channel = "无线调试",
-        identity = "shell",
-        detail = "无线配对后 adb shell 执行命令",
-    ),
-    NexusActivationChannel(
-        channel = "电脑 ADB",
-        identity = "shell",
-        detail = "数据线连接电脑执行命令",
-    ),
-    NexusActivationChannel(
-        channel = "浏览器",
-        identity = "shell",
-        detail = "同机回环 adb（免电脑）",
-    ),
-    NexusActivationChannel(
-        channel = "OTG",
-        identity = "shell",
-        detail = "OTG 线外设执行命令",
-    ),
-    NexusActivationChannel(
-        channel = "开机自启",
-        identity = "—",
-        detail = "待验证（Q-25 未实测不声明）",
-    ),
-)

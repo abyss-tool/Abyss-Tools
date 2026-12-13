@@ -3,24 +3,35 @@ package com.abyss.tools.feature.shizukukit
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -29,6 +40,7 @@ import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.shell.ProviderCapability
 import com.abyss.tools.core.shell.ProviderState
 import com.abyss.tools.core.shell.ProviderStatus
+import kotlinx.coroutines.delay
 
 /**
  * 归墟引擎控制台（N-NXS-001 / ADR-020）。
@@ -41,6 +53,10 @@ import com.abyss.tools.core.shell.ProviderStatus
  * 能力集的二级页展示）、激活矩阵（N-NXS-003 §7 六通道只做探测输入与
  * 状态展示）、归墟审计面板（SessionLog 里 toolId=nexus 的最近事件）。
  *
+ * 控制台 M3（产品化收口）：激活通道可展开**只展示、不代执行**的分步引导
+ * 与命令复制、每条通道如实标「未验证」、新增运行诊断卡（可复制、不含命令
+ * 明文）、Hook 卡如实交代 FG-3 法务闸门与 T-08 前置条件。
+ *
  * 纪律：本页只消费宿主传入的 [NexusConsoleState] 与回调，不直连 Shizuku、
  * 不直接执行命令（`verified_action_guard` V3 红线）；所有 Text 显式取色。
  */
@@ -50,16 +66,6 @@ data class NexusAuditRow(
     val atMs: Long,
     val text: String,
 )
-
-/** 激活矩阵通道行（N-NXS-003 §7：只做展示，不承诺可用）。 */
-data class NexusActivationChannel(
-    val channel: String,
-    val identity: String,
-    val detail: String,
-) {
-    /** 展示行：身份 + 说明合并为一列。 */
-    val displayDetail: String get() = "$identity · $detail"
-}
 
 data class NexusConsoleState(
     val phase: String,
@@ -78,7 +84,7 @@ data class NexusConsoleState(
     val tierMissing: List<String> = emptyList(),
     /** 审计面板：最近归墟事件（新到旧；空 = 暂无）。 */
     val audit: List<NexusAuditRow> = emptyList(),
-    /** 激活矩阵：六通道展示行。 */
+    /** 激活矩阵：六通道展示行（含分步引导与「未验证」状态）。 */
     val activationChannels: List<NexusActivationChannel> = emptyList(),
 )
 
@@ -91,6 +97,8 @@ fun NexusConsoleScreen(
     onOpenShizuku: () -> Unit,
 ) {
     val context = LocalContext.current
+    var selectedChannel by remember { mutableStateOf<NexusActivationChannel?>(null) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -107,7 +115,10 @@ fun NexusConsoleScreen(
         NexusActivationCard(
             state = state,
             onCopy = { copyToClipboard(context, state.adbCommand) },
+            onOpenGuide = { selectedChannel = it },
         )
+
+        NexusDiagnosticsCard(state)
 
         NexusAuditCard(state)
 
@@ -118,6 +129,14 @@ fun NexusConsoleScreen(
         )
 
         NexusHookCard()
+    }
+
+    selectedChannel?.let { channel ->
+        NexusChannelGuideDialog(
+            channel = channel,
+            onCopy = { copyToClipboard(context, it) },
+            onDismiss = { selectedChannel = null },
+        )
     }
 }
 
@@ -206,6 +225,13 @@ private fun NexusTierCard(state: NexusConsoleState, onOpenShizuku: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
+        } else {
+            Spacer(Modifier.size(6.dp))
+            Text(
+                text = "已达最高档",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -227,7 +253,7 @@ private fun NexusProviderCard(state: NexusConsoleState) {
             Spacer(Modifier.size(6.dp))
         }
         Text(
-            text = "排序只影响先问谁，放行仍走 allows",
+            text = "共 ${state.providers.size} 个变体 · 排序只影响先问谁",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -236,8 +262,20 @@ private fun NexusProviderCard(state: NexusConsoleState) {
 
 @Composable
 private fun ProviderRow(provider: ProviderState) {
+    val description = buildString {
+        append(provider.id.displayName)
+        append("，")
+        append(provider.status.label)
+        if (provider.caps.isNotEmpty()) {
+            append("，")
+            append(provider.caps.joinToString("、") { capLabel(it) })
+        }
+    }
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 32.dp)
+            .clearAndSetSemantics { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -257,35 +295,65 @@ private fun ProviderRow(provider: ProviderState) {
     }
 }
 
+/**
+ * 激活矩阵卡（N-NXS-003 §7）：六通道只做展示，点行展开分步引导；未实测
+ * 通道一律标「未验证」，绝不暗示可用。
+ */
 @Composable
-private fun NexusActivationCard(state: NexusConsoleState, onCopy: () -> Unit) {
+private fun NexusActivationCard(
+    state: NexusConsoleState,
+    onCopy: (String) -> Unit,
+    onOpenGuide: (NexusActivationChannel) -> Unit,
+) {
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600)
+            copied = false
+        }
+    }
     KitCard {
         KitCardTitle("激活")
         Spacer(Modifier.size(8.dp))
-        if (state.activationChannels.isNotEmpty()) {
-            state.activationChannels.forEach { channel ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = channel.channel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(0.3f),
-                    )
+        state.activationChannels.forEach { channel ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable(onClickLabel = "查看${channel.channel}激活步骤") { onOpenGuide(channel) }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = channel.channel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        LabeledStatusChip(text = channel.statusLabel, tone = ChipTone.NEUTRAL)
+                    }
+                    Spacer(Modifier.size(2.dp))
                     Text(
                         text = channel.displayDetail,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(0.7f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.size(4.dp))
+                Text(
+                    text = "步骤",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
-            Spacer(Modifier.size(4.dp))
         }
+        Spacer(Modifier.size(4.dp))
         if (state.binderAlive) {
             Text(
                 text = state.note ?: "abyss_nexus Binder 在线",
@@ -302,13 +370,177 @@ private fun NexusActivationCard(state: NexusConsoleState, onCopy: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.size(8.dp))
-            OutlinedButton(onClick = onCopy) {
+            OutlinedButton(
+                onClick = {
+                    onCopy(state.adbCommand)
+                    copied = true
+                },
+            ) {
                 Text(
-                    text = "复制命令",
+                    text = NexusConsoleLogic.commandCopyLabel(copied),
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
+    }
+}
+
+/** 通道分步引导（只展示、不代执行；结果以 Binder 探测为准）。 */
+@Composable
+private fun NexusChannelGuideDialog(
+    channel: NexusActivationChannel,
+    onCopy: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var copiedIndex by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(copiedIndex) {
+        if (copiedIndex != null) {
+            delay(1600)
+            copiedIndex = null
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "${channel.channel} · ${channel.identity}",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        text = {
+            Column {
+                channel.steps.forEachIndexed { index, step ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 40.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "${index + 1}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = step.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        step.command?.let { command ->
+                            TextButton(
+                                onClick = {
+                                    onCopy(command)
+                                    copiedIndex = index
+                                },
+                            ) {
+                                Text(
+                                    text = if (copiedIndex == index) "已复制" else "复制",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    text = "只展示 · 不代执行",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "结果以 Binder 探测为准",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = "关闭",
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
+    )
+}
+
+/** 运行诊断卡：把相位 / Binder / uid / 能力 / Provider / 审计压成可复制的 KV。 */
+@Composable
+private fun NexusDiagnosticsCard(state: NexusConsoleState) {
+    val context = LocalContext.current
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1600)
+            copied = false
+        }
+    }
+    KitCard {
+        KitCardTitle("运行诊断")
+        Spacer(Modifier.size(8.dp))
+        DiagnosticRow(label = "Binder", value = if (state.binderAlive) "在线" else "离线")
+        DiagnosticRow(label = "uid", value = state.uid?.toString() ?: "未知")
+        DiagnosticRow(
+            label = "能力",
+            value = state.capabilities.joinToString(" / ").ifEmpty { "无" },
+        )
+        DiagnosticRow(
+            label = "Provider",
+            value = "${state.providers.count { it.status == ProviderStatus.AVAILABLE }}/${state.providers.size} 可用",
+        )
+        DiagnosticRow(label = "审计", value = "${state.audit.size} 条")
+        Spacer(Modifier.size(8.dp))
+        OutlinedButton(
+            onClick = {
+                copyToClipboard(context, NexusConsoleLogic.diagnosticsText(state))
+                copied = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = NexusConsoleLogic.diagnosticsCopyLabel(copied),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Spacer(Modifier.size(4.dp))
+        Text(
+            text = "诊断不含命令明文",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun DiagnosticRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 28.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(0.28f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(0.72f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -388,6 +620,7 @@ private fun NexusActionRow(
     }
 }
 
+/** Hook 卡：如实交代「骨架未启用」与法务闸门，不虚报能力。 */
 @Composable
 private fun NexusHookCard() {
     KitCard {
@@ -397,21 +630,26 @@ private fun NexusHookCard() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            LabeledStatusChip(text = "调度骨架", tone = ChipTone.WARN)
+            LabeledStatusChip(text = "未启用", tone = ChipTone.NEUTRAL)
             Text(
-                text = "Hook 未启用",
+                text = "调度骨架 · 仅策略层",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.size(6.dp))
         Text(
-            text = "作用域：仅隔离空间内 spawn-only 目标",
+            text = "作用域：隔离空间 spawn-only",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            text = "审计只记结果 · 不记命令明文",
+            text = "FG-3 未清：后端未接入",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = "启用前置：许可核对 + T-08 验收",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
