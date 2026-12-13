@@ -1636,8 +1636,9 @@ fun AbyssRoot(
             // 仅窄屏渲染；中/宽屏由 NavigationSuiteScaffold 的 rail 族接管。
             // N-UI-008 §14 赛博布局批次：开启态导航由左舷舰轨接管，底栏
             // （含 HUD 悬浮模块档）不再组合 —— 原「悬浮模块」用户指令在
-            // 关闭态原样成立（HUD 档不存在第二消费方，无死分支）。
-            if (!cyberpunkLayout && backStack.showBottomBar && compactWidth) {
+            // 关闭态原样成立（HUD 档不存在第二消费方，无死分支）。直接读
+            // LocalHudTheme（舰轨派发 val 在采样源 Box 内层作用域，不跨层）。
+            if (LocalHudTheme.current == null && backStack.showBottomBar && compactWidth) {
                 // ARC-012 §7.5：Mono 档底栏为全宽实底栏（非悬浮胶囊）—— 去掉
                 // 玻璃胶囊的悬浮边距，紧贴屏幕边缘 + 安全区（零回归不变）；
                 // 默认玻璃档保留胶囊悬浮边距（16/10dp）。
