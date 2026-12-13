@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.List
@@ -102,6 +103,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudInputChip
 import com.abyss.tools.core.designsystem.theme.hud.HudPlainTooltip
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
+import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -534,16 +536,21 @@ private fun TerminalHeader(
             .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TooltipBox(
-            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(),
-            tooltip = { HudPlainTooltip { Text("返回") } },
-            state = rememberTooltipState(),
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
-                )
+        // §16 返回键右舷：HUD 开启态返回键（含 TooltipBox 托管形态）整体
+        // 镜像至行尾右舷，箭头改指右舷；关闭态左舷原布局逐字保留。
+        val backOnEnd = hudBackMirrored()
+        if (!backOnEnd) {
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(),
+                tooltip = { HudPlainTooltip { Text("返回") } },
+                state = rememberTooltipState(),
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回",
+                    )
+                }
             }
         }
         Text(
@@ -565,6 +572,20 @@ private fun TerminalHeader(
                     imageVector = Icons.Rounded.List,
                     contentDescription = "命令历史",
                 )
+            }
+        }
+        if (backOnEnd) {
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(),
+                tooltip = { HudPlainTooltip { Text("返回") } },
+                state = rememberTooltipState(),
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "返回",
+                    )
+                }
             }
         }
     }

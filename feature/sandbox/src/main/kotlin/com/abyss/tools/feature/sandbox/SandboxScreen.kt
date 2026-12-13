@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -73,6 +74,7 @@ import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.HudBadge
+import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -648,11 +650,15 @@ private fun SandboxHeader(title: String, busy: Boolean, onBack: () -> Unit) {
             .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "返回",
-            )
+        // §16 返回键右舷：HUD 开启态返回键镜像至行尾右舷（关闭态左舷逐字保留）。
+        val backOnEnd = hudBackMirrored()
+        if (!backOnEnd) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "返回",
+                )
+            }
         }
         Text(
             text = title,
@@ -666,6 +672,14 @@ private fun SandboxHeader(title: String, busy: Boolean, onBack: () -> Unit) {
             StatusChip(text = "执行中…", tone = ChipTone.NEUTRAL)
         } else {
             StatusChip(text = "主壳内置 · Shizuku 免 Root", tone = ChipTone.OK)
+        }
+        if (backOnEnd) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = "返回",
+                )
+            }
         }
     }
 }

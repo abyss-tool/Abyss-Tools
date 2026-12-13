@@ -373,3 +373,9 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: HudGlassNavRail( :: 赛�
 # 右舷槽序 + HudNoRoundShapes 直角阶梯 + rollTextAccent 字色裁决。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/CyberpunkAccentRandomizer.kt :: fun rollTextAccent( :: 字色随机裁决（N-UI-008 §15：未启用两强调色均匀随机，永不当前档永不白，fail-closed 回落确定性首选）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudShapes.kt :: val HudNoRoundShapes :: HUD 直角阶梯（N-UI-008 §15：开启态 M3 形状八档全零，圆角禁用；关闭态 AbyssShapes 基线零漂移）
+
+# ── N-UI-008 §16 · 赛博收口二批（2026-12-13，返回键右舷/红族鲜艳化）──
+# 用户指令「为什么界面的返回键还在左边，解决这个问题 / 让红色部分更加
+# 鲜艳，现在有点糊」：hudBackMirrored 单点裁决 26 处页头开启态镜像行尾
+# + 冻结红族提纯提亮（Red/RedDim/Stroke 三值）。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackMirror.kt :: fun hudBackMirrored( :: 返回键右舷单点裁决（N-UI-008 §16：HUD 开启态返回键镜像行尾右舷，关闭态左舷逐字保留零漂移）

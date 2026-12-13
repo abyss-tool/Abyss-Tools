@@ -68,9 +68,12 @@ object HudChrome {
     /** HIGH_CONTRAST 档加粗描边宽度（§4.5）。 */
     val StrokeThick = 2.dp
 
-    // ── 合并批次 · 强调色线族透明度族（与 HudTokens.GridLine/ScanLine/Stroke
+    // ── 合并批次 · 强调色线族透明度族（与 HudTokens.GridLine/ScanLine
     //    三值同源；结构线色改由 colorScheme.primary 承载后，透明度口径在此
     //    单点冻结，杜绝散落字面量）────────────────────────────────────
+    //    §16 红艳修订：强调色线族切角描边仍冻结 55%（黄 / 青高亮度线族
+    //    55% 已够鲜艳，用户未裁决加浓）；HudTokens.Stroke（冻结红族
+    //    描边）单独提浓至 95% —— 两口径自此分道，注释互指防漂移。
 
     /** 背景栅格线 alpha（= HudTokens.GridLine 同口径 6%）。 */
     const val GridLineAlpha = 0.06f
@@ -78,7 +81,8 @@ object HudChrome {
     /** 扫描线 alpha（= HudTokens.ScanLine 同口径 4%）。 */
     const val ScanLineAlpha = 0.04f
 
-    /** 切角描边 alpha（= HudTokens.Stroke 同口径 55%）。 */
+    /** 切角描边 alpha（强调色线族口径 55%；§16 起与 HudTokens.Stroke
+     *  （冻结红族 95%）分离 —— 见上方批次注释）。 */
     const val StrokeAlpha = 0.55f
 
     /** 信息行行首竖条高度（§5.1 锚点 2；合并批次随 FEAT-046 token 退役迁入）。 */

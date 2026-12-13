@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -99,6 +100,7 @@ import com.abyss.tools.core.update.DownloadInfo
 import com.abyss.tools.core.update.MirrorRouter
 import com.abyss.tools.core.update.PatchReport
 import com.abyss.tools.core.designsystem.theme.hud.HudPullToRefreshBox
+import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -228,12 +230,17 @@ fun PluginHubScreen(
         ) {
             // 顶层 tab 态（FEAT-034 FR-006）：无返回语义 —— 不渲染返回箭头；
             // 占位 Spacer 让标题与详情页态的文本起点视觉对齐（页内容 20dp）。
-            if (onBack != null) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+            // §16 返回键右舷：HUD 开启态返回键镜像至行尾右舷（顶层 tab 态
+            // 无返回语义仍不渲染）；关闭态左舷原布局逐字保留。
+            val backOnEnd = hudBackMirrored()
+            if (!backOnEnd) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                } else {
+                    Spacer(Modifier.size(12.dp))
                 }
-            } else {
-                Spacer(Modifier.size(12.dp))
             }
             Column {
                 Text(
@@ -267,6 +274,11 @@ fun PluginHubScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (backOnEnd && onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+                }
             }
         }
 
@@ -743,8 +755,12 @@ private fun DetailBar(title: String, onBack: () -> Unit) {
             .hudHeaderDivider(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+        // §16 返回键右舷：HUD 开启态返回键镜像至行尾右舷（关闭态左舷逐字保留）。
+        val backOnEnd = hudBackMirrored()
+        if (!backOnEnd) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+            }
         }
         Text(
             text = title,
@@ -752,6 +768,12 @@ private fun DetailBar(title: String, onBack: () -> Unit) {
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
         )
+        if (backOnEnd) {
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+            }
+        }
     }
 }
 

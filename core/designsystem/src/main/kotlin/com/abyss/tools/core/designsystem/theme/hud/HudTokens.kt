@@ -11,18 +11,23 @@ import androidx.compose.ui.unit.sp
  * 结果（动态取色开关保持用户原值，关闭 HUD 后动态取色立即按原值生效，
  * 无需恢复逻辑，§2.2）。
  *
- * 可读性硬规则（§3.1 → §15 修订，WCAG 实测值见 [HudThemeTest]）：
+ * 可读性硬规则（§3.1 → §15 修订 → §16 红艳修订，WCAG 实测值见 [HudThemeTest]）：
  *  - **正文色不在本表**：§15 去白裁决（用户指令「不允许出现白色，字体
  *   颜色用强调色未被启用的两个颜色中随机选择」）—— 原 `hud.text`
  *   #F2E9EA 暖白正文 token 整体退役，正文色 = 未启用强调色随机档
  *   （`CyberpunkAccentRandomizer.rollTextAccent`，经 hudColorScheme
- *   text 入参 / colorScheme.onSurface 下发）；三强调色 on Bg 5.33 /
+ *   text 入参 / colorScheme.onSurface 下发）；三强调色 on Bg 5.04 /
  *   12.84 / 16.34:1，全部 ≥4.5:1；
  *  - [Red] **禁止**作为正文文字色叠在红底上 —— 仅用于描边 / 图标 / 强调
- *   （on Bg 5.33:1，图形档）；
+ *   （on Bg 5.04:1，图形档）；
  *  - [Cyan] on [Bg] 12.84:1、[Amber] on [Bg] 8.36:1（信息层 ≥4.5:1）；
- *  - [RedDim] on [Bg] 2.95:1 —— **仅装饰**（与既有暗红结构线同口径，
- *    禁承载信息）。
+ *  - [RedDim] on [Bg] 4.06:1 —— **仅装饰**（与既有暗红结构线同口径，
+ *    禁承载信息；§16 提纯提亮后仍处装饰档 <4.5:1）。
+ *
+ * §16 红艳修订（用户指令「让红色部分更加鲜艳，现在有点糊」）：
+ *  - [Red] #FF2B3D → #FF0A3C（去绿相泥感，纯霓虹红）；
+ *  - [RedDim] #B31E2C → #E01238；
+ *  - [Stroke] 描边 alpha 55% → 95%（暗底上 55% 混色发糊的根因）。
  *
  * 门禁对齐：tools/hud_decoration_lint.py 冻结本表与 HudDecoration.kt
  * 装饰串（三源同值纪律，与 FEAT-046 冻结色板门禁同构）。
@@ -34,11 +39,11 @@ object HudTokens {
     /** `hud.surface` #14070B —— 卡片 / 玻璃底（HUD 作用域内）。 */
     val Surface = Color(0xFF14070B)
 
-    /** `hud.red` #FF2B3D —— 主强调、描边、警示（图形档 5.33:1）。 */
-    val Red = Color(0xFFFF2B3D)
+    /** `hud.red` #FF0A3C —— 主强调、描边、警示（§16 纯霓虹红，图形档 5.04:1）。 */
+    val Red = Color(0xFFFF0A3C)
 
-    /** `hud.redDim` #B31E2C —— 次级红（仅装饰，禁承载信息）。 */
-    val RedDim = Color(0xFFB31E2C)
+    /** `hud.redDim` #E01238 —— 次级红（仅装饰，禁承载信息；§16 提纯提亮 4.06:1）。 */
+    val RedDim = Color(0xFFE01238)
 
     /** `hud.cyan` #00E5FF —— 进度 / 选中态 / 数据读数（12.84:1）。 */
     val Cyan = Color(0xFF00E5FF)
@@ -62,8 +67,10 @@ object HudTokens {
     /** `hud.scanLine` —— 扫描线（hud.red @ 4%）。 */
     val ScanLine = Red.copy(alpha = 0.04f)
 
-    /** `hud.stroke` —— 切角描边（hud.red @ 55%）。 */
-    val Stroke = Red.copy(alpha = 0.55f)
+    /** `hud.stroke` —— 切角描边（hud.red @ 95%；§16 红艳：55% → 95%，
+     *  暗底混色发糊根因修正 —— 仅冻结红族描边，强调色线族 chrome 仍走
+     *  [HudChrome.StrokeAlpha] 55% 口径）。 */
+    val Stroke = Red.copy(alpha = 0.95f)
 }
 
 /**

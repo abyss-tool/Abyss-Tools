@@ -23,8 +23,10 @@ class HudThemeTest {
     fun 冻结色板_与规格表逐hex一致() {
         assertEquals(Color(0xFF0A0A0F), HudTokens.Bg)
         assertEquals(Color(0xFF14070B), HudTokens.Surface)
-        assertEquals(Color(0xFFFF2B3D), HudTokens.Red)
-        assertEquals(Color(0xFFB31E2C), HudTokens.RedDim)
+        // §16 红艳：#FF2B3D → #FF0A3C（纯霓虹红，去绿相泥感）。
+        assertEquals(Color(0xFFFF0A3C), HudTokens.Red)
+        // §16 红艳：#B31E2C → #E01238（仍处装饰档 <4.5:1）。
+        assertEquals(Color(0xFFE01238), HudTokens.RedDim)
         assertEquals(Color(0xFF00E5FF), HudTokens.Cyan)
         assertEquals(Color(0xFFFF8A00), HudTokens.Amber)
         // §15 去白：hud.text #F2E9EA 暖白正文 token 整体退役删除 ——
@@ -43,10 +45,11 @@ class HudThemeTest {
 
     @Test
     fun 派生令牌_红底透明度族冻结() {
-        // gridLine = red @ 6% / scanLine = red @ 4% / stroke = red @ 55%
+        // gridLine = red @ 6% / scanLine = red @ 4% / stroke = red @ 95%
+        // （§16 红艳：stroke 55% → 95%，暗底混色发糊根因修正）
         assertEquals(HudTokens.Red.copy(alpha = 0.06f), HudTokens.GridLine)
         assertEquals(HudTokens.Red.copy(alpha = 0.04f), HudTokens.ScanLine)
-        assertEquals(HudTokens.Red.copy(alpha = 0.55f), HudTokens.Stroke)
+        assertEquals(HudTokens.Red.copy(alpha = 0.95f), HudTokens.Stroke)
     }
 
     // ── §3.1 可读性硬规则（WCAG 对比度红线）────────────────────────────
@@ -54,8 +57,9 @@ class HudThemeTest {
     @Test
     fun 字色对比度_三强调色档_信息层不低于4_5比1() {
         // §15 去白：正文 = 未启用强调色随机档（rollTextAccent 裁决）——
-        // 三档 swatch 全部同时充当字色候选，逐档钉 ≥4.5:1（5.33 / 12.84 /
-        // 16.34 on Bg；on Surface 只高不低）；次级 TextDim 口径不变。
+        // 三档 swatch 全部同时充当字色候选，逐档钉 ≥4.5:1（§16 红艳后
+        // 5.04 / 12.84 / 16.34 on Bg；on Surface 只高不低）；次级 TextDim
+        // 口径不变。
         CyberpunkAccent.entries.forEach { accent ->
             assertTrue(
                 "${accent} swatch on Bg ≥4.5:1，实测 ${contrast(accent.swatch, HudTokens.Bg)}",
