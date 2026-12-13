@@ -1,11 +1,11 @@
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力 · 最终收口版）
-> 规格编号：`N-UI-008` ｜ 状态：**M0→M2 已实现 + M5 全局覆盖与样貌升级补丁已验证 · 待合入 CI** ｜ 优先级：**P2** ｜ 里程碑：**M2** ｜ 承载形态：**主壳内置** ｜ 基线：**v0.12.40 / versionCode 209 / commit `a8a6f10`** ｜ 收口日期：**2026-12-12**
-> **本文件为整个对话的唯一最终裁决稿。** 落库动作 = 原地修订 `docs/abyss-specs/05-新增能力/N-UI-008-深渊HUD独立主题.md` 并同步 `SPEC-INDEX.md` 第 153 行；**不新增规格编号、不新增落库 .md 文件、不改规格计数 328**。
+> 规格编号：`N-UI-008` ｜ 状态：**M0→M2 + M5 已实现 · 合并批次（赛博朋克2077 = 深渊HUD主线 + 强调色随机界面随机触发）已实现待 CI** ｜ 优先级：**P2** ｜ 里程碑：**M2** ｜ 承载形态：**主壳内置** ｜ 基线：`v0.12.49 / versionCode 218 / main` ｜ 收口日期：**2026-12-12**（合并批次增补：2026-12-13）
+> **本文件为整个对话的唯一最终裁决稿。** 落库动作 = 原地修订 `docs/abyss-specs/05-新增能力/N-UI-008-深渊HUD独立主题.md` 并同步 `SPEC-INDEX.md`；**不新增规格编号、不新增落库 .md 文件、不改规格计数**。
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `N-UI-008` |
-| 当前状态 | M0 契约 / M1 首发 / M2 全量已实现（仓库既有）；M5 全局覆盖 + 样貌升级补丁已生成并在干净 worktree 验证；M3 主题包暂缓；M6 Glitch 标志性瞬间为可选增强未实现 |
+| 当前状态 | M0 契约 / M1 首发 / M2 全量 / M5 全局覆盖已实现（仓库既有）；**合并批次已实现：赛博朋克2077 与深渊 HUD 两主题卡合并为唯一「赛博朋克2077」卡（HUD 渲染主线），强调色线族随强调色换装 + 随机界面随机触发，夜之城整档替换路线退役（§13）**；M3 主题包暂缓；M6 Glitch 标志性瞬间维持未实现 |
 | 优先级 / 里程碑 | P2 / M2 |
 | 所属域 | 新增能力（界面 / 主题） |
 | 承载形态 | 主壳内置（**仅应用内**；不触系统状态栏 / 桌面组件 / 锁屏 / 动态壁纸） |
@@ -501,3 +501,83 @@ docs/release-notes/v<版本>.md           # 一行一条，命中 N-ENG-010
 4. `tools/landmarks.txt` 补 M5 锚点地标；
 5. `bash tools/local_gate.sh --jvm`（22 步）→ 提 PR → **以 GitHub Actions CI 绿为唯一合并判决**；
 6. 真机补 `AC-15` / `AC-17` / `AC-18` 后，再评估 M6 Glitch。
+
+---
+
+## 13. 合并批次增补（2026-12-13）· 赛博朋克2077 = 深渊HUD主线
+
+**用户指令**：「合并赛博朋克2077和深渊HUD为赛博朋克2077，以深渊HUD为主，
+将强调色切换改为随机界面随机触发」。
+
+### 13.1 合并裁决（两卡合一 · HUD 渲染主线）
+
+- **唯一主题卡**：设置页「外观」分区的「赛博朋克2077」卡即合并后唯一主题
+  入口 —— 原「深渊 HUD」独立卡（`HudThemeCard`）随卡删除，其动效四档与
+  内嵌预览随卡并入「赛博朋克2077」卡；
+- **开关与互斥**：`theme_cyberpunk` 键承载合并后开关（ThemeFlags 与 mono
+  「后开者胜」互斥裁决零改动）；存量 `theme_hud_enabled` 键不再读取
+  （迁移语义「不猜旧值」，与 `theme_cyberpunk_skin` 先例同构）；
+  `HudThemeController` 收敛为动效四档存储（`theme_hud_motion`，独立
+  pref 文件 `abyss_hud_theme` 物理隔离不变，AC-10 延续）；
+- **装配链**：四装配点（MainActivity / MpkgOpenActivity / ComposeTabFragment /
+  PagingShellRoot）的 `HudTheme(enabled = settings.cyberpunkTheme, motion =
+  hudTheme.hudMotion)`；wrapper 档位裁决改 `hudActive = enabled && !mono`
+  （赛博档即本主题，mono 早退优先；原 cyber 早退分支删除）；
+- **渲染主线 = 本规格旁路通道**：原 FEAT-046 夜之城整档替换路线（整档
+  colorScheme 分发 / 赛博拉丁字体排版 / 全局切角形状阶梯 / 编号 dock /
+  胶片条 / 红黑渐变底 / glitch 换档宿主 / CyberpunkGlass 色板）整体退役
+  删除 —— 退役守卫见 13.4，退役清单见 FEAT-046 §15。
+
+### 13.2 强调色线族换装（hudColorScheme(accent)）
+
+- **骨架冻结共享**：近黑底 / 面板阶梯 / 暖白正文 / error 恒红 —— 三档
+  强调色（义眼红 / 霓虹青 / 荧光黄）共用；
+- **线族随强调色换装**：`HudAccentLineFamilies` 三档 11 token 冻结表 ——
+  主结构线（primary 家族）= 强调色本体；状态 / 选中（secondary 家族）随
+  档位互换（霓虹青档状态位换义眼红）；告警（tertiary）恒琥珀（四通道
+  表意红线不随强调色漂移）；实测对比度全绿（青线 12.84 / 黄线 16.34 /
+  红线 5.33 on 近黑底，onContainer 家族全 ≥4.81:1）；
+- **结构线 chrome 同步换装**：栅格 / 扫描线 / 扫掠带 / 粗横带 / 侧竖轨 /
+  四角角标 / hudPanelChrome 描边 / 行首竖条 / 底栏描边与栅格 —— 全部改
+  读 HUD 作用域 `colorScheme.primary`（随强调色整档换装 + 过渡）；
+  HudM3 十组件微调面（拾取器 / 芯片描边等战术装饰细节）维持 HudTokens
+  冻结基准（义眼红口径），不随强调色漂移；
+- **换装过渡**：`animateHudScheme`（420ms 线族 role 平滑渐变，时长 token
+  迁 `HudChrome.AccentSwapDurationMs`；减弱动效降级直切 fail-open）——
+  替代原赛博档换装动画；glitch 切片转场退役删除。
+
+### 13.3 强调色「随机界面随机触发」
+
+- **裁决内核**：`CyberpunkAccentRandomizer.roll`（纯 Kotlin，core:
+  designsystem theme 包）—— 每次界面变更以 `TriggerProbability = 1/3`
+  概率换装，目标档在其余两档均匀随机，fail-closed（NaN / 越界一律不换）；
+- **挂载点**：App 壳 `AbyssRoot` 观察返回栈页变更
+  （`snapshotFlow { backStack.current }.drop(1)`，一级 tab / 二级 /
+  三级页 / 闸门全覆盖），仅 `settings.cyberpunkTheme` 开启时裁决；
+- **数据链单通道**：换装结果写入既有 `theme_cyberpunk_accent` 持久化键
+  （与设置页展示态同源，重启保持最近档），经 `LocalCyberpunkAccent`
+  下发由 HudTheme wrapper 消费 —— 无第二存储；`CyberpunkAccent.next()`
+  顺序轮换（FEAT-046 M4 单控点击轮换）随点击控制 UI 退役删除，由随机
+  裁决整体替代；
+- **设置卡展示态**：合并卡内只读展示当前档（色样 animateColorAsState
+  平滑换色 + 「随机换装中」说明），不再提供点击切换。
+
+### 13.4 门禁与测试同步
+
+| 项 | 变更 |
+| --- | --- |
+| 第 19 步门禁 | `check_nightcity_similarity.py` 随夜之城路线退役删除，更名重写为 `check_hud_accent_gate.py`：[S1] 三线族冻结 hex / [S2] WCAG 对比度 / [S3] fail-closed / [S3b] 皮肤档回潮守卫（延续）/ [S3c] 夜之城整档替换路线退役守卫（NightCity / NCITY / 赛博拉丁字体 / LocalCyberpunkTheme / glitch 宿主 / 夜之城背景修饰符等 token 与 res/font 退役资产在 main 源集零出现）/ [S4] 关闭态零漂移 + 四装配点 accent 接线 + 随机触发接线锚点；--self-test 九夹具 |
+| 第 22 步门禁 | `hud_global_coverage_lint.py` [C4] 锚点随合并批次更新为 `val hudActive = enabled && !mono`（其余 C1-C5 不变） |
+| 单测 | `NightCityAccentTest` 随夜之城路线退役删除；新增 `HudAccentSchemeTest`（线族冻结 hex + 对比度 + role 分发 + fail-closed）与 `CyberpunkAccentRandomizerTest`（概率边界 / 换装语义 / 均匀无偏 / fail-closed）；`HudThemeTest` / `HudThemeIsolationTest` / `HudM3SnapshotTest` 值口径不变全数保留 |
+| 地标 | 退役地标随源删除；新增 `CyberpunkAccentRandomizer.roll` / `hudLineFamilyOf` / `animateHudScheme` / `LocalCyberpunkAccent` 总线 / App 壳随机触发挂载 / `AccentSwapDurationMs` token 六处 |
+
+### 13.5 红线延续与明确不做
+
+- 关闭态零漂移：`theme_cyberpunk = false` 时全部 HUD 分支 if 早退不进
+  组合树（AC-1 口径不变）；既有配置区键值零写入（AC-10）；
+- 互斥语义不变：mono / 赛博（HUD 主线）经 ThemeFlags 后开者胜；
+- 装饰层红线（不进无障碍树 / 穿透点击 / 零 strings.xml）、纯 JVM 纪律、
+  AC-11 玻璃隔离裁决全部延续；
+- **明确不做**：不新增第二开关体系；不发热补丁；不做点击切换强调色的
+  第二入口（随机触发为唯一换装通道，展示态只读）；HudM3 微调面不随
+  强调色漂移（战术装饰细节冻结义眼红基准）。
