@@ -202,6 +202,7 @@ fun StompboxPosterPreview(modifier: Modifier = Modifier) {
             Text(
                 text = "TONIGHT",
                 style = TextStyle(
+                    fontFamily = StompboxDisplayFont,
                     fontWeight = FontWeight.Black,
                     fontSize = StompboxPreviewDimens.TitleSize,
                     lineHeight = StompboxPreviewDimens.TitleLineHeight,
@@ -211,6 +212,7 @@ fun StompboxPosterPreview(modifier: Modifier = Modifier) {
             Text(
                 text = "深渊工具",
                 style = TextStyle(
+                    fontFamily = StompboxDisplayFont,
                     fontWeight = FontWeight.Black,
                     fontSize = StompboxPreviewDimens.TitleSize,
                     lineHeight = StompboxPreviewDimens.TitleLineHeight,

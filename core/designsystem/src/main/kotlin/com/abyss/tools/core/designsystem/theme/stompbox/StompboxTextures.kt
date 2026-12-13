@@ -102,7 +102,12 @@ fun Modifier.stompboxTexture(slot: StompboxTextureSlot): Modifier {
 // ── 位图资产绘制（等比铺满槽位，透明度全一）────────────────────────
 
 private fun DrawScope.drawAssetScaled(painter: Painter) {
-    painter.draw(size = size, alpha = 1f)
+    val target = size
+    // Painter.draw 是 DrawScope 上的扩展成员 —— with(painter) 携带双接收者
+    // 后调用（Compose 内部同款模式）。
+    with(painter) {
+        draw(size = target, alpha = 1f, colorFilter = null)
+    }
 }
 
 // ── 占位程序纹理（全令牌取值，零魔法数）────────────────────────────
