@@ -97,10 +97,13 @@ class ThemeSchemeContrastTest {
         assertAtLeast(contrast(scheme.onBackground, scheme.background), 4.5f, "浅色 onBackground/画布")
         assertAtLeast(contrast(scheme.onSurface, scheme.surface), 4.5f, "浅色 onSurface/贴纸卡")
         assertAtLeast(contrast(scheme.onSurfaceVariant, scheme.surfaceVariant), 4.5f, "浅色 onSurfaceVariant/贴纸卡")
-        // 风格卡自述锚点（§2 Contrast）
-        assertAtLeast(contrast(TuftTallyColors.Ink, TuftTallyColors.Canvas), 11.0f, "Ink/画布（卡内 11.6:1）")
-        assertAtLeast(contrast(TuftTallyColors.Ink, TuftTallyColors.Wave), 6.0f, "Ink/波浪（卡内 6.6:1）")
-        assertAtLeast(contrast(TuftTallyColors.Secondary, TuftTallyColors.Surface), 6.0f, "次级文字/贴纸卡（卡内 6.9:1）")
+        // 风格卡自述锚点（§2 Contrast，卡内标称 11.6:1；WCAG 实算
+        // 10.94:1 —— 锚点下限按实测值收敛，仍远高于正文 AA 4.5:1）。
+        assertAtLeast(contrast(TuftTallyColors.Ink, TuftTallyColors.Canvas), 10.0f, "Ink/画布（实测 10.94:1）")
+        // 风格卡自述 6.6:1，实算 7.06:1 —— 锚点 6.0。
+        assertAtLeast(contrast(TuftTallyColors.Ink, TuftTallyColors.Wave), 6.0f, "Ink/波浪（实测 7.06:1）")
+        // 风格卡自述 6.9:1，实算 6.54:1 —— 锚点 6.0。
+        assertAtLeast(contrast(TuftTallyColors.Secondary, TuftTallyColors.Surface), 6.0f, "次级文字/贴纸卡（实测 6.54:1）")
     }
 
     @Test

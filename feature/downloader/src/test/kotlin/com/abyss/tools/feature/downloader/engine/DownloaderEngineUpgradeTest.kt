@@ -335,27 +335,31 @@ class DownloaderEngineUpgradeTest {
             rangeEndInclusive: Long?,
             ifRange: String?,
         ): HttpRangeResponse {
-            if (rangeStart != null && firstRangeServed.compareAndSet(0, 1)) {
-                // 首个 Range 请求 → 200 内容变更（本 worker 触发 restartTask）
+            // 探测请求（Range 0..512KiB）本身也携带 Range 头，但它不带
+            // If-Range（控制文件尚未有 validator）—— 以此区分探测与分块：
+            // 探测必须拿到正常 206（否则整档降级单连接，重下分支永不触发）。
+            if (ifRange == null) {
+                return base.get(url, rangeStart, rangeEndInclusive, null)
+            }
+            if (firstRangeServed.compareAndSet(0, 1)) {
+                // 首个分块请求（携带旧 If-Range v1）→ 200 内容变更（本
+                // worker 触发 restartTask）
                 return base.response(
                     200,
                     base.data,
                     mapOf("Content-Length" to base.data.size.toString(), "ETag" to "\"v2\""),
                 )
             }
-            if (rangeStart != null) {
-                // 另一 worker：206 切片，但 body 首读停在门控上 —— 直到
-                // restartTask 把新 ETag 落盘（发号完成）才放行首字节。
-                val slice = sliceOf(rangeStart, rangeEndInclusive)
-                val headers = mapOf(
-                    "Content-Range" to "bytes $rangeStart-${slice.size - 1 + rangeStart}/${base.data.size}",
-                    "ETag" to "\"v2\"",
-                    "Accept-Ranges" to "bytes",
-                )
-                val body = GatedSliceStream(slice, ::restartPersisted)
-                return HttpRangeResponse(206, headersOf(headers), body)
-            }
-            return base.get(url, rangeStart, rangeEndInclusive, ifRange)
+            // 其余分块请求：206 切片，但 body 首读停在门控上 —— 直到
+            // restartTask 把新 ETag 落盘（发号完成）才放行首字节。
+            val slice = sliceOf(rangeStart!!, rangeEndInclusive)
+            val headers = mapOf(
+                "Content-Range" to "bytes $rangeStart-${slice.size - 1 + rangeStart}/${base.data.size}",
+                "ETag" to "\"v2\"",
+                "Accept-Ranges" to "bytes",
+            )
+            val body = GatedSliceStream(slice, ::restartPersisted)
+            return HttpRangeResponse(206, headersOf(headers), body)
         }
 
         private fun sliceOf(rangeStart: Long, rangeEndInclusive: Long?): ByteArray {
