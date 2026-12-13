@@ -119,6 +119,27 @@ data class AbyssGlassPalette(
             clearIndicatorAlpha = 0f,
         )
 
+        /**
+         * ARC-016 §4.1：毛线计数（Tuft Tally）档平涂色板 —— 玻璃结构性
+         * 失效（风格卡 §7「Don't use blurred shadows, gradients, glass」）。
+         * 与 Mono / Stompbox 色板同构的保底注入：真实消费面在
+         * AbyssGlassSurface 的 tuft 早退分支（实底 + 1.5dp 深红描边 +
+         * 4dp 实心投影边），本色板仅在旁路路径被读取时保证零玻璃质感。
+         */
+        val TuftTally = AbyssGlassPalette(
+            barTintStart = Color(0xFFF8EBE2).copy(alpha = 0f),
+            barTintEnd = Color(0xFFF8EBE2).copy(alpha = 0f),
+            rimColor = Color(0xFF5E1A1E),
+            innerShadowColor = Color.Black.copy(alpha = 0.30f),
+            ambientShadowColor = Color.Black.copy(alpha = 0.40f),
+            spotShadowColor = Color.Black.copy(alpha = 0.40f),
+            highlightBlendMode = androidx.compose.ui.graphics.BlendMode.SrcOver,
+            dropletTint = Color(0xFF5E1A1E),
+            dropletIndicatorAlpha = 0f,
+            clearDropletTint = Color(0xFF5E1A1E),
+            clearIndicatorAlpha = 0f,
+        )
+
         // 合并批次：赛博特化色板（近黑实底 + 暗紫 rim 保底注入）随夜之城
         // 整档替换路线退役删除 —— 赛博档（HUD 主线）不再特化玻璃色板，玻璃
         // 开关与明暗档保持用户原值，HUD 作用域内由 HudGlassSpec 外观变体
