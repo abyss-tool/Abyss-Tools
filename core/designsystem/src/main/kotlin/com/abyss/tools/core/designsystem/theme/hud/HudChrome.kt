@@ -84,11 +84,12 @@ object HudChrome {
     /** 信息行行首竖条高度（§5.1 锚点 2；合并批次随 FEAT-046 token 退役迁入）。 */
     val InfoRowTickHeight = 14.dp
 
-    /** dock 悬浮模块左右内缩（「不紧贴边界 —— 模块浮岛」语汇迁入）。 */
-    val DockFloatHorizontal = 14.dp
-
-    /** dock 悬浮模块底部内缩（安全区之上的悬浮高度）。 */
-    val DockFloatBottom = 10.dp
+    // ── §14 赛博布局批次 · DockFloat* 退役（2026-12-13）────────────────
+    // 用户裁决「我允许你更改应用整体布局，不过仅限于赛博朋克2077开启时」：
+    // 开启态导航迁至左舷舰轨（HudGlassNavRail），底部玻璃栏在 HUD 档不再
+    // 组合 —— 原「悬浮模块」内缩 token（DockFloatHorizontal 14dp /
+    // DockFloatBottom 10dp）随之退役删除；关闭态底栏胶囊悬浮边距（16/10dp
+    // 字面量于调用点）逐字保留，原用户指令在关闭态继续成立。
 
     /** 强调色换装过渡时长（animateHudScheme 消费；减弱动效降级直切）。 */
     const val AccentSwapDurationMs: Int = 420
