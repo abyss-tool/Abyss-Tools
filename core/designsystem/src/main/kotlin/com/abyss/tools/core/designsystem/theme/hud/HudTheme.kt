@@ -82,14 +82,24 @@ fun HudTheme(
         CyberpunkAccentRandomizer.rollTextAccent(accent, Random.nextFloat())
     }
     // 目标值：开启态 = HUD 派生色板；关闭态 = 进入 wrapper 前的原值。
-    // 主题转场（snapScheme=true）时跳过渐变直接落位（§5.4 SWAPPING）；
-    // 其余场景（含强调色随机换装）恒走 animateHudScheme 420ms 平滑过渡。
     val targetScheme = if (hudActive) {
         hudColorScheme(accent, textAccent)
     } else {
         baseScheme
     }
-    val scheme = if (snapScheme) targetScheme else animateHudScheme(targetScheme)
+    // 稳定壳派发链（§5.1）：
+    //  - 开启 + snapScheme（主题转场 SWAPPING）→ 直接落位，跳过 420ms
+    //    线族渐变（幕布揭示前颜色已就位，AC-04）；
+    //  - 开启 + 非 snap（强调色随机换装）→ animateHudScheme 420ms 平滑
+    //    过渡（动画节点持续在树内，换装链路零回归）；
+    //  - 关闭态 → baseScheme **原实例**回传（值等价 + 实例同一 ——
+    //    material3 ColorScheme 未覆写 equals，实例同一是零漂移的最强口径，
+    //    AC-1；关闭态不进动画链，与旧实现「不包 MaterialTheme」的瞬时
+    //    语义逐字一致）。
+    val scheme = when {
+        hudActive -> if (snapScheme) targetScheme else animateHudScheme(targetScheme)
+        else -> baseScheme
+    }
 
     // N-UI-009 §4：字族映射改 role-aware（Rajdhani 标题 / 标签，正文系统
     // 字体，读数等宽经 HudTextRole）；关闭态原 typography 实例回传。
