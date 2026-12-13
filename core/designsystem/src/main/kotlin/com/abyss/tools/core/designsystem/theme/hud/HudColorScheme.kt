@@ -43,7 +43,7 @@ import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
  *  - 对比度矩阵由 `HudAccentSchemeTest` + 第 19 步门禁（
  *    `check_hud_accent_gate.py`）双锚钉死：§15 起线色兼任字色候选，红线
  *    统一 ≥4.5:1（实测值见规格表 —— 青线 12.84 / 黄线 16.34 / 红线
- *    5.33 on 近黑底）。
+ *    5.04 on 近黑底，§16 红艳提纯后口径）。
  */
 fun hudColorScheme(
     accent: CyberpunkAccent,
@@ -84,7 +84,7 @@ data class HudLineFamily(
 
 /** 三档线族冻结表（改值必须同批改 HudAccentSchemeTest 与第 19 步门禁）。 */
 object HudAccentLineFamilies {
-    /** 义眼红档（默认）：线 #FF2B3D on Bg 5.33:1；状态青 12.84:1；告警琥珀 8.36:1。 */
+    /** 义眼红档（默认）：线 #FF0A3C（§16 红艳提纯）on Bg 5.04:1；状态青 12.84:1；告警琥珀 8.36:1。 */
     val EYE_RED = HudLineFamily(
         line = HudTokens.Red,
         lineContainer = Color(0xFF2A0F14),
@@ -98,7 +98,7 @@ object HudAccentLineFamilies {
         inverseLine = HudTokens.Red,
     )
 
-    /** 霓虹青档：线 #00E5FF on Bg 12.84:1；状态红 5.33:1；红 on 红容器 4.81:1。 */
+    /** 霓虹青档：线 #00E5FF on Bg 12.84:1；状态红（§16 红艳 #FF0A3C）5.04:1；红 on 红容器 4.81:1。 */
     val NEON_CYAN = HudLineFamily(
         line = HudTokens.Cyan,
         lineContainer = Color(0xFF0E2A30),

@@ -35,10 +35,11 @@ enum class CyberpunkAccent(val key: String) {
     /** 荧光黄：HUD 线族换装 —— 结构线荧光黄，状态青保持。 */
     FLUX_YELLOW("flux_yellow");
 
-    /** 展示态色样（≈ 线族 primary；token 层持有，业务页经此消费）。 */
+    /** 展示态色样（≈ 线族 primary；token 层持有，业务页经此消费；
+     *  §16 红艳与 HudTokens.Red 同批提纯）。 */
     val swatch: Color
         get() = when (this) {
-            EYE_RED -> Color(0xFFFF2B3D)
+            EYE_RED -> Color(0xFFFF0A3C)
             NEON_CYAN -> Color(0xFF00E5FF)
             FLUX_YELLOW -> Color(0xFFFCEE0A)
         }

@@ -84,11 +84,13 @@ FROZEN_LINE_FAMILIES: dict[str, str] = {
 # HudTokens 骨架冻结（HudThemeTest 同源；供 HudTokens.* 引用解析与 [S2]）。
 # §15 去白：hud.text 暖白正文 token 退役删除 —— 正文色 = 未启用强调色
 # 随机档（rollTextAccent），白色零复现。
+# §16 红艳：Red #FF2B3D→#FF0A3C / RedDim #B31E2C→#E01238（用户指令
+# 「让红色部分更加鲜艳，现在有点糊」；提纯提亮后 Red 仍 ≥4.5:1 字色档）。
 HUD_TOKENS_FROZEN: dict[str, str] = {
     "Bg": "0A0A0F",
     "Surface": "14070B",
-    "Red": "FF2B3D",
-    "RedDim": "B31E2C",
+    "Red": "FF0A3C",
+    "RedDim": "E01238",
     "Cyan": "00E5FF",
     "Amber": "FF8A00",
     "TextDim": "9A8589",
@@ -98,7 +100,7 @@ HUD_TOKENS_FROZEN: dict[str, str] = {
 CONTRACT_FLOOR_INFO, CONTRACT_FLOOR_GRAPHIC = 4.5, 3.0
 CONTRAST_RULES: list[tuple[str, str, float, str]] = [
     # §15：三强调色 swatch 全部兼任字色候选 —— 逐档钉 Bg / Surface 双底
-    #（5.33 / 12.84 / 16.34 on Bg，on Surface 只高不低）。
+    #（§16 红艳后 5.04 / 12.84 / 16.34 on Bg，on Surface 只高不低）。
     ("Red", "Bg", 4.5, "义眼红 swatch（字色候选）on 近黑主底"),
     ("Red", "Surface", 4.5, "义眼红 swatch（字色候选）on 面板底"),
     ("Cyan", "Bg", 4.5, "霓虹青 swatch（字色候选）on 近黑主底"),
