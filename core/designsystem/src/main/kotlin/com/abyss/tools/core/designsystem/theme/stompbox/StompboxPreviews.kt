@@ -28,13 +28,13 @@ import com.abyss.tools.core.designsystem.theme.AbyssTheme
  * 行卡 / 旋钮 / 贴纸）明暗双档。iOS 参考机 402pt ≈ widthDp 402。
  */
 
-@Preview(name = "Poster · light", showBackground = true, backgroundColor = 0xFFF4F0E4L)
+@Preview(name = "Poster · light", showBackground = true, backgroundColor = StompboxPreviewConsts.CANVAS_BG)
 @Composable
 private fun StompboxPosterPreviewShot() {
     StompboxPosterPreview(modifier = Modifier.padding(StompboxDimens.Margin))
 }
 
-@Preview(name = "Sticker + knobs · light", showBackground = true, backgroundColor = 0xFFF4F0E4L)
+@Preview(name = "Sticker + knobs · light", showBackground = true, backgroundColor = StompboxPreviewConsts.CANVAS_BG)
 @Composable
 private fun StompboxStickerKnobShot() {
     Column(
@@ -42,9 +42,9 @@ private fun StompboxStickerKnobShot() {
         verticalArrangement = Arrangement.spacedBy(StompboxDimens.BlockGap),
     ) {
         StompboxKnobRow()
-        StompboxSticker(text = "LIVE FEEDBACK", fill = StompboxColors.Green, rotation = -6f)
-        StompboxSticker(text = "VOICE ON", fill = StompboxColors.Pink, rotation = 7f)
-        StompboxSticker(text = "READY", fill = StompboxColors.Yellow, rotation = -3f)
+        StompboxSticker(text = "LIVE FEEDBACK", fill = StompboxColors.Green, rotation = StompboxDimens.StickerRotationMin)
+        StompboxSticker(text = "VOICE ON", fill = StompboxColors.Pink, rotation = StompboxDimens.StickerRotationMax)
+        StompboxSticker(text = "READY", fill = StompboxColors.Yellow, rotation = StompboxDimens.StickerRotationAlt)
     }
 }
 
@@ -56,7 +56,7 @@ private fun StompboxSpecimenLightShot() {
     }
 }
 
-@Preview(name = "Specimen · dark", showBackground = true, widthDp = 402, backgroundColor = 0xFF111111L)
+@Preview(name = "Specimen · dark", showBackground = true, widthDp = 402, backgroundColor = StompboxPreviewConsts.INK_BG)
 @Composable
 private fun StompboxSpecimenDarkShot() {
     AbyssTheme(stompbox = true, darkTheme = true) {
