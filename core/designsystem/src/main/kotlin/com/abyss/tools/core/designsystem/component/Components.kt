@@ -692,7 +692,7 @@ fun ListRowCard(
                         when {
                             stompbox -> StompboxDimens.RowIconSize
                             tuft -> TuftTallyDimens.RowIconSize
-                            else -> ListRowIconSize
+                            else -> AbyssDimens.ListRowIconSize
                         },
                     ),
             )
