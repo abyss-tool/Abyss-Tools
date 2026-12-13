@@ -51,11 +51,6 @@ import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.designsystem.component.AbyssIcons
-import com.abyss.tools.core.designsystem.component.CyberpunkGlitchHost
-import com.abyss.tools.core.designsystem.component.CyberpunkHudOverlay
-import com.abyss.tools.core.designsystem.component.NightCityHudOverlay
-import com.abyss.tools.core.designsystem.component.nightCityBackdrop
-import com.abyss.tools.core.designsystem.theme.NightCityDecor
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
@@ -78,11 +73,15 @@ import com.abyss.tools.core.designsystem.glass.LocalPlaybackMode
 import com.abyss.tools.core.designsystem.glass.abyssBackdropSource
 import com.abyss.tools.core.designsystem.glass.rememberAbyssBackdrop
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
-import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
 import com.abyss.tools.core.designsystem.theme.hud.HudOverlay
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudBackdrop
+import com.abyss.tools.core.designsystem.theme.hud.HudChrome
+import com.abyss.tools.core.designsystem.theme.CyberpunkAccentRandomizer
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.drop
+import kotlin.random.Random
 import com.abyss.tools.core.appearance.AppearanceBackdrop
 import com.abyss.tools.core.appearance.LocalAppearanceSettings
 import com.abyss.tools.core.appearance.monoEnforced
@@ -458,6 +457,29 @@ fun AbyssRoot(
     ) { AbyssBackStack(listOf(Screen.Dashboard)) }
     val settings = registry.settings
 
+    // ── 合并批次 · 强调色「随机界面随机触发」换装（N-UI-008 合并批次）────
+    // 观察返回栈页变更（一级 tab / 二级 / 三级页 / 闸门全覆盖）：每次界面
+    // 变更都是一次裁决机会 —— CyberpunkAccentRandomizer 以 1/3 概率换装、
+    // 目标档在其余两强调色（义眼红 / 霓虹青 / 荧光黄）中均匀随机；结果写
+    // 入既有 theme_cyberpunk_accent 持久化键（与设置页展示态同源，重启
+    // 保持最近档），换装过渡由 HudTheme wrapper 的 animateHudScheme 承接
+    //（420ms 线族平滑渐变，减弱动效降级直切）。仅赛博朋克2077（HUD 主
+    // 线）开启时裁决；snapshotFlow 自带 distinctUntilChanged，drop(1)
+    // 跳过首帧初值 —— 冷启动不换色。
+    LaunchedEffect(backStack) {
+        snapshotFlow { backStack.current }
+            .drop(1)
+            .collect {
+                if (settings.cyberpunkTheme) {
+                    CyberpunkAccentRandomizer.roll(
+                        current = settings.cyberpunkAccent,
+                        trigger = Random.nextFloat(),
+                        pick = Random.nextFloat(),
+                    )?.let { settings.cyberpunkAccent = it }
+                }
+            }
+    }
+
     // ── N-BG-001/002 · 动态背景双平面（ADR-015 D-3）───────────────────
     // 环境快照（省电 / 低内存 / 可见 / 解码探测）+ 纯函数裁决，均由
     // feature:background 提供；背景层零 LayerBackdrop 语义（R4 玻璃归口）。
@@ -783,16 +805,13 @@ fun AbyssRoot(
                 .then(if (transparencyLive) Modifier.clearWindowStalePixels() else Modifier)
                 // T0 生效：零底色零纱罩（壁纸本色直出）；
                 // 否则：现状底色逐字不变（透传关闭时回滚零变化）。
-                // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档底色位换装
-                // nightCityBackdrop —— 红到黑纵向渐变 + 粗线族（用户指令
-                // 「背景从上到下从红到黑 + 大量粗线条」）；顶层 tab 之下
-                // 的全页共享同一底色层；透传态（壁纸桥）不挂载，用户壁纸
-                // 偏好原样生效（ARC-014 裁决不变）。非赛博档逐字保留现状。
+                // N-UI-008 M5 → 合并批次：HUD 底色位（近黑底 + 结构线栅格
+                // + 辉光 + 粗横带，色随强调色换装）—— 顶层 tab 之下的全页
+                // 共享同一底色层；透传态（壁纸桥）不挂载，用户壁纸偏好原样
+                // 生效。非 HUD 档逐字保留现状。
                 .let { m ->
                     if (transparencyLive) {
                         m
-                    } else if (LocalCyberpunkTheme.current) {
-                        m.nightCityBackdrop()
                     } else if (LocalHudTheme.current != null) {
                         // N-UI-008 M1：深渊 HUD 底色位（旁路分支，在既有
                         // mono / 赛博分支之后 —— 渲染共存裁决：既有档位优先，
@@ -1470,10 +1489,9 @@ fun AbyssRoot(
                         // 透传生效时详情页让位 —— 不透明底色会整屏盖住系统壁纸层，
                         // 桥开时壁纸应直达详情页（与顶层 tab 同一观感），仅桥关 /
                         // 透传未生效时保留 N-WP-003 0.4 的不透明语义（回滚零变化）。
-                        // FEAT-046 M3（v0.12.35 · 全页适配）：用户指令「二级 / 三级
-                        // 界面等全部更改」—— 赛博档下该不透明底色位换装
-                        // nightCityBackdrop（红黑渐变 + 粗线族与顶层 tab 同源同观感，
-                        // 详情页不再是平铺近黑）；其余档位逐字保留现状。
+                        // N-UI-008 M5 → 合并批次：HUD 档下该不透明底色位换装
+                        // hudBackdrop（结构与顶层 tab 同源同观感，详情页不再是
+                        // 平铺近黑）；其余档位逐字保留现状。
                         val detailOpaqueScreen = screen !is Screen.Dashboard &&
                             screen !is Screen.NavHub &&
                             screen !is Screen.Settings &&
@@ -1483,9 +1501,7 @@ fun AbyssRoot(
                                 .fillMaxSize()
                                 .then(
                                     if (detailOpaqueScreen && !transparencyLive) {
-                                        if (LocalCyberpunkTheme.current) {
-                                            Modifier.nightCityBackdrop()
-                                        } else if (LocalHudTheme.current != null) {
+                                        if (LocalHudTheme.current != null) {
                                             // N-UI-008 M5：详情页不透明底色位换装
                                             // hudBackdrop —— 一层 colorScheme.background
                                             // 会盖住根 Box 的 HUD 栅格（全局覆盖
@@ -1566,21 +1582,12 @@ fun AbyssRoot(
                 }
             }
 
-            // ── ARC-014 M2 · 赛博档 HUD 装饰层 + 换档 glitch 转场 ──────────
-            // 均为纯绘制层（无 pointerInput，穿透点击）；HUD 档内常驻
-            //（扫描线 alpha 0.05 + 四角 L 角标），glitch 宿主恒组合、仅在
-            // 档位翻转时播放一次（减弱动效自动降级直切）。z 序：内容
-            // 之上、底栏之下 —— 底栏为近黑实底，扫描线不覆盖底栏。
-            CyberpunkHudOverlay()
-            // FEAT-046 · 夜之城 HUD 皮肤装饰层（仅赛博档 + NCITY_HUD 组合
-            // 时组合，非该态 if 早退零成本）：顶 HUD 条（微码 / 条码 /
-            // ZONE:DANGER / 雷达盘）+ 斜切装饰线；纯装饰不进无障碍树。
-            NightCityHudOverlay()
-            CyberpunkGlitchHost()
-            // N-UI-008 M1 · 深渊 HUD 页顶装饰条覆盖层（仅深渊 HUD 开启时
-            // 组合，非该态 if 早退零成本）：微码 / ZONE 状态 / 警示三角 /
-            // 结构分隔线；纯装饰不进无障碍树、穿透点击，与既有 HUD 覆盖
-            // 层同 z 序（内容之上、底栏之下）。
+            // ── N-UI-008 M1 → 合并批次 · HUD 页顶装饰条覆盖层 ─────────────
+            // 仅主题开启时组合（非该态 if 早退零成本）：微码 / ZONE 状态 /
+            // 警示三角 / 结构分隔线；纯装饰不进无障碍树、穿透点击；z 序：
+            // 内容之上、底栏之下。合并批次：原赛博档双覆盖层与 glitch 宿主
+            // 随夜之城整档替换路线退役删除（换装瞬间由 animateHudScheme
+            // 420ms 线族渐变承接，不再叠加 glitch 切片）。
             HudOverlay()
 
             // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）—— U2 收口③：
@@ -1588,14 +1595,14 @@ fun AbyssRoot(
             if (backStack.showBottomBar && compactWidth) {
                 // ARC-012 §7.5：Mono 档底栏为全宽实底栏（非悬浮胶囊）—— 去掉
                 // 玻璃胶囊的悬浮边距，紧贴屏幕边缘 + 安全区（零回归不变）。
-                // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档反向裁决 —— dock 改
-                // 「悬浮模块」：用户指令「让下方导航栏不紧贴边界，让其作为模块
-                // 悬浮在下方」—— 左右 14dp / 底 10dp 内缩（安全区之上再悬空一
-                // 层），配合 dock 切角外框 + 2dp 粗描边 + 四角角标（组件层
-                // NightCityHudBottomBar）与全屏红黑渐变底，构成参考图「模块化
-                // 浮岛」布局语汇；默认玻璃档原样保留胶囊悬浮边距。
+                // FEAT-046 M3 → 合并批次：HUD 档（赛博朋克2077 主线）沿用
+                // 「悬浮模块」裁决 —— 用户指令「让下方导航栏不紧贴边界，让其
+                // 作为模块悬浮在下方」：左右 14dp / 底 10dp 内缩（安全区之上
+                // 再悬空一层），配合 HUD 底栏切角描边 + 全屏栅格辉光底，
+                // 构成「模块化浮岛」布局语汇（token 迁 HudChrome.DockFloat*）；
+                // 默认玻璃档原样保留胶囊悬浮边距。
                 val solidBar = LocalMonoTheme.current
-                val cyberFloat = LocalCyberpunkTheme.current
+                val hudFloat = LocalHudTheme.current != null
                 AbyssGlassBottomBar(
                     backdrop = effectiveBackdrop,
                     items = bottomItems,
@@ -1612,9 +1619,9 @@ fun AbyssRoot(
                         .then(
                             when {
                                 solidBar -> Modifier
-                                cyberFloat -> Modifier.padding(
-                                    horizontal = NightCityDecor.DockFloatHorizontal,
-                                    vertical = NightCityDecor.DockFloatBottom,
+                                hudFloat -> Modifier.padding(
+                                    horizontal = HudChrome.DockFloatHorizontal,
+                                    vertical = HudChrome.DockFloatBottom,
                                 )
                                 else -> Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             },

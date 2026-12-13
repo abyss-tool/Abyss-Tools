@@ -35,10 +35,8 @@ import com.abyss.tools.core.appearance.WallpaperFit
 import com.abyss.tools.core.common.background.BackgroundFileSignature
 import com.abyss.tools.core.common.background.MpkgContainerKind
 import com.abyss.tools.core.common.background.toHumanMessage
-import com.abyss.tools.core.designsystem.component.nightCityBackdrop
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
-import com.abyss.tools.core.designsystem.theme.LocalCyberpunkTheme
 import com.abyss.tools.core.designsystem.theme.hud.HudOverlay
 import com.abyss.tools.core.designsystem.theme.hud.HudTheme
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
@@ -85,19 +83,19 @@ class MpkgOpenActivity : ComponentActivity() {
             // 主题与主壳同构（Application 竞态期诚实回落默认色板）。
             val registry = ServiceRegistry
             val ready = registry.ready
-            // N-UI-008：深渊 HUD 旁路 wrapper 同构接线（竞态期诚实回落关闭，
-            // 与赛博档同款 ready 门控 —— §5 状态机）。M5.1 起放在 AbyssTheme
-            // 内侧，读取 mono / cyber 档位并派生红黑色板。
+            // N-UI-008：HUD wrapper 同构接线（竞态期诚实回落关闭，与主壳
+            // 同款 ready 门控 —— §5 状态机）。合并批次：赛博朋克2077
+            // 即本主题（HUD 主线），开关 = theme_cyberpunk。
             AbyssTheme(
                 dynamicColor = if (ready) registry.settings.dynamicColor else false,
                 mono = if (ready) registry.settings.monoTheme else false,
-                // ARC-014 D-3：赛博档同构接线（与主壳同源，竞态期诚实回落）。
+                // 合并批次：赛博档同构接线（与主壳同源，竞态期诚实回落）。
                 cyberpunk = if (ready) registry.settings.cyberpunkTheme else false,
-                // ARC-014 M3 D-13：强调色子档同源接线（竞态期回 EYE_RED 缺省）。
+                // 合并批次：强调色同源接线（竞态期回 EYE_RED 缺省）。
                 cyberpunkAccent = if (ready) registry.settings.cyberpunkAccent else CyberpunkAccent.EYE_RED,
             ) {
                 HudTheme(
-                    enabled = ready && registry.hudTheme.hudEnabled,
+                    enabled = ready && registry.settings.cyberpunkTheme,
                     motion = registry.hudTheme.hudMotion,
                 ) {
                     // N-UI-008 M5：mpkg 打开页同档装配 —— GateSurface 外包 Box
@@ -130,15 +128,11 @@ class MpkgOpenActivity : ComponentActivity() {
             null -> Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    // FEAT-046 M3（v0.12.35 · 全页适配）：赛博档底色位换装
-                    // nightCityBackdrop（红黑渐变 + 粗线族，与主壳同源观感）；
-                    // 非赛博档逐字保留既有平铺底色。
+                    // N-UI-008 M5：识别态底色位换装 hudBackdrop（§5.1 锚点 9
+                    // —— 不再退回 colorScheme.background）；合并批次后即赛博
+                    // 档（HUD 主线）唯一底色位；其余档逐字保留平铺底色。
                     .let { m ->
-                        if (LocalCyberpunkTheme.current) {
-                            m.nightCityBackdrop()
-                        } else if (LocalHudTheme.current != null) {
-                            // N-UI-008 M5：识别态底色位换装 hudBackdrop（§5.1
-                            // 锚点 9）—— 不再退回 colorScheme.background。
+                        if (LocalHudTheme.current != null) {
                             m.hudBackdrop()
                         } else {
                             m.background(MaterialTheme.colorScheme.background)

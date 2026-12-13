@@ -170,12 +170,15 @@ class MainActivity : FragmentActivity() {
             AbyssTheme(
                 dynamicColor = registry.settings.dynamicColor,
                 mono = registry.settings.monoTheme,
+                // 合并批次（赛博朋克2077 = 深渊HUD主线）：theme_cyberpunk 键
+                // 即合并后唯一主题开关（与 mono 经 ThemeFlags 后开者胜互斥）。
                 cyberpunk = registry.settings.cyberpunkTheme,
-                // ARC-014 M3 D-13：强调色子档同源接线（义眼红 / 霓虹青 / 荧光黄）。
+                // 合并批次：强调色同源接线（随机界面随机触发 / 设置页展示态
+                // 同一数据链；详见 CyberpunkAccentRandomizer）。
                 cyberpunkAccent = registry.settings.cyberpunkAccent,
             ) {
                 HudTheme(
-                    enabled = registry.hudTheme.hudEnabled,
+                    enabled = registry.settings.cyberpunkTheme,
                     motion = registry.hudTheme.hudMotion,
                 ) {
                 val shizukuStatus by rememberShizukuStatus(ShizukuMonitor)
