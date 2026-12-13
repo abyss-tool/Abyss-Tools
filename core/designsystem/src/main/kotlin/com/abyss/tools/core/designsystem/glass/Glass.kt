@@ -392,9 +392,23 @@ fun AbyssGlassSurface(
             }
             if (style.lensHeight > 0.dp && lensEnabled) {
                 runCatching {
+                    val lensHeightPx = (style.lensHeight * intensity * lensScale).toPx()
+                    val lensAmountPx = (style.lensAmount * intensity * lensScale).toPx()
+                    // 边缘拖影根治（液态玻璃显示异常修复）：vendored lens() 的
+                    // 采样外扩语义 = 保留 blur 垫的 padding 再减 refractionHeight
+                    // —— 无模糊档（CLEAR 液滴）padding 恒 0、FROSTED 液滴
+                    // blur(4dp) 也只垫出 2.5dp，而边缘带折射最远要外采
+                    // refractionAmount（CLEAR 10dp / FROSTED 7dp）—— 越界段
+                    // 全部落在录制层外，RuntimeShader 对 content 越界采样按
+                    // Clamp 取边缘像素，视觉即液滴边缘整圈「拖影脏环」。
+                    // 补齐预算到 refractionHeight + refractionAmount（lens()
+                    // 内部再减回 refractionHeight，净剩 refractionAmount 的
+                    // 真实采样余量）—— 边缘带读到的是真实背景内容的折射
+                    //（iOS 原生液态玻璃透镜边缘观感），不再是 Clamp 条纹。
+                    padding = resolveLensPadding(padding, lensHeightPx, lensAmountPx)
                     lens(
-                        refractionHeight = (style.lensHeight * intensity * lensScale).toPx(),
-                        refractionAmount = (style.lensAmount * intensity * lensScale).toPx(),
+                        refractionHeight = lensHeightPx,
+                        refractionAmount = lensAmountPx,
                         depthEffect = style.lensDepth && lensDepthGlobal,
                         chromaticAberration = style.chromaticAberration && chromatic,
                     )
@@ -536,6 +550,32 @@ internal fun resolveEdgeColor(palette: AbyssGlassPalette, tint: AbyssEdgeTint): 
     AbyssEdgeTint.WARM -> Color(0xFFFFC98A).copy(alpha = palette.rimColor.alpha)
     AbyssEdgeTint.AURORA -> Color(0xFF7DD8FF).copy(alpha = palette.rimColor.alpha)
 }
+
+// ── 边缘拖影根治 · lens 折射采样外扩预算 ────────────────────────────────
+//
+// 背景（液态玻璃显示异常修复）：vendored `Lens.kt` 的采样外扩语义是
+// 「保留 blur 垫的 padding，再减去 refractionHeight」—— 它假设调用链
+// 永远 blur→lens（blur 垫的 padding ≥ refractionHeight + refractionAmount）。
+// 本仓 FEAT-033 的 CLEAR 液滴（blurEnabled = false，padding 恒 0）与
+// FROSTED 液滴（blur 4dp 只垫出 2.5dp，refractionAmount 却有 7dp）都
+// 违反该假设 —— 边缘带折射越界采样录制层外的 Clamp 像素，视觉即液滴
+// 边缘整圈「拖影脏环」（iOS 原生透镜边缘是真实背景内容的折射）。
+//
+// 本函数把外扩预算补齐到 refractionHeight + refractionAmount：lens()
+// 内部减回 refractionHeight 后净剩 refractionAmount，恰好覆盖边缘带
+// 最远外采距离 —— 折射全带宽读到真实内容，零 Clamp 条纹。
+
+/**
+ * lens 折射采样外扩预算（纯函数，[GlassOpticsTest] 单测锚点）：
+ * `max(currentPadding, refractionHeight + refractionAmount)` ——
+ * 已有外扩（如 blur 垫的）更大时保持不动（整栏既有行为零回归），
+ * 不足时补齐到边缘带最远外采距离。
+ */
+internal fun resolveLensPadding(
+    currentPadding: Float,
+    refractionHeight: Float,
+    refractionAmount: Float,
+): Float = maxOf(currentPadding, refractionHeight + refractionAmount)
 
 // ── N-UI-007 · 光向统一：Canvas 轮廓光带的 225° 受光模型 ──────────────────
 //
