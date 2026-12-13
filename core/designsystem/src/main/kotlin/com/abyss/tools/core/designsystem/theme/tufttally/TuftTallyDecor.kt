@@ -39,7 +39,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -571,21 +570,3 @@ fun TuftTallyHeroPreview(modifier: Modifier = Modifier) {
         }
     }
 }
-
-/** 深色画布判定（组件分支共用：投影边 / 描边随明暗翻转的取色依据）。 */
-@Composable
-internal fun tuftEdgeColor(): Color =
-    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
-        TuftTallyNightColors.Edge
-    } else {
-        TuftTallyColors.Ink
-    }
-
-/** 深色画布判定下的卡面取色（浅 = 白贴纸 / 深 = 深档 Surface）。 */
-@Composable
-internal fun tuftSurfaceColor(): Color =
-    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
-        TuftTallyNightColors.Surface
-    } else {
-        TuftTallyColors.Surface
-    }
