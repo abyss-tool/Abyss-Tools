@@ -60,6 +60,12 @@ import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxNightColors
 import com.abyss.tools.core.designsystem.theme.stompbox.stompboxHardShadow
 import com.abyss.tools.core.designsystem.theme.stompbox.stompboxPressIntoShadow
+import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDimens
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyNightColors
+import com.abyss.tools.core.designsystem.theme.tufttally.tuftDropEdge
+import com.abyss.tools.core.designsystem.theme.tufttally.tuftPressIntoEdge
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import androidx.compose.ui.tooling.preview.Preview
@@ -231,6 +237,18 @@ fun AbyssGlassBottomBar(
     // 语汇；四 tab 结构与路由行为不变。
     if (LocalStompboxTheme.current) {
         StompboxBottomBar(
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            modifier = modifier,
+        )
+        return
+    }
+    // ARC-016 §4.4：毛线计数档底栏早退 —— 同构委托（组件签名与注入通道
+    // 零改动）；玻璃胶囊 / 液滴让位，悬浮贴纸胶囊 + 火焰橙选中药丸接管
+    //（风格卡 §4「floating outlined tab bar」）；四 tab 结构与路由不变。
+    if (LocalTuftTallyTheme.current) {
+        TuftTallyBottomBar(
             items = items,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
@@ -855,5 +873,136 @@ private fun GlyphIcon(item: AbyssNavItem, tint: Color) {
         contentDescription = item.label,
         tint = tint,
         modifier = Modifier.size(24.dp),
+    )
+}
+
+/**
+ * ARC-016 §4.4：毛线计数档底栏 —— 悬浮贴纸胶囊（风格卡 §4「floating
+ * outlined tab bar」）：22dp 左右留边 + 7dp 内距 + 30dp 胶囊圆角 +
+ * 1.5dp 深红描边 + 4dp 实心投影边；选中项展开为描边火焰橙药丸（图标 +
+ * 白标签），未选中 = 裸 ink 图标；60dp 高；按压态 = 下沉压进投影边
+ *（§6 直切位移，涟漪让位 —— 与 Mono / Stompbox 底栏同款纪律）。
+ *
+ * 与 [StompboxBottomBar] 同构的早退委托：badge 在本档收敛为图标右上
+ * 4dp 火焰点（底栏选中态即每屏唯一火焰语义）；文字 / 图标 / 底色全部
+ * 取 [TuftTallyColors] 平涂令牌，不随玻璃色板漂移。
+ */
+@Composable
+private fun TuftTallyBottomBar(
+    items: List<AbyssNavItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 深色档：描边 / 投影翻奶白剪影、卡面走深档 Surface（风格卡 dark 原生）。
+    val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val edge = if (darkCanvas) TuftTallyNightColors.Edge else TuftTallyColors.Ink
+    val barFill = if (darkCanvas) TuftTallyNightColors.Surface else TuftTallyColors.Surface
+    val flame = if (darkCanvas) TuftTallyNightColors.Flame else TuftTallyColors.Flame
+    val barShape = RoundedCornerShape(TuftTallyDimens.TabBarRadius)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = TuftTallyDimens.TabSideMargin),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(TuftTallyDimens.TabHeight)
+                .tuftDropEdge(
+                    shape = barShape,
+                    offset = TuftTallyDimens.DropEdge,
+                    color = edge,
+                )
+                .clip(barShape)
+                .background(barFill)
+                .border(TuftTallyDimens.Outline, edge, barShape)
+                .padding(TuftTallyDimens.TabInnerPadding),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items.forEachIndexed { index, item ->
+                val selected = index == selectedIndex
+                val interaction = remember { MutableInteractionSource() }
+                if (selected) {
+                    // 选中项：展开为描边火焰橙药丸（图标 + 白标签）。
+                    val pillShape = RoundedCornerShape(50)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .tuftPressIntoEdge(interaction, TuftTallyDimens.RowDropEdge)
+                            .clip(pillShape)
+                            .background(flame)
+                            .border(TuftTallyDimens.Outline, edge, pillShape)
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                onClickLabel = "切换到${item.label}",
+                                role = Role.Button,
+                            ) { onSelect(index) },
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.size(4.dp))
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                        )
+                    }
+                } else {
+                    // 未选中项：裸 ink 图标（无标签 —— 风格卡「the rest are
+                    // Ink icons only」）。
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .tuftPressIntoEdge(interaction, TuftTallyDimens.RowDropEdge)
+                            .clip(barShape)
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                onClickLabel = "切换到${item.label}",
+                                role = Role.Button,
+                            ) { onSelect(index) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (item.badge != null) {
+                            BadgedBox(
+                                badge = {
+                                    Box(
+                                        Modifier
+                                            .size(4.dp)
+                                            .clip(CircleShape)
+                                            .background(flame),
+                                    )
+                                },
+                            ) {
+                                TuftBarGlyph(item, edge)
+                            }
+                        } else {
+                            TuftBarGlyph(item, edge)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 毛线计数档底栏字形：未选中 = ink 图标（选中药丸内直接 Icon 白）。 */
+@Composable
+private fun TuftBarGlyph(item: AbyssNavItem, tint: Color) {
+    Icon(
+        imageVector = item.icon,
+        contentDescription = item.label,
+        tint = tint,
+        modifier = Modifier.size(20.dp),
     )
 }

@@ -25,6 +25,11 @@ import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxNightColors
 import com.abyss.tools.core.designsystem.theme.stompbox.stompboxHardShadow
+import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDimens
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyNightColors
+import com.abyss.tools.core.designsystem.theme.tufttally.tuftDropEdge
 
 /**
  * 统一卡片容器（N-UI-002 FR-002 / §4.5 组件映射 —— 新增统一件）。
@@ -89,12 +94,28 @@ fun AbyssCard(
     } else {
         Color.Transparent
     }
+    // ARC-016 §4.3：毛线计数档卡面 —— 贴纸实底 + 1.5dp 深红描边 + 4dp
+    // 实心投影边（深色档描边 / 投影翻奶白剪影，卡面随画布走深档 Surface
+    // —— 风格卡 dark 原生给定，与 stompbox 恒白卡不同源）。
+    val tuft = LocalTuftTallyTheme.current
+    val tuftDarkCanvas = tuft && MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val tuftShadow = if (tuft) {
+        if (tuftDarkCanvas) TuftTallyNightColors.Edge else TuftTallyColors.Ink
+    } else {
+        Color.Transparent
+    }
+    val tuftFill = if (tuftDarkCanvas) TuftTallyNightColors.Surface else TuftTallyColors.Surface
     Surface(
         modifier = when {
             stompbox -> modifier.stompboxHardShadow(
                 shape = shape,
                 offset = StompboxDimens.ShadowOffset,
                 color = stompboxShadow,
+            )
+            tuft -> modifier.tuftDropEdge(
+                shape = shape,
+                offset = TuftTallyDimens.DropEdge,
+                color = tuftShadow,
             )
             hudActive -> modifier.hudPanelChrome(
                 shape = hudShape,
@@ -107,10 +128,18 @@ fun AbyssCard(
         color = when {
             mono -> MonoColors.Surface
             stompbox -> StompboxColors.Surface
+            tuft -> tuftFill
             hudActive -> HudTokens.Surface
             else -> containerRole
         },
-        border = if (stompbox) BorderStroke(StompboxDimens.Border, StompboxColors.Ink) else null,
+        border = when {
+            tuft -> BorderStroke(
+                TuftTallyDimens.Outline,
+                if (tuftDarkCanvas) TuftTallyNightColors.Edge else TuftTallyColors.Ink,
+            )
+            stompbox -> BorderStroke(StompboxDimens.Border, StompboxColors.Ink)
+            else -> null
+        },
         contentColor = when {
             mono -> MonoColors.On
             // §15 去白：HUD 正文色 = onSurface（未启用强调色随机档，

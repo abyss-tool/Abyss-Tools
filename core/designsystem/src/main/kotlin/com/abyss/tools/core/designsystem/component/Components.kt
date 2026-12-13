@@ -64,6 +64,12 @@ import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxNightColors
 import com.abyss.tools.core.designsystem.theme.stompbox.stompboxHardShadow
 import com.abyss.tools.core.designsystem.theme.stompbox.stompboxPressIntoShadow
+import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDimens
+import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyNightColors
+import com.abyss.tools.core.designsystem.theme.tufttally.tuftDropEdge
+import com.abyss.tools.core.designsystem.theme.tufttally.tuftPressIntoEdge
 
 /**
  * 通用组件库：章节头 / 状态圆点 / 三态占位（Loading/Error/Empty）/
@@ -88,6 +94,10 @@ private val hudBranchActive: Boolean
 private val stompboxBranchActive: Boolean
     @Composable get() = LocalStompboxTheme.current
 
+/** ARC-016 §4.3：毛线计数档分支是否接管（四档互斥，早退分支各自独立判定）。 */
+private val tuftBranchActive: Boolean
+    @Composable get() = LocalTuftTallyTheme.current
+
 @Composable
 fun SectionHeader(
     title: String,
@@ -110,6 +120,34 @@ fun SectionHeader(
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            trailing?.invoke()
+        }
+        return
+    }
+    // ARC-016 §4.3：毛线计数档章节头 —— 火焰橙 8dp 圆点（风格卡 §2「the
+    // in-progress section marker = Flame」）+ Rounded 粗字标签（titleMedium
+    // 在本档字阶下已为 ExtraBold 17sp —— 风格卡 §3「section heads」的
+    // row-title 位）；四档互斥，hud 分支不接管。
+    if (tuftBranchActive) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(vertical = AbyssSpacing.S),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(TuftTallyColors.Flame),
+            )
+            Spacer(Modifier.size(AbyssSpacing.S))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
@@ -498,6 +536,13 @@ fun ListRowCard(
     // 按压语义 = 位移 5dp 压进硬投影（替代果冻缩放，§6 直切位移）。
     val hud = hudBranchActive
     val stompbox = stompboxBranchActive
+    // ARC-016 §4.3：毛线计数档行卡 —— 贴纸实底 + 1.5dp 深红描边 + 3dp
+    // 实心投影边（行卡小件用 RowDropEdge）+ 腮红图标圆角芯片；按压语义
+    // = 位移 4dp 压进投影边（替代果冻缩放，风格卡 §6 直切位移）。
+    val tuft = tuftBranchActive
+    val tuftDarkCanvas = tuft && MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val tuftEdge = if (tuftDarkCanvas) TuftTallyNightColors.Edge else TuftTallyColors.Ink
+    val tuftFill = if (tuftDarkCanvas) TuftTallyNightColors.Surface else TuftTallyColors.Surface
     val interaction = remember { MutableInteractionSource() }
     val rowShape = if (hud) HudShapes.cutMediumShape() else MaterialTheme.shapes.large
     val stompboxShadow = if (stompbox) {
@@ -512,10 +557,10 @@ fun ListRowCard(
     val rowBase = modifier
         .fillMaxWidth()
         .then(
-            if (stompbox) {
-                Modifier.stompboxPressIntoShadow(interaction)
-            } else {
-                Modifier.pressScale(interaction)
+            when {
+                stompbox -> Modifier.stompboxPressIntoShadow(interaction)
+                tuft -> Modifier.tuftPressIntoEdge(interaction, TuftTallyDimens.RowDropEdge)
+                else -> Modifier.pressScale(interaction)
             },
         )
         .then(
@@ -524,6 +569,11 @@ fun ListRowCard(
                     shape = rowShape,
                     offset = StompboxDimens.ShadowOffset,
                     color = stompboxShadow,
+                )
+                tuft -> Modifier.tuftDropEdge(
+                    shape = rowShape,
+                    offset = TuftTallyDimens.RowDropEdge,
+                    color = tuftEdge,
                 )
                 hud -> Modifier.hudPanelChrome(
                     shape = rowShape,
@@ -537,15 +587,16 @@ fun ListRowCard(
         .background(
             when {
                 stompbox -> StompboxColors.Surface
+                tuft -> tuftFill
                 hud -> HudTokens.Surface
                 else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
             },
         )
         .then(
-            if (stompbox) {
-                Modifier.border(StompboxDimens.Border, StompboxColors.Ink, rowShape)
-            } else {
-                Modifier
+            when {
+                stompbox -> Modifier.border(StompboxDimens.Border, StompboxColors.Ink, rowShape)
+                tuft -> Modifier.border(TuftTallyDimens.Outline, tuftEdge, rowShape)
+                else -> Modifier
             },
         )
     Row(
@@ -569,11 +620,13 @@ fun ListRowCard(
         Surface(
             color = when {
                 stompbox -> StompboxColors.Cobalt
+                tuft -> if (tuftDarkCanvas) TuftTallyNightColors.Blush else TuftTallyColors.Blush
                 hud -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 else -> MaterialTheme.colorScheme.primaryContainer
             },
             shape = when {
                 stompbox -> MaterialTheme.shapes.extraSmall
+                tuft -> MaterialTheme.shapes.extraSmall
                 hud -> HudShapes.cutSmallShape()
                 else -> MaterialTheme.shapes.medium
             },
@@ -583,6 +636,7 @@ fun ListRowCard(
                 contentDescription = null,
                 tint = when {
                     stompbox -> Color.White
+                    tuft -> tuftEdge
                     hud -> HudTokens.Cyan
                     else -> MaterialTheme.colorScheme.onPrimaryContainer
                 },
@@ -599,6 +653,8 @@ fun ListRowCard(
             // Unspecified（回落 contentColor 语义不变）。
             color = when {
                 stompbox -> StompboxColors.Ink
+                // tuft：contentColor 已是 ink（贴纸卡上文字即深红）。
+                tuft -> Color.Unspecified
                 hud -> MaterialTheme.colorScheme.onSurface
                 else -> Color.Unspecified
             },
