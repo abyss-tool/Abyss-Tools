@@ -11,19 +11,23 @@ import kotlin.math.roundToInt
  * 这边钉触碰弧光的几何契约）。
  *
  * 诚实边界：弧光**渲染观感**需真机（QA-003 通道）；本测试钉死的是
- * 「指示器与图标的接近度 → 弧光强度 / 中心偏移」的数学：
- *  1. 强度 = 停靠满亮、触碰半径内线性、半径外全灭（只近了才亮）；
- *  2. 中心偏移：停靠居中（柔和底光），靠近哪侧弧光就在哪侧亮起；
- *  3. 偏移上限 0.35 —— 光晕永远不越出液滴宽度；
- *  4. 零位移默认值锚点（存量用户零回归）。
+ * 「指示器与图标的接近度 → 弧光强度 / 中心偏移」与「按压 → 门控」的
+ * 数学：
+ *  1. 接近度 = 停靠满亮、触碰半径内线性、半径外全灭（只近了才亮）；
+ *  2. 按压门控（液态玻璃显示异常修复）= 静止 [TOUCH_RIM_REST_GLOW]
+ *     柔和底光、按压满亮、press 越界实夹 —— 停靠静止的「常驻过曝光环」
+ *     由它根治（FR-TOUCH-001「停靠态中心柔和底光」的量化落点）；
+ *  3. 中心偏移：停靠居中（柔和底光），靠近哪侧弧光就在哪侧亮起；
+ *  4. 偏移上限 0.35 —— 光晕永远不越出液滴宽度；
+ *  5. 零位移默认值锚点（存量用户零回归）。
  */
 class AbyssTouchRimTest {
 
-    // ── 1. 强度：停靠满亮 / 半径内线性 / 半径外全灭 ──────────────────
+    // ── 1. 接近度：停靠满亮 / 半径内线性 / 半径外全灭 ──────────────────
 
     @Test
     fun `intensity peaks when docked and dies beyond touch radius`() {
-        // 停靠态：最近距离 0 → 满亮（中心柔和底光）
+        // 停靠态：最近距离 0 → 接近度满（最终亮度再乘按压门控）
         assertEquals(1f, touchRimIntensity(2f, 2), 1e-4f)
         // 触碰半径 0.65 外全灭（只在触碰范围内亮）
         assertEquals(0f, touchRimIntensity(2.7f, 2), 1e-4f)
@@ -46,7 +50,49 @@ class AbyssTouchRimTest {
         assertEquals(1f, touchRimIntensity(9f, 9), 1e-4f)
     }
 
-    // ── 2. 中心偏移：停靠居中，靠近哪侧弧光在哪侧亮起 ─────────────────
+    // ── 2. 按压门控：静止柔和底光 / 按压满亮 / 越界实夹 ───────────────
+
+    @Test
+    fun `press gate rests at soft glow when idle`() {
+        // 停靠静止（press = 0，指尖已离开）：只剩 REST_GLOW 柔和底光
+        // —— 旧实现此处恒 1.0 满亮，即「常驻过曝光环」的根因
+        assertEquals(TOUCH_RIM_REST_GLOW, touchRimPressGate(0f), 1e-4f)
+        assertEquals(0.25f, TOUCH_RIM_REST_GLOW, 1e-4f)
+    }
+
+    @Test
+    fun `press gate reaches full brightness while pressed`() {
+        // 按压 / 拖动中（press = 1，90ms tween 膨胀满档）：满亮
+        assertEquals(1f, touchRimPressGate(1f), 1e-4f)
+    }
+
+    @Test
+    fun `press gate is monotonic and clamps out-of-range press`() {
+        // 中途单调线性（回弹 180ms tween 的中间态平滑过渡）
+        for (i in 0..10) {
+            val p = i / 10f
+            val gate = touchRimPressGate(p)
+            assertTrue("门控必须落在 [REST_GLOW,1]：press=$p", gate in TOUCH_RIM_REST_GLOW..1f)
+            if (i > 0) {
+                assertTrue("门控必须随 press 单调不减", gate >= touchRimPressGate((i - 1) / 10f) - 1e-6f)
+            }
+        }
+        // 越界实夹：负值与 >1 不发散（press 是 Animatable，防御性契约）
+        assertEquals(TOUCH_RIM_REST_GLOW, touchRimPressGate(-0.5f), 1e-4f)
+        assertEquals(1f, touchRimPressGate(1.7f), 1e-4f)
+    }
+
+    @Test
+    fun `docked idle glow is proximity times rest gate`() {
+        // 停靠静止的最终强度 = 接近度(1) × 门控(REST_GLOW) —— 柔和底光
+        val dockedIdle = touchRimIntensity(2f, 2) * touchRimPressGate(0f)
+        assertEquals(TOUCH_RIM_REST_GLOW, dockedIdle, 1e-4f)
+        // 按压停靠 = 接近度(1) × 门控(1) —— 满亮（触碰反馈）
+        val dockedPressed = touchRimIntensity(2f, 2) * touchRimPressGate(1f)
+        assertEquals(1f, dockedPressed, 1e-4f)
+    }
+
+    // ── 3. 中心偏移：停靠居中，靠近哪侧弧光在哪侧亮起 ─────────────────
 
     @Test
     fun `center bias is zero when docked`() {

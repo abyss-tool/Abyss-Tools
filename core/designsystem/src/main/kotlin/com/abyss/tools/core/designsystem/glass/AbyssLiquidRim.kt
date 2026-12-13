@@ -72,15 +72,29 @@ fun Modifier.abyssLiquidRim(
     val alpha = glow.coerceIn(0f, 1f)
     if (alpha <= 0f) return Modifier
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        rimShader(motion, mode, alpha)
+        rimShader(motion, mode, rimColor, alpha)
     } else {
         rimGradient(motion, mode, rimColor, alpha)
     }
 }
 
-/** AGSL 档：RuntimeShader 一次构建，每帧仅 uniform 更新（含 uEdgeMode）。 */
+/**
+ * AGSL 档：RuntimeShader 一次构建，每帧仅 uniform 更新（含 uEdgeMode 与
+ * uTint）。色温修复（液态玻璃显示异常修复）：旧实现本档硬编码冷白蓝
+ * `(0.92, 0.96, 1.0)` 输出、无视 [rimColor] —— 设置页「边缘光色温」切
+ * 暖金/极光时整栏描边 / AGSL 高光 / 4e 描边都换色，唯独液滴流光仍是
+ * 冷蓝，同一块玻璃两个色温。现把 rimColor（resolveEdgeColor 产物，跟随
+ * 色温档与明暗双档）作为 uTint 传入着色器乘进输出 —— 与 N-UI-007 的
+ * 「光向单一事实源」同构，色温也收敛为单一事实源（对齐 iOS 原生液态
+ * 玻璃的单一光源材质观感）。
+ */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun Modifier.rimShader(motion: AbyssLiquidMotion, mode: AbyssRimMode, glow: Float): Modifier =
+private fun Modifier.rimShader(
+    motion: AbyssLiquidMotion,
+    mode: AbyssRimMode,
+    rimColor: Color,
+    glow: Float,
+): Modifier =
     drawWithCache {
         val shader = RuntimeShader(RIM_AGSL)
         onDrawBehind {
@@ -88,6 +102,11 @@ private fun Modifier.rimShader(motion: AbyssLiquidMotion, mode: AbyssRimMode, gl
             shader.setFloatUniform("uStretch", motion.stretch.value)
             shader.setFloatUniform("uVelocity", motion.velocity.value)
             shader.setFloatUniform("uEdgeMode", if (mode == AbyssRimMode.CLEAR) 1f else 0f)
+            // 色温直传（直行 rgba，非预乘；着色器内乘回预乘形式输出）
+            shader.setFloatUniform(
+                "uTint",
+                rimColor.red, rimColor.green, rimColor.blue, rimColor.alpha,
+            )
             // glow 走 draw 参数而非 uniform：shader 只建一次，alpha 每次绘制取值
             drawRect(brush = ShaderBrush(shader), alpha = glow)
         }
@@ -175,8 +194,8 @@ private fun Modifier.rimGradient(
 /**
  * 边缘流光 shader。uSize = 液滴像素尺寸；uStretch ∈ [0,1] 横向拉伸；
  * uVelocity ∈ [-1,1] 归一化速度；uEdgeMode：0 = FLOW（速度甩光带），
- * 1 = CLEAR（光带冻结中心 + rim 增益 + 四角点光 + 相对侧暗边）。
- * 冷白高光、预乘 alpha 输出。
+ * 1 = CLEAR（光带冻结中心 + rim 增益 + 四角点光 + 相对侧暗边）；
+ * uTint = 边缘光色温（rimColor 直行 rgba，非预乘）。预乘 alpha 输出。
  */
 // keep-text: 非 UI 文案（AGSL 着色器源码，非用户可见文本）
 private const val RIM_AGSL = """
@@ -184,6 +203,7 @@ uniform float2 uSize;
 uniform float uStretch;
 uniform float uVelocity;
 uniform float uEdgeMode;
+uniform float4 uTint;
 
 float sdCapsule(float2 p, float2 halfSize, float r) {
     float2 q = abs(p) - halfSize + r;
@@ -256,6 +276,9 @@ half4 main(float2 fragCoord) {
     }
 
     float a = clamp(sheen, 0.0, 1.0);
-    return half4(a * 0.92, a * 0.96, a, a);
+    // 色温染色（uTint.rgb 直行分量，≤1）：亮度包络不变，只换色相 ——
+    // 冷白 = 近似旧硬编码 (0.92, 0.96, 1.0) 的中性白，暖金 / 极光按
+    // 设置页色温档换装；预乘 alpha 输出（rgb ≤ a）。
+    return half4(a * uTint.rgb, a);
 }
 """

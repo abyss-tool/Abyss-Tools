@@ -142,4 +142,52 @@ class GlassOpticsTest {
         assertEquals(palette.rimColor.alpha, resolveEdgeColor(palette, AbyssEdgeTint.WARM).alpha, 0.001f)
         assertEquals(palette.rimColor.alpha, resolveEdgeColor(palette, AbyssEdgeTint.AURORA).alpha, 0.001f)
     }
+
+    // ── 6. lens 折射采样外扩预算（边缘拖影根治的参数契约） ────────────
+    //
+    // 背景：vendored lens() 只保留「blur 垫的 padding − refractionHeight」，
+    // 边缘带折射最远要外采 refractionAmount —— CLEAR 液滴（无 blur，padding=0）
+    // 与 FROSTED 液滴（blur 4dp 只垫 2.5dp < refractionAmount 7dp）都会越界
+    // 采样录制层外的 Clamp 像素（液滴边缘整圈拖影脏环）。
+    // resolveLensPadding 把预算补齐到 h + amt（lens 内部减回 h 后净剩 amt）。
+
+    @Test
+    fun `lens padding budget covers full refraction amount with zero blur padding`() {
+        // CLEAR 液滴：无模糊垫（padding=0），h=2dp amt=10dp → 预算 12dp
+        val clear = resolveLensPadding(0f, 2f, 10f)
+        assertEquals(12f, clear, 1e-4f)
+        // 净采样余量（lens 内部减回 refractionHeight）恰好覆盖 refractionAmount
+        assertEquals(10f, clear - 2f, 1e-4f)
+    }
+
+    @Test
+    fun `lens padding budget tops up insufficient blur padding`() {
+        // FROSTED 液滴：blur(4dp) 垫出 4dp < h(1.5)+amt(7)=8.5dp → 补齐到 8.5
+        assertEquals(8.5f, resolveLensPadding(4f, 1.5f, 7f), 1e-4f)
+        // 整栏：blur(14dp) < h(2.5)+amt(12)=14.5dp → 补齐到 14.5（0.5dp 提升）
+        assertEquals(14.5f, resolveLensPadding(14f, 2.5f, 12f), 1e-4f)
+    }
+
+    @Test
+    fun `lens padding budget never shrinks existing padding`() {
+        // 已有外扩更大时保持不动（整栏既有行为零回归）：29dp > 8.5dp → 29dp
+        assertEquals(29f, resolveLensPadding(29f, 1.5f, 7f), 1e-4f)
+    }
+
+    @Test
+    fun `lens padding budget always yields net room at least refraction amount`() {
+        // 不变式：预算 − refractionHeight ≥ refractionAmount（边缘带零 Clamp 契约）
+        for (h in 1..6) {
+            for (amt in 4..14) {
+                for (pad in 0..16) {
+                    val budget = resolveLensPadding(pad.toFloat(), h.toFloat(), amt.toFloat())
+                    assertTrue(
+                        "预算减 h 后必须 ≥ refractionAmount：pad=$pad h=$h amt=$amt budget=$budget",
+                        budget - h >= amt - 1e-4f,
+                    )
+                    assertTrue("预算只增不减", budget >= pad - 1e-4f)
+                }
+            }
+        }
+    }
 }
