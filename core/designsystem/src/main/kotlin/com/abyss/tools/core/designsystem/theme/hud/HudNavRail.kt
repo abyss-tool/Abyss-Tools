@@ -27,6 +27,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -111,6 +113,15 @@ fun HudGlassNavRail(
                 )
             }
             Spacer(Modifier.weight(1f))
+            // §17 底部点阵数据流带（参考图「点阵分隔带」语汇；纯装饰，
+            // 随强调色线族换装；不进无障碍树）
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(HudChrome.DotSize)
+                    .hudDotStrip(line.copy(alpha = HudChrome.DotAlpha)),
+            )
+            Spacer(Modifier.height(HudRailChrome.NodeGap))
             // 底部节点标识（战术装饰：不进无障碍树、零 strings.xml）
             Text(
                 text = HudDecor.NODE,
@@ -127,7 +138,8 @@ fun HudGlassNavRail(
  *
  * 触控目标 56dp 高 × 轨宽（≥64dp，M3 最低触控线之上）；选中态 =
  * 强调色实色块底座 + 切角描边 + 四角角标（[hudPanelChrome]，FEAT-046
- * M4「实色块底座」语汇延续），编号 / 图标 / 标签 cyan（与既有 HUD 底栏
+ * M4「实色块底座」语汇延续）+ §17 左舷方向标（指向内容舱的实心
+ * 三角，纯装饰绘制层零语义），编号 / 图标 / 标签 cyan（与既有 HUD 底栏
  * 槽位同源口径）。
  */
 @Composable
@@ -148,6 +160,14 @@ private fun HudRailSlot(
             .fillMaxWidth()
             .height(HudRailChrome.SlotHeight)
             .let { m -> if (selected) m.clip(shape).background(line.copy(alpha = HudRailChrome.SelectedFillAlpha)) else m }
+            // §17 选中态左舷方向标：指向内容舱的实心三角（确定性顶点；
+            // 绘制层零语义 —— 槽位朗读语义由图标 contentDescription 承载）
+            .drawBehind {
+                if (selected) {
+                    val cy = size.height / 2f
+                    drawHudDirectionMarker(line, Offset(0f, cy), HudRailChrome.MarkerArm.toPx())
+                }
+            }
             .hudPanelChrome(shape = shape, thick = thick, line = line)
             .clickable(
                 onClickLabel = "切换到${item.label}",
@@ -215,6 +235,22 @@ private fun HudRailNumber(number: String, color: Color) {
 fun hudSlotNumber(index: Int): String =
     if (index < 0) "00" else String.format(Locale.ROOT, "%02d", index + 1)
 
+/**
+ * §17 选中槽方向标：自左缘中点向右展开的实心三角（指向内容舱）。
+ *
+ * 确定性顶点（无运行期随机）：`(0, cy) → (arm, cy-arm) → (arm, cy+arm)`
+ * —— 与 HudShapes.hexagonVertices 同构的纯几何绘制。
+ */
+private fun DrawScope.drawHudDirectionMarker(color: Color, apex: Offset, arm: Float) {
+    val path = Path().apply {
+        moveTo(apex.x, apex.y)
+        lineTo(apex.x + arm, apex.y - arm)
+        lineTo(apex.x + arm, apex.y + arm)
+        close()
+    }
+    drawPath(path, color = color.copy(alpha = HudRailChrome.MarkerAlpha))
+}
+
 /** 舰轨 chrome 常量（单一事实源，避免散落字面量；与 HudBarChrome 同构）。 */
 internal object HudRailChrome {
     /** compact 轨宽（编号 + 图标纵排；M3 rail 触控线之上）。 */
@@ -235,7 +271,8 @@ internal object HudRailChrome {
     /** expanded 槽内横排元素间距。 */
     val SlotExpandedPadding = 8.dp
 
-    /** 顶部让位高度（HudOverlay 顶部簇：微码两行 + 4dp + 3dp 粗横带）。 */
+    /** 顶部让位高度（HudOverlay 顶部簇：微码两行 + 4dp + 3dp 粗横带
+     *  + 2dp + 3dp 点阵带，含余量）。 */
     val TopClearance = 48.dp
 
     /** 雷达盘与槽位簇间距。 */
@@ -246,4 +283,13 @@ internal object HudRailChrome {
 
     /** 选中槽实色块底座 alpha（FEAT-046 M4 实色块语汇延续）。 */
     const val SelectedFillAlpha = 0.12f
+
+    /** §17 选中槽方向标臂长（实心三角半高，指向内容舱）。 */
+    val MarkerArm = 5.dp
+
+    /** §17 选中槽方向标 alpha（强调色线族口径）。 */
+    const val MarkerAlpha = 0.9f
+
+    /** §17 底部点阵带与节点标识间距。 */
+    val NodeGap = 8.dp
 }
