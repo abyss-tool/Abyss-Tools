@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -53,6 +54,15 @@ import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.MonoColors
 import com.abyss.tools.core.designsystem.theme.hud.HudGlassBottomBar
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
+import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxNightColors
+import com.abyss.tools.core.designsystem.theme.stompbox.stompboxHardShadow
+import com.abyss.tools.core.designsystem.theme.stompbox.stompboxPressIntoShadow
+import com.abyss.tools.core.designsystem.theme.AbyssTheme
+import com.abyss.tools.core.designsystem.component.AbyssIcons
+import androidx.compose.ui.tooling.preview.Preview
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -209,6 +219,18 @@ fun AbyssGlassBottomBar(
     // 指示器双样式在 Mono 档收敛为单样式（§附录 B Q4）。
     if (LocalMonoTheme.current) {
         MonoBottomBar(
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            modifier = modifier,
+        )
+        return
+    }
+    // ARC-015 §4.4：演出海报档底栏早退 —— 与 Mono 同构委托（组件签名与
+    // 注入通道零改动）；玻璃胶囊 / 液滴 / 拖动手势全部让位，海报墙无玻璃
+    // 语汇；四 tab 结构与路由行为不变。
+    if (LocalStompboxTheme.current) {
+        StompboxBottomBar(
             items = items,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
@@ -612,6 +634,115 @@ private fun MonoBottomBar(
                 }
             }
         }
+    }
+}
+
+/**
+ * ARC-015 §4.4：演出海报档底栏 —— 50dp 高度条排（10pt 间隔，风格卡
+ * §4「Bottom bar」）：选中项 = 墨色 slab（图标 + 荧光黄标签），未选中 =
+ * 白底 3dp 墨描边方格；每格自带 5dp 硬投影，按压态 = 元素位移 5dp
+ * 「压进自己的硬投影」（§6 直切位移，无透明度变化、无涟漪 —— 涟漪让位
+ * 给位移语义，与 Mono 底栏同款纪律）。
+ *
+ * 与 [MonoBottomBar] 同构的早退委托：badge 在海报档收敛为格右上 4dp
+ * 墨点（零色相纪律不适用本档 —— 墨点即海报语汇）；文字色 / 图标色 /
+ * 底色全部取 [StompboxColors] 平涂令牌，不随玻璃色板漂移。
+ */
+@Composable
+private fun StompboxBottomBar(
+    items: List<AbyssNavItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // 深色档投影翻奶油色（剪影在墨墙上可见，ARC-015 §2 Android 化）。
+    val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val shadowColor = if (darkCanvas) StompboxNightColors.HardShadow else StompboxColors.Ink
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = StompboxDimens.Margin, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(StompboxDimens.BarItemGap),
+    ) {
+        items.forEachIndexed { index, item ->
+            val selected = index == selectedIndex
+            val interaction = remember { MutableInteractionSource() }
+            val slot = RoundedCornerShape(StompboxDimens.BoxRadius)
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(StompboxDimens.BarHeight)
+                    .stompboxPressIntoShadow(interaction)
+                    .stompboxHardShadow(
+                        shape = slot,
+                        offset = StompboxDimens.ShadowOffset,
+                        color = shadowColor,
+                    )
+                    .clip(slot)
+                    .background(if (selected) StompboxColors.Ink else StompboxColors.Surface)
+                    .border(StompboxDimens.Border, StompboxColors.Ink, slot)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClickLabel = "切换到${item.label}",
+                        role = Role.Button,
+                    ) { onSelect(index) },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (item.badge != null) {
+                    BadgedBox(
+                        badge = {
+                            Box(
+                                Modifier
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(StompboxColors.Ink),
+                            )
+                        },
+                    ) {
+                        BarGlyph(item, selected)
+                    }
+                } else {
+                    BarGlyph(item, selected)
+                }
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    text = item.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) StompboxColors.Yellow else StompboxColors.Ink,
+                )
+            }
+        }
+    }
+}
+
+/** 海报档底栏字形：选中 = 荧光黄（墨 slab 上），未选中 = 墨（白底上）。 */
+@Composable
+private fun BarGlyph(item: AbyssNavItem, selected: Boolean) {
+    Icon(
+        imageVector = item.icon,
+        contentDescription = item.label,
+        tint = if (selected) StompboxColors.Yellow else StompboxColors.Ink,
+        modifier = Modifier.size(20.dp),
+    )
+}
+
+@Preview(name = "ARC-015 · Stompbox 底栏", showBackground = true, backgroundColor = 0xFFF4F0E4L)
+@Composable
+private fun StompboxBottomBarPreview() {
+    AbyssTheme(stompbox = true, darkTheme = false) {
+        var selected by remember { mutableIntStateOf(0) }
+        StompboxBottomBar(
+            items = listOf(
+                AbyssNavItem(AbyssIcons.icon("dashboard"), "仪表盘"),
+                AbyssNavItem(AbyssIcons.icon("explore"), "功能"),
+                AbyssNavItem(AbyssIcons.icon("extension"), "插件"),
+                AbyssNavItem(AbyssIcons.icon("settings"), "设置"),
+            ),
+            selectedIndex = selected,
+            onSelect = { selected = it },
+        )
     }
 }
 

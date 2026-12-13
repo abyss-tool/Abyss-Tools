@@ -1,6 +1,7 @@
 package com.abyss.tools.core.designsystem.glass
 
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -44,6 +46,11 @@ import com.abyss.tools.core.designsystem.theme.hud.HudTokens
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
 import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
+import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxNightColors
+import com.abyss.tools.core.designsystem.theme.stompbox.stompboxHardShadow
 /**
  * ═══════════════════════════════════════════════════════════════════
  *  液态玻璃系统（Kyant0/AndroidLiquidGlass vendored 底座）
@@ -224,12 +231,39 @@ fun AbyssGlassSurface(
     // 批次后赛博档（HUD 主线）不再结构性关玻璃 —— HUD 是旁路观感变体
     //（HudGlassSpec，AC-11），有活源时仍走真实玻璃管线。
     val mono = LocalMonoTheme.current
+    // ARC-015 §4.1：演出海报档 —— 结构性关闭真实采样（即便未来调用方传入
+    // 活源 backdrop 也在此归口层被拦下）：实底白卡 + 墨描边 + 硬投影，
+    // 绝不出现「档内残留玻璃」（与 Mono §4.5 同构裁决）。
+    val stompbox = LocalStompboxTheme.current
     // N-BG-002 §3.4：背景自适应乘性系数（仅缩放 tint alpha，用户 FEAT-042
     // 精调值 tintOpacity 仍优先生效 —— 二者相乘，自适应只 0.6–1.2 内微调）。
     val bgAdjust = LocalBackgroundGlassAdjustment.current
     val canRender = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono
+    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !stompbox
     val hasLiveSource = backdrop != null && canSampleLive
+
+    // ── ARC-015 §4.1 海报面板档：白实底 + 3dp 墨描边 + 5dp 硬投影
+    //（深色档投影翻奶油色 —— StompboxNightColors.HardShadow，剪影在墨墙
+    // 上保持可见；描边永远画在卡面自身轮廓上，不受画布色影响）。
+    if (stompbox) {
+        val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val shadowColor = if (darkCanvas) StompboxNightColors.HardShadow else StompboxColors.Ink
+        Surface(
+            modifier = modifier.stompboxHardShadow(
+                shape = shape,
+                offset = StompboxDimens.ShadowOffset,
+                color = shadowColor,
+            ),
+            shape = shape,
+            color = m3Container ?: MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(StompboxDimens.Border, StompboxColors.Ink),
+        ) {
+            CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
+                content()
+            }
+        }
+        return
+    }
 
     // ── M3 卡面档
     if (!hasLiveSource) {

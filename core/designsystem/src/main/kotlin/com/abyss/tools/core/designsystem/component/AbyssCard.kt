@@ -1,5 +1,6 @@
 package com.abyss.tools.core.designsystem.component
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
@@ -9,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
@@ -18,6 +20,11 @@ import com.abyss.tools.core.designsystem.theme.hud.HudTokens
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
 import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
+import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxNightColors
+import com.abyss.tools.core.designsystem.theme.stompbox.stompboxHardShadow
 
 /**
  * 统一卡片容器（N-UI-002 FR-002 / §4.5 组件映射 —— 新增统一件）。
@@ -46,6 +53,10 @@ import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
  * 终端输出 / 指令面板）可显式传 `shape = MaterialTheme.shapes.medium`
  * 收紧圆角（≤28dp 裁决不变）。
  *
+ * ARC-015 §4.3：Stompbox 档（[LocalStompboxTheme]）—— 白实底 + 3dp 墨
+ * 描边 + 5dp 硬投影（`shapes.large` 在海报档阶梯下已为方角 0dp，调用方
+ * 传踏板形容器时自动获得 10dp 圆角）；深色档投影翻奶油色。
+ *
  * 兼容（N-UI-002 D-05 / FR-006）：全新增 API，`SectionHeader` /
  * `InfoRow` / `ListRowCard` 等既有 Composable 签名与 landmarks 字面量
  * 零改动；旧页按 PR-2 ~ PR-5 批次迁移，新页一律优先用本组件。
@@ -66,22 +77,40 @@ fun AbyssCard(
     val hudActive = hud != null && !mono
     val hudShape = HudShapes.cutMediumShape()
     val hudThick = hud?.resolvedMotionProfile()?.strokeThick == true
+    // ARC-015 §4.3：海报档卡面 —— 白实底 + 墨描边 + 硬投影（深色档投影
+    // 翻奶油色，剪影在墨墙上可见）。
+    val stompbox = LocalStompboxTheme.current
+    val stompboxShadow = if (stompbox) {
+        if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+            StompboxNightColors.HardShadow
+        } else {
+            StompboxColors.Ink
+        }
+    } else {
+        Color.Transparent
+    }
     Surface(
-        modifier = if (hudActive) {
-            modifier.hudPanelChrome(
+        modifier = when {
+            stompbox -> modifier.stompboxHardShadow(
+                shape = shape,
+                offset = StompboxDimens.ShadowOffset,
+                color = stompboxShadow,
+            )
+            hudActive -> modifier.hudPanelChrome(
                 shape = hudShape,
                 thick = hudThick,
                 line = MaterialTheme.colorScheme.primary,
             )
-        } else {
-            modifier
+            else -> modifier
         },
         shape = if (hudActive) hudShape else shape,
         color = when {
             mono -> MonoColors.Surface
+            stompbox -> StompboxColors.Surface
             hudActive -> HudTokens.Surface
             else -> containerRole
         },
+        border = if (stompbox) BorderStroke(StompboxDimens.Border, StompboxColors.Ink) else null,
         contentColor = when {
             mono -> MonoColors.On
             // §15 去白：HUD 正文色 = onSurface（未启用强调色随机档，

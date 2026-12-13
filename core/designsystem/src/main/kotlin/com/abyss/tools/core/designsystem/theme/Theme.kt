@@ -26,6 +26,11 @@ import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.LocalAbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.derivedGlassPalette
+import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDarkColors
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxLightColors
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxShapes
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxTypography
 
 /**
  * 深渊色板 —— 近黑蓝底 + 冷冽青蓝主色（「深渊之光」隐喻）。
@@ -256,6 +261,15 @@ val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
  *   [CyberpunkAccent.parse] fail-closed 回落义眼红档。随机换装由
  *   [CyberpunkAccentRandomizer]（随机界面随机触发）写入既有持久化键，
  *   与设置页展示态同源。
+ * @param stompbox ARC-015 D-4：演出海报（Stompbox Gig）主题档 —— 与
+ *   mono / cyberpunk 经 [com.abyss.tools.core.common.ThemeFlags] 写入侧
+ *   互斥（后开者胜）。开启时：动态取色短路（海报色优先于壁纸种子色）、
+ *   色板整档换 [StompboxLightColors]/[StompboxDarkColors]（奶油画布 /
+ *   墨描边 / 五张海报色）、排版换 [StompboxTypography]（黑重字阶）、
+ *   形状换 [StompboxShapes]（方角阶梯）、玻璃注入 Stompbox 平涂色板
+ *   （零 blur / 零 lens，§4.1 结构性失效）；组件层（玻璃面 / 底栏 /
+ *   卡 / 章节头 / 行卡）经 [LocalStompboxTheme] 换海报观感。关闭即回
+ *   到现有主题 —— 回滚路径即开关本身（档位零改动，关闭态零漂移）。
  *
  * 合并批次：「赛博朋克2077」与「深渊 HUD」两主题卡合并为
  *   唯一「赛博朋克2077」卡（深渊 HUD 渲染主线）—— 存量
@@ -276,6 +290,7 @@ fun AbyssTheme(
     mono: Boolean = false,
     cyberpunk: Boolean = false,
     cyberpunkAccent: CyberpunkAccent = CyberpunkAccent.EYE_RED,
+    stompbox: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val isDark = darkTheme ?: isSystemInDarkTheme()
@@ -284,13 +299,20 @@ fun AbyssTheme(
     // 逐字一致。mono 分支顺序在 cyberpunk 之前：互斥裁决已在写入侧保证至多
     // 一档开启，此顺序仅为持久化层被外部写入坏值时的确定性兜底。
     val effectiveDynamic = dynamicColor && !mono && !cyberpunk
+    // ARC-015 D-2：stompbox 档同口径短路动态取色 —— hud_global_coverage_lint
+    // C3 门禁钉死上行裁决表达式（逐字保留），档位短路在派生 val 接力：
+    // 裁决语义不变仅加档（三个主题档全部优先于壁纸种子色）。
+    val effectiveDynamicResolved = effectiveDynamic && !stompbox
     // 合并批次：cyberpunk 档不再在本层换色板 —— 渲染主线在装配点内侧的
     // HudTheme wrapper（HUD 作用域内派生 hudColorScheme(accent) 线族色板，
     // 详见 hud/HudTheme.kt）；本层仅保留「主题语义优先于壁纸种子色」的
     // 动态取色短路（effectiveDynamic 裁决，第 22 步门禁 C3 锚点同源）。
     val targetScheme = when {
         mono -> AbyssMonoColors
-        effectiveDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        // ARC-015 D-3：stompbox 整档替换色板（Mono 同构路径，无旁路 wrapper；
+        // 分支顺序 mono → stompbox → dynamic → 默认，坏值兑底确定性）。
+        stompbox -> if (isDark) StompboxDarkColors else StompboxLightColors
+        effectiveDynamicResolved && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -303,7 +325,10 @@ fun AbyssTheme(
     // 动态取色档用派生色板；其余固定明暗档色板。
     val glassPalette = when {
         mono -> AbyssGlassPalette.Mono
-        effectiveDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
+        // ARC-015：海报档平涂色板（玻璃结构性失效，AbyssGlassSurface 早退
+        // 分支消费；此处为保底注入 —— 与 Mono 色板同构语义）。
+        stompbox -> AbyssGlassPalette.Stompbox
+        effectiveDynamicResolved && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
         else -> if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
     }
     // 动效方案（U1）：物理弹簧体系取代 duration/easing；reduced motion 总闸
@@ -314,6 +339,9 @@ fun AbyssTheme(
     }
     CompositionLocalProvider(
         LocalMonoTheme provides mono,
+        // ARC-015 D-4：演出海报档注入通道（与 LocalMonoTheme 同构 —— 组件
+        // 层据此换海报观感，业务页零感知；动态 compositionOf 即时重组）。
+        LocalStompboxTheme provides stompbox,
         // 合并批次：强调色总线（随机翻转 / 展示态更新经同一 Local 下发，
         // HudTheme wrapper 消费线族分发；档外恒 EYE_RED 缺省）。
         LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
@@ -337,8 +365,11 @@ fun AbyssTheme(
             // HudShapes / hudPanelChrome 在 HUD 作用域内自持（N-UI-008
             // §4.2/§4.3：M3 组件契约保留，切角给仪表 / 控制 / 卡面），
             // 不再整档替换全局排版与形状（赛博拉丁字体排版随合并退役）。
-            typography = AbyssTypography,
-            shapes = AbyssShapes,
+            // ARC-015 D-3 唯一例外：stompbox 档在本层整档替换排版（黑重
+            // 字阶）与形状（方角阶梯）—— 海报字语汇是档位核心（风格卡
+            // §3「width does the hierarchy」），不换字即不换档。
+            typography = if (stompbox) StompboxTypography else AbyssTypography,
+            shapes = if (stompbox) StompboxShapes else AbyssShapes,
             content = content,
         )
     }

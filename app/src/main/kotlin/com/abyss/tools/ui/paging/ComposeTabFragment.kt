@@ -56,6 +56,8 @@ class ComposeTabFragment : Fragment() {
                     cyberpunk = ServiceRegistry.settings.cyberpunkTheme,
                     // ARC-014 M3 D-13：强调色子档同构接线。
                     cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
+                    // ARC-015 D-5：海报档同构接线（tab 与全局背景 host 同档）。
+                    stompbox = ServiceRegistry.settings.stompboxTheme,
                 ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,

@@ -93,6 +93,9 @@ class MpkgOpenActivity : ComponentActivity() {
                 cyberpunk = if (ready) registry.settings.cyberpunkTheme else false,
                 // 合并批次：强调色同源接线（竞态期回 EYE_RED 缺省）。
                 cyberpunkAccent = if (ready) registry.settings.cyberpunkAccent else CyberpunkAccent.EYE_RED,
+                // ARC-015 D-5：海报档同构接线（竞态期诚实回落关闭，与主壳
+                // 同款 ready 门控）。
+                stompbox = if (ready) registry.settings.stompboxTheme else false,
             ) {
                 HudTheme(
                     enabled = ready && registry.settings.cyberpunkTheme,

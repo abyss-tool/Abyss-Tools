@@ -107,4 +107,55 @@ class ThemeFlagsTest {
         )
         assertEquals(cyberOn, cyberOn.withCyberpunk(true))
     }
+
+    @Test // ARC-015 D-1：海报档互斥矩阵（后开者胜 + 关闭不连带）
+    fun `海报档互斥矩阵`() {
+        // 第四合法态：演出海报档
+        assertTrue(ThemeFlags(mono = false, cyberpunk = false, stompbox = false).isLegal)
+        assertTrue(ThemeFlags(mono = false, cyberpunk = false, stompbox = true).isLegal)
+        // 任意两档同开为非法（含海报参与的两种组合）
+        assertFalse(ThemeFlags(mono = true, cyberpunk = false, stompbox = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = true, stompbox = true).isLegal)
+        // 开海报 → 单色 / 赛博强制关闭（即便此前开着）
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true),
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false).withStompbox(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true),
+            ThemeFlags(mono = false, cyberpunk = true, stompbox = false).withStompbox(true),
+        )
+        // 开单色 / 赛博 → 海报强制关闭
+        assertEquals(
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true).withMono(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = true, stompbox = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true).withCyberpunk(true),
+        )
+        // 关海报不连带：单色 / 赛博态保持（回滚路径）
+        assertEquals(
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false),
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false).withStompbox(false),
+        )
+    }
+
+    @Test // ARC-015 D-1：三档坏值经一次写入收敛到合法态
+    fun `三档坏值经一次写入收敛`() {
+        val corrupted = ThemeFlags(mono = true, cyberpunk = true, stompbox = true)
+        assertFalse(corrupted.isLegal)
+        // 后开者胜：stompbox 后开 → 海报生效
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true),
+            corrupted.withStompbox(true),
+        )
+        assertTrue(corrupted.withStompbox(true).isLegal)
+        assertTrue(corrupted.withMono(true).isLegal)
+        assertTrue(corrupted.withCyberpunk(true).isLegal)
+        // 幂等：重复开 / 关结论不变
+        val stompOn = ThemeFlags(mono = false, cyberpunk = false, stompbox = true)
+        assertEquals(stompOn, stompOn.withStompbox(true))
+        assertEquals(stompOn, stompOn.withMono(false))
+    }
 }

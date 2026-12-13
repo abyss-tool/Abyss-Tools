@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -37,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +58,12 @@ import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
 import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
+import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
+import com.abyss.tools.core.designsystem.theme.stompbox.StompboxNightColors
+import com.abyss.tools.core.designsystem.theme.stompbox.stompboxHardShadow
+import com.abyss.tools.core.designsystem.theme.stompbox.stompboxPressIntoShadow
 
 /**
  * 通用组件库：章节头 / 状态圆点 / 三态占位（Loading/Error/Empty）/
@@ -76,12 +84,39 @@ private val hudBranchActive: Boolean
     @Composable get() = LocalHudTheme.current != null &&
         !LocalMonoTheme.current
 
+/** ARC-015 §4.3：海报档分支是否接管（与 [hudBranchActive] 同构 —— mono / hud / stompbox 三档互斥，早退分支各自独立判定）。 */
+private val stompboxBranchActive: Boolean
+    @Composable get() = LocalStompboxTheme.current
+
 @Composable
 fun SectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    // ARC-015 §4.3：海报档章节头 —— 墨色 9dp 方点 + 黑重宽字距标签
+    //（labelLarge 在海报档字阶下已为 Black + 1.5sp 字距 —— 风格卡 §3
+    //「section labels are Expanded Black」的字重/字距表达）；三档互斥，
+    // hud 分支不接管。
+    if (stompboxBranchActive) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(vertical = AbyssSpacing.S),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(StompboxDimens.LedSize).background(StompboxColors.Ink))
+            Spacer(Modifier.size(AbyssSpacing.S))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            trailing?.invoke()
+        }
+        return
+    }
     // N-UI-008 M5（全局覆盖）→ 合并批次：深渊 HUD 章节头「//」微码前缀 +
     // 3dp 粗横带（§5.1 锚点 2）；结构线色 = colorScheme.primary（HUD 作用
     // 域内随强调色整档换装，随机翻转时与全树同步 420ms 过渡）；mono 档
@@ -459,28 +494,58 @@ fun ListRowCard(
     // N-UI-008 M5 → 合并批次：HUD 行卡切角色块底座 + hudPanelChrome
     //（描边 / 角标在 clip 之外绘制，切角处角标仍可见；结构线随强调色
     // colorScheme.primary 换装）；非 HUD 档逐字原样（关闭态零差异）。
+    // ARC-015 §4.3：海报档行卡 —— 白实底 + 墨描边 + 硬投影 + 钴蓝图标方格；
+    // 按压语义 = 位移 5dp 压进硬投影（替代果冻缩放，§6 直切位移）。
     val hud = hudBranchActive
+    val stompbox = stompboxBranchActive
     val interaction = remember { MutableInteractionSource() }
     val rowShape = if (hud) HudShapes.cutMediumShape() else MaterialTheme.shapes.large
+    val stompboxShadow = if (stompbox) {
+        if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
+            StompboxNightColors.HardShadow
+        } else {
+            StompboxColors.Ink
+        }
+    } else {
+        Color.Transparent
+    }
     val rowBase = modifier
         .fillMaxWidth()
-        .pressScale(interaction)
         .then(
-            if (hud) {
-                Modifier.hudPanelChrome(
+            if (stompbox) {
+                Modifier.stompboxPressIntoShadow(interaction)
+            } else {
+                Modifier.pressScale(interaction)
+            },
+        )
+        .then(
+            when {
+                stompbox -> Modifier.stompboxHardShadow(
+                    shape = rowShape,
+                    offset = StompboxDimens.ShadowOffset,
+                    color = stompboxShadow,
+                )
+                hud -> Modifier.hudPanelChrome(
                     shape = rowShape,
                     thick = LocalHudTheme.current?.resolvedMotionProfile()?.strokeThick == true,
                     line = MaterialTheme.colorScheme.primary,
                 )
-            } else {
-                Modifier
+                else -> Modifier
             },
         )
         .clip(rowShape)
         .background(
             when {
+                stompbox -> StompboxColors.Surface
                 hud -> HudTokens.Surface
                 else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            },
+        )
+        .then(
+            if (stompbox) {
+                Modifier.border(StompboxDimens.Border, StompboxColors.Ink, rowShape)
+            } else {
+                Modifier
             },
         )
     Row(
@@ -502,17 +567,25 @@ fun ListRowCard(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            color = if (hud) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-            } else {
-                MaterialTheme.colorScheme.primaryContainer
+            color = when {
+                stompbox -> StompboxColors.Cobalt
+                hud -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                else -> MaterialTheme.colorScheme.primaryContainer
             },
-            shape = if (hud) HudShapes.cutSmallShape() else MaterialTheme.shapes.medium,
+            shape = when {
+                stompbox -> MaterialTheme.shapes.extraSmall
+                hud -> HudShapes.cutSmallShape()
+                else -> MaterialTheme.shapes.medium
+            },
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (hud) HudTokens.Cyan else MaterialTheme.colorScheme.onPrimaryContainer,
+                tint = when {
+                    stompbox -> Color.White
+                    hud -> HudTokens.Cyan
+                    else -> MaterialTheme.colorScheme.onPrimaryContainer
+                },
                 modifier = Modifier
                     .padding(8.dp)
                     .size(22.dp),
@@ -524,7 +597,11 @@ fun ListRowCard(
             style = MaterialTheme.typography.titleSmall,
             // §15 去白：HUD 标题 = onSurface（随机字色）；关闭态
             // Unspecified（回落 contentColor 语义不变）。
-            color = if (hud) MaterialTheme.colorScheme.onSurface else Color.Unspecified,
+            color = when {
+                stompbox -> StompboxColors.Ink
+                hud -> MaterialTheme.colorScheme.onSurface
+                else -> Color.Unspecified
+            },
             modifier = Modifier.weight(1f),
         )
         badge?.invoke()
