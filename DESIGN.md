@@ -1,131 +1,162 @@
 ---
 version: alpha
-name: Stompbox Gig
-description: "A loud, gig-poster iOS style for music practice: cream newsprint canvas, pitch-black 3pt outlines with hard offset shadows, flat poster colours (cobalt, tomato, yellow, pink, green), compressed black headlines stacked like a concert bill, monospaced ticket-stub metadata, tilted sticker labels, and skill cards drawn as guitar effect pedals with little black knobs and a steel footswitch."
+name: Tuft Tally
+description: "A cheerful, sticker-like iOS style for a knitting and crochet companion: a rose-pink wave poured over a warm cream canvas, chunky expanded black headlines in deep oxblood, cream-white cards outlined in 1.5pt oxblood with a solid drop edge beneath them, one flame-orange action per screen, and fabric swatches drawn stitch by stitch in Canvas. A small thread-spool mascot keeps it friendly."
 colors:
-  primary: "#111111"
-  accent: "#FFD21F"
+  primary: "#5E1A1E"
+  accent: "#F9531B"
   light:
-    canvas: "#F4F0E4"
-    surface: "#FFFFFF"
-    ink: "#111111"
-    secondary: "#5A574F"
-    cobalt: "#2743E8"
-    tomato: "#FF5A36"
-    yellow: "#FFD21F"
-    pink: "#FF8FC7"
-    green: "#16C27A"
-    steel: "#D9D9D9"
-    on-ink: "#F4F0E4"
+    canvas: "#F8EBE2"
+    surface: "#FFFDFA"
+    wave: "#F5AFAB"
+    wave-soft: "#FAD3CE"
+    blush: "#FCE4DC"
+    ink: "#5E1A1E"
+    secondary: "#8A4A4C"
+    tertiary: "#B98C89"
+    hairline: "#EBD3C8"
+    flame: "#F9531B"
+    brick: "#B8474A"
+    butter: "#F7CE6B"
+    sage: "#A9C29A"
+    sky: "#A9C6DC"
+  dark:
+    canvas: "#241214"
+    surface: "#321A1C"
+    wave: "#7A3A3D"
+    wave-soft: "#55282B"
+    blush: "#43242A"
+    ink: "#FBE9E1"
+    secondary: "#D5A9A5"
+    tertiary: "#96706E"
+    hairline: "#4A2B2D"
+    flame: "#FF6A36"
+    brick: "#D56A6C"
+    butter: "#E0B552"
+    sage: "#8FAA80"
+    sky: "#8DAEC6"
 typography:
-  bill: { fontFamily: SF Pro Compressed, fontSize: 54px, fontWeight: 900, lineHeight: 0.9, letterSpacing: 0px }
-  screen-title: { fontFamily: SF Pro Compressed, fontSize: 50px, fontWeight: 900, lineHeight: 0.92 }
-  figure: { fontFamily: SF Pro Compressed, fontSize: 40px, fontWeight: 900, lineHeight: 1.0 }
-  row-number: { fontFamily: SF Pro Compressed, fontSize: 26px, fontWeight: 900, lineHeight: 1.0 }
-  action: { fontFamily: SF Pro Compressed, fontSize: 22px, fontWeight: 900, lineHeight: 1.0 }
-  section: { fontFamily: SF Pro Expanded, fontSize: 12px, fontWeight: 900, lineHeight: 1.2 }
-  sticker: { fontFamily: SF Pro Condensed Italic, fontSize: 17px, fontWeight: 900, lineHeight: 1.0 }
-  row-title: { fontFamily: SF Pro, fontSize: 15px, fontWeight: 800, lineHeight: 1.2 }
-  stub: { fontFamily: SF Mono, fontSize: 10px, fontWeight: 700, lineHeight: 1.2 }
+  wordmark: { fontFamily: SF Pro Expanded, fontSize: 50px, fontWeight: 900, lineHeight: 0.86, letterSpacing: -1.5px }
+  display: { fontFamily: SF Pro Expanded, fontSize: 34px, fontWeight: 900, lineHeight: 0.92, letterSpacing: -1px }
+  counter: { fontFamily: SF Pro Expanded, fontSize: 68px, fontWeight: 900, lineHeight: 1.0, letterSpacing: -3px }
+  figure: { fontFamily: SF Pro Expanded, fontSize: 52px, fontWeight: 900, lineHeight: 1.0, letterSpacing: -2px }
+  card-title: { fontFamily: SF Pro Rounded, fontSize: 22px, fontWeight: 800, lineHeight: 1.15 }
+  row-title: { fontFamily: SF Pro Rounded, fontSize: 17px, fontWeight: 800, lineHeight: 1.2 }
+  button: { fontFamily: SF Pro Rounded, fontSize: 18px, fontWeight: 800, lineHeight: 1.0 }
+  instruction: { fontFamily: SF Pro Rounded, fontSize: 18px, fontWeight: 600, lineHeight: 1.35 }
+  body: { fontFamily: SF Pro Rounded, fontSize: 14px, fontWeight: 600, lineHeight: 1.35 }
+  meta: { fontFamily: SF Pro Rounded, fontSize: 13px, fontWeight: 700, lineHeight: 1.3 }
+  tag: { fontFamily: SF Pro Rounded, fontSize: 12px, fontWeight: 700, lineHeight: 1.0 }
 rounded:
-  box: 0px
-  sticker: 0px
-  footswitch: 5px
-  pedal: 10px
-  amp: 10px
-  knob: 9999px
+  swatch: 16px
+  button: 20px
+  card: 22px
+  hero-card: 26px
+  tab-bar: 30px
+  tag: 9999px
+  round-button: 9999px
 spacing:
-  margin: 18px
-  block-gap: 14px
-  box-padding: 12px
-  poster-padding: 16px
-  pedal-gap: 12px
-  border: 3px
-  border-small: 2px
-  shadow-offset: 5px
-  poster-shadow-offset: 6px
-  bar-height: 50px
+  margin: 20px
+  card-padding: 18px
+  card-gap: 14px
+  section-gap: 26px
+  drop-edge: 4px
+  outline: 1.5px
+  button-height: 58px
+  tab-height: 60px
 ---
-# Design System: Stompbox Gig (iOS)
-All dimensions are iOS points (front matter writes `px`; 1px = 1pt). Reference device: iPhone 17 Pro, 402pt wide. Light mode only.
+
+# Design System: Tuft Tally (iOS)
+
+All dimensions are iOS points (front matter writes `px`; 1px = 1pt). Reference device: iPhone 17 Pro, 402pt wide. Light mode is the designed mode; the dark palette is a derived companion.
 
 ## 1. Visual Theme & Atmosphere
-Stompbox Gig treats every practice session as a headline show. The screen is a wall of gig posters pasted on cream newsprint (`#F4F0E4`): flat poster colours, pitch-black outlines, and shadows that are not shadows at all but a solid black copy of the shape pushed 5pt down and right. Nothing blurs or glows.
 
-Two signature objects carry the identity. The **tilted sticker** is a small flat rectangle in green, yellow or pink, with condensed italic black lettering, a 2.5pt border and a 4pt hard shadow, rotated between −6° and +7° as if slapped onto the poster by hand. The **effect pedal** is how skills and settings are drawn: a 10pt-radius coloured box with three little black knobs on top, an LED and a monospaced status, a compressed name, and a steel footswitch at the bottom. Progress is told by where the knobs point.
+Tuft Tally looks like a sheet of die-cut stickers laid on warm paper. The canvas is a milky cream (`#F8EBE2`), and every screen opens with a **rose-pink wave** (`#F5AFAB`) poured down from the top edge, ending in one lazy asymmetric curve. Nothing is glassy or blurred: surfaces are flat, opaque and outlined.
 
-Type is a concert bill. Headlines are SF Pro Compressed Black, all caps, stacked tight with negative line spacing; section labels are Expanded Black; all metadata is monospaced caps separated by middle dots, like a ticket stub.
+The signature object is the **sticker card**: a cream-white (`#FFFDFA`) rounded rectangle with a 1.5pt oxblood (`#5E1A1E`) outline, sitting on a solid oxblood copy of itself offset 3–5pt downward. There are no soft shadows anywhere; depth is drawn, not blurred. Buttons, round icon buttons and the floating tab bar all use the same construction.
+
+Voice comes from **chunky expanded black capitals** in oxblood, stacked like a shop sign, paired with SF Pro Rounded for everything else. Oxblood replaces black entirely. **Flame orange** (`#F9531B`) marks the single thing to tap next. Fabric is never a photo: swatches are drawn stitch by stitch, and a small thread-spool mascot appears where the app wants to cheer.
 
 **Key Characteristics:**
-- Cream canvas `#F4F0E4`; white `#FFFFFF` list surfaces; ink `#111111` for every outline
-- 3pt black borders on boxes, 2pt on small tags; square corners except pedals and the amp (10pt)
-- Hard offset shadow: same shape, solid `#111111`, offset 5pt (6pt for posters), zero blur
-- Poster hero: cobalt or yellow field, compressed 50–54pt headline, concentric circle graphic bleeding off the corner
-- Tilted sticker labels (−6° to +7°), one or two per screen, never level
-- Pedal cards with three black knobs, LED, name and steel footswitch
+- Cream canvas `#F8EBE2` with a rose wave `#F5AFAB` header on every tabbed screen
+- Sticker surfaces: `#FFFDFA` fill, 1.5pt `#5E1A1E` outline, solid oxblood drop edge 3–5pt below
+- Headlines in SF Pro Expanded Black, all caps, tight negative tracking, two stacked lines
+- Oxblood `#5E1A1E` is the only "black"; secondary text is its tint `#8A4A4C`
+- One flame-orange `#F9531B` action per screen, white label
+- Floating outlined tab bar; the selected tab expands into an orange pill with its label
 
 ## 2. Color Palette & Roles
-### Ink & surfaces
-- **Ink** `#111111`: all borders, hard shadows, headlines on light fields, slab headers, the primary action slab, knobs.
-- **Canvas** `#F4F0E4`: the only screen background; also the text colour on ink slabs.
-- **Surface** `#FFFFFF`: list rows, inactive tab squares, chips.
-- **Secondary** `#5A574F`: monospaced sub-lines and locked content only.
-- **Steel** `#D9D9D9`: footswitches and locked tags.
 
-### Poster colours
-- **Cobalt** `#2743E8`: the main poster field and the tiny eyebrow above screen titles.
-- **Tomato** `#FF5A36`: the "hard / now / tonight" colour — hard songs, today's bar, the playhead, the riff pedal.
-- **Yellow** `#FFD21F`: the action colour — label on black slabs, medium songs, play tags, default chart bars.
-- **Pink** `#FF8FC7`: voice content and secondary stickers.
-- **Green** `#16C27A`: done, on, passed — LEDs, checkmark tags, the "live feedback" sticker.
+### Ink
+- **Ink** `#5E1A1E`: all headlines, outlines, drop edges, icons, the selected filter tag fill.
+- **Secondary** `#8A4A4C`: sub-lines, units, captions.
+- **Tertiary** `#B98C89`: timestamps, pending values, dashed forecast outlines.
 
-Colours are always flat fills at 100% opacity; no gradients, no tints. Text on cobalt is white or yellow; text on every other poster colour is ink. Ink on Canvas is 16.6:1; Secondary on Surface is 7.1:1.
+### Surfaces
+- **Canvas** `#F8EBE2`: the only page background.
+- **Surface** `#FFFDFA`: cards, secondary buttons, tab bar.
+- **Wave** `#F5AFAB`: header wave, past-day bars, stash segment.
+- **Blush** `#FCE4DC`: progress tracks, the minus button, neutral tags.
+- **Hairline** `#EBD3C8`: 1pt separators inside a card only.
+
+### Accent discipline
+- **Flame** `#F9531B`: primary button, plus button, today's bar, the in-progress section marker, main progress fill. Label on Flame is always white.
+- **Yarn colours** — butter `#F7CE6B`, sage `#A9C29A`, sky `#A9C6DC`: content only (swatches, stash segments, icon chips, one highlight tag).
+
+Contrast: Ink on Canvas 11.6:1; Ink on Wave 6.6:1; Secondary on Surface 6.9:1. White on Flame is 3.3:1, so it is used only at 15pt heavy and above.
 
 ## 3. Typography & Hierarchy
-| Role | Font | Size | Weight | Use |
-|---|---|---|---|---|
-| Bill | SF Pro Compressed | 54pt | 900 | Poster headline, 2–3 stacked lines, −6pt line gap |
-| Screen title | SF Pro Compressed | 50pt | 900 | "PICK YOUR SET", "TOUR REPORT" |
-| Figure | SF Pro Compressed | 40pt | 900 | Stat tile numerals |
-| Row number | SF Pro Compressed | 26pt | 900 | "01", "02" in setlists; dial readouts |
-| Action | SF Pro Compressed | 22pt | 900 | Slab buttons, pedal names |
-| Brand / Section | SF Pro Expanded | 14 / 12pt | 900 | Wordmark, block labels, slab headers |
-| Sticker | SF Pro Condensed Italic | 12–17pt | 900 | Tilted sticker text |
-| Row title | SF Pro | 15pt | 800 | Song names (the only mixed-case text) |
-| Stub | SF Mono | 9–11pt | 700 | All metadata, caps, joined by " · " |
 
-Principles: everything shouts in caps except song titles. Width does the hierarchy — compressed for big, expanded for small labels, mono for facts. The last line of a poster headline changes colour (yellow on cobalt, cobalt on yellow).
+| Role | Font | Size | Weight | Tracking | Use |
+|---|---|---|---|---|---|
+| Wordmark | SF Pro Expanded | 50pt | 900 | −1.5 | Cover lockup, two lines |
+| Display | SF Pro Expanded | 32–34pt | 900 | −1 | Screen titles, all caps |
+| Counter | SF Pro Expanded | 68pt | 900 | −3 | The current row number |
+| Card Title | SF Pro Rounded | 22pt | 800 | 0 | Hero project name |
+| Row Title | SF Pro Rounded | 17–19pt | 800 | 0 | List names, section heads |
+| Button | SF Pro Rounded | 18pt | 800 | 0 | All button labels |
+| Instruction | SF Pro Rounded | 18pt | 600 | 0 | Pattern text for the row |
+| Body | SF Pro Rounded | 14pt | 600 | 0 | Sub-lines |
+| Tag | SF Pro Rounded | 12pt | 700 | 0 | Capsule tags |
+
+Principles: expanded black is for names and numbers only, never sentences. Stacked display lines overlap slightly (negative line spacing) so they read as one block. Counts use `.monospacedDigit()`. Display numerals and titles never wrap mid-word or truncate: a big count sits on its own full-width line under its label row, and two-word titles are stacked one word per line. Sentence case everywhere except display titles and the tiny `ROW` eyebrow.
 
 ## 4. Component & Surface Craft
-- **Poster**: full-width rectangle, flat colour, 3pt border, 6pt hard shadow. Mono eyebrow, stacked compressed headline at 16pt padding, a 150–190pt concentric circle (two colours, 3pt rings, black glyph tilted −12°) clipped at the bottom-right corner, and one sticker bottom-left. The circle must clear the headline and any stub text beside the sticker — keep that stub to two terms. The feed ticket stacks its title in two compressed 46pt lines (white, then yellow).
-- **Sticker**: flat fill, 2.5pt border, 4pt shadow, padding 0.7×/0.4× font size, rotated. Used for claims and badges, never for navigation.
-- **Pedal card**: 10pt radius, 3pt border, 5pt shadow, 10pt padding. Top row: three 20pt black knobs with a 2.5pt white pointer. Then a 9pt LED (green = on, 25% ink = off) with mono status, a compressed 22pt name, and a 22pt steel footswitch with a black dot. Three per row, 12pt apart.
-- **Setlist box**: black slab header (expanded label left, mono count right, canvas text), white rows with 12pt/8pt padding, 2pt black rules, whole box bordered 3pt with a 5pt shadow. Row = compressed number, heavy title + mono sub-line, 30pt square tag (check, play or lock).
-- **Amp panel**: the one inverted surface — black, 10pt radius, three 46pt coloured knobs with 11 tick marks that light yellow up to the value, canvas-coloured readouts.
-- **Bottom bar**: 50pt tall, 10pt gaps; the active item stretches into a black slab with icon + yellow label, the rest are white 3pt-outlined squares. Detail screens replace it with a slab CTA plus two utility squares.
+
+- **Sticker card**: Surface fill, 22pt continuous radius (26pt for the hero), 1.5pt Ink outline, Ink drop edge offset 4pt (5pt hero, 3pt for rows and small controls). Padding 18pt; list rows 12pt.
+- **Primary button**: Flame fill, 58pt tall, 20pt radius, white 18pt label, sticker outline and 4pt edge.
+- **Round button**: 44pt circle (56–58pt for counter controls), same outline, 3pt edge. Plus is Flame, minus is Blush.
+- **Tag**: 24pt capsule, 1.2pt outline, 12pt bold label; selected filter inverts to Ink fill with white label.
+- **Swatch tile**: 62–84pt square, 16–18pt radius, 1.5pt outline, Canvas-drawn pattern scaled so about five stitches span the tile.
+- **Wave header**: Wave fill bleeding under the status bar, 190–250pt tall, bottom edge one S-curve about 34pt deep, lower on the left. On detail the hero swatch itself is clipped to the same wave and outlined.
+- **Tab bar**: floating sticker capsule, 22pt side margins, 7pt inner padding; four items; the selected one expands to an outlined Flame pill with icon and label, the rest are Ink icons only.
+- **Mascot**: thread spool with butter flanges, brick thread, blush face patch, two short legs and a trailing thread. Appears once per screen at most.
 
 ## 5. Layout, Spacing & Rhythm
-- Screen margin 18pt; blocks stack with a 14pt gap; every screen fits one viewport with the poster or chart absorbing spare height.
-- Any shadowed block gets trailing padding equal to its shadow offset so the shadow lands on the margin line.
-- Order is always: header → poster or title → pedals / tiles → boxed list → bottom bar.
+
+- Screen margin 20pt; cover buttons inset 36pt.
+- Title block starts 10pt below the safe area, on the wave; the first card overlaps the wave's lower edge so cream and pink are both visible behind it.
+- Card gap 14pt; section gap 26pt; section heads sit 12pt above their card.
+- Bottom content inset 120pt to clear the tab bar or sticky action row.
 
 ## 6. Data, Media & Interactive States
-- **Bars**: flat yellow columns with a 2.5pt black border, value in mono above, weekday below; today is tomato with its weekday in a black chip; a rest day is a dashed outline stub labelled "OFF". Bar height scales to the chart's available height (tallest value fills it, minus 44pt for labels) so the plot never leaves dead space. No gridlines, no axes.
-- **Knobs as meters**: pointer sweeps −135° to +135°; the number sits beside the knob in compressed type. Use for skill dimensions, never for time series.
-- **Riff tab**: six black string lines on white, 3pt bar lines, square note tags with the fret number — green played, tomato current, yellow upcoming — and a 4pt tomato playhead.
-- **Status tags**: green + check = cleared, yellow/tomato + play = available (colour = difficulty), steel + lock = locked on a canvas-coloured row with secondary text. Cleared titles on the cover are struck through.
-- **Selected**: invert to an ink fill with yellow text (filter chips, tabs). **Pressed**: the element moves 5pt into its shadow. No opacity changes, no blur.
+
+- **Weekly bars**: outlined 10pt-radius columns; past days Wave, today Flame with its value in Flame and the weekday letter in an Ink disc; days still ahead are empty dashed Tertiary outlines showing last week's pace.
+- **Stash bar**: a single outlined capsule split into yarn-colour segments with 1.5pt Ink dividers, legend dots beneath.
+- **Counter**: big numeral between a Blush minus and a Flame plus; progress bar and two meta labels (repeat, stitches on needle) below.
+- **Section checklist**: 26pt outlined discs — done is Ink with a white check, current is Flame with a white dot, upcoming is empty; current row count turns Flame.
+- **Pressed**: the surface moves down by its edge height and the edge disappears. **Disabled**: Blush fill, Tertiary label, outline kept.
 
 ## 7. Do's & Don'ts
+
 **Do**
-- Give every box a black border and every hero block a hard offset shadow.
-- Tilt every sticker, and keep it to one or two per screen.
-- Draw skills, rigs and settings as pedals with knobs.
-- Write metadata as mono caps joined with " · ".
+- Outline every surface in 1.5pt oxblood and give it a solid drop edge.
+- Keep exactly one flame-orange action in view.
+- Draw fabric with stitches; use yarn colours for content only.
 
 **Don't**
-- Don't use blur, gradients, transparency tints or soft shadows anywhere.
-- Don't round list boxes, posters, stickers or tabs — only pedals, the amp and knobs are rounded.
-- Don't set headlines in mixed case or regular width.
-- Don't use system `List`, navigation bars or the standard tab bar.
-- Don't introduce a sixth poster colour, photographs, or real artist and brand names.
+- Don't use blurred shadows, gradients, glass or pure black.
+- Don't set sentences in expanded black, or headlines in rounded.
+- Don't colour two competing buttons orange.
+- Don't use red and green for status; oxblood, flame and blush carry it.
