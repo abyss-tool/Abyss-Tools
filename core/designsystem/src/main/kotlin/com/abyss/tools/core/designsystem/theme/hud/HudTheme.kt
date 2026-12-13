@@ -88,17 +88,21 @@ fun HudTheme(
         baseScheme
     }
     // 稳定壳派发链（§5.1）：
-    //  - 开启 + snapScheme（主题转场 SWAPPING）→ 直接落位，跳过 420ms
-    //    线族渐变（幕布揭示前颜色已就位，AC-04）；
-    //  - 开启 + 非 snap（强调色随机换装）→ animateHudScheme 420ms 平滑
-    //    过渡（动画节点持续在树内，换装链路零回归）；
-    //  - 关闭态 → baseScheme **原实例**回传（值等价 + 实例同一 ——
-    //    material3 ColorScheme 未覆写 equals，实例同一是零漂移的最强口径，
-    //    AC-1；关闭态不进动画链，与旧实现「不包 MaterialTheme」的瞬时
-    //    语义逐字一致）。
+    //  - **animateHudScheme 恒调用**（动画节点恒在树内，规格红线）：条件组合
+    //    调用会让后续 content 的组合槽位漂移 —— rememberSaveable 身份丢失 =
+    //    「强制回首页」复发的结构性根因（HudThemeStateRetentionTest 钉死）；
+    //  - 开启 + snapScheme（主题转场 SWAPPING）→ 直接落位 targetScheme，
+    //    跳过 420ms 线族渐变（幕布揭示前颜色已就位，AC-04）；
+    //  - 开启 + 非 snap（强调色随机换装 / fallback 直开）→ animatedScheme
+    //    420ms 平滑过渡（换装链路零回归）；
+    //  - 关闭态 → baseScheme **原实例**回传（material3 ColorScheme 未覆写
+    //    equals，实例同一是「零漂移」的最强口径，AC-1；animateHudScheme
+    //    结果弃用但调用保留 —— 槽位占用恒定）。
+    val animatedScheme = animateHudScheme(targetScheme)
     val scheme = when {
-        hudActive -> if (snapScheme) targetScheme else animateHudScheme(targetScheme)
-        else -> baseScheme
+        !hudActive -> baseScheme
+        snapScheme -> targetScheme
+        else -> animatedScheme
     }
 
     // N-UI-009 §4：字族映射改 role-aware（Rajdhani 标题 / 标签，正文系统
