@@ -116,7 +116,7 @@ class MainActivity : FragmentActivity() {
             // FR-003：进入安全模式必须给人话提示（降级可见、可自愈、可解除）。
             if (safemodeDecision.engage) {
                 Toast.makeText(
-                    this,
+                    this@MainActivity,
                     "检测到连续异常退出，已临时降级渲染效果保主壳可用；" +
                         "正常使用一段时间或到 设置 → 诊断 重置即可恢复",
                     Toast.LENGTH_LONG,
@@ -255,7 +255,7 @@ class MainActivity : FragmentActivity() {
 
                 val openShizuku: () -> Unit = {
                     runCatching {
-                        startActivity(ShizukuMonitor.shizukuEntryIntent(this))
+                        startActivity(ShizukuMonitor.shizukuEntryIntent(this@MainActivity))
                     }
                 }
                 // NB-SH-001：授权结果必须可见 + 可自愈。旧实现仅一行
@@ -265,7 +265,7 @@ class MainActivity : FragmentActivity() {
                     val outcome = ShizukuMonitor.requestPermission()
                     val reason = ShizukuMonitor.lastFailure
                     Toast.makeText(
-                        this,
+                        this@MainActivity,
                         ShizukuPermissionGuide.message(outcome) +
                             (reason?.let { "\n$it" } ?: ""),
                         Toast.LENGTH_LONG,
@@ -290,7 +290,7 @@ class MainActivity : FragmentActivity() {
                 // 「去授权」统一落点：能力 → 系统设置页 / 授权请求（FEAT-038 FR-007）
                 val openCapability: (Capability) -> Unit = { capability ->
                     CapabilityGuideIntents.open(
-                        context = this,
+                        context = this@MainActivity,
                         capability = capability,
                         shizukuStatus = shizukuStatus,
                         onRequestShizukuPermission = requestShizukuPermission,
@@ -329,7 +329,7 @@ class MainActivity : FragmentActivity() {
                         )
                     ) {
                         PagingShellMode.VIEW_PAGING -> PagingShellHost(
-                            activity = this,
+                            activity = this@MainActivity,
                             savedState = savedInstanceState,
                             shizukuStatus = shizukuStatus,
                             onRequestShizukuPermission = requestShizukuPermission,
