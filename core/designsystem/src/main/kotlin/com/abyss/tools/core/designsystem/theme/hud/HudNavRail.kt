@@ -62,8 +62,13 @@ import java.util.Locale
  *    扫描线 / 侧竖轨不再从舰轨底下透出（消除右舷双线观感）。
  * §20 无边框批次（2026-12-14 用户指令「取消掉所有边框但保留原本
  * 布局」「仅限于赛博朋克2077主题开启时」）：舰轨左缘分界发丝线与
- * 选中槽 hudPanelChrome 锁定框随边框整族退役 —— 舰轨仅余结构底 +
- * 选中实色块底座 / 方向标 / cyan 读数，布局与触控目标零变动。
+ * 选中槽 hudPanelChrome 锁定框随边框整族退役。
+ * §21 背景单件批次（2026-12-14 用户指令「背景要整体一块，按左边来
+ * 改」，沿 §14–§20 隔离口径仅赛博朋克2077开启态生效）：舰轨不透明
+ * 结构底（#14070B 实色板）退役 —— 全屏背景由根底 hudBackdrop（近黑
+ * #0A0A0F + 栅格 + 扫描线，即左舷内容舱观感）连续铺满，背景整体一
+ * 块；舰轨仅余选中实色块底座 / 方向标 / cyan 读数（均为槽位内容，非
+ * 背景块），布局与触控目标零变动。
  *
  * 隔离纪律（§13.5 红线延续）：
  *  - 消费面唯一：App 壳 `AbyssRoot` 的 `LocalHudTheme.current != null`
@@ -91,15 +96,13 @@ fun HudGlassNavRail(
     // CyberpunkAccent 整档换装 + 420ms 过渡；透明度口径 HudChrome 冻结）。
     val line = MaterialTheme.colorScheme.primary
     Box(
+        // §21 背景单件批次（用户指令「背景要整体一块，按左边来改」）：舰轨
+        // 不透明结构底退役 —— 背景栅格 / 扫描线自根底 hudBackdrop 连续铺满
+        // 全屏（背景不再分「左栅格 / 右实色板」两块）；轨道宽 / 槽位 / 触控
+        // 目标 / 选中态绘制零变动（均为布局位，非背景绘制）。
         modifier = modifier
             .fillMaxHeight()
-            .width(if (expanded) HudRailChrome.RailWidthExpanded else HudRailChrome.RailWidthCompact)
-            .drawBehind {
-                // 舰轨结构底：深红黑（与 HudGlassBottomBar 无活源档同口径）。
-                // §20 无边框批次（用户指令「取消掉所有边框但保留原本布局」）：
-                // 左缘发丝线（舰轨 / 内容舱结构分界）随边框整族退役 —— 仅余结构底。
-                drawRect(color = tokens.Surface.copy(alpha = HudRailChrome.RailSurfaceAlpha))
-            },
+            .width(if (expanded) HudRailChrome.RailWidthExpanded else HudRailChrome.RailWidthCompact),
     ) {
         Column(
             modifier = Modifier
@@ -294,10 +297,6 @@ internal object HudRailChrome {
     /** 顶部让位高度（HudOverlay 顶部簇：微码两行 + 4dp + 3dp 粗横带
      *  + 2dp + 3dp 点阵带，含余量）。 */
     val TopClearance = 48.dp
-
-    /** 舰轨结构底 alpha（§18：0.92 → 1.0 —— 背景栅格 / 扫描线 / 侧竖轨
-     *  不再从舰轨底下透出，舰轨分界发丝线为右舷唯一结构线）。 */
-    const val RailSurfaceAlpha = 1.0f
 
     /** 选中槽实色块底座 alpha（FEAT-046 M4 实色块语汇延续）。 */
     const val SelectedFillAlpha = 0.12f
