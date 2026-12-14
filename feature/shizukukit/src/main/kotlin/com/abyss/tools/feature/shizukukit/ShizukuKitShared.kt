@@ -57,6 +57,7 @@ import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.ShizukuVariant
 import com.abyss.tools.core.shell.ShizukuVariants
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -323,6 +324,7 @@ internal fun CopyOutputButton(text: String) {
         }
     }
     OutlinedButton(
+        modifier = Modifier.hudRightHand(), // §23 按键右手位：组件根键右舷（各调用点均为纵向卡内容）
         onClick = {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             clipboard.setPrimaryClip(ClipData.newPlainText("abyss-shizuku-kit", text))

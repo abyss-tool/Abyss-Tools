@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.background.PkgmContract
 import com.abyss.tools.feature.background.PkgmPackageDecoder
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
+import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -281,7 +282,12 @@ private fun PkgmEntryDetail(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TextButton(onClick = onBack) { Text("返回", color = MaterialTheme.colorScheme.primary) }
+        // §23 按键右手位全量收口：HUD 开启态返回键镜像至行尾右舷（§16 同款
+        // 技术；关闭态左舷逐字保留）。
+        val backOnEnd = hudBackMirrored()
+        if (!backOnEnd) {
+            TextButton(onClick = onBack) { Text("返回", color = MaterialTheme.colorScheme.primary) }
+        }
         Text(
             text = entry.path.substringAfterLast('/'),
             style = MaterialTheme.typography.titleSmall,
@@ -291,6 +297,9 @@ private fun PkgmEntryDetail(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (backOnEnd) {
+            TextButton(onClick = onBack) { Text("返回", color = MaterialTheme.colorScheme.primary) }
+        }
     }
 
     // 内容态（IO 后台读取 → 按分类渲染三平面）。

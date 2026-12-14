@@ -44,6 +44,7 @@ import com.abyss.tools.core.common.ToolStatus
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.AbyssStep
 import com.abyss.tools.core.designsystem.component.AbyssStepChain
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.plugin.PluginBroker
 import com.abyss.tools.core.designsystem.component.CapabilityGuardCard
 import com.abyss.tools.core.designsystem.component.ChipTone
@@ -550,7 +551,7 @@ private fun PluginCarrierCard(
                 )
             }
         } else {
-            Button(onClick = { onOpenPlugin(if (baseMissing) PluginBroker.LINUX_BASE_PLUGIN_ID else pluginId) }) {
+            Button(modifier = Modifier.hudRightHand(), onClick = { onOpenPlugin(if (baseMissing) PluginBroker.LINUX_BASE_PLUGIN_ID else pluginId) }) {
                 Text(
                     when {
                         baseMissing -> "安装 Linux 运行环境"

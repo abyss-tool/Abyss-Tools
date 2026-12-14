@@ -1131,7 +1131,7 @@ private fun PluginDetailContent(
                             )
                             Spacer(Modifier.size(8.dp))
                             if (apkPackage != null) {
-                                OutlinedButton(onClick = {
+                                OutlinedButton(modifier = Modifier.hudRightHand(), onClick = {
                                     runCatching {
                                         context.startActivity(
                                             Intent(
@@ -1142,7 +1142,7 @@ private fun PluginDetailContent(
                                     }
                                 }) { Text("卸载 APK 本体") }
                             } else {
-                                OutlinedButton(onClick = {
+                                OutlinedButton(modifier = Modifier.hudRightHand(), onClick = {
                                     runCatching {
                                         context.startActivity(Intent(Settings.ACTION_APPLICATION_SETTINGS))
                                     }
@@ -1432,7 +1432,7 @@ private fun PatchApplyUi(
         }
         Spacer(Modifier.size(8.dp))
         when (phase) {
-            PatchPhase.IDLE -> Button(onClick = onApply) { Text("下载并应用补丁") }
+            PatchPhase.IDLE -> Button(modifier = Modifier.hudRightHand(), onClick = onApply) { Text("下载并应用补丁") }
 
             PatchPhase.DOWNLOADING -> {
                 Text(
@@ -1527,7 +1527,7 @@ private fun InstallFlowUi(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.size(10.dp))
-                Button(onClick = onInstall, enabled = apkPublished) { Text("安装插件（APK）") }
+                Button(modifier = Modifier.hudRightHand(), onClick = onInstall, enabled = apkPublished) { Text("安装插件（APK）") }
             }
 
             InstallPhase.DOWNLOADING -> {
@@ -2233,7 +2233,7 @@ private fun AgentPinnedCard(manager: AgentReleaseManager) {
                             // 位并可复制（校验仍在 downloadVerified 全量比对）
                             trailing = {
                                 if (sha != null) {
-                                    TextButton(onClick = { showSha = true }) { Text("查看摘要") }
+                                    TextButton(modifier = Modifier.hudRightHand(), onClick = { showSha = true }) { Text("查看摘要") }
                                 }
                             },
                         )

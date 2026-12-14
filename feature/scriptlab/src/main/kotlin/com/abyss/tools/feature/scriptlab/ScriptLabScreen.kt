@@ -889,7 +889,7 @@ private fun PythonRuntimeCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.size(10.dp))
-        OutlinedButton(onClick = onProbe, enabled = canProbe) { Text("重新探测") }
+        OutlinedButton(onClick = onProbe, enabled = canProbe, modifier = Modifier.hudRightHand()) { Text("重新探测") } // §23 按键右手位：无容器宿主键
     }
 }
 
@@ -923,7 +923,7 @@ private fun LanguageCard(
             // ① 切 Shell（本机即可真实执行）；② 编辑保存 / 复制输出照常。
             // 「在 Linux 域运行」属底座插件真会话能力，就绪前不提供
             // （R1 禁死点击，能力边界明说）。
-            TextButton(onClick = { onSelect(ScriptLang.SHELL) }) {
+            TextButton(onClick = { onSelect(ScriptLang.SHELL) }, modifier = Modifier.hudRightHand()) { // §23 按键右手位
                 Text("切到 Shell 运行")
             }
         }
@@ -1010,7 +1010,7 @@ private fun EditorCard(
             }
         }
         Spacer(Modifier.size(10.dp))
-        FilledTonalButton(onClick = onSave, enabled = canSave) {
+        FilledTonalButton(onClick = onSave, enabled = canSave, modifier = Modifier.hudRightHand()) { // §23 按键右手位
             Text("保存脚本")
         }
         if (saveMessage != null) {

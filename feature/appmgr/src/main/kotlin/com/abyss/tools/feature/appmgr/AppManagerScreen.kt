@@ -49,6 +49,7 @@ import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudSearchBar
@@ -344,7 +345,7 @@ fun AppManagerScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Spacer(Modifier.size(10.dp))
-                                OutlinedButton(onClick = { refreshFrozen() }) { Text("重试") }
+                                OutlinedButton(modifier = Modifier.hudRightHand(), onClick = { refreshFrozen() }) { Text("重试") }
                             }
 
                             frozenPackages == null -> AppCard {

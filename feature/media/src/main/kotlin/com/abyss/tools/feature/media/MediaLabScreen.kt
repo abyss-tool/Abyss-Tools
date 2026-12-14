@@ -649,7 +649,9 @@ private fun RunSection(
             icon = { Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null) },
             text = { Text("开始处理") },
             // EFAB 无 enabled 参数：门槛 + 半透明 + 下方人话原因共同表达「不可用」
-            modifier = Modifier.alpha(if (disabledReason == null) 1f else 0.45f),
+            // §23 按键右手位：EFAB 挂 hudRightHand（fillMaxWidth + wrapContent(CenterEnd)，
+            // 与 alpha 叠用 —— 首位插入使对齐语义先于透明度生效）。
+            modifier = Modifier.hudRightHand().alpha(if (disabledReason == null) 1f else 0.45f),
         )
         if (disabledReason != null) {
             Spacer(Modifier.size(6.dp))

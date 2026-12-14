@@ -350,6 +350,8 @@ private fun TaskCard(
                 .padding(top = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            // §23 按键右手位：ActionButton 自定义键簇整簇推右（HUD 开启态推至行尾右舷）。
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) }
             when {
                 snapshot.state.isActive -> {
                     ActionButton(label = "暂停", iconKey = "pause", onClick = onPause)

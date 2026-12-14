@@ -893,7 +893,7 @@ private fun ConfigBackupCard(
     BackupCard {
         // UI-001：打包范围说明段删除 —— manifest 内含全部条目语义
         Spacer(Modifier.size(10.dp))
-        FilledTonalButton(onClick = onBuild, enabled = !busy) {
+        FilledTonalButton(onClick = onBuild, enabled = !busy, modifier = Modifier.hudRightHand()) { // §23 按键右手位：BackupCard 内容键
             Text(if (busy) "正在生成…" else "生成备份包 (.zip)")
         }
         if (busy) {
@@ -951,7 +951,7 @@ private fun RestoreCard(
     onConfirm: () -> Unit,
 ) {
     BackupCard {
-        Button(onClick = onPick, enabled = !busy) {
+        Button(onClick = onPick, enabled = !busy, modifier = Modifier.hudRightHand()) { // §23 按键右手位：BackupCard 内容键
             Text("选择备份包")
         }
         Spacer(Modifier.size(8.dp))

@@ -605,7 +605,8 @@ private fun OptionalPermStep(
         ),
     )
     if (!locationGranted) {
-        OutlinedButton(onClick = onRequestLocation) { Text("授权定位") }
+        // §23 按键右手位：函数体直挂键（无容器宿主）—— HUD 开启态右舷（关闭态零漂移）。
+        OutlinedButton(onClick = onRequestLocation, modifier = Modifier.hudRightHand()) { Text("授权定位") }
     }
     PermissionCard(
         title = "通知（可选）",
@@ -615,7 +616,8 @@ private fun OptionalPermStep(
         ),
     )
     if (!notificationsEnabled) {
-        OutlinedButton(onClick = onOpenNotificationSettings) { Text("前往通知设置") }
+        // §23 按键右手位：同上，无容器宿主键挂 hudRightHand。
+        OutlinedButton(onClick = onOpenNotificationSettings, modifier = Modifier.hudRightHand()) { Text("前往通知设置") }
     }
 }
 
@@ -675,7 +677,8 @@ private fun TierCenterStep(
             tone = if (has) ChipTone.OK else ChipTone.NEUTRAL,
         )
         if (!has && cap.guide != CapabilityGuide.NONE) {
-            OutlinedButton(onClick = { onOpenCapability(cap) }) { Text(entry.action) }
+            // §23 按键右手位：循环体直挂键 —— HUD 开启态右舷。
+            OutlinedButton(onClick = { onOpenCapability(cap) }, modifier = Modifier.hudRightHand()) { Text(entry.action) }
         }
     }
     snapshot.environmentNotes.forEach { note ->

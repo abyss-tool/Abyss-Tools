@@ -582,7 +582,7 @@ private fun LoadingPane(progress: ScanProgress?, onStop: () -> Unit) {
             )
         }
         Spacer(Modifier.size(16.dp))
-        OutlinedButton(onClick = onStop) { Text("停止扫描") }
+        OutlinedButton(modifier = Modifier.hudRightHand(), onClick = onStop) { Text("停止扫描") }
     }
 }
 
