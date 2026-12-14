@@ -111,6 +111,7 @@
 | | 多线程下载器 | Range 分块 / 双文件持久化 / 三级校验 / 完成断言（N-DL-001） | 内置 |
 | **数据与备份** | 备份迁移 | APK 库 + zip 导出 + 防护恢复 | 内置 |
 | **开发与构建** | 应用构建器 🏗 | 手机端 APK 构建：三路径编排 / 产物签名与安装闭环 | **插件** |
+| | Polyglot 生成器 | 高级实验性：分级白名单 + 流式拼接 + ZIP 偏移修正 + 双轨检测（FEAT-047） | 内置 |
 | | Linux 运行环境 🐧 | PRoot 用户态 + QEMU 完整系统双执行域，`linux-runtime-v1` | **插件** |
 
 > M3 全面落地：十五级字阶 + 形状阶梯 + 动态取色（Material You，Android 12+）+ SearchBar / TimePicker / PullToRefresh / InputChip / Tooltip / SegmentedButton / ModalBottomSheet / ListItem / Badge 组件体系真实应用；底栏为**液态玻璃**（blur + lens 真实折射背后内容，`core:designsystem` 的 `glass` 包归口）。

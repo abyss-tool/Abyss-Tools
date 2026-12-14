@@ -141,6 +141,7 @@ dependencies {
     implementation(project(":feature:appmgr"))
     implementation(project(":feature:shizukukit"))
     implementation(project(":feature:qrcraft"))
+    implementation(project(":feature:polyglot")) // FEAT-047：Polyglot 生成器（高级实验性）
     implementation(project(":feature:blueprint"))
     implementation(project(":feature:island"))
     implementation(project(":feature:wallpaper"))

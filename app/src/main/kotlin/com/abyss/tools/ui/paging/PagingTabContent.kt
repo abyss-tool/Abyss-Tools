@@ -56,6 +56,7 @@ import com.abyss.tools.feature.netaudit.NetAuditScreen
 import com.abyss.tools.feature.plugins.PluginDetailScreen
 import com.abyss.tools.feature.plugins.PluginHubScreen
 import com.abyss.tools.feature.privacyguard.PrivacyGuardScreen
+import com.abyss.tools.feature.polyglot.PolyglotScreen
 import com.abyss.tools.feature.qrcraft.QrCraftScreen
 import com.abyss.tools.feature.sandbox.SandboxScreen
 import com.abyss.tools.feature.scriptlab.ScriptLabScreen
@@ -516,6 +517,10 @@ private fun PagingScreenRouter(
                 }
 
                 ToolCatalog.ID_QR_CRAFT -> QrCraftScreen(
+                    onBack = { backStack.pop() },
+                )
+
+                ToolCatalog.ID_POLYGLOT -> PolyglotScreen(
                     onBack = { backStack.pop() },
                 )
 

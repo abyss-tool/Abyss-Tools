@@ -16,6 +16,10 @@
     <cache-path
         name="qrcraft_share"
         path="qr-craft/share/" />
+    <!-- FEAT-047 Polyglot 生成器：产物分享 / 打开缓存目录 -->
+    <cache-path
+        name="polyglot"
+        path="polyglot/" />
     <!-- 诊断中心（U3 收口，M3E 改版 §5）：导出日志分享缓存目录 -->
     <cache-path
         name="diag_share"

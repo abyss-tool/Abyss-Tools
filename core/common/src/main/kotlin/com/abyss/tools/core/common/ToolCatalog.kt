@@ -93,6 +93,9 @@ object ToolCatalog {
     const val ID_APP_MANAGER = "app-manager"
     const val ID_SHIZUKU_KIT = "shizuku-kit"
     const val ID_QR_CRAFT = "qr-craft"
+
+    /** FEAT-047：Polyglot 生成器（高级实验性 · 分级白名单 + 流式拼接 + ZIP 偏移修正）。 */
+    const val ID_POLYGLOT = "polyglot"
     const val ID_TASK_BLUEPRINT = "task-blueprint"
     const val ID_AUTOMATION = "automation"
     const val ID_DYNAMIC_ISLAND = "dynamic-island"
@@ -501,6 +504,22 @@ object ToolCatalog {
             status = ToolStatus.BUILT_IN,
             iconKey = "qr",
             access = ToolAccess(),
+        ),
+
+        // ── 开发与构建 · 高级实验性（FEAT-047）──────────────────────────
+        ToolDef(
+            id = ID_POLYGLOT,
+            title = "Polyglot 生成器",
+            category = ToolCategory.DEV,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "folder_zip",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(
+                    mode("生成", NONE, "本地流式拼接"),
+                    mode("双轨检测", NONE, "宿主轨 + ZIP 轨"),
+                ),
+            ),
         ),
 
         // ── 自动化 ────────────────────────────────────────────────────
