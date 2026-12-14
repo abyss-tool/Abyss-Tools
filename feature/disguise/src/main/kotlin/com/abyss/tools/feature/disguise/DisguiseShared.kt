@@ -47,6 +47,8 @@ import com.abyss.tools.core.designsystem.component.capabilityLabels
 import com.abyss.tools.core.designsystem.component.guideTarget
 import com.abyss.tools.core.designsystem.component.pressScale
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 
@@ -125,6 +127,7 @@ internal fun ShizukuGuardBanner(
         tone = ChipTone.WARN,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             if (running == null) {
                 OutlinedButton(onClick = onOpenShizuku) { Text("打开 Shizuku") }
             } else {

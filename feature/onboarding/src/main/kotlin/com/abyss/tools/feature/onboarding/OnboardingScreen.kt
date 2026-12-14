@@ -69,6 +69,8 @@ import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
 import com.abyss.tools.core.designsystem.theme.hud.HudTokens
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.ShizukuVariant
 import com.abyss.tools.core.shell.ShizukuVariants
@@ -497,6 +499,7 @@ private fun ShizukuSetupStep(
         },
     )
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
         if (running == null) {
             Button(onClick = onOpenShizuku) {
                 Text(
@@ -565,6 +568,7 @@ private fun InstallPermStep(
         tone = if (granted) ChipTone.OK else ChipTone.WARN,
     )
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
         if (!granted) {
             Button(onClick = onOpenSettings) { Text("前往系统设置") }
         }

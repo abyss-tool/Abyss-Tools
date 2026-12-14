@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

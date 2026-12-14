@@ -85,6 +85,8 @@ import com.abyss.tools.core.common.withMono
 import com.abyss.tools.core.common.withStompbox
 import com.abyss.tools.core.common.withTuft
 import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.wallpaperbridge.LocalWallpaperThemeSnapshot
 import com.abyss.tools.core.common.background.WallpaperSourceKind
 import com.abyss.tools.feature.wallpaper.InAppWallpaperController
@@ -1499,7 +1501,7 @@ private fun NexusSectionCard(
         }
         if (onOpenNexus != null) {
             Spacer(Modifier.size(8.dp))
-            OutlinedButton(onClick = onOpenNexus) {
+            OutlinedButton(modifier = Modifier.hudRightHand(), onClick = onOpenNexus) {
                 Text(
                     text = "前往控制台",
                     color = MaterialTheme.colorScheme.onSurface,
@@ -3830,6 +3832,7 @@ private fun UpdateSectionCard(
 
         Spacer(Modifier.size(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             Button(onClick = onCheck, enabled = checkUi !is CheckUi.Checking) {
                 Text("检查更新")
             }
@@ -3880,7 +3883,7 @@ private fun SelfUpdateUi(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.size(8.dp))
-                        OutlinedButton(onClick = onSwitchToFull) { Text("改用完整包更新") }
+                        OutlinedButton(modifier = Modifier.hudRightHand(), onClick = onSwitchToFull) { Text("改用完整包更新") }
                     }
 
                     plan?.isPatchChain == true -> Button(onClick = onInstall) {
@@ -3964,6 +3967,7 @@ private fun SelfUpdateUi(
                 )
                 Spacer(Modifier.size(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     if (downloadUrl != null) {
                         Button(onClick = onInstall) { Text("重试下载并安装") }
                     }
@@ -4001,7 +4005,7 @@ private fun ChangelogDialog(
                         color = MaterialTheme.colorScheme.error,
                     )
                     Spacer(Modifier.size(8.dp))
-                    TextButton(onClick = onRetry) { Text("重试") }
+                    TextButton(modifier = Modifier.hudRightHand(), onClick = onRetry) { Text("重试") }
                 }
 
                 is UiState.Data -> Column(
@@ -4139,7 +4143,7 @@ private fun AboutCard(versionName: String, onShowLicense: () -> Unit) {
         Spacer(Modifier.size(10.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(Modifier.size(10.dp))
-        TextButton(onClick = onShowLicense) { Text("许可与免责声明（UGRL）") }
+        TextButton(modifier = Modifier.hudRightHand(), onClick = onShowLicense) { Text("许可与免责声明（UGRL）") }
     }
 }
 
@@ -4229,6 +4233,7 @@ private fun DiagnosticsCard() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     OutlinedButton(onClick = { showFullReport = true }) {
                         Text("查看完整报告")
                     }
@@ -4436,7 +4441,7 @@ private fun SessionEventRow(
         }
         if (canUndo) {
             Spacer(Modifier.size(8.dp))
-            TextButton(onClick = onUndo) { Text("撤销") }
+            TextButton(modifier = Modifier.hudRightHand(), onClick = onUndo) { Text("撤销") }
         } else if (event.reversible && event.rollbackRef == null) {
             Spacer(Modifier.size(4.dp))
             Text(

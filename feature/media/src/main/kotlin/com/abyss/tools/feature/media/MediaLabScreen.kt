@@ -77,6 +77,8 @@ import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -464,7 +466,7 @@ private fun PickCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.size(12.dp))
-        Button(onClick = onPick) { Text("选择视频") }
+        Button(modifier = Modifier.hudRightHand(), onClick = onPick) { Text("选择视频") }
         if (sourceName != null) {
             Spacer(Modifier.size(4.dp))
             HudListItem(
@@ -719,6 +721,7 @@ private fun JobRow(
                 }
 
                 MediaJob.JobStatus.DONE -> Row {
+                    if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     IconButton(onClick = onShare) {
                         Icon(imageVector = Icons.Rounded.Share, contentDescription = "分享")
                     }

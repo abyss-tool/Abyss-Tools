@@ -74,6 +74,8 @@ import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.common.UiState
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.SessionLog
 import com.abyss.tools.core.shell.SessionOutcome
 import com.abyss.tools.core.shell.ShellGateway
@@ -1234,7 +1236,7 @@ private fun ScriptRow(
         },
         trailingContent = {
             Box {
-                IconButton(onClick = { menuExpanded = true }) {
+                IconButton(modifier = Modifier.hudRightHand(), onClick = { menuExpanded = true }) {
                     Icon(imageVector = Icons.Rounded.MoreVert, contentDescription = "脚本操作")
                 }
                 DropdownMenu(
@@ -1526,6 +1528,7 @@ private fun ScriptRepoPreviewDialog(
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                 when {
                     !installed -> TextButton(enabled = !busy, onClick = onDownload) { Text("下载安装") }
                     preview != null && preview.importable -> {

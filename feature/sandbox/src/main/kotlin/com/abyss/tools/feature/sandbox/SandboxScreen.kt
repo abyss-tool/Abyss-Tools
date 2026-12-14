@@ -70,6 +70,8 @@ import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
@@ -367,7 +369,7 @@ fun SandboxScreen(
                 SectionHeader(
                     title = "用户空间",
                     trailing = {
-                        IconButton(onClick = { if (!busy) refresh() }, enabled = !busy) {
+                        IconButton(modifier = Modifier.hudRightHand(), onClick = { if (!busy) refresh() }, enabled = !busy) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "刷新用户列表",
@@ -815,6 +817,7 @@ private fun UserRow(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
+                        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                         IconButton(onClick = onStart, enabled = !busy) {
                             Icon(
                                 imageVector = Icons.Rounded.PlayArrow,
@@ -825,6 +828,7 @@ private fun UserRow(
                         if (!systemSide) {
                             Box {
                                 IconButton(
+                                    modifier = Modifier.hudRightHand(),
                                     onClick = { menuExpanded = true },
                                     enabled = !busy,
                                 ) {
@@ -1074,9 +1078,11 @@ private fun AppRow(
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                 TextButton(onClick = onInstall, enabled = enabled) { Text("双开") }
                 Box {
                     IconButton(
+                        modifier = Modifier.hudRightHand(),
                         onClick = { menuExpanded = true },
                         enabled = enabled,
                     ) {

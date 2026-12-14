@@ -65,6 +65,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import kotlinx.coroutines.CoroutineScope
@@ -724,7 +726,7 @@ private fun AppOpsRow(
         supportingContent = { Text(op) },
         trailingContent = {
             Box {
-                IconButton(onClick = { menuExpanded = true }, enabled = !busy) {
+                IconButton(modifier = Modifier.hudRightHand(), onClick = { menuExpanded = true }, enabled = !busy) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = "选择模式",
@@ -780,6 +782,7 @@ private fun PermRow(
             Row {
                 // pm grant 对已授予权限直接报错（pm revoke 对未授予同理）——
                 // 非法动作就地禁用：只留合法方向，不把注定失败的命令丢给系统
+                if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                 TextButton(onClick = onGrant, enabled = !busy && state == false) { Text("授予") }
                 TextButton(onClick = onRevoke, enabled = !busy && state == true) { Text("回收") }
             }

@@ -43,6 +43,8 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.HudBadge
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -302,7 +304,7 @@ private fun PermissionAuditSheet(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TextButton(onClick = { sheetScope.launch { reload() } }) { Text("重试") }
+                    TextButton(modifier = Modifier.hudRightHand(), onClick = { sheetScope.launch { reload() } }) { Text("重试") }
                 }
                 parseFailed -> Text(
                     text = "未能从 dumpsys 输出解析出权限段（格式不识别）—— 不猜测，请反馈机型。",
@@ -371,6 +373,7 @@ private fun AuditPermRow(
         trailingContent = {
             Row {
                 // pm grant 对已授予直接报错（revoke 对未授予同理）—— 只留合法方向
+                if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                 TextButton(onClick = onGrant, enabled = !busy && granted == false) { Text("授予") }
                 TextButton(onClick = onRevoke, enabled = !busy && granted == true) { Text("回收") }
             }
@@ -631,7 +634,7 @@ internal fun DeviceIdlePanel(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(onClick = { scope.launch { reload() } }) { Text("重试") }
+                TextButton(modifier = Modifier.hudRightHand(), onClick = { scope.launch { reload() } }) { Text("重试") }
             }
             entries.orEmpty().isEmpty() -> Text(
                 text = "白名单为空（读取成功，无任何条目）",
@@ -908,6 +911,7 @@ internal fun NetPolicyPanel(
                 Spacer(Modifier.size(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // 已知策略的重复方向就地禁用；未知 / 读取失败仍可发（系统如实回应）
+                    if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     FilledTonalButton(
                         onClick = { applyUidPolicy(true) },
                         enabled = !runner.busy && uid != null && policyValue != 1,

@@ -60,6 +60,8 @@ import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
@@ -545,6 +547,7 @@ private fun OverviewTab(
 
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                 Button(onClick = onLoad, enabled = !busy) {
                     if (busy) {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -895,11 +898,11 @@ private fun RestrainTab(
                     )
                 }
                 if (pkg in restrained) {
-                    TextButton(onClick = { onUndoRestrain(pkg) }, enabled = !busy) {
+                    TextButton(modifier = Modifier.hudRightHand(), onClick = { onUndoRestrain(pkg) }, enabled = !busy) {
                         Text("撤销")
                     }
                 } else {
-                    OutlinedButton(onClick = { onRestrain(pkg) }, enabled = !busy) {
+                    OutlinedButton(modifier = Modifier.hudRightHand(), onClick = { onRestrain(pkg) }, enabled = !busy) {
                         Text("收编")
                     }
                 }
@@ -928,7 +931,7 @@ private fun RestrainTab(
                     row.uid?.let { uidIndex[it] }.orEmpty().isNotEmpty()
                 }?.let { row -> row.uid?.let { uidIndex[it] }?.firstOrNull() }
                 if (headPkg != null) {
-                    OutlinedButton(onClick = { onTrimMemory(headPkg) }, enabled = !busy) {
+                    OutlinedButton(modifier = Modifier.hudRightHand(), onClick = { onTrimMemory(headPkg) }, enabled = !busy) {
                         Text("请求头部应用收缩内存")
                     }
                 }
@@ -959,6 +962,7 @@ private fun ShizukuGateHint(
         )
         Spacer(Modifier.size(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             if (running) {
                 Button(onClick = onRequestShizukuPermission) { Text("立即授权") }
             } else {

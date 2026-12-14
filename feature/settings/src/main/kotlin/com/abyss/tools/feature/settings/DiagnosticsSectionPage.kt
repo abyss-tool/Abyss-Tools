@@ -46,6 +46,7 @@ import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
 import androidx.compose.material3.TextButton
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -211,13 +212,13 @@ fun DiagnosticsSectionPage() {
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 16.dp),
         ) {
-            IconButton(onClick = { copyRecent() }) {
+            IconButton(modifier = Modifier.hudRightHand(), onClick = { copyRecent() }) {
                 Icon(
                     imageVector = AbyssIcons.icon("copy"),
                     contentDescription = "复制最近诊断日志",
                 )
             }
-            IconButton(onClick = { exportAndShare() }) {
+            IconButton(modifier = Modifier.hudRightHand(), onClick = { exportAndShare() }) {
                 Icon(
                     // 图标归口 AbyssIcons（feature/settings 只依赖 icons-core，
                     // 直引 Icons.Rounded.Save 是编译隐患）；语义走归口映射。

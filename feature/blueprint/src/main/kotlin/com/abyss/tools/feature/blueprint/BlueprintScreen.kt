@@ -50,6 +50,8 @@ import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import kotlinx.coroutines.Dispatchers
@@ -500,7 +502,7 @@ private fun BlueprintLibraryRow(
                         )
                     }
                 } else {
-                    Button(onClick = onRun, enabled = !anyRunning && !gateBlocked) {
+                    Button(modifier = Modifier.hudRightHand(), onClick = onRun, enabled = !anyRunning && !gateBlocked) {
                         Icon(
                             imageVector = Icons.Rounded.PlayArrow,
                             contentDescription = null,
@@ -521,6 +523,7 @@ private fun BlueprintLibraryRow(
 
                 Spacer(Modifier.size(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     if (isUser) {
                         OutlinedButton(onClick = onEdit, enabled = !isRunning) { Text("编辑") }
                         if (confirmDelete) {
@@ -622,7 +625,7 @@ private fun AutomationTab(
                                 // keep-text: 空态一句（调度入口指路）
                                 message = "在蓝图编辑页打开「定时调度」即可（内置蓝图需先「复制为用户版」）",
                             )
-                            OutlinedButton(onClick = onCreate) { Text("新建蓝图") }
+                            OutlinedButton(modifier = Modifier.hudRightHand(), onClick = onCreate) { Text("新建蓝图") }
                         }
                     }
                 } else {

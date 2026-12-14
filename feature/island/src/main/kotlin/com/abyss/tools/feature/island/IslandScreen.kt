@@ -50,6 +50,7 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import kotlin.math.roundToInt
 
 /**
@@ -145,6 +146,7 @@ fun IslandScreen(onBack: () -> Unit) {
                     )
                     Spacer(Modifier.size(10.dp))
                     Button(
+                        modifier = Modifier.hudRightHand(),
                         onClick = {
                             runCatching { context.startActivity(OverlayPerm.overlaySettingsIntent()) }
                                 .onFailure {

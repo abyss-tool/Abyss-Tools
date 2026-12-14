@@ -65,6 +65,8 @@ import com.abyss.tools.core.common.background.ScanResult
 import com.abyss.tools.core.common.background.toHumanMessage
 import com.abyss.tools.core.appearance.AppearanceImageCache
 import com.abyss.tools.core.appearance.WallpaperFit
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.feature.background.BackgroundRepository
 import com.abyss.tools.feature.background.MpkgPreviewSource
 import com.abyss.tools.feature.background.MpkgScanStore
@@ -628,6 +630,7 @@ private fun EmptyPane(
             Spacer(Modifier.size(8.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             OutlinedButton(onClick = onPickTree) { Text("选择扫描目录") }
             OutlinedButton(onClick = onOpenOther) { Text("打开其他文件") }
         }
@@ -653,8 +656,8 @@ private fun ErrorPane(
             color = MaterialTheme.colorScheme.error,
         )
         Spacer(Modifier.size(16.dp))
-        OutlinedButton(onClick = onRetry) { Text("重试") }
-        TextButton(onClick = onPickTree) { Text("选择扫描目录") }
+        OutlinedButton(modifier = Modifier.hudRightHand(), onClick = onRetry) { Text("重试") }
+        TextButton(modifier = Modifier.hudRightHand(), onClick = onPickTree) { Text("选择扫描目录") }
     }
 }
 
@@ -819,7 +822,7 @@ private fun AssociationCard(
             }
             Switch(checked = enabled, onCheckedChange = onToggle)
         }
-        TextButton(onClick = onClearCache) { Text("清理扫描缓存") }
+        TextButton(modifier = Modifier.hudRightHand(), onClick = onClearCache) { Text("清理扫描缓存") }
     }
 }
 

@@ -46,6 +46,8 @@ import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.feature.downloader.engine.DownloadPhase
 import com.abyss.tools.feature.downloader.engine.TaskSnapshot
 import com.abyss.tools.feature.downloader.engine.VerifyState
@@ -149,6 +151,7 @@ fun DownloaderScreen(onBack: () -> Unit) {
                             .padding(top = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                         TextButton(onClick = { showMirrors = !showMirrors }) {
                             Text(
                                 if (showMirrors) "收起镜像" else "添加镜像",

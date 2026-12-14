@@ -69,7 +69,10 @@ internal fun HudErrorState(message: String, modifier: Modifier, onRetry: (() -> 
         )
         if (onRetry != null) {
             Spacer(Modifier.size(AbyssSpacing.M))
+            // §22 按键右手位：HUD 开启态重试键推至切角卡行尾右舷（基线
+            // ErrorState 的居中按钮不走本分支，AC-1 关闭态零漂移口径延续）。
             Button(
+                modifier = Modifier.hudRightHand(),
                 onClick = onRetry,
                 colors = ButtonDefaults.buttonColors(
                     // 合并批次：重试主操作随强调色线族换装（HUD 作用域 primary）。
