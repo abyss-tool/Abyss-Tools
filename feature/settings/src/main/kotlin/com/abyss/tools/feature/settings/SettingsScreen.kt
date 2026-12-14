@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -106,6 +107,7 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
 import com.abyss.tools.core.designsystem.glass.LocalGlassIntensity
+import com.abyss.tools.core.designsystem.glass.LocalGlassSamplingLive
 import com.abyss.tools.core.appearance.AppearanceSettings
 import com.abyss.tools.core.appearance.BlurQuality
 import com.abyss.tools.core.appearance.BlurSpec
@@ -3161,6 +3163,22 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                 GlassSafeModeBanner(
                     text = "渲染安全模式已启用：为保主壳可用，玻璃效果已整体降级，本页调校暂不生效；正常使用一段时间自动恢复，或到 设置 → 诊断 立即重置", // keep-text: 断路器降级状态反馈（FROSTED 档）——调校不生效必须可解释 + 可自愈路径
                 )
+            } else if (!LocalGlassSamplingLive.current) {
+                // 采样链降级横幅（用户反馈「玻璃与液滴面板选项无法生效」）：
+                // 透传态壁纸镜像不可得（动态壁纸无快照 / OEM 拒读）或系统低于
+                // Android 12 时，底栏整条玻璃链回落 M3 卡面 —— 滑杆全部失效
+                // 却无任何提示，用户只能盲调。CORE-006 v2 同款纪律：降级必须
+                // 可见可解释 + 可恢复路径。
+                GlassSafeModeBanner(
+                    text = "玻璃采样链未激活（系统低于 Android 12，或透传态壁纸镜像不可得），底栏已回落 M3 卡面，本页调校暂不生效，停止透传或换静态壁纸即可恢复", // keep-text: 降级状态反馈（透传镜像缺失 / API 不足）——调校不生效必须可解释 + 可恢复路径
+                )
+            } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                // 能力边界横幅（诚实声明，不冒充）：AGSL lens 需 API 33+，
+                // 31/32 上折射与色散被 vendored lens() 整体跳过 —— 折射类
+                // 调校不生效必须告知，其余（模糊 / 膜浓度 / 边缘光）照常。
+                GlassSafeModeBanner(
+                    text = "本机系统低于 Android 13，透镜折射与色散暂不可用，模糊 / 膜浓度 / 边缘光调校照常生效", // keep-text: 能力边界反馈（API 31/32 无 AGSL lens）——折射类调校不生效必须可解释
+                )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -3370,7 +3388,7 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "关闭后液滴只保留玻璃透镜",
+                        text = "开启后选中图标放大 1.18 倍，关闭恢复原尺寸",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

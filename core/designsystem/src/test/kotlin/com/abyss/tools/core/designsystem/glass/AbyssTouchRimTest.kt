@@ -17,9 +17,12 @@ import kotlin.math.roundToInt
  *  2. 按压门控（液态玻璃显示异常修复）= 静止 [TOUCH_RIM_REST_GLOW]
  *     柔和底光、按压满亮、press 越界实夹 —— 停靠静止的「常驻过曝光环」
  *     由它根治（FR-TOUCH-001「停靠态中心柔和底光」的量化落点）；
- *  3. 中心偏移：停靠居中（柔和底光），靠近哪侧弧光就在哪侧亮起；
- *  4. 偏移上限 0.35 —— 光晕永远不越出液滴宽度；
- *  5. 零位移默认值锚点（存量用户零回归）。
+ *  3. 弧光门控（液态玻璃显示异常修复 · 二轮）= 弧光短带只在按压 /
+ *     拖动中亮起、静止恒 0 —— 旧实现弧光与光晕共用静止底光，而弧光带
+ *     横向硬边，静止常驻即液滴「中间两道竖线」，由它 + 横向软边根治；
+ *  4. 中心偏移：停靠居中（柔和底光），靠近哪侧弧光就在哪侧亮起；
+ *  5. 偏移上限 0.35 —— 光晕永远不越出液滴宽度；
+ *  6. 零位移默认值锚点（存量用户零回归）。
  */
 class AbyssTouchRimTest {
 
@@ -90,6 +93,28 @@ class AbyssTouchRimTest {
         // 按压停靠 = 接近度(1) × 门控(1) —— 满亮（触碰反馈）
         val dockedPressed = touchRimIntensity(2f, 2) * touchRimPressGate(1f)
         assertEquals(1f, dockedPressed, 1e-4f)
+    }
+
+    // ── 2b. 弧光门控（液态玻璃显示异常修复 · 二轮）：静止恒 0 ────────
+
+    @Test
+    fun `arc gate is zero when idle`() {
+        // 停靠静止（press = 0）：弧光短带一律不画 —— 旧实现此处沿用
+        // 0.25 静止底光，硬边矩形常驻即液滴「中间两道竖线」的根因
+        assertEquals(0f, touchRimArcGate(0f), 1e-4f)
+        // 停靠静止的弧光合成强度恒 0（径向光晕另算，不属本门控）
+        assertEquals(0f, touchRimIntensity(2f, 2) * touchRimArcGate(0f), 1e-4f)
+    }
+
+    @Test
+    fun `arc gate reaches full brightness while pressed and clamps`() {
+        // 按压 / 拖动中（press = 1）：弧光满亮 —— 触碰才亮
+        assertEquals(1f, touchRimArcGate(1f), 1e-4f)
+        // 拖动中的中间态：线性跟随 press（回弹窗口内平滑衰减）
+        assertEquals(0.5f, touchRimArcGate(0.5f), 1e-4f)
+        // 越界实夹：负值与 >1 不发散（press 是 Animatable，防御性契约）
+        assertEquals(0f, touchRimArcGate(-0.5f), 1e-4f)
+        assertEquals(1f, touchRimArcGate(1.7f), 1e-4f)
     }
 
     // ── 3. 中心偏移：停靠居中，靠近哪侧弧光在哪侧亮起 ─────────────────

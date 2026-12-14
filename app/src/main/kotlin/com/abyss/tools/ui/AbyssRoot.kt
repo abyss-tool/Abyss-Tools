@@ -1,5 +1,6 @@
 package com.abyss.tools.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -70,6 +71,7 @@ import com.abyss.tools.core.designsystem.glass.LocalGlassLensScale
 import com.abyss.tools.core.designsystem.glass.LocalGlassLiquidBounce
 import com.abyss.tools.core.designsystem.glass.LocalGlassPressDeform
 import com.abyss.tools.core.designsystem.glass.LocalGlassReboundDamping
+import com.abyss.tools.core.designsystem.glass.LocalGlassSamplingLive
 import com.abyss.tools.core.designsystem.glass.LocalGlassTouchRim
 import com.abyss.tools.core.designsystem.glass.LocalGlassZeroDisplacement
 import com.abyss.tools.core.designsystem.glass.LocalGlassTintOpacity
@@ -761,6 +763,13 @@ fun AbyssRoot(
         LocalGlassIntensity provides settings.glassIntensity,
         // 分级降级（v0.7.8）：NO_LENS 档全玻璃件跳过 AGSL lens，其余效果保留
         LocalGlassLensEnabled provides lensEnabled,
+        // 玻璃采样链在位标记（用户反馈「玻璃与液滴面板选项无法生效」）：
+        // 透传态壁纸镜像不可得或系统低于 Android 12 时，底栏整条玻璃链
+        // 回落 M3 卡面，全部调校失效却没有状态反馈 —— 现在单点提供给
+        // 设置页如实告知（CORE-006 v2 断路器可见性收口同款纪律）。
+        LocalGlassSamplingLive provides (
+            effectiveBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            ),
         // FEAT-042 精调三参：色散 / 边缘光泽 / 膜浓度（设置页实时可调，重启保持）
         LocalGlassChromatic provides settings.glassChromatic,
         // v0.11.17：边缘渐变光总开关 = 0 才是真的关 —— 整栏 top rim、液滴
