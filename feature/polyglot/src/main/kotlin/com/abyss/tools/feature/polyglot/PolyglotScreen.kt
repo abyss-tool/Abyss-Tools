@@ -752,9 +752,9 @@ private fun SuccessCard(
 private fun formatBytes(bytes: Long): String {
     val kilobytes = bytes / 1024.0
     return if (kilobytes >= 1024.0) {
-        String.format(Locale.US, "%.1f MB", kilobytes / 1024.0)
+        "%.1f MB".format(Locale.US, kilobytes / 1024.0)
     } else {
-        String.format(Locale.US, "%.1f KB", kilobytes)
+        "%.1f KB".format(Locale.US, kilobytes)
     }
 }
 

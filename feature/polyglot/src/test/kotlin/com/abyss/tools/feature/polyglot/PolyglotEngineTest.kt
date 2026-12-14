@@ -61,7 +61,11 @@ class PolyglotEngineTest {
             PolyglotEngine.detect(output, HostFormat.PNG, hostLen)
             fail("未修正偏移的产物不应通过检测")
         } catch (failure: PolyglotException) {
-            assertTrue(failure.message!!.contains("重叠"))
+            // 宿主比 ZIP 中央目录更短时，重叠检查放行，由本地头签名校验兜底拒绝
+            assertTrue(
+                failure.message!!.contains("重叠") ||
+                    failure.message!!.contains("本地文件头"),
+            )
         }
     }
 
