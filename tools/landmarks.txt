@@ -431,3 +431,9 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: fun HudOverlay(modifier: Modifier = Modifier, contentInsetEnd: Dp = 0.dp) :: 页顶装饰条右舷避让入参（N-UI-008 §18：舰轨在位时装饰簇收缩到内容舱内绘制，不再越过舰轨分界互相遮挡；默认 0 整宽）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: val hudPrivilegeBranchActive :: 权限卡族 HUD 鲜艳化分支判定（N-UI-008 §18：权限管理卡切 primaryContainer + hudPanelChrome 锁定框 + 语义色按钮/图标，关闭态逐字原样）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: HudOverlay(contentInsetEnd :: 舰轨避让接线（N-UI-008 §18：App 壳顶层 tab 态传 hudRailWidth，页顶装饰簇不越舰轨分界；配套内容舱顶部净空 ContentTopClearance）
+
+# ── FEAT-047 · Polyglot 生成器（2026-12）────────────────────────────
+# 高级实验性工具：分级白名单 + 流式拼接 + ZIP 偏移修正 + 双轨检测。
+# 入口与工具目录稳定 id 是本功能的合并静默回退守卫锚点。
+feature/polyglot/src/main/kotlin/com/abyss/tools/feature/polyglot/PolyglotScreen.kt :: fun PolyglotScreen( :: FEAT-047 功能页入口
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_POLYGLOT = "polyglot" :: 工具目录稳定 id
