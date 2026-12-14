@@ -618,13 +618,20 @@ private fun QuickToolsEditSheet(
             // ── 底部：恢复默认 / 完成 ─────────────────────────────
             Spacer(Modifier.size(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // §23 按键右手位全量收口：HUD 开启态行首插推挤（恢复默认
+                // 同迁右舷），原中段 weight 间隙改簇内定宽；关闭态逐字保留。
+                if (hudRightHanded()) { Spacer(Modifier.weight(1f)) }
                 TextButton(
                     onClick = onRestoreDefault,
                     enabled = draft != QuickToolsPrefs.DEFAULT,
                 ) {
                     Text("恢复默认")
                 }
-                Spacer(Modifier.weight(1f))
+                if (hudRightHanded()) {
+                    Spacer(Modifier.size(8.dp))
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
                 Button(onClick = exitSheet) {
                     Text("完成")
                 }
@@ -710,7 +717,7 @@ private fun UpdateCard(
                 }
             }
             Spacer(Modifier.size(12.dp))
-            Button(onClick = onCheck, enabled = updateUi !is UpdateUi.Checking) {
+            Button(modifier = Modifier.hudRightHand(), onClick = onCheck, enabled = updateUi !is UpdateUi.Checking) {
                 Text("检查更新")
             }
         }

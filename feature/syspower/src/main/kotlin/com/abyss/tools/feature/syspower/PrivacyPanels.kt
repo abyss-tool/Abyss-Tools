@@ -452,7 +452,7 @@ internal fun SensitiveOpsPanel(runner: SysRunner) {
             }
         }
         Spacer(Modifier.size(8.dp))
-        Button(onClick = { runQuery() }, enabled = !querying) {
+        Button(onClick = { runQuery() }, enabled = !querying, modifier = Modifier.hudRightHand()) { // §23 按键右手位：无容器宿主键
             Text(if (querying) "查询中…" else "查询")
         }
         Spacer(Modifier.size(8.dp))

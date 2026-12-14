@@ -894,6 +894,7 @@ private fun CreateSpaceCard(
         )
         Spacer(Modifier.size(10.dp))
         FilledTonalButton(
+            modifier = Modifier.hudRightHand(), // §23 按键右手位：无容器宿主键 —— HUD 开启态右舷
             onClick = onCreate,
             enabled = !busy && authorized && name.isNotBlank(),
         ) {
@@ -995,7 +996,7 @@ private fun TwinAppCard(
                     color = MaterialTheme.colorScheme.error,
                 )
                 Spacer(Modifier.size(6.dp))
-                TextButton(onClick = onReloadApps) { Text("重试") }
+                TextButton(onClick = onReloadApps, modifier = Modifier.hudRightHand()) { Text("重试") } // §23 按键右手位
             }
 
             is UiState.Data -> {

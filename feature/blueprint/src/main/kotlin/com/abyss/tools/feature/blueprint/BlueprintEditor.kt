@@ -51,6 +51,7 @@ import com.abyss.tools.core.designsystem.component.rememberSheetHideExit
 import com.abyss.tools.core.designsystem.theme.hud.HudTimePicker
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
+import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import kotlinx.coroutines.Dispatchers
@@ -186,11 +187,16 @@ internal fun BlueprintEditor(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { if (!saving) onDismiss() }) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = "关闭编辑页",
-                )
+            // §23 按键右手位全量收口：HUD 开启态关闭键镜像至行尾右舷
+            //（§16 同款技术；关闭态左舷逐字保留）。
+            val backOnEnd = hudBackMirrored()
+            if (!backOnEnd) {
+                IconButton(onClick = { if (!saving) onDismiss() }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "关闭编辑页",
+                    )
+                }
             }
             Text(
                 text = if (initial == null) "新建蓝图" else "编辑蓝图",
@@ -200,6 +206,14 @@ internal fun BlueprintEditor(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
+            if (backOnEnd) {
+                IconButton(onClick = { if (!saving) onDismiss() }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "关闭编辑页",
+                    )
+                }
+            }
         }
 
         Column(

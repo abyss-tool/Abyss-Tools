@@ -47,6 +47,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.HudTokens
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
 
 /**
@@ -447,6 +448,7 @@ fun CapabilityGuardCard(
         if (target != null) {
             Spacer(Modifier.size(10.dp))
             OutlinedButton(
+                modifier = Modifier.hudRightHand(),
                 onClick = { onOpenCapability(target) },
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary),
             ) { Text("去授权") }

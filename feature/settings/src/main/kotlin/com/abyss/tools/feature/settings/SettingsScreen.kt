@@ -3586,7 +3586,7 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                 valueRange = 0f..0.75f,
             )
 
-            TextButton(onClick = { settings.resetGlassSettings() }) {
+            TextButton(modifier = Modifier.hudRightHand(), onClick = { settings.resetGlassSettings() }) {
                 Text("恢复玻璃默认值")
             }
 

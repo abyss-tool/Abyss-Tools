@@ -37,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.shell.ProviderCapability
 import com.abyss.tools.core.shell.ProviderState
 import com.abyss.tools.core.shell.ProviderStatus
@@ -219,7 +220,7 @@ private fun NexusTierCard(state: NexusConsoleState, onOpenShizuku: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.size(8.dp))
-            OutlinedButton(onClick = onOpenShizuku) {
+            OutlinedButton(onClick = onOpenShizuku, modifier = Modifier.hudRightHand()) { // §23 按键右手位：无容器宿主键
                 Text(
                     text = "去授权",
                     color = MaterialTheme.colorScheme.onSurface,
@@ -371,6 +372,7 @@ private fun NexusActivationCard(
             )
             Spacer(Modifier.size(8.dp))
             OutlinedButton(
+                modifier = Modifier.hudRightHand(), // §23 按键右手位：无容器宿主键
                 onClick = {
                     onCopy(state.adbCommand)
                     copied = true
