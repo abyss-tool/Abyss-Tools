@@ -129,8 +129,10 @@ val LocalGlassBlurScale = compositionLocalOf { 1f }
 val LocalGlassLensScale = compositionLocalOf { 1f }
 
 /**
- * 液滴放大图标开关（v0.11.22）：false 时液滴内不再绘制 1.18× 的放大图标，
- * 只保留玻璃透镜与选中色薄膜（更接近纯 iOS 液滴的观感）。
+ * 液滴放大图标开关（v0.11.22）：false 时选中字形不再绘制 1.18× 的
+ * 放大图标，只保留玻璃透镜与选中色薄膜（更接近纯 iOS 液滴的观感）。
+ * 零位移档（默认开）由 ③ 就地放大选中字形；旧交接模式由 4c 液滴内
+ * 放大 —— 两条路径同一 1.18 系数（开关名副其实，详见底栏 ③ 注释）。
  */
 val LocalGlassDropletMagnify = compositionLocalOf { true }
 
@@ -180,6 +182,16 @@ val LocalGlassPressDeform = compositionLocalOf { DEFAULT_PRESS_DEFORM }
  * 果冻式过冲，静止后不留残影。只换弹簧参数，不重建 motion。
  */
 val LocalGlassReboundDamping = compositionLocalOf { DEFAULT_REBOUND_DAMPING }
+
+/**
+ * 玻璃采样链是否在位（用户反馈「玻璃与液滴面板选项无法生效」）：
+ * false = 底栏整条玻璃链已回落 M3 卡面（透传态壁纸镜像不可得 / 系统
+ * 低于 Android 12 / 无活源），本页全部玻璃调校暂不生效。设置页
+ * 「玻璃与液滴」据此如实告知原因（CORE-006 v2 同款纪律 —— 断路器
+ * 降级必须可见可解释，不让人对著失效滑杆盲调）。由宿主壳在玻璃
+ * locals 装配处单点提供；默认 true（未接线处不误报）。
+ */
+val LocalGlassSamplingLive = compositionLocalOf { true }
 
 /**
  * 玻璃嵌套深度（v0.7.4）：玻璃件组合树内的层级，根为 0。

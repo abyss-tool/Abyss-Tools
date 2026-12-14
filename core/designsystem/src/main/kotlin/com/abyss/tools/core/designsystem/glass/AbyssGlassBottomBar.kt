@@ -487,6 +487,18 @@ fun AbyssGlassBottomBar(
                     item = item,
                     tint = tint,
                     showLabel = true,
+                    // 「液滴放大图标」名副其实修复（用户反馈「玻璃与液滴面板
+                    // 选项无法生效」）：零位移档（默认开）下 4c 整层下线，
+                    // magnify 旧实现结构性无消费方 —— 开关形同虚设。现零
+                    // 位移档由 ③ 就地放大选中字形（1.18×，静态选中态变换，
+                    // 与 tint 同拍切换、不参与滑动 / 长按交接，图标零位移
+                    // 硬条件不受影响）；旧交接模式（!zeroDisplacement）仍
+                    // 走 4c 液滴内放大，两条路径同一 1.18 系数。
+                    iconScale = if (zeroDisplacement && magnify && index == selectedIndex) {
+                        1.18f
+                    } else {
+                        1f
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .then(
