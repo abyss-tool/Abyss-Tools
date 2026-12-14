@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -43,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.background.MpkgContainerKind
 import com.abyss.tools.core.common.background.PkgmContract
 import com.abyss.tools.core.common.background.toHumanMessage
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.feature.background.MpkgPreviewSource
 import com.abyss.tools.feature.background.PkgmPackageDecoder
 import com.abyss.tools.feature.background.zipEntryNamesAt
@@ -447,6 +450,7 @@ private fun ActionRow(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             OutlinedButton(onClick = onBrowse) {
                 Text("浏览包内容")
             }

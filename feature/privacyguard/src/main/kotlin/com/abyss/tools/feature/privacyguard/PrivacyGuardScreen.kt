@@ -43,6 +43,8 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.feature.syspower.OpUsage
@@ -262,6 +264,7 @@ fun PrivacyGuardScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     Button(onClick = { collectOnce() }, enabled = !busy) {
                         if (busy) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -404,6 +407,7 @@ fun PrivacyGuardScreen(
                     )
                     Spacer(Modifier.size(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                         Button(
                             onClick = {
                                 if (busy) return@Button
@@ -506,6 +510,7 @@ private fun ShizukuGateHint(
         )
         Spacer(Modifier.size(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             if (running) {
                 Button(onClick = onRequestShizukuPermission) { Text("立即授权") }
             } else {

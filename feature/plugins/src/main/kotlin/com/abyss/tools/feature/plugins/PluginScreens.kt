@@ -69,6 +69,7 @@ import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import com.abyss.tools.core.plugin.LinuxRuntimePhase
@@ -381,6 +382,7 @@ fun PluginHubScreen(
                                         title = "我的插件",
                                         trailing = {
                                             androidx.compose.material3.TextButton(
+                                                modifier = Modifier.hudRightHand(),
                                                 onClick = { checkUpdates(state.value) },
                                             ) { Text(if (updatesChecked) "重新检查" else "检查更新") }
                                         },
@@ -1303,7 +1305,7 @@ private fun DataInstallUi(
                         )
                     }
                 } else {
-                    Button(onClick = onInstall) { Text("安装插件（数据框架）") }
+                    Button(modifier = Modifier.hudRightHand(), onClick = onInstall) { Text("安装插件（数据框架）") }
                 }
             }
 
@@ -1330,7 +1332,7 @@ private fun DataInstallUi(
                     color = MaterialTheme.colorScheme.error,
                 )
                 Spacer(Modifier.size(8.dp))
-                Button(onClick = onRetry) { Text("重试") }
+                Button(modifier = Modifier.hudRightHand(), onClick = onRetry) { Text("重试") }
             }
         }
     }
@@ -1497,7 +1499,7 @@ private fun PatchApplyUi(
                     color = MaterialTheme.colorScheme.error,
                 )
                 Spacer(Modifier.size(8.dp))
-                Button(onClick = onApply) { Text("重试应用") }
+                Button(modifier = Modifier.hudRightHand(), onClick = onApply) { Text("重试应用") }
             }
         }
     }
@@ -1589,7 +1591,7 @@ private fun InstallFlowUi(
                     color = MaterialTheme.colorScheme.error,
                 )
                 Spacer(Modifier.size(8.dp))
-                Button(onClick = onRetry, enabled = apkPublished) { Text("重试安装") }
+                Button(modifier = Modifier.hudRightHand(), onClick = onRetry, enabled = apkPublished) { Text("重试安装") }
             }
         }
     }

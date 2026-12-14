@@ -53,6 +53,8 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -691,6 +693,7 @@ private fun FailureCard(
         }
         Spacer(modifier = Modifier.size(AbyssSpacing.M))
         Row {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             OutlinedButton(onClick = onShowReason) {
                 Text("查看原因")
             }

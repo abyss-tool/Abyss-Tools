@@ -85,6 +85,8 @@ import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -721,6 +723,7 @@ private fun ApkLibraryCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             FilledTonalButton(
                 onClick = onExport,
                 enabled = !exportBusy && selected.isNotEmpty(),
@@ -1029,7 +1032,7 @@ private fun RestorePreviewCard(
             }
         }
         Spacer(Modifier.size(6.dp))
-        Button(onClick = onConfirm, enabled = !busy) {
+        Button(modifier = Modifier.hudRightHand(), onClick = onConfirm, enabled = !busy) {
             Text(if (busy) "恢复中…" else "恢复这份备份")
         }
     }

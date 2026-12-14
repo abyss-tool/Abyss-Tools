@@ -387,6 +387,13 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 # + 冻结红族提纯提亮（Red/RedDim/Stroke 三值）。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackMirror.kt :: fun hudBackMirrored( :: 返回键右舷单点裁决（N-UI-008 §16：HUD 开启态返回键镜像行尾右舷，关闭态左舷逐字保留零漂移）
 
+# ── N-UI-008 §22 · 按键右手位批次（2026-12-14）────────────────────────
+# 用户指令「把所有按键全部改为右手位，不仅是图片上的，所有都要改，
+# 仅限于赛博朋克2077主题开启时」：HudHandedness 单点裁决，Row 首键前
+# weight 推挤（64 处）+ 容器修饰符（42 处），关闭态零漂移。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudHandedness.kt :: fun hudRightHanded( :: 按键右手位单点裁决（N-UI-008 §22：HUD 开启态全部按键迁容器行尾右舷，关闭态零漂移）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudHandedness.kt :: fun Modifier.hudRightHand( :: 按键右手位修饰符落点（N-UI-008 §22：fillMaxWidth + wrapContent(CenterEnd)，非 HUD 档原样返回 this）
+
 # ── N-UI-009 · 赛博朋克2077文字体系与主题过渡动画（2026-12-14）────────
 # 用户指令「文字风格改成赛博朋克2077风格 / 过渡动画改成赛博朋克2077
 # 风格 / 修复开关主题强制返回首页 / 开关主题必须有过渡动画」：Rajdhani

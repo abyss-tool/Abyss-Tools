@@ -59,6 +59,8 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -226,6 +228,7 @@ fun WidgetStudioScreen(
                     },
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     OutlinedButton(onClick = { BlackHoleTicker.refreshNow(context) }) {
                         Icon(Icons.Rounded.Refresh, contentDescription = null, Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
@@ -239,6 +242,7 @@ fun WidgetStudioScreen(
                 SectionHeader(title = "添加黑洞时钟")
                 PinFeedbackText(pinFeedbackClock)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     Button(
                         onClick = {
                             pinFeedbackClock = requestPin(context, BlackHoleClockWidget::class.java)
@@ -290,14 +294,14 @@ fun WidgetStudioScreen(
                     headlineContent = { Text("灵动岛与悬浮球") },
                     supportingContent = { Text("WindowManager 悬浮件：拖拽 / 吸附 / 状态岛动画") },
                     trailingContent = {
-                        TextButton(onClick = { onOpenTool(ToolCatalog.ID_DYNAMIC_ISLAND) }) { Text("打开") }
+                        TextButton(modifier = Modifier.hudRightHand(), onClick = { onOpenTool(ToolCatalog.ID_DYNAMIC_ISLAND) }) { Text("打开") }
                     },
                 )
                 HudListItem(
                     headlineContent = { Text("动态壁纸") },
                     supportingContent = { Text("WallpaperService 引擎：液态玻璃同源光斑工坊") },
                     trailingContent = {
-                        TextButton(onClick = { onOpenTool(ToolCatalog.ID_LIVE_WALLPAPER) }) { Text("打开") }
+                        TextButton(modifier = Modifier.hudRightHand(), onClick = { onOpenTool(ToolCatalog.ID_LIVE_WALLPAPER) }) { Text("打开") }
                     },
                 )
             }
@@ -335,7 +339,7 @@ private fun GravityFamilyCard(
             // N-UI-002 FR-003：区块标题显式取色（onSurface）
             color = MaterialTheme.colorScheme.onSurface,
         )
-        FilledTonalButton(onClick = onPin) { Text("添加到桌面") }
+        FilledTonalButton(modifier = Modifier.hudRightHand(), onClick = onPin) { Text("添加到桌面") }
         PinFeedbackText(pinFeedback)
     }
 }

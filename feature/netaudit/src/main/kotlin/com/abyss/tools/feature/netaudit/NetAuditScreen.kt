@@ -2,6 +2,8 @@ package com.abyss.tools.feature.netaudit
 
 // 嵌套类型直引（解析器的数据类住在 object NetStatsParser 内 —— 保持
 // 单一命名空间，消费方经 import 拿到与测试同构的形态）。
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.feature.netaudit.NetStatsParser.NetStatsSnapshot
 import com.abyss.tools.feature.netaudit.NetStatsParser.UidTraffic
 import android.content.pm.ApplicationInfo

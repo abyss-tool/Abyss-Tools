@@ -51,6 +51,8 @@ import com.abyss.tools.core.designsystem.component.rememberSheetHideExit
 import com.abyss.tools.core.designsystem.theme.hud.HudTimePicker
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -228,6 +230,7 @@ internal fun BlueprintEditor(
             )
             Spacer(Modifier.size(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                 OutlinedButton(onClick = { doParse() }) { Text("校验 JSON") }
                 OutlinedButton(
                     onClick = {
@@ -434,6 +437,7 @@ internal fun BlueprintEditor(
                 HudTimePicker(state = pickerState)
                 Spacer(Modifier.size(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     TextButton(onClick = exitPicker) { Text("取消") }
                     Button(
                         onClick = {

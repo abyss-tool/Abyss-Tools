@@ -54,6 +54,8 @@ import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ActionRunner
 import com.abyss.tools.core.shell.EffectState
 import com.abyss.tools.core.shell.ShellGateway
@@ -239,7 +241,7 @@ fun ScenarioScreen(
                 }
             }
             item {
-                TextButton(enabled = !busy, onClick = {
+                TextButton(modifier = Modifier.hudRightHand(), enabled = !busy, onClick = {
                     importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
                 }) { Text("导入档位文件") }
             }
@@ -483,6 +485,7 @@ private fun ProfileRow(
             TextButton(enabled = enabled, onClick = onPreview) { Text("差异预览") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             TextButton(enabled = enabled, onClick = onExport) { Text("导出") }
             if (onDelete != null) {
                 TextButton(enabled = enabled, onClick = onDelete) { Text("删除") }

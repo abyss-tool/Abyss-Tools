@@ -42,6 +42,8 @@ import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import kotlinx.coroutines.Dispatchers
@@ -220,7 +222,7 @@ fun GuardScreen(
                         body = "拦截窗口需要「显示在其他应用上层」权限，请先在系统设置里开启",
                         tone = ChipTone.WARN,
                     ) {
-                        OutlinedButton(onClick = {
+                        OutlinedButton(modifier = Modifier.hudRightHand(), onClick = {
                             runCatching {
                                 context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))
                             }
@@ -413,6 +415,7 @@ fun GuardScreen(
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     Button(onClick = { runScan() }, enabled = !scanBusy) {
                         if (scanBusy) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -448,6 +451,7 @@ fun GuardScreen(
                 )
                 Spacer(Modifier.size(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     Button(onClick = { runDeepScan() }, enabled = !deepBusy) {
                         if (deepBusy) {
                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -558,6 +562,7 @@ private fun FindingCard(
         }
         Spacer(Modifier.size(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             OutlinedButton(onClick = onForceStop) { Text("强制停止") }
             Button(onClick = onPurge) { Text("卸载并清理") }
             OutlinedButton(onClick = onToggleWhitelist) {
@@ -623,6 +628,7 @@ private fun DeepFindingCard(
         }
         Spacer(Modifier.size(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             OutlinedButton(onClick = onForceStop) { Text("强制停止") }
             Button(onClick = onPurge) { Text("卸载并清理") }
             OutlinedButton(onClick = onToggleHashWhitelist) { Text("加入哈希白名单") }

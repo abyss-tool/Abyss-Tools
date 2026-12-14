@@ -44,6 +44,8 @@ import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 
 /**
  * 设备管理器能力面板（N-DO-001，v0.10.19）—— 官方 DPM 通道的诚实面板：
@@ -189,7 +191,7 @@ fun DeviceAdminScreen(
                     // 显式授权入口 —— 与 FEAT-038「去授权」同一落点。
                     if (!snapshot.has(Capability.DHIZUKU_ACTIVE)) {
                         Spacer(Modifier.size(8.dp))
-                        TextButton(onClick = { onOpenCapability(Capability.DHIZUKU_ACTIVE) }) {
+                        TextButton(modifier = Modifier.hudRightHand(), onClick = { onOpenCapability(Capability.DHIZUKU_ACTIVE) }) {
                             Text("去授权 Dhizuku（abyss-ultra 必备）")
                         }
                     }
@@ -219,6 +221,7 @@ fun DeviceAdminScreen(
                     )
                     Spacer(Modifier.size(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                         if (!identity.adminActive) {
                             Button(
                                 onClick = {
@@ -300,7 +303,7 @@ fun DeviceAdminScreen(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         if (entry.undo != null) {
-                            TextButton(onClick = {
+                            TextButton(modifier = Modifier.hudRightHand(), onClick = {
                                 journal.undoAt(index)?.let { undo ->
                                     execute(DeviceAdminCatalog.describe(undo))
                                 }

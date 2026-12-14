@@ -80,6 +80,8 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.io.File
@@ -539,6 +541,7 @@ private fun GeneratePane(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             Button(
                 onClick = onSavePng,
                 enabled = matrix?.isSuccess == true && !exporting,
@@ -658,7 +661,7 @@ private fun ScanPane(
         SectionHeader(
             title = "相册识别",
         )
-        Button(onClick = onPickImage, enabled = !decoding) {
+        Button(modifier = Modifier.hudRightHand(), onClick = onPickImage, enabled = !decoding) {
             if (decoding) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.size(8.dp))
@@ -720,6 +723,7 @@ private fun DecodedCard(
         )
         Spacer(Modifier.size(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             OutlinedButton(onClick = { onCopy(decoded.text) }) { Text("复制") }
             if (isUrl) {
                 Button(onClick = { onOpenUrl(decoded.text) }) { Text("打开链接") }
@@ -743,7 +747,7 @@ private fun HistorySection(
             title = "历史",
             trailing = {
                 if (items.isNotEmpty()) {
-                    TextButton(onClick = onClear) { Text("清空") }
+                    TextButton(modifier = Modifier.hudRightHand(), onClick = onClear) { Text("清空") }
                 }
             },
         )

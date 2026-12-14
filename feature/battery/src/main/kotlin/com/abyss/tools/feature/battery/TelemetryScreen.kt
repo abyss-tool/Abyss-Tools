@@ -53,6 +53,8 @@ import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -265,6 +267,7 @@ fun TelemetryScreen(onBack: () -> Unit) {
             item { HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp)) }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     TextButton(onClick = { confirmClear = true }) { Text("清理本设备遥测") }
                     TextButton(onClick = { exportLauncher.launch("abyss-telemetry.json") }) {
                         Text("导出（脱敏）")

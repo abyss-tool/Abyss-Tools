@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 
 /** 已装应用条目（选择器数据；本模块不依赖工具箱模块，故自带一份）。 */
 internal data class InstalledApp(
@@ -365,6 +367,7 @@ private fun StandbyBucketCard(
         )
         Spacer(Modifier.size(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
             TextButton(onClick = onPick, enabled = !busy) { Text("选择应用") }
             TextButton(onClick = { onQuery(pkg) }, enabled = !busy && pkg.isNotBlank()) {
                 Text("读当前档")

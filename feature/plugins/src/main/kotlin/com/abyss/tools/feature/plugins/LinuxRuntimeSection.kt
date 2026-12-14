@@ -20,6 +20,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.plugin.LinuxRuntimePhase
 import com.abyss.tools.core.plugin.LinuxRuntimeRemedy
 import com.abyss.tools.core.plugin.LinuxRuntimeStatus
@@ -72,6 +74,7 @@ internal fun LinuxRuntimeSectionCard(
             }
             Text(text = "原因：${status.reason}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                 when (status.remedy) {
                     LinuxRuntimeRemedy.INSTALL -> TextButton(onClick = onInstall) { Text("去安装") }
                     LinuxRuntimeRemedy.OPEN_PLUGIN -> TextButton(onClick = onOpenPlugin) { Text("打开 Linux 插件") }
@@ -121,6 +124,7 @@ internal fun ShizuposedSectionCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                 when (status.action) {
                     ShizuposedAction.OPEN_PROJECT -> TextButton(
                         onClick = { context.launchPackageOrUrl(null, ShizuposedFacts.PROJECT_URL) },

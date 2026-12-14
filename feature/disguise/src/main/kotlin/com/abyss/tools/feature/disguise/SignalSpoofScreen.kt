@@ -45,6 +45,8 @@ import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.theme.RemoteViewSimPalette
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.EffectState
 import com.abyss.tools.core.shell.OverlayCommands
 import com.abyss.tools.core.shell.ShellGateway
@@ -456,6 +458,7 @@ fun SignalSpoofScreen(
                         tone = com.abyss.tools.core.designsystem.component.ChipTone.WARN,
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                             Button(
                                 onClick = {
                                     if (overlayBusy) return@Button
@@ -691,6 +694,7 @@ fun SignalSpoofScreen(
                     )
                     Spacer(Modifier.size(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                         OutlinedButton(onClick = { refreshStates() }, enabled = !busy) {
                             Text("刷新真实状态")
                         }
@@ -719,6 +723,7 @@ fun SignalSpoofScreen(
                     )
                     Spacer(Modifier.size(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                         Button(
                             onClick = {
                                 applyVerifiedLegacy("飞行模式（回退）", true) { airplane = true }

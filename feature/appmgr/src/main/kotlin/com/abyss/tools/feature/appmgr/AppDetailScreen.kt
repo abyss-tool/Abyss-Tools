@@ -47,6 +47,7 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
@@ -345,7 +346,7 @@ fun AppDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.size(6.dp))
-                            OutlinedButton(onClick = { shareExtracted(file) }) {
+                            OutlinedButton(modifier = Modifier.hudRightHand(), onClick = { shareExtracted(file) }) {
                                 Icon(
                                     imageVector = Icons.Rounded.Share,
                                     contentDescription = null,

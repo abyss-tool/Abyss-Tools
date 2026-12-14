@@ -2,6 +2,7 @@ package com.abyss.tools.feature.terminal
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -11,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.linuxruntime.LinuxShell
 import com.abyss.tools.core.linuxruntime.LinuxTerminalBackend
 import com.abyss.tools.core.linuxruntime.LinuxUnavailableException
@@ -205,6 +208,7 @@ internal fun LinuxBackendBanner(
 @Composable
 internal fun LinuxControlRow(onControl: (Int) -> Unit, onExit: () -> Unit) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
         TextButton(onClick = { onControl(TerminalControl.INTR) }) { Text("Ctrl-C 中断") }
         TextButton(onClick = { onControl(TerminalControl.EOF) }) { Text("Ctrl-D EOF") }
         TextButton(onClick = onExit) { Text("退出 Linux 会话") }

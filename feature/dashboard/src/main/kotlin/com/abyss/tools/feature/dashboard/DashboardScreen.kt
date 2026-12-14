@@ -57,6 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import kotlin.math.roundToInt
 import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.Capability
@@ -281,6 +283,7 @@ fun DashboardScreen(
                     title = "快捷工具",
                     trailing = {
                         TextButton(
+                            modifier = Modifier.hudRightHand(),
                             onClick = {
                                 draftIds = quickToolIds
                                 editing = true
