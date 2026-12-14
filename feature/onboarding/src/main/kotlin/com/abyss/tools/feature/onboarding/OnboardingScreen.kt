@@ -17,7 +17,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,7 +65,6 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.TierBadge
 import com.abyss.tools.core.designsystem.component.TierExplanationDialog
 import com.abyss.tools.core.designsystem.component.capabilityLabels
-import com.abyss.tools.core.designsystem.theme.hud.HudChrome
 import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
@@ -831,14 +829,12 @@ private fun PermissionCard(
             .fillMaxWidth()
             .let { m ->
                 if (hud != null) {
+                    // §20 无边框批次（2026-12-14 用户指令「取消掉所有边框
+                    // 但保留原本布局」「仅限于赛博朋克2077主题开启时」）：
+                    // 卡面描边随边框整族退役 —— 仅余切角卡底，布局零变动。
                     m
                         .clip(HudShapes.cutMediumShape())
                         .background(HudTokens.Surface)
-                        .border(
-                            1.dp,
-                            hudLine.copy(alpha = HudChrome.StrokeAlpha),
-                            HudShapes.cutMediumShape(),
-                        )
                 } else {
                     m
                         .clip(MaterialTheme.shapes.large)

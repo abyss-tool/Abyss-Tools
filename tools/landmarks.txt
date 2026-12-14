@@ -316,7 +316,7 @@ tools/hud_decoration_lint.py :: def check_strings_files( :: 第 21 步门禁（H
 # 逐参直传）；状态视图三件套 HUD 切角卡；引导页 PermissionCard HUD 分支；
 # HudMono 等宽三档字阶；AC-9 主题快照。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudM3.kt :: fun HudListItem( :: M3 十组件 HUD 归口包装（N-UI-008 M2：SearchBar/TimePicker/PullToRefreshBox/InputChip/PlainTooltip/SegmentedButton/ModalBottomSheet/ListItem/Badge/SnackbarHost 早退委托 + hud*Colors 色板工厂）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudStateViews.kt :: fun HudStateCard( :: 状态视图三件套 HUD 切角卡（N-UI-008 M2：cutMedium + Surface + 1dp Stroke，Loading/Error/Empty 早退委托）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudStateViews.kt :: fun HudStateCard( :: 状态视图三件套 HUD 切角卡（N-UI-008 M2：cutMedium + Surface；§20 无边框批次：1dp 描边退役，Loading/Error/Empty 早退委托）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: fun LoadingState( :: 三态占位件 HUD 早退分支挂载（N-UI-008 M2：HudThemeResolver.hudActive 委托 HudLoadingState）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTokens.kt :: val Readout = 14.sp :: HUD 等宽三档字阶冻结锚点（N-UI-008 M2 §3.3：micro 9sp / label 11sp / readout 14sp，HudThemeTest 同批冻结）
 feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt :: fun PermissionCard( :: 新手引导卡面 HUD 切角卡分支（N-UI-008 M2：免责声明与八步卡面单点收口）
@@ -326,10 +326,10 @@ core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 # 九处消费锚点 + 四装配点同档：通用组件 / 玻璃卡面 / 详情页底色 / 三个独立
 # composition 全部接 hudBackdrop + HudOverlay；HudChrome 静态几何（辉光 /
 # 粗横带 / 侧竖轨 / 四角角标 / 六边形雷达）；第 22 步全局覆盖门禁。
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun Modifier.hudPanelChrome( :: 切角面板 chrome（N-UI-008 M5：描边 + 四角角标，静态几何零持续 invalidation）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun DrawScope.drawHudGlobalChrome( :: 全屏 HUD chrome（N-UI-008 M5：顶部辉光 + 侧竖轨；§18 去遮挡：屏幕 y=0 顶带与四角角标退役，hudBackdrop 单笔绘制）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun Modifier.hudPanelChrome( :: 切角面板 chrome 入口（N-UI-008 M5；§20 无边框批次：锁定框整族退役改直通修饰符，签名/调用面零改动 —— 消费锚点保持防回潮）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun DrawScope.drawHudGlobalChrome( :: 全屏 HUD chrome（N-UI-008 M5：顶部辉光；§18 去遮挡：屏幕 y=0 顶带与四角角标退役；§20 无边框批次：侧竖轨随边框整族退役，hudBackdrop 单笔绘制）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun HudHexRadar( :: 六边形雷达盘（N-UI-008 M5：复用 hexagonVertices，青色内环 + 指针，纯装饰）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/AbyssCard.kt :: val hud = LocalHudTheme.current :: 卡片 HUD 分支（N-UI-008 M5：切角 + HudTokens.Surface + hudPanelChrome）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/AbyssCard.kt :: val hud = LocalHudTheme.current :: 卡片 HUD 分支（N-UI-008 M5：切角 + HudTokens.Surface + hudPanelChrome；§20 后 hudPanelChrome 直通无绘制）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: private val hudBranchActive :: 通用组件 HUD 分支判定（N-UI-008 M5：SectionHeader / hudHeaderDivider / warnStatic / maxStatic / InfoRow / ListRowCard 六处）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/Glass.kt :: val hud = LocalHudTheme.current :: 玻璃 M3 卡面档 HUD 分支（N-UI-008 M5：切角深红卡面，不触碰 canSampleLive）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: drawHudGlobalChrome(line) :: 根底色位接全屏 chrome（N-UI-008 M5 → 合并批次：结构线色改经强调色线族 line 传参，随 CyberpunkAccent 整档换装；§18 角标退役后 profile 入参删除）
@@ -411,7 +411,9 @@ app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: HudSignalCurtainHost( :: 
 # 数据条（进度语汇）、双语章节微标签冻结映射；全部仅 HUD 作用域生效，
 # 关闭态零漂移（AC-1 延续）。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun DrawScope.drawHudDotStrip( :: 点阵数据流带绘制（N-UI-008 §17：胶片孔式方点行，纯装饰零语义；§18 装配面收口：仅页顶装饰条一处消费）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: private fun DrawScope.drawHudLockBrackets( :: 锁定框角标族（N-UI-008 §17：角标臂 ×1.5 提重 + 顶缘实心色签 + 右上角方点，参考图目标锁定框语汇）
+# §20 无边框批次（2026-12-14 用户指令「取消掉所有边框但保留原本布局」「仅限于
+# 赛博朋克2077主题开启时」）：drawHudLockBrackets / drawHudCornerArms 与
+# EdgeTab*/CornerDot*/Bracket* token 随锁定框整族退役删除 —— 恢复即 revert 本批次。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBars.kt :: fun HudSegmentBar( :: 分段式数据条（N-UI-008 §17：弹药/生命条语汇，进度 → N 段离散方段，draw 阶段读值零重组，仅 HUD 作用域组合）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBars.kt :: fun hudSegmentFillCount( :: 满段计数纯函数（N-UI-008 §17：fail-closed NaN/越界/非法段数归零，JVM 单测锚点）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDecoration.kt :: val SECTION_EN :: 双语章节微标签冻结映射（N-UI-008 §17：中文标题 → 英文全大写微标，三源同值 HudDecoration/门禁/HudThemeTest，fail-closed 未登记回落 null）
@@ -429,7 +431,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 # 全部仅 HUD 作用域生效，关闭态零漂移（AC-1 延续）。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudNavRail.kt :: fun hudRailWidth( :: 舰轨宽度公开访问器（N-UI-008 §18：App 壳 HudOverlay 右舷避让宽度与轨宽同源，HudRailChrome internal 冻结表唯一公开读出口）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: fun HudOverlay(modifier: Modifier = Modifier, contentInsetEnd: Dp = 0.dp) :: 页顶装饰条右舷避让入参（N-UI-008 §18：舰轨在位时装饰簇收缩到内容舱内绘制，不再越过舰轨分界互相遮挡；默认 0 整宽）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: val hudPrivilegeBranchActive :: 权限卡族 HUD 鲜艳化分支判定（N-UI-008 §18：权限管理卡切 primaryContainer + hudPanelChrome 锁定框 + 语义色按钮/图标，关闭态逐字原样）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: val hudPrivilegeBranchActive :: 权限卡族 HUD 鲜艳化分支判定（N-UI-008 §18：权限管理卡 + 语义色按钮/图标；§20 无边框批次：hudPanelChrome 直通 + 按钮描边透明，关闭态逐字原样）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: HudOverlay(contentInsetEnd :: 舰轨避让接线（N-UI-008 §18：App 壳顶层 tab 态传 hudRailWidth，页顶装饰簇不越舰轨分界；配套内容舱顶部净空 ContentTopClearance）
 
 # ── FEAT-047 · Polyglot 生成器（2026-12）────────────────────────────

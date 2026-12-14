@@ -365,17 +365,20 @@ private fun CenterCapabilityRow(
         if (!granted) {
             // D-3：描边按钮统一 h=32dp。未开启 = 灰描边「去开启」；
             // 异常（探测到人话原因）= 白描边「重新授权」。
-            // §18 鲜艳化（HUD 分支）：行内动作按钮切 HUD 冻结语义色描边
+            // §18 鲜艳化（HUD 分支）：行内动作按钮切 HUD 冻结语义色
             //（去开启 = 交互青 / 重新授权 = 危险洋红，与 ChipTone HUD
             //  映射同源 —— 消除「粉色警报色承担常规动作」的语义错位）；
+            // §20 无边框批次（2026-12-14 用户指令「取消掉所有边框但保留
+            //  原本布局」「仅限于赛博朋克2077主题开启时」）：HUD 档按钮
+            //  描边透明化（几何 / 触控目标零变动，文字色承载语义）；
             // 关闭态原 role 取色逐字保留。
             val error = reason != null
             val actionColor: Color
             val actionBorder: Color
             if (hud) {
-                // HUD 档：文字与描边同色全亮语义色（洋红 / 青）
+                // HUD 档：文字全亮语义色（洋红 / 青）；§20 描边透明。
                 actionColor = if (error) HudTokens.Magenta else HudTokens.Cyan
-                actionBorder = actionColor
+                actionBorder = Color.Transparent
             } else {
                 actionColor = if (error) colors.primary else colors.secondary
                 actionBorder = if (error) {

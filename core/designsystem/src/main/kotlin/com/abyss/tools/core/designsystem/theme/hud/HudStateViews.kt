@@ -1,7 +1,6 @@
 package com.abyss.tools.core.designsystem.theme.hud
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -32,8 +31,9 @@ import com.abyss.tools.core.designsystem.theme.AbyssSpacing
  * 视觉语言（§4「统一 HudBackground + 切角卡」）：
  *  - 页面底色 / 栅格 / 扫描线由 AbyssRoot 根底色位（hudBackdrop）全局
  *    提供，状态视图自身不再叠栅格；
- *  - 容器为切角卡：[HudShapes] cutMedium 12dp + 深红卡底 + 1dp 线族描边
- *    （§3.2 分工规则：仪表 / 控制 / 卡片用切角）；
+ *  - 容器为切角卡：[HudShapes] cutMedium 12dp + 深红卡底（§20 无边框
+ *    批次：1dp 线族描边随边框整族退役；§3.2 分工规则：仪表 / 控制 /
+ *    卡片用切角）；
  *  - 文案与图标继续承载语义（朗读 / 大字号路径与基线一致），装饰层
  *    零 strings.xml（§2.3）—— 本文件不引入装饰串。
  */
@@ -100,8 +100,8 @@ internal fun HudEmptyState(title: String, message: String, modifier: Modifier) {
 }
 
 /**
- * 状态视图共用切角卡：cutMedium 12dp + Surface 深红卡底 + 1dp 线族描边
- *（结构线色随强调色换装；描边透明度 HudChrome.StrokeAlpha 冻结）。
+ * 状态视图共用切角卡：cutMedium 12dp + Surface 深红卡底（§20 无边框
+ * 批次：1dp 线族描边随边框整族退役 —— 仅余卡底与内距，布局零变动）。
  * 内距与基线三件套同构（外层 XXXL 留白保持，卡内收 XL / L）。
  */
 @Composable
@@ -109,15 +109,12 @@ private fun HudStateCard(
     modifier: Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    // 合并批次：结构线色组合期捕获（border 消费），随强调色换装。
-    val lineStroke = MaterialTheme.colorScheme.primary.copy(alpha = HudChrome.StrokeAlpha)
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(AbyssSpacing.XXXL)
             .clip(HudShapes.cutMediumShape())
             .background(HudTokens.Surface)
-            .border(1.dp, lineStroke, HudShapes.cutMediumShape())
             .padding(vertical = AbyssSpacing.XL, horizontal = AbyssSpacing.L),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

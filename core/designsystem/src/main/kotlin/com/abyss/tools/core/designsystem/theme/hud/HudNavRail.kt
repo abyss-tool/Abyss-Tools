@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -60,8 +59,11 @@ import java.util.Locale
  *  - **底部点阵带退役**：舰轨底部仅留节点标识（点阵带三处装配随
  *    §18 收口为页顶装饰条唯一装配点）；
  *  - **结构底不透**：RailSurfaceAlpha 0.92 → 1.0 —— 背景栅格 /
- *    扫描线 / 侧竖轨不再从舰轨底下透出（舰轨分界发丝线为唯一结构
- *    线，消除右舷双线观感）。
+ *    扫描线 / 侧竖轨不再从舰轨底下透出（消除右舷双线观感）。
+ * §20 无边框批次（2026-12-14 用户指令「取消掉所有边框但保留原本
+ * 布局」「仅限于赛博朋克2077主题开启时」）：舰轨左缘分界发丝线与
+ * 选中槽 hudPanelChrome 锁定框随边框整族退役 —— 舰轨仅余结构底 +
+ * 选中实色块底座 / 方向标 / cyan 读数，布局与触控目标零变动。
  *
  * 隔离纪律（§13.5 红线延续）：
  *  - 消费面唯一：App 壳 `AbyssRoot` 的 `LocalHudTheme.current != null`
@@ -93,16 +95,10 @@ fun HudGlassNavRail(
             .fillMaxHeight()
             .width(if (expanded) HudRailChrome.RailWidthExpanded else HudRailChrome.RailWidthCompact)
             .drawBehind {
-                // 舰轨结构底：深红黑（与 HudGlassBottomBar 无活源档同口径）
+                // 舰轨结构底：深红黑（与 HudGlassBottomBar 无活源档同口径）。
+                // §20 无边框批次（用户指令「取消掉所有边框但保留原本布局」）：
+                // 左缘发丝线（舰轨 / 内容舱结构分界）随边框整族退役 —— 仅余结构底。
                 drawRect(color = tokens.Surface.copy(alpha = HudRailChrome.RailSurfaceAlpha))
-                // 左缘发丝线：舰轨 / 内容舱的结构分界（§15 右舷 —— 分界在
-                // 左缘；强调色线族 @55%）
-                val hairline = HudChrome.StrokeWidth.toPx()
-                drawRect(
-                    color = line.copy(alpha = HudChrome.StrokeAlpha),
-                    topLeft = Offset(0f, 0f),
-                    size = Size(hairline, size.height),
-                )
             },
     ) {
         Column(

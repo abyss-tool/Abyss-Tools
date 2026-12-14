@@ -1,11 +1,11 @@
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力 · 最终收口版）
-> 规格编号：`N-UI-008` ｜ 状态：**M0→M2 + M5 已实现 · 合并批次（赛博朋克2077 = 深渊HUD主线 + 强调色随机界面随机触发）已实现 · §19 融合动效批次（2026-12-14）已实现待 CI** ｜ 优先级：**P2** ｜ 里程碑：**M2** ｜ 承载形态：**主壳内置** ｜ 基线：`v0.12.49 / versionCode 218 / main` ｜ 收口日期：**2026-12-12**（合并批次增补：2026-12-13；融合动效增补：2026-12-14）
+> 规格编号：`N-UI-008` ｜ 状态：**M0→M2 + M5 已实现 · 合并批次（赛博朋克2077 = 深渊HUD主线 + 强调色随机界面随机触发）已实现 · §19 融合动效批次已实现 · §20 无边框批次（2026-12-14）已实现待 CI** ｜ 优先级：**P2** ｜ 里程碑：**M2** ｜ 承载形态：**主壳内置** ｜ 基线：`v0.12.49 / versionCode 218 / main` ｜ 收口日期：**2026-12-12**（合并批次增补：2026-12-13；融合动效增补：2026-12-14；无边框增补：2026-12-14）
 > **本文件为整个对话的唯一最终裁决稿。** 落库动作 = 原地修订 `docs/abyss-specs/05-新增能力/N-UI-008-深渊HUD独立主题.md` 并同步 `SPEC-INDEX.md`；**不新增规格编号、不新增落库 .md 文件、不改规格计数**。
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `N-UI-008` |
-| 当前状态 | M0 契约 / M1 首发 / M2 全量 / M5 全局覆盖已实现（仓库既有）；**合并批次已实现：赛博朋克2077 与深渊 HUD 两主题卡合并为唯一「赛博朋克2077」卡（HUD 渲染主线），强调色线族随强调色换装 + 随机界面随机触发，夜之城整档替换路线退役（§13）**；**§19 融合动效批次（2026-12-14）已实现待 CI：四档动效收敛为唯一「融合动效」入口 + 四档随机池 + 随机界面随机触发换档**；M3 主题包暂缓；M6 Glitch 标志性瞬间维持未实现 |
+| 当前状态 | M0 契约 / M1 首发 / M2 全量 / M5 全局覆盖已实现（仓库既有）；**合并批次已实现：赛博朋克2077 与深渊 HUD 两主题卡合并为唯一「赛博朋克2077」卡（HUD 渲染主线），强调色线族随强调色换装 + 随机界面随机触发，夜之城整档替换路线退役（§13）**；**§19 融合动效批次已实现：四档动效收敛为唯一「融合动效」入口 + 四档随机池 + 随机界面随机触发换档；§20 无边框批次（2026-12-14）已实现待 CI：赛博朋克2077 开启态取消全部边框（锁定框 / 侧竖轨 / 发丝线 / ZONE 牌 / 状态卡 / M3 组件描边族 / 按钮描边），布局零变动**；M3 主题包暂缓；M6 Glitch 标志性瞬间维持未实现 |
 | 优先级 / 里程碑 | P2 / M2 |
 | 所属域 | 新增能力（界面 / 主题） |
 | 承载形态 | 主壳内置（**仅应用内**；不触系统状态栏 / 桌面组件 / 锁屏 / 动态壁纸） |
@@ -1022,3 +1022,65 @@ HudBackground 调用点同批）。
   `STATIC` / `HIGH_CONTRAST` 仍为 0 持续重绘；
 - **性能**：随机裁决仅在界面导航时发生，冷启动不换档（`drop(1)` 跳过
   首帧初值），无后台定时器、无逐帧随机。
+
+## 20. 无边框批次（2026-12-14）· 赛博朋克2077 开启态取消全部边框
+
+**用户指令**：「取消掉所有边框但保留原本布局」「仅限于赛博朋克2077
+主题开启时」。
+
+### 20.1 裁决（边框整族退役 · 布局零变动）
+
+- **边框定义**：沿组件边界画线的全部结构（容器描边 / 四角 L 角标 /
+  顶缘色签 / 角位方点 / 侧竖轨 / 分界发丝线 / ZONE 牌描边框 / 状态卡
+  描边 / M3 组件描边族 / OutlinedButton 描边）—— 全线退役；
+- **保留面**：卡底 / 舰轨结构底 / 选中实色块底座 / 方向标 / 粗横带 /
+  点阵带 / 栅格 / 扫描线 / 辉光 / 雷达 / 警示三角（图标字形）/ InfoRow
+  行首竖条（语汇 bullet，非容器边框）—— 均非边框，原样保留；
+- **布局纪律**：所有退役均为绘制层叠加（drawWithContent / drawBehind /
+  border / Colors 描边位），**零布局参与**——切角形状、内距、触控
+  目标、层级、字号一概不动（「保留原本布局」逐字成立）；
+- **单点收口**：`Modifier.hudPanelChrome` 改直通修饰符（签名与调用面
+  零改动）—— AbyssCard / ListRowCard / Glass HUD 分支 / 舰轨选中槽 /
+  权限卡 / 门禁工具卡自动随之无框化；`drawHudGlobalChrome` 仅余顶部
+  辉光（侧竖轨退役）；`drawHudLockBrackets` / `drawHudCornerArms` 与
+  `EdgeTab*` / `CornerDot*` / `Bracket*` token 随批删除。
+
+### 20.2 消费面明细（HUD 作用域内）
+
+| 位置 | 退役项 | 保留项 |
+| --- | --- | --- |
+| HudChrome.kt | 锁定框整族（描边/角标/色签/方点）、侧竖轨 | 顶部辉光、点阵带、雷达、粗横带常量 |
+| HudNavRail.kt | 左缘分界发丝线、选中槽锁定框（hudPanelChrome 直通） | 结构底、选中实色块底座、方向标、cyan 读数 |
+| HudBackground.kt | ZONE 警示牌切角描边框（ZoneTagStrokeAlpha 随批删除） | 警示三角、文字、padding（布局原样） |
+| HudStateViews.kt | 状态卡 1dp 线族描边 | 切角卡底、内距 |
+| HudM3.kt | SearchBar dividerColor / TimePicker periodSelectorBorderColor / InputChip 双态描边 / SegmentedButton 双态描边（全透明化） | 全部容器色 / 内容色（选中态仍由容器色对承载） |
+| PrivilegeCards.kt | HUD 档 OutlinedButton 描边透明化 | 文字语义色（洋红/青）、32dp 高度、触控目标 |
+| HudThemeSection.kt | 主题卡预览描边（与真实 HUD 观感同构无框） | 预览底色、微码、冻结串 |
+| OnboardingScreen.kt | 引导卡 HUD 分支描边 | 切角卡底、文字色 |
+
+### 20.3 测试与门禁
+
+- `HudThemeTest`：§18 冻结族中 EdgeTabAlpha / BracketAlpha 两档断言
+  随锁定框退役删除（StrokeAlpha / BandAlpha / DotAlpha 三值继续冻结，
+  StrokeAlpha 消费面仅余底栏 HUD 外观变体的冻结代码）；
+- `HudM3SnapshotTest`：SearchBar dividerColor 与 SegmentedButton
+  双态 borderColor 断言改 `Color.Transparent`（几何 / 容器色断言不变）；
+- 第 22 步门禁 `hud_global_coverage_lint.py`：十处消费锚点
+  （`hudPanelChrome` 调用面 / `HudTokens.Surface` /
+  `drawHudGlobalChrome` 等）**全部保留** —— 函数直通但锚点在位，
+  防覆盖回潮红线不变；
+- landmarks：`drawHudLockBrackets` 条目随代码删除显式退役
+  （附恢复路径 = revert 本批次）；hudPanelChrome / drawHudGlobalChrome /
+  HudStateCard / AbyssCard / PrivilegeCards 条目描述同步 §20 语义。
+
+### 20.4 覆盖面边界与红线延续
+
+- **关闭态零漂移（AC-1）**：全部退役仅 HUD 作用域
+  （`LocalHudTheme != null` 分支 / HUD 专属绘制链）；关闭态
+  M3 默认边框、非 HUD 档（mono / stompbox / tuft）卡面描边、
+  底栏 droplet / 充电光环等功能性边框逐字原样；
+- **功能选择器边界**：QR 色板选中描边、QR/设置页 swatch 选中描边、
+  液滴球体 / 充电呼吸光环、岛面板 M3 描边为**跨主题功能性选中态 /
+  实体描边**（非 HUD 主题装饰），不在「边框」裁决射程内，原样保留；
+- **无新动画 / 无新 token**：纯绘制层退役，零 `infiniteRepeatable`、
+  零 pref 读写、零 strings.xml；隔离红线（AC-10）延续。

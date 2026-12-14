@@ -64,13 +64,14 @@ class HudThemeTest {
     fun chrome鲜艳化透明度族_18批提浓档位冻结() {
         // §16 曾冻结强调色线族 55%（当时用户未裁决加浓）；§18 用户裁决
         // 「权限管理那个颜色很难看，要更鲜艳一点，其他模块也改一下」——
-        // 提浓口径自此全线族化：描边 0.85 / 粗横带 0.80 / 点阵带 0.70 /
-        // 色签 1.0 / 角标 1.0（层级断离：全亮角标 > 0.85 描边）。
+        // 提浓口径自此全线族化：描边 0.85 / 粗横带 0.80 / 点阵带 0.70。
+        // §20 无边框批次（2026-12-14 用户指令「取消掉所有边框但保留原本
+        // 布局」）：色签 1.0 / 角标 1.0 两档随锁定框整族退役删除 ——
+        // 存量三值继续冻结（StrokeAlpha 消费面仅余底栏 HUD 外观变体，
+        // BandAlpha / DotAlpha 装饰带原样）。
         assertEquals(0.85f, HudChrome.StrokeAlpha, 0f)
         assertEquals(0.8f, HudChrome.BandAlpha, 0f)
         assertEquals(0.7f, HudChrome.DotAlpha, 0f)
-        assertEquals(1.0f, HudChrome.EdgeTabAlpha, 0f)
-        assertEquals(1.0f, HudChrome.BracketAlpha, 0f)
     }
 
     @Test
