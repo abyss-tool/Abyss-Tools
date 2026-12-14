@@ -2,7 +2,6 @@ package com.abyss.tools.feature.settings
 
 import android.content.Context
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -106,7 +105,8 @@ class HudThemeController(context: Context) {
  * 新增页面、不读写其它选项）。
  *
  * 预览色消费 core:designsystem 的 HudTokens 冻结令牌（调色板层静态语义
- * 色，ui_token_lint T1 豁免面），非硬编码色值。
+ * 色，ui_token_lint T1 豁免面），非硬编码色值；§20 无边框批次：预览
+ * 卡描边随边框整族退役（与真实 HUD 观感同构无框）。
  *
  * @param motion 当前活动档（四档之一；融合态由 [fusion] 前缀标注）
  * @param fusion 是否处于「融合动效」态 —— 预览标签显示「融合动效 · 当前档」
@@ -119,7 +119,7 @@ internal fun HudPreviewPanel(motion: HudMotion, fusion: Boolean = false) {
             .height(88.dp)
             .clip(HudShapes.cutMediumShape())
             .background(HudTokens.Bg)
-            .border(1.dp, HudTokens.Stroke, HudShapes.cutMediumShape())
+            // §20 无边框批次：预览卡描边退役 —— 与真实 HUD 观感同构无框。
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {

@@ -88,9 +88,10 @@ class HudM3SnapshotTest {
         }
         compose.waitForIdle()
 
-        // SearchBar：深红卡底 + 描边色分隔（hex 镜像防令牌被改而静默通过）
+        // SearchBar：深红卡底（§20 无边框批次：dividerColor 透明化，
+        // 描边色分隔退役 —— hex 镜像防令牌被改而静默通过）
         assertEquals(HudTokens.Surface, search!!.containerColor)
-        assertEquals(HudTokens.Stroke, search!!.dividerColor)
+        assertEquals(Color.Transparent, search!!.dividerColor)
         assertEquals(Color(0xFF14070B), search!!.containerColor)
 
         // §15 去白总闸：默认义眼红档下随机字色 ∈ {霓虹青, 荧光黄} swatch，
@@ -124,13 +125,14 @@ class HudM3SnapshotTest {
         assertEquals(scheme!!.onSecondaryContainer, chip!!.selectedLabelColor)
         assertEquals(scheme!!.onSecondaryContainer, chip!!.selectedTrailingIconColor)
 
-        // SegmentedButton：冻结对选中 / 近黑未选 / 线族边（§15）
+        // SegmentedButton：冻结对选中 / 近黑未选（§15；§20 无边框批次：
+        // 双态描边透明化 —— 选中/未选由容器色对承载，几何零变动）
         assertEquals(scheme!!.secondaryContainer, seg!!.activeContainerColor)
         assertEquals(scheme!!.onSecondaryContainer, seg!!.activeContentColor)
-        assertEquals(scheme!!.primary, seg!!.activeBorderColor)
+        assertEquals(Color.Transparent, seg!!.activeBorderColor)
         assertEquals(HudTokens.Bg, seg!!.inactiveContainerColor)
         assertEquals(HudTokens.TextDim, seg!!.inactiveContentColor)
-        assertEquals(HudTokens.Stroke, seg!!.inactiveBorderColor)
+        assertEquals(Color.Transparent, seg!!.inactiveBorderColor)
 
         // ListItem：深红行底 / 随机字色正文 / 暗红辅助 / 青尾件 / 红序行
         assertEquals(HudTokens.Surface, item!!.containerColor)

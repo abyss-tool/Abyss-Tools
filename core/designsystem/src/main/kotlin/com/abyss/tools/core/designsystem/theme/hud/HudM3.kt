@@ -126,12 +126,13 @@ fun HudSearchBar(
     )
 }
 
-/** SearchBar HUD 外观：深红卡底 + 描边色分隔（§15：直角 shape 由归口件下发）。 */
+/** SearchBar HUD 外观：深红卡底（§20 无边框批次：描边色分隔改透明 ——
+ * HUD 作用域零边框，几何/布局零变动）。 */
 @Composable
 internal fun hudSearchBarColors(): SearchBarColors =
     SearchBarDefaults.colors(
         containerColor = HudTokens.Surface,
-        dividerColor = HudTokens.Stroke,
+        dividerColor = Color.Transparent,
     )
 
 // ── TimePicker（蓝图编辑器唯一调用点）────────────────────────────────
@@ -163,7 +164,8 @@ internal fun hudTimePickerColors(): TimePickerColors =
         clockDialContentColor = HudTokens.TextDim,
         selectorColor = MaterialTheme.colorScheme.primary,
         containerColor = HudTokens.Surface,
-        periodSelectorBorderColor = HudTokens.Stroke,
+        // §20 无边框批次：时段选择器描边改透明（布局零变动）。
+        periodSelectorBorderColor = Color.Transparent,
         periodSelectorSelectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         periodSelectorContainerColor = HudTokens.Bg,
         periodSelectorSelectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -220,7 +222,8 @@ fun HudPullToRefreshBox(
 // ── InputChip（终端历史 chip 唯一调用点）─────────────────────────────
 
 /**
- * M3 InputChip 的 HUD 归口（§3.2：输入 / 筛选件保留 M3 形状，换色 + 换描边）。
+ * M3 InputChip 的 HUD 归口（§3.2：输入 / 筛选件保留 M3 形状，换色；
+ * §20 无边框批次：描边透明化 —— 几何与内距零变动）。
  */
 @Composable
 fun HudInputChip(
@@ -265,14 +268,15 @@ internal fun hudInputChipColors() = InputChipDefaults.inputChipColors(
     selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
 )
 
-/** InputChip HUD 描边：常态红描边（hud.stroke），选中态线族实线。 */
+/** InputChip HUD 描边：§20 无边框批次 —— 常态 / 选中描边均透明（几何
+ *  与内距零变动，选中态仍由 selectedContainerColor 冻结对承载）。 */
 @Composable
 internal fun hudInputChipBorder(selected: Boolean): BorderStroke? =
     InputChipDefaults.inputChipBorder(
         enabled = true,
         selected = selected,
-        borderColor = HudTokens.Stroke,
-        selectedBorderColor = MaterialTheme.colorScheme.primary,
+        borderColor = Color.Transparent,
+        selectedBorderColor = Color.Transparent,
     )
 
 // ── Tooltip（终端页两处 PlainTooltip）────────────────────────────────
@@ -332,18 +336,19 @@ fun SingleChoiceSegmentedButtonRowScope.HudSegmentedButton(
 }
 
 /**
- * SegmentedButton HUD 外观（§15：选中 = secondary 冻结对 + primary
- * 线族边 —— 随强调色换装，白字退役；未选近黑 + 描边双态不变）。
+ * SegmentedButton HUD 外观（§15：选中 = secondary 冻结对；未选近黑；
+ * §20 无边框批次：双态描边均透明 —— 选中/未选仍由容器色对承载，
+ * 布局零变动）。
  */
 @Composable
 internal fun hudSegmentedButtonColors(): SegmentedButtonColors =
     SegmentedButtonDefaults.colors(
         activeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         activeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        activeBorderColor = MaterialTheme.colorScheme.primary,
+        activeBorderColor = Color.Transparent,
         inactiveContainerColor = HudTokens.Bg,
         inactiveContentColor = HudTokens.TextDim,
-        inactiveBorderColor = HudTokens.Stroke,
+        inactiveBorderColor = Color.Transparent,
     )
 
 // ── ModalBottomSheet（全仓 11 处弹层）─────────────────────────────────
