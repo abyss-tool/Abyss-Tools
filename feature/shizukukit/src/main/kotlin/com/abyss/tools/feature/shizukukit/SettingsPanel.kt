@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 
 /**
  * 系统设置面板（v0.12）：namespace 从下拉改成三枚常驻胶囊；键名预设做成
@@ -141,7 +142,11 @@ internal fun SettingsPanel(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                TextButton(onClick = { presetOpen = !presetOpen }) {
+                // §25 深度自检：常用键收展键右舷（KitCard 纵向卡内容，HUD 开启态行尾右舷）。
+                TextButton(
+                    modifier = Modifier.hudRightHand(),
+                    onClick = { presetOpen = !presetOpen },
+                ) {
                     Text(if (presetOpen) "收起常用键" else "常用键快填")
                 }
                 if (presetOpen) {

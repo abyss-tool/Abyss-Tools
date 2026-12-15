@@ -3886,7 +3886,10 @@ private fun SelfUpdateUi(
                         OutlinedButton(modifier = Modifier.hudRightHand(), onClick = onSwitchToFull) { Text("改用完整包更新") }
                     }
 
-                    plan?.isPatchChain == true -> Button(onClick = onInstall) {
+                    plan?.isPatchChain == true -> Button(
+                        modifier = Modifier.hudRightHand(), // §25 深度自检：右舷（同卡「改用完整包更新」键）
+                        onClick = onInstall,
+                    ) {
                         Text(
                             if (plan.sizeBytes > 0) {
                                 "下载并安装补丁（${humanizeBytes(plan.sizeBytes)}）"
@@ -3897,7 +3900,10 @@ private fun SelfUpdateUi(
                     }
 
                     else -> if (downloadUrl != null) {
-                        Button(onClick = onInstall) {
+                        Button(
+                            modifier = Modifier.hudRightHand(), // §25 深度自检：右舷（补丁链 / 整包两支同口径）
+                            onClick = onInstall,
+                        ) {
                             Text(
                                 if (sizeBytes > 0) {
                                     "下载并安装整包（${humanizeBytes(sizeBytes)}）"
