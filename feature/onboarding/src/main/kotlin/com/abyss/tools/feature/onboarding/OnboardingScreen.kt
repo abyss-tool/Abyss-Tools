@@ -642,11 +642,19 @@ private fun TierCenterStep(
         color = hudBodyColor(),
     )
     Row(verticalAlignment = Alignment.CenterVertically) {
+        // §25 深度自检增补：徽章 + 问号键簇右舷 —— HUD 开启态行首推挤、
+        // 原中段 weight 间隙改簇内定宽（§23 快捷工具表尾行同款双落点）；
+        // 关闭态左舷原布局逐字保留（AC-1 零漂移）。
+        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) }
         TierBadge(snapshot = snapshot, onClick = { showExplain = true })
         Spacer(Modifier.size(2.dp))
         HelpIconButton(onClick = { showExplain = true })
-        Spacer(Modifier.weight(1f))
         val next = snapshot.toNextTier
+        if (hudRightHanded()) {
+            Spacer(Modifier.size(8.dp))
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
         Text(
             text = when {
                 next == null -> "已是最高档"

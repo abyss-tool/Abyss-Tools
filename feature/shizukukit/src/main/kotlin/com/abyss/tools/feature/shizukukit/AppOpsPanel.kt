@@ -42,6 +42,7 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 
 /** 应用选择条目。 */
 internal data class AppEntry(
@@ -152,7 +153,11 @@ internal fun AppOpsPanel(
                     }
                     LabeledStatusChip(text = "更换", tone = ChipTone.INFO)
                 }
-                TextButton(onClick = { manualOpen = !manualOpen }) {
+                // §25 深度自检：手动输入收展键右舷（KitCard 纵向卡内容，HUD 开启态行尾右舷）。
+                TextButton(
+                    modifier = Modifier.hudRightHand(),
+                    onClick = { manualOpen = !manualOpen },
+                ) {
                     Text(if (manualOpen) "收起手动输入" else "手动输入包名")
                 }
                 if (manualOpen) {
@@ -196,7 +201,11 @@ internal fun AppOpsPanel(
                         )
                     }
                 }
-                TextButton(onClick = { customOpOpen = !customOpOpen }) {
+                // §25 深度自检：自定义 op 收展键右舷（同卡口径）。
+                TextButton(
+                    modifier = Modifier.hudRightHand(),
+                    onClick = { customOpOpen = !customOpOpen },
+                ) {
                     Text(if (customOpOpen) "收起自定义 op" else "自定义 op（Android 12+ 可加 android: 前缀）")
                 }
                 if (customOpOpen || op.isBlank()) {
