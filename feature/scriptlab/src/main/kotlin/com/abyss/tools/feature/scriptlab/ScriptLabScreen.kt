@@ -1236,7 +1236,10 @@ private fun ScriptRow(
         },
         trailingContent = {
             Box {
-                IconButton(modifier = Modifier.hudRightHand(), onClick = { menuExpanded = true }) {
+                // §24 Row 宿主键回收：ListItem trailing 槽先于正文测量（M3
+                // ListItemLayout 实现），Box 内键挂 hudRightHand 会吞满行宽
+                // 压塌 headline/supporting；槽位天然行尾右舷。
+                IconButton(onClick = { menuExpanded = true }) {
                     Icon(imageVector = Icons.Rounded.MoreVert, contentDescription = "脚本操作")
                 }
                 DropdownMenu(

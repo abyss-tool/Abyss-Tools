@@ -65,7 +65,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
-import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -726,7 +725,10 @@ private fun AppOpsRow(
         supportingContent = { Text(op) },
         trailingContent = {
             Box {
-                IconButton(modifier = Modifier.hudRightHand(), onClick = { menuExpanded = true }, enabled = !busy) {
+                // §24 Row 宿主键回收：ListItem trailing 槽先于正文测量（M3
+                // ListItemLayout 实现），Box 内键挂 hudRightHand 会吞满行宽
+                // 压塌 headline/supporting；槽位天然行尾右舷。
+                IconButton(onClick = { menuExpanded = true }, enabled = !busy) {
                     Icon(
                         imageVector = Icons.Rounded.MoreVert,
                         contentDescription = "选择模式",
