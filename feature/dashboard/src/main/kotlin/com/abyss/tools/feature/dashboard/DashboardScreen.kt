@@ -282,8 +282,10 @@ fun DashboardScreen(
                 SectionHeader(
                     title = "快捷工具",
                     trailing = {
+                        // §24 Row 宿主键回收：SectionHeader trailing 槽即 Row 作用域，
+                        // hudRightHand 曾吞满行宽致 weight(1f) 标题逐字竖排
+                        // （v0.12.72 截图实证）；trailing 槽天然位于行尾右舷，去修饰符即右舷。
                         TextButton(
-                            modifier = Modifier.hudRightHand(),
                             onClick = {
                                 draftIds = quickToolIds
                                 editing = true

@@ -381,8 +381,9 @@ fun PluginHubScreen(
                                     SectionHeader(
                                         title = "我的插件",
                                         trailing = {
+                                            // §24 Row 宿主键回收：trailing 槽即 Row 作用域，
+                                            // hudRightHand 吞满行宽会压塌 weight(1f) 标题；槽位天然行尾右舷。
                                             androidx.compose.material3.TextButton(
-                                                modifier = Modifier.hudRightHand(),
                                                 onClick = { checkUpdates(state.value) },
                                             ) { Text(if (updatesChecked) "重新检查" else "检查更新") }
                                         },
@@ -2233,7 +2234,9 @@ private fun AgentPinnedCard(manager: AgentReleaseManager) {
                             // 位并可复制（校验仍在 downloadVerified 全量比对）
                             trailing = {
                                 if (sha != null) {
-                                    TextButton(modifier = Modifier.hudRightHand(), onClick = { showSha = true }) { Text("查看摘要") }
+                                    // §24 Row 宿主键回收：InfoRow trailing 槽即 Row 作用域，
+                                    // hudRightHand 吞满行宽压塌 weighted 键值文本；槽位天然行尾右舷。
+                                    TextButton(onClick = { showSha = true }) { Text("查看摘要") }
                                 }
                             },
                         )

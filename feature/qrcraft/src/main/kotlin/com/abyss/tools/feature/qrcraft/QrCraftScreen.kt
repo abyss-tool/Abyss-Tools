@@ -747,7 +747,9 @@ private fun HistorySection(
             title = "历史",
             trailing = {
                 if (items.isNotEmpty()) {
-                    TextButton(modifier = Modifier.hudRightHand(), onClick = onClear) { Text("清空") }
+                    // §24 Row 宿主键回收：SectionHeader trailing 槽即 Row 作用域，
+                    // hudRightHand 吞满行宽压塌 weight(1f) 标题；槽位天然行尾右舷。
+                    TextButton(onClick = onClear) { Text("清空") }
                 }
             },
         )

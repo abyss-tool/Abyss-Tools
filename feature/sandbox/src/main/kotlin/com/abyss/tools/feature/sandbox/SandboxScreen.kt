@@ -369,7 +369,9 @@ fun SandboxScreen(
                 SectionHeader(
                     title = "用户空间",
                     trailing = {
-                        IconButton(modifier = Modifier.hudRightHand(), onClick = { if (!busy) refresh() }, enabled = !busy) {
+                        // §24 Row 宿主键回收：SectionHeader trailing 槽即 Row 作用域，
+                        // hudRightHand 吞满行宽压塌 weight(1f) 标题；槽位天然行尾右舷。
+                        IconButton(onClick = { if (!busy) refresh() }, enabled = !busy) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "刷新用户列表",
@@ -827,8 +829,10 @@ private fun UserRow(
                         TextButton(onClick = onSwitch, enabled = !busy) { Text("切换") }
                         if (!systemSide) {
                             Box {
+                                // §24 Row 宿主键回收：Box 在 Row 内且行已有
+                                // weight 推挤，键挂 hudRightHand 会吞满行宽
+                                // 饿死推挤 Spacer；行尾定位由既有推挤承担。
                                 IconButton(
-                                    modifier = Modifier.hudRightHand(),
                                     onClick = { menuExpanded = true },
                                     enabled = !busy,
                                 ) {
@@ -1082,8 +1086,9 @@ private fun AppRow(
                 if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                 TextButton(onClick = onInstall, enabled = enabled) { Text("双开") }
                 Box {
+                    // §24 Row 宿主键回收：同上 —— 行内已有 weight 推挤，
+                    // 键挂 hudRightHand 会吞满行宽饿死推挤 Spacer。
                     IconButton(
-                        modifier = Modifier.hudRightHand(),
                         onClick = { menuExpanded = true },
                         enabled = enabled,
                     ) {

@@ -294,14 +294,18 @@ fun WidgetStudioScreen(
                     headlineContent = { Text("灵动岛与悬浮球") },
                     supportingContent = { Text("WindowManager 悬浮件：拖拽 / 吸附 / 状态岛动画") },
                     trailingContent = {
-                        TextButton(modifier = Modifier.hudRightHand(), onClick = { onOpenTool(ToolCatalog.ID_DYNAMIC_ISLAND) }) { Text("打开") }
+                        // §24 Row 宿主键回收：ListItem trailing 槽先于正文测量（M3
+                        // ListItemLayout 实现），hudRightHand 吞满行宽会压塌
+                        // headline/supporting；槽位天然行尾右舷。
+                        TextButton(onClick = { onOpenTool(ToolCatalog.ID_DYNAMIC_ISLAND) }) { Text("打开") }
                     },
                 )
                 HudListItem(
                     headlineContent = { Text("动态壁纸") },
                     supportingContent = { Text("WallpaperService 引擎：液态玻璃同源光斑工坊") },
                     trailingContent = {
-                        TextButton(modifier = Modifier.hudRightHand(), onClick = { onOpenTool(ToolCatalog.ID_LIVE_WALLPAPER) }) { Text("打开") }
+                        // §24 Row 宿主键回收：同上 —— trailing 槽先测，去修饰符即右舷。
+                        TextButton(onClick = { onOpenTool(ToolCatalog.ID_LIVE_WALLPAPER) }) { Text("打开") }
                     },
                 )
             }

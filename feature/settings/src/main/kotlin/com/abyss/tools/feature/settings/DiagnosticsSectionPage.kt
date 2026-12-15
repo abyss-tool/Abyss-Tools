@@ -46,7 +46,7 @@ import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
 import androidx.compose.material3.TextButton
-import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -207,18 +207,26 @@ fun DiagnosticsSectionPage() {
 
         // U3 收口（M3E 改版 §5 导出行）：FloatingToolbar（64dp / IconButton 48dp
         // 触控）—— 复制走剪贴板，导出走 FileProvider 分享；Snackbar 反馈结果。
+        // §24 Row 宿主键回收（2026-12-15 诊断页截图反馈「解决这个问题」）：
+        // §22 给两键挂 hudRightHand（fillMaxWidth + wrapContent(CenterEnd)）
+        // —— FloatingToolbar 内容槽即 Row 作用域，键吞满 Box 全约束后
+        // 巨型胶囊（Surface 底 + CornerFull 容器形）整屏遮挡页面主体，第二键
+        // 被 Row 耗尽宽度后不可见；右手位改由容器锚点承载：HUD 开启态
+        // BottomEnd（尾缘 16dp 内距），关闭态 BottomCenter 逐字保留（AC-1）。
+        val toolbarRightHanded = hudRightHanded()
         AbyssFloatingToolbar(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 16.dp),
+                .align(if (toolbarRightHanded) Alignment.BottomEnd else Alignment.BottomCenter)
+                .padding(bottom = 16.dp)
+                .then(if (toolbarRightHanded) Modifier.padding(end = 16.dp) else Modifier),
         ) {
-            IconButton(modifier = Modifier.hudRightHand(), onClick = { copyRecent() }) {
+            IconButton(onClick = { copyRecent() }) {
                 Icon(
                     imageVector = AbyssIcons.icon("copy"),
                     contentDescription = "复制最近诊断日志",
                 )
             }
-            IconButton(modifier = Modifier.hudRightHand(), onClick = { exportAndShare() }) {
+            IconButton(onClick = { exportAndShare() }) {
                 Icon(
                     // 图标归口 AbyssIcons（feature/settings 只依赖 icons-core，
                     // 直引 Icons.Rounded.Save 是编译隐患）；语义走归口映射。

@@ -897,12 +897,14 @@ private fun RestrainTab(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                // §24 Row 宿主键回收：行内已有 weight(1f) 信息列，键挂
+                // hudRightHand 会吞满行宽饿死信息列；行尾右舷由既有承担。
                 if (pkg in restrained) {
-                    TextButton(modifier = Modifier.hudRightHand(), onClick = { onUndoRestrain(pkg) }, enabled = !busy) {
+                    TextButton(onClick = { onUndoRestrain(pkg) }, enabled = !busy) {
                         Text("撤销")
                     }
                 } else {
-                    OutlinedButton(modifier = Modifier.hudRightHand(), onClick = { onRestrain(pkg) }, enabled = !busy) {
+                    OutlinedButton(onClick = { onRestrain(pkg) }, enabled = !busy) {
                         Text("收编")
                     }
                 }

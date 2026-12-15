@@ -25,6 +25,23 @@ import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
  *    修饰符 —— 布局占满容器宽、内容包裹右对齐（fillMaxWidth +
  *    wrapContentSize(End)），同容器其余子件零感知。
  *
+ * §24 Row 宿主键回收（2026-12-15，诊断页巨型胶囊遮挡病灶）：
+ *  - [hudRightHand] 的 `fillMaxWidth()` 在 Row 作用域会吞满行宽 ——
+ *    非权重键先测，饿死后续 weight 推挤 / weight(1f) 标题 / 信息列
+ *    （仪表盘「快捷工具」标题逐字竖排即 v0.12.72 实证）；M3 组件
+ *    **trailing / trailingContent 槽也是 Row 作用域**（SectionHeader /
+ *    InfoRow / ListItem —— ListItem 先测 trailing 后测正文），同样
+ *    禁挂：槽位天然位于行尾右舷，无需修饰；
+ *  - **悬浮工具栏（FloatingToolbar / AbyssFloatingToolbar）内容槽即
+ *    Row 作用域**：键挂 [hudRightHand] 会吞满宿主 Box 全约束，工具栏
+ *    容器（CornerFull 容器形 + Surface 底）放大成整屏巨型胶囊遮挡
+ *    页面主体，第二键被行耗尽宽度后不可见 —— 右手位改由容器锚点
+ *    承载（HUD 开启态 BottomEnd，关闭态原锚点逐字保留，AC-1）；
+ *  - 判定法（新增消费点自检）：写 `XxxButton(modifier =
+ *    Modifier.hudRightHand(), …)` 前确认**按键的宿主容器不是 Row /
+ *    RowScope 槽位**（含组件库 trailing 槽）；是则改用 weight 推挤
+ *    或容器锚点，不挂本修饰符。
+ *
  * 工程红线：
  *  - **关闭态零漂移（AC-1）**：[hudRightHanded] 返回 false 时 Spacer
  *    不组合、修饰符原样返回 `this`（与 `Modifier.hudHeaderDivider`
@@ -52,7 +69,8 @@ fun hudRightHanded(): Boolean = LocalHudTheme.current != null &&
  * HUD 开启态：占满宿主宽 + 内容右对齐 —— 按键视觉落位容器右舷；
  * HUD 关闭态 / mono 档：原样返回（`this`，零漂移）。
  * Row 宿主勿用（RowScope 顺序布局无占位语义，weight 推挤由调用侧
- * Spacer 承担 —— 见文件头 §22 说明）。
+ * Spacer 承担 —— 见文件头 §22/§24 说明；M3 组件 trailing 槽同属
+ * Row 作用域，同样勿用）。
  */
 @Composable
 fun Modifier.hudRightHand(): Modifier {
