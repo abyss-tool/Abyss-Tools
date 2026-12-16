@@ -18,11 +18,9 @@ import androidx.compose.ui.graphics.compositeOver
  * 禁止文件级常量写死深色值（修 v0.9.5 白天模式硬编码近黑 Bug）。
  *
  * 设计目标：
- *  - 浅色档：iOS 26 风格白色液态玻璃。N-UI-011（参考图对齐批次）：
- *    整栏从「38%→8% 半透薄纱」升格为「乳白磨砂厚玻璃」—— 边缘峰值 92% /
- *    中心地面 72%（参考图量化：白膜 ~90%，透出内容仅剩灰影）；液滴同步
- *    提白到 55%（液滴比整栏更透，靠亮边与色散区分层级）；冷灰厚度阴影；
- *  - 深色档：保留原有近黑深渊美学（30%→5% 黑膜），整体观感不变（零回归）。
+ *  - 浅色档：iOS 26 风格白色液态玻璃，135°对角渐变白膜（38%→8%），
+ *    冷灰厚度阴影；
+ *  - 深色档：保留原有近黑深渊美学（30%→5% 黑膜），整体观感不变。
  */
 data class AbyssGlassPalette(
     /** 整栏渐变起点（亮角） */
@@ -48,26 +46,17 @@ data class AbyssGlassPalette(
     val clearIndicatorAlpha: Float,
 ) {
     companion object {
-        /** 浅色档：白色液态玻璃（N-UI-011 参考图对齐：乳白磨砂厚玻璃） */
+        /** 浅色档：白色液态玻璃 */
         val Light = AbyssGlassPalette(
-            // N-UI-011：整栏白膜从 0.38→0.08 对角薄纱升格为 0.92→0.72 乳白
-            // 厚玻璃（参考图白膜 ~90%，边缘聚集膜沿用两端 alpha 作峰/地面）。
-            barTintStart = Color.White.copy(alpha = 0.92f),
-            barTintEnd = Color.White.copy(alpha = 0.72f),
-            // N-UI-011：rim 提亮到 0.85 —— 参考图顶缘「1–1.5px 亮白高光」
-            // 的量化值（旧 0.55 在半透栏上够用，在乳白栏上则发灰发虚）。
-            rimColor = Color.White.copy(alpha = 0.85f),
+            barTintStart = Color.White.copy(alpha = 0.38f),
+            barTintEnd = Color.White.copy(alpha = 0.08f),
+            rimColor = Color.White.copy(alpha = 0.55f),
             innerShadowColor = Color(0xFF0F172A).copy(alpha = 0.10f),
             ambientShadowColor = Color(0xFF0F172A).copy(alpha = 0.12f),
             spotShadowColor = Color(0xFF0F172A).copy(alpha = 0.12f),
             highlightBlendMode = androidx.compose.ui.graphics.BlendMode.SrcOver,
-            // N-UI-011：液滴提白 0.32→0.55（参考图液滴白 alpha 40–60%）——
-            // 比整栏（92%）更透，靠亮边 / 折射 / 色散与栏区分层级。
-            dropletTint = Color.White.copy(alpha = 0.55f),
-            // N-UI-011：选中色薄膜 0.20→0.12 —— 参考图液滴本体是白玻璃而非
-            // 蓝玻璃（蓝色只给图标/文字）；降膜保液滴偏白，选中语义由 ③ 图标
-            // tint + 按压增益继续承担。
-            dropletIndicatorAlpha = 0.12f,
+            dropletTint = Color.White.copy(alpha = 0.32f),
+            dropletIndicatorAlpha = 0.20f,
             clearDropletTint = Color.White.copy(alpha = 0.06f),
             clearIndicatorAlpha = 0.08f,
         )
@@ -161,12 +150,11 @@ fun derivedGlassPalette(
             barTintEnd = scheme.surface.copy(alpha = 0.05f),
         )
     } else {
-        // 动态浅色：N-UI-011 同步乳白玻璃基线（与静态 Light 同值：92%/72%
-        // 白膜 + 55% 液滴）—— 动态取色档与固定档的底栏观感不得分叉。
+        // 动态浅色：基于 surface 做白膜
         AbyssGlassPalette.Light.copy(
-            barTintStart = Color.White.copy(alpha = 0.92f)
+            barTintStart = Color.White.copy(alpha = 0.42f)
                 .compositeOver(scheme.surface.copy(alpha = 0.10f)),
-            barTintEnd = Color.White.copy(alpha = 0.72f),
+            barTintEnd = Color.White.copy(alpha = 0.06f),
         )
     }
 }
