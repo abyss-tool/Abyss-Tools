@@ -190,4 +190,50 @@ class GlassOpticsTest {
             }
         }
     }
+
+    // ── 7. N-UI-010 去塑料感：边缘聚集膜 + 宽镜面高光 ─────────────────
+    //
+    // 诚实边界：AGSL 膜 shader 的渲染结果需真机 GPU（归 QA-003）；本组钉死
+    // 参数契约：膜 alpha 对（palette 两端映射 + 用户/自适应缩放）、明暗双档
+    // 「边缘浓度 > 中心」的第一对比度、去塑料感常量锚点。
+
+    @Test
+    fun `edge membrane maps palette tint ends with user scaling`() {
+        val palette = AbyssGlassPalette.Light
+        val membrane = resolveEdgeMembraneAlpha(palette, tintOpacity = 0.5f, tintScale = 1.2f)
+        assertEquals(
+            palette.barTintStart.alpha * 0.5f * 1.2f,
+            membrane.edgePeak,
+            1e-4f,
+        )
+        assertEquals(
+            palette.barTintEnd.alpha * 0.5f * 1.2f,
+            membrane.centerFloor,
+            1e-4f,
+        )
+    }
+
+    @Test
+    fun `edge membrane concentrates density at edge over center`() {
+        // 去塑料感的第一对比度：双档（明/暗）边缘峰值必须高于中心地面 ——
+        // 对角平铺（均匀乳白薄膜）→ 边缘聚集（透镜观感）的全部意义所在。
+        for (palette in listOf(AbyssGlassPalette.Light, AbyssGlassPalette.Dark)) {
+            val membrane = resolveEdgeMembraneAlpha(palette, tintOpacity = 1f, tintScale = 1f)
+            assertTrue(
+                "边缘峰值必须高于中心地面：start=${palette.barTintStart.alpha} end=${palette.barTintEnd.alpha}",
+                membrane.edgePeak > membrane.centerFloor,
+            )
+            assertEquals(palette.barTintStart.alpha, membrane.edgePeak, 1e-4f)
+            assertEquals(palette.barTintEnd.alpha, membrane.centerFloor, 1e-4f)
+        }
+    }
+
+    @Test
+    fun `de-plastic constants are pinned for regression`() {
+        // N-UI-010 去塑料感常量锚点：边缘聚集带宽 10dp（工程起始值，QA-003
+        // 真机可调）+ 宽镜面高光 2dp / 柔边 2dp（旧 0.8dp / 1.2dp）。
+        assertEquals(10.dp, EDGE_MEMBRANE_WIDTH)
+        assertEquals(2.dp, EDGE_HIGHLIGHT_WIDTH)
+        assertEquals(2.dp, EDGE_HIGHLIGHT_BLUR)
+    }
 }

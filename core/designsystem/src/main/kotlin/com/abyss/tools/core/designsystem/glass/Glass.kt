@@ -1,8 +1,10 @@
 package com.abyss.tools.core.designsystem.glass
 
+import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -21,10 +23,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropEffectScope
@@ -384,6 +389,10 @@ fun AbyssGlassSurface(
 
     val effectiveBackdrop: Backdrop = backdrop ?: emptyBackdrop()
 
+    // N-UI-010：边缘聚集膜 shader（API 33+；null = OEM 编译失败或低版本，
+    // 降级走旧对角渐变 —— 单项守卫纪律与 lens 同源）。
+    val edgeMembraneShader = rememberEdgeMembraneShader()
+
     val shapeBlock = remember(shape) { { shape } }
 
     val effectsBlock: BackdropEffectScope.() -> Unit = remember(
@@ -432,8 +441,11 @@ fun AbyssGlassSurface(
     val highlightBlock = remember(style, palette, edgeGlow, edgeColor) {
         {
             Highlight(
-                width = 0.8.dp,
-                blurRadius = 1.2.dp,
+                // N-UI-010 去塑料感：0.8dp 发丝线 → 2dp 镜面反射带 —— 玻璃的
+                // 「活」感来自宽而亮的方向性镜面高光（225° 样式与 alpha 总闸
+                // 语义不动，只加宽光带）。
+                width = EDGE_HIGHLIGHT_WIDTH,
+                blurRadius = EDGE_HIGHLIGHT_BLUR,
                 alpha = (style.edgeAlpha * edgeGlow).coerceIn(0f, 1f),
                 style = resolveHighlightStyle(edgeColor, palette),
             )
@@ -465,23 +477,52 @@ fun AbyssGlassSurface(
                 // 液滴膜白纱/黑纱已是极低 alpha，再缩就没了）
                 drawRect(tint)
             } else {
-                // 整栏：135°对角渐变填充（iOS 26 液态玻璃白膜/黑膜）；
-                // FEAT-042：膜浓度系数缩放渐变两端 alpha（0.1 = 极透玻璃）
-                // N-BG-002：背景自适应 tintScale 乘性叠加（0.6–1.2 微调）。
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            palette.barTintStart.copy(
-                                alpha = palette.barTintStart.alpha * tintOpacity * bgAdjust.tintScale,
+                // 整栏膜色（N-UI-010 去塑料感）：边缘聚集膜优先 —— 密度从
+                // 边缘峰值向中心平滑衰减（AGSL SDF，API 33+），中心近乎
+                // 清透、边缘带既折射又更「实」，透镜质感取代亚克力平铺。
+                // 降级链：API 31/32 / 非 CornerBasedShape / OEM shader 编译
+                // 失败 → 旧 135° 对角渐变（观感 = 升级前，与 Highlight
+                // Default 的降级纪律同构）。
+                val membraneShader = edgeMembraneShader
+                val membraneRadii =
+                    if (membraneShader != null) resolveMembraneCornerRadii(shape) else null
+                if (membraneShader != null && membraneRadii != null) {
+                    val membrane = resolveEdgeMembraneAlpha(
+                        palette = palette,
+                        tintOpacity = tintOpacity,
+                        tintScale = bgAdjust.tintScale,
+                    )
+                    membraneShader.setFloatUniform("size", size.width, size.height)
+                    membraneShader.setFloatUniform("cornerRadii", membraneRadii)
+                    membraneShader.setFloatUniform("edgeWidth", EDGE_MEMBRANE_WIDTH.toPx())
+                    membraneShader.setColorUniform(
+                        "color",
+                        palette.barTintStart.copy(alpha = 1f).toArgb(),
+                    )
+                    membraneShader.setFloatUniform("edgeAlpha", membrane.edgePeak)
+                    membraneShader.setFloatUniform("centerAlpha", membrane.centerFloor)
+                    drawRect(brush = ShaderBrush(membraneShader))
+                } else {
+                    // 旧对角渐变（降级档零回归）：FEAT-042 膜浓度 + N-BG-002
+                    // 背景自适应 tintScale 乘性叠加语义原样。
+                    // 整栏：135°对角渐变填充（iOS 26 液态玻璃白膜/黑膜）；
+                    // FEAT-042：膜浓度系数缩放渐变两端 alpha（0.1 = 极透玻璃）
+                    // N-BG-002：背景自适应 tintScale 乘性叠加（0.6–1.2 微调）。
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                palette.barTintStart.copy(
+                                    alpha = palette.barTintStart.alpha * tintOpacity * bgAdjust.tintScale,
+                                ),
+                                palette.barTintEnd.copy(
+                                    alpha = palette.barTintEnd.alpha * tintOpacity * bgAdjust.tintScale,
+                                ),
                             ),
-                            palette.barTintEnd.copy(
-                                alpha = palette.barTintEnd.alpha * tintOpacity * bgAdjust.tintScale,
-                            ),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height),
                         ),
-                        start = Offset.Zero,
-                        end = Offset(size.width, size.height),
-                    ),
-                )
+                    )
+                }
                 // 顶部 1px 三段式 rim：左暗-峰亮-右暗。
                 // v0.11.12：这条光带此前不受任何开关约束（Slider 归零只压
                 // Highlight）—— 现在与 Highlight / 液滴边缘流光同受
@@ -685,3 +726,129 @@ internal fun resolveHighlightStyle(
     angle = GLASS_LIGHT_ANGLE_DEG,
     falloff = 1.5f,
 )
+
+// ═══════════════════════════════════════════════════════════════════════
+//  N-UI-010 · 液态玻璃去塑料感：边缘聚集膜（EdgeMembrane）
+// ═══════════════════════════════════════════════════════════════════════
+//
+// 诊断（用户反馈「液态玻璃效果太塑料了」）：旧膜色是 135° 对角平铺渐变
+//（浅色白膜 38%→8%），整条栏被一层均匀乳白薄膜罩住 —— 磨砂亚克力的视觉
+// 特征。真实液态玻璃（iOS 26 材质语言）密度向边缘聚集：边缘带既折射又
+// 更「实」，中心是透镜的清透 —— 这是「玻璃质感」与「塑料质感」的分水岭。
+//
+// SDF 助手（radiusAt / sdRoundedRect）与 vendor/backdrop Shaders.kt 逐行
+// 同源（Apache-2.0，作者 Kyant）—— glass 包内联一份，vendor 底座零改动，
+// 上游升级路径不受影响（R4 归口：改动只在 glass 包，业务零感知）。
+
+/**
+ * 边缘聚集膜 shader（N-UI-010）：按「距边缘 SDF 距离」把膜 alpha 从
+ * 边缘峰值 [EdgeMembraneAlpha.edgePeak] 线性衰减到中心地面
+ * [EdgeMembraneAlpha.centerFloor]，带宽 [EDGE_MEMBRANE_WIDTH]。输出为
+ * 预乘 half4（与 vendor DefaultHighlight 的输出约定同源）。
+ */
+private const val EdgeMembraneShaderString = """
+uniform float2 size;
+uniform float4 cornerRadii;
+uniform float edgeWidth;
+layout(color) uniform half4 color;
+uniform float edgeAlpha;
+uniform float centerAlpha;
+
+float radiusAt(float2 coord, float4 radii) {
+    if (coord.x >= 0.0) {
+        if (coord.y <= 0.0) return radii.y;
+        else return radii.z;
+    } else {
+        if (coord.y <= 0.0) return radii.x;
+        else return radii.w;
+    }
+}
+
+float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
+    float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
+    float outside = length(max(cornerCoord, 0.0)) - radius;
+    float inside = min(max(cornerCoord.x, cornerCoord.y), 0.0);
+    return outside + inside;
+}
+
+half4 main(float2 coord) {
+    float2 halfSize = size * 0.5;
+    float2 centeredCoord = coord - halfSize;
+    float radius = radiusAt(coord, cornerRadii);
+    float sd = sdRoundedRect(centeredCoord, halfSize, radius);
+    float inside = max(-sd, 0.0);
+    float t = clamp(inside / max(edgeWidth, 1.0), 0.0, 1.0);
+    float a = mix(edgeAlpha, centerAlpha, t);
+    return half4(color.rgb * a, a);
+}
+"""
+
+/**
+ * 边缘聚集带宽（N-UI-010 工程起始值）：膜密度从边缘峰值衰减到中心地面
+ * 的距离。Apple 未公布数值，同 [LocalGlassPressDeform] 起始值纪律 ——
+ * 真机回归（QA-003）可调。
+ */
+internal val EDGE_MEMBRANE_WIDTH = 10.dp
+
+/** 宽镜面高光带（N-UI-010 去塑料感）：0.8dp 发丝线 → 2dp 镜面反射带。 */
+internal val EDGE_HIGHLIGHT_WIDTH = 2.dp
+
+/** 镜面高光柔边（N-UI-010）：旧 1.2dp 收敛到与新宽度同源的 2dp。 */
+internal val EDGE_HIGHLIGHT_BLUR = 2.dp
+
+/** 边缘聚集膜 alpha 对（N-UI-010 纯函数，GlassOpticsTest 单测锚点）。 */
+internal data class EdgeMembraneAlpha(
+    /** 边缘峰值（= palette.barTintStart.alpha 经用户与自适应缩放）。 */
+    val edgePeak: Float,
+    /** 中心地面（= palette.barTintEnd.alpha 经同一缩放）。 */
+    val centerFloor: Float,
+)
+
+/**
+ * 膜密度边缘聚集解析（N-UI-010 纯函数）：峰值 / 地面分别沿用 palette
+ * 渐变两端既有 alpha（单一事实源零改动，只改「分布」—— 对角平铺 →
+ * 边缘聚集），FEAT-042 膜浓度与 N-BG-002 背景自适应乘性系数同乘 ——
+ * 滑杆语义原样。
+ */
+internal fun resolveEdgeMembraneAlpha(
+    palette: AbyssGlassPalette,
+    tintOpacity: Float,
+    tintScale: Float,
+): EdgeMembraneAlpha = EdgeMembraneAlpha(
+    edgePeak = palette.barTintStart.alpha * tintOpacity * tintScale,
+    centerFloor = palette.barTintEnd.alpha * tintOpacity * tintScale,
+)
+
+/**
+ * 边缘聚集膜 shader（API 33+ 独占；`runCatching` OEM 防御 —— 单项失败
+ * 返回 null 回落旧对角渐变，进程存活优先，与 lens / AGSL 单项守卫纪律
+ * 同源）。组合期单次编译，绘制期仅设 uniform。
+ */
+@Composable
+private fun rememberEdgeMembraneShader(): RuntimeShader? =
+    remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(EdgeMembraneShaderString) }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+/**
+ * 膜 shader 的四角半径换算（与 vendor HighlightStyle / Lens 的
+ * getCornerRadii 同一公式；非 [CornerBasedShape] 返回 null 走降级路径）。
+ */
+private fun DrawScope.resolveMembraneCornerRadii(shape: Shape): FloatArray? {
+    val cornerShape = shape as? CornerBasedShape ?: return null
+    val maxRadius = size.minDimension / 2f
+    val isLtr = layoutDirection == LayoutDirection.Ltr
+    val topStart = cornerShape.topStart.toPx(size, this)
+    val topEnd = cornerShape.topEnd.toPx(size, this)
+    val bottomEnd = cornerShape.bottomEnd.toPx(size, this)
+    val bottomStart = cornerShape.bottomStart.toPx(size, this)
+    val topLeft = (if (isLtr) topStart else topEnd).coerceAtMost(maxRadius)
+    val topRight = (if (isLtr) topEnd else topStart).coerceAtMost(maxRadius)
+    val bottomRight = (if (isLtr) bottomEnd else bottomStart).coerceAtMost(maxRadius)
+    val bottomLeft = (if (isLtr) bottomStart else bottomEnd).coerceAtMost(maxRadius)
+    return floatArrayOf(topLeft, topRight, bottomRight, bottomLeft)
+}
