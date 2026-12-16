@@ -248,12 +248,15 @@ class GlassOpticsTest {
     fun `light palette gains milky white bar membrane per reference`() {
         // N-UI-011：整栏从 38%→8% 半透薄纱升格为 92%→72% 乳白磨砂厚玻璃
         //（参考图白膜 ~90%）；液滴 55%（比整栏更透）；rim 0.85（顶缘亮白高光）。
+        // 容差 = 1/255：Compose Color 通道 8bit 量化（0.92f 存为 235/255），
+        // 源面语义浮点与量化后读回值之间最大偏差即一个通道量子。
+        val quant = 1f / 255f + 1e-4f
         val light = AbyssGlassPalette.Light
-        assertEquals(0.92f, light.barTintStart.alpha, 1e-4f)
-        assertEquals(0.72f, light.barTintEnd.alpha, 1e-4f)
-        assertEquals(0.85f, light.rimColor.alpha, 1e-4f)
-        assertEquals(0.55f, light.dropletTint.alpha, 1e-4f)
-        assertEquals(0.12f, light.dropletIndicatorAlpha, 1e-4f)
+        assertEquals(0.92f, light.barTintStart.alpha, quant)
+        assertEquals(0.72f, light.barTintEnd.alpha, quant)
+        assertEquals(0.85f, light.rimColor.alpha, quant)
+        assertEquals(0.55f, light.dropletTint.alpha, quant)
+        assertEquals(0.12f, light.dropletIndicatorAlpha, quant)
         // 参考图对齐后的第一对比度：液滴比整栏更透（层级靠亮边/折射区分）。
         assertTrue(
             "液滴必须比整栏更透：droplet=${light.dropletTint.alpha} bar=${light.barTintStart.alpha}",
@@ -277,9 +280,11 @@ class GlassOpticsTest {
     fun `dark palette keeps abyss aesthetics untouched by reference alignment`() {
         // N-UI-011 零回归守卫：深色档「深渊近黑美学」（30%→5% 黑膜）
         // 不随浅色档乳白化联动 —— 明暗双档各自的美学基线不得互相污染。
+        // 容差同上：Color 通道 8bit 量化（0.30f 存为 77/255）。
+        val quant = 1f / 255f + 1e-4f
         val dark = AbyssGlassPalette.Dark
-        assertEquals(0.30f, dark.barTintStart.alpha, 1e-4f)
-        assertEquals(0.05f, dark.barTintEnd.alpha, 1e-4f)
-        assertEquals(0.42f, dark.rimColor.alpha, 1e-4f)
+        assertEquals(0.30f, dark.barTintStart.alpha, quant)
+        assertEquals(0.05f, dark.barTintEnd.alpha, quant)
+        assertEquals(0.42f, dark.rimColor.alpha, quant)
     }
 }
