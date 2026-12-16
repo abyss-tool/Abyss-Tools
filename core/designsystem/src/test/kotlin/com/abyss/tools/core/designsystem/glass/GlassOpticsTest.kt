@@ -16,8 +16,8 @@ import org.junit.Test
  * 诚实边界：AGSL 折射 / 色散 / 方向高光的**渲染结果**需真机 GPU
  * （归 QA-003 真机回归）；本测试钉死的是**参数契约**：
  *  1. 光学开关（lensDepth / chromaticAberration）在液滴两档的启停；
- *  2. FEAT-033 冻结幅度参数（blur / lensHeight / lensAmount / solidTint /
- *     edgeAlpha）在 N-UI-006 解冻色散后**其余仍逐字冻结 = v0.9.10 现状**；
+ *  2. N-UI-011 参考图对齐后的 FROSTED 幅度参数（16dp / 2.2dp·9dp）
+ *     与浅色档乳白玻璃基线（92%/72% 白膜 / 55% 液滴）；
  *  3. [AbyssGlassStyle.lensDepth] 默认 false —— 既有调用点（整栏 / 页内
  *     玻璃件）零回归；
  *  4. 高光样式为方向性 [HighlightStyle.Default]（225° 左上受光），且
@@ -58,20 +58,22 @@ class GlassOpticsTest {
         assertEquals(null, bar.solidTint)
     }
 
-    // ── 3. 液滴 FROSTED：色散 + 凸起解冻，幅度参数仍冻结 ─────────────
+    // ── 3. 液滴 FROSTED：N-UI-011 外凸大液滴重标定的幅度契约 ────────────
 
     @Test
-    fun `frosted droplet enables optics and keeps magnitudes frozen`() {
+    fun `frosted droplet carries reference grade frost and lens magnitudes`() {
         val palette = AbyssGlassPalette.Dark
         val droplet = resolveDropletGlassStyle(AbyssIndicatorStyle.FROSTED, palette)
-        // N-UI-006 解冻的两个光学开关
+        // N-UI-006 解冻的两个光学开关（沿用）
         assertTrue("FROSTED 液滴色散解冻（玻璃珠边缘彩虹）", droplet.chromaticAberration)
         assertTrue("FROSTED 液滴透镜凸起（水滴中心微放大）", droplet.lensDepth)
-        // FEAT-033 冻结面（逐字 = v0.9.10 现状，N-UI-006 §3 修订记录）
-        assertEquals(4.dp, droplet.blurRadius)
+        // N-UI-011 参考图对齐后的幅度参数：旧 4dp/1.5dp/7dp 是 56dp 小液滴的
+        // 冻结值；84dp 外凸大液滴需要更强霜面与更宽折射带（存量契约随
+        // 本批同步迁移）。
+        assertEquals(16.dp, droplet.blurRadius)
         assertTrue(droplet.blurEnabled)
-        assertEquals(1.5.dp, droplet.lensHeight)
-        assertEquals(7.dp, droplet.lensAmount)
+        assertEquals(2.2.dp, droplet.lensHeight)
+        assertEquals(9.dp, droplet.lensAmount)
         assertEquals(palette.dropletTint, droplet.solidTint)
         assertEquals(1f, droplet.edgeAlpha)
     }
@@ -235,5 +237,54 @@ class GlassOpticsTest {
         assertEquals(10.dp, EDGE_MEMBRANE_WIDTH)
         assertEquals(2.dp, EDGE_HIGHLIGHT_WIDTH)
         assertEquals(2.dp, EDGE_HIGHLIGHT_BLUR)
+    }
+
+    // ── 8. N-UI-011 参考图对齐：乳白整栏 + 外凸液滴的参数基线 ──────────
+    //
+    // 诚实边界：观感对齐（白玻璃 / 悬浮液滴）需真机渲染（QA-003）；本组钉死
+    // 的是可量化的参数契约：色板白膜基线、液滴外凸几何、深色档零回归。
+
+    @Test
+    fun `light palette gains milky white bar membrane per reference`() {
+        // N-UI-011：整栏从 38%→8% 半透薄纱升格为 92%→72% 乳白磨砂厚玻璃
+        //（参考图白膜 ~90%）；液滴 55%（比整栏更透）；rim 0.85（顶缘亮白高光）。
+        // 容差 = 1/255：Compose Color 通道 8bit 量化（0.92f 存为 235/255），
+        // 源面语义浮点与量化后读回值之间最大偏差即一个通道量子。
+        val quant = 1f / 255f + 1e-4f
+        val light = AbyssGlassPalette.Light
+        assertEquals(0.92f, light.barTintStart.alpha, quant)
+        assertEquals(0.72f, light.barTintEnd.alpha, quant)
+        assertEquals(0.85f, light.rimColor.alpha, quant)
+        assertEquals(0.55f, light.dropletTint.alpha, quant)
+        assertEquals(0.12f, light.dropletIndicatorAlpha, quant)
+        // 参考图对齐后的第一对比度：液滴比整栏更透（层级靠亮边/折射区分）。
+        assertTrue(
+            "液滴必须比整栏更透：droplet=${light.dropletTint.alpha} bar=${light.barTintStart.alpha}",
+            light.dropletTint.alpha < light.barTintStart.alpha,
+        )
+    }
+
+    @Test
+    fun `droplet overflows bar body vertically`() {
+        // N-UI-011：84dp 液滴 vs 72dp 栏体 —— 参考图「悬浮玻璃豆」的纵向
+        // 溢出轮廓（上下各 6dp，对称）；旧 56dp 恒在栏内（无溢出）。
+        assertTrue(
+            "液滴必须高于栏体：droplet=$DropletHeight bar=$BarBodyHeight",
+            DropletHeight > BarBodyHeight,
+        )
+        assertEquals(6.dp, (DropletHeight - BarBodyHeight) / 2f)
+        assertEquals(84.dp, DropletHeight)
+    }
+
+    @Test
+    fun `dark palette keeps abyss aesthetics untouched by reference alignment`() {
+        // N-UI-011 零回归守卫：深色档「深渊近黑美学」（30%→5% 黑膜）
+        // 不随浅色档乳白化联动 —— 明暗双档各自的美学基线不得互相污染。
+        // 容差同上：Color 通道 8bit 量化（0.30f 存为 77/255）。
+        val quant = 1f / 255f + 1e-4f
+        val dark = AbyssGlassPalette.Dark
+        assertEquals(0.30f, dark.barTintStart.alpha, quant)
+        assertEquals(0.05f, dark.barTintEnd.alpha, quant)
+        assertEquals(0.42f, dark.rimColor.alpha, quant)
     }
 }
