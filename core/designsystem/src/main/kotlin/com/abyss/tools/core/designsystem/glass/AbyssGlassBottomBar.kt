@@ -144,19 +144,8 @@ val AbyssBottomBarHeight = AbyssDimens.GlassBottomBarHeight
 /** ARC-012 §7.5：Mono 档底栏高度（64dp + 安全区由调用方注入，N-UI-002 token 化，值不变）。 */
 private val MonoBarHeight = AbyssDimens.MonoBottomBarHeight
 
-/** 栏体高度（N-UI-011 起单测锚点 internal 可见：液滴外凸量的对比基准）。 */
-internal val BarBodyHeight = 72.dp
-
-/**
- * 液滴高度（N-UI-011 参考图对齐：单测锚点 internal 可见）。
- *
- * v0.12.76 基线上对齐：56dp → 84dp —— 参考图（iOS 26 液态玻璃标签栏）里选中液滴是
- * 「悬浮玻璃豆」：**上下溢出栏体**（顶部高出约 20px、底部超出约 25px）。
- * 新几何：液滴 84dp vs 栏体 72dp，上下各外凸 6dp，CircleShape 裁形后
- * 即参考图「椭圆玻璃拟态块」的纵向溢出轮廓；栏体 root Box 不裁剪
- * （无 clip 修饰符），外凸部分自然可见。
- */
-internal val DropletHeight = 84.dp
+private val BarBodyHeight = 72.dp
+private val DropletHeight = 56.dp
 private val BarHorizontalPadding = 12.dp
 private val SlotSpacing = 4.dp
 
@@ -204,26 +193,20 @@ private fun rememberDropletStyle(indicatorStyle: AbyssIndicatorStyle): AbyssGlas
  *    内容微放大 —— 「水滴透镜」核心光学特征；
  *  - FROSTED 档色散解冻（FEAT-033 冻结范围收窄，见 N-UI-006 §3 修订
  *    记录）：玻璃珠边缘彩虹色散，受全局 LocalGlassChromatic 总闸；
- *  - N-UI-011：FROSTED 幅度参数随 84dp 外凸大液滴解冻重标定（见分支
- *    内注释）；CLEAR 档冻结契约不动（FEAT-033 §4.2）。
+ *  - 其余幅度参数（blur 4dp / lens 1.5dp·7dp / solidTint / edgeAlpha）
+ *    仍逐字冻结 = v0.9.10 现状。
  */
 internal fun resolveDropletGlassStyle(
     indicatorStyle: AbyssIndicatorStyle,
     palette: AbyssGlassPalette,
 ): AbyssGlassStyle = when (indicatorStyle) {
-    // FROSTED 档（N-UI-011 参考图对齐）：幅度参数从 v0.9.10 冻结值解冻 ——
-    // 外凸大液滴需要与之匹配的霜面 / 透镜强度（旧 4dp/1.5dp/7dp 是给
-    // 56dp 小液滴标定的）：
-    //  - blur 4dp → 16dp：参考图液滴内部模糊显著（~30–40pt 量级），
-    //    「透过的内容呈大面积灰影」是液滴与整栏的质感分野；
-    //  - lens 1.5dp→2.2dp / 7dp→9dp：84dp 大液滴的边缘折射带同步加宽，
-    //    色散可见度随边缘带加宽而增强（参考图底缘彩虹色散细条纹）。
-    // 色散 / 凸起开关沿用 N-UI-006 解冻后的开位。
+    // FROSTED 档：幅度参数逐字冻结 = v0.9.10 现状；N-UI-006 只解冻
+    // 色散与透镜凸起两个光学开关。
     AbyssIndicatorStyle.FROSTED -> AbyssGlassStyle(
-        blurRadius = 16.dp,
+        blurRadius = 4.dp,
         blurEnabled = true,
-        lensHeight = 2.2.dp,
-        lensAmount = 9.dp,
+        lensHeight = 1.5.dp,
+        lensAmount = 7.dp,
         chromaticAberration = true,
         lensDepth = true,
         solidTint = palette.dropletTint,
@@ -363,9 +346,8 @@ fun AbyssGlassBottomBar(
     val barStyle = rememberBarStyle()
     val dropletStyle = rememberDropletStyle(indicatorStyle)
 
-    // FEAT-033：4b 薄膜 alpha 与 4d 边缘光模式按档位分支。N-UI-011：
-    // FROSTED 档薄膜随色板走 —— 浅色档 0.20→0.12（参考图液滴本体是白玻璃
-    // 非蓝玻璃），深色档 0.14 沿用；press 增益 / FLOW 模式不变。
+    // FEAT-033：4b 薄膜 alpha 与 4d 边缘光模式按档位分支；FROSTED 档数值
+    // 与 v0.9.10 逐字一致（dropletIndicatorAlpha / press*0.08 / FLOW）。
     val indicatorAlpha = when (indicatorStyle) {
         AbyssIndicatorStyle.FROSTED -> palette.dropletIndicatorAlpha
         AbyssIndicatorStyle.CLEAR -> palette.clearIndicatorAlpha
@@ -374,7 +356,7 @@ fun AbyssGlassBottomBar(
     val rimMode = if (indicatorStyle == AbyssIndicatorStyle.CLEAR) AbyssRimMode.CLEAR else AbyssRimMode.FLOW
     // 色温档位与明暗双档同时对流光生效：FROSTED + 冷白旧实现强制
     // Color.White(alpha=1)，绕过 palette.rimColor 的深/浅档 alpha
-    //（深色 0.42 / 浅色 N-UI-011 后 0.85）—— 黑夜模式下 Pure White 叠加
+    //（深色 0.42 / 浅色 0.55）—— 黑夜模式下 Pure White 叠加
     // BlendMode.Plus 高光即用户反馈的「指示器发白过曝」。统一取
     // resolveEdgeColor(palette, edgeTint)，与整栏描边 / AGSL 高光同色同强度。
     val rimColor = edgeColor
@@ -550,11 +532,7 @@ fun AbyssGlassBottomBar(
                         .align(Alignment.CenterStart)
                         .offset { IntOffset(dropletX().roundToInt(), 0) }
                         .width(slotWidthDp)
-                        // N-UI-011：requiredHeight —— 84dp 液滴突破父容器
-                        // 72dp 高度约束（普通 .height 会被约束截回 72dp），
-                        // CenterStart 居中定位 → 上下各外凸 6dp；root Box
-                        // 无裁剪，外凸轮廓完整可见。
-                        .requiredHeight(DropletHeight)
+                        .height(DropletHeight)
                         .graphicsLayer {
                             // N-UI-003 变更（2026-12-11 用户反馈「拖动会拉长」）：
                             // 速度驱动的横向拉伸形变（旧 scaleX = 1 + stretch*0.34、
@@ -601,11 +579,9 @@ fun AbyssGlassBottomBar(
                     // 位置」，v0.11.22 公式不变）。
                     // 修复（用户反馈「先消失后进入液滴再下移」）：4c 复刻 ③
                     // Base 列布局（showLabel + labelAlpha=0 保留标签占位），容器
-                    // 高取 BarBodyHeight 并按液滴顶边偏移上移 —— 图标中心与 ③
-                    // 基准重合。
-                    // N-UI-011：液滴外凸（84dp > 栏体 72dp）后公式自动对称 ——
-                    // (72-84)/2 = -6dp，取负后 y = +6dp，容器中心（+6+36=42）
-                    // 恰为 84dp 液滴中心，几何无需分支。
+                    // 高取 BarBodyHeight 并上移 (72-56)/2 —— 图标中心与 ③ 的
+                    // 27dp 基准重合（旧 centerIcon 居中于液滴 = 36dp，差 9dp，
+                    // 即 FEAT-033 修订 0.5 登记过的「跳到偏下位置」）。
                     // alpha 区间与 ③ 的 ((d-0.5)/0.25) 交叉衔接：d=0.5 时 4c
                     // 全显、③ 全隐，中间无「两层都隐」的图标消失空档。
                     // FR-TOUCH-001：零位移模式本层整层下线 —— 图标恒定在 ③
@@ -679,8 +655,6 @@ fun AbyssGlassBottomBar(
                     // N-UI-007：停靠位置改由 [resolveRimSweepBrush] 从 225°
                     // 受光角推导 —— 与整栏描边、AGSL 高光同一光源（旧实现
                     // 亮带在右缘 0.08/0.92，与左上主光打架）。
-                    // N-UI-011：1dp → 1.5dp —— 参考图液滴「2–3px 白描边、
-                    // 顶部最亮」；在 55% 白液滴上 1dp 描边已不可见。
                     if (edgeGlow > 0f) {
                         val dropletBorder = remember(edgeColor) {
                             resolveRimSweepBrush(edgeColor)
@@ -689,7 +663,7 @@ fun AbyssGlassBottomBar(
                             Modifier
                                 .matchParentSize()
                                 .clip(CircleShape)
-                                .border(1.5.dp, dropletBorder, CircleShape)
+                                .border(1.dp, dropletBorder, CircleShape)
                                 .graphicsLayer { alpha = edgeGlow },
                         )
                     }
