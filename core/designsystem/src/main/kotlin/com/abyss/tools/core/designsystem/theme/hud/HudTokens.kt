@@ -11,13 +11,14 @@ import androidx.compose.ui.unit.sp
  * 结果（动态取色开关保持用户原值，关闭 HUD 后动态取色立即按原值生效，
  * 无需恢复逻辑，§2.2）。
  *
- * 可读性硬规则（§3.1 → §15 修订 → §16 红艳修订，WCAG 实测值见 [HudThemeTest]）：
- *  - **正文色不在本表**：§15 去白裁决（用户指令「不允许出现白色，字体
- *   颜色用强调色未被启用的两个颜色中随机选择」）—— 原 `hud.text`
- *   #F2E9EA 暖白正文 token 整体退役，正文色 = 未启用强调色随机档
- *   （`CyberpunkAccentRandomizer.rollTextAccent`，经 hudColorScheme
- *   text 入参 / colorScheme.onSurface 下发）；三强调色 on Bg 5.04 /
- *   12.84 / 16.34:1，全部 ≥4.5:1；
+ * 可读性硬规则（§3.1 → §15 修订 → §16 红艳修订 → §26 三色制修订，
+ * WCAG 实测值见 [HudThemeTest]）：
+ *  - **正文色 = [White] 白色过渡**（§26 三色制：用户指令「每个颜色
+ *   主题只允许保留三个颜色，一个主色调，一个副色调，再加一个白色
+ *   过度」—— §15「不允许出现白色」的去白裁决随本批次整体退役，
+ *   暖白正文由纯白 token 回归承载，经 hudColorScheme `on*` 文字族
+ *   下发；三强调色 swatch 仍为信息层线色，on Bg 5.04 / 12.84 /
+ *   16.34:1，全部 ≥4.5:1）；
  *  - [Red] **禁止**作为正文文字色叠在红底上 —— 仅用于描边 / 图标 / 强调
  *   （on Bg 5.04:1，图形档）；
  *  - [Cyan] on [Bg] 12.84:1、[Amber] on [Bg] 8.36:1（信息层 ≥4.5:1）；
@@ -66,13 +67,19 @@ object HudTokens {
     val Violet = Color(0xFFB99CFF)
 
     /**
-     * `hud.text` #F2E9EA 暖白正文 —— **§15 去白裁决整体退役删除**
-     * （用户指令「不允许出现白色」）：正文色改由未启用强调色随机档
-     * 承载（CyberpunkAccentRandomizer.rollTextAccent → hudColorScheme
-     * text 入参），白色零残留。
+     * `hud.white` #FFFFFF —— §26 三色制「白色过渡」：HUD 作用域全部
+     * 正文 role（onBackground / onSurface / on*Container 文字族）与
+     * 主副线色间的过渡承载。每主题第三色（主色调 + 副色调 + 白色），
+     * 三档共用同一纯白（§15 随机字色裁决随本批次退役删除）。
+     */
+    val White = Color(0xFFFFFFFF)
+
+    /**
+     * `hud.text` 暖白正文 —— §15 曾随去白裁决退役，§26 三色制起由
+     * 本表 [White] 纯白承接（每主题第三色 = 白色过渡）。
      */
 
-    /** `hud.textDim` #9A8589 —— 次要信息（5.73:1；非白，次级灰调保留）。 */
+    /** `hud.textDim` #9A8589 —— 次要信息（5.73:1；骨架中性灰，不属主题色）。 */
     val TextDim = Color(0xFF9A8589)
 
     /** `hud.gridLine` —— 背景栅格（hud.red @ 6%）。 */

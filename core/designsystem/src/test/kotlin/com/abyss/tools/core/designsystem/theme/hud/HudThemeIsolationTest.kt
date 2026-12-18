@@ -85,16 +85,9 @@ class HudThemeIsolationTest {
         assertEquals(HudTokens.Bg, insideScheme!!.background)
         assertEquals(HudTokens.Surface, insideScheme.surface)
         assertEquals(HudTokens.Red, insideScheme.primary)
-        // §15 去白：默认义眼红档下，字色 = 未启用两强调色随机档（霓虹青 /
-        // 荧光黄 swatch 二选一，rollTextAccent 随机裁决）—— 暖白零复现。
-        val textCandidates = listOf(
-            com.abyss.tools.core.designsystem.theme.CyberpunkAccent.NEON_CYAN.swatch,
-            com.abyss.tools.core.designsystem.theme.CyberpunkAccent.FLUX_YELLOW.swatch,
-        )
-        org.junit.Assert.assertTrue(
-            "字色必须是未启用两强调色随机档：${insideScheme.onSurface}",
-            insideScheme.onSurface in textCandidates,
-        )
+        // §26 三色制：正文 = 白色过渡（HudTokens.White，确定性常量 ——
+        // §15 随机字色档随三色制批次退役，暖白 / 随机强调色零复现）。
+        assertEquals(HudTokens.White, insideScheme!!.onSurface)
         org.junit.Assert.assertNotEquals(outsideScheme, insideScheme)
     }
 

@@ -12,6 +12,11 @@ import androidx.compose.ui.graphics.Color
  * 下发，由 `hudColorScheme(accent)`（core:designsystem theme/hud）线族
  * 换装承载（近黑骨架冻结共享，线族随强调色整档换装 + 420ms 过渡）。
  *
+ * §26 三色制（用户指令「每个颜色主题只允许保留三个颜色，一个主色调，
+ * 一个副色调，再加一个白色过度」）：[swatch] = 该档**主色调**；副色调
+ * 与白色过渡随档冻结在 HudAccentLineFamilies（副色调 = 未轮换位常态
+ * 青 / 红，白色过渡三档共用 HudTokens.White），业务页零硬编码不变。
+ *
  * 随机换装（用户指令「将强调色切换改为随机界面随机触发」）：
  *  - `next()` 顺序轮换（FEAT-046 M4 单控点击轮换）随点击控制 UI 退役，
  *    由 [CyberpunkAccentRandomizer]（随机界面随机触发，App 壳观察返回栈

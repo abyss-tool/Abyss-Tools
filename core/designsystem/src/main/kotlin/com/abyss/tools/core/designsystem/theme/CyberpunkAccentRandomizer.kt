@@ -18,7 +18,9 @@ package com.abyss.tools.core.designsystem.theme
  *    （`trigger` / `pick` 两个 [0,1) 均匀随机数），裁决可确定性单测；
  *  - **永不返回当前档**（换装语义）；未命中概率返回 `null`（不换装）；
  *  - `next()` 顺序轮换（FEAT-046 M4 单控点击轮换）随点击控制 UI 退役，
- *    由本随机裁决整体替代。
+ *    由本随机裁决整体替代；
+ *  - §26 三色制：§15 字色随机裁决随「白色过渡」批次整体退役删除
+ *    —— 正文恒白，不随强调色重掷（回潮守卫见第 19 步门禁 [S3c]）。
  */
 object CyberpunkAccentRandomizer {
 
@@ -42,28 +44,6 @@ object CyberpunkAccentRandomizer {
         if (trigger.isNaN() || trigger < 0f || trigger >= TriggerProbability) return null
         if (pick.isNaN() || pick < 0f || pick >= 1f) return null
         val candidates = CyberpunkAccent.entries.filter { it != current }
-        return candidates[(pick * candidates.size).toInt()]
-    }
-
-    /**
-     * §15 去白批次 · 字色随机裁决：在「未被启用的两个强调色」中均匀随机
-     * 选择正文色（用户指令「不允许出现白色，字体颜色用强调色未被启用的
-     * 两个颜色中随机选择」—— 暖白正文 token 随本裁决整体退役）。
-     *
-     * 语义（与 [roll] 同源纪律，但字色**恒有值** —— 不存在「不选」态）：
-     *  - **永不返回当前档**：字色恒为未启用强调色（结构上与当前线族区分）；
-     *  - **永不返回白色**：候选集即强调色枚举本身，白色不在射程；
-     *  - fail-closed：pick 越界 / NaN 回落**确定性首选**（candidates.first()，
-     *    与 [CyberpunkAccent.parse] 的 `?: EYE_RED` 同构 —— 拒绝猜测但保证
-     *    字色恒可解析，绝不悬空）；
-     *  - 换掷节拍：与 [roll] 的「随机界面随机触发」同批 —— HudTheme wrapper
-     *    以 `remember(accent)` 挂接，强调色每次换装字色同批重掷（无第二
-     *    持久化键、无第二数据链）。
-     */
-    fun rollTextAccent(current: CyberpunkAccent, pick: Float): CyberpunkAccent {
-        val candidates = CyberpunkAccent.entries.filter { it != current }
-        if (candidates.isEmpty()) return current // 枚举三档，防御性兜底（不可达）
-        if (pick.isNaN() || pick < 0f || pick >= 1f) return candidates.first()
         return candidates[(pick * candidates.size).toInt()]
     }
 }

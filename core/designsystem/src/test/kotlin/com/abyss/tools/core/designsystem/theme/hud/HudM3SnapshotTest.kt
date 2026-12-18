@@ -94,16 +94,9 @@ class HudM3SnapshotTest {
         assertEquals(Color.Transparent, search!!.dividerColor)
         assertEquals(Color(0xFF14070B), search!!.containerColor)
 
-        // §15 去白总闸：默认义眼红档下随机字色 ∈ {霓虹青, 荧光黄} swatch，
-        // 暖白 #F2E9EA 零复现（rollTextAccent 随机裁决的不变式）。
-        val textCandidates = listOf(
-            com.abyss.tools.core.designsystem.theme.CyberpunkAccent.NEON_CYAN.swatch,
-            com.abyss.tools.core.designsystem.theme.CyberpunkAccent.FLUX_YELLOW.swatch,
-        )
-        org.junit.Assert.assertTrue(
-            "随机字色必须是未启用两强调色之一：${scheme!!.onSurface}",
-            scheme!!.onSurface in textCandidates,
-        )
+        // §26 三色制总闸：正文 = 白色过渡（确定性常量；§15 随机字色档
+        // 随三色制批次退役，暖白 #F2E9EA / 随机强调色零复现）。
+        assertEquals(HudTokens.White, scheme!!.onSurface)
 
         // TimePicker：近黑刻盘 / 线族选择器 / 冻结对选中态（§15：
         // selector = primary；选中容器/内容 = secondary 冻结对）
@@ -117,7 +110,7 @@ class HudM3SnapshotTest {
         assertEquals(scheme!!.onSecondaryContainer, time!!.timeSelectorSelectedContentColor)
         assertEquals(HudTokens.TextDim, time!!.clockDialContentColor)
 
-        // InputChip：近黑底 / 随机字色正文 / 冻结对选中（§15：白字退役）
+        // InputChip：近黑底 / 白色过渡正文 / 副色调选中对（§26 三色制）
         assertEquals(HudTokens.Bg, chip!!.containerColor)
         assertEquals(scheme!!.onSurface, chip!!.labelColor)
         assertEquals(scheme!!.secondary, chip!!.trailingIconColor)

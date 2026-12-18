@@ -1367,3 +1367,72 @@ trailing 槽 / 全宽键 / 分段选择器 / 横向滚动 / LazyRow 均为结构
 关闭态原布局逐字保留」同构写法；零新 pref、零新 Local、零路由变更；
 onClick / enabled / 触控目标 / 朗读语义原样；开启态右手位口径不变；
 mono 档早退口径（hudRightHanded 双读）延续。
+
+## 26. 三色制配色批次（2026-12-18）· 每主题三色：主色调 + 副色调 + 白色过渡
+
+> 用户指令（2026-12-18「优化赛博朋克界面颜色，每个颜色主题只允许保留
+> 三个颜色，一个主色调，一个副色调，再加一个白色过度」）：三档强调色
+> 主题（义眼红 / 霓虹青 / 荧光黄）各自收敛为**恰三色**契约 —— 主色调
+> （结构线 / 描边 / 强调 / 告警）+ 副色调（状态 / 选中 / 进度）+ 白色
+> 过渡（全部正文 role 与线族间过渡）。
+
+### 26.1 三色冻结表（HudAccentLineFamilies，与第 19 步门禁 / HudAccentSchemeTest 三源同值）
+
+| 档位 | 主色调 primary | 副色调 secondary | 白色过渡 white |
+| --- | --- | --- | --- |
+| 义眼红（默认） | `hud.red` #FF0A3C | `hud.cyan` #00E5FF | `hud.white` #FFFFFF |
+| 霓虹青 | `hud.cyan` #00E5FF | `hud.red` #FF0A3C | `hud.white` #FFFFFF |
+| 荧光黄 | #FCEE0A | `hud.cyan` #00E5FF | `hud.white` #FFFFFF |
+
+- **结构性三色**：`HudLineFamily` 构造器仅 `primary / secondary / white`
+  三参 —— 第四色在数据结构上无处安放；门禁 [S1] 同步升格为「解析字段集
+  与冻结表**严格相等**」（多出即第四色回潮，报红点名）；
+- **暗阶全部派生**：容器底（primaryContainer / secondaryContainer）/
+  描边（outline / outlineVariant）/ 反线（inverseLine）= 三色经近黑主底
+  预混 `lerp(HudTokens.Bg, color, fraction)`（Container 0.14 / Outline
+  0.52 / OutlineVariant 0.20 / Inverse 0.39），零手写暗阶 hex —— 门禁
+  [S1b] 钉 `lerp(HudTokens.Bg` 派生锚点；
+- **对比度矩阵**（门禁 [S2] 镜像 premix 公式计算 + HudAccentSchemeTest
+  双锚）：主色调 on Bg 5.04 / 12.84 / 16.34:1（§16 红艳口径不变）；
+  白色过渡 on Bg / Surface / 派生容器全部 ≥4.5:1（实测 ≥15:1）。
+
+### 26.2 本批退役清单（回潮守卫：第 19 步门禁 [S3c]，main 源集含注释零出现）
+
+| 退役项 | 原属 | 替代 |
+| --- | --- | --- |
+| `rollTextAccent`（§15 字色随机裁决） | §15 去白批次 | 正文恒白（白色过渡）；随机源只剩强调色换装 `roll` |
+| 主题级告警琥珀（线族 warn = HudTokens.Amber + warnContainer） | 合并批次线族表 | 告警归主色调（tertiary = primary；tertiaryContainer = primaryContainer） |
+| 线族手写暗阶 hex（lineContainer / statusContainer / onStatusContainer / warnContainer / outline / outlineVariant / inverseLine 十字面量） | 合并批次线族表 | premix 派生（26.1） |
+| `hudColorScheme(accent, textAccent)` 双入参 | §15 / N-UI-009 稳定壳 | `hudColorScheme(accent)` 单入参（正文 = 线族内常量白色） |
+
+**不动项**：语义级 ChipTone 色（Green / Amber / Magenta / Violet）与
+TextDim 为骨架 / 语义层冻结 token，不属主题三色射程，原样保留
+（HudThemeTest 冻结表不变）；近黑骨架（Bg / Surface / 面板阶梯 /
+error 恒红）冻结共享延续；§16 红艳、§18 提浓、§20 无边框等既有多批
+次口径零改动。
+
+### 26.3 落点与测试同步
+
+- `HudColorScheme.kt`：HudLineFamily 三色化 + premix 派生暗阶 +
+  hudScheme 正文 role 全白 + animateHudScheme 收窄（正文恒白不入
+  动画集，线族 role 动画不变，420ms 换装口径延续）；
+- `HudTheme.kt`：wrapper 去字色掷签，`hudColorScheme(accent)` 单点
+  分发（N-UI-009 稳定壳恒定 MaterialTheme 结构不变）；
+- `CyberpunkAccentRandomizer.kt`：仅保留强调色随机换装 `roll`；
+- `HudTokens.kt`：新增 `White` #FFFFFF（hud.white，每主题第三色）；
+- 测试同批：HudAccentSchemeTest 重写（三色冻结 + premix 镜像 +
+  恒白正文 + 对比度）、HudThemeTest（White 入冻结表 + 三色对比度）、
+  HudThemeIsolationTest / HudM3SnapshotTest（正文恒白断言，确定性
+  取代随机候选集）、CyberpunkAccentRandomizerTest（字色裁决用例
+  随函数退役删除）；
+- 门禁同批：check_hud_accent_gate.py（[S1] 三色严格相等 + [S1b]
+  派生锚点 + [S2] premix 镜像对比度 + [S3c] rollTextAccent 回潮
+  红线 + [S4] 单入参分发锚点；--self-test 夹具同批升格）。
+
+### 26.4 红线延续
+
+关闭态零漂移（AC-1）：全部改动限于 HUD 开启态线族与正文 role，关闭态
+色板 / typography / shapes 原实例回传不变；零新 pref、零新 Local、零
+路由变更；mono 档早退口径延续；换装链路（随机界面随机触发 + 420ms
+渐变 + snapScheme 直落位）零回归；语义四通道表意（EffectBadge 矩阵）
+与文案 / 朗读红线原样。
