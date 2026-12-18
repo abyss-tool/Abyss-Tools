@@ -82,8 +82,9 @@ object HudTokens {
     /** `hud.textDim` #9A8589 —— 次要信息（5.73:1；骨架中性灰，不属主题色）。 */
     val TextDim = Color(0xFF9A8589)
 
-    /** `hud.gridLine` —— 背景栅格（hud.red @ 6%）。 */
-    val GridLine = Red.copy(alpha = 0.06f)
+    /** `hud.gridLine` —— 背景栅格（hud.red @ 20%；§27 方格回归：6% 近黑
+     *  底不可见 → 提浓可感，与 HudChrome.GridLineAlpha 同口径）。 */
+    val GridLine = Red.copy(alpha = 0.20f)
 
     /** `hud.scanLine` —— 扫描线（hud.red @ 4%）。 */
     val ScanLine = Red.copy(alpha = 0.04f)

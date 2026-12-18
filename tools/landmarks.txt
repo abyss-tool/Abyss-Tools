@@ -455,3 +455,11 @@ README.md :: docs/assets/readme-hero.svg :: README 顶部主视觉（#253，事�
 README.md :: docs/assets/typing.svg :: README 打字机副标（#261）
 README.md :: ## 🕸 组织仓库矩阵 :: README 组织仓库矩阵章节（#148）
 README.md :: ## 📊 仓库指标 :: README 仓库指标章节（#268）
+
+# ── N-UI-008 §27 · 观感校准批次（2026-12-19，方格回归+暗阶提色）──────
+# 用户指令「黑色太多了，红色太暗了，之前背景好像有方格，加回去」：背景
+# 栅格 alpha 6%→20%（方格从未退役，只是近黑底不可见 —— 提浓可感）+
+# premix 四比例上调（容器 0.14→0.22 / 描边 0.52→0.62 / 变体 0.20→0.28 /
+# 反线 0.39→0.48）+ 面板阶梯整体提亮一档；三色冻结表（§26）零改动。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: const val GridLineAlpha = 0.20f :: 背景方格栅格可见化（N-UI-008 §27：用户指令「之前背景好像有方格，加回去」—— 栅格 alpha 6% 近黑底不可感 → 20% 暗红方格清晰可感，32dp 步长不变；回退到 ≤6% 即方格再次消失）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudColorScheme.kt :: const val ContainerFraction = 0.22f :: 暗阶减黑提色锚点（N-UI-008 §27：用户反馈「黑色太多了，红色太暗了」—— 容器预混 0.14→0.22 / 描边 0.52→0.62，与 check_hud_accent_gate.py PREMIX_FRACTIONS 两处同批）

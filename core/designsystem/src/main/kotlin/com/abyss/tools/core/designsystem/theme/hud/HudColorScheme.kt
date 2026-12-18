@@ -50,6 +50,20 @@ import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
  *    （`check_hud_accent_gate.py`）双锚钉死：主 / 副色调 on Bg 5.04 /
  *    12.84 / 16.34:1（§16 红艳口径）；白色 on Bg / Surface / 派生容器
  *    全部 ≥4.5:1（信息层红线）。
+ *
+ * ## §27 观感校准批次（2026-12-19 用户指令「黑色太多了，红色太暗了，
+ * ## 之前背景好像有方格，加回去」）
+ *
+ *  - **暗阶减黑提色**：premix 四比例整体上调（Container 0.14 → 0.22 /
+ *    Outline 0.52 → 0.62 / OutlineVariant 0.20 → 0.28 / Inverse
+ *    0.39 → 0.48）—— 容器红味更足、结构描边更亮，近黑面积显著收缩；
+ *  - **面板阶梯提亮**：surfaceContainer 阶梯 / surfaceVariant /
+ *    surfaceBright / errorContainer 整体抬一档（旧 Lowest #07070B 比
+ *    Bg 更黑），卡片与背景拉开层次；中性近黑骨架冻结共享口径不变；
+ *  - **方格栅格回归**：见 [HudChrome.GridLineAlpha]（6% → 20%）——
+ *    栅格绘制从未退役，只是近黑底上不可见，本批提浓到肉眼可感；
+ *  - 主 / 副色调与白色过渡三色本体零改动（§26 冻结表不动）；
+ *    对比度矩阵实测全部 ≥4.5:1（白色 on 新派生容器 ≥11:1）。
  */
 fun hudColorScheme(accent: CyberpunkAccent): ColorScheme =
     hudScheme(hudLineFamilyOf(accent))
@@ -102,17 +116,20 @@ data class HudLineFamily(
         lerp(HudTokens.Bg, color, fraction)
 
     companion object {
-        /** 容器预混比例（近黑主底上的主 / 副色调浓度）。 */
-        const val ContainerFraction = 0.14f
+        /** 容器预混比例（近黑主底上的主 / 副色调浓度；§27 观感校准：
+         *  0.14 → 0.22 —— 用户反馈「黑色太多了」，容器红味 +57%，
+         *  卡片与近黑底拉开层次）。 */
+        const val ContainerFraction = 0.22f
 
-        /** 描边预混比例（主色调中调）。 */
-        const val OutlineFraction = 0.52f
+        /** 描边预混比例（主色调中调；§27：0.52 → 0.62 —— 用户反馈
+         *  「红色太暗了」，结构描边整体提亮一档）。 */
+        const val OutlineFraction = 0.62f
 
-        /** 描边变体预混比例（主色调低调）。 */
-        const val OutlineVariantFraction = 0.20f
+        /** 描边变体预混比例（主色调低调；§27：0.20 → 0.28 同批提色）。 */
+        const val OutlineVariantFraction = 0.28f
 
-        /** 反线预混比例（主色调反色档）。 */
-        const val InverseFraction = 0.39f
+        /** 反线预混比例（主色调反色档；§27：0.39 → 0.48 同批提色）。 */
+        const val InverseFraction = 0.48f
     }
 }
 
@@ -175,13 +192,17 @@ private fun hudScheme(family: HudLineFamily): ColorScheme = darkColorScheme(
     onTertiaryContainer = family.white,
     error = HudTokens.Red,
     onError = family.white,
-    errorContainer = Color(0xFF3A0A10),
+    errorContainer = Color(0xFF46101C),
     onErrorContainer = family.white,
     background = HudTokens.Bg,
     onBackground = family.white,
     surface = HudTokens.Surface,
     onSurface = family.white,
-    surfaceVariant = Color(0xFF1E0A10),
+    // §27 观感校准：面板阶梯整体提亮一档（用户反馈「黑色太多了」——
+    // 旧阶梯 surfaceContainerLowest #07070B 甚至比 Bg #0A0A0F 更黑，
+    // 卡片与背景糊成一片；提亮后 M3 卡面 / 菜单 / 对话框逐级可辨，
+    // 中性近黑骨架口径不变，三档强调色继续冻结共享）。
+    surfaceVariant = Color(0xFF26121A),
     onSurfaceVariant = HudTokens.TextDim,
     surfaceTint = family.primary,
     // Snackbar / Tooltip 的深底浮层：正文 = 白色过渡。
@@ -190,13 +211,13 @@ private fun hudScheme(family: HudLineFamily): ColorScheme = darkColorScheme(
     outline = family.outline,
     outlineVariant = family.outlineVariant,
     scrim = Color.Black,
-    surfaceBright = Color(0xFF2A0F14),
+    surfaceBright = Color(0xFF381820),
     surfaceDim = HudTokens.Bg,
-    surfaceContainerLowest = Color(0xFF07070B),
-    surfaceContainerLow = Color(0xFF100609),
+    surfaceContainerLowest = Color(0xFF0E0D13),
+    surfaceContainerLow = Color(0xFF181014),
     surfaceContainer = HudTokens.Surface,
-    surfaceContainerHigh = Color(0xFF1C0A10),
-    surfaceContainerHighest = Color(0xFF241016),
+    surfaceContainerHigh = Color(0xFF241218),
+    surfaceContainerHighest = Color(0xFF30181F),
 )
 
 /**
