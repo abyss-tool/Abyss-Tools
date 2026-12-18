@@ -68,7 +68,13 @@ import com.abyss.tools.core.designsystem.glass.LocalGlassIntensity
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensEnabled
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensScale
 import com.abyss.tools.core.designsystem.glass.LocalGlassLiquidBounce
+import com.abyss.tools.core.designsystem.glass.LocalGlassPressDeform
+import com.abyss.tools.core.designsystem.glass.GlassSampleFidelity
+import com.abyss.tools.core.designsystem.glass.LocalGlassReboundDamping
+import com.abyss.tools.core.designsystem.glass.LocalGlassSampleFidelity
 import com.abyss.tools.core.designsystem.glass.LocalGlassTintOpacity
+import com.abyss.tools.core.designsystem.glass.LocalGlassTouchRim
+import com.abyss.tools.core.designsystem.glass.LocalGlassZeroDisplacement
 import com.abyss.tools.core.designsystem.glass.LocalPlaybackMode
 import com.abyss.tools.core.designsystem.glass.abyssBackdropSource
 import com.abyss.tools.core.designsystem.glass.rememberAbyssBackdrop
@@ -446,7 +452,10 @@ fun AbyssRoot(
     val registry = ServiceRegistry
     // v0.9.6：glassEnabled 保留参数位用于 API 能力降级；单次会话内 runCatching
     // 单项降级（blur/lens/renderEffect 各自守卫），不再由跨会话断路器控制。
-    val backdrop: LayerBackdrop? = if (glassEnabled) rememberAbyssBackdrop() else null
+    // FR-MATERIAL-002：仅录制层的采样底色 State（屏幕不可见），在下方
+    // 壁纸源裁决完成后由 SideEffect 落值；绘制阶段读，零重组。
+    val proxyColorState = remember { mutableStateOf<Color?>(null) }
+    val backdrop: LayerBackdrop? = if (glassEnabled) rememberAbyssBackdrop(proxyColorState) else null
     // 返回栈持久化（评审 #10）：旋转 / 进程重建后原位恢复；应用详情经
     // Provider 异步重挂（包名查不到则诚实留在列表页，绝不展示猜测数据）。
     val backStack = rememberSaveable(
@@ -603,7 +612,31 @@ fun AbyssRoot(
         active = transparencyLive,
         wallpaperId = wallpaperBridge.theme?.wallpaperId ?: 0,
     )
-    val effectiveBackdrop = if (transparencyLive && bridgeMirror == null) null else backdrop
+    // FR-MATERIAL-002（用户反馈「壁纸映射后液态玻璃没有了」）根治：
+    // v0.12 的 effectiveBackdrop 在「T0 透传 && 镜像不可得」时整条置 null，
+    // 于是 AbyssGlassSurface 落 M3 卡面档 —— 动态壁纸无快照 / OEM 拒读 /
+    // 镜像首帧异步未返回（必经窗口）三种情形都会让玻璃整块消失。
+    // 根因是「可见合成」与「可录制像素」跨域：FLAG_SHOW_WALLPAPER 由 WMS
+    // 把壁纸窗口合成在应用窗口之下，应用侧 graphicsLayer/layerBackdrop
+    // 录不到那些像素。正确做法不是关掉玻璃链，而是**恒保持活源**，并在
+    // 采样域内补一层不透明的语义色代理（见下方采样面），让玻璃至少获得
+    // 稳定的可折射底色；代理态由 LocalGlassSampleFidelity 诚实标注为
+    // SEMANTIC_PROXY，跳过 lens 只留 blur/tint/方向高光（兼容玻璃），
+    // 不冒充实时折射，也不退化成 M3 卡面。
+    val effectiveBackdrop = backdrop
+    val mirrorUnavailable = transparencyLive && bridgeMirror == null
+    val sampleFidelity = if (mirrorUnavailable) {
+        GlassSampleFidelity.SEMANTIC_PROXY
+    } else {
+        GlassSampleFidelity.LIVE
+    }
+    // 录制层底色取 T1 语义色（零权限、零像素读取），无快照回落 M3 表面色；
+    // 只写 State 不画可见层 —— 窗口仍由 WMS 透传真壁纸，观感零变化。
+    val proxyColor = wallpaperBridge.theme?.primaryColor?.let { Color(it) }
+        ?: MaterialTheme.colorScheme.surfaceContainerHigh
+    androidx.compose.runtime.SideEffect {
+        proxyColorState.value = if (mirrorUnavailable) proxyColor else null
+    }
 
     // ── N-WP-007（FR-014 · P4）：帧心跳 —— 最近 1s 渲染帧数（内存计数，
     // 零网络零落盘）；t 真实累加才跳（省电冻结静帧不冒充播放）。
@@ -727,6 +760,14 @@ fun AbyssRoot(
         // 液滴弹动效果：设置页「液态玻璃弹动」→ AbyssLiquidMotion 弹簧档
         //（组合期同步，不进 remember key，拖拽中不重建 motion）。
         LocalGlassLiquidBounce provides settings.glassLiquidBounce,
+        // FR-TOUCH-001/002：图标零位移 + 触碰边缘高光 + 长按形变回弹
+        //（设置页「玻璃与液滴」面板四项，重启保持）。
+        LocalGlassZeroDisplacement provides settings.glassZeroDisplacement,
+        LocalGlassTouchRim provides settings.glassTouchRim,
+        LocalGlassPressDeform provides settings.glassPressDeform,
+        LocalGlassReboundDamping provides settings.glassReboundDamping,
+        // FR-MATERIAL-002：透传态镜像不可得 → 语义代理档（禁 lens、保留兼容玻璃）。
+        LocalGlassSampleFidelity provides sampleFidelity,
         // ARC-013 §5.2 生效链：外观背景聚合快照（DC-013 单一事实源 =
         // SettingsRepository）→ 渲染层；Mono 档在快照上强制灰度（ADR-013-C）。
         // N-BG-001 §3.3 互斥：动态背景生效时静态层强制关（双背景不叠加），
@@ -880,6 +921,11 @@ fun AbyssRoot(
                 // 注释；镜像不可得时 effectiveBackdrop 已为 null，本分支
                 // 不占位）。位图静态常驻 —— 镜像刷新（换壁纸 / 回前台）
                 // 即位图替换即重录，零常驻循环。
+                // FR-MATERIAL-002：镜像可得时把壁纸位图画进底栏采样区
+                //（模糊后与实况不可辨）；不可得时**不画任何可见纯色层** ——
+                // 录制层底色由 rememberAbyssBackdrop 的 onDraw 钩子承担
+                //（屏幕不可见、录制不透明），窗口仍由 WMS 透传真壁纸，
+                // 可见观感零变化，玻璃链也不会再整条下线。
                 if (transparencyLive && bridgeMirror != null) {
                     Image(
                         bitmap = bridgeMirror,

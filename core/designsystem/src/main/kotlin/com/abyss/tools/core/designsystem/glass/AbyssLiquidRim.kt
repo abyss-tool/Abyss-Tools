@@ -87,6 +87,9 @@ private fun Modifier.rimShader(motion: AbyssLiquidMotion, mode: AbyssRimMode, gl
             shader.setFloatUniform("uSize", size.width, size.height)
             shader.setFloatUniform("uStretch", motion.stretch.value)
             shader.setFloatUniform("uVelocity", motion.velocity.value)
+            // FR-MATERIAL-001：按压进度只改 uniform（与 SDF 边缘同一路径），
+            // 不新建光斑节点 —— specular / rim 强度连续响应，静止零 invalidate。
+            shader.setFloatUniform("uPress", motion.press.value)
             shader.setFloatUniform("uEdgeMode", if (mode == AbyssRimMode.CLEAR) 1f else 0f)
             // glow 走 draw 参数而非 uniform：shader 只建一次，alpha 每次绘制取值
             drawRect(brush = ShaderBrush(shader), alpha = glow)
@@ -103,6 +106,12 @@ private fun Modifier.rimGradient(
     drawWithCache {
         val h = size.height
         val w = size.width
+        // FR-MATERIAL-001：降级档同款按压增益（纯 paint 参数，零 GPU 管线）。
+        // 必须在 onDrawBehind 内逐帧读 press —— drawWithCache 的 cache
+        // lambda 只在尺寸/缓存重建时执行，在那里读会冻结成缓存时的值。
+        val frameAlpha: () -> Float = {
+            (glow * (1f + motion.press.value * 0.40f)).coerceIn(0f, 1f)
+        }
         if (mode == AbyssRimMode.CLEAR) {
             // CLEAR（FEAT-033 §4.3）：静态三段式 —— 上缘 1dp 亮线（rimColor）
             // + 下缘暗边 + 左右水平渐隐；不读 motion（静止零 invalidate，
@@ -119,7 +128,7 @@ private fun Modifier.rimGradient(
                     brush = fade,
                     topLeft = Offset.Zero,
                     size = Size(w, 1.dp.toPx()),
-                    alpha = glow,
+                    alpha = frameAlpha(),
                 )
                 // 下缘暗边（相对侧轻暗）
                 val darkFade = Brush.horizontalGradient(
@@ -132,7 +141,7 @@ private fun Modifier.rimGradient(
                     brush = darkFade,
                     topLeft = Offset(0f, h - 2.dp.toPx()),
                     size = Size(w, 2.dp.toPx()),
-                    alpha = glow,
+                    alpha = frameAlpha(),
                 )
             }
         } else {
@@ -147,7 +156,7 @@ private fun Modifier.rimGradient(
                     ),
                     topLeft = Offset.Zero,
                     size = Size(w, h),
-                    alpha = glow,
+                    alpha = frameAlpha(),
                 )
                 val stretch = motion.stretch.value
                 val velocity = motion.velocity.value
@@ -165,7 +174,7 @@ private fun Modifier.rimGradient(
                         brush = brush,
                         topLeft = Offset.Zero,
                         size = Size(bandWidth, h),
-                        alpha = glow,
+                        alpha = frameAlpha(),
                     )
                 }
             }
@@ -183,6 +192,7 @@ private const val RIM_AGSL = """
 uniform float2 uSize;
 uniform float uStretch;
 uniform float uVelocity;
+uniform float uPress;
 uniform float uEdgeMode;
 
 float sdCapsule(float2 p, float2 halfSize, float r) {
@@ -255,7 +265,8 @@ half4 main(float2 fragCoord) {
         sheen = staticSheen * 0.42 + staticSheen * band * 1.05 + rim * spec * 0.55;
     }
 
-    float a = clamp(sheen, 0.0, 1.0);
+    // 按压时 specular 沿同一 SDF 轮廓连续增强（不叠独立径向光斑）。
+    float a = clamp(sheen * (1.0 + clamp(uPress, 0.0, 1.0) * 0.40), 0.0, 1.0);
     return half4(a * 0.92, a * 0.96, a, a);
 }
 """

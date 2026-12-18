@@ -7,6 +7,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,6 +16,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawOutline
@@ -137,6 +139,41 @@ val LocalGlassEdgeTint = compositionLocalOf { AbyssEdgeTint.COLD }
 val LocalGlassLiquidBounce = compositionLocalOf { false }
 
 /**
+ * 图标零位移模式（FR-TOUCH-001）：true = 底栏图标层恒定可见、恒定零位移，
+ * 指示器只在独立绘制层滑动；触碰反馈改为边缘局部高光，不再用「图标淡出 +
+ * 液滴内副本淡入」的交接（该交接在滑过仪表盘时会出现图标错位/重影）。
+ * 默认 true = 用户反馈的目标行为；false 回退旧交接观感。
+ */
+val LocalGlassZeroDisplacement = compositionLocalOf { true }
+
+/**
+ * 触碰边缘高光强度（0f 关闭 ~ 1f 默认）：指示器边缘接近 tab 图标时，
+ * 离图标最近的那段边缘弧亮起，亮度随连续索引距离衰减。与
+ * [LocalGlassEdgeGlow] 总闸相乘，关掉边缘渐变光时一并下线。
+ */
+val LocalGlassTouchRim = compositionLocalOf { 0.75f }
+
+/**
+ * 长按按压形变幅度（0f 无形变 ~ 0.25f 最大）：长按触发液滴果冻式拉伸，
+ * 只作用于指示器绘制层的 graphicsLayer，图标层零位移。松手 spring 回弹。
+ */
+val LocalGlassPressDeform = compositionLocalOf { 0.10f }
+
+/**
+ * 长按回弹阻尼（0.3f 弹性过冲 ~ 1f 无过冲）：spring 阻尼比，组合期同步到
+ * AbyssLiquidMotion，不进 remember key（拖动中不重建 motion）。
+ */
+val LocalGlassReboundDamping = compositionLocalOf { 0.5f }
+
+/**
+ * 采样源保真档（FR-MATERIAL-001）：系统壁纸透传（T0）态下，若位图镜像
+ * 不可得，应用内 backdrop 只有语义色代理层 —— 此时禁止 lens 折射（纯色
+ * 折射只会放大黑边），保留 blur / tint / 方向高光作为「兼容玻璃」诚实降级。
+ * 默认 LIVE = 既有全部调用点零回归。
+ */
+val LocalGlassSampleFidelity = compositionLocalOf { GlassSampleFidelity.LIVE }
+
+/**
  * 玻璃嵌套深度（v0.7.4）：玻璃件组合树内的层级，根为 0。
  * 供 [AbyssGlassSurface] 计算深度预算 —— 超深内层自动 Frosted。
  */
@@ -152,8 +189,29 @@ const val MAX_GLASS_NESTING_DEPTH = 2
  */
 val LocalGlassLensEnabled = compositionLocalOf { true }
 
+/**
+ * FR-MATERIAL-002 · 仅录制层的采样底色（视觉透明、录制不透明）。
+ *
+ * vendored `LayerBackdropNode` 先 drawContent()（屏幕可见 pass），再
+ * `recordLayer { onDraw }` 把子树重画进 GraphicsLayer（玻璃采样 pass）。
+ * 这里利用 onDraw 钩子在**录制层第一笔**铺不透明底色：屏幕上看不见，
+ * 但 blur / lens / highlight 有稳定输入 —— 系统壁纸透传（T0）态下
+ * WMS 把壁纸窗口合成在应用窗口之下，应用 graphicsLayer 录不到那些
+ * 像素，透明录制经模糊只会放大成黑边 / 纯色块，正是「液态玻璃没有了」
+ * 的成因。既有调用点缺省 null = 逐字保留原行为，零回归。
+ *
+ * [proxyColor] 必须是稳定的 State（绘制阶段读 .value，不触发重组）。
+ */
 @Composable
-fun rememberAbyssBackdrop(): LayerBackdrop = rememberLayerBackdrop()
+fun rememberAbyssBackdrop(proxyColor: State<Color?>? = null): LayerBackdrop {
+    val onDraw: ContentDrawScope.() -> Unit = remember(proxyColor) {
+        {
+            proxyColor?.value?.let { drawRect(it) }
+            drawContent()
+        }
+    }
+    return rememberLayerBackdrop(onDraw = onDraw)
+}
 
 fun Modifier.abyssBackdropSource(backdrop: LayerBackdrop): Modifier =
     layerBackdrop(backdrop)
@@ -204,6 +262,20 @@ fun AbyssGlassSurface(
     style: AbyssGlassStyle = AbyssGlassStyle(),
     /** M3 卡面档容器色覆写（缺省 surfaceContainerHigh） */
     m3Container: Color? = null,
+    /**
+     * 材质交互状态（FR-MATERIAL-001）：press / deform 只在 effects 与
+     * highlight 的绘制阶段读取，用于连续调制 lens 边缘位移、specular 角与
+     * 强度、tint 浓度 —— 不再另叠径向光晕，也不改布局与命中区域。
+     */
+    motion: AbyssLiquidMotion? = null,
+    /** 触碰接近度 0..1（液滴滑近 tab 中心）；同样下沉为材质参数。 */
+    touchProximity: (() -> Float)? = null,
+    /**
+     * 动态形状供给（FR-MATERIAL-001）：长按演化 shape 本身而非拉伸 Box。
+     * lambda 只在绘制阶段调用，可读 motion 状态而不触发重组；lens、
+     * highlight、clip 与轮廓描边共用同一形状，几何与光学不脱节。
+     */
+    shapeProvider: (() -> Shape)? = null,
     content: @Composable () -> Unit,
 ) {
     val intensity = LocalGlassIntensity.current
@@ -216,6 +288,7 @@ fun AbyssGlassSurface(
     val edgeGlow = LocalGlassEdgeGlow.current
     val tintOpacity = LocalGlassTintOpacity.current
     val edgeTint = LocalGlassEdgeTint.current
+    val sampleFidelity = LocalGlassSampleFidelity.current
     val palette = LocalAbyssGlassPalette.current
     val edgeColor = resolveEdgeColor(palette, edgeTint)
     // ARC-012 §4.5：主题档结构性关闭真实采样 —— Mono 档下液态玻璃整档
@@ -271,12 +344,19 @@ fun AbyssGlassSurface(
 
     val effectiveBackdrop: Backdrop = backdrop ?: emptyBackdrop()
 
-    val shapeBlock = remember(shape) { { shape } }
+    val shapeBlock: () -> Shape = remember(shape, shapeProvider) { shapeProvider ?: { shape } }
 
     val effectsBlock: BackdropEffectScope.() -> Unit = remember(
         style, intensity, blurScale, lensScale, lensEnabled, lensDepthGlobal, chromatic,
+        sampleFidelity, motion, touchProximity,
     ) {
         {
+            // FR-MATERIAL-001：press / 触碰接近度 / 长按进度只在绘制阶段读取
+            //（本 lambda 由 DrawBackdropNode 的 draw 调用）—— 不进重组、不改
+            // 布局与命中区域；blur 半径保持常量，动画期间绝不重建 RenderEffect。
+            val press = motion?.press?.value ?: 0f
+            val held = motion?.deform?.value ?: 0f
+            val proximity = touchProximity?.invoke() ?: 0f
             // OEM RenderEffect/AGSL 差异防御：单项失败降级为无该效果，
             // 组合树与进程存活优先（runCatching 单项守卫）。
             // FEAT-033（Clear 档）：blurEnabled = false 时整段跳过 vibrancy
@@ -284,17 +364,18 @@ fun AbyssGlassSurface(
             // 带折射（仅边缘带，中心区域清晰）。
             // FEAT-042：色散与件级开关取与（件级 CLEAR/FROSTED 自定义优先保留）。
             // N-UI-006：depthEffect = 件级 lensDepth 且全局 LocalGlassLensDepth ——
-            // 双闸取与，液滴透镜凸起可在设置层整体关断。
+            // 双闸取与；FR-MATERIAL-001 追加长按确认（held）开启径向凸起。
             if (style.blurEnabled) {
                 runCatching { vibrancy() }
                 runCatching { blur((style.blurRadius * intensity * blurScale).toPx()) }
             }
-            if (style.lensHeight > 0.dp && lensEnabled) {
+            if (style.lensHeight > 0.dp && lensEnabled && lensAllowed(sampleFidelity)) {
+                val gain = lensPressGain(press, proximity)
                 runCatching {
                     lens(
-                        refractionHeight = (style.lensHeight * intensity * lensScale).toPx(),
-                        refractionAmount = (style.lensAmount * intensity * lensScale).toPx(),
-                        depthEffect = style.lensDepth && lensDepthGlobal,
+                        refractionHeight = (style.lensHeight * intensity * lensScale).toPx() * gain,
+                        refractionAmount = (style.lensAmount * intensity * lensScale).toPx() * gain,
+                        depthEffect = (style.lensDepth && lensDepthGlobal) || held > 0.35f,
                         chromaticAberration = style.chromaticAberration && chromatic,
                     )
                 }
@@ -302,13 +383,23 @@ fun AbyssGlassSurface(
         }
     }
 
-    val highlightBlock = remember(style, palette, edgeGlow, edgeColor) {
+    val highlightBlock = remember(style, palette, edgeGlow, edgeColor, motion, touchProximity) {
         {
+            // FR-MATERIAL-001：高光由几何（shape SDF，HighlightElement 内）
+            // 与光源角决定，press / 触碰只连续调制角、聚焦与强度 —— 不再
+            // 在 draw 层另画径向光斑（中心保持可读、边缘出现受光）。
+            val press = motion?.press?.value ?: 0f
+            val proximity = touchProximity?.invoke() ?: 0f
+            val gain = highlightPressGain(press, proximity)
+            val base = resolveHighlightStyle(edgeColor, palette)
             Highlight(
-                width = 0.8.dp,
+                width = 0.8.dp * gain,
                 blurRadius = 1.2.dp,
-                alpha = (style.edgeAlpha * edgeGlow).coerceIn(0f, 1f),
-                style = resolveHighlightStyle(edgeColor, palette),
+                alpha = (style.edgeAlpha * edgeGlow * gain).coerceIn(0f, 1f),
+                style = (base as? HighlightStyle.Default)?.copy(
+                    angle = highlightAngle(press, proximity),
+                    falloff = base.falloff + press * 0.35f,
+                ) ?: base,
             )
         }
     }
@@ -325,9 +416,13 @@ fun AbyssGlassSurface(
     }
 
     val surfaceBlock: DrawScope.() -> Unit = remember(
-        style, palette, tintOpacity, edgeGlow, edgeColor, bgAdjust, shape,
+        style, palette, tintOpacity, edgeGlow, edgeColor, bgAdjust, shape, shapeProvider, motion,
     ) {
         {
+            // FR-MATERIAL-001：膜浓度随按压轻微连续上升（阴影/可读性对
+            // 背后内容的响应近似），不是另叠一层发光。
+            val press = motion?.press?.value ?: 0f
+            val tintGain = 1f + press * 0.15f
             // N-UI-007：shape 进 remember key —— 下方 sweep 描边 createOutline
             // 捕获了 shape，动态形状调用方（当前无，但 API 面允许）换形状时若
             // key 缺位会画旧轮廓（其余效果块 shapeBlock 已有 shape key，此处
@@ -345,10 +440,10 @@ fun AbyssGlassSurface(
                     brush = Brush.linearGradient(
                         colors = listOf(
                             palette.barTintStart.copy(
-                                alpha = palette.barTintStart.alpha * tintOpacity * bgAdjust.tintScale,
+                                alpha = palette.barTintStart.alpha * tintOpacity * bgAdjust.tintScale * tintGain,
                             ),
                             palette.barTintEnd.copy(
-                                alpha = palette.barTintEnd.alpha * tintOpacity * bgAdjust.tintScale,
+                                alpha = palette.barTintEnd.alpha * tintOpacity * bgAdjust.tintScale * tintGain,
                             ),
                         ),
                         start = Offset.Zero,
@@ -384,7 +479,7 @@ fun AbyssGlassSurface(
                     // 消失。N-UI-007：停靠位置与权重改由 [resolveEdgeSweepStops]
                     // 从 225° 受光角推导（旧实现亮带在右缘 0.06/0.94，与
                     // AGSL 高光的左上主光相互打架 —— 同一块玻璃两个光源）。
-                    val outline = shape.createOutline(size, layoutDirection, this)
+                    val outline = shapeBlock().createOutline(size, layoutDirection, this)
                     drawOutline(
                         outline = outline,
                         brush = resolveRimSweepBrush(edgeColor),
@@ -406,7 +501,9 @@ fun AbyssGlassSurface(
                 spotColor = palette.spotShadowColor,
             )
             .graphicsLayer {
-                this.shape = shape
+                // FR-MATERIAL-001：绘制阶段读动态形状（长按圆角演化），
+                // 裁剪与 drawBackdrop 共用同一轮廓，不触发重组。
+                this.shape = shapeBlock()
                 this.clip = true
             }
             .drawBackdrop(

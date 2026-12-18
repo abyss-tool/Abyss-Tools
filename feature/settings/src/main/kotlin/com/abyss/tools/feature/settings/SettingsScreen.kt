@@ -329,6 +329,56 @@ class SettingsRepository(context: Context) {
             prefs.edit().putBoolean(KEY_GLASS_LIQUID_BOUNCE, value).apply()
         }
 
+    // ── FR-TOUCH-001/002：图标零位移 / 触碰高光 / 长按形变回弹 ──────
+
+    private var _glassZeroDisplacement by mutableStateOf(
+        prefs.getBoolean(KEY_GLASS_ZERO_DISPLACEMENT, true)
+    )
+
+    /** 图标零位移：开启后指示器滑过 tab 只亮边缘高光，图标不淡出/不位移。 */
+    var glassZeroDisplacement: Boolean
+        get() = _glassZeroDisplacement
+        set(value) {
+            _glassZeroDisplacement = value
+            prefs.edit().putBoolean(KEY_GLASS_ZERO_DISPLACEMENT, value).apply()
+        }
+
+    private var _glassTouchRim by androidx.compose.runtime.mutableFloatStateOf(
+        prefs.getFloat(KEY_GLASS_TOUCH_RIM, 0.75f).coerceIn(0f, 1f)
+    )
+
+    /** 触碰边缘高光强度（0 关闭 ~ 1 默认）：与边缘渐变光总闸相乘。 */
+    var glassTouchRim: Float
+        get() = _glassTouchRim
+        set(value) {
+            _glassTouchRim = value.coerceIn(0f, 1f)
+            prefs.edit().putFloat(KEY_GLASS_TOUCH_RIM, _glassTouchRim).apply()
+        }
+
+    private var _glassPressDeform by androidx.compose.runtime.mutableFloatStateOf(
+        prefs.getFloat(KEY_GLASS_PRESS_DEFORM, 0.10f).coerceIn(0f, 0.25f)
+    )
+
+    /** 长按按压形变幅度（0 无形变 ~ 0.25 最大）：只作用于指示器绘制层。 */
+    var glassPressDeform: Float
+        get() = _glassPressDeform
+        set(value) {
+            _glassPressDeform = value.coerceIn(0f, 0.25f)
+            prefs.edit().putFloat(KEY_GLASS_PRESS_DEFORM, _glassPressDeform).apply()
+        }
+
+    private var _glassReboundDamping by androidx.compose.runtime.mutableFloatStateOf(
+        prefs.getFloat(KEY_GLASS_REBOUND_DAMPING, 0.5f).coerceIn(0.3f, 1f)
+    )
+
+    /** 长按回弹阻尼（0.3 弹性过冲 ~ 1 无过冲）：spring 阻尼比。 */
+    var glassReboundDamping: Float
+        get() = _glassReboundDamping
+        set(value) {
+            _glassReboundDamping = value.coerceIn(0.3f, 1f)
+            prefs.edit().putFloat(KEY_GLASS_REBOUND_DAMPING, _glassReboundDamping).apply()
+        }
+
     /**
      * 恢复「玻璃与液滴」面板全部精调项默认值（不含滑动指示器样式 ——
      * 独立域；同面板的玻璃采样清晰度与应用内壁纸浅色蒙层一并纳入 ——
@@ -344,6 +394,10 @@ class SettingsRepository(context: Context) {
         glassLensScale = 1f
         glassDropletMagnify = true
         glassLiquidBounce = false
+        glassZeroDisplacement = true
+        glassTouchRim = 0.75f
+        glassPressDeform = 0.10f
+        glassReboundDamping = 0.5f
         glassEdgeTint = com.abyss.tools.core.common.AbyssEdgeTint.DEFAULT
         glassSnapshotScale = GlassSampleSpec.DEFAULT_SNAPSHOT_SCALE
         inAppScrimLight = InAppWallpaperScrimPolicy.LIGHT_DEFAULT
@@ -958,6 +1012,11 @@ class SettingsRepository(context: Context) {
         const val KEY_GLASS_EDGE_TINT = "glass_edge_tint"
         /** 液滴弹动效果开关（设置页「液态玻璃弹动」；缺省 false = 现状平稳吸附）。 */
         const val KEY_GLASS_LIQUID_BOUNCE = "glass_liquid_bounce"
+        /** FR-TOUCH-001/002 四项动态液态设置（缺省 = 图标零位移目标行为）。 */
+        const val KEY_GLASS_ZERO_DISPLACEMENT = "glass_zero_displacement"
+        const val KEY_GLASS_TOUCH_RIM = "glass_touch_rim"
+        const val KEY_GLASS_PRESS_DEFORM = "glass_press_deform"
+        const val KEY_GLASS_REBOUND_DAMPING = "glass_rebound_damping"
         const val KEY_CHECK_ON_LAUNCH = "check_updates_on_launch"
         const val KEY_LAST_CHECK = "last_check_summary"
         const val KEY_LAST_CHECK_AT = "last_check_at"
@@ -3107,6 +3166,88 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                     onCheckedChange = { settings.glassLiquidBounce = it },
                 )
             }
+
+            // FR-TOUCH-001：图标零位移 + 触碰边缘高光（指示器滑过 tab 时
+            // 只亮边缘弧光，图标层恒定可见、零位移，不再交接淡出/副本）。
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "图标零位移",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "滑过 tab 只亮边缘高光",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.glassZeroDisplacement,
+                    onCheckedChange = { settings.glassZeroDisplacement = it },
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "触碰材质响应",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                StatusChip(
+                    text = "${(settings.glassTouchRim * 100).roundToInt()}%",
+                    tone = ChipTone.INFO,
+                )
+            }
+            Slider(
+                value = settings.glassTouchRim,
+                onValueChange = { settings.glassTouchRim = it },
+                valueRange = 0f..1f,
+                enabled = settings.glassEdgeLightEnabled,
+            )
+
+            // FR-TOUCH-002：长按按压形变 + 弹性回弹（形变只作用于指示器
+            // 绘制层；按下即膨胀、长按拉伸、松手 spring 回弹）。
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "长按形状演化",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                StatusChip(
+                    text = "${(settings.glassPressDeform * 100).roundToInt()}%",
+                    tone = ChipTone.INFO,
+                )
+            }
+            Slider(
+                value = settings.glassPressDeform,
+                onValueChange = { settings.glassPressDeform = it },
+                valueRange = 0f..0.25f,
+            )
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "回弹阻尼",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                StatusChip(
+                    text = "${(settings.glassReboundDamping * 100).roundToInt()}%",
+                    tone = ChipTone.INFO,
+                )
+            }
+            Slider(
+                value = settings.glassReboundDamping,
+                onValueChange = { settings.glassReboundDamping = it },
+                valueRange = 0.3f..1f,
+            )
 
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
 

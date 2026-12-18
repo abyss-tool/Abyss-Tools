@@ -55,14 +55,29 @@ class AbyssLiquidMotion internal constructor(
      */
     var bounceEnabled: Boolean = false,
 ) {
+    /**
+     * 长按回弹阻尼（FR-TOUCH-002）：设置页「回弹阻尼」经
+     * LocalGlassReboundDamping 下发 —— 组合期同步，**绝不进 remember key**
+     * （与 bounceEnabled 同款纪律，重建 motion 会清空拖动状态）。
+     */
+    var reboundDamping: Float = 0.5f
+
     /** 平稳档 = N-UI-003 R05 现状；弹动档 = 恢复弹性回弹的旧手感。 */
     private val settleDamping: Float get() = if (bounceEnabled) 0.62f else 0.9f
     private val settleStiffness: Float get() = if (bounceEnabled) 380f else 420f
+
+    /** 长按形变回弹 spring：阻尼 <1 允许轻微果冻式过冲；刚度固定工程起始值。 */
+    private fun reboundSpring() = spring<Float>(
+        dampingRatio = reboundDamping.coerceIn(0.3f, 1f),
+        stiffness = 800f,
+    )
 
     private val indexAnim = Animatable(initialIndex)
     private val pressAnim = Animatable(0f)
     private val stretchAnim = Animatable(0f)
     private val velocityAnim = Animatable(0f)
+    /** 长按按压形变 0..1（独立通道：不与视觉索引/速度动画抢同一 Animatable）。 */
+    private val deformAnim = Animatable(0f)
 
     // Animatable.value 本身由 snapshot state 支撑 —— 经轻量 State 包装暴露
     // （本 Compose 版本无 Animatable.asState() 扩展）：draw / graphicsLayer
@@ -82,6 +97,9 @@ class AbyssLiquidMotion internal constructor(
 
     /** 归一化拖动速度 -1..1，决定流光偏向哪一侧。 */
     val velocity: State<Float> = stateOf { velocityAnim.value }
+
+    /** 长按按压形变 0..1，draw / graphicsLayer 阶段读取（果冻式拉伸 + 回弹）。 */
+    val deform: State<Float> = stateOf { deformAnim.value }
 
     /** 列表滚动相位（可选接线），量化后再传入，避免每像素 invalidate。 */
     private val _scrollPhase = mutableFloatStateOf(0f)
@@ -131,6 +149,31 @@ class AbyssLiquidMotion internal constructor(
         scope.launch { pressAnim.animateTo(1f, tween(90)) }
     }
 
+    /**
+     * 松手 / 取消：按下膨胀归零（FR-TOUCH-002）。
+     * 由 combinedClickable 的 PressInteraction.Release / Cancel 驱动，
+     * 与 endDrag 的 press 归零幂等，不抢同一动画以外任何状态。
+     */
+    fun releasePress() {
+        scope.launch { pressAnim.animateTo(0f, tween(180)) }
+    }
+
+    /**
+     * 长按触发：形变通道独立起效（按下即膨胀由 onPress 负责，
+     * 此处只负责超过长按阈值后的果冻式拉伸）。
+     */
+    fun beginLongPressDeform() {
+        scope.launch { deformAnim.animateTo(1f, reboundSpring()) }
+    }
+
+    /**
+     * 长按结束（松手 / 取消 / 手势打断）：spring 回弹到静止态，
+     * 阻尼 <1 允许过冲，静止后零 invalidate（不跑无限循环）。
+     */
+    fun endLongPressDeform() {
+        scope.launch { deformAnim.animateTo(0f, reboundSpring()) }
+    }
+
     fun beginDrag() {
         _isDragging.value = true
         // R05：记录拖动起点档 —— cancelDrag 保守回位目标
@@ -175,6 +218,7 @@ class AbyssLiquidMotion internal constructor(
             launch { stretchAnim.animateTo(0f, spring(0.70f, 300f)) }
             launch { velocityAnim.animateTo(0f, spring(0.70f, 260f)) }
             launch { pressAnim.animateTo(0f, tween(180)) }
+            launch { deformAnim.animateTo(0f, reboundSpring()) }
             indexAnim.animateTo(target.toFloat(), spring(dampingRatio = settleDamping, stiffness = settleStiffness))
             _isSettling.value = false
             onSettle(target)
@@ -193,6 +237,7 @@ class AbyssLiquidMotion internal constructor(
             launch { stretchAnim.animateTo(0f, spring(0.70f, 300f)) }
             launch { velocityAnim.animateTo(0f, spring(0.70f, 260f)) }
             launch { pressAnim.animateTo(0f, tween(180)) }
+            launch { deformAnim.animateTo(0f, reboundSpring()) }
         }
         select(_dragFromIndex.intValue)
     }
@@ -212,6 +257,8 @@ fun rememberAbyssLiquidMotion(
     itemCount: Int,
     /** 弹动档开关：组合期同步到既有 motion，不进 remember key。 */
     bounce: Boolean = false,
+    /** 长按回弹阻尼：同样只组合期同步到既有 motion，不进 remember key。 */
+    reboundDamping: Float = 0.5f,
 ): AbyssLiquidMotion {
     val scope = rememberCoroutineScope()
     // selectedIndex 只作初始动画起点：key 里绝不能带它，否则每次切 tab 都
@@ -221,6 +268,7 @@ fun rememberAbyssLiquidMotion(
         AbyssLiquidMotion(selectedIndex.toFloat(), itemCount, scope, bounce)
     }
     motion.bounceEnabled = bounce
+    motion.reboundDamping = reboundDamping
     val currentSelected by rememberUpdatedState(selectedIndex)
 
     // 外部状态 → 内部动画；拖动 / 吸附中不回灌（手势与吸附优先），松手
