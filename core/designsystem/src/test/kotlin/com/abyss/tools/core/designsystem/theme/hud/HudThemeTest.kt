@@ -35,8 +35,9 @@ class HudThemeTest {
         // 危险 / 超高档语义色：仅 ChipTone 消费。
         assertEquals(Color(0xFFFF2D95), HudTokens.Magenta)
         assertEquals(Color(0xFFB99CFF), HudTokens.Violet)
-        // §15 去白：hud.text #F2E9EA 暖白正文 token 整体退役删除 ——
-        // 正文色改由未启用强调色随机档承载（见下方字色对比度钉死）。
+        // §26 三色制：hud.white #FFFFFF 白色过渡入表（每主题第三色，
+        // 承接 §15 退役的随机字色 —— 正文恒白，见下方对比度钉死）。
+        assertEquals(Color(0xFFFFFFFF), HudTokens.White)
         assertEquals(Color(0xFF9A8589), HudTokens.TextDim)
     }
 
@@ -85,21 +86,22 @@ class HudThemeTest {
     // ── §3.1 可读性硬规则（WCAG 对比度红线）────────────────────────────
 
     @Test
-    fun 字色对比度_三强调色档_信息层不低于4_5比1() {
-        // §15 去白：正文 = 未启用强调色随机档（rollTextAccent 裁决）——
-        // 三档 swatch 全部同时充当字色候选，逐档钉 ≥4.5:1（§16 红艳后
-        // 5.04 / 12.84 / 16.34 on Bg；on Surface 只高不低）；次级 TextDim
-        // 口径不变。
+    fun 三色对比度_主副色调与白色过渡_信息层不低于4_5比1() {
+        // §26 三色制：主色调 swatch = 线族 primary（信息层线色，§16 红艳
+        // 后 5.04 / 12.84 / 16.34 on Bg，on Surface 只高不低）；白色过渡
+        // 承接全部正文 role，逐档钉 ≥4.5:1；次级 TextDim 口径不变。
         CyberpunkAccent.entries.forEach { accent ->
             assertTrue(
-                "${accent} swatch on Bg ≥4.5:1，实测 ${contrast(accent.swatch, HudTokens.Bg)}",
+                "${accent} 主色调 swatch on Bg ≥4.5:1，实测 ${contrast(accent.swatch, HudTokens.Bg)}",
                 contrast(accent.swatch, HudTokens.Bg) >= 4.5,
             )
             assertTrue(
-                "${accent} swatch on Surface ≥4.5:1，实测 ${contrast(accent.swatch, HudTokens.Surface)}",
+                "${accent} 主色调 swatch on Surface ≥4.5:1，实测 ${contrast(accent.swatch, HudTokens.Surface)}",
                 contrast(accent.swatch, HudTokens.Surface) >= 4.5,
             )
         }
+        assertTrue(contrast(HudTokens.White, HudTokens.Bg) >= 4.5)
+        assertTrue(contrast(HudTokens.White, HudTokens.Surface) >= 4.5)
         assertTrue(contrast(HudTokens.TextDim, HudTokens.Bg) >= 4.5)
     }
 

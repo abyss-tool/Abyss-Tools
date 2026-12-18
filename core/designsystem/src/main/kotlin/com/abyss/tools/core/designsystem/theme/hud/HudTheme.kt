@@ -5,10 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import com.abyss.tools.core.designsystem.theme.AbyssSystemBarIcons
-import com.abyss.tools.core.designsystem.theme.CyberpunkAccentRandomizer
 import com.abyss.tools.core.designsystem.theme.LocalCyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
-import kotlin.random.Random
 
 /**
  * N-UI-008 §2.1 / M5.1 · 深渊 HUD 主题 wrapper —— 唯一装配通道
@@ -44,11 +42,11 @@ import kotlin.random.Random
  *
  * 其余裁决（合并批次）延续：只在本子树内 `provides` [LocalHudTheme]（旁路
  * Local，不改写既有 `LocalAbyssGlassPalette` / LocalMonoTheme）；mono 档
- * 整档优先（早退兜底防御延续）；强调色线族 + 随机字色（§15 去白）分发
- * 不变；赛博直角阶梯（HudNoRoundShapes）不变；不消费 Material You 取色
- * 结果。装配点：根 Composable（MainActivity）+ 三个独立 composition 宿主
- * （过渡壳背景宿主 / 分页 tab 宿主 / mpkg 打开页），四处均放在 AbyssTheme
- * **内侧**。
+ * 整档优先（早退兜底防御延续）；强调色三色线族（§26：主色调 + 副色调 +
+ * 白色过渡）分发不变；赛博直角阶梯（HudNoRoundShapes）不变；不消费
+ * Material You 取色结果。装配点：根 Composable（MainActivity）+ 三个
+ * 独立 composition 宿主（过渡壳背景宿主 / 分页 tab 宿主 / mpkg 打开页），
+ * 四处均放在 AbyssTheme **内侧**。
  */
 @Composable
 fun HudTheme(
@@ -70,23 +68,16 @@ fun HudTheme(
     val baseShapes = MaterialTheme.shapes
 
     // 合并批次：强调色线族分发 + 420ms 换装过渡（骨架冻结共享，详见
-    // HudColorScheme.kt / animateHudScheme）。
+    // HudColorScheme.kt / animateHudScheme）。§26 三色制：正文 = 白色过渡
+    //（线族内常量，无第二数据链；§15 随机字色裁决随本批次退役删除）。
     val accent = LocalCyberpunkAccent.current
-    // §15 去白批次：字色 = 未启用两强调色中随机选择（用户指令「不允许出现
-    // 白色，字体颜色用强调色未被启用的两个颜色中随机选择」）——
-    // rollTextAccent 纯裁决 + remember(accent) 挂接：强调色每次换装（随机
-    // 界面随机触发）字色同批重掷，无第二持久化键 / 无第二数据链；
-    // fail-closed 恒有值（永不白、永不当前档）。N-UI-009 §4.5 护栏：掷签
-    // 粒度固定在 wrapper（同一 composition host 内一致，不逐行重掷）。
-    val textAccent = remember(accent) {
-        CyberpunkAccentRandomizer.rollTextAccent(accent, Random.nextFloat())
-    }
     // 目标值：开启态 = HUD 派生色板；关闭态 = 进入 wrapper 前的原值。
     val targetScheme = if (hudActive) {
-        hudColorScheme(accent, textAccent)
+        hudColorScheme(accent)
     } else {
         baseScheme
     }
+
     // 稳定壳派发链（§5.1）：
     //  - **animateHudScheme 恒调用**（动画节点恒在树内，规格红线）：条件组合
     //    调用会让后续 content 的组合槽位漂移 —— rememberSaveable 身份丢失 =

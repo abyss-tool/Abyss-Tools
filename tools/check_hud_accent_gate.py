@@ -7,27 +7,30 @@ HUD 强调色线族门禁（第 19 步；由 FEAT-046 check_nightcity_similarity
 将强调色切换改为随机界面随机触发」后的静态可验收部分 —— 六类断言，
 漂移即红：
 
-  [S1] 线族冻结表：HudAccentLineFamilies 三档（义眼红 / 霓虹青 / 荧光黄）
-       10 token 逐值与规格表相等（漂移 = 契约失守，fail-closed；
-       §15：onLineContainer 随去白裁决退役 —— 容器正文色改由随机字色
-       入参承载，不再冻结在线族表）；
-  [S2] WCAG 对比度红线：信息层 ≥4.5:1（§15：线色兼任字色候选，
-       红线从图形档 3:1 收紧到 4.5:1；骨架与 HudThemeTest 双锚同源）；
+  [S1] 三色冻结表（§26 三色制）：HudAccentLineFamilies 三档（义眼红 /
+       霓虹青 / 荧光黄）每档恰三 token（primary 主色调 / secondary 副色调
+       / white 白色过渡）逐值与规格表相等，且**不得出现冻结表外第四色**
+       （漂移 / 第四色回潮 = 契约失守，fail-closed）；暗阶（容器 / 描边 /
+       反线）必须经 lerp(HudTokens.Bg, …) 派生，零手写暗阶 hex；
+  [S2] WCAG 对比度红线：信息层 ≥4.5:1（主 / 副色调 on Bg / Surface；
+       白色过渡 on Bg / Surface / 派生容器 —— 派生暗阶由本门禁镜像
+       lerp 公式计算；骨架与 HudThemeTest 双锚同源）；
   [S3] fail-closed 解析：CyberpunkAccent.parse 未知 / 损坏值必须回落
        EYE_RED（合并后强调色即整档唯一变体维度，绝不猜测）；
   [S3b] 皮肤档回潮红线：`CyberpunkSkin` / `LocalCyberpunkSkin` /
        `cyberpunkSkin` 在全部 main 源集零出现（v0.12.33 合并裁决守卫延续）；
-  [S3c] 夜之城整档替换路线退役守卫（本批次新增）：`NightCity` / `NCITY` /
-       `LocalCyberpunkTheme` / glitch 宿主 / 夜之城背景修饰
-       符 在 main 源集零出现（含注释）—— 再入仓即红。
+  [S3c] 退役路线守卫（含 §26 增补）：`NightCity` / `NCITY` /
+       `LocalCyberpunkTheme` / glitch 宿主 / 夜之城背景修饰符在 main
+       源集零出现（含注释）；§26 三色制起 `rollTextAccent`（§15 随机
+       字色裁决）一并入退役清单 —— 正文恒白色过渡，再入仓即红。
        N-UI-009 修订：Rajdhani 字体资产经规格评审恢复（§4.1 三字重
        OFL 1.1 拉丁子集），移出退役清单；仅保留夜之城整档替换路线的
        其余 token 退役。
   [S4] 关闭态零漂移与接线锚点：AbyssTheme 强调色参数缺省 EYE_RED、
        LocalCyberpunkAccent 缺省与 provides、HudTheme wrapper 单点消费
-       （hudActive = enabled && !mono + hudColorScheme(accent, textAccent)
-       双入参 + animateHudScheme 过渡 + rollTextAccent 字色裁决）、
-       四装配点 accent 接线、App 壳随机触发接线（CyberpunkAccentRandomizer.roll）。
+       （hudActive = enabled && !mono + hudColorScheme(accent) 单入参
+       三色分发 + animateHudScheme 过渡）、四装配点 accent 接线、
+       App 壳随机触发接线（CyberpunkAccentRandomizer.roll）。
 
 职责边界：装饰串冻结由第 21 步 hud_decoration_lint.py 承担；九处消费
 锚点 / 四装配点 wrapper 由第 22 步 hud_global_coverage_lint.py 承担；
@@ -48,46 +51,36 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
-# ── [S1] 线族冻结表（合并批次规格表，与 HudAccentSchemeTest 三源同值）────
+# ── [S1] 三色冻结表（§26 三色制规格表，与 HudAccentSchemeTest 三源同值）──
 # 键 = <family>.<field>；值 = 6 位 RGB hex 或 HudTokens.<token> 引用。
+# 每档恰三 token：primary 主色调 / secondary 副色调 / white 白色过渡 ——
+# 解析出的字段集与冻结表严格相等，多出的字段即「第四色回潮」（S1 报红）。
 FROZEN_LINE_FAMILIES: dict[str, str] = {
-    "EYE_RED.line": "HudTokens.Red",
-    "EYE_RED.lineContainer": "2A0F14",
-    "EYE_RED.status": "HudTokens.Cyan",
-    "EYE_RED.statusContainer": "0E2A30",
-    "EYE_RED.onStatusContainer": "HudTokens.Cyan",
-    "EYE_RED.warn": "HudTokens.Amber",
-    "EYE_RED.warnContainer": "2A1A00",
-    "EYE_RED.outline": "8A2E38",
-    "EYE_RED.outlineVariant": "3A1218",
-    "EYE_RED.inverseLine": "HudTokens.Red",
-    "NEON_CYAN.line": "HudTokens.Cyan",
-    "NEON_CYAN.lineContainer": "0E2A30",
-    "NEON_CYAN.status": "HudTokens.Red",
-    "NEON_CYAN.statusContainer": "2A0F14",
-    "NEON_CYAN.onStatusContainer": "HudTokens.Red",
-    "NEON_CYAN.warn": "HudTokens.Amber",
-    "NEON_CYAN.warnContainer": "2A1A00",
-    "NEON_CYAN.outline": "1E6E7A",
-    "NEON_CYAN.outlineVariant": "10333A",
-    "NEON_CYAN.inverseLine": "00606B",
-    "FLUX_YELLOW.line": "FCEE0A",
-    "FLUX_YELLOW.lineContainer": "2A2408",
-    "FLUX_YELLOW.status": "HudTokens.Cyan",
-    "FLUX_YELLOW.statusContainer": "0E2A30",
-    "FLUX_YELLOW.onStatusContainer": "HudTokens.Cyan",
-    "FLUX_YELLOW.warn": "HudTokens.Amber",
-    "FLUX_YELLOW.warnContainer": "2A1A00",
-    "FLUX_YELLOW.outline": "6E5E10",
-    "FLUX_YELLOW.outlineVariant": "2E260A",
-    "FLUX_YELLOW.inverseLine": "6B6200",
+    "EYE_RED.primary": "HudTokens.Red",
+    "EYE_RED.secondary": "HudTokens.Cyan",
+    "EYE_RED.white": "HudTokens.White",
+    "NEON_CYAN.primary": "HudTokens.Cyan",
+    "NEON_CYAN.secondary": "HudTokens.Red",
+    "NEON_CYAN.white": "HudTokens.White",
+    "FLUX_YELLOW.primary": "FCEE0A",
+    "FLUX_YELLOW.secondary": "HudTokens.Cyan",
+    "FLUX_YELLOW.white": "HudTokens.White",
+}
+
+# 暗阶派生比例（与 HudLineFamily companion 常量同源；改值须两处同批）。
+PREMIX_FRACTIONS: dict[str, float] = {
+    "ContainerFraction": 0.14,
+    "OutlineFraction": 0.52,
+    "OutlineVariantFraction": 0.20,
+    "InverseFraction": 0.39,
 }
 
 # HudTokens 骨架冻结（HudThemeTest 同源；供 HudTokens.* 引用解析与 [S2]）。
-# §15 去白：hud.text 暖白正文 token 退役删除 —— 正文色 = 未启用强调色
-# 随机档（rollTextAccent），白色零复现。
+# §26 三色制：White #FFFFFF 入表（每主题第三色「白色过渡」，承接 §15
+# 退役的随机字色 —— 正文恒白）；Amber 保留为语义级 ChipTone.WARN 色，
+# 不属主题三色射程。
 # §16 红艳：Red #FF2B3D→#FF0A3C / RedDim #B31E2C→#E01238（用户指令
-# 「让红色部分更加鲜艳，现在有点糊」；提纯提亮后 Red 仍 ≥4.5:1 字色档）。
+# 「让红色部分更加鲜艳，现在有点糊」；提纯提亮后 Red 仍 ≥4.5:1 信息层）。
 HUD_TOKENS_FROZEN: dict[str, str] = {
     "Bg": "0A0A0F",
     "Surface": "14070B",
@@ -95,49 +88,54 @@ HUD_TOKENS_FROZEN: dict[str, str] = {
     "RedDim": "E01238",
     "Cyan": "00E5FF",
     "Amber": "FF8A00",
+    "White": "FFFFFF",
     "TextDim": "9A8589",
 }
 
 # ── [S2] 对比度红线（前景, 背景, 下限, 说明；前景 / 背景均为冻结表键）────
 CONTRACT_FLOOR_INFO, CONTRACT_FLOOR_GRAPHIC = 4.5, 3.0
 CONTRAST_RULES: list[tuple[str, str, float, str]] = [
-    # §15：三强调色 swatch 全部兼任字色候选 —— 逐档钉 Bg / Surface 双底
-    #（§16 红艳后 5.04 / 12.84 / 16.34 on Bg，on Surface 只高不低）。
-    ("Red", "Bg", 4.5, "义眼红 swatch（字色候选）on 近黑主底"),
-    ("Red", "Surface", 4.5, "义眼红 swatch（字色候选）on 面板底"),
-    ("Cyan", "Bg", 4.5, "霓虹青 swatch（字色候选）on 近黑主底"),
-    ("Cyan", "Surface", 4.5, "霓虹青 swatch（字色候选）on 面板底"),
+    # §26 三色制：主 / 副色调为信息层线色（§16 红艳后 5.04 / 12.84 /
+    # 16.34 on Bg，on Surface 只高不低）；白色过渡承接全部正文 role。
+    ("Red", "Bg", 4.5, "义眼红（主 / 副色调候选）on 近黑主底"),
+    ("Red", "Surface", 4.5, "义眼红（主 / 副色调候选）on 面板底"),
+    ("Cyan", "Bg", 4.5, "霓虹青（主 / 副色调候选）on 近黑主底"),
+    ("Cyan", "Surface", 4.5, "霓虹青（主 / 副色调候选）on 面板底"),
+    ("White", "Bg", 4.5, "白色过渡 on 近黑主底"),
+    ("White", "Surface", 4.5, "白色过渡 on 面板底"),
     ("TextDim", "Surface", 4.5, "次要文字 on 面板底"),
-    ("Amber", "Bg", 4.5, "告警琥珀 on 近黑主底"),
-    ("Cyan", "Bg", 4.5, "状态青 on 近黑主底"),
+    # 语义级 ChipTone 色（不属主题三色射程，对比度红线延续）。
+    ("Amber", "Bg", 4.5, "告警琥珀（语义级）on 近黑主底"),
 ]
 
-# 线族对比度（键 = FROZEN_LINE_FAMILIES 同名口径；按档全量）
+# 线族对比度（§26 三色制：按档钉主 / 副色调信息层 + 白色 on 派生容器；
+# 派生暗阶由本门禁镜像 HudLineFamily.premix（lerp 线性插值）计算）。
 LINE_FAMILY_CONTRAST_RULES: list[tuple[str, str, str, str, float, str]] = [
-    # (family, fg 字段, bg 字段或骨架 token, 下限, 说明)
-    # §15：线色兼任字色候选 —— 红线从图形档 3:1 收紧到信息层 4.5:1，
-    # 并补 Surface 底（卡面正文场景）。
-    ("EYE_RED", "line", "token:Bg", 4.5, "义眼红线 on Bg（兼字色候选）"),
-    ("EYE_RED", "line", "token:Surface", 4.5, "义眼红线 on Surface（字色候选）"),
-    ("NEON_CYAN", "line", "token:Bg", 4.5, "霓虹青线 on Bg（兼字色候选）"),
-    ("NEON_CYAN", "line", "token:Surface", 4.5, "霓虹青线 on Surface（字色候选）"),
-    ("FLUX_YELLOW", "line", "token:Bg", 4.5, "荧光黄线 on Bg（兼字色候选）"),
-    ("FLUX_YELLOW", "line", "token:Surface", 4.5, "荧光黄线 on Surface（字色候选）"),
-    ("EYE_RED", "status", "token:Bg", 4.5, "义眼红状态色 on Bg"),
-    ("NEON_CYAN", "status", "token:Bg", 4.5, "霓虹青状态色（红）on Bg"),
-    ("FLUX_YELLOW", "status", "token:Bg", 4.5, "荧光黄状态色（青）on Bg"),
-    ("EYE_RED", "warn", "token:Bg", 4.5, "义眼红告警 on Bg"),
-    ("NEON_CYAN", "warn", "token:Bg", 4.5, "霓虹青告警 on Bg"),
-    ("FLUX_YELLOW", "warn", "token:Bg", 4.5, "荧光黄告警 on Bg"),
-    ("EYE_RED", "onStatusContainer", "statusContainer", 4.5, "义眼红 onStatusContainer on 容器"),
-    ("NEON_CYAN", "onStatusContainer", "statusContainer", 4.5, "霓虹青 onStatusContainer on 容器"),
-    ("FLUX_YELLOW", "onStatusContainer", "statusContainer", 4.5, "荧光黄 onStatusContainer on 容器"),
+    # (family, fg 字段, bg 字段或骨架 token 或 premix: 派生, 下限, 说明)
+    ("EYE_RED", "primary", "token:Bg", 4.5, "义眼红主色调 on Bg"),
+    ("EYE_RED", "primary", "token:Surface", 4.5, "义眼红主色调 on Surface"),
+    ("EYE_RED", "secondary", "token:Bg", 4.5, "义眼红档副色调（青）on Bg"),
+    ("EYE_RED", "white", "premix:primary:ContainerFraction", 4.5, "白色过渡 on 主色调容器"),
+    ("EYE_RED", "white", "premix:secondary:ContainerFraction", 4.5, "白色过渡 on 副色调容器"),
+    ("NEON_CYAN", "primary", "token:Bg", 4.5, "霓虹青主色调 on Bg"),
+    ("NEON_CYAN", "primary", "token:Surface", 4.5, "霓虹青主色调 on Surface"),
+    ("NEON_CYAN", "secondary", "token:Bg", 4.5, "霓虹青档副色调（红）on Bg"),
+    ("NEON_CYAN", "white", "premix:primary:ContainerFraction", 4.5, "白色过渡 on 主色调容器"),
+    ("NEON_CYAN", "white", "premix:secondary:ContainerFraction", 4.5, "白色过渡 on 副色调容器"),
+    ("FLUX_YELLOW", "primary", "token:Bg", 4.5, "荧光黄主色调 on Bg"),
+    ("FLUX_YELLOW", "primary", "token:Surface", 4.5, "荧光黄主色调 on Surface"),
+    ("FLUX_YELLOW", "secondary", "token:Bg", 4.5, "荧光黄档副色调（青）on Bg"),
+    ("FLUX_YELLOW", "white", "premix:primary:ContainerFraction", 4.5, "白色过渡 on 主色调容器"),
+    ("FLUX_YELLOW", "white", "premix:secondary:ContainerFraction", 4.5, "白色过渡 on 副色调容器"),
 ]
 
 # ── [S3c] 夜之城整档替换路线退役守卫 ─────────────────────────────────────
 RETIRED_TOKENS = (
     "NightCity",
     "NCITY",
+    # §26 三色制：§15 随机字色裁决整体退役 —— 正文恒白色过渡，
+    # main 源集（含注释）零出现，再入仓即红。
+    "rollTextAccent",
     # N-UI-009：新增 LocalCyberpunkThemeRequester（主题切换请求通道）经
     # 评审入仓 —— 负向断言放行；夜之城整档替换主题通道本体仍零出现
     #（本表自 N-UI-009 起按正则匹配，其余为普通子串）。
@@ -186,11 +184,10 @@ ANCHOR_DEFAULT_PARAM = "cyberpunkAccent: CyberpunkAccent = CyberpunkAccent.EYE_R
 ANCHOR_LOCAL_DEFAULT = "compositionLocalOf { CyberpunkAccent.EYE_RED }"
 ANCHOR_LOCAL_PROVIDES = "LocalCyberpunkAccent provides"
 ANCHOR_HUD_ACTIVE = "val hudActive = enabled && !mono"
-# N-UI-009 §5.1 稳定壳：HUD 派生色板双入参（accent + textAccent）单点分发
-# —— 稳定壳内两态共用同一派生链；animateHudScheme 随 snapScheme 裁决
-#（主题转场直落位 / 随机换装 420ms 渐变）。
-ANCHOR_HUD_DISPATCH = "hudColorScheme(accent, textAccent)"
-ANCHOR_TEXT_ROLL = "CyberpunkAccentRandomizer.rollTextAccent("
+# §26 三色制：HUD 派生色板单入参（accent）单点分发 —— 正文 = 白色过渡
+# 为线族内常量（无 textAccent 第二数据链）；稳定壳内两态共用同一派生链；
+# animateHudScheme 随 snapScheme 裁决（主题转场直落位 / 随机换装 420ms 渐变）。
+ANCHOR_HUD_DISPATCH = "hudColorScheme(accent)"
 ANCHOR_RANDOMIZER_WIRE = "CyberpunkAccentRandomizer.roll("
 
 FAMILY_BLOCK_RE = re.compile(r"val\s+(EYE_RED|NEON_CYAN|FLUX_YELLOW)\s*=\s*HudLineFamily\((.*?)\n\s*\)", re.S)
@@ -229,7 +226,7 @@ def _resolve_tokens(root: Path) -> tuple[dict[str, str], list[str]]:
 
 
 def check_frozen_families(root: Path) -> list[str]:
-    """[S1] HudAccentLineFamilies 三线族 11 token 逐值相等。"""
+    """[S1] §26 三色制：三线族每档恰三 token 逐值相等 + 第四色回潮即红。"""
     errors: list[str] = []
     tokens, token_errors = _resolve_tokens(root)
     errors += token_errors
@@ -251,15 +248,31 @@ def check_frozen_families(root: Path) -> list[str]:
             return v
         actual_hex, expect_hex = to_hex(actual or ""), to_hex(expect)
         if actual is None:
-            errors.append(f"  · [S1] 线族 token `{qualified}` 缺失（合并批次冻结表不得删项）")
+            errors.append(f"  · [S1] 线族 token `{qualified}` 缺失（三色冻结表不得删项）")
         elif actual_hex is None:
             errors.append(f"  · [S1] 线族 token `{qualified}` 引用了未冻结的 {actual}")
         elif expect_hex is not None and actual_hex.upper() != expect_hex.upper():
             errors.append(
                 f"  · [S1] 线族 token `{qualified}` 漂移："
                 f"#{(expect_hex or '').upper()} → #{actual_hex.upper()}"
-                "（线族冻结，改动须过规格评审并同步三源）"
+                "（三色冻结，改动须过规格评审并同步三源）"
             )
+    # §26 三色制红线：解析出的字段集与冻结表严格相等 —— 多出的字段即
+    # 第四色回潮（每主题仅 primary / secondary / white 三 token）。
+    extras = sorted(set(scoped) - set(FROZEN_LINE_FAMILIES))
+    if extras:
+        errors.append(
+            "  · [S1] 线族出现三色冻结表外 token："
+            + ", ".join(extras)
+            + "（§26 三色制：每主题仅主色调 / 副色调 / 白色过渡，第四色回潮即红）"
+        )
+    # 暗阶派生锚点：容器 / 描边 / 反线必须经 lerp(HudTokens.Bg, …) 派生
+    #（§26 三色制：零手写暗阶 hex —— 手写暗阶 = 事实上的第四色入口）。
+    if "lerp(HudTokens.Bg" not in text:
+        errors.append(
+            "  · [S1b] 线族暗阶必须经 `lerp(HudTokens.Bg, …)` 派生"
+            "（§26 三色制：容器 / 描边 / 反线零手写暗阶 hex）"
+        )
     return errors
 
 
@@ -304,13 +317,31 @@ def check_contrast(
             resolved[qualified] = tokens.get(value.split(".", 1)[1], "")
         else:
             resolved[qualified] = value
+
+    def _premix(bg_hex: str, fg_hex: str, fraction: float) -> str:
+        """镜像 HudLineFamily.premix：lerp(Bg, color, fraction) 通道线性插值。"""
+        if not bg_hex or not fg_hex:
+            return ""
+        ch = []
+        for i in (0, 2, 4):
+            b = int(bg_hex[i : i + 2], 16)
+            f = int(fg_hex[i : i + 2], 16)
+            ch.append(round(b + (f - b) * fraction))
+        return "".join(f"{c:02X}" for c in ch)
+
+    def _resolve_bg(family: str, bg_field: str) -> str:
+        if bg_field.startswith("token:"):
+            return HUD_TOKENS_FROZEN.get(bg_field.split(":", 1)[1], "")
+        if bg_field.startswith("premix:"):
+            # premix:<source-field>:<fraction-name> —— 派生暗阶容器底
+            _, src, frac_name = bg_field.split(":", 2)
+            src_hex = resolved.get(f"{family}.{src}", "")
+            return _premix(HUD_TOKENS_FROZEN.get("Bg", ""), src_hex, PREMIX_FRACTIONS[frac_name])
+        return resolved.get(f"{family}.{bg_field}", "")
+
     for family, fg_field, bg_field, floor, what in LINE_FAMILY_CONTRAST_RULES:
         fg = resolved.get(f"{family}.{fg_field}", "")
-        bg = (
-            HUD_TOKENS_FROZEN.get(bg_field.split(":", 1)[1], "")
-            if bg_field.startswith("token:")
-            else resolved.get(f"{family}.{bg_field}", "")
-        )
+        bg = _resolve_bg(family, bg_field)
         if not fg or not bg:
             errors.append(f"  · [S2] 线族对比度断言缺源色：{family}.{fg_field} / {bg_field}")
             continue
@@ -318,7 +349,7 @@ def check_contrast(
         if ratio + 1e-9 < floor:
             errors.append(
                 f"  · [S2] {what} 对比度 {ratio:.2f}:1 低于红线 {floor}:1"
-                "（合并批次：线族随强调色换装，信息层红线不变）"
+                "（§26 三色制：线族随强调色换装，信息层红线不变）"
             )
     return errors
 
@@ -396,8 +427,7 @@ def check_zero_drift(root: Path) -> list[str]:
     else:
         for anchor, why in (
             (ANCHOR_HUD_ACTIVE, "HudTheme 档位裁决必须 `enabled && !mono`（mono 早退，合并批次口径）"),
-            (ANCHOR_HUD_DISPATCH, "HUD 作用域色板必须 `hudColorScheme(accent, textAccent)` 双入参单点分发（§15 去白 + N-UI-009 稳定壳）"),
-            (ANCHOR_TEXT_ROLL, "HudTheme wrapper 必须经 `CyberpunkAccentRandomizer.rollTextAccent(` 随机字色裁决（§15 去白）"),
+            (ANCHOR_HUD_DISPATCH, "HUD 作用域色板必须 `hudColorScheme(accent)` 单入参三色分发（§26 三色制 + N-UI-009 稳定壳）"),
         ):
             if anchor not in wrapper:
                 errors.append(f"  · [S4] HudTheme wrapper 缺结构锚点：{why}（`{anchor}`）")
@@ -465,10 +495,12 @@ def _fixture_tree(root: Path) -> None:
         families.append(
             f"    val {family} = HudLineFamily(\n" + "\n".join(f"{b}," for b in body) + "\n    )"
         )
+    # §26 三色制：暗阶派生锚点必须随夹具在位（lerp(HudTokens.Bg, …)）。
     _write(
         root,
         PATH_SCHEME,
-        "object HudAccentLineFamilies {\n" + "\n".join(families) + "\n}\n",
+        "object HudAccentLineFamilies {\n" + "\n".join(families) + "\n}\n"
+        "internal fun premix(c: Color, f: Float) = lerp(HudTokens.Bg, c, f)\n",
     )
     _write(
         root,
@@ -499,7 +531,6 @@ def _fixture_tree(root: Path) -> None:
         PATH_WRAPPER,
         "fun HudTheme() {\n"
         f"    {ANCHOR_HUD_ACTIVE}\n"
-        f"    {ANCHOR_TEXT_ROLL}accent, pick)\n"
         f"    {ANCHOR_HUD_DISPATCH}\n"
         "}\n",
     )
@@ -535,15 +566,51 @@ def self_test() -> int:
         p.write_text(p.read_text(encoding="utf-8").replace("FCEE0A", "999999"), encoding="utf-8")
         errs = check_tree(root)
         check("线族漂移被拒并点名 token 与色值",
-              any("[S1]" in e and "FLUX_YELLOW.line" in e and "999999" in e for e in errs),
+              any("[S1]" in e and "FLUX_YELLOW.primary" in e and "999999" in e for e in errs),
               f"→ {errs[:2]}")
+
+    # 夹具 1b（§26 三色制）：第四色 token 入线族表必须被拒
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        _fixture_tree(root)
+        p = root / PATH_SCHEME
+        p.write_text(
+            p.read_text(encoding="utf-8").replace(
+                "    white = HudTokens.White,\n    )",
+                "    white = HudTokens.White,\n    warn = HudTokens.Amber,\n    )",
+                1,
+            ),
+            encoding="utf-8",
+        )
+        errs = check_tree(root)
+        check(
+            "第四色 token 回潮被拒并点名（§26 三色制）",
+            any("[S1]" in e and "EYE_RED.warn" in e for e in errs),
+            f"→ {errs[:2]}",
+        )
+
+    # 夹具 1c（§26 三色制）：暗阶派生锚点被删必须被拒
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td)
+        _fixture_tree(root)
+        p = root / PATH_SCHEME
+        p.write_text(
+            p.read_text(encoding="utf-8").replace("lerp(HudTokens.Bg", "handMix(HudTokens.Bg"),
+            encoding="utf-8",
+        )
+        errs = check_tree(root)
+        check(
+            "暗阶手写（派生锚点缺失）被拒（§26 三色制）",
+            any("[S1b]" in e for e in errs),
+            f"→ {errs[:2]}",
+        )
 
     # 夹具 2：低对比线族必须被拒（荧光黄线换近黑 → 图形档红线失守）
     with tempfile.TemporaryDirectory() as td:
         root = Path(td)
         _fixture_tree(root)
         drifted = dict(FROZEN_LINE_FAMILIES)
-        drifted["FLUX_YELLOW.line"] = "2A2408"
+        drifted["FLUX_YELLOW.primary"] = "2A2408"
         check(
             "低对比线族被拒并点名对比度",
             any("[S2]" in e and "对比度" in e for e in check_contrast(root, drifted)),

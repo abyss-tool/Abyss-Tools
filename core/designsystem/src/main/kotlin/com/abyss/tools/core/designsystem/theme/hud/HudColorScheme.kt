@@ -7,11 +7,12 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 
 /**
- * N-UI-008 M5.1 · 深渊 HUD 作用域色板（全局覆盖修复）→ 合并批次强化。
+ * N-UI-008 M5.1 · 深渊 HUD 作用域色板（全局覆盖修复）→ §26 三色制批次。
  *
  * 背景：M5 之前只给 `AbyssCard` / `Components` / `Glass` 等九处锚点接了
  * HUD 分支，但一级 / 二级 / 三级页面里大量 `Surface` / `Scaffold` /
@@ -28,102 +29,114 @@ import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
  *  - 关闭态 `LocalHudTheme = null` 且不包 `MaterialTheme`，默认路径逐字
  *    不变（AC-1）。
  *
- * ## 合并批次（赛博朋克2077 = 深渊HUD主线）· 强调色线族 → §15 去白修订
+ * ## §26 三色制（用户指令「优化赛博朋克界面颜色，每个颜色主题只允许
+ * ## 保留三个颜色，一个主色调，一个副色调，再加一个白色过度」）
  *
- * 用户指令「合并赛博朋克2077和深渊HUD为赛博朋克2077，以深渊HUD为主，
- * 将强调色切换改为随机界面随机触发」的色板落点（§15 增补：用户指令
- * 「不允许出现白色，字体颜色用强调色未被启用的两个颜色中随机选择」）：
- *  - **骨架冻结共享**：近黑底 / 面板阶梯 / error 恒红 —— 三档强调色共用
- *    （与 FEAT-046 §12.1 合并批次「骨架冻结共享」裁决同构）；暖白正文随
- *    §15 去白退役，正文色 = 未启用强调色随机档（rollTextAccent）；
+ *  - **每主题恰三色**：主色调（结构线 / 描边 / 强调 / 告警）+ 副色调
+ *    （状态 / 选中 / 进度）+ 白色过渡（全部正文 role 与线族间过渡）——
+ *    [HudLineFamily] 构造器仅三参，第四色在结构上无处安放；
+ *  - **暗阶全部派生**：容器底 / 描边 / 反线 = 三色经近黑主底预混
+ *    （[HudLineFamily] premix，lerp 线性插值），零手写暗阶 hex；
+ *  - **§15 随机字色整体退役**：正文回归白色（§15 字色随机裁决随本
+ *    批次退役删除，回潮守卫见第 19 步门禁 [S3c]）；§15 去白裁决反转；
+ *  - **告警归主色调**：tertiary = 主色调（主题级琥珀第四色退役；语义级
+ *    ChipTone.WARN 的 HudTokens.Amber 不属主题色，保持不变）；
+ *  - **骨架冻结共享**：近黑底 / 面板阶梯 / error 恒红 —— 三档强调色
+ *    共用（与 FEAT-046 §12.1 合并批次「骨架冻结共享」裁决同构）；
  *  - **线族随强调色换装**：[hudColorScheme] 按当前 [CyberpunkAccent]
- *    （义眼红 / 霓虹青 / 荧光黄）分发线族 role —— 主结构线（primary 家族）
- *    = 强调色本体；状态 / 选中（secondary 家族）随档位互换；告警（tertiary
- *    家族）恒琥珀（四通道表意红线不随强调色漂移）；
- *  - 对比度矩阵由 `HudAccentSchemeTest` + 第 19 步门禁（
- *    `check_hud_accent_gate.py`）双锚钉死：§15 起线色兼任字色候选，红线
- *    统一 ≥4.5:1（实测值见规格表 —— 青线 12.84 / 黄线 16.34 / 红线
- *    5.04 on 近黑底，§16 红艳提纯后口径）。
+ *    （义眼红 / 霓虹青 / 荧光黄）分发三色线族 —— 主结构线（primary
+ *    家族）= 主色调本体；状态 / 选中（secondary 家族）= 副色调；
+ *  - 对比度矩阵由 `HudAccentSchemeTest` + 第 19 步门禁
+ *    （`check_hud_accent_gate.py`）双锚钉死：主 / 副色调 on Bg 5.04 /
+ *    12.84 / 16.34:1（§16 红艳口径）；白色 on Bg / Surface / 派生容器
+ *    全部 ≥4.5:1（信息层红线）。
  */
-fun hudColorScheme(
-    accent: CyberpunkAccent,
-    textAccent: CyberpunkAccent,
-): ColorScheme =
-    hudScheme(
-        family = hudLineFamilyOf(accent),
-        // §15 去白：正文色 = 未启用强调色随机档（rollTextAccent 裁决），
-        // 暖白 HudTokens.Text 随本批次整体退役。
-        text = textAccent.swatch,
-    )
+fun hudColorScheme(accent: CyberpunkAccent): ColorScheme =
+    hudScheme(hudLineFamilyOf(accent))
 
 /**
- * 合并批次 · HUD 线族令牌（纯数据，冻结表见 [HudAccentLineFamilies]）。
+ * §26 三色制 · HUD 线族令牌（纯数据 + 派生暗阶，冻结表见
+ * [HudAccentLineFamilies]）。
  *
- * 语义分工（HUD 战术语汇，§4.1）：
- *  - [line]：主结构线（描边 / 粗横带 / 辉光 / 角标）—— = colorScheme
- *    `primary`，随强调色整档换装（§15 起兼字色候选，信息层红线 4.5:1）；
- *  - [status]：状态 / 选中 / 进度 —— = colorScheme `secondary`；
- *  - [warn]：告警 —— = colorScheme `tertiary`，恒琥珀；
- *  - 容器族为对应色的近黑预混底（`*Container`），装饰 outline 族禁承载
- *    信息（与 HudTokens 同口径）。
+ * 语义分工（HUD 战术语汇，§4.1 + §26 三色制）：
+ *  - [primary] 主色调：结构线（描边 / 粗横带 / 辉光 / 角标）+ 告警
+ *    （tertiary 同源）—— = colorScheme `primary`，随强调色整档换装；
+ *  - [secondary] 副色调：状态 / 选中 / 进度 —— = colorScheme `secondary`；
+ *  - [white] 白色过渡：全部正文 role（`on*` 文字族）与主副线色间的
+ *    过渡承载 —— 三档共用同一纯白；
+ *  - 容器 / 描边 / 反线为对应色的近黑预混暗阶（premix 派生），装饰
+ *    outline 族禁承载信息（与 HudTokens 同口径）。
  */
 data class HudLineFamily(
-    val line: Color,
-    val lineContainer: Color,
-    // §15：onLineContainer 退役 —— 容器正文色改由随机字色入参（text）
-    // 单点承载，不再冻结在线族表（白字档位随去白裁决删除）。
-    val status: Color,
-    val statusContainer: Color,
-    val onStatusContainer: Color,
-    val warn: Color,
-    val warnContainer: Color,
-    val outline: Color,
-    val outlineVariant: Color,
-    val inverseLine: Color,
-)
+    /** 主色调：结构线 / 描边 / 强调 / 告警（= `primary` + `tertiary`）。 */
+    val primary: Color,
 
-/** 三档线族冻结表（改值必须同批改 HudAccentSchemeTest 与第 19 步门禁）。 */
+    /** 副色调：状态 / 选中 / 进度（= `secondary`）。 */
+    val secondary: Color,
+
+    /** 白色过渡：全部正文 role 与线族间过渡（= `on*` 文字族）。 */
+    val white: Color,
+) {
+    /** 主色调近黑预混底（= `primaryContainer` / `tertiaryContainer`）。 */
+    val primaryContainer: Color
+        get() = premix(primary, ContainerFraction)
+
+    /** 副色调近黑预混底（= `secondaryContainer`）。 */
+    val secondaryContainer: Color
+        get() = premix(secondary, ContainerFraction)
+
+    /** 描边（主色调中调预混，装饰档禁承载信息）。 */
+    val outline: Color
+        get() = premix(primary, OutlineFraction)
+
+    /** 描边变体（主色调低调预混，装饰档禁承载信息）。 */
+    val outlineVariant: Color
+        get() = premix(primary, OutlineVariantFraction)
+
+    /** 反线（主色调反色档，= `inversePrimary`）。 */
+    val inverseLine: Color
+        get() = premix(primary, InverseFraction)
+
+    /** 暗阶统一派生：近黑主底上的线性预混（§26 三色制：零手写暗阶 hex）。 */
+    private fun premix(color: Color, fraction: Float): Color =
+        lerp(HudTokens.Bg, color, fraction)
+
+    companion object {
+        /** 容器预混比例（近黑主底上的主 / 副色调浓度）。 */
+        const val ContainerFraction = 0.14f
+
+        /** 描边预混比例（主色调中调）。 */
+        const val OutlineFraction = 0.52f
+
+        /** 描边变体预混比例（主色调低调）。 */
+        const val OutlineVariantFraction = 0.20f
+
+        /** 反线预混比例（主色调反色档）。 */
+        const val InverseFraction = 0.39f
+    }
+}
+
+/** 三档三色冻结表（改值必须同批改 HudAccentSchemeTest 与第 19 步门禁）。 */
 object HudAccentLineFamilies {
-    /** 义眼红档（默认）：线 #FF0A3C（§16 红艳提纯）on Bg 5.04:1；状态青 12.84:1；告警琥珀 8.36:1。 */
+    /** 义眼红档：主 #FF0A3C on Bg 5.04:1；副青 12.84:1；白 on Bg ≈19:1。 */
     val EYE_RED = HudLineFamily(
-        line = HudTokens.Red,
-        lineContainer = Color(0xFF2A0F14),
-        status = HudTokens.Cyan,
-        statusContainer = Color(0xFF0E2A30),
-        onStatusContainer = HudTokens.Cyan,
-        warn = HudTokens.Amber,
-        warnContainer = Color(0xFF2A1A00),
-        outline = Color(0xFF8A2E38),
-        outlineVariant = Color(0xFF3A1218),
-        inverseLine = HudTokens.Red,
+        primary = HudTokens.Red,
+        secondary = HudTokens.Cyan,
+        white = HudTokens.White,
     )
 
-    /** 霓虹青档：线 #00E5FF on Bg 12.84:1；状态红（§16 红艳 #FF0A3C）5.04:1；红 on 红容器 4.81:1。 */
+    /** 霓虹青档：主 #00E5FF on Bg 12.84:1；副红（§16 红艳 #FF0A3C）5.04:1。 */
     val NEON_CYAN = HudLineFamily(
-        line = HudTokens.Cyan,
-        lineContainer = Color(0xFF0E2A30),
-        status = HudTokens.Red,
-        statusContainer = Color(0xFF2A0F14),
-        onStatusContainer = HudTokens.Red,
-        warn = HudTokens.Amber,
-        warnContainer = Color(0xFF2A1A00),
-        outline = Color(0xFF1E6E7A),
-        outlineVariant = Color(0xFF10333A),
-        inverseLine = Color(0xFF00606B),
+        primary = HudTokens.Cyan,
+        secondary = HudTokens.Red,
+        white = HudTokens.White,
     )
 
-    /** 荧光黄档：线 #FCEE0A on Bg 16.34:1；黄 on 黄容器 12.83:1；状态青 12.84:1。 */
+    /** 荧光黄档：主 #FCEE0A on Bg 16.34:1；副青 12.84:1。 */
     val FLUX_YELLOW = HudLineFamily(
-        line = Color(0xFFFCEE0A),
-        lineContainer = Color(0xFF2A2408),
-        status = HudTokens.Cyan,
-        statusContainer = Color(0xFF0E2A30),
-        onStatusContainer = HudTokens.Cyan,
-        warn = HudTokens.Amber,
-        warnContainer = Color(0xFF2A1A00),
-        outline = Color(0xFF6E5E10),
-        outlineVariant = Color(0xFF2E260A),
-        inverseLine = Color(0xFF6B6200),
+        primary = Color(0xFFFCEE0A),
+        secondary = HudTokens.Cyan,
+        white = HudTokens.White,
     )
 }
 
@@ -135,42 +148,45 @@ fun hudLineFamilyOf(accent: CyberpunkAccent): HudLineFamily = when (accent) {
 }
 
 /**
- * 骨架冻结共享（近黑底 / 面板阶梯 / error 恒红）+ 线族换装 + §15 随机字色。
+ * 骨架冻结共享（近黑底 / 面板阶梯 / error 恒红）+ §26 三色线族换装。
  *
- * 正文族 role（onBackground / onSurface / onError / onErrorContainer /
- * inverseOnSurface / onPrimaryContainer）= [text]（未启用强调色随机档，
- * rollTextAccent 裁决）—— 白色零残留；`inverseSurface` 固定深面板，
- * Snackbar / Tooltip 不再闪亮底。次级信息 TextDim 与状态 / 告警语义色
- * 保持独立。
+ * 正文族 role（onBackground / onSurface / onPrimaryContainer /
+ * onSecondaryContainer / onTertiaryContainer / onError / onErrorContainer /
+ * inverseOnSurface）= [HudLineFamily.white] 白色过渡（§26 三色制：白色
+ * 回归为每主题第三色，§15 随机字色退役）；`inverseSurface` 固定深面板，
+ * Snackbar / Tooltip 不再闪亮底。次级信息 TextDim 与语义状态色
+ * （ChipTone 的 Green / Amber / Magenta / Violet）保持独立 —— 语义色
+ * 不属主题三色射程。
  */
-private fun hudScheme(family: HudLineFamily, text: Color): ColorScheme = darkColorScheme(
-    primary = family.line,
+private fun hudScheme(family: HudLineFamily): ColorScheme = darkColorScheme(
+    primary = family.primary,
     onPrimary = HudTokens.Bg,
-    primaryContainer = family.lineContainer,
-    onPrimaryContainer = text,
+    primaryContainer = family.primaryContainer,
+    onPrimaryContainer = family.white,
     inversePrimary = family.inverseLine,
-    secondary = family.status,
+    secondary = family.secondary,
     onSecondary = HudTokens.Bg,
-    secondaryContainer = family.statusContainer,
-    onSecondaryContainer = family.onStatusContainer,
-    tertiary = family.warn,
+    secondaryContainer = family.secondaryContainer,
+    onSecondaryContainer = family.white,
+    // §26 三色制：告警归主色调（主题级琥珀第四色退役）。
+    tertiary = family.primary,
     onTertiary = HudTokens.Bg,
-    tertiaryContainer = family.warnContainer,
-    onTertiaryContainer = family.warn,
+    tertiaryContainer = family.primaryContainer,
+    onTertiaryContainer = family.white,
     error = HudTokens.Red,
-    onError = text,
+    onError = family.white,
     errorContainer = Color(0xFF3A0A10),
-    onErrorContainer = text,
+    onErrorContainer = family.white,
     background = HudTokens.Bg,
-    onBackground = text,
+    onBackground = family.white,
     surface = HudTokens.Surface,
-    onSurface = text,
+    onSurface = family.white,
     surfaceVariant = Color(0xFF1E0A10),
     onSurfaceVariant = HudTokens.TextDim,
-    surfaceTint = family.line,
-    // Snackbar / Tooltip 的深底浮层：不再把随机强调字色当整块亮底。
+    surfaceTint = family.primary,
+    // Snackbar / Tooltip 的深底浮层：正文 = 白色过渡。
     inverseSurface = HudTokens.Surface,
-    inverseOnSurface = text,
+    inverseOnSurface = family.white,
     outline = family.outline,
     outlineVariant = family.outlineVariant,
     scrim = Color.Black,
@@ -185,19 +201,19 @@ private fun hudScheme(family: HudLineFamily, text: Color): ColorScheme = darkCol
 
 /**
  * 合并批次 · HUD 线族换装过渡动画（420ms，与 FEAT-046 M4 的换装时长口径
- * 同源 —— [HudChrome.AccentSwapDurationMs] token 化）。
+ * 同源 —— [HudChrome.AccentSwapDurationMs] token 化）→ §26 三色制收窄。
  *
  * 强调色随机翻转（[com.abyss.tools.core.designsystem.theme.CyberpunkAccentRandomizer]
- * 随机界面随机触发）或设置页展示态更新时，线族 role（primary / container
- * 家族 / secondary / tertiary / outline / surfaceTint）逐一
- * [animateColorAsState] 平滑渐变 —— 整树「色块底座 / 粗线族 / 强调文字」
- * 同步过渡；全部结构线 chrome（栅格 / 粗横带 / 辉光 / 角标）消费
+ * 随机界面随机触发）或设置页展示态更新时，线族 role（primary / secondary /
+ * tertiary 家族 / 容器 / outline / surfaceTint）逐一
+ * [animateColorAsState] 平滑渐变 —— 整树「色块底座 / 粗线族」同步过渡；
+ * 全部结构线 chrome（栅格 / 粗横带 / 辉光 / 角标）消费
  * `colorScheme.primary`，随之同步渐变。
  *
  * 工程红线（与 M4 换装纪律同源）：
- *  - **只动画线族与字色 role**：骨架（Bg / Surface 阶梯 / error 恒红）
- *    冻结共享；§15 起正文 role（on* 家族）随随机字色同批入动画集，
- *    目标值相同则动画零帧直通 —— 结构性保证不漂移骨架；
+ *  - **只动画线族 role**：骨架（Bg / Surface 阶梯 / error 恒红）冻结
+ *    共享；§26 起正文 role（on* 家族）恒白（三档同值）—— 直通目标值，
+ *    不入动画集，结构性保证不漂移骨架与正文；
  *  - **减弱动效降级直切**：`rememberReducedMotion` 命中即原样返回目标
  *    色板（fail-open —— 动效检测自身绝不能成为新故障源）；
  *  - **仅 HUD 作用域消费**：[HudTheme] wrapper 单点接线，关闭态零漂移。
@@ -208,41 +224,22 @@ internal fun animateHudScheme(target: ColorScheme): ColorScheme {
     val spec = tween<Color>(durationMillis = HudChrome.AccentSwapDurationMs)
     val primary by animateColorAsState(target.primary, spec)
     val primaryContainer by animateColorAsState(target.primaryContainer, spec)
-    val onPrimaryContainer by animateColorAsState(target.onPrimaryContainer, spec)
-    // §15：随机字色 role（on* 家族 / inverseSurface）随线族同批过渡。
-    val onBackground by animateColorAsState(target.onBackground, spec)
-    val onSurface by animateColorAsState(target.onSurface, spec)
-    val onError by animateColorAsState(target.onError, spec)
-    val onErrorContainer by animateColorAsState(target.onErrorContainer, spec)
-    val inverseSurface by animateColorAsState(target.inverseSurface, spec)
-    val inverseOnSurface by animateColorAsState(target.inverseOnSurface, spec)
     val inversePrimary by animateColorAsState(target.inversePrimary, spec)
     val secondary by animateColorAsState(target.secondary, spec)
     val secondaryContainer by animateColorAsState(target.secondaryContainer, spec)
-    val onSecondaryContainer by animateColorAsState(target.onSecondaryContainer, spec)
     val tertiary by animateColorAsState(target.tertiary, spec)
     val tertiaryContainer by animateColorAsState(target.tertiaryContainer, spec)
-    val onTertiaryContainer by animateColorAsState(target.onTertiaryContainer, spec)
     val surfaceTint by animateColorAsState(target.surfaceTint, spec)
     val outline by animateColorAsState(target.outline, spec)
     val outlineVariant by animateColorAsState(target.outlineVariant, spec)
     return target.copy(
         primary = primary,
         primaryContainer = primaryContainer,
-        onPrimaryContainer = onPrimaryContainer,
-        onBackground = onBackground,
-        onSurface = onSurface,
-        onError = onError,
-        onErrorContainer = onErrorContainer,
-        inverseSurface = inverseSurface,
-        inverseOnSurface = inverseOnSurface,
         inversePrimary = inversePrimary,
         secondary = secondary,
         secondaryContainer = secondaryContainer,
-        onSecondaryContainer = onSecondaryContainer,
         tertiary = tertiary,
         tertiaryContainer = tertiaryContainer,
-        onTertiaryContainer = onTertiaryContainer,
         surfaceTint = surfaceTint,
         outline = outline,
         outlineVariant = outlineVariant,

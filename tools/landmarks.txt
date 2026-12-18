@@ -377,8 +377,11 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: HudGlassNavRail( :: 赛�
 # ── N-UI-008 §15 · 赛博收口批次（2026-12-13，右舷/直角/字色随机）──────
 # 用户指令「把导航栏移到右边 / 赛博朋克2077主题开启时不允许有圆角 /
 # 不允许出现白色，字体颜色用强调色未被启用的两个颜色中随机选择」：
-# 右舷槽序 + HudNoRoundShapes 直角阶梯 + rollTextAccent 字色裁决。
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/CyberpunkAccentRandomizer.kt :: fun rollTextAccent( :: 字色随机裁决（N-UI-008 §15：未启用两强调色均匀随机，永不当前档永不白，fail-closed 回落确定性首选）
+# 右舷槽序 + HudNoRoundShapes 直角阶梯。§26 三色制（2026-12-18 用户指令
+# 「每个颜色主题只允许保留三个颜色」）：§15 字色随机裁决（rollTextAccent）
+# 随白色过渡批次整体退役删除（正文恒白 HudTokens.White，回潮守卫见第 19
+# 步门禁 [S3c]），地标同步注销；强调色随机换装 roll 的地标已由上方
+# 「N-UI-008 §13 合并批次」条目钉死，不重复登记。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudShapes.kt :: val HudNoRoundShapes :: HUD 直角阶梯（N-UI-008 §15：开启态 M3 形状八档全零，圆角禁用；关闭态 AbyssShapes 基线零漂移）
 
 # ── N-UI-008 §16 · 赛博收口二批（2026-12-13，返回键右舷/红族鲜艳化）──
