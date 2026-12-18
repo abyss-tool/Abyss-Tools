@@ -318,7 +318,10 @@ def self_test() -> int:
     if failed:
         print(f"[self-test] ✗ {failed} 例不符", file=sys.stderr)
         return 1
-    print("[self-test] ✓ 元字符 / 占位符 / 空跑吞错规则全部符合预期")
+    # 自报例数：规格（N-LANG-003 AC-004 / N-LANG-008 AC-002）只钉「有总数输出」，
+    # 不钉死绝对值 —— 用例只会增加，写死数字必然与代码漂移。
+    total = len(samples) + len(token_cases) + 1
+    print(f"[self-test] ✓ {total} 例全部符合预期（元字符 / 占位符 / 空跑吞错）")
     return 0
 
 

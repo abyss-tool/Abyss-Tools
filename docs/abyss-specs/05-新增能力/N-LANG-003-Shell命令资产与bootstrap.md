@@ -54,7 +54,7 @@
 | AC-001 | 注入用例（`; rm -rf /sdcard`、`$(id)`、反引号、未加引号管道）命令未构造且给出人话拒绝。 |
 | AC-002 | 模板单测覆盖「伪装四件套」，`ShizukuCommandsTest` 既有用例零回归。 |
 | AC-003 | Android 15 / 16 真机各跑一次 `dumpsys battery` 往返（`QA-003` 勾选）。 |
-| AC-004 | `shellcheck -s sh -S warning` 零告警；`python3 tools/validate_shell_templates.py` 通过且 `--self-test` 9 例全绿。 |
+| AC-004 | `shellcheck -s sh -S warning` 零告警；`python3 tools/validate_shell_templates.py` 通过，且 `--self-test` 全绿并在末行**自报例数**（不在规格里钉死绝对值 —— 用例只会增加，钉数字必然漂移）。 |
 | AC-005 | `python3 tools/lang_budget.py` 报 Shell ≤ 2%。 |
 
 ## 6. 失败语义与边界

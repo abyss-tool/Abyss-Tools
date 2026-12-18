@@ -349,7 +349,8 @@ def self_test() -> int:
     if failed:
         print(f"[self-test] ✗ {failed} 例不符", file=sys.stderr)
         return 1
-    print("[self-test] ✓ glob 与占比逻辑全部符合预期")
+    total = len(cases) + 8 + 2 + 2  # 路径样例 + 扩展名登记 + 产物目录 + 占比算式
+    print(f"[self-test] ✓ {total} 例全部符合预期（glob / 占比 / 产物边界）")
     return 0
 
 

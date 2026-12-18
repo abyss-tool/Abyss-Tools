@@ -61,7 +61,7 @@
 | --- | --- |
 | AC-001 | 端到端演练：「`make_patch.py` 打规则包 → minisign 验签 → `PatchEngine` 应用 → 篡改一个字节后整包拒 → 回滚目标零残留」留档。 |
 | AC-002 | 旧蓝图 JSON 全量回归通过（`N-BP-001` 既有 27 例 + `N-BP-002` 20 例零回归）。 |
-| AC-003 | Lua 沙箱禁用库用例 100% 被拒；`validate_lua.py --self-test` 13 例全绿。 |
+| AC-003 | Lua 沙箱禁用库用例 100% 被拒；`validate_lua.py --self-test` 全绿并在末行自报例数（不钉死绝对值）。 |
 | AC-004 | 指令数 / 内存 / 超时三重上限各有一条超限用例，且失败不吞异常。 |
 | AC-005 | `python3 tools/lang_budget.py` 报 Lua ≤ 4%，且 `.lua` 只出现在白名单目录。 |
 
