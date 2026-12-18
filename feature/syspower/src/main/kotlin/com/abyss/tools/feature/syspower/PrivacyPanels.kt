@@ -427,19 +427,36 @@ internal fun SensitiveOpsPanel(runner: SysRunner) {
     }
 
     SectionCard {
-        Text(
-            text = "敏感操作记录",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            // N-UI-002 FR-003：标题显式取色（onSurface）
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.size(4.dp))
-        Text(
-            text = "数据来自系统 AppOps 记账（只读查询，无可撤销动作）",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "敏感操作记录",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "数据来自系统 AppOps 记账（只读查询，无可撤销动作）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            LabeledStatusChip(
+                text = when {
+                    querying -> "查询中"
+                    queryFailed -> "读取失败"
+                    result == null -> "未查询"
+                    else -> "${result.orEmpty().size} 条"
+                },
+                tone = when {
+                    querying -> ChipTone.NEUTRAL
+                    queryFailed -> ChipTone.ERROR
+                    result == null -> ChipTone.NEUTRAL
+                    else -> ChipTone.INFO
+                },
+            )
+        }
         Spacer(Modifier.size(10.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(SensitiveOpsCommands.QUERY_OPS) { op ->
