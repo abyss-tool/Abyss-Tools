@@ -49,12 +49,85 @@ class ChunkTable private constructor(
     /** 块内推进（pos 单调前进；INFLIGHT 态限定）。 */
     @Synchronized
     fun advance(index: Int, bytes: Long) {
-        val cur = spans[index]
-        check(cur.state == ChunkState.INFLIGHT) { "advance 只作用于 INFLIGHT 块" }
-        val next = cur.pos + bytes
-        check(next <= cur.endInclusive + 1) { "块内写越界" }
-        spans[index] = cur.copy(pos = next)
+        when (tryAdvance(index, bytes)) {
+            AdvanceResult.ADVANCED -> Unit
+            // 旧语义：越界即 ISE（N-DL-003 起由 tryAdvance 区分「被切尾」）
+            AdvanceResult.TRUNCATED -> throw IllegalStateException("块内写越界")
+            AdvanceResult.REJECTED -> throw IllegalStateException("advance 只作用于 INFLIGHT 块")
+        }
     }
+
+    /** N-DL-003：推进结果三态 —— 正常 / 被切尾（尾段已让给窃取者）/ 块已非 INFLIGHT。 */
+    enum class AdvanceResult { ADVANCED, TRUNCATED, REJECTED }
+
+    /**
+     * N-DL-003：带三态返回的推进。空闲 worker 从本块尾段切走一半后，
+     * 原 worker 的写前缀会越过新边界 —— 这里返回 [AdvanceResult.TRUNCATED]
+     * 并**不**改 pos（由 [markShortenedDone] 钳位收口），绝不抛异常打断下载。
+     */
+    @Synchronized
+    fun tryAdvance(index: Int, bytes: Long): AdvanceResult {
+        val cur = spans.getOrNull(index) ?: return AdvanceResult.REJECTED
+        if (cur.state != ChunkState.INFLIGHT) return AdvanceResult.REJECTED
+        val next = cur.pos + bytes
+        if (next > cur.endInclusive + 1) return AdvanceResult.TRUNCATED
+        spans[index] = cur.copy(pos = next)
+        return AdvanceResult.ADVANCED
+    }
+
+    /**
+     * N-DL-003：被切尾的块收口。调用方声明「已连续写到的位置 coveredThrough」
+     * 覆盖了新边界（endInclusive + 1）才允许置 DONE；否则返回 false 交给上层
+     * 走重试（连接提前中断）。
+     */
+    @Synchronized
+    fun markShortenedDone(index: Int, coveredThrough: Long): Boolean {
+        val cur = spans.getOrNull(index) ?: return false
+        if (cur.state != ChunkState.INFLIGHT) return false
+        if (coveredThrough < cur.endInclusive + 1) return false
+        spans[index] = cur.copy(pos = cur.endInclusive + 1, state = ChunkState.DONE)
+        return true
+    }
+
+    /**
+     * N-DL-003 工作窃取：把**剩余最多的 INFLIGHT 块**的尾段对半切出，作为
+     * 紧随其后的 PENDING 块（块表保持排序、不相交、全量覆盖）。
+     *
+     *  - 尾段 `remaining / 2` 不足 [minTailBytes] 时拒绝（防碎片化）；
+     *  - 只切 INFLIGHT（PENDING 本就可领，DONE 已完成）；
+     *  - 被切块 endInclusive 收窄到 cut-1，其 worker 的越界写由
+     *    [tryAdvance] 的 TRUNCATED 分支收口，不打断在途连接。
+     * @return 新切出的块；无合格受害者返回 null。
+     */
+    @Synchronized
+    fun stealTail(minTailBytes: Long): ChunkSpan? {
+        if (minTailBytes <= 0L) return null
+        var best = -1
+        var bestRemain = 0L
+        for (i in spans.indices) {
+            val s = spans[i]
+            if (s.state != ChunkState.INFLIGHT) continue
+            val remain = s.endInclusive + 1 - s.pos
+            if (remain > bestRemain) {
+                bestRemain = remain
+                best = i
+            }
+        }
+        if (best < 0) return null
+        val tail = bestRemain / 2
+        if (tail < minTailBytes) return null
+        val victim = spans[best]
+        val cut = victim.endInclusive + 1 - tail
+        if (cut <= victim.pos || cut > victim.endInclusive) return null
+        spans[best] = victim.copy(endInclusive = cut - 1)
+        val stolen = ChunkSpan(cut, victim.endInclusive, ChunkState.PENDING, cut)
+        spans.add(best + 1, stolen)
+        return stolen
+    }
+
+    /** 是否还有 INFLIGHT 块（空闲 worker 据此决定「等窃取机会」还是退出）。 */
+    @Synchronized
+    fun hasInflight(): Boolean = spans.any { it.state == ChunkState.INFLIGHT }
 
     /** 当前块视图（worker 每轮重读 pos —— 块内续传起点）。 */
     @Synchronized

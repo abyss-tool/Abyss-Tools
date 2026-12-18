@@ -69,6 +69,11 @@ class DownloaderEngine(
         val reviveCooldownMs: Long = 60_000L,
         /** N-DL-002 U4：单次失败的健康度衰减因子（下限 [MIN_HEALTH]）。 */
         val healthDecay: Double = 0.5,
+        /**
+         * N-DL-003：空闲 worker 从「剩余最多的 INFLIGHT 块」切走一半尾段的最小尾长
+         * 门槛（字节；0 = 关闭工作窃取）。只对无强校验清单的 Range 任务生效。
+         */
+        val stealMinTailBytes: Long = 256L * 1024,
     )
 
     /** 新建任务的输入面（UI → 引擎唯一入口参数；强校验清单随任务走）。 */
@@ -586,6 +591,30 @@ class DownloaderEngine(
 
     // ── worker ─────────────────────────────────────────────────────────
 
+    /**
+     * N-DL-003：领块 —— 无 PENDING 时尝试工作窃取（从剩余最多的 INFLIGHT 块
+     * 切走一半尾段），把「一个慢源拖尾块让其余连接干等」的尾延迟摊给空闲 worker。
+     * 窃取不改变控制文件结构（块表本就持久化任意切分），故 abyssdl-v1 零改动。
+     */
+    private fun claimOrSteal(handle: TaskHandle): Int? {
+        handle.table.claim()?.let { return it }
+        if (!canSteal(handle)) return null
+        handle.table.stealTail(config.stealMinTailBytes) ?: return null
+        // 切出的 PENDING 块紧跟受害者；被并发 worker 抢先领走时返回 null 回外层轮询
+        return handle.table.claim()
+    }
+
+    /** 窃取闸门：开关 / 是否 Range / 是否强校验清单 / 块数翻倍上限（防碎片化）。 */
+    private fun canSteal(handle: TaskHandle): Boolean {
+        if (config.stealMinTailBytes <= 0L) return false
+        if (!handle.control.ranges) return false
+        if (handle.spec.chunkSha256s != null) return false
+        val chunkSize = handle.control.chunkSize.coerceAtLeast(1L)
+        val total = handle.control.total
+        val nominal = (total + chunkSize - 1) / chunkSize
+        return handle.table.totalCount() < nominal * 2
+    }
+
     private suspend fun workerLoop(handle: TaskHandle, workerId: Int, taskLimiter: RateLimiter) {
         val raf = RandomAccessFile(handle.partFile, "rw")
         val channel = raf.channel
@@ -606,7 +635,17 @@ class DownloaderEngine(
                     delay(PICK_SOURCE_BACKOFF_MS)
                     continue
                 }
-                val index = handle.table.claim() ?: return
+                val index = claimOrSteal(handle)
+                if (index == null) {
+                    // N-DL-003：本 worker 无块可领 —— 若有在途块（可能是慢源上的
+                    // 尾块），留场轮询等待窃取机会（每次 50ms），绝不提前退场把
+                    // 慢块拖成单连接；在途块归零即证明全任务收口，正常退出。
+                    if (handle.table.hasInflight()) {
+                        delay(STEAL_POLL_MS)
+                        continue
+                    }
+                    return
+                }
                 val generation = handle.generation
                 if (!downloadChunk(handle, source, index, channel, taskLimiter)) {
                     // 块被放弃（暂停/取消/换源）：归还。代际已变（全量重下）
@@ -737,8 +776,26 @@ class DownloaderEngine(
                             // 旧「读后限速」等价，且 TCP 背压不会被写盘放大。
                             taskLimiter.acquire(n)
                             globalLimiter.acquire(n)
-                            handle.table.advance(index, n.toLong())
-                            pos += n
+                            // N-DL-003：尾段被空闲 worker 切走后，本 worker 的写前缀
+                            // 会越过新边界 —— TRUNCATED 不是错误，而是「本块剩余
+                            // 区间已让出」：若已连续写到新边界即钳位收口，绝不抛
+                            // 异常打断在途连接（否则会退避重试甚至误判源失效）。
+                            when (handle.table.tryAdvance(index, n.toLong())) {
+                                ChunkTable.AdvanceResult.ADVANCED -> pos += n
+                                ChunkTable.AdvanceResult.TRUNCATED -> {
+                                    if (generation != handle.generation) return false
+                                    if (handle.table.markShortenedDone(index, pos + n)) {
+                                        onChunkSuccess(handle, source, handle.table.spanAt(index), attemptStart)
+                                        maybePersist(handle)
+                                        return true
+                                    }
+                                    throw IOException("块被切尾但未覆盖新边界")
+                                }
+                                ChunkTable.AdvanceResult.REJECTED -> {
+                                    // 块已非 INFLIGHT（代际重置 / 被让出）：放弃本次认领
+                                    return false
+                                }
+                            }
                         }
                         // 连接提前中断：块没读满（FR-010 ② 的前置收口）
                         if (pos != span.endInclusive + 1) {
@@ -1103,6 +1160,9 @@ class DownloaderEngine(
         const val SNAPSHOT_THROTTLE_MS = 500L
         const val PERSIST_THROTTLE_MS = 2_000L
         const val PICK_SOURCE_BACKOFF_MS = 50L
+        /** N-DL-003：空闲 worker 留场等窃取机会的轮询间隔。 */
+        const val STEAL_POLL_MS = 50L
+        /** N-DL-001：强校验清单与块边界对齐，窃取会改变块数 —— 故凡有清单一律禁切。 */
         /** FR-011：连续成功 K 次清零失败衰减。 */
         const val SUCCESS_STREAK_RESET = 8
     }
