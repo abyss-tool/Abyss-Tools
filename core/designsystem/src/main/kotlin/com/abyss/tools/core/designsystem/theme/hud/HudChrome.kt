@@ -101,8 +101,10 @@ object HudChrome {
     //    55% → 85% —— 暗底混色发糊的口径修正扩展到全部强调色线族；
     //    HudTokens.Stroke（冻结红族描边 95%）口径不变，注释互指防漂移。
 
-    /** 背景栅格线 alpha（= HudTokens.GridLine 同口径 6%）。 */
-    const val GridLineAlpha = 0.06f
+    /** 背景栅格线 alpha（= HudTokens.GridLine 同口径 20%；§27 方格回归：
+     *  6% 在近黑底上不可见（用户指令「之前背景好像有方格，加回去」），
+     *  提浓到暗红方格清晰可感（线色亮度 ≈ 背景 3.8 倍），32dp 步长不变）。 */
+    const val GridLineAlpha = 0.20f
 
     /** 扫描线 alpha（= HudTokens.ScanLine 同口径 4%）。 */
     const val ScanLineAlpha = 0.04f

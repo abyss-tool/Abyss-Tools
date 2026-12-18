@@ -52,9 +52,10 @@ class HudThemeTest {
 
     @Test
     fun 派生令牌_红底透明度族冻结() {
-        // gridLine = red @ 6% / scanLine = red @ 4% / stroke = red @ 95%
+        // gridLine = red @ 20%（§27 方格回归：6% 近黑底不可见 → 提浓可感）
+        // / scanLine = red @ 4% / stroke = red @ 95%
         // （§16 红艳：stroke 55% → 95%，暗底混色发糊根因修正）
-        assertEquals(HudTokens.Red.copy(alpha = 0.06f), HudTokens.GridLine)
+        assertEquals(HudTokens.Red.copy(alpha = 0.20f), HudTokens.GridLine)
         assertEquals(HudTokens.Red.copy(alpha = 0.04f), HudTokens.ScanLine)
         assertEquals(HudTokens.Red.copy(alpha = 0.95f), HudTokens.Stroke)
     }

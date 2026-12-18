@@ -79,7 +79,8 @@ fun Modifier.hudBackdrop(): Modifier {
     return drawBehind {
         // 1. 全屏底色（hud.bg —— 近黑基底）
         drawRect(tokens.Bg)
-        // 2. 结构线栅格（强调色线族 @6%；HIGH_CONTRAST 档结构性不画）
+        // 2. 结构线栅格（强调色线族 @20%（§27 方格回归可感）；
+        //    HIGH_CONTRAST 档结构性不画）
         if (profile.grid) {
             val step = HudBackdropChrome.GridStep.toPx()
             var x = 0f

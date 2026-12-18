@@ -50,7 +50,8 @@ import com.kyant.backdrop.Backdrop
  * 冻结值（§2.2 表 + [HudThemeTest] 快照）：
  *  - 底色 `hud.surface` @ 82%；blur 感知更硬 ×0.6；lens 折射开启失真
  *    幅度 ×0.4（仍复用 vendor/backdrop 真实折射管线）；描边
- *    `hud.stroke` 1dp 切角；叠加 6% 红色栅格 + 4% 扫描线。
+ *    `hud.stroke` 1dp 切角；叠加 20% 红色栅格（§27 方格回归）
+ *    + 4% 扫描线。
  *
  * 派生样式是 `copy` 出的新实例 —— 既有 [AbyssGlassStyle] 实例与
  * LocalAbyssGlassPalette 注入通道零改动（AC-11：仅改变外观参数，
@@ -118,7 +119,9 @@ internal fun HudGlassBottomBar(
     val shape = HudShapes.cutMediumShape()
     val stroke = if (profile.strokeThick) 2.dp else spec.strokeWidth
     // 合并批次：强调色线族（colorScheme.primary）接管结构线三色
-    //（透明度口径与 HudGlassSpec 冻结基线同源：描边 55% / 栅格 6% / 扫描 4%）。
+    //（透明度口径与 HudGlassSpec 冻结基线同源：描边 55% 基线快照 /
+    // 栅格 20%（§27 方格回归，随 HudChrome.GridLineAlpha 提浓） /
+    // 扫描 4% —— 描边实发值走 HudChrome.StrokeAlpha §18 提浓口径 85%）。
     val line = MaterialTheme.colorScheme.primary
     val lineStroke = line.copy(alpha = HudChrome.StrokeAlpha)
     val lineGrid = line.copy(alpha = HudChrome.GridLineAlpha)

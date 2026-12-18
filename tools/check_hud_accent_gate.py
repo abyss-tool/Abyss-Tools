@@ -68,11 +68,13 @@ FROZEN_LINE_FAMILIES: dict[str, str] = {
 }
 
 # 暗阶派生比例（与 HudLineFamily companion 常量同源；改值须两处同批）。
+# §27 观感校准（2026-12-19 用户指令「黑色太多了，红色太暗了」）：
+# 四比例整体上调 —— 容器红味 +57% / 描边提亮一档，近黑面积收缩。
 PREMIX_FRACTIONS: dict[str, float] = {
-    "ContainerFraction": 0.14,
-    "OutlineFraction": 0.52,
-    "OutlineVariantFraction": 0.20,
-    "InverseFraction": 0.39,
+    "ContainerFraction": 0.22,
+    "OutlineFraction": 0.62,
+    "OutlineVariantFraction": 0.28,
+    "InverseFraction": 0.48,
 }
 
 # HudTokens 骨架冻结（HudThemeTest 同源；供 HudTokens.* 引用解析与 [S2]）。
