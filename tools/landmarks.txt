@@ -446,3 +446,9 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: HudOverlay(contentInsetEn
 # 入口与工具目录稳定 id 是本功能的合并静默回退守卫锚点。
 feature/polyglot/src/main/kotlin/com/abyss/tools/feature/polyglot/PolyglotScreen.kt :: fun PolyglotScreen( :: FEAT-047 功能页入口
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_POLYGLOT = "polyglot" :: 工具目录稳定 id
+
+# ── README 资产地标（2026-12-18 补：主视觉 #253 曾被 #255 基于旧 main 合并静默回退）
+README.md :: docs/assets/readme-hero.svg :: README 顶部主视觉（#253，事故后被覆盖）
+README.md :: docs/assets/typing.svg :: README 打字机副标（#261）
+README.md :: ## 🕸 组织仓库矩阵 :: README 组织仓库矩阵章节（#148）
+README.md :: ## 📊 仓库指标 :: README 仓库指标章节（#268）

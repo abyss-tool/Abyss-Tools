@@ -8,6 +8,8 @@ README 用到的图片资产，全部为**文本矢量（SVG）**，可 diff、�
 | `stack.svg` | [tandpfun/skill-icons](https://github.com/tandpfun/skill-icons) 渲染 | MIT | `curl "https://skillicons.dev/icons?i=kotlin,java,androidstudio,gradle,githubactions,git,github,jetbrains&theme=dark&perline=8" -o stack.svg` |
 | `typing.svg` | [DenverCoder1/readme-typing-svg](https://github.com/DenverCoder1/readme-typing-svg) 生成后入库 | MIT | 见下一节命令 |
 | `typing-light.svg` | 同上，仅把主色换成 `#0E7490`（浅色主题下的对比度） | MIT | 同命令，改 `color=` 参数 |
+| `metrics.repository.svg` | [lowlighter/metrics](https://github.com/lowlighter/metrics)（`template: repository`）生成后入库 | MIT | `.github/workflows/readme-metrics.yml` 每日自动重生成（`output_action: commit`） |
+| `snake-dark.svg` / `snake-light.svg` | [Platane/snk](https://github.com/Platane/snk) 生成后入库 | MIT | `.github/workflows/readme-snake.yml` 每周自动重生成 |
 | `footer-wave.svg` | 本项目自绘（等价于 [kyechan99/capsule-render](https://github.com/kyechan99/capsule-render) 的 waving 页脚；其 Vercel 端点在部分网络下不可达，故不入运行时依赖） | 与本项目同许可 | 手写 SVG |
 
 ## typing.svg 再生
