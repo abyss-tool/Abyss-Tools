@@ -65,7 +65,7 @@ class DownloadSceneMonitor(
             context.registerReceiver(
                 stateReceiver,
                 IntentFilter().apply {
-                    addAction(Intent.ACTION_POWER_SAVE_MODE_CHANGED)
+                    addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) // 常量定义在 PowerManager 而非 Intent
                     addAction(Intent.ACTION_BATTERY_CHANGED)
                 },
             )
