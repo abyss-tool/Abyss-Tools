@@ -233,6 +233,8 @@ class PagingShellController private constructor(
                     stompbox = ServiceRegistry.settings.stompboxTheme,
                     // ARC-016 D-5：毛线计数档同构接线（背景 composition 单点）。
                     tuft = ServiceRegistry.settings.tuftTheme,
+                    // ARC-017 D-5：花环月桂档同构接线（五档互斥，后开者胜）。
+                    posy = ServiceRegistry.settings.posyTheme,
                 ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
@@ -422,10 +424,13 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
     val stompboxCanvas = settings.stompboxTheme
     // ARC-016 D-6：毛线计数档实底画布同款让位（旧壳同源镜像，风格卡 §7）。
     val tuftCanvas = settings.tuftTheme
+    // ARC-017 D-6：花环月桂档实底画布同款让位（米白画布 + 日光放射优先，
+    // 偏好保留；旧壳同源镜像）。
+    val posyCanvas = settings.posyTheme
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas) {
+            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas) {
                 it.copy(enabled = false)
             } else {
                 it
@@ -433,7 +438,7 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
         }
     val backdropActive = (
         appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
-        ) && !stompboxCanvas && !tuftCanvas && !solidHudCanvas
+        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !solidHudCanvas
 
     // 发布（D3 单点采样描述）：tab 侧只读 BackdropBridge；动态链激活态另发
     // controller（WallpaperScreen 让位语义消费）—— SideEffect 保证组合成功

@@ -60,6 +60,11 @@ import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
 import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
 import com.abyss.tools.core.designsystem.theme.hud.sectionEn
+import com.abyss.tools.core.designsystem.theme.posylaurel.LocalPosyLaurelTheme
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelColors
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelNightColors
+import com.abyss.tools.core.designsystem.theme.posylaurel.posyCardShadow
+import com.abyss.tools.core.designsystem.theme.posylaurel.posyPressIntoShadow
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
@@ -99,6 +104,10 @@ private val stompboxBranchActive: Boolean
 /** ARC-016 §4.3：毛线计数档分支是否接管（四档互斥，早退分支各自独立判定）。 */
 private val tuftBranchActive: Boolean
     @Composable get() = LocalTuftTallyTheme.current
+
+/** ARC-017 §4.3：花环月桂档分支是否接管（五档互斥，早退分支各自独立判定）。 */
+private val posyBranchActive: Boolean
+    @Composable get() = LocalPosyLaurelTheme.current
 
 @Composable
 fun SectionHeader(
@@ -145,6 +154,34 @@ fun SectionHeader(
                     .size(TuftTallyDimens.SectionDot)
                     .clip(CircleShape)
                     .background(TuftTallyColors.Flame),
+            )
+            Spacer(Modifier.size(AbyssSpacing.S))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            trailing?.invoke()
+        }
+        return
+    }
+    // ARC-017 §4.3：花环月桂档章节头 —— 珊瑚 6dp 圆点（coral = 动作与
+    // 成就色，§2 role 化）+ 圆重字标签（titleMedium 在本档字阶下已为
+    // 16/600 —— 风格卡 §3 row-title 位；「Everything else is calm」
+    // 章节头不加额外装饰）；五档互斥，hud 分支不接管。
+    if (posyBranchActive) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(vertical = AbyssSpacing.S),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(PosyLaurelColors.Coral),
             )
             Spacer(Modifier.size(AbyssSpacing.S))
             Text(
@@ -579,6 +616,12 @@ fun ListRowCard(
     val tuftDarkCanvas = tuft && MaterialTheme.colorScheme.background.luminance() < 0.5f
     val tuftEdge = if (tuftDarkCanvas) TuftTallyNightColors.Edge else TuftTallyColors.Ink
     val tuftFill = if (tuftDarkCanvas) TuftTallyNightColors.Surface else TuftTallyColors.Surface
+    // ARC-017 §4.3：花环月桂档行卡 —— 无描边白卡实底 + 淡紫柔影 + 珊瑚软底
+    // 图标芯片（coral-deep 图标）；按压语义 = 下沉 2dp 沉进柔影（替代果冻
+    // 缩放，风格卡 §1「celebratory」克制气质）。
+    val posy = posyBranchActive
+    val posyDarkCanvas = posy && MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val posyFill = if (posyDarkCanvas) PosyLaurelNightColors.Surface else PosyLaurelColors.Surface
     val interaction = remember { MutableInteractionSource() }
     val rowShape = if (hud) HudShapes.cutMediumShape() else MaterialTheme.shapes.large
     val stompboxShadow = if (stompbox) {
@@ -596,6 +639,7 @@ fun ListRowCard(
             when {
                 stompbox -> Modifier.stompboxPressIntoShadow(interaction)
                 tuft -> Modifier.tuftPressIntoEdge(interaction, TuftTallyDimens.RowDropEdge)
+                posy -> Modifier.posyPressIntoShadow(interaction)
                 else -> Modifier.pressScale(interaction)
             },
         )
@@ -611,6 +655,7 @@ fun ListRowCard(
                     offset = TuftTallyDimens.RowDropEdge,
                     color = tuftEdge,
                 )
+                posy -> Modifier.posyCardShadow(shape = rowShape)
                 hud -> Modifier.hudPanelChrome(
                     shape = rowShape,
                     thick = LocalHudTheme.current?.resolvedMotionProfile()?.strokeThick == true,
@@ -624,6 +669,7 @@ fun ListRowCard(
             when {
                 stompbox -> StompboxColors.Surface
                 tuft -> tuftFill
+                posy -> posyFill
                 hud -> HudTokens.Surface
                 else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
             },
@@ -671,12 +717,14 @@ fun ListRowCard(
             color = when {
                 stompbox -> StompboxColors.Cobalt
                 tuft -> if (tuftDarkCanvas) TuftTallyNightColors.Blush else TuftTallyColors.Blush
+                posy -> if (posyDarkCanvas) PosyLaurelNightColors.CoralSoft else PosyLaurelColors.CoralSoft
                 hud -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 else -> MaterialTheme.colorScheme.primaryContainer
             },
             shape = when {
                 stompbox -> MaterialTheme.shapes.extraSmall
                 tuft -> MaterialTheme.shapes.extraSmall
+                posy -> MaterialTheme.shapes.extraSmall
                 hud -> HudShapes.cutSmallShape()
                 else -> MaterialTheme.shapes.medium
             },
@@ -687,6 +735,7 @@ fun ListRowCard(
                 tint = when {
                     stompbox -> StompboxColors.OnCobalt
                     tuft -> tuftEdge
+                    posy -> if (posyDarkCanvas) PosyLaurelNightColors.CoralDeep else PosyLaurelColors.CoralDeep
                     hud -> HudTokens.Cyan
                     else -> MaterialTheme.colorScheme.onPrimaryContainer
                 },

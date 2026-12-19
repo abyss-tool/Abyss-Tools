@@ -218,4 +218,74 @@ class ThemeFlagsTest {
         assertEquals(tuftOn, tuftOn.withTuft(true))
         assertEquals(tuftOn, tuftOn.withMono(false))
     }
+
+    @Test // ARC-017 D-1：花环月桂档互斥矩阵（后开者胜 + 关闭不连带）
+    fun `花环月桂档互斥矩阵`() {
+        // 第六合法态：花环月桂档
+        assertTrue(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true).isLegal)
+        // 任意两档同开非法（花环月桂参与的四种两档组合）
+        assertFalse(ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = true, stompbox = false, tuft = false, posy = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = true, tuft = false, posy = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true, posy = true).isLegal)
+        // 开花环月桂 → 其余四档强制关闭（即便此前开着）
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true),
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false).withPosy(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true),
+            ThemeFlags(mono = false, cyberpunk = true, stompbox = false, tuft = false).withPosy(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true, tuft = false).withPosy(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true).withPosy(true),
+        )
+        // 开其余四档 → 花环月桂强制关闭
+        assertEquals(
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true).withMono(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = true, stompbox = false, tuft = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true).withCyberpunk(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true, tuft = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true).withStompbox(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true).withTuft(true),
+        )
+        // 关花环月桂不连带：其余档态保持（回滚路径）
+        assertEquals(
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false),
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false).withPosy(false),
+        )
+    }
+
+    @Test // ARC-017 D-1：五档坏值经一次写入收敛到合法态
+    fun `五档坏值经一次写入收敛`() {
+        val corrupted = ThemeFlags(mono = true, cyberpunk = true, stompbox = true, tuft = true, posy = true)
+        assertFalse(corrupted.isLegal)
+        // 后开者胜：posy 后开 → 花环月桂生效
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true),
+            corrupted.withPosy(true),
+        )
+        assertTrue(corrupted.withPosy(true).isLegal)
+        assertTrue(corrupted.withTuft(true).isLegal)
+        assertTrue(corrupted.withStompbox(true).isLegal)
+        assertTrue(corrupted.withMono(true).isLegal)
+        assertTrue(corrupted.withCyberpunk(true).isLegal)
+        // 幂等：重复开 / 关结论不变
+        val posyOn = ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true)
+        assertEquals(posyOn, posyOn.withPosy(true))
+        assertEquals(posyOn, posyOn.withMono(false))
+    }
 }
