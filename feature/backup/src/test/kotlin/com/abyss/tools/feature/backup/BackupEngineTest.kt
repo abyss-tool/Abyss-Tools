@@ -1,5 +1,7 @@
 package com.abyss.tools.feature.backup
 
+import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -8,13 +10,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 备份引擎纯 JVM 单测：ZipGuard 三道闸（条目名穿越 / 体量护栏 / 根白名单）
- * 与 manifest 纯编解码 roundtrip。
+ * 备份引擎纯 JVM 单测：ZipGuard 三道闸（条目名穿越 / 体量护栏 / 根白名单）、
+ * manifest 纯编解码 roundtrip 与 anur/ 分区的恢复编排。
  *
  * 为什么不测引擎本体：BackupEngine 触 android.content.Context 与
  * org.json（Android 桩，单测调用即抛 "not mocked"）—— 按仓库纪律把
  * 可单测的判定逻辑全部抽在 ZipGuard / BackupManifestIo（零 Android
- * 依赖）；引擎侧对两者的接线（Android 侧集成）交由真机验证。
+ * 依赖），不触 Android 的 [BackupEngine.restoreAnur] 也在这一层测；
+ * 引擎侧对两者的接线（Android 侧集成）交由真机验证。
  *
  * 口径：全部 fail-closed —— 每条拒绝路径都必须给出人话错误（可断言），
  * 绝不静默放行。
@@ -118,6 +121,77 @@ class BackupEngineTest {
         val roots = names.map { ZipGuard.rootOf(it) }.distinct().sorted()
         assertEquals(listOf("blueprints", "manifest.json", "plugins", "prefs"), roots)
         assertNull(ZipGuard.unexpectedRootError(roots))
+    }
+
+    // ── anur/ 分区（FEAT-048）：根白名单 + 安装包条目判定 ───────────────
+
+    @Test
+    fun `anur 根在白名单里，安装包条目只认 modules 直属的_anur_文件`() {
+        assertNull(ZipGuard.unexpectedRootError(listOf("anur", "plugins", "blueprints", "prefs", "manifest.json")))
+        assertEquals("anur", ZipGuard.rootOf("anur/modules/abc.anur"))
+        assertNull(ZipGuard.entryNameError("anur/modules/abc.anur"))
+        assertNull(ZipGuard.entryNameError("anur/kv/1f.json"))
+
+        assertTrue(ZipGuard.isAnurModuleEntry("anur/modules/abc.anur"))
+        assertFalse("子目录里的不算", ZipGuard.isAnurModuleEntry("anur/modules/sub/abc.anur"))
+        assertFalse("索引不是安装包", ZipGuard.isAnurModuleEntry("anur/modules/index.json"))
+        assertFalse("模块存储不是安装包", ZipGuard.isAnurModuleEntry("anur/kv/abc.anur"))
+        assertFalse("前缀要整个对上", ZipGuard.isAnurModuleEntry("anur/modulesx/abc.anur"))
+        assertFalse(ZipGuard.isAnurModuleEntry("anur/modules/.anur"))
+    }
+
+    @Test
+    fun `anur 分区恢复：安装包逐个重装，被拒绝的点名，模块存储合并`() {
+        val tmp = Files.createTempDirectory("backup-anur").toFile()
+        try {
+            val staging = File(tmp, "staging/anur")
+            File(staging, "modules").mkdirs()
+            File(staging, "modules/aaa.anur").writeBytes(byteArrayOf(1))
+            File(staging, "modules/bbb.anur").writeBytes(byteArrayOf(2))
+            File(staging, "modules/index.json").writeText("{}")
+            File(staging, "kv").mkdirs()
+            File(staging, "kv/1f.json").writeText("{\"id\":\"x\"}")
+            val liveKv = File(tmp, "live-kv")
+            val installed = ArrayList<ByteArray>()
+            val bridge = object : BackupEngine.AnurBridge {
+                override fun packages(): List<Pair<String, ByteArray>> = emptyList()
+                override fun kvDir(): File = liveKv
+                override fun install(bytes: ByteArray): String? {
+                    installed += bytes
+                    return if (bytes[0] == 1.toByte()) null else "作者签名不成立"
+                }
+            }
+
+            val notes = ArrayList<String>()
+            assertEquals("装上的模块与合并的存储文件都计入", 2, BackupEngine.restoreAnur(staging, bridge, notes))
+            assertEquals("每个安装包恰好交给 anurjs 一次，索引不交", 2, installed.size)
+            assertEquals(listOf("1f.json"), liveKv.listFiles()!!.map { it.name })
+            assertTrue(notes[0], notes[0].contains("anurjs 模块重装 1 个，1 个被拒绝：bbb.anur（作者签名不成立）"))
+            assertTrue(notes[1], notes[1].contains("授权与停用状态不随备份迁移"))
+            assertTrue(notes[2], notes[2].contains("anur/kv 已合并：1 个文件"))
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `anur 分区恢复：没接入 anurjs 只报告不落地，备份里没有 anur 时不啰嗦`() {
+        val tmp = Files.createTempDirectory("backup-anur-none").toFile()
+        try {
+            val staging = File(tmp, "staging/anur")
+            File(staging, "modules").mkdirs()
+            File(staging, "modules/aaa.anur").writeBytes(byteArrayOf(1))
+
+            val notes = ArrayList<String>()
+            assertEquals(0, BackupEngine.restoreAnur(staging, null, notes))
+            assertEquals(listOf("备份含 1 个 anurjs 模块，本构建未接入 anurjs，未恢复"), notes)
+
+            val quiet = ArrayList<String>()
+            assertEquals(0, BackupEngine.restoreAnur(File(tmp, "staging/没有这个分区"), null, quiet))
+            assertTrue("旧备份没有 anur 分区，报告里不该多出话", quiet.isEmpty())
+        } finally {
+            tmp.deleteRecursively()
+        }
     }
 
     // ── BackupManifestIo：纯编解码 roundtrip 与 fail-closed ───────────

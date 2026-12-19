@@ -58,11 +58,6 @@ core/shell/src/main/kotlin/com/abyss/tools/core/shell/SessionLog.kt :: object Se
 core/shell/src/main/kotlin/com/abyss/tools/core/shell/SessionLog.kt :: object RollbackRegistry :: 撤销提供方全局注册表
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: const val SESSION = "session" :: 会话分区入口（撤销中心 UI）
 
-# ── N-SCR-001（v0.12）：签名脚本仓库与沙盒预演 ──────────────────────────
-core/update/src/main/kotlin/com/abyss/tools/core/update/ScriptRepository.kt :: class ScriptRepository :: 先验签再解析的脚本仓库客户端
-core/update/src/main/kotlin/com/abyss/tools/core/update/ScriptScanner.kt :: object ScriptScanner :: 六类静态红线扫描器
-feature/scriptlab/src/main/kotlin/com/abyss/tools/feature/scriptlab/ScriptRepoShared.kt :: fun buildPreview( :: 沙盒预演构建器（纯函数，零网关）
-
 # ── N-POL-001（v0.12）：权限策略模板与差异预览 ──────────────────────────
 feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/PolicyTemplate.kt :: object PolicyVerifiedActions :: 策略操作 VerifiedAction 工厂（读回断言）
 feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/PolicyTemplatesCard.kt :: internal fun PolicyTemplatesCard( :: 策略模板卡（差异预览 + 撤销接线）

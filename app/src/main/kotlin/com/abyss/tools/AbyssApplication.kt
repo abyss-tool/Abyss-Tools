@@ -57,7 +57,6 @@ import com.abyss.tools.core.update.HttpTransport
 import com.abyss.tools.core.update.MirrorRouter
 import com.abyss.tools.core.update.MirroredTransport
 import com.abyss.tools.core.update.OkHttpTransport
-import com.abyss.tools.core.update.ScriptRepository
 import com.abyss.tools.core.update.SignedHttpTransport
 import com.abyss.tools.core.update.UpdateManager
 import com.abyss.tools.core.update.signed
@@ -78,6 +77,13 @@ import com.abyss.tools.feature.settings.HudThemeController
 import com.abyss.tools.feature.settings.SettingsRepository
 import com.abyss.tools.feature.syspower.AndroidDevicePolicyGateway
 import com.abyss.tools.feature.syspower.DevicePolicyGateway
+import com.abyss.tools.core.anur.AnurAvailability
+import com.abyss.tools.core.anur.AnurInstallResult
+import com.abyss.tools.feature.anur.AnurBuiltinPins
+import com.abyss.tools.feature.anur.AnurIntervalScheduler
+import com.abyss.tools.feature.anur.AnurRegistry
+import com.abyss.tools.feature.anur.AnurRuntimeHub
+import com.abyss.tools.feature.backup.BackupEngine
 import com.abyss.tools.telemetry.DeviceTelemetrySampler
 import com.abyss.tools.privilege.AbyssDeviceAdminReceiver
 import com.abyss.tools.install.PackageInstallerApkGateway
@@ -247,12 +253,6 @@ object ServiceRegistry {
     /** N-EXP-002：撤销中心（进程内 rollbackRef 注册表 + 读回断言编排）。 */
     lateinit var undoCenter: UndoCenter
 
-    /**
-     * N-SCR-001（v0.12）：签名脚本仓库（scripts/index.json 先验签再解析；
-     * 默认不自动检查 —— ScriptLab「刷新仓库」显式触发）。
-     */
-    lateinit var scriptRepository: ScriptRepository
-
     // ── N-BG-001 §3.2（第 33 / 34 个模块）：动态背景族装配 ──────────────
 
     /** DC-014 动态背景清单单一事实源（AbyssRoot 双平面 / 设置页共享）。 */
@@ -275,6 +275,12 @@ object ServiceRegistry {
      * 与 DC-014 清单严格分界 —— 不递增 revision、不进诊断导出）。
      */
     lateinit var mpkgScanStore: MpkgScanStore
+
+    // ── FEAT-048 anurjs 模块生态（第 36 个模块）───────────────────────────
+    // 装配根：模块仓库 / 能力网关（shell 走归墟门面取权，宿主能力走平台 API）/
+    // 回滚心跳 / 总线 / 审计 / WorkManager 间隔触发（存在间隔模块才排队）。
+
+    lateinit var anurRegistry: AnurRegistry
 
     val ready: Boolean
         get() = ::settings.isInitialized
@@ -389,10 +395,8 @@ object ServiceRegistry {
             )
         }
 
-        // ── N-SCR-001 签名脚本仓库（M2）：.minisig 验签装饰器复用既有信任锚
-        // （同源成对拉取：直连 delegate + 路由器注入，同 v0.12.28 修复语义）
-        val scriptIndexSigned = directTransport.signed("scripts/index.json", mirrorRouter = mirrorRouter)
-        scriptRepository = ScriptRepository(scriptIndexSigned, AbyssChannels.SCRIPT_INDEX_JSON)
+        // 注：N-SCR-001 签名脚本仓库（ScriptLab 消费）已随 FEAT-014 脚本实验室下线；
+        // 脚本能力的继任者是 FEAT-048 anurjs 模块生态，装配见 anurRegistry。
 
         // ARC-104 §4：宿主自消费通道 —— 宿主身份 = 自身包名 + 发布者指纹常量；
         // 审计走 DiagnosticsLog（PLUGIN_SESSION 分账，requesterId 为 subject）。
@@ -483,6 +487,45 @@ object ServiceRegistry {
         // 独立本地索引，非 DC-014 资产清单 —— 零清单写入）。
         mpkgScanStore = MpkgScanStore(File(appContext.filesDir, "mpkg_scan/index.json"))
         mpkgScanner = MpkgScanner(mpkgScanStore)
+
+        // ── FEAT-048 anurjs 装配（第 36 个模块）──────────────────────────
+        // shell 能力走归墟门面（唯一取权入口）；无权限源时网关 fail-closed。
+        // 间隔模块出现 / 消失 → WorkManager 唯一周期任务同步（幂等 KEEP）。
+        // 固定哈希表随装配接入：随 APK 分发的示例按「内置信任」装机（record.builtin），
+        // 应用升级带来更高版本的示例时自动升级。
+        anurRegistry = AnurRegistry(
+            context = appContext,
+            shell = nexusShellGateway,
+            availabilityProvider = {
+                AnurAvailability(
+                    shizuku = ShizukuMonitor.current() is ShizukuStatus.Running,
+                    root = false, // v1 只有一条 adb 通道，ROOT 与 SHIZUKU 同路执行
+                    sdkInt = android.os.Build.VERSION.SDK_INT,
+                )
+            },
+            pins = AnurBuiltinPins,
+        )
+        AnurRuntimeHub.repository = anurRegistry.repository
+        anurRegistry.repository.onIntervalNeedChanged = { needed ->
+            runCatching { AnurIntervalScheduler.sync(appContext, needed) }
+        }
+        // 备份迁移（FEAT-018）带上 anurjs：导出已装模块与模块存储；恢复时安装包逐个
+        // 重装 —— 信任重新校验，高风险能力的授权不随备份迁移。
+        BackupEngine.anurBridge = object : BackupEngine.AnurBridge {
+            override fun packages(): List<Pair<String, ByteArray>> =
+                anurRegistry.store.records().mapNotNull { record ->
+                    anurRegistry.store.packageBytes(record.id)?.let { record.sha256Hex + ".anur" to it }
+                }
+
+            override fun kvDir(): File = anurRegistry.store.kvDirectory()
+
+            override fun install(bytes: ByteArray): String? =
+                when (val result = anurRegistry.repository.install(bytes)) {
+                    is AnurInstallResult.Installed -> null
+                    is AnurInstallResult.Rejected -> "拒绝安装：${result.detail}"
+                    is AnurInstallResult.Failed -> "安装失败：${result.message}"
+                }
+        }
 
         // 插件域：索引（插件中心仓）+ 补丁通道 + 安装器
         pluginRepository = PluginRepository(pluginIndexSigned, AbyssChannels.PLUGIN_INDEX_JSON)

@@ -1,0 +1,21 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.battery",
+  "name": "电量播报",
+  "version": "1.2.0",
+  "kind": "toy",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": ["ui.toast", "ui.notify", "device.status"],
+  "triggers": ["manual", "interval:30m"],
+  "author": { "name": "Abyss 示例", "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc=" },
+  "ui": {
+    "card": [
+      { "type": "status", "label": "电量", "bind": "{level}" },
+      { "type": "progress", "label": "电量", "bind": "{level}" },
+      { "type": "button", "label": "立即播报", "action": "report" },
+      { "type": "note", "text": "每 30 分钟后台读一次电量并发通知（L0 只读）" }
+    ]
+  },
+  "selftest": "selftest.js"
+}

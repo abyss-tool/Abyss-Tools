@@ -593,7 +593,7 @@ private fun ErrorChipRow(message: String) {
 private fun HonestIntroCard() {
     BackupCard {
         Text(
-            text = "内置级备份：APK 资料库 / 配置与插件清单包 / 恢复",
+            text = "内置级备份：APK 资料库 / 配置、插件清单包与 anurjs 模块 / 恢复",
             style = MaterialTheme.typography.bodyMedium,
             // N-UI-002 FR-003：边界说明显式取色（onSurface）
             color = MaterialTheme.colorScheme.onSurface,
@@ -1020,6 +1020,9 @@ private fun RestorePreviewCard(
         InfoRow(label = "文件数", value = preview.fileCount.toString())
         InfoRow(label = "体量", value = Formatter.formatFileSize(context, preview.totalBytes))
         InfoRow(label = "插件数", value = preview.manifest.pluginCount.toString())
+        if (preview.anurModules > 0) {
+            InfoRow(label = "anurjs 模块", value = "${preview.anurModules} 个（重装时逐个重新校验）")
+        }
         InfoRow(label = "含设置", value = if (preview.manifest.settingsIncluded) "是（重启后生效）" else "否")
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1028,7 +1031,7 @@ private fun RestorePreviewCard(
             preview.roots.forEach { root ->
                 // 信息性标签,不可交互 —— AssistChip 空 onClick 是本仓
                 // 「收了回调却不接线」bug 族的变体(点击无任何反馈)
-                StatusChip(root, ChipTone.NEUTRAL)
+                StatusChip(rootLabel(root), ChipTone.NEUTRAL)
             }
         }
         Spacer(Modifier.size(6.dp))
@@ -1036,6 +1039,16 @@ private fun RestorePreviewCard(
             Text(if (busy) "恢复中…" else "恢复这份备份")
         }
     }
+}
+
+/** 根分区的展示名：zip 里的原始目录名（plugins / anur）对用户不够直白。 */
+private fun rootLabel(root: String): String = when (root) {
+    "manifest.json" -> "清单"
+    "plugins" -> "插件"
+    "blueprints" -> "蓝图"
+    "prefs" -> "设置"
+    "anur" -> "anurjs 模块"
+    else -> root
 }
 
 /** 确认弹窗：把合并语义说清楚才给「恢复」按钮。 */
@@ -1055,6 +1068,13 @@ private fun RestoreConfirmDialog(
                     (
                         if (preview.manifest.settingsIncluded) {
                             "；含设置文件（写入 abyss_settings.xml，重启生效）"
+                        } else {
+                            ""
+                        }
+                        ) +
+                    (
+                        if (preview.anurModules > 0) {
+                            "；重装 ${preview.anurModules} 个 anurjs 模块（逐个重新校验，授权不随备份迁移）"
                         } else {
                             ""
                         }

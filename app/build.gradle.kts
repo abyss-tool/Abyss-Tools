@@ -142,13 +142,12 @@ dependencies {
     implementation(project(":feature:appmgr"))
     implementation(project(":feature:shizukukit"))
     implementation(project(":feature:qrcraft"))
-    implementation(project(":feature:polyglot")) // FEAT-047：Polyglot 生成器（高级实验性）
+    implementation(project(":feature:polyglot")) // FEAT-048：Polyglot 生成器（高级实验性）
     implementation(project(":feature:blueprint"))
     implementation(project(":feature:island"))
     implementation(project(":feature:wallpaper"))
     // ── v0.8.0 大内置化模块群 ──────────────────────────────────────────
     implementation(project(":feature:terminal"))
-    implementation(project(":feature:scriptlab"))
     implementation(project(":feature:sandbox"))
     implementation(project(":feature:media"))
     implementation(project(":feature:netaudit"))
@@ -164,6 +163,10 @@ dependencies {
     implementation(project(":feature:interactive")) // N-BG-005：.mpkg 解包 + 轻量互动
     // N-DL-001（第 35 个模块）：多线程下载器（Range 分块 / 双文件持久化 / 完成断言）
     implementation(project(":feature:downloader"))
+    // FEAT-048 anurjs 模块生态（ANUR-1）：仓库 / 平台执行器 / 回滚心跳 / 间隔触发，
+    // UI 入口在液态玻璃导航栏第 5 个标签「脚本」（AnurScreen / AnurRegistry 装配见 ServiceRegistry）。
+    implementation(project(":feature:anur"))
+    implementation(project(":core:anur")) // AnurAvailability 直接引用（能力可用性探测）
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

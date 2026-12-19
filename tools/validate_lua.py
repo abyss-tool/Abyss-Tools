@@ -2,9 +2,9 @@
 """
 N-LANG-004 · Lua 策略包静态校验（M2，fail-closed）。
 
-Lua 在本仓只承担「受限策略脚本」：蓝图守卫 / 病毒拦截规则包 / ScriptLab 第三
-语言。脚本来自签名补丁通道或用户在 ScriptLab 手写二次确认，因此静态门禁必须
-在 CI 侧先把两类问题挡掉，不能等运行时沙箱：
+Lua 在本仓只承担「受限策略脚本」：蓝图守卫 / 病毒拦截规则包。脚本来自签名补丁
+通道（脚本实验室的 Lua 第三语言入口已随 FEAT-014 下线），因此静态门禁必须在
+CI 侧先把两类问题挡掉，不能等运行时沙箱：
 
   1. 语法结构：块关键字配对（function / if / for / while / do / repeat…until），
      字符串与注释按 Lua 词法正确跳过（否则 `-- os.execute` 注释会误报、
@@ -37,11 +37,11 @@ from pathlib import Path
 
 ROOT_DEFAULT = Path(__file__).resolve().parent.parent
 
-# N-LANG-001 §3.1：Lua 只允许落在这三处（插件仓 rules/** 在其本仓 CI 校验）
+# N-LANG-001 §3.1：Lua 只允许落在这两处（插件仓 rules/** 在其本仓 CI 校验；
+# feature/scriptlab 已随 FEAT-014 下线移除）
 LUA_DIRS = (
     "core/script/src/main/resources/lua",
     "feature/blueprint",
-    "feature/scriptlab",
 )
 
 BLOCK_OPENERS = ("function", "if", "for", "while", "repeat")

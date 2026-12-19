@@ -9,9 +9,10 @@ package com.abyss.tools.core.common
  *  - [ToolStatus.BUILT_IN]   主壳内置功能 —— v0.8.0 起承载形态大迁移：除
  *                            应用构建器外的全部原重型插件（终端 / 脚本 /
  *                            沙箱 / 媒体 / 网络 / 备份）全部内置化落地真实
- *                            功能页（Shizuku Shell 终端 / 脚本实验室 /
+ *                            功能页（Shizuku Shell 终端 /
  *                            多用户隔离空间 / MediaMuxer 媒体实验室 /
- *                            netstats 流量审计 / 备份迁移），外加 v0.8.0
+ *                            netstats 流量审计 / 备份迁移；脚本实验室已于
+ *                            FEAT-014 下线，继任者为 FEAT-048 anurjs），外加 v0.8.0
  *                            新增的系统控制中心（授权总管 AppOps + pm
  *                            grant/revoke）与组件工坊（黑洞时钟桌面组件）
  *  - [ToolStatus.PLUGIN]     由大插件承载 —— v0.8.0 起只保留「引擎级」重
@@ -115,7 +116,6 @@ object ToolCatalog {
 
     /** v0.8.0 大内置化：原六插件 + 新能力的稳定 id。 */
     const val ID_TERMINAL = "terminal"
-    const val ID_SCRIPT_LAB = "script-lab"
     const val ID_SANDBOX_SPACE = "sandbox-space"
     const val ID_DUAL_OPEN = "dual-open"
     const val ID_MEDIA_LAB = "media-lab"
@@ -356,14 +356,8 @@ object ToolCatalog {
             iconKey = "terminal",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("查看历史", "执行命令"), guide = ToolGuide.SHIZUKU),
         ),
-        ToolDef(
-            id = ID_SCRIPT_LAB,
-            title = "脚本实验室",
-            category = ToolCategory.TERMINAL,
-            status = ToolStatus.BUILT_IN,
-            iconKey = "code",
-            access = ToolAccess(required = setOf(SH), modes = shizukuDual("编辑脚本", "运行脚本"), guide = ToolGuide.SHIZUKU),
-        ),
+        // 注：脚本实验室（script-lab）已下线 —— 继任者 anurjs 模块生态是底部导航
+        // 独立入口（FEAT-048），不占「终端与脚本」分类的工具位。
         ToolDef(
             id = ID_TASK_BLUEPRINT,
             title = "任务蓝图",

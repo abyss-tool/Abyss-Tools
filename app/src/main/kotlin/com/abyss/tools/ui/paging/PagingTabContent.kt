@@ -33,6 +33,9 @@ import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.humanMessage
 import com.abyss.tools.feature.appmgr.AppDetailScreen
 import com.abyss.tools.feature.appmgr.AppManagerScreen
+import com.abyss.tools.feature.anur.AnurAuditScreen
+import com.abyss.tools.feature.anur.AnurDetailScreen
+import com.abyss.tools.feature.anur.AnurScreen
 import com.abyss.tools.feature.backup.BackupScreen
 import com.abyss.tools.feature.battery.BatteryDoctorScreen
 import com.abyss.tools.feature.battery.TelemetryScreen
@@ -59,7 +62,6 @@ import com.abyss.tools.feature.privacyguard.PrivacyGuardScreen
 import com.abyss.tools.feature.polyglot.PolyglotScreen
 import com.abyss.tools.feature.qrcraft.QrCraftScreen
 import com.abyss.tools.feature.sandbox.SandboxScreen
-import com.abyss.tools.feature.scriptlab.ScriptLabScreen
 import com.abyss.tools.feature.settings.AppearanceDetailScreen
 import com.abyss.tools.feature.settings.MpkgScanScreen
 import com.abyss.tools.feature.settings.SettingsRepository
@@ -310,6 +312,26 @@ private fun PagingScreenRouter(
             onOpenSection = { backStack.push(Screen.SettingsSection(it)) },
             launcherIcons = registry.launcherIconGateway,
             bottomClearance = bottomClearance,
+        )
+
+        // FEAT-048 anurjs：模块库 / 详情与运行容器 / 审计接线台（第 5 个 tab）
+        Screen.Anur -> AnurScreen(
+            repository = registry.anurRegistry.repository,
+            onOpenModule = { backStack.push(Screen.AnurDetail(it)) },
+            onOpenAudit = { backStack.push(Screen.AnurAudit) },
+            bottomClearance = bottomClearance,
+            onBack = null,
+        )
+
+        is Screen.AnurDetail -> AnurDetailScreen(
+            moduleId = screen.moduleId,
+            registry = registry.anurRegistry,
+            onBack = { backStack.pop() },
+        )
+
+        Screen.AnurAudit -> AnurAuditScreen(
+            registry = registry.anurRegistry,
+            onBack = { backStack.pop() },
         )
 
         is Screen.SettingsSection -> SettingsSectionScreen(
@@ -569,16 +591,6 @@ private fun PagingScreenRouter(
                     gateway = registry.shellGateway,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
-                    onBack = { backStack.pop() },
-                )
-
-                ToolCatalog.ID_SCRIPT_LAB -> ScriptLabScreen(
-                    shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
-                    onRequestShizukuPermission = deps.onRequestShizukuPermission,
-                    onOpenShizuku = deps.onOpenShizuku,
-                    scriptRepository = registry.scriptRepository,
-                    sessionLog = registry.sessionLog,
                     onBack = { backStack.pop() },
                 )
 

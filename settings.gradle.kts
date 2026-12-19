@@ -103,3 +103,6 @@ include(":feature:downloader")     // 多线程下载器（N-DL-001：Range 分�
 //   abyss-tool/Abyss-Tools-Preview（split -P core/preview）合入。
 // 契约 / 路由 / 解析三层纯 Kotlin 可 JVM 单测；零网络权限、零第三方解析库。
 include(":core:preview")          // 文件预览（N-FPV-001~008 + 010：五层架构 + 四级降级链）
+
+// FEAT-048 anurjs：Android 落地层（安装仓库 / 平台能力执行器 / 回滚心跳 / WorkManager 间隔触发；UI 液态玻璃入口在 :app 接线）
+include(":feature:anur")
