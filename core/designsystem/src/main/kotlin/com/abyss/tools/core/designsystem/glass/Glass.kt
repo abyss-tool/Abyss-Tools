@@ -64,6 +64,10 @@ import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonColors
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDayColors
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDimens
 import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideColors
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideDimens
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideNightColors
+import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDimens
@@ -311,11 +315,16 @@ fun AbyssGlassSurface(
     // 零投影零折射（风格卡 §2「玻璃」= 白 12% 平涂 + 14% 描边，非液态
     // 玻璃管线）。
     val ember = LocalEmberRibbonTheme.current
+    // ARC-019 §4.1：象牙潮汐档 —— 同构结构性关闭真实采样（即便未来调用方
+    // 传入活源 backdrop 也在此归口层被拦下）：纸面实底 + 1dp 发丝线，
+    // 零 blur / 零折射 / 零液滴（风格卡「无卡片无盒」的 Android 化让步：
+    // 表面靠发丝线分离，唯一投影留给胶囊壳 —— ivoryCapsuleShadow）。
+    val ivory = LocalIvoryTideTheme.current
     // N-BG-002 §3.4：背景自适应乘性系数（仅缩放 tint alpha，用户 FEAT-042
     // 精调值 tintOpacity 仍优先生效 —— 二者相乘，自适应只 0.6–1.2 内微调）。
     val bgAdjust = LocalBackgroundGlassAdjustment.current
     val canRender = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !stompbox && !tuft && !posy && !ember
+    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !stompbox && !tuft && !posy && !ember && !ivory
     val hasLiveSource = backdrop != null && canSampleLive
 
     // ── ARC-015 §4.1 海报面板档：白实底 + 3dp 墨描边 + 5dp 硬投影
@@ -400,6 +409,28 @@ fun AbyssGlassSurface(
             shape = shape,
             color = emberFill,
             border = BorderStroke(EmberRibbonDimens.Hairline, emberRim),
+        ) {
+            CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
+                content()
+            }
+        }
+        return
+    }
+
+    // ── ARC-019 §4.1 象牙潮汐档：纸面实底 + 1dp 发丝线；零投影（唯一
+    // 投影预算在胶囊壳 —— ivoryCapsuleShadow #3A4250@10% r18 y8；
+    // 深档卡面随画布走夜纸暖阶）。玻璃结构性失效，绝不出现「档内残留
+    // 玻璃」（与 Mono / Stompbox / Tuft / Posy / Ember 同构裁决）。
+    if (ivory) {
+        val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val ivoryFill = m3Container
+            ?: if (darkCanvas) IvoryTideNightColors.Card else IvoryTideColors.Card
+        val ivoryRim = if (darkCanvas) IvoryTideNightColors.Hairline else IvoryTideColors.Hairline
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = ivoryFill,
+            border = BorderStroke(IvoryTideDimens.Hairline, ivoryRim),
         ) {
             CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
                 content()

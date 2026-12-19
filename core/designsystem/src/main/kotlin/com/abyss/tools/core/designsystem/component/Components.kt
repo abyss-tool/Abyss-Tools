@@ -70,6 +70,11 @@ import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDayColors
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDimens
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonStrand
 import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideColors
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideDimens
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideNightColors
+import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
+import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryPressDim
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
@@ -117,6 +122,10 @@ private val posyBranchActive: Boolean
 /** ARC-018 §4.3：余烬缎带档分支是否接管（六档互斥，早退分支各自独立判定）。 */
 private val emberBranchActive: Boolean
     @Composable get() = LocalEmberRibbonTheme.current
+
+/** ARC-019 §4.3：象牙潮汐档分支是否接管（七档互斥，早退分支各自独立判定）。 */
+private val ivoryBranchActive: Boolean
+    @Composable get() = LocalIvoryTideTheme.current
 
 @Composable
 fun SectionHeader(
@@ -225,6 +234,27 @@ fun SectionHeader(
                     .weight(1f)
                     .padding(vertical = 2.dp),
                 fadeRight = true,
+            )
+            trailing?.invoke()
+        }
+        return
+    }
+    // ARC-019 §4.3：象牙潮汐档章节头 —— 純衬线标题，零装饰（风格卡 §3
+    //「The serif is the voice」+ §5 留白哲学：章节头不加任何标记、点、
+    // 线 —— 纸上只有句子；titleMedium 在本档字阶下已为衬线 19sp Medium
+    // 的 list-line 位）；七档互斥，hud 分支不接管。
+    if (ivoryBranchActive) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(vertical = AbyssSpacing.S),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
             )
             trailing?.invoke()
         }
@@ -666,6 +696,16 @@ fun ListRowCard(
     val emberDarkCanvas = ember && MaterialTheme.colorScheme.background.luminance() < 0.5f
     val emberFill = if (emberDarkCanvas) EmberRibbonColors.Surface else EmberRibbonDayColors.Surface
     val emberRim = if (emberDarkCanvas) EmberRibbonColors.HairlineSoft else EmberRibbonDayColors.HairlineSoft
+    // ARC-019 §4.3：象牙潮汐档行卡 —— 纸面暖阶实底 + 1dp 发丝线 + Glyph
+    // 图标芯片（发丝线描边圆，裸线图标语汇 §4 Top Bar「bare line
+    // glyphs」）；按压语义 = 0.6 不透明度暗化（§6「0.6 opacity on press,
+    // no scale bounce」—— 无缩放无回弹）；行距走 18pt 令牌（§4
+    // Conversation Row）；零投影零描边外装饰。
+    val ivory = ivoryBranchActive
+    val ivoryDarkCanvas = ivory && MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val ivoryFill = if (ivoryDarkCanvas) IvoryTideNightColors.Card else IvoryTideColors.Card
+    val ivoryRim = if (ivoryDarkCanvas) IvoryTideNightColors.Hairline else IvoryTideColors.Hairline
+    val ivoryGlyph = if (ivoryDarkCanvas) IvoryTideNightColors.Glyph else IvoryTideColors.Glyph
     val interaction = remember { MutableInteractionSource() }
     val rowShape = if (hud) HudShapes.cutMediumShape() else MaterialTheme.shapes.large
     val stompboxShadow = if (stompbox) {
@@ -684,6 +724,7 @@ fun ListRowCard(
                 stompbox -> Modifier.stompboxPressIntoShadow(interaction)
                 tuft -> Modifier.tuftPressIntoEdge(interaction, TuftTallyDimens.RowDropEdge)
                 posy -> Modifier.posyPressIntoShadow(interaction)
+                ivory -> Modifier.ivoryPressDim(interaction)
                 else -> Modifier.pressScale(interaction)
             },
         )
@@ -715,6 +756,7 @@ fun ListRowCard(
                 tuft -> tuftFill
                 posy -> posyFill
                 ember -> emberFill
+                ivory -> ivoryFill
                 hud -> HudTokens.Surface
                 else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
             },
@@ -724,6 +766,7 @@ fun ListRowCard(
                 stompbox -> Modifier.border(StompboxDimens.Border, StompboxColors.Ink, rowShape)
                 tuft -> Modifier.border(TuftTallyDimens.Outline, tuftEdge, rowShape)
                 ember -> Modifier.border(EmberRibbonDimens.Hairline, emberRim, rowShape)
+                ivory -> Modifier.border(IvoryTideDimens.Hairline, ivoryRim, rowShape)
                 else -> Modifier
             },
         )
@@ -754,6 +797,10 @@ fun ListRowCard(
                         horizontal = TuftTallyDimens.RowPadding,
                         vertical = TuftTallyDimens.RowPadding,
                     )
+                    ivory -> PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = IvoryTideDimens.RowPadding,
+                    )
                     else -> PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                 },
             ),
@@ -765,6 +812,7 @@ fun ListRowCard(
                 tuft -> if (tuftDarkCanvas) TuftTallyNightColors.Blush else TuftTallyColors.Blush
                 posy -> if (posyDarkCanvas) PosyLaurelNightColors.CoralSoft else PosyLaurelColors.CoralSoft
                 ember -> if (emberDarkCanvas) EmberRibbonColors.SurfaceHi else EmberRibbonDayColors.SurfaceHi
+                ivory -> Color.Transparent
                 hud -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 else -> MaterialTheme.colorScheme.primaryContainer
             },
@@ -773,8 +821,14 @@ fun ListRowCard(
                 tuft -> MaterialTheme.shapes.extraSmall
                 posy -> MaterialTheme.shapes.extraSmall
                 ember -> MaterialTheme.shapes.extraSmall
+                ivory -> androidx.compose.foundation.shape.CircleShape
                 hud -> HudShapes.cutSmallShape()
                 else -> MaterialTheme.shapes.medium
+            },
+            border = if (ivory) {
+                androidx.compose.foundation.BorderStroke(IvoryTideDimens.Hairline, ivoryRim)
+            } else {
+                null
             },
         ) {
             Icon(
@@ -785,6 +839,7 @@ fun ListRowCard(
                     tuft -> tuftEdge
                     posy -> if (posyDarkCanvas) PosyLaurelNightColors.CoralDeep else PosyLaurelColors.CoralDeep
                     ember -> if (emberDarkCanvas) EmberRibbonColors.Gold else EmberRibbonDayColors.GoldInk
+                    ivory -> ivoryGlyph
                     hud -> HudTokens.Cyan
                     else -> MaterialTheme.colorScheme.onPrimaryContainer
                 },

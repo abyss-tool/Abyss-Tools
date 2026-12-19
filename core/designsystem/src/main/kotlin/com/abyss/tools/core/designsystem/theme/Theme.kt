@@ -26,18 +26,18 @@ import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.LocalAbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.derivedGlassPalette
-import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDarkColors
-import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonGlassPalette
-import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonLightColors
-import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonShapes
-import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonTypography
 import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDarkColors
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonGlassPalette
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonLightColors
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonShapes
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonTypography
-import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideDarkColors
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideGlassPalette
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideLightColors
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideShapes
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideTypography
+import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
 import com.abyss.tools.core.designsystem.theme.posylaurel.LocalPosyLaurelTheme
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelDarkColors
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelGlassPalette
@@ -332,6 +332,21 @@ val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
  *   关闭即回到现有主题 —— 回滚路径即开关本身（档位零改动，关闭态
  *   零漂移）。
  *
+ * @param ivory ARC-019 D-4：象牙潮汐（Ivory Tide）主题档 —— 与 mono /
+ *   cyberpunk / stompbox / tuft / posy / ember 经
+ *   [com.abyss.tools.core.common.ThemeFlags] 写入侧互斥（后开者胜）。
+ *   开启时：动态取色短路（潮汐色优先于壁纸种子色）、色板整档换
+ *   [IvoryTideLightColors]（设计档，暖象牙纸 #FAF8F3 + 墨 #1F1E1B）/
+ *   [IvoryTideDarkColors]（夜纸 #17161A + 象牙墨 + 潮汐 70% 发光）
+ *   —— 双档均风格卡原生给定、零派生；排版换 [IvoryTideTypography]
+ *   （衬线 = 嗓音〔系统 serif〕、无衬线 = 舞台手〔恒 ≤16sp〕）；形状换
+ *   [IvoryTideShapes]（纸面无盒 0dp 阶梯 + bar 10dp + 胶囊全圆）；玻璃
+ *   注入 Ivory Tide 平涂色板（胶囊壳白 42% 平涂语义，零 blur / 零
+ *   lens —— 结构性失效同前五档）；组件层（玻璃面 / 底栏 / 卡 / 章节
+ *   头 / 行卡）经 [LocalIvoryTideTheme] 换象牙潮汐观感（底色位 = 纸 +
+ *   沙潮）。关闭即回到现有主题 —— 回滚路径即开关本身（档位零改动，
+ *   关闭态零漂移）。
+ *
  *
  * 合并批次：「赛博朋克2077」与「深渊 HUD」两主题卡合并为
  *   唯一「赛博朋克2077」卡（深渊 HUD 渲染主线）—— 存量
@@ -356,6 +371,7 @@ fun AbyssTheme(
     tuft: Boolean = false,
     posy: Boolean = false,
     ember: Boolean = false,
+    ivory: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val isDark = darkTheme ?: isSystemInDarkTheme()
@@ -377,6 +393,9 @@ fun AbyssTheme(
     // ARC-018 D-2：ember 档同口径短路动态取色 —— 派生 val 四级接力
     //（裁决语义不变仅加档，六个主题档全部优先于壁纸种子色）。
     val effectiveDynamicEmber = effectiveDynamicPosy && !ember
+    // ARC-019 D-2：ivory 档同口径短路动态取色 —— 派生 val 五级接力
+    //（裁决语义不变仅加档，七个主题档全部优先于壁纸种子色）。
+    val effectiveDynamicIvory = effectiveDynamicEmber && !ivory
     // 合并批次：cyberpunk 档不再在本层换色板 —— 渲染主线在装配点内侧的
     // HudTheme wrapper（HUD 作用域内派生 hudColorScheme(accent) 线族色板，
     // 详见 hud/HudTheme.kt）；本层仅保留「主题语义优先于壁纸种子色」的
@@ -395,7 +414,10 @@ fun AbyssTheme(
         // ARC-018 D-3：ember 整档替换色板（六档同构路径；深色档 = 设计档
         //〔风格卡 dark-only〕，浅色档 = 派生回落档）。
         ember -> if (isDark) EmberRibbonDarkColors else EmberRibbonLightColors
-        effectiveDynamicEmber && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        // ARC-019 D-3：ivory 整档替换色板（七档同构路径；明暗双档均为
+        // 风格卡原生给定 —— 浅 = 设计档暖象牙纸，深 = 夜纸 + 象牙墨）。
+        ivory -> if (isDark) IvoryTideDarkColors else IvoryTideLightColors
+        effectiveDynamicIvory && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -422,7 +444,12 @@ fun AbyssTheme(
         // 白 12% 平涂 + 14% 描边〔§2〕，非液态玻璃管线 —— 真实观感由
         // AbyssGlassSurface ember 早退分支表达）。
         ember -> EmberRibbonGlassPalette
-        effectiveDynamicEmber && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
+        // ARC-019：象牙潮汐档平涂色板（同构保底注入；风格卡的「玻璃」是
+        // 胶囊壳白 42% 平涂 + 1pt 白 70% 描边〔§4〕，非液态玻璃管线 ——
+        // 真实观感由 AbyssGlassSurface ivory 早退分支与 IvoryTideCapsule
+        // 系列表达）。
+        ivory -> IvoryTideGlassPalette
+        effectiveDynamicIvory && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
         else -> if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
     }
     // 动效方案（U1）：物理弹簧体系取代 duration/easing；reduced motion 总闸
@@ -445,6 +472,9 @@ fun AbyssTheme(
         // ARC-018 D-4：余烬缎带档注入通道（六档同构 —— 组件层据此换
         // 缎带观感，业务页零感知；动态 compositionOf 即时重组）。
         LocalEmberRibbonTheme provides ember,
+        // ARC-019 D-4：象牙潮汐档注入通道（七档同构 —— 组件层据此换
+        // 潮汐观感，业务页零感知；动态 compositionOf 即时重组）。
+        LocalIvoryTideTheme provides ivory,
         // 合并批次：强调色总线（随机翻转 / 展示态更新经同一 Local 下发，
         // HudTheme wrapper 消费线族分发；档外恒 EYE_RED 缺省）。
         LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
@@ -475,7 +505,11 @@ fun AbyssTheme(
             // ARC-017 D-3 同构例外：posy 档整档换贺卡字阶（Baloo 2 重圆）
             // 与贺卡圆角阶梯（风格卡 §3 同源裁决 —— 「heavy rounded type」
             // 不换字即不换档）。
+            // ARC-019 D-3 同构例外：ivory 档整档换衬线字阶（系统 serif
+            // = 嗓音 + sans = 舞台手）与纸面方角阶梯（风格卡 §3/§5 同源
+            // 裁决 —— 「The serif is the voice」不换字即不换档）。
             typography = when {
+                ivory -> IvoryTideTypography
                 ember -> EmberRibbonTypography
                 posy -> PosyLaurelTypography
                 tuft -> TuftTallyTypography
@@ -483,6 +517,7 @@ fun AbyssTheme(
                 else -> AbyssTypography
             },
             shapes = when {
+                ivory -> IvoryTideShapes
                 ember -> EmberRibbonShapes
                 posy -> PosyLaurelShapes
                 tuft -> TuftTallyShapes

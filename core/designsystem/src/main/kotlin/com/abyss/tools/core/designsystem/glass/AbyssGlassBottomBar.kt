@@ -76,6 +76,15 @@ import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDayColors
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDimens
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonPillShape
 import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideColors
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideDimens
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideHue
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideNightColors
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTidePillShape
+import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
+import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryCapsuleShadow
+import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryPressDim
+import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryTide
 import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDimens
@@ -303,6 +312,19 @@ fun AbyssGlassBottomBar(
     // 四 tab 结构与路由不变。
     if (LocalEmberRibbonTheme.current) {
         EmberRibbonBottomBar(
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            modifier = modifier,
+        )
+        return
+    }
+    // ARC-019 §4.4：象牙潮汐档底栏早退 —— 同构委托（组件签名与注入通道
+    // 零改动）；玻璃胶囊 / 液滴让位，沙潮地板 + 半透白胶囊壳接管（风格卡
+    // §4 The Capsule：白 42% 壳 + 1pt 白 70% 描边 + #3A4250@10% r18 y8
+    // 投影 —— 底栏即胶囊，浮在潮上）；四 tab 结构与路由不变。
+    if (LocalIvoryTideTheme.current) {
+        IvoryTideBottomBar(
             items = items,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
@@ -1346,6 +1368,118 @@ private fun EmberRibbonBottomBar(
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                         color = tint,
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * ARC-019 §4.4 · Ivory Tide 底栏 —— 沙潮地板 + 半透白胶囊壳。
+ *
+ * 结构（风格卡 §1/§4 浏览面位语汇，与 EmberRibbonBottomBar 同构镜像）：
+ *  - 潮汐地板 = 自底缘升起的沙金潮（IDLE 静息态 —— 工具箱是浏览面；
+ *    顶缘从透明纸渐入，内容不透底）；
+ *  - 胶囊壳 = 白 42% 填充 + 1pt 白 70% 描边 + #3A4250@10% r18 y8 投影
+ *    + 5pt 内缩（§4 The Capsule 原值 —— 底栏即胶囊，浮在潮上）；
+ *  - tab：选中 = Ink（墨字 / 墨形 —— 「每屏恰一枚墨心圆」的底栏表达：
+ *    底栏不画墨心圆，选中态取墨色），未选 = Secondary；角标 = 腮红
+ *    deep 通知点（潮汐回声位 —— 状态色只出现在潮与回声）；字面
+ *    labelSmall 无衬线（§3「SF Pro ≤16pt」）；
+ *  - 按压 = 0.6 不透明度暗化（§6 原值，[ivoryPressDim]）。
+ */
+@Composable
+private fun IvoryTideBottomBar(
+    items: List<AbyssNavItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val shell = if (darkCanvas) IvoryTideNightColors.CapsuleShell else IvoryTideColors.CapsuleShell
+    val rim = if (darkCanvas) IvoryTideNightColors.CapsuleShellStroke else IvoryTideColors.CapsuleShellStroke
+    val selectedTint = if (darkCanvas) IvoryTideNightColors.Ink else IvoryTideColors.Ink
+    val unselectedTint = if (darkCanvas) IvoryTideNightColors.Secondary else IvoryTideColors.Secondary
+    val badgeColor = if (darkCanvas) IvoryTideNightColors.TideSpeakingDeep else IvoryTideColors.TideSpeakingDeep
+    // 地板 = 沙潮（顶缘自透明纸渐入 —— 内容不透底；潮区 = 胶囊 + 下方
+    // 18pt 潮汐带，胶囊浮在潮上）
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IvoryTideDimens.TabBarContentHeight + IvoryTideDimens.CapsuleBottom + 8.dp)
+                .ivoryTide(
+                    hue = IvoryTideHue.IDLE,
+                    heightFraction = 1f,
+                    dark = darkCanvas,
+                ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = IvoryTideDimens.PageMargin)
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .height(IvoryTideDimens.TabBarContentHeight)
+                    .clip(IvoryTidePillShape)
+                    .ivoryCapsuleShadow(IvoryTidePillShape)
+                    .background(shell)
+                    .border(IvoryTideDimens.Hairline, rim, IvoryTidePillShape),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                items.forEachIndexed { index, item ->
+                    val selected = index == selectedIndex
+                    val interaction = remember { MutableInteractionSource() }
+                    val tint = if (selected) selectedTint else unselectedTint
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .ivoryPressDim(interaction)
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                onClickLabel = "切换到${item.label}",
+                                role = Role.Button,
+                            ) { onSelect(index) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        // 图标固定 24dp 槽（四 tab 标签共享同一基线）+ 腮红
+                        // 通知点（潮汐回声 —— 状态色只住在潮与回声）。
+                        if (item.badge != null) {
+                            BadgedBox(
+                                badge = {
+                                    Box(
+                                        Modifier
+                                            .size(IvoryTideDimens.ThreadDot)
+                                            .clip(CircleShape)
+                                            .background(badgeColor),
+                                    )
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = item.icon,
+                                    contentDescription = item.label,
+                                    tint = tint,
+                                    modifier = Modifier.size(IvoryTideDimens.TabGlyphSlot),
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.label,
+                                tint = tint,
+                                modifier = Modifier.size(IvoryTideDimens.TabGlyphSlot),
+                            )
+                        }
+                        Spacer(Modifier.size(2.dp))
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tint,
+                        )
+                    }
                 }
             }
         }
