@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -100,11 +100,7 @@ fun Modifier.posySunburst(
     val origin = Offset(size.width * originFractionX, size.height * 1.08f)
     val maxR = size.width * 1.6f + size.height
     val wedge = (2f * PI.toFloat() / rays) * 0.42f // 楔形张角占节距 42%
-    val paint = Paint().apply {
-        this.color = color.copy(alpha = alpha)
-        this.style = androidx.compose.ui.graphics.PaintingStyle.Fill
-        this.isAntiAlias = true
-    }
+    val rayColor = color.copy(alpha = alpha)
     for (i in 0 until rays) {
         val a = (i + 0.5f) * 2f * PI.toFloat() / rays
         val path = Path().apply {
@@ -113,7 +109,7 @@ fun Modifier.posySunburst(
             lineTo(origin.x + maxR * cos(a + wedge), origin.y + maxR * sin(a + wedge))
             close()
         }
-        drawPath(path, paint)
+        drawPath(path, rayColor)
     }
 }
 
@@ -135,15 +131,17 @@ fun Modifier.posyCardShadow(
         is androidx.compose.ui.graphics.Outline.Rounded -> {
             // 圆角形态（本档全部消费面）：原生 BlurMaskFilter 表达 r16
             // 柔影，y6 平移 —— 装饰层合法持有，与玻璃 blur 渲染管线无关。
-            val r = outline.cornerRadius
-            val rect = outline.bounds
+            // Outline.Rounded 唯一属性是 roundRect（RoundRect 携带 bounds +
+            // cornerRadius）。
+            val rr = outline.roundRect
+            val cr = rr.cornerRadius
             drawContext.canvas.nativeCanvas.drawRoundRect(
-                rect.left,
-                rect.top + yOffset,
-                rect.right,
-                rect.bottom + yOffset,
-                r.x,
-                r.y,
+                rr.left,
+                rr.top + yOffset,
+                rr.right,
+                rr.bottom + yOffset,
+                cr.x,
+                cr.y,
                 android.graphics.Paint().apply {
                     color = PosyLaurelColors.ShadowTint.copy(
                         alpha = PosyLaurelDimens.ShadowAlpha,
