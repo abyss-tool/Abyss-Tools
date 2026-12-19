@@ -825,32 +825,43 @@ internal fun NetPolicyPanel(
     }
 
     SectionCard {
-        Text(
-            text = "流量策略（cmd netpolicy）",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            // N-UI-002 FR-003：标题显式取色（onSurface）
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.size(4.dp))
-        Text(
-            text = "数据节省与单应用后台流量管制（adb 官方通道，重启保持）",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.size(4.dp))
-        // 全局开关状态文案（先算再拼 —— when 结果作字符串拼接操作数可读性差）
-        val restrictText = when {
-            !restrictLoaded -> "读取中…"
-            restrictFailed -> "读取失败（见顶部错误条）"
-            restrictBg == true -> "已开启"
-            restrictBg == false -> "已关闭"
-            else -> "未知（输出无法解析）"
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "流量策略（cmd netpolicy）",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "数据节省与单应用后台流量管制（adb 官方通道，重启保持）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            LabeledStatusChip(
+                text = when {
+                    !restrictLoaded -> "读取中"
+                    restrictFailed -> "读取失败"
+                    restrictBg == true -> "已开启"
+                    restrictBg == false -> "已关闭"
+                    else -> "未知"
+                },
+                tone = when {
+                    !restrictLoaded -> ChipTone.NEUTRAL
+                    restrictFailed -> ChipTone.ERROR
+                    restrictBg == true -> ChipTone.OK
+                    restrictBg == false -> ChipTone.NEUTRAL
+                    else -> ChipTone.WARN
+                },
+            )
         }
+        Spacer(Modifier.size(4.dp))
         HudListItem(
             headlineContent = { Text("全局流量节省（限制后台数据）") },
             supportingContent = {
-                Text(text = "当前: $restrictText · 计量网络下全系统限制后台数据")
+                Text(text = "计量网络下全系统限制后台数据")
             },
             trailingContent = {
                 // 读失败 / 未知时只回退关位展示，禁写 —— 不盲发命令
@@ -913,18 +924,31 @@ internal fun NetPolicyPanel(
                     currentPolicy == null -> "未知（输出无法解析）"
                     else -> uidPolicyLabel(currentPolicy)
                 }
-                Text(
-                    text = "UID: ${uid ?: "读取中…"}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    // N-UI-002 FR-003：键值行显式取色（onSurface）
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "当前策略: $policyText",
-                    style = MaterialTheme.typography.bodyMedium,
-                    // N-UI-002 FR-003：键值行显式取色（onSurface）
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                val policyChip = when {
+                    !policyLoaded -> "读取中" to ChipTone.NEUTRAL
+                    policyFailed -> "读取失败" to ChipTone.ERROR
+                    currentPolicy == null -> "未知" to ChipTone.WARN
+                    currentPolicy == 0 -> "默认" to ChipTone.NEUTRAL
+                    currentPolicy == 1 -> "拒绝后台" to ChipTone.WARN
+                    currentPolicy == 4 -> "允许后台" to ChipTone.OK
+                    else -> "未知策略 $currentPolicy" to ChipTone.WARN
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "UID: ${uid ?: "读取中…"}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            // N-UI-002 FR-003：键值行显式取色（onSurface）
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "当前策略: $policyText",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    LabeledStatusChip(text = policyChip.first, tone = policyChip.second)
+                }
                 Spacer(Modifier.size(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // 已知策略的重复方向就地禁用；未知 / 读取失败仍可发（系统如实回应）
