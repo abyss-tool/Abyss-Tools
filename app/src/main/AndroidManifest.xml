@@ -361,5 +361,22 @@
                 <action android:name="com.abyss.tools.plugin.action.LINUX_RUNTIME_BROKER" />
             </intent-filter>
         </service>
+        <!-- N-FPV-010：文件预览分享入口（ACTION_SEND）。分享载荷在 EXTRA_STREAM /
+             ClipData，不在 data Uri —— 只写 scheme 等于永不匹配；DEFAULT 为隐式
+             intent 解析的必要 category。不放 VIEW filter：.MpkgOpenActivity 已持有
+             VIEW + content/file + mimeType="*/*"，重复声明会让「打开方式」出双条目。 -->
+        <activity
+            android:name=".PreviewOpenActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.Abyss">
+            <intent-filter android:label="@string/preview_entry_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
     </application>
 </manifest>
