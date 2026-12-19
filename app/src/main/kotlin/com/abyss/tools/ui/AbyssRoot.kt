@@ -90,6 +90,10 @@ import com.abyss.tools.core.designsystem.theme.hud.HudGlassNavRail
 import com.abyss.tools.core.designsystem.theme.hud.hudRailWidth
 import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
 import com.abyss.tools.core.designsystem.theme.emberribbon.emberTopGlow
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideDimens
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideHue
+import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
+import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryTideCanvas
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccentRandomizer
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
@@ -666,10 +670,13 @@ fun AbyssRoot(
     // ARC-018 D-6：余烬缎带档实底画布同款让位（暖黑画布 + 顶缘辉光优先，
     // 偏好保留）。
     val emberCanvas = settings.emberTheme
+    // ARC-019 D-6：象牙潮汐档实底画布同款让位（暖象牙纸 + 沙潮优先，
+    // 偏好保留，关档即回）。
+    val ivoryCanvas = settings.ivoryTheme
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas || emberCanvas) {
+            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas || emberCanvas || ivoryCanvas) {
                 it.copy(enabled = false)
             } else {
                 it
@@ -679,9 +686,11 @@ fun AbyssRoot(
     // ARC-015 D-6：海报档容器恒实底（translucentBackdropSurfaces 不接管 ——
     // 平涂海报色禁半透，风格卡 §7「Don't use transparency tints」）。
     // ARC-016 D-6：毛线计数档同款裁决（贴纸平涂色禁半透，风格卡 §7）。
+    // ARC-019 D-6：象牙潮汐档同款裁决（纸面平涂禁半透，风格卡 §7「no
+    // cards / no boxes」—— 容器靠发丝线分离，不靠半透）。
     val backdropActive = (
         appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
-        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !emberCanvas && !solidHudCanvas
+        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !emberCanvas && !ivoryCanvas && !solidHudCanvas
     val gyroSource = remember { GyroInteractionSource(appContext) }
     val gyroEnabled = resolvedBackground.active &&
         backgroundSpec.interaction.enabled &&
@@ -899,6 +908,17 @@ fun AbyssRoot(
                         // the top edge」；辉光画在底色之上、内容之下）。
                         m.background(MaterialTheme.colorScheme.background)
                             .emberTopGlow()
+                    } else if (LocalIvoryTideTheme.current) {
+                        // ARC-019 D-6：象牙潮汐档底色位 —— 暖象牙纸 +
+                        // 底部 16% 沙潮（浏览面地平线，风格卡 §1「a warm
+                        // horizon」；潮汐即状态 —— 工具箱恒静息沙金，深档
+                        // 夜纸 + 潮汐 70% 发光）。
+                        m.background(MaterialTheme.colorScheme.background)
+                            .ivoryTideCanvas(
+                                hue = IvoryTideHue.IDLE,
+                                heightFraction = IvoryTideDimens.TideHeightBrowse,
+                                dark = darkTheme,
+                            )
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }

@@ -42,6 +42,8 @@ import com.abyss.tools.core.designsystem.theme.hud.HudTheme
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudBackdrop
 import com.abyss.tools.core.designsystem.theme.emberribbon.emberTopGlow
+import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
+import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryTideCanvas
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
 import com.abyss.tools.core.appearance.AppearanceBackdrop
@@ -238,6 +240,8 @@ class PagingShellController private constructor(
                     posy = ServiceRegistry.settings.posyTheme,
                     // ARC-018 D-5：余烬缎带档同构接线（六档互斥，后开者胜）。
                     ember = ServiceRegistry.settings.emberTheme,
+                    // ARC-019 D-5：象牙潮汐档同构接线（七档互斥，后开者胜）。
+                    ivory = ServiceRegistry.settings.ivoryTheme,
                 ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
@@ -433,10 +437,13 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
     // ARC-018 D-6：余烬缎带档实底画布同款让位（暖黑画布 + 顶缘辉光优先，
     // 偏好保留；旧壳同源镜像）。
     val emberCanvas = settings.emberTheme
+    // ARC-019 D-6：象牙潮汐档实底画布同款让位（暖象牙纸 + 沙潮优先，
+    // 偏好保留；旧壳同源镜像）。
+    val ivoryCanvas = settings.ivoryTheme
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas || emberCanvas) {
+            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas || emberCanvas || ivoryCanvas) {
                 it.copy(enabled = false)
             } else {
                 it
@@ -444,7 +451,7 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
         }
     val backdropActive = (
         appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
-        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !emberCanvas && !solidHudCanvas
+        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !emberCanvas && !ivoryCanvas && !solidHudCanvas
 
     // 发布（D3 单点采样描述）：tab 侧只读 BackdropBridge；动态链激活态另发
     // controller（WallpaperScreen 让位语义消费）—— SideEffect 保证组合成功
@@ -508,6 +515,17 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
                         // top edge」；旧壳同源镜像）。
                         m.background(MaterialTheme.colorScheme.background)
                             .emberTopGlow()
+                    } else if (LocalIvoryTideTheme.current) {
+                        // ARC-019 D-6：象牙潮汐档底色位 —— 暖象牙纸 +
+                        // 底部 16% 沙潮（浏览面地平线，风格卡 §1「a warm
+                        // horizon」；潮汐即状态 —— 工具箱恒静息沙金；
+                        // 旧壳同源镜像）。
+                        m.background(MaterialTheme.colorScheme.background)
+                            .ivoryTideCanvas(
+                                hue = com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideHue.IDLE,
+                                heightFraction = com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideDimens.TideHeightBrowse,
+                                dark = darkTheme,
+                            )
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }
