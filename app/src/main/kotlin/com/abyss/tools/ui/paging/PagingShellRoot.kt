@@ -41,6 +41,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudOverlay
 import com.abyss.tools.core.designsystem.theme.hud.HudTheme
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudBackdrop
+import com.abyss.tools.core.designsystem.theme.emberribbon.emberTopGlow
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
 import com.abyss.tools.core.appearance.AppearanceBackdrop
@@ -235,6 +236,8 @@ class PagingShellController private constructor(
                     tuft = ServiceRegistry.settings.tuftTheme,
                     // ARC-017 D-5：花环月桂档同构接线（五档互斥，后开者胜）。
                     posy = ServiceRegistry.settings.posyTheme,
+                    // ARC-018 D-5：余烬缎带档同构接线（六档互斥，后开者胜）。
+                    ember = ServiceRegistry.settings.emberTheme,
                 ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
@@ -427,10 +430,13 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
     // ARC-017 D-6：花环月桂档实底画布同款让位（米白画布 + 日光放射优先，
     // 偏好保留；旧壳同源镜像）。
     val posyCanvas = settings.posyTheme
+    // ARC-018 D-6：余烬缎带档实底画布同款让位（暖黑画布 + 顶缘辉光优先，
+    // 偏好保留；旧壳同源镜像）。
+    val emberCanvas = settings.emberTheme
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas) {
+            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas || emberCanvas) {
                 it.copy(enabled = false)
             } else {
                 it
@@ -438,7 +444,7 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
         }
     val backdropActive = (
         appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
-        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !solidHudCanvas
+        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !emberCanvas && !solidHudCanvas
 
     // 发布（D3 单点采样描述）：tab 侧只读 BackdropBridge；动态链激活态另发
     // controller（WallpaperScreen 让位语义消费）—— SideEffect 保证组合成功
@@ -496,6 +502,12 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
                         // 锚点 7）—— 壳 / tab / 背景宿主同档，不再退回平铺近黑。
                         // 合并批次后即赛博档（HUD 主线）唯一底色位。
                         m.hudBackdrop()
+                    } else if (com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme.current) {
+                        // ARC-018 D-6：余烬缎带档底色位 —— 暖黑画布 + 顶缘 22%
+                        // 径向辉光（风格卡 §1「one faint radial glow from the
+                        // top edge」；旧壳同源镜像）。
+                        m.background(MaterialTheme.colorScheme.background)
+                            .emberTopGlow()
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }

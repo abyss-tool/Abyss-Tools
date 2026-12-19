@@ -62,6 +62,8 @@ class ComposeTabFragment : Fragment() {
                     tuft = ServiceRegistry.settings.tuftTheme,
                     // ARC-017 D-5：花环月桂档同构接线（五档互斥，后开者胜）。
                     posy = ServiceRegistry.settings.posyTheme,
+                    // ARC-018 D-5：余烬缎带档同构接线（六档互斥，后开者胜）。
+                    ember = ServiceRegistry.settings.emberTheme,
                 ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
