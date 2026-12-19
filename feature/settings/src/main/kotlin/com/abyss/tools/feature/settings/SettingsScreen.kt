@@ -4,7 +4,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.Manifest
 import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
@@ -4792,10 +4794,13 @@ private fun AboutCard(versionName: String, onShowLicense: () -> Unit) {
  *
  *  - 无崩溃：显示「运行稳定」状态徽章；
  *  - 有崩溃：最近一次崩溃摘要（时间 / 版本 / 异常首行）+「查看完整报告」
- *    （AlertDialog 展示全文，可长按选择复制）+「清除全部诊断记录」。
+ *    （AlertDialog 展示全文，可长按选择复制）+「下载报告」（CORE-007
+ *    FR-003：一键导出到系统下载库，附件场景不用手抄堆栈）+「清除全部
+ *    诊断记录」。
  *
- * 纯读文件（files/crash/），不触网、不申请权限 —— 侧载渠道闪退排障的
- * 唯一现场来源。
+ * 纯读文件（files/crash/），不触网 —— 侧载渠道闪退排障的唯一现场来源。
+ * API 26–28 写公共下载目录需 WRITE_EXTERNAL_STORAGE 运行时权限（按需
+ * 申请，拒绝就如实说）；API 29+ MediaStore 免权限。
  */
 @Composable
 private fun DiagnosticsCard() {
@@ -4805,6 +4810,60 @@ private fun DiagnosticsCard() {
     var reportCount by remember { mutableStateOf(CrashGuard.allReports(crashRoot).size) }
     var showFullReport by remember { mutableStateOf(false) }
 
+    // ── CORE-007 FR-003：崩溃报告一键下载（导出结果就地一行人话反馈）──
+    var downloadNote by remember { mutableStateOf<String?>(null) }
+    var downloadNoteError by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    var pendingDownload by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val downloadScope = rememberCoroutineScope()
+
+    // API 26–28 写公共下载目录的运行时权限闸门（QrCraft / MpkgScan 同款：
+    // 授权后接续被拦下的动作，拒绝给人话，不静默降级）。
+    val writePermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val action = pendingDownload
+        pendingDownload = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            downloadNoteError = true
+            // keep-text: 授权引导（低版本写公共下载目录的权限前置说明）
+            downloadNote = "未获存储写入权限 —— Android 9 及以下写入下载库需要它"
+        }
+    }
+
+    fun performDownloadReport() {
+        val report = lastReport ?: return
+        downloading = true
+        downloadScope.launch {
+            withContext(Dispatchers.IO) {
+                CrashReportIo.saveText(context, report)
+            }.onSuccess { name ->
+                downloadNoteError = false
+                downloadNote = "已保存到下载库 Download/$name"
+            }.onFailure { e ->
+                downloadNoteError = true
+                downloadNote = "下载失败：${e.message ?: e.javaClass.simpleName}"
+            }
+            downloading = false
+        }
+    }
+
+    fun downloadReport() {
+        if (downloading) return
+        if (lastReport == null) return
+        // API 29+ 走 MediaStore 免权限；API 26–28 公共目录直写需运行时权限
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingDownload = { performDownloadReport() }
+            writePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else {
+            performDownloadReport()
+        }
+    }
 
     AbyssGlassSurface(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -4871,11 +4930,22 @@ private fun DiagnosticsCard() {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // 主动作行（查看 / 下载）。清除是破坏性操作，单独一行与
+                // 主动作拉开 —— 三键同行在 360dp 级窄屏会溢出。
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     OutlinedButton(onClick = { showFullReport = true }) {
                         Text("查看完整报告")
                     }
+                    OutlinedButton(
+                        enabled = !downloading,
+                        onClick = { downloadReport() },
+                    ) {
+                        Text("下载报告")
+                    }
+                }
+                Row {
+                    if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 同款：清除键单独成行也保右手位
                     TextButton(
                         onClick = {
                             if (CrashGuard.clear(crashRoot)) {
@@ -4886,6 +4956,18 @@ private fun DiagnosticsCard() {
                     ) {
                         Text("清除记录", color = MaterialTheme.colorScheme.error)
                     }
+                }
+                // 导出结果反馈（成功 / 失败各一行人话，失败取 error 色）。
+                if (downloadNote != null) {
+                    Text(
+                        text = downloadNote ?: "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (downloadNoteError) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
                 }
             }
         }
@@ -4903,6 +4985,11 @@ private fun DiagnosticsCard() {
                         .heightIn(max = 400.dp)
                         .verticalScroll(rememberScrollState()),
                 )
+            },
+            // 读全文时随手带走：dismiss 槽放「下载」，弹窗不自动关（导出
+            // 结果反馈在卡片上，用户看完再关）。
+            dismissButton = {
+                TextButton(onClick = { downloadReport() }) { Text("下载") }
             },
             confirmButton = {
                 TextButton(onClick = { showFullReport = false }) { Text("关闭") }
