@@ -63,6 +63,7 @@ include(":core:update")
 include(":core:plugin")
 include(":core:shell")
 include(":core:privilege")
+include(":core:anur")      // FEAT-048：ANUR-1 模块生态内核（纯 JVM + Rhino，app 装配 anurRegistry）
 include(":core:linux-runtime")
 include(":plugin-sdk:plugin-api")
 include(":feature:dashboard")
