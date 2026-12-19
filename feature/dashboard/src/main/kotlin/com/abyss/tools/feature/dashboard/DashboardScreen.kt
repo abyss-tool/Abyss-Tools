@@ -8,6 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,11 +48,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -62,15 +67,19 @@ import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import kotlin.math.roundToInt
 import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.Capability
+import com.abyss.tools.core.common.PrivilegePulseState
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.QuickToolsPrefs
 import com.abyss.tools.core.common.ToolCatalog
+import com.abyss.tools.core.common.pulseState
 import com.abyss.tools.core.update.UpdateCheckResult
 import com.abyss.tools.core.update.UpdateManager
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
+import com.abyss.tools.core.designsystem.component.PrivilegePulseBar
+import com.abyss.tools.core.designsystem.component.PrivilegePulseBarHeight
 import com.abyss.tools.core.designsystem.component.badgeIcon
 import com.abyss.tools.core.designsystem.component.GatedToolCard
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
@@ -86,7 +95,8 @@ import kotlinx.coroutines.launch
 
 /**
  * 仪表盘 —— 主界面第一 tab（N-UI-003 四段式信息架构）：
- * 页面头（仅标题）→ 权限管理 → 版本更新 → 快捷工具（可自定义）。
+ * 星月夜视觉卡（底部权限指示灯条）→ 权限管理 → 版本更新 → 快捷工具（可自定义）。
+ * 页面头标题「深渊工具」已下线，首屏视觉锚点由星月夜图像卡承担。
  *
  * R07：统计卡 / 插件生态入口 / 框架路线图下线（插件入口统一底部「插件」
  * tab；仪表盘不再拉插件索引 —— 省一次首页网络请求）；R10：标题旁版本号
@@ -198,39 +208,41 @@ fun DashboardScreen(
         if (autoCheckUpdates && updateUi is UpdateUi.Idle) checkUpdate()
     }
 
+    // ── N-UI-003 R10：页头标题已下线（「深渊工具」四字移除），首屏由
+    // 星月夜视觉卡承担视觉锚点；底部权限指示灯条随快照四态动态变色。
+    val pulseState = remember(snapshot, shizukuUi, installPermGranted) {
+        snapshot?.pulseState() ?: legacyPulseState(shizukuUi, installPermGranted)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
     ) {
-        // ── 页面头（N-UI-003 R10：仅标题 —— 版本号 chip 与副标题下线，
-        // 版本语义保留在版本更新卡 / 设置页关于区，AppInfo 零改动）。──
-        Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) {
-            Spacer(Modifier.size(10.dp))
-            Text(
-                text = "深渊工具",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                // N-UI-002 FR-003：标题显式取色（onSurface）
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.size(10.dp))
-        }
-
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
+                top = 12.dp,
                 bottom = bottomClearance,
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            // ── 区块零 · 星月夜视觉卡（M3 Large increased 圆角 20dp）──
+            item {
+                Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+                    StarryNightHero(pulseState = pulseState)
+                }
+            }
+
             // ── 区块一 · 权限管理（N-UI-003 R06：原档位头卡 + 权限中心
             // 合并为单卡；档位是能力的派生展示标签，首屏不再呈现档位 /
             // 能力条 / 升级话术 —— 档位模型 D3 裁决全保留）。快照为 null
             // 的旧调用退回 v0.10.1 的两枚圆点（预览 / 旧测试零破坏）。
             item {
-                Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
                     if (snapshot == null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val (shizukuLabel, shizukuTone) = when (shizukuUi) {
@@ -268,7 +280,7 @@ fun DashboardScreen(
 
             // ── 区块二 · 版本更新（原样保留，含渠道文案与检查更新按钮）──
             item {
-                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
                     UpdateCard(
                         backdrop = backdrop,
                         updateUi = updateUi,
@@ -348,7 +360,7 @@ fun DashboardScreen(
                         Box(
                             Modifier
                                 .weight(1f)
-                                .entranceStagger(3 + row * 2 + col),
+                                .entranceStagger(4 + row * 2 + col),
                         ) {
                             // 锁定 / 解锁由同一份快照裁决；点击统一交给
                             // onOpenTool（AbyssRoot 裁决：门禁说明页 / 真实页）
@@ -639,6 +651,78 @@ private fun QuickToolsEditSheet(
                 }
             }
         }
+    }
+}
+
+/**
+ * 仪表盘星月夜视觉卡（M3 Large increased 圆角 20dp）+ 底部权限指示灯条。
+ *
+ * 视觉纪律（与设计稿一致）：
+ *  - 图像填满圆角容器，由父容器 clip 裁切，不另加独立描边；
+ *  - 顶部叠一层极淡的 surface 膜作为液态玻璃高光，不削弱深蓝 / 明黄对比；
+ *  - 指示灯条宽 = 卡片宽度的 34%（30%–40% 区间），与卡片保持 8dp 留白，
+ *    只做颜色 / 呼吸表达，不附带文字与图标。
+ */
+@Composable
+private fun StarryNightHero(
+    pulseState: PrivilegePulseState,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        AbyssGlassSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(3f / 2f),
+            shape = MaterialTheme.shapes.largeIncreased,
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Image(
+                    painter = painterResource(R.drawable.abyss_dashboard_starry_night),
+                    contentDescription = "星月夜",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                // 极淡液态玻璃高光：只压顶部一层低透明度膜，不削弱画面蓝黄对比。
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.10f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
+            }
+        }
+        Spacer(Modifier.size(8.dp))
+        PrivilegePulseBar(
+            state = pulseState,
+            modifier = Modifier
+                .fillMaxWidth(0.34f)
+                .height(PrivilegePulseBarHeight),
+        )
+    }
+}
+
+/**
+ * 旧调用（snapshot == null）的降级口径：按既有两枚状态点推导，
+ * 三态与快照口径同构（全得=绿 / 部分=黄 / 未授权=灰），不臆造未探测能力。
+ */
+private fun legacyPulseState(
+    shizukuUi: ShizukuUi,
+    installPermGranted: Boolean,
+): PrivilegePulseState {
+    val shizukuAuthorized = shizukuUi == ShizukuUi.Authorized
+    return when {
+        shizukuAuthorized && installPermGranted -> PrivilegePulseState.GRANTED
+        shizukuAuthorized || installPermGranted -> PrivilegePulseState.LIMITED
+        else -> PrivilegePulseState.INACTIVE
     }
 }
 

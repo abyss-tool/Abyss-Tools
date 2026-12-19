@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
+import com.abyss.tools.core.common.SYSTEM_GRANT_CAPABILITIES
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.HudTokens
@@ -216,14 +217,8 @@ fun MonoCapabilityProgress(
 //（ARC-011 单一事实源不变）；MonoCapabilityProgress 组件保留
 //（公开件，非首屏消费）。──
 
-/** 权限中心列的是「用户要去系统里点的」五项，顺序 = 授权频率从高到低。 */
-private val CENTER_CAPABILITIES = listOf(
-    Capability.SHIZUKU_SHELL,
-    Capability.ACCESSIBILITY,
-    Capability.DEVICE_ADMIN_ACTIVE,
-    Capability.INSTALL_UNKNOWN,
-    Capability.OVERLAY,
-)
+/** 权限中心列的是「用户要去系统里点的」五项，顺序 = 授权频率从高到低；清单单一事实源在 core:common。 */
+private val CENTER_CAPABILITIES = SYSTEM_GRANT_CAPABILITIES
 
 /**
  * 其余三项能力为系统事实或交叉验证项（ARC-011），收入「系统信息」折叠区，
