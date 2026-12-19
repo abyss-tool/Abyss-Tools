@@ -56,6 +56,10 @@ import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxNightColors
 import com.abyss.tools.core.designsystem.theme.stompbox.stompboxHardShadow
+import com.abyss.tools.core.designsystem.theme.posylaurel.LocalPosyLaurelTheme
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelColors
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelNightColors
+import com.abyss.tools.core.designsystem.theme.posylaurel.posyCardShadow
 import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDimens
@@ -294,11 +298,15 @@ fun AbyssGlassSurface(
     // 传入活源 backdrop 也在此归口层被拦下）：实底贴纸卡 + 1.5dp 深红描边 +
     // 4dp 实心投影边，绝不出现「档内残留玻璃」（风格卡 §7 禁玻璃语汇）。
     val tuft = LocalTuftTallyTheme.current
+    // ARC-017 §4.1：花环月桂档 —— 同构结构性关闭真实采样（即便未来调用方
+    // 传入活源 backdrop 也在此归口层被拦下）：实底白卡 + 淡紫柔影，零描边
+    //（风格卡 §4/§7 —— 表面靠填充分离，无玻璃语汇）。
+    val posy = LocalPosyLaurelTheme.current
     // N-BG-002 §3.4：背景自适应乘性系数（仅缩放 tint alpha，用户 FEAT-042
     // 精调值 tintOpacity 仍优先生效 —— 二者相乘，自适应只 0.6–1.2 内微调）。
     val bgAdjust = LocalBackgroundGlassAdjustment.current
     val canRender = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !stompbox && !tuft
+    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !stompbox && !tuft && !posy
     val hasLiveSource = backdrop != null && canSampleLive
 
     // ── ARC-015 §4.1 海报面板档：白实底 + 3dp 墨描边 + 5dp 硬投影
@@ -341,6 +349,26 @@ fun AbyssGlassSurface(
             shape = shape,
             color = tuftFill,
             border = BorderStroke(TuftTallyDimens.Outline, tuftEdge),
+        ) {
+            CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
+                content()
+            }
+        }
+        return
+    }
+
+    // ── ARC-017 §4.1 花环月桂档：无描边白卡实底 + plum 5% / r16 / y6
+    // 淡紫柔影（深色档卡面随画布走深档 Surface —— 风格卡 dark.surface
+    // 原生给定；零描边零边框，风格卡 §7「surfaces separate by fill
+    // alone」）。
+    if (posy) {
+        val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val posyFill = m3Container
+            ?: if (darkCanvas) PosyLaurelNightColors.Surface else PosyLaurelColors.Surface
+        Surface(
+            modifier = modifier.posyCardShadow(shape = shape),
+            shape = shape,
+            color = posyFill,
         ) {
             CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
                 content()

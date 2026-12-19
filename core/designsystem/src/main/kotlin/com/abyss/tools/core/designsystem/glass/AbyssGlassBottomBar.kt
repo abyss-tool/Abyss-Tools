@@ -65,6 +65,11 @@ import com.abyss.tools.core.designsystem.theme.stompbox.StompboxNightColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxPreviewConsts
 import com.abyss.tools.core.designsystem.theme.stompbox.stompboxHardShadow
 import com.abyss.tools.core.designsystem.theme.stompbox.stompboxPressIntoShadow
+import com.abyss.tools.core.designsystem.theme.posylaurel.LocalPosyLaurelTheme
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelColors
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelDimens
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelNightColors
+import com.abyss.tools.core.designsystem.theme.posylaurel.posyPressIntoShadow
 import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDimens
@@ -266,6 +271,18 @@ fun AbyssGlassBottomBar(
     //（风格卡 §4「floating outlined tab bar」）；四 tab 结构与路由不变。
     if (LocalTuftTallyTheme.current) {
         TuftTallyBottomBar(
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            modifier = modifier,
+        )
+        return
+    }
+    // ARC-017 §4.4：花环月桂档底栏早退 —— 同构委托（组件签名与注入通道
+    // 零改动）；玻璃胶囊 / 液滴让位，贴底白色顶圆角条接管（风格卡 §4
+    //「Tab bar: white, 30pt top corners」）；四 tab 结构与路由不变。
+    if (LocalPosyLaurelTheme.current) {
+        PosyLaurelBottomBar(
             items = items,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
@@ -1117,4 +1134,93 @@ private fun TuftBarGlyph(item: AbyssNavItem, tint: Color) {
         tint = tint,
         modifier = Modifier.size(TuftTallyDimens.BarGlyphSize),
     )
+}
+
+/**
+ * ARC-017 §4.4 · 花环月桂档底栏：贴底白色顶圆角条（30pt top corners）。
+ *
+ * 风格卡 §4 Tab bar：「white, 30pt top corners, four items; selected
+ * is coral-deep, others tertiary. Icons sit in a fixed 24pt-high slot so
+ * all four labels share one baseline.」角标收敛为 ribbon 红 11pt 通知点
+ *（§2「the 11pt notification dot」—— 唯一饱和红的第二用途）；字阶走
+ * labelSmall（tab 11/600 的字重位）。深色档：卡面 / 文字色随 NightColors。
+ */
+@Composable
+private fun PosyLaurelBottomBar(
+    items: List<AbyssNavItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val barFill = if (darkCanvas) PosyLaurelNightColors.Surface else PosyLaurelColors.Surface
+    val selectedTint = if (darkCanvas) PosyLaurelNightColors.CoralDeep else PosyLaurelColors.CoralDeep
+    val unselectedTint = if (darkCanvas) PosyLaurelNightColors.Tertiary else PosyLaurelColors.Tertiary
+    val barShape = RoundedCornerShape(
+        topStart = PosyLaurelDimens.TabBarRadius,
+        topEnd = PosyLaurelDimens.TabBarRadius,
+    )
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(PosyLaurelDimens.TabBarContentHeight)
+            .clip(barShape)
+            .background(barFill),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        items.forEachIndexed { index, item ->
+            val selected = index == selectedIndex
+            val interaction = remember { MutableInteractionSource() }
+            val tint = if (selected) selectedTint else unselectedTint
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .posyPressIntoShadow(interaction)
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClickLabel = "切换到${item.label}",
+                        role = Role.Button,
+                    ) { onSelect(index) },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                // 图标固定 24pt 槽（四 tab 标签共享同一基线，§4）+ ribbon
+                // 11pt 通知点（唯一饱和红的第二用途）。
+                if (item.badge != null) {
+                    BadgedBox(
+                        badge = {
+                            Box(
+                                Modifier
+                                    .size(PosyLaurelDimens.Dot)
+                                    .clip(CircleShape)
+                                    .background(PosyLaurelColors.Ribbon),
+                            )
+                        },
+                    ) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = tint,
+                            modifier = Modifier.size(PosyLaurelDimens.TabGlyphSlot),
+                        )
+                    }
+                } else {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = item.label,
+                        tint = tint,
+                        modifier = Modifier.size(PosyLaurelDimens.TabGlyphSlot),
+                    )
+                }
+                Spacer(Modifier.size(2.dp))
+                Text(
+                    text = item.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tint,
+                )
+            }
+        }
+    }
 }

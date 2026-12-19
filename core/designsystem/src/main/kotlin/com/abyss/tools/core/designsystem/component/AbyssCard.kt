@@ -20,6 +20,10 @@ import com.abyss.tools.core.designsystem.theme.hud.HudTokens
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
 import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
+import com.abyss.tools.core.designsystem.theme.posylaurel.LocalPosyLaurelTheme
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelColors
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelNightColors
+import com.abyss.tools.core.designsystem.theme.posylaurel.posyCardShadow
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
@@ -105,6 +109,12 @@ fun AbyssCard(
         Color.Transparent
     }
     val tuftFill = if (tuftDarkCanvas) TuftTallyNightColors.Surface else TuftTallyColors.Surface
+    // ARC-017 §4.3：花环月桂档卡面 —— 无描边白卡实底 + plum 5% / r16 / y6
+    // 淡紫柔影（深色档卡面随画布走深档 Surface；零描边零边框，风格卡 §7
+    //「surfaces separate by fill alone」）。
+    val posy = LocalPosyLaurelTheme.current
+    val posyDarkCanvas = posy && MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val posyFill = if (posyDarkCanvas) PosyLaurelNightColors.Surface else PosyLaurelColors.Surface
     Surface(
         modifier = when {
             stompbox -> modifier.stompboxHardShadow(
@@ -117,6 +127,7 @@ fun AbyssCard(
                 offset = TuftTallyDimens.DropEdge,
                 color = tuftShadow,
             )
+            posy -> modifier.posyCardShadow(shape = shape)
             hudActive -> modifier.hudPanelChrome(
                 shape = hudShape,
                 thick = hudThick,
@@ -129,6 +140,7 @@ fun AbyssCard(
             mono -> MonoColors.Surface
             stompbox -> StompboxColors.Surface
             tuft -> tuftFill
+            posy -> posyFill
             hudActive -> HudTokens.Surface
             else -> containerRole
         },

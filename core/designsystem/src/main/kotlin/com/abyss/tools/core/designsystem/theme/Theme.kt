@@ -26,6 +26,12 @@ import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.LocalAbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.derivedGlassPalette
+import com.abyss.tools.core.designsystem.theme.posylaurel.LocalPosyLaurelTheme
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelDarkColors
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelGlassPalette
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelLightColors
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelShapes
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelTypography
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDarkColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxGlassPalette
@@ -288,6 +294,17 @@ val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
  *   组件层（玻璃面 / 底栏 / 卡 / 章节头 / 行卡）经 [LocalTuftTallyTheme]
  *   换贴纸观感。关闭即回到现有主题 —— 回滚路径即开关本身（档位零
  *   改动，关闭态零漂移）。
+ * @param posy ARC-017 D-4：花环月桂（Posy Laurel）主题档 —— 与 mono /
+ *   cyberpunk / stompbox / tuft 经 [com.abyss.tools.core.common.ThemeFlags]
+ *   写入侧互斥（后开者胜）。开启时：动态取色短路（贺卡色优先于壁纸
+ *   种子色）、色板整档换 [PosyLaurelLightColors]/[PosyLaurelDarkColors]
+ *  （冷调米白画布 / 无描边白卡 / 珊瑚唯一主操作 / 丁香坐垫）、排版换
+ *   [PosyLaurelTypography]（Baloo 2 重圆字阶）、形状换 [PosyLaurelShapes]
+ *   （贺卡圆角阶梯）、玻璃注入 Posy Laurel 平涂色板（零 blur / 零
+ *   lens，§4.1 结构性失效 —— 白卡靠淡紫柔影分离，风格卡禁描边）；
+ *   组件层（玻璃面 / 底栏 / 卡 / 章节头 / 行卡）经 [LocalPosyLaurelTheme]
+ *   换贺卡观感。关闭即回到现有主题 —— 回滚路径即开关本身（档位零
+ *   改动，关闭态零漂移）。
  *
  * 合并批次：「赛博朋克2077」与「深渊 HUD」两主题卡合并为
  *   唯一「赛博朋克2077」卡（深渊 HUD 渲染主线）—— 存量
@@ -310,6 +327,7 @@ fun AbyssTheme(
     cyberpunkAccent: CyberpunkAccent = CyberpunkAccent.EYE_RED,
     stompbox: Boolean = false,
     tuft: Boolean = false,
+    posy: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val isDark = darkTheme ?: isSystemInDarkTheme()
@@ -325,6 +343,9 @@ fun AbyssTheme(
     // ARC-016 D-2：tuft 档同口径短路动态取色 —— 派生 val 二级接力
     //（裁决语义不变仅加档，四个主题档全部优先于壁纸种子色）。
     val effectiveDynamicTuft = effectiveDynamicResolved && !tuft
+    // ARC-017 D-2：posy 档同口径短路动态取色 —— 派生 val 三级接力
+    //（裁决语义不变仅加档，五个主题档全部优先于壁纸种子色）。
+    val effectiveDynamicPosy = effectiveDynamicTuft && !posy
     // 合并批次：cyberpunk 档不再在本层换色板 —— 渲染主线在装配点内侧的
     // HudTheme wrapper（HUD 作用域内派生 hudColorScheme(accent) 线族色板，
     // 详见 hud/HudTheme.kt）；本层仅保留「主题语义优先于壁纸种子色」的
@@ -337,7 +358,10 @@ fun AbyssTheme(
         // ARC-016 D-3：tuft 整档替换色板（Mono / stompbox 同构路径；分支
         // 顺序 mono → stompbox → tuft → dynamic → 默认，坏值兑底确定性）。
         tuft -> if (isDark) TuftTallyDarkColors else TuftTallyLightColors
-        effectiveDynamicTuft && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        // ARC-017 D-3：posy 整档替换色板（五档同构路径；分支顺序
+        // mono → stompbox → tuft → posy → dynamic → 默认，坏值兑底确定性）。
+        posy -> if (isDark) PosyLaurelDarkColors else PosyLaurelLightColors
+        effectiveDynamicPosy && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -357,7 +381,10 @@ fun AbyssTheme(
         // ARC-016：毛线计数档平涂色板（同构保底注入；风格卡 §7 禁模糊 /
         // 禁透明 —— 贴纸档无玻璃语汇；精修批次迁入 TuftTallyGlassPalette）。
         tuft -> TuftTallyGlassPalette
-        effectiveDynamicTuft && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
+        // ARC-017：花环月桂档平涂色板（同构保底注入；白卡靠淡紫柔影分离，
+        // 风格卡 §4/§7 无玻璃语汇 —— blur / 折射 / 液滴全部让位）。
+        posy -> PosyLaurelGlassPalette
+        effectiveDynamicPosy && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
         else -> if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
     }
     // 动效方案（U1）：物理弹簧体系取代 duration/easing；reduced motion 总闸
@@ -374,6 +401,9 @@ fun AbyssTheme(
         // ARC-016 D-4：毛线计数档注入通道（四档同构 —— 组件层据此换
         // 贴纸观感，业务页零感知；动态 compositionOf 即时重组）。
         LocalTuftTallyTheme provides tuft,
+        // ARC-017 D-4：花环月桂档注入通道（五档同构 —— 组件层据此换
+        // 贺卡观感，业务页零感知；动态 compositionOf 即时重组）。
+        LocalPosyLaurelTheme provides posy,
         // 合并批次：强调色总线（随机翻转 / 展示态更新经同一 Local 下发，
         // HudTheme wrapper 消费线族分发；档外恒 EYE_RED 缺省）。
         LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
@@ -401,12 +431,17 @@ fun AbyssTheme(
             // §3「width does the hierarchy」），不换字即不换档。
             // ARC-016 D-3 同构例外：tuft 档整档换贴纸字阶（Expanded 黑重
             // + tnum）与贴纸圆角阶梯（风格卡 §3 同源裁决）。
+            // ARC-017 D-3 同构例外：posy 档整档换贺卡字阶（Baloo 2 重圆）
+            // 与贺卡圆角阶梯（风格卡 §3 同源裁决 —— 「heavy rounded type」
+            // 不换字即不换档）。
             typography = when {
+                posy -> PosyLaurelTypography
                 tuft -> TuftTallyTypography
                 stompbox -> StompboxTypography
                 else -> AbyssTypography
             },
             shapes = when {
+                posy -> PosyLaurelShapes
                 tuft -> TuftTallyShapes
                 stompbox -> StompboxShapes
                 else -> AbyssShapes
