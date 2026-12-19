@@ -100,11 +100,23 @@ class DisguiseBootReceiver : BroadcastReceiver() {
                 scheduleAttempt(context, attempt + 1)
             }
 
+            decision.actions.isEmpty() && !decision.hasPending -> {
+                // 没有待恢复项（未开启开机恢复 / 停机前未在运行）：正常跳过。
+                // 旧文案把「无待恢复项」与「重试耗尽」用「或」合并并标 WARN，
+                // 等于每次开机都刷一条假警报；两种相反结论必须分开记录。
+                DiagnosticsLog.info(
+                    DiagnosticsLog.Kind.SHIZUKU,
+                    "boot-restore",
+                    "开机恢复跳过：没有待恢复项（未开启开机恢复，或停机前未在运行）",
+                )
+            }
+
             decision.actions.isEmpty() -> {
                 DiagnosticsLog.warn(
                     DiagnosticsLog.Kind.SHIZUKU,
                     "boot-restore",
-                    "开机恢复放弃（Shizuku 连续 $attempt 次未就绪，或无待恢复项）",
+                    "开机恢复放弃：有待恢复项但 Shizuku 连续 $attempt 次未就绪" +
+                        "（已达 ${DisguiseBootPolicy.MAX_ATTEMPTS} 次上限）",
                 )
             }
 

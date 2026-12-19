@@ -70,3 +70,4 @@
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-12-05 | 创建（v0.11.14）：`ProviderProbeScreen`（只读诊断工具页）+ `ThresholdReplayPolicy` / `ThresholdReplayCoordinator` + `DisguiseBootPolicy` 增 `REAPPLY_THRESHOLD` + `ThresholdBoostCard` 增重放 opt-in 与 Stellar 挂点提示 + 信号伪装页显示层策略三段（L0 默认 / L1 高级实验 / L2 不可用说明）；单测 7 例 + 既有 3 例扩展。 |
+| 0.2 | 2026-12-19 | 开机恢复日志去假警报：`BootRestoreDecision` 新增 `hasPending`，区分「没有待恢复项（正常跳过，INFO）」与「有待恢复项但 Shizuku 连续未就绪达上限（真正放弃，WARN）」。此前两种相反结论合并为一条 WARN「Shizuku 连续 N 次未就绪，或无待恢复项」，每次正常开机都刷一条假警报。 |

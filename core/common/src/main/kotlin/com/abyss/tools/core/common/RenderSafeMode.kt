@@ -102,6 +102,8 @@ object RenderSafeMode {
         val engage: Boolean,
         val rapidRestarts: Int,
         val glassMode: GlassMode = if (engage) GlassMode.FROSTED else GlassMode.FULL,
+        /** 落盘连崩计数（诊断日志 / 诊断页如实展示；与档位派生解耦）。 */
+        val crashStreak: Int = 0,
     )
 
     /** 档位推导（纯函数，单测锚点）：engage 压倒一切，1~2 连崩落中间档。 */
@@ -160,6 +162,7 @@ object RenderSafeMode {
             engage = engage,
             rapidRestarts = rapid,
             glassMode = deriveGlassMode(engage, streak),
+            crashStreak = streak,
         )
     }
 
@@ -176,6 +179,7 @@ object RenderSafeMode {
             engage = s.engaged,
             rapidRestarts = s.rapidRestarts,
             glassMode = deriveGlassMode(s.engaged, effectiveStreak),
+            crashStreak = s.crashStreak,
         )
     }
 

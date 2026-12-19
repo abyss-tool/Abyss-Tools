@@ -15,6 +15,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,12 +25,14 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import com.abyss.tools.core.common.Capability
+import com.abyss.tools.core.common.GlassProbe
 import com.abyss.tools.core.common.PagingShellMode
 import com.abyss.tools.core.common.RenderSafeMode
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
@@ -99,6 +102,11 @@ class MainActivity : FragmentActivity() {
         // OOM / AGSL）时用户将陷入无限闪退、连诊断页都进不去。
         if (!coldStartHandled) {
             coldStartHandled = true
+            // N-UI-005 取证：玻璃管线探针挂载（早于任何玻璃组合）。崩溃后
+            // 下一会话据此读「上一会话最后到达的阶段」—— 停止在
+            // blur-applied 还是 lens-applied 决定 NO_LENS 中间档该砍哪层。
+            GlassProbe.install(File(filesDir, GlassProbe.FILE_NAME))
+            GlassProbe.mark(GlassProbe.STAGE_SESSION_START)
             val stateFile = File(filesDir, RenderSafeMode.FILE_NAME)
             // v3（N-UI-005）：exit-info 感知 —— API 30+ 查询上一进程真实
             // 死因，崩溃类才计数；滑卡 / LRU 回收 / 系统杀不再误触 FROSTED
@@ -115,6 +123,15 @@ class MainActivity : FragmentActivity() {
             )
             // FR-003：进入安全模式必须给人话提示（降级可见、可自愈、可解除）。
             if (safemodeDecision.engage) {
+                // 最严重的降级档必须留痕（此前只弹 Toast 不写诊断日志 ——
+                // 用户导出日志时 FROSTED 降级无任何记录）。
+                DiagnosticsLog.error(
+                    DiagnosticsLog.Kind.CRASH,
+                    "render-safemode",
+                    "检测到连续异常退出，本会话进入 FROSTED 全降级" +
+                        "（连崩 ${safemodeDecision.crashStreak}/${RenderSafeMode.TRIGGER_CRASH_STREAK}，" +
+                        "阈值见 CORE-006 v3 exit-info 感知计数；设置 → 诊断可重置）",
+                )
                 Toast.makeText(
                     this@MainActivity,
                     "检测到连续异常退出，已临时降级渲染效果保主壳可用；" +
@@ -127,7 +144,8 @@ class MainActivity : FragmentActivity() {
                     DiagnosticsLog.Kind.CRASH,
                     "render-safemode",
                     "检测到近期异常终止，本会话已停 AGSL lens 档（NO_LENS 中间档止血；" +
-                        "一次干净退出自愈，阈值 ${RenderSafeMode.TRIGGER_CRASH_STREAK} 见 CORE-006 v2）",
+                        "连崩 ${safemodeDecision.crashStreak}/${RenderSafeMode.TRIGGER_CRASH_STREAK}，" +
+                        "一次干净退出自愈，阈值见 CORE-006 v3 exit-info 感知计数）",
                 )
             }
         } else {
@@ -162,6 +180,13 @@ class MainActivity : FragmentActivity() {
         }
 
         setContent {
+            // N-UI-005 取证：首帧已绘制里程碑（仅进程内首次）—— 与
+            // lens-applied / blur-applied 配合区分「效果链挂载期死」与
+            // 「会话中期崩溃」。
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                GlassProbe.markOnce(GlassProbe.STAGE_FIRST_FRAME)
+            }
             // v0.8.0：动态取色（Material You）—— 读取设置仓储的 Compose 状态，
             // 开关切换即时重换整套色板；老系统 / 关闭档回落深渊默认色板。
             val registry = ServiceRegistry

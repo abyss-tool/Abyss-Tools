@@ -203,6 +203,53 @@ class UpdateModeResolverTest {
         assertEquals(12345678L, fullPlan.sizeBytes)
     }
 
+    // ── 链四判据归因（N-UPD-005 诊断）──────────────────────────────
+
+    @Test
+    fun `chainVerdict —— 四判据按优先级归因`() {
+        val ok = available(listOf(goodHop))
+        assertEquals(ChainVerdict.USABLE, UpdateModeResolver.evaluateChain(ok))
+        assertEquals(
+            ChainVerdict.EMPTY,
+            UpdateModeResolver.evaluateChain(available(emptyList())),
+        )
+        assertEquals(
+            ChainVerdict.MISSING_DIGEST,
+            UpdateModeResolver.evaluateChain(available(listOf(goodHop.copy(baseSha256 = null)))),
+        )
+        assertEquals(
+            ChainVerdict.TAIL_DRIFT,
+            UpdateModeResolver.evaluateChain(available(listOf(goodHop.copy(toTag = "v0.11.99")))),
+        )
+        assertEquals(
+            ChainVerdict.BASE_UNAVAILABLE,
+            UpdateModeResolver.evaluateChain(ok, baseApkAvailable = false),
+        )
+    }
+
+    @Test
+    fun `plan 携带 chainVerdict 与 chainHops —— AUTO 缺摘要仍归因`() {
+        val hop = goodHop.copy(targetSha256 = null)
+        val plan = UpdateModeResolver.resolve(UpdateMode.AUTO, available(listOf(hop)))
+        assertEquals(UpdatePlanKind.FULL_APK, plan.kind)
+        assertEquals(ChainVerdict.MISSING_DIGEST, plan.chainVerdict)
+        assertEquals(1, plan.chainHops)
+    }
+
+    @Test
+    fun `FULL 档也计算 chainVerdict —— 解释 deliveryPatch=true 却走整包`() {
+        val usable = UpdateModeResolver.resolve(UpdateMode.FULL, available(listOf(goodHop)))
+        assertEquals(ChainVerdict.USABLE, usable.chainVerdict)
+        assertEquals(1, usable.chainHops)
+
+        val drifted = UpdateModeResolver.resolve(
+            UpdateMode.FULL,
+            available(listOf(goodHop.copy(toTag = "v0.11.99"))),
+        )
+        assertEquals(ChainVerdict.TAIL_DRIFT, drifted.chainVerdict)
+        assertEquals(1, drifted.chainHops)
+    }
+
     @Test
     fun `UpdateManager plan 组合检查与裁决（fixture 通道）`() = runTest {
         val raw = javaClass.classLoader!!.getResourceAsStream("channel/version-available-patch.json")!!

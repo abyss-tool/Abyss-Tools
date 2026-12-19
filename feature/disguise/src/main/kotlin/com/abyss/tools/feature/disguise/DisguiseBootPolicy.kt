@@ -27,6 +27,13 @@ data class BootRestoreDecision(
     val actions: List<BootRestoreAction>,
     /** true = 有待恢复项但 Shizuku 未就绪且重试额度未耗尽，调度下一次尝试。 */
     val retry: Boolean,
+    /**
+     * 是否存在待恢复项（与 Shizuku 是否就绪无关）。
+     * actions 为空且 retry=false 时，用它区分两种相反结论：
+     * false = 本来就没有要恢复的东西（正常跳过，不应告警）；
+     * true = 有任务但重试额度已耗尽（真正的放弃，应告警）。
+     */
+    val hasPending: Boolean = actions.isNotEmpty(),
 )
 
 object DisguiseBootPolicy {
@@ -68,9 +75,13 @@ object DisguiseBootPolicy {
             // 决策内核对编排层的新依赖）。
             if (thresholdOptIn && thresholdApplied) add(BootRestoreAction.REAPPLY_THRESHOLD)
         }
-        if (actions.isEmpty()) return BootRestoreDecision(emptyList(), retry = false)
-        if (shizukuAuthorized) return BootRestoreDecision(actions, retry = false)
-        return BootRestoreDecision(emptyList(), retry = attempt < MAX_ATTEMPTS)
+        if (actions.isEmpty()) {
+            return BootRestoreDecision(emptyList(), retry = false, hasPending = false)
+        }
+        if (shizukuAuthorized) {
+            return BootRestoreDecision(actions, retry = false, hasPending = true)
+        }
+        return BootRestoreDecision(emptyList(), retry = attempt < MAX_ATTEMPTS, hasPending = true)
     }
 
     /** 第 [attempt] 次尝试未就绪后的下一次重试延迟（毫秒，递增）。 */
