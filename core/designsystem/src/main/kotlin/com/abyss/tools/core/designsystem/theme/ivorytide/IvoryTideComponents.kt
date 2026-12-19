@@ -362,9 +362,9 @@ fun IvoryTideHeroPreview(modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(400.dp)
+                .height(340.dp)
                 .background(IvoryTideColors.Paper)
-                .ivoryTide(hue = IvoryTideHue.IDLE, heightFraction = 0.52f),
+                .ivoryTide(hue = IvoryTideHue.IDLE, heightFraction = 0.56f),
         ) {
             Column(
                 modifier = Modifier
@@ -436,19 +436,6 @@ fun IvoryTideHeroPreview(modifier: Modifier = Modifier) {
             IvoryTideBarsSample()
             Spacer(Modifier.height(6.dp))
             IvoryThreadRowSample(title = "要不要接里斯本那个机会", count = "7×")
-            // 低沙潮 + 紧凑药丸（浏览面收尾）
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(96.dp)
-                    .ivoryTide(hue = IvoryTideHue.IDLE, heightFraction = 0.8f),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                IvoryTideCompactPillVisual(
-                    label = "New conversation",
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
-            }
         }
     }
 }
