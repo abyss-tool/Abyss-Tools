@@ -81,6 +81,7 @@ import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.common.ThemeFlags
 import com.abyss.tools.core.common.withCyberpunk
+import com.abyss.tools.core.common.withEmber
 import com.abyss.tools.core.common.withMono
 import com.abyss.tools.core.common.withPosy
 import com.abyss.tools.core.common.withStompbox
