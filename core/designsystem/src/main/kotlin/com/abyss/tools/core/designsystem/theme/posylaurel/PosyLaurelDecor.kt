@@ -134,7 +134,9 @@ fun Modifier.posyCardShadow(
             // Outline.Rounded 唯一属性是 roundRect（RoundRect 携带 bounds +
             // cornerRadius）。
             val rr = outline.roundRect
-            val cr = rr.cornerRadius
+            // RoundRect 圆角为四角分立属性；统一圆角形态下四角同值，
+            // 取左上角即整卡圆角。
+            val cr = rr.topLeftCornerRadius
             drawContext.canvas.nativeCanvas.drawRoundRect(
                 rr.left,
                 rr.top + yOffset,
