@@ -82,6 +82,7 @@ import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.common.ThemeFlags
 import com.abyss.tools.core.common.withCyberpunk
 import com.abyss.tools.core.common.withMono
+import com.abyss.tools.core.common.withPosy
 import com.abyss.tools.core.common.withStompbox
 import com.abyss.tools.core.common.withTuft
 import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
