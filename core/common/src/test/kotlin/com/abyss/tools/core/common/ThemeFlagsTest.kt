@@ -288,4 +288,84 @@ class ThemeFlagsTest {
         assertEquals(posyOn, posyOn.withPosy(true))
         assertEquals(posyOn, posyOn.withMono(false))
     }
+
+    @Test // ARC-018 D-1：余烬缎带档互斥矩阵（后开者胜 + 关闭不连带）
+    fun `余烬缎带档互斥矩阵`() {
+        // 第七合法态：余烬缎带档
+        assertTrue(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true).isLegal)
+        // 任意两档同开非法（余烬缎带参与的五种两档组合）
+        assertFalse(ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = true, stompbox = false, tuft = false, posy = false, ember = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = true, tuft = false, posy = false, ember = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true, posy = false, ember = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true, ember = true).isLegal)
+        // 开余烬缎带 → 其余五档强制关闭（即便此前开着）
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true),
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false).withEmber(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true),
+            ThemeFlags(mono = false, cyberpunk = true, stompbox = false, tuft = false, posy = false).withEmber(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true, tuft = false, posy = false).withEmber(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true, posy = false).withEmber(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true).withEmber(true),
+        )
+        // 开其余五档 → 余烬缎带强制关闭
+        assertEquals(
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true).withMono(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = true, stompbox = false, tuft = false, posy = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true).withCyberpunk(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true, tuft = false, posy = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true).withStompbox(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true, posy = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true).withTuft(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true).withPosy(true),
+        )
+        // 关余烬缎带不连带：其余档态保持（回滚路径）
+        assertEquals(
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false),
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false).withEmber(false),
+        )
+    }
+
+    @Test // ARC-018 D-1：六档坏值经一次写入收敛到合法态
+    fun `六档坏值经一次写入收敛`() {
+        val corrupted = ThemeFlags(mono = true, cyberpunk = true, stompbox = true, tuft = true, posy = true, ember = true)
+        assertFalse(corrupted.isLegal)
+        // 后开者胜：ember 后开 → 余烬缎带生效
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true),
+            corrupted.withEmber(true),
+        )
+        assertTrue(corrupted.withEmber(true).isLegal)
+        assertTrue(corrupted.withPosy(true).isLegal)
+        assertTrue(corrupted.withTuft(true).isLegal)
+        assertTrue(corrupted.withStompbox(true).isLegal)
+        assertTrue(corrupted.withMono(true).isLegal)
+        assertTrue(corrupted.withCyberpunk(true).isLegal)
+        // 幂等：重复开 / 关结论不变
+        val emberOn = ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true)
+        assertEquals(emberOn, emberOn.withEmber(true))
+        assertEquals(emberOn, emberOn.withMono(false))
+    }
 }
