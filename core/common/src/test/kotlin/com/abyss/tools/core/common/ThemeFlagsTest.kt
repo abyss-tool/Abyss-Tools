@@ -563,31 +563,31 @@ class ThemeFlagsTest {
     fun `糖果转盘档互斥矩阵`() {
         // 第十合法态：糖果转盘档
         assertTrue(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = false, candyWheel = true).isLegal)
-        // 任意两档同开非法（糖果转盘参与的八种两档组合抽样：首尾 + 中间）
-        assertFalse(ThemeFlags(mono = true, candyWheel = true).isLegal)
-        assertFalse(ThemeFlags(cyberpunk = true, candyWheel = true).isLegal)
-        assertFalse(ThemeFlags(stompbox = true, candyWheel = true).isLegal)
-        assertFalse(ThemeFlags(tuft = true, candyWheel = true).isLegal)
-        assertFalse(ThemeFlags(posy = true, candyWheel = true).isLegal)
-        assertFalse(ThemeFlags(ember = true, candyWheel = true).isLegal)
-        assertFalse(ThemeFlags(ivory = true, candyWheel = true).isLegal)
-        assertFalse(ThemeFlags(tideLamp = true, candyWheel = true).isLegal)
+        // 任意两档同开非法（糖果转盘参与的八种两档组合：首尾 + 中间）
+        assertFalse(ThemeFlags(mono = true, cyberpunk = false, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = true, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = true, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, tuft = true, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, posy = true, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, ember = true, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, ivory = true, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, tideLamp = true, candyWheel = true).isLegal)
         // 开糖果转盘 → 其余八档强制关闭（即便此前开着）
         val candyOn = ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = false, candyWheel = true)
-        assertEquals(candyOn, ThemeFlags(mono = true).withCandyWheel(true))
-        assertEquals(candyOn, ThemeFlags(cyberpunk = true).withCandyWheel(true))
-        assertEquals(candyOn, ThemeFlags(stompbox = true).withCandyWheel(true))
-        assertEquals(candyOn, ThemeFlags(tuft = true).withCandyWheel(true))
-        assertEquals(candyOn, ThemeFlags(posy = true).withCandyWheel(true))
-        assertEquals(candyOn, ThemeFlags(ember = true).withCandyWheel(true))
-        assertEquals(candyOn, ThemeFlags(ivory = true).withCandyWheel(true))
-        assertEquals(candyOn, ThemeFlags(tideLamp = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(mono = true, cyberpunk = false).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(mono = false, cyberpunk = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(mono = false, cyberpunk = false, stompbox = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(mono = false, cyberpunk = false, tuft = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(mono = false, cyberpunk = false, posy = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(mono = false, cyberpunk = false, ember = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(mono = false, cyberpunk = false, ivory = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(mono = false, cyberpunk = false, tideLamp = true).withCandyWheel(true))
         // 开其余八档 → 糖果转盘强制关闭
-        assertEquals(ThemeFlags(mono = true), ThemeFlags(candyWheel = true).withMono(true))
-        assertEquals(ThemeFlags(cyberpunk = true), ThemeFlags(candyWheel = true).withCyberpunk(true))
-        assertEquals(ThemeFlags(tideLamp = true), ThemeFlags(candyWheel = true).withTideLamp(true))
+        assertEquals(ThemeFlags(mono = true, cyberpunk = false), ThemeFlags(mono = false, cyberpunk = false, candyWheel = true).withMono(true))
+        assertEquals(ThemeFlags(mono = false, cyberpunk = true), ThemeFlags(mono = false, cyberpunk = false, candyWheel = true).withCyberpunk(true))
+        assertEquals(ThemeFlags(mono = false, cyberpunk = false, tideLamp = true), ThemeFlags(mono = false, cyberpunk = false, candyWheel = true).withTideLamp(true))
         // 关糖果转盘不连带：其余档态保持（回滚路径）
-        assertEquals(ThemeFlags(mono = true), ThemeFlags(mono = true, candyWheel = false).withCandyWheel(false))
+        assertEquals(ThemeFlags(mono = true, cyberpunk = false), ThemeFlags(mono = true, cyberpunk = false, candyWheel = false).withCandyWheel(false))
     }
 
     @Test // ARC-021 D-1：九档坏值经一次写入收敛到合法态
