@@ -41,6 +41,40 @@ import androidx.compose.ui.unit.sp
  */
 
 /**
+ * ARC-017 §4.9 · 珊瑚主按钮视觉件（纯展示 —— 预览 / 标本专用）。
+ *
+ * 与 [PosyCoralButton] 同视觉、零交互：R1 死点击红线裁决 —— 不可交互
+ * 的展示位禁止挂 clickable 空体，拆分视觉 / 交互双件。
+ */
+@Composable
+fun PosyCoralButtonVisual(
+    text: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(PosyLaurelDimens.ButtonHeight)
+            .clip(RoundedCornerShape(PosyLaurelDimens.ButtonRadius))
+            .background(
+                if (enabled) {
+                    PosyLaurelColors.CoralAction
+                } else {
+                    PosyLaurelColors.CoralAction.copy(alpha = 0.38f)
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = PosyLaurelColors.OnCoral,
+        )
+    }
+}
+
+/**
  * ARC-017 §4.9 · 珊瑚主按钮 —— 每屏恰一个。
  *
  * 风格卡 §4 Coral button：「full width, 56pt tall, 18pt continuous
@@ -48,7 +82,7 @@ import androidx.compose.ui.unit.sp
  * gradient. One per screen.」底色取 Android 化修正
  * [PosyLaurelColors.CoralAction]（白标签 3.48:1 ≥ 3:1 大字线）；
  * 按压 = 下沉 2dp 直切（[posyPressIntoShadow]，零涟漪 / 零弹性 ——
- * §1「celebratory」气质）。
+ * §1「celebratory」气质）。视觉体同 [PosyCoralButtonVisual]。
  */
 @Composable
 fun PosyCoralButton(
@@ -285,10 +319,11 @@ fun PosyLaurelHeroPreview(modifier: Modifier = Modifier) {
                 tint = PosyLaurelColors.Tertiary,
             )
         }
-        // ── 每屏唯一珊瑚按钮（§4「One per screen」）──
-        PosyCoralButton(
+        // ── 每屏唯一珊瑚按钮（§4「One per screen」；标本为纯展示位 ——
+        //    R1 死点击红线裁决，视觉件无 clickable，交互位用
+        //    [PosyCoralButton] 接线真实处理）──
+        PosyCoralButtonVisual(
             text = "记录今日心情",
-            onClick = {},
         )
     }
 }
