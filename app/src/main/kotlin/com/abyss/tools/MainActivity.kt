@@ -258,6 +258,10 @@ class MainActivity : FragmentActivity() {
                 // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
                 // 色板 / 字阶 / 形状 / 组件潮灯观感。
                 tideLamp = registry.settings.tideLampTheme,
+                // ARC-021 D-5：糖果转盘（Candy Wheel）档同构接线 —— 九档经
+                // ThemeFlags 互斥（后开者胜）；机身子档单通道下发。
+                candyWheel = registry.settings.candyWheelTheme,
+                candyWheelBody = registry.settings.candyWheelBody,
             ) {
                 HudTheme(
                     enabled = registry.settings.cyberpunkTheme,

@@ -27,6 +27,13 @@ import com.abyss.tools.core.designsystem.glass.AbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.LocalAbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.derivedGlassPalette
 import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelBody
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelGlassPalette
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelShapes
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelTypography
+import com.abyss.tools.core.designsystem.theme.candywheel.LocalCandyWheelBody
+import com.abyss.tools.core.designsystem.theme.candywheel.LocalCandyWheelTheme
+import com.abyss.tools.core.designsystem.theme.candywheel.candyWheelColorScheme
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDarkColors
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonGlassPalette
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonLightColors
@@ -369,6 +376,26 @@ val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
  *   [LocalTideLampTheme] 换潮灯观感（底色位 = 三停渐变画布）。关闭
  *   即回到现有主题 —— 回滚路径即开关本身（档位零改动，关闭态零漂移）。
  *
+ * @param candyWheel ARC-021 D-4：糖果转盘（Candy Wheel）主题档 —— 与
+ *   mono / cyberpunk / stompbox / tuft / posy / ember / ivory /
+ *   tideLamp 经 [com.abyss.tools.core.common.ThemeFlags] 写入侧互斥
+ *   （后开者胜）。开启时：动态取色短路（糖果色优先于壁纸种子色）、
+ *   色板整档换 [candyWheelColorScheme]（风格卡原值：机身五选一塑料 +
+ *   近黑显示窗 #16161A + 发丝线 #2E2E34 + 环色 accent + 黄 #F5D442
+ *   状态唯一 + 珊瑚 #F04848 破坏性唯一 + 石墨 #3A3A3A 保存条 ——
+ *   单模设备脸，明暗同值）；排版换 [CandyWheelTypography]（像素等宽
+ *   三位 + 系统族小字阶，全大写硬件标签）；形状换 [CandyWheelShapes]
+ *   （窗 14 / 框 18 / 行 2 / 设备 44）；玻璃注入 Candy Wheel 平涂
+ *   色板（近黑窗实底，零 blur / 零 lens —— 风格卡 §7 封禁毛玻璃）；
+ *   组件层经 [LocalCandyWheelTheme] + [LocalCandyWheelBody] 换糖果机
+ *   观感（底色位 = 机身画布：颗粒 + 倒角 + 螺丝）。关闭即回到现有
+ *   主题 —— 回滚路径即开关本身（档位零改动，关闭态零漂移）。
+ * @param candyWheelBody 糖果机身五选一子档（缺省 [CandyWheelBody.CYAN]
+ *   青机身）。仅 `candyWheel = true` 时生效；未知 / 损坏持久化值经
+ *   [CandyWheelBody.parse] fail-closed 回落青机身（CyberpunkAccent
+ *   同构先例）；机身子档经 [LocalCandyWheelBody] 单通道下发 —— 画布 /
+ *   卡框 / 底栏环色与设置页机身选择器同一数据链。
+ *
  *
  * 合并批次：「赛博朋克2077」与「深渊 HUD」两主题卡合并为
  *   唯一「赛博朋克2077」卡（深渊 HUD 渲染主线）—— 存量
@@ -395,6 +422,8 @@ fun AbyssTheme(
     ember: Boolean = false,
     ivory: Boolean = false,
     tideLamp: Boolean = false,
+    candyWheel: Boolean = false,
+    candyWheelBody: CandyWheelBody = CandyWheelBody.CYAN,
     content: @Composable () -> Unit,
 ) {
     val isDark = darkTheme ?: isSystemInDarkTheme()
@@ -422,6 +451,9 @@ fun AbyssTheme(
     // ARC-020 D-2：tideLamp 档同口径短路动态取色 —— 派生 val 六级接力
     //（裁决语义不变仅加档，八个主题档全部优先于壁纸种子色）。
     val effectiveDynamicTideLamp = effectiveDynamicIvory && !tideLamp
+    // ARC-021 D-2：candyWheel 档同口径短路动态取色 —— 派生 val 七级接力
+    //（裁决语义不变仅加档，九个主题档全部优先于壁纸种子色）。
+    val effectiveDynamicCandyWheel = effectiveDynamicTideLamp && !candyWheel
     // 合并批次：cyberpunk 档不再在本层换色板 —— 渲染主线在装配点内侧的
     // HudTheme wrapper（HUD 作用域内派生 hudColorScheme(accent) 线族色板，
     // 详见 hud/HudTheme.kt）；本层仅保留「主题语义优先于壁纸种子色」的
@@ -446,7 +478,10 @@ fun AbyssTheme(
         // ARC-020 D-3：tideLamp 整档替换色板（八档同构路径；明暗双档
         // 均为风格卡原生给定 —— 浅 = 水色→泡沫白设计档，深 = 深水夜潮）。
         tideLamp -> if (isDark) TideLampDarkColors else TideLampLightColors
-        effectiveDynamicTideLamp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        // ARC-021 D-3：candyWheel 整档替换色板（九档同构路径；单模设备脸
+        // 明暗同值 —— 机身五选一工厂派生，窗系恒定，风格卡 §1 原值）。
+        candyWheel -> candyWheelColorScheme(candyWheelBody)
+        effectiveDynamicCandyWheel && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -483,7 +518,12 @@ fun AbyssTheme(
         // sea-glass outline instead of shadow」〕，非液态玻璃管线 ——
         // 真实观感由 AbyssGlassSurface tideLamp 早退分支表达）。
         tideLamp -> TideLampGlassPalette
-        effectiveDynamicTideLamp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
+        // ARC-021：糖果转盘档平涂色板（同构保底注入；风格卡 §7 直接
+        // 封禁毛玻璃〔「Never use frosted blur」〕—— 近黑窗实底 +
+        // 发丝线分层，真实观感由 AbyssGlassSurface candyWheel 早退
+        // 分支表达）。
+        candyWheel -> CandyWheelGlassPalette
+        effectiveDynamicCandyWheel && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
         else -> if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
     }
     // 动效方案（U1）：物理弹簧体系取代 duration/easing；reduced motion 总闸
@@ -512,6 +552,12 @@ fun AbyssTheme(
         // ARC-020 D-4：潮灯档注入通道（八档同构 —— 组件层据此换潮灯
         // 观感，业务页零感知；动态 compositionOf 即时重组）。
         LocalTideLampTheme provides tideLamp,
+        // ARC-021 D-4：糖果转盘档注入通道（九档同构 —— 组件层据此换
+        // 糖果机观感，业务页零感知；动态 compositionOf 即时重组）。
+        LocalCandyWheelTheme provides candyWheel,
+        // ARC-021 D-4：机身子档单通道下发（画布 / 卡框 / 底栏环色与
+        // 设置页机身选择器同一数据链；档外恒 CYAN 缺省）。
+        LocalCandyWheelBody provides candyWheelBody,
         // 合并批次：强调色总线（随机翻转 / 展示态更新经同一 Local 下发，
         // HudTheme wrapper 消费线族分发；档外恒 EYE_RED 缺省）。
         LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
@@ -546,6 +592,7 @@ fun AbyssTheme(
             // = 嗓音 + sans = 舞台手）与纸面方角阶梯（风格卡 §3/§5 同源
             // 裁决 —— 「The serif is the voice」不换字即不换档）。
             typography = when {
+                candyWheel -> CandyWheelTypography
                 tideLamp -> TideLampTypography
                 ivory -> IvoryTideTypography
                 ember -> EmberRibbonTypography
@@ -555,6 +602,7 @@ fun AbyssTheme(
                 else -> AbyssTypography
             },
             shapes = when {
+                candyWheel -> CandyWheelShapes
                 tideLamp -> TideLampShapes
                 ivory -> IvoryTideShapes
                 ember -> EmberRibbonShapes

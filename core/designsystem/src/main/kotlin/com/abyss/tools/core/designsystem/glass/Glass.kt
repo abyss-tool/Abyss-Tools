@@ -72,6 +72,9 @@ import com.abyss.tools.core.designsystem.theme.tidelamp.LocalTideLampTheme
 import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampColors
 import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampDimens
 import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampNightColors
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelColors
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelDimens
+import com.abyss.tools.core.designsystem.theme.candywheel.LocalCandyWheelTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDimens
@@ -329,11 +332,16 @@ fun AbyssGlassSurface(
     // 描边，零 blur / 零折射 / 零液滴（风格卡 §1「drawn with a 1.2pt
     // sea-glass outline instead of shadow」—— 描边而非高度分离器物）。
     val tideLamp = LocalTideLampTheme.current
+    // ARC-021 §4.1：糖果转盘档 —— 同构结构性关闭真实采样（即便未来调用方
+    // 传入活源 backdrop 也在此归口层被拦下）：近黑窗实底 + 1dp 发丝线，
+    // 零 blur / 零折射 / 零液滴（风格卡 §7「Never use frosted blur」——
+    // 直接封禁毛玻璃，窗内分层靠发丝线与色阶）。
+    val candyWheel = LocalCandyWheelTheme.current
     // N-BG-002 §3.4：背景自适应乘性系数（仅缩放 tint alpha，用户 FEAT-042
     // 精调值 tintOpacity 仍优先生效 —— 二者相乘，自适应只 0.6–1.2 内微调）。
     val bgAdjust = LocalBackgroundGlassAdjustment.current
     val canRender = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !stompbox && !tuft && !posy && !ember && !ivory && !tideLamp
+    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !stompbox && !tuft && !posy && !ember && !ivory && !tideLamp && !candyWheel
     val hasLiveSource = backdrop != null && canSampleLive
 
     // ── ARC-015 §4.1 海报面板档：白实底 + 3dp 墨描边 + 5dp 硬投影
@@ -462,6 +470,26 @@ fun AbyssGlassSurface(
             shape = shape,
             color = lampFill,
             border = BorderStroke(TideLampDimens.OutlineWidth, lampRim),
+        ) {
+            CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
+                content()
+            }
+        }
+        return
+    }
+
+    // ── ARC-021 §4.1 糖果转盘档：近黑窗实底 + 1dp 发丝线；零投影（全
+    // 系统唯一投影在控制环语汇 —— candyWheelRingShadow black25%/r12/
+    // y6；单模设备脸明暗同值，窗面不随画布换档）。玻璃结构性失效
+    //（风格卡 §7「Never use frosted blur」直接封禁毛玻璃 —— 与前七
+    // 档同构裁决，绝不出现「档内残留玻璃」）。
+    if (candyWheel) {
+        val windowFill = m3Container ?: CandyWheelColors.Window
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = windowFill,
+            border = BorderStroke(CandyWheelDimens.BevelWidth, CandyWheelColors.WindowHairline),
         ) {
             CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
                 content()

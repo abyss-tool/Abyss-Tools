@@ -558,4 +558,54 @@ class ThemeFlagsTest {
         assertEquals(lampOn, lampOn.withTideLamp(true))
         assertEquals(lampOn, lampOn.withMono(false))
     }
+
+    @Test // ARC-021 D-1：糖果转盘档互斥矩阵（后开者胜 + 关闭不连带）
+    fun `糖果转盘档互斥矩阵`() {
+        // 第十合法态：糖果转盘档
+        assertTrue(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = false, candyWheel = true).isLegal)
+        // 任意两档同开非法（糖果转盘参与的八种两档组合抽样：首尾 + 中间）
+        assertFalse(ThemeFlags(mono = true, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(cyberpunk = true, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(stompbox = true, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(tuft = true, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(posy = true, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(ember = true, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(ivory = true, candyWheel = true).isLegal)
+        assertFalse(ThemeFlags(tideLamp = true, candyWheel = true).isLegal)
+        // 开糖果转盘 → 其余八档强制关闭（即便此前开着）
+        val candyOn = ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = false, candyWheel = true)
+        assertEquals(candyOn, ThemeFlags(mono = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(cyberpunk = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(stompbox = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(tuft = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(posy = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(ember = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(ivory = true).withCandyWheel(true))
+        assertEquals(candyOn, ThemeFlags(tideLamp = true).withCandyWheel(true))
+        // 开其余八档 → 糖果转盘强制关闭
+        assertEquals(ThemeFlags(mono = true), ThemeFlags(candyWheel = true).withMono(true))
+        assertEquals(ThemeFlags(cyberpunk = true), ThemeFlags(candyWheel = true).withCyberpunk(true))
+        assertEquals(ThemeFlags(tideLamp = true), ThemeFlags(candyWheel = true).withTideLamp(true))
+        // 关糖果转盘不连带：其余档态保持（回滚路径）
+        assertEquals(ThemeFlags(mono = true), ThemeFlags(mono = true, candyWheel = false).withCandyWheel(false))
+    }
+
+    @Test // ARC-021 D-1：九档坏值经一次写入收敛到合法态
+    fun `九档坏值经一次写入收敛`() {
+        val corrupted = ThemeFlags(mono = true, cyberpunk = true, stompbox = true, tuft = true, posy = true, ember = true, ivory = true, tideLamp = true, candyWheel = true)
+        assertFalse(corrupted.isLegal)
+        // 后开者胜：candyWheel 后开 → 糖果转盘生效
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = false, candyWheel = true),
+            corrupted.withCandyWheel(true),
+        )
+        assertTrue(corrupted.withCandyWheel(true).isLegal)
+        assertTrue(corrupted.withTideLamp(true).isLegal)
+        assertTrue(corrupted.withIvory(true).isLegal)
+        assertTrue(corrupted.withMono(true).isLegal)
+        // 幂等：重复开 / 关结论不变
+        val candyOn = ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = false, candyWheel = true)
+        assertEquals(candyOn, candyOn.withCandyWheel(true))
+        assertEquals(candyOn, candyOn.withMono(false))
+    }
 }

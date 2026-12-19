@@ -81,6 +81,11 @@ import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampColors
 import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampDimens
 import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampNightColors
 import com.abyss.tools.core.designsystem.theme.tidelamp.tideLampPressScale
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelColors
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelDimens
+import com.abyss.tools.core.designsystem.theme.candywheel.LocalCandyWheelBody
+import com.abyss.tools.core.designsystem.theme.candywheel.LocalCandyWheelTheme
+import com.abyss.tools.core.designsystem.theme.candywheel.candyWheelPressScale
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
@@ -136,6 +141,10 @@ private val ivoryBranchActive: Boolean
 /** ARC-020 §4.3：潮灯档分支是否接管（八档互斥，早退分支各自独立判定）。 */
 private val tideLampBranchActive: Boolean
     @Composable get() = LocalTideLampTheme.current
+
+/** ARC-021 §4.3：糖果转盘档分支是否接管（九档互斥，早退分支各自独立判定）。 */
+private val candyWheelBranchActive: Boolean
+    @Composable get() = LocalCandyWheelTheme.current
 
 @Composable
 fun SectionHeader(
@@ -285,6 +294,28 @@ fun SectionHeader(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            trailing?.invoke()
+        }
+        return
+    }
+    // ARC-021 §4.3：糖果转盘档章节头 —— 环标签语汇（风格卡 §3
+    //「Ring label: caps 11pt/600/+0.8」全大写硬件小字；§4「caps
+    // label on top」—— 环标签是本档区块头正位；titleMedium 在本档
+    // 字阶下已为 ring-label 11/600/+0.8 位）；机身塑料上白字（青柠
+    // 机身改墨 —— LocalCandyWheelBody）；九档互斥，hud 分支不接管。
+    if (candyWheelBranchActive) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(vertical = AbyssSpacing.S),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = LocalCandyWheelBody.current.onBody,
                 modifier = Modifier.weight(1f),
             )
             trailing?.invoke()
@@ -747,6 +778,12 @@ fun ListRowCard(
     val tideLampRim = if (tideLampDarkCanvas) TideLampNightColors.Outline else TideLampColors.Outline
     val tideLampTile = if (tideLampDarkCanvas) TideLampNightColors.Well else TideLampColors.Well
     val tideLampGlyph = if (tideLampDarkCanvas) TideLampNightColors.Primary else TideLampColors.Primary
+    // ARC-021 §4.3：糖果转盘档行卡 —— 近黑窗实底 + 1dp 发丝线 + 窗内
+    // 井位图标片（Hairline #2E2E34 井 + 环色字形，风格卡 §2「Window
+    // accent = ring tint; never a new hue」）；按压语义 = 0.97 缩放
+    //（§6「keys scale 0.97」）；零投影（窗内发丝线分层，§4 List）。
+    val candyWheel = candyWheelBranchActive
+    val candyWheelBody = LocalCandyWheelBody.current
     val interaction = remember { MutableInteractionSource() }
     val rowShape = if (hud) HudShapes.cutMediumShape() else MaterialTheme.shapes.large
     val stompboxShadow = if (stompbox) {
@@ -767,6 +804,7 @@ fun ListRowCard(
                 posy -> Modifier.posyPressIntoShadow(interaction)
                 ivory -> Modifier.ivoryPressDim(interaction)
                 tideLamp -> Modifier.tideLampPressScale(interaction)
+                candyWheel -> Modifier.candyWheelPressScale(interaction)
                 else -> Modifier.pressScale(interaction)
             },
         )
@@ -800,6 +838,7 @@ fun ListRowCard(
                 ember -> emberFill
                 ivory -> ivoryFill
                 tideLamp -> tideLampFill
+                candyWheel -> CandyWheelColors.Window
                 hud -> HudTokens.Surface
                 else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
             },
@@ -811,6 +850,7 @@ fun ListRowCard(
                 ember -> Modifier.border(EmberRibbonDimens.Hairline, emberRim, rowShape)
                 ivory -> Modifier.border(IvoryTideDimens.Hairline, ivoryRim, rowShape)
                 tideLamp -> Modifier.border(TideLampDimens.OutlineWidth, tideLampRim, rowShape)
+                candyWheel -> Modifier.border(CandyWheelDimens.BevelWidth, CandyWheelColors.WindowHairline, rowShape)
                 else -> Modifier
             },
         )
@@ -849,6 +889,10 @@ fun ListRowCard(
                         horizontal = TideLampDimens.RowPadding,
                         vertical = TideLampDimens.RowPadding,
                     )
+                    candyWheel -> PaddingValues(
+                        horizontal = CandyWheelDimens.WindowPadding,
+                        vertical = CandyWheelDimens.WindowPadding / 2,
+                    )
                     else -> PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                 },
             ),
@@ -862,6 +906,7 @@ fun ListRowCard(
                 ember -> if (emberDarkCanvas) EmberRibbonColors.SurfaceHi else EmberRibbonDayColors.SurfaceHi
                 ivory -> Color.Transparent
                 tideLamp -> tideLampTile
+                candyWheel -> CandyWheelColors.WindowHairline
                 hud -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 else -> MaterialTheme.colorScheme.primaryContainer
             },
@@ -872,6 +917,7 @@ fun ListRowCard(
                 ember -> MaterialTheme.shapes.extraSmall
                 ivory -> androidx.compose.foundation.shape.CircleShape
                 tideLamp -> RoundedCornerShape(TideLampDimens.IconTileRadius)
+                candyWheel -> MaterialTheme.shapes.extraSmall
                 hud -> HudShapes.cutSmallShape()
                 else -> MaterialTheme.shapes.medium
             },
@@ -891,6 +937,7 @@ fun ListRowCard(
                     ember -> if (emberDarkCanvas) EmberRibbonColors.Gold else EmberRibbonDayColors.GoldInk
                     ivory -> ivoryGlyph
                     tideLamp -> tideLampGlyph
+                    candyWheel -> candyWheelBody.tint
                     hud -> HudTokens.Cyan
                     else -> MaterialTheme.colorScheme.onPrimaryContainer
                 },

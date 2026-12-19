@@ -37,6 +37,7 @@ import com.abyss.tools.core.common.background.MpkgContainerKind
 import com.abyss.tools.core.common.background.toHumanMessage
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelBody
 import com.abyss.tools.core.designsystem.theme.hud.HudOverlay
 import com.abyss.tools.core.designsystem.theme.hud.HudTheme
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
@@ -106,6 +107,10 @@ class MpkgOpenActivity : ComponentActivity() {
                 ivory = if (ready) registry.settings.ivoryTheme else false,
                 // ARC-020 D-5：潮灯档同构接线（八档互斥，竞态期诚实回落关闭）。
                 tideLamp = if (ready) registry.settings.tideLampTheme else false,
+                // ARC-021 D-5：糖果转盘档同构接线（九档互斥，竞态期诚实回落
+                // 关闭 + 青机身缺省）。
+                candyWheel = if (ready) registry.settings.candyWheelTheme else false,
+                candyWheelBody = if (ready) registry.settings.candyWheelBody else CandyWheelBody.CYAN,
             ) {
                 HudTheme(
                     enabled = ready && registry.settings.cyberpunkTheme,

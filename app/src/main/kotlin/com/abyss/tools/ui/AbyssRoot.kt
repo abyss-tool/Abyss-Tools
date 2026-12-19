@@ -96,6 +96,8 @@ import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
 import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryTideCanvas
 import com.abyss.tools.core.designsystem.theme.tidelamp.LocalTideLampTheme
 import com.abyss.tools.core.designsystem.theme.tidelamp.tideLampCanvas
+import com.abyss.tools.core.designsystem.theme.candywheel.LocalCandyWheelTheme
+import com.abyss.tools.core.designsystem.theme.candywheel.candyWheelCanvas
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccentRandomizer
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
@@ -678,10 +680,13 @@ fun AbyssRoot(
     // ARC-020 D-6：潮灯档实底画布同款让位（水色→泡沫白三停渐变优先，
     // 偏好保留，关档即回）。
     val tideLampCanvasActive = settings.tideLampTheme
+    // ARC-021 D-6：糖果转盘档实底画布同款让位（机身画布优先，偏好保留，
+    // 关档即回）。
+    val candyWheelCanvasActive = settings.candyWheelTheme
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas || emberCanvas || ivoryCanvas || tideLampCanvasActive) {
+            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas || emberCanvas || ivoryCanvas || tideLampCanvasActive || candyWheelCanvasActive) {
                 it.copy(enabled = false)
             } else {
                 it
@@ -695,7 +700,7 @@ fun AbyssRoot(
     // cards / no boxes」—— 容器靠发丝线分离，不靠半透）。
     val backdropActive = (
         appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
-        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !emberCanvas && !ivoryCanvas && !tideLampCanvasActive && !solidHudCanvas
+        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !emberCanvas && !ivoryCanvas && !tideLampCanvasActive && !candyWheelCanvasActive && !solidHudCanvas
     val gyroSource = remember { GyroInteractionSource(appContext) }
     val gyroEnabled = resolvedBackground.active &&
         backgroundSpec.interaction.enabled &&
@@ -932,6 +937,14 @@ fun AbyssRoot(
                         // 渐变画在一切之下 —— 含底栏之后）。
                         m.background(MaterialTheme.colorScheme.background)
                             .tideLampCanvas(dark = darkTheme)
+                    } else if (LocalCandyWheelTheme.current) {
+                        // ARC-021 D-6：糖果转盘档底色位 —— 机身画布（单色
+                        // 糖果塑料 + 3% 颗粒 + 6pt 内缩 1pt 亮倒角 + 四角
+                        // 螺丝，风格卡 §1「The screen is the moulded shell
+                        // of a pocket player」；单模设备脸外观无关；机身
+                        // 子档经 LocalCandyWheelBody 单通道下发）。
+                        m.background(MaterialTheme.colorScheme.background)
+                            .candyWheelCanvas()
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }
