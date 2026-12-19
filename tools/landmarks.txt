@@ -281,6 +281,7 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/ThemeFlags.kt :: fun The
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: LocalPosyLaurelTheme provides posy :: 花环月桂主题档注入通道（ARC-017 D-4 第五档，设置页开关即整树重组）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: LocalEmberRibbonTheme provides ember :: 余烬缎带主题档注入通道（ARC-018 D-4 第六档，设置页开关即整树重组）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: LocalIvoryTideTheme provides ivory :: 象牙潮汐主题档注入通道（ARC-019 D-4 第七档，设置页开关即整树重组）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: LocalTideLampTheme provides tideLamp :: 潮灯主题档注入通道（ARC-020 D-4 第八档，设置页开关即整树重组）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/Glass.kt :: fun AbyssGlassSurface( :: 液态玻璃统一容器归口闸门（ARC-014 D-8 修订：Mono/赛博档真实采样结构性关闭）
 core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundPolicy.kt :: object BackgroundPolicy :: 背景生效裁决纯函数（ARC-014 D-8 修订：赛博档背景玻璃档位 NEUTRAL 强制，背景本体保留）
 

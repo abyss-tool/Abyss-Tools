@@ -94,6 +94,8 @@ import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideDimens
 import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideHue
 import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
 import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryTideCanvas
+import com.abyss.tools.core.designsystem.theme.tidelamp.LocalTideLampTheme
+import com.abyss.tools.core.designsystem.theme.tidelamp.tideLampCanvas
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccentRandomizer
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
@@ -673,10 +675,13 @@ fun AbyssRoot(
     // ARC-019 D-6：象牙潮汐档实底画布同款让位（暖象牙纸 + 沙潮优先，
     // 偏好保留，关档即回）。
     val ivoryCanvas = settings.ivoryTheme
+    // ARC-020 D-6：潮灯档实底画布同款让位（水色→泡沫白三停渐变优先，
+    // 偏好保留，关档即回）。
+    val tideLampCanvasActive = settings.tideLampTheme
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas || emberCanvas || ivoryCanvas) {
+            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas || emberCanvas || ivoryCanvas || tideLampCanvasActive) {
                 it.copy(enabled = false)
             } else {
                 it
@@ -690,7 +695,7 @@ fun AbyssRoot(
     // cards / no boxes」—— 容器靠发丝线分离，不靠半透）。
     val backdropActive = (
         appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
-        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !emberCanvas && !ivoryCanvas && !solidHudCanvas
+        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !emberCanvas && !ivoryCanvas && !tideLampCanvasActive && !solidHudCanvas
     val gyroSource = remember { GyroInteractionSource(appContext) }
     val gyroEnabled = resolvedBackground.active &&
         backgroundSpec.interaction.enabled &&
@@ -919,6 +924,14 @@ fun AbyssRoot(
                                 heightFraction = IvoryTideDimens.TideHeightBrowse,
                                 dark = darkTheme,
                             )
+                    } else if (LocalTideLampTheme.current) {
+                        // ARC-020 D-6：潮灯档底色位 —— 每屏同一垂直三停
+                        // 渐变（海玻璃水色 #B2E4EB → #D3F0F2 → 泡沫白
+                        // #F6FCFB，风格卡 §1「Every screen sits on the
+                        // same vertical gradient」；深档 = 深水夜潮三停；
+                        // 渐变画在一切之下 —— 含底栏之后）。
+                        m.background(MaterialTheme.colorScheme.background)
+                            .tideLampCanvas(dark = darkTheme)
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }

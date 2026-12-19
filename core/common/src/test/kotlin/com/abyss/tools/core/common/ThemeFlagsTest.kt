@@ -458,4 +458,104 @@ class ThemeFlagsTest {
         assertEquals(ivoryOn, ivoryOn.withIvory(true))
         assertEquals(ivoryOn, ivoryOn.withMono(false))
     }
+
+    @Test // ARC-020 D-1：潮灯档互斥矩阵（后开者胜 + 关闭不连带）
+    fun `潮灯档互斥矩阵`() {
+        // 第九合法态：潮灯档
+        assertTrue(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true).isLegal)
+        // 任意两档同开非法（潮灯参与的七种两档组合）
+        assertFalse(ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = true, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = true, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true, posy = false, ember = false, ivory = false, tideLamp = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true, ember = false, ivory = false, tideLamp = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true, ivory = false, tideLamp = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true, tideLamp = true).isLegal)
+        // 开潮灯 → 其余七档强制关闭（即便此前开着）
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true),
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false).withTideLamp(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true),
+            ThemeFlags(mono = false, cyberpunk = true, stompbox = false, tuft = false, posy = false, ember = false, ivory = false).withTideLamp(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true, tuft = false, posy = false, ember = false, ivory = false).withTideLamp(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true, posy = false, ember = false, ivory = false).withTideLamp(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true, ember = false, ivory = false).withTideLamp(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true, ivory = false).withTideLamp(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true).withTideLamp(true),
+        )
+        // 开其余七档 → 潮灯强制关闭
+        assertEquals(
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true).withMono(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = true, stompbox = false, tuft = false, posy = false, ember = false, ivory = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true).withCyberpunk(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true, tuft = false, posy = false, ember = false, ivory = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true).withStompbox(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true, posy = false, ember = false, ivory = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true).withTuft(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true, ember = false, ivory = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true).withPosy(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true, ivory = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true).withEmber(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true).withIvory(true),
+        )
+        // 关潮灯不连带：其余档态保持（回滚路径）
+        assertEquals(
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false),
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = false).withTideLamp(false),
+        )
+    }
+
+    @Test // ARC-020 D-1：八档坏值经一次写入收敛到合法态
+    fun `八档坏值经一次写入收敛`() {
+        val corrupted = ThemeFlags(mono = true, cyberpunk = true, stompbox = true, tuft = true, posy = true, ember = true, ivory = true, tideLamp = true)
+        assertFalse(corrupted.isLegal)
+        // 后开者胜：tideLamp 后开 → 潮灯生效
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true),
+            corrupted.withTideLamp(true),
+        )
+        assertTrue(corrupted.withTideLamp(true).isLegal)
+        assertTrue(corrupted.withIvory(true).isLegal)
+        assertTrue(corrupted.withEmber(true).isLegal)
+        assertTrue(corrupted.withPosy(true).isLegal)
+        assertTrue(corrupted.withTuft(true).isLegal)
+        assertTrue(corrupted.withStompbox(true).isLegal)
+        assertTrue(corrupted.withMono(true).isLegal)
+        assertTrue(corrupted.withCyberpunk(true).isLegal)
+        // 幂等：重复开 / 关结论不变
+        val lampOn = ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false, tideLamp = true)
+        assertEquals(lampOn, lampOn.withTideLamp(true))
+        assertEquals(lampOn, lampOn.withMono(false))
+    }
 }

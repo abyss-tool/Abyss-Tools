@@ -32,6 +32,10 @@ import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideColors
 import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideDimens
 import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideNightColors
 import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
+import com.abyss.tools.core.designsystem.theme.tidelamp.LocalTideLampTheme
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampColors
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampDimens
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampNightColors
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
@@ -137,6 +141,12 @@ fun AbyssCard(
     val ivoryDarkCanvas = ivory && MaterialTheme.colorScheme.background.luminance() < 0.5f
     val ivoryFill = if (ivoryDarkCanvas) IvoryTideNightColors.Card else IvoryTideColors.Card
     val ivoryRim = if (ivoryDarkCanvas) IvoryTideNightColors.Hairline else IvoryTideColors.Hairline
+    // ARC-020 §4.3：潮灯档卡面 —— 奶油实底 + 1.2dp 海玻璃描边；零投影
+    //（描边而非高度分离器物与水，风格卡 §1；深档卡面随画布走深青面）。
+    val tideLamp = LocalTideLampTheme.current
+    val tideLampDarkCanvas = tideLamp && MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val tideLampFill = if (tideLampDarkCanvas) TideLampNightColors.Surface else TideLampColors.Surface
+    val tideLampRim = if (tideLampDarkCanvas) TideLampNightColors.Outline else TideLampColors.Outline
     Surface(
         modifier = when {
             stompbox -> modifier.stompboxHardShadow(
@@ -165,11 +175,13 @@ fun AbyssCard(
             posy -> posyFill
             ember -> emberFill
             ivory -> ivoryFill
+            tideLamp -> tideLampFill
             hudActive -> HudTokens.Surface
             else -> containerRole
         },
         border = when {
             ivory -> BorderStroke(IvoryTideDimens.Hairline, ivoryRim)
+            tideLamp -> BorderStroke(TideLampDimens.OutlineWidth, tideLampRim)
             ember -> BorderStroke(EmberRibbonDimens.Hairline, emberRim)
             tuft -> BorderStroke(
                 TuftTallyDimens.Outline,

@@ -84,6 +84,12 @@ import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTidePillShape
 import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
 import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryCapsuleShadow
 import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryPressDim
+import com.abyss.tools.core.designsystem.theme.tidelamp.LocalTideLampTheme
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampColors
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampDimens
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampNightColors
+import com.abyss.tools.core.designsystem.theme.tidelamp.tideLampPressScale
+import com.abyss.tools.core.designsystem.theme.tidelamp.tideLampTabBarShadow
 import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryTide
 import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
@@ -325,6 +331,20 @@ fun AbyssGlassBottomBar(
     // 投影 —— 底栏即胶囊，浮在潮上）；四 tab 结构与路由不变。
     if (LocalIvoryTideTheme.current) {
         IvoryTideBottomBar(
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            modifier = modifier,
+        )
+        return
+    }
+    // ARC-020 §4.4：潮灯档底栏早退 —— 同构委托（组件签名与注入通道
+    // 零改动）；玻璃胶囊 / 液滴让位，浮动奶油圆角条接管（风格卡 §4 Tab
+    // bar：奶油面 + 1.2pt 海玻璃描边 + 6pt 内距 + 全系统唯一软投影
+    // ink 10% / r16 / y8；选中 tab = 青蓝 14pt 圆角瓷片 + 白字）；四 tab
+    // 结构与路由不变。
+    if (LocalTideLampTheme.current) {
+        TideLampBottomBar(
             items = items,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
@@ -1480,6 +1500,117 @@ private fun IvoryTideBottomBar(
                             color = tint,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * ARC-020 §4.4 · Tide Lamp 底栏 —— 浮动奶油圆角条。
+ *
+ * 结构（风格卡 §4 Tab bar 原值，与 IvoryTideBottomBar 同构镜像）：
+ *  - 奶油 #FBFBF0 浮条 + 20pt 圆角 + 1.2pt 海玻璃描边 #7CC5D2 + 6pt
+ *    内距 + **全系统唯一软投影**（ink 10% / r16 / y8，风格卡 §4「the
+ *    only soft shadow in the system」）；
+ *  - 渐变画布从条后穿过（§7 Do「Keep the gradient running behind
+ *    everything, including the tab bar」—— 条悬浮于画布之上，四周留
+ *    画布呼吸位）；
+ *  - 选中 tab = 青蓝 14pt 圆角瓷片（白字形 + 白字面）；未选 = Secondary
+ *    字形；字面 labelSmall（tab 11/500）；角标 = 黄油深「今晚」标记点
+ *   （暖音回声位 —— butter 只用于待办/今晚语义）；
+ *  - 按压 = 0.98 缩放无变色（§6 原值，[tideLampPressScale]）。
+ */
+@Composable
+private fun TideLampBottomBar(
+    items: List<AbyssNavItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val surface = if (darkCanvas) TideLampNightColors.Surface else TideLampColors.Surface
+    val rim = if (darkCanvas) TideLampNightColors.Outline else TideLampColors.Outline
+    val selectedTile = if (darkCanvas) TideLampNightColors.Primary else TideLampColors.Primary
+    val onTile = if (darkCanvas) TideLampNightColors.OnPrimary else TideLampColors.OnPrimary
+    val unselectedTint = if (darkCanvas) TideLampNightColors.Secondary else TideLampColors.Secondary
+    val badgeColor = if (darkCanvas) TideLampNightColors.ButterDeep else TideLampColors.ButterDeep
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .padding(horizontal = TideLampDimens.PageMargin)
+                .padding(bottom = TideLampDimens.ButtonBottomGap)
+                .fillMaxWidth()
+                .height(TideLampDimens.TabBarContentHeight + TideLampDimens.TabBarInnerPadding * 2)
+                .clip(RoundedCornerShape(TideLampDimens.HeroRadius))
+                .tideLampTabBarShadow(RoundedCornerShape(TideLampDimens.HeroRadius))
+                .background(surface)
+                .border(TideLampDimens.OutlineWidth, rim, RoundedCornerShape(TideLampDimens.HeroRadius))
+                .padding(TideLampDimens.TabBarInnerPadding),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items.forEachIndexed { index, item ->
+                val selected = index == selectedIndex
+                val interaction = remember { MutableInteractionSource() }
+                // 选中 = 青蓝 14pt 圆角瓷片 + 白字形白字面；未选 = 透明底
+                // Secondary 字（选中态反转，§1「Selected state inverts」）。
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .tideLampPressScale(interaction)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClickLabel = "切换到${item.label}",
+                            role = Role.Button,
+                        ) { onSelect(index) }
+                        .then(
+                            if (selected) {
+                                Modifier
+                                    .clip(RoundedCornerShape(TideLampDimens.SelectedTileRadius))
+                                    .background(selectedTile)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    // 图标固定 24dp 槽（四 tab 标签共享同一基线）+ 黄油深
+                    // 「今晚」标记点（暖音回声位）。
+                    if (item.badge != null) {
+                        BadgedBox(
+                            badge = {
+                                Box(
+                                    Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(badgeColor),
+                                )
+                            },
+                        ) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.label,
+                                tint = if (selected) onTile else unselectedTint,
+                                modifier = Modifier.size(TideLampDimens.TabGlyphSlot),
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = if (selected) onTile else unselectedTint,
+                            modifier = Modifier.size(TideLampDimens.TabGlyphSlot),
+                        )
+                    }
+                    Spacer(Modifier.size(2.dp))
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) onTile else unselectedTint,
+                    )
                 }
             }
         }

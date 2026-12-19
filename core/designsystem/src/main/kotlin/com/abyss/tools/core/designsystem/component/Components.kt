@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -75,6 +76,11 @@ import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideDimens
 import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideNightColors
 import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
 import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryPressDim
+import com.abyss.tools.core.designsystem.theme.tidelamp.LocalTideLampTheme
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampColors
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampDimens
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampNightColors
+import com.abyss.tools.core.designsystem.theme.tidelamp.tideLampPressScale
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
@@ -126,6 +132,10 @@ private val emberBranchActive: Boolean
 /** ARC-019 §4.3：象牙潮汐档分支是否接管（七档互斥，早退分支各自独立判定）。 */
 private val ivoryBranchActive: Boolean
     @Composable get() = LocalIvoryTideTheme.current
+
+/** ARC-020 §4.3：潮灯档分支是否接管（八档互斥，早退分支各自独立判定）。 */
+private val tideLampBranchActive: Boolean
+    @Composable get() = LocalTideLampTheme.current
 
 @Composable
 fun SectionHeader(
@@ -244,6 +254,27 @@ fun SectionHeader(
     // 线 —— 纸上只有句子；titleMedium 在本档字阶下已为衬线 19sp Medium
     // 的 list-line 位）；七档互斥，hud 分支不接管。
     if (ivoryBranchActive) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(vertical = AbyssSpacing.S),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            trailing?.invoke()
+        }
+        return
+    }
+    // ARC-020 §4.3：潮灯档章节头 —— 圆几何无衬线粗体标题，零装饰
+    //（风格卡 §3「one family, weight does the hierarchy」+ §5：区块头
+    // 19pt/700 与内容 12pt 间距；titleMedium 在本档字阶下已为 section
+    // 19/700 位）；八档互斥，hud 分支不接管。
+    if (tideLampBranchActive) {
         Row(
             modifier = modifier
                 .fillMaxWidth()
@@ -706,6 +737,16 @@ fun ListRowCard(
     val ivoryFill = if (ivoryDarkCanvas) IvoryTideNightColors.Card else IvoryTideColors.Card
     val ivoryRim = if (ivoryDarkCanvas) IvoryTideNightColors.Hairline else IvoryTideColors.Hairline
     val ivoryGlyph = if (ivoryDarkCanvas) IvoryTideNightColors.Glyph else IvoryTideColors.Glyph
+    // ARC-020 §4.3：潮灯档行卡 —— 奶油实底 + 1.2dp 海玻璃描边 + 井位
+    // 图标片（Well #D3F0F2 + 10dp 圆角 + 15pt 青蓝字形，§4 Session row
+    //「38pt well tile with a 15pt teal glyph」）；按压语义 = 0.98 缩放
+    // 无变色（§6「scale 0.98, no colour change」）；零投影（描边分离）。
+    val tideLamp = tideLampBranchActive
+    val tideLampDarkCanvas = tideLamp && MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val tideLampFill = if (tideLampDarkCanvas) TideLampNightColors.Surface else TideLampColors.Surface
+    val tideLampRim = if (tideLampDarkCanvas) TideLampNightColors.Outline else TideLampColors.Outline
+    val tideLampTile = if (tideLampDarkCanvas) TideLampNightColors.Well else TideLampColors.Well
+    val tideLampGlyph = if (tideLampDarkCanvas) TideLampNightColors.Primary else TideLampColors.Primary
     val interaction = remember { MutableInteractionSource() }
     val rowShape = if (hud) HudShapes.cutMediumShape() else MaterialTheme.shapes.large
     val stompboxShadow = if (stompbox) {
@@ -725,6 +766,7 @@ fun ListRowCard(
                 tuft -> Modifier.tuftPressIntoEdge(interaction, TuftTallyDimens.RowDropEdge)
                 posy -> Modifier.posyPressIntoShadow(interaction)
                 ivory -> Modifier.ivoryPressDim(interaction)
+                tideLamp -> Modifier.tideLampPressScale(interaction)
                 else -> Modifier.pressScale(interaction)
             },
         )
@@ -757,6 +799,7 @@ fun ListRowCard(
                 posy -> posyFill
                 ember -> emberFill
                 ivory -> ivoryFill
+                tideLamp -> tideLampFill
                 hud -> HudTokens.Surface
                 else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
             },
@@ -767,6 +810,7 @@ fun ListRowCard(
                 tuft -> Modifier.border(TuftTallyDimens.Outline, tuftEdge, rowShape)
                 ember -> Modifier.border(EmberRibbonDimens.Hairline, emberRim, rowShape)
                 ivory -> Modifier.border(IvoryTideDimens.Hairline, ivoryRim, rowShape)
+                tideLamp -> Modifier.border(TideLampDimens.OutlineWidth, tideLampRim, rowShape)
                 else -> Modifier
             },
         )
@@ -801,6 +845,10 @@ fun ListRowCard(
                         horizontal = 16.dp,
                         vertical = IvoryTideDimens.RowPadding,
                     )
+                    tideLamp -> PaddingValues(
+                        horizontal = TideLampDimens.RowPadding,
+                        vertical = TideLampDimens.RowPadding,
+                    )
                     else -> PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                 },
             ),
@@ -813,6 +861,7 @@ fun ListRowCard(
                 posy -> if (posyDarkCanvas) PosyLaurelNightColors.CoralSoft else PosyLaurelColors.CoralSoft
                 ember -> if (emberDarkCanvas) EmberRibbonColors.SurfaceHi else EmberRibbonDayColors.SurfaceHi
                 ivory -> Color.Transparent
+                tideLamp -> tideLampTile
                 hud -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 else -> MaterialTheme.colorScheme.primaryContainer
             },
@@ -822,6 +871,7 @@ fun ListRowCard(
                 posy -> MaterialTheme.shapes.extraSmall
                 ember -> MaterialTheme.shapes.extraSmall
                 ivory -> androidx.compose.foundation.shape.CircleShape
+                tideLamp -> RoundedCornerShape(TideLampDimens.IconTileRadius)
                 hud -> HudShapes.cutSmallShape()
                 else -> MaterialTheme.shapes.medium
             },
@@ -840,6 +890,7 @@ fun ListRowCard(
                     posy -> if (posyDarkCanvas) PosyLaurelNightColors.CoralDeep else PosyLaurelColors.CoralDeep
                     ember -> if (emberDarkCanvas) EmberRibbonColors.Gold else EmberRibbonDayColors.GoldInk
                     ivory -> ivoryGlyph
+                    tideLamp -> tideLampGlyph
                     hud -> HudTokens.Cyan
                     else -> MaterialTheme.colorScheme.onPrimaryContainer
                 },

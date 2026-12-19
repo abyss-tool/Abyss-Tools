@@ -83,6 +83,7 @@ import com.abyss.tools.core.common.ThemeFlags
 import com.abyss.tools.core.common.withCyberpunk
 import com.abyss.tools.core.common.withEmber
 import com.abyss.tools.core.common.withIvory
+import com.abyss.tools.core.common.withTideLamp
 import com.abyss.tools.core.common.withMono
 import com.abyss.tools.core.common.withPosy
 import com.abyss.tools.core.common.withStompbox
@@ -130,6 +131,7 @@ import com.abyss.tools.core.designsystem.theme.stompbox.StompboxPosterPreview
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelHeroPreview
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonHeroPreview
 import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideHeroPreview
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampHeroPreview
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyHeroPreview
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.update.ChangelogManifest
@@ -853,6 +855,8 @@ class SettingsRepository(context: Context) {
 
     private var _ivoryTheme by mutableStateOf(prefs.getBoolean(KEY_THEME_IVORY, false))
 
+    private var _tideLampTheme by mutableStateOf(prefs.getBoolean(KEY_THEME_TIDELAMP, false))
+
     /**
      * 单色 Mono 主题档（ARC-012 D-8，v0.11.x）：默认关闭 —— 可选档 +
      * 灰度开关上线，关闭即回到现有 M3E 玻璃主题（回滚零成本）；开启时
@@ -863,7 +867,7 @@ class SettingsRepository(context: Context) {
     var monoTheme: Boolean
         get() = _monoTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme).withMono(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withMono(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -871,6 +875,7 @@ class SettingsRepository(context: Context) {
             _posyTheme = next.posy
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
+            _tideLampTheme = next.tideLamp
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -879,6 +884,7 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_POSY, next.posy)
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
+                .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
                 .apply()
         }
 
@@ -893,7 +899,7 @@ class SettingsRepository(context: Context) {
     var cyberpunkTheme: Boolean
         get() = _cyberpunkTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme).withCyberpunk(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withCyberpunk(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -901,6 +907,7 @@ class SettingsRepository(context: Context) {
             _posyTheme = next.posy
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
+            _tideLampTheme = next.tideLamp
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -909,6 +916,7 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_POSY, next.posy)
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
+                .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
                 .apply()
         }
 
@@ -922,7 +930,7 @@ class SettingsRepository(context: Context) {
     var stompboxTheme: Boolean
         get() = _stompboxTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme).withStompbox(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withStompbox(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -930,6 +938,7 @@ class SettingsRepository(context: Context) {
             _posyTheme = next.posy
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
+            _tideLampTheme = next.tideLamp
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -938,6 +947,7 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_POSY, next.posy)
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
+                .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
                 .apply()
         }
 
@@ -952,7 +962,7 @@ class SettingsRepository(context: Context) {
     var tuftTheme: Boolean
         get() = _tuftTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme).withTuft(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withTuft(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -960,6 +970,7 @@ class SettingsRepository(context: Context) {
             _posyTheme = next.posy
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
+            _tideLampTheme = next.tideLamp
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -968,6 +979,7 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_POSY, next.posy)
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
+                .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
                 .apply()
         }
 
@@ -982,7 +994,7 @@ class SettingsRepository(context: Context) {
     var posyTheme: Boolean
         get() = _posyTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme).withPosy(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withPosy(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -990,6 +1002,7 @@ class SettingsRepository(context: Context) {
             _posyTheme = next.posy
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
+            _tideLampTheme = next.tideLamp
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -998,6 +1011,7 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_POSY, next.posy)
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
+                .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
                 .apply()
         }
 
@@ -1012,7 +1026,7 @@ class SettingsRepository(context: Context) {
     var emberTheme: Boolean
         get() = _emberTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme).withEmber(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withEmber(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -1020,6 +1034,7 @@ class SettingsRepository(context: Context) {
             _posyTheme = next.posy
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
+            _tideLampTheme = next.tideLamp
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -1028,6 +1043,7 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_POSY, next.posy)
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
+                .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
                 .apply()
         }
 
@@ -1043,7 +1059,7 @@ class SettingsRepository(context: Context) {
     var ivoryTheme: Boolean
         get() = _ivoryTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme).withIvory(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withIvory(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -1051,6 +1067,7 @@ class SettingsRepository(context: Context) {
             _posyTheme = next.posy
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
+            _tideLampTheme = next.tideLamp
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -1059,6 +1076,41 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_POSY, next.posy)
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
+                .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
+                .apply()
+        }
+
+    /**
+     * 潮灯（Tide Lamp）主题档（ARC-020 D-1，v0.12.x）：默认关闭 ——
+     * 水色→泡沫白渐变画布 + 奶油卡面 1.2dp 海玻璃描边 + 深青墨圆体
+     * 字阶 + 青蓝品牌实心 + 黄油唯一暖音 + 浮动奶油底栏（全系统唯一
+     * 软投影）的睡前浅水观感；开启时动态取色自动失效（潮灯色优先于
+     * 壁纸种子色），玻璃收敛为平涂实底。互斥裁决同 [monoTheme]
+     *（后开者胜 —— 与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂 /
+     * 余烬缎带 / 象牙潮汐经 ThemeFlags 八档单点裁决）；关闭即回到现有
+     * 主题（回滚零成本）。
+     */
+    var tideLampTheme: Boolean
+        get() = _tideLampTheme
+        set(value) {
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withTideLamp(value)
+            _monoTheme = next.mono
+            _cyberpunkTheme = next.cyberpunk
+            _stompboxTheme = next.stompbox
+            _tuftTheme = next.tuft
+            _posyTheme = next.posy
+            _emberTheme = next.ember
+            _ivoryTheme = next.ivory
+            _tideLampTheme = next.tideLamp
+            prefs.edit()
+                .putBoolean(KEY_MONO_THEME, next.mono)
+                .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
+                .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
+                .putBoolean(KEY_THEME_TUFT, next.tuft)
+                .putBoolean(KEY_THEME_POSY, next.posy)
+                .putBoolean(KEY_THEME_EMBER, next.ember)
+                .putBoolean(KEY_THEME_IVORY, next.ivory)
+                .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
                 .apply()
         }
 
@@ -1254,6 +1306,9 @@ class SettingsRepository(context: Context) {
 
         /** ARC-019 D-1：象牙潮汐（Ivory Tide）档持久化键。 */
         const val KEY_THEME_IVORY = "theme_ivory"
+
+        /** ARC-020 D-1：潮灯（Tide Lamp）档持久化键。 */
+        const val KEY_THEME_TIDELAMP = "theme_tide_lamp"
 
         /** ARC-014 M3 D-13：强调色子档持久化键（eye_red / neon_cyan / flux_yellow）。 */
         const val KEY_CYBERPUNK_ACCENT = "theme_cyberpunk_accent"
@@ -1755,6 +1810,14 @@ private fun AppearanceSectionPage(
             if (THEME_IVORY_V1) {
                 Box(Modifier.fillMaxWidth().entranceStagger(6)) {
                     IvoryTideThemeCard(settings)
+                }
+            }
+            // ARC-020 §9：潮灯（Tide Lamp）主题卡 —— 第八主题档，灰度
+            // 入口同构（与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂 /
+            // 余烬缎带 / 象牙潮汐互斥 —— 后开者胜）。
+            if (THEME_TIDELAMP_V1) {
+                Box(Modifier.fillMaxWidth().entranceStagger(7)) {
+                    TideLampThemeCard(settings)
                 }
             }
             // N-WP-008 补丁（用户反馈）：系统壁纸桥独立一键启动卡 —— 与
@@ -2419,6 +2482,14 @@ private const val THEME_EMBER_V1 = true
 private const val THEME_IVORY_V1 = true
 
 /**
+ * ARC-020 §9：潮灯（Tide Lamp）主题卡灰度位 —— 与 THEME_STOMPBOX_V1 /
+ * THEME_TUFT_V1 / THEME_POSY_V1 / THEME_EMBER_V1 / THEME_IVORY_V1 相互
+ * 独立：八卡同屏可见，档位互斥经 ThemeFlags 八档单点裁决（出现对比度 /
+ * 门禁 / 真机回归问题时置 false 即整卡下线，回滚零成本）。
+ */
+private const val THEME_TIDELAMP_V1 = true
+
+/**
  * 演出海报（Stompbox Gig）主题卡（ARC-015）：奶油画布 + 墨描边 + 硬投影
  * + 方角字阶的海报墙档 —— 卡内嵌 [StompboxPosterPreview] 海报标本（预览
  * 即所得：令牌同源自 designsystem 调色板层）；与单色 / 赛博互斥（后开
@@ -2628,6 +2699,49 @@ private fun IvoryTideThemeCard(settings: SettingsRepository) {
         }
         // ARC-019 §9：内嵌潮汐标本（预览即所得，令牌同源）
         IvoryTideHeroPreview()
+    }
+}
+
+/**
+ * 潮灯（Tide Lamp）主题卡（ARC-020）：水色→泡沫白渐变画布 + 奶油
+ * 卡面 1.2dp 海玻璃描边 + 深青墨圆体字阶 + 青蓝品牌实心 + 黄油唯一
+ * 暖音 + 浮动奶油底栏的睡前浅水档 —— 卡内嵌 [TideLampHeroPreview]
+ * 标本（预览即所得：令牌同源自 designsystem 调色板层）；与单色 /
+ * 赛博 / 海报 / 毛线计数 / 花环月桂 / 余烬缎带 / 象牙潮汐互斥（后开者
+ * 胜，写入侧经 ThemeFlags 八档单点裁决）；关闭即回到现有主题。
+ */
+@Composable
+private fun TideLampThemeCard(settings: SettingsRepository) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "潮灯 · Tide Lamp",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "浅水渐变 · 奶油描边卡 · 黄油唯一暖音 · 与单色/赛博/海报/毛线/月桂/缎带/象牙互斥",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = settings.tideLampTheme,
+                onCheckedChange = { settings.tideLampTheme = it },
+            )
+        }
+        // ARC-020 §9：内嵌潮灯标本（预览即所得，令牌同源）
+        TideLampHeroPreview()
     }
 }
 

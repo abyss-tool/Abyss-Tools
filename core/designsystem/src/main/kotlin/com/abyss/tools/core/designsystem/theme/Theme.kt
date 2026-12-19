@@ -50,6 +50,12 @@ import com.abyss.tools.core.designsystem.theme.stompbox.StompboxGlassPalette
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxLightColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxShapes
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxTypography
+import com.abyss.tools.core.designsystem.theme.tidelamp.LocalTideLampTheme
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampDarkColors
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampGlassPalette
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampLightColors
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampShapes
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampTypography
 import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDarkColors
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyGlassPalette
@@ -347,6 +353,22 @@ val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
  *   沙潮）。关闭即回到现有主题 —— 回滚路径即开关本身（档位零改动，
  *   关闭态零漂移）。
  *
+ * @param tideLamp ARC-020 D-4：潮灯（Tide Lamp）主题档 —— 与 mono /
+ *   cyberpunk / stompbox / tuft / posy / ember / ivory 经
+ *   [com.abyss.tools.core.common.ThemeFlags] 写入侧互斥（后开者胜）。
+ *   开启时：动态取色短路（潮灯色优先于壁纸种子色）、色板整档换
+ *   [TideLampLightColors]（设计档，水色→泡沫白渐变画布 + 奶油卡面
+ *   #FBFBF0 + 1.2dp 海玻璃描边 #7CC5D2 + 深青墨字 #0A5B70 + 青蓝
+ *   #1E8FA8 + 黄油 #F4DC7A 唯一暖音）/ [TideLampDarkColors]（深水
+ *   夜潮三停 + 深青卡面 + 泡沫白字；黄油跨档恒定）—— 双档均风格卡
+ *   原生给定、零派生；排版换 [TideLampTypography]（Baloo 2 圆几何
+ *   单族，字重做层级，Medium 最轻）；形状换 [TideLampShapes]（卡 14 /
+ *   hero 20 / 板钮与图标片 10 / 药丸全圆）；玻璃注入 Tide Lamp 平涂
+ *   色板（奶油面 + 描边语义，零 blur / 零 lens —— 结构性失效同前六
+ *   档）；组件层（玻璃面 / 底栏 / 卡 / 章节头 / 行卡）经
+ *   [LocalTideLampTheme] 换潮灯观感（底色位 = 三停渐变画布）。关闭
+ *   即回到现有主题 —— 回滚路径即开关本身（档位零改动，关闭态零漂移）。
+ *
  *
  * 合并批次：「赛博朋克2077」与「深渊 HUD」两主题卡合并为
  *   唯一「赛博朋克2077」卡（深渊 HUD 渲染主线）—— 存量
@@ -372,6 +394,7 @@ fun AbyssTheme(
     posy: Boolean = false,
     ember: Boolean = false,
     ivory: Boolean = false,
+    tideLamp: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val isDark = darkTheme ?: isSystemInDarkTheme()
@@ -396,6 +419,9 @@ fun AbyssTheme(
     // ARC-019 D-2：ivory 档同口径短路动态取色 —— 派生 val 五级接力
     //（裁决语义不变仅加档，七个主题档全部优先于壁纸种子色）。
     val effectiveDynamicIvory = effectiveDynamicEmber && !ivory
+    // ARC-020 D-2：tideLamp 档同口径短路动态取色 —— 派生 val 六级接力
+    //（裁决语义不变仅加档，八个主题档全部优先于壁纸种子色）。
+    val effectiveDynamicTideLamp = effectiveDynamicIvory && !tideLamp
     // 合并批次：cyberpunk 档不再在本层换色板 —— 渲染主线在装配点内侧的
     // HudTheme wrapper（HUD 作用域内派生 hudColorScheme(accent) 线族色板，
     // 详见 hud/HudTheme.kt）；本层仅保留「主题语义优先于壁纸种子色」的
@@ -417,7 +443,10 @@ fun AbyssTheme(
         // ARC-019 D-3：ivory 整档替换色板（七档同构路径；明暗双档均为
         // 风格卡原生给定 —— 浅 = 设计档暖象牙纸，深 = 夜纸 + 象牙墨）。
         ivory -> if (isDark) IvoryTideDarkColors else IvoryTideLightColors
-        effectiveDynamicIvory && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        // ARC-020 D-3：tideLamp 整档替换色板（八档同构路径；明暗双档
+        // 均为风格卡原生给定 —— 浅 = 水色→泡沫白设计档，深 = 深水夜潮）。
+        tideLamp -> if (isDark) TideLampDarkColors else TideLampLightColors
+        effectiveDynamicTideLamp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -449,7 +478,12 @@ fun AbyssTheme(
         // 真实观感由 AbyssGlassSurface ivory 早退分支与 IvoryTideCapsule
         // 系列表达）。
         ivory -> IvoryTideGlassPalette
-        effectiveDynamicIvory && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
+        // ARC-020：潮灯档平涂色板（同构保底注入；风格卡的「玻璃」是
+        // 奶油面 + 1.2pt 海玻璃描边的平涂语汇〔§1「drawn with a 1.2pt
+        // sea-glass outline instead of shadow」〕，非液态玻璃管线 ——
+        // 真实观感由 AbyssGlassSurface tideLamp 早退分支表达）。
+        tideLamp -> TideLampGlassPalette
+        effectiveDynamicTideLamp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
         else -> if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
     }
     // 动效方案（U1）：物理弹簧体系取代 duration/easing；reduced motion 总闸
@@ -475,6 +509,9 @@ fun AbyssTheme(
         // ARC-019 D-4：象牙潮汐档注入通道（七档同构 —— 组件层据此换
         // 潮汐观感，业务页零感知；动态 compositionOf 即时重组）。
         LocalIvoryTideTheme provides ivory,
+        // ARC-020 D-4：潮灯档注入通道（八档同构 —— 组件层据此换潮灯
+        // 观感，业务页零感知；动态 compositionOf 即时重组）。
+        LocalTideLampTheme provides tideLamp,
         // 合并批次：强调色总线（随机翻转 / 展示态更新经同一 Local 下发，
         // HudTheme wrapper 消费线族分发；档外恒 EYE_RED 缺省）。
         LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
@@ -509,6 +546,7 @@ fun AbyssTheme(
             // = 嗓音 + sans = 舞台手）与纸面方角阶梯（风格卡 §3/§5 同源
             // 裁决 —— 「The serif is the voice」不换字即不换档）。
             typography = when {
+                tideLamp -> TideLampTypography
                 ivory -> IvoryTideTypography
                 ember -> EmberRibbonTypography
                 posy -> PosyLaurelTypography
@@ -517,6 +555,7 @@ fun AbyssTheme(
                 else -> AbyssTypography
             },
             shapes = when {
+                tideLamp -> TideLampShapes
                 ivory -> IvoryTideShapes
                 ember -> EmberRibbonShapes
                 posy -> PosyLaurelShapes

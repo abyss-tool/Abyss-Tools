@@ -254,6 +254,10 @@ class MainActivity : FragmentActivity() {
                 // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
                 // 色板 / 字阶 / 形状 / 组件潮汐观感。
                 ivory = registry.settings.ivoryTheme,
+                // ARC-020 D-5：潮灯（Tide Lamp）档同构接线 —— 八档经
+                // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
+                // 色板 / 字阶 / 形状 / 组件潮灯观感。
+                tideLamp = registry.settings.tideLampTheme,
             ) {
                 HudTheme(
                     enabled = registry.settings.cyberpunkTheme,
