@@ -283,7 +283,9 @@ object PosyLaurelDimens {
     val SheetTopPadding: Dp = 30.dp
 
     /** hero 数字与 caption 的负间距锁扣（§3「negative spacing so they
-     * read as one lockup」）。 */
+     * read as one lockup」）。负值只能以 offset 消费 —— padding 拒收负值
+     * （v0.12.93 崩溃报告 20261219-234249 实证：padding(top = 负值)
+     * 直接 IllegalArgumentException 整进程崩溃）。 */
     val FigureLockupGap: Dp = (-4).dp
 
     /** 日光放射默认射线数（§1 sunburst rays —— 读作光而非图案）。 */

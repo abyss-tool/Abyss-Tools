@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -129,8 +130,9 @@ fun PosyCoralButton(
  * 风格卡 §3：「A laurel figure always pairs a coral numeral with an
  * 17–18pt semibold ink caption directly beneath, with negative
  * spacing so they read as one lockup.」数字走 figure 字阶（ExtraBold
- * 负字距）+ [PosyLaurelDimens.FigureLockupGap] 负间距锁扣；数字色 =
- * CoralAction（on LilacSoft 大字线 3.2:1）。
+ * 负字距）+ [PosyLaurelDimens.FigureLockupGap] 负间距锁扣（以 offset
+ * 承载 —— padding 拒负值，负值即合成崩溃）；数字色 = CoralAction
+ * （on LilacSoft 大字线 3.2:1）。
  */
 @Composable
 fun PosyHeroFigure(
@@ -160,8 +162,11 @@ fun PosyHeroFigure(
                 ),
                 color = figureColor,
             )
-            // 负间距锁扣：caption 上压 4dp（§3「negative spacing …one
-            // lockup」）。
+            // 负间距锁扣：caption 视觉上压 4dp（§3「negative spacing …one
+            // lockup」）。负向错位必须用 offset 承载 —— padding 拒收负值
+            // （PaddingElement 红线：v0.12.93 崩溃报告 20261219-234249 实证
+            // IllegalArgumentException: Padding must be non-negative，设置页
+            // 外观标本一组合成即整进程崩溃）。
             Text(
                 text = caption,
                 style = TextStyle(
@@ -171,7 +176,7 @@ fun PosyHeroFigure(
                     lineHeight = 20.sp,
                 ),
                 color = captionColor,
-                modifier = Modifier.padding(top = PosyLaurelDimens.FigureLockupGap),
+                modifier = Modifier.offset(y = PosyLaurelDimens.FigureLockupGap),
             )
         }
         PosyLaurelBranch(height = laurelHeight, mirrored = true)
