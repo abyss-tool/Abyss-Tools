@@ -116,6 +116,74 @@ class ChunkTableTest {
 
     // ── 持久化重建 fail-closed ─────────────────────────────────────────
 
+    // ── N-DL-003 工作窃取 ─────────────────────────────────────────────
+
+    @Test
+    fun `窃取把最长 inflight 块的剩余对半切出且块表保持有序覆盖`() {
+        val t = table(
+            ChunkSpan(0, 3, ChunkState.INFLIGHT, 1), // 剩 3
+            ChunkSpan(4, 11, ChunkState.INFLIGHT, 4), // 剩 8（最长）
+            ChunkSpan(12, 15, ChunkState.PENDING, 12),
+            total = 16,
+        )
+        val stolen = t.stealTail(minTailBytes = 2)
+        assertEquals("只切最长者的尾半段", ChunkSpan(8, 11, ChunkState.PENDING, 8), stolen)
+        val spans = t.toSpans()
+        assertEquals(4, spans.size)
+        assertEquals("受害者收窄到 cut-1", ChunkSpan(4, 7, ChunkState.INFLIGHT, 4), spans[1])
+        assertEquals("新块紧跟受害者（有序）", ChunkSpan(8, 11, ChunkState.PENDING, 8), spans[2])
+        assertTrue("覆盖不闭合即失败", t.coverageOk() == false) // 尚有未完成块
+        var cursor = 0L
+        spans.forEach {
+            assertEquals(cursor, it.start)
+            cursor = it.endInclusive + 1
+        }
+        assertEquals(16L, cursor)
+    }
+
+    @Test
+    fun `窃取门槛按尾段长度而非剩余量判定`() {
+        val t = table(ChunkSpan(0, 5, ChunkState.INFLIGHT, 0), total = 6) // 剩 6 → 尾 3
+        assertNull("尾段 3 < 门槛 4：不切", t.stealTail(minTailBytes = 4))
+        assertEquals(ChunkSpan(3, 5, ChunkState.PENDING, 3), t.stealTail(minTailBytes = 3))
+    }
+
+    @Test
+    fun `无 inflight 或门槛非法时窃取返回空`() {
+        val t = table(ChunkSpan(0, 3, ChunkState.PENDING, 0))
+        assertNull(t.stealTail(minTailBytes = 1))
+        val t2 = table(ChunkSpan(0, 3, ChunkState.INFLIGHT, 0))
+        assertNull("门槛 0 = 关闭", t2.stealTail(minTailBytes = 0))
+    }
+
+    @Test
+    fun `被切尾的块 tryAdvance 返回 TRUNCATED 且可钳位收口`() {
+        val t = table(ChunkSpan(0, 11, ChunkState.INFLIGHT, 0), total = 12)
+        t.stealTail(minTailBytes = 3) // 剩 12 → 尾 6：受害者 [0,5]，窃取 [6,11]
+        assertEquals(ChunkSpan(0, 5, ChunkState.INFLIGHT, 0), t.spanAt(0))
+
+        assertEquals(ChunkTable.AdvanceResult.ADVANCED, t.tryAdvance(0, 4))
+        assertEquals(4L, t.spanAt(0).pos)
+        // 已写到 0..3，再读 4 字节越过新边界 6 → TRUNCATED，且 pos 不被污染
+        assertEquals(ChunkTable.AdvanceResult.TRUNCATED, t.tryAdvance(0, 4))
+        assertEquals(4L, t.spanAt(0).pos)
+        assertTrue("覆盖到新边界即可收口", t.markShortenedDone(0, coveredThrough = 4 + 4))
+        assertEquals(ChunkState.DONE, t.spanAt(0).state)
+        assertEquals(6L, t.spanAt(0).pos)
+        assertEquals("窃取块仍是待领 PENDING", ChunkState.PENDING, t.spanAt(1).state)
+        assertEquals(6L, t.spanAt(1).start)
+    }
+
+    @Test
+    fun `markShortenedDone 未覆盖新边界时拒绝收口`() {
+        val t = table(ChunkSpan(0, 11, ChunkState.INFLIGHT, 0), total = 12)
+        t.stealTail(minTailBytes = 3) // 受害者 [0,5]
+        t.tryAdvance(0, 2)
+        assertFalse("只写到 pos=2 未覆盖 6", t.markShortenedDone(0, coveredThrough = 2))
+        assertEquals(ChunkState.INFLIGHT, t.spanAt(0).state)
+        assertTrue(t.markShortenedDone(0, coveredThrough = 6))
+    }
+
     @Test
     fun `重建拒绝乱序块表`() {
         var failed = false
