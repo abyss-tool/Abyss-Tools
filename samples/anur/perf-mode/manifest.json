@@ -1,0 +1,35 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.perfmode",
+  "name": "一键提速",
+  "version": "1.2.0",
+  "kind": "toy",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": ["ui.toast", "settings.global.read", "settings.global.write"],
+  "triggers": ["manual"],
+  "author": { "name": "Abyss 示例", "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc=" },
+  "autoRevert": 120,
+  "params": {
+    "scale": { "type": "enum", "label": "动画档位", "values": ["0.25", "0.5", "0.75"], "default": "0.5" }
+  },
+  "instances": [
+    { "id": "soft", "name": "柔和", "params": { "scale": "0.75" } },
+    { "id": "balanced", "name": "均衡", "params": { "scale": "0.5" } },
+    { "id": "turbo", "name": "急速", "params": { "scale": "0.25" } }
+  ],
+  "fallback": { "on": "settings.global.write", "do": "degrade" },
+  "faces": [
+    { "id": "main", "mode": "session", "entry": "main.js" },
+    { "id": "quick", "mode": "action", "label": "一键提速", "entry": "actions/quick.js", "params": { "scale": "0.5" } }
+  ],
+  "ui": {
+    "card": [
+      { "type": "status", "label": "当前档位", "bind": "{scale}" },
+      { "type": "select", "param": "scale", "label": "动画档位" },
+      { "type": "button", "label": "一键提速", "action": "quick" },
+      { "type": "note", "text": "选档位后点按钮：三个动画时长写为档位值，120 秒自动回滚" }
+    ]
+  },
+  "selftest": "selftest.js"
+}

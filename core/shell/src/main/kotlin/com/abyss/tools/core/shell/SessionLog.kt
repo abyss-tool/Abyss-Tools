@@ -50,7 +50,7 @@ data class SessionEvent(
     val id: String,
     /** 动作 id（与 ActionRunner / VerifiedAction.id 同源）。 */
     val actionId: String,
-    /** 归属工具域（展示用，如 disguise / syspower / scriptlab）。 */
+    /** 归属工具域（展示用，如 disguise / syspower / blueprint）。 */
     val toolId: String,
     val atMs: Long,
     val outcome: SessionOutcome,

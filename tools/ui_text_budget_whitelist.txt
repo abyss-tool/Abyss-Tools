@@ -26,7 +26,7 @@ e2c4074572a3eb5a7ece01493d2a073b6c01319a3560b357126d08e9fe133a20  # 错误：fai
 025f29f6966f176d1cc7e08024fc5d9728d7a6515504be646844d609159c4e26  # 错误：fail-closed 拒绝 / 中止语义（人话错误是本仓纪律）（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupEngine.kt:357）
 51ffa122c55cbafef2c510622ed27401773b06d704ccfb4dafe61149231e6982  # 错误：fail-closed 拒绝 / 中止语义（人话错误是本仓纪律）（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupEngine.kt:359）
 6a2cb38877d42c4877d5fba97bc940f70ce2541176577c7aa1de62fc6e90a9f1  # 错误：fail-closed 拒绝 / 中止语义（人话错误是本仓纪律）（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupEngine.kt:374）
-5fa5c3e5a869c8b51712e46274f299818dea39e00e026de9d5c74a59f6dde0e7  # 错误：fail-closed 拒绝 / 中止语义（人话错误是本仓纪律）（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupEngine.kt:388）
+f3cd45e0c005f9ecfbe9dae683b3b6fbe2ca57c0f80259771b32eb3d0cd259ba  # 错误：fail-closed 拒绝 / 中止语义（人话错误是本仓纪律）（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupEngine.kt:388）
 5a0678997455afa3198945d85947ed0070bbc05505dd950ab1ca3a20137a0bd8  # 错误：fail-closed 拒绝 / 中止语义（人话错误是本仓纪律）（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupEngine.kt:415）
 9ce0f406ea00ef5d0bdedec49e949aa8e6ece8a81355961daf16ec49d7a99bd3  # 错误：fail-closed 拒绝 / 中止语义（人话错误是本仓纪律）（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupEngine.kt:418）
 d199453f4f06a70ef024e23b52b65d0e65996a9f95518ca119d27f8e16094c81  # 错误：fail-closed 拒绝 / 中止语义（人话错误是本仓纪律）（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupEngine.kt:423）
@@ -87,15 +87,7 @@ af52dd5cc623f2b45634a1ae4197f2f933e13bc3c1ee544e6524c01bbcc48c81  # 授权引导
 33fa8eb7e091540ded6354715c8089335eed457f23e715a7785aea4da48a8a82  # 授权引导：Shizuku 授权卡（工具箱公共组件）（feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/ShizukuKitShared.kt:119）
 9e9ad3f43603d57409918ac7d9f8d48f70130598a074e703b62c9f0ac9ca504e  # 授权引导：Shizuku 授权卡（隔离空间页）（feature/sandbox/src/main/kotlin/com/abyss/tools/feature/sandbox/SandboxScreen.kt:694）
 edbc88fce71925ac8e2bc466760346f989fe4b2a0c1eb36d4197e5aabdbc54f0  # 高危确认：销毁空间数据不可恢复确认（feature/sandbox/src/main/kotlin/com/abyss/tools/feature/sandbox/SandboxScreen.kt:1197）
-37736a58ce86b74bdc0f3db22a7f103b6647f8bf6ecf927ac308e61e09c31176  # 高危确认：覆盖 / 载入前破坏性确认对话框（feature/scriptlab/src/main/kotlin/com/abyss/tools/feature/scriptlab/ScriptLabScreen.kt:382）
-bd1cca00d1cbae35a5e1df405c169a98eb72e46301bd5c21202f2e08af68b5e4  # 高危确认：覆盖 / 载入前破坏性确认对话框（feature/scriptlab/src/main/kotlin/com/abyss/tools/feature/scriptlab/ScriptLabScreen.kt:383）
-a2e894c03b5ff579ab6b94b31296c77d15b3c0ea972b5788715dd4523bdde2f0  # 高危确认：覆盖 / 载入前破坏性确认对话框（feature/scriptlab/src/main/kotlin/com/abyss/tools/feature/scriptlab/ScriptLabScreen.kt:398）
 1f4f59b3808970d829df500f45f643b642a58c572015a72060c5dd8161c25013  # 结果反馈：命令超时语义（feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/TerminalScreen.kt:112）
-7bbbde6946a094d423f66f9aa5fa10700236300f53518ad1b18e4eeb09e58af5  # 授权引导：Shizuku 授权卡（脚本页错误文案区）（feature/scriptlab/src/main/kotlin/com/abyss/tools/feature/scriptlab/ScriptLabScreen.kt:581）
-1f2abd910183317c8a94eb89c06888c27479517caac25a4923e66a97c9bb641c  # 授权引导：Shizuku 授权卡（脚本页错误文案区）（feature/scriptlab/src/main/kotlin/com/abyss/tools/feature/scriptlab/ScriptLabScreen.kt:582）
-81ec7ae7d004217b219cd5da34f06cfa6c6af5b6cd7ce26020dd73c2141c25d1  # 授权引导：Shizuku 授权卡（脚本页错误文案区）（feature/scriptlab/src/main/kotlin/com/abyss/tools/feature/scriptlab/ScriptLabScreen.kt:584）
-27e83166ddd01feec72848eddfd700e53d0a4425bee9a9db93a75e1a79896777  # 错误：脚本体超限 / 非法字符拒绝（feature/scriptlab/src/main/kotlin/com/abyss/tools/feature/scriptlab/ScriptLabShared.kt:152）
-40ba2694363df1c15f30712c2b92d71e12a8d082e4ced3227dbd18ffaf84c48c  # 错误：脚本体超限 / 非法字符拒绝（feature/scriptlab/src/main/kotlin/com/abyss/tools/feature/scriptlab/ScriptLabShared.kt:155）
 f5478a846bebd5c4ebb8800c66793bee63ae3317311dbe4b1cb2378e4c1ff114  # 错误：更新失败分类人话引导（UPD 通道）（feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/UpdateFailureSheet.kt:139）
 b6209d9387e7eb4ffbfd0b55049c7bf4d57c3eb7d0d494a78b28a36ef229b41c  # 错误：更新失败分类人话引导（UPD 通道）（feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/UpdateFailureSheet.kt:142）
 2a3eeaf95b322535bfef0340ef889f6ce52811e7a453b10c2655d81b98fc7966  # 错误：更新失败分类人话引导（UPD 通道）（feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/UpdateFailureSheet.kt:145）

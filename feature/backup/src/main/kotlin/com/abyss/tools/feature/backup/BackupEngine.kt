@@ -19,9 +19,11 @@ import java.util.zip.ZipOutputStream
  * 三件事（诚实边界）：
  *  1. 主壳配置与插件清单包导出：filesDir/plugins 目录全量（plugin.json 清单 +
  *     已装数据）、filesDir/blueprints 目录全量、shared_prefs/abyss_settings.xml
- *     原样字节 + 根级 manifest.json，打成 zip；
+ *     原样字节 + 根级 manifest.json，打成 zip；接入 anurjs 时（[anurBridge]）
+ *     再带上已装的 anurjs 模块安装包与模块存储（anur/ 分区，FEAT-048）；
  *  2. 恢复：先全量校验（ZipGuard 三道闸：条目名 / 体量 / 根白名单），
  *     解包进 filesDir/restore_staging 暂存区，全部成功才合并进 live 目录；
+ *     anur/ 分区的安装包不落盘，逐个交给 anurjs 重装（信任重新校验）；
  *  3. 应用私有数据（/data/data/&lt;pkg&gt; 的数据库等）的完整抽取与跨设备
  *     迁移属插件能力 —— 无 Root 不可达，这是系统边界而非工程取舍，
  *     本引擎不做也不假装能做。
@@ -64,6 +66,35 @@ object BackupEngine {
     /** plugins 根下不入包的直属目录（补丁引擎临时解包区，可重建）。 */
     private const val PLUGINS_TRANSIENT_DIR = "cache"
 
+    /** anurjs 分区的 zip 条目：anur/modules/ 下的安装包原文 + anur/kv/ 下的模块存储。 */
+    const val ANUR_MODULES = "anur/modules"
+    const val ANUR_KV = "anur/kv"
+
+    /**
+     * anurjs 分区的备份适配（FEAT-048）。app 装配时接入 —— feature:backup 不依赖
+     * anurjs 模块。没接入 = 本构建没有 anurjs：导出不含 anur/，恢复时 anur/ 只报告不落地。
+     *
+     * 装机索引与回滚票不经这里、也不入包：索引由恢复端重装后重建；回滚票是本机
+     * 系统修改的恢复凭据，换到别的设备上执行没有意义。
+     */
+    interface AnurBridge {
+        /** 已装模块的安装包原文：zip 条目名（整包摘要.anur）→ 字节。 */
+        fun packages(): List<Pair<String, ByteArray>>
+
+        /** 模块存储目录（恢复时整目录合并，语义同其它分区）。 */
+        fun kvDir(): File
+
+        /**
+         * 重装一个安装包：信任链路照常走一遍，高风险能力的授权不随备份带过来。
+         * 返回 null 表示装好，否则是人话原因。
+         */
+        fun install(bytes: ByteArray): String?
+    }
+
+    /** anurjs 适配（装配时写入一次，之后只读）。 */
+    @Volatile
+    var anurBridge: AnurBridge? = null
+
     // ── 数据模型（纯 JVM，单测可直接构造）────────────────────────────
 
     /** 备份包根级 manifest 的五字段契约（schema 固定 [SCHEMA]）。 */
@@ -81,6 +112,8 @@ object BackupEngine {
         val totalBytes: Long,
         val manifest: BackupManifest,
         val roots: List<String>,
+        /** 备份包里的 anurjs 模块安装包个数（恢复时会逐个重装）。 */
+        val anurModules: Int = 0,
     )
 
     /** 恢复执行报告：restored = 合并进 live 目录的文件数；skipped = 条目
@@ -134,6 +167,17 @@ object BackupEngine {
                 putFileEntry(zos, "prefs/$SETTINGS_FILE_NAME", settings)
                 settingsIncluded = true
             }
+            // anur/**：已装的 anurjs 模块（安装包原文）+ 模块存储。装机索引与回滚票
+            // 不入包 —— 索引由恢复端重装后重建，回滚票只在本机有意义
+            anurBridge?.let { bridge ->
+                for ((name, bytes) in bridge.packages()) {
+                    putBytesEntry(zos, "$ANUR_MODULES/$name", bytes)
+                }
+                val kvRoot = bridge.kvDir()
+                for (file in collectZipAssets(kvRoot)) {
+                    putFileEntry(zos, "$ANUR_KV/" + zipRelativeName(file, kvRoot), file)
+                }
+            }
             // manifest.json 收尾（org.json：Android 内置，零依赖）
             val manifest = JSONObject()
                 .put("schema", SCHEMA)
@@ -173,6 +217,14 @@ object BackupEngine {
         }
         zos.putNextEntry(entry)
         file.inputStream().use { input -> input.copyTo(zos) }
+        zos.closeEntry()
+    }
+
+    /** 内存字节入包（anurjs 安装包原文这类不落临时文件的条目）。 */
+    private fun putBytesEntry(zos: ZipOutputStream, zipPath: String, bytes: ByteArray) {
+        val entry = ZipEntry(zipPath).apply { setSize(bytes.size.toLong()) }
+        zos.putNextEntry(entry)
+        zos.write(bytes)
         zos.closeEntry()
     }
 
@@ -248,6 +300,7 @@ object BackupEngine {
         var fileCount = 0
         var totalBytes = 0L
         val roots = mutableSetOf<String>()
+        var anurModules = 0
         ZipFile(zip).use { zf ->
             val entries = zf.entries()
             while (entries.hasMoreElements()) {
@@ -256,6 +309,7 @@ object BackupEngine {
                 roots.add(ZipGuard.rootOf(entry.name))
                 if (entry.isDirectory) continue
                 fileCount++
+                if (ZipGuard.isAnurModuleEntry(entry.name)) anurModules++
                 // zip 炸弹护栏：声明尺寸优先；头撒谎（size<=0）→ 压缩比启发
                 totalBytes += ZipGuard.estimateEntryUncompressedBytes(
                     entry.size,
@@ -272,6 +326,7 @@ object BackupEngine {
             totalBytes = totalBytes,
             manifest = manifest,
             roots = roots.sorted(),
+            anurModules = anurModules,
         )
     }
 
@@ -342,6 +397,7 @@ object BackupEngine {
             // ── 解包全量成功才到这 —— 此前 live 目录零改动 ─────────────
             restored += mergeTree(File(staging, "plugins"), File(filesDir, "plugins"), "plugins", notes)
             restored += mergeTree(File(staging, "blueprints"), File(filesDir, "blueprints"), "blueprints", notes)
+            restored += restoreAnur(File(staging, "anur"), anurBridge, notes)
 
             // prefs：写 shared_prefs 真实路径（UI 已确认 —— 引擎如实报告重启边界）
             val stagingPrefs = File(File(staging, "prefs"), SETTINGS_FILE_NAME)
@@ -370,6 +426,50 @@ object BackupEngine {
         }
         notes.add("暂存区 restore_staging 已清理")
         return RestoreReport(restoredFiles = restored, skippedFiles = skipped, notes = notes)
+    }
+
+    /**
+     * anur/ 分区的恢复：安装包不落盘，逐个交给 anurjs 重装（信任重新校验；
+     * 被拒绝的逐个点名）；模块存储整目录合并。备份包没有 anur/ 时什么都不做、
+     * 也不往报告里加话。
+     */
+    internal fun restoreAnur(stagingAnur: File, bridge: AnurBridge?, notes: MutableList<String>): Int {
+        if (!stagingAnur.isDirectory) return 0
+        val packages = File(stagingAnur, "modules")
+            .listFiles { file -> file.isFile && ZipGuard.isAnurModuleEntry("$ANUR_MODULES/${file.name}") }
+            .orEmpty()
+            .sortedBy { it.name }
+        val stagingKv = File(stagingAnur, "kv")
+        if (bridge == null) {
+            if (packages.isNotEmpty() || stagingKv.isDirectory) {
+                notes.add("备份含 ${packages.size} 个 anurjs 模块，本构建未接入 anurjs，未恢复")
+            }
+            return 0
+        }
+        var restored = 0
+        if (packages.isNotEmpty()) {
+            val rejected = ArrayList<String>()
+            for (file in packages) {
+                val reason = try {
+                    bridge.install(file.readBytes())
+                } catch (e: Exception) {
+                    "安装出错：${e.message ?: e::class.simpleName}"
+                }
+                if (reason == null) restored++ else rejected += "${file.name}（$reason）"
+            }
+            notes.add(
+                if (rejected.isEmpty()) {
+                    "anurjs 模块已重装 $restored 个（安装包逐个重新校验）"
+                } else {
+                    "anurjs 模块重装 $restored 个，${rejected.size} 个被拒绝：${rejected.joinToString("；")}"
+                },
+            )
+            if (restored > 0) {
+                notes.add("anurjs 模块的高风险能力授权与停用状态不随备份迁移，首次使用时重新征得同意")
+            }
+        }
+        restored += mergeTree(stagingKv, bridge.kvDir(), "anur/kv", notes)
+        return restored
     }
 
     /** 合并一棵树到 live 根：逐文件原子覆盖（同名盖、新增进、未知不动）。 */
@@ -441,7 +541,7 @@ object BackupEngine {
  *     单条目声明尺寸 >0 信声明；<=0（头撒谎 / 未写）按压缩比启发
  *     [COMPRESSION_RATIO_HEURISTIC] 倍估 —— 上限直接对累计值生效；
  *  3. 根白名单：zip 顶层只允许 [ALLOWED_ROOTS]（manifest.json / plugins /
- *     blueprints / prefs）—— 出现任何未知根（哪怕无害的 README）即整包
+ *     blueprints / prefs / anur）—— 出现任何未知根（哪怕无害的 README）即整包
  *     拒绝：我们不认识的容器内容，凭什么放它落地。
  */
 object ZipGuard {
@@ -453,7 +553,13 @@ object ZipGuard {
     const val COMPRESSION_RATIO_HEURISTIC: Long = 20L
 
     /** zip 顶层根白名单（与引擎备份布局一字不差）。 */
-    val ALLOWED_ROOTS: Set<String> = setOf("manifest.json", "plugins", "blueprints", "prefs")
+    val ALLOWED_ROOTS: Set<String> = setOf("manifest.json", "plugins", "blueprints", "prefs", "anur")
+
+    /** anurjs 模块安装包条目：anur/modules/ 直属的 .anur 文件（子目录里的不算）。 */
+    fun isAnurModuleEntry(entryName: String): Boolean {
+        val name = entryName.removePrefix("${BackupEngine.ANUR_MODULES}/")
+        return name != entryName && name.length > ".anur".length && name.endsWith(".anur") && '/' !in name
+    }
 
     /** 条目名校验：安全返回 null，否则人话错误（含条目名，可直接抛给用户）。 */
     fun entryNameError(entryName: String): String? = when {
@@ -493,7 +599,7 @@ object ZipGuard {
         return if (unknown.isEmpty()) {
             null
         } else {
-            "备份包包含未知根目录：${unknown.joinToString("、")}（只允许 manifest.json / plugins / blueprints / prefs）—— 拒绝"
+            "备份包包含未知根目录：${unknown.joinToString("、")}（只允许 manifest.json / plugins / blueprints / prefs / anur）—— 拒绝"
         }
     }
 }

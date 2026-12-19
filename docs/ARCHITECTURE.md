@@ -84,7 +84,7 @@ TelephonyManager / WifiManager 拿到的仍是真实值（Hook 属 LSPatch / 沙
 | 模块 | 原插件仓（已归档） | 能力 | 通道 |
 | --- | --- | --- | --- |
 | :feature:terminal | abyss-plugin-terminal | 内置终端：指令输入 / 流式输出 / 历史（50 条）/ 快捷命令 / 字号分档 | Shizuku adb shell（gateway.exec） |
-| :feature:scriptlab | abyss-plugin-python-lab | 脚本实验室：Shell/Python 编辑 → 保存 → 执行；Python 运行时探测 | printf 管道经 Shizuku（app 私有目录 shell 不可读的诚实边界） |
+| :feature:scriptlab（已下线） | abyss-plugin-python-lab | 脚本实验室：v0.12.x 下线（继任者见下文「anurjs 模块生态」） | — |
 | :feature:sandbox | abyss-plugin-sandbox | 隔离空间：多用户引擎（pm create-user / install --user --existing）免 Root 双开 | Shizuku + pm/am 通道 |
 | :feature:media | abyss-plugin-media-lab | 媒体实验室：音频提取（AAC→M4A）/ 去音轨 / 关键帧对齐裁剪 | MediaExtractor + MediaMuxer 无重编码；MediaStore 输出 |
 | :feature:netaudit | abyss-plugin-network-guard | 流量审计：应用维度流量画像 / 榜单 / 双向流量条 | dumpsys netstats（解析器纯 JVM 可单测） |
@@ -110,6 +110,34 @@ TelephonyManager / WifiManager 拿到的仍是真实值（Hook 属 LSPatch / 沙
 Android 15/16 适配立场（16KB / edge-to-edge / RECEIVER 加固 / FGS 等
 逐项矩阵）见 [ANDROID_COMPAT.md](ANDROID_COMPAT.md)。
 
+## anurjs 模块生态（FEAT-048，规范 ANUR-1）
+
+脚本实验室下线不是把可编程能力删掉，而是换成可分发的模块包：`.anur`
+包（纯 ZIP，`manifest.json` 置首且不压缩，`META-INF/hashes.sha256` 逐文件
+摘要，`META-INF/sig.ed25519` 作者签名）由宿主校验后装进本地仓库，再在
+Rhino 沙箱里运行。信任只有两条路：整包 SHA-256 命中随 APK 分发的内置
+固定表，或作者 Ed25519 签名校验通过；固定表认的是字节不是来源，侧载的
+同字节包同样按内置信任处理。
+
+| 模块 | 能力 | 通道 |
+| --- | --- | --- |
+| :core:anur | 包格式与校验（ANUR-1）/ 能力注册表（24 个标签，L0–L3 四级风险）/ 能力网关 / Rhino 沙箱运行时 / 总线 / 键值存储与回滚票 / 卡片 DSL（10 种控件）/ 触发器解析；纯 JVM，可单测 | 无 Android 依赖 |
+| :feature:anur | 模块仓库（安装 · 升级 · 卸载 · 停用 · 自检）/ 平台能力执行器（Shizuku → Root → SDK 直调回退链）/ 模块库 · 详情与运行容器 · Playground · 审计与接线台四个页面 / 间隔 · 广播 · 开机三类后台触发 / `anur://` 深链与 `.anurcard` 卡带入口 | Shizuku adb shell / Root shell / SDK 直调；WorkManager（间隔 ≥15 分钟，开机后延迟 10 秒）；动态注册广播接收器（`RECEIVER_NOT_EXPORTED`） |
+
+能力网关对每次调用走同一条裁决链：限流 → 是否声明 → 标签是否已知 → 后台
+只放行 L0 → 自检只放行 L0 → 瞬态模块禁写 → 参数校验 → 权限源路由 →
+风险分级（L0 直接放行，L1 需用户同意，L2 每次调用单独确认，L3 一律拒绝）
+→ 执行。写状态的能力在执行时登记回滚票，模块声明的 `autoRevert` 到期后
+由宿主自动恢复原值；同一模块连续崩溃会被崩溃隔离停用。后台触发（间隔 /
+广播 / 开机）以 DAEMON 模式运行，网关只放行 L0；会话打开或上一次后台运行
+未结束时让行，不排队重入。
+
+外部入口只有两条，且都要经过用户确认：`anur://s?m=<模块id>&p=参数[&f=<入口>]`
+深链，以及 MIME 为 `application/vnd.anur.card+json` 的 `.anurcard` 卡带文件
+（≤16 KiB，可带版本锁）。入口只把按清单清洗过的参数交给模块的会话入口重新
+打开，不会自动触发任何动作；模块未安装、已停用、版本不符或入口不存在时，
+用提示说明原因并停在模块库。
+
 ## 导航与返回栈
 
 框架期不引 navigation-compose：`AbyssBackStack` 自维护
@@ -121,6 +149,11 @@ v0.9.13（FEAT-034）起顶层 tab 为四项：仪表盘 / 功能 / 插件 / 设
 「插件」独立 tab 直达顶层插件中心（`onBack = null`，无返回箭头）；
 `tabIndex` 精确映射 0-3，详情页返回 -1；`selectTab` 非法索引
 fail-closed 直接 return（替代旧 `else -> Settings` 猜测）。
+
+FEAT-048 起顶层 tab 为五项：仪表盘 / 功能 / 插件 / 脚本 / 设置 ——
+「脚本」承载 anurjs 模块库（深链或卡带打开某个模块时，先 `selectTab(4)`
+回到模块库，再把 `Screen.AnurDetail(id)` 压栈，详情页的返回仍回到模块库）；
+`tabIndex` 映射 0-4。
 
 v0.6.0 起返回栈可序列化（`rememberSaveable` + listSaver）：旋转 /
 深浅色切换 / 进程重建后原位恢复；AppManagerDetail 只序列化包名键，
@@ -176,7 +209,7 @@ App UpdateChecker（比对 SemVer）→ 增量命中 / 整包
   完整引擎」的能力才做成插件**（构建底座 / 病毒特征引擎 / 整机虚拟机）；
   其余一律 `ToolStatus.BUILT_IN` 内置主壳 —— v0.8.0 将原六个重型插件
   （终端 / Python / 沙箱 / 媒体 / 网络 / 备份）全部内置化落地真实功能页
-  （:feature:terminal / :feature:scriptlab / :feature:sandbox /
+  （:feature:terminal / :feature:scriptlab〔已下线〕/ :feature:sandbox /
   :feature:media / :feature:netaudit / :feature:backup），对应六仓归档
 - Shizuku 授权声明：独立 APK 插件可在 manifest 声明 `shizuku.ownAuth`（per-app 授权，不继承宿主）—— 插件详情页展示独立授权引导
 - 宿主契约：`PluginContract.HOST_API_VERSION`（只增不减），

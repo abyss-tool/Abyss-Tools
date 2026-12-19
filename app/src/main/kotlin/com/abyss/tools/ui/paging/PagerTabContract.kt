@@ -71,6 +71,16 @@ object PagerTabs {
             override val refreshable = false
             override fun content(): @Composable () -> Unit = { PagingTabContentHost(tabIndex = 3) }
         },
+        // FEAT-048 anurjs：模块生态（模块库 / 运行容器 / 审计接线台）
+        object : PagerTabContract {
+            override val index = 4
+            override val menuId = R.id.tab_anur
+            override val label = "脚本"
+            override val rootScreen = Screen.Anur
+            override val claimsHorizontalGesture = false
+            override val refreshable = true // 模块安装后刷新列表
+            override fun content(): @Composable () -> Unit = { PagingTabContentHost(tabIndex = 4) }
+        },
     )
 
     /** 非法索引 fail-closed（FR-003）：不猜测、不静默换页，返回 null。 */

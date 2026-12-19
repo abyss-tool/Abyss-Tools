@@ -1,13 +1,19 @@
 # N-SCR-001 · 签名脚本/规则仓库与沙盒预演
 
+> **下线说明**：消费方脚本实验室（`FEAT-014`）已下线，本规格的客户端
+> （`ScriptIndexModels` / `ScriptScanner` / `ScriptAssetStore` / `ScriptRepository`）、
+> 渠道常量 `SCRIPT_INDEX_JSON` 与夹具镜像均已移除，契约 `DC-015` 停用。
+> 第三方可执行内容的现行通道是 anurjs 模块生态：
+> `.anur` 包 + 作者 Ed25519 签名，不再依赖远端脚本索引。下文保留为历史规格。
+
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力）  
-> 状态：**已实现（v0.12 批次 · 客户端与夹具先行，发布仓通道待签名上线）** ｜ 优先级：**P0** ｜ 里程碑：**M2** ｜ 承载形态：**数据资产 + BUILT_IN** ｜ 基线：**v0.11.39 / versionCode 113** ｜ 编制日期：**2026-12-07**
+> 状态：**已下线（随 `FEAT-014` 脚本实验室下线）** ｜ 优先级：**P0** ｜ 里程碑：**M2** ｜ 承载形态：**数据资产 + BUILT_IN** ｜ 基线：**v0.11.39 / versionCode 113** ｜ 编制日期：**2026-12-07**
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `N-SCR-001` |
 | 所属域 | 新增能力 |
-| 承载形态 | 数据资产 + BUILT_IN（`:feature:scriptlab` + `:core:update` + `:core:common`） |
+| 承载形态 | 数据资产 + BUILT_IN（已下线；原 `:feature:scriptlab` + `:core:update` + `:core:common`） |
 | 当前状态 | 已实现（v0.12 批次）：索引契约 + 条目校验 + 六类红线扫描 + 摘要前置资产仓 + 先验签仓库 + ScriptLab 仓库卡与沙盒预演 + 14 例单测 + 夹具镜像均已落地；发布仓 `scripts/index.json` 尚未发布（待 `RELEASE_SIGNING_KEY` 签名），客户端先行 + 夹具镜像，通道上线后即通 |
 | 优先级 / 里程碑 | P0 / M2 |
 | 标签 | 签名脚本 · 沙盒预演 · fail-closed · 通道契约镜像 |

@@ -1,6 +1,7 @@
 package com.abyss.tools.ui
 
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
@@ -123,6 +124,13 @@ import com.abyss.tools.feature.interactive.GyroInteractionSource
 import com.abyss.tools.feature.interactive.touchParallax
 import com.abyss.tools.feature.appmgr.AppDetailScreen
 import com.abyss.tools.feature.appmgr.AppManagerScreen
+import com.abyss.tools.feature.anur.AnurAuditScreen
+import com.abyss.tools.feature.anur.AnurDetailScreen
+import com.abyss.tools.feature.anur.AnurOpenRequests
+import com.abyss.tools.feature.anur.AnurOpenResolution
+import com.abyss.tools.feature.anur.AnurRuntimeHub
+import com.abyss.tools.feature.anur.AnurScreen
+import com.abyss.tools.feature.anur.userMessage
 import com.abyss.tools.feature.appmgr.AbyssAppInfo
 import com.abyss.tools.feature.backup.BackupScreen
 import com.abyss.tools.feature.battery.BatteryDoctorScreen
@@ -150,7 +158,6 @@ import com.abyss.tools.feature.privacyguard.PrivacyGuardScreen
 import com.abyss.tools.feature.polyglot.PolyglotScreen
 import com.abyss.tools.feature.qrcraft.QrCraftScreen
 import com.abyss.tools.feature.sandbox.SandboxScreen
-import com.abyss.tools.feature.scriptlab.ScriptLabScreen
 import com.abyss.tools.feature.settings.SettingsScreen
 import com.abyss.tools.feature.settings.SettingsSectionScreen
 import com.abyss.tools.feature.settings.SettingsSections
@@ -177,7 +184,9 @@ import com.abyss.tools.core.common.background.WallpaperSourceInputs
 import com.abyss.tools.core.common.background.WallpaperSourceResolver
 import com.abyss.tools.core.common.background.WallpaperSourceKind
 import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.sign
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -196,6 +205,15 @@ sealed interface Screen {
     data object Settings : Screen
     data object PluginHub : Screen
     data class PluginDetail(val pluginId: String) : Screen
+
+    /** FEAT-048：anurjs 模块库（第 5 个 tab「脚本」的根页）。 */
+    data object Anur : Screen
+
+    /** FEAT-048：模块详情与运行容器。 */
+    data class AnurDetail(val moduleId: String) : Screen
+
+    /** FEAT-048：审计与总线接线台。 */
+    data object AnurAudit : Screen
 
     /**
      * N-BG-009：.mpkg 全机扫描与扫描件预览页（动态背景族子流程，
@@ -237,6 +255,9 @@ internal fun Screen.stateKey(): String = when (this) {
     Screen.Settings -> "settings"
     Screen.PluginHub -> "pluginhub"
     Screen.MpkgScan -> "mpkgscan"
+    Screen.Anur -> "anur"
+    Screen.AnurAudit -> "anur:audit"
+    is Screen.AnurDetail -> "anur:$moduleId"
     is Screen.SettingsSection -> "settings:$sectionId"
     is Screen.AppearanceDetail -> "appearance:$pageId"
     is Screen.PluginDetail -> "plugin:$pluginId"
@@ -317,10 +338,12 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
             Screen.NavHub -> 1
             Screen.PluginHub -> 2
             Screen.Settings -> 3
+            Screen.Anur -> 4
             // 详情页（FEAT-034 FR-002）：底栏隐藏（showBottomBar == false），
             // 无 tab 语义 —— fail-closed 返回越界值，绝不误高亮任何一格。
             is Screen.PluginDetail, is Screen.Tool, is Screen.AppManagerDetail,
             is Screen.SettingsSection, Screen.MpkgScan, is Screen.AppearanceDetail,
+            is Screen.AnurDetail, Screen.AnurAudit,
             -> -1
         }
 
@@ -352,6 +375,7 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
             1 -> Screen.NavHub
             2 -> Screen.PluginHub
             3 -> Screen.Settings
+            4 -> Screen.Anur
             else -> return
         }
         // N-ANIM-001：扫动方向 = 目标 − 当前（改栈前取值；.sign 归一化 ——
@@ -371,6 +395,9 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
             Screen.Settings -> TOKEN_SETTINGS
             Screen.PluginHub -> TOKEN_PLUGINHUB
             Screen.MpkgScan -> TOKEN_MPKGSCAN
+            Screen.Anur -> TOKEN_ANUR
+            Screen.AnurAudit -> TOKEN_ANUR_AUDIT
+            is Screen.AnurDetail -> "$PREFIX_ANUR${screen.moduleId}"
             is Screen.SettingsSection -> "$PREFIX_SETTINGS${screen.sectionId}"
             is Screen.AppearanceDetail -> "$PREFIX_APPEARANCE${screen.pageId}"
             is Screen.PluginDetail -> "$PREFIX_PLUGIN${screen.pluginId}"
@@ -385,6 +412,9 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
         private const val TOKEN_SETTINGS = "settings"
         private const val TOKEN_PLUGINHUB = "pluginhub"
         private const val TOKEN_MPKGSCAN = "mpkgscan"
+        private const val TOKEN_ANUR = "anur"
+        private const val TOKEN_ANUR_AUDIT = "anur:audit"
+        private const val PREFIX_ANUR = "anur:"
         private const val PREFIX_SETTINGS = "settings:"
         private const val PREFIX_APPEARANCE = "appearance:"
         private const val PREFIX_PLUGIN = "plugin:"
@@ -404,6 +434,13 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
                     token == TOKEN_PLUGINHUB -> screens += Screen.PluginHub
                     // N-BG-009：扫描页（无参页面，token 直接恢复）
                     token == TOKEN_MPKGSCAN -> screens += Screen.MpkgScan
+                    // FEAT-048：脚本 tab 与其子页（fail-closed：未知 token 丢弃）
+                    token == TOKEN_ANUR -> screens += Screen.Anur
+                    token == TOKEN_ANUR_AUDIT -> screens += Screen.AnurAudit
+                    token.startsWith(PREFIX_ANUR) &&
+                        token.removePrefix(PREFIX_ANUR).let { it != "audit" && it.isNotEmpty() } -> {
+                        screens += Screen.AnurDetail(token.removePrefix(PREFIX_ANUR))
+                    }
                     // FEAT-035：设置分区子页 —— 未知 sectionId 整 token 丢弃（fail-closed）
                     token.startsWith(PREFIX_SETTINGS) -> {
                         val id = token.removePrefix(PREFIX_SETTINGS)
@@ -751,6 +788,39 @@ fun AbyssRoot(
         val app = registry.appInfoProvider.installedApps()
             .firstOrNull { it.packageName == pkg }
         if (app != null) backStack.push(Screen.AppManagerDetail(app))
+    }
+
+    // FEAT-048：外部打开请求（anur:// 深链 / .anurcard 卡带，AnurOpenActivity
+    // 经用户确认后投递）。这里只裁决「能不能开」：已安装且已启用 → 回到「脚本」
+    // tab 并进入详情页，由详情页认领请求（带入口与参数重开会话，不替用户点动作）；
+    // 其余情况清掉请求、人话提示、停在模块库（不替用户装东西）。
+    val pendingAnurOpen by AnurRuntimeHub.pendingOpen.collectAsState()
+    LaunchedEffect(pendingAnurOpen) {
+        val request = pendingAnurOpen ?: return@LaunchedEffect
+        val described = withContext(Dispatchers.Default) {
+            runCatching { registry.anurRegistry.repository.describe(request.moduleId) }.getOrNull()
+        }
+        when (val resolution = AnurOpenRequests.resolve(request, described)) {
+            is AnurOpenResolution.Ready -> {
+                backStack.selectTab(4)
+                if (backStack.current != Screen.AnurDetail(request.moduleId)) {
+                    backStack.push(Screen.AnurDetail(request.moduleId))
+                }
+            }
+            else -> {
+                AnurRuntimeHub.clearOpen()
+                Toast.makeText(appContext, resolution.userMessage(), Toast.LENGTH_LONG).show()
+                backStack.selectTab(4)
+            }
+        }
+    }
+
+    // FEAT-048：文件管理器「打开方式」送来的模块包（AnurOpenActivity 经用户确认后
+    // 投递）。回到「脚本」tab 的模块库根页，由模块库页认领 —— 验签、自检、L1 同意
+    // 都走与手动点「安装」相同的流程；主壳这里不碰包字节。
+    val pendingAnurInstall by AnurRuntimeHub.pendingInstall.collectAsState()
+    LaunchedEffect(pendingAnurInstall) {
+        if (pendingAnurInstall != null) backStack.selectTab(4)
     }
 
     // 插件本机状态版本号：安装 / 卸载 / 补丁应用后自增 —— 驱动插件中心
@@ -1199,6 +1269,27 @@ fun AbyssRoot(
                                 },
                             )
 
+                            // FEAT-048 anurjs：模块库 / 详情与运行容器 / 审计接线台
+                            //（第 5 个 tab「脚本」，双壳同构）。
+                            Screen.Anur -> AnurScreen(
+                                repository = registry.anurRegistry.repository,
+                                onOpenModule = { backStack.push(Screen.AnurDetail(it)) },
+                                onOpenAudit = { backStack.push(Screen.AnurAudit) },
+                                bottomClearance = bottomClearance,
+                                onBack = null,
+                            )
+
+                            is Screen.AnurDetail -> AnurDetailScreen(
+                                moduleId = screen.moduleId,
+                                registry = registry.anurRegistry,
+                                onBack = { backStack.pop() },
+                            )
+
+                            Screen.AnurAudit -> AnurAuditScreen(
+                                registry = registry.anurRegistry,
+                                onBack = { backStack.pop() },
+                            )
+
                             // N-BG-009：.mpkg 全机扫描与扫描件预览（手动 DI：
                             // 扫描内核 / 索引仓储 / 导入链均来自 ServiceRegistry；
                             // 纯用户发起前台协程，零 FGS 零后台任务）。
@@ -1435,17 +1526,6 @@ fun AbyssRoot(
                                     onRequestShizukuPermission = onRequestShizukuPermission,
                                     onOpenShizuku = onOpenShizuku,
                                     linux = registry.linuxRuntime.terminalBackend,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                ToolCatalog.ID_SCRIPT_LAB -> ScriptLabScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.shellGateway,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    // N-SCR-001 / N-EXP-002：签名脚本仓库 + 会话日志入账
-                                    scriptRepository = registry.scriptRepository,
-                                    sessionLog = registry.sessionLog,
                                     onBack = { backStack.pop() },
                                 )
 

@@ -1,33 +1,33 @@
 #!/usr/bin/env python3
 """policy_contract_test.py —— 新契约夹具校验 + 坏输入自测（local_gate 第 14 步）。
 
-N-SCR-001（DC-015 abyss-script-index-v1）与 N-POL-001（DC-016
-abyss-policy-v1）两份新契约的夹具镜像校验（DC-010 纪律：夹具即通道契约
-镜像，validate_manifests.py 同款思路的扩展步）；v0.12 M3 批次扩容：
+N-POL-001（DC-016 abyss-policy-v1）等新契约的夹具镜像校验（DC-010 纪律：
+夹具即通道契约镜像，validate_manifests.py 同款思路的扩展步）；v0.12 M3
+批次扩容，FEAT-048 批次移除已下线的脚本索引部分：
 
-  1. 校验 `core/update/src/test/resources/channel/script-index.json`：
-     schema / id 形态 / SemVer（无前导零、不超 Int）/ kind / riskLevel /
-     capabilities 白名单 / https + 拉取域白名单 / 体积正且有界 / 64 位
-     十六进制摘要 / license —— 与 Kotlin `ScriptIndexPolicy` 逐条同构；
-  2. 校验 `feature/syspower/src/test/resources/policy/policy-templates.json`：
+  1. 校验 `feature/syspower/src/test/resources/policy/policy-templates.json`：
      schema / id / SemVer / 包名精确（禁通配、须点分、不重复）/ 权限名形态 /
      appop 枚举（大写下划线 + allow/ignore/default）/ 触发器类型白名单 /
      invalidatedBy 非空 —— 与 Kotlin `PolicyValidation` 逐条同构；
-  3. 校验 `feature/syspower/src/test/resources/scenario/scenario-profiles.json`
+  2. 校验 `feature/syspower/src/test/resources/scenario/scenario-profiles.json`
      （DC-017 abyss-scenario-v1）：字段分层三组（display / scheduler /
      overlay）/ 取值域（refresh 30-240 或 auto、dpi 120-640、cache 16-128
      或 default）/ 标题禁 shell 元字符 / 触发器白名单 / invalidatedBy
      非空 —— 与 Kotlin `ScenarioValidation` 逐条同构；
-  4. 校验 `feature/battery/src/test/resources/telemetry/telemetry-samples.jsonl`
+  3. 校验 `feature/battery/src/test/resources/telemetry/telemetry-samples.jsonl`
      （DC-018 abyss-telemetry-v1）：逐行 JSON（单行一样本）/ schema /
      sampledAt 正整数 / 不可读字段 null（绝不填 0）/ 夹具恰含 1 条坏行
      （坏行跳过口径的镜像断言）—— 与 Kotlin `TelemetryParsers` 同构；
-  5. 遥测零网络静态断言（N-VIZ-001 AC-002）：`feature/battery` 源集与
+  4. 遥测零网络静态断言（N-VIZ-001 AC-002）：`feature/battery` 源集与
      构建脚本零网络引用（import 层面拒 okhttp / java.net / HttpClient /
      core:update —— 模块依赖图的结构性保证升格为 CI 门禁）；
-  6. `--self-test`：一组「必须被拒」的坏输入夹具（前导零 SemVer / 通配符
-     包名 / 非 https URL / 坏 sha256 / 空 invalidatedBy / 超域 dpi / 元
-     字符标题……），规则失灵会在 CI 直接暴露（门禁自测基线纪律）。
+  5. `--self-test`：一组「必须被拒」的坏输入夹具（通配符包名 / 非 https
+     模板字段 / 坏 appop / 空 invalidatedBy / 超域 dpi / 元字符标题……），
+     规则失灵会在 CI 直接暴露（门禁自测基线纪律）。
+
+历史：N-SCR-001（DC-015 abyss-script-index-v1）脚本索引夹具校验随 FEAT-014
+脚本实验室下线一并移除 —— 脚本能力的继任者 FEAT-048 anurjs 模块生态由
+`tools/validate_anur.py` 独立把关（包格式 / 摘要钉选 / 能力标签）。
 
 用法：
   python3 tools/policy_contract_test.py             # 夹具校验
@@ -49,28 +49,16 @@ REPO_ROOT_DEFAULT = Path(__file__).resolve().parent.parent
 
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 INT_MAX = 2**31 - 1
-SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
-SCRIPT_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 POLICY_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 PACKAGE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$")
 PERMISSION = re.compile(r"^[a-z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$")
 APP_OP = re.compile(r"^[A-Z_]+$")
-SCRIPT_KINDS = {"shell", "python"}
-RISK_LEVELS = {"low", "medium", "high"}
 APP_OP_MODES = {"allow", "ignore", "default"}
-KNOWN_CAPABILITIES = {"SHIZUKU_SHELL"}
 TRIGGER_TYPES = {"FOREGROUND_PACKAGE", "TIME", "BATTERY_LEVEL", "CHARGING"}
 SCENARIO_SHELL_METACHARS = set(";&|`$\"'\\<>")
 SCENARIO_REFRESH_MIN, SCENARIO_REFRESH_MAX = 30, 240
 SCENARIO_DPI_MIN, SCENARIO_DPI_MAX = 120, 640
 SCENARIO_CACHE_MIN, SCENARIO_CACHE_MAX = 16, 128
-SCRIPT_INDEX_HOSTS = {
-    "raw.githubusercontent.com",
-    "github.com",
-    "objects.githubusercontent.com",
-    "release-assets.githubusercontent.com",
-}
-MAX_ASSET_BYTES = 64 * 1024 * 1024
 
 errors: list[str] = []
 
@@ -98,79 +86,6 @@ def check_semver(value, where: str) -> None:
     oversize = [x for x in value.split(".") if int(x) > INT_MAX]
     if oversize:
         fail(f"{where}: 版本号数值段超 Int 范围 → {value!r}")
-
-
-def script_url_problem(url) -> str | None:
-    if not isinstance(url, str) or not url.startswith("https://"):
-        return f"url 必须为 https → {url!r}"
-    try:
-        host = url.split("/", 3)[2].lower()
-    except IndexError:
-        return f"url 形态非法 → {url!r}"
-    if host not in SCRIPT_INDEX_HOSTS:
-        return f"拉取域不在白名单（{host}）"
-    return None
-
-
-def validate_script_item(item, where: str) -> None:
-    if not isinstance(item, dict):
-        fail(f"{where}: 条目应为对象 → {item!r}")
-        return
-    sid = item.get("id", "")
-    if not isinstance(sid, str) or not SCRIPT_ID.match(sid):
-        fail(f"{where}: id 形态非法（仅小写字母/数字/中划线，1..64 位）→ {sid!r}")
-    check_semver(item.get("version"), f"{where}.version")
-    check_semver(item.get("minApp"), f"{where}.minApp")
-    kind = str(item.get("kind", "")).lower()
-    if kind not in SCRIPT_KINDS:
-        fail(f"{where}: kind 非法（仅 shell / python）→ {item.get('kind')!r}")
-    risk = str(item.get("riskLevel", "")).lower()
-    if risk not in RISK_LEVELS:
-        fail(f"{where}: riskLevel 非法（仅 low / medium / high）→ {item.get('riskLevel')!r}")
-    caps = item.get("capabilities")
-    if not isinstance(caps, list) or not caps:
-        fail(f"{where}: capabilities 为空（脚本必须显式声明能力面）")
-    else:
-        unknown = [c for c in caps if c not in KNOWN_CAPABILITIES]
-        if unknown:
-            fail(f"{where}: 未知能力声明 → {unknown}")
-    problem = script_url_problem(item.get("url"))
-    if problem:
-        fail(f"{where}: {problem}")
-    size = item.get("sizeBytes")
-    if not isinstance(size, int) or size <= 0:
-        fail(f"{where}: sizeBytes 必须为正数 → {size!r}")
-    elif size > MAX_ASSET_BYTES:
-        fail(f"{where}: sizeBytes 超上限（64MB）→ {size!r}")
-    sha = item.get("sha256")
-    if not isinstance(sha, str) or not SHA256.match(sha):
-        fail(f"{where}: sha256 缺失或非 64 位十六进制 → {sha!r}")
-    if not item.get("license"):
-        fail(f"{where}: license 缺失")
-
-
-def check_script_index_fixture(root: Path) -> None:
-    path = root / "core/update/src/test/resources/channel/script-index.json"
-    data = read_json(path)
-    if data is None:
-        return
-    before = len(errors)
-    if data.get("schema") != "abyss-script-index-v1":
-        fail(f"{path}: schema 应为 abyss-script-index-v1")
-    items = data.get("items", [])
-    if not isinstance(items, list) or not items:
-        fail(f"{path}: items 应为非空数组")
-        return
-    seen = set()
-    for item in items:
-        sid = item.get("id", "unknown") if isinstance(item, dict) else "unknown"
-        validate_script_item(item, f"{path}[{sid}]")
-        if isinstance(item, dict) and item.get("id") in seen:
-            fail(f"{path}: id 重复登记 → {item.get('id')}")
-        if isinstance(item, dict):
-            seen.add(item.get("id"))
-    if len(errors) == before:
-        print(f"[policy-contract] 脚本索引夹具：{len(items)} 条目校验通过")
 
 
 def validate_policy_template(t, where: str) -> None:
@@ -451,41 +366,6 @@ def self_test() -> int:
             print(f"[self-test] ✗ {desc} {detail}", file=sys.stderr)
 
     with tempfile.TemporaryDirectory() as td:
-        # 坏脚本索引条目逐一被拒
-        bad_script_items = {
-            "前导零 version": {"version": "01.2.3"},
-            "非 https url": {"url": "http://raw.githubusercontent.com/x"},
-            "白名单外域": {"url": "https://evil.example.com/a.zip"},
-            "坏 sha256": {"sha256": "deadbeef"},
-            "空 capabilities": {"capabilities": []},
-            "未知能力": {"capabilities": ["ROOT"]},
-            "体积为零": {"sizeBytes": 0},
-            "体积超限": {"sizeBytes": 128 * 1024 * 1024},
-            "非法 kind": {"kind": "lua"},
-            "非法 riskLevel": {"riskLevel": "extreme"},
-            "缺 license": {"license": ""},
-        }
-        base_item = {
-            "id": "clean-cache-lite",
-            "version": "1.0.0",
-            "minApp": "0.11.39",
-            "kind": "shell",
-            "riskLevel": "low",
-            "capabilities": ["SHIZUKU_SHELL"],
-            "url": "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/scripts/assets/a.zip",
-            "sizeBytes": 4096,
-            "sha256": "a" * 64,
-            "license": "UGRL-1.0",
-        }
-        for name, patch in bad_script_items.items():
-            item = {**base_item, **patch}
-            errors.clear()
-            validate_script_item(item, "self-test")
-            check(f"脚本条目坏输入被拒：{name}", bool(errors), f"→ {errors!r}")
-        errors.clear()
-        validate_script_item(base_item, "self-test")
-        check("脚本条目合法输入不误报", not errors, f"→ {errors!r}")
-
         # 坏策略模板逐一被拒
         base_policy = {
             "schema": "abyss-policy-v1",
@@ -587,7 +467,7 @@ def self_test() -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="新契约夹具校验 + 坏输入自测（N-SCR-001 / N-POL-001 / N-SCN-001 / N-VIZ-001）")
+    parser = argparse.ArgumentParser(description="新契约夹具校验 + 坏输入自测（N-POL-001 / N-SCN-001 / N-VIZ-001）")
     parser.add_argument("--root", type=Path, default=REPO_ROOT_DEFAULT)
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
@@ -595,7 +475,6 @@ def main() -> int:
     if args.self_test:
         return self_test()
 
-    check_script_index_fixture(args.root)
     check_policy_fixture(args.root)
     check_scenario_fixture(args.root)
     check_telemetry_fixture(args.root)
@@ -605,7 +484,7 @@ def main() -> int:
         for e in errors:
             print(f"  - {e}", file=sys.stderr)
         return 1
-    print("[policy-contract] ✓ 脚本索引 / 策略模板 / 场景档位 / 遥测样本夹具全部通过（DC-015/016/017/018 镜像 + 零网络断言）")
+    print("[policy-contract] ✓ 策略模板 / 场景档位 / 遥测样本夹具全部通过（DC-016/017/018 镜像 + 零网络断言）")
     return 0
 
 

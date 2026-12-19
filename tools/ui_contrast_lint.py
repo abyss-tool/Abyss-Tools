@@ -35,7 +35,7 @@ WHITELIST_TAG = "ARC-013"
 # N-UI-002 PR-2（D-02 批次 1/4）：+ 门面五页（dashboard / navhub / plugins /
 # settings / onboarding，plugins 域 N-UI-001 零回退）。
 # N-UI-002 PR-3（D-02 批次 2/4）：+ 系统工具域七页（syspower / shizukukit /
-# battery / guard / terminal / scriptlab / appmgr）。
+# battery / guard / terminal / scriptlab（已随 FEAT-014 下线）/ appmgr）。
 # N-UI-002 PR-4（D-02 批次 3/4）：+ 伪装与数据域七页（disguise / blueprint /
 # backup / sandbox / privacyguard / netaudit / media）。
 # N-UI-002 PR-5（D-02 批次 4/4，收口）：+ 美化四页（island / wallpaper /

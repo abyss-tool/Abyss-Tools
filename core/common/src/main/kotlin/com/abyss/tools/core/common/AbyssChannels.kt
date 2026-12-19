@@ -48,13 +48,9 @@ object AbyssChannels {
     const val PLUGIN_INDEX_JSON: String =
         "https://raw.githubusercontent.com/abyss-tool/Abyss-Plugins/main/plugins.json"
 
-    /**
-     * 签名脚本仓库索引（N-SCR-001 / DC-015）：发布仓 main 分支 scripts/ 下
-     * 的 `index.json` + 同名 `.minisig`（Ed25519 detached 签名，先验签再解析）。
-     * 默认关闭自动检查（FR-007）—— ScriptLab「刷新仓库」显式拉取。
-     */
-    const val SCRIPT_INDEX_JSON: String =
-        "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/scripts/index.json"
+    // 注：N-SCR-001 的签名脚本仓库索引常量（SCRIPT_INDEX_JSON）已随 FEAT-014
+    // 脚本实验室下线移除；脚本能力的继任者是 FEAT-048 anurjs 模块生态 —— 模块
+    // 走 .anur 包 + 作者签名，不再依赖远端脚本索引。
 
     // N-UPD-004 v3（v0.12.20）· 实验全量下线裁决：远端镜像目录清单
     // （MIRRORS_JSON / abyss-mirror-index-v1）随镜像竞速实验移除 —— 择镜

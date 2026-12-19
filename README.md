@@ -76,7 +76,7 @@
 
 ## ✨ 能力全景
 
-31 个工具 · 10 个分类（`ToolCatalog` 是导航页唯一数据底座）：
+30 个工具 · 10 个分类（`ToolCatalog` 是导航页唯一数据底座）：
 
 | 分类 | 工具 | 职责 | 形态 |
 | --- | --- | --- | :--: |
@@ -91,7 +91,6 @@
 | | Provider 探测 | Shizuku 变体与信号阈值页 | 内置 |
 | | 深渊守护 🦠 | 安装事件拦截 · ClamAV 级特征引擎 · 全盘扫描处置 | **插件** |
 | **终端与脚本** | 内置终端 | Shizuku `adb shell` 真实执行 + VT/ANSI 渲染内核 | 内置 |
-| | 脚本实验室 | Shell + Python 编辑 → 执行 + 脚本库 | 内置 |
 | | 任务蓝图 | JSON 步骤链引擎 + 双模式调度（间隔循环 / 每日定时） | 内置 |
 | **沙箱与多开** | 隔离空间 | 多用户引擎，免 Root 双开 | 内置 |
 | | 应用双开 | `pm install --user` 隔离安装 | 内置 |
@@ -113,6 +112,8 @@
 | | Polyglot 生成器 | 高级实验性：分级白名单 + 流式拼接 + ZIP 偏移修正 + 双轨检测（FEAT-047） | 内置 |
 | | Linux 运行环境 🐧 | PRoot 用户态 + QEMU 完整系统双执行域，`linux-runtime-v1` | **插件** |
 
+> 第五个 tab「脚本」不在上面的工具目录里（`ToolCatalog` 只管「功能」页）：**anurjs 模块生态**（FEAT-048）把可编程能力做成可分发的 `.anur` 模块包——内置信任（整包 SHA-256 固定表）或作者 Ed25519 签名才装得上，每次能力调用都过能力网关（24 个标签，L0–L3 四级风险），模块在 Rhino 沙箱里运行；详情页的卡片控件（滑杆 / 开关 / 下拉 / 按钮）直接回写模块参数，`anur://` 深链与 `.anurcard` 卡带是仅有的两个外部入口，且都要用户确认。
+
 > M3 全面落地：十五级字阶 + 形状阶梯 + 动态取色（Material You，Android 12+）+ SearchBar / TimePicker / PullToRefresh / InputChip / Tooltip / SegmentedButton / ModalBottomSheet / ListItem / Badge 组件体系真实应用；底栏为**液态玻璃**（blur + lens 真实折射背后内容，`core:designsystem` 的 `glass` 包归口）。
 
 ## 🧭 主界面框架
@@ -131,22 +132,24 @@
 │  ────────────────────────────────────────  │
 │  插件 Plugins（独立 tab）                    │  插件中心 ──→ 具体插件详情 ──→ 安装 APK 流水线
 │  ────────────────────────────────────────  │
+│  脚本 Anur（独立 tab，FEAT-048）              │  模块库 ──→ 详情与运行容器 / Playground / 审计接线台
+│  ────────────────────────────────────────  │
 │  设置 Settings                               │  分区导航：权限 / 界面（图标五选一·指示器·玻璃）/ 更新 / 关于
 │                                             │
 │        ╭────────────────────────────╮       │
 │        │  🌊 液态玻璃 Dark 底栏      │       │  blur + lens 真实折射背后内容
-│        │  仪表盘 · 功能 · 插件 · 设置 │       │  （Kyant0/AndroidLiquidGlass）
+│        │ 仪表盘·功能·插件·脚本·设置 │       │  （Kyant0/AndroidLiquidGlass）
 │        ╰────────────────────────────╯       │
 └────────────────────────────────────────────┘
 ```
 
 ## 🧱 模块地图
 
-38 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
+40 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
 
 | 模块 | 职责 |
 | --- | :-- |
-| `:app` | 主壳：玻璃底栏四 tab（仪表盘 / 功能 / 插件 / 设置）、返回栈、手动 DI（ServiceRegistry） |
+| `:app` | 主壳：玻璃底栏五 tab（仪表盘 / 功能 / 插件 / 脚本 / 设置）、返回栈、手动 DI（ServiceRegistry） |
 | `:vendor:backdrop` | 液态玻璃底层（[Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) vendored，Apache-2.0 + 参考仓热修） |
 | `:core:designsystem` | M3 深渊色板 + 液态玻璃组件系统（GlassSurface / 玻璃底栏 / 通用组件） |
 | `:core:common` | 纯 Kotlin：SemVer / 工具目录 / 渠道常量 / UiState / 崩溃防护 / 背景契约与策略（DC-014 · 双平面裁决数学） |
@@ -157,9 +160,11 @@
 | `:core:plugin` | 插件框架：中心索引 / 安装器 / 插件补丁通道 / 会话授权 |
 | `:core:shell` | Shizuku 执行层：`adb shell` 网关 + 指令编排（可单测） |
 | `:core:privilege` | 归墟契约（N-NXS-002）：能力面 / 快照 / grant / BootEnv / HookScope / PrivilegeClient，纯 JVM 零 Android 依赖 |
+| `:core:anur` | anurjs 内核（FEAT-048，纯 JVM + Rhino）：`.anur` 包格式与校验 / 能力注册表与网关（24 个标签，L0–L3）/ 沙箱运行时 / 总线 / 键值存储与回滚票 / 卡片 DSL / 触发器解析 |
 | `:plugin-sdk:plugin-api` | 插件契约（宿主 ↔ 插件共享 ABI，含 ABI 快照门禁） |
 | `:feature:appmgr` · `shizukukit` · `syspower` · `battery` · `guard` | 系统工具族：应用管理器 / Shizuku 工具箱（页头可进归墟引擎控制台）/ 系统控制中心 / 电池与性能 / 深渊护盾 |
-| `:feature:terminal` · `scriptlab` · `blueprint` | 终端与脚本族：内置终端（VT/ANSI 内核）/ 脚本实验室 / 任务蓝图 |
+| `:feature:terminal` · `blueprint` | 终端与脚本族：内置终端（VT/ANSI 内核）/ 任务蓝图（脚本实验室已下线，继任者为 anurjs 模块生态） |
+| `:feature:anur` | anurjs 落地层（FEAT-048）：模块仓库与平台能力执行器（Shizuku → Root → SDK 直调回退链）/ 模块库 · 详情与运行容器 · Playground · 审计接线台 / 间隔 · 广播 · 开机触发 / `anur://` 深链与 `.anurcard` 卡带入口 |
 | `:feature:sandbox` | 沙箱族：隔离空间（多用户双开） |
 | `:feature:disguise` · `privacyguard` | 伪装与隐私族：四件套 + 隐私守卫 |
 | `:feature:media` · `qrcraft` | 媒体族：媒体实验室 / 二维码工坊 |
@@ -220,7 +225,7 @@ flowchart TB
 
 | 仓库 | 说明 |
 | --- | --- |
-| [**Abyss-Tools-Preview**](https://github.com/abyss-tool/Abyss-Tools-Preview) | `:core:preview` 离线只读预览内核（markdown / json / csv / office / pdf / svg / apk 解析与渲染 + `PreviewScreen`）与 `tools/preview_gate.py`；与主仓同构工程独立演进，**尚未并入本仓模块地图**，故不计入上表 38 模块 |
+| [**Abyss-Tools-Preview**](https://github.com/abyss-tool/Abyss-Tools-Preview) | `:core:preview` 离线只读预览内核（markdown / json / csv / office / pdf / svg / apk 解析与渲染 + `PreviewScreen`）与 `tools/preview_gate.py`；与主仓同构工程独立演进，**尚未并入本仓模块地图**，故不计入上表 40 模块 |
 
 ### 归档仓（14，只读保留）
 
@@ -237,7 +242,7 @@ flowchart TB
 | `abyss-plugin-qr-craft` | v0.2 | → `:feature:qrcraft` 二维码工坊 |
 | `abyss-plugin-disguise` | v0.3 伪装内置化 | → `:feature:disguise` 伪装四件套 |
 | `abyss-plugin-terminal` | v0.8.0 大内置化 | → `:feature:terminal` 内置终端 |
-| `abyss-plugin-python-lab` | v0.8.0 | → `:feature:scriptlab` 脚本实验室 |
+| `abyss-plugin-python-lab` | v0.8.0 | → `:feature:scriptlab` 脚本实验室（已下线，继任 anurjs 模块生态） |
 | `abyss-plugin-sandbox` | v0.8.0 | → `:feature:sandbox` 隔离空间 |
 | `abyss-plugin-media-lab` | v0.8.0 | → `:feature:media` 媒体实验室 |
 | `abyss-plugin-network-guard` | v0.8.0 | → `:feature:netaudit` 流量审计 |
@@ -300,7 +305,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 11 | `ui_state_matrix.py` | 四态控件四通道完备性（颜色 / 图标 / 形状 / 文案） |
 | 12 | `ui_contrast_lint.py` | 已适配功能域 Text 显式取色（ARC-013 §7.2） |
 | 13 | `dcl_guard.py` | DexClassLoader/PathClassLoader 构造点五类坏写法红线（N-DCL-001，归口 / 校验 / 内部存储） |
-| 14 | `policy_contract_test.py` | 新契约夹具校验 + 坏输入自测（DC-015 / DC-016 / DC-017 / DC-018，N-SCR-001 / N-POL-001 / N-SCN-001 / N-VIZ-001）+ 遥测零网络静态断言（N-VIZ-001 AC-002） |
+| 14 | `policy_contract_test.py` | 新契约夹具校验 + 坏输入自测（DC-016 / DC-017 / DC-018，N-POL-001 / N-SCN-001 / N-VIZ-001）+ 遥测零网络静态断言（N-VIZ-001 AC-002） |
 | 15 | `validate_patch_channel.py` | 差分链契约：增量补丁链 fail-closed（N-UPD-004 · DC-010 镜像） |
 | 16 | `validate_blur_reference.py` | 参考图标定常量（DC-019；未标定态如实报告，不静默通过） |
 | 17 | `motion_transition_lint.py` | 换页动效链路：零飞行 / 零晃动 / 参数单一事实源（N-ANIM-002） |

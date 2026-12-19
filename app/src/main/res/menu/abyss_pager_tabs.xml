@@ -18,4 +18,8 @@
         android:id="@+id/tab_settings"
         android:icon="@drawable/abyss_ic_paging_settings"
         android:title="@string/abyss_paging_tab_settings" />
+    <item
+        android:id="@+id/tab_anur"
+        android:icon="@drawable/abyss_ic_paging_anur"
+        android:title="@string/abyss_paging_tab_anur" />
 </menu>

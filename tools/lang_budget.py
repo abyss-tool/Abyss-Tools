@@ -55,6 +55,8 @@ CLASSIFY = {
     ".cxx": "cpp",
     ".h": "cpp",
     ".hh": "cpp",
+    # FEAT-048 anurjs：ANUR-1 模块代码（Rhino ES6 子集），唯一合法落点 samples/anur/**。
+    ".js": "javascript",
     ".hpp": "cpp",
     ".lua": "lua",
     ".sh": "shell",
@@ -71,6 +73,8 @@ ASSET_EXT = {
     ".toml", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".ico", ".gif",
     ".jar", ".aar", ".apk", ".so", ".dylib", ".bat", ".ps1", ".pyc", ".minisig",
     ".jks", ".keystore", ".pem", ".crt", ".lock", ".gradle",
+    # FEAT-048 anurjs：模块包 / 演示密钥文件（二进制与文本资产，不是代码）。
+    ".anur", ".b64", ".seed",
     # 字体资产（ARC-014 M2：Rajdhani OFL 拉丁子集，res/font 形态）——
     # 与 .png/.svg 同属「不是代码」的资源形态，不入分子分母。
     ".ttf", ".otf",
@@ -100,6 +104,8 @@ THRESHOLDS: dict[str, Cap] = {
     "lua": Cap(max_pct=4.0, note="签名策略包（沙箱）"),
     "shell": Cap(max_pct=2.0, note="命令模板 / bootstrap / 工具链"),
     "python": Cap(max_pct=6.0, note="门禁脚本（§0 原写 4%，两次偏差链见文件头说明）"),
+    # FEAT-048：ANUR-1 示例模块脚本（Rhino ES6 子集），只允许出现在 samples/anur/。
+    "javascript": Cap(max_pct=2.0, note="anurjs 模块示例（FEAT-048）"),
 }
 
 # §3.1 目录白名单（唯一合法落点）。Kotlin 覆盖其余全部业务 / UI / 纯 JVM 内核，
@@ -119,7 +125,6 @@ ALLOWED_DIRS: dict[str, tuple[str, ...]] = {
     "lua": (
         "core/script/src/main/resources/lua/**",
         "feature/blueprint/**/policy/**",
-        "feature/scriptlab/**",
         "**/rules/**/*.lua",
     ),
     "cpp": (
@@ -128,6 +133,7 @@ ALLOWED_DIRS: dict[str, tuple[str, ...]] = {
     ),
     "python": ("tools/**",),
     "aidl": ("core/linux-runtime/src/main/aidl/**",),
+    "javascript": ("samples/anur/**",),
 }
 
 SPEC_ID_IN_COMMENT_RE = re.compile(r"N-[A-Z]+-\d{3}")

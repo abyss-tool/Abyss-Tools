@@ -213,6 +213,65 @@
             </intent-filter>
         </activity>
 
+        <!-- FEAT-048（anurjs 模块生态）：外部入口 —— anur://s 分享链接、.anurcard
+             卡带文件、.anur 模块包（文件管理器「打开方式」）。自身不渲染界面：
+             解析 → 用户确认 → 投递到 AnurRuntimeHub → 拉起主界面消费（装没装、
+             参数合不合法在主壳与仓库层裁决；模块包走与手动安装相同的流程）。
+             exported + BROWSABLE：浏览器 / 笔记里的 anur:// 链接可点。 -->
+        <activity
+            android:name=".AnurOpenActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.Abyss.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="anur"
+                    android:host="s" />
+            </intent-filter>
+            <!-- 卡带：专用 MIME 与扩展名两头认。content:// 的路径多数不带扩展名，
+                 靠文件管理器给出的 MIME；file:// 与按显示名路由的文档提供方靠扩展名。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/vnd.anur.card+json" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\.anurcard" />
+                <data android:pathPattern=".*\.ANURCARD" />
+            </intent-filter>
+            <!-- 模块包：同样专用 MIME 与扩展名两头认。.anur 的扩展名模式也会匹配到
+                 .anurcard 的文件名，先由卡带的专用 MIME 与文件名在 Activity 里分流。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/vnd.anur.module+zip" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\.anur" />
+                <data android:pathPattern=".*\.ANUR" />
+            </intent-filter>
+        </activity>
+
         <!-- 定位伪装引擎：mock_location 测试源注入（前台服务） -->
         <service
             android:name="com.abyss.tools.feature.disguise.LocationSpoofService"
@@ -285,6 +344,17 @@
              动作仅本 App 自发 PendingIntent 命中。 -->
         <receiver
             android:name="com.abyss.tools.feature.disguise.DisguiseBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- FEAT-048 anurjs：开机触发（模块 triggers 声明 boot）—— 只排队一次性
+             WorkManager 任务（延迟 10 秒等权限源起来），不在接收器里跑模块；
+             exported=false，系统受保护广播可送达非导出接收器。 -->
+        <receiver
+            android:name="com.abyss.tools.feature.anur.AnurBootReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
