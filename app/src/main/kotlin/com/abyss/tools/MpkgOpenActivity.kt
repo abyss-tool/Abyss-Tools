@@ -102,6 +102,8 @@ class MpkgOpenActivity : ComponentActivity() {
                 posy = if (ready) registry.settings.posyTheme else false,
                 // ARC-018 D-5：余烬缎带档同构接线（六档互斥，竞态期诚实回落关闭）。
                 ember = if (ready) registry.settings.emberTheme else false,
+                // ARC-019 D-5：象牙潮汐档同构接线（七档互斥，竞态期诚实回落关闭）。
+                ivory = if (ready) registry.settings.ivoryTheme else false,
             ) {
                 HudTheme(
                     enabled = ready && registry.settings.cyberpunkTheme,

@@ -250,6 +250,10 @@ class MainActivity : FragmentActivity() {
                 // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
                 // 色板 / 字阶 / 形状 / 组件缎带观感。
                 ember = registry.settings.emberTheme,
+                // ARC-019 D-5：象牙潮汐（Ivory Tide）档同构接线 —— 七档经
+                // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
+                // 色板 / 字阶 / 形状 / 组件潮汐观感。
+                ivory = registry.settings.ivoryTheme,
             ) {
                 HudTheme(
                     enabled = registry.settings.cyberpunkTheme,

@@ -368,4 +368,94 @@ class ThemeFlagsTest {
         assertEquals(emberOn, emberOn.withEmber(true))
         assertEquals(emberOn, emberOn.withMono(false))
     }
+
+    @Test // ARC-019 D-1：象牙潮汐档互斥矩阵（后开者胜 + 关闭不连带）
+    fun `象牙潮汐档互斥矩阵`() {
+        // 第八合法态：象牙潮汐档
+        assertTrue(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true).isLegal)
+        // 任意两档同开非法（象牙潮汐参与的六种两档组合）
+        assertFalse(ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = true, stompbox = false, tuft = false, posy = false, ember = false, ivory = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = true, tuft = false, posy = false, ember = false, ivory = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true, posy = false, ember = false, ivory = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true, ember = false, ivory = true).isLegal)
+        assertFalse(ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true, ivory = true).isLegal)
+        // 开象牙潮汐 → 其余六档强制关闭（即便此前开着）
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true),
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false).withIvory(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true),
+            ThemeFlags(mono = false, cyberpunk = true, stompbox = false, tuft = false, posy = false, ember = false).withIvory(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true, tuft = false, posy = false, ember = false).withIvory(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true, posy = false, ember = false).withIvory(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true, ember = false).withIvory(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true).withIvory(true),
+        )
+        // 开其余六档 → 象牙潮汐强制关闭
+        assertEquals(
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true).withMono(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = true, stompbox = false, tuft = false, posy = false, ember = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true).withCyberpunk(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = true, tuft = false, posy = false, ember = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true).withStompbox(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = true, posy = false, ember = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true).withTuft(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = true, ember = false),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true).withPosy(true),
+        )
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = true),
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true).withEmber(true),
+        )
+        // 关象牙潮汐不连带：其余档态保持（回滚路径）
+        assertEquals(
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false),
+            ThemeFlags(mono = true, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = false).withIvory(false),
+        )
+    }
+
+    @Test // ARC-019 D-1：七档坏值经一次写入收敛到合法态
+    fun `七档坏值经一次写入收敛`() {
+        val corrupted = ThemeFlags(mono = true, cyberpunk = true, stompbox = true, tuft = true, posy = true, ember = true, ivory = true)
+        assertFalse(corrupted.isLegal)
+        // 后开者胜：ivory 后开 → 象牙潮汐生效
+        assertEquals(
+            ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true),
+            corrupted.withIvory(true),
+        )
+        assertTrue(corrupted.withIvory(true).isLegal)
+        assertTrue(corrupted.withEmber(true).isLegal)
+        assertTrue(corrupted.withPosy(true).isLegal)
+        assertTrue(corrupted.withTuft(true).isLegal)
+        assertTrue(corrupted.withStompbox(true).isLegal)
+        assertTrue(corrupted.withMono(true).isLegal)
+        assertTrue(corrupted.withCyberpunk(true).isLegal)
+        // 幂等：重复开 / 关结论不变
+        val ivoryOn = ThemeFlags(mono = false, cyberpunk = false, stompbox = false, tuft = false, posy = false, ember = false, ivory = true)
+        assertEquals(ivoryOn, ivoryOn.withIvory(true))
+        assertEquals(ivoryOn, ivoryOn.withMono(false))
+    }
 }

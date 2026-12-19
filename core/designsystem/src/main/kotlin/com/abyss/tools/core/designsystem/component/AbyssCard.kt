@@ -28,6 +28,10 @@ import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonColors
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDayColors
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDimens
 import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideColors
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideDimens
+import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideNightColors
+import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
@@ -126,6 +130,13 @@ fun AbyssCard(
     val emberDarkCanvas = ember && MaterialTheme.colorScheme.background.luminance() < 0.5f
     val emberFill = if (emberDarkCanvas) EmberRibbonColors.Surface else EmberRibbonDayColors.Surface
     val emberRim = if (emberDarkCanvas) EmberRibbonColors.HairlineSoft else EmberRibbonDayColors.HairlineSoft
+    // ARC-019 §4.3：象牙潮汐档卡面 —— 纸面暖阶实底 + 1dp 发丝线；零投影
+    //（唯一投影预算在胶囊壳，风格卡 §6 Depth 表「Level 0 = flat paper
+    // = all content」；深档随画布走夜纸暖阶）。
+    val ivory = LocalIvoryTideTheme.current
+    val ivoryDarkCanvas = ivory && MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val ivoryFill = if (ivoryDarkCanvas) IvoryTideNightColors.Card else IvoryTideColors.Card
+    val ivoryRim = if (ivoryDarkCanvas) IvoryTideNightColors.Hairline else IvoryTideColors.Hairline
     Surface(
         modifier = when {
             stompbox -> modifier.stompboxHardShadow(
@@ -153,10 +164,12 @@ fun AbyssCard(
             tuft -> tuftFill
             posy -> posyFill
             ember -> emberFill
+            ivory -> ivoryFill
             hudActive -> HudTokens.Surface
             else -> containerRole
         },
         border = when {
+            ivory -> BorderStroke(IvoryTideDimens.Hairline, ivoryRim)
             ember -> BorderStroke(EmberRibbonDimens.Hairline, emberRim)
             tuft -> BorderStroke(
                 TuftTallyDimens.Outline,
