@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
@@ -66,7 +67,7 @@ fun EmberAmberButtonVisual(
                     emberAmberBrush()
                 } else {
                     // 禁用态：琥珀降为 38% 单色（§6 无第二投影语义）
-                    EmberRibbonColors.Gold.copy(alpha = 0.38f)
+                    SolidColor(EmberRibbonColors.Gold.copy(alpha = 0.38f))
                 },
             ),
         contentAlignment = Alignment.Center,
@@ -114,7 +115,7 @@ fun EmberAmberButton(
                 if (enabled) {
                     emberAmberBrush()
                 } else {
-                    EmberRibbonColors.Gold.copy(alpha = 0.38f)
+                    SolidColor(EmberRibbonColors.Gold.copy(alpha = 0.38f))
                 },
             ),
         contentAlignment = Alignment.Center,

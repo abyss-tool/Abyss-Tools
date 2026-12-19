@@ -1,5 +1,6 @@
 package com.abyss.tools.core.designsystem.theme.emberribbon
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -33,6 +34,41 @@ import androidx.compose.material3.lightColorScheme
  * 深色档为设计档（风格卡 dark 原值全表过线，零修正）；浅色档为派生
  * 回落档（文字位三处 Android 化修正见 Tokens 文件头）。
  */
+
+// ── 派生混色常量（role 容器位专用，装饰件不消费；先于 colorScheme
+//    声明 —— 顶层属性按文件序初始化）────────────────────────────────
+
+/** 深档 lowest：画布再压一档 #080504。 */
+internal val EmberRibbonCanvasDeep = Color(0xFF080504)
+
+/** 深档 low：#17100E（Surface 向画布的过渡阶）。 */
+internal val EmberRibbonSurfaceLow = Color(0xFF17100E)
+
+/** 深档 high：#221713（Surface 向 SurfaceHi 的过渡阶）。 */
+internal val EmberRibbonSurfaceHigh = Color(0xFF221713)
+
+/** 深档珊瑚洗染容器：Coral 20% over Surface ≈ #491F20（on #FF8A96 7.3:1）。 */
+internal val EmberRibbonCoralContainer = Color(0xFF491F20)
+
+/** 深档珊瑚容器上的文字：珊瑚提亮 #FF8A96。 */
+internal val EmberRibbonCoralOnContainer = Color(0xFFFF8A96)
+
+/** 浅档金软底：#FFE9C4（primaryContainer；on GoldInk 4.9:1）。 */
+internal val EmberRibbonGoldSoft = Color(0xFFFFE9C4)
+
+/** 浅档珊瑚软底：#FBDDE0（error/tertiaryContainer）。 */
+internal val EmberRibbonCoralSoft = Color(0xFFFBDDE0)
+
+/** 浅档珊瑚容器深文字：#8E1F30（on CoralSoft 6.9:1）。 */
+internal val EmberRibbonCoralInkDeep = Color(0xFF8E1F30)
+
+/** 浅档 lowest：#EFDFCF。 */
+internal val EmberRibbonDayLowest = Color(0xFFEFDFCF)
+
+/** 浅档 high：#F0E2D4。 */
+internal val EmberRibbonDayHigh = Color(0xFFF0E2D4)
+
+/** 深色档（设计档）。 */
 internal val EmberRibbonDarkColors: ColorScheme = darkColorScheme(
     primary = EmberRibbonColors.Gold,
     onPrimary = EmberRibbonColors.OnAmber,
@@ -70,7 +106,7 @@ internal val EmberRibbonDarkColors: ColorScheme = darkColorScheme(
 
 /**
  * 浅色档（Android 化派生）：画布 = 暖纸、卡面 = 白、正文翻暖墨；
- * 金 / 橙 / 珊瑚文字位分别压深为 GoldInk / OrangeInk / CoralInk
+ * 金 / 橙 / 珊瑚的文字位分别压深为 GoldInk / OrangeInk / CoralInk
  *（Tokens 文件头三处修正）；primary 取 GoldInk（浅底上金 role 的可读
  * 形态），primaryContainer 取金软底 —— 琥珀药丸渐变填充与暖黑标签
  * 由装饰件（EmberAmberButton）直接持有 token，不经 role。
@@ -109,35 +145,3 @@ internal val EmberRibbonLightColors: ColorScheme = lightColorScheme(
     inverseOnSurface = EmberRibbonDayColors.Canvas,
     inversePrimary = EmberRibbonColors.Gold,
 )
-
-// ── 派生混色常量（role 容器位专用，装饰件不消费）──────────────────────
-
-/** 深档珊瑚洗染容器：Coral 20% over Surface ≈ #491F20（on #FF8A96 7.3:1）。 */
-internal val EmberRibbonCoralContainer = androidx.compose.ui.graphics.Color(0xFF491F20)
-
-/** 深档珊瑚容器上的文字：珊瑚提亮 #FF8A96。 */
-internal val EmberRibbonCoralOnContainer = androidx.compose.ui.graphics.Color(0xFFFF8A96)
-
-/** 深档 lowest：画布再压一档 #080504。 */
-internal val EmberRibbonCanvasDeep = androidx.compose.ui.graphics.Color(0xFF080504)
-
-/** 深档 low：#17100E（Surface 向画布的过渡阶）。 */
-internal val EmberRibbonSurfaceLow = androidx.compose.ui.graphics.Color(0xFF17100E)
-
-/** 深档 high：#221713（Surface 向 SurfaceHi 的过渡阶）。 */
-internal val EmberRibbonSurfaceHigh = androidx.compose.ui.graphics.Color(0xFF221713)
-
-/** 浅档金软底：#FFE9C4（primaryContainer；on GoldInk 4.9:1）。 */
-internal val EmberRibbonGoldSoft = androidx.compose.ui.graphics.Color(0xFFFFE9C4)
-
-/** 浅档珊瑚软底：#FBDDE0（error/tertiaryContainer）。 */
-internal val EmberRibbonCoralSoft = androidx.compose.ui.graphics.Color(0xFFFBDDE0)
-
-/** 浅档珊瑚容器深文字：#8E1F30（on CoralSoft 6.9:1）。 */
-internal val EmberRibbonCoralInkDeep = androidx.compose.ui.graphics.Color(0xFF8E1F30)
-
-/** 浅档 lowest：#EFDFCF。 */
-internal val EmberRibbonDayLowest = androidx.compose.ui.graphics.Color(0xFFEFDFCF)
-
-/** 浅档 high：#F0E2D4。 */
-internal val EmberRibbonDayHigh = androidx.compose.ui.graphics.Color(0xFFF0E2D4)
