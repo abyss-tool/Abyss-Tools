@@ -444,8 +444,8 @@ fun CandyWheelReadoutVisual(
             body = body,
             modifier = Modifier
                 .width(
-                    CandyWheelDimens.MeterCells * CandyWheelDimens.MeterCellWidth +
-                        (CandyWheelDimens.MeterCells - 1) * CandyWheelDimens.MeterGap,
+                    CandyWheelDimens.MeterCellWidth * CandyWheelDimens.MeterCells +
+                        CandyWheelDimens.MeterGap * (CandyWheelDimens.MeterCells - 1),
                 )
                 .height(CandyWheelDimens.MeterCellHeight),
         )
