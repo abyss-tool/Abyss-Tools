@@ -68,6 +68,10 @@ import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideColors
 import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideDimens
 import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideNightColors
 import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
+import com.abyss.tools.core.designsystem.theme.tidelamp.LocalTideLampTheme
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampColors
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampDimens
+import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampNightColors
 import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDimens
@@ -320,11 +324,16 @@ fun AbyssGlassSurface(
     // 零 blur / 零折射 / 零液滴（风格卡「无卡片无盒」的 Android 化让步：
     // 表面靠发丝线分离，唯一投影留给胶囊壳 —— ivoryCapsuleShadow）。
     val ivory = LocalIvoryTideTheme.current
+    // ARC-020 §4.1：潮灯档 —— 同构结构性关闭真实采样（即便未来调用方
+    // 传入活源 backdrop 也在此归口层被拦下）：奶油实底 + 1.2dp 海玻璃
+    // 描边，零 blur / 零折射 / 零液滴（风格卡 §1「drawn with a 1.2pt
+    // sea-glass outline instead of shadow」—— 描边而非高度分离器物）。
+    val tideLamp = LocalTideLampTheme.current
     // N-BG-002 §3.4：背景自适应乘性系数（仅缩放 tint alpha，用户 FEAT-042
     // 精调值 tintOpacity 仍优先生效 —— 二者相乘，自适应只 0.6–1.2 内微调）。
     val bgAdjust = LocalBackgroundGlassAdjustment.current
     val canRender = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !stompbox && !tuft && !posy && !ember && !ivory
+    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !stompbox && !tuft && !posy && !ember && !ivory && !tideLamp
     val hasLiveSource = backdrop != null && canSampleLive
 
     // ── ARC-015 §4.1 海报面板档：白实底 + 3dp 墨描边 + 5dp 硬投影
@@ -431,6 +440,28 @@ fun AbyssGlassSurface(
             shape = shape,
             color = ivoryFill,
             border = BorderStroke(IvoryTideDimens.Hairline, ivoryRim),
+        ) {
+            CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
+                content()
+            }
+        }
+        return
+    }
+
+    // ── ARC-020 §4.1 潮灯档：奶油实底 + 1.2dp 海玻璃描边；零投影（全
+    // 系统唯一投影在浮动底栏 —— tideLampTabBarShadow ink10%/r16/y8；
+    // 深档卡面随画布走深青面）。玻璃结构性失效，绝不出现「档内残留
+    // 玻璃」（与前六档同构裁决）。
+    if (tideLamp) {
+        val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val lampFill = m3Container
+            ?: if (darkCanvas) TideLampNightColors.Surface else TideLampColors.Surface
+        val lampRim = if (darkCanvas) TideLampNightColors.Outline else TideLampColors.Outline
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = lampFill,
+            border = BorderStroke(TideLampDimens.OutlineWidth, lampRim),
         ) {
             CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
                 content()

@@ -44,6 +44,8 @@ import com.abyss.tools.core.designsystem.theme.hud.hudBackdrop
 import com.abyss.tools.core.designsystem.theme.emberribbon.emberTopGlow
 import com.abyss.tools.core.designsystem.theme.ivorytide.LocalIvoryTideTheme
 import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryTideCanvas
+import com.abyss.tools.core.designsystem.theme.tidelamp.LocalTideLampTheme
+import com.abyss.tools.core.designsystem.theme.tidelamp.tideLampCanvas
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.translucentBackdropSurfaces
 import com.abyss.tools.core.appearance.AppearanceBackdrop
@@ -242,6 +244,8 @@ class PagingShellController private constructor(
                     ember = ServiceRegistry.settings.emberTheme,
                     // ARC-019 D-5：象牙潮汐档同构接线（七档互斥，后开者胜）。
                     ivory = ServiceRegistry.settings.ivoryTheme,
+                    // ARC-020 D-5：潮灯档同构接线（八档互斥，后开者胜）。
+                    tideLamp = ServiceRegistry.settings.tideLampTheme,
                 ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
@@ -440,10 +444,13 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
     // ARC-019 D-6：象牙潮汐档实底画布同款让位（暖象牙纸 + 沙潮优先，
     // 偏好保留；旧壳同源镜像）。
     val ivoryCanvas = settings.ivoryTheme
+    // ARC-020 D-6：潮灯档实底画布同款让位（三停渐变优先，偏好保留；
+    // 旧壳同源镜像）。
+    val tideLampCanvasActive = settings.tideLampTheme
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas || emberCanvas || ivoryCanvas) {
+            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas || emberCanvas || ivoryCanvas || tideLampCanvasActive) {
                 it.copy(enabled = false)
             } else {
                 it
@@ -451,7 +458,7 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
         }
     val backdropActive = (
         appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
-        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !emberCanvas && !ivoryCanvas && !solidHudCanvas
+        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !emberCanvas && !ivoryCanvas && !tideLampCanvasActive && !solidHudCanvas
 
     // 发布（D3 单点采样描述）：tab 侧只读 BackdropBridge；动态链激活态另发
     // controller（WallpaperScreen 让位语义消费）—— SideEffect 保证组合成功
@@ -526,6 +533,12 @@ private fun AbyssBackdropHostContent(controller: PagingShellController) {
                                 heightFraction = com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideDimens.TideHeightBrowse,
                                 dark = darkTheme,
                             )
+                    } else if (LocalTideLampTheme.current) {
+                        // ARC-020 D-6：潮灯档底色位 —— 每屏同一垂直三停
+                        // 渐变（海玻璃水色 → 泡沫白，风格卡 §1；深档 =
+                        // 深水夜潮三停；旧壳同源镜像）。
+                        m.background(MaterialTheme.colorScheme.background)
+                            .tideLampCanvas(dark = darkTheme)
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }
