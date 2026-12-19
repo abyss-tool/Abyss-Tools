@@ -29,6 +29,8 @@ class DownloaderService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var collectJob: Job? = null
+    /** N-DL-005：随服务生灭的场景限速监听（蜂窝 / 省电切换就地改速率）。 */
+    private var sceneMonitor: DownloadSceneMonitor? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -37,6 +39,9 @@ class DownloaderService : Service() {
         ensureChannel()
         startForeground(NOTIFICATION_ID, buildNotification("任务启动中"))
         val repo = DownloaderRepository.get(this)
+        sceneMonitor = DownloadSceneMonitor(this) { scene ->
+            repo.applySceneRate(scene.perTaskBps)
+        }.also { it.start() }
         collectJob = serviceScope.launch {
             repo.snapshots.collect { list ->
                 if (list.none { it.state.isActive }) {
@@ -50,6 +55,8 @@ class DownloaderService : Service() {
     }
 
     override fun onDestroy() {
+        sceneMonitor?.stop()
+        sceneMonitor = null
         collectJob?.cancel()
         serviceScope.cancel()
         super.onDestroy()

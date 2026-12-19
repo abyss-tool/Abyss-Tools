@@ -58,6 +58,29 @@ class DownloaderEngine(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
+    /** N-DL-005：场景限速（0 = 无场景限制；与 config.perTaskBps 谁严谁生效）。 */
+    @Volatile
+    private var sceneBps: Long = 0L
+
+    /** 在跑任务的任务限速桶（场景切换时就地改速率，不打断在途连接）。 */
+    private val activeTaskLimiters = ConcurrentHashMap.newKeySet<RateLimiter>()
+
+    /**
+     * N-DL-005：套用当前设备场景的单任务限速（字节/秒；0 = 放开）。
+     * 幂等；对已启动的任务**就地**生效（蜂窝 / 省电 / 充电切换无需重启任务）。
+     */
+    fun setSceneRateLimit(bytesPerSecond: Long) {
+        val next = bytesPerSecond.coerceAtLeast(0L)
+        if (sceneBps == next) return
+        sceneBps = next
+        val effective = SceneRatePolicy.combine(config.perTaskBps, next)
+        activeTaskLimiters.forEach { it.updateBps(effective) }
+    }
+
+    /** 当前生效的单任务限速（字节/秒；0 = 不限）—— 手动配置与场景限速取更严者。 */
+    val effectiveTaskBps: Long
+        get() = SceneRatePolicy.combine(config.perTaskBps, sceneBps)
+
     data class EngineConfig(
         val threads: Int = 4,
         val perSourceConnections: Int = 2,
@@ -471,11 +494,18 @@ class DownloaderEngine(
         // N-DL-002 U3：多镜像时把分片摊到更多连接，但受 maxThreads 与
         // perSourceConnections 双重约束（反代按连接整形，虚增线程只会惊群）。
         val threads = if (handle.control.ranges) effectiveThreads(handle) else 1
-        val taskLimiter = RateLimiter(config.perTaskBps)
-        coroutineScope {
-            repeat(threads) { workerId ->
-                launch { workerLoop(handle, workerId, taskLimiter) }
+        // N-DL-005：任务限速桶 = 手动配置与设备场景限速取更严者；登记到活跃表，
+        // 场景切换时就地改速率（updateBps），不打断在途连接。
+        val taskLimiter = RateLimiter(effectiveTaskBps)
+        activeTaskLimiters.add(taskLimiter)
+        try {
+            coroutineScope {
+                repeat(threads) { workerId ->
+                    launch { workerLoop(handle, workerId, taskLimiter) }
+                }
             }
+        } finally {
+            activeTaskLimiters.remove(taskLimiter)
         }
 
         when {
