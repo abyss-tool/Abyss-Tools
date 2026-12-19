@@ -279,6 +279,7 @@ feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScr
 # ── ARC-014 · 霓虹夜城赛博主题档（2026-12-11）────────────────────
 core/common/src/main/kotlin/com/abyss/tools/core/common/ThemeFlags.kt :: fun ThemeFlags.withCyberpunk( :: 主题档互斥裁决内核（ARC-014 D-1 后开者胜，纯 JVM 可单测）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: LocalPosyLaurelTheme provides posy :: 花环月桂主题档注入通道（ARC-017 D-4 第五档，设置页开关即整树重组）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: LocalEmberRibbonTheme provides ember :: 余烬缎带主题档注入通道（ARC-018 D-4 第六档，设置页开关即整树重组）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/Glass.kt :: fun AbyssGlassSurface( :: 液态玻璃统一容器归口闸门（ARC-014 D-8 修订：Mono/赛博档真实采样结构性关闭）
 core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundPolicy.kt :: object BackgroundPolicy :: 背景生效裁决纯函数（ARC-014 D-8 修订：赛博档背景玻璃档位 NEUTRAL 强制，背景本体保留）
 

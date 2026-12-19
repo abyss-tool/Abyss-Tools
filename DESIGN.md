@@ -1,159 +1,140 @@
 ---
 version: alpha
-name: Posy Laurel
-description: "A soft, celebratory iOS style: cool off-white canvas with faint sunburst rays, heavy rounded type, one coral pink for every action and big number, pale outlined laurels crowning the hero figure, and a family of scalloped flower shapes — a sunny mascot with a tiny face, a lilac blob — tied by one looping red ribbon."
+name: Ember Ribbon
+description: "A warm-black listening stage lit by one signature: layered molten sound ribbons running violet → magenta → coral → orange → gold, each with a white hairline crest. The ribbons appear large once per screen and thin everywhere else, as dividers, progress and meters. Rounded heavy type, amber primary actions, flat geometric cover art and cocoa surfaces keep the rest disciplined."
 colors:
-  primary: "#FF8796"
-  accent: "#FFC53D"
-  light:
-    canvas: "#F4F3F6"
-    surface: "#FFFFFF"
-    ink: "#1F1D24"
-    secondary: "#6F6C78"
-    tertiary: "#A9A6B2"
-    hairline: "#E7E5EC"
-    coral: "#FF8796"
-    coral-deep: "#F4667A"
-    coral-soft: "#FFE4E8"
-    laurel: "#FFC6CE"
-    ribbon: "#F0525C"
-    lilac: "#D9D0F3"
-    lilac-soft: "#EFEBFA"
-    plum: "#4B4066"
-    sunny: "#FFC53D"
-    sunny-soft: "#FFF1CC"
-    sunny-ink: "#B07A00"
+  primary: "#FFC56B"
+  accent: "#FF7A1A"
   dark:
-    canvas: "#17151C"
-    surface: "#221F29"
-    ink: "#F5F3F8"
-    secondary: "#A5A1AF"
-    tertiary: "#6E6A79"
-    hairline: "#322E3B"
-    coral: "#FF8796"
-    coral-deep: "#FF9BA8"
-    coral-soft: "#4A2A31"
-    laurel: "#6B3D45"
-    ribbon: "#F0525C"
-    lilac: "#5A4F7E"
-    lilac-soft: "#2C2740"
-    plum: "#D9D0F3"
-    sunny: "#FFC53D"
-    sunny-soft: "#423616"
-    sunny-ink: "#FFD877"
+    canvas: "#0C0807"
+    surface: "#1B1311"
+    surface-hi: "#2A1C18"
+    hairline: "#FFFFFF14"
+    glass: "#FFFFFF1F"
+    text: "#FFF3EA"
+    secondary: "#B39A8E"
+    gold: "#FFC56B"
+    orange: "#FF7A1A"
+    coral: "#FF4D5E"
+    magenta: "#E0348F"
+    violet: "#7A3BFF"
+    strand-track: "#FFFFFF1C"
 typography:
-  display: { fontFamily: SF Pro Rounded, fontSize: 33px, fontWeight: 700, lineHeight: 1.12, letterSpacing: -0.6px }
-  figure: { fontFamily: SF Pro Rounded, fontSize: 62px, fontWeight: 800, lineHeight: 1.0, letterSpacing: -1.5px }
-  figure-small: { fontFamily: SF Pro Rounded, fontSize: 44px, fontWeight: 800, lineHeight: 1.0, letterSpacing: -1px }
-  title: { fontFamily: SF Pro Rounded, fontSize: 28px, fontWeight: 700, lineHeight: 1.15, letterSpacing: -0.5px }
-  card-title: { fontFamily: SF Pro Rounded, fontSize: 24px, fontWeight: 700, lineHeight: 1.18, letterSpacing: -0.4px }
-  section: { fontFamily: SF Pro Rounded, fontSize: 20px, fontWeight: 700, lineHeight: 1.2 }
-  row-title: { fontFamily: SF Pro Rounded, fontSize: 16px, fontWeight: 600, lineHeight: 1.25 }
-  button: { fontFamily: SF Pro Rounded, fontSize: 17px, fontWeight: 600, lineHeight: 1.0 }
-  body: { fontFamily: SF Pro Rounded, fontSize: 15px, fontWeight: 400, lineHeight: 1.4 }
-  meta: { fontFamily: SF Pro Rounded, fontSize: 13px, fontWeight: 500, lineHeight: 1.3 }
-  kicker: { fontFamily: SF Pro Rounded, fontSize: 12px, fontWeight: 700, lineHeight: 1.0 }
-  tab: { fontFamily: SF Pro Rounded, fontSize: 11px, fontWeight: 600, lineHeight: 1.0 }
+  figure: { fontFamily: SF Pro Rounded, fontSize: 56px, fontWeight: 800, lineHeight: 1.0, letterSpacing: -1.6px }
+  display: { fontFamily: SF Pro Rounded, fontSize: 38px, fontWeight: 800, lineHeight: 1.08, letterSpacing: -0.8px }
+  title: { fontFamily: SF Pro Rounded, fontSize: 26px, fontWeight: 800, lineHeight: 1.1, letterSpacing: -0.5px }
+  section: { fontFamily: SF Pro Rounded, fontSize: 21px, fontWeight: 800, lineHeight: 1.15 }
+  button: { fontFamily: SF Pro Rounded, fontSize: 16px, fontWeight: 700, lineHeight: 1.0 }
+  row-title: { fontFamily: SF Pro Rounded, fontSize: 15.5px, fontWeight: 700, lineHeight: 1.2 }
+  chip: { fontFamily: SF Pro Rounded, fontSize: 13.5px, fontWeight: 700, lineHeight: 1.0 }
+  meta: { fontFamily: SF Pro Rounded, fontSize: 12.5px, fontWeight: 500, lineHeight: 1.3 }
+  eyebrow: { fontFamily: SF Pro Rounded, fontSize: 11px, fontWeight: 700, lineHeight: 1.0, letterSpacing: 1.4px }
+  tab: { fontFamily: SF Pro Rounded, fontSize: 10.5px, fontWeight: 600, lineHeight: 1.0 }
 rounded:
-  button: 18px
-  day-chip: 18px
-  tile: 24px
-  card: 28px
-  hero-card: 32px
-  sheet-top: 38px
-  capsule: 9999px
+  art-row: 14px
+  tile: 18px
+  mini-player: 20px
+  stat-tile: 22px
+  card: 30px
+  hero: 34px
+  pill: 9999px
 spacing:
-  margin: 20px
-  card-padding: 18px
-  card-gap: 12px
-  section-gap: 18px
-  button-height: 56px
-  ribbon-width: 15px
-  laurel-stroke: 2.4px
-  tab-height: 84px
+  margin: 16px
+  hero-padding: 18px
+  tile-gap: 8px
+  row-gap: 12px
+  section-top: 24px
+  section-bottom: 12px
+  chip-height: 36px
+  button-height: 46px
+  strand-height: 12px
+  bottom-inset: 170px
 ---
 
-# Design System: Posy Laurel (iOS)
+# Design System: Ember Ribbon (iOS)
 
-All dimensions are iOS points (front matter writes `px`; 1px = 1pt). Reference device: iPhone 17 Pro, 402pt wide. Light mode is the designed mode; dark tokens are a derived fallback.
+All dimensions are iOS points (front matter writes `px`; 1px = 1pt). Reference device: iPhone 17 Pro, 402pt wide. Dark mode only. Every name, cover and number is fictional; all artwork is drawn procedurally.
 
 ## 1. Visual Theme & Atmosphere
 
-Posy Laurel feels like a congratulations card that happens to be an app. The canvas is a cool off-white (`#F4F3F6`) with **white sunburst rays** fanning from low on the screen — read as light, not pattern. On it sit borderless white cards and one large **white bottom sheet** with 38pt top corners.
+Ember Ribbon is a dim room with one thing glowing in it. The canvas is a **warm black** (`#0C0807`), never neutral grey or pure `#000`, with one faint radial glow from the top edge (22%, 420pt radius). On that stage sits the signature: **molten sound ribbons**. Six or seven sine bands that swell and thin along their length are stacked and coloured violet → magenta → coral → orange → gold. Each has a 1pt white crest, and the field is drawn twice: blurred 26–34pt for heat, then crisp on top.
 
-The personality comes from a small family of **scalloped shapes**. One polar-curve blob is reused at every scale: seven deep lobes in sunny yellow with two dot eyes, blush cheeks and a small smile is the mascot; thirteen shallow lobes in lilac is the "cushion" the mascot sits on; nine lobes at 28–50pt becomes the icon badge and the checklist tick. A single **looping ribbon** (`#F0525C`, 15pt stroke, round caps) swings behind the illustration and is the only saturated red in the product.
+The ribbon has two scales and a strict budget. The **field** appears once per screen: the hero card on Home, the week chart on Stats, the full-bleed stage on Now Playing. The **strand** (three bands in 12–26pt) is the system's only decorative line: it divides sections, shows progress and measures share. Nothing else is gradient-filled except the amber primary button.
 
-Numbers are treated as awards. The hero figure on a screen is set in heavy rounded coral and flanked by a pair of **outlined pale-pink laurel branches** — `40 weeks`, `164 days together`. Everything else is calm: near-black rounded type, grey secondary copy, coral reserved for the one button and the one number.
+**Key Characteristics:**
+- Warm-black canvas `#0C0807` with one 22% radial glow from the top edge
+- Ribbon field: 6–7 bands, violet → gold, 1pt white crest, blurred twin beneath, canvas scrim under type
+- Amber primary action (gold `#FFC56B` → orange `#FF7A1A`), orange glow, warm-black label
+- Gold is the "live" colour: selected chip and tab, playing title, device name, deltas
+- Floating bottom stack: coral-washed mini player above a glass tab capsule, on a solid canvas floor
 
 ## 2. Color Palette & Roles
 
-### Ink
-- **Ink** `#1F1D24`: headlines, values, row titles, mascot eyes and smile.
-- **Secondary** `#6F6C78`: body copy, units, card captions.
-- **Tertiary** `#A9A6B2`: axis labels, inactive tabs, chevrons, unlogged day letters.
+### Stage & surfaces
+- **Canvas** `#0C0807`: the only background; also the label colour on amber and gold fills.
+- **Surface** `#1B1311`: cards, tiles, inactive chips, circular icon buttons.
+- **Surface Hi** `#2A1C18`: mini player base, under a coral 42% → violet 14% wash.
+- **Hairline** white 6–10%, 1pt: heroes 10%, capsules 8%, tiles 6%.
+- **Glass** white 12% with a 14% stroke, or `ultraThinMaterial`: controls sitting on ribbons.
 
-### Coral system
-- **Coral** `#FF8796`: primary button fill, hero figures, selected day chip, progress fill, line chart stroke.
-- **Coral Deep** `#F4667A`: coral used as text on white — kickers, inline links, selected tab.
-- **Coral Soft** `#FFE4E8`: badge and tag backgrounds, the sleepy secondary mascot.
-- **Ribbon** `#F0525C`: the ribbon stroke and the 11pt notification dot. Nothing else.
+### Text
+- **Text** `#FFF3EA`: headlines, row titles, glyphs. On ribbons, body copy drops to 72–74%.
+- **Secondary** `#B39A8E`: metadata, "See all", unselected tabs, timestamps.
 
-### Supporting pastels
-- **Lilac** `#D9D0F3` / **Lilac Soft** `#EFEBFA`: cushion blob, hero card and detail hero background, healthy-range band.
-- **Plum** `#4B4066`: text on lilac, the hydration ring, small bud accents, shadow tint.
-- **Sunny** `#FFC53D` / **Sunny Soft** `#FFF1CC` / **Sunny Ink** `#B07A00`: the mascot, today's bar, sleep and community badges.
-
-Coral is for actions and achievements, lilac for calm information, sunny for the character and "today". Never coral text on lilac; use plum.
+### Ember spectrum & accent discipline
+- **Violet** `#7A3BFF` → **Magenta** `#E0348F` → **Coral** `#FF4D5E` → **Orange** `#FF7A1A` → **Gold** `#FFC56B`, always in this order. Violet and magenta must be present in every ribbon; they separate this from ordinary warm-dark themes.
+- **Gold** means state: selected, playing, live device, positive delta, chart peak.
+- **Orange** means energy: waveform glyph, notification dot, saved-offline glyph, button glow.
+- **Coral** means affection: the liked heart and the mini-player wash.
 
 ## 3. Typography & Hierarchy
 
 | Role | Font | Size | Weight | Tracking | Use |
 |---|---|---|---|---|---|
-| Figure | SF Pro Rounded | 62pt | 800 | −1.5 | Laurel hero number, coral |
-| Display | SF Pro Rounded | 33pt | 700 | −0.6 | Cover headline, centred, 2 lines |
-| Title | SF Pro Rounded | 28–30pt | 700 | −0.5 | Screen greeting, detail headline |
-| Card Title | SF Pro Rounded | 24pt | 700 | −0.4 | Hero card statement |
-| Row Title | SF Pro Rounded | 16pt | 600 | 0 | Feed rows, checklist |
-| Button | SF Pro Rounded | 17pt | 600 | 0 | White on coral |
-| Body | SF Pro Rounded | 15pt | 400 | 0 | Paragraphs, 3pt extra line spacing |
-| Kicker | SF Pro Rounded | 12pt | 700 | 0 | Coral-deep label above a row title |
+| Figure | SF Pro Rounded | 56pt | 800 | −1.6 | The one big stat numeral; unit 18pt 700 |
+| Display | SF Pro Rounded | 38pt | 800 | −0.8 | Hero title on the ribbon field |
+| Title | SF Pro Rounded | 26pt | 800 | −0.5 | Screen title, playing track |
+| Section | SF Pro Rounded | 21pt | 800 | 0 | Section heads |
+| Button | SF Pro Rounded | 16pt | 700 | 0 | Amber pill label |
+| Row Title | SF Pro Rounded | 15.5pt | 700 | 0 | Library rows, tiles, mini player |
+| Meta | SF Pro Rounded | 12–13.5pt | 500–600 | 0 | Subtitles, counts, timestamps |
+| Eyebrow | SF Pro Rounded | 10.5–11pt | 700 | +1.4 | All-caps labels |
 
-Principles: sentence case, no all-caps. A laurel figure always pairs a coral numeral with an 17–18pt semibold ink caption directly beneath, with negative spacing so they read as one lockup.
+Principles: one rounded family; 800 for anything named, 500–600 for anything described. All-caps only in eyebrows. Times and percentages use `.monospacedDigit()`.
 
 ## 4. Component & Surface Craft
 
-- **Coral button**: full width, 56pt tall, 18pt continuous radius, coral fill, white 17pt semibold label. No shadow, no gradient. One per screen.
-- **Bottom sheet**: white, top corners 38pt, bottom flush with the screen edge. Padding 30pt top, 20pt sides. Holds a single line of 18pt semibold copy, the button, then a two-tone text link (coral-deep verb + ink remainder).
-- **Mascot**: 7-lobe scallop, depth 0.30, rotated 12°. Eyes are 11.5%-width ink circles with a white glint; cheeks are coral at 55%; mouth is a round-capped arc. Moods: smile, wow (oval mouth), sleepy (arc eyes). Minimum size 36pt.
-- **Cushion blob**: 13 lobes, depth 0.09, lilac; always larger than the mascot in front of it.
-- **Scallop badge**: 9 lobes, depth 0.14, 40–50pt, pastel fill with a semibold SF Symbol at 38% size in the matching ink.
-- **Laurel pair**: each branch is a curved stem with six pairs of outlined elliptical leaves and one tip leaf; branch width ≈ 52% of its height; right branch is a mirror.
-- **Cards**: white, no border, shadow `plum 5% / r16 / y6`. Radius 24 for tiles and rows, 28 for stat cards, 32 for hero cards.
-- **Tab bar**: white, 30pt top corners, four items; selected is coral-deep, others tertiary. Icons sit in a fixed 24pt-high slot so all four labels share one baseline.
+- **Ribbon field**: `Canvas`, 72 samples per band. Each band is a sine centre line with a slower sine modulating its thickness. Two-stop gradient fill, 1pt 28%-white crest, blurred copy beneath, canvas scrim (0 → 62 → 97%) over the lower two thirds.
+- **Ribbon strand**: three bands on the mid-line, amplitude 24% of height, one wave per ~130pt, colour left to right. The mono version (11% white) is the track.
+- **Hero card**: 336pt tall, 34pt radius, 18pt padding. Glass eyebrow and 34pt glass ellipsis on top; display title, meta line and action row (46pt amber pill, two 46pt glass icons, overlapped 26pt listener dots) at the bottom.
+- **Amber pill / play disc**: gold → orange diagonal, warm-black glyph, shadow `orange 55% / r16 / y6`; a 76pt disc on Now Playing.
+- **Library row**: 54pt art (14pt radius; artists are circles), title, meta prefixed by a gold pin or orange saved glyph, trailing ellipsis. No separators; 12pt of air divides rows.
+- **Ribbon section header**: title, a 12pt strand fading out to the right, then the sort or "See all" label.
+- **Mini player**: 20pt radius, coral → violet wash, gold subtitle naming the output device, 2.5pt gold progress line.
+- **Tab capsule**: `ultraThinMaterial` capsule, four tabs, selected in gold. The bottom stack sits on a solid canvas floor with a 26pt fade so content never shows through.
 
 ## 5. Layout, Spacing & Rhythm
 
-- Screen margin 20pt; card gap 12pt; section gap 16–18pt; card padding 14–20pt.
-- Cover: centred headline 28pt below the safe area, 300pt illustration band, laurel lockup floating between the art and the sheet.
-- Detail: lilac hero bleeds under the status bar; the white sheet starts about 280pt down and runs to the bottom, with the coral button anchored at its foot. The two-line headline always shows in full — it never truncates; the hero gives up height instead.
+- Screen margin 16pt (20pt on Now Playing); content starts 6pt below the safe area.
+- Header → 14–16pt → chips → 16pt → hero. Sections: 24pt above the title, 12pt below.
+- Now Playing stacks from the bottom up: up-next sheet, device row, transport, strand scrubber, title block, lyric pair. The ribbon stage owns the top 560pt, behind the status bar.
 
 ## 6. Data, Media & Interactive States
 
-- **Progress bar**: 10pt capsule, white track on lilac cards, coral fill; captions in 13pt semibold plum at both ends.
-- **Line chart**: 3.5pt coral stroke with round joins, coral 28% → 0% area fill, a lilac 45% band for the recommended range, three hairline gridlines, and a white end-point with a 4pt coral ring. Latest axis tick turns coral-deep.
-- **Bars**: capsule columns, alternating coral 100% / 55%; today's bar is sunny with an ink day letter.
-- **Ring**: 11pt stroke, lilac-soft track, plum progress with round cap, a small lilac mascot in the centre.
-- **Checklist**: done = coral scallop with white tick; pending = canvas-grey scallop, empty.
+- **Week chart**: sits in the bottom 150pt of a 296pt, 34pt-radius stat card, so the peak label clears the delta line and the next section header never half-peeks above the mini player. Seven cosine-smoothed daily values drawn as three stacked crests (100%, 68%, 38%) in violet → magenta, magenta → orange and orange → gold. The peak day gets a 9pt gold dot ringed in canvas, a dashed stem, a bold label and a gold weekday letter.
+- **Strand progress**: coloured strand masked to the progress width over the mono track. The 26pt scrubber adds a 14pt cream knob with an orange glow; 14pt meters have none.
+- **States**: selected = gold; playing = gold title + orange waveform; liked = coral heart in glass; active toggle = gold glyph with a 4pt dot; inactive = Secondary. Pressed scales to 0.97. Deltas are gold with an up-right arrow; there is no red or green.
 
 ## 7. Do's & Don'ts
 
 **Do**
-- Crown exactly one number per screen with laurels and set it in coral.
-- Reuse the scallop shape for mascot, blobs, badges and ticks so the family stays coherent.
-- Keep the sunburst white-on-off-white; it should disappear at a glance.
+- Keep violet and magenta in every ribbon.
+- Draw every field twice (blurred, then crisp) and keep type on the canvas scrim.
+- Use the strand wherever a line, bar or track is needed.
+- Let gold mean "live or selected" and nothing else.
 
 **Don't**
-- Don't outline cards or add hairline borders; surfaces separate by fill alone.
-- Don't use the ribbon red for buttons, text or charts.
-- Don't mix in sharp-cornered or non-rounded typefaces.
-- Don't use saturated green/red for health states; use lilac, plum and sunny.
+- Don't place more than one ribbon field on a screen, or tint card backgrounds with ribbon gradients.
+- Don't use neutral greys or pure black; every dark has red-brown in it.
+- Don't introduce green, red or blue for status.
+- Don't use system `List`, grouped forms, navigation bars or row separators.

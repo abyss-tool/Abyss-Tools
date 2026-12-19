@@ -88,6 +88,8 @@ import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudBackdrop
 import com.abyss.tools.core.designsystem.theme.hud.HudGlassNavRail
 import com.abyss.tools.core.designsystem.theme.hud.hudRailWidth
+import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
+import com.abyss.tools.core.designsystem.theme.emberribbon.emberTopGlow
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccentRandomizer
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.drop
@@ -661,10 +663,13 @@ fun AbyssRoot(
     // ARC-017 D-6：花环月桂档实底画布同款让位（米白画布 + 日光放射优先，
     // 偏好保留）。
     val posyCanvas = settings.posyTheme
+    // ARC-018 D-6：余烬缎带档实底画布同款让位（暖黑画布 + 顶缘辉光优先，
+    // 偏好保留）。
+    val emberCanvas = settings.emberTheme
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas) {
+            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas || emberCanvas) {
                 it.copy(enabled = false)
             } else {
                 it
@@ -676,7 +681,7 @@ fun AbyssRoot(
     // ARC-016 D-6：毛线计数档同款裁决（贴纸平涂色禁半透，风格卡 §7）。
     val backdropActive = (
         appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
-        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !solidHudCanvas
+        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !emberCanvas && !solidHudCanvas
     val gyroSource = remember { GyroInteractionSource(appContext) }
     val gyroEnabled = resolvedBackground.active &&
         backgroundSpec.interaction.enabled &&
@@ -888,6 +893,12 @@ fun AbyssRoot(
                         // mono / 赛博分支之后 —— 渲染共存裁决：既有档位优先，
                         // 深渊 HUD 仅在默认档上生效，档位值本身零读写）。
                         m.hudBackdrop()
+                    } else if (LocalEmberRibbonTheme.current) {
+                        // ARC-018 D-6：余烬缎带档底色位 —— 暖黑画布 + 顶缘 22%
+                        // 径向辉光（风格卡 §1「one faint radial glow from
+                        // the top edge」；辉光画在底色之上、内容之下）。
+                        m.background(MaterialTheme.colorScheme.background)
+                            .emberTopGlow()
                     } else {
                         m.background(MaterialTheme.colorScheme.background)
                     }

@@ -24,6 +24,10 @@ import com.abyss.tools.core.designsystem.theme.posylaurel.LocalPosyLaurelTheme
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelColors
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelNightColors
 import com.abyss.tools.core.designsystem.theme.posylaurel.posyCardShadow
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonColors
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDayColors
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDimens
+import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
@@ -115,6 +119,13 @@ fun AbyssCard(
     val posy = LocalPosyLaurelTheme.current
     val posyDarkCanvas = posy && MaterialTheme.colorScheme.background.luminance() < 0.5f
     val posyFill = if (posyDarkCanvas) PosyLaurelNightColors.Surface else PosyLaurelColors.Surface
+    // ARC-018 §4.3：余烬缎带档卡面 —— 暖黑实底 + 1dp 发丝线弱档（tile 6%，
+    // §2）；零投影（除琥珀主操作 / 播放盘外全系统零投影，表面靠填充 +
+    // 发丝线分离；深色档卡面随画布走设计档 Surface，浅档白卡）。
+    val ember = LocalEmberRibbonTheme.current
+    val emberDarkCanvas = ember && MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val emberFill = if (emberDarkCanvas) EmberRibbonColors.Surface else EmberRibbonDayColors.Surface
+    val emberRim = if (emberDarkCanvas) EmberRibbonColors.HairlineSoft else EmberRibbonDayColors.HairlineSoft
     Surface(
         modifier = when {
             stompbox -> modifier.stompboxHardShadow(
@@ -141,10 +152,12 @@ fun AbyssCard(
             stompbox -> StompboxColors.Surface
             tuft -> tuftFill
             posy -> posyFill
+            ember -> emberFill
             hudActive -> HudTokens.Surface
             else -> containerRole
         },
         border = when {
+            ember -> BorderStroke(EmberRibbonDimens.Hairline, emberRim)
             tuft -> BorderStroke(
                 TuftTallyDimens.Outline,
                 if (tuftDarkCanvas) TuftTallyNightColors.Edge else TuftTallyColors.Ink,

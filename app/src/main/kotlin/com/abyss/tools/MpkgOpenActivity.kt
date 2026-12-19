@@ -100,6 +100,8 @@ class MpkgOpenActivity : ComponentActivity() {
                 tuft = if (ready) registry.settings.tuftTheme else false,
                 // ARC-017 D-5：花环月桂档同构接线（五档互斥，后开者胜）。
                 posy = if (ready) registry.settings.posyTheme else false,
+                // ARC-018 D-5：余烬缎带档同构接线（六档互斥，竞态期诚实回落关闭）。
+                ember = if (ready) registry.settings.emberTheme else false,
             ) {
                 HudTheme(
                     enabled = ready && registry.settings.cyberpunkTheme,

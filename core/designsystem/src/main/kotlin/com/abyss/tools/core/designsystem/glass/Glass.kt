@@ -60,6 +60,10 @@ import com.abyss.tools.core.designsystem.theme.posylaurel.LocalPosyLaurelTheme
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelColors
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelNightColors
 import com.abyss.tools.core.designsystem.theme.posylaurel.posyCardShadow
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonColors
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDayColors
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDimens
+import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDimens
@@ -302,11 +306,16 @@ fun AbyssGlassSurface(
     // 传入活源 backdrop 也在此归口层被拦下）：实底白卡 + 淡紫柔影，零描边
     //（风格卡 §4/§7 —— 表面靠填充分离，无玻璃语汇）。
     val posy = LocalPosyLaurelTheme.current
+    // ARC-018 §4.1：余烬缎带档 —— 同构结构性关闭真实采样（即便未来调用方
+    // 传入活源 backdrop 也在此归口层被拦下）：实底暖黑卡面 + 发丝线，
+    // 零投影零折射（风格卡 §2「玻璃」= 白 12% 平涂 + 14% 描边，非液态
+    // 玻璃管线）。
+    val ember = LocalEmberRibbonTheme.current
     // N-BG-002 §3.4：背景自适应乘性系数（仅缩放 tint alpha，用户 FEAT-042
     // 精调值 tintOpacity 仍优先生效 —— 二者相乘，自适应只 0.6–1.2 内微调）。
     val bgAdjust = LocalBackgroundGlassAdjustment.current
     val canRender = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !stompbox && !tuft && !posy
+    val canSampleLive = canRender && nestingDepth < MAX_GLASS_NESTING_DEPTH && !mono && !stompbox && !tuft && !posy && !ember
     val hasLiveSource = backdrop != null && canSampleLive
 
     // ── ARC-015 §4.1 海报面板档：白实底 + 3dp 墨描边 + 5dp 硬投影
@@ -369,6 +378,28 @@ fun AbyssGlassSurface(
             modifier = modifier.posyCardShadow(shape = shape),
             shape = shape,
             color = posyFill,
+        ) {
+            CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
+                content()
+            }
+        }
+        return
+    }
+
+    // ── ARC-018 §4.1 余烬缎带档：暖黑卡面实底 + 1dp 发丝线（胶囊档白 8%；
+    // hero 10% / tile 6% 由 AbyssCard / 装饰件分档持有）；零投影 —— 除琥珀
+    // 主操作与播放盘（emberAmberShadow 橙辉光）外全系统零投影，表面靠
+    // 填充 + 发丝线分离（风格卡 §2 Hairline / §4）。
+    if (ember) {
+        val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        val emberFill = m3Container
+            ?: if (darkCanvas) EmberRibbonColors.Surface else EmberRibbonDayColors.Surface
+        val emberRim = if (darkCanvas) EmberRibbonColors.Hairline else EmberRibbonDayColors.Hairline
+        Surface(
+            modifier = modifier,
+            shape = shape,
+            color = emberFill,
+            border = BorderStroke(EmberRibbonDimens.Hairline, emberRim),
         ) {
             CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
                 content()

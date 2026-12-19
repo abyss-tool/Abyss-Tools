@@ -65,6 +65,11 @@ import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelColors
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelNightColors
 import com.abyss.tools.core.designsystem.theme.posylaurel.posyCardShadow
 import com.abyss.tools.core.designsystem.theme.posylaurel.posyPressIntoShadow
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonColors
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDayColors
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDimens
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonStrand
+import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
@@ -108,6 +113,10 @@ private val tuftBranchActive: Boolean
 /** ARC-017 §4.3：花环月桂档分支是否接管（五档互斥，早退分支各自独立判定）。 */
 private val posyBranchActive: Boolean
     @Composable get() = LocalPosyLaurelTheme.current
+
+/** ARC-018 §4.3：余烬缎带档分支是否接管（六档互斥，早退分支各自独立判定）。 */
+private val emberBranchActive: Boolean
+    @Composable get() = LocalEmberRibbonTheme.current
 
 @Composable
 fun SectionHeader(
@@ -189,6 +198,33 @@ fun SectionHeader(
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
+            )
+            trailing?.invoke()
+        }
+        return
+    }
+    // ARC-018 §4.3：余烬缎带档章节头 —— 标题 + 12pt 细缎带右向渐隐 + 排序
+    // /「See all」尾标签（风格卡 §4「title, a 12pt strand fading out to
+    // the right, then the sort or See all label」—— 细缎带是系统唯一装饰
+    // 线）；六档互斥，hud 分支不接管。
+    if (emberBranchActive) {
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(vertical = AbyssSpacing.S),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.size(AbyssSpacing.S))
+            EmberRibbonStrand(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(vertical = 2.dp),
+                fadeRight = true,
             )
             trailing?.invoke()
         }
@@ -622,6 +658,14 @@ fun ListRowCard(
     val posy = posyBranchActive
     val posyDarkCanvas = posy && MaterialTheme.colorScheme.background.luminance() < 0.5f
     val posyFill = if (posyDarkCanvas) PosyLaurelNightColors.Surface else PosyLaurelColors.Surface
+    // ARC-018 §4.3：余烬缎带档行卡 —— 暖黑实底 + 1dp 发丝线弱档（tile 6%）
+    // + SurfaceHi 图标芯片（金图标）；按压语义 = 缩放 0.97（风格卡 §6
+    //「Pressed scales to 0.97」—— 与既有 pressScale 参数逐字一致，走 else
+    // 分支即得）；零投影零描边外装饰。
+    val ember = emberBranchActive
+    val emberDarkCanvas = ember && MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val emberFill = if (emberDarkCanvas) EmberRibbonColors.Surface else EmberRibbonDayColors.Surface
+    val emberRim = if (emberDarkCanvas) EmberRibbonColors.HairlineSoft else EmberRibbonDayColors.HairlineSoft
     val interaction = remember { MutableInteractionSource() }
     val rowShape = if (hud) HudShapes.cutMediumShape() else MaterialTheme.shapes.large
     val stompboxShadow = if (stompbox) {
@@ -670,6 +714,7 @@ fun ListRowCard(
                 stompbox -> StompboxColors.Surface
                 tuft -> tuftFill
                 posy -> posyFill
+                ember -> emberFill
                 hud -> HudTokens.Surface
                 else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
             },
@@ -678,6 +723,7 @@ fun ListRowCard(
             when {
                 stompbox -> Modifier.border(StompboxDimens.Border, StompboxColors.Ink, rowShape)
                 tuft -> Modifier.border(TuftTallyDimens.Outline, tuftEdge, rowShape)
+                ember -> Modifier.border(EmberRibbonDimens.Hairline, emberRim, rowShape)
                 else -> Modifier
             },
         )
@@ -718,6 +764,7 @@ fun ListRowCard(
                 stompbox -> StompboxColors.Cobalt
                 tuft -> if (tuftDarkCanvas) TuftTallyNightColors.Blush else TuftTallyColors.Blush
                 posy -> if (posyDarkCanvas) PosyLaurelNightColors.CoralSoft else PosyLaurelColors.CoralSoft
+                ember -> if (emberDarkCanvas) EmberRibbonColors.SurfaceHi else EmberRibbonDayColors.SurfaceHi
                 hud -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                 else -> MaterialTheme.colorScheme.primaryContainer
             },
@@ -725,6 +772,7 @@ fun ListRowCard(
                 stompbox -> MaterialTheme.shapes.extraSmall
                 tuft -> MaterialTheme.shapes.extraSmall
                 posy -> MaterialTheme.shapes.extraSmall
+                ember -> MaterialTheme.shapes.extraSmall
                 hud -> HudShapes.cutSmallShape()
                 else -> MaterialTheme.shapes.medium
             },
@@ -736,6 +784,7 @@ fun ListRowCard(
                     stompbox -> StompboxColors.OnCobalt
                     tuft -> tuftEdge
                     posy -> if (posyDarkCanvas) PosyLaurelNightColors.CoralDeep else PosyLaurelColors.CoralDeep
+                    ember -> if (emberDarkCanvas) EmberRibbonColors.Gold else EmberRibbonDayColors.GoldInk
                     hud -> HudTokens.Cyan
                     else -> MaterialTheme.colorScheme.onPrimaryContainer
                 },

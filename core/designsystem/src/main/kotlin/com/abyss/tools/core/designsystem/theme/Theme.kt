@@ -26,6 +26,18 @@ import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.LocalAbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.derivedGlassPalette
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDarkColors
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonGlassPalette
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonLightColors
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonShapes
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonTypography
+import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDarkColors
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonGlassPalette
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonLightColors
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonShapes
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonTypography
+import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
 import com.abyss.tools.core.designsystem.theme.posylaurel.LocalPosyLaurelTheme
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelDarkColors
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelGlassPalette
@@ -306,6 +318,21 @@ val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
  *   换贺卡观感。关闭即回到现有主题 —— 回滚路径即开关本身（档位零
  *   改动，关闭态零漂移）。
  *
+ * @param ember ARC-018 D-4：余烬缎带（Ember Ribbon）主题档 —— 与
+ *   mono / cyberpunk / stompbox / tuft / posy 经
+ *   [com.abyss.tools.core.common.ThemeFlags] 写入侧互斥（后开者胜）。
+ *   开启时：动态取色短路（缎带色优先于壁纸种子色）、色板整档换
+ *   [EmberRibbonDarkColors]（设计档，dark-only 暖黑画布）/
+ *   [EmberRibbonLightColors]（派生档暖纸画布）、排版换
+ *   [EmberRibbonTypography]（Baloo 2 重圆字阶，800 有名 / 500-600 描述）、
+ *   形状换 [EmberRibbonShapes]（缎带圆角阶梯）、玻璃注入 Ember Ribbon
+ *   平涂色板（零 blur / 零 lens，结构性失效 —— 风格卡的「玻璃」是
+ *   白 12% 平涂 + 14% 描边，非液态玻璃管线）；组件层（玻璃面 / 底栏 /
+ *   卡 / 章节头 / 行卡）经 [LocalEmberRibbonTheme] 换余烬缎带观感。
+ *   关闭即回到现有主题 —— 回滚路径即开关本身（档位零改动，关闭态
+ *   零漂移）。
+ *
+ *
  * 合并批次：「赛博朋克2077」与「深渊 HUD」两主题卡合并为
  *   唯一「赛博朋克2077」卡（深渊 HUD 渲染主线）—— 存量
  *   `theme_hud_enabled` 持久化键不再被读取（迁移语义：不猜旧值，回落
@@ -328,6 +355,7 @@ fun AbyssTheme(
     stompbox: Boolean = false,
     tuft: Boolean = false,
     posy: Boolean = false,
+    ember: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val isDark = darkTheme ?: isSystemInDarkTheme()
@@ -346,6 +374,9 @@ fun AbyssTheme(
     // ARC-017 D-2：posy 档同口径短路动态取色 —— 派生 val 三级接力
     //（裁决语义不变仅加档，五个主题档全部优先于壁纸种子色）。
     val effectiveDynamicPosy = effectiveDynamicTuft && !posy
+    // ARC-018 D-2：ember 档同口径短路动态取色 —— 派生 val 四级接力
+    //（裁决语义不变仅加档，六个主题档全部优先于壁纸种子色）。
+    val effectiveDynamicEmber = effectiveDynamicPosy && !ember
     // 合并批次：cyberpunk 档不再在本层换色板 —— 渲染主线在装配点内侧的
     // HudTheme wrapper（HUD 作用域内派生 hudColorScheme(accent) 线族色板，
     // 详见 hud/HudTheme.kt）；本层仅保留「主题语义优先于壁纸种子色」的
@@ -361,7 +392,10 @@ fun AbyssTheme(
         // ARC-017 D-3：posy 整档替换色板（五档同构路径；分支顺序
         // mono → stompbox → tuft → posy → dynamic → 默认，坏值兑底确定性）。
         posy -> if (isDark) PosyLaurelDarkColors else PosyLaurelLightColors
-        effectiveDynamicPosy && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        // ARC-018 D-3：ember 整档替换色板（六档同构路径；深色档 = 设计档
+        //〔风格卡 dark-only〕，浅色档 = 派生回落档）。
+        ember -> if (isDark) EmberRibbonDarkColors else EmberRibbonLightColors
+        effectiveDynamicEmber && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
@@ -384,7 +418,11 @@ fun AbyssTheme(
         // ARC-017：花环月桂档平涂色板（同构保底注入；白卡靠淡紫柔影分离，
         // 风格卡 §4/§7 无玻璃语汇 —— blur / 折射 / 液滴全部让位）。
         posy -> PosyLaurelGlassPalette
-        effectiveDynamicPosy && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
+        // ARC-018：余烬缎带档平涂色板（同构保底注入；风格卡的「玻璃」是
+        // 白 12% 平涂 + 14% 描边〔§2〕，非液态玻璃管线 —— 真实观感由
+        // AbyssGlassSurface ember 早退分支表达）。
+        ember -> EmberRibbonGlassPalette
+        effectiveDynamicEmber && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
         else -> if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
     }
     // 动效方案（U1）：物理弹簧体系取代 duration/easing；reduced motion 总闸
@@ -404,6 +442,9 @@ fun AbyssTheme(
         // ARC-017 D-4：花环月桂档注入通道（五档同构 —— 组件层据此换
         // 贺卡观感，业务页零感知；动态 compositionOf 即时重组）。
         LocalPosyLaurelTheme provides posy,
+        // ARC-018 D-4：余烬缎带档注入通道（六档同构 —— 组件层据此换
+        // 缎带观感，业务页零感知；动态 compositionOf 即时重组）。
+        LocalEmberRibbonTheme provides ember,
         // 合并批次：强调色总线（随机翻转 / 展示态更新经同一 Local 下发，
         // HudTheme wrapper 消费线族分发；档外恒 EYE_RED 缺省）。
         LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
@@ -435,12 +476,14 @@ fun AbyssTheme(
             // 与贺卡圆角阶梯（风格卡 §3 同源裁决 —— 「heavy rounded type」
             // 不换字即不换档）。
             typography = when {
+                ember -> EmberRibbonTypography
                 posy -> PosyLaurelTypography
                 tuft -> TuftTallyTypography
                 stompbox -> StompboxTypography
                 else -> AbyssTypography
             },
             shapes = when {
+                ember -> EmberRibbonShapes
                 posy -> PosyLaurelShapes
                 tuft -> TuftTallyShapes
                 stompbox -> StompboxShapes

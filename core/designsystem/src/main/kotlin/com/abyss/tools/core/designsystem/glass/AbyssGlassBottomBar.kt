@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -70,6 +71,11 @@ import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelColors
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelDimens
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelNightColors
 import com.abyss.tools.core.designsystem.theme.posylaurel.posyPressIntoShadow
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonColors
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDayColors
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonDimens
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonPillShape
+import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyDimens
@@ -79,6 +85,7 @@ import com.abyss.tools.core.designsystem.theme.tufttally.tuftDropEdge
 import com.abyss.tools.core.designsystem.theme.tufttally.tuftPressIntoEdge
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.pressScale
 import androidx.compose.ui.tooling.preview.Preview
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -283,6 +290,19 @@ fun AbyssGlassBottomBar(
     //「Tab bar: white, 30pt top corners」）；四 tab 结构与路由不变。
     if (LocalPosyLaurelTheme.current) {
         PosyLaurelBottomBar(
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            modifier = modifier,
+        )
+        return
+    }
+    // ARC-018 §4.4：余烬缎带档底栏早退 —— 同构委托（组件签名与注入通道
+    // 零改动）；玻璃胶囊 / 液滴让位，画布地板 + 平涂玻璃胶囊接管（风格卡
+    // §4「glass tab capsule…on a solid canvas floor with a 26pt fade」）；
+    // 四 tab 结构与路由不变。
+    if (LocalEmberRibbonTheme.current) {
+        EmberRibbonBottomBar(
             items = items,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
@@ -1220,6 +1240,113 @@ private fun PosyLaurelBottomBar(
                     style = MaterialTheme.typography.labelSmall,
                     color = tint,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * ARC-018 §4.4 · 余烬缎带档底栏：画布地板 + 平涂玻璃胶囊 tab。
+ *
+ * 风格卡 §4 Tab capsule + §1 底部栈：「ultraThinMaterial 胶囊（Android
+ * 化 = 白 12% 平涂 + 14% 描边）四 tab，选中 = 金；胶囊坐在实底画布
+ * 地板上，地板顶缘 26pt 渐隐 —— 内容永不透底」。字面 tab 10.5/600 由
+ * labelSmall（11sp）+ SemiBold 字重位承担；选中色 = 金（状态色，深档
+ * Gold on 画布 12.77:1 / 浅档 GoldInk on 画布 4.63:1），未选 =
+ * Secondary；角标 = 橙通知点（能量色，§2）。
+ */
+@Composable
+private fun EmberRibbonBottomBar(
+    items: List<AbyssNavItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val floor = if (darkCanvas) EmberRibbonColors.Canvas else EmberRibbonDayColors.Canvas
+    val capsuleFill = if (darkCanvas) EmberRibbonColors.Glass else EmberRibbonDayColors.Glass
+    val capsuleRim = if (darkCanvas) EmberRibbonColors.GlassStroke else EmberRibbonDayColors.GlassStroke
+    val selectedTint = if (darkCanvas) EmberRibbonColors.Gold else EmberRibbonDayColors.GoldInk
+    val unselectedTint = if (darkCanvas) EmberRibbonColors.Secondary else EmberRibbonDayColors.Secondary
+    val badgeColor = if (darkCanvas) EmberRibbonColors.Orange else EmberRibbonDayColors.OrangeInk
+    // 地板 = 顶缘 26pt 从透明画布渐入实底画布（内容不透底，风格卡 §4）
+    Column(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(EmberRibbonDimens.BottomFadeHeight)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(floor.copy(alpha = 0f), floor),
+                    ),
+                ),
+        )
+        Row(
+            modifier = Modifier
+                .padding(horizontal = EmberRibbonDimens.Margin)
+                .fillMaxWidth()
+                .padding(bottom = 4.dp)
+                .height(EmberRibbonDimens.TabBarContentHeight)
+                .clip(EmberRibbonPillShape)
+                .background(floor)
+                .background(capsuleFill, EmberRibbonPillShape)
+                .border(EmberRibbonDimens.Hairline, capsuleRim, EmberRibbonPillShape),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items.forEachIndexed { index, item ->
+                val selected = index == selectedIndex
+                val interaction = remember { MutableInteractionSource() }
+                val tint = if (selected) selectedTint else unselectedTint
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .pressScale(interaction)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClickLabel = "切换到${item.label}",
+                            role = Role.Button,
+                        ) { onSelect(index) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    // 图标固定 24pt 槽（四 tab 标签共享同一基线，§4）+ 橙
+                    // 通知点（能量色 —— §2「notification dot」）。
+                    if (item.badge != null) {
+                        BadgedBox(
+                            badge = {
+                                Box(
+                                    Modifier
+                                        .size(EmberRibbonDimens.ActiveDot + 3.dp)
+                                        .clip(CircleShape)
+                                        .background(badgeColor),
+                                )
+                            },
+                        ) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.label,
+                                tint = tint,
+                                modifier = Modifier.size(EmberRibbonDimens.TabGlyphSlot),
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = tint,
+                            modifier = Modifier.size(EmberRibbonDimens.TabGlyphSlot),
+                        )
+                    }
+                    Spacer(Modifier.size(2.dp))
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        color = tint,
+                    )
+                }
             }
         }
     }

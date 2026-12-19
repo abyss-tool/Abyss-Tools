@@ -246,6 +246,10 @@ class MainActivity : FragmentActivity() {
                 // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
                 // 色板 / 字阶 / 形状 / 组件贺卡观感。
                 posy = registry.settings.posyTheme,
+                // ARC-018 D-5：余烬缎带（Ember Ribbon）档同构接线 —— 六档经
+                // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
+                // 色板 / 字阶 / 形状 / 组件缎带观感。
+                ember = registry.settings.emberTheme,
             ) {
                 HudTheme(
                     enabled = registry.settings.cyberpunkTheme,

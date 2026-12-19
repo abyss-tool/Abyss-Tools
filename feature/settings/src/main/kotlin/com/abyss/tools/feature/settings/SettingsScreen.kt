@@ -81,6 +81,7 @@ import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.common.ThemeFlags
 import com.abyss.tools.core.common.withCyberpunk
+import com.abyss.tools.core.common.withEmber
 import com.abyss.tools.core.common.withMono
 import com.abyss.tools.core.common.withPosy
 import com.abyss.tools.core.common.withStompbox
@@ -126,6 +127,7 @@ import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxPosterPreview
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelHeroPreview
+import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonHeroPreview
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyHeroPreview
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.update.ChangelogManifest
@@ -845,6 +847,8 @@ class SettingsRepository(context: Context) {
 
     private var _posyTheme by mutableStateOf(prefs.getBoolean(KEY_THEME_POSY, false))
 
+    private var _emberTheme by mutableStateOf(prefs.getBoolean(KEY_THEME_EMBER, false))
+
     /**
      * 单色 Mono 主题档（ARC-012 D-8，v0.11.x）：默认关闭 —— 可选档 +
      * 灰度开关上线，关闭即回到现有 M3E 玻璃主题（回滚零成本）；开启时
@@ -855,18 +859,20 @@ class SettingsRepository(context: Context) {
     var monoTheme: Boolean
         get() = _monoTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme).withMono(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme).withMono(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
             _tuftTheme = next.tuft
             _posyTheme = next.posy
+            _emberTheme = next.ember
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
                 .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
                 .putBoolean(KEY_THEME_TUFT, next.tuft)
                 .putBoolean(KEY_THEME_POSY, next.posy)
+                .putBoolean(KEY_THEME_EMBER, next.ember)
                 .apply()
         }
 
@@ -881,18 +887,20 @@ class SettingsRepository(context: Context) {
     var cyberpunkTheme: Boolean
         get() = _cyberpunkTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme).withCyberpunk(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme).withCyberpunk(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
             _tuftTheme = next.tuft
             _posyTheme = next.posy
+            _emberTheme = next.ember
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
                 .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
                 .putBoolean(KEY_THEME_TUFT, next.tuft)
                 .putBoolean(KEY_THEME_POSY, next.posy)
+                .putBoolean(KEY_THEME_EMBER, next.ember)
                 .apply()
         }
 
@@ -906,18 +914,20 @@ class SettingsRepository(context: Context) {
     var stompboxTheme: Boolean
         get() = _stompboxTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme).withStompbox(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme).withStompbox(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
             _tuftTheme = next.tuft
             _posyTheme = next.posy
+            _emberTheme = next.ember
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
                 .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
                 .putBoolean(KEY_THEME_TUFT, next.tuft)
                 .putBoolean(KEY_THEME_POSY, next.posy)
+                .putBoolean(KEY_THEME_EMBER, next.ember)
                 .apply()
         }
 
@@ -932,18 +942,20 @@ class SettingsRepository(context: Context) {
     var tuftTheme: Boolean
         get() = _tuftTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme).withTuft(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme).withTuft(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
             _tuftTheme = next.tuft
             _posyTheme = next.posy
+            _emberTheme = next.ember
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
                 .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
                 .putBoolean(KEY_THEME_TUFT, next.tuft)
                 .putBoolean(KEY_THEME_POSY, next.posy)
+                .putBoolean(KEY_THEME_EMBER, next.ember)
                 .apply()
         }
 
@@ -958,18 +970,48 @@ class SettingsRepository(context: Context) {
     var posyTheme: Boolean
         get() = _posyTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme).withPosy(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme).withPosy(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
             _tuftTheme = next.tuft
             _posyTheme = next.posy
+            _emberTheme = next.ember
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
                 .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
                 .putBoolean(KEY_THEME_TUFT, next.tuft)
                 .putBoolean(KEY_THEME_POSY, next.posy)
+                .putBoolean(KEY_THEME_EMBER, next.ember)
+                .apply()
+        }
+
+    /**
+     * 余烬缎带（Ember Ribbon）主题档（ARC-018 D-1，v0.12.x）：默认关闭 ——
+     * 暖黑画布 + 顶缘辉光 + 熔岩声波缎带（紫→洋红→珊瑚→橙→金）+ 琥珀渐变
+     * 唯一主操作 + 金=选中态的暗房观感；开启时动态取色自动失效（缎带色优先
+     * 于壁纸种子色），玻璃收敛为平涂实底。互斥裁决同 [monoTheme]（后开者
+     * 胜 —— 与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂经 ThemeFlags 六档
+     * 单点裁决）；关闭即回到现有主题（回滚零成本）。
+     */
+    var emberTheme: Boolean
+        get() = _emberTheme
+        set(value) {
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme).withEmber(value)
+            _monoTheme = next.mono
+            _cyberpunkTheme = next.cyberpunk
+            _stompboxTheme = next.stompbox
+            _tuftTheme = next.tuft
+            _posyTheme = next.posy
+            _emberTheme = next.ember
+            prefs.edit()
+                .putBoolean(KEY_MONO_THEME, next.mono)
+                .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
+                .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
+                .putBoolean(KEY_THEME_TUFT, next.tuft)
+                .putBoolean(KEY_THEME_POSY, next.posy)
+                .putBoolean(KEY_THEME_EMBER, next.ember)
                 .apply()
         }
 
@@ -1159,6 +1201,9 @@ class SettingsRepository(context: Context) {
 
         /** ARC-017 D-1：花环月桂（Posy Laurel）档持久化键。 */
         const val KEY_THEME_POSY = "theme_posy"
+
+        /** ARC-018 D-1：余烬缎带（Ember Ribbon）档持久化键。 */
+        const val KEY_THEME_EMBER = "theme_ember"
 
         /** ARC-014 M3 D-13：强调色子档持久化键（eye_red / neon_cyan / flux_yellow）。 */
         const val KEY_CYBERPUNK_ACCENT = "theme_cyberpunk_accent"
@@ -1644,6 +1689,14 @@ private fun AppearanceSectionPage(
             if (THEME_POSY_V1) {
                 Box(Modifier.fillMaxWidth().entranceStagger(4)) {
                     PosyLaurelThemeCard(settings)
+                }
+            }
+            // ARC-018 §9：余烬缎带（Ember Ribbon）主题卡 —— 第六主题档，
+            // 灰度入口同构（与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂互斥
+            // —— 后开者胜）。
+            if (THEME_EMBER_V1) {
+                Box(Modifier.fillMaxWidth().entranceStagger(5)) {
+                    EmberRibbonThemeCard(settings)
                 }
             }
             // N-WP-008 补丁（用户反馈）：系统壁纸桥独立一键启动卡 —— 与
@@ -2293,6 +2346,13 @@ private const val THEME_TUFT_V1 = true
 private const val THEME_POSY_V1 = true
 
 /**
+ * ARC-018 §9：余烬缎带（Ember Ribbon）主题卡灰度位 —— 与
+ * THEME_STOMPBOX_V1 / THEME_TUFT_V1 / THEME_POSY_V1 相互独立：六卡
+ * 同屏可见，档位互斥经 ThemeFlags 六档单点裁决。
+ */
+private const val THEME_EMBER_V1 = true
+
+/**
  * 演出海报（Stompbox Gig）主题卡（ARC-015）：奶油画布 + 墨描边 + 硬投影
  * + 方角字阶的海报墙档 —— 卡内嵌 [StompboxPosterPreview] 海报标本（预览
  * 即所得：令牌同源自 designsystem 调色板层）；与单色 / 赛博互斥（后开
@@ -2415,6 +2475,50 @@ private fun PosyLaurelThemeCard(settings: SettingsRepository) {
         }
         // ARC-017 §9：内嵌贺卡标本（预览即所得，令牌同源）
         PosyLaurelHeroPreview()
+    }
+}
+
+/**
+ * 余烬缎带（Ember Ribbon）主题卡（ARC-018）：暖黑画布 + 顶缘辉光 +
+ * 熔岩声波缎带（紫→洋红→珊瑚→橙→金，1pt 白峰线，模糊+清晰双层）+
+ * 琥珀渐变唯一主操作 + 金=选中态的暗房档 —— 卡内嵌
+ * [EmberRibbonHeroPreview] 缎带标本（预览即所得：令牌同源自
+ * designsystem 调色板层）；与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂
+ * 互斥（后开者胜，写入侧经 ThemeFlags 六档单点裁决）；关闭即回到
+ * 现有主题。
+ */
+@Composable
+private fun EmberRibbonThemeCard(settings: SettingsRepository) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "余烬缎带 · Ember Ribbon",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "暖黑暗房 · 熔岩缎带 · 与单色/赛博/海报/毛线/月桂互斥",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = settings.emberTheme,
+                onCheckedChange = { settings.emberTheme = it },
+            )
+        }
+        // ARC-018 §9：内嵌缎带标本（预览即所得，令牌同源）
+        EmberRibbonHeroPreview()
     }
 }
 
