@@ -242,6 +242,10 @@ class MainActivity : FragmentActivity() {
                 // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
                 // 色板 / 字阶 / 形状 / 组件贴纸观感。
                 tuft = registry.settings.tuftTheme,
+                // ARC-017 D-5：花环月桂（Posy Laurel）档同构接线 —— 五档经
+                // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
+                // 色板 / 字阶 / 形状 / 组件贺卡观感。
+                posy = registry.settings.posyTheme,
             ) {
                 HudTheme(
                     enabled = registry.settings.cyberpunkTheme,

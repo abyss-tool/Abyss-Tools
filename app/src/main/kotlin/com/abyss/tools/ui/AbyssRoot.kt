@@ -658,10 +658,13 @@ fun AbyssRoot(
     val stompboxCanvas = settings.stompboxTheme
     // ARC-016 D-6：毛线计数档实底画布同款让位（奶油画布优先，偏好保留）。
     val tuftCanvas = settings.tuftTheme
+    // ARC-017 D-6：花环月桂档实底画布同款让位（米白画布 + 日光放射优先，
+    // 偏好保留）。
+    val posyCanvas = settings.posyTheme
     val appearanceSnapshot = settings.appearanceSettings
         .monoEnforced(settings.monoTheme)
         .let {
-            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas) {
+            if (solidHudCanvas || resolvedBackground.active || wallpaperRendered || transparencyLive || stompboxCanvas || tuftCanvas || posyCanvas) {
                 it.copy(enabled = false)
             } else {
                 it
@@ -673,7 +676,7 @@ fun AbyssRoot(
     // ARC-016 D-6：毛线计数档同款裁决（贴纸平涂色禁半透，风格卡 §7）。
     val backdropActive = (
         appearanceSnapshot.enabled || wallpaperRendered || resolvedBackground.active || transparencyLive
-        ) && !stompboxCanvas && !tuftCanvas && !solidHudCanvas
+        ) && !stompboxCanvas && !tuftCanvas && !posyCanvas && !solidHudCanvas
     val gyroSource = remember { GyroInteractionSource(appContext) }
     val gyroEnabled = resolvedBackground.active &&
         backgroundSpec.interaction.enabled &&

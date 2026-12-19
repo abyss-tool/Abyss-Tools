@@ -98,6 +98,8 @@ class MpkgOpenActivity : ComponentActivity() {
                 stompbox = if (ready) registry.settings.stompboxTheme else false,
                 // ARC-016 D-5：毛线计数档同构接线（竞态期诚实回落关闭）。
                 tuft = if (ready) registry.settings.tuftTheme else false,
+                // ARC-017 D-5：花环月桂档同构接线（五档互斥，后开者胜）。
+                posy = if (ready) registry.settings.posyTheme else false,
             ) {
                 HudTheme(
                     enabled = ready && registry.settings.cyberpunkTheme,

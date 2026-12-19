@@ -60,6 +60,8 @@ class ComposeTabFragment : Fragment() {
                     stompbox = ServiceRegistry.settings.stompboxTheme,
                     // ARC-016 D-5：毛线计数档同构接线（tab 与全局背景 host 同档）。
                     tuft = ServiceRegistry.settings.tuftTheme,
+                    // ARC-017 D-5：花环月桂档同构接线（五档互斥，后开者胜）。
+                    posy = ServiceRegistry.settings.posyTheme,
                 ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
