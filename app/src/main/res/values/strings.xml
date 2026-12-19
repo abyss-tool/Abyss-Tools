@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">深渊工具</string>
+    <string name="preview_entry_label">用深渊工具预览</string>
     <string name="app_name_en">Abyss Tools</string>
     <!-- ARC-011 / FEAT-040 → N-ACC-001（v0.12）：无障碍服务（兼容期只读残留） -->
     <string name="accessibility_service_label">深渊工具 · 前台感知（只读）</string>

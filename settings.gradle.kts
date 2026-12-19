@@ -98,3 +98,8 @@ include(":feature:interactive")    // 互动壁纸（N-BG-005：.mpkg 解包 + �
 // N-DL-001（第 35 个模块）：多线程下载器 —— 纯 JVM 引擎内核（探测 / 块表 /
 //   控制文件 / 分级重试 / 三级校验）+ HttpURLConnection 传输 + 前台服务 + 任务页
 include(":feature:downloader")     // 多线程下载器（N-DL-001：Range 分块 / 双文件持久化 / 完成断言）
+
+// N-FPV-010（第 40 个模块）：文件预览库 —— 以 git subtree 自
+//   abyss-tool/Abyss-Tools-Preview（split -P core/preview）合入。
+// 契约 / 路由 / 解析三层纯 Kotlin 可 JVM 单测；零网络权限、零第三方解析库。
+include(":core:preview")          // 文件预览（N-FPV-001~008 + 010：五层架构 + 四级降级链）

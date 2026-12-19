@@ -12,7 +12,7 @@
 #   bash tools/local_gate.sh --jvm      # 轻量：仅 Python 门禁（无需 JDK / Android SDK）
 #   bash tools/local_gate.sh --gradle   # 仅 Gradle（assembleDebug/Release + test）
 #
-# Python 门禁共 24 步（与 ci.yml manifests 注释逐条对齐；D-3 修正：
+# Python 门禁共 25 步（与 ci.yml manifests 注释逐条对齐；D-3 修正：
 # 文件头此前的 [1/9]…[9/9] 为历史残留 —— 实际步骤数以 echo 标签为准；
 # N-UPD-004 起新增 [15/20] 差分链契约门禁；DC-019 第七轮起新增
 # [16/20] 参考图标定常量门禁；N-ANIM-002 起新增 [17/20] 换页动效门禁；
@@ -334,6 +334,15 @@ run_python_gates() {
   echo "── [24/24] 归墟 AIDL 契约门禁（nexus_aidl_gate.py）"
   python3 tools/nexus_aidl_gate.py
 
+  # ── [25/25] N-FPV-010：预览分享入口。守 ACTION_SEND + DEFAULT + mimeType
+  #    三件套（缺 DEFAULT 则隐式 intent 解析不到）、禁止只写 data.scheme、
+  #    承载组件必须 exported；出站侧仅对「携带 Uri」的 ACTION_SEND 要求
+  #    FLAG_GRANT_READ_URI_PERMISSION（纯文本分享不涉及，不告警）。
+  echo "── [25/25] 预览分享入口门禁（N-FPV-010 preview_share_gate.py）"
+  python3 tools/preview_share_gate.py \
+    --manifest app/src/main/AndroidManifest.xml \
+    --src app/src/main/kotlin
+
 }
 
 if [ "$RUN_GRADLE" -eq 1 ]; then
@@ -343,4 +352,4 @@ if [ "$RUN_PYTHON" -eq 1 ]; then
   run_python_gates
 fi
 
-echo "── N-ENG-001 本地门禁全部通过（与 GitHub Actions CI 同一组命令，共 24 步）"
+echo "── N-ENG-001 本地门禁全部通过（与 GitHub Actions CI 同一组命令，共 25 步）"
