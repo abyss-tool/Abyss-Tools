@@ -83,6 +83,7 @@ import com.abyss.tools.core.common.ThemeFlags
 import com.abyss.tools.core.common.withCyberpunk
 import com.abyss.tools.core.common.withEmber
 import com.abyss.tools.core.common.withIvory
+import com.abyss.tools.core.common.withCandyWheel
 import com.abyss.tools.core.common.withTideLamp
 import com.abyss.tools.core.common.withMono
 import com.abyss.tools.core.common.withPosy
@@ -132,6 +133,9 @@ import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelHeroPreview
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonHeroPreview
 import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideHeroPreview
 import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampHeroPreview
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelBody
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelHeroPreview
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelSwatches
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyHeroPreview
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.update.ChangelogManifest
@@ -857,6 +861,10 @@ class SettingsRepository(context: Context) {
 
     private var _tideLampTheme by mutableStateOf(prefs.getBoolean(KEY_THEME_TIDELAMP, false))
 
+    private var _candyWheelTheme by mutableStateOf(prefs.getBoolean(KEY_THEME_CANDYWHEEL, false))
+
+    private var _candyWheelBody by mutableStateOf(CandyWheelBody.parse(prefs.getString(KEY_CANDY_WHEEL_BODY, null)))
+
     /**
      * 单色 Mono 主题档（ARC-012 D-8，v0.11.x）：默认关闭 —— 可选档 +
      * 灰度开关上线，关闭即回到现有 M3E 玻璃主题（回滚零成本）；开启时
@@ -867,7 +875,7 @@ class SettingsRepository(context: Context) {
     var monoTheme: Boolean
         get() = _monoTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withMono(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme, _candyWheelTheme).withMono(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -876,6 +884,7 @@ class SettingsRepository(context: Context) {
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
             _tideLampTheme = next.tideLamp
+            _candyWheelTheme = next.candyWheel
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -885,6 +894,7 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
                 .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
+                .putBoolean(KEY_THEME_CANDYWHEEL, next.candyWheel)
                 .apply()
         }
 
@@ -899,7 +909,7 @@ class SettingsRepository(context: Context) {
     var cyberpunkTheme: Boolean
         get() = _cyberpunkTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withCyberpunk(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme, _candyWheelTheme).withCyberpunk(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -908,6 +918,7 @@ class SettingsRepository(context: Context) {
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
             _tideLampTheme = next.tideLamp
+            _candyWheelTheme = next.candyWheel
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -917,6 +928,7 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
                 .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
+                .putBoolean(KEY_THEME_CANDYWHEEL, next.candyWheel)
                 .apply()
         }
 
@@ -930,7 +942,7 @@ class SettingsRepository(context: Context) {
     var stompboxTheme: Boolean
         get() = _stompboxTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withStompbox(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme, _candyWheelTheme).withStompbox(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -939,6 +951,7 @@ class SettingsRepository(context: Context) {
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
             _tideLampTheme = next.tideLamp
+            _candyWheelTheme = next.candyWheel
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -948,6 +961,7 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
                 .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
+                .putBoolean(KEY_THEME_CANDYWHEEL, next.candyWheel)
                 .apply()
         }
 
@@ -962,7 +976,7 @@ class SettingsRepository(context: Context) {
     var tuftTheme: Boolean
         get() = _tuftTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withTuft(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme, _candyWheelTheme).withTuft(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -971,6 +985,7 @@ class SettingsRepository(context: Context) {
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
             _tideLampTheme = next.tideLamp
+            _candyWheelTheme = next.candyWheel
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -980,6 +995,7 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
                 .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
+                .putBoolean(KEY_THEME_CANDYWHEEL, next.candyWheel)
                 .apply()
         }
 
@@ -994,7 +1010,7 @@ class SettingsRepository(context: Context) {
     var posyTheme: Boolean
         get() = _posyTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withPosy(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme, _candyWheelTheme).withPosy(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -1003,6 +1019,7 @@ class SettingsRepository(context: Context) {
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
             _tideLampTheme = next.tideLamp
+            _candyWheelTheme = next.candyWheel
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -1012,6 +1029,7 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
                 .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
+                .putBoolean(KEY_THEME_CANDYWHEEL, next.candyWheel)
                 .apply()
         }
 
@@ -1026,7 +1044,7 @@ class SettingsRepository(context: Context) {
     var emberTheme: Boolean
         get() = _emberTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withEmber(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme, _candyWheelTheme).withEmber(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -1035,6 +1053,7 @@ class SettingsRepository(context: Context) {
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
             _tideLampTheme = next.tideLamp
+            _candyWheelTheme = next.candyWheel
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -1044,6 +1063,7 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
                 .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
+                .putBoolean(KEY_THEME_CANDYWHEEL, next.candyWheel)
                 .apply()
         }
 
@@ -1059,7 +1079,7 @@ class SettingsRepository(context: Context) {
     var ivoryTheme: Boolean
         get() = _ivoryTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withIvory(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme, _candyWheelTheme).withIvory(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -1068,6 +1088,7 @@ class SettingsRepository(context: Context) {
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
             _tideLampTheme = next.tideLamp
+            _candyWheelTheme = next.candyWheel
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -1077,6 +1098,7 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
                 .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
+                .putBoolean(KEY_THEME_CANDYWHEEL, next.candyWheel)
                 .apply()
         }
 
@@ -1093,7 +1115,7 @@ class SettingsRepository(context: Context) {
     var tideLampTheme: Boolean
         get() = _tideLampTheme
         set(value) {
-            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme).withTideLamp(value)
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme, _candyWheelTheme).withTideLamp(value)
             _monoTheme = next.mono
             _cyberpunkTheme = next.cyberpunk
             _stompboxTheme = next.stompbox
@@ -1102,6 +1124,7 @@ class SettingsRepository(context: Context) {
             _emberTheme = next.ember
             _ivoryTheme = next.ivory
             _tideLampTheme = next.tideLamp
+            _candyWheelTheme = next.candyWheel
             prefs.edit()
                 .putBoolean(KEY_MONO_THEME, next.mono)
                 .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
@@ -1111,7 +1134,58 @@ class SettingsRepository(context: Context) {
                 .putBoolean(KEY_THEME_EMBER, next.ember)
                 .putBoolean(KEY_THEME_IVORY, next.ivory)
                 .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
+                .putBoolean(KEY_THEME_CANDYWHEEL, next.candyWheel)
                 .apply()
+        }
+
+    /**
+     * 糖果转盘（Candy Wheel）主题档（ARC-021 D-1，v0.12.x）：默认关闭
+     * —— 掌上糖果机观感：单色糖果塑料机身画布（五选一 + 3% 颗粒 +
+     * 亮倒角 + 四角螺丝）+ 近黑显示窗卡面 + 环色 accent + 黄状态点 /
+     * 珊瑚破坏 / 石墨保存的色彩纪律；开启时动态取色自动失效（糖果色
+     * 优先于壁纸种子色），玻璃收敛为平涂实底（风格卡 §7 封禁毛玻璃）。
+     * 互斥裁决同 [monoTheme]（后开者胜 —— 与单色 / 赛博 / 海报 / 毛线
+     * 计数 / 花环月桂 / 余烬缎带 / 象牙潮汐 / 潮灯经 ThemeFlags 九档单点
+     * 裁决）；关闭即回到现有主题（回滚零成本）。
+     */
+    var candyWheelTheme: Boolean
+        get() = _candyWheelTheme
+        set(value) {
+            val next = ThemeFlags(_monoTheme, _cyberpunkTheme, _stompboxTheme, _tuftTheme, _posyTheme, _emberTheme, _ivoryTheme, _tideLampTheme, _candyWheelTheme).withCandyWheel(value)
+            _monoTheme = next.mono
+            _cyberpunkTheme = next.cyberpunk
+            _stompboxTheme = next.stompbox
+            _tuftTheme = next.tuft
+            _posyTheme = next.posy
+            _emberTheme = next.ember
+            _ivoryTheme = next.ivory
+            _tideLampTheme = next.tideLamp
+            _candyWheelTheme = next.candyWheel
+            prefs.edit()
+                .putBoolean(KEY_MONO_THEME, next.mono)
+                .putBoolean(KEY_CYBERPUNK_THEME, next.cyberpunk)
+                .putBoolean(KEY_THEME_STOMPBOX, next.stompbox)
+                .putBoolean(KEY_THEME_TUFT, next.tuft)
+                .putBoolean(KEY_THEME_POSY, next.posy)
+                .putBoolean(KEY_THEME_EMBER, next.ember)
+                .putBoolean(KEY_THEME_IVORY, next.ivory)
+                .putBoolean(KEY_THEME_TIDELAMP, next.tideLamp)
+                .putBoolean(KEY_THEME_CANDYWHEEL, next.candyWheel)
+                .apply()
+        }
+
+    /**
+     * 糖果机身五选一子档（ARC-021 D-4）：青（缺省）/ 洋红 / 葡萄 /
+     * 青柠 / 枪灰 —— 画布 / 卡框 / 底栏环色与设置页标本同一数据链；
+     * 仅糖果转盘档开启时生效；未知 / 损坏持久化值经
+     * [CandyWheelBody.parse] fail-closed 回落青机身（CyberpunkAccent
+     * 同构先例）。
+     */
+    var candyWheelBody: CandyWheelBody
+        get() = _candyWheelBody
+        set(value) {
+            _candyWheelBody = value
+            prefs.edit().putString(KEY_CANDY_WHEEL_BODY, value.id).apply()
         }
 
     /**
@@ -1309,6 +1383,12 @@ class SettingsRepository(context: Context) {
 
         /** ARC-020 D-1：潮灯（Tide Lamp）档持久化键。 */
         const val KEY_THEME_TIDELAMP = "theme_tide_lamp"
+
+        /** ARC-021 D-1：糖果转盘（Candy Wheel）档持久化键。 */
+        const val KEY_THEME_CANDYWHEEL = "theme_candy_wheel"
+
+        /** ARC-021 D-4：糖果机身五选一子档持久化键（cyan/magenta/grape/lime/gunmetal）。 */
+        const val KEY_CANDY_WHEEL_BODY = "theme_candy_wheel_body"
 
         /** ARC-014 M3 D-13：强调色子档持久化键（eye_red / neon_cyan / flux_yellow）。 */
         const val KEY_CYBERPUNK_ACCENT = "theme_cyberpunk_accent"
@@ -1818,6 +1898,14 @@ private fun AppearanceSectionPage(
             if (THEME_TIDELAMP_V1) {
                 Box(Modifier.fillMaxWidth().entranceStagger(7)) {
                     TideLampThemeCard(settings)
+                }
+            }
+            // ARC-021 §9：糖果转盘（Candy Wheel）主题卡 —— 第九主题档，
+            // 灰度入口同构（与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂 /
+            // 余烬缎带 / 象牙潮汐 / 潮灯互斥 —— 后开者胜）。
+            if (THEME_CANDYWHEEL_V1) {
+                Box(Modifier.fillMaxWidth().entranceStagger(8)) {
+                    CandyWheelThemeCard(settings)
                 }
             }
             // N-WP-008 补丁（用户反馈）：系统壁纸桥独立一键启动卡 —— 与
@@ -2490,6 +2578,15 @@ private const val THEME_IVORY_V1 = true
 private const val THEME_TIDELAMP_V1 = true
 
 /**
+ * ARC-021 §9：糖果转盘（Candy Wheel）主题卡灰度位 —— 与
+ * THEME_STOMPBOX_V1 / THEME_TUFT_V1 / THEME_POSY_V1 / THEME_EMBER_V1 /
+ * THEME_IVORY_V1 / THEME_TIDELAMP_V1 相互独立：九卡同屏可见，档位互斥
+ * 经 ThemeFlags 九档单点裁决（出现对比度 / 门禁 / 真机回归问题时置
+ * false 即整卡下线，回滚零成本）。
+ */
+private const val THEME_CANDYWHEEL_V1 = true
+
+/**
  * 演出海报（Stompbox Gig）主题卡（ARC-015）：奶油画布 + 墨描边 + 硬投影
  * + 方角字阶的海报墙档 —— 卡内嵌 [StompboxPosterPreview] 海报标本（预览
  * 即所得：令牌同源自 designsystem 调色板层）；与单色 / 赛博互斥（后开
@@ -2742,6 +2839,57 @@ private fun TideLampThemeCard(settings: SettingsRepository) {
         }
         // ARC-020 §9：内嵌潮灯标本（预览即所得，令牌同源）
         TideLampHeroPreview()
+    }
+}
+
+/**
+ * 糖果转盘（Candy Wheel）主题卡（ARC-021）：掌上糖果机档 —— 单色
+ * 糖果塑料机身画布（3% 颗粒 + 亮倒角 + 四角螺丝）+ 近黑显示窗卡面 +
+ * 环色 accent + 黄状态点 / 珊瑚破坏 / 石墨保存的色彩纪律 —— 卡内嵌
+ * [CandyWheelHeroPreview] 标本（预览即所得：令牌同源自 designsystem
+ * 调色板层）与 [CandyWheelSwatches] 机身五选一选择器（风格卡 §4
+ *「Swatches: 5 × 30pt circles … current body = 2pt white ring」）；
+ * 与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂 / 余烬缎带 / 象牙潮汐 /
+ * 潮灯互斥（后开者胜，写入侧经 ThemeFlags 九档单点裁决）；关闭即回
+ * 到现有主题。
+ */
+@Composable
+private fun CandyWheelThemeCard(settings: SettingsRepository) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "糖果转盘 · Candy Wheel",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    // N-UI-002 FR-003：标题显式取色（onSurface）
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "糖果机身 · 近黑显示窗 · 环色控制条 · 与单色/赛博/海报/毛线/月桂/缎带/象牙/潮灯互斥",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = settings.candyWheelTheme,
+                onCheckedChange = { settings.candyWheelTheme = it },
+            )
+        }
+        // ARC-021 §9：内嵌糖果机标本（预览即所得，令牌同源；机身随选择器即时换色）
+        CandyWheelHeroPreview(body = settings.candyWheelBody)
+        // ARC-021 §4.12：机身五选一色板（30pt 圆 + 当前 2pt 白环；44dp 触达区）
+        CandyWheelSwatches(
+            selected = settings.candyWheelBody,
+            onPick = { settings.candyWheelBody = it },
+        )
     }
 }
 

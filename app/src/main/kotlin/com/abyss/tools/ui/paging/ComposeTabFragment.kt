@@ -68,6 +68,9 @@ class ComposeTabFragment : Fragment() {
                     ivory = ServiceRegistry.settings.ivoryTheme,
                     // ARC-020 D-5：潮灯档同构接线（八档互斥，后开者胜）。
                     tideLamp = ServiceRegistry.settings.tideLampTheme,
+                    // ARC-021 D-5：糖果转盘档同构接线（九档互斥，后开者胜）。
+                    candyWheel = ServiceRegistry.settings.candyWheelTheme,
+                    candyWheelBody = ServiceRegistry.settings.candyWheelBody,
                 ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,

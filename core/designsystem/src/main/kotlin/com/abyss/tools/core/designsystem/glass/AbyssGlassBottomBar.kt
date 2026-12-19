@@ -90,6 +90,12 @@ import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampDimens
 import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampNightColors
 import com.abyss.tools.core.designsystem.theme.tidelamp.tideLampPressScale
 import com.abyss.tools.core.designsystem.theme.tidelamp.tideLampTabBarShadow
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelColors
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelDimens
+import com.abyss.tools.core.designsystem.theme.candywheel.LocalCandyWheelBody
+import com.abyss.tools.core.designsystem.theme.candywheel.LocalCandyWheelTheme
+import com.abyss.tools.core.designsystem.theme.candywheel.candyWheelPressScale
+import com.abyss.tools.core.designsystem.theme.candywheel.candyWheelRingShadow
 import com.abyss.tools.core.designsystem.theme.ivorytide.ivoryTide
 import com.abyss.tools.core.designsystem.theme.tufttally.LocalTuftTallyTheme
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyColors
@@ -345,6 +351,20 @@ fun AbyssGlassBottomBar(
     // 结构与路由不变。
     if (LocalTideLampTheme.current) {
         TideLampBottomBar(
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            modifier = modifier,
+        )
+        return
+    }
+    // ARC-021 §4.4：糖果转盘档底栏早退 —— 同构委托（组件签名与注入通道
+    // 零改动）；玻璃胶囊 / 液滴让位，控制环语汇浮动条接管（风格卡 §2
+    //「200pt ring … lighter tint」+ §4「84pt centre key in a 100pt
+    // recessed well (tint −15%)」+ 唯一投影 black 25%/r12/y6；选中
+    // tab = 珍珠中心键 #F2F1EE 瓷片 + 墨字形）；四 tab 结构与路由不变。
+    if (LocalCandyWheelTheme.current) {
+        CandyWheelBottomBar(
             items = items,
             selectedIndex = selectedIndex,
             onSelect = onSelect,
@@ -1610,6 +1630,115 @@ private fun TideLampBottomBar(
                         text = item.label,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (selected) onTile else unselectedTint,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * ARC-021 §4.4 · Candy Wheel 底栏 —— 控制环语汇浮动条。
+ *
+ * 结构（风格卡 §2/§4 环语汇的底栏化承载，与 TideLampBottomBar 同构）：
+ *  - 环色沉井条（tint −15% recessed well 语义）+ r44 设备圆角 +
+ *    6dp 内距 + **全系统唯一投影**（black 25% / r12 / y6，风格卡 §2
+ *    「Drop black 25% / r12 / y6」）；
+ *  - 机身画布从条后穿过（机身塑料连续 —— 环浮在机身上）；
+ *  - 选中 tab = 珍珠中心键 #F2F1EE 圆角瓷片（r44/2 + 墨字形全大写
+ *    labelSmall；风格卡 §4「84pt centre key」+ §2「key-button
+ *    #F2F1EE」）；未选 = 环上字形色（浅环墨 / 深环白，onTint 纪律）；
+ *  - 角标 = 6pt 黄点（状态纪律 —— 黄唯二用途之一，§1 status chip）；
+ *  - 按压 = 0.97 缩放（§6 原值，[candyWheelPressScale]）。
+ */
+@Composable
+private fun CandyWheelBottomBar(
+    items: List<AbyssNavItem>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val body = LocalCandyWheelBody.current
+    val ringWell = body.ringWell
+    val keyTile = CandyWheelColors.KeyButton
+    val onKey = CandyWheelColors.OnBodyInk
+    val unselectedTint = body.onTint
+    val badgeColor = CandyWheelColors.Accent
+    val barShape = RoundedCornerShape(CandyWheelDimens.DeviceRadius)
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .padding(horizontal = CandyWheelDimens.PageMargin)
+                .padding(bottom = CandyWheelDimens.StatusGap)
+                .fillMaxWidth()
+                .height(CandyWheelDimens.TabBarContentHeight + CandyWheelDimens.TabBarInnerPadding * 2)
+                .clip(barShape)
+                .candyWheelRingShadow(barShape)
+                .background(ringWell)
+                .padding(CandyWheelDimens.TabBarInnerPadding),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items.forEachIndexed { index, item ->
+                val selected = index == selectedIndex
+                val interaction = remember { MutableInteractionSource() }
+                // 选中 = 珍珠中心键瓷片 + 墨字形；未选 = 环上字形色
+                //（浅环墨 / 深环白 —— onTint 纪律）。
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .candyWheelPressScale(interaction)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            onClickLabel = "切换到${item.label}",
+                            role = Role.Button,
+                        ) { onSelect(index) }
+                        .then(
+                            if (selected) {
+                                Modifier
+                                    .clip(RoundedCornerShape(CandyWheelDimens.DeviceRadius / 2f))
+                                    .background(keyTile)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    // 图标固定 24dp 槽（四 tab 标签共享同一基线）+ 6pt
+                    // 黄点状态角标（黄唯二用途之一）。
+                    if (item.badge != null) {
+                        BadgedBox(
+                            badge = {
+                                Box(
+                                    Modifier
+                                        .size(CandyWheelDimens.StatusDot)
+                                        .clip(CircleShape)
+                                        .background(badgeColor),
+                                )
+                            },
+                        ) {
+                            Icon(
+                                imageVector = item.icon,
+                                contentDescription = item.label,
+                                tint = if (selected) onKey else unselectedTint,
+                                modifier = Modifier.size(CandyWheelDimens.TabGlyphSlot),
+                            )
+                        }
+                    } else {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.label,
+                            tint = if (selected) onKey else unselectedTint,
+                            modifier = Modifier.size(CandyWheelDimens.TabGlyphSlot),
+                        )
+                    }
+                    Spacer(Modifier.size(2.dp))
+                    Text(
+                        text = item.label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) onKey else unselectedTint,
                     )
                 }
             }

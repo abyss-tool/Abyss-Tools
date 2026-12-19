@@ -36,6 +36,10 @@ import com.abyss.tools.core.designsystem.theme.tidelamp.LocalTideLampTheme
 import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampColors
 import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampDimens
 import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampNightColors
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelColors
+import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelDimens
+import com.abyss.tools.core.designsystem.theme.candywheel.LocalCandyWheelBody
+import com.abyss.tools.core.designsystem.theme.candywheel.LocalCandyWheelTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxDimens
@@ -147,6 +151,12 @@ fun AbyssCard(
     val tideLampDarkCanvas = tideLamp && MaterialTheme.colorScheme.background.luminance() < 0.5f
     val tideLampFill = if (tideLampDarkCanvas) TideLampNightColors.Surface else TideLampColors.Surface
     val tideLampRim = if (tideLampDarkCanvas) TideLampNightColors.Outline else TideLampColors.Outline
+    // ARC-021 §4.3：糖果转盘档卡面 —— 近黑窗实底 + 2dp 机身深一档框
+    //（风格卡 §4「2pt body-darker frame, r18/r14」；r18/r14 双圆角在单
+    // Surface 下由窗 14 + 框宽近似承载，spec §3 登记）；零投影（唯一投影
+    // 在控制环 —— candyWheelRingShadow；单模设备脸明暗同值）。
+    val candyWheel = LocalCandyWheelTheme.current
+    val candyWheelBody = LocalCandyWheelBody.current
     Surface(
         modifier = when {
             stompbox -> modifier.stompboxHardShadow(
@@ -176,12 +186,14 @@ fun AbyssCard(
             ember -> emberFill
             ivory -> ivoryFill
             tideLamp -> tideLampFill
+            candyWheel -> CandyWheelColors.Window
             hudActive -> HudTokens.Surface
             else -> containerRole
         },
         border = when {
             ivory -> BorderStroke(IvoryTideDimens.Hairline, ivoryRim)
             tideLamp -> BorderStroke(TideLampDimens.OutlineWidth, tideLampRim)
+            candyWheel -> BorderStroke(CandyWheelDimens.WindowFrameWidth, candyWheelBody.frame)
             ember -> BorderStroke(EmberRibbonDimens.Hairline, emberRim)
             tuft -> BorderStroke(
                 TuftTallyDimens.Outline,
