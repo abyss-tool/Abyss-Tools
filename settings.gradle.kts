@@ -80,7 +80,6 @@ include(":feature:island")      // 灵动岛与悬浮球（WindowManager overlay
 include(":feature:wallpaper")   // 动态壁纸（WallpaperService 液态玻璃光斑引擎）
 // ── v0.8.0 大内置化：原六个重型插件 + 新能力全部内置主壳 ──────────────
 include(":feature:terminal")    // 内置终端（Shizuku adb shell 真实执行 + 指令历史）
-include(":feature:scriptlab")   // 脚本实验室（Shell/Python 编辑 → Shizuku 执行 + 脚本库）
 include(":feature:sandbox")     // 隔离空间（多用户引擎：免 Root 双开 / pm install --user）
 include(":feature:media")       // 媒体实验室（MediaExtractor/MediaMuxer 无重编码处理）
 include(":feature:netaudit")    // 流量审计（dumpsys netstats 应用维度画像）
