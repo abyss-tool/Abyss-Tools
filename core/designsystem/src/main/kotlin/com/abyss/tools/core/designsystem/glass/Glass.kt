@@ -45,6 +45,7 @@ import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.abyss.tools.core.common.AbyssEdgeTint
+import com.abyss.tools.core.common.GlassProbe
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.HudTokens
@@ -435,12 +436,21 @@ fun AbyssGlassSurface(
             // FEAT-042：色散与件级开关取与（件级 CLEAR/FROSTED 自定义优先保留）。
             // N-UI-006：depthEffect = 件级 lensDepth 且全局 LocalGlassLensDepth ——
             // 双闸取与，液滴透镜凸起可在设置层整体关断。
+            // N-UI-005 取证（GlassProbe）：在每个咽喉处落「本进程首次到达」
+            // 里程碑 —— 崩溃后下一次启动读取上一会话最后到达的阶段，区分
+            // 死在 blur-applied 还是 lens-applied（AGSL 是 OEM 驱动最脆弱
+            // 一环，NO_LENS 中间档到底该砍哪层由此取证决定，不靠猜）。
+            // markOnce：effects 块位于 draw 路径，逐帧重复调用只记一次。
             if (style.blurEnabled) {
-                runCatching { vibrancy() }
-                runCatching { blur((style.blurRadius * intensity * blurScale).toPx()) }
+                if (runCatching { vibrancy() }.isSuccess) {
+                    GlassProbe.markOnce(GlassProbe.STAGE_VIBRANCY)
+                }
+                if (runCatching { blur((style.blurRadius * intensity * blurScale).toPx()) }.isSuccess) {
+                    GlassProbe.markOnce(GlassProbe.STAGE_BLUR)
+                }
             }
             if (style.lensHeight > 0.dp && lensEnabled) {
-                runCatching {
+                val lensApplied = runCatching {
                     val lensHeightPx = (style.lensHeight * intensity * lensScale).toPx()
                     val lensAmountPx = (style.lensAmount * intensity * lensScale).toPx()
                     // 边缘拖影根治（液态玻璃显示异常修复）：vendored lens() 的
@@ -461,7 +471,13 @@ fun AbyssGlassSurface(
                         depthEffect = style.lensDepth && lensDepthGlobal,
                         chromaticAberration = style.chromaticAberration && chromatic,
                     )
-                }
+                }.isSuccess
+                if (lensApplied) GlassProbe.markOnce(GlassProbe.STAGE_LENS)
+            } else if (style.lensHeight > 0.dp) {
+                // NO_LENS 档（RenderSafeMode 断路器中档）：如实记录「跳过了
+                // lens」—— 若本会话仍崩，最后阶段停在 blur-applied，即证伪
+                //「lens 是唯一元凶」、指向 vibrancy/blur 层。
+                GlassProbe.markOnce(GlassProbe.STAGE_LENS_SKIPPED)
             }
         }
     }

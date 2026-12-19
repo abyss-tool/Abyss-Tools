@@ -1,6 +1,7 @@
 package com.abyss.tools.core.common
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -107,5 +108,58 @@ class GlassProbeTest {
         mark(GlassProbe.STAGE_SESSION_START, t0)
         assertTrue(GlassProbe.clear())
         assertTrue(GlassProbe.readAll().isEmpty())
+    }
+
+    // ── 进程内只记一次（draw 路径防重复写盘）─────────────────────────
+
+    @Test
+    fun `markOnce 同阶段只落盘一次 —— 逐帧调用不刷屏`() {
+        GlassProbe.markOnce(GlassProbe.STAGE_VIBRANCY, t0)
+        GlassProbe.markOnce(GlassProbe.STAGE_VIBRANCY, t0 + 16)
+        GlassProbe.markOnce(GlassProbe.STAGE_BLUR, t0 + 32)
+        GlassProbe.markOnce(GlassProbe.STAGE_BLUR, t0 + 48)
+        assertEquals(
+            listOf(
+                "${t0}|${GlassProbe.STAGE_VIBRANCY}",
+                "${t0 + 32}|${GlassProbe.STAGE_BLUR}",
+            ),
+            GlassProbe.readAll(),
+        )
+    }
+
+    @Test
+    fun `markOnce 重新挂载后复位 —— 新会话可再次落盘`() {
+        GlassProbe.markOnce(GlassProbe.STAGE_LENS, t0)
+        GlassProbe.install(file)
+        GlassProbe.markOnce(GlassProbe.STAGE_LENS, t0 + 60_000)
+        assertEquals(2, GlassProbe.readAll().size)
+    }
+
+    // ── 上一会话死亡现场（新会话已追加 session-start）─────────────────
+
+    @Test
+    fun `上一会话最后阶段 —— 取两段 session-start 之间最后一行`() {
+        mark(GlassProbe.STAGE_SESSION_START, t0)
+        mark(GlassProbe.STAGE_VIBRANCY, t0 + 10)
+        mark(GlassProbe.STAGE_BLUR, t0 + 20)
+        // 新会话启动：追加 session-start 与首帧
+        mark(GlassProbe.STAGE_SESSION_START, t0 + 60_000)
+        mark(GlassProbe.STAGE_FIRST_FRAME, t0 + 60_016)
+        assertEquals(GlassProbe.STAGE_BLUR, GlassProbe.previousSessionLastStage())
+    }
+
+    @Test
+    fun `上一会话最后阶段 —— 仅一个会话或无记录时为 null`() {
+        assertNull(GlassProbe.previousSessionLastStage())
+        mark(GlassProbe.STAGE_SESSION_START, t0)
+        mark(GlassProbe.STAGE_LENS, t0 + 10)
+        assertNull(GlassProbe.previousSessionLastStage())
+    }
+
+    @Test
+    fun `上一会话最后阶段 —— 上一会话只有 session-start 时为 null`() {
+        mark(GlassProbe.STAGE_SESSION_START, t0)
+        mark(GlassProbe.STAGE_SESSION_START, t0 + 60_000)
+        assertNull(GlassProbe.previousSessionLastStage())
     }
 }

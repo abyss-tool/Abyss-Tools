@@ -213,7 +213,7 @@ object UpdateModeResolver {
 
 - `DeliveryInfo`（`@Serializable`，可选字段）落在 `UpdateModels.kt` 的 `VersionManifest`：`val delivery: DeliveryInfo? = null`；字段 `patch: Boolean = false` / `full: Boolean = true` / `patchFromTag: String? = null`。`ignoreUnknownKeys` 前向兼容，不换 `schema`。
 - `UpdateManager` 增加 `plan(current, mode, baseApkAvailable)`（内部 `checkForUpdate` + `UpdateModeResolver.resolve`），保留 `checkForUpdate` 原签名零破坏；`baseApkAvailable` 由 UI 侧按 `packageManager.getPackageInfo(...).applicationInfo?.sourceDir` 算出后以布尔传入 —— Android 依赖隔离在调用点，core 层保持纯 JVM（ARC-008 纪律）。`downloadAndSynthesizeChain` / `downloadVerifiedApk` 不动。
-- `UpdateEvent.Phase` 不变；`extra` 增记 `updateMode` / `updatePlan` / `delivery` / `mirrorId`（N-UPD-003 可观测口径，诊断导出默认脱敏零外传）。
+- `UpdateEvent.Phase` 不变；`extra` 增记 `updateMode` / `updatePlan` / `deliveryPatch` / `mirrorId` / `planReason` / `chainUsable` / `chainReject` / `chainHops`（N-UPD-003 可观测口径，诊断导出默认脱敏零外传）。`chainReject` 取 `chain-empty` / `missing-digest` / `tail-drift` / `base-unavailable` 四判据归因，`UpdatePlan.chainVerdict` 为裁决单一事实源。
 
 ### 5.3 `:app` 装配与设置存储
 
@@ -334,7 +334,9 @@ on:
 
 ### 5.8 可观测与诊断
 
-`UpdateTracer` 会话事件 extra 增加：`updateMode`、`updatePlan`、`deliveryPatch`、`mirrorId`、`fallbackReason`；诊断中心「更新链」页展示模式 / 镜像 / 是否发生回退，便于验证「下周发布究竟走的是补丁还是整包」。零外传、默认脱敏（N-EXP-003 纪律）。
+`UpdateTracer` 会话事件 extra 增加：`updateMode`、`updatePlan`、`deliveryPatch`、`mirrorId`、`fallbackReason`、`planReason`、`chainUsable`、`chainReject`、`chainHops`；诊断中心「更新链」页展示模式 / 镜像 / 是否发生回退，便于验证「下周发布究竟走的是补丁还是整包」。零外传、默认脱敏（N-EXP-003 纪律）。
+
+检查/下载/安装链埋点补齐（此前 `SettingsScreen` 只调 `start()` 与 `modeResolved()`，`INDEX_SIGNATURE_VERIFIED` / `indexFetched` / `DOWNLOAD_*` / `FAILED` 全无调用点，日志停在 `CHECK_STARTED` 无法区分「用户没点下载」与「链路静默挂了」）：UpToDate/Available 记 `indexFetched`（含耗时）与 `signatureVerified`；下载起点记 `downloadStarted(bytesTotal)`、完成后记 `downloadCompleted(bytesDownloaded/latencyMs)`；安装记 `installStarted` / `installCompleted`；检查失败、下载/合成失败、安装失败（非回退分支）均记 `failed(分类)`。
 
 ---
 

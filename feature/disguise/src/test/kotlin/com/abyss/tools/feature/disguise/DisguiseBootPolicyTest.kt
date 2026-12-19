@@ -87,6 +87,42 @@ class DisguiseBootPolicyTest {
         assertFalse(decision.retry)
     }
 
+    @Test
+    fun `hasPending 区分无待恢复项与重试耗尽 —— 日志不再合并两种相反结论`() {
+        val noPending = DisguiseBootPolicy.decide(
+            signalOptIn = false, signalActive = false,
+            batteryOptIn = false, batteryActive = false,
+            shizukuAuthorized = false, attempt = 3,
+        )
+        assertFalse(noPending.hasPending)
+        assertFalse(noPending.retry)
+
+        val exhausted = DisguiseBootPolicy.decide(
+            signalOptIn = true, signalActive = true,
+            batteryOptIn = false, batteryActive = false,
+            shizukuAuthorized = false, attempt = DisguiseBootPolicy.MAX_ATTEMPTS,
+        )
+        assertTrue(exhausted.actions.isEmpty())
+        assertTrue(exhausted.hasPending)
+        assertFalse(exhausted.retry)
+
+        val retrying = DisguiseBootPolicy.decide(
+            signalOptIn = true, signalActive = true,
+            batteryOptIn = false, batteryActive = false,
+            shizukuAuthorized = false, attempt = 1,
+        )
+        assertTrue(retrying.hasPending)
+        assertTrue(retrying.retry)
+
+        val ready = DisguiseBootPolicy.decide(
+            signalOptIn = true, signalActive = true,
+            batteryOptIn = false, batteryActive = false,
+            shizukuAuthorized = true, attempt = 1,
+        )
+        assertTrue(ready.hasPending)
+        assertTrue(ready.actions.isNotEmpty())
+    }
+
     // ── SHL-008：L1 门限重放（opt-in × applied 缺一不重放）────────────
 
     @Test

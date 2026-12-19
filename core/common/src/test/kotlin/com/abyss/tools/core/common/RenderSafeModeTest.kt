@@ -168,6 +168,16 @@ class RenderSafeModeTest {
     }
 
     @Test
+    fun `Decision 携带连崩计数 —— 诊断日志如实展示`() {
+        val first = RenderSafeMode.onColdStart(file, t0, previousExitAbnormal = true)
+        assertEquals(1, first.crashStreak)
+        val second = RenderSafeMode.onColdStart(file, t0 + 60_000, previousExitAbnormal = true)
+        assertEquals(2, second.crashStreak)
+        assertEquals(RenderSafeMode.GlassMode.NO_LENS, second.glassMode)
+        assertEquals(2, RenderSafeMode.currentDecision(file).crashStreak)
+    }
+
+    @Test
     fun `温重建档位一致 —— currentDecision 带 glassMode`() {
         coldStart(t0)
         coldStart(t0 + 60_000) // streak = 1

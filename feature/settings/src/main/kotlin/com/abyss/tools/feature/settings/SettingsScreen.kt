@@ -128,6 +128,7 @@ import com.abyss.tools.core.designsystem.theme.stompbox.StompboxPosterPreview
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelHeroPreview
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyHeroPreview
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.update.ChainVerdict
 import com.abyss.tools.core.update.ChangelogManifest
 import com.abyss.tools.core.update.InstallExpectation
 import com.abyss.tools.core.update.InstallExpectationViolation
@@ -2500,11 +2501,16 @@ private fun UpdateSectionPage(
                 var fallbackToWholePackage: suspend () -> Unit = {}
                 suspend fun installVerified(file: File) {
                     selfPhase = SelfUpdatePhase.INSTALLING
+                    val installStartedAt = System.currentTimeMillis()
+                    tracer.installStarted()
                     val result = withContext(Dispatchers.IO) {
                         updateManager.installApk(file, expectation)
                     }
                     result
-                        .onSuccess { selfPhase = SelfUpdatePhase.DONE }
+                        .onSuccess {
+                            tracer.installCompleted(System.currentTimeMillis() - installStartedAt)
+                            selfPhase = SelfUpdatePhase.DONE
+                        }
                         .onFailure {
                             // P0 硬卡死修复（N-UPD-004 0.4）：装前期望违约（清单
                             // 声明与 APK 版本不一致）不再死胡同 —— 同一清单的
@@ -2524,6 +2530,7 @@ private fun UpdateSectionPage(
                                 selfStage = "版本校验未过，改走整包下载" // keep-text: N-UPD-004 阶段进度（期望违约回退）
                                 fallbackToWholePackage()
                             } else {
+                                tracer.failed(UpdateFailureClassifier.classify(it), currentMirrorId())
                                 selfPhase = SelfUpdatePhase.FAILED
                                 // BUG-P0(补丁更新排查报告 §三):原始 message(含
                                 // status=-2147483648 之类)直出 —— 改经分类器映射
@@ -2537,18 +2544,31 @@ private fun UpdateSectionPage(
                 suspend fun downloadWholePackage() {
                     val dl = download ?: run {
                         // 通道只有补丁资产而无整包时的诚实兜底文案
+                        tracer.failed(
+                            UpdateFailureClassifier.classify(
+                                IllegalStateException("通道未发布整包资产，且增量合成不可用"),
+                            ),
+                            currentMirrorId(),
+                        )
                         selfPhase = SelfUpdatePhase.FAILED
                         selfFailure = "通道未发布整包资产，且增量合成不可用 —— 请稍后重试" // keep-text: 错误：fail-closed 兼底反馈（无整包资产时的人话提示）
                         return
                     }
                     selfStage = "下载整包（镜像择优 / 断点续传）" // keep-text: N-UPD-004 阶段进度（下载）
+                    val dlStartedAt = System.currentTimeMillis()
+                    tracer.downloadStarted(currentMirrorId(), dl.sizeBytes)
                     updateManager.downloadVerifiedApk(dl) { read, total ->
                         selfProgress = if (total > 0) read.toFloat() / total else -1f
                     }.onSuccess { file ->
+                        tracer.downloadCompleted(
+                            currentMirrorId(), file.length(),
+                            System.currentTimeMillis() - dlStartedAt, 0,
+                        )
                         selfStage = "校验完成，提交安装" // keep-text: N-UPD-004 阶段进度（校验→安装）
                         installVerified(file)
                     }
                         .onFailure {
+                            tracer.failed(UpdateFailureClassifier.classify(it), currentMirrorId())
                             selfPhase = SelfUpdatePhase.FAILED
                             selfFailure = UpdateFailureClassifier
                                 .classify(it).formatUserMessage()
@@ -2571,6 +2591,12 @@ private fun UpdateSectionPage(
                                 tracer.planFallback("无法定位本机安装包基线", plan.mode.storageKey)
                                 downloadWholePackage()
                             } else {
+                                tracer.failed(
+                                    UpdateFailureClassifier.classify(
+                                        IllegalStateException("无法定位本机安装包基线"),
+                                    ),
+                                    currentMirrorId(),
+                                )
                                 selfPhase = SelfUpdatePhase.FAILED
                                 selfFailure = "无法定位本机安装包基线，无法合成增量补丁" // keep-text: 错误：PATCH 模式无基线时的人话提示
                             }
@@ -2580,6 +2606,8 @@ private fun UpdateSectionPage(
                             } else {
                                 "下载增量补丁并合成（vcdiff）" // keep-text: N-UPD-004 阶段进度（增量合成）
                             }
+                            val chainStartedAt = System.currentTimeMillis()
+                            tracer.downloadStarted(currentMirrorId(), plan.sizeBytes)
                             updateManager.downloadAndSynthesizeChain(
                                 chain = plan.chain,
                                 // 终态双重锚点：通道整包摘要（version.json.download
@@ -2591,6 +2619,10 @@ private fun UpdateSectionPage(
                             ) { read, total ->
                                 selfProgress = if (total > 0) read.toFloat() / total else -1f
                             }.onSuccess { synthesized ->
+                                tracer.downloadCompleted(
+                                    currentMirrorId(), synthesized.length(),
+                                    System.currentTimeMillis() - chainStartedAt, 0,
+                                )
                                 selfFailure = null
                                 selfStage = "合成完成，提交安装" // keep-text: N-UPD-004 阶段进度（合成→安装）
                                 installVerified(synthesized)
@@ -2602,6 +2634,7 @@ private fun UpdateSectionPage(
                                     downloadWholePackage()
                                 } else {
                                     // PATCH：不静默改走整包（用户知情后自行切换）。
+                                    tracer.failed(UpdateFailureClassifier.classify(it), currentMirrorId())
                                     selfPhase = SelfUpdatePhase.FAILED
                                     selfFailure = UpdateFailureClassifier
                                         .classify(it).formatUserMessage()
@@ -2642,6 +2675,11 @@ private fun UpdateSectionPage(
                 plan = newPlan.kind.name,
                 deliveryPatch = available.manifest.delivery?.patch,
                 mirrorId = currentMirrorId(),
+                planReason = newPlan.reason,
+                chainUsable = newPlan.chainVerdict == ChainVerdict.USABLE,
+                chainReject = newPlan.chainVerdict
+                    .takeIf { it != ChainVerdict.USABLE }?.storageKey,
+                chainHops = newPlan.chainHops,
             )
         }
     }
@@ -2654,6 +2692,7 @@ private fun UpdateSectionPage(
             selfStage = "拉取并验签通道清单" // keep-text: N-UPD-004 阶段进度（清单）
             scope.launch {
                 tracer.start()
+                val checkStartedAt = System.currentTimeMillis()
                 // N-UPD-005：检查 + 模式裁决一步到位（core 层单点裁决，
                 // UI 不再内联 chainUsable 三判据）。
                 val planned: PlannedUpdate = updateManager.plan(
@@ -2661,19 +2700,35 @@ private fun UpdateSectionPage(
                     settings.updateMode,
                     baseApkAvailable = baseApkAvailable(),
                 )
+                val checkLatencyMs = System.currentTimeMillis() - checkStartedAt
+                val mirrorId = currentMirrorId()
                 lastAvailable = planned.check as? UpdateCheckResult.Available
                 checkUi = when (val r = planned.check) {
-                    is UpdateCheckResult.UpToDate -> CheckUi.UpToDate
+                    is UpdateCheckResult.UpToDate -> {
+                        tracer.indexFetched(mirrorId, checkLatencyMs)
+                        tracer.signatureVerified(mirrorId)
+                        CheckUi.UpToDate
+                    }
                     is UpdateCheckResult.Available -> {
                         val plan = planned.plan ?: UpdateModeResolver.resolve(
                             settings.updateMode, r, baseApkAvailable = baseApkAvailable(),
                         )
+                        // 检查链埋点收口：清单/裁决与验签事件落齐，日志不再
+                        // 停在 CHECK_STARTED（无法区分用户没点下载与链路
+                        // 静默挂了）。先 INDEX_FETCHED（含裁决）后验签。
                         tracer.modeResolved(
                             mode = settings.updateMode.storageKey,
                             plan = plan.kind.name,
                             deliveryPatch = r.manifest.delivery?.patch,
-                            mirrorId = currentMirrorId(),
+                            mirrorId = mirrorId,
+                            planReason = plan.reason,
+                            chainUsable = plan.chainVerdict == ChainVerdict.USABLE,
+                            chainReject = plan.chainVerdict
+                                .takeIf { it != ChainVerdict.USABLE }?.storageKey,
+                            chainHops = plan.chainHops,
+                            latencyMs = checkLatencyMs,
                         )
+                        tracer.signatureVerified(mirrorId)
                         CheckUi.Available(
                             manifest = r.manifest,
                             patchApplicable = r.patchApplicable,
@@ -2683,9 +2738,12 @@ private fun UpdateSectionPage(
                         )
                     }
 
-                    is UpdateCheckResult.Failed -> CheckUi.Failed(
-                        r.error.message ?: r.error.javaClass.simpleName
-                    )
+                    is UpdateCheckResult.Failed -> {
+                        tracer.failed(UpdateFailureClassifier.classify(r.error), mirrorId)
+                        CheckUi.Failed(
+                            r.error.message ?: r.error.javaClass.simpleName
+                        )
+                    }
                 }
                 settings.lastCheckAt = System.currentTimeMillis()
                 settings.lastCheckSummary = when (val state = checkUi) {

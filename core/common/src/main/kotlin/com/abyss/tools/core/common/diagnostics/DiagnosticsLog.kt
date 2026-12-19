@@ -103,6 +103,12 @@ object DiagnosticsLog {
 
     /**
      * 导出全部日志到目标文件（合并内存缓冲 + 磁盘滚动文件）。
+     *
+     * 去重：record() 同时写缓冲与磁盘，两段直接拼接会让同一事件在导出里
+     * 出现两次（排查时误判成「又触发一次」）。以内存缓冲各行出现次数为
+     * 额度，磁盘日志中的同文本行先抵扣、超出部分才写出 —— 既不丢历史
+     * 事件，也不把同一事件重复导出。
+     *
      * @return 导出的目标文件路径，失败返回 null
      */
     fun exportTo(dest: File): File? = runCatching {
@@ -112,11 +118,20 @@ object DiagnosticsLog {
             w.write("# 导出时间：${FORMAT.get().format(Date())}\n")
             w.write("# 级别：I=INFO W=WARN E=ERROR\n\n")
             w.write("## 进程内缓冲（最近 $MAX_MEMORY_EVENTS 条）\n")
-            for (ev in buffer.toList()) w.write(ev.toLine() + "\n")
+            val memoryLines = buffer.toList().map { it.toLine() }
+            for (line in memoryLines) w.write(line + "\n")
             w.write("\n## 磁盘日志\n")
             val main = logFile()
             if (main?.exists() == true) {
-                main.forEachLine { w.write(it + "\n") }
+                val seenInMemory = memoryLines.groupingBy { it }.eachCount().toMutableMap()
+                main.forEachLine { line ->
+                    val quota = seenInMemory[line] ?: 0
+                    if (quota > 0) {
+                        if (quota == 1) seenInMemory.remove(line) else seenInMemory[line] = quota - 1
+                    } else {
+                        w.write(line + "\n")
+                    }
+                }
             } else {
                 w.write("(无磁盘日志)\n")
             }

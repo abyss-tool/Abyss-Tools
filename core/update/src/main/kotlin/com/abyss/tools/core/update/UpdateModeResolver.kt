@@ -28,6 +28,19 @@ import com.abyss.tools.core.common.UpdateMode
 enum class UpdatePlanKind { PATCH_CHAIN, FULL_APK, UNAVAILABLE }
 
 /**
+ * 补丁链四判据的裁决结果（N-UPD-005 诊断可归因：chainUsable 为 false 时
+ * 必须能说清是哪一条判据失败 —— 链空 / 缺双摘要 / 链尾漂移 / 基线不可得）。
+ * [storageKey] 即诊断 extra 里的 `chainReject` 取值。
+ */
+enum class ChainVerdict(val storageKey: String) {
+    USABLE("usable"),
+    EMPTY("chain-empty"),
+    MISSING_DIGEST("missing-digest"),
+    TAIL_DRIFT("tail-drift"),
+    BASE_UNAVAILABLE("base-unavailable"),
+}
+
+/**
  * 一次检查更新后的执行计划（UI 文案 / 下载编排 / 诊断事件的单一事实源）。
  *
  * @param kind               执行形态（补丁链 / 整包 / 不可用）
@@ -45,6 +58,10 @@ data class UpdatePlan(
     val allowSilentFallback: Boolean = false,
     /** 整包计划字节数（manifest.download.sizeBytes；PATCH_CHAIN / UNAVAILABLE 恒 0）。 */
     val fullSizeBytes: Long = 0L,
+    /** 补丁链四判据裁决（全模式计算 —— FULL 档也记录，解释 deliveryPatch=true 却走整包）。 */
+    val chainVerdict: ChainVerdict = ChainVerdict.USABLE,
+    /** 通道返回的补丁链跳数（无链 = 0；诊断 extra 用）。 */
+    val chainHops: Int = 0,
 ) {
     /** 计划字节数（按钮 / 文案用）：补丁链 = 各跳 sizeBytes 之和；整包 = [fullSizeBytes]。 */
     val sizeBytes: Long
@@ -76,29 +93,39 @@ object UpdateModeResolver {
         baseApkAvailable: Boolean = true,
     ): UpdatePlan {
         val chain = result.patchChain
-        val chainUsable = chain.isNotEmpty() &&
-            chain.all { !it.baseSha256.isNullOrBlank() && !it.targetSha256.isNullOrBlank() } &&
-            chain.last().toTag == result.manifest.resolvedTag &&
-            baseApkAvailable
+        val chainVerdict = evaluateChain(result, baseApkAvailable)
+        val chainUsable = chainVerdict == ChainVerdict.USABLE
         val hasFull = result.manifest.download != null
         val fullSizeBytes = result.manifest.download?.sizeBytes ?: 0L
         // delivery 通道面声明（显式入参优先，缺省回退 manifest 内嵌字段 ——
         // 调用方两形态等价；仅细化人话原因，不参与矩阵裁决）。
         val effectiveDelivery = delivery ?: result.manifest.delivery
+        val hops = chain.size
         return when (mode) {
             UpdateMode.FULL -> if (hasFull) {
-                UpdatePlan(UpdatePlanKind.FULL_APK, mode, fullSizeBytes = fullSizeBytes)
+                UpdatePlan(
+                    UpdatePlanKind.FULL_APK, mode, fullSizeBytes = fullSizeBytes,
+                    chainVerdict = chainVerdict, chainHops = hops,
+                )
             } else {
-                UpdatePlan(UpdatePlanKind.UNAVAILABLE, mode, reason = "通道未发布整包资产")
+                UpdatePlan(
+                    UpdatePlanKind.UNAVAILABLE, mode, reason = "通道未发布整包资产",
+                    chainVerdict = chainVerdict, chainHops = hops,
+                )
             }
 
             UpdateMode.PATCH -> if (chainUsable) {
-                UpdatePlan(UpdatePlanKind.PATCH_CHAIN, mode, chain = chain)
+                UpdatePlan(
+                    UpdatePlanKind.PATCH_CHAIN, mode, chain = chain,
+                    chainVerdict = chainVerdict, chainHops = hops,
+                )
             } else {
                 UpdatePlan(
                     UpdatePlanKind.UNAVAILABLE,
                     mode,
                     reason = patchUnavailableReason(result, effectiveDelivery, baseApkAvailable),
+                    chainVerdict = chainVerdict,
+                    chainHops = hops,
                 )
             }
 
@@ -108,6 +135,8 @@ object UpdateModeResolver {
                     mode,
                     chain = chain,
                     allowSilentFallback = true,
+                    chainVerdict = chainVerdict,
+                    chainHops = hops,
                 )
             } else if (hasFull) {
                 UpdatePlan(
@@ -115,10 +144,35 @@ object UpdateModeResolver {
                     mode,
                     allowSilentFallback = true,
                     fullSizeBytes = fullSizeBytes,
+                    chainVerdict = chainVerdict,
+                    chainHops = hops,
                 )
             } else {
-                UpdatePlan(UpdatePlanKind.UNAVAILABLE, mode, reason = "通道暂无可用更新资产")
+                UpdatePlan(
+                    UpdatePlanKind.UNAVAILABLE, mode, reason = "通道暂无可用更新资产",
+                    chainVerdict = chainVerdict, chainHops = hops,
+                )
             }
+        }
+    }
+
+    /**
+     * 补丁链四判据（顺序即归因优先级）：
+     * 链空 → 缺双摘要 → 链尾漂移 → 基线 APK 不可得 → 可用。
+     * 纯函数、零 IO，诊断 extra 与矩阵裁决共用同一结论。
+     */
+    fun evaluateChain(
+        result: UpdateCheckResult.Available,
+        baseApkAvailable: Boolean = true,
+    ): ChainVerdict {
+        val chain = result.patchChain
+        return when {
+            chain.isEmpty() -> ChainVerdict.EMPTY
+            chain.any { it.baseSha256.isNullOrBlank() || it.targetSha256.isNullOrBlank() } ->
+                ChainVerdict.MISSING_DIGEST
+            chain.last().toTag != result.manifest.resolvedTag -> ChainVerdict.TAIL_DRIFT
+            !baseApkAvailable -> ChainVerdict.BASE_UNAVAILABLE
+            else -> ChainVerdict.USABLE
         }
     }
 

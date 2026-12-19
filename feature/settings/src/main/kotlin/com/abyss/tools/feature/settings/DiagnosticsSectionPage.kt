@@ -33,6 +33,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import com.abyss.tools.core.common.GlassProbe
 import com.abyss.tools.core.common.RenderSafeMode
 import com.abyss.tools.core.common.diagnostics.DiagnosticExporter
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
@@ -198,6 +199,12 @@ fun DiagnosticsSectionPage() {
                 onFeedback = { message -> scope.launch { snackbar.showSnackbar(message) } },
             )
 
+            // N-UI-005 取证：玻璃管线探针上一会话最后阶段（崩溃停在
+            // blur-applied 还是 lens-applied —— NO_LENS 中间档砍层的依据）。
+            GlassProbeSection(
+                onFeedback = { message -> scope.launch { snackbar.showSnackbar(message) } },
+            )
+
             Text(
                 text = "导出仅写本地缓存，分享由你显式发起",
                 style = MaterialTheme.typography.labelSmall,
@@ -326,6 +333,48 @@ private fun RenderSafeModeSection(onFeedback: (String) -> Unit) {
                     onFeedback("已重置渲染安全模式，下次启动恢复全效果")
                 },
             ) { Text("重置") }
+        },
+    )
+}
+
+/**
+ * N-UI-005 取证 · 玻璃管线探针摘要。
+ *
+ * 上一会话最后到达的阶段（blur-applied / lens-applied / first-frame-drawn）
+ * 是判断崩溃停在哪一层的直接证据：NO_LENS 档已跳过 lens，若上一会话仍停在
+ * blur-applied，则说明 vibrancy/blur 层才是元凶。无记录不喊空话；清除只删
+ * 探针文件，不影响断路器状态（重置安全模式另有入口）。
+ */
+@Composable
+private fun GlassProbeSection(onFeedback: (String) -> Unit) {
+    var previousStage by remember { mutableStateOf(GlassProbe.previousSessionLastStage()) }
+    var currentStage by remember {
+        mutableStateOf(GlassProbe.readAll().lastOrNull()?.substringAfter('|'))
+    }
+
+    HudListItem(
+        overlineContent = { Text(text = "渲染取证") },
+        headlineContent = { Text(text = "玻璃管线探针", fontWeight = FontWeight.SemiBold) },
+        supportingContent = {
+            Text(
+                text = when {
+                    previousStage != null ->
+                        "上一会话最后阶段：$previousStage（当前会话：${currentStage ?: "无记录"}）"
+                    currentStage != null ->
+                        "当前会话阶段：$currentStage（暂无上一会话记录）"
+                    else -> "暂无探针记录（玻璃效果尚未触发或探针未挂载）"
+                },
+            )
+        },
+        trailingContent = {
+            TextButton(
+                onClick = {
+                    GlassProbe.clear()
+                    previousStage = null
+                    currentStage = null
+                    onFeedback("已清除玻璃管线探针记录")
+                },
+            ) { Text("清除") }
         },
     )
 }

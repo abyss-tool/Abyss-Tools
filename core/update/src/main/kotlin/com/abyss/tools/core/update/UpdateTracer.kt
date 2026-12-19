@@ -50,7 +50,7 @@ class UpdateTracer(
         emit(UpdateEvent(phase = UpdateEvent.Phase.MIRROR_SELECTED,
             mirrorId = id, latencyMs = latencyMs))
 
-    fun indexFetched(mirrorId: String, latencyMs: Long, httpStatus: Int) =
+    fun indexFetched(mirrorId: String, latencyMs: Long, httpStatus: Int? = null) =
         emit(UpdateEvent(phase = UpdateEvent.Phase.INDEX_FETCHED,
             mirrorId = mirrorId, latencyMs = latencyMs, httpStatus = httpStatus))
 
@@ -93,13 +93,26 @@ class UpdateTracer(
         plan: String,
         deliveryPatch: Boolean?,
         mirrorId: String? = null,
+        planReason: String? = null,
+        chainUsable: Boolean? = null,
+        chainReject: String? = null,
+        chainHops: Int? = null,
+        latencyMs: Long = 0L,
     ) = emit(UpdateEvent(
         phase = UpdateEvent.Phase.INDEX_FETCHED,
         mirrorId = mirrorId,
+        latencyMs = latencyMs,
         extra = buildMap {
             put("updateMode", mode)
             put("updatePlan", plan)
             deliveryPatch?.let { put("deliveryPatch", it.toString()) }
+            // N-UPD-005 诊断归因：chainUsable=false 时 chainReject 指出四判据
+            // 里到底哪一条失败（chain-empty / missing-digest / tail-drift /
+            // base-unavailable）—— 否则 deliveryPatch=true 却走整包时无从查证。
+            planReason?.let { put("planReason", it) }
+            chainUsable?.let { put("chainUsable", it.toString()) }
+            chainReject?.let { put("chainReject", it) }
+            chainHops?.let { put("chainHops", it.toString()) }
         },
     ))
 

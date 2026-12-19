@@ -50,9 +50,23 @@ object GlassProbe {
     @Volatile
     private var probeFile: File? = null
 
+    /** 本进程已落过的「只记一次」阶段（draw 路径防重复写盘，见 [markOnce]）。 */
+    private val onceStages = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     /** 挂载（幂等；Activity 早期调用一次，早于任何玻璃组合）。 */
     fun install(file: File) {
         probeFile = file
+        onceStages.clear()
+    }
+
+    /**
+     * 进程内只记一次的里程碑（玻璃效果链在 draw 路径上，逐帧重复调用）：
+     * 首次 [mark] 落盘，之后同阶段直接返回 —— 不再读文件，避免把探针变成
+     * 每帧 IO。崩溃取证只需要「本会话是否到达过该阶段」，一次即足够。
+     */
+    fun markOnce(stage: String, now: Long = System.currentTimeMillis()) {
+        if (!onceStages.add(stage)) return
+        mark(stage, now)
     }
 
     /**
@@ -81,6 +95,22 @@ object GlassProbe {
     fun readAll(): List<String> = runCatching {
         probeFile?.takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() }
     }.getOrNull().orEmpty()
+
+    /**
+     * 上一会话（上一次冷启动段）的最后一个里程碑。
+     *
+     * 本会话启动时已追加新的 session-start，直接取「最后一行」只会读到
+     * session-start；上一会话的死亡现场位于倒数第二个 session-start 与
+     * 最后一个 session-start 之间。无上一段 / 上一段为空 → null。
+     */
+    fun previousSessionLastStage(): String? {
+        val lines = readAll()
+        val starts = lines.indices.filter { lines[it].substringAfter('|') == STAGE_SESSION_START }
+        if (starts.size < 2) return null
+        val prevStart = starts[starts.size - 2]
+        val curStart = starts.last()
+        return lines.subList(prevStart + 1, curStart).lastOrNull()?.substringAfter('|')
+    }
 
     /** 诊断页「清除探针现场」：与崩溃记录同款清空语义。 */
     fun clear(): Boolean {
