@@ -2,6 +2,7 @@ package com.abyss.tools.feature.downloader.engine
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -182,6 +183,136 @@ class ChunkTableTest {
         assertFalse("只写到 pos=2 未覆盖 6", t.markShortenedDone(0, coveredThrough = 2))
         assertEquals(ChunkState.INFLIGHT, t.spanAt(0).state)
         assertTrue(t.markShortenedDone(0, coveredThrough = 6))
+    }
+
+    // ── N-DL-004：槽位索引稳定（窃取插块不移位）────────────────────────
+
+    @Test
+    fun `窃取切尾不得移动其它 worker 持有的块索引`() {
+        val t = table(
+            ChunkSpan(0, 9, ChunkState.PENDING, 0),    // 槽 0：将被窃取（最长）
+            ChunkSpan(10, 19, ChunkState.PENDING, 10), // 槽 1
+            ChunkSpan(20, 29, ChunkState.PENDING, 20), // 槽 2
+            total = 30,
+        )
+        val idx0 = t.claim()!!
+        val idx1 = t.claim()!!
+        val idx2 = t.claim()!!
+        assertEquals(listOf(0, 1, 2), listOf(idx0, idx1, idx2))
+
+        // 槽 0（worker A）剩余 10 → 切尾 5 字节：槽 0 收窄为 [0,4]，新块 [5,9] 落新槽
+        assertNotNull("窃取应发生", t.stealTail(minTailBytes = 3))
+        assertEquals(ChunkSpan(0, 4, ChunkState.INFLIGHT, 0), t.spanAt(0))
+        assertEquals("槽 1 仍是 worker B 的块", ChunkSpan(10, 19, ChunkState.INFLIGHT, 10), t.spanAt(1))
+        assertEquals("槽 2 仍是 worker C 的块", ChunkSpan(20, 29, ChunkState.INFLIGHT, 20), t.spanAt(2))
+        assertNotNull("新块有独立槽位", t.spanAt(3))
+
+        // 其它 worker 的推进仍落在自己的块上（索引未错位）
+        assertEquals(ChunkTable.AdvanceResult.ADVANCED, t.tryAdvance(1, 4))
+        assertEquals(14L, t.spanAt(1).pos)
+        assertEquals("槽 0 不被槽 1 的写入污染", 0L, t.spanAt(0).pos)
+        assertEquals(4, t.totalCount())
+    }
+
+    @Test
+    fun `索引稳定后仍按 start 升序领块`() {
+        val t = table(
+            ChunkSpan(0, 9, ChunkState.INFLIGHT, 0),
+            ChunkSpan(10, 19, ChunkState.PENDING, 10),
+            ChunkSpan(20, 29, ChunkState.INFLIGHT, 20),
+            total = 30,
+        )
+        t.stealTail(minTailBytes = 3) // 新块 [5,9] 落尾槽（start 最小者为 5）
+        val next = t.claim()
+        assertNotNull(next)
+        assertEquals("先领 start 最小的待领块（窃取块 5..9）", 5L, t.spanAt(next!!).start)
+    }
+
+    // ── N-DL-004：自适应块大小（尾部待领区重切）────────────────────────
+
+    @Test
+    fun `resliceTail 把尾部待领区按目标块长重切且不动在途块`() {
+        val t = table(
+            ChunkSpan(0, 9, ChunkState.DONE, 10),
+            ChunkSpan(10, 19, ChunkState.INFLIGHT, 12),
+            ChunkSpan(20, 29, ChunkState.PENDING, 20),
+            ChunkSpan(30, 39, ChunkState.PENDING, 30),
+            total = 40,
+        )
+        // 尾部 [20,39]（20 字节）按 7 字节重切 → [20,26] [27,33] [34,39]
+        assertTrue(t.resliceTail(targetSize = 7))
+        val spans = t.toSpans()
+        assertEquals(5, spans.size)
+        assertEquals(ChunkSpan(0, 9, ChunkState.DONE, 10), spans[0])
+        assertEquals("在途块与其槽索引完整保留", ChunkSpan(10, 19, ChunkState.INFLIGHT, 12), t.spanAt(1))
+        assertEquals(ChunkSpan(20, 26, ChunkState.PENDING, 20), spans[2])
+        assertEquals(ChunkSpan(27, 33, ChunkState.PENDING, 27), spans[3])
+        assertEquals(ChunkSpan(34, 39, ChunkState.PENDING, 34), spans[4])
+        // 覆盖不洞不叠
+        var cursor = 0L
+        spans.forEach {
+            assertEquals(cursor, it.start)
+            cursor = it.endInclusive + 1
+        }
+        assertEquals(40L, cursor)
+        // 槽 1 的推进仍生效
+        assertEquals(ChunkTable.AdvanceResult.ADVANCED, t.tryAdvance(1, 3))
+        assertEquals(15L, t.spanAt(1).pos)
+    }
+
+    @Test
+    fun `resliceTail 支持合并偏小的待领块`() {
+        val t = table(
+            ChunkSpan(0, 4, ChunkState.DONE, 5),
+            ChunkSpan(5, 9, ChunkState.PENDING, 5),
+            ChunkSpan(10, 14, ChunkState.PENDING, 10),
+            ChunkSpan(15, 19, ChunkState.PENDING, 15),
+            ChunkSpan(20, 29, ChunkState.PENDING, 20),
+            total = 30,
+        )
+        assertTrue(t.resliceTail(targetSize = 13)) // 尾部 [5,29] 25 字节 → [5,17] [18,29]
+        val spans = t.toSpans()
+        assertEquals(3, spans.size)
+        assertEquals(ChunkSpan(5, 17, ChunkState.PENDING, 5), spans[1])
+        assertEquals(ChunkSpan(18, 29, ChunkState.PENDING, 18), spans[2])
+    }
+
+    @Test
+    fun `resliceTail 幂等且无尾部待领区时不动`() {
+        val t = table(
+            ChunkSpan(0, 9, ChunkState.INFLIGHT, 3),
+            ChunkSpan(10, 19, ChunkState.PENDING, 10),
+            total = 20,
+        )
+        assertTrue(t.resliceTail(targetSize = 5))
+        assertTrue(t.toSpans().let { it.map { s -> s.length } } == listOf(10L, 5L, 5L))
+        assertFalse("同目标重切幂等", t.resliceTail(targetSize = 5))
+        // 全部已领 / 已完成 → 无尾部 PENDING 可切
+        val all = table(
+            ChunkSpan(0, 9, ChunkState.DONE, 10),
+            ChunkSpan(10, 19, ChunkState.INFLIGHT, 10),
+            total = 20,
+        )
+        assertFalse(all.resliceTail(targetSize = 5))
+    }
+
+    @Test
+    fun `resliceTail 之后仍能按序领块并在全完成后过覆盖断言`() {
+        val t = table(
+            ChunkSpan(0, 9, ChunkState.DONE, 10),
+            ChunkSpan(10, 19, ChunkState.PENDING, 10),
+            total = 20,
+        )
+        assertTrue(t.resliceTail(targetSize = 3))
+        while (true) {
+            val i = t.claim() ?: break
+            val s = t.spanAt(i)
+            t.advance(i, s.length)
+            t.markDone(i)
+        }
+        assertTrue(t.coverageOk())
+        assertEquals(20L, t.receivedBytes())
+        assertEquals(t.totalCount(), t.doneCount())
     }
 
     @Test

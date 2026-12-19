@@ -90,7 +90,12 @@ class DownloaderEngineWorkStealTest {
             transport = transport,
             dataDir = dir,
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-            config = DownloaderEngine.EngineConfig(threads = 2, backoffBaseMs = 1L),
+            // N-DL-004：本用例只测窃取 → 关闭自适应块大小，避免尾块被合并成 1 块
+            config = DownloaderEngine.EngineConfig(
+                threads = 2,
+                backoffBaseMs = 1L,
+                adaptiveChunk = false,
+            ),
             random = Random(42),
             ioDispatcher = Dispatchers.IO,
         )
@@ -133,6 +138,7 @@ class DownloaderEngineWorkStealTest {
                 threads = 2,
                 backoffBaseMs = 1L,
                 stealMinTailBytes = 0L,
+                adaptiveChunk = false,
             ),
             random = Random(42),
             ioDispatcher = Dispatchers.IO,
