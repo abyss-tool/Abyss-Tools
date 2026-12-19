@@ -130,9 +130,19 @@ class GlassProbeTest {
     @Test
     fun `markOnce 重新挂载后复位 —— 新会话可再次落盘`() {
         GlassProbe.markOnce(GlassProbe.STAGE_LENS, t0)
+        // 新会话：先 session-start（冷启动首条），再到同一阶段；mark 的
+        // 「同阶段连续去重」只在紧邻时生效，跨过 session-start 后应照常落盘。
         GlassProbe.install(file)
-        GlassProbe.markOnce(GlassProbe.STAGE_LENS, t0 + 60_000)
-        assertEquals(2, GlassProbe.readAll().size)
+        GlassProbe.mark(GlassProbe.STAGE_SESSION_START, t0 + 60_000)
+        GlassProbe.markOnce(GlassProbe.STAGE_LENS, t0 + 60_016)
+        assertEquals(
+            listOf(
+                "$t0|${GlassProbe.STAGE_LENS}",
+                "${t0 + 60_000}|${GlassProbe.STAGE_SESSION_START}",
+                "${t0 + 60_016}|${GlassProbe.STAGE_LENS}",
+            ),
+            GlassProbe.readAll(),
+        )
     }
 
     // ── 上一会话死亡现场（新会话已追加 session-start）─────────────────
