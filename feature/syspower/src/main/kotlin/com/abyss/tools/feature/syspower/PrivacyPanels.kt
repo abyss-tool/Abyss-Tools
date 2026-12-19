@@ -272,18 +272,31 @@ private fun PermissionAuditSheet(
                 .padding(horizontal = 20.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Text(
-                text = "权限审计 · ${app.label}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                // N-UI-002 FR-003：标题显式取色（onSurface）
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = app.packageName,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            val sheetChip = when {
+                !loaded -> "读取中" to ChipTone.NEUTRAL
+                loadFailed -> "读取失败" to ChipTone.ERROR
+                parseFailed -> "解析失败" to ChipTone.WARN
+                rows.isEmpty() -> "无危险权限" to ChipTone.NEUTRAL
+                grantedCount > 0 -> "已授予 $grantedCount / ${rows.size}" to ChipTone.OK
+                else -> "已授予 0 / ${rows.size}" to ChipTone.NEUTRAL
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "权限审计 · ${app.label}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        // N-UI-002 FR-003：标题显式取色（onSurface）
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = app.packageName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                LabeledStatusChip(text = sheetChip.first, tone = sheetChip.second)
+            }
             Spacer(Modifier.size(8.dp))
             Text(
                 text = "数据来自 dumpsys package 原始输出（runtime permissions 段的系统真值），" +
@@ -317,13 +330,7 @@ private fun PermissionAuditSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 else -> {
-                    Text(
-                        text = "白名单危险权限 ${rows.size} 项 · 已授予 $grantedCount 项",
-                        style = MaterialTheme.typography.labelLarge,
-                        // N-UI-002 FR-003：统计文本显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.size(6.dp))
+
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
