@@ -69,6 +69,12 @@ class DownloaderRepository private constructor(context: Context) {
     fun setExpectedSha(taskId: String, sha256: String?): Boolean =
         engine.setExpectedSha(taskId, sha256)
 
+    /**
+     * N-DL-005：套用设备场景限速（字节/秒；0 = 不限）。与 [DownloaderEngine.EngineConfig.perTaskBps]
+     * 取更严者，对在跑任务就地生效（不打断连接）。由 [DownloadSceneMonitor] 在网络 / 省电切换时调用。
+     */
+    fun applySceneRate(bytesPerSecond: Long) = engine.setSceneRateLimit(bytesPerSecond)
+
     fun pause(taskId: String): Boolean = engine.pause(taskId)
 
     fun resume(taskId: String): Boolean = engine.resume(taskId)
