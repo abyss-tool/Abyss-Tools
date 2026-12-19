@@ -10,6 +10,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -74,6 +75,13 @@ class DownloaderEngine(
          * 门槛（字节；0 = 关闭工作窃取）。只对无强校验清单的 Range 任务生效。
          */
         val stealMinTailBytes: Long = 256L * 1024,
+        /**
+         * N-DL-004：自适应块大小（按实测吞吐重切尾部待领区；false = 永远沿用初始
+         * 静态块大小 [ChunkPlanner.chunkSize]）。
+         */
+        val adaptiveChunk: Boolean = true,
+        /** N-DL-004：两次自适应评估的最小间隔（毫秒；测试注入 0 逐块评估）。 */
+        val adaptIntervalMs: Long = 2_000L,
     )
 
     /** 新建任务的输入面（UI → 引擎唯一入口参数；强校验清单随任务走）。 */
@@ -155,6 +163,9 @@ class DownloaderEngine(
         val controlMutex: Mutex = Mutex(),
         /** 本任务的控制文件节流时钟（每任务独立，不跨任务共享）。 */
         @Volatile var lastPersistAt: Long = 0L,
+        /** N-DL-004：上次自适应评估时刻 / 上次实际目标块长（迟滞用）。 */
+        @Volatile var lastAdaptAt: Long = 0L,
+        @Volatile var lastAdaptTarget: Long = 0L,
         /** 在途响应登记表（暂停 / 取消时统一 close 断连）。 */
         val openResponses: ConcurrentHashMap<HttpRangeResponse, Boolean> = ConcurrentHashMap(),
         @Volatile var speedBps: Long = 0L,
@@ -647,13 +658,17 @@ class DownloaderEngine(
                     return
                 }
                 val generation = handle.generation
-                if (!downloadChunk(handle, source, index, channel, taskLimiter)) {
+                val chunkDone = downloadChunk(handle, source, index, channel, taskLimiter)
+                if (!chunkDone) {
                     // 块被放弃（暂停/取消/换源）：归还。代际已变（全量重下）
                     // 时跳过 —— 块已被 resetAll 归还，且可能被其他 worker
                     // 重新认领，误降级会打断新主。
                     if (handle.generation == generation) {
                         handle.table.releaseInflight(index)
                     }
+                } else {
+                    // N-DL-004：块成功后才评估自适应块大小（此时 EWMA 有真值）
+                    maybeAdaptChunk(handle)
                 }
             }
         } finally {
@@ -926,6 +941,37 @@ class DownloaderEngine(
     }
 
     /**
+     * N-DL-004：按实测吞吐自适应重切「尾部待领区」（合并偏小的待领块 / 拆开偏大的）。
+     *
+     *  - 目标块长 = clamp(单连接实测吞吐 × [TARGET_CHUNK_SECONDS], MIN_SPLIT, MAX_CHUNK)：
+     *    快链块变大（请求与落盘次数少），慢链块变小（尾块粒度细、失败重取代价低）；
+     *  - 只动 PENDING 尾段：[ChunkTable.resliceTail] 不碰 INFLIGHT/DONE 的槽索引；
+     *  - 25% 迟滞：目标与上次实际目标偏差不足 25% 不重切（防 EWMA 抖动来回切）；
+     *  - 闸门与窃取一致：Range ∧ 无强校验清单（切边界会让逐块哈希索引错位）；
+     *  - `config.adaptiveChunk = false` 一键关回静态块大小。
+     */
+    private fun maybeAdaptChunk(handle: TaskHandle) {
+        if (!config.adaptiveChunk) return
+        if (!handle.control.ranges) return
+        if (handle.spec.chunkSha256s != null) return
+        val now = System.currentTimeMillis()
+        if (handle.lastAdaptAt in 1..now && now - handle.lastAdaptAt < config.adaptIntervalMs) return
+        val agg = handle.sources.filter { !it.dead }.sumOf { it.ewmaBps }
+        if (agg <= 0L) return
+        val perConn = agg / effectiveThreads(handle).coerceAtLeast(1)
+        val raw = (perConn.toDouble() * TARGET_CHUNK_SECONDS).toLong()
+        val target = raw.coerceIn(ChunkPlanner.MIN_SPLIT, ChunkPlanner.MAX_CHUNK)
+        val prev = handle.lastAdaptTarget
+        if (prev > 0L && abs(target - prev) * 4 < prev) return // 波动 < 25%：不折腾
+        handle.lastAdaptAt = now
+        handle.lastAdaptTarget = target
+        if (handle.table.resliceTail(target)) {
+            handle.eventSeq.incrementAndGet()
+            signalChange()
+        }
+    }
+
+    /**
      * N-DL-002 U3：worker 数随活源弹性增长，受每源连接数与全局上限双重约束。
      *
      * 单源时保持调用方给定的 threads —— 不得因 perSourceConnections 虚增连接
@@ -1162,7 +1208,8 @@ class DownloaderEngine(
         const val PICK_SOURCE_BACKOFF_MS = 50L
         /** N-DL-003：空闲 worker 留场等窃取机会的轮询间隔。 */
         const val STEAL_POLL_MS = 50L
-        /** N-DL-001：强校验清单与块边界对齐，窃取会改变块数 —— 故凡有清单一律禁切。 */
+        /** N-DL-004：自适应块大小的目标块时长（秒）：目标块长 = 单连接吞吐 × 该值。 */
+        const val TARGET_CHUNK_SECONDS = 2.0
         /** FR-011：连续成功 K 次清零失败衰减。 */
         const val SUCCESS_STREAK_RESET = 8
     }
