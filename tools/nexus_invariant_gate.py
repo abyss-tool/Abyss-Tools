@@ -61,9 +61,20 @@ UPSTREAM_SYMBOL_RE = re.compile(r"XStealth", re.IGNORECASE)
 # I-9：会话令牌签发调用点（接收者.issue / .issueInternal；定义行无前导点，不匹配）
 SESSION_ISSUE_CALL_RE = re.compile(r"\.\s*(issue|issueInternal)\s*\(")
 SESSION_ISSUER_CTOR_RE = re.compile(r"\bSessionGrantIssuer\s*\(")
-# 会话令牌签发器所在的生产源集（归墟 grant 签发器 NexusGrantIssuer 不在此列）
-SESSION_ISSUER_MAIN_ROOTS = ("core/plugin/src/main",)
-SESSION_ISSUER_CTOR_ROOTS = ("app/src/main", "core/src/main") + SESSION_ISSUER_MAIN_ROOTS
+# 生产源集根：会话令牌的签发调用与 SessionGrantIssuer 的构造可能出现在任何依赖
+# core:plugin 的模块里，所以全仓生产源集都扫（测试源集不扫）。
+PRODUCTION_ROOTS = tuple(
+    f"{module}/src/main"
+    for module in ("app", "core", "feature", "plugin-sdk", "vendor")
+    if (ROOT / module).is_dir()
+)
+# 归墟 grant 签发器（NexusGrantIssuer）的调用形态与 SessionGrantIssuer 相同（.issue(...)，
+# 但它不走授权点桥），检查会话令牌签发调用时排除这两个目录。
+NEXUS_GRANT_ISSUER_DIRS = ("core/privilege/src/main", "app/src/main/kotlin/com/abyss/tools/nexus")
+# 授权点桥自身的定义文件（unassembled() 的定义处不是「使用」）
+NEXUS_GATE_DEFINITION = "core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/HostGrantGate.kt"
+# 生产装配里不得使用「未装配」形态的授权点桥（它没有取权口径、窗口恒开，只供单测与默认构造）
+UNASSEMBLED_GATE_RE = re.compile(r"\bHostGrantGate\s*\.\s*unassembled\s*\(")
 SERVICE_REGISTRY = ROOT / "app/src/main/kotlin/com/abyss/tools/AbyssApplication.kt"
 
 
@@ -94,6 +105,15 @@ def _blank_non_code(text: str) -> str:
             end = n if end < 0 else end + 3
             blank(i, end)
             i = end
+        elif text[i] == "'":
+            # 字符字面量：'"'、'('、'\'' 等不能被当成代码
+            j = i + 1
+            if j < n and text[j] == "\\":
+                j += 2
+            else:
+                j += 1
+            blank(i, min(j + 1, n))
+            i = min(j + 1, n)
         elif text[i] == '"':
             j = i + 1
             while j < n and text[j] != '"' and text[j] != "\n":
@@ -186,25 +206,44 @@ def check_authority_wiring(text: str, rel: str) -> list[str]:
     return errors
 
 
+def check_unassembled_gate(code: str, rel: str) -> list[str]:
+    """I-9(e)：生产代码不得使用未装配形态的授权点桥（code 须已经过 _blank_non_code）。"""
+    return [
+        f"{rel}:{_line_of(code, m.start())} 生产代码不得使用未装配的授权点桥 "
+        f"HostGrantGate.unassembled()（I-9：必须接入归墟取权口径与双读窗口判定）"
+        for m in UNASSEMBLED_GATE_RE.finditer(code)
+    ]
+
+
+def _is_under(rel: str, dirs: tuple[str, ...]) -> bool:
+    return any(rel == d or rel.startswith(d + "/") for d in dirs)
+
+
+def check_production_sources() -> list[str]:
+    """I-9(a)(b)(e)：扫全部生产源集。"""
+    errors: list[str] = []
+    for rel_root in PRODUCTION_ROOTS:
+        base = ROOT / rel_root
+        if not base.exists():
+            continue
+        for kt in sorted(base.rglob("*.kt")):
+            rel = str(kt.relative_to(ROOT))
+            code = _blank_non_code(kt.read_text(encoding="utf-8"))
+            if not _is_under(rel, NEXUS_GRANT_ISSUER_DIRS):
+                errors += check_session_issue_calls(code, rel)
+            errors += check_session_issuer_ctor(code, rel)
+            if rel != NEXUS_GATE_DEFINITION:
+                errors += check_unassembled_gate(code, rel)
+    return errors
+
+
 def check_authority_point() -> list[str]:
     errors: list[str] = []
-    for rel_root in SESSION_ISSUER_MAIN_ROOTS:
-        base = ROOT / rel_root
-        if not base.exists():
-            continue
-        for kt in base.rglob("*.kt"):
-            rel = str(kt.relative_to(ROOT))
-            errors += check_session_issue_calls(kt.read_text(encoding="utf-8"), rel)
-    for rel_root in SESSION_ISSUER_CTOR_ROOTS:
-        base = ROOT / rel_root
-        if not base.exists():
-            continue
-        for kt in base.rglob("*.kt"):
-            rel = str(kt.relative_to(ROOT))
-            errors += check_session_issuer_ctor(kt.read_text(encoding="utf-8"), rel)
+    errors += check_production_sources()
     if SERVICE_REGISTRY.exists():
+        # 只看代码，不看注释：注释里出现关键字不算接线
         errors += check_authority_wiring(
-            SERVICE_REGISTRY.read_text(encoding="utf-8"),
+            _blank_non_code(SERVICE_REGISTRY.read_text(encoding="utf-8")),
             str(SERVICE_REGISTRY.relative_to(ROOT)),
         )
     else:
@@ -421,6 +460,18 @@ ProviderId.ABYSS_NEXUS to BASELINE_CAPS,
     check("I-9 授权点接线完整通过", not check_authority_wiring(good_wiring, "App.kt"))
     check("I-9 缺取权口径必须被拒", bool(check_authority_wiring("HostGrantGate(dualReadWindowOpen = { true })", "App.kt")))
     check("I-9 缺窗口判定必须被拒", bool(check_authority_wiring("HostGrantGate(authority = a)", "App.kt")))
+    check(
+        "I-9 注释里的关键字不算接线",
+        bool(check_authority_wiring(_blank_non_code("// HostGrantGate(authority = a)"), "App.kt")),
+    )
+    # Kotlin：val q = '"'  （字符字面量里含双引号），下一行是一次裸签发
+    char_literal = "val q = '\"'\nval g = issuer.issue(pkg, signer, cap, id)"
+    check("I-9 字符字面量里的引号不干扰识别", bool(check_session_issue_calls(_blank_non_code(char_literal), "Bad.kt")))
+    check("I-9 注释里的未装配桥不算使用", not check_unassembled_gate(_blank_non_code("// HostGrantGate.unassembled()"), "Ok.kt"))
+    check(
+        "I-9 生产代码使用未装配的桥必须被拒",
+        any("unassembled" in e for e in check_unassembled_gate(_blank_non_code("val g = HostGrantGate.unassembled()"), "App.kt")),
+    )
 
     if failed:
         print(f"[self-test] ✗ {failed} 例不符 —— nexus_invariant_gate 自测失败", file=sys.stderr)
