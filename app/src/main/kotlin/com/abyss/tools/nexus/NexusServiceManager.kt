@@ -31,6 +31,9 @@ object NexusServiceManager {
      * 服务是否在位且可用。只拿到 Binder 不算 —— 常驻进程刚退出时服务表可能还留着
      * 已死亡的 Binder，此时重复启动的新进程必须继续发布，而不是误以为「已有人值守」
      * 直接退出（N-NXS-003 FR-004 重复启动幂等）。
+     *
+     * 必须做一次真实往返（pingBinder）：刚取到的代理只是本地句柄，`isBinderAlive` 读的是
+     * 本地标志，对端已死时它仍可能返回 true；往返失败才说明对端确实不在了。
      */
-    fun isPresent(): Boolean = getService()?.isBinderAlive == true
+    fun isPresent(): Boolean = runCatching { getService()?.pingBinder() == true }.getOrDefault(false)
 }

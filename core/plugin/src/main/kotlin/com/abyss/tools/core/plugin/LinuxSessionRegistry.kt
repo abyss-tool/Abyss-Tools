@@ -104,8 +104,11 @@ class LinuxSessionRegistry(
      * （新 nonce，身份与 sessionId 不变）。并发续签可能各拿到一份不同 nonce 的 grant，
      * 二者都有效 —— 插件只做形态与钉定校验，不消耗 nonce。
      *
-     * 续签同样是签发，必须重新经授权点（ADR-020 D-4）：归墟 grant 被吊销、双读窗口
-     * 到期或提供方授权模式变化，都会在下一次续签时 fail-closed，返回人话错误码。
+     * 续签同样是签发，必须重新经授权点（ADR-020 D-4）：归墟 grant 被吊销、双读窗口到期，
+     * 都会在下一次续签时 fail-closed，返回人话错误码。
+     *
+     * 授权模式在登记时随 driver 钉死，续签沿用同一口径；提供方 `shizuku.ownAuth` 声明的
+     * 变化自下一次建会话起生效 —— 提供方插件更新或重启时其 Binder 死亡，既有会话已整体回收。
      */
     fun grantFor(sessionId: String, refreshLeadMs: Long = REFRESH_LEAD_MS): Lookup {
         val driver = drivers[sessionId]
@@ -120,6 +123,15 @@ class LinuxSessionRegistry(
             is HostGrantDecision.Denied -> return Lookup.Rejected(decision.code, decision.humanReason)
         }
         return Lookup.Granted(issue(sessionId, driver, authorization))
+    }
+
+    /**
+     * 账本里缓存的当前令牌（未过期才有）。不触发续签、不经授权点 —— 会话收尾（通知插件
+     * 关闭、摘除死亡回调）不需要新的授权；授权点拒绝续签时，正是靠它把插件侧会话关掉。
+     */
+    fun cachedGrant(sessionId: String): SessionGrant? {
+        val grant = latest[sessionId] ?: return null
+        return if (grant.isExpired(clock())) null else grant
     }
 
     fun driverOf(sessionId: String): Driver? = drivers[sessionId]

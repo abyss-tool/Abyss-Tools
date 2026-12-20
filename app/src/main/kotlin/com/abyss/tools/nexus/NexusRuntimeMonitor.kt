@@ -147,7 +147,10 @@ class NexusRuntimeMonitor(
         if (oldRecipient != null && oldBinder != null) {
             runCatching { oldBinder.unlinkToDeath(oldRecipient, 0) }
         }
-        val newRecipient = IBinder.DeathRecipient { onBinderDied() }
+        // 回调记住自己：onBinderDied 据此识别「迟到的旧回调」（见该方法说明）
+        val newRecipient = object : IBinder.DeathRecipient {
+            override fun binderDied() = onBinderDied(this)
+        }
         runCatching { binder.linkToDeath(newRecipient, 0) }
         recipient = newRecipient
         boundBinder = binder
@@ -156,15 +159,19 @@ class NexusRuntimeMonitor(
     /**
      * Binder 死亡回调（Binder 线程）：扇出监听 → 进入 Dead → 启动自动重连。
      *
-     * 重连途中重复触发的死亡回调不是新的死亡：状态机保持重连进度，这里也不再调度。
+     * 只有「当前登记的那一个」回调才算数：迟到的旧回调（已被之后某次成功探测替换）不是
+     * 新的死亡 —— 否则刚恢复的 Ready 会被误判成 Dead，白白重连一次，或从第 1 次重试
+     * 重新开始。重连途中重复触发的死亡回调也不是新的死亡：状态机保持重连进度，
+     * 这里也不再调度。
      */
-    private fun onBinderDied() {
-        deathListeners.forEach { listener -> runCatching { listener() } }
+    private fun onBinderDied(deadRecipient: IBinder.DeathRecipient) {
         var repeated = false
         var exhausted = false
         val firstPlan: ReconnectPlan? = synchronized(this) {
+            if (recipient !== deadRecipient) return
             recipient = null
             boundBinder = null
+            deathListeners.forEach { listener -> runCatching { listener() } }
             if (!tracker.onBinderDied(DEAD_REASON)) {
                 repeated = true
                 null

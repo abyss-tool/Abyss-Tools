@@ -235,6 +235,45 @@ class HostGrantMigrationTest {
     }
 
     @Test
+    fun `续签提前量的边界 - 差一毫秒仍沿用，正好到达即续签`() {
+        val authority = FakeAuthority()
+        var now = 1_000_000L
+        val registry = LinuxSessionRegistry(issuer(authority, { true }, clock = { now }), clock = { now })
+        val first = registry.register("s-1", hostDriver)
+        val renewAt = first.expiryEpochMs - LinuxSessionRegistry.REFRESH_LEAD_MS
+
+        now = renewAt - 1
+        val before = (registry.grantFor("s-1") as LinuxSessionRegistry.Lookup.Granted).grant
+        assertEquals("差一毫秒仍在沿用区间", first.nonce, before.nonce)
+        assertEquals(1, authority.authorized.size)
+
+        now = renewAt
+        val atBoundary = (registry.grantFor("s-1") as LinuxSessionRegistry.Lookup.Granted).grant
+        assertEquals("正好到达提前量即续签", "nx-0000000000000002", atBoundary.nexusGrantId)
+        assertEquals(2, authority.authorized.size)
+    }
+
+    @Test
+    fun `收尾用的缓存令牌 - 不经授权点、不续签，过期或释放后为空`() {
+        val authority = FakeAuthority()
+        var now = 1_000_000L
+        val registry = LinuxSessionRegistry(issuer(authority, { true }, clock = { now }), clock = { now })
+        val first = registry.register("s-1", hostDriver)
+        // 授权点此刻已拒绝：收尾必须仍然拿得到尚未过期的那份令牌，且不再发起取权
+        authority.grant = false
+        now = first.expiryEpochMs - 1
+        assertEquals(first, registry.cachedGrant("s-1"))
+        assertEquals("取缓存令牌不经过授权点", 1, authority.authorized.size)
+
+        now = first.expiryEpochMs
+        assertNull("已过期的令牌不能再用于收尾", registry.cachedGrant("s-1"))
+        assertNull(registry.cachedGrant("s-unknown"))
+
+        registry.release("s-1")
+        assertNull("会话释放后不再留下令牌", registry.cachedGrant("s-1"))
+    }
+
+    @Test
     fun `registerWith 沿用已签发的首个令牌 - 不再取权也不再签发`() {
         val authority = FakeAuthority()
         var now = 1_000_000L

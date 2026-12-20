@@ -64,8 +64,15 @@ class LinuxRuntimeBrokerService : Service() {
         override fun refreshGrant(sessionId: String?): SessionGrantData {
             val (callerPackage, _) = requireCaller()
             val id = sessionId ?: throw IllegalArgumentException("[E_GRANT_INVALID] 缺少会话标识 sessionId")
-            return gateway().refreshConsumerGrant(callerPackage, id)
-                ?: throw SecurityException("[E_GRANT_INVALID] 会话不存在、已关闭或不属于当前调用方")
+            return when (val refreshed = gateway().refreshConsumerGrant(callerPackage, id)) {
+                is LinuxRuntimeGateway.ConsumerRefresh.Renewed -> refreshed.grant
+                is LinuxRuntimeGateway.ConsumerRefresh.Denied ->
+                    // 授权点拒绝续签（归墟吊销 / 双读窗口到期）：错误码与人话原因原样带给消费方，
+                    // 会话已由主壳收尾；消费方据此提示重新建立会话，而不是笼统的「会话不存在」。
+                    throw SecurityException("[${refreshed.code}] ${refreshed.humanReason}")
+                LinuxRuntimeGateway.ConsumerRefresh.Unknown ->
+                    throw SecurityException("[E_GRANT_INVALID] 会话不存在、已关闭或不属于当前调用方")
+            }
         }
 
         override fun close(sessionId: String?) {
