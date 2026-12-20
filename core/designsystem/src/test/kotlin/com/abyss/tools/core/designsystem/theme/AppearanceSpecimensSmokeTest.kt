@@ -10,7 +10,7 @@ import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelBody
 import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelHeroPreview
 import com.abyss.tools.core.designsystem.theme.emberribbon.EmberRibbonHeroPreview
 import com.abyss.tools.core.designsystem.theme.ivorytide.IvoryTideHeroPreview
-import com.abyss.tools.core.designsystem.theme.posylaurel.PozyLaurelHeroPreview
+import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelHeroPreview
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxPosterPreview
 import com.abyss.tools.core.designsystem.theme.tidelamp.TideLampHeroPreview
 import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyHeroPreview
