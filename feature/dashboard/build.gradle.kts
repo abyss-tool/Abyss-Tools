@@ -21,6 +21,13 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // 首屏组合冒烟（星月夜视觉卡 + 权限指示灯条）：Compose ui-test 需要资源可见。
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 kotlin {
@@ -42,4 +49,10 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.core)
     implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.compose.ui.test.manifest)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.junit)
 }
