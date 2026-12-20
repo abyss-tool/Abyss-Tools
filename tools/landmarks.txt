@@ -469,3 +469,24 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_STATUS_BAR
 feature/statusbar/src/main/kotlin/com/abyss/tools/feature/statusbar/StatusBarTuningScreen.kt :: fun StatusBarTuningScreen( :: 功能页入口
 core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/LaunchOrchestrator.kt :: fun planLaunch( :: 启动决策纯函数入口
 core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/ClockCalendar.kt :: private val TABLE = intArrayOf( :: 农历年表（香港天文台官方表派生，tools/gen_lunar_table.py 可复现）
+
+# ── N-UI-008 §28 · 视频贴近重构批次（2026-12-21）────────────────────
+# 用户指令「优化赛博朋克2077主题，让其更加贴近这段视频，允许完全重构结构，
+# UI，风格，主题，文字，仅限于赛博朋克2077主题开启时」：面板锁定框（1dp
+# 线族描边 + 顶缘色签）/ 面板阶梯随强调色派生（0.11 上限 = TextDim 对比度）/
+# 切角阶梯（直角禁圆角延续）/ 页顶区域牌 + 阶梯线 / 紧凑宽度底部舰坞（展开
+# 宽度保留右舷舰轨）/ 行卡《动作项》+ 六边形井 / 设置卡「区域 // ZONE」。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDock.kt :: fun HudDockBar( :: 底部舰坞（N-UI-008 §28：紧凑宽度的开启态导航 —— 括号页签 + 编号 + 《标签》+ 英文微码，Role.Tab 真实导航控件，关闭态整层不组合）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDock.kt :: fun hudDataLine( :: 数据线色单点（N-UI-008 §28：霓虹青档取 primary、其余取 secondary —— 参考视频红档下页签 / 数据条为青，青档数据线仍青）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun DrawScope.drawHudPanelFrame( :: 面板锁定框绘制内核（N-UI-008 §28：内缩半线宽 1dp 线族描边 + 左上顶缘实心色签；舰坞 / 行卡 / 面板共用）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: fun DrawScope.drawHudSteppedRule( :: 阶梯分隔线绘制内核（N-UI-008 §28：左高右低 + 中段 45° 跌落；页顶装饰条 / 章节头 / 页头三处共用）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: val ContentTopClearance: Dp get() = HudOverlayChrome.Height :: 内容净空与页顶装饰条总高单源（N-UI-008 §28：惰性求值避免常量对象初始化环）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudShapes.kt :: fun panelShape( :: 面板轮廓（N-UI-008 §28：右上 / 左下双角切角，与 bracketShape / tabShape / hexagonShape 组成视频面板语汇）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudColorScheme.kt :: fun hudPanelTint( :: HUD 面板底色组合期取值（N-UI-008 §28：lerp(Bg, 动画后 primary, PanelFillFraction)，关闭态回落冻结 Surface）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudColorScheme.kt :: const val PanelFillFraction = 0.11f :: 面板底预混上限（N-UI-008 §28：荧光黄档 TextDim on 面板底 = 4.59:1 ≥4.5 信息层红线，再高即破线）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDecoration.kt :: fun hudZoneTag( :: 区域牌纯函数（N-UI-008 §28："ZONE : " + 强调色档 zoneEn，随档换装）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDecoration.kt :: fun hudHexDump( :: 十六进制转储纯函数（N-UI-008 §28：ASCII 逐字节 %02X 空格连接，8 字节截断 " .." 明示）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDecoration.kt :: val NAV_LABEL_EN :: 顶栏双语微标签冻结映射（N-UI-008 §28：舰坞页签英文微码，fail-closed 未登记不渲染）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/CyberpunkColors.kt :: val zoneEn: String :: 强调色档 ↔ 区域名（N-UI-008 §28：DANGER / PUBLIC / RESTRICTED，区域牌与设置卡区域行数据源）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: HudDockBar( :: 舰坞派发接线（N-UI-008 §28：紧凑宽度 Column(内容舱 + HudDockBar)，展开宽度保留 HudGlassNavRail 右舷舰轨）
+core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDockTest.kt :: fun 页签_标签可点且回调正确index() :: 底部舰坞组合测试（N-UI-008 §28：可点 / 选中语义 / 装饰不进无障碍树 / 数据线色 / 关闭态不组合）

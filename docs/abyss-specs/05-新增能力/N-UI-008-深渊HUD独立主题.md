@@ -1503,3 +1503,132 @@ error 恒红）冻结共享延续；§16 红艳、§18 提浓、§20 无边框�
 零回归；门禁 / 测试三源同值同批同步（check_hud_accent_gate.py
 PREMIX_FRACTIONS、HudThemeTest 栅格冻结断言、HudAccentSchemeTest
 premix 镜像常量引用自动跟随）。
+
+## 28. 视频贴近重构批次（2026-12-21）· 面板锁定框 / 底部舰坞 / 区域牌 / 阶梯线
+
+> 用户指令（2026-12-21「优化赛博朋克2077主题，让其更加贴近这段视频，
+> 允许完全重构结构，UI，风格，主题，文字，仅限于赛博朋克2077主题开启时」）：
+> 参考视频（快手「糖果城主题」13.8s 演示，720×1280）的 HUD 桌面 ——
+> 红 / 青 / 黄三档「区域状态」换色、细线描边 + 斜切面板、实色标题签 +
+> `//` 微码、`《动作项》` 双语、页顶读数条 + 雷达 + `ZONE : DANGER` 区域牌、
+> 底部括号页签坞。本批以视频为准重构 HUD 开启态的结构 / UI / 风格 / 文字，
+> **关闭态零漂移（AC-1）延续**，门禁脚本零改动（第 19 / 21 / 22 步锚点全部在位）。
+
+### 28.1 裁决：§20 无边框 / §14–§15 舰轨布局的适用边界
+
+- §20「取消全部边框」与 §17 粗角框都是对**早期截图**的裁决；本批用户明确
+  指令「更加贴近这段视频，允许完全重构」，恢复**细线描边**（1dp，不回潮
+  §17 的粗角标 / 角位方点堆叠 —— §18「装饰互相遮挡」病灶不复发）；
+- 布局：**紧凑宽度（<600dp）导航迁至底部舰坞**（参考视频底部括号页签行），
+  展开宽度（≥600dp）保留 §15 右舷舰轨；§16 返回键右舷、§22 按键右手位
+  裁决不受影响（舰坞页签同样整框可点、`Role.Tab`）。
+
+### 28.2 面板语汇（HudShapes / HudChrome / HudColorScheme）
+
+| 要素 | 实现 | 参考视频语汇 |
+| --- | --- | --- |
+| 面板轮廓 | [HudShapes.panelShape]（右上 / 左下 10dp 45° 切角，左上直角容纳顶缘色签） | 斜切面板 / 括号框 |
+| 括号框 / 标题签 | [HudShapes.bracketShape]（6dp）/ [HudShapes.tabShape]（8dp 两端斜切平行四边形） | 页签 / 《》标题签 |
+| 图标井 | [HudShapes.hexagonShape]（左右尖、上下平宽六边形）+ 1dp 线族描边、透明底、白色图标 | 六边形图标按钮 |
+| 面板锁定框 | [hudPanelChrome] 恢复绘制：1dp 线族描边（内缩半线宽）+ 左上顶缘实心色签；HIGH_CONTRAST 2dp | 细线描边面板 |
+| M3 形状阶梯 | [HudNoRoundShapes] 全零直角 → **切角阶梯**（extraSmall 3dp 四角 / small 6dp 四角 / medium+ 右上左下双角 6 / 12 / 20dp） | 全局切角化（圆角禁令延续：零 RoundedCornerShape） |
+| 阶梯分隔线 | [drawHudSteppedRule]（左段高位 3dp → 中段 45° 跌落 → 右段低位）—— 页顶装饰条 / 章节头 / 页头三处共用 | 粗分隔线 |
+| 行卡 | [ListRowCard] HUD 分支：面板切角 + 锁定框 + 行首 3dp 粗竖条 + 六边形井 + `《标题》`（括号战术装饰，朗读仍为原标题） | 《数据搜索器》动作按钮 |
+| 面板底 | [HudLineFamily.panelFill] = premix(primary, **0.11**)，随强调色派生（暗酒红 / 暗青 / 暗橄榄） | 红档暗红面板 ⇄ 青档暗青面板 |
+| 面板阶梯 | `surfaceVariant` / `surfaceContainer*` / `surfaceBright` 改经 premix 派生（§27 手写红族 hex 退役）并同入 420ms 换装动画集 | 换区域即整屏换色 |
+
+- **0.11 上限的由来**：荧光黄档 lerp(Bg, 黄, f) 是三档最亮的暗阶，f = 0.11
+  时 TextDim 次要文字 on 面板底 = 4.59:1（≥4.5 信息层红线），再高即破线；
+  白色正文 on 面板底 ≥15.8:1（`HudThemeTest.面板底_随强调色派生…`）；
+  `surfaceBright`（0.22）为仅承载白色正文的高亮面，不承载 TextDim。
+- **数据线色**（`hudDataLine`）：霓虹青档取 `primary`，义眼红 / 荧光黄档取
+  `secondary` —— 舰坞页签框 / 分段数据条 / 读数条共用（参考视频：红档下页签与
+  电池 / 进度条均为青，青档数据线仍青）。三色线族冻结表（§26.1）逐值零改动。
+
+### 28.3 页顶装饰条（HudOverlay）与区域牌
+
+```
+【LINK】 ▮▮▮▮▮▮▮▮▮▮▯▯▯▯  84 40        ⌖ 雷达（外环 + 六边形网格 + 准星 + 指针）
+//SYS.ABYSS_HUD_V1       ⚠ ZONE : DANGER
+HANDSHAKE // LINK        44 41 4E 47 45 52
+━━━━━━━━━━━━━╲────────────────────────
+▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪
+```
+
+- **区域牌**：`"ZONE : " + CyberpunkAccent.zoneEn`（DANGER / PUBLIC /
+  RESTRICTED，与义眼红 / 霓虹青 / 荧光黄一一对应 —— 通用战术术语，§8 IP
+  规避替换表口径延续，不复刻游戏专有词）；下方 `hudHexDump(zoneEn)` 取前
+  8 字节（超限 ` ..` 明示）。警示三角恒琥珀语义色（闪烁档位不变）；
+- **读数条**：分段数据条 84%（装饰，`NO TELEMETRY` 口径延续：明示非真实
+  遥测）+ 冻结串 `READOUT` 拆为大号主读数 / 微码副读数（`hudReadoutParts`
+  fail-closed）；【】括号标签为装饰词；
+- **高度单源**：`HudChrome.ContentTopClearance = HudOverlayChrome.Height`
+  （状态栏下 73dp，惰性求值避免类初始化环）—— App 壳内容舱净空与装饰条
+  实际占位恒等，「装饰与页面标题互相遮挡」结构性根治；`density = 0` 时启动
+  文本块不组合，以等高占位保持净空恒定；
+- 装饰层整条 `clearAndSetSemantics { }`、穿透点击、关闭态零组合不变；
+  新增装饰词（`《》` `【】` `ZONE` 等）只在本绘制层持有，不进 `strings.xml`、
+  不入 `ALL_MARKERS` 冻结表（第 21 步门禁三源同值纪律零扰动）。
+
+### 28.4 底部舰坞（HudDock.kt）
+
+- `HudDockBar(items, selectedIndex, onSelect)`：页签等分舰坞宽，每页签 =
+  编号行（`01`.. + 顶缘小签，战术装饰）+ 括号框（[bracketShape]，线族描边；
+  选中实线 + 14% 填充 / 未选 55%）+ 框内「《中文标签》」+ 英文全大写微码
+  （`NAV_LABEL_EN` 冻结映射，未登记不渲染）+ 底部结构基线；
+- **真实导航控件**：`clickable(role = Role.Tab, onClickLabel = "切换到…")` +
+  `semantics { selected }`，舰坞行 `selectableGroup()`；编号 / 括号 / 英文微码
+  `clearAndSetSemantics` 不进无障碍树；徽标 = 框右上 4dp 方点（琥珀 / 红）；
+- **App 壳派发**（AbyssRoot）：`showBottomBar && compactWidth` →
+  `Column(内容舱(top = ContentTopClearance) + HudDockBar)`，舰坞占真实布局位
+  （不遮挡内容，`navigationBarsPadding` 内置）；`showBottomBar && !compactWidth`
+  → `Row(内容舱 + HudGlassNavRail)`（右舷舰轨，页顶装饰条 `contentInsetEnd`
+  避让）；详情页两者皆不组合。关闭态三条原路径逐字保留；
+- 舰轨（展开宽度）槽位轮廓同批改括号框，其余零改动。
+
+### 28.5 文字体系增补
+
+| 位置 | 实现 |
+| --- | --- |
+| 章节头 | 标题签 = 结构线色实底（两端斜切）+ `onPrimary` 近黑字（三档 ≥5:1）+ `//` 双语微码（§17 `SECTION_EN` 冻结映射，未登记保持纯「//」）+ 阶梯分隔线（取代 3dp 粗横带） |
+| 页头 | `hudHeaderDivider` = 页头底缘阶梯分隔线（26 处页头自动继承） |
+| 行卡 | 「《标题》」括号（战术装饰，朗读不变） |
+| 舰坞 | 「《标签》」+ 英文微码（`DASHBOARD / FUNCTIONS / PLUGINS / SETTINGS`） |
+| 区域牌 | `ZONE : DANGER` + 十六进制转储 |
+| 设置卡 | 「区域 // ZONE」只读区域行（公共区 / 限制区 / 危险区，当前档括号框 + 「当前」标注）；`HudPreviewPanel` = 页顶装饰条缩影（面板切角 + 锁定框 + 阶梯线 + 区域牌）；主题卡副标改「底部舰坞 · 区域随机换装」 |
+
+- 字阶：Rajdhani 标题 / 标签 + 等宽微码（§4 不变）；微码行高 11sp 收紧。
+
+### 28.6 测试与门禁同步
+
+- `HudThemeTest`：内容净空 40dp → 73dp（单源断言）；「赛博直角阶梯八档全零」
+  → 「赛博切角阶梯八档全切角零圆角」；新增面板形状 / 面板底对比度 / 区域牌 /
+  十六进制转储 / 读数拆分 / 顶栏微标签六组断言；
+- `HudM3SnapshotTest`：InputChip / SegmentedButton 描边由透明恢复为线族
+  （70% 常态 / 实线选中）；`HUD_CONTROL_BORDER_ALPHA` 内部常量；
+- 新增 `HudDockTest`（页签可点 / 选中语义 / 装饰不进无障碍树 / 数据线色 /
+  关闭态不组合五组）；
+- 第 19 / 21 / 22 步门禁脚本**零改动**（锚点 `hudPanelChrome` /
+  `HudHexRadar` / `HudOverlay(contentInsetEnd` / `HudGlassNavRail(` /
+  `LocalHudTheme provides contract` 等全部在位）；landmarks 登记本批新地标
+  （HudDockBar / hudDataLine / drawHudPanelFrame / drawHudSteppedRule /
+  panelShape / hudPanelTint / hudHexDump / hudZoneTag / NAV_LABEL_EN / zoneEn /
+  AbyssRoot 舰坞派发 / HudDockTest）。
+
+### 28.7 覆盖面边界与红线延续
+
+- 仅 HUD 开启态生效：关闭态 `LocalHudTheme = null` 时全部新件早退不组合，
+  M3 形状阶梯 / 色板 / 既有组件逐字保留（AC-1，`HudThemeIsolationTest` /
+  `HudThemeStateRetentionTest` 零改动仍绿）；
+- 三色冻结表 / premix 四比例 / 冻结 token（Bg / Surface / Red / Cyan / TextDim
+  等）逐值零改动；第 19 步门禁 [S1] [S2] 全绿；
+- CornerFull 硬编码家族（Button / IconButton / Badge / Switch / Slider /
+  SegmentedButton 端帽）在 material3 1.5.0 仍为胶囊 —— §15.2 平台约束台账
+  延续（升级 ≥1.6 后收口），不在本批射程；
+- 不改路由 / 返回栈 / 设置键：`theme_cyberpunk` / `theme_cyberpunk_accent` /
+  融合动效 pref 读写路径零改动；强调色「随机界面随机触发」裁决延续，
+  设置卡区域行为**只读展示**（不新增点击换装入口）；
+- 本地像素验证：Robolectric NATIVE graphics 渲染三档 + HIGH_CONTRAST 四张
+  样张逐张目检（读数条 / 区域牌 / 雷达 / 阶梯线 / 标题签 / 面板锁定框 /
+  六边形井 / 《动作项》/ 舰坞页签），红 / 青 / 黄三档面板底各自带色、数据线
+  恒青；黄档 `RESTRICTED` 十六进制行过长挤压左簇微码 → 8 字节截断修复。
