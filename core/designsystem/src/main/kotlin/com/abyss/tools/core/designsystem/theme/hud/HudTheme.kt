@@ -43,7 +43,8 @@ import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
  * 其余裁决（合并批次）延续：只在本子树内 `provides` [LocalHudTheme]（旁路
  * Local，不改写既有 `LocalAbyssGlassPalette` / LocalMonoTheme）；mono 档
  * 整档优先（早退兜底防御延续）；强调色三色线族（§26：主色调 + 副色调 +
- * 白色过渡）分发不变；赛博直角阶梯（HudNoRoundShapes）不变；不消费
+ * 白色过渡）分发不变；切角阶梯（HudNoRoundShapes —— §15 全零直角，§28 起
+ * 升级为切角，圆角禁令延续）不变；不消费
  * Material You 取色结果。装配点：根 Composable（MainActivity）+ 三个
  * 独立 composition 宿主（过渡壳背景宿主 / 分页 tab 宿主 / mpkg 打开页），
  * 四处均放在 AbyssTheme **内侧**。
@@ -100,9 +101,9 @@ fun HudTheme(
     // 字体，读数等宽经 HudTextRole）；关闭态原 typography 实例回传。
     val hudType = remember(baseTypography) { hudTypography(baseTypography) }
     val typography = if (hudActive) hudType else baseTypography
-    // §15 赛博直角批次：HUD 作用域内 M3 形状阶梯整档替换为全零阶梯（用户
-    // 裁决「赛博朋克2077开启时不允许有圆角」）；关闭态 AbyssShapes 基线
-    // 实例回传（AC-1）。
+    // §15 赛博直角批次（用户裁决「赛博朋克2077开启时不允许有圆角」）→ §28
+    // 视频贴近重构：HUD 作用域内 M3 形状阶梯整档替换为**切角阶梯**（零圆角，
+    // 与视频面板轮廓同构）；关闭态 AbyssShapes 基线实例回传（AC-1）。
     val shapes = if (hudActive) HudNoRoundShapes else baseShapes
     val rememberedContract = remember(motion) { DefaultHudTheme(motion) }
     val contract = if (hudActive) rememberedContract else null

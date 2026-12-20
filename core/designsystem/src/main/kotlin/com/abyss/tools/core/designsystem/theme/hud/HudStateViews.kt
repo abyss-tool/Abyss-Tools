@@ -19,6 +19,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
+import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
+import com.abyss.tools.core.designsystem.theme.hud.hudPanelTint
+import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
 
 /**
  * N-UI-008 §4 M2 全量 · 全局状态视图 HUD 面（加载 / 空 / 错误）。
@@ -103,8 +106,10 @@ internal fun HudEmptyState(title: String, message: String, modifier: Modifier) {
 }
 
 /**
- * 状态视图共用切角卡：cutMedium 12dp + Surface 深红卡底（§20 无边框
- * 批次：1dp 线族描边随边框整族退役 —— 仅余卡底与内距，布局零变动）。
+ * 状态视图共用面板（§28 视频贴近重构）：面板切角（右上 / 左下）+ 线族 1dp
+ * 锁定框（[hudPanelChrome]）+ 随强调色预混的面板底（[hudPanelTint]；
+ * HIGH_CONTRAST 档收平为冻结近黑 + 2dp 描边）。§20 无边框批次的直通随
+ * 用户「让其更加贴近这段视频」指令退役。
  * 内距与基线三件套同构（外层 XXXL 留白保持，卡内收 XL / L）。
  */
 @Composable
@@ -112,12 +117,15 @@ private fun HudStateCard(
     modifier: Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val thick = LocalHudTheme.current?.resolvedMotionProfile()?.strokeThick == true
+    val shape = HudShapes.panelShape()
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(AbyssSpacing.XXXL)
-            .clip(HudShapes.cutMediumShape())
-            .background(HudTokens.Surface)
+            .hudPanelChrome(shape = shape, thick = thick, line = MaterialTheme.colorScheme.primary)
+            .clip(shape)
+            .background(if (thick) HudTokens.Surface else hudPanelTint())
             .padding(vertical = AbyssSpacing.XL, horizontal = AbyssSpacing.L),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

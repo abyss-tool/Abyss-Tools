@@ -59,6 +59,13 @@ import com.abyss.tools.core.designsystem.theme.hud.HudLoadingState
 import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
+import com.abyss.tools.core.designsystem.theme.hud.hudPanelTint
+import com.abyss.tools.core.designsystem.theme.hud.hudMonoStyle
+import com.abyss.tools.core.designsystem.theme.hud.HudDecor
+import com.abyss.tools.core.designsystem.theme.hud.HudMono
+import com.abyss.tools.core.designsystem.theme.hud.drawHudSteppedRule
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
 import com.abyss.tools.core.designsystem.theme.hud.sectionEn
 import com.abyss.tools.core.designsystem.theme.posylaurel.LocalPosyLaurelTheme
@@ -330,42 +337,62 @@ fun SectionHeader(
     // 「//」前缀（fail-closed：未登记保持纯「//」，装饰层不进无障碍树）。
     // §18 去遮挡：§17 增设的粗横带下点阵带退役（双分隔线堆叠病灶），
     // 章节头仅保留 3dp 粗横带。
+    // §28 视频贴近重构（用户指令「让其更加贴近这段视频，允许完全重构结构，
+    // UI，风格，主题，文字」）：章节头 = **面板标题签**（实色平行四边形底座
+    // + 反色字）+ 右侧「//」双语微码 + 阶梯分隔线（参考视频「《联系方式》
+    // 标题签 + ACCESS IDENTIFIED 微码 + 粗分隔线」语汇）。§17 双语微标签
+    // 与 §18 单分隔线裁决延续；点阵带仍只在页顶装饰条装配。
     if (hudBranchActive) {
         val microcode = "//" + (sectionEn(title)?.let { " $it" } ?: "")
+        val line = MaterialTheme.colorScheme.primary
         Column(modifier = modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = AbyssSpacing.S),
+                    .padding(top = AbyssSpacing.S, bottom = HudChrome.RuleTopGap),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = microcode,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
+                // 标题签：结构线色实底（onPrimary = 近黑，三档全绿 ≥5:1）
+                Box(
+                    modifier = Modifier
+                        .clip(HudShapes.tabShape())
+                        .background(line)
+                        .padding(
+                            horizontal = HudChrome.TabInsetHorizontal,
+                            vertical = HudChrome.TabInsetVertical,
+                        ),
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        // §26 三色制：反色字 = onPrimary（HUD 派生近黑）。
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
                 Spacer(Modifier.size(AbyssSpacing.S))
                 Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    // §15 去白：HUD 标题 = onSurface（随机字色，白字退役）。
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
+                    text = microcode,
+                    style = hudMonoStyle(HudMono.Label),
+                    color = line,
+                    modifier = Modifier.clearAndSetSemantics { },
                 )
+                Spacer(Modifier.weight(1f))
                 trailing?.invoke()
             }
+            // 阶梯分隔线（结构线色 @ BandAlpha）
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(HudChrome.BandHeight)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = HudChrome.BandAlpha)),
+                    .height(HudChrome.RuleHeight)
+                    .drawBehind {
+                        drawHudSteppedRule(
+                            line.copy(alpha = HudChrome.BandAlpha),
+                            HudChrome.BandHeight,
+                        )
+                    },
             )
-            // §17 点阵数据流带随 §18 去遮挡批次于此退役 —— 粗横带下再叠
-            // 点阵带形成「双分隔线」堆叠（v0.12.64 截图反馈的互相遮挡
-            // 病灶之一）；点阵带自此收口为页顶装饰条（HudOverlay）唯一
-            // 装配点，章节头仅保留 3dp 粗横带。
         }
         return
     }
@@ -389,10 +416,11 @@ fun SectionHeader(
 }
 
 /**
- * 页头粗分隔线修饰符。
+ * 页头分隔线修饰符。
  *
  * 二级 / 三级界面页头（返回键 + 标题行）统一挂载的「模块收口」：HUD 档在
- * 页头底缘叠 3dp 粗横带（[HudChrome.BandHeight]，结构线 =
+ * 页头底缘叠**阶梯分隔线**（§28：[drawHudSteppedRule]，左段高位 3dp 粗线
+ * [HudChrome.BandHeight] → 中段 45° 跌落 → 右段低位粗线；结构线色 =
  * `colorScheme.primary` 随强调色换装；装饰层不承载信息）；非 HUD 档原样
  * 返回（关闭态零差异）。与各 feature 模块的页头自持件（GuardHeader /
  * AppManagerHeader 等 25 处 internal 同构拷贝）组成「页头 = 悬浮模块顶盖」
@@ -405,13 +433,13 @@ fun Modifier.hudHeaderDivider(): Modifier {
     val band = MaterialTheme.colorScheme.primary.copy(alpha = HudChrome.BandAlpha)
     return drawWithContent {
         drawContent()
-        // 页头底缘 3dp 粗横带（结构线 = colorScheme.primary @55%）
-        val stroke = HudChrome.BandHeight.toPx()
-        drawLine(
+        // 页头底缘阶梯分隔线（占 RuleHeight 高，叠在页头内距之上不占布局）
+        val ruleHeight = HudChrome.RuleHeight.toPx()
+        drawHudSteppedRule(
             band,
-            start = Offset(0f, size.height - stroke / 2f),
-            end = Offset(size.width, size.height - stroke / 2f),
-            strokeWidth = stroke,
+            HudChrome.BandHeight,
+            top = (size.height - ruleHeight).coerceAtLeast(0f),
+            height = minOf(ruleHeight, size.height),
         )
     }
 }
@@ -785,7 +813,11 @@ fun ListRowCard(
     val candyWheel = candyWheelBranchActive
     val candyWheelBody = LocalCandyWheelBody.current
     val interaction = remember { MutableInteractionSource() }
-    val rowShape = if (hud) HudShapes.cutMediumShape() else MaterialTheme.shapes.large
+    // §28：HUD 行卡轮廓 = 面板切角（右上 / 左下，与 AbyssCard 同语汇）。
+    val rowShape = if (hud) HudShapes.panelShape() else MaterialTheme.shapes.large
+    val hudThick = LocalHudTheme.current?.resolvedMotionProfile()?.strokeThick == true
+    // 结构线色组合期捕获（drawBehind 内不可调用组合性取色）
+    val hudLine = MaterialTheme.colorScheme.primary
     val stompboxShadow = if (stompbox) {
         if (MaterialTheme.colorScheme.background.luminance() < 0.5f) {
             StompboxNightColors.HardShadow
@@ -823,7 +855,7 @@ fun ListRowCard(
                 posy -> Modifier.posyCardShadow(shape = rowShape)
                 hud -> Modifier.hudPanelChrome(
                     shape = rowShape,
-                    thick = LocalHudTheme.current?.resolvedMotionProfile()?.strokeThick == true,
+                    thick = hudThick,
                     line = MaterialTheme.colorScheme.primary,
                 )
                 else -> Modifier
@@ -839,8 +871,24 @@ fun ListRowCard(
                 ivory -> ivoryFill
                 tideLamp -> tideLampFill
                 candyWheel -> CandyWheelColors.Window
-                hud -> HudTokens.Surface
+                // §28：面板底随强调色预混（HIGH_CONTRAST 档收平为冻结近黑，
+                // 对比交给 2dp 线族描边）
+                hud -> if (hudThick) HudTokens.Surface else hudPanelTint()
                 else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            },
+        )
+        // §28 行首粗竖条（结构线色 3dp，参考视频动作按钮左舷强调条；HUD 档
+        // 专属 —— 位于 clip 之后，随切角轮廓收边）
+        .then(
+            if (hud) {
+                Modifier.drawBehind {
+                    drawRect(
+                        hudLine,
+                        size = Size(HudChrome.RowBarWidth.toPx(), size.height),
+                    )
+                }
+            } else {
+                Modifier
             },
         )
         .then(
@@ -907,7 +955,8 @@ fun ListRowCard(
                 ivory -> Color.Transparent
                 tideLamp -> tideLampTile
                 candyWheel -> CandyWheelColors.WindowHairline
-                hud -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                // §28：六边形图标井（透明底，强调由下方线族描边承担）
+                hud -> Color.Transparent
                 else -> MaterialTheme.colorScheme.primaryContainer
             },
             shape = when {
@@ -918,13 +967,19 @@ fun ListRowCard(
                 ivory -> androidx.compose.foundation.shape.CircleShape
                 tideLamp -> RoundedCornerShape(TideLampDimens.IconTileRadius)
                 candyWheel -> MaterialTheme.shapes.extraSmall
-                hud -> HudShapes.cutSmallShape()
+                // §28：左右尖 / 上下平的宽六边形（参考视频图标井语汇）
+                hud -> HudShapes.hexagonShape()
                 else -> MaterialTheme.shapes.medium
             },
-            border = if (ivory) {
-                androidx.compose.foundation.BorderStroke(IvoryTideDimens.Hairline, ivoryRim)
-            } else {
-                null
+            border = when {
+                ivory -> androidx.compose.foundation.BorderStroke(IvoryTideDimens.Hairline, ivoryRim)
+                // §28：六边形井 1dp 线族描边
+                // Surface 以自身 shape 画描边 —— 井 = 六边形描边 + 透明底
+                hud -> androidx.compose.foundation.BorderStroke(
+                    HudChrome.StrokeWidth,
+                    MaterialTheme.colorScheme.primary.copy(alpha = HudChrome.StrokeAlpha),
+                )
+                else -> null
             },
         ) {
             Icon(
@@ -938,7 +993,8 @@ fun ListRowCard(
                     ivory -> ivoryGlyph
                     tideLamp -> tideLampGlyph
                     candyWheel -> candyWheelBody.tint
-                    hud -> HudTokens.Cyan
+                    // §26 三色制：图标 = 白色过渡（线族描边承担强调）。
+                    hud -> MaterialTheme.colorScheme.onSurface
                     else -> MaterialTheme.colorScheme.onPrimaryContainer
                 },
                 modifier = Modifier
@@ -967,6 +1023,11 @@ fun ListRowCard(
                 },
             ),
         )
+        // §28：HUD 档动作为「《标题》」—— 括号为战术装饰（语义清空，朗读
+        // 仍是原标题），参考视频「《数据搜索器》 SEARCH DATABASE」语汇。
+        if (hud) {
+            HudRowBracket(HudDecor.BRACKET_OPEN, MaterialTheme.colorScheme.onSurface)
+        }
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,
@@ -979,8 +1040,26 @@ fun ListRowCard(
                 hud -> MaterialTheme.colorScheme.onSurface
                 else -> Color.Unspecified
             },
-            modifier = Modifier.weight(1f),
+            // §28：HUD 档标题只占本征宽（括号紧贴标题），余宽由其后的 weight
+            // 占位承接 —— 徽标仍落行尾右舷；关闭态 weight 语义逐字不变。
+            modifier = if (hud) Modifier.weight(1f, fill = false) else Modifier.weight(1f),
         )
+        if (hud) {
+            HudRowBracket(HudDecor.BRACKET_CLOSE, MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.weight(1f))
+        }
         badge?.invoke()
     }
+}
+
+/** §28 行卡动作括号（《 / 》全角书名号，战术装饰 —— 不进无障碍树）。 */
+@Composable
+private fun HudRowBracket(glyph: String, color: Color) {
+    Text(
+        text = glyph,
+        style = MaterialTheme.typography.titleSmall,
+        color = color,
+        maxLines = 1,
+        modifier = Modifier.clearAndSetSemantics { },
+    )
 }

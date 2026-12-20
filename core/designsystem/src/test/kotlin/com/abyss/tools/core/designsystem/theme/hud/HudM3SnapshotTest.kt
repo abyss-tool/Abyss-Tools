@@ -1,6 +1,7 @@
 package com.abyss.tools.core.designsystem.theme.hud
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItemColors
@@ -20,7 +21,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onNodeWithText
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import org.junit.Assert.assertEquals
@@ -71,6 +74,8 @@ class HudM3SnapshotTest {
         var seg: SegmentedButtonColors? = null
         var item: ListItemColors? = null
         var scheme: ColorScheme? = null
+        var chipBorderIdle: BorderStroke? = null
+        var chipBorderSelected: BorderStroke? = null
         compose.setContent {
             AbyssTheme {
                 HudTheme(enabled = true, motion = HudMotion.STATIC) {
@@ -83,6 +88,8 @@ class HudM3SnapshotTest {
                     chip = hudInputChipColors()
                     seg = hudSegmentedButtonColors()
                     item = hudListItemColors()
+                    chipBorderIdle = hudInputChipBorder(selected = false)
+                    chipBorderSelected = hudInputChipBorder(selected = true)
                 }
             }
         }
@@ -118,14 +125,21 @@ class HudM3SnapshotTest {
         assertEquals(scheme!!.onSecondaryContainer, chip!!.selectedLabelColor)
         assertEquals(scheme!!.onSecondaryContainer, chip!!.selectedTrailingIconColor)
 
-        // SegmentedButton：冻结对选中 / 近黑未选（§15；§20 无边框批次：
-        // 双态描边透明化 —— 选中/未选由容器色对承载，几何零变动）
+        // SegmentedButton：冻结对选中 / 近黑未选（§15；§28 视频贴近重构：
+        // 双态描边恢复线族细线 —— 选中实线 / 未选 70%，选中/未选仍由容器
+        // 色对承载，几何零变动）
         assertEquals(scheme!!.secondaryContainer, seg!!.activeContainerColor)
         assertEquals(scheme!!.onSecondaryContainer, seg!!.activeContentColor)
-        assertEquals(Color.Transparent, seg!!.activeBorderColor)
+        assertEquals(scheme!!.primary, seg!!.activeBorderColor)
         assertEquals(HudTokens.Bg, seg!!.inactiveContainerColor)
         assertEquals(HudTokens.TextDim, seg!!.inactiveContentColor)
-        assertEquals(Color.Transparent, seg!!.inactiveBorderColor)
+        assertEquals(scheme!!.primary.copy(alpha = HUD_CONTROL_BORDER_ALPHA), seg!!.inactiveBorderColor)
+
+        // InputChip 描边（§28）：常态 = 线族 70% 细线 / 选中 = 线族实线（§20
+        // 无边框批次的透明描边退役）
+        assertEquals(1.dp, chipBorderIdle!!.width)
+        assertEquals(scheme!!.primary.copy(alpha = HUD_CONTROL_BORDER_ALPHA), (chipBorderIdle!!.brush as SolidColor).value)
+        assertEquals(scheme!!.primary, (chipBorderSelected!!.brush as SolidColor).value)
 
         // ListItem：深红行底 / 随机字色正文 / 暗红辅助 / 青尾件 / 红序行
         assertEquals(HudTokens.Surface, item!!.containerColor)

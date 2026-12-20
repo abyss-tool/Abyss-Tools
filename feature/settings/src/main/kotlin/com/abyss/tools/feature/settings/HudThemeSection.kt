@@ -2,28 +2,43 @@ package com.abyss.tools.feature.settings
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.LocalCyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.hud.HudChrome
 import com.abyss.tools.core.designsystem.theme.hud.HudDecor
 import com.abyss.tools.core.designsystem.theme.hud.HudMono
 import com.abyss.tools.core.designsystem.theme.hud.HudMotion
 import com.abyss.tools.core.designsystem.theme.hud.HudMotionFusion
-import com.abyss.tools.core.designsystem.theme.hud.hudMonoStyle
 import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.HudTokens
+import com.abyss.tools.core.designsystem.theme.hud.drawHudSteppedRule
+import com.abyss.tools.core.designsystem.theme.hud.hudMonoStyle
+import com.abyss.tools.core.designsystem.theme.hud.hudPanelTint
+import com.abyss.tools.core.designsystem.theme.hud.hudDataLine
+import com.abyss.tools.core.designsystem.theme.hud.hudZoneTag
 
 /**
  * N-UI-008 · HUD 主题控制器（SharedPreferences + Compose 状态直读直写，
@@ -102,25 +117,28 @@ class HudThemeController(context: Context) {
 /**
  * N-UI-008 §4 · 设置页「赛博朋克2077」主题卡内嵌小预览卡（合并批次：随
  * HudThemeCard 退役并入 CyberpunkThemeCard，条目内嵌预览裁决不变 —— 不
- * 新增页面、不读写其它选项）。
+ * 新增页面、不读写其它选项）→ §28 视频贴近重构：预览 = 页顶 HUD 装饰条的
+ * 同构缩影（面板切角 + 线族锁定框 + 阶梯分隔线 + 区域牌）。
  *
- * 预览色消费 core:designsystem 的 HudTokens 冻结令牌（调色板层静态语义
- * 色，ui_token_lint T1 豁免面），非硬编码色值；§20 无边框批次：预览
- * 卡描边随边框整族退役（与真实 HUD 观感同构无框）。
+ * 预览色消费 core:designsystem 的 HudTokens 冻结令牌与 HUD 派生色板
+ * （ui_token_lint T1 豁免面），非硬编码色值；预览即所得，令牌同源。
  *
  * @param motion 当前活动档（四档之一；融合态由 [fusion] 前缀标注）
  * @param fusion 是否处于「融合动效」态 —— 预览标签显示「融合动效 · 当前档」
  */
 @Composable
 internal fun HudPreviewPanel(motion: HudMotion, fusion: Boolean = false) {
+    val accent = LocalCyberpunkAccent.current
+    val line = MaterialTheme.colorScheme.primary
+    val shape = HudShapes.panelShape()
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(88.dp)
-            .clip(HudShapes.cutMediumShape())
-            .background(HudTokens.Bg)
-            // §20 无边框批次：预览卡描边退役 —— 与真实 HUD 观感同构无框。
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .height(HudPreviewChrome.Height)
+            .clip(shape)
+            .background(hudPanelTint())
+            .border(HudChrome.StrokeWidth, line.copy(alpha = HudChrome.StrokeAlpha), shape)
+            .padding(horizontal = HudPreviewChrome.HorizontalInset, vertical = HudPreviewChrome.VerticalInset),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(
@@ -132,10 +150,11 @@ internal fun HudPreviewPanel(motion: HudMotion, fusion: Boolean = false) {
                 style = hudMonoStyle(HudMono.Micro),
                 color = HudTokens.TextDim,
             )
+            // §28 区域牌：随当前强调色档位换装
             Text(
-                text = HudDecor.ZONE_ACTIVE,
+                text = hudZoneTag(accent),
                 style = hudMonoStyle(HudMono.Label),
-                color = HudTokens.Amber,
+                color = line,
             )
         }
         Row(
@@ -145,14 +164,101 @@ internal fun HudPreviewPanel(motion: HudMotion, fusion: Boolean = false) {
             Text(
                 text = "${HudDecor.LINK} · ${HudDecor.READOUT}",
                 style = hudMonoStyle(HudMono.Readout),
-                color = HudTokens.Cyan,
+                // §28 数据线色（青档仍青，与页顶装饰条同构）
+                color = hudDataLine(),
             )
             Text(
                 text = if (fusion) "融合动效 · ${motion.label}" else motion.label,
                 style = hudMonoStyle(HudMono.Label),
-                // §15 去白：标签 = onSurface（随机字色，HUD 作用域派生）。
+                // §26 三色制：标签 = onSurface（白色过渡，HUD 作用域派生）。
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(HudChrome.RuleHeight)
+                .drawBehind {
+                    drawHudSteppedRule(line.copy(alpha = HudChrome.BandAlpha), HudChrome.BandHeight)
+                },
+        )
     }
+}
+
+/**
+ * §28 区域行（参考视频「区域设置」面板语汇；**只读展示态** —— 强调色 =
+ * 区域状态，换装仍由随机界面随机触发裁决，本行不新增点击换装入口）：
+ * 左舷区域色条 + 「<区域>状态」中文 + 英文全大写微码；当前档 = 区域色
+ * 括号框 + 同色区域微码 + 行尾「当前」标注（状态不单靠颜色表意，AC 无障碍
+ * 四通道口径）。
+ *
+ * @param entry 强调色档（= 区域状态）
+ * @param current 是否为当前生效档
+ */
+@Composable
+internal fun HudZoneRow(entry: CyberpunkAccent, current: Boolean, modifier: Modifier = Modifier) {
+    val swatch = entry.swatch
+    val shape = HudShapes.bracketShape()
+    val textColor = if (current) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(HudZoneRowChrome.Height)
+            .clip(shape)
+            .background(
+                if (current) swatch.copy(alpha = HudZoneRowChrome.CurrentFillAlpha) else Color.Transparent,
+            )
+            .then(if (current) Modifier.border(HudChrome.StrokeWidth, swatch, shape) else Modifier)
+            .padding(horizontal = HudZoneRowChrome.HorizontalInset, vertical = HudZoneRowChrome.VerticalInset),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 左舷区域色条（区域状态色 —— 与该档线族 swatch 同源）
+        Box(
+            modifier = Modifier
+                .size(width = HudZoneRowChrome.BarWidth, height = HudZoneRowChrome.BarHeight)
+                .background(swatch),
+        )
+        Spacer(Modifier.width(HudZoneRowChrome.BarGap))
+        Text(
+            text = "${entry.zoneCn}状态",
+            style = MaterialTheme.typography.bodyMedium,
+            color = textColor,
+        )
+        Spacer(Modifier.width(HudZoneRowChrome.LabelGap))
+        Text(
+            text = entry.zoneEn,
+            style = hudMonoStyle(HudMono.Micro),
+            color = swatch,
+        )
+        Spacer(Modifier.weight(1f))
+        if (current) {
+            Text(
+                text = "当前",
+                style = hudMonoStyle(HudMono.Label),
+                color = swatch,
+            )
+        }
+    }
+}
+
+/** 预览卡 / 区域行 chrome 常量。 */
+private object HudPreviewChrome {
+    val Height = 88.dp
+    val HorizontalInset = 14.dp
+    val VerticalInset = 10.dp
+}
+
+private object HudZoneRowChrome {
+    val Height = 36.dp
+    val HorizontalInset = 10.dp
+    val VerticalInset = 4.dp
+    val BarWidth = 3.dp
+    val BarHeight = 20.dp
+    val BarGap = 10.dp
+    val LabelGap = 8.dp
+    const val CurrentFillAlpha = 0.14f
 }

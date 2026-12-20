@@ -1,5 +1,6 @@
 package com.abyss.tools.core.designsystem.theme.hud
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -20,19 +21,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import com.abyss.tools.core.designsystem.theme.LocalCyberpunkAccent
 
 /**
  * N-UI-008 §6 · HUD 背景层（页面根底色位）。
@@ -114,9 +120,7 @@ fun Modifier.hudBackdrop(): Modifier {
                 HudBackdropChrome.SweepBandWidth.toPx(),
             )
         }
-        // 5. M5 样貌升级 → §18 去遮挡收口：全屏辉光 + 侧竖轨（单笔
-        //    drawBehind 内完成 —— 每屏只画一次，§8；屏幕 y=0 顶带 / 四角
-        //    角标随 §18 退役，页顶粗横带由 HudOverlay 承载）
+        // 5. 全屏辉光（单笔 drawBehind 内完成 —— 每屏只画一次，§8）
         drawHudGlobalChrome(line)
     }
 }
@@ -136,16 +140,75 @@ object HudBackdropChrome {
     const val WarnFlashLow = 0.25f
     val WarnTriangle = 12.dp
     val WarnTriangleStroke = 1.dp
-
-    // §17 ZONE 警示牌描边 alpha 0.7f —— §20 无边框批次随描边整族删除。
 }
 
 /**
- * N-UI-008 §2.5 · HUD 页顶装饰条覆盖层（应用内，纯装饰）。
+ * §28 页顶装饰条布局常量（单一事实源）：[Height] 即 [HudChrome.ContentTopClearance]
+ * 的来源 —— 内容舱顶部净空与装饰条实际占位恒等（源出同表，杜绝「装饰与
+ * 页面标题互相遮挡」）。
+ */
+internal object HudOverlayChrome {
+    /** 页顶装饰条水平内距。 */
+    val HorizontalInset = 12.dp
+
+    /** 页顶装饰条上下内距。 */
+    val VerticalInset = 4.dp
+
+    /** 读数条排高度（括号标签 + 分段数据条同排居中）。 */
+    val StripHeight = 20.dp
+
+    /** 读数条排与启动文本块的间距。 */
+    val StripGap = 3.dp
+
+    /** 启动文本块高度（两行微码 + 区域牌两行取高者）。 */
+    val BootHeight = 26.dp
+
+    /** 微码行高（9sp 字号取 11sp 行高 —— 等宽微码的紧凑排布）。 */
+    val MicroLineHeight = 11.sp
+
+    /** 区域牌行高（11sp 字号取 14sp 行高）。 */
+    val TagLineHeight = 14.sp
+
+    /** 雷达盘直径（跨读数条 + 启动文本块两排）。 */
+    val RadarSize = 40.dp
+
+    /** 雷达盘与左簇间距。 */
+    val RadarGap = 8.dp
+
+    /** 启动文本块与阶梯分隔线间距。 */
+    val RuleGap = 3.dp
+
+    /** 阶梯分隔线与点阵带间距。 */
+    val DotGap = 2.dp
+
+    /** 装饰读数条满段占比（装饰 —— 明示非真实遥测，§8）。 */
+    const val DecorativeLevel = 0.84f
+
+    /** 装饰读数条段数（与 HudSegmentBar 默认段数同口径）。 */
+    const val DecorativeSegments = 16
+
+    /** 页顶装饰条总高（= HudChrome.ContentTopClearance）。 */
+    val Height: Dp = VerticalInset * 2 +
+        (StripHeight + StripGap + BootHeight).coerceAtLeast(RadarSize) +
+        RuleGap + HudChrome.RuleHeight + DotGap + HudChrome.DotSize
+}
+
+/**
+ * N-UI-008 §2.5 · HUD 页顶装饰条覆盖层（应用内，纯装饰）→ §28 视频贴近重构。
+ *
+ * 结构（参考视频页顶 HUD 语汇，自上而下）：
+ *  1. **读数条排**：括号标签「【LINK】」+ 分段数据条（青色满段，装饰读数
+ *     84%）+ 大号读数 `84`（副色调）+ 微码 `40`；
+ *  2. **启动文本块**：两行等宽微码（冻结串 MICROCODE / HANDSHAKE // LINK）
+ *     + 右侧**区域牌**（`ZONE : DANGER` / `PUBLIC` / `RESTRICTED`，随强调色
+ *     档换装；下方为其 ASCII 十六进制转储行 —— 参考视频 `64 61 6E 67 65 72`
+ *     式微码）；
+ *  3. **雷达盘**（右舷，跨前两排）；
+ *  4. **阶梯分隔线**（[drawHudSteppedRule]）+ **点阵数据流带**。
  *
  * 工程红线（与既有 HUD 装饰层同源纪律，FEAT-046 §8 对齐）：
- *  - **纯装饰、禁承载信息**：微码 / ZONE 状态 / 读数全部为固定文案，
- *    不冒充系统状态；装饰读数（84 40）明示非真实遥测（§8）；
+ *  - **纯装饰、禁承载信息**：微码 / 读数全部为固定文案，不冒充系统状态；
+ *    装饰读数（84 40）明示非真实遥测（§8）；
  *  - **不进无障碍树**：整条 `clearAndSetSemantics { }`（T07 / AC-5）；
  *  - **穿透点击**：无 pointerInput，命中测试结构性不拦截触摸；
  *  - **零组合成本**：非 HUD 态整层 if 早退不组合 —— 关闭态与基线
@@ -155,9 +218,9 @@ object HudBackdropChrome {
  *
  * §18 去遮挡（用户指令「有些装饰互相遮挡，修复问题」）：
  *  - [contentInsetEnd] —— 右舷舰轨在位时传舰轨宽度（App 壳
- *    `hudRailWidth(...)`），页顶装饰簇（ZONE 警示牌 / 雷达盘 / 粗横
- *    带 / 点阵带）收缩到内容舱内绘制，不再越过舰轨分界与舰轨顶部
- *    装饰互相遮挡；默认 0（详情页 / mpkg / 分页桥壳整宽原样）。
+ *    `hudRailWidth(...)`），页顶装饰簇收缩到内容舱内绘制，不再越过舰轨分界
+ *    与舰轨顶部装饰互相遮挡；默认 0（详情页 / mpkg / 分页桥壳 / 紧凑舰坞态
+ *    整宽原样）。
  */
 @Composable
 fun HudOverlay(modifier: Modifier = Modifier, contentInsetEnd: Dp = 0.dp) {
@@ -165,8 +228,9 @@ fun HudOverlay(modifier: Modifier = Modifier, contentInsetEnd: Dp = 0.dp) {
     val tokens = hud.tokens
     val profile = hud.resolvedMotionProfile()
     val density = hud.decoration.density
-    // 合并批次：结构线色组合期捕获（drawBehind 内不可调用组合性取色）。
+    // 结构线色组合期捕获（drawBehind 内不可调用组合性取色）。
     val line = MaterialTheme.colorScheme.primary
+    val accent = LocalCyberpunkAccent.current
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -178,55 +242,46 @@ fun HudOverlay(modifier: Modifier = Modifier, contentInsetEnd: Dp = 0.dp) {
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
                 .fillMaxWidth()
-                // §18 去遮挡：右舷舰轨在位时，页顶装饰簇（ZONE 警示牌 /
-                // 雷达盘 / 粗横带 / 点阵带）收缩到内容舱内绘制 —— 不再
-                // 越过舰轨分界线与舰轨顶部簇（雷达盘）互相遮挡；
-                // 详情页 / 其余宿主（contentInsetEnd = 0）整宽原样。
+                // 右舷舰轨在位时收缩到内容舱内绘制（§18）。
                 .padding(end = contentInsetEnd)
-                .padding(horizontal = 16.dp, vertical = 2.dp),
+                .padding(
+                    horizontal = HudOverlayChrome.HorizontalInset,
+                    vertical = HudOverlayChrome.VerticalInset,
+                ),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
             ) {
-                // 左簇：系统微码 + 装饰读数（Canvas 语义，等宽三层 micro 档）
                 Column(Modifier.weight(1f)) {
-                    HudDecorText(
-                        text = HudDecor.MICROCODE,
-                        color = tokens.TextDim,
-                    )
+                    HudReadoutStrip(line, tokens)
+                    Spacer(Modifier.height(HudOverlayChrome.StripGap))
                     if (density > 0f) {
-                        HudDecorText(
-                            text = "${HudDecor.LINK} · ${HudDecor.READOUT}",
-                            color = tokens.TextDim,
-                        )
+                        HudBootBlock(tokens, line, accent, profile)
+                    } else {
+                        // density = 0：启动文本块不组合，以等高占位保持装饰条
+                        // 总高恒定（内容舱净空不随装饰密度跳变）。
+                        Spacer(Modifier.height(HudOverlayChrome.BootHeight))
                     }
                 }
-                Spacer(Modifier.width(12.dp))
-                // 右簇：ZONE 警示牌（参考图「ZONE : DANGER」警示牌语汇；§20
-                // 后仅三角 + 文字，无框）+ 六边形雷达盘（M5 样貌升级；amber
-                // 警示 + cyan 雷达读数，青色面积仍 <15%）
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    HudZoneTag(tokens.Amber, profile)
-                    Spacer(Modifier.width(8.dp))
-                    HudHexRadar()
-                }
+                Spacer(Modifier.width(HudOverlayChrome.RadarGap))
+                HudHexRadar(Modifier.size(HudOverlayChrome.RadarSize))
             }
-            Spacer(Modifier.height(4.dp))
-            // 条底 3dp 粗横带（M5：结构线色 @55%，随强调色换装）
+            Spacer(Modifier.height(HudOverlayChrome.RuleGap))
+            // 阶梯分隔线（结构线色 @ BandAlpha，随强调色换装）
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(HudChrome.BandHeight)
-                    // drawBehind 单笔绘制（装饰色不进无障碍树）
+                    .height(HudChrome.RuleHeight)
                     .drawBehind {
-                        drawRect(line.copy(alpha = HudChrome.BandAlpha))
+                        drawHudSteppedRule(
+                            line.copy(alpha = HudChrome.BandAlpha),
+                            HudChrome.BandHeight,
+                        )
                     },
             )
-            // §17 点阵数据流带（参考图「点阵分隔带」语汇；纯装饰，随强调色换装
-            // ；§18 装配面收口：页顶装饰条为唯一装配点，章节头 / 舰轨底部
-            // 两处随去遮挡批次退役）
-            Spacer(Modifier.height(2.dp))
+            // 点阵数据流带（页顶装饰条为唯一装配点，§18）
+            Spacer(Modifier.height(HudOverlayChrome.DotGap))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -238,35 +293,137 @@ fun HudOverlay(modifier: Modifier = Modifier, contentInsetEnd: Dp = 0.dp) {
 }
 
 /**
- * §17 ZONE 警示牌：警示三角 + 冻结串（参考图警示牌语汇）。
+ * §28 读数条排：括号标签 + 分段数据条 + 读数。
  *
- * 纯装饰（外层 [HudOverlay] 已整层 `clearAndSetSemantics`）；闪烁档位
- * 接既有 [HudWarnTriangle]；§20 无边框批次：切角描边框随边框整族
- * 退役 —— 仅余三角与文字（padding 原样保留，布局零变动）。
+ * 纯装饰（外层 [HudOverlay] 已整层 `clearAndSetSemantics`）：分段条经
+ * [HudSegmentBar] 绘制（静态确定态，装饰读数 84% —— 明示非真实遥测）；
+ * 读数 = 冻结串 `READOUT`（"84 40"）拆为大号主读数 + 微码副读数。
  */
 @Composable
-private fun HudZoneTag(color: Color, profile: HudMotionProfile) {
+private fun HudReadoutStrip(line: Color, tokens: HudTokens) {
+    val (major, minor) = hudReadoutParts()
     Row(
         modifier = Modifier
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .fillMaxWidth()
+            .height(HudOverlayChrome.StripHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        HudWarnTriangle(color, profile)
-        Spacer(Modifier.width(4.dp))
         HudDecorText(
-            text = HudDecor.ZONE_ACTIVE,
-            color = color,
+            text = HudDecor.TAG_OPEN + HudDecor.LINK + HudDecor.TAG_CLOSE,
+            color = line,
+            style = hudMonoStyle(HudMono.Micro).copy(lineHeight = HudOverlayChrome.MicroLineHeight),
+        )
+        Spacer(Modifier.width(HudOverlayChrome.StripGap))
+        HudSegmentBar(
+            progress = { HudOverlayChrome.DecorativeLevel },
+            modifier = Modifier.weight(1f),
+            segments = HudOverlayChrome.DecorativeSegments,
+        )
+        Spacer(Modifier.width(HudOverlayChrome.RadarGap))
+        Row(verticalAlignment = Alignment.Bottom) {
+            HudDecorText(
+                text = major,
+                color = hudDataLine(),
+                style = hudMonoStyle(HudMono.Readout).copy(lineHeight = HudOverlayChrome.StripHeight.value.sp),
+            )
+            if (minor.isNotEmpty()) {
+                Spacer(Modifier.width(HudOverlayChrome.StripGap))
+                HudDecorText(
+                    text = minor,
+                    color = tokens.TextDim,
+                    style = hudMonoStyle(HudMono.Micro).copy(lineHeight = HudOverlayChrome.TagLineHeight),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 读数拆分（纯函数，JVM 单测锚点）：`"84 40"` → `("84", "40")`。
+ * fail-closed：无空白分隔 → 整串为主读数、副读数空（不猜、不吞字）。
+ */
+internal fun hudReadoutParts(readout: String = HudDecor.READOUT): Pair<String, String> {
+    val idx = readout.lastIndexOf(' ')
+    return if (idx <= 0) readout to "" else readout.substring(0, idx) to readout.substring(idx + 1)
+}
+
+/**
+ * §28 启动文本块：左 = 两行等宽微码（冻结串）；右 = 区域牌 + 十六进制转储。
+ */
+@Composable
+private fun HudBootBlock(
+    tokens: HudTokens,
+    line: Color,
+    accent: CyberpunkAccent,
+    profile: HudMotionProfile,
+) {
+    val micro = hudMonoStyle(HudMono.Micro).copy(lineHeight = HudOverlayChrome.MicroLineHeight)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(HudOverlayChrome.BootHeight),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(Modifier.weight(1f)) {
+            HudDecorText(text = HudDecor.MICROCODE, color = tokens.TextDim, style = micro)
+            HudDecorText(
+                text = "${HudDecor.HANDSHAKE} ${HudDecor.BOOT_LINK} ${HudDecor.LINK}",
+                color = tokens.TextDim,
+                style = micro,
+            )
+        }
+        Spacer(Modifier.width(HudOverlayChrome.StripGap))
+        Column(horizontalAlignment = Alignment.End) {
+            HudZoneTag(tokens, line, accent, profile)
+            HudDecorText(
+                text = hudHexDump(accent.zoneEn),
+                color = tokens.TextDim,
+                style = micro,
+            )
+        }
+    }
+}
+
+/**
+ * §17 ZONE 警示牌 → §28 区域牌：警示三角 + `"ZONE : <区域名>"`（随强调色
+ * 档换装；警示三角恒琥珀语义色，区域名取结构线色）。
+ *
+ * 纯装饰（外层 [HudOverlay] 已整层 `clearAndSetSemantics`）；闪烁档位
+ * 接既有 [HudWarnTriangle]。
+ */
+@Composable
+private fun HudZoneTag(
+    tokens: HudTokens,
+    line: Color,
+    accent: CyberpunkAccent,
+    profile: HudMotionProfile,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HudWarnTriangle(tokens.Amber, profile)
+        Spacer(Modifier.width(HudOverlayChrome.StripGap))
+        HudDecorText(
+            text = hudZoneTag(accent),
+            color = line,
+            style = hudMonoStyle(HudMono.Label).copy(lineHeight = HudOverlayChrome.TagLineHeight),
         )
     }
 }
 
-/** 等宽装饰微码（micro 档 9sp —— 不进 strings.xml、不参与朗读）。 */
+/** 等宽装饰微码（不进 strings.xml、不参与朗读；单行不换行 —— 装饰条内
+ *  宽度不足时截断而非把装饰条撑高）。 */
 @Composable
-private fun HudDecorText(text: String, color: Color) {
+private fun HudDecorText(text: String, color: Color, style: TextStyle) {
     Text(
         text = text,
-        style = hudMonoStyle(HudMono.Micro),
+        style = style,
         color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Clip,
+        // 单行硬排：宽度不足时裁切而非折行（装饰条内折行会把装饰条撑高，
+        // 且窄屏测量中间帧的折行会残留到最终帧）
+        softWrap = false,
     )
 }
 
@@ -274,8 +431,7 @@ private fun HudDecorText(text: String, color: Color) {
  * N-UI-008 §3.3 · HUD 等宽字阶组装器（公开单点，M3 `labelSmall` 基座）。
  *
  * - 基座取 `MaterialTheme.typography.labelSmall`（行高 / 字距跟 M3 基线走，
- *   只覆写字号与字族）—— 与 M0 批次 `HudDecorText` 的既有组装逐字节一致
- *   （本函数即那次组装的收口，非新视觉）；
+ *   只覆写字号与字族）；
  * - 冻结档位见 [HudMono]（micro 9sp / label 11sp / readout 14sp）；
  * - 仅供 HUD 作用域内的装饰 / 读数消费面取用 —— 语义文案继续走
  *   `MaterialTheme.typography` 正常字阶（§2.3 文案治理红线不动）。
@@ -295,8 +451,8 @@ private fun HudWarnTriangle(color: Color, profile: HudMotionProfile) {
         return
     }
     // 一次性 3 闪（LaunchedEffect 一次性动画，停驻后 0 invalidation）
-    val alpha = remember { androidx.compose.animation.core.Animatable(1f) }
-    androidx.compose.runtime.LaunchedEffect(Unit) {
+    val alpha = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
         repeat(HudBackdropChrome.WarnFlashTimes) {
             alpha.snapTo(HudBackdropChrome.WarnFlashLow)
             alpha.animateTo(1f, tween(HudBackdropChrome.WarnFlashHalfMs))
@@ -310,9 +466,10 @@ private fun HudWarnTriangle(color: Color, profile: HudMotionProfile) {
             .drawBehind {
                 // 等边三角（确定性顶点，无运行期随机）
                 val stroke = HudBackdropChrome.WarnTriangleStroke.toPx()
-                drawLine(color.copy(alpha = alpha.value), Offset(size.width / 2f, 0f), Offset(size.width, size.height), stroke)
-                drawLine(color.copy(alpha = alpha.value), Offset(size.width, size.height), Offset(0f, size.height), stroke)
-                drawLine(color.copy(alpha = alpha.value), Offset(0f, size.height), Offset(size.width / 2f, 0f), stroke)
+                val c = color.copy(alpha = alpha.value)
+                drawLine(c, Offset(size.width / 2f, 0f), Offset(size.width, size.height), stroke)
+                drawLine(c, Offset(size.width, size.height), Offset(0f, size.height), stroke)
+                drawLine(c, Offset(0f, size.height), Offset(size.width / 2f, 0f), stroke)
             },
     )
 }

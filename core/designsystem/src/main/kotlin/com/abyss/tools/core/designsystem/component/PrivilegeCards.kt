@@ -448,7 +448,8 @@ fun PermissionManagementCard(
     // 描边 + 四角角标 + 顶缘色签 = hudPanelChrome（线族全亮提浓）；
     // 关闭态逐字原样（AC-1 零漂移）。
     val hud = hudPrivilegeBranchActive
-    val hudShape = HudShapes.cutMediumShape()
+    // §28：卡面轮廓 = 面板切角（右上 / 左下）。
+    val hudShape = HudShapes.panelShape()
     val hudThick = LocalHudTheme.current?.resolvedMotionProfile()?.strokeThick == true
     Column(
         modifier = modifier

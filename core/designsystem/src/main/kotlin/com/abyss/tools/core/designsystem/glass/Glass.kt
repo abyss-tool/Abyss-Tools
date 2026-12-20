@@ -51,6 +51,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.HudTokens
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
+import com.abyss.tools.core.designsystem.theme.hud.hudPanelTint
 import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
 import com.abyss.tools.core.designsystem.theme.stompbox.LocalStompboxTheme
 import com.abyss.tools.core.designsystem.theme.stompbox.StompboxColors
@@ -507,7 +508,8 @@ fun AbyssGlassSurface(
         // 强调色 colorScheme.primary 换装。
         val hud = LocalHudTheme.current
         if (hud != null && !mono) {
-            val hudShape = HudShapes.cutMediumShape()
+            // §28：卡面轮廓 = 面板切角（右上 / 左下）。
+            val hudShape = HudShapes.panelShape()
             val hudThick = hud.resolvedMotionProfile().strokeThick
             Surface(
                 modifier = modifier.hudPanelChrome(
@@ -516,7 +518,8 @@ fun AbyssGlassSurface(
                     line = MaterialTheme.colorScheme.primary,
                 ),
                 shape = hudShape,
-                color = HudTokens.Surface,
+                // §28：面板底随强调色预混（HIGH_CONTRAST 档收平为冻结近黑）。
+                color = if (hudThick) HudTokens.Surface else hudPanelTint(),
             ) {
                 CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
                     content()

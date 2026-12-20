@@ -1,6 +1,7 @@
 package com.abyss.tools.core.designsystem.theme.hud
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
@@ -77,11 +78,13 @@ class HudThemeTest {
     }
 
     @Test
-    fun 内容顶部净空_18批去遮挡档位冻结() {
-        // 页顶装饰条（微码两行 + 4dp + 粗横带 3dp + 2dp + 点阵带 3dp
-        // ≈ 状态栏下 38dp）与页面标题互不遮挡的最小让位高度（AbyssRoot
-        // 开启态内容舱消费；关闭态零消费）。
-        assertEquals(40.dp, HudChrome.ContentTopClearance)
+    fun 内容顶部净空_28批随页顶装饰条总高() {
+        // §28 视频贴近重构：页顶装饰条升为「读数条 + 启动文本 + 阶梯线 + 点阵带」
+        // 四层（状态栏下 73dp），内容净空与装饰条实际占位**源出同表**
+        //（HudOverlayChrome.Height）——「装饰与页面标题互相遮挡」的结构性
+        // 根治；AbyssRoot 开启态内容舱消费，关闭态零消费。
+        assertEquals(HudOverlayChrome.Height, HudChrome.ContentTopClearance)
+        assertEquals(73.dp, HudChrome.ContentTopClearance)
     }
 
     // ── §3.1 可读性硬规则（WCAG 对比度红线）────────────────────────────
@@ -298,19 +301,143 @@ class HudThemeTest {
     }
 
     @Test
-    fun 赛博直角阶梯_八档全零() {
-        // §15：HUD 作用域 M3 形状阶梯整档替换为全零（用户裁决「赛博朋克
-        // 2077 开启时不允许有圆角」）；关闭态零漂移由 wrapper 分支结构性
-        // 保证（不进 HUD 分支 = AbyssShapes 基线逐字保留）。
-        val zero = androidx.compose.foundation.shape.RoundedCornerShape(0.dp)
-        assertEquals(zero, HudNoRoundShapes.extraSmall)
-        assertEquals(zero, HudNoRoundShapes.small)
-        assertEquals(zero, HudNoRoundShapes.medium)
-        assertEquals(zero, HudNoRoundShapes.large)
-        assertEquals(zero, HudNoRoundShapes.largeIncreased)
-        assertEquals(zero, HudNoRoundShapes.extraLarge)
-        assertEquals(zero, HudNoRoundShapes.extraLargeIncreased)
-        assertEquals(zero, HudNoRoundShapes.extraExtraLarge)
+    fun 赛博切角阶梯_八档全切角零圆角() {
+        // §15 用户裁决「赛博朋克2077 开启时不允许有圆角」延续；§28 视频贴近
+        // 重构：阶梯由全零直角升级为**切角**（小件四角切角 / 大容器右上 +
+        // 左下双角切角，与视频面板轮廓同构）。八档逐值钉死 —— 任一档变回
+        // RoundedCornerShape 即圆角回潮。
+        val cut = { all: androidx.compose.ui.unit.Dp -> androidx.compose.foundation.shape.CutCornerShape(all) }
+        assertEquals(cut(3.dp), HudNoRoundShapes.extraSmall)
+        assertEquals(cut(6.dp), HudNoRoundShapes.small)
+        assertEquals(androidx.compose.foundation.shape.CutCornerShape(topEnd = 6.dp, bottomStart = 6.dp), HudNoRoundShapes.medium)
+        assertEquals(androidx.compose.foundation.shape.CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp), HudNoRoundShapes.large)
+        assertEquals(androidx.compose.foundation.shape.CutCornerShape(topEnd = 12.dp, bottomStart = 12.dp), HudNoRoundShapes.largeIncreased)
+        assertEquals(androidx.compose.foundation.shape.CutCornerShape(topEnd = 20.dp, bottomStart = 20.dp), HudNoRoundShapes.extraLarge)
+        assertEquals(androidx.compose.foundation.shape.CutCornerShape(topEnd = 20.dp, bottomStart = 20.dp), HudNoRoundShapes.extraLargeIncreased)
+        assertEquals(androidx.compose.foundation.shape.CutCornerShape(topEnd = 20.dp, bottomStart = 20.dp), HudNoRoundShapes.extraExtraLarge)
+        listOf(
+            HudNoRoundShapes.extraSmall, HudNoRoundShapes.small, HudNoRoundShapes.medium,
+            HudNoRoundShapes.large, HudNoRoundShapes.largeIncreased, HudNoRoundShapes.extraLarge,
+            HudNoRoundShapes.extraLargeIncreased, HudNoRoundShapes.extraExtraLarge,
+        ).forEach { shape ->
+            assertTrue("阶梯内必须是 CutCornerShape：$shape", shape is androidx.compose.foundation.shape.CutCornerShape)
+        }
+    }
+
+    // ── §28 视频贴近重构 · 面板阶梯 / 面板形状 ─────────────────────────
+
+    @Test
+    fun 面板形状_右上左下双角切角_标题签两端斜切() {
+        // 参考视频面板轮廓：仅右上 / 左下两角 45° 切角（左上直角容纳顶缘色签）
+        assertEquals(
+            androidx.compose.foundation.shape.CutCornerShape(topEnd = 10.dp, bottomStart = 10.dp),
+            HudShapes.panelShape(),
+        )
+        assertEquals(
+            androidx.compose.foundation.shape.CutCornerShape(topEnd = 6.dp, bottomStart = 6.dp),
+            HudShapes.bracketShape(),
+        )
+        assertEquals(
+            androidx.compose.foundation.shape.CutCornerShape(topEnd = 8.dp, bottomStart = 8.dp),
+            HudShapes.tabShape(),
+        )
+        // 六边形井 / 雷达网格：左右尖、上下平（首顶点 0° = 正右）
+        val vertices = HudShapes.hexagonVertices(
+            center = androidx.compose.ui.geometry.Offset(50f, 50f),
+            radius = 20f,
+            startAngleDeg = 0f,
+        )
+        assertEquals(20f, vertices[0].x - 50f, 0.01f)
+        assertEquals(0f, vertices[0].y - 50f, 0.01f)
+    }
+
+    @Test
+    fun 面板底_随强调色派生且TextDim对比度三档达标() {
+        // §28：面板阶梯随强调色派生（霓虹青档暗青 / 荧光黄档暗橄榄），
+        // 青档 / 黄档不再沿用 §27 的手写红族阶梯；TextDim 次要文字 on 面板底
+        // 与阶梯任意面 ≥4.5:1（黄档是最亮暗阶 —— PanelFillFraction 0.11 的上限依据）。
+        CyberpunkAccent.entries.forEach { accent ->
+            val family = hudLineFamilyOf(accent)
+            val scheme = hudColorScheme(accent)
+            val fill = lerp(HudTokens.Bg, family.primary, HudLineFamily.PanelFillFraction)
+            assertEquals("$accent panelFill", fill, family.panelFill)
+            assertEquals("$accent surfaceVariant", fill, scheme.surfaceVariant)
+            assertEquals("$accent surfaceContainerHigh", fill, scheme.surfaceContainerHigh)
+            assertEquals("$accent surfaceContainerHighest", fill, scheme.surfaceContainerHighest)
+            listOf(
+                fill,
+                scheme.surfaceContainerLowest,
+                scheme.surfaceContainerLow,
+                scheme.surfaceContainer,
+                scheme.surfaceContainerHigh,
+                scheme.surfaceContainerHighest,
+                scheme.surfaceVariant,
+            ).forEach { surface ->
+                assertTrue(
+                    "$accent TextDim on $surface ≥4.5:1，实测 ${contrast(HudTokens.TextDim, surface)}",
+                    contrast(HudTokens.TextDim, surface) >= 4.5,
+                )
+                assertTrue(
+                    "$accent White on $surface ≥4.5:1",
+                    contrast(HudTokens.White, surface) >= 4.5,
+                )
+            }
+            // surfaceBright 为仅承载白色正文的高亮面（不承载 TextDim）
+            assertTrue(contrast(HudTokens.White, scheme.surfaceBright) >= 4.5)
+            // 阶梯单调不降（Lowest ≤ Low ≤ Container ≤ High = Highest）
+            assertTrue(luminance(scheme.surfaceContainerLowest) <= luminance(scheme.surfaceContainerLow))
+            assertTrue(luminance(scheme.surfaceContainerLow) <= luminance(scheme.surfaceContainer))
+            assertTrue(luminance(scheme.surfaceContainer) <= luminance(scheme.surfaceContainerHigh))
+        }
+    }
+
+    @Test
+    fun 区域牌_随强调色档换装() {
+        // §28：区域牌 = "ZONE : <区域名>"（参考视频 ZONE : DANGER / PUBLIC /
+        // RESTRICTED），三档一一对应，中英双语同源。
+        assertEquals("ZONE : DANGER", hudZoneTag(CyberpunkAccent.EYE_RED))
+        assertEquals("ZONE : PUBLIC", hudZoneTag(CyberpunkAccent.NEON_CYAN))
+        assertEquals("ZONE : RESTRICTED", hudZoneTag(CyberpunkAccent.FLUX_YELLOW))
+        assertEquals("危险区", CyberpunkAccent.EYE_RED.zoneCn)
+        assertEquals("公共区", CyberpunkAccent.NEON_CYAN.zoneCn)
+        assertEquals("限制区", CyberpunkAccent.FLUX_YELLOW.zoneCn)
+    }
+
+    @Test
+    fun 十六进制转储_逐字节大写空格连接_超限截断明示() {
+        // 参考视频区域牌下方微码：64 61 6E 67 65 72 = "danger"
+        assertEquals("64 61 6E 67 65 72", hudHexDump("danger"))
+        assertEquals("44 41 4E 47 45 52", hudHexDump(CyberpunkAccent.EYE_RED.zoneEn))
+        assertEquals("", hudHexDump(""))
+        // 超 8 字节截断并以 " .." 明示（不静默丢字）
+        assertEquals("52 45 53 54 52 49 43 54 ..", hudHexDump("RESTRICTED"))
+        assertEquals("41 42 ..", hudHexDump("ABC", maxBytes = 2))
+        // 非 ASCII / fail-closed：US-ASCII 编码落 3F；非正上限 → 空串
+        assertEquals("3F", hudHexDump("中"))
+        assertEquals("", hudHexDump("ABC", maxBytes = 0))
+    }
+
+    @Test
+    fun 读数拆分_主副读数fail_closed() {
+        assertEquals("84" to "40", hudReadoutParts())
+        assertEquals("84" to "", hudReadoutParts("84"))
+        assertEquals(" " to "", hudReadoutParts(" "))
+        assertEquals("A B" to "C", hudReadoutParts("A B C"))
+    }
+
+    @Test
+    fun 顶栏双语微标签_冻结映射与fail_closed() {
+        assertEquals("DASHBOARD", navLabelEn("仪表盘"))
+        assertEquals("FUNCTIONS", navLabelEn("功能"))
+        assertEquals("PLUGINS", navLabelEn("插件"))
+        assertEquals("SETTINGS", navLabelEn("设置"))
+        assertNull(navLabelEn("未登记的标签"))
+        assertEquals(4, NAV_LABEL_EN.size)
+        // §28 装饰词：括号 / 标签 / 区域牌前缀
+        assertEquals("《", HudDecor.BRACKET_OPEN)
+        assertEquals("》", HudDecor.BRACKET_CLOSE)
+        assertEquals("ZONE", HudDecor.ZONE)
+        assertEquals(" : ", HudDecor.ZONE_SEP)
     }
 
     @Test

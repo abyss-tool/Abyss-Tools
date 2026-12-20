@@ -42,7 +42,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 
@@ -60,9 +59,9 @@ import androidx.compose.ui.unit.dp
  *  - HUD 开用 → 仅在组件自身 colors / border 参数位注入 [HudTokens] 冻结
  *    派生（不 provides 任何既有 Local，AC-10）。
  *
- * **形状纪律（§3.2 分工规则 → §15 修订）**：HUD 作用域 M3 形状阶梯已由
- * wrapper 整档替换为 HudNoRoundShapes（全零）—— 卡面 / 弹层 / 输入件等
- * 阶梯驱动件自动直角化；CornerFull 硬编码家族（SearchBar 胶囊 /
+ * **形状纪律（§3.2 分工规则 → §15 修订 → §28 切角阶梯）**：HUD 作用域 M3
+ * 形状阶梯已由 wrapper 整档替换为 HudNoRoundShapes（§28 起切角阶梯）——
+ * 卡面 / 弹层 / 输入件等阶梯驱动件自动切角化；CornerFull 硬编码家族（SearchBar 胶囊 /
  * SegmentedButton 端帽 / 弹层拖拽条）无法经阶梯覆盖，在归口件内显式
  * 传直角 shape 收口；TimePicker 刻盘等控件本体几何（圆）为几何原语，
  * 不在「圆角」裁决射程内（§15.2 台账）。
@@ -118,9 +117,9 @@ fun HudSearchBar(
         placeholder = placeholder,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
-        // §15 赛博直角：SearchBar 默认胶囊为 CornerFull 硬编码
-        //（material3 1.5.0 旁路主题阶梯），归口件内显式传直角 shape 收口。
-        shape = RectangleShape,
+        // §15 赛博直角：SearchBar 默认胶囊为 CornerFull 硬编码（material3 1.5.0
+        // 旁路主题阶梯），归口件内显式传 shape 收口 —— §28 升级为面板切角。
+        shape = HudShapes.panelShape(HudShapes.CutMedium),
         colors = hudSearchBarColors(),
         content = content,
     )
@@ -268,15 +267,19 @@ internal fun hudInputChipColors() = InputChipDefaults.inputChipColors(
     selectedTrailingIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
 )
 
-/** InputChip HUD 描边：§20 无边框批次 —— 常态 / 选中描边均透明（几何
- *  与内距零变动，选中态仍由 selectedContainerColor 冻结对承载）。 */
+/** 芯片 / 分段件线族描边 alpha（未选态；§28 面板锁定框恢复同批）。 */
+internal const val HUD_CONTROL_BORDER_ALPHA = 0.70f
+
+/** InputChip HUD 描边（§28 视频贴近重构）：常态 = 线族 70% 细线，选中 =
+ *  线族实线（几何与内距零变动，选中态仍由 selectedContainerColor 冻结对
+ *  承载）。§20 无边框批次的透明描边随用户「让其更加贴近这段视频」指令退役。 */
 @Composable
 internal fun hudInputChipBorder(selected: Boolean): BorderStroke? =
     InputChipDefaults.inputChipBorder(
         enabled = true,
         selected = selected,
-        borderColor = Color.Transparent,
-        selectedBorderColor = Color.Transparent,
+        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = HUD_CONTROL_BORDER_ALPHA),
+        selectedBorderColor = MaterialTheme.colorScheme.primary,
     )
 
 // ── Tooltip（终端页两处 PlainTooltip）────────────────────────────────
@@ -327,9 +330,9 @@ fun SingleChoiceSegmentedButtonRowScope.HudSegmentedButton(
         selected = selected,
         onClick = onClick,
         // §15 赛博直角：分段按钮端帽为 CornerFull 硬编码（itemShape
-        // 派生自 CornerFull，1.5.0 旁路主题阶梯）—— HUD 态改传直角
-        // shape，关闭态调用方 itemShape 逐字透传（上方早退分支）。
-        shape = RectangleShape,
+        // 派生自 CornerFull，1.5.0 旁路主题阶梯）—— HUD 态改传切角
+        // shape（§28 面板切角），关闭态调用方 itemShape 逐字透传（上方早退分支）。
+        shape = HudShapes.bracketShape(),
         label = label,
         colors = hudSegmentedButtonColors(),
     )
@@ -337,18 +340,18 @@ fun SingleChoiceSegmentedButtonRowScope.HudSegmentedButton(
 
 /**
  * SegmentedButton HUD 外观（§15：选中 = secondary 冻结对；未选近黑；
- * §20 无边框批次：双态描边均透明 —— 选中/未选仍由容器色对承载，
- * 布局零变动）。
+ * §28：双态描边恢复线族细线 —— 选中实线 / 未选 70%，选中/未选仍由容器
+ * 色对承载，布局零变动）。
  */
 @Composable
 internal fun hudSegmentedButtonColors(): SegmentedButtonColors =
     SegmentedButtonDefaults.colors(
         activeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
         activeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        activeBorderColor = Color.Transparent,
+        activeBorderColor = MaterialTheme.colorScheme.primary,
         inactiveContainerColor = HudTokens.Bg,
         inactiveContentColor = HudTokens.TextDim,
-        inactiveBorderColor = Color.Transparent,
+        inactiveBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = HUD_CONTROL_BORDER_ALPHA),
     )
 
 // ── ModalBottomSheet（全仓 11 处弹层）─────────────────────────────────
