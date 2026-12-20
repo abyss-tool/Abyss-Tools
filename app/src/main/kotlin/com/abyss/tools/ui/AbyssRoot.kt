@@ -10,6 +10,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,6 +88,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudMotionFusion
 import com.abyss.tools.core.designsystem.theme.hud.HudOverlay
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudBackdrop
+import com.abyss.tools.core.designsystem.theme.hud.HudDockBar
 import com.abyss.tools.core.designsystem.theme.hud.HudGlassNavRail
 import com.abyss.tools.core.designsystem.theme.hud.hudRailWidth
 import com.abyss.tools.core.designsystem.theme.emberribbon.LocalEmberRibbonTheme
@@ -1772,11 +1774,35 @@ fun AbyssRoot(
                 val cyberpunkLayout = LocalHudTheme.current != null
                 if (cyberpunkLayout) {
                     // §18 去遮挡（用户指令「有些装饰互相遮挡，修复问题」）：
-                    // 开启态内容舱顶部净空 —— 页顶装饰条（微码两行 + 粗横
-                    // 带 + 点阵带 ≈ 状态栏下 38dp）与页面标题自此互不遮挡；
-                    // 关闭态不进分支（原布局逐字保留，AC-1）。
+                    // 开启态内容舱顶部净空 —— 页顶装饰条（读数条 + 启动文本
+                    // + 阶梯线 + 点阵带 = HudOverlayChrome.Height）与页面
+                    // 标题自此互不遮挡；关闭态不进分支（原布局逐字保留，AC-1）。
                     val hudTopInset = HudChrome.ContentTopClearance
-                    if (backStack.showBottomBar) {
+                    if (backStack.showBottomBar && compactWidth) {
+                        // §28 视频贴近重构（2026-12-21 用户指令「让其更加贴近
+                        // 这段视频，允许完全重构结构，UI，风格」）：紧凑宽度导航
+                        // 迁至**底部舰坞**（参考视频底部括号页签行）—— 舰坞占
+                        // 真实布局位（内容舱在其上，不遮挡内容）；右舷舰轨
+                        // 自此只在展开宽度派发（下方分支）。
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(top = hudTopInset),
+                            ) {
+                                screenHost()
+                            }
+                            HudDockBar(
+                                items = bottomItems,
+                                selectedIndex = backStack.tabIndex,
+                                // 换页动效已下线（N-ANIM-003）：舰坞点按
+                                // 直提 selectTab，直切换页。
+                                onSelect = { index -> backStack.selectTab(index) },
+                            )
+                        }
+                    } else if (backStack.showBottomBar) {
+                        // 展开宽度（≥600dp）：内容舱 + 右舷舰轨（§15 右舷裁决延续）。
                         Row(modifier = Modifier.fillMaxSize()) {
                             Box(
                                 modifier = Modifier
@@ -1873,11 +1899,12 @@ fun AbyssRoot(
             // 舰轨顶部簇由 TopClearance 让位；穿透点击不拦截槽位触控）。
             // 合并批次：原赛博档双覆盖层与 glitch 宿主随夜之城整档替换
             // 路线退役删除（换装瞬间由 animateHudScheme 420ms 线族渐变承接）。
-            // §18 去遮挡：顶层 tab 态传舰轨宽度（hudRailWidth）—— 页顶装饰
-            // 簇收缩到内容舱内绘制，不再越过舰轨分界与舰轨装饰互相遮挡；
-            // 详情页 / 关闭态整宽原样（AC-1）。
-            HudOverlay(contentInsetEnd = if (LocalHudTheme.current != null && backStack.showBottomBar) {
-                hudRailWidth(expanded = !compactWidth)
+            // §18 去遮挡：右舷舰轨在位（展开宽度的顶层 tab 态）时传舰轨宽度
+            // （hudRailWidth）—— 页顶装饰簇收缩到内容舱内绘制，不再越过舰轨
+            // 分界与舰轨装饰互相遮挡；§28 舰坞态（紧凑宽度）/ 详情页 / 关闭态
+            // 整宽原样（AC-1）。
+            HudOverlay(contentInsetEnd = if (LocalHudTheme.current != null && backStack.showBottomBar && !compactWidth) {
+                hudRailWidth(expanded = true)
             } else {
                 0.dp
             })
