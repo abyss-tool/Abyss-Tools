@@ -45,6 +45,7 @@ import kotlinx.coroutines.withContext
 import com.abyss.tools.core.shell.UndoCenter
 import com.abyss.tools.core.privilege.CallerIdentity
 import com.abyss.tools.core.privilege.PrivilegeClient
+import com.abyss.tools.feature.downloader.DownloaderRepository
 import com.abyss.tools.nexus.NexusAuditBridge
 import com.abyss.tools.nexus.NexusCallerResolver
 import com.abyss.tools.nexus.NexusHookScheduler
@@ -331,6 +332,10 @@ object ServiceRegistry {
         // APK 安装网关（真实实现）：宿主自更新与 APK 插件共用同一条
         // PackageInstaller 通道（同签名门禁 + 用户确认页转发 + 结果广播等待）。
         val apkGateway = PackageInstallerApkGateway(appContext)
+
+        // N-DL-006：下载器「安装」衔接 —— 完成通知 / 任务卡「安装」共用同一 PackageInstaller 通道
+        //（同签名门禁 / 用户确认转发 / 结果等待）；下载页按需懒建单例，此处先注入网关。
+        DownloaderRepository.get(appContext).setApkInstaller(apkGateway)
 
         // FEAT-036：桌面图标三选一（activity-alias 互斥启停）
         launcherIconGateway = PackageLauncherIconGateway(appContext)
