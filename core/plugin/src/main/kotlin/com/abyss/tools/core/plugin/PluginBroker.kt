@@ -1,6 +1,9 @@
 package com.abyss.tools.core.plugin
 
 import com.abyss.tools.core.common.SemVer
+import com.abyss.tools.core.privilege.CallerIdentity
+import com.abyss.tools.core.privilege.HostGrantDecision
+import com.abyss.tools.core.privilege.SessionAuthMode
 import com.abyss.tools.plugin.api.PluginContract
 
 /**
@@ -50,6 +53,11 @@ class PluginBroker(
     private val bindings: Map<String, BaseBinding> = DEFAULT_BINDINGS,
     /** 审计出口（Android 侧接 DiagnosticsLog；单测收集到列表）。 */
     private val onAudit: (AuditEvent) -> Unit = {},
+    /**
+     * 宿主自身 uid（ADR-020 D-4：宿主授权模式下经归墟取权时用于构造取权身份；
+     * 旧授权点模式不使用。null = 未装配 —— 宿主授权模式的会话将被授权点拒绝）。
+     */
+    private val hostUid: Int? = null,
 ) {
 
     /** 宿主签名指纹（归一化：去冒号 / 空白、大写）。 */
@@ -186,13 +194,26 @@ class PluginBroker(
                 Remedy.INSTALL_BASE_PLUGIN,
             )
         }
-        // ⑥ 签发内部令牌（五元组 + TTL ≤60s + 一次性 nonce + requesterId 审计）
+        // ⑥ 授权点（ADR-020 D-4）：授权动作只在宿主。授权模式由**底座提供方**的
+        //    `shizuku.ownAuth` 声明推导 —— 旧授权点（底座自授权）在双读窗口内放行；
+        //    窗口关闭或底座已改为宿主授权时，必须先经宿主取得归墟 grant，取不到即
+        //    fail-closed（E_NEXUS_* / E_PLUGIN_UPGRADE_REQUIRED），绝不签发。
+        val authMode = SessionAuthMode.ofProviderOwnAuth(base.shizuku?.ownAuth)
+        val grantCaller = hostUid?.let { uid ->
+            CallerIdentity(uid = uid, packageName = hostPackage, certDigest = hostSigner.lowercase())
+        }
+        val authorization = when (val decision = grantIssuer.authorize(authMode, grantCaller)) {
+            is HostGrantDecision.Denied -> return denied(decision.code, decision.humanReason)
+            is HostGrantDecision.Authorized -> decision
+        }
+        // ⑦ 签发内部令牌（五元组 + TTL ≤60s + 一次性 nonce + requesterId 审计）
         val grant = grantIssuer.issueInternal(
             callerPackage = hostPackage,
             callerSignerSha256 = hostSigner,
             capability = request.capability,
             sessionId = sessionId,
             requesterId = request.requesterId,
+            authorization = authorization,
         )
         onAudit(AuditEvent(request.requesterId, sessionId, request.capability, "AUTHORIZED", baseVersion))
         return Binding.Authorized(request.requesterId, request.capability, grant, basePluginId, baseVersion)
