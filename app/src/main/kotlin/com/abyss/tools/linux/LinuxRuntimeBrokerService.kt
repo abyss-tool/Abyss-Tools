@@ -49,9 +49,11 @@ class LinuxRuntimeBrokerService : Service() {
         }
 
         override fun openSession(spec: SessionSpecData?): LinuxSessionBundleData {
+            // 调用方 uid 取自 Binder（不可伪造）：ADR-020 D-4 宿主授权模式下经归墟取权的身份。
+            val callerUid = Binder.getCallingUid()
             val (callerPackage, signer) = requireCaller()
             if (spec == null) throw IllegalArgumentException("[E_CAPABILITY_MISMATCH] 缺少会话规格 spec")
-            return when (val opened = gateway().openConsumerSession(callerPackage, signer, spec)) {
+            return when (val opened = gateway().openConsumerSession(callerPackage, signer, spec, callerUid)) {
                 is LinuxRuntimeGateway.ConsumerOpen.Opened ->
                     LinuxSessionBundleData(opened.sessionId, opened.sessionBinder, opened.grant)
                 is LinuxRuntimeGateway.ConsumerOpen.Rejected ->

@@ -121,6 +121,12 @@ data class PrivilegeSnapshot(
     val reasons: Map<Capability, String> = emptyMap(),
     val environmentNotes: List<String> = emptyList(),
     val probedAtEpochMs: Long = 0L,
+    /**
+     * 归墟引擎运行态（N-NXS-001 FR-003）：并入同一份快照，仪表盘 / 引导页 / 控制台 /
+     * 功能页读同一份事实，不另起权限 Flow。只作展示与诊断，不参与放行 ——
+     * 放行仍唯一走 [allows]。
+     */
+    val nexus: NexusFacet = NexusFacet.UNPROBED,
 ) {
     val tier: PrivilegeTier get() = TierCalculator.compute(capabilities)
 

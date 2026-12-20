@@ -1,9 +1,11 @@
 package com.abyss.tools.nexus
 
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
+import com.abyss.tools.core.privilege.HostGrantDecision
 import com.abyss.tools.core.privilege.NexusAuditEvent
 import com.abyss.tools.core.privilege.NexusAuditKind
 import com.abyss.tools.core.privilege.NexusAuditSink
+import com.abyss.tools.core.privilege.SessionAuthMode
 import com.abyss.tools.core.shell.SessionActor
 import com.abyss.tools.core.shell.SessionLog
 import com.abyss.tools.core.shell.SessionOutcome
@@ -30,7 +32,9 @@ class NexusAuditBridge(
         }
         sessionLog?.let { log ->
             val outcome = when (event.kind) {
-                NexusAuditKind.GRANT_ISSUED, NexusAuditKind.GRANT_REVOKED -> SessionOutcome.APPLIED
+                NexusAuditKind.GRANT_ISSUED, NexusAuditKind.GRANT_REVOKED,
+                NexusAuditKind.SESSION_LEGACY_AUTH,
+                -> SessionOutcome.APPLIED
                 else -> SessionOutcome.BLOCKED
             }
             val actionId = "nexus.${event.kind.name.lowercase(Locale.ROOT)}"
@@ -47,11 +51,48 @@ class NexusAuditBridge(
         }
     }
 
-    private companion object {
-        val WARN_KINDS = setOf(
+    companion object {
+        private val WARN_KINDS = setOf(
             NexusAuditKind.GRANT_DENIED,
             NexusAuditKind.START_FAILED,
             NexusAuditKind.HOOK_DENIED,
+            NexusAuditKind.SESSION_AUTH_DENIED,
+            NexusAuditKind.RECONNECT,
         )
+
+        /**
+         * 授权点裁决 → 审计事件（ADR-020 D-4）。
+         *
+         * 旧授权点放行只在双读窗口内出现，逐条记账便于窗口收口前核对存量；
+         * 宿主授权放行已由取权本身记了 `GRANT_ISSUED`，这里不重复记账。
+         * 事件只含包名、错误码与人话原因，不含任何命令或用户数据（DC-021 §6）。
+         */
+        fun hostGrantAudit(
+            decision: HostGrantDecision,
+            mode: SessionAuthMode,
+            caller: com.abyss.tools.core.privilege.CallerIdentity?,
+            atEpochMs: Long,
+        ): NexusAuditEvent? = when (decision) {
+            is HostGrantDecision.Authorized ->
+                if (mode == SessionAuthMode.LEGACY_OWN_AUTH) {
+                    NexusAuditEvent(
+                        kind = NexusAuditKind.SESSION_LEGACY_AUTH,
+                        atEpochMs = atEpochMs,
+                        uid = caller?.uid,
+                        packageName = caller?.packageName,
+                        detail = "legacy own-auth allowed inside the dual-read window",
+                    )
+                } else {
+                    null
+                }
+
+            is HostGrantDecision.Denied -> NexusAuditEvent(
+                kind = NexusAuditKind.SESSION_AUTH_DENIED,
+                atEpochMs = atEpochMs,
+                uid = caller?.uid,
+                packageName = caller?.packageName,
+                detail = "${decision.code}: ${decision.humanReason}",
+            )
+        }
     }
 }
