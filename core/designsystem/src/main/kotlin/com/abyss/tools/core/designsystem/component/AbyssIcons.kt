@@ -153,7 +153,7 @@ object AbyssIcons {
         "group" -> Icons.Rounded.Group
         "swap" -> Icons.Rounded.SwapHoriz
         "cut" -> Icons.Rounded.ContentCut
-        "install" -> Icons.Rounded.GetApp
+        "install" -> Icons.Rounded.Download
         else -> Icons.Rounded.Extension
     }
 }
