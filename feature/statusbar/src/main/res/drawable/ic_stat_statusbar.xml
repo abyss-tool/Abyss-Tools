@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 状态栏调整 · 引擎通用小图标（未开启「深渊图标」时的前台服务通知用）：
+     简化的栏条轮廓（左右两枚占位 + 右侧图标位），纯 alpha 蒙版。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3,7 h18 v10 h-18 z M4.6,8.6 v6.8 h14.8 v-6.8 z M6,10 h3 v1.6 h-3 z M15.2,10 h3 v1.6 h-3 z M12.2,10.4 a1.2,1.2 0 1 0 0,2.4 a1.2,1.2 0 1 0 0,-2.4 z" />
+</vector>

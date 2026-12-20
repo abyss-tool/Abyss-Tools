@@ -145,6 +145,7 @@ dependencies {
     implementation(project(":feature:polyglot")) // FEAT-048：Polyglot 生成器（高级实验性）
     implementation(project(":feature:blueprint"))
     implementation(project(":feature:island"))
+    implementation(project(":feature:statusbar")) // N-SBAR-001：状态栏调整控制
     implementation(project(":feature:wallpaper"))
     // ── v0.8.0 大内置化模块群 ──────────────────────────────────────────
     implementation(project(":feature:terminal"))

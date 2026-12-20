@@ -150,6 +150,7 @@ import com.abyss.tools.feature.island.IslandScreen
 import com.abyss.tools.feature.media.MediaLabScreen
 import com.abyss.tools.feature.navhub.NavHubScreen
 import com.abyss.tools.feature.navhub.ToolScreen
+import com.abyss.tools.feature.statusbar.StatusBarTuningScreen
 import com.abyss.tools.feature.netaudit.NetAuditScreen
 import com.abyss.tools.feature.downloader.DownloaderScreen
 import com.abyss.tools.feature.plugins.PluginDetailScreen
@@ -1654,6 +1655,17 @@ fun AbyssRoot(
 
                                 // ── N-VIZ-001（v0.12 M3）：设备健康时间线（本地遥测）──
                                 ToolCatalog.ID_TELEMETRY -> TelemetryScreen(
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── N-SBAR-001（v0.12）：状态栏调整控制 ──
+                                // 取权经 onOpenCapability（app 层 CapabilityGuideIntents）；
+                                // 实验性 Shizuku 方式只经 ShellGateway（Composable 内零 Shizuku 直调）。
+                                ToolCatalog.ID_STATUS_BAR_TUNING -> StatusBarTuningScreen(
+                                    gateway = registry.shellGateway,
+                                    shizukuStatus = shizukuStatus,
+                                    privilegeSnapshot = privilegeSnapshot,
+                                    onOpenCapability = onOpenCapability,
                                     onBack = { backStack.pop() },
                                 )
 

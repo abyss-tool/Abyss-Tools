@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 桌面小组件元数据：单行高度、仅刷新间隔由系统下限（30 分钟）兜底；
+     运行中的引擎每分钟主动推送一次（受系统限制，不保证精确）。 -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/statusbar_widget_description"
+    android:initialLayout="@layout/statusbar_widget"
+    android:minWidth="250dp"
+    android:minHeight="40dp"
+    android:resizeMode="horizontal"
+    android:targetCellWidth="4"
+    android:targetCellHeight="1"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

@@ -462,3 +462,10 @@ README.md :: ## 📊 仓库指标 :: README 仓库指标章节（#268）
 # 反线 0.39→0.48）+ 面板阶梯整体提亮一档；三色冻结表（§26）零改动。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: const val GridLineAlpha = 0.20f :: 背景方格栅格可见化（N-UI-008 §27：用户指令「之前背景好像有方格，加回去」—— 栅格 alpha 6% 近黑底不可感 → 20% 暗红方格清晰可感，32dp 步长不变；回退到 ≤6% 即方格再次消失）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudColorScheme.kt :: const val ContainerFraction = 0.22f :: 暗阶减黑提色锚点（N-UI-008 §27：用户反馈「黑色太多了，红色太暗了」—— 容器预混 0.14→0.22 / 描边 0.52→0.62，与 check_hud_accent_gate.py PREMIX_FRACTIONS 两处同批）
+
+# ── N-SBAR-001 · 状态栏调整控制（2026-12，ADR-021 能力边界）──────────
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_STATUS_BAR_TUNING = "status-bar-tuning" :: 工具目录稳定 id
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_STATUS_BAR_TUNING -> StatusBarTuningScreen( :: 功能页路由
+feature/statusbar/src/main/kotlin/com/abyss/tools/feature/statusbar/StatusBarTuningScreen.kt :: fun StatusBarTuningScreen( :: 功能页入口
+core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/LaunchOrchestrator.kt :: fun planLaunch( :: 启动决策纯函数入口
+core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/ClockCalendar.kt :: private val TABLE = intArrayOf( :: 农历年表（香港天文台官方表派生，tools/gen_lunar_table.py 可复现）
