@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- N-SBAR-001：仅组件清单必需的资源文案（磁贴 / 小组件 / 监听服务的系统展示名）。
+     功能页文案一律留在 Kotlin（仓库惯例，UI-001 文案预算扫描面）。 -->
+<resources>
+    <string name="statusbar_tile_label">状态栏</string>
+    <string name="statusbar_widget_label">深渊状态条</string>
+    <string name="statusbar_widget_description">状态栏同款读数（时钟、网速、电量）</string>
+    <string name="statusbar_listener_label">深渊状态栏歌词</string>
+</resources>

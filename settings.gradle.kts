@@ -106,3 +106,9 @@ include(":core:preview")          // 文件预览（N-FPV-001~008 + 010：五层
 
 // FEAT-048 anurjs：Android 落地层（安装仓库 / 平台能力执行器 / 回滚心跳 / WorkManager 间隔触发；UI 液态玻璃入口在 :app 接线）
 include(":feature:anur")
+
+// N-SBAR-001（状态栏调整控制，ADR-021）：两个模块 —— 决策内核纯 JVM（契约 fail-closed /
+//   启动方式注册表 + 兜底状态机 / 网速差分 / 电池几何 / 时钟农历 / LRC 解析），
+//   Android 落地层在 :feature:statusbar（覆盖层 / 通知 / 小组件 / 磁贴 / 功能页）。
+include(":core:statusbar")
+include(":feature:statusbar")

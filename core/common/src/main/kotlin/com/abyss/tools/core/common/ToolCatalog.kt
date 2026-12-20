@@ -139,6 +139,9 @@ object ToolCatalog {
     /** N-VIZ-001（v0.12 M3）：设备健康时间线（本地遥测，零网络）。 */
     const val ID_TELEMETRY = "telemetry"
 
+    /** N-SBAR-001：状态栏调整控制（应用内条预览零授权；覆盖层 / 通知 / 小组件 / 磁贴多点显示）。 */
+    const val ID_STATUS_BAR_TUNING = "status-bar-tuning"
+
     /**
      * 仪表盘快捷工具单一数据源（FEAT-039 FR-007）：此前 `items(count = 4)`
      * 与 `listOf(...)` 双源，增删项必出 off-by-one；现在 count / key 全部
@@ -344,6 +347,27 @@ object ToolCatalog {
                     mode("本地回看", NONE, "零授权，纯本机数据"),
                     mode("周期采样", NONE, "默认关，用户开启"),
                 ),
+            ),
+        ),
+
+        // ── N-SBAR-001（v0.12）：状态栏调整控制 ──────────────────────────
+        // 页面本身零门槛（应用内条预览 + 通知行 / 小组件）；覆盖层按方式逐个取权，
+        // 实验性 Shizuku 方式只读回断言不冒充生效（ADR-021）。
+        ToolDef(
+            id = ID_STATUS_BAR_TUNING,
+            title = "状态栏调整",
+            category = ToolCategory.DESKTOP,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "status_bar",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(
+                    mode("预览与配置", NONE, "应用内条实时预览，零授权"),
+                    mode("覆盖层皮肤", setOf(OV), "悬浮窗自绘，非系统状态栏修改"),
+                    mode("通知与小组件", NONE, "通知行 / 桌面小组件 / 磁贴"),
+                    mode("Shizuku 增强", setOf(SH), "实验性图标黑名单，读回断言"),
+                ),
+                guide = ToolGuide.OVERLAY,
             ),
         ),
 

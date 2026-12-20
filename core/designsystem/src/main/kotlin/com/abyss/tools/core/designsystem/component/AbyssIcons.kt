@@ -69,6 +69,7 @@ import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.WebAsset
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -152,6 +153,7 @@ object AbyssIcons {
         "eq" -> Icons.Rounded.GraphicEq
         "group" -> Icons.Rounded.Group
         "swap" -> Icons.Rounded.SwapHoriz
+        "status_bar" -> Icons.Rounded.WebAsset
         "cut" -> Icons.Rounded.ContentCut
         else -> Icons.Rounded.Extension
     }

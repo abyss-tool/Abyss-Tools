@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 深渊之眼 · 状态栏小图标（24×24dp viewport，主体落在 20dp 安全区内）。
+     纯 alpha 蒙版：白色前景 + 透明镂空，系统按状态栏底色自行着色
+     （N-SBAR-001 FR-ICO-001：无硬编码语义色，不在小图标上 setColor）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,4.6 C7.1,4.6 3.4,8.5 2.1,12 C3.4,15.5 7.1,19.4 12,19.4 C16.9,19.4 20.6,15.5 21.9,12 C20.6,8.5 16.9,4.6 12,4.6 Z M12,17.4 C8.5,17.4 5.5,15.1 4.2,12 C5.5,8.9 8.5,6.6 12,6.6 C15.5,6.6 18.5,8.9 19.8,12 C18.5,15.1 15.5,17.4 12,17.4 Z M12,15.8 A3.8,3.8 0 1 1 12,8.2 A3.8,3.8 0 1 1 12,15.8 Z M12,14.2 A2.2,2.2 0 1 0 12,9.8 A2.2,2.2 0 1 0 12,14.2 Z" />
+</vector>

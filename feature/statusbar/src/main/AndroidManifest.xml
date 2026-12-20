@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- N-SBAR-001 状态栏调整控制：组件声明经 manifest merger 并入宿主 <application>
+     （android:name 相对 namespace "com.abyss.tools.feature.statusbar" 解析）。
+     SYSTEM_ALERT_WINDOW / FOREGROUND_SERVICE 权限由宿主 app manifest 持有。
+     纪律（N-CMP-002 / N-ACC-001）：
+       · 不注册开机自启接收器（开机恢复属规划中，须显式 opt-in，N-CMP-002）；
+       · 通知监听只服务歌词取数（媒体会话需「已启用的通知监听」才能读到，
+         官方口径见 ADR-021 D-3），零窗口内容读取、零代点。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- 覆盖层前台服务：TYPE_APPLICATION_OVERLAY 自绘状态栏（悬浮窗授权） -->
+        <service
+            android:name=".StatusBarOverlayService"
+            android:exported="false" />
+
+        <!-- 快捷设置磁贴：开关覆盖层（系统绑定，第三方不可启动） -->
+        <service
+            android:name=".StatusBarTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_abyss"
+            android:label="@string/statusbar_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="false" />
+        </service>
+
+        <!-- 桌面小组件：状态条数据面（RemoteViews，由启动器绑定） -->
+        <receiver
+            android:name=".StatusBarWidgetProvider"
+            android:exported="false"
+            android:label="@string/statusbar_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/statusbar_widget_info" />
+        </receiver>
+
+        <!-- 通知监听：仅经 MediaSessionManager 读取媒体会话元数据供歌词显示。
+             exported=true + 系统权限 = 仅 system_server 可绑定；用户须在
+             「设置 → 通知访问」显式授权，可随时撤销（撤销即降级为无歌词）。 -->
+        <service
+            android:name=".StatusBarListenerService"
+            android:exported="true"
+            android:label="@string/statusbar_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+
+</manifest>
