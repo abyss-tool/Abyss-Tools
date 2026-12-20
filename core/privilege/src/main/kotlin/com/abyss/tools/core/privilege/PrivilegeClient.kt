@@ -46,7 +46,10 @@ class NexusPolicyClient(
         if (required.isEmpty()) {
             return denied(now, null, caller, required, GrantErrorCode.EMPTY_REQUIRED, "所需能力不能为空")
         }
-        if (!snapshot.phase.usable) {
+        // 放行口径（N-NXS-002 FR-005 / ADR-020 D-2）：只看快照是否可用 —— 归墟常驻服务
+        // 就绪，或外部 Provider 已在统一权限快照里授出能力。相位本身不是硬门槛：
+        // 归墟未激活而 Shizuku 兼容通道可用时，取权照常成立（不做「活跃 Provider」判定）。
+        if (!snapshot.usable) {
             return denied(
                 now,
                 null,
