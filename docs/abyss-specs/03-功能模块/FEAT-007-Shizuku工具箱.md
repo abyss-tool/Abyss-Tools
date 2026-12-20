@@ -77,4 +77,4 @@ appops 查改 / settings 读写 / dumpsys 白名单摘要面板 / 指令历史 5
 | 0.4 | 2026-12-05 | 合入权限中心纪律：未就绪改用全站一行 `ShizukuGateNotice`（中性底，无就地启动 / 授权按钮），`KitConsoleStrip` 只在就绪时渲染状态带（变体 × 执行次数 × 最近耗时）；底色一律中性，OK / WARN 只落在徽章上。 |
 | 0.3 | 2026-12-05 | 页面重做：FR-005 ~ FR-007 / AC-002 ~ AC-003；门禁卡改通道状态带（变体 × 执行次数 × 最近耗时），TabRow 改图标导航，新增 `KitResultDock` 结果抽屉，AppOps 改选择器 + 大字状态卡，设置给「旧值 → 新值」对照，诊断加类别过滤，历史改点列时间轴。命令层与白名单零改动。 |
 | 0.2 | 2026-11-27 | B-14 收口：`KitCommands.requireSafeToken` 从元字符黑名单收敛为复用 `ShizukuCommands.requireSafeToken` 白名单（`^[A-Za-z0-9._:-]+$`）—— 黑名单漏拦 `/` 路径穿越与 `-` 开头选项形态（`--help` 可被当 appops op 解析）。putSetting 的 shellQuote 值域与 dumpsys 精确白名单不变。回归用例：`KitCommandsTest` B-14 两例。 |
-
+| 0.5 | 2026-12-06 | 历史面板加类型过滤：全部 / AppOps / 设置 / Dumpsys 后缀计数 chips（0 条类型禁选），选后仅过滤展示，点条目回填与清空确认不变。 |

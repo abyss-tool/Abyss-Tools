@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +54,8 @@ internal fun HistoryPanel(
     onClear: () -> Unit,
 ) {
     var confirmClear by remember { mutableStateOf(false) }
+    var typeFilter by remember { mutableStateOf<CommandType?>(null) }
+    val visible = if (typeFilter == null) records else records.filter { it.type == typeFilter }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -95,8 +99,37 @@ internal fun HistoryPanel(
                 )
             }
         } else {
-            items(records) { item ->
-                HistoryRow(item = item, onClick = { onItemTap(item) })
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = typeFilter == null,
+                            onClick = { typeFilter = null },
+                            label = { Text("全部 ${records.size}") },
+                        )
+                    }
+                    items(CommandType.entries) { type ->
+                        val count = records.count { it.type == type }
+                        FilterChip(
+                            selected = typeFilter == type,
+                            onClick = { typeFilter = if (typeFilter == type) null else type },
+                            label = { Text("${type.label} $count") },
+                            enabled = count > 0,
+                        )
+                    }
+                }
+            }
+            if (visible.isEmpty()) {
+                item {
+                    EmptyState(
+                        title = "该类型暂无记录",
+                        message = "切回「全部」查看其它类型",
+                    )
+                }
+            } else {
+                items(visible) { item ->
+                    HistoryRow(item = item, onClick = { onItemTap(item) })
+                }
             }
         }
     }
