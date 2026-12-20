@@ -415,6 +415,14 @@ class AnurManifestTest {
         assertTrue(AnurCard.validate(j("""[{"type":"divider","x-lab-metrics":"click"}]"""), "ui.card").isEmpty())
     }
 
+    @Test
+    fun `绑定占位符正则两端花括号都转义（Android ICU 兼容）`() {
+        // 回归 v0.12.98 启动闪退：BIND 曾写成 Regex("\\{([a-z][A-Za-z0-9_]{0,31})}")，
+        // 闭合 `}` 未转义 —— JVM 的 Pattern 宽容当字面量，Android 的 ICU 正则直接抛
+        // PatternSyntaxException，导致 AnurCard.<clinit> 失败、每次启动必崩。
+        assertEquals("""\{([a-z][A-Za-z0-9_]{0,31})\}""", AnurCard.BIND.pattern)
+    }
+
     // ── 参数取值归一化 ────────────────────────────────────────────────────
 
     @Test

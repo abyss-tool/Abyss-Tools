@@ -59,7 +59,13 @@ object AnurCard {
     val NOTE_TONES: Set<String> = setOf("info", "warn")
 
     private val ITEM_KEYS = setOf("type", "bind", "text", "param", "label", "action", "tone", "items")
-    private val BIND = Regex("\\{([a-z][A-Za-z0-9_]{0,31})}")
+    /**
+     * 绑定占位符 `{name}`。两端花括号都必须转义：Android 用的 ICU 正则会拒绝
+     * 未转义的孤立 `}`（PatternSyntaxException），JVM 的 Pattern 却宽容当字面量 ——
+     * 漏转义会让本类 `<clinit>` 在 Android 上直接失败（v0.12.98 启动闪退）。
+     * internal 仅为单测能钉住 pattern 文本。
+     */
+    internal val BIND = Regex("\\{([a-z][A-Za-z0-9_]{0,31})\\}")
     private val PARAM = Regex("^[a-z][a-z0-9_]{0,31}$")
     private val ACTION = Regex("^[a-z][A-Za-z0-9_]{0,23}$")
 
