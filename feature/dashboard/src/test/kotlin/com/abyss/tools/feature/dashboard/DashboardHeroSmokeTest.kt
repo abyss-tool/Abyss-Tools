@@ -52,12 +52,31 @@ class DashboardHeroSmokeTest {
         Capability.OVERLAY,
     )
 
-    private fun render(snapshot: PrivilegeSnapshot, expectedPulse: String) {
+    private enum class ThemeCase {
+        DEFAULT, MONO, HUD, STOMPBOX, TUFT, POSY, EMBER, IVORY, TIDE_LAMP, CANDY_WHEEL,
+    }
+
+    private fun render(
+        snapshot: PrivilegeSnapshot,
+        expectedPulse: String,
+        theme: ThemeCase = ThemeCase.DEFAULT,
+    ) {
         // 权限指示灯条在 GRANTED 态带无限呼吸动画：关闭自动推进，手动推进若干帧，
         // 避免 waitForIdle 等待无限动画。
         compose.mainClock.autoAdvance = false
         compose.setContent {
-            AbyssTheme(darkTheme = true) {
+            AbyssTheme(
+                darkTheme = true,
+                mono = theme == ThemeCase.MONO,
+                cyberpunk = theme == ThemeCase.HUD,
+                stompbox = theme == ThemeCase.STOMPBOX,
+                tuft = theme == ThemeCase.TUFT,
+                posy = theme == ThemeCase.POSY,
+                ember = theme == ThemeCase.EMBER,
+                ivory = theme == ThemeCase.IVORY,
+                tideLamp = theme == ThemeCase.TIDE_LAMP,
+                candyWheel = theme == ThemeCase.CANDY_WHEEL,
+            ) {
                 DashboardScreen(
                     backdrop = null,
                     updateManager = updateManager(),
@@ -98,5 +117,50 @@ class DashboardHeroSmokeTest {
     @Test
     fun `unprobed state renders gray pulse bar`() {
         render(PrivilegeSnapshot(), "未激活")
+    }
+
+    @Test
+    fun `mono theme renders hero`() {
+        render(PrivilegeSnapshot(capabilities = allGrants, probedAtEpochMs = 1L), "权限正常", ThemeCase.MONO)
+    }
+
+    @Test
+    fun `hud theme renders hero`() {
+        render(PrivilegeSnapshot(capabilities = allGrants, probedAtEpochMs = 1L), "权限正常", ThemeCase.HUD)
+    }
+
+    @Test
+    fun `stompbox theme renders hero`() {
+        render(PrivilegeSnapshot(capabilities = allGrants, probedAtEpochMs = 1L), "权限正常", ThemeCase.STOMPBOX)
+    }
+
+    @Test
+    fun `tuft theme renders hero`() {
+        render(PrivilegeSnapshot(capabilities = allGrants, probedAtEpochMs = 1L), "权限正常", ThemeCase.TUFT)
+    }
+
+    @Test
+    fun `posy theme renders hero`() {
+        render(PrivilegeSnapshot(capabilities = allGrants, probedAtEpochMs = 1L), "权限正常", ThemeCase.POSY)
+    }
+
+    @Test
+    fun `ember theme renders hero`() {
+        render(PrivilegeSnapshot(capabilities = allGrants, probedAtEpochMs = 1L), "权限正常", ThemeCase.EMBER)
+    }
+
+    @Test
+    fun `ivory theme renders hero`() {
+        render(PrivilegeSnapshot(capabilities = allGrants, probedAtEpochMs = 1L), "权限正常", ThemeCase.IVORY)
+    }
+
+    @Test
+    fun `tidelamp theme renders hero`() {
+        render(PrivilegeSnapshot(capabilities = allGrants, probedAtEpochMs = 1L), "权限正常", ThemeCase.TIDE_LAMP)
+    }
+
+    @Test
+    fun `candywheel theme renders hero`() {
+        render(PrivilegeSnapshot(capabilities = allGrants, probedAtEpochMs = 1L), "权限正常", ThemeCase.CANDY_WHEEL)
     }
 }
