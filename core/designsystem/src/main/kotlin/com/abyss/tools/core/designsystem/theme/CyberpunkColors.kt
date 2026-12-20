@@ -65,6 +65,29 @@ enum class CyberpunkAccent(val key: String) {
             FLUX_YELLOW -> "FLUX YELLOW"
         }
 
+    /**
+     * §28 区域名（中文，展示态）：强调色档 ↔ 区域状态一一对应 —— 义眼红 =
+     * 危险区 / 霓虹青 = 公共区 / 荧光黄 = 限制区（通用战术术语，非游戏
+     * 专有词；参考视频「区域设置」面板语汇）。设置卡「区域 // ZONE」行消费。
+     */
+    val zoneCn: String
+        get() = when (this) {
+            EYE_RED -> "危险区"
+            NEON_CYAN -> "公共区"
+            FLUX_YELLOW -> "限制区"
+        }
+
+    /**
+     * §28 区域名（英文全大写，展示态）：页顶装饰条区域牌
+     * `"ZONE : DANGER"` 与其下方十六进制转储行的数据源。
+     */
+    val zoneEn: String
+        get() = when (this) {
+            EYE_RED -> "DANGER"
+            NEON_CYAN -> "PUBLIC"
+            FLUX_YELLOW -> "RESTRICTED"
+        }
+
     companion object {
         /** 持久化解析（fail-closed）：未知 / 空 / 损坏值回落默认档 EYE_RED。 */
         fun parse(raw: String?): CyberpunkAccent =

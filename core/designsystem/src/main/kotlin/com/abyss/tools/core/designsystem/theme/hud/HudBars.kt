@@ -43,8 +43,10 @@ fun HudSegmentBar(
     segments: Int = HudSegmentBarChrome.SegmentCount,
 ) {
     if (LocalHudTheme.current == null) return
-    // 状态族（secondary）：进度语义色，随强调色档位互换
-    val fill = MaterialTheme.colorScheme.secondary
+    // 数据线色：义眼红 / 荧光黄档 = 副色调（青，与 PullToRefresh HUD 指示器 /
+    //「进度条用青」口径同源）；霓虹青档 = 主色调（线族副色调为红 —— 参考视频
+    // 青档下数据条仍为青，不随副色调变红）
+    val fill = hudDataLine()
     val track = fill.copy(alpha = HudSegmentBarChrome.TrackAlpha)
     Box(
         modifier = modifier

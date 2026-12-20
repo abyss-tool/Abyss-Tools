@@ -1,5 +1,8 @@
 package com.abyss.tools.core.designsystem.theme.hud
 
+import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
+import java.util.Locale
+
 /**
  * N-UI-008 §2.3 · HUD 装饰文案规格。
  *
@@ -71,7 +74,80 @@ object HudDecor {
         MICROCODE, ZONE_ACTIVE, LINK, NODE, HANDSHAKE, NO_TELEMETRY, BUFFER_EMPTY, READOUT,
         THEME_ONLINE, THEME_OFFLINE,
     )
+
+    // ── §28 视频贴近重构 · 新增装饰词（不入 ALL_MARKERS 冻结表；与冻结串
+    //    同治理：只在本绘制层持有、零 strings.xml、不参与朗读 / 文案预算）──
+
+    /** §28 区域牌前缀（区域牌 = `"ZONE : " + 强调色档 zoneEn`，随档换装）。 */
+    const val ZONE = "ZONE"
+
+    /** §28 区域牌分隔（前缀 : 区域名）。 */
+    const val ZONE_SEP = " : "
+
+    /** §28 启动文本第二行：握手 → 链路（冻结串 HANDSHAKE / LINK 拼接）。 */
+    const val BOOT_LINK = "//"
+
+    /** §28 动作项括号 —— 左（《 全角左书名号，参考视频「《数据搜索器》」语汇）。 */
+    const val BRACKET_OPEN = "《"
+
+    /** §28 动作项括号 —— 右（》 全角右书名号）。 */
+    const val BRACKET_CLOSE = "》"
+
+    /** §28 读数条括号标签（参考视频「【电池状态】」括号语汇；本层不读真实
+     *  遥测，标签明示为链路读数而非电池状态）。 */
+    const val TAG_OPEN = "【"
+
+    /** §28 读数条括号标签右括号。 */
+    const val TAG_CLOSE = "】"
+
+    /** §28 十六进制转储截断标记（超过 [HUD_HEX_DUMP_MAX_BYTES] 字节时尾缀）。 */
+    const val HEX_MORE = " .."
 }
+
+/**
+ * §28 区域牌：`"ZONE : DANGER"` 形态（前缀 + 当前强调色档的区域名）。
+ * 纯函数（JVM 单测锚点）；随 [CyberpunkAccent] 档位换装。
+ */
+fun hudZoneTag(accent: CyberpunkAccent): String =
+    HudDecor.ZONE + HudDecor.ZONE_SEP + accent.zoneEn
+
+/** §28 十六进制转储最多展示的字节数（参考视频区域牌下方约 6 对微码的密度；
+ *  窄屏下不挤压左簇微码）。 */
+const val HUD_HEX_DUMP_MAX_BYTES: Int = 8
+
+/**
+ * §28 十六进制转储：ASCII 文本逐字节 `%02X` 以空格连接（参考视频区域牌
+ * 下方 `64 61 6E 67 65 72` 式微码行）。纯函数、fail-closed：空串 → 空串；
+ * 非 ASCII 字节按 US-ASCII 编码落 `3F`（问号）—— 不猜测、不静默吞字；
+ * 超过 [maxBytes] 字节截断并以 [HudDecor.HEX_MORE] 明示（不静默丢字）。
+ */
+fun hudHexDump(text: String, maxBytes: Int = HUD_HEX_DUMP_MAX_BYTES): String {
+    if (text.isEmpty() || maxBytes <= 0) return ""
+    val bytes = text.toByteArray(Charsets.US_ASCII)
+    val head = bytes.take(maxBytes).joinToString(" ") { b ->
+        String.format(Locale.ROOT, "%02X", b)
+    }
+    return if (bytes.size > maxBytes) head + HudDecor.HEX_MORE else head
+}
+
+/**
+ * §28 顶栏双语微标签冻结映射（装饰层，不进无障碍树）。
+ *
+ * 键 = [com.abyss.tools.core.designsystem.glass.AbyssNavItem] 中文标签字面量，
+ * 值 = 英文全大写微标签；舰坞页签（HudDock）把命中项渲染为标题下一行的
+ * 微码。与 [SECTION_EN] 同纪律：零 `strings.xml`、不参与文案预算 / 朗读
+ *（消费处 `clearAndSetSemantics`）；**fail-closed**：未登记标签回落 `null`，
+ * 调用方不渲染英文微标（杜绝逐处散落英文字面量）。
+ */
+val NAV_LABEL_EN: Map<String, String> = mapOf(
+    "仪表盘" to "DASHBOARD",
+    "功能" to "FUNCTIONS",
+    "插件" to "PLUGINS",
+    "设置" to "SETTINGS",
+)
+
+/** 顶栏双语微标签 fail-closed 查询：未登记标签 → `null`（不渲染英文微标）。 */
+fun navLabelEn(label: String): String? = NAV_LABEL_EN[label]
 
 /**
  * N-UI-008 §17 · 双语章节微标签冻结映射（装饰层，不进无障碍树）。

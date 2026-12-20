@@ -19,6 +19,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.HudTokens
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudPanelChrome
+import com.abyss.tools.core.designsystem.theme.hud.hudPanelTint
 import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
 import com.abyss.tools.core.designsystem.theme.posylaurel.LocalPosyLaurelTheme
 import com.abyss.tools.core.designsystem.theme.posylaurel.PosyLaurelColors
@@ -67,10 +68,10 @@ import com.abyss.tools.core.designsystem.theme.tufttally.tuftDropEdge
  *    [MonoColors.On]（#FFFFFF，≥17:1）—— 即使调用方传入带色相的
  *    role，Mono 档像素也零色相（R=G=B，ARC-012 D-6）；
  *  - HUD 档（N-UI-008 M5 全局覆盖 → 合并批次：赛博朋克2077 主线，由
- *    [LocalHudTheme] 驱动）：卡面 = [HudTokens.Surface] 切角卡 +
- *    hudPanelChrome 描边 / 角标（结构线随强调色 colorScheme.primary
- *    换装），内容色 = colorScheme.onSurface（§15：未启用强调色随机档，
- *    白字退役）。
+ *    [LocalHudTheme] 驱动；§28 视频贴近重构）：卡面 = 面板切角 +
+ *    hudPanelChrome 锁定框（1dp 线族描边 + 顶缘色签）+ 随强调色预混的
+ *    面板底 [hudPanelTint]（HIGH_CONTRAST 档收平为 [HudTokens.Surface] +
+ *    2dp 描边），内容色 = colorScheme.onSurface（§26 三色制：白色过渡）。
  *
  * 栅格（§4.3）：内边距默认 [AbyssSpacing.Card]（16dp）、圆角默认
  * `shapes.large`（16dp —— optical roundness：外 16 − padding 16/2 ≈
@@ -100,7 +101,8 @@ fun AbyssCard(
     // 读写）；contentPadding 与调用方 modifier 零改动。
     val hud = LocalHudTheme.current
     val hudActive = hud != null && !mono
-    val hudShape = HudShapes.cutMediumShape()
+    // §28：卡面轮廓 = 面板切角（右上 / 左下）。
+    val hudShape = HudShapes.panelShape()
     val hudThick = hud?.resolvedMotionProfile()?.strokeThick == true
     // ARC-015 §4.3：海报档卡面 —— 白实底 + 墨描边 + 硬投影（深色档投影
     // 翻奶油色，剪影在墨墙上可见）。
@@ -187,7 +189,8 @@ fun AbyssCard(
             ivory -> ivoryFill
             tideLamp -> tideLampFill
             candyWheel -> CandyWheelColors.Window
-            hudActive -> HudTokens.Surface
+            // §28：面板底随强调色预混（HIGH_CONTRAST 档收平为冻结近黑）。
+            hudActive -> if (hudThick) HudTokens.Surface else hudPanelTint()
             else -> containerRole
         },
         border = when {

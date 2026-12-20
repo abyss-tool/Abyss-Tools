@@ -73,6 +73,8 @@ import java.util.Locale
  * 隔离纪律（§13.5 红线延续）：
  *  - 消费面唯一：App 壳 `AbyssRoot` 的 `LocalHudTheme.current != null`
  *    布局分支；分页桥壳（编译期关闭的灰度路径）不在本批次覆盖面；
+ *  - §28：槽位轮廓改括号框（右上 / 左下切角）；本件自此只在**展开宽度
+ *    （≥600dp）**装配 —— 紧凑宽度导航由底部舰坞（HudDock）接管；
  *  - 槽位为**真实导航控件**（整槽可点、`Role.Button`、`onClickLabel`
  *    与既有底栏同构口径）—— 与 HudOverlay 纯装饰层的语义清空红线分层：
  *    编号微码 / 底部节点标识为战术装饰，`clearAndSetSemantics { }` 不进
@@ -164,8 +166,9 @@ private fun HudRailSlot(
     expanded: Boolean,
     onSelect: () -> Unit,
 ) {
-    val shape = HudShapes.cutSmallShape()
-    val contentColor = if (selected) tokens.Cyan else tokens.TextDim
+    // §28：舰轨槽位轮廓改括号框（右上 / 左下切角，与舰坞页签 / 面板同语汇）。
+    val shape = HudShapes.bracketShape()
+    val contentColor = if (selected) MaterialTheme.colorScheme.secondary else tokens.TextDim
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -296,7 +299,7 @@ internal object HudRailChrome {
 
     /** 顶部让位高度（HudOverlay 顶部簇：微码两行 + 4dp + 3dp 粗横带
      *  + 2dp + 3dp 点阵带，含余量）。 */
-    val TopClearance = 48.dp
+    val TopClearance = HudChrome.ContentTopClearance
 
     /** 选中槽实色块底座 alpha（FEAT-046 M4 实色块语汇延续）。 */
     const val SelectedFillAlpha = 0.12f
