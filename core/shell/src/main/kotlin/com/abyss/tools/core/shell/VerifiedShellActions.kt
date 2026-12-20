@@ -370,4 +370,120 @@ object VerifiedShellActions {
         )
         return runner.run(action)
     }
+
+    // ── SystemUI Demo Mode（P 层：截图级；N-DSG-003）────────────────────
+
+    /** Demo Mode 生效范围（P 层：仅像素，App 读真值；锁屏/下拉面板表现待真机）。 */
+    val DEMO_MODE_SCOPE = EffectScope(
+        target = "SystemUI 状态栏像素（com.android.systemui.demo 广播）",
+        visibleTo = "截图 / 屏幕共享 / 锁屏状态栏；任何 App 读系统服务仍是真值",
+        invalidatedBy = setOf("OEM 移除接收器", "门禁位被关", "重启", "状态栏重绘"),
+        needsGuard = false,
+        honestLabel = "仅显示层 · 截图可信，App 读真值；result=0 仅代表送达",
+    )
+
+    /**
+     * 进入 Demo Mode：先记录门禁位原值（恢复用），开门禁 → enter → 下发各图标指令。
+     *
+     * 判定用 [pixelEvidence] 回调注入真实像素证据（截图比对）——**绝不**拿
+     * `result=0` 当生效（AOSP 原文：送达不等于 SystemUI 处理）。缺省回调返回 false，
+     * 即没有任何像素证据时一律不判 Applied（fail-closed）。
+     *
+     * @param commands 已编排好的广播指令序列（enter 之后的子命令，不含 enter/exit）
+     * @param pixelEvidence 读回像素证据；null = 无法判定（不猜）
+     */
+    suspend fun demoModeEnter(
+        runner: ActionRunner,
+        gateway: ShellGateway,
+        commands: List<String>,
+        pixelEvidence: suspend () -> Boolean? = { false },
+    ): EffectState<Boolean> {
+        val gateBefore = readSettingRaw(gateway, DemoModeCommands.readGate())
+        val action = VerifiedAction(
+            id = "disguise.demo-mode-enter",
+            scope = DEMO_MODE_SCOPE,
+            apply = {
+                execOrThrow(gateway, DemoModeCommands.enableGate())
+                execOrThrow(gateway, DemoModeCommands.enter())
+                commands.forEach { execOrThrow(gateway, it) }
+            },
+            verify = { pixelEvidence() },
+            rollback = {
+                // 逆序恢复：先 exit 还状态栏，再按写前快照还原持久门禁位
+                gateway.exec(DemoModeCommands.exit())
+                gateway.exec(DemoModeCommands.restoreGate(gateBefore))
+            },
+            expect = { it },
+        )
+        return runner.run(action)
+    }
+
+    /** 退出 Demo Mode：exit + 还原门禁位；读回门禁位关闭即视为恢复（缺省回调同理 fail-closed）。 */
+    suspend fun demoModeExit(
+        runner: ActionRunner,
+        gateway: ShellGateway,
+    ): EffectState<String> {
+        val gateBefore = readSettingRaw(gateway, DemoModeCommands.readGate())
+        val action = VerifiedAction(
+            id = "disguise.demo-mode-exit",
+            scope = DEMO_MODE_SCOPE,
+            apply = {
+                gateway.exec(DemoModeCommands.exit())
+                execOrThrow(gateway, DemoModeCommands.restoreGate(gateBefore))
+            },
+            verify = { readSettingRaw(gateway, DemoModeCommands.readGate()) },
+            rollback = { gateway.exec(DemoModeCommands.restoreGate(gateBefore)) },
+            expect = { it == "0" || it == "null" },
+        )
+        return runner.run(action)
+    }
+
+    // ── 真 CarrierConfig override（R 层：需 appReadOk 才 Applied；N-DSG-003）──
+
+    /** CarrierConfig 生效范围（R 层：改格数映射，dBm 不变；shell 被拒需降级委托）。 */
+    val CARRIER_CONFIG_SCOPE = EffectScope(
+        target = "CarrierConfig（cmd phone cc / cmd carrier_config，配置真值）",
+        visibleTo = "SystemUI 状态栏格数 + 读 CarrierConfig 的 App（getLevel 变化、getDbm 不变）",
+        invalidatedBy = setOf("SIM 重载", "运营商配置刷新", "OEM 不消费", "重启"),
+        needsGuard = false,
+        honestLabel = "只改格数映射，dBm 不变；shell 被拒需降级 instrumentation 委托",
+    )
+
+    /**
+     * CarrierConfig 写入：读原值快照 → 写 key → 回读 configOk；[appReadOk] 由实现侧
+     * 注入真实 App 读数证据（getLevel 变化）。声明 R 层，appReadOk 为 false /
+     * null 时绝不判 Applied（EffectJudgement 给 CONFIG_WRITTEN_ONLY / UNVERIFIED）。
+     *
+     * @param subId 订阅 ID（0 为默认）
+     * @param key 白名单 key（[CarrierConfigCommands.ALLOWED_KEYS]）
+     * @param value 目标值（int / bool / int array，经命令层安全门禁）
+     * @param useOverride true 走 `cmd carrier_config set-override`，false 走 `cmd phone cc set-value`
+     * @param appReadOk App 读数证据回调（getLevel 变化），null = 无法判定（不猜）
+     */
+    suspend fun carrierConfigWrite(
+        runner: ActionRunner,
+        gateway: ShellGateway,
+        subId: Int,
+        key: String,
+        value: String,
+        useOverride: Boolean = false,
+        appReadOk: suspend () -> Boolean? = { null },
+    ): EffectState<Boolean> {
+        val dumpBefore = readSettingRaw(gateway, CarrierConfigCommands.read(subId))
+        val snapshot = CarrierConfigCommands.Snapshot(key, CarrierConfigCommands.parseValue(dumpBefore ?: "", key))
+        val write = if (useOverride) {
+            CarrierConfigCommands.setOverride(subId, key, value)
+        } else {
+            CarrierConfigCommands.setValue(subId, key, value)
+        }
+        val action = VerifiedAction(
+            id = "disguise.carrier-config-write." + key,
+            scope = CARRIER_CONFIG_SCOPE,
+            apply = { execOrThrow(gateway, write) },
+            verify = { appReadOk() },
+            rollback = { gateway.exec(CarrierConfigCommands.restore(subId, snapshot)) },
+            expect = { it },
+        )
+        return runner.run(action)
+    }
 }

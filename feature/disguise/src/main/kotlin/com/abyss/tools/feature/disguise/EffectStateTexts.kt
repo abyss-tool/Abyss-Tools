@@ -1,7 +1,11 @@
 package com.abyss.tools.feature.disguise
 
+import com.abyss.tools.core.common.Capability
+import com.abyss.tools.core.common.disguise.DisguiseRoute
+import com.abyss.tools.core.common.disguise.EffectLayer
 import com.abyss.tools.core.common.disguise.EffectPresentations
 import com.abyss.tools.core.common.disguise.EffectVerdict
+import com.abyss.tools.core.common.disguise.RecoveryKind
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.shell.EffectState
 import java.text.SimpleDateFormat
@@ -63,3 +67,37 @@ private val TIME_FORMAT = object : ThreadLocal<SimpleDateFormat>() {
 
 internal fun formatVerifiedAt(verifiedAtMs: Long): String =
     TIME_FORMAT.get()!!.format(Date(verifiedAtMs))
+
+/**
+ * 路由清单的一行诚实摘要（N-DSG-003，纯函数可单测）：可达层 / 能力 / 恢复代价
+ * 三通道，全部取自 [DisguiseRoute] 静态元数据，UI 只渲染、不自行判定。
+ */
+internal data class RouteRegistryRow(
+    val name: String,
+    val layer: String,
+    val requires: String,
+    val recovery: String,
+    val available: Boolean,
+)
+
+internal fun DisguiseRoute.registryRow(
+    capabilities: Set<Capability>,
+    oemTag: String? = null,
+): RouteRegistryRow = RouteRegistryRow(
+    name = name,
+    layer = maxLayer.code,
+    requires = if (requires.isEmpty()) "无需授权" else requires.joinToString("+") { it.label },
+    recovery = recovery.label,
+    available = availableWith(capabilities) && !blockedFor(oemTag),
+)
+
+/** 可达层 → 诚实说明（P 层恒「App 读真值」，R 层「读数会变」）。 */
+internal fun EffectLayer.honestHint(): String = when (this) {
+    EffectLayer.R -> "真实系统态 · App 读数会变"
+    EffectLayer.C -> "配置写入 · 消费方未必存在"
+    EffectLayer.P -> "仅显示层 · App 读真值"
+}
+
+/** 恢复代价 → 是否需写回（UI 在恢复计划卡据此解释）。 */
+internal fun RecoveryKind.needsRestoreHint(): String =
+    if (needsRestore) "需写回原值" else "无需写回"

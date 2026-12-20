@@ -12,7 +12,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.disguise.DisguiseRoute
+import com.abyss.tools.core.common.disguise.DisguiseSuite
 import com.abyss.tools.core.common.disguise.EffectEvidence
 import com.abyss.tools.core.common.disguise.EffectPresentations
 import com.abyss.tools.core.common.disguise.EffectVerdict
@@ -49,6 +51,8 @@ internal fun DisguiseRouteStrategyUi(
     verdict: EffectVerdict?,
     entries: List<SessionEntry>,
     onRestore: (List<DisguiseRoute>) -> Unit,
+    capabilities: Set<Capability> = emptySet(),
+    oemTag: String? = null,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -60,12 +64,18 @@ internal fun DisguiseRouteStrategyUi(
     ) {
         StrategyTierCard(tier = tier, onTier = onTier)
         RoutePlanCard(plan = plan, locked = locked, onLock = onLock)
+        RouteRegistryCard(
+            capabilities = capabilities,
+            oemTag = oemTag,
+            locked = locked,
+            onLock = onLock,
+        )
         if (route != null) EvidenceTimelineCard(route = route, evidence = evidence)
         if (verdict != null) VerdictBadge(verdict = verdict)
         RestorePlanCard(entries = entries, onRestore = onRestore)
         InfoCard(
             title = "像素所有者唯一",
-            body = "同一时刻只启用一条显示层路由",
+            body = "显示层路由仅一条生效",
             tone = ChipTone.WARN,
         )
     }
@@ -115,6 +125,48 @@ internal fun RoutePlanCard(
                 selected = locked == candidate,
                 onClick = { onLock(candidate) },
             )
+        }
+    }
+}
+
+/**
+ * 全路由清单（N-DSG-003）：按套件列出全部 14 条路由，逐条锁定。
+ *
+ * 每条 chip 由 [DisguiseRoute.registryRow] 的事实驱动：可达层 / 能力 / 恢复代价，
+ * 能力不足或 OEM 黑名单命中即置灰（disabled 而非隐藏，保留「为何不可选」）；
+ * 选中态即用户显式锁定的路由 —— 与顶层 [RoutePlanCard] 共享同一 locked 状态。
+ */
+@Composable
+internal fun RouteRegistryCard(
+    capabilities: Set<Capability>,
+    oemTag: String?,
+    locked: DisguiseRoute?,
+    onLock: (DisguiseRoute?) -> Unit,
+) {
+    InfoCard(title = "全部伪装方式", body = "置灰 = 能力不足") {
+        Column(verticalArrangement = Arrangement.spacedBy(AbyssSpacing.XS)) {
+            DisguiseSuite.entries.forEach { suite ->
+                Text(
+                    text = suite.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = AbyssSpacing.S),
+                )
+                DisguiseRoute.bySuite(suite).forEach { route ->
+                    val row = route.registryRow(capabilities, oemTag)
+                    SelectableChip(
+                        text = "${row.name} · ${row.layer} · ${row.requires}",
+                        selected = locked == route,
+                        enabled = row.available,
+                        onClick = { onLock(if (locked == route) null else route) },
+                    )
+                    Text(
+                        text = "${route.maxLayer.honestHint()} · ${row.recovery}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }

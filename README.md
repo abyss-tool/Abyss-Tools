@@ -379,6 +379,8 @@ tag v* ──→ release.yml ──→ assembleRelease（secrets 注入签名材
 | v0.10.24 | Phase 1b 前半 | 伪终端渲染内核（VT/ANSI 单元格矩阵，N-TERM-001） | ✅ |
 | v0.11.x | 产品级深化 | 系统控制中心性能页签 / 电量伪装电源控制 + STICKY 恢复 / 伪装开机自恢复 / Shizuku exec 选项化 | ✅ |
 | v0.12 新能力批次 | Spec 方案（M2 ✅ → M3 ✅） | M2：签名脚本仓库 / 权限策略模板 / 无障碍代点下线 / 会话撤销中心；M3：场景化性能引擎（N-SCN-001 · 差异预览 + 逐字段读回断言）/ 设备健康时间线与本地遥测（N-VIZ-001 · WorkManager 默认关 + 零网络）；M3/M4 衔接：存量 FGS 类型化评估（N-CMP-002 §8） | ✅ |
+| v0.12 N-DSG-002 | 伪装策略 UI 接线与六态可视化 | 呈现内核 `EffectPresentation`（纯 JVM）/ 六态徽章 `EffectBadge` / `DisguiseRouteUi` 骨架 / 四层证据时间线 / `route_ui_lint.py` 门禁（第 31 步）；真机验收待补 | ✅ |
+| v0.12 N-DSG-003 | 伪装多路命令编排与全路由选择 | 补齐 Demo Mode 广播（P 层 · `result=0` 仅送达）与真 CarrierConfig override（R 层 · 需 App 读数证据）两条增强路：`DisguiseRouteCommands` 纯 JVM 编排 + `VerifiedAction` 动作 + `DisguiseRouteUi` 全 14 路由逐条锁定；真机验收待补 | ✅ |
 | Phase 1b | 终端深化（后半） | 本地 bootstrap + PTY 进程管理（N-TERM-002） | ⬜ |
 | Phase 2 | 任务系统与插件内核 | 任务蓝图调用链（N-BP-001 ✅ v0.10.22）+ DexClassLoader 插件加载（N-PLG-001 ⬜，前置安全门禁 N-DCL-001 已落地） | 🟡 |
 | Phase 3 | 硬核功能接入 | 沙箱 Hook 层（机型档案消费方）/ Python 完整引擎（N-PY-001） | ⬜ |
