@@ -81,10 +81,12 @@ class NexusRuntimeTrackerTest {
     fun `重试用尽 - 转 Failed 且不再安排重试`() {
         val tracker = NexusRuntimeTracker()
         tracker.onReady()
-        tracker.onBinderDied(dead)
-        tracker.nextReconnect()
-        tracker.nextReconnect(retryFailure)
-        assertNull(tracker.nextReconnect(retryFailure))
+        assertTrue(tracker.onBinderDied(dead))
+        // 死亡之后每次调用 nextReconnect 安排一次重试：1s、2s、4s 共三次
+        assertEquals(1, tracker.nextReconnect()!!.attempt)
+        assertEquals(2, tracker.nextReconnect(retryFailure)!!.attempt)
+        assertEquals(3, tracker.nextReconnect(retryFailure)!!.attempt)
+        assertNull("三次重试都已安排过，之后不再安排", tracker.nextReconnect(retryFailure))
         assertEquals(NexusPhase.Failed, tracker.phase)
         assertEquals(0, tracker.attempt)
         assertFalse(tracker.reconnecting)
