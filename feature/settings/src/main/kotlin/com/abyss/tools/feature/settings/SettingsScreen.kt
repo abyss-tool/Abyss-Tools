@@ -8,7 +8,6 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.Manifest
 import android.os.Build
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -59,6 +58,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -168,6 +168,9 @@ import com.abyss.tools.core.designsystem.theme.hud.HudMotion
 import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
 import com.abyss.tools.core.designsystem.theme.hud.LocalCyberpunkThemeRequester
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.theme.hud.HudDecor
+import com.abyss.tools.core.designsystem.theme.hud.HudMono
+import com.abyss.tools.core.designsystem.theme.hud.hudMonoStyle
 import java.io.File
 import androidx.compose.ui.platform.LocalContext
 import kotlin.math.roundToInt
@@ -2356,6 +2359,13 @@ private fun MonoThemeCard(settings: SettingsRepository) {
     }
 }
 
+/** §28 设置卡「区域 // ZONE」展示序：公共区 → 限制区 → 危险区（参考视频升序）。 */
+private val HudZoneOrder: List<CyberpunkAccent> = listOf(
+    CyberpunkAccent.NEON_CYAN,
+    CyberpunkAccent.FLUX_YELLOW,
+    CyberpunkAccent.EYE_RED,
+)
+
 /**
  * 赛博朋克2077主题卡（ARC-014 D-3 → FEAT-046 M2 命名 → N-UI-008 合并
  * 批次）：「赛博朋克2077」与「深渊 HUD」两主题卡合并后的唯一主题卡 ——
@@ -2403,7 +2413,7 @@ private fun CyberpunkThemeCard(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                    text = "实底画布让位壁纸 · 右侧舰轨 · 强调色随机换装",
+                    text = "实底画布让位壁纸 · 底部舰坞 · 区域随机换装",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -2467,58 +2477,40 @@ private fun CyberpunkThemeCard(
                 )
                 Spacer(Modifier.size(12.dp))
             }
-            // ── 合并批次 · 强调色展示态（只读：随机界面随机触发换装）─────
-            // 用户指令「将强调色切换改为随机界面随机触发」：换装由
-            // CyberpunkAccentRandomizer 在界面导航时以 1/3 概率随机翻转
-            //（目标在其余两档均匀随机，写入 theme_cyberpunk_accent，与
-            // 展示态同源 —— 随机换装后本行即时刷新）；色样经
-            // animateColorAsState（motionScheme spec，ARC-006 动效纪律）
-            // 平滑换色，整树换装过渡由 HudTheme wrapper 的 animateHudScheme
-            // 承接（420ms 线族渐变，减弱动效降级直切）。
-            Text(
-                text = "强调色 // ACCENT",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.size(8.dp))
-            val swatch by animateColorAsState(
-                targetValue = accent.swatch,
-                animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.large)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(20.dp)
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .background(swatch),
-                )
-                Spacer(Modifier.size(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = accent.label,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = accent.labelEn,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            // 合并批次（用户指令「将强调色切换改为随机界面随机触发」）延续：
+            // 随机换装结果写入 theme_cyberpunk_accent，与展示态同源 —— 换装后
+            // 本面板即时刷新；整树换装过渡由 HudTheme wrapper 的
+            // animateHudScheme 承接（420ms 线族 + 面板阶梯渐变）。
+            // ── §28 视频贴近重构 · 区域 // ZONE（参考视频「区域设置」面板）──
+            // 只读展示态：强调色 = 区域状态（危险区 / 公共区 / 限制区），换装
+            // 仍由 CyberpunkAccentRandomizer 在界面导航时随机触发（用户指令
+            // 「将强调色切换改为随机界面随机触发」延续，本面板不新增点击换装）；
+            // 当前行即时刷新（随机换装后 theme_cyberpunk_accent 同源）。
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "随机换装中",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    text = "区域 // ZONE",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = HudDecor.ZONE_ACTIVE,
+                    style = hudMonoStyle(HudMono.Label),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.clearAndSetSemantics { },
                 )
             }
+            Spacer(Modifier.size(8.dp))
+            // 展示序 = 参考视频「公共区 → 限制区 → 危险区」升序
+            HudZoneOrder.forEach { entry ->
+                HudZoneRow(entry = entry, current = entry == accent)
+                Spacer(Modifier.size(6.dp))
+            }
+            Text(
+                text = "随机换装中 · 随界面导航触发",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
             // ── 合并批次 · 内嵌预览（预览即所得，令牌同源）────────────────
             if (hudTheme != null) {
                 Spacer(Modifier.size(12.dp))
