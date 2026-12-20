@@ -17,6 +17,13 @@
        libshizuposed / libpine 等上游二进制或 XStealth 符号（代码源集）。
   I-7  作用域：`HookScope.DEFAULT_FORBID` 必含 system_server / zygote / :remote。
   I-8  模块登记：settings.gradle.kts 恰一次 include(":core:privilege")。
+  I-9  授权点唯一（ADR-020 D-4 / V-004、V-006）：
+       (a) `SessionGrantIssuer` 的每次签发（issue / issueInternal，含续签）都必须显式
+           携带授权点凭证 `authorization =` —— 不允许绕过授权点直接签发会话令牌；
+       (b) `SessionGrantIssuer` 在生产源集的每个构造点都必须装配授权点桥
+           `hostGrantGate =`；
+       (c) 宿主装配处必须把归墟取权口径与双读窗口判定接到授权点桥
+           （`HostGrantGate(` + `authority =` + `dualReadWindowOpen =`）。
 
 用法：
   python3 tools/nexus_invariant_gate.py             # 正式校验
@@ -50,6 +57,159 @@ FORBIDDEN_BINARIES = (
     "busybox", "resetprop", "libamiru", "libcallsite", "libshizuposed", "libpine",
 )
 UPSTREAM_SYMBOL_RE = re.compile(r"XStealth", re.IGNORECASE)
+
+# I-9：会话令牌签发调用点（接收者.issue / .issueInternal；定义行无前导点，不匹配）
+SESSION_ISSUE_CALL_RE = re.compile(r"\.\s*(issue|issueInternal)\s*\(")
+SESSION_ISSUER_CTOR_RE = re.compile(r"\bSessionGrantIssuer\s*\(")
+# 会话令牌签发器所在的生产源集（归墟 grant 签发器 NexusGrantIssuer 不在此列）
+SESSION_ISSUER_MAIN_ROOTS = ("core/plugin/src/main",)
+SESSION_ISSUER_CTOR_ROOTS = ("app/src/main", "core/src/main") + SESSION_ISSUER_MAIN_ROOTS
+SERVICE_REGISTRY = ROOT / "app/src/main/kotlin/com/abyss/tools/AbyssApplication.kt"
+
+
+def _blank_non_code(text: str) -> str:
+    """把注释与字符串字面量替换为等长空白（保留偏移，行号不变）—— 只检查真正的代码。"""
+    out = list(text)
+    n = len(text)
+
+    def blank(start: int, end: int) -> None:
+        for j in range(max(0, start), min(end, n)):
+            if out[j] != "\n":
+                out[j] = " "
+
+    i = 0
+    while i < n:
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            blank(i, end)
+            i = end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            blank(i, end)
+            i = end
+        elif text.startswith('"""', i):
+            end = text.find('"""', i + 3)
+            end = n if end < 0 else end + 3
+            blank(i, end)
+            i = end
+        elif text[i] == '"':
+            j = i + 1
+            while j < n and text[j] != '"' and text[j] != "\n":
+                if text[j] == "\\":
+                    j += 1
+                j += 1
+            blank(i + 1, min(j, n))
+            i = j + 1
+        else:
+            i += 1
+    return "".join(out)
+
+
+def _line_of(text: str, offset: int) -> int:
+    return text.count("\n", 0, offset) + 1
+
+
+def _call_body(text: str, open_paren: int) -> str:
+    """从左括号起截到配对的右括号（忽略字符串与注释里的括号；未闭合返回已截部分）。"""
+    depth = 0
+    in_str = False
+    in_line_comment = False
+    i = open_paren
+    while i < len(text):
+        ch = text[i]
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+        elif in_str:
+            if ch == "\\":
+                i += 1
+            elif ch == '"':
+                in_str = False
+        elif ch == "/" and text.startswith("//", i):
+            in_line_comment = True
+        elif ch == '"':
+            in_str = True
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return text[open_paren:i + 1]
+        i += 1
+    return text[open_paren:]
+
+
+def check_session_issue_calls(text: str, rel: str) -> list[str]:
+    """I-9(a)：每处会话令牌签发调用都必须携带 `authorization =`。"""
+    errors: list[str] = []
+    code = _blank_non_code(text)
+    for m in SESSION_ISSUE_CALL_RE.finditer(code):
+        body = _call_body(code, m.end() - 1)
+        if not re.search(r"\bauthorization\s*=", body):
+            errors.append(
+                f"{rel}:{_line_of(text, m.start())} 会话令牌签发未携带授权点凭证 "
+                f"`authorization =`（I-9 / V-004：签发前必须经 HostGrantGate 裁决）"
+            )
+    return errors
+
+
+def check_session_issuer_ctor(text: str, rel: str) -> list[str]:
+    """I-9(b)：生产源集里 SessionGrantIssuer 的构造点必须装配 `hostGrantGate =`。"""
+    errors: list[str] = []
+    code = _blank_non_code(text)
+    for m in SESSION_ISSUER_CTOR_RE.finditer(code):
+        line_start = code.rfind("\n", 0, m.start()) + 1
+        prefix = code[line_start:m.start()]
+        if re.search(r"\bclass\s+$", prefix):
+            continue  # 类定义本身（匹配点紧跟在 `class ` 之后），不是构造
+        body = _call_body(code, m.end() - 1)
+        if not re.search(r"\bhostGrantGate\s*=", body):
+            errors.append(
+                f"{rel}:{_line_of(text, m.start())} SessionGrantIssuer 构造未装配授权点桥 "
+                f"`hostGrantGate =`（I-9：未装配的签发器只能走旧授权点）"
+            )
+    return errors
+
+
+def check_authority_wiring(text: str, rel: str) -> list[str]:
+    """I-9(c)：宿主装配处把取权口径与双读窗口判定接到授权点桥。"""
+    errors: list[str] = []
+    for needle, label in (
+        ("HostGrantGate(", "授权点桥 HostGrantGate("),
+        ("authority =", "取权口径 authority ="),
+        ("dualReadWindowOpen =", "双读窗口判定 dualReadWindowOpen ="),
+    ):
+        if needle not in text:
+            errors.append(f"{rel} 缺少 {label}（I-9 / ADR-020 D-4 授权点未接线）")
+    return errors
+
+
+def check_authority_point() -> list[str]:
+    errors: list[str] = []
+    for rel_root in SESSION_ISSUER_MAIN_ROOTS:
+        base = ROOT / rel_root
+        if not base.exists():
+            continue
+        for kt in base.rglob("*.kt"):
+            rel = str(kt.relative_to(ROOT))
+            errors += check_session_issue_calls(kt.read_text(encoding="utf-8"), rel)
+    for rel_root in SESSION_ISSUER_CTOR_ROOTS:
+        base = ROOT / rel_root
+        if not base.exists():
+            continue
+        for kt in base.rglob("*.kt"):
+            rel = str(kt.relative_to(ROOT))
+            errors += check_session_issuer_ctor(kt.read_text(encoding="utf-8"), rel)
+    if SERVICE_REGISTRY.exists():
+        errors += check_authority_wiring(
+            SERVICE_REGISTRY.read_text(encoding="utf-8"),
+            str(SERVICE_REGISTRY.relative_to(ROOT)),
+        )
+    else:
+        errors.append("找不到宿主装配文件 ServiceRegistry（app/.../AbyssApplication.kt）")
+    return errors
 
 
 def check_provider_enum(text: str) -> list[str]:
@@ -165,6 +325,7 @@ def run_checks() -> list[str]:
     errors += check_hook_scope()
     errors += check_cleanroom()
     errors += check_interfaces()
+    errors += check_authority_point()
     return errors
 
 
@@ -221,6 +382,46 @@ ProviderId.ABYSS_NEXUS to BASELINE_CAPS,
     check("targetSdk 28 通过", not check_sdk_pins())
     check("活跃 Provider 标识符必须被拒", bool(ACTIVE_PROVIDER_RE.search("val isActiveProvider = true")))
 
+    # I-9 授权点唯一：坏输入必须被拒，好输入必须通过
+    good_issue = """
+        val grant = grantIssuer.issue(
+            callerPackage = pkg,
+            callerSignerSha256 = signer,
+            capability = cap,
+            sessionId = sessionId,
+            authorization = authorization,
+        )
+        issuer.issueInternal(pkg, signer, cap, sessionId, requesterId, authorization = auth)
+    """
+    check("I-9 携带凭证的签发通过", not check_session_issue_calls(good_issue, "Good.kt"))
+    bare_issue = """
+        val grant = grantIssuer.issue(
+            callerPackage = pkg,
+            callerSignerSha256 = signer,
+            capability = cap,
+            sessionId = sessionId,
+        )
+    """
+    check("I-9 裸签发必须被拒", any("I-9" in e for e in check_session_issue_calls(bare_issue, "Bad.kt")))
+    bare_internal = "issuer.issueInternal(pkg, signer, cap, sessionId, requesterId)"
+    check("I-9 裸内部签发必须被拒", bool(check_session_issue_calls(bare_internal, "Bad.kt")))
+    commented_issue = "// val g = issuer.issue(pkg, signer, cap, id)\nval x = 1"
+    check("I-9 注释里的签发不计", not check_session_issue_calls(commented_issue, "Ok.kt"))
+    nested_issue = "issuer.issue(f(1, 2), g(3), cap, id, authorization = auth)"
+    check("I-9 嵌套括号的签发调用通过", not check_session_issue_calls(nested_issue, "Ok.kt"))
+
+    good_ctor = "val issuer = SessionGrantIssuer(clock = { now }, hostGrantGate = gate)"
+    check("I-9 装配授权点桥的构造通过", not check_session_issuer_ctor(good_ctor, "Good.kt"))
+    bare_ctor = "val issuer = SessionGrantIssuer(clock = { now })"
+    check("I-9 未装配授权点桥的构造必须被拒", bool(check_session_issuer_ctor(bare_ctor, "Bad.kt")))
+    class_def = "class SessionGrantIssuer(\n    private val clock: () -> Long,\n)"
+    check("I-9 类定义本身不计", not check_session_issuer_ctor(class_def, "Issuer.kt"))
+
+    good_wiring = "HostGrantGate(authority = a, dualReadWindowOpen = { true })"
+    check("I-9 授权点接线完整通过", not check_authority_wiring(good_wiring, "App.kt"))
+    check("I-9 缺取权口径必须被拒", bool(check_authority_wiring("HostGrantGate(dualReadWindowOpen = { true })", "App.kt")))
+    check("I-9 缺窗口判定必须被拒", bool(check_authority_wiring("HostGrantGate(authority = a)", "App.kt")))
+
     if failed:
         print(f"[self-test] ✗ {failed} 例不符 —— nexus_invariant_gate 自测失败", file=sys.stderr)
         return 1
@@ -237,7 +438,7 @@ def main() -> int:
         for e in errors:
             print(f"  · {e}", file=sys.stderr)
         return 1
-    print("✅ nexus_invariant_gate 通过：Provider/入口/纯JVM/SDK/净室/作用域/模块登记全部符合")
+    print("✅ nexus_invariant_gate 通过：Provider/入口/纯JVM/SDK/净室/作用域/模块登记/授权点唯一全部符合")
     return 0
 
 
