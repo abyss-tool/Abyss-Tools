@@ -288,7 +288,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | `pr-guard` | PR diff 红线扫描：R1 死点击族 / R2 渠道 URL 白名单 / R3 SDK 整组 / R4 玻璃 API 归口 / R5 语言目录 / R6 工具链覆盖式回退 |
 | `manifests` | `tools/local_gate.sh --jvm`（与本地同一入口）+ 归档仓漂移审计 |
 
-**`--jvm` 的十八步 Python 门禁**（v0.12 批次扩至 18 步，与 `tools/local_gate.sh` 逐条对齐）：
+**`--jvm` 的二十六步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/26]` 标签）：
 
 | # | 脚本 | 守什么 |
 | :-: | --- | --- |
@@ -310,6 +310,14 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 16 | `validate_blur_reference.py` | 参考图标定常量（DC-019；未标定态如实报告，不静默通过） |
 | 17 | `motion_transition_lint.py` | 换页动效链路：零飞行 / 零晃动 / 参数单一事实源（N-ANIM-002） |
 | 18 | `progress_indicator_lint.py` | 进度条 stop indicator 收口，防回潮（N-UPD-005） |
+| 19 | `check_hud_accent_gate.py` | 深渊 HUD 强调色线族：三线族冻结、对比度、关闭态零漂移（N-UI-008） |
+| 20 | `route_metadata_lint.py` | 伪装策略路由元数据齐全，判定内核 fail-closed 哨兵在位（N-DSG-001） |
+| 21 | `hud_decoration_lint.py` | HUD 装饰串零 strings.xml，冻结表三源同值（N-UI-008） |
+| 22 | `hud_global_coverage_lint.py` | HUD 全局覆盖：九处消费锚点、四装配点、隔离红线（N-UI-008 M5） |
+| 23 | `nexus_invariant_gate.py` | 归墟静态不变式：Provider 七变体、取权入口与授权点唯一、纯 JVM、targetSdk 28、净室、作用域（N-NXS-002 / ADR-020） |
+| 24 | `nexus_aidl_gate.py` | 归墟 AIDL 契约唯一、四方法齐全、字段顺序一致、禁反射替代（N-NXS-003） |
+| 25 | `preview_share_gate.py` | 预览分享入口：ACTION_SEND + DEFAULT + mimeType 守卫（N-FPV-010） |
+| 26 | `validate_anur.py` | ANUR-1 官方示例：示例包验签、内置资产与 samples 字节一致、固定哈希表新鲜度（FEAT-048） |
 
 ## 📦 发布与更新通道
 

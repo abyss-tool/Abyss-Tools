@@ -39,12 +39,16 @@
   扫描页与预览面板在 `feature:settings`，外部 ACTION_VIEW 入口
   `MpkgOpenActivity` 在 `app`；识别判定复用 N-BG-008 决策表（零第二套
   判定）；索引 abyss-mpkg-scan-v1 与 DC-014 清单严格分界（零清单写入）
-- `core:plugin → core:update → core:common`；`core:plugin → plugin-sdk`
+- `core:plugin → core:update → core:common`；`core:plugin → plugin-sdk`；
+  `core:plugin → core:privilege`（授权点桥 `HostGrantGate`：会话令牌签发与续签前
+  先经宿主取权裁决，两侧都是纯 JVM）
 - `core:shell`：Android 库（Shizuku AAR）但指令编排（ShizukuCommands）
   零 Android 依赖可单测；接口隔离（ShellGateway）对齐 ApkInstallGateway 模式
 - `core:privilege`（N-NXS-002）：纯 JVM 归墟契约（能力面 / 快照 / grant /
   BootEnv / HookScope / PrivilegeClient），零 `android.*`、零 AIDL；Android 侧
-  实现（`abyss_nexusd` starter / Binder / 审计 / 门面）在 `app/.../nexus`
+  实现（`abyss_nexusd` starter / Binder / 审计 / 门面）在 `app/.../nexus`；
+  归墟运行态并入统一权限快照 `PrivilegeSnapshot.nexus`（`core:common` 的
+  `NexusFacet`），不另起权限 Flow
 - `app → core:privilege`；`feature:shizukukit` 只消费 app 装配的 `NexusConsoleState`，
   不反向依赖 app（N-NXS-001 §1）
 - 纯 JVM 模块（common / update / plugin / plugin-sdk / privilege）：单测零 Android
@@ -211,7 +215,7 @@ App UpdateChecker（比对 SemVer）→ 增量命中 / 整包
   （终端 / Python / 沙箱 / 媒体 / 网络 / 备份）全部内置化落地真实功能页
   （:feature:terminal / :feature:scriptlab〔已下线〕/ :feature:sandbox /
   :feature:media / :feature:netaudit / :feature:backup），对应六仓归档
-- Shizuku 授权声明：独立 APK 插件可在 manifest 声明 `shizuku.ownAuth`（per-app 授权，不继承宿主）—— 插件详情页展示独立授权引导
+- Shizuku 授权声明：独立 APK 插件可在 manifest 声明 `shizuku.ownAuth`（per-app 授权，不继承宿主）—— 插件详情页展示独立授权引导。`ADR-020` 修订中：`ownAuth=true` 的能力提供方只在双读窗口内放行，窗口外须改为由宿主授权
 - 宿主契约：`PluginContract.HOST_API_VERSION`（只增不减），
   `filesDir/plugins/<id>/plugin.json` 为安装态单一事实源
 - 安装流水线（v0.1.1 起全链路真实；v0.4 收口一条龙）：
