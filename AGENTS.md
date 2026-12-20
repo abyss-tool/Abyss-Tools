@@ -42,6 +42,10 @@
    XStealth；FG-1～FG-5 未清不得发布。
 7. **审计**：取权 / 签发 / 吊销 / 作用域拒绝 / starter 失败落
    `DiagnosticsLog.Kind.NEXUS` + `SessionLog`；终端输入明文不入日志。
+8. **授权点唯一**：会话令牌（`SessionGrant`）的签发与续签必须经授权点桥
+   `HostGrantGate`。授权模式由能力提供方的 `shizuku.ownAuth` 声明推导；
+   双读窗口（`NexusMigration`）之外，仍自行持有授权的提供方一律 fail-closed。
+   静态门禁：`nexus_invariant_gate.py` I-9。
 
 ## 数据契约纪律（fail-closed）
 

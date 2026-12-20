@@ -7,6 +7,15 @@ enum class NexusAuditKind {
     GRANT_REVOKED,
     START_FAILED,
     HOOK_DENIED,
+
+    /** ADR-020 D-4：双读窗口内按旧授权点（提供方自授权）放行的会话 —— 仅记账，便于窗口收口前核对存量。 */
+    SESSION_LEGACY_AUTH,
+
+    /** ADR-020 D-4：授权点拒绝的会话签发 / 续签（归墟不可用、取权被拒、旧插件待升级）。 */
+    SESSION_AUTH_DENIED,
+
+    /** 归墟常驻服务 Binder 死亡后的自动重连安排（含重试用尽转 Failed）。 */
+    RECONNECT,
 }
 
 /** 一次审计事件；不含命令明文、终端输入或任何用户数据（DC-021 §6）。 */

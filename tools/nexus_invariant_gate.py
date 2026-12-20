@@ -17,6 +17,18 @@
        libshizuposed / libpine 等上游二进制或 XStealth 符号（代码源集）。
   I-7  作用域：`HookScope.DEFAULT_FORBID` 必含 system_server / zygote / :remote。
   I-8  模块登记：settings.gradle.kts 恰一次 include(":core:privilege")。
+  I-9  授权点唯一（ADR-020 D-4 / V-004、V-006）：
+       (a) `SessionGrantIssuer` 的每次签发（issue / issueInternal，含续签）都必须显式
+           携带授权点凭证 `authorization =` —— 不允许绕过授权点直接签发会话令牌；
+       (b) `SessionGrantIssuer` 在生产源集的每个构造点都必须装配授权点桥
+           `hostGrantGate =`；
+       (c) 宿主装配处必须把归墟取权口径与双读窗口判定接到授权点桥
+           （`HostGrantGate(` + `authority =` + `dualReadWindowOpen =`）；
+       (d) 扫描面自检：(a)(b)(e) 扫全部生产源集（app、core/<模块>、feature/<模块>、
+           vendor/<模块>、plugin-sdk/<模块>）；扫描面缺根或为空一律判失败，
+           不允许「目录不存在就跳过」式的静默漏扫；
+       (e) 生产代码不得使用未装配形态的授权点桥 `HostGrantGate.unassembled()`
+           （唯一例外：`SessionGrantIssuer` 的默认参数，只为单测与未迁移调用方保留）。
 
 用法：
   python3 tools/nexus_invariant_gate.py             # 正式校验
@@ -50,6 +62,230 @@ FORBIDDEN_BINARIES = (
     "busybox", "resetprop", "libamiru", "libcallsite", "libshizuposed", "libpine",
 )
 UPSTREAM_SYMBOL_RE = re.compile(r"XStealth", re.IGNORECASE)
+
+# I-9：会话令牌签发调用点（接收者.issue / .issueInternal；定义行无前导点，不匹配）
+SESSION_ISSUE_CALL_RE = re.compile(r"\.\s*(issue|issueInternal)\s*\(")
+SESSION_ISSUER_CTOR_RE = re.compile(r"\bSessionGrantIssuer\s*\(")
+# 生产源集根：会话令牌的签发调用与 SessionGrantIssuer 的构造可能出现在任何依赖
+# core:plugin 的模块里，所以全仓生产源集都扫（测试源集不扫）。
+# 模块目录形如 core/<模块>/src/main、feature/<模块>/src/main，外加以 app/src/main ——
+# 按分组目录拼成 core/src/main 是不存在的路径，必须逐个模块枚举。
+PRODUCTION_GROUPS = ("core", "feature", "vendor", "plugin-sdk")
+# 扫描面自检（fail-closed）：这些根必须落在扫描面里。路径拼写或目录结构一旦变化，
+# 「目录不存在就跳过」会让门禁静默退化成只扫 app —— 比没有门禁更危险。
+REQUIRED_PRODUCTION_ROOTS = ("app/src/main", "core/plugin/src/main", "core/linux-runtime/src/main")
+
+
+def _production_roots(root: Path = ROOT) -> tuple[str, ...]:
+    """枚举真实存在的生产源集根；不存在的目录不进扫描面，由必需根自检负责报错。"""
+    roots = ["app/src/main"] if (root / "app/src/main").is_dir() else []
+    for group in PRODUCTION_GROUPS:
+        base = root / group
+        if base.is_dir():
+            roots += sorted(str(p.relative_to(root)) for p in base.glob("*/src/main") if p.is_dir())
+    return tuple(roots)
+
+# 归墟 grant 签发器（NexusGrantIssuer）的调用形态与 SessionGrantIssuer 相同（.issue(...)，
+# 但它不走授权点桥），检查会话令牌签发调用时排除这两个目录。
+NEXUS_GRANT_ISSUER_DIRS = ("core/privilege/src/main", "app/src/main/kotlin/com/abyss/tools/nexus")
+# 生产装配里不得使用「未装配」形态的授权点桥（它没有取权口径、窗口恒开）。
+# 唯一例外：SessionGrantIssuer 构造函数里 hostGrantGate 的默认参数 —— 只为既有单测与尚未
+# 迁移的调用方保持原行为；每个生产构造点都必须显式装配，由 I-9(b) 逐点强制。
+# 同一文件里的第二处、或别的写法，一律拒绝。
+UNASSEMBLED_GATE_RE = re.compile(r"\bHostGrantGate\s*\.\s*unassembled\s*\(")
+UNASSEMBLED_GATE_ALLOWED_LINES = {
+    "core/plugin/src/main/kotlin/com/abyss/tools/core/plugin/SessionGrantIssuer.kt": re.compile(
+        r"^\s*private\s+val\s+hostGrantGate\s*:\s*HostGrantGate\s*=\s*HostGrantGate\s*\.\s*unassembled\s*\(\s*\)\s*,?\s*$"
+    ),
+}
+SERVICE_REGISTRY = ROOT / "app/src/main/kotlin/com/abyss/tools/AbyssApplication.kt"
+
+
+def _blank_non_code(text: str) -> str:
+    """把注释与字符串字面量替换为等长空白（保留偏移，行号不变）—— 只检查真正的代码。"""
+    out = list(text)
+    n = len(text)
+
+    def blank(start: int, end: int) -> None:
+        for j in range(max(0, start), min(end, n)):
+            if out[j] != "\n":
+                out[j] = " "
+
+    i = 0
+    while i < n:
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            blank(i, end)
+            i = end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            blank(i, end)
+            i = end
+        elif text.startswith('"""', i):
+            end = text.find('"""', i + 3)
+            end = n if end < 0 else end + 3
+            blank(i, end)
+            i = end
+        elif text[i] == "'":
+            # 字符字面量：'"'、'('、'\'' 等不能被当成代码
+            j = i + 1
+            if j < n and text[j] == "\\":
+                j += 2
+            else:
+                j += 1
+            blank(i, min(j + 1, n))
+            i = min(j + 1, n)
+        elif text[i] == '"':
+            j = i + 1
+            while j < n and text[j] != '"' and text[j] != "\n":
+                if text[j] == "\\":
+                    j += 1
+                j += 1
+            blank(i + 1, min(j, n))
+            i = j + 1
+        else:
+            i += 1
+    return "".join(out)
+
+
+def _line_of(text: str, offset: int) -> int:
+    return text.count("\n", 0, offset) + 1
+
+
+def _call_body(text: str, open_paren: int) -> str:
+    """从左括号起截到配对的右括号（忽略字符串与注释里的括号；未闭合返回已截部分）。"""
+    depth = 0
+    in_str = False
+    in_line_comment = False
+    i = open_paren
+    while i < len(text):
+        ch = text[i]
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+        elif in_str:
+            if ch == "\\":
+                i += 1
+            elif ch == '"':
+                in_str = False
+        elif ch == "/" and text.startswith("//", i):
+            in_line_comment = True
+        elif ch == '"':
+            in_str = True
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return text[open_paren:i + 1]
+        i += 1
+    return text[open_paren:]
+
+
+def check_session_issue_calls(text: str, rel: str) -> list[str]:
+    """I-9(a)：每处会话令牌签发调用都必须携带 `authorization =`。"""
+    errors: list[str] = []
+    code = _blank_non_code(text)
+    for m in SESSION_ISSUE_CALL_RE.finditer(code):
+        body = _call_body(code, m.end() - 1)
+        if not re.search(r"\bauthorization\s*=", body):
+            errors.append(
+                f"{rel}:{_line_of(text, m.start())} 会话令牌签发未携带授权点凭证 "
+                f"`authorization =`（I-9 / V-004：签发前必须经 HostGrantGate 裁决）"
+            )
+    return errors
+
+
+def check_session_issuer_ctor(text: str, rel: str) -> list[str]:
+    """I-9(b)：生产源集里 SessionGrantIssuer 的构造点必须装配 `hostGrantGate =`。"""
+    errors: list[str] = []
+    code = _blank_non_code(text)
+    for m in SESSION_ISSUER_CTOR_RE.finditer(code):
+        line_start = code.rfind("\n", 0, m.start()) + 1
+        prefix = code[line_start:m.start()]
+        if re.search(r"\bclass\s+$", prefix):
+            continue  # 类定义本身（匹配点紧跟在 `class ` 之后），不是构造
+        body = _call_body(code, m.end() - 1)
+        if not re.search(r"\bhostGrantGate\s*=", body):
+            errors.append(
+                f"{rel}:{_line_of(text, m.start())} SessionGrantIssuer 构造未装配授权点桥 "
+                f"`hostGrantGate =`（I-9：未装配的签发器只能走旧授权点）"
+            )
+    return errors
+
+
+def check_authority_wiring(text: str, rel: str) -> list[str]:
+    """I-9(c)：宿主装配处把取权口径与双读窗口判定接到授权点桥。"""
+    errors: list[str] = []
+    for needle, label in (
+        ("HostGrantGate(", "授权点桥 HostGrantGate("),
+        ("authority =", "取权口径 authority ="),
+        ("dualReadWindowOpen =", "双读窗口判定 dualReadWindowOpen ="),
+    ):
+        if needle not in text:
+            errors.append(f"{rel} 缺少 {label}（I-9 / ADR-020 D-4 授权点未接线）")
+    return errors
+
+
+def check_unassembled_gate(code: str, rel: str) -> list[str]:
+    """I-9(e)：生产代码不得使用未装配形态的授权点桥（code 须已经过 _blank_non_code）。"""
+    errors: list[str] = []
+    allowed_line = UNASSEMBLED_GATE_ALLOWED_LINES.get(rel)
+    for m in UNASSEMBLED_GATE_RE.finditer(code):
+        line_start = code.rfind("\n", 0, m.start()) + 1
+        line_end = code.find("\n", m.end())
+        line = code[line_start:len(code) if line_end < 0 else line_end]
+        if allowed_line is not None and allowed_line.match(line):
+            continue
+        errors.append(
+            f"{rel}:{_line_of(code, m.start())} 生产代码不得使用未装配的授权点桥 "
+            f"HostGrantGate.unassembled()（I-9：必须接入归墟取权口径与双读窗口判定）"
+        )
+    return errors
+
+
+def _is_under(rel: str, dirs: tuple[str, ...]) -> bool:
+    return any(rel == d or rel.startswith(d + "/") for d in dirs)
+
+
+def check_production_sources(root: Path = ROOT) -> list[str]:
+    """I-9(a)(b)(d)(e)：扫全部生产源集；扫描面自身不完整即判失败。"""
+    errors: list[str] = []
+    roots = _production_roots(root)
+    for rel in REQUIRED_PRODUCTION_ROOTS:
+        if rel not in roots:
+            errors.append(
+                f"生产源集扫描面缺少 {rel}（I-9 扫描面退化：路径拼写或目录结构变化后门禁会静默漏扫）"
+            )
+    scanned = 0
+    for rel_root in roots:
+        for kt in sorted((root / rel_root).rglob("*.kt")):
+            scanned += 1
+            rel = str(kt.relative_to(root))
+            text = kt.read_text(encoding="utf-8")
+            if not _is_under(rel, NEXUS_GRANT_ISSUER_DIRS):
+                errors += check_session_issue_calls(text, rel)
+            errors += check_session_issuer_ctor(text, rel)
+            errors += check_unassembled_gate(_blank_non_code(text), rel)
+    if scanned == 0:
+        errors.append("生产源集一个 Kotlin 文件都没扫到（I-9 扫描面为空）")
+    return errors
+
+
+def check_authority_point() -> list[str]:
+    errors: list[str] = []
+    errors += check_production_sources()
+    if SERVICE_REGISTRY.exists():
+        # 只看代码，不看注释：注释里出现关键字不算接线
+        errors += check_authority_wiring(
+            _blank_non_code(SERVICE_REGISTRY.read_text(encoding="utf-8")),
+            str(SERVICE_REGISTRY.relative_to(ROOT)),
+        )
+    else:
+        errors.append("找不到宿主装配文件 ServiceRegistry（app/.../AbyssApplication.kt）")
+    return errors
 
 
 def check_provider_enum(text: str) -> list[str]:
@@ -165,6 +401,7 @@ def run_checks() -> list[str]:
     errors += check_hook_scope()
     errors += check_cleanroom()
     errors += check_interfaces()
+    errors += check_authority_point()
     return errors
 
 
@@ -221,6 +458,121 @@ ProviderId.ABYSS_NEXUS to BASELINE_CAPS,
     check("targetSdk 28 通过", not check_sdk_pins())
     check("活跃 Provider 标识符必须被拒", bool(ACTIVE_PROVIDER_RE.search("val isActiveProvider = true")))
 
+    # I-9 授权点唯一：坏输入必须被拒，好输入必须通过
+    good_issue = """
+        val grant = grantIssuer.issue(
+            callerPackage = pkg,
+            callerSignerSha256 = signer,
+            capability = cap,
+            sessionId = sessionId,
+            authorization = authorization,
+        )
+        issuer.issueInternal(pkg, signer, cap, sessionId, requesterId, authorization = auth)
+    """
+    check("I-9 携带凭证的签发通过", not check_session_issue_calls(good_issue, "Good.kt"))
+    bare_issue = """
+        val grant = grantIssuer.issue(
+            callerPackage = pkg,
+            callerSignerSha256 = signer,
+            capability = cap,
+            sessionId = sessionId,
+        )
+    """
+    check("I-9 裸签发必须被拒", any("I-9" in e for e in check_session_issue_calls(bare_issue, "Bad.kt")))
+    bare_internal = "issuer.issueInternal(pkg, signer, cap, sessionId, requesterId)"
+    check("I-9 裸内部签发必须被拒", bool(check_session_issue_calls(bare_internal, "Bad.kt")))
+    commented_issue = "// val g = issuer.issue(pkg, signer, cap, id)\nval x = 1"
+    check("I-9 注释里的签发不计", not check_session_issue_calls(commented_issue, "Ok.kt"))
+    nested_issue = "issuer.issue(f(1, 2), g(3), cap, id, authorization = auth)"
+    check("I-9 嵌套括号的签发调用通过", not check_session_issue_calls(nested_issue, "Ok.kt"))
+
+    good_ctor = "val issuer = SessionGrantIssuer(clock = { now }, hostGrantGate = gate)"
+    check("I-9 装配授权点桥的构造通过", not check_session_issuer_ctor(good_ctor, "Good.kt"))
+    bare_ctor = "val issuer = SessionGrantIssuer(clock = { now })"
+    check("I-9 未装配授权点桥的构造必须被拒", bool(check_session_issuer_ctor(bare_ctor, "Bad.kt")))
+    class_def = "class SessionGrantIssuer(\n    private val clock: () -> Long,\n)"
+    check("I-9 类定义本身不计", not check_session_issuer_ctor(class_def, "Issuer.kt"))
+
+    good_wiring = "HostGrantGate(authority = a, dualReadWindowOpen = { true })"
+    check("I-9 授权点接线完整通过", not check_authority_wiring(good_wiring, "App.kt"))
+    check("I-9 缺取权口径必须被拒", bool(check_authority_wiring("HostGrantGate(dualReadWindowOpen = { true })", "App.kt")))
+    check("I-9 缺窗口判定必须被拒", bool(check_authority_wiring("HostGrantGate(authority = a)", "App.kt")))
+    check(
+        "I-9 注释里的关键字不算接线",
+        bool(check_authority_wiring(_blank_non_code("// HostGrantGate(authority = a)"), "App.kt")),
+    )
+    # Kotlin：val q = '"'  （字符字面量里含双引号），下一行是一次裸签发
+    char_literal = "val q = '\"'\nval g = issuer.issue(pkg, signer, cap, id)"
+    check("I-9 字符字面量里的引号不干扰识别", bool(check_session_issue_calls(_blank_non_code(char_literal), "Bad.kt")))
+    check("I-9 注释里的未装配桥不算使用", not check_unassembled_gate(_blank_non_code("// HostGrantGate.unassembled()"), "Ok.kt"))
+    check(
+        "I-9 生产代码使用未装配的桥必须被拒",
+        any("unassembled" in e for e in check_unassembled_gate(_blank_non_code("val g = HostGrantGate.unassembled()"), "App.kt")),
+    )
+
+    # 扫描面：模块目录形如 core/<模块>/src/main —— 按分组目录拼 core/src/main 一个文件都扫不到
+    with tempfile.TemporaryDirectory() as td:
+        d = Path(td)
+        (d / "core/plugin/src/main").mkdir(parents=True)
+        (d / "core/plugin/src/main/Bare.kt").write_text(bare_issue, encoding="utf-8")
+        (d / "core/privilege/src/main").mkdir(parents=True)
+        (d / "core/privilege/src/main/Nexus.kt").write_text(
+            "val g = nexusIssuer.issue(caller, caps)\n", encoding="utf-8"
+        )
+        (d / "app/src/main").mkdir(parents=True)
+        (d / "app/src/main/App.kt").write_text("val x = 1\n", encoding="utf-8")
+        (d / "feature/shizukukit/src/main").mkdir(parents=True)
+        (d / "feature/shizukukit/src/main/Gate.kt").write_text(
+            "val g = HostGrantGate.unassembled()\n", encoding="utf-8"
+        )
+        (d / "core/linux-runtime/src/main").mkdir(parents=True)
+        issuer_rel = next(iter(UNASSEMBLED_GATE_ALLOWED_LINES))
+        issuer = d / issuer_rel
+        issuer.parent.mkdir(parents=True)
+        issuer.write_text(
+            "class SessionGrantIssuer(\n"
+            "    private val clock: () -> Long = System::currentTimeMillis,\n"
+            "    private val hostGrantGate: HostGrantGate = HostGrantGate.unassembled(),\n"
+            ")\n"
+            "fun helper() = HostGrantGate.unassembled()\n",
+            encoding="utf-8",
+        )
+        errors = check_production_sources(d)
+        check(
+            "I-9 嵌套模块目录（core/<模块>/src/main）必须被扫到",
+            any("core/plugin/src/main/Bare.kt" in e and "I-9" in e for e in errors),
+            str(errors),
+        )
+        check(
+            "I-9 归墟 grant 签发器的调用不计",
+            not any("Nexus.kt" in e for e in errors),
+            str(errors),
+        )
+        check(
+            "I-9 feature 模块里的未装配桥必须被拒",
+            any("feature/shizukukit/src/main/Gate.kt" in e and "unassembled" in e for e in errors),
+            str(errors),
+        )
+        check(
+            "I-9 签发器默认参数放行、同文件第二处使用必须被拒",
+            len([e for e in errors if issuer_rel in e and "unassembled" in e]) == 1
+            and f"{issuer_rel}:5 " in next(e for e in errors if issuer_rel in e and "unassembled" in e),
+            str(errors),
+        )
+        check(
+            "I-9 签发器默认参数在别的文件里必须被拒",
+            bool(check_unassembled_gate(_blank_non_code("    private val hostGrantGate: HostGrantGate = HostGrantGate.unassembled(),"), "Other.kt")),
+        )
+        # 扫描面退化：三个必需根全部缺席，外加「一个文件都没扫到」
+        for wrong_root in (d / "app", d / "app" / "src" / "main"):
+            degraded = check_production_sources(wrong_root)
+            check(
+                f"I-9 扫描面退化必须 fail-closed（{wrong_root.relative_to(d)}）",
+                sum("扫描面缺少" in e for e in degraded) == len(REQUIRED_PRODUCTION_ROOTS)
+                and sum("扫描面为空" in e for e in degraded) == 1,
+                str(degraded),
+            )
+
     if failed:
         print(f"[self-test] ✗ {failed} 例不符 —— nexus_invariant_gate 自测失败", file=sys.stderr)
         return 1
@@ -237,7 +589,7 @@ def main() -> int:
         for e in errors:
             print(f"  · {e}", file=sys.stderr)
         return 1
-    print("✅ nexus_invariant_gate 通过：Provider/入口/纯JVM/SDK/净室/作用域/模块登记全部符合")
+    print("✅ nexus_invariant_gate 通过：Provider/入口/纯JVM/SDK/净室/作用域/模块登记/授权点唯一全部符合")
     return 0
 
 

@@ -31,7 +31,7 @@
 | --- | --- |
 | `RuntimeInfoData getRuntimeInfo()` | 运行环境首帧快照（版本、宿主 API、执行域、组件是否就绪、Shizuku 状态、自检结论） |
 | `LinuxSessionBundleData openSession(SessionSpecData spec)` | 返回 `sessionId`、会话 Binder（`ILinuxSession`）和首个 grant |
-| `SessionGrantData refreshGrant(String sessionId)` | 为同一会话续签 grant，只允许该会话的 driver |
+| `SessionGrantData refreshGrant(String sessionId)` | 为同一会话续签 grant，只允许该会话的 driver。续签被授权点拒绝（归墟授权被吊销、双读窗口到期）时，主壳同时关闭该会话，并以 `[E_NEXUS_XXX] 人话提示` 形式的 `SecurityException` 把原因带给消费方 |
 | `void close(String sessionId)` | 关闭会话，只允许该会话的 driver |
 | `void registerCallback(String sessionId, IBinder callback)` | 登记回调 Binder，消费方进程死亡时主壳回收会话 |
 

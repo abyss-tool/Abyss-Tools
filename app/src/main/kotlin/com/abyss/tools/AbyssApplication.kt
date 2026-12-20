@@ -44,7 +44,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.abyss.tools.core.shell.UndoCenter
 import com.abyss.tools.core.privilege.CallerIdentity
+import com.abyss.tools.core.common.NexusFacet
+import com.abyss.tools.core.privilege.HostGrantGate
 import com.abyss.tools.core.privilege.PrivilegeClient
+import com.abyss.tools.core.plugin.NexusMigration
 import com.abyss.tools.nexus.NexusAuditBridge
 import com.abyss.tools.nexus.NexusCallerResolver
 import com.abyss.tools.nexus.NexusHookScheduler
@@ -52,6 +55,7 @@ import com.abyss.tools.nexus.NexusPrivilegeClient
 import com.abyss.tools.nexus.NexusRuntimeMonitor
 import com.abyss.tools.nexus.NexusShellAdapter
 import com.abyss.tools.nexus.NexusStarter
+import com.abyss.tools.nexus.toFacet
 import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.HttpTransport
 import com.abyss.tools.core.update.MirrorRouter
@@ -236,6 +240,13 @@ object ServiceRegistry {
         nexusRuntime.refresh()
     }
 
+    /**
+     * 归墟运行态在统一权限快照里的展示面（N-NXS-001 FR-003）。
+     * 归墟尚未装配（启动极早期）或读取失败时返回「未探测」，绝不猜就绪。
+     */
+    fun nexusFacet(): NexusFacet = runCatching { nexusRuntime.state.value.toFacet() }
+        .getOrDefault(NexusFacet.UNPROBED)
+
     /** Root 激活归墟；返回人话结果（UI 直接展示），并触发一次重探。 */
     fun startNexus(): String {
         val apkPath = appContextRef?.packageCodePath ?: return "无法获取 APK 路径"
@@ -336,7 +347,10 @@ object ServiceRegistry {
         launcherIconGateway = PackageLauncherIconGateway(appContext)
 
         // ARC-011：权限能力探测 + 快照仓储（init 即探测一次，首帧不展示假态）
-        privilegeRepository = PrivilegeRepository(AndroidPrivilegeProbe(appContext))
+        // N-NXS-001 FR-003：归墟运行态并入同一份快照 —— 探测时延迟读取，装配顺序无关。
+        privilegeRepository = PrivilegeRepository(
+            AndroidPrivilegeProbe(appContext, nexusState = { nexusFacet() }),
+        )
 
         // N-DO-001：设备管理器面板网关（官方 DPM 通道，receiver 组件名在此装配）
         devicePolicyGateway = AndroidDevicePolicyGateway(
@@ -366,9 +380,16 @@ object ServiceRegistry {
         // 宿主自身身份用发布者指纹常量（与 PublisherSignatures 同源，零反查开销）；
         // 客户端身份由 NexusCallerResolver 在跨进程场景反查。
         nexusCallerResolver = NexusCallerResolver(appContext)
-        nexusRuntime = NexusRuntimeMonitor(runtimeScope)
         val nexusAudit = NexusAuditBridge(sessionLog)
-        privilegeClient = NexusPrivilegeClient(monitor = nexusRuntime, audit = nexusAudit)
+        nexusRuntime = NexusRuntimeMonitor(runtimeScope, audit = nexusAudit::record)
+        val nexusClient = NexusPrivilegeClient(
+            monitor = nexusRuntime,
+            audit = nexusAudit,
+            // 外部 Provider（Shizuku 兼容通道）的能力来自统一权限快照：归墟未激活时
+            // 它是唯一的取权来源，两路都没有才 fail-closed。
+            hostSnapshot = { privilegeRepository.current },
+        )
+        privilegeClient = nexusClient
         nexusHookScheduler = NexusHookScheduler(audit = nexusAudit)
         nexusShellGateway = NexusShellAdapter(
             delegate = shellGateway,
@@ -382,6 +403,22 @@ object ServiceRegistry {
             ),
         )
         nexusRuntime.refresh()
+        // ADR-020 迁移序列第 4 步：归墟运行态变化（探测 / 死亡 / 重连）即重算统一权限
+        // 快照 —— 仪表盘 / 引导页 / 控制台 / 功能页读同一份事实，不另起权限 Flow。
+        // 快照探测只读取归墟状态、不反向触发归墟探测，两侧不成环。
+        runtimeScope.launch {
+            nexusRuntime.state.collect { privilegeRepository.refresh() }
+        }
+        // ADR-020 D-4 授权点桥：会话令牌签发前经归墟取权裁决（双读窗口见 NexusMigration）。
+        // 取权口径同步桥接到 Binder 线程；唯一取权入口仍是 PrivilegeClient。
+        val hostGrantGate = HostGrantGate(
+            authority = nexusClient.grantAuthority(),
+            dualReadWindowOpen = { NexusMigration.dualReadWindowOpen(AppInfo.version) },
+            audit = { decision, mode, caller ->
+                NexusAuditBridge.hostGrantAudit(decision, mode, caller, System.currentTimeMillis())
+                    ?.let(nexusAudit::record)
+            },
+        )
 
         // ── N-VIZ-001 本地遥测（M3）──────────────────────────────────────
         // 仅挂采样器与诊断出口（零作业：WorkManager 周期任务只有用户在
@@ -400,8 +437,9 @@ object ServiceRegistry {
 
         // ARC-104 §4：宿主自消费通道 —— 宿主身份 = 自身包名 + 发布者指纹常量；
         // 审计走 DiagnosticsLog（PLUGIN_SESSION 分账，requesterId 为 subject）。
-        // 中介与能力绑定共用同一个签发器：grant 的签发 / 吊销走同一本账
-        val grantIssuer = SessionGrantIssuer()
+        // 中介与能力绑定共用同一个签发器：grant 的签发 / 吊销走同一本账；
+        // 签发前一律经授权点桥（ADR-020 D-4）—— 授权动作只在宿主。
+        val grantIssuer = SessionGrantIssuer(hostGrantGate = hostGrantGate)
         // 审计走 DiagnosticsLog（PLUGIN_SESSION 分账，requesterId 为 subject）
         // + N-EXP-002 统一会话日志（非 EffectState 来源的直挂通道）。
         pluginBroker = PluginBroker(
@@ -409,6 +447,7 @@ object ServiceRegistry {
             grantIssuer = grantIssuer,
             hostPackage = appContext.packageName,
             hostSignerSha256 = PublisherSignatures.PINNED_SHA256,
+            hostUid = android.os.Process.myUid(),
             onAudit = { ev ->
                 DiagnosticsLog.info(
                     DiagnosticsLog.Kind.PLUGIN_SESSION,
@@ -456,6 +495,7 @@ object ServiceRegistry {
             hostSignerSha256 = PublisherSignatures.PINNED_SHA256,
             installedVersions = { installedPluginVersions() },
             indexLoader = { pluginRepository.fetchIndex().getOrNull() },
+            hostUid = android.os.Process.myUid(),
         )
 
         // ── 崩溃修复（v0.12.28 崩溃报告 20261212-110159）───────────────

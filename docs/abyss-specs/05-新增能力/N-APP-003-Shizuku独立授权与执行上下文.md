@@ -1,7 +1,7 @@
 # N-APP-003 · Shizuku 独立授权与执行上下文
 
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力）  
-> 状态：**已实现（abyss-plugin-linux v0.2.0，全生态唯一授权点）** ｜ 优先级：**P0** ｜ 里程碑：**M1** ｜ 承载形态：**新增能力** ｜ 基线：**v0.9.5 / versionCode 28** ｜ 编制日期：**2026-11-21**
+> 状态：**已实现（abyss-plugin-linux v0.2.0，全生态唯一授权点；ADR-020 修订中：授权点正向宿主迁移，现处于双读窗口）** ｜ 优先级：**P0** ｜ 里程碑：**M1** ｜ 承载形态：**新增能力** ｜ 基线：**v0.9.5 / versionCode 28** ｜ 编制日期：**2026-11-21**
 
 | 项 | 值 |
 | --- | --- |
@@ -75,6 +75,15 @@
 
 **重要架构变更（2026-11-22）**：Shizuku 授权点收归 `abyss-plugin-linux`，成为**全生态唯一授权动作**——构建器（abyss-plugin-app-builder）、终端（abyss-plugin-terminal）等下游插件通过宿主 PluginBroker 经 SessionGrant 消费运行能力，不再各自持有 Shizuku 授权（FR-001：授权次数=1）。
 
+**ADR-020 修订（2026-12-20）**：授权点开始从 `abyss-plugin-linux` 收回宿主（`ADR-020` D-4）。这是对本规格授权点归属的破坏性修订，按双读窗口推进：
+
+- 能力提供方在 manifest / 索引里声明 `shizuku.ownAuth=true` 的，仍按本规格的旧授权点处理 —— 双读窗口内宿主不前置取权，行为与此前一致；
+- 双读窗口关闭后（默认自宿主 `0.14.0` 起，`Q-26` 待确认），仍自行持有授权的提供方会被宿主拒绝并提示升级插件（`E_PLUGIN_UPGRADE_REQUIRED`）；
+- 提供方不再声明 `ownAuth` 时，宿主在签发会话令牌前先经 `PrivilegeClient` 取得归墟 grant（授权点桥 `HostGrantGate`）；
+- 提供方改为消费宿主 grant 的代码改造在插件仓完成；当前插件中心的 `abyss-plugin-linux`（v0.4.0）与 `abyss-plugin-virus-guard`（v0.1.0）均仍声明 `ownAuth=true`。
+
+AC-001 在窗口内继续成立（宿主已授权而 Linux 插件未授权时，插件仍展示独立授权引导）。
+
 ### FR 实现对照表
 
 | FR | 实现位置 | 说明 |
@@ -97,4 +106,5 @@
 |---|---|---|
 | 0.1 | 2026-11-21 | 基于 abyss-tool 组织 19 仓库克隆研究创建；对齐 v0.9.5 基线。 |
 | 1.0 | 2026-11-27 | 授权点收归 abyss-plugin-linux；ownAuth 检测/引导/重启感知就绪；M1 交付。 |
+| 1.1 | 2026-12-20 | 登记 ADR-020 修订：授权点向宿主迁移进入双读窗口；`ownAuth=true` 的提供方在窗口内行为不变。 |
 

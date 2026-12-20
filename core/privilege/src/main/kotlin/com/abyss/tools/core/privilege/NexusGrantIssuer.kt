@@ -53,6 +53,7 @@ class NexusGrantIssuer(
         synchronized(lock) {
             issued[grantId] = grant
             revoked.remove(grantId)
+            sweepLocked(clock())
         }
         return grant
     }
@@ -117,6 +118,41 @@ class NexusGrantIssuer(
     /** 诊断：某 grantId 是否已被本签发器吊销。 */
     fun isRevoked(grantId: String): Boolean = synchronized(lock) { grantId in revoked }
 
+    /**
+     * 全量失效（归墟 Binder 死亡 / 常驻服务重启 —— N-NXS-003「旧 grant 被清理」）：
+     * 清空签发表与吊销表，此后任何旧 grantId 一律按「未由本签发器签发」拒绝。
+     * 返回失效前仍有效的 grant 数。
+     */
+    fun invalidateAll(): Int = synchronized(lock) {
+        val now = clock()
+        val active = issued.values.count { it.grantId !in revoked && !it.isExpired(now) }
+        issued.clear()
+        revoked.clear()
+        active
+    }
+
+    /**
+     * 机会性清扫：过期超过一个 TTL 的 grant 移出签发表（已吊销的连同吊销记录一并移除），
+     * 长驻进程不再无界增长 —— 否则宿主授权模式下每次会话回收都会留下一条永久记录。
+     *
+     * 宽限一个 TTL 是为了保住错误码语义：刚过期或刚吊销的 grant 仍能分别返回
+     * [GrantErrorCode.EXPIRED] 与 [GrantErrorCode.REVOKED]；过期已久之后无论哪种
+     * 情况都会被拒绝，此时按 [GrantErrorCode.NOT_ISSUED] 处理。
+     */
+    private fun sweepLocked(now: Long) {
+        if (issued.size < SWEEP_THRESHOLD) return
+        val iterator = issued.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            val grant = entry.value
+            val expiredAt = grant.issuedAtEpochMs + grant.ttlMs
+            if (now - expiredAt > grant.ttlMs) {
+                iterator.remove()
+                revoked.remove(grant.grantId)
+            }
+        }
+    }
+
     private fun validateCaller(caller: CallerIdentity) {
         if (caller.uid < 0) throw NexusGrantException(GrantErrorCode.BAD_UID, "uid 不能为负")
         if (caller.packageName.isBlank()) throw NexusGrantException(GrantErrorCode.BAD_PACKAGE, "包名不能为空")
@@ -130,6 +166,9 @@ class NexusGrantIssuer(
 
         /** DC-021：ttlMs 上限 10 分钟，超限拒绝。 */
         const val MAX_TTL_MS: Long = 10 * 60_000L
+
+        /** 清扫门槛：签发表小于该规模不扫（避免每次签发都遍历小表）。 */
+        const val SWEEP_THRESHOLD: Int = 64
 
         /** 默认随机源：16 位小写十六进制（测试可注入确定性实现）。 */
         fun defaultRandomHex16(): String {

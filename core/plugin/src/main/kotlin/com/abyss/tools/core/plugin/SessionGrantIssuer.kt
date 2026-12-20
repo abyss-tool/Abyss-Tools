@@ -1,5 +1,10 @@
 package com.abyss.tools.core.plugin
 
+import com.abyss.tools.core.privilege.CallerIdentity
+import com.abyss.tools.core.privilege.GrantId
+import com.abyss.tools.core.privilege.HostGrantDecision
+import com.abyss.tools.core.privilege.HostGrantGate
+import com.abyss.tools.core.privilege.SessionAuthMode
 import com.abyss.tools.plugin.api.PluginContract
 import java.security.SecureRandom
 import java.util.UUID
@@ -52,6 +57,12 @@ data class SessionGrant(
     val scope: GrantScope = GrantScope.PLUGIN,
     /** v2（ARC-104）：内部会话的请求方标识（如 internal:terminal），与插件会话分账审计。 */
     val requesterId: String? = null,
+    /**
+     * ADR-020 D-4：本令牌所依赖的归墟 grant（仅宿主授权模式携带；旧授权点模式恒为 null）。
+     * 只留在宿主内存对象上用于溯源与联动吊销，**不进入**跨进程 Parcelable
+     * （`SessionGrantData` 字段逐字镜像插件契约，不得增改）。
+     */
+    val nexusGrantId: String? = null,
 ) {
     init {
         require(callerPackage.isNotBlank()) { "callerPackage 不得为空" }
@@ -71,6 +82,8 @@ data class SessionGrant(
             require(!requesterId.isNullOrBlank()) { "内部会话必须携带 requesterId（审计分账）" }
         }
         require(hostSignature.isNotBlank()) { "hostSignature 不得为空（宿主签发凭证）" }
+        // 溯源字段形态纪律：带了就必须是合法 grantId，杜绝把任意串塞进审计与联动吊销链。
+        require(nexusGrantId == null || GrantId.isValid(nexusGrantId)) { "nexusGrantId 形态非法" }
     }
 
     fun isExpired(nowEpochMs: Long): Boolean = nowEpochMs >= expiryEpochMs
@@ -92,6 +105,12 @@ class SessionGrantIssuer(
     /** 宿主签名身份（稳定发布者标识；代际由内部 generation 承载）。 */
     private val hostIdentity: String = DEFAULT_HOST_IDENTITY,
     private val random: SecureRandom = SecureRandom(),
+    /**
+     * ADR-020 D-4 授权点桥：会话令牌签发前的唯一裁决处。
+     * 默认是未装配形态（无归墟、双读窗口恒开）—— 只为既有单测与尚未迁移的调用方
+     * 保持原行为；生产装配必须显式传入（`ServiceRegistry` 装配归墟取权口径与窗口判定）。
+     */
+    private val hostGrantGate: HostGrantGate = HostGrantGate.unassembled(),
 ) {
 
     /** 签发代际：宿主重启 → [invalidateAll] 翻转 → 旧 grant 全部失效。
@@ -129,14 +148,26 @@ class SessionGrantIssuer(
     }
 
     /**
+     * 授权点裁决（ADR-020 D-4）：签发会话令牌前必须先经本方法取得放行凭证。
+     *
+     * 拒绝时返回 [HostGrantDecision.Denied]，调用方转人话错误码返回，**不得**继续
+     * 签发；放行凭证作为 [issue] / [issueInternal] 的 `authorization` 入参。
+     */
+    fun authorize(mode: SessionAuthMode, caller: CallerIdentity?): HostGrantDecision =
+        hostGrantGate.authorize(mode, caller)
+
+    /**
      * 签发（四重校验通过后调用 —— [CapabilityBinder]）：
      * TTL 固定取 [PluginContract.GRANT_TTL_MAX_SEC] 上限（FR-005 ≤300s）。
+     *
+     * @param authorization 授权点放行凭证（[authorize] 的结果；宿主授权模式下携带归墟 grant）。
      */
     fun issue(
         callerPackage: String,
         callerSignerSha256: String,
         capability: String,
         sessionId: String,
+        authorization: HostGrantDecision.Authorized = HostGrantDecision.Authorized.LEGACY,
     ): SessionGrant {
         val now = clock()
         val nonce = newNonce()
@@ -149,15 +180,18 @@ class SessionGrantIssuer(
             issuedAtEpochMs = now,
             expiryEpochMs = now + PluginContract.GRANT_TTL_MAX_SEC * 1000L,
             hostSignature = signatureOf(generation.get()),
+            nexusGrantId = authorization.nexusGrant?.grantId,
         )
         sweep(now)
-        activeGrants[sessionId] = grant
+        remember(sessionId, grant)
         return grant
     }
 
     /**
      * 签发内部会话令牌（ARC-104 §4.2 宿主自消费通道）：五元组同插件会话，
      * 但 scope = INTERNAL、TTL 固定 60s、强制 requesterId（审计分账）。
+     *
+     * @param authorization 授权点放行凭证（[authorize] 的结果；宿主授权模式下携带归墟 grant）。
      */
     fun issueInternal(
         callerPackage: String,
@@ -165,6 +199,7 @@ class SessionGrantIssuer(
         capability: String,
         sessionId: String,
         requesterId: String,
+        authorization: HostGrantDecision.Authorized = HostGrantDecision.Authorized.LEGACY,
     ): SessionGrant {
         val now = clock()
         val grant = SessionGrant(
@@ -178,9 +213,10 @@ class SessionGrantIssuer(
             hostSignature = signatureOf(generation.get()),
             scope = GrantScope.INTERNAL,
             requesterId = requesterId,
+            nexusGrantId = authorization.nexusGrant?.grantId,
         )
         sweep(now)
-        activeGrants[sessionId] = grant
+        remember(sessionId, grant)
         return grant
     }
 
@@ -232,18 +268,42 @@ class SessionGrantIssuer(
         return GrantCheck.Valid(grant)
     }
 
+    /**
+     * 登记会话的当前令牌。被替换的旧令牌不再被任何会话持有，它依赖的归墟 grant
+     * 一并失效（同一枚归墟 grant 不留到 TTL 自然过期，ADR-020 D-4）。
+     *
+     * 并发续签下「被替换者」由 compute 原子取出：每一枚旧令牌只会有一个线程拿到，
+     * 因此只会被吊销一次；被覆盖的令牌也不会漏吊销。
+     */
+    private fun remember(sessionId: String, grant: SessionGrant) {
+        var replaced: SessionGrant? = null
+        activeGrants.compute(sessionId) { _, old ->
+            replaced = old
+            grant
+        }
+        val stale = replaced ?: return
+        if (stale.nexusGrantId != null && stale.nexusGrantId != grant.nexusGrantId) {
+            hostGrantGate.revoke(stale.nexusGrantId)
+        }
+    }
+
     /** 撤销会话授权（close / Binder 死亡回收 / 宿主撤销）。返回撤销数。
      * NB-25：nonce 收缩无条件执行（旧实现 remove ?: return 0 会跳过 ——
      * 二次 revoke 同一会话时孤儿 nonce 永久残留）。 */
     fun revoke(sessionId: String): Int {
         val removed = activeGrants.remove(sessionId)
         usedNonces.entries.removeIf { it.value.sessionId == sessionId }
+        // ADR-020 D-4 联动吊销：会话没了，它依赖的归墟 grant 也必须即时失效
+        //（否则同一枚 grant 可被重新装配的会话继续使用，破坏「吊销即时失效」）。
+        hostGrantGate.revoke(removed?.nexusGrantId)
         return if (removed != null) 1 else 0
     }
 
     /** 全量失效（宿主重启 / 灰度开关关停 —— ADR-100 §5 R5 回滚路径）。 */
     fun invalidateAll(): Int {
         val count = activeGrants.size
+        // 先逐会话联动吊销归墟 grant（clear 之前拿到溯源字段），再清表翻代。
+        activeGrants.values.mapNotNull { it.nexusGrantId }.distinct().forEach { hostGrantGate.revoke(it) }
         activeGrants.clear()
         usedNonces.clear()
         generation.incrementAndGet()

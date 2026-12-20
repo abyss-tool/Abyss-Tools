@@ -1,6 +1,9 @@
 package com.abyss.tools.core.plugin
 
 import com.abyss.tools.core.common.SemVer
+import com.abyss.tools.core.privilege.CallerIdentity as NexusCallerIdentity
+import com.abyss.tools.core.privilege.HostGrantDecision
+import com.abyss.tools.core.privilege.SessionAuthMode
 import com.abyss.tools.plugin.api.PluginContract
 
 /**
@@ -51,6 +54,8 @@ class CapabilityBinder(
             val callerPackage: String,
             val capability: String,
             val grant: SessionGrant,
+            /** ADR-020 D-4：本次签发所用的授权模式（跟随能力提供方的声明，会话登记沿用）。 */
+            val authMode: SessionAuthMode = SessionAuthMode.LEGACY_OWN_AUTH,
         ) : Binding
 
         data class Denied(val code: String, val humanReason: String) : Binding
@@ -64,6 +69,7 @@ class CapabilityBinder(
      * @param index 插件中心索引快照
      * @param installed 本地安装账本（id → 当前版本）
      * @param sessionId 本次会话 id（宿主侧分配；grant 绑定该会话）
+     * @param callerUid Binder 调用方 uid（ADR-020 D-4：宿主授权模式取权必填；旧授权点模式不使用）
      */
     fun getCapability(
         caller: CallerIdentity,
@@ -71,6 +77,7 @@ class CapabilityBinder(
         index: PluginIndex,
         installed: Map<String, SemVer>,
         sessionId: String,
+        callerUid: Int? = null,
     ): Binding {
         // ⓪ 能力必须是注册能力
         if (capability != PluginContract.CAPABILITY_LINUX_RUNTIME_V1) {
@@ -116,14 +123,32 @@ class CapabilityBinder(
                 }
             }
         }
-        // ④ 签发令牌（五元组 + TTL ≤300s + 一次性 nonce）
+        // ⑥ 授权点（ADR-020 D-4）：授权动作只在宿主。授权模式由**能力提供方**的
+        //    `shizuku.ownAuth` 声明推导 —— 消费方自己不持有授权，跟随它所依赖的底座。
+        //    旧授权点（提供方自授权）在双读窗口内放行；窗口关闭或提供方已改为宿主
+        //    授权时，必须先经宿主取得归墟 grant，取不到即 fail-closed，绝不签发。
+        //    注：本类已有一个嵌套 [CallerIdentity]（包名 + 签名），归墟的取权身份
+        //    另含 uid 与证书摘要，经 import 别名区分，二者不混用。
+        val provider = index.plugins.firstOrNull { entry ->
+            entry.provides.any { it.capability == capability }
+        }
+        val authMode = SessionAuthMode.ofProviderOwnAuth(provider?.shizuku?.ownAuth)
+        val grantCaller = callerUid?.let { uid ->
+            NexusCallerIdentity(uid = uid, packageName = caller.packageName, certDigest = callerSigner.lowercase())
+        }
+        val authorization = when (val decision = grantIssuer.authorize(authMode, grantCaller)) {
+            is HostGrantDecision.Denied -> return denied(decision.code, decision.humanReason)
+            is HostGrantDecision.Authorized -> decision
+        }
+        // ⑦ 签发令牌（五元组 + TTL ≤300s + 一次性 nonce）
         val grant = grantIssuer.issue(
             callerPackage = caller.packageName,
             callerSignerSha256 = callerSigner,
             capability = capability,
             sessionId = sessionId,
+            authorization = authorization,
         )
-        return Binding.Authorized(caller.packageName, capability, grant)
+        return Binding.Authorized(caller.packageName, capability, grant, authMode)
     }
 
     private fun denied(code: String, human: String): Binding = Binding.Denied(code, human)

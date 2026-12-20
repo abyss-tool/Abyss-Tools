@@ -135,6 +135,11 @@ ghproxy.net / gh-proxy.com / ghproxy.cn / raw.gitmirror.com）。信任模型：
   Provider 排序只影响「先问谁」。
 - **证书级 grant**：`NexusGrant` 绑定签名证书摘要 + uid + TTL；吊销即时失效；
   `consume` 以签发记录为权威，拒绝用真实 grantId 伪造高能力集（DC-021）。
+- **授权点唯一**：会话令牌（`SessionGrant`）的签发与续签必须经授权点桥
+  `HostGrantGate`。授权模式由能力提供方的 `shizuku.ownAuth` 声明推导；
+  双读窗口（`NexusMigration`）之外仍自行持有授权的提供方一律 fail-closed 并
+  提示升级插件；会话关闭或 Binder 死亡时联动吊销其归墟 grant。静态门禁
+  `nexus_invariant_gate.py` I-9 守卫签发调用点。
 - **starter 红线**：`app_process` 必须继承 `BOOTCLASSPATH`、仅 unset
   `CLASSPATH`；缺失时走 `.pb` 回退，失败即拒绝启动，绝不带空值硬启。
 - **Binder 服务**：`INexusRuntime` 唯一契约；`issueGrant` 用

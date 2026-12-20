@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityManager
 import com.abyss.tools.core.common.Capability
+import com.abyss.tools.core.common.NexusFacet
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ShizukuFacet
 import com.abyss.tools.core.shell.ShizukuMonitor
@@ -46,6 +47,8 @@ class AndroidPrivilegeProbe(
         AbyssDeviceAdminReceiver::class.java,
     ),
     private val deviceOwnerProviders: List<String> = ShizukuVariants.DEVICE_OWNER_PROVIDERS,
+    /** 归墟运行态读取口径（N-NXS-001 FR-003：并入同一份快照；延迟读取，装配顺序无关）。 */
+    private val nexusState: () -> NexusFacet = { NexusFacet.UNPROBED },
 ) : PrivilegeProbe {
 
     private val appContext: Context = context.applicationContext
@@ -121,12 +124,18 @@ class AndroidPrivilegeProbe(
         // ── 环境提示（只作说明，不卡流程）──────────────────────────────
         notes += environmentNotes(accessibilityEnabled = accEnabled)
 
+        // ── 归墟运行态（N-NXS-001 FR-003：并入同一份快照，不另起权限 Flow）────
+        //    读取失败按「未探测」处理（fail-closed：不把读不到说成就绪）；只作展示与诊断，
+        //    不参与上面的能力判定 —— 放行仍唯一走 PrivilegeSnapshot.allows。
+        val nexus = runCatching { nexusState() }.getOrDefault(NexusFacet.UNPROBED)
+
         return PrivilegeSnapshot(
             capabilities = capabilities,
             shizuku = facet,
             reasons = reasons,
             environmentNotes = notes,
             probedAtEpochMs = System.currentTimeMillis(),
+            nexus = nexus,
         )
     }
 

@@ -52,6 +52,8 @@ class LinuxRuntimeGateway(
     private val installedVersions: () -> Map<String, SemVer>,
     private val indexLoader: suspend () -> PluginIndex?,
     private val hostApiVersion: Int = PluginContract.HOST_API_VERSION,
+    /** 宿主自身 uid（ADR-020 D-4：宿主授权模式下内部会话经归墟取权的身份）。 */
+    private val hostUid: Int? = null,
 ) {
     private val client = LinuxRuntimeClient(context.applicationContext, pluginPackage, publisherSha256) { onRuntimeDied() }
     private val statusFlow = MutableStateFlow(LinuxRuntimeStatusReducer.reduce(installedVersions()[PluginBroker.LINUX_BASE_PLUGIN_ID], null))
@@ -98,6 +100,17 @@ class LinuxRuntimeGateway(
         data class Rejected(val code: String, val humanReason: String) : ConsumerOpen
     }
 
+    /** 消费方续签 grant 的结果。 */
+    sealed interface ConsumerRefresh {
+        data class Renewed(val grant: SessionGrantData) : ConsumerRefresh
+
+        /** 会话未登记、已关闭，或不属于当前调用方。 */
+        object Unknown : ConsumerRefresh
+
+        /** 续签被授权点拒绝（归墟吊销 / 窗口到期）：会话已由主壳收尾，原因原样带给消费方。 */
+        data class Denied(val code: String, val humanReason: String) : ConsumerRefresh
+    }
+
     /**
      * 内部通道：主壳自身功能建立会话（requesterId 形如 `internal:terminal`）。
      * 运行环境未就绪时不发起绑定，直接带原因与引导动作拒绝。
@@ -129,14 +142,19 @@ class LinuxRuntimeGateway(
                     LinuxSessionOutcome.Rejected(binding.code, binding.humanReason, LinuxRuntimeRemedy.RETRY)
                 }
                 is PluginBroker.Binding.Authorized -> {
-                    registry.register(
+                    // ADR-020 D-4：broker 已经经授权点签发了首个令牌；账本只登记会话并沿用
+                    // 它（钉住授权模式与取权身份，续签沿用同一口径），不在这里再取权、再签发。
+                    registry.registerWith(
                         sessionId,
                         LinuxSessionRegistry.Driver(
                             callerPackage = hostPackage,
                             callerSignerSha256 = hostSignerSha256,
                             owner = LinuxSessionRegistry.Owner.HOST_INTERNAL,
                             requesterId = requesterId,
+                            authMode = binding.authMode,
+                            callerUid = hostUid,
                         ),
+                        binding.grant,
                     )
                     openOnPlugin(sessionId, spec ?: defaultSessionSpec("host-$requesterId"))
                 }
@@ -150,11 +168,14 @@ class LinuxRuntimeGateway(
      * 消费方通道：其它插件建立会话。调用方身份（包名 + 签名）由 Broker 服务从 Binder uid 反查，
      * 再经 CapabilityBinder 校验：能力已注册、调用方在白名单、签名命中发布者指纹、
      * 索引条目声明了依赖 linux-runtime-v1、依赖解析通过；任何一步失败都拒绝。
+     *
+     * @param callerUid Binder 调用方 uid（ADR-020 D-4：宿主授权模式取权必填；旧授权点模式不使用）
      */
     fun openConsumerSession(
         callerPackage: String,
         callerSignerSha256: String?,
         spec: SessionSpecData,
+        callerUid: Int? = null,
     ): ConsumerOpen {
         val index = cachedIndex
             ?: return ConsumerOpen.Rejected(CODE_RUNTIME_UNAVAILABLE, "插件索引尚未加载，请先打开主壳插件中心刷新后重试")
@@ -165,17 +186,23 @@ class LinuxRuntimeGateway(
             index,
             installedVersions(),
             sessionId,
+            callerUid = callerUid,
         )
         return when (binding) {
             is CapabilityBinder.Binding.Denied -> ConsumerOpen.Rejected(binding.code, binding.humanReason)
             is CapabilityBinder.Binding.Authorized -> {
-                registry.register(
+                // ADR-020 D-4：同内部通道 —— 沿用能力绑定器已签发的首个令牌，
+                // 授权模式跟随底座提供方，取权身份是消费方自己。
+                registry.registerWith(
                     sessionId,
                     LinuxSessionRegistry.Driver(
                         callerPackage = callerPackage,
                         callerSignerSha256 = callerSignerSha256.orEmpty(),
                         owner = LinuxSessionRegistry.Owner.CONSUMER_PLUGIN,
+                        authMode = binding.authMode,
+                        callerUid = callerUid,
                     ),
+                    binding.grant,
                 )
                 when (val outcome = openOnPlugin(sessionId, spec)) {
                     is LinuxSessionOutcome.Rejected -> ConsumerOpen.Rejected(outcome.code, outcome.humanReason)
@@ -190,11 +217,17 @@ class LinuxRuntimeGateway(
     }
 
     /** 消费方为同一会话续签 grant：只有该会话的 driver 才能领取。 */
-    fun refreshConsumerGrant(callerPackage: String, sessionId: String): SessionGrantData? {
-        if (!owns(callerPackage, sessionId)) return null
+    fun refreshConsumerGrant(callerPackage: String, sessionId: String): ConsumerRefresh {
+        if (!owns(callerPackage, sessionId)) return ConsumerRefresh.Unknown
         return when (val lookup = registry.grantFor(sessionId)) {
-            is LinuxSessionRegistry.Lookup.Granted -> lookup.grant.toContract()
-            is LinuxSessionRegistry.Lookup.Rejected -> null
+            is LinuxSessionRegistry.Lookup.Granted -> ConsumerRefresh.Renewed(lookup.grant.toContract())
+            is LinuxSessionRegistry.Lookup.Rejected -> {
+                // 续签被授权点拒绝（归墟吊销 / 窗口到期）：会话已不可用，按统一口径收尾 ——
+                // 通知插件关闭、摘除死亡回调、收缩账本，不留「driver 还在、令牌拿不到」的半开会话。
+                // 授权点给出的错误码与人话原因原样带回，由中介服务转告消费方。
+                closeSession(sessionId, "consumer:grant-denied", renewIfExpired = false)
+                ConsumerRefresh.Denied(lookup.code, lookup.humanReason)
+            }
         }
     }
 
@@ -280,6 +313,9 @@ class LinuxRuntimeGateway(
         }
         val grant = when (val lookup = registry.grantFor(sessionId)) {
             is LinuxSessionRegistry.Lookup.Rejected -> {
+                // 续签被授权点拒绝（归墟吊销 / 窗口到期）：会话已不可用，账本同步收缩，
+                // 不留「driver 还在、令牌拿不到」的半开会话。
+                registry.release(sessionId)
                 return LinuxSessionOutcome.Rejected(lookup.code, lookup.humanReason, LinuxRuntimeRemedy.REOPEN_SESSION)
             }
             is LinuxSessionRegistry.Lookup.Granted -> lookup.grant
@@ -310,12 +346,26 @@ class LinuxRuntimeGateway(
         return LinuxSessionOutcome.Opened(LinuxSessionHandle(sessionId, session, registry))
     }
 
-    private fun closeSession(sessionId: String, reason: String) {
+    /**
+     * @param renewIfExpired 账本里的令牌已过期时，是否为收尾再续签一次。授权点已经拒绝续签的
+     *        路径传 false —— 不再重复取权，也不为一个要关闭的会话签发新令牌。
+     */
+    private fun closeSession(sessionId: String, reason: String, renewIfExpired: Boolean = true) {
         val session = sessions.remove(sessionId)
         sessionDeaths.remove(sessionId)?.let { death ->
             runCatching { session?.asBinder()?.unlinkToDeath(death, 0) }
         }
-        val grant = (registry.grantFor(sessionId) as? LinuxSessionRegistry.Lookup.Granted)?.grant?.toContract()
+        // 收尾要用的令牌：先用账本里尚未过期的那份（不为「关闭」这个动作再取权、再签发，
+        // 授权点拒绝续签时也能把插件侧会话关掉）；它已过期才按常规续签 ——
+        // 关闭通知不能因为「手头没有可用令牌」而送不到插件。
+        val grant = (
+            registry.cachedGrant(sessionId)
+                ?: if (renewIfExpired) {
+                    (registry.grantFor(sessionId) as? LinuxSessionRegistry.Lookup.Granted)?.grant
+                } else {
+                    null
+                }
+            )?.toContract()
         if (session != null && grant != null) runCatching { session.close(reason, grant) }
         registry.release(sessionId)
     }
