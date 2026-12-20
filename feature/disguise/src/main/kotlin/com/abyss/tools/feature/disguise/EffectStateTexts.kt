@@ -1,5 +1,7 @@
 package com.abyss.tools.feature.disguise
 
+import com.abyss.tools.core.common.disguise.EffectPresentations
+import com.abyss.tools.core.common.disguise.EffectVerdict
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.shell.EffectState
 import java.text.SimpleDateFormat
@@ -21,6 +23,22 @@ internal fun EffectState<*>.badgeTone(): EffectBadgeTone = when (this) {
     is EffectState.Blocked -> EffectBadgeTone.BLOCKED
     is EffectState.ProfileOnly -> EffectBadgeTone.PROFILE_ONLY
 }
+
+/**
+ * 判定内核五类 → 六态徽章语气（N-DSG-002 接线）。
+ * [EffectVerdict.CONFIG_WRITTEN_ONLY] / [EffectVerdict.UNVERIFIED] 走中性态，
+ * 绝不映射 [EffectBadgeTone.APPLIED]；PROFILE_ONLY 仍由 [EffectState] 通道产生。
+ */
+internal fun EffectVerdict.badgeTone(): EffectBadgeTone = when (this) {
+    EffectVerdict.APPLIED -> EffectBadgeTone.APPLIED
+    EffectVerdict.CONFIG_WRITTEN_ONLY -> EffectBadgeTone.CONFIG_WRITTEN_ONLY
+    EffectVerdict.UNVERIFIED -> EffectBadgeTone.UNVERIFIED
+    EffectVerdict.REVERTED -> EffectBadgeTone.REVERTED
+    EffectVerdict.BLOCKED -> EffectBadgeTone.BLOCKED
+}
+
+/** 判定内核 → 徽章诚实标注（与六态语气同一事实源）。 */
+internal fun EffectVerdict.honestLabel(): String = EffectPresentations.of(this).honestLabel
 
 /** 非成功态的一行人话（Applied 返回 null —— 成功文案由各页按上下文组织）。 */
 internal fun EffectState<*>.failureHeadline(): String? = when (this) {
