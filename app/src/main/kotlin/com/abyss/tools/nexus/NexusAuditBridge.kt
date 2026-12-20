@@ -30,11 +30,12 @@ class NexusAuditBridge(
         } else {
             DiagnosticsLog.info(DiagnosticsLog.Kind.NEXUS, subject, event.detail)
         }
+        // 旧授权点的续签放行大约每 50 秒一条：只进诊断日志供窗口收口前核对存量，
+        // 不进会话日志 —— 控制台审计面板只展示会话日志里最近的 8 条，不能被它刷满。
+        if (event.kind == NexusAuditKind.SESSION_LEGACY_AUTH) return
         sessionLog?.let { log ->
             val outcome = when (event.kind) {
-                NexusAuditKind.GRANT_ISSUED, NexusAuditKind.GRANT_REVOKED,
-                NexusAuditKind.SESSION_LEGACY_AUTH,
-                -> SessionOutcome.APPLIED
+                NexusAuditKind.GRANT_ISSUED, NexusAuditKind.GRANT_REVOKED -> SessionOutcome.APPLIED
                 else -> SessionOutcome.BLOCKED
             }
             val actionId = "nexus.${event.kind.name.lowercase(Locale.ROOT)}"
@@ -63,8 +64,9 @@ class NexusAuditBridge(
         /**
          * 授权点裁决 → 审计事件（ADR-020 D-4）。
          *
-         * 旧授权点放行只在双读窗口内出现，逐条记账便于窗口收口前核对存量；
-         * 宿主授权放行已由取权本身记了 `GRANT_ISSUED`，这里不重复记账。
+         * 旧授权点放行只在双读窗口内出现，逐条进诊断日志便于窗口收口前核对存量
+         * （不进会话日志，见 [record]）；宿主授权放行已由取权本身记了 `GRANT_ISSUED`，
+         * 这里不重复记账。
          * 事件只含包名、错误码与人话原因，不含任何命令或用户数据（DC-021 §6）。
          */
         fun hostGrantAudit(

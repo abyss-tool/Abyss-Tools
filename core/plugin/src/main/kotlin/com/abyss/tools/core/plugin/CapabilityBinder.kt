@@ -54,6 +54,8 @@ class CapabilityBinder(
             val callerPackage: String,
             val capability: String,
             val grant: SessionGrant,
+            /** ADR-020 D-4：本次签发所用的授权模式（跟随能力提供方的声明，会话登记沿用）。 */
+            val authMode: SessionAuthMode = SessionAuthMode.LEGACY_OWN_AUTH,
         ) : Binding
 
         data class Denied(val code: String, val humanReason: String) : Binding
@@ -146,7 +148,7 @@ class CapabilityBinder(
             sessionId = sessionId,
             authorization = authorization,
         )
-        return Binding.Authorized(caller.packageName, capability, grant)
+        return Binding.Authorized(caller.packageName, capability, grant, authMode)
     }
 
     private fun denied(code: String, human: String): Binding = Binding.Denied(code, human)

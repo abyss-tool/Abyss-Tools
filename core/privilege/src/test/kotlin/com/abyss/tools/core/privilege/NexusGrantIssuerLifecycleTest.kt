@@ -57,20 +57,38 @@ class NexusGrantIssuerLifecycleTest {
     }
 
     @Test
-    fun `已吊销的 grant 不被清扫 - 吊销语义持续有效`() {
+    fun `刚吊销的 grant 在宽限期内仍按 REVOKED 拒绝`() {
         val tick = Tick(1_000_000L)
         val issuer = NexusGrantIssuer(clock = { tick.now }, ttlMs = 1_000L, randomHex16 = tick::nextHex)
         val revokedGrant = issuer.issue(caller, caps)
         assertTrue(issuer.revoke(revokedGrant.grantId))
         repeat(NexusGrantIssuer.SWEEP_THRESHOLD) { issuer.issue(caller, caps) }
-        tick.now += 100_000L
-        issuer.issue(caller, caps)
+        tick.now += 1_500L // 已过期，但过期未满一个 TTL（宽限期内）
+        issuer.issue(caller, caps) // 触发清扫
         assertTrue(issuer.isRevoked(revokedGrant.grantId))
         assertEquals(
             GrantErrorCode.REVOKED,
             (issuer.consume(revokedGrant, caller, caps, tick.now).exceptionOrNull() as NexusGrantException).code,
         )
         assertFalse("重复吊销返回 false", issuer.revoke(revokedGrant.grantId))
+    }
+
+    @Test
+    fun `过期已久的已吊销 grant 连同吊销记录一并清扫 - 表保持有界`() {
+        val tick = Tick(1_000_000L)
+        val issuer = NexusGrantIssuer(clock = { tick.now }, ttlMs = 1_000L, randomHex16 = tick::nextHex)
+        val revokedGrant = issuer.issue(caller, caps)
+        assertTrue(issuer.revoke(revokedGrant.grantId))
+        repeat(NexusGrantIssuer.SWEEP_THRESHOLD) { issuer.issue(caller, caps) }
+        tick.now += 100_000L // 过期远超一个 TTL
+        issuer.issue(caller, caps) // 触发清扫
+        // 宿主授权模式下每次会话回收都会吊销一枚 grant：这些记录不能永久留存
+        assertFalse(issuer.isRevoked(revokedGrant.grantId))
+        assertEquals(
+            "早已过期的 grant 无论是否被吊销都会被拒绝，此时按未签发处理",
+            GrantErrorCode.NOT_ISSUED,
+            (issuer.consume(revokedGrant, caller, caps, tick.now).exceptionOrNull() as NexusGrantException).code,
+        )
     }
 
     @Test

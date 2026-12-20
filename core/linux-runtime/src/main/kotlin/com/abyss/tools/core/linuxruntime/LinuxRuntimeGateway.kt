@@ -19,8 +19,6 @@ import com.abyss.tools.core.plugin.LinuxSessionRegistry
 import com.abyss.tools.core.plugin.PluginBroker
 import com.abyss.tools.core.plugin.PluginIndex
 import com.abyss.tools.plugin.api.PluginContract
-import com.abyss.tools.core.privilege.HostGrantDeniedException
-import com.abyss.tools.core.privilege.SessionAuthMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -133,31 +131,21 @@ class LinuxRuntimeGateway(
                     LinuxSessionOutcome.Rejected(binding.code, binding.humanReason, LinuxRuntimeRemedy.RETRY)
                 }
                 is PluginBroker.Binding.Authorized -> {
-                    val registered = runCatching {
-                        registry.register(
-                            sessionId,
-                            LinuxSessionRegistry.Driver(
-                                callerPackage = hostPackage,
-                                callerSignerSha256 = hostSignerSha256,
-                                owner = LinuxSessionRegistry.Owner.HOST_INTERNAL,
-                                requesterId = requesterId,
-                                // ADR-020 D-4：登记即钉住授权模式与取权身份，续签沿用同一口径。
-                                authMode = authModeOf(index, PluginContract.CAPABILITY_LINUX_RUNTIME_V1),
-                                callerUid = hostUid,
-                            ),
-                        )
-                    }
-                    // 授权点在 broker 放行之后仍可能拒绝（如归墟恰在此刻死亡）——
-                    // 续签口径以账本登记为准，登记被拒即整个会话 fail-closed。
-                    val denied = registered.exceptionOrNull() as? HostGrantDeniedException
-                    if (denied != null) {
-                        // broker 那一步已经签过一份会话令牌：账本登记被拒后把它收回，
-                        // 不留「令牌已签、会话不存在」的孤儿（含其归墟 grant 的联动吊销）。
-                        registry.release(sessionId)
-                        LinuxSessionOutcome.Rejected(denied.decision.code, denied.decision.humanReason, LinuxRuntimeRemedy.REOPEN_SESSION)
-                    } else {
-                        openOnPlugin(sessionId, spec ?: defaultSessionSpec("host-$requesterId"))
-                    }
+                    // ADR-020 D-4：broker 已经经授权点签发了首个令牌；账本只登记会话并沿用
+                    // 它（钉住授权模式与取权身份，续签沿用同一口径），不在这里再取权、再签发。
+                    registry.registerWith(
+                        sessionId,
+                        LinuxSessionRegistry.Driver(
+                            callerPackage = hostPackage,
+                            callerSignerSha256 = hostSignerSha256,
+                            owner = LinuxSessionRegistry.Owner.HOST_INTERNAL,
+                            requesterId = requesterId,
+                            authMode = binding.authMode,
+                            callerUid = hostUid,
+                        ),
+                        binding.grant,
+                    )
+                    openOnPlugin(sessionId, spec ?: defaultSessionSpec("host-$requesterId"))
                 }
             }
         }
@@ -192,25 +180,19 @@ class LinuxRuntimeGateway(
         return when (binding) {
             is CapabilityBinder.Binding.Denied -> ConsumerOpen.Rejected(binding.code, binding.humanReason)
             is CapabilityBinder.Binding.Authorized -> {
-                val registered = runCatching {
-                    registry.register(
-                        sessionId,
-                        LinuxSessionRegistry.Driver(
-                            callerPackage = callerPackage,
-                            callerSignerSha256 = callerSignerSha256.orEmpty(),
-                            owner = LinuxSessionRegistry.Owner.CONSUMER_PLUGIN,
-                            // ADR-020 D-4：授权模式跟随底座提供方；取权身份是消费方自己。
-                            authMode = authModeOf(index, PluginContract.CAPABILITY_LINUX_RUNTIME_V1),
-                            callerUid = callerUid,
-                        ),
-                    )
-                }
-                val denied = registered.exceptionOrNull() as? HostGrantDeniedException
-                if (denied != null) {
-                    // 同上：收回 broker 已签的那份令牌，不留孤儿。
-                    registry.release(sessionId)
-                    return ConsumerOpen.Rejected(denied.decision.code, denied.decision.humanReason)
-                }
+                // ADR-020 D-4：同内部通道 —— 沿用能力绑定器已签发的首个令牌，
+                // 授权模式跟随底座提供方，取权身份是消费方自己。
+                registry.registerWith(
+                    sessionId,
+                    LinuxSessionRegistry.Driver(
+                        callerPackage = callerPackage,
+                        callerSignerSha256 = callerSignerSha256.orEmpty(),
+                        owner = LinuxSessionRegistry.Owner.CONSUMER_PLUGIN,
+                        authMode = binding.authMode,
+                        callerUid = callerUid,
+                    ),
+                    binding.grant,
+                )
                 when (val outcome = openOnPlugin(sessionId, spec)) {
                     is LinuxSessionOutcome.Rejected -> ConsumerOpen.Rejected(outcome.code, outcome.humanReason)
                     is LinuxSessionOutcome.Opened -> ConsumerOpen.Opened(
@@ -228,7 +210,12 @@ class LinuxRuntimeGateway(
         if (!owns(callerPackage, sessionId)) return null
         return when (val lookup = registry.grantFor(sessionId)) {
             is LinuxSessionRegistry.Lookup.Granted -> lookup.grant.toContract()
-            is LinuxSessionRegistry.Lookup.Rejected -> null
+            is LinuxSessionRegistry.Lookup.Rejected -> {
+                // 续签被授权点拒绝（归墟吊销 / 窗口到期）：会话已不可用，账本同步收缩，
+                // 与 openOnPlugin 的口径一致，不留「driver 还在、令牌拿不到」的半开会话。
+                registry.release(sessionId)
+                null
+            }
         }
     }
 
@@ -284,20 +271,6 @@ class LinuxRuntimeGateway(
     private fun owns(callerPackage: String, sessionId: String): Boolean {
         val driver = registry.driverOf(sessionId) ?: return false
         return driver.owner == LinuxSessionRegistry.Owner.CONSUMER_PLUGIN && driver.callerPackage == callerPackage
-    }
-
-    /**
-     * 能力提供方的会话授权模式（ADR-020 D-4）。
-     *
-     * 消费方自己不持有授权，授权模式跟随它所依赖的底座提供方：提供方声明
-     * `shizuku.ownAuth=true` 即旧授权点（双读窗口内放行），否则按宿主授权处理。
-     * 索引里找不到提供方时同样按宿主授权处理 —— 找不到授权声明就不能当作「插件自己会授权」。
-     */
-    private fun authModeOf(index: PluginIndex, capability: String): SessionAuthMode {
-        val provider = index.plugins.firstOrNull { entry ->
-            entry.provides.any { it.capability == capability }
-        }
-        return SessionAuthMode.ofProviderOwnAuth(provider?.shizuku?.ownAuth)
     }
 
     private fun publish(status: LinuxRuntimeStatus): LinuxRuntimeStatus {

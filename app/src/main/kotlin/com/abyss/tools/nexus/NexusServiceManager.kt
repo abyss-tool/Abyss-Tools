@@ -27,5 +27,10 @@ object NexusServiceManager {
         method.invoke(null, SERVICE_NAME) as? IBinder
     }.getOrNull()
 
-    fun isPresent(): Boolean = getService() != null
+    /**
+     * 服务是否在位且可用。只拿到 Binder 不算 —— 常驻进程刚退出时服务表可能还留着
+     * 已死亡的 Binder，此时重复启动的新进程必须继续发布，而不是误以为「已有人值守」
+     * 直接退出（N-NXS-003 FR-004 重复启动幂等）。
+     */
+    fun isPresent(): Boolean = getService()?.isBinderAlive == true
 }

@@ -94,6 +94,8 @@ class PluginBroker(
             val grant: SessionGrant,
             val basePluginId: String,
             val baseVersion: SemVer,
+            /** ADR-020 D-4：本次签发所用的授权模式（由底座提供方的声明推导，会话登记沿用）。 */
+            val authMode: SessionAuthMode = SessionAuthMode.LEGACY_OWN_AUTH,
         ) : Binding
 
         data class Denied(
@@ -216,7 +218,7 @@ class PluginBroker(
             authorization = authorization,
         )
         onAudit(AuditEvent(request.requesterId, sessionId, request.capability, "AUTHORIZED", baseVersion))
-        return Binding.Authorized(request.requesterId, request.capability, grant, basePluginId, baseVersion)
+        return Binding.Authorized(request.requesterId, request.capability, grant, basePluginId, baseVersion, authMode)
     }
 
     companion object {

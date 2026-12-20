@@ -183,7 +183,7 @@ class SessionGrantIssuer(
             nexusGrantId = authorization.nexusGrant?.grantId,
         )
         sweep(now)
-        activeGrants[sessionId] = grant
+        remember(sessionId, grant)
         return grant
     }
 
@@ -216,7 +216,7 @@ class SessionGrantIssuer(
             nexusGrantId = authorization.nexusGrant?.grantId,
         )
         sweep(now)
-        activeGrants[sessionId] = grant
+        remember(sessionId, grant)
         return grant
     }
 
@@ -266,6 +266,25 @@ class SessionGrantIssuer(
         }
         sweep(now)
         return GrantCheck.Valid(grant)
+    }
+
+    /**
+     * 登记会话的当前令牌。被替换的旧令牌不再被任何会话持有，它依赖的归墟 grant
+     * 一并失效（同一枚归墟 grant 不留到 TTL 自然过期，ADR-020 D-4）。
+     *
+     * 并发续签下「被替换者」由 compute 原子取出：每一枚旧令牌只会有一个线程拿到，
+     * 因此只会被吊销一次；被覆盖的令牌也不会漏吊销。
+     */
+    private fun remember(sessionId: String, grant: SessionGrant) {
+        var replaced: SessionGrant? = null
+        activeGrants.compute(sessionId) { _, old ->
+            replaced = old
+            grant
+        }
+        val stale = replaced ?: return
+        if (stale.nexusGrantId != null && stale.nexusGrantId != grant.nexusGrantId) {
+            hostGrantGate.revoke(stale.nexusGrantId)
+        }
     }
 
     /** 撤销会话授权（close / Binder 死亡回收 / 宿主撤销）。返回撤销数。

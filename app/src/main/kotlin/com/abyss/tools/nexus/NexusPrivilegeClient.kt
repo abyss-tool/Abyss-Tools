@@ -4,6 +4,8 @@ import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.privilege.CallerIdentity
 import com.abyss.tools.core.privilege.GrantAuthority
+import com.abyss.tools.core.privilege.NexusAuditEvent
+import com.abyss.tools.core.privilege.NexusAuditKind
 import com.abyss.tools.core.privilege.NexusAuditSink
 import com.abyss.tools.core.privilege.NexusCapability
 import com.abyss.tools.core.privilege.NexusGrant
@@ -27,8 +29,8 @@ import kotlinx.coroutines.runBlocking
  */
 class NexusPrivilegeClient(
     private val monitor: NexusRuntimeMonitor,
-    audit: NexusAuditSink,
-    clock: () -> Long = System::currentTimeMillis,
+    private val audit: NexusAuditSink,
+    private val clock: () -> Long = System::currentTimeMillis,
     /** 宿主统一权限快照读取口径（null = 未并入，只认归墟常驻服务）。 */
     private val hostSnapshot: () -> PrivilegeSnapshot? = { null },
 ) : PrivilegeClient {
@@ -67,7 +69,19 @@ class NexusPrivilegeClient(
             runBlocking { this@NexusPrivilegeClient.request(required, caller) }
 
         override fun revoke(grantId: String) {
-            runBlocking { this@NexusPrivilegeClient.revoke(grantId) }
+            // 联动吊销（会话回收 / 续签替换）：只对仍有效且未吊销的 grant 记账。
+            // Binder 死亡全量失效之后、或同一枚 grant 被重复回收时 grantId 已不存在，
+            // 这是会话回收的常态而不是安全事件，不记拒绝告警。
+            if (issuer.revoke(grantId)) {
+                audit.record(
+                    NexusAuditEvent(
+                        kind = NexusAuditKind.GRANT_REVOKED,
+                        atEpochMs = clock(),
+                        grantId = grantId,
+                        detail = "revoked (session reclaim)",
+                    ),
+                )
+            }
         }
     }
 

@@ -68,7 +68,9 @@ class NexusFacetTest {
         )
         assertEquals(before.capabilities, after.capabilities)
         assertEquals(before.tier, after.tier)
-        assertEquals(before.pulseState(), after.pulseState())
+        val required = setOf(Capability.SHIZUKU_SHELL)
+        assertEquals("归墟就绪不改变功能放行", before.allows(required), after.allows(required))
+        assertFalse(after.allows(required))
         assertFalse("归墟就绪不等于 Shizuku 兼容通道已授权", after.has(Capability.SHIZUKU_SHELL))
         assertTrue(after.nexus.ready)
     }

@@ -85,6 +85,21 @@ class LinuxSessionRegistry(
     }
 
     /**
+     * 登记会话并沿用调用方**已经签发**的首个 grant（不再取权、不再签发）。
+     *
+     * 会话打开时 PluginBroker / CapabilityBinder 已经经授权点签过一份令牌；账本登记
+     * 只负责把它记住，供续签与关闭使用 —— 避免一次会话打开签出两份令牌、留下一枚
+     * 无人回收的归墟 grant。
+     *
+     * @throws IllegalArgumentException 令牌不属于该会话（拒绝登记，绝不替调用方改写归属）。
+     */
+    fun registerWith(sessionId: String, driver: Driver, firstGrant: SessionGrant) {
+        require(firstGrant.sessionId == sessionId) { "首个 grant 不属于该会话，拒绝登记" }
+        drivers[sessionId] = driver
+        latest[sessionId] = firstGrant
+    }
+
+    /**
      * 取当前可用 grant：缓存的一份尚未临近过期则原样复用；否则为同一会话重新签发
      * （新 nonce，身份与 sessionId 不变）。并发续签可能各拿到一份不同 nonce 的 grant，
      * 二者都有效 —— 插件只做形态与钉定校验，不消耗 nonce。

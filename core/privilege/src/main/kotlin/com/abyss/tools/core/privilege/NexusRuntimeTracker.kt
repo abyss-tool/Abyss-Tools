@@ -37,7 +37,8 @@ data class ReconnectPlan(val attempt: Int, val delayMs: Long)
  * 覆盖的迁移：
  *  - `Idle`（服务不存在）→ `Ready`（探测到 Binder 且可读运行信息）；
  *  - `Ready` → `Dead`（Binder 死亡回调）→ `Reconnecting`（按 [ReconnectPolicy] 重探）
- *    → `Ready`（重连成功）或 `Failed`（重试用尽）；
+ *    → `Ready`（重连成功）或 `Failed`（重试用尽）；`Dead` 是独立的中间态，
+ *    由调用方先扇出再安排重连；
  *  - 重入幂等：重新探测成功即回到 Ready 并清零重试计数；死亡后再次死亡不叠加计数。
  *
  * 启动期相位（EnvMissing / Preserved / Spawning / Bound）由 starter 与首次绑定流程
@@ -71,12 +72,16 @@ class NexusRuntimeTracker(
     /**
      * Binder 死亡：进入 Dead（可观测的独立状态，V-011）。重连由 [nextReconnect] 另行安排，
      * 便于调用方先扇出「已死亡」再扇出「重连中」。
-     * 重连途中再次收到死亡回调时保持现状，不重置已推进的重试计数（死亡回调可能重复触发）。
+     * 重连途中再次收到死亡回调不是一次新的死亡：保持现状、不重置也不推进重试计数
+     * （死亡回调可能重复触发），此时返回 false，调用方不得再安排重连。
+     *
+     * @return true = 进入 Dead，调用方应接着调用 [nextReconnect]；false = 重连途中的重复回调，忽略。
      */
     @Synchronized
-    fun onBinderDied(reason: String): NexusPhase {
-        if (phase == NexusPhase.Reconnecting) return phase
-        return transition(NexusPhase.Dead, 0, reason)
+    fun onBinderDied(reason: String): Boolean {
+        if (phase == NexusPhase.Reconnecting) return false
+        transition(NexusPhase.Dead, 0, reason)
+        return true
     }
 
     /**

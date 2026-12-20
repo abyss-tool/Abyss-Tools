@@ -45,7 +45,8 @@ class NexusRuntimeTrackerTest {
         val tracker = NexusRuntimeTracker()
         assertEquals(NexusPhase.Idle, tracker.phase)
         assertEquals(NexusPhase.Ready, tracker.onReady())
-        assertEquals(NexusPhase.Dead, tracker.onBinderDied(dead))
+        assertTrue("就绪后的死亡是一次新的死亡", tracker.onBinderDied(dead))
+        assertEquals(NexusPhase.Dead, tracker.phase)
         assertEquals(0, tracker.attempt)
         assertFalse(tracker.reconnecting)
         assertTrue(tracker.note!!.contains("Binder 已死亡"))
@@ -110,7 +111,8 @@ class NexusRuntimeTrackerTest {
         tracker.onBinderDied(dead)
         tracker.nextReconnect()
         tracker.nextReconnect(retryFailure)
-        assertEquals(NexusPhase.Reconnecting, tracker.onBinderDied(dead))
+        assertFalse("重连途中的重复死亡回调不是新的死亡", tracker.onBinderDied(dead))
+        assertEquals(NexusPhase.Reconnecting, tracker.phase)
         assertEquals(2, tracker.attempt)
         assertEquals(3, tracker.nextReconnect()!!.attempt)
     }
@@ -122,7 +124,8 @@ class NexusRuntimeTrackerTest {
         tracker.onBinderDied(dead)
         tracker.nextReconnect()
         tracker.onReady()
-        assertEquals(NexusPhase.Dead, tracker.onBinderDied(dead))
+        assertTrue(tracker.onBinderDied(dead))
+        assertEquals(NexusPhase.Dead, tracker.phase)
         assertEquals(0, tracker.attempt)
         val again = tracker.nextReconnect()
         assertEquals(1, again!!.attempt)
@@ -145,7 +148,8 @@ class NexusRuntimeTrackerTest {
         assertEquals(NexusPhase.Idle, tracker.reset("用户重新发起"))
         assertEquals(0, tracker.attempt)
         assertEquals("用户重新发起", tracker.note)
-        assertNull(tracker.reset())
+        assertEquals(NexusPhase.Idle, tracker.reset())
+        assertNull("不带说明的重置不保留旧说明", tracker.note)
     }
 
     @Test

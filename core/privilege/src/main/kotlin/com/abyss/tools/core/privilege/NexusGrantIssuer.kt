@@ -132,19 +132,23 @@ class NexusGrantIssuer(
     }
 
     /**
-     * 机会性清扫：过期超过一个 TTL 的未吊销 grant 移出签发表，长驻进程不再无界增长。
+     * 机会性清扫：过期超过一个 TTL 的 grant 移出签发表（已吊销的连同吊销记录一并移除），
+     * 长驻进程不再无界增长 —— 否则宿主授权模式下每次会话回收都会留下一条永久记录。
      *
-     * 宽限一个 TTL 是为了保住错误码语义 —— 刚过期的 grant 仍能返回 [GrantErrorCode.EXPIRED]
-     * 而不是 [GrantErrorCode.NOT_ISSUED]；已吊销条目保留（吊销语义必须持续有效）。
+     * 宽限一个 TTL 是为了保住错误码语义：刚过期或刚吊销的 grant 仍能分别返回
+     * [GrantErrorCode.EXPIRED] 与 [GrantErrorCode.REVOKED]；过期已久之后无论哪种
+     * 情况都会被拒绝，此时按 [GrantErrorCode.NOT_ISSUED] 处理。
      */
     private fun sweepLocked(now: Long) {
         if (issued.size < SWEEP_THRESHOLD) return
         val iterator = issued.entries.iterator()
         while (iterator.hasNext()) {
-            val grant = iterator.next().value
+            val entry = iterator.next()
+            val grant = entry.value
             val expiredAt = grant.issuedAtEpochMs + grant.ttlMs
-            if (grant.grantId !in revoked && now - expiredAt > grant.ttlMs) {
+            if (now - expiredAt > grant.ttlMs) {
                 iterator.remove()
+                revoked.remove(grant.grantId)
             }
         }
     }

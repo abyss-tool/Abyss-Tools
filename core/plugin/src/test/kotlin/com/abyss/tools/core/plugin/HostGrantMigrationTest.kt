@@ -84,8 +84,9 @@ class HostGrantMigrationTest {
         authority: GrantAuthority?,
         windowOpen: () -> Boolean,
         audits: Audits = Audits(),
+        clock: () -> Long = { 1_000L },
     ) = SessionGrantIssuer(
-        clock = { 1_000L },
+        clock = clock,
         hostIdentity = "test-host",
         hostGrantGate = HostGrantGate(
             authority = authority,
@@ -100,8 +101,16 @@ class HostGrantMigrationTest {
     fun `旧授权点 - 窗口内签发成功且不带归墟 grant（与迁移前行为一致）`() {
         val authority = FakeAuthority()
         val audits = Audits()
-        val grant = issuer(authority, { true }, audits)
-            .issue("com.abyss.plugin.appbuilder", hostSignerHex, "linux-runtime-v1", "sess-1")
+        val sessionIssuer = issuer(authority, { true }, audits)
+        val authorization = sessionIssuer.authorize(SessionAuthMode.LEGACY_OWN_AUTH, hostCaller)
+        assertTrue(authorization is HostGrantDecision.Authorized)
+        val grant = sessionIssuer.issue(
+            "com.abyss.plugin.appbuilder",
+            hostSignerHex,
+            "linux-runtime-v1",
+            "sess-1",
+            authorization = authorization as HostGrantDecision.Authorized,
+        )
         assertEquals(GrantScope.PLUGIN, grant.scope)
         assertNull("旧授权点的授权动作在插件自己那边", grant.nexusGrantId)
         assertTrue("旧授权点不该发起宿主取权", authority.authorized.isEmpty())
@@ -187,24 +196,76 @@ class HostGrantMigrationTest {
     fun `宿主授权会话 - 每次续签都重新经授权点并更新溯源`() {
         val authority = FakeAuthority()
         var now = 1_000_000L
-        val registry = LinuxSessionRegistry(issuer(authority, { true }), clock = { now })
+        // 签发器与账本共用同一时钟：令牌何时临近过期、何时必须续签才是真实时机
+        val registry = LinuxSessionRegistry(issuer(authority, { true }, clock = { now }), clock = { now })
         val first = registry.register("s-1", hostDriver)
         assertEquals("nx-0000000000000001", first.nexusGrantId)
         assertEquals(1, authority.authorized.size)
 
-        now += SessionGrantIssuer.INTERNAL_GRANT_TTL_SEC * 1000L - LinuxSessionRegistry.REFRESH_LEAD_MS
+        // 距过期还早：沿用缓存令牌，不取权也不换 nonce
+        now += 10_000L
+        val cached = (registry.grantFor("s-1") as LinuxSessionRegistry.Lookup.Granted).grant
+        assertEquals(first.nonce, cached.nonce)
+        assertEquals(1, authority.authorized.size)
+
+        // 进入提前量（距过期不足 10 秒）：重新经授权点取权并签发新令牌
+        now += SessionGrantIssuer.INTERNAL_GRANT_TTL_SEC * 1000L - 10_000L - LinuxSessionRegistry.REFRESH_LEAD_MS
         val renewed = (registry.grantFor("s-1") as LinuxSessionRegistry.Lookup.Granted).grant
         assertEquals("nx-0000000000000002", renewed.nexusGrantId)
+        assertTrue("续签必须换 nonce", renewed.nonce != first.nonce)
         assertEquals(2, authority.authorized.size)
         // 取权身份就是登记时钉下的 driver 身份（uid + 包名 + 证书摘要）
         assertEquals(hostCaller, authority.authorized.last().first)
     }
 
     @Test
+    fun `续签替换旧令牌 - 被替换者依赖的归墟 grant 一并吊销`() {
+        val authority = FakeAuthority()
+        var now = 1_000_000L
+        val registry = LinuxSessionRegistry(issuer(authority, { true }, clock = { now }), clock = { now })
+        val first = registry.register("s-1", hostDriver)
+        assertTrue("首个令牌仍在使用，不应被吊销", authority.revoked.isEmpty())
+
+        now += SessionGrantIssuer.INTERNAL_GRANT_TTL_SEC * 1000L - LinuxSessionRegistry.REFRESH_LEAD_MS
+        val renewed = (registry.grantFor("s-1") as LinuxSessionRegistry.Lookup.Granted).grant
+        assertEquals(listOf(first.nexusGrantId), authority.revoked)
+
+        registry.release("s-1")
+        assertEquals("关闭会话只吊销当前令牌依赖的 grant", listOf(first.nexusGrantId, renewed.nexusGrantId), authority.revoked)
+    }
+
+    @Test
+    fun `registerWith 沿用已签发的首个令牌 - 不再取权也不再签发`() {
+        val authority = FakeAuthority()
+        var now = 1_000_000L
+        val sessionIssuer = issuer(authority, { true }, clock = { now })
+        val registry = LinuxSessionRegistry(sessionIssuer, clock = { now })
+        // 会话打开的真实流程：底座不再自行持有授权 → broker 经授权点签发首个令牌
+        //（一次取权、一次签发），并把所用授权模式带在结果上
+        val stripped = PluginIndex(plugins = fixtureIndex().plugins.map { it.copy(shizuku = null) })
+        val binding = broker(sessionIssuer).getInternalSession(internalRequest(), stripped, installedBase, "s-open")
+        val opened = binding as PluginBroker.Binding.Authorized
+        assertEquals(SessionAuthMode.HOST_GRANT, opened.authMode)
+        assertEquals(1, authority.authorized.size)
+
+        registry.registerWith("s-open", hostDriver, opened.grant)
+        val cached = (registry.grantFor("s-open") as LinuxSessionRegistry.Lookup.Granted).grant
+        assertEquals("账本沿用的就是已签发的那份令牌", opened.grant.nonce, cached.nonce)
+        assertEquals("登记本身不再取权", 1, authority.authorized.size)
+
+        try {
+            registry.registerWith("s-other", hostDriver, opened.grant)
+            fail("令牌不属于该会话时应当拒绝登记")
+        } catch (e: IllegalArgumentException) {
+            assertNull(registry.driverOf("s-other"))
+        }
+    }
+
+    @Test
     fun `宿主授权会话 - 归墟被吊销后续签 fail-closed 并给出人话错误码`() {
         val authority = FakeAuthority()
         var now = 1_000_000L
-        val registry = LinuxSessionRegistry(issuer(authority, { true }), clock = { now })
+        val registry = LinuxSessionRegistry(issuer(authority, { true }, clock = { now }), clock = { now })
         registry.register("s-1", hostDriver)
         authority.grant = false
         now += SessionGrantIssuer.INTERNAL_GRANT_TTL_SEC * 1000L - LinuxSessionRegistry.REFRESH_LEAD_MS
@@ -218,7 +279,7 @@ class HostGrantMigrationTest {
         val authority = FakeAuthority()
         var windowOpen = true
         var now = 1_000_000L
-        val registry = LinuxSessionRegistry(issuer(authority, { windowOpen }), clock = { now })
+        val registry = LinuxSessionRegistry(issuer(authority, { windowOpen }, clock = { now }), clock = { now })
         val legacyDriver = hostDriver.copy(authMode = SessionAuthMode.LEGACY_OWN_AUTH, callerUid = null)
         assertNull(registry.register("s-legacy", legacyDriver).nexusGrantId)
         windowOpen = false
@@ -233,7 +294,8 @@ class HostGrantMigrationTest {
         val authority = FakeAuthority()
         val registry = LinuxSessionRegistry(issuer(authority, { true }))
         val grant = registry.register("s-1", hostDriver)
-        assertEquals(1, registry.release("s-1"))
+        assertTrue(registry.release("s-1"))
+        assertFalse("不存在的会话无可释放", registry.release("s-1"))
         assertEquals(listOf(grant.nexusGrantId), authority.revoked)
         // 旧授权点会话没有归墟 grant，回收时不应产生吊销
         registry.register("s-legacy", hostDriver.copy(authMode = SessionAuthMode.LEGACY_OWN_AUTH))
@@ -256,14 +318,20 @@ class HostGrantMigrationTest {
     }
 
     @Test
-    fun `续签被拒后账本不再保留该会话的可用令牌`() {
+    fun `续签被拒 - 返回人话错误码且不签发新令牌，会话由调用方释放`() {
         val authority = FakeAuthority()
         var now = 1_000_000L
-        val registry = LinuxSessionRegistry(issuer(authority, { true }), clock = { now })
+        val registry = LinuxSessionRegistry(issuer(authority, { true }, clock = { now }), clock = { now })
         registry.register("s-1", hostDriver)
         authority.grant = false
         now += SessionGrantIssuer.INTERNAL_GRANT_TTL_SEC * 1000L
-        assertTrue(registry.grantFor("s-1") is LinuxSessionRegistry.Lookup.Rejected)
+        val lookup = registry.grantFor("s-1")
+        assertTrue(lookup is LinuxSessionRegistry.Lookup.Rejected)
+        assertEquals("E_NEXUS_DENIED", (lookup as LinuxSessionRegistry.Lookup.Rejected).code)
+        // 登记时取权一次，被拒的续签又重新经了一次授权点：共两次取权尝试，均无新令牌
+        assertEquals(2, authority.authorized.size)
+        // 账本本身只报告结果；会话的收缩由调用方（LinuxRuntimeGateway）按统一口径执行
+        assertNotNull(registry.driverOf("s-1"))
         registry.release("s-1")
         assertNull(registry.driverOf("s-1"))
     }
@@ -311,9 +379,10 @@ class HostGrantMigrationTest {
     @Test
     fun `内部通道 - 底座声明 ownAuth 即旧授权点，窗口内照常签发`() {
         val authority = FakeAuthority()
-        val grant = broker(issuer(authority, { true })).getInternalSession(internalRequest(), fixtureIndex(), installedBase, "s-int")
-        assertTrue(grant is PluginBroker.Binding.Authorized)
-        assertNull((grant as PluginBroker.Binding.Authorized).grant.nexusGrantId)
+        val binding = broker(issuer(authority, { true })).getInternalSession(internalRequest(), fixtureIndex(), installedBase, "s-int")
+        val ok = binding as PluginBroker.Binding.Authorized
+        assertEquals("底座声明 ownAuth → 旧授权点", SessionAuthMode.LEGACY_OWN_AUTH, ok.authMode)
+        assertNull(ok.grant.nexusGrantId)
         assertTrue(authority.authorized.isEmpty())
     }
 
@@ -339,6 +408,7 @@ class HostGrantMigrationTest {
         val binding = broker(issuer(authority, { false })).getInternalSession(internalRequest(), stripped, installedBase, "s-int")
         val ok = binding as PluginBroker.Binding.Authorized
         assertNotNull(ok.grant.nexusGrantId)
+        assertEquals(SessionAuthMode.HOST_GRANT, ok.authMode)
         assertEquals(hostCaller, authority.authorized.single().first)
     }
 

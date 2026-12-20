@@ -19,7 +19,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CopyOnWriteArrayList
-import kotlin.coroutines.coroutineContext
 
 /** 归墟运行态（供控制台与 PrivilegeClient 消费）。 */
 data class NexusRuntimeState(
@@ -154,32 +153,45 @@ class NexusRuntimeMonitor(
         boundBinder = binder
     }
 
-    /** Binder 死亡回调（Binder 线程）：扇出监听 → 进入 Dead → 启动自动重连。 */
+    /**
+     * Binder 死亡回调（Binder 线程）：扇出监听 → 进入 Dead → 启动自动重连。
+     *
+     * 重连途中重复触发的死亡回调不是新的死亡：状态机保持重连进度，这里也不再调度。
+     */
     private fun onBinderDied() {
         deathListeners.forEach { listener -> runCatching { listener() } }
+        var repeated = false
+        var exhausted = false
         val firstPlan: ReconnectPlan? = synchronized(this) {
             recipient = null
             boundBinder = null
-            // 先扇出可观测的 Dead，再安排重连（V-011：Dead → Reconnecting → Failed 全程可见）。
-            tracker.onBinderDied(DEAD_REASON)
-            _state.value = disconnectedState(NexusPhase.Dead)
-            val plan = tracker.nextReconnect()
-            if (plan == null) {
-                _state.value = disconnectedState(NexusPhase.Failed)
+            if (!tracker.onBinderDied(DEAD_REASON)) {
+                repeated = true
+                null
             } else {
-                _state.value = disconnectedState(NexusPhase.Reconnecting)
-                scheduleReconnectLocked(plan)
+                // 先记下 Dead 再安排重连。StateFlow 会合并同一同步块内的连续赋值，
+                // 界面通常直接看到 Reconnecting / Failed；死亡事实由 note 与审计事件留痕。
+                _state.value = disconnectedState(NexusPhase.Dead)
+                val plan = tracker.nextReconnect()
+                exhausted = plan == null
+                if (plan == null) {
+                    _state.value = disconnectedState(NexusPhase.Failed)
+                } else {
+                    _state.value = disconnectedState(NexusPhase.Reconnecting)
+                    scheduleReconnectLocked(plan)
+                }
+                plan
             }
-            plan
         }
+        if (repeated) return
         audit?.invoke(
             NexusAuditEvent(
                 kind = NexusAuditKind.RECONNECT,
                 atEpochMs = clock(),
-                detail = if (firstPlan == null) {
-                    "binder dead; reconnect exhausted"
-                } else {
-                    "binder dead; reconnect #${firstPlan.attempt} in ${firstPlan.delayMs}ms"
+                detail = when {
+                    exhausted -> "binder dead; reconnect exhausted"
+                    firstPlan != null -> "binder dead; reconnect #${firstPlan.attempt} in ${firstPlan.delayMs}ms"
+                    else -> "binder dead"
                 },
             ),
         )
@@ -217,7 +229,7 @@ class NexusRuntimeMonitor(
                     plan = following
                 }
             } finally {
-                synchronized(this) {
+                synchronized(this@NexusRuntimeMonitor) {
                     // 只清理自己占的槽位：期间可能已被新一轮重连或手动重探替换
                     if (reconnectJob === coroutineContext[Job]) reconnectJob = null
                 }
