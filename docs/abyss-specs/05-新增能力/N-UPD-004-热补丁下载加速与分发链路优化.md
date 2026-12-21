@@ -41,7 +41,7 @@
 | `T_check` | 检查开始 → `UpdateCheckResult` 返回 | P50 ≤ 1.5 s，P95 ≤ 2.5 s（WiFi/4G） |
 | `T_first_byte` | 点击下载 → 首次进度回调 | P95 ≤ 1.5 s |
 | `R_eff` | `asset.sizeBytes / (DOWNLOAD_COMPLETED − DOWNLOAD_STARTED)` | 单连接被限速场景 ≥ 3× 基线；链路跑满时不劣化（允许 ±5%） |
-| `D_ratio` | 相邻版本升级实际下载字节 / 整包 `sizeBytes` | ≤ 0.25；差分不划算时诚实回退整包并记原因 |
+| `D_ratio` | 相邻版本升级实际下载字节 / 整包 `sizeBytes` | ≤ 0.5（2026-12-22 按发布仓实测重标定，0.25 为设计初值，见 §12.2 0.7）；差分不划算时诚实回退整包并记原因 |
 | `retry_count` / `mirror_switch` | 单会话重下次数 / 镜像切换次数 | 相比基线下降 ≥ 50%；切换不导致整包重下 |
 | `verify_ms` | 下载结束 → 摘要校验完成 | ≤ 300 ms（14 MB 级，流式摘要后接近常数） |
 | `fallback_rate` | 增量合成失败回退整包比例 | ≤ 5% |
@@ -114,7 +114,7 @@ SettingsScreen.downloadAndInstall
 
 | 编号 | 目标 |
 | --- | --- |
-| G1 | 接通端到端 vcdiff 增量链（与 `N-UPD-001` 合并收口），相邻版本下载量 ≤ 整包 25% |
+| G1 | 接通端到端 vcdiff 增量链（与 `N-UPD-001` 合并收口），相邻版本下载量 ≤ 整包 50%（0.7 实测重标定；原 25% 为设计初值） |
 | G2 | 清单阶段从 4–6 次串行 RTT 降到 ≤ 2 轮并发 RTT，且不破坏原始字节验签 |
 | G3 | 镜像按「实测吞吐 + 地域 + 健康度」择优，冷启动不再盲试大陆反代 |
 | G4 | 条件式多段 Range 并发 + 内容身份续传 + 流式摘要，单连接受限时提速、链路跑满时不劣化 |
@@ -205,7 +205,7 @@ installVerified → PackageInstaller（同签名 + 发布者指纹）
      VCDIFF 格式；压缩用 zstd，AOSP OTA 亦采用 bsdiff + ZSTD 缩减体积[citation:2]）；
   3. 本地自验：用纯 JVM 解码语义（或 Python 参考实现）合成 → 产物 sha256
      必须等于 target APK sha256；不一致即拒绝该差分包；
-  4. 体积门禁：size(patch.zst) ≤ 0.25 × size(target.apk)，否则**不发补丁**
+  4. 体积门禁：size(patch) ≤ 0.5 × size(target.apk)，否则**不发补丁**
      （只发整包），并在发布日志写明 skip reason；
   5. 输出元数据：fromTag / toTag / sizeBytes / sha256 / baseSha256 /
      targetSha256 / compression / chunkSha256s（分片摘要，见 §5.5）。
@@ -503,7 +503,7 @@ docs/release-notes/v<版本>.md（每个发布批次一行一条，N-ENG-010 门
 | FR-011 | 摘要在下载流中增量计算；`verify_ms` 不得随资产体积线性增长（14MB 级 ≤ 300ms）。 |
 | FR-012 | 决策优先级：直达增量 > 聚合直达 > BFS 多跳 > 整包；跨 N 版升级不得产生 N 次安装。 |
 | FR-013 | 合成前校验基 APK 摘要、后校验目标 APK 摘要；任一失败删除产物并自动回退整包，不阻塞升级。 |
-| FR-014 | 差分包压缩解压受 zip bomb 三重上限；`size(patch) > 0.25 × size(apk)` 时不得发布补丁。 |
+| FR-014 | 差分包压缩解压受 zip bomb 三重上限；`size(patch) > 0.5 × size(apk)` 时不得发布补丁（阈值单点定义于 `make_vcdiff.DEFAULT_MAX_RATIO`，`validate_patch_channel.MAX_PATCH_RATIO` 同步镜像；0.25 → 0.5 重标定见 §12.2 0.7）。 |
 | FR-015 | 预热默认关闭，仅 WiFi + 电量条件满足且用户显式开启时执行；绝不自动安装、不外传数据、不申请新权限。 |
 | FR-016 | 五个 `update.fast.*` 开关任一关闭后，行为与旧链一致；旧链入口保留至少两个发布版本。 |
 | FR-017 | `UpdateTracer` 输出 §1.2 全部指标；诊断导出默认脱敏、零外传。 |
@@ -558,7 +558,7 @@ docs/release-notes/v<版本>.md（每个发布批次一行一条，N-ENG-010 门
 
 1. **VCDIFF 生成器选型**：`VcdiffDecoder` 支持的指令子集需先做兼容性摸底；候选 open-vcdiff / xdelta3 / bsdiff+zstd（AOSP OTA 采用 bsdiff + ZSTD 缩减体积[citation:2]）。选型的硬判据是「产物能被仓内 `VcdiffDecoderTest` 夹具解码」。
 2. **是否允许签名清单动态下发新下载域**（方案 B）：涉及 `ADR-008` 信任面解释，需单独 ADR 与安全评审；本文默认否决。
-3. **聚合窗口 N 与体积阈值 0.25**：由 P0 真实基线标定，标定前为设计初值。
+3. **聚合窗口 N 与体积阈值**：体积阈值已于 2026-12-22 按发布仓实测重标定为 0.5（§12.2 0.7）；聚合窗口 N 维持 ≤ 8。
 4. **分片阈值（8 MiB / 500 KB/s）与最大段数 8**：同真实网络 A/B 后固化。
 5. **与 `N-UPD-002` 灰度通道叠加**：beta 通道是否需要独立差分链与 `channel` 字段判定。
 6. **预热默认策略**：是否对 WiFi + 充电场景默认开启（隐私与流量取舍）。
@@ -573,6 +573,7 @@ docs/release-notes/v<版本>.md（每个发布批次一行一条，N-ENG-010 门
 | 0.4 | 2026-12-10 | **P0 硬卡死事故修复（用户实测反馈：v0.11.89 → v0.11.91 升级失败「APK 版本（164）与通道声明（165）不一致」）**。根因三叠：① 发布节奏（90→91 间隔 15 分钟）把用户落在 N-2 基座；② 旧链 BFS 只取首跳，合成 N-1 中间产物；③ 装前期望门禁（`InstallExpectation`）钉最新版 versionCode → 首跳必拒，且该失败无整包回退 —— 跨版本用户永久卡死。修复（三面）：**客户端** `resolvePatchChain` 改返回全链路径（`Available.patchChain`），`UpdateManager.downloadAndSynthesizeChain` 逐跳一次合成到终态（每跳双重摘要校验 + 终态与通道整包摘要复核 + 中间产物清理），设置页自更新流沿链合成；**兑底**：`InstallExpectationViolation` 类型化 —— 装前版本不一致自动回退整包下载，不再死胡同；**发布侧**：`auto-release.yml` delta 步为最近 3 个历史基座各生成 base→N 聚合差分（extras.list），`publish_release.py --extra-patch-list` 校验后上传并把聚合腿同时写进 `patches[]`（旧客户端 BFS 单跳逃生）与 `aggregates[]`（delta 聚合直达），写后自检新增本版条目 base/target 摘要齐全门禁（FR-002）。验证：UpdateCheckerTest 新增 5 例（全路径 / 聚合腿最短路 / 两跳真差分链式合成 / 中间跳篡改失败清理 / 空链旧清单拒绝）+ 通道契约夹具补聚合腿镜像。状态：已实施。 |
 | 0.6 | 2026-12-11 | **v3 实验全量下线裁决（用户指令：「下载速度还没之前快，恢复之前的下载方式，实验性内容直接不要了」）**。五条加速实验链与 v2 AUTO 内置化**整体移除**：① batch（getSignedBatch 批量并发验签 + 逐份回退事件）删除，检查链回退逐份验签拉取；② race（MirrorHealthStore 健康分 / raceEnabled / localRegion / RemoteMirrorIndex 远端镜像目录消费）删除，择镜回退目录序 + probeCache 延迟升序 + 失败冷却（NB-1 探测修复保留）；③ chunk（ChunkedDownloader / FastDownloadPlanner / downloadRange / 清单 chunkSize·chunkSha256s 字段）删除，回退单连接 `.part` 断点续传；④ delta（aggregates 聚合直达消费与字段）删除，跨版本链回 BFS 全链（发布侧写入 patches[] 的聚合腿同构天然被 BFS 最短路消费，无需客户端专用逻辑）；⑤ prefetch（PrefetchScheduler / AbyssApplication 条件读取器 / 仪表盘与设置页 prefetchBest 接线）删除，回退用户显式点击才下载；⑥ 流式摘要（downloadWithDigest / RESUME_STALE / SLOW_LINK / CHUNK_VERIFY_FAILED 实验失败分类）删除，校验回退全盘 SHA-256。实验链九处地标显式下线；`AutoUpdateBuiltInTest` / `UpdateCheckerFastTest` 等实验单测删除；`bench_update.py` 与其 CI 仿真步骤下线。**保留（与速度实验无关）**：0.4 P0 硬卡死根治（patchChain 全路径 + downloadAndSynthesizeChain 一次合成到终态 + 期望违约回退闩，UpdateEngineTest 全链用例钉死）与发布侧差分链（make_vcdiff / publish_release 聚合腿 ——客户端 ignoreUnknownKeys 前向兼容停读）、validate_patch_channel 契约门禁。下载行为 = v0.11.49 基线（单连接断点续传 + 整包缓存命中秒回 + 跨版本链一次合成）。状态：已实施。 |
 | 0.5 | 2026-12-11 | **v2 内置化（用户指令：「将更新加速等实验性功能内置到补丁更新里，每次更新自动检测最佳下载方案」）**。五个 `update.fast.*` 实验开关与设置页「更新加速（实验，默认关闭）」卡片全量删除（FR-016 就地修订）；加速链装配侧恒注入 `UpdateFastFlags.AUTO`（新哨兵，五链常开）：① batch 常开 + 传输层失败自动回退逐份验签拉取（验签失败不被兑底掩盖，fail-closed 不降）；② race 常开（`MirrorRouter.raceEnabled = { true }`，每次下载健康分自动择优）；③ chunk 入口仅保留体积门槛（≥ 8 MiB，不再要求清单声明 chunkSize —— 未声明时用默认分片大小，分片摘要为空 → 整包级 SHA-256 终局校验），是否真分片由 64 KiB 探测片实测吞吐自动裁决，选型结果落诊断事件 `autoScheme`（可观测）；④ delta 常开（聚合直达 = 下载量最小方案优先）；⑤ prefetch 内置（WiFi/电量门槛自动判定，Android 条件读取器进程级安装于 `AbyssApplication`；`PrefetchScheduler.prefetchBest` 方案自动检测：补丁链优先预热（`downloadPatch` 新增缓存命中秒回 + 坏缓存自愈）→ 无链才预热整包；设置页与仪表盘启动自动检查两路均接线）。单测新增 `AutoUpdateBuiltInTest`（AUTO 哨兵 / 批量回退 / 验签不放松 / 补丁缓存秒回 / 分片自动检测 / 预热方案检测六组）；`UPDATE_CHANNEL.md` 同步。状态：已实施。 |
+| 0.7 | 2026-12-22 | **体积门禁按发布仓实测重标定 0.25 → 0.5（修复热补丁通道事实停摆）**。现象：发布仓 `patches.json` 最新差分停在 `v0.12.91 → v0.12.92`，v0.12.93～v0.12.110 连续 18 版`delivery.patch=false`，客户端只能整包。根因不在流水线而在阈值与 APK 形态脱节：`classes*.dex` 走 deflate（minSdk 26 < 28，AGP 默认压缩），压缩流内任一字节变化即令其后整段失配，差分体积 ≈ 发生变化的 dex 压缩流之和而非真实改动量；v0.12.92 之前通常仅 1 个 dex 变化（4.88 MB / 22.69 MB = 21.5%，贴线通过），v0.12.93 并入文件预览库后 D8 的 dex 切分边界随版本漂移，日常发布固定 2 个 dex 变化 —— v0.12.109→110 实测 8.80 MB / 24.11 MB = 36.5%，v0.12.108→109 = 37.0%，跨两版聚合腿 108→110 = 37.1%，全部被 0.25 拒发。裁决：0.25 本就是「待基线标定的设计初值」（§12.1-3），按实测重标定为 0.5 —— 语义为「补丁至少省一半流量」，覆盖 2-dex 日常发布，3 个及以上 dex 变化（库升级类，约 58%+）仍诚实回退整包。落点：`tools/make_vcdiff.py` `DEFAULT_MAX_RATIO`（单点定义）、`tools/validate_patch_channel.py` `MAX_PATCH_RATIO`（夹具镜像）、`auto-release.yml` / `local_gate.sh` 注释、FR-014 / G1 / `D_ratio`、`ADR-016`、`docs/UPDATE_CHANNEL.md`。**评估后否决的替代方案**：dex 改为不压缩存储（`useLegacyPackaging=false`）可让差分按字节复用，但整包 24.1 MB → 71.6 MB，且 dex 索引重编号使差分仍有 3.0～6.0 MB，合并后首个版本仍只能整包、设备端 LZMA 解码字典翻倍 —— 得不偿失。多跳链成本守卫（链合计 ≥ 整包时 AUTO 改走整包）另案由 `N-UPD-005` 承接（独立 PR，不改本规格矩阵）。 |
 
 ---
 
