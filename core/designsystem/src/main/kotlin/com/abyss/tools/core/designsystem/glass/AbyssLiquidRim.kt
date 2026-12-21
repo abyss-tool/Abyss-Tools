@@ -33,10 +33,16 @@ import kotlin.math.sign
  * 都不建（关闭后静止零 invalidate）；(0,1] → 两档输出 alpha 同比缩放。
  * 设置页「边缘渐变光」关掉时，栏顶 1px rim 与本层流光必须一起消失。
  *
- * 双模式（FEAT-033）：[AbyssRimMode.FLOW] 为现状（速度驱动流光，参数
+ * 双模式（FEAT-033）：[AbyssRimMode.FLOW] 为现状（甩光带，着色器参数
  * 逐字冻结）；[AbyssRimMode.CLEAR] 为清透玻璃档 —— 光带冻结中心、rim
  * 增益 1.45、四角镜面点光、相对侧（右下）轻暗边，**静止与运动下高光
  * 均静态可见、不随速度位移**（FR-005）。
+ *
+ * N-UI-013 液态透镜：`uStretch` / `uVelocity` 不再来自独立的速度
+ * Animatable，而是透镜前缘 − 尾缘的有向拉伸（[AbyssLiquidMotion.velocity]）
+ * —— 透镜被拉向行进方向时光带被甩向透镜根部一侧，前缘保持透亮；尾缘
+ * 追上前缘后 State 不写，静止零 invalidate 纪律不变。透镜拉伸成宽胶囊时
+ * 着色器按当前 `uSize` 求胶囊 SDF，rim 自动贴合新几何。
  *
  * 零耗电纪律（硬条件，改动前必读）：
  *  - 不用 `infiniteTransition` / `withFrameMillis` 常驻循环 —— 常驻底栏的

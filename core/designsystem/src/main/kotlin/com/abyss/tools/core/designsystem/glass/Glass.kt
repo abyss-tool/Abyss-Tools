@@ -157,7 +157,7 @@ val LocalGlassLensScale = compositionLocalOf { 1f }
 /**
  * 液滴放大图标开关（v0.11.22）：false 时选中字形不再绘制 1.18× 的
  * 放大图标，只保留玻璃透镜与选中色薄膜（更接近纯 iOS 液滴的观感）。
- * 零位移档（默认开）由 ③ 就地放大选中字形；旧交接模式由 4c 液滴内
+ * 零位移档（默认开）由静态图标层就地放大选中字形；交接档由透镜取景窗
  * 放大 —— 两条路径同一 1.18 系数（开关名副其实，详见底栏 ③ 注释）。
  */
 val LocalGlassDropletMagnify = compositionLocalOf { true }
@@ -166,9 +166,11 @@ val LocalGlassDropletMagnify = compositionLocalOf { true }
 val LocalGlassEdgeTint = compositionLocalOf { AbyssEdgeTint.COLD }
 
 /**
- * 液滴弹动效果开关（设置页「液态玻璃弹动」）：false = 现状平稳吸附
- *（spring 阻尼 0.9 / stiffness 420，N-UI-003 R05 手感）；true = 恢复
- * 弹性回弹（阻尼 0.62 / stiffness 380，切换与松手吸附带回弹）。
+ * 液态玻璃弹动效果开关（设置页「液态玻璃弹动」）：false = 平稳吸附
+ *（前缘 spring 阻尼 0.9 / stiffness 420，N-UI-003 R05 手感；尾缘阻尼
+ * 0.8 / 刚度 120 —— 透镜照常「先拉伸后收拢」只是不过冲）；true = 弹性
+ * 回弹（前缘阻尼 0.62 / stiffness 380，尾缘阻尼 0.5 / 刚度 150 —— 收拢后
+ * 向对侧鼓一下再回位，参考视频里的果冻回弹，N-UI-013）。
  *
  * 只改弹簧参数，不进 [rememberAbyssLiquidMotion] 的 remember key ——
  * 开关切换不得重建 motion、不得清空拖动状态（FEAT-033 已登记教训）。
@@ -180,10 +182,13 @@ val LocalGlassLiquidBounce = compositionLocalOf { false }
 
 /**
  * 图标零位移开关（设置页「图标零位移」，FR-TOUCH-001，默认 true）：
- * true = ③ 图标层 `zIndex` 恒在液滴之上、恒定可见（只换 tint），
- * ② 字形副本与 4c 液滴内图标整层下线，透镜改采真实背景 —— 触碰反馈
- * 只在玻璃材质绘制层（液滴形变 / 触碰弧光）发生，图标节点零位移。
- * false = 逐字还原旧交接观感（③ 淡出 + 4c 淡入的跨层字形交接）。
+ * true = 图标层 `zIndex` 恒在液态透镜之上、恒定可见（只换 tint / 选中
+ * 放大），透镜只折射真实背景 —— 触碰反馈只在玻璃材质绘制层（透镜形变 /
+ * 触碰弧光）发生，图标节点零位移。
+ * false = 交接观感（N-UI-013 取景窗形态）：基础层在透镜覆盖到的槽位按
+ * 覆盖度互补淡出，透镜作为取景窗绘制该槽字形。旧「透镜折射字形副本」
+ * 层已随 N-UI-013 整层下线（字形折射是「图标偏上 / 重影 / 消失」系列
+ * 反馈的根因）。
  */
 val LocalGlassZeroDisplacement = compositionLocalOf { true }
 

@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -45,14 +43,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
 import com.abyss.tools.core.designsystem.theme.AbyssDimens
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
@@ -109,41 +106,31 @@ import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.pressScale
 import androidx.compose.ui.tooling.preview.Preview
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * 主界面底部导航 —— 悬浮椭圆胶囊玻璃栏 + 会滑动的液滴小椭圆选中指示器。
+ * 主界面底部导航 —— 悬浮胶囊玻璃栏 + 会拉伸吸附的「液态透镜」选中指示器。
  *
- * v0.9.6：移除 BarTint/BarStyle/DropletStyle 文件级硬编码常量，改为
- * 在 Composable 体内从 [LocalAbyssGlassPalette] 读取当前明暗档色板 ——
- * 修 v0.9.5 白天模式硬编码近黑 0xD90A0E13 的 Bug。整栏 blur 从 26dp 收敛
- * 到 14dp，浅色模式白膜已足够塑形，过度模糊会让底色透不出来发灰。
+ * N-UI-013 液态透镜重构（依据参考视频「国内各家 App 对 iOS 27 液态玻璃的
+ * 适配」—— 酷安 / 小米运动健康 / 支付宝的切换瞬间逐帧取材）：
+ *  - 透镜不再是「一枚刚性药丸平移滑过去」，而是前缘 / 尾缘双弹簧：点按
+ *    切 tab 时先被拉成横跨两槽的胶囊、再回弹收拢到目标槽；拖动时前缘
+ *    黏手、尾缘锚在原槽，跨过槽位中点即让位吸附（模型见 [AbyssLiquidMotion]）；
+ *  - 透镜是 layout 阶段的可变宽胶囊（[resolveLensEdges]）—— 真实采样
+ *    背景（blur + lens 折射）随宽度逐帧重算，全程零重组、静止零 invalidate；
+ *  - R03「透镜折射字形副本」层（旧 ②，N-WP-008 补丁二轮的 LENS 档）整层
+ *    下线：字形折射曾是「图标偏上 / 重影 / 消失」系列反馈的根因 —— 字形
+ *    现在只由静态层（零位移，默认）或取景窗层（交接档）绘制，透镜只
+ *    折射真实背景。
  *
- * N-UI-003（图标偏上 / 图标重复根治）：
- *  - R02 单一几何基准：[navGlyphBaseline] —— 以 [BarBodyHeight] 为唯一
- *    测量高度；液滴路径（② / 4c）图标几何中心 = 槽位几何中心（= 底栏
- *    几何中心），删除旧 `-8dp` 跨高度 offset 补偿；放大对整列统一缩放
- *    并固定 [TransformOrigin.Center]（缩放后几何中心不漂移）。
- *  - R03 单一图标源（裁决 D4）：[NavGlyphSource] 由 magnify 与
- *    indicatorStyle 一次性裁决当前唯一图标提供方 —— 任意开关组合下
- *    同一 tab 只有一个可见图标，杜绝「透镜折射 + 4c 副本」重影。
- *  - R05 拖动上抛已随 N-ANIM-003 换页动效整体下线（2026-12-11 用户指令
- *    「删掉换页动效」）：NavDragState / onDragStateChange 接线删除，
- *    拖动反馈只剩液滴自身的位移动画（本文件内闭环）。
+ * v0.9.6：色板在 Composable 体内从 [LocalAbyssGlassPalette] 读取当前明暗档
+ *（修 v0.9.5 白天模式硬编码近黑 Bug）。
  *
- * FR-TOUCH-001 / FR-TOUCH-002（图标零位移 + 边缘高光 / 长按形变）：
- *  - 零位移模式（[LocalGlassZeroDisplacement] 默认开）：③ 图标层
- *    `zIndex(1f)` 恒在液滴之上、恒定可见（只换 tint）；② 字形副本与
- *    4c 液滴内图标整层下线，透镜改采真实背景 —— 旧「③ 淡出 + 4c 淡入」
- *    交接期间两层同字形同时可见的错位 / 重影根因整体移除；关闭开关
- *    逐字还原旧交接观感。
- *  - 触碰反馈只发生在玻璃材质绘制层：4d-2 触碰弧光（[abyssTouchRim]）
- *    + 长按形变（[AbyssLiquidMotion.deform] 独立通道，回弹 spring 阻尼
- *    可调）；③ 的 PressInteraction 收集只驱动 motion（按下膨胀 / 松手
- *    回弹），图标节点本身零位移、零缩放、零 alpha 变化。
+ * N-UI-003：R02 单一几何基准（[NavGlyph] 图标几何中心 = 槽位几何中心）；
+ * R05 拖动松手「停哪落哪」（round 前缘，不按速度外推）。
+ *
+ * FR-TOUCH-001 / FR-TOUCH-002：图标零位移（默认）与长按形变 / 回弹阻尼
+ * 语义原样保留 —— 触碰反馈只发生在玻璃材质绘制层。
  */
 data class AbyssNavItem(
     val icon: ImageVector,
@@ -153,23 +140,17 @@ data class AbyssNavItem(
 
 /**
  * R03 裁决 D4「单一图标源」：当前唯一可见图标的提供方。
- *
- *  - [LENS]：`magnify = false && FROSTED`（默认档）—— 选中图标由 ② 的
- *    `layerBackdrop` 经液滴透镜折射提供（既有路径，字形改为居中绘制）；
- *  - [SINGLE_FRONT]：`magnify = true || CLEAR` —— 图标由液滴 4c 唯一
- *    前景层提供；② 不再登记字形副本（透镜改采真实背景），③ 选中项
- *    alpha 恒 0 —— 三层绝不重复绘制同一字形。
+ *  - [STATIC]（零位移，默认）：图标层 zIndex 恒在透镜之上、恒定可见（只换
+ *    tint / 选中放大）；透镜只折射真实背景；
+ *  - [LENS_WINDOW]（交接档，[LocalGlassZeroDisplacement] = false）：基础层在
+ *    透镜覆盖到的槽位淡出，透镜作为取景窗绘制该槽字形 —— 覆盖度互补，
+ *    同一槽位任意时刻只有一份可见字形。
  */
-private enum class NavGlyphSource { LENS, SINGLE_FRONT }
+private enum class NavGlyphSource { STATIC, LENS_WINDOW }
 
 /** R03：一次性裁决当前唯一图标提供方（设置项字段与存储值零改动）。 */
-private fun resolveGlyphSource(
-    magnify: Boolean,
-    style: AbyssIndicatorStyle,
-): NavGlyphSource = when {
-    magnify || style == AbyssIndicatorStyle.CLEAR -> NavGlyphSource.SINGLE_FRONT
-    else -> NavGlyphSource.LENS
-}
+private fun resolveGlyphSource(zeroDisplacement: Boolean): NavGlyphSource =
+    if (zeroDisplacement) NavGlyphSource.STATIC else NavGlyphSource.LENS_WINDOW
 
 /** 玻璃底栏基准高度（N-UI-002 FR-002：语义尺寸 token 化，值不变）。 */
 val AbyssBottomBarHeight = AbyssDimens.GlassBottomBarHeight
@@ -178,23 +159,27 @@ val AbyssBottomBarHeight = AbyssDimens.GlassBottomBarHeight
 private val MonoBarHeight = AbyssDimens.MonoBottomBarHeight
 
 private val BarBodyHeight = 72.dp
-private val DropletHeight = 56.dp
+
+/** 透镜高度：恒在 72dp 栏体内（上下各留 8dp），N-UI-012 零外凸裁决不变。 */
+private val LensHeight = 56.dp
+
 private val BarHorizontalPadding = 12.dp
 private val SlotSpacing = 4.dp
 
 /**
- * R02 单一垂直基准：② / ③ 图标行共用的垂直 padding（Base 列布局的
- * 图标 + 标签与液滴路径的居中图标都以 [BarBodyHeight] 为唯一测量高度，
- * 由 [NavGlyph] 的 `centerIcon` 形态保证几何中心 = 槽位几何中心 ——
- * 三套 y 口径收敛为一条公式，不再各自推导）。
+ * R02 单一垂直基准：图标层的垂直 padding（以 [BarBodyHeight] 为唯一测量
+ * 高度，图标几何中心 = 槽位几何中心）。
  */
 private val NavGlyphRowVerticalPadding = 6.dp
+
+/** 「液滴放大图标」开关的选中字形放大系数。 */
+private val NavSelectedGlyphScale = 1.18f
 
 @Composable
 private fun rememberBarStyle(): AbyssGlassStyle {
     // 整栏玻璃：blur 14dp（v0.9.6 从26dp收敛，浅色白膜不需要重模糊）；
     // N-UI-006：整栏不启用 lensDepth —— 大平面径向凸起会让背后整层内容
-    // 畸变，透镜凸起只留给液滴小胶囊。
+    // 畸变，透镜凸起只留给透镜小胶囊。
     return remember { resolveBarGlassStyle() }
 }
 
@@ -218,7 +203,7 @@ private fun rememberDropletStyle(indicatorStyle: AbyssIndicatorStyle): AbyssGlas
 }
 
 /**
- * N-UI-006：液滴样式纯函数（单测锚点）。
+ * N-UI-006：透镜样式纯函数（单测锚点）。
  *
  * 光学升级（依据技术调研截图结论 —— 真折射/色散/透镜凸起需 AGSL API 33+，
  * 低版本 lens() 整体跳过自动降级为纯模糊）：
@@ -247,7 +232,7 @@ internal fun resolveDropletGlassStyle(
     )
     // CLEAR 档（§4.2）：blurEnabled = false 跳过 vibrancy + blur（零
     // 模糊，背景 100% 清晰透出）；lens 只走边缘带（2.0/10dp）+ 色散；
-    // 液滴膜 tint 用 clearDropletTint 极薄白/黑纱（≤0.08 alpha）；
+    // 透镜膜 tint 用 clearDropletTint 极薄白/黑纱（≤0.08 alpha）；
     // N-UI-006：叠加透镜凸起（lensDepth）。
     AbyssIndicatorStyle.CLEAR -> AbyssGlassStyle(
         blurRadius = 0.dp,
@@ -401,42 +386,27 @@ fun AbyssGlassBottomBar(
         pressDeform = LocalGlassPressDeform.current,
         reboundDamping = LocalGlassReboundDamping.current,
     )
-    val iconsBackdrop = rememberLayerBackdrop()
     val magnify = LocalGlassDropletMagnify.current
-    // FR-TOUCH-001 零位移模式（默认开）：③ 图标层 zIndex 恒在液滴之上、
-    // 恒定可见（只换 tint）；② 字形副本与 4c 液滴内图标整层下线，透镜改采
-    // 真实背景 —— 触碰反馈只在玻璃材质绘制层（液滴形变 / 触碰弧光）发生。
-    // false = 逐字还原旧交接观感（③ 淡出 + 4c 淡入的跨层字形交接）。
+    // FR-TOUCH-001 零位移模式（默认开）：图标层 zIndex 恒在透镜之上、恒定
+    // 可见（只换 tint），透镜直接采真实背景。false = 交接档：基础层在透镜
+    // 覆盖到的槽位淡出，透镜作为取景窗绘制该槽字形。
     val zeroDisplacement = LocalGlassZeroDisplacement.current
     // R03 D4：一次性裁决当前唯一图标提供方。
-    // N-WP-008 补丁二轮：无采样源（T0 透传让位 / FROSTED 断路 / 一切
-    // backdrop == null 场景）时 ② 字形副本层不登记、LENS 档透镜折射
-    // 无从提供选中图标 —— 此时统一裁决 SINGLE_FRONT，由 4c 前景层兜底
-    // 绘制，杜绝「无源时选中图标整格消失」（安全模式存量缺陷一并收口）。
-    // FR-TOUCH-001 零位移模式同样裁决 SINGLE_FRONT —— 但 4c 不上线
-    //（图标恒定可见于 ③，zIndex 在液滴之上），透镜直接采真实背景
-    //（纯背景采样，图标让位 ③）。
+    // N-WP-008 补丁二轮 → N-UI-013 收口：无采样源（T0 透传让位 / FROSTED
+    // 断路 / 一切 backdrop == null 场景）时透镜是 M3 卡面而非玻璃取景窗
+    // —— 取景窗失去前提，统一裁决 STATIC，由静态图标层兜底绘制（安全
+    // 模式存量缺陷「无源时选中图标消失」一并收口）。
     val glyphSource = if (backdrop == null) {
-        NavGlyphSource.SINGLE_FRONT
-    } else if (zeroDisplacement) {
-        NavGlyphSource.SINGLE_FRONT
+        NavGlyphSource.STATIC
     } else {
-        resolveGlyphSource(magnify, indicatorStyle)
-    }
-    // LENS 档透镜采 ②（字形副本层）；SINGLE_FRONT 档 ② 不登记字形，
-    // 透镜改采真实背景（纯背景采样 —— 折射内容而非图标，图标让位 4c）。
-    // 零位移模式 ② 不登记（字形副本整层下线），透镜同样采真实背景。
-    val lensBackdrop: Backdrop? = when {
-        backdrop == null -> null
-        glyphSource == NavGlyphSource.LENS -> iconsBackdrop
-        else -> backdrop
+        resolveGlyphSource(zeroDisplacement)
     }
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val density = LocalDensity.current
     val palette = LocalAbyssGlassPalette.current
-    // v0.11.12：边缘光总闸（0 = 设置页「边缘渐变光」已关）—— 液滴 4d 与
-    // 整栏 top rim（Glass.kt surfaceBlock）共用同一系数，开关才名副其实。
+    // v0.11.12：边缘光总闸（0 = 设置页「边缘渐变光」已关）—— 透镜边缘光
+    // 与整栏 top rim（Glass.kt surfaceBlock）共用同一系数，开关才名副其实。
     val edgeGlow = LocalGlassEdgeGlow.current
     val edgeTint = LocalGlassEdgeTint.current
     val edgeColor = resolveEdgeColor(palette, edgeTint)
@@ -445,7 +415,7 @@ fun AbyssGlassBottomBar(
     val barStyle = rememberBarStyle()
     val dropletStyle = rememberDropletStyle(indicatorStyle)
 
-    // FEAT-033：4b 薄膜 alpha 与 4d 边缘光模式按档位分支；FROSTED 档数值
+    // FEAT-033：选中色薄膜 alpha 与边缘光模式按档位分支；FROSTED 档数值
     // 与 v0.9.10 逐字一致（dropletIndicatorAlpha / press*0.08 / FLOW）。
     val indicatorAlpha = when (indicatorStyle) {
         AbyssIndicatorStyle.FROSTED -> palette.dropletIndicatorAlpha
@@ -453,11 +423,10 @@ fun AbyssGlassBottomBar(
     }
     val indicatorPressGain = if (indicatorStyle == AbyssIndicatorStyle.FROSTED) 0.08f else 0.04f
     val rimMode = if (indicatorStyle == AbyssIndicatorStyle.CLEAR) AbyssRimMode.CLEAR else AbyssRimMode.FLOW
-    // 色温档位与明暗双档同时对流光生效：FROSTED + 冷白旧实现强制
-    // Color.White(alpha=1)，绕过 palette.rimColor 的深/浅档 alpha
-    //（深色 0.42 / 浅色 0.55）—— 黑夜模式下 Pure White 叠加
-    // BlendMode.Plus 高光即用户反馈的「指示器发白过曝」。统一取
-    // resolveEdgeColor(palette, edgeTint)，与整栏描边 / AGSL 高光同色同强度。
+    // 色温档位与明暗双档同时对流光生效：统一取 resolveEdgeColor(palette,
+    // edgeTint)，与整栏描边 / AGSL 高光同色同强度（FROSTED + 冷白旧实现
+    // 强制 Color.White 绕过 palette 深浅档 alpha，黑夜模式叠加 Plus 即
+    // 用户反馈的「指示器发白过曝」）。
     val rimColor = edgeColor
 
     var barWidthPx by remember { mutableIntStateOf(0) }
@@ -470,8 +439,6 @@ fun AbyssGlassBottomBar(
         0f
     }
     val stridePx = slotWidthPx + spacingPx
-    val slotWidthDp = with(density) { slotWidthPx.toDp() }
-    val dropletX: () -> Float = { padPx + motion.visualIndex.value * stridePx }
 
     Box(
         modifier = modifier
@@ -479,11 +446,10 @@ fun AbyssGlassBottomBar(
             .height(BarBodyHeight)
             .onGloballyPositioned { barWidthPx = it.size.width }
             .pointerInput(items.size, motion, stridePx) {
-                var lastUptime = 0L
                 detectHorizontalDragGestures(
-                    onDragStart = { lastUptime = 0L; motion.beginDrag() },
+                    onDragStart = { motion.beginDrag() },
                     onDragEnd = {
-                        // 拖动吸附收尾才提交路由（液滴先收敛再切页）；
+                        // 拖动吸附收尾才提交路由（透镜前缘先收敛再切页）；
                         // target 与当前 tab 相同 → 不触发二次切页。
                         motion.endDrag { target ->
                             if (target != currentSelectedIndex) currentOnSelect(target)
@@ -492,12 +458,8 @@ fun AbyssGlassBottomBar(
                     onDragCancel = { motion.cancelDrag() },
                 ) { change, dragAmount ->
                     change.consume()
-                    val now = change.uptimeMillis
-                    val dtMs = if (lastUptime == 0L) 16L else (now - lastUptime).coerceAtLeast(1L)
-                    lastUptime = now
-                    val velocityPxPerSec = dragAmount / (dtMs / 1000f)
                     if (stridePx > 0f) {
-                        motion.onDrag(dragAmount / stridePx, velocityPxPerSec, stridePx)
+                        motion.onDrag(dragAmount / stridePx)
                     }
                 }
             },
@@ -510,54 +472,14 @@ fun AbyssGlassBottomBar(
             modifier = Modifier.matchParentSize(),
         ) {}
 
-        // ② 背景采样源（R03 D4）：LENS 档登记「居中字形副本」供液滴透镜
-        // 折射（图标几何中心 = 槽位几何中心，R02）；SINGLE_FRONT 档不登记
-        // 字形（空层）—— 透镜改采真实背景，杜绝「折射 + 4c 副本」双重图标。
-        // FR-TOUCH-001 零位移模式：字形副本整层下线（无 glyph 登记 → 本层
-        // 不注册采样源，透镜改采真实背景，图标让位 ③）。
+        // ③ 图标层：零位移模式（默认）zIndex 恒在透镜之上、恒定可见（只换
+        // tint / 选中放大，无 offset / alpha —— FR-TOUCH-001 的硬条件：
+        // 任意滑动 / 长按前后图标节点 getBoundsInRoot() 完全相等）；交接
+        // 模式下按透镜覆盖度互补淡出（取景窗内由 ④ 绘制同一份字形）。
         Row(
             modifier = Modifier
                 .matchParentSize()
-                .graphicsLayer { alpha = 0f }
-                .then(
-                    if (backdrop != null && glyphSource == NavGlyphSource.LENS) {
-                        Modifier.layerBackdrop(iconsBackdrop)
-                    } else {
-                        Modifier
-                    }
-                )
-                .padding(horizontal = BarHorizontalPadding, vertical = NavGlyphRowVerticalPadding),
-            horizontalArrangement = Arrangement.spacedBy(SlotSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (glyphSource == NavGlyphSource.LENS) {
-                items.forEachIndexed { index, item ->
-                    NavGlyph(
-                        item = item,
-                        tint = if (index == selectedIndex) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        // 满高约束：图标几何中心 = 槽位几何中心（= 底栏几何中心）
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        showLabel = false,
-                        centerIcon = true,
-                    )
-                }
-            }
-        }
-
-        // ③ 可见 Base 层：零位移模式（默认）zIndex 恒在液滴之上、恒定可见
-        //（只换 tint，无 offset / scale / alpha —— FR-TOUCH-001 的硬条件：
-        // 任意滑动 / 长按前后图标节点 getBoundsInRoot() 完全相等）；旧交接
-        // 观感（zero_displacement = false）保留逐字淡出公式。
-        Row(
-            modifier = Modifier
-                .matchParentSize()
-                .then(if (zeroDisplacement) Modifier.zIndex(1f) else Modifier)
+                .then(if (glyphSource == NavGlyphSource.STATIC) Modifier.zIndex(1f) else Modifier)
                 .padding(horizontal = BarHorizontalPadding, vertical = NavGlyphRowVerticalPadding),
             horizontalArrangement = Arrangement.spacedBy(SlotSpacing),
             verticalAlignment = Alignment.CenterVertically,
@@ -577,38 +499,38 @@ fun AbyssGlassBottomBar(
                         }
                     }
                 }
-                val tint = if (index == selectedIndex) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                val selected = index == selectedIndex
+                val slotCenterPx = padPx + index * stridePx + slotWidthPx / 2f
                 NavGlyph(
                     item = item,
-                    tint = tint,
-                    showLabel = true,
-                    // 「液滴放大图标」名副其实修复（用户反馈「玻璃与液滴面板
-                    // 选项无法生效」）：零位移档（默认开）下 4c 整层下线，
-                    // magnify 旧实现结构性无消费方 —— 开关形同虚设。现零
-                    // 位移档由 ③ 就地放大选中字形（1.18×，静态选中态变换，
-                    // 与 tint 同拍切换、不参与滑动 / 长按交接，图标零位移
-                    // 硬条件不受影响）；旧交接模式（!zeroDisplacement）仍
-                    // 走 4c 液滴内放大，两条路径同一 1.18 系数。
-                    iconScale = if (zeroDisplacement && magnify && index == selectedIndex) {
-                        1.18f
+                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    // 「液滴放大图标」开关：选中字形就地放大 1.18×（静态选中态
+                    // 变换，与 tint 同拍切换，图标零位移硬条件不受影响）；
+                    // 交接档由 ④ 取景窗内的字形副本放大，静态层不放大。
+                    iconScale = if (glyphSource == NavGlyphSource.STATIC && magnify && selected) {
+                        NavSelectedGlyphScale
                     } else {
                         1f
                     },
                     modifier = Modifier
                         .weight(1f)
                         .then(
-                            if (zeroDisplacement) {
-                                Modifier
-                            } else {
+                            if (glyphSource == NavGlyphSource.LENS_WINDOW) {
                                 Modifier.graphicsLayer {
-                                    val d = abs(motion.visualIndex.value - index)
-                                    alpha = ((d - 0.5f) / 0.25f).coerceIn(0f, 1f)
+                                    // 基础层 alpha = 1 − 覆盖度：透镜盖住的槽位
+                                    // 把字形交给取景窗（layout / draw 阶段读）。
+                                    alpha = 1f - resolveLensHandoffAlpha(
+                                        motion.visualIndex.value,
+                                        motion.anchorIndex.value,
+                                        slotCenterPx,
+                                        padPx,
+                                        slotWidthPx,
+                                        stridePx,
+                                    )
                                 }
-                            }
+                            } else {
+                                Modifier
+                            },
                         )
                         .clip(CircleShape)
                         .combinedClickable(
@@ -623,151 +545,204 @@ fun AbyssGlassBottomBar(
             }
         }
 
-        // ④ 液滴小椭圆
+        // ④ 液态透镜：宽度 / 位置在 layout 阶段按前缘 − 尾缘解析（零重组）。
         if (barWidthPx > 0) {
-            Box(Modifier.matchParentSize()) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .offset { IntOffset(dropletX().roundToInt(), 0) }
-                        .width(slotWidthDp)
-                        .height(DropletHeight)
-                        .graphicsLayer {
-                            // N-UI-003 变更（2026-12-11 用户反馈「拖动会拉长」）：
-                            // 速度驱动的横向拉伸形变（旧 scaleX = 1 + stretch*0.34、
-                            // scaleY = 1 - stretch*0.10）全量下线 —— 拖动中液滴
-                            // 横向最长被拉到 1.34×（叠按压 1.42×），观感即「拉长」。
-                            // 现在只保留等轴按压膨胀（press，两轴同比例 +6%），
-                            // 「液态感」由 4d 流光（stretch/velocity 甩光带）继续
-                            // 承担 —— 速度通道永不参与形变。
-                            // FR-TOUCH-002：长按形变走独立 deform 通道 ——
-                            // 沿水平拉伸 / 纵向收窄（果冻形变只发生在玻璃材质
-                            // 绘制层，与 indexAnim / pressAnim 互不抢属性，
-                            // 松手回弹 spring 阻尼可调）。
-                            val bulb = 1f + motion.press.value * 0.06f
-                            val stretch = 1f + motion.deform.value * motion.deformAmplitude
-                            val thin = 1f - motion.deform.value * motion.deformAmplitude * 0.35f
-                            scaleX = bulb * stretch
-                            scaleY = bulb * thin
-                        }
-                        .clip(CircleShape),
-                ) {
-                    // 4a 玻璃透镜
-                    AbyssGlassSurface(
-                        backdrop = lensBackdrop,
-                        shape = CircleShape,
-                        style = dropletStyle,
-                        m3Container = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        modifier = Modifier.matchParentSize(),
-                    ) {}
-
-                    // 4b 选中色薄膜（FEAT-033：FROSTED palette.dropletIndicatorAlpha
-                    // + press*0.08；CLEAR clearIndicatorAlpha + press*0.04，压低
-                    // 保证背景文字/图标清晰可读）
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .graphicsLayer {
-                                alpha = indicatorAlpha + motion.press.value * indicatorPressGain
-                            }
-                            .background(MaterialTheme.colorScheme.primary, CircleShape),
-                    )
-
-                    // 4c 唯一图标层（SINGLE GLYPH · R03）：SINGLE_FRONT 档
-                    // 绘制唯一一份选中图标 —— 逐项绝对定位（「自身槽位 - 液滴
-                    // 位置」，v0.11.22 公式不变）。
-                    // 修复（用户反馈「先消失后进入液滴再下移」）：4c 复刻 ③
-                    // Base 列布局（showLabel + labelAlpha=0 保留标签占位），容器
-                    // 高取 BarBodyHeight 并上移 (72-56)/2 —— 图标中心与 ③ 的
-                    // 27dp 基准重合（旧 centerIcon 居中于液滴 = 36dp，差 9dp，
-                    // 即 FEAT-033 修订 0.5 登记过的「跳到偏下位置」）。
-                    // alpha 区间与 ③ 的 ((d-0.5)/0.25) 交叉衔接：d=0.5 时 4c
-                    // 全显、③ 全隐，中间无「两层都隐」的图标消失空档。
-                    // FR-TOUCH-001：零位移模式本层整层下线 —— 图标恒定在 ③
-                    //（zIndex 在液滴之上），液滴只留玻璃材质与光效。
-                    if (glyphSource == NavGlyphSource.SINGLE_FRONT && !zeroDisplacement) {
-                        val dropletToBarOffsetPx = with(density) {
-                            ((BarBodyHeight - DropletHeight) / 2f).toPx()
-                        }
-                        Box(Modifier.matchParentSize()) {
-                            items.forEachIndexed { index, item ->
-                                Box(
-                                    modifier = Modifier
-                                        .offset {
-                                            IntOffset(
-                                                (padPx + index * stridePx - dropletX()).roundToInt(),
-                                                -dropletToBarOffsetPx.roundToInt(),
-                                            )
-                                        }
-                                        .requiredWidth(slotWidthDp)
-                                        .requiredHeight(BarBodyHeight)
-                                        .graphicsLayer {
-                                            val distance = abs(motion.visualIndex.value - index)
-                                            alpha = ((0.78f - distance) / 0.28f).coerceIn(0f, 1f)
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    NavGlyph(
-                                        item = item,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        showLabel = true,
-                                        labelAlpha = 0f,
-                                        iconScale = if (magnify) 1.18f else 1f,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // 4d 边缘渐变光（FEAT-033：FROSTED = FLOW 速度甩光带（现状）；
-                    // CLEAR = 静态玻璃高光，光带冻结中心、rim 增益、四角点光）
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .abyssLiquidRim(
-                                motion,
-                                mode = rimMode,
-                                rimColor = rimColor,
-                                glow = edgeGlow,
-                            ),
-                    )
-
-                    // 4d-2 触碰弧光（FR-TOUCH-001）：滑近图标时液滴边缘触碰
-                    // 高光 —— 径向光晕 + 近侧上下渐隐短弧，Plus 加光；与整栏
-                    // 边缘光同一色温（resolveEdgeColor）与同一总闸
-                    //（LocalGlassEdgeGlow），强度取「触碰弧光强度」滑杆；
-                    // 全版本普通 paint，零常驻 invalidate。
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .abyssTouchRim(
-                                motion,
-                                rimColor = edgeColor,
-                                strength = touchRim,
-                                glow = edgeGlow,
-                            ),
-                    )
-
-                    // 4e 液滴轮廓渐变描边（v0.11.22）：与整栏 ① 的边缘渐变高光
-                    // 同一色温、同一总闸；关闭时整条不绘制。
-                    // N-UI-007：停靠位置改由 [resolveRimSweepBrush] 从 225°
-                    // 受光角推导 —— 与整栏描边、AGSL 高光同一光源（旧实现
-                    // 亮带在右缘 0.08/0.92，与左上主光打架）。
-                    if (edgeGlow > 0f) {
-                        val dropletBorder = remember(edgeColor) {
-                            resolveRimSweepBrush(edgeColor)
-                        }
+            LiquidLens(
+                motion = motion,
+                backdrop = backdrop,
+                style = dropletStyle,
+                tint = MaterialTheme.colorScheme.primary,
+                indicatorAlpha = indicatorAlpha,
+                indicatorPressGain = indicatorPressGain,
+                rimMode = rimMode,
+                rimColor = rimColor,
+                edgeColor = edgeColor,
+                edgeGlow = edgeGlow,
+                touchRim = touchRim,
+                padPx = padPx,
+                slotPx = slotWidthPx,
+                stridePx = stridePx,
+                modifier = Modifier.matchParentSize(),
+            ) {
+                // 交接档取景窗（LENS_WINDOW）：逐槽绝对定位「槽位 − 透镜左缘」，
+                // 覆盖度 = 字形 alpha；父级 CircleShape 已裁剪，透镜外的
+                // 字形副本不可见。零位移模式本层不组合（content 为空）。
+                if (glyphSource == NavGlyphSource.LENS_WINDOW) {
+                    val lensHeightPx = with(density) { LensHeight.toPx() }.roundToInt().coerceAtLeast(1)
+                    val slotPxInt = slotWidthPx.roundToInt().coerceAtLeast(1)
+                    items.forEachIndexed { index, item ->
+                        val slotCenterPx = padPx + index * stridePx + slotWidthPx / 2f
                         Box(
-                            Modifier
-                                .matchParentSize()
-                                .clip(CircleShape)
-                                .border(1.dp, dropletBorder, CircleShape)
-                                .graphicsLayer { alpha = edgeGlow },
-                        )
+                            modifier = Modifier
+                                .layout { measurable, constraints ->
+                                    val edges = resolveLensEdges(
+                                        motion.visualIndex.value,
+                                        motion.anchorIndex.value,
+                                        padPx,
+                                        slotWidthPx,
+                                        stridePx,
+                                    )
+                                    val placeable = measurable.measure(Constraints.fixed(slotPxInt, lensHeightPx))
+                                    layout(constraints.maxWidth, constraints.maxHeight) {
+                                        placeable.place((padPx + index * stridePx - edges.left).roundToInt(), 0)
+                                    }
+                                }
+                                .graphicsLayer {
+                                    alpha = resolveLensHandoffAlpha(
+                                        motion.visualIndex.value,
+                                        motion.anchorIndex.value,
+                                        slotCenterPx,
+                                        padPx,
+                                        slotWidthPx,
+                                        stridePx,
+                                    )
+                                },
+                        ) {
+                            NavGlyph(
+                                item = item,
+                                tint = MaterialTheme.colorScheme.primary,
+                                iconScale = if (magnify) NavSelectedGlyphScale else 1f,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 液态透镜（N-UI-013）：可变宽胶囊 —— 左右缘 = [resolveLensEdges]（前缘与
+ * 尾缘之间），高度恒 [LensHeight]、垂直居中于栏体。所有几何在 layout /
+ * graphicsLayer 阶段读 motion State：动画期间只有本节点重布局 + 重绘，
+ * 组合树零感知；尾缘追上前缘后 State 不再写 → 零 invalidate。
+ *
+ * 层序（自下而上）：4a 玻璃透镜 → 4b 选中色薄膜 → 4c 取景窗字形（交接档）
+ * → 4d 边缘渐变流光 → 4d-2 触碰弧光 → 4e 轮廓渐变描边。
+ *
+ * @param handoff 取景窗内容；null = 零位移模式（透镜只留玻璃材质与光效）。
+ */
+@Composable
+private fun LiquidLens(
+    motion: AbyssLiquidMotion,
+    backdrop: Backdrop?,
+    style: AbyssGlassStyle,
+    tint: Color,
+    indicatorAlpha: Float,
+    indicatorPressGain: Float,
+    rimMode: AbyssRimMode,
+    rimColor: Color,
+    edgeColor: Color,
+    edgeGlow: Float,
+    touchRim: Float,
+    padPx: Float,
+    slotPx: Float,
+    stridePx: Float,
+    modifier: Modifier = Modifier,
+    handoff: (@Composable () -> Unit)? = null,
+) {
+    val density = LocalDensity.current
+    val heightPx = with(density) { LensHeight.toPx() }.roundToInt().coerceAtLeast(1)
+    val topPx = with(density) { ((BarBodyHeight - LensHeight) / 2f).toPx() }
+    val deformAmplitude = motion.deformAmplitude
+    Box(
+        modifier = modifier
+            .layout { measurable, constraints ->
+                val edges = resolveLensEdges(
+                    motion.visualIndex.value,
+                    motion.anchorIndex.value,
+                    padPx,
+                    slotPx,
+                    stridePx,
+                )
+                val width = (edges.right - edges.left).roundToInt().coerceAtLeast(1)
+                val placeable = measurable.measure(Constraints.fixed(width, heightPx))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    // 绝对定位（非 placeRelative）：槽位几何以栏左缘为基准，
+                    // 与 ③ 图标行的 Row 布局同一条基准线。
+                    placeable.place(edges.left.roundToInt(), topPx.roundToInt())
+                }
+            }
+            .graphicsLayer {
+                // 按压等轴膨胀 × 长按形变（FR-TOUCH-002 独立 deform 通道）
+                // × 拉伸变薄（体积守恒体感），全部纯函数 [resolveLensScale]。
+                val scale = resolveLensScale(
+                    motion.press.value,
+                    motion.deform.value,
+                    deformAmplitude,
+                    motion.stretch.value,
+                )
+                scaleX = scale.scaleX
+                scaleY = scale.scaleY
+            }
+            .clip(CircleShape),
+    ) {
+        // 4a 玻璃透镜（真实采样背景：blur + lens 折射 + 透镜凸起）
+        AbyssGlassSurface(
+            backdrop = backdrop,
+            shape = CircleShape,
+            style = style,
+            m3Container = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier.matchParentSize(),
+        ) {}
+
+        // 4b 选中色薄膜（FEAT-033：FROSTED palette.dropletIndicatorAlpha
+        // + press*0.08；CLEAR clearIndicatorAlpha + press*0.04，压低保证
+        // 背景文字 / 图标清晰可读）
+        Box(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer {
+                    alpha = indicatorAlpha + motion.press.value * indicatorPressGain
+                }
+                .background(tint, CircleShape),
+        )
+
+        // 4c 取景窗字形（交接档；零位移模式为空）
+        handoff?.invoke()
+
+        // 4d 边缘渐变流光（FEAT-033：FROSTED = FLOW 速度甩光带；CLEAR =
+        // 静态玻璃高光，光带冻结中心、rim 增益、四角点光）。N-UI-013：
+        // 甩带由前缘 − 尾缘的有向拉伸驱动（[AbyssLiquidMotion.velocity]）——
+        // 拉伸时光带被甩向透镜根部一侧，前缘拉伸方向保持透亮。
+        Box(
+            Modifier
+                .matchParentSize()
+                .abyssLiquidRim(
+                    motion,
+                    mode = rimMode,
+                    rimColor = rimColor,
+                    glow = edgeGlow,
+                ),
+        )
+
+        // 4d-2 触碰弧光（FR-TOUCH-001）：按压 / 拖动中透镜边缘的触碰高光
+        // —— 径向光晕 + 近侧上下渐隐短弧；与整栏边缘光同一色温与总闸。
+        Box(
+            Modifier
+                .matchParentSize()
+                .abyssTouchRim(
+                    motion,
+                    rimColor = edgeColor,
+                    strength = touchRim,
+                    glow = edgeGlow,
+                ),
+        )
+
+        // 4e 轮廓渐变描边（v0.11.22）：与整栏 ① 的边缘渐变高光同一色温、
+        // 同一总闸；关闭时整条不绘制。N-UI-007：停靠位置由
+        // [resolveRimSweepBrush] 从 225° 受光角推导 —— 与整栏描边、AGSL
+        // 高光同一光源。
+        if (edgeGlow > 0f) {
+            val lensBorder = remember(edgeColor) { resolveRimSweepBrush(edgeColor) }
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clip(CircleShape)
+                    .border(1.dp, lensBorder, CircleShape)
+                    .graphicsLayer { alpha = edgeGlow },
+            )
         }
     }
 }
@@ -977,66 +952,20 @@ private fun StompboxBottomBarPreview() {
 
 
 /**
- * 槽位字形（② 采样副本 / ③ Base 层 / 4c 唯一图标层共用，R02 单一基准）：
- *
- *  - `centerIcon = false`（③ Base 列布局）：图标 + 标签两段列
- *    （[NavGlyphRowVerticalPadding] 统一垂直 padding）—— 未选中项可读标签；
- *  - `centerIcon = true`（② / 4c 液滴路径）：容器填满槽位高、图标几何
- *    中心 = 槽位几何中心（= 底栏几何中心）；[iconScale] 对整个图标块
- *    `graphicsLayer` 缩放并固定 [TransformOrigin.Center] —— 放大后几何
- *    中心不漂移（旧实现只缩 Icon 且用 -8dp 跨高度补偿，视觉重心上移）。
+ * 槽位字形（静态图标层 ③ / 取景窗 4c 共用，R02 单一基准）：图标 + 标签
+ * 两段列（[NavGlyphRowVerticalPadding] 统一垂直 padding）；[iconScale] 对
+ * 整个字形块 `graphicsLayer` 缩放并固定 [TransformOrigin.Center] —— 放大后
+ * 几何中心不漂移（旧实现只缩 Icon 且用 -8dp 跨高度补偿，视觉重心上移）。
  */
 @Composable
 private fun NavGlyph(
     item: AbyssNavItem,
     tint: Color,
     modifier: Modifier = Modifier,
-    showLabel: Boolean = true,
     iconScale: Float = 1f,
-    /**
-     * 标签透明度。0 = 保留排版占位但不可见 —— 列布局里需要与可见层完全
-     * 同构的列高才能让图标落在同一 y（隐藏标签会少掉 label 行高）。
-     */
-    labelAlpha: Float = 1f,
-    /** R02：图标几何中心对齐槽位几何中心（液滴路径）。 */
-    centerIcon: Boolean = false,
 ) {
-    if (centerIcon) {
-        Box(
-            modifier = modifier.graphicsLayer {
-                scaleX = iconScale
-                scaleY = iconScale
-                transformOrigin = TransformOrigin.Center
-            },
-            contentAlignment = Alignment.Center,
-        ) {
-            if (item.badge != null) {
-                BadgedBox(
-                    badge = {
-                        Text(
-                            text = item.badge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onError,
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .background(MaterialTheme.colorScheme.error)
-                                .padding(horizontal = 4.dp),
-                        )
-                    },
-                ) {
-                    GlyphIcon(item, tint)
-                }
-            } else {
-                GlyphIcon(item, tint)
-            }
-        }
-        return
-    }
     Column(
         modifier = modifier
-            // 4c 复刻 ③ 列布局后仍需「液滴放大图标」：整列统一缩放并固定
-            // TransformOrigin.Center，放大后图标几何中心不漂移（与
-            // centerIcon 分支同款语义，③ 的 iconScale=1f 不加图层）。
             .then(
                 if (iconScale != 1f) Modifier.graphicsLayer {
                     scaleX = iconScale
@@ -1066,14 +995,12 @@ private fun NavGlyph(
         } else {
             GlyphIcon(item, tint)
         }
-        if (showLabel) {
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = item.label,
-                style = MaterialTheme.typography.labelMedium,
-                color = tint.copy(alpha = tint.alpha * labelAlpha),
-            )
-        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = item.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = tint,
+        )
     }
 }
 
