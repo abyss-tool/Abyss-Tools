@@ -48,6 +48,12 @@ class DependencyResolver(
             val missingDeps: List<PluginIndexEntry>,
             /** 已安装依赖的版本快照（升级引导 / 详情页展示用）。 */
             val depVersions: Map<String, SemVer>,
+            /**
+             * 经协商放行的插件（N-SUB-001 FR-005）：插件 id → 诊断码
+             * （`X_NEG_HOST_API_DEGRADED` / `X_NEG_PROVISIONAL`）。宿主 API 不足但插件声明了
+             * DEGRADE / PROVISIONAL 时不硬拒，UI 据此标注「当前为兼容模式」。
+             */
+            val negotiationCodes: Map<String, String> = emptyMap(),
         ) : Resolution
 
         /** 整批拒绝（fail-closed：不安装半成品）。code ∈ DC-102 错误码表。 */
@@ -62,8 +68,9 @@ class DependencyResolver(
         val target = index.plugins.firstOrNull { it.id == targetId }
             ?: return reject("E_DEP_MISSING", "插件 $targetId 不在插件中心索引（可能已归档）—— 无法解析依赖")
 
-        // 步骤 4 的目标侧预检：宿主版本门槛（v1 宿主加载 minHost=2 → fail-closed）
-        hostGate(target)?.let { return it }
+        // 步骤 4 的目标侧预检：宿主版本门槛（STRICT 插件 fail-closed；DEGRADE / PROVISIONAL 协商放行）
+        val negotiated = linkedMapOf<String, String>()
+        hostGate(target, negotiated)?.let { return it }
 
         val order = mutableListOf<PluginIndexEntry>()
         val visiting = linkedSetOf<String>() // DFS 进行中（环检测）
@@ -105,7 +112,7 @@ class DependencyResolver(
                     )
                 }
                 // 提供方宿主门槛
-                hostGate(provider)?.let { return it }
+                hostGate(provider, negotiated)?.let { return it }
                 // c. 区间解析（统一 SemVer 比较，禁止 split('.')）
                 val range = SemVerRange.parse(dep.versionRange)
                     ?: return reject(
@@ -150,16 +157,27 @@ class DependencyResolver(
             installOrder = order.toList(),
             missingDeps = missing,
             depVersions = depVersions,
+            negotiationCodes = negotiated,
         )
     }
 
-    /** minHost ≤ HOST_API 且 minApp ≤ 宿主版本（PLG-001 FR-001 fail-closed）。 */
-    private fun hostGate(entry: PluginIndexEntry): Resolution.Rejection? {
+    /**
+     * minHost ≤ HOST_API 且 minApp ≤ 宿主版本（PLG-001 FR-001）。
+     *
+     * 宿主 API 不足时按插件声明的协商策略处理（N-SUB-001 FR-005）：STRICT（缺省）照旧
+     * fail-closed 拒绝；DEGRADE / PROVISIONAL 记入 [negotiated] 并放行 —— 协商不是「猜」：
+     * 插件必须在清单里显式声明自己能在低版本宿主上降级运行。
+     */
+    private fun hostGate(entry: PluginIndexEntry, negotiated: MutableMap<String, String>): Resolution.Rejection? {
         if (entry.minHost > hostApiVersion) {
-            return reject(
-                "E_HOST_API_TOO_LOW",
-                "请升级深渊工具主壳：${entry.name} 需要 HOST_API ≥ ${entry.minHost}（当前 $hostApiVersion）",
-            )
+            val code = NegotiationPolicy.diagnosticCode(entry.negotiationPolicy, entry.minHost, hostApiVersion)
+            if (code == "E_HOST_API_TOO_LOW") {
+                return reject(
+                    "E_HOST_API_TOO_LOW",
+                    "请升级深渊工具主壳：${entry.name} 需要 HOST_API ≥ ${entry.minHost}（当前 $hostApiVersion）",
+                )
+            }
+            negotiated[entry.id] = code
         }
         // NB-5（fail-closed 收口）：minApp 解析失败必须拒绝 —— 静默跳过门槛
         // 等于坏值（如带 v 前缀）反而「永过低门槛」，违反 PLG-001 FR-001。

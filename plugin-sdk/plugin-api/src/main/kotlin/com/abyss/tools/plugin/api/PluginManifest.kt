@@ -133,6 +133,13 @@ data class PluginManifest(
     val assetChannel: String? = null,
     /** APK 类插件的 Android 包名（hubVersion 0.5.0 起索引透传；宿主据此动态登记消费方）。 */
     val packageName: String? = null,
+    // ── HOST_API v3 可选增量（Abyss Substratum M0 · 旧宿主 ignoreUnknownKeys 天然忽略）──
+    /** 清单结构代际（3 = 带 extensions / negotiation）。 */
+    val manifestVersion: Int? = null,
+    /** 协商策略：STRICT（缺省，旧行为）/ DEGRADE / PROVISIONAL；非法值由宿主按 STRICT 处理。 */
+    val negotiation: String? = null,
+    /** 本插件贡献的扩展点（abyss-extension-v1；宿主只认槽位，不硬编码工具页）。 */
+    val extensions: List<ExtensionDeclaration> = emptyList(),
 ) {
     /** 快捷判定：是否为 `linux-runtime-v1` 的提供方（当前唯一引擎级能力）。 */
     val providesLinuxRuntime: Boolean

@@ -245,6 +245,14 @@ class LinuxRuntimeGateway(
 
     /** 由 Binder 调用方 uid 反查「包名 + 签名」；共享 uid 或读不到签名时返回 null（fail-closed）。 */
     @Suppress("DEPRECATION")
+    /**
+     * 包名是否已登记为 Linux 能力消费方：静态表（旧插件兜底）或动态登记
+     * （已装插件 manifest 的 packageName，新消费方升版即自动入册，无需主壳发版）。
+     * 只作中介服务的前置门；真正的放行在 [CapabilityBinder.getCapability]。
+     */
+    fun isRegisteredConsumer(packageName: String): Boolean =
+        LinuxPluginPackages.CONSUMER_PACKAGES.containsKey(packageName) || capabilityBinder.isRegisteredConsumer(packageName)
+
     fun identifyCaller(uid: Int): Pair<String, String>? {
         val packages = runCatching { context.packageManager.getPackagesForUid(uid)?.toList().orEmpty() }
             .getOrDefault(emptyList())

@@ -48,6 +48,13 @@ class CapabilityBinder(
         fun pluginIdOf(packageName: String): String?
     }
 
+    /**
+     * 调用方包名是否已登记为消费方（动态登记优先：已装插件 manifest 的 packageName；
+     * 静态表兜底）。这只是中介服务的**前置门**：通过后仍须经 [getCapability] 的
+     * 全量校验（发布者指纹、索引 depends 声明、依赖解析、授权点），不构成放行依据。
+     */
+    fun isRegisteredConsumer(packageName: String): Boolean = trust.isConsumerPlugin(packageName)
+
     sealed interface Binding {
         /** 授权通过：下发受限代理所需的令牌（能力绑定完成）。 */
         data class Authorized(

@@ -490,3 +490,8 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/CyberpunkColors.kt :: val zoneEn: String :: 强调色档 ↔ 区域名（N-UI-008 §28：DANGER / PUBLIC / RESTRICTED，区域牌与设置卡区域行数据源）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: HudDockBar( :: 舰坞派发接线（N-UI-008 §28：紧凑宽度 Column(内容舱 + HudDockBar)，展开宽度保留 HudGlassNavRail 右舷舰轨）
 core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDockTest.kt :: fun 页签_标签可点且回调正确index() :: 底部舰坞组合测试（N-UI-008 §28：可点 / 选中语义 / 装饰不进无障碍树 / 数据线色 / 关闭态不组合）
+core/plugin/src/main/kotlin/com/abyss/tools/core/plugin/ExtensionRegistry.kt :: class ExtensionRegistry :: 扩展点注册表（N-SUB-001 / DC-024）
+core/plugin/src/main/kotlin/com/abyss/tools/core/plugin/ExtensionRegistry.kt :: const val SLOT_SERVICE :: 非界面扩展点槽位（DC-024）
+core/plugin/src/main/kotlin/com/abyss/tools/core/plugin/NegotiationPolicy.kt :: fun hostSatisfied :: 能力协商替代硬拒（N-SUB-001 FR-005）
+plugin-sdk/plugin-api/src/main/kotlin/com/abyss/tools/plugin/api/PluginContract.kt :: ACTION_EXTENSION_OPEN :: 扩展点界面拉起动作串（DC-024）
+feature/plugins/src/main/kotlin/com/abyss/tools/feature/plugins/ExtensionPointsSection.kt :: fun ExtensionPointsSection :: 插件详情页扩展点分区（N-SUB-001 AC-003 / AC-004）
