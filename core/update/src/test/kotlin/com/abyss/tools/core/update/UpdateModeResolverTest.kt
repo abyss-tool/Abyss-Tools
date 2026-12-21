@@ -15,7 +15,8 @@ import org.junit.Test
  *
  * 15 夹具 = 3 模式 × 5 链状态（可用 / 空链 / 缺摘要 / 链尾漂移 / baseApk
  * 不可得）—— 结果与规格 §4.2 矩阵逐格对照；allowSilentFallback 仅 AUTO
- * 为真（R7：PATCH 静默改走整包违背「可选」语义）。
+ * 为真（R7：PATCH 静默改走整包违背「可选」语义）。另含 AUTO 成本守卫
+ * 夹具（0.3）：链合计 ≥ 整包改走整包，PATCH 档不受守卫影响。
  */
 class UpdateModeResolverTest {
 
@@ -88,6 +89,70 @@ class UpdateModeResolverTest {
             UpdateMode.AUTO, available(listOf(goodHop)), baseApkAvailable = false,
         )
         assertEquals(UpdatePlanKind.FULL_APK, plan.kind)
+    }
+
+    // ── AUTO 成本守卫（0.3）：链合计字节 ≥ 整包 → FULL_APK ─────────────
+    // 夹具整包 download.sizeBytes = 12_345_678；差分体积 ≈ 变化 dex 压缩流
+    // 之和（N-UPD-004 0.7），多跳链两跳即可超过整包，AUTO 不得比整包更费流量。
+
+    @Test
+    fun `AUTO 多跳链合计 ≥ 整包 → FULL_APK（reason 说明有链却走整包）`() {
+        val hops = listOf(goodHop.copy(sizeBytes = 7_000_000), goodHop.copy(sizeBytes = 6_000_000))
+        val plan = UpdateModeResolver.resolve(UpdateMode.AUTO, available(hops))
+        assertEquals(UpdatePlanKind.FULL_APK, plan.kind)
+        assertEquals(UpdateModeResolver.REASON_CHAIN_COSTLIER_THAN_FULL, plan.reason)
+        // 链本身可用：归因不变，诊断靠 reason 区分「无链」与「链更贵」。
+        assertEquals(ChainVerdict.USABLE, plan.chainVerdict)
+        assertEquals(2, plan.chainHops)
+        assertTrue(plan.allowSilentFallback)
+        assertEquals(12_345_678L, plan.sizeBytes)
+    }
+
+    @Test
+    fun `AUTO 链合计小于整包 → 仍走 PATCH_CHAIN（守卫只拦更贵的链）`() {
+        val hops = listOf(goodHop.copy(sizeBytes = 6_000_000), goodHop.copy(sizeBytes = 6_000_000))
+        val plan = UpdateModeResolver.resolve(UpdateMode.AUTO, available(hops))
+        assertEquals(UpdatePlanKind.PATCH_CHAIN, plan.kind)
+        assertNull(plan.reason)
+        assertEquals(listOf(hops[0], hops[1]), plan.chain)
+        assertEquals(12_000_000L, plan.sizeBytes)
+    }
+
+    @Test
+    fun `AUTO 链合计恰等于整包 → FULL_APK（相等也不走链）`() {
+        val plan = UpdateModeResolver.resolve(
+            UpdateMode.AUTO, available(listOf(goodHop.copy(sizeBytes = 12_345_678))),
+        )
+        assertEquals(UpdatePlanKind.FULL_APK, plan.kind)
+        assertEquals(UpdateModeResolver.REASON_CHAIN_COSTLIER_THAN_FULL, plan.reason)
+    }
+
+    @Test
+    fun `AUTO 通道无整包资产 → 成本守卫不生效（链是唯一出路）`() {
+        val plan = UpdateModeResolver.resolve(
+            UpdateMode.AUTO, available(listOf(goodHop.copy(sizeBytes = 99_000_000)), withFull = false),
+        )
+        assertEquals(UpdatePlanKind.PATCH_CHAIN, plan.kind)
+    }
+
+    @Test
+    fun `PATCH 档链合计 ≥ 整包仍走 PATCH_CHAIN（尊重显式偏好，不设守卫）`() {
+        val plan = UpdateModeResolver.resolve(
+            UpdateMode.PATCH, available(listOf(goodHop.copy(sizeBytes = 99_000_000))),
+        )
+        assertEquals(UpdatePlanKind.PATCH_CHAIN, plan.kind)
+        assertFalse(plan.allowSilentFallback)
+        assertNull(plan.reason)
+    }
+
+    @Test
+    fun `isChainCostlierThanFull —— 整包字节未知不守卫，等于即更贵`() {
+        assertFalse(UpdateModeResolver.isChainCostlierThanFull(listOf(goodHop.copy(sizeBytes = 99)), 0))
+        assertFalse(UpdateModeResolver.isChainCostlierThanFull(listOf(goodHop.copy(sizeBytes = 99)), 100))
+        assertTrue(UpdateModeResolver.isChainCostlierThanFull(listOf(goodHop.copy(sizeBytes = 100)), 100))
+        assertTrue(UpdateModeResolver.isChainCostlierThanFull(
+            listOf(goodHop.copy(sizeBytes = 60), goodHop.copy(sizeBytes = 60)), 100,
+        ))
     }
 
     // ── PATCH 档（优先补丁，失败不静默回退）──────────────────────────

@@ -18,6 +18,13 @@ import com.abyss.tools.core.common.UpdateMode
  * | PATCH（优先补丁） | PATCH_CHAIN；失败**不静默回退**，人话原因 + 显式「改用完整包」 | UNAVAILABLE：禁用主按钮 + 人话原因 |
  * | FULL（完整包覆盖） | FULL_APK（不解析 / 不下载补丁资产） | FULL_APK；无整包资产时 UNAVAILABLE |
  *
+ * AUTO 成本守卫（0.3）：链可用但各跳 sizeBytes 之和不小于整包
+ * download.sizeBytes（且通道发布了整包）→ FULL_APK（[UpdatePlan.reason]
+ * = [REASON_CHAIN_COSTLIER_THAN_FULL]）。差分体积 ≈ 发生变化的 dex 压缩流
+ * 之和（N-UPD-004 0.7），单跳约 9 MB，多跳 BFS 链两跳即超过 24 MB 整包 ——
+ * AUTO 的「诚实降级」语义要求绝不下载比整包更多的字节。PATCH 档尊重用户
+ * 显式偏好不设守卫；通道未发布整包时链是唯一出路，守卫不生效。
+ *
  * chainUsable 判据（复用 SettingsScreen 既有三条件 + baseApk 可得性）：
  *  1. 链非空；
  *  2. 每跳都有 baseSha256 / targetSha256（旧清单缺摘要 → 盲合成必拒）；
@@ -46,7 +53,8 @@ enum class ChainVerdict(val storageKey: String) {
  * @param kind               执行形态（补丁链 / 整包 / 不可用）
  * @param mode               产生本计划的用户模式（诊断 extra 用）
  * @param chain              PATCH_CHAIN 时的补丁链全路径（一次合成到终态）
- * @param reason             UNAVAILABLE 时的人话原因（UI / 诊断直出）
+ * @param reason             非补丁链计划的人话原因（UI / 诊断直出）：UNAVAILABLE 时必填；
+ *                           AUTO 成本守卫改走整包时为说明（REASON_CHAIN_COSTLIER_THAN_FULL）
  * @param allowSilentFallback 仅 AUTO 为 true —— 允许失败静默回退整包；
  *                           PATCH 模式恒 false（R7：静默改走整包违背「可选」语义）
  */
@@ -79,6 +87,21 @@ data class UpdatePlan(
 object UpdateModeResolver {
 
     /**
+     * AUTO 成本守卫命中时的人话原因（[UpdatePlan.reason] / 诊断 planReason 直出）。
+     * 链本身可用（chainVerdict 仍为 USABLE），只是合计字节不低于整包。
+     */
+    const val REASON_CHAIN_COSTLIER_THAN_FULL = "补丁链合计体积不低于整包，改走整包"
+
+    /**
+     * 成本守卫：补丁链合计字节 ≥ 整包字节数即判定「补丁更贵」（相等也不走链 ——
+     * 整包链路更短、无合成开销）。通道未发布整包（sizeBytes 未知）时不守卫。
+     */
+    fun isChainCostlierThanFull(chain: List<PatchInfo>, fullSizeBytes: Long): Boolean {
+        if (fullSizeBytes <= 0) return false
+        return chain.sumOf { it.sizeBytes } >= fullSizeBytes
+    }
+
+    /**
      * 按模式与检查结果产出执行计划（零 IO、零 Android 依赖，可穷举单测）。
      *
      * @param mode             用户模式（AUTO / PATCH / FULL）
@@ -101,6 +124,8 @@ object UpdateModeResolver {
         // 调用方两形态等价；仅细化人话原因，不参与矩阵裁决）。
         val effectiveDelivery = delivery ?: result.manifest.delivery
         val hops = chain.size
+        // AUTO 成本守卫：链可用但合计字节 ≥ 整包 → 整包更省流量，诚实降级。
+        val chainCostlier = chainUsable && isChainCostlierThanFull(chain, fullSizeBytes)
         return when (mode) {
             UpdateMode.FULL -> if (hasFull) {
                 UpdatePlan(
@@ -129,7 +154,7 @@ object UpdateModeResolver {
                 )
             }
 
-            UpdateMode.AUTO -> if (chainUsable) {
+            UpdateMode.AUTO -> if (chainUsable && !chainCostlier) {
                 UpdatePlan(
                     UpdatePlanKind.PATCH_CHAIN,
                     mode,
@@ -144,6 +169,8 @@ object UpdateModeResolver {
                     mode,
                     allowSilentFallback = true,
                     fullSizeBytes = fullSizeBytes,
+                    // 守卫命中时链本身可用 —— reason 说明「为何有链却走整包」。
+                    reason = if (chainCostlier) REASON_CHAIN_COSTLIER_THAN_FULL else null,
                     chainVerdict = chainVerdict,
                     chainHops = hops,
                 )
