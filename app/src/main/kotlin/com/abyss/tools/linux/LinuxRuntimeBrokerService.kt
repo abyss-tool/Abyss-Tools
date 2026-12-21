@@ -8,7 +8,6 @@ import com.abyss.plugin.linux.runtime.RuntimeInfoData
 import com.abyss.plugin.linux.runtime.SessionGrantData
 import com.abyss.plugin.linux.runtime.SessionSpecData
 import com.abyss.tools.ServiceRegistry
-import com.abyss.tools.core.linuxruntime.LinuxPluginPackages
 import com.abyss.tools.core.linuxruntime.LinuxRuntimeGateway
 import com.abyss.tools.plugin.broker.ILinuxRuntimeBroker
 import com.abyss.tools.plugin.broker.LinuxSessionBundleData
@@ -27,14 +26,18 @@ class LinuxRuntimeBrokerService : Service() {
 
         private fun gateway(): LinuxRuntimeGateway = ServiceRegistry.linuxRuntime
 
-        /** 调用方身份只取自 Binder（不可伪造）；只放行主壳自身与已登记的消费方插件包名。 */
+        /**
+         * 调用方身份只取自 Binder（不可伪造）；只放行主壳自身与已登记的消费方插件包名。
+         * 此前这里只认静态表（仅应用构建器）—— 新消费方插件在到达 CapabilityBinder 之前就被
+         * `E_DIRECT_BIND_DENIED` 拒之门外；现改为「动态登记 + 静态兜底」，放行后仍走四重校验。
+         */
         private fun requireCaller(): Pair<String, String> {
             val caller = gateway().identifyCaller(Binder.getCallingUid())
                 ?: throw SecurityException(
                     "[E_DIRECT_BIND_DENIED] 无法识别调用方身份，请通过主壳插件中心建立 Linux 会话",
                 )
             val hostPackage = this@LinuxRuntimeBrokerService.packageName
-            if (caller.first != hostPackage && !LinuxPluginPackages.CONSUMER_PACKAGES.containsKey(caller.first)) {
+            if (caller.first != hostPackage && !gateway().isRegisteredConsumer(caller.first)) {
                 throw SecurityException("[E_DIRECT_BIND_DENIED] 当前应用不是已登记的 Linux 能力消费方插件")
             }
             return caller

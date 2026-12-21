@@ -101,8 +101,13 @@ class PluginManifestV2Test {
     }
 
     @Test
-    fun `HOST_API v2 常量增量齐全`() {
-        assertEquals(2, PluginContract.HOST_API_VERSION)
+    fun `HOST_API v3 常量增量齐全（v2 增量原样保留）`() {
+        assertEquals(3, PluginContract.HOST_API_VERSION)
+        assertEquals(2, PluginContract.HOST_API_V2)
+        assertEquals("com.abyss.tools.plugin.action.EXTENSION_OPEN", PluginContract.ACTION_EXTENSION_OPEN)
+        assertEquals("com.abyss.tools.plugin.EXTENSION_ID", PluginContract.EXTRA_EXTENSION_ID)
+        assertEquals("abyss-extension-v1", PluginContract.EXTENSION_SCHEMA)
+        assertEquals("linux-runtime-v2", PluginContract.CAPABILITY_LINUX_RUNTIME_V2)
         assertEquals("com.abyss.tools.plugin.action.PLUGIN", PluginContract.ACTION_PLUGIN)
         assertEquals(
             "com.abyss.tools.plugin.action.LINUX_RUNTIME",
@@ -137,8 +142,44 @@ class PluginManifestV2Test {
             "https://raw.githubusercontent.com/abyss-tool/abyss-plugin-linux/main/assets/index.json",
             m.assetChannel,
         )
-        // v2 插件在 v1 宿主 fail-closed 判定锚点（宿主侧：minHost > HOST_API_VERSION → 拒）
-        assertTrue(m.minHost == PluginContract.HOST_API_VERSION)
+        // v2 插件在 v1 宿主 fail-closed 判定锚点（宿主侧：minHost > HOST_API_VERSION → 拒）；
+        // HOST_API v3 只增不减：minHost=2 的 Linux 插件在 v3 宿主照常加载，无需把门槛提到 3。
+        assertEquals(PluginContract.HOST_API_V2, m.minHost)
+        assertTrue(m.minHost <= PluginContract.HOST_API_VERSION)
+    }
+
+    @Test
+    fun `HOST_API v3 manifest - extensions 与 negotiation 增量解析（旧字段不受影响）`() {
+        val raw = """
+        {
+          "id": "abyss-plugin-linux", "name": "Linux 运行环境", "version": "0.5.0", "manifestVersion": 3,
+          "minHost": 2, "minApp": "0.10.0", "category": "tools", "summary": "x", "repo": "abyss-tool/abyss-plugin-linux",
+          "negotiation": "DEGRADE",
+          "provides": [{"capability": "linux-runtime-v1", "since": "0.2.0", "stable": true},
+                       {"capability": "linux-runtime-v2", "since": "0.5.0", "stable": false}],
+          "extensions": [
+            {"id": "abyss-plugin-linux.terminal", "type": "TERMINAL_BACKEND", "provides": "pty", "slot": "terminal",
+             "version": "1.0.0", "requiresFeatures": ["PTY"], "minHostApi": 3, "rank": 0, "title": "交互终端"},
+            {"id": "abyss-plugin-linux.about", "type": "SETTINGS_SECTION", "provides": "about", "slot": "settings", "version": "1.0.0"}
+          ]
+        }
+        """.trimIndent()
+        val m = PluginManifest.parse(raw)
+        assertEquals(3, m.manifestVersion)
+        assertEquals("DEGRADE", m.negotiation)
+        assertEquals(2, m.extensions.size)
+        val terminal = m.extensions.first()
+        assertEquals(ExtensionPointType.TERMINAL_BACKEND, terminal.resolvedType)
+        assertEquals(listOf("PTY"), terminal.requiresFeatures)
+        assertEquals(2, m.provides.size)
+        assertTrue(m.provides.any { it.capability == PluginContract.CAPABILITY_LINUX_RUNTIME_V2 })
+        // 旧 manifest（无 v3 字段）解析后增量字段全为缺省值：v2 时代行为不变
+        val legacy = PluginManifest.parse(linuxManifest)
+        assertNull(legacy.manifestVersion)
+        assertNull(legacy.negotiation)
+        assertTrue(legacy.extensions.isEmpty())
+        // 未登记类型不在数据载体里抛异常：由宿主注册表以 X_EXT_TYPE_UNKNOWN 拒绝（单条失败不拖垮整页索引）
+        assertNull(PluginManifest.parse(raw.replace("TERMINAL_BACKEND", "ROOT_SHELL")).extensions.first().resolvedType)
     }
 
     @Test

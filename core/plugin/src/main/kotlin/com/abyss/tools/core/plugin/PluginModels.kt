@@ -2,6 +2,8 @@ package com.abyss.tools.core.plugin
 
 import com.abyss.tools.core.common.SemVer
 import com.abyss.tools.plugin.api.DependSpec
+import com.abyss.tools.plugin.api.ExtensionDeclaration
+import com.abyss.tools.plugin.api.PluginContract
 import com.abyss.tools.plugin.api.PluginShizukuDecl
 import com.abyss.tools.plugin.api.ProvideSpec
 import kotlinx.serialization.Serializable
@@ -60,6 +62,11 @@ data class PluginIndexEntry(
     val packageName: String? = null,
     /** APK 下载资产（null = 尚未发布，框架预览期常态）。 */
     val apk: PluginApkInfo? = null,
+    // ── hubVersion 0.6.0 增量（abyss-extension-v1 · sync_index.py 自动透传）────
+    /** 协商策略（STRICT / DEGRADE / PROVISIONAL；null = STRICT，旧插件行为不变）。 */
+    val negotiation: String? = null,
+    /** 本插件贡献的扩展点声明（宿主 ExtensionRegistry 仲裁后按槽位渲染）。 */
+    val extensions: List<ExtensionDeclaration> = emptyList(),
     /** 该插件的补丁通道（缺省按约定推导）。 */
     val patchChannel: String? = null,
     val roadmap: List<String> = emptyList(),
@@ -84,6 +91,18 @@ data class PluginIndexEntry(
 
     /** 快捷判定：v2 插件（minHost=2，v1 宿主加载即 fail-closed）。 */
     val requiresHostApi2: Boolean get() = minHost >= 2
+
+    /** 快捷判定：是否为 `linux-runtime-v2` 的提供方（v3 契约族增量档）。 */
+    val providesLinuxRuntimeV2: Boolean
+        get() = provides.any { it.capability == PluginContract.CAPABILITY_LINUX_RUNTIME_V2 }
+
+    /**
+     * 协商策略（N-SUB-001 FR-005）：缺省 / 非法值一律按 STRICT —— 不把坏数据猜成「可降级」。
+     * 宿主 API 不足时：STRICT 硬拒（E_HOST_API_TOO_LOW）；DEGRADE 给稳定档能力；
+     * PROVISIONAL 仅注册描述符、入口可见但不可用。
+     */
+    val negotiationPolicy: NegotiationPolicy
+        get() = NegotiationPolicy.parse(negotiation)
 }
 
 @Serializable

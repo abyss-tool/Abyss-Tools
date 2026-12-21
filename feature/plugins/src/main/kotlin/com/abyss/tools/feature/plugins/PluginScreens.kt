@@ -95,6 +95,7 @@ import com.abyss.tools.core.plugin.PluginPatch
 import com.abyss.tools.core.plugin.PluginPatchChannel
 import com.abyss.tools.core.plugin.PluginPermission
 import com.abyss.tools.core.plugin.PluginRepository
+import com.abyss.tools.plugin.api.PluginContract
 import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.AgentReleaseManifest
 import com.abyss.tools.core.update.DownloadInfo
@@ -736,6 +737,7 @@ fun PluginDetailScreen(
             } else {
                 PluginDetailContent(
                     entry = entry,
+                    index = state.value,
                     channelClient = channelClient,
                     installer = installer,
                     backdrop = backdrop,
@@ -794,6 +796,7 @@ private enum class PatchPhase { IDLE, DOWNLOADING, VERIFYING, APPLYING, DONE, FA
 @Composable
 private fun PluginDetailContent(
     entry: PluginIndexEntry,
+    index: PluginIndex,
     channelClient: PluginChannelClient,
     installer: PluginInstaller,
     backdrop: Backdrop?,
@@ -815,7 +818,9 @@ private fun PluginDetailContent(
     //  1) 数据层插件 + 宿主内置页（如深渊守护）→ onEnterPlugin 路由；
     //  2) 独立 APK 插件 → 从缓存 APK 解析包名后拉起插件自己的 Launcher。
     val cachedApk = remember(localManifest) { installer.cachedApkFile(entry) }
-    val apkPackage = remember(cachedApk) {
+    // 包名优先取索引的 packageName（hub 0.5.0 起透传）；缓存 APK 只作旧索引兜底 ——
+    // 此前只认缓存 APK，用户清理下载缓存后「打开插件应用」按钮会凭空消失。
+    val apkPackage = entry.packageName ?: remember(cachedApk) {
         cachedApk?.let {
             runCatching {
                 context.packageManager.getPackageArchiveInfo(it.path, 0)?.packageName
@@ -1226,6 +1231,33 @@ private fun PluginDetailContent(
                 }
             }
 
+            // ── 扩展点（abyss-extension-v1）：宿主只认槽位，不硬编码工具页 ──
+            item {
+                // LazyColumn 的内容lambda 不是 @Composable 作用域：remember 只能落在 item {} 里。
+                val installedIds = remember(localManifest) { installer.installed().map { it.id }.toSet() }
+                ExtensionPointsSection(
+                    entry = entry,
+                    index = index,
+                    installedIds = installedIds,
+                    onOpen = { bound ->
+                        val packageName = bound.provider.packageName ?: return@ExtensionPointsSection
+                        val targeted = Intent(PluginContract.ACTION_EXTENSION_OPEN)
+                            .setPackage(packageName)
+                            .putExtra(PluginContract.EXTRA_EXTENSION_ID, bound.declaration.id)
+                        val resolves = runCatching {
+                            context.packageManager.resolveActivity(Intent(targeted.action).setPackage(packageName), 0)
+                        }.getOrNull() != null
+                        // 插件未声明扩展点动作串时回退到它的启动入口（兼容承载，N-PLG-003）。
+                        val launch = if (resolves) {
+                            targeted
+                        } else {
+                            context.packageManager.getLaunchIntentForPackage(packageName)
+                        }
+                        launch?.let { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                    },
+                )
+            }
+
             // ── 路线图 ───────────────────────────────────────────────
             if (entry.roadmap.isNotEmpty()) {
                 item {
@@ -1599,7 +1631,7 @@ private fun InstallFlowUi(
 }
 
 @Composable
-private fun InfoCard(title: String, content: @Composable () -> Unit) {
+internal fun InfoCard(title: String, content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()

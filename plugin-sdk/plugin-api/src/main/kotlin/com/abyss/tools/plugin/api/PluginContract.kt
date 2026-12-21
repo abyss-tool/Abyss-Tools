@@ -24,11 +24,24 @@ package com.abyss.tools.plugin.api
  *    `depends` 字段在 v1 宿主被忽略，但索引层标注「需新版宿主」。
  *  - ABI 破坏性变更必须再次提升 HOST_API 并让旧插件 fail-closed，禁止
  *    原地改方法签名（SDK-001 FR-001/005）。
+ *
+ * HOST_API v3（Abyss Substratum M0 · N-SUB-001）：
+ *  - v2 → v3 仍为**只增不减**：`minHost=2` 的插件在 v3 宿主照常加载，
+ *    现网插件**不需要**把 `minHost` 提到 3 —— v3 增量全部是可选字段；
+ *  - 新增 `plugin.json` 顶层可选键 `manifestVersion` / `negotiation` /
+ *    `extensions[]`（abyss-extension-v1 扩展声明），由插件中心聚合进签名索引下发；
+ *  - 新增 [ACTION_EXTENSION_OPEN] / [EXTRA_EXTENSION_ID]：宿主按扩展声明直接拉起
+ *    插件内对应的面板（宿主只认槽位，不硬编码任何工具页）；
+ *  - 能力协商：`negotiation = DEGRADE | PROVISIONAL` 的插件在宿主 API 不足时
+ *    得到降级档 / 预览档而非硬拒（缺省 `STRICT`，旧插件行为不变）。
  */
 object PluginContract {
 
-    /** 宿主插件 API 版本（v1：manifest 发现 + 补丁通道；v2：+ 依赖解析与能力绑定）。 */
-    const val HOST_API_VERSION: Int = 2
+    /** 宿主插件 API 版本（v1：manifest 发现 + 补丁通道；v2：+ 依赖解析与能力绑定；v3：+ 扩展点与协商）。 */
+    const val HOST_API_VERSION: Int = 3
+
+    /** v2 宿主 API 版本锚点（依赖解析与能力绑定；`minHost=2` 插件的门槛）。 */
+    const val HOST_API_V2: Int = 2
 
     /** 插件 manifest 文件名（插件安装目录与插件仓库根的入口文件）。 */
     const val MANIFEST_FILE: String = "plugin.json"
@@ -48,6 +61,17 @@ object PluginContract {
     /** manifest 中 UI 入口声明键（APK 插件自有 Activity）。 */
     const val META_UI_ENTRIES: String = "com.abyss.tools.plugin.UI_ENTRIES"
 
+    // ── HOST_API v3 增量（Abyss Substratum M0 · N-SUB-001）──────────────
+
+    /** 宿主拉起某个扩展点界面的动作串（插件 Activity 以 [EXTRA_EXTENSION_ID] 路由到对应面板）。 */
+    const val ACTION_EXTENSION_OPEN: String = "com.abyss.tools.plugin.action.EXTENSION_OPEN"
+
+    /** [ACTION_EXTENSION_OPEN] 的扩展点 id extra 键（abyss-extension-v1 声明的 id）。 */
+    const val EXTRA_EXTENSION_ID: String = "com.abyss.tools.plugin.EXTENSION_ID"
+
+    /** 扩展声明 schema 标识（`plugin.json.extensions[]`）。 */
+    const val EXTENSION_SCHEMA: String = "abyss-extension-v1"
+
     // ── HOST_API v2 增量（ADR-100 D-5 / ARC-102 §2）─────────────────────
 
     /** manifest 中能力声明键（v2 新增：PluginBroker 能力发现的事实源）。 */
@@ -61,6 +85,9 @@ object PluginContract {
 
     /** 组织内已注册能力 id —— 底座类（abyss-plugin-linux 提供）。 */
     const val CAPABILITY_LINUX_RUNTIME_V1: String = "linux-runtime-v1"
+
+    /** 组织内已注册能力 id —— Linux 运行环境 v3 契约族增量档（协商 + 扩展点，与 v1 并存）。 */
+    const val CAPABILITY_LINUX_RUNTIME_V2: String = "linux-runtime-v2"
 
     /**
      * 组织内已注册能力 id —— 病毒拦截（abyss-plugin-virus-guard 提供，

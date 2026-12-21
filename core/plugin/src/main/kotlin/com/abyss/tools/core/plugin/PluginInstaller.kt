@@ -92,6 +92,22 @@ class PluginInstaller(
      * 原子改名。APK 资产未发布的插件由此获得真实可用的本地安装态与补丁
      * 通道；APK 插件发布后本登记依旧是宿主侧的版本账本。
      */
+    /**
+     * 安装期的宿主 API 门槛（N-SUB-001 FR-005）。此前 `minHost` 只在开会话时校验：需要新宿主的
+     * 插件能装上、却每次使用都失败 —— 现在在下载之前就说清楚。声明了 DEGRADE / PROVISIONAL
+     * 的插件不硬拒（它们能在低版本宿主上降级运行），STRICT（缺省）照旧 fail-closed。
+     */
+    private fun hostApiGate(entry: PluginIndexEntry): Result<Nothing>? {
+        if (NegotiationPolicy.hostSatisfied(entry.minHost)) return null
+        if (entry.negotiationPolicy != NegotiationPolicy.STRICT) return null
+        return Result.failure(
+            IllegalStateException(
+                "请升级深渊工具主壳：${entry.name} 需要 HOST_API ≥ ${entry.minHost}" +
+                    "（当前 ${PluginContract.HOST_API_VERSION}），安装前已拒绝，不占用下载流量",
+            ),
+        )
+    }
+
     fun installDataPlugin(entry: PluginIndexEntry): Result<PluginManifest> {
         if (!PluginContract.ID_PATTERN.matches(entry.id)) {
             return Result.failure(IllegalArgumentException("插件 id 非法：${entry.id}"))
@@ -104,6 +120,7 @@ class PluginInstaller(
             ?: return Result.failure(
                 IllegalArgumentException("插件 minApp 版本号非法：${entry.minApp}（需 x.y.z 形态）")
             )
+        hostApiGate(entry)?.let { return it }
         if (minApp > AppInfo.version) {
             return Result.failure(
                 IllegalStateException("宿主版本过低：需 ≥ v${entry.minApp}，当前 v${AppInfo.VERSION_NAME}")
@@ -217,6 +234,7 @@ class PluginInstaller(
         onProgress: (readBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
         onPhase: (ApkPipelinePhase) -> Unit = { _ -> },
     ): Result<PluginManifest> {
+        hostApiGate(entry)?.let { return it }
         onPhase(ApkPipelinePhase.DOWNLOADING)
         val file = downloadApk(entry, onProgress).getOrThrow()
         onPhase(ApkPipelinePhase.VERIFYING)
