@@ -177,6 +177,14 @@ lambda 按身份比较 —— 重组期新建 lambda 会引发 draw 失效风暴
 底栏液滴指示器支持双样式切换（FEAT-033：`AbyssIndicatorStyle`，
 `blurEnabled=false` 为编译期可见布尔契约，切换不重建 `AbyssLiquidMotion`）。
 
+底栏选中指示器是**液态透镜**（N-UI-013）：`AbyssLiquidMotion` 维护前缘
+（跟随指尖 / 吸附目标）与尾缘（透镜根部）两条独立弹簧，尾缘更软 ——
+点按切 tab 时透镜先被拉成横跨两槽的胶囊再收拢；拖动时前缘黏手、尾缘锚在
+原槽，跨过槽位中点即让位吸附。透镜是 `Modifier.layout` 阶段解析的可变宽
+胶囊（`resolveLensEdges`，可见滞后钳制一槽），动画期间零重组、静止零
+invalidate；边缘流光改由有向拉伸驱动。图标只由静态层（零位移，默认）或
+取景窗层（交接档）绘制，透镜只折射真实背景。
+
 ## 更新体系（双仓库，全自动）
 
 ```
