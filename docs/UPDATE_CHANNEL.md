@@ -141,7 +141,7 @@ VERSION_NAME 原样采用；已发布过则 patch 自动递增，versionCode 恒
 
 | 模式 | 链可用（非空 + 每跳双摘要 + 链尾 == latestTag + 基线 APK 可得） | 链不可用 |
 | --- | --- | --- |
-| AUTO（默认） | PATCH_CHAIN；失败自动回退 FULL_APK（诚实降级） | FULL_APK |
+| AUTO（默认） | PATCH_CHAIN（链各跳 sizeBytes 之和 < 整包；合计 ≥ 整包时成本守卫改走 FULL_APK）；失败自动回退 FULL_APK（诚实降级） | FULL_APK |
 | PATCH（优先补丁） | PATCH_CHAIN；失败**不静默回退**，人话原因 + 显式「改用完整包」 | UNAVAILABLE（禁用主按钮 + 人话原因） |
 | FULL（完整包覆盖） | FULL_APK（不解析 / 不下载补丁资产） | FULL_APK；无整包资产时 UNAVAILABLE |
 

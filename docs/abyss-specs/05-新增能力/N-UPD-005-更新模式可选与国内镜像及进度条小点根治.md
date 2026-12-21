@@ -170,6 +170,8 @@
 
 `chainUsable` 判据复用现有三条件（链非空、每跳双摘要、链尾 == `resolvedTag`），并叠加 `baseApk` 可得性检查（`applicationInfo.sourceDir`）；该判据上移到 `UpdateModeResolver` 以避免 UI 层与 core 层两处漂移。
 
+**AUTO 成本守卫（0.3）**：`AUTO` 档在 `chainUsable` 之外再判一笔流量账 —— 链各跳 `sizeBytes` 之和不小于整包 `download.sizeBytes`（且通道发布了整包）时改走 `FULL_APK`，`reason = REASON_CHAIN_COSTLIER_THAN_FULL`，`chainVerdict` 仍为 `USABLE`（链本身可用，诊断靠 `planReason` 区分「无链」与「链更贵」）。动机：差分体积 ≈ 发生变化的 dex 压缩流之和（`N-UPD-004` 0.7），单跳约 9 MB，多跳 BFS 链两跳即超过 24 MB 整包 —— `AUTO` 的「诚实降级」语义要求绝不下载比整包更多的字节。`PATCH` 档尊重用户显式偏好不设守卫；通道未发布整包时链是唯一出路，守卫不生效；整包 `sizeBytes` 未知（0）时不守卫。
+
 ### 4.3 发布侧交付模式
 
 | `delivery_mode` | delta 步 | `delivery` 字段 | 失败语义 |
@@ -376,7 +378,7 @@ on:
 | 组 | 用例 | 覆盖 |
 | --- | --- | --- |
 | 模式解析 | `UpdateMode.parse` 合法三值 / 空 / 未知 / 损坏 → AUTO；存储 key 往返 | FR-001、AC-001 |
-| 决策矩阵 | 3 模式 × 链可用/不可用/缺摘要/链尾漂移/baseApk 缺失 = 15 夹具；`allowSilentFallback` 仅 AUTO 为真 | FR-002/003、AC-002 |
+| 决策矩阵 | 3 模式 × 链可用/不可用/缺摘要/链尾漂移/baseApk 缺失 = 15 夹具；`allowSilentFallback` 仅 AUTO 为真；AUTO 成本守卫 6 夹具（合计 ≥ 整包 / 小于整包 / 恰等于 / 无整包资产 / PATCH 档不受守卫 / 纯函数边界） | FR-002/003、AC-002 |
 | 契约兼容 | 旧清单（无 delivery）新客户端走 AUTO；新清单（带 delivery）旧客户端解析成功；坏 delivery 类型被拒 | FR-004、AC-003 |
 | 发布门禁 | `publish_release.py --require-patch` 缺 `--patch-file` 拒发；`delivery.patch` 与真实资产一致性；写后回读自验 | FR-005、AC-004 |
 | 镜像 | 新目录改写/还原往返、`MIRROR_HOSTS` 派生、未知 id 回退自动、手动锁定 + 直连兜底、测速缓存共享、投毒 URL 拒绝 | FR-006/007、AC-005 |
@@ -417,7 +419,7 @@ on:
 | --- | --- |
 | FR-001 | `core:common` 提供 `UpdateMode{AUTO,PATCH,FULL}` 与 fail-closed `parse`；持久化只存字符串 key，未知值回退 AUTO 且不写回覆盖。 |
 | FR-002 | `core:update` 提供纯 JVM `UpdateModeResolver`，按 §4.2 矩阵产出 `UpdatePlan`；`chainUsable` 三判据与 `baseApk` 可得性在 core 层单点裁决。 |
-| FR-003 | `AUTO` 保持现有自动回退语义；`PATCH` 链不可用 / 失败时不得静默改走整包，须人话原因 + 显式「改用完整包」动作；`FULL` 不下载任何补丁资产。 |
+| FR-003 | `AUTO` 保持现有自动回退语义；链可用但各跳 `sizeBytes` 之和不小于整包 `download.sizeBytes`（且通道发布了整包）时改走整包并给出 `reason`（成本守卫，0.3）；`PATCH` 链不可用 / 失败时不得静默改走整包，须人话原因 + 显式「改用完整包」动作，且不设成本守卫（尊重显式偏好）；`FULL` 不下载任何补丁资产。 |
 | FR-004 | `version.json` 新增可选 `delivery` 字段（`patch` / `full` / `patchFromTag`），不换 `schema`；新旧客户端 / 新旧清单双向兼容；坏类型 fail-closed 拒绝。 |
 | FR-005 | 发布流水线支持 `delivery_mode=auto|patch|full`；`patch` 模式缺真实差分资产即红灯拒发，`full` 显式跳过 delta，`auto` 保留诚实降级；`delivery` 与实际产物恒一致。 |
 | FR-006 | 更新分区提供国内镜像可选（自动 / 内置镜像 / 直连）与测速，与插件中心共用 `settings.downloadMirror`，选择即时生效；新增域必须 PR 改 `MirrorCatalog` 并经双形态实测准入，禁止远端动态下发域（ADR-016）。 |
@@ -465,6 +467,7 @@ on:
 | --- | --- | --- |
 | 0.1 | 2026-12-11 | 首版：基于组织 21 仓库全量克隆（主仓 `01d6caa` / v0.12.21 / code 190）与发布仓通道实测，产出三诉求完整修复方案；根因 R1–R7；FR 13 条、AC 10 条、WBS P0–P6。状态：方案待实施。 |
 | 0.2 | 2026-12-11 | 落地版：基线更新至 v0.12.22（通道已含 v0.12.21→v0.12.22 直达补丁，R1 通道面部分自愈）；P0 进度条根治 + 门禁 18 步、P1 裁决层与单测、P2 设置页三档 + 镜像可选、P4 delivery 三档 + patch 红灯、P5 文档全部落地；P3 镜像候选（ghproxy-cc / gh-llkk / hub-gitmirror）经双 vantage 实测**均未过准入**（DNS 污染 / 不可达），按 fail-closed 纪律**不入目录**，准入工具 mirror-probe.yml 落库待证据；发布侧顺手根治 patches.json 历史段重复（v0.12.10→v0.12.11 双份，下次签名发布自动清账）。状态：已实现。 |
+| 0.3 | 2026-12-22 | **AUTO 成本守卫（补丁链合计字节 ≥ 整包时改走整包）**。背景：`N-UPD-004` 0.7 把发布侧体积门禁重标定为 0.5 后，日常发布的差分稳定在约 9 MB（≈ 2 个变化 dex 的压缩流，36%～37%），多跳 BFS 链两跳即超过 24 MB 整包；旧 `AUTO` 裁决只看 `chainUsable`，落后多个版本的用户会被判去下载比整包更贵的补丁链。修复：`UpdateModeResolver.resolve` 的 `AUTO` 分支在链可用时再判 `chain.sumOf { sizeBytes } >= download.sizeBytes`（通道发布整包且 `sizeBytes` 已知），命中即 `FULL_APK` + `reason = REASON_CHAIN_COSTLIER_THAN_FULL`，`chainVerdict` 保持 `USABLE`；`PATCH` 档不设守卫（显式偏好），通道无整包时链仍是唯一出路。单测 +6（`UpdateModeResolverTest` 29 例全绿，`:core:update:test` 123 例全绿）；UI 零改动（`UpdatePlan` 仍是分支单一事实源，诊断 `planReason` 直出新原因）。 |
 
 ---
 
@@ -523,10 +526,13 @@ fun resolve(mode: UpdateMode, r: UpdateCheckResult.Available,
                           else UpdatePlan(UNAVAILABLE, mode, reason = "通道未发布整包资产")
         UpdateMode.PATCH -> if (chainUsable) UpdatePlan(PATCH_CHAIN, mode, chain)
                            else UpdatePlan(UNAVAILABLE, mode, reason = "通道暂无增量补丁资产")
-        UpdateMode.AUTO -> if (chainUsable) UpdatePlan(PATCH_CHAIN, mode, chain,
+        // 0.3 成本守卫：链可用但合计字节 ≥ 整包 → 整包更省流量
+        val chainCostlier = chainUsable && chain.sumOf { it.sizeBytes } >= fullSizeBytes
+        UpdateMode.AUTO -> if (chainUsable && !chainCostlier) UpdatePlan(PATCH_CHAIN, mode, chain,
                                    allowSilentFallback = true)
                           else if (hasFull) UpdatePlan(FULL_APK, mode,
-                                   allowSilentFallback = true)
+                                   allowSilentFallback = true,
+                                   reason = if (chainCostlier) REASON_CHAIN_COSTLIER_THAN_FULL else null)
                           else UpdatePlan(UNAVAILABLE, mode, reason = "通道暂无可用更新资产")
     }
 }
