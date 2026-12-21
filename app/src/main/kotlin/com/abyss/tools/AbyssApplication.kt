@@ -477,7 +477,7 @@ object ServiceRegistry {
             grantIssuer = grantIssuer,
             trust = PackageCallerTrust(
                 context = appContext,
-                publisherSha256 = PublisherSignatures.PINNED_SHA256,
+                pluginSignersSha256 = PublisherSignatures.PLUGIN_SIGNERS_SHA256,
                 installed = { installedPluginVersions() },
                 // 动态登记：已装插件 manifest 的 packageName（hub 0.5.0 起透传）→
                 // 包名到插件 id 的映射；缺字段时退静态兜底表。
@@ -490,7 +490,7 @@ object ServiceRegistry {
             capabilityBinder = capabilityBinder,
             registry = LinuxSessionRegistry(grantIssuer),
             pluginPackage = LinuxPluginPackages.LINUX_PACKAGE,
-            publisherSha256 = PublisherSignatures.PINNED_SHA256,
+            pluginSignersSha256 = PublisherSignatures.PLUGIN_SIGNERS_SHA256,
             hostPackage = appContext.packageName,
             hostSignerSha256 = PublisherSignatures.PINNED_SHA256,
             installedVersions = { installedPluginVersions() },

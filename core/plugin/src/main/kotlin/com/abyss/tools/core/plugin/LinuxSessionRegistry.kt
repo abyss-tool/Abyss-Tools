@@ -203,12 +203,27 @@ class LinuxSessionRegistry(
  */
 object PluginSignerGuard {
 
-    /** @return null = 通过；否则为人话原因。 */
-    fun verify(pluginSignerSha256: String?, pinnedPublisherSha256: String): String? {
-        val pinned = PluginBroker.normalizeSha256(pinnedPublisherSha256)
-            ?: return "发布者指纹常量配置错误，无法校验 Linux 插件来源"
+    /** @return null = 通过；否则为人话原因。单指纹入口（等价于只含一枚指纹的集合）。 */
+    fun verify(pluginSignerSha256: String?, pinnedPublisherSha256: String): String? =
+        verify(pluginSignerSha256, listOf(pinnedPublisherSha256))
+
+    /**
+     * 多指纹入口：插件 APK 的签名证书命中任一枚钉死的插件发布指纹即通过。
+     *
+     * 为什么要多枚：插件 APK 由各插件仓的发布流水线签名（密钥 `abyss-plugin-signing`，
+     * 存在各插件仓的 Actions secrets），与主壳自身的更新密钥**不是同一把**。此前这里
+     * 只认主壳密钥，于是所有已发布的插件 APK 都会被拒（「签名与发布者指纹不符」）。
+     * 集合只增不减 —— 轮换 = 新增一枚 + 引导用户重装，绝不放宽为「任意签名」。
+     *
+     * @param pinnedPublishers 钉死的插件发布指纹（64 位 hex，可带冒号）；空集或含坏值一律拒绝
+     */
+    fun verify(pluginSignerSha256: String?, pinnedPublishers: Collection<String>): String? {
+        val pinned = pinnedPublishers.map { PluginBroker.normalizeSha256(it) }
+        if (pinned.isEmpty() || pinned.any { it == null }) {
+            return "插件发布指纹常量配置错误，无法校验 Linux 插件来源"
+        }
         val actual = PluginBroker.normalizeSha256(pluginSignerSha256)
             ?: return "无法读取 Linux 插件的签名证书，已拒绝连接"
-        return if (actual == pinned) null else "Linux 插件签名与发布者指纹不符，已拒绝连接"
+        return if (actual in pinned) null else "Linux 插件签名与发布者指纹不符，已拒绝连接"
     }
 }
