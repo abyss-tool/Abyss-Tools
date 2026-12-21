@@ -74,7 +74,11 @@ class ExtensionRegistryTest {
             ),
             ready,
         )
-        assertEquals(listOf("abyss-plugin-linux.status", "abyss-plugin-linux.terminal", "abyss-plugin-linux.files"), result.available.map { it.declaration.id })
+        // 顺序 = 槽位表顺序（workspace → panel → terminal），而不是声明顺序或 id 顺序
+        assertEquals(
+            listOf("abyss-plugin-linux.status", "abyss-plugin-linux.files", "abyss-plugin-linux.terminal"),
+            result.available.map { it.declaration.id },
+        )
         assertTrue(result.unavailable.isEmpty())
         assertTrue(result.rejected.isEmpty())
         assertEquals(1, result.availableIn(ExtensionRegistry.SlotRule.SLOT_TERMINAL).size)
@@ -189,7 +193,10 @@ class NegotiationPolicyTest {
         assertEquals(NegotiationPolicy.STRICT, NegotiationPolicy.parse(null))
         assertEquals(NegotiationPolicy.STRICT, NegotiationPolicy.parse("MAYBE"))
         assertEquals(NegotiationPolicy.STRICT, NegotiationPolicy.parse(""))
-        assertEquals(NegotiationPolicy.DEGRADE, NegotiationPolicy.parse(" degrade "))
+        assertEquals(NegotiationPolicy.DEGRADE, NegotiationPolicy.parse(" DEGRADE "))
+        // 大小写敏感（与底座 kotlinx-serialization 枚举一致）：小写不是合法枚举名，不猜成「可降级」
+        assertEquals(NegotiationPolicy.STRICT, NegotiationPolicy.parse("degrade"))
+        assertEquals(NegotiationPolicy.STRICT, NegotiationPolicy.parse(" degrade "))
         assertEquals("E_HOST_API_TOO_LOW", NegotiationPolicy.diagnosticCode(NegotiationPolicy.STRICT, 3, 2))
         assertEquals("X_NEG_HOST_API_DEGRADED", NegotiationPolicy.diagnosticCode(NegotiationPolicy.DEGRADE, 3, 2))
         assertEquals("X_NEG_PROVISIONAL", NegotiationPolicy.diagnosticCode(NegotiationPolicy.PROVISIONAL, 3, 2))

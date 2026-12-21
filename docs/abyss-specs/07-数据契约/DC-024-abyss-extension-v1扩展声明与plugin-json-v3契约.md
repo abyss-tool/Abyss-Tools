@@ -26,7 +26,7 @@
 | 键 | 类型 | 缺省 | 说明 |
 | --- | --- | --- | --- |
 | `manifestVersion` | int | 无 | `3` = 带 `extensions` / `negotiation` |
-| `negotiation` | string | `STRICT` | `STRICT` / `DEGRADE` / `PROVISIONAL`；非法值按 `STRICT` |
+| `negotiation` | string | `STRICT` | `STRICT` / `DEGRADE` / `PROVISIONAL`（大小写敏感，两侧与底座枚举一致）；非法值按 `STRICT` |
 | `extensions` | array | `[]` | 扩展声明列表（§3） |
 
 旧宿主 `ignoreUnknownKeys` 天然忽略这三个键；**`minHost` 不随 v3 提到 3**（保持 2）。

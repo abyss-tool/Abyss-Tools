@@ -71,7 +71,8 @@ class ExtensionEnvironmentTest {
             )
         }
         assertEquals(setOf("EXEC", "PTY"), ExtensionEnvironment.implementedFeatures(descriptor, implementedOnly = true))
-        assertTrue(ExtensionEnvironment.implementedFeatures(descriptor, implementedOnly = false).isEmpty())
+        // v1 模式只认 PRoot 域（v1 时代唯一实现的域）：QEMU 域的 VNC 即使声明了也不计入
+        assertEquals(setOf("EXEC", "PTY"), ExtensionEnvironment.implementedFeatures(descriptor, implementedOnly = false))
     }
 
     @Test
