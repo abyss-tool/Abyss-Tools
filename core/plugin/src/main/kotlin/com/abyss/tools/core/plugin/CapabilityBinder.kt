@@ -44,6 +44,12 @@ class CapabilityBinder(
         /** 该包的发布者签名指纹（64 位 hex；未知包返回 null）。 */
         fun publisherFingerprint(packageName: String): String?
 
+        /**
+         * 该包允许的发布者签名指纹集合（多把发布密钥并存；缺省 = [publisherFingerprint] 单枚）。
+         * 调用方签名命中任一枚即通过 —— 插件由插件仓的发布密钥签名，与主壳更新密钥不同。
+         */
+        fun publisherFingerprints(packageName: String): Set<String> = setOfNotNull(publisherFingerprint(packageName))
+
         /** 包名 → 插件 id 映射（宿主安装账本 / 索引约定）。 */
         fun pluginIdOf(packageName: String): String?
     }
@@ -99,10 +105,10 @@ class CapabilityBinder(
         if (!trust.isConsumerPlugin(caller.packageName)) {
             return denied("E_DIRECT_BIND_DENIED", "请通过插件中心启动（能力绑定仅对注册消费方开放）")
         }
-        // ② 签名集 == 发布者指纹
-        val fingerprint = trust.publisherFingerprint(caller.packageName)
+        // ② 签名集 == 发布者指纹（命中任一枚钉死的插件发布指纹即可；空集即拒）
+        val allowed = trust.publisherFingerprints(caller.packageName)
         val callerSigner = caller.signerSha256
-        if (fingerprint == null || callerSigner == null || !fingerprint.equals(callerSigner, ignoreCase = true)) {
+        if (allowed.isEmpty() || callerSigner == null || allowed.none { it.equals(callerSigner, ignoreCase = true) }) {
             return denied("E_SIGNATURE_MISMATCH", "插件来源不可信（签名集/发布者指纹不符）—— 拒绝能力绑定")
         }
         // ③④ 依赖解析（depends 声明匹配 + minHost + 版本区间 + 通道策略）

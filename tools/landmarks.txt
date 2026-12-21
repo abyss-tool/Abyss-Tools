@@ -495,3 +495,5 @@ core/plugin/src/main/kotlin/com/abyss/tools/core/plugin/ExtensionRegistry.kt :: 
 core/plugin/src/main/kotlin/com/abyss/tools/core/plugin/NegotiationPolicy.kt :: fun hostSatisfied :: 能力协商替代硬拒（N-SUB-001 FR-005）
 plugin-sdk/plugin-api/src/main/kotlin/com/abyss/tools/plugin/api/PluginContract.kt :: ACTION_EXTENSION_OPEN :: 扩展点界面拉起动作串（DC-024）
 feature/plugins/src/main/kotlin/com/abyss/tools/feature/plugins/ExtensionPointsSection.kt :: fun ExtensionPointsSection :: 插件详情页扩展点分区（N-SUB-001 AC-003 / AC-004）
+app/src/main/kotlin/com/abyss/tools/install/PublisherSignatures.kt :: val PLUGIN_SIGNERS_SHA256 :: 插件发布指纹集合（插件 APK 签名校验的信任锚，只增不减）
+core/plugin/src/main/kotlin/com/abyss/tools/core/plugin/LinuxSessionRegistry.kt :: object PluginSignerGuard :: Linux 插件绑定前的签名校验（命中指纹集合任一枚即通过）

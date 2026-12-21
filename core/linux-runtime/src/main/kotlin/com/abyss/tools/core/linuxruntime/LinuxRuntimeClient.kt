@@ -62,7 +62,8 @@ inline fun <T> linuxCall(block: () -> T): LinuxCall<T> = try {
 class LinuxRuntimeClient(
     private val context: Context,
     private val pluginPackage: String,
-    private val publisherSha256: String,
+    /** 钉死的插件发布指纹集合（命中任一枚即通过；见 [PluginSignerGuard.verify]）。 */
+    private val pluginSignersSha256: Collection<String>,
     private val onRuntimeDied: () -> Unit = {},
 ) {
     sealed interface State {
@@ -93,7 +94,7 @@ class LinuxRuntimeClient(
                     .getPackageInfo(pluginPackage, PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES)
                     .currentSignerSha256()
             }.getOrNull()
-            PluginSignerGuard.verify(signer, publisherSha256)?.let { reason ->
+            PluginSignerGuard.verify(signer, pluginSignersSha256)?.let { reason ->
                 return State.Failed(CODE_SIGNATURE_MISMATCH, reason)
             }
             val intent = Intent(PluginContract.ACTION_LINUX_RUNTIME).setPackage(pluginPackage)

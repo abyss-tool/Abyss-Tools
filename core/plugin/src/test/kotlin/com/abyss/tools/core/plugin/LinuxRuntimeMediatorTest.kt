@@ -288,4 +288,21 @@ class LinuxSessionRegistryTest {
         assertNotNull(PluginSignerGuard.verify("B".repeat(64), signer))
         assertNotNull(PluginSignerGuard.verify(null, signer))
     }
+
+    @Test
+    fun `插件签名校验：命中指纹集合任一枚即放行，空集与坏值一律拒绝`() {
+        val hostKey = signer
+        val pluginKey = "D".repeat(64)
+        val pins = listOf(hostKey, pluginKey)
+        // 插件 APK 由插件仓自己的发布密钥签名：命中集合里的第二枚即通过（大小写无关）
+        assertNull(PluginSignerGuard.verify(pluginKey.lowercase(), pins))
+        assertNull(PluginSignerGuard.verify(hostKey, pins))
+        assertNotNull(PluginSignerGuard.verify("B".repeat(64), pins))
+        assertNotNull(PluginSignerGuard.verify(null, pins))
+        // 空集 / 含坏值 = 常量配置错误：拒绝（不得退回「不校验」）
+        assertTrue(PluginSignerGuard.verify(pluginKey, emptyList())!!.contains("配置错误"))
+        assertTrue(PluginSignerGuard.verify(pluginKey, listOf(pluginKey, "not-hex"))!!.contains("配置错误"))
+        // 单指纹入口等价于只含一枚指纹的集合
+        assertNull(PluginSignerGuard.verify(pluginKey, pluginKey))
+    }
 }

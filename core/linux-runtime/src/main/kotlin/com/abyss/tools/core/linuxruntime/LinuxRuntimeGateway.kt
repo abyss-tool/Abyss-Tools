@@ -46,7 +46,8 @@ class LinuxRuntimeGateway(
     private val capabilityBinder: CapabilityBinder,
     private val registry: LinuxSessionRegistry,
     pluginPackage: String,
-    publisherSha256: String,
+    /** 钉死的插件发布指纹集合（abyss-plugin-linux 的 APK 必须命中其一才绑定）。 */
+    pluginSignersSha256: Collection<String>,
     private val hostPackage: String,
     private val hostSignerSha256: String,
     private val installedVersions: () -> Map<String, SemVer>,
@@ -55,7 +56,7 @@ class LinuxRuntimeGateway(
     /** 宿主自身 uid（ADR-020 D-4：宿主授权模式下内部会话经归墟取权的身份）。 */
     private val hostUid: Int? = null,
 ) {
-    private val client = LinuxRuntimeClient(context.applicationContext, pluginPackage, publisherSha256) { onRuntimeDied() }
+    private val client = LinuxRuntimeClient(context.applicationContext, pluginPackage, pluginSignersSha256) { onRuntimeDied() }
     private val statusFlow = MutableStateFlow(LinuxRuntimeStatusReducer.reduce(installedVersions()[PluginBroker.LINUX_BASE_PLUGIN_ID], null))
     private val refreshLock = Mutex()
     @Volatile private var cachedIndex: PluginIndex? = null

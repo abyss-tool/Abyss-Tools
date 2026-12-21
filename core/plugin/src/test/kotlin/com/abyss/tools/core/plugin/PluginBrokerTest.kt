@@ -285,6 +285,38 @@ class PluginBrokerTest {
     }
 
     @Test
+    fun `消费方由插件发布密钥签名 - 命中指纹集合任一枚即通过，集合外与空集仍拒绝`() {
+        // 插件仓的发布密钥（abyss-plugin-signing）与主壳自更新密钥不是同一把：
+        // 信任锚给出的是一个集合，调用方签名命中任一枚即可。
+        val pluginKey = "D0C738F4C9466BD120F7B19D0FD1C6EB7DBDD868D973691754E95417435B7DCA"
+        val installed = mapOf("abyss-plugin-linux" to SemVer.parse("0.2.0")!!)
+        fun trustWith(fingerprints: Set<String>) = object : CapabilityBinder.CallerTrust {
+            override fun isConsumerPlugin(packageName: String) = packageName == "com.abyss.plugin.appbuilder"
+            override fun publisherFingerprint(packageName: String): String? = PUBLISHER_SHA
+            override fun publisherFingerprints(packageName: String) = fingerprints
+            override fun pluginIdOf(packageName: String) =
+                if (packageName == "com.abyss.plugin.appbuilder") "abyss-plugin-app-builder" else null
+        }
+        fun bind(fingerprints: Set<String>, callerSigner: String) = CapabilityBinder(
+            resolver = resolverOf(),
+            grantIssuer = fixedIssuer(now = 1_000L),
+            trust = trustWith(fingerprints),
+        ).getCapability(
+            caller = CapabilityBinder.CallerIdentity("com.abyss.plugin.appbuilder", callerSigner),
+            capability = "linux-runtime-v1",
+            index = fixtureIndex(),
+            installed = installed,
+            sessionId = "sess-1",
+        )
+        val pins = setOf(PUBLISHER_SHA, pluginKey)
+        assertTrue(bind(pins, pluginKey.lowercase()) is CapabilityBinder.Binding.Authorized)
+        assertTrue(bind(pins, PUBLISHER_SHA) is CapabilityBinder.Binding.Authorized)
+        assertEquals("E_SIGNATURE_MISMATCH", (bind(pins, "cc" + "dd".repeat(31)) as CapabilityBinder.Binding.Denied).code)
+        // 信任锚给不出任何指纹（配置错误）→ 拒绝，而不是跳过签名校验
+        assertEquals("E_SIGNATURE_MISMATCH", (bind(emptySet(), pluginKey) as CapabilityBinder.Binding.Denied).code)
+    }
+
+    @Test
     fun `非白名单包直连 - E_DIRECT_BIND_DENIED（插件间永不直连）`() {
         val binding = binderOf().getCapability(
             caller = CapabilityBinder.CallerIdentity("com.evil.thirdparty", PUBLISHER_SHA),
