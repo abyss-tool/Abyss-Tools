@@ -170,7 +170,10 @@ class DependencyResolver(
      */
     private fun hostGate(entry: PluginIndexEntry, negotiated: MutableMap<String, String>): Resolution.Rejection? {
         if (entry.minHost > hostApiVersion) {
+            // 门槛未满足时 diagnosticCode 必非空；万一为空按 STRICT 码兜底（fail-closed，不静默放行）。
             val code = NegotiationPolicy.diagnosticCode(entry.negotiationPolicy, entry.minHost, hostApiVersion)
+                ?: NegotiationPolicy.diagnosticCode(NegotiationPolicy.STRICT, entry.minHost, hostApiVersion)
+                ?: "E_HOST_API_TOO_LOW"
             if (code == "E_HOST_API_TOO_LOW") {
                 return reject(
                     "E_HOST_API_TOO_LOW",
