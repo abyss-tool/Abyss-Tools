@@ -235,7 +235,10 @@ patch-manifest.json          # 必须在包根
 - 差分资产命名 `abyss-<fromTag>-to-<toTag>.vcdiff`，由
   `tools/make_vcdiff.py`（xdelta3 `-S lzma`，与 `VcdiffDecoderTest` 夹具同
   工艺）生成：基 APK 摘要门禁 → 回读自验（`xdelta3 -d`）→ 体积门禁
-  （≤ 0.25 × 整包，超限诚实跳过只发整包）；
+  （≤ 0.5 × 整包，超限诚实跳过只发整包；0.25 → 0.5 于 2026-12-22
+  按发布仓实测重标定 —— dex 走 deflate 压缩，差分体积 ≈ 变化 dex 的
+  压缩流之和，日常发布稳定在 36%～37%，旧阈值让 v0.12.93～v0.12.110
+  连续 18 版差分被拒发，热补丁通道事实停摆；见 N-UPD-004 §12.2 0.7）；
 - **N-UPD-004 v3（v0.12.20）· 实验全量下线裁决**（用户指令：「下载速度
   还没之前快，恢复之前的下载方式，实验性内容直接不要了」）：批量并发
   验签（batch）、镜像健康分竞速（race）、条件分片（chunk）、聚合直达
@@ -247,7 +250,7 @@ patch-manifest.json          # 必须在包根
   `probeCache`）；
 - 门禁：`tools/validate_patch_channel.py`（local_gate [15/15]）校验夹具与
   通道镜像（摘要 64 hex / chunk 成对 / 链无环 / 聚合窗口 ≤ 8 / 体积比
-  ≤ 0.25）—— 发布侧契约照常生效。
+  ≤ 0.5）—— 发布侧契约照常生效。
 
 **客户端决策优先级**（`UpdateChecker` §5.8，v3 基线）：`version.json.patch`
 直达 → BFS 多跳链（返回**全链路径**，一次合成到终态后安装）→ 整包；任何缺

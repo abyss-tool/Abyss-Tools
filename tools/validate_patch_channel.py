@@ -6,7 +6,8 @@
       · patch.baseSha256 / patch.targetSha256（存在时）= 64 位 hex；
       · download.chunkSize ↔ download.chunkSha256s 成对出现（有 chunk 必有
         摘要列表，反之亦然；逐条 64 位 hex）；
-      · patch.sizeBytes ≤ 0.25 × download.sizeBytes（体积门禁镜像，FR-014）；
+      · patch.sizeBytes ≤ 0.5 × download.sizeBytes（体积门禁镜像，FR-014；
+        阈值与 make_vcdiff.DEFAULT_MAX_RATIO 同源同步，2026-12-22 按实测重标定）；
       · N-UPD-005：delivery（存在时）可选字段合法性 —— patch / full 布尔、
         patchFromTag v 前缀 tag；且 delivery.patch=true 必带 patch 资产
         （「说有补丁却无资产」即红灯，FR-004/005 通道面一致性）；
@@ -34,7 +35,9 @@ ROOT = Path(__file__).resolve().parent.parent
 FIXTURE_DIR = ROOT / "core/update/src/test/resources/channel"
 HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
 MAX_AGGREGATES = 8
-MAX_PATCH_RATIO = 0.25
+# 体积门禁镜像：必须与 tools/make_vcdiff.py 的 DEFAULT_MAX_RATIO 保持一致
+# （发布侧按此阈值决定是否发补丁，夹具按同一阈值校验通道契约）。
+MAX_PATCH_RATIO = 0.5
 MAX_CHAIN_NODES = 64
 
 

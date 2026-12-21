@@ -47,7 +47,7 @@
 #                                   断言 N-VIZ-001 AC-002）
 #   [15/27] validate_patch_channel.py  N-UPD-004 差分链契约门禁（DC-010 镜像：
 #                                   摘要 64hex / chunk 成对 / 链无环 / 聚合窗口≤8 /
-#                                   体积比≤0.25 + 坏输入自测）
+#                                   体积比≤0.5 + 坏输入自测）
 #   [16/27] validate_blur_reference.py  DC-019 参考图标定常量门禁（未标定态
 #                                   诚实 null / 已标定八字段 + 64hex hash 与夹具
 #                                   一致 / 坏输入自测）
@@ -264,7 +264,7 @@ run_python_gates() {
   # ── [15] 差分链契约门禁（N-UPD-004）────────────────────────────
   #   通道夹具即契约镜像（DC-010）：摘要 64hex / chunkSize ↔ chunkSha256s
   #   成对 / patches 链无环 / aggregates toTag == latestTag / 窗口 ≤ 8 /
-  #   体积比 ≤ 0.25；带 --self-test（自动纳入 [7/27] 自测基线）。
+  #   体积比 ≤ 0.5；带 --self-test（自动纳入 [7/27] 自测基线）。
   echo "── [15/27] 差分链契约门禁（N-UPD-004 validate_patch_channel.py）"
   python3 tools/validate_patch_channel.py
 

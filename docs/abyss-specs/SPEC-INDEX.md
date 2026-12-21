@@ -259,7 +259,7 @@
 | `N-UPD-001` | vcdiff 二进制增量合成 | 已实现（v0.12 · 端到端接通：make_vcdiff.py + publish_release.py 发布真实差分 + 客户端直达/聚合优先；N-UPD-004 承接） | P1 | M2 |
 | `N-UPD-002` | 灰度通道与一键回滚 | 规划中 · 待实现 | P2 | M2 |
 | `N-UPD-003` | 更新链可观测性与失败分类 | 已实现（v0.9.16 · UpdateTracer + UpdateFailureSheet + N-UPD-004 扩展 7 Phase/8 extra/summary 指标） | P1 | M1 |
-| `N-UPD-004` | 热补丁下载加速与分发链路优化 | 实验全量下线（v0.12.20 v3 裁决：批量验签 / 镜像竞速 / 条件分片 / 聚合直达 / WiFi 预热五实验链整体移除，下载回退 v0.11.49 基线；保留 0.4 P0 硬卡死根治（patchChain 全路径一次合成）与发布侧差分链 + validate_patch_channel 门禁） | P1 | 收口 |
+| `N-UPD-004` | 热补丁下载加速与分发链路优化 | 实验全量下线（v0.12.20 v3 裁决：批量验签 / 镜像竞速 / 条件分片 / 聚合直达 / WiFi 预热五实验链整体移除，下载回退 v0.11.49 基线；保留 0.4 P0 硬卡死根治（patchChain 全路径一次合成）与发布侧差分链 + validate_patch_channel 门禁；0.7 体积门禁按实测重标定 0.25 → 0.5，修复 v0.12.93 起 18 版差分被拒发、热补丁通道停摆） | P1 | 收口 |
 | `N-UPD-005` | 更新模式可选 · 国内镜像可选 · 下载进度条末端小点根治 | 已实现（v0.12.23 · UpdateMode 三档 + UpdateModeResolver 决策矩阵 + MirrorPickerCard + delivery 交付声明与 patch 红灯 + AbyssProgress stop indicator 收口 + progress_indicator_lint 门禁 18 步；镜像候选准入未过证据门槛暂不入目录） | P0 | M4 |
 | `N-CMP-001` | targetSdk 升级前置：执行域迁移 | 规划中 · 待实现 | P2 | M4 |
 | `N-CMP-002` | FGS 类型化与前台服务治理 | 评估已交付（v0.12 M3/M4 衔接 · §8 五服务映射；实现待 M4 与 N-CMP-001 联动） | P2 | M4 |

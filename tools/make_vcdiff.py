@@ -9,8 +9,9 @@
      与 VcdiffDecoderTest 夹具同工艺 —— 兼容性由「夹具同源」保证）；
   3. 自验：xdelta3 -d 回读解码 → 产物 sha256 必须等于目标 APK sha256
      （参考实现 = 同一工具的解码器，最权威的自证路径）；
-  4. 体积门禁：size(patch) ≤ 0.25 × size(target)，超限不发补丁（exit 3，
-     发布日志写明 skip reason —— 整包发布照常）；
+  4. 体积门禁：size(patch) ≤ 0.5 × size(target)，超限不发补丁（exit 3，
+     发布日志写明 skip reason —— 整包发布照常；阈值依据见
+     DEFAULT_MAX_RATIO 注释）；
   5. 输出元数据 JSON（fromTag/toTag/sizeBytes/sha256/baseSha256/
      targetSha256/compression/chunkSize/chunkSha256s）供 publish 消费。
 
@@ -36,7 +37,18 @@ from pathlib import Path
 API = "https://api.github.com"
 DEFAULT_REPO = os.environ.get("ABYSS_RELEASE_REPO", "abyss-tool/Abyss-Tools-Release")
 DEFAULT_CHUNK_SIZE = 2 * 1024 * 1024  # 2 MiB 分片口径常量（v3 客户端实验下线后停读）
-DEFAULT_MAX_RATIO = 0.25
+# 体积门禁阈值（N-UPD-004 FR-014 / D_ratio）。0.25 是设计初值，规格 §12.1
+# 约定「由真实基线标定」。2026-12-22 按发布仓实测重标定为 0.5：
+#   · APK 的 classes*.dex 走 deflate（minSdk 26 < 28，AGP 默认压缩），压缩流内
+#     任一字节变化都会让其后整段失配 —— 差分体积 ≈ 发生变化的 dex 文件压缩流
+#     之和，而非真实改动量；
+#   · v0.12.93 起并入文件预览库后，D8 的 dex 切分边界随版本漂移，日常发布固定
+#     有 2 个 dex 变化：v0.12.109→110 差分 8.80 MB / 24.11 MB = 36.5%，
+#     v0.12.108→109 = 37.0%，跨两版聚合腿 108→110 = 37.1% —— 全部被 0.25 拒发，
+#     v0.12.93～v0.12.110 连续 18 版只发整包，热补丁通道事实停摆；
+#   · 0.5 的语义 = 「补丁至少省一半流量」：覆盖上述 2-dex 日常发布（36%～37%），
+#     3 个及以上 dex 变化（约 58%+，库升级类发布）仍诚实回退整包。
+DEFAULT_MAX_RATIO = 0.5
 
 
 def die(msg: str, code: int = 1) -> None:
