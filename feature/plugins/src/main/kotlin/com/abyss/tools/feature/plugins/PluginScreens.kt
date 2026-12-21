@@ -1232,8 +1232,9 @@ private fun PluginDetailContent(
             }
 
             // ── 扩展点（abyss-extension-v1）：宿主只认槽位，不硬编码工具页 ──
-            val installedIds = remember(localManifest) { installer.installed().map { it.id }.toSet() }
             item {
+                // LazyColumn 的内容lambda 不是 @Composable 作用域：remember 只能落在 item {} 里。
+                val installedIds = remember(localManifest) { installer.installed().map { it.id }.toSet() }
                 ExtensionPointsSection(
                     entry = entry,
                     index = index,
