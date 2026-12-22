@@ -11,8 +11,9 @@ import org.junit.Test
  *
  * 诚实边界：透镜的**渲染观感**需真机 GPU（QA-003 通道）；本测试钉死的是：
  *  1. 静止 = 恰一槽宽（既有 56dp × 槽宽液滴几何零回归）；
- *  2. 拉伸 = 前缘与尾缘两槽之间，左右对称；
- *  3. 可见滞后钳制在 [MAX_LENS_LAG_SLOTS]（胶囊最长两槽宽）；
+ *  2. 拉伸 = 前缘与尾缘之间，左右对称；
+ *  3. 可见滞后钳制在 [MAX_LENS_LAG_SLOTS]（胶囊最长 1.5 槽宽 —— N-UI-013
+ *     修订：2026-12-23 用户反馈「太长」，上限 1 槽收紧为半槽）；
  *  4. 尾缘锚点 / 拉伸量 / 方向 / 缩放的数学与越界实夹；
  *  5. 交接覆盖度与基础层互补；
  *  6. 弹簧档位数值锚定（弹动开关 = 哪几个数字）。
@@ -38,32 +39,36 @@ class LiquidLensGeometryTest {
 
     @Test
     fun `lens stretches from trailing slot to leading slot`() {
-        // 向右：尾根在第 1 槽，前缘到 1.6（未触上限）—— 胶囊横跨 [1, 1.6 + 槽宽]
-        val edges = resolveLensEdges(leading = 1.6f, trailing = 1f, padPx = pad, slotPx = slot, stridePx = stride)
+        // 向右：尾根在第 1 槽，前缘到 1.4（未触上限）—— 胶囊横跨 [1, 1.4 + 槽宽]
+        val edges = resolveLensEdges(leading = 1.4f, trailing = 1f, padPx = pad, slotPx = slot, stridePx = stride)
         assertEquals(pad + 1 * stride, edges.left, 1e-4f)
-        assertEquals(pad + 1.6f * stride + slot, edges.right, 1e-4f)
+        assertEquals(pad + 1.4f * stride + slot, edges.right, 1e-4f)
+        // 恰在上限（滞后 = 半槽）时钳制与自由解析同值 —— 上限边界不突变
+        val atCap = resolveLensEdges(leading = 1.5f, trailing = 1f, padPx = pad, slotPx = slot, stridePx = stride)
+        assertEquals(pad + 1 * stride, atCap.left, 1e-4f)
+        assertEquals(pad + 1.5f * stride + slot, atCap.right, 1e-4f)
     }
 
     @Test
     fun `lens stretch is symmetric when heading left`() {
-        // 向左：前缘 0.4，尾根在第 1 槽 —— 胶囊横跨 [0.4, 1 + 槽宽]
-        val edges = resolveLensEdges(leading = 0.4f, trailing = 1f, padPx = pad, slotPx = slot, stridePx = stride)
-        assertEquals(pad + 0.4f * stride, edges.left, 1e-4f)
+        // 向左：前缘 0.6，尾根在第 1 槽 —— 胶囊横跨 [0.6, 1 + 槽宽]
+        val edges = resolveLensEdges(leading = 0.6f, trailing = 1f, padPx = pad, slotPx = slot, stridePx = stride)
+        assertEquals(pad + 0.6f * stride, edges.left, 1e-4f)
         assertEquals(pad + 1 * stride + slot, edges.right, 1e-4f)
     }
 
     // ── 3. 可见滞后钳制 ───────────────────────────────────────────────
 
     @Test
-    fun `visible lag is capped at one slot`() {
-        // 0 → 3.2 的长距离切换：尾缘只许落后一个槽位 —— 胶囊 [2.2, 3.2 + 槽宽]
+    fun `visible lag is capped at half a slot`() {
+        // 0 → 3.2 的长距离切换：尾缘只许落后半个槽位 —— 胶囊 [2.7, 3.2 + 槽宽]
         val edges = resolveLensEdges(leading = 3.2f, trailing = 0f, padPx = pad, slotPx = slot, stridePx = stride)
-        assertEquals(pad + 2.2f * stride, edges.left, 1e-4f)
+        assertEquals(pad + 2.7f * stride, edges.left, 1e-4f)
         assertEquals(pad + 3.2f * stride + slot, edges.right, 1e-4f)
         // 向左同理
         val left = resolveLensEdges(leading = 0f, trailing = 3f, padPx = pad, slotPx = slot, stridePx = stride)
         assertEquals(pad, left.left, 1e-4f)
-        assertEquals(pad + 1 * stride + slot, left.right, 1e-4f)
+        assertEquals(pad + 0.5f * stride + slot, left.right, 1e-4f)
     }
 
     @Test
@@ -99,8 +104,9 @@ class LiquidLensGeometryTest {
     @Test
     fun `span norm saturates at the lag cap`() {
         assertEquals(0f, resolveLensSpanNorm(2f, 2f), 1e-6f)
-        assertEquals(0.3f, resolveLensSpanNorm(2.3f, 2f), 1e-6f)
-        assertEquals(0.3f, resolveLensSpanNorm(2f, 2.3f), 1e-6f)
+        // 上限 = 半槽：滞后 0.3 槽 → 归一化 0.6
+        assertEquals(0.6f, resolveLensSpanNorm(2.3f, 2f), 1e-6f)
+        assertEquals(0.6f, resolveLensSpanNorm(2f, 2.3f), 1e-6f)
         assertEquals(1f, resolveLensSpanNorm(3f, 2f), 1e-6f)
         // 超出上限的滞后在可见面上已钳住 —— 归一化饱和在 1
         assertEquals(1f, resolveLensSpanNorm(3f, 0f), 1e-6f)
@@ -167,8 +173,15 @@ class LiquidLensGeometryTest {
         // 第 0 槽中心距透镜左缘 = 步长（74px）> 软边 0.25 × 74 → 0
         val center0 = pad + 0 * stride + slot / 2f
         assertEquals(0f, resolveLensHandoffAlpha(1f, 1f, center0, pad, slot, stride), 1e-5f)
-        // 拉伸到 [0, 1] 时第 0 槽中心进跨度 → 1
-        assertEquals(1f, resolveLensHandoffAlpha(1f, 0f, center0, pad, slot, stride), 1e-5f)
+        // 半槽上限（N-UI-013 修订）：从第 1 槽向第 0 槽拉伸最多滞后半槽 —— 第 0
+        // 槽中心只进软边（部分覆盖），不再被满覆盖
+        val partial = resolveLensHandoffAlpha(1f, 0f, center0, pad, slot, stride)
+        assertTrue("部分覆盖 < 1（实际 $partial）", partial < 1f)
+        assertTrue("仍在软边内 > 0.5（实际 $partial）", partial > 0.5f)
+        // 覆盖度随跨度单调：未触上限的拉伸覆盖更少
+        assertTrue(
+            resolveLensHandoffAlpha(1f, 0.7f, center0, pad, slot, stride) < partial,
+        )
     }
 
     @Test

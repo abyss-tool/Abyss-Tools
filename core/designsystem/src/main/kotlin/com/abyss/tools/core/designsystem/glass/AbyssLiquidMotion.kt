@@ -70,8 +70,15 @@ internal fun resolveTrailSpring(bounce: Boolean, dragging: Boolean): LiquidSprin
     else -> LiquidSpringSpec(damping = 0.80f, stiffness = 120f)
 }
 
-/** 透镜可见滞后上限（槽位数）：尾缘最多落后前缘一个槽位，拉伸胶囊最长 = 2 槽宽。 */
-internal const val MAX_LENS_LAG_SLOTS = 1f
+/**
+ * 透镜可见滞后上限（槽位数）：尾缘最多落后前缘半个槽位，拉伸胶囊最长 = 1.5 槽宽。
+ *
+ * N-UI-013 修订（2026-12-23 用户真机反馈「太长」）：原值 1（胶囊最长两槽宽）
+ * 收紧为 0.5 —— 长距离切换 / 快甩时透镜不再被拉成横跨两槽的长胶囊；相邻槽
+ * 点按的拉伸峰值（约 0.33，尾缘吸附档弹簧 0.8/120 的固有滞后）低于新上限，
+ * 「拉伸 → 收拢」签名观感零影响。
+ */
+internal const val MAX_LENS_LAG_SLOTS = 0.5f
 
 /** 拖动中尾缘锚点 = 前缘所在槽位（四舍五入 + 钳制）：跨过槽位中点即让位到新槽。 */
 internal fun resolveTrailAnchor(leading: Float, itemCount: Int): Float =
@@ -82,9 +89,9 @@ internal data class LensEdges(val left: Float, val right: Float)
 
 /**
  * 透镜边缘解析：尾缘 = 前缘 − clamp(前缘 − 尾缘, ±[MAX_LENS_LAG_SLOTS])。
- * 静止（前缘 == 尾缘）时恰为一槽宽；拉伸时胶囊横跨前缘与尾缘两槽。
- * 跨多槽位的长距离切换 / 快甩拖动下，可见滞后被钳在一个槽位 ——
- * 透镜胶囊最长两槽宽，不会拉成横贯整栏的一根面条。
+ * 静止（前缘 == 尾缘）时恰为一槽宽；拉伸时胶囊横跨前缘与尾缘之间。
+ * 跨多槽位的长距离切换 / 快甩拖动下，可见滞后被钳在半个槽位 ——
+ * 透镜胶囊最长 1.5 槽宽，不会拉成横贯整栏的一根面条。
  */
 internal fun resolveLensEdges(
     leading: Float,
@@ -175,8 +182,8 @@ internal fun resolveLensHandoffAlpha(
  * 透镜有两条边 —— **前缘**（[visualIndex]，跟随指尖 / 吸附目标）与
  * **尾缘**（[anchorIndex]，透镜根部）。两条边各挂一条独立弹簧，尾缘弹簧
  * 更软（[resolveTrailSpring]）：
- *  1. 点按切 tab：前缘 ~250ms 落位，尾缘随后才跟到 —— 透镜先被拉成横跨
- *     两槽的胶囊，再收拢到目标槽（「拉伸 → 吸附」）；
+ *  1. 点按切 tab：前缘 ~250ms 落位，尾缘随后才跟到 —— 透镜先被拉成
+ *     横跨至多 1.5 槽的胶囊，再收拢到目标槽（「拉伸 → 吸附」）；
  *  2. 拖动：前缘黏手（snapTo 零弹簧滞后），尾缘锚在原槽；跨过槽位中点后
  *     尾缘让位到新槽（iOS 的「过中点即吸附」）；松手 round 停哪落哪；
  *  3. 弹动档（设置页「液态玻璃弹动」）：尾缘弹簧欠阻尼，收拢后向对侧

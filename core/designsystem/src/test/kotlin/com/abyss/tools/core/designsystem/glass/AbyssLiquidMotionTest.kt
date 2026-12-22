@@ -37,13 +37,19 @@ class AbyssLiquidMotionTest {
         val motion = AbyssLiquidMotion(initial.toFloat(), count, scope, bounce)
         var nowNanos = 0L
 
-        /** 送 [frames] 帧（每帧 16.67ms），返回本段内的最大拉伸量。 */
+        /** 本段内最大可见（钳制后）拉伸量 —— 胶囊真实越过的跨度。 */
+        var maxVisibleSpan = 0f
+            private set
+
+        /** 送 [frames] 帧（每帧 16.67ms），返回本段内的最大原始拉伸量（未钳制）。 */
         fun step(frames: Int): Float {
             var maxSpan = 0f
             repeat(frames) {
                 nowNanos += 16_666_667L
                 clock.sendFrame(nowNanos)
-                maxSpan = maxOf(maxSpan, abs(motion.visualIndex.value - motion.anchorIndex.value))
+                val raw = abs(motion.visualIndex.value - motion.anchorIndex.value)
+                maxSpan = maxOf(maxSpan, raw)
+                maxVisibleSpan = maxOf(maxVisibleSpan, minOf(raw, MAX_LENS_LAG_SLOTS))
             }
             return maxSpan
         }
@@ -61,10 +67,12 @@ class AbyssLiquidMotionTest {
         h.motion.select(2)
         val stretch = h.step(40)
         // 前缘 ~250ms 落位，尾缘（阻尼 0.8 / 刚度 120）此时只走到约 2/3 ——
-        // 透镜在某个时刻横跨至少半槽（肉眼可见的拉伸观感）
-        assertTrue("尾缘必须滞后于前缘（拉伸量 $stretch）", stretch > 0.5f)
-        // 平稳档：可见滞后不越上限
-        assertTrue("拉伸不越上限", stretch <= MAX_LENS_LAG_SLOTS + 1e-3f)
+        // 原始滞后在两槽切换下肉眼可见地超过半槽（弹簧面，与上限无关）
+        assertTrue("尾缘必须滞后于前缘（原始拉伸量 $stretch）", stretch > 0.5f)
+        // N-UI-013 修订（2026-12-23「太长」）：可见滞后钳制在半槽 —— 胶囊最长
+        // 1.5 槽宽；两槽切换下钳制真实生效（可见跨度恰达上限后不再增长）
+        assertTrue("可见拉伸不越半槽上限（实际 ${h.maxVisibleSpan}）", h.maxVisibleSpan <= MAX_LENS_LAG_SLOTS + 1e-3f)
+        assertTrue("钳制必须真实生效（实际 ${h.maxVisibleSpan}）", h.maxVisibleSpan >= MAX_LENS_LAG_SLOTS - 1e-3f)
         h.step(40)
         assertTrue("两边最终都落在目标槽", settled(h, 2f))
         assertEquals("前缘 = 目标", 2f, h.motion.visualIndex.value, 0.02f)
@@ -147,11 +155,11 @@ class AbyssLiquidMotionTest {
         assertEquals(0f, h.motion.visualIndex.value, 1e-4f)
         h.motion.onDrag(50f)
         assertEquals(3f, h.motion.visualIndex.value, 1e-4f)
-        // 极端拖拽下可见滞后被钳住（胶囊最长两槽宽）—— 钳制发生在解析层
+        // 极端拖拽下可见滞后被钳住（胶囊最长 1.5 槽宽）—— 钳制发生在解析层
         val edges = resolveLensEdges(
             h.motion.visualIndex.value, h.motion.anchorIndex.value, padPx = 10f, slotPx = 70f, stridePx = 74f,
         )
-        assertTrue("胶囊最长两槽宽", edges.right - edges.left <= 70f + 74f + 1e-3f)
+        assertTrue("胶囊最长 1.5 槽宽", edges.right - edges.left <= 70f + MAX_LENS_LAG_SLOTS * 74f + 1e-3f)
     }
 
     // ── 3. 松手 / 取消 ────────────────────────────────────────────────
