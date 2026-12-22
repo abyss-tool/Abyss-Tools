@@ -1,7 +1,6 @@
 package com.abyss.tools.core.designsystem.theme.hud
 
 import androidx.compose.material3.Typography
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontListFontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -78,10 +77,11 @@ class HudTypographyTest {
         assertNull(hud.displayLarge.fontFeatureSettings)
         assertNull(hud.titleLarge.fontFeatureSettings)
         assertNull(hud.labelSmall.fontFeatureSettings)
-        // 数据读数角色：等宽 + tnum（逐位对齐）。
-        assertEquals(FontFamily.Monospace, HudTextRole.Data.fontFamily)
-        assertEquals(FontFamily.Monospace, HudTextRole.DataHero.fontFamily)
-        assertEquals(FontFamily.Monospace, HudTextRole.Code.fontFamily)
+        // 数据读数角色：HUD 等宽字族 + tnum（逐位对齐；§4.3 修订：
+        // 等宽层换装 HudJetBrainsMono，系统 Monospace 退出 HUD 作用域）。
+        assertEquals(HudJetBrainsMono, HudTextRole.Data.fontFamily)
+        assertEquals(HudJetBrainsMono, HudTextRole.DataHero.fontFamily)
+        assertEquals(HudJetBrainsMono, HudTextRole.Code.fontFamily)
         assertEquals("tnum", HudTextRole.Data.fontFeatureSettings)
         assertEquals("tnum", HudTextRole.DataHero.fontFeatureSettings)
         assertEquals("tnum", HudTextRole.Code.fontFeatureSettings)
@@ -98,5 +98,19 @@ class HudTypographyTest {
             weights,
         )
         assertEquals(HudRajdhani, hudTypography(Typography()).titleLarge.fontFamily)
+    }
+
+    @Test
+    fun `HUD 等宽字族两字重挂接拉丁子集资产`() {
+        // §4.3 修订：JetBrains Mono Regular / Bold 静态两字重；资产授权与
+        // 体积预算见 docs/THIRD_PARTY_NOTICES.md（OFL 1.1，两字重 ≈61KB，
+        // 子集剥离 liga/calt 连字 —— 等宽层渲染确定性优先）。
+        val weights = (HudJetBrainsMono as FontListFontFamily).fonts.map { it.weight }
+        assertEquals(2, weights.size)
+        assertEquals(listOf(FontWeight.Normal, FontWeight.Bold), weights)
+        // 等宽层接线：数据读数 / 终端角色同族（hudMonoStyle 为 @Composable
+        // 组装器，字族接线由渲染探针与消费面代码评审覆盖）。
+        assertEquals(HudJetBrainsMono, HudTextRole.Data.fontFamily)
+        assertEquals(HudJetBrainsMono, HudTextRole.Code.fontFamily)
     }
 }
