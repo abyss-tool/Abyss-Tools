@@ -82,12 +82,13 @@ distributed under the SIL Open Font License 1.1.
 - Copyright (c) 2020 JetBrains, s.r.o.
 - Used for: monospace glyph & digit rendering of the Cyberpunk 2077 theme
   data readouts / terminal code / decorative micro-code (static weights
-  Regular / Bold, subset to Basic Latin, Latin-1, common punctuation with
-  OpenType ligature features liga/calt stripped for rendering determinism;
-  ~30KB per weight, under `core/designsystem/src/main/res/font/`; two
-  weights total ≈61KB). Subsetting is explicitly permitted by OFL 1.1 §1
-  ("modification"); CJK glyphs fall back to platform fonts — no CJK font
-  assets are added.
+  Regular / Medium / SemiBold / Bold, subset to Basic Latin, Latin-1,
+  common punctuation with OpenType ligature features liga/calt stripped for
+  rendering determinism; ~30KB per weight, under
+  `core/designsystem/src/main/res/font/`; four weights total ≈122KB, with
+  identical cmap coverage across weights). Subsetting is explicitly
+  permitted by OFL 1.1 §1 ("modification"); CJK glyphs fall back to
+  platform fonts — no CJK font assets are added.
 - License: SIL Open Font License 1.1 — https://openfontlicense.org/open-font-license-official-faq/
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -104,6 +105,8 @@ SIL Open Font License 1.1 text is available at
 https://openfontlicense.org/license/ and at the source repository above.
 
 <!-- N-UI-009 §4.3 修订：HUD 等宽层换装 JetBrains Mono 拉丁子集（此前系统
-     Monospace 随设备漂移）；两字重 OFL 声明同批登记，预算 ≈61KB 由规格
-     验收承担（≤Rajdhani 单家族预算口径）。 -->
+     Monospace 随设备漂移）；Regular / Bold 两字重先批入族（≈61KB），同日
+     第二批补齐 Medium / SemiBold 成四字重全档（≈122KB，四档 cmap 一致），
+     消除 hudMonoStyle 基座字重的最近字重回落。预算由规格验收承担
+     （≤Rajdhani 单家族预算口径 ×2）。 -->
 

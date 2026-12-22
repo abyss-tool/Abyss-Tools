@@ -101,13 +101,19 @@ class HudTypographyTest {
     }
 
     @Test
-    fun `HUD 等宽字族两字重挂接拉丁子集资产`() {
-        // §4.3 修订：JetBrains Mono Regular / Bold 静态两字重；资产授权与
-        // 体积预算见 docs/THIRD_PARTY_NOTICES.md（OFL 1.1，两字重 ≈61KB，
-        // 子集剥离 liga/calt 连字 —— 等宽层渲染确定性优先）。
+    fun `HUD 等宽字族四字重挂接拉丁子集资产`() {
+        // §4.3 修订：JetBrains Mono 静态四字重（Regular / Medium /
+        // SemiBold / Bold）；资产授权与体积预算见
+        // docs/THIRD_PARTY_NOTICES.md（OFL 1.1，四字重 ≈122KB）。补齐
+        // Medium / SemiBold 消除最近字重回落：hudMonoStyle 基座 labelSmall
+        // 在 HUD 开启态为 SemiBold(600)、默认态为 Medium(500)，此前分别
+        // 回落渲染 Bold(700) / Regular(400)；四档 cmap 一致（206 字形）。
         val weights = (HudJetBrainsMono as FontListFontFamily).fonts.map { it.weight }
-        assertEquals(2, weights.size)
-        assertEquals(listOf(FontWeight.Normal, FontWeight.Bold), weights)
+        assertEquals(4, weights.size)
+        assertEquals(
+            listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold),
+            weights,
+        )
         // 等宽层接线：数据读数 / 终端角色同族（hudMonoStyle 为 @Composable
         // 组装器，字族接线由渲染探针与消费面代码评审覆盖）。
         assertEquals(HudJetBrainsMono, HudTextRole.Data.fontFamily)
