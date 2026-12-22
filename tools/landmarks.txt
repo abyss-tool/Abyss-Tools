@@ -497,3 +497,16 @@ plugin-sdk/plugin-api/src/main/kotlin/com/abyss/tools/plugin/api/PluginContract.
 feature/plugins/src/main/kotlin/com/abyss/tools/feature/plugins/ExtensionPointsSection.kt :: fun ExtensionPointsSection :: 插件详情页扩展点分区（N-SUB-001 AC-003 / AC-004）
 app/src/main/kotlin/com/abyss/tools/install/PublisherSignatures.kt :: val PLUGIN_SIGNERS_SHA256 :: 插件发布指纹集合（插件 APK 签名校验的信任锚，只增不减）
 core/plugin/src/main/kotlin/com/abyss/tools/core/plugin/LinuxSessionRegistry.kt :: object PluginSignerGuard :: Linux 插件绑定前的签名校验（命中指纹集合任一枚即通过）
+# ── N-UI-008 §29 · 海报贴近批次（2026-12-23）──────────────────────────
+# 用户指令「根据这个图片继续优化赛博朋克2077主题」（参考海报：边缘行者
+# 风格 Cyberdeck 桌面）：页顶读数条中段分段数据条换装 RAM 插槽排（内存条
+# 小字形，满槽青 / 空槽红随强调色档自适应）；面板锁定框主描边下垫双层
+# 霓虹辉光（外 3dp × α·0.14 / 内 2dp × α·0.28，alpha 相乘保未选/选中
+# 相对层级，HIGH_CONTRAST 档关辉光）。布局零变动，关闭态零漂移。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBars.kt :: fun HudRamSlotRow( :: RAM 插槽排（N-UI-008 §29：海报 CYBERDECK RAM 内存条插槽行语汇 —— 插槽主体 + 底缘三引脚小字形，满槽 = 数据线色实心 / 空槽 = 结构线族细描边，离散无边界段，draw 阶段读值零重组，仅 HUD 作用域组合）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBars.kt :: object HudRamChrome :: RAM 插槽排 chrome 冻结表（N-UI-008 §29：6×12dp 字形 / 三引脚 1×2dp / 行高 14dp / TrackAlpha 0.45，HudBarsTest 同批冻结）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: val PanelGlowOuterWidth :: 面板霓虹辉光外层宽度 token（N-UI-008 §29：3dp × paint 原 alpha·0.14 + 内层 2dp × α·0.28 双层辉光，线心各内缩各自半宽不出界；HIGH_CONTRAST 档 glow=false 炫光关闭口径）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: private fun DrawScope.drawHudFramePass( :: 单层内缩描边通道（N-UI-008 §29：辉光双层与主描边共用的绘制内核，内缩一个线宽轮廓 + 半宽平移，切角处不出界）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: HudRamSlotRow( :: 页顶读数条中段换装接线（N-UI-008 §29：§28 分段数据条换装 RAM 插槽排，DecorativeLevel 0.84 驱动 13/16 满槽装饰档位，明示非真实遥测，布局零变动）
+core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBarsTest.kt :: fun ram插槽排常量_字形与支数冻结() :: RAM 插槽排冻结测试（N-UI-008 §29：字形 / 支数 / 透明度常量冻结 + 满槽计数复用分段条纯函数口径 fail-closed）
+core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudThemeTest.kt :: fun 面板辉光双层_29批海报口径冻结() :: 面板辉光双层冻结测试（N-UI-008 §29：外 3dp / 内 2dp / 0.14 / 0.28 海报口径）

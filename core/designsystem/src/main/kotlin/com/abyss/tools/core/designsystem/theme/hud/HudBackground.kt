@@ -180,11 +180,9 @@ internal object HudOverlayChrome {
     /** 阶梯分隔线与点阵带间距。 */
     val DotGap = 2.dp
 
-    /** 装饰读数条满段占比（装饰 —— 明示非真实遥测，§8）。 */
+    /** 装饰读数满槽占比（装饰 —— 明示非真实遥测，§8；§29 起驱动 RAM
+     *  插槽排满槽支数）。 */
     const val DecorativeLevel = 0.84f
-
-    /** 装饰读数条段数（与 HudSegmentBar 默认段数同口径）。 */
-    const val DecorativeSegments = 16
 
     /** 页顶装饰条总高（= HudChrome.ContentTopClearance）。 */
     val Height: Dp = VerticalInset * 2 +
@@ -196,8 +194,9 @@ internal object HudOverlayChrome {
  * N-UI-008 §2.5 · HUD 页顶装饰条覆盖层（应用内，纯装饰）→ §28 视频贴近重构。
  *
  * 结构（参考视频页顶 HUD 语汇，自上而下）：
- *  1. **读数条排**：括号标签「【LINK】」+ 分段数据条（青色满段，装饰读数
- *     84%）+ 大号读数 `84`（副色调）+ 微码 `40`；
+ *  1. **读数条排**：括号标签「【LINK】」+ RAM 插槽排（§29 海报贴近：
+ *     [HudRamSlotRow] 满槽青、空槽暗红，装饰读数 84% 满槽）+ 大号读数
+ *     `84`（副色调）+ 微码 `40`；
  *  2. **启动文本块**：两行等宽微码（冻结串 MICROCODE / HANDSHAKE // LINK）
  *     + 右侧**区域牌**（`ZONE : DANGER` / `PUBLIC` / `RESTRICTED`，随强调色
  *     档换装；下方为其 ASCII 十六进制转储行 —— 参考视频 `64 61 6E 67 65 72`
@@ -292,11 +291,13 @@ fun HudOverlay(modifier: Modifier = Modifier, contentInsetEnd: Dp = 0.dp) {
 }
 
 /**
- * §28 读数条排：括号标签 + 分段数据条 + 读数。
+ * §28 读数条排 → §29 海报贴近修订：括号标签 + RAM 插槽排 + 读数。
  *
- * 纯装饰（外层 [HudOverlay] 已整层 `clearAndSetSemantics`）：分段条经
- * [HudSegmentBar] 绘制（静态确定态，装饰读数 84% —— 明示非真实遥测）；
- * 读数 = 冻结串 `READOUT`（"84 40"）拆为大号主读数 + 微码副读数。
+ * 纯装饰（外层 [HudOverlay] 已整层 `clearAndSetSemantics`）：中段由
+ * [HudSegmentBar] 分段条换装 [HudRamSlotRow] 内存条插槽排（海报顶区
+ * 「CYBERDECK RAM」语汇 —— 满槽 = 数据线色实心 / 空槽 = 结构线族细描边；
+ * 装饰读数 84% 满槽，明示非真实遥测）；读数 = 冻结串 `READOUT`
+ * （"84 40"）拆为大号主读数 + 微码副读数。
  */
 @Composable
 private fun HudReadoutStrip(line: Color, tokens: HudTokens) {
@@ -313,10 +314,12 @@ private fun HudReadoutStrip(line: Color, tokens: HudTokens) {
             style = hudMonoStyle(HudMono.Micro).copy(lineHeight = HudOverlayChrome.MicroLineHeight),
         )
         Spacer(Modifier.width(HudOverlayChrome.StripGap))
-        HudSegmentBar(
+        // §29 海报贴近：中段装饰由「分段数据条」升级为「RAM 插槽排」
+        //（海报顶区 CYBERDECK RAM 内存条行语汇；满槽读数仍为装饰档位，
+        // 明示非真实遥测）。[HudSegmentBar] 保留给进度族消费面，此处不再占用。
+        HudRamSlotRow(
             progress = { HudOverlayChrome.DecorativeLevel },
             modifier = Modifier.weight(1f),
-            segments = HudOverlayChrome.DecorativeSegments,
         )
         Spacer(Modifier.width(HudOverlayChrome.RadarGap))
         Row(verticalAlignment = Alignment.Bottom) {

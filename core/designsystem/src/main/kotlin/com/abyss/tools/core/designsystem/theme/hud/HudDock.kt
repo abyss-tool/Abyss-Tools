@@ -44,7 +44,8 @@ import com.abyss.tools.core.designsystem.theme.LocalCyberpunkAccent
  * —— 参考视频的导航形态是**底部括号页签行**（`01《区域切换》/ 02《模式
  * 切换》/ 03《人格》`）。开启态紧凑宽度（<600dp）导航由本件接管：
  *  - 每页签 = 括号框（[HudShapes.bracketShape] 右上 / 左下切角 + 1dp 线族
- *    描边）+ 框上编号（`01`..，战术装饰）+ 顶缘小签；
+ *    描边，§29 起描边下垫霓虹辉光双层 —— HIGH_CONTRAST 档关）+ 框上编号
+ *    （`01`..，战术装饰）+ 顶缘小签；
  *  - 框内 = 「《中文标签》」（动作项括号语汇）+ 下一行英文全大写微码
  *    （[NAV_LABEL_EN] 冻结映射，未登记不渲染）；
  *  - **选中态**：舰坞线色实线框 + 同色文字 + 线色 14% 填充；未选：舰坞线
@@ -230,8 +231,9 @@ private fun HudDockTab(
                 .heightIn(min = HudDockChrome.TabHeight)
                 .clip(shape)
                 .background(fill)
-                // 括号框描边（线族 1dp，内缩半线宽；四角有切角故不画顶缘色签）
-                .drawBehind { drawHudPanelFrame(shape, frame, stroke.toPx(), tab = false) }
+                // 括号框描边（线族 1dp，内缩半线宽；四角有切角故不画顶缘色签；
+                // §29 霓虹辉光同接 —— 选中档辉光随主描边提亮，HIGH_CONTRAST 关）
+                .drawBehind { drawHudPanelFrame(shape, frame, stroke.toPx(), tab = false, glow = !thick) }
                 // 选中态语义（TalkBack 朗读「已选中」）+ 整框可点（Role.Tab）
                 .semantics { this.selected = selected }
                 .clickable(

@@ -9,6 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
 /**
@@ -117,4 +120,131 @@ object HudSegmentBarChrome {
 
     /** 底槽 alpha（同色低透明度常亮）。 */
     const val TrackAlpha = 0.16f
+}
+
+/**
+ * N-UI-008 §29 · RAM 插槽排（海报贴近批次）。
+ *
+ * 参考海报顶区「CYBERDECK RAM」的**内存条插槽行**语汇：一排立式内存条
+ * 小字形（插槽主体 + 底缘引脚刻度），满槽 = 数据线色实心（义眼红档下
+ * 为青，海报「前半青色」口径），空槽 = 结构线族低透明度描边（红档下为
+ * 暗红描边，海报「后半红色」口径）。
+ *
+ * 纪律（与 [HudSegmentBar] 同源口径）：
+ *  - **零新增动画**：静态直画，无 infiniteTransition（AC-4）；
+ *  - **draw 阶段读进度**：`progress` 为 `() -> Float`，在 `drawBehind`
+ *    内调用（逐帧进度不触发重组，§8 性能预算）；
+ *  - **离散无边界段**：内存条为整支语汇，满槽计数复用
+ *    [hudSegmentFillCount]（无部分填充 —— 与海报「支为单位」同构）；
+ *  - **fail-closed**：宽度不足时按槽宽收口可容纳支数（不截半支、不外推）；
+ *  - **仅 HUD 作用域**：`LocalHudTheme` 为 null 时整件不组合（AC-1
+ *    关闭态零漂移）；
+ *  - 消费面（唯一）：页顶装饰条读数排（[HudOverlay][com.abyss.tools.core.designsystem.theme.hud.HudOverlay]
+ *    的读数条中段）—— 装饰位（明示非真实遥测：满槽由装饰档位驱动，
+ *    不绑定内存数据）。
+ */
+@Composable
+fun HudRamSlotRow(
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+    slots: Int = HudRamChrome.SlotCount,
+) {
+    if (LocalHudTheme.current == null) return
+    // 满槽 = 数据线色（义眼红 / 荧光黄档为副色调青 —— 海报 RAM 满槽青）；
+    // 空槽 = 结构线族（primary —— 红档下暗红描边，海报空槽红口径）。
+    val fill = hudDataLine()
+    val track = MaterialTheme.colorScheme.primary.copy(alpha = HudRamChrome.TrackAlpha)
+    val stroke = HudChrome.StrokeWidth
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(HudRamChrome.RowHeight)
+            .drawBehind {
+                val slotW = HudRamChrome.SlotWidth.toPx()
+                val slotH = HudRamChrome.SlotHeight.toPx()
+                val pinW = HudRamChrome.PinWidth.toPx()
+                val pinH = HudRamChrome.PinHeight.toPx()
+                val gap = HudRamChrome.SlotGap.toPx()
+                val strokePx = stroke.toPx()
+                if (slotW <= 0f || slotH <= 0f || pinW <= 0f || pinH <= 0f) return@drawBehind
+                val step = slotW + gap
+                // 可容纳支数（fail-closed：宽度不足收口支数，不截半支）
+                val count = ((size.width + gap) / step).toInt().coerceIn(0, slots.coerceAtLeast(0))
+                if (count <= 0) return@drawBehind
+                val full = hudSegmentFillCount(progress(), count)
+                // 横向居中铺排（读数排中段装饰，不贴左缘）
+                val rowW = count * step - gap
+                val x0 = (size.width - rowW) / 2f
+                // 字形纵向布局：插槽主体上、引脚下，整行在 RowHeight 内居中
+                val glyphH = slotH + pinH
+                val y = (size.height - glyphH) / 2f
+                val pins = HudRamChrome.PinCount.coerceAtLeast(0)
+                for (i in 0 until count) {
+                    val x = x0 + i * step
+                    if (i < full) {
+                        // 满槽：数据线色实心插槽 + 同色引脚
+                        drawRect(fill, topLeft = Offset(x, y), size = Size(slotW, slotH))
+                        drawRamPins(fill, x, y, slotW, slotH, pinW, pinH, pins)
+                    } else {
+                        // 空槽：结构线族细描边 + 同色暗引脚（海报「后半红色」）
+                        drawRect(
+                            track,
+                            topLeft = Offset(x, y),
+                            size = Size(slotW, slotH),
+                            style = Stroke(strokePx),
+                        )
+                        drawRamPins(track, x, y, slotW, slotH, pinW, pinH, pins)
+                    }
+                }
+            },
+    )
+}
+
+/** 内存条底缘引脚刻度（§29）：`pins` 个小竖条在插槽宽度内等距分布。 */
+private fun DrawScope.drawRamPins(
+    color: Color,
+    x: Float,
+    y: Float,
+    slotW: Float,
+    slotH: Float,
+    pinW: Float,
+    pinH: Float,
+    pins: Int,
+) {
+    if (pins <= 0) return
+    for (p in 0 until pins) {
+        val px = x + slotW * (p + 1f) / (pins + 1f) - pinW / 2f
+        drawRect(color, topLeft = Offset(px, y + slotH), size = Size(pinW, pinH))
+    }
+}
+
+/** RAM 插槽排 chrome 常量（单一事实源，避免散落字面量）。 */
+object HudRamChrome {
+
+    /** 默认支数（与分段条段密度同口径：16 支 / 行）。 */
+    const val SlotCount = 16
+
+    /** 插槽主体宽（立式内存条窄身）。 */
+    val SlotWidth = 6.dp
+
+    /** 插槽主体高。 */
+    val SlotHeight = 12.dp
+
+    /** 支间距。 */
+    val SlotGap = 3.dp
+
+    /** 底缘引脚数（内存条触点刻度）。 */
+    const val PinCount = 3
+
+    /** 引脚宽。 */
+    val PinWidth = 1.dp
+
+    /** 引脚高（插槽主体下方贴排）。 */
+    val PinHeight = 2.dp
+
+    /** 行高（插槽主体 + 引脚的总字形高度）。 */
+    val RowHeight = 14.dp
+
+    /** 空槽描边 alpha（结构线族口径，红档下为暗红细描边）。 */
+    const val TrackAlpha = 0.45f
 }
