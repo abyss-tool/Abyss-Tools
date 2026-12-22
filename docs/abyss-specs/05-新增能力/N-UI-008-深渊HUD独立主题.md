@@ -1632,3 +1632,87 @@ HANDSHAKE // LINK        44 41 4E 47 45 52
   样张逐张目检（读数条 / 区域牌 / 雷达 / 阶梯线 / 标题签 / 面板锁定框 /
   六边形井 / 《动作项》/ 舰坞页签），红 / 青 / 黄三档面板底各自带色、数据线
   恒青；黄档 `RESTRICTED` 十六进制行过长挤压左簇微码 → 8 字节截断修复。
+
+---
+
+## 29. 海报贴近批次增补（2026-12-23）· RAM 插槽排 / 面板霓虹辉光
+
+用户指令：「根据这个图片继续优化赛博朋克2077主题」（参考海报：边缘行者
+风格 Cyberdeck 桌面）。海报两张签名语汇与既有 HUD 的差距定位：
+
+| 海报元素 | 既有实现 | 本批裁决 |
+| --- | --- | --- |
+| 顶区「CYBERDECK RAM」内存条插槽行（满槽青 / 空槽红） | 读数条中段为 §17 分段数据条（连续方段） | 中段换装**RAM 插槽排**（内存条小字形：插槽主体 + 底缘引脚） |
+| 卡片「细线描边 + 微弱外发光」霓虹辉光 | §28 面板锁定框为纯平 1dp 描边 | 主描边下垫**两层低透明度宽描边**（外 3dp / 内 2dp，静态直画） |
+
+非目标（海报元素落位裁决）：雷达盘（已有 HudHexRadar）、区域牌（§28
+ZONE 牌）、括号页签（§28 舰坞）、六边形图标井（§28）、扫描线 / 栅格
+（M5 hudBackdrop）均已在位零改动；条形码 / 日文装饰行不引入（§0-4
+裁决延续：等宽英文战术术语，规避字体资产与版权）；RAM 读数绑定真实内存
+不引入（`NO TELEMETRY` 口径：满槽为装饰档位驱动，明示非真实遥测）。
+
+### 29.1 RAM 插槽排（HudBars.kt · HudRamSlotRow）
+
+- **字形**：立式内存条小字形 —— 插槽主体 6×12dp（`HudRamChrome`）+
+  底缘三引脚刻度（1×2dp × 3，插槽宽内等距）；行高 14dp（插槽 + 引脚），
+  读数排 20dp 内垂直居中；
+- **填色语义**（海报「前半青 / 后半红」口径的强调色档自适应）：满槽 =
+  数据线色 `hudDataLine()`（义眼红 / 荧光黄档 → 副色调青；霓虹青档 →
+  主色调青 —— 与舰坞页签 / 分段条同源）；空槽 = 结构线族 `primary`
+  （红档下为暗红）@ `TrackAlpha 0.45` 细描边 + 同色暗引脚；
+- **离散无边界段**：内存条以「支」为单位，满槽计数复用 §17 纯函数
+  `hudSegmentFillCount`（无部分填充 —— 与弹药条「满段 + 边界段」的口径
+  差异即为两件语汇差异：插槽排整支点亮 / 熄灭）；
+- **消费面（唯一）**：页顶装饰条读数排中段（`HudReadoutStrip`，§28 由
+  分段条换装 —— 满槽由 `DecorativeLevel 0.84` 驱动 = 13/16 支，装饰读数
+  与大号读数 `84` 同口径明示非真实遥测）；[HudSegmentBar] 保留给进度族
+  消费面（AbyssLoadingIndicator / AbyssWavyProgress 的 20 调用点不动）；
+- **纪律延续**：`progress: () -> Float` draw 阶段读值零重组；零新增动画
+  （静态直画，四档动效全兼容，AC-4）；fail-closed —— 宽度不足按槽宽
+  收口可容纳支数（不截半支、不外推）；`LocalHudTheme = null` 整件不
+  组合（AC-1 关闭态零漂移）；纯装饰不进无障碍树（外层 HudOverlay 整层
+  `clearAndSetSemantics` 已覆盖）。
+
+### 29.2 面板霓虹辉光（HudChrome.kt · drawHudPanelFrame 增辉光层）
+
+- **双层辉光**：主描边（1dp @ `StrokeAlpha 0.85`）之下垫两层宽描边 ——
+  外层 3dp ×（paint 原 alpha × `PanelGlowOuterAlpha 0.14`）+ 内层 2dp ×
+  （paint 原 alpha × `PanelGlowInnerAlpha 0.28`）。辉光 alpha 与 paint 原
+  alpha **相乘**：舰坞未选框（0.55）/ 选中框 / 面板锁定框（0.85）的辉光
+  强度保持相对层级，不出现「未选比选中更亮」倒挂；
+- **线心各内缩各自半宽**（`drawHudFramePass` 单层通道，辉光 / 主描边
+  共用）：最宽档（3dp）也不越 bounds，切角处不出界、不被外层 clip 削边
+  —— 与 §28 主描边「内缩半线宽」同纪律；
+- **HIGH_CONTRAST 档关辉光**（`glow = !thick`）：炫光关闭口径延续
+  （N-UI-009 D-09 同源裁决 —— 高对比档取消光效，只保留加粗主描边）；
+- **性能**：每面板 +2 次 drawPath（静态、零 invalidation、无动画节点），
+  `hudPanelChrome` 的 `remember` 键增 `thick`；绘制节点复用纪律不变；
+- **调用面**：`hudPanelChrome`（十处消费锚点签名零改动，自动继承）+
+  舰坞括号框直调点同批接 `glow = !thick`。
+
+### 29.3 测试与门禁同步
+
+- `HudBarsTest`：新增 RAM 插槽排字形 / 支数常量冻结（6×12 / 3 引脚 /
+  行高 14 / 支距 3 / TrackAlpha 0.45）+ 满槽计数复用分段条纯函数口径
+  （0.84×16 → 13 支；满档 / 零档 / NaN / 负值 fail-closed）；
+- `HudThemeTest`：新增面板辉光双层冻结（外 3dp / 内 2dp / 0.14 / 0.28）；
+- `HudOverlayChrome.DecorativeSegments` 退役（唯一消费点已换装 RAM 排，
+  避免死常量；`DecorativeLevel` 保留为满槽驱动档位）；
+- 门禁零改动：第 19 步 `hud_global_coverage_lint` 锚点（`hudPanelChrome`
+  / `HudHexRadar` / `fun Modifier.hudPanelChrome`）全部在位；第 21 步
+  装饰串门禁零扰动（本批零新增装饰串 —— RAM 排为纯几何绘制层）；
+  landmarks 登记本批新地标（HudRamSlotRow / HudRamChrome / 辉光双层 /
+  drawHudFramePass / HudReadoutStrip 换装点）。
+
+### 29.4 边界与红线延续
+
+- 仅 HUD 开启态生效：关闭态 `LocalHudTheme = null` 时全部新件早退不
+  组合（AC-1）；三色冻结表 / 冻结 token 逐值零改动（第 19 步 [S1] [S2]
+  全绿）；
+- 布局零变动：RAM 排在既有读数排位（StripHeight 20dp）内置换，页顶
+  装饰条总高 73dp / ContentTopClearance 单源不动；辉光为 `drawWithContent`
+  叠加层（不占布局空间）；
+- 不改路由 / 返回栈 / 设置键；零新增动画 / 零新增装饰串 / 零
+  `strings.xml`；reduced-motion / STATIC 档零分支新增（静态件天然兼容）；
+- `HudThemeIsolationTest` / `HudThemeStateRetentionTest` / `HudM3SnapshotTest`
+  零改动仍绿（关色板 / 关结构 / 关动画的批次边界）。
