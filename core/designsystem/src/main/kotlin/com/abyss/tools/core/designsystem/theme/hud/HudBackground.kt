@@ -32,7 +32,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -432,6 +431,8 @@ private fun HudDecorText(text: String, color: Color, style: TextStyle) {
  *
  * - 基座取 `MaterialTheme.typography.labelSmall`（行高 / 字距跟 M3 基线走，
  *   只覆写字号与字族）；
+ * - 字族为 [HudJetBrainsMono]（N-UI-009 §4.3 修订：HUD 等宽层专用字族，
+ *   系统 [FontFamily.Monospace] 不再出现在 HUD 作用域）；
  * - 冻结档位见 [HudMono]（micro 9sp / label 11sp / readout 14sp）；
  * - 仅供 HUD 作用域内的装饰 / 读数消费面取用 —— 语义文案继续走
  *   `MaterialTheme.typography` 正常字阶（§2.3 文案治理红线不动）。
@@ -440,7 +441,7 @@ private fun HudDecorText(text: String, color: Color, style: TextStyle) {
 fun hudMonoStyle(size: TextUnit): TextStyle =
     MaterialTheme.typography.labelSmall.copy(
         fontSize = size,
-        fontFamily = FontFamily.Monospace,
+        fontFamily = HudJetBrainsMono,
     )
 
 /** 警示三角（HUD 战术语汇；FULL 档 3 次 × 900ms 闪烁后常亮）。 */

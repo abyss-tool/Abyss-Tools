@@ -13,7 +13,9 @@ import com.abyss.tools.core.designsystem.R
  *  - 只覆盖拉丁与数字；中文 / emoji 由系统 fallback（不新增中文字体资产，
  *    规避 APK 体积与 CJK 字形授权面）；
  *  - 仅用于展示标题 / 标签（display / headline / title / label）；正文
- *    [FontFamily.SansSerif] 基座保持系统字体，数据读数一律 Monospace；
+ *    [FontFamily.SansSerif] 基座保持系统字体，数据读数一律走
+ *    [HudJetBrainsMono]（§4.3 修订：HUD 等宽层换装专用字族，不再用
+ *    系统等宽）；
  *  - Rajdhani 不承诺 `tnum` 特性 —— 需要逐位对齐的数值（读数 / 编号 /
  *    校验和）全部走 [HudMono] / [HudTextRole] 的等宽档（§4.1 约束）。
  */
@@ -21,6 +23,30 @@ internal val HudRajdhani: FontFamily = FontFamily(
     Font(R.font.rajdhani_regular, weight = FontWeight.Normal),
     Font(R.font.rajdhani_semibold, weight = FontWeight.SemiBold),
     Font(R.font.rajdhani_bold, weight = FontWeight.Bold),
+)
+
+/**
+ * N-UI-009 §4.3 修订 · HUD 等宽层专用字族（SIL OFL 1.1，两字重合计
+ * ≤70KB）—— JetBrains Mono 拉丁子集，接管 [HudTextRole] 的
+ * Data / DataHero / Micro / Code 与 [hudMonoStyle]。
+ *
+ *  - 此前数据层走系统 [FontFamily.Monospace]，读数字形随设备漂移
+ *    （Roboto Mono / Droid Sans Mono / 厂商变体各不相同）且与标题层
+ *    Rajdhani 的方切机械气质脱节；换装后整张 HUD 讲同一套设计语言，
+ *    跨设备渲染一致（小字号 x-height 与笔画密度即「清晰度」来源）；
+ *  - 字重真实成对（Regular / Bold）：DataHero 30sp Bold 从「请求粗体
+ *    → 最近字重回落」变为真实粗体字形，读数层级对比度落地；
+ *  - 子集覆盖 Basic Latin / Latin-1 / 常用标点（与 Rajdhani 同打包纪律：
+ *    只覆盖拉丁与数字，中文 / emoji 系统回退，不新增 CJK 资产）；
+ *  - 子集化同时剥离 OpenType 连字（liga / calt）：数据读数层渲染确定性
+ *    优先，`->` `=>` 不得被改形为箭头（等宽层语义 = 屏显原字符）；
+ *  - 逐位对齐由等宽字身保证（0.6em 步进，与 Roboto Mono 同度），各档
+ *    `fontFeatureSettings = "tnum"` 保留为纵深防御 —— 字体不含该特性时
+ *    HarfBuzz 静默跳过，不报错。
+ */
+internal val HudJetBrainsMono: FontFamily = FontFamily(
+    Font(R.font.jetbrainsmono_regular, weight = FontWeight.Normal),
+    Font(R.font.jetbrainsmono_bold, weight = FontWeight.Bold),
 )
 
 /**

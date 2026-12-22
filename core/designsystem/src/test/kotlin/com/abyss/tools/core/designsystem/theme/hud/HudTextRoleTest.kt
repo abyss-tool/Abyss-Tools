@@ -1,6 +1,5 @@
 package com.abyss.tools.core.designsystem.theme.hud
 
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
@@ -10,9 +9,9 @@ import org.junit.Test
  * N-UI-009 §4.3 · HudTextRole 补充角色快照（不注册进 M3 Typography）。
  *
  *  - Hero：首页 / 空态唯一主视觉（Rajdhani Bold 36–40sp 档取中值）；
- *  - Data / DataHero：等宽 + tnum 读数（逐位对齐）；
+ *  - Data / DataHero：HudJetBrainsMono 等宽 + tnum 读数（逐位对齐）；
  *  - Micro：9sp 纯装饰微码（HudMono.Micro 同源，不承载语义）；
- *  - Code：等宽终端 / 包名 / 校验和。
+ *  - Code：HudJetBrainsMono 等宽终端 / 包名 / 校验和。
  */
 class HudTextRoleTest {
 
@@ -27,12 +26,12 @@ class HudTextRoleTest {
 
     @Test
     fun `Data 与 DataHero 等宽读数 tnum 逐位对齐`() {
-        assertEquals(FontFamily.Monospace, HudTextRole.Data.fontFamily)
+        assertEquals(HudJetBrainsMono, HudTextRole.Data.fontFamily)
         assertEquals(14.sp, HudTextRole.Data.fontSize)
         assertEquals(18.sp, HudTextRole.Data.lineHeight)
         assertEquals("tnum", HudTextRole.Data.fontFeatureSettings)
 
-        assertEquals(FontFamily.Monospace, HudTextRole.DataHero.fontFamily)
+        assertEquals(HudJetBrainsMono, HudTextRole.DataHero.fontFamily)
         assertEquals(FontWeight.Bold, HudTextRole.DataHero.fontWeight)
         assertEquals(30.sp, HudTextRole.DataHero.fontSize)
         assertEquals(34.sp, HudTextRole.DataHero.lineHeight)
@@ -52,7 +51,7 @@ class HudTextRoleTest {
 
     @Test
     fun `Code 终端等宽 13sp tnum`() {
-        assertEquals(FontFamily.Monospace, HudTextRole.Code.fontFamily)
+        assertEquals(HudJetBrainsMono, HudTextRole.Code.fontFamily)
         assertEquals(13.sp, HudTextRole.Code.fontSize)
         assertEquals("tnum", HudTextRole.Code.fontFeatureSettings)
     }
