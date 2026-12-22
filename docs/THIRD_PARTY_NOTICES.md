@@ -69,3 +69,41 @@ https://openfontlicense.org/license/ and at the source repository above.
 <!-- N-UI-009：Rajdhani 三字重经规格评审恢复（v0.12 合并批次曾随夜之城
      整档替换路线退役删除；本批 §4.1 恢复裁决 + OFL 声明同批登记，
      预算 ≤200KB 由规格验收承担）。 -->
+
+---
+
+## JetBrains Mono（SIL Open Font License 1.1）
+
+Abyss Tools contains a Latin-subset build of the JetBrains Mono font family
+used by the Cyberpunk 2077 theme HUD monospace layer (`N-UI-009 §4.3`),
+distributed under the SIL Open Font License 1.1.
+
+- Project: https://github.com/JetBrains/JetBrainsMono
+- Copyright (c) 2020 JetBrains, s.r.o.
+- Used for: monospace glyph & digit rendering of the Cyberpunk 2077 theme
+  data readouts / terminal code / decorative micro-code (static weights
+  Regular / Bold, subset to Basic Latin, Latin-1, common punctuation with
+  OpenType ligature features liga/calt stripped for rendering determinism;
+  ~30KB per weight, under `core/designsystem/src/main/res/font/`; two
+  weights total ≈61KB). Subsetting is explicitly permitted by OFL 1.1 §1
+  ("modification"); CJK glyphs fall back to platform fonts — no CJK font
+  assets are added.
+- License: SIL Open Font License 1.1 — https://openfontlicense.org/open-font-license-official-faq/
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of the fonts licensable under the SIL Open Font License 1.1 (the "Fonts") to
+use, study, copy, merge, embed, modify, redistribute, and sell modified or
+unmodified copies of the Fonts, subject to the following conditions: (1)
+neither the Fonts nor any derivative works may be sold or distributed under
+any other name, with "Reserved Font Name" restrictions honored; (2) the
+complete license text accompanies any redistribution of the Fonts or
+derivative works; (3) copyright notices and the complete license text are
+preserved in all copies or substantial portions of the Fonts. THE FONTS ARE
+PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED. The full
+SIL Open Font License 1.1 text is available at
+https://openfontlicense.org/license/ and at the source repository above.
+
+<!-- N-UI-009 §4.3 修订：HUD 等宽层换装 JetBrains Mono 拉丁子集（此前系统
+     Monospace 随设备漂移）；两字重 OFL 声明同批登记，预算 ≈61KB 由规格
+     验收承担（≤Rajdhani 单家族预算口径）。 -->
+
