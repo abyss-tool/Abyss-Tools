@@ -148,6 +148,19 @@ object HudChrome {
     /** 面板行首粗竖条宽度（行卡 / 动作按钮的左舷强调条）。 */
     val RowBarWidth = 3.dp
 
+    /** §29 面板霓虹辉光：外层辉光描边宽度（海报「细线描边 + 微弱外发光」）。 */
+    val PanelGlowOuterWidth = 3.dp
+
+    /** §29 面板霓虹辉光：内层辉光描边宽度。 */
+    val PanelGlowInnerWidth = 2.dp
+
+    /** §29 面板霓虹辉光：外层 alpha（与 [paint][drawHudPanelFrame] 原 alpha
+     *  相乘 —— 未选/选中档辉光强度保持相对层级）。 */
+    const val PanelGlowOuterAlpha = 0.14f
+
+    /** §29 面板霓虹辉光：内层 alpha（同外层口径）。 */
+    const val PanelGlowInnerAlpha = 0.28f
+
     /** 强调色换装过渡时长（animateHudScheme 消费；减弱动效降级直切）。 */
     const val AccentSwapDurationMs: Int = 420
 
@@ -156,8 +169,9 @@ object HudChrome {
 }
 
 /**
- * 切角面板 chrome —— §28 起为**面板锁定框**：线族 1dp 描边 + 左上角顶缘
- * 实心色签（[drawHudPanelFrame]）。
+ * 切角面板 chrome —— §28 起为**面板锁定框** + **§29 霓虹辉光**：线族
+ * 1dp 描边 + 左上角顶缘实心色签（[drawHudPanelFrame]），描边之下垫两层
+ * 低透明度宽描边（海报「细线描边 + 微弱外发光」语汇）。
  *
  * 退役史：M5 首发为「连续切角描边 + 四角 L 角标」；§17 参考图精化加
  * 顶缘实心色签 / 角位方点；§18 鲜艳化提浓；§20（2026-12-14 用户指令
@@ -165,15 +179,17 @@ object HudChrome {
  * 用户指令「让其更加贴近这段视频，允许完全重构结构，UI，风格」）恢复
  * 描边 —— 本批只取参考视频的「细线轮廓 + 色签」两要素，§17 粗角标 /
  * 角位方点（§18「装饰互相遮挡」病灶源）不回潮。签名与调用面零改动
- * （十处消费锚点 / 地标 / 门禁同构保持）。
+ * （十处消费锚点 / 地标 / 门禁同构保持）。§29（2026-12-23，用户指令
+ * 「根据海报继续优化赛博朋克2077主题」）：主描边外增辉光双层。
  *
  * 绘制纪律：`drawWithContent` 叠加层（描边在内容之上，不占布局空间）；
  * 描边**内缩半线宽** —— 线心贴 bounds 内缘，切角处不出界、不被外层
- * clip 削边。组合期取色，DrawScope 内零主题读取；参数不变时经 `remember`
- * 复用同一绘制节点（零逐帧重建）。关闭态（LocalHudTheme = null）直通。
+ * clip 削边（辉光各层同纪律，线心各缩各自半宽）。组合期取色，
+ * DrawScope 内零主题读取；参数不变时经 `remember` 复用同一绘制节点
+ * （零逐帧重建）。关闭态（LocalHudTheme = null）直通。
  *
  * @param shape 面板形状（右上 / 左下切角轮廓，左上角须为直角以容纳色签）。
- * @param thick HIGH_CONTRAST 档加粗至 2dp。
+ * @param thick HIGH_CONTRAST 档加粗至 2dp 且**关辉光**（炫光关闭口径）。
  * @param line 结构线色（HUD 作用域内传 `MaterialTheme.colorScheme.primary`）。
  */
 @Composable
@@ -185,29 +201,74 @@ fun Modifier.hudPanelChrome(
     if (LocalHudTheme.current == null) return this
     val stroke = HudChrome.strokeWidth(thick)
     val paint = line.copy(alpha = HudChrome.StrokeAlpha)
-    return remember(shape, stroke, paint) {
+    return remember(shape, stroke, paint, thick) {
         this.drawWithContent {
             drawContent()
-            drawHudPanelFrame(shape, paint, stroke.toPx())
+            drawHudPanelFrame(shape, paint, stroke.toPx(), glow = !thick)
         }
     }
 }
 
 /**
- * 面板锁定框绘制（§28）：内缩半线宽的 1dp 线族描边 + 左上角顶缘实心色签。
+ * 面板锁定框绘制（§28 → §29 海报贴近增辉光）：主描边之下垫两层霓虹
+ * 辉光（外 3dp / 内 2dp，各乘 [paint] 原 alpha 的 [HudChrome.PanelGlowOuterAlpha]
+ * / [HudChrome.PanelGlowInnerAlpha]）+ 内缩半线宽的 1dp 线族描边 + 左上角
+ * 顶缘实心色签。
  *
- * 纯几何直画（无运行期随机）；[tab] 传 false 时只画描边（供四角全切的
- * 八边形 / 六边形 —— 左上角本身是斜边，色签会伸出轮廓）。
+ * 纯几何直画（无运行期随机、静态零 invalidation）；[tab] 传 false 时
+ * 只画描边（供四角全切的八边形 / 六边形 —— 左上角本身是斜边，色签会
+ * 伸出轮廓）；[glow] 传 false 时只画主描边（HIGH_CONTRAST 炫光关闭口径）。
  *
- * @param paint 描边色（调用方已按 [HudChrome.StrokeAlpha] 调配透明度）。
+ * @param paint 描边色（调用方已按 [HudChrome.StrokeAlpha] 调配透明度；
+ *  辉光各层 alpha 与之相乘 —— 未选 / 选中档辉光保持相对层级）。
+ * @param strokePx 主描边线宽（px）。
+ * @param tab 左上角顶缘色签开关。
+ * @param glow 霓虹辉光双层开关（§29；HIGH_CONTRAST 档关）。
  */
-fun DrawScope.drawHudPanelFrame(shape: Shape, paint: Color, strokePx: Float, tab: Boolean = true) {
+fun DrawScope.drawHudPanelFrame(
+    shape: Shape,
+    paint: Color,
+    strokePx: Float,
+    tab: Boolean = true,
+    glow: Boolean = true,
+) {
+    // §29 海报贴近：辉光双层打底 —— 外 3dp ×（alpha·0.14）+ 内 2dp ×
+    //（alpha·0.28）；线心各内缩各自半宽（最宽档也不越 bounds，与主描边
+    // 同纪律）。纯静态（无动画、无逐帧重绘）。
+    if (glow) {
+        drawHudFramePass(
+            shape,
+            paint.copy(alpha = paint.alpha * HudChrome.PanelGlowOuterAlpha),
+            HudChrome.PanelGlowOuterWidth.toPx(),
+        )
+        drawHudFramePass(
+            shape,
+            paint.copy(alpha = paint.alpha * HudChrome.PanelGlowInnerAlpha),
+            HudChrome.PanelGlowInnerWidth.toPx(),
+        )
+    }
+    drawHudFramePass(shape, paint, strokePx)
+    if (tab) {
+        val innerW = size.width - strokePx
+        val innerH = size.height - strokePx
+        if (strokePx <= 0f || innerW <= 0f || innerH <= 0f) return
+        val half = strokePx / 2f
+        val tabW = HudChrome.TabWidth.toPx().coerceAtMost(innerW)
+        val tabH = HudChrome.BandHeight.toPx().coerceAtMost(innerH)
+        drawRect(paint, topLeft = Offset(half, half), size = Size(tabW, tabH))
+    }
+}
+
+/**
+ * 单层内缩描边通道（[drawHudPanelFrame] 的辉光 / 主描边共用）：内缩
+ * 一个线宽的轮廓（切角形状 → Outline.Generic 自带 Path；圆角 / 直角
+ * 轮廓 → 回落同尺寸矩形 / 圆角矩形路径）—— 描边线心贴内缘，不出界。
+ */
+private fun DrawScope.drawHudFramePass(shape: Shape, color: Color, strokePx: Float) {
     val innerW = size.width - strokePx
     val innerH = size.height - strokePx
-    if (innerW <= 0f || innerH <= 0f) return
+    if (strokePx <= 0f || innerW <= 0f || innerH <= 0f) return
     val half = strokePx / 2f
-    // 内缩一个线宽的轮廓（切角形状 → Outline.Generic 自带 Path；圆角 / 直角
-    // 轮廓 → 回落同尺寸矩形 / 圆角矩形路径）—— 描边线心贴内缘，不出界。
     val inner = Size(innerW, innerH)
     val path = when (val outline = shape.createOutline(inner, layoutDirection, this)) {
         is Outline.Generic -> outline.path
@@ -217,14 +278,9 @@ fun DrawScope.drawHudPanelFrame(shape: Shape, paint: Color, strokePx: Float, tab
     translate(half, half) {
         drawPath(
             path,
-            color = paint,
+            color = color,
             style = Stroke(strokePx, cap = StrokeCap.Square, join = StrokeJoin.Miter),
         )
-    }
-    if (tab) {
-        val tabW = HudChrome.TabWidth.toPx().coerceAtMost(innerW)
-        val tabH = HudChrome.BandHeight.toPx().coerceAtMost(innerH)
-        drawRect(paint, topLeft = Offset(half, half), size = Size(tabW, tabH))
     }
 }
 

@@ -77,6 +77,21 @@ class HudThemeTest {
         assertEquals(0.7f, HudChrome.DotAlpha, 0f)
     }
 
+    // ── §29 海报贴近批次：面板霓虹辉光双层冻结 ──────────────────────────
+
+    @Test
+    fun 面板辉光双层_29批海报口径冻结() {
+        // §29（2026-12-23 用户指令「根据海报继续优化赛博朋克2077主题」）：
+        // 参考海报卡片「1.5px 亮线描边 + 微弱外发光」语汇 —— 主描边下垫
+        // 两层低透明度宽描边（外 3dp × 原 alpha·0.14 / 内 2dp × 原 alpha·0.28），
+        // 线心各内缩各自半宽（最宽档也不越 bounds）。辉光 alpha 与 paint
+        // 原 alpha **相乘** —— 未选 / 选中档辉光强度保持相对层级。
+        assertEquals(3f, HudChrome.PanelGlowOuterWidth.value, 0f)
+        assertEquals(2f, HudChrome.PanelGlowInnerWidth.value, 0f)
+        assertEquals(0.14f, HudChrome.PanelGlowOuterAlpha, 0f)
+        assertEquals(0.28f, HudChrome.PanelGlowInnerAlpha, 0f)
+    }
+
     @Test
     fun 内容顶部净空_28批随页顶装饰条总高() {
         // §28 视频贴近重构：页顶装饰条升为「读数条 + 启动文本 + 阶梯线 + 点阵带」

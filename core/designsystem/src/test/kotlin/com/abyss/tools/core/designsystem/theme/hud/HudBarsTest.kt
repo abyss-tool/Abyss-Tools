@@ -76,4 +76,34 @@ class HudBarsTest {
         assertEquals(2f, HudSegmentBarChrome.SegmentGap.value, 0f)
         assertEquals(0.16f, HudSegmentBarChrome.TrackAlpha, 0f)
     }
+
+    // ── §29 RAM 插槽排（海报贴近批次）─────────────────────────────────
+
+    @Test
+    fun ram插槽排常量_字形与支数冻结() {
+        // 支数与分段条段密度同口径（16 支 / 行）
+        assertEquals(16, HudRamChrome.SlotCount)
+        // 字形：立式内存条窄身（6×12dp）+ 底缘三引脚（1×2dp）
+        assertEquals(6f, HudRamChrome.SlotWidth.value, 0f)
+        assertEquals(12f, HudRamChrome.SlotHeight.value, 0f)
+        assertEquals(3, HudRamChrome.PinCount)
+        assertEquals(1f, HudRamChrome.PinWidth.value, 0f)
+        assertEquals(2f, HudRamChrome.PinHeight.value, 0f)
+        // 行高 = 插槽主体 + 引脚（14dp —— 读数排 20dp 内垂直居中）
+        assertEquals(14f, HudRamChrome.RowHeight.value, 0f)
+        assertEquals(3f, HudRamChrome.SlotGap.value, 0f)
+        assertEquals(0.45f, HudRamChrome.TrackAlpha, 0f)
+    }
+
+    @Test
+    fun ram插槽排满槽计数_复用分段条纯函数口径() {
+        // 离散无边界段：内存条以「支」为单位 —— 0.84 × 16 = 13.44 → 13 支满槽
+        //（装饰读数 DecorativeLevel 同值驱动，明示非真实遥测）
+        assertEquals(13, hudSegmentFillCount(0.84f, 16))
+        // 满档 / 零档 / fail-closed 与分段条同构
+        assertEquals(16, hudSegmentFillCount(1f, 16))
+        assertEquals(0, hudSegmentFillCount(0f, 16))
+        assertEquals(0, hudSegmentFillCount(Float.NaN, 16))
+        assertEquals(0, hudSegmentFillCount(-0.5f, 16))
+    }
 }
