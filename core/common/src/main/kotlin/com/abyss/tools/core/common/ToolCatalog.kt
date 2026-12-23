@@ -119,6 +119,12 @@ object ToolCatalog {
 
     /** N-LOG-001（v0.12.x）：Logcat 查看器（shell uid 读 logcat · dump 窗口）。 */
     const val ID_LOGCAT = "logcat"
+
+    /** N-DBL-001（v0.12.x）：预装应用清理（pm uninstall -k --user 0 / install-existing）。 */
+    const val ID_DEBLOAT = "debloat"
+
+    /** N-CLN-001（v0.12.x）：存储清理（应用残留 / 空目录 / 占用排行）。 */
+    const val ID_STORAGE_CLEAN = "storage-clean"
     const val ID_SANDBOX_SPACE = "sandbox-space"
     const val ID_DUAL_OPEN = "dual-open"
     const val ID_MEDIA_LAB = "media-lab"
@@ -217,6 +223,24 @@ object ToolCatalog {
         ),
 
         // ── 系统工具 ───────────────────────────────────────────────────
+        // N-DBL-001：预装应用清理 —— 对当前用户移除系统应用（保留数据）并可原样恢复。
+        ToolDef(
+            id = ID_DEBLOAT,
+            title = "预装应用清理",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "storage",
+            access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "移除 / 恢复"), guide = ToolGuide.SHIZUKU),
+        ),
+        // N-CLN-001：存储清理 —— 应用残留目录 / 空目录删除（读回验证）+ 共享存储占用排行。
+        ToolDef(
+            id = ID_STORAGE_CLEAN,
+            title = "存储清理",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "folder",
+            access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "扫描 / 清理"), guide = ToolGuide.SHIZUKU),
+        ),
         ToolDef(
             id = ID_APP_MANAGER,
             title = "应用管理器",
