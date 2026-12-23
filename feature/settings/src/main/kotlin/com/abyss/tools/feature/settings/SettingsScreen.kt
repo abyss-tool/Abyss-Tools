@@ -62,6 +62,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -115,8 +116,17 @@ import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
+import com.abyss.tools.core.designsystem.glass.GlassTuningState
+import com.abyss.tools.core.designsystem.glass.LocalAbyssGlassPalette
+import com.abyss.tools.core.designsystem.glass.LocalBackgroundGlassAdjustment
+import com.abyss.tools.core.designsystem.glass.LocalGlassBackgroundStats
+import com.abyss.tools.core.designsystem.glass.LocalGlassBlurScale
 import com.abyss.tools.core.designsystem.glass.LocalGlassIntensity
 import com.abyss.tools.core.designsystem.glass.LocalGlassSamplingLive
+import com.abyss.tools.core.designsystem.glass.LocalGlassTintOpacity
+import com.abyss.tools.core.designsystem.glass.resolveEdgeMembraneAlpha
+import com.abyss.tools.core.designsystem.glass.resolveGlassTuningState
+import com.abyss.tools.core.designsystem.glass.resolveReadabilityFloor
 import com.abyss.tools.core.appearance.AppearanceSettings
 import com.abyss.tools.core.appearance.BlurQuality
 import com.abyss.tools.core.appearance.BlurSpec
@@ -3809,6 +3819,57 @@ private fun GlassIntensityCard(settings: SettingsRepository) {
                     text = "本机系统低于 Android 13，透镜折射与色散暂不可用，模糊 / 膜浓度 / 边缘光调校照常生效", // keep-text: 能力边界反馈（API 31/32 无 AGSL lens）——折射类调校不生效必须可解释
                 )
             }
+
+            // ── N-UI-014 F1/F2 · 玻璃感守恒提示态（只提示不钳位，裁决 B）──
+            // 采样链在位且未被断路器接管时实时计算三层判定（E-21 分层）：
+            // F2 玻璃感联合阈值 / 实底条软上限经 [resolveGlassTuningState]；
+            // F1 自动层下限独立叠加提示（CORE-006：守恒层生效必须可见可解释，
+            // 不静默）。用户 FEAT-042 偏好值与 SettingsRepository 范围夹取
+            // 零改写 —— 复用本卡既有横幅与 StatusChip 提示通道（E-07）。
+            if (safeGlassMode == null && LocalGlassSamplingLive.current) {
+                val glassPalette = LocalAbyssGlassPalette.current
+                val bgAdjustment = LocalBackgroundGlassAdjustment.current
+                val bgStats = LocalGlassBackgroundStats.current
+                val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                // 整栏默认半径口径（resolveBarGlassStyle().blurRadius = 14dp）；
+                // 有效半径 = 14dp × intensity × blurScale（与底栏效果链同式）。
+                val effectiveBlurRadius =
+                    14.dp * LocalGlassIntensity.current * LocalGlassBlurScale.current
+                val edgePeak = resolveEdgeMembraneAlpha(
+                    palette = glassPalette,
+                    tintOpacity = LocalGlassTintOpacity.current,
+                    tintScale = bgAdjustment.tintScale,
+                ).edgePeak
+                val autoFloor = resolveReadabilityFloor(
+                    backgroundLuminance = bgStats.luma,
+                    variance = bgStats.variance,
+                    effectiveBlurRadius = effectiveBlurRadius,
+                    darkTheme = darkCanvas,
+                )
+                when (
+                    resolveGlassTuningState(
+                        effectiveBlurRadius = effectiveBlurRadius,
+                        tintAlpha = edgePeak,
+                        darkTheme = darkCanvas,
+                        autoFloor = autoFloor,
+                    )
+                ) {
+                    GlassTuningState.WARN_SOLID_BAR -> GlassSafeModeBanner(
+                        text = "玻璃感将失效：染色过深叠加模糊过重会把底栏压成实底条，调低膜浓度或模糊强度即可恢复", // keep-text: 实底条软上限提示（D3 守恒）——玻璃感失效必须可解释 + 可恢复路径
+                    )
+                    GlassTuningState.WARN_GLASS_FEEL -> GlassSafeModeBanner(
+                        text = "当前模糊与膜浓度都过低，底栏接近全透，背景文字会透出与 Tab 重叠，调高任一即可恢复", // keep-text: 玻璃感联合下限提示（D1/D2 守恒）——调校风险必须可解释 + 可恢复路径
+                    )
+                    GlassTuningState.AUTO_FLOOR_ACTIVE, GlassTuningState.ACTIVE -> Unit
+                }
+                if (autoFloor > 0f) {
+                    // 自动层下限独立叠加（弱组合告警同时命中时两条并列呈现）。
+                    GlassSafeModeBanner(
+                        text = "当前背景下已自动抬升底栏膜浓度下限（可读性守恒），Tab 文字与图标有被背景穿透的风险，换中性背景或调高模糊 / 膜浓度即可恢复极透观感", // keep-text: 自动可读性下限生效提示（F1）——守恒层生效必须可解释 + 可恢复路径
+                    )
+                }
+            }
+
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "玻璃强度",
