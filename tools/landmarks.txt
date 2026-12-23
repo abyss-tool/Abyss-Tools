@@ -544,3 +544,9 @@ feature/imagelab/src/main/kotlin/com/abyss/tools/feature/imagelab/ImageOpsPlanne
 feature/imagelab/src/main/kotlin/com/abyss/tools/feature/imagelab/ImageOpsPlanner.kt :: object CropGeometry :: 裁剪手势几何（N-IMG-001：命中测试 / 拖动移动 / 锁定比例缩放，纯 JVM 可单测）
 feature/imagelab/src/main/kotlin/com/abyss/tools/feature/imagelab/ExifSummary.kt :: object ExifSummary :: EXIF 摘要内核（N-IMG-001：标签表 → 五行摘要 + 保留写回过滤，缺失与损坏值不猜）
 feature/imagelab/src/main/kotlin/com/abyss/tools/feature/imagelab/ImageFormats.kt :: enum class ImageFormat :: 导出格式表（N-IMG-001：MIME / 扩展名 / 是否支持质量）
+# N-AUPD-001（应用更新跟踪器）：系统工具域新功能页 —— GitHub Releases 源 +
+#   SemVer 版本裁决 + 资产择优 + 签名证书比对后经 ApkInstallGateway 安装；
+#   三类锚点（页面入口 / 解析内核 / 传输层）防静默回退。
+feature/appupdate/src/main/kotlin/com/abyss/tools/feature/appupdate/AppUpdateScreen.kt :: fun AppUpdateScreen( :: 应用更新跟踪器页面入口（N-AUPD-001：AbyssRoot 与 PagingTabContent 双壳接线，安装经 ServiceRegistry.apkInstallGateway 复用既有通道）
+feature/appupdate/src/main/kotlin/com/abyss/tools/feature/appupdate/GitHubReleaseParser.kt :: object GitHubReleaseParser :: GitHub Releases API 响应解析内核（N-AUPD-001：fail-closed 契约，坏 JSON 与缺字段整份拒绝，纯 JVM 可单测）
+feature/appupdate/src/main/kotlin/com/abyss/tools/feature/appupdate/GitHubReleaseApi.kt :: class GitHubReleaseApi :: 传输层（N-AUPD-001：每一跳先过 FetchHostPolicy 白名单再做仓库归属校验，下载后体量与 SHA-256 校验）

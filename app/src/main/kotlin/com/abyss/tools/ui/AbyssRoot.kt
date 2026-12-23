@@ -137,6 +137,7 @@ import com.abyss.tools.feature.anur.AnurRuntimeHub
 import com.abyss.tools.feature.anur.AnurScreen
 import com.abyss.tools.feature.anur.userMessage
 import com.abyss.tools.feature.appmgr.AbyssAppInfo
+import com.abyss.tools.feature.appupdate.AppUpdateScreen
 import com.abyss.tools.feature.backup.BackupScreen
 import com.abyss.tools.feature.battery.BatteryDoctorScreen
 import com.abyss.tools.feature.battery.TelemetryScreen
@@ -1649,6 +1650,12 @@ fun AbyssRoot(
                                     gateway = registry.devicePolicyGateway,
                                     snapshot = privilegeSnapshot,
                                     onOpenCapability = onOpenCapability,
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── N-AUPD-001：应用更新跟踪器（GitHub Releases 源）──
+                                ToolCatalog.ID_APP_UPDATE -> AppUpdateScreen(
+                                    installGateway = registry.apkInstallGateway,
                                     onBack = { backStack.pop() },
                                 )
 

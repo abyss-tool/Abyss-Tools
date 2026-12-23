@@ -129,3 +129,8 @@ include(":feature:anur")
 //   Android 落地层在 :feature:statusbar（覆盖层 / 通知 / 小组件 / 磁贴 / 功能页）。
 include(":core:statusbar")
 include(":feature:statusbar")
+
+// N-AUPD-001（第 48 个模块）：侧载应用更新跟踪器 —— 纯 JVM 内核（GitHub Release
+//   解析 / SemVer 版本裁决 / 资产择优 / sources.json 编解码 / URL 白名单与归属校验 /
+//   HttpURLConnection 传输）+ 功能页（签名证书比对后经 ApkInstallGateway 安装）。
+include(":feature:appupdate")     // 应用更新跟踪器（N-AUPD-001：GitHub Releases 源 · 签名一致才装）

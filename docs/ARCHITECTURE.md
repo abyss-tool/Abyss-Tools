@@ -249,7 +249,7 @@ App UpdateChecker（比对 SemVer）→ 增量命中 / 整包
   ChannelPolicy 白名单（索引 / 补丁条目逐条校验，不合规整条拒收）
 - 发布信任链（v0.6.0）：签名材料出库入 secrets；宿主自更新发布者指纹
   硬校验（PublisherSignatures）；更新链 fail-closed（摘要强制 +
-  FetchHostPolicy 四域白名单 + 重定向落点复检 + 体量上限）；补丁引擎
+  FetchHostPolicy 五域白名单 + 重定向落点复检 + 体量上限）；补丁引擎
   zip bomb 三重上限 + 备份区外置。详见 [SECURITY.md](SECURITY.md)
 - Shizuku 通道：免引用参数统一经 requireSafeToken 白名单门禁，
   自由文本 shellQuote 转义；网关并发读管道 + 1MB 单流上限 + 30s 看门狗

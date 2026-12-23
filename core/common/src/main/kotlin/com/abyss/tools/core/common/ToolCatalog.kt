@@ -128,6 +128,8 @@ object ToolCatalog {
 
     /** N-CLN-001（v0.12.x）：存储清理（应用残留 / 空目录 / 占用排行）。 */
     const val ID_STORAGE_CLEAN = "storage-clean"
+    /** N-AUPD-001：应用更新跟踪器（GitHub Releases 源 · 签名一致才装）。 */
+    const val ID_APP_UPDATE = "app-update"
     const val ID_SANDBOX_SPACE = "sandbox-space"
     const val ID_DUAL_OPEN = "dual-open"
     const val ID_MEDIA_LAB = "media-lab"
@@ -253,6 +255,23 @@ object ToolCatalog {
             access = ToolAccess(
                 required = setOf(SH),
                 modes = shizukuDual("只读列表", "冻结 / 隐藏 / 强停", mode("恢复安装", setOf(INST), "装回备份 APK")),
+            ),
+        ),
+        // N-AUPD-001：应用更新跟踪器 —— 从 GitHub Releases 获取已装应用的更新。
+        // 权限口径如实登记：检查更新零授权；下载安装走系统 PackageInstaller 确认页，
+        // 依赖的是「安装未知应用」授权而不是 Shizuku（仓内没有 Shizuku 静默安装通道）。
+        ToolDef(
+            id = ID_APP_UPDATE,
+            title = "应用更新跟踪器",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "update",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(
+                    mode("检查更新", NONE, "无需授权"),
+                    mode("下载安装", setOf(INST), "经系统安装器确认安装"),
+                ),
             ),
         ),
         ToolDef(
