@@ -301,6 +301,18 @@ fun TerminalScreen(
         val cmd = command.trim()
         if (cmd.isEmpty() || running) return
         val viaLinux = linuxBackend == TerminalBackend.LINUX && linuxController.send(cmd + "\r")
+        if (!viaLinux) {
+            // N-TAPI-001：termux-* 动词改由本机 Android API 执行（不经 Shizuku，无需 Termux:API）。
+            val shimmed = TermuxApiShim.dispatch(cmd, context)
+            if (shimmed != null) {
+                appendBatch(listOf(ConsoleLine(cmd, LineKind.INPUT)))
+                history.record(cmd)
+                historyLines = history.all()
+                input = ""
+                renderResult(shimmed)
+                return
+            }
+        }
         if (!viaLinux && !authorized) return
         appendBatch(listOf(ConsoleLine(cmd, LineKind.INPUT)))
         history.record(cmd)
