@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1070,8 +1071,12 @@ internal val EDGE_HIGHLIGHT_WIDTH = 2.dp
 /** 镜面高光柔边（N-UI-010）：旧 1.2dp 收敛到与新宽度同源的 2dp。 */
 internal val EDGE_HIGHLIGHT_BLUR = 2.dp
 
-/** 边缘聚集膜 alpha 对（N-UI-010 纯函数，GlassOpticsTest 单测锚点）。 */
-internal data class EdgeMembraneAlpha(
+/**
+ * 边缘聚集膜 alpha 对（N-UI-010 纯函数，GlassOpticsTest 单测锚点）。
+ * N-UI-014 起随 [resolveEdgeMembraneAlpha] 一同 public（设置页提示态
+ * 同口径计算 edgePeak）—— 字段与断言语义逐字不动。
+ */
+data class EdgeMembraneAlpha(
     /** 边缘峰值（= palette.barTintStart.alpha 经用户与自适应缩放）。 */
     val edgePeak: Float,
     /** 中心地面（= palette.barTintEnd.alpha 经同一缩放）。 */
