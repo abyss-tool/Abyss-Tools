@@ -536,3 +536,11 @@ feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/TermuxApiShim.
 #   审计与接线台速查复制区；两类锚点防静默回退。
 core/anur/src/main/kotlin/com/abyss/tools/core/anur/AnurTriggerPresets.kt :: object AnurTriggerPresets :: 触发器预设表（N-ANG-001：初始化逐条过 AnurTriggerParser 校验，纯 JVM 可单测）
 feature/anur/src/main/kotlin/com/abyss/tools/feature/anur/AnurScreens.kt :: AnurTriggerPresets.all :: 审计与接线台触发器预设速查区（N-ANG-001：点击复制触发器字符串）
+# N-IMG-001（图像实验室）：媒体工具域新功能页 —— SAF 选图 + 缩放 / 格式与质量 /
+#   裁剪 + EXIF 摘要与去除 + FileProvider 导出分享（纯平台 API，零权限零第三方库）；
+#   四类锚点（页面入口 / 编排内核 / EXIF 内核 / 格式表）防静默回退。
+feature/imagelab/src/main/kotlin/com/abyss/tools/feature/imagelab/ImageLabScreen.kt :: fun ImageLabScreen( :: 图像实验室页面入口（N-IMG-001：AbyssRoot 与 PagingTabContent 双壳接线，零权限本地图片处理）
+feature/imagelab/src/main/kotlin/com/abyss/tools/feature/imagelab/ImageOpsPlanner.kt :: object ImageOpsPlanner :: 图片处理编排内核（N-IMG-001：降采样分母 / 目标尺寸换算 / 档位钳位 / 裁剪预设，纯 JVM 可单测）
+feature/imagelab/src/main/kotlin/com/abyss/tools/feature/imagelab/ImageOpsPlanner.kt :: object CropGeometry :: 裁剪手势几何（N-IMG-001：命中测试 / 拖动移动 / 锁定比例缩放，纯 JVM 可单测）
+feature/imagelab/src/main/kotlin/com/abyss/tools/feature/imagelab/ExifSummary.kt :: object ExifSummary :: EXIF 摘要内核（N-IMG-001：标签表 → 五行摘要 + 保留写回过滤，缺失与损坏值不猜）
+feature/imagelab/src/main/kotlin/com/abyss/tools/feature/imagelab/ImageFormats.kt :: enum class ImageFormat :: 导出格式表（N-IMG-001：MIME / 扩展名 / 是否支持质量）

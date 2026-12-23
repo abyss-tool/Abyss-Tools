@@ -108,6 +108,9 @@ object ToolCatalog {
     /** N-DL-001（v0.11.x）：多线程下载器（零能力门槛，直链下载工具）。 */
     const val ID_DOWNLOADER = "downloader"
 
+    /** N-IMG-001（v0.12.x）：图像实验室（纯平台 API 本地图片处理：缩放 / 格式 / 裁剪 / EXIF）。 */
+    const val ID_IMAGE_LAB = "image-lab"
+
     /** N-PRV-001（v0.10.10）：隐私守卫占位转正。 */
     const val ID_PRIVACY_GUARD = "privacy-guard"
 
@@ -558,6 +561,19 @@ object ToolCatalog {
             status = ToolStatus.BUILT_IN,
             iconKey = "qr",
             access = ToolAccess(),
+        ),
+        // N-IMG-001：图像实验室 —— 纯平台 API 的本地图片处理（SAF 选图零存储权限，
+        // 图片不出本机，无 Shizuku 增强路径，故只有单一零权限模式）。
+        ToolDef(
+            id = ID_IMAGE_LAB,
+            title = "图像实验室",
+            category = ToolCategory.MEDIA,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "image",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(mode("本地处理", NONE, "无需授权，图片不出本机")),
+            ),
         ),
 
         // ── 开发与构建 · 高级实验性（FEAT-047）──────────────────────────

@@ -155,6 +155,7 @@ dependencies {
     implementation(project(":feature:logcat")) // N-LOG-001：Logcat 查看器
     implementation(project(":feature:debloat")) // N-DBL-001：预装应用清理
     implementation(project(":feature:cleaner")) // N-CLN-001：存储清理
+    implementation(project(":feature:imagelab")) // N-IMG-001：图像实验室
     implementation(project(":feature:backup"))
     implementation(project(":feature:syspower"))
     implementation(project(":feature:widgets"))

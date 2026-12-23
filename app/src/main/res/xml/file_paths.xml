@@ -3,7 +3,8 @@
      · 应用管理器 —— 提取的 APK 导出目录（外部专属目录优先，内部兜底）
      · 二维码工坊 —— 生成的 PNG 分享缓存目录
      · 多线程下载器 —— 成品下载文件（N-DL-001，分享 / 打开）
-     · Logcat 查看器 —— 导出日志窗口的分享缓存目录（N-LOG-001） -->
+     · Logcat 查看器 —— 导出日志窗口的分享缓存目录（N-LOG-001）
+     · 图像实验室 —— 导出图片的分享缓存目录（N-IMG-001） -->
 <paths>
     <!-- 应用管理器：getExternalFilesDir(null)/extracted/ -->
     <external-files-path
@@ -17,6 +18,11 @@
     <cache-path
         name="qrcraft_share"
         path="qr-craft/share/" />
+    <!-- N-IMG-001 图像实验室：导出图片分享缓存目录（cacheDir/imagelab/share/）；
+         源图临时副本目录 imagelab/source/ 不登记 —— 它只供本应用读取，永不分享 -->
+    <cache-path
+        name="imagelab_share"
+        path="imagelab/share/" />
     <!-- FEAT-047 Polyglot 生成器：产物分享 / 打开缓存目录 -->
     <cache-path
         name="polyglot"
