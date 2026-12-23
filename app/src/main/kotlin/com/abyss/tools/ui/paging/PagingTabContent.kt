@@ -51,6 +51,7 @@ import com.abyss.tools.feature.disguise.ProviderProbeScreen
 import com.abyss.tools.feature.disguise.SignalSpoofScreen
 import com.abyss.tools.feature.downloader.DownloaderScreen
 import com.abyss.tools.feature.guard.GuardScreen
+import com.abyss.tools.feature.imagelab.ImageLabScreen
 import com.abyss.tools.feature.island.IslandScreen
 import com.abyss.tools.feature.cleaner.CleanerScreen
 import com.abyss.tools.feature.logcat.LogcatScreen
@@ -606,6 +607,11 @@ private fun PagingScreenRouter(
                 )
 
                 ToolCatalog.ID_MEDIA_LAB -> MediaLabScreen(
+                    onBack = { backStack.pop() },
+                )
+
+                // ── N-IMG-001：图像实验室（零权限门槛，纯平台 API 本地处理）──
+                ToolCatalog.ID_IMAGE_LAB -> ImageLabScreen(
                     onBack = { backStack.pop() },
                 )
 
