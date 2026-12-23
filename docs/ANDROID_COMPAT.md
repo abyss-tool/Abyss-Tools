@@ -15,6 +15,14 @@ Python 游乐场（Chaquopy）、应用构建器（Alpine + PRoot）—— 都�
 **结论：Android 15/16 适配 = 「在钉 28 的前提下于新系统完美运行」，
 而不是升 target。**
 
+## 低 targetSdk 安装限制口径（Android 14+）
+
+Android 14 起，系统拒绝安装 **targetSdk < 23** 的应用（`INSTALL_FAILED_DEPRECATED_SDK_VERSION`），
+`pm install --bypass-low-target-sdk-block` 是给这类老应用的豁免通道。深渊工具
+targetSdk 钉 **28**（≥ 23），**不受该限制影响**：自更新走 `PackageInstaller`
+session（`PackageInstallerApkGateway`），安装备份的 APK 走同一网关，均无需
+上述豁免参数。只有当 targetSdk 需要降到 23 以下时才需要重新评估（当前无此计划）。
+
 ## 逐项矩阵（v0.6.0）
 
 | Android 15/16 变化 | 约束对象 | 本仓状态 | 对策 |
