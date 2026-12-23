@@ -517,3 +517,8 @@ core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 feature/logcat/src/main/kotlin/com/abyss/tools/feature/logcat/LogcatScreen.kt :: fun LogcatScreen( :: Logcat 查看器页面入口（N-LOG-001：AbyssRoot 与 PagingTabContent 双壳接线，shell uid 读 logcat）
 feature/logcat/src/main/kotlin/com/abyss/tools/feature/logcat/LogcatParser.kt :: object LogcatParser :: logcat -v time 行级解析内核（N-LOG-001：识别行五要素结构化 + 未识别行原样保留，纯 JVM 可单测）
 feature/logcat/src/main/kotlin/com/abyss/tools/feature/logcat/LogcatQuery.kt :: object LogcatQuery :: dump 查询编排（N-LOG-001：固定枚举拼命令，零用户输入拼接面）
+
+# N-CLN-001（存储清理）：系统工具域新功能页 —— 应用残留目录 / 空目录删除（读回验证）
+#   + 共享存储占用排行；两类锚点防静默回退。
+feature/cleaner/src/main/kotlin/com/abyss/tools/feature/cleaner/CleanerScreen.kt :: fun CleanerScreen( :: 存储清理页面入口（N-CLN-001：双壳接线，扫描 / 确认 / 读回验证）
+feature/cleaner/src/main/kotlin/com/abyss/tools/feature/cleaner/CleanerCommands.kt :: object CleanerCommands :: 存储清理指令编排（N-CLN-001：包名 / 路径白名单 + 残留判定 + 解析，纯 JVM 可单测）
