@@ -532,3 +532,7 @@ feature/cleaner/src/main/kotlin/com/abyss/tools/feature/cleaner/CleanerCommands.
 feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/TerminalScreen.kt :: TermuxApiShim.dispatch( :: 终端命令入口接线（N-TAPI-001：授权判定前合成 ShellResult 走同一渲染链）
 feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/TermuxCli.kt :: object TermuxCli :: termux 动词解析与 JSON 格式化内核（N-TAPI-001：纯 JVM 可单测，字段形态与 Termux:API 一致）
 feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/TermuxApiShim.kt :: fun dispatch(command: String, context: Context) :: 本机 Android API 执行层（N-TAPI-001：失败写 stderr 并给非 0 退出码）
+# N-ANG-001（anur 触发器预设库）：系统广播 → 冻结文法 broadcast:ACTION 预设表，
+#   审计与接线台速查复制区；两类锚点防静默回退。
+core/anur/src/main/kotlin/com/abyss/tools/core/anur/AnurTriggerPresets.kt :: object AnurTriggerPresets :: 触发器预设表（N-ANG-001：初始化逐条过 AnurTriggerParser 校验，纯 JVM 可单测）
+feature/anur/src/main/kotlin/com/abyss/tools/feature/anur/AnurScreens.kt :: AnurTriggerPresets.all :: 审计与接线台触发器预设速查区（N-ANG-001：点击复制触发器字符串）
