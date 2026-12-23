@@ -526,3 +526,9 @@ feature/debloat/src/main/kotlin/com/abyss/tools/feature/debloat/DebloatCommands.
 #   + 共享存储占用排行；两类锚点防静默回退。
 feature/cleaner/src/main/kotlin/com/abyss/tools/feature/cleaner/CleanerScreen.kt :: fun CleanerScreen( :: 存储清理页面入口（N-CLN-001：双壳接线，扫描 / 确认 / 读回验证）
 feature/cleaner/src/main/kotlin/com/abyss/tools/feature/cleaner/CleanerCommands.kt :: object CleanerCommands :: 存储清理指令编排（N-CLN-001：包名 / 路径白名单 + 残留判定 + 解析，纯 JVM 可单测）
+
+# N-TAPI-001（termux-api 兼容命令面）：内置终端 execute() 入口识别 termux-* 动词，
+#   改由本机 Android API 执行并产出同形态输出；两类锚点防静默回退。
+feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/TerminalScreen.kt :: TermuxApiShim.dispatch( :: 终端命令入口接线（N-TAPI-001：授权判定前合成 ShellResult 走同一渲染链）
+feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/TermuxCli.kt :: object TermuxCli :: termux 动词解析与 JSON 格式化内核（N-TAPI-001：纯 JVM 可单测，字段形态与 Termux:API 一致）
+feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/TermuxApiShim.kt :: fun dispatch(command: String, context: Context) :: 本机 Android API 执行层（N-TAPI-001：失败写 stderr 并给非 0 退出码）
