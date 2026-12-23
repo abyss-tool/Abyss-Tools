@@ -115,6 +115,11 @@ include(":feature:cleaner")        // 存储清理（N-CLN-001：残留清理 / 
 //   尺寸换算 / 裁剪几何 / EXIF 摘要 / 体积估算）+ 纯平台 API 位图管线
 //   （解码 / 转正 / 裁剪 / 缩放 / 编码，零第三方库、零权限）+ 功能页（双壳接线）。
 include(":feature:imagelab")       // 图像实验室（N-IMG-001：缩放 / 格式 / 裁剪 / EXIF / 导出分享）
+// N-LSND-001（第 49 个模块）：局域网互传 —— LocalSend Protocol v2.2 兼容收发端。
+//   纯 JVM 内核（协议编解码 / 文件名净化 / 自签名身份与指纹固定 / HTTP 收发 /
+//   接收落盘 / 多播发现）+ Android 薄层（生命周期绑定控制器 / MulticastLock /
+//   Compose 页面）。仅监听局域网地址，页面离开或退后台即停。
+include(":feature:lantransfer")    // 局域网互传（N-LSND-001：LocalSend v2 收发 / 分享链接 / 二维码）
 
 // N-FPV-010（第 40 个模块）：文件预览库 —— 以 git subtree 自
 //   abyss-tool/Abyss-Tools-Preview（split -P core/preview）合入。
