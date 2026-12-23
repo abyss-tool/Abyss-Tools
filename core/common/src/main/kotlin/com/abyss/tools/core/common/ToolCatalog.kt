@@ -132,6 +132,8 @@ object ToolCatalog {
     const val ID_APP_UPDATE = "app-update"
     /** N-LSND-001（v0.12.x）：局域网互传（LocalSend 协议 v2 兼容收发端，零权限门槛）。 */
     const val ID_LAN_TRANSFER = "lan-transfer"
+    /** N-ZIP-001（v0.12.x）：压缩档实验室（SAF 选档 · 魔数识别 · fail-closed 解压闸）。 */
+    const val ID_ARCHIVE_LAB = "archive-lab"
     const val ID_SANDBOX_SPACE = "sandbox-space"
     const val ID_DUAL_OPEN = "dual-open"
     const val ID_MEDIA_LAB = "media-lab"
@@ -723,6 +725,23 @@ object ToolCatalog {
                 modes = listOf(
                     mode("zip / APK 库", NONE, "无需授权"),
                     mode("恢复安装", setOf(INST), "装回备份 APK"),
+                ),
+            ),
+        ),
+
+        // ── N-ZIP-001（v0.12.x）：压缩档实验室（数据与备份域，零能力门槛）──
+        //   SAF 选档零权限；解压前的安全闸与解压预算全在纯 JVM 内核，页面只编排状态。
+        ToolDef(
+            id = ID_ARCHIVE_LAB,
+            title = "压缩档实验室",
+            category = ToolCategory.DATA,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "folder_zip",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(
+                    mode("解压", NONE, "本地解压"),
+                    mode("压缩", NONE, "本地生成"),
                 ),
             ),
         ),

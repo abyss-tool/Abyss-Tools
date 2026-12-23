@@ -42,6 +42,7 @@ import com.abyss.tools.feature.battery.BatteryDoctorScreen
 import com.abyss.tools.feature.battery.TelemetryScreen
 import com.abyss.tools.feature.blueprint.BlueprintScreen
 import com.abyss.tools.feature.blueprint.BlueprintTab
+import com.abyss.tools.feature.archivelab.ArchiveLabScreen
 import com.abyss.tools.feature.dashboard.DashboardScreen
 import com.abyss.tools.feature.dashboard.EffectOverview
 import com.abyss.tools.feature.dashboard.ShizukuUi
@@ -654,6 +655,11 @@ private fun PagingScreenRouter(
                 )
 
                 ToolCatalog.ID_BACKUP -> BackupScreen(
+                    onBack = { backStack.pop() },
+                )
+
+                // ── N-ZIP-001：压缩档实验室（零能力门槛，SAF 选档）──
+                ToolCatalog.ID_ARCHIVE_LAB -> ArchiveLabScreen(
                     onBack = { backStack.pop() },
                 )
 

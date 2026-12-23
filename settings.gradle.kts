@@ -139,3 +139,8 @@ include(":feature:statusbar")
 //   解析 / SemVer 版本裁决 / 资产择优 / sources.json 编解码 / URL 白名单与归属校验 /
 //   HttpURLConnection 传输）+ 功能页（签名证书比对后经 ApkInstallGateway 安装）。
 include(":feature:appupdate")     // 应用更新跟踪器（N-AUPD-001：GitHub Releases 源 · 签名一致才装）
+// N-ZIP-001（第 50 个模块）：压缩档实验室 —— 纯 JVM 内核（魔数嗅探 / Zip Slip
+//   与解压炸弹安全闸 / 解压预算账本 / zip·tar·tar.gz·tar.xz·7z·gzip 读写编排）
+//   + 功能页（SAF 选档，零权限，双壳接线：AbyssRoot / PagingTabContent）。
+//   依赖只有 commons-compress 与 zip4j 两个 Apache-2.0 库（RAR / zstd 不支持）。
+include(":feature:archivelab")  // 压缩档实验室（N-ZIP-001：魔数识别 / fail-closed 解压闸 / 密码 zip / 压缩导出）

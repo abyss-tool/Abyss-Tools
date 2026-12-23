@@ -148,6 +148,7 @@ import com.abyss.tools.feature.dashboard.EffectOverview
 import com.abyss.tools.feature.dashboard.ShizukuUi
 import com.abyss.tools.feature.disguise.BatterySpoofScreen
 import com.abyss.tools.feature.disguise.LocationSpoofScreen
+import com.abyss.tools.feature.archivelab.ArchiveLabScreen
 import com.abyss.tools.feature.disguise.ModelSpoofScreen
 import com.abyss.tools.feature.disguise.ProviderProbeScreen
 import com.abyss.tools.feature.disguise.SignalSpoofScreen
@@ -1614,6 +1615,11 @@ fun AbyssRoot(
                                 )
 
                                 ToolCatalog.ID_BACKUP -> BackupScreen(
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── N-ZIP-001：压缩档实验室（零能力门槛，SAF 选档）──
+                                ToolCatalog.ID_ARCHIVE_LAB -> ArchiveLabScreen(
                                     onBack = { backStack.pop() },
                                 )
 
