@@ -4,6 +4,7 @@ package com.abyss.tools.feature.anur
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -83,6 +84,7 @@ import com.abyss.tools.core.anur.AnurPlanAction
 import com.abyss.tools.core.anur.AnurRisk
 import com.abyss.tools.core.anur.AnurRunPlan
 import com.abyss.tools.core.anur.AnurScriptResult
+import com.abyss.tools.core.anur.AnurTriggerPresets
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import java.time.Instant
@@ -1104,6 +1106,7 @@ fun AnurAuditScreen(
     var restoreBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val shown = remember(entries, filter) { entries.filter(filter::matches) }
     val denied = entries.count { !it.decision.allowed }
 
@@ -1242,6 +1245,23 @@ fun AnurAuditScreen(
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+            // N-ANG-001：触发器预设库（点击复制 broadcast:… 字符串，供模块清单接线参考）。
+            item { SectionHeader(title = "触发器预设（${AnurTriggerPresets.all.size}）") }
+            items(AnurTriggerPresets.all, key = { "preset:" + it.id }) { preset ->
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            clipboard.setText(AnnotatedString(preset.trigger))
+                            note = "已复制触发器：" + preset.trigger
+                        }
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Text(preset.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                    Text(preset.trigger, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.primary)
+                    Text(preset.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
