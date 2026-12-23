@@ -159,6 +159,7 @@ dependencies {
     implementation(project(":feature:appupdate")) // N-AUPD-001：应用更新跟踪器
     implementation(project(":feature:lantransfer")) // N-LSND-001：局域网互传（LocalSend v2 兼容）
     implementation(project(":feature:archivelab")) // N-ZIP-001：压缩档实验室
+    implementation(project(":feature:clipboard")) // N-CLP-001：剪贴板历史
     implementation(project(":feature:backup"))
     implementation(project(":feature:syspower"))
     implementation(project(":feature:widgets"))

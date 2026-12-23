@@ -21,6 +21,7 @@ import com.abyss.tools.core.plugin.PluginInstaller
 import com.abyss.tools.core.plugin.PluginRepository
 import com.abyss.tools.core.plugin.SessionGrantIssuer
 import com.abyss.tools.core.shell.SessionActor
+import com.abyss.tools.core.shell.ShizukuClipboardGateway
 import com.abyss.tools.core.shell.SessionLog
 import com.abyss.tools.core.shell.SessionOutcome
 import com.abyss.tools.core.shell.SessionLogHub
@@ -73,6 +74,9 @@ import com.abyss.tools.feature.background.MpkgScanStore
 import com.abyss.tools.feature.background.MpkgScanner
 import com.abyss.tools.feature.background.SystemWallpaperGateway
 import com.abyss.tools.feature.battery.TelemetryDiagnostics
+import com.abyss.tools.feature.clipboard.ClipboardHub
+import com.abyss.tools.feature.clipboard.ClipboardHubWiring
+import com.abyss.tools.feature.clipboard.ClipboardUserService
 import com.abyss.tools.feature.battery.TelemetryHub
 import com.abyss.tools.feature.blueprint.TriggerReceiver
 import com.abyss.tools.feature.interactive.MpkgExtractor
@@ -241,6 +245,7 @@ object ServiceRegistry {
     fun shutdownRuntime() {
         linuxRuntime.shutdown()
         runtimeScope.cancel()
+        clipboardScope.cancel()
     }
 
     /** 控制台 / onResume 触发归墟 Binder 重探（N-NXS-003）。 */
@@ -294,6 +299,16 @@ object ServiceRegistry {
      * 与 DC-014 清单严格分界 —— 不递增 revision、不进诊断导出）。
      */
     lateinit var mpkgScanStore: MpkgScanStore
+
+    /**
+     * N-CLP-001：剪贴板历史协调器（`filesDir/clipboard/history.json` +
+     * 前台监听 / Shizuku 用户服务后台监听两条入口的唯一落盘点）。进程级单例：
+     * 页面关闭后后台记录仍要继续，所以不挂在页面生命周期上。
+     */
+    lateinit var clipboardHub: ClipboardHub
+
+    /** N-CLP-001：协调器协程作用域（历史读档 / 后台事件串行入史），随主壳退出取消。 */
+    private val clipboardScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     // ── FEAT-048 anurjs 模块生态（第 36 个模块）───────────────────────────
     // 装配根：模块仓库 / 能力网关（shell 走归墟门面取权，宿主能力走平台 API）/
@@ -536,6 +551,18 @@ object ServiceRegistry {
         // 独立本地索引，非 DC-014 资产清单 —— 零清单写入）。
         mpkgScanStore = MpkgScanStore(File(appContext.filesDir, "mpkg_scan/index.json"))
         mpkgScanner = MpkgScanner(mpkgScanStore)
+
+        // ── N-CLP-001：剪贴板历史装配 ────────────────────────────────
+        // 后台捕获走 Shizuku 用户服务：Shizuku API 只出现在 core:shell 的
+        // ShizukuClipboardGateway，这里只传入不含 Shizuku 类型的通道接口。
+        // 用户服务类名由 ComponentName 指定（服务端按类名反射实例化）。
+        clipboardHub = ClipboardHubWiring.create(
+            context = appContext,
+            channel = ShizukuClipboardGateway(
+                component = android.content.ComponentName(appContext, ClipboardUserService::class.java),
+            ),
+            scope = clipboardScope,
+        )
 
         // ── FEAT-048 anurjs 装配（第 36 个模块）──────────────────────────
         // shell 能力走归墟门面（唯一取权入口）；无权限源时网关 fail-closed。
