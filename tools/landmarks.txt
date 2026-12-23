@@ -550,3 +550,9 @@ feature/imagelab/src/main/kotlin/com/abyss/tools/feature/imagelab/ImageFormats.k
 feature/appupdate/src/main/kotlin/com/abyss/tools/feature/appupdate/AppUpdateScreen.kt :: fun AppUpdateScreen( :: 应用更新跟踪器页面入口（N-AUPD-001：AbyssRoot 与 PagingTabContent 双壳接线，安装经 ServiceRegistry.apkInstallGateway 复用既有通道）
 feature/appupdate/src/main/kotlin/com/abyss/tools/feature/appupdate/GitHubReleaseParser.kt :: object GitHubReleaseParser :: GitHub Releases API 响应解析内核（N-AUPD-001：fail-closed 契约，坏 JSON 与缺字段整份拒绝，纯 JVM 可单测）
 feature/appupdate/src/main/kotlin/com/abyss/tools/feature/appupdate/GitHubReleaseApi.kt :: class GitHubReleaseApi :: 传输层（N-AUPD-001：每一跳先过 FetchHostPolicy 白名单再做仓库归属校验，下载后体量与 SHA-256 校验）
+# N-LSND-001（局域网互传）：网络守护域新功能页 —— LocalSend 协议 v2.2 兼容
+#   收发端（自签名身份 + 指纹固定 · 接收确认 · 分享链接 · 页面离开即停）；
+#   三类锚点（页面入口 / 协议编解码 / v2 服务端）防静默回退。
+feature/lantransfer/src/main/kotlin/com/abyss/tools/feature/lantransfer/LanTransferScreen.kt :: fun LanTransferScreen( :: 局域网互传页面入口（N-LSND-001：AbyssRoot 与 PagingTabContent 双壳接线，零权限门槛）
+feature/lantransfer/src/main/kotlin/com/abyss/tools/feature/lantransfer/core/LsProtocol.kt :: object LsProtocol :: LocalSend v2.2 线格式常量与编解码内核（N-LSND-001：fail-closed 解码，纯 JVM 可单测）
+feature/lantransfer/src/main/kotlin/com/abyss/tools/feature/lantransfer/core/LsServer.kt :: class LsServer :: LocalSend v2 服务端（N-LSND-001：register / prepare-upload / upload / cancel / 分享下载，接收确认前不落盘）
