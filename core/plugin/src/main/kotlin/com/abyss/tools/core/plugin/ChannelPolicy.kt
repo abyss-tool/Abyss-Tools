@@ -30,7 +30,12 @@ object ChannelPolicy {
     )
     private val SHA256_PATTERN = Regex("^[0-9a-fA-F]{64}$")
 
-    /** GitHub 官方资产域（与 core:update 的 FetchHostPolicy 同集合，模块间不互相依赖）。 */
+    /**
+     * GitHub 官方资产域（core:update 的 FetchHostPolicy 白名单的资产子集，模块间不
+     * 互相依赖）。N-AUPD-001 起 FetchHostPolicy 另登记了 `api.github.com`（应用更新
+     * 跟踪器拉取 Release 元数据）—— 它不是资产域，插件索引条目没有理由指向 API
+     * 主机，故不进本集合。
+     */
     private val ASSET_HOSTS = setOf(
         "raw.githubusercontent.com",
         "github.com",

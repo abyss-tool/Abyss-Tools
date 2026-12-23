@@ -55,6 +55,13 @@ interface HttpTransport {
  *  - 镜像只承担「通路」角色：一切资产仍强制 SHA-256 校验（下载管线
  *    fail-closed），镜像被劫持最多表现为下载失败 / 校验不过，不可能
  *    植入被篡改的载荷。
+ *
+ * N-AUPD-001（侧载应用更新跟踪器）新增登记 `api.github.com`：只用于拉取
+ * GitHub Releases 的**元数据**（`/repos/<owner>/<repo>/releases/latest`），
+ * 不是资产域 —— Release 资产仍只从 github.com 及其 CDN 落点下载。登记在
+ * 此处而非另造白名单，是为了让「运行时 URL 一律过白名单」只有一处事实源
+ * （AGENTS.md 模块纪律 4 / ADR-016 §2.1 新域准入）。插件通道的资产域集合
+ * （ChannelPolicy.ASSET_HOSTS）不含该主机：插件索引条目没有理由指向 API 主机。
  */
 object FetchHostPolicy {
 
@@ -63,6 +70,8 @@ object FetchHostPolicy {
         "github.com",
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
+        // N-AUPD-001：GitHub REST API（Release 元数据拉取，仅元数据）。
+        "api.github.com",
     )
 
     /** 校验 URL（https 强制 + host 白名单），非法即抛人话异常。 */

@@ -626,14 +626,33 @@ class DigestsTest {
 class FetchHostPolicyTest {
 
     @Test
-    fun `官方四域放行`() {
+    fun `官方五域放行`() {
         listOf(
             "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/version.json",
             "https://github.com/abyss-tool/Abyss-Tools-Release/releases/download/v0.6.0/abyss-tools-v0.6.0.apk",
             "https://objects.githubusercontent.com/some/asset",
             "https://release-assets.githubusercontent.com/some/asset",
+            // N-AUPD-001：GitHub REST API（Release 元数据拉取）
+            "https://api.github.com/repos/abyss-tool/Abyss-Tools/releases/latest",
         ).forEach { url ->
             assertEquals(url, FetchHostPolicy.check(url))
+        }
+    }
+
+    @Test
+    fun `API 域只放行精确主机`() {
+        // N-AUPD-001：api.github.com 是精确 host 匹配，仿冒域与子域一律拒绝
+        listOf(
+            "https://api.github.com.evil.com/repos/a/b/releases/latest",
+            "https://evil.api.github.com/repos/a/b/releases/latest",
+            "https://api.github.com.attacker.io/repos/a/b/releases/latest",
+        ).forEach { url ->
+            try {
+                FetchHostPolicy.check(url)
+                throw AssertionError("仿冒 API 域未被拒绝：$url")
+            } catch (expected: IOException) {
+                // fail-closed
+            }
         }
     }
 
