@@ -152,6 +152,7 @@ import com.abyss.tools.feature.disguise.ProviderProbeScreen
 import com.abyss.tools.feature.disguise.SignalSpoofScreen
 import com.abyss.tools.feature.guard.GuardScreen
 import com.abyss.tools.feature.island.IslandScreen
+import com.abyss.tools.feature.cleaner.CleanerScreen
 import com.abyss.tools.feature.logcat.LogcatScreen
 import com.abyss.tools.feature.media.MediaLabScreen
 import com.abyss.tools.feature.navhub.NavHubScreen
@@ -1573,7 +1574,9 @@ fun AbyssRoot(
                                 )
 
                                 // ── N-LOG-001：Logcat 查看器（shell uid 读 logcat）──
-                                ToolCatalog.ID_LOGCAT -> LogcatScreen(
+
+                                // ── N-CLN-001：存储清理（shell uid 扫描 / 删除）──
+                                ToolCatalog.ID_STORAGE_CLEAN -> CleanerScreen(
                                     shizukuStatus = shizukuStatus,
                                     gateway = registry.shellGateway,
                                     onBack = { backStack.pop() },
