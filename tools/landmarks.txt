@@ -522,3 +522,7 @@ feature/logcat/src/main/kotlin/com/abyss/tools/feature/logcat/LogcatQuery.kt :: 
 #   移除 + install-existing 原样恢复 + 保护名单 + 读回验证；两类锚点防静默回退。
 feature/debloat/src/main/kotlin/com/abyss/tools/feature/debloat/DebloatScreen.kt :: fun DebloatScreen( :: 预装应用清理页面入口（N-DBL-001：双壳接线，扫描 / 确认 / 读回验证）
 feature/debloat/src/main/kotlin/com/abyss/tools/feature/debloat/DebloatCommands.kt :: object DebloatCommands :: 预装清理指令编排（N-DBL-001：包名白名单 + 保护名单 + 系统真值差集，纯 JVM 可单测）
+# N-CLN-001（存储清理）：系统工具域新功能页 —— 应用残留目录 / 空目录删除（读回验证）
+#   + 共享存储占用排行；两类锚点防静默回退。
+feature/cleaner/src/main/kotlin/com/abyss/tools/feature/cleaner/CleanerScreen.kt :: fun CleanerScreen( :: 存储清理页面入口（N-CLN-001：双壳接线，扫描 / 确认 / 读回验证）
+feature/cleaner/src/main/kotlin/com/abyss/tools/feature/cleaner/CleanerCommands.kt :: object CleanerCommands :: 存储清理指令编排（N-CLN-001：包名 / 路径白名单 + 残留判定 + 解析，纯 JVM 可单测）
