@@ -510,3 +510,10 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: HudRamSlotRow( :: 页顶读数条中段换装接线（N-UI-008 §29：§28 分段数据条换装 RAM 插槽排，DecorativeLevel 0.84 驱动 13/16 满槽装饰档位，明示非真实遥测，布局零变动）
 core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBarsTest.kt :: fun ram插槽排常量_字形与支数冻结() :: RAM 插槽排冻结测试（N-UI-008 §29：字形 / 支数 / 透明度常量冻结 + 满槽计数复用分段条纯函数口径 fail-closed）
 core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudThemeTest.kt :: fun 面板辉光双层_29批海报口径冻结() :: 面板辉光双层冻结测试（N-UI-008 §29：外 3dp / 内 2dp / 0.14 / 0.28 海报口径）
+
+# N-LOG-001（Logcat 查看器）：终端与脚本域新功能页 —— dump 窗口（-t 2000）+
+#   级别 / 关键字过滤 + 缓冲区切换 + 3 秒自动跟随 + FileProvider 导出分享；
+#   三类锚点（页面入口 / 解析内核 / 查询编排）防静默回退。
+feature/logcat/src/main/kotlin/com/abyss/tools/feature/logcat/LogcatScreen.kt :: fun LogcatScreen( :: Logcat 查看器页面入口（N-LOG-001：AbyssRoot 与 PagingTabContent 双壳接线，shell uid 读 logcat）
+feature/logcat/src/main/kotlin/com/abyss/tools/feature/logcat/LogcatParser.kt :: object LogcatParser :: logcat -v time 行级解析内核（N-LOG-001：识别行五要素结构化 + 未识别行原样保留，纯 JVM 可单测）
+feature/logcat/src/main/kotlin/com/abyss/tools/feature/logcat/LogcatQuery.kt :: object LogcatQuery :: dump 查询编排（N-LOG-001：固定枚举拼命令，零用户输入拼接面）
