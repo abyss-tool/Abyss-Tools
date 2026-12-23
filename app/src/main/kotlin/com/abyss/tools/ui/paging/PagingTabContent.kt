@@ -53,6 +53,7 @@ import com.abyss.tools.feature.downloader.DownloaderScreen
 import com.abyss.tools.feature.guard.GuardScreen
 import com.abyss.tools.feature.island.IslandScreen
 import com.abyss.tools.feature.logcat.LogcatScreen
+import com.abyss.tools.feature.debloat.DebloatScreen
 import com.abyss.tools.feature.media.MediaLabScreen
 import com.abyss.tools.feature.navhub.NavHubScreen
 import com.abyss.tools.feature.navhub.ToolScreen
@@ -615,6 +616,13 @@ private fun PagingScreenRouter(
 
                 // ── N-LOG-001：Logcat 查看器（shell uid 读 logcat）──
                 ToolCatalog.ID_LOGCAT -> LogcatScreen(
+                    shizukuStatus = shizukuStatus,
+                    gateway = registry.shellGateway,
+                    onBack = { backStack.pop() },
+                )
+
+                // ── N-DBL-001：预装应用清理（shell uid 执行 pm）──
+                ToolCatalog.ID_DEBLOAT -> DebloatScreen(
                     shizukuStatus = shizukuStatus,
                     gateway = registry.shellGateway,
                     onBack = { backStack.pop() },
