@@ -111,6 +111,10 @@ include(":feature:debloat")         // 预装应用清理（N-DBL-001：保留�
 // N-CLN-001（第 46 个模块）：存储清理 —— 纯 JVM 指令编排（ls / find / du / rm / rmdir，
 //   路径与包名白名单校验）+ 功能页（双壳接线）。
 include(":feature:cleaner")        // 存储清理（N-CLN-001：残留清理 / 空目录 / 占用排行 / 读回验证）
+// N-IMG-001（第 47 个模块）：图像实验室 —— 纯 JVM 编排内核（降采样分母 / 目标
+//   尺寸换算 / 裁剪几何 / EXIF 摘要 / 体积估算）+ 纯平台 API 位图管线
+//   （解码 / 转正 / 裁剪 / 缩放 / 编码，零第三方库、零权限）+ 功能页（双壳接线）。
+include(":feature:imagelab")       // 图像实验室（N-IMG-001：缩放 / 格式 / 裁剪 / EXIF / 导出分享）
 
 // N-FPV-010（第 40 个模块）：文件预览库 —— 以 git subtree 自
 //   abyss-tool/Abyss-Tools-Preview（split -P core/preview）合入。
