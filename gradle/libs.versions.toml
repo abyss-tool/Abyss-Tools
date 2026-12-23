@@ -64,6 +64,19 @@ eddsa = "0.3.0"
 # API 30+ 方法（1.9.x 会，minSdk 26 上运行期 NoSuchMethodError）；与 Kotlin 2.3.21
 # 无元空间冲突，仅 :core:anur 消费。
 rhino = "1.8.1"
+# ── N-ZIP-001 压缩档实验室：两个 Apache-2.0 宽松许可的纯 Java 压缩库 ─────────
+# org.apache.commons:commons-compress 1.28.0（Apache-2.0）：tar / tar.gz / tar.xz /
+# 7z / gzip 的流式读写与魔数嗅探。纯 Java 零原生库（class 文件 Java 7 基线，
+# minSdk 26 可用），传导依赖 commons-io / commons-codec / commons-lang3 同为
+# Apache-2.0。xz 解码复用仓库既有的 org.tukaani:xz（见上方 xz 条目，不引新
+# 坐标）；其可选件 zstd-jni / brotli / junrar 一律不启用（zstd 与 RAR 明示
+# 不支持：前者依赖体积与原生库，后者许可不兼容）。
+commons-compress = "1.28.0"
+# net.lingala.zip4j:zip4j 2.11.5（Apache-2.0）：带密码的 zip 读写（AES-256 /
+# ZipCrypto）。commons-compress 的加密 zip 只认 WinZip AES、不支持 ZipCrypto
+# （传统密码 zip 的主流形态），按规格用 zip4j 承担密码 zip 的读写；零运行时
+# 传导依赖，纯 Java。版本按 N-ZIP-001 规格钉定，不单独升降。
+zip4j = "2.11.5"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx" }
@@ -103,6 +116,9 @@ google-material = { group = "com.google.android.material", name = "material", ve
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 eddsa = { group = "net.i2p.crypto", name = "eddsa", version.ref = "eddsa" }
 rhino = { group = "org.mozilla", name = "rhino", version.ref = "rhino" }
+# N-ZIP-001 压缩档实验室（许可与选型理由见 [versions] 段注释）
+commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commons-compress" }
+zip4j = { group = "net.lingala.zip4j", name = "zip4j", version.ref = "zip4j" }
 
 [plugins]
 kotlin-parcelize = { id = "org.jetbrains.kotlin.plugin.parcelize", version.ref = "kotlin" }
