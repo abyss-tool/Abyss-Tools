@@ -36,9 +36,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -246,6 +249,36 @@ internal fun resolveDropletGlassStyle(
     )
 }
 
+/**
+ * N-UI-014 F3 · 液滴-整栏膜阶差平滑带宽度（工程起始值，QA-003 T-20 可调）。
+ */
+internal val DROPLET_MEMBRANE_BAND_WIDTH = 4.dp
+
+/**
+ * N-UI-014 F3 · 膜阶差平滑带刷（4dp 交叉渐变带）：沿液滴外沿把液滴膜
+ * alpha 与整栏膜 alpha 插值过渡 —— 修视频反面样本 D4「胶囊套胶囊」断裂感。
+ * 角向权重复用 [resolveEdgeSweepStops]（225° 单一事实源）：受光角处
+ * 膜浓度最高（厚边透镜感，与 4e 光描边同处叠出「厚玻璃受光」）、暗角处
+ * 接近整栏膜（渐变带隐入整栏，不在暗边制造第二圈描边）；色相从
+ * palette.barTintStart 派生（同色相、alpha 独立派生），边缘光色仍由
+ * resolveEdgeColor 统一 —— 不新增第二套色温（裁决 E）。纯新增层：
+ * 液滴本体（solidTint / 冻结幅度 / resolveDropletGlassStyle）零触碰。
+ */
+internal fun resolveDropletMembraneBand(
+    palette: AbyssGlassPalette,
+    dropletMembraneAlpha: Float,
+    barMembraneAlpha: Float,
+): Brush = Brush.sweepGradient(
+    *resolveEdgeSweepStops()
+        .map { stop ->
+            stop.t to palette.barTintStart.copy(
+                alpha = barMembraneAlpha +
+                    (dropletMembraneAlpha - barMembraneAlpha) * stop.alphaScale,
+            )
+        }
+        .toTypedArray(),
+)
+
 @Composable
 fun AbyssGlassBottomBar(
     backdrop: Backdrop?,
@@ -428,6 +461,22 @@ fun AbyssGlassBottomBar(
     // 强制 Color.White 绕过 palette 深浅档 alpha，黑夜模式叠加 Plus 即
     // 用户反馈的「指示器发白过曝」）。
     val rimColor = edgeColor
+    // N-UI-014 F3 · 液滴-整栏膜阶差平滑带参数（只加不改）：液滴膜 alpha 取
+    // 本档 solidTint（FROSTED 0.32/0.15 · CLEAR 0.06/0.04 —— CLEAR 档带
+    // 随之趋近不可见，天然豁免）；整栏膜 alpha 取中心地面（centerFloor，
+    // 与 Glass.kt 膜效果同一乘积口径）。无采样源时透传 null（M3 卡面
+    // 液滴无需平滑带，零行为变化）。
+    val bgAdjust = LocalBackgroundGlassAdjustment.current
+    val tintOpacity = LocalGlassTintOpacity.current
+    val dropletMembraneAlpha = dropletStyle.solidTint?.alpha ?: 0f
+    val barMembraneAlpha = resolveEdgeMembraneAlpha(palette, tintOpacity, bgAdjust.tintScale).centerFloor
+    val membraneBand = if (backdrop != null) {
+        remember(palette, dropletMembraneAlpha, barMembraneAlpha) {
+            resolveDropletMembraneBand(palette, dropletMembraneAlpha, barMembraneAlpha)
+        }
+    } else {
+        null
+    }
 
     var barWidthPx by remember { mutableIntStateOf(0) }
     val count = items.size.coerceAtLeast(1)
@@ -469,6 +518,10 @@ fun AbyssGlassBottomBar(
             backdrop = backdrop,
             shape = CircleShape,
             style = barStyle,
+            // N-UI-014 F5 · 分离度增强：整栏启用双层投影（近 6dp/y+2dp +
+            // 远 16dp/y+6dp/alpha×0.6）—— 液滴 4a 与页内玻璃件保持默认单层
+            //（shadowLayers 默认 SINGLE，FEAT-033 冻结面零触碰，裁决 D）。
+            shadowLayers = GlassShadowLayers.DUAL,
             modifier = Modifier.matchParentSize(),
         ) {}
 
@@ -559,6 +612,7 @@ fun AbyssGlassBottomBar(
                 edgeColor = edgeColor,
                 edgeGlow = edgeGlow,
                 touchRim = touchRim,
+                membraneBand = membraneBand,
                 padPx = padPx,
                 slotPx = slotWidthPx,
                 stridePx = stridePx,
@@ -618,8 +672,9 @@ fun AbyssGlassBottomBar(
  * graphicsLayer 阶段读 motion State：动画期间只有本节点重布局 + 重绘，
  * 组合树零感知；尾缘追上前缘后 State 不再写 → 零 invalidate。
  *
- * 层序（自下而上）：4a 玻璃透镜 → 4b 选中色薄膜 → 4c 取景窗字形（交接档）
- * → 4d 边缘渐变流光 → 4d-2 触碰弧光 → 4e 轮廓渐变描边。
+ * 层序（自下而上）：4a 玻璃透镜 → 4a′ 膜阶差平滑带（N-UI-014 F3）→
+ * 4b 选中色薄膜 → 4c 取景窗字形（交接档）→ 4d 边缘渐变流光 → 4d-2 触碰
+ * 弧光 → 4e 轮廓渐变描边。
  *
  * @param handoff 取景窗内容；null = 零位移模式（透镜只留玻璃材质与光效）。
  */
@@ -636,6 +691,8 @@ private fun LiquidLens(
     edgeColor: Color,
     edgeGlow: Float,
     touchRim: Float,
+    /** N-UI-014 F3 · 膜阶差平滑带刷（null = 无采样源，本层不绘制）。 */
+    membraneBand: Brush?,
     padPx: Float,
     slotPx: Float,
     stridePx: Float,
@@ -686,6 +743,26 @@ private fun LiquidLens(
             m3Container = MaterialTheme.colorScheme.surfaceContainerHighest,
             modifier = Modifier.matchParentSize(),
         ) {}
+
+        // 4a′ N-UI-014 F3 · 液滴-整栏膜阶差平滑带：沿液滴外沿 4dp 的 sweep
+        // 交叉渐变（液滴膜 alpha ↔ 整栏膜 alpha 按角向权重插值）—— 修
+        //「胶囊套胶囊」断裂感（D4）。只加不改：液滴本体参数逐字零触碰；
+        // 描边沿外沿居中、外半被液滴 clip 裁去，净剩内 4dp 渐变带；与 4e
+        // 1dp 轮廓光描边层序固定（本层在下、光描边在上，无双描边）。
+        if (membraneBand != null) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawBehind {
+                        val outline = CircleShape.createOutline(size, layoutDirection, this)
+                        drawOutline(
+                            outline = outline,
+                            brush = membraneBand,
+                            style = Stroke(DROPLET_MEMBRANE_BAND_WIDTH.toPx() * 2f),
+                        )
+                    },
+            )
+        }
 
         // 4b 选中色薄膜（FEAT-033：FROSTED palette.dropletIndicatorAlpha
         // + press*0.08；CLEAR clearIndicatorAlpha + press*0.04，压低保证

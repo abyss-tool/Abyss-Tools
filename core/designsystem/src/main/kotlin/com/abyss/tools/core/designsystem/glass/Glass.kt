@@ -4,6 +4,7 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -13,6 +14,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -96,7 +98,9 @@ import com.abyss.tools.core.designsystem.theme.tufttally.tuftDropEdge
  *    135°对角渐变 tint（浅色白膜/深色黑膜）→ 三段式边缘 rim →
  *    InnerShadow 厚度定界 + 冷灰外投影。
  *  - M3 卡面档（无源 或 API < 31）：标准 Material 3 卡面
- *    （surfaceContainerHigh 色阶 + 形状阶梯 + 标准阴影），零 GPU 管线。
+ *    （surfaceContainerHigh 色阶 + 形状阶梯 + 标准阴影）+ Canvas chrome
+ *    受光层（N-UI-014 F4 兑现 ARC-005 §4「边缘光」契约：顶 rim + sweep
+ *    光带，恒 6% alpha，不读 FEAT-042 三参），仍零 GPU 管线。
  *
  * 明暗双档（v0.9.6）：色板由 Theme 注入 [LocalAbyssGlassPalette]，不再
  * 文件级常量硬编码深色值，修 v0.9.5 白天模式底部导航栏近黑 Bug。
@@ -107,6 +111,12 @@ import com.abyss.tools.core.designsystem.theme.tufttally.tuftDropEdge
  * 自嵌套防线（v0.7.2）：vendored 库内建 isRecordingSelf 重入守卫。
  * 成环断路器（v0.7.4）：GlassRecordingGuard 判环拒绝跨源循环。
  * 嵌套深度预算（v0.7.4）：超 MAX_GLASS_NESTING_DEPTH 内层自动降级。
+ *
+ * 可读性守恒（N-UI-014 F1）：不利背景自动抬升膜中心下限 —— 调用侧 max
+ *   合入（AGSL centerAlpha / 降级渐变终点），纯函数与注入通道见
+ *   GlassReadability.kt；默认背景 0f 零干预，不钳位用户滑杆。
+ * 分层投影（N-UI-014 F5）：shadowLayers 默认单层 12dp（存量零回归），
+ *   仅整栏调用点可选 DUAL 双层；液滴与全部结构性主题档恒单层。
  */
 
 /** 玻璃强度（0.4f 弱 ~ 1.6f 强）：设置页滑杆实时驱动 blur/lens 参数。 */
@@ -292,6 +302,14 @@ fun AbyssGlassSurface(
     style: AbyssGlassStyle = AbyssGlassStyle(),
     /** M3 卡面档容器色覆写（缺省 surfaceContainerHigh） */
     m3Container: Color? = null,
+    /**
+     * N-UI-014 F5 · 投影分层：SINGLE（默认，单层 12dp —— 存量调用点零回归）/
+     * DUAL（近层 6dp·y+2dp + 远层 16dp·y+6dp·alpha×0.6，仅整栏 ① 调用点
+     * 启用；液滴 4a 与全部结构性主题档恒默认 —— FEAT-033 冻结面零触碰，
+     * 裁决 D）。DUAL 依赖外层约束定尺寸（matchParentSize / fillMaxSize
+     * 型调用点），内容自撑尺寸的玻璃件勿启用。
+     */
+    shadowLayers: GlassShadowLayers = GlassShadowLayers.SINGLE,
     content: @Composable () -> Unit,
 ) {
     val intensity = LocalGlassIntensity.current
@@ -532,8 +550,26 @@ fun AbyssGlassSurface(
             }
             return
         }
+        // N-UI-014 F4 · M3 卡面 chrome（兑现 ARC-005 §4 Frosted 档「边缘光
+        //（零 GPU 管线）」契约）：共享 drawGlassChrome 的顶 rim + sweep 光带，
+        // 恒 6% alpha —— FEAT-042 FR-005「降级路径观感与三参无关」：chrome
+        // 不读任何 LocalGlass* 精调参（edgeColor 只经色温档，非三参）；
+        // Mono 档（ARC-012 §4.5 零玻璃语汇）结构性豁免 —— helper 只挂通用
+        // M3 分支，其余结构性早退档零改动（F4 裁决）。
+        val m3Chrome = if (mono) {
+            Modifier
+        } else {
+            Modifier.drawWithContent {
+                drawContent()
+                drawGlassChrome(
+                    shape = shape,
+                    edgeColor = edgeColor,
+                    glow = M3_CARD_CHROME_GLOW,
+                )
+            }
+        }
         Surface(
-            modifier = modifier,
+            modifier = modifier.then(m3Chrome),
             shape = shape,
             color = m3Container ?: MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = 1.dp,
@@ -546,6 +582,20 @@ fun AbyssGlassSurface(
     }
 
     val effectiveBackdrop: Backdrop = backdrop ?: emptyBackdrop()
+
+    // N-UI-014 F1 · 可读性守恒：不利背景的自动层膜中心下限（默认 0f 零
+    // 干预；输入 = LocalBackgroundGlassAdjustment 同源背景统计量，零新增
+    // 探针 / 零 GPU 回读，节流与 ±0.05 滞回由宿主壳侧承担 —— 裁决 A/R1）。
+    // 只在下方调用侧取 max 合入：resolveEdgeMembraneAlpha 乘积语义与
+    // GlassOpticsTest 逐字不动（E-05）。
+    val bgStats = LocalGlassBackgroundStats.current
+    val darkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val readabilityFloor = resolveReadabilityFloor(
+        backgroundLuminance = bgStats.luma,
+        variance = bgStats.variance,
+        effectiveBlurRadius = style.blurRadius * intensity * blurScale,
+        darkTheme = darkCanvas,
+    )
 
     // N-UI-010：边缘聚集膜 shader（API 33+；null = OEM 编译失败或低版本，
     // 降级走旧对角渐变 —— 单项守卫纪律与 lens 同源）。
@@ -637,7 +687,7 @@ fun AbyssGlassSurface(
     }
 
     val surfaceBlock: DrawScope.() -> Unit = remember(
-        style, palette, tintOpacity, edgeGlow, edgeColor, bgAdjust, shape,
+        style, palette, tintOpacity, edgeGlow, edgeColor, bgAdjust, shape, readabilityFloor,
     ) {
         {
             // N-UI-007：shape 进 remember key —— 下方 sweep 描边 createOutline
@@ -673,7 +723,12 @@ fun AbyssGlassSurface(
                         palette.barTintStart.copy(alpha = 1f).toArgb(),
                     )
                     membraneShader.setFloatUniform("edgeAlpha", membrane.edgePeak)
-                    membraneShader.setFloatUniform("centerAlpha", membrane.centerFloor)
+                    // N-UI-014 F1：下限只在调用侧合入（max），edgePeak 与乘积
+                    // 语义逐字不动 —— 不利背景时中心不 1:1 透穿（修 D1/D2）。
+                    membraneShader.setFloatUniform(
+                        "centerAlpha",
+                        maxOf(membrane.centerFloor, readabilityFloor),
+                    )
                     drawRect(brush = ShaderBrush(membraneShader))
                 } else {
                     // 旧对角渐变（降级档零回归）：FEAT-042 膜浓度 + N-BG-002
@@ -688,7 +743,13 @@ fun AbyssGlassSurface(
                                     alpha = palette.barTintStart.alpha * tintOpacity * bgAdjust.tintScale,
                                 ),
                                 palette.barTintEnd.copy(
-                                    alpha = palette.barTintEnd.alpha * tintOpacity * bgAdjust.tintScale,
+                                    // N-UI-014 F1：降级档（旧对角渐变 / API
+                                    // 31/32 / 非 CornerBasedShape / OEM shader
+                                    // 编译失败）终点同样取下限 —— D1/D2 不留死角。
+                                    alpha = maxOf(
+                                        palette.barTintEnd.alpha * tintOpacity * bgAdjust.tintScale,
+                                        readabilityFloor,
+                                    ),
                                 ),
                             ),
                             start = Offset.Zero,
@@ -696,73 +757,113 @@ fun AbyssGlassSurface(
                         ),
                     )
                 }
-                // 顶部 1px 三段式 rim：左暗-峰亮-右暗。
-                // v0.11.12：这条光带此前不受任何开关约束（Slider 归零只压
-                // Highlight）—— 现在与 Highlight / 液滴边缘流光同受
-                // LocalGlassEdgeGlow 总闸控制，0 时整条不绘制。
-                // N-UI-007：峰位从居中 0.5 左移到 [TOP_RIM_PEAK_T]（0.30）——
-                // 顶边受光最强处在左上主光（225°）的投影侧，与 AGSL
-                // DefaultHighlight 同一光源，不再「居中发光」。
-                val rimHeightPx = 1.dp.toPx()
-                val rimWidth = size.width
-                if (rimWidth > 0f && edgeGlow > 0f) {
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            *arrayOf(
-                                0f to edgeColor.copy(alpha = 0f),
-                                TOP_RIM_PEAK_T to edgeColor.copy(
-                                    alpha = edgeColor.alpha * edgeGlow,
-                                ),
-                                1f to edgeColor.copy(alpha = 0f),
-                            ),
-                            startX = rimWidth * TOP_RIM_SPAN_START_T,
-                            endX = rimWidth * TOP_RIM_SPAN_END_T,
-                        ),
-                        size = Size(rimWidth, rimHeightPx),
-                    )
-                    // v0.11.22：真正的「边缘渐变高光」—— 沿胶囊轮廓扫一圈
-                    // 渐变描边，让开关关闭时整条渐变边光与 1px 顶 rim 一起
-                    // 消失。N-UI-007：停靠位置与权重改由 [resolveEdgeSweepStops]
-                    // 从 225° 受光角推导（旧实现亮带在右缘 0.06/0.94，与
-                    // AGSL 高光的左上主光相互打架 —— 同一块玻璃两个光源）。
-                    val outline = shape.createOutline(size, layoutDirection, this)
-                    drawOutline(
-                        outline = outline,
-                        brush = resolveRimSweepBrush(edgeColor),
-                        style = Stroke(width = 1.4.dp.toPx()),
-                        alpha = edgeGlow,
-                    )
-                }
+                // 顶部 rim + 轮廓 sweep 光带：N-UI-014 F4 抽为共享
+                // [drawGlassChrome]（真实采样档与 M3 卡面档同一 Canvas 受光
+                // 层，兑现 ARC-005 §4 契约）；API 31/32（有 blur 无 AGSL）在
+                // helper 内扩为「外亮 / 内暗」双段透镜边 —— 合并层序，不新增
+                // 第二套光源。edgeGlow 总闸语义原样（0 时整条不绘制，FR-005）。
+                drawGlassChrome(
+                    shape = shape,
+                    edgeColor = edgeColor,
+                    glow = edgeGlow,
+                    lensEdge = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU,
+                    lensEdgeInnerColor = palette.innerShadowColor,
+                )
             }
         }
     }
 
-    Box(
-        modifier = modifier
-            .shadow(
-                elevation = 12.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = palette.ambientShadowColor,
-                spotColor = palette.spotShadowColor,
+    if (shadowLayers == GlassShadowLayers.DUAL) {
+        // N-UI-014 F5 · 双层投影（裁决 D：显式参数隔离，仅整栏 ① 调用点
+        // 启用）：近层 6dp / y+2dp 承接接触阴影，远层 16dp / y+6dp /
+        // alpha×0.6 撑环境分离度 —— 弱背景上不再只靠压暗分离（修视频反面
+        // 样本 D6）。投影色由 palette 阴影单一事实源派生
+        //（copy(alpha = ×0.6f)），不写死新色值；Modifier.shadow 无 y 偏移
+        // 与 alpha 参数 —— 用只含投影的 Spacer 节点 + graphicsLayer
+        // translationY 实现几何拆分。玻璃面本层不再叠 12dp 单层投影；
+        // 液滴 4a / 卡面档 / 结构性档不进本分支（FEAT-033 冻结面零触碰）。
+        val farAmbient = palette.ambientShadowColor.copy(
+            alpha = palette.ambientShadowColor.alpha * GLASS_SHADOW_FAR_ALPHA_SCALE,
+        )
+        val farSpot = palette.spotShadowColor.copy(
+            alpha = palette.spotShadowColor.alpha * GLASS_SHADOW_FAR_ALPHA_SCALE,
+        )
+        Box(modifier) {
+            Spacer(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer { translationY = GLASS_SHADOW_FAR_OFFSET_Y.toPx() }
+                    .shadow(
+                        elevation = GLASS_SHADOW_FAR_ELEVATION,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = farAmbient,
+                        spotColor = farSpot,
+                    ),
             )
-            .graphicsLayer {
-                this.shape = shape
-                this.clip = true
+            Spacer(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer { translationY = GLASS_SHADOW_NEAR_OFFSET_Y.toPx() }
+                    .shadow(
+                        elevation = GLASS_SHADOW_NEAR_ELEVATION,
+                        shape = shape,
+                        clip = false,
+                        ambientColor = palette.ambientShadowColor,
+                        spotColor = palette.spotShadowColor,
+                    ),
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        this.shape = shape
+                        this.clip = true
+                    }
+                    .drawBackdrop(
+                        backdrop = effectiveBackdrop,
+                        shape = shapeBlock,
+                        effects = effectsBlock,
+                        highlight = highlightBlock,
+                        shadow = { null },
+                        innerShadow = innerShadowBlock,
+                        onDrawSurface = surfaceBlock,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
+                    content()
+                }
             }
-            .drawBackdrop(
-                backdrop = effectiveBackdrop,
-                shape = shapeBlock,
-                effects = effectsBlock,
-                highlight = highlightBlock,
-                shadow = { null },
-                innerShadow = innerShadowBlock,
-                onDrawSurface = surfaceBlock,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
-            content()
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .shadow(
+                    elevation = 12.dp,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = palette.ambientShadowColor,
+                    spotColor = palette.spotShadowColor,
+                )
+                .graphicsLayer {
+                    this.shape = shape
+                    this.clip = true
+                }
+                .drawBackdrop(
+                    backdrop = effectiveBackdrop,
+                    shape = shapeBlock,
+                    effects = effectsBlock,
+                    highlight = highlightBlock,
+                    shadow = { null },
+                    innerShadow = innerShadowBlock,
+                    onDrawSurface = surfaceBlock,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            CompositionLocalProvider(LocalGlassNestingDepth provides nestingDepth + 1) {
+                content()
+            }
         }
     }
 }
@@ -982,8 +1083,12 @@ internal data class EdgeMembraneAlpha(
  * 渐变两端既有 alpha（单一事实源零改动，只改「分布」—— 对角平铺 →
  * 边缘聚集），FEAT-042 膜浓度与 N-BG-002 背景自适应乘性系数同乘 ——
  * 滑杆语义原样。
+ *
+ * N-UI-014 起 public：设置页玻璃卡提示态与本效果链同口径计算 edgePeak
+ *（F2 tintAlpha 固定口径）—— 乘积语义与 GlassOpticsTest 断言逐字不动，
+ * 仅可见性放开。
  */
-internal fun resolveEdgeMembraneAlpha(
+fun resolveEdgeMembraneAlpha(
     palette: AbyssGlassPalette,
     tintOpacity: Float,
     tintScale: Float,
@@ -1024,4 +1129,112 @@ private fun DrawScope.resolveMembraneCornerRadii(shape: Shape): FloatArray? {
     val bottomRight = (if (isLtr) bottomEnd else bottomStart).coerceAtMost(maxRadius)
     val bottomLeft = (if (isLtr) bottomStart else bottomEnd).coerceAtMost(maxRadius)
     return floatArrayOf(topLeft, topRight, bottomRight, bottomLeft)
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  N-UI-014 · 液态玻璃观感修复：共享 chrome / 双层投影 / M3 卡面受光
+// ═══════════════════════════════════════════════════════════════════════
+//
+// F4（降级档玻璃感补齐）+ F5（分离度增强）的 glass 包内联实现位。
+// 纯函数与注入通道见 GlassReadability.kt（F1）/ GlassTuningGuard.kt（F2）。
+
+/** M3 卡面档 chrome 受光强度（F4 工程起始值：6% —— 恒定，不读 FEAT-042 三参）。 */
+internal const val M3_CARD_CHROME_GLOW = 0.06f
+
+/**
+ * 玻璃件投影分层（F5）：SINGLE = 存量单层 12dp（默认，零回归）；
+ * DUAL = 近层 6dp·y+2dp + 远层 16dp·y+6dp·alpha×0.6 —— 仅整栏 ① 调用点
+ * 显式启用（液滴 4a / M3 卡面档 / 结构性主题档恒默认，FEAT-033 冻结面
+ * 零触碰，裁决 D）。public：进 [AbyssGlassSurface] 公开签名。
+ */
+enum class GlassShadowLayers { SINGLE, DUAL }
+
+/** 双层投影几何（F5 工程起始值，QA-003 真机回归可调）。 */
+internal val GLASS_SHADOW_NEAR_ELEVATION = 6.dp
+internal val GLASS_SHADOW_NEAR_OFFSET_Y = 2.dp
+internal val GLASS_SHADOW_FAR_ELEVATION = 16.dp
+internal val GLASS_SHADOW_FAR_OFFSET_Y = 6.dp
+internal const val GLASS_SHADOW_FAR_ALPHA_SCALE = 0.6f
+
+/** F4 透镜边几何（工程起始值：外亮 2dp / 内暗 1dp / 内缩 1dp，QA-003 可调）。 */
+internal val LENS_EDGE_OUTER_WIDTH = 2.dp
+internal val LENS_EDGE_INNER_WIDTH = 1.dp
+internal val LENS_EDGE_INNER_INSET = 1.dp
+
+/**
+ * 共享玻璃 chrome（N-UI-014 F4）：顶 rim + 轮廓 sweep 光带 —— 真实采样档
+ * 与 M3 卡面档共用同一 Canvas 受光层，兑现 ARC-005 §4 Frosted 档「边缘光
+ *（零 GPU 管线）」契约（文档-代码漂移收口，仍零 RenderEffect / 零 shader）。
+ *
+ * 参数化、不读任何 LocalGlass* 三参（FEAT-042 FR-005）：真实采样档传
+ * edgeGlow（总闸语义原样，0 时整条不绘制），M3 卡面档传常量
+ * [M3_CARD_CHROME_GLOW]（结构层，与用户精调正交）。
+ *
+ * [lensEdge] = true（API 31/32 有 blur 无 AGSL 档）时，旧 1.4dp 单描边
+ * 扩为「外亮 / 内暗」双段透镜边：外层 [LENS_EDGE_OUTER_WIDTH] 受光描边 +
+ * 内缩 [LENS_EDGE_INNER_INSET] 后的 [LENS_EDGE_INNER_WIDTH] 厚度描边 ——
+ * 内暗色取 palette.innerShadowColor（厚度单色单一事实源），角向权重仍走
+ * [resolveRimSweepBrush]（225° 单一事实源）：合并层序替代旧描边、无双
+ * 描边、不新增第二套光源（AC-06③）。
+ */
+internal fun DrawScope.drawGlassChrome(
+    shape: Shape,
+    edgeColor: Color,
+    glow: Float,
+    lensEdge: Boolean = false,
+    lensEdgeInnerColor: Color = Color.Black,
+) {
+    // 顶部 1px 三段式 rim：左暗-峰亮-右暗（N-UI-007 峰位 0.30 —— 顶边受光
+    // 最强处在左上主光（225°）的投影侧，与 AGSL DefaultHighlight 同一光源）。
+    val rimHeightPx = 1.dp.toPx()
+    val rimWidth = size.width
+    if (rimWidth > 0f && glow > 0f) {
+        drawRect(
+            brush = Brush.horizontalGradient(
+                *arrayOf(
+                    0f to edgeColor.copy(alpha = 0f),
+                    TOP_RIM_PEAK_T to edgeColor.copy(
+                        alpha = edgeColor.alpha * glow,
+                    ),
+                    1f to edgeColor.copy(alpha = 0f),
+                ),
+                startX = rimWidth * TOP_RIM_SPAN_START_T,
+                endX = rimWidth * TOP_RIM_SPAN_END_T,
+            ),
+            size = Size(rimWidth, rimHeightPx),
+        )
+        // 轮廓光带（v0.11.22 起与 1px 顶 rim 同一总闸；N-UI-007 起停靠位置与
+        // 权重由 225° 受光角推导）。API 33+ 逐字保留 1.4dp 观感零回归。
+        val outline = shape.createOutline(size, layoutDirection, this)
+        if (lensEdge) {
+            // N-UI-014 F4 · Canvas 透镜边：外亮（受光）→ 内暗（厚度），
+            // 一起模拟边缘折射厚度感 —— 内圈经 translate 内缩一次再描边。
+            drawOutline(
+                outline = outline,
+                brush = resolveRimSweepBrush(edgeColor),
+                style = Stroke(width = LENS_EDGE_OUTER_WIDTH.toPx()),
+                alpha = glow,
+            )
+            val insetPx = LENS_EDGE_INNER_INSET.toPx()
+            val innerSize = Size(size.width - insetPx * 2f, size.height - insetPx * 2f)
+            if (innerSize.width > 0f && innerSize.height > 0f) {
+                translate(left = insetPx, top = insetPx) {
+                    val innerOutline = shape.createOutline(innerSize, layoutDirection, this)
+                    drawOutline(
+                        outline = innerOutline,
+                        brush = resolveRimSweepBrush(lensEdgeInnerColor),
+                        style = Stroke(width = LENS_EDGE_INNER_WIDTH.toPx()),
+                        alpha = glow,
+                    )
+                }
+            }
+        } else {
+            drawOutline(
+                outline = outline,
+                brush = resolveRimSweepBrush(edgeColor),
+                style = Stroke(width = 1.4.dp.toPx()),
+                alpha = glow,
+            )
+        }
+    }
 }
