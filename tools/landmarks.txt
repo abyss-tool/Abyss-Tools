@@ -556,3 +556,11 @@ feature/appupdate/src/main/kotlin/com/abyss/tools/feature/appupdate/GitHubReleas
 feature/lantransfer/src/main/kotlin/com/abyss/tools/feature/lantransfer/LanTransferScreen.kt :: fun LanTransferScreen( :: 局域网互传页面入口（N-LSND-001：AbyssRoot 与 PagingTabContent 双壳接线，零权限门槛）
 feature/lantransfer/src/main/kotlin/com/abyss/tools/feature/lantransfer/core/LsProtocol.kt :: object LsProtocol :: LocalSend v2.2 线格式常量与编解码内核（N-LSND-001：fail-closed 解码，纯 JVM 可单测）
 feature/lantransfer/src/main/kotlin/com/abyss/tools/feature/lantransfer/core/LsServer.kt :: class LsServer :: LocalSend v2 服务端（N-LSND-001：register / prepare-upload / upload / cancel / 分享下载，接收确认前不落盘）
+# N-ZIP-001（压缩档实验室）：数据与备份域新功能页 —— SAF 选档零权限，魔数识别
+#   六种格式，解压前过安全闸（Zip Slip 整档拒绝 + 解压炸弹四道上限），解压结果
+#   经统一 FileProvider 分享；四类锚点（页面入口 / 嗅探内核 / 安全闸 / 解压编排）
+#   防静默回退。
+feature/archivelab/src/main/kotlin/com/abyss/tools/feature/archivelab/ArchiveLabScreen.kt :: fun ArchiveLabScreen( :: 压缩档实验室页面入口（N-ZIP-001：AbyssRoot 与 PagingTabContent 双壳接线，SAF 选档零权限）
+feature/archivelab/src/main/kotlin/com/abyss/tools/feature/archivelab/ArchiveFormatSniffer.kt :: object ArchiveFormatSniffer :: 魔数嗅探内核（N-ZIP-001：zip / 7z / gzip / xz 签名与偏移 257 的 ustar，认不出即拒绝）
+feature/archivelab/src/main/kotlin/com/abyss/tools/feature/archivelab/ArchiveEntryGuard.kt :: fun verify(entries: List<ArchiveEntryInfo>): GuardVerdict :: 条目安全闸（N-ZIP-001：Zip Slip 整档拒绝 + 2000 条目 / 512MB / 2GB / 100 倍压缩比四道上限）
+feature/archivelab/src/main/kotlin/com/abyss/tools/feature/archivelab/ArchiveExtractor.kt :: fun resolveOutputFile(targetDir: File, relativePath: String): File :: 解压编排与写出路径二次断言（N-ZIP-001：两遍条目一致、预算账本兜底、失败清空半成品）
