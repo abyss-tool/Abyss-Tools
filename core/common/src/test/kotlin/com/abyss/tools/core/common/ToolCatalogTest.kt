@@ -53,8 +53,8 @@ class ToolCatalogTest {
     // ── FEAT-039（v0.10.2）：权限矩阵数据契约 ───────────────────────────
 
     @Test
-    fun `全部 37 条工具都登记了 access 且与权限矩阵一致`() {
-        assertEquals(37, ToolCatalog.tools.size)
+    fun `全部 38 条工具都登记了 access 且与权限矩阵一致`() {
+        assertEquals(38, ToolCatalog.tools.size)
         val expected: Map<String, Set<Capability>> = mapOf(
             // N-DBL-001：预装应用清理（shell uid 执行 pm）
             "debloat" to setOf(Capability.SHIZUKU_SHELL),
@@ -97,6 +97,8 @@ class ToolCatalogTest {
             "backup-master" to emptySet(),
             // N-DL-001：多线程下载器（零能力门槛，直链下载）
             "downloader" to emptySet(),
+            // N-LSND-001：局域网互传（零能力门槛，LocalSend v2 兼容收发）
+            "lan-transfer" to emptySet(),
             // FEAT-047：Polyglot 生成器（零能力门槛，本地文件操作）
             "polyglot" to emptySet(),
             // N-SBAR-001：状态栏调整控制（页面零门槛；覆盖层 / Shizuku 按启动方式逐个取权）
@@ -143,7 +145,7 @@ class ToolCatalogTest {
                 "widget-studio", "live-wallpaper",
                 "battery-doctor", "privacy-guard", "device-admin", "abyss-guard",
                 "provider-probe", "scenario-engine", "telemetry", "downloader",
-                "polyglot", "status-bar-tuning", "image-lab", "app-update",
+                "polyglot", "status-bar-tuning", "image-lab", "app-update", "lan-transfer",
             ),
             zero,
         )

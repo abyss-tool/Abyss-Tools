@@ -130,6 +130,8 @@ object ToolCatalog {
     const val ID_STORAGE_CLEAN = "storage-clean"
     /** N-AUPD-001：应用更新跟踪器（GitHub Releases 源 · 签名一致才装）。 */
     const val ID_APP_UPDATE = "app-update"
+    /** N-LSND-001（v0.12.x）：局域网互传（LocalSend 协议 v2 兼容收发端，零权限门槛）。 */
+    const val ID_LAN_TRANSFER = "lan-transfer"
     const val ID_SANDBOX_SPACE = "sandbox-space"
     const val ID_DUAL_OPEN = "dual-open"
     const val ID_MEDIA_LAB = "media-lab"
@@ -692,6 +694,20 @@ object ToolCatalog {
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(mode("直链下载", NONE, "无需授权")),
+            ),
+        ),
+
+        // ── N-LSND-001：局域网互传（网络守护域，零能力门槛）—— LocalSend 协议
+        //    v2 兼容：接收须显式确认 / 发送到局域网设备 / 分享链接；页面离开即停。
+        ToolDef(
+            id = ID_LAN_TRANSFER,
+            title = "局域网互传",
+            category = ToolCategory.NETWORK,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "send",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(mode("收发文件", NONE, "无需授权")),
             ),
         ),
 

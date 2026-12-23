@@ -55,6 +55,7 @@ import com.abyss.tools.feature.guard.GuardScreen
 import com.abyss.tools.feature.imagelab.ImageLabScreen
 import com.abyss.tools.feature.island.IslandScreen
 import com.abyss.tools.feature.cleaner.CleanerScreen
+import com.abyss.tools.feature.lantransfer.LanTransferScreen
 import com.abyss.tools.feature.logcat.LogcatScreen
 import com.abyss.tools.feature.debloat.DebloatScreen
 import com.abyss.tools.feature.media.MediaLabScreen
@@ -622,7 +623,17 @@ private fun PagingScreenRouter(
                     onBack = { backStack.pop() },
                 )
 
+                // ── N-LSND-001：局域网互传（零能力门槛，页面离开即停服务）──
+                ToolCatalog.ID_LAN_TRANSFER -> LanTransferScreen(
+                    onBack = { backStack.pop() },
+                )
+
                 // ── N-LOG-001：Logcat 查看器（shell uid 读 logcat）──
+                ToolCatalog.ID_LOGCAT -> LogcatScreen(
+                    shizukuStatus = shizukuStatus,
+                    gateway = registry.shellGateway,
+                    onBack = { backStack.pop() },
+                )
 
                 // ── N-CLN-001：存储清理（shell uid 扫描 / 删除）──
                 ToolCatalog.ID_STORAGE_CLEAN -> CleanerScreen(

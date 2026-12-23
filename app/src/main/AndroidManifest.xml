@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- N-LSND-001 局域网互传：UDP 多播发现的接收锁（WifiManager.MulticastLock）。
+         普通权限（安装即授予，无运行时弹窗）；拿不到锁时多播收不稳，功能自动
+         退回逐 IP 探测。局域网地址经 NetworkInterface 枚举，不需要 ACCESS_WIFI_STATE。 -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+
     <!-- APK 插件安装与宿主自更新（PackageInstaller 提交；未知来源安装由
          系统确认页授权，网关自动转发 STATUS_PENDING_USER_ACTION 的确认意图） -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
