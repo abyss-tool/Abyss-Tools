@@ -58,10 +58,13 @@ import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
 import com.abyss.tools.core.designsystem.glass.AdaptiveGlass
+import com.abyss.tools.core.designsystem.glass.GLASS_READABILITY_LUMA_DEAD_ZONE
 import com.abyss.tools.core.designsystem.glass.GlassBackgroundProfile
+import com.abyss.tools.core.designsystem.glass.GlassBackgroundStats
 import com.abyss.tools.core.designsystem.glass.LocalBackdropSourcePolicy
 import com.abyss.tools.core.designsystem.glass.LocalBackgroundGlassAdjustment
 import com.abyss.tools.core.designsystem.glass.LocalBackgroundGlassProfile
+import com.abyss.tools.core.designsystem.glass.LocalGlassBackgroundStats
 import com.abyss.tools.core.designsystem.glass.LocalGlassBlurScale
 import com.abyss.tools.core.designsystem.glass.LocalGlassChromatic
 import com.abyss.tools.core.designsystem.glass.LocalGlassDropletMagnify
@@ -190,6 +193,7 @@ import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.sign
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -594,6 +598,17 @@ fun AbyssRoot(
             profile = glassProfileEnum,
         )
     }
+    // N-UI-014 F1 · 可读性守恒输入：背景统计 ±0.05 死区滞回（R1 —— 只在
+    // 死区外更新自动层下限的输入，防采样抖动引起膜下限闪烁；节流仍由
+    // SamplePolicy 既有链承担，零新增探针 / 零 GPU 回读，裁决 A）。
+    var glassFloorStats by remember { mutableStateOf(bgStats) }
+    LaunchedEffect(bgStats) {
+        if (abs(bgStats.luma - glassFloorStats.luma) > GLASS_READABILITY_LUMA_DEAD_ZONE ||
+            abs(bgStats.variance - glassFloorStats.variance) > GLASS_READABILITY_LUMA_DEAD_ZONE
+        ) {
+            glassFloorStats = bgStats
+        }
+    }
     // 可见面 scrim = 用户值 + 自适应加深（上限 0.55；用户 FEAT-044 偏好优先）。
     val backgroundScrim = (
         backgroundSpec.render.scrim + glassAdjustment.scrimAlpha
@@ -909,6 +924,12 @@ fun AbyssRoot(
         // N-BG-002 §3.2：背景派生玻璃档 / 采样策略 / 播放模式（单点 provide）。
         LocalBackgroundGlassProfile provides glassProfileEnum,
         LocalBackgroundGlassAdjustment provides glassAdjustment,
+        // N-UI-014 F1：背景统计注入（与 glassAdjustment 同源同批 —— 效果链
+        // 与设置页提示态共用同一事实源；滞回见上，如需新 local 仍在本处提供）。
+        LocalGlassBackgroundStats provides GlassBackgroundStats(
+            luma = glassFloorStats.luma,
+            variance = glassFloorStats.variance,
+        ),
         LocalBackdropSourcePolicy provides resolvedBackground.samplePolicy,
         LocalPlaybackMode provides resolvedBackground.playback,
     ) {
