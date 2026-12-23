@@ -134,6 +134,9 @@ object ToolCatalog {
     const val ID_LAN_TRANSFER = "lan-transfer"
     /** N-ZIP-001（v0.12.x）：压缩档实验室（SAF 选档 · 魔数识别 · fail-closed 解压闸）。 */
     const val ID_ARCHIVE_LAB = "archive-lab"
+
+    /** N-CLP-001：剪贴板历史（前台零权限记录 / Shizuku 用户服务后台记录）。 */
+    const val ID_CLIPBOARD_HISTORY = "clipboard-history"
     const val ID_SANDBOX_SPACE = "sandbox-space"
     const val ID_DUAL_OPEN = "dual-open"
     const val ID_MEDIA_LAB = "media-lab"
@@ -249,6 +252,16 @@ object ToolCatalog {
             status = ToolStatus.BUILT_IN,
             iconKey = "folder",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "扫描 / 清理"), guide = ToolGuide.SHIZUKU),
+        ),
+        // N-CLP-001：剪贴板历史 —— 前台记录零权限；后台记录经 Shizuku 用户服务
+        // （shell uid）在应用退到后台时继续记录。
+        ToolDef(
+            id = ID_CLIPBOARD_HISTORY,
+            title = "剪贴板历史",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "history",
+            access = ToolAccess(required = NONE, modes = shizukuDual("前台记录", "后台记录"), guide = ToolGuide.SHIZUKU),
         ),
         ToolDef(
             id = ID_APP_MANAGER,

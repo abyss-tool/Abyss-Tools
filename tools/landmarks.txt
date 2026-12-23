@@ -564,3 +564,11 @@ feature/archivelab/src/main/kotlin/com/abyss/tools/feature/archivelab/ArchiveLab
 feature/archivelab/src/main/kotlin/com/abyss/tools/feature/archivelab/ArchiveFormatSniffer.kt :: object ArchiveFormatSniffer :: 魔数嗅探内核（N-ZIP-001：zip / 7z / gzip / xz 签名与偏移 257 的 ustar，认不出即拒绝）
 feature/archivelab/src/main/kotlin/com/abyss/tools/feature/archivelab/ArchiveEntryGuard.kt :: fun verify(entries: List<ArchiveEntryInfo>): GuardVerdict :: 条目安全闸（N-ZIP-001：Zip Slip 整档拒绝 + 2000 条目 / 512MB / 2GB / 100 倍压缩比四道上限）
 feature/archivelab/src/main/kotlin/com/abyss/tools/feature/archivelab/ArchiveExtractor.kt :: fun resolveOutputFile(targetDir: File, relativePath: String): File :: 解压编排与写出路径二次断言（N-ZIP-001：两遍条目一致、预算账本兜底、失败清空半成品）
+
+# N-CLP-001（剪贴板历史）：系统工具域新功能页 —— 前台零权限记录 + Shizuku 用户服务
+#   shell uid 后台记录；连续去重 / 置顶 / 关键字过滤 / 清空确认；五类锚点防静默回退。
+feature/clipboard/src/main/kotlin/com/abyss/tools/feature/clipboard/ClipboardScreen.kt :: fun ClipboardScreen( :: 剪贴板历史页面入口（N-CLP-001：AbyssRoot 与 PagingTabContent 双壳接线，前台记录 / 后台记录两档如实标注）
+feature/clipboard/src/main/kotlin/com/abyss/tools/feature/clipboard/ClipboardHistoryStore.kt :: object ClipboardHistoryStore :: 剪贴板历史内核（N-CLP-001：环形上限 200 + 连续去重 + 置顶排序 + fail-closed 序列化，纯 JVM 可单测）
+core/shell/src/main/kotlin/com/abyss/tools/core/shell/ClipboardShellGateway.kt :: interface ClipboardShellGateway :: 剪贴板后台通道接口（N-CLP-001：不含 Shizuku 类型，唯一实现为 ShizukuClipboardGateway）
+core/shell/src/main/kotlin/com/abyss/tools/core/shell/ShizukuClipboardGateway.kt :: class ShizukuClipboardGateway :: 剪贴板后台通道实现（N-CLP-001：本功能唯一的 Shizuku 用户服务绑定点）
+feature/clipboard/src/main/kotlin/com/abyss/tools/feature/clipboard/ClipboardUserService.kt :: class ClipboardUserService :: 剪贴板用户服务（N-CLP-001：shell 包上下文取剪贴板，经 Messenger 推回应用进程）

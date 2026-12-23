@@ -157,6 +157,7 @@ import com.abyss.tools.feature.imagelab.ImageLabScreen
 import com.abyss.tools.feature.island.IslandScreen
 import com.abyss.tools.feature.cleaner.CleanerScreen
 import com.abyss.tools.feature.lantransfer.LanTransferScreen
+import com.abyss.tools.feature.clipboard.ClipboardScreen
 import com.abyss.tools.feature.logcat.LogcatScreen
 import com.abyss.tools.feature.debloat.DebloatScreen
 import com.abyss.tools.feature.media.MediaLabScreen
@@ -1599,6 +1600,13 @@ fun AbyssRoot(
                                 ToolCatalog.ID_STORAGE_CLEAN -> CleanerScreen(
                                     shizukuStatus = shizukuStatus,
                                     gateway = registry.shellGateway,
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── N-CLP-001：剪贴板历史（前台零权限记录 / Shizuku 用户服务后台记录）──
+                                ToolCatalog.ID_CLIPBOARD_HISTORY -> ClipboardScreen(
+                                    shizukuStatus = shizukuStatus,
+                                    hub = registry.clipboardHub,
                                     onBack = { backStack.pop() },
                                 )
 
