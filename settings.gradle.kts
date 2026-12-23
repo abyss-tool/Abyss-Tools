@@ -104,6 +104,10 @@ include(":feature:downloader")     // 多线程下载器（N-DL-001：Range 分�
 //   + 功能页（双壳接线：AbyssRoot / PagingTabContent）。
 include(":feature:logcat")         // Logcat 查看器（N-LOG-001：dump 窗口 / 级别过滤 / 导出分享）
 
+// N-CLN-001（第 45 个模块）：存储清理 —— 纯 JVM 指令编排（ls / find / du / rm / rmdir，
+//   路径与包名白名单校验）+ 功能页（双壳接线）。
+include(":feature:cleaner")        // 存储清理（N-CLN-001：残留清理 / 空目录 / 占用排行 / 读回验证）
+
 // N-FPV-010（第 40 个模块）：文件预览库 —— 以 git subtree 自
 //   abyss-tool/Abyss-Tools-Preview（split -P core/preview）合入。
 // 契约 / 路由 / 解析三层纯 Kotlin 可 JVM 单测；零网络权限、零第三方解析库。
