@@ -157,6 +157,7 @@ dependencies {
     implementation(project(":feature:cleaner")) // N-CLN-001：存储清理
     implementation(project(":feature:imagelab")) // N-IMG-001：图像实验室
     implementation(project(":feature:appupdate")) // N-AUPD-001：应用更新跟踪器
+    implementation(project(":feature:lantransfer")) // N-LSND-001：局域网互传（LocalSend v2 兼容）
     implementation(project(":feature:backup"))
     implementation(project(":feature:syspower"))
     implementation(project(":feature:widgets"))
