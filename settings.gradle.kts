@@ -144,3 +144,8 @@ include(":feature:appupdate")     // 应用更新跟踪器（N-AUPD-001：GitHub
 //   + 功能页（SAF 选档，零权限，双壳接线：AbyssRoot / PagingTabContent）。
 //   依赖只有 commons-compress 与 zip4j 两个 Apache-2.0 库（RAR / zstd 不支持）。
 include(":feature:archivelab")  // 压缩档实验室（N-ZIP-001：魔数识别 / fail-closed 解压闸 / 密码 zip / 压缩导出）
+// N-CLP-001（第 51 个模块）：剪贴板历史 —— 纯 JVM 历史内核（环形上限 200 /
+//   连续去重 / 置顶排序 / fail-closed JSON 契约）+ 两档捕获（页面可见时的前台
+//   ClipboardManager 监听 / Shizuku 用户服务 shell uid 后台监听，Messenger 通信）
+//   + 功能页（双壳接线：AbyssRoot / PagingTabContent）。
+include(":feature:clipboard")      // 剪贴板历史（N-CLP-001：前台记录 / 后台记录 / 关键字过滤 / 置顶）
