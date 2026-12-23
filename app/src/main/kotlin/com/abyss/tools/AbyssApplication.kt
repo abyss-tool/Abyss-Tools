@@ -57,6 +57,7 @@ import com.abyss.tools.nexus.NexusShellAdapter
 import com.abyss.tools.nexus.NexusStarter
 import com.abyss.tools.nexus.toFacet
 import com.abyss.tools.core.update.AgentReleaseManager
+import com.abyss.tools.core.update.ApkInstallGateway
 import com.abyss.tools.core.update.HttpTransport
 import com.abyss.tools.core.update.MirrorRouter
 import com.abyss.tools.core.update.MirroredTransport
@@ -121,6 +122,13 @@ object ServiceRegistry {
 
     /** 深渊agent 直达下载（FEAT-037，Guru 发布仓通道 + 镜像链 + 网关安装）。 */
     lateinit var agentRelease: AgentReleaseManager
+
+    /**
+     * APK 安装网关（N-AUPD-001 起对功能页暴露）：宿主自更新 / 插件安装 / 应用更新
+     * 跟踪器共用同一条 PackageInstaller 通道（同签名门禁 + 系统确认页转发 + 结果等待），
+     * 功能页不另造安装路径。
+     */
+    lateinit var apkInstallGateway: ApkInstallGateway
 
     /**
      * 镜像路由器（v0.7.0）：插件中心 / 设置页「测速」共享同一份探测缓存，
@@ -342,6 +350,7 @@ object ServiceRegistry {
         // APK 安装网关（真实实现）：宿主自更新与 APK 插件共用同一条
         // PackageInstaller 通道（同签名门禁 + 用户确认页转发 + 结果广播等待）。
         val apkGateway = PackageInstallerApkGateway(appContext)
+        apkInstallGateway = apkGateway
 
         // FEAT-036：桌面图标三选一（activity-alias 互斥启停）
         launcherIconGateway = PackageLauncherIconGateway(appContext)

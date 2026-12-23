@@ -33,6 +33,7 @@ import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.humanMessage
 import com.abyss.tools.feature.appmgr.AppDetailScreen
 import com.abyss.tools.feature.appmgr.AppManagerScreen
+import com.abyss.tools.feature.appupdate.AppUpdateScreen
 import com.abyss.tools.feature.anur.AnurAuditScreen
 import com.abyss.tools.feature.anur.AnurDetailScreen
 import com.abyss.tools.feature.anur.AnurScreen
@@ -684,6 +685,12 @@ private fun PagingScreenRouter(
                     gateway = registry.devicePolicyGateway,
                     snapshot = privilegeSnapshot,
                     onOpenCapability = onOpenCapability,
+                    onBack = { backStack.pop() },
+                )
+
+                // ── N-AUPD-001：应用更新跟踪器（GitHub Releases 源）──
+                ToolCatalog.ID_APP_UPDATE -> AppUpdateScreen(
+                    installGateway = registry.apkInstallGateway,
                     onBack = { backStack.pop() },
                 )
 
