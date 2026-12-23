@@ -99,6 +99,11 @@ include(":feature:interactive")    // 互动壁纸（N-BG-005：.mpkg 解包 + �
 //   控制文件 / 分级重试 / 三级校验）+ HttpURLConnection 传输 + 前台服务 + 任务页
 include(":feature:downloader")     // 多线程下载器（N-DL-001：Range 分块 / 双文件持久化 / 完成断言）
 
+// N-LOG-001（第 44 个模块）：Logcat 查看器 —— 纯 JVM 行级解析内核（-v time
+//   形态结构化 + 未识别行原样保留）+ dump 窗口查询编排（零用户输入拼接面）
+//   + 功能页（双壳接线：AbyssRoot / PagingTabContent）。
+include(":feature:logcat")         // Logcat 查看器（N-LOG-001：dump 窗口 / 级别过滤 / 导出分享）
+
 // N-FPV-010（第 40 个模块）：文件预览库 —— 以 git subtree 自
 //   abyss-tool/Abyss-Tools-Preview（split -P core/preview）合入。
 // 契约 / 路由 / 解析三层纯 Kotlin 可 JVM 单测；零网络权限、零第三方解析库。
