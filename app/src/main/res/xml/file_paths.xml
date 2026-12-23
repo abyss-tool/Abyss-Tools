@@ -2,7 +2,8 @@
 <!-- 统一 FileProvider 路径映射（authority = com.abyss.tools.fileprovider）：
      · 应用管理器 —— 提取的 APK 导出目录（外部专属目录优先，内部兜底）
      · 二维码工坊 —— 生成的 PNG 分享缓存目录
-     · 多线程下载器 —— 成品下载文件（N-DL-001，分享 / 打开） -->
+     · 多线程下载器 —— 成品下载文件（N-DL-001，分享 / 打开）
+     · Logcat 查看器 —— 导出日志窗口的分享缓存目录（N-LOG-001） -->
 <paths>
     <!-- 应用管理器：getExternalFilesDir(null)/extracted/ -->
     <external-files-path
@@ -20,6 +21,10 @@
     <cache-path
         name="polyglot"
         path="polyglot/" />
+    <!-- N-LOG-001 Logcat 查看器：导出日志窗口分享缓存目录 -->
+    <cache-path
+        name="logcat"
+        path="logcat/" />
     <!-- 诊断中心（U3 收口，M3E 改版 §5）：导出日志分享缓存目录 -->
     <cache-path
         name="diag_share"

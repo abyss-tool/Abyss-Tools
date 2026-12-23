@@ -116,6 +116,9 @@ object ToolCatalog {
 
     /** v0.8.0 大内置化：原六插件 + 新能力的稳定 id。 */
     const val ID_TERMINAL = "terminal"
+
+    /** N-LOG-001（v0.12.x）：Logcat 查看器（shell uid 读 logcat · dump 窗口）。 */
+    const val ID_LOGCAT = "logcat"
     const val ID_SANDBOX_SPACE = "sandbox-space"
     const val ID_DUAL_OPEN = "dual-open"
     const val ID_MEDIA_LAB = "media-lab"
@@ -379,6 +382,15 @@ object ToolCatalog {
             status = ToolStatus.BUILT_IN,
             iconKey = "terminal",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("查看历史", "执行命令"), guide = ToolGuide.SHIZUKU),
+        ),
+        // N-LOG-001：Logcat 查看器 —— 开发者诊断（shell uid 读 logcat，dump 窗口）。
+        ToolDef(
+            id = ID_LOGCAT,
+            title = "Logcat 查看器",
+            category = ToolCategory.TERMINAL,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "bug_report",
+            access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "读取日志"), guide = ToolGuide.SHIZUKU),
         ),
         // 注：脚本实验室（script-lab）已下线 —— 继任者 anurjs 模块生态是底部导航
         // 独立入口（FEAT-048），不占「终端与脚本」分类的工具位。

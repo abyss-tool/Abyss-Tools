@@ -152,6 +152,7 @@ import com.abyss.tools.feature.disguise.ProviderProbeScreen
 import com.abyss.tools.feature.disguise.SignalSpoofScreen
 import com.abyss.tools.feature.guard.GuardScreen
 import com.abyss.tools.feature.island.IslandScreen
+import com.abyss.tools.feature.logcat.LogcatScreen
 import com.abyss.tools.feature.media.MediaLabScreen
 import com.abyss.tools.feature.navhub.NavHubScreen
 import com.abyss.tools.feature.navhub.ToolScreen
@@ -1566,6 +1567,13 @@ fun AbyssRoot(
                                 )
 
                                 ToolCatalog.ID_NET_AUDIT -> NetAuditScreen(
+                                    shizukuStatus = shizukuStatus,
+                                    gateway = registry.shellGateway,
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── N-LOG-001：Logcat 查看器（shell uid 读 logcat）──
+                                ToolCatalog.ID_LOGCAT -> LogcatScreen(
                                     shizukuStatus = shizukuStatus,
                                     gateway = registry.shellGateway,
                                     onBack = { backStack.pop() },
