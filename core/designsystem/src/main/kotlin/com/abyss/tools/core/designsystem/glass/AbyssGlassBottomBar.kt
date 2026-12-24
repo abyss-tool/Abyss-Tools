@@ -287,6 +287,12 @@ fun AbyssGlassBottomBar(
     onSelect: (Int) -> Unit,
     indicatorStyle: AbyssIndicatorStyle = AbyssIndicatorStyle.FROSTED,
     modifier: Modifier = Modifier,
+    /**
+     * N-UI-015 · 拖动换页同步器（可选；默认 null = 既有行为逐字保留）：
+     * 挂接后底栏拖动除驱动液态透镜外，同步驱动页面内容平移 / 吸附。
+     * 仅主玻璃底栏路径消费（主题变体底栏早退分支无拖动手势，签名不变）。
+     */
+    dragSync: AbyssNavDragSync? = null,
 ) {
     // ARC-012 D-7：Mono 档换实底单样式底栏 —— 组件签名与
     // LocalAbyssGlassPalette 注入通道保持不变（模块纪律 1：业务零感知），
@@ -419,6 +425,14 @@ fun AbyssGlassBottomBar(
         pressDeform = LocalGlassPressDeform.current,
         reboundDamping = LocalGlassReboundDamping.current,
     )
+    // N-UI-015：液态透镜运动源挂接拖动换页同步器（幂等；LaunchedEffect
+    // 后置于组合完成，不往组合过程中写状态）。透镜与页面自此共用同一
+    // 连续位置（visualIndex）—— 拖动 / 吸附全程逐帧锁步。
+    if (dragSync != null) {
+        LaunchedEffect(dragSync, motion) {
+            dragSync.attach(motion)
+        }
+    }
     val magnify = LocalGlassDropletMagnify.current
     // FR-TOUCH-001 零位移模式（默认开）：图标层 zIndex 恒在透镜之上、恒定
     // 可见（只换 tint），透镜直接采真实背景。false = 交接档：基础层在透镜
