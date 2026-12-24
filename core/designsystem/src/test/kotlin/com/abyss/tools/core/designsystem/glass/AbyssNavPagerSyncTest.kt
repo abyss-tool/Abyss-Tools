@@ -53,6 +53,18 @@ class AbyssNavPagerSyncTest {
         assertEquals(0, resolvePagerSettleTarget(0f, 40f, 1))
     }
 
+    // ── resolveDragEndTarget（N-UI-016 v2 挂起优先）────────────────────
+
+    @Test
+    fun `松手目标 - 拖动窗口挂起的外部目标优先`() {
+        // 深链/页内入口在拖动中挂起 → 松手收口应用（不抢占、不丢失）
+        assertEquals(3, resolveDragEndTarget(3, 0.4f, 0f, 4))
+        assertEquals(0, resolveDragEndTarget(0, 2.9f, 40f, 4))
+        // 无挂起 → 惯性外推路径（交由 resolvePagerSettleTarget）
+        assertEquals(1, resolveDragEndTarget(null, 0.45f, 2.4f, 4))
+        assertEquals(0, resolveDragEndTarget(null, 0.4f, 0f, 4))
+    }
+
     // ── BarDragVelocityTracker ──────────────────────────────────────────
 
     @Test
