@@ -78,6 +78,23 @@ import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
  *  - **面板底入换装动画集**：`animateHudScheme` 同批渐变派生阶梯，
  *    面板底色与结构线同步 420ms 换装；
  *  - 冻结面（Bg / Surface / 三色线族表 / premix 四比例）逐值零改动。
+ *
+ * ## §30 高对比霓虹重构（2026-12-24 用户指令「高对比、硬朗几何、
+ * ## 霓虹实色、扫描线/故障切角」—— 赛博主题视觉全面重构批次）
+ *
+ *  - **暗阶预混比例整体上调**（骨架 [HudTokens] §30 压暗 + TextDim
+ *    9.61:1 提供的对比度余量兑现为「霓虹实色」面板观感）：premix 七
+ *    比例一次性重定标 —— Container 0.22→0.28 / Outline 0.62→0.72 /
+ *    OutlineVariant 0.28→0.36 / Inverse 0.48→0.56 / PanelFill
+ *    0.11→**0.18** / Container 阶梯 0.09→0.12、0.06→0.08、0.03→0.05；
+ *  - **PanelFill 上限依据换锚**：§28 钉 0.11 的约束是「TextDim（旧
+ *    5.73:1）on 黄档面板 ≥4.5」；§30 起 TextDim 9.61:1，同一红线在
+ *    0.18 下三档全绿（黄档最亮暗阶 6.38:1，青档 6.87:1，红档 8.45:1）；
+ *  - **SurfaceBright 维持 0.22 不动**：其「仅承载白色正文」纪律
+ *    （§28）不受本批影响 —— TextDim 亮度翻倍后若再抬本面，黄档
+ *    TextDim on Bright 即破线，故为全族唯一冻结比例；
+ *  - 全部仍经 [HudLineFamily.premix] 派生（§26 零手写暗阶 hex 红线
+ *    不变）；`animateHudScheme` 动画集与派生链零改动。
  */
 fun hudColorScheme(accent: CyberpunkAccent): ColorScheme =
     hudScheme(hudLineFamilyOf(accent))
@@ -129,8 +146,8 @@ data class HudLineFamily(
      * §28 面板底（HUD 卡面 / 行卡 / 状态卡填充）：主色调近黑预混 —— 三档
      * 强调色的面板各自带色（义眼红暗酒红 / 霓虹青暗青 / 荧光黄暗橄榄），
      * 与参考视频「红档暗红面板 ⇄ 青档暗青面板」同构；比例取上限
-     * [PanelFillFraction]（TextDim on 面板底三档全绿 ≥4.59:1，见
-     * HudThemeTest）。
+     * [PanelFillFraction]（§30 后 0.18：TextDim on 面板底三档全绿
+     * 8.45 / 6.87 / 6.38:1，见 HudThemeTest）。
      */
     val panelFill: Color
         get() = premix(primary, PanelFillFraction)
@@ -141,40 +158,47 @@ data class HudLineFamily(
 
     companion object {
         /** 容器预混比例（近黑主底上的主 / 副色调浓度；§27 观感校准：
-         *  0.14 → 0.22 —— 用户反馈「黑色太多了」，容器红味 +57%，
-         *  卡片与近黑底拉开层次）。 */
-        const val ContainerFraction = 0.22f
+         *  0.14 → 0.22 —— 用户反馈「黑色太多了」；**§30 霓虹实色**：
+         *  0.22 → 0.28 —— 容器实色化，白色 on 三档容器
+         *  15.54 / 10.80 / 9.52:1 全绿）。 */
+        const val ContainerFraction = 0.28f
 
-        /** 描边预混比例（主色调中调；§27：0.52 → 0.62 —— 用户反馈
-         *  「红色太暗了」，结构描边整体提亮一档）。 */
-        const val OutlineFraction = 0.62f
+        /** 描边预混比例（主色调中调；§27：0.52 → 0.62；**§30 实色**：
+         *  0.62 → 0.72 —— 结构描边整体再提亮一档，装饰档零承载纪律
+         *  不变）。 */
+        const val OutlineFraction = 0.72f
 
-        /** 描边变体预混比例（主色调低调；§27：0.20 → 0.28 同批提色）。 */
-        const val OutlineVariantFraction = 0.28f
+        /** 描边变体预混比例（主色调低调；§27：0.20 → 0.28；§30：
+         *  0.28 → 0.36 同批提色）。 */
+        const val OutlineVariantFraction = 0.36f
 
-        /** 反线预混比例（主色调反色档；§27：0.39 → 0.48 同批提色）。 */
-        const val InverseFraction = 0.48f
+        /** 反线预混比例（主色调反色档；§27：0.39 → 0.48；§30：
+         *  0.48 → 0.56 同批提色）。 */
+        const val InverseFraction = 0.56f
 
-        // ── §28 面板阶梯（随强调色派生，取代 §27 的手写红族阶梯 hex）────
-        // 上限统一钉 0.11：荧光黄档 lerp(Bg, 黄, f) 是三档里最亮的暗阶，
-        // f = 0.11 时 TextDim 次要文字 on 面板底 = 4.59:1（≥4.5 信息层
-        // 红线）；再往上黄档即破线，故整族以此为顶。
+        // ── §28 面板阶梯（随强调色派生，取代 §27 的手写红族阶梯 hex）──
+        // §28 上限 0.11 的依据是「TextDim（旧 5.73:1）on 黄档面板 ≥4.5」；
+        // §30 高对比重构：TextDim 9.61:1（+68%），同一红线下上限重定标
+        // 0.18 —— 黄档最亮暗阶 TextDim 6.38:1，余量翻倍后仍全绿。
 
-        /** 面板底 / `surfaceVariant` / 阶梯高档预混比例（三档上限值）。 */
-        const val PanelFillFraction = 0.11f
+        /** 面板底 / `surfaceVariant` / 阶梯高档预混比例（§30：0.11 →
+         *  0.18 —— 面板实色化，TextDim on 三档面板 8.45 / 6.87 /
+         *  6.38:1 全绿 ≥4.5 信息层红线）。 */
+        const val PanelFillFraction = 0.18f
 
         /** `surfaceBright` 预混比例（仅承载白色正文的高亮面 —— 次要文字
-         *  TextDim 不得落在本面：青档 0.22 时仅 3.90:1）。 */
+         *  TextDim 不得落在本面；**§30 唯一冻结比例**：TextDim 亮度翻倍
+         *  后若再抬本面，黄档 TextDim on Bright 即破线）。 */
         const val SurfaceBrightFraction = 0.22f
 
-        /** `surfaceContainerLowest` 预混比例。 */
-        const val SurfaceLowestFraction = 0.03f
+        /** `surfaceContainerLowest` 预混比例（§30：0.03 → 0.05）。 */
+        const val SurfaceLowestFraction = 0.05f
 
-        /** `surfaceContainerLow` 预混比例。 */
-        const val SurfaceLowFraction = 0.06f
+        /** `surfaceContainerLow` 预混比例（§30：0.06 → 0.08）。 */
+        const val SurfaceLowFraction = 0.08f
 
-        /** `surfaceContainer` 预混比例。 */
-        const val SurfaceContainerFraction = 0.09f
+        /** `surfaceContainer` 预混比例（§30：0.09 → 0.12）。 */
+        const val SurfaceContainerFraction = 0.12f
     }
 }
 
@@ -250,7 +274,10 @@ private fun hudScheme(family: HudLineFamily): ColorScheme = darkColorScheme(
     // §28 面板阶梯随强调色派生（lerp(Bg, 主色调, 比例)）：青档 / 黄档的
     // M3 卡面 / 菜单 / 文本框不再是 §27 的手写红族 hex（三档共用一套暗红
     // 阶梯），而是各自的近黑预混色 —— 与参考视频「换区域即整屏换色」
-    // 同构；全部 ≤ PanelFillFraction（TextDim on 阶梯任意面 ≥4.59:1）。
+    // 同构；全部 ≤ PanelFillFraction（TextDim on 阶梯任意面 ≥4.5:1）。
+    // §30 霓虹实色：阶梯整体上调（0.05 / 0.08 / 0.12 / 0.18）—— M3 卡面
+    // 实色化（TextDim on 任意面三档 ≥6.38:1），基座压暗（Bg #06060B）
+    // 与卡面提浓互为对照，层次只升不降。
     surfaceVariant = family.panelFill,
     onSurfaceVariant = HudTokens.TextDim,
     surfaceTint = family.primary,

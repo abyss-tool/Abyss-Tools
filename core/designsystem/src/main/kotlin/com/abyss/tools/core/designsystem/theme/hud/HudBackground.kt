@@ -99,7 +99,8 @@ fun Modifier.hudBackdrop(): Modifier {
                 y += step
             }
         }
-        // 3. 静态扫描线（强调色线族 @4%，每 4dp 一条 —— CRT 纹理；
+        // 3. 静态扫描线（强调色线族 @7%，每 3dp 一条 —— CRT 纹理；
+        //    §30：4% 不可感 → 7% 可见档 + 步距 4dp → 3dp 加密；
         //    STATIC / HIGH_CONTRAST 档结构性不画）
         if (profile.scanline != HudScanline.OFF) {
             val step = HudBackdropChrome.ScanStep.toPx()
@@ -109,7 +110,8 @@ fun Modifier.hudBackdrop(): Modifier {
                 y += step
             }
         }
-        // 4. FULL 扫掠亮带（2dp @ 线族色 24% —— 单条扫掠，非整屏呼吸）
+        // 4. FULL 扫掠亮带（2dp @ 线族色 30% —— 单条扫掠，非整屏呼吸；
+        //    §30 实色批次 24% → 30%）
         if (profile.scanline == HudScanline.SWEEP) {
             val bandY = sweep * size.height
             drawLine(
@@ -124,13 +126,21 @@ fun Modifier.hudBackdrop(): Modifier {
     }
 }
 
-/** 背景层 chrome 常量（单一事实源，避免散落字面量）。 */
+/**
+ * 背景层 chrome 常量（单一事实源，避免散落字面量）。
+ *
+ * §30 高对比霓虹重构（2026-12-24）：扫描线步距 4dp → **3dp**（CRT 纹理
+ * 加密）、扫掠亮带 24% → **30%**（实色批次同口径提浓）；栅格 32dp 维持
+ * （基座压暗后同一 20% 栅格线读感自然变硬）。其余常量零改动。
+ */
 object HudBackdropChrome {
     val GridStep = 32.dp
-    val ScanStep = 4.dp
+    /** §30：4dp → 3dp —— 扫描线加密一档（7% alpha 同批，HudChrome.ScanLineAlpha）。 */
+    val ScanStep = 3.dp
     val SweepBandWidth = 2.dp
     const val SweepDurationMs = 2000
-    const val SweepBandAlpha = 0.24f
+    /** §30：0.24 → 0.30 —— 扫掠亮带随实色批次提浓。 */
+    const val SweepBandAlpha = 0.30f
     const val SweepParked = 0f
 
     /** 警示三角闪烁：3 次 × 900ms 后停（§3.4 FULL 档；半程 450ms）。 */
