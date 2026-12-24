@@ -181,7 +181,7 @@ class HudThemeTest {
         assertEquals(8.4f, derived.blurRadius.value, 0.001f)
         assertEquals(1f, derived.lensHeight.value, 0.001f)
         assertEquals(4.8f, derived.lensAmount.value, 0.001f)
-        // 底色换 hud.surface @ 82%（低透深红）
+        // 底色换 hud.surface @ 82%（低透近黑；§30 起 Surface 中性冷黑）
         assertEquals(HudTokens.Surface.copy(alpha = 0.82f), derived.solidTint)
     }
 

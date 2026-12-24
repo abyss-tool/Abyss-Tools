@@ -49,7 +49,8 @@ import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
  *    家族）= 主色调本体；状态 / 选中（secondary 家族）= 副色调；
  *  - 对比度矩阵由 `HudAccentSchemeTest` + 第 19 步门禁
  *    （`check_hud_accent_gate.py`）双锚钉死：主 / 副色调 on Bg 5.04 /
- *    12.84 / 16.34:1（§16 红艳口径）；白色 on Bg / Surface / 派生容器
+ *    12.84 / 16.34:1（§16 红艳口径；§30 基座压暗后 5.16 / 13.14 /
+ *    16.73:1）；白色 on Bg / Surface / 派生容器
  *    全部 ≥4.5:1（信息层红线）。
  *
  * ## §27 观感校准批次（2026-12-19 用户指令「黑色太多了，红色太暗了，
@@ -204,21 +205,21 @@ data class HudLineFamily(
 
 /** 三档三色冻结表（改值必须同批改 HudAccentSchemeTest 与第 19 步门禁）。 */
 object HudAccentLineFamilies {
-    /** 义眼红档：主 #FF0A3C on Bg 5.04:1；副青 12.84:1；白 on Bg ≈19:1。 */
+    /** 义眼红档：主 #FF0A3C on Bg 5.16:1；副青 13.14:1；白 on Bg ≈20:1（§30 口径）。 */
     val EYE_RED = HudLineFamily(
         primary = HudTokens.Red,
         secondary = HudTokens.Cyan,
         white = HudTokens.White,
     )
 
-    /** 霓虹青档：主 #00E5FF on Bg 12.84:1；副红（§16 红艳 #FF0A3C）5.04:1。 */
+    /** 霓虹青档：主 #00E5FF on Bg 13.14:1；副红（§16 红艳 #FF0A3C）5.16:1（§30 口径）。 */
     val NEON_CYAN = HudLineFamily(
         primary = HudTokens.Cyan,
         secondary = HudTokens.Red,
         white = HudTokens.White,
     )
 
-    /** 荧光黄档：主 #FCEE0A on Bg 16.34:1；副青 12.84:1。 */
+    /** 荧光黄档：主 #FCEE0A on Bg 16.73:1；副青 13.14:1（§30 口径）。 */
     val FLUX_YELLOW = HudLineFamily(
         primary = Color(0xFFFCEE0A),
         secondary = HudTokens.Cyan,

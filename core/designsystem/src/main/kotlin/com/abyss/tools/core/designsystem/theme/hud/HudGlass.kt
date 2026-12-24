@@ -92,7 +92,8 @@ data class HudGlassSpec(
  *  - 四 tab 结构不变、触控目标不缩水（整槽位可点、`Role.Button`、
  *    `onClickLabel` 与既有底栏同构）；
  *  - 玻璃开关为开（`backdrop != null` 活源）→ 玻璃管线 + [HudGlassSpec]
- *    外观变体（低透深红 + 更硬 blur + ×0.4 折射）；无活源 → 实底
+ *    外观变体（低透近黑 + 更硬 blur + ×0.4 折射；§30 起 Surface 中性
+ *    冷黑）；无活源 → 实底
  *    Surface，**不激活任何玻璃渲染**（AC-11 前半）；
  *  - 选中态用 `hud.cyan` 指示器，[indicatorStyle] 选项值照常消费
  *    （FROSTED = 实心青条 / CLEAR = 青描边环 —— 选项本身的值不被改写）；
