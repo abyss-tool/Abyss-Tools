@@ -27,7 +27,7 @@ class LaunchOrchestratorTest {
 
     @Test
     fun `零权限快照：回落到零权限显示面并逐条记录原因`() {
-        val plan = planLaunch(setOf(FeatureId.NET_SPEED, FeatureId.CLOCK), emptySet(), LaunchPolicy(), allOk)
+        val plan = planLaunch(setOf(FeatureId.NET_SPEED, FeatureId.CLOCK), emptySet(), LaunchPolicy(), allOk, OverlayGateProbe.READY)
         assertEquals(listOf(MethodId.NOTIFICATION_ROW), display(plan, FeatureId.NET_SPEED))
         assertEquals(listOf(MethodId.IN_APP_BAR), display(plan, FeatureId.CLOCK))
         val why = reasons(plan, FeatureId.NET_SPEED)
@@ -40,7 +40,7 @@ class LaunchOrchestratorTest {
     fun `仅悬浮窗快照：覆盖层优先`() {
         val plan = planLaunch(
             setOf(FeatureId.NET_SPEED, FeatureId.BATTERY, FeatureId.LYRICS, FeatureId.ICON_HIDING),
-            setOf(OV), LaunchPolicy(), allOk,
+            setOf(OV), LaunchPolicy(), allOk, OverlayGateProbe.READY,
         )
         assertEquals(listOf(MethodId.OVERLAY_BAR), display(plan, FeatureId.NET_SPEED))
         assertEquals(listOf(MethodId.OVERLAY_BAR), display(plan, FeatureId.BATTERY))
@@ -52,7 +52,7 @@ class LaunchOrchestratorTest {
 
     @Test
     fun `仅 Shizuku 快照：实验性方式不自动启用，图标隐藏被如实拦截`() {
-        val plan = planLaunch(setOf(FeatureId.NET_SPEED, FeatureId.ICON_HIDING), setOf(SH), LaunchPolicy(), allOk)
+        val plan = planLaunch(setOf(FeatureId.NET_SPEED, FeatureId.ICON_HIDING), setOf(SH), LaunchPolicy(), allOk, OverlayGateProbe.READY)
         assertEquals(listOf(MethodId.NOTIFICATION_ROW), display(plan, FeatureId.NET_SPEED))
         assertTrue(display(plan, FeatureId.ICON_HIDING).isEmpty())
         val why = reasons(plan, FeatureId.ICON_HIDING)
@@ -63,7 +63,7 @@ class LaunchOrchestratorTest {
     @Test
     fun `全权限快照 + 仅指定策略：多显示面同开，实验性方式须显式进白名单`() {
         val everything = setOf(OV, SH, Capability.DHIZUKU_ACTIVE, Capability.DEVICE_ADMIN_ACTIVE)
-        val auto = planLaunch(setOf(FeatureId.ICON_HIDING), everything, LaunchPolicy(), allOk)
+        val auto = planLaunch(setOf(FeatureId.ICON_HIDING), everything, LaunchPolicy(), allOk, OverlayGateProbe.READY)
         assertEquals(listOf(MethodId.OVERLAY_BAR), display(auto, FeatureId.ICON_HIDING))
 
         val multi = LaunchPolicy(
@@ -73,7 +73,7 @@ class LaunchOrchestratorTest {
                 FeatureId.ICON_HIDING to listOf(MethodId.SHIZUKU_ICON_BLACKLIST),
             ),
         )
-        val plan = planLaunch(setOf(FeatureId.NET_SPEED, FeatureId.ICON_HIDING), setOf(OV, SH), multi, allOk)
+        val plan = planLaunch(setOf(FeatureId.NET_SPEED, FeatureId.ICON_HIDING), setOf(OV, SH), multi, allOk, OverlayGateProbe.READY)
         assertEquals(
             listOf(MethodId.OVERLAY_BAR, MethodId.NOTIFICATION_ROW, MethodId.IN_APP_BAR, MethodId.LAUNCHER_WIDGET),
             display(plan, FeatureId.NET_SPEED),
@@ -84,7 +84,7 @@ class LaunchOrchestratorTest {
     @Test
     fun `悬浮窗被撤销（探测不过）：不进尝试序列并回落`() {
         val probes = allOk + (MethodId.OVERLAY_BAR to MethodProbe(MethodId.OVERLAY_BAR, ok = false, reason = "悬浮窗授权已被系统收回"))
-        val plan = planLaunch(setOf(FeatureId.BATTERY), setOf(OV), LaunchPolicy(), probes)
+        val plan = planLaunch(setOf(FeatureId.BATTERY), setOf(OV), LaunchPolicy(), probes, OverlayGateProbe.READY)
         assertEquals(listOf(MethodId.NOTIFICATION_ROW), display(plan, FeatureId.BATTERY))
         assertEquals("悬浮窗授权已被系统收回", reasons(plan, FeatureId.BATTERY)[MethodId.OVERLAY_BAR])
     }
@@ -117,7 +117,7 @@ class LaunchOrchestratorTest {
     @Test
     fun `无可用数据源的功能不进尝试序列并给人话原因`() {
         val probes = allOk + (MethodId.TRAFFIC_STATS to MethodProbe(MethodId.TRAFFIC_STATS, ok = false))
-        val plan = planLaunch(setOf(FeatureId.NET_SPEED, FeatureId.METRICS), setOf(OV), LaunchPolicy(), probes)
+        val plan = planLaunch(setOf(FeatureId.NET_SPEED, FeatureId.METRICS), setOf(OV), LaunchPolicy(), probes, OverlayGateProbe.READY)
         assertTrue(display(plan, FeatureId.NET_SPEED).isEmpty())
         val why = reasons(plan, FeatureId.NET_SPEED)
         assertEquals(
@@ -130,7 +130,7 @@ class LaunchOrchestratorTest {
 
     @Test
     fun `未探测一律按不可用处理（fail-closed）`() {
-        val plan = planLaunch(setOf(FeatureId.NET_SPEED, FeatureId.CLOCK), setOf(OV), LaunchPolicy(), emptyMap())
+        val plan = planLaunch(setOf(FeatureId.NET_SPEED, FeatureId.CLOCK), setOf(OV), LaunchPolicy(), emptyMap(), OverlayGateProbe.READY)
         assertTrue(display(plan, FeatureId.NET_SPEED).isEmpty())
         assertEquals(listOf(MethodId.IN_APP_BAR), display(plan, FeatureId.CLOCK))
         assertEquals(ProbeReasons.text(ProbeKind.OVERLAY_GRANTED), reasons(plan, FeatureId.CLOCK)[MethodId.OVERLAY_BAR])
@@ -138,11 +138,70 @@ class LaunchOrchestratorTest {
 
     @Test
     fun `未开启的功能不进计划；空开关集得空计划`() {
-        val plan = planLaunch(emptySet(), setOf(OV), LaunchPolicy(), allOk)
+        val plan = planLaunch(emptySet(), setOf(OV), LaunchPolicy(), allOk, OverlayGateProbe.READY)
         assertTrue(plan.isEmpty)
         assertEquals(LaunchPlan.EMPTY.isEmpty, plan.isEmpty)
-        val some = planLaunch(setOf(FeatureId.CLOCK), setOf(OV), LaunchPolicy(), allOk)
+        val some = planLaunch(setOf(FeatureId.CLOCK), setOf(OV), LaunchPolicy(), allOk, OverlayGateProbe.READY)
         assertEquals(listOf(FeatureId.CLOCK), some.features.map { it.feature })
+    }
+
+    // ── N-SBAR-002：覆盖层闸门 ⓪（单活所有权 / 几何可用性）────────────────
+
+    @Test
+    fun `覆盖层闸门未探测即不可用（fail-closed），自动兜底到下一显示面`() {
+        val plan = planLaunch(setOf(FeatureId.NET_SPEED), setOf(OV), LaunchPolicy(), allOk)
+        assertEquals(listOf(MethodId.NOTIFICATION_ROW), display(plan, FeatureId.NET_SPEED))
+        assertEquals("状态栏覆盖层所有权未探测", reasons(plan, FeatureId.NET_SPEED)[MethodId.OVERLAY_BAR])
+    }
+
+    @Test
+    fun `所有权被信号伪装占用：覆盖层跳过并记人话，自动兜底到下一显示面`() {
+        val plan = planLaunch(setOf(FeatureId.NET_SPEED), setOf(OV), LaunchPolicy(), allOk, OverlayGateProbe(ownerFree = false, geometryReady = true))
+        assertEquals(listOf(MethodId.NOTIFICATION_ROW), display(plan, FeatureId.NET_SPEED))
+        assertEquals(ProbeReasons.OVERLAY_OWNER_BUSY, reasons(plan, FeatureId.NET_SPEED)[MethodId.OVERLAY_BAR])
+        assertEquals(ProbeReasons.text(ProbeKind.OVERLAY_OWNER_FREE), "信号显示伪装已占用状态栏覆盖层")
+    }
+
+    @Test
+    fun `几何不可用：覆盖层跳过并给出几何人话，所有权原因优先`() {
+        val plan = planLaunch(setOf(FeatureId.BATTERY), setOf(OV), LaunchPolicy(), allOk, OverlayGateProbe(ownerFree = true, geometryReady = false))
+        assertEquals(listOf(MethodId.NOTIFICATION_ROW), display(plan, FeatureId.BATTERY))
+        assertEquals(ProbeReasons.text(ProbeKind.OVERLAY_GEOMETRY), reasons(plan, FeatureId.BATTERY)[MethodId.OVERLAY_BAR])
+        val both = planLaunch(setOf(FeatureId.BATTERY), setOf(OV), LaunchPolicy(), allOk, OverlayGateProbe(ownerFree = false, geometryReady = false))
+        assertEquals("R0 所有权先于 R1 几何", ProbeReasons.OVERLAY_OWNER_BUSY, reasons(both, FeatureId.BATTERY)[MethodId.OVERLAY_BAR])
+    }
+
+    @Test
+    fun `闸门就绪时覆盖层照常优先`() {
+        val plan = planLaunch(setOf(FeatureId.NET_SPEED, FeatureId.CLOCK), setOf(OV), LaunchPolicy(), allOk, OverlayGateProbe.READY)
+        assertEquals(listOf(MethodId.OVERLAY_BAR), display(plan, FeatureId.NET_SPEED))
+        assertEquals(listOf(MethodId.OVERLAY_BAR), display(plan, FeatureId.CLOCK))
+        assertEquals(OverlayGateProbe(true, true), OverlayGateProbe.READY)
+    }
+
+    @Test
+    fun `闸门只约束覆盖层：非覆盖面在未探测时仍可用`() {
+        val plan = planLaunch(setOf(FeatureId.CLOCK), emptySet(), LaunchPolicy(), allOk)
+        assertEquals(listOf(MethodId.IN_APP_BAR), display(plan, FeatureId.CLOCK))
+        assertEquals("状态栏覆盖层所有权未探测", reasons(plan, FeatureId.CLOCK)[MethodId.OVERLAY_BAR])
+    }
+
+    @Test
+    fun `台账：重叠裁决人话独立成列且去重，clear 一并清空`() {
+        val ledger = LaunchLedger()
+        ledger.recordOverlap(listOf(OverlapReason("系统状态栏右侧已有信号图标，已不画自绘信号格", "R3 SIGNAL")))
+        ledger.recordOverlap(listOf(OverlapReason("系统状态栏右侧已有信号图标，已不画自绘信号格", "dup"), OverlapReason("按平台挖孔真值与保守估算避让原状态栏")))
+        val summary = ledger.summary()
+        assertEquals(listOf("系统状态栏右侧已有信号图标，已不画自绘信号格", "按平台挖孔真值与保守估算避让原状态栏"), summary.overlap)
+        assertTrue(summary.blocked.isEmpty())
+        ledger.clear()
+        assertTrue(ledger.summary().overlap.isEmpty())
+    }
+
+    @Test
+    fun `生效范围登记了几何与所有权失效条件（声称永不失效即撒谎）`() {
+        val scope = LaunchRegistry.method(MethodId.OVERLAY_BAR).scope
+        assertTrue(scope.invalidatedBy.containsAll(listOf("几何与重叠裁决失效", "覆盖层所有权被占用")))
     }
 
     @Test

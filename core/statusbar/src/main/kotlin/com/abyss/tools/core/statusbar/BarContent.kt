@@ -143,6 +143,14 @@ object BarContentBuilder {
         )
     }
 
+    /**
+     * 覆盖层专用（N-SBAR-002）：按 [OverlapDecision.effectiveFeatures] 裁剪后构建 ——
+     * 禁「契约说画、渲染器照画」。遮罩不再由内容位决定（`maskRects` 只来自裁决）。
+     * `effectiveFeatures` 是帧内裁决，纯函数**不回写契约**（契约是用户配置真相源）。
+     */
+    fun buildEffective(contract: StatusBarContract, snapshot: BarSnapshot, decision: OverlapDecision): BarContent =
+        build(contract.copy(features = decision.effectiveFeatures), snapshot).copy(maskSystemIcons = false)
+
     /** 监控项文本（读不到 → 「—」，不猜 0）。 */
     fun metricText(item: MetricItem, snapshot: BarSnapshot): String = when (item) {
         MetricItem.MEMORY -> if (snapshot.availableMemBytes >= 0) "可用${MetricsFormat.bytes(snapshot.availableMemBytes)}" else "内存—"

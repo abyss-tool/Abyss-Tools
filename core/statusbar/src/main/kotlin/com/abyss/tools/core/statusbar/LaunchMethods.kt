@@ -95,6 +95,10 @@ enum class ProbeKind {
     DEEPLINK_RESOLVER,
     SHIZUKU_BINDER,
     DEVICE_OWNER,
+    /** N-SBAR-002：覆盖层几何可探测（[LaunchRegistry] 的覆盖层额外闸门，见 `planLaunch` ⓪）。 */
+    OVERLAY_GEOMETRY,
+    /** N-SBAR-002：状态栏覆盖层所有权空闲或归本功能（单活）。 */
+    OVERLAY_OWNER_FREE,
 }
 
 /** 探测结果：[ok] 为 false 时 [reason] 必须是人话（UI 逐条展示，禁止静默吞错）。 */
@@ -153,7 +157,12 @@ object ProbeReasons {
         ProbeKind.DEEPLINK_RESOLVER -> "深链入口未注册"
         ProbeKind.SHIZUKU_BINDER -> "Shizuku 未运行或未授权"
         ProbeKind.DEVICE_OWNER -> "本应用不是设备所有者"
+        ProbeKind.OVERLAY_GEOMETRY -> "状态栏几何不可用，覆盖层无法定位"
+        ProbeKind.OVERLAY_OWNER_FREE -> "信号显示伪装已占用状态栏覆盖层"
     }
+
+    /** R0 单活所有权被占用（UI 与台账共用的人话）。 */
+    const val OVERLAY_OWNER_BUSY = "信号显示伪装已占用状态栏覆盖层，已改用其它显示面"
 
     const val NOT_WIRED = "本批次未接线（规划中）"
 }
@@ -176,7 +185,11 @@ object LaunchRegistry {
     private val SCOPE_OVERLAY = LaunchScope(
         target = "本应用覆盖层像素",
         visibleTo = listOf("截图", "屏幕共享", "本机肉眼"),
-        invalidatedBy = setOf("进程被杀", "悬浮窗撤销", "锁屏与下拉面板不显示"),
+        // N-SBAR-002：几何 / 重叠裁决失效与所有权被占用同样是失效条件（不登记 = 声称永不失效）
+        invalidatedBy = setOf(
+            "进程被杀", "悬浮窗撤销", "锁屏与下拉面板不显示",
+            "几何与重叠裁决失效", "覆盖层所有权被占用",
+        ),
         needsGuard = true,
         honestLabel = "仅本应用覆盖层，非系统状态栏修改",
     )

@@ -34,6 +34,8 @@ import com.abyss.tools.core.statusbar.LaunchSummary
 import com.abyss.tools.core.statusbar.MethodAttempt
 import com.abyss.tools.core.statusbar.MethodId
 import com.abyss.tools.core.statusbar.MethodProbe
+import com.abyss.tools.core.statusbar.OverlapAction
+import com.abyss.tools.core.statusbar.OverlapReason
 import com.abyss.tools.core.statusbar.ProbeKind
 import com.abyss.tools.core.statusbar.PlanReason
 import com.abyss.tools.core.statusbar.ProbeReasons
@@ -50,6 +52,8 @@ internal object SurfaceProbes {
 
     /** `gateway != null` = 有 shell 入口；`shizukuReady` = binder 在且本应用已授权。 */
     fun probe(context: Context, contract: StatusBarContract, shizukuReady: Boolean): Map<MethodId, MethodProbe> {
+        // N-SBAR-002 ⓪：覆盖层闸门（单活所有权 / 几何可用），与 planLaunch 同一读回
+        val gate = StatusBarOverlapGuard.gateProbe(context, contract)
         val byKind: Map<ProbeKind, Boolean> = mapOf(
             ProbeKind.OVERLAY_GRANTED to Settings.canDrawOverlays(context),
             ProbeKind.NOTIFICATION_CHANNEL to StatusBarNotifications.notificationsEnabled(context),
@@ -63,12 +67,22 @@ internal object SurfaceProbes {
             ProbeKind.DEEPLINK_RESOLVER to deepLinkResolvable(context),
             ProbeKind.SHIZUKU_BINDER to shizukuReady,
             ProbeKind.DEVICE_OWNER to isDeviceOwner(context),
+            ProbeKind.OVERLAY_OWNER_FREE to gate.ownerFree,
+            ProbeKind.OVERLAY_GEOMETRY to gate.geometryReady,
         )
         return LaunchRegistry.methods
             .filter { it.probe != ProbeKind.ALWAYS }
             .associate { method ->
                 val ok = byKind[method.probe] == true
-                method.id to MethodProbe(method.id, ok, if (ok) "" else ProbeReasons.text(method.probe))
+                // 覆盖层还须过闸门：所有权被占优先报，其次几何不可用（逐条人话，不静默）
+                val gateBlocked = method.id == MethodId.OVERLAY_BAR && (!gate.ownerFree || !gate.geometryReady)
+                val reason = when {
+                    gateBlocked && !gate.ownerFree -> ProbeReasons.text(ProbeKind.OVERLAY_OWNER_FREE)
+                    gateBlocked -> ProbeReasons.text(ProbeKind.OVERLAY_GEOMETRY)
+                    ok -> ""
+                    else -> ProbeReasons.text(method.probe)
+                }
+                method.id to MethodProbe(method.id, ok && !gateBlocked, reason)
             }
     }
 
@@ -102,7 +116,10 @@ internal object SurfaceProbes {
  *  - 读回断言一律来自系统真相（窗口已挂载 / 通知已发布 / 小组件已更新 / 系统设置读回），
  *    **绝不**用「命令没报错」当成功；
  *  - 全部显示面失败 → 已产生的半生效残留整体回滚（零残留）；
- *  - 应用内实时条不是系统动作（功能页局部状态），只做配置读回，不伪造「系统断言」。
+ *  - 应用内实时条不是系统动作（功能页局部状态），只做配置读回，不伪造「系统断言」；
+ *  - 覆盖层（N-SBAR-002）：规划期先过「单活所有权 / 几何可用性」闸门（planLaunch ⓪，
+ *    被信号伪装占用或几何不可用即自动兜底）；挂窗读回是几何断言（挂上 ≠ 不重叠），
+ *    每条裁剪 / 降级 / 摘窗的人话进台账 `overlap` 列。
  */
 internal class StatusBarLaunchController(
     private val context: Context,
@@ -139,7 +156,7 @@ internal class StatusBarLaunchController(
         val policy = LaunchPolicy.from(contract)
         val probes = SurfaceProbes.probe(context, contract, gateway != null && shizukuReady)
         val plan = reconcileHidingMode(
-            planLaunch(contract.features.enabled(), caps, policy, probes),
+            planLaunch(contract.features.enabled(), caps, policy, probes, StatusBarOverlapGuard.gateProbe(context, contract)),
             contract, caps, probes,
         )
         // 并发闸门：控制器实例级单活（同一页面 / 同一磁贴入口的第二次启动被拒，不叠加窗口）
@@ -168,6 +185,12 @@ internal class StatusBarLaunchController(
             }
             plan.features.filterNot { it.runnable }.forEach { planned ->
                 planned.reasons.forEach { reason -> ledger.recordBlocked(planned.feature, reason.message) }
+            }
+            // N-SBAR-002：规划期被覆盖层闸门跳过的原因 + 本次挂窗 / 摘窗的重叠裁决人话，逐条进台账
+            plan.allReasons.filter { it.method == MethodId.OVERLAY_BAR }
+                .forEach { reason -> ledger.recordOverlap(listOf(OverlapReason(reason.message, "plan ${reason.feature.name}"))) }
+            if (ledger.snapshot().any { it.method == MethodId.OVERLAY_BAR }) {
+                ledger.recordOverlap(StatusBarOverlapGuard.readReasons(context))
             }
             val summary = ledger.summary()
             if (summary.shouldRollbackAll) {
@@ -228,6 +251,7 @@ internal class StatusBarLaunchController(
     suspend fun stop(contract: StatusBarContract) {
         StatusBarPrefs.setEnabled(context, false)
         StatusBarPrefs.setActiveSurfaces(context, emptySet())
+        StatusBarOverlapGuard.invalidate()
         val shell = gateway
         if (shell != null) {
             val restored = runCatching { restoreBlacklist(shell) }
@@ -275,6 +299,7 @@ internal class StatusBarLaunchController(
         }
         return when (methodId) {
             MethodId.IN_APP_BAR -> applyInApp(feature, methodId)
+            MethodId.OVERLAY_BAR -> runAction(feature, methodId, gate, overlayAction(contract))
             MethodId.SHIZUKU_ICON_BLACKLIST -> {
                 val action = blacklistAction(contract)
                 if (action == null) {
@@ -286,6 +311,31 @@ internal class StatusBarLaunchController(
             }
             else -> runAction(feature, methodId, gate, surfaceAction(methodId, contract))
         }
+    }
+
+    /**
+     * 覆盖层（N-SBAR-002 §8）：`apply` 登记显示面并起引擎（引擎挂窗前过所有权 CAS +
+     * 几何探测 + 重叠裁决，`DROP_OVERLAY` 即不挂窗）；`verify` 是几何读回断言
+     * （挂载 / 所有权 / 指纹 / 落位不压禁区 / 遮罩 / 黑名单，任一不满足即读不到）；
+     * `rollback` 摘窗并清 owner。
+     */
+    private fun overlayAction(contract: StatusBarContract): VerifiedAction<StatusBarOverlapGuard.OverlapReadback> {
+        val method = LaunchRegistry.method(MethodId.OVERLAY_BAR)
+        return VerifiedAction(
+            id = ACTION_ID_OVERLAY,
+            scope = toEffectScope(method.scope),
+            apply = {
+                markSurface(MethodId.OVERLAY_BAR, add = true)
+                ensureEngine()
+            },
+            verify = { StatusBarOverlapGuard.verifyOverlap(context, contract) },
+            rollback = {
+                StatusBarOverlapGuard.endAttach(context, OverlapReason("覆盖层读回不一致，已摘窗回滚", "rollback by $ACTION_ID_OVERLAY"))
+                markSurface(MethodId.OVERLAY_BAR, add = false)
+                if (StatusBarPrefs.activeSurfaces(context).isEmpty()) stopEngine()
+            },
+            expect = { readback -> readback.fingerprint.isNotEmpty() && readback.action != OverlapAction.DROP_OVERLAY },
+        )
     }
 
     /** 应用内实时条：功能页局部状态，做配置读回（不是系统动作，不伪造系统断言）。 */
@@ -415,8 +465,14 @@ internal class StatusBarLaunchController(
             }
             is EffectState.Reverted -> {
                 gate.noteFailure(methodId)
+                // 覆盖层：优先用守卫落盘的摘窗人话（如「安全空档过窄」），比通用读回失败更具体
+                val why = if (methodId == MethodId.OVERLAY_BAR) {
+                    StatusBarOverlapGuard.readReasons(context).lastOrNull()?.message ?: state.reason
+                } else {
+                    state.reason
+                }
                 // keep-text: 结果反馈（读回失败原因 + 下手指引两段拼接上屏）
-                ledger.record(MethodAttempt(feature, methodId, AttemptState.REVERTED, "${state.reason}；${hintFor(methodId)}"))
+                ledger.record(MethodAttempt(feature, methodId, AttemptState.REVERTED, "${why}；${hintFor(methodId)}"))
                 false
             }
             is EffectState.Blocked -> {
@@ -473,6 +529,7 @@ internal class StatusBarLaunchController(
         private const val ROLLBACK_NOTE = "全部显示面均未生效，已整体回滚"
         private const val READ_BLACKLIST = "settings get secure icon_blacklist"
         private const val ACTION_ID_BLACKLIST = "statusbar.shizuku.icon-blacklist"
+        private const val ACTION_ID_OVERLAY = "statusbar.surface.overlay_bar"
         private const val MAX_COOLDOWN_WAIT_MS = 2_000L
 
         /**
@@ -482,6 +539,9 @@ internal class StatusBarLaunchController(
         fun stopEverything(context: Context) {
             StatusBarPrefs.setEnabled(context, false)
             StatusBarPrefs.setActiveSurfaces(context, emptySet())
+            // 覆盖层所有权即刻释放（不等引擎 onDestroy），裁决缓存作废
+            StatusBarOverlapGuard.endAttach(context, null)
+            StatusBarOverlapGuard.invalidate()
             StatusBarOverlayService.stop(context)
             StatusBarWidgetProvider.push(context, null, null, enabled = false, force = true)
             StatusBarTileService.pushSubtitle(context)

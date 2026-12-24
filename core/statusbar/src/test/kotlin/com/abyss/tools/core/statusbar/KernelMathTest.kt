@@ -450,6 +450,96 @@ class KernelMathTest {
         assertThrows<IllegalArgumentException> { BarLayout.plan(0f, 26f, 0f, 0f, HorizAlign.LEFT, emptyList(), emptyList(), null, false, 0f) }
     }
 
+    // ── 带禁区排布（N-SBAR-002 R2）────────────────────────────────────────
+    //
+    // 夹具：宽 360 px、高 26 px、内边距 12、间距 4；禁区 = 左 [0,88] / 右 [264,360] /
+    // 居中 [152,208]，安全空档 = [92,148]（56 px）与 [212,260]（48 px）。
+
+    private val zones = listOf(RectPx(0f, 0f, 88f, 26f), RectPx(264f, 0f, 360f, 26f), RectPx(152f, 0f, 208f, 26f))
+
+    private fun planZones(
+        leading: List<BarItem> = emptyList(),
+        trailing: List<BarItem> = emptyList(),
+        clock: BarItem? = null,
+        clockAlign: HorizAlign = HorizAlign.LEFT,
+        wantMarquee: Boolean = false,
+        minMarquee: Float = 48f,
+        forbidden: List<RectPx> = zones,
+    ) = BarLayout.planWithZones(360f, 26f, 12f, 4f, clockAlign, leading, trailing, clock, wantMarquee, minMarquee, forbidden)
+
+    @Test
+    fun `带禁区排布：条目漂移进安全空档而不是贴着原状态栏图标`() {
+        val plan = planZones(
+            leading = listOf(BarItem(BarItemKey.NET_SPEED, 40f, 11f)),
+            trailing = listOf(BarItem(BarItemKey.BATTERY, 20f, 10f)),
+        )
+        assertEquals(listOf(BarPlacement(BarItemKey.NET_SPEED, 92f, 7.5f, 40f, 11f)), plan.leading)
+        assertEquals(listOf(BarPlacement(BarItemKey.BATTERY, 240f, 8f, 20f, 10f)), plan.trailing)
+        assertTrue(plan.blocked.isEmpty())
+        plan.occupied.forEach { placement ->
+            zones.forEach { assertFalse("${placement.key} 压禁区", placement.rect().intersects(it)) }
+        }
+    }
+
+    @Test
+    fun `带禁区排布：放不下逐项进 blocked，不硬塞`() {
+        val plan = planZones(leading = listOf(BarItem(BarItemKey.NET_SPEED, 60f, 11f)))
+        assertTrue(plan.leading.isEmpty())
+        assertEquals(listOf(BarItemKey.NET_SPEED), plan.blocked)
+    }
+
+    @Test
+    fun `带禁区排布：跑马灯只取空档内剩余且够宽的一段`() {
+        assertNull("两段剩余都不够 60 px", planZones(leading = listOf(BarItem(BarItemKey.NET_SPEED, 40f, 11f)), wantMarquee = true, minMarquee = 60f).marquee)
+        val marquee = planZones(leading = listOf(BarItem(BarItemKey.NET_SPEED, 40f, 11f)), wantMarquee = true).marquee!!
+        assertEquals(212f, marquee.left, 0.001f)
+        assertEquals(48f, marquee.width, 0.001f)
+        assertEquals(3.9f, marquee.top, 0.001f)
+        assertEquals(26f * BarLayout.MARQUEE_HEIGHT_FRACTION, marquee.height, 0.001f)
+    }
+
+    @Test
+    fun `带禁区排布：居中时钟落在能放下的最宽空档`() {
+        val plan = planZones(clock = BarItem(BarItemKey.CLOCK, 40f, 14f), clockAlign = HorizAlign.CENTER)
+        assertEquals(100f, plan.clock!!.left, 0.001f)
+        assertTrue(plan.blocked.isEmpty())
+        val tooWide = planZones(clock = BarItem(BarItemKey.CLOCK, 60f, 14f), clockAlign = HorizAlign.CENTER)
+        assertNull(tooWide.clock)
+        assertEquals(listOf(BarItemKey.CLOCK), tooWide.blocked)
+    }
+
+    @Test
+    fun `带禁区排布：无禁区与整条排布一致`() {
+        val leading = listOf(BarItem(BarItemKey.CLOCK, 40f, 14f))
+        val trailing = listOf(BarItem(BarItemKey.BATTERY, 30f, 10f))
+        val classic = BarLayout.plan(360f, 26f, 12f, 4f, HorizAlign.LEFT, leading, trailing, null, true, 48f)
+        val zoned = planZones(leading, trailing, wantMarquee = true, forbidden = emptyList())
+        assertEquals(classic.copy(blocked = emptyList()), zoned)
+        assertEquals(listOf(BarPlacement(BarItemKey.CLOCK, 12f, 6f, 40f, 14f)), zoned.leading)
+        assertEquals(listOf(BarPlacement(BarItemKey.BATTERY, 318f, 8f, 30f, 10f)), zoned.trailing)
+    }
+
+    @Test
+    fun `带禁区排布：两组同空档保持间距，挤不下的一方进 blocked`() {
+        // 只剩一块 [92,196] 的空档
+        val forbidden = listOf(RectPx(0f, 0f, 88f, 26f), RectPx(200f, 0f, 360f, 26f))
+        val fits = planZones(
+            leading = listOf(BarItem(BarItemKey.NET_SPEED, 40f, 11f)),
+            trailing = listOf(BarItem(BarItemKey.BATTERY, 40f, 10f)),
+            forbidden = forbidden,
+        )
+        assertEquals(BarPlacement(BarItemKey.BATTERY, 156f, 8f, 40f, 10f), fits.trailing.single())
+        assertEquals(BarPlacement(BarItemKey.NET_SPEED, 92f, 7.5f, 40f, 11f), fits.leading.single())
+        assertTrue(fits.blocked.isEmpty())
+        val crowded = planZones(
+            leading = listOf(BarItem(BarItemKey.NET_SPEED, 64f, 11f)),
+            trailing = listOf(BarItem(BarItemKey.BATTERY, 40f, 10f)),
+            forbidden = forbidden,
+        )
+        assertTrue(crowded.leading.isEmpty())
+        assertEquals(listOf(BarItemKey.NET_SPEED), crowded.blocked)
+    }
+
     // ── 预设 ───────────────────────────────────────────────────────────
 
     @Test

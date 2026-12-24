@@ -46,6 +46,35 @@ object IconBlacklistPlan {
         return if (text.isEmpty() || text == "null") null else text
     }
 
+    // ── N-SBAR-002 R3：复刻项 ↔ 系统图标（`covers` 依据）─────────────────
+
+    /** 某功能要自绘，须先确认已隐藏的系统图标；非复刻项返回 null。 */
+    fun requiredIconFor(feature: FeatureId): SystemIconId? = when (feature) {
+        FeatureId.CLOCK -> SystemIconId.CLOCK
+        FeatureId.BATTERY -> SystemIconId.BATTERY
+        else -> null
+    }
+
+    /** 条目级映射：装饰信号格 / Wi-Fi 是整体皮肤下的复刻项，对应 mobile / wifi。 */
+    fun requiredIconForKey(key: BarItemKey): SystemIconId? = when (key) {
+        BarItemKey.CLOCK -> SystemIconId.CLOCK
+        BarItemKey.BATTERY -> SystemIconId.BATTERY
+        BarItemKey.SIGNAL -> SystemIconId.MOBILE
+        BarItemKey.WIFI -> SystemIconId.WIFI
+        else -> null
+    }
+
+    /**
+     * [feature] 的复刻项是否被可信隐藏。[hidden] 须是**读回集合**（调用方已确认与期望
+     * 完全相等），拿契约里「想隐藏」的集合来问等于自证 —— 调用方不得这样做。
+     */
+    fun covers(feature: FeatureId, hidden: Collection<SystemIconId>): Boolean =
+        requiredIconFor(feature)?.let { it in hidden } == true
+
+    /** 条目级：[key] 对应的系统图标是否在 [hidden]（非复刻项恒 false）。 */
+    fun coversKey(key: BarItemKey, hidden: Collection<SystemIconId>): Boolean =
+        requiredIconForKey(key)?.let { it in hidden } == true
+
     private fun labelOf(key: String): String =
         SystemIconId.entries.firstOrNull { it.key == key }?.label ?: key
 }

@@ -19,6 +19,8 @@ data class LaunchSummary(
     val applied: List<MethodAttempt>,
     /** 各功能被拦截的原因（逐条人话，UI 如实展示）。 */
     val blocked: Map<FeatureId, List<String>>,
+    /** 覆盖层重叠裁决人话（N-SBAR-002：裁剪 / 降级 / 摘窗逐条上屏，不折叠成一句「失败」）。 */
+    val overlap: List<String> = emptyList(),
 ) {
     val success: Boolean get() = applied.isNotEmpty()
 
@@ -39,9 +41,18 @@ class LaunchLedger {
     /** 功能级拦截（如「无可用数据源」）—— 不归属某一显示面，人话原样登记。 */
     private val featureBlocks = ArrayList<Pair<FeatureId, String>>()
 
+    /** 覆盖层重叠裁决人话（N-SBAR-002：不归属某一功能，独立成列）。 */
+    private val overlapReasons = ArrayList<OverlapReason>()
+
     @Synchronized
     fun record(attempt: MethodAttempt) {
         attempts.add(attempt)
+    }
+
+    /** 登记重叠裁决（[OverlapReason.message] 上屏，`detail` 只进诊断）。 */
+    @Synchronized
+    fun recordOverlap(reasons: Collection<OverlapReason>) {
+        reasons.forEach { overlapReasons.add(it) }
     }
 
     /** 登记功能级拦截原因（无具体显示面可归属时用；[message] 已是人话）。 */
@@ -54,6 +65,7 @@ class LaunchLedger {
     fun clear() {
         attempts.clear()
         featureBlocks.clear()
+        overlapReasons.clear()
     }
 
     @Synchronized
@@ -74,7 +86,7 @@ class LaunchLedger {
         featureBlocks.forEach { (feature, message) ->
             blocked[feature] = listOf(message) + blocked.orEmpty()[feature].orEmpty()
         }
-        return LaunchSummary(applied, blocked)
+        return LaunchSummary(applied, blocked, overlapReasons.map { it.message }.distinct())
     }
 
     private fun methodLabel(method: MethodId): String = LaunchRegistry.method(method).label

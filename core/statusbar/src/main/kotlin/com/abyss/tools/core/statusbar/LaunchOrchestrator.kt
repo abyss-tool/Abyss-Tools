@@ -70,10 +70,27 @@ data class LaunchPlan(val features: List<PlannedFeature>) {
 }
 
 /**
+ * 覆盖层闸门探测结果（N-SBAR-002 `planLaunch` ⓪ 的输入）。
+ *
+ *  - [ownerFree]：状态栏覆盖层所有权空闲或归本功能（信号显示伪装持有即 false，R0）；
+ *  - [geometryReady]：几何可探测（尺寸可得；信任分级由裁决器按 L0–L3 保守处理）。
+ * 两者都只约束 `OVERLAY_BAR`；未探测（null）一律按不可用处理（fail-closed）。
+ */
+data class OverlayGateProbe(val ownerFree: Boolean, val geometryReady: Boolean) {
+    companion object {
+        val READY = OverlayGateProbe(ownerFree = true, geometryReady = true)
+    }
+}
+
+/** 覆盖层闸门未探测时的拒绝人话（未探测一律按不可用处理，fail-closed）。 */
+const val OVERLAY_GATE_UNPROBED = "状态栏覆盖层所有权未探测"
+
+/**
  * 决策纯函数：给定能力快照 + 策略 + 探测结果 → 有序可执行方法表（零 Android 调用）。
  *
  * 过滤顺序（任一不满足即跳过并记原因，**不静默丢弃**）：
- *  ① 未登记为该功能的显示面 → ② 实验性方式不进自动兜底 → ③ 本批次未接线
+ *  ⓪ 覆盖层单活所有权 / 几何可用性（只约束 `OVERLAY_BAR`）→ ① 未登记为该功能的显示面
+ *  → ② 实验性方式不进自动兜底 → ③ 本批次未接线
  *  → ④ 能力不足（`caps ⊇ required`，与 ARC-011 放行公式同构）→ ⑤ 探测不通过。
  * 数据依赖列整列不可用 = 该功能无数据源，不进尝试序列。
  */
@@ -82,9 +99,19 @@ fun planLaunch(
     caps: Set<Capability>,
     policy: LaunchPolicy,
     probes: Map<MethodId, MethodProbe>,
+    overlayGate: OverlayGateProbe? = null,
 ): LaunchPlan {
     // 单一拒绝判据：显示面与数据源共用（null = 可用）。未探测一律按不可用处理（fail-closed）。
-    fun rejection(method: LaunchMethod): String? = when {
+    fun rejection(method: LaunchMethod): String? {
+        // ⓪ 覆盖层闸门：所有权被占用优先于几何（R0 先于 R1）；未探测即不可用。
+        // 独立前置检查而非 when 的一个分支 —— 闸门就绪时必须继续走 ①~⑤，
+        // 写成分支会让 null 直接终结判定（无悬浮窗授权也能选中覆盖层，单测钉死）。
+        if (method.id == MethodId.OVERLAY_BAR) {
+            val gate = overlayGate ?: return OVERLAY_GATE_UNPROBED
+            if (!gate.ownerFree) return ProbeReasons.OVERLAY_OWNER_BUSY
+            if (!gate.geometryReady) return ProbeReasons.text(ProbeKind.OVERLAY_GEOMETRY)
+        }
+        return when {
         !method.wired -> ProbeReasons.NOT_WIRED
         !caps.containsAll(method.required) ->
             "缺少：" + method.required.filter { it !in caps }.joinToString("、") { it.label }
@@ -96,6 +123,7 @@ fun planLaunch(
                 !probe.ok -> probe.reason.ifBlank { ProbeReasons.text(method.probe) }
                 else -> null
             }
+        }
         }
     }
 
