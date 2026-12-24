@@ -43,10 +43,23 @@ enum class OverlayOwnerState {
  */
 data class IconBlacklistReadback(val matches: Boolean, val hidden: Set<SystemIconId>) {
     companion object {
-        fun of(raw: String?, expected: Collection<SystemIconId>): IconBlacklistReadback = IconBlacklistReadback(
-            matches = IconBlacklistPlan.matches(raw, expected),
-            hidden = IconBlacklistPlan.parse(raw).mapNotNull { key -> SystemIconId.entries.firstOrNull { it.key == key } }.toSet(),
-        )
+        private fun hiddenOf(raw: String?): Set<SystemIconId> =
+            IconBlacklistPlan.parse(raw).mapNotNull { key -> SystemIconId.entries.firstOrNull { it.key == key } }.toSet()
+
+        /** 黑名单显示面的口径：读回值须与期望**完全相等**（少一个 / 多一个都不算）。 */
+        fun of(raw: String?, expected: Collection<SystemIconId>): IconBlacklistReadback =
+            IconBlacklistReadback(matches = IconBlacklistPlan.matches(raw, expected), hidden = hiddenOf(raw))
+
+        /**
+         * 覆盖层裁决口径：契约点名的图标**都**在读回值里即视为隐藏到位 ——
+         * 系统原有的其它黑名单项不是本次写入的，不应让复刻项因此被误裁。
+         * 没点名任何图标时恒为 false（无可信隐藏可言）。
+         */
+        fun coversOf(raw: String?, required: Collection<SystemIconId>): IconBlacklistReadback {
+            val parsed = IconBlacklistPlan.parse(raw)
+            val wanted = required.map { it.key }.toSet()
+            return IconBlacklistReadback(matches = wanted.isNotEmpty() && parsed.containsAll(wanted), hidden = hiddenOf(raw))
+        }
     }
 }
 
@@ -91,6 +104,16 @@ data class OverlapDecision(
         fun dropped(fingerprint: String, reason: OverlapReason): OverlapDecision = OverlapDecision(
             OverlapAction.DROP_OVERLAY, NOTHING, emptyList(), emptyList(), emptyList(), false,
             listOf(reason), fingerprint, emptyList(), TrustLevel.L3_UNKNOWN,
+        )
+
+        /**
+         * 「无占用区」裁决：应用内实时条 / 预览不在状态栏区域，全量放行、不画遮罩、
+         * 无禁区。渲染器只认裁决这一个入口，所以这里也给一份，而不是让渲染器
+         * 另开一条直接读契约开关的路径。
+         */
+        fun unrestricted(contract: StatusBarContract): OverlapDecision = OverlapDecision(
+            OverlapAction.KEEP_OVERLAY, contract.features, emptyList(), emptyList(), emptyList(), drawSkin = false,
+            emptyList(), "", emptyList(), TrustLevel.L1_PLATFORM,
         )
     }
 }
@@ -145,13 +168,15 @@ object OverlayOwnerGate {
     }
 
     /**
-     * 请当前持有者让贤（同步调用其让贤回调，主线程调用）。
-     * 返回让贤后所有权是否已空出；无人持有 → true。
+     * 请当前持有者让贤（同步调用其让贤回调，主线程调用）。[requester] 是发起方：
+     * 自己就是持有者时不调自己的让贤回调（重新挂窗不该把自己停掉）。
+     * 返回所有权对发起方是否可用：无人持有 / 已空出 / 本就归发起方 → true。
      */
-    fun revoke(): Boolean {
-        val hook = synchronized(lock) { revokeHook }
+    fun revoke(requester: OverlayOwnerState): Boolean {
+        require(requester != OverlayOwnerState.NONE) { "发起让贤方不能是 NONE" }
+        val hook = synchronized(lock) { revokeHook.takeIf { owner != requester } }
         if (hook != null) hook()
-        return owner == OverlayOwnerState.NONE
+        return owner == OverlayOwnerState.NONE || owner == requester
     }
 
     /** 状态栏侧登记持久化出口（回调在调用线程同步执行，不得抛出）。 */

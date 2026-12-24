@@ -109,6 +109,16 @@ class OverlapResolverTest {
         assertFalse(IconBlacklistReadback.of("null", setOf(SystemIconId.BATTERY)).matches)
     }
 
+    @Test
+    fun `覆盖层口径只要求点名的图标都在读回值里`() {
+        val extra = IconBlacklistReadback.coversOf("battery,wifi", setOf(SystemIconId.BATTERY))
+        assertTrue("系统原有 wifi 项不应让电池复刻被误裁", extra.matches)
+        assertEquals(setOf(SystemIconId.BATTERY, SystemIconId.WIFI), extra.hidden)
+        assertFalse(IconBlacklistReadback.coversOf("wifi", setOf(SystemIconId.BATTERY)).matches)
+        assertFalse("没点名图标 = 无可信隐藏", IconBlacklistReadback.coversOf("battery", emptyList()).matches)
+        assertFalse(IconBlacklistReadback.coversOf(null, setOf(SystemIconId.BATTERY)).matches)
+    }
+
     // ── 单活所有权闸门（R0 的状态来源）─────────────────────────────────
 
     @Test
@@ -140,19 +150,26 @@ class OverlapResolverTest {
     @Test
     fun `所有权闸门：revoke 同步调用持有者的让贤回调并确认空出`() {
         OverlayOwnerGate.resetForTest()
-        assertTrue("无人持有 → 视为已空出", OverlayOwnerGate.revoke())
+        assertTrue("无人持有 → 视为已空出", OverlayOwnerGate.revoke(OverlayOwnerState.SIGNAL_DISGUISE))
         var revoked = 0
         OverlayOwnerGate.tryClaim(OverlayOwnerState.SBAR_TUNING) {
             revoked++
             OverlayOwnerGate.release(OverlayOwnerState.SBAR_TUNING)
         }
-        assertTrue(OverlayOwnerGate.revoke())
+        assertTrue(OverlayOwnerGate.revoke(OverlayOwnerState.SIGNAL_DISGUISE))
         assertEquals(1, revoked)
         assertEquals(OverlayOwnerState.NONE, OverlayOwnerGate.current())
         // 让贤回调没有释放 → revoke 如实返回 false（不假装已空出）
         OverlayOwnerGate.tryClaim(OverlayOwnerState.SBAR_TUNING) { }
-        assertFalse(OverlayOwnerGate.revoke())
+        assertFalse(OverlayOwnerGate.revoke(OverlayOwnerState.SIGNAL_DISGUISE))
         OverlayOwnerGate.release(OverlayOwnerState.SBAR_TUNING)
+        // 自己就是持有者：不调自己的让贤回调（重新挂窗不该把自己停掉），视为可用
+        var selfStops = 0
+        OverlayOwnerGate.tryClaim(OverlayOwnerState.SIGNAL_DISGUISE) { selfStops++ }
+        assertTrue(OverlayOwnerGate.revoke(OverlayOwnerState.SIGNAL_DISGUISE))
+        assertEquals(0, selfStops)
+        assertThrows<IllegalArgumentException> { OverlayOwnerGate.revoke(OverlayOwnerState.NONE) }
+        OverlayOwnerGate.release(OverlayOwnerState.SIGNAL_DISGUISE)
     }
 
     @Test

@@ -7,10 +7,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * DC-023 · `abyss-statusbar-v1` 状态栏主题与偏好契约（N-SBAR-001，纯 JVM）。
@@ -497,8 +501,12 @@ private val CALIBRATABLE_KINDS = setOf(
  * 契约校验（纯函数，返回全部违例；调用方取首条上屏、全部进诊断）。
  * 结构层（schema / 顶层键）在解码前由 [StatusBarContractCodec] 预检，
  * 这里负责解码之后的语义边界。
+ *
+ * @param geometryFingerprint 当前几何指纹（功能页写契约时传入）：任一校准区与之不符
+ *   即拒绝。fail-closed：旋转 / 换机后拿旧校准硬画是重叠的头号来源。导入 / 回滚
+ *   拿不到指纹时传 null，只做结构校验，指纹比对由运行时探测兜底（不符的校准区一律不采用）。
  */
-fun validateStatusBarContract(contract: StatusBarContract): List<ContractRejection> {
+fun validateStatusBarContract(contract: StatusBarContract, geometryFingerprint: String? = null): List<ContractRejection> {
     val v = ArrayList<ContractRejection>()
     fun bad(message: String, detail: String? = null) = v.add(ContractRejection(message, detail))
 
@@ -670,6 +678,9 @@ fun validateStatusBarContract(contract: StatusBarContract): List<ContractRejecti
     ) {
         bad("校准须同时框选左侧区与右侧区（只校准一侧无法保证另一侧不重叠）")
     }
+    if (geometryFingerprint != null && zones.any { it.geometryFingerprint != geometryFingerprint }) {
+        bad("校准区与当前显示几何不匹配，请重新校准", "expected=${geometryFingerprint.take(8)}")
+    }
 
     fun checkMethod(feature: FeatureId, method: MethodId, where: String) {
         val known = LaunchRegistry.displaysOf(feature)
@@ -782,7 +793,12 @@ object StatusBarContractCodec {
         }
 
         // 未知枚举 / 类型不符在这里抛出；预检已覆盖结构，剩余错误带技术细节回传
-        val document = if (legacy) JsonObject(obj + ("overlap" to json.encodeToJsonElement(OverlapConfig()))) else obj
+        // 迁移补的避让策略随原图标隐藏模式走：遮罩 / 黑名单用户升级后口径不变
+        val document = if (legacy) {
+            JsonObject(obj + ("overlap" to json.encodeToJsonElement(OverlapConfig(mode = migratedOverlapMode(obj)))))
+        } else {
+            obj
+        }
         val contract = runCatching { json.decodeFromJsonElement(StatusBarContract.serializer(), document) }
             .getOrElse { failure ->
                 val detail = (failure as? SerializationException)?.message ?: failure.message
@@ -800,6 +816,24 @@ object StatusBarContractCodec {
         return ContractDecode.Ok(if (legacy) contract.copy(version = STATUS_BAR_CONTRACT_VERSION) else contract, migrated = legacy)
     }
 
+    /**
+     * 旧文档没有避让节：图标隐藏开着时，避让策略取与其模式一致的那一档
+     * （校验要求两者一致；旧版遮罩 / 黑名单用户升级后不被降成严格避让）。
+     * 逐项容错读：读不出一律按严格避让，随后的严格反序列化与校验照常把关。
+     */
+    private fun migratedOverlapMode(obj: JsonObject): OverlapMode {
+        fun hiding() = (obj["iconHiding"] as? JsonObject)?.get("mode")?.jsonPrimitive
+        fun hidingOn() = (obj["features"] as? JsonObject)?.get("iconHiding")?.jsonPrimitive?.booleanOrNull == true
+        fun icons() = (obj["iconHiding"] as? JsonObject)?.get("systemIcons") as? JsonArray
+        val mode = hiding()?.contentOrNull
+        return when {
+            !hidingOn() -> OverlapMode.STRICT_AVOID
+            mode == IconHidingMode.OVERLAY_MASK.name -> OverlapMode.MASK
+            mode == IconHidingMode.SHIZUKU_BLACKLIST.name && !icons().isNullOrEmpty() -> OverlapMode.BLACKLIST
+            else -> OverlapMode.STRICT_AVOID
+        }
+    }
+
     /** 文档体量上限（防畸形输入：一份偏好配置远用不到这么长）。 */
-    const val MAX_DOCUMENT_CHARS = 64 * 1024
+    val MAX_DOCUMENT_CHARS = 64 * 1024
 }

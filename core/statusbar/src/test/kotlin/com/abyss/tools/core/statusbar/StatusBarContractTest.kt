@@ -1,6 +1,7 @@
 package com.abyss.tools.core.statusbar
 
 import com.abyss.tools.core.common.Capability
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.encodeToString
@@ -275,6 +276,38 @@ class StatusBarContractTest {
     }
 
     @Test
+    fun `迁移桥：避让策略随原图标隐藏模式走，遮罩与黑名单用户升级后不被降级`() {
+        fun legacyHiding(mode: IconHidingMode, icons: List<SystemIconId>, hidingOn: Boolean = true): String = legacy { root ->
+            val tokens = root["tokens"]!!.jsonObject
+            val color = tokens["color"]!!.jsonObject
+            JsonObject(
+                root +
+                    ("features" to JsonObject((root["features"] as JsonObject) + ("iconHiding" to JsonPrimitive(hidingOn)))) +
+                    ("iconHiding" to JsonObject(
+                        (root["iconHiding"] as JsonObject) +
+                            ("mode" to JsonPrimitive(mode.name)) +
+                            ("systemIcons" to JsonArray(icons.map { JsonPrimitive(it.name) })),
+                    )) +
+                    // 遮罩模式要求染色可信（校验项），旧文档里原本就有，这里补上以便合法
+                    ("tokens" to JsonObject(tokens + ("color" to JsonObject(color + ("tintHex" to JsonPrimitive("#1B1C20")))))),
+            )
+        }
+        fun migrated(raw: String): OverlapMode {
+            val result = StatusBarContractCodec.decode(raw)
+            assertTrue("应当迁移成功，却被拒：${(result as? ContractDecode.Rejected)?.message}", result is ContractDecode.Ok)
+            return (result as ContractDecode.Ok).contract.overlap.mode
+        }
+        val battery = listOf(SystemIconId.BATTERY)
+        assertEquals(OverlapMode.MASK, migrated(legacyHiding(IconHidingMode.OVERLAY_MASK, battery)))
+        assertEquals(OverlapMode.BLACKLIST, migrated(legacyHiding(IconHidingMode.SHIZUKU_BLACKLIST, battery)))
+        assertTrue(
+            "开了黑名单却没选图标，旧文档本就不合法",
+            StatusBarContractCodec.decode(legacyHiding(IconHidingMode.SHIZUKU_BLACKLIST, emptyList())) is ContractDecode.Rejected,
+        )
+        assertEquals("图标隐藏关着即严格避让", OverlapMode.STRICT_AVOID, migrated(legacyHiding(IconHidingMode.OVERLAY_MASK, battery, hidingOn = false)))
+    }
+
+    @Test
     fun `迁移桥不是静默降级：旧文档夹带未知键或缺键照旧拒绝`() {
         val extra = legacy { JsonObject(it + ("effectScope" to JsonPrimitive("x"))) }
         assertTrue(rejected(extra).message.contains("未知字段：effectScope"))
@@ -365,6 +398,16 @@ class StatusBarContractTest {
         val raw = StatusBarContractCodec.encode(StatusBarContract(overlap = OverlapConfig(calibratedZones = listOf(ZoneSpec(ZoneKind.LEADING_NOTIFICATION_ICON, 0, 70, zoneFingerprint)))))
         assertTrue(rejected(raw).message.contains("须同时框选左侧区与右侧区"))
         assertEquals(4096, TokenBounds.CALIBRATED_ZONE_MAX_DP)
+    }
+
+    @Test
+    fun `写契约时比对几何指纹：校准区对不上即拒，不传指纹只做结构校验`() {
+        val contract = StatusBarContract(overlap = calibrated(), iconHiding = blacklistHiding)
+        assertTrue(validateStatusBarContract(contract, zoneFingerprint).isEmpty())
+        val stale = validateStatusBarContract(contract, "ff".repeat(32))
+        assertEquals(1, stale.size)
+        assertEquals("校准区与当前显示几何不匹配，请重新校准", stale.single().message)
+        assertTrue(validateStatusBarContract(StatusBarContract(), "ff".repeat(32)).isEmpty())
     }
 
     @Test
