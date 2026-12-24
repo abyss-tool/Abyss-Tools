@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -73,6 +74,12 @@ import com.abyss.tools.core.statusbar.MethodProbe
 import com.abyss.tools.core.statusbar.MetricItem
 import com.abyss.tools.core.statusbar.NetArrow
 import com.abyss.tools.core.statusbar.NetUnit
+import com.abyss.tools.core.statusbar.OverlapMode
+import com.abyss.tools.core.statusbar.OverlapReason
+import com.abyss.tools.core.statusbar.OverlayOwnerGate
+import com.abyss.tools.core.statusbar.OverlayOwnerState
+import com.abyss.tools.core.statusbar.StatusBarGeometry
+import com.abyss.tools.core.statusbar.TrustLevel
 import com.abyss.tools.core.statusbar.ProbeKind
 import com.abyss.tools.core.statusbar.ProbeReasons
 import com.abyss.tools.core.statusbar.SignalStyle
@@ -92,7 +99,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // keep-text: ADR-021 诚实边界声明，必须完整可见（不拆行、不省略）
-private const val SCOPE_BODY = "仅本应用覆盖层 / 通知 / 小组件 / 磁贴像素，非系统状态栏修改；锁屏与下拉面板不显示"
+private const val SCOPE_BODY = "仅本应用覆盖层 / 通知 / 小组件 / 磁贴像素，非系统状态栏修改；与原状态栏图标重叠时避让或改用其它显示面；锁屏与下拉面板不显示"
 // keep-text: 系统授权页缺失时的手动路径引导（OEM 裁剪设置项，路径长不可截短）
 private const val LISTENER_MANUAL_PATH = "本机没有通知访问设置页，请到 设置 → 通知 → 设备和应用通知 手动开启"
 
@@ -117,12 +124,12 @@ private val STRATEGY_NOTES = mapOf(
     LaunchStrategy.ONLY_SPECIFIED to "所选方式全部同开（多显示面，更费电）",
 )
 private val FEATURE_NOTES = mapOf(
-    FeatureId.NET_SPEED to "TrafficStats 差分，零权限",
-    FeatureId.BATTERY to "系统状态栏已有电量，开启会与其重叠",
-    FeatureId.LYRICS to "需通知访问授权，可导入本地 .lrc",
-    FeatureId.ABYSS_ICON to "通知小图标与覆盖层自绘",
-    FeatureId.BAR_SKIN to "预设的信号与 Wi-Fi 样式",
-    FeatureId.CLOCK to "系统状态栏已有时钟，默认关闭",
+    FeatureId.NET_SPEED to "TrafficStats 差分，零权限，只落在安全空档",
+    FeatureId.BATTERY to "系统电量图标在屏时不画，黑名单确认隐藏后才画在安全空档",
+    FeatureId.LYRICS to "需通知访问授权，可导入本地 .lrc，只落在安全空档",
+    FeatureId.ABYSS_ICON to "通知小图标与覆盖层自绘，通知小图标位在用时不重复画",
+    FeatureId.BAR_SKIN to "预设的信号与 Wi-Fi 样式，系统图标在屏时不画自绘格",
+    FeatureId.CLOCK to "系统时钟在屏时不画，遮罩对齐居中区或黑名单隐藏后才画",
     FeatureId.CALENDAR to "日期与农历（官方对照表）",
     FeatureId.METRICS to "可用内存、开机流量、温度、电压",
     FeatureId.CUSTOM_TEXT to "滚动文字与倒计时",
@@ -179,16 +186,34 @@ fun StatusBarTuningScreen(
     var probeTick by remember { mutableIntStateOf(0) }
     var probes by remember { mutableStateOf<Map<MethodId, MethodProbe>>(emptyMap()) }
 
+    // N-SBAR-002：最近一次重叠裁决的人话 / 覆盖层所有权 / 校准对话框
+    var overlapReasons by remember { mutableStateOf(StatusBarPrefs.readOverlapReasons(app)) }
+    var migratedNote by remember { mutableStateOf(prefs.migrated) }
+    var guardGeometry by remember { mutableStateOf(StatusBarOverlapGuard.geometry) }
+    var owner by remember { mutableStateOf(OverlayOwnerGate.current()) }
+    var calibrating by remember { mutableStateOf<CalibrationFacts?>(null) }
+    var handing by remember { mutableStateOf(false) }
+
     fun refresh() {
         prefs = StatusBarPrefs.read(app)
         enabled = StatusBarPrefs.enabled(app)
         surfaces = StatusBarPrefs.activeSurfaces(app)
         running = StatusBarOverlayService.running
         attached = StatusBarOverlayService.attached
+        overlapReasons = StatusBarPrefs.readOverlapReasons(app)
+        guardGeometry = StatusBarOverlapGuard.geometry
+        owner = OverlayOwnerGate.current()
+        // 1.0.x 存量配置被补齐成 v1.1.0：回显一次（`read` 已把迁移结果落盘）
+        migratedNote = prefs.migrated
     }
 
+    /** 当前显示几何指纹（采不到返回 null：只做结构校验，运行时探测仍会兜底）。 */
+    fun currentFingerprint(): String? =
+        runCatching { StatusBarGeometryProbe.probe(app, StatusBarContract()).fingerprint }.getOrNull()?.takeIf { it.isNotEmpty() }
+
     fun commit(next: StatusBarContract): Boolean {
-        val violation = validateStatusBarContract(next).firstOrNull()
+        // 带指纹校验：校准区必须与当前显示几何一致（旋转 / 换机后旧校准不落盘）
+        val violation = validateStatusBarContract(next, currentFingerprint()).firstOrNull()
         if (violation != null) {
             error = violation.message
             return false
@@ -202,6 +227,44 @@ fun StatusBarTuningScreen(
     val openListener: () -> Unit = {
         runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             .onFailure { error = LISTENER_MANUAL_PATH }
+    }
+
+    /** 打开校准：覆盖层在屏会挡住原状态栏，先全部关闭（保存后需重新启动）。 */
+    fun startCalibration() {
+        // `contract` 在下方才声明：局部函数先于它，取同一真相源的 prefs
+        val current = prefs.contract ?: return
+        scope.launch {
+            if (StatusBarOverlayService.running) {
+                withContext(Dispatchers.Default) { controller.stop(current) }
+            }
+            val geometry = StatusBarGeometryProbe.probe(app, current)
+            calibrating = CalibrationFacts(
+                fingerprint = geometry.fingerprint,
+                widthPx = geometry.widthPx,
+                widthDp = geometry.widthPx / geometry.density,
+                trust = geometry.trust,
+                note = geometry.note.orEmpty(),
+            )
+            refresh()
+        }
+    }
+
+    /** 显式交接（§5.5）：请信号显示伪装让贤，再把本功能的显示面启动起来。 */
+    fun handOffOverlay() {
+        val current = prefs.contract ?: return
+        scope.launch {
+            handing = true
+            if (StatusBarOverlapGuard.handoffFromSignalDisguise()) {
+                lastOutcome = withContext(Dispatchers.Default) {
+                    controller.launch(current, privilegeSnapshot.capabilities, shizukuReady)
+                } as? StatusBarLaunchController.Outcome.Done
+                error = if (StatusBarOverlapGuard.attached) null else "覆盖层未挂载，原因见下方「重叠裁决」"
+            } else {
+                error = "信号显示伪装未让出覆盖层，请先在它的功能页关闭"
+            }
+            handing = false
+            refresh()
+        }
     }
 
     // ON_RESUME 重读真值：从系统授权页 / 小组件 / 磁贴添加返回时同步（事件感知，不轮询）
@@ -232,6 +295,14 @@ fun StatusBarTuningScreen(
     LaunchedEffect(preview, probeTick, shizukuReady) {
         probes = withContext(Dispatchers.Default) { SurfaceProbes.probe(app, preview, shizukuReady) }
     }
+
+    // 未挂窗时没有守卫几何：就地探测一份给裁决卡回显（只读平台事实）
+    val probedGeometry = remember(preview, probeTick) {
+        runCatching { StatusBarGeometryProbe.probe(app, preview) }.getOrNull()
+    }
+    // `owner` 是快照状态：refresh() 改它才会重算（闸门本身不是 Compose 状态）
+    val ownerTaken = owner == OverlayOwnerState.SIGNAL_DISGUISE ||
+        (owner != OverlayOwnerState.SBAR_TUNING && StatusBarOverlapGuard.disguiseHoldsOverlay(app))
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val current = contract
@@ -325,6 +396,9 @@ fun StatusBarTuningScreen(
                         }
                     },
                 )
+                if (migratedNote) {
+                    NoteText("已从旧版配置补齐避让策略（契约 v1.1.0），可在「恢复」里回滚上一份", ChipTone.INFO)
+                }
                 if (surfaces.isNotEmpty()) {
                     NoteText("已点亮：${surfaces.joinToString("、") { LaunchRegistry.method(it).label }}", ChipTone.OK)
                 }
@@ -348,6 +422,40 @@ fun StatusBarTuningScreen(
             }
 
             lastOutcome?.let { outcome -> LaunchResultCard(outcome) }
+
+            if (contract != null) {
+                OverlapVerdictCard(
+                    contract = contract,
+                    editor = editor,
+                    reasons = overlapReasons,
+                    geometry = guardGeometry ?: probedGeometry,
+                    ownerTaken = ownerTaken,
+                    handing = handing,
+                    onCalibrate = ::startCalibration,
+                    onHandoff = ::handOffOverlay,
+                )
+            }
+
+            calibrating?.let { facts ->
+                if (facts.usable) {
+                    CalibrationDialog(
+                        facts = facts,
+                        zones = preview.overlap.calibratedZones.filter { it.geometryFingerprint == facts.fingerprint },
+                        onSave = { zones ->
+                            val current = contract ?: return@CalibrationDialog
+                            if (commit(current.copy(overlap = current.overlap.copy(calibratedZones = zones)))) calibrating = null
+                        },
+                        onDismiss = { calibrating = null },
+                    )
+                } else {
+                    AlertDialog(
+                        onDismissRequest = { calibrating = null },
+                        confirmButton = { TextButton(onClick = { calibrating = null }) { Text("知道了") } },
+                        title = { Text("暂时无法校准") },
+                        text = { Text("显示尺寸或状态栏高度不可得，请全屏打开本页后再试") },
+                    )
+                }
+            }
 
             if (contract != null && StatusBarPrefs.blacklistPrevious(app) != null &&
                 MethodId.SHIZUKU_ICON_BLACKLIST !in surfaces
@@ -510,6 +618,7 @@ private fun withFeature(current: StatusBarContract, feature: FeatureId, value: B
             val mode = if (current.iconHiding.mode == IconHidingMode.NONE) IconHidingMode.OVERLAY_MASK else current.iconHiding.mode
             current.copy(
                 features = flags,
+                overlap = current.overlap.copy(mode = overlapModeFor(mode)),
                 iconHiding = current.iconHiding.copy(
                     mode = mode,
                     systemIcons = current.iconHiding.systemIcons.ifEmpty { listOf(SystemIconId.BATTERY) },
@@ -523,6 +632,13 @@ private fun withFeature(current: StatusBarContract, feature: FeatureId, value: B
         }
         else -> current.copy(features = flags)
     }
+}
+
+/** 图标隐藏模式 → 避让策略：同一件事的两面，契约校验要求两者一致。 */
+private fun overlapModeFor(hiding: IconHidingMode): OverlapMode = when (hiding) {
+    IconHidingMode.OVERLAY_MASK -> OverlapMode.MASK
+    IconHidingMode.SHIZUKU_BLACKLIST -> OverlapMode.BLACKLIST
+    IconHidingMode.NONE -> OverlapMode.STRICT_AVOID
 }
 
 /** 图标槽位增删（最多 6 个且不重复）。 */
@@ -547,10 +663,93 @@ private fun LaunchResultCard(outcome: StatusBarLaunchController.Outcome.Done) {
         outcome.summary.blocked.forEach { (feature, reasons) ->
             reasons.forEach { reason -> NoteText("${feature.label}：$reason", ChipTone.WARN) }
         }
+        outcome.summary.overlap.forEach { NoteText("覆盖层：$it", ChipTone.WARN) }
         outcome.plan.features.filter { !it.runnable && it.reasons.isEmpty() }.forEach { planned ->
             NoteText("${planned.feature.label}：未选择任何显示面", ChipTone.WARN)
         }
         if (outcome.rolledBackAll) NoteText("全部显示面均未生效，已整体回滚", ChipTone.ERROR)
+    }
+}
+
+private val OVERLAP_MODE_LABELS = mapOf(
+    OverlapMode.STRICT_AVOID to "严格避让",
+    OverlapMode.MASK to "校准遮罩",
+    OverlapMode.BLACKLIST to "黑名单腾空",
+)
+
+/** 裁决人话的语义色：摘窗 / 回滚类用错误色，裁项 / 失效 / 降级用警告色，其余中性。 */
+private fun reasonTone(reason: OverlapReason): ChipTone = when {
+    reason.detail?.startsWith("R0") == true || reason.detail?.startsWith("R8") == true -> ChipTone.ERROR
+    listOf("已不画", "放不下", "失效", "不一致", "不足信", "拒绝", "不画", "未采用", "需先", "请先").any { it in reason.message } -> ChipTone.WARN
+    else -> ChipTone.NEUTRAL
+}
+
+/**
+ * 重叠裁决卡（N-SBAR-002 R9）：最近一次裁决的人话逐条回显（不折叠成一句「失败」），
+ * 并给出校准 / 清除校准 / 覆盖层交接入口。避让策略随「图标隐藏」的模式，不单独可选。
+ */
+@Composable
+private fun OverlapVerdictCard(
+    contract: StatusBarContract,
+    editor: ContractEditor,
+    reasons: List<OverlapReason>,
+    geometry: StatusBarGeometry?,
+    ownerTaken: Boolean,
+    handing: Boolean,
+    onCalibrate: () -> Unit,
+    onHandoff: () -> Unit,
+) {
+    val trust = geometry?.takeIf { it.valid }?.trust
+    val calibrated = contract.overlap.calibratedZones
+    SectionCard(
+        title = "重叠裁决",
+        trailing = { StatusChip(text = OVERLAP_MODE_LABELS.getValue(contract.overlap.mode), tone = ChipTone.NEUTRAL) },
+    ) {
+        NoteText(
+            text = when (trust) {
+                TrustLevel.L0_CALIBRATED -> "几何可信度：已按你的校准精确避让原状态栏"
+                TrustLevel.L1_PLATFORM -> "几何可信度：平台挖孔真值加保守估算，校准后可精确避让"
+                TrustLevel.L2_ESTIMATED -> "几何可信度：占用区只能估算，自绘的系统图标不再绘制"
+                TrustLevel.L3_UNKNOWN -> "几何可信度：状态栏几何不可得，自绘的系统图标不再绘制"
+                null -> "几何可信度：尚未探测，启动覆盖层时探测"
+            },
+            tone = when (trust) {
+                TrustLevel.L0_CALIBRATED -> ChipTone.OK
+                TrustLevel.L1_PLATFORM -> ChipTone.INFO
+                else -> ChipTone.WARN
+            },
+        )
+        geometry?.takeIf { it.valid }?.fingerprint?.takeIf { fp -> fp.isNotEmpty() }?.let { fp ->
+            NoteText("几何指纹 ${fp.take(8)}")
+        }
+        if (calibrated.isNotEmpty() && trust != TrustLevel.L0_CALIBRATED && trust != null) {
+            NoteText("已存的校准与当前显示几何不符，重新校准或清除", ChipTone.ERROR)
+        }
+        if (reasons.isEmpty()) {
+            NoteText("尚无裁决记录：点「一键启动」后在此回显覆盖层的取舍")
+        }
+        reasons.forEach { NoteText(it.message, reasonTone(it)) }
+        Spacer(Modifier.size(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onCalibrate) { Text("去校准") }
+            TextButton(
+                enabled = calibrated.isNotEmpty(),
+                onClick = { editor.edit { it.copy(overlap = it.overlap.copy(calibratedZones = emptyList())) } },
+            ) { Text("清除校准") }
+        }
+        NoteText("打开校准会先「全部关闭」覆盖层，保存后重新启动即按校准区避让")
+        if (ownerTaken) {
+            Spacer(Modifier.size(6.dp))
+            InlineNotice(
+                title = "状态栏覆盖层被信号显示伪装占用",
+                body = "两者同区域只能单活，可请它让贤后把本功能的覆盖层挂上",
+                tone = ChipTone.WARN,
+            )
+            Spacer(Modifier.size(6.dp))
+            Button(enabled = !handing, onClick = onHandoff) {
+                Text(if (handing) "交接中…" else "切换到状态栏调整覆盖层")
+            }
+        }
     }
 }
 
@@ -972,8 +1171,10 @@ private fun IconHidingConfig(
         selected = { it == hiding.mode },
         label = { it.label },
         onSelect = { mode ->
+            // 避让策略随图标隐藏模式走（契约校验要求一致），用户不必在两处各选一遍
             editor.edit { current ->
                 current.copy(
+                    overlap = current.overlap.copy(mode = overlapModeFor(mode)),
                     iconHiding = current.iconHiding.copy(
                         mode = mode,
                         systemIcons = if (mode != IconHidingMode.NONE && current.iconHiding.systemIcons.isEmpty()) {
