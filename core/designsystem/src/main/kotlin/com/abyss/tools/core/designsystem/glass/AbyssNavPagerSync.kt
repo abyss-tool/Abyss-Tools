@@ -103,6 +103,18 @@ internal class BarDragVelocityTracker(private val windowMs: Long) {
 }
 
 /**
+ * 松手目标解析（N-UI-016 v2）：拖动窗口内挂起的外部目标优先（深链 /
+ * 页内入口不丢失），否则惯性外推吸附目标。
+ */
+internal fun resolveDragEndTarget(
+    pendingExternalTarget: Int?,
+    positionPages: Float,
+    velocityPagesPerS: Float,
+    pageCount: Int,
+): Int = pendingExternalTarget
+    ?: resolvePagerSettleTarget(positionPages, velocityPagesPerS, pageCount)
+
+/**
  * 吸附目标解析：位置 + 速度 → 外推 coasted → round → 越档上限钳制 →
  * 画布边界钳制。速度正 = forward（页索引增大方向）。
  */
@@ -169,7 +181,21 @@ class AbyssNavPagerSync internal constructor(
     private var motion: AbyssLiquidMotion? = null
     private var positionJob: Job? = null
     private var settleJob: Job? = null
-    private var dragging = false
+
+    /**
+     * 底栏拖动窗口标志（snapshot 可观察 —— 提交流据此门控）。
+     *
+     * N-UI-016 v2 手势锁死根治：dispatchRawDelta 不建 scroll session
+     * （isScrollInProgress 恒 false）→ 拖动中 settledPage == currentPage，
+     * 跨页中点即翻转 → v1 的提交流中途 selectTab → 外部选择观察者误杀
+     * 活跃手势（dragging 置空后增量全部空转 = 只能拖一次）。v2：提交流
+     * 只在静止窗口（非拖动 ∧ 非滚动）收口，拖动全程零提交零路由扰动。
+     */
+    private val draggingState = mutableStateOf(false)
+    private val dragging: Boolean get() = draggingState.value
+
+    /** 拖动窗口内挂起的外部目标（深链/页内入口）：松手收口后应用，不抢占手势。 */
+    private var pendingExternalTarget: Int? = null
 
     /** 底栏槽宽（px；1 槽 = 1 页的归一基准）。 */
     private var barStridePx = 0f
@@ -180,11 +206,19 @@ class AbyssNavPagerSync internal constructor(
     private val velocity = BarDragVelocityTracker(AbyssNavPagerTokens.DRAG_VELOCITY_WINDOW_MS)
 
     init {
-        // 落位提交单点：settledPage 变化 → onTabSettled（点按 / 拖动 / 直滑
-        // / 外部路由四路收敛后的唯一提交口）
+        // 落位提交单点（点按 / 拖动 / 直滑 / 外部路由四路收敛后的唯一提交
+        // 口）—— **只在静止窗口收口**（N-UI-016 v2）：拖动中（dispatchRawDelta
+        // 无 scroll session，settledPage 随最近档中途翻转）与滚动中（动画 /
+        // 直滑未收敛）一律不提交，杜绝中途路由扰动误杀活跃手势。
         scope.launch {
-            snapshotFlow { pagerState.settledPage }.collect { page ->
-                onTabSettled(page)
+            snapshotFlow {
+                if (draggingState.value || pagerState.isScrollInProgress) {
+                    null
+                } else {
+                    pagerState.settledPage
+                }
+            }.collect { page ->
+                if (page != null) onTabSettled(page)
             }
         }
     }
@@ -213,13 +247,14 @@ class AbyssNavPagerSync internal constructor(
         motion = null
     }
 
-    /** 动效总闸：关闭即时直切回退（画布禁直滑 + 吸附落位）。 */
+    /** 动效总闸：关闭即时直切回退（画布禁直滑 + 吸附落位 + 窗口复位）。 */
     fun setEnabled(value: Boolean) {
         if (enabled == value) return
         enabled = value
         scrollEnabledState.value = value
         if (!value) {
-            dragging = false
+            draggingState.value = false
+            pendingExternalTarget = null
             settleJob?.cancel()
             settleJob = scope.launch { pagerState.scrollToPage(pagerState.currentPage) }
         }
@@ -235,10 +270,15 @@ class AbyssNavPagerSync internal constructor(
         pagerWidthPx = widthPx.toFloat()
     }
 
-    /** 底栏拖动起跳（摄像头开镜：吸附动画让位，透镜按压起效）。 */
+    /**
+     * 底栏拖动起跳（摄像头开镜：吸附动画让位，透镜按压起效）。
+     * 幂等重臂 —— 上一手势若因异常未走 End/Cancel 收口，此处自愈复位
+     *（拖动窗口 / 测速 / 吸附残留全部重置，绝不锁死）。
+     */
     fun onBarDragStart() {
         if (!enabled) return
-        dragging = true
+        draggingState.value = true
+        pendingExternalTarget = null
         velocity.reset()
         settleJob?.cancel()
         settleJob = null
@@ -250,35 +290,46 @@ class AbyssNavPagerSync internal constructor(
      * 1:1（归一）连续平移，无弹簧、无分段、无吸附打断。
      */
     fun onBarDragDelta(dragAmountPx: Float, positionXPx: Float, timeMs: Long) {
-        if (!enabled || !dragging) return
+        if (!enabled || !draggingState.value) return
         velocity.add(timeMs, positionXPx)
         if (barStridePx <= 0f || pagerWidthPx <= 0f) return
         val deltaPages = dragAmountPx / barStridePx
         pagerState.dispatchRawDelta(deltaPages * pagerWidthPx)
     }
 
-    /** 底栏松手：惯性外推 → 阈值吸附（与透镜同弹簧，逐帧锁步收敛）。 */
+    /**
+     * 底栏松手：惯性外推 → 阈值吸附（与透镜同弹簧，逐帧锁步收敛）。
+     * 拖动窗口内挂起的外部目标优先（深链/页内入口不丢失）；落位后静止
+     * 窗口提交收口，拖动窗口即刻恢复可拖（下一手势零等待）。
+     */
     fun onBarDragEnd() {
-        if (!enabled || !dragging) return
-        dragging = false
+        if (!enabled || !draggingState.value) return
+        draggingState.value = false
         motion?.releasePress()
         val position = pagerState.currentPage + pagerState.currentPageOffsetFraction
         val velocityPagesPerS =
             (velocity.velocityPxPerMs() * 1000f) / barStridePx.coerceAtLeast(1f)
         animateSettle(
-            resolvePagerSettleTarget(position, velocityPagesPerS, pagerState.pageCount),
+            resolveDragEndTarget(
+                pendingExternalTarget = pendingExternalTarget,
+                positionPages = position,
+                velocityPagesPerS = velocityPagesPerS,
+                pageCount = pagerState.pageCount,
+            ),
         )
+        pendingExternalTarget = null
     }
 
-    /** 底栏手势被打断：保守平滑回最近档（不提交路由，settledPage 收口）。 */
+    /** 底栏手势被打断：保守平滑回最近档（挂起目标优先；静止窗口收口提交）。 */
     fun onBarDragCancel() {
-        if (!enabled || !dragging) return
-        dragging = false
+        if (!enabled || !draggingState.value) return
+        draggingState.value = false
         motion?.releasePress()
-        animateSettle(
+        val nearest =
             (pagerState.currentPage + pagerState.currentPageOffsetFraction).roundToInt()
-                .coerceIn(0, (pagerState.pageCount - 1).coerceAtLeast(0)),
-        )
+                .coerceIn(0, (pagerState.pageCount - 1).coerceAtLeast(0))
+        animateSettle(pendingExternalTarget ?: nearest)
+        pendingExternalTarget = null
     }
 
     /** 图标点按：连续平移动画过渡（总闸关闭 = 直落位），不瞬切。 */
@@ -293,26 +344,20 @@ class AbyssNavPagerSync internal constructor(
 
     /**
      * 外部路由选择（深链 / 页内入口 / rail·HUD 点按 → selectTab 回声）：
-     * 画布外索引（如 Anur 隐藏档）忽略；settledPage 相同且静止 = 回声，
-     * 直返；拖动窗口内外部目标抢占（深链优先，拖动收口让位 —— 后续增量
-     * 因 dragging 置空而安全空转）；其余连续滑向目标（总闸关闭直切）。
+     *  - 拖动窗口内**挂起**（N-UI-016 v2：不抢占 —— v1 就地终止手势是
+     *    锁死根因的第二半，深链/页内入口改为松手收口后应用，不丢失）；
+     *  - 画布外索引（如 Anur 隐藏档）忽略；
+     *  - settledPage 相同且静止 = 提交回声，直返；动画在途目标相同直返；
+     *  - 其余连续滑向目标（总闸关闭直切）。
      */
     fun onExternalTabSelected(index: Int) {
         if (!inCanvasRange(index)) return
-        if (!dragging &&
-            pagerState.settledPage == index && !pagerState.isScrollInProgress
-        ) {
+        if (draggingState.value) {
+            pendingExternalTarget = index
             return
         }
-        if (!dragging &&
-            pagerState.targetPage == index && pagerState.isScrollInProgress
-        ) {
-            return
-        }
-        if (dragging) {
-            dragging = false
-            motion?.releasePress()
-        }
+        if (pagerState.settledPage == index && !pagerState.isScrollInProgress) return
+        if (pagerState.targetPage == index && pagerState.isScrollInProgress) return
         if (enabled) {
             animateSettle(index)
         } else {
