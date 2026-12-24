@@ -28,6 +28,15 @@ class AbyssDeviceAdminReceiver : DeviceAdminReceiver() {
         refresh()
     }
 
+    /**
+     * N-DO-002（issue #301）：系统设置停用确认页的说明文案（中文诚实告知，
+     * 对齐 FR-002 激活前告知的反向对称面）—— 默认英文系统文案对中文用户
+     * 是「停不下来」观感的直接放大器；同时点明卸载拦截随停用解除。
+     */
+    override fun onDisableRequested(context: Context, intent: Intent): CharSequence =
+        "停用后深渊工具的 abyss-ultra 档能力（设备管理员侧）将失效，已启用的" +
+            "设备策略一并失效；重新激活可在应用内随时完成。停用完成后即可正常卸载本应用。"
+
     private fun refresh() {
         runCatching { ServiceRegistry.privilegeRepository.refresh() }
     }
