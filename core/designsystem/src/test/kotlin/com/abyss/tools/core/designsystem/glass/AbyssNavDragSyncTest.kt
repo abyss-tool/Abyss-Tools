@@ -2,8 +2,8 @@ package com.abyss.tools.core.designsystem.glass
 
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -22,11 +22,11 @@ class AbyssNavDragSyncTest {
 
     @Test
     fun `意图区钳位 - 槽位中点前页面静止`() {
-        assertEquals(0f, resolveNavDragProgress(0f))
-        assertEquals(0f, resolveNavDragProgress(0.3f))
+        assertEquals(0f, resolveNavDragProgress(0f), 0f)
+        assertEquals(0f, resolveNavDragProgress(0.3f), 0f)
         // 激活边界本身仍静止（round(0_5) 翻转发生在越过瞬间）
-        assertEquals(0f, resolveNavDragProgress(0.5f))
-        assertEquals(0f, resolveNavDragProgress(-0.49f))
+        assertEquals(0f, resolveNavDragProgress(0.5f), 0f)
+        assertEquals(0f, resolveNavDragProgress(-0.49f), 0f)
     }
 
     @Test
@@ -41,7 +41,7 @@ class AbyssNavDragSyncTest {
     fun `吸附对齐 - 整数槽位锁定`() {
         // P(k) == k：透镜落槽心 ⟺ 页面回正中（松手吸附的落位保证）
         for (k in -4..4) {
-            assertEquals(k.toFloat(), resolveNavDragProgress(k.toFloat()), 1e-6f, "k=$k")
+            assertEquals("k=$k", k.toFloat(), resolveNavDragProgress(k.toFloat()), 1e-6f)
         }
         // 意图区起点也锁定（P(k) == k 对意图区整段成立）
         assertEquals(1f, resolveNavDragProgress(1.2f), 1e-6f)
@@ -55,10 +55,10 @@ class AbyssNavDragSyncTest {
         for (x in 1..8) {
             val r = x / 10f
             assertEquals(
+                "r=$r",
                 resolveNavDragProgress(r),
                 -resolveNavDragProgress(-r),
                 1e-6f,
-                "r=$r",
             )
         }
     }
@@ -68,7 +68,7 @@ class AbyssNavDragSyncTest {
         val below = resolveNavDragProgress(0.4999f)
         val above = resolveNavDragProgress(0.5001f)
         assertEquals(0f, below, 1e-4f)
-        assertTrue(abs(above) < 0.001f, "越过中点瞬间位移为 eps 级：$above")
+        assertTrue("越过中点瞬间位移为 eps 级：$above", abs(above) < 0.001f)
     }
 
     // ── resolveNavPagerGeometry ─────────────────────────────────────────
@@ -77,12 +77,12 @@ class AbyssNavDragSyncTest {
     fun `静止档 - P 为整数时组合页回正中且离场隐藏`() {
         val rest = resolveNavPagerGeometry(0f, dragStartIndex = 1, itemCount = 5)
         assertEquals(1, rest.liveIndex)
-        assertEquals(0f, rest.liveOffsetFraction)
+        assertEquals(0f, rest.liveOffsetFraction, 0f)
         assertFalse(rest.frozenVisible)
 
         val next = resolveNavPagerGeometry(1f, dragStartIndex = 1, itemCount = 5)
         assertEquals(2, next.liveIndex)
-        assertEquals(0f, next.liveOffsetFraction)
+        assertEquals(0f, next.liveOffsetFraction, 0f)
         assertFalse(next.frozenVisible)
     }
 
@@ -96,11 +96,7 @@ class AbyssNavDragSyncTest {
         assertEquals(-0.5f, g.frozenOffsetFraction, 1e-6f)
         assertTrue(g.frozenVisible)
         // 平铺互补：入页缘 == 离场缘（间隔恒零）
-        assertEquals(
-            g.liveOffsetFraction - 1f,
-            g.frozenOffsetFraction,
-            1e-6f,
-        )
+        assertEquals(g.liveOffsetFraction - 1f, g.frozenOffsetFraction, 1e-6f)
 
         // 反向（左拖）：入页自左侧进、离场向右出
         val back = resolveNavPagerGeometry(-0.5f, dragStartIndex = 1, itemCount = 5)
@@ -160,7 +156,7 @@ class AbyssNavDragSyncTest {
         // 区间内不动
         assertEquals(0.8f, clampNavProgressToCommitted(0.8f, 0, 1), 1e-6f)
         // c = 0：静止
-        assertEquals(0f, clampNavProgressToCommitted(-0.3f, 0, 0))
+        assertEquals(0f, clampNavProgressToCommitted(-0.3f, 0, 0), 0f)
         // 负向镜像
         assertEquals(-1f, clampNavProgressToCommitted(-1.2f, 0, -1), 1e-3f)
         assertEquals(-0.8f, clampNavProgressToCommitted(-0.8f, 0, -1), 1e-6f)
@@ -178,6 +174,6 @@ class AbyssNavDragSyncTest {
     fun `冻结面 - 激活阈值必须钉在 round 边界`() {
         // ACTIVATION_SLOTS 是结构性冻结项（非调优项）：改值破坏
         // 「翻转 ⟺ 段进出」对齐 —— 单测钉死 0.5
-        assertEquals(0.5f, AbyssNavDragTokens.ACTIVATION_SLOTS)
+        assertEquals(0.5f, AbyssNavDragTokens.ACTIVATION_SLOTS, 0f)
     }
 }
