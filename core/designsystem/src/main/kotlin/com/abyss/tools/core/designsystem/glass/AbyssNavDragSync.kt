@@ -25,10 +25,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.unit.toIntSize
 import androidx.compose.ui.tooling.preview.Preview
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -81,8 +82,8 @@ object AbyssNavDragTokens {
     internal const val BLOCK_EPSILON_SLOTS: Float = 0.0001f
 
     /**
-     * 离场位图缓存容量（页）：起拖档钉住不逐出（段内反转唯一不可补拍的
-     * 位图 —— 非组合态无法记录），其余按 LRU 逐出；翻转闸门只对组合中
+     * 离场冻结层缓存容量（页）：起拖档钉住不逐出（段内反转唯一不可补拍
+     * 的层 —— 非组合态无法记录），其余按 LRU 逐出；翻转闸门只对组合中
      * 的页补拍，缓存缺失只损失一帧（阻塞帧停在档位回正中）。
      */
     internal const val BITMAP_CACHE_MAX_PAGES: Int = 3
@@ -208,11 +209,11 @@ internal fun clampNavProgressToCommitted(
     }
 }
 
-/** 离场快照（draw 阶段消费）：位图 + 平移分数。 */
+/** 离场冻结层（draw 阶段消费）：GraphicsLayer 记录 + 平移分数。 */
 @Stable
 class FrozenNavPage internal constructor(
     val index: Int,
-    internal val bitmap: ImageBitmap,
+    internal val layer: GraphicsLayer,
     val offsetFraction: Float,
 )
 
@@ -223,8 +224,8 @@ class FrozenNavPage internal constructor(
  *
  * 单活组合纪律（N-UI-003 R05 v2 三重契约的根治面）：
  *  - 拖动期任意时刻**只有一页**在组合（吸附目标页，AnimatedContent 单槽），
- *    离场页由拖动期间捕获的冻结位图承接 —— 同键 SaveableStateProvider
- *    并存的结构性来源被拆除（「首拖必崩」不可能复现）；
+ *    离场页由拖动期间捕获的冻结层（GraphicsLayer 记录，零拷贝）承接 ——
+ *    同键 SaveableStateProvider 并存的结构性来源被拆除（「首拖必崩」不可能复现）；
  *  - 入页从起就持有真实状态（组合即恢复），吸附落位零状态跳变；
  *  - 不经 movableContent、不经 holder 接力 —— autoKey 跨调用点不匹配的
  *    「预览层 vs AnimatedContent」路径根本不存在。
@@ -280,10 +281,10 @@ class AbyssNavDragSync internal constructor(
     private var inFlight = false
 
     /**
-     * 离场位图缓存（LRU + 起拖档钉住）：起拖档是段内反转唯一无法补拍
-     * 的位图（非组合态不可记录），永不出队；翻转闸门只对组合中的页补拍。
+     * 离场冻结层池（LRU + 起拖档钉住）：起拖档是段内反转唯一无法补拍的
+     * 冻结层（非组合态不可记录），永不出队；翻转闸门只对组合中的页补拍。
      */
-    private val bitmaps = LinkedHashMap<Int, ImageBitmap>()
+    private val layers = LinkedHashMap<Int, GraphicsLayer>()
 
     /** 挂接透镜运动源（幂等；AbyssGlassBottomBar 装配期调用）。 */
     fun attach(motion: AbyssLiquidMotion) {
@@ -339,33 +340,35 @@ class AbyssNavDragSync internal constructor(
         if (!inFlight) resetTo(selectedIndex)
     }
 
-    /** 宿主 draw 闸门：是否置拍（armed 档 == 当前组合档才有效）。 */
-    internal fun captureArmedForLive(): Boolean = armedIndex >= 0 && armedIndex == committed
+    /** 宿主 draw 闸门：置拍层（armed 档 == 当前组合档才有效；缺则就地建）。 */
+    internal fun armedLayerForLive(): GraphicsLayer? {
+        if (armedIndex < 0 || armedIndex != committed) return null
+        return layers.getOrPut(armedIndex) { GraphicsLayer() }
+    }
 
-    /** 宿主 draw 闸门回调：记录完成落缓存（在拍档 == 组合档）。 */
-    internal fun onCaptured(bitmap: ImageBitmap) {
+    /** 宿主 draw 闸门回调：记录完成落池（LRU 触尾 + 超容逐出）。 */
+    internal fun onRecorded() {
         if (armedIndex < 0) return
         val index = armedIndex
         armedIndex = -1
-        // LRU 访问序：命中移到队尾，超容逐出最旧的非起拖档
-        bitmaps.remove(index)
-        bitmaps[index] = bitmap
-        while (bitmaps.size > AbyssNavDragTokens.BITMAP_CACHE_MAX_PAGES) {
-            val eldest = bitmaps.keys.firstOrNull { it != dragStartIndex } ?: break
-            bitmaps.remove(eldest)
+        val layer = layers.remove(index) ?: return
+        layers[index] = layer
+        while (layers.size > AbyssNavDragTokens.BITMAP_CACHE_MAX_PAGES) {
+            val eldest = layers.keys.firstOrNull { it != dragStartIndex } ?: break
+            layers.remove(eldest)
         }
     }
 
     private fun armCapture(index: Int) {
         if (armedIndex == index) return
-        if (bitmaps.containsKey(index)) return
+        if (layers.containsKey(index)) return
         armedIndex = index
         // 纪元递增：宿主 draw 闸门读取该 State —— 静止页也保证触发一次
         // 重绘完成记录（置拍不丢）
         captureEpochState.value += 1
     }
 
-    private fun bitmapReady(index: Int): Boolean = bitmaps.containsKey(index)
+    private fun bitmapReady(index: Int): Boolean = layers.containsKey(index)
 
     private fun resetTo(index: Int) {
         dragStartIndex = index
@@ -373,7 +376,7 @@ class AbyssNavDragSync internal constructor(
         active = false
         inFlight = false
         armedIndex = -1
-        bitmaps.clear()
+        layers.clear()
         liveOffsetState.value = 0f
         frozenState.value = null
     }
@@ -391,7 +394,7 @@ class AbyssNavDragSync internal constructor(
             if (!inFlight) {
                 dragStartIndex = u.roundToInt().coerceIn(0, (itemCount - 1).coerceAtLeast(0))
                 committed = dragStartIndex
-                bitmaps.clear()
+                layers.clear()
                 armCapture(dragStartIndex)
             }
         }
@@ -439,11 +442,11 @@ class AbyssNavDragSync internal constructor(
         inFlight = geometry.frozenVisible
         liveOffsetState.value = geometry.liveOffsetFraction
         if (geometry.frozenVisible) {
-            // 不变式：换页段的离场档位图必在缓存（翻转闸门 / 预拍 / 起拖拍
+            // 不变式：换页段的离场档冻结层必在池（翻转闸门 / 预拍 / 起拖拍
             // 三路保证）；防御性缺位则隐藏（静止观感，绝不画错页）
-            val bitmap = bitmaps[geometry.frozenIndex]
-            frozenState.value = if (bitmap != null) {
-                FrozenNavPage(geometry.frozenIndex, bitmap, geometry.frozenOffsetFraction)
+            val layer = layers[geometry.frozenIndex]
+            frozenState.value = if (layer != null) {
+                FrozenNavPage(geometry.frozenIndex, layer, geometry.frozenOffsetFraction)
             } else {
                 null
             }
@@ -482,15 +485,14 @@ fun rememberAbyssNavDragSync(
 }
 
 /**
- * 拖动换页宿主修饰符：入页（吸附目标页）纯 draw-phase 平移 + 快照记录闸。
+ * 拖动换页宿主修饰符：入页（吸附目标页）纯 draw-phase 平移 + 冻结层记录闸。
  *
- * 修饰符序（外 → 内）：graphicsLayer 平移在外、记录闸在内 —— 位图记录
+ * 修饰符序（外 → 内）：graphicsLayer 平移在外、记录闸在内 —— 冻结层记录
  * 的是未平移内容（离场平移在覆盖层按 offsetFraction 独立叠加）。
  */
 @Composable
 fun Modifier.abyssNavPagerHost(sync: AbyssNavDragSync?): Modifier {
     if (sync == null) return this
-    val layer = rememberGraphicsLayer()
     return this
         .graphicsLayer {
             translationX = sync.liveOffsetFraction.value * size.width
@@ -499,11 +501,16 @@ fun Modifier.abyssNavPagerHost(sync: AbyssNavDragSync?): Modifier {
             onDrawWithContent {
                 // 纪元读取：置拍即失效重绘（保证静止页也能完成一次记录）
                 val epoch = sync.captureEpoch.value
-                if (epoch >= 0 && sync.captureArmedForLive()) {
-                    layer.record(size = size) {
+                val armed = sync.armedLayerForLive()
+                if (epoch >= 0 && armed != null) {
+                    armed.record(
+                        density = this,
+                        layoutDirection = this.layoutDirection,
+                        size = size.toIntSize(),
+                    ) {
                         this@onDrawWithContent.drawContent()
                     }
-                    sync.onCaptured(layer.toImageBitmap())
+                    sync.onRecorded()
                 }
                 drawContent()
             }
@@ -511,7 +518,8 @@ fun Modifier.abyssNavPagerHost(sync: AbyssNavDragSync?): Modifier {
 }
 
 /**
- * 离场冻结页覆盖层：与宿主同构的 draw-phase 位图平移。
+ * 离场冻结页覆盖层：与宿主同构的 draw-phase 冻结层平移（drawLayer
+ * 直接绘制 GraphicsLayer 记录 —— 零位图拷贝 / 零转换）。
  * 静止态零绘制（drawBehind 提前返回，零 invalidate 负担）。
  */
 @Composable
@@ -522,10 +530,9 @@ fun AbyssNavPagerOverlay(sync: AbyssNavDragSync?, modifier: Modifier = Modifier)
             .fillMaxSize()
             .drawBehind {
                 val frozen = sync.frozen.value ?: return@drawBehind
-                drawImage(
-                    image = frozen.bitmap,
-                    topLeft = Offset(frozen.offsetFraction * size.width, 0f),
-                )
+                translate(left = frozen.offsetFraction * size.width) {
+                    drawLayer(frozen.layer)
+                }
             },
     )
 }
