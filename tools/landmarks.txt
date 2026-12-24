@@ -479,6 +479,8 @@ feature/statusbar/src/main/kotlin/com/abyss/tools/feature/statusbar/StatusBarOve
 feature/statusbar/src/main/kotlin/com/abyss/tools/feature/statusbar/StatusBarOverlapGuard.kt :: fun handoffFromSignalDisguise( :: 显式交接入口（先撤后挂，永不叠加）
 feature/statusbar/src/main/kotlin/com/abyss/tools/feature/statusbar/StatusBarTuningScreen.kt :: private fun OverlapVerdictCard( :: 功能页重叠裁决卡（逐条人话 + 去校准 / 交接）
 feature/disguise/src/main/kotlin/com/abyss/tools/feature/disguise/SignalOverlayService.kt :: OverlayOwnerState.SIGNAL_DISGUISE :: 信号伪装覆盖层登记单活所有权
+tools/statusbar_overlap_gate.py :: def check( :: 第 28 步门禁（N-SBAR-002：诚实文案 / 单活登记 / 裁决归口 / 几何读回 / 常量同源）
+tools/local_gate.sh :: statusbar_overlap_gate.py :: 第 28 步门禁接入 local_gate [28/28]
 
 # ── N-UI-008 §28 · 视频贴近重构批次（2026-12-21）────────────────────
 # 用户指令「优化赛博朋克2077主题，让其更加贴近这段视频，允许完全重构结构，

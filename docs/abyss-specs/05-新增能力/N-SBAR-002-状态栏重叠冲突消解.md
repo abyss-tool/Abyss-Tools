@@ -7,7 +7,7 @@
 | --- | --- |
 | 规格编号 | `N-SBAR-002` |
 | 所属域 | 05-新增能力 |
-| 当前状态 | 已实现（`:core:statusbar` 裁决内核与契约 v1.1.0 + `:feature:statusbar` / `:feature:disguise` Android 落地；真机回归未执行；静态门禁第 28 步随独立门禁 PR 落地） |
+| 当前状态 | 已实现（`:core:statusbar` 裁决内核与契约 v1.1.0 + `:feature:statusbar` / `:feature:disguise` Android 落地；第 28 步静态门禁已随独立门禁 PR 落地；真机回归未执行） |
 | 优先级 / 里程碑 | P0 / M3.1（缺陷根治，先于 `N-SBAR-001` 真机矩阵放量） |
 | 影响规格 | `N-SBAR-001`、`FEAT-049`、`ADR-021`、`DC-023`（升 v1.1.0）、`QA-011`（补 T-14~T-20）、`SHL-009`、`ARC-011`、`SEC-009`、`N-ACC-001`、`N-CMP-002`、`FEAT-030` |
 | 依赖 | `ADR-001`（大内置化）、`ADR-003`（targetSdk 28）、`ADR-006`（纯 JVM 边界）、`ADR-007`（fail-closed）、`ADR-021`（诚实边界）、`SHL-009`（生效态断言） |
@@ -359,9 +359,9 @@ data class OverlapDecision(
 | O3 裁决归口 | `BarRenderer` / `BarContentBuilder` 不得直接读 `contract.features` / `contract.iconHiding` 决定绘制 |
 | O4 几何读回 | `OVERLAY_BAR` 的 `VerifiedAction` 引用 `StatusBarOverlapGuard.verifyOverlap` |
 | O5 常量同源 | `STATUS_BAR_CONTRACT_MAJOR == 1`、`maxOverlayOwners == 1`、`geometryTtlMs` 边界与 `TokenBounds` 同源；`geometry_cache` 不进导入导出路径 |
-| O6 自测 | `--self-test` ≥ 12 例，登记进 `local_gate.sh` 自测基线 |
+| O6 自测 | `--self-test` 33 例（要求 ≥ 12），登记进 `local_gate.sh` 自测基线 |
 
-`tools/local_gate.sh` 27 → 28 步随独立门禁 PR 落地（业务 PR 不夹带门禁改动，与 `N-SBAR-001` §8.2 同款做法）。
+`tools/local_gate.sh` 27 → 28 步已随独立门禁 PR 落地（业务 PR 不夹带门禁改动，与 `N-SBAR-001` §8.2 同款做法）。自测 33 例之外另做五类真实回退的变异验证，逐一被拦：渲染器直读契约开关（O3）、伪装侧不登记所有权（O2）、单活所有者数被改（O5）、覆盖层读回换成常量真（O4）、伪装模块文案冒称（O1）。
 
 ### 9.3 真机验收（`QA-011` C 组补 T-14~T-20）
 
@@ -402,7 +402,7 @@ data class OverlapDecision(
 | **M0 契约与纯 JVM 内核** | `DC-023` v1.1.0 + `BarGeometry.kt` + `OverlapResolver.kt` + `planWithZones` + `covers` + 单测 | 已完成 |
 | **M1 严格避让 + 单活所有权** | `StatusBarGeometryProbe` / `StatusBarOverlapGuard` / 两个 OverlayService 所有权登记 / `OVERLAY_BAR` 几何读回 / `planLaunch` ⓪ | 已完成 |
 | **M2 遮罩与黑名单精确化 + 校准** | `maskRects` 认校准区、`coversOf`、L0 用户校准、功能页「重叠裁决」卡 | 已完成 |
-| **M3 门禁 / 真机 / 文档** | 第 28 步 `statusbar_overlap_gate.py`（独立门禁 PR）、`QA-011` T-14~T-20、`SPEC-INDEX` / `FEAT-049` / `ADR-021` 联动 | 文档已完成；门禁与真机待执行 |
+| **M3 门禁 / 真机 / 文档** | 第 28 步 `statusbar_overlap_gate.py`（独立门禁 PR）、`QA-011` T-14~T-20、`SPEC-INDEX` / `FEAT-049` / `ADR-021` 联动 | 门禁与文档已完成；真机待执行 |
 
 **提交纪律**：Conventional commits + 中文描述；完成一部分即写入仓库；CI 红灯不合并；「业务 PR 未改门禁」由独立的门禁 PR 承担。
 
