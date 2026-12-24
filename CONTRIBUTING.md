@@ -37,7 +37,7 @@
 ## 工具链（勿单独升降）
 
 Kotlin 2.3.21 / AGP 9.1.1 / Gradle 9.3.1 / Compose BOM 2026.12.00 / JDK 17 /
-compileSdk 36 / minSdk 26 / targetSdk 28。这是 Android-Guru-Agent 已验证的整组
+compileSdk 37 / minSdk 26 / targetSdk 28。这是 Android-Guru-Agent 已验证的整组
 组合，**不接受单独升降某一个**；要升级请整组联动并通过全量 CI。依赖机器人
 的同类升级请求也已按此冻结。
 
@@ -54,6 +54,14 @@ CI 的 `manifests` 任务直接调用同一个脚本，本地与 CI 同源，杜
 
 门禁脚本自身带 `--self-test`（坏输入夹具必须被拒）。改动 `tools/` 下的脚本时
 请先跑自测，别让「扫不到」被当成「没问题」。
+
+## 跨仓自检（可选）
+
+本仓之外还有发布仓、插件中心、预览仓与插件仓，跨仓契约同样 fail-closed。
+`bash tools/verify_selfcheck.sh all` 一次跑完克隆完整性（AC-C1..C5）、主仓门禁、
+跨仓契约与预览仓门禁；方案与证据账本见
+[docs/深渊工具_全仓自检方案.md](docs/深渊工具_全仓自检方案.md)。涉及发布清单、
+插件索引或插件清单的改动，合并前请跑一遍。
 
 ## 提 PR
 
