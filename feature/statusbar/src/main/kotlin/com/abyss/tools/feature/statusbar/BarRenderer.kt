@@ -11,19 +11,26 @@ import com.abyss.tools.core.designsystem.theme.StatusBarPalette
 import com.abyss.tools.core.statusbar.BarContent
 import com.abyss.tools.core.statusbar.BarItem
 import com.abyss.tools.core.statusbar.BarItemKey
+import com.abyss.tools.core.statusbar.BarSnapshot
 import com.abyss.tools.core.statusbar.BarLayout
 import com.abyss.tools.core.statusbar.BarLayoutPlan
+import com.abyss.tools.core.statusbar.BarContentBuilder
 import com.abyss.tools.core.statusbar.BarPlacement
 import com.abyss.tools.core.statusbar.BatteryArt
 import com.abyss.tools.core.statusbar.BatteryStyle
 import com.abyss.tools.core.statusbar.ColorMode
+import com.abyss.tools.core.statusbar.FeatureFlags
 import com.abyss.tools.core.statusbar.HorizAlign
 import com.abyss.tools.core.statusbar.IconSlot
 import com.abyss.tools.core.statusbar.MarqueeBox
 import com.abyss.tools.core.statusbar.MarqueeSpeed
+import com.abyss.tools.core.statusbar.NetSpeedFormat
+import com.abyss.tools.core.statusbar.NetSpeedSample
+import com.abyss.tools.core.statusbar.OverlapDecision
+import com.abyss.tools.core.statusbar.OverlapItems
+import com.abyss.tools.core.statusbar.RectPx
 import com.abyss.tools.core.statusbar.SignalStyle
 import com.abyss.tools.core.statusbar.StatusBarContract
-import com.abyss.tools.core.statusbar.SystemIconId
 import com.abyss.tools.core.statusbar.TextWeight
 import com.abyss.tools.core.statusbar.WifiStyle
 import kotlin.math.max
@@ -103,14 +110,6 @@ internal data class BarMetrics(val density: Float, val scaledDensity: Float)
  */
 internal object BarRenderer {
 
-    /** 遮罩槽位顺序：按常见 ROM 右侧图标排布估算（尽力而为，位置可能与本机不符）。 */
-    private val MASK_SLOTS = listOf(
-        SystemIconId.BATTERY, SystemIconId.WIFI, SystemIconId.MOBILE, SystemIconId.BLUETOOTH,
-        SystemIconId.HEADSET, SystemIconId.ALARM, SystemIconId.DND, SystemIconId.VOLUME,
-        SystemIconId.AIRPLANE, SystemIconId.LOCATION, SystemIconId.CAST, SystemIconId.HOTSPOT,
-        SystemIconId.SYNC, SystemIconId.NFC, SystemIconId.ETHERNET, SystemIconId.WIMAX,
-    )
-
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isSubpixelText = true }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -118,7 +117,12 @@ internal object BarRenderer {
     private val rect = RectF()
 
     /**
+     * 一次绘制（覆盖层 View 与应用内实时条共用）。
+     *
+     * @param decision 重叠裁决：画不画 / 画在哪 / 遮罩画哪只认它，渲染器不再直接读
+     *   契约的功能开关与图标隐藏配置（N-SBAR-002 R2–R5）。应用内条传「无占用区」裁决。
      * @param reduceMotion 系统「减少动态效果」或契约 motion.followReduceMotion 关闭滚动
+     * @return 本帧落位（供读回断言核对「落位不压禁区、被裁项没被画出」）
      */
     fun draw(
         canvas: Canvas,
@@ -127,17 +131,18 @@ internal object BarRenderer {
         metrics: BarMetrics,
         contract: StatusBarContract,
         content: BarContent,
+        decision: OverlapDecision,
         colors: BarColors,
         nowMs: Long,
         cursor: MarqueeCursor,
         reduceMotion: Boolean,
-    ) {
+    ): BarLayoutPlan {
         val dp = { value: Float -> value * metrics.density }
         val sp = { value: Int -> value * metrics.scaledDensity }
-        val plan = layout(width, height, dp, sp, contract, content)
+        val plan = layout(width, height, dp, sp, contract, content, decision)
 
-        // 遮罩先画（盖住系统图标），再画自己的内容
-        if (content.maskSystemIcons) drawMask(canvas, width, height, contract, colors, dp)
+        // 遮罩先画：只画裁决给出的可信矩形（用户校准区）；颜色不可信就不画（裁决层已显式降级）
+        drawMask(canvas, decision.maskRects, colors)
         drawLeading(canvas, plan, contract, content, colors, sp)
         plan.clock?.let { drawClock(canvas, it, contract, content, colors, sp) }
         drawTrailing(canvas, plan, contract, content, colors, sp, metrics.scaledDensity)
@@ -146,6 +151,7 @@ internal object BarRenderer {
             val scrolling = if (fromLyrics) content.lyricScrolling else content.customLineScrolling
             drawMarquee(canvas, box, (content.lyricLine ?: content.customLine).orEmpty(), scrolling, nowMs, cursor, colors, sp, dp, reduceMotion, contract)
         }
+        return plan
     }
 
     /**
@@ -158,6 +164,7 @@ internal object BarRenderer {
         metrics: BarMetrics,
         contract: StatusBarContract,
         content: BarContent,
+        decision: OverlapDecision,
         reduceMotion: Boolean,
     ): Boolean {
         if (reduceMotion) return false
@@ -165,7 +172,7 @@ internal object BarRenderer {
             width, height,
             { value -> value * metrics.density },
             { value -> value * metrics.scaledDensity },
-            contract, content,
+            contract, content, decision,
         ).marquee ?: return false
         val text = (content.lyricLine ?: content.customLine) ?: return false
         val scrolling = if (content.lyricLine != null) content.lyricScrolling else content.customLineScrolling
@@ -175,15 +182,16 @@ internal object BarRenderer {
         return measure(text, Typeface.DEFAULT, sizePx) > usable
     }
 
-    /** 供预览 / 单测复用的落位：先量宽再交给 [BarLayout]。 */
-    fun layout(
+    /** 裁决后的条目集合：先量宽再交给 [BarLayout]；被裁决裁掉的条目不进排布。 */
+    private fun measureItems(
         width: Float,
         height: Float,
         dp: (Float) -> Float,
         sp: (Int) -> Float,
         contract: StatusBarContract,
         content: BarContent,
-    ): BarLayoutPlan {
+        features: FeatureFlags,
+    ): OverlapItems {
         val tokens = contract.tokens
         val clockTypeface = typeface(tokens.clock.weight)
         val clockText = content.clockText?.plus(meridiemSuffix(contract, content))
@@ -220,7 +228,7 @@ internal object BarRenderer {
                     val size = sp(tokens.netSpeed.sizeSp)
                     trailing.add(BarItem(BarItemKey.NET_SPEED, measure(netText, Typeface.DEFAULT, size), size * LINE_HEIGHT))
                 }
-                IconSlot.BATTERY -> if (contract.features.battery && tokens.battery.style != BatteryStyle.HIDDEN) {
+                IconSlot.BATTERY -> if (features.battery && tokens.battery.style != BatteryStyle.HIDDEN) {
                     val slotWidth = when (tokens.battery.style) {
                         BatteryStyle.RING -> batteryHeight
                         BatteryStyle.PERCENT_ONLY -> sp(tokens.clock.sizeSp) * 2.2f
@@ -230,7 +238,7 @@ internal object BarRenderer {
                 }
                 IconSlot.SIGNAL -> trailing.add(BarItem(BarItemKey.SIGNAL, dp(14f), dp(12f)))
                 IconSlot.WIFI -> trailing.add(BarItem(BarItemKey.WIFI, dp(15f), dp(12f)))
-                IconSlot.ABYSS_ICON -> if (contract.features.abyssIcon) {
+                IconSlot.ABYSS_ICON -> if (features.abyssIcon) {
                     trailing.add(BarItem(BarItemKey.ABYSS_ICON, dp(14f), dp(14f)))
                 }
                 IconSlot.METRICS -> if (metricsText.isNotEmpty()) {
@@ -239,7 +247,7 @@ internal object BarRenderer {
                 }
             }
         }
-        return BarLayout.plan(
+        return OverlapItems(
             widthPx = width,
             heightPx = height,
             paddingPx = dp(tokens.cutout.sidePaddingDp.coerceAtMost(48).toFloat()),
@@ -250,6 +258,67 @@ internal object BarRenderer {
             clock = BarItem(BarItemKey.CLOCK, clockWidth, clockHeight).takeIf { content.clockText != null },
             wantMarquee = content.lyricLine != null || content.customLine != null,
             minMarqueePx = dp(MIN_MARQUEE_DP),
+        )
+    }
+
+    /** 把被裁决裁掉的条目剔出待排布集合（按 key，与功能开关无关）。 */
+    private fun OverlapItems.without(cut: Set<BarItemKey>): OverlapItems =
+        copy(
+            leading = leading.filter { it.key !in cut },
+            trailing = trailing.filter { it.key !in cut },
+            clock = clock?.takeIf { it.key !in cut },
+        )
+
+    /** 落位：全部 placement 只落裁决给出的安全空档（无占用区的裁决退回整条布局）。 */
+    fun layout(
+        width: Float,
+        height: Float,
+        dp: (Float) -> Float,
+        sp: (Int) -> Float,
+        contract: StatusBarContract,
+        content: BarContent,
+        decision: OverlapDecision,
+    ): BarLayoutPlan {
+        val items = measureItems(width, height, dp, sp, contract, content, decision.effectiveFeatures).without(decision.blockedKeys)
+        return BarLayout.planWithZones(
+            widthPx = items.widthPx,
+            heightPx = items.heightPx,
+            paddingPx = items.paddingPx,
+            gapPx = items.gapPx,
+            clockAlign = items.clockAlign,
+            leading = items.leading,
+            trailing = items.trailing,
+            clock = items.clock,
+            wantMarquee = items.wantMarquee,
+            minMarqueePx = items.minMarqueePx,
+            forbidden = decision.forbidden,
+        )
+    }
+
+    /**
+     * 「最小占用」落位输入：与瞬时读数无关（网速取最小典型行、监控取「—」占位、
+     * 跑马灯只要求最小宽度）。挂窗前的 R8 判定用它 —— 不拿「此刻恰好空闲无读数」
+     * 当成「永远放不下」。
+     */
+    fun minimalItems(
+        width: Float,
+        height: Float,
+        metrics: BarMetrics,
+        contract: StatusBarContract,
+        features: FeatureFlags,
+    ): OverlapItems {
+        val snapshot = BarSnapshot(
+            atMs = 0L,
+            zone = "UTC",
+            net = NetSpeedSample(NetSpeedFormat.KILOBYTE, 0L, 0L),
+            lyric = "",
+        )
+        val content = BarContentBuilder.build(contract.copy(features = features), snapshot)
+        return measureItems(
+            width, height,
+            { value -> value * metrics.density },
+            { value -> value * metrics.scaledDensity },
+            contract, content, features,
         )
     }
 
@@ -514,36 +583,16 @@ internal object BarRenderer {
     }
 
     /**
-     * 图标隐藏 · 覆盖层遮罩：按常见排布估算系统图标位置并盖以遮罩色。
-     * 诚实边界：位置是估算，ROM 不同可能对不上（UI 同步标注）。
+     * 图标隐藏 · 覆盖层遮罩（N-SBAR-002 R4）：只画裁决给出的 [maskRects]（用户校准的
+     * 占用区），不再按常见 ROM 排布估算槽位 —— 估算当真值正是遮罩盖错位置的根因。
+     * 遮罩色不可信（`BarColors.mask == null`）就不画；裁决层已就此给出显式人话。
      */
-    private fun drawMask(
-        canvas: Canvas,
-        width: Float,
-        height: Float,
-        contract: StatusBarContract,
-        colors: BarColors,
-        dp: (Float) -> Float,
-    ) {
+    private fun drawMask(canvas: Canvas, maskRects: List<RectPx>, colors: BarColors) {
         val mask = colors.mask ?: return
         fillPaint.color = mask
-        val padding = dp(contract.tokens.cutout.sidePaddingDp.coerceAtMost(48).toFloat())
-        contract.iconHiding.systemIcons.forEach { icon ->
-            if (icon == SystemIconId.CLOCK) {
-                val slotWidth = dp(CLOCK_MASK_DP)
-                val left = if (contract.tokens.clock.align == HorizAlign.CENTER) (width - slotWidth) / 2f else padding
-                rect.set(left, 0f, left + slotWidth, height)
-                canvas.drawRect(rect, fillPaint)
-            } else {
-                val index = MASK_SLOTS.indexOf(icon).coerceAtLeast(0)
-                val slot = dp(ICON_MASK_DP)
-                val right = width - padding - index * slot
-                // 不越过中线（另一侧不属于估算范围）
-                if (right - slot > width / 2f) {
-                    rect.set(right - slot, 0f, right, height)
-                    canvas.drawRect(rect, fillPaint)
-                }
-            }
+        maskRects.forEach { zone ->
+            rect.set(zone.left, zone.top, zone.right, zone.bottom)
+            canvas.drawRect(rect, fillPaint)
         }
     }
 
@@ -552,6 +601,4 @@ internal object BarRenderer {
     private const val MIN_SP = 8
     private const val LINE_HEIGHT = 1.15f
     private const val ELLIPSIS = "…"
-    private const val CLOCK_MASK_DP = 56f
-    private const val ICON_MASK_DP = 22f
 }

@@ -33,6 +33,10 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:shell"))
+    // N-SBAR-002：信号伪装覆盖层与状态栏调整覆盖层同区域，共用纯 JVM 的
+    // OverlayOwnerGate 做单活所有权（只依赖内核模块，feature 之间不互相依赖）；
+    // 零新增第三方依赖坐标。
+    implementation(project(":core:statusbar"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

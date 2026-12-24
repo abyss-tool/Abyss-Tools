@@ -19,6 +19,8 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import com.abyss.tools.core.statusbar.OverlayOwnerGate
+import com.abyss.tools.core.statusbar.OverlayOwnerState
 
 /**
  * 状态栏信号显示伪装服务（前台服务 + TYPE_APPLICATION_OVERLAY 覆盖层）。
@@ -38,6 +40,10 @@ import android.view.WindowManager
  *
  * 生命周期：START_STICKY（进程被回收后系统拉起，规格从 prefs 恢复）；
  * 停止即移除窗口、状态栏恢复真实显示（「恢复」语义零残留）。
+ *
+ * 单活所有权（N-SBAR-002 R0）：状态栏区域同一时刻只允许一个覆盖层窗口 ——
+ * 本服务挂窗前先登记 [OverlayOwnerGate]（状态栏调整覆盖层若在屏，先请其让贤），
+ * 摘窗即释放；登记不上就不硬挂。两个覆盖层窗口永不叠加。
  */
 class SignalOverlayService : Service() {
 
@@ -116,15 +122,28 @@ class SignalOverlayService : Service() {
             stopSelf()
             return
         }
+        // N-SBAR-002 单活所有权：信号伪装优先 —— 状态栏调整覆盖层在屏时先请其让贤，
+        // 再登记所有权；让不出或登记不上就不硬挂（绝不两个覆盖层窗口叠加）
+        val ownerFree = OverlayOwnerGate.revoke(OverlayOwnerState.SIGNAL_DISGUISE) &&
+            OverlayOwnerGate.tryClaim(OverlayOwnerState.SIGNAL_DISGUISE) { stopSelf() }
+        if (!ownerFree) {
+            lastError = "状态栏覆盖层被占用，信号伪装未启动"
+            releaseOverlayOwner()
+            stopSelf()
+            return
+        }
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val view = SignalOverlayView(this)
         try {
             wm.addView(view, buildLayoutParams())
         } catch (t: Throwable) {
             lastError = "覆盖层添加失败：${t.message ?: t.javaClass.simpleName}"
+            releaseOverlayOwner()
             stopSelf()
             return
         }
+        // 在屏事实位独立于所有权（状态栏调整侧 R0 双重读回）
+        OverlayOwnerGate.noteSignalDisguise(true)
         overlayView = view
         activeView = view
         isRunning = true
@@ -140,6 +159,13 @@ class SignalOverlayService : Service() {
         overlayView = null
         activeView = null
         isRunning = false
+        releaseOverlayOwner()
+    }
+
+    /** 所有权与在屏事实位随生命周期收尾（未挂窗时调用无害）。 */
+    private fun releaseOverlayOwner() {
+        OverlayOwnerGate.release(OverlayOwnerState.SIGNAL_DISGUISE)
+        OverlayOwnerGate.noteSignalDisguise(false)
     }
 
     private fun buildLayoutParams(): WindowManager.LayoutParams {

@@ -54,6 +54,7 @@ import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.statusbar.BarContentBuilder
 import com.abyss.tools.core.statusbar.LrcFile
+import com.abyss.tools.core.statusbar.OverlapDecision
 import com.abyss.tools.core.statusbar.StatusBarContract
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -136,9 +137,12 @@ internal fun InAppStatusBar(
     val reduceMotion = contract.tokens.motion.followReduceMotion && StatusBarOverlayService.isReduceMotionPreferred(context)
     val widthPx = boxSize.width.toFloat()
     val heightPx = boxSize.height.toFloat()
-    val marqueeActive = remember(content, contract, boxSize, reduceMotion, metrics) {
+    // 应用内条不在状态栏区域：没有占用区与禁区，拿一份「无占用区」裁决走与覆盖层
+    // 相同的渲染入口（N-SBAR-002：渲染器只认裁决，不直接读契约开关）
+    val decision = remember(contract) { OverlapDecision.unrestricted(contract) }
+    val marqueeActive = remember(content, contract, boxSize, reduceMotion, metrics, decision) {
         boxSize != IntSize.Zero &&
-            BarRenderer.isMarqueeActive(widthPx, heightPx, metrics, contract, content, reduceMotion)
+            BarRenderer.isMarqueeActive(widthPx, heightPx, metrics, contract, content, decision, reduceMotion)
     }
     // 只有需要滚动才逐帧重绘；放得下 / 关滚动 / 减少动态效果 → 零帧开销
     LaunchedEffect(marqueeActive) {
@@ -162,6 +166,7 @@ internal fun InAppStatusBar(
             metrics = metrics,
             contract = contract,
             content = content,
+            decision = decision,
             colors = colors,
             nowMs = frameNow,
             cursor = cursor,
