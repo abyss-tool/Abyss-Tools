@@ -9,6 +9,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonObject
 
 /**
@@ -30,11 +31,18 @@ const val STATUS_BAR_SCHEMA = "abyss-statusbar-v1"
 /** 本应用支持的契约主版本（SemVer 主号；不匹配 = 不兼容，拒绝）。 */
 const val STATUS_BAR_CONTRACT_MAJOR = 1
 
+/** 当前契约版本（DC-023 v1.1.0：N-SBAR-002 新增第 11 个顶层键 `overlap`）。 */
+const val STATUS_BAR_CONTRACT_VERSION = "1.1.0"
+
 /** 契约被拒：[message] 给用户看，[detail] 进诊断。 */
 data class ContractRejection(val message: String, val detail: String? = null)
 
 sealed interface ContractDecode {
-    data class Ok(val contract: StatusBarContract) : ContractDecode
+    /**
+     * 解码成功。[migrated] = 文档是旧版（1.0.x，10 个顶层键），已补齐默认避让节 ——
+     * 迁移不是静默降级：事实经此标志上屏（「已从旧版配置补齐避让策略」）。
+     */
+    data class Ok(val contract: StatusBarContract, val migrated: Boolean = false) : ContractDecode
     data class Rejected(val message: String, val detail: String? = null) : ContractDecode
 }
 
@@ -167,6 +175,17 @@ enum class LaunchStrategy(val label: String) {
     MANUAL("手动指定"),
     AUTO_FALLBACK("自动兜底"),
     ONLY_SPECIFIED("仅指定项"),
+}
+
+/** 覆盖层避让策略（N-SBAR-002 `overlap.mode`）。 */
+@Serializable
+enum class OverlapMode(val label: String) {
+    /** 严格避让（默认）：只画不与原状态栏占用区相交的内容，复刻项一律裁掉。 */
+    STRICT_AVOID("严格避让"),
+    /** 遮罩：在用户校准的占用区画遮罩底色，被盖住的系统图标对应复刻项放行。 */
+    MASK("遮罩"),
+    /** 黑名单：系统图标黑名单读回一致时放行对应复刻项。 */
+    BLACKLIST("黑名单"),
 }
 
 // ── 数据模型 ───────────────────────────────────────────────────────────
@@ -386,11 +405,32 @@ data class LaunchConfig(
     val gateConcurrency: Int = 1,
 )
 
+/**
+ * 覆盖层重叠裁决配置（N-SBAR-002，DC-023 v1.1.0 第 11 个顶层键）。
+ *
+ * fail-closed：遮罩不可用时默认**不**自动改用别的模式（`allowMaskFallback = false`），
+ * 只做显式降级并给人话；皮肤底色默认不在非安全区绘制；覆盖层窗口恒单活。
+ */
+@Serializable
+data class OverlapConfig(
+    val mode: OverlapMode = OverlapMode.STRICT_AVOID,
+    /** 遮罩不可用时是否自动降级为严格避让（默认否：显式裁决 + 人话）。 */
+    val allowMaskFallback: Boolean = false,
+    /** 是否允许在非安全区画整条皮肤底色（默认否 —— 禁止用底色「盖住」原状态栏图标）。 */
+    val skinOnUnsafeZone: Boolean = false,
+    /** 几何缓存有效期（0–10000 ms），到期必须重探。 */
+    val geometryTtlMs: Long = 1_500,
+    /** 状态栏覆盖层窗口单活所有权，恒为 1（与 `LaunchConfig.gateConcurrency` 同纪律）。 */
+    val maxOverlayOwners: Int = 1,
+    /** 用户校准区（L0 真值；每块绑定校准时的几何指纹，指纹不符即作废）。 */
+    val calibratedZones: List<ZoneSpec> = emptyList(),
+)
+
 /** DC-023 契约文档。 */
 @Serializable
 data class StatusBarContract(
     val schema: String = STATUS_BAR_SCHEMA,
-    val version: String = "1.0.0",
+    val version: String = STATUS_BAR_CONTRACT_VERSION,
     val preset: BarPreset = BarPreset.ABYSS_NATIVE,
     val features: FeatureFlags = FeatureFlags(),
     val tokens: ThemeTokens = ThemeTokens(),
@@ -399,6 +439,7 @@ data class StatusBarContract(
     val customText: CustomTextConfig = CustomTextConfig(),
     val iconHiding: IconHidingConfig = IconHidingConfig(),
     val launch: LaunchConfig = LaunchConfig(),
+    val overlap: OverlapConfig = OverlapConfig(),
 )
 
 // ── 数值边界 ───────────────────────────────────────────────────────────
@@ -431,6 +472,10 @@ object TokenBounds {
     const val COOLDOWN_MS_MAX = 60_000L
     const val MAX_RETRIES_MIN = 0
     const val MAX_RETRIES_MAX = 3
+    const val GEOMETRY_TTL_MS_MIN = 0L
+    const val GEOMETRY_TTL_MS_MAX = 10_000L
+    const val CALIBRATED_ZONE_MAX_DP = 4096
+    const val OVERLAY_OWNERS = 1
     val OPACITY_RANGE = 0.0..1.0
     val ICON_ORDER_MAX = IconSlot.entries.size
     const val TINT_HEX_PATTERN = "^#[0-9A-Fa-f]{6}$"
@@ -440,6 +485,11 @@ object TokenBounds {
 
 private val TINT_HEX = Regex(TokenBounds.TINT_HEX_PATTERN)
 private val SHA256 = Regex(TokenBounds.SHA256_PATTERN)
+
+/** 允许进契约的校准区种类（挖孔区由平台探测产出、`USER_CALIBRATED` 为保留值，均不进契约）。 */
+private val CALIBRATABLE_KINDS = setOf(
+    ZoneKind.LEADING_NOTIFICATION_ICON, ZoneKind.CENTER_CLOCK, ZoneKind.TRAILING_SYSTEM_ICON,
+)
 
 // ── 校验 ───────────────────────────────────────────────────────────────
 
@@ -580,6 +630,47 @@ fun validateStatusBarContract(contract: StatusBarContract): List<ContractRejecti
     }
     if (launch.gateConcurrency != 1) bad("并发闸门恒为 1（同一功能单活）", "launch.gateConcurrency=${launch.gateConcurrency}")
 
+    // ── N-SBAR-002：覆盖层重叠裁决（DC-023 v1.1.0）────────────────────────
+    val overlap = contract.overlap
+    if (overlap.maxOverlayOwners != TokenBounds.OVERLAY_OWNERS) {
+        bad("状态栏覆盖层只能单活", "overlap.maxOverlayOwners=${overlap.maxOverlayOwners}")
+    }
+    overlap.geometryTtlMs.let {
+        if (it < TokenBounds.GEOMETRY_TTL_MS_MIN || it > TokenBounds.GEOMETRY_TTL_MS_MAX) {
+            bad("几何缓存有效期须在 0–10000 毫秒", "overlap.geometryTtlMs=$it")
+        }
+    }
+    when (overlap.mode) {
+        OverlapMode.MASK -> if (hiding.mode != IconHidingMode.OVERLAY_MASK) {
+            bad("避让策略选了遮罩，但图标隐藏模式不是覆盖层遮罩", "overlap.mode=MASK iconHiding.mode=${hiding.mode}")
+        }
+        OverlapMode.BLACKLIST -> {
+            if (hiding.mode != IconHidingMode.SHIZUKU_BLACKLIST) {
+                bad("避让策略选了黑名单，但图标隐藏模式不是系统图标黑名单", "overlap.mode=BLACKLIST iconHiding.mode=${hiding.mode}")
+            }
+            if (hiding.systemIcons.isEmpty()) bad("已选择黑名单避让，但未选择要隐藏的系统图标", "iconHiding.systemIcons=[]")
+        }
+        OverlapMode.STRICT_AVOID -> Unit
+    }
+    val zones = overlap.calibratedZones
+    zones.forEach { zone ->
+        if (zone.kind !in CALIBRATABLE_KINDS) bad("校准区种类须为左侧区 / 居中时钟区 / 右侧区", "calibratedZones.kind=${zone.kind}")
+        if (zone.startDp < 0 || zone.endDp <= zone.startDp || zone.endDp > TokenBounds.CALIBRATED_ZONE_MAX_DP) {
+            bad("校准区须为 0–${TokenBounds.CALIBRATED_ZONE_MAX_DP} dp 内的起止区间", "calibratedZones=${zone.kind} ${zone.startDp}–${zone.endDp}")
+        }
+        if (!SHA256.matches(zone.geometryFingerprint)) bad("校准区几何指纹须为 64 位十六进制")
+    }
+    // 起止重叠判定只对结构合法的区间做（上面已各自记过违例，这里不重复报）
+    val wellFormed = zones.filter { it.startDp >= 0 && it.startDp < it.endDp }
+    wellFormed.sortedBy { it.startDp }.zipWithNext().forEach { (a, b) ->
+        if (a.endDp > b.startDp) bad("校准区不得互相重叠", "calibratedZones ${a.kind} ${a.startDp}–${a.endDp} × ${b.kind} ${b.startDp}–${b.endDp}")
+    }
+    if (zones.isNotEmpty() &&
+        (wellFormed.none { it.kind == ZoneKind.LEADING_NOTIFICATION_ICON } || wellFormed.none { it.kind == ZoneKind.TRAILING_SYSTEM_ICON })
+    ) {
+        bad("校准须同时框选左侧区与右侧区（只校准一侧无法保证另一侧不重叠）")
+    }
+
     fun checkMethod(feature: FeatureId, method: MethodId, where: String) {
         val known = LaunchRegistry.displaysOf(feature)
         if (method !in known) {
@@ -623,13 +714,22 @@ fun validateStatusBarContract(contract: StatusBarContract): List<ContractRejecti
  * 解码三段：① 预检顶层结构（schema / 版本 / 键集合）给出精确人话；
  * ② 严格反序列化（未知键、类型不符、未知枚举一律抛错 → 人话 + 技术细节）；
  * ③ 语义校验 [validateStatusBarContract]，全部违例一并返回。
+ *
+ * v1.1.0 迁移桥（N-SBAR-002）：旧版（1.0.x）文档**恰好**只有 10 个旧键且没有 `overlap`
+ * 时，补默认 [OverlapConfig] 再走严格反序列化，并以 `migrated = true` 返回 ——
+ * 迁移事实进诊断并在功能页提示。**迁移不是静默降级**：未知键、坏 JSON、坏版本、
+ * 未知枚举照旧拒绝；`overlap` 节里出现未知子键同样拒绝。
  */
 object StatusBarContractCodec {
 
-    private val TOP_KEYS = listOf(
+    /** v1.0.x 的 10 个顶层键（迁移桥的识别依据：与它完全相等才算旧版文档）。 */
+    private val LEGACY_TOP_KEYS = listOf(
         "schema", "version", "preset", "features", "tokens",
         "lyrics", "icon", "customText", "iconHiding", "launch",
     )
+
+    /** v1.1.0 的 11 个顶层键，不多不少。 */
+    private val TOP_KEYS = LEGACY_TOP_KEYS + "overlap"
 
     private val json = Json {
         // fail-closed：未知键一律拒绝（不静默吞掉，防「写了没生效」）
@@ -655,9 +755,12 @@ object StatusBarContractCodec {
             .getOrElse { return ContractDecode.Rejected("配置顶层必须是对象") }
 
         val keys = obj.keys
-        val missing = TOP_KEYS.filter { it !in keys }
+        val legacy = keys == LEGACY_TOP_KEYS.toSet()
+        val missing = TOP_KEYS.filter { it !in keys && !(legacy && it == "overlap") }
         val unknown = keys.filter { it !in TOP_KEYS }
-        if (missing.isNotEmpty()) return ContractDecode.Rejected("配置缺少字段：${missing.joinToString("、")}")
+        // 旧键齐全但夹带未知键：只差一个 overlap，此时「未知字段」才是真问题，先报它
+        val unknownFirst = unknown.isNotEmpty() && missing.all { it == "overlap" }
+        if (missing.isNotEmpty() && !unknownFirst) return ContractDecode.Rejected("配置缺少字段：${missing.joinToString("、")}")
         if (unknown.isNotEmpty()) return ContractDecode.Rejected("配置出现未知字段：${unknown.joinToString("、")}")
         fun stringAt(key: String): String? = (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
         val schema = stringAt("schema") ?: return ContractDecode.Rejected("schema 必须是字符串")
@@ -679,7 +782,8 @@ object StatusBarContractCodec {
         }
 
         // 未知枚举 / 类型不符在这里抛出；预检已覆盖结构，剩余错误带技术细节回传
-        val contract = runCatching { json.decodeFromJsonElement(StatusBarContract.serializer(), obj) }
+        val document = if (legacy) JsonObject(obj + ("overlap" to json.encodeToJsonElement(OverlapConfig()))) else obj
+        val contract = runCatching { json.decodeFromJsonElement(StatusBarContract.serializer(), document) }
             .getOrElse { failure ->
                 val detail = (failure as? SerializationException)?.message ?: failure.message
                 return ContractDecode.Rejected("配置字段无法识别（取值或类型不受支持）", detail?.take(240))
@@ -692,7 +796,8 @@ object StatusBarContractCodec {
                 violations.joinToString(" | ") { "${it.message}（${it.detail ?: "-"}）" }.take(600),
             )
         }
-        return ContractDecode.Ok(contract)
+        // 旧版文档补齐了第 11 个键，即已是 v1.1.0 形态：版本号随之钉到 1.1.0，回写时自洽
+        return ContractDecode.Ok(if (legacy) contract.copy(version = STATUS_BAR_CONTRACT_VERSION) else contract, migrated = legacy)
     }
 
     /** 文档体量上限（防畸形输入：一份偏好配置远用不到这么长）。 */

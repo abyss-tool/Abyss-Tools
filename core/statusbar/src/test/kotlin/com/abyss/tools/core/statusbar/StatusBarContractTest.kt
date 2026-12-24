@@ -234,7 +234,147 @@ class StatusBarContractTest {
         assertTrue(raw.contains("\"tintHex\":null"))
         assertTrue(raw.contains("\"slot\":\"OVERLAY_SELF_DRAW\""))
         assertTrue(raw.contains("\"schema\":\"abyss-statusbar-v1\""))
-        assertTrue(raw.contains("\"version\":\"1.0.0\""))
+        assertTrue(raw.contains("\"version\":\"1.1.0\""))
+        assertTrue("第 11 个顶层键自描述", raw.contains("\"overlap\":{") && raw.contains("\"maxOverlayOwners\":1") && raw.contains("\"calibratedZones\":[]"))
+    }
+
+    // ── N-SBAR-002：DC-023 v1.1.0 避让节 ───────────────────────────────
+
+    /** 旧版（1.0.x）文档：恰为 10 个旧键、无 overlap。 */
+    private fun legacy(block: (JsonObject) -> JsonObject = { it }): String {
+        val root = Json.parseToJsonElement(StatusBarContractCodec.encode(StatusBarContract())).jsonObject
+        val old = JsonObject(block(JsonObject(root - "overlap")) + ("version" to JsonPrimitive("1.0.0")))
+        return Json.encodeToString(JsonObject.serializer(), old)
+    }
+
+    private val zoneFingerprint = "a1".repeat(32)
+
+    private fun calibrated(
+        zones: List<ZoneSpec> = listOf(
+            ZoneSpec(ZoneKind.LEADING_NOTIFICATION_ICON, 0, 70, zoneFingerprint),
+            ZoneSpec(ZoneKind.TRAILING_SYSTEM_ICON, 290, 360, zoneFingerprint),
+        ),
+    ) = OverlapConfig(mode = OverlapMode.BLACKLIST, geometryTtlMs = 3_000, calibratedZones = zones)
+
+    private val blacklistHiding = IconHidingConfig(IconHidingMode.SHIZUKU_BLACKLIST, listOf(SystemIconId.BATTERY))
+
+    @Test
+    fun `迁移桥：1_0_x 文档补齐默认避让节并标记 migrated`() {
+        val raw = legacy { JsonObject(it + ("features" to JsonObject((it["features"] as JsonObject) + ("clock" to JsonPrimitive(true))))) }
+        val result = StatusBarContractCodec.decode(raw)
+        assertTrue("应当迁移成功，却被拒：${(result as? ContractDecode.Rejected)?.message}", result is ContractDecode.Ok)
+        result as ContractDecode.Ok
+        assertTrue(result.migrated)
+        assertEquals(OverlapConfig(), result.contract.overlap)
+        assertEquals("1.1.0", result.contract.version)
+        assertTrue("用户配置原样保留", result.contract.features.clock)
+        assertTrue(validateStatusBarContract(result.contract).isEmpty())
+        val again = StatusBarContractCodec.decode(StatusBarContractCodec.encode(result.contract)) as ContractDecode.Ok
+        assertFalse("回写后的 1.1.0 文档不再算迁移", again.migrated)
+        assertEquals(result.contract, again.contract)
+    }
+
+    @Test
+    fun `迁移桥不是静默降级：旧文档夹带未知键或缺键照旧拒绝`() {
+        val extra = legacy { JsonObject(it + ("effectScope" to JsonPrimitive("x"))) }
+        assertTrue(rejected(extra).message.contains("未知字段：effectScope"))
+        val missing = legacy { JsonObject(it - "launch") }
+        assertTrue(rejected(missing).message.contains("缺少字段：launch"))
+        assertFalse((StatusBarContractCodec.decode(StatusBarContractCodec.encode(StatusBarContract())) as ContractDecode.Ok).migrated)
+    }
+
+    @Test
+    fun `overlap 节的未知子键与坏枚举一律拒绝`() {
+        val unknownKey = edit { obj ->
+            val overlap = obj["overlap"] as JsonObject
+            obj + ("overlap" to JsonObject(overlap + ("zones" to JsonPrimitive("x"))))
+        }
+        assertEquals("配置字段无法识别（取值或类型不受支持）", rejected(unknownKey).message)
+        val badMode = edit { obj ->
+            val overlap = obj["overlap"] as JsonObject
+            obj + ("overlap" to JsonObject(overlap + ("mode" to JsonPrimitive("FORCE"))))
+        }
+        assertTrue(rejected(badMode).message.contains("无法识别"))
+    }
+
+    @Test
+    fun `1_1_0 文档缺 overlap 即拒绝并点名`() {
+        val raw = edit { JsonObject(it - "overlap" - "launch") }
+        assertEquals("配置缺少字段：launch、overlap", rejected(raw).message)
+    }
+
+    @Test
+    fun `状态栏覆盖层只能单活`() {
+        val two = StatusBarContract(overlap = OverlapConfig(maxOverlayOwners = 2))
+        assertTrue(rejected(StatusBarContractCodec.encode(two)).message.contains("只能单活"))
+        val zero = StatusBarContract(overlap = OverlapConfig(maxOverlayOwners = 0))
+        assertTrue(rejected(StatusBarContractCodec.encode(zero)).message.contains("只能单活"))
+    }
+
+    @Test
+    fun `几何缓存有效期须在 0 到 10000 毫秒之间`() {
+        listOf(-1L, 10_001L).forEach { ttl ->
+            val raw = StatusBarContractCodec.encode(StatusBarContract(overlap = OverlapConfig(geometryTtlMs = ttl)))
+            assertTrue("$ttl 应被拒", rejected(raw).message.contains("几何缓存有效期"))
+        }
+        listOf(0L, 10_000L).forEach { ttl ->
+            assertTrue(StatusBarContractCodec.decode(StatusBarContractCodec.encode(StatusBarContract(overlap = OverlapConfig(geometryTtlMs = ttl)))) is ContractDecode.Ok)
+        }
+    }
+
+    @Test
+    fun `避让策略与图标隐藏模式必须一致`() {
+        fun withOverlap(overlap: OverlapConfig, hiding: IconHidingConfig) =
+            StatusBarContractCodec.encode(StatusBarContract(overlap = overlap, iconHiding = hiding))
+        val maskMismatch = withOverlap(OverlapConfig(mode = OverlapMode.MASK), IconHidingConfig(IconHidingMode.NONE))
+        assertTrue(rejected(maskMismatch).message.contains("选了遮罩"))
+        val listMismatch = StatusBarContractCodec.encode(
+            StatusBarContract(
+                overlap = OverlapConfig(mode = OverlapMode.BLACKLIST),
+                iconHiding = IconHidingConfig(IconHidingMode.OVERLAY_MASK, listOf(SystemIconId.BATTERY)),
+                tokens = ThemeTokens(color = ColorTokens(tintHex = "#1B1C20")),
+            ),
+        )
+        assertTrue(rejected(listMismatch).message.contains("选了黑名单"))
+        val emptyIcons = withOverlap(OverlapConfig(mode = OverlapMode.BLACKLIST), IconHidingConfig(IconHidingMode.SHIZUKU_BLACKLIST))
+        assertTrue(rejected(emptyIcons).message.contains("未选择要隐藏的系统图标"))
+    }
+
+    @Test
+    fun `校准区：非法种类、越界逆序、坏指纹逐条被拒`() {
+        fun withZone(vararg zones: ZoneSpec) =
+            StatusBarContractCodec.encode(StatusBarContract(overlap = OverlapConfig(calibratedZones = zones.toList())))
+        val cases = listOf(
+            "种类须为" to withZone(ZoneSpec(ZoneKind.CENTER_CUTOUT, 160, 200, zoneFingerprint), ZoneSpec(ZoneKind.TRAILING_SYSTEM_ICON, 290, 360, zoneFingerprint)),
+            "起止区间" to withZone(ZoneSpec(ZoneKind.LEADING_NOTIFICATION_ICON, -1, 70, zoneFingerprint), ZoneSpec(ZoneKind.TRAILING_SYSTEM_ICON, 290, 360, zoneFingerprint)),
+            "起止区间" to withZone(ZoneSpec(ZoneKind.LEADING_NOTIFICATION_ICON, 0, 70, zoneFingerprint), ZoneSpec(ZoneKind.TRAILING_SYSTEM_ICON, TokenBounds.CALIBRATED_ZONE_MAX_DP, TokenBounds.CALIBRATED_ZONE_MAX_DP + 1, zoneFingerprint)),
+            "起止区间" to withZone(ZoneSpec(ZoneKind.LEADING_NOTIFICATION_ICON, 70, 70, zoneFingerprint), ZoneSpec(ZoneKind.TRAILING_SYSTEM_ICON, 290, 360, zoneFingerprint)),
+            "64 位十六进制" to withZone(ZoneSpec(ZoneKind.LEADING_NOTIFICATION_ICON, 0, 70, "fp"), ZoneSpec(ZoneKind.TRAILING_SYSTEM_ICON, 290, 360, zoneFingerprint)),
+        )
+        cases.forEach { (label, raw) ->
+            assertTrue("$label 应被拒：$raw", rejected(raw).message.contains(label))
+        }
+        val overlapZones = withZone(ZoneSpec(ZoneKind.LEADING_NOTIFICATION_ICON, 0, 150, zoneFingerprint), ZoneSpec(ZoneKind.CENTER_CLOCK, 100, 160, zoneFingerprint), ZoneSpec(ZoneKind.TRAILING_SYSTEM_ICON, 290, 360, zoneFingerprint))
+        assertTrue(rejected(overlapZones).message.contains("不得互相重叠"))
+        val adjacent = withZone(ZoneSpec(ZoneKind.LEADING_NOTIFICATION_ICON, 0, 150, zoneFingerprint), ZoneSpec(ZoneKind.CENTER_CLOCK, 150, 160, zoneFingerprint), ZoneSpec(ZoneKind.TRAILING_SYSTEM_ICON, 290, 360, zoneFingerprint))
+        assertTrue("相接不算重叠", StatusBarContractCodec.decode(adjacent) is ContractDecode.Ok)
+    }
+
+    @Test
+    fun `校准须左右两侧齐全`() {
+        val raw = StatusBarContractCodec.encode(StatusBarContract(overlap = OverlapConfig(calibratedZones = listOf(ZoneSpec(ZoneKind.LEADING_NOTIFICATION_ICON, 0, 70, zoneFingerprint)))))
+        assertTrue(rejected(raw).message.contains("须同时框选左侧区与右侧区"))
+        assertEquals(4096, TokenBounds.CALIBRATED_ZONE_MAX_DP)
+    }
+
+    @Test
+    fun `1_1_0 契约带避让节往返无损且合法`() {
+        val contract = StatusBarContract(overlap = calibrated(), iconHiding = blacklistHiding)
+        assertTrue(validateStatusBarContract(contract).isEmpty())
+        assertEquals(contract, ok(StatusBarContractCodec.encode(contract)))
+        assertEquals(OverlapMode.BLACKLIST, contract.overlap.mode)
+        assertEquals(1, STATUS_BAR_CONTRACT_MAJOR)
+        assertEquals("1.1.0", StatusBarContract().version)
     }
 
     @Test
