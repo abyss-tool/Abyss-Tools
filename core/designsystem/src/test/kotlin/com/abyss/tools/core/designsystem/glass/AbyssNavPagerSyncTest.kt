@@ -37,10 +37,12 @@ class AbyssNavPagerSyncTest {
 
     @Test
     fun `越档上限 - 快甩至多越一档`() {
-        // 位置 0.4 + 极速前向（外推 10 页）→ 仍只到 1（nearest+1 上限）
+        // 位置 0.4（nearest 0）+ 极速前向外推 10 页 → 上限 1（nearest+1）
         assertEquals(1, resolvePagerSettleTarget(0.4f, 40f, 4))
-        // 位置 2.6 + 极速反向 → 仍只到 1（nearest−1 下限）
-        assertEquals(1, resolvePagerSettleTarget(2.6f, -40f, 4))
+        // 位置 2.6（nearest 3）+ 极速反向 → 下限 2（nearest−1）
+        assertEquals(2, resolvePagerSettleTarget(2.6f, -40f, 4))
+        // 位置 1.5（nearest 2，半档 tie 朝正无穷）+ 极速反向 → 下限 1
+        assertEquals(1, resolvePagerSettleTarget(1.5f, -40f, 4))
     }
 
     @Test
