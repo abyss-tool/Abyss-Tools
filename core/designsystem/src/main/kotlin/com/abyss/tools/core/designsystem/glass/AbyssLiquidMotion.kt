@@ -256,6 +256,13 @@ class AbyssLiquidMotion internal constructor(
     val isDragging: State<Boolean> get() = _isDragging
 
     /**
+     * N-UI-016 外部驱动模式：位置由外部连续源（HorizontalPager 画布位置流）
+     * 直写 —— 置位后 [select] 回灌停用（防双写抢占 indexAnim），透镜的
+     * 拉伸 / 尾缘 / 按压 / 形变通道照常解析。
+     */
+    var externalDriven: Boolean = false
+
+    /**
      * 吸附中标志（N-UI-003 R05）：松手 → 前缘吸附 spring 跑完的窗口。
      * 该窗口内外部 selectedIndex 仍不回灌（回灌会与吸附弹簧抢同一个
      * Animatable）。
@@ -377,6 +384,24 @@ class AbyssLiquidMotion internal constructor(
     }
 
     /**
+     * N-UI-016 外部驱动：连续位置源（画布 PagerState 位置流）直写前缘 ——
+     * 绝对位置 snapTo（零内部弹簧，透镜与画布逐帧锁步）；尾缘让位 /
+     * 拉伸几何照常由 followTrail 解析。拖动 / 吸附窗口与自驱手势互斥
+     *（dragJob / settleJob 就地取消）。
+     */
+    fun drivePosition(position: Float) {
+        externalDriven = true
+        val target = position.coerceIn(0f, maxIndex)
+        dragJob?.cancel()
+        settleJob?.cancel()
+        settleJob = null
+        dragJob = scope.launch {
+            indexAnim.snapTo(target)
+            followTrail(force = false)
+        }
+    }
+
+    /**
      * 尾缘跟随：锚点 = 前缘所在槽位（[resolveTrailAnchor]）。只在锚点换槽
      * 时重启尾缘弹簧 —— 每帧重启会让弹簧永远从零初速起步、尾缘永远追不上。
      */
@@ -461,8 +486,15 @@ fun rememberAbyssLiquidMotion(
     // 收敛后由 select / endDrag 收口。N-UI-003 R05：isSettling 窗口内
     // 同样不回灌 —— 外部 selectedIndex 还是旧档，回灌会与吸附弹簧抢
     // indexAnim（液滴先弹回旧档再修正的实机退化）。
+    // N-UI-016：外部驱动模式（画布位置流直写）下同样停用 —— 双写会与
+    // drivePosition 抢 indexAnim。
     LaunchedEffect(motion.isDragging.value, motion.isSettling.value, currentSelected) {
-        if (!motion.isDragging.value && !motion.isSettling.value) motion.select(currentSelected)
+        if (!motion.externalDriven &&
+            !motion.isDragging.value &&
+            !motion.isSettling.value
+        ) {
+            motion.select(currentSelected)
+        }
     }
     return motion
 }
