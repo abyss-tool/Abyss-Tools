@@ -470,6 +470,16 @@ feature/statusbar/src/main/kotlin/com/abyss/tools/feature/statusbar/StatusBarTun
 core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/LaunchOrchestrator.kt :: fun planLaunch( :: 启动决策纯函数入口
 core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/ClockCalendar.kt :: private val TABLE = intArrayOf( :: 农历年表（香港天文台官方表派生，tools/gen_lunar_table.py 可复现）
 
+# ── N-SBAR-002 · 状态栏重叠冲突消解（2026-12，修订 N-SBAR-001 / DC-023 v1.1.0）──
+core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/OverlapResolver.kt :: object OverlapResolver :: 重叠裁决唯一出口（R0–R9 纯函数；渲染器只认裁决）
+core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/OverlapResolver.kt :: object OverlayOwnerGate :: 状态栏覆盖层单活所有权（信号伪装与状态栏调整互斥）
+core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/StatusBarContract.kt :: const val STATUS_BAR_CONTRACT_VERSION = "1.1.0" :: DC-023 v1.1.0（第 11 个顶层键 overlap + 迁移桥）
+core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/BarLayout.kt :: fun planWithZones( :: 安全空档排布（无禁区时与 plan() 逐位一致）
+feature/statusbar/src/main/kotlin/com/abyss/tools/feature/statusbar/StatusBarOverlapGuard.kt :: fun verifyOverlap( :: 覆盖层几何读回断言（OVERLAY_BAR 的 verify）
+feature/statusbar/src/main/kotlin/com/abyss/tools/feature/statusbar/StatusBarOverlapGuard.kt :: fun handoffFromSignalDisguise( :: 显式交接入口（先撤后挂，永不叠加）
+feature/statusbar/src/main/kotlin/com/abyss/tools/feature/statusbar/StatusBarTuningScreen.kt :: private fun OverlapVerdictCard( :: 功能页重叠裁决卡（逐条人话 + 去校准 / 交接）
+feature/disguise/src/main/kotlin/com/abyss/tools/feature/disguise/SignalOverlayService.kt :: OverlayOwnerState.SIGNAL_DISGUISE :: 信号伪装覆盖层登记单活所有权
+
 # ── N-UI-008 §28 · 视频贴近重构批次（2026-12-21）────────────────────
 # 用户指令「优化赛博朋克2077主题，让其更加贴近这段视频，允许完全重构结构，
 # UI，风格，主题，文字，仅限于赛博朋克2077主题开启时」：面板锁定框（1dp
