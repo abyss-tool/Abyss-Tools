@@ -23,8 +23,10 @@ class HudThemeTest {
 
     @Test
     fun 冻结色板_与规格表逐hex一致() {
-        assertEquals(Color(0xFF0A0A0F), HudTokens.Bg)
-        assertEquals(Color(0xFF14070B), HudTokens.Surface)
+        // §30 高对比霓虹重构：Bg #0A0A0F → #06060B（骨架压暗）。
+        assertEquals(Color(0xFF06060B), HudTokens.Bg)
+        // §30：Surface #14070B → #0C080E（暖红相 → 中性冷黑，且更暗）。
+        assertEquals(Color(0xFF0C080E), HudTokens.Surface)
         // §16 红艳：#FF2B3D → #FF0A3C（纯霓虹红，去绿相泥感）。
         assertEquals(Color(0xFFFF0A3C), HudTokens.Red)
         // §16 红艳：#B31E2C → #E01238（仍处装饰档 <4.5:1）。
@@ -39,7 +41,8 @@ class HudThemeTest {
         // §26 三色制：hud.white #FFFFFF 白色过渡入表（每主题第三色，
         // 承接 §15 退役的随机字色 —— 正文恒白，见下方对比度钉死）。
         assertEquals(Color(0xFFFFFFFF), HudTokens.White)
-        assertEquals(Color(0xFF9A8589), HudTokens.TextDim)
+        // §30：TextDim #9A8589（暖灰 5.73:1）→ #A9B4C0（冷中性，on Bg 9.61:1）。
+        assertEquals(Color(0xFFA9B4C0), HudTokens.TextDim)
     }
 
     // ── §3.3 等宽三层字阶冻结（M2 组件批次）──────────────────────────
@@ -53,12 +56,13 @@ class HudThemeTest {
 
     @Test
     fun 派生令牌_红底透明度族冻结() {
-        // gridLine = red @ 20%（§27 方格回归：6% 近黑底不可见 → 提浓可感）
-        // / scanLine = red @ 4% / stroke = red @ 95%
-        // （§16 红艳：stroke 55% → 95%，暗底混色发糊根因修正）
+        // gridLine = red @ 20%（§27 方格回归：6% 近黑底不可见 → 提浓可感；
+        // §30 基座压暗后维持 20%）/ scanLine = red @ 7%（§30：4% 不可感
+        // → CRT 可见档）/ stroke = red @ 100%（§30 实色：95% → 100%，
+        // 零 alpha 雾感）
         assertEquals(HudTokens.Red.copy(alpha = 0.20f), HudTokens.GridLine)
-        assertEquals(HudTokens.Red.copy(alpha = 0.04f), HudTokens.ScanLine)
-        assertEquals(HudTokens.Red.copy(alpha = 0.95f), HudTokens.Stroke)
+        assertEquals(HudTokens.Red.copy(alpha = 0.07f), HudTokens.ScanLine)
+        assertEquals(HudTokens.Red.copy(alpha = 1.00f), HudTokens.Stroke)
     }
 
     // ── §18 鲜艳化 chrome 透明度族冻结（用户裁决「要更鲜艳」）──────────
@@ -67,14 +71,17 @@ class HudThemeTest {
     fun chrome鲜艳化透明度族_18批提浓档位冻结() {
         // §16 曾冻结强调色线族 55%（当时用户未裁决加浓）；§18 用户裁决
         // 「权限管理那个颜色很难看，要更鲜艳一点，其他模块也改一下」——
-        // 提浓口径自此全线族化：描边 0.85 / 粗横带 0.80 / 点阵带 0.70。
-        // §20 无边框批次（2026-12-14 用户指令「取消掉所有边框但保留原本
-        // 布局」）：色签 1.0 / 角标 1.0 两档随锁定框整族退役删除 ——
-        // 存量三值继续冻结（StrokeAlpha 消费面仅余底栏 HUD 外观变体，
-        // BandAlpha / DotAlpha 装饰带原样）。
-        assertEquals(0.85f, HudChrome.StrokeAlpha, 0f)
-        assertEquals(0.8f, HudChrome.BandAlpha, 0f)
-        assertEquals(0.7f, HudChrome.DotAlpha, 0f)
+        // 提浓口径自此全线族化；§20 无边框批次（2026-12-14 用户指令
+        // 「取消掉所有边框但保留原本布局」）：色签 1.0 / 角标 1.0 两档随
+        // 锁定框整族退役删除。
+        // §30 霓虹实色批次（2026-12-24）重定标：描边 0.85 → **1.0 实色**
+        // / 粗横带 0.80 → 0.92 / 点阵带 0.70 → 0.85 —— 雾感清除。
+        assertEquals(1.00f, HudChrome.StrokeAlpha, 0f)
+        assertEquals(0.92f, HudChrome.BandAlpha, 0f)
+        assertEquals(0.85f, HudChrome.DotAlpha, 0f)
+        // §30：扫描线 4% → 7%（CRT 回归可见档）+ 顶辉光 0.28 → 0.32。
+        assertEquals(0.07f, HudChrome.ScanLineAlpha, 0f)
+        assertEquals(0.32f, HudChrome.GlowTopAlpha, 0f)
     }
 
     // ── §29 海报贴近批次：面板霓虹辉光双层冻结 ──────────────────────────
@@ -106,9 +113,12 @@ class HudThemeTest {
 
     @Test
     fun 三色对比度_主副色调与白色过渡_信息层不低于4_5比1() {
-        // §26 三色制：主色调 swatch = 线族 primary（信息层线色，§16 红艳
-        // 后 5.04 / 12.84 / 16.34 on Bg，on Surface 只高不低）；白色过渡
-        // 承接全部正文 role，逐档钉 ≥4.5:1；次级 TextDim 口径不变。
+        // §26 三色制：主色调 swatch = 线族 primary（信息层线色，§30 基座
+        // 压暗后 5.16 / 13.14 / 16.73 on Bg，on Surface 只高不低）；白色过渡
+        // 承接全部正文 role，逐档钉 ≥4.5:1。
+        // §30 高对比重构：TextDim 次要信息层红线由 4.5 收紧至 **7.0**
+        // （实测 on Bg 9.61 / on Surface 9.44:1）—— 高对比次要信息一经
+        // 落库即钉死，回降即红（与第 19 步门禁 [S2] 同批收紧）。
         CyberpunkAccent.entries.forEach { accent ->
             assertTrue(
                 "${accent} 主色调 swatch on Bg ≥4.5:1，实测 ${contrast(accent.swatch, HudTokens.Bg)}",
@@ -121,7 +131,8 @@ class HudThemeTest {
         }
         assertTrue(contrast(HudTokens.White, HudTokens.Bg) >= 4.5)
         assertTrue(contrast(HudTokens.White, HudTokens.Surface) >= 4.5)
-        assertTrue(contrast(HudTokens.TextDim, HudTokens.Bg) >= 4.5)
+        assertTrue(contrast(HudTokens.TextDim, HudTokens.Bg) >= 7.0)
+        assertTrue(contrast(HudTokens.TextDim, HudTokens.Surface) >= 7.0)
     }
 
     @Test
@@ -369,8 +380,9 @@ class HudThemeTest {
     @Test
     fun 面板底_随强调色派生且TextDim对比度三档达标() {
         // §28：面板阶梯随强调色派生（霓虹青档暗青 / 荧光黄档暗橄榄），
-        // 青档 / 黄档不再沿用 §27 的手写红族阶梯；TextDim 次要文字 on 面板底
-        // 与阶梯任意面 ≥4.5:1（黄档是最亮暗阶 —— PanelFillFraction 0.11 的上限依据）。
+        // 青档 / 黄档不再沿用 §27 的手写红族阶梯；§30：TextDim 9.61:1
+        // （+68%）后 PanelFillFraction 0.11 → 0.18 重定标 —— TextDim 次要
+        // 文字 on 面板底与阶梯任意面 ≥4.5:1（黄档是最亮暗阶，实测 6.38:1）。
         CyberpunkAccent.entries.forEach { accent ->
             val family = hudLineFamilyOf(accent)
             val scheme = hudColorScheme(accent)

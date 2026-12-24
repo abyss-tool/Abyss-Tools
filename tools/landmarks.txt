@@ -303,7 +303,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Co
 # 旁路皮肤通道：LocalHudTheme 与既有主题体系并存，不改写任何既有 Local；
 # 独立 pref 文件 abyss_hud_theme；装饰串门禁第 21 步。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudThemeContract.kt :: val LocalHudTheme = compositionLocalOf<HudThemeContract?> :: 旁路 CompositionLocal（N-UI-008 隔离核心：缺省 null = 默认路径逐字节不变）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTokens.kt :: val Bg = Color(0xFF0A0A0F) :: 冻结色板首 token（hud.* 命名空间，三源冻结表锚点）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTokens.kt :: val Bg = Color(0xFF06060B) :: 冻结色板首 token（hud.* 命名空间，三源冻结表锚点；§30 高对比重构：#0A0A0F→#06060B 骨架压暗，与 HudThemeTest / check_hud_accent_gate.py 同批换锚）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: fun Modifier.hudBackdrop( :: HUD 根底色位修饰符（近黑底 + 栅格 + 扫描线，AbyssRoot 旁路分支消费）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudGlass.kt :: fun toBarStyle( :: 玻璃外观变体派生（AC-11：乘性 copy，基线 AbyssGlassStyle 实例零改动）
 feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/AnsiHudColorTable.kt :: object AnsiHudColorTable :: 终端 ANSI 16 色 HUD 映射（M1 首发页，仅 UI 取色层换表）
@@ -461,7 +461,7 @@ README.md :: ## 📊 仓库指标 :: README 仓库指标章节（#268）
 # premix 四比例上调（容器 0.14→0.22 / 描边 0.52→0.62 / 变体 0.20→0.28 /
 # 反线 0.39→0.48）+ 面板阶梯整体提亮一档；三色冻结表（§26）零改动。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: const val GridLineAlpha = 0.20f :: 背景方格栅格可见化（N-UI-008 §27：用户指令「之前背景好像有方格，加回去」—— 栅格 alpha 6% 近黑底不可感 → 20% 暗红方格清晰可感，32dp 步长不变；回退到 ≤6% 即方格再次消失）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudColorScheme.kt :: const val ContainerFraction = 0.22f :: 暗阶减黑提色锚点（N-UI-008 §27：用户反馈「黑色太多了，红色太暗了」—— 容器预混 0.14→0.22 / 描边 0.52→0.62，与 check_hud_accent_gate.py PREMIX_FRACTIONS 两处同批）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudColorScheme.kt :: const val ContainerFraction = 0.28f :: 暗阶减黑提色锚点（N-UI-008 §27：0.14→0.22；§30 霓虹实色：0.22→0.28 容器实色化，White on 三档容器 15.54/10.80/9.52:1，与 check_hud_accent_gate.py PREMIX_FRACTIONS 两处同批）
 
 # ── N-SBAR-001 · 状态栏调整控制（2026-12，ADR-021 能力边界）──────────
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_STATUS_BAR_TUNING = "status-bar-tuning" :: 工具目录稳定 id
@@ -495,7 +495,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudChrome.kt :: val ContentTopClearance: Dp get() = HudOverlayChrome.Height :: 内容净空与页顶装饰条总高单源（N-UI-008 §28：惰性求值避免常量对象初始化环）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudShapes.kt :: fun panelShape( :: 面板轮廓（N-UI-008 §28：右上 / 左下双角切角，与 bracketShape / tabShape / hexagonShape 组成视频面板语汇）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudColorScheme.kt :: fun hudPanelTint( :: HUD 面板底色组合期取值（N-UI-008 §28：lerp(Bg, 动画后 primary, PanelFillFraction)，关闭态回落冻结 Surface）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudColorScheme.kt :: const val PanelFillFraction = 0.11f :: 面板底预混上限（N-UI-008 §28：荧光黄档 TextDim on 面板底 = 4.59:1 ≥4.5 信息层红线，再高即破线）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudColorScheme.kt :: const val PanelFillFraction = 0.18f :: 面板底预混上限（N-UI-008 §28 钉 0.11（黄档 TextDim 4.59:1 为当时上限）；§30 高对比：TextDim 9.61:1 后重定标 0.18 —— 黄档最亮暗阶 TextDim 6.38:1 全绿，HudThemeTest 同批）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDecoration.kt :: fun hudZoneTag( :: 区域牌纯函数（N-UI-008 §28："ZONE : " + 强调色档 zoneEn，随档换装）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDecoration.kt :: fun hudHexDump( :: 十六进制转储纯函数（N-UI-008 §28：ASCII 逐字节 %02X 空格连接，8 字节截断 " .." 明示）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDecoration.kt :: val NAV_LABEL_EN :: 顶栏双语微标签冻结映射（N-UI-008 §28：舰坞页签英文微码，fail-closed 未登记不渲染）

@@ -95,11 +95,12 @@ class HudM3SnapshotTest {
         }
         compose.waitForIdle()
 
-        // SearchBar：深红卡底（§20 无边框批次：dividerColor 透明化，
-        // 描边色分隔退役 —— hex 镜像防令牌被改而静默通过）
+        // SearchBar：近黑卡底（§20 无边框批次：dividerColor 透明化，
+        // 描边色分隔退役 —— hex 镜像防令牌被改而静默通过；§30：
+        // Surface #14070B → #0C080E）
         assertEquals(HudTokens.Surface, search!!.containerColor)
         assertEquals(Color.Transparent, search!!.dividerColor)
-        assertEquals(Color(0xFF14070B), search!!.containerColor)
+        assertEquals(Color(0xFF0C080E), search!!.containerColor)
 
         // §26 三色制总闸：正文 = 白色过渡（确定性常量；§15 随机字色档
         // 随三色制批次退役，暖白 #F2E9EA / 随机强调色零复现）。
