@@ -125,8 +125,8 @@ fun HudSearchBar(
     )
 }
 
-/** SearchBar HUD 外观：深红卡底（§20 无边框批次：描边色分隔改透明 ——
- * HUD 作用域零边框，几何/布局零变动）。 */
+/** SearchBar HUD 外观：近黑卡底（§20 无边框批次：描边色分隔改透明 ——
+ * HUD 作用域零边框，几何/布局零变动；§30 起 Surface 中性冷黑）。 */
 @Composable
 internal fun hudSearchBarColors(): SearchBarColors =
     SearchBarDefaults.colors(
@@ -153,7 +153,8 @@ fun HudTimePicker(state: TimePickerState, modifier: Modifier = Modifier) {
 /**
  * TimePicker HUD 外观：近黑刻盘 + 线族选择器 + 冻结对选中态（§15：
  * selector = primary 随强调色换装；选中容器/内容 = secondaryContainer /
- * onSecondaryContainer 冻结对 —— 12.84:1（义眼红档），白字退役）。
+ * onSecondaryContainer 冻结对 —— 白 on 青容器 10.80:1（义眼红档，
+ * §30 口径），白字退役）。
  */
 @Composable
 internal fun hudTimePickerColors(): TimePickerColors =
@@ -286,8 +287,8 @@ internal fun hudInputChipBorder(selected: Boolean): BorderStroke? =
 
 /**
  * M3 [PlainTooltip] 的 HUD 归口（挂 TooltipBox 的 tooltip 槽内）。
- * HUD 态换深红底 + 随机字色（§15：onSurface，白字退役）；浮层容器
- * 形状随零阶梯直角化。
+ * HUD 态换近黑底 + 白色正文（§26 三色制：onSurface = 白色过渡；
+ * §30 起 Surface 中性冷黑）；浮层容器形状随阶梯切角化。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -426,8 +427,9 @@ private fun HudSquareDragHandle() {
 
 /**
  * M3 ListItem 的 HUD 归口。material3 1.5.0 经典重载无 shape 参数（容器
- * 固定 M3 形状）—— 本包装仅注入颜色：深红行底 / 暖白正文 / 暗红辅助 /
- * 青色尾件（§3.1 可读性矩阵：Text 16.57:1 / TextDim 5.73:1 / Cyan 12.84:1）。
+ * 固定 M3 形状）—— 本包装仅注入颜色：近黑行底 / 白色正文 / 冷中性辅助 /
+ * 青色尾件（§30 可读性矩阵 on Surface：White 19.87:1 / TextDim 9.44:1 /
+ * Cyan 12.92:1 / Red 5.07:1）。
  */
 @Composable
 fun HudListItem(
@@ -461,8 +463,8 @@ fun HudListItem(
 }
 
 /**
- * ListItem HUD 外观（§15：正文 = onSurface 随机字色，白字退役；辅助
- * TextDim / 尾件 Cyan / 红序行口径不变）。
+ * ListItem HUD 外观（§26 三色制：正文 = onSurface 白色过渡；§30 起
+ * Surface 中性冷黑；辅助 TextDim / 尾件 Cyan / 红序行口径不变）。
  */
 @Composable
 internal fun hudListItemColors(): ListItemColors =

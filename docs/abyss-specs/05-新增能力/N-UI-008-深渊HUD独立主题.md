@@ -1716,3 +1716,60 @@ ZONE 牌）、括号页签（§28 舰坞）、六边形图标井（§28）、扫
   `strings.xml`；reduced-motion / STATIC 档零分支新增（静态件天然兼容）；
 - `HudThemeIsolationTest` / `HudThemeStateRetentionTest` / `HudM3SnapshotTest`
   零改动仍绿（关色板 / 关结构 / 关动画的批次边界）。
+
+## 30. 高对比霓虹重构批次（2026-12-24）· 骨架压暗 / 次要信息 9.6:1 / 霓虹实色 / CRT 扫描线回归
+
+> 用户指令（2026-12-24）：「对现有的赛博朋克主题进行全面重构与优化升级。
+> 设计方向：高对比、硬朗几何、霓虹实色、扫描线/故障切角。允许完全重构，
+> 但必须保留全部原有软件功能，且不得破坏与其他全局主题的互斥与兼容。」
+
+### 30.1 裁决：四方向 → 令牌层映射
+
+| 方向 | 落点 | 实测 |
+| --- | --- | --- |
+| 高对比 | `HudTokens.Bg` #0A0A0F→#06060B、`Surface` #14070B→#0C080E（换中性冷黑且更暗）、`TextDim` #9A8589→#A9B4C0 | TextDim on Bg **5.73→9.61:1（+68%）**；White on Surface 16.1→19.87:1；Red on Surface 5.03→5.07:1 |
+| 霓虹实色 | premix 七比例重定标（PanelFill 0.11→**0.18**、Container 0.22→0.28、Outline 0.62→0.72、OutlineVar 0.28→0.36、Inverse 0.48→0.56、阶梯 0.09/0.06/0.03→0.12/0.08/0.05）；chrome 透明度族到顶（描边 0.85→**1.0**、粗横带 0.80→0.92、点阵 0.70→0.85、顶辉光 0.28→0.32、扫掠带 0.24→0.30）；`HudTokens.Stroke` 95%→100% | White on 三档容器 15.54/10.80/9.52:1；TextDim on 三档面板 8.45/6.87/6.38:1（全部 ≥4.5） |
+| 扫描线 | `ScanLineAlpha` 4%→**7%** + `ScanStep` 4dp→**3dp**（CRT 纹理回归可见档）；栅格 20%/32dp 维持（基座压暗后读感自然变硬） | FULL 扫掠带与 STATIC 纹理两形态口径不变 |
+| 硬朗几何 | 形状阶梯维持 §28 切角体系（CutMini 3 / CutSmall 6 / CutMedium 12 / CutPanel 10 / CutTab 8dp，八档零圆角）—— 本批零改动，作为 §30 Design Token 表的形状面登记 | `HudNoRoundShapes` 八档断言零改动仍绿 |
+
+### 30.2 换相根因（Surface / TextDim 由暖转中性）
+
+- 旧 `Surface` #14070B（R 0x14 主导）与旧 `TextDim` #9A8589（暖灰）均带
+  红系暖相 —— 源自红族独占时代；§26 三色制起三档强调色共用骨架，暖红
+  面在霓虹青 / 荧光黄档下色相失谐。本批换中性冷黑 / 冷中性灰，三档
+  通用，且均更暗 / 更亮（对 Red 与 White 的对比度只升不降）；
+- `SurfaceBright` 维持 0.22 全族唯一冻结比例：TextDim 亮度翻倍后若再抬
+  本面，黄档 TextDim on Bright 即破「仅承载白色正文」纪律（§28）；
+- 全部暗阶仍经 `HudLineFamily.premix` 派生（§26 零手写暗阶 hex 红线
+  不变）；`animateHudScheme` 420ms 换装动画集与派生链零改动。
+
+### 30.3 测试与门禁同步（三源同值）
+
+- `HudThemeTest`：冻结 hex 三值（Bg / Surface / TextDim）、派生透明度
+  三值（ScanLine 0.07 / Stroke 1.0 / GridLine 0.20 不变）、chrome 四值
+  （StrokeAlpha 1.0 / BandAlpha 0.92 / DotAlpha 0.85 / GlowTopAlpha
+  0.32）同批换锚；`三色对比度` 用例 TextDim 红线 4.5→**7.0** 收紧；
+- `HudM3SnapshotTest`：SearchBar 容器 hex 镜像 #14070B→#0C080E；
+- 第 19 步 `check_hud_accent_gate.py`：`HUD_TOKENS_FROZEN` 三值 /
+  `PREMIX_FRACTIONS` 四比例镜像同批；`CONTRAST_RULES` 新增
+  `TextDim on Bg ≥7.0` 并收紧 `TextDim on Surface` 至 7.0 —— 高对比
+  次要信息层一经落库即钉死，回降即红；
+- 第 21 / 22 步门禁零扰动（零新增装饰串、零装配面变更）。
+
+### 30.4 边界与红线延续（功能保全清单）
+
+- **仅 HUD 开启态生效**：关闭态 `LocalHudTheme = null` 全链早退（AC-1
+  零漂移）；关闭态色板 / 排版 / 形状 = AbyssTheme 基线逐字不变；
+- **互斥与兼容零触碰**：`ThemeFlags` 九档「后开者胜」、mono 早退、
+  `effectiveDynamic` 表达式（C3 门禁锚点）逐字不动；其余八档
+  （stompbox / tuft / posy / ember / ivory / tideLamp / candyWheel /
+  mono）token 层零交叉；
+- **软件功能全量保留**：强调色三档 + 随机换装（CyberpunkAccentRandomizer
+  1/3）、融合动效（HudMotionFusion）、主题幕布状态机
+  （CyberpunkThemeRequester COVERING→SWAPPING→REVEALING→IDLE）、
+  420ms 线族换装、右舷镜像 / 右手位、终端 ANSI 映射、设置卡与持久化键
+  —— 全部零改动（本批只动视觉令牌层，消费面经 M3 role / HudThemeResolver
+  自动跟随）；
+- **新增件**：`HudSpecimenPreviews.kt`（@Preview 样张，与其他主题档
+  *Previews.kt 同构；dark-only、REDUCED_MOTION 静态纹理、accent 参数
+  状态提升、statusBarsPadding WindowInsets）—— 纯预览件，零运行时消费。

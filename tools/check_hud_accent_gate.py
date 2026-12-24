@@ -70,11 +70,14 @@ FROZEN_LINE_FAMILIES: dict[str, str] = {
 # 暗阶派生比例（与 HudLineFamily companion 常量同源；改值须两处同批）。
 # §27 观感校准（2026-12-19 用户指令「黑色太多了，红色太暗了」）：
 # 四比例整体上调 —— 容器红味 +57% / 描边提亮一档，近黑面积收缩。
+# §30 高对比霓虹重构（2026-12-24）：四比例随「霓虹实色」批次重定标 ——
+# 容器 0.28 / 描边 0.72 / 描边变体 0.36 / 反线 0.56（HudColorScheme.kt
+# 同批；White on 三档容器 15.54 / 10.80 / 9.52:1 全绿）。
 PREMIX_FRACTIONS: dict[str, float] = {
-    "ContainerFraction": 0.22,
-    "OutlineFraction": 0.62,
-    "OutlineVariantFraction": 0.28,
-    "InverseFraction": 0.48,
+    "ContainerFraction": 0.28,
+    "OutlineFraction": 0.72,
+    "OutlineVariantFraction": 0.36,
+    "InverseFraction": 0.56,
 }
 
 # HudTokens 骨架冻结（HudThemeTest 同源；供 HudTokens.* 引用解析与 [S2]）。
@@ -83,15 +86,18 @@ PREMIX_FRACTIONS: dict[str, float] = {
 # 不属主题三色射程。
 # §16 红艳：Red #FF2B3D→#FF0A3C / RedDim #B31E2C→#E01238（用户指令
 # 「让红色部分更加鲜艳，现在有点糊」；提纯提亮后 Red 仍 ≥4.5:1 信息层）。
+# §30 高对比霓虹重构（2026-12-24）：Bg #0A0A0F→#06060B（骨架压暗）/
+# Surface #14070B→#0C080E（暖红相 → 中性冷黑且更暗）/ TextDim
+# #9A8589→#A9B4C0（暖灰 5.73:1 → 冷中性 9.61:1，+68%）—— 三源同批。
 HUD_TOKENS_FROZEN: dict[str, str] = {
-    "Bg": "0A0A0F",
-    "Surface": "14070B",
+    "Bg": "06060B",
+    "Surface": "0C080E",
     "Red": "FF0A3C",
     "RedDim": "E01238",
     "Cyan": "00E5FF",
     "Amber": "FF8A00",
     "White": "FFFFFF",
-    "TextDim": "9A8589",
+    "TextDim": "A9B4C0",
 }
 
 # ── [S2] 对比度红线（前景, 背景, 下限, 说明；前景 / 背景均为冻结表键）────
@@ -105,7 +111,11 @@ CONTRAST_RULES: list[tuple[str, str, float, str]] = [
     ("Cyan", "Surface", 4.5, "霓虹青（主 / 副色调候选）on 面板底"),
     ("White", "Bg", 4.5, "白色过渡 on 近黑主底"),
     ("White", "Surface", 4.5, "白色过渡 on 面板底"),
-    ("TextDim", "Surface", 4.5, "次要文字 on 面板底"),
+    # §30 高对比重构：TextDim 次要信息层红线由 4.5 收紧至 7.0（实测
+    # on Bg 9.61 / on Surface 9.44:1）—— 高对比次要信息一经落库即
+    # 钉死，回降即红（HudThemeTest 同批收紧）。
+    ("TextDim", "Bg", 7.0, "次要文字 on 近黑主底（§30 高对比红线）"),
+    ("TextDim", "Surface", 7.0, "次要文字 on 面板底（§30 高对比红线）"),
     # 语义级 ChipTone 色（不属主题三色射程，对比度红线延续）。
     ("Amber", "Bg", 4.5, "告警琥珀（语义级）on 近黑主底"),
 ]

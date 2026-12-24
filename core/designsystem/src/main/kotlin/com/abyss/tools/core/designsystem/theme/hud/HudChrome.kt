@@ -50,6 +50,13 @@ import androidx.compose.ui.unit.dp
  * `MaterialTheme.colorScheme.primary`，随 [CyberpunkAccent][com.abyss.tools.core.designsystem.theme.CyberpunkAccent]
  * 整档换装 + 420ms 过渡）。
  *
+ * §30 高对比霓虹重构（2026-12-24）：chrome 透明度族随「霓虹实色」批次
+ * 整体重定标 —— 描边 0.85 → **1.0 实色**、粗横带 0.80 → 0.92、点阵带
+ * 0.70 → 0.85、顶辉光 0.28 → 0.32；扫描线 4% → 7%（CRT 纹理回归可见
+ * 档，步距 4dp → 3dp 见 [HudBackdropChrome]）；栅格 20% 维持（基座
+ * 压暗后读感自然变硬）。全部纯静态几何绘制纪律不变（零持续
+ * invalidation、无 pointerInput）。
+ *
  * 隔离纪律：本文件不向任何既有 Local / pref 回写；非 HUD 态调用方不得
  * 组合本件（消费面在 `LocalHudTheme.current != null` 分支内），关闭态零
  * 额外绘制（AC-1）。
@@ -58,14 +65,16 @@ object HudChrome {
     /** 顶部线→黑纵向辉光终点高度占比（§4.5）。 */
     const val GlowEndFraction = 0.42f
 
-    /** 辉光顶 alpha（§4.5）。 */
-    const val GlowTopAlpha = 0.28f
+    /** 辉光顶 alpha（§4.5；§30：0.28 → 0.32 —— 顶缘辉光随实色批次
+     *  同步提浓一档）。 */
+    const val GlowTopAlpha = 0.32f
 
     /** 页顶 / 章节头 / 页头粗横带高度（§4.5）。 */
     val BandHeight = 3.dp
 
-    /** 粗横带 alpha（§18 鲜艳化：0.55 → 0.80，用户裁决「更鲜艳」）。 */
-    const val BandAlpha = 0.8f
+    /** 粗横带 alpha（§18 鲜艳化：0.55 → 0.80；**§30 实色**：0.80 → 0.92
+     *  —— 阶梯分隔线近实色，雾感清除）。 */
+    const val BandAlpha = 0.92f
 
     /** 左右侧竖轨 / 信息行行首竖条宽度（§4.5）。 */
     val SideRailWidth = 2.dp
@@ -80,8 +89,9 @@ object HudChrome {
     /** 点阵数据流带：方点间距（§17）。 */
     val DotGap = 5.dp
 
-    /** 点阵数据流带 alpha（§18 鲜艳化：0.45 → 0.70，随强调色换装）。 */
-    const val DotAlpha = 0.7f
+    /** 点阵数据流带 alpha（§18 鲜艳化：0.45 → 0.70；§30 实色：0.70 →
+     *  0.85，随强调色换装）。 */
+    const val DotAlpha = 0.85f
 
     /** 雷达盘外接圆半径（§4.5；缺省直径 28dp，调用方可外包 size 放缩）。 */
     val HexRadius = 14.dp
@@ -97,15 +107,19 @@ object HudChrome {
     // —— 暗底混色发糊的口径修正；§28 面板锁定框恢复后本 alpha 即面板描边
     // 实发值（细线 1dp，靠线宽而非透明度控制轻重）。
 
-    /** 背景栅格线 alpha（= HudTokens.GridLine 同口径 20%；§27 方格回归）。 */
+    /** 背景栅格线 alpha（= HudTokens.GridLine 同口径 20%；§27 方格回归；
+     *  §30 基座压暗后同一 20% 在更黑底上读感更硬，维持不动）。 */
     const val GridLineAlpha = 0.20f
 
-    /** 扫描线 alpha（= HudTokens.ScanLine 同口径 4%）。 */
-    const val ScanLineAlpha = 0.04f
+    /** 扫描线 alpha（= HudTokens.ScanLine 同口径 **7%**；§30：4% 近黑底
+     *  不可感 → CRT 纹理回归可见档；步距同步 4dp → 3dp，见
+     *  [HudBackdropChrome.ScanStep]）。 */
+    const val ScanLineAlpha = 0.07f
 
-    /** 切角描边 alpha（强调色线族口径；§18 鲜艳化 0.55 → 0.85；§28 面板
-     *  锁定框 / 舰坞括号框共用）。 */
-    const val StrokeAlpha = 0.85f
+    /** 切角描边 alpha（强调色线族口径；§18 鲜艳化 0.55 → 0.85；**§30
+     *  实色到顶 0.85 → 1.0** —— 零 alpha 雾感，与冻结红族
+     *  [HudTokens.Stroke] 双双到顶；§28 面板锁定框 / 舰坞括号框共用）。 */
+    const val StrokeAlpha = 1.00f
 
     /** HUD 内容顶部净空（= [HudOverlayChrome.Height]，页顶装饰条总高；由
      *  App 壳 AbyssRoot 开启态内容舱挂载，关闭态零消费）。**惰性求值** ——

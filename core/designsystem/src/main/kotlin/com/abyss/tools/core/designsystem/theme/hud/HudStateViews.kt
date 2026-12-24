@@ -34,9 +34,9 @@ import com.abyss.tools.core.designsystem.theme.hud.resolvedMotionProfile
  * 视觉语言（§4「统一 HudBackground + 切角卡」）：
  *  - 页面底色 / 栅格 / 扫描线由 AbyssRoot 根底色位（hudBackdrop）全局
  *    提供，状态视图自身不再叠栅格；
- *  - 容器为切角卡：[HudShapes] cutMedium 12dp + 深红卡底（§20 无边框
+ *  - 容器为切角卡：[HudShapes] cutMedium 12dp + 近黑卡底（§20 无边框
  *    批次：1dp 线族描边随边框整族退役；§3.2 分工规则：仪表 / 控制 /
- *    卡片用切角）；
+ *    卡片用切角；§30 起 Surface 中性冷黑）；
  *  - 文案与图标继续承载语义（朗读 / 大字号路径与基线一致），装饰层
  *    零 strings.xml（§2.3）—— 本文件不引入装饰串。
  */
