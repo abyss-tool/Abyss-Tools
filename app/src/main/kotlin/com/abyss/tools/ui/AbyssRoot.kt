@@ -1782,22 +1782,6 @@ fun AbyssRoot(
                 // 提取为 lambda，供窄屏直排与 NavigationSuiteScaffold 两分支
                 // 共用 —— AnimatedContent / 返回栈 / SaveableStateHolder 语义
                 // 零改动；内部组合统一走 composeScreen（预览层同源）。
-                //
-                // N-UI-015 · 底栏拖动换页无缝过渡：拖动期页面位置 = 液态透镜
-                // visualIndex 的纯函数（零新增弹簧，与透镜逐帧锁步）。单活组合
-                // 纪律 —— 拖动期任意时刻只有吸附目标页在组合，离场页由冻结
-                // 位图承接（N-UI-003 R05 v2 的三重崩溃契约被结构性拆除）。
-                // 动效总闸（MotionPolicy 口径）关闭时逐字回退既有行为：拖动只
-                // 动透镜、路由提交仍在吸附收尾（onSelect 直提 selectTab）。
-                val navMotionMode =
-                    com.abyss.tools.core.designsystem.motion.rememberAbyssMotionMode()
-                val navDragSync = rememberAbyssNavDragSync(
-                    enabled = navMotionMode ==
-                        com.abyss.tools.core.designsystem.motion.AbyssMotionMode.FULL &&
-                        backStack.showBottomBar,
-                    selectedIndex = backStack.tabIndex,
-                    onCommit = { index -> backStack.selectTab(index) },
-                )
                 val screenHost: @Composable () -> Unit = {
                     // 换页动效已随 N-ANIM-003 整体下线（2026-12-11 用户指令
                     //「删掉换页动效」）：快照覆盖层 / 六样式 / 换页动效设置页
@@ -2001,6 +1985,23 @@ fun AbyssRoot(
                     screenHost()
                 }
             }
+
+            // ── N-UI-015 · 底栏拖动换页无缝过渡 ─────────────────────────
+            // 拖动期页面位置 = 液态透镜 visualIndex 的纯函数（零新增弹簧，
+            // 与透镜逐帧锁步）。单活组合纪律 —— 拖动期任意时刻只有吸附目标页
+            // 在组合，离场页由冻结层承接（N-UI-003 R05 v2 的三重崩溃契约被
+            // 结构性拆除）。动效总闸（MotionPolicy 口径）关闭时逐字回退既有
+            // 行为：拖动只动透镜、路由提交仍在吸附收尾。放在外层作用域 ——
+            // screenHost（页面宿主平移）与底部玻璃栏（运动源挂接）双消费。
+            val navMotionMode =
+                com.abyss.tools.core.designsystem.motion.rememberAbyssMotionMode()
+            val navDragSync = rememberAbyssNavDragSync(
+                enabled = navMotionMode ==
+                    com.abyss.tools.core.designsystem.motion.AbyssMotionMode.FULL &&
+                    backStack.showBottomBar,
+                selectedIndex = backStack.tabIndex,
+                onCommit = { index -> backStack.selectTab(index) },
+            )
 
             // ── N-UI-008 M1 → 合并批次 · HUD 页顶装饰条覆盖层 ─────────────
             // 仅主题开启时组合（非该态 if 早退零成本）：微码 / ZONE 状态 /
