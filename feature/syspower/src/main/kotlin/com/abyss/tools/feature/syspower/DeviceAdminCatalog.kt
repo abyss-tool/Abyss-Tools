@@ -128,6 +128,12 @@ interface DevicePolicyGateway {
     /** 发起系统激活确认页（ACTION_ADD_DEVICE_ADMIN）。 */
     fun requestActivation(): Boolean
 
+    /**
+     * 跳系统「设备管理员」列表页（停用兜底入口，N-DO-002 / issue #301）。
+     * 默认 false =「不可达」：纯 JVM 桩实现零感知，Android 实现覆盖。
+     */
+    fun openSystemAdminSettings(): Boolean = false
+
     /** 执行一个策略动作。 */
     fun apply(op: DevicePolicyOp): PolicyOutcome
 }
@@ -136,6 +142,37 @@ object DeviceAdminCatalog {
 
     /** 毁灭性动作的输入确认词（TYPED 二次确认）。 */
     const val TYPED_PHRASE = "清除"
+
+    // ── N-DO-002（issue #301）停用读回契约 ──────────────────────────────
+    // AOSP 事实（DevicePolicyManagerService.removeActiveAdmin）：
+    //  a) 普通管理员：移除经 onDisabled 广播回执后才落盘 —— removeActiveAdmin
+    //     返回时 isAdminActive 可能仍为 true（javadoc 明示「非同步」）；
+    //  b) 设备/档案所有者：DPMS 只打日志就地 return（零异常零生效）——
+    //     调用方不读回就会把「静默没生效」当「成功」报出去（#301 根因）。
+    // 网关侧据此做有界读回重验（读回断言纪律），此处只落常量与结果语义。
+
+    /** 读回重验轮数（每轮间隔 [REMOVE_READ_BACK_INTERVAL_MS]，合计上限约 1 秒）。 */
+    const val REMOVE_READ_BACK_ATTEMPTS: Int = 25
+
+    /** 读回重验轮间隔（毫秒）。 */
+    const val REMOVE_READ_BACK_INTERVAL_MS: Long = 40L
+
+    /**
+     * 停用结果语义（纯函数，单测锚点）：读回已停用 → ok；
+     * 仍激活 → fail 并给人话出路（刷新确认 / 系统设置手动停用）——
+     * 绝不把「请求已提交」包装成「已生效」。
+     */
+    fun resolveRemoveOutcome(readBackAdminActive: Boolean): PolicyOutcome =
+        if (readBackAdminActive) {
+            // keep-text: 错误：读回未生效的 fail-closed 如实拒绝与手动出路（issue #301 根治面）
+            PolicyOutcome.fail(
+                "停用请求已提交但系统未生效（onDisabled 回执未落）——" +
+                    "请点「刷新状态」确认，或到系统设置的设备管理员列表手动停用",
+            )
+        } else {
+            // keep-text: 结果反馈：停用读回验证成功话术（含卸载拦截解除因果）
+            PolicyOutcome.ok("设备管理员已停用，策略全部失效；卸载拦截随之解除")
+        }
 
     /** FR-002：激活 / 取消激活的影响说明（对话框与激活卡共用）。 */
     // keep-text: 授权引导：FR-002 要求激活前完整告知影响与步骤，常驻卡 + 激活对话框共用
@@ -261,7 +298,8 @@ object DeviceAdminCatalog {
         DevicePolicyOp.RemoveActiveAdmin -> DevicePolicyAction(
             op = op,
             title = "取消激活",
-            summary = "本应用退出受管，策略全部失效",
+            // N-DO-002：明示卸载被活跃管理员拦截（#301 第二症状与停用同根）。
+            summary = "退出受管，策略失效；停用后方可卸载",
             risk = PolicyRisk.MEDIUM,
             requirement = PolicyRequirement.ADMIN_ACTIVE,
             confirm = ConfirmPolicy.CONFIRM,

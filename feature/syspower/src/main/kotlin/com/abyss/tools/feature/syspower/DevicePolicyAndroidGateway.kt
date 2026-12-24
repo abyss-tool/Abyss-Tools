@@ -46,6 +46,34 @@ class AndroidDevicePolicyGateway(
         true
     }.getOrDefault(false)
 
+    /**
+     * N-DO-002（issue #301）：系统「设备管理员」列表页直达 —— 应用内停用
+     * 不生效（所有者被 DPMS 静默忽略 / 广播回执未落 / OEM 差异）时的手动
+     * 兜底。直达组件（AOSP Settings 的 DeviceAdminSettings activity-alias，
+     * exported=true）在，无定名 action —— 直跳失败退「安全」设置页（设备
+     * 管理员入口所在父页），两者皆失败才报「不可达」。
+     */
+    override fun openSystemAdminSettings(): Boolean {
+        val explicit = Intent()
+            .setComponent(
+                ComponentName("com.android.settings", "com.android.settings.DeviceAdminSettings"),
+            )
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { appContext.startActivity(explicit); true }.getOrDefault(false)) {
+            return true
+        }
+        return runCatching {
+            appContext.startActivity(
+                Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            true
+        }.getOrDefault(false)
+    }
+
+    // @Suppress：clearDeviceOwnerApp 官方 @Deprecated（N-DO-002 §7 已如实
+    // 披露 best-effort 语义），但对设备所有者自清是唯一程序化通道。
+    @Suppress("DEPRECATION")
     override fun apply(op: DevicePolicyOp): PolicyOutcome {
         val manager = dpm ?: return PolicyOutcome.fail("设备策略服务不可用")
         // FR-003：未激活时所有动作就地拒绝（含 DO 系——DO 必然首先是活跃管理员）。
@@ -78,8 +106,46 @@ class AndroidDevicePolicyGateway(
                     manager.setPasswordMinimumLength(adminComponent, op.length)
                 }
 
-                DevicePolicyOp.RemoveActiveAdmin ->
+                // N-DO-002（issue #301）：停用根因三层治理（读回断言纪律）：
+                //  1) 档案所有者（工作资料）：DPMS 对 removeActiveAdmin 静默
+                //     no-op，应用内无合法退出（移除工作资料归系统设置）→ 如实拒绝；
+                //  2) 设备所有者：同静默 no-op → 先走 clearDeviceOwnerApp（官方
+                //     自清通道，best-effort 清策略）再常规停用；
+                //  3) 普通管理员：removeActiveAdmin 异步（onDisabled 广播回执
+                //     后才落盘）→ 有界读回重验，绝不把「已提交」当「已生效」。
+                DevicePolicyOp.RemoveActiveAdmin -> {
+                    if (runCatching { manager.isProfileOwnerApp(appContext.packageName) }
+                        .getOrDefault(false)
+                    ) {
+                        // keep-text: 错误：档案所有者系统级禁停的如实拒绝与人话指路（fail-closed）
+                        return PolicyOutcome.fail(
+                            "本应用是工作资料所有者（Profile Owner），系统禁止应用内停用；请到系统设置移除对应工作资料",
+                        )
+                    }
+                    if (runCatching { manager.isDeviceOwnerApp(appContext.packageName) }
+                        .getOrDefault(false)
+                    ) {
+                        // 官方唯一程序化自清通道（clearDeviceOwnerApp）；调用后
+                        // DO 槽位释放，常规停用随即合法生效。
+                        manager.clearDeviceOwnerApp(appContext.packageName)
+                    }
                     manager.removeActiveAdmin(adminComponent)
+                    // 有界读回：等待广播回执落盘（ms 级）；期间 Thread.sleep
+                    // 只在本分支 —— apply 由 Screen 侧 Dispatchers.Default 调度。
+                    var stillActive = true
+                    for (i in 1..DeviceAdminCatalog.REMOVE_READ_BACK_ATTEMPTS) {
+                        if (!runCatching { manager.isAdminActive(adminComponent) }
+                            .getOrDefault(true)
+                        ) {
+                            stillActive = false
+                            break
+                        }
+                        if (i != DeviceAdminCatalog.REMOVE_READ_BACK_ATTEMPTS) {
+                            Thread.sleep(DeviceAdminCatalog.REMOVE_READ_BACK_INTERVAL_MS)
+                        }
+                    }
+                    return DeviceAdminCatalog.resolveRemoveOutcome(stillActive)
+                }
 
                 is DevicePolicyOp.SetStatusBarDisabled -> {
                     if (Build.VERSION.SDK_INT < 34) {

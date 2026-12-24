@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,9 @@ import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 设备管理器能力面板（N-DO-001，v0.10.19）—— 官方 DPM 通道的诚实面板：
@@ -74,6 +78,7 @@ fun DeviceAdminScreen(
     var typedInput by remember { mutableStateOf("") }
     val journal = remember { DeviceAdminJournal() }
     var journalRows by remember { mutableStateOf<List<DeviceAdminJournal.Entry>>(emptyList()) }
+    val scope = rememberCoroutineScope()
 
     fun refreshIdentity() {
         identity = gateway.identity()
@@ -85,19 +90,29 @@ fun DeviceAdminScreen(
         journalRows = journal.entries()
     }
 
-    /** 执行统一尾曲：成功后刷身份（removeActiveAdmin 会改变激活态）。 */
+    /**
+     * 执行统一尾曲：成功后刷身份（removeActiveAdmin 会改变激活态）。
+     *
+     * N-DO-002：网关侧停用读回含毫秒级等待（onDisabled 广播回执 + 有界
+     * 重验）—— DPM 调用整体移 Dispatchers.Default，状态写回经
+     * withContext(Main) 保持既有单线程变更语义（journal 读写不换线程）。
+     */
     fun execute(action: DevicePolicyAction) {
         if (busy) return
         busy = true
-        val outcome = gateway.apply(action.op)
-        feedback = outcome.message
-        feedbackError = !outcome.ok
-        if (outcome.ok) {
-            journal.record(action.title, action.op, action.undo)
+        scope.launch(Dispatchers.Default) {
+            val outcome = gateway.apply(action.op)
+            withContext(Dispatchers.Main) {
+                feedback = outcome.message
+                feedbackError = !outcome.ok
+                if (outcome.ok) {
+                    journal.record(action.title, action.op, action.undo)
+                }
+                refreshIdentity()
+                refreshJournal()
+                busy = false
+            }
         }
-        refreshIdentity()
-        refreshJournal()
-        busy = false
     }
 
     Column(
@@ -244,6 +259,20 @@ fun DeviceAdminScreen(
                                 enabled = !busy,
                             ) { Text("刷新状态") }
                         }
+                    }
+                    // N-DO-002（issue #301）：应用内停用兜底直达 —— 所有者被
+                    // 系统静默忽略 / 广播回执未落 / OEM 差异时的手动停用出路。
+                    if (identity.adminActive) {
+                        Spacer(Modifier.size(6.dp))
+                        TextButton(
+                            modifier = Modifier.hudRightHand(),
+                            onClick = {
+                                if (!gateway.openSystemAdminSettings()) {
+                                    feedback = "系统设备管理员设置页不可达"
+                                    feedbackError = true
+                                }
+                            },
+                        ) { Text("去系统设置的设备管理员列表手动停用") }
                     }
                 }
             }
