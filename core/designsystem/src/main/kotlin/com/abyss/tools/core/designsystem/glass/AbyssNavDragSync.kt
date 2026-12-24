@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.unit.toIntSize
 import androidx.compose.ui.tooling.preview.Preview
 import kotlinx.coroutines.launch
@@ -283,8 +284,14 @@ class AbyssNavDragSync internal constructor(
     /**
      * 离场冻结层池（LRU + 起拖档钉住）：起拖档是段内反转唯一无法补拍的
      * 冻结层（非组合态不可记录），永不出队；翻转闸门只对组合中的页补拍。
+     *
+     * 层实例来自宿主组合期的 [rememberGraphicsLayer] 池（GraphicsLayer
+     * 构造为 androidx 内部 —— 组合外不可创建）；池容量即缓存容量，
+     * 空闲槽复用、LRU 逐出非起拖档，永不超池。
      */
     private val layers = LinkedHashMap<Int, GraphicsLayer>()
+    private val freeLayers = ArrayDeque<GraphicsLayer>()
+    private var layerPoolSealed = false
 
     /** 挂接透镜运动源（幂等；AbyssGlassBottomBar 装配期调用）。 */
     fun attach(motion: AbyssLiquidMotion) {
@@ -340,23 +347,43 @@ class AbyssNavDragSync internal constructor(
         if (!inFlight) resetTo(selectedIndex)
     }
 
-    /** 宿主 draw 闸门：置拍层（armed 档 == 当前组合档才有效；缺则就地建）。 */
-    internal fun armedLayerForLive(): GraphicsLayer? {
-        if (armedIndex < 0 || armedIndex != committed) return null
-        return layers.getOrPut(armedIndex) { GraphicsLayer() }
+    /**
+     * 宿主组合期注入冻结层池（幂等；池容量 == BITMAP_CACHE_MAX_PAGES）。
+     * 重复注入（宿主重建）只在池未封口时接受 —— 池实例随宿主生命周期。
+     */
+    internal fun provideLayers(pool: List<GraphicsLayer>) {
+        if (layerPoolSealed || pool.isEmpty()) return
+        freeLayers.clear()
+        layers.clear()
+        freeLayers.addAll(pool)
+        layerPoolSealed = true
     }
 
-    /** 宿主 draw 闸门回调：记录完成落池（LRU 触尾 + 超容逐出）。 */
+    /**
+     * 宿主 draw 闸门：置拍层（armed 档 == 当前组合档才有效）。
+     * 槽位获取：已持有触尾（LRU）；空闲槽直取；满则逐出最旧非起拖档
+     * —— 起拖档（段内反转唯一不可补拍位）钉住永不出队。
+     */
+    internal fun armedLayerForLive(): GraphicsLayer? {
+        if (armedIndex < 0 || armedIndex != committed) return null
+        layers.remove(armedIndex)?.let { held ->
+            layers[armedIndex] = held
+            return held
+        }
+        val layer = freeLayers.removeFirstOrNull()
+            ?: layers.entries.firstOrNull { it.key != dragStartIndex }?.let { eldest ->
+                layers.remove(eldest.key)
+                eldest.value
+            }
+            ?: return null
+        layers[armedIndex] = layer
+        return layer
+    }
+
+    /** 宿主 draw 闸门回调：记录完成（槽位已在 armedLayerForLive 落定）。 */
     internal fun onRecorded() {
         if (armedIndex < 0) return
-        val index = armedIndex
         armedIndex = -1
-        val layer = layers.remove(index) ?: return
-        layers[index] = layer
-        while (layers.size > AbyssNavDragTokens.BITMAP_CACHE_MAX_PAGES) {
-            val eldest = layers.keys.firstOrNull { it != dragStartIndex } ?: break
-            layers.remove(eldest)
-        }
     }
 
     private fun armCapture(index: Int) {
@@ -376,9 +403,15 @@ class AbyssNavDragSync internal constructor(
         active = false
         inFlight = false
         armedIndex = -1
-        layers.clear()
+        recycleAllLayers()
         liveOffsetState.value = 0f
         frozenState.value = null
+    }
+
+    /** 全部指派层回空闲池（手势收口 / 重锚时复用，池实例不重建）。 */
+    private fun recycleAllLayers() {
+        freeLayers.addAll(layers.values)
+        layers.clear()
     }
 
     /** 状态机主入口（observer 协程串行调用，主线程）。 */
@@ -394,7 +427,7 @@ class AbyssNavDragSync internal constructor(
             if (!inFlight) {
                 dragStartIndex = u.roundToInt().coerceIn(0, (itemCount - 1).coerceAtLeast(0))
                 committed = dragStartIndex
-                layers.clear()
+                recycleAllLayers()
                 armCapture(dragStartIndex)
             }
         }
@@ -493,6 +526,14 @@ fun rememberAbyssNavDragSync(
 @Composable
 fun Modifier.abyssNavPagerHost(sync: AbyssNavDragSync?): Modifier {
     if (sync == null) return this
+    // 冻结层池：组合期经 rememberGraphicsLayer 创建（GraphicsLayer 构造
+    // 为 androidx 内部，组合外不可建）；容量即 BITMAP_CACHE_MAX_PAGES
+    //（repeat 为 inline —— 组合上下文经内联传导到 lambda 体）。
+    val layerPool = mutableListOf<GraphicsLayer>()
+    repeat(AbyssNavDragTokens.BITMAP_CACHE_MAX_PAGES) {
+        layerPool.add(rememberGraphicsLayer())
+    }
+    sync.provideLayers(layerPool)
     return this
         .graphicsLayer {
             translationX = sync.liveOffsetFraction.value * size.width
