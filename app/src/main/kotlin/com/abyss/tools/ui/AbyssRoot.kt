@@ -522,6 +522,20 @@ private val NavPagerRootScreens = listOf(
 private object AbyssNavPagerShellKey
 
 /**
+ * N-UI-016 v3 · 壳键分支兜底根屏（issue #374 崩溃根治，纯函数）。
+ *
+ * AnimatedContent 过渡窗口内，出向内容（target === 壳键）由过渡保留组合，
+ * 它读到的是**当下** pagerSync —— 离开四主根（push 二级页 / Anur）的同一
+ * 帧里 pagerSync 已翻空（同步器随画布可见性销毁），壳键分支必须在内部
+ * 处理同步器缺位：以当前 tab 根屏直渲染兜底（页键同 stateKey，保存态 /
+ * 滚动位置原位恢复的键控前提成立），None/None 直切收口后 targetState
+ * 落回 Screen。tabIndex 越界钳制（防御性：tab 槽位恒 0..3，saver 恢复链
+ * 出现坏值时兜底不二次崩溃）。
+ */
+internal fun navPagerShellExitFallbackScreen(tabIndex: Int): Screen =
+    NavPagerRootScreens[tabIndex.coerceIn(0, NavPagerRootScreens.lastIndex)]
+
+/**
  * N-UI-009 §5.2 · 导航状态上提注入：返回栈与页面状态 holder 均由
  * MainActivity 在主题壳（AbyssTheme / HudTheme）之外创建后传入 —— 主题
  * 开关只换样式不换结构，返回栈 / 滚动位置不再被重建（FR-001/FR-002）。
@@ -1837,12 +1851,31 @@ fun AbyssRoot(
                         },
                         label = "abyss-screen",
                     ) { target ->
-                        if (target === AbyssNavPagerShellKey && pagerSync != null) {
-                            AbyssNavPagerCanvas(
-                                sync = pagerSync,
-                                key = { page -> NavPagerRootScreens[page].stateKey() },
-                            ) { page ->
-                                composeScreen(NavPagerRootScreens[page])
+                        // N-UI-016 v3（issue #374 崩溃根治）：派发只认 target 身份，
+                        // 不再并列读当下 pagerSync。旧判式
+                        // `target === 壳键 && pagerSync != null` 在过渡窗口内必然
+                        // 失配：出向内容（target === 壳键）由 AnimatedContent 过渡
+                        // 保留组合，读的是**当下** pagerSync —— 离开四主根（push
+                        // 二级页 / Anur）的同一帧里 pagerSync 已翻空，壳键被旧判式
+                        // 漏进 else 分支执行 `target as Screen`，即
+                        // ClassCastException。修复：壳键分支内部处理同步器缺位 ——
+                        // 缺位 = 画布已离场的过渡帧，以当前 tab 根屏兜底直渲染
+                        //（页键同 stateKey）；None/None 直切收口后 targetState 落回
+                        // Screen，画布重建 / 零跳变语义不变。
+                        if (target === AbyssNavPagerShellKey) {
+                            val sync = pagerSync
+                            if (sync != null) {
+                                AbyssNavPagerCanvas(
+                                    sync = sync,
+                                    key = { page -> NavPagerRootScreens[page].stateKey() },
+                                ) { page ->
+                                    composeScreen(NavPagerRootScreens[page])
+                                }
+                            } else {
+                                // 过渡帧兜底：画布已离场，直渲染当前 tab 根屏
+                                //（透明玻璃观感与画布在位时一致 —— 不透明底色
+                                // 语义只属详情页，根屏不铺底色）。
+                                composeScreen(navPagerShellExitFallbackScreen(backStack.tabIndex))
                             }
                         } else {
                             // 画布外屏幕：push 栈详情页 + Anur 根（栏外直达档）
