@@ -288,11 +288,13 @@ fun AbyssGlassBottomBar(
     indicatorStyle: AbyssIndicatorStyle = AbyssIndicatorStyle.FROSTED,
     modifier: Modifier = Modifier,
     /**
-     * N-UI-015 · 拖动换页同步器（可选；默认 null = 既有行为逐字保留）：
-     * 挂接后底栏拖动除驱动液态透镜外，同步驱动页面内容平移 / 吸附。
-     * 仅主玻璃底栏路径消费（主题变体底栏早退分支无拖动手势，签名不变）。
+     * N-UI-016 · 连续画布同步器（可选；默认 null = 既有独立行为逐字保留）：
+     * 挂接后底栏拖动为「摄像头管线」—— 手势经同步器直达 HorizontalPager
+     * 连续画布（dispatchRawDelta 同帧 1:1 平移），透镜位置改由画布位置流
+     * 驱动（零内部弹簧）。仅主玻璃底栏路径消费（主题变体底栏早退分支无
+     * 拖动手势，签名不变）。
      */
-    dragSync: AbyssNavDragSync? = null,
+    pagerSync: AbyssNavPagerSync? = null,
 ) {
     // ARC-012 D-7：Mono 档换实底单样式底栏 —— 组件签名与
     // LocalAbyssGlassPalette 注入通道保持不变（模块纪律 1：业务零感知），
@@ -425,12 +427,12 @@ fun AbyssGlassBottomBar(
         pressDeform = LocalGlassPressDeform.current,
         reboundDamping = LocalGlassReboundDamping.current,
     )
-    // N-UI-015：液态透镜运动源挂接拖动换页同步器（幂等；LaunchedEffect
-    // 后置于组合完成，不往组合过程中写状态）。透镜与页面自此共用同一
-    // 连续位置（visualIndex）—— 拖动 / 吸附全程逐帧锁步。
-    if (dragSync != null) {
-        LaunchedEffect(dragSync, motion) {
-            dragSync.attach(motion)
+    // N-UI-016：液态透镜运动源挂接连续画布同步器（幂等；LaunchedEffect
+    // 后置于组合完成，不往组合过程中写状态）。透镜位置自此 = 画布位置流
+    // （外部驱动模式）—— 拖动 / 吸附全程逐帧锁步；槽宽同步（1 槽 = 1 页）。
+    if (pagerSync != null) {
+        LaunchedEffect(pagerSync, motion) {
+            pagerSync.attach(motion)
         }
     }
     val magnify = LocalGlassDropletMagnify.current
@@ -503,26 +505,54 @@ fun AbyssGlassBottomBar(
     }
     val stridePx = slotWidthPx + spacingPx
 
+    // N-UI-016：槽宽上报（1 槽 = 1 页的归一基准；定义后置 —— 词法序）
+    if (pagerSync != null) {
+        LaunchedEffect(pagerSync, stridePx) {
+            pagerSync.onBarStrideMeasured(stridePx)
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(BarBodyHeight)
             .onGloballyPositioned { barWidthPx = it.size.width }
-            .pointerInput(items.size, motion, stridePx) {
-                detectHorizontalDragGestures(
-                    onDragStart = { motion.beginDrag() },
-                    onDragEnd = {
-                        // 拖动吸附收尾才提交路由（透镜前缘先收敛再切页）；
-                        // target 与当前 tab 相同 → 不触发二次切页。
-                        motion.endDrag { target ->
-                            if (target != currentSelectedIndex) currentOnSelect(target)
+            .pointerInput(items.size, motion, stridePx, pagerSync) {
+                if (pagerSync != null) {
+                    // N-UI-016 摄像头管线：手势 → 画布连续平移（同帧
+                    // dispatchRawDelta，零弹簧零分段）；透镜位置由画布
+                    // 位置流驱动（attach 内），此处不写 motion 位置通道。
+                    detectHorizontalDragGestures(
+                        onDragStart = { pagerSync.onBarDragStart() },
+                        onDragEnd = { pagerSync.onBarDragEnd() },
+                        onDragCancel = { pagerSync.onBarDragCancel() },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        if (stridePx > 0f) {
+                            pagerSync.onBarDragDelta(
+                                dragAmountPx = dragAmount,
+                                positionXPx = change.position.x,
+                                timeMs = change.uptimeMillis,
+                            )
                         }
-                    },
-                    onDragCancel = { motion.cancelDrag() },
-                ) { change, dragAmount ->
-                    change.consume()
-                    if (stridePx > 0f) {
-                        motion.onDrag(dragAmount / stridePx)
+                    }
+                } else {
+                    // 既有独立管线（未挂画布，如预览）逐字保留。
+                    detectHorizontalDragGestures(
+                        onDragStart = { motion.beginDrag() },
+                        onDragEnd = {
+                            // 拖动吸附收尾才提交路由（透镜前缘先收敛再切页）；
+                            // target 与当前 tab 相同 → 不触发二次切页。
+                            motion.endDrag { target ->
+                                if (target != currentSelectedIndex) currentOnSelect(target)
+                            }
+                        },
+                        onDragCancel = { motion.cancelDrag() },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        if (stridePx > 0f) {
+                            motion.onDrag(dragAmount / stridePx)
+                        }
                     }
                 }
             },
