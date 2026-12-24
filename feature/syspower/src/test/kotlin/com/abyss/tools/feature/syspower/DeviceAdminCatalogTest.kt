@@ -142,4 +142,54 @@ class DeviceAdminCatalogTest {
     fun typedPhraseIsStable() {
         assertEquals("清除", DeviceAdminCatalog.TYPED_PHRASE)
     }
+
+    // ── N-DO-002（issue #301）：停用读回契约 ─────────────────────────────
+
+    @Test
+    fun removeActiveAdminSummaryDisclosesUninstallGate() {
+        val remove = DeviceAdminCatalog.describe(DevicePolicyOp.RemoveActiveAdmin)
+        // #301 第二症状（无法卸载）与停用同根：目录话术必须明示卸载先停用。
+        assertTrue(remove.summary.contains("卸载"))
+    }
+
+    @Test
+    fun removeOutcomeReportsHonestFailWhenStillActive() {
+        // 读回仍激活 → fail + 人话出路（绝不把「已提交」当「已生效」）。
+        val outcome = DeviceAdminCatalog.resolveRemoveOutcome(readBackAdminActive = true)
+        assertFalse(outcome.ok)
+        assertTrue(outcome.message.contains("未生效"))
+        assertTrue(outcome.message.contains("刷新状态"))
+        assertTrue(outcome.message.contains("手动停用"))
+    }
+
+    @Test
+    fun removeOutcomeReportsOkWhenReadBackInactive() {
+        val outcome = DeviceAdminCatalog.resolveRemoveOutcome(readBackAdminActive = false)
+        assertTrue(outcome.ok)
+        assertTrue(outcome.message.contains("已停用"))
+        assertTrue(outcome.message.contains("卸载"))
+    }
+
+    @Test
+    fun removeReadBackContractIsBounded() {
+        // 有界读回：轮数为正、间隔为正、总等待 ≤ 1 秒（后台线程可接受的界）。
+        assertTrue(DeviceAdminCatalog.REMOVE_READ_BACK_ATTEMPTS > 0)
+        assertTrue(DeviceAdminCatalog.REMOVE_READ_BACK_INTERVAL_MS > 0)
+        val totalMs =
+            (DeviceAdminCatalog.REMOVE_READ_BACK_ATTEMPTS - 1) *
+                DeviceAdminCatalog.REMOVE_READ_BACK_INTERVAL_MS
+        assertTrue(totalMs in 1..1000)
+    }
+
+    @Test
+    fun gatewayDefaultOpenSystemAdminSettingsIsFalse() {
+        // 纯 JVM 桩零感知（默认 false = 不可达）—— Android 实现覆盖。
+        val stub = object : DevicePolicyGateway {
+            override fun identity(): DeviceAdminIdentity = DeviceAdminIdentity.UNKNOWN
+            override fun requestActivation(): Boolean = false
+            override fun apply(op: DevicePolicyOp): PolicyOutcome =
+                PolicyOutcome.fail("stub")
+        }
+        assertFalse(stub.openSystemAdminSettings())
+    }
 }
