@@ -57,9 +57,8 @@ import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
-import com.abyss.tools.core.designsystem.glass.AbyssNavPagerOverlay
-import com.abyss.tools.core.designsystem.glass.abyssNavPagerHost
-import com.abyss.tools.core.designsystem.glass.rememberAbyssNavDragSync
+import com.abyss.tools.core.designsystem.glass.AbyssNavPagerCanvas
+import com.abyss.tools.core.designsystem.glass.rememberAbyssNavPagerSync
 import com.abyss.tools.core.designsystem.glass.AdaptiveGlass
 import com.abyss.tools.core.designsystem.glass.GLASS_READABILITY_LUMA_DEAD_ZONE
 import com.abyss.tools.core.designsystem.glass.GlassBackgroundProfile
@@ -505,6 +504,22 @@ private val bottomItems = listOf(
     AbyssNavItem(AbyssIcons.icon("extension"), "插件"),
     AbyssNavItem(AbyssIcons.icon("settings"), "设置"),
 )
+
+/**
+ * N-UI-016 · 连续画布四页根：与 [bottomItems] / AbyssBackStack.tabIndex
+ * 同序（0=仪表盘 1=功能 2=插件 3=设置）—— Anur（脚本）为栏外直达档，
+ * 走画布外直渲染分支（[AbyssNavPagerShellKey] 派发）。分页器页键 = 根屏
+ * stateKey（稳定键：滚动位置与保存态按屏恢复，N-UI-003 R05 纪律）。
+ */
+private val NavPagerRootScreens = listOf(
+    Screen.Dashboard,
+    Screen.NavHub,
+    Screen.PluginHub,
+    Screen.Settings,
+)
+
+/** N-UI-016 · 画布派发键：四根之间切换时 AnimatedContent 目标态恒为此键（画布不重建）。 */
+private object AbyssNavPagerShellKey
 
 /**
  * N-UI-009 §5.2 · 导航状态上提注入：返回栈与页面状态 holder 均由
@@ -1063,23 +1078,30 @@ fun AbyssRoot(
                     )
                 },
         ) {
-            // ── N-UI-015 · 底栏拖动换页无缝过渡 ─────────────────────────
-            // 拖动期页面位置 = 液态透镜 visualIndex 的纯函数（零新增弹簧，
-            // 与透镜逐帧锁步）。单活组合纪律 —— 拖动期任意时刻只有吸附目标页
-            // 在组合，离场页由冻结层承接（N-UI-003 R05 v2 的三重崩溃契约被
-            // 结构性拆除）。动效总闸（MotionPolicy 口径）关闭时逐字回退既有
-            // 行为：拖动只动透镜、路由提交仍在吸附收尾。定义在本层开头 ——
-            // 词法序先于 screenHost（页面宿主平移）与底部玻璃栏（运动源挂接）
-            // 两个消费点。
+            // ── N-UI-016 · 底栏拖动换页连续画布 ─────────────────────────
+            // 四主页面同框 HorizontalPager（摄像头式 1:1 连续平移）：底栏拖
+            // 动 / 画布直滑 / 图标点按 / 外部路由四路输入全部汇流 PagerState
+            // （唯一连续进度事实源），透镜与页面共享同一位置流。同步器随
+            // 「画布可见性」条件创建（顶层四根之一 ⟺ 画布在位）：详情 /
+            // Anur 离开即销毁、返回即按当时 tab 重建落位 —— 无陈旧恢复错位。
+            // 动效总闸（MotionPolicy 口径）关闭时直切回退：点击即落位、画布
+            // 禁直滑、拖动增量空转。
             val navMotionMode =
                 com.abyss.tools.core.designsystem.motion.rememberAbyssMotionMode()
-            val navDragSync = rememberAbyssNavDragSync(
-                enabled = navMotionMode ==
-                    com.abyss.tools.core.designsystem.motion.AbyssMotionMode.FULL &&
-                    backStack.showBottomBar,
-                selectedIndex = backStack.tabIndex,
-                onCommit = { index -> backStack.selectTab(index) },
-            )
+            val onCanvasRoot = backStack.current in NavPagerRootScreens
+            val pagerSync = if (onCanvasRoot) {
+                rememberAbyssNavPagerSync(
+                    enabled = navMotionMode ==
+                        com.abyss.tools.core.designsystem.motion.AbyssMotionMode.FULL,
+                    initialPage = backStack.tabIndex,
+                    pageCount = NavPagerRootScreens.size,
+                    selectedIndex = backStack.tabIndex,
+                    bounce = com.abyss.tools.core.designsystem.glass.LocalGlassLiquidBounce.current,
+                    onTabSettled = { index -> backStack.selectTab(index) },
+                )
+            } else {
+                null
+            }
 
             // ── N-BG-002 §3.1 可见播放面（ADR-015 D-3 双平面之一）──────
             // 必须在采样源 Box 之外：30/24/15fps 全速播放，帧更新不使
@@ -1801,69 +1823,72 @@ fun AbyssRoot(
                 // 共用 —— AnimatedContent / 返回栈 / SaveableStateHolder 语义
                 // 零改动；内部组合统一走 composeScreen（预览层同源）。
                 val screenHost: @Composable () -> Unit = {
-                    // 换页动效已随 N-ANIM-003 整体下线（2026-12-11 用户指令
-                    //「删掉换页动效」）：快照覆盖层 / 六样式 / 换页动效设置页
-                    // 全删，换页一律直切（同帧整页交换）。
-                    // AnimatedContent 仅保留 SaveableStateProvider 键控组合语义
-                    // （滚动位置 / 入场已播标记原位恢复），动画语义为零。
-                    // N-UI-015：点击切页仍是直切（本契约不动）；拖动跟手由
-                    // 宿主平移 + 冻结位图覆盖层叠加承接（静止态零开销）。
-                    Box(Modifier.fillMaxSize()) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .abyssNavPagerHost(navDragSync),
-                        ) {
-                            AnimatedContent(
-                                targetState = backStack.current,
-                                transitionSpec = {
-                                    EnterTransition.None togetherWith ExitTransition.None
-                                },
-                                label = "abyss-screen",
-                            ) { screen ->
-                                // N-WP-003 变更记录 0.4（用户反馈收口）：二级界面（详情页）不再透明 ——
-                                // 点开二级界面时整页透明是用户明确反馈的问题；顶层 tab 保留
-                                // 「背景从卡片下透出」的既有玻璃设计，push 进栈的详情页在壳层
-                                // 铺不透明底色（background role 不受 translucentBackdropSurfaces
-                                // 影响、恒不透明），恢复「实页」观感。直切换页下无转场期叠影，
-                                // 该底色不承担防叠影职责，只承载详情页不透明语义。
-                                // N-WP-008 补丁二轮（用户反馈「点开二级界面壁纸桥无法生效」）：
-                                // 透传生效时详情页让位 —— 不透明底色会整屏盖住系统壁纸层，
-                                // 桥开时壁纸应直达详情页（与顶层 tab 同一观感），仅桥关 /
-                                // 透传未生效时保留 N-WP-003 0.4 的不透明语义（回滚零变化）。
-                                // N-UI-008 M5 → 合并批次：HUD 档下该不透明底色位换装
-                                // hudBackdrop（结构与顶层 tab 同源同观感，详情页不再是
-                                // 平铺近黑）；其余档位逐字保留现状。
-                                val detailOpaqueScreen = screen !is Screen.Dashboard &&
-                                    screen !is Screen.NavHub &&
-                                    screen !is Screen.Settings &&
-                                    screen !is Screen.PluginHub
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .then(
-                                            if (detailOpaqueScreen && !transparencyLive) {
-                                                if (LocalHudTheme.current != null) {
-                                                    // N-UI-008 M5：详情页不透明底色位换装
-                                                    // hudBackdrop —— 一层 colorScheme.background
-                                                    // 会盖住根 Box 的 HUD 栅格（全局覆盖
-                                                    // 断点，§5.1 锚点 6）。
-                                                    Modifier.hudBackdrop()
-                                                } else {
-                                                    Modifier.background(
-                                                        MaterialTheme.colorScheme.background,
-                                                    )
-                                                }
+                    // N-UI-016 · 连续画布分页壳：四主页面同框 HorizontalPager，
+                    // 拖动 / 吸附 / 点击全程连续平移（摄像头 1:1，零分段）。
+                    // AnimatedContent 语义收窄为「画布 ↔ 画布外屏幕」两级派发：
+                    // tab 间切换在画布内部完成 —— 目标态在四画布根之间变化时
+                    // 键恒为 [AbyssNavPagerShellKey]，本层不重组合（零重建跳变）；
+                    // SaveableStateProvider 键控组合语义不变（composeScreen 内
+                    // stateHolder 按屏键控，画布重建 / 详情往返滚动位置原位恢复）。
+                    AnimatedContent(
+                        targetState = if (pagerSync != null) AbyssNavPagerShellKey else backStack.current,
+                        transitionSpec = {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        },
+                        label = "abyss-screen",
+                    ) { target ->
+                        if (target === AbyssNavPagerShellKey && pagerSync != null) {
+                            AbyssNavPagerCanvas(
+                                sync = pagerSync,
+                                key = { page -> NavPagerRootScreens[page].stateKey() },
+                            ) { page ->
+                                composeScreen(NavPagerRootScreens[page])
+                            }
+                        } else {
+                            // 画布外屏幕：push 栈详情页 + Anur 根（栏外直达档）
+                            // —— N-WP-003 0.4 起二级界面不透明语义逐字保留。
+                            val screen = target as Screen
+                            // N-WP-003 变更记录 0.4（用户反馈收口）：二级界面（详情页）不再透明 ——
+                            // 点开二级界面时整页透明是用户明确反馈的问题；顶层 tab 保留
+                            // 「背景从卡片下透出」的既有玻璃设计，push 进栈的详情页在壳层
+                            // 铺不透明底色（background role 不受 translucentBackdropSurfaces
+                            // 影响、恒不透明），恢复「实页」观感。直切换页下无转场期叠影，
+                            // 该底色不承担防叠影职责，只承载详情页不透明语义。
+                            // N-WP-008 补丁二轮（用户反馈「点开二级界面壁纸桥无法生效」）：
+                            // 透传生效时详情页让位 —— 不透明底色会整屏盖住系统壁纸层，
+                            // 桥开时壁纸应直达详情页（与顶层 tab 同一观感），仅桥关 /
+                            // 透传未生效时保留 N-WP-003 0.4 的不透明语义（回滚零变化）。
+                            // N-UI-008 M5 → 合并批次：HUD 档下该不透明底色位换装
+                            // hudBackdrop（结构与顶层 tab 同源同观感，详情页不再是
+                            // 平铺近黑）；其余档位逐字保留现状。
+                            val detailOpaqueScreen = screen !is Screen.Dashboard &&
+                                screen !is Screen.NavHub &&
+                                screen !is Screen.Settings &&
+                                screen !is Screen.PluginHub
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(
+                                        if (detailOpaqueScreen && !transparencyLive) {
+                                            if (LocalHudTheme.current != null) {
+                                                // N-UI-008 M5：详情页不透明底色位换装
+                                                // hudBackdrop —— 一层 colorScheme.background
+                                                // 会盖住根 Box 的 HUD 栅格（全局覆盖
+                                                // 断点，§5.1 锚点 6）。
+                                                Modifier.hudBackdrop()
                                             } else {
-                                                Modifier
-                                            },
-                                        ),
-                                ) {
-                                    composeScreen(screen)
-                                }
+                                                Modifier.background(
+                                                    MaterialTheme.colorScheme.background,
+                                                )
+                                            }
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
+                            ) {
+                                composeScreen(screen)
                             }
                         }
-                        AbyssNavPagerOverlay(navDragSync)
                     }
                 }
                 // ── U2 收口③：窗口自适应导航派发（§5 验收：三种窗口切换不丢栈）──
@@ -2036,12 +2061,14 @@ fun AbyssRoot(
                     backdrop = effectiveBackdrop,
                     items = bottomItems,
                     selectedIndex = backStack.tabIndex,
-                    // 换页动效已下线（N-ANIM-003 整体删除）：点按 / 拖动
-                    // 吸附收尾都直提 selectTab，直切换页。
-                    onSelect = { index -> backStack.selectTab(index) },
-                    // N-UI-015：拖动换页同步器（动效总闸关闭时同步器内部
-                    // 直切回退，本回调路径即唯一提交源）。
-                    dragSync = navDragSync,
+                    // N-UI-016：点按 → 画布连续平移动画（animateScrollToPage，
+                    // 落位提交由 settledPage 流统一收口）；同步器缺位（画布
+                    // 外 / 重建窗口）回退直提 selectTab。
+                    onSelect = { index ->
+                        val sync = pagerSync
+                        if (sync != null) sync.onTabClick(index) else backStack.selectTab(index)
+                    },
+                    pagerSync = pagerSync,
                     // FEAT-033：滑动指示器双样式（FROSTED 默认 / CLEAR 清透玻璃）；
                     // 档位只换 droplet 绘制参数，不进 motion 的 remember key。
                     indicatorStyle = settings.navIndicatorStyle,
