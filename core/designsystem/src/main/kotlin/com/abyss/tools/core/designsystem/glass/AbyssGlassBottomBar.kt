@@ -434,9 +434,6 @@ fun AbyssGlassBottomBar(
         LaunchedEffect(pagerSync, motion) {
             pagerSync.attach(motion)
         }
-        LaunchedEffect(pagerSync, stridePx) {
-            pagerSync.onBarStrideMeasured(stridePx)
-        }
     }
     val magnify = LocalGlassDropletMagnify.current
     // FR-TOUCH-001 零位移模式（默认开）：图标层 zIndex 恒在透镜之上、恒定
@@ -507,6 +504,13 @@ fun AbyssGlassBottomBar(
         0f
     }
     val stridePx = slotWidthPx + spacingPx
+
+    // N-UI-016：槽宽上报（1 槽 = 1 页的归一基准；定义后置 —— 词法序）
+    if (pagerSync != null) {
+        LaunchedEffect(pagerSync, stridePx) {
+            pagerSync.onBarStrideMeasured(stridePx)
+        }
+    }
 
     Box(
         modifier = modifier

@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.tooling.preview.Preview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -172,6 +173,10 @@ class AbyssNavPagerSync internal constructor(
 
     /** 底栏槽宽（px；1 槽 = 1 页的归一基准）。 */
     private var barStridePx = 0f
+
+    /** 画布页宽（px；PagerState.pageSize 为 androidx internal —— 画布自测宽上报）。 */
+    private var pagerWidthPx = 0f
+
     private val velocity = BarDragVelocityTracker(AbyssNavPagerTokens.DRAG_VELOCITY_WINDOW_MS)
 
     init {
@@ -225,6 +230,11 @@ class AbyssNavPagerSync internal constructor(
         barStridePx = stridePx
     }
 
+    /** 画布页宽上报（AbyssNavPagerCanvas 布局后调用；PageSize.Fill = 容器宽）。 */
+    fun onPagerWidthMeasured(widthPx: Int) {
+        pagerWidthPx = widthPx.toFloat()
+    }
+
     /** 底栏拖动起跳（摄像头开镜：吸附动画让位，透镜按压起效）。 */
     fun onBarDragStart() {
         if (!enabled) return
@@ -242,9 +252,9 @@ class AbyssNavPagerSync internal constructor(
     fun onBarDragDelta(dragAmountPx: Float, positionXPx: Float, timeMs: Long) {
         if (!enabled || !dragging) return
         velocity.add(timeMs, positionXPx)
-        if (barStridePx <= 0f || pagerState.pageSize <= 0) return
+        if (barStridePx <= 0f || pagerWidthPx <= 0f) return
         val deltaPages = dragAmountPx / barStridePx
-        pagerState.dispatchRawDelta(deltaPages * pagerState.pageSize)
+        pagerState.dispatchRawDelta(deltaPages * pagerWidthPx)
     }
 
     /** 底栏松手：惯性外推 → 阈值吸附（与透镜同弹簧，逐帧锁步收敛）。 */
@@ -380,7 +390,11 @@ fun AbyssNavPagerCanvas(
     if (sync == null) return
     HorizontalPager(
         state = sync.pagerState,
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            // PageSize.Fill = 页宽即容器宽（PagerState.pageSize 为 androidx
+            // internal，画布自测宽上报 —— 同步器换算 1:1 平移用）
+            .onGloballyPositioned { sync.onPagerWidthMeasured(it.size.width) },
         beyondViewportPageCount = AbyssNavPagerTokens.BEYOND_VIEWPORT_PAGE_COUNT,
         userScrollEnabled = sync.userScrollEnabled.value,
         key = key,
