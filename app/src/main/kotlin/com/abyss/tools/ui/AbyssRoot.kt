@@ -1063,6 +1063,24 @@ fun AbyssRoot(
                     )
                 },
         ) {
+            // ── N-UI-015 · 底栏拖动换页无缝过渡 ─────────────────────────
+            // 拖动期页面位置 = 液态透镜 visualIndex 的纯函数（零新增弹簧，
+            // 与透镜逐帧锁步）。单活组合纪律 —— 拖动期任意时刻只有吸附目标页
+            // 在组合，离场页由冻结层承接（N-UI-003 R05 v2 的三重崩溃契约被
+            // 结构性拆除）。动效总闸（MotionPolicy 口径）关闭时逐字回退既有
+            // 行为：拖动只动透镜、路由提交仍在吸附收尾。定义在本层开头 ——
+            // 词法序先于 screenHost（页面宿主平移）与底部玻璃栏（运动源挂接）
+            // 两个消费点。
+            val navMotionMode =
+                com.abyss.tools.core.designsystem.motion.rememberAbyssMotionMode()
+            val navDragSync = rememberAbyssNavDragSync(
+                enabled = navMotionMode ==
+                    com.abyss.tools.core.designsystem.motion.AbyssMotionMode.FULL &&
+                    backStack.showBottomBar,
+                selectedIndex = backStack.tabIndex,
+                onCommit = { index -> backStack.selectTab(index) },
+            )
+
             // ── N-BG-002 §3.1 可见播放面（ADR-015 D-3 双平面之一）──────
             // 必须在采样源 Box 之外：30/24/15fps 全速播放，帧更新不使
             // 采样源玻璃重录；玻璃折射由采样面 BackdropSnapshotBridge
@@ -1985,23 +2003,6 @@ fun AbyssRoot(
                     screenHost()
                 }
             }
-
-            // ── N-UI-015 · 底栏拖动换页无缝过渡 ─────────────────────────
-            // 拖动期页面位置 = 液态透镜 visualIndex 的纯函数（零新增弹簧，
-            // 与透镜逐帧锁步）。单活组合纪律 —— 拖动期任意时刻只有吸附目标页
-            // 在组合，离场页由冻结层承接（N-UI-003 R05 v2 的三重崩溃契约被
-            // 结构性拆除）。动效总闸（MotionPolicy 口径）关闭时逐字回退既有
-            // 行为：拖动只动透镜、路由提交仍在吸附收尾。放在外层作用域 ——
-            // screenHost（页面宿主平移）与底部玻璃栏（运动源挂接）双消费。
-            val navMotionMode =
-                com.abyss.tools.core.designsystem.motion.rememberAbyssMotionMode()
-            val navDragSync = rememberAbyssNavDragSync(
-                enabled = navMotionMode ==
-                    com.abyss.tools.core.designsystem.motion.AbyssMotionMode.FULL &&
-                    backStack.showBottomBar,
-                selectedIndex = backStack.tabIndex,
-                onCommit = { index -> backStack.selectTab(index) },
-            )
 
             // ── N-UI-008 M1 → 合并批次 · HUD 页顶装饰条覆盖层 ─────────────
             // 仅主题开启时组合（非该态 if 早退零成本）：微码 / ZONE 状态 /
