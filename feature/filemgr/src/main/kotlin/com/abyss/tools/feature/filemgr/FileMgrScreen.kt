@@ -120,6 +120,8 @@ fun FileMgrScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         FileMgrHeader(title = "文件管理器", onBack = onBack)
+        // 操作结果横幅挂根列：三个子页（浏览 / 快速环境 / 回收站）的通知同屏可见。
+        NoticeArea(state)
         when (state.page) {
             FmPage.BROWSER -> BrowserPage(state, controller, grantLauncher)
             FmPage.QUICK_ENV -> QuickEnvPage(state, controller)
@@ -181,7 +183,6 @@ private fun BrowserPage(
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         PageSwitchRow(state, controller)
-        NoticeArea(state)
         StorageUsageCard(state)
         BookmarksRow(state, controller, grantLauncher)
         if (!state.shellAvailable) {
