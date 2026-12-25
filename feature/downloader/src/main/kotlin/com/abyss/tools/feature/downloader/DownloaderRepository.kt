@@ -2,6 +2,8 @@ package com.abyss.tools.feature.downloader
 
 import android.content.Context
 import com.abyss.tools.core.common.AppInfo
+import com.abyss.tools.core.update.ApkInstallGateway
+import com.abyss.tools.feature.downloader.engine.ApkInstallPolicy
 import com.abyss.tools.feature.downloader.engine.DownloaderEngine
 import com.abyss.tools.feature.downloader.engine.TaskSnapshot
 import java.io.File
@@ -75,6 +77,12 @@ class DownloaderRepository private constructor(context: Context) {
      */
     fun applySceneRate(bytesPerSecond: Long) = engine.setSceneRateLimit(bytesPerSecond)
 
+    /** N-DL-007：下载目录容量配额（字节；0 = 不限）。只改阈值，需要立刻收敛再调 [enforceQuota]。 */
+    fun setStorageQuota(bytes: Long) = engine.setStorageQuota(bytes)
+
+    /** N-DL-007：立即按 LRU 清理已完成产物回到配额内（阻塞 IO，切出主线程调用；返回清理条数）。 */
+    fun enforceQuota(): Int = engine.enforceQuotaNow()
+
     fun pause(taskId: String): Boolean = engine.pause(taskId)
 
     fun resume(taskId: String): Boolean = engine.resume(taskId)
@@ -84,6 +92,37 @@ class DownloaderRepository private constructor(context: Context) {
     fun delete(taskId: String): Boolean = engine.delete(taskId)
 
     fun completedFile(taskId: String): File? = engine.completedFile(taskId)
+
+    // ── N-DL-006：完成产物「安装」衔接 ────────────────────────────────
+
+    /** N-DL-006：APK 安装网关（宿主 AbyssApplication 启动时注入 PackageInstallerApkGateway）。 */
+    @Volatile
+    private var apkInstaller: ApkInstallGateway? = null
+
+    /** N-DL-006：注入安装网关（宿主装配；重复注入以最后一次为准）。 */
+    fun setApkInstaller(gateway: ApkInstallGateway) {
+        apkInstaller = gateway
+    }
+
+    /**
+     * N-DL-006：把已完成的 APK 产物交给系统安装通道（同签名门禁 / 用户确认转发 /
+     * 结果等待全在网关上）。
+     *
+     * **阻塞调用**（网关上可等 120s），调用方必须切出主线程。
+     * 判据统一走 [ApkInstallPolicy]；拒绝原因以人话 `IllegalStateException` 返回。
+     */
+    fun installApk(taskId: String): Result<Unit> {
+        val snapshot = snapshots.value.firstOrNull { it.taskId == taskId }
+            ?: return Result.failure(IllegalStateException("任务不存在"))
+        val file = completedFile(taskId)?.takeIf { it.isFile }
+        val gateway = apkInstaller
+        ApkInstallPolicy.refusal(
+            snapshot,
+            fileExists = file != null,
+            installerReady = gateway != null,
+        )?.let { return Result.failure(IllegalStateException(it)) }
+        return gateway!!.install(file!!)
+    }
 
     companion object {
         private const val DIR_NAME = "downloads"

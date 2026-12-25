@@ -62,6 +62,28 @@ class DownloaderEngine(
     @Volatile
     private var sceneBps: Long = 0L
 
+    /** N-DL-007：下载目录容量配额（字节；0 = 不限）。 */
+    @Volatile
+    private var quotaBytes: Long = config.storageQuotaBytes.coerceAtLeast(0L)
+
+    /**
+     * N-DL-007：改容量配额（字节；0 = 不限）。只改阈值，不立即删 —— 需要立刻收敛时
+     * 随后调 [enforceQuotaNow]（或在 IO 线程调用；文件删除是阻塞 IO）。
+     */
+    fun setStorageQuota(bytes: Long) {
+        quotaBytes = bytes.coerceAtLeast(0L)
+    }
+
+    /** N-DL-007：当前容量配额（字节；0 = 不限）。 */
+    val storageQuotaBytes: Long
+        get() = quotaBytes
+
+    /**
+     * N-DL-007：立即按 LRU 清理已完成产物直到回到配额内（保护全部活跃任务；
+     * 返回清理条数）。**阻塞 IO**（删成品 / 控制文件），调用方切出主线程。
+     */
+    fun enforceQuotaNow(): Int = enforceQuotaInternal(protectTaskId = null)
+
     /** 在跑任务的任务限速桶（场景切换时就地改速率，不打断在途连接）。 */
     private val activeTaskLimiters = ConcurrentHashMap.newKeySet<RateLimiter>()
 
@@ -105,6 +127,11 @@ class DownloaderEngine(
         val adaptiveChunk: Boolean = true,
         /** N-DL-004：两次自适应评估的最小间隔（毫秒；测试注入 0 逐块评估）。 */
         val adaptIntervalMs: Long = 2_000L,
+        /**
+         * N-DL-007：下载目录容量配额（字节；`0` = 不限）。超限时完成即按 LRU 清理最久未用的
+         * 已完成产物（保护活跃任务与刚完成的这一条）；在途 `.part` 计入占用但永不清理。
+         */
+        val storageQuotaBytes: Long = QuotaPolicy.DEFAULT_QUOTA_BYTES,
     )
 
     /** 新建任务的输入面（UI → 引擎唯一入口参数；强校验清单随任务走）。 */
@@ -189,6 +216,8 @@ class DownloaderEngine(
         /** N-DL-004：上次自适应评估时刻 / 上次实际目标块长（迟滞用）。 */
         @Volatile var lastAdaptAt: Long = 0L,
         @Volatile var lastAdaptTarget: Long = 0L,
+        /** N-DL-007：本进程内最近一次「使用」成品时刻（completedFile 打开 / 分享 / 安装触发）。 */
+        @Volatile var lastAccessAt: Long = 0L,
         /** 在途响应登记表（暂停 / 取消时统一 close 断连）。 */
         val openResponses: ConcurrentHashMap<HttpRangeResponse, Boolean> = ConcurrentHashMap(),
         @Volatile var speedBps: Long = 0L,
@@ -339,6 +368,8 @@ class DownloaderEngine(
                 tasks[handle.taskId] = handle
             }
         }
+        // N-DL-007：冷启即入配额账 —— 历史完成件超配额时按 LRU 清最旧的（保护在途 / 暂停任务）
+        enforceQuotaInternal(protectTaskId = null)
         publish()
         return _snapshots.value
     }
@@ -438,7 +469,10 @@ class DownloaderEngine(
     fun completedFile(taskId: String): File? =
         tasks[taskId]?.let { h ->
             if (h.phase == DownloadPhase.COMPLETED) {
-                ControlFileStore.finalFile(dataDir, h.fileName).takeIf { it.exists() }
+                val file = ControlFileStore.finalFile(dataDir, h.fileName).takeIf { it.exists() }
+                // N-DL-007：打开 / 分享 / 安装都算「最近使用」—— 让 LRU 淘汰避开刚用过的成品
+                if (file != null) h.lastAccessAt = System.currentTimeMillis()
+                file
             } else {
                 null
             }
@@ -1099,6 +1133,52 @@ class DownloaderEngine(
         }
         handle.error = null
         setPhase(handle, DownloadPhase.COMPLETED)
+        // N-DL-007：完成即入配额账 —— 超限按 LRU 清最久未用的旧完成件（保护本任务与活跃任务）
+        if (!handle.deleted) {
+            withContext(ioDispatcher) { enforceQuotaInternal(protectTaskId = handle.taskId) }
+        }
+    }
+
+    // ── N-DL-007：容量配额与 LRU 清理 ────────────────────────────────────
+
+    /**
+     * 按配额清理已完成产物（调用方保证已切到 IO 线程或处于冷启单线程段）。
+     * 返回清理条数；`protectTaskId` = 刚完成的那个任务（绝不立刻删自己）。
+     */
+    private fun enforceQuotaInternal(protectTaskId: String?): Int {
+        val quota = quotaBytes
+        if (quota <= 0L) return 0
+        val completed = tasks.values.filter { it.phase == DownloadPhase.COMPLETED && !it.deleted }
+        val entries = completed.mapNotNull { h ->
+            val file = ControlFileStore.finalFile(dataDir, h.fileName)
+            if (!file.exists()) return@mapNotNull null
+            QuotaPolicy.QuotaEntry(
+                taskId = h.taskId,
+                bytes = file.length(),
+                lastUsedAt = maxOf(h.control.updatedAt, h.lastAccessAt),
+            )
+        }
+        // 在途 / 暂停 / 失败的 .part 计入占用但不可清理（不把用户未完成的进度清掉）
+        val fixedBytes = tasks.values
+            .filter { it.phase != DownloadPhase.COMPLETED && !it.deleted }
+            .sumOf { h ->
+                ControlFileStore.partFile(dataDir, h.fileName).takeIf { it.exists() }?.length() ?: 0L
+            }
+        val protectedIds = buildSet {
+            tasks.values.filter { it.phase.isActive }.forEach { add(it.taskId) }
+            protectTaskId?.let { add(it) }
+        }
+        val victims = QuotaPolicy.evictions(entries, fixedBytes, quota, protectedIds)
+        victims.forEach { id ->
+            val h = tasks.remove(id) ?: return@forEach
+            h.deleted = true
+            h.cancelRequested = true
+            runCatching { ControlFileStore.finalFile(dataDir, h.fileName).delete() }
+            runCatching { ControlFileStore.partFile(dataDir, h.fileName).delete() }
+            runCatching { ControlFileStore.controlFile(dataDir, h.fileName).delete() }
+        }
+        if (victims.isNotEmpty()) publish()
+        return victims.size
     }
 
     // ── 持久化 / 杂项 ─────────────────────────────────────────────────

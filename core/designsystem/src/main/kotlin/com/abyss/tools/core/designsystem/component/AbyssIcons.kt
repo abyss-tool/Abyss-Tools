@@ -155,6 +155,7 @@ object AbyssIcons {
         "swap" -> Icons.Rounded.SwapHoriz
         "status_bar" -> Icons.Rounded.WebAsset
         "cut" -> Icons.Rounded.ContentCut
+        "install" -> Icons.Rounded.Download
         else -> Icons.Rounded.Extension
     }
 }

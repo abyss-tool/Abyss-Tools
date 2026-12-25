@@ -30,6 +30,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,12 +49,17 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
+import com.abyss.tools.feature.downloader.engine.ApkInstallPolicy
 import com.abyss.tools.feature.downloader.engine.DownloadPhase
 import com.abyss.tools.feature.downloader.engine.TaskSnapshot
 import com.abyss.tools.feature.downloader.engine.VerifyState
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * N-DL-001 FR-013 —— 多线程下载器任务页。
@@ -68,6 +74,7 @@ fun DownloaderScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = remember { DownloaderRepository.get(context) }
     val snapshots by repo.snapshots.collectAsState()
+    val scope = rememberCoroutineScope() // N-DL-006：安装走 IO 协程，阻塞段不占主线程
 
     var url by remember { mutableStateOf("") }
     var mirrorsText by remember { mutableStateOf("") }
@@ -210,6 +217,7 @@ fun DownloaderScreen(onBack: () -> Unit) {
                         },
                         onOpen = { openFile(context, repo.completedFile(snapshot.taskId)) },
                         onShare = { shareFile(context, repo.completedFile(snapshot.taskId)) },
+                        onInstall = { installApk(context, scope, repo, snapshot.taskId) },
                     )
                 }
             }
@@ -268,6 +276,7 @@ private fun TaskCard(
     onDelete: () -> Unit,
     onOpen: () -> Unit,
     onShare: () -> Unit,
+    onInstall: () -> Unit,
 ) {
     AbyssCard {
         Row(
@@ -365,6 +374,10 @@ private fun TaskCard(
                     ActionButton(label = "删除", iconKey = "delete", onClick = onDelete)
                 }
                 snapshot.state == DownloadPhase.COMPLETED -> {
+                    // N-DL-006：只有通过 ApkInstallPolicy 的 APK（完成态 / 校验有依据）才出「安装」
+                    if (ApkInstallPolicy.canOffer(snapshot)) {
+                        ActionButton(label = "安装", iconKey = "install", onClick = onInstall)
+                    }
                     ActionButton(label = "打开", iconKey = "open", onClick = onOpen)
                     ActionButton(label = "分享", iconKey = "send", onClick = onShare)
                     ActionButton(label = "删除", iconKey = "delete", onClick = onDelete)
@@ -448,6 +461,19 @@ private fun openFile(context: Context, file: File?) {
     }
     runCatching { context.startActivity(intent) }
         .onFailure { toast(context, "没有应用能打开此文件") }
+}
+
+/** N-DL-006：安装走宿主的 ApkInstallGateway（阻塞段在 IO 线程），失败原因 Toast 人话回执。 */
+private fun installApk(
+    context: Context,
+    scope: CoroutineScope,
+    repo: DownloaderRepository,
+    taskId: String,
+) {
+    scope.launch {
+        val result = withContext(Dispatchers.IO) { repo.installApk(taskId) }
+        result.onFailure { err -> toast(context, err.message ?: "安装失败") }
+    }
 }
 
 private fun shareFile(context: Context, file: File?) {
