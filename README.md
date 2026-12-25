@@ -153,7 +153,7 @@
 
 ## 🧱 模块地图
 
-48 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
+51 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
 
 | 模块 | 职责 |
 | --- | :-- |
@@ -304,7 +304,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | `pr-guard` | PR diff 红线扫描：R1 死点击族 / R2 渠道 URL 白名单 / R3 SDK 整组 / R4 玻璃 API 归口 / R5 语言目录 / R6 工具链覆盖式回退 |
 | `manifests` | `tools/local_gate.sh --jvm`（与本地同一入口）+ 归档仓漂移审计 |
 
-**`--jvm` 的二十六步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/26]` 标签）：
+**`--jvm` 的二十八步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/28]` 标签）：
 
 | # | 脚本 | 守什么 |
 | :-: | --- | --- |
@@ -334,6 +334,8 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 24 | `nexus_aidl_gate.py` | 归墟 AIDL 契约唯一、四方法齐全、字段顺序一致、禁反射替代（N-NXS-003） |
 | 25 | `preview_share_gate.py` | 预览分享入口：ACTION_SEND + DEFAULT + mimeType 守卫（N-FPV-010） |
 | 26 | `validate_anur.py` | ANUR-1 官方示例：示例包验签、内置资产与 samples 字节一致、固定哈希表新鲜度（FEAT-048） |
+| 27 | `statusbar_scope_gate.py` | 状态栏能力边界：零「修改系统状态栏」冒称、零厂商素材、零开机自启与无障碍（N-SBAR-001 / ADR-021） |
+| 28 | `statusbar_overlap_gate.py` | 状态栏重叠裁决：覆盖层只认 `OverlapDecision`、几何读回、契约常量同源（N-SBAR-002 / ADR-021） |
 
 ## 📦 发布与更新通道
 
