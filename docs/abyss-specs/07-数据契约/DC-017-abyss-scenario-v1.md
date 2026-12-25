@@ -96,3 +96,4 @@
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-12-08 | 按《深渊工具 · 新功能 Spec 方案》§5.4 / 契约草案创建并同步登记 v0.12 M3 实现事实：字段表 + 校验规则 + 内置三档 + 导出信封 + 夹具镜像已落地（`ScenarioProfile.kt` / `scenario-profiles.json` / 15 例单测）。 |
+| 0.2 | 2026-12-26 | `N-SCN-002` / `DC-025` 落地后本契约转为**只读历史契约**：v1 档位由 `ScenarioMigration.fromV1List` 显式升级为 `abyss-scenario-v2`（旧档只读保留、写迁移票），v1 页随灰度开关 `scenario_v2_enabled` 保留可回退；字段表本身不变。 |
