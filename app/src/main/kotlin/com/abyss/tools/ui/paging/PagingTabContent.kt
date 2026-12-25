@@ -95,8 +95,10 @@ import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
 import com.abyss.tools.nexus.rememberNexusConsoleState
 import com.abyss.tools.nexus.rememberNexusProviderSummary
 import com.abyss.tools.nexus.rememberNexusPermissionSummary
+import com.abyss.tools.privilege.UsageStatsForegroundSensor
 import com.abyss.tools.privilege.rememberPrivilegeWorkbenchState
 import com.abyss.tools.feature.syspower.DeviceAdminScreen
+import com.abyss.tools.feature.syspower.ScenarioForegroundSource
 import com.abyss.tools.feature.syspower.ScenarioScreen
 import com.abyss.tools.feature.syspower.SysControlScreen
 import com.abyss.tools.feature.terminal.TerminalScreen
@@ -897,6 +899,9 @@ private fun PagingScreenRouter(
                 ToolCatalog.ID_SCENARIO_ENGINE -> ScenarioScreen(
                     shizukuStatus = shizukuStatus,
                     gateway = registry.nexusShellGateway,
+                    foregroundSource = ScenarioForegroundSource {
+                        UsageStatsForegroundSensor.latestForeground(appContext)
+                    },
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
                     onBack = { backStack.pop() },

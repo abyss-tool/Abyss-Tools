@@ -79,13 +79,55 @@ import kotlinx.coroutines.withContext
  *  - 场景自动套用：默认关闭 + 开启二次确认（FR-005，接线随 N-BP-002）；
  *  - 档位导入/导出：SAF + [ScenarioCodec] 摘要自校验信封（FR-006）。
  */
+/**
+ * 场景性能引擎入口：按灰度开关 `scenario_v2_enabled`（默认关）选择 v2 六轴页或
+ * v1 页 —— v1 全链路保留，关掉开关即可回退（N-SCN-002 M4 灰度纪律）。
+ */
 @Composable
 fun ScenarioScreen(
+    shizukuStatus: ShizukuStatus,
+    gateway: ShellGateway,
+    foregroundSource: ScenarioForegroundSource,
+    onRequestShizukuPermission: () -> Unit,
+    onOpenShizuku: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    var v2Enabled by remember { mutableStateOf(ScenarioV2Prefs.v2Enabled(context)) }
+    if (v2Enabled) {
+        ScenarioScreenV2(
+            shizukuStatus = shizukuStatus,
+            gateway = gateway,
+            foregroundSource = foregroundSource,
+            onRequestShizukuPermission = onRequestShizukuPermission,
+            onOpenShizuku = onOpenShizuku,
+            onBack = onBack,
+            onV2EnabledChange = { v2Enabled = it },
+        )
+    } else {
+        ScenarioScreenV1(
+            shizukuStatus = shizukuStatus,
+            gateway = gateway,
+            onRequestShizukuPermission = onRequestShizukuPermission,
+            onOpenShizuku = onOpenShizuku,
+            onBack = onBack,
+            onV2EnabledChange = { enabled ->
+                ScenarioV2Prefs.setV2Enabled(context, enabled)
+                v2Enabled = enabled
+            },
+        )
+    }
+}
+
+/** v1 页（DC-017 `abyss-scenario-v1` 全链路，灰度期保留）。 */
+@Composable
+private fun ScenarioScreenV1(
     shizukuStatus: ShizukuStatus,
     gateway: ShellGateway,
     onRequestShizukuPermission: () -> Unit,
     onOpenShizuku: () -> Unit,
     onBack: () -> Unit,
+    onV2EnabledChange: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -264,6 +306,27 @@ fun ScenarioScreen(
                 )
             }
 
+            item {
+                SectionCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "场景引擎 v2（灰度）",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "六轴参数与单应用覆写，关闭即回退本页",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = false, onCheckedChange = onV2EnabledChange)
+                    }
+                }
+            }
+
             feedback?.let { msg ->
                 item {
                     Text(
@@ -325,7 +388,7 @@ fun ScenarioScreen(
 // ── 页头 / 状态条（SysControlHeader 同构）─────────────────────────────
 
 @Composable
-private fun ScenarioHeader(onBack: () -> Unit) {
+internal fun ScenarioHeader(onBack: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -390,7 +453,7 @@ private fun ScenarioStatusStrip(authorized: Boolean, busy: Boolean) {
 // ── 温控只读卡（FR-004：不可读 →「不可用」，绝不显示 0）───────────────
 
 @Composable
-private fun ThermalCard(batteryTemp: Double?, zoneTemp: Double?) {
+internal fun ThermalCard(batteryTemp: Double?, zoneTemp: Double?) {
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -678,7 +741,7 @@ private fun AutoApplyCard(
 // ── Android 侧薄壳（温度读取 / 开关持久化）────────────────────────────
 
 /** BatteryManager 粘性广播读取电池温度（0.1℃ 单位 → ℃；读不到 → null）。 */
-private fun readBatteryTempC(context: Context): Double? {
+internal fun readBatteryTempC(context: Context): Double? {
     val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
     val deciC = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
     if (deciC == Int.MIN_VALUE) return null
@@ -686,7 +749,7 @@ private fun readBatteryTempC(context: Context): Double? {
 }
 
 /** 系统热区最高温（仅世界可读节点；全部不可读 → null 显式「不可用」）。 */
-private fun readHottestZoneTempC(): Double? {
+internal fun readHottestZoneTempC(): Double? {
     var hottest: Double? = null
     for (i in 0 until 12) {
         val raw = runCatching { File("/sys/class/thermal/thermal_zone$i/temp").readText() }.getOrNull() ?: continue
