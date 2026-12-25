@@ -161,6 +161,10 @@ dependencies {
     implementation(project(":feature:archivelab")) // N-ZIP-001：压缩档实验室
     implementation(project(":feature:clipboard")) // N-CLP-001：剪贴板历史
     implementation(project(":feature:filemgr")) // N-FM-001：文件管理器（双通道 · 快速环境 · 回收站）
+    implementation(project(":feature:elflab")) // N-ELF-001：ELF 静态检查器
+    implementation(project(":feature:sysprobe")) // N-PMON-001：进程监视器
+    implementation(project(":feature:setedit")) // N-SETE-001：SetEdit 系统设置编辑器
+    implementation(project(":feature:sqllab")) // N-SQLV-001：SQLite 查看器
     implementation(project(":feature:backup"))
     implementation(project(":feature:syspower"))
     implementation(project(":feature:widgets"))

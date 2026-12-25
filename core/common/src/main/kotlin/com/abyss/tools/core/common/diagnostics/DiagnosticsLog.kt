@@ -42,6 +42,7 @@ object DiagnosticsLog {
         VIRUS_SCAN("深渊守护"),
         PLUGIN_SESSION("插件会话"),
         NEXUS("归墟引擎"),
+        SQL_LAB("数据库查看器"),
         GENERAL("通用"),
     }
 
