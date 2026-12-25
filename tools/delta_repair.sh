@@ -56,10 +56,17 @@ python3 tools/delta_legs.py \
   --target "$WORK/target.apk" \
   --to-tag "$TAG" \
   --out-dir "$WORK/legs" \
-  --delivery-mode patch
+  --delivery-mode patch \
+  --github-output "$WORK/legs.outputs"
 # patch 模式退出 0 即直达腿就绪：产物路径固定（见 delta_legs.py 模块头）
 [ -f "$WORK/legs/patch.vcdiff" ] && [ -f "$WORK/legs/patch-meta.json" ] \
   || { echo "::error::delta_legs 未产出直达腿"; exit 1; }
+# 聚合腿诚实跳过汇总（补发同样要能解释窗口内不可达基座）；逐行解析，不 source
+AGGREGATE_SKIPS="$(grep -E '^aggregate_skips=' "$WORK/legs.outputs" | tail -1 | cut -d= -f2- || true)"
+REPAIR_ARGS=()
+if [ -n "$AGGREGATE_SKIPS" ]; then
+  REPAIR_ARGS+=(--aggregate-skips "$AGGREGATE_SKIPS")
+fi
 
 echo "[delta-repair] 上传差分资产并重签清单（--repair-delta）"
 python3 tools/publish_release.py \
@@ -72,6 +79,7 @@ python3 tools/publish_release.py \
   --patch-file "$WORK/legs/patch.vcdiff" \
   --patch-meta "$WORK/legs/patch-meta.json" \
   --extra-patch-list "$WORK/legs/extras.list" \
+  "${REPAIR_ARGS[@]}" \
   --seed-file "$SEED_FILE" \
   --pubkey-file "$PUBKEY_FILE"
 echo "[delta-repair] ✓ 补发完成：$TAG"

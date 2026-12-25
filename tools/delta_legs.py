@@ -135,6 +135,12 @@ def build_report(
     skip_reason = None
     if direct.get("status") == STATUS_SKIPPED and direct.get("honest"):
         skip_reason = direct.get("reason")
+    # 聚合腿的诚实跳过也要可解释（v0.12.139 首跑实证：直达腿就绪、7 条聚合腿
+    # 全部被体积门禁拒发 —— 只登记直达腿原因时门禁只能提示「聚合腿生成失败？」）
+    aggregate_skips: dict[str, int] = {}
+    for leg in aggregates:
+        if leg.get("status") == STATUS_SKIPPED and leg.get("honest") and leg.get("reason"):
+            aggregate_skips[leg["reason"]] = aggregate_skips.get(leg["reason"], 0) + 1
     return {
         "schema": "abyss-delta-report-v1",
         "toTag": to_tag,
@@ -145,6 +151,8 @@ def build_report(
         "unexplainedFailures": unexplained,
         # 通道 channelHealth.skipReason：只有诚实原因才登记（门禁据此判「已解释降级」）
         "skipReason": skip_reason,
+        # 聚合腿诚实跳过汇总 {原因: 条数}（未解释失败不计入）
+        "aggregateSkips": aggregate_skips,
     }
 
 
@@ -284,6 +292,22 @@ def run_leg(spec: dict, args: argparse.Namespace) -> dict:
     return result
 
 
+def format_skips(skips: dict[str, int]) -> str:
+    """{原因: 条数} → "reason:count[,reason:count]"（稳定按原因名排序，空表 → 空串）。"""
+    return ",".join(f"{reason}:{count}" for reason, count in sorted(skips.items()))
+
+
+def parse_skips(text: str) -> dict[str, int]:
+    """format_skips 的逆解析（publish_release 消费）；任何畸形片段 → ValueError。"""
+    skips: dict[str, int] = {}
+    for part in filter(None, (p.strip() for p in (text or "").split(","))):
+        reason, sep, count = part.partition(":")
+        if not sep or not reason or not count.isdigit() or int(count) <= 0:
+            raise ValueError(f"聚合腿跳过汇总片段非法：{part!r}")
+        skips[reason] = skips.get(reason, 0) + int(count)
+    return skips
+
+
 def run_catching_unlink(path: Path) -> None:
     try:
         path.unlink()
@@ -394,6 +418,8 @@ def main() -> int:
         emit("skip_reason", report["skipReason"] or "")
     emit("extra_bundle", str(extras_list))
     emit("aggregate_count", str(sum(1 for leg in aggregates if leg.get("status") == STATUS_OK)))
+    # 聚合腿诚实跳过汇总（"ratio-over-gate:7" 形态；空 = 无）
+    emit("aggregate_skips", format_skips(report["aggregateSkips"]))
     emit("transient", "1" if report["unexplainedFailures"] > 0 else "0")
 
     if args.delivery_mode == "patch" and direct.get("status") != STATUS_OK:
@@ -460,6 +486,25 @@ def self_test() -> int:
                    "reason": "base-apk-unavailable"}
     report = build_report("v0.12.139", fake_honest, [])
     check("资产不可得不是诚实跳过（skipReason 不登记）", report["skipReason"] is None)
+
+    # v0.12.139 首跑形态：直达腿就绪、7 条聚合腿被体积门禁拒发
+    gate_skips = [{"kind": "aggregate", "status": STATUS_SKIPPED, "honest": True,
+                   "reason": "ratio-over-gate", "ratio": 0.609} for _ in range(7)]
+    report = build_report("v0.12.139", direct_ok, gate_skips)
+    check("聚合腿诚实跳过进 aggregateSkips 汇总、直达腿 skipReason 保持为空",
+          report["aggregateSkips"] == {"ratio-over-gate": 7} and report["skipReason"] is None)
+    failed_agg = [{"kind": "aggregate", "status": STATUS_FAILED, "honest": False, "reason": "transient-fetch-failed"}]
+    check("未解释失败的聚合腿不进 aggregateSkips",
+          build_report("v0.12.139", direct_ok, failed_agg)["aggregateSkips"] == {})
+    check("汇总序列化与解析互逆",
+          parse_skips(format_skips({"ratio-over-gate": 7, "saved-bytes-below-min": 1}))
+          == {"ratio-over-gate": 7, "saved-bytes-below-min": 1} and format_skips({}) == "")
+    bad_parse = False
+    try:
+        parse_skips("ratio-over-gate")
+    except ValueError:
+        bad_parse = True
+    check("畸形汇总片段被拒", bad_parse)
 
     patches = {"patches": [{"fromTag": "v0.12.136", "toTag": "v0.12.137", "targetSha256": "a" * 64}]}
     check("基摘要取通道历史腿 targetSha256", index_base_sha256(patches, "v0.12.137") == "a" * 64)

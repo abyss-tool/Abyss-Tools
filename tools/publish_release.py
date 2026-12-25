@@ -70,6 +70,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import minisign_py  # noqa: E402  (N-SEC-001 清单签名)
 import validate_release_notes as notes_gate  # noqa: E402  (N-ENG-010 共用同一门禁，B-05)
 from make_vcdiff import HONEST_REASONS as HONEST_SKIP_REASONS  # noqa: E402  (诚实跳过原因单点)
+from delta_legs import parse_skips  # noqa: E402  (聚合腿跳过汇总解析，与 delta_legs 输出互逆)
 
 API = "https://api.github.com"
 RELEASE_REPO = os.environ.get("ABYSS_RELEASE_REPO", "abyss-tool/Abyss-Tools-Release")
@@ -169,14 +170,44 @@ def merge_archive(existing: list[dict], archived: list[dict]) -> list[dict]:
     return merged
 
 
-def build_channel_health(latest_tag: str, ingress: int, aggregates: int, skip_reason: str | None) -> dict:
-    """version.json.channelHealth（诊断元数据，随清单签名；客户端不据此决策）。"""
-    return {
+def build_channel_health(
+    latest_tag: str,
+    ingress: int,
+    aggregates: int,
+    skip_reason: str | None,
+    aggregate_skips: dict[str, int] | None = None,
+) -> dict:
+    """version.json.channelHealth（诊断元数据，随清单签名；客户端不据此决策）。
+
+    [aggregate_skips]：聚合腿诚实跳过汇总 {原因: 条数}（无则不写字段）——
+    窗口内基座不可达时，门禁据此区分「被体积门禁拒发」与「未解释失败」。
+    """
+    health = {
         "latestTag": latest_tag,
         "ingress": ingress,
         "aggregates": aggregates,
         "skipReason": skip_reason,
     }
+    if aggregate_skips:
+        health["aggregateSkips"] = dict(sorted(aggregate_skips.items()))
+    return health
+
+
+def normalize_aggregate_skips(text: str | None) -> dict[str, int]:
+    """--aggregate-skips 解析与校验（fail-closed）：只接受诚实原因与正整数条数。"""
+    if not text or not text.strip():
+        return {}
+    try:
+        skips = parse_skips(text)
+    except ValueError as e:
+        die(f"--aggregate-skips 非法（{e}）—— 拒绝发布")
+    for reason in skips:
+        if reason not in HONEST_SKIP_REASONS:
+            die(
+                f"聚合腿跳过原因「{reason}」不是诚实原因（{sorted(HONEST_SKIP_REASONS)}）"
+                " —— 未解释失败不得登记为已解释降级（N-UPD-006）"
+            )
+    return skips
 
 
 def normalize_skip_reason(reason: str | None, delivery_mode: str) -> str | None:
@@ -518,6 +549,12 @@ def main() -> None:
         "发布后可达性门禁据此判定「已解释降级」；非诚实原因一律拒发。",
     )
     parser.add_argument(
+        "--aggregate-skips", default="",
+        help="(N-UPD-006) 聚合腿诚实跳过汇总，形态 'ratio-over-gate:7[,原因:条数]'"
+             "（delta_legs.py 的 aggregate_skips output）。登记进 version.json.channelHealth."
+             "aggregateSkips；非诚实原因一律拒发。",
+    )
+    parser.add_argument(
         "--repair-delta", action="store_true",
         help="(N-UPD-006) 差分补发模式：对通道现有最新版补发差分腿 —— 不重发 APK、"
         "不动 changelog，只上传差分资产并重签 version.json / patches.json。"
@@ -537,6 +574,7 @@ def main() -> None:
 
     # N-UPD-006：skipReason 只接受诚实原因（未解释失败由发布后门禁红灯接管）
     args.patch_skip_reason = normalize_skip_reason(args.patch_skip_reason, args.delivery_mode)
+    args.aggregate_skips = normalize_aggregate_skips(args.aggregate_skips)
 
     # C-02：--notes 进装配前先剥 Markdown 结构行（标题/空行/生成器溯源行）。
     # 派生在 main()、经参数传入 _main_publish()（单一事实源；先于任何
@@ -960,7 +998,10 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
             "[publish] ⚠ 本版无差分资产且无诚实 skipReason —— 未解释降级，"
             "发布后可达性门禁将红灯（N-UPD-006）"
         )
-    channel_health = build_channel_health(args.tag, ingress, len(patches_out.get("aggregates") or []), skip_reason)
+    channel_health = build_channel_health(
+        args.tag, ingress, len(patches_out.get("aggregates") or []), skip_reason,
+        getattr(args, "aggregate_skips", None),
+    )
     if repair:
         # 补发：只改 patch / delivery / channelHealth，其余字段（notes /
         # publishedAt / commitSha …）原样保留 —— APK 与发布说明未变。
@@ -1423,6 +1464,23 @@ def self_test() -> int:
           [p["fromTag"] for p in merge_archive([leg("a", "c")], [leg("a", "c"), leg("b", "c")])] == ["a", "b"])
     health = build_channel_health("v0.12.139", 8, 8, None)
     check("channelHealth 字段齐全", health == {"latestTag": "v0.12.139", "ingress": 8, "aggregates": 8, "skipReason": None})
+    health = build_channel_health("v0.12.139", 1, 1, None, {"ratio-over-gate": 7})
+    check("channelHealth 登记聚合腿诚实跳过汇总",
+          health["aggregateSkips"] == {"ratio-over-gate": 7} and health["skipReason"] is None)
+    check("聚合腿跳过汇总解析：空串 → 空表、形态互逆",
+          normalize_aggregate_skips("") == {} and normalize_aggregate_skips("ratio-over-gate:7") == {"ratio-over-gate": 7})
+    try:
+        normalize_aggregate_skips("transient-fetch-failed:1")
+        agg_rejected = False
+    except SystemExit:
+        agg_rejected = True
+    check("聚合腿跳过汇总：未解释失败原因被拒", agg_rejected)
+    try:
+        normalize_aggregate_skips("ratio-over-gate")
+        agg_malformed = False
+    except SystemExit:
+        agg_malformed = True
+    check("聚合腿跳过汇总：畸形片段被拒", agg_malformed)
     check("skipReason：诚实原因原样登记", normalize_skip_reason("ratio-over-gate", "auto") == "ratio-over-gate")
     check("skipReason：full 模式缺省登记显式整包", normalize_skip_reason(None, "full") == REASON_DELIVERY_FULL)
     check("skipReason：无原因不登记", normalize_skip_reason(None, "auto") is None)
@@ -1529,7 +1587,8 @@ def self_test() -> int:
                         "baseSha256": "b" * 64, "targetSha256": apk_sha_sim}
                 return pf, meta
 
-            def run(tag, code, patch=None, extras=(), mode="auto", require=False, skip_reason=None, repair=False):
+            def run(tag, code, patch=None, extras=(), mode="auto", require=False, skip_reason=None, repair=False,
+                    agg_skips=""):
                 patch_meta, patch_snapshot, extra_patches = None, None, []
                 if patch:
                     pfile, patch_meta = make_patch(patch, tag)
@@ -1541,6 +1600,7 @@ def self_test() -> int:
                     tag=tag, version_code=code, title=None, apk=str(apk), channel="stable", commit_sha="c" * 7,
                     mirror_to_repo=None, delivery_mode=mode, require_patch=require,
                     patch_skip_reason=normalize_skip_reason(skip_reason, mode), repair_delta=repair,
+                    aggregate_skips=normalize_aggregate_skips(agg_skips),
                 )
                 sim_notes = ["- 修复 A 问题说明文案", "- 新增 B 功能说明文案", "- 优化 C 流程说明文案"]
                 _main_publish(stub, tag.lstrip("v"), f"abyss-tools-{tag}.apk", apk_sha_sim, apk.stat().st_size,
@@ -1581,15 +1641,23 @@ def self_test() -> int:
                   f"→ 归档 {len(arch['patches'])} 条")
             check("发布仿真①：归档清单带 detached 签名", "patches/archive/2026Q4.json.minisig" in contents)
 
+            # ①b 聚合腿被体积门禁拒发：汇总随清单签名登记（v0.12.139 首跑形态）
+            run("v0.12.139b", 309, patch="v0.12.138", agg_skips="ratio-over-gate:7")
+            ver = json.loads(contents["version.json"][0])
+            check("发布仿真①b：聚合腿诚实跳过汇总落 channelHealth.aggregateSkips",
+                  ver["channelHealth"]["aggregateSkips"] == {"ratio-over-gate": 7}
+                  and ver["channelHealth"]["ingress"] == 1 and ver["delivery"]["patch"] is True,
+                  f"→ {ver.get('channelHealth')}")
+
             # ② 无补丁且无 skipReason：清单自洽落盘，ingress=0（交发布后门禁红灯）
-            run("v0.12.140", 309)
+            run("v0.12.140", 310)
             ver = json.loads(contents["version.json"][0])
             check("发布仿真②：无补丁发布 —— channelHealth 如实 ingress=0 / skipReason=None",
                   ver["channelHealth"]["ingress"] == 0 and ver["channelHealth"]["skipReason"] is None
                   and ver["delivery"]["patch"] is False and ingress_of("v0.12.140") == 0)
 
             # ③ 诚实跳过：skipReason 登记进已签名清单
-            run("v0.12.141", 310, skip_reason="ratio-over-gate")
+            run("v0.12.141", 311, skip_reason="ratio-over-gate")
             ver = json.loads(contents["version.json"][0])
             check("发布仿真③：体积门禁跳过 —— skipReason 落 channelHealth",
                   ver["channelHealth"]["skipReason"] == "ratio-over-gate" and ver["patch"] is None)
@@ -1597,7 +1665,7 @@ def self_test() -> int:
             # ④ 差分补发：APK 不重传，patch / delivery / ingress 改写，changelog 不动
             uploads_before, apk_asset = counters["upload"], dict(rel_assets[rel_by_tag["v0.12.141"]])
             log_before = contents["changelog.json"][0]
-            run("v0.12.141", 310, patch="v0.12.140", mode="patch", require=True, repair=True)
+            run("v0.12.141", 311, patch="v0.12.140", mode="patch", require=True, repair=True)
             ver = json.loads(contents["version.json"][0])
             check("发布仿真④：补发后 patch / delivery / channelHealth 同步改写",
                   ver["patch"]["fromTag"] == "v0.12.140" and ver["delivery"]["patch"] is True
@@ -1612,7 +1680,7 @@ def self_test() -> int:
 
             # ⑤ 补发只针对通道现值
             expect_die("发布仿真⑤：对非最新版补发被拒",
-                       lambda: run("v0.12.140", 309, patch="v0.12.139", mode="patch", require=True, repair=True))
+                       lambda: run("v0.12.140", 310, patch="v0.12.139", mode="patch", require=True, repair=True))
             # ⑥ 通道健康声明对账：ingress 与热索引不符即写后自检红灯（人为篡改装配结果）
             real_build = globals()["build_channel_health"]
 
@@ -1624,7 +1692,7 @@ def self_test() -> int:
             globals()["build_channel_health"] = tampered
             try:
                 expect_die("发布仿真⑥：channelHealth.ingress 与热索引不符 → 写后自检拒绝",
-                           lambda: run("v0.12.142", 311, patch="v0.12.141"))
+                           lambda: run("v0.12.142", 312, patch="v0.12.141"))
             finally:
                 globals()["build_channel_health"] = real_build
     except Exception as e:  # noqa: BLE001  —— 接线缺陷（NameError 等）如实上报

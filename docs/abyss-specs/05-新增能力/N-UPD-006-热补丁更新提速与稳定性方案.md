@@ -74,6 +74,7 @@ SettingsScreen.checkUpdate
 | 窗口 8 基座可达率 | **0 / 8** | 同上 |
 | 热索引体积 | 217,585 B（上限 32,768 B） | 同上 |
 | v0.12.138 直达差分比例 | 0.608（被 0.5 门禁拒发） | auto-release run 51724833255 步骤日志 |
+| v0.12.139 首次新流水线运行 | 直达腿 138 → 139 就绪（34.8%）；131–137 → 139 的 7 条聚合腿全部 0.609，被门禁诚实拒发；热索引 13,711 B；门禁 DEGRADED（1/8 基座可达，均可解释） | run 51739695288 + 发布仓 `channel-health.json` |
 | v0.12.131–137 差分 | 每版直达 + 3 聚合腿，比例 0.337–0.411 | run 51516201399 … 51691266441 |
 | 清单 CDN 协商缓存 | `raw.githubusercontent.com` 响应 `ETag`，`If-None-Match` 命中回 **304**，`cache-control: max-age=300` | curl 实测 |
 
@@ -137,7 +138,7 @@ L3 门禁     local_gate [15/30] 契约门禁（入边 / 索引体积 / 双判�
 **`tools/publish_release.py`（改）**：
 
 - `apply_index_window()`：见 §3.2；
-- `channelHealth`：`{latestTag, ingress, aggregates, skipReason}` 随 `version.json` 签名；`skipReason` 只接受 `make_vcdiff.HONEST_REASONS ∪ {delivery-mode-full}`，其余一律 `die()`（未解释失败不得登记为已解释降级）；
+- `channelHealth`：`{latestTag, ingress, aggregates, skipReason, aggregateSkips}` 随 `version.json` 签名（`aggregateSkips` = 聚合腿诚实跳过汇总，由 `delta_legs.py` 产出）；`skipReason` 只接受 `make_vcdiff.HONEST_REASONS ∪ {delivery-mode-full}`，其余一律 `die()`（未解释失败不得登记为已解释降级）；
 - 写后自检新增：热索引回读 ≤ 32 KiB、`channelHealth.ingress` 与热索引真实入边数逐条对账；
 - `--repair-delta`：对通道现值补发差分腿 —— APK 摘要 / 体积沿用通道登记值（不重传），只上传差分资产并重签 `version.json` / `patches.json`，不动 `changelog.json`。
 
@@ -146,7 +147,7 @@ L3 门禁     local_gate [15/30] 契约门禁（入边 / 索引体积 / 双判�
 | 裁决 | 条件 | 作业表现 |
 | --- | --- | --- |
 | HEALTHY | 入边 ≥ 1 ∧ 窗口 8 基座全部可达 ∧ 无结构性失败 | 绿 |
-| DEGRADED | 结构合法；入边为 0 且带诚实 `skipReason`，或窗口内有不可达基座 | 琥珀（warning + Summary + 报告），不红 |
+| DEGRADED | 入边 ≥ 1 但窗口内有不可达基座，或入边为 0 且带诚实 `skipReason`。不可达基座按 `channelHealth.skipReason` + `aggregateSkips` 对账，差额为「未解释」 | 琥珀（warning + Summary + 报告），不红；存在未解释不可达基座且差分腿曾出现未解释失败时触发自动补发 |
 | BROKEN | 结构性失败，或入边为 0 且无诚实 `skipReason` | 红：自动补发（仅未解释失败）→ 复检 → 仍 BROKEN 则开 Issue + 作业失败 |
 
 体检报告写入发布仓 `channel-health.json`（诊断文件，不签名，客户端不读）。

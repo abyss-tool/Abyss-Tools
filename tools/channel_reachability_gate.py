@@ -20,10 +20,10 @@ FULL_APK 下载整包。本脚本在每次发布之后对**发布仓真实通道
 
 裁决：
   HEALTHY   入边 ≥ 1 且窗口内基座全部可达；
-  DEGRADED  结构合法，但通道能力受损且**已解释**：latest 无入边且
-            version.json.channelHealth.skipReason 为诚实原因（体积门禁 /
-            无基线），或窗口内存在不可达基座 —— 琥珀色：作业不红，
-            报告 + Summary 告警；
+  DEGRADED  结构合法、入边 ≥ 1，但窗口内存在不可达基座 —— 琥珀色：作业
+            不红，报告 + Summary 告警。不可达基座按 channelHealth 对账：
+            直达腿 skipReason 解释 1 个、aggregateSkips 逐条解释其余；
+            对不上的部分计入 unexplainedUnreachable（未解释失败 → 触发补发）；
   BROKEN    结构性失败，或 latest 无入边且**没有**诚实 skipReason
             （网络 / 编码失败被静默降级 —— 这正是本门禁要消灭的形态）。
 
@@ -136,6 +136,13 @@ def analyze(
     latest = patches.get("latestTag")
     channel_health = version.get("channelHealth") if isinstance(version.get("channelHealth"), dict) else {}
     skip_reason = channel_health.get("skipReason")
+    aggregate_skips_raw = channel_health.get("aggregateSkips")
+    aggregate_skips = {
+        str(k): int(v) for k, v in (aggregate_skips_raw or {}).items()
+        if isinstance(v, int) and not isinstance(v, bool) and v > 0
+    } if isinstance(aggregate_skips_raw, dict) else {}
+    # 可解释的不可达基座数：直达腿诚实跳过 1 个 + 聚合腿诚实跳过逐条
+    explained_budget = (1 if isinstance(skip_reason, str) and skip_reason.strip() else 0) + sum(aggregate_skips.values())
     delivery = version.get("delivery") if isinstance(version.get("delivery"), dict) else {}
     patch_obj = version.get("patch")
 
@@ -241,20 +248,30 @@ def analyze(
     if ingress == 0:
         if isinstance(skip_reason, str) and skip_reason.strip():
             verdict = VERDICT_DEGRADED
+            unexplained_unreachable = max(0, len(unreachable) - explained_budget)
             warnings.append(
                 f"latestTag {latest} 无差分入边 —— 已解释降级（skipReason={skip_reason}），本版整包交付"
             )
         else:
+            unexplained_unreachable = len(unreachable)
             failures.append(
                 f"latestTag {latest} 差分入边为 0 且无 channelHealth.skipReason"
                 " —— 通道不可达且未解释（全部用户被迫下载整包）"
             )
     elif unreachable:
         verdict = VERDICT_DEGRADED
+        unexplained_unreachable = max(0, len(unreachable) - explained_budget)
+        explained_text = "; ".join(
+            [f"直达腿 skipReason={skip_reason}"] * bool(skip_reason)
+            + [f"聚合腿 {reason} ×{count}" for reason, count in sorted(aggregate_skips.items())]
+        ) or "无已登记原因"
         warnings.append(
-            f"窗口内 {len(unreachable)}/{len(bases)} 个基座不可达：{', '.join(unreachable)}"
-            + (f"（skipReason={skip_reason}）" if skip_reason else "（无 skipReason —— 聚合腿生成失败？）")
+            f"窗口内 {len(unreachable)}/{len(bases)} 个基座不可达：{', '.join(unreachable)} —— "
+            + (f"已解释（{explained_text}）" if unexplained_unreachable == 0
+               else f"未解释 {unexplained_unreachable} 个（已登记：{explained_text}；聚合腿生成失败？）")
         )
+    else:
+        unexplained_unreachable = 0
     if failures:
         verdict = VERDICT_BROKEN
 
@@ -279,6 +296,8 @@ def analyze(
         "windowReachability": reachability,
         "reachableBases": reachable,
         "unreachableBases": unreachable,
+        "aggregateSkips": aggregate_skips or None,
+        "unexplainedUnreachable": unexplained_unreachable,
         "tagCount": len(tags),
         "indexBytes": index_bytes,
         "indexLimitBytes": MAX_INDEX_BYTES,
@@ -305,6 +324,7 @@ def render(report: dict) -> str:
         f"窗口 {report['window']} 基座可达 {report['reachableBases']}/{len(report['windowReachability'])}"
         + (f" ｜ 不可达：{', '.join(report['unreachableBases'])}" if report["unreachableBases"] else ""),
         f"资产回读：{'已校验' if report['assetsVerified'] else '未执行（本地模式或 API 无 digest）'}",
+        f"聚合腿诚实跳过：{report['aggregateSkips'] or '无'} ｜ 未解释不可达基座：{report['unexplainedUnreachable']}",
     ]
     lines += [f"✗ {f}" for f in report["failures"]]
     lines += [f"⚠ {w}" for w in report["warnings"]]
@@ -491,8 +511,30 @@ def self_test() -> int:
     v["delivery"] = {"patch": False, "full": True, "patchFromTag": None}
     # 基座来源 = 发布历史：断链基座即使从索引里消失也必须被看见
     report = analyze(v, partial, known_tags=tags + [latest])
-    check("入边存在但窗口内 1 个基座不可达 → DEGRADED", report["verdict"] == VERDICT_DEGRADED
-          and report["unreachableBases"] == ["v0.12.138"], f"→ {report['verdict']} {report['unreachableBases']}")
+    check("入边存在但窗口内 1 个基座不可达且未登记原因 → DEGRADED + 未解释 1 个",
+          report["verdict"] == VERDICT_DEGRADED
+          and report["unreachableBases"] == ["v0.12.138"] and report["unexplainedUnreachable"] == 1,
+          f"→ {report['verdict']} {report['unreachableBases']} {report.get('unexplainedUnreachable')}")
+
+    # v0.12.139 首跑形态：直达腿就绪、7 条聚合腿被体积门禁拒发并登记汇总
+    v_agg = copy.deepcopy(version)
+    v_agg["channelHealth"] = {"latestTag": latest, "ingress": 1, "skipReason": None,
+                              "aggregateSkips": {"ratio-over-gate": 7}}
+    report = analyze(v_agg, partial, known_tags=tags + [latest])
+    check("聚合腿诚实跳过已登记 → DEGRADED 且未解释不可达为 0（不触发补发）",
+          report["verdict"] == VERDICT_DEGRADED and report["unexplainedUnreachable"] == 0
+          and any("已解释" in w and "ratio-over-gate ×7" in w for w in report["warnings"]),
+          f"→ {report['verdict']} {report['unexplainedUnreachable']} {report['warnings']}")
+    two_down = copy.deepcopy(partial)
+    two_down["patches"] = [p for p in two_down["patches"] if p["fromTag"] not in ("v0.12.138", "v0.12.137")]
+    v_short = copy.deepcopy(v_agg)
+    v_short["channelHealth"] = {"latestTag": latest, "ingress": 1, "skipReason": None,
+                                "aggregateSkips": {"ratio-over-gate": 1}}
+    report = analyze(v_short, two_down, known_tags=tags + [latest])
+    check("登记的聚合腿跳过数少于不可达基座 → 差额计为未解释（触发补发）",
+          report["unexplainedUnreachable"] == 1 and report["verdict"] == VERDICT_DEGRADED
+          and any("未解释 1 个" in w for w in report["warnings"]),
+          f"→ {report['unexplainedUnreachable']} {report['warnings']}")
     report = analyze(v, partial)
     check("门禁自盲区守卫：不提供发布历史时该基座不可见（报告如实标注 tagCount 减少）",
           report["verdict"] == VERDICT_HEALTHY and "v0.12.138" not in report["windowReachability"])
@@ -573,6 +615,7 @@ def main() -> int:
             fh.write(f"verdict={report['verdict']}\n")
             fh.write(f"ingress={report['ingressToLatest']}\n")
             fh.write(f"skip_reason={report['skipReason'] or ''}\n")
+            fh.write(f"unexplained={report['unexplainedUnreachable']}\n")
 
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))

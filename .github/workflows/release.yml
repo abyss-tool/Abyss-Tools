@@ -243,6 +243,9 @@ jobs:
           if [ -n "${{ steps.delta.outputs.skip_reason }}" ]; then
             args+=(--patch-skip-reason "${{ steps.delta.outputs.skip_reason }}")
           fi
+          if [ -n "${{ steps.delta.outputs.aggregate_skips }}" ]; then
+            args+=(--aggregate-skips "${{ steps.delta.outputs.aggregate_skips }}")
+          fi
           NOTES_INPUT="${{ github.event_name == 'workflow_dispatch' && inputs.notes || '' }}"
           if [ -n "$NOTES_INPUT" ]; then
             IFS=';' read -ra NOTES <<< "$NOTES_INPUT"
@@ -283,14 +286,18 @@ jobs:
           code=${PIPESTATUS[0]}
           case "$code" in
             0) echo "::notice::通道可达性门禁：HEALTHY" ;;
-            2) echo "::warning::通道可达性门禁：DEGRADED —— 已解释降级（整包交付）" ;;
+            2) echo "::warning::通道可达性门禁：DEGRADED —— 通道能力受损但仍有差分可用，不可达基座与已登记原因见上方体检报告"; code=0 ;;
             5) echo "::warning::通道门禁自身无法运行（API 瞬时错误）—— 不判定通道故障"; code=0 ;;
             *) echo "::error::通道可达性门禁：BROKEN —— 最新版差分不可达且未解释" ;;
           esac
           exit "$code"
 
       - name: Delta repair (unexplained failure only)
-        if: steps.version.outputs.skip != 'true' && steps.gate.outputs.verdict == 'BROKEN' && steps.delta.outputs.transient == '1'
+        if: >-
+          steps.version.outputs.skip != 'true' &&
+          steps.delta.outputs.transient == '1' &&
+          (steps.gate.outputs.verdict == 'BROKEN' ||
+           (steps.gate.outputs.verdict == 'DEGRADED' && steps.gate.outputs.unexplained != '0'))
         continue-on-error: true
         env:
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
