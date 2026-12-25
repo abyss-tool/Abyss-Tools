@@ -90,3 +90,4 @@
 | --- | --- | --- |
 | 0.1 | 2026-12-11 | 创建：报告第六章「策略路由设计」与第五章「四层判定」的代码化落地 —— `DisguiseRoute` / `RoutePlanner` / `EffectJudgement` / `SessionLedger` 四个纯 JVM 内核 + 40 例单测 + `tools/route_metadata_lint.py` 静态门禁接入 `local_gate.sh`（第 18 步）。**未做**：Android UI 接线与会话账本界面呈现。 |
 | 0.2 | 2026-12-12 | 增补会话编排内核 `RouteSession`（有序 / 有界 / 可解释降级 + 结构化失败码 + 账本留痕）与 `DisguiseRoute.needsConfirm` 元数据（真断网路由不进自动降级链，只能显式锁定）；`route_metadata_lint.py` 新增「需确认标记」哨兵并接入 `local_gate.sh` 第 19 步（自测 9 例拒收 + 2 例零误报）。**未做**：Android UI 接线与会话账本界面呈现。 |
+| 0.3 | 2026-12-19 | Android UI 接线与会话账本界面呈现由 `N-DSG-002` 承接：`EffectPresentation` 呈现内核、`EffectBadge` 六态扩展、`DisguiseRouteUi` Compose 骨架、`route_ui_lint.py` 第 25 步门禁；本规格的纯 JVM 内核与元数据门禁零改动。 |

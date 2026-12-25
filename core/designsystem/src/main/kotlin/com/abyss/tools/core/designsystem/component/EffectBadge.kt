@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CropDin
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.TripOrigin
 import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material3.Icon
@@ -31,22 +33,28 @@ import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 
 /**
- * 生效态徽章（SHL-009 落地，U2 升级为四通道冗余 —— M3E 改版 D-2 / §4.1）：
- * 「读回断言通过」之外的任何状态都不得用绿色「已生效」呈现。四态：
- *  - [EffectBadgeTone.APPLIED]       读回断言通过（唯一主色态）
- *  - [EffectBadgeTone.REVERTED]      系统未接受，已自动回滚
- *  - [EffectBadgeTone.BLOCKED]       下发层失败（Shizuku 未就绪 / 被拒）
- *  - [EffectBadgeTone.PROFILE_ONLY]  仅产出档案，无消费方（非成功非失败）
+ * 生效态徽章（SHL-009 落地，U2 升级为四通道冗余 —— M3E 改版 D-2 / §4.1；
+ * N-DSG-002 扩六态，对齐 core:common 的 EffectVerdict 五类判定 + 既有
+ * EffectState.ProfileOnly）：
+ *  - [EffectBadgeTone.APPLIED]              决定性证据齐全（唯一主色态）
+ *  - [EffectBadgeTone.REVERTED]             系统未接受，已自动回滚
+ *  - [EffectBadgeTone.BLOCKED]              下发层失败（Shizuku 未就绪 / 被拒）
+ *  - [EffectBadgeTone.PROFILE_ONLY]         仅产出档案，无消费方（非成功非失败）
+ *  - [EffectBadgeTone.UNVERIFIED]           命令成功但缺决定性证据
+ *  - [EffectBadgeTone.CONFIG_WRITTEN_ONLY]  仅配置读回自洽，消费方未验证
  *
  * D-2 四通道冗余（无障碍硬要求：色觉 / 灰度 / TalkBack 下均能区分）：
  *  1. **颜色 role**：APPLIED→primaryContainer / REVERTED→errorContainer /
- *     BLOCKED→surfaceContainerHigh+outline / PROFILE_ONLY→surfaceContainerLow；
- *  2. **图标**：check_circle / undo / lock / description；
+ *     BLOCKED→surfaceContainerHigh / PROFILE_ONLY→surfaceContainerLow /
+ *     UNVERIFIED→secondaryContainer / CONFIG_WRITTEN_ONLY→surfaceContainerHighest；
+ *  2. **图标**：check_circle / undo / trip_origin / crop_din / info / save；
  *  3. **形状**：APPLIED→corner-full（胶囊）/ REVERTED→corner-small（偏方，
- *     制造 shape tension —— 回滚在余光里也能被看见）/ 其余 corner-medium；
+ *     制造 shape tension）/ 其余按阶梯分层；
  *  4. **文案**：状态词 + 诚实标注 + contentDescription 完整语义。
  *
- * PROFILE_ONLY 永不使用主色或绿色 —— 它是「未生效」不是「成功」。
+ * PROFILE_ONLY / UNVERIFIED / CONFIG_WRITTEN_ONLY 永不使用主色或绿色 ——
+ * 三者都不是「成功」；UNVERIFIED 用 secondaryContainer 承担中性提示，
+ * 避免「命令成功」被读成「系统接受」。
  *
  * 纯展示组件（非交互）：状态语义来自 core:shell 的 EffectState，由功能层
  * 映射为本枚举 —— designsystem 不依赖 core:shell（分层纪律），签名只收
@@ -59,28 +67,35 @@ enum class EffectBadgeTone(val label: String) {
     REVERTED("已回滚"),
     BLOCKED("被拦截"),
     PROFILE_ONLY("仅档案"),
+    UNVERIFIED("未验证"),
+    CONFIG_WRITTEN_ONLY("仅配置"),
 }
 
-/** 四态 → 容器色（颜色 role 通道，§4.1 表）。 */
+/** 六态 → 容器色（颜色 role 通道，§4.1 表 + N-DSG-002 两态扩展）。 */
 @Composable
 private fun EffectBadgeTone.containerColor(): Color = when (this) {
     EffectBadgeTone.APPLIED -> MaterialTheme.colorScheme.primaryContainer
     EffectBadgeTone.REVERTED -> MaterialTheme.colorScheme.errorContainer
     EffectBadgeTone.BLOCKED -> MaterialTheme.colorScheme.surfaceContainerHigh
     EffectBadgeTone.PROFILE_ONLY -> MaterialTheme.colorScheme.surfaceContainerLow
+    EffectBadgeTone.UNVERIFIED -> MaterialTheme.colorScheme.secondaryContainer
+    EffectBadgeTone.CONFIG_WRITTEN_ONLY -> MaterialTheme.colorScheme.surfaceContainerHighest
 }
 
-/** 四态 → 内容色（图标与状态词共用）。 */
+/** 六态 → 内容色（图标与状态词共用）。 */
 @Composable
 private fun EffectBadgeTone.contentColor(): Color = when (this) {
     EffectBadgeTone.APPLIED -> MaterialTheme.colorScheme.onPrimaryContainer
     EffectBadgeTone.REVERTED -> MaterialTheme.colorScheme.onErrorContainer
     EffectBadgeTone.BLOCKED -> MaterialTheme.colorScheme.onSurface
     EffectBadgeTone.PROFILE_ONLY -> MaterialTheme.colorScheme.onSurfaceVariant
+    EffectBadgeTone.UNVERIFIED -> MaterialTheme.colorScheme.onSecondaryContainer
+    EffectBadgeTone.CONFIG_WRITTEN_ONLY -> MaterialTheme.colorScheme.onSurface
 }
 
 /**
- * 四态 → 图标（图标通道，灰度下仍可区分）。
+ * 六态 → 图标（图标通道，灰度下仍可区分；N-DSG-002 两态取轮廓差异
+ * 明显的 info / save，不用对勾类图标）。
  *
  * ARC-012 §4.5：Mono 四态收敛为「对勾 / 回退箭头 / 空心圆 / 虚线框」
  * —— BLOCKED 从锁改空心圆（与权限中心未开启图标同语义），
@@ -95,6 +110,8 @@ fun EffectBadgeTone.badgeIcon(): ImageVector = when (this) {
     EffectBadgeTone.REVERTED -> Icons.Rounded.Undo
     EffectBadgeTone.BLOCKED -> Icons.Rounded.TripOrigin
     EffectBadgeTone.PROFILE_ONLY -> Icons.Rounded.CropDin
+    EffectBadgeTone.UNVERIFIED -> Icons.Rounded.Info
+    EffectBadgeTone.CONFIG_WRITTEN_ONLY -> Icons.Rounded.Save
 }
 
 /** 四态 → 形状（形状通道：Reverted 偏方制造 M3E shape tension；APPLIED
@@ -109,6 +126,8 @@ private fun EffectBadgeTone.badgeShape(): Shape =
         EffectBadgeTone.REVERTED -> MaterialTheme.shapes.small
         EffectBadgeTone.BLOCKED -> MaterialTheme.shapes.medium
         EffectBadgeTone.PROFILE_ONLY -> MaterialTheme.shapes.medium
+        EffectBadgeTone.UNVERIFIED -> MaterialTheme.shapes.largeIncreased
+        EffectBadgeTone.CONFIG_WRITTEN_ONLY -> MaterialTheme.shapes.large
     }
 
 /**

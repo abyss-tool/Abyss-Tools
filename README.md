@@ -306,7 +306,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | `pr-guard` | PR diff 红线扫描：R1 死点击族 / R2 渠道 URL 白名单 / R3 SDK 整组 / R4 玻璃 API 归口 / R5 语言目录 / R6 工具链覆盖式回退 |
 | `manifests` | `tools/local_gate.sh --jvm`（与本地同一入口）+ 归档仓漂移审计 |
 
-**`--jvm` 的三十步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/30]` 标签）：
+**`--jvm` 的三十一步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/31]` 标签）：
 
 | # | 脚本 | 守什么 |
 | :-: | --- | --- |
@@ -320,7 +320,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 8 | `landmark_check.py` | 地标完整性：已合入的功能入口必须仍在代码里（N-ENG-011，合并静默回退守卫） |
 | 9 | `verified_action_guard.py` | 生效态断言：`VerifiedAction` 必须带 verify / rollback，禁假动作 / 静默吞错 / Composable 直调 Shizuku（SHL-009）+ 无障碍滥用红线（N-ACC-001 V4） |
 | 10 | `ui_token_lint.py` | 业务页硬编码 token（颜色 / 形状 / 动效一律走主题 token） |
-| 11 | `ui_state_matrix.py` | 四态控件四通道完备性（颜色 / 图标 / 形状 / 文案） |
+| 11 | `ui_state_matrix.py` | 六态控件四通道完备性（颜色 / 图标 / 形状 / 文案，非成功态禁入主色系） |
 | 12 | `ui_contrast_lint.py` | 已适配功能域 Text 显式取色（ARC-013 §7.2） |
 | 13 | `dcl_guard.py` | DexClassLoader/PathClassLoader 构造点五类坏写法红线（N-DCL-001，归口 / 校验 / 内部存储） |
 | 14 | `policy_contract_test.py` | 新契约夹具校验 + 坏输入自测（DC-016 / DC-017 / DC-018，N-POL-001 / N-SCN-001 / N-VIZ-001）+ 遥测零网络静态断言（N-VIZ-001 AC-002） |
@@ -340,6 +340,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 28 | `statusbar_overlap_gate.py` | 状态栏重叠裁决：覆盖层只认 `OverlapDecision`、几何读回、契约常量同源（N-SBAR-002 / ADR-021） |
 | 29 | `channel_reachability_gate.py` | 通道可达性：健康通道夹具须判 HEALTHY（最新版差分入边 ≥1、窗口 8 基座可达、交付声明一致、热索引 ≤ 32 KiB）（N-UPD-006） |
 | 30 | `bench_update.py` | 通道策略基线：全量索引 vs 滚动窗口的逐基座下载字节，窗口后热索引 ≤ 32 KiB（N-UPD-006） |
+| 31 | `route_ui_lint.py` | 伪装策略 UI 接线：六态映射 / 五锚点 / 零命令下发 / 语气枚举（N-DSG-002） |
 
 ## 📦 发布与更新通道
 
@@ -378,6 +379,8 @@ tag v* ──→ release.yml ──→ assembleRelease（secrets 注入签名材
 | v0.10.24 | Phase 1b 前半 | 伪终端渲染内核（VT/ANSI 单元格矩阵，N-TERM-001） | ✅ |
 | v0.11.x | 产品级深化 | 系统控制中心性能页签 / 电量伪装电源控制 + STICKY 恢复 / 伪装开机自恢复 / Shizuku exec 选项化 | ✅ |
 | v0.12 新能力批次 | Spec 方案（M2 ✅ → M3 ✅） | M2：签名脚本仓库 / 权限策略模板 / 无障碍代点下线 / 会话撤销中心；M3：场景化性能引擎（N-SCN-001 · 差异预览 + 逐字段读回断言）/ 设备健康时间线与本地遥测（N-VIZ-001 · WorkManager 默认关 + 零网络）；M3/M4 衔接：存量 FGS 类型化评估（N-CMP-002 §8） | ✅ |
+| v0.12 N-DSG-002 | 伪装策略 UI 接线与六态可视化 | 呈现内核 `EffectPresentation`（纯 JVM）/ 六态徽章 `EffectBadge` / `DisguiseRouteUi` 骨架 / 四层证据时间线 / `route_ui_lint.py` 门禁（第 31 步）；真机验收待补 | ✅ |
+| v0.12 N-DSG-003 | 伪装多路命令编排与全路由选择 | 补齐 Demo Mode 广播（P 层 · `result=0` 仅送达）与真 CarrierConfig override（R 层 · 需 App 读数证据）两条增强路：`DisguiseRouteCommands` 纯 JVM 编排 + `VerifiedAction` 动作 + `DisguiseRouteUi` 全 14 路由逐条锁定；真机验收待补 | ✅ |
 | Phase 1b | 终端深化（后半） | 本地 bootstrap + PTY 进程管理（N-TERM-002） | ⬜ |
 | Phase 2 | 任务系统与插件内核 | 任务蓝图调用链（N-BP-001 ✅ v0.10.22）+ DexClassLoader 插件加载（N-PLG-001 ⬜，前置安全门禁 N-DCL-001 已落地） | 🟡 |
 | Phase 3 | 硬核功能接入 | 沙箱 Hook 层（机型档案消费方）/ Python 完整引擎（N-PY-001） | ⬜ |
