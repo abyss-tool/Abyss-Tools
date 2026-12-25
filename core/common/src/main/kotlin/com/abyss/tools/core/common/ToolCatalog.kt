@@ -137,6 +137,9 @@ object ToolCatalog {
 
     /** N-CLP-001：剪贴板历史（前台零权限记录 / Shizuku 用户服务后台记录）。 */
     const val ID_CLIPBOARD_HISTORY = "clipboard-history"
+
+    /** N-FM-001（v0.13.x）：文件管理器（SAF 共享存储 + shell 全域双通道 · 快速环境 · 回收站）。 */
+    const val ID_FILE_MANAGER = "file-manager"
     const val ID_SANDBOX_SPACE = "sandbox-space"
     const val ID_DUAL_OPEN = "dual-open"
     const val ID_MEDIA_LAB = "media-lab"
@@ -262,6 +265,17 @@ object ToolCatalog {
             status = ToolStatus.BUILT_IN,
             iconKey = "history",
             access = ToolAccess(required = NONE, modes = shizukuDual("前台记录", "后台记录"), guide = ToolGuide.SHIZUKU),
+        ),
+        // N-FM-001：文件管理器 —— 双通道文件中枢（SAF 共享存储零权限浏览 +
+        // shell 全域只读浏览 / 白名单前缀写入读回断言）；快速环境（N-QENV-001）
+        // 与回收站（N-RECV-001，7 天保留）为子功能页。
+        ToolDef(
+            id = ID_FILE_MANAGER,
+            title = "文件管理器",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "folder",
+            access = ToolAccess(required = NONE, modes = shizukuDual("SAF 浏览", "全域通道"), guide = ToolGuide.SHIZUKU),
         ),
         ToolDef(
             id = ID_APP_MANAGER,

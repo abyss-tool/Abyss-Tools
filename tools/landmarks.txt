@@ -625,3 +625,16 @@ feature/netaudit/src/main/kotlin/com/abyss/tools/feature/netaudit/NetAuditTab.kt
 feature/netaudit/src/main/kotlin/com/abyss/tools/feature/netaudit/NetStatsParser.kt :: fun parse(dump: String): NetStatsSnapshot :: 审计解析器（FEAT-017 既有能力）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_NET_AUDIT -> NetOptScreen( :: 功能页路由
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: title = "网络优化", :: 工具目录标题（原「流量审计」）
+
+# ── N-FM-001 · 文件管理器（双通道文件中枢，2026-12）────────────────────
+# 系统工具域新功能页：SAF 共享存储零权限浏览 + shell 全域只读浏览 / 白名单前缀
+#   写入（WriteGuard 红名单 + VerifiedAction 读回断言）；快速环境（N-QENV-001）
+#   与回收站（N-RECV-001）为子功能页；shell 写命令与 ls·stat·df·find 解析器
+#   必须同时在线 —— 只剩路由没有 WriteGuard = 越权写静默上线。
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_FILE_MANAGER = "file-manager" :: 工具目录稳定 id（N-FM-001）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_FILE_MANAGER -> { :: 文件管理器功能页路由（N-FM-001：AbyssRoot 侧壳）
+feature/filemgr/src/main/kotlin/com/abyss/tools/feature/filemgr/FileMgrScreen.kt :: fun FileMgrScreen( :: 文件管理器页面入口（N-FM-001：双壳接线，双栏浏览 / 快速环境 / 回收站三子页）
+feature/filemgr/src/main/kotlin/com/abyss/tools/feature/filemgr/FileMgrCommands.kt :: object FileMgrCommands :: 指令编排与多 ROM 解析内核（N-FM-001：ls / stat / df / find + WriteGuard 红名单 + 分块 base64，纯 JVM 可单测）
+feature/filemgr/src/main/kotlin/com/abyss/tools/feature/filemgr/FileMgrVerifiedActions.kt :: object FileMgrVerifiedActions :: shell 写入 VerifiedAction 工厂（N-FM-001：mkdir / mv / rm / cp / 分块写回，读回断言 + 回滚）
+feature/filemgr/src/main/kotlin/com/abyss/tools/feature/filemgr/FileMgrTrash.kt :: object FileMgrTrash :: 回收站内核（N-RECV-001：7 天清扫 / 恢复计划 fail-closed / meta JSON 契约，纯 JVM 可单测）
+feature/filemgr/src/main/kotlin/com/abyss/tools/feature/filemgr/FileMgrIo.kt :: fun copySafTree( :: SAF 目录树整树拷贝（N-FM-001：回收站载荷，节点封顶 + 空间兜底）

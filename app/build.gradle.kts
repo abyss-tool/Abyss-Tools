@@ -160,6 +160,7 @@ dependencies {
     implementation(project(":feature:lantransfer")) // N-LSND-001：局域网互传（LocalSend v2 兼容）
     implementation(project(":feature:archivelab")) // N-ZIP-001：压缩档实验室
     implementation(project(":feature:clipboard")) // N-CLP-001：剪贴板历史
+    implementation(project(":feature:filemgr")) // N-FM-001：文件管理器（双通道 · 快速环境 · 回收站）
     implementation(project(":feature:backup"))
     implementation(project(":feature:syspower"))
     implementation(project(":feature:widgets"))

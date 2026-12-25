@@ -149,3 +149,10 @@ include(":feature:archivelab")  // 压缩档实验室（N-ZIP-001：魔数识别
 //   ClipboardManager 监听 / Shizuku 用户服务 shell uid 后台监听，Messenger 通信）
 //   + 功能页（双壳接线：AbyssRoot / PagingTabContent）。
 include(":feature:clipboard")      // 剪贴板历史（N-CLP-001：前台记录 / 后台记录 / 关键字过滤 / 置顶）
+// N-FM-001（第 52 个模块）：文件管理器 —— 三通道文件中枢（SAF 共享存储零权限 +
+//   Shizuku shell 全域只读为主 / 白名单前缀可写 + 本应用目录直达），双栏自适应、
+//   面包屑导航；纯 JVM 指令编排 / ls·stat·df·find 多 ROM 解析器 / 写路径红名单
+//   WriteGuard / 回收站（N-RECV-001，7 天自动清理）+ 快速环境（N-QENV-001，
+//   cacheDir 工作区明示系统可清理）；shell 写操作全部走 VerifiedAction 读回断言；
+//   功能页（双壳接线：AbyssRoot / PagingTabContent）。
+include(":feature:filemgr")        // 文件管理器（N-FM-001：双栏浏览 / 快速环境 / 回收站）

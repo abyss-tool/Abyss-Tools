@@ -117,6 +117,15 @@ internal sealed interface UpdateUi {
     data class Failed(val message: String) : UpdateUi
 }
 
+/** 存储用量卡读数（StatFs 共享卷口径；null = 未读到，页面不冒充）。 */
+internal data class StorageCardUi(
+    val totalBytes: Long,
+    val availBytes: Long,
+) {
+    val usedBytes: Long get() = (totalBytes - availBytes).coerceAtLeast(0)
+    val usedRatio: Float get() = if (totalBytes > 0) usedBytes.toFloat() / totalBytes else 0f
+}
+
 /**
  * 生效态四分类计数（U3，M3E 改版 §6.1「生效态概览」）：app 壳从
  * core:shell EffectStateStore 映射传入 —— dashboard 零 shell 依赖
@@ -198,6 +207,19 @@ fun DashboardScreen(
         if (autoCheckUpdates && updateUi is UpdateUi.Idle) checkUpdate()
     }
 
+    // ── 存储用量卡（§6.5，N-FM-001 M1）：共享卷 StatFs 读数，读不到不冒充 ──
+    var storageUi by remember { mutableStateOf<StorageCardUi?>(null) }
+    LaunchedEffect(Unit) {
+        storageUi = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val stat = android.os.StatFs(
+                    android.os.Environment.getExternalStorageDirectory().absolutePath,
+                )
+                StorageCardUi(totalBytes = stat.totalBytes, availBytes = stat.availableBytes)
+            }.getOrNull()
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -266,7 +288,17 @@ fun DashboardScreen(
                 }
             }
 
-            // ── 区块二 · 版本更新（原样保留，含渠道文案与检查更新按钮）──
+            // ── 区块二 · 存储用量（§6.5：共享卷读数卡；全域浏览直达文件管理器）──
+            item {
+                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+                    StorageCard(
+                        storage = storageUi,
+                        onOpenAll = { onOpenTool(ToolCatalog.ID_FILE_MANAGER) },
+                    )
+                }
+            }
+
+            // ── 区块三 · 版本更新（原样保留，含渠道文案与检查更新按钮）──
             item {
                 Box(Modifier.fillMaxWidth().entranceStagger(1)) {
                     UpdateCard(
@@ -277,7 +309,7 @@ fun DashboardScreen(
                 }
             }
 
-            // ── 区块三 · 快捷工具（N-UI-003 R08：可自定义）────────────
+            // ── 区块四 · 快捷工具（N-UI-003 R08：可自定义）────────────
             item {
                 SectionHeader(
                     title = "快捷工具",
@@ -637,6 +669,75 @@ private fun QuickToolsEditSheet(
                 Button(onClick = exitSheet) {
                     Text("完成")
                 }
+            }
+        }
+    }
+}
+
+/**
+ * §6.5 存储用量卡（N-FM-001 M1）：共享卷 StatFs 读数 + 「全域视图」直达文件
+ * 管理器。读不到读数时如实显示「未读到」，不冒充、不猜比例。
+ */
+@Composable
+private fun StorageCard(
+    storage: StorageCardUi?,
+    onOpenAll: () -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "存储用量",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onOpenAll) {
+                Text(
+                    text = "全域视图",
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        Spacer(Modifier.size(8.dp))
+        if (storage == null) {
+            Text(
+                text = "共享存储读数未读到",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Text(
+                text = "共享存储：已用 " +
+                    android.text.format.Formatter.formatShortFileSize(context, storage.usedBytes) +
+                    " / 共 " +
+                    android.text.format.Formatter.formatShortFileSize(context, storage.totalBytes),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.size(6.dp))
+            // 确定态用量条：自绘双 Box（不占 ProgressIndicator 语义与门禁面）
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(storage.usedRatio.coerceIn(0f, 1f))
+                        .height(8.dp)
+                        .clip(MaterialTheme.shapes.small)
+                        .background(MaterialTheme.colorScheme.primary),
+                )
             }
         }
     }
