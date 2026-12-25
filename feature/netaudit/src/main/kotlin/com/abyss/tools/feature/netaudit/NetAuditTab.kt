@@ -2,14 +2,13 @@ package com.abyss.tools.feature.netaudit
 
 // 嵌套类型直引（解析器的数据类住在 object NetStatsParser 内 —— 保持
 // 单一命名空间，消费方经 import 拿到与测试同构的形态）。
-import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
-import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.feature.netaudit.NetStatsParser.NetStatsSnapshot
 import com.abyss.tools.feature.netaudit.NetStatsParser.UidTraffic
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,13 +21,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,7 +40,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,24 +57,22 @@ import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
-import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.shell.ShellGateway
+import com.abyss.tools.core.shell.NetTuneActions
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.HudBadge
-import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** 采集命令（只读 dump，无拼接输入面 —— 白名单即命令本身）。 */
 private const val DUMPSYS_NETSTATS = "dumpsys netstats"
 
 /** 榜单过滤口径（FilterChip 三选一）。 */
-private enum class UidScope(val label: String) {
+internal enum class UidScope(val label: String) {
     ALL("全部"),
     SYSTEM("仅系统"),
     USER("仅应用"),
@@ -90,7 +82,7 @@ private enum class UidScope(val label: String) {
  * uid → 应用信息的解析产物（label / 代表包名 / 是否系统应用）。
  * [unknown] 是解析完成前的诚实占位（"uid=N" —— 不猜应用名）。
  */
-private data class UidAppInfo(
+internal data class UidAppInfo(
     val label: String,
     val packageName: String?,
     val isSystem: Boolean,
@@ -141,46 +133,30 @@ private fun resolveUidAppInfo(pm: PackageManager, uid: Int): UidAppInfo {
 }
 
 /**
- * 流量审计页 —— `dumpsys netstats` 的应用维度流量画像（Shizuku 免 Root）。
- *
- * 能力与诚实边界（页面文案同步声明，不藏在代码里）：
- *  - 数据源 = 系统网络统计服务的 dump（只读），数字为系统统计口径的
- *    尽力而为聚合：不同 ROM 格式差异、可能含重复周期桶 → 上限估计；
- *  - 输出超单流上限（1MB）被通道 StreamGuards 截断时，如实横幅提示
- *    数据不完整，绝不假装完整；
- *  - VpnService 级深度包审计 / 域名画像不在本页（属网络守护插件，路线图）。
- *
- * 数据纪律：UiState 三态（Loading / Error 可重试 / Data），解析在纯 Kotlin
- * 的 [NetStatsParser]（可单测）；uid → 应用映射在 IO 线程解析，解析完成前
- * 行内展示 "uid=N" 占位（真实 uid，非假数据）。
+ * 流量审计页签的全部状态（N-NET-002 起 hoist 到网络优化页：切换页签不丢
+ * 快照，采集 / 过滤 / 搜索行为与原独立页面逐项一致）。
  */
-@Composable
-fun NetAuditScreen(
-    shizukuStatus: ShizukuStatus,
-    gateway: ShellGateway,
-    onBack: () -> Unit,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val pm = remember { context.packageManager }
+internal class NetAuditState {
+    var stats by mutableStateOf<UiState<NetStatsSnapshot>>(UiState.Loading)
+    var truncated by mutableStateOf(false)
+    var refreshing by mutableStateOf(false)
+    var collectedAt by mutableStateOf<Long?>(null)
+    var query by mutableStateOf("")
+    var scopeFilter by mutableStateOf(UidScope.ALL)
+    var uidInfos by mutableStateOf<Map<Int, UidAppInfo>>(emptyMap())
 
-    var stats by remember { mutableStateOf<UiState<NetStatsSnapshot>>(UiState.Loading) }
-    var truncated by remember { mutableStateOf(false) }
-    var refreshing by remember { mutableStateOf(false) }
-    var collectedAt by remember { mutableStateOf<Long?>(null) }
-    var query by remember { mutableStateOf("") }
-    var scopeFilter by remember { mutableStateOf(UidScope.ALL) }
-    var uidInfos by remember { mutableStateOf<Map<Int, UidAppInfo>>(emptyMap()) }
+    /** 是否已发起过首次采集（懒加载：首次进入「流量审计」页签才 dump）。 */
+    var requested by mutableStateOf(false)
 
     /**
-     * 唯一采集动作：dump → 尽力而为解析 → UiState.Data。首次进入即 Loading；
-     * 手动刷新期间保留旧快照（真实数据，不是假数据），double-tap 由
-     * [refreshing] 门禁挡住。truncated 由通道如实上报，页面如实横幅。
+     * 唯一采集动作：dump → 尽力而为解析 → UiState.Data。手动刷新期间保留旧
+     * 快照（真实数据，不是假数据），double-tap 由 [refreshing] 门禁挡住。
+     * truncated 由通道如实上报，页面如实横幅。
      */
-    fun refresh() {
+    suspend fun refresh(gateway: ShellGateway) {
         if (refreshing) return
         refreshing = true
-        scope.launch {
+        try {
             gateway.exec(DUMPSYS_NETSTATS).fold(
                 onSuccess = { result ->
                     truncated = result.truncated
@@ -192,15 +168,39 @@ fun NetAuditScreen(
                     stats = UiState.Error(e.message ?: "读取失败")
                 },
             )
+        } finally {
             refreshing = false
         }
     }
+}
 
-    // 进入页面即采集（初始加载）。
-    LaunchedEffect(Unit) { refresh() }
+/**
+ * 流量审计页签 —— `dumpsys netstats` 的应用维度流量画像（Shizuku 免 Root）。
+ *
+ * 能力与诚实边界（页面文案同步声明，不藏在代码里）：
+ *  - 数据源 = 系统网络统计服务的 dump（只读），数字为系统统计口径的
+ *    尽力而为聚合：不同 ROM 格式差异、可能含重复周期桶 → 上限估计；
+ *  - 输出超单流上限（1MB）被通道 StreamGuards 截断时，如实横幅提示
+ *    数据不完整，绝不假装完整；
+ *  - 点选应用行可设置该应用的后台流量策略（uid ≥ 10000 的应用）。
+ *
+ * 数据纪律：UiState 三态（Loading / Error 可重试 / Data），解析在纯 Kotlin
+ * 的 [NetStatsParser]（可单测）；uid → 应用映射在 IO 线程解析，解析完成前
+ * 行内展示 "uid=N" 占位（真实 uid，非假数据）。
+ */
+@Composable
+internal fun NetAuditTab(
+    audit: NetAuditState,
+    shizukuStatus: ShizukuStatus,
+    uidPolicies: Map<Int, Int?>,
+    onRefresh: () -> Unit,
+    onAppClick: (Int) -> Unit,
+) {
+    val context = LocalContext.current
+    val pm = remember { context.packageManager }
 
     // 当前快照（Data 时非空；作 uid 解析的依赖键 —— 内容不变则不重查 PM）。
-    val snapshot: NetStatsSnapshot? = when (val state = stats) {
+    val snapshot: NetStatsSnapshot? = when (val state = audit.stats) {
         is UiState.Data -> state.value
         else -> null
     }
@@ -209,227 +209,148 @@ fun NetAuditScreen(
     // binder 调用不阻塞主线程；appmgr 的 Provider 同款纪律）。
     LaunchedEffect(snapshot) {
         val value = snapshot ?: return@LaunchedEffect
-        uidInfos = withContext(Dispatchers.IO) {
+        audit.uidInfos = withContext(Dispatchers.IO) {
             value.perUid.associate { it.uid to resolveUidAppInfo(pm, it.uid) }
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        NetAuditHeader(title = "流量审计", onBack = onBack)
+        // Shizuku 门禁（inline WARN chip + 人话指引；已授权则不渲染）
+        item(key = "shizuku-gate") {
+            ShizukuInlineWarn(shizukuStatus = shizukuStatus)
+        }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // ── 1. 能力与边界（诚实声明常驻，不随加载状态消失）─────────
-            // UI-001：intro 说明卡移除（key 保留防列表漂移）
-
-            // ── 2. Shizuku 门禁（inline WARN chip + 人话指引）────────
-            item(key = "shizuku-gate") {
-                ShizukuInlineWarn(shizukuStatus = shizukuStatus)
+        when (val state = audit.stats) {
+            UiState.Loading -> item(key = "loading") {
+                LoadingState(message = "正在读取 dumpsys netstats…")
             }
 
-            when (val state = stats) {
-                UiState.Loading -> item(key = "loading") {
-                    LoadingState(message = "正在读取 dumpsys netstats…")
-                }
+            is UiState.Error -> item(key = "error") {
+                ErrorState(
+                    message = "读取流量统计失败：${state.message}",
+                    onRetry = onRefresh,
+                )
+            }
 
-                is UiState.Error -> item(key = "error") {
-                    ErrorState(
-                        message = "读取流量统计失败：${state.message}",
-                        onRetry = { refresh() },
+            is UiState.Data -> {
+                val snap = state.value
+                val keyword = audit.query.trim()
+                val visibleRows = snap.perUid.filter { entry ->
+                    val info = audit.uidInfos[entry.uid] ?: UidAppInfo.unknown(entry.uid)
+                    val passScope = when (audit.scopeFilter) {
+                        UidScope.ALL -> true
+                        UidScope.SYSTEM -> info.isSystem
+                        UidScope.USER -> !info.isSystem
+                    }
+                    val passKeyword = keyword.isEmpty() ||
+                        info.label.contains(keyword, ignoreCase = true) ||
+                        info.packageName?.contains(keyword, ignoreCase = true) == true
+                    passScope && passKeyword
+                }
+                // 条形图分母：本榜（过滤后）最大应用的总流量。
+                val maxTotal = visibleRows.maxOfOrNull { it.total } ?: 0L
+
+                // ── 总览：双卡 + 采集时间 + 刷新 ────────────────────
+                item(key = "summary") {
+                    SummaryCard(
+                        snapshot = snap,
+                        collectedAt = audit.collectedAt,
+                        refreshing = audit.refreshing,
+                        onRefresh = onRefresh,
                     )
                 }
 
-                is UiState.Data -> {
-                    val snap = state.value
-                    val keyword = query.trim()
-                    val visibleRows = snap.perUid.filter { entry ->
-                        val info = uidInfos[entry.uid] ?: UidAppInfo.unknown(entry.uid)
-                        val passScope = when (scopeFilter) {
-                            UidScope.ALL -> true
-                            UidScope.SYSTEM -> info.isSystem
-                            UidScope.USER -> !info.isSystem
-                        }
-                        val passKeyword = keyword.isEmpty() ||
-                            info.label.contains(keyword, ignoreCase = true) ||
-                            info.packageName?.contains(keyword, ignoreCase = true) == true
-                        passScope && passKeyword
-                    }
-                    // 条形图分母：本榜（过滤后）最大应用的总流量。
-                    val maxTotal = visibleRows.maxOfOrNull { it.total } ?: 0L
+                // ── 截断横幅（通道如实上报，页面如实提示）───────────
+                if (audit.truncated) {
+                    item(key = "truncated") { TruncatedBanner() }
+                }
 
-                    // ── 4. 总览：双卡 + 采集时间 + 刷新 ─────────────────
-                    item(key = "summary") {
-                        SummaryCard(
-                            snapshot = snap,
-                            collectedAt = collectedAt,
-                            refreshing = refreshing,
-                            onRefresh = { refresh() },
-                        )
-                    }
+                // ── 搜索（按应用名 / 包名过滤）─────────────────────
+                item(key = "search") {
+                    OutlinedTextField(
+                        value = audit.query,
+                        onValueChange = { audit.query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("按应用名过滤") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                            )
+                        },
+                        singleLine = true,
+                    )
+                }
 
-                    // ── 8a. 截断横幅（通道如实上报，页面如实提示）───────
-                    if (truncated) {
-                        item(key = "truncated") { TruncatedBanner() }
-                    }
+                // ── 过滤 chips（全部 / 仅系统 / 仅应用）─────────────
+                item(key = "scope-chips") {
+                    UidScopeChips(
+                        selected = audit.scopeFilter,
+                        onSelect = { audit.scopeFilter = it },
+                    )
+                }
 
-                    // ── 5. 搜索（按应用名 / 包名过滤）─────────────────
-                    item(key = "search") {
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("按应用名过滤") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = null,
+                // ── 榜单（Top-talkers）────────────────────────────
+                item(key = "list-header") {
+                    Column {
+                        HorizontalDivider()
+                        SectionHeader(
+                            title = "应用流量画像",
+                            trailing = {
+                                StatusChip(
+                                    text = "${visibleRows.size} / ${snap.perUid.size}",
+                                    tone = ChipTone.NEUTRAL,
                                 )
                             },
-                            singleLine = true,
                         )
                     }
+                }
 
-                    // ── 7. 过滤 chips（全部 / 仅系统 / 仅应用）─────────
-                    item(key = "scope-chips") {
-                        UidScopeChips(
-                            selected = scopeFilter,
-                            onSelect = { scopeFilter = it },
+                if (visibleRows.isEmpty()) {
+                    item(key = "empty") {
+                        EmptyState(
+                            title = "没有匹配的流量记录",
+                            message = "换个关键词或调整过滤条件（无可归因流量的应用不入榜）",
                         )
                     }
-
-                    // ── 榜单（Top-talkers）────────────────────────────
-                    item(key = "list-header") {
-                        Column {
-                            HorizontalDivider()
-                            SectionHeader(
-                                title = "应用流量画像",
-                                trailing = {
-                                    StatusChip(
-                                        text = "${visibleRows.size} / ${snap.perUid.size}",
-                                        tone = ChipTone.NEUTRAL,
-                                    )
-                                },
+                } else {
+                    items(visibleRows, key = { it.uid }) { entry ->
+                        val info = audit.uidInfos[entry.uid] ?: UidAppInfo.unknown(entry.uid)
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            UidTrafficRow(
+                                entry = entry,
+                                info = info,
+                                policyLabel = uidPolicyLabel(uidPolicies[entry.uid]),
+                                onAppClick = onAppClick,
                             )
-                        }
-                    }
-
-                    if (visibleRows.isEmpty()) {
-                        item(key = "empty") {
-                            EmptyState(
-                                title = "没有匹配的流量记录",
-                                message = "换个关键词或调整过滤条件（无可归因流量的应用不入榜）",
-                            )
-                        }
-                    } else {
-                        items(visibleRows, key = { it.uid }) { entry ->
-                            val info = uidInfos[entry.uid] ?: UidAppInfo.unknown(entry.uid)
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                UidTrafficRow(entry = entry, info = info)
-                                Spacer(Modifier.size(6.dp))
-                                TrafficBar(
-                                    rxBytes = entry.rxBytes,
-                                    txBytes = entry.txBytes,
-                                    maxTotal = maxTotal,
-                                )
-                            }
-                        }
-                    }
-
-                    // ── 8b. 覆盖率行（诚实信号：解析吃到了几行）───────
-                    item(key = "coverage") {
-                        Column {
-                            HorizontalDivider()
-                            Spacer(Modifier.size(8.dp))
-                            Text(
-                                text = "已解析 ${snap.parsedLines} 行",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            Spacer(Modifier.size(6.dp))
+                            TrafficBar(
+                                rxBytes = entry.rxBytes,
+                                txBytes = entry.txBytes,
+                                maxTotal = maxTotal,
                             )
                         }
                     }
                 }
+
+                // ── 覆盖率行（诚实信号：解析吃到了几行）─────────────
+                item(key = "coverage") {
+                    Column {
+                        HorizontalDivider()
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = "已解析 ${snap.parsedLines} 行",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
-    }
-}
-
-// ── 页头（navhub DetailHeader 的模块内拷贝 —— 那边 internal 跨模块不可见，
-//    appmgr 同款处理）─────────────────────────────────────────────────────
-
-@Composable
-private fun NetAuditHeader(title: String, onBack: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 6.dp)
-            .hudHeaderDivider(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // §16 返回键右舷：HUD 开启态返回键镜像至行尾右舷（关闭态左舷逐字保留）。
-        val backOnEnd = hudBackMirrored()
-        if (!backOnEnd) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "返回",
-                )
-            }
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            // N-UI-002 FR-003：标题显式取色（onSurface）
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        if (backOnEnd) {
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = "返回",
-                )
-            }
-        }
-    }
-}
-
-// ── 说明卡家族（UI-001：能力与边界说明卡删除）──────────────────
-
-/**
- * Shizuku 门禁（inline WARN chip + 人话指引）：本页签名不含授权回调 ——
- * 授权动作统一收敛在仪表盘 / 系统控制中心，这里只做诚实指引；已授权则
- * 什么都不渲染（不打扰）。
- */
-@Composable
-private fun ShizukuInlineWarn(shizukuStatus: ShizukuStatus) {
-    val running = shizukuStatus as? ShizukuStatus.Running
-    if (running?.authorized == true) return
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(ChipTone.WARN.container.copy(alpha = 0.45f))
-            .padding(16.dp),
-    ) {
-        StatusChip(
-            text = if (running == null) "Shizuku 未运行" else "Shizuku 未授权",
-            tone = ChipTone.WARN,
-        )
-        Spacer(Modifier.size(6.dp))
-        // keep-text: 授权引导（未授权态的指路一句话）
-        Text(
-            text = "授权入口在仪表盘 / 系统控制中心，授权后回本页点刷新",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -560,18 +481,38 @@ private fun UidScopeChips(
     }
 }
 
+/** 榜单行尾部展示的后台策略人话；未读取到（null）不展示，不猜默认值。 */
+private fun uidPolicyLabel(policy: Int?): String? = when (policy) {
+    null -> null
+    0 -> "默认"
+    1 -> "拒绝后台"
+    4 -> "允许后台"
+    else -> "策略 $policy"
+}
+
 /**
- * 榜单行：ListItem（M3）—— 图标位 = 真实应用图标位图，副标题 = 包名 + uid，
- * 尾部 = Badge 徽章（↓下载 ↑上传，人话字节）。图标加载 runCatching 兜底：
- * 失败退首字占位方块，绝不因图标问题丢行（appmgr AppIcon 同款纪律）。
+ * 榜单行：ListItem（M3）—— 图标位 = 真实应用图标位图，副标题 = 包名 + uid
+ * （+ 已读取到的后台策略），尾部 = Badge 徽章（↓下载 ↑上传，人话字节）。
+ * 图标加载 runCatching 兜底：失败退首字占位方块，绝不因图标问题丢行。
+ * 应用 uid（≥ 10000）的行可点选 —— 进入后台策略设置；系统 uid 不可点。
  */
 @OptIn(ExperimentalMaterial3Api::class) // ListItem / Badge：material3 实验标记按需 OptIn
 @Composable
 private fun UidTrafficRow(
     entry: NetStatsParser.UidTraffic,
     info: UidAppInfo,
+    policyLabel: String?,
+    onAppClick: (Int) -> Unit,
 ) {
+    val appPolicyEditable = NetTuneActions.isAppUid(entry.uid)
+    val supporting = buildString {
+        append(info.packageName ?: "无归属包名")
+        append(" · uid=${entry.uid}")
+        if (policyLabel != null) append(" · 后台：$policyLabel")
+        if (appPolicyEditable) append(" · 点选设策略")
+    }
     HudListItem(
+        modifier = Modifier.clickable(enabled = appPolicyEditable) { onAppClick(entry.uid) },
         headlineContent = {
             Text(
                 text = info.label,
@@ -582,7 +523,7 @@ private fun UidTrafficRow(
         },
         supportingContent = {
             Text(
-                text = (info.packageName ?: "无归属包名") + " · uid=${entry.uid}",
+                text = supporting,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

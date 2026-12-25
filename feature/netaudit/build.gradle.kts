@@ -1,5 +1,5 @@
-// 流量审计（v0.8.0 插件内置化）—— dumpsys netstats 尽力而为解析 + 应用维度流量画像；
-// VpnService 深度包审计属插件能力（路线图）。
+// 网络优化（N-NET-002；v0.8.0 插件内置化时为流量审计）—— 诊断 / 流量审计 / 优化策略三页签；
+// dumpsys netstats 尽力而为解析 + 应用维度流量画像逐项保留，VpnService 深度包审计属 N-NET-001（路线图）。
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {

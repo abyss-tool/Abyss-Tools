@@ -155,6 +155,18 @@ class ToolCatalogTest {
         )
     }
 
+    /** N-NET-002：流量审计合并升级为「网络优化」—— 标题与模式名不得携带提速宣称（规格 §4.1）。 */
+    @Test
+    fun `网络优化工具标题与模式名不含提速宣称`() {
+        val tool = ToolCatalog.byId("network-audit") ?: throw AssertionError("network-audit 条目缺失")
+        assertEquals("网络优化", tool.title)
+        val forbidden = Regex("提速|加速网络|Boost|Turbo|提升网速|带宽分配|优先供应")
+        val texts = listOf(tool.title) + tool.access.modes.flatMap { listOf(it.name, it.note) }
+        texts.forEach { text ->
+            assertTrue("出现提速宣称：$text", !forbidden.containsMatchIn(text))
+        }
+    }
+
     @Test
     fun `快捷工具单一数据源全部可解析且 count 由列表推导`() {
         val quick = ToolCatalog.QUICK_TOOL_IDS.mapNotNull(ToolCatalog::byId)
