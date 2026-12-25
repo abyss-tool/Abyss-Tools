@@ -458,7 +458,7 @@ private fun PagingScreenRouter(
         is Screen.AppManagerDetail -> AppDetailScreen(
             app = screen.app,
             provider = registry.appInfoProvider,
-            gateway = registry.shellGateway,
+            gateway = registry.nexusShellGateway,
             shizukuStatus = shizukuStatus,
             onRequestShizukuPermission = deps.onRequestShizukuPermission,
             onOpenShizuku = deps.onOpenShizuku,
@@ -499,7 +499,7 @@ private fun PagingScreenRouter(
             } else when (screen.toolId) {
                 ToolCatalog.ID_BATTERY_DISGUISE -> BatterySpoofScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     settings = registry.disguiseSettings,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
@@ -510,7 +510,7 @@ private fun PagingScreenRouter(
 
                 ToolCatalog.ID_MODEL_DISGUISE -> ModelSpoofScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     settings = registry.disguiseSettings,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
@@ -521,7 +521,7 @@ private fun PagingScreenRouter(
 
                 ToolCatalog.ID_SIGNAL_DISGUISE -> SignalSpoofScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     settings = registry.disguiseSettings,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
@@ -532,7 +532,7 @@ private fun PagingScreenRouter(
 
                 ToolCatalog.ID_LOCATION_DISGUISE -> LocationSpoofScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     settings = registry.disguiseSettings,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
@@ -543,7 +543,7 @@ private fun PagingScreenRouter(
 
                 ToolCatalog.ID_APP_MANAGER -> AppManagerScreen(
                     provider = registry.appInfoProvider,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     shizukuStatus = shizukuStatus,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
@@ -554,7 +554,7 @@ private fun PagingScreenRouter(
                 ToolCatalog.ID_SHIZUKU_KIT -> {
                     val nexusConsole = rememberNexusConsoleState(shizukuStatus, privilegeSnapshot)
                     ShizukuKitScreen(
-                        gateway = registry.shellGateway,
+                        gateway = registry.nexusShellGateway,
                         shizukuStatus = shizukuStatus,
                         onRequestShizukuPermission = deps.onRequestShizukuPermission,
                         onOpenShizuku = deps.onOpenShizuku,
@@ -574,7 +574,7 @@ private fun PagingScreenRouter(
                 )
 
                 ToolCatalog.ID_TASK_BLUEPRINT -> BlueprintScreen(
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     shizukuStatus = shizukuStatus,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
@@ -582,7 +582,7 @@ private fun PagingScreenRouter(
                 )
 
                 ToolCatalog.ID_AUTOMATION -> BlueprintScreen(
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     shizukuStatus = shizukuStatus,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
@@ -615,7 +615,7 @@ private fun PagingScreenRouter(
 
                 ToolCatalog.ID_TERMINAL -> TerminalScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
                     onBack = { backStack.pop() },
@@ -623,7 +623,7 @@ private fun PagingScreenRouter(
 
                 ToolCatalog.ID_SANDBOX_SPACE, ToolCatalog.ID_DUAL_OPEN -> SandboxScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
                     onBack = { backStack.pop() },
@@ -640,7 +640,7 @@ private fun PagingScreenRouter(
 
                 ToolCatalog.ID_NET_AUDIT -> NetOptScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     onBack = { backStack.pop() },
                 )
 
@@ -652,14 +652,14 @@ private fun PagingScreenRouter(
                 // ── N-LOG-001：Logcat 查看器（shell uid 读 logcat）──
                 ToolCatalog.ID_LOGCAT -> LogcatScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     onBack = { backStack.pop() },
                 )
 
                 // ── N-CLN-001：存储清理（shell uid 扫描 / 删除）──
                 ToolCatalog.ID_STORAGE_CLEAN -> CleanerScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     onBack = { backStack.pop() },
                 )
 
@@ -668,7 +668,7 @@ private fun PagingScreenRouter(
                     val entryContext = LocalContext.current
                     FileMgrScreen(
                         shizukuStatus = shizukuStatus,
-                        gateway = registry.shellGateway,
+                        gateway = registry.nexusShellGateway,
                         onBack = { backStack.pop() },
                         onOpenPreview = { uri, name ->
                             val lower = name.lowercase()
@@ -711,14 +711,14 @@ private fun PagingScreenRouter(
                 // ── N-PMON-001：进程监视器 ──
                 ToolCatalog.ID_PROCESS_MONITOR -> SysProbeScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     onBack = { backStack.pop() },
                 )
 
                 // ── N-SETE-001：SetEdit（哨兵键路由）──
                 ToolCatalog.ID_SETTINGS_EDITOR -> SetEditScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     onBack = { backStack.pop() },
                     onOpenTool = { id -> backStack.push(Screen.Tool(id)) },
                 )
@@ -751,7 +751,7 @@ private fun PagingScreenRouter(
                 // ── N-UIA-001：UI 层级分析 ──
                 ToolCatalog.ID_UI_ANALYZER -> UiaScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     onBack = { backStack.pop() },
                 )
 
@@ -762,7 +762,7 @@ private fun PagingScreenRouter(
 
                 // ── N-MCP-001：MCP 能力服务 ──
                 ToolCatalog.ID_MCP_SERVICE -> McpScreen(
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     onBack = { backStack.pop() },
                 )
 
@@ -776,7 +776,7 @@ private fun PagingScreenRouter(
                 // ── N-DBL-001：预装应用清理（shell uid 执行 pm）──
                 ToolCatalog.ID_DEBLOAT -> DebloatScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     onBack = { backStack.pop() },
                 )
 
@@ -795,7 +795,7 @@ private fun PagingScreenRouter(
 
                 ToolCatalog.ID_SYS_CONTROL -> SysControlScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
                     onBack = { backStack.pop() },
@@ -807,7 +807,7 @@ private fun PagingScreenRouter(
                 )
 
                 ToolCatalog.ID_PRIVACY_GUARD -> PrivacyGuardScreen(
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     shizukuStatus = shizukuStatus,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
@@ -819,7 +819,7 @@ private fun PagingScreenRouter(
                 )
 
                 ToolCatalog.ID_BATTERY_DOCTOR -> BatteryDoctorScreen(
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     shizukuStatus = shizukuStatus,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
@@ -842,7 +842,7 @@ private fun PagingScreenRouter(
                 )
 
                 ToolCatalog.ID_ABYSS_GUARD -> GuardScreen(
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     shizukuStatus = shizukuStatus,
                     settings = registry.guardSettings,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
@@ -853,7 +853,7 @@ private fun PagingScreenRouter(
                 ToolCatalog.ID_VIRUS_GUARD -> {
                     if ("abyss-plugin-virus-guard" in installedPluginIds) {
                         GuardScreen(
-                            gateway = registry.shellGateway,
+                            gateway = registry.nexusShellGateway,
                             shizukuStatus = shizukuStatus,
                             settings = registry.guardSettings,
                             onRequestShizukuPermission = deps.onRequestShizukuPermission,
@@ -879,7 +879,7 @@ private fun PagingScreenRouter(
 
                 ToolCatalog.ID_SCENARIO_ENGINE -> ScenarioScreen(
                     shizukuStatus = shizukuStatus,
-                    gateway = registry.shellGateway,
+                    gateway = registry.nexusShellGateway,
                     onRequestShizukuPermission = deps.onRequestShizukuPermission,
                     onOpenShizuku = deps.onOpenShizuku,
                     onBack = { backStack.pop() },
