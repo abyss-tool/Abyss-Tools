@@ -63,7 +63,7 @@ eddsa = "0.3.0"
 # 选版依据：class 文件 major 55（Java 11 基线）且不调用 List.of / Map.of 等
 # API 30+ 方法（1.9.x 会，minSdk 26 上运行期 NoSuchMethodError）；与 Kotlin 2.3.21
 # 无元空间冲突，仅 :core:anur 消费。
-rhino = "1.8.1"
+rhino = "1.9.3"
 # ── N-ZIP-001 压缩档实验室：两个 Apache-2.0 宽松许可的纯 Java 压缩库 ─────────
 # org.apache.commons:commons-compress 1.28.0（Apache-2.0）：tar / tar.gz / tar.xz /
 # 7z / gzip 的流式读写与魔数嗅探。纯 Java 零原生库（class 文件 Java 7 基线，
