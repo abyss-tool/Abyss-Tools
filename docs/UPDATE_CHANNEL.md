@@ -145,6 +145,57 @@ VERSION_NAME 原样采用；已发布过则 patch 自动递增，versionCode 恒
 | PATCH（优先补丁） | PATCH_CHAIN；失败**不静默回退**，人话原因 + 显式「改用完整包」 | UNAVAILABLE（禁用主按钮 + 人话原因） |
 | FULL（完整包覆盖） | FULL_APK（不解析 / 不下载补丁资产） | FULL_APK；无整包资产时 UNAVAILABLE |
 
+## 热补丁通道止血（N-UPD-006，v0.12.x 起）
+
+> 事故基线（2026-12-25，v0.12.138）：直达差分被体积门禁拒发（15.9 MB / 26.1 MB
+> = 60.8%）后，发布流水线整步短路 —— 聚合腿循环未执行、失败被
+> `continue-on-error` 静默吸收、发布后无人校验「最新版有没有补丁」。结果
+> `latest` 入边为 0，全部用户下载整包。详见
+> `docs/abyss-specs/05-新增能力/N-UPD-006-热补丁更新提速与稳定性方案.md`。
+
+**发布侧闭环（每次发布必答「有没有补丁、为什么没有」）**：
+
+1. **差分腿编排** `tools/delta_legs.py`：对最近 8 个基座（相邻直达 1 条 +
+   N-2 … N-8 聚合 7 条）逐腿调用 `make_vcdiff.py`，任一腿失败不阻断其余腿；
+   基 APK 拉取的网络 / API 瞬时失败自动重试一次。
+2. **体积门禁双判据**：`ratio ≤ 0.5 ∧ savedBytes ≥ 4 MiB`（阈值单点
+   `make_vcdiff.DEFAULT_MAX_RATIO / MIN_SAVED_BYTES`）。未过即诚实跳过，产出
+   结构化原因；**只有诚实原因**（`ratio-over-gate` / `saved-bytes-below-min` /
+   `no-previous-baseline` / `delivery-mode-full`）可登记为
+   `version.json.channelHealth.skipReason`（随清单签名）。网络 / 编码失败属于
+   未解释失败，不得登记。
+3. **热索引滚动窗口**：`patches.json` 只保留最近 8 个目标版本的腿，紧凑序列化，
+   兜底 ≤ 32 KiB（实测 217 KB → 约 30 KB）；被淘汰的腿带签名归档到
+   `patches/archive/<yyyyQq>.json`（只作考古与长尾按需取，客户端不读）。
+   `patches[]` / `aggregates[]` 条目不再携带 `compression`。
+4. **通道健康声明** `version.json.channelHealth = {latestTag, ingress,
+   aggregates, skipReason}`（可选字段，客户端不读）：`ingress` 与热索引真实
+   入边数在写后自检逐条对账。
+5. **发布后可达性门禁** `tools/channel_reachability_gate.py`：对已发布的真实
+   通道裁决 —— **HEALTHY**（入边 ≥ 1 且窗口 8 基座全部可达）/ **DEGRADED**
+   （入边为 0 但带诚实 `skipReason`，或窗口内有不可达基座；琥珀告警不红）/
+   **BROKEN**（结构性失败，或入边为 0 且无诚实原因）。体检报告写入发布仓
+   `channel-health.json`。BROKEN 且成因是未解释失败时，同一作业内自动补发
+   （`tools/delta_repair.sh` → `publish_release.py --repair-delta`：不重发 APK，
+   只上传差分资产并重签清单）；仍 BROKEN 则开 Issue 并让作业失败。
+   人工补发入口：Actions → **Delta Repair**（`delta_repair.yml`）。
+
+**客户端语义**：
+
+- 当前版本不在热索引窗口内 → 没有任何出边 → 诚实回退整包，并给出归因
+  「当前版本不在增量补丁窗口内（版本跨度过大），请使用整包更新」；索引里有
+  出边但到不了最新版 → 「补丁链不可达」。BFS 访问集上限与窗口对齐（32）。
+- `UpdateTracer.summary()` 新增 `checkMs`（T_check）/ `verifyMs`（整包摘要
+  校验耗时）/ `patchSynthMs`（补丁合成耗时）/ `dRatio`；整包校验与补丁合成
+  耗时由 `UpdateManager.eventListener` 汇入会话 tracer（未挂接时行为不变）。
+- **提速开关（逐项默认关，全关 == 基线行为）**，读自调试偏好
+  `abyss_update_fast`，开启前须有同环境 A/B 对比报告：
+  - `update.fast.batch`：`version.json` 与 `patches.json` 并发拉取并各自同源
+    成对验签（检查链收敛为一轮往返）；
+  - `update.fast.index304`：清单协商缓存 —— 带 `If-None-Match` 请求（发布仓
+    raw CDN 实测支持 304），清单与签名双 304 即复用已验签字节（复用前重新
+    验签），单 304 只重新下发变化的一侧，字节对不连贯时无条件重拉整对。
+
 ## 数据补丁格式（abyss-patch-v1，已可用）
 
 > 适用：插件 manifest / 技能目录 / 配置等**数据资产**的增量更新。
