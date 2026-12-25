@@ -507,14 +507,14 @@ fun NexusEngineCard(
         }
         Spacer(Modifier.size(4.dp))
         Text(
-            text = nexusFactLine(nexus, providers),
+            text = nexusFactLine(nexus, providers, snapshot),
             style = MaterialTheme.typography.labelSmall,
             color = colors.secondary,
         )
-        nexus.note?.takeIf { !nexus.ready }?.let { note ->
+        nexusHint(nexus)?.let { hint ->
             Spacer(Modifier.size(2.dp))
             Text(
-                text = note,
+                text = hint,
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.secondary,
                 maxLines = 2,
@@ -561,21 +561,38 @@ private fun nexusPhaseTone(nexus: NexusFacet): ChipTone = when {
 
 /**
  * 引擎事实行：「Binder 在线 · 身份 shell · 通道 2/7 可用」。
- * 未探测时如实写「未探测」，不冒充离线也不冒充可用。
+ * 未探测时如实写「未探测」，不冒充离线也不冒充可用；未就绪而 Shizuku 已授权时
+ * 说明功能页仍可取权（归墟未激活 ≠ 特权不可用）。
  */
 private fun nexusFactLine(
     nexus: NexusFacet,
     providers: NexusProviderSummary,
+    snapshot: PrivilegeSnapshot,
 ): String = buildString {
     if (!nexus.probed) {
         append("引擎未探测")
-    } else {
-        append(if (nexus.ready) "Binder 在线" else "Binder 离线")
+    } else if (nexus.ready) {
+        append("Binder 在线")
         nexus.serverIdentity?.let { append(" · 身份 $it") }
+    } else {
+        append("Binder 离线")
+        if (snapshot.has(Capability.SHIZUKU_SHELL)) append(" · 经 Shizuku 通道取权")
     }
-    if (providers.total > 0) {
-        append(" · 通道 ${providers.safeAvailable}/${providers.total} 可用")
+    when {
+        providers.total <= 0 -> Unit
+        providers.safeAvailable == 0 -> append(" · 暂无可用通道")
+        else -> append(" · 通道 ${providers.safeAvailable}/${providers.total} 可用")
     }
+}
+
+/**
+ * 未就绪时的一行提示：未激活 = 指路控制台的激活引导（内部原因句不上首屏）；
+ * 其余相位（环境缺失 / 启动失败 / 断开 / 重连中）如实展示运行态人话原因。
+ */
+private fun nexusHint(nexus: NexusFacet): String? = when {
+    nexus.ready || !nexus.probed -> null
+    nexus.phase == NexusFacet.PHASE_IDLE -> "未激活：激活引导见控制台"
+    else -> nexus.note
 }
 
 /**
@@ -1067,9 +1084,9 @@ fun ShizukuGateNotice(
         Spacer(Modifier.size(6.dp))
         Text(
             text = if (running) {
-                "需要 Shizuku 的操作已停用 · 到「仪表盘 · 权限管理」授权即可恢复"
+                "需要 Shizuku 的操作已停用 · 到「仪表盘 · 归墟引擎」授权即可恢复"
             } else {
-                "需要 Shizuku 的操作已停用 · 先启动 Shizuku，再到「仪表盘 · 权限管理」授权"
+                "需要 Shizuku 的操作已停用 · 先启动 Shizuku，再到「仪表盘 · 归墟引擎」授权"
             },
             style = MaterialTheme.typography.labelSmall,
             color = colors.secondary,
