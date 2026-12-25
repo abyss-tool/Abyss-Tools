@@ -64,6 +64,9 @@ internal enum class KitTab(val title: String, val icon: ImageVector) {
  *
  * 三个功能面板仍是官方通道的可视化（fail-closed：非法输入就地拒绝、
  * dumpsys 白名单放行、settings 写入二次确认），语义不变，只换皮与骨架。
+ *
+ * N-NXS-001 M4：归墟引擎控制台不再藏在页内二级页 —— 页头「归墟引擎」按钮经
+ * [onOpenNexus] 交给宿主推独立路由（`Screen.Nexus`），本页只保留工具箱四分区。
  */
 @Composable
 fun ShizukuKitScreen(
@@ -72,9 +75,8 @@ fun ShizukuKitScreen(
     onRequestShizukuPermission: () -> Unit,
     onOpenShizuku: () -> Unit,
     onBack: () -> Unit,
-    nexus: NexusConsoleState? = null,
-    onRefreshNexus: () -> Unit = {},
-    onStartNexus: () -> Unit = {},
+    /** N-NXS-001 M4：页头「归墟引擎」入口（null = 不渲染按钮；宿主推 `Screen.Nexus`）。 */
+    onOpenNexus: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -164,24 +166,11 @@ fun ShizukuKitScreen(
         }
     }
 
-    // ── N-NXS：归墟引擎二级页（不新增第五个 tab；入口在页头）──────
-    var showNexus by rememberSaveable { mutableStateOf(false) }
-    if (showNexus && nexus != null) {
-        NexusConsoleScreen(
-            state = nexus,
-            onBack = { showNexus = false },
-            onRefresh = onRefreshNexus,
-            onStartRoot = onStartNexus,
-            onOpenShizuku = onOpenShizuku,
-        )
-        return
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
     ) {
-        KitHeader(onBack = onBack, onOpenNexus = nexus?.let { { showNexus = true } })
+        KitHeader(onBack = onBack, onOpenNexus = onOpenNexus)
 
         KitConsoleStrip(
             shizukuStatus = shizukuStatus,

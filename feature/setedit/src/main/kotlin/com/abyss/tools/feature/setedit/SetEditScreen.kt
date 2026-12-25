@@ -485,7 +485,7 @@ private fun ShellWarn() {
         StatusChip(text = "Shizuku shell 未授权", tone = ChipTone.WARN)
         Spacer(Modifier.size(6.dp))
         Text(
-            text = "系统设置经 shell uid 读写，授权入口在仪表盘权限中心",
+            text = "系统设置经 shell uid 读写，授权入口在仪表盘「归墟引擎」卡",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

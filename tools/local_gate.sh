@@ -76,7 +76,9 @@
 #                                   Provider 恰 7 项 + ABYSS_NEXUS 不虚标 /
 #                                   PrivilegeClient 与授权动作唯一 / core:privilege
 #                                   零 Android 依赖 / targetSdk 28 / 净室无上游
-#                                   二进制与 XStealth / HookScope 禁止项齐备；
+#                                   二进制与 XStealth / HookScope 禁止项齐备 /
+#                                   授权点唯一 / I-10 功能页注入面零直连 +
+#                                   取权调用图不扩散 / I-11 后台直连登记制；
 #                                   --self-test 自入 [7] 基线）
 #   [24/31] nexus_aidl_gate.py      归墟 AIDL 契约门禁（N-NXS-003 D-6：契约文件
 #                                   唯一 / INexusRuntime 四方法齐全 /

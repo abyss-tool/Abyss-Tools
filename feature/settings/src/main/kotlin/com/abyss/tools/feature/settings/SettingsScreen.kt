@@ -1649,7 +1649,7 @@ fun SettingsSectionScreen(
     onOpenAppearanceDetail: ((String) -> Unit)? = null,
     /** N-NXS-001：归墟引擎摘要（null = 权限分区不渲染归墟卡）。 */
     nexusSummary: NexusPermissionSummary? = null,
-    /** N-NXS-001：前往归墟控制台（app 壳 push Screen.Tool）。 */
+    /** N-NXS-001：前往归墟控制台（app 壳 push 独立路由 Screen.Nexus，M4 起）。 */
     onOpenNexus: (() -> Unit)? = null,
     /** N-PRW-001：提权工作台派生态（null = 权限分区不渲染工作台卡）。 */
     workbench: WorkbenchState? = null,
@@ -1781,7 +1781,7 @@ private fun PermissionSectionPage(
     }
 }
 
-/** 归墟引擎卡：相位徽章 + uid + 前往控制台（进入工具箱页头二级页）。 */
+/** 归墟引擎卡：相位徽章 + uid + 前往控制台（独立路由页，主入口在仪表盘首屏卡）。 */
 @Composable
 private fun NexusSectionCard(
     nexus: NexusPermissionSummary,

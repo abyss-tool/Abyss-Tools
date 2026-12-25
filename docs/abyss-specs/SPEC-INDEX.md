@@ -313,8 +313,8 @@
 | `N-DSG-001` | 伪装策略路由与四层生效判定（路由枚举 · 元数据完整性门禁 · 证据→判定内核 · 会话账本） | 已实现（纯 JVM 内核 + 40 例单测 + `route_metadata_lint.py` 入 local_gate [20/20]） | P1 | M3 |
 | `N-DSG-002` | 伪装策略 UI 接线与六态可视化（呈现内核 · 六态徽章 · 四层证据时间线 · 恢复入口 · UI 接线门禁） | 已实现（纯 JVM 呈现内核 + Compose 骨架 + `route_ui_lint.py` 入 local_gate [31/31]；真机验收待补） | P1 | M3 |
 | `N-DSG-003` | 伪装多路命令编排与全路由选择（Demo Mode 广播 · 真 CarrierConfig override · 全路由清单 UI） | 已实现（纯 JVM 命令编排 + VerifiedAction 动作 + 逐条锁定；复用既有门禁不新增步骤；真机验收待补） | P1 | M3 |
-| `N-NXS-001` | 归墟引擎总体规格（能力融合模型与唯一取权入口 · L0-L3 四层 · 放行公式不变） | 已合并（代码 PR #256/#257/#258 已合并；真机待验） | P0 | M1 |
-| `N-NXS-002` | 第 7 个 ProviderId 与统一取权契约（`ABYSS_NEXUS` · `PrivilegeClient` · 证书级 grant · 审计分账） | 已合并（代码 PR #256/#257 已合并） | P0 | M1 |
+| `N-NXS-001` | 归墟引擎总体规格（能力融合模型与唯一取权入口 · L0-L3 四层 · 放行公式不变 · M4 仪表盘接入：归墟引擎卡 + 控制台独立路由） | 已合并（代码 PR #256/#257/#258 已合并；M4 仪表盘接入随 M4 PR 合并；真机待验） | P0 | M1 |
+| `N-NXS-002` | 第 7 个 ProviderId 与统一取权契约（`ABYSS_NEXUS` · `PrivilegeClient` · 证书级 grant · 审计分账 · 功能页注入面 I-10 / 后台直连登记制 I-11 · grant 复用） | 已合并（代码 PR #256/#257 已合并；功能页注入面切换随 M4 PR 合并，V-007 部分达成） | P0 | M1 |
 | `N-NXS-003` | 常驻 Binder 服务与 app_process 启动器（`abyss_nexusd` · BOOTCLASSPATH 继承 · 死亡回收 · AIDL） | 已合并（代码 PR #257 已合并；真机待验） | P0 | M1 |
 | `N-NXS-004` | 沙箱限定 Hook 调度与净室边界（HookScope · spawn 证据 · FG-1~FG-5 许可闸门） | 已合并（调度骨架 PR #257 已合并；Hook 后端待 FG 清闸；真机待验） | P0 | M2 |
 | `N-FPV-001` | 文件预览核心与契约 | 已实现（v0.11.30 · `:core:preview` 五层架构 + 四级降级链） | P1 | M2 |

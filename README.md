@@ -180,7 +180,7 @@
 | `:core:privilege` | 归墟契约（N-NXS-002）：能力面 / 快照 / grant / BootEnv / HookScope / PrivilegeClient，纯 JVM 零 Android 依赖 |
 | `:core:anur` | anurjs 内核（FEAT-048，纯 JVM + Rhino）：`.anur` 包格式与校验 / 能力注册表与网关（24 个标签，L0–L3）/ 沙箱运行时 / 总线 / 键值存储与回滚票 / 卡片 DSL / 触发器解析 |
 | `:plugin-sdk:plugin-api` | 插件契约（宿主 ↔ 插件共享 ABI，含 ABI 快照门禁） |
-| `:feature:appmgr` · `shizukukit` · `syspower` · `battery` · `guard` | 系统工具族：应用管理器 / Shizuku 工具箱（页头可进归墟引擎控制台）/ 系统控制中心 / 电池与性能 / 深渊护盾 |
+| `:feature:appmgr` · `shizukukit` · `syspower` · `battery` · `guard` | 系统工具族：应用管理器 / Shizuku 工具箱（页头可进归墟引擎控制台；主入口在仪表盘「归墟引擎」卡）/ 系统控制中心 / 电池与性能 / 深渊护盾 |
 | `:feature:terminal` · `blueprint` | 终端与脚本族：内置终端（VT/ANSI 内核）/ 任务蓝图（脚本实验室已下线，继任者为 anurjs 模块生态） |
 | `:feature:logcat` | Logcat 查看器（N-LOG-001：纯 JVM 行级解析 + dump 窗口 / 级别过滤 / 自动跟随 / 导出分享） |
 | `:feature:debloat` | 预装应用清理（N-DBL-001：保留数据移除 / 原样恢复 / 保护名单 / 读回验证） |
@@ -350,7 +350,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 20 | `route_metadata_lint.py` | 伪装策略路由元数据齐全，判定内核 fail-closed 哨兵在位（N-DSG-001） |
 | 21 | `hud_decoration_lint.py` | HUD 装饰串零 strings.xml，冻结表三源同值（N-UI-008） |
 | 22 | `hud_global_coverage_lint.py` | HUD 全局覆盖：九处消费锚点、四装配点、隔离红线（N-UI-008 M5） |
-| 23 | `nexus_invariant_gate.py` | 归墟静态不变式：Provider 七变体、取权入口与授权点唯一、纯 JVM、targetSdk 28、净室、作用域（N-NXS-002 / ADR-020） |
+| 23 | `nexus_invariant_gate.py` | 归墟静态不变式：Provider 七变体、取权入口与授权点唯一、功能页注入面零直连（I-10）、后台直连登记制（I-11）、纯 JVM、targetSdk 28、净室、作用域（N-NXS-002 / ADR-020） |
 | 24 | `nexus_aidl_gate.py` | 归墟 AIDL 契约唯一、四方法齐全、字段顺序一致、禁反射替代（N-NXS-003） |
 | 25 | `preview_share_gate.py` | 预览分享入口：ACTION_SEND + DEFAULT + mimeType 守卫（N-FPV-010） |
 | 26 | `validate_anur.py` | ANUR-1 官方示例：示例包验签、内置资产与 samples 字节一致、固定哈希表新鲜度（FEAT-048） |

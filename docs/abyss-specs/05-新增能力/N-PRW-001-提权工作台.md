@@ -25,7 +25,7 @@
 
 1. **真 root / 自提权 / 服务端自启动** —— 鸡生蛋（启动服务需 adb shell 身份）+ `N-NXS-003` §4 / FR-007 红线。
 2. **无障碍代点**（开开发者选项 / 无线调试）—— `N-ACC-001` V4 红线。
-3. **首屏档位展示回流** —— N-UI-003 R06 黑名单不破，首屏 `PermissionManagementCard` 像素级零改动。
+3. **首屏档位展示回流** —— N-UI-003 R06 黑名单不破，首屏 `PermissionManagementCard` 像素级零改动。（2026-12-26 标注：首屏卡其后随 N-NXS-001 M4 升格为 `NexusEngineCard`，五项系统授权行仍逐字复用 `CenterCapabilityRow`，本条「不回流档位话术」的边界不变。）
 4. **新增 Gradle 模块 / 新权限 / 新依赖** —— 全部复用既有件。
 
 ## 2. 功能需求

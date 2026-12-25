@@ -263,8 +263,10 @@ jobs:
       #            [7] 自测基线）
       #      [23/31] nexus_invariant_gate.py  归墟静态不变式门禁（N-NXS-002 /
       #            ADR-020：Provider 七变体与能力位不虚标 / PrivilegeClient 与
-      #            授权动作唯一 / core:privilege 纯 JVM / targetSdk 28 / 净室
-      #            无上游二进制与 XStealth / HookScope 禁止项；--self-test 自入 [7]）
+      #            授权动作唯一 / 授权点桥装配 / core:privilege 纯 JVM /
+      #            targetSdk 28 / 净室无上游二进制与 XStealth / HookScope
+      #            禁止项 / I-10 功能页注入面零直连 + 取权调用图不扩散 /
+      #            I-11 后台直连登记制；--self-test 自入 [7]）
       #      [24/31] nexus_aidl_gate.py      归墟 AIDL 契约门禁（N-NXS-003 D-6：
       #            契约文件唯一 / INexusRuntime 四方法齐全 / Parcelable 字段顺序
       #            一致 / 禁反射替代；--self-test 自入 [7]）
