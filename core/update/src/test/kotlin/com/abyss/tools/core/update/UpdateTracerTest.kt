@@ -76,4 +76,27 @@ class UpdateTracerTest {
         assertTrue(ev.latencyMs >= 0)
         DiagnosticsLog.clear()
     }
+
+    // ── N-UPD-006（Phase 0）：T_check / verify_ms / 合成耗时 / D_ratio 导出 ──
+
+    @Test
+    fun `summary derives checkMs verifyMs patchSynthMs and dRatio from events`() {
+        DiagnosticsLog.clear()
+        val tracer = UpdateTracer(source = "test")
+        tracer.start()
+        tracer.modeResolved(mode = "auto", plan = "PATCH_CHAIN", deliveryPatch = true, latencyMs = 321)
+        tracer.downloadStarted("direct", 26_000_000)
+        tracer.downloadCompleted("direct", 9_000_000, 5_000, 0)
+        tracer.verifyCompleted(120, 26_000_000)
+        tracer.patchSynthesized(hop = 1, hops = 1, toTag = "v0.12.139", synthMs = 2_400, bytes = 26_000_000)
+        val summary = tracer.summary()
+        assertEquals(321L, summary.checkMs)
+        assertEquals(120L, summary.verifyMs)
+        assertEquals(2_400L, summary.patchSynthMs)
+        assertEquals(9_000_000.0 / 26_000_000, summary.dRatio, 1e-9)
+        val synthesized = tracer.allEvents().single { it.phase == UpdateEvent.Phase.PATCH_SYNTHESIZED }
+        assertEquals("1", synthesized.extra["hops"])
+        assertEquals("v0.12.139", synthesized.extra["toTag"])
+        DiagnosticsLog.clear()
+    }
 }

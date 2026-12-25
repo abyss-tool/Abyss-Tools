@@ -341,4 +341,17 @@ class UpdateModeResolverTest {
         val full = manager.plan(current, UpdateMode.FULL, baseApkAvailable = true)
         assertEquals(UpdatePlanKind.FULL_APK, full.plan!!.kind)
     }
+
+    // ── N-UPD-006：窗口外基座的人话归因 ────────────────────────────────
+
+    @Test
+    fun `PATCH 档链空且带窗口外归因 → 原因取归因而非笼统的通道暂无补丁`() {
+        val base = available(emptyList())
+        val noted = base.copy(chainNote = "当前版本不在增量补丁窗口内（版本跨度过大），请使用整包更新")
+        val plan = UpdateModeResolver.resolve(UpdateMode.PATCH, noted)
+        assertTrue(plan.isUnavailable)
+        assertEquals(noted.chainNote, plan.reason)
+        // 无归因时维持既有文案（基线不变）
+        assertEquals("通道暂无增量补丁资产", UpdateModeResolver.resolve(UpdateMode.PATCH, base).reason)
+    }
 }

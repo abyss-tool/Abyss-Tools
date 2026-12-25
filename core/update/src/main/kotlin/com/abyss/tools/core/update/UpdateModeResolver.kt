@@ -211,6 +211,8 @@ object UpdateModeResolver {
     ): String = when {
         !baseApkAvailable -> "无法定位本机安装包基线"
         result.patchChain.isNotEmpty() -> "补丁链校验未过（缺摘要或链尾漂移）"
+        // N-UPD-006：索引已取到但当前版本无出边 / 断链 —— 先说清「为什么没有」
+        result.chainNote != null -> result.chainNote
         delivery?.patch == false -> "通道声明本版为整包交付"
         else -> "通道暂无增量补丁资产"
     }

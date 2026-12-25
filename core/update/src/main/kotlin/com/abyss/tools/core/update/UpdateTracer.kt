@@ -130,6 +130,27 @@ class UpdateTracer(
     // 流式摘要 / 合成 / 预热六类实验埋点随实验链一并移除（调用方已不存在），
     // 基线埋点（N-UPD-003 全集）零改动。
 
+    // ── N-UPD-006（Phase 0 基线采集）：校验 / 合成耗时 ──────────────────
+    // 这两项是「差分是否比整包更快」的决策口径：省下的下载时间必须大于
+    // 「基 APK 全盘摘要 + vcdiff 解码 + 目标摘要复核」的固定开销。由
+    // UpdateManager 经 eventListener 汇入（核心层不持有 tracer）。
+
+    /** 整包摘要校验完成（[verifyMs] = 校验耗时；[cacheHit] = 命中已校验缓存）。 */
+    fun verifyCompleted(verifyMs: Long, bytes: Long, cacheHit: Boolean = false) = emit(UpdateEvent(
+        phase = UpdateEvent.Phase.VERIFY_COMPLETED,
+        latencyMs = verifyMs,
+        bytesDownloaded = bytes,
+        extra = mapOf("cacheHit" to cacheHit.toString()),
+    ))
+
+    /** 单跳合成完成（[synthMs] = 基摘要 + 解码 + 目标摘要复核总耗时）。 */
+    fun patchSynthesized(hop: Int, hops: Int, toTag: String?, synthMs: Long, bytes: Long) = emit(UpdateEvent(
+        phase = UpdateEvent.Phase.PATCH_SYNTHESIZED,
+        latencyMs = synthMs,
+        bytesDownloaded = bytes,
+        extra = mapOf("hop" to hop.toString(), "hops" to hops.toString(), "toTag" to (toTag ?: "?")),
+    ))
+
     fun installStarted() =
         emit(UpdateEvent(phase = UpdateEvent.Phase.INSTALL_STARTED))
 
@@ -163,6 +184,12 @@ class UpdateTracer(
             .mapNotNull { it.mirrorId }
             .zipWithNext()
             .count { (a, b) -> a != b }
+        // N-UPD-006（Phase 0）：T_check / verify_ms / 合成耗时 / D_ratio ——
+        // 阈值标定所需的四项口径，全部可由既有事件导出（零新增采集面）。
+        val checkMs = events.firstOrNull { it.phase == UpdateEvent.Phase.INDEX_FETCHED && it.latencyMs > 0 }?.latencyMs ?: 0L
+        val verifyMs = events.firstOrNull { it.phase == UpdateEvent.Phase.VERIFY_COMPLETED }?.latencyMs ?: 0L
+        val synthMs = events.filter { it.phase == UpdateEvent.Phase.PATCH_SYNTHESIZED }.sumOf { it.latencyMs }
+        val dRatio = if (totalBytes > 0) downloadBytes.toDouble() / totalBytes else 0.0
         return UpdateSessionSummary(
             sessionId = sessionId, source = source,
             success = error == null && events.any { it.phase == UpdateEvent.Phase.INSTALL_COMPLETED },
@@ -171,6 +198,7 @@ class UpdateTracer(
             error = error, eventCount = events.size,
             downloadBytes = downloadBytes, wallMs = totalLatency,
             effectiveKbps = effectiveKbps, mirrorSwitchCount = mirrorSwitch,
+            checkMs = checkMs, verifyMs = verifyMs, patchSynthMs = synthMs, dRatio = dRatio,
         )
     }
 
@@ -204,4 +232,12 @@ data class UpdateSessionSummary(
     val effectiveKbps: Long = 0L,
     /** 镜像切换次数（§1.2 mirror_switch：切换不导致整包重下）。 */
     val mirrorSwitchCount: Int = 0,
+    /** N-UPD-006（T_check）：检查开始 → 清单拉取并裁决完成（INDEX_FETCHED latency）。 */
+    val checkMs: Long = 0L,
+    /** N-UPD-006（verify_ms）：整包摘要校验耗时（含缓存命中时的校验）。 */
+    val verifyMs: Long = 0L,
+    /** N-UPD-006：补丁链各跳合成耗时之和（基摘要 + 解码 + 目标摘要复核）。 */
+    val patchSynthMs: Long = 0L,
+    /** N-UPD-006（D_ratio）：实际下载字节 / 整包字节（0..1；无整包参照时为 0）。 */
+    val dRatio: Double = 0.0,
 )
