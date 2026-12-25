@@ -102,6 +102,19 @@ class DownloaderEngineQuotaTest {
         throw AssertionError("任务未在 ${timeoutMs}ms 内终态：${engine.snapshots.value.map { it.state }}")
     }
 
+    /**
+     * 等待条件成立（配额清理在 COMPLETED 发布之后的 IO 线程里执行 —— 快照可能先见完成、
+     * 后见旧件消失；断言前等清理落定，杜绝时序抖动）。
+     */
+    private fun awaitUntil(timeoutMs: Long = 5_000, what: String = "条件", cond: () -> Boolean) {
+        val start = System.currentTimeMillis()
+        while (System.currentTimeMillis() - start < timeoutMs) {
+            if (cond()) return
+            Thread.sleep(15)
+        }
+        throw AssertionError("等待超时：$what")
+    }
+
     private fun complete(engine: DownloaderEngine, name: String): String {
         val task = engine.submit(DownloaderEngine.TaskSpec(url = "https://example.com/$name", fileNameOverride = name))
         val done = awaitSettled(engine, task.taskId)
@@ -117,6 +130,7 @@ class DownloaderEngineQuotaTest {
         val a = complete(engine, "a.bin")
         Thread.sleep(25) // 让 updatedAt 拉开（LRU 判据）
         val b = complete(engine, "b.bin")
+        awaitUntil(what = "a 被清掉") { engine.snapshots.value.none { it.taskId == a } }
 
         val ids = engine.snapshots.value.map { it.taskId }
         assertEquals("只应留下刚完成的 b", listOf(b), ids)
@@ -141,6 +155,7 @@ class DownloaderEngineQuotaTest {
         assertNotNull("访问 A（打开 / 分享 / 安装都会走 completedFile）", engine.completedFile(a))
         Thread.sleep(25)
         val c = complete(engine, "c.bin")
+        awaitUntil(what = "b 被清掉") { engine.snapshots.value.none { it.taskId == b } }
 
         val ids = engine.snapshots.value.map { it.taskId }.toSet()
         assertEquals("应保留最近访问的 a 与刚完成的 c", setOf(a, c), ids)
@@ -164,8 +179,8 @@ class DownloaderEngineQuotaTest {
 
         // 2) 完成 A（A 不受门控）：总量 = 在途 600 + A 600 = 1200 > 1000，但唯一可清项是刚完成的 A
         //    （受保护）→ 一条都不清；在途 .part 与活跃任务也不得被动
-        val a = engine.submit(DownloaderEngine.TaskSpec(url = "https://example.com/a.bin", fileNameOverride = "a.bin"))
-        val doneA = awaitSettled(engine, a.taskId)
+        val a = engine.submit(DownloaderEngine.TaskSpec(url = "https://example.com/a.bin", fileNameOverride = "a.bin")).taskId
+        val doneA = awaitSettled(engine, a)
         assertEquals(DownloadPhase.COMPLETED, doneA.state)
         assertTrue("受保护的刚完成件不得被清", File(dir, "a.bin").exists())
         assertEquals("在途任务仍在", DownloadPhase.DOWNLOADING, engine.snapshots.value.first { it.taskId == busy }.state)
@@ -175,6 +190,7 @@ class DownloaderEngineQuotaTest {
         Thread.sleep(30)
         release.countDown()
         assertEquals(DownloadPhase.COMPLETED, awaitSettled(engine, busy).state)
+        awaitUntil(what = "a 被清掉") { engine.snapshots.value.none { it.taskId == a } }
         val ids = engine.snapshots.value.map { it.taskId }.toSet()
         assertEquals("应只留 busy", setOf(busy), ids)
         assertFalse("A 的成品应被清", File(dir, "a.bin").exists())
