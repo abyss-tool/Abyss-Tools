@@ -83,7 +83,7 @@ include(":feature:wallpaper")   // 动态壁纸（WallpaperService 液态玻璃�
 include(":feature:terminal")    // 内置终端（Shizuku adb shell 真实执行 + 指令历史）
 include(":feature:sandbox")     // 隔离空间（多用户引擎：免 Root 双开 / pm install --user）
 include(":feature:media")       // 媒体实验室（MediaExtractor/MediaMuxer 无重编码处理）
-include(":feature:netaudit")    // 流量审计（dumpsys netstats 应用维度画像）
+include(":feature:netaudit")    // 网络优化（N-NET-002：诊断 / 流量审计 / 优化策略三页签）
 include(":feature:backup")      // 备份迁移（APK 库 + zip 导出 + 防护恢复）
 include(":feature:syspower")    // 系统控制中心（授权总管 AppOps + pm grant/revoke + 显示/电源）
 include(":feature:widgets")     // 组件工坊（黑洞动态时钟桌面组件 + 实时预览）

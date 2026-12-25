@@ -686,16 +686,17 @@ object ToolCatalog {
             access = ToolAccess(),
         ),
 
-        // ── 网络守护（v0.8.0 内置化：netstats 流量审计）────────────────
+        // ── 网络守护（v0.8.0 内置化：netstats 流量审计 → N-NET-002 合并升级为
+        //    网络优化：诊断 / 流量审计 / 优化策略三页签，原审计功能逐项保留）──
         ToolDef(
             id = ID_NET_AUDIT,
-            title = "流量审计",
+            title = "网络优化",
             category = ToolCategory.NETWORK,
             status = ToolStatus.BUILT_IN,
             iconKey = "lan",
             access = ToolAccess(
                 required = NONE,
-                modes = shizukuDual("netstats 只读", "细粒度审计"),
+                modes = shizukuDual("本机概览", "诊断与策略"),
             ),
         ),
 

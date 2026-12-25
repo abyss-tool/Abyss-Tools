@@ -584,3 +584,14 @@ feature/clipboard/src/main/kotlin/com/abyss/tools/feature/clipboard/ClipboardHis
 core/shell/src/main/kotlin/com/abyss/tools/core/shell/ClipboardShellGateway.kt :: interface ClipboardShellGateway :: 剪贴板后台通道接口（N-CLP-001：不含 Shizuku 类型，唯一实现为 ShizukuClipboardGateway）
 core/shell/src/main/kotlin/com/abyss/tools/core/shell/ShizukuClipboardGateway.kt :: class ShizukuClipboardGateway :: 剪贴板后台通道实现（N-CLP-001：本功能唯一的 Shizuku 用户服务绑定点）
 feature/clipboard/src/main/kotlin/com/abyss/tools/feature/clipboard/ClipboardUserService.kt :: class ClipboardUserService :: 剪贴板用户服务（N-CLP-001：shell 包上下文取剪贴板，经 Messenger 推回应用进程）
+
+# ── N-NET-002 · 网络优化（流量审计合并升级，2026-12）────────────────────
+# 原「流量审计」页合并为三页签（诊断 / 流量审计 / 优化策略）；工具 id 不变，
+# 入口路由与审计解析器必须同时在线 —— 只剩路由没有解析器 = 审计静默失效。
+core/shell/src/main/kotlin/com/abyss/tools/core/shell/NetDiagCommands.kt :: object NetDiagCommands :: 只读诊断命令面（dumpsys wifi / ip addr / settings / netpolicy 解析）
+core/shell/src/main/kotlin/com/abyss/tools/core/shell/NetTuneActions.kt :: object NetTuneActions :: 策略写入 VerifiedAction 工厂（读回断言 + 回滚）
+feature/netaudit/src/main/kotlin/com/abyss/tools/feature/netaudit/NetOptScreen.kt :: fun NetOptScreen( :: 网络优化页入口（三页签容器）
+feature/netaudit/src/main/kotlin/com/abyss/tools/feature/netaudit/NetAuditTab.kt :: class NetAuditState :: 流量审计页签状态（原独立页面的采集 / 过滤 / 搜索）
+feature/netaudit/src/main/kotlin/com/abyss/tools/feature/netaudit/NetStatsParser.kt :: fun parse(dump: String): NetStatsSnapshot :: 审计解析器（FEAT-017 既有能力）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_NET_AUDIT -> NetOptScreen( :: 功能页路由
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: title = "网络优化", :: 工具目录标题（原「流量审计」）

@@ -91,7 +91,7 @@ TelephonyManager / WifiManager 拿到的仍是真实值（Hook 属 LSPatch / 沙
 | :feature:scriptlab（已下线） | abyss-plugin-python-lab | 脚本实验室：v0.12.x 下线（继任者见下文「anurjs 模块生态」） | — |
 | :feature:sandbox | abyss-plugin-sandbox | 隔离空间：多用户引擎（pm create-user / install --user --existing）免 Root 双开 | Shizuku + pm/am 通道 |
 | :feature:media | abyss-plugin-media-lab | 媒体实验室：音频提取（AAC→M4A）/ 去音轨 / 关键帧对齐裁剪 | MediaExtractor + MediaMuxer 无重编码；MediaStore 输出 |
-| :feature:netaudit | abyss-plugin-network-guard | 流量审计：应用维度流量画像 / 榜单 / 双向流量条 | dumpsys netstats（解析器纯 JVM 可单测） |
+| :feature:netaudit | abyss-plugin-network-guard | 网络优化（N-NET-002）：诊断读数 / 流量审计（应用维度画像 / 榜单 / 双向流量条）/ 优化策略（私有 DNS / 流量节省 / 扫描节流 / 应用后台策略） | dumpsys netstats + dumpsys wifi + ip addr + settings / cmd netpolicy（解析器与策略动作纯 JVM 可单测） |
 | :feature:backup | abyss-plugin-backup | 备份迁移：APK 资料库 / 配置与插件包 zip / 带防护恢复 | zip 引擎（ZipGuard：路径穿越 + zip 炸弹 + 根白名单三重门） |
 
 ## v0.8.0 新能力（非插件化的新增）

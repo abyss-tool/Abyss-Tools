@@ -111,7 +111,7 @@
 | **桌面美化** | 组件工坊 | 组件银河四成员（黑洞时钟 / 引力电池 / 星轨日历 / 深渊引力仪） | 内置 |
 | | 灵动岛与悬浮球 | WindowManager 悬浮件 + 真实电量 | 内置 |
 | | 应用内壁纸 | 相册选图 / 选视频 → 应用内直通，画质 / 色彩 / 缩放可自定义（N-WP-002~007） | 内置 |
-| **网络守护** | 流量审计 | `dumpsys netstats` 应用维度画像 | 内置 |
+| **网络守护** | 网络优化 | 诊断 / 流量审计 / 优化策略三页签：本机链路 + Wi‑Fi 读数 + 私有 DNS / 流量节省 / 扫描节流 / 应用后台策略，写入均读回断言可回滚（N-NET-002） | 内置 |
 | | 多线程下载器 | Range 分块 / 双文件持久化 / 三级校验 / 完成断言（N-DL-001） | 内置 |
 | | 局域网互传 | LocalSend 协议 v2 兼容收发：自签名身份 + 指纹固定 · 接收确认 · 分享链接（N-LSND-001，互通性待真机验证） | 内置 |
 | **数据与备份** | 备份迁移 | APK 库 + zip 导出 + 防护恢复 | 内置 |
@@ -186,7 +186,7 @@
 | `:feature:imagelab` | 图像实验室（N-IMG-001：纯平台 API 的缩放 / 格式与质量 / 裁剪 / EXIF 摘要与去除 / 导出分享，零权限零第三方库） |
 | `:feature:widgets` · `island` · `wallpaper` | 桌面族：组件工坊 / 灵动岛 / 应用内壁纸 |
 | `:feature:background` · `interactive` | 动态背景族（N-BG-001~005 / 011）：双平面动态背景（播放 / 采样解耦 / 系统壁纸桥）+ `.mpkg` 解包与轻量互动 + PKGM/PKGV 容器与 TEX 图片/视频媒体导入 |
-| `:feature:netaudit` · `downloader` · `backup` | 网络与数据族：流量审计 / 多线程下载器（N-DL-001）/ 备份迁移 |
+| `:feature:netaudit` · `downloader` · `backup` | 网络与数据族：网络优化（N-NET-002，含流量审计）/ 多线程下载器（N-DL-001）/ 备份迁移 |
 | `:feature:dashboard` · `navhub` · `plugins` · `onboarding` · `settings` | 框架族：仪表盘 / 分类导航 / 插件中心 / 新手引导 / 设置 |
 
 详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
@@ -261,7 +261,7 @@ flowchart TB
 | `abyss-plugin-python-lab` | v0.8.0 | → `:feature:scriptlab` 脚本实验室（已下线，继任 anurjs 模块生态） |
 | `abyss-plugin-sandbox` | v0.8.0 | → `:feature:sandbox` 隔离空间 |
 | `abyss-plugin-media-lab` | v0.8.0 | → `:feature:media` 媒体实验室 |
-| `abyss-plugin-network-guard` | v0.8.0 | → `:feature:netaudit` 流量审计 |
+| `abyss-plugin-network-guard` | v0.8.0 | → `:feature:netaudit` 流量审计（N-NET-002 起合并升级为网络优化） |
 | `abyss-plugin-backup` | v0.8.0 | → `:feature:backup` 备份迁移 |
 | `abyss-plugin-virtual-machine` | ADR-100 Linux 插件解耦 | → 收编为 `abyss-plugin-linux` 的 QEMU 执行域（`N-VM-*` / `DC-012` 由 `LIN-002` / `DC-102` 承接） |
 

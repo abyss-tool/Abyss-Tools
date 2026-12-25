@@ -63,7 +63,7 @@ import com.abyss.tools.feature.debloat.DebloatScreen
 import com.abyss.tools.feature.media.MediaLabScreen
 import com.abyss.tools.feature.navhub.NavHubScreen
 import com.abyss.tools.feature.navhub.ToolScreen
-import com.abyss.tools.feature.netaudit.NetAuditScreen
+import com.abyss.tools.feature.netaudit.NetOptScreen
 import com.abyss.tools.feature.plugins.PluginDetailScreen
 import com.abyss.tools.feature.plugins.PluginHubScreen
 import com.abyss.tools.feature.privacyguard.PrivacyGuardScreen
@@ -619,7 +619,7 @@ private fun PagingScreenRouter(
                     onBack = { backStack.pop() },
                 )
 
-                ToolCatalog.ID_NET_AUDIT -> NetAuditScreen(
+                ToolCatalog.ID_NET_AUDIT -> NetOptScreen(
                     shizukuStatus = shizukuStatus,
                     gateway = registry.shellGateway,
                     onBack = { backStack.pop() },
