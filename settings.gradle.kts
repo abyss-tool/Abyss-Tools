@@ -192,3 +192,20 @@ include(":feature:weblab")          // 网页预览工作室（N-WPV-001）+ HTT
 //   （salt / iv / 版本 / 探针块）；错密码在探针块即拒（不解完整份才知错）；
 //   密码不落盘；SAF 进出；纯 JVM 内核可单测；零 shell 零网络。
 include(":feature:filecrypt")       // 文件加密（N-ENCR-001：abyssenc-v1 容器 / GCM 流式）
+// N-UIA-001（第 59 个模块）：UI 层级分析 —— uiautomator dump 快照语义（零
+//   AccessibilityService，避开 N-ACC-001 红线）：dump 拉回 + 立即清理 + 纯 JVM
+//   XML 层级树解析（javax.xml + XXE 收口）+ 树查看页（可折叠 / 搜索 / 三通道
+//   标注）。不做实时监听。
+include(":feature:uianalyzer")      // UI 层级分析（N-UIA-001：dump 快照 / 树查看）
+// N-COLP-001（第 60 个模块）：取色器 —— SAF 选图 + 拖动十字准星读位图像素 +
+//   HEX/RGB/INT 三态文本复制 + 20 条保序历史；两段解码按 2048 边预算下采样
+//   防巨型图 OOM；不申请 MediaProjection（v1 图片取色，屏幕实时取色 backlog）。
+include(":feature:picklab")         // 取色器（N-COLP-001：图片取色 / HEX RGB 复制 / 历史）
+// N-MCP-001（第 61 个模块）：MCP 设备能力服务 —— 把设备只读读数以 MCP
+//   （JSON-RPC 2.0 over HTTP）受控外联给局域网 AI 客户端。三重闸门：
+//   L0/L1 只读白名单工具表（硬编码，L2+ 一律不进 tools/list；tools/call 无
+//   任何自由 shell 文本形态——L1 command 是枚举值）+ 配对码→会话 token
+//   （TTL 300s 活跃续期，连错 10 次自动关停）+ 速率限制 10 次/分 + 全量
+//   审计（DiagnosticsLog MCP）。默认关闭，开启需二段确认；页面可见才运行
+//   离开即停；仅绑 wlan 接口；协议内核纯 JVM 可单测。
+include(":feature:mcplab")           // MCP 能力服务（N-MCP-001：白名单只读 / 配对鉴权 / 限速 / 审计）

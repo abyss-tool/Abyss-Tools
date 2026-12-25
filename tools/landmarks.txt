@@ -680,3 +680,22 @@ feature/filecrypt/src/main/kotlin/com/abyss/tools/feature/filecrypt/FileCryptKer
 feature/filecrypt/src/main/kotlin/com/abyss/tools/feature/filecrypt/FileCryptScreen.kt :: fun FileCryptScreen( :: 文件加密页面入口（N-ENCR-001：SAF 进出）
 feature/archivelab/src/main/kotlin/com/abyss/tools/feature/archivelab/ArchiveVault.kt :: object ArchiveVault :: 压缩包密码库内核（N-PWV-001：Keystore 加密 vault.bin + 指纹绑定 + fail-closed 载入）
 feature/archivelab/src/main/kotlin/com/abyss/tools/feature/archivelab/ArchiveLabScreen.kt :: store.findByFingerprint(ArchiveVault.fingerprint(loaded.source)) :: 解压自动填充接线（N-PWV-001 §6.4：按档案指纹查库填充）
+
+# ── M4「智能外联」批次（N-UIA-001 / N-COLP-001 / N-MCP-001，2026-12）──
+# UIA 零 AccessibilityService 红线 + MCP 三重闸门（白名单 / 配对 / 限速）是
+# 安全闸；取色器为平台 API 小件。OCRC 因 bundled 模型资产无法在当前环境
+# 获取，本批次如实不落仓（见 M4 批次说明），不做半成品。
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_UI_ANALYZER = "ui-analyzer" :: 工具目录稳定 id（N-UIA-001）
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_PICK_COLOR = "pick-color" :: 工具目录稳定 id（N-COLP-001）
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_MCP_SERVICE = "mcp-service" :: 工具目录稳定 id（N-MCP-001）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_UI_ANALYZER -> UiaScreen( :: UI 层级分析路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_MCP_SERVICE -> McpScreen( :: MCP 能力服务路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_PICK_COLOR -> PickLabScreen( :: 取色器路由（双壳接线之一）
+feature/uianalyzer/src/main/kotlin/com/abyss/tools/feature/uianalyzer/UiaAnalyzer.kt :: object UiaCommands :: UI 层级 dump 编排与 XML 解析内核（N-UIA-001：javax.xml + XXE 收口 + bounds 解析 + 搜索，纯 JVM 可单测）
+feature/uianalyzer/src/main/kotlin/com/abyss/tools/feature/uianalyzer/UiaScreen.kt :: fun UiaScreen( :: UI 层级分析页面入口（N-UIA-001：快照语义零 AccessibilityService）
+feature/picklab/src/main/kotlin/com/abyss/tools/feature/picklab/PickColor.kt :: object PickColor :: 取色内核（N-COLP-001：HEX/RGB/INT 三态 + 历史去重 + 采样预算 + 坐标换算，纯 JVM 可单测）
+feature/picklab/src/main/kotlin/com/abyss/tools/feature/picklab/PickLabScreen.kt :: fun PickLabScreen( :: 取色器页面入口（N-COLP-001：拖动准星取色 + 复制 + 历史）
+feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/McpKernel.kt :: object McpKernel :: MCP 协议内核（N-MCP-001：JSON-RPC 2.0 子集 + 配对 token TTL + 限速 + 关停 + 错误码族，纯 JVM 可单测）
+feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/ToolWhitelist.kt :: object ToolWhitelist :: 工具白名单硬编码表（N-MCP-001 FR-002：L0/L1 only + verdict 入参裁决 + 自由文本拒绝）
+feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/McpServer.kt :: class McpServer( :: MCP HTTP 承载（N-MCP-001 FR-001：POST /mcp + Bearer 解析 + 畸形断连 + 仅绑 wlan）
+feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/McpScreen.kt :: fun McpScreen( :: MCP 服务页面入口（N-MCP-001：默认关闭二段确认 + 离开即停全撤）
