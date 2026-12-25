@@ -348,7 +348,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudStateViews.kt :: fun HudStateCard( :: 状态视图三件套 HUD 切角卡（N-UI-008 M2：cutMedium + Surface；§20 无边框批次：1dp 描边退役，Loading/Error/Empty 早退委托）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: fun LoadingState( :: 三态占位件 HUD 早退分支挂载（N-UI-008 M2：HudThemeResolver.hudActive 委托 HudLoadingState）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTokens.kt :: val Readout = 14.sp :: HUD 等宽三档字阶冻结锚点（N-UI-008 M2 §3.3：micro 9sp / label 11sp / readout 14sp，HudThemeTest 同批冻结）
-feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt :: fun PermissionCard( :: 新手引导卡面 HUD 切角卡分支（N-UI-008 M2：免责声明与八步卡面单点收口）
+feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt :: fun PermissionCard( :: 新手引导统一卡面（M3 Expressive 重做：经 AbyssCard 承接全主题切角卡，免责声明与八步卡面单点收口）
 core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudM3SnapshotTest.kt :: fun 五色板工厂_派生值逐项命中冻结表() :: AC-9 十组件主题快照（N-UI-008 M2：色板工厂冻结 + 同屏组合语义锚）
 
 # ── N-UI-008 M5 · 全局覆盖与样貌升级批次（2026-12-12）──────────────────
