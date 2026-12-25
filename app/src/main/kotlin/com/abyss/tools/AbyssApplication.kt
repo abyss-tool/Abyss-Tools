@@ -51,6 +51,7 @@ import com.abyss.tools.core.privilege.PrivilegeClient
 import com.abyss.tools.core.plugin.NexusMigration
 import com.abyss.tools.nexus.NexusAuditBridge
 import com.abyss.tools.nexus.NexusCallerResolver
+import com.abyss.tools.nexus.NexusGrantPolicy
 import com.abyss.tools.nexus.NexusHookScheduler
 import com.abyss.tools.nexus.NexusPrivilegeClient
 import com.abyss.tools.nexus.NexusRuntimeMonitor
