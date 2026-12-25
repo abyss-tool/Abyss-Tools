@@ -1,0 +1,58 @@
+{
+  "schema": "abyss-changelog-v1",
+  "generatedAt": "2026-12-25T06:00:00Z",
+  "latest": {
+    "versionName": "0.12.139",
+    "versionCode": 308,
+    "tag": "v0.12.139",
+    "date": "2026-12-25",
+    "title": "v0.12.139 —— 夹具",
+    "notes": [
+      "- 夹具"
+    ],
+    "markdown": "- 夹具",
+    "releaseUrl": "https://github.com/abyss-tool/Abyss-Tools-Release/releases/tag/v0.12.139"
+  },
+  "history": [
+    {
+      "versionName": "0.12.131",
+      "versionCode": 300,
+      "tag": "v0.12.131"
+    },
+    {
+      "versionName": "0.12.132",
+      "versionCode": 301,
+      "tag": "v0.12.132"
+    },
+    {
+      "versionName": "0.12.133",
+      "versionCode": 302,
+      "tag": "v0.12.133"
+    },
+    {
+      "versionName": "0.12.134",
+      "versionCode": 303,
+      "tag": "v0.12.134"
+    },
+    {
+      "versionName": "0.12.135",
+      "versionCode": 304,
+      "tag": "v0.12.135"
+    },
+    {
+      "versionName": "0.12.136",
+      "versionCode": 305,
+      "tag": "v0.12.136"
+    },
+    {
+      "versionName": "0.12.137",
+      "versionCode": 306,
+      "tag": "v0.12.137"
+    },
+    {
+      "versionName": "0.12.138",
+      "versionCode": 307,
+      "tag": "v0.12.138"
+    }
+  ]
+}

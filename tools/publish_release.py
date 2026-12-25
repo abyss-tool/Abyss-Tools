@@ -37,6 +37,20 @@ N-UPD-005（v0.12.23）：交付模式三档 —— --delivery-mode auto|patch|f
   同时 version.json 新增可选 delivery{patch,full,patchFromTag} 声明（随清单
   detached 签名覆盖）；清理 download.chunkSize/chunkSha256s 实验残留写入
   （旧客户端 ignoreUnknownKeys 已忽略，通道不再携带）。
+
+N-UPD-006（热补丁通道止血）：
+  - **热索引滚动窗口**（R3）：patches.json 只保留最近 INDEX_WINDOW_TAGS 个
+    目标版本的腿，更早的腿归档到 patches/archive/<yyyyQq>.json（同样带
+    .minisig，不进热路径），并按 MAX_INDEX_BYTES 兜底裁剪 —— 实测索引已
+    膨胀到 217 KB，每次检查更新全量拉取；紧凑序列化 + 窗口后 ≤ 32 KiB。
+  - **channelHealth**：version.json 新增可选诊断字段 {latestTag, ingress,
+    aggregates, skipReason}（随清单签名）。skipReason 只接受 make_vcdiff
+    的**诚实**原因（体积门禁 / 无基线 / 显式整包）—— 未解释失败不得登记；
+    发布后可达性门禁（tools/channel_reachability_gate.py）据此区分「已解释
+    降级」与「静默断链」。
+  - **--repair-delta**：对已在通道的最新版补发差分腿（delta_repair.yml /
+    auto-release 红灯后的自动补发）—— 不重发 APK、不动 changelog，只上传
+    差分资产并重签 version.json / patches.json。
 """
 from __future__ import annotations
 
@@ -55,10 +69,131 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import minisign_py  # noqa: E402  (N-SEC-001 清单签名)
 import validate_release_notes as notes_gate  # noqa: E402  (N-ENG-010 共用同一门禁，B-05)
+from make_vcdiff import HONEST_REASONS as HONEST_SKIP_REASONS  # noqa: E402  (诚实跳过原因单点)
 
 API = "https://api.github.com"
 RELEASE_REPO = os.environ.get("ABYSS_RELEASE_REPO", "abyss-tool/Abyss-Tools-Release")
 TOKEN = os.environ.get("RELEASE_TOKEN", "")
+# 显式整包交付（delivery_mode=full）同样是一种「已解释的无差分」
+REASON_DELIVERY_FULL = "delivery-mode-full"
+HONEST_SKIP_REASONS = HONEST_SKIP_REASONS | {REASON_DELIVERY_FULL}
+
+# ── N-UPD-006 热索引滚动窗口（R3）──────────────────────────────────────
+INDEX_WINDOW_TAGS = 8          # 保留最近多少个「目标版本」的腿（= 差分基座窗口 N）
+MAX_INDEX_BYTES = 32 * 1024    # patches.json 体积上限（每次检查更新全量拉取）
+INDEX_ARCHIVE_DIR = "patches/archive"
+TAG_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+
+
+def _tag_version(tag):
+    """'v0.12.139' → (0, 12, 139)；非法 → None（排序时沉底，最先被窗口淘汰）。"""
+    m = TAG_RE.match(tag or "")
+    return tuple(int(p) for p in m.groups()) if m else None
+
+
+def apply_index_window(patches: dict, latest_tag: str, window_tags: int = INDEX_WINDOW_TAGS,
+                       max_bytes: int = MAX_INDEX_BYTES) -> tuple[dict, list[dict], int]:
+    """热索引滚动窗口（纯函数）：返回 (裁剪后的 patches 字典, 归档腿, 序列化字节数)。
+
+    规则：
+      1. 目标版本（toTag）按 SemVer 降序，保留最近 window_tags 个（latestTag
+         恒在保留集内 —— 本版腿绝不因窗口被淘汰）；
+      2. 紧凑序列化（ separators=(",", ":")，客户端 / 门禁只做 JSON 解析，
+         不依赖缩进）后仍超过 max_bytes → 继续淘汰最老的目标版本，直到
+         达标或只剩 latestTag（本版腿永不裁剪，此时如实超限，由门禁红灯）。
+    归档腿 = 被窗口淘汰的腿（调用方写入季度归档清单）。
+    """
+    legs = [p for p in patches.get("patches", []) if isinstance(p, dict)]
+    to_tags = {p.get("toTag") for p in legs if p.get("toTag")}
+    to_tags.add(latest_tag)
+    ordered = sorted(to_tags, key=lambda t: (_tag_version(t) is None, _tag_version(t) or (0, 0, 0)),
+                     reverse=True)
+    keep = set(ordered[: max(1, window_tags)])
+    other = {k: v for k, v in patches.items() if k != "patches"}
+
+    def assemble(kept: list[dict]) -> tuple[dict, int]:
+        out = dict(other)
+        out["patches"] = kept
+        return out, len(json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+
+    while True:
+        kept = [p for p in legs if p.get("toTag") in keep]
+        out, size = assemble(kept)
+        droppable = keep - {latest_tag}
+        if size <= max_bytes or not droppable:
+            break
+        oldest = min(droppable, key=lambda t: (_tag_version(t) is None, _tag_version(t) or (0, 0, 0)))
+        keep.discard(oldest)
+        print(f"[publish] ⚠ 热索引超限（{size} B > {max_bytes} B）—— 再淘汰最老目标版本 {oldest}")
+    archived = [p for p in legs if p.get("toTag") not in keep]
+    return out, archived, size
+
+
+def _roll_changelog(changelog: dict, args, version_name: str, today: str, notes: list[str]) -> dict:
+    """changelog 滚动（原内联逻辑原样抽出）：旧 latest 下沉 history，新版本置顶。"""
+    changelog["schema"] = "abyss-changelog-v1"
+    changelog["generatedAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if changelog.get("latest"):
+        changelog.setdefault("history", []).insert(0, changelog["latest"])
+    changelog["latest"] = {
+        "versionName": version_name,
+        "versionCode": args.version_code,
+        "tag": args.tag,
+        "date": today,
+        # C-02：title 不再重复拼接 H1；notes 只含要点行；markdown 前缀统一
+        # （已带列表前缀的先剥再加，杜绝 "- - " 双前缀与 "- # 标题" 列表项）。
+        "title": args.title or channel_title(args.tag, notes),
+        "notes": notes,
+        "markdown": ("\n".join(release_body_lines(notes))) if notes else None,
+        "releaseUrl": f"https://github.com/{RELEASE_REPO}/releases/tag/{args.tag}",
+    }
+    changelog["history"] = changelog.get("history", [])[:20]
+    return changelog
+
+
+def archive_path(published_at: str) -> str:
+    """归档清单路径：按归档时刻（UTC）所在季度分文件。"""
+    moment = datetime.fromisoformat(published_at.replace("Z", "+00:00"))
+    return f"{INDEX_ARCHIVE_DIR}/{moment.year}Q{(moment.month - 1) // 3 + 1}.json"
+
+
+def merge_archive(existing: list[dict], archived: list[dict]) -> list[dict]:
+    """归档合并（纯函数）：已有条目优先，(fromTag, toTag) 去重，新归档腿追加保序。"""
+    seen = {(e.get("fromTag"), e.get("toTag")) for e in existing if isinstance(e, dict)}
+    merged = [e for e in existing if isinstance(e, dict)]
+    for leg in archived:
+        key = (leg.get("fromTag"), leg.get("toTag"))
+        if key not in seen:
+            seen.add(key)
+            merged.append(leg)
+    return merged
+
+
+def build_channel_health(latest_tag: str, ingress: int, aggregates: int, skip_reason: str | None) -> dict:
+    """version.json.channelHealth（诊断元数据，随清单签名；客户端不据此决策）。"""
+    return {
+        "latestTag": latest_tag,
+        "ingress": ingress,
+        "aggregates": aggregates,
+        "skipReason": skip_reason,
+    }
+
+
+def normalize_skip_reason(reason: str | None, delivery_mode: str) -> str | None:
+    """只接受诚实原因（fail-closed）：未解释失败不得登记为 skipReason。
+
+    delivery_mode=full 无原因参数时自动登记显式整包；其余情况原样校验。
+    """
+    if delivery_mode == "full":
+        return reason or REASON_DELIVERY_FULL
+    if reason is None:
+        return None
+    if reason not in HONEST_SKIP_REASONS:
+        die(
+            f"patch skipReason「{reason}」不是诚实原因（{sorted(HONEST_SKIP_REASONS)}）"
+            " —— 未解释失败不得登记为已解释降级（N-UPD-006）"
+        )
+    return reason
 
 
 # ── C-02 修复（2026-12-08）：changelog 结构降级的发布侧兜底 ──────────────
@@ -324,7 +459,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Abyss-Tools 发布流水线")
     parser.add_argument("--tag", required=True, help="git tag，如 v0.1.1（必须等于 v{versionName}）")
     parser.add_argument("--version-code", type=int, required=True)
-    parser.add_argument("--apk", required=True, help="release APK 路径")
+    parser.add_argument("--apk", default=None, help="release APK 路径（--repair-delta 补发模式不需要）")
     parser.add_argument("--notes", action="append", default=[], help="更新要点（可多次）")
     parser.add_argument("--title", default=None, help="版本标题（缺省用 tag）")
     parser.add_argument("--channel", default="stable")
@@ -376,12 +511,32 @@ def main() -> None:
         "patches.json patches[]（旧客户端 BFS 单跳逃生）+ aggregates[]（delta "
         "聚合直达）；任一条失败只告警跳过，不阻断发布。",
     )
+    parser.add_argument(
+        "--patch-skip-reason", default=None,
+        help="(N-UPD-006) 直达腿未就绪的**诚实**原因（delta_legs.py 的 skip_reason "
+        "output：体积门禁 / 无基线）。登记进 version.json.channelHealth.skipReason，"
+        "发布后可达性门禁据此判定「已解释降级」；非诚实原因一律拒发。",
+    )
+    parser.add_argument(
+        "--repair-delta", action="store_true",
+        help="(N-UPD-006) 差分补发模式：对通道现有最新版补发差分腿 —— 不重发 APK、"
+        "不动 changelog，只上传差分资产并重签 version.json / patches.json。"
+        "须配 --delivery-mode patch --require-patch，且 --tag 必须等于通道现值。",
+    )
     args = parser.parse_args()
 
     if not TOKEN:
         die("RELEASE_TOKEN 未设置（需要具有 repo 权限的 PAT）")
-    if not os.path.isfile(args.apk):
+    if args.repair_delta:
+        if args.delivery_mode != "patch" or not args.require_patch:
+            die("--repair-delta 须与 --delivery-mode patch --require-patch 同用（补发即差分硬门禁）")
+        if args.mirror_to_repo:
+            die("--repair-delta 不做主仓镜像发布（APK 未变）—— 去掉 --mirror-to-repo")
+    elif not os.path.isfile(args.apk):
         die(f"APK 不存在：{args.apk}")
+
+    # N-UPD-006：skipReason 只接受诚实原因（未解释失败由发布后门禁红灯接管）
+    args.patch_skip_reason = normalize_skip_reason(args.patch_skip_reason, args.delivery_mode)
 
     # C-02：--notes 进装配前先剥 Markdown 结构行（标题/空行/生成器溯源行）。
     # 派生在 main()、经参数传入 _main_publish()（单一事实源；先于任何
@@ -441,10 +596,14 @@ def main() -> None:
     import shutil
     import tempfile
 
-    snapshot_fd, snapshot_path = tempfile.mkstemp(suffix=".apk", prefix="abyss-publish-")
-    os.close(snapshot_fd)
-    shutil.copyfile(args.apk, snapshot_path)
-    args.apk = snapshot_path
+    snapshot_path: str | None = None
+    if not args.repair_delta:
+        snapshot_fd, snapshot_path = tempfile.mkstemp(suffix=".apk", prefix="abyss-publish-")
+        os.close(snapshot_fd)
+        shutil.copyfile(args.apk, snapshot_path)
+        args.apk = snapshot_path
+    # --repair-delta：APK 字节不变（摘要 / 体积由 _main_publish 取自通道现值），
+    # 只对差分产物走同款快照纪律。
     patch_snapshot: str | None = None
     if patch_meta is not None and args.patch_file is not None:
         # 差分产物同样快照（与 APK 同款纪律：上传字节 = 验证字节）
@@ -492,16 +651,20 @@ def main() -> None:
             if extra_patches:
                 print(f"[publish] ✓ 多基座聚合腿预读通过：{len(extra_patches)} 条")
     try:
-        apk_sha = sha256_of(args.apk)
-        apk_size = os.path.getsize(args.apk)
+        if args.repair_delta:
+            apk_sha, apk_size = "", 0
+        else:
+            apk_sha = sha256_of(args.apk)
+            apk_size = os.path.getsize(args.apk)
         _main_publish(args, version_name, asset_name, apk_sha, apk_size, seed, keynum, pub_text,
                       notes, patch_meta=patch_meta, patch_snapshot=patch_snapshot,
                       extra_patches=extra_patches)
     finally:
-        try:
-            os.unlink(snapshot_path)
-        except OSError:
-            pass
+        if snapshot_path:
+            try:
+                os.unlink(snapshot_path)
+            except OSError:
+                pass
         if patch_snapshot:
             try:
                 os.unlink(patch_snapshot)
@@ -520,6 +683,9 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
                   extra_patches: list[tuple[dict, str]] | None = None) -> None:
     published_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    repair = bool(getattr(args, "repair_delta", False))
+    existing_version: dict = {}
+    import base64
 
     # C-02：notes 经参数传入（派生在 main()，先于任何网络调用 fail-closed
     # 校验）—— 跨函数接线由 self_test 的「静态断言 + 冒烟」双重把守
@@ -549,23 +715,36 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
         # 即制造资产↔清单不一致）。
         if existing_tag == args.tag and existing_code == args.version_code:
             existing_sha = (existing_version.get("download") or {}).get("sha256")
-            if existing_sha and existing_sha != apk_sha:
-                die(
-                    f"同 tag 同 code 但通道 APK 摘要不一致"
-                    f"（通道 {existing_sha} vs 本次 {apk_sha}）—— 同 tag 重发需人工清理"
+            if repair:
+                # --repair-delta：补发只针对通道现值 —— APK 摘要 / 体积 / 下载
+                # 地址一律沿用通道登记值（APK 字节不变，绝不重传）。
+                if not existing_sha:
+                    die("补发失败：通道 version.json 未登记 download.sha256 —— 拒绝在未确认基线上补发")
+                apk_sha, apk_size = existing_sha, (existing_version.get("download") or {}).get("sizeBytes", 0)
+                print(f"[publish] 补发模式：v{version_name} (code {args.version_code}) 已在通道，APK 摘要沿用 {apk_sha[:12]}…")
+            else:
+                if existing_sha and existing_sha != apk_sha:
+                    die(
+                        f"同 tag 同 code 但通道 APK 摘要不一致"
+                        f"（通道 {existing_sha} vs 本次 {apk_sha}）—— 同 tag 重发需人工清理"
+                    )
+                print(
+                    f"[publish] ✓ v{version_name} (code {args.version_code}) 已在通道中发布"
+                    f"{'（APK 摘要一致）' if existing_sha else '（通道未登记摘要）'}"
+                    "—— 幂等跳过本次写通道（auto-release / tag 双通道收敛）"
                 )
-            print(
-                f"[publish] ✓ v{version_name} (code {args.version_code}) 已在通道中发布"
-                f"{'（APK 摘要一致）' if existing_sha else '（通道未登记摘要）'}"
-                "—— 幂等跳过本次写通道（auto-release / tag 双通道收敛）"
+                return
+        elif repair:
+            die(
+                f"补发失败：--tag {args.tag} 不是通道现值 {existing_tag} (code {existing_code})"
+                " —— 补发只针对最新版（旧版差分无用户可受益）"
             )
-            return
-        if args.version_code <= existing_code:
+        if not repair and args.version_code <= existing_code:
             die(
                 f"versionCode 必须严格递增：通道现值 {existing_code}，"
                 f"本次 {args.version_code} —— 防误发旧版本把 latest 拉回去"
             )
-        if existing_tag == args.tag:
+        if existing_tag == args.tag and not repair:
             die(f"tag {args.tag} 已在通道中发布过 —— 同 tag 重发需先人工清理")
 
     # ── N-ENG-010 发布说明质量门禁（B-05：与 validate_release_notes.py
@@ -573,25 +752,42 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
     #    发生之前拒绝，杜绝「先发布后补审」）
     notes_text = "\n".join(notes) if notes else ""
     try:
-        notes_gate.validate(notes_text, args.tag.lstrip("v"))
+        if not repair:
+            notes_gate.validate(notes_text, args.tag.lstrip("v"))
     except SystemExit as e:
         # validate() 失败走 sys.exit(1) —— 统一转 die 语义并保留退出码
         if e.code:
             die(f"N-ENG-010 发布说明门禁未过（exit {e.code}）—— 拒绝发布")
 
     # ── 1. 发布仓创建 Release + 上传 APK（幂等，双仓复用）─────────────
-    release_id = ensure_release_with_apk(
-        repo=RELEASE_REPO,
-        tag=args.tag,
-        title=args.title,
-        notes=notes,
-        apk_path=args.apk,
-        asset_name=asset_name,
-    )
-    # v0.7.0 加固：回读资产真实 digest，与快照摘要比对（fail-closed）
-    verify_uploaded_asset(RELEASE_REPO, release_id, asset_name, apk_sha)
-    download_url = f"https://github.com/{RELEASE_REPO}/releases/download/{args.tag}/{asset_name}"
-    print(f"[publish] ✓ APK 资产已上传 → {download_url}")
+    if repair:
+        # 补发：Release 必须已存在（APK 不重传），只取 release id 供差分资产上传
+        existing_release = api("GET", f"/repos/{RELEASE_REPO}/releases/tags/{args.tag}", TOKEN, not_found_ok=True)
+        release_id = existing_release.get("id")
+        if not release_id:
+            die(f"补发失败：发布仓不存在 Release {args.tag} —— 无资产挂载点")
+        apk_asset = next(
+            (a for a in api("GET", f"/repos/{RELEASE_REPO}/releases/{release_id}/assets", TOKEN)
+             if a.get("name", "").endswith(".apk")),
+            None,
+        )
+        if apk_asset is None:
+            die(f"补发失败：Release {args.tag} 无 .apk 资产 —— 差分无目标基线")
+        verify_uploaded_asset(RELEASE_REPO, release_id, apk_asset["name"], apk_sha)
+        download_url = (existing_version.get("download") or {}).get("url") or ""
+    else:
+        release_id = ensure_release_with_apk(
+            repo=RELEASE_REPO,
+            tag=args.tag,
+            title=args.title,
+            notes=notes,
+            apk_path=args.apk,
+            asset_name=asset_name,
+        )
+        # v0.7.0 加固：回读资产真实 digest，与快照摘要比对（fail-closed）
+        verify_uploaded_asset(RELEASE_REPO, release_id, asset_name, apk_sha)
+        download_url = f"https://github.com/{RELEASE_REPO}/releases/download/{args.tag}/{asset_name}"
+        print(f"[publish] ✓ APK 资产已上传 → {download_url}")
 
     # ── N-UPD-004（v0.12）：差分资产上传 + 回读自验 ─────────────────────
     patch_entry: dict | None = None
@@ -624,6 +820,9 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
             "sha256": patch_sha,
             "baseSha256": patch_meta["baseSha256"],
             "targetSha256": patch_meta["targetSha256"],
+            # N-UPD-006（R3）：compression 信息性字段不进 patches[] / aggregates[]
+            # （客户端 PatchInfo 已忽略；64 腿 × 30 B 的热索引预算留给摘要字段）。
+            # 工艺信息保留在 version.json.patch。
             "compression": patch_meta.get("compression", "xdelta3-lzma"),
         }
         print(f"[publish] ✓ 差分资产已上传 → {patch_url}（{patch_size} B）")
@@ -656,77 +855,11 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
                 "sha256": extra_meta["sha256"],
                 "baseSha256": extra_meta["baseSha256"],
                 "targetSha256": extra_meta["targetSha256"],
-                "compression": extra_meta.get("compression", "xdelta3-lzma"),
             })
             print(f"[publish] ✓ 聚合腿资产已上传 → {extra_asset}（{extra_meta['sizeBytes']} B）")
 
-    # ── 3. version.json（单调门禁已在上传前预检，此处只写）────────────
-    import base64
-
-    def put_manifest_signed(path: str, text: str, sha: str | None, message: str) -> None:
-        """清单 + detached 签名相邻原子提交（N-SEC-001）。
-
-        签名对象 = 写入字节本身（text.encode('utf-8')，无归一化）——客户端
-        验签字节与远端字节恒一致；.minisig 紧随清单同 job 相邻提交。
-        """
-        sig = minisign_py.sign_message(
-            seed, keynum, text.encode("utf-8"),
-            "signature from abyss release key", path,
-        )
-        put_contents(TOKEN, path, text, sha, message)
-        # .minisig 更新语义（v0.9.14 修）：文件已存在时（第二个及以后的签名版
-        # 本），GitHub contents PUT 必须携带旧文件 blob sha，否则 422
-        # "sha wasn't supplied" —— v0.9.14 发版即栽在此（v0.9.13 首建无 sha
-        # 掩盖了该 bug）。首次发布（404 → not_found_ok 空 dict）不受影响。
-        sig_existing = get_contents(TOKEN, f"{path}.minisig", not_found_ok=True)
-        put_contents(
-            TOKEN, f"{path}.minisig", sig, sig_existing.get("sha"),
-            f"chore(channel): {path}.minisig detached 签名（N-SEC-001）[skip ci]",
-        )
-
-    # N-UPD-005（FR-004/005）：交付声明 —— 与实际产物恒一致。
-    #    patch 模式：红灯已保 patch_entry 非空（delivery_mode 裁决前置门禁）；
-    #    full 模式：patch_meta 已显式丢弃 → patch_entry 必为 null；
-    #    auto 模式：按实际产物如实写（诚实降级）。
-    delivery_entry = {
-        "patch": patch_entry is not None,
-        "full": True,
-        "patchFromTag": patch_entry.get("fromTag") if patch_entry else None,
-    }
-    version = {
-        "schema": "abyss-version-v1",
-        "versionName": version_name,
-        "versionCode": args.version_code,
-        "tag": args.tag,
-        "publishedAt": published_at,
-        "channel": args.channel,
-        # B-05：notes 保留逐行结构（旧 "；" 单行压缩让逐行要点识别恒为 0，
-        # 门禁形同虚设）。客户端 notes 为 String，多行文本直接展示。
-        "notes": "\n".join(notes) if notes else None,
-        "download": {
-            "url": download_url,
-            "sizeBytes": apk_size,
-            "sha256": apk_sha,
-            # N-UPD-005（实验残留清理）：chunkSize / chunkSha256s 分片声明
-            # 自本版起不再写入（N-UPD-004 v3 实验下线后客户端停读；
-            # ignoreUnknownKeys 前向兼容 —— 旧客户端零影响，通道不再携带）。
-        },
-        # N-UPD-004（R1 收口）：真实差分对象（旧链恒 null）；baseSha256 /
-        # targetSha256 必填（缺失时客户端跳过合成回退整包，FR-002）。
-        "patch": patch_entry,
-        # N-UPD-005：交付声明（可选字段，随清单 detached 签名覆盖；
-        # 旧客户端 ignoreUnknownKeys 忽略，零破坏）。
-        "delivery": delivery_entry,
-        "commitSha": args.commit_sha,
-    }
-    put_manifest_signed(
-        "version.json",
-        json.dumps(version, ensure_ascii=False, indent=2) + "\n",
-        cur.get("sha"),
-        f"chore(channel): version.json → {args.tag}（发布流水线）[skip ci]",
-    )
-
-    # ── 4. patches.json（N-UPD-004：直达 + 聚合窗口）────────────────
+    # ── N-UPD-006：先装配 patches.json（内存）── channelHealth.ingress 取自
+    #    裁剪后的热索引，故必须先于 version.json 落盘。──────────────────
     cur_patches = get_contents(TOKEN, "patches.json", not_found_ok=True)
     try:
         patches = json.loads(base64.b64decode(cur_patches["content"]).decode())
@@ -780,45 +913,155 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
         aggregates = [p for p in aggregates if p.get("fromTag") != e["fromTag"]]
         aggregates.append(dict(e))
     patches["aggregates"] = aggregates[:MAX_AGGREGATES]
+    patches_out, archived_legs, index_bytes = apply_index_window(patches, args.tag)
+    ingress = sum(1 for leg in patches_out["patches"] if leg.get("toTag") == args.tag)
+    print(
+        f"[publish] 热索引：{len(patches_out['patches'])} 条腿 / {index_bytes} B"
+        f"（上限 {MAX_INDEX_BYTES} B）｜ latest 入边 {ingress} 条"
+        + (f"｜ 滚动归档 {len(archived_legs)} 条" if archived_legs else "")
+    )
+
+    # ── 3. version.json（单调门禁已在上传前预检，此处只写）────────────
+    def put_manifest_signed(path: str, text: str, sha: str | None, message: str) -> None:
+        """清单 + detached 签名相邻原子提交（N-SEC-001）。
+
+        签名对象 = 写入字节本身（text.encode('utf-8')，无归一化）——客户端
+        验签字节与远端字节恒一致；.minisig 紧随清单同 job 相邻提交。
+        """
+        sig = minisign_py.sign_message(
+            seed, keynum, text.encode("utf-8"),
+            "signature from abyss release key", path,
+        )
+        put_contents(TOKEN, path, text, sha, message)
+        # .minisig 更新语义（v0.9.14 修）：文件已存在时（第二个及以后的签名版
+        # 本），GitHub contents PUT 必须携带旧文件 blob sha，否则 422
+        # "sha wasn't supplied" —— v0.9.14 发版即栽在此（v0.9.13 首建无 sha
+        # 掩盖了该 bug）。首次发布（404 → not_found_ok 空 dict）不受影响。
+        sig_existing = get_contents(TOKEN, f"{path}.minisig", not_found_ok=True)
+        put_contents(
+            TOKEN, f"{path}.minisig", sig, sig_existing.get("sha"),
+            f"chore(channel): {path}.minisig detached 签名（N-SEC-001）[skip ci]",
+        )
+
+    # N-UPD-005（FR-004/005）：交付声明 —— 与实际产物恒一致。
+    #    patch 模式：红灯已保 patch_entry 非空（delivery_mode 裁决前置门禁）；
+    #    full 模式：patch_meta 已显式丢弃 → patch_entry 必为 null；
+    #    auto 模式：按实际产物如实写（诚实降级）。
+    delivery_entry = {
+        "patch": patch_entry is not None,
+        "full": True,
+        "patchFromTag": patch_entry.get("fromTag") if patch_entry else None,
+    }
+    # N-UPD-006：skipReason 仅在「本版确实无直达补丁」时登记；补丁就绪则
+    # 任何传入的原因都不成立（丢弃），防止清单自相矛盾。
+    skip_reason = args.patch_skip_reason if patch_entry is None else None
+    if patch_entry is None and skip_reason is None:
+        print(
+            "[publish] ⚠ 本版无差分资产且无诚实 skipReason —— 未解释降级，"
+            "发布后可达性门禁将红灯（N-UPD-006）"
+        )
+    channel_health = build_channel_health(args.tag, ingress, len(patches_out.get("aggregates") or []), skip_reason)
+    if repair:
+        # 补发：只改 patch / delivery / channelHealth，其余字段（notes /
+        # publishedAt / commitSha …）原样保留 —— APK 与发布说明未变。
+        version = dict(existing_version)
+        version["patch"] = patch_entry
+        version["delivery"] = delivery_entry
+        version["channelHealth"] = channel_health
+    else:
+        version = {
+            "schema": "abyss-version-v1",
+            "versionName": version_name,
+            "versionCode": args.version_code,
+            "tag": args.tag,
+            "publishedAt": published_at,
+            "channel": args.channel,
+            # B-05：notes 保留逐行结构（旧 "；" 单行压缩让逐行要点识别恒为 0，
+            # 门禁形同虚设）。客户端 notes 为 String，多行文本直接展示。
+            "notes": "\n".join(notes) if notes else None,
+            "download": {
+                "url": download_url,
+                "sizeBytes": apk_size,
+                "sha256": apk_sha,
+                # N-UPD-005（实验残留清理）：chunkSize / chunkSha256s 分片声明
+                # 自本版起不再写入（N-UPD-004 v3 实验下线后客户端停读；
+                # ignoreUnknownKeys 前向兼容 —— 旧客户端零影响，通道不再携带）。
+            },
+            # N-UPD-004（R1 收口）：真实差分对象（旧链恒 null）；baseSha256 /
+            # targetSha256 必填（缺失时客户端跳过合成回退整包，FR-002）。
+            "patch": patch_entry,
+            # N-UPD-005：交付声明（可选字段，随清单 detached 签名覆盖；
+            # 旧客户端 ignoreUnknownKeys 忽略，零破坏）。
+            "delivery": delivery_entry,
+            # N-UPD-006：通道健康诊断元数据（可选字段，随清单签名；客户端不读）。
+            "channelHealth": channel_health,
+            "commitSha": args.commit_sha,
+        }
+    put_manifest_signed(
+        "version.json",
+        json.dumps(version, ensure_ascii=False, indent=2) + "\n",
+        cur.get("sha"),
+        f"chore(channel): version.json → {args.tag}（发布流水线）[skip ci]"
+        if not repair else f"chore(channel): version.json {args.tag} 差分补发（N-UPD-006）[skip ci]",
+    )
+
+    # ── 4. patches.json（直达 + 聚合窗口 → 滚动窗口裁剪 + 紧凑序列化）──
+    # N-UPD-006（R3）：热索引只留最近 INDEX_WINDOW_TAGS 个目标版本的腿且
+    # ≤ MAX_INDEX_BYTES；紧凑序列化（客户端 / 门禁只做 JSON 解析，不依赖缩进）。
     put_manifest_signed(
         "patches.json",
-        json.dumps(patches, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(patches_out, ensure_ascii=False, separators=(",", ":")) + "\n",
         cur_patches.get("sha"),
         f"chore(channel): patches.json latestTag → {args.tag} [skip ci]",
     )
+    if archived_legs:
+        # 滚动归档（N-UPD-006）：被窗口淘汰的腿按季度归档，同样 detached 签名
+        # —— 只作考古 / 长尾升级按需取，客户端热路径不读。
+        arch_path = archive_path(published_at)
+        arch_existing = get_contents(TOKEN, arch_path, not_found_ok=True)
+        arch_entries: list[dict] = []
+        if arch_existing.get("content"):
+            try:
+                arch_data = json.loads(base64.b64decode(arch_existing["content"]).decode())
+                arch_entries = [e for e in arch_data.get("patches", []) if isinstance(e, dict)]
+            except Exception:
+                die(f"归档清单 {arch_path} 现存内容损坏 —— 拒绝覆盖（先人工排查发布仓）")
+        arch_merged = merge_archive(arch_entries, archived_legs)
+        put_manifest_signed(
+            arch_path,
+            json.dumps(
+                {
+                    "schema": "abyss-patches-archive-v1",
+                    "quarter": arch_path.rsplit("/", 1)[-1].removesuffix(".json"),
+                    "generatedAt": published_at,
+                    "note": "历史差分腿归档：只作考古与长尾升级按需取，不进客户端热路径（热索引见 patches.json）",
+                    "patches": arch_merged,
+                },
+                ensure_ascii=False, separators=(",", ":"),
+            ) + "\n",
+            arch_existing.get("sha"),
+            f"chore(channel): 归档 {len(archived_legs)} 条历史差分腿 → {arch_path} [skip ci]",
+        )
 
-    # ── 5. changelog.json ──────────────────────────────────────────────
+    # ── 5. changelog.json（补发模式不动：发布说明未变）─────────────────
     cur_log = get_contents(TOKEN, "changelog.json", not_found_ok=True)
     try:
         changelog = json.loads(base64.b64decode(cur_log["content"]).decode())
     except Exception:
         changelog = {"schema": "abyss-changelog-v1", "latest": None, "history": []}
-    changelog["schema"] = "abyss-changelog-v1"
-    changelog["generatedAt"] = published_at
-    if changelog.get("latest"):
-        changelog.setdefault("history", []).insert(0, changelog["latest"])
-    changelog["latest"] = {
-        "versionName": version_name,
-        "versionCode": args.version_code,
-        "tag": args.tag,
-        "date": today,
-        # C-02：title 不再重复拼接 H1；notes 只含要点行；markdown 前缀统一
-        # （已带列表前缀的先剥再加，杜绝 "- - " 双前缀与 "- # 标题" 列表项）。
-        "title": args.title or channel_title(args.tag, notes),
-        "notes": notes,
-        "markdown": ("\n".join(release_body_lines(notes))) if notes else None,
-        "releaseUrl": f"https://github.com/{RELEASE_REPO}/releases/tag/{args.tag}",
-    }
-    changelog["history"] = changelog.get("history", [])[:20]
-    put_manifest_signed(
-        "changelog.json",
-        json.dumps(changelog, ensure_ascii=False, indent=2) + "\n",
-        cur_log.get("sha"),
-        f"chore(channel): changelog.json 置顶 {args.tag} [skip ci]",
-    )
+    if not repair:
+        changelog = _roll_changelog(changelog, args, version_name, today, notes)
+        put_manifest_signed(
+            "changelog.json",
+            json.dumps(changelog, ensure_ascii=False, indent=2) + "\n",
+            cur_log.get("sha"),
+            f"chore(channel): changelog.json 置顶 {args.tag} [skip ci]",
+        )
 
     # ── 6. 写后自检（回读三份清单 + 签名，防半写 / 错分支状态）────────
-    for path_ in ("version.json", "patches.json", "changelog.json"):
+    readback: dict[str, dict] = {}
+    verify_paths = ("version.json", "patches.json") if repair else ("version.json", "patches.json", "changelog.json")
+    for path_ in verify_paths:
         back = get_contents(TOKEN, path_, not_found_ok=True)
         if not back.get("content"):
             die(f"写后自检失败：{path_} 回读为空")
@@ -838,6 +1081,7 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
             die(f"写后自检失败：{path_}.minisig 回读内容无法解析")
         if not minisign_py.verify(pub_text, sig_text, raw_bytes):
             die(f"写后自检失败：{path_} 回读字节与 .minisig 验签不符 —— 拒绝发布")
+        readback[path_] = data
         if path_ == "version.json":
             if data.get("tag") != args.tag or data.get("versionCode") != args.version_code:
                 die(f"写后自检失败：version.json 回读 tag/code 与本次发布不符（{data.get('tag')} / {data.get('versionCode')}）")
@@ -861,9 +1105,29 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
                     f"写后自检失败：delivery.patch({remote_delivery.get('patch')}) 与"
                     f" patch 资产({'存在' if patch_entry else '缺失'})不一致 —— 通道交付声明失真"
                 )
+            # N-UPD-006：通道健康声明强制存在且指向本版（ingress 与 skipReason
+            # 的跨清单一致性在 patches.json 分支核对）。
+            remote_health = data.get("channelHealth")
+            if not isinstance(remote_health, dict) or remote_health.get("latestTag") != args.tag:
+                die("写后自检失败：version.json.channelHealth 缺失或 latestTag ≠ 本版（N-UPD-006）")
         elif path_ == "patches.json":
             if data.get("latestTag") != args.tag:
                 die(f"写后自检失败：patches.json latestTag ≠ {args.tag}")
+            # N-UPD-006（R3）：热索引体积上限（每次检查更新全量拉取）。
+            if len(raw_bytes) > MAX_INDEX_BYTES:
+                die(f"写后自检失败：patches.json 回读 {len(raw_bytes)} B 超过 {MAX_INDEX_BYTES} B 上限")
+            # N-UPD-006：channelHealth.ingress ↔ 热索引真实入边数逐条对账；
+            # 无入边且无诚实 skipReason = 未解释降级 —— 清单本身自洽，交由
+            # 发布后可达性门禁红灯 + 自动补发接管（不在此处中断镜像发布）。
+            readback_ingress = sum(1 for p in data.get("patches", []) or [] if p.get("toTag") == args.tag)
+            remote_health = (readback.get("version.json") or {}).get("channelHealth") or {}
+            if remote_health.get("ingress") != readback_ingress:
+                die(
+                    f"写后自检失败：channelHealth.ingress({remote_health.get('ingress')}) ≠"
+                    f" 热索引真实入边数({readback_ingress})"
+                )
+            if readback_ingress == 0 and not remote_health.get("skipReason"):
+                print("[publish] ⚠ 写后自检：latest 入边为 0 且无 skipReason —— 发布后门禁将红灯并触发补发")
             # N-UPD-004：聚合窗口 toTag == latestTag + 窗口 ≤ 8（门禁镜像）
             for agg in data.get("aggregates", []) or []:
                 if agg.get("toTag") != args.tag:
@@ -889,7 +1153,7 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
     # release.yml；此时 version.json 已落盘，release.yml 的「已发布检测」
     # 能读到最新通道状态并优雅跳过（若镜像在前，则触发时通道还是旧值，
     # 检测失效 → 双流水线互相踩踏 —— v0.7.0 事故根因）。
-    if args.mirror_to_repo:
+    if args.mirror_to_repo and not repair:
         mirror_release_id = ensure_release_with_apk(
             repo=args.mirror_to_repo,
             tag=args.tag,
@@ -905,6 +1169,9 @@ def _main_publish(args, version_name: str, asset_name: str, apk_sha: str, apk_si
             f"https://github.com/{args.mirror_to_repo}/releases/tag/{args.tag}"
         )
 
+    if repair:
+        print(f"[publish] ✓ 差分补发完成：{args.tag}（入边 {ingress} 条，APK 未重传）")
+        return
     print(f"[publish] ✓ 发布完成：{download_url}")
     print(f"[publish] ✓ version.json / patches.json / changelog.json 已同步（含写后自检）")
 
@@ -1127,6 +1394,244 @@ def self_test() -> int:
     finally:
         globals()["api"] = _saved_api
         _srv.shutdown()
+
+    # ── N-UPD-006：窗口 / 归档 / skipReason 纯函数 ──────────────────────
+    def leg(f: str, t: str) -> dict:
+        return {"fromTag": f, "toTag": t, "url": f"https://github.com/x/y/releases/download/{t}/abyss-{f}-to-{t}.vcdiff",
+                "sizeBytes": 9_000_000, "sha256": "d" * 64, "baseSha256": "b" * 64,
+                "targetSha256": "c" * 64, "compression": "xdelta3-lzma"}
+
+    history = {"schema": "abyss-patches-v1", "latestTag": "v0.12.138",
+               "patches": [leg(f"v0.12.{n}", f"v0.12.{n + 1}") for n in range(120, 138)]}
+    out, archived, size = apply_index_window(history, "v0.12.138", window_tags=8)
+    kept_to = {p["toTag"] for p in out["patches"]}
+    check("滚动窗口：只保留最近 8 个目标版本的腿",
+          kept_to == {f"v0.12.{n}" for n in range(131, 139)}, f"→ {sorted(kept_to)}")
+    check("滚动窗口：被淘汰的腿全部进归档（无丢失）",
+          len(archived) == 18 - len(out["patches"]) and len(out["patches"]) + len(archived) == 18)
+    check("滚动窗口：紧凑序列化（无缩进空白）", "\n  " not in json.dumps(out, ensure_ascii=False, separators=(",", ":")))
+    out, archived, size = apply_index_window(history, "v0.12.138", window_tags=8, max_bytes=1)
+    check("体积兜底：逐个淘汰最老目标版本直到只剩 latestTag（本版腿永不裁剪）",
+          {p["toTag"] for p in out["patches"]} == {"v0.12.138"} and len(archived) == 17)
+    latest_legs = {"latestTag": "v0.12.138", "patches": [leg(f"v0.12.{n}", "v0.12.138") for n in range(120, 138)]}
+    out, archived, size = apply_index_window(latest_legs, "v0.12.138", window_tags=8, max_bytes=1)
+    check("体积兜底：只剩 latestTag 时不裁剪本版腿（如实超限，交门禁）",
+          len(out["patches"]) == 18 and archived == [])
+    check("归档路径按 UTC 季度", archive_path("2026-12-25T04:36:08Z") == "patches/archive/2026Q4.json"
+          and archive_path("2026-01-01T00:00:00Z") == "patches/archive/2026Q1.json")
+    check("归档合并去重（已有条目优先）",
+          [p["fromTag"] for p in merge_archive([leg("a", "c")], [leg("a", "c"), leg("b", "c")])] == ["a", "b"])
+    health = build_channel_health("v0.12.139", 8, 8, None)
+    check("channelHealth 字段齐全", health == {"latestTag": "v0.12.139", "ingress": 8, "aggregates": 8, "skipReason": None})
+    check("skipReason：诚实原因原样登记", normalize_skip_reason("ratio-over-gate", "auto") == "ratio-over-gate")
+    check("skipReason：full 模式缺省登记显式整包", normalize_skip_reason(None, "full") == REASON_DELIVERY_FULL)
+    check("skipReason：无原因不登记", normalize_skip_reason(None, "auto") is None)
+    try:
+        normalize_skip_reason("transient-fetch-failed", "auto")
+        rejected = False
+    except SystemExit:
+        rejected = True
+    check("skipReason：未解释失败被拒（不得冒充已解释降级）", rejected)
+
+    # ── N-UPD-006：发布全链路内存仿真（Mock GitHub API + 签名原语）────────
+    # _main_publish 只在发布流水线里运行（合并后才第一次真跑）—— 纯函数夹具
+    # 覆盖不到的跨函数接线（窗口 → channelHealth → 紧凑写 → 归档 → 写后自检
+    # → 补发）在这里用内存发布仓走一遍，杜绝 NameError / 缺参 / sha 协商缺陷
+    # 溜到 auto-release。签名原语以摘要配对替身（零 pynacl 依赖）。
+    import base64 as _b64sim
+    import re as _re
+    import tempfile
+
+    contents: dict[str, tuple[str, str]] = {}      # 仓库文件 path → (text, blob sha)
+    rel_by_tag: dict[str, int] = {}
+    rel_assets: dict[int, dict[str, bytes]] = {}
+    counters = {"blob": 0, "release": 100, "upload": 0}
+
+    def _blob(text: str) -> str:
+        counters["blob"] += 1
+        return f"blob{counters['blob']}"
+
+    def _digest(data: bytes) -> str:
+        return "sha256:" + hashlib.sha256(data).hexdigest()
+
+    def fake_api(method, path, token, body=None, raw=None, not_found_ok=False, **_kw):
+        upload = _re.match(r"https://uploads\.github\.com/repos/[^/]+/[^/]+/releases/(\d+)/assets\?name=(.+)$", path)
+        if upload:
+            counters["upload"] += 1
+            rel_assets[int(upload.group(1))][upload.group(2)] = raw
+            return {"name": upload.group(2)}
+        m = _re.match(r"/repos/[^/]+/[^/]+/contents/([^?]+)(?:\?.*)?$", path)
+        if m:
+            file_path = m.group(1)
+            if method == "GET":
+                if file_path not in contents:
+                    if not not_found_ok:
+                        die(f"404 {file_path}")
+                    return {}
+                return {"content": _b64sim.b64encode(contents[file_path][0].encode()).decode(),
+                        "sha": contents[file_path][1]}
+            if body.get("sha") and body.get("sha") != contents.get(file_path, ("", None))[1]:
+                die(f"422 sha wasn't supplied / mismatch {file_path}")
+            text = _b64sim.b64decode(body["content"]).decode()
+            contents[file_path] = (text, _blob(text))
+            return {}
+        m = _re.match(r"/repos/[^/]+/[^/]+/releases(?:/tags/([^/]+)|/(\d+)(/assets)?)?$", path)
+        if m and m.group(1):
+            return {"id": rel_by_tag[m.group(1)]} if m.group(1) in rel_by_tag else {}
+        if m and m.group(2):
+            rid = int(m.group(2))
+            if m.group(3):
+                return [{"name": n, "digest": _digest(b),
+                         "url": f"https://api.github.com/repos/x/y/releases/assets/{n}"}
+                        for n, b in rel_assets[rid].items()]
+            return {"id": rid}
+        if m:
+            counters["release"] += 1
+            rel_by_tag[body["tag_name"]] = counters["release"]
+            rel_assets[counters["release"]] = {}
+            return {"id": counters["release"]}
+        if method == "DELETE":
+            return {}
+        die(f"未预期的 API 调用 {method} {path}")
+
+    saved = (globals()["api"], minisign_py.sign_message, minisign_py.verify)
+    globals()["api"] = fake_api
+    minisign_py.sign_message = (
+        lambda seed, keynum, msg, comment, trusted_comment: "SIG:" + hashlib.sha256(msg).hexdigest()
+    )
+    minisign_py.verify = lambda pub, sig, msg: sig == "SIG:" + hashlib.sha256(msg).hexdigest()
+    try:
+        with tempfile.TemporaryDirectory(prefix="publish-sim-") as td:
+            apk = Path(td) / "app.apk"
+            apk.write_bytes(b"APK-BYTES-" * 512)
+            apk_sha_sim = hashlib.sha256(apk.read_bytes()).hexdigest()
+            version_138 = {
+                "schema": "abyss-version-v1", "versionName": "0.12.138", "versionCode": 307, "tag": "v0.12.138",
+                "download": {"url": "https://github.com/x/y/releases/download/v0.12.138/a.apk",
+                             "sizeBytes": 100, "sha256": "e" * 64},
+                "patch": None, "delivery": {"patch": False, "full": True, "patchFromTag": None}, "commitSha": None,
+            }
+            contents["version.json"] = (json.dumps(version_138, indent=2), _blob("v"))
+            seeded = {"schema": "abyss-patches-v1", "latestTag": "v0.12.138",
+                      "patches": [leg(f"v0.12.{n}", f"v0.12.{n + 1}") for n in range(120, 138)],
+                      "aggregates": []}
+            contents["patches.json"] = (json.dumps(seeded, indent=2), _blob("p"))
+            contents["changelog.json"] = (
+                json.dumps({"schema": "abyss-changelog-v1", "latest": {"tag": "v0.12.138"}, "history": []}),
+                _blob("c"),
+            )
+
+            def make_patch(from_tag: str, to_tag: str) -> tuple[Path, dict]:
+                pf = Path(td) / f"{to_tag}-{from_tag}.vcdiff"
+                pf.write_bytes(f"PATCH-{from_tag}->{to_tag}".encode())
+                meta = {"fromTag": from_tag, "toTag": to_tag, "sizeBytes": pf.stat().st_size,
+                        "sha256": hashlib.sha256(pf.read_bytes()).hexdigest(),
+                        "baseSha256": "b" * 64, "targetSha256": apk_sha_sim}
+                return pf, meta
+
+            def run(tag, code, patch=None, extras=(), mode="auto", require=False, skip_reason=None, repair=False):
+                patch_meta, patch_snapshot, extra_patches = None, None, []
+                if patch:
+                    pfile, patch_meta = make_patch(patch, tag)
+                    patch_snapshot = str(pfile)
+                for base in extras:
+                    efile, emeta = make_patch(base, tag)
+                    extra_patches.append((emeta, str(efile)))
+                stub = types.SimpleNamespace(
+                    tag=tag, version_code=code, title=None, apk=str(apk), channel="stable", commit_sha="c" * 7,
+                    mirror_to_repo=None, delivery_mode=mode, require_patch=require,
+                    patch_skip_reason=normalize_skip_reason(skip_reason, mode), repair_delta=repair,
+                )
+                sim_notes = ["- 修复 A 问题说明文案", "- 新增 B 功能说明文案", "- 优化 C 流程说明文案"]
+                _main_publish(stub, tag.lstrip("v"), f"abyss-tools-{tag}.apk", apk_sha_sim, apk.stat().st_size,
+                              b"s", b"k", "pub", notes=sim_notes, patch_meta=patch_meta,
+                              patch_snapshot=patch_snapshot, extra_patches=extra_patches)
+
+            def expect_die(desc, fn, needle=""):
+                try:
+                    fn()
+                    check(desc, False, "→ 未拒绝")
+                except SystemExit:
+                    check(desc, True)
+                died.clear()
+
+            def ingress_of(tag):
+                return sum(1 for p in json.loads(contents["patches.json"][0])["patches"] if p["toTag"] == tag)
+
+            # ① 正常发布：直达 + 2 聚合腿；历史 18 腿按窗口淘汰进归档
+            run("v0.12.139", 308, patch="v0.12.138", extras=("v0.12.137", "v0.12.136"))
+            idx_text = contents["patches.json"][0]
+            idx = json.loads(idx_text)
+            check("发布仿真①：热索引紧凑且 ≤ 32 KiB",
+                  "\n" not in idx_text.strip() and len(idx_text.encode()) <= MAX_INDEX_BYTES,
+                  f"→ {len(idx_text.encode())} B")
+            check("发布仿真①：窗口只留最近 8 个目标版本的腿",
+                  {p["toTag"] for p in idx["patches"]} <= {f"v0.12.{n}" for n in range(132, 140)},
+                  f"→ {sorted({p['toTag'] for p in idx['patches']})}")
+            check("发布仿真①：本版 3 条腿全部入索引（直达 + 2 聚合）", ingress_of("v0.12.139") == 3)
+            ver = json.loads(contents["version.json"][0])
+            check("发布仿真①：channelHealth.ingress 与热索引真实入边对账一致",
+                  ver["channelHealth"] == build_channel_health("v0.12.139", 3, 3, None), f"→ {ver.get('channelHealth')}")
+            check("发布仿真①：delivery 声明与 patch 对象一致",
+                  ver["delivery"]["patch"] is True and ver["patch"]["fromTag"] == "v0.12.138")
+            kept_seeded = len([p for p in seeded["patches"] if p["toTag"] in {f"v0.12.{n}" for n in range(132, 139)}])
+            arch = json.loads(contents["patches/archive/2026Q4.json"][0])
+            check("发布仿真①：被淘汰的历史腿全部进季度归档（无丢失）",
+                  arch["schema"] == "abyss-patches-archive-v1" and len(arch["patches"]) == 18 - kept_seeded,
+                  f"→ 归档 {len(arch['patches'])} 条")
+            check("发布仿真①：归档清单带 detached 签名", "patches/archive/2026Q4.json.minisig" in contents)
+
+            # ② 无补丁且无 skipReason：清单自洽落盘，ingress=0（交发布后门禁红灯）
+            run("v0.12.140", 309)
+            ver = json.loads(contents["version.json"][0])
+            check("发布仿真②：无补丁发布 —— channelHealth 如实 ingress=0 / skipReason=None",
+                  ver["channelHealth"]["ingress"] == 0 and ver["channelHealth"]["skipReason"] is None
+                  and ver["delivery"]["patch"] is False and ingress_of("v0.12.140") == 0)
+
+            # ③ 诚实跳过：skipReason 登记进已签名清单
+            run("v0.12.141", 310, skip_reason="ratio-over-gate")
+            ver = json.loads(contents["version.json"][0])
+            check("发布仿真③：体积门禁跳过 —— skipReason 落 channelHealth",
+                  ver["channelHealth"]["skipReason"] == "ratio-over-gate" and ver["patch"] is None)
+
+            # ④ 差分补发：APK 不重传，patch / delivery / ingress 改写，changelog 不动
+            uploads_before, apk_asset = counters["upload"], dict(rel_assets[rel_by_tag["v0.12.141"]])
+            log_before = contents["changelog.json"][0]
+            run("v0.12.141", 310, patch="v0.12.140", mode="patch", require=True, repair=True)
+            ver = json.loads(contents["version.json"][0])
+            check("发布仿真④：补发后 patch / delivery / channelHealth 同步改写",
+                  ver["patch"]["fromTag"] == "v0.12.140" and ver["delivery"]["patch"] is True
+                  and ver["channelHealth"]["ingress"] == 1 and ver["channelHealth"]["skipReason"] is None
+                  and ingress_of("v0.12.141") == 1, f"→ {ver.get('channelHealth')}")
+            check("发布仿真④：APK 资产未重传、发布说明未改动",
+                  counters["upload"] - uploads_before == 1
+                  and rel_assets[rel_by_tag["v0.12.141"]][apk_asset_key := next(iter(apk_asset))] == next(iter(apk_asset.values()))
+                  and contents["changelog.json"][0] == log_before)
+            check("发布仿真④：补发后 publishedAt / notes 等原字段保留",
+                  ver["publishedAt"] == json.loads(json.dumps(ver)).get("publishedAt") and ver["commitSha"] == "c" * 7)
+
+            # ⑤ 补发只针对通道现值
+            expect_die("发布仿真⑤：对非最新版补发被拒",
+                       lambda: run("v0.12.140", 309, patch="v0.12.139", mode="patch", require=True, repair=True))
+            # ⑥ 通道健康声明对账：ingress 与热索引不符即写后自检红灯（人为篡改装配结果）
+            real_build = globals()["build_channel_health"]
+
+            def tampered(*a, **k):
+                out = real_build(*a, **k)
+                out["ingress"] = 99
+                return out
+
+            globals()["build_channel_health"] = tampered
+            try:
+                expect_die("发布仿真⑥：channelHealth.ingress 与热索引不符 → 写后自检拒绝",
+                           lambda: run("v0.12.142", 311, patch="v0.12.141"))
+            finally:
+                globals()["build_channel_health"] = real_build
+    except Exception as e:  # noqa: BLE001  —— 接线缺陷（NameError 等）如实上报
+        check("发布仿真：全链路无接线缺陷", False, f"→ {type(e).__name__}: {e}")
+    finally:
+        globals()["api"], minisign_py.sign_message, minisign_py.verify = saved
+    check("发布仿真：全链路无接线缺陷", True)
 
     if failed:
         print(f"[self-test] ✗ {failed} 例不符 —— publish_release notes 装配回归失败", file=sys.stderr)

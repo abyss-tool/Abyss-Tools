@@ -1,0 +1,36 @@
+{
+  "schema": "abyss-version-v1",
+  "versionName": "0.12.139",
+  "versionCode": 308,
+  "tag": "v0.12.139",
+  "publishedAt": "2026-12-25T06:00:00Z",
+  "channel": "stable",
+  "notes": "- 夹具：健康通道（N-UPD-006 通道门禁 / 基线脚本共用）",
+  "download": {
+    "url": "https://github.com/abyss-tool/Abyss-Tools-Release/releases/download/v0.12.139/abyss-tools-v0.12.139.apk",
+    "sizeBytes": 26102006,
+    "sha256": "c72a19980d81239adf740417faeaf681bfa8051395df934521d3bd9dad71b29a"
+  },
+  "patch": {
+    "fromTag": "v0.12.138",
+    "toTag": "v0.12.139",
+    "url": "https://github.com/abyss-tool/Abyss-Tools-Release/releases/download/v0.12.139/abyss-v0.12.138-to-v0.12.139.vcdiff",
+    "sizeBytes": 8822478,
+    "sha256": "833e7a6fc35bc9bae5f5d29e353f60660c4b99fa6ed917056322e57bfb9b1e8d",
+    "baseSha256": "7ca6a2cf004425cc31fbebf0eda18200d17d468e2a7d2bf1fa763e0fdcd98208",
+    "targetSha256": "c72a19980d81239adf740417faeaf681bfa8051395df934521d3bd9dad71b29a",
+    "compression": "xdelta3-lzma"
+  },
+  "delivery": {
+    "patch": true,
+    "full": true,
+    "patchFromTag": "v0.12.138"
+  },
+  "channelHealth": {
+    "latestTag": "v0.12.139",
+    "ingress": 8,
+    "aggregates": 8,
+    "skipReason": null
+  },
+  "commitSha": "0000000000000000000000000000000000000000"
+}

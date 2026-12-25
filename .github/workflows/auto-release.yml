@@ -12,13 +12,16 @@ name: Auto Release
 #   - 推进结果写回 AppInfo.kt 并提交到 main（[skip ci] 防自触发；且
 #     GITHUB_TOKEN 推送本身不触发新工作流 —— 双保险防死循环）。
 #
-#  发布动作（三件事）：
+#  发布动作（四件事）：
 #   1. 发布仓（Abyss-Tools-Release）：Release + APK 资产 + version.json /
 #      patches.json / changelog.json 通道清单（客户端检查更新的固定读取点）；
 #   2. 主仓（Abyss-Tools，本仓）：同 tag Release + 同 APK 资产（双仓留存，
 #      APK 不单点在发布仓）；
 #   3. 发布前指纹门禁：APK 签名证书必须命中 PublisherSignatures.PINNED_SHA256
-#      （fail-closed，与 release.yml 同一道门）。
+#      （fail-closed，与 release.yml 同一道门）；
+#   4. 发布后通道可达性门禁（N-UPD-006）：对已发布的真实通道裁决
+#      HEALTHY / DEGRADED / BROKEN —— 差分不可达且未解释即红灯 + 自动补发 +
+#      开 Issue；已解释降级（体积门禁诚实跳过）琥珀告警不红。
 #
 #  跳过语义：commit message 含 [skip release] → 本次不发布；本流水线自己的
 #  版本推进提交（chore(release) 前缀）也跳过（理论不会触发，防御性兜底）。
@@ -44,6 +47,7 @@ concurrency:
 
 permissions:
   contents: write             # 版本推进提交（main）+ 主仓 Release 创建
+  issues: write               # N-UPD-006：通道健康红灯自动开 Issue / 追评
 
 jobs:
   auto-release:
@@ -257,118 +261,31 @@ jobs:
           ls -la "$APK"
           sha256sum "$APK"
 
-      # ── N-UPD-004（v0.12）：vcdiff 差分生成（R1 收口）────────────────
-      # 位于 APK 定位与 Publish 之间：下载上一版已发布 APK → 基摘要门禁 →
-      # xdelta3 编码 → 回读自验 → 体积门禁（≤0.5，见 make_vcdiff.py）。任何一步不划算/失败
-      # → exit 3（continue-on-error 吸收）→ 不传 --patch-file → 整包发布照常
-      # （诚实回退，N-UPD-001 FR-004；差分失败只告警不红灯）。
-      #
-      # P0 硬卡死修复（N-UPD-004 0.4）：多基座差分 —— 除 N-1→N 直达外，
-      # 再为最近 3 个历史基座（N-2/N-3/N-4）各生成 base→N 聚合差分，随
-      # patches.json patches[]（旧客户端 BFS 单跳逃生）+ aggregates[]（delta
-      # 用户聚合直达）落库。事故复盘：v0.11.90→91 发布间隔仅 15 分钟，
-      # 未及升级的用户落在 N-2 基座上，旧客户端 BFS 只取首跳（N-1 中间
-      # 产物）被装前期望门禁拒绝且无整包回退 → 永久卡死。多基座聚合腿
-      # 让任意近三版基座都有单跳直达路径（FR-012 跨 N 版单次安装）。
-      # N-UPD-005（§4.3 交付矩阵）：
-      #   full  → 显式跳过差分（delta 步零成本直通，交付声明 patch:false）；
-      #   patch → 任何失败红灯拒发（continue-on-error 关闭 + exit 1）；
-      #   auto  → 现状语义（continue-on-error 吸收 + exit 3 诚实降级整包）。
-      - name: Generate vcdiff delta patch (N-UPD-004)
+      # ── N-UPD-004 / N-UPD-006：vcdiff 差分腿生成（直达 + 7 条聚合腿）──────
+      # 2026-12-25 v0.12.138 事故复盘：旧内联脚本在直达腿被体积门禁拒发时整步
+      # exit 3 短路 —— 聚合腿循环从未执行，latest 入边为 0、全部历史基座断链；
+      # 且「网络失败」与「门禁拒绝」同为 exit 3，日志只有一行 warning。
+      # 现由 tools/delta_legs.py 逐腿编排：
+      #   · 直达腿失败不再短路聚合腿（任一近八版基座都有单跳直达路径）；
+      #   · make_vcdiff 退出码分流：3 = 诚实跳过（体积门禁 / 无基线，登记
+      #     skipReason），4 = 未解释失败（自动重试一次，仍失败不写 skipReason）；
+      #   · 产出 delta-report.json + step outputs（patch_file / extra_bundle /
+      #     skip_reason / transient）。
+      # N-UPD-005（§4.3 交付矩阵）不变：full → 脚本内直接跳过；patch → 直达腿
+      # 未就绪即 exit 1 红灯拒发；auto → 腿状态交发布后门禁裁决。
+      - name: Generate vcdiff delta legs (N-UPD-004 / N-UPD-006)
         id: delta
         continue-on-error: ${{ env.DELIVERY_MODE != 'patch' }}
         env:
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xdelta3
-          # N-UPD-005：full 模式显式跳过差分（不产 patch_file → 发布侧走整包）。
-          if [ "$DELIVERY_MODE" = "full" ]; then
-            echo "::notice::delivery_mode=full —— 显式整包交付，跳过差分生成"
-            echo "skip=1" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          CHANNEL_JSON=$(curl -fsSL --max-time 30 \
-            -H "Authorization: Bearer $RELEASE_TOKEN" \
-            -H "Accept: application/vnd.github.raw" \
-            "https://api.github.com/repos/abyss-tool/Abyss-Tools-Release/contents/version.json?ref=main" || echo '')
-          PREV_TAG=$(echo "$CHANNEL_JSON" | jq -r '.tag // empty')
-          PREV_SHA=$(echo "$CHANNEL_JSON" | jq -r '.download.sha256 // empty')
-          if [ -z "$PREV_TAG" ] || [ -z "$PREV_SHA" ]; then
-            if [ "$DELIVERY_MODE" = "patch" ]; then
-              echo "::error::delivery_mode=patch 但通道无上一版基线 —— 红灯拒发（N-UPD-005）"
-              exit 1
-            fi
-            echo "::warning::通道无上一版基线（首次发布？）—— 跳过差分，整包发布"
-            echo "skip=1" >> "$GITHUB_OUTPUT"
-            exit 3
-          fi
-          mkdir -p "$RUNNER_TEMP/abyss-delta"
-          if python3 tools/make_vcdiff.py \
-              --target "${{ steps.apk.outputs.path }}" \
-              --from-tag "$PREV_TAG" \
-              --to-tag "v${{ steps.version.outputs.version_name }}" \
-              --base-sha256 "$PREV_SHA" \
-              --out "$RUNNER_TEMP/abyss-delta/patch.vcdiff" \
-              --meta-out "$RUNNER_TEMP/abyss-delta/patch-meta.json"; then
-            echo "patch_file=$RUNNER_TEMP/abyss-delta/patch.vcdiff" >> "$GITHUB_OUTPUT"
-            echo "patch_meta=$RUNNER_TEMP/abyss-delta/patch-meta.json" >> "$GITHUB_OUTPUT"
-          else
-            if [ "$DELIVERY_MODE" = "patch" ]; then
-              echo "::error::delivery_mode=patch 差分生成失败（体积不划算 / 基线不可得）—— 红灯拒发，绝不静默整包（N-UPD-005）"
-              exit 1
-            fi
-            echo "::warning::差分生成跳过/失败（体积不划算 / 基线不可得）—— 整包发布照常"
-            echo "skip=1" >> "$GITHUB_OUTPUT"
-            exit 3
-          fi
-
-          # ── 多基座聚合腿（P0 修复）：最近 3 个历史 tag（不含 N-1 直达基）
-          #    任一失败只告警（该基座回退 BFS/整包，不阻断发布）；产出的
-          #    (patch, meta) 对写入 extras.list（TAB 分隔），由 Publish 步经
-          #    --extra-patch-list 消费 —— 动态数量不经 step outputs 传递。
-          #    基摘要门禁（NB-24）也从 patches.json 历史腿回查：tag 的 APK
-          #    摘要 = 任一 toTag==tag 条目的 targetSha256（清单受 detached
-          #    签名保护，可信）；查不到 → 不传 --base-sha256，make_vcdiff
-          #    按下载实测摘要记录 baseSha256（客户端合成侧仍有双重校验）。
-          AGGREGATE_COUNT=0
-          EXTRAS_LIST="$RUNNER_TEMP/abyss-delta/extras.list"
-          : > "$EXTRAS_LIST"
-          PATCHES_JSON=$(curl -fsSL --max-time 30 \
-            -H "Authorization: Bearer $RELEASE_TOKEN" \
-            -H "Accept: application/vnd.github.raw" \
-            "https://api.github.com/repos/abyss-tool/Abyss-Tools-Release/contents/patches.json?ref=main" || echo '{}')
-          HISTORY_TAGS=$(curl -fsSL --max-time 30 \
-            -H "Authorization: Bearer $RELEASE_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/abyss-tool/Abyss-Tools-Release/releases?per_page=8" \
-            | jq -r '[.[] | select(.draft == false) | .tag_name] | .[1:4] | .[]' || echo '')
-          for BASE_TAG in $HISTORY_TAGS; do
-            [ -z "$BASE_TAG" ] && continue
-            BASE_SHA=$(echo "$PATCHES_JSON" | jq -r \
-              --arg t "$BASE_TAG" \
-              '[(.patches // [])[], (.aggregates // [])[]] | map(select(.toTag == $t and .targetSha256 != null)) | .[0].targetSha256 // empty')
-            BASE_ARGS=()
-            if [ -n "$BASE_SHA" ]; then
-              BASE_ARGS=(--base-sha256 "$BASE_SHA")
-            fi
-            if python3 tools/make_vcdiff.py \
-                --target "${{ steps.apk.outputs.path }}" \
-                --from-tag "$BASE_TAG" \
-                --to-tag "v${{ steps.version.outputs.version_name }}" \
-                "${BASE_ARGS[@]}" \
-                --out "$RUNNER_TEMP/abyss-delta/extra-${BASE_TAG}.vcdiff" \
-                --meta-out "$RUNNER_TEMP/abyss-delta/extra-${BASE_TAG}-meta.json"; then
-              AGGREGATE_COUNT=$((AGGREGATE_COUNT + 1))
-              printf '%s\t%s\n' \
-                "$RUNNER_TEMP/abyss-delta/extra-${BASE_TAG}.vcdiff" \
-                "$RUNNER_TEMP/abyss-delta/extra-${BASE_TAG}-meta.json" >> "$EXTRAS_LIST"
-            else
-              echo "::warning::聚合腿 $BASE_TAG 生成跳过（体积不划算 / 基线不可得）—— 该基座回退 BFS/整包"
-            fi
-          done
-          echo "aggregate_count=$AGGREGATE_COUNT" >> "$GITHUB_OUTPUT"
-          echo "extra_bundle=$EXTRAS_LIST" >> "$GITHUB_OUTPUT"
-          echo "✓ 多基座聚合腿：$AGGREGATE_COUNT 条 → $EXTRAS_LIST"
+          python3 tools/delta_legs.py \
+            --target "${{ steps.apk.outputs.path }}" \
+            --to-tag "v${{ steps.version.outputs.version_name }}" \
+            --out-dir "$RUNNER_TEMP/abyss-delta" \
+            --delivery-mode "$DELIVERY_MODE" \
+            --github-output "$GITHUB_OUTPUT"
 
       # ── N-SEC-001 清单签名材料准备（fail-closed：缺 secret 拒绝发布）──
       # 公钥唯一事实源 = ChannelSignatureVerifier.kt TRUSTED_KEYS，
@@ -430,6 +347,12 @@ jobs:
             args+=(--extra-patch-list "${{ steps.delta.outputs.extra_bundle }}")
             echo "多基座聚合腿：$(wc -l < "${{ steps.delta.outputs.extra_bundle }}") 条"
           fi
+          # N-UPD-006：直达腿被体积门禁诚实拒发时登记 skipReason（随清单签名），
+          # 发布后门禁据此区分「已解释降级」与「静默断链」；未解释失败不传。
+          if [ -n "${{ steps.delta.outputs.skip_reason }}" ]; then
+            args+=(--patch-skip-reason "${{ steps.delta.outputs.skip_reason }}")
+            echo "::notice::本版差分诚实跳过：${{ steps.delta.outputs.skip_reason }}（整包交付）"
+          fi
           if [ -f "$NOTES_FILE" ]; then
             # C-02：说明文件「首行 H1 = 标题 / 其余 = 要点」拆分 —— 只把要点行
             # （- / * / 数字编号开头）喂给 --notes。旧链路整文件逐行喂入，H1 与
@@ -472,9 +395,125 @@ jobs:
           fi
           python3 tools/publish_release.py "${args[@]}"
 
+      # ── N-UPD-006：发布后通道可达性门禁 ─────────────────────────────
+      # 对已发布的真实通道（发布仓 main）裁决：HEALTHY / DEGRADED（已解释降级，
+      # 琥珀）/ BROKEN（不可达且未解释，红灯）。体检报告写入发布仓
+      # channel-health.json（诊断文件，不签名，客户端不读）。
+      # 退出码 5 = 门禁自身无法运行（API 瞬时错误）→ 不判定通道故障，告警放行。
+      - name: Channel reachability gate (N-UPD-006)
+        id: gate
+        continue-on-error: true
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          set +e
+          python3 tools/channel_reachability_gate.py --remote \
+            --token "$RELEASE_TOKEN" \
+            --report-out "$RUNNER_TEMP/channel-health.json" \
+            --publish-report \
+            --github-output "$GITHUB_OUTPUT" | tee "$RUNNER_TEMP/channel-health.txt"
+          code=${PIPESTATUS[0]}
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          {
+            echo "### 通道可达性门禁（v${{ steps.version.outputs.version_name }}）"
+            echo '```'
+            cat "$RUNNER_TEMP/channel-health.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$code" in
+            0) echo "::notice::通道可达性门禁：HEALTHY" ;;
+            2) echo "::warning::通道可达性门禁：DEGRADED —— 本版差分被体积门禁诚实跳过，整包交付（已登记 skipReason）" ;;
+            5) echo "::warning::通道门禁自身无法运行（API 瞬时错误）—— 不判定通道故障，稍后可手动跑 delta_repair.yml 复检"; code=0 ;;
+            *) echo "::error::通道可达性门禁：BROKEN —— 最新版差分不可达且未解释" ;;
+          esac
+          exit "$code"
+
+      # 未解释失败（网络 / API / 编码）导致的 BROKEN：同一作业内自动补发一次
+      # （FR-003「一次自动重试 → 自动补发」）。已解释降级与结构性失败不补发。
+      - name: Delta repair (unexplained failure only)
+        id: repair
+        continue-on-error: true
+        if: steps.gate.outputs.verdict == 'BROKEN' && steps.delta.outputs.transient == '1'
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          bash tools/delta_repair.sh \
+            "v${{ steps.version.outputs.version_name }}" \
+            "${{ steps.version.outputs.version_code }}" \
+            "$SEED_FILE" "$PUBKEY_FILE"
+
+      - name: Channel reachability gate (re-check after repair)
+        id: gate_recheck
+        continue-on-error: true
+        if: steps.repair.outcome != 'skipped'
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          set +e
+          python3 tools/channel_reachability_gate.py --remote \
+            --token "$RELEASE_TOKEN" \
+            --report-out "$RUNNER_TEMP/channel-health.json" \
+            --publish-report \
+            --github-output "$GITHUB_OUTPUT" | tee "$RUNNER_TEMP/channel-health.txt"
+          code=${PIPESTATUS[0]}
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          exit "$code"
+
+      # BROKEN：开 Issue（同 tag 已有则追评），附体检报告与补发结果
+      - name: Channel health issue (BROKEN only)
+        if: steps.gate.outputs.verdict == 'BROKEN' || steps.gate_recheck.outputs.verdict == 'BROKEN'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.version.outputs.version_name }}"
+          REPO_URL="${{ github.server_url }}/${{ github.repository }}"
+          BODY_FILE="$RUNNER_TEMP/channel-health-issue.md"
+          {
+            echo "## 通道可达性门禁：BROKEN（\`$TAG\`）"
+            echo
+            echo "- 发布仓体检报告：\`channel-health.json\`（发布仓 main）"
+            echo "- 修复入口：Actions → **Delta Repair**（\`delta_repair.yml\`），tag 填 \`$TAG\`"
+            echo "- 补发尝试：${{ steps.repair.outcome == 'skipped' && '未触发（非未解释失败）' || steps.repair.conclusion }}"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/channel-health.txt"
+            echo '```'
+            echo
+            echo "来源：[自动发布作业]($REPO_URL/actions/runs/${{ github.run_id }})"
+          } > "$BODY_FILE"
+          gh label create channel-health --color D93F0B --description "通道可达性门禁红灯（N-UPD-006）" || true
+          existing="$(gh issue list --label channel-health --state open --search "$TAG in:title" --json number --jq '.[0].number')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file "$BODY_FILE"
+            echo "::notice::已追评既有通道健康 Issue #$existing"
+          else
+            gh issue create \
+              --title "通道健康红灯：$TAG 差分不可达且未解释（N-UPD-006）" \
+              --label channel-health \
+              --body-file "$BODY_FILE"
+          fi
+
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: abyss-tools-auto-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+      - name: Upload channel health report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: abyss-channel-health
+          path: |
+            ${{ runner.temp }}/channel-health.json
+            ${{ runner.temp }}/abyss-delta/delta-report.json
+          if-no-files-found: ignore
+
+      # 最后一步才让作业变红：整包已发布可用，红灯只表示「差分通道不可达且
+      # 没人能解释为什么」—— 前面的 Issue / 产物上传必须先完成。
+      - name: Fail job on BROKEN channel (N-UPD-006)
+        if: steps.gate.outputs.verdict == 'BROKEN' || steps.gate_recheck.outputs.verdict == 'BROKEN'
+        run: |
+          echo "::error::通道可达性门禁 BROKEN：整包已发布可用，但差分通道不可达且未解释 —— 见 channel-health Issue"
+          exit 1
