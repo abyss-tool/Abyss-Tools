@@ -110,7 +110,7 @@
 | AC-3 | 编辑模式裁决：任意动词放行 + 多语句拒绝；「编辑放行的写语句在只读全拒」语义分层互斥断言 |
 | AC-4 | 标识符引用与 CSV 转义：`ta"ble` 转义 / 空标识符拒绝；逗号 / 引号 / 换行单元转义；null 与空串同形如实标注 |
 | AC-5 | 会话纪律：openUi 变更 / 离页时工作目录清理（DisposableEffect 唯一持有）；写回前指纹复核（源更新 → 中止 + 冻结建议文案） |
-| AC-6 | `bash tools/local_gate.sh --jvm` 30 步全绿；`./gradlew test` 全绿；CI `Build & Test` 为合并判决唯一事实源 |
+| AC-6 | `bash tools/local_gate.sh --jvm` 31 步全绿（N-DSG-002 起含 route_ui_lint）；`./gradlew test` 全绿；CI `Build & Test` 为合并判决唯一事实源 |
 
 ## 8. 实现清单
 

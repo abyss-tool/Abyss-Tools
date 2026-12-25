@@ -103,7 +103,7 @@
 | AC-3 | 列表解析：值内等号不截断（`Pixel=8 Pro`）、null 字面量归 null、坏行跳过计数、CRLF 兼容 |
 | AC-4 | VerifiedAction 指令序列（伪造网关）：put 的 apply/verify 命令序与 `expect` 判定；回滚双形态（旧值 null → `settings delete`；非空 → `settings put` 旧值）；delete 读回 null 才算生效 |
 | AC-5 | 红名单 / 哨兵键静态表：`adb_enabled` / `usb_debugging` 在册；`mock_location` 路由位置伪装；两表零重叠 |
-| AC-6 | `bash tools/local_gate.sh --jvm` 30 步全绿；`./gradlew test` 全绿；CI `Build & Test` 为合并判决唯一事实源 |
+| AC-6 | `bash tools/local_gate.sh --jvm` 31 步全绿（N-DSG-002 起含 route_ui_lint）；`./gradlew test` 全绿；CI `Build & Test` 为合并判决唯一事实源 |
 
 ## 8. 实现清单
 

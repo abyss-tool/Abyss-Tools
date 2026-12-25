@@ -117,7 +117,7 @@
 | AC-3 | xref 与夹具预置引用表一致：func_a 的重定位引用 1 条（R_AARCH64_ABS64）+ 字面命中恰为构造偏移；无值符号（UND）不做启发式扫描 |
 | AC-4 | 解析器纯 JVM：模块零 Android import（包结构隔离，`ElfReader` 抽象为界） |
 | AC-5 | 大文件纪律：偏移读取不落盘不整载（`ElfSession` 随机访问实现）；报告导出截断如实标注 |
-| AC-6 | `bash tools/local_gate.sh --jvm` 30 步全绿；`./gradlew test` 全绿；CI `Build & Test` 为合并判决唯一事实源 |
+| AC-6 | `bash tools/local_gate.sh --jvm` 31 步全绿（N-DSG-002 起含 route_ui_lint）；`./gradlew test` 全绿；CI `Build & Test` 为合并判决唯一事实源 |
 
 ## 8. 实现清单
 

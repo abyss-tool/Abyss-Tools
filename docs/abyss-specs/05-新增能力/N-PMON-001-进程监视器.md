@@ -101,7 +101,7 @@
 | AC-3 | 命令形态钉死：processList / meminfoOf / forceStop / pidOf / procMeminfo 五条形态被单测锁定；注入样包名被 `requireSafeToken` 拒绝 |
 | AC-4 | 过滤档与搜索：全部 / 应用 / 内核三档 + 名称 / PID 搜索行为契约（`SysProbeCommandsTest`） |
 | AC-5 | 模块零 manifest 组件（不驻留、无广播、无服务）—— dump 快照语义的静态证据 |
-| AC-6 | `bash tools/local_gate.sh --jvm` 30 步全绿；`./gradlew test` 全绿；CI `Build & Test` 为合并判决唯一事实源 |
+| AC-6 | `bash tools/local_gate.sh --jvm` 31 步全绿（N-DSG-002 起含 route_ui_lint）；`./gradlew test` 全绿；CI `Build & Test` 为合并判决唯一事实源 |
 
 ## 8. 实现清单
 
