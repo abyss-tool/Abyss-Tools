@@ -712,3 +712,15 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Pr
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: PrivilegeWorkbenchCard( :: 权限分区接入工作台（归墟卡之后）
 app/src/main/kotlin/com/abyss/tools/privilege/CapabilityGuideIntents.kt :: fun openShizukuActivation( :: SHIZUKU_ACTIVATION 分支（T0/T1 只发 Intent 不 exec）
 app/src/main/kotlin/com/abyss/tools/privilege/WorkbenchStateMapper.kt :: fun rememberPrivilegeWorkbenchState( :: 工作台状态装配（双壳同构注入）
+
+# ── N-SCN-002 · 场景引擎 v2（2026-12）──────────────────────────────
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioV2Models.kt :: object ScenarioValidationV2 :: v2 契约校验矩阵（六轴取值域 / 作用域矩阵 / perApp / P-5 守护位，fail-closed）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioV2Models.kt :: object ScenarioMigration :: v1 → v2 迁移桥（旧档只读，迁移票摘要）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioCommandsV2.kt :: object ScenarioCommandsV2 :: v2 命令单一事实源（字段 ↔ 命令 ↔ 读回 ↔ 旧态 token）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioResolver.kt :: fun merge( :: 全局档 × 单应用覆写合并（纯函数，会话覆写强制守护位）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioPlannerV2.kt :: fun preview( :: v2 差异预览（纯函数零网关，AC-001）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioEngineV2.kt :: suspend fun restore( :: 会话覆写还原（VerifiedAction 读回断言还原值）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioAutoApply.kt :: object ScenarioAutoApplyPlanner :: 自动套用编排内核（冷却 / 还原先于套用 / 失效事件，纯 JVM）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioAutoApply.kt :: class ScenarioReconcileWorker( :: 周期核验 Worker（≥15min，读回不一致才回全局档）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioScreenV2.kt :: internal fun ScenarioScreenV2( :: 场景引擎 v2 页（六轴面板 / 单应用详情 / 预览 / 报告 / 自动套用）
+tools/scenario_v2_gate.py :: def check_s7( :: 第 32 步门禁（v2 契约 / 作用域 / perApp / 命令面 / 冒称文案 / 守护位 / 预览纯度）

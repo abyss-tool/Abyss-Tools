@@ -81,6 +81,7 @@ import com.abyss.tools.feature.clipboard.ClipboardHub
 import com.abyss.tools.feature.clipboard.ClipboardHubWiring
 import com.abyss.tools.feature.clipboard.ClipboardUserService
 import com.abyss.tools.feature.battery.TelemetryHub
+import com.abyss.tools.feature.syspower.ScenarioAutoApplyHub
 import com.abyss.tools.feature.blueprint.TriggerReceiver
 import com.abyss.tools.feature.interactive.MpkgExtractor
 import com.abyss.tools.feature.disguise.DisguiseSettings
@@ -477,6 +478,11 @@ object ServiceRegistry {
         // 仅挂采样器与诊断出口（零作业：WorkManager 周期任务只有用户在
         // 「设备健康时间线」页开启开关后才 enqueue —— 冷启动零后台动作）。
         TelemetryHub.sampler = DeviceTelemetrySampler(appContext, shellGateway)
+
+        // ── N-SCN-002 场景引擎自动套用 ─────────────────────────────────────
+        // 仅挂周期核验的网关挂点（零作业：WorkManager 周期任务只有用户在场景
+        // 引擎页开启自动套用后才 enqueue —— 冷启动零后台动作）。
+        ScenarioAutoApplyHub.gatewayProvider = { shellGateway }
         TelemetryDiagnostics.sink = TelemetryDiagnostics { msg ->
             DiagnosticsLog.warn(
                 DiagnosticsLog.Kind.GENERAL,

@@ -47,6 +47,8 @@ dependencies {
     implementation(libs.compose.material.icons.core)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    // N-SCN-002：自动套用周期核验走 WorkManager（≥15min，无 FGS / 无开机自启）
+    implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
