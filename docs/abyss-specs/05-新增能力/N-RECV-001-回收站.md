@@ -59,7 +59,7 @@
 | FR-001 | 三段式入站 | `FileMgrState.deleteRow`：载荷拷贝（SAF 流式 / 本应用递归 / shell 分块）→ `writeMeta` → 删原件（SAF 布尔断言 / 本应用 `deleteRecursively` 断言 / shell `VerifiedAction` 读回断言 + 载荷写回回滚）；catch 分支清理半成品条目 |
 | FR-002 | 目录布局 | `filesDir/filemgr/trash/<时间戳-随机>/{payload, meta.json}`；`payload` 固定名避免与 meta 撞名；同名冲突由条目目录随机后缀天然消除 |
 | FR-003 | 7 天保留与自动清扫 | `FileMgrTrash.sweep`：回收站页每次打开先清扫（无后台常驻）；只动「meta 可读且超期」的条目，损坏条目不动 |
-| FR-004 | 恢复计划 fail-closed | `FileMgrTrash.planRestore(meta, targetExists, targetWritable)`：`Occupied`（目标被占用）/ `NotWritable`（shell 只读或父消失）/ `Broken`（条目损坏）均保留条目并给人话理由；SAF 恢复后占用检查优先于 `createDocument`；本应用目录载荷恢复支持整树递归 |
+| FR-004 | 恢复计划 fail-closed | `FileMgrTrash.planRestore(meta, targetExists, targetWritable)`：`Occupied`（目标被占用）/ `NotWritable`（shell 只读或父消失）/ `Broken`（条目损坏）均保留条目并给人话理由；SAF 恢复后占用检查优先于 `createDocument`；目录载荷（SAF / 本应用）恢复支持整树递归重建（逐层 `createDocument` / `mkdirs` + 流式写回） |
 | FR-005 | 彻底删除与清空 | 单条 `purgeTrash`（确认对话框）；清空 `emptyTrash` **二段确认**（连续两个对话框：确认 → 再次确认「不可恢复」）；部分失败如实计数上报 |
 | FR-006 | 损坏条目照列 | `TrashRow.isBroken` 徽章「损坏条目」+ 恢复按钮缺位（可人工彻底删除），页面不吞不猜 |
 

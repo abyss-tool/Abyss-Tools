@@ -264,8 +264,12 @@ internal class FileMgrController(
             is FsLocation.Saf -> onOpenPreview(Uri.parse(FileMgrIo.safDocUri(loc, row.ref)), row.name)
             is FsLocation.Local -> {
                 val staged = withContext(Dispatchers.IO) {
+                    val source = File(row.ref)
+                    if (source.length() > FileMgrIo.PREVIEW_STAGE_LIMIT_BYTES) {
+                        throw IOException("文件 ${FsBytes.format(source.length())} 超出预览暂存上限，已拒绝")
+                    }
                     val target = File(FileMgrIo.previewStageDir(context), row.name)
-                    File(row.ref).copyTo(target, overwrite = true)
+                    source.copyTo(target, overwrite = true)
                     target
                 }
                 onOpenPreview(FileMgrIo.stagedContentUri(context, staged), row.name)
@@ -286,8 +290,12 @@ internal class FileMgrController(
             val uri = when (val loc = state.panes[paneIndex].location) {
                 is FsLocation.Saf -> Uri.parse(FileMgrIo.safDocUri(loc, row.ref))
                 is FsLocation.Local -> withContext(Dispatchers.IO) {
+                    val source = File(row.ref)
+                    if (source.length() > FileMgrIo.PREVIEW_STAGE_LIMIT_BYTES) {
+                        throw IOException("文件 ${FsBytes.format(source.length())} 超出分享暂存上限，已拒绝")
+                    }
                     val target = File(FileMgrIo.previewStageDir(context), row.name)
-                    File(row.ref).copyTo(target, overwrite = true)
+                    source.copyTo(target, overwrite = true)
                     FileMgrIo.stagedContentUri(context, target)
                 }
                 is FsLocation.Shell -> withContext(Dispatchers.IO) {
@@ -653,17 +661,18 @@ internal class FileMgrController(
                         val occupied = FileMgrIo.findSafChild(context, meta.originParent, meta.displayName).getOrNull() != null
                         val plan = FileMgrTrash.planRestore(meta, occupied, targetWritable = true)
                         check(plan is FileMgrTrash.RestorePlan.Ready) { restoreDenyReason(plan) }
-                        val created = android.provider.DocumentsContract.createDocument(
-                            context.contentResolver,
-                            Uri.parse(meta.originParent),
-                            FileMgrIo.guessMime(meta.displayName),
-                            meta.displayName,
-                        )?.toString() ?: throw IOException("目标位置创建失败，条目保留")
-                        val output = context.contentResolver.openOutputStream(Uri.parse(created))
-                            ?: throw IOException("目标位置不可写，条目保留")
-                        output.use { sink ->
-                            if (payload.isDirectory) throw IOException("SAF 目录载荷恢复待后续批次（条目保留）")
-                            java.io.FileInputStream(payload).use { it.copyTo(sink) }
+                        if (payload.isDirectory) {
+                            restoreSafTree(payload, Uri.parse(meta.originParent), meta.displayName)
+                        } else {
+                            val created = android.provider.DocumentsContract.createDocument(
+                                context.contentResolver,
+                                Uri.parse(meta.originParent),
+                                FileMgrIo.guessMime(meta.displayName),
+                                meta.displayName,
+                            )?.toString() ?: throw IOException("目标位置创建失败，条目保留")
+                            val output = context.contentResolver.openOutputStream(Uri.parse(created))
+                                ?: throw IOException("目标位置不可写，条目保留")
+                            output.use { sink -> java.io.FileInputStream(payload).use { it.copyTo(sink) } }
                         }
                     }
                     ChannelKind.SHELL.name -> {
@@ -696,6 +705,35 @@ internal class FileMgrController(
         }
         if (!target.mkdirs()) throw IOException("无法重建目录：${target.name}")
         source.listFiles()?.forEach { child -> copyDir(child, File(target, child.name)) }
+    }
+
+    /** SAF 目录载荷整树恢复：逐层 createDocument 重建目录并流式写回文件。 */
+    private suspend fun restoreSafTree(payloadDir: File, parentUri: Uri, name: String) {
+        val dirUri = withContext(Dispatchers.IO) {
+            android.provider.DocumentsContract.createDocument(
+                context.contentResolver,
+                parentUri,
+                android.provider.DocumentsContract.Document.MIME_TYPE_DIR,
+                name,
+            ) ?: throw IOException("目标位置创建目录失败，条目保留")
+        }
+        payloadDir.listFiles()?.forEach { child ->
+            if (child.isDirectory) {
+                restoreSafTree(child, dirUri, child.name)
+            } else {
+                withContext(Dispatchers.IO) {
+                    val created = android.provider.DocumentsContract.createDocument(
+                        context.contentResolver,
+                        dirUri,
+                        FileMgrIo.guessMime(child.name),
+                        child.name,
+                    )?.toString() ?: throw IOException("目标位置创建文件失败，条目保留")
+                    val output = context.contentResolver.openOutputStream(Uri.parse(created))
+                        ?: throw IOException("目标位置不可写，条目保留")
+                    output.use { sink -> java.io.FileInputStream(child).use { it.copyTo(sink) } }
+                }
+            }
+        }
     }
 
     private fun restoreDenyReason(plan: FileMgrTrash.RestorePlan): String = when (plan) {

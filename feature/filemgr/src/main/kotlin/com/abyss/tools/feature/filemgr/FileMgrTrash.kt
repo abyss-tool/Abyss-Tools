@@ -78,7 +78,7 @@ object FileMgrTrash {
         return dir
     }
 
-    /** 全量扫描（meta / payload 缺失 → broken 条目，照列不吞）。 */
+    /** 全量扫描（meta / payload 缺失 → broken 条目，照列不吞；载荷可为目录树）。 */
     fun scan(root: File): List<TrashEntry> {
         val dirs = root.listFiles { f -> f.isDirectory } ?: return emptyList()
         return dirs.map { dir ->
@@ -87,7 +87,7 @@ object FileMgrTrash {
                 if (!file.isFile) return@runCatching null
                 json.decodeFromString(TrashMeta.serializer(), file.readText())
             }.getOrNull()
-            TrashEntry(dir = dir, meta = meta, payload = File(dir, PAYLOAD_NAME).takeIf { it.isFile })
+            TrashEntry(dir = dir, meta = meta, payload = File(dir, PAYLOAD_NAME).takeIf { it.exists() })
         }.sortedByDescending { it.meta?.deletedAtMs ?: 0L }
     }
 
