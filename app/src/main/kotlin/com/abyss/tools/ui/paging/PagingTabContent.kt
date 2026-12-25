@@ -90,8 +90,10 @@ import com.abyss.tools.feature.settings.SettingsRepository
 import com.abyss.tools.feature.settings.SettingsScreen
 import com.abyss.tools.feature.settings.SettingsSectionScreen
 import com.abyss.tools.feature.settings.SettingsSections
+import com.abyss.tools.feature.shizukukit.NexusConsoleScreen
 import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
 import com.abyss.tools.nexus.rememberNexusConsoleState
+import com.abyss.tools.nexus.rememberNexusProviderSummary
 import com.abyss.tools.nexus.rememberNexusPermissionSummary
 import com.abyss.tools.privilege.rememberPrivilegeWorkbenchState
 import com.abyss.tools.feature.syspower.DeviceAdminScreen
@@ -322,6 +324,11 @@ private fun PagingScreenRouter(
             onOpenDiagnostics = {
                 backStack.push(Screen.SettingsSection(SettingsSections.DIAGNOSTICS))
             },
+            // N-NXS-001 M4：归墟引擎卡（原权限管理）—— Provider 读数 + 控制台
+            // 独立页入口 + 重新探测（双壳同构）。
+            nexusProviders = rememberNexusProviderSummary(shizukuStatus),
+            onOpenNexus = { backStack.push(Screen.Nexus) },
+            onRefreshNexus = { registry.refreshNexus() },
         )
 
         Screen.NavHub -> NavHubScreen(
@@ -336,6 +343,19 @@ private fun PagingScreenRouter(
             launcherIcons = registry.launcherIconGateway,
             bottomClearance = bottomClearance,
         )
+
+        // N-NXS-001 M4：归墟引擎控制台独立页（仪表盘首屏卡 / 工具箱页头 /
+        // 设置权限分区三处入口，双壳同构）。
+        Screen.Nexus -> {
+            val nexusConsole = rememberNexusConsoleState(shizukuStatus, privilegeSnapshot)
+            NexusConsoleScreen(
+                state = nexusConsole,
+                onBack = { backStack.pop() },
+                onRefresh = { registry.refreshNexus() },
+                onStartRoot = { registry.startNexus() },
+                onOpenShizuku = deps.onOpenShizuku,
+            )
+        }
 
         // FEAT-048 anurjs：模块库 / 详情与运行容器 / 审计接线台（第 5 个 tab）
         Screen.Anur -> AnurScreen(
@@ -381,9 +401,10 @@ private fun PagingScreenRouter(
             onOpenAppearanceDetail = { pageId ->
                 backStack.push(Screen.AppearanceDetail(pageId))
             },
-            // N-NXS-001：归墟引擎摘要与控制台入口（设置 → 权限分区，双壳同构）
+            // N-NXS-001：归墟引擎摘要与控制台入口（设置 → 权限分区，双壳同构；
+            // M4 起直达控制台独立页）
             nexusSummary = rememberNexusPermissionSummary(),
-            onOpenNexus = { backStack.push(Screen.Tool(ToolCatalog.ID_SHIZUKU_KIT)) },
+            onOpenNexus = { backStack.push(Screen.Nexus) },
             // N-PRW-001：提权工作台（归墟卡之后 · 五档阶梯 / Shizuku 四态，双壳同构）
             workbench = rememberPrivilegeWorkbenchState(shizukuStatus, privilegeSnapshot),
             workbenchSnapshot = privilegeSnapshot,
@@ -551,19 +572,15 @@ private fun PagingScreenRouter(
                     onOpenApp = { backStack.push(Screen.AppManagerDetail(it)) },
                 )
 
-                ToolCatalog.ID_SHIZUKU_KIT -> {
-                    val nexusConsole = rememberNexusConsoleState(shizukuStatus, privilegeSnapshot)
-                    ShizukuKitScreen(
-                        gateway = registry.nexusShellGateway,
-                        shizukuStatus = shizukuStatus,
-                        onRequestShizukuPermission = deps.onRequestShizukuPermission,
-                        onOpenShizuku = deps.onOpenShizuku,
-                        onBack = { backStack.pop() },
-                        nexus = nexusConsole,
-                        onRefreshNexus = { registry.refreshNexus() },
-                        onStartNexus = { registry.startNexus() },
-                    )
-                }
+                ToolCatalog.ID_SHIZUKU_KIT -> ShizukuKitScreen(
+                    gateway = registry.nexusShellGateway,
+                    shizukuStatus = shizukuStatus,
+                    onRequestShizukuPermission = deps.onRequestShizukuPermission,
+                    onOpenShizuku = deps.onOpenShizuku,
+                    onBack = { backStack.pop() },
+                    // N-NXS-001 M4：页头「归墟引擎」直达控制台独立页
+                    onOpenNexus = { backStack.push(Screen.Nexus) },
+                )
 
                 ToolCatalog.ID_QR_CRAFT -> QrCraftScreen(
                     onBack = { backStack.pop() },

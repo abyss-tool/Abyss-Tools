@@ -44,6 +44,26 @@ data class NexusFacet(
             else -> phase
         }
 
+    /**
+     * 相位短标签（N-NXS-001 M4 · 仪表盘归墟引擎卡的徽章文案，四字以内）。
+     * 与 [summary] 的分工：summary 是完整句（控制台 / 诊断导出用），这里是徽章位。
+     * 未知相位名如实回落原名，不猜、不并入「未激活」。
+     */
+    val phaseLabel: String
+        get() = when {
+            !probed -> "未探测"
+            ready -> "就绪"
+            reconnectAttempt > 0 -> "重连中"
+            else -> when (phase) {
+                PHASE_IDLE -> "未激活"
+                "EnvMissing" -> "环境缺失"
+                "Preserved", "Spawning", "Bound" -> "启动中"
+                PHASE_DEAD -> "已断开"
+                PHASE_FAILED -> "启动失败"
+                else -> phase
+            }
+        }
+
     /** 服务端身份的人话（null = 未知）。 */
     val serverIdentity: String?
         get() = when (serverUid) {
@@ -56,6 +76,8 @@ data class NexusFacet(
     companion object {
         const val PHASE_IDLE: String = "Idle"
         const val PHASE_READY: String = "Ready"
+        const val PHASE_DEAD: String = "Dead"
+        const val PHASE_FAILED: String = "Failed"
 
         /** 尚未探测时的空面（默认值，首帧 fail-closed）。 */
         val UNPROBED: NexusFacet = NexusFacet()

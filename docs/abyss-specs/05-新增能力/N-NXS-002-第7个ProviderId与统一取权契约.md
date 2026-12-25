@@ -102,6 +102,12 @@ data class NexusSnapshot(
 
 `PrivilegeClient` 是**唯一**取权入口；`ShellGateway` 门面（`NexusShellAdapter`）在内部调用它，不对外暴露第二入口。
 
+**功能页注入面（M4，2026-12-26）**：双壳的全部功能页注入点只认 `registry.nexusShellGateway`（`app/.../ui/` 下 `registry.shellGateway` 零容忍，静态门禁 I-10；取权客户端的 `.request(` 调用只许落在归墟实现目录）。`ServiceRegistry.shellGateway` 字段保留不动 —— 它是门面的 delegate 与回滚锚点，回滚 = 任一行注入改回（I-10 随即报红，须同 PR 说明）。
+
+**后台直连登记制（I-11，过渡规则）**：feature 后台组件（`ScheduleAlarmReceiver` / `TriggerReceiver` / `BatteryGuardService` / `DisguiseBootReceiver` ×2 / `GuardOverlayService`）拿不到宿主门面（feature 不可反向依赖 `:app`），以 `BACKGROUND_DIRECT_SITES` 登记锁死「不许再增加」：新增未登记直连即红、登记后消失按僵尸登记报错（迁移一处销一处）。终局走宿主注入（`ShellGatewayHub`），需另立 ADR。
+
+**grant 复用（门面内）**：门面对「同一调用方 + 同一能力集 + 同一份放行事实」复用有效期内的 grant —— 放行事实指纹 `NexusGrantPolicy`（归墟运行态相位 / Binder / 能力 + 统一快照能力集及其新鲜度）任一变化即作废缓存重新取权，TTL 留 6s 余量，Binder 死亡同步作废；取权失败不缓存。每次（重新）取权仍按 §4.4 落审计，高频 `exec` 不再逐条签发。
+
 ### 4.3 授权与吊销
 
 ```kotlin
@@ -156,6 +162,7 @@ class NexusGrantIssuer(
 | V-004 | 授权动作数 = 1，且位于宿主 `NexusGrantIssuer` |
 | V-005 | 同包名不同证书、同 uid 不同包名、过期、能力不足四类均被拒 |
 | V-006 | 旧插件读不到 grant 时 fail-closed，并给出「请升级插件」人话提示 |
+| V-007 | 功能页注入面零直连（I-10）+ 取权调用只在归墟实现目录；后台直连登记制无新增（I-11） |
 | V-009 | `PrivilegeRepository` 是唯一权限 Flow；归墟状态并入同一快照 |
 | V-018 | 审计事件齐全，且日志中无终端输入明文 |
 
@@ -165,7 +172,7 @@ class NexusGrantIssuer(
 |---|---|---|
 | RP-N1 | 探测误判 / 能力位虚标 | 关闭 `nexus_provider_enabled` 特性开关，退回六变体 |
 | RP-N2 | 授权次数 ≠ 1 / 旧插件静默失败 | 双读回切到 `abyss-plugin-linux` 授权点 |
-| RP-N3 | feature 取权失败率超基线 | `shellGateway` 回切直连 |
+| RP-N3 | feature 取权失败率超基线 | 任一行注入 `gateway = registry.nexusShellGateway` 改回 `registry.shellGateway`（单行级；I-10 随即报红，须同 PR 临时降级并写明）；`ServiceRegistry.shellGateway` 字段恒为回滚锚点 |
 
 ## 8. 与既有规格的边界
 

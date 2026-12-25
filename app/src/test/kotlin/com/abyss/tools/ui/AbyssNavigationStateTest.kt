@@ -75,4 +75,23 @@ class AbyssNavigationStateTest {
         assertEquals("appmgr 详情只存包名键，恢复为待重挂", "com.example.app", restored.pendingAppDetailPackage)
         assertNull(AbyssBackStack.restore(listOf("dashboard")).pendingAppDetailPackage)
     }
+
+    @Test
+    fun `归墟控制台独立页 - 序列化往返且不是 tab 根`() {
+        // N-NXS-001 M4：Screen.Nexus 是详情页语义 —— 底栏隐藏、无 tab 高亮、
+        // 进程重建后原位恢复（token "nexus"），pop 回到推入它的页面（仪表盘）。
+        val stack = AbyssBackStack(listOf(Screen.Dashboard, Screen.Nexus))
+
+        val restored = AbyssBackStack.restore(stack.serialize())
+
+        assertEquals(listOf("dashboard", "nexus"), stack.serialize())
+        assertEquals(restored.serialize(), stack.serialize())
+        assertEquals(Screen.Nexus, restored.current)
+        assertEquals("nexus", Screen.Nexus.stateKey())
+        assertEquals("详情页：无 tab 语义", -1, restored.tabIndex)
+        assertTrue(restored.canPop)
+        assertFalse(restored.showBottomBar)
+        restored.pop()
+        assertEquals(Screen.Dashboard, restored.current)
+    }
 }

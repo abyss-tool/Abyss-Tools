@@ -193,8 +193,10 @@ import com.abyss.tools.feature.settings.SettingsSections
 import com.abyss.tools.feature.settings.AppearanceDetailPages
 import com.abyss.tools.feature.settings.AppearanceDetailScreen
 import com.abyss.tools.feature.settings.MpkgScanScreen
+import com.abyss.tools.feature.shizukukit.NexusConsoleScreen
 import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
 import com.abyss.tools.nexus.rememberNexusConsoleState
+import com.abyss.tools.nexus.rememberNexusProviderSummary
 import com.abyss.tools.nexus.rememberNexusPermissionSummary
 import com.abyss.tools.privilege.rememberPrivilegeWorkbenchState
 import com.abyss.tools.feature.syspower.DeviceAdminScreen
@@ -263,6 +265,12 @@ sealed interface Screen {
     data class SettingsSection(val sectionId: String) : Screen
 
     /**
+     * N-NXS-001 M4：归墟引擎控制台独立页。主入口在仪表盘首屏「归墟引擎」卡
+     *（工具箱页头 / 设置权限分区两处同构入口），不新增第五个 tab。
+     */
+    data object Nexus : Screen
+
+    /**
      * N-UI-005 · 外观三级详情页（设置 → 界面 → 详情）：pageId ∈
      * AppearanceDetailPages（壁纸与背景 / 玻璃与液滴 / 应用图标），
      * 未知 id fail-closed 丢弃（与 SettingsSection 同纪律）。
@@ -290,6 +298,7 @@ internal fun Screen.stateKey(): String = when (this) {
     Screen.AnurAudit -> "anur:audit"
     is Screen.AnurDetail -> "anur:$moduleId"
     is Screen.SettingsSection -> "settings:$sectionId"
+    Screen.Nexus -> "nexus"
     is Screen.AppearanceDetail -> "appearance:$pageId"
     is Screen.PluginDetail -> "plugin:$pluginId"
     is Screen.Tool -> if (ungated) "tool!:$toolId" else "tool:$toolId"
@@ -374,7 +383,7 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
             // 无 tab 语义 —— fail-closed 返回越界值，绝不误高亮任何一格。
             is Screen.PluginDetail, is Screen.Tool, is Screen.AppManagerDetail,
             is Screen.SettingsSection, Screen.MpkgScan, is Screen.AppearanceDetail,
-            is Screen.AnurDetail, Screen.AnurAudit,
+            is Screen.AnurDetail, Screen.AnurAudit, Screen.Nexus,
             -> -1
         }
 
@@ -430,6 +439,7 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
             Screen.AnurAudit -> TOKEN_ANUR_AUDIT
             is Screen.AnurDetail -> "$PREFIX_ANUR${screen.moduleId}"
             is Screen.SettingsSection -> "$PREFIX_SETTINGS${screen.sectionId}"
+            Screen.Nexus -> TOKEN_NEXUS
             is Screen.AppearanceDetail -> "$PREFIX_APPEARANCE${screen.pageId}"
             is Screen.PluginDetail -> "$PREFIX_PLUGIN${screen.pluginId}"
             is Screen.Tool -> if (screen.ungated) "$PREFIX_TOOL_UNGATED${screen.toolId}" else "$PREFIX_TOOL${screen.toolId}"
@@ -443,6 +453,7 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
         private const val TOKEN_SETTINGS = "settings"
         private const val TOKEN_PLUGINHUB = "pluginhub"
         private const val TOKEN_MPKGSCAN = "mpkgscan"
+        private const val TOKEN_NEXUS = "nexus"
         private const val TOKEN_ANUR = "anur"
         private const val TOKEN_ANUR_AUDIT = "anur:audit"
         private const val PREFIX_ANUR = "anur:"
@@ -465,6 +476,8 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
                     token == TOKEN_PLUGINHUB -> screens += Screen.PluginHub
                     // N-BG-009：扫描页（无参页面，token 直接恢复）
                     token == TOKEN_MPKGSCAN -> screens += Screen.MpkgScan
+                    // N-NXS-001 M4：归墟引擎控制台独立页
+                    token == TOKEN_NEXUS -> screens += Screen.Nexus
                     // FEAT-048：脚本 tab 与其子页（fail-closed：未知 token 丢弃）
                     token == TOKEN_ANUR -> screens += Screen.Anur
                     token == TOKEN_ANUR_AUDIT -> screens += Screen.AnurAudit
@@ -1296,6 +1309,11 @@ fun AbyssRoot(
                                         Screen.SettingsSection(SettingsSections.DIAGNOSTICS),
                                     )
                                 },
+                                // N-NXS-001 M4：归墟引擎卡（原权限管理）—— Provider
+                                // 读数 + 控制台独立页入口 + 重新探测（双壳同构）。
+                                nexusProviders = rememberNexusProviderSummary(shizukuStatus),
+                                onOpenNexus = { backStack.push(Screen.Nexus) },
+                                onRefreshNexus = { registry.refreshNexus() },
                             )
 
                             Screen.NavHub -> NavHubScreen(
@@ -1330,9 +1348,10 @@ fun AbyssRoot(
                                     registry.undoCenter.undo(eventId).humanMessage()
                                 },
                                 onBack = { backStack.pop() },
-                                // N-NXS-001：归墟引擎摘要与控制台入口（设置 → 权限分区）
+                                // N-NXS-001：归墟引擎摘要与控制台入口（设置 → 权限分区；
+                                // M4 起直达控制台独立页）
                                 nexusSummary = rememberNexusPermissionSummary(),
-                                onOpenNexus = { backStack.push(Screen.Tool(ToolCatalog.ID_SHIZUKU_KIT)) },
+                                onOpenNexus = { backStack.push(Screen.Nexus) },
                                 // N-PRW-001：提权工作台（归墟卡之后 · 五档阶梯 / Shizuku 四态）
                                 workbench = rememberPrivilegeWorkbenchState(shizukuStatus, privilegeSnapshot),
                                 workbenchSnapshot = privilegeSnapshot,
@@ -1375,6 +1394,19 @@ fun AbyssRoot(
                                         }
                                 },
                             )
+
+                            // N-NXS-001 M4：归墟引擎控制台独立页（仪表盘首屏卡 /
+                            // 工具箱页头 / 设置权限分区三处入口，双壳同构）。
+                            Screen.Nexus -> {
+                                val nexusConsole = rememberNexusConsoleState(shizukuStatus, privilegeSnapshot)
+                                NexusConsoleScreen(
+                                    state = nexusConsole,
+                                    onBack = { backStack.pop() },
+                                    onRefresh = { registry.refreshNexus() },
+                                    onStartRoot = { registry.startNexus() },
+                                    onOpenShizuku = onOpenShizuku,
+                                )
+                            }
 
                             // FEAT-048 anurjs：模块库 / 详情与运行容器 / 审计接线台
                             //（第 5 个 tab「脚本」，双壳同构）。
@@ -1561,19 +1593,15 @@ fun AbyssRoot(
                                     onOpenApp = { backStack.push(Screen.AppManagerDetail(it)) },
                                 )
 
-                                ToolCatalog.ID_SHIZUKU_KIT -> {
-                                    val nexusConsole = rememberNexusConsoleState(shizukuStatus, privilegeSnapshot)
-                                    ShizukuKitScreen(
-                                        gateway = registry.nexusShellGateway,
-                                        shizukuStatus = shizukuStatus,
-                                        onRequestShizukuPermission = onRequestShizukuPermission,
-                                        onOpenShizuku = onOpenShizuku,
-                                        onBack = { backStack.pop() },
-                                        nexus = nexusConsole,
-                                        onRefreshNexus = { registry.refreshNexus() },
-                                        onStartNexus = { registry.startNexus() },
-                                    )
-                                }
+                                ToolCatalog.ID_SHIZUKU_KIT -> ShizukuKitScreen(
+                                    gateway = registry.nexusShellGateway,
+                                    shizukuStatus = shizukuStatus,
+                                    onRequestShizukuPermission = onRequestShizukuPermission,
+                                    onOpenShizuku = onOpenShizuku,
+                                    onBack = { backStack.pop() },
+                                    // N-NXS-001 M4：页头「归墟引擎」直达控制台独立页
+                                    onOpenNexus = { backStack.push(Screen.Nexus) },
+                                )
 
                                 ToolCatalog.ID_QR_CRAFT -> QrCraftScreen(
                                     onBack = { backStack.pop() },

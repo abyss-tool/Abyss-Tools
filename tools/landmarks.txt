@@ -20,8 +20,14 @@ feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt ::
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: filterNot { Capability.SHIZUKU_SHELL in it.required } :: 同上（外壳口径）
 
 # ── N-UI-003 · 首页与底部导航交互改造（2026-12）────────────────────
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun PermissionManagementCard( :: 权限管理单卡（R06 合并档位头卡+权限中心）
-feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: PermissionManagementCard( :: 仪表盘接入权限管理（R06）
+# N-NXS-001 M4（2026-12）：`fun PermissionManagementCard(` 有意删除 —— 仪表盘首屏
+# 「权限管理」单卡升格为归墟引擎卡（引擎相位 + 控制台入口在上、五项系统授权
+# 原样收在下半部，行组件 CenterCapabilityRow 零改动）；两条旧地标同步替换。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun NexusEngineCard( :: 仪表盘首屏归墟引擎卡（N-NXS-001 M4：原权限管理卡升格）
+feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: NexusEngineCard( :: 仪表盘接入归墟引擎（M4）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: data object Nexus : Screen :: 归墟控制台独立路由（N-NXS-001 M4，双壳同构、可序列化恢复）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: onOpenNexus = { backStack.push(Screen.Nexus) } :: 归墟控制台入口（M4：仪表盘首屏卡 / 工具箱页头 / 设置权限分区三处推独立路由，主壳）
+app/src/main/kotlin/com/abyss/tools/ui/paging/PagingTabContent.kt :: onOpenNexus = { backStack.push(Screen.Nexus) } :: 归墟控制台入口（M4 双壳同构，分页壳）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Motion.kt :: fun Modifier.abyssQuickTransition( :: 小幅快速显隐过渡（R09）
 core/common/src/main/kotlin/com/abyss/tools/core/common/QuickToolsPrefs.kt :: fun normalize( :: 快捷工具偏好归一化（R08）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeChip.kt :: widthIn(min = 128.dp) :: 快捷工具卡最小宽度（§7.4 标题竖排根治）

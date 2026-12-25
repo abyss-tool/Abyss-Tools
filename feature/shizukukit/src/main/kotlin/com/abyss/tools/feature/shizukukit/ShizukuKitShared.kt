@@ -72,9 +72,18 @@ import kotlinx.coroutines.launch
  * 视觉全部来自 AbyssTheme 与 ChipTone，无硬编码色值（ARC-006 FR-002）。
  */
 
-/** 页头（返回 + 标题 + 一行能力说明；可选「归墟引擎」二级页入口）。 */
+/**
+ * 页头（返回 + 标题 + 一行能力说明；可选「归墟引擎」入口）。
+ * N-NXS-001 M4：归墟引擎控制台升为独立页后复用本页头 —— 只换标题与副标题
+ * （[title] / [subtitle]），返回键 / HUD 右舷镜像逻辑零改动。
+ */
 @Composable
-internal fun KitHeader(onBack: () -> Unit, onOpenNexus: (() -> Unit)? = null) {
+internal fun KitHeader(
+    onBack: () -> Unit,
+    onOpenNexus: (() -> Unit)? = null,
+    title: String = "Shizuku 工具箱",
+    subtitle: String = "adb shell 通道 · 免 Root",
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -95,7 +104,7 @@ internal fun KitHeader(onBack: () -> Unit, onOpenNexus: (() -> Unit)? = null) {
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Shizuku 工具箱",
+                text = title,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 // N-UI-002 FR-003：标题显式取色（onSurface）
@@ -104,7 +113,7 @@ internal fun KitHeader(onBack: () -> Unit, onOpenNexus: (() -> Unit)? = null) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "adb shell 通道 · 免 Root",
+                text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
