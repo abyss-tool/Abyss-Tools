@@ -15,6 +15,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.library)
         alias(libs.plugins.kotlin.compose)
+        alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -55,6 +56,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json) // N-PWV-001：密码库 vault.bin JSON 契约
 
     // N-ZIP-001：两个 Apache-2.0 压缩库 + 既有 xz 解码器（理由见版本目录注释）
     implementation(libs.commons.compress)

@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -130,6 +131,16 @@ fun ArchiveLabScreen(onBack: () -> Unit) {
     var passwordVisible by remember { mutableStateOf(false) }
     var extract by remember { mutableStateOf<UiState<ExtractOutcome>?>(null) }
     var extractProgress by remember { mutableStateOf<ExtractProgress?>(null) }
+
+    // N-PWV-001：压缩包密码库（Keystore 加密 vault.bin，失败如实禁用）+ §6.4 自动填充
+    val vault = remember {
+        runCatching { ArchiveVault.openStore(context) }.getOrNull()
+    }
+    var vaultDisabledReason by remember { mutableStateOf<String?>(
+        if (vault == null) "密码库不可用（Keystore 异常），自动填充已禁用" else null,
+    ) }
+    var autofillFrom by remember { mutableStateOf<String?>(null) }
+    var rememberedArchive by remember { mutableStateOf<LoadedArchive?>(null) }
 
     // 压缩页签
     var sources by remember { mutableStateOf<List<PickedSource>>(emptyList()) }
@@ -222,6 +233,22 @@ fun ArchiveLabScreen(onBack: () -> Unit) {
                 onSuccess = { result ->
                     actionError = result.pruneWarning
                     archive = UiState.Data(result.archive)
+                    // N-PWV-001 §6.4：按档案指纹查库自动填充（Keystore 正常时才做）
+                    val store = vault
+                    val loaded = result.archive
+                    if (store != null && loaded.verdict.requiresPassword) {
+                        scope.launch {
+                            val hit = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    store.findByFingerprint(ArchiveVault.fingerprint(loaded.source))
+                                }.getOrNull()
+                            }
+                            if (hit != null) {
+                                password = hit.password
+                                autofillFrom = hit.archiveName
+                            }
+                        }
+                    }
                 },
                 onFailure = { error -> archive = UiState.Error(humanMessage(error), retryable = false) },
             )
@@ -259,10 +286,17 @@ fun ArchiveLabScreen(onBack: () -> Unit) {
                 }
             }
             // 密码用完即抹除，不让明文在堆上多停留。
+            // N-PWV-001：成功解出即证明密码正确 —— 记住入口亮起。
+            val passwordWorked = secret != null
             secret?.fill('\u0000')
             extractProgress = null
             outcome.fold(
-                onSuccess = { extract = UiState.Data(it) },
+                onSuccess = {
+                    extract = UiState.Data(it)
+                    if (passwordWorked && vault != null) {
+                        rememberedArchive = loaded
+                    }
+                },
                 onFailure = { error -> extract = UiState.Error(humanMessage(error)) },
             )
         }
@@ -455,13 +489,80 @@ fun ArchiveLabScreen(onBack: () -> Unit) {
                         } else {
                             if (loaded.verdict.requiresPassword) {
                                 item(key = "extract-password") {
-                                    PasswordField(
-                                        value = password,
-                                        visible = passwordVisible,
-                                        enabled = extract !is UiState.Loading,
-                                        onValueChange = { password = it },
-                                        onToggleVisible = { passwordVisible = !passwordVisible },
-                                    )
+                                    Column {
+                                        PasswordField(
+                                            value = password,
+                                            visible = passwordVisible,
+                                            enabled = extract !is UiState.Loading,
+                                            onValueChange = { text ->
+                                                password = text
+                                                autofillFrom = null // 手改后自动填充标记撤销
+                                            },
+                                            onToggleVisible = { passwordVisible = !passwordVisible },
+                                        )
+                                        autofillFrom?.let { source ->
+                                            Text(
+                                                text = "已按档案指纹自动填充（$source）",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        vaultDisabledReason?.let { reason ->
+                                            Text(
+                                                text = reason,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            // N-PWV-001：解压成功且带密码 → 记住入口（Keystore 加密库）
+                            if (rememberedArchive === loaded && vault != null) {
+                                item(key = "vault-remember") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 4.dp)
+                                            .clip(MaterialTheme.shapes.large)
+                                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "密码已验证正确，记住到密码库？",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        TextButton(onClick = {
+                                            if (password.isEmpty()) {
+                                                rememberedArchive = null
+                                                return@TextButton
+                                            }
+                                            runCatching {
+                                                val fp = withIOFingerprint(loaded)
+                                                vault.upsert(
+                                                    ArchiveVault.VaultEntry(
+                                                        fingerprint = fp,
+                                                        archiveName = loaded.displayName,
+                                                        password = password,
+                                                        addedAtMs = System.currentTimeMillis(),
+                                                    ),
+                                                )
+                                            }.fold(
+                                                onSuccess = {
+                                                    rememberedArchive = null
+                                                    actionError = null
+                                                    vaultDisabledReason = null
+                                                },
+                                                onFailure = {
+                                                    vaultDisabledReason = "密码库写入失败：${it.message}"
+                                                },
+                                            )
+                                        }) { Text("记住", color = MaterialTheme.colorScheme.primary) }
+                                        TextButton(onClick = { rememberedArchive = null }) { Text("不记住") }
+                                    }
                                 }
                             }
                             item(key = "extract-action") {
@@ -1115,6 +1216,59 @@ private fun CreateActionCard(
             InfoRow(label = "成品", value = outcome.name ?: "已保存到所选位置")
             InfoRow(label = "成品体积", value = ByteFormat.format(outcome.bytes))
             InfoRow(label = "文件数", value = "${outcome.fileCount}")
+        }
+    }
+}
+
+/** N-PWV-001：指纹计算挂在调用处（blocking IO 需在 IO 协程内完成）。 */
+private fun withIOFingerprint(loaded: LoadedArchive): String =
+    ArchiveVault.fingerprint(loaded.source)
+
+/** N-PWV-001：密码库管理卡（条目列表 + 单条删除；密码明文不回显）。 */
+@Composable
+private fun VaultManageCard(
+    vault: ArchiveVault.VaultStore?,
+    onEntryDeleted: (String) -> Unit,
+) {
+    val store = vault ?: return
+    val entries = remember { store.snapshot() }.toMutableStateList()
+    if (entries.isEmpty()) return
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = "密码库（Keystore 加密，${entries.size} 条）",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        entries.forEach { entry ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = entry.archiveName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${entry.fingerprint.take(12)}…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+                TextButton(onClick = {
+                    onEntryDeleted(entry.fingerprint)
+                    entries.remove(entry)
+                }) { Text("删除", color = MaterialTheme.colorScheme.primary) }
+            }
         }
     }
 }
