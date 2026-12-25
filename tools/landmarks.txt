@@ -699,3 +699,10 @@ feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/McpKernel.kt :: ob
 feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/ToolWhitelist.kt :: object ToolWhitelist :: 工具白名单硬编码表（N-MCP-001 FR-002：L0/L1 only + verdict 入参裁决 + 自由文本拒绝）
 feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/McpServer.kt :: class McpServer( :: MCP HTTP 承载（N-MCP-001 FR-001：POST /mcp + Bearer 解析 + 畸形断连 + 仅绑 wlan）
 feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/McpScreen.kt :: fun McpScreen( :: MCP 服务页面入口（N-MCP-001：默认关闭二段确认 + 离开即停全撤）
+
+# ── N-PRW-001 · 提权工作台（2026-12）──────────────────────────────
+core/common/src/main/kotlin/com/abyss/tools/core/common/WorkbenchState.kt :: fun compute( :: 提权工作台派生态（纯 JVM：档位/下一档缺失/解锁计数/四态，零第二套判定）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun PrivilegeWorkbenchCard( :: 提权工作台卡（设置→权限分区：阶梯/四态行/系统事实折叠，首屏卡零改动）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: PrivilegeWorkbenchCard( :: 权限分区接入工作台（归墟卡之后）
+app/src/main/kotlin/com/abyss/tools/privilege/CapabilityGuideIntents.kt :: fun openShizukuActivation( :: SHIZUKU_ACTIVATION 分支（T0/T1 只发 Intent 不 exec）
+app/src/main/kotlin/com/abyss/tools/privilege/WorkbenchStateMapper.kt :: fun rememberPrivilegeWorkbenchState( :: 工作台状态装配（双壳同构注入）
