@@ -351,7 +351,12 @@ jobs:
           # 发布后门禁据此区分「已解释降级」与「静默断链」；未解释失败不传。
           if [ -n "${{ steps.delta.outputs.skip_reason }}" ]; then
             args+=(--patch-skip-reason "${{ steps.delta.outputs.skip_reason }}")
-            echo "::notice::本版差分诚实跳过：${{ steps.delta.outputs.skip_reason }}（整包交付）"
+            echo "::notice::直达差分诚实跳过：${{ steps.delta.outputs.skip_reason }}（整包交付）"
+          fi
+          # 聚合腿被体积门禁拒发的汇总同样登记（门禁据此解释窗口内不可达基座）
+          if [ -n "${{ steps.delta.outputs.aggregate_skips }}" ]; then
+            args+=(--aggregate-skips "${{ steps.delta.outputs.aggregate_skips }}")
+            echo "::notice::聚合差分腿诚实跳过：${{ steps.delta.outputs.aggregate_skips }}"
           fi
           if [ -f "$NOTES_FILE" ]; then
             # C-02：说明文件「首行 H1 = 标题 / 其余 = 要点」拆分 —— 只把要点行
@@ -420,20 +425,25 @@ jobs:
             cat "$RUNNER_TEMP/channel-health.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          # DEGRADED 归一为 0：琥珀告警不应在步骤上显示为失败（裁决以输出为准）
           case "$code" in
             0) echo "::notice::通道可达性门禁：HEALTHY" ;;
-            2) echo "::warning::通道可达性门禁：DEGRADED —— 本版差分被体积门禁诚实跳过，整包交付（已登记 skipReason）" ;;
+            2) echo "::warning::通道可达性门禁：DEGRADED —— 通道能力受损但仍有差分可用，不可达基座与已登记原因见上方体检报告"; code=0 ;;
             5) echo "::warning::通道门禁自身无法运行（API 瞬时错误）—— 不判定通道故障，稍后可手动跑 delta_repair.yml 复检"; code=0 ;;
             *) echo "::error::通道可达性门禁：BROKEN —— 最新版差分不可达且未解释" ;;
           esac
           exit "$code"
 
-      # 未解释失败（网络 / API / 编码）导致的 BROKEN：同一作业内自动补发一次
-      # （FR-003「一次自动重试 → 自动补发」）。已解释降级与结构性失败不补发。
+      # 未解释失败（网络 / API / 编码）导致的不可达：同一作业内自动补发一次。
+      # 触发条件 = 差分腿出现过未解释失败，且（BROKEN，或 DEGRADED 但窗口内有
+      # 对不上已登记原因的不可达基座）。已解释降级与结构性失败不补发。
       - name: Delta repair (unexplained failure only)
         id: repair
         continue-on-error: true
-        if: steps.gate.outputs.verdict == 'BROKEN' && steps.delta.outputs.transient == '1'
+        if: >
+          steps.delta.outputs.transient == '1' &&
+          (steps.gate.outputs.verdict == 'BROKEN' ||
+           (steps.gate.outputs.verdict == 'DEGRADED' && steps.gate.outputs.unexplained != '0'))
         env:
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
         run: |
@@ -460,8 +470,13 @@ jobs:
           exit "$code"
 
       # BROKEN：开 Issue（同 tag 已有则追评），附体检报告与补发结果
-      - name: Channel health issue (BROKEN only)
-        if: steps.gate.outputs.verdict == 'BROKEN' || steps.gate_recheck.outputs.verdict == 'BROKEN'
+      - name: Channel health issue (BROKEN or unexplained degradation)
+        if: >-
+          steps.gate.outputs.verdict == 'BROKEN' ||
+          steps.gate_recheck.outputs.verdict == 'BROKEN' ||
+          (steps.gate_recheck.outcome != 'skipped' &&
+           steps.gate_recheck.outputs.verdict == 'DEGRADED' &&
+           steps.gate_recheck.outputs.unexplained != '0')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -474,6 +489,7 @@ jobs:
             echo "- 发布仓体检报告：\`channel-health.json\`（发布仓 main）"
             echo "- 修复入口：Actions → **Delta Repair**（\`delta_repair.yml\`），tag 填 \`$TAG\`"
             echo "- 补发尝试：${{ steps.repair.outcome == 'skipped' && '未触发（非未解释失败）' || steps.repair.conclusion }}"
+            echo "- 补发后复检：${{ steps.gate_recheck.outcome == 'skipped' && '未复检' || steps.gate_recheck.outputs.verdict }}"
             echo
             echo '```'
             cat "$RUNNER_TEMP/channel-health.txt"
@@ -512,8 +528,15 @@ jobs:
 
       # 最后一步才让作业变红：整包已发布可用，红灯只表示「差分通道不可达且
       # 没人能解释为什么」—— 前面的 Issue / 产物上传必须先完成。
+      # 自动补发后仍有未解释不可达基座：作业变红（补发本身失败即未解释失败的延续）
       - name: Fail job on BROKEN channel (N-UPD-006)
-        if: steps.gate.outputs.verdict == 'BROKEN' || steps.gate_recheck.outputs.verdict == 'BROKEN'
+        if: >-
+          steps.gate.outputs.verdict == 'BROKEN' ||
+          steps.gate_recheck.outputs.verdict == 'BROKEN' ||
+          (steps.gate_recheck.outcome == 'failure' && steps.gate.outputs.verdict == 'BROKEN') ||
+          (steps.gate_recheck.outcome != 'skipped' &&
+           steps.gate_recheck.outputs.verdict == 'DEGRADED' &&
+           steps.gate_recheck.outputs.unexplained != '0')
         run: |
           echo "::error::通道可达性门禁 BROKEN：整包已发布可用，但差分通道不可达且未解释 —— 见 channel-health Issue"
           exit 1

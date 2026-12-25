@@ -169,12 +169,15 @@ VERSION_NAME 原样采用；已发布过则 patch 自动递增，versionCode 恒
    `patches/archive/<yyyyQq>.json`（只作考古与长尾按需取，客户端不读）。
    `patches[]` / `aggregates[]` 条目不再携带 `compression`。
 4. **通道健康声明** `version.json.channelHealth = {latestTag, ingress,
-   aggregates, skipReason}`（可选字段，客户端不读）：`ingress` 与热索引真实
-   入边数在写后自检逐条对账。
+   aggregates, skipReason, aggregateSkips}`（可选字段，客户端不读）：`ingress`
+   与热索引真实入边数在写后自检逐条对账；`aggregateSkips` 是聚合腿诚实跳过
+   的汇总（如 `{"ratio-over-gate": 7}`）。
 5. **发布后可达性门禁** `tools/channel_reachability_gate.py`：对已发布的真实
    通道裁决 —— **HEALTHY**（入边 ≥ 1 且窗口 8 基座全部可达）/ **DEGRADED**
-   （入边为 0 但带诚实 `skipReason`，或窗口内有不可达基座；琥珀告警不红）/
-   **BROKEN**（结构性失败，或入边为 0 且无诚实原因）。体检报告写入发布仓
+   （入边 ≥ 1 但窗口内有不可达基座，或入边为 0 但带诚实 `skipReason`；琥珀
+   告警不红。不可达基座按 `skipReason` + `aggregateSkips` 对账，对不上的部分
+   计为「未解释」并触发自动补发）/ **BROKEN**（结构性失败，或入边为 0 且无
+   诚实原因）。体检报告写入发布仓
    `channel-health.json`。BROKEN 且成因是未解释失败时，同一作业内自动补发
    （`tools/delta_repair.sh` → `publish_release.py --repair-delta`：不重发 APK，
    只上传差分资产并重签清单）；仍 BROKEN 则开 Issue 并让作业失败。
