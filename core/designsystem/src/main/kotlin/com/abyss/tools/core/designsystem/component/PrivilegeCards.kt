@@ -48,12 +48,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
+import com.abyss.tools.core.common.PrivilegeTier
+import com.abyss.tools.core.common.SHIZUKU_ADB_START_COMMAND
+import com.abyss.tools.core.common.TierCalculator
+import com.abyss.tools.core.common.WorkbenchShizukuStep
+import com.abyss.tools.core.common.WorkbenchState
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.hud.HudShapes
 import com.abyss.tools.core.designsystem.theme.hud.HudTokens
@@ -258,13 +264,22 @@ private fun systemSettingsName(cap: Capability): String = when (cap) {
 // 地标同步见 tools/landmarks.txt；行结构 / 排序 / Dhizuku 归并逻辑
 // 由新卡原样沿用）。──
 
-/** §7.2 行结构：状态图标 + 名称 + 单行说明 + 操作区（整行一个可聚焦节点）。 */
+/**
+ * §7.2 行结构：状态图标 + 名称 + 单行说明 + 操作区（整行一个可聚焦节点）。
+ *
+ * N-PRW-001：新增两个**带默认值的覆盖参数**供提权工作台复用本行 ——
+ * Shizuku 行按四态（T0 去安装 / T1 去启动 / T2 一键授权 / T3 已开启）
+ * 覆盖说明与按钮文案；默认 null = 既有派生逻辑逐字保留，首屏
+ * [PermissionManagementCard] 调用零改动零漂移。
+ */
 @Composable
 private fun CenterCapabilityRow(
     cap: Capability,
     snapshot: PrivilegeSnapshot,
     onOpenCapability: (Capability) -> Unit,
     colors: PrivilegeCardTextColors,
+    detailOverride: String? = null,
+    actionLabelOverride: String? = null,
 ) {
     // §18 鲜艳化（HUD 分支）：状态图标 / 状态文字 / 行内按钮切 HUD 冻结
     // 语义色（与 ChipTone HUD 映射同源：成功绿 / 待办琥珀 / 危险洋红 /
@@ -277,7 +292,7 @@ private fun CenterCapabilityRow(
     val granted = snapshot.has(cap) || viaDhizuku
     val reason = snapshot.reasons[cap]
     val settingsName = systemSettingsName(cap)
-    val detail = reason ?: when {
+    val detail = detailOverride ?: reason ?: when {
         viaDhizuku -> "Dhizuku 设备所有者已就绪"
         granted -> "已开启 · $settingsName"
         else -> "未开启 · $settingsName"
@@ -401,7 +416,7 @@ private fun CenterCapabilityRow(
                 ),
             ) {
                 Text(
-                    text = if (error) "重新授权" else "去开启",
+                    text = actionLabelOverride ?: if (error) "重新授权" else "去开启",
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
@@ -606,6 +621,320 @@ fun PermissionManagementCard(
                 // 对话框入口已随档位头卡下线，快照新鲜度语义不能丢。
                 Text(
                     text = "探测于 ${formatProbeTime(snapshot.probedAtEpochMs)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.secondary,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 五档阶梯圆点（N-PRW-001）：离散档位不画连续进度 —— 与 [MonoCapabilityProgress]
+ * 的 8 段能力条同理（档位是偏序派生，连续条会被读成「升级到 50%」）。
+ * 已达档 primary、未达档 outlineVariant；contentDescription 只播报当前档，
+ * 不播报百分比（§11 同源纪律）。
+ */
+@Composable
+private fun TierLadderDots(tier: PrivilegeTier, modifier: Modifier = Modifier) {
+    val currentIndex = TierCalculator.ladder.indexOf(tier)
+    Row(
+        modifier = modifier.semantics {
+            contentDescription = "五档阶梯，当前 ${tier.label}"
+        },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TierCalculator.ladder.forEachIndexed { index, _ ->
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (index <= currentIndex) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        },
+                    ),
+            )
+        }
+    }
+}
+
+/**
+ * 提权工作台卡（N-PRW-001）：设置 → 权限分区的爬升引导台，挂在归墟卡之后。
+ *
+ * 与首屏 [PermissionManagementCard] 的分工（N-UI-003 R06 边界不动）：首屏
+ * 只陈述五项系统授权现状（档位话术黑名单），档位阶梯 / 下一档缺失 / 已解锁
+ * 工具计数这些「爬升可见」的展示**全部收在本卡**，不回流首屏 —— 首屏权限
+ * 卡零改动，行组件 [CenterCapabilityRow] 复用（Shizuku 行按四态覆盖文案，
+ * 覆盖参数带默认值，首屏调用零漂移）。
+ *
+ * 数据纪律：只消费 [WorkbenchState]（core:common 纯 JVM 派生态）与
+ * [PrivilegeSnapshot]（ARC-011 单一事实源）；本卡零 Shizuku 直调（V3 红线），
+ * 授权动作统一 [onOpenCapability]（app 壳 CapabilityGuideIntents 单点派发）；
+ * 激活命令（T1）仅展示、用户自行执行（NexusStarter.adbCommand 同语义）。
+ */
+@Composable
+fun PrivilegeWorkbenchCard(
+    state: WorkbenchState,
+    snapshot: PrivilegeSnapshot,
+    onOpenCapability: (Capability) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = privilegeCardTextColors()
+    var expanded by remember { mutableStateOf(true) }
+    var showSystemFacts by remember { mutableStateOf(false) }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        // 头行：标题 + 展开 / 收起（默认展开 —— 工作台是目的页，不是路过页）
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(onClickLabel = if (expanded) "收起提权工作台" else "展开提权工作台") {
+                    expanded = !expanded
+                }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "提权工作台",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.primary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = if (expanded) "收起" else "展开",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.secondary,
+            )
+        }
+        // 展开动效与 showSystemFacts 折叠区同款（abyssQuickTransition 同族：
+        // fast 档显隐 + 布局展开，reduced motion 直切，零自写 tween）
+        val revealEnter = if (rememberReducedMotion()) {
+            EnterTransition.None
+        } else {
+            fadeIn(MaterialTheme.motionScheme.fastEffectsSpec<Float>()) +
+                expandVertically(MaterialTheme.motionScheme.fastSpatialSpec<IntSize>())
+        }
+        val revealExit = if (rememberReducedMotion()) {
+            ExitTransition.None
+        } else {
+            fadeOut(MaterialTheme.motionScheme.fastEffectsSpec<Float>()) +
+                shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec<IntSize>())
+        }
+        AnimatedVisibility(visible = expanded, enter = revealEnter, exit = revealExit) {
+            Column {
+                Spacer(Modifier.size(10.dp))
+                // 当前档（档位语义只出现在设置分区工作台，N-UI-003 R06 首屏黑名单不破）
+                Text(
+                    text = "当前 ${state.tier.name} · ${state.tier.label}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primary,
+                )
+                val next = state.nextTier
+                if (next == null) {
+                    Text(
+                        text = "已到最高档 · 设备策略动作见「设备管理器」页",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.secondary,
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "下一档 ${next.name} · 还差 " +
+                                state.nextTierMissing.joinToString("、") { it.label },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.secondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedButton(
+                            onClick = { state.nextTierMissing.firstOrNull()?.let(onOpenCapability) },
+                            modifier = Modifier.height(32.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            shape = MaterialTheme.shapes.small,
+                        ) {
+                            Text(
+                                text = "去授权",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.primary,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.size(8.dp))
+                // 阶梯 + 解锁计数（计数运行时计算，total 以 tools.size 为准，不采信 README 数字）
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TierLadderDots(tier = state.tier)
+                    Spacer(Modifier.size(10.dp))
+                    Text(
+                        text = "已解锁 ${state.unlockedTools} / ${state.totalTools} 工具",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.secondary,
+                    )
+                }
+                Spacer(Modifier.size(8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.size(4.dp))
+                // 能力明细：五项行与权限中心同序（固定序不重排，爬升视图稳定）
+                val shizukuDetailOverride: String? = when (state.shizukuStep) {
+                    WorkbenchShizukuStep.NOT_INSTALLED -> "未安装 · 先装官方或兼容变体"
+                    WorkbenchShizukuStep.INSTALLED_NOT_RUNNING ->
+                        snapshot.shizuku.installedVariants
+                            .joinToString("/")
+                            .takeIf { it.isNotEmpty() }
+                            ?.let { "已装 $it · 服务未启动" }
+                            ?: "已装变体 · 服务未启动"
+                    WorkbenchShizukuStep.RUNNING_NOT_AUTHORIZED -> "服务已运行 · 待授权"
+                    // T3 已授权：走既有派生（已开启 + ShizukuFacet 摘要行）
+                    WorkbenchShizukuStep.AUTHORIZED -> null
+                }
+                val shizukuActionOverride: String? = when (state.shizukuStep) {
+                    WorkbenchShizukuStep.NOT_INSTALLED -> "去安装"
+                    WorkbenchShizukuStep.INSTALLED_NOT_RUNNING -> "去启动"
+                    WorkbenchShizukuStep.RUNNING_NOT_AUTHORIZED -> "一键授权"
+                    WorkbenchShizukuStep.AUTHORIZED -> null
+                }
+                CENTER_CAPABILITIES.forEachIndexed { index, cap ->
+                    if (index > 0) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            modifier = Modifier.padding(start = 32.dp, top = 2.dp, bottom = 2.dp),
+                        )
+                    }
+                    if (cap == Capability.SHIZUKU_SHELL) {
+                        CenterCapabilityRow(
+                            cap = cap,
+                            snapshot = snapshot,
+                            onOpenCapability = onOpenCapability,
+                            colors = colors,
+                            detailOverride = shizukuDetailOverride,
+                            actionLabelOverride = shizukuActionOverride,
+                        )
+                    } else {
+                        CenterCapabilityRow(
+                            cap = cap,
+                            snapshot = snapshot,
+                            onOpenCapability = onOpenCapability,
+                            colors = colors,
+                        )
+                    }
+                }
+                // T1 激活命令（仅展示 · 用户自行执行；本 App 无 shell 身份，绝不代执行）
+                if (state.shizukuStep == WorkbenchShizukuStep.INSTALLED_NOT_RUNNING) {
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = "电脑 ADB 启动命令 · 仅展示自行执行",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.secondary,
+                    )
+                    Text(
+                        text = SHIZUKU_ADB_START_COMMAND,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = colors.primary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.size(8.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                // 系统事实折叠区（showSystemFacts 同款范式：只读事实，零操作按钮）
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable(onClickLabel = "系统事实") { showSystemFacts = !showSystemFacts }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "系统事实",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = if (showSystemFacts) "收起" else "展开",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.secondary,
+                    )
+                }
+                AnimatedVisibility(visible = showSystemFacts, enter = revealEnter, exit = revealExit) {
+                    Column {
+                        SYSTEM_FACT_CAPABILITIES.forEach { cap ->
+                            val active = snapshot.has(cap)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (active) colors.primary else colors.secondary),
+                                )
+                                Spacer(Modifier.size(8.dp))
+                                Text(
+                                    text = cap.label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.primary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = if (active) "已就绪" else "未就绪",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.secondary,
+                                )
+                            }
+                        }
+                        // ShizukuFacet 只读事实（ARC-011 FR-005：禁止本地 id -u 推断身份）
+                        val facet = snapshot.shizuku
+                        Text(
+                            text = "Sui Root 通道 " + if (facet.suiAvailable) "在位" else "不在位",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.secondary,
+                        )
+                        facet.variantHint?.let {
+                            Text(
+                                text = "变体 $it",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.secondary,
+                            )
+                        }
+                        Text(
+                            text = "探测于 ${formatProbeTime(snapshot.probedAtEpochMs)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.secondary,
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                // 授权与回滚（诚实边界：未达 ULTRA 如实灰显说明，不摆点了没用的按钮）
+                Text(
+                    text = "授权与回滚 · 逐次确认 · 回滚票 · 撤销停用",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.secondary,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+                Text(
+                    text = if (state.tier == PrivilegeTier.ABYSS_ULTRA) {
+                        "设备策略动作已开放 · 见「设备管理器」页"
+                    } else {
+                        "设备策略动作 · 达 abyss-ultra 后开放"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.secondary,
                 )

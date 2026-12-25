@@ -9,8 +9,9 @@ package com.abyss.tools.core.common
  *  - HIGH   Shizuku：四件套系统态命令；
  *  - MAX    Shizuku + 无障碍：HIGH + MEDIUM 组合可执行；STANDARD / DEEP 档案
  *           仅导出（Hook 层 N-SBX-001 未落地 → note 如实标注「仅导出」）；
- *  - ULTRA  Shizuku + Dhizuku + 设备管理员：设备策略面板 N-DO-001 未落地，
- *           三项齐全也只到「仅档案」—— 「已生成档案 ≠ 已生效」。
+ *  - ULTRA  Shizuku + Dhizuku + 设备管理员：设备策略面板已落地（N-DO-001
+ *           v0.10.19：device-admin 页 + AndroidDevicePolicyGateway 九个官方
+ *           DPM 动作），三项齐全即「生效」—— 生效面见「设备管理器」页。
  *
  * 生效模式以 [PrivilegeSnapshot] 实时计算为准，偏好只作 UI 缓存。
  */
@@ -29,7 +30,7 @@ enum class DisguiseMode(
     ULTRA(
         "ultra",
         setOf(Capability.SHIZUKU_SHELL, Capability.DHIZUKU_ACTIVE, Capability.DEVICE_ADMIN_ACTIVE),
-        "设备策略面板待落地，仅档案",
+        "设备策略动作 · 见设备管理器页",
     ),
 }
 
@@ -67,8 +68,9 @@ object DisguiseModes {
             // HIGH + MEDIUM 组合本身可执行；档案层无消费方（FEAT-031 FR-003 / N-SBX-001）
             // 只在 note 里如实标注「仅导出」。
             DisguiseMode.MAX -> ModeEffect(ModeState.EFFECTIVE, note = mode.boundary)
-            // 设备策略面板 N-DO-001 未落地：三项齐全也只到「仅档案」。
-            DisguiseMode.ULTRA -> ModeEffect(ModeState.PROFILE_ONLY, note = mode.boundary)
+            // 设备策略面板已落地（N-DO-001：device-admin 页 + 九个官方 DPM 动作）：
+            // 三项齐全即「生效」；生效面在「设备管理器」页，note 如实指路。
+            DisguiseMode.ULTRA -> ModeEffect(ModeState.EFFECTIVE, note = mode.boundary)
         }
     }
 
