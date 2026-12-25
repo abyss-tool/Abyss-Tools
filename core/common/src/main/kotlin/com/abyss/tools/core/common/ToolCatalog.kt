@@ -152,6 +152,15 @@ object ToolCatalog {
 
     /** N-SQLV-001（v0.13.x）：SQLite 查看器（工作副本只读浏览 · 只读裁决 · 显式就地编辑）。 */
     const val ID_SQLITE_VIEWER = "sqlite-viewer"
+
+    /** N-WPV-001（v0.13.x）：网页预览工作室（WebView 零网络本地预览 · JS 控制台 · 实时重载）。 */
+    const val ID_WEB_PREVIEW = "web-preview"
+
+    /** N-HFS-001（v0.13.x）：HTTP 文件服务器（纯 JVM 内核 · token 鉴权 · 页面可见才运行）。 */
+    const val ID_HTTP_SHARE = "http-share"
+
+    /** N-ENCR-001（v0.13.x）：文件加密与解密（abyssenc-v1 · AES-256-GCM · PBKDF2 探针快拒）。 */
+    const val ID_FILE_CRYPT = "file-crypt"
     const val ID_SANDBOX_SPACE = "sandbox-space"
     const val ID_DUAL_OPEN = "dual-open"
     const val ID_MEDIA_LAB = "media-lab"
@@ -243,6 +252,19 @@ object ToolCatalog {
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(mode("静态解析", NONE, "只读随机访问，不反汇编不脱壳")),
+            ),
+        ),
+        // N-WPV-001：网页预览工作室 —— WebView 零网络本地预览（http(s) 一律拦截）；
+        // JS 控制台 / 响应式尺寸档 / FileObserver 实时重载。
+        ToolDef(
+            id = ID_WEB_PREVIEW,
+            title = "网页预览工作室",
+            category = ToolCategory.DEV,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "lan",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(mode("本地预览", NONE, "零网络红线：远程请求一律拦截")),
             ),
         ),
         ToolDef(
@@ -788,6 +810,20 @@ object ToolCatalog {
             ),
         ),
 
+        // ── N-HFS-001：HTTP 文件服务器（网络守护域，零能力门槛）—— 纯 JVM 最小
+        //    内核 + token 鉴权 + Range 分块；页面可见才运行离开即停；上传默认关。
+        ToolDef(
+            id = ID_HTTP_SHARE,
+            title = "HTTP 文件服务器",
+            category = ToolCategory.NETWORK,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "lan",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(mode("浏览 / 下载", NONE, "SAF 共享根 + token 鉴权")),
+            ),
+        ),
+
         // ── N-LSND-001：局域网互传（网络守护域，零能力门槛）—— LocalSend 协议
         //    v2 兼容：接收须显式确认 / 发送到局域网设备 / 分享链接；页面离开即停。
         ToolDef(
@@ -815,6 +851,20 @@ object ToolCatalog {
                     mode("zip / APK 库", NONE, "无需授权"),
                     mode("恢复安装", setOf(INST), "装回备份 APK"),
                 ),
+            ),
+        ),
+
+        // ── N-ENCR-001（v0.13.x）：文件加密（数据与备份域，零能力门槛）—— AES-256-GCM
+        //    流式 + PBKDF2 21 万迭代；abyssenc-v1 容器；错密码探针快拒；密码不落盘。
+        ToolDef(
+            id = ID_FILE_CRYPT,
+            title = "文件加密",
+            category = ToolCategory.DATA,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "security",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(mode("加密 / 解密", NONE, "SAF 进出，密码不落盘")),
             ),
         ),
 

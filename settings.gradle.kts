@@ -180,3 +180,15 @@ include(":feature:setedit")        // 设置编辑器（N-SETE-001：三命名�
 //   摘要模式；CSV 导出；会话动作写 DiagnosticsLog（SQL_LAB）。纯 JVM 只读
 //   裁决可单测；零 shell 零网络（shell 来源经文件管理器分块拷贝后移交）。
 include(":feature:sqllab")         // SQLite 查看器（N-SQLV-001：表浏览 / 控制台 / 就地编辑）
+// N-WPV-001 + N-HFS-001（第 57 个模块）：网页预览工作室 + HTTP 文件服务器
+//   （开发者工作台域，共模块实施期裁决）。WPV：WebView 零网络红线（http(s)
+//   一律拦截并留痕）、JS 控制台、响应式尺寸档、FileObserver 实时重载 1s
+//   debounce、cacheDir 工作区明示系统可清理。HFS：纯 JVM 最小 HTTP/1.1 内核
+//   （lantransfer 同源纪律自研）token 鉴权 / Range 分块 / 路径穿越拒绝 /
+//   目录极简 HTML 转义 / 上传默认关二段确认 / 页面可见才运行离开即停。
+include(":feature:weblab")          // 网页预览工作室（N-WPV-001）+ HTTP 文件服务器（N-HFS-001）
+// N-ENCR-001（第 58 个模块）：文件加密与解密 —— AES-256-GCM 流式加密 +
+//   PBKDF2WithHmacSHA256 派生（210k 迭代 OWASP 口径）+ abyssenc-v1 魔数容器
+//   （salt / iv / 版本 / 探针块）；错密码在探针块即拒（不解完整份才知错）；
+//   密码不落盘；SAF 进出；纯 JVM 内核可单测；零 shell 零网络。
+include(":feature:filecrypt")       // 文件加密（N-ENCR-001：abyssenc-v1 容器 / GCM 流式）

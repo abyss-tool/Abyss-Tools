@@ -63,6 +63,9 @@ import com.abyss.tools.feature.elflab.ElfLabScreen
 import com.abyss.tools.feature.setedit.SetEditScreen
 import com.abyss.tools.feature.sqllab.SqlLabScreen
 import com.abyss.tools.feature.sysprobe.SysProbeScreen
+import com.abyss.tools.feature.weblab.HttpShareScreen
+import com.abyss.tools.feature.weblab.WebPreviewScreen
+import com.abyss.tools.feature.filecrypt.FileCryptScreen
 import com.abyss.tools.ui.StructuredFileHandoff
 import com.abyss.tools.feature.lantransfer.LanTransferScreen
 import com.abyss.tools.feature.clipboard.ClipboardScreen
@@ -721,6 +724,21 @@ private fun PagingScreenRouter(
                         initial = handoff,
                     )
                 }
+
+                // ── N-WPV-001：网页预览工作室 ──
+                ToolCatalog.ID_WEB_PREVIEW -> WebPreviewScreen(
+                    onBack = { backStack.pop() },
+                )
+
+                // ── N-HFS-001：HTTP 文件服务器 ──
+                ToolCatalog.ID_HTTP_SHARE -> HttpShareScreen(
+                    onBack = { backStack.pop() },
+                )
+
+                // ── N-ENCR-001：文件加密 ──
+                ToolCatalog.ID_FILE_CRYPT -> FileCryptScreen(
+                    onBack = { backStack.pop() },
+                )
 
                 // ── N-CLP-001：剪贴板历史（前台零权限记录 / Shizuku 用户服务后台记录）──
                 ToolCatalog.ID_CLIPBOARD_HISTORY -> ClipboardScreen(

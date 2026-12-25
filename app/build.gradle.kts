@@ -165,6 +165,8 @@ dependencies {
     implementation(project(":feature:sysprobe")) // N-PMON-001：进程监视器
     implementation(project(":feature:setedit")) // N-SETE-001：SetEdit 系统设置编辑器
     implementation(project(":feature:sqllab")) // N-SQLV-001：SQLite 查看器
+    implementation(project(":feature:weblab")) // N-WPV-001 + N-HFS-001：网页预览工作室 / HTTP 文件服务器
+    implementation(project(":feature:filecrypt")) // N-ENCR-001：文件加密
     implementation(project(":feature:backup"))
     implementation(project(":feature:syspower"))
     implementation(project(":feature:widgets"))
