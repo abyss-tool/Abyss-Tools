@@ -6,7 +6,8 @@
      · Logcat 查看器 —— 导出日志窗口的分享缓存目录（N-LOG-001）
      · 图像实验室 —— 导出图片的分享缓存目录（N-IMG-001）
      · 局域网互传 —— 接收到的文件目录（N-LSND-001，打开 / 分享）
-     · 压缩档实验室 —— 解压结果目录（N-ZIP-001，分享单个解压出的文件） -->
+     · 压缩档实验室 —— 解压结果目录（N-ZIP-001，分享单个解压出的文件）
+     · 文件管理器 —— 预览 / 分享暂存目录（N-FM-001，shell 与本应用来源经此转出） -->
 <paths>
     <!-- 应用管理器：getExternalFilesDir(null)/extracted/ -->
     <external-files-path
@@ -58,4 +59,9 @@
     <files-path
         name="downloads_internal"
         path="downloads/" />
+    <!-- N-FM-001 文件管理器：预览 / 分享暂存目录（cacheDir/filemgr/preview/）——
+         shell 与本应用来源经此转 FileProvider，页面打开时清理上一轮 -->
+    <cache-path
+        name="filemgr_preview"
+        path="filemgr/preview/" />
 </paths>

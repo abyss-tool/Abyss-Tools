@@ -1,5 +1,7 @@
 package com.abyss.tools.ui
 
+import android.content.ClipData
+import android.content.Intent
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -158,6 +160,7 @@ import com.abyss.tools.feature.guard.GuardScreen
 import com.abyss.tools.feature.imagelab.ImageLabScreen
 import com.abyss.tools.feature.island.IslandScreen
 import com.abyss.tools.feature.cleaner.CleanerScreen
+import com.abyss.tools.feature.filemgr.FileMgrScreen
 import com.abyss.tools.feature.lantransfer.LanTransferScreen
 import com.abyss.tools.feature.clipboard.ClipboardScreen
 import com.abyss.tools.feature.logcat.LogcatScreen
@@ -1659,6 +1662,29 @@ fun AbyssRoot(
                                     gateway = registry.shellGateway,
                                     onBack = { backStack.pop() },
                                 )
+
+                                // ── N-FM-001：文件管理器（SAF + shell 双通道 · 快速环境 · 回收站）──
+                                ToolCatalog.ID_FILE_MANAGER -> {
+                                    val entryContext = LocalContext.current
+                                    FileMgrScreen(
+                                        shizukuStatus = shizukuStatus,
+                                        gateway = registry.shellGateway,
+                                        onBack = { backStack.pop() },
+                                        onOpenPreview = { uri, name ->
+                                            entryContext.startActivity(
+                                                Intent(entryContext, com.abyss.tools.PreviewOpenActivity::class.java).apply {
+                                                    action = Intent.ACTION_SEND
+                                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                                    clipData = ClipData.newUri(entryContext.contentResolver, name, uri)
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                },
+                                            )
+                                        },
+                                        onShare = { intent ->
+                                            entryContext.startActivity(Intent.createChooser(intent, "分享文件"))
+                                        },
+                                    )
+                                }
 
                                 // ── N-CLP-001：剪贴板历史（前台零权限记录 / Shizuku 用户服务后台记录）──
                                 ToolCatalog.ID_CLIPBOARD_HISTORY -> ClipboardScreen(

@@ -53,8 +53,8 @@ class ToolCatalogTest {
     // ── FEAT-039（v0.10.2）：权限矩阵数据契约 ───────────────────────────
 
     @Test
-    fun `全部 40 条工具都登记了 access 且与权限矩阵一致`() {
-        assertEquals(40, ToolCatalog.tools.size)
+    fun `全部 41 条工具都登记了 access 且与权限矩阵一致`() {
+        assertEquals(41, ToolCatalog.tools.size)
         val expected: Map<String, Set<Capability>> = mapOf(
             // N-DBL-001：预装应用清理（shell uid 执行 pm）
             "debloat" to setOf(Capability.SHIZUKU_SHELL),
@@ -72,6 +72,8 @@ class ToolCatalogTest {
             "terminal" to setOf(Capability.SHIZUKU_SHELL),
             // N-CLN-001：存储清理（shell uid 扫描 / 删除）
             "storage-clean" to setOf(Capability.SHIZUKU_SHELL),
+            // N-FM-001：文件管理器（SAF 浏览零权限；shell 全域为增强通道，不作整页门槛）
+            "file-manager" to emptySet(),
             // N-CLP-001：剪贴板历史（前台记录零权限；后台记录为 Shizuku 增强，不作整页门槛）
             "clipboard-history" to emptySet(),
             // N-LOG-001：Logcat 查看器（shell uid 读 logcat）
@@ -150,6 +152,7 @@ class ToolCatalogTest {
                 "battery-doctor", "privacy-guard", "device-admin", "abyss-guard",
                 "provider-probe", "scenario-engine", "telemetry", "downloader",
                 "polyglot", "status-bar-tuning", "image-lab", "app-update", "lan-transfer", "archive-lab", "clipboard-history",
+                "file-manager",
             ),
             zero,
         )
