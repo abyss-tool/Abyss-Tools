@@ -168,6 +168,9 @@ import com.abyss.tools.feature.sysprobe.SysProbeScreen
 import com.abyss.tools.feature.weblab.HttpShareScreen
 import com.abyss.tools.feature.weblab.WebPreviewScreen
 import com.abyss.tools.feature.filecrypt.FileCryptScreen
+import com.abyss.tools.feature.mcplab.McpScreen
+import com.abyss.tools.feature.picklab.PickLabScreen
+import com.abyss.tools.feature.uianalyzer.UiaScreen
 import com.abyss.tools.feature.lantransfer.LanTransferScreen
 import com.abyss.tools.feature.clipboard.ClipboardScreen
 import com.abyss.tools.feature.logcat.LogcatScreen
@@ -1753,6 +1756,24 @@ fun AbyssRoot(
 
                                 // ── N-ENCR-001：文件加密（abyssenc-v1 容器）──
                                 ToolCatalog.ID_FILE_CRYPT -> FileCryptScreen(
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── N-UIA-001：UI 层级分析（dump 快照 · 零 AccessibilityService）──
+                                ToolCatalog.ID_UI_ANALYZER -> UiaScreen(
+                                    shizukuStatus = shizukuStatus,
+                                    gateway = registry.shellGateway,
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── N-COLP-001：取色器（图片取色 · 零权限）──
+                                ToolCatalog.ID_PICK_COLOR -> PickLabScreen(
+                                    onBack = { backStack.pop() },
+                                )
+
+                                // ── N-MCP-001：MCP 能力服务（默认关闭 · 页面可见才运行）──
+                                ToolCatalog.ID_MCP_SERVICE -> McpScreen(
+                                    gateway = registry.shellGateway,
                                     onBack = { backStack.pop() },
                                 )
 

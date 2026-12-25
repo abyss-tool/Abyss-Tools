@@ -57,7 +57,7 @@
 
 | 承载形态 | 判据 | 现状 |
 | --- | --- | --- |
-| **主壳内置**（`ToolStatus.BUILT_IN`） | 能力可被主壳直接实现，无需自带引擎 | **45 个功能页**：终端 / 脚本 / 沙箱 / 媒体 / 流量 / 备份 / 伪装四件套 / 隐私与管控 / 组件银河 / 性能与健康 / 文件中枢 / 数据透视 / 开发者工作台…… |
+| **主壳内置**（`ToolStatus.BUILT_IN`） | 能力可被主壳直接实现，无需自带引擎 | **48 个功能页**：终端 / 脚本 / 沙箱 / 媒体 / 流量 / 备份 / 伪装四件套 / 隐私与管控 / 组件银河 / 性能与健康 / 文件中枢 / 数据透视 / 开发者工作台 / 智能外联…… |
 | **引擎级插件**（`ToolStatus.PLUGIN`） | 自带完整引擎（构建底座 / 特征库 / 虚拟化），独立 CI + 独立补丁通道 | **3 个**：应用构建器 / 深渊守护（病毒拦截）/ Linux 运行环境 |
 | **框架轻壳** | 玻璃底栏四 tab、返回栈、手动 DI、补丁引擎、插件框架 | 常驻，永不承载业务重逻辑 |
 
@@ -76,7 +76,7 @@
 
 ## ✨ 能力全景
 
-48 个工具 · 10 个分类（`ToolCatalog` 是导航页唯一数据底座）：
+51 个工具 · 10 个分类（`ToolCatalog` 是导航页唯一数据底座）：
 
 | 分类 | 工具 | 职责 | 形态 |
 | --- | --- | --- | :--: |
@@ -85,6 +85,7 @@
 | | 存储清理 | 应用残留 / 空目录 / 占用排行 / 读回验证（N-CLN-001） | 内置 |
 | | 剪贴板历史 | 前台零权限记录 + Shizuku 用户服务后台记录：连续去重 / 置顶 / 关键字过滤（N-CLP-001） | 内置 |
 | | 文件管理器 | SAF 共享存储零权限浏览 + shell 全域只读 / 白名单前缀写入读回断言：快速环境 / 回收站（N-FM-001） | 内置 |
+| | UI 层级分析 | uiautomator dump 快照：树查看 / 搜索 / 三通道标注 · 零 AccessibilityService（N-UIA-001） | 内置 |
 | | 进程监视器 | ps 按表头解析 / meminfo 分项 / dump 快照语义 / 强停读回断言（N-PMON-001） | 内置 |
 | | 设置编辑器 | 三命名空间结构化键值编辑：差异预览 / 断言回滚 / 危险键红名单（N-SETE-001） | 内置 |
 | | SQLite 查看器 | 工作副本（SHA-256 指纹）只读浏览 / 只读 SQL 裁决 / 显式就地编辑（N-SQLV-001） | 内置 |
@@ -119,6 +120,7 @@
 | | 多线程下载器 | Range 分块 / 双文件持久化 / 三级校验 / 完成断言（N-DL-001） | 内置 |
 | | 局域网互传 | LocalSend 协议 v2 兼容收发：自签名身份 + 指纹固定 · 接收确认 · 分享链接（N-LSND-001，互通性待真机验证） | 内置 |
 | | HTTP 文件服务器 | 纯 JVM HTTP/1.1 内核：token 鉴权 / Range 分块 / 页面可见才运行（N-HFS-001） | 内置 |
+| | MCP 能力服务 | 局域网 AI 客户端只读外联：L0/L1 白名单 · 配对 token · 限速 · 全量审计 · 默认关（N-MCP-001） | 内置 |
 | **数据与备份** | 备份迁移 | APK 库 + zip 导出 + 防护恢复 | 内置 |
 | | 压缩档实验室 | 魔数识别 · Zip Slip 整档拒绝 · 解压炸弹四道上限 · 密码 zip · zip / tar.gz 压缩（N-ZIP-001） | 内置 |
 | | 文件加密 | AES-256-GCM 流式 + PBKDF2：abyssenc-v1 容器 / 探针快拒 / 密码不落盘（N-ENCR-001） | 内置 |
@@ -161,7 +163,7 @@
 
 ## 🧱 模块地图
 
-58 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
+61 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
 
 | 模块 | 职责 |
 | --- | :-- |
@@ -194,6 +196,9 @@
 | `:feature:sqllab` | SQLite 查看器（N-SQLV-001：工作副本指纹 · 只读 SQL 裁决（多语句伪装拒收）· 显式就地编辑 · CSV 导出） |
 | `:feature:weblab` | 网页预览工作室（N-WPV-001：WebView 零网络拦截 · JS 控制台 · 实时重载）+ HTTP 文件服务器（N-HFS-001：纯 JVM HTTP 内核 · token 鉴权 · Range · 生命周期即停） |
 | `:feature:filecrypt` | 文件加密（N-ENCR-001：abyssenc-v1 容器 · AES-256-GCM 流式 · PBKDF2 探针快拒）· 压缩档密码库（N-PWV-001：archivelab 内 Keystore vault + 指纹自动填充） |
+| `:feature:uianalyzer` | UI 层级分析（N-UIA-001：uiautomator dump 快照 + 纯 JVM XML 树解析 + 树查看页） |
+| `:feature:picklab` | 取色器（N-COLP-001：图片准星取色 + HEX/RGB 复制 + 保序历史） |
+| `:feature:mcplab` | MCP 能力服务（N-MCP-001：JSON-RPC 2.0 子集 + 只读白名单 + 配对 token + 限速审计 + 默认关） |
 | `:feature:anur` | anurjs 落地层（FEAT-048）：模块仓库与平台能力执行器（Shizuku → Root → SDK 直调回退链）/ 模块库 · 详情与运行容器 · Playground · 审计接线台 / 间隔 · 广播 · 开机触发 / `anur://` 深链与 `.anurcard` 卡带入口 |
 | `:feature:sandbox` | 沙箱族：隔离空间（多用户双开） |
 | `:feature:disguise` · `privacyguard` | 伪装与隐私族：四件套 + 隐私守卫 |

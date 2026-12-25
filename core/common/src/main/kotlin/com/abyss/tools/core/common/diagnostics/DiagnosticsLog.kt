@@ -43,6 +43,7 @@ object DiagnosticsLog {
         PLUGIN_SESSION("插件会话"),
         NEXUS("归墟引擎"),
         SQL_LAB("数据库查看器"),
+        MCP("MCP 能力服务"),
         GENERAL("通用"),
     }
 

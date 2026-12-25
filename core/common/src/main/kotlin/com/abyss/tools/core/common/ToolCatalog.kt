@@ -161,6 +161,15 @@ object ToolCatalog {
 
     /** N-ENCR-001（v0.13.x）：文件加密与解密（abyssenc-v1 · AES-256-GCM · PBKDF2 探针快拒）。 */
     const val ID_FILE_CRYPT = "file-crypt"
+
+    /** N-UIA-001（v0.13.x）：UI 层级分析（uiautomator dump 快照 · 零 AccessibilityService）。 */
+    const val ID_UI_ANALYZER = "ui-analyzer"
+
+    /** N-COLP-001（v0.13.x）：取色器（图片取色 · HEX/RGB 复制 · 20 条历史）。 */
+    const val ID_PICK_COLOR = "pick-color"
+
+    /** N-MCP-001（v0.13.x）：MCP 能力服务（局域网 AI 客户端只读外联 · 默认关）。 */
+    const val ID_MCP_SERVICE = "mcp-service"
     const val ID_SANDBOX_SPACE = "sandbox-space"
     const val ID_DUAL_OPEN = "dual-open"
     const val ID_MEDIA_LAB = "media-lab"
@@ -333,6 +342,16 @@ object ToolCatalog {
             status = ToolStatus.BUILT_IN,
             iconKey = "memory",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "列表 / 强停"), guide = ToolGuide.SHIZUKU),
+        ),
+        // N-UIA-001：UI 层级分析 —— uiautomator dump 快照语义（零 AccessibilityService，
+        // 避开 N-ACC-001 红线）；树查看 / 搜索 / 三通道标注；不做实时监听。
+        ToolDef(
+            id = ID_UI_ANALYZER,
+            title = "UI 层级分析",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "account_tree",
+            access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "dump 与查看"), guide = ToolGuide.SHIZUKU),
         ),
         // N-SETE-001：SetEdit —— 三命名空间结构化键值编辑，写入走读回断言与
         // 自动回滚；危险键追加确认，哨兵键路由到对应功能页。
@@ -679,6 +698,19 @@ object ToolCatalog {
         ),
 
         // ── 媒体工具（v0.8.0 内置化：MediaMuxer 无重编码引擎）──────────
+        // N-COLP-001：取色器 —— SAF 选图 + 拖动准星取色 + HEX/RGB 复制 + 历史
+        // 20 条；不申请 MediaProjection（屏幕实时取色列入 backlog）。
+        ToolDef(
+            id = ID_PICK_COLOR,
+            title = "取色器",
+            category = ToolCategory.MEDIA,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "brush",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(mode("图片取色", NONE, "零权限；屏幕实时取色列入后续批次")),
+            ),
+        ),
         ToolDef(
             id = ID_MEDIA_LAB,
             title = "媒体实验室",
@@ -807,6 +839,20 @@ object ToolCatalog {
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(mode("直链下载", NONE, "无需授权")),
+            ),
+        ),
+
+        // ── N-MCP-001：MCP 能力服务（网络守护域，默认关闭）—— 局域网 AI 客户端
+        //    只读外联：L0/L1 白名单 + 配对码 token 鉴权 + 限速 + 全量审计。
+        ToolDef(
+            id = ID_MCP_SERVICE,
+            title = "MCP 能力服务",
+            category = ToolCategory.NETWORK,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "lan",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(mode("只读外联", NONE, "默认关闭 · 配对鉴权 · 全程审计")),
             ),
         ),
 

@@ -167,6 +167,9 @@ dependencies {
     implementation(project(":feature:sqllab")) // N-SQLV-001：SQLite 查看器
     implementation(project(":feature:weblab")) // N-WPV-001 + N-HFS-001：网页预览工作室 / HTTP 文件服务器
     implementation(project(":feature:filecrypt")) // N-ENCR-001：文件加密
+    implementation(project(":feature:uianalyzer")) // N-UIA-001：UI 层级分析
+    implementation(project(":feature:picklab")) // N-COLP-001：取色器
+    implementation(project(":feature:mcplab")) // N-MCP-001：MCP 能力服务
     implementation(project(":feature:backup"))
     implementation(project(":feature:syspower"))
     implementation(project(":feature:widgets"))

@@ -66,6 +66,9 @@ import com.abyss.tools.feature.sysprobe.SysProbeScreen
 import com.abyss.tools.feature.weblab.HttpShareScreen
 import com.abyss.tools.feature.weblab.WebPreviewScreen
 import com.abyss.tools.feature.filecrypt.FileCryptScreen
+import com.abyss.tools.feature.mcplab.McpScreen
+import com.abyss.tools.feature.picklab.PickLabScreen
+import com.abyss.tools.feature.uianalyzer.UiaScreen
 import com.abyss.tools.ui.StructuredFileHandoff
 import com.abyss.tools.feature.lantransfer.LanTransferScreen
 import com.abyss.tools.feature.clipboard.ClipboardScreen
@@ -737,6 +740,24 @@ private fun PagingScreenRouter(
 
                 // ── N-ENCR-001：文件加密 ──
                 ToolCatalog.ID_FILE_CRYPT -> FileCryptScreen(
+                    onBack = { backStack.pop() },
+                )
+
+                // ── N-UIA-001：UI 层级分析 ──
+                ToolCatalog.ID_UI_ANALYZER -> UiaScreen(
+                    shizukuStatus = shizukuStatus,
+                    gateway = registry.shellGateway,
+                    onBack = { backStack.pop() },
+                )
+
+                // ── N-COLP-001：取色器 ──
+                ToolCatalog.ID_PICK_COLOR -> PickLabScreen(
+                    onBack = { backStack.pop() },
+                )
+
+                // ── N-MCP-001：MCP 能力服务 ──
+                ToolCatalog.ID_MCP_SERVICE -> McpScreen(
+                    gateway = registry.shellGateway,
                     onBack = { backStack.pop() },
                 )
 
