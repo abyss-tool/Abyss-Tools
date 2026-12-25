@@ -140,6 +140,18 @@ object ToolCatalog {
 
     /** N-FM-001（v0.13.x）：文件管理器（SAF 共享存储 + shell 全域双通道 · 快速环境 · 回收站）。 */
     const val ID_FILE_MANAGER = "file-manager"
+
+    /** N-ELF-001（v0.13.x）：ELF 静态检查器（.so/.o 纯 JVM 解析 · 符号 / 重定位 / xref）。 */
+    const val ID_ELF_INSPECTOR = "elf-inspector"
+
+    /** N-PMON-001（v0.13.x）：进程监视器（ps 列表 / meminfo 详情 / 强停读回断言）。 */
+    const val ID_PROCESS_MONITOR = "process-monitor"
+
+    /** N-SETE-001（v0.13.x）：SetEdit 系统设置编辑器（三命名空间 · 断言回滚 · 危险键红名单）。 */
+    const val ID_SETTINGS_EDITOR = "settings-editor"
+
+    /** N-SQLV-001（v0.13.x）：SQLite 查看器（工作副本只读浏览 · 只读裁决 · 显式就地编辑）。 */
+    const val ID_SQLITE_VIEWER = "sqlite-viewer"
     const val ID_SANDBOX_SPACE = "sandbox-space"
     const val ID_DUAL_OPEN = "dual-open"
     const val ID_MEDIA_LAB = "media-lab"
@@ -203,7 +215,7 @@ object ToolCatalog {
     val categories: List<ToolCategory> = ToolCategory.entries.toList()
 
     val tools: List<ToolDef> = listOf(
-        // ── 开发与构建（引擎级插件：构建底座）──────────────────────────
+        // ── 开发与构建（引擎级插件：构建底座 + 纯 JVM 静态检查器）────────
         ToolDef(
             id = "app-builder",
             title = "应用构建器",
@@ -218,6 +230,19 @@ object ToolCatalog {
                     mode("安装态", setOf(INST), "安装构建产物"),
                 ),
                 guide = ToolGuide.PLUGINS,
+            ),
+        ),
+        // N-ELF-001：ELF 静态检查器 —— 纯 JVM 解析（ELF32/64：头 / 节区 /
+        // 程序头 / 依赖 / 符号 / 重定位 / xref），零权限零网络零 shell。
+        ToolDef(
+            id = ID_ELF_INSPECTOR,
+            title = "ELF 检查器",
+            category = ToolCategory.DEV,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "code",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(mode("静态解析", NONE, "只读随机访问，不反汇编不脱壳")),
             ),
         ),
         ToolDef(
@@ -276,6 +301,42 @@ object ToolCatalog {
             status = ToolStatus.BUILT_IN,
             iconKey = "folder",
             access = ToolAccess(required = NONE, modes = shizukuDual("SAF 浏览", "全域通道"), guide = ToolGuide.SHIZUKU),
+        ),
+        // N-PMON-001：进程监视器 —— dump 快照语义（页面离开即停）；
+        // ps 按表头定位解析，强停走 pidof 读回断言。
+        ToolDef(
+            id = ID_PROCESS_MONITOR,
+            title = "进程监视器",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "memory",
+            access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "列表 / 强停"), guide = ToolGuide.SHIZUKU),
+        ),
+        // N-SETE-001：SetEdit —— 三命名空间结构化键值编辑，写入走读回断言与
+        // 自动回滚；危险键追加确认，哨兵键路由到对应功能页。
+        ToolDef(
+            id = ID_SETTINGS_EDITOR,
+            title = "设置编辑器",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "tune",
+            access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "列表 / 编辑"), guide = ToolGuide.SHIZUKU),
+        ),
+        // N-SQLV-001：SQLite 查看器 —— 工作副本（SHA-256 指纹）只读浏览 +
+        // 只读 SQL 控制台；就地编辑为显式高级模式（源指纹复核 + 二次读回）。
+        ToolDef(
+            id = ID_SQLITE_VIEWER,
+            title = "SQLite 查看器",
+            category = ToolCategory.SYSTEM,
+            status = ToolStatus.BUILT_IN,
+            iconKey = "storage",
+            access = ToolAccess(
+                required = NONE,
+                modes = listOf(
+                    mode("SAF 打开", NONE, "零授权选档"),
+                    mode("只读快照", NONE, "经文件管理器分块拷贝移交"),
+                ),
+            ),
         ),
         ToolDef(
             id = ID_APP_MANAGER,

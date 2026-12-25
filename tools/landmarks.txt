@@ -638,3 +638,27 @@ feature/filemgr/src/main/kotlin/com/abyss/tools/feature/filemgr/FileMgrCommands.
 feature/filemgr/src/main/kotlin/com/abyss/tools/feature/filemgr/FileMgrVerifiedActions.kt :: object FileMgrVerifiedActions :: shell 写入 VerifiedAction 工厂（N-FM-001：mkdir / mv / rm / cp / 分块写回，读回断言 + 回滚）
 feature/filemgr/src/main/kotlin/com/abyss/tools/feature/filemgr/FileMgrTrash.kt :: object FileMgrTrash :: 回收站内核（N-RECV-001：7 天清扫 / 恢复计划 fail-closed / meta JSON 契约，纯 JVM 可单测）
 feature/filemgr/src/main/kotlin/com/abyss/tools/feature/filemgr/FileMgrIo.kt :: fun copySafTree( :: SAF 目录树整树拷贝（N-FM-001：回收站载荷，节点封顶 + 空间兜底）
+
+# ── M2「数据透视」批次（N-SQLV-001 / N-ELF-001 / N-PMON-001 / N-SETE-001，2026-12）──
+# 四个数据透视工具：ELF 解析器与 SQL 只读裁决是安全闸（红名单 / 多语句伪装拒收），
+#   ps / meminfo 解析器与 SetEdit 断言回滚必须同时在线 —— 只剩路由没有内核 = 静默失效。
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_ELF_INSPECTOR = "elf-inspector" :: 工具目录稳定 id（N-ELF-001）
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_SQLITE_VIEWER = "sqlite-viewer" :: 工具目录稳定 id（N-SQLV-001）
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_PROCESS_MONITOR = "process-monitor" :: 工具目录稳定 id（N-PMON-001）
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_SETTINGS_EDITOR = "settings-editor" :: 工具目录稳定 id（N-SETE-001）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: StructuredFileHandoff.sqlite = uri to name :: 文件管理器 .db 二级路由移交（N-SQLV-001 FR-001）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_ELF_INSPECTOR -> { :: ELF 检查器路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_SQLITE_VIEWER -> { :: SQLite 查看器路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_PROCESS_MONITOR -> SysProbeScreen( :: 进程监视器路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_SETTINGS_EDITOR -> SetEditScreen( :: 设置编辑器路由（双壳接线之一）
+feature/elflab/src/main/kotlin/com/abyss/tools/feature/elflab/ElfLabScreen.kt :: fun ElfLabScreen( :: ELF 检查器页面入口（N-ELF-001：四页签，只读随机访问不落盘）
+feature/elflab/src/main/kotlin/com/abyss/tools/feature/elflab/ElfParser.kt :: object ElfParser :: ELF 解析内核（N-ELF-001：ELF32/64 头 / 节区 / 符号 / 重定位 / 动态段，fail-closed 与截断局部降级，纯 JVM 可单测）
+feature/elflab/src/main/kotlin/com/abyss/tools/feature/elflab/ElfXref.kt :: object ElfXref :: 交叉引用查询（N-ELF-001：重定位引用确定性 + .text 字面地址启发式扫描明示非反汇编）
+feature/sysprobe/src/main/kotlin/com/abyss/tools/feature/sysprobe/SysProbe.kt :: object SysProbeCommands :: 进程监视器指令编排与解析内核（N-PMON-001：ps 按表头定位 / meminfo 分项 / 强停读回断言，纯 JVM 可单测）
+feature/sysprobe/src/main/kotlin/com/abyss/tools/feature/sysprobe/SysProbeScreen.kt :: fun SysProbeScreen( :: 进程监视器页面入口（N-PMON-001：dump 快照语义，页面离开即停）
+feature/setedit/src/main/kotlin/com/abyss/tools/feature/setedit/SetEditCommands.kt :: object SetEditCommands :: SetEdit 指令编排与解析内核（N-SETE-001：类型推断 / 红名单 / 哨兵键，纯 JVM 可单测）
+feature/setedit/src/main/kotlin/com/abyss/tools/feature/setedit/SetEditActions.kt :: object SetEditActions :: SetEdit 写入 VerifiedAction 工厂（N-SETE-001：读回断言 + null→delete 回滚语义）
+feature/setedit/src/main/kotlin/com/abyss/tools/feature/setedit/SetEditScreen.kt :: fun SetEditScreen( :: SetEdit 页面入口（N-SETE-001：三命名空间 / 差异预览 / 历史恢复）
+feature/sqllab/src/main/kotlin/com/abyss/tools/feature/sqllab/SqlLabKernel.kt :: object SqlVerdict :: SQL 只读裁决内核（N-SQLV-001：非 SELECT/PRAGMA 一律拒绝，含注释与多语句伪装，纯 JVM 可单测）
+feature/sqllab/src/main/kotlin/com/abyss/tools/feature/sqllab/SqlLabIo.kt :: object SqlLabIo :: SQLite 会话 IO（N-SQLV-001：工作副本拷贝与指纹 / OPEN_READONLY / 源指纹复核写回 / DiagnosticsLog SQL_LAB）
+feature/sqllab/src/main/kotlin/com/abyss/tools/feature/sqllab/SqlLabScreen.kt :: fun SqlLabScreen( :: SQLite 查看器页面入口（N-SQLV-001：表浏览 / 只读控制台 / 显式就地编辑二段确认）

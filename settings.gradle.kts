@@ -156,3 +156,27 @@ include(":feature:clipboard")      // 剪贴板历史（N-CLP-001：前台记录
 //   cacheDir 工作区明示系统可清理）；shell 写操作全部走 VerifiedAction 读回断言；
 //   功能页（双壳接线：AbyssRoot / PagingTabContent）。
 include(":feature:filemgr")        // 文件管理器（N-FM-001：双栏浏览 / 快速环境 / 回收站）
+// N-ELF-001（第 53 个模块）：ELF 静态检查器 —— 纯 JVM 解析内核（ELF32/ELF64：
+//   ELF 头 / 节区 / 程序头 / 动态依赖 / 符号表 / 重定位 / 交叉引用），零外部
+//   依赖净室自研；fail-closed（坏魔数 / class 非法 / 空结构整体拒绝，节名越
+//   界局部降级明示）；RELR / ANDROID_REL(A) / SHF_COMPRESSED 如实标注不解析；
+//   全程只读随机访问（SAF ParcelFileDescriptor，不落盘暂存）；启发式字面地
+//   址扫描明示「非反汇编」。零权限零网络零 shell。
+include(":feature:elflab")         // ELF 检查器（N-ELF-001：静态解析 / 符号 / 重定位 / xref）
+// N-PMON-001（第 54 个模块）：进程监视器 —— dump 快照语义（页面离开即停，不驻
+//   留服务不后台轮询）；ps -A 按表头定位解析 + dumpsys meminfo 分项解析 +
+//   /proc/meminfo 总览，坏行跳过计数如实上报；强停走 apply + pidof 读回断言
+//   （不可逆动作对齐 N-CLN-001 断言范式，无回滚语义）。
+include(":feature:sysprobe")       // 进程监视器（N-PMON-001：列表 / 内存详情 / 强停）
+// N-SETE-001（第 55 个模块）：SetEdit 系统设置编辑器 —— system / global / secure
+//   三命名空间结构化键值编辑：类型推断 + 差异预览 + VerifiedAction 读回断言与
+//   自动回滚（null → delete 回滚语义）；危险键红名单追加确认；哨兵键路由到
+//   对应功能页；收藏落 SharedPreferences；纯 JVM 指令面可单测。
+include(":feature:setedit")        // 设置编辑器（N-SETE-001：三命名空间 / 断言回滚 / 历史）
+// N-SQLV-001（第 56 个模块）：SQLite 查看器 —— .db/.sqlite 拷贝为工作副本
+//   （SHA-256 指纹登记）后 OPEN_READONLY 浏览：表结构 / 500 行分页 / 只读 SQL
+//   控制台（非 SELECT/PRAGMA 一律拒绝，含注释与多语句伪装）；就地编辑为显式
+//   高级模式（工作副本执行 → 源指纹复核 → 写回 → 二次读回校验）；>128 MiB
+//   摘要模式；CSV 导出；会话动作写 DiagnosticsLog（SQL_LAB）。纯 JVM 只读
+//   裁决可单测；零 shell 零网络（shell 来源经文件管理器分块拷贝后移交）。
+include(":feature:sqllab")         // SQLite 查看器（N-SQLV-001：表浏览 / 控制台 / 就地编辑）

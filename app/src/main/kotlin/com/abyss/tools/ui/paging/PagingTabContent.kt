@@ -59,6 +59,11 @@ import com.abyss.tools.feature.imagelab.ImageLabScreen
 import com.abyss.tools.feature.island.IslandScreen
 import com.abyss.tools.feature.cleaner.CleanerScreen
 import com.abyss.tools.feature.filemgr.FileMgrScreen
+import com.abyss.tools.feature.elflab.ElfLabScreen
+import com.abyss.tools.feature.setedit.SetEditScreen
+import com.abyss.tools.feature.sqllab.SqlLabScreen
+import com.abyss.tools.feature.sysprobe.SysProbeScreen
+import com.abyss.tools.ui.StructuredFileHandoff
 import com.abyss.tools.feature.lantransfer.LanTransferScreen
 import com.abyss.tools.feature.clipboard.ClipboardScreen
 import com.abyss.tools.feature.logcat.LogcatScreen
@@ -655,18 +660,65 @@ private fun PagingScreenRouter(
                         gateway = registry.shellGateway,
                         onBack = { backStack.pop() },
                         onOpenPreview = { uri, name ->
-                            entryContext.startActivity(
-                                Intent(entryContext, com.abyss.tools.PreviewOpenActivity::class.java).apply {
-                                    action = Intent.ACTION_SEND
-                                    putExtra(Intent.EXTRA_STREAM, uri)
-                                    clipData = ClipData.newUri(entryContext.contentResolver, name, uri)
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                },
-                            )
+                            val lower = name.lowercase()
+                            when {
+                                lower.endsWith(".db") || lower.endsWith(".sqlite") ||
+                                    lower.endsWith(".sqlite3") || lower.endsWith(".db3") -> {
+                                    StructuredFileHandoff.sqlite = uri to name
+                                    backStack.push(Screen.Tool(ToolCatalog.ID_SQLITE_VIEWER))
+                                }
+                                lower.endsWith(".so") -> {
+                                    StructuredFileHandoff.elf = uri to name
+                                    backStack.push(Screen.Tool(ToolCatalog.ID_ELF_INSPECTOR))
+                                }
+                                else -> entryContext.startActivity(
+                                    Intent(entryContext, com.abyss.tools.PreviewOpenActivity::class.java).apply {
+                                        action = Intent.ACTION_SEND
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        clipData = ClipData.newUri(entryContext.contentResolver, name, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    },
+                                )
+                            }
                         },
                         onShare = { intent ->
                             entryContext.startActivity(Intent.createChooser(intent, "分享文件"))
                         },
+                    )
+                }
+
+                // ── N-ELF-001：ELF 检查器（纯 JVM 静态解析，零权限）──
+                ToolCatalog.ID_ELF_INSPECTOR -> {
+                    val handoff = StructuredFileHandoff.elf
+                    StructuredFileHandoff.elf = null
+                    ElfLabScreen(
+                        onBack = { backStack.pop() },
+                        initial = handoff,
+                    )
+                }
+
+                // ── N-PMON-001：进程监视器 ──
+                ToolCatalog.ID_PROCESS_MONITOR -> SysProbeScreen(
+                    shizukuStatus = shizukuStatus,
+                    gateway = registry.shellGateway,
+                    onBack = { backStack.pop() },
+                )
+
+                // ── N-SETE-001：SetEdit（哨兵键路由）──
+                ToolCatalog.ID_SETTINGS_EDITOR -> SetEditScreen(
+                    shizukuStatus = shizukuStatus,
+                    gateway = registry.shellGateway,
+                    onBack = { backStack.pop() },
+                    onOpenTool = { id -> backStack.push(Screen.Tool(id)) },
+                )
+
+                // ── N-SQLV-001：SQLite 查看器 ──
+                ToolCatalog.ID_SQLITE_VIEWER -> {
+                    val handoff = StructuredFileHandoff.sqlite
+                    StructuredFileHandoff.sqlite = null
+                    SqlLabScreen(
+                        onBack = { backStack.pop() },
+                        initial = handoff,
                     )
                 }
 
