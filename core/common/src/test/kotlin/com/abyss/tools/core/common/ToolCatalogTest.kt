@@ -53,8 +53,8 @@ class ToolCatalogTest {
     // ── FEAT-039（v0.10.2）：权限矩阵数据契约 ───────────────────────────
 
     @Test
-    fun `全部 45 条工具都登记了 access 且与权限矩阵一致`() {
-        assertEquals(45, ToolCatalog.tools.size)
+    fun `全部 48 条工具都登记了 access 且与权限矩阵一致`() {
+        assertEquals(48, ToolCatalog.tools.size)
         val expected: Map<String, Set<Capability>> = mapOf(
             // N-DBL-001：预装应用清理（shell uid 执行 pm）
             "debloat" to setOf(Capability.SHIZUKU_SHELL),
@@ -82,6 +82,12 @@ class ToolCatalogTest {
             "sqlite-viewer" to emptySet(),
             // N-ELF-001：ELF 检查器（纯 JVM 解析零权限）
             "elf-inspector" to emptySet(),
+            // N-WPV-001：网页预览工作室（cacheDir 工作区本地预览零权限）
+            "web-preview" to emptySet(),
+            // N-HFS-001：HTTP 文件服务器（SAF 共享根 + 自服务零权限）
+            "http-share" to emptySet(),
+            // N-ENCR-001：文件加密（SAF 进出零权限）
+            "file-crypt" to emptySet(),
             // N-CLP-001：剪贴板历史（前台记录零权限；后台记录为 Shizuku 增强，不作整页门槛）
             "clipboard-history" to emptySet(),
             // N-LOG-001：Logcat 查看器（shell uid 读 logcat）
@@ -161,7 +167,7 @@ class ToolCatalogTest {
                 "provider-probe", "scenario-engine", "telemetry", "downloader",
                 "polyglot", "status-bar-tuning", "image-lab", "app-update", "lan-transfer", "archive-lab", "clipboard-history",
                 "file-manager",
-                "sqlite-viewer", "elf-inspector",
+                "sqlite-viewer", "elf-inspector", "web-preview", "http-share", "file-crypt",
             ),
             zero,
         )

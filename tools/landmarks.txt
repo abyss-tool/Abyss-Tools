@@ -662,3 +662,21 @@ feature/setedit/src/main/kotlin/com/abyss/tools/feature/setedit/SetEditScreen.kt
 feature/sqllab/src/main/kotlin/com/abyss/tools/feature/sqllab/SqlLabKernel.kt :: object SqlVerdict :: SQL 只读裁决内核（N-SQLV-001：非 SELECT/PRAGMA 一律拒绝，含注释与多语句伪装，纯 JVM 可单测）
 feature/sqllab/src/main/kotlin/com/abyss/tools/feature/sqllab/SqlLabIo.kt :: object SqlLabIo :: SQLite 会话 IO（N-SQLV-001：工作副本拷贝与指纹 / OPEN_READONLY / 源指纹复核写回 / DiagnosticsLog SQL_LAB）
 feature/sqllab/src/main/kotlin/com/abyss/tools/feature/sqllab/SqlLabScreen.kt :: fun SqlLabScreen( :: SQLite 查看器页面入口（N-SQLV-001：表浏览 / 只读控制台 / 显式就地编辑二段确认）
+
+# ── M3「开发者工作台」批次（N-WPV-001 / N-HFS-001 / N-ENCR-001 / N-PWV-001，2026-12）──
+# WPV 零网络拦截与 HFS token/穿越防线是安全闸；密码库是 Keystore 加密契约 ——
+# 内核与页面必须同时在线。
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_WEB_PREVIEW = "web-preview" :: 工具目录稳定 id（N-WPV-001）
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_HTTP_SHARE = "http-share" :: 工具目录稳定 id（N-HFS-001）
+core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_FILE_CRYPT = "file-crypt" :: 工具目录稳定 id（N-ENCR-001）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_WEB_PREVIEW -> WebPreviewScreen( :: 网页预览工作室路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_HTTP_SHARE -> HttpShareScreen( :: HTTP 文件服务器路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_FILE_CRYPT -> FileCryptScreen( :: 文件加密路由（双壳接线之一）
+feature/weblab/src/main/kotlin/com/abyss/tools/feature/weblab/WebPreviewScreen.kt :: fun WebPreviewScreen( :: 网页预览工作室页面入口（N-WPV-001：零网络拦截 / 控制台 / 实时重载）
+feature/weblab/src/main/kotlin/com/abyss/tools/feature/weblab/WebPreviewScreen.kt :: ConsoleLine.Warned( :: 远程请求拦截留痕类型（N-WPV-001 FR-002 零网络红线的载体证据）
+feature/weblab/src/main/kotlin/com/abyss/tools/feature/weblab/HttpShareKernel.kt :: object HttpShareKernel :: HTTP 文件服务内核（N-HFS-001：token 鉴权 / Range 分块 / 穿越拒绝 / 上传限额，纯 JVM 可单测）
+feature/weblab/src/main/kotlin/com/abyss/tools/feature/weblab/HttpShareScreen.kt :: fun HttpShareScreen( :: HTTP 文件服务器页面入口（N-HFS-001：页面可见才运行离开即停）
+feature/filecrypt/src/main/kotlin/com/abyss/tools/feature/filecrypt/FileCryptKernel.kt :: object FileCryptKernel :: 文件加密内核（N-ENCR-001：AES-256-GCM + PBKDF2 + 探针快拒，纯 JVM 可单测）
+feature/filecrypt/src/main/kotlin/com/abyss/tools/feature/filecrypt/FileCryptScreen.kt :: fun FileCryptScreen( :: 文件加密页面入口（N-ENCR-001：SAF 进出）
+feature/archivelab/src/main/kotlin/com/abyss/tools/feature/archivelab/ArchiveVault.kt :: object ArchiveVault :: 压缩包密码库内核（N-PWV-001：Keystore 加密 vault.bin + 指纹绑定 + fail-closed 载入）
+feature/archivelab/src/main/kotlin/com/abyss/tools/feature/archivelab/ArchiveLabScreen.kt :: store.findByFingerprint(ArchiveVault.fingerprint(loaded.source)) :: 解压自动填充接线（N-PWV-001 §6.4：按档案指纹查库填充）
