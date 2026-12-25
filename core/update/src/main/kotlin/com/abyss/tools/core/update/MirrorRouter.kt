@@ -194,6 +194,16 @@ class MirroredTransport(
         return tryEachMirror(url) { base.getBytes(MirrorCatalog.rewrite(it, url)) }
     }
 
+    /**
+     * 条件 GET（N-UPD-006）：与 [getBytes] 同一镜像链 / 回退 / 冷却语义。
+     * 生产装配中清单验签走直连 delegate + SignedHttpTransport 自控镜像改写，
+     * 本覆写只保证「任意 HttpTransport 装配下协商缓存语义一致」。
+     */
+    override fun getBytesConditional(url: String, etag: String?): ConditionalGet {
+        if (MirrorCatalog.assetKindOf(url) == null) return base.getBytesConditional(url, etag)
+        return tryEachMirror(url) { base.getBytesConditional(MirrorCatalog.rewrite(it, url), etag) }
+    }
+
     override fun download(
         url: String,
         dest: File,

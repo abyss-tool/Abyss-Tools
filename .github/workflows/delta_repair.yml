@@ -1,0 +1,121 @@
+name: Delta Repair
+
+# ═══════════════════════════════════════════════════════════════════════
+#  N-UPD-006 · 差分补发（workflow_dispatch）
+#
+#  适用：自动发布后的通道可达性门禁判定 BROKEN / DEGRADED，且成因已排除
+#  （网络恢复 / 体积门禁阈值调整后）。对通道现值最新版补发差分腿：
+#    · 不重发 APK、不动 changelog；
+#    · patch 硬门禁：直达腿被体积门禁拒发即失败（不冒充成功）；
+#    · 重签 version.json / patches.json（写后自检含 channelHealth 入边对账）；
+#    · 发布后复跑可达性门禁并把体检报告写回发布仓。
+#
+#  auto-release.yml 在「未解释失败」场景会在同一作业内自动调用同一脚本，
+#  本工作流用于人工 / 事后补发与复检。
+# ═══════════════════════════════════════════════════════════════════════
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '补发目标 tag（留空 = 通道现值最新版）'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: delta-repair
+  cancel-in-progress: false   # 补发与自动发布串行（通道清单 sha 协商依赖串行写）
+
+jobs:
+  repair:
+    name: Repair delta legs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install xdelta3 + pynacl
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xdelta3
+          pip install --quiet pynacl
+
+      # 清单签名材料（N-SEC-001）：公钥唯一事实源 = ChannelSignatureVerifier.kt
+      # TRUSTED_KEYS，由 tools/publisher_pubkey.py 提取（禁止手工复制防漂移）。
+      - name: Prepare manifest signing keys (N-SEC-001)
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::error::缺少 RELEASE_SIGNING_KEY secret —— 补发需重签清单，拒绝继续"
+            exit 1
+          fi
+          SIGNING_DIR="$RUNNER_TEMP/abyss-manifest-signing"
+          mkdir -p "$SIGNING_DIR"
+          printf '%s' "$RELEASE_SIGNING_KEY" > "$SIGNING_DIR/seed.txt"
+          python3 tools/publisher_pubkey.py > "$SIGNING_DIR/pubkey.txt"
+          echo "SEED_FILE=$SIGNING_DIR/seed.txt" >> "$GITHUB_ENV"
+          echo "PUBKEY_FILE=$SIGNING_DIR/pubkey.txt" >> "$GITHUB_ENV"
+
+      - name: Resolve target (channel latest)
+        id: target
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          CHANNEL_JSON=$(curl -fsSL --max-time 30 \
+            -H "Authorization: Bearer $RELEASE_TOKEN" \
+            -H "Accept: application/vnd.github.raw" \
+            "https://api.github.com/repos/abyss-tool/Abyss-Tools-Release/contents/version.json?ref=main")
+          LATEST_TAG=$(echo "$CHANNEL_JSON" | jq -r '.tag // empty')
+          LATEST_CODE=$(echo "$CHANNEL_JSON" | jq -r '.versionCode // empty')
+          if [ -z "$LATEST_TAG" ] || [ -z "$LATEST_CODE" ]; then
+            echo "::error::发布仓 version.json 读取失败 —— 拒绝盲发（fail-closed）"
+            exit 1
+          fi
+          TAG="$LATEST_TAG"
+          if [ -n "$INPUT_TAG" ] && [ "$INPUT_TAG" != "$LATEST_TAG" ]; then
+            echo "::error::补发只针对通道现值：输入 $INPUT_TAG ≠ 通道 $LATEST_TAG"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version_code=$LATEST_CODE" >> "$GITHUB_OUTPUT"
+          echo "补发目标：$TAG (code $LATEST_CODE)"
+
+      - name: Repair delta legs
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          bash tools/delta_repair.sh \
+            "${{ steps.target.outputs.tag }}" \
+            "${{ steps.target.outputs.version_code }}" \
+            "$SEED_FILE" "$PUBKEY_FILE"
+
+      - name: Channel reachability gate (N-UPD-006)
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          python3 tools/channel_reachability_gate.py --remote \
+            --token "$RELEASE_TOKEN" \
+            --report-out "$RUNNER_TEMP/channel-health.json" \
+            --publish-report \
+            | tee "$RUNNER_TEMP/channel-health.txt"
+          code=${PIPESTATUS[0]}
+          {
+            echo "### 通道可达性门禁（补发后复检 ${{ steps.target.outputs.tag }}）"
+            echo '```'
+            cat "$RUNNER_TEMP/channel-health.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+
+      - name: Upload channel health report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: abyss-channel-health
+          path: ${{ runner.temp }}/channel-health.json
+          if-no-files-found: ignore

@@ -49,6 +49,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -2938,6 +2939,12 @@ private fun UpdateSectionPage(
     //    时间线可查 updateMode / updatePlan / deliveryPatch / mirrorId /
     //    fallbackReason ——「说好的补丁究竟走了哪条路」就地可证）。
     val tracer = remember { UpdateTracer(source = "self-update") }
+    // N-UPD-006（Phase 0 基线采集）：核心层整包校验 / 补丁合成耗时事件汇入本会话
+    // tracer —— verify_ms 与合成耗时是「差分是否比整包更快」的决策口径。
+    DisposableEffect(updateManager) {
+        updateManager.eventListener = tracer::emit
+        onDispose { updateManager.eventListener = null }
+    }
 
     /** 本机安装包基线可得（ARC-008：Android 依赖隔离在调用点，core 纯 JVM）。 */
     fun baseApkAvailable(): Boolean = runCatching {

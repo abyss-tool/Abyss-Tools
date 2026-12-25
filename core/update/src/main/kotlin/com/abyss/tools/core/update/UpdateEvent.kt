@@ -38,6 +38,10 @@ data class UpdateEvent(
         DOWNLOAD_COMPLETED,
         CHUNK_VERIFIED,
         PATCH_APPLIED,
+        /** N-UPD-006（Phase 0 基线）：下载完成 → 摘要校验完成（verify_ms 口径）。 */
+        VERIFY_COMPLETED,
+        /** N-UPD-006（Phase 0 基线）：单跳 vcdiff 合成完成（合成耗时口径）。 */
+        PATCH_SYNTHESIZED,
         INSTALL_STARTED,
         INSTALL_COMPLETED,
         FAILED

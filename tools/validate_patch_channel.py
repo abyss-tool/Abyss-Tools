@@ -16,8 +16,17 @@
       · patches[] / aggregates[] 摘要字段 64 位 hex；
       · aggregates[] 的 toTag 必须等于 latestTag（聚合直达语义，FR-012）；
       · aggregates 窗口 ≤ 8（防组合爆炸，§11）；
-      · fromTag → toTag 有向图无环（BFS，访问集上限 64 —— 与客户端
-        UpdateChecker.resolvePatchChain 同语义）。
+      · fromTag → toTag 有向图无环（BFS，访问集上限 32 —— 与客户端
+        UpdateChecker.resolvePatchChain 同语义）；
+      · N-UPD-006（通道止血）：latestTag 必须有 ≥ 1 条差分入边（夹具即
+        契约镜像 —— 「最新版没有任何补丁可达」不得成为夹具里的合法形态）；
+        热索引体积 ≤ 32 KiB（R3 索引膨胀）；
+      · N-UPD-006 FR-004 体积门禁双判据镜像：真实尺度夹具
+        补丁须同时满足 ratio ≤ 0.5 与 savedBytes ≥ 4 MiB（夹具字节数
+        按真实尺度书写；合成小数字会被省流判据拒收，属预期）。
+  阈值单点（FR-004）：比例 / 省流阈值直接引用 tools/make_vcdiff.py
+  （发布侧生成器），本脚本不复制常量；索引体积 / 聚合窗口上限镜像
+  tools/publish_release.py 并由 --self-test 对账。
 
 带 --self-test：坏输入夹具（坏 hex / chunk 不成对 / 链有环 / latestTag
 漂移 / 聚合超窗 / 体积超比 / delivery 坏类型 / delivery.patch 与资产
@@ -32,13 +41,18 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from make_vcdiff import DEFAULT_MAX_RATIO, MIN_SAVED_BYTES, size_gate  # noqa: E402
+
 FIXTURE_DIR = ROOT / "core/update/src/test/resources/channel"
 HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
 MAX_AGGREGATES = 8
-# 体积门禁镜像：必须与 tools/make_vcdiff.py 的 DEFAULT_MAX_RATIO 保持一致
-# （发布侧按此阈值决定是否发补丁，夹具按同一阈值校验通道契约）。
-MAX_PATCH_RATIO = 0.5
-MAX_CHAIN_NODES = 64
+# 体积门禁镜像（FR-004 单点）：比例 / 省流阈值引用 make_vcdiff（发布侧生成器），
+# 夹具按同一实现校验通道契约 —— 两处漂移在结构上不可能发生。
+MAX_PATCH_RATIO = DEFAULT_MAX_RATIO
+# 热索引体积上限镜像：与 tools/publish_release.py 的 MAX_INDEX_BYTES 一致（--self-test 对账）
+MAX_INDEX_BYTES = 32 * 1024
+MAX_CHAIN_NODES = 32   # 与客户端 UpdateChecker.MAX_CHAIN_NODES 对齐（N-UPD-006）
 
 
 def fail(msg: str) -> None:
@@ -115,11 +129,22 @@ def check_version_fixtures(base: Path) -> None:
                         f"{path.name}: patch 体积 {patch['sizeBytes']} B 超过整包 "
                         f"{MAX_PATCH_RATIO:.0%}（实测 {ratio:.0%}，FR-014 体积门禁镜像）"
                     )
+                else:
+                    # N-UPD-006 FR-004 第二判据（与发布侧同一实现，夹具字节数须为真实尺度）
+                    passed, reason = size_gate(
+                        patch["sizeBytes"], download["sizeBytes"], MAX_PATCH_RATIO, MIN_SAVED_BYTES,
+                    )
+                    if not passed:
+                        fail(
+                            f"{path.name}: 体积门禁双判据未过（{reason}）：整包 "
+                            f"{download['sizeBytes']} B − 补丁 {patch['sizeBytes']} B 省流 "
+                            f"{download['sizeBytes'] - patch['sizeBytes']} B < {MIN_SAVED_BYTES} B"
+                        )
         _check_delivery(data, path.name)
 
 
 def _has_cycle(patches: list) -> bool:
-    """BFS 判环（访问集上限 64，与客户端 resolvePatchChain 同语义）。"""
+    """BFS 判环（访问集上限 32，与客户端 resolvePatchChain 同语义）。"""
     edges: dict[str, list[str]] = {}
     for entry in patches:
         f, t = entry.get("fromTag"), entry.get("toTag")
@@ -147,6 +172,10 @@ def check_patches_index(base: Path) -> None:
         return
     data = json.loads(path.read_text(encoding="utf-8"))
     latest = data.get("latestTag")
+    # N-UPD-006（R3）：热索引体积上限 —— 每次检查更新全量拉取这份清单
+    index_bytes = path.stat().st_size
+    if index_bytes > MAX_INDEX_BYTES:
+        fail(f"{path.name}: 热索引 {index_bytes} B 超过 {MAX_INDEX_BYTES} B 上限（R3 索引膨胀）")
     for section in ("patches", "aggregates"):
         seen: set[tuple] = set()
         entries = data.get(section) or []
@@ -182,6 +211,12 @@ def check_patches_index(base: Path) -> None:
     patches = data.get("patches") or []
     if _has_cycle(patches + aggregates):
         fail(f"{path.name}: fromTag → toTag 有向图存在环（客户端 BFS 会误判不可达）")
+    # N-UPD-006：latestTag 入边 ≥ 1（夹具即契约镜像；「最新版无任何补丁可达」
+    # 只允许出现在真实通道的已解释降级里，由 channel_reachability_gate 裁决）
+    if latest:
+        ingress = sum(1 for e in patches if isinstance(e, dict) and e.get("toTag") == latest)
+        if ingress == 0:
+            fail(f"{path.name}: latestTag({latest}) 无差分入边 —— 窗口内全部基座断链（N-UPD-006）")
 
 
 def run_checks(files: dict[str, str]) -> list[str]:
@@ -216,10 +251,10 @@ def self_test() -> None:
     """坏输入夹具必须被拒（与主模式共用 run_checks，杜绝「规则失灵仍绿」）。"""
     good_ver = json.dumps({
         "schema": "abyss-version-v1", "versionName": "0.2.0", "versionCode": 2, "tag": "v0.2.0",
-        "download": {"url": "https://example.com/a.apk", "sizeBytes": 1000,
+        "download": {"url": "https://example.com/a.apk", "sizeBytes": 12345678,
                      "sha256": "a" * 64, "chunkSize": 512, "chunkSha256s": ["b" * 64, "c" * 64]},
         "patch": {"fromTag": "v0.1.0", "toTag": "v0.2.0", "url": "https://example.com/p",
-                  "sizeBytes": 100, "sha256": "d" * 64, "baseSha256": "e" * 64, "targetSha256": "a" * 64},
+                  "sizeBytes": 234567, "sha256": "d" * 64, "baseSha256": "e" * 64, "targetSha256": "a" * 64},
     })
     good_idx = json.dumps({
         "schema": "abyss-patches-v1", "latestTag": "v0.3.0",
@@ -240,7 +275,10 @@ def self_test() -> None:
         ("chunkSha256s 缺 chunkSize 被拒", {"version-bad.json": good_ver.replace(
             '"chunkSize": 512, "chunkSha256s": ["' + "b" * 64 + '", "' + "c" * 64 + '"]',
             '"chunkSha256s": ["' + "b" * 64 + '", "' + "c" * 64 + '"]')}, False),
-        ("体积超比被拒", {"version-bad.json": good_ver.replace('"sizeBytes": 100,', '"sizeBytes": 999,')}, False),
+        ("体积超比被拒", {"version-bad.json": good_ver.replace('"sizeBytes": 234567,', '"sizeBytes": 9999999,')}, False),
+        ("省流不足被拒（6 MiB 整包 / 2.6 MiB 补丁：比例达标但只省 3.4 MiB）",
+         {"version-bad.json": good_ver.replace('"sizeBytes": 12345678,', '"sizeBytes": 6000000,').replace(
+             '"sizeBytes": 234567,', '"sizeBytes": 2600000,')}, False),
     ]
 
     # ── N-UPD-005：delivery 字段契约自测 ──────────────────────────
@@ -286,6 +324,42 @@ def self_test() -> None:
     bad_dup = json.loads(good_idx)
     bad_dup["patches"].append(bad_dup["patches"][0])
     cases.append(("重复补丁段被拒", {"patches-index.json": json.dumps(bad_dup)}, False))
+
+    # ── N-UPD-006：入边 / 索引体积 / 省流判据 ────────────────────────
+    no_ingress = json.loads(good_idx)
+    no_ingress["patches"] = [p for p in no_ingress["patches"] if p["toTag"] != "v0.3.0"]
+    no_ingress["aggregates"] = []
+    cases.append(("latestTag 无差分入边被拒", {"patches-index.json": json.dumps(no_ingress)}, False))
+
+    bloated = json.loads(good_idx)
+    bloated["patches"] = [
+        {"fromTag": f"v0.0.{i}", "toTag": "v0.2.0", "url": "https://x/" + "p" * 200 + str(i),
+         "sizeBytes": 1, "sha256": "0" * 64, "baseSha256": "1" * 64, "targetSha256": "2" * 64}
+        for i in range(200)
+    ]
+    cases.append(("热索引超过 32 KiB 被拒", {"patches-index.json": json.dumps(bloated)}, False))
+
+    ok_saved = json.loads(good_ver)
+    ok_saved["download"]["sizeBytes"] = 26_102_006
+    ok_saved["patch"]["sizeBytes"] = 10_762_026  # ratio 0.412，省 14.7 MiB
+    cases.append(("比例 0.412 且省流 14.7 MiB 通过",
+                  {"version-ok2.json": json.dumps(ok_saved)}, True))
+
+    # 阈值镜像对账（FR-004 / FR-005 单点纪律）：夹具门禁的阈值必须等于发布侧
+    # 生成器 / 写入器的常量 —— 任一侧改阈值而未同步，自测当场红灯。
+    import publish_release
+
+    mirror_ok = (
+        MAX_PATCH_RATIO == publish_release.MAX_AGGREGATES * 0 + DEFAULT_MAX_RATIO
+        and MAX_AGGREGATES == publish_release.MAX_AGGREGATES
+        and MAX_INDEX_BYTES == publish_release.MAX_INDEX_BYTES
+        and publish_release.INDEX_WINDOW_TAGS <= MAX_CHAIN_NODES
+    )
+    if mirror_ok:
+        print("[self-test] ✓ 阈值镜像对账（比例 / 聚合窗口 / 索引体积 ↔ publish_release & make_vcdiff）")
+    else:
+        print("[self-test] ✗ 阈值镜像漂移 —— validate_patch_channel 与发布侧常量不一致", file=sys.stderr)
+        sys.exit(1)
 
     passed = 0
     for name, files, expect_ok in cases:

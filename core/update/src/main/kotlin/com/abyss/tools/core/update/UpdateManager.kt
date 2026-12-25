@@ -51,6 +51,8 @@ class UpdateManager(
      *  null = 不消费补丁链（旧行为）。装配处注入 AbyssChannels.PATCHES_JSON
      *  后,跨版本补丁链回放即可用。 */
     private val patchesJsonUrl: String? = null,
+    /** N-UPD-006：提速开关实时读取口（透传 UpdateChecker；缺省恒关）。 */
+    fastFlags: () -> UpdateFastFlags = { UpdateFastFlags.OFF },
 ) {
     // versionSigned 非空 → version.json 走 .minisig detached 验签（fail-closed）；
     // 为空 → 保持旧行为（过渡兼容期）。
@@ -59,8 +61,23 @@ class UpdateManager(
         versionJsonUrl = versionJsonUrl,
         signedTransport = versionSigned,
         patchesJsonUrl = patchesJsonUrl,
+        fastFlags = fastFlags,
     )
     private val applier: PatchApplier = ZipPatchApplier()
+
+    /**
+     * N-UPD-006（Phase 0 基线采集）：核心层校验 / 合成耗时事件汇入口。
+     * 宿主把会话 tracer 的 emit 挂到这里（诊断时间线即可看到 verify_ms /
+     * 合成耗时）；未挂接时事件丢弃，行为与基线一致。
+     */
+    @Volatile
+    var eventListener: ((UpdateEvent) -> Unit)? = null
+
+    private fun emit(event: UpdateEvent) {
+        eventListener?.let { runCatching { it(event) } }
+    }
+
+    private fun nowMs(): Long = System.nanoTime() / 1_000_000
 
     suspend fun checkForUpdate(
         current: SemVer,
@@ -210,6 +227,8 @@ class UpdateManager(
                     }
                     val isLast = index == chain.lastIndex
                     val output = File(cacheDir, "synthesized-hop${index + 1}-${hop.toTag ?: "next"}.apk")
+                    // N-UPD-006：合成耗时口径（基摘要 + 解码 + 目标摘要复核）
+                    val synthStarted = nowMs()
                     VcdiffPatchApplier().apply(
                         baseApk = currentBase,
                         expectedBaseSha256 = hop.baseSha256!!,
@@ -219,6 +238,18 @@ class UpdateManager(
                         expectedTargetSha256 = hop.targetSha256 ?: finalSha256,
                         expectedTargetSize = if (isLast && finalSizeBytes > 0) finalSizeBytes else 0L,
                         output = output,
+                    )
+                    emit(
+                        UpdateEvent(
+                            phase = UpdateEvent.Phase.PATCH_SYNTHESIZED,
+                            latencyMs = nowMs() - synthStarted,
+                            bytesDownloaded = output.length(),
+                            extra = mapOf(
+                                "hop" to (index + 1).toString(),
+                                "hops" to chain.size.toString(),
+                                "toTag" to (hop.toTag ?: "?"),
+                            ),
+                        ),
                     )
                     hopOutputs += output
                     currentBase = output
@@ -259,18 +290,32 @@ class UpdateManager(
             cacheDir.mkdirs()
             val dest = File(cacheDir, fileNameOf(info.url))
             // 缓存命中：完整文件已存在且校验通过 —— 不重付流量
-            if (dest.exists() && verify(dest, info.sha256)) {
-                return@runCatching dest
+            if (dest.exists()) {
+                val cacheVerifyStarted = nowMs()
+                if (verify(dest, info.sha256)) {
+                    emit(verifyCompletedEvent(nowMs() - cacheVerifyStarted, dest.length(), cacheHit = true))
+                    return@runCatching dest
+                }
             }
             transport.download(info.url, dest, onProgress)
+            // N-UPD-006：verify_ms 口径（下载结束 → 摘要校验完成）
+            val verifyStarted = nowMs()
             if (!verify(dest, info.sha256)) {
                 runCatching { dest.delete() }
                 runCatching { ResumePlanner.partFileOf(dest).delete() }
                 throw IOException("SHA-256 校验失败 —— 已丢弃下载缓存（fail-closed）")
             }
+            emit(verifyCompletedEvent(nowMs() - verifyStarted, dest.length()))
             dest
         }
     }
+
+    private fun verifyCompletedEvent(verifyMs: Long, bytes: Long, cacheHit: Boolean = false) = UpdateEvent(
+        phase = UpdateEvent.Phase.VERIFY_COMPLETED,
+        latencyMs = verifyMs,
+        bytesDownloaded = bytes,
+        extra = mapOf("cacheHit" to cacheHit.toString()),
+    )
 
     /**
      * 提交 APK 给系统安装器（经注入的网关）。

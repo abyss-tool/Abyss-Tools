@@ -60,10 +60,12 @@ import com.abyss.tools.nexus.toFacet
 import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.ApkInstallGateway
 import com.abyss.tools.core.update.HttpTransport
+import com.abyss.tools.core.update.ManifestCache
 import com.abyss.tools.core.update.MirrorRouter
 import com.abyss.tools.core.update.MirroredTransport
 import com.abyss.tools.core.update.OkHttpTransport
 import com.abyss.tools.core.update.SignedHttpTransport
+import com.abyss.tools.core.update.UpdateFastFlags
 import com.abyss.tools.core.update.UpdateManager
 import com.abyss.tools.core.update.signed
 import com.abyss.tools.feature.appmgr.AppInfoProvider
@@ -357,7 +359,24 @@ object ServiceRegistry {
         // ── N-SEC-001 清单 detached 签名验签装饰器（M1 默认开启，fail-closed） ──
         // 版本清单 / 插件索引 / 插件补丁通道 三份清单均走 .minisig 验签；
         // APK 与补丁二进制不走 minisign（走 SHA-256 摘要 + Android 安装器签名校验）。
-        val versionSigned = directTransport.signed("version.json", mirrorRouter = mirrorRouter)
+        // N-UPD-006（热补丁通道止血）：提速开关逐项默认关（全关 == 基线行为）。
+        // 开关读自调试偏好 abyss_update_fast（update.fast.batch / update.fast.index304），
+        // 本批不提供 UI —— A/B 时经 adb 写入；开启前须有同环境前后对比报告。
+        // 清单协商缓存落应用缓存目录（私有，随系统清理），只缓存「验签通过」的字节对。
+        val fastPrefs = appContext.getSharedPreferences("abyss_update_fast", Context.MODE_PRIVATE)
+        val fastFlags = {
+            UpdateFastFlags(
+                batch = fastPrefs.getBoolean(UpdateFastFlags.PREF_BATCH, false),
+                index304 = fastPrefs.getBoolean(UpdateFastFlags.PREF_INDEX304, false),
+            )
+        }
+        val manifestCache = ManifestCache(File(appContext.cacheDir, "manifest-cache"))
+        val versionSigned = directTransport.signed(
+            "version.json",
+            mirrorRouter = mirrorRouter,
+            manifestCache = manifestCache,
+            fastFlags = fastFlags,
+        )
         val changelogSigned = directTransport.signed("changelog.json", mirrorRouter = mirrorRouter)
         val pluginIndexSigned = directTransport.signed("plugins.json", mirrorRouter = mirrorRouter)
         val pluginPatchSigned = directTransport.signed("patches/index.json", mirrorRouter = mirrorRouter)
@@ -624,6 +643,7 @@ object ServiceRegistry {
             // 跨版本补丁链回放自此可用（通道暂无资产时诚实回退整包）
             patchesJsonUrl = AbyssChannels.PATCHES_JSON,
             apkGateway = apkGateway,
+            fastFlags = fastFlags,
         )
         // N-UPD-004 v3（v0.12.20）· 实验全量下线（用户指令：「下载速度还没
         // 之前快，恢复之前的下载方式，实验性内容直接不要了」）：加速链

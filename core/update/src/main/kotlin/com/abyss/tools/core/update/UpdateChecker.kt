@@ -1,6 +1,7 @@
 package com.abyss.tools.core.update
 
 import com.abyss.tools.core.common.SemVer
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -30,6 +31,13 @@ sealed interface UpdateCheckResult {
         val patchApplicable: Boolean,
         val patch: PatchInfo?,
         val patchChain: List<PatchInfo> = emptyList(),
+        /**
+         * N-UPD-006：补丁链为空时的归因人话（null = 无索引或无需说明）。
+         * 热索引滚动窗口（最近 8 个目标版本）之外的基座在索引里没有任何出边
+         * —— 与「通道本版无补丁」是两回事，UI 据此给出「版本跨度过大，
+         * 建议整包」的诚实提示，绝不猜链。
+         */
+        val chainNote: String? = null,
     ) : UpdateCheckResult
 
     data class Failed(val error: Throwable) : UpdateCheckResult
@@ -58,6 +66,8 @@ class UpdateChecker(
     private val versionJsonUrl: String,
     private val patchesJsonUrl: String? = null,
     private val signedTransport: SignedHttpTransport? = null,
+    /** N-UPD-006：提速开关实时读取口（缺省恒关 == 基线行为）。 */
+    private val fastFlags: () -> UpdateFastFlags = { UpdateFastFlags.OFF },
 ) {
 
     /** 便捷构造：验签模式（M1 默认），传输层通过 [SignedHttpTransport] 内部 delegate 复用。 */
@@ -65,11 +75,13 @@ class UpdateChecker(
         signed: SignedHttpTransport,
         versionJsonUrl: String,
         patchesJsonUrl: String? = null,
+        fastFlags: () -> UpdateFastFlags = { UpdateFastFlags.OFF },
     ) : this(
         transport = signed.delegateTransport(),
         versionJsonUrl = versionJsonUrl,
         patchesJsonUrl = patchesJsonUrl,
         signedTransport = signed,
+        fastFlags = fastFlags,
     )
 
     suspend fun check(
@@ -77,7 +89,22 @@ class UpdateChecker(
         currentTag: String = current.toTag(),
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         try {
-            val raw = fetchManifest(versionJsonUrl)
+            // N-UPD-006 `update.fast.batch`（默认关）：version.json 与 patches.json
+            // 并发拉取并各自同源成对验签 —— 检查链由「逐份串行两轮」收敛为
+            // 一轮往返；patches 原文随请求结果带回，链解析不再发起第二次请求。
+            // 任一份失败整批 fail-closed；UpToDate 分支多拉一份索引是已知代价
+            // （协商缓存开启后为 304 级往返）。
+            val batched = signedTransport != null && patchesJsonUrl != null && fastFlags().batch
+            val patchesRaw: String?
+            val raw: String
+            if (batched) {
+                val fetched = signedTransport.getSignedBatch(listOf(versionJsonUrl, patchesJsonUrl))
+                raw = fetched[versionJsonUrl] ?: throw IOException("批量验签未返回 version.json")
+                patchesRaw = fetched[patchesJsonUrl]
+            } else {
+                raw = fetchManifest(versionJsonUrl)
+                patchesRaw = null
+            }
             val manifest = UpdateParsers.parseVersionManifest(raw)
             val latest = manifest.version
                 ?: return@withContext UpdateCheckResult.Failed(
@@ -107,7 +134,10 @@ class UpdateChecker(
                 // 同构 —— BFS 天然按最短路消费（多基座聚合腿在图内单跳
                 // 直达即最短路径），客户端无需专用 aggregates 消费逻辑。
                 val direct = manifest.patch?.takeIf { it.fromTag == currentTag }
-                val chain = if (direct != null) listOf(direct) else resolvePatchChain(currentTag, latest.toTag())
+                // 索引原文：批量模式取同批结果；顺序模式仅在「确有新版本且无直达腿」
+                // 时才取（与基线请求面一致），取一次同时供链解析与归因使用。
+                val indexRaw = if (direct != null) patchesRaw.takeIf { batched } else patchesRaw ?: fetchPatchesRaw()
+                val chain = if (direct != null) listOf(direct) else resolvePatchChain(currentTag, latest.toTag(), indexRaw)
                 val patch = chain.firstOrNull()
                 val applicable = patch != null
                 UpdateCheckResult.Available(
@@ -116,6 +146,7 @@ class UpdateChecker(
                     patchApplicable = applicable,
                     patch = if (applicable) patch else null,
                     patchChain = chain,
+                    chainNote = if (applicable) null else outOfWindowNote(currentTag, indexRaw),
                 )
             }
         } catch (t: Throwable) {
@@ -125,11 +156,14 @@ class UpdateChecker(
 
     /** 拉取 patches.json（如有）并验签。 */
     suspend fun fetchPatches(): PatchesManifest? = withContext(Dispatchers.IO) {
+        val raw = fetchPatchesRaw() ?: return@withContext null
+        runCatching { UpdateParsers.parsePatchesManifest(raw) }.getOrNull()
+    }
+
+    /** 拉取 patches.json 原文（已验签）；未配置 / 拉取失败 → null（诚实回退整包）。 */
+    private suspend fun fetchPatchesRaw(): String? = withContext(Dispatchers.IO) {
         val url = patchesJsonUrl ?: return@withContext null
-        runCatching {
-            val raw = fetchManifest(url)
-            UpdateParsers.parsePatchesManifest(raw)
-        }.getOrNull()
+        runCatching { fetchManifest(url) }.getOrNull()
     }
 
     /**
@@ -150,8 +184,14 @@ class UpdateChecker(
     private suspend fun resolvePatchChain(
         currentTag: String,
         latestTag: String,
+        patchesRaw: String? = null,
     ): List<PatchInfo> {
-        val manifest = fetchPatches() ?: return emptyList()
+        // 批量模式直接消费同批取回的原文（同源成对验签已在 getSignedBatch 内完成）
+        val manifest = (if (patchesRaw != null) {
+            runCatching { UpdateParsers.parsePatchesManifest(patchesRaw) }.getOrNull()
+        } else {
+            fetchPatches()
+        }) ?: return emptyList()
         if (manifest.patches.isEmpty()) return emptyList()
         if (currentTag == latestTag) return emptyList() // 调用侧已保证 latest > current，防御性兜底
         val byFrom = manifest.patches
@@ -170,7 +210,7 @@ class UpdateChecker(
                 val to = edge.toTag ?: continue
                 if (to in visited) continue
                 visited += to
-                if (visited.size > 64) return emptyList() // 防环：图超界视为不可达
+                if (visited.size > MAX_CHAIN_NODES) return emptyList() // 防环：图超界视为不可达
                 val hopPath = path[from].orEmpty() + edge
                 if (to !in path) path[to] = hopPath
                 if (to == latestTag) return hopPath
@@ -178,6 +218,19 @@ class UpdateChecker(
             }
         }
         return emptyList()
+    }
+
+    /**
+     * N-UPD-006：链为空时的归因 —— 索引已取到且当前版本在索引里没有任何出边
+     * = 当前版本已在热索引滚动窗口之外（发布侧只保留最近 8 个目标版本的腿）。
+     * 有索引但当前版本有出边却仍到不了 latest（通道断链）→ 同样诚实回退整包，
+     * 文案不冒称「窗口外」。
+     */
+    private fun outOfWindowNote(currentTag: String, patchesRaw: String?): String? {
+        if (patchesRaw == null) return null
+        val patches = runCatching { UpdateParsers.parsePatchesManifest(patchesRaw).patches }.getOrNull()
+            ?: return null
+        return if (patches.none { it.fromTag == currentTag }) CHAIN_NOTE_OUT_OF_WINDOW else CHAIN_NOTE_UNREACHABLE
     }
 
     private fun fetchManifest(url: String): String {
@@ -188,5 +241,21 @@ class UpdateChecker(
         } else {
             transport.get(url)
         }
+    }
+
+    companion object {
+        /**
+         * BFS 访问集上限（防环）：与发布侧热索引滚动窗口对齐（N-UPD-006）。
+         * 窗口 = 最近 8 个目标版本 × 每版 ≤ 8 条腿，可达节点数远小于本上限；
+         * 超界一律视为不可达（诚实回退整包）。tools/validate_patch_channel.py
+         * 的 MAX_CHAIN_NODES 镜像此值。
+         */
+        const val MAX_CHAIN_NODES = 32
+
+        /** 当前版本不在补丁窗口内（版本跨度过大）。 */
+        const val CHAIN_NOTE_OUT_OF_WINDOW = "当前版本不在增量补丁窗口内（版本跨度过大），请使用整包更新"
+
+        /** 索引里当前版本有出边但到不了最新版（通道断链）。 */
+        const val CHAIN_NOTE_UNREACHABLE = "当前版本到最新版本的补丁链不可达，请使用整包更新"
     }
 }

@@ -82,6 +82,36 @@ tools/local_gate.sh :: policy_contract_test.py :: N-SCR-001/N-POL-001 契约夹�
 tools/make_vcdiff.py :: def run_xdelta3_encode( :: vcdiff 差分生成（R1：与 VcdiffDecoderTest 夹具同工艺）
 tools/publish_release.py :: --patch-file :: 差分资产上传 + 聚合补丁窗口（N-UPD-004 发布侧）
 
+# ── N-UPD-006（v0.12.139）：热补丁通道止血 ──────────────────────────
+# 2026-12-25 v0.12.138 事故：直达腿被体积门禁拒发后整步短路，聚合腿循环未执行，
+# latest 入边为 0 且无红灯。本批把发布侧「生成 → 发布 → 门禁 → 补发」串成闭环；
+# 客户侧 getSignedBatch 以默认关闭的 update.fast.batch 开关重新引入（非 v3 的
+# 内置化），v3 下线注释保留为历史裁决记录。
+tools/delta_legs.py :: def select_bases( :: 差分腿编排器（N-UPD-006：直达腿失败不再短路聚合腿；基座窗口 N=8）
+tools/make_vcdiff.py :: def size_gate( :: 体积门禁双判据（N-UPD-006 FR-004：ratio ≤ 0.5 ∧ 省流 ≥ 4 MiB，阈值单点）
+tools/channel_reachability_gate.py :: def analyze( :: 通道可达性门禁（N-UPD-006：HEALTHY / DEGRADED / BROKEN 裁决）
+tools/publish_release.py :: def apply_index_window( :: 热索引滚动窗口（N-UPD-006 R3：最近 8 个目标版本 + ≤ 32 KiB）
+tools/publish_release.py :: def build_channel_health( :: version.json.channelHealth 通道健康诊断字段（N-UPD-006）
+tools/publish_release.py :: --repair-delta :: 差分补发模式（N-UPD-006：不重发 APK，重签清单）
+tools/delta_repair.sh :: delta_repair.sh :: 差分补发脚本（N-UPD-006：auto-release 自动补发与 delta_repair.yml 共用）
+.github/workflows/delta_repair.yml :: name: Delta Repair :: 差分补发工作流（N-UPD-006 workflow_dispatch）
+.github/workflows/auto-release.yml :: Channel reachability gate (N-UPD-006) :: 发布后通道可达性门禁步骤（N-UPD-006）
+tools/local_gate.sh :: channel_reachability_gate.py :: 第 29 步门禁接入 local_gate [29/30]
+tools/local_gate.sh :: bench_update.py :: 第 30 步门禁接入 local_gate [30/30]
+# 客户端（core:update 纯 JVM）：窗口外归因 / 访问集上限 / 提速开关 / 协商缓存 / 基线采集
+core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateChecker.kt :: const val MAX_CHAIN_NODES = 32 :: BFS 访问集上限与热索引窗口对齐（N-UPD-006）
+core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateChecker.kt :: const val CHAIN_NOTE_OUT_OF_WINDOW = :: 窗口外基座诚实归因（N-UPD-006：版本跨度过大，建议整包）
+core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateChecker.kt :: signedTransport.getSignedBatch( :: 检查链批量取回 version.json + patches.json（N-UPD-006 update.fast.batch，默认关）
+core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateFastFlags.kt :: val batch: Boolean = false :: 提速开关全关即基线（N-UPD-006）
+core/update/src/main/kotlin/com/abyss/tools/core/update/SignedHttpTransport.kt :: fun getSignedBatch( :: 批量并发验签（清单之间并发，单份仍同源成对）
+core/update/src/main/kotlin/com/abyss/tools/core/update/SignedHttpTransport.kt :: private fun fetchFromOrigin( :: 单源成对拉取 + 协商缓存归一验签（N-UPD-006 update.fast.index304）
+core/update/src/main/kotlin/com/abyss/tools/core/update/HttpTransport.kt :: fun getBytesConditional( :: 条件 GET 原语（If-None-Match → 304）
+core/update/src/main/kotlin/com/abyss/tools/core/update/ManifestCache.kt :: class ManifestCache :: 清单协商缓存（只缓存验签通过的字节对）
+core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateManager.kt :: var eventListener: :: 整包校验 / 补丁合成耗时事件汇出口（N-UPD-006 Phase 0 基线采集）
+core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateTracer.kt :: val checkMs: Long = 0L :: summary 导出 T_check / verify_ms / 合成耗时 / D_ratio（N-UPD-006）
+app/src/main/kotlin/com/abyss/tools/AbyssApplication.kt :: val manifestCache = ManifestCache( :: 装配：清单协商缓存 + 提速开关读取口（N-UPD-006）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: updateManager.eventListener = tracer::emit :: 设置页把会话 tracer 挂到核心层事件汇出口（N-UPD-006）
+
 # ── N-UPD-004 v3 保留段 · 0.4 P0 硬卡死根治（跨版本补丁链全路径一次合成）──
 core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateChecker.kt :: val patchChain: List<PatchInfo> = emptyList(), :: 补丁链全路径字段（0.4：只装首跳与期望门禁结构性冲突的根治）
 core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateChecker.kt :: private suspend fun resolvePatchChain( :: BFS 全链解析（NB-35 修复 + 全路径返回，回退整包诚实语义）

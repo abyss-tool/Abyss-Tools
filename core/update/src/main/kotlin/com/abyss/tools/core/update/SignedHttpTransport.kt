@@ -5,6 +5,10 @@ import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.common.security.ChannelSignatureVerifier
 import com.abyss.tools.core.common.security.SignatureVerificationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
@@ -35,6 +39,16 @@ import java.io.IOException
  *  - 纯网络性失败（所有源均未拿到字节对）如实抛最后一次 IOException，
  *    不冒充签名失败。
  *
+ * ── N-UPD-006（默认关闭的提速开关，全关 == 基线行为）────────────────
+ *  - `update.fast.index304`（[manifestCache] 非空且开关开启）：每源先带
+ *    `If-None-Match` 协商。**双 304**（清单与签名均未变）→ 对缓存字节对
+ *    重新验签，通过即复用；**单 304**（清单新 × 签名旧或反之）→ 视为本源
+ *    缓存错配，换下一源；任何 200 → 正常验签，通过后把「字节 + ETag」写入
+ *    缓存。304 不新增信任面：能伪造 304 的镜像同样能回放旧字节对。
+ *  - [getSignedBatch]：多份清单**并发**拉取并各自同源成对验签（清单之间
+ *    并发，单份内部仍严格「同源 → 成对 → 原始字节验签」）；任一份失败
+ *    整批 fail-closed。
+ *
  * 设计原则：
  *  - 不改变 [HttpTransport] 的接口语义：对调用方而言 [getSigned] 仍是返回
  *    字符串，唯一区别是当通道签名缺失/不合法时直接 fail-closed；
@@ -47,12 +61,16 @@ import java.io.IOException
  * @param manifestName 用于诊断日志标识（"version.json" / "plugins.json" 等）
  * @param mirrorRouter 镜像路由器（v0.12.31 起装配处注入；null = 无镜像
  *    语义的直连 delegate（测试 / 特殊装配），保持旧「两次独立拉取」行为）
+ * @param manifestCache 清单协商缓存（N-UPD-006；null = 不缓存）
+ * @param fastFlags 提速开关实时读取口（N-UPD-006；缺省恒关）
  */
 class SignedHttpTransport(
     private val delegate: HttpTransport,
     private val manifestName: String = "manifest",
     private val sigUrlOverride: String? = null,
     private val mirrorRouter: MirrorRouter? = null,
+    private val manifestCache: ManifestCache? = null,
+    private val fastFlags: () -> UpdateFastFlags = { UpdateFastFlags.OFF },
 ) {
     /** 暴露底层 delegate，供非清单场景（如 APK 下载）直接复用同一条 OkHttp 客户端。 */
     fun delegateTransport(): HttpTransport = delegate
@@ -85,26 +103,18 @@ class SignedHttpTransport(
         for (mirror in origins) {
             val manifestUrl = MirrorCatalog.rewrite(mirror, url)
             val originSigUrl = MirrorCatalog.rewrite(mirror, sigUrl)
-            val manifestBytes: ByteArray
-            val sigText: String
+            val cache = manifestCache.takeIf { fastFlags().index304 }
             try {
-                manifestBytes = delegate.getBytes(manifestUrl)
-                sigText = delegate.getBytes(originSigUrl).decodeToString()
+                fetchFromOrigin(manifestUrl, originSigUrl, cache)?.let { return it }
+                // 返回 null = 本源协商错配（单 304），按源失败换下一源
+                originFailures.add("${mirror.id}:协商缓存错配")
+            } catch (e: SignatureVerificationException) {
+                // 该镜像源验签不过（新旧缓存错配或真投毒）——换下一源再试
+                originFailures.add("${mirror.id}:验签失败")
             } catch (e: IOException) {
                 lastNetworkError = e
                 originFailures.add("${mirror.id}:拉取失败")
-                continue
             }
-            val diag = ChannelSignatureVerifier.verifyDiagnostic(manifestName, manifestBytes, sigText)
-            if (diag.verified) {
-                return manifestBytes.toString(Charsets.UTF_8)
-            }
-            // 该镜像源验签不过（新旧缓存错配或真投毒）——换下一源再试
-            DiagnosticsLog.warn(
-                DiagnosticsLog.Kind.SIGNATURE_FAILURE, manifestName,
-                "镜像 ${mirror.id} 验签失败，换下一源重试（${diag.error ?: "无细节"}）",
-            )
-            originFailures.add("${mirror.id}:验签失败")
         }
         val aggregate = "清单签名校验全部失败（fail-closed）：${originFailures.joinToString("; ")}。" +
             "通道可能被劫持，请切换网络或等待官方发布修复"
@@ -113,10 +123,115 @@ class SignedHttpTransport(
         )
         // 至少一源拿到了字节对但验签不过 → 签名问题（fail-closed 原语义）；
         // 全源纯网络失败 → 如实抛 IOException（不冒充签名失败）。
-        if (originFailures.any { it.endsWith("验签失败") }) {
+        if (originFailures.any { it.endsWith("验签失败") || it.endsWith("协商缓存错配") }) {
             throw SignatureVerificationException(aggregate)
         }
         throw lastNetworkError ?: IOException("全部镜像源拉取失败：$url")
+    }
+
+    /**
+     * 单源成对拉取 + 验签（N-UPD-006 抽取：协商缓存路径与全量路径共用）。
+     *
+     * @return 验签通过的清单文本；null = 协商错配（单 304），调用方换源
+     * @throws IOException 网络层错误
+     * @throws SignatureVerificationException 字节对验签不过（调用方记录后换源）
+     */
+    @Throws(IOException::class, SignatureVerificationException::class)
+    private fun fetchFromOrigin(manifestUrl: String, sigUrl: String, cache: ManifestCache?): String? {
+        val cachedManifest = cache?.get(manifestUrl)
+        val cachedSig = cache?.get(sigUrl)
+        val manifestResp = delegate.getBytesConditional(manifestUrl, cachedManifest?.etag)
+        val sigResp = delegate.getBytesConditional(sigUrl, cachedSig?.etag)
+
+        // 协商结果归一：304 一侧 = 服务端确认「你持有的字节仍是最新」→ 取缓存
+        // 字节；200 一侧取本次响应字节。两侧都拿得到即构成**同一时刻**的连贯
+        // 字节对（清单新 × 签名旧的 CDN 错配在这里天然表现为验签不过）。
+        val manifestBytes = if (manifestResp.notModified) cachedManifest?.bytes else manifestResp.body
+        val sigBytes = if (sigResp.notModified) cachedSig?.bytes else sigResp.body
+        var verifyError: String? = null
+        if (manifestBytes != null && sigBytes != null) {
+            val diag = ChannelSignatureVerifier.verifyDiagnostic(
+                manifestName, manifestBytes, sigBytes.toString(Charsets.UTF_8),
+            )
+            verifyError = diag.error
+            if (diag.verified) {
+                if (manifestResp.notModified && sigResp.notModified) {
+                    DiagnosticsLog.info(
+                        DiagnosticsLog.Kind.UPDATE_CHECK, manifestName,
+                        "协商缓存命中（304/304）：复用已验签清单 ${manifestBytes.size} B",
+                    )
+                }
+                // 只缓存本次实际拿到 ETag 的那一侧（304 一侧沿用既有条目）
+                cache?.put(manifestUrl, manifestResp.etag, manifestResp.body)
+                cache?.put(sigUrl, sigResp.etag, sigResp.body)
+                return manifestBytes.toString(Charsets.UTF_8)
+            }
+        }
+
+        // 纯 200/200 字节对验签不过 = 该源字节错配或被投毒：与基线一致，直接
+        // 换下一源（在本源重拉同一对没有意义）。
+        if (!manifestResp.notModified && !sigResp.notModified) {
+            DiagnosticsLog.warn(
+                DiagnosticsLog.Kind.SIGNATURE_FAILURE, manifestName,
+                "镜像源验签失败，换下一源重试（${verifyError ?: "无细节"}）",
+            )
+            throw SignatureVerificationException(verifyError ?: "清单签名校验失败")
+        }
+        // 协商路径不连贯（304 但缺缓存）或验签不过（本地缓存被改）：作废缓存并在
+        // 本源**无条件**重拉完整一对 —— 绝不把新旧字节拼对放行。
+        cache?.remove(manifestUrl)
+        cache?.remove(sigUrl)
+        val freshManifest = delegate.getBytesConditional(manifestUrl, null)
+        val freshSig = delegate.getBytesConditional(sigUrl, null)
+        if (freshManifest.notModified || freshSig.notModified) {
+            // 无条件请求仍回 304 = 源行为异常：按源失败处理，调用方换下一源
+            DiagnosticsLog.warn(
+                DiagnosticsLog.Kind.NETWORK, manifestName,
+                "协商缓存错配（无条件请求回 ${freshManifest.code}/${freshSig.code}）—— 换源重试",
+            )
+            return null
+        }
+        return verifyAndCache(manifestUrl, sigUrl, freshManifest, freshSig, cache)
+    }
+
+    /** 对一对 200 响应验签；通过且带 ETag 时写入协商缓存。 */
+    @Throws(SignatureVerificationException::class)
+    private fun verifyAndCache(
+        manifestUrl: String,
+        sigUrl: String,
+        manifestResp: ConditionalGet,
+        sigResp: ConditionalGet,
+        cache: ManifestCache?,
+    ): String {
+        val diag = ChannelSignatureVerifier.verifyDiagnostic(
+            manifestName, manifestResp.body, sigResp.body.toString(Charsets.UTF_8),
+        )
+        if (!diag.verified) {
+            DiagnosticsLog.warn(
+                DiagnosticsLog.Kind.SIGNATURE_FAILURE, manifestName,
+                "镜像源验签失败，换下一源重试（${diag.error ?: "无细节"}）",
+            )
+            throw SignatureVerificationException(diag.error ?: "清单签名校验失败")
+        }
+        cache?.put(manifestUrl, manifestResp.etag, manifestResp.body)
+        cache?.put(sigUrl, sigResp.etag, sigResp.body)
+        return manifestResp.body.toString(Charsets.UTF_8)
+    }
+
+    /**
+     * 批量并发验签（N-UPD-006 · `update.fast.batch`）：多份清单并发拉取，
+     * 每份内部仍走 [getSigned] 的同源成对原始字节验签 —— 并发只发生在
+     * 「清单之间」。任一份失败即整批失败（fail-closed，不返回部分结果）。
+     *
+     * 调用方已在其协程上下文内（本方法内部 [runBlocking] 汇聚子协程）。
+     */
+    @Throws(IOException::class, SignatureVerificationException::class)
+    fun getSignedBatch(urls: List<String>): Map<String, String> = runBlocking {
+        coroutineScope {
+            urls.map { u ->
+                async(Dispatchers.IO) { u to getSigned(u) }
+            }.awaitAll().toMap()
+        }
     }
 
     /** 旧语义：两次独立拉取 + 单次验签（无镜像路由时使用）。 */
@@ -178,4 +293,6 @@ fun HttpTransport.signed(
     manifestName: String = "manifest",
     sigUrlOverride: String? = null,
     mirrorRouter: MirrorRouter? = null,
-): SignedHttpTransport = SignedHttpTransport(this, manifestName, sigUrlOverride, mirrorRouter)
+    manifestCache: ManifestCache? = null,
+    fastFlags: () -> UpdateFastFlags = { UpdateFastFlags.OFF },
+): SignedHttpTransport = SignedHttpTransport(this, manifestName, sigUrlOverride, mirrorRouter, manifestCache, fastFlags)

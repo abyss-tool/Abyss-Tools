@@ -19,6 +19,11 @@ import okhttp3.Request
  * （downloadRange）与流式摘要（downloadWithDigest）两接口随实验链
  * 一并移除 —— 传输层恢复 v0.11.49 基线三方法面（get / getBytes /
  * download），下载行为 = 单连接 + `.part` 断点续传 + 原子收尾。
+ *
+ * N-UPD-006：新增条件 GET 原语 [getBytesConditional]（清单协商缓存，
+ * 默认实现忽略 etag —— 行为等同 [getBytes]，只有生产实现
+ * [OkHttpTransport] 真正发送 `If-None-Match`）。它是「怎么拿」的原语，
+ * 不改变「拿到后必须验签」的纪律。
  */
 interface HttpTransport {
 
@@ -34,6 +39,16 @@ interface HttpTransport {
     @Throws(IOException::class)
     fun getBytes(url: String): ByteArray = get(url).toByteArray(Charsets.UTF_8)
 
+    /**
+     * 条件 GET（N-UPD-006）：带 `If-None-Match: <etag>` 请求原始字节。
+     * [etag] 为空 = 普通请求。返回码 200 + 字节 + 响应 ETag，或 304（字节为空）。
+     *
+     * 默认实现不支持协商（恒 200、无 ETag）—— [SignedHttpTransport] 据此
+     * 自动退回全量拉取，缓存路径在任何 [HttpTransport] 实现上都不会误用。
+     */
+    @Throws(IOException::class)
+    fun getBytesConditional(url: String, etag: String?): ConditionalGet =
+        ConditionalGet(ConditionalGet.HTTP_OK, null, getBytes(url))
     /** 流式下载到文件，onProgress(readBytes, totalBytes)（total 为 -1 时未知）。 */
     @Throws(IOException::class)
     fun download(
@@ -41,6 +56,21 @@ interface HttpTransport {
         dest: File,
         onProgress: (readBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     )
+}
+
+/**
+ * 条件 GET 结果（N-UPD-006）。
+ * @property code    HTTP 状态码（200 / 304；其它非 2xx 由实现抛 IOException）
+ * @property etag    响应 ETag（无则 null —— 无法写入协商缓存）
+ * @property body    原始字节（304 时为空数组）
+ */
+data class ConditionalGet(val code: Int, val etag: String?, val body: ByteArray) {
+    val notModified: Boolean get() = code == HTTP_NOT_MODIFIED
+
+    companion object {
+        const val HTTP_OK = 200
+        const val HTTP_NOT_MODIFIED = 304
+    }
 }
 
 /**
@@ -118,17 +148,42 @@ class OkHttpTransport : HttpTransport {
         val request = Request.Builder().url(url).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code} <- $url")
-            FetchHostPolicy.check(response.request.url.toString())
-            val body = response.body ?: throw IOException("空响应体 <- $url")
-            return ByteArrayOutputStream().use { buffer ->
-                body.byteStream().use { input ->
-                    val chunk = ByteArray(8 * 1024)
-                    var read: Int
-                    while (input.read(chunk).also { read = it } != -1) {
-                        buffer.write(chunk, 0, read)
-                        if (buffer.size() > MAX_TEXT_BYTES) {
-                            throw IOException("响应体超过 ${MAX_TEXT_BYTES / 1024} KB 上限 <- $url")
-                        }
+            return readTextBody(response, url)
+        }
+    }
+
+    /**
+     * 条件 GET（N-UPD-006 清单协商缓存）：etag 非空时发送 `If-None-Match`；
+     * 服务端回 304 → [ConditionalGet.notModified]；否则与 [getBytes] 同一
+     * 响应体上限与重定向落点复检。
+     */
+    override fun getBytesConditional(url: String, etag: String?): ConditionalGet {
+        FetchHostPolicy.check(url)
+        val request = Request.Builder().url(url).apply {
+            if (!etag.isNullOrBlank()) header("If-None-Match", etag)
+        }.build()
+        client.newCall(request).execute().use { response ->
+            if (response.code == ConditionalGet.HTTP_NOT_MODIFIED) {
+                // 304 无响应体：只复检重定向落点，字节由调用方从缓存取
+                FetchHostPolicy.check(response.request.url.toString())
+                return ConditionalGet(response.code, response.header("ETag"), ByteArray(0))
+            }
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code} <- $url")
+            return ConditionalGet(response.code, response.header("ETag"), readTextBody(response, url))
+        }
+    }
+
+    private fun readTextBody(response: okhttp3.Response, url: String): ByteArray {
+        FetchHostPolicy.check(response.request.url.toString())
+        val body = response.body ?: throw IOException("空响应体 <- $url")
+        return ByteArrayOutputStream().use { buffer ->
+            body.byteStream().use { input ->
+                val chunk = ByteArray(8 * 1024)
+                var read: Int
+                while (input.read(chunk).also { read = it } != -1) {
+                    buffer.write(chunk, 0, read)
+                    if (buffer.size() > MAX_TEXT_BYTES) {
+                        throw IOException("响应体超过 ${MAX_TEXT_BYTES / 1024} KB 上限 <- $url")
                     }
                 }
                 buffer.toByteArray()

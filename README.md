@@ -304,7 +304,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | `pr-guard` | PR diff 红线扫描：R1 死点击族 / R2 渠道 URL 白名单 / R3 SDK 整组 / R4 玻璃 API 归口 / R5 语言目录 / R6 工具链覆盖式回退 |
 | `manifests` | `tools/local_gate.sh --jvm`（与本地同一入口）+ 归档仓漂移审计 |
 
-**`--jvm` 的二十八步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/28]` 标签）：
+**`--jvm` 的三十步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/30]` 标签）：
 
 | # | 脚本 | 守什么 |
 | :-: | --- | --- |
@@ -322,7 +322,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 12 | `ui_contrast_lint.py` | 已适配功能域 Text 显式取色（ARC-013 §7.2） |
 | 13 | `dcl_guard.py` | DexClassLoader/PathClassLoader 构造点五类坏写法红线（N-DCL-001，归口 / 校验 / 内部存储） |
 | 14 | `policy_contract_test.py` | 新契约夹具校验 + 坏输入自测（DC-016 / DC-017 / DC-018，N-POL-001 / N-SCN-001 / N-VIZ-001）+ 遥测零网络静态断言（N-VIZ-001 AC-002） |
-| 15 | `validate_patch_channel.py` | 差分链契约：增量补丁链 fail-closed（N-UPD-004 · DC-010 镜像） |
+| 15 | `validate_patch_channel.py` | 差分链契约：增量补丁链 fail-closed；最新版差分入边 ≥1、热索引 ≤ 32 KiB、体积门禁双判据（N-UPD-004 / N-UPD-006 · DC-010 镜像） |
 | 16 | `validate_blur_reference.py` | 参考图标定常量（DC-019；未标定态如实报告，不静默通过） |
 | 17 | `motion_transition_lint.py` | 换页动效链路：零飞行 / 零晃动 / 参数单一事实源（N-ANIM-002） |
 | 18 | `progress_indicator_lint.py` | 进度条 stop indicator 收口，防回潮（N-UPD-005） |
@@ -336,6 +336,8 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 26 | `validate_anur.py` | ANUR-1 官方示例：示例包验签、内置资产与 samples 字节一致、固定哈希表新鲜度（FEAT-048） |
 | 27 | `statusbar_scope_gate.py` | 状态栏能力边界：零「修改系统状态栏」冒称、零厂商素材、零开机自启与无障碍（N-SBAR-001 / ADR-021） |
 | 28 | `statusbar_overlap_gate.py` | 状态栏重叠裁决：覆盖层只认 `OverlapDecision`、几何读回、契约常量同源（N-SBAR-002 / ADR-021） |
+| 29 | `channel_reachability_gate.py` | 通道可达性：健康通道夹具须判 HEALTHY（最新版差分入边 ≥1、窗口 8 基座可达、交付声明一致、热索引 ≤ 32 KiB）（N-UPD-006） |
+| 30 | `bench_update.py` | 通道策略基线：全量索引 vs 滚动窗口的逐基座下载字节，窗口后热索引 ≤ 32 KiB（N-UPD-006） |
 
 ## 📦 发布与更新通道
 
