@@ -1,5 +1,11 @@
 package com.abyss.tools.feature.navhub
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -16,8 +23,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +63,7 @@ import com.abyss.tools.core.designsystem.component.GatedToolCard
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.ToolModesCard
+import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.component.tone
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
@@ -90,6 +101,8 @@ fun NavHubScreen(
     val keyword = query.trim()
     val searching = keyword.isNotEmpty()
     val results = remember(keyword) { ToolCatalog.search(keyword) }
+    val reduced = rememberReducedMotion()
+    val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
 
     Column(
         modifier = Modifier
@@ -100,8 +113,7 @@ fun NavHubScreen(
             Spacer(Modifier.size(8.dp))
             Text(
                 text = "功能",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineMediumEmphasized,
                 // N-UI-002 FR-003：标题显式取色（onSurface）
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -113,6 +125,16 @@ fun NavHubScreen(
             Spacer(Modifier.size(8.dp))
         }
 
+        // M3 搜索态 ↔ 目录态淡变转场（motionScheme，reduced motion 直切）
+        AnimatedContent(
+            targetState = searching,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                if (reduced) EnterTransition.None togetherWith ExitTransition.None
+                else fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec)
+            },
+            label = "navhub_search_mode",
+        ) { isSearching ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
@@ -122,7 +144,7 @@ fun NavHubScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (searching) {
+            if (isSearching) {
                 // ── 搜索视图：扁平结果（不分类，保持目录注册序）────────
                 item(key = "search-header") {
                     SectionHeader(
@@ -193,6 +215,7 @@ fun NavHubScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -211,9 +234,11 @@ private fun ToolSearchField(
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
         singleLine = true,
-        shape = MaterialTheme.shapes.large,
+        shape = MaterialTheme.shapes.extraLarge,
         placeholder = { Text("搜索工具") },
         leadingIcon = {
             Icon(
@@ -298,8 +323,7 @@ fun ToolScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = tool.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.headlineMediumEmphasized,
                             // N-UI-002 FR-003：工具卡标题显式取色（onSurface）
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -322,16 +346,25 @@ fun ToolScreen(
                 // 与「去授权」互补（安装底座 vs 授权能力），字段不再是无消费者的死数据。
                 if (tool.access.guide == ToolGuide.PLUGINS && tool.status == ToolStatus.PLUGIN) {
                     item {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = { onOpenPlugin(tool.pluginId ?: PluginBroker.LINUX_BASE_PLUGIN_ID) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp),
                         ) {
+                            Icon(
+                                imageVector = Icons.Rounded.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
                             Text(
-                                if (tool.pluginId == null || tool.pluginId == PluginBroker.LINUX_BASE_PLUGIN_ID) {
+                                text = if (tool.pluginId == null || tool.pluginId == PluginBroker.LINUX_BASE_PLUGIN_ID) {
                                     "安装 Linux 运行环境"
                                 } else {
                                     "查看承载插件"
                                 },
+                                style = MaterialTheme.typography.labelLargeEmphasized,
+                                modifier = Modifier.padding(start = 6.dp),
                             )
                         }
                     }
@@ -346,8 +379,22 @@ fun ToolScreen(
                         .any { snapshot.allows(it.required) }
                 ) {
                     item {
-                        OutlinedButton(onClick = onEnterUngated, modifier = Modifier.fillMaxWidth()) {
-                            Text("以受限模式进入")
+                        OutlinedButton(
+                            onClick = onEnterUngated,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "以受限模式进入",
+                                style = MaterialTheme.typography.labelLargeEmphasized,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
                         }
                     }
                 }
@@ -409,8 +456,7 @@ internal fun DetailHeader(title: String, onBack: () -> Unit) {
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleLargeEmphasized,
             // N-UI-002 FR-003：标题显式取色（onSurface）
             color = MaterialTheme.colorScheme.onSurface,
         )

@@ -132,7 +132,7 @@
 
 > 第五个 tab「脚本」不在上面的工具目录里（`ToolCatalog` 只管「功能」页）：**anurjs 模块生态**（FEAT-048）把可编程能力做成可分发的 `.anur` 模块包——内置信任（整包 SHA-256 固定表）或作者 Ed25519 签名才装得上，每次能力调用都过能力网关（24 个标签，L0–L3 四级风险），模块在 Rhino 沙箱里运行；详情页的卡片控件（滑杆 / 开关 / 下拉 / 按钮）直接回写模块参数，`anur://` 深链与 `.anurcard` 卡带是仅有的两个外部入口，且都要用户确认。
 
-> M3 全面落地：十五级字阶（含 emphasized 档）+ 形状阶梯 + `motionScheme` 物理弹簧 + 动态取色（Material You，Android 12+）+ SearchBar / TimePicker / PullToRefresh / InputChip / Tooltip / SegmentedButton / ModalBottomSheet / ListItem / Badge 组件体系真实应用；**首启新手引导已按 M3 Expressive 重做**（波浪进度 / 步进胶囊形变 / 分级色板磁贴 / 方向性横滑与图标 scale morph 转场 / 声明勾选 shape-morph ToggleButton / 全量 Material 图标零 emoji）；底栏为**液态玻璃**（blur + lens 真实折射背后内容，`core:designsystem` 的 `glass` 包归口）。
+> M3 全面落地：十五级字阶（含 emphasized 档）+ 形状阶梯 + `motionScheme` 物理弹簧 + 动态取色（Material You，Android 12+）+ SearchBar / TimePicker / PullToRefresh / InputChip / Tooltip / SegmentedButton / ModalBottomSheet / ListItem / Badge 组件体系真实应用；**首启新手引导已按 M3 Expressive 重做**（波浪进度 / 步进胶囊形变 / 分级色板磁贴 / 方向性横滑与图标 scale morph 转场 / 声明勾选 shape-morph ToggleButton / 全量 Material 图标零 emoji）；仪表盘 / 功能目录 / 插件中心 / 更新失败抽屉 / 伪装状态卡同步升级 M3 `Surface` · `FilledTonalButton` · `ListItem` · `LinearProgressIndicator` · 图标语义状态与 `motionScheme` 转场，界面零 emoji；底栏为**液态玻璃**（blur + lens 真实折射背后内容，`core:designsystem` 的 `glass` 包归口）。
 
 ## 🧭 主界面框架
 

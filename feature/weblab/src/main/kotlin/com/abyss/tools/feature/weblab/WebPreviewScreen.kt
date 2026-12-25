@@ -576,8 +576,8 @@ internal sealed interface ConsoleLine {
 
     fun display(): String = when (this) {
         is Log -> message
-        is Warn -> "⚠ $message"
-        is Error -> "✕ $message (${source?.substringAfterLast('/')}:$line)"
+        is Warn -> "[WARN] $message"
+        is Error -> "[ERROR] $message (${source?.substringAfterLast('/')}:$line)"
         is Warned -> "已拦截远程请求：$url"
         is Result -> "← $value"
     }

@@ -1,30 +1,64 @@
 package com.abyss.tools.feature.settings
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.rememberReducedMotion
+import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
 import com.abyss.tools.core.update.UpdateFailure
 import com.abyss.tools.core.update.UpdateFailureReason
 import com.abyss.tools.core.update.UpdateSessionSummary
-import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
 
 /**
- * N-UPD-003 · 更新失败详情底部抽屉
+ * N-UPD-003 · 更新失败详情底部抽屉（M3 Expressive 重做）
  *
  * 展示：
- * - 原因分类（人话标题）
- * - 具体说明与建议
+ * - 原因分类（Material 图标 + 分级色板 + 人话标题，零 emoji）
+ * - 具体说明与建议（可恢复性状态条 + 淡入转场）
  * - 本次会话统计（镜像、耗时、重试次数、下载字节）
- * - 复制诊断ID按钮
+ * - 复制诊断ID / 重试按钮
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,102 +66,169 @@ fun UpdateFailureSheet(
     summary: UpdateSessionSummary,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
-    onCopyDiagnostic: (String) -> Unit
+    onCopyDiagnostic: (String) -> Unit,
 ) {
     val failure = summary.error ?: return
     val cs = MaterialTheme.colorScheme
-    val categoryIcon = when (failure.reason.category) {
-        "security" -> "🔒"
-        "network" -> "🌐"
-        "storage" -> "💾"
-        "install" -> "📦"
-        "parse" -> "⚠"
-        else -> "ℹ"
+    val reduced = rememberReducedMotion()
+    val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val (categoryIcon, categoryTone) = when (failure.reason.category) {
+        "security" -> Icons.Rounded.Security to ChipTone.ERROR
+        "network" -> Icons.Rounded.Warning to ChipTone.WARN
+        "storage" -> Icons.Rounded.Settings to ChipTone.INFO
+        "install" -> Icons.Rounded.Apps to ChipTone.ULTRA
+        "parse" -> Icons.Rounded.Warning to ChipTone.ERROR
+        else -> Icons.Rounded.Info to ChipTone.NEUTRAL
     }
-    val categoryColor = when (failure.reason.category) {
-        "security", "parse" -> cs.error
-        "network", "install" -> cs.tertiary
-        "storage" -> cs.primary
-        else -> cs.secondary
-    }
+    val suggestion = suggestionFor(failure.reason)
 
     Surface(
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = cs.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // 拖拽条
+            // 拖拽条（HUD 态经解析器换直角，关闭态胶囊口径不变）
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Box(
                     Modifier
-                        .width(36.dp).height(4.dp)
-                        // N-UI-002 FR-004：2dp 字面量 → 形状 token（4dp 高胶囊
-                        // 全圆角 = 原 2dp 视觉逐字一致）
-                        // §15 赛博直角：HUD 态经解析器换直角拖拽条（关闭态
-                        // 逐字保留胶囊口径）。
-                        .background(cs.outlineVariant, HudThemeResolver.shape(RectangleShape, CircleShape))
+                        .width(36.dp)
+                        .height(4.dp)
+                        .background(cs.outlineVariant, HudThemeResolver.shape(RectangleShape, CircleShape)),
                 )
             }
 
-            // 标题行
-            Row(verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(32.dp).background(categoryColor.copy(alpha = 0.15f),
-                    MaterialTheme.shapes.large), contentAlignment = Alignment.Center) {
-                    // N-UI-002 FR-003：emoji 显式取色（onSurface，与 Mono 档单色降级同构）
-                    Text(categoryIcon, fontSize = 14.sp, color = cs.onSurface)
+            // 标题行：分级色板图标 + emphasized 标题 + 诊断 ID
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = categoryTone.container,
+                    contentColor = categoryTone.content,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = categoryIcon,
+                            contentDescription = null,
+                            tint = categoryTone.content,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(failure.formatUserMessage(),
-                        fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = cs.onSurface)
-                    Text("诊断ID：${summary.sessionId}",
-                        fontSize = 11.sp, color = cs.secondary)
-                }
-            }
-
-            // 建议卡片
-            // N-UI-002 FR-004：12dp 字面量 → shapes.medium（十级阶梯，值不变）
-            Surface(color = cs.surfaceContainerLowest, shape = MaterialTheme.shapes.medium) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        if (failure.reason.recoverable) "✅ 这个问题通常可以自行恢复"
-                        else "🛑 这个问题需要检查网络/联系开发者",
-                        fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                        color = if (failure.reason.recoverable) cs.primary else cs.error
+                        text = failure.formatUserMessage(),
+                        style = MaterialTheme.typography.titleLargeEmphasized,
+                        color = cs.onSurface,
                     )
-                    Text(suggestionFor(failure.reason), fontSize = 12.sp, color = cs.onSurfaceVariant, lineHeight = 18.sp)
+                    Text(
+                        text = "诊断ID：${summary.sessionId}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
                 }
             }
 
-            // 本次会话统计
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                StatRow("镜像源", summary.mirrorId ?: "—", cs)
-                StatRow("重试次数", "${summary.retries} 次", cs)
-                StatRow("下载大小", formatBytes(summary.totalBytes), cs)
-                StatRow("总耗时", "${summary.totalLatencyMs / 1000} 秒", cs)
-                StatRow("事件数", "${summary.eventCount}", cs)
-            }
-
-            // 操作按钮
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = { onCopyDiagnostic(summary.sessionId) },
-                    modifier = Modifier.weight(1f)) {
-                    Text("复制诊断ID")
-                }
-                Button(
-                    // NB-22：非可恢复分支的按钮恒禁用且点了也是 retry —— 文案
-                    // 是「知道了」却不可点、可点时语义也不对。改为常开：
-                    // 可恢复 → 重试；不可恢复 → 关闭（与下方「关闭」同语义）。
-                    onClick = { if (failure.reason.recoverable) onRetry() else onDismiss() },
-                    modifier = Modifier.weight(1f),
+            // 建议卡片：可恢复性状态条随原因做淡入淡出
+            Surface(color = cs.surfaceContainerLowest, shape = MaterialTheme.shapes.medium) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(if (failure.reason.recoverable) "重试更新" else "知道了")
+                    val recoverable = failure.reason.recoverable
+                    val stateTone = if (recoverable) ChipTone.OK else ChipTone.ERROR
+                    AnimatedContent(
+                        targetState = recoverable,
+                        transitionSpec = {
+                            if (reduced) EnterTransition.None togetherWith ExitTransition.None
+                            else fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec)
+                        },
+                        label = "update_failure_recoverable",
+                    ) { ok ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+                                contentDescription = null,
+                                tint = stateTone.content,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = if (ok) "通常可以自行恢复" else "需检查网络或联系开发者",
+                                style = MaterialTheme.typography.labelLargeEmphasized,
+                                color = stateTone.content,
+                            )
+                        }
+                    }
+                    Text(
+                        text = suggestion,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+
+            // 本次会话统计（M3 分隔线列表）
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = cs.surfaceContainerLowest,
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
+                    val stats = listOf(
+                        "镜像源" to (summary.mirrorId ?: "—"),
+                        "重试次数" to "${summary.retries} 次",
+                        "下载大小" to formatBytes(summary.totalBytes),
+                        "总耗时" to "${summary.totalLatencyMs / 1000} 秒",
+                        "事件数" to "${summary.eventCount}",
+                    )
+                    stats.forEachIndexed { index, (label, value) ->
+                        if (index > 0) HorizontalDivider()
+                        StatRow(label, value)
+                    }
+                }
+            }
+
+            // 操作按钮（M3 主操作 tonal + 次操作 outlined）
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                OutlinedButton(
+                    onClick = { onCopyDiagnostic(summary.sessionId) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("复制诊断ID", modifier = Modifier.padding(start = 6.dp))
+                }
+                // NB-22：可恢复 → 重试；不可恢复 → 关闭（与下方「关闭」同语义）。
+                FilledTonalButton(
+                    onClick = { if (failure.reason.recoverable) onRetry() else onDismiss() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(
+                        imageVector = if (failure.reason.recoverable) Icons.Rounded.Refresh else Icons.Rounded.Close,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = if (failure.reason.recoverable) "重试更新" else "知道了",
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
                 }
             }
             TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
@@ -138,10 +239,21 @@ fun UpdateFailureSheet(
 }
 
 @Composable
-private fun StatRow(label: String, value: String, cs: ColorScheme) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, fontSize = 12.sp, color = cs.secondary)
-        Text(value, fontSize = 12.sp, color = cs.onSurfaceVariant, fontWeight = FontWeight.Medium)
+private fun StatRow(label: String, value: String) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            value,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
