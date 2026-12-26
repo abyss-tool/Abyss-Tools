@@ -171,6 +171,13 @@ ghproxy.net / gh-proxy.com / ghproxy.cn / raw.gitmirror.com）。信任模型：
 - **Binder 服务**：`INexusRuntime` 唯一契约；`issueGrant` 用
   `Binder.getCallingUid()` 校验调用方，不信任客户端自报身份；AIDL 与
   `@Parcelize` 数据类只落 `core/linux-runtime/src/main/aidl`。
+- **归墟执行通道**（内置特权为主）：常驻服务就绪时，命令经 `NexusShellGateway`
+  在常驻服务内以 `sh -c` 执行，不依赖 Shizuku；`INexusRuntime.exec` 只认本服务
+  签发、未吊销、未过期且含 `NEW_PROCESS` 的 grant，且 Binder 调用方 uid 必须等于
+  grant.uid。超时强杀整棵进程树，输出按上限截断并如实标注，超长输出按调用方 uid
+  隔离暂存后分片回传（60 秒过期、至多 8 条）。命令在送达前被拒绝或通道不在时，
+  门面才回落到 Shizuku 兼容通道；已送达的命令不自动重跑。日志只记退出码与
+  截断 / 超时位，不记命令明文。
 - **净室与许可**：不引上游 AAR / jar / so / 子模块，不捆绑可执行文件，
   不移植 XStealth；FG-1～FG-5 未清不得发布（N-NXS-004 §3）。
 - **审计**：取权 / 签发 / 吊销 / 作用域拒绝 / starter 失败落

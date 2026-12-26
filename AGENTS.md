@@ -49,6 +49,13 @@
    `HostGrantGate`。授权模式由能力提供方的 `shizuku.ownAuth` 声明推导；
    双读窗口（`NexusMigration`）之外，仍自行持有授权的提供方一律 fail-closed。
    静态门禁：`nexus_invariant_gate.py` I-9。
+9. **内置优先的执行通道**：功能页只认 `registry.nexusShellGateway`。归墟常驻
+   服务就绪（Ready + Binder 存活 + 自报 NEW_PROCESS）时命令经
+   `NexusShellGateway` 在常驻服务内执行，与 Shizuku 无关；未就绪、或命令在
+   送达前被归墟拒绝，才回落到 Shizuku 兼容通道，已送达的命令不自动重跑。
+   `INexusRuntime.exec` 只认含 NEW_PROCESS 的有效 grant，且 Binder 调用方 uid
+   必须等于 grant.uid。`SHIZUKU_SHELL` 的语义是「有 shell 级执行通道」，
+   归墟就绪时同样成立。
 
 ## 数据契约纪律（fail-closed）
 
