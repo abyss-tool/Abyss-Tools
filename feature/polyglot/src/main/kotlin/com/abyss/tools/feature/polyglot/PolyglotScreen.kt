@@ -100,6 +100,8 @@ fun PolyglotScreen(onBack: () -> Unit) {
     var attachmentName by remember { mutableStateOf<String?>(null) }
     var state by remember { mutableStateOf<PolyglotUiState>(PolyglotUiState.Idle) }
     var artifact by remember { mutableStateOf<File?>(null) }
+    // 附加格式为 APK 时：内含的原 APK 另存为可安装的 .apk（合成产物本身不能安装）
+    var embeddedApk by remember { mutableStateOf<File?>(null) }
     var cacheRoot by remember { mutableStateOf<File?>(null) }
     var showEnv by remember { mutableStateOf(false) }
     var showConditional by remember { mutableStateOf(false) }
@@ -122,6 +124,7 @@ fun PolyglotScreen(onBack: () -> Unit) {
             hostUri = uri
             hostName = PolyglotIo.displayName(context, uri)
             artifact = null
+            embeddedApk = null
             actionError = null
             state = PolyglotUiState.Idle
             persistPermission(context, uri)
@@ -135,6 +138,7 @@ fun PolyglotScreen(onBack: () -> Unit) {
             attachmentUri = uri
             attachmentName = PolyglotIo.displayName(context, uri)
             artifact = null
+            embeddedApk = null
             actionError = null
             state = PolyglotUiState.Idle
             persistPermission(context, uri)
@@ -157,6 +161,7 @@ fun PolyglotScreen(onBack: () -> Unit) {
         hostName = null
         attachmentName = null
         artifact = null
+        embeddedApk = null
         actionError = null
         state = PolyglotUiState.Idle
     }
@@ -168,6 +173,7 @@ fun PolyglotScreen(onBack: () -> Unit) {
         val attachment = attachmentFormat
         artifact?.delete()
         artifact = null
+        embeddedApk = null
         actionError = null
         state = PolyglotUiState.Working(WorkStage.CONCAT)
 
@@ -185,6 +191,15 @@ fun PolyglotScreen(onBack: () -> Unit) {
                     PolyglotIo.copyUri(context, hostUriValue, hostTmp)
                     PolyglotIo.copyUri(context, attachmentUriValue, attachmentTmp)
                     PolyglotEngine.validateInputs(host, hostTmp, attachment, attachmentTmp)
+                }
+                // 合成产物不能安装（宿主前缀破坏签名摘要，偏移修正还会改写内含的
+                // 中央目录）；可安装、可分享的是用户选的那个原 APK，这里把它另存为 .apk。
+                embeddedApk = if (attachment == AttachmentFormat.APK) {
+                    File(sessionDir, "polyglot${attachment.extension}").also { apkFile ->
+                        withContext(Dispatchers.IO) { PolyglotIo.copyFile(attachmentTmp, apkFile) }
+                    }
+                } else {
+                    null
                 }
                 val outputFile = File(sessionDir, "polyglot${host.extension}")
                 output = outputFile
@@ -204,6 +219,7 @@ fun PolyglotScreen(onBack: () -> Unit) {
             } catch (failure: Exception) {
                 output?.delete()
                 session?.deleteRecursively()
+                embeddedApk = null
                 val failedStage = (state as? PolyglotUiState.Working)?.stage
                 state = PolyglotUiState.Failed(
                     stage = failedStage,
@@ -231,14 +247,27 @@ fun PolyglotScreen(onBack: () -> Unit) {
         val file = artifact ?: return
         val currentPlan = plan ?: return
         runCatching { PolyglotShare.open(context, file, currentPlan.host.mime) }
-            .onFailure { actionError = "未找到可打开该格式的应用" }
+            .onFailure { actionError = "无法打开：${it.message ?: "没有可打开该格式的应用"}" }
     }
 
     fun shareResult() {
-        val file = artifact ?: return
         val currentPlan = plan ?: return
+        // APK：分享另存的原 APK（而不是被标成 APK 的合成产物）
+        val file = (if (currentPlan.attachment == AttachmentFormat.APK) embeddedApk else artifact)
+            ?: return
         runCatching { PolyglotShare.share(context, file, currentPlan.attachment.mime) }
-            .onFailure { actionError = "分享失败，请稍后重试" }
+            .onFailure { actionError = "分享失败：${it.message ?: "请稍后重试"}" }
+    }
+
+    fun installEmbeddedApk() {
+        val apkFile = embeddedApk ?: return
+        // Android 8+：安装未知应用需用户先为本应用放行；未放行时带去设置页，回来再点一次
+        if (!context.packageManager.canRequestPackageInstalls()) {
+            actionError = PolyglotShare.openInstallSourcesSettings(context)
+                ?: "请先允许安装未知应用，回来再点一次"
+            return
+        }
+        actionError = PolyglotShare.installApk(context, apkFile)
     }
 
     Column(
@@ -261,6 +290,7 @@ fun PolyglotScreen(onBack: () -> Unit) {
                 hostUri = null
                 hostName = null
                 artifact = null
+                embeddedApk = null
                 actionError = null
                 state = PolyglotUiState.Idle
             },
@@ -275,6 +305,7 @@ fun PolyglotScreen(onBack: () -> Unit) {
                 attachmentUri = null
                 attachmentName = null
                 artifact = null
+                embeddedApk = null
                 actionError = null
                 state = PolyglotUiState.Idle
             },
@@ -329,6 +360,7 @@ fun PolyglotScreen(onBack: () -> Unit) {
                         sizeBytes = current.sizeBytes,
                         onOpen = { openResult() },
                         onShare = { shareResult() },
+                        onInstall = { installEmbeddedApk() },
                     )
                 }
             }
@@ -712,6 +744,7 @@ private fun SuccessCard(
     sizeBytes: Long,
     onOpen: () -> Unit,
     onShare: () -> Unit,
+    onInstall: () -> Unit,
 ) {
     AbyssCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -740,13 +773,34 @@ private fun SuccessCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.size(AbyssSpacing.M))
-        Row {
-            Button(onClick = onOpen, modifier = Modifier.weight(1f)) {
+        if (plan.attachment == AttachmentFormat.APK) {
+            Text(
+                text = "合成文件本身不能安装，可安装的是内含的原 APK",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.size(AbyssSpacing.S))
+            Row {
+                Button(onClick = onInstall, modifier = Modifier.weight(1f)) {
+                    Text("安装内含 APK")
+                }
+                Spacer(modifier = Modifier.size(AbyssSpacing.S))
+                OutlinedButton(onClick = onShare, modifier = Modifier.weight(1f)) {
+                    Text("分享 APK")
+                }
+            }
+            TextButton(onClick = onOpen) {
                 Text("以主格式打开")
             }
-            Spacer(modifier = Modifier.size(AbyssSpacing.S))
-            OutlinedButton(onClick = onShare, modifier = Modifier.weight(1f)) {
-                Text("以附加格式分享")
+        } else {
+            Row {
+                Button(onClick = onOpen, modifier = Modifier.weight(1f)) {
+                    Text("以主格式打开")
+                }
+                Spacer(modifier = Modifier.size(AbyssSpacing.S))
+                OutlinedButton(onClick = onShare, modifier = Modifier.weight(1f)) {
+                    Text("以附加格式分享")
+                }
             }
         }
     }

@@ -191,7 +191,7 @@ class ExecJournalTest {
     @Test
     fun `按行切分 - 超长行分段扇出而不是无界累积`() {
         val out = mutableListOf<String>()
-        val splitter = LineSplitter({ out += it }, maxLineBytes = 16)
+        val splitter = LineSplitter(maxLineBytes = 16) { out += it }
         splitter.onBytes("a".repeat(40).toByteArray(), 0, 40)
         splitter.flush()
         // 40 字节 = 16 + 16 + 8：前两段按上限，最后一段是尾部

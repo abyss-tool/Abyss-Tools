@@ -257,8 +257,8 @@ object ExecJournal {
  * 超长行分段扇出，单行不会无界占用内存。
  */
 internal class LineSplitter(
-    private val onLine: (String) -> Unit,
     private val maxLineBytes: Int = DEFAULT_MAX_LINE_BYTES,
+    private val onLine: (String) -> Unit,
 ) {
     private var pending = ByteArray(minOf(maxLineBytes, 8 * 1024))
     private var size = 0

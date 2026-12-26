@@ -52,6 +52,13 @@ object PolyglotIo {
         }
     }
 
+    /**
+     * 把本地文件复制为另一个文件（64 KiB 缓冲，不整文件入内存）。
+     * 用于把内含的原 APK 另存为可安装的 `.apk` 文件。
+     */
+    fun copyFile(source: File, destination: File): Long =
+        source.copyTo(destination, overwrite = true, bufferSize = BUFFER_SIZE)
+
     /** SAF 显示名；拿不到时退回 URI 末段，绝不编造文件名。 */
     fun displayName(context: Context, uri: Uri): String {
         return runCatching {
