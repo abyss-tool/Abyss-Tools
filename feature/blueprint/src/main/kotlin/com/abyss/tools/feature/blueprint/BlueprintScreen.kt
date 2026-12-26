@@ -208,19 +208,6 @@ fun BlueprintScreen(
             StatusChip(text = "JSON 编排", tone = ChipTone.INFO)
         }
 
-        // Shizuku 门禁（已授权不渲染；TOAST / DELAY 蓝图不受影响的边界如实说明）
-        if (!shizukuAuthorized) {
-            Column(
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp),
-            ) {
-                ShizukuGateCard(
-                    shizukuStatus = shizukuStatus,
-                    onRequestPermission = onRequestShizukuPermission,
-                    onOpenShizuku = onOpenShizuku,
-                )
-            }
-        }
-
         TabRow(selectedTabIndex = BlueprintTab.entries.indexOf(tab)) {
             BlueprintTab.entries.forEach { current ->
                 Tab(

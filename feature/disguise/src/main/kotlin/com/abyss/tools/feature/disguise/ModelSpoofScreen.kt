@@ -234,17 +234,6 @@ fun ModelSpoofScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                // FEAT-040 FR-006：泛化守卫 —— 本页只需 Shizuku，行为与旧横幅一致
-                CapabilityGuardBanner(
-                    required = setOf(Capability.SHIZUKU_SHELL),
-                    snapshot = privilegeSnapshot,
-                    shizukuStatus = shizukuStatus,
-                    onRequestPermission = onRequestShizukuPermission,
-                    onOpenShizuku = onOpenShizuku,
-                    onOpenCapability = onOpenCapability,
-                )
-            }
 
             // ── 伪装模式（FEAT-040 五级，按实时能力标注生效真值）───────────
             item {

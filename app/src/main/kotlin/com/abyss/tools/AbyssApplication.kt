@@ -25,6 +25,12 @@ import com.abyss.tools.core.shell.ShizukuClipboardGateway
 import com.abyss.tools.core.shell.SessionLog
 import com.abyss.tools.core.shell.SessionOutcome
 import com.abyss.tools.core.shell.SessionLogHub
+import com.abyss.tools.core.designsystem.component.ExecConsoleIssue
+import com.abyss.tools.core.designsystem.component.ExecConsoleState
+import com.abyss.tools.core.shell.ExecChannelIssue
+import com.abyss.tools.core.shell.ExecEvent
+import com.abyss.tools.core.shell.ExecJournal
+import com.abyss.tools.core.shell.ExecStream
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ShizukuShellGateway
@@ -150,6 +156,12 @@ object ServiceRegistry {
      * 与 UI 页面共享同一闸门，防后台批量动作挤占交互命令。
      */
     val shellGateway: ShellGateway = ShizukuShellGateway.shared
+
+    /**
+     * 执行输出小窗（可最小化）：任何经 [shellGateway] / [nexusShellGateway] 执行的命令
+     * 都在这里有可见的逐行输出与失败原因。事件源是 core:shell 的 [ExecJournal]。
+     */
+    val execConsole = ExecConsoleState()
 
     /** 伪装四件套的本地状态（用户上次的伪装配置）。 */
     lateinit var disguiseSettings: DisguiseSettings
@@ -452,8 +464,12 @@ object ServiceRegistry {
             policyVersion = {
                 NexusGrantPolicy.of(nexusRuntime.state.value, privilegeRepository.current)
             },
+            // 取权失败时说清是哪一步没到位（Shizuku 未运行 / 未授权），输出小窗据此给修复动作
+            channelStatus = { ShizukuMonitor.current() },
         )
         nexusShellGateway = nexusFacade
+        // 执行流水 → 输出小窗：功能页不必各自实现「显示输出与失败原因」。
+        ExecJournal.addListener(execConsoleFeed)
         // Binder 死亡即旧 grant 全部失效（N-NXS-003）：门面缓存的凭证同步作废。
         nexusRuntime.addOnBinderDead { nexusFacade.invalidate() }
         nexusRuntime.refresh()
@@ -757,5 +773,32 @@ class AbyssApplication : Application() {
     override fun onTerminate() {
         ServiceRegistry.shutdownRuntime()
         super.onTerminate()
+    }
+}
+
+/**
+ * 执行流水 → 输出小窗。只搬运事件，不含判定：原因归类在 core:shell 的 ExecJournal，
+ * 何时展开、如何归并在 ExecConsoleState。
+ */
+private val execConsoleFeed: (ExecEvent) -> Unit = { event ->
+    val console = ServiceRegistry.execConsole
+    when (event) {
+        is ExecEvent.Started -> console.onStarted(event.runId, event.command, event.atEpochMs)
+        is ExecEvent.Line -> console.onLine(event.runId, event.stream == ExecStream.STDERR, event.text)
+        is ExecEvent.Finished -> console.onFinished(
+            runId = event.runId,
+            exitCode = event.exitCode,
+            reason = event.reason,
+            issue = when (event.issue) {
+                ExecChannelIssue.NOT_RUNNING -> ExecConsoleIssue.NOT_RUNNING
+                ExecChannelIssue.NOT_AUTHORIZED -> ExecConsoleIssue.NOT_AUTHORIZED
+                ExecChannelIssue.UNAVAILABLE -> ExecConsoleIssue.UNAVAILABLE
+                ExecChannelIssue.OTHER -> ExecConsoleIssue.OTHER
+                null -> null
+            },
+            truncated = event.truncated,
+            linesDropped = event.linesDropped,
+            elapsedMs = event.elapsedMs,
+        )
     }
 }

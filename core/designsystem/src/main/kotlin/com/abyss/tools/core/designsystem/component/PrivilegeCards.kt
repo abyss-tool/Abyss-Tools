@@ -94,7 +94,9 @@ private val hudPrivilegeBranchActive: Boolean
  *     大标题 / 8 段能力条 / 下一档提示 / 单屏唯一主操作按钮）；
  *  2. [PermissionCenterCard] —— 五类系统授权集中一处（ARC-012 §7.2：
  *     行内 图标 + 名称 + 单行说明 + 描边按钮，整行一个可聚焦节点）；
- *  3. [ShizukuGateNotice] —— 功能页/门禁页的**一行中性提示**，替掉棕色大卡。
+ *
+ * 功能页不再放置「通道未就绪」的提示卡：工具页直达真实功能，执行失败的原因由
+ * 执行输出小窗（`ExecConsoleWindow`）给出。
  *
  * 配色纪律（与 `深渊工具_仪表盘权限中心改造方案.md` §5.1 一致）：档位用暖色，
  * 权限用品牌主色 —— 棕色 WARN 容器只保留「操作失败 / 高危确认」，不再承担
@@ -1050,47 +1052,6 @@ fun PrivilegeWorkbenchCard(
                 )
             }
         }
-    }
-}
-
-/**
- * 功能页 / 门禁页的**一行中性提示**（替代各页私有棕色大卡）。
- *
- * 位置纪律：置于页面内容顶部、`SectionHeader` 之前，未授权才渲染；已授权
- * **什么都不渲染**（不打扰）。不做跳转按钮 —— 修复动作统一由「权限管理」
- * 承担，功能页只负责说明「这个页面的哪些动作被停用了」。
- */
-@Composable
-fun ShizukuGateNotice(
-    running: Boolean,
-    authorized: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    if (authorized) return
-    val colors = privilegeCardTextColors()
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PrivilegeStateBadge(
-            text = if (running) "未授权" else "未运行",
-            tone = ChipTone.NEUTRAL,
-            colors = colors,
-        )
-        Spacer(Modifier.size(6.dp))
-        Text(
-            text = if (running) {
-                "需要 Shizuku 的操作已停用 · 到「仪表盘 · 归墟引擎」授权即可恢复"
-            } else {
-                "需要 Shizuku 的操作已停用 · 先启动 Shizuku，再到「仪表盘 · 归墟引擎」授权"
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.secondary,
-        )
     }
 }
 

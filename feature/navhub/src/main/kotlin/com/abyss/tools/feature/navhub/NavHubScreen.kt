@@ -23,11 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -49,20 +46,17 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
-import com.abyss.tools.core.common.ToolGuide
 import com.abyss.tools.core.common.ToolStatus
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.AbyssStep
 import com.abyss.tools.core.designsystem.component.AbyssStepChain
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.plugin.PluginBroker
-import com.abyss.tools.core.designsystem.component.CapabilityGuardCard
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.GatedToolCard
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
-import com.abyss.tools.core.designsystem.component.ToolModesCard
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.component.tone
@@ -260,12 +254,10 @@ private fun ToolSearchField(
 }
 
 /**
- * 工具详情 / 门禁说明页。
+ * 工具详情页（没有独立功能页的工具落在这里：插件承载卡 / 内置功能说明）。
  *
- * FEAT-039：`snapshot != null && !allows(required)` 时为**门禁模式** —— 顶部
- * [CapabilityGuardCard]（缺失能力 + 去授权）+ [ToolModesCard]（多模式 ✓/✗）+
- * 「以受限模式进入」（任一模式门槛已满足时经 [onEnterUngated] 进入真实页）。
- * 否则与 v0.10.1 占位页完全一致。
+ * 没有门禁模式：权限不足不再拦在说明页，功能页直达，执行失败的原因由
+ * 输出小窗给出。[snapshot] 只用于如实展示能力状态与依赖链。
  *
  * ARC-104 AC-005（v0.10.3）：[installedPluginIds] 非空即按底座安装态改写插件卡 ——
  * 底座未装时所有依赖入口显示「需安装 Linux 运行环境」+ 一键跳转，不出现半可用状态；
@@ -278,13 +270,11 @@ fun ToolScreen(
     onBack: () -> Unit,
     snapshot: PrivilegeSnapshot? = null,
     onOpenCapability: (Capability) -> Unit = {},
-    onEnterUngated: (() -> Unit)? = null,
     installedPluginIds: Set<String>? = null,
     /** 已安装插件的「进入插件页面」动作（宿主按 pluginId 路由到真实功能页）。 */
     onEnterPlugin: (() -> Unit)? = null,
 ) {
     val tool = ToolCatalog.byId(toolId)
-    val gated = tool != null && snapshot != null && !snapshot.allows(tool.access.required)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -331,74 +321,6 @@ fun ToolScreen(
                         StatusChip(text = tool.status.label, tone = tool.status.tone())
                     }
                 }
-            }
-            if (gated && snapshot != null) {
-                item {
-                    CapabilityGuardCard(
-                        required = tool.access.required,
-                        snapshot = snapshot,
-                        onOpenCapability = onOpenCapability,
-                    )
-                }
-                item { ToolModesCard(tool = tool, snapshot = snapshot) }
-                // NB-34（深挖第三轮）：ToolAccess.guide 落地首个消费点 —— PLUGINS
-                // 导向的工具（底座 / 瘦客户端）在门禁页给出「插件通道」主行动，
-                // 与「去授权」互补（安装底座 vs 授权能力），字段不再是无消费者的死数据。
-                if (tool.access.guide == ToolGuide.PLUGINS && tool.status == ToolStatus.PLUGIN) {
-                    item {
-                        FilledTonalButton(
-                            onClick = { onOpenPlugin(tool.pluginId ?: PluginBroker.LINUX_BASE_PLUGIN_ID) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowRight,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = if (tool.pluginId == null || tool.pluginId == PluginBroker.LINUX_BASE_PLUGIN_ID) {
-                                    "安装 Linux 运行环境"
-                                } else {
-                                    "查看承载插件"
-                                },
-                                style = MaterialTheme.typography.labelLargeEmphasized,
-                                modifier = Modifier.padding(start = 6.dp),
-                            )
-                        }
-                    }
-                }
-                // 受限模式进入：任一**不依赖 Shizuku** 的模式门槛已满足 → 显式进入
-                // 真实页（页面内守卫继续兜底）。v0.11.17 与 AbyssRoot 的
-                // anyModeUsable 同一口径，避免「横幅可点、进去全是停用」。
-                // N-ACC-001：已降级模式（deprecated）不计入可用性裁决。
-                if (onEnterUngated != null && tool.access.modes
-                        .filterNot { Capability.SHIZUKU_SHELL in it.required }
-                        .filterNot { it.deprecated }
-                        .any { snapshot.allows(it.required) }
-                ) {
-                    item {
-                        OutlinedButton(
-                            onClick = onEnterUngated,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = "以受限模式进入",
-                                style = MaterialTheme.typography.labelLargeEmphasized,
-                                modifier = Modifier.padding(start = 6.dp),
-                            )
-                        }
-                    }
-                }
-                return@LazyColumn
             }
             item {
                 SectionHeader(title = "所属分类 · ${tool.category.title}")

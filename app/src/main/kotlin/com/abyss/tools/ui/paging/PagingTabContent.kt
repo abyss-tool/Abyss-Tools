@@ -41,6 +41,7 @@ import com.abyss.tools.feature.anur.AnurDetailScreen
 import com.abyss.tools.feature.anur.AnurScreen
 import com.abyss.tools.feature.backup.BackupScreen
 import com.abyss.tools.feature.battery.BatteryDoctorScreen
+import com.abyss.tools.feature.statusbar.StatusBarTuningScreen
 import com.abyss.tools.feature.battery.TelemetryScreen
 import com.abyss.tools.feature.blueprint.BlueprintScreen
 import com.abyss.tools.feature.blueprint.BlueprintTab
@@ -108,6 +109,7 @@ import com.abyss.tools.ui.AbyssBackStack
 import com.abyss.tools.ui.NavAction
 import com.abyss.tools.ui.Screen
 import com.abyss.tools.ui.stateKey
+import com.abyss.tools.privilege.BuiltinPrivilegeGranter
 
 /**
  * 过渡壳依赖快照（N-UI-004 §5.4）：MainActivity 主 composition 每次重组
@@ -349,6 +351,7 @@ private fun PagingScreenRouter(
         // N-NXS-001 M4：归墟引擎控制台独立页（仪表盘首屏卡 / 工具箱页头 /
         // 设置权限分区三处入口，双壳同构）。
         Screen.Nexus -> {
+            val packageName = LocalContext.current.packageName
             val nexusConsole = rememberNexusConsoleState(shizukuStatus, privilegeSnapshot)
             NexusConsoleScreen(
                 state = nexusConsole,
@@ -356,6 +359,16 @@ private fun PagingScreenRouter(
                 onRefresh = { registry.refreshNexus() },
                 onStartRoot = { registry.startNexus() },
                 onOpenShizuku = deps.onOpenShizuku,
+                shellChannelReady = (shizukuStatus as? ShizukuStatus.Running)?.authorized == true,
+                onGrantPrivilege = { privilege ->
+                    val note = BuiltinPrivilegeGranter.grantNote(
+                        gateway = registry.nexusShellGateway,
+                        privilege = privilege,
+                        pkg = packageName,
+                    )
+                    registry.privilegeRepository.refresh()
+                    note
+                },
             )
         }
 
@@ -489,37 +502,8 @@ private fun PagingScreenRouter(
         )
 
         is Screen.Tool -> {
-            // 门禁裁决 + 会话内粘性（NB-30 同款语义，镜像自旧壳）
-            val gateTool = ToolCatalog.byId(screen.toolId)
-            val allowedNow = privilegeSnapshot.allows(gateTool?.access?.required ?: emptySet())
-            val gateKey = screen.stateKey()
-            if (!screen.ungated && gateTool != null && allowedNow) {
-                backStack.markGatePassed(gateKey)
-            }
-            val gateOpen = screen.ungated || gateTool == null || allowedNow ||
-                backStack.isGatePassed(gateKey)
-            if (gateTool != null && !gateOpen) {
-                val anyModeUsable = gateTool.access.modes
-                    .filterNot { Capability.SHIZUKU_SHELL in it.required }
-                    .filterNot { it.deprecated }
-                    .any { privilegeSnapshot.allows(it.required) }
-                ToolScreen(
-                    toolId = screen.toolId,
-                    onOpenPlugin = { pluginId ->
-                        if (pluginId.isBlank()) controller.selectTab(2, smooth = true)
-                        else backStack.push(Screen.PluginDetail(pluginId))
-                    },
-                    onBack = { backStack.pop() },
-                    snapshot = privilegeSnapshot,
-                    onOpenCapability = onOpenCapability,
-                    installedPluginIds = installedPluginIds,
-                    onEnterUngated = if (anyModeUsable) {
-                        { backStack.replace(Screen.Tool(screen.toolId, ungated = true)) }
-                    } else {
-                        null
-                    },
-                )
-            } else when (screen.toolId) {
+            // 工具页直达：与旧壳同口径 —— 没有门禁说明页，失败原因由输出小窗给出。
+            when (screen.toolId) {
                 ToolCatalog.ID_BATTERY_DISGUISE -> BatterySpoofScreen(
                     shizukuStatus = shizukuStatus,
                     gateway = registry.nexusShellGateway,
@@ -908,6 +892,14 @@ private fun PagingScreenRouter(
                 )
 
                 ToolCatalog.ID_TELEMETRY -> TelemetryScreen(
+                    onBack = { backStack.pop() },
+                )
+
+                ToolCatalog.ID_STATUS_BAR_TUNING -> StatusBarTuningScreen(
+                    gateway = registry.nexusShellGateway,
+                    shizukuStatus = shizukuStatus,
+                    privilegeSnapshot = privilegeSnapshot,
+                    onOpenCapability = onOpenCapability,
                     onBack = { backStack.pop() },
                 )
 

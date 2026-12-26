@@ -25,11 +25,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -49,8 +49,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.shell.BuiltinPrivilegeCommands
+import com.abyss.tools.core.shell.BuiltinPrivilegeRunner
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.statusbar.AbyssIconSlot
@@ -67,6 +71,9 @@ import com.abyss.tools.core.statusbar.IconSlot
 import com.abyss.tools.core.statusbar.LaunchRegistry
 import com.abyss.tools.core.statusbar.LaunchStrategy
 import com.abyss.tools.core.statusbar.LyricPause
+import com.abyss.tools.core.statusbar.LyricSources
+import com.abyss.tools.core.statusbar.LyricsSource
+import com.abyss.tools.core.statusbar.SessionLyrics
 import com.abyss.tools.core.statusbar.LyricRender
 import com.abyss.tools.core.statusbar.MarqueeSpeed
 import com.abyss.tools.core.statusbar.MethodId
@@ -232,7 +239,10 @@ fun StatusBarTuningScreen(
     /** 打开校准：覆盖层在屏会挡住原状态栏，先全部关闭（保存后需重新启动）。 */
     fun startCalibration() {
         // `contract` 在下方才声明：局部函数先于它，取同一真相源的 prefs
-        val current = prefs.contract ?: return
+        val current = prefs.contract ?: run {
+            error = "配置无法识别，请先恢复默认"
+            return
+        }
         scope.launch {
             if (StatusBarOverlayService.running) {
                 withContext(Dispatchers.Default) { controller.stop(current) }
@@ -251,7 +261,10 @@ fun StatusBarTuningScreen(
 
     /** 显式交接（§5.5）：请信号显示伪装让贤，再把本功能的显示面启动起来。 */
     fun handOffOverlay() {
-        val current = prefs.contract ?: return
+        val current = prefs.contract ?: run {
+            error = "配置无法识别，请先恢复默认"
+            return
+        }
         scope.launch {
             handing = true
             if (StatusBarOverlapGuard.handoffFromSignalDisguise()) {
@@ -327,8 +340,50 @@ fun StatusBarTuningScreen(
     }
     val clipboard = LocalClipboardManager.current
 
+    // 在线歌词开关跟着契约走（覆盖层服务也会同步这一项；这里管页面预览与开启时的首次查询）
+    LaunchedEffect(preview.lyrics.online) {
+        OnlineLyricsStore.enabled = contract?.lyrics?.online == true
+        if (OnlineLyricsStore.enabled) OnlineLyricsStore.request(LyricsBus.now.value) else OnlineLyricsStore.clear()
+    }
+
+    var sheet by remember { mutableStateOf<StatusSheet?>(null) }
+    var grantingListener by remember { mutableStateOf(false) }
+    var grantNote by remember { mutableStateOf<String?>(null) }
+
+    /** 经 shell 通道（Shizuku / 归墟 / ADB）就地授予通知访问，结果如实回显。 */
+    fun grantListenerAccess() {
+        if (grantingListener) return
+        grantingListener = true
+        scope.launch {
+            val outcome = withContext(Dispatchers.Default) {
+                BuiltinPrivilegeRunner(gateway).grant(
+                    BuiltinPrivilegeCommands.Privilege.NOTIFICATION_ACCESS,
+                    context.packageName,
+                    StatusBarListenerService::class.java.name,
+                )
+            }
+            grantNote = when (outcome) {
+                is BuiltinPrivilegeRunner.Outcome.Granted -> "已授予通知访问，正在播放的曲目现在可以读取了"
+                is BuiltinPrivilegeRunner.Outcome.AlreadyGranted -> "通知访问此前已经授予"
+                is BuiltinPrivilegeRunner.Outcome.Failed -> "没有授予成功：${outcome.reason}"
+            }
+            grantingListener = false
+            probeTick++
+            refresh()
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         StatusBarHeader(onBack = onBack)
+        // 失败原因固定在页头之下，不随内容滚走：启动 / 交接 / 导入 / 导出的报错都看得到
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+        ) {
+            error?.let { NoteText(it, ChipTone.ERROR) }
+            StatusBarOverlayService.lastError?.let { NoteText(it, ChipTone.WARN) }
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -339,7 +394,7 @@ fun StatusBarTuningScreen(
             Spacer(Modifier.size(4.dp))
             InlineNotice(title = "生效范围", body = SCOPE_BODY, tone = ChipTone.INFO)
 
-            // ── 实时预览 + 启动控制 ─────────────────────────────────────
+            // ── 第一层：实时预览与启动（通栏）────────────────────────────
             SectionCard(
                 title = "实时预览（应用内条）",
                 trailing = {
@@ -396,14 +451,24 @@ fun StatusBarTuningScreen(
                         }
                     },
                 )
+                // 图标黑名单经 Shizuku 下发：未就绪时在这里给出授权入口，不必离开本页
+                if (preview.iconHiding.mode == IconHidingMode.SHIZUKU_BLACKLIST) {
+                    ValueRow(
+                        label = "Shizuku 图标黑名单",
+                        value = if (shizukuReady) "已就绪" else "未就绪",
+                        trailing = {
+                            if (!shizukuReady) {
+                                TextButton(onClick = { onOpenCapability(Capability.SHIZUKU_SHELL) }) { Text("去授权") }
+                            }
+                        },
+                    )
+                }
                 if (migratedNote) {
-                    NoteText("已从旧版配置补齐避让策略（契约 v1.1.0），可在「恢复」里回滚上一份", ChipTone.INFO)
+                    NoteText("已从旧版配置补齐避让策略（契约 v1.1.0），可在「导入、导出与恢复」里回滚上一份", ChipTone.INFO)
                 }
                 if (surfaces.isNotEmpty()) {
                     NoteText("已点亮：${surfaces.joinToString("、") { LaunchRegistry.method(it).label }}", ChipTone.OK)
                 }
-                StatusBarOverlayService.lastError?.let { NoteText(it, ChipTone.WARN) }
-                error?.let { NoteText(it, ChipTone.ERROR) }
             }
 
             if (contract == null) {
@@ -423,9 +488,82 @@ fun StatusBarTuningScreen(
 
             lastOutcome?.let { outcome -> LaunchResultCard(outcome) }
 
+            if (contract != null && StatusBarPrefs.blacklistPrevious(app) != null &&
+                MethodId.SHIZUKU_ICON_BLACKLIST !in surfaces
+            ) {
+                StaleBlacklistCard(gateway = gateway, onDone = { message -> error = message; refresh() })
+            }
+
+            // ── 第二层：双列网格（显示内容 / 美化 / 启动与避让）──────────
             if (contract != null) {
-                OverlapVerdictCard(
-                    contract = contract,
+                SectionHeader(title = "显示内容", modifier = Modifier.padding(top = 8.dp))
+                TwoColumnGrid(items = CONTENT_TILES) { feature, tileModifier, _ ->
+                    StatusTile(
+                        title = featureTitle(feature),
+                        summary = featureSummary(feature, preview),
+                        onClick = { sheet = StatusSheet.valueOf(feature.name) },
+                        modifier = tileModifier,
+                        icon = AbyssIcons.icon(FEATURE_ICONS[feature] ?: "status_bar"),
+                        checked = preview.features.isEnabled(feature),
+                        onCheckedChange = { value -> editor.edit { withFeature(it, feature, value) } },
+                    )
+                }
+
+                SectionHeader(title = "美化", modifier = Modifier.padding(top = 8.dp))
+                TwoColumnGrid(items = BeautyEntry.entries, startIndex = CONTENT_TILES.size) { entry, tileModifier, _ ->
+                    val switched = entry.switchableFeature
+                    StatusTile(
+                        title = entry.title,
+                        summary = beautySummary(entry, preview),
+                        onClick = { sheet = StatusSheet.valueOf(entry.name) },
+                        modifier = tileModifier,
+                        icon = AbyssIcons.icon(entry.iconKey),
+                        checked = switched?.let { preview.features.isEnabled(it) },
+                        onCheckedChange = switched?.let { feature -> { value: Boolean -> editor.edit { withFeature(it, feature, value) } } },
+                    )
+                }
+
+                val systemStart = CONTENT_TILES.size + BeautyEntry.entries.size
+                SectionHeader(title = "启动与避让", modifier = Modifier.padding(top = 8.dp))
+                TwoColumnGrid(items = SystemEntry.entries, startIndex = systemStart) { entry, tileModifier, _ ->
+                    StatusTile(
+                        title = entry.title,
+                        summary = systemSummary(entry, preview),
+                        onClick = { sheet = StatusSheet.valueOf(entry.name) },
+                        modifier = tileModifier,
+                        icon = AbyssIcons.icon(entry.iconKey),
+                    )
+                }
+            }
+            Spacer(Modifier.size(24.dp))
+        }
+    }
+
+    // ── 第三层：详情弹层 ─────────────────────────────────────────────
+    sheet?.let { target ->
+        StatusDetailSheet(title = target.title, onDismiss = { sheet = null }) {
+            error?.let { NoteText(it, ChipTone.ERROR) }
+            when (target) {
+                StatusSheet.LYRICS -> LyricsSheetBody(
+                    contract = preview,
+                    editor = editor,
+                    probes = probes,
+                    onOpenListener = openListener,
+                    shellReady = shizukuReady,
+                    granting = grantingListener,
+                    grantNote = grantNote,
+                    onGrant = ::grantListenerAccess,
+                )
+                StatusSheet.SKIN -> SkinConfig(contract = preview, editor = editor)
+                StatusSheet.COLOR -> ColorConfig(contract = preview, editor = editor)
+                StatusSheet.ICONS -> {
+                    BarSkinConfig(contract = preview, editor = editor)
+                    Spacer(Modifier.size(8.dp))
+                    IconOrderEditor(contract = preview, editor = editor)
+                }
+                StatusSheet.LAUNCH -> LaunchConfig(contract = preview, editor = editor, probes = probes)
+                StatusSheet.OVERLAP -> OverlapVerdictCard(
+                    contract = preview,
                     editor = editor,
                     reasons = overlapReasons,
                     geometry = guardGeometry ?: probedGeometry,
@@ -434,161 +572,46 @@ fun StatusBarTuningScreen(
                     onCalibrate = ::startCalibration,
                     onHandoff = ::handOffOverlay,
                 )
+                StatusSheet.TRANSFER -> TransferConfig(
+                    contract = preview,
+                    onExport = { exportLauncher.launch("abyss-statusbar.json") },
+                    onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                    onCopy = {
+                        val current = contract ?: return@TransferConfig
+                        clipboard.setText(AnnotatedString(StatusBarContractCodec.encode(current)))
+                    },
+                    onRestorePrevious = { prefs = StatusBarPrefs.restorePrevious(app) },
+                    onReset = { prefs = StatusBarPrefs.reset(app); error = null },
+                )
+                else -> FeatureDetail(
+                    feature = FeatureId.valueOf(target.name),
+                    contract = preview,
+                    editor = editor,
+                    probes = probes,
+                )
             }
+        }
+    }
 
-            calibrating?.let { facts ->
-                if (facts.usable) {
-                    CalibrationDialog(
-                        facts = facts,
-                        zones = preview.overlap.calibratedZones.filter { it.geometryFingerprint == facts.fingerprint },
-                        onSave = { zones ->
-                            val current = contract ?: return@CalibrationDialog
-                            if (commit(current.copy(overlap = current.overlap.copy(calibratedZones = zones)))) calibrating = null
-                        },
-                        onDismiss = { calibrating = null },
-                    )
-                } else {
-                    AlertDialog(
-                        onDismissRequest = { calibrating = null },
-                        confirmButton = { TextButton(onClick = { calibrating = null }) { Text("知道了") } },
-                        title = { Text("暂时无法校准") },
-                        text = { Text("显示尺寸或状态栏高度不可得，请全屏打开本页后再试") },
-                    )
-                }
-            }
-
-            if (contract != null && StatusBarPrefs.blacklistPrevious(app) != null &&
-                MethodId.SHIZUKU_ICON_BLACKLIST !in surfaces
-            ) {
-                StaleBlacklistCard(gateway = gateway, onDone = { message -> error = message; refresh() })
-            }
-
-            // ── 皮肤 ───────────────────────────────────────────────────
-            SectionCard(title = "整体皮肤") {
-                ChipRow(
-                    options = BarPreset.entries,
-                    selected = { it == preview.preset },
-                    label = { it.label },
-                    onSelect = { preset -> editor.edit { StatusBarPresets.applyPreset(it, preset) } },
-                )
-                NoteText(StatusBarPresets.summary(preview.preset))
-                Spacer(Modifier.size(6.dp))
-                ChipRow(
-                    options = COLOR_MODES,
-                    selected = { it.first == preview.tokens.color.mode },
-                    label = { it.second },
-                    onSelect = { choice -> editor.tokens { it.copy(color = it.color.copy(mode = choice.first)) } },
-                )
-                ChipRow(
-                    options = TINTS,
-                    selected = { it.second == preview.tokens.color.tintHex },
-                    label = { it.first },
-                    onSelect = { choice -> editor.tokens { it.copy(color = it.color.copy(tintHex = choice.second)) } },
-                )
-                if (preview.iconHiding.mode == IconHidingMode.OVERLAY_MASK) {
-                    NoteText("遮罩染色须与状态栏底色一致", ChipTone.WARN)
-                }
-                SliderRow(
-                    title = "文字不透明度",
-                    valueText = "${(preview.tokens.color.opacity * 100).toInt()}%",
-                    value = preview.tokens.color.opacity.toFloat(),
-                    range = 0.2f..1f,
-                    steps = 7,
-                    onCommit = { v -> editor.tokens { it.copy(color = it.color.copy(opacity = v.toDouble())) } },
-                )
-                SliderRow(
-                    title = "栏高",
-                    valueText = "${preview.tokens.barHeightDp} dp",
-                    value = preview.tokens.barHeightDp.toFloat(),
-                    range = TokenBounds.BAR_HEIGHT_DP_MIN.toFloat()..TokenBounds.BAR_HEIGHT_DP_MAX.toFloat(),
-                    steps = TokenBounds.BAR_HEIGHT_DP_MAX - TokenBounds.BAR_HEIGHT_DP_MIN - 1,
-                    onCommit = { v -> editor.tokens { it.copy(barHeightDp = v.toInt()) } },
-                )
-                ToggleRow(
-                    title = "跟随系统减少动态效果",
-                    checked = preview.tokens.motion.followReduceMotion,
-                    onChange = { v -> editor.tokens { it.copy(motion = it.motion.copy(followReduceMotion = v)) } },
-                )
-            }
-
-            // ── 十项功能 ───────────────────────────────────────────────
-            FeatureId.entries.forEach { feature ->
-                FeatureCard(feature = feature, contract = preview, editor = editor, probes = probes, onOpenListener = openListener)
-            }
-
-            // ── 启动方式 ────────────────────────────────────────────────
-            SectionCard(title = "启动方式") {
-                ChipRow(
-                    options = LaunchStrategy.entries,
-                    selected = { it == preview.launch.strategy },
-                    label = { it.label },
-                    onSelect = { strategy -> editor.edit { withStrategy(it, strategy) } },
-                )
-                NoteText(STRATEGY_NOTES[preview.launch.strategy] ?: "")
-                FeatureId.entries.filter { preview.features.isEnabled(it) }.forEach { feature ->
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        text = feature.label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    LaunchMethodEditor(feature = feature, contract = preview, probes = probes, edit = editor::edit)
-                }
-                SliderRow(
-                    title = "启动冷却",
-                    valueText = "${preview.launch.cooldownMs / 1000} 秒",
-                    value = preview.launch.cooldownMs / 1000f,
-                    range = 0f..60f,
-                    steps = 59,
-                    onCommit = { v -> editor.edit { it.copy(launch = it.launch.copy(cooldownMs = (v * 1000).toLong())) } },
-                )
-                SliderRow(
-                    title = "单方式重试上限",
-                    valueText = "${preview.launch.maxRetries} 次",
-                    value = preview.launch.maxRetries.toFloat(),
-                    range = TokenBounds.MAX_RETRIES_MIN.toFloat()..TokenBounds.MAX_RETRIES_MAX.toFloat(),
-                    steps = TokenBounds.MAX_RETRIES_MAX - TokenBounds.MAX_RETRIES_MIN - 1,
-                    onCommit = { v -> editor.edit { it.copy(launch = it.launch.copy(maxRetries = v.toInt())) } },
-                )
-            }
-
-            // ── 图标槽位顺序 ────────────────────────────────────────────
-            SectionCard(title = "右侧图标顺序") {
-                IconOrderEditor(contract = preview, editor = editor)
-            }
-
-            // ── 导入 / 导出 ────────────────────────────────────────────
-            SectionCard(title = "导入 / 导出") {
-                Text(
-                    text = "一份 JSON 即一份配置（与持久化同一编解码）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.size(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { exportLauncher.launch("abyss-statusbar.json") }, enabled = contract != null) { Text("导出") }
-                    OutlinedButton(
-                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
-                    ) { Text("导入") }
-                    TextButton(
-                        enabled = contract != null,
-                        onClick = {
-                            val current = contract ?: return@TextButton
-                            clipboard.setText(AnnotatedString(StatusBarContractCodec.encode(current)))
-                        },
-                    ) { Text("复制 JSON") }
-                }
-            }
-
-            // ── 恢复 ───────────────────────────────────────────────────
-            SectionCard(title = "恢复") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { prefs = StatusBarPrefs.restorePrevious(app) }) { Text("回滚上一份") }
-                    TextButton(onClick = { prefs = StatusBarPrefs.reset(app); error = null }) { Text("恢复默认") }
-                }
-            }
-            Spacer(Modifier.size(24.dp))
+    // 校准对话框盖在页面与弹层之上
+    calibrating?.let { facts ->
+        if (facts.usable) {
+            CalibrationDialog(
+                facts = facts,
+                zones = preview.overlap.calibratedZones.filter { it.geometryFingerprint == facts.fingerprint },
+                onSave = { zones ->
+                    val current = contract ?: return@CalibrationDialog
+                    if (commit(current.copy(overlap = current.overlap.copy(calibratedZones = zones)))) calibrating = null
+                },
+                onDismiss = { calibrating = null },
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { calibrating = null },
+                confirmButton = { TextButton(onClick = { calibrating = null }) { Text("知道了") } },
+                title = { Text("暂时无法校准") },
+                text = { Text("显示尺寸或状态栏高度不可得，请全屏打开本页后再试") },
+            )
         }
     }
 }
@@ -774,42 +797,38 @@ private fun StaleBlacklistCard(gateway: ShellGateway?, onDone: (String?) -> Unit
     }
 }
 
-/** 一项功能卡：开关 + 开启后的配置。 */
+/** 一项功能的详情：总开关 + 开启后的配置。 */
 @Composable
-private fun FeatureCard(
+private fun FeatureDetail(
     feature: FeatureId,
     contract: StatusBarContract,
     editor: ContractEditor,
     probes: Map<MethodId, MethodProbe>,
-    onOpenListener: () -> Unit,
 ) {
     val on = contract.features.isEnabled(feature)
-    SectionCard(
-        title = feature.label,
-        trailing = {
-            Switch(checked = on, onCheckedChange = { value -> editor.edit { withFeature(it, feature, value) } })
-        },
-    ) {
-        NoteText(FEATURE_NOTES[feature] ?: "")
-        if (on) {
-            Spacer(Modifier.size(6.dp))
-            when (feature) {
-                FeatureId.NET_SPEED -> NetSpeedConfig(contract, editor)
-                FeatureId.BATTERY -> BatteryConfig(contract, editor)
-                FeatureId.LYRICS -> LyricsControls(contract, probes, editor, onOpenListener)
-                FeatureId.ABYSS_ICON -> ChipRow(
-                    options = AbyssIconSlot.entries,
-                    selected = { it == contract.icon.slot },
-                    label = { it.label },
-                    onSelect = { slot -> editor.edit { it.copy(icon = it.icon.copy(slot = slot)) } },
-                )
-                FeatureId.BAR_SKIN -> BarSkinConfig(contract, editor)
-                FeatureId.CLOCK -> ClockConfig(contract, editor)
-                FeatureId.CALENDAR -> CalendarConfig(contract, editor)
-                FeatureId.METRICS -> MetricsConfig(contract, editor)
-                FeatureId.CUSTOM_TEXT -> CustomTextConfig(contract, editor)
-                FeatureId.ICON_HIDING -> IconHidingConfig(contract, probes, editor)
-            }
+    ToggleRow(
+        title = "在状态栏显示",
+        checked = on,
+        onChange = { value -> editor.edit { withFeature(it, feature, value) } },
+    )
+    NoteText(FEATURE_NOTES[feature] ?: "")
+    if (on) {
+        Spacer(Modifier.size(6.dp))
+        when (feature) {
+            FeatureId.NET_SPEED -> NetSpeedConfig(contract, editor)
+            FeatureId.BATTERY -> BatteryConfig(contract, editor)
+            FeatureId.ABYSS_ICON -> ChipRow(
+                options = AbyssIconSlot.entries,
+                selected = { it == contract.icon.slot },
+                label = { it.label },
+                onSelect = { slot -> editor.edit { it.copy(icon = it.icon.copy(slot = slot)) } },
+            )
+            FeatureId.CLOCK -> ClockConfig(contract, editor)
+            FeatureId.CALENDAR -> CalendarConfig(contract, editor)
+            FeatureId.METRICS -> MetricsConfig(contract, editor)
+            FeatureId.CUSTOM_TEXT -> CustomTextConfig(contract, editor)
+            FeatureId.ICON_HIDING -> IconHidingConfig(contract, probes, editor)
+            else -> Unit
         }
     }
 }
@@ -893,13 +912,20 @@ private fun BatteryConfig(contract: StatusBarContract, editor: ContractEditor) {
     )
 }
 
-/** 歌词：通知访问授权（媒体会话）+ 本地 .lrc 导入（SAF）+ 渲染方式。 */
+/**
+ * 状态栏歌词：来源（播放器写进媒体会话的歌词 → 在线歌词 → 滚动标题）、通知访问授权
+ * （系统设置，或经 shell 通道就地授予）、本地 .lrc、时间偏移与显示方式。
+ */
 @Composable
-private fun LyricsControls(
+private fun LyricsSheetBody(
     contract: StatusBarContract,
-    probes: Map<MethodId, MethodProbe>,
     editor: ContractEditor,
+    probes: Map<MethodId, MethodProbe>,
     onOpenListener: () -> Unit,
+    shellReady: Boolean,
+    granting: Boolean,
+    grantNote: String?,
+    onGrant: () -> Unit,
 ) {
     val app = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
@@ -926,13 +952,63 @@ private fun LyricsControls(
             }
         }
     }
+
+    ToggleRow(
+        title = "在状态栏显示歌词",
+        checked = contract.features.isEnabled(FeatureId.LYRICS),
+        onChange = { value -> editor.edit { withFeature(it, FeatureId.LYRICS, value) } },
+    )
+
+    // 当前取到的是哪一种歌词（与覆盖层同一套取舍）
+    val playing by LyricsBus.now.collectAsState()
+    val local by produceLrc(app, contract)
+    val online = OnlineLyricsStore.current(playing)
+    val origin = LyricSources.choose(lyrics, local, playing?.session ?: SessionLyrics.Extracted(null, null), online).origin
+    NoteText("当前来源：${origin.label}", if (origin == LyricSources.Origin.NONE) ChipTone.WARN else ChipTone.OK)
+
     val listenerOk = probes[MethodId.MEDIA_SESSION]?.ok == true
     ValueRow(
-        label = "媒体会话（标题 / 进度）",
-        value = if (listenerOk) "已授权" else "未授权",
-        trailing = { if (!listenerOk) TextButton(onClick = onOpenListener) { Text("去授权") } },
+        label = "通知访问（读取正在播放的曲目）",
+        value = if (listenerOk) "已授予" else "未授予",
+        trailing = {
+            if (!listenerOk) TextButton(onClick = onOpenListener) { Text("去系统设置") }
+        },
     )
     NoteText(if (listenerOk) "可读取正在播放的标题与进度" else ProbeReasons.text(ProbeKind.LISTENER_ENABLED))
+    if (!listenerOk) {
+        NoteText(
+            text = if (shellReady) "已连接特权通道：可以在这里直接授予，不必去系统设置里找" else "连接 Shizuku 或归墟通道后，可以在这里直接授予",
+            tone = ChipTone.NEUTRAL,
+        )
+        if (shellReady) {
+            Button(onClick = onGrant, enabled = !granting) {
+                Text(if (granting) "正在授予…" else "直接授予通知访问")
+            }
+        }
+    }
+    grantNote?.let { NoteText(it, ChipTone.INFO) }
+
+    ToggleRow(
+        title = "在线歌词",
+        detail = "播放器没有提供歌词时，按歌名、歌手、专辑与时长向 lrclib.net 查询",
+        checked = lyrics.online,
+        onChange = { value -> editor.edit { it.copy(lyrics = it.lyrics.copy(online = value)) } },
+    )
+    if (lyrics.online) {
+        NoteText("开启后会把当前曲目的歌名、歌手、专辑与时长发送给 LRCLIB（lrclib.net），歌词只在本机使用，不保存")
+        OnlineLyricsStore.lastNote?.let { NoteText(it) }
+    }
+    SliderRow(
+        title = "歌词时间偏移",
+        valueText = if (lyrics.offsetMs == 0) "不偏移" else "${if (lyrics.offsetMs > 0) "晚" else "早"} ${kotlin.math.abs(lyrics.offsetMs)} 毫秒",
+        value = lyrics.offsetMs.toFloat(),
+        range = -TokenBounds.LYRIC_OFFSET_MS_MAX.toFloat()..TokenBounds.LYRIC_OFFSET_MS_MAX.toFloat(),
+        steps = TokenBounds.LYRIC_OFFSET_MS_MAX / 50 - 1,
+        onCommit = { value ->
+            editor.edit { it.copy(lyrics = it.lyrics.copy(offsetMs = ((value / 100).toInt() * 100).coerceIn(-TokenBounds.LYRIC_OFFSET_MS_MAX, TokenBounds.LYRIC_OFFSET_MS_MAX))) }
+        },
+    )
+
     Spacer(Modifier.size(4.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { importLauncher.launch(arrayOf("*/*")) }) { Text("导入 .lrc") }
@@ -949,7 +1025,13 @@ private fun LyricsControls(
             }) { Text("清除歌词") }
         }
     }
-    NoteText(lyrics.localFileName?.let { "已登记：$it" } ?: "未导入本地歌词，播放时只滚动标题")
+    ChipRow(
+        options = listOf(LyricsSource.MEDIA_SESSION, LyricsSource.LOCAL_LRC),
+        selected = { it == lyrics.source },
+        label = { if (it == LyricsSource.LOCAL_LRC) "只用本地文件" else "跟随正在播放的曲目" },
+        onSelect = { source -> editor.edit { it.copy(lyrics = it.lyrics.copy(source = source)) } },
+    )
+    NoteText(lyrics.localFileName?.let { "已导入：$it（本地文件只对应一首歌，换歌后请切回跟随播放）" } ?: "未导入本地歌词文件")
     message?.let { NoteText(it, ChipTone.INFO) }
     ChipRow(
         options = LyricRender.entries,
@@ -974,7 +1056,7 @@ private fun LyricsControls(
         value = lyrics.maxChars.toFloat(),
         range = TokenBounds.LYRIC_MAX_CHARS_MIN.toFloat()..TokenBounds.LYRIC_MAX_CHARS_MAX.toFloat(),
         steps = TokenBounds.LYRIC_MAX_CHARS_MAX - TokenBounds.LYRIC_MAX_CHARS_MIN - 1,
-        onCommit = { v -> editor.edit { it.copy(lyrics = it.lyrics.copy(maxChars = v.toInt())) } },
+        onCommit = { value -> editor.edit { it.copy(lyrics = it.lyrics.copy(maxChars = value.toInt())) } },
     )
 }
 
@@ -1257,4 +1339,246 @@ private fun moveSlot(tokens: ThemeTokens, slot: IconSlot, delta: Int): ThemeToke
     if (target !in order.indices) return tokens
     val moved = order.toMutableList().apply { removeAt(index); add(target, slot) }
     return tokens.copy(icons = tokens.icons.copy(order = moved))
+}
+
+// ── 双列网格的内容 ─────────────────────────────────────────────────────
+
+/** 「显示内容」网格：八项可以出现在状态栏上的内容（开关型）。 */
+private val CONTENT_TILES = listOf(
+    FeatureId.NET_SPEED, FeatureId.BATTERY, FeatureId.LYRICS, FeatureId.CLOCK,
+    FeatureId.CALENDAR, FeatureId.METRICS, FeatureId.CUSTOM_TEXT, FeatureId.ABYSS_ICON,
+)
+
+/** 卡片图标（核心图标集内的键；取不到时回落到通用图标）。 */
+private val FEATURE_ICONS = mapOf(
+    FeatureId.NET_SPEED to "speed",
+    FeatureId.BATTERY to "battery",
+    FeatureId.LYRICS to "music",
+    FeatureId.CLOCK to "schedule",
+    FeatureId.CALENDAR to "timeline",
+    FeatureId.METRICS to "memory",
+    FeatureId.CUSTOM_TEXT to "edit",
+    FeatureId.ABYSS_ICON to "status_bar",
+)
+
+/** 「美化」网格的卡片：[switchableFeature] 非空表示这张卡片带开关。 */
+private enum class BeautyEntry(val title: String, val iconKey: String, val switchableFeature: FeatureId?) {
+    SKIN("整体皮肤", "wallpaper", FeatureId.BAR_SKIN),
+    COLOR("配色与透明度", "brush", null),
+    ICONS("图标样式与顺序", "signal", null),
+    HIDING("隐藏系统图标", "visibility_off", FeatureId.ICON_HIDING),
+}
+
+/** 「启动与避让」网格的卡片（不带开关，点开配置）。 */
+private enum class SystemEntry(val title: String, val iconKey: String) {
+    LAUNCH("启动方式", "play"),
+    OVERLAP("重叠裁决与校准", "layers"),
+    TRANSFER("导入、导出与恢复", "backup"),
+}
+
+/** 详情弹层：每个网格卡片对应一个。 */
+private enum class StatusSheet(val title: String) {
+    NET_SPEED("网速"),
+    BATTERY("电量"),
+    LYRICS("状态栏歌词"),
+    CLOCK("时钟"),
+    CALENDAR("日历与农历"),
+    METRICS("实时监控"),
+    CUSTOM_TEXT("自定义文字"),
+    ABYSS_ICON("深渊图标"),
+    SKIN("整体皮肤"),
+    COLOR("配色与透明度"),
+    ICONS("图标样式与顺序"),
+    HIDING("隐藏系统图标"),
+    LAUNCH("启动方式"),
+    OVERLAP("重叠裁决与校准"),
+    TRANSFER("导入、导出与恢复"),
+}
+
+private fun featureTitle(feature: FeatureId): String =
+    if (feature == FeatureId.LYRICS) StatusSheet.LYRICS.title else feature.label
+
+/** 卡片上的一句话现状（只陈述配置，不写推断）。 */
+private fun featureSummary(feature: FeatureId, contract: StatusBarContract): String {
+    val tokens = contract.tokens
+    val on = contract.features.isEnabled(feature)
+    return when (feature) {
+        FeatureId.NET_SPEED -> if (!on) "未开启" else
+            "${UNIT_LABELS.getValue(tokens.netSpeed.unit)} · ${ARROW_LABELS.getValue(tokens.netSpeed.arrow)} · ${tokens.netSpeed.sizeSp} sp"
+        FeatureId.BATTERY -> if (!on) "未开启" else tokens.battery.style.label + if (tokens.battery.percent) " · 带百分比" else ""
+        FeatureId.LYRICS -> when {
+            !on -> "未开启"
+            contract.lyrics.source == LyricsSource.LOCAL_LRC -> "本地歌词" + (contract.lyrics.localFileName?.let { " · $it" } ?: "")
+            contract.lyrics.online -> "播放器歌词优先，没有时在线查询"
+            else -> "播放器提供的歌词，没有时滚动标题"
+        }
+        FeatureId.CLOCK -> if (!on) "未开启" else
+            "${ALIGN_LABELS.getValue(tokens.clock.align)} · ${if (tokens.clock.hour12) "12 小时制" else "24 小时制"}" +
+                if (tokens.clock.showSeconds) " · 显示秒" else ""
+        FeatureId.CALENDAR -> if (!on) "未开启" else
+            listOfNotNull(
+                "日期".takeIf { tokens.calendar.showDate },
+                "星期".takeIf { tokens.calendar.showWeekday },
+                "农历".takeIf { tokens.calendar.lunar },
+            ).joinToString(" · ").ifEmpty { "还没有选择显示项" }
+        FeatureId.METRICS -> if (!on) "未开启" else
+            tokens.metrics.items.joinToString(" · ") { it.label }.ifEmpty { "还没有选择监控项" }
+        FeatureId.CUSTOM_TEXT -> if (!on) "未开启" else
+            listOfNotNull(
+                contract.customText.text.takeIf { it.isNotBlank() },
+                "倒计时".takeIf { contract.customText.countdown.targetDate != null },
+            ).joinToString(" · ").ifEmpty { "还没有填写文字" }
+        FeatureId.ABYSS_ICON -> contract.icon.slot.label
+        FeatureId.BAR_SKIN -> if (!on) "未开启" else
+            "${SIGNAL_LABELS.getValue(tokens.signal.style)} · ${WIFI_LABELS.getValue(tokens.wifi.style)}"
+        FeatureId.ICON_HIDING -> if (!on) "未开启" else
+            "${contract.iconHiding.mode.label} · ${contract.iconHiding.systemIcons.size} 个图标"
+    }
+}
+
+private fun beautySummary(entry: BeautyEntry, contract: StatusBarContract): String = when (entry) {
+    BeautyEntry.SKIN -> contract.preset.label + " · " + featureSummary(FeatureId.BAR_SKIN, contract)
+    BeautyEntry.COLOR -> {
+        val color = contract.tokens.color
+        val mode = COLOR_MODES.firstOrNull { it.first == color.mode }?.second ?: "自动"
+        val tint = TINTS.firstOrNull { it.second == color.tintHex }?.first ?: "自定义染色"
+        "$mode · $tint · ${(color.opacity * 100).toInt()}%"
+    }
+    BeautyEntry.ICONS -> "${contract.tokens.icons.order.size} 个图标位 · 间距 ${contract.tokens.icons.gapDp} dp"
+    BeautyEntry.HIDING -> featureSummary(FeatureId.ICON_HIDING, contract)
+}
+
+private fun systemSummary(entry: SystemEntry, contract: StatusBarContract): String = when (entry) {
+    SystemEntry.LAUNCH -> "${contract.launch.strategy.label} · 冷却 ${contract.launch.cooldownMs / 1000} 秒"
+    SystemEntry.OVERLAP -> OVERLAP_MODE_LABELS[contract.overlap.mode] ?: "严格避让"
+    SystemEntry.TRANSFER -> "一份 JSON 即一份配置"
+}
+
+/** 整体皮肤：预设皮肤（十项功能开关与样式的成套组合）。 */
+@Composable
+private fun SkinConfig(contract: StatusBarContract, editor: ContractEditor) {
+    ChipRow(
+        options = BarPreset.entries,
+        selected = { it == contract.preset },
+        label = { it.label },
+        onSelect = { preset -> editor.edit { StatusBarPresets.applyPreset(it, preset) } },
+    )
+    NoteText(StatusBarPresets.summary(contract.preset))
+}
+
+/** 配色与透明度：配色模式、染色、文字不透明度、栏高、动效。 */
+@Composable
+private fun ColorConfig(contract: StatusBarContract, editor: ContractEditor) {
+    ChipRow(
+        options = COLOR_MODES,
+        selected = { it.first == contract.tokens.color.mode },
+        label = { it.second },
+        onSelect = { choice -> editor.tokens { it.copy(color = it.color.copy(mode = choice.first)) } },
+    )
+    ChipRow(
+        options = TINTS,
+        selected = { it.second == contract.tokens.color.tintHex },
+        label = { it.first },
+        onSelect = { choice -> editor.tokens { it.copy(color = it.color.copy(tintHex = choice.second)) } },
+    )
+    if (contract.iconHiding.mode == IconHidingMode.OVERLAY_MASK) {
+        NoteText("遮罩染色须与状态栏底色一致", ChipTone.WARN)
+    }
+    SliderRow(
+        title = "文字不透明度",
+        valueText = "${(contract.tokens.color.opacity * 100).toInt()}%",
+        value = contract.tokens.color.opacity.toFloat(),
+        range = 0.2f..1f,
+        steps = 7,
+        onCommit = { value -> editor.tokens { it.copy(color = it.color.copy(opacity = value.toDouble())) } },
+    )
+    SliderRow(
+        title = "栏高",
+        valueText = "${contract.tokens.barHeightDp} dp",
+        value = contract.tokens.barHeightDp.toFloat(),
+        range = TokenBounds.BAR_HEIGHT_DP_MIN.toFloat()..TokenBounds.BAR_HEIGHT_DP_MAX.toFloat(),
+        steps = TokenBounds.BAR_HEIGHT_DP_MAX - TokenBounds.BAR_HEIGHT_DP_MIN - 1,
+        onCommit = { value -> editor.tokens { it.copy(barHeightDp = value.toInt()) } },
+    )
+    ToggleRow(
+        title = "内容底色",
+        detail = "给落在安全空档里的内容垫一层与文字同色系的半透明圆角底，只画在安全空档内",
+        checked = contract.tokens.color.pill,
+        onChange = { value -> editor.tokens { it.copy(color = it.color.copy(pill = value)) } },
+    )
+    if (contract.tokens.color.pill) {
+        SliderRow(
+            title = "底色不透明度",
+            valueText = "${(contract.tokens.color.pillOpacity * 100).toInt()}%",
+            value = contract.tokens.color.pillOpacity.toFloat(),
+            range = TokenBounds.PILL_OPACITY_MIN.toFloat()..TokenBounds.PILL_OPACITY_MAX.toFloat(),
+            steps = 6,
+            onCommit = { value -> editor.tokens { it.copy(color = it.color.copy(pillOpacity = (value * 10).toInt() / 10.0)) } },
+        )
+    }
+    ToggleRow(
+        title = "跟随系统减少动态效果",
+        checked = contract.tokens.motion.followReduceMotion,
+        onChange = { value -> editor.tokens { it.copy(motion = it.motion.copy(followReduceMotion = value)) } },
+    )
+}
+
+/** 启动方式：策略、每项功能用哪些显示面、冷却与重试。 */
+@Composable
+private fun LaunchConfig(contract: StatusBarContract, editor: ContractEditor, probes: Map<MethodId, MethodProbe>) {
+    ChipRow(
+        options = LaunchStrategy.entries,
+        selected = { it == contract.launch.strategy },
+        label = { it.label },
+        onSelect = { strategy -> editor.edit { withStrategy(it, strategy) } },
+    )
+    NoteText(STRATEGY_NOTES[contract.launch.strategy] ?: "")
+    FeatureId.entries.filter { contract.features.isEnabled(it) }.forEach { feature ->
+        Spacer(Modifier.size(4.dp))
+        Text(
+            text = feature.label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        LaunchMethodEditor(feature = feature, contract = contract, probes = probes, edit = editor::edit)
+    }
+    SliderRow(
+        title = "启动冷却",
+        valueText = "${contract.launch.cooldownMs / 1000} 秒",
+        value = contract.launch.cooldownMs / 1000f,
+        range = 0f..60f,
+        steps = 59,
+        onCommit = { value -> editor.edit { it.copy(launch = it.launch.copy(cooldownMs = (value * 1000).toLong())) } },
+    )
+    SliderRow(
+        title = "单方式重试上限",
+        valueText = "${contract.launch.maxRetries} 次",
+        value = contract.launch.maxRetries.toFloat(),
+        range = TokenBounds.MAX_RETRIES_MIN.toFloat()..TokenBounds.MAX_RETRIES_MAX.toFloat(),
+        steps = TokenBounds.MAX_RETRIES_MAX - TokenBounds.MAX_RETRIES_MIN - 1,
+        onCommit = { value -> editor.edit { it.copy(launch = it.launch.copy(maxRetries = value.toInt())) } },
+    )
+}
+
+/** 导入、导出与恢复。 */
+@Composable
+private fun TransferConfig(
+    contract: StatusBarContract?,
+    onExport: () -> Unit,
+    onImport: () -> Unit,
+    onCopy: () -> Unit,
+    onRestorePrevious: () -> Unit,
+    onReset: () -> Unit,
+) {
+    NoteText("导出、导入与恢复都作用于同一份配置，恢复默认会丢掉当前的各项开关与样式")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onExport, enabled = contract != null) { Text("导出") }
+        OutlinedButton(onClick = onImport) { Text("导入") }
+        TextButton(enabled = contract != null, onClick = onCopy) { Text("复制 JSON") }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextButton(onClick = onRestorePrevious) { Text("回滚上一份") }
+        TextButton(onClick = onReset) { Text("恢复默认") }
+    }
 }

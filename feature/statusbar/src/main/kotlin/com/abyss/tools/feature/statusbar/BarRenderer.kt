@@ -15,8 +15,10 @@ import com.abyss.tools.core.statusbar.BarSnapshot
 import com.abyss.tools.core.statusbar.BarLayout
 import com.abyss.tools.core.statusbar.BarLayoutPlan
 import com.abyss.tools.core.statusbar.BarContentBuilder
+import com.abyss.tools.core.statusbar.BarGeometry
 import com.abyss.tools.core.statusbar.BarPlacement
 import com.abyss.tools.core.statusbar.BatteryArt
+import com.abyss.tools.core.statusbar.ClockFormatter
 import com.abyss.tools.core.statusbar.BatteryStyle
 import com.abyss.tools.core.statusbar.ColorMode
 import com.abyss.tools.core.statusbar.FeatureFlags
@@ -34,6 +36,7 @@ import com.abyss.tools.core.statusbar.StatusBarContract
 import com.abyss.tools.core.statusbar.TextWeight
 import com.abyss.tools.core.statusbar.WifiStyle
 import kotlin.math.max
+import kotlin.math.min
 
 /** 覆盖层 / 应用内实时条的绘制色（ARGB；语义色全部来自 designsystem 调色板层，零硬编码色值）。 */
 internal data class BarColors(
@@ -44,6 +47,8 @@ internal data class BarColors(
     val mask: Int?,
     /** 图形描边（与文字同色、降低不透明度）。 */
     val outline: Int,
+    /** 内容底色（与文字同色系，按契约的底色不透明度取透明度）。 */
+    val pill: Int,
 ) {
     companion object {
         /**
@@ -72,6 +77,7 @@ internal data class BarColors(
                 charging = withAlpha(StatusBarPalette.Charging.toArgb(), palette.opacity),
                 mask = mask,
                 outline = withAlpha(ink, palette.opacity * StatusBarPalette.OutlineAlpha),
+                pill = withAlpha(ink, palette.opacity * contract.tokens.color.pillOpacity.coerceIn(0.0, 1.0)),
             )
         }
 
@@ -141,10 +147,23 @@ internal object BarRenderer {
         val sp = { value: Int -> value * metrics.scaledDensity }
         val plan = layout(width, height, dp, sp, contract, content, decision)
 
+        // 内容底色：垫在落位与跑马灯下面，只画在安全空档里（裁到安全区），不压系统图标
+        if (contract.tokens.color.pill) {
+            drawPills(
+                canvas = canvas,
+                width = width,
+                height = height,
+                plan = plan,
+                hasMarqueeText = (content.lyricLine ?: content.customLine)?.isNotEmpty() == true,
+                forbidden = decision.forbidden,
+                color = colors.pill,
+                dp = dp,
+            )
+        }
         // 遮罩先画：只画裁决给出的可信矩形（用户校准区）；颜色不可信就不画（裁决层已显式降级）
         drawMask(canvas, decision.maskRects, colors)
-        drawLeading(canvas, plan, contract, content, colors, sp)
-        plan.clock?.let { drawClock(canvas, it, contract, content, colors, sp) }
+        drawLeading(canvas, plan, contract, content, colors, sp, nowMs, reduceMotion)
+        plan.clock?.let { drawClock(canvas, it, contract, content, colors, sp, nowMs, reduceMotion) }
         drawTrailing(canvas, plan, contract, content, colors, sp, metrics.scaledDensity)
         plan.marquee?.let { box ->
             val fromLyrics = content.lyricLine != null
@@ -180,6 +199,30 @@ internal object BarRenderer {
         val sizePx = contract.tokens.netSpeed.sizeSp * metrics.scaledDensity
         val usable = (box.width - 4f * metrics.density).coerceAtLeast(0f)
         return measure(text, Typeface.DEFAULT, sizePx) > usable
+    }
+
+    /**
+     * 冒号闪烁是否需要逐帧动画（开关开启且时钟确实有位置可画）；减少动态效果时不闪。
+     * 调用方据此决定是否逐帧重绘，口径与 [isMarqueeActive] 一致。
+     */
+    fun isColonBlinkActive(
+        width: Float,
+        height: Float,
+        metrics: BarMetrics,
+        contract: StatusBarContract,
+        content: BarContent,
+        decision: OverlapDecision,
+        reduceMotion: Boolean,
+    ): Boolean {
+        if (reduceMotion || !contract.tokens.clock.blinkColon || content.clockText == null) return false
+        if (!decision.effectiveFeatures.clock) return false
+        val plan = layout(
+            width, height,
+            { value -> value * metrics.density },
+            { value -> value * metrics.scaledDensity },
+            contract, content, decision,
+        )
+        return plan.clock != null || plan.leading.any { it.key == BarItemKey.CLOCK }
     }
 
     /** 裁决后的条目集合：先量宽再交给 [BarLayout]；被裁决裁掉的条目不进排布。 */
@@ -322,11 +365,20 @@ internal object BarRenderer {
         )
     }
 
-    private fun drawLeading(canvas: Canvas, plan: BarLayoutPlan, contract: StatusBarContract, content: BarContent, colors: BarColors, sp: (Int) -> Float) {
+    private fun drawLeading(
+        canvas: Canvas,
+        plan: BarLayoutPlan,
+        contract: StatusBarContract,
+        content: BarContent,
+        colors: BarColors,
+        sp: (Int) -> Float,
+        nowMs: Long,
+        reduceMotion: Boolean,
+    ) {
         textPaint.color = colors.text
         plan.leading.forEach { placement ->
             when (placement.key) {
-                BarItemKey.CLOCK -> drawClock(canvas, placement, contract, content, colors, sp)
+                BarItemKey.CLOCK -> drawClock(canvas, placement, contract, content, colors, sp, nowMs, reduceMotion)
                 BarItemKey.DATE -> drawLine(canvas, content.calendarSegments.joinToString(" "), placement, Typeface.DEFAULT, sp(max(contract.tokens.clock.sizeSp - 1, MIN_SP)), colors.text)
                 BarItemKey.SECOND_ZONE -> drawLine(canvas, content.secondZoneText.orEmpty(), placement, Typeface.DEFAULT, sp(max(contract.tokens.clock.sizeSp - 2, MIN_SP)), colors.text)
                 BarItemKey.NET_SPEED -> drawLine(canvas, content.netText.orEmpty(), placement, Typeface.DEFAULT, sp(contract.tokens.netSpeed.sizeSp), colors.text)
@@ -335,10 +387,36 @@ internal object BarRenderer {
         }
     }
 
-    private fun drawClock(canvas: Canvas, placement: BarPlacement, contract: StatusBarContract, content: BarContent, colors: BarColors, sp: (Int) -> Float) {
+    private fun drawClock(
+        canvas: Canvas,
+        placement: BarPlacement,
+        contract: StatusBarContract,
+        content: BarContent,
+        colors: BarColors,
+        sp: (Int) -> Float,
+        nowMs: Long,
+        reduceMotion: Boolean,
+    ) {
         val text = content.clockText?.plus(meridiemSuffix(contract, content)).orEmpty()
-        drawLine(canvas, text, placement, typeface(contract.tokens.clock.weight), sp(contract.tokens.clock.sizeSp), colors.text)
+        val face = typeface(contract.tokens.clock.weight)
+        val sizePx = sp(contract.tokens.clock.sizeSp)
+        val colon = if (contract.tokens.clock.blinkColon && !reduceMotion) text.indexOf(':') else -1
+        if (colon < 0 || ClockFormatter.colonBlinkVisible(nowMs)) {
+            drawLine(canvas, text, placement, face, sizePx, colors.text)
+            return
+        }
+        // 冒号不显示的半秒：冒号前后两段仍画在原来的位置，宽度不变、不抖动
+        if (text.isEmpty() || sizePx <= 0f) return
+        textPaint.typeface = face
+        textPaint.textSize = sizePx
+        textPaint.color = colors.text
+        val metrics = textPaint.fontMetrics
+        val baseline = placement.top + (placement.height - (metrics.descent + metrics.ascent)) / 2f
+        val tailX = placement.left + measure(text.substring(0, colon + 1), face, sizePx)
+        canvas.drawText(text, 0, colon, placement.left, baseline, textPaint)
+        canvas.drawText(text, colon + 1, text.length, tailX, baseline, textPaint)
     }
+
 
     private fun drawTrailing(canvas: Canvas, plan: BarLayoutPlan, contract: StatusBarContract, content: BarContent, colors: BarColors, sp: (Int) -> Float, scaledDensity: Float) {
         val tokens = contract.tokens
@@ -431,9 +509,10 @@ internal object BarRenderer {
 
     private fun drawBattery(canvas: Canvas, placement: BarPlacement, contract: StatusBarContract, content: BarContent, colors: BarColors, scaledDensity: Float) {
         val token = contract.tokens.battery
+        // 「充电闪电」关掉只是不画闪电；充电时的配色仍然保留
         val geo = BatteryArt.geometry(
             style = token.style, w = placement.width, h = placement.height,
-            percent = content.batteryPercent, charging = content.charging,
+            percent = content.batteryPercent, charging = content.charging && token.chargingBolt,
             showPercent = token.percent, percentInside = token.percentInside, lowThreshold = token.lowThreshold,
         ) ?: return
         val ox = placement.left
@@ -587,6 +666,74 @@ internal object BarRenderer {
      * 占用区），不再按常见 ROM 排布估算槽位 —— 估算当真值正是遮罩盖错位置的根因。
      * 遮罩色不可信（`BarColors.mask == null`）就不画；裁决层已就此给出显式人话。
      */
+    /**
+     * 内容底色：同一组里挨得近的落位连成一段，每段向外扩一点后裁到安全空档内再画圆角矩形。
+     * 裁剪保证底色永远不会伸进系统图标的占用区；跑马灯位只有真有文字时才垫底。
+     */
+    private fun drawPills(
+        canvas: Canvas,
+        width: Float,
+        height: Float,
+        plan: BarLayoutPlan,
+        hasMarqueeText: Boolean,
+        forbidden: List<RectPx>,
+        color: Int,
+        dp: (Float) -> Float,
+    ) {
+        if (width <= 0f || height <= 0f) return
+        val boxes = BarGeometry.safeBoxes(width, height, forbidden, 0f, dp(PILL_KEEP_AWAY_DP))
+        if (boxes.isEmpty()) return
+        val inflateX = dp(PILL_PAD_X_DP)
+        val inflateY = dp(PILL_PAD_Y_DP)
+        val minPiece = dp(4f)
+        fillPaint.color = color
+        for (run in pillRuns(plan, hasMarqueeText, dp(PILL_JOIN_GAP_DP))) {
+            val padded = RectPx(
+                run.left - inflateX,
+                max(0f, run.top - inflateY),
+                run.right + inflateX,
+                min(height, run.bottom + inflateY),
+            )
+            for (box in boxes) {
+                val piece = padded.clippedTo(box) ?: continue
+                if (piece.width < minPiece || piece.height <= 0f) continue
+                val radius = piece.height / 2f
+                rect.set(piece.left, piece.top, piece.right, piece.bottom)
+                canvas.drawRoundRect(rect, radius, radius, fillPaint)
+            }
+        }
+    }
+
+    /** 需要垫底色的横向区段：左侧组、居中时钟、右侧组各自合并，跑马灯位单独一段。 */
+    private fun pillRuns(plan: BarLayoutPlan, hasMarqueeText: Boolean, joinGap: Float): List<RectPx> {
+        val runs = ArrayList<RectPx>()
+        for (group in listOf(plan.leading, listOfNotNull(plan.clock), plan.trailing)) {
+            var run: RectPx? = null
+            for (placement in group.sortedBy { it.left }) {
+                val item = placement.rect()
+                val current = run
+                run = when {
+                    current == null -> item
+                    item.left - current.right <= joinGap -> RectPx(
+                        min(current.left, item.left),
+                        min(current.top, item.top),
+                        max(current.right, item.right),
+                        max(current.bottom, item.bottom),
+                    )
+                    else -> {
+                        runs += current
+                        item
+                    }
+                }
+            }
+            run?.let { runs += it }
+        }
+        if (hasMarqueeText) {
+            plan.marquee?.let { box -> runs += RectPx(box.left, box.top, box.left + box.width, box.top + box.height) }
+        }
+        return runs
+    }
+
     private fun drawMask(canvas: Canvas, maskRects: List<RectPx>, colors: BarColors) {
         val mask = colors.mask ?: return
         fillPaint.color = mask
@@ -598,6 +745,10 @@ internal object BarRenderer {
 
     /** 跑马灯最小可用宽度（窄于此时不产出，避免来回抖动）。 */
     const val MIN_MARQUEE_DP = 48f
+    private const val PILL_PAD_X_DP = 6f
+    private const val PILL_PAD_Y_DP = 2f
+    private const val PILL_JOIN_GAP_DP = 6f
+    private const val PILL_KEEP_AWAY_DP = 2f
     private const val MIN_SP = 8
     private const val LINE_HEIGHT = 1.15f
     private const val ELLIPSIS = "…"

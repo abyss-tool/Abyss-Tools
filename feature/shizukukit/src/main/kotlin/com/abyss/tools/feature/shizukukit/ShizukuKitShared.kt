@@ -48,10 +48,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
-import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.shell.ShellGateway
+import com.abyss.tools.core.shell.execFailureReason
+import com.abyss.tools.core.shell.lastNonBlankLine
 import com.abyss.tools.core.shell.ShellResult
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.ShizukuVariant
@@ -139,8 +140,8 @@ internal fun KitHeader(
 
 /**
  * 通道状态带（v0.12「控制台」重做 + 权限中心纪律）。
- *  - 未就绪：不渲染状态带，直接复用其他 18 个功能页同一行 `ShizukuGateNotice`
- *    —— 授权动作收口到「仪表盘 · 权限中心」，页面顶部不再有整卡门禁；
+ *  - 未就绪：状态带照常显示，圆点与文字如实写「通道未连接」，操作不被停用 ——
+ *    执行时的失败原因与启动 / 授权入口由执行输出小窗给出，页面不再有停用提示；
  *  - 就绪：绿点 + 「通道就绪」+ 三个等宽指标（变体 / 执行次数 / 最近耗时），
  *    展开看四变体安装情况。
  * 底色中性，OK / WARN 只落在徽章上（ARC-006 FR-002）。两个回调保留在签名里，
@@ -160,10 +161,8 @@ internal fun KitConsoleStrip(
     var expanded by rememberSaveable(shizukuStatus) { mutableStateOf(false) }
     val installedVariants = remember(shizukuStatus) { ShizukuVariants.installed(context) }
 
-    if (!ready) {
-        ShizukuGateNotice(running = running != null, authorized = false)
-        return
-    }
+    val stateText = if (ready) "通道就绪" else "通道未连接"
+    val stateTone = if (ready) ChipTone.OK else ChipTone.WARN
 
     Column(
         modifier = Modifier
@@ -179,9 +178,9 @@ internal fun KitConsoleStrip(
                 .fillMaxWidth()
                 .clickable { expanded = !expanded },
         ) {
-            StatusChip(text = "通道就绪", tone = ChipTone.OK)
+            StatusChip(text = stateText, tone = stateTone)
             Text(
-                text = "通道就绪",
+                text = stateText,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -224,7 +223,11 @@ internal fun KitConsoleStrip(
             }
             Spacer(Modifier.size(4.dp))
             Text(
-                text = "appops / settings / dumpsys 均为官方通道",
+                text = if (ready) {
+                    "appops / settings / dumpsys 均为官方通道"
+                } else {
+                    "执行任意操作即可看到原因与启动、授权入口"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -433,16 +436,27 @@ internal data class ExecRecord(
     }
 
     val success: Boolean get() = error == null && exitCode == 0
+
+    /** 一句话失败原因（成功时为 null）：通道失败给原文，非零退出码看 stderr 的最后一行。 */
+    val failureReason: String?
+        get() = execFailureReason(
+            error = error,
+            timedOut = false,
+            streamAbandoned = false,
+            exitCode = exitCode,
+            stderrTail = lastNonBlankLine(stderr),
+        )
 }
 
 /**
- * 结果抽屉（三个面板共用）：**默认折叠**成一行结论（状态点 + 标签 + exit +
+ * 结果抽屉（三个面板共用）：成功时**默认折叠**成一行结论（状态点 + 标签 + exit +
  * 耗时），点开才展开命令原文与 stdout/stderr —— 原始输出不再占据整屏。
+ * 失败时默认展开并写明原因：命令为什么没成，不用点开去找。
  */
 @Composable
 internal fun KitResultDock(record: ExecRecord?) {
     if (record == null) return
-    var expanded by remember(record) { mutableStateOf(false) }
+    var expanded by remember(record) { mutableStateOf(!record.success) }
     val tone = when {
         record.error != null -> ChipTone.WARN
         record.success -> ChipTone.OK
@@ -509,15 +523,29 @@ internal fun KitResultDock(record: ExecRecord?) {
         }
 
         if (!expanded) {
-            Text(
-                text = record.command,
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-            )
+            val reason = record.failureReason
+            if (reason != null) {
+                // 折叠起来也要看得见失败原因
+                Text(
+                    text = reason,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = ChipTone.ERROR.content,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                )
+            } else {
+                Text(
+                    text = record.command,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                )
+            }
         } else {
             Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp)) {
                 Text(

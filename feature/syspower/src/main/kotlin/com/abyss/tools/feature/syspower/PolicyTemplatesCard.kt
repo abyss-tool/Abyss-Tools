@@ -193,7 +193,7 @@ internal fun PolicyTemplatesCard(
             Spacer(Modifier.size(8.dp))
             PolicyTemplateRow(
                 template = template,
-                enabled = authorized && !busy,
+                enabled = !busy,
                 onOpen = { openPreview(template) },
             )
         }

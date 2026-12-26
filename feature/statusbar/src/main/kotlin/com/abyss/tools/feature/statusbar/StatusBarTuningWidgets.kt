@@ -4,13 +4,18 @@ import android.content.Context
 import android.content.res.Configuration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,6 +24,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,14 +47,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.AbyssCard
+import com.abyss.tools.core.designsystem.component.entranceStagger
+import com.abyss.tools.core.designsystem.theme.AbyssSpacing
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
@@ -121,8 +132,9 @@ internal fun InAppStatusBar(
         BarMetrics(density.density, density.density * density.fontScale)
     }
 
+    // 在线歌词的结果不是 Compose 状态：跟着每秒一次的快照重算即可拿到最新结果
     val line = remember(lrc, playing, snapshot, contract) {
-        LyricsResolver.resolve(lrc, playing, contract.lyrics.maxChars)
+        LyricsResolver.resolve(contract.lyrics, lrc, playing, OnlineLyricsStore.current(playing))
     }
     val content = remember(contract, snapshot, line, playing) {
         BarContentBuilder.build(
@@ -144,9 +156,14 @@ internal fun InAppStatusBar(
         boxSize != IntSize.Zero &&
             BarRenderer.isMarqueeActive(widthPx, heightPx, metrics, contract, content, decision, reduceMotion)
     }
-    // 只有需要滚动才逐帧重绘；放得下 / 关滚动 / 减少动态效果 → 零帧开销
-    LaunchedEffect(marqueeActive) {
-        while (marqueeActive) {
+    // 冒号闪烁与时钟开关 / 冒号开关 / 裁决有关，与瞬时读数无关
+    val blinkActive = remember(contract, content, boxSize, reduceMotion, metrics, decision) {
+        boxSize != IntSize.Zero &&
+            BarRenderer.isColonBlinkActive(widthPx, heightPx, metrics, contract, content, decision, reduceMotion)
+    }
+    // 只有需要滚动或冒号闪烁才逐帧重绘；其余情况零帧开销
+    LaunchedEffect(marqueeActive, blinkActive) {
+        while (marqueeActive || blinkActive) {
             withFrameNanos { frameNow = it / 1_000_000L }
         }
     }
@@ -176,8 +193,9 @@ internal fun InAppStatusBar(
 }
 
 /** 歌词读取（最多 1 MiB + 解析）放 IO 线程；指纹变了才重读。 */
+/** 由契约读回已导入的本地歌词（IO 线程；文件指纹变了才重读）。 */
 @Composable
-private fun produceLrc(context: Context, contract: StatusBarContract) =
+internal fun produceLrc(context: Context, contract: StatusBarContract) =
     produceState<LrcFile?>(
         initialValue = null,
         key1 = contract.lyrics.localFileSha256,
@@ -353,5 +371,124 @@ internal fun InlineNotice(title: String, body: String, tone: ChipTone, modifier:
         )
         Spacer(Modifier.size(4.dp))
         Text(text = body, style = MaterialTheme.typography.bodySmall, color = tone.content)
+    }
+}
+
+private val GRID_GAP = 12.dp
+
+/**
+ * 双列网格：一行两张等宽等高的卡片，间距 12dp；奇数张时最后一张仍占半宽
+ * （与仪表盘快捷工具的双列同一口径）。入场按位置错开。
+ */
+@Composable
+internal fun <T> TwoColumnGrid(
+    items: List<T>,
+    startIndex: Int = 0,
+    content: @Composable (item: T, modifier: Modifier, index: Int) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(GRID_GAP)) {
+        items.chunked(2).forEachIndexed { row, pair ->
+            val leading = startIndex + row * 2
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(GRID_GAP),
+            ) {
+                pair.forEachIndexed { column, item ->
+                    val index = leading + column
+                    content(item, Modifier.weight(1f).fillMaxHeight().entranceStagger(index), index)
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/**
+ * 网格卡片：标题 + 一句话现状，右侧可挂开关；整张卡片可点，点开是详情弹层。
+ * 开启着的卡片换一档容器色，扫一眼就能看出哪些在用。
+ */
+@Composable
+internal fun StatusTile(
+    title: String,
+    summary: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    checked: Boolean? = null,
+    onCheckedChange: ((Boolean) -> Unit)? = null,
+) {
+    val shape = MaterialTheme.shapes.large
+    val active = checked == true
+    val iconTone = if (active) ChipTone.OK else ChipTone.NEUTRAL
+    AbyssCard(
+        modifier = modifier
+            .clip(shape)
+            .clickable(onClick = onClick),
+        shape = shape,
+        containerRole = if (active) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+        contentPadding = AbyssSpacing.M,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTone.content,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.size(8.dp))
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmallEmphasized,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (checked != null && onCheckedChange != null) {
+                Spacer(Modifier.size(8.dp))
+                Switch(checked = checked, onCheckedChange = onCheckedChange)
+            }
+        }
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = summary,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** 详情弹层（M3 底部弹层）：网格卡片点开后的配置都在这里，内容可滚动。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun StatusDetailSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            content()
+        }
     }
 }

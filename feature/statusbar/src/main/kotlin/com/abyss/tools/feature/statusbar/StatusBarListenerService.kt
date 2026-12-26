@@ -9,6 +9,7 @@ import android.media.session.PlaybackState
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.abyss.tools.core.statusbar.SessionLyrics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,7 +27,8 @@ import kotlinx.coroutines.launch
  * 用户须在「设置 → 通知访问」显式授权，可随时撤销（撤销 = 无媒体会话，歌词面如实降级）。
  *
  * 隐私纪律（FR-LYR-004）：本服务**不读取通知内容**（`onNotificationPosted` 只触发
- * 「重扫会话」）；标题 / 歌词正文不落盘、不写日志、不出端，仅在本进程 [LyricsBus] 流转。
+ * 「重扫会话」）；标题 / 歌词正文不落盘、不写日志，仅在本进程 [LyricsBus] 流转。
+ * 只有用户在契约里开启在线歌词后，查询用的曲目信息才会发往歌词库（见 [OnlineLyricsStore]）。
  */
 class StatusBarListenerService : NotificationListenerService() {
 
@@ -130,21 +132,30 @@ class StatusBarListenerService : NotificationListenerService() {
         val state = active.playbackState
         val playing = state != null && state.state == PlaybackState.STATE_PLAYING
         val positionKnown = state != null && state.state != PlaybackState.STATE_NONE && state.position >= 0L
-        val title = sanitize(active.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE))
+        val metadata = active.metadata
+        val title = sanitize(metadata?.getString(MediaMetadata.METADATA_KEY_TITLE))
         if (!positionKnown || (title == null && !playing)) {
             LyricsBus.update(null)
             return
         }
-        LyricsBus.update(
-            LyricsBus.NowPlaying(
-                title = title,
-                artist = sanitize(active.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)),
-                positionMs = state.position,
-                positionAtElapsedMs = SystemClock.elapsedRealtime(),
-                speed = if (playing) state.playbackSpeed.takeIf { it > 0f } ?: 1f else 0f,
-                playing = playing,
+        val duration = metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.takeIf { it > 0 }
+        val now = LyricsBus.NowPlaying(
+            title = title,
+            artist = sanitize(metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)),
+            positionMs = state.position,
+            positionAtElapsedMs = SystemClock.elapsedRealtime(),
+            speed = if (playing) state.playbackSpeed.takeIf { it > 0f } ?: 1f else 0f,
+            playing = playing,
+            durationMs = duration,
+            album = sanitize(metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM)),
+            session = SessionLyrics.extract(
+                lookup = { key -> metadata?.getString(key) },
+                status = metadata?.getLong(SessionLyrics.STATUS_KEY),
             ),
         )
+        LyricsBus.update(now)
+        // 在线歌词：换歌时查一次（没开启时这一步什么都不做）
+        OnlineLyricsStore.request(now)
     }
 
     private fun clear() {

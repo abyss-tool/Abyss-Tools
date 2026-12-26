@@ -283,8 +283,6 @@ fun GatedToolCard(
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val unlocked = snapshot == null || snapshot.allows(tool.access.required)
-    val missing = if (snapshot == null) emptySet() else snapshot.missing(tool.access.required)
     val interaction = remember { MutableInteractionSource() }
     // §18 鲜艳化（HUD 分支，用户指令「其他模块也改一下」）：快捷工具行卡
     // 切 HUD 切角锁定框语汇（与 AbyssCard / ListRowCard / 权限管理卡同构）
@@ -366,38 +364,7 @@ fun GatedToolCard(
                 softWrap = false,
             )
             Spacer(Modifier.size(4.dp))
-            if (unlocked) {
-                StatusChip(text = tool.status.label, tone = tool.status.tone())
-            } else {
-                // §7.4：权限标签独立成行（与标题不共行），单行省略；
-                // a11y 携带完整「需档位：能力清单」话术（与 LockBadge 同源）。
-                Row(
-                    modifier = Modifier.semantics(mergeDescendants = true) {
-                        contentDescription =
-                            "需${TierCalculator.minimumTier(tool.access.required).label}：${capabilityLabels(missing)}"
-                    },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        // §18 鲜艳化（HUD 分支）：锁定标 = 告警琥珀全亮
-                        //（8.36:1，HudTokens 冻结语义色）；关闭态原 role 取色。
-                        tint = if (hud) HudTokens.Amber else MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.size(4.dp))
-                    Text(
-                        text = lockedLabel(missing),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        softWrap = false,
-                    )
-                }
-            }
+            StatusChip(text = tool.status.label, tone = tool.status.tone())
         }
     }
 }

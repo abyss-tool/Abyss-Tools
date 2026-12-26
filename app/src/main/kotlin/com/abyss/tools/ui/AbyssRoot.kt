@@ -57,6 +57,7 @@ import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
+import com.abyss.tools.core.designsystem.component.ExecConsoleWindow
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
 import com.abyss.tools.core.designsystem.glass.AbyssNavPagerCanvas
@@ -225,6 +226,7 @@ import kotlin.math.abs
 import kotlin.math.sign
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
 import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.abyss.tools.privilege.BuiltinPrivilegeGranter
 
 /**
  * 屏幕路由（自维护返回栈 —— 框架期不引 navigation-compose，跳转语义
@@ -257,9 +259,9 @@ sealed interface Screen {
     data object MpkgScan : Screen
 
     /**
-     * 工具页（FEAT-039）：[ungated] = 用户已在门禁说明页显式选择「以受限模式
-     * 进入」—— 真实功能页内的守卫横幅 / 网关二次校验继续兜底。随返回栈序列化
-     * （token 前缀 `tool!:`），进程重建后语义不丢。
+     * 工具页。工具页一律直达真实功能页（门禁说明页已下线，动作执行失败的原因由
+     * 输出小窗给出）。[ungated] 是旧版「受限模式进入」留下的标记，只为旧返回栈的
+     * 序列化兼容（token 前缀 `tool!:`）而保留，不再参与路由裁决。
      */
     data class Tool(val toolId: String, val ungated: Boolean = false) : Screen
 
@@ -402,7 +404,7 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
         }
     }
 
-    /** 栈顶替换（FEAT-039：门禁说明页 → 「以受限模式进入」真实页，不叠加一层）。 */
+    /** 栈顶替换（不叠加一层）。 */
     fun replace(screen: Screen) {
         lastAction = NavAction.PUSH
         if (stack.isNotEmpty()) dropGatePass(stack.last())
@@ -1400,6 +1402,7 @@ fun AbyssRoot(
                             // N-NXS-001 M4：归墟引擎控制台独立页（仪表盘首屏卡 /
                             // 工具箱页头 / 设置权限分区三处入口，双壳同构）。
                             Screen.Nexus -> {
+                                val packageName = LocalContext.current.packageName
                                 val nexusConsole = rememberNexusConsoleState(shizukuStatus, privilegeSnapshot)
                                 NexusConsoleScreen(
                                     state = nexusConsole,
@@ -1407,6 +1410,16 @@ fun AbyssRoot(
                                     onRefresh = { registry.refreshNexus() },
                                     onStartRoot = { registry.startNexus() },
                                     onOpenShizuku = onOpenShizuku,
+                                    shellChannelReady = (shizukuStatus as? ShizukuStatus.Running)?.authorized == true,
+                                    onGrantPrivilege = { privilege ->
+                                        val note = BuiltinPrivilegeGranter.grantNote(
+                                            gateway = registry.nexusShellGateway,
+                                            privilege = privilege,
+                                            pkg = packageName,
+                                        )
+                                        registry.privilegeRepository.refresh()
+                                        note
+                                    },
                                 )
                             }
 
@@ -1500,45 +1513,10 @@ fun AbyssRoot(
                             )
 
                             is Screen.Tool -> {
-                                // FEAT-039 FR-006 路由裁决 + NB-30 会话内粘性：
-                                // 首次满足门槛即记账（markGatePassed），此后能力中途
-                                // 丢失不把已进入的功能页换回门禁页（页内守卫横幅 /
-                                // 网关二次校验兜底）；进程重建后标记丢失，以实时
-                                // 快照重新裁决 —— 与旧「每次重组重判」的差别只在
-                                // 会话内降级不丢页，未解锁用户仍一律进门禁页。
-                                val gateTool = ToolCatalog.byId(screen.toolId)
-                                val allowedNow = privilegeSnapshot.allows(gateTool?.access?.required ?: emptySet())
-                                val gateKey = screen.stateKey()
-                                if (!screen.ungated && gateTool != null && allowedNow) {
-                                    backStack.markGatePassed(gateKey)
-                                }
-                                val gateOpen = screen.ungated || gateTool == null || allowedNow ||
-                                    backStack.isGatePassed(gateKey)
-                                if (gateTool != null && !gateOpen) {
-                                    // v0.11.17：受限模式不能当「绕过 Shizuku 授权」的后门 ——
-                                    // 只要求 SHIZUKU_SHELL 的模式一律不计入，否则「任一模式
-                                    // 可用」会让整页可进，而页内每个动作仍被 Shizuku 拦住。
-                                    val anyModeUsable = gateTool.access.modes
-                                        .filterNot { Capability.SHIZUKU_SHELL in it.required }
-                                        .filterNot { it.deprecated }
-                                        .any { privilegeSnapshot.allows(it.required) }
-                                    ToolScreen(
-                                        toolId = screen.toolId,
-                                        onOpenPlugin = { pluginId ->
-                                            if (pluginId.isBlank()) backStack.selectTab(2)
-                                            else backStack.push(Screen.PluginDetail(pluginId))
-                                        },
-                                        onBack = { backStack.pop() },
-                                        snapshot = privilegeSnapshot,
-                                        onOpenCapability = onOpenCapability,
-                                        installedPluginIds = installedPluginIds,
-                                        onEnterUngated = if (anyModeUsable) {
-                                            { backStack.replace(Screen.Tool(screen.toolId, ungated = true)) }
-                                        } else {
-                                            null
-                                        },
-                                    )
-                                } else when (screen.toolId) {
+                                // 工具页直达：不再有门禁说明页与「以受限模式进入」。权限不足时功能页
+                                // 照常打开；动作执行失败的原因由输出小窗给出（通道未运行 / 未授权时
+                                // 附带启动与授权入口）。
+                                when (screen.toolId) {
                                 // ── 伪装四件套（v0.3 内置化：真实功能页）──────────
                                 ToolCatalog.ID_BATTERY_DISGUISE -> BatterySpoofScreen(
                                     shizukuStatus = shizukuStatus,
@@ -2272,6 +2250,25 @@ fun AbyssRoot(
                         ),
                 )
             }
+
+            // 执行输出小窗（可最小化）：任何经 Shizuku 执行的命令都有可见的逐行输出与
+            // 失败原因；有底部玻璃栏时让出栏位。
+            val consoleLift = when {
+                !(backStack.showBottomBar && compactWidth) -> 0.dp
+                LocalMonoTheme.current -> 76.dp
+                LocalHudTheme.current != null -> 0.dp
+                else -> AbyssBottomBarHeight + 20.dp
+            }
+            ExecConsoleWindow(
+                state = registry.execConsole,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = consoleLift),
+                onRequestPermission = onRequestShizukuPermission,
+                onOpenShizuku = onOpenShizuku,
+                onOpenNexus = { backStack.push(Screen.Nexus) },
+            )
         }
         }
     }

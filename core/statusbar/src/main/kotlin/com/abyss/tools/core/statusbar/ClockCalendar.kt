@@ -22,6 +22,12 @@ object ClockFormatter {
         }
     }
 
+    /**
+     * 冒号闪烁的相位：每秒的前半秒显示冒号，后半秒留空。
+     * 渲染层逐帧据此决定画不画冒号 —— 不依赖供数引擎按半秒重新生成文本。
+     */
+    fun colonBlinkVisible(nowMs: Long): Boolean = nowMs % 1000L < 500L
+
     /** 12 小时制的上 / 下午标（24 小时制返回 null）。 */
     fun meridiem(time: LocalTime, hour12: Boolean): String? =
         if (!hour12) null else if (time.hour < 12) "AM" else "PM"

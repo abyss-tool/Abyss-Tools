@@ -38,10 +38,14 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.shell.BuiltinPrivilegeCommands
 import com.abyss.tools.core.shell.ProviderCapability
 import com.abyss.tools.core.shell.ProviderState
 import com.abyss.tools.core.shell.ProviderStatus
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.text.font.FontWeight
 
 /**
  * 归墟引擎控制台（N-NXS-001 / ADR-020）。
@@ -97,11 +101,17 @@ fun NexusConsoleScreen(
     state: NexusConsoleState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onStartRoot: () -> Unit,
+    /** Root 启动；返回人话结果（环境缺失 / 启动失败 / 已提交），页面就地展示，不丢弃。 */
+    onStartRoot: () -> String,
     onOpenShizuku: () -> Unit,
+    /** 特权通道（Shizuku / 归墟 / ADB）是否可用：可用时「内置特权」才能就地授予。 */
+    shellChannelReady: Boolean = false,
+    /** 内置特权：授予一项并返回一句人话结论（真实命令输出在执行输出小窗里）。 */
+    onGrantPrivilege: suspend (BuiltinPrivilegeCommands.Privilege) -> String = { "" },
 ) {
     val context = LocalContext.current
     var selectedChannel by remember { mutableStateOf<NexusActivationChannel?>(null) }
+    var startNote by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -132,11 +142,14 @@ fun NexusConsoleScreen(
 
         NexusActionRow(
             onRefresh = onRefresh,
-            onStartRoot = onStartRoot,
+            onStartRoot = { startNote = onStartRoot() },
+            startNote = startNote,
             onOpenShizuku = onOpenShizuku,
         )
 
         NexusHookCard()
+
+        NexusBuiltinPrivilegeCard(channelReady = shellChannelReady, onGrant = onGrantPrivilege)
     }
 
     selectedChannel?.let { channel ->
@@ -599,6 +612,7 @@ private fun NexusAuditCard(state: NexusConsoleState) {
 private fun NexusActionRow(
     onRefresh: () -> Unit,
     onStartRoot: () -> Unit,
+    startNote: String?,
     onOpenShizuku: () -> Unit,
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -618,6 +632,15 @@ private fun NexusActionRow(
                     color = MaterialTheme.colorScheme.onPrimary,
                 )
             }
+        }
+        // Root 启动的结果就地回显：此前这份人话结果被界面直接丢掉，点了按钮没有任何反馈
+        startNote?.let { note ->
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Spacer(Modifier.size(8.dp))
         OutlinedButton(onClick = onOpenShizuku, modifier = Modifier.fillMaxWidth()) {
@@ -662,6 +685,77 @@ private fun NexusHookCard() {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * 内置特权：能经 shell 通道就地授予的系统权限。每一项都是「读取、写入、读回」，
+ * 结论就地回显；用户随时可以到系统设置里再关掉。
+ */
+@Composable
+private fun NexusBuiltinPrivilegeCard(
+    channelReady: Boolean,
+    onGrant: suspend (BuiltinPrivilegeCommands.Privilege) -> String,
+) {
+    val scope = rememberCoroutineScope()
+    var notes by remember { mutableStateOf<Map<BuiltinPrivilegeCommands.Privilege, String>>(emptyMap()) }
+    var busy by remember { mutableStateOf<BuiltinPrivilegeCommands.Privilege?>(null) }
+    KitCard {
+        KitCardTitle("内置特权")
+        Spacer(Modifier.size(8.dp))
+        Text(
+            text = if (channelReady) "特权通道已连接，下面的权限可以直接授予" else "连接 Shizuku 或归墟通道后，下面的权限可以直接授予",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        BuiltinPrivilegeCommands.Privilege.entries.forEach { privilege ->
+            Spacer(Modifier.size(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = privilege.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = privilege.detail,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(
+                    enabled = channelReady && busy == null,
+                    onClick = {
+                        if (busy != null) return@OutlinedButton
+                        busy = privilege
+                        scope.launch {
+                            val note = try {
+                                onGrant(privilege)
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                "${privilege.label}没有授予成功：${failure.message ?: failure.javaClass.simpleName}"
+                            }
+                            notes = notes + (privilege to note)
+                            busy = null
+                        }
+                    },
+                ) {
+                    Text(text = if (busy == privilege) "授予中…" else "授予")
+                }
+            }
+            notes[privilege]?.let { note ->
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
