@@ -22,7 +22,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,8 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import kotlin.math.roundToInt
@@ -89,6 +93,7 @@ fun IslandScreen(onBack: () -> Unit) {
 
     // ── 外观（写同源 SharedPreferences，Service 侧实时重绘）────────────────
     var prefs by remember { mutableStateOf(IslandPrefs.read(context)) }
+    var showAppearance by remember { mutableStateOf(false) }
 
     fun updatePrefs(transform: (IslandPrefs) -> IslandPrefs) {
         val next = transform(prefs)
@@ -204,127 +209,11 @@ fun IslandScreen(onBack: () -> Unit) {
                 }
             }
 
-            // ── 外观设置卡 ──────────────────────────────────────────────────
-            IslandCard {
-                IslandCardTitle("外观")
-                Spacer(Modifier.size(10.dp))
-
-                // 球大小（44–72dp，2dp 一档）
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "球大小",
-                        style = MaterialTheme.typography.bodyMedium,
-                        // N-UI-002 FR-003：行主文本显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "${prefs.ballSizeDp} dp",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Slider(
-                    value = prefs.ballSizeDp.toFloat(),
-                    onValueChange = { raw ->
-                        updatePrefs {
-                            it.copy(
-                                ballSizeDp = raw.roundToInt()
-                                    .coerceIn(IslandPrefs.SIZE_MIN_DP, IslandPrefs.SIZE_MAX_DP),
-                            )
-                        }
-                    },
-                    valueRange = IslandPrefs.SIZE_MIN_DP.toFloat()..IslandPrefs.SIZE_MAX_DP.toFloat(),
-                    steps = 13,
-                )
-                Spacer(Modifier.size(8.dp))
-
-                // 透明度（50%–100%，5% 一档）
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "透明度",
-                        style = MaterialTheme.typography.bodyMedium,
-                        // N-UI-002 FR-003：行主文本显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "${(prefs.ballAlpha * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Slider(
-                    value = prefs.ballAlpha,
-                    onValueChange = { raw ->
-                        updatePrefs {
-                            it.copy(ballAlpha = ((raw * 100).roundToInt() / 100f)
-                                .coerceIn(IslandPrefs.ALPHA_MIN, IslandPrefs.ALPHA_MAX))
-                        }
-                    },
-                    valueRange = IslandPrefs.ALPHA_MIN..IslandPrefs.ALPHA_MAX,
-                    steps = 9,
-                )
-                Spacer(Modifier.size(8.dp))
-
-                // 主题色（预设 4 色，避开蓝紫）
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    IslandColorPreset.entries.forEach { preset ->
-                        val selected = prefs.ballColor == preset
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.medium)
-                                .clickable {
-                                    updatePrefs { it.copy(ballColor = preset) }
-                                }
-                                .padding(4.dp),
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(preset.color)
-                                    .border(
-                                        width = if (selected) 2.5.dp else 1.dp,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.outlineVariant
-                                        },
-                                        shape = CircleShape,
-                                    ),
-                            ) {
-                                if (selected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = preset.label,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.size(4.dp))
-                            Text(
-                                text = preset.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                    }
-                }
-                Spacer(Modifier.size(4.dp))
-                Text(
-                    text = "改动即时生效（运行中的悬浮球实时重绘）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            // ── 外观设置：摘要行（v3 收纳，三段平铺控件进弹层）────────────
+            AppearanceConfigRow(
+                prefs = prefs,
+                onOpen = { showAppearance = true },
+            )
 
             // ── 说明卡 ──────────────────────────────────────────────────────
             IslandCard {
@@ -379,6 +268,15 @@ fun IslandScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.size(24.dp))
         }
+    }
+
+    // v3 收纳：外观三段控件在弹层内平铺（状态提升在页面，数据流零改动）
+    if (showAppearance) {
+        AppearanceSheet(
+            prefs = prefs,
+            onUpdate = { transform -> updatePrefs(transform) },
+            onDismiss = { showAppearance = false },
+        )
     }
 }
 
@@ -461,4 +359,163 @@ private fun IslandCardTitle(text: String, modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier,
     )
+}
+
+/** 外观摘要行：当前 球大小 / 透明度 / 主题色 一句话 + 展开箭头（点击进弹层）。 */
+@Composable
+private fun AppearanceConfigRow(prefs: IslandPrefs, onOpen: () -> Unit) {
+    val summary = "${prefs.ballSizeDp} dp · ${(prefs.ballAlpha * 100).roundToInt()}% · ${prefs.ballColor.label}"
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .clickable { onOpen() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "外观",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = "打开外观设置",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * 外观弹层（v3 收纳）：球大小 / 透明度 / 主题色 三段 SectionHeader 分组，
+ * 控件逐字节沿用卡内形态；改值即时写 SharedPreferences（数据流零改动）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AppearanceSheet(
+    prefs: IslandPrefs,
+    onUpdate: (transform: (IslandPrefs) -> IslandPrefs) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "外观",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            SectionHeader(title = "球大小")
+            Slider(
+                value = prefs.ballSizeDp.toFloat(),
+                onValueChange = { raw ->
+                    onUpdate {
+                        it.copy(
+                            ballSizeDp = raw.roundToInt()
+                                .coerceIn(IslandPrefs.SIZE_MIN_DP, IslandPrefs.SIZE_MAX_DP),
+                        )
+                    }
+                },
+                valueRange = IslandPrefs.SIZE_MIN_DP.toFloat()..IslandPrefs.SIZE_MAX_DP.toFloat(),
+                steps = 13,
+            )
+            Text(
+                text = "当前 ${prefs.ballSizeDp} dp",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SectionHeader(title = "透明度")
+            Slider(
+                value = prefs.ballAlpha,
+                onValueChange = { raw ->
+                    onUpdate {
+                        it.copy(ballAlpha = ((raw * 100).roundToInt() / 100f)
+                            .coerceIn(IslandPrefs.ALPHA_MIN, IslandPrefs.ALPHA_MAX))
+                    }
+                },
+                valueRange = IslandPrefs.ALPHA_MIN..IslandPrefs.ALPHA_MAX,
+                steps = 9,
+            )
+            Text(
+                text = "当前不透明度 ${(prefs.ballAlpha * 100).roundToInt()}%",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SectionHeader(title = "主题色")
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                IslandColorPreset.entries.forEach { preset ->
+                    val selected = prefs.ballColor == preset
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable {
+                                onUpdate { it.copy(ballColor = preset) }
+                            }
+                            .padding(4.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(preset.color)
+                                .border(
+                                    width = if (selected) 2.5.dp else 1.dp,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    },
+                                    shape = CircleShape,
+                                ),
+                        ) {
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = preset.label,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.size(4.dp))
+                        Text(
+                            text = preset.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+            }
+            Text(
+                text = "改动即时生效（运行中的悬浮球实时重绘）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text("完成")
+            }
+        }
+    }
 }

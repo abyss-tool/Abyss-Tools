@@ -43,6 +43,7 @@ import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.InfoRow
+import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
@@ -121,16 +122,6 @@ fun McpScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         McpHeader(onBack)
-        notice?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -139,20 +130,50 @@ fun McpScreen(
                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                 .padding(14.dp),
         ) {
-            // keep-text: 免责声明（外联能力常驻说明）
-            Text(
-                text = "本功能把本机只读读数暴露给局域网 AI 客户端，写能力一律不进白名单",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.size(6.dp))
-            Text(
-                text = "白名单工具：" + ToolWhitelist.tools.joinToString("、") { it.name },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // 卡头：免责声明 + 运行状态圆点（TalkBack 朗读 运行中 / 未开启）
+            Row(verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    // keep-text: 免责声明（外联能力常驻说明）
+                    Text(
+                        text = "本功能把本机只读读数暴露给局域网 AI 客户端，写能力一律不进白名单",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = "白名单工具：" + ToolWhitelist.tools.joinToString("、") { it.name },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.size(10.dp))
+                StatusChip(
+                    text = if (running) "运行中" else "未开启",
+                    tone = if (running) ChipTone.OK else ChipTone.NEUTRAL,
+                )
+            }
             Spacer(Modifier.size(10.dp))
+            // 条件分区：连错关停提示（原卡外碎片状态收进卡内）
+            if (holder.session.isShutDown) {
+                Text(
+                    text = "服务因配对码连续错误已关停，请重新开启",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Spacer(Modifier.size(10.dp))
+            }
             if (!running) {
+                // 条件分区：开启失败提示（仅未开启态显示）
+                notice?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.size(10.dp))
+                }
                 OutlinedButton(onClick = { openFirstConfirm = true }) { Text("开启服务（默认关闭）") }
             } else {
                 InfoRow(label = "端点", value = serverUrl ?: "")
@@ -174,20 +195,16 @@ fun McpScreen(
                 }
             }
         }
-        if (holder.session.isShutDown) {
-            Text(
-                text = "服务因配对码连续错误已关停，请重新开启",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
-        }
-        Text(
-            text = "会话审计（${logs.size} 条，仅会话内存）",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+        SectionHeader(
+            title = "会话审计",
+            modifier = Modifier.padding(horizontal = 20.dp),
+            trailing = {
+                Text(
+                    text = "${logs.size} 条 · 仅会话内存",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
         )
         if (logs.isEmpty()) {
             Box(Modifier.fillMaxSize()) {

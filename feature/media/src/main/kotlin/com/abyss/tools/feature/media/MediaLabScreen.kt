@@ -312,7 +312,8 @@ fun MediaLabScreen(onBack: () -> Unit) {
         ) {
             // UI-001：IntroCard 说明卡移除（item 保留占位防 key 漂移）
 
-            item {
+            item(key = "pick-step") { SectionHeader(title = "第一步 · 选择视频") }
+            item(key = "pick") {
                 PickCard(
                     sourceName = sourceName,
                     onPick = {
@@ -323,14 +324,16 @@ fun MediaLabScreen(onBack: () -> Unit) {
                 )
             }
 
-            item {
+            item(key = "probe-step") { SectionHeader(title = "第二步 · 源信息") }
+            item(key = "probe") {
                 ProbeCard(
                     state = probeState,
                     onRetry = { probeAttempt++ },
                 )
             }
 
-            item {
+            item(key = "op-step") { SectionHeader(title = "第三步 · 选择操作") }
+            item(key = "op") {
                 OpChooserCard(
                     op = op,
                     onOpChange = { op = it },
@@ -342,7 +345,7 @@ fun MediaLabScreen(onBack: () -> Unit) {
                 )
             }
 
-            item {
+            item(key = "run") {
                 val reason = runDisabledReason()
                 RunSection(
                     disabledReason = reason,
@@ -359,13 +362,13 @@ fun MediaLabScreen(onBack: () -> Unit) {
                 )
             }
 
-            item {
+            item(key = "queue-header") {
                 SectionHeader(
                     title = "任务队列",
                 )
             }
             if (jobs.isEmpty()) {
-                item {
+                item(key = "queue-empty") {
                     EmptyState(
                         title = "还没有任务",
                         message = "选择视频并确认源信息后，任务与进度出现在这里",
@@ -385,7 +388,7 @@ fun MediaLabScreen(onBack: () -> Unit) {
 
             val currentFeedback = feedback
             if (currentFeedback != null) {
-                item {
+                item(key = "feedback") {
                     FeedbackBar(message = currentFeedback.message, isError = currentFeedback.isError)
                 }
             }
@@ -453,14 +456,6 @@ private fun PickCard(
             .padding(16.dp),
     ) {
         Text(
-            text = "选源",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            // N-UI-002 FR-003：标题显式取色（onSurface）
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.size(4.dp))
-        Text(
             text = "系统照片选择器 · 仅视频 · 免存储权限（本地读取，不联网）",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -503,14 +498,6 @@ private fun ProbeCard(
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
             .padding(16.dp),
     ) {
-        Text(
-            text = "源信息",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            // N-UI-002 FR-003：标题显式取色（onSurface）
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.size(4.dp))
         when (val st = state) {
             null -> EmptyState(
                 title = "尚未选择视频",
@@ -568,14 +555,6 @@ private fun OpChooserCard(
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
             .padding(16.dp),
     ) {
-        Text(
-            text = "操作",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            // N-UI-002 FR-003：标题显式取色（onSurface）
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.size(10.dp))
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             MediaOp.entries.forEachIndexed { index, candidate ->
                 HudSegmentedButton(

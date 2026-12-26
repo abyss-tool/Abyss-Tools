@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class) // FilterChip：material3 实验标记按需 OptIn
+@file:OptIn(ExperimentalMaterial3Api::class) // Slider / SegmentedButton：material3 实验标记按需 OptIn
 
 package com.abyss.tools.feature.imagelab
 
@@ -10,7 +10,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -40,11 +38,12 @@ import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Switch
@@ -85,6 +84,7 @@ import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -558,7 +558,7 @@ private fun SyncSliderState(state: SliderState, value: Int) {
     }
 }
 
-/** 横向滚动的单选 chip 行（FilterChip 为托管容器，label 取色由组件供给）。 */
+/** 单选分段行：互斥档位经 SingleChoiceSegmentedButtonRow（HUD 档自动换装，不再横滚平铺）。 */
 @Composable
 private fun <T> ChipRow(
     options: List<T>,
@@ -566,16 +566,15 @@ private fun <T> ChipRow(
     label: (T) -> String,
     onSelect: (T) -> Unit,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-    ) {
-        options.forEach { option ->
-            FilterChip(
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, option ->
+            HudSegmentedButton(
                 selected = selected(option),
                 onClick = { onSelect(option) },
-                label = { Text(label(option)) },
-            )
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+            ) {
+                Text(label(option))
+            }
         }
     }
 }
