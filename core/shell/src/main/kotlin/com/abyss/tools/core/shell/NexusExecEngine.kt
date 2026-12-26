@@ -61,6 +61,48 @@ object NexusExecGuard {
     /** 把已有开头与总长度对齐：开头已不短于总长度时按总长度截齐（防止对端自报不一致）。 */
     fun headLength(head: String, totalLength: Int): Int = min(head.length, totalLength.coerceAtLeast(0))
 
+    /**
+     * 把命令包进带看门狗的壳脚本。
+     *
+     * 为什么在 shell 里做：Java 侧拿不到子进程树（Android 的 `Process` 没有
+     * `toHandle()`），只杀 sh 会留下子进程占着输出管道。壳脚本到点后按 `/proc`
+     * 找出作业的全部后代逐个杀掉再杀作业本身；看门狗自己的标准输入输出全部
+     * 重定向，不占用输出管道；命令结束后看门狗随即被杀，不留悬挂的 sleep。
+     * 退出码原样透传（被强杀时是 128 + 信号）。
+     */
+    fun wrap(command: String, timeoutMs: Long): String {
+        val seconds = (timeoutMs + 999) / 1_000
+        return buildString {
+            appendLine("nexus_descendants() {")
+            appendLine("  for nexus_dir in /proc/[0-9]*; do")
+            appendLine("    while read -r nexus_key nexus_value; do")
+            appendLine("      if [ \"\$nexus_key\" = PPid: ] && [ \"\$nexus_value\" = \"\$1\" ]; then")
+            appendLine("        nexus_child=\${nexus_dir#/proc/}")
+            appendLine("        nexus_descendants \"\$nexus_child\"")
+            appendLine("        echo \"\$nexus_child\"")
+            appendLine("        break")
+            appendLine("      fi")
+            appendLine("    done < \"\$nexus_dir/status\" 2>/dev/null")
+            appendLine("  done")
+            appendLine("}")
+            appendLine("nexus_kill_tree() {")
+            appendLine("  for nexus_pid in \$(nexus_descendants \"\$1\"); do kill -9 \"\$nexus_pid\" 2>/dev/null; done")
+            appendLine("  kill -9 \"\$1\" 2>/dev/null")
+            appendLine("}")
+            appendLine("(")
+            appendLine(command)
+            appendLine(") &")
+            appendLine("nexus_job=\$!")
+            appendLine("( sleep $seconds; nexus_kill_tree \"\$nexus_job\" ) >/dev/null 2>&1 </dev/null &")
+            appendLine("nexus_watchdog=\$!")
+            appendLine("nexus_rc=0")
+            appendLine("wait \"\$nexus_job\"")
+            appendLine("nexus_rc=\$?")
+            appendLine("kill \"\$nexus_watchdog\" 2>/dev/null")
+            appendLine("exit \"\$nexus_rc\"")
+        }
+    }
+
     /** 按 [CHUNK_CHARS] 切一段；越界返回空串（调用方据此结束分片）。 */
     fun slice(text: String, offset: Int): String {
         if (offset < 0 || offset >= text.length) return ""
@@ -74,7 +116,8 @@ object NexusExecGuard {
  * 管道纪律与 Shizuku 通道（`ShizukuShellGateway.runWithGuards`）一致：
  *  - stdout / stderr 各起一条读取线程并发消费（顺序读会在大输出上管道死锁）；
  *  - 每条流按字节上限截断并继续排空（截断如实上报，排空防子进程写阻塞）；
- *  - 看门狗超时后强杀整棵进程树（只杀 sh 会留下子进程占着管道）；
+ *  - 看门狗超时后强杀整棵进程树（壳脚本按 /proc 找后代逐个杀，只杀 sh 会留下
+ *    子进程占着管道；Java 侧另有兜底强杀）；
  *  - 读取线程有界 join，放弃的流如实标注 `streamAbandoned`。
  *
  * 与 Android 无关：单测直接在 CI 的 JVM 上跑真实的 `sh`。
@@ -110,7 +153,7 @@ class NexusExecEngine(
 
     private fun runUnguarded(command: String, timeoutMs: Long, maxStreamBytes: Int): NexusExecOutcome {
         val process = try {
-            ProcessBuilder("sh", "-c", command).start()
+            ProcessBuilder("sh", "-c", NexusExecGuard.wrap(command, timeoutMs)).start()
         } catch (e: IOException) {
             throw IllegalStateException("无法启动 shell：${e.message ?: e.javaClass.simpleName}")
         }
@@ -151,13 +194,8 @@ class NexusExecEngine(
         )
     }
 
-    /** 超时强杀：先杀子孙进程再杀本体，避免子进程继续占着管道。 */
+    /** 超时强杀的本体兜底：进程树由壳脚本里的看门狗负责，这里只保证包装壳一定退出。 */
     private fun killTree(process: Process) {
-        runCatching {
-            process.toHandle().descendants().use { stream ->
-                stream.forEach { child -> runCatching { child.destroyForcibly() } }
-            }
-        }
         runCatching { process.destroyForcibly() }
     }
 

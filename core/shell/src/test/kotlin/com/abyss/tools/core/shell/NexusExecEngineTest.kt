@@ -120,6 +120,24 @@ class NexusExecEngineTest {
     }
 
     @Test
+    fun wrapperEmbedsCommandAndRoundedTimeout() {
+        val wrapped = NexusExecGuard.wrap("echo a; echo b", 1_500L)
+        assertTrue(wrapped.contains("( sleep 2; nexus_kill_tree"))
+        assertTrue(wrapped.contains("\necho a; echo b\n) &"))
+        assertTrue(wrapped.contains("exit \"\$nexus_rc\""))
+        assertTrue(NexusExecGuard.wrap("echo a", 1_000L).contains("( sleep 1;"))
+        assertTrue(NexusExecGuard.wrap("echo a", 1_001L).contains("( sleep 2;"))
+    }
+
+    @Test
+    fun wrapperKeepsExitCodeAndSeparatesStreams() {
+        val outcome = run("echo out; echo err 1>&2; exit 7")
+        assertEquals(7, outcome.exitCode)
+        assertEquals("out\n", outcome.stdout)
+        assertEquals("err\n", outcome.stderr)
+    }
+
+    @Test
     fun sliceCutsByChunkAndHandlesBounds() {
         val text = "a".repeat(NexusExecGuard.CHUNK_CHARS) + "b"
         assertEquals(NexusExecGuard.CHUNK_CHARS, NexusExecGuard.slice(text, 0).length)
