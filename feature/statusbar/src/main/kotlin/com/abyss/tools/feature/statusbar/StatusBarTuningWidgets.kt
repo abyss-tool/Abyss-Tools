@@ -144,9 +144,14 @@ internal fun InAppStatusBar(
         boxSize != IntSize.Zero &&
             BarRenderer.isMarqueeActive(widthPx, heightPx, metrics, contract, content, decision, reduceMotion)
     }
-    // 只有需要滚动才逐帧重绘；放得下 / 关滚动 / 减少动态效果 → 零帧开销
-    LaunchedEffect(marqueeActive) {
-        while (marqueeActive) {
+    // 冒号闪烁与时钟开关 / 冒号开关 / 裁决有关，与瞬时读数无关
+    val blinkActive = remember(contract, content, boxSize, reduceMotion, metrics, decision) {
+        boxSize != IntSize.Zero &&
+            BarRenderer.isColonBlinkActive(widthPx, heightPx, metrics, contract, content, decision, reduceMotion)
+    }
+    // 只有需要滚动或冒号闪烁才逐帧重绘；其余情况零帧开销
+    LaunchedEffect(marqueeActive, blinkActive) {
+        while (marqueeActive || blinkActive) {
             withFrameNanos { frameNow = it / 1_000_000L }
         }
     }

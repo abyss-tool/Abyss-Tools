@@ -455,8 +455,10 @@ class StatusBarOverlayService : Service(), StatusBarOverlapGuard.Host {
                 renderedAt, cursor, reduce,
             )
             StatusBarOverlapGuard.noteFrame(decided, plan)
-            // 只有文字确实超宽才逐帧重绘；放得下 / 关滚动 / 减少动态效果 → 不耗电
-            if (BarRenderer.isMarqueeActive(width.toFloat(), height.toFloat(), metrics, spec, data, decided, reduce)) {
+            // 只有文字确实超宽、或开了冒号闪烁才逐帧重绘；其余情况不耗电
+            if (BarRenderer.isMarqueeActive(width.toFloat(), height.toFloat(), metrics, spec, data, decided, reduce) ||
+                BarRenderer.isColonBlinkActive(width.toFloat(), height.toFloat(), metrics, spec, data, decided, reduce)
+            ) {
                 renderedAt = System.currentTimeMillis()
                 postInvalidateOnAnimation()
             }

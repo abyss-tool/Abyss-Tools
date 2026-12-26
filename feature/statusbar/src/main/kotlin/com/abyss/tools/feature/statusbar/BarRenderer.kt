@@ -17,6 +17,7 @@ import com.abyss.tools.core.statusbar.BarLayoutPlan
 import com.abyss.tools.core.statusbar.BarContentBuilder
 import com.abyss.tools.core.statusbar.BarPlacement
 import com.abyss.tools.core.statusbar.BatteryArt
+import com.abyss.tools.core.statusbar.ClockFormatter
 import com.abyss.tools.core.statusbar.BatteryStyle
 import com.abyss.tools.core.statusbar.ColorMode
 import com.abyss.tools.core.statusbar.FeatureFlags
@@ -143,8 +144,8 @@ internal object BarRenderer {
 
         // 遮罩先画：只画裁决给出的可信矩形（用户校准区）；颜色不可信就不画（裁决层已显式降级）
         drawMask(canvas, decision.maskRects, colors)
-        drawLeading(canvas, plan, contract, content, colors, sp)
-        plan.clock?.let { drawClock(canvas, it, contract, content, colors, sp) }
+        drawLeading(canvas, plan, contract, content, colors, sp, nowMs, reduceMotion)
+        plan.clock?.let { drawClock(canvas, it, contract, content, colors, sp, nowMs, reduceMotion) }
         drawTrailing(canvas, plan, contract, content, colors, sp, metrics.scaledDensity)
         plan.marquee?.let { box ->
             val fromLyrics = content.lyricLine != null
@@ -180,6 +181,30 @@ internal object BarRenderer {
         val sizePx = contract.tokens.netSpeed.sizeSp * metrics.scaledDensity
         val usable = (box.width - 4f * metrics.density).coerceAtLeast(0f)
         return measure(text, Typeface.DEFAULT, sizePx) > usable
+    }
+
+    /**
+     * 冒号闪烁是否需要逐帧动画（开关开启且时钟确实有位置可画）；减少动态效果时不闪。
+     * 调用方据此决定是否逐帧重绘，口径与 [isMarqueeActive] 一致。
+     */
+    fun isColonBlinkActive(
+        width: Float,
+        height: Float,
+        metrics: BarMetrics,
+        contract: StatusBarContract,
+        content: BarContent,
+        decision: OverlapDecision,
+        reduceMotion: Boolean,
+    ): Boolean {
+        if (reduceMotion || !contract.tokens.clock.blinkColon || content.clockText == null) return false
+        if (!decision.effectiveFeatures.clock) return false
+        val plan = layout(
+            width, height,
+            { value -> value * metrics.density },
+            { value -> value * metrics.scaledDensity },
+            contract, content, decision,
+        )
+        return plan.clock != null || plan.leading.any { it.key == BarItemKey.CLOCK }
     }
 
     /** 裁决后的条目集合：先量宽再交给 [BarLayout]；被裁决裁掉的条目不进排布。 */
@@ -322,11 +347,20 @@ internal object BarRenderer {
         )
     }
 
-    private fun drawLeading(canvas: Canvas, plan: BarLayoutPlan, contract: StatusBarContract, content: BarContent, colors: BarColors, sp: (Int) -> Float) {
+    private fun drawLeading(
+        canvas: Canvas,
+        plan: BarLayoutPlan,
+        contract: StatusBarContract,
+        content: BarContent,
+        colors: BarColors,
+        sp: (Int) -> Float,
+        nowMs: Long,
+        reduceMotion: Boolean,
+    ) {
         textPaint.color = colors.text
         plan.leading.forEach { placement ->
             when (placement.key) {
-                BarItemKey.CLOCK -> drawClock(canvas, placement, contract, content, colors, sp)
+                BarItemKey.CLOCK -> drawClock(canvas, placement, contract, content, colors, sp, nowMs, reduceMotion)
                 BarItemKey.DATE -> drawLine(canvas, content.calendarSegments.joinToString(" "), placement, Typeface.DEFAULT, sp(max(contract.tokens.clock.sizeSp - 1, MIN_SP)), colors.text)
                 BarItemKey.SECOND_ZONE -> drawLine(canvas, content.secondZoneText.orEmpty(), placement, Typeface.DEFAULT, sp(max(contract.tokens.clock.sizeSp - 2, MIN_SP)), colors.text)
                 BarItemKey.NET_SPEED -> drawLine(canvas, content.netText.orEmpty(), placement, Typeface.DEFAULT, sp(contract.tokens.netSpeed.sizeSp), colors.text)
@@ -335,10 +369,36 @@ internal object BarRenderer {
         }
     }
 
-    private fun drawClock(canvas: Canvas, placement: BarPlacement, contract: StatusBarContract, content: BarContent, colors: BarColors, sp: (Int) -> Float) {
+    private fun drawClock(
+        canvas: Canvas,
+        placement: BarPlacement,
+        contract: StatusBarContract,
+        content: BarContent,
+        colors: BarColors,
+        sp: (Int) -> Float,
+        nowMs: Long,
+        reduceMotion: Boolean,
+    ) {
         val text = content.clockText?.plus(meridiemSuffix(contract, content)).orEmpty()
-        drawLine(canvas, text, placement, typeface(contract.tokens.clock.weight), sp(contract.tokens.clock.sizeSp), colors.text)
+        val face = typeface(contract.tokens.clock.weight)
+        val sizePx = sp(contract.tokens.clock.sizeSp)
+        val colon = if (contract.tokens.clock.blinkColon && !reduceMotion) text.indexOf(':') else -1
+        if (colon < 0 || ClockFormatter.colonBlinkVisible(nowMs)) {
+            drawLine(canvas, text, placement, face, sizePx, colors.text)
+            return
+        }
+        // 冒号不显示的半秒：冒号前后两段仍画在原来的位置，宽度不变、不抖动
+        if (text.isEmpty() || sizePx <= 0f) return
+        textPaint.typeface = face
+        textPaint.textSize = sizePx
+        textPaint.color = colors.text
+        val metrics = textPaint.fontMetrics
+        val baseline = placement.top + (placement.height - (metrics.descent + metrics.ascent)) / 2f
+        val tailX = placement.left + measure(text.substring(0, colon + 1), face, sizePx)
+        canvas.drawText(text, 0, colon, placement.left, baseline, textPaint)
+        canvas.drawText(text, colon + 1, text.length, tailX, baseline, textPaint)
     }
+
 
     private fun drawTrailing(canvas: Canvas, plan: BarLayoutPlan, contract: StatusBarContract, content: BarContent, colors: BarColors, sp: (Int) -> Float, scaledDensity: Float) {
         val tokens = contract.tokens
@@ -431,9 +491,10 @@ internal object BarRenderer {
 
     private fun drawBattery(canvas: Canvas, placement: BarPlacement, contract: StatusBarContract, content: BarContent, colors: BarColors, scaledDensity: Float) {
         val token = contract.tokens.battery
+        // 「充电闪电」关掉只是不画闪电；充电时的配色仍然保留
         val geo = BatteryArt.geometry(
             style = token.style, w = placement.width, h = placement.height,
-            percent = content.batteryPercent, charging = content.charging,
+            percent = content.batteryPercent, charging = content.charging && token.chargingBolt,
             showPercent = token.percent, percentInside = token.percentInside, lowThreshold = token.lowThreshold,
         ) ?: return
         val ox = placement.left

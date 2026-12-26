@@ -134,6 +134,16 @@ class KernelMathTest {
     }
 
     @Test
+    fun `冒号闪烁相位：每秒前半秒显示，后半秒留空`() {
+        assertTrue(ClockFormatter.colonBlinkVisible(1_000L))
+        assertTrue(ClockFormatter.colonBlinkVisible(1_499L))
+        assertFalse(ClockFormatter.colonBlinkVisible(1_500L))
+        assertFalse(ClockFormatter.colonBlinkVisible(1_999L))
+        assertTrue("下一秒重新显示", ClockFormatter.colonBlinkVisible(2_000L))
+        assertTrue(ClockFormatter.colonBlinkVisible(0L))
+    }
+
+    @Test
     fun `时钟 tick 边界：整秒与整分对齐`() {
         val zone = ZoneId.of("Asia/Shanghai")
         val now = ZonedDateTime.of(2026, 12, 20, 10, 11, 12, 345_000_000, zone)
