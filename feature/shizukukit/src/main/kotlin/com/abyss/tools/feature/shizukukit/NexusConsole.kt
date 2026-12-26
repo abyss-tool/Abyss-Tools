@@ -97,11 +97,13 @@ fun NexusConsoleScreen(
     state: NexusConsoleState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onStartRoot: () -> Unit,
+    /** Root 启动；返回人话结果（环境缺失 / 启动失败 / 已提交），页面就地展示，不丢弃。 */
+    onStartRoot: () -> String,
     onOpenShizuku: () -> Unit,
 ) {
     val context = LocalContext.current
     var selectedChannel by remember { mutableStateOf<NexusActivationChannel?>(null) }
+    var startNote by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
@@ -132,7 +134,8 @@ fun NexusConsoleScreen(
 
         NexusActionRow(
             onRefresh = onRefresh,
-            onStartRoot = onStartRoot,
+            onStartRoot = { startNote = onStartRoot() },
+            startNote = startNote,
             onOpenShizuku = onOpenShizuku,
         )
 
@@ -599,6 +602,7 @@ private fun NexusAuditCard(state: NexusConsoleState) {
 private fun NexusActionRow(
     onRefresh: () -> Unit,
     onStartRoot: () -> Unit,
+    startNote: String?,
     onOpenShizuku: () -> Unit,
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -618,6 +622,15 @@ private fun NexusActionRow(
                     color = MaterialTheme.colorScheme.onPrimary,
                 )
             }
+        }
+        // Root 启动的结果就地回显：此前这份人话结果被界面直接丢掉，点了按钮没有任何反馈
+        startNote?.let { note ->
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Spacer(Modifier.size(8.dp))
         OutlinedButton(onClick = onOpenShizuku, modifier = Modifier.fillMaxWidth()) {
