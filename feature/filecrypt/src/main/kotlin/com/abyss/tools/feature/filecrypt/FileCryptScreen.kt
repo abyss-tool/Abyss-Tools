@@ -10,15 +10,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.InfoRow
-import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import java.io.IOException
@@ -232,8 +238,7 @@ fun FileCryptScreen(onBack: () -> Unit) {
             ) {
                 Text(
                     text = "文件加密与解密",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(6.dp))
@@ -243,8 +248,33 @@ fun FileCryptScreen(onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.size(14.dp))
-                TextButton(onClick = { startEncrypt() }) { Text("加密一个文件", color = MaterialTheme.colorScheme.primary) }
-                TextButton(onClick = { startDecrypt() }) { Text("解密 .abyssenc 文件", color = MaterialTheme.colorScheme.primary) }
+                FilledTonalButton(
+                    onClick = { startEncrypt() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = "加密一个文件",
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
+                Spacer(Modifier.size(6.dp))
+                FilledTonalButton(
+                    onClick = { startDecrypt() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = "解密 .abyssenc 文件",
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
             }
             else -> {
                 Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -256,7 +286,7 @@ fun FileCryptScreen(onBack: () -> Unit) {
                         label = "动作",
                         value = if (mode == Mode.ENCRYPT) "加密 → .abyssenc" else "解密 abyssenc-v1",
                     )
-                    StatusChip(
+                    LabeledStatusChip(
                         text = if (mode == Mode.ENCRYPT) "错密码在探针块即拒" else "只认深渊容器魔数",
                         tone = ChipTone.NEUTRAL,
                     )
@@ -272,15 +302,28 @@ fun FileCryptScreen(onBack: () -> Unit) {
                     }
                     Spacer(Modifier.size(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
+                        FilledTonalButton(
                             enabled = !busy && pendingInput != null,
                             onClick = { validateAndRun() },
-                        ) { Text(if (mode == Mode.ENCRYPT) "选择保存位置并加密" else "校验密码并解密", color = MaterialTheme.colorScheme.primary) }
-                        TextButton(onClick = {
-                            mode = null
-                            pendingInput = null
-                            displayName = null
-                        }) { Text("取消") }
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = if (mode == Mode.ENCRYPT) "选择保存位置并加密" else "校验密码并解密",
+                                style = MaterialTheme.typography.labelLargeEmphasized,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                mode = null
+                                pendingInput = null
+                                displayName = null
+                            },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("取消") }
                     }
                 }
             }
@@ -304,7 +347,11 @@ private fun PasswordField(value: String, onValueChange: (String) -> Unit, label:
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
         singleLine = true,
+        shape = MaterialTheme.shapes.extraLarge,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         label = { Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
@@ -332,8 +379,7 @@ private fun CryptHeader(onBack: () -> Unit) {
         }
         Text(
             text = "文件加密",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleLargeEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
         )
         if (backOnEnd) {
