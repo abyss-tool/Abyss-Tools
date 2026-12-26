@@ -30,10 +30,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -174,6 +178,7 @@ import kotlinx.coroutines.withContext
 import com.abyss.tools.core.shell.SessionEvent
 import com.abyss.tools.core.shell.SessionLog
 import com.abyss.tools.core.shell.SessionOutcome
+import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudMotion
 import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
@@ -1595,8 +1600,7 @@ internal fun SettingsDetailHeader(title: String, onBack: () -> Unit) {
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleLargeEmphasized,
             // N-UI-002 FR-003：标题显式取色（onSurface）
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -4766,86 +4770,111 @@ private fun ChangelogDialog(
     )
 }
 
+/** M3 设置分区卡：Surface 分级底色 + HudListItem 键值行 + FilledTonalButton 主操作。 */
 @Composable
-private fun OnboardingSectionCard(onRestart: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(16.dp),
+private fun SettingsM3Card(
+    title: String,
+    rows: List<Pair<String, String>>,
+    actionText: String,
+    actionIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    onAction: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        InfoRow(label = "Shizuku", value = "系统级功能钥匙（伪装四件套 / 提权指令）")
-        InfoRow(label = "安装未知应用", value = "插件安装 / App 自更新")
-        InfoRow(label = "可选权限", value = "定位基准（伪装定位）/ 通知")
-        Spacer(Modifier.size(10.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(Modifier.size(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.padding(vertical = 4.dp)) {
             Text(
-                text = "换机 / 授权失效 / 新增权限？重跑一遍新手引导即可",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = title,
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
-            OutlinedButton(onClick = onRestart) { Text("重新运行") }
+            rows.forEachIndexed { index, (label, value) ->
+                if (index > 0) HorizontalDivider()
+                HudListItem(
+                    headlineContent = {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    trailingContent = {
+                        Text(
+                            text = value,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
+                )
+            }
+            HorizontalDivider()
+            FilledTonalButton(
+                onClick = onAction,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .heightIn(min = 48.dp),
+            ) {
+                Icon(actionIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    text = actionText,
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun OnboardingSectionCard(onRestart: () -> Unit) {
+    SettingsM3Card(
+        title = "新手引导与权限",
+        rows = listOf(
+            "Shizuku" to "系统级功能钥匙（伪装四件套 / 提权指令）",
+            "安装未知应用" to "插件安装 / App 自更新",
+            "可选权限" to "定位基准（伪装定位）/ 通知",
+            "重跑引导" to "换机 / 授权失效时重新配置",
+        ),
+        actionText = "重新运行新手引导",
+        actionIcon = Icons.Rounded.Refresh,
+        onAction = onRestart,
+    )
 }
 
 @Composable
 private fun PluginSectionCard(onClearPluginCache: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(16.dp),
-    ) {
-        InfoRow(label = "索引源", value = AbyssChannels.PLUGIN_HUB_REPO)
-        InfoRow(label = "补丁引擎", value = "abyss-patch-v1 · 备份 + 回滚 + SHA-256")
-        InfoRow(label = "插件目录", value = "filesDir/plugins/<id>/plugin.json")
-        Spacer(Modifier.size(10.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(Modifier.size(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "本地插件缓存（下载中的补丁 / 安装包）",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(onClick = onClearPluginCache) { Text("清除") }
-        }
-    }
+    SettingsM3Card(
+        title = "插件与缓存",
+        rows = listOf(
+            "索引源" to AbyssChannels.PLUGIN_HUB_REPO,
+            "补丁引擎" to "abyss-patch-v1 · 备份 + 回滚 + SHA-256",
+            "插件目录" to "filesDir/plugins/<id>/plugin.json",
+            "本地缓存" to "下载中的补丁 / 安装包",
+        ),
+        actionText = "清除本地插件缓存",
+        actionIcon = Icons.Rounded.Delete,
+        onAction = onClearPluginCache,
+    )
 }
 
 @Composable
 private fun AboutCard(versionName: String, onShowLicense: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(16.dp),
-    ) {
-        Text(
-            text = "深渊工具 Abyss Tools",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            // N-UI-002 FR-003：标题显式取色（onSurface）
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.size(8.dp))
-        InfoRow(label = "版本", value = "v$versionName")
-        InfoRow(label = "开发仓库", value = AbyssChannels.DEV_REPO)
-        InfoRow(label = "发布仓库", value = AbyssChannels.RELEASE_REPO)
-        InfoRow(label = "插件中心", value = AbyssChannels.PLUGIN_HUB_REPO)
-        Spacer(Modifier.size(10.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(Modifier.size(10.dp))
-        TextButton(modifier = Modifier.hudRightHand(), onClick = onShowLicense) { Text("许可与免责声明（UGRL）") }
-    }
+    SettingsM3Card(
+        title = "深渊工具 Abyss Tools",
+        rows = listOf(
+            "版本" to "v$versionName",
+            "开发仓库" to AbyssChannels.DEV_REPO,
+            "发布仓库" to AbyssChannels.RELEASE_REPO,
+            "插件中心" to AbyssChannels.PLUGIN_HUB_REPO,
+        ),
+        actionText = "许可与免责声明（UGRL）",
+        actionIcon = Icons.Rounded.Info,
+        onAction = onShowLicense,
+    )
 }
 
 
