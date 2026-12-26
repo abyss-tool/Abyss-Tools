@@ -475,6 +475,10 @@ private fun GeneratePane(
     onSavePng: () -> Unit,
     onShare: () -> Unit,
 ) {
+    // v2 配置弹层：纠错 / 尺寸 / 配色三段平铺控件收进弹层，页面只留
+    // 配置摘要行 + 实时预览（所见即所得不依赖弹层开合）。状态声明在
+    // 函数作用域（弹层调用点在 Column 之外）。
+    var showConfig by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = content,
@@ -496,9 +500,6 @@ private fun GeneratePane(
             },
         )
 
-        // v2 配置弹层：纠错 / 尺寸 / 配色三段平铺控件收进弹层，页面只留
-        // 配置摘要行 + 实时预览（所见即所得不依赖弹层开合）。
-        var showConfig by remember { mutableStateOf(false) }
         GenerateConfigRow(
             ecOption = ecOption,
             sizePx = sizePx,
