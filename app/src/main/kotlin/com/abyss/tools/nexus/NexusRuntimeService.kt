@@ -105,7 +105,7 @@ class NexusRuntimeService(
             }
             Log.i(TAG, "exec finished: exit=${outcome.exitCode} timedOut=${outcome.timedOut} truncated=${outcome.truncated}")
             val execId = execStore.put(credential.uid, outcome)
-            NexusExecResultData(
+            return NexusExecResultData(
                 execId = execId,
                 exitCode = outcome.exitCode,
                 stdout = NexusExecGuard.slice(outcome.stdout, 0),
