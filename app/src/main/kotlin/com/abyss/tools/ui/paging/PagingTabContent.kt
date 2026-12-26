@@ -172,6 +172,15 @@ fun PagingTabContent(
     val settings = registry.settings
     val appContext = LocalContext.current
     val backStack = remember(tabIndex, controller) { controller.stack(tabIndex) }
+    // 内置特权为主：「去授权」缺少 shell 级通道时切到首页并打开归墟控制台（只由首页标签消费）
+    val pendingScreen by registry.pendingScreen.collectAsState()
+    LaunchedEffect(pendingScreen, backStack) {
+        if (tabIndex == 0 && pendingScreen == ServiceRegistry.PENDING_SCREEN_NEXUS && backStack != null) {
+            ServiceRegistry.pendingScreen.value = null
+            if (controller.currentTabIndex != tabIndex) controller.selectTab(tabIndex, smooth = false)
+            backStack.push(Screen.Nexus)
+        }
+    }
     if (backStack == null) {
         // 子栈缺失（壳未挂载 / 索引起界）：fail-closed 空内容 + 诊断，不猜不闪退
         DiagnosticsLog.warn(

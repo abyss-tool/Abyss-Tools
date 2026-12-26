@@ -586,6 +586,15 @@ fun AbyssRoot(
     /** 「去授权」统一落点（能力 → 系统页 / 请求）。 */
     onOpenCapability: (Capability) -> Unit = {},
 ) {
+    // 内置特权为主：「去授权」缺少 shell 级通道时落到归墟控制台（取走即清空）
+    val pendingScreen by ServiceRegistry.pendingScreen.collectAsState()
+    LaunchedEffect(pendingScreen) {
+        if (pendingScreen == ServiceRegistry.PENDING_SCREEN_NEXUS) {
+            ServiceRegistry.pendingScreen.value = null
+            backStack.push(Screen.Nexus)
+        }
+    }
+
     val registry = ServiceRegistry
     // v0.9.6：glassEnabled 保留参数位用于 API 能力降级；单次会话内 runCatching
     // 单项降级（blur/lens/renderEffect 各自守卫），不再由跨会话断路器控制。

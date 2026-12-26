@@ -204,6 +204,12 @@ object ServiceRegistry {
     lateinit var nexusShellGateway: com.abyss.tools.core.shell.ShellGateway
 
     /**
+     * 跨壳导航请求（内置特权为主）：「去授权」缺少 shell 级通道时落到归墟控制台，
+     * 由页面壳取走并清空。取值为 [PENDING_SCREEN_NEXUS] 一类的路由名。
+     */
+    val pendingScreen = MutableStateFlow<String?>(null)
+
+    /**
      * N-DO-001（v0.10.19）：设备管理器面板的 DPM 网关 —— 官方
      * DevicePolicyManager 通道（与 Shizuku 无关），receiver 组件名由
      * 本仓装配（feature 模块不反向依赖 :app，手动 DI 同构 ShellGateway）。
@@ -270,6 +276,9 @@ object ServiceRegistry {
     }
 
     /** 控制台 / onResume 触发归墟 Binder 重探（N-NXS-003）。 */
+    /** 归墟控制台的路由名（与旧壳 `Screen.Nexus` 的路由字符串同值）。 */
+    const val PENDING_SCREEN_NEXUS: String = "nexus"
+
     fun refreshNexus() {
         nexusRuntime.refresh()
     }

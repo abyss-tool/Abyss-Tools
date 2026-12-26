@@ -363,6 +363,10 @@ class MainActivity : FragmentActivity() {
                             registry.privilegeRepository.refresh()
                             if (!granted) openSettings()
                         }
+                    } else if (capability == Capability.SHIZUKU_SHELL) {
+                        // 内置特权为主：缺少 shell 级通道时先到归墟控制台（Root / 无线调试 / 电脑 ADB），
+                        // Shizuku 作为外部提供方在控制台里继续可用
+                        registry.pendingScreen.value = ServiceRegistry.PENDING_SCREEN_NEXUS
                     } else {
                         openSettings()
                     }
