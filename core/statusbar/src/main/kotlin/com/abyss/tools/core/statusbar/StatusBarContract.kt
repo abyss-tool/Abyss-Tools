@@ -357,6 +357,13 @@ data class LyricsConfig(
     val localFileSha256: String? = null,
     /** 已导入歌词文件的显示名（仅 basename，禁止路径分隔符）。 */
     val localFileName: String? = null,
+    /**
+     * 在线歌词：播放器没有提供歌词、也没有导入本地歌词时，按歌名、歌手、专辑与时长
+     * 向 LRCLIB（lrclib.net）查询带时间轴的歌词。默认关闭 —— 开启即把曲目信息发给第三方。
+     */
+    val online: Boolean = false,
+    /** 歌词时间偏移（毫秒，±[TokenBounds.LYRIC_OFFSET_MS_MAX]）：正值让歌词晚一点出现，负值早一点。 */
+    val offsetMs: Int = 0,
 )
 
 @Serializable
@@ -470,6 +477,8 @@ object TokenBounds {
     const val METRICS_INTERVAL_SEC_MAX = 60
     const val LYRIC_MAX_CHARS_MIN = 8
     const val LYRIC_MAX_CHARS_MAX = 64
+    /** 歌词时间偏移的绝对值上限（毫秒）。 */
+    const val LYRIC_OFFSET_MS_MAX = 3000
     const val CUSTOM_TEXT_MAX = 64
     const val COUNTDOWN_LABEL_MAX = 8
     const val COOLDOWN_MS_MIN = 0L
@@ -595,6 +604,9 @@ fun validateStatusBarContract(contract: StatusBarContract, geometryFingerprint: 
     }
     if (lyrics.source == LyricsSource.LOCAL_LRC && lyrics.localFileSha256 == null) {
         bad("歌词源选了本地文件，但尚未导入")
+    }
+    if (lyrics.offsetMs < -TokenBounds.LYRIC_OFFSET_MS_MAX || lyrics.offsetMs > TokenBounds.LYRIC_OFFSET_MS_MAX) {
+        bad("歌词时间偏移须在 ±${TokenBounds.LYRIC_OFFSET_MS_MAX} 毫秒内", "lyrics.offsetMs=${lyrics.offsetMs}")
     }
 
     val custom = contract.customText
