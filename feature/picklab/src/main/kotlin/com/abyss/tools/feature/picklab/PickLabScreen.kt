@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -29,6 +30,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -139,8 +144,7 @@ fun PickLabScreen(onBack: () -> Unit) {
                 ) {
                     Text(
                         text = "取色器",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.size(6.dp))
@@ -150,8 +154,18 @@ fun PickLabScreen(onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.size(12.dp))
-                    TextButton(onClick = { picker.launch(arrayOf("image/*")) }) {
-                        Text("选择图片", color = MaterialTheme.colorScheme.primary)
+                    FilledTonalButton(
+                        onClick = { picker.launch(arrayOf("image/*")) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = "选择图片",
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                            modifier = Modifier.padding(start = 6.dp),
+                        )
                     }
                     Spacer(Modifier.size(8.dp))
                     Text(
@@ -236,21 +250,38 @@ fun PickLabScreen(onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = { copy(PickColor.hex(argb), "HEX") }) { Text("HEX", color = MaterialTheme.colorScheme.primary) }
-                TextButton(onClick = { copy(PickColor.rgb(argb), "RGB") }) { Text("RGB", color = MaterialTheme.colorScheme.primary) }
+                AssistChip(
+                    onClick = { copy(PickColor.hex(argb), "HEX") },
+                    label = { Text("HEX", style = MaterialTheme.typography.labelLargeEmphasized) },
+                )
+                AssistChip(
+                    onClick = { copy(PickColor.rgb(argb), "RGB") },
+                    label = { Text("RGB", style = MaterialTheme.typography.labelLargeEmphasized) },
+                )
             }
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                TextButton(onClick = {
-                    history = PickColor.pushHistory(history, argb).also { saveHistory(context, it) }
-                    notice = "已存入历史"
-                }) { Text("存入历史", color = MaterialTheme.colorScheme.primary) }
+                FilledTonalButton(
+                    onClick = {
+                        history = PickColor.pushHistory(history, argb).also { saveHistory(context, it) }
+                        notice = "已存入历史"
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = "存入历史",
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                        modifier = Modifier.padding(start = 6.dp),
+                    )
+                }
             }
         }
         if (history.isNotEmpty()) {
-            Text(
-                text = "历史（${history.size}/${PickColor.HISTORY_LIMIT}，相邻同色合并）",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                Text(
+                    text = "历史（${history.size}/${PickColor.HISTORY_LIMIT}，相邻同色合并）",
+                    style = MaterialTheme.typography.titleSmallEmphasized,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
@@ -319,8 +350,7 @@ private fun PickHeader(onBack: () -> Unit) {
         }
         Text(
             text = "取色器",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleLargeEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
         )
         if (backOnEnd) {

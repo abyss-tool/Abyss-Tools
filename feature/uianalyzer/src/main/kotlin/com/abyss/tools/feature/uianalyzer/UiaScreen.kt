@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -20,10 +21,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +49,7 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.InfoRow
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
@@ -130,21 +134,24 @@ fun UiaScreen(
             )
         }
         if (!shellAuthorized) {
-            Column(
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
-                    .clip(MaterialTheme.shapes.large)
-                    .background(ChipTone.WARN.container.copy(alpha = 0.45f))
-                    .padding(14.dp),
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                shape = MaterialTheme.shapes.large,
+                color = ChipTone.WARN.container,
             ) {
-                StatusChip(text = "Shizuku shell 未授权", tone = ChipTone.WARN)
-                Spacer(Modifier.size(6.dp))
-                Text(
-                    text = "层级 dump 经 shell uid 执行，授权入口在仪表盘权限中心",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LabeledStatusChip(text = "Shizuku shell 未授权", tone = ChipTone.WARN)
+                    }
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = "层级 dump 经 shell uid 执行，授权入口在仪表盘权限中心",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ChipTone.WARN.content,
+                    )
+                }
             }
             return@Column
         }
@@ -160,9 +167,18 @@ fun UiaScreen(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            IconButton(onClick = { refresh() }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "重新 dump")
-            }
+            AssistChip(
+                onClick = { refresh() },
+                label = {
+                    Text(
+                        text = "刷新",
+                        style = MaterialTheme.typography.labelLargeEmphasized,
+                    )
+                },
+                leadingIcon = {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+            )
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
@@ -171,8 +187,11 @@ fun UiaScreen(
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 56.dp),
                 singleLine = true,
+                shape = MaterialTheme.shapes.extraLarge,
                 placeholder = {
                     Text(
                         text = "按文本 / 描述 / id / 类名搜索",
@@ -354,8 +373,7 @@ private fun UiaHeader(onBack: () -> Unit) {
         }
         Text(
             text = "UI 层级分析",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleLargeEmphasized,
             color = MaterialTheme.colorScheme.onSurface,
         )
         if (backOnEnd) {
