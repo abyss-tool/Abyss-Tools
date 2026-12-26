@@ -83,7 +83,11 @@ object BuiltinPrivilegeCommands {
     }
 
     private fun entries(raw: String): List<String> =
-        raw.trim().lineSequence().flatMap { it.split(':') }.map { it.trim() }.filter { it.isNotEmpty() && it != "null" }
+        raw.trim().lineSequence()
+            .flatMap { it.split(':') }
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != "null" }
+            .toList()
 
     private fun merge(existingRaw: String?, pkg: String, serviceClass: String?): String {
         val target = forms(pkg, serviceClass) ?: return entries(existingRaw.orEmpty()).joinToString(":")
