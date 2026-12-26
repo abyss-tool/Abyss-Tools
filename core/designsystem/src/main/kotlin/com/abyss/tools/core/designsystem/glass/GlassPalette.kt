@@ -44,6 +44,16 @@ data class AbyssGlassPalette(
     val clearDropletTint: Color,
     /** Clear 档选中色薄膜 alpha（FEAT-033）：显著低于 Frosted 档，保证背景文字/图标清晰可读 */
     val clearIndicatorAlpha: Float,
+    /**
+     * N-GLASS-NIGHT · 夜间采样亮度抬升（Apple HIG Materials「regular variant
+     * blurs and adjusts the luminosity of background content」的夜间腿）：
+     * > 0 时模糊采样经 ColorMatrix 加法抬亮 —— 近黑背景的模糊 / 折射输出
+     * 变得可见，玻璃呈现「被内里照亮」的层次而不是平黑膜（去塑料感的
+     * 根因修复）。0f = 不干预（浅色档 / Mono / 皮肤包实底档）。
+     */
+    val backdropLuminosityLift: Float = 0f,
+    /** 亮度抬升伴随的对比度（> 1 微增层次，防「灰雾」）。 */
+    val backdropContrastBoost: Float = 1f,
 ) {
     companion object {
         /** 浅色档：白色液态玻璃 */
@@ -61,20 +71,30 @@ data class AbyssGlassPalette(
             clearIndicatorAlpha = 0.08f,
         )
 
-        /** 深色档：深渊近黑（保留原有美学） */
+        /**
+         * 深色档：深渊近黑 + 夜间玻璃身份（N-GLASS-NIGHT 三件套）：
+         *  - backdropLuminosityLift 0.10：近黑背景采样抬亮（约 +25/255），
+         *    blur / lens 的折射层次在夜间可见 —— 黑场不再吞掉玻璃管线；
+         *  - rim 0.42 → 0.58：暗场上镜面高光与边缘光的对比度是「玻璃感」
+         *    的主载体（Apple 液态玻璃在暗背景上靠强受光边缘识别）；
+         *  - 膜两端 0.30 → 0.34 / 0.05 → 0.03：边缘聚集带更实、中心更
+         *    清透，「边缘密度高 + 中心透镜」取代均匀黑纱（塑料感根因）。
+         */
         val Dark = AbyssGlassPalette(
-            barTintStart = Color(0xFF0A0E13).copy(alpha = 0.30f),
-            barTintEnd = Color(0xFF0A0E13).copy(alpha = 0.05f),
-            rimColor = Color.White.copy(alpha = 0.42f),
+            barTintStart = Color(0xFF0A0E13).copy(alpha = 0.34f),
+            barTintEnd = Color(0xFF0A0E13).copy(alpha = 0.03f),
+            rimColor = Color.White.copy(alpha = 0.58f),
             innerShadowColor = Color.Black.copy(alpha = 0.35f),
             ambientShadowColor = Color.Black.copy(alpha = 0.50f),
             spotShadowColor = Color.Black.copy(alpha = 0.50f),
             highlightBlendMode = androidx.compose.ui.graphics.BlendMode.Plus,
-            dropletTint = Color(0x260A0E13),
+            dropletTint = Color(0x1F0A0E13),
             dropletIndicatorAlpha = 0.14f,
             // 0x0A0E13 @ alpha 0.04（0x0A/255 ≈ 0.039）
             clearDropletTint = Color(0x0A0A0E13),
             clearIndicatorAlpha = 0.06f,
+            backdropLuminosityLift = 0.10f,
+            backdropContrastBoost = 1.04f,
         )
 
         /**
