@@ -137,21 +137,21 @@ class BuiltinPrivilegeRunner(private val gateway: ShellGateway) {
         val commands = BuiltinPrivilegeCommands
         fun granted(raw: String) = commands.parse(privilege, pkg, serviceClass, raw).granted
 
-        val before = exec(commands.read(privilege, pkg)) ?: return failed(privilege)
+        val before = exec(commands.read(privilege, pkg))?.stdout ?: return failed(privilege)
         if (granted(before)) return Outcome.AlreadyGranted(privilege)
 
         for (command in commands.writes(privilege, pkg, serviceClass, before)) {
             val applied = exec(command) ?: return failed(privilege)
             if (!applied.isSuccess) return Outcome.Failed(privilege, commandFailure(applied))
         }
-        var after = exec(commands.read(privilege, pkg)) ?: return failed(privilege)
+        var after = exec(commands.read(privilege, pkg))?.stdout ?: return failed(privilege)
         if (granted(after)) return Outcome.Granted(privilege, "写入后读回一致")
 
         val fallback = commands.fallback(privilege, pkg, serviceClass, after)
         if (fallback != null) {
             val applied = exec(fallback) ?: return failed(privilege)
             if (!applied.isSuccess) return Outcome.Failed(privilege, commandFailure(applied))
-            after = exec(commands.read(privilege, pkg)) ?: return failed(privilege)
+            after = exec(commands.read(privilege, pkg))?.stdout ?: return failed(privilege)
             if (granted(after)) return Outcome.Granted(privilege, "备用写法写入后读回一致")
         }
         return Outcome.Failed(privilege, "写入后读回仍不一致：本机系统可能不允许经 shell 授予这项权限，请到系统设置里手动开启")
