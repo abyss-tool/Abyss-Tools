@@ -1395,6 +1395,9 @@ fun AbyssRoot(
                                             )
                                         }
                                 },
+                                // 主题画廊页注入（功能页分级改版）：赛博档卡
+                                // 需要 HUD 控制器（动效档 / 随机换装）。
+                                hudTheme = registry.hudTheme,
                             )
 
                             // N-NXS-001 M4：归墟引擎控制台独立页（仪表盘首屏卡 /
