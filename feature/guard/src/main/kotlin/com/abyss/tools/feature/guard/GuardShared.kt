@@ -1,8 +1,6 @@
 package com.abyss.tools.feature.guard
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,11 +17,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.StatusChip
-import com.abyss.tools.core.designsystem.component.pressScale
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
@@ -41,7 +36,7 @@ import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 
 /**
  * 深渊护盾共享组件：页头 / Shizuku 引导横幅 / 信息卡 / 命令反馈条 /
- * 可选中 chip / 键值卡 / 开关行。视觉纪律与伪装四件套、ToolScreen 的
+ * 键值卡 / 开关行。视觉纪律与伪装四件套、ToolScreen 的
  * 卡片家族完全同构（同 shapes.large 圆角 / 同色调）。
  */
 
@@ -191,46 +186,6 @@ internal fun GuardExecFeedback(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-/** 可选中 chip（自绘：零实验性 API 依赖；处置策略 / 触发方式选项复用）。 */
-@Composable
-internal fun GuardSelectableChip(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    Surface(
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-        },
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        shape = MaterialTheme.shapes.medium,
-        modifier = modifier
-            .pressScale(interaction)
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick,
-            ),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            // N-UI-002 FR-003：自绘按钮文字显式取色（onSurface）
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-        )
     }
 }
 

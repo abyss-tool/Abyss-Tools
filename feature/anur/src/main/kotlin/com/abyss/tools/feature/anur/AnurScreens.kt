@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,7 +31,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -1238,16 +1236,19 @@ fun AnurAuditScreen(
         ) {
             item { SectionHeader(title = "能力流水（${entries.size} 条${if (denied > 0) "，$denied 条被拒" else ""}）") }
             item {
-                FlowRow(
-                    Modifier.padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
                 ) {
-                    AnurAuditFilter.entries.forEach { option ->
-                        FilterChip(
+                    AnurAuditFilter.entries.forEachIndexed { index, option ->
+                        HudSegmentedButton(
                             selected = filter == option,
                             onClick = { filter = option },
-                            label = { Text(option.label) },
-                        )
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = AnurAuditFilter.entries.size),
+                        ) {
+                            Text(option.label)
+                        }
                     }
                 }
             }

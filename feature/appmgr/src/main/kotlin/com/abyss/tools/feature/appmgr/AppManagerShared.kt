@@ -5,7 +5,6 @@ import android.graphics.drawable.Drawable
 import android.text.format.Formatter
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -48,7 +46,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 应用管理器共享组件：页头 / Shizuku 门禁提示 / 通用卡容器 / 自绘 chip /
+ * 应用管理器共享组件：页头 / Shizuku 门禁提示 / 通用卡容器 /
  * 应用图标渲染 / 体积与时间格式化。
  *
  * （navhub 的 ToolScreen 页头是 internal，跨模块不可复用 —— 按 DetailBar
@@ -146,39 +144,6 @@ internal fun AppCard(
             .padding(16.dp),
     ) {
         content()
-    }
-}
-
-/** 可选中筛选 chip（自绘：零实验性 API 依赖，disguise 同款纪律）。 */
-@Composable
-internal fun AppFilterChip(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Surface(
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-        },
-        contentColor = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier
-            .clip(MaterialTheme.shapes.medium)
-            .clickable(onClick = onClick),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelLarge,
-            // N-UI-002 FR-003：自绘按钮文字显式取色（onSurface）
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-        )
     }
 }
 
