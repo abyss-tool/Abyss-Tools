@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -466,6 +467,7 @@ internal fun StatusTile(
 }
 
 /** 详情弹层（M3 底部弹层）：网格卡片点开后的配置都在这里，内容可滚动。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun StatusDetailSheet(
     title: String,
