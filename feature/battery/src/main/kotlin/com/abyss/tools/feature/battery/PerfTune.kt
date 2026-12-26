@@ -123,8 +123,10 @@ internal class PerfTuneEngine(private val gateway: ShellGateway) {
     /** 读取一个应用的现状。 */
     suspend fun probeApp(pkg: String): AppPerfState {
         val log = mutableListOf<String>()
-        val background = exec(PerfTuneCommands.backgroundGet(pkg), log)
-            ?.let { PerfTuneCommands.parseBackgroundMode(it.stdout) }
+        // 通道不可用就不再往下发命令
+        val backgroundResult = exec(PerfTuneCommands.backgroundGet(pkg), log)
+            ?: return AppPerfState(background = null, bucket = null)
+        val background = PerfTuneCommands.parseBackgroundMode(backgroundResult.stdout)
         val bucket = exec(StandbyBucketCommands.get(pkg), log)
             ?.takeIf { it.isSuccess }
             ?.let { StandbyBucketCommands.parse(it.stdout) }
@@ -134,63 +136,51 @@ internal class PerfTuneEngine(private val gateway: ShellGateway) {
     /** 后台限制开关。 */
     suspend fun restrictBackground(pkg: String, restrict: Boolean): TuneOutcome {
         val log = mutableListOf<String>()
-        val before = exec(PerfTuneCommands.backgroundGet(pkg), log)
-            ?.let { PerfTuneCommands.parseBackgroundMode(it.stdout) }
+        val beforeResult = exec(PerfTuneCommands.backgroundGet(pkg), log) ?: return channelFailure(log)
+        val before = PerfTuneCommands.parseBackgroundMode(beforeResult.stdout)
         val target = if (restrict) BackgroundMode.IGNORE else BackgroundMode.ALLOW
-        val applied = exec(PerfTuneCommands.backgroundSet(pkg, target), log)
-        if (applied == null) return channelFailure(log)
+        val applied = exec(PerfTuneCommands.backgroundSet(pkg, target), log) ?: return channelFailure(log)
         if (!applied.isSuccess) return commandFailure(applied, log)
 
-        val after = exec(PerfTuneCommands.backgroundGet(pkg), log)
-            ?.let { PerfTuneCommands.parseBackgroundMode(it.stdout) }
-        val effective = after?.restricted == restrict
-        if (effective) {
+        val afterResult = exec(PerfTuneCommands.backgroundGet(pkg), log)
+        if (afterResult == null) return unconfirmed(log)
+        val after = PerfTuneCommands.parseBackgroundMode(afterResult.stdout)
+        if (after?.restricted == restrict) {
             return TuneOutcome(true, if (restrict) "后台限制已开启" else "后台限制已关闭", log)
         }
-        // 读回与目标不一致：恢复原模式，如实报告
+        // 读回与目标不一致：恢复原模式（原本从未设置过就恢复为默认），恢复得怎么样也如实说
         val restoreTo = before?.takeIf { it != BackgroundMode.IGNORE } ?: BackgroundMode.ALLOW
-        exec(PerfTuneCommands.backgroundSet(pkg, restoreTo), log)
         val readback = if (after == null) "读回失败" else "读回为 ${after.cli}"
-        return TuneOutcome(
-            ok = false,
-            summary = "没有生效（$readback），已恢复为 ${restoreTo.cli}",
-            output = log,
-        )
+        val restoreNote = restoreNote(exec(PerfTuneCommands.backgroundSet(pkg, restoreTo), log), restoreTo.cli)
+        return TuneOutcome(false, "没有生效（$readback）$restoreNote", log)
     }
 
     /** 待机极少开关。 */
     suspend fun pinRare(pkg: String, rare: Boolean): TuneOutcome {
         val log = mutableListOf<String>()
-        val before = exec(StandbyBucketCommands.get(pkg), log)
-            ?.takeIf { it.isSuccess }
-            ?.let { StandbyBucketCommands.parse(it.stdout) }
+        val beforeResult = exec(StandbyBucketCommands.get(pkg), log) ?: return channelFailure(log)
+        val before = beforeResult.takeIf { it.isSuccess }?.let { StandbyBucketCommands.parse(it.stdout) }
         if (rare) {
             bucketBefore[pkg] = before ?: StandbyBucket.ACTIVE
         }
         val target = if (rare) StandbyBucket.RARE else bucketBefore.remove(pkg) ?: StandbyBucket.ACTIVE
-        val applied = exec(StandbyBucketCommands.set(pkg, target), log)
-        if (applied == null) return channelFailure(log)
+        val applied = exec(StandbyBucketCommands.set(pkg, target), log) ?: return channelFailure(log)
         if (!applied.isSuccess) return commandFailure(applied, log)
 
-        val after = exec(StandbyBucketCommands.get(pkg), log)
-            ?.takeIf { it.isSuccess }
-            ?.let { StandbyBucketCommands.parse(it.stdout) }
+        val afterResult = exec(StandbyBucketCommands.get(pkg), log)
+        if (afterResult == null) return unconfirmed(log)
+        val after = afterResult.takeIf { it.isSuccess }?.let { StandbyBucketCommands.parse(it.stdout) }
         if (after != null && after == target) {
             val summary = if (rare) "待机桶已设为极少" else "待机桶已恢复为 ${target.label}"
             return TuneOutcome(true, summary, log)
         }
         // 读回与目标不一致：知道原分档才谈得上恢复，否则只如实报告读回结果
-        val restored = rare && before != null && before != StandbyBucket.RARE && before != target
-        if (restored) {
-            exec(StandbyBucketCommands.set(pkg, before!!), log)
-        }
         val readback = if (after == null) "读回失败" else "读回为 ${after.label}"
-        val summary = if (restored) {
-            "没有生效（$readback），已恢复为 ${before!!.label}"
-        } else {
-            "没有生效（$readback）"
-        }
-        return TuneOutcome(false, summary, log)
+        val original = before
+        val canRestore = rare && original != null && original != StandbyBucket.RARE && original != target
+        if (!canRestore) return TuneOutcome(false, "没有生效（$readback）", log)
+        val restoreNote = restoreNote(exec(StandbyBucketCommands.set(pkg, original), log), original.label)
+        return TuneOutcome(false, "没有生效（$readback）$restoreNote", log)
     }
 
     /** 读取三项动画时长缩放。 */
@@ -215,38 +205,45 @@ internal class PerfTuneEngine(private val gateway: ShellGateway) {
         val log = mutableListOf<String>()
         val before = mutableMapOf<String, Float?>()
         PerfTuneCommands.ANIMATION_KEYS.forEach { key ->
-            before[key] = scaleOf(exec(PerfTuneCommands.animationGet(key), log))
+            val result = exec(PerfTuneCommands.animationGet(key), log) ?: return channelFailure(log)
+            before[key] = scaleOf(result)
         }
         val target = if (fast) PerfTuneCommands.FAST_SCALE else PerfTuneCommands.DEFAULT_SCALE
         val writes = PerfTuneCommands.ANIMATION_KEYS.map { key ->
-            exec(PerfTuneCommands.animationSet(key, target), log)
+            exec(PerfTuneCommands.animationSet(key, target), log) ?: return channelFailure(log)
         }
-        if (writes.any { it == null }) return channelFailure(log)
-        (writes.filterNotNull().firstOrNull { !it.isSuccess })?.let { return commandFailure(it, log) }
+        (writes.firstOrNull { !it.isSuccess })?.let { return commandFailure(it, log) }
 
         val after = mutableMapOf<String, Float?>()
         PerfTuneCommands.ANIMATION_KEYS.forEach { key ->
-            after[key] = scaleOf(exec(PerfTuneCommands.animationGet(key), log))
+            val result = exec(PerfTuneCommands.animationGet(key), log) ?: return unconfirmed(log)
+            after[key] = scaleOf(result)
         }
         val effective = PerfTuneCommands.ANIMATION_KEYS.all { key -> after[key] == target }
         if (effective) {
             val summary = if (fast) "动画已加速到 0.5 倍" else "动画已恢复为 1.0 倍"
             return TuneOutcome(true, summary, log)
         }
-        // 读回不一致：恢复开启前的值（读不到的项恢复默认）
+        // 读回不一致：恢复开启前的值（读不到的项恢复默认），恢复得怎么样也如实说
+        var restoreFailed = false
         PerfTuneCommands.ANIMATION_KEYS.forEach { key ->
-            exec(PerfTuneCommands.animationSet(key, before[key] ?: PerfTuneCommands.DEFAULT_SCALE), log)
+            val result = exec(PerfTuneCommands.animationSet(key, before[key] ?: PerfTuneCommands.DEFAULT_SCALE), log)
+            if (result == null || !result.isSuccess) restoreFailed = true
         }
-        return TuneOutcome(false, "没有生效，已恢复原状", log)
+        val summary = if (restoreFailed) {
+            "没有生效，恢复原值的命令没有全部执行成功，当前值请以输出里的读回为准"
+        } else {
+            "没有生效，已恢复原状"
+        }
+        return TuneOutcome(false, summary, log)
     }
 
     /** 释放后台内存（一次性）：清理可安全结束的后台进程，并对比前后可用内存。 */
     suspend fun releaseMemory(): TuneOutcome {
         val log = mutableListOf<String>()
-        val before = exec(BatteryDoctorCommands.meminfo(), log)
-            ?.let { BatteryDoctorCommands.parseMeminfo(it.stdout) }?.memAvailableKb
-        val killed = exec(PerfTuneCommands.KILL_BACKGROUND, log)
-        if (killed == null) return channelFailure(log)
+        val beforeResult = exec(BatteryDoctorCommands.meminfo(), log) ?: return channelFailure(log)
+        val before = BatteryDoctorCommands.parseMeminfo(beforeResult.stdout)?.memAvailableKb
+        val killed = exec(PerfTuneCommands.KILL_BACKGROUND, log) ?: return channelFailure(log)
         if (!killed.isSuccess) return commandFailure(killed, log)
         val after = exec(BatteryDoctorCommands.meminfo(), log)
             ?.let { BatteryDoctorCommands.parseMeminfo(it.stdout) }?.memAvailableKb
@@ -283,14 +280,25 @@ internal class PerfTuneEngine(private val gateway: ShellGateway) {
     private fun channelFailure(log: List<String>): TuneOutcome =
         TuneOutcome(ok = false, summary = "命令没有执行：特权通道不可用，详见输出", output = log)
 
-    private fun commandFailure(result: ShellResult, log: List<String>): TuneOutcome {
-        val reason = execFailureReason(
-            error = null,
-            timedOut = result.timedOut,
-            streamAbandoned = result.streamAbandoned,
-            exitCode = result.exitCode,
-            stderrTail = lastNonBlankLine(result.stderr),
-        ) ?: "执行失败"
-        return TuneOutcome(ok = false, summary = reason, output = log)
+    /** 已经下发、但读回没有完成：当前状态未能确认，不能说生效也不能说已恢复。 */
+    private fun unconfirmed(log: List<String>): TuneOutcome =
+        TuneOutcome(ok = false, summary = "已下发，但读回没有完成（特权通道不可用），当前状态未能确认，详见输出", output = log)
+
+    private fun commandFailure(result: ShellResult, log: List<String>): TuneOutcome =
+        TuneOutcome(ok = false, summary = reasonOf(result), output = log)
+
+    private fun reasonOf(result: ShellResult): String = execFailureReason(
+        error = null,
+        timedOut = result.timedOut,
+        streamAbandoned = result.streamAbandoned,
+        exitCode = result.exitCode,
+        stderrTail = lastNonBlankLine(result.stderr),
+    ) ?: "执行失败"
+
+    /** 恢复原值的命令执行得怎么样，接在「没有生效（…）」后面。 */
+    private fun restoreNote(result: ShellResult?, label: String): String = when {
+        result == null -> "，恢复为 $label 的命令没有执行（特权通道不可用），当前状态可能仍是上面的读回值"
+        !result.isSuccess -> "，恢复为 $label 的命令被系统拒绝（${reasonOf(result)}）"
+        else -> "，已恢复为 $label"
     }
 }

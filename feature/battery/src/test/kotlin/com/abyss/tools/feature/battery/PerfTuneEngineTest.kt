@@ -19,6 +19,8 @@ class PerfTuneEngineTest {
     private class ScriptedGateway : ShellGateway {
         private val scripts = LinkedHashMap<String, MutableList<ShellResult>>()
         private val failing = mutableSetOf<String>()
+        private val failAt = HashMap<String, MutableSet<Int>>()
+        private val calls = HashMap<String, Int>()
         val executed = mutableListOf<String>()
 
         fun on(command: String, vararg results: ShellResult) {
@@ -29,9 +31,16 @@ class PerfTuneEngineTest {
             failing += command
         }
 
+        /** 让同一条命令的第 [occurrence] 次调用（从 1 数起）以通道失败返回。 */
+        fun failCall(command: String, occurrence: Int) {
+            failAt.getOrPut(command) { mutableSetOf() } += occurrence
+        }
+
         override suspend fun exec(command: String): Result<ShellResult> {
             executed += command
-            if (command in failing) {
+            val call = (calls[command] ?: 0) + 1
+            calls[command] = call
+            if (command in failing || call in failAt[command].orEmpty()) {
                 return Result.failure(ShizukuUnavailableException("Shizuku 未运行"))
             }
             val queue = scripts[command]
@@ -153,7 +162,7 @@ class PerfTuneEngineTest {
         val off = runBlocking { engine.pinRare(pkg, false) }
         assertTrue(off.summary, off.ok)
         assertTrue(off.summary, off.summary.contains("工作集"))
-        assertEquals(listOf("am set-standby-bucket $pkg working_set", bucketGet), gateway.executed)
+        assertEquals("先读原分档，再恢复，再读回", listOf(bucketGet, "am set-standby-bucket $pkg working_set", bucketGet), gateway.executed)
     }
 
     @Test
@@ -276,6 +285,43 @@ class PerfTuneEngineTest {
         assertFalse(outcome.ok)
         assertTrue(outcome.output.single(), outcome.output.single().contains("Shizuku 未运行"))
         assertEquals(listOf(backgroundGet), gateway.executed)
+    }
+
+    @Test
+    fun `下发成功但读回时通道断开 - 如实说当前状态未能确认`() {
+        val gateway = ScriptedGateway()
+        gateway.on(backgroundGet, ok("No operations."))
+        gateway.on(backgroundIgnore, ok(""))
+        gateway.failCall(backgroundGet, 2)
+        val outcome = runBlocking { PerfTuneEngine(gateway).restrictBackground(pkg, true) }
+        assertFalse(outcome.ok)
+        assertTrue(outcome.summary, outcome.summary.contains("未能确认"))
+        assertEquals(listOf(backgroundGet, backgroundIgnore, backgroundGet), gateway.executed)
+    }
+
+    @Test
+    fun `读回不一致且恢复命令没有执行 - 不说已恢复`() {
+        val gateway = ScriptedGateway()
+        gateway.on(backgroundGet, ok("RUN_IN_BACKGROUND: allow"), ok("RUN_IN_BACKGROUND: allow"))
+        gateway.on(backgroundIgnore, ok(""))
+        gateway.fail(backgroundAllow)
+        val outcome = runBlocking { PerfTuneEngine(gateway).restrictBackground(pkg, true) }
+        assertFalse(outcome.ok)
+        assertTrue(outcome.summary, outcome.summary.contains("恢复为 allow 的命令没有执行"))
+        assertTrue("不说「已恢复」", !outcome.summary.contains("已恢复"))
+        assertEquals(gateway.executed.last(), backgroundAllow)
+    }
+
+    @Test
+    fun `动画加速 - 通道在读原值时就不可用，不再往下写`() {
+        val gateway = ScriptedGateway()
+        PerfTuneCommands.ANIMATION_KEYS.forEach { key -> gateway.on("settings get global $key", ok("1.0")) }
+        gateway.failCall("settings get global ${PerfTuneCommands.ANIMATION_KEYS[1]}", 1)
+        val outcome = runBlocking { PerfTuneEngine(gateway).setAnimationFast(true) }
+        assertFalse(outcome.ok)
+        assertTrue(outcome.summary, outcome.summary.contains("命令没有执行"))
+        assertTrue("一条写命令都不该发", gateway.executed.none { it.startsWith("settings put global") })
+        assertEquals(2, gateway.executed.size)
     }
 
     @Test
