@@ -320,6 +320,10 @@ data class ColorTokens(
     val opacity: Double = 1.0,
     /** `#RRGGBB` 大小写十六进制；null = 不染色。 */
     val tintHex: String? = null,
+    /** 内容底色：给落在安全空档里的内容垫一层与文字同色系的半透明圆角底（默认关）。 */
+    val pill: Boolean = false,
+    /** 内容底色的不透明度（0.1–0.8）。 */
+    val pillOpacity: Double = 0.3,
 )
 
 @Serializable
@@ -492,6 +496,8 @@ object TokenBounds {
     val OPACITY_RANGE = 0.0..1.0
     val ICON_ORDER_MAX = IconSlot.entries.size
     const val TINT_HEX_PATTERN = "^#[0-9A-Fa-f]{6}$"
+    const val PILL_OPACITY_MIN = 0.1
+    const val PILL_OPACITY_MAX = 0.8
     const val SHA256_PATTERN = "^[0-9a-f]{64}$"
     val SAFE_FILE_NAME = Regex("^[^/\\\\\\p{Cntrl}]{1,80}$")
 }
@@ -581,6 +587,11 @@ fun validateStatusBarContract(contract: StatusBarContract, geometryFingerprint: 
     }
     tokens.color.tintHex?.let {
         if (!TINT_HEX.matches(it)) bad("染色须为 #RRGGBB 形态", "color.tintHex=$it")
+    }
+    tokens.color.pillOpacity.let {
+        if (it < TokenBounds.PILL_OPACITY_MIN || it > TokenBounds.PILL_OPACITY_MAX || it.isNaN()) {
+            bad("内容底色不透明度须在 10%–80%", "color.pillOpacity=$it")
+        }
     }
 
     val lyrics = contract.lyrics

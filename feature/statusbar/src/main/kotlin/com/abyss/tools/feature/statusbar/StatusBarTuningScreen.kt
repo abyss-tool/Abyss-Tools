@@ -1501,6 +1501,22 @@ private fun ColorConfig(contract: StatusBarContract, editor: ContractEditor) {
         onCommit = { value -> editor.tokens { it.copy(barHeightDp = value.toInt()) } },
     )
     ToggleRow(
+        title = "内容底色",
+        detail = "给落在安全空档里的内容垫一层与文字同色系的半透明圆角底，只画在安全空档内",
+        checked = contract.tokens.color.pill,
+        onChange = { value -> editor.tokens { it.copy(color = it.color.copy(pill = value)) } },
+    )
+    if (contract.tokens.color.pill) {
+        SliderRow(
+            title = "底色不透明度",
+            valueText = "${(contract.tokens.color.pillOpacity * 100).toInt()}%",
+            value = contract.tokens.color.pillOpacity.toFloat(),
+            range = TokenBounds.PILL_OPACITY_MIN.toFloat()..TokenBounds.PILL_OPACITY_MAX.toFloat(),
+            steps = 6,
+            onCommit = { value -> editor.tokens { it.copy(color = it.color.copy(pillOpacity = (value * 10).toInt() / 10.0)) } },
+        )
+    }
+    ToggleRow(
         title = "跟随系统减少动态效果",
         checked = contract.tokens.motion.followReduceMotion,
         onChange = { value -> editor.tokens { it.copy(motion = it.motion.copy(followReduceMotion = value)) } },
