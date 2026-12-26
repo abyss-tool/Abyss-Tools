@@ -1,6 +1,7 @@
 package com.abyss.tools.nexus
 
 import android.content.Context
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -9,6 +10,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.abyss.tools.ServiceRegistry
 import com.abyss.tools.core.privilege.NexusPhase
 import com.abyss.tools.core.shell.ProviderDetector
+import com.abyss.tools.core.shell.ShizuposedProbe
+import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ProviderId
 import com.abyss.tools.core.shell.ProviderStatus
 import com.abyss.tools.core.shell.ProviderState
@@ -147,5 +150,11 @@ private fun buildConsoleState(
         tierMissing = privilegeSnapshot.toNextTier?.second?.map { it.label } ?: emptyList(),
         audit = audit,
         activationChannels = NexusConsoleLogic.activationChannels(adbCommand),
+        execReady = runtime.execReady,
+        sdkInt = Build.VERSION.SDK_INT,
+        // ShizuPosed 检测失败按「暂不可读」展示，不猜状态
+        shizuposed = runCatching {
+            ShizuposedProbe(context) { ShizukuMonitor.current() is ShizukuStatus.Running }.probe()
+        }.getOrNull(),
     )
 }

@@ -3,6 +3,7 @@ package com.abyss.tools.feature.shizukukit
 import com.abyss.tools.core.shell.ProviderId
 import com.abyss.tools.core.shell.ProviderStatus
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -107,4 +108,41 @@ class NexusConsoleLogicTest {
         status = status,
         caps = emptySet(),
     )
+
+    @Test
+    fun `无线调试配对码必须是 6 位数字`() {
+        assertTrue(WirelessDebugGuide.validCode("123456"))
+        assertFalse(WirelessDebugGuide.validCode("12345"))
+        assertFalse(WirelessDebugGuide.validCode("1234567"))
+        assertFalse(WirelessDebugGuide.validCode("12345a"))
+        assertFalse(WirelessDebugGuide.validCode(" 12345"))
+        assertEquals("请输入配对码", WirelessDebugGuide.codeError(""))
+        assertEquals("配对码是 6 位数字", WirelessDebugGuide.codeError("12345"))
+        assertNull(WirelessDebugGuide.codeError("000000"))
+    }
+
+    @Test
+    fun `无线调试地址解析与命令拼接`() {
+        assertEquals("192.168.1.5" to 37845, WirelessDebugGuide.parseAddress("192.168.1.5:37845"))
+        assertEquals("fe80::1" to 40000, WirelessDebugGuide.parseAddress("[fe80::1]:40000"))
+        assertNull(WirelessDebugGuide.parseAddress("192.168.1.5"))
+        assertNull(WirelessDebugGuide.parseAddress("192.168.1.5:0"))
+        assertNull(WirelessDebugGuide.parseAddress("192.168.1.5:70000"))
+        assertNull(WirelessDebugGuide.parseAddress(":37845"))
+        assertNull(WirelessDebugGuide.parseAddress("fe80::1:40000"))
+        assertNull(WirelessDebugGuide.parseAddress("192.168.1.5 :37845"))
+        assertEquals("adb pair 192.168.1.5:37845 123456", WirelessDebugGuide.pairCommand("192.168.1.5:37845", "123456"))
+        assertEquals("adb pair [fe80::1]:40000 123456", WirelessDebugGuide.pairCommand("[fe80::1]:40000", "123456"))
+        assertEquals("", WirelessDebugGuide.pairCommand("bad", "123456"))
+        assertEquals("adb connect 192.168.1.5:40312", WirelessDebugGuide.connectCommand("192.168.1.5:40312"))
+        assertEquals("地址格式应为 IP:端口", WirelessDebugGuide.addressError("abc"))
+        assertNull(WirelessDebugGuide.addressError("1.2.3.4:5555"))
+    }
+
+    @Test
+    fun `无线调试自 Android 11 起可用`() {
+        assertFalse(WirelessDebugGuide.supported(29))
+        assertTrue(WirelessDebugGuide.supported(30))
+        assertTrue(WirelessDebugGuide.IN_APP_PAIRING_NOTE.contains("原生库"))
+    }
 }

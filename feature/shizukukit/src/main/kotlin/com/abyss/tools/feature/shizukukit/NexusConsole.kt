@@ -42,6 +42,7 @@ import com.abyss.tools.core.shell.BuiltinPrivilegeCommands
 import com.abyss.tools.core.shell.ProviderCapability
 import com.abyss.tools.core.shell.ProviderState
 import com.abyss.tools.core.shell.ProviderStatus
+import com.abyss.tools.core.shell.ShizuposedStatus
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -94,6 +95,12 @@ data class NexusConsoleState(
     val audit: List<NexusAuditRow> = emptyList(),
     /** 激活矩阵：六通道展示行（含分步引导与「未验证」状态）。 */
     val activationChannels: List<NexusActivationChannel> = emptyList(),
+    /** 归墟常驻服务是否就绪到可以执行命令（内置特权为主的通道判定）。 */
+    val execReady: Boolean = false,
+    /** 系统 SDK 版本（决定无线调试配对向导是否可用）。 */
+    val sdkInt: Int = 0,
+    /** ShizuPosed 检测结果（null = 暂不可读）。 */
+    val shizuposed: ShizuposedStatus? = null,
 )
 
 @Composable
@@ -112,6 +119,9 @@ fun NexusConsoleScreen(
     val context = LocalContext.current
     var selectedChannel by remember { mutableStateOf<NexusActivationChannel?>(null) }
     var startNote by remember { mutableStateOf<String?>(null) }
+    var showWireless by remember { mutableStateOf(false) }
+    // 配对向导打开期间才发现无线调试服务（离开向导即停止）
+    val wirelessServices by rememberAdbWirelessServices(active = showWireless)
 
     Column(
         modifier = Modifier
@@ -121,20 +131,32 @@ fun NexusConsoleScreen(
         KitHeader(
             onBack = onBack,
             title = "归墟引擎",
-            subtitle = "全 App 唯一取权入口 · 第 7 Provider",
+            subtitle = "内置特权为主 · Shizuku 兼容 · 全 App 唯一取权入口",
+        )
+
+        NexusChannelOverviewCard(
+            state = state,
+            onOpenWireless = { showWireless = true },
+            onCopyCommand = { copyToClipboard(context, state.adbCommand) },
+            onRootStart = { startNote = onStartRoot() },
+            onOpenShizuku = onOpenShizuku,
         )
 
         NexusStatusCard(state)
-
-        NexusTierCard(state, onOpenShizuku = onOpenShizuku)
-
-        NexusProviderCard(state)
 
         NexusActivationCard(
             state = state,
             onCopy = { copyToClipboard(context, state.adbCommand) },
             onOpenGuide = { selectedChannel = it },
         )
+
+        NexusBuiltinPrivilegeCard(channelReady = shellChannelReady, onGrant = onGrantPrivilege)
+
+        NexusShizuposedCard(status = state.shizuposed, onOpenShizuku = onOpenShizuku)
+
+        NexusTierCard(state, onOpenShizuku = onOpenShizuku)
+
+        NexusProviderCard(state)
 
         NexusDiagnosticsCard(state)
 
@@ -148,8 +170,6 @@ fun NexusConsoleScreen(
         )
 
         NexusHookCard()
-
-        NexusBuiltinPrivilegeCard(channelReady = shellChannelReady, onGrant = onGrantPrivilege)
     }
 
     selectedChannel?.let { channel ->
@@ -157,6 +177,15 @@ fun NexusConsoleScreen(
             channel = channel,
             onCopy = { copyToClipboard(context, it) },
             onDismiss = { selectedChannel = null },
+        )
+    }
+
+    if (showWireless) {
+        WirelessPairingSheet(
+            adbCommand = state.adbCommand,
+            discovered = wirelessServices,
+            onDismiss = { showWireless = false },
+            onCopy = { copyToClipboard(context, it) },
         )
     }
 }

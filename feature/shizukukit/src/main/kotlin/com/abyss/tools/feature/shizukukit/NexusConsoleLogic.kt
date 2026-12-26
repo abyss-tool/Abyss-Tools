@@ -101,6 +101,97 @@ object NexusConsoleLogic {
         if (copied) "已复制诊断" else "复制诊断信息"
 }
 
+/**
+ * 无线调试配对向导的纯逻辑（N-NXS-003 §7「无线调试」通道的细化）。
+ *
+ * 诚实边界：应用内直接完成配对需要 TLS 导出密钥材料（AOSP pairing_connection.cpp
+ * 把 64 字节 EKM 拼进配对密码再喂给 SPAKE2），Java 公开接口拿不到它，必须带
+ * 原生库。本仓不捆绑二进制，所以向导产出的是电脑或其它设备上的配对与连接命令，
+ * 以及自动发现到的地址；不在应用内假装完成了配对。
+ */
+object WirelessDebugGuide {
+
+    /** 无线调试自 Android 11（API 30）起提供。 */
+    const val MIN_SDK: Int = 30
+
+    /** 配对码固定 6 位数字。 */
+    const val CODE_LENGTH: Int = 6
+
+    const val PAIRING_SERVICE_TYPE: String = "_adb-tls-pairing._tcp."
+
+    const val CONNECT_SERVICE_TYPE: String = "_adb-tls-connect._tcp."
+
+    /** 应用内直接配对暂不可用的原因（界面如实展示）。 */
+    const val IN_APP_PAIRING_NOTE: String =
+        "应用内直接配对需要 TLS 导出密钥材料，Java 公开接口拿不到，必须带原生库，" +
+            "本仓不捆绑二进制，这里提供的是电脑或其它设备上的配对命令"
+
+    fun supported(sdkInt: Int): Boolean = sdkInt >= MIN_SDK
+
+    /** 配对码合法：恰好 6 位数字。 */
+    fun validCode(code: String): Boolean = code.length == CODE_LENGTH && code.all { it in '0'..'9' }
+
+    /** 配对码的人话校验结论；合法返回 null。 */
+    fun codeError(code: String): String? = when {
+        code.isEmpty() -> "请输入配对码"
+        !validCode(code) -> "配对码是 6 位数字"
+        else -> null
+    }
+
+    /**
+     * 解析「IP:端口」（IPv6 写成 `[地址]:端口`）。不合法返回 null：
+     * 没有端口、端口越界、主机为空、含空白。
+     */
+    fun parseAddress(raw: String): Pair<String, Int>? {
+        val text = raw.trim()
+        if (text.isEmpty() || text.any { it.isWhitespace() }) return null
+        val host: String
+        val portText: String
+        if (text.startsWith("[")) {
+            val end = text.indexOf(']')
+            if (end <= 1 || end + 1 >= text.length || text[end + 1] != ':') return null
+            host = text.substring(1, end)
+            portText = text.substring(end + 2)
+        } else {
+            val colon = text.lastIndexOf(':')
+            if (colon <= 0 || colon != text.indexOf(':')) return null
+            host = text.substring(0, colon)
+            portText = text.substring(colon + 1)
+        }
+        if (host.isEmpty() || portText.isEmpty() || portText.any { it !in '0'..'9' }) return null
+        val port = portText.toIntOrNull() ?: return null
+        if (port !in 1..65535) return null
+        return host to port
+    }
+
+    /** 地址的人话校验结论；合法返回 null。 */
+    fun addressError(raw: String): String? = when {
+        raw.isBlank() -> "请输入地址"
+        parseAddress(raw) == null -> "地址格式应为 IP:端口"
+        else -> null
+    }
+
+    /** 电脑端配对命令（配对码随命令给出，避免交互输入）。 */
+    fun pairCommand(address: String, code: String): String {
+        val parsed = parseAddress(address) ?: return ""
+        val host = if (parsed.first.contains(':')) "[${parsed.first}]" else parsed.first
+        return "adb pair $host:${parsed.second} $code"
+    }
+
+    /** 电脑端连接命令（配对后连接的是无线调试主页显示的连接端口，不是配对端口）。 */
+    fun connectCommand(address: String): String {
+        val parsed = parseAddress(address) ?: return ""
+        val host = if (parsed.first.contains(':')) "[${parsed.first}]" else parsed.first
+        return "adb connect $host:${parsed.second}"
+    }
+
+    /**
+     * 在同一台手机的无线调试主页上，连接端口与配对端口不同：向导分别展示。
+     * 自动发现到连接服务时用它补全连接命令，否则提示用户手动输入。
+     */
+    fun connectAddressHint(discovered: String?, manual: String): String = discovered ?: manual
+}
+
 /** 激活引导步骤（只展示；`command` 非空时可一键复制）。 */
 data class NexusGuideStep(
     val text: String,
