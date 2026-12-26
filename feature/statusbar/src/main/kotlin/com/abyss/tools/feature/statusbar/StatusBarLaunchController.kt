@@ -325,6 +325,7 @@ internal class StatusBarLaunchController(
             id = ACTION_ID_OVERLAY,
             scope = toEffectScope(method.scope),
             apply = {
+                StatusBarOverlapGuard.resetVerifyFailure()
                 markSurface(MethodId.OVERLAY_BAR, add = true)
                 ensureEngine()
             },
@@ -444,15 +445,19 @@ internal class StatusBarLaunchController(
         StatusBarPrefs.setBlacklistPrevious(context, null)
     }
 
+    /** 执行并取标准输出；通道不可用时抛出带原因的异常（不吞成「读不到」）。 */
     private suspend fun execGet(shell: ShellGateway, command: String): String? =
-        shell.exec(command).getOrNull()
-            ?.takeIf { it.exitCode == 0 }
+        shell.exec(command).getOrElse { failure -> throw channelFailure(failure) }
+            .takeIf { it.exitCode == 0 }
             ?.stdout?.trim()
             ?.takeIf { it.isNotEmpty() && it != "null" }
 
+    private fun channelFailure(failure: Throwable): IllegalStateException =
+        IllegalStateException(failure.message ?: failure.javaClass.simpleName)
+
     private suspend fun execChecked(shell: ShellGateway, command: String) {
         val result = shell.exec(command)
-            .getOrElse { failure -> throw IllegalStateException("shell 不可用：${failure.javaClass.simpleName}") }
+            .getOrElse { failure -> throw channelFailure(failure) }
         if (result.exitCode != 0) throw IllegalStateException("exit=${result.exitCode} ${result.stderr.take(200)}")
     }
 
@@ -460,6 +465,18 @@ internal class StatusBarLaunchController(
         val state = runner.run(action)
         return when (state) {
             is EffectState.Applied -> {
+                // 覆盖层挂上了、读回也通过，但此刻一帧内容都没画（最常见：只开网速且空闲时隐藏）——
+                // 在结果卡的覆盖层一栏如实说明，不让用户以为「已生效」却什么都没看到
+                if (methodId == MethodId.OVERLAY_BAR && StatusBarOverlapGuard.lastFrameDrewNothing()) {
+                    ledger.recordOverlap(
+                        listOf(
+                            OverlapReason(
+                                "已挂上，但此刻没有可显示的内容（例如开启了「空闲时隐藏网速」且当前没有流量）",
+                                "frame empty",
+                            ),
+                        ),
+                    )
+                }
                 ledger.record(MethodAttempt(feature, methodId, AttemptState.APPLIED, ""))
                 true
             }
@@ -474,7 +491,11 @@ internal class StatusBarLaunchController(
                     emptyList()
                 }
                 val dropReason = guardReasons.lastOrNull { it.detail?.startsWith("DROP") == true }
-                val why = dropReason?.message ?: guardReasons.lastOrNull()?.message ?: state.reason
+                // 顺序：守卫的摘窗原因 → 读回失败的具体原因 → 守卫的其它原因 → 执行器的通用原因
+                val why = dropReason?.message
+                    ?: StatusBarOverlapGuard.lastVerifyFailure
+                    ?: guardReasons.lastOrNull()?.message
+                    ?: state.reason
                 val hint = if (dropReason != null) {
                     "状态栏可用间隙太窄：请校准后重试，或换一种显示方式"
                 } else {
@@ -486,13 +507,9 @@ internal class StatusBarLaunchController(
             }
             is EffectState.Blocked -> {
                 gate.noteFailure(methodId)
-                // 只有图标黑名单经 Shizuku 下发；悬浮窗 / 通知 / 小组件 / 磁贴与 Shizuku 无关，
-                // 不能一律说「Shizuku 未就绪」—— 如实给出下发的具体错误
-                val why = if (methodId == MethodId.SHIZUKU_ICON_BLACKLIST) {
-                    state.error.humanMessage
-                } else {
-                    state.error.technicalDetail?.let { "未能点亮：$it" } ?: state.error.humanMessage
-                }
+                // 执行器的通用文案写的是「Shizuku 未就绪或系统拒绝」，对悬浮窗 / 通知 / 小组件 /
+                // 磁贴并不成立 —— 有具体原因（下发的真实报错）就优先写具体原因
+                val why = state.error.technicalDetail ?: state.error.humanMessage
                 ledger.record(MethodAttempt(feature, methodId, AttemptState.BLOCKED, why))
                 false
             }
