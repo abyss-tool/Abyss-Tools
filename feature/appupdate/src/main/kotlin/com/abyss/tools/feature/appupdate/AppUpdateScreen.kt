@@ -875,6 +875,7 @@ private fun ReleasePanel(
 }
 
 /** 安装包选择弹层：APK 资产单选列表（点选即定并关闭，页面摘要行回显当前项）。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReleaseAssetSheet(
     assets: List<ReleaseAsset>,
