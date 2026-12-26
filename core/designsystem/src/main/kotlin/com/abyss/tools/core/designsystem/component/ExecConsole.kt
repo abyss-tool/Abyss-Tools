@@ -132,7 +132,14 @@ class ExecConsoleEntry(val command: String) {
         }
 
     /** 结论指纹（状态 + 原因）：用来判断这次失败是不是「新情况」。 */
-    internal fun outcomeKey(): String = "${status.name}|${reason}"
+    private fun outcomeKey(): String = "${status.name}|${reason}"
+
+    /**
+     * 上一次结束时的结论指纹。重跑开始时不清（[reason] 等会被清空），
+     * 否则每次重跑都会把同一个失败当成新情况、反复弹出小窗。
+     */
+    internal var lastOutcome: String? = null
+        private set
 
     internal fun restart(runId: Long, at: Long, again: Boolean) {
         activeRunId = runId
@@ -176,6 +183,7 @@ class ExecConsoleEntry(val command: String) {
         elapsedMs = elapsed
         truncated = outputTruncated
         linesDropped = linesDropped || dropped
+        lastOutcome = outcomeKey()
     }
 }
 
@@ -254,7 +262,7 @@ class ExecConsoleState {
         val entry = index[command] ?: return
         // 同一命令又被执行了一次：迟到的旧结果不覆盖新一轮
         if (entry.activeRunId != runId) return
-        val before = entry.outcomeKey()
+        val before = entry.lastOutcome
         val next = when {
             issue != null -> ExecConsoleStatus.CHANNEL_ERROR
             reason != null -> ExecConsoleStatus.FAILED
@@ -269,7 +277,7 @@ class ExecConsoleState {
             outputTruncated = truncated,
             dropped = linesDropped,
         )
-        val isNewFailure = next != ExecConsoleStatus.SUCCESS && entry.outcomeKey() != before
+        val isNewFailure = next != ExecConsoleStatus.SUCCESS && entry.lastOutcome != before
         if (!isNewFailure) return
         // 失败自动展开并定位到这一条；同一条命令以同样的原因反复失败不反复打扰
         selectedCommand = command

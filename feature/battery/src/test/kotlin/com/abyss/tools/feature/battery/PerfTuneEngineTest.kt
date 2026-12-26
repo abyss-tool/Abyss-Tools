@@ -179,7 +179,7 @@ class PerfTuneEngineTest {
     }
 
     @Test
-    fun `动画加速 - 三项都读回为 0.5 才算开启，关闭恢复 1.0`() {
+    fun `动画加速 - 三项都读回为半速才算开启，关闭恢复原速`() {
         val gateway = ScriptedGateway()
         PerfTuneCommands.ANIMATION_KEYS.forEach { key ->
             // 依次供：探测 / 开启前读回 / 开启后读回 / 关闭前读回 / 关闭后读回
