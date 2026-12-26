@@ -151,6 +151,13 @@ class StatusBarOverlayService : Service(), StatusBarOverlapGuard.Host {
         }
         val previous = contract
         contract = next
+        // 在线歌词开关跟着契约走：刚打开时对当前这首歌补查一次，关掉就清掉内存里的歌词
+        OnlineLyricsStore.enabled = next.lyrics.online
+        if (next.lyrics.online) {
+            if (previous?.lyrics?.online != true) OnlineLyricsStore.request(LyricsBus.now.value)
+        } else {
+            OnlineLyricsStore.clear()
+        }
         // 契约变了：重叠裁决必须重算（复刻项许可 / 避让策略 / 校准区都可能在契约里）
         StatusBarOverlapGuard.invalidate()
         overlay?.let { revalidate(next) }
@@ -171,7 +178,7 @@ class StatusBarOverlayService : Service(), StatusBarOverlapGuard.Host {
     private fun render(snapshot: BarSnapshot) {
         val current = contract ?: return
         val playing = LyricsBus.now.value
-        val line = LyricsResolver.resolve(lrc, playing, current.lyrics.maxChars)
+        val line = LyricsResolver.resolve(current.lyrics, lrc, playing, OnlineLyricsStore.current(playing))
         val enriched = snapshot.copy(lyric = line?.text, lyricPlaying = line != null && playing?.playing == true)
         val content = BarContentBuilder.build(current, enriched)
         lastContent = content

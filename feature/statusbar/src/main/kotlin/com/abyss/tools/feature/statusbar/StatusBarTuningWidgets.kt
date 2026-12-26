@@ -121,8 +121,9 @@ internal fun InAppStatusBar(
         BarMetrics(density.density, density.density * density.fontScale)
     }
 
+    // 在线歌词的结果不是 Compose 状态：跟着每秒一次的快照重算即可拿到最新结果
     val line = remember(lrc, playing, snapshot, contract) {
-        LyricsResolver.resolve(lrc, playing, contract.lyrics.maxChars)
+        LyricsResolver.resolve(contract.lyrics, lrc, playing, OnlineLyricsStore.current(playing))
     }
     val content = remember(contract, snapshot, line, playing) {
         BarContentBuilder.build(
