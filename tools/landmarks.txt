@@ -511,6 +511,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 # ── N-SBAR-001 · 状态栏调整控制（2026-12，ADR-021 能力边界）──────────
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_STATUS_BAR_TUNING = "status-bar-tuning" :: 工具目录稳定 id
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_STATUS_BAR_TUNING -> StatusBarTuningScreen( :: 功能页路由
+app/src/main/kotlin/com/abyss/tools/ui/paging/PagingTabContent.kt :: ToolCatalog.ID_STATUS_BAR_TUNING -> StatusBarTuningScreen( :: 功能页路由（分页壳同构；此前分页壳缺这一条路由，状态栏调整进不去）
 feature/statusbar/src/main/kotlin/com/abyss/tools/feature/statusbar/StatusBarTuningScreen.kt :: fun StatusBarTuningScreen( :: 功能页入口
 core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/LaunchOrchestrator.kt :: fun planLaunch( :: 启动决策纯函数入口
 core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/ClockCalendar.kt :: private val TABLE = intArrayOf( :: 农历年表（香港天文台官方表派生，tools/gen_lunar_table.py 可复现）

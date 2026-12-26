@@ -232,7 +232,10 @@ fun StatusBarTuningScreen(
     /** 打开校准：覆盖层在屏会挡住原状态栏，先全部关闭（保存后需重新启动）。 */
     fun startCalibration() {
         // `contract` 在下方才声明：局部函数先于它，取同一真相源的 prefs
-        val current = prefs.contract ?: return
+        val current = prefs.contract ?: run {
+            error = "配置无法识别，请先恢复默认"
+            return
+        }
         scope.launch {
             if (StatusBarOverlayService.running) {
                 withContext(Dispatchers.Default) { controller.stop(current) }
@@ -251,7 +254,10 @@ fun StatusBarTuningScreen(
 
     /** 显式交接（§5.5）：请信号显示伪装让贤，再把本功能的显示面启动起来。 */
     fun handOffOverlay() {
-        val current = prefs.contract ?: return
+        val current = prefs.contract ?: run {
+            error = "配置无法识别，请先恢复默认"
+            return
+        }
         scope.launch {
             handing = true
             if (StatusBarOverlapGuard.handoffFromSignalDisguise()) {
@@ -329,6 +335,15 @@ fun StatusBarTuningScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         StatusBarHeader(onBack = onBack)
+        // 失败原因固定在页头之下，不随内容滚走：启动 / 交接 / 导入 / 导出的报错都看得到
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+        ) {
+            error?.let { NoteText(it, ChipTone.ERROR) }
+            StatusBarOverlayService.lastError?.let { NoteText(it, ChipTone.WARN) }
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -396,14 +411,24 @@ fun StatusBarTuningScreen(
                         }
                     },
                 )
+                // 图标黑名单经 Shizuku 下发：未就绪时在这里给出授权入口，不必离开本页
+                if (preview.iconHiding.mode == IconHidingMode.SHIZUKU_BLACKLIST) {
+                    ValueRow(
+                        label = "Shizuku 图标黑名单",
+                        value = if (shizukuReady) "已就绪" else "未就绪",
+                        trailing = {
+                            if (!shizukuReady) {
+                                TextButton(onClick = { onOpenCapability(Capability.SHIZUKU_SHELL) }) { Text("去授权") }
+                            }
+                        },
+                    )
+                }
                 if (migratedNote) {
                     NoteText("已从旧版配置补齐避让策略（契约 v1.1.0），可在「恢复」里回滚上一份", ChipTone.INFO)
                 }
                 if (surfaces.isNotEmpty()) {
                     NoteText("已点亮：${surfaces.joinToString("、") { LaunchRegistry.method(it).label }}", ChipTone.OK)
                 }
-                StatusBarOverlayService.lastError?.let { NoteText(it, ChipTone.WARN) }
-                error?.let { NoteText(it, ChipTone.ERROR) }
             }
 
             if (contract == null) {

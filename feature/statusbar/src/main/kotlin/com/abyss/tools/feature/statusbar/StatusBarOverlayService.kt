@@ -238,7 +238,9 @@ class StatusBarOverlayService : Service(), StatusBarOverlapGuard.Host {
         val displayMetrics = resources.displayMetrics
         val decision = StatusBarOverlapGuard.beginAttach(this, current, BarMetrics(displayMetrics.density, displayMetrics.scaledDensity))
         if (decision.action == OverlapAction.DROP_OVERLAY) {
-            val reason = decision.reasons.last()
+            // 原因可能不止一条：摘窗那一条的 detail 以 DROP 开头，优先取它
+            val reason = decision.reasons.lastOrNull { it.detail?.startsWith("DROP") == true }
+                ?: decision.reasons.last()
             lastError = reason.message
             BarDiagnostics.info("覆盖层未启动：${reason.message}｜${reason.detail}")
             // 信号伪装可能马上回来的「预留」只是等一等：显示面清单不动，2 s 后由守卫回调再试；
@@ -310,7 +312,7 @@ class StatusBarOverlayService : Service(), StatusBarOverlapGuard.Host {
     }
 
     private fun dropOverlay(reasons: List<OverlapReason>) {
-        val reason = reasons.last()
+        val reason = reasons.lastOrNull { it.detail?.startsWith("DROP") == true } ?: reasons.last()
         lastError = reason.message
         removeOverlayWindow(reason)
         fallbackAfterDrop(reason)

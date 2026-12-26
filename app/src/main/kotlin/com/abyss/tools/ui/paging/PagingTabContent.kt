@@ -41,6 +41,7 @@ import com.abyss.tools.feature.anur.AnurDetailScreen
 import com.abyss.tools.feature.anur.AnurScreen
 import com.abyss.tools.feature.backup.BackupScreen
 import com.abyss.tools.feature.battery.BatteryDoctorScreen
+import com.abyss.tools.feature.statusbar.StatusBarTuningScreen
 import com.abyss.tools.feature.battery.TelemetryScreen
 import com.abyss.tools.feature.blueprint.BlueprintScreen
 import com.abyss.tools.feature.blueprint.BlueprintTab
@@ -879,6 +880,14 @@ private fun PagingScreenRouter(
                 )
 
                 ToolCatalog.ID_TELEMETRY -> TelemetryScreen(
+                    onBack = { backStack.pop() },
+                )
+
+                ToolCatalog.ID_STATUS_BAR_TUNING -> StatusBarTuningScreen(
+                    gateway = registry.nexusShellGateway,
+                    shizukuStatus = shizukuStatus,
+                    privilegeSnapshot = privilegeSnapshot,
+                    onOpenCapability = onOpenCapability,
                     onBack = { backStack.pop() },
                 )
 
