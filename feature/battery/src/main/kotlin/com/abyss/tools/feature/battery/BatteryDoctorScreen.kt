@@ -75,6 +75,7 @@ private enum class BatteryTab(val label: String) {
     OVERVIEW("总览"),
     OPTIMIZE("省电优化"),
     RESTRAIN("后台收编"),
+    PERF("性能优化"),
 }
 
 /** 待执行的高危动作（二次确认后才落命令）。 */
@@ -90,11 +91,14 @@ private data class PendingAction(
  * 电池与性能（N-BAT-001，v0.12 重构）。
  *
  * 与旧版的差异：
- *  - 单列长滚动改为**三分区**（总览 / 省电优化 / 后台收编），结论与开关分离；
+ *  - 单列长滚动改为**四分区**（总览 / 省电优化 / 后台收编 / 性能优化），结论与开关分离；
  *  - 耗电排行从纯文字改为**比例条**，一眼看出谁在吃电；
  *  - 新增**省电优化**：Doze 白名单读改（`dumpsys deviceidle whitelist`）、
  *    应用待机桶读改（`am get/set-standby-bucket`）、由排行推导的建议；
- *  - 所有写操作先弹确认，成功后给**可撤销**的逆命令（撤销即回原状）。
+ *  - 所有写操作先弹确认，成功后给**可撤销**的逆命令（撤销即回原状）；
+ *  - **性能优化**分区：后台限制 / 待机极少 / 动画加速三个开关与释放后台内存，
+ *    全部真实下发命令，状态取自设备读回，没有生效就恢复原值并写明原因
+ *    （见 [PerfTuneEngine]）。
  */
 @Composable
 fun BatteryDoctorScreen(
@@ -438,6 +442,8 @@ fun BatteryDoctorScreen(
                     onQueryBucket = ::queryBucket,
                     onSetBucket = ::askSetBucket,
                 )
+
+                BatteryTab.PERF -> PerfTunePanel(gateway = gateway, apps = apps)
 
                 BatteryTab.RESTRAIN -> RestrainTab(
                     estimate = estimate,
