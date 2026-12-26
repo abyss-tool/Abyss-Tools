@@ -23,12 +23,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,6 +58,7 @@ import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -74,6 +77,7 @@ import kotlinx.coroutines.withContext
  *  - shell 来源经文件管理器分块拷贝后移交 = 只读快照（编辑写回不可用，如实
  *    提示导出替换）。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SqlLabScreen(
     onBack: () -> Unit,
@@ -216,10 +220,20 @@ fun SqlLabScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("表", color = MaterialTheme.colorScheme.onSurface) })
-                    FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("SQL 控制台", color = MaterialTheme.colorScheme.onSurface) })
-                    Spacer(Modifier.weight(1f))
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+                        HudSegmentedButton(
+                            selected = tab == 0,
+                            onClick = { tab = 0 },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        ) { Text("表") }
+                        HudSegmentedButton(
+                            selected = tab == 1,
+                            onClick = { tab = 1 },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        ) { Text("SQL 控制台") }
+                    }
                     if (editMode) {
                         OutlinedButton(onClick = {
                             scope.launch {

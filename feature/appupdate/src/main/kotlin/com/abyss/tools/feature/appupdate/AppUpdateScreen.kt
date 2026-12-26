@@ -7,7 +7,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,12 +21,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
@@ -67,6 +66,7 @@ import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.update.ApkInstallGateway
 import java.io.File
@@ -736,7 +736,6 @@ private fun AppAssociationRow(installed: InstalledAppInfo?, packageName: String?
 
 // ── Release 面板 ──────────────────────────────────────────────────────
 
-@OptIn(ExperimentalMaterial3Api::class) // FilterChip：material3 实验标记按需 OptIn
 @Composable
 private fun ReleasePanel(
     check: ReleaseCheck,
@@ -749,6 +748,8 @@ private fun ReleasePanel(
     onOpenReleasePage: (String) -> Unit,
 ) {
     val release = check.release
+    // 选择收弹层：安装包单选从横滚 chips 收进弹层，页面只留摘要行
+    var showAssetSheet by remember { mutableStateOf(false) }
     Spacer(Modifier.size(8.dp))
     HorizontalDivider()
     Spacer(Modifier.size(8.dp))
@@ -797,26 +798,40 @@ private fun ReleasePanel(
         return
     }
 
-    Text(
-        text = "安装包",
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    val selected = apkAssets.firstOrNull { it.name == selectedAssetName } ?: apkAssets.first()
+
+    // 配置摘要行：当前安装包一句话 + 展开箭头（点击进弹层）
     Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .clickable { showAssetSheet = true }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        apkAssets.forEach { asset ->
-            FilterChip(
-                selected = asset.name == selectedAssetName,
-                onClick = { onSelectAsset(asset.name) },
-                label = { Text(assetChipLabel(asset)) },
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "安装包",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "已选 ${assetChipLabel(selected)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = "打开安装包选择",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
-    val selected = apkAssets.firstOrNull { it.name == selectedAssetName } ?: apkAssets.first()
     Text(
         text = assetSummary(selected),
         style = MaterialTheme.typography.bodySmall,
@@ -844,6 +859,95 @@ private fun ReleasePanel(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
+    }
+
+    if (showAssetSheet) {
+        ReleaseAssetSheet(
+            assets = apkAssets,
+            selectedAssetName = selectedAssetName,
+            onSelect = { assetName ->
+                showAssetSheet = false
+                onSelectAsset(assetName)
+            },
+            onDismiss = { showAssetSheet = false },
+        )
+    }
+}
+
+/** 安装包选择弹层：APK 资产单选列表（点选即定并关闭，页面摘要行回显当前项）。 */
+@Composable
+private fun ReleaseAssetSheet(
+    assets: List<ReleaseAsset>,
+    selectedAssetName: String?,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "选择安装包",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "共 ${assets.size} 个 APK · 点选后回页面安装",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(assets) { asset ->
+                    val selected = asset.name == selectedAssetName
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(
+                                if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                },
+                            )
+                            .clickable { onSelect(asset.name) }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = assetChipLabel(asset),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = asset.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (selected) {
+                            StatusChip(text = "当前", tone = ChipTone.INFO)
+                        }
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onDismiss) { Text("取消") }
+            }
+        }
     }
 }
 

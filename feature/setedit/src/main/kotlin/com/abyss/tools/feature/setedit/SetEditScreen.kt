@@ -23,11 +23,14 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +56,7 @@ import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.shell.ActionPhase
 import com.abyss.tools.core.shell.ActionRunner
@@ -73,6 +77,7 @@ import kotlinx.coroutines.launch
  *  - 恢复历史也走同一套断言；secure 命名空间部分键无权限时值为 null 是
  *    系统如实返回，页面原样显示 null 不猜测。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SetEditScreen(
     shizukuStatus: ShizukuStatus,
@@ -101,22 +106,18 @@ fun SetEditScreen(
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SetEditCommands.Namespace.entries.forEach { ns ->
-                FilterChip(
-                    selected = state.namespace == ns,
-                    onClick = { state.namespace = ns },
-                    label = {
-                        Text(
-                            text = ns.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    },
-                )
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+                SetEditCommands.Namespace.entries.forEachIndexed { index, ns ->
+                    HudSegmentedButton(
+                        selected = state.namespace == ns,
+                        onClick = { state.namespace = ns },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = SetEditCommands.Namespace.entries.size),
+                    ) { Text(ns.label) }
+                }
             }
-            Spacer(Modifier.weight(1f))
             FilterChip(
                 selected = state.favoritesOnly,
                 onClick = { state.favoritesOnly = !state.favoritesOnly },

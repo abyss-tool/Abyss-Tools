@@ -15,10 +15,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 
 /**
@@ -42,6 +46,7 @@ import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
  * 横向胶囊带；读取结果升为「当前值」大字卡；写入前弹「旧值 → 新值」对照。
  * 语义完全不变：get 只读，put 二次确认，非法键名/值就地拒绝。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsPanel(
     runner: KitRunner,
@@ -113,13 +118,13 @@ internal fun SettingsPanel(
             KitCard {
                 KitCardTitle("命名空间")
                 Spacer(Modifier.size(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingsCommands.Namespace.entries.forEach { ns ->
-                        FilterChip(
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SettingsCommands.Namespace.entries.forEachIndexed { index, ns ->
+                        HudSegmentedButton(
                             selected = ns == namespace,
                             onClick = { onNamespaceChange(ns) },
-                            label = { Text(ns.cli) },
-                        )
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = SettingsCommands.Namespace.entries.size),
+                        ) { Text(ns.cli) }
                     }
                 }
                 Spacer(Modifier.size(6.dp))

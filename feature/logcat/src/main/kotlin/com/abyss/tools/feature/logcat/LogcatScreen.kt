@@ -6,7 +6,7 @@ package com.abyss.tools.feature.logcat
 import android.content.ClipData
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -21,13 +21,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -36,6 +37,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,8 +61,11 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
+import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -126,6 +132,7 @@ fun LogcatScreen(
     var buffer by remember { mutableStateOf(LogcatQuery.Buffer.MAIN) }
     var follow by remember { mutableStateOf(false) }
     var exportError by remember { mutableStateOf<String?>(null) }
+    var showFilter by remember { mutableStateOf(false) }
 
     /**
      * 唯一采集动作：dump → 行级解析 → UiState.Data。首次进入即 Loading；
@@ -259,19 +266,13 @@ fun LogcatScreen(
                         item(key = "export-error") { ExportErrorBanner(message = message) }
                     }
 
-                    // ── 5. 缓冲区切换（chip 单选，切换即重拉）──────────
-                    item(key = "buffer-chips") {
-                        BufferChips(
-                            selected = buffer,
-                            onSelect = { buffer = it },
-                        )
-                    }
-
-                    // ── 6. 级别过滤 chips（全部 / ≥调试 / … / ≥错误）───
-                    item(key = "level-chips") {
-                        LevelChips(
-                            selected = levelFilter,
-                            onSelect = { levelFilter = it },
+                    // ── 5. 过滤摘要行（v3 收纳，缓冲区 / 级别进弹层）────
+                    item(key = "filter-config") {
+                        FilterConfigRow(
+                            buffer = buffer,
+                            level = levelFilter,
+                            hitCount = visible.size,
+                            onOpen = { showFilter = true },
                         )
                     }
 
@@ -322,6 +323,17 @@ fun LogcatScreen(
                 }
             }
         }
+    }
+
+    // v3 收纳：缓冲区 / 级别两排横滚 chips 收进弹层（分段单选），数据流零改动
+    if (showFilter) {
+        FilterSheet(
+            buffer = buffer,
+            onBufferChange = { buffer = it },
+            level = levelFilter,
+            onLevelChange = { levelFilter = it },
+            onDismiss = { showFilter = false },
+        )
     }
 }
 
@@ -505,44 +517,108 @@ private fun ExportErrorBanner(message: String) {
     }
 }
 
-/** 缓冲区切换 chips（logcat -b 参数域，单选；切换即重拉窗口）。 */
-@OptIn(ExperimentalMaterial3Api::class) // FilterChip：material3 实验标记按需 OptIn
+/** 过滤摘要行：当前 缓冲区 / 级别 / 命中行数 一句话 + 展开箭头（点击进弹层）。 */
 @Composable
-private fun BufferChips(
-    selected: LogcatQuery.Buffer,
-    onSelect: (LogcatQuery.Buffer) -> Unit,
+private fun FilterConfigRow(
+    buffer: LogcatQuery.Buffer,
+    level: LevelFilter,
+    hitCount: Int,
+    onOpen: () -> Unit,
 ) {
+    val summary = "${buffer.label} · ${level.label} · 命中 $hitCount 行"
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .clickable { onOpen() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        LogcatQuery.Buffer.entries.forEach { candidate ->
-            FilterChip(
-                selected = selected == candidate,
-                onClick = { onSelect(candidate) },
-                label = { Text(candidate.label) },
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "过滤",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = "打开过滤设置",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
-/** 级别过滤 chips（全部 / ≥调试 / ≥信息 / ≥警告 / ≥错误，单选）。 */
-@OptIn(ExperimentalMaterial3Api::class) // FilterChip：material3 实验标记按需 OptIn
+/**
+ * 过滤弹层（v3 收纳）：缓冲区 / 级别两组分段单选（HudSegmentedButton）。
+ * 切缓冲区仍走页面级 LaunchedEffect(buffer) 重拉窗口 —— 数据流零改动。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LevelChips(
-    selected: LevelFilter,
-    onSelect: (LevelFilter) -> Unit,
+private fun FilterSheet(
+    buffer: LogcatQuery.Buffer,
+    onBufferChange: (LogcatQuery.Buffer) -> Unit,
+    level: LevelFilter,
+    onLevelChange: (LevelFilter) -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-    ) {
-        LevelFilter.entries.forEach { candidate ->
-            FilterChip(
-                selected = selected == candidate,
-                onClick = { onSelect(candidate) },
-                label = { Text(candidate.label) },
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "过滤",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                // N-UI-002 FR-003：标题显式取色（onSurface）
+                color = MaterialTheme.colorScheme.onSurface,
             )
+            SectionHeader(title = "缓冲区")
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                LogcatQuery.Buffer.entries.forEachIndexed { index, candidate ->
+                    HudSegmentedButton(
+                        selected = buffer == candidate,
+                        onClick = { onBufferChange(candidate) },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = LogcatQuery.Buffer.entries.size,
+                        ),
+                    ) {
+                        Text(candidate.label)
+                    }
+                }
+            }
+            SectionHeader(title = "级别")
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                LevelFilter.entries.forEachIndexed { index, candidate ->
+                    HudSegmentedButton(
+                        selected = level == candidate,
+                        onClick = { onLevelChange(candidate) },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = LevelFilter.entries.size,
+                        ),
+                    ) {
+                        Text(candidate.label)
+                    }
+                }
+            }
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text("完成")
+            }
         }
     }
 }

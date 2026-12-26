@@ -4,7 +4,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,17 +17,19 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.UiState
+import com.abyss.tools.core.designsystem.component.AbyssCard
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
@@ -54,6 +56,7 @@ import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -232,31 +235,28 @@ private fun ElfLabHeader(onBack: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TabRow(current: ElfTab, onPick: (ElfTab) -> Unit, onExport: () -> Unit) {
     var exportTarget by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ElfTab.entries.forEach { entry ->
-            FilterChip(
-                selected = current == entry,
-                onClick = { onPick(entry) },
-                label = {
-                    Text(
-                        text = entry.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                },
-            )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+            ElfTab.entries.forEachIndexed { index, entry ->
+                HudSegmentedButton(
+                    selected = current == entry,
+                    onClick = { onPick(entry) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = ElfTab.entries.size),
+                ) {
+                    Text(entry.label)
+                }
+            }
         }
-        Spacer(Modifier.weight(1f))
         IconButton(onClick = { exportTarget = true }) {
             Icon(Icons.Filled.Share, contentDescription = "导出", tint = MaterialTheme.colorScheme.onSurface)
         }
@@ -301,13 +301,10 @@ private fun OverviewTab(opened: OpenedElf) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (file.truncated) StatusChip(text = "文件截断", tone = ChipTone.WARN)
-                if (file.invalidSectionNames) StatusChip(text = "节名越界", tone = ChipTone.WARN)
-                if (file.unsupportedRelocations.isNotEmpty()) StatusChip(text = "RELR 未解析", tone = ChipTone.NEUTRAL)
-                if (file.compressedSections.isNotEmpty()) StatusChip(text = "含压缩节", tone = ChipTone.NEUTRAL)
-            }
+        if (file.truncated || file.invalidSectionNames ||
+            file.unsupportedRelocations.isNotEmpty() || file.compressedSections.isNotEmpty()
+        ) {
+            item(key = "parse-boundary") { ParseBoundaryCard(file) }
         }
         item {
             Column(
@@ -339,23 +336,44 @@ private fun OverviewTab(opened: OpenedElf) {
                 )
             }
         }
+    }
+}
+
+/**
+ * 解析边界卡（v3 流程化）：原「chips 行 + 两条条件碎片文本」合并为一张卡，
+ * 截断 / 越界 / 未解析重定位 / 压缩节四项全空时不渲染。
+ */
+@Composable
+private fun ParseBoundaryCard(file: ElfParser.ElfFile) {
+    AbyssCard {
+        Text(
+            text = "解析边界",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.size(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (file.truncated) StatusChip(text = "文件截断", tone = ChipTone.WARN)
+            if (file.invalidSectionNames) StatusChip(text = "节名越界", tone = ChipTone.WARN)
+            if (file.unsupportedRelocations.isNotEmpty()) StatusChip(text = "RELR 未解析", tone = ChipTone.NEUTRAL)
+            if (file.compressedSections.isNotEmpty()) StatusChip(text = "含压缩节", tone = ChipTone.NEUTRAL)
+        }
         if (file.unsupportedRelocations.isNotEmpty()) {
-            item {
-                Text(
-                    text = "不支持解析的重定位节（如实标注）：${file.unsupportedRelocations.joinToString("、")}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Spacer(Modifier.size(6.dp))
+            Text(
+                text = "不支持解析的重定位节（如实标注）：${file.unsupportedRelocations.joinToString("、")}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         if (file.compressedSections.isNotEmpty()) {
-            item {
-                Text(
-                    text = "SHF_COMPRESSED 节未解压（如实标注）：${file.compressedSections.joinToString("、")}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Spacer(Modifier.size(6.dp))
+            Text(
+                text = "SHF_COMPRESSED 节未解压（如实标注）：${file.compressedSections.joinToString("、")}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

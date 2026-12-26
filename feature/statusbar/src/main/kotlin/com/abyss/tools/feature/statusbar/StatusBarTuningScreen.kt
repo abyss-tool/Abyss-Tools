@@ -4,6 +4,8 @@ import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -51,6 +55,7 @@ import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.statusbar.AbyssIconSlot
@@ -193,6 +198,8 @@ fun StatusBarTuningScreen(
     var owner by remember { mutableStateOf(OverlayOwnerGate.current()) }
     var calibrating by remember { mutableStateOf<CalibrationFacts?>(null) }
     var handing by remember { mutableStateOf(false) }
+    // v3 收纳：「整体皮肤」段体收进弹层
+    var showSkin by remember { mutableStateOf(false) }
 
     fun refresh() {
         prefs = StatusBarPrefs.read(app)
@@ -463,53 +470,11 @@ fun StatusBarTuningScreen(
                 StaleBlacklistCard(gateway = gateway, onDone = { message -> error = message; refresh() })
             }
 
-            // ── 皮肤 ───────────────────────────────────────────────────
-            SectionCard(title = "整体皮肤") {
-                ChipRow(
-                    options = BarPreset.entries,
-                    selected = { it == preview.preset },
-                    label = { it.label },
-                    onSelect = { preset -> editor.edit { StatusBarPresets.applyPreset(it, preset) } },
-                )
-                NoteText(StatusBarPresets.summary(preview.preset))
-                Spacer(Modifier.size(6.dp))
-                ChipRow(
-                    options = COLOR_MODES,
-                    selected = { it.first == preview.tokens.color.mode },
-                    label = { it.second },
-                    onSelect = { choice -> editor.tokens { it.copy(color = it.color.copy(mode = choice.first)) } },
-                )
-                ChipRow(
-                    options = TINTS,
-                    selected = { it.second == preview.tokens.color.tintHex },
-                    label = { it.first },
-                    onSelect = { choice -> editor.tokens { it.copy(color = it.color.copy(tintHex = choice.second)) } },
-                )
-                if (preview.iconHiding.mode == IconHidingMode.OVERLAY_MASK) {
-                    NoteText("遮罩染色须与状态栏底色一致", ChipTone.WARN)
-                }
-                SliderRow(
-                    title = "文字不透明度",
-                    valueText = "${(preview.tokens.color.opacity * 100).toInt()}%",
-                    value = preview.tokens.color.opacity.toFloat(),
-                    range = 0.2f..1f,
-                    steps = 7,
-                    onCommit = { v -> editor.tokens { it.copy(color = it.color.copy(opacity = v.toDouble())) } },
-                )
-                SliderRow(
-                    title = "栏高",
-                    valueText = "${preview.tokens.barHeightDp} dp",
-                    value = preview.tokens.barHeightDp.toFloat(),
-                    range = TokenBounds.BAR_HEIGHT_DP_MIN.toFloat()..TokenBounds.BAR_HEIGHT_DP_MAX.toFloat(),
-                    steps = TokenBounds.BAR_HEIGHT_DP_MAX - TokenBounds.BAR_HEIGHT_DP_MIN - 1,
-                    onCommit = { v -> editor.tokens { it.copy(barHeightDp = v.toInt()) } },
-                )
-                ToggleRow(
-                    title = "跟随系统减少动态效果",
-                    checked = preview.tokens.motion.followReduceMotion,
-                    onChange = { v -> editor.tokens { it.copy(motion = it.motion.copy(followReduceMotion = v)) } },
-                )
-            }
+            // ── 皮肤：摘要行（v3 收纳，皮肤段体进弹层）──────────────
+            SkinConfigRow(
+                preview = preview,
+                onOpen = { showSkin = true },
+            )
 
             // ── 十项功能 ───────────────────────────────────────────────
             FeatureId.entries.forEach { feature ->
@@ -589,6 +554,125 @@ fun StatusBarTuningScreen(
                 }
             }
             Spacer(Modifier.size(24.dp))
+        }
+    }
+
+    // v3 收纳：整体皮肤段体在弹层内平铺（editor 直写契约，数据流零改动）
+    if (showSkin) {
+        SkinConfigSheet(
+            preview = preview,
+            editor = editor,
+            onDismiss = { showSkin = false },
+        )
+    }
+}
+
+/** 皮肤摘要行：当前 预设 / 色彩 / 色调 一句话 + 展开箭头（点击进弹层）。 */
+@Composable
+private fun SkinConfigRow(preview: StatusBarContract, onOpen: () -> Unit) {
+    val colorLabel = COLOR_MODES.firstOrNull { it.first == preview.tokens.color.mode }?.second ?: ""
+    val tintLabel = TINTS.firstOrNull { it.second == preview.tokens.color.tintHex }?.first ?: ""
+    val summary = "${preview.preset.label} · $colorLabel · $tintLabel"
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .clickable { onOpen() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "整体皮肤",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = "打开皮肤设置",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 整体皮肤弹层（v3 收纳）：预设 / 色彩 / 色调三段控件原样平铺，尾部「完成」收口。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SkinConfigSheet(
+    preview: StatusBarContract,
+    editor: ContractEditor,
+    onDismiss: () -> Unit,
+) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "整体皮肤",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            ChipRow(
+                options = BarPreset.entries,
+                selected = { it == preview.preset },
+                label = { it.label },
+                onSelect = { preset -> editor.edit { StatusBarPresets.applyPreset(it, preset) } },
+            )
+            NoteText(StatusBarPresets.summary(preview.preset))
+            Spacer(Modifier.size(6.dp))
+            ChipRow(
+                options = COLOR_MODES,
+                selected = { it.first == preview.tokens.color.mode },
+                label = { it.second },
+                onSelect = { choice -> editor.tokens { it.copy(color = it.color.copy(mode = choice.first)) } },
+            )
+            ChipRow(
+                options = TINTS,
+                selected = { it.second == preview.tokens.color.tintHex },
+                label = { it.first },
+                onSelect = { choice -> editor.tokens { it.copy(color = it.color.copy(tintHex = choice.second)) } },
+            )
+            if (preview.iconHiding.mode == IconHidingMode.OVERLAY_MASK) {
+                NoteText("遮罩染色须与状态栏底色一致", ChipTone.WARN)
+            }
+            SliderRow(
+                title = "文字不透明度",
+                valueText = "${(preview.tokens.color.opacity * 100).toInt()}%",
+                value = preview.tokens.color.opacity.toFloat(),
+                range = 0.2f..1f,
+                steps = 7,
+                onCommit = { v -> editor.tokens { it.copy(color = it.color.copy(opacity = v.toDouble())) } },
+            )
+            SliderRow(
+                title = "栏高",
+                valueText = "${preview.tokens.barHeightDp} dp",
+                value = preview.tokens.barHeightDp.toFloat(),
+                range = TokenBounds.BAR_HEIGHT_DP_MIN.toFloat()..TokenBounds.BAR_HEIGHT_DP_MAX.toFloat(),
+                steps = TokenBounds.BAR_HEIGHT_DP_MAX - TokenBounds.BAR_HEIGHT_DP_MIN - 1,
+                onCommit = { v -> editor.tokens { it.copy(barHeightDp = v.toInt()) } },
+            )
+            ToggleRow(
+                title = "跟随系统减少动态效果",
+                checked = preview.tokens.motion.followReduceMotion,
+                onChange = { v -> editor.tokens { it.copy(motion = it.motion.copy(followReduceMotion = v)) } },
+            )
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text("完成")
+            }
         }
     }
 }

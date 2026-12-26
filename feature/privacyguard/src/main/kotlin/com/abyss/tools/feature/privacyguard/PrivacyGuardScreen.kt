@@ -243,8 +243,9 @@ fun PrivacyGuardScreen(
             }
 
             // ── 3. 敏感操作时序（需 Shizuku）────────────────────────────
+            // Shizuku 门禁卡（时序 + 权限审计共用一张，不再逐段重复铺）：
+            // 缺能力走 CapabilityGuardCard，无快照未授权走 ShizukuGateHint
             item {
-                SectionHeader(title = "敏感操作时序")
                 if (privilegeSnapshot != null && !privilegeSnapshot.has(Capability.SHIZUKU_SHELL)) {
                     CapabilityGuardCard(
                         required = setOf(Capability.SHIZUKU_SHELL),
@@ -259,6 +260,7 @@ fun PrivacyGuardScreen(
                     )
                 }
             }
+            item { SectionHeader(title = "敏感操作时序") }
             item {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -374,22 +376,8 @@ fun PrivacyGuardScreen(
             }
 
             // ── 4. 敏感权限审计（需 Shizuku）────────────────────────────
-            item {
-                SectionHeader(title = "敏感权限审计")
-                if (privilegeSnapshot != null && !privilegeSnapshot.has(Capability.SHIZUKU_SHELL)) {
-                    CapabilityGuardCard(
-                        required = setOf(Capability.SHIZUKU_SHELL),
-                        snapshot = privilegeSnapshot,
-                        onOpenCapability = onOpenCapability,
-                    )
-                } else if (!authorized) {
-                    ShizukuGateHint(
-                        running = shizukuStatus is ShizukuStatus.Running,
-                        onRequestShizukuPermission = onRequestShizukuPermission,
-                        onOpenShizuku = onOpenShizuku,
-                    )
-                }
-            }
+            // 门禁已收进上方共用卡，本段只留标题与操作区
+            item { SectionHeader(title = "敏感权限审计") }
             item {
                 Column(
                     modifier = Modifier
@@ -507,6 +495,12 @@ private fun ShizukuGateHint(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = ChipTone.WARN.content,
+        )
+        Spacer(Modifier.size(4.dp))
+        Text(
+            text = "覆盖「敏感操作时序」与「敏感权限审计」两个分区",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.size(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

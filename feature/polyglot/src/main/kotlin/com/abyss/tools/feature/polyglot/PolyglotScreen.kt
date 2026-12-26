@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,8 +23,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +55,7 @@ import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
@@ -105,6 +109,7 @@ fun PolyglotScreen(onBack: () -> Unit) {
     var showConditional by remember { mutableStateOf(false) }
     var showReason by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
+    var showFormat by remember { mutableStateOf(false) }
 
     val plan = hostFormat?.let { PolyglotPlan(it, attachmentFormat) }
 
@@ -253,31 +258,11 @@ fun PolyglotScreen(onBack: () -> Unit) {
         IntroCard()
 
         Spacer(modifier = Modifier.size(AbyssSpacing.Section))
-        SectionHeader(title = "主格式（宿主）")
-        HostPicker(
-            selected = hostFormat,
-            onSelect = { format ->
-                hostFormat = format
-                hostUri = null
-                hostName = null
-                artifact = null
-                actionError = null
-                state = PolyglotUiState.Idle
-            },
-        )
-
-        Spacer(modifier = Modifier.size(AbyssSpacing.Section))
-        SectionHeader(title = "附加格式")
-        AttachmentPicker(
-            selected = attachmentFormat,
-            onSelect = { format ->
-                attachmentFormat = format
-                attachmentUri = null
-                attachmentName = null
-                artifact = null
-                actionError = null
-                state = PolyglotUiState.Idle
-            },
+        SectionHeader(title = "第一步 · 选择格式组合")
+        FormatConfigRow(
+            hostFormat = hostFormat,
+            attachmentFormat = attachmentFormat,
+            onOpen = { showFormat = true },
         )
 
         plan?.let { currentPlan ->
@@ -289,6 +274,7 @@ fun PolyglotScreen(onBack: () -> Unit) {
         }
 
         Spacer(modifier = Modifier.size(AbyssSpacing.Section))
+        SectionHeader(title = "第二步 · 选择文件")
         FileCard(
             hostName = hostName,
             attachmentName = attachmentName,
@@ -309,6 +295,7 @@ fun PolyglotScreen(onBack: () -> Unit) {
         )
 
         Spacer(modifier = Modifier.size(AbyssSpacing.Section))
+        SectionHeader(title = "第三步 · 生成")
         GenerateSection(
             plan = plan,
             hostSelected = hostUri != null,
@@ -355,6 +342,30 @@ fun PolyglotScreen(onBack: () -> Unit) {
         Spacer(modifier = Modifier.size(AbyssSpacing.XXXL))
     }
 
+    // v3 收纳：主 / 附加格式两组单选收进弹层（控件形态零改动，回调原样传递）
+    if (showFormat) {
+        FormatConfigSheet(
+            hostFormat = hostFormat,
+            onHostSelect = { format ->
+                hostFormat = format
+                hostUri = null
+                hostName = null
+                artifact = null
+                actionError = null
+                state = PolyglotUiState.Idle
+            },
+            attachmentFormat = attachmentFormat,
+            onAttachmentSelect = { format ->
+                attachmentFormat = format
+                attachmentUri = null
+                attachmentName = null
+                artifact = null
+                actionError = null
+                state = PolyglotUiState.Idle
+            },
+            onDismiss = { showFormat = false },
+        )
+    }
     if (showEnv && plan != null) {
         EnvDialog(plan = plan, onDismiss = { showEnv = false })
     }
@@ -447,6 +458,87 @@ private fun IntroCard() {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** 格式摘要行：当前 主格式 / 附加格式 一句话 + 展开箭头（点击进弹层）。 */
+@Composable
+private fun FormatConfigRow(
+    hostFormat: HostFormat?,
+    attachmentFormat: AttachmentFormat,
+    onOpen: () -> Unit,
+) {
+    val hostLabel = hostFormat?.label ?: "未选择"
+    val summary = "主 $hostLabel · 附加 ${attachmentFormat.label}"
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .clickable { onOpen() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "格式组合",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = "打开格式设置",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 格式组合弹层（v3 收纳）：主 / 附加两组单选平铺，控件与回调零改动。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FormatConfigSheet(
+    hostFormat: HostFormat?,
+    onHostSelect: (HostFormat) -> Unit,
+    attachmentFormat: AttachmentFormat,
+    onAttachmentSelect: (AttachmentFormat) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "格式组合",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            SectionHeader(title = "主格式（宿主）")
+            HostPicker(
+                selected = hostFormat,
+                onSelect = onHostSelect,
+            )
+            SectionHeader(title = "附加格式")
+            AttachmentPicker(
+                selected = attachmentFormat,
+                onSelect = onAttachmentSelect,
+            )
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text("完成")
+            }
+        }
     }
 }
 

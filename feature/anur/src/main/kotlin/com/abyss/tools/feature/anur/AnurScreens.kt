@@ -34,11 +34,14 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -63,6 +66,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.anur.AnurAuditEntry
@@ -75,6 +79,7 @@ import com.abyss.tools.core.anur.AnurCardFile
 import com.abyss.tools.core.anur.AnurCardFiles
 import com.abyss.tools.core.anur.AnurCardItem
 import com.abyss.tools.core.anur.AnurInstallResult
+import com.abyss.tools.core.anur.AnurInstance
 import com.abyss.tools.core.anur.AnurLinks
 import com.abyss.tools.core.anur.AnurModuleRecord
 import com.abyss.tools.core.anur.AnurModuleState
@@ -85,8 +90,12 @@ import com.abyss.tools.core.anur.AnurRisk
 import com.abyss.tools.core.anur.AnurRunPlan
 import com.abyss.tools.core.anur.AnurScriptResult
 import com.abyss.tools.core.anur.AnurTriggerPresets
+import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
@@ -180,23 +189,9 @@ fun AnurScreen(
                     .verticalScroll(rememberScrollState()),
             ) {
                 SectionHeader(title = "模块库")
-                Text(
-                    "还没有模块",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-                Text(
-                    "点右上角「安装」选择 .anur 模块包",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                Text(
-                    "格式：ANUR-1（纯 ZIP + Ed25519 作者签名）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                EmptyState(
+                    title = "还没有模块",
+                    message = "点右上角「安装」选择 .anur 模块包（ANUR-1 · 纯 ZIP · Ed25519 作者签名）",
                 )
             }
         } else {
@@ -367,6 +362,7 @@ fun AnurDetailScreen(
     var openNote by remember { mutableStateOf<String?>(null) }
     var sessionOpened by remember(moduleId) { mutableStateOf(false) }
     var shareOpen by remember { mutableStateOf(false) }
+    var presetOpen by remember { mutableStateOf(false) }
     // 这次运行实际采用的方案与实际在跑的入口（降级方案换了入口时，用户点开的入口不变）
     var sessionPlan by remember(moduleId) { mutableStateOf<AnurRunPlan?>(null) }
     var runningFace by remember(moduleId) { mutableStateOf<String?>(null) }
@@ -524,6 +520,12 @@ fun AnurDetailScreen(
         value = withContext(Dispatchers.IO) { runCatching { repository.icon(moduleId) }.getOrNull() }
     }
     val actualFace = runningFace
+    val instances = manifest.instances.orEmpty()
+    // 预设写到的每个参数都等于当前生效值，才算「正用着这组预设」
+    val activeInstance = instances.firstOrNull { instance ->
+        instance.params.isNotEmpty() &&
+            instance.params.all { (name, value) -> paramValues[name] == manifest.params[name]?.coerce(value) }
+    }
 
     Scaffold(
         topBar = {
@@ -633,26 +635,13 @@ fun AnurDetailScreen(
                     )
                 }
             }
-            val instances = manifest.instances.orEmpty()
             if (instances.isNotEmpty()) {
                 item { SectionHeader(title = "预设") }
                 item {
-                    FlowRow(
-                        Modifier.padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        instances.forEach { instance ->
-                            // 预设写到的每个参数都等于当前生效值，才算「正用着这组预设」
-                            val active = instance.params.isNotEmpty() &&
-                                instance.params.all { (name, value) -> paramValues[name] == manifest.params[name]?.coerce(value) }
-                            FilterChip(
-                                selected = active,
-                                onClick = { applyInstance(instance.id) },
-                                label = { Text(instance.name) },
-                                enabled = !paramBusy,
-                            )
-                        }
-                    }
+                    PresetRow(
+                        activeName = activeInstance?.name,
+                        onOpen = { presetOpen = true },
+                    )
                 }
             }
             item { SectionHeader(title = "运行") }
@@ -768,6 +757,16 @@ fun AnurDetailScreen(
         }
     }
 
+    if (instances.isNotEmpty() && presetOpen) {
+        PresetSheet(
+            instances = instances,
+            activeId = activeInstance?.id,
+            busy = paramBusy,
+            onApply = applyInstance,
+            onDismiss = { presetOpen = false },
+        )
+    }
+
     consentAsk?.let { (id, tag, summary) ->
         AlertDialog(
             onDismissRequest = {
@@ -832,6 +831,94 @@ fun AnurDetailScreen(
             confirmButton = { TextButton(onClick = { openNote = null }) { Text("知道了") } },
             text = { Text(openNote ?: "") },
         )
+    }
+}
+
+/** 预设摘要行：当前套用的预设名 + 展开箭头（点击进弹层）。 */
+@Composable
+private fun PresetRow(
+    activeName: String?,
+    onOpen: () -> Unit,
+) {
+    val summary = if (activeName != null) "正用「$activeName」" else "还没套用预设"
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .clickable { onOpen() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "预设",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = AbyssIcons.icon("tune"),
+            contentDescription = "打开预设",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 预设弹层：instances[] 单选分段（点选即套用并关闭）。 */
+@Composable
+private fun PresetSheet(
+    instances: List<AnurInstance>,
+    activeId: String?,
+    busy: Boolean,
+    onApply: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "预设",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            SectionHeader(title = "选一组参数")
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                instances.forEachIndexed { index, instance ->
+                    HudSegmentedButton(
+                        selected = instance.id == activeId,
+                        onClick = {
+                            if (!busy) {
+                                onApply(instance.id)
+                                onDismiss()
+                            }
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = instances.size),
+                    ) {
+                        Text(instance.name)
+                    }
+                }
+            }
+            Text(
+                text = "套用会整组写入参数并重开会话",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

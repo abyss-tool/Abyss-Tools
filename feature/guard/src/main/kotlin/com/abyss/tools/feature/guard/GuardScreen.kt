@@ -18,9 +18,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,6 +44,7 @@ import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShellGateway
@@ -63,6 +66,7 @@ import kotlin.math.roundToInt
  * 诚实边界：本地启发式只做「高危权限组合」快筛（**默认只提示不静默卸载**），
  * 云特征引擎属引擎级插件路线（见 docs 的 ADR-001）。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GuardScreen(
     gateway: ShellGateway,
@@ -330,22 +334,22 @@ fun GuardScreen(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GuardSelectableChip(
-                        text = "弹窗确认",
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    HudSegmentedButton(
                         selected = settings.defaultAction == GuardSettings.ACTION_CONFIRM,
                         onClick = { settings.defaultAction = GuardSettings.ACTION_CONFIRM },
-                    )
-                    GuardSelectableChip(
-                        text = "立即强停",
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+                    ) { Text("弹窗确认") }
+                    HudSegmentedButton(
                         selected = settings.defaultAction == GuardSettings.ACTION_STOP,
                         onClick = { settings.defaultAction = GuardSettings.ACTION_STOP },
-                    )
-                    GuardSelectableChip(
-                        text = "立即卸载清理",
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+                    ) { Text("立即强停") }
+                    HudSegmentedButton(
                         selected = settings.defaultAction == GuardSettings.ACTION_PURGE,
                         onClick = { settings.defaultAction = GuardSettings.ACTION_PURGE },
-                    )
+                        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+                    ) { Text("立即卸载清理") }
                 }
                 Spacer(Modifier.size(8.dp))
                 GuardSwitchRow(
@@ -372,25 +376,25 @@ fun GuardScreen(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    GuardSelectableChip(
-                        text = "标准",
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    HudSegmentedButton(
                         selected = settings.selfProtectLevel == GuardSelfProtect.LEVEL_STANDARD,
                         onClick = {
                             settings.selfProtectLevel = GuardSelfProtect.LEVEL_STANDARD
                             GuardSentinel.arm(context)
                             context.stopService(Intent(context, GuardSentinelService::class.java))
                         },
-                    )
-                    GuardSelectableChip(
-                        text = "极限",
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    ) { Text("标准") }
+                    HudSegmentedButton(
                         selected = settings.selfProtectLevel == GuardSelfProtect.LEVEL_MAXIMUM,
                         onClick = {
                             settings.selfProtectLevel = GuardSelfProtect.LEVEL_MAXIMUM
                             GuardSentinel.arm(context)
                             GuardSentinel.revive(context)
                         },
-                    )
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    ) { Text("极限") }
                 }
                 Spacer(Modifier.size(6.dp))
                 GuardInfoCard(

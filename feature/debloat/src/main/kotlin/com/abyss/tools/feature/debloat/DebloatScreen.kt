@@ -25,13 +25,14 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +56,7 @@ import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -144,6 +146,7 @@ private fun resolveLabels(context: Context, packages: Collection<String>): Map<S
  *    由用户自行判断，本工具只提供**保护名单**（静态核心包 + 运行期角色 +
  *    本应用）与读回验证；卸载后每次都以系统真值读回确认才报成功。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DebloatScreen(
     shizukuStatus: ShizukuStatus,
@@ -310,20 +313,20 @@ fun DebloatScreen(
                     }
 
                     item(key = "tabs") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DebloatTab.entries.forEach { candidate ->
-                                FilterChip(
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            DebloatTab.entries.forEachIndexed { index, candidate ->
+                                HudSegmentedButton(
                                     selected = tab == candidate,
                                     onClick = { tab = candidate },
-                                    label = {
-                                        val count = if (candidate == DebloatTab.INSTALLED) {
-                                            snap.installedSystem.size
-                                        } else {
-                                            snap.removed.size
-                                        }
-                                        Text("${candidate.label} $count")
-                                    },
-                                )
+                                    shape = SegmentedButtonDefaults.itemShape(index, DebloatTab.entries.size),
+                                ) {
+                                    val count = if (candidate == DebloatTab.INSTALLED) {
+                                        snap.installedSystem.size
+                                    } else {
+                                        snap.removed.size
+                                    }
+                                    Text("${candidate.label} $count")
+                                }
                             }
                         }
                     }

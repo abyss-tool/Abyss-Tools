@@ -21,13 +21,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +52,10 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
+import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -103,6 +110,7 @@ fun AppManagerScreen(
     var query by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf(AppSortMode.NAME) }
     var filterMode by remember { mutableStateOf(AppFilterMode.ALL) }
+    var sortSheetOpen by remember { mutableStateOf(false) }
 
     // ── 搜索视图（M3 SearchBar 展开态）────────────────────────────
     // 关键词历史只服务 SearchBar 的建议区；主列表过滤仍由同一个 query
@@ -288,37 +296,29 @@ fun AppManagerScreen(
                             )
                         }
                         Spacer(Modifier.size(10.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppFilterMode.entries.forEach { mode ->
-                                AppFilterChip(
-                                    text = mode.label,
+                        // 过滤三档（全部 / 用户 / 系统）：单选分段，替代平铺 chips
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            AppFilterMode.entries.forEachIndexed { index, mode ->
+                                HudSegmentedButton(
                                     selected = filterMode == mode,
                                     onClick = { filterMode = mode },
-                                )
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = index,
+                                        count = AppFilterMode.entries.size,
+                                    ),
+                                ) {
+                                    Text(mode.label)
+                                }
                             }
                         }
                         Spacer(Modifier.size(8.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AppSortMode.entries.forEach { mode ->
-                                AppFilterChip(
-                                    text = mode.label,
-                                    selected = sortMode == mode,
-                                    onClick = { sortMode = mode },
-                                )
-                            }
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = "${visibleApps.size} / ${apps.size}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        // 排序三档收进弹层：页面只留摘要行 + 可见计数
+                        SortRow(
+                            sortMode = sortMode,
+                            visibleCount = visibleApps.size,
+                            totalCount = apps.size,
+                            onOpen = { sortSheetOpen = true },
+                        )
                         Spacer(Modifier.size(12.dp))
 
                         // ── 冻结概览 / Shizuku 门禁（合一卡片）─────────────
@@ -426,6 +426,102 @@ fun AppManagerScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (sortSheetOpen) {
+        SortSheet(
+            sortMode = sortMode,
+            onSortModeChange = { sortMode = it },
+            onDismiss = { sortSheetOpen = false },
+        )
+    }
+}
+
+/** 排序摘要行：当前排序 + 可见计数 + 展开箭头（点击进弹层）。 */
+@Composable
+private fun SortRow(
+    sortMode: AppSortMode,
+    visibleCount: Int,
+    totalCount: Int,
+    onOpen: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .clickable { onOpen() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "排序 · ${sortMode.label}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "可见 $visibleCount / $totalCount",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = "打开排序选项",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 排序弹层：三个排序档收进单选分段（点选即生效，完成后关闭）。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SortSheet(
+    sortMode: AppSortMode,
+    onSortModeChange: (AppSortMode) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "排序方式",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            SectionHeader(title = "按什么排")
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                AppSortMode.entries.forEachIndexed { index, mode ->
+                    HudSegmentedButton(
+                        selected = sortMode == mode,
+                        onClick = { onSortModeChange(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(
+                            index = index,
+                            count = AppSortMode.entries.size,
+                        ),
+                    ) {
+                        Text(mode.label)
+                    }
+                }
+            }
+            Text(
+                text = "名称按字母序，大小从大到小，安装时间从新到旧",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text("完成")
             }
         }
     }
