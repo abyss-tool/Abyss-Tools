@@ -29,15 +29,22 @@ object StreamGuards {
      * fd 的读取视图、fd 归宿在别处」的调用方使用（如 Shizuku PFD：
      * FIS.close() 会关闭底层 fd，与 ParcelFileDescriptor 的 close
      * 对同一描述符叠加成双重关闭，NB-6）。
+     * @param onBytes 可选：每读入一段**被保留**的字节就回调一次（执行流水按行
+     * 实时扇出用）。被截断丢弃的部分不回调；回调抛异常不影响读取与截断结论。
      */
-    fun readTextCapped(input: InputStream, maxBytes: Int, closeStream: Boolean = true): CappedText {
+    fun readTextCapped(
+        input: InputStream,
+        maxBytes: Int,
+        closeStream: Boolean = true,
+        onBytes: ((chunk: ByteArray, offset: Int, length: Int) -> Unit)? = null,
+    ): CappedText {
         require(maxBytes > 0) { "maxBytes 必须为正：$maxBytes" }
         val buffer = ByteArrayOutputStream(min(maxBytes, 64 * 1024))
         val chunk = ByteArray(8 * 1024)
         val truncated = if (closeStream) {
-            input.use { stream -> readLoop(stream, chunk, buffer, maxBytes) }
+            input.use { stream -> readLoop(stream, chunk, buffer, maxBytes, onBytes) }
         } else {
-            readLoop(input, chunk, buffer, maxBytes)
+            readLoop(input, chunk, buffer, maxBytes, onBytes)
         }
         return CappedText(buffer.toByteArray().decodeToString(), truncated)
     }
@@ -48,6 +55,7 @@ object StreamGuards {
         chunk: ByteArray,
         buffer: ByteArrayOutputStream,
         maxBytes: Int,
+        onBytes: ((chunk: ByteArray, offset: Int, length: Int) -> Unit)?,
     ): Boolean {
         while (true) {
             val read = stream.read(chunk)
@@ -59,10 +67,25 @@ object StreamGuards {
             }
             if (read > remaining) {
                 buffer.write(chunk, 0, remaining)
+                notifyBytes(onBytes, chunk, remaining)
                 drainQuietly(stream)
                 return true
             }
             buffer.write(chunk, 0, read)
+            notifyBytes(onBytes, chunk, read)
+        }
+    }
+
+    private fun notifyBytes(
+        onBytes: ((chunk: ByteArray, offset: Int, length: Int) -> Unit)?,
+        chunk: ByteArray,
+        length: Int,
+    ) {
+        if (onBytes == null || length <= 0) return
+        try {
+            onBytes(chunk, 0, length)
+        } catch (_: Exception) {
+            // 流水监听出错不影响读取与截断结论：这一段不扇出，继续读
         }
     }
 
