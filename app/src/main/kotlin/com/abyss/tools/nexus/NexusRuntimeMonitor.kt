@@ -44,6 +44,14 @@ data class NexusRuntimeState(
         serverUid = uid,
         probedAtEpochMs = probedAtEpochMs,
     )
+
+    /**
+     * 是否就绪到可以执行命令：相位 Ready、Binder 存活、且自报 NEW_PROCESS
+     * （能起新进程）。取权门面据此在归墟与 Shizuku 之间选通道；缺任何一项都
+     * 不选归墟（fail-closed）。
+     */
+    val execReady: Boolean
+        get() = binderAlive && phase == NexusPhase.Ready && NexusCapability.NEW_PROCESS in capabilities
 }
 
 /** 一次探测的结果：新状态，以及（自动重连中失败时）下一步应等待的重试计划。 */

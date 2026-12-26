@@ -21,7 +21,9 @@ import kotlinx.coroutines.sync.withLock
  * 归墟兼容门面（N-NXS-002 §4 / ADR-020 D-1）。
  *
  * 实现 `ShellGateway` 接口不变，内部先经 [PrivilegeClient] 取权，再把命令
- * 交给既有通道（Shizuku / 未来 Nexus daemon）。灰度期保留 [delegate] 直连，
+ * 交给执行通道。通道顺序「内置优先」：归墟常驻服务就绪时走 [nexusChannel]
+ * （经归墟执行，与 Shizuku 无关）；未就绪、或命令在送达前就被归墟拒绝时，
+ * 回落到 [delegate]（Shizuku 兼容通道）。两条通道都不在才失败。
  * 取权失败一律 fail-closed，绝不绕过门面。
  *
  * grant 复用（I-10 接线迁移配套）：全部功能页改经本门面取权后，终端 / 日志 /
@@ -50,6 +52,13 @@ class NexusShellAdapter(
      * 「Shizuku 未运行」还是「已运行但未授权」，输出小窗才能给出对应的修复动作。
      */
     private val channelStatus: () -> ShizukuStatus? = { null },
+    /**
+     * 归墟执行通道（[NexusShellGateway]）；null = 未装配，只走 [delegate]。
+     * 只有 [nexusReady] 为 true 时才会被选用。
+     */
+    private val nexusChannel: ShellGateway? = null,
+    /** 归墟常驻服务是否就绪到可以执行命令（Ready + Binder 存活 + 具备 NEW_PROCESS）。 */
+    private val nexusReady: () -> Boolean = { false },
 ) : ShellGateway {
 
     /** 一条可复用的 grant：凭证 + 签发它时的放行事实指纹。 */
@@ -78,6 +87,13 @@ class NexusShellAdapter(
                 failure.second,
             )
             return Result.failure(failure.first)
+        }
+        if (nexusChannel != null && runCatching { nexusReady() }.getOrDefault(false)) {
+            val outcome = nexusChannel.exec(command, options)
+            val error = outcome.exceptionOrNull()
+            // 命令已被归墟接收（或无法确认是否开始）时结果如实返回，不自动重跑；
+            // 只有「送达前就被拒绝 / 通道不在」才回落到既有通道
+            if (error !is NexusChannelException || error.commandStarted) return outcome
         }
         return delegate.exec(command, options)
     }

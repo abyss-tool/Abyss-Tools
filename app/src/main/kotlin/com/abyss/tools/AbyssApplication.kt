@@ -61,6 +61,8 @@ import com.abyss.tools.nexus.NexusGrantPolicy
 import com.abyss.tools.nexus.NexusHookScheduler
 import com.abyss.tools.nexus.NexusPrivilegeClient
 import com.abyss.tools.nexus.NexusRuntimeMonitor
+import com.abyss.tools.nexus.NexusServiceManager
+import com.abyss.tools.nexus.NexusShellGateway
 import com.abyss.tools.nexus.NexusShellAdapter
 import com.abyss.tools.nexus.NexusStarter
 import com.abyss.tools.nexus.toFacet
@@ -451,16 +453,24 @@ object ServiceRegistry {
         // I-10 接线迁移：全部功能页经本门面取权。grant 按「放行事实指纹」复用
         // （NexusGrantPolicy：归墟运行态 + 统一快照能力集）—— 高频 exec 不再
         // 逐条签发 grant、不再逐条写审计；事实一变即重新取权，fail-closed 不变。
+        val nexusSelf = CallerIdentity(
+            uid = android.os.Process.myUid(),
+            packageName = appContext.packageName,
+            // 发布者指纹常量是冒号分隔大写十六进制；CallerIdentity 契约要求
+            // 64 位小写十六进制（与 NexusCallerResolver 同口径），此处归一。
+            certDigest = PublisherSignatures.PINNED_SHA256.replace(":", "").lowercase(),
+        )
+        // 归墟执行通道：命令在常驻服务里执行，不依赖 Shizuku（内置优先，Shizuku 兜底）
+        val nexusDaemonChannel = NexusShellGateway(
+            binder = { NexusServiceManager.getService() },
+            caller = { nexusCallerResolver.resolveSelf() ?: nexusSelf },
+        )
         val nexusFacade = NexusShellAdapter(
             delegate = shellGateway,
             client = privilegeClient,
-            caller = CallerIdentity(
-                uid = android.os.Process.myUid(),
-                packageName = appContext.packageName,
-                // 发布者指纹常量是冒号分隔大写十六进制；CallerIdentity 契约要求
-                // 64 位小写十六进制（与 NexusCallerResolver 同口径），此处归一。
-                certDigest = PublisherSignatures.PINNED_SHA256.replace(":", "").lowercase(),
-            ),
+            caller = nexusSelf,
+            nexusChannel = nexusDaemonChannel,
+            nexusReady = { nexusRuntime.state.value.execReady },
             policyVersion = {
                 NexusGrantPolicy.of(nexusRuntime.state.value, privilegeRepository.current)
             },
@@ -471,7 +481,10 @@ object ServiceRegistry {
         // 执行流水 → 输出小窗：功能页不必各自实现「显示输出与失败原因」。
         ExecJournal.addListener(execConsoleFeed)
         // Binder 死亡即旧 grant 全部失效（N-NXS-003）：门面缓存的凭证同步作废。
-        nexusRuntime.addOnBinderDead { nexusFacade.invalidate() }
+        nexusRuntime.addOnBinderDead {
+            nexusFacade.invalidate()
+            nexusDaemonChannel.invalidate()
+        }
         nexusRuntime.refresh()
         // ADR-020 迁移序列第 4 步：归墟运行态变化（探测 / 死亡 / 重连）即重算统一权限
         // 快照 —— 仪表盘 / 引导页 / 控制台 / 功能页读同一份事实，不另起权限 Flow。

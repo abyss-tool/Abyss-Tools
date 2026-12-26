@@ -8,6 +8,7 @@
 package com.abyss.tools.nexus;
 
 import com.abyss.tools.nexus.CallerIdentityData;
+import com.abyss.tools.nexus.NexusExecResultData;
 import com.abyss.tools.nexus.NexusCapabilityData;
 import com.abyss.tools.nexus.NexusRuntimeInfoData;
 import com.abyss.tools.nexus.NexusSessionGrantData;
@@ -24,4 +25,23 @@ interface INexusRuntime {
 
     /** 进程与 binder 存活探针（客户端 death recipient 之外的轻量兜底）。 */
     boolean isAlive();
+
+    /**
+     * 以常驻服务身份执行单条命令（sh -c）。
+     * 放行条件（全部命中才执行，fail-closed）：grant 由本服务签发、未吊销、未过期、
+     * 含 NEW_PROCESS 能力，且 Binder.getCallingUid() 等于 grant.uid。
+     * 命令在送达前被拒绝抛 SecurityException / IllegalArgumentException；
+     * 超时即强杀进程树并如实标注 timedOut；输出按 maxStreamBytes 截断并标注 truncated。
+     */
+    NexusExecResultData exec(in NexusSessionGrantData grant, String command, long timeoutMs, int maxStreamBytes);
+
+    /**
+     * 分片读取一次执行的输出（Binder 单次事务有上限，exec 只带回开头一段）。
+     * 执行记录只对签发它的调用方 uid 开放；记录不存在或已过期返回 null。
+     *
+     * @param stream 1 = stdout，2 = stderr
+     * @param offset 起始字符位置（0 起）
+     * @return 从 offset 起最多一段文本
+     */
+    String readExecOutput(String execId, int stream, int offset);
 }
