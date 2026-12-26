@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,12 +42,12 @@ import com.abyss.tools.core.common.ModeState
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.designsystem.component.CapabilityGuardCard
 import com.abyss.tools.core.designsystem.component.ChipTone
-import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.capabilityLabels
 import com.abyss.tools.core.designsystem.component.guideTarget
 import com.abyss.tools.core.designsystem.component.pressScale
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -313,24 +314,40 @@ internal fun SelectableChip(
     }
 }
 
-/** 键值卡（真机信息 / 状态读数通用容器）。 */
+/** 键值卡（M3 ListItem 列表容器，真机信息 / 状态读数通用）。 */
 @Composable
 internal fun KeyValueCard(title: String, rows: List<Pair<String, String>>) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-            .padding(16.dp),
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            // N-UI-002 FR-003：卡标题显式取色（onSurface）
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.size(6.dp))
-        rows.forEach { (k, v) -> InfoRow(label = k, value = v) }
+        Column(modifier = Modifier.padding(vertical = 4.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            rows.forEachIndexed { index, (k, v) ->
+                if (index > 0) HorizontalDivider()
+                HudListItem(
+                    headlineContent = {
+                        Text(
+                            text = k,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    trailingContent = {
+                        Text(
+                            text = v,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    },
+                )
+            }
+        }
     }
 }

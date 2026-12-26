@@ -61,7 +61,7 @@
 | **引擎级插件**（`ToolStatus.PLUGIN`） | 自带完整引擎（构建底座 / 特征库 / 虚拟化），独立 CI + 独立补丁通道 | **3 个**：应用构建器 / 深渊守护（病毒拦截）/ Linux 运行环境 |
 | **框架轻壳** | 玻璃底栏四 tab、返回栈、手动 DI、补丁引擎、插件框架 | 常驻，永不承载业务重逻辑 |
 
-> 当前版本 **v0.12.151 / versionCode 320**（`AppInfo.kt` 单一事实源，CORE-002 门禁校验 README 与之一致）：v0.10.x M1 里程碑收官（通道签名 / 三插件切片 / 诊断中心）→ 官方 v0.10.19-0.10.24（图标伪装收口 N-ICON-001 / 任务蓝图调用链 N-BP-001 / 终端 VT/ANSI 渲染内核 N-TERM-001，#52-#54）→ **v0.11.0 产品级深化**：系统控制中心性能页签（刷新率 / device_config 缓存进程 / 性能预设）· 电量伪装充电源控制 + 守护 STICKY 恢复与连续核验 · 伪装开机自动恢复（FEAT-027 FR-001）· Shizuku 网关 exec 选项化 + 并发闸门（SHL-003），见 [SPEC-INDEX](docs/abyss-specs/SPEC-INDEX.md) 与 `docs/abyss-specs/深渊工具_整体增强方案.md`。**v0.12.0（N-WP-008 M0）**：系统壁纸桥 wallpaper-bridge-v1 —— T0 FLAG_SHOW_WALLPAPER 透传（桌面壁纸原样透入应用背景，含动态壁纸实时帧，零权限零像素）+ T1 语义色常驻（scrim / 状态行），`bridge_enabled` 默认关，降级链全通（探针失败自动落 T1 + 既有链）。**v0.12.29（FEAT-046 M1）**：夜之城 HUD 皮肤 —— 赛博档内皮肤档 NCITY_HUD（冻结红黑战术色板 · HUD 装饰层 · 一键换装零漂移 · 十九步门禁），`ARC-014` 零改动零降级。
+> 当前版本 **v0.12.152 / versionCode 321**（`AppInfo.kt` 单一事实源，CORE-002 门禁校验 README 与之一致）：v0.10.x M1 里程碑收官（通道签名 / 三插件切片 / 诊断中心）→ 官方 v0.10.19-0.10.24（图标伪装收口 N-ICON-001 / 任务蓝图调用链 N-BP-001 / 终端 VT/ANSI 渲染内核 N-TERM-001，#52-#54）→ **v0.11.0 产品级深化**：系统控制中心性能页签（刷新率 / device_config 缓存进程 / 性能预设）· 电量伪装充电源控制 + 守护 STICKY 恢复与连续核验 · 伪装开机自动恢复（FEAT-027 FR-001）· Shizuku 网关 exec 选项化 + 并发闸门（SHL-003），见 [SPEC-INDEX](docs/abyss-specs/SPEC-INDEX.md) 与 `docs/abyss-specs/深渊工具_整体增强方案.md`。**v0.12.0（N-WP-008 M0）**：系统壁纸桥 wallpaper-bridge-v1 —— T0 FLAG_SHOW_WALLPAPER 透传（桌面壁纸原样透入应用背景，含动态壁纸实时帧，零权限零像素）+ T1 语义色常驻（scrim / 状态行），`bridge_enabled` 默认关，降级链全通（探针失败自动落 T1 + 既有链）。**v0.12.29（FEAT-046 M1）**：夜之城 HUD 皮肤 —— 赛博档内皮肤档 NCITY_HUD（冻结红黑战术色板 · HUD 装饰层 · 一键换装零漂移 · 十九步门禁），`ARC-014` 零改动零降级。
 
 **设计取舍**（成文纪律，不是口号）：
 
@@ -132,7 +132,7 @@
 
 > 第五个 tab「脚本」不在上面的工具目录里（`ToolCatalog` 只管「功能」页）：**anurjs 模块生态**（FEAT-048）把可编程能力做成可分发的 `.anur` 模块包——内置信任（整包 SHA-256 固定表）或作者 Ed25519 签名才装得上，每次能力调用都过能力网关（24 个标签，L0–L3 四级风险），模块在 Rhino 沙箱里运行；详情页的卡片控件（滑杆 / 开关 / 下拉 / 按钮）直接回写模块参数，`anur://` 深链与 `.anurcard` 卡带是仅有的两个外部入口，且都要用户确认。
 
-> M3 全面落地：十五级字阶（含 emphasized 档）+ 形状阶梯 + `motionScheme` 物理弹簧 + 动态取色（Material You，Android 12+）+ SearchBar / TimePicker / PullToRefresh / InputChip / Tooltip / SegmentedButton / ModalBottomSheet / ListItem / Badge 组件体系真实应用；**首启新手引导已按 M3 Expressive 重做**（波浪进度 / 步进胶囊形变 / 分级色板磁贴 / 方向性横滑与图标 scale morph 转场 / 声明勾选 shape-morph ToggleButton / 全量 Material 图标零 emoji）；底栏为**液态玻璃**（blur + lens 真实折射背后内容，`core:designsystem` 的 `glass` 包归口）。
+> M3 全面落地：十五级字阶（含 emphasized 档）+ 形状阶梯 + `motionScheme` 物理弹簧 + 动态取色（Material You，Android 12+）+ SearchBar / TimePicker / PullToRefresh / InputChip / Tooltip / SegmentedButton / ModalBottomSheet / ListItem / Badge 组件体系真实应用；**首启新手引导已按 M3 Expressive 重做**（波浪进度 / 步进胶囊形变 / 分级色板磁贴 / 方向性横滑与图标 scale morph 转场 / 声明勾选 shape-morph ToggleButton / 全量 Material 图标零 emoji）；仪表盘 / 功能目录 / 插件中心 / 更新失败抽屉 / 伪装状态卡 / 设置分区卡 / Shizuku 控制台 / 应用管理器同步升级 M3 `Surface` · `FilledTonalButton` · `ListItem` · `FilterChip` · `SegmentedButton` · `LinearProgressIndicator` · 图标语义状态与 `motionScheme` 转场，界面零 emoji；底栏为**液态玻璃**（blur + lens 真实折射背后内容，`core:designsystem` 的 `glass` 包归口）。
 
 ## 🧭 主界面框架
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -24,10 +25,17 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -632,7 +640,7 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .clip(CircleShape)
+                .clip(MaterialTheme.shapes.medium)
                 .background(
                     if (mono) MaterialTheme.colorScheme.surfaceContainerHighest
                     else MaterialTheme.colorScheme.primaryContainer,
@@ -642,14 +650,15 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
             if (mono) {
                 Text(
                     text = pluginDisplayName(entry.id, entry.name).take(1),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             } else {
-                Text(
-                    text = entry.icon ?: "🧩",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                Icon(
+                    imageVector = Icons.Rounded.Extension,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -668,14 +677,21 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
             }
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // ARC-013 D-06：安装状态收编为「形状 + 文案」双通道（不再依赖
-            // 纯色点），颜色通道在 Mono 档退化为明度不承担语义
-            Text(
-                text = if (installed) "✓ 已安装" else "○ 未安装",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (installed) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            // ARC-013 D-06：安装状态收编为「图标 + 形状 + 文案」三通道
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (installed) Icons.Rounded.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                    contentDescription = null,
+                    tint = if (installed) ChipTone.OK.content else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = if (installed) "已安装" else "未安装",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (installed) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(
                 text = categoryLabel(entry.category),
                 style = MaterialTheme.typography.labelSmall,
@@ -998,14 +1014,15 @@ private fun PluginDetailContent(
                             Box(
                                 modifier = Modifier
                                     .size(64.dp)
-                                    .clip(CircleShape)
+                                    .clip(MaterialTheme.shapes.large)
                                     .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(
-                                    text = entry.icon ?: "🧩",
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                Icon(
+                                    imageVector = Icons.Rounded.Extension,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(32.dp),
                                 )
                             }
                             Spacer(Modifier.size(14.dp))
@@ -1943,8 +1960,14 @@ private fun PermissionItemRow(perm: PluginPermission, highlightTransmission: Boo
         }
         if (perm.dataTransmitted) {
             Spacer(Modifier.size(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                StatusChip("⚠ 会上传数据", ChipTone.ERROR)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.Warning,
+                    contentDescription = null,
+                    tint = ChipTone.ERROR.content,
+                    modifier = Modifier.size(14.dp),
+                )
+                StatusChip("会上传数据", ChipTone.ERROR)
                 perm.dataCategory?.let { StatusChip(it, ChipTone.NEUTRAL) }
                 perm.thirdParty?.let {
                     StatusChip("接收方：$it", ChipTone.NEUTRAL)
@@ -2002,16 +2025,25 @@ internal fun PermissionReviewDialog(
                             .padding(10.dp),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "⚠ 存在向第三方传数据的能力",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.error,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "存在向第三方传数据的能力",
+                                    style = MaterialTheme.typography.labelMediumEmphasized,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(start = 6.dp),
+                                )
+                            }
                             audit.externalTransmissions.forEach { p ->
                                 Text(
                                     text = "· ${p.label}${p.thirdParty?.let { " → $it" } ?: ""}",
                                     style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -2028,16 +2060,26 @@ internal fun PermissionReviewDialog(
                             .padding(10.dp),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = if (decl.ownAuth) "🔐 需要独立 Shizuku 授权"
-                                else "🔐 使用宿主 Shizuku 授权",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = if (decl.ownAuth) "需要独立 Shizuku 授权"
+                                    else "使用宿主 Shizuku 授权",
+                                    style = MaterialTheme.typography.labelMediumEmphasized,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    modifier = Modifier.padding(start = 6.dp),
+                                )
+                            }
                             if (decl.reason.isNotBlank()) {
                                 Text(
                                     text = "用途：${decl.reason}",
                                     style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -2194,11 +2236,20 @@ private fun AgentPinnedCard(manager: AgentReleaseManager) {
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = if (mono) "深" else "🤖",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
+                    if (mono) {
+                        Text(
+                            text = "深",
+                            style = MaterialTheme.typography.headlineSmallEmphasized,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Smartphone,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
                 }
                 Spacer(Modifier.size(12.dp))
                 Column(Modifier.weight(1f)) {
@@ -2298,20 +2349,40 @@ private fun AgentPinnedCard(manager: AgentReleaseManager) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
-                        Button(
+                        FilledTonalButton(
                             onClick = { showConfirm = true },
                             enabled = asset != null && !busy,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp),
                         ) {
-                            Text(if (phase == AgentPhase.DONE) "再次下载安装" else "下载并安装")
+                            Icon(
+                                imageVector = Icons.Rounded.Extension,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = if (phase == AgentPhase.DONE) "再次下载安装" else "下载并安装",
+                                style = MaterialTheme.typography.labelLargeEmphasized,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
                         }
                     }
                     if (phase == AgentPhase.DONE) {
-                        Text(
-                            text = "安装流程完成 ✓（若系统弹窗被取消，可重新安装）",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = ChipTone.OK.content,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "安装流程已完成（若系统弹窗被取消，可重新安装）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
                     }
                     if (phase == AgentPhase.FAILED && failure != null) {
                         Text(

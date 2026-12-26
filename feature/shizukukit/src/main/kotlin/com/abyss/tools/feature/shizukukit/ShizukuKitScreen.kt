@@ -17,8 +17,11 @@ import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import java.io.File
@@ -221,52 +225,42 @@ fun ShizukuKitScreen(
     }
 }
 
-/** 图标导航条：选中项填充 primaryContainer，未选中透明（非 M3 TabRow）。 */
+/** M3 分段按钮导航（HudSegmentedButton 归口，选中态形状与配色由组件托管）。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun KitTabBar(selected: KitTab, onSelect: (KitTab) -> Unit) {
-    Row(
+    SingleChoiceSegmentedButtonRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        KitTab.entries.forEach { item ->
+        KitTab.entries.forEachIndexed { index, item ->
             val active = item == selected
-            val background = if (active) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-            }
-            val foreground = if (active) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    // N-UI-002 FR-004：14dp 圆角字面量 → shapes.medium
-                    // （十级阶梯最近档，与 AppOps 行卡同档）
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(background)
-                    .clickable { onSelect(item) }
-                    .padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    imageVector = item.icon,
-                    contentDescription = null,
-                    tint = foreground,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.size(4.dp))
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    color = foreground,
-                )
-            }
+            HudSegmentedButton(
+                selected = active,
+                onClick = { onSelect(item) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = KitTab.entries.size),
+                label = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = item.title,
+                            style = if (active) {
+                                MaterialTheme.typography.labelLargeEmphasized
+                            } else {
+                                MaterialTheme.typography.labelLarge
+                            },
+                        )
+                    }
+                },
+            )
         }
     }
 }

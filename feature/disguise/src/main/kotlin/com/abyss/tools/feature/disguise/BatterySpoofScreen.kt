@@ -11,9 +11,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -35,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
+import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EffectBadge
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.SectionHeader
@@ -168,12 +177,46 @@ fun BatterySpoofScreen(
                         })
                     }
                     add(
-                        if (systemShowsSpoofed == true) "验证结果" to "✅ 系统读数 = 伪装值（显示即伪装）"
-                        else if (systemShowsSpoofed == false) "验证结果" to "⚠ 系统读数 ≠ 伪装值（ROM 回写，建议开启持续保持）"
+                        if (systemShowsSpoofed == true) "验证结果" to "系统读数 = 伪装值（显示即伪装）"
+                        else if (systemShowsSpoofed == false) "验证结果" to "系统读数 ≠ 伪装值（ROM 回写，建议开启持续保持）"
                         else "守护状态" to if (guardRunning) "运行中 · 每 20s 重申伪装值" else "未运行"
                     )
                 }
                 KeyValueCard(title = "电量伪装状态", rows = rows)
+                // M3 验证结果状态条：图标 + 语义色 + 文案三通道（零 emoji，随状态淡变）
+                if (systemShowsSpoofed != null) {
+                    val ok = systemShowsSpoofed == true
+                    val tone = if (ok) ChipTone.OK else ChipTone.WARN
+                    val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                    AnimatedContent(
+                        targetState = ok,
+                        transitionSpec = { fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec) },
+                        label = "battery_verify_state",
+                    ) { verified ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                                .clip(MaterialTheme.shapes.medium)
+                                .background(tone.container)
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = if (verified) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+                                contentDescription = null,
+                                tint = tone.content,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = if (verified) "系统读数与伪装值一致" else "系统读数被 ROM 回写，建议开启持续保持",
+                                style = MaterialTheme.typography.labelLargeEmphasized,
+                                color = tone.content,
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
+                }
             }
 
             // ── 生效范围声明 + 生效态徽章（SHL-009：诚实边界上屏）──────
