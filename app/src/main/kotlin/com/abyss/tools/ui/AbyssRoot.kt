@@ -1410,7 +1410,7 @@ fun AbyssRoot(
                                     onRefresh = { registry.refreshNexus() },
                                     onStartRoot = { registry.startNexus() },
                                     onOpenShizuku = onOpenShizuku,
-                                    shellChannelReady = (shizukuStatus as? ShizukuStatus.Running)?.authorized == true,
+                                    shellChannelReady = privilegeSnapshot.has(Capability.SHIZUKU_SHELL),
                                     onGrantPrivilege = { privilege ->
                                         val note = BuiltinPrivilegeGranter.grantNote(
                                             gateway = registry.nexusShellGateway,

@@ -359,7 +359,7 @@ private fun PagingScreenRouter(
                 onRefresh = { registry.refreshNexus() },
                 onStartRoot = { registry.startNexus() },
                 onOpenShizuku = deps.onOpenShizuku,
-                shellChannelReady = (shizukuStatus as? ShizukuStatus.Running)?.authorized == true,
+                shellChannelReady = privilegeSnapshot.has(Capability.SHIZUKU_SHELL),
                 onGrantPrivilege = { privilege ->
                     val note = BuiltinPrivilegeGranter.grantNote(
                         gateway = registry.nexusShellGateway,

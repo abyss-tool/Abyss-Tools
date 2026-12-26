@@ -31,6 +31,13 @@ data class NexusFacet(
     val ready: Boolean
         get() = phase == PHASE_READY && probedAtEpochMs > 0L && capabilities.isNotEmpty()
 
+    /**
+     * 归墟是否就绪到可以执行命令：就绪且自报 NEW_PROCESS（能起新进程）。
+     * 成立时 shell 级能力由归墟提供，不依赖 Shizuku。
+     */
+    val execReady: Boolean
+        get() = ready && CAP_NEW_PROCESS in capabilities
+
     /** 是否已探测过归墟（未探测 = 归墟装配前或首帧空窗）。 */
     val probed: Boolean get() = probedAtEpochMs > 0L
 
@@ -76,6 +83,9 @@ data class NexusFacet(
     companion object {
         const val PHASE_IDLE: String = "Idle"
         const val PHASE_READY: String = "Ready"
+
+        /** 与 `NexusCapability.NEW_PROCESS.name` 同值（core:common 不依赖 core:privilege，按名字对齐）。 */
+        const val CAP_NEW_PROCESS: String = "NEW_PROCESS"
         const val PHASE_DEAD: String = "Dead"
         const val PHASE_FAILED: String = "Failed"
 

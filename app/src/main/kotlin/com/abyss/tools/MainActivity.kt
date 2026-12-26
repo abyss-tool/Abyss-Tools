@@ -347,7 +347,8 @@ class MainActivity : FragmentActivity() {
                         onRequestShizukuPermission = requestShizukuPermission,
                         onOpenShizuku = openShizuku,
                     )
-                    val shellReady = (shizukuStatus as? ShizukuStatus.Running)?.authorized == true
+                    // shell 通道就绪 = Shizuku 已授权或归墟常驻服务可执行（统一权限快照是同一份事实）
+                    val shellReady = registry.privilegeRepository.current.has(Capability.SHIZUKU_SHELL)
                     if (shellReady && BuiltinPrivilegeGranter.isGrantable(capability)) {
                         // 有 shell 通道：能经 shell 授予的权限就地授予并读回，省得去系统设置里找开关；
                         // 不成就照旧送到系统设置页（没有授予成功的原因见执行输出小窗）

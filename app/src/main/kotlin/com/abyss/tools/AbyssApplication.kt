@@ -48,6 +48,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import com.abyss.tools.core.shell.UndoCenter
 import com.abyss.tools.core.privilege.CallerIdentity
@@ -484,6 +487,15 @@ object ServiceRegistry {
         nexusRuntime.addOnBinderDead {
             nexusFacade.invalidate()
             nexusDaemonChannel.invalidate()
+        }
+        // 归墟就绪 / 退出都会改变「shell 级能力由谁提供」：运行态一变就重探统一权限快照，
+        // 功能页的放行与仪表盘据此在归墟与 Shizuku 之间如实切换（探测不改运行态，不会成环）
+        runtimeScope.launch {
+            nexusRuntime.state
+                .map { it.execReady to it.phase }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { privilegeRepository.refresh() }
         }
         nexusRuntime.refresh()
         // ADR-020 迁移序列第 4 步：归墟运行态变化（探测 / 死亡 / 重连）即重算统一权限
