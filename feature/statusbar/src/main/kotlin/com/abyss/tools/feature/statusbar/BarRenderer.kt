@@ -15,6 +15,7 @@ import com.abyss.tools.core.statusbar.BarSnapshot
 import com.abyss.tools.core.statusbar.BarLayout
 import com.abyss.tools.core.statusbar.BarLayoutPlan
 import com.abyss.tools.core.statusbar.BarContentBuilder
+import com.abyss.tools.core.statusbar.BarGeometry
 import com.abyss.tools.core.statusbar.BarPlacement
 import com.abyss.tools.core.statusbar.BatteryArt
 import com.abyss.tools.core.statusbar.ClockFormatter
