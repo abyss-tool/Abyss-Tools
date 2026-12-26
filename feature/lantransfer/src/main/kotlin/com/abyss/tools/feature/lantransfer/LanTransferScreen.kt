@@ -39,14 +39,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,13 +106,14 @@ private val receivedTimeFormat = SimpleDateFormat("MM-dd HH:mm", Locale.getDefau
 /**
  * 局域网互传（N-LSND-001）—— LocalSend 协议 v2.2 兼容收发端的功能页。
  *
- * 页面承载三件事：
- *  - 接收：别的设备（LocalSend 或本工具）把文件推给本机，须在本页点「接收」才落盘；
- *  - 发送：把选中的文件推给局域网内的目标设备；
- *  - 分享链接：把选中的文件挂到本机地址上，浏览器或下载 API 可拉取。
+ * v2 流程化改版：收 / 发两侧语义拆分（旧版 10 张卡片混排一列）——
+ *  - 接收请求与传输进度常驻置顶（任何页签下都不漏接）；
+ *  - 顶部「方式」分段选择：接收（已收文件）/ 发送（选择文件 → 选择
+ *    设备 → 发送 三步流程）；
+ *  - 分享链接（浏览器拉取）独立分区，归发送侧。
  *
- * 诚实边界（页面文案同步声明）：服务只在页面可见时运行，离开页面或切到后台
- * 即停止；只监听局域网地址；浏览器打开分享地址需要先忽略自签名证书警告。
+ * 引擎语义逐字保留：页面可见才启停服务（DisposableEffect 生命周期），
+ * 只监听局域网地址；浏览器打开分享地址需要先忽略自签名证书警告。
  */
 @Composable
 fun LanTransferScreen(onBack: () -> Unit) {
@@ -122,6 +128,8 @@ fun LanTransferScreen(onBack: () -> Unit) {
     var manualError by remember { mutableStateOf<String?>(null) }
     var showQr by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    // 方式分段：0 = 接收 / 1 = 发送（rememberSaveable 旋转不丢）
+    var pane by rememberSaveable { mutableIntStateOf(0) }
 
     // 页面可见才起服务；退后台 / 离开页面即停（不使用前台服务）。
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -175,6 +183,7 @@ fun LanTransferScreen(onBack: () -> Unit) {
                 item(key = "warnings") { WarningsCard(warnings = state.warnings) }
             }
 
+            // 接收请求与传输进度常驻置顶：任何页签下都可见，不因分段而漏接
             state.incoming?.let { request ->
                 item(key = "incoming-${request.sessionId}") {
                     IncomingCard(
@@ -191,100 +200,112 @@ fun LanTransferScreen(onBack: () -> Unit) {
                 }
             }
 
-            item(key = "received-header") {
-                SectionHeader(
-                    title = "已接收文件",
-                    trailing = {
+            // ── 方式分段（v2：收 / 发两侧分级）──────────────────────
+            item(key = "pane") {
+                SectionHeader(title = "互传方式")
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = pane == 0,
+                        onClick = { pane = 0 },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    ) {
                         Text(
-                            text = "${state.received.size} 个",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            "接收（${state.received.size}）",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
-                    },
-                )
-            }
-            if (state.received.isEmpty()) {
-                item(key = "received-empty") {
-                    EmptyState(
-                        title = "还没有收到文件",
-                        message = "对方发送并经你确认后，文件会保存在这里",
-                    )
-                }
-            } else {
-                items(state.received, key = { it.absolutePath }) { file ->
-                    ReceivedRow(
-                        file = file,
-                        onOpen = { notice = openReceived(context, file) },
-                        onShare = { notice = shareReceived(context, file) },
-                    )
-                }
-            }
-
-            item(key = "send") {
-                SendCard(
-                    state = state,
-                    picked = picked,
-                    target = target,
-                    notice = notice,
-                    onPick = { filePicker.launch(arrayOf("*/*")) },
-                    onRemove = { file -> picked = picked - file },
-                    onSend = { target?.let { repository.send(it, picked) } },
-                    onCancelSend = { repository.cancelSend() },
-                    onShare = { repository.share(picked); notice = null },
-                    onStopSharing = { repository.stopSharing() },
-                    running = state.server is LanServerStatus.Running,
-                )
-            }
-
-            item(key = "peers-header") {
-                PeersHeader(scanning = state.scanning, onRescan = { repository.rescan() })
-            }
-            when (val peers = state.peers) {
-                UiState.Loading -> item(key = "peers-loading") { LoadingState(message = "正在扫描局域网…") }
-                is UiState.Error -> item(key = "peers-error") {
-                    ErrorState(message = "查找设备失败：${peers.message}", onRetry = { repository.rescan() })
-                }
-                is UiState.Data<List<LsPeer>> -> {
-                    if (peers.value.isEmpty()) {
-                        item(key = "peers-empty") {
-                            EmptyState(
-                                title = "没有发现设备",
-                                message = "确认对方已打开 LocalSend 或本工具，或在下方手动输入地址",
-                            )
-                        }
-                    } else {
-                        items(peers.value, key = { "peer-${it.key}" }) { peer ->
-                            PeerRow(peer = peer, selected = target?.key == peer.key, onSelect = { target = peer.takeIf { it.isUsable } })
-                        }
+                    }
+                    SegmentedButton(
+                        selected = pane == 1,
+                        onClick = { pane = 1 },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    ) {
+                        Text(
+                            "发送（${picked.size}）",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                 }
             }
-            if (state.scanLimited) {
-                item(key = "scan-limited") {
-                    Text(
-                        text = "当前网段较大，仅探测了邻近主机",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+            if (pane == 0) {
+                // ══ 接收侧：已接收文件清单 ═════════════════════════════
+                item(key = "received-header") {
+                    SectionHeader(
+                        title = "已接收文件",
+                        trailing = {
+                            Text(
+                                text = "${state.received.size} 个",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
                     )
                 }
-            }
+                if (state.received.isEmpty()) {
+                    item(key = "received-empty") {
+                        EmptyState(
+                            title = "还没有收到文件",
+                            message = "对方发送并经你确认后，文件会保存在这里",
+                        )
+                    }
+                } else {
+                    items(state.received, key = { it.absolutePath }) { file ->
+                        ReceivedRow(
+                            file = file,
+                            onOpen = { notice = openReceived(context, file) },
+                            onShare = { notice = shareReceived(context, file) },
+                        )
+                    }
+                }
+            } else {
+                // ══ 发送侧：选择文件 → 选择设备 → 发送 三步流程 ══════════
 
-            item(key = "manual") {
-                ManualTargetCard(
-                    address = manualAddress,
-                    error = manualError,
-                    onAddressChange = { manualAddress = it; manualError = null },
-                    onUse = {
-                        val parsed = parseManualAddress(manualAddress)
-                        if (parsed == null) {
-                            manualError = "地址须形如 192.168.1.8 或 192.168.1.8:53317"
-                        } else {
-                            target = parsed
-                            manualError = null
-                            notice = "已选为发送目标，首次连接请与对方核对指纹"
-                        }
-                    },
-                )
+                item(key = "send-files") {
+                    SendFilesCard(
+                        picked = picked,
+                        busy = state.send.busy,
+                        notice = notice,
+                        onPick = { filePicker.launch(arrayOf("*/*")) },
+                        onRemove = { file -> picked = picked - file },
+                    )
+                }
+
+                item(key = "send-target") {
+                    SendTargetsCard(
+                        state = state,
+                        target = target,
+                        manualAddress = manualAddress,
+                        manualError = manualError,
+                        onRescan = { repository.rescan() },
+                        onSelectPeer = { peer -> target = peer.takeIf { it.isUsable } },
+                        onManualAddressChange = { manualAddress = it; manualError = null },
+                        onManualUse = {
+                            val parsed = parseManualAddress(manualAddress)
+                            if (parsed == null) {
+                                manualError = "地址须形如 192.168.1.8 或 192.168.1.8:53317"
+                            } else {
+                                target = parsed
+                                manualError = null
+                                notice = "已选为发送目标，首次连接请与对方核对指纹"
+                            }
+                        },
+                    )
+                }
+
+                item(key = "send-execute") {
+                    SendExecuteCard(
+                        state = state,
+                        picked = picked,
+                        target = target,
+                        running = state.server is LanServerStatus.Running,
+                        onSend = { target?.let { repository.send(it, picked) } },
+                        onCancelSend = { repository.cancelSend() },
+                        onShare = { repository.share(picked); notice = null },
+                        onStopSharing = { repository.stopSharing() },
+                    )
+                }
             }
         }
     }
@@ -621,25 +642,29 @@ private fun ReceivedRow(file: File, onOpen: () -> Unit, onShare: () -> Unit) {
     )
 }
 
-// ── 发送与分享 ──────────────────────────────────────────────────────────
+// ── 发送侧三步（v2：旧 SendCard 单卡 11 段拆为 文件 → 设备 → 执行）─────
 
+/** 第一步 · 选择文件：SAF 多选 + 已选清单（逐项移除）。 */
 @Composable
-private fun SendCard(
-    state: LanTransferState,
+private fun SendFilesCard(
     picked: List<LanPickedFile>,
-    target: LsPeer?,
+    busy: Boolean,
     notice: String?,
-    running: Boolean,
     onPick: () -> Unit,
     onRemove: (LanPickedFile) -> Unit,
-    onSend: () -> Unit,
-    onCancelSend: () -> Unit,
-    onShare: () -> Unit,
-    onStopSharing: () -> Unit,
 ) {
     AbyssCard {
-        SectionHeader(title = "发送与分享")
-        OutlinedButton(onClick = onPick) {
+        SectionHeader(
+            title = "第一步 · 选择文件",
+            trailing = {
+                Text(
+                    text = "${picked.size} 个",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+        )
+        OutlinedButton(onClick = onPick, modifier = Modifier.fillMaxWidth()) {
             Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
             Spacer(Modifier.size(6.dp))
             Text(if (picked.isEmpty()) "选择文件" else "继续选择文件")
@@ -660,14 +685,101 @@ private fun SendCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { onRemove(file) }, enabled = !state.send.busy) {
+                IconButton(onClick = { onRemove(file) }, enabled = !busy) {
                     Icon(imageVector = Icons.Rounded.Close, contentDescription = "移除 ${file.name}")
                 }
             }
         }
         if (notice != null) {
+            Spacer(Modifier.size(6.dp))
             Text(
                 text = notice,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** 第二步 · 选择设备：扫描三态 + 设备单选 + 手动地址兜底。 */
+@Composable
+private fun SendTargetsCard(
+    state: LanTransferState,
+    target: LsPeer?,
+    manualAddress: String,
+    manualError: String?,
+    onRescan: () -> Unit,
+    onSelectPeer: (LsPeer) -> Unit,
+    onManualAddressChange: (String) -> Unit,
+    onManualUse: () -> Unit,
+) {
+    AbyssCard {
+        SectionHeader(
+            title = "第二步 · 选择设备",
+            trailing = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (state.scanning) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.size(8.dp))
+                    }
+                    IconButton(onClick = onRescan) {
+                        Icon(imageVector = Icons.Rounded.Refresh, contentDescription = "重新扫描")
+                    }
+                }
+            },
+        )
+        when (val peers = state.peers) {
+            UiState.Loading -> LoadingState(message = "正在扫描局域网…")
+            is UiState.Error -> ErrorState(message = "查找设备失败：${peers.message}", onRetry = onRescan)
+            is UiState.Data<List<LsPeer>> -> {
+                if (peers.value.isEmpty()) {
+                    EmptyState(
+                        title = "没有发现设备",
+                        message = "确认对方已打开 LocalSend 或本工具，或在下方手动输入地址",
+                    )
+                } else {
+                    peers.value.forEach { peer ->
+                        PeerRow(peer = peer, selected = target?.key == peer.key, onSelect = { onSelectPeer(peer) })
+                    }
+                }
+            }
+        }
+        if (state.scanLimited) {
+            Text(
+                text = "当前网段较大，仅探测了邻近主机",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.size(8.dp))
+        ManualTargetCard(
+            address = manualAddress,
+            error = manualError,
+            onAddressChange = onManualAddressChange,
+            onUse = onManualUse,
+        )
+    }
+}
+
+/** 第三步 · 发送：目标摘要 + 发送按钮 + 发送进度 + 分享链接。 */
+@Composable
+private fun SendExecuteCard(
+    state: LanTransferState,
+    picked: List<LanPickedFile>,
+    target: LsPeer?,
+    running: Boolean,
+    onSend: () -> Unit,
+    onCancelSend: () -> Unit,
+    onShare: () -> Unit,
+    onStopSharing: () -> Unit,
+) {
+    AbyssCard {
+        SectionHeader(title = "第三步 · 发送")
+        if (target != null) {
+            InfoRow(label = "发送目标", value = "${target.alias} · ${target.host}")
+        } else {
+            Text(
+                text = "先在上方选择目标设备",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -678,7 +790,7 @@ private fun SendCard(
                 onClick = onSend,
                 enabled = running && target?.isUsable == true && picked.isNotEmpty() && !state.send.busy,
             ) {
-                Text(if (target == null) "先在下方选择设备" else "发送到 ${target.alias}")
+                Text(if (target == null) "未选设备" else "发送到 ${target.alias}")
             }
             if (state.send.busy) {
                 TextButton(onClick = onCancelSend) { Text("取消发送") }
@@ -687,6 +799,7 @@ private fun SendCard(
         when (val send = state.send) {
             LanSendView.Idle -> {}
             LanSendView.Preparing -> {
+                Spacer(Modifier.size(6.dp))
                 Text(
                     text = "正在等待对方确认…",
                     style = MaterialTheme.typography.bodySmall,
@@ -694,6 +807,7 @@ private fun SendCard(
                 )
             }
             is LanSendView.Uploading -> {
+                Spacer(Modifier.size(6.dp))
                 Text(
                     text = "正在发送 ${send.fileIndex + 1} / ${send.fileCount}：${send.fileName}",
                     style = MaterialTheme.typography.bodySmall,
@@ -715,28 +829,36 @@ private fun SendCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            is LanSendView.Done -> Text(
-                text = if (send.skipped == 0) "已发送 ${send.sent} 个文件" else "已发送 ${send.sent} 个，${send.skipped} 个未被对方接收",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (send.skipped == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-            )
-            is LanSendView.Failed -> Text(
-                text = send.message,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-            )
+            is LanSendView.Done -> {
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    text = if (send.skipped == 0) "已发送 ${send.sent} 个文件" else "已发送 ${send.sent} 个，${send.skipped} 个未被对方接收",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (send.skipped == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                )
+            }
+            is LanSendView.Failed -> {
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    text = send.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
         }
-        Spacer(Modifier.size(8.dp))
+
+        // 分享链接（浏览器拉取）独立分区：与设备直发并列的另一种出站方式
+        Spacer(Modifier.size(10.dp))
         HorizontalDivider()
-        Spacer(Modifier.size(8.dp))
+        Spacer(Modifier.size(10.dp))
         if (state.shared.isEmpty()) {
-            OutlinedButton(onClick = onShare, enabled = running && picked.isNotEmpty()) {
+            OutlinedButton(onClick = onShare, enabled = running && picked.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
                 Icon(imageVector = AbyssIcons.icon("lan"), contentDescription = null)
                 Spacer(Modifier.size(6.dp))
-                Text("开启分享链接")
+                Text("开启分享链接（浏览器拉取）")
             }
         } else {
-            Button(onClick = onStopSharing) {
+            Button(onClick = onStopSharing, modifier = Modifier.fillMaxWidth()) {
                 Icon(imageVector = AbyssIcons.icon("stop"), contentDescription = null)
                 Spacer(Modifier.size(6.dp))
                 Text("停止分享（${state.shared.size} 个文件）")
@@ -751,24 +873,6 @@ private fun SendCard(
 }
 
 // ── 发现 ────────────────────────────────────────────────────────────────
-
-@Composable
-private fun PeersHeader(scanning: Boolean, onRescan: () -> Unit) {
-    SectionHeader(
-        title = "附近的设备",
-        trailing = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (scanning) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.size(8.dp))
-                }
-                IconButton(onClick = onRescan) {
-                    Icon(imageVector = Icons.Rounded.Refresh, contentDescription = "重新扫描")
-                }
-            }
-        },
-    )
-}
 
 @Composable
 private fun PeerRow(peer: LsPeer, selected: Boolean, onSelect: () -> Unit) {

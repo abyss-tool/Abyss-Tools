@@ -42,6 +42,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
@@ -606,6 +607,7 @@ fun AbyssGlassSurface(
 
     val effectsBlock: BackdropEffectScope.() -> Unit = remember(
         style, intensity, blurScale, lensScale, lensEnabled, lensDepthGlobal, chromatic,
+        palette, darkCanvas,
     ) {
         {
             // OEM RenderEffect/AGSL 差异防御：单项失败降级为无该效果，
@@ -627,6 +629,20 @@ fun AbyssGlassSurface(
                 }
                 if (runCatching { blur((style.blurRadius * intensity * blurScale).toPx()) }.isSuccess) {
                     GlassProbe.markOnce(GlassProbe.STAGE_BLUR)
+                }
+                // N-GLASS-NIGHT · 夜间亮度抬升（palette 驱动，仅深色画布）：
+                // Apple HIG Materials —— regular 变体「blurs and adjusts the
+                // luminosity of background content」。近黑背景的模糊输出近似
+                // 纯黑，折射 / 色散层次被黑场吞掉、只剩平黑膜 + 白边（「塑料
+                // 感」根因）。加法抬亮（ColorMatrix brightness 偏移）让
+                // blur / lens 输出在夜间可见 —— 玻璃「被内里照亮」。
+                if (darkCanvas && palette.backdropLuminosityLift > 0f) {
+                    runCatching {
+                        colorControls(
+                            brightness = palette.backdropLuminosityLift,
+                            contrast = palette.backdropContrastBoost,
+                        )
+                    }
                 }
             }
             if (style.lensHeight > 0.dp && lensEnabled) {

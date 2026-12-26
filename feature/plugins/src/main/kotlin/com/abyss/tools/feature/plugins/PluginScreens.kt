@@ -677,7 +677,9 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
                 else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = categoryLabel(entry.category),
+                text = entry.apk?.let { apk ->
+                    "${categoryLabel(entry.category)} · ${apkSizeHuman(apk.sizeBytes)}"
+                } ?: categoryLabel(entry.category),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1023,16 +1025,28 @@ private fun PluginDetailContent(
                                 )
                             }
                         }
-                        Spacer(Modifier.size(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            StatusChip("通道 v${entry.version}", ChipTone.OK)
-                            StatusChip(categoryLabel(entry.category), ChipTone.INFO)
-                            if (localManifest != null) {
-                                StatusChip("本机 v${localManifest!!.version}", ChipTone.OK)
-                            } else {
-                                StatusChip("未安装", ChipTone.WARN)
+                            Spacer(Modifier.size(12.dp))
+                            // 通道摘要（数据驱动，来自 plugins.json）：详情页
+                            // 是用户决定装不装的地方，摘要必须上屏（卡片仍
+                            // 保持极简，UI-001 预算纪律不动）。
+                            if (entry.summary.isNotBlank()) {
+                                Text(
+                                    text = entry.summary,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
                             }
-                        }
+                            Spacer(Modifier.size(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                StatusChip("通道 v${entry.version}", ChipTone.OK)
+                                StatusChip(categoryLabel(entry.category), ChipTone.INFO)
+                                if (localManifest != null) {
+                                    StatusChip("本机 v${localManifest!!.version}", ChipTone.OK)
+                                } else {
+                                    StatusChip("未安装", ChipTone.WARN)
+                                }
+                            }
                     }
                 }
             }
@@ -1070,7 +1084,9 @@ private fun PluginDetailContent(
                         InfoRow(label = "最低宿主", value = "v${entry.minApp}")
                         InfoRow(
                             label = "资产状态",
-                            value = if (entry.apk != null) "APK 已发布" else "APK 待发布",
+                            value = entry.apk?.let { apk ->
+                                "APK 已发布 · ${apkSizeHuman(apk.sizeBytes)}"
+                            } ?: "APK 待发布",
                         )
                         if (localManifest != null) {
                             InfoRow(label = "本机版本", value = "v${localManifest!!.version}")
@@ -1338,7 +1354,7 @@ private fun DataInstallUi(
                         )
                     }
                 } else {
-                    Button(modifier = Modifier.hudRightHand(), onClick = onInstall) { Text("安装插件（数据框架）") }
+                    Button(modifier = Modifier.hudRightHand(), onClick = onInstall) { Text("仅登记插件框架") }
                 }
             }
 
@@ -1552,23 +1568,37 @@ private fun InstallFlowUi(
             InstallPhase.IDLE -> {
                 Text(
                     text = if (apkPublished) {
-                        "APK 层安装：下载 → SHA-256 校验 → 系统安装器（同签名门禁 + 未知来源确认）"
+                        "APK 安装：下载 → SHA-256 校验 → 系统安装器（同签名门禁 + 未知来源确认）"
                     } else {
-                        "APK 层安装：仓库 APK 资产尚未发布（流水线已就绪，资产发布后即全链路生效）"
+                        "APK 资产尚未发布（流水线已就绪，资产发布后即全链路生效）"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.size(10.dp))
-                Button(modifier = Modifier.hudRightHand(), onClick = onInstall, enabled = apkPublished) { Text("安装插件（APK）") }
+                Button(modifier = Modifier.hudRightHand(), onClick = onInstall, enabled = apkPublished) {
+                    Text("下载并安装")
+                }
             }
 
             InstallPhase.DOWNLOADING -> {
-                Text(
-                    "下载安装包…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "下载安装包…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (progress >= 0f) {
+                        // 进度百分比双通道（图形 + 文案），网络慢时用户能
+                        // 区分「在动」与「卡死」。
+                        Text(
+                            text = "${(progress * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
                 Spacer(Modifier.size(6.dp))
                 if (progress >= 0f) {
                     // U2（M3E 改版 §5）：APK 下载长任务 → 波浪进度
@@ -1663,6 +1693,10 @@ internal fun categoryLabel(id: String): String = when (id) {
     "tools" -> "工具"
     else -> id
 }
+
+/** APK 资产体积（人话 MB，一位小数；下载前给出流量预期）。 */
+internal fun apkSizeHuman(bytes: Long): String =
+    String.format(java.util.Locale.ROOT, "%.1fMB", bytes / 1024f / 1024f)
 
 // ─── N-EXP-006 插件权限透明化面板（M1）────────────────────────────
 //

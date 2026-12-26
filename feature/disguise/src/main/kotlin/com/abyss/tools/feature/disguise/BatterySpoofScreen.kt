@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -22,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -37,6 +36,7 @@ import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.EffectBadge
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
+import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.shell.BatteryCommands
 import com.abyss.tools.core.shell.BatterySnapshot
@@ -49,17 +49,21 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+/** 电量快捷档（v2 新增：滑杆之外的常用值一键直达）。 */
+private val quickLevels = listOf(100, 80, 50, 20, 5)
+
 /**
- * 电量伪装 —— dumpsys battery 引擎（系统级，全 App 生效）。
+ * 电量伪装 v2 —— dumpsys battery 引擎（系统级，全 App 生效）。
  *
- * 能力说明（诚实边界）：
- *  - 生效范围 = 整个系统（任何 App 读 BatteryManager 都拿到伪装值）；
- *  - 「拔掉电源」用于压掉充电图标，否则充电动画会盖过等级显示；
- *  - 充电源控制（v0.11.0）：未拔电时可伪装点亮 AC / USB 充电源（配合
- *    「充电中」状态组成完整充电态；与拔电互斥 —— 拔电优先）；
- *  - 「持续保持」启动守护服务周期重申伪装值 —— 定制 ROM 回写真实
- *    电量时自动压回，系统显示恒为伪装值；守护读数连续偏离会如实上报；
- *  - 「恢复真实电量」= 停守护 + dumpsys battery reset，系统重新同步。
+ * 重构（功能页改版）：旧版是状态卡 / 徽章 / 滑杆 / 状态选择四张同权卡
+ * 平铺；新版按「预览 → 设置 → 保持 → 执行」分级，等级大字预览 + 快捷档
+ * 一眼可调，充电源三开关按互斥关系分组：
+ *
+ *  - 大预览卡：伪装等级 % 大字 + 系统当前读数 + 验证 / 守护状态行；
+ *  - 伪装设置：等级滑杆 + 快捷档 chips；充电状态 chips + 拔电 / AC / USB
+ *    （拔电时隐藏 AC / USB —— 互斥关系直接进布局）；
+ *  - 保持与恢复：持续保持（防 ROM 回写）+ 重启后自动恢复；
+ *  - 执行：应用 / 恢复（SHL-009 读回断言语义逐字保留）。
  */
 @Composable
 fun BatterySpoofScreen(
@@ -81,7 +85,7 @@ fun BatterySpoofScreen(
     var snapshot by remember { mutableStateOf<BatterySnapshot?>(null) }
     var systemShowsSpoofed by remember { mutableStateOf<Boolean?>(null) }
     var guardRunning by remember { mutableStateOf(false) }
-    var level by remember { mutableStateOf(settings.batteryLevel.toFloat()) }
+    var level by remember { mutableIntStateOf(settings.batteryLevel) }
     var status by remember { mutableStateOf(settings.batteryStatus) }
     var unplug by remember { mutableStateOf(settings.batteryUnplug) }
     var ac by remember { mutableStateOf(settings.batteryAc) }
@@ -168,40 +172,60 @@ fun BatterySpoofScreen(
                 )
             }
 
-            // ── 系统当前显示（显示即伪装验证）─────────────────────────
+            // ── 大预览卡：等级大字 + 系统读数 + 验证 / 守护状态 ────────
             item {
-                val rows = buildList {
-                    snapshot?.let { s ->
-                        add("系统当前显示" to "${s.level ?: "?"}% · ${s.status?.label ?: "未知"}")
-                        add("外部供电" to when (s.powered) {
-                            true -> "是（充电中）"
-                            false -> "否"
-                            null -> "未知"
-                        })
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.large)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        .padding(20.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = "${level.toInt()}%",
+                            style = MaterialTheme.typography.displayMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.size(10.dp))
+                        Column(Modifier.padding(bottom = 8.dp)) {
+                            Text(
+                                text = "伪装等级（待应用）",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (snapshot != null) {
+                                Text(
+                                    text = "系统当前 ${snapshot?.level ?: "?"}% · ${snapshot?.status?.label ?: "未知"}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
-                    add(
-                        if (systemShowsSpoofed == true) "验证结果" to "✅ 系统读数 = 伪装值（显示即伪装）"
-                        else if (systemShowsSpoofed == false) "验证结果" to "⚠ 系统读数 ≠ 伪装值（ROM 回写，建议开启持续保持）"
-                        else "守护状态" to if (guardRunning) "运行中 · 每 20s 重申伪装值" else "未运行"
+                    Spacer(Modifier.size(8.dp))
+                    val verifyRow = when {
+                        systemShowsSpoofed == true -> "✅ 系统读数 = 伪装值（显示即伪装）"
+                        systemShowsSpoofed == false -> "⚠ 系统读数 ≠ 伪装值（ROM 回写，建议开启持续保持）"
+                        guardRunning -> "守护运行中 · 每 20s 重申伪装值"
+                        else -> "守护未运行"
+                    }
+                    Text(
+                        text = verifyRow,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (systemShowsSpoofed == false) {
+                            com.abyss.tools.core.designsystem.component.ChipTone.WARN.content
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
-                KeyValueCard(title = "电量伪装状态", rows = rows)
             }
 
-            // ── 生效范围声明 + 生效态徽章（SHL-009：诚实边界上屏）──────
+            // ── 伪装设置：等级滑杆 + 快捷档 ─────────────────────────────
             item {
-                effectTone?.let { tone ->
-                    EffectBadge(
-                        tone = tone,
-                        honestLabel = VerifiedShellActions.BATTERY_SCOPE.honestLabel,
-                        verifiedAtText = effectVerifiedAt?.let(::formatVerifiedAt),
-                    )
-                }
-            }
-            item { VerifiedScopeCard(VerifiedShellActions.BATTERY_SCOPE) }
-
-            // ── 等级滑杆 ───────────────────────────────────────────────
-            item {
+                SectionHeader(title = "伪装设置")
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -209,33 +233,31 @@ fun BatterySpoofScreen(
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
                         .padding(16.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "伪装等级",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            // N-UI-002 FR-003：标题显式取色（onSurface）
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = "${level.toInt()}%",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    Slider(
-                        value = level,
-                        onValueChange = { level = it },
-                        valueRange = 0f..100f,
-                        steps = 99,
+                    Text(
+                        text = "伪装等级",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                    // UI-001：等级说明段删除 —— 数值即语义
+                    Slider(
+                        value = level.toFloat(),
+                        onValueChange = { level = it.toInt() },
+                        valueRange = 0f..100f,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        quickLevels.forEach { preset ->
+                            SelectableChip(
+                                text = "$preset%",
+                                selected = level.toInt() == preset,
+                                onClick = { level = preset },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
             }
 
-            // ── 状态选择 ───────────────────────────────────────────────
+            // ── 伪装设置：充电状态 + 供电三开关（互斥直接进布局）──────
             item {
                 Column(
                     modifier = Modifier
@@ -248,7 +270,6 @@ fun BatterySpoofScreen(
                         text = "伪装状态",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        // N-UI-002 FR-003：标题显式取色（onSurface）
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.size(10.dp))
@@ -272,7 +293,6 @@ fun BatterySpoofScreen(
                             Text(
                                 text = "同时强制拔掉电源",
                                 style = MaterialTheme.typography.bodyMedium,
-                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
@@ -283,52 +303,56 @@ fun BatterySpoofScreen(
                         }
                         Switch(checked = unplug, onCheckedChange = { unplug = it })
                     }
+                    // 充电源控制（拔电时隐藏：两者互斥，拔电优先）
                     if (!unplug) {
-                        // 充电源控制（拔电时隐藏：两者互斥，拔电优先）
                         Spacer(Modifier.size(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = "伪装 AC 充电源",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    // N-UI-002 FR-003：行主文本显式取色（onSurface）
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
+                            Text(
+                                text = "伪装 AC 充电源",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
                             Switch(checked = ac, onCheckedChange = { ac = it })
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = "伪装 USB 充电源",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    // N-UI-002 FR-003：行主文本显式取色（onSurface）
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
+                            Text(
+                                text = "伪装 USB 充电源",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
                             Switch(checked = usb, onCheckedChange = { usb = it })
                         }
                     }
-                    Spacer(Modifier.size(8.dp))
+                }
+            }
+
+            // ── 保持与恢复 ─────────────────────────────────────────────
+            item {
+                SectionHeader(title = "保持与恢复")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.large)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        .padding(16.dp),
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = "持续保持（防 ROM 回写）",
                                 style = MaterialTheme.typography.bodyMedium,
-                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
-                            // UI-001：守护服务说明段删除 —— 标题即语义
                         }
                         Switch(checked = guard, onCheckedChange = { guard = it })
                     }
-                    Spacer(Modifier.size(8.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = "重启后自动恢复",
                                 style = MaterialTheme.typography.bodyMedium,
-                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
@@ -344,6 +368,18 @@ fun BatterySpoofScreen(
                     }
                 }
             }
+
+            // ── 生效徽章 + 范围声明（SHL-009：诚实边界上屏）────────────
+            item {
+                effectTone?.let { tone ->
+                    EffectBadge(
+                        tone = tone,
+                        honestLabel = VerifiedShellActions.BATTERY_SCOPE.honestLabel,
+                        verifiedAtText = effectVerifiedAt?.let(::formatVerifiedAt),
+                    )
+                }
+            }
+            item { VerifiedScopeCard(VerifiedShellActions.BATTERY_SCOPE) }
 
             // ── 动作 ───────────────────────────────────────────────────
             item { ExecFeedback(feedback, feedbackError, feedbackDetail) }
@@ -408,15 +444,11 @@ fun BatterySpoofScreen(
                         modifier = Modifier.weight(1f),
                     ) {
                         if (busy) {
-                            // U2（M3E 改版 §5）：读回断言短等待 → shape-morphing
-                            // LoadingIndicator（reduced motion 自动降级静态确定态）
                             AbyssLoadingIndicator(modifier = Modifier.size(16.dp))
                             Spacer(Modifier.size(8.dp))
                         }
                         Text(
                             if (guardRunning) "更新伪装值" else "应用伪装",
-                            // U1（M3E 改版 §4.2 主操作按钮行）：主 CTA 文字换
-                            // emphasized 档（labelLarge 官方 emphasized 派生）。
                             style = MaterialTheme.typography.labelLargeEmphasized,
                         )
                     }
@@ -452,8 +484,6 @@ fun BatterySpoofScreen(
                     ) { Text("恢复真实电量") }
                 }
             }
-
-            // UI-001：原理与边界说明卡删除（FEAT-028 规格承载边界语义）
         }
     }
 }

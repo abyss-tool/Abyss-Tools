@@ -170,34 +170,20 @@ fun ClipboardScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // ── 1. 当前档位 + 后台记录开关 ────────────────────────────
+            // ── 1. 当前档位 + 后台记录开关 + 降级原因（v2：状态区收敛为
+            //     单卡，降级 / 授权指路并入卡内，不再碎片化三条）─────────
             item(key = "capture-status") {
                 CaptureStatusCard(
                     status = captureStatus,
                     backgroundEnabled = backgroundEnabled,
+                    degradeReason = captureStatus.degradeReason,
+                    showShizukuGuide = backgroundEnabled &&
+                        (shizukuStatus as? ShizukuStatus.Running)?.authorized != true,
                     onToggleBackground = { hub.setBackgroundEnabled(it) },
                 )
             }
 
-            // ── 2. 降级横幅：后台记录开着但没生效，如实说明原因 ────────
-            captureStatus.degradeReason?.let { reason ->
-                item(key = "degrade") {
-                    WarnBanner(message = reason, onDismiss = null)
-                }
-            }
-
-            // Shizuku 未授权时的指路（与 NetAudit 同款：授权动作收敛在仪表盘）。
-            if (backgroundEnabled && (shizukuStatus as? ShizukuStatus.Running)?.authorized != true) {
-                item(key = "shizuku-guide") {
-                    Text(
-                        text = "授权入口在仪表盘 / 系统控制中心，授权后自动重试后台记录",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            // ── 3. 操作反馈 / 落盘失败 / 历史写满 三类横幅 ───────────
+            // ── 2. 操作反馈 / 落盘失败 / 历史写满 三类横幅 ───────────
             actionError?.let { message ->
                 item(key = "action-error") {
                     WarnBanner(message = message, onDismiss = { actionError = null })
@@ -397,11 +383,13 @@ private fun ClipboardHeader(title: String, onBack: () -> Unit) {
     }
 }
 
-/** 当前档位卡：档位圆点 + 一句话事实，下方是「后台记录」开关。 */
+/** 当前档位卡：档位圆点 + 一句话事实 + 「后台记录」开关 + 降级 / 授权指路（v2 并入卡内）。 */
 @Composable
 private fun CaptureStatusCard(
     status: CaptureStatus,
     backgroundEnabled: Boolean,
+    degradeReason: String?,
+    showShizukuGuide: Boolean,
     onToggleBackground: (Boolean) -> Unit,
 ) {
     Column(
@@ -446,6 +434,23 @@ private fun CaptureStatusCard(
             Switch(
                 checked = backgroundEnabled,
                 onCheckedChange = onToggleBackground,
+            )
+        }
+        // v2：降级原因与授权指路并入卡内（原先是两条独立横幅 / 文案）
+        if (degradeReason != null) {
+            Spacer(Modifier.size(10.dp))
+            Text(
+                text = degradeReason,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (showShizukuGuide) {
+            Spacer(Modifier.size(6.dp))
+            Text(
+                text = "授权入口在仪表盘 / 系统控制中心，授权后自动重试后台记录",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

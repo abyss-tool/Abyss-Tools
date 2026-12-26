@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -78,6 +79,7 @@ import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
@@ -473,6 +475,10 @@ private fun GeneratePane(
     onSavePng: () -> Unit,
     onShare: () -> Unit,
 ) {
+    // v2 配置弹层：纠错 / 尺寸 / 配色三段平铺控件收进弹层，页面只留
+    // 配置摘要行 + 实时预览（所见即所得不依赖弹层开合）。状态声明在
+    // 函数作用域（弹层调用点在 Column 之外）。
+    var showConfig by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         OutlinedTextField(
             value = content,
@@ -494,45 +500,12 @@ private fun GeneratePane(
             },
         )
 
-        SectionHeader(title = "纠错级别")
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            EC_OPTIONS.forEachIndexed { index, option ->
-                HudSegmentedButton(
-                    selected = ecOption == option,
-                    onClick = { onEcOptionChange(option) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = EC_OPTIONS.size),
-                ) {
-                    Text(option.label)
-                }
-            }
-        }
-
-        SectionHeader(title = "导出尺寸")
-        Slider(
-            value = sizePx.toFloat(),
-            onValueChange = { raw ->
-                // 吸附到 64px 档位（256–1024 共 13 档），预览数值不抖
-                onSizePxChange(((raw.toInt() + 32) / 64 * 64).coerceIn(256, 1024))
-            },
-            valueRange = 256f..1024f,
-            steps = 12,
+        GenerateConfigRow(
+            ecOption = ecOption,
+            sizePx = sizePx,
+            paletteIndex = paletteIndex,
+            onOpen = { showConfig = true },
         )
-
-        SectionHeader(title = "配色")
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            QrPalette.presets.forEachIndexed { index, preset ->
-                Box(modifier = Modifier.weight(1f)) {
-                    ColorSwatch(
-                        preset = preset,
-                        selected = index == paletteIndex,
-                        onClick = { onPaletteIndexChange(index) },
-                    )
-                }
-            }
-        }
 
         SectionHeader(title = "实时预览")
         PreviewCard(matrix = matrix, preset = QrPalette.presets[paletteIndex])
@@ -552,6 +525,138 @@ private fun GeneratePane(
             ) { Text("分享") }
             if (exporting) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            }
+        }
+    }
+
+    if (showConfig) {
+        GenerateConfigSheet(
+            ecOption = ecOption,
+            onEcOptionChange = onEcOptionChange,
+            sizePx = sizePx,
+            onSizePxChange = onSizePxChange,
+            paletteIndex = paletteIndex,
+            onPaletteIndexChange = onPaletteIndexChange,
+            onDismiss = { showConfig = false },
+        )
+    }
+}
+
+/** 配置摘要行：当前 纠错 / 尺寸 / 配色 一句话 + 展开箭头（点击进弹层）。 */
+@Composable
+private fun GenerateConfigRow(
+    ecOption: EcOption,
+    sizePx: Int,
+    paletteIndex: Int,
+    onOpen: () -> Unit,
+) {
+    val summary = "纠错 ${ecOption.label} · ${sizePx}px · ${QrPalette.presets[paletteIndex].name}"
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .clickable { onOpen() }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "生成配置",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.KeyboardArrowDown,
+            contentDescription = "打开生成配置",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** 生成配置弹层：纠错级别（含说明）/ 导出尺寸档位 / 配色（v2 收纳）。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GenerateConfigSheet(
+    ecOption: EcOption,
+    onEcOptionChange: (EcOption) -> Unit,
+    sizePx: Int,
+    onSizePxChange: (Int) -> Unit,
+    paletteIndex: Int,
+    onPaletteIndexChange: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "生成配置",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            SectionHeader(title = "纠错级别")
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                EC_OPTIONS.forEachIndexed { index, option ->
+                    HudSegmentedButton(
+                        selected = ecOption == option,
+                        onClick = { onEcOptionChange(option) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = EC_OPTIONS.size),
+                    ) {
+                        Text(option.label)
+                    }
+                }
+            }
+            Text(
+                text = ecOption.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SectionHeader(title = "导出尺寸")
+            Slider(
+                value = sizePx.toFloat(),
+                onValueChange = { raw ->
+                    // 吸附到 64px 档位（256–1024 共 13 档），预览数值不抖
+                    onSizePxChange(((raw.toInt() + 32) / 64 * 64).coerceIn(256, 1024))
+                },
+                valueRange = 256f..1024f,
+                steps = 12,
+            )
+            Text(
+                text = "${sizePx}px（保存 PNG 的边长）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SectionHeader(title = "配色")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QrPalette.presets.forEachIndexed { index, preset ->
+                    Box(modifier = Modifier.weight(1f)) {
+                        ColorSwatch(
+                            preset = preset,
+                            selected = index == paletteIndex,
+                            onClick = { onPaletteIndexChange(index) },
+                        )
+                    }
+                }
+            }
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                Text("完成")
             }
         }
     }

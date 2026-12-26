@@ -433,6 +433,8 @@ private fun PagingScreenRouter(
                         )
                     }
             },
+            // 主题画廊页注入（功能页分级改版）：赛博档卡需要 HUD 控制器。
+            hudTheme = registry.hudTheme,
         )
 
         Screen.MpkgScan -> MpkgScanScreen(

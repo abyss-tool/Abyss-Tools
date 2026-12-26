@@ -17,13 +17,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,10 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
-import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.SectionHeader
-import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
-import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.MockLocationCommands
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -59,49 +53,20 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * 定位伪装 —— Fake GPS 官方通道（免 Root，全系统生效）。
+ * 定位伪装 v2 —— Fake GPS 官方通道（免 Root，全系统生效）。
  *
- * 链路：Shizuku 授权本 App 为模拟位置源（appops mock_location）→
- * 前台服务对 gps / network / fused 三源注入测试坐标 → 任何读取定位
- * 的 App（地图 / 打卡 / 网约车）都拿到伪装位置。
+ * 重构（功能页改版）：旧版城市选择是 LazyRow 26 枚 chip 平铺；新版按
+ * 「选择位置 → 移动方式 → 执行」流程分级：
  *
- * 完善能力：
- *  - 移动模式：静止 / 微漂移 / 步行 / 骑行 / 驾车（轨迹 + 速度 +
- *    航向 + 精度自然化，对抗轨迹风控）；
- *  - 漂移幅度：±1 / ±3 / ±10 米三档；
- *  - 坐标收藏夹：保存常用点位（如打卡点），一键带入。
+ *  ① 选择位置 —— 坐标 / 备注输入 + 「城市列表」弹层（搜索 + 收藏夹 +
+ *     国内 / 海外分组，替代 26 枚 chip）+ 当前位置带入 + 收藏当前坐标；
+ *  ② 移动方式 —— 静止 / 微漂移 / 步行 / 骑行 / 驾车（漂移幅度三档）；
+ *  ③ 执行 —— 授权模拟位置资格 → 开始 / 停止 / 撤销资格。
+ *
+ * 链路语义逐字保留：Shizuku 授权 appops mock_location → 前台服务对
+ * gps / network / fused 三源注入测试坐标 → 任何读取定位的 App 都拿到
+ * 伪装位置。
  */
-private data class CityPreset(val name: String, val lat: Double, val lng: Double)
-
-private val cityPresets = listOf(
-    CityPreset("北京", 39.9042, 116.4074),
-    CityPreset("上海", 31.2304, 121.4737),
-    CityPreset("广州", 23.1291, 113.2644),
-    CityPreset("深圳", 22.5431, 114.0579),
-    CityPreset("杭州", 30.2741, 120.1551),
-    CityPreset("成都", 30.5728, 104.0668),
-    CityPreset("重庆", 29.5630, 106.5516),
-    CityPreset("武汉", 30.5928, 114.3055),
-    CityPreset("西安", 34.3416, 108.9398),
-    CityPreset("南京", 32.0603, 118.7969),
-    CityPreset("香港", 22.3193, 114.1694),
-    CityPreset("台北", 25.0330, 121.5654),
-    CityPreset("拉萨", 29.6520, 91.1721),
-    CityPreset("乌鲁木齐", 43.8256, 87.6168),
-    CityPreset("哈尔滨", 45.8038, 126.5349),
-    CityPreset("纽约", 40.7128, -74.0060),
-    CityPreset("旧金山", 37.7749, -122.4194),
-    CityPreset("东京", 35.6762, 139.6503),
-    CityPreset("首尔", 37.5665, 126.9780),
-    CityPreset("新加坡", 1.3521, 103.8198),
-    CityPreset("悉尼", -33.8688, 151.2093),
-    CityPreset("伦敦", 51.5074, -0.1278),
-    CityPreset("巴黎", 48.8566, 2.3522),
-    CityPreset("柏林", 52.5200, 13.4050),
-    CityPreset("莫斯科", 55.7558, 37.6173),
-    CityPreset("迪拜", 25.2048, 55.2708),
-)
-
 /** 漂移幅度三档（米）。 */
 private val driftOptions = listOf(1, 3, 10)
 
@@ -136,6 +101,7 @@ fun LocationSpoofScreen(
     var feedbackError by remember { mutableStateOf(false) }
     var feedbackDetail by remember { mutableStateOf<String?>(null) }
     var spotName by remember { mutableStateOf(settings.locationLabel) }
+    var showCityPicker by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -211,6 +177,18 @@ fun LocationSpoofScreen(
         return lat to lng
     }
 
+    /** 城市弹层选中：落盘坐标 + 备注，并给人话反馈。 */
+    fun onPickCity(name: String, lat: Double, lng: Double) {
+        settings.latText = String.format(Locale.US, "%.6f", lat)
+        settings.lngText = String.format(Locale.US, "%.6f", lng)
+        spotName = name
+        settings.locationLabel = name
+        showCityPicker = false
+        feedbackError = false
+        feedback = "已带入「$name」"
+        feedbackDetail = null
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -267,11 +245,9 @@ fun LocationSpoofScreen(
                 )
             }
 
-            // ── 坐标输入 ───────────────────────────────────────────────
+            // ── ① 选择位置（坐标 + 城市弹层 + 当前位置 + 收藏）────────
             item {
-                SectionHeader(
-                    title = "伪装坐标",
-                )
+                SectionHeader(title = "第一步 · 选择位置")
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -307,30 +283,19 @@ fun LocationSpoofScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.size(10.dp))
-                    Text(
-                        text = "常用城市（${cityPresets.size} 个）",
-                        style = MaterialTheme.typography.labelLarge,
-                        // N-UI-002 FR-003：分区标签显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(cityPresets.size) { index ->
-                            val city = cityPresets[index]
-                            SelectableChip(
-                                text = city.name,
-                                selected = false,
-                                onClick = {
-                                    settings.latText = String.format(Locale.US, "%.6f", city.lat)
-                                    settings.lngText = String.format(Locale.US, "%.6f", city.lng)
-                                    spotName = city.name
-                                    settings.locationLabel = city.name
-                                },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.size(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { showCityPicker = true },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.size(6.dp))
+                            Text("从城市列表选择")
+                        }
                         OutlinedButton(
                             onClick = {
                                 if (!hasLocationPermission) {
@@ -361,54 +326,49 @@ fun LocationSpoofScreen(
                                 }
                             },
                             modifier = Modifier.weight(1f),
-                        ) { Text(if (hasLocationPermission) "以当前位置为基准" else "授权定位并带入当前") }
-                        OutlinedButton(
-                            onClick = {
-                                val coords = parseCoordinates() ?: return@OutlinedButton
-                                if (spotName.isBlank()) {
-                                    feedbackError = true
-                                    feedback = "先填位置备注作为收藏名（如「公司打卡点」）"
-                                    feedbackDetail = null
-                                    return@OutlinedButton
-                                }
-                                settings.savedSpots = settings.savedSpots +
-                                    SavedSpot(spotName.trim(), coords.first, coords.second)
-                                feedbackError = false
-                                feedback = "已收藏「${spotName.trim()}」"
+                        ) { Text(if (hasLocationPermission) "以当前位置为基准" else "授权定位并带入") }
+                    }
+                    Spacer(Modifier.size(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val coords = parseCoordinates() ?: return@OutlinedButton
+                            if (spotName.isBlank()) {
+                                feedbackError = true
+                                feedback = "先填位置备注作为收藏名（如「公司打卡点」）"
                                 feedbackDetail = null
-                            },
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Star,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.size(4.dp))
-                            Text("收藏当前坐标")
-                        }
+                                return@OutlinedButton
+                            }
+                            settings.savedSpots = settings.savedSpots +
+                                SavedSpot(spotName.trim(), coords.first, coords.second)
+                            feedbackError = false
+                            feedback = "已收藏「${spotName.trim()}」"
+                            feedbackDetail = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Star,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        Text("收藏当前坐标")
                     }
                 }
             }
 
-            // ── 坐标收藏夹 ─────────────────────────────────────────────
+            // ── 坐标收藏夹（折叠卡：行点击带入 + 删除）─────────────────
             if (settings.savedSpots.isNotEmpty()) {
                 item {
-                    SectionHeader(
-                        title = "坐标收藏夹（${settings.savedSpots.size}）",
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.large)
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
+                    DisclosureCard(title = "坐标收藏夹（${settings.savedSpots.size}）") {
                         settings.savedSpots.forEach { spot ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.4f))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Star,
@@ -417,17 +377,11 @@ fun LocationSpoofScreen(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(Modifier.size(8.dp))
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(MaterialTheme.shapes.medium)
-                                        .padding(vertical = 2.dp),
-                                ) {
+                                Column(Modifier.weight(1f)) {
                                     Text(
                                         text = spot.name,
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        // N-UI-002 FR-003：行主文本显式取色（onSurface）
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
@@ -435,6 +389,10 @@ fun LocationSpoofScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                }
+                                // 行点击带入坐标
+                                OutlinedButton(onClick = { onPickCity(spot.name, spot.lat, spot.lng) }) {
+                                    Text("带入")
                                 }
                                 IconButton(
                                     onClick = {
@@ -450,35 +408,15 @@ fun LocationSpoofScreen(
                                     )
                                 }
                             }
-                        }
-                        // 点击行带入坐标（整行可点）
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            settings.savedSpots.take(3).forEach { spot ->
-                                SelectableChip(
-                                    text = spot.name,
-                                    selected = false,
-                                    onClick = {
-                                        settings.latText = String.format(Locale.US, "%.6f", spot.lat)
-                                        settings.lngText = String.format(Locale.US, "%.6f", spot.lng)
-                                        spotName = spot.name
-                                        settings.locationLabel = spot.name
-                                        feedbackError = false
-                                        feedback = "已带入「${spot.name}」"
-                                        feedbackDetail = null
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
+                            Spacer(Modifier.size(6.dp))
                         }
                     }
                 }
             }
 
-            // ── 移动模式 ───────────────────────────────────────────────
+            // ── ② 移动模式 ───────────────────────────────────────────
             item {
-                SectionHeader(
-                    title = "移动模式",
-                )
+                SectionHeader(title = "第二步 · 移动模式")
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -512,7 +450,6 @@ fun LocationSpoofScreen(
                             Text(
                                 text = "微漂移幅度（随机游走半径）：",
                                 style = MaterialTheme.typography.bodySmall,
-                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Spacer(Modifier.size(6.dp))
@@ -526,8 +463,6 @@ fun LocationSpoofScreen(
                                     )
                                 }
                             }
-                            Spacer(Modifier.size(6.dp))
-                            // UI-001：随机游走说明段删除 —— 幅度 chips 即语义
                         }
                         MovementMode.WALK, MovementMode.RIDE, MovementMode.DRIVE -> Text(
                             text = "以 ${settings.movementMode.speedMps} m/s 持续前进（停止后从停点继续）",
@@ -593,16 +528,8 @@ fun LocationSpoofScreen(
                         enabled = appopAllowed == true,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        if (busy) {
-                            // U2（M3E 改版 §5）：读回断言短等待 → shape-morphing
-                            // LoadingIndicator（reduced motion 自动降级静态确定态）
-                            AbyssLoadingIndicator(modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(8.dp))
-                        }
                         Text(
                             if (spoofing) "② 更新坐标与模式（引擎运行中）" else "② 开始伪装",
-                            // U1（M3E 改版 §4.2 主操作按钮行）：主 CTA 文字换
-                            // emphasized 档（labelLarge 官方 emphasized 派生）。
                             style = MaterialTheme.typography.labelLargeEmphasized,
                         )
                     }
@@ -634,8 +561,15 @@ fun LocationSpoofScreen(
                     }
                 }
             }
-
-            // UI-001：原理与边界说明卡删除（FEAT-029 规格承载边界语义）
         }
+    }
+
+    // ── 城市选择弹层（搜索 + 收藏夹 + 国内 / 海外分组）──────────────
+    if (showCityPicker) {
+        CityPickerSheet(
+            savedSpots = settings.savedSpots,
+            onPick = ::onPickCity,
+            onDismiss = { showCityPicker = false },
+        )
     }
 }

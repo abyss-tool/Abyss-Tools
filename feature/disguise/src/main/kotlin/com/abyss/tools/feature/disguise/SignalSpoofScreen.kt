@@ -15,26 +15,28 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
@@ -59,15 +61,19 @@ import kotlinx.coroutines.launch
 import android.graphics.Paint as NativePaint
 
 /**
- * 信号伪装 —— 两层能力，一页诚实分层：
+ * 信号伪装 v2 —— 两类方式一页分级（顶部「伪装方式」分段选择）。
  *
- * 1. 状态栏显示伪装（覆盖层）：无卡 / 关网也能让状态栏显示
- *    5G-A / 5G / 4G + 指定格数信号条 + Wi-Fi 图标。经 Shizuku 授予
- *    悬浮窗授权（与系统设置页开关等价），前台服务维持一个不可触摸的
- *    透明覆盖窗口 —— 截图 / 屏幕共享与真实屏幕同视图。「停止并恢复」
- *    即移除窗口，状态栏回到真实显示，零残留。
- * 2. 连接性真实开关（svc / cmd connectivity）：飞行模式 / 移动数据 /
- *    Wi-Fi 的系统级真实切换，与快捷开关完全等价。
+ * 重构（功能页改版）：旧版 12 张卡片单列长滚动，显示伪装与真实开关两类
+ * 语义混排；新版按方式分级，选择方式后再进入对应配置流：
+ *
+ *  - 方式一「状态栏显示伪装」（覆盖层，默认）：预览条先行（所见即所得）
+ *    → 显示配置（网络 / 格数 / Wi-Fi）→ 位置与遮挡 → 授权与启停；高级
+ *    实验 L1 阈值覆盖与 L2 不可用说明同属此方式（都是「显示层策略」）；
+ *  - 方式二「连接性真实开关」：飞行模式 / 移动数据 / Wi-Fi 的系统级真实
+ *    切换（与快捷开关完全等价）+ 旧系统回退。
+ *
+ * 引擎语义逐字保留：覆盖层只改屏幕像素（App 读数仍真值，锁屏 / QS 不
+ * 显示）；真实开关走 svc / cmd connectivity 官方通道读回断言。
  */
 @Composable
 fun SignalSpoofScreen(
@@ -85,6 +91,9 @@ fun SignalSpoofScreen(
     val scope = rememberCoroutineScope()
     // SHL-009：生效态断言执行器（连接性开关读回断言）
     val runner = rememberVerifiedRunner()
+
+    // ── 伪装方式（0 = 状态栏显示伪装 / 1 = 连接性真实开关）──────────
+    var mode by rememberSaveable { mutableIntStateOf(0) }
 
     // ── 覆盖层（显示伪装）状态 ────────────────────────────────────────
     var spec by remember { mutableStateOf(settings.signalSpec) }
@@ -237,374 +246,371 @@ fun SignalSpoofScreen(
                 )
             }
 
-            // ══ 1. 状态栏信号显示伪装（L0 覆盖层 · 默认）════════════════
+            // ── 伪装方式选择（v2：两类方式分级入口）──────────────────
             item {
-                SectionHeader(
-                    title = "显示层策略 · 覆盖层（L0 · 默认）",
-                )
-            }
-
-            item {
-                val rows = buildList {
-                    add("覆盖层状态" to if (overlayRunning) "运行中 · 停止即恢复真实显示" else "未运行")
-                    add("当前Assertion" to spec.summary)
-                    add(
-                        "悬浮窗授权" to when {
-                            overlayPermGranted -> "已授予（SYSTEM_ALERT_WINDOW）"
-                            shizukuStatus is ShizukuStatus.Running && shizukuStatus.authorized ->
-                                "未授予（可用 Shizuku 一键授权）"
-                            else -> "未授予（需 Shizuku 或系统设置页）"
-                        },
-                    )
-                    // SHL-009：诚实边界上屏（原只写在服务注释里）—— 覆盖层
-                    // 只改屏幕像素，App 读数仍真值，锁屏 / QS 不显示。
-                    add("生效边界" to "仅屏幕像素 · App 读数仍真值 · 锁屏与下拉面板不显示")
-                }
-                KeyValueCard(title = "显示伪装状态", rows = rows)
-            }
-
-            // 实时预览（深 / 浅两种底，所见即覆盖层所得）
-            item { SignalPreview(spec) }
-
-            // Assertion 配置
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                        .padding(16.dp),
-                ) {
-                    Text(
-                        text = "网络Assertion",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        // N-UI-002 FR-003：标题显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.size(10.dp))
-                    FakeNetworkType.entries.chunked(3).forEach { rowItems ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(vertical = 3.dp),
-                        ) {
-                            rowItems.forEach { type ->
-                                SelectableChip(
-                                    text = type.label,
-                                    selected = spec.networkType == type,
-                                    onClick = { applySpecChange(spec.copy(networkType = type)) },
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.size(12.dp))
-                    Text(
-                        text = "信号格数",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        // N-UI-002 FR-003：标题显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.size(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        (1..SignalSpoofSpec.TOTAL_BARS).forEach { level ->
-                            SelectableChip(
-                                text = "$level 格",
-                                selected = spec.bars == level,
-                                onClick = { applySpecChange(spec.copy(bars = level)) },
-                            )
-                        }
-                    }
-                    Spacer(Modifier.size(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "伪装 Wi-Fi 已连接",
-                                style = MaterialTheme.typography.bodyMedium,
-                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "无 Wi-Fi / 关 Wi-Fi 时状态栏同样显示连接图标",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = spec.wifi,
-                            onCheckedChange = { applySpecChange(spec.copy(wifi = it)) },
+                SectionHeader(title = "伪装方式")
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = mode == 0,
+                        onClick = { mode = 0 },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    ) {
+                        Text(
+                            "状态栏显示伪装",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
-                    if (spec.wifi) {
-                        Spacer(Modifier.size(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            (1..SignalSpoofSpec.TOTAL_ARCS).forEach { level ->
-                                SelectableChip(
-                                    text = "$level 弧",
-                                    selected = spec.wifiBars == level,
-                                    onClick = { applySpecChange(spec.copy(wifiBars = level)) },
-                                )
-                            }
-                        }
+                    SegmentedButton(
+                        selected = mode == 1,
+                        onClick = { mode = 1 },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    ) {
+                        Text(
+                            "连接性真实开关",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                 }
             }
 
-            // 显示位置与遮挡（对齐真机图标布局）
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                        .padding(16.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+            if (mode == 0) {
+                // ══ 方式一：状态栏显示伪装（覆盖层 L0 + 阈值 L1）════════
+
+                // 实时预览先行（深 / 浅两种底，所见即覆盖层所得）
+                item { SignalPreview(spec) }
+
+                item {
+                    val rows = buildList {
+                        add("覆盖层状态" to if (overlayRunning) "运行中 · 停止即恢复真实显示" else "未运行")
+                        add("当前显示" to spec.summary)
+                        add(
+                            "悬浮窗授权" to when {
+                                overlayPermGranted -> "已授予（SYSTEM_ALERT_WINDOW）"
+                                shizukuStatus is ShizukuStatus.Running && shizukuStatus.authorized ->
+                                    "未授予（可用 Shizuku 一键授权）"
+                                else -> "未授予（需 Shizuku 或系统设置页）"
+                            },
+                        )
+                        // SHL-009：诚实边界上屏 —— 覆盖层只改屏幕像素，
+                        // App 读数仍真值，锁屏 / QS 不显示。
+                        add("生效边界" to "仅屏幕像素 · App 读数仍真值 · 锁屏与下拉面板不显示")
+                    }
+                    KeyValueCard(title = "显示伪装状态", rows = rows)
+                }
+
+                // 显示配置：网络 / 格数 / Wi-Fi
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .padding(16.dp),
+                    ) {
                         Text(
-                            text = "图标右缘留白",
+                            text = "显示配置",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            // N-UI-002 FR-003：标题显式取色（onSurface）
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
                         )
+                        Spacer(Modifier.size(10.dp))
                         Text(
-                            text = "${spec.rightMarginDp}dp",
+                            text = "状态栏网络",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
-                    }
-                    Slider(
-                        value = spec.rightMarginDp.toFloat(),
-                        onValueChange = {
-                            applySpecChange(spec.copy(rightMarginDp = it.toInt()))
-                        },
-                        valueRange = SignalSpoofSpec.RIGHT_MARGIN_MIN_DP.toFloat()..
-                            SignalSpoofSpec.RIGHT_MARGIN_MAX_DP.toFloat(),
-                    )
-                    Text(
-                        text = "默认 68dp 让位真实电池图标（不同 ROM 布局不同，以对齐真机为准）",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.size(10.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "遮挡条",
-                                style = MaterialTheme.typography.bodyMedium,
-                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "盖住真实信号位（如无 SIM 角标）的实心底条",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Switch(
-                            checked = spec.coverEnabled,
-                            onCheckedChange = { applySpecChange(spec.copy(coverEnabled = it)) },
-                        )
-                    }
-                    if (spec.coverEnabled) {
-                        Slider(
-                            value = spec.coverWidthDp.toFloat(),
-                            onValueChange = {
-                                applySpecChange(spec.copy(coverWidthDp = it.toInt()))
-                            },
-                            valueRange = SignalSpoofSpec.COVER_WIDTH_MIN_DP.toFloat()..
-                                SignalSpoofSpec.COVER_WIDTH_MAX_DP.toFloat(),
-                        )
-                    }
-                    Spacer(Modifier.size(10.dp))
-                    Text(
-                        text = "图标配色",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        // N-UI-002 FR-003：标题显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.size(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SelectableChip(
-                            text = "跟随系统",
-                            selected = spec.iconTheme == SignalIconTheme.AUTO,
-                            onClick = { applySpecChange(spec.copy(iconTheme = SignalIconTheme.AUTO)) },
-                        )
-                        SelectableChip(
-                            text = "深底白图标",
-                            selected = spec.iconTheme == SignalIconTheme.ON_DARK,
-                            onClick = { applySpecChange(spec.copy(iconTheme = SignalIconTheme.ON_DARK)) },
-                        )
-                        SelectableChip(
-                            text = "浅底黑图标",
-                            selected = spec.iconTheme == SignalIconTheme.ON_LIGHT,
-                            onClick = { applySpecChange(spec.copy(iconTheme = SignalIconTheme.ON_LIGHT)) },
-                        )
-                    }
-                }
-            }
-
-            // 授权 + 启停
-            item { ExecFeedback(feedback, feedbackError, feedbackDetail) }
-
-            if (!overlayPermGranted) {
-                item {
-                    InfoCard(
-                        title = "需要悬浮窗授权（一次性）",
-                        body = "与系统「设置 → 应用 → 在其他应用上层显示」同一开关" +
-                            "Shizuku 已授权时可一键开启（appops 官方通道）",
-                        tone = com.abyss.tools.core.designsystem.component.ChipTone.WARN,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
-                            Button(
-                                onClick = {
-                                    if (overlayBusy) return@Button
-                                    overlayBusy = true
-                                    scope.launch {
-                                        gateway.exec(OverlayCommands.grant(context.packageName))
-                                            .onSuccess { r ->
-                                                if (r.isSuccess) {
-                                                    // appops 即时生效，回读校验（不依赖重组时序）
-                                                    delay(400)
-                                                    val granted = runCatching {
-                                                        Settings.canDrawOverlays(context)
-                                                    }.getOrDefault(false)
-                                                    overlayPermGranted = granted
-                                                    feedbackError = !granted
-                                                    feedback = if (granted) {
-                                                        "悬浮窗授权已开启"
-                                                    } else {
-                                                        "授权命令已执行但未生效（ROM 可能限制 appops，请走系统设置页）"
-                                                    }
-                                                } else {
-                                                    feedbackError = true
-                                                    feedback = "授权被系统拒绝（ROM 可能限制 appops）"
-                                                    feedbackDetail = r.stderr.ifBlank { r.stdout }.trim().ifBlank { null }
-                                                }
-                                            }
-                                            .onFailure { e ->
-                                                feedbackError = true
-                                                feedback = "授权失败：${e.message ?: e.javaClass.simpleName}"
-                                                feedbackDetail = null
-                                            }
-                                        overlayBusy = false
-                                    }
-                                },
-                                enabled = !overlayBusy &&
-                                    (shizukuStatus as? ShizukuStatus.Running)?.authorized == true,
-                            ) { Text("Shizuku 一键授权") }
-                            OutlinedButton(onClick = {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(
-                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                            android.net.Uri.parse("package:${context.packageName}"),
-                                        ),
+                        Spacer(Modifier.size(6.dp))
+                        FakeNetworkType.entries.chunked(3).forEach { rowItems ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(vertical = 3.dp),
+                            ) {
+                                rowItems.forEach { type ->
+                                    SelectableChip(
+                                        text = type.label,
+                                        selected = spec.networkType == type,
+                                        onClick = { applySpecChange(spec.copy(networkType = type)) },
+                                        modifier = Modifier.weight(1f),
                                     )
                                 }
-                            }) { Text("打开系统设置") }
+                            }
                         }
-                    }
-                }
-            }
-
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = {
-                            when {
-                                !overlayPermGranted -> {
-                                    feedbackError = true
-                                    feedback = "请先授予悬浮窗授权"
-                                }
-                                overlayRunning -> {
-                                    SignalOverlayService.update(spec)
-                                    feedbackError = false
-                                    feedback = "Assertion已更新：${spec.summary}"
-                                }
-                                else -> {
-                                    // 事实位由服务生命周期维护（单写者纪律）——
-                                    // 通知栏「停止」/ 自停同样能准确清位。
-                                    SignalOverlayService.start(context, spec)
-                                    overlayRunning = true
-                                    feedbackError = false
-                                    feedback = "状态栏显示伪装已启动（截图 / 屏幕共享同视图）"
+                        Spacer(Modifier.size(12.dp))
+                        Text(
+                            text = "信号格数",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            (1..SignalSpoofSpec.TOTAL_BARS).forEach { level ->
+                                SelectableChip(
+                                    text = "$level 格",
+                                    selected = spec.bars == level,
+                                    onClick = { applySpecChange(spec.copy(bars = level)) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.size(12.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "伪装 Wi-Fi 已连接",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "无 Wi-Fi / 关 Wi-Fi 时状态栏同样显示连接图标",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = spec.wifi,
+                                onCheckedChange = { applySpecChange(spec.copy(wifi = it)) },
+                            )
+                        }
+                        if (spec.wifi) {
+                            Spacer(Modifier.size(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                (1..SignalSpoofSpec.TOTAL_ARCS).forEach { level ->
+                                    SelectableChip(
+                                        text = "$level 弧",
+                                        selected = spec.wifiBars == level,
+                                        onClick = { applySpecChange(spec.copy(wifiBars = level)) },
+                                        modifier = Modifier.weight(1f),
+                                    )
                                 }
                             }
-                        },
-                        enabled = overlayPermGranted,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        if (overlayBusy) {
-                            // U2（M3E 改版 §5）：读回断言短等待 → shape-morphing
-                            // LoadingIndicator（reduced motion 自动降级静态确定态）
-                            AbyssLoadingIndicator(modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(8.dp))
                         }
-                        Text(
-                            if (overlayRunning) "更新Assertion" else "启动显示伪装",
-                            // U1（M3E 改版 §4.2 主操作按钮行）：主 CTA 文字换
-                            // emphasized 档（labelLarge 官方 emphasized 派生）。
-                            style = MaterialTheme.typography.labelLargeEmphasized,
-                        )
                     }
-                    OutlinedButton(
-                        onClick = {
-                            // 事实位由服务 onDestroy 清零（单写者纪律，见服务侧注释）。
-                            SignalOverlayService.stop(context)
-                            overlayRunning = false
-                            feedbackError = false
-                            feedback = "已停止并恢复真实状态栏显示"
-                        },
-                        enabled = overlayRunning,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("停止并恢复") }
                 }
-            }
 
-            // ══ 1b. L1 阈值覆盖（SHL-007 高级实验：会话级门限改写）══════
-            item {
-                SectionHeader(title = "高级实验 · 信号阈值覆盖（L1）")
-            }
-            item {
-                ThresholdBoostCard(
-                    gateway = gateway,
-                    shizukuStatus = shizukuStatus,
-                    settings = settings,
-                )
-            }
+                // 位置与遮挡（对齐真机图标布局）
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .padding(16.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "图标右缘留白",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "${spec.rightMarginDp}dp",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Slider(
+                            value = spec.rightMarginDp.toFloat(),
+                            onValueChange = {
+                                applySpecChange(spec.copy(rightMarginDp = it.toInt()))
+                            },
+                            valueRange = SignalSpoofSpec.RIGHT_MARGIN_MIN_DP.toFloat()..
+                                SignalSpoofSpec.RIGHT_MARGIN_MAX_DP.toFloat(),
+                        )
+                        Text(
+                            text = "默认 68dp 让位真实电池图标（不同 ROM 布局不同，以对齐真机为准）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.size(10.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "遮挡条",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "盖住真实信号位（如无 SIM 角标）的实心底条",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Switch(
+                                checked = spec.coverEnabled,
+                                onCheckedChange = { applySpecChange(spec.copy(coverEnabled = it)) },
+                            )
+                        }
+                        if (spec.coverEnabled) {
+                            Slider(
+                                value = spec.coverWidthDp.toFloat(),
+                                onValueChange = {
+                                    applySpecChange(spec.copy(coverWidthDp = it.toInt()))
+                                },
+                                valueRange = SignalSpoofSpec.COVER_WIDTH_MIN_DP.toFloat()..
+                                    SignalSpoofSpec.COVER_WIDTH_MAX_DP.toFloat(),
+                            )
+                        }
+                        Spacer(Modifier.size(10.dp))
+                        Text(
+                            text = "图标配色",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SelectableChip(
+                                text = "跟随系统",
+                                selected = spec.iconTheme == SignalIconTheme.AUTO,
+                                onClick = { applySpecChange(spec.copy(iconTheme = SignalIconTheme.AUTO)) },
+                            )
+                            SelectableChip(
+                                text = "深底白图标",
+                                selected = spec.iconTheme == SignalIconTheme.ON_DARK,
+                                onClick = { applySpecChange(spec.copy(iconTheme = SignalIconTheme.ON_DARK)) },
+                            )
+                            SelectableChip(
+                                text = "浅底黑图标",
+                                selected = spec.iconTheme == SignalIconTheme.ON_LIGHT,
+                                onClick = { applySpecChange(spec.copy(iconTheme = SignalIconTheme.ON_LIGHT)) },
+                            )
+                        }
+                    }
+                }
 
-            // ══ 1c. L2 Hook 路线（主线不可行，只说明不引导）══════════════
-            item {
-                SectionHeader(title = "显示层策略 · Hook（L2 · 不可用）")
-            }
-            item {
-                InfoCard(
-                    title = "Hook SystemUI 路线在无 Root 前提下不可行",
-                    body = "Shizuku 类框架的 app_process 注入不能进入受保护 UID（SystemUI / phone / system_server）" +
-                        "不能接管已运行进程，也不支持资源 Hook —— 要真实改 SystemUI 渲染需 Root + LSPosed，超出本工具「免 Root」前提，故不提供", // keep-text: 免责声明（L2 不可用原因）
-                    tone = com.abyss.tools.core.designsystem.component.ChipTone.NEUTRAL,
-                )
-            }
+                // 授权 + 启停
+                item { ExecFeedback(feedback, feedbackError, feedbackDetail) }
 
-            // ── 开机自动恢复（FEAT-027 FR-001，opt-in 默认关）────────────
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                        .padding(16.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!overlayPermGranted) {
+                    item {
+                        InfoCard(
+                            title = "需要悬浮窗授权（一次性）",
+                            body = "与系统「设置 → 应用 → 在其他应用上层显示」同一开关" +
+                                "Shizuku 已授权时可一键开启（appops 官方通道）",
+                            tone = com.abyss.tools.core.designsystem.component.ChipTone.WARN,
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                if (hudRightHanded()) { Spacer(Modifier.weight(1f)) }
+                                Button(
+                                    onClick = {
+                                        if (overlayBusy) return@Button
+                                        overlayBusy = true
+                                        scope.launch {
+                                            gateway.exec(OverlayCommands.grant(context.packageName))
+                                                .onSuccess { r ->
+                                                    if (r.isSuccess) {
+                                                        // appops 即时生效，回读校验（不依赖重组时序）
+                                                        delay(400)
+                                                        val granted = runCatching {
+                                                            Settings.canDrawOverlays(context)
+                                                        }.getOrDefault(false)
+                                                        overlayPermGranted = granted
+                                                        feedbackError = !granted
+                                                        feedback = if (granted) {
+                                                            "悬浮窗授权已开启"
+                                                        } else {
+                                                            "授权命令已执行但未生效（ROM 可能限制 appops，请走系统设置页）"
+                                                        }
+                                                    } else {
+                                                        feedbackError = true
+                                                        feedback = "授权被系统拒绝（ROM 可能限制 appops）"
+                                                        feedbackDetail = r.stderr.ifBlank { r.stdout }.trim().ifBlank { null }
+                                                    }
+                                                }
+                                                .onFailure { e ->
+                                                    feedbackError = true
+                                                    feedback = "授权失败：${e.message ?: e.javaClass.simpleName}"
+                                                    feedbackDetail = null
+                                                }
+                                            overlayBusy = false
+                                        }
+                                    },
+                                    enabled = !overlayBusy &&
+                                        (shizukuStatus as? ShizukuStatus.Running)?.authorized == true,
+                                ) { Text("Shizuku 一键授权") }
+                                OutlinedButton(onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(
+                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                android.net.Uri.parse("package:${context.packageName}"),
+                                            ),
+                                        )
+                                    }
+                                }) { Text("打开系统设置") }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                when {
+                                    !overlayPermGranted -> {
+                                        feedbackError = true
+                                        feedback = "请先授予悬浮窗授权"
+                                    }
+                                    overlayRunning -> {
+                                        SignalOverlayService.update(spec)
+                                        feedbackError = false
+                                        feedback = "显示已更新：${spec.summary}"
+                                    }
+                                    else -> {
+                                        // 事实位由服务生命周期维护（单写者纪律）——
+                                        // 通知栏「停止」/ 自停同样能准确清位。
+                                        SignalOverlayService.start(context, spec)
+                                        overlayRunning = true
+                                        feedbackError = false
+                                        feedback = "状态栏显示伪装已启动（截图 / 屏幕共享同视图）"
+                                    }
+                                }
+                            },
+                            enabled = overlayPermGranted,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            if (overlayBusy) {
+                                AbyssLoadingIndicator(modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.size(8.dp))
+                            }
+                            Text(
+                                if (overlayRunning) "更新显示" else "启动显示伪装",
+                                style = MaterialTheme.typography.labelLargeEmphasized,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                // 事实位由服务 onDestroy 清零（单写者纪律，见服务侧注释）。
+                                SignalOverlayService.stop(context)
+                                overlayRunning = false
+                                feedbackError = false
+                                feedback = "已停止并恢复真实状态栏显示"
+                            },
+                            enabled = overlayRunning,
+                            modifier = Modifier.weight(1f),
+                        ) { Text("停止并恢复") }
+                    }
+                }
+
+                // ── 开机自动恢复（FEAT-027 FR-001，opt-in 默认关）────────
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .padding(16.dp),
+                    ) {
                         Column(Modifier.weight(1f)) {
                             Text(
                                 text = "重启后自动恢复",
                                 style = MaterialTheme.typography.bodyMedium,
-                                // N-UI-002 FR-003：行主文本显式取色（onSurface）
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
@@ -619,128 +625,169 @@ fun SignalSpoofScreen(
                         )
                     }
                 }
-            }
 
-            // ══ 2. 连接性真实开关 ══════════════════════════════════════
-            item {
-                SectionHeader(
-                    title = "连接性真实开关",
-                )
-            }
+                // ── L1 阈值覆盖（SHL-007 高级实验：会话级门限改写）──────
+                item {
+                    SectionHeader(title = "高级实验 · 信号阈值覆盖（L1）")
+                }
+                item {
+                    ThresholdBoostCard(
+                        gateway = gateway,
+                        shizukuStatus = shizukuStatus,
+                        settings = settings,
+                    )
+                }
 
-            // SHL-009：连接性开关的生效范围声明（真实开关，与快捷设置等价）
-            item { VerifiedScopeCard(VerifiedShellActions.CONNECTIVITY_SCOPE) }
+                // ── L2 Hook 路线（主线不可行，只说明不引导）────────────
+                item {
+                    SectionHeader(title = "显示层策略 · Hook（L2 · 不可用）")
+                }
+                item {
+                    InfoCard(
+                        title = "Hook SystemUI 路线在无 Root 前提下不可行",
+                        body = "Shizuku 类框架的 app_process 注入不能进入受保护 UID（SystemUI / phone / system_server）" +
+                            "不能接管已运行进程，也不支持资源 Hook —— 要真实改 SystemUI 渲染需 Root + LSPosed，超出本工具「免 Root」前提，故不提供", // keep-text: 免责声明（L2 不可用原因）
+                        tone = com.abyss.tools.core.designsystem.component.ChipTone.NEUTRAL,
+                    )
+                }
+            } else {
+                // ══ 方式二：连接性真实开关 ═══════════════════════════════
 
-            item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                        .padding(16.dp),
-                ) {
-                    SwitchRow(
-                        title = "飞行模式",
-                        subtitle = when (airplane) {
+                item {
+                    val rows = listOf(
+                        "飞行模式" to when (airplane) {
                             null -> "状态未知（需 Shizuku 授权后读取）"
                             true -> "已开启 · 全部射频关闭"
                             false -> "已关闭"
                         },
-                        flag = airplane,
-                        busy = busy,
-                        onToggle = { enable ->
-                            applyVerified(
-                                "飞行模式",
-                                VerifiedShellActions.ConnectivityToggle.AIRPLANE,
-                                enable,
-                            ) { airplane = enable }
-                        },
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    SwitchRow(
-                        title = "移动数据",
-                        subtitle = when (mobileData) {
+                        "移动数据" to when (mobileData) {
                             null -> "状态未知（部分 ROM 无此设置项）"
                             true -> "已开启"
                             false -> "已关闭"
                         },
-                        flag = mobileData,
-                        busy = busy,
-                        onToggle = { enable ->
-                            applyVerified(
-                                "移动数据",
-                                VerifiedShellActions.ConnectivityToggle.MOBILE_DATA,
-                                enable,
-                            ) { mobileData = enable }
-                        },
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    SwitchRow(
-                        title = "Wi-Fi",
-                        subtitle = when (wifi) {
+                        "Wi-Fi" to when (wifi) {
                             null -> "状态未知"
                             true -> "已开启"
                             false -> "已关闭"
                         },
-                        flag = wifi,
-                        busy = busy,
-                        onToggle = { enable ->
-                            applyVerified(
-                                "Wi-Fi",
-                                VerifiedShellActions.ConnectivityToggle.WIFI,
-                                enable,
-                            ) { wifi = enable }
-                        },
                     )
-                    Spacer(Modifier.size(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
-                        OutlinedButton(onClick = { refreshStates() }, enabled = !busy) {
-                            Text("刷新真实状态")
+                    KeyValueCard(title = "真实状态", rows = rows)
+                }
+
+                // SHL-009：连接性开关的生效范围声明（真实开关，与快捷设置等价）
+                item { VerifiedScopeCard(VerifiedShellActions.CONNECTIVITY_SCOPE) }
+
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .padding(16.dp),
+                    ) {
+                        SwitchRow(
+                            title = "飞行模式",
+                            subtitle = when (airplane) {
+                                null -> "状态未知（需 Shizuku 授权后读取）"
+                                true -> "已开启 · 全部射频关闭"
+                                false -> "已关闭"
+                            },
+                            flag = airplane,
+                            busy = busy,
+                            onToggle = { enable ->
+                                applyVerified(
+                                    "飞行模式",
+                                    VerifiedShellActions.ConnectivityToggle.AIRPLANE,
+                                    enable,
+                                ) { airplane = enable }
+                            },
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        SwitchRow(
+                            title = "移动数据",
+                            subtitle = when (mobileData) {
+                                null -> "状态未知（部分 ROM 无此设置项）"
+                                true -> "已开启"
+                                false -> "已关闭"
+                            },
+                            flag = mobileData,
+                            busy = busy,
+                            onToggle = { enable ->
+                                applyVerified(
+                                    "移动数据",
+                                    VerifiedShellActions.ConnectivityToggle.MOBILE_DATA,
+                                    enable,
+                                ) { mobileData = enable }
+                            },
+                        )
+                        Spacer(Modifier.size(6.dp))
+                        SwitchRow(
+                            title = "Wi-Fi",
+                            subtitle = when (wifi) {
+                                null -> "状态未知"
+                                true -> "已开启"
+                                false -> "已关闭"
+                            },
+                            flag = wifi,
+                            busy = busy,
+                            onToggle = { enable ->
+                                applyVerified(
+                                    "Wi-Fi",
+                                    VerifiedShellActions.ConnectivityToggle.WIFI,
+                                    enable,
+                                ) { wifi = enable }
+                            },
+                        )
+                        Spacer(Modifier.size(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) }
+                            OutlinedButton(onClick = { refreshStates() }, enabled = !busy) {
+                                Text("刷新真实状态")
+                            }
+                        }
+                    }
+                }
+
+                item { ExecFeedback(feedback, feedbackError, feedbackDetail) }
+
+                // ── 旧系统回退 ───────────────────────────────────────────
+                item {
+                    SectionHeader(title = "旧系统回退（Android 8~10）")
+                }
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .padding(16.dp),
+                    ) {
+                        Text(
+                            text = "若上方飞行模式开关提示「命令不存在 / 未知命令」，" +
+                                "系统低于 Android 11 时用回退命令（设置项 + 定向广播）" +
+                                "个别 ROM 限制该广播，以系统开关页为准",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.size(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) }
+                            Button(
+                                onClick = {
+                                    applyVerifiedLegacy("飞行模式（回退）", true) { airplane = true }
+                                },
+                                enabled = !busy,
+                            ) { Text("开启（回退）") }
+                            OutlinedButton(
+                                onClick = {
+                                    applyVerifiedLegacy("飞行模式（回退）", false) { airplane = false }
+                                },
+                                enabled = !busy,
+                            ) { Text("关闭（回退）") }
                         }
                     }
                 }
             }
-
-            // ── 旧系统回退 ─────────────────────────────────────────────
-            item {
-                SectionHeader(
-                    title = "旧系统回退（Android 8~10）",
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                        .padding(16.dp),
-                ) {
-                    Text(
-                        text = "若上方飞行模式开关提示「命令不存在 / 未知命令」，" +
-                            "系统低于 Android 11 时用回退命令（设置项 + 定向广播）" +
-                            "个别 ROM 限制该广播，以系统开关页为准",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.size(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
-                        Button(
-                            onClick = {
-                                applyVerifiedLegacy("飞行模式（回退）", true) { airplane = true }
-                            },
-                            enabled = !busy,
-                        ) { Text("开启（回退）") }
-                        OutlinedButton(
-                            onClick = {
-                                applyVerifiedLegacy("飞行模式（回退）", false) { airplane = false }
-                            },
-                            enabled = !busy,
-                        ) { Text("关闭（回退）") }
-                    }
-                }
-            }
-
-            // UI-001：能力边界说明卡删除（FEAT-030 规格承载边界语义）
         }
     }
 }
@@ -812,7 +859,6 @@ private fun SwitchRow(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                // N-UI-002 FR-003：行标题显式取色（onSurface）
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -822,11 +868,9 @@ private fun SwitchRow(
             )
         }
         if (busy && flag == null) {
-            // U2（M3E 改版 §5）：连接性读回短等待 → LoadingIndicator
             AbyssLoadingIndicator(Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
         }
         Switch(checked = flag == true, onCheckedChange = { onToggle(it) })
     }
 }
-

@@ -1,9 +1,13 @@
 package com.abyss.tools.feature.disguise
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,14 +16,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,13 +38,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.EffectBadge
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
+import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.SectionHeader
+import com.abyss.tools.core.designsystem.component.pressScale
 import com.abyss.tools.core.shell.EffectState
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -47,19 +56,19 @@ import java.io.File
 import kotlinx.coroutines.launch
 
 /**
- * 机型伪装 —— 三级程度 × 26 款档案，边界明示：
+ * 机型伪装 v2 —— 「选择 → 方式 → 程度」三步流程页。
  *
- *  ✅ L1 轻度（即刻生效，读回断言）：系统设备名（Settings.Global.DEVICE_NAME）
- *     —— Shizuku 写入后读回逐字校验，部分系统界面（快速分享 / 投放 /
- *     关于手机）真实读取；**不改 Build.MODEL，第三方 App 读不到**；
- *  ◻ L2 标准（仅档案）：L1 + Build 指纹档案 → 导出 JSON
- *     （abyss-model-profile-v2），**无 Hook 消费方（N-SBX-001 未落地），
- *     UI 如实标注「仅导出」，绝不用「已生效」语气**（SHL-009）；
- *  ◻ L3 深度：L2 + 全量 Build 字段 + 蓝牙名同步改写（读回断言）——
- *     档案部分同样仅导出。
+ * 重构（功能页改版）：旧版是 9 张卡片平铺的单页长列表，机型选择是 26 枚
+ * chip 三列网格塞在卡片里；新版按实际操作流程分级：
  *
- *  不装能：无 Root 无法全局改 ro.product.*（系统属性只读）—— 这是
- *  Android 的硬边界，应用级伪装只能走虚拟空间 Hook。
+ *  ① 选择机型 —— 已选机型卡 + 「档案库选择」弹层（搜索 + 厂商过滤 +
+ *     全量列表）+ 自定义档案弹层；
+ *  ② 伪装方式 —— 五级模式卡（FEAT-000 原样保留，能力真值标注）；
+ *  ③ 伪装程度 —— L1/L2/L3 行式单选 + 每档对应输入字段。
+ *
+ * 引擎语义逐字保留（SHL-009）：L1 设备名写入读回断言；L2/L3 档案仅
+ * 导出（ProfileOnly，无 Hook 消费方，绝不用「已生效」语气）；L3 蓝牙名
+ * 同步读回断言；恢复 = 删覆写 + 清档案。
  */
 @Composable
 fun ModelSpoofScreen(
@@ -78,15 +87,11 @@ fun ModelSpoofScreen(
     // SHL-009：生效态断言执行器（诊断自动落诊断中心）
     val runner = rememberVerifiedRunner()
 
-    // NB-32（深挖第三轮）：用户输入改 rememberSaveable —— 旋转 / 深浅色切换
-    // 触发 Activity 重建时，未应用的表单（档位 / 厂商筛选 / 档案 / 设备名 /
-    // 蓝牙名 / 自定义三件）不再回退到上次「应用」时的旧值；枚举可序列化
-    // （java.io.Serializable）由 autoSaver 直接落 Bundle。busy / feedback 为
-    // 瞬态执行态，保持 remember（重建后如实回到待执行态）。
+    // NB-32：用户输入 rememberSaveable —— 旋转 / 深浅色切换重建不回退表单；
+    // busy / feedback 为瞬态执行态保持 remember（重建后如实回待执行态）。
     var level by rememberSaveable { mutableStateOf(settings.modelSpoofLevel) }
     var disguiseMode by rememberSaveable { mutableStateOf(settings.disguiseMode) }
     val modeSnapshot = privilegeSnapshot ?: PrivilegeSnapshot()
-    var vendorFilter by rememberSaveable { mutableStateOf<Vendor?>(null) }
     var selectedProfileId by rememberSaveable { mutableStateOf(settings.modelProfileId) }
     var deviceName by rememberSaveable { mutableStateOf(settings.deviceName) }
     var bluetoothName by rememberSaveable { mutableStateOf(settings.deviceName) }
@@ -102,6 +107,10 @@ fun ModelSpoofScreen(
     var nameEffectTone by remember { mutableStateOf<EffectBadgeTone?>(null) }
     var nameVerifiedAt by remember { mutableStateOf<Long?>(null) }
     var profileEffectTone by remember { mutableStateOf<EffectBadgeTone?>(null) }
+
+    // ── 弹层状态：机型选择 / 自定义档案 ──────────────────────────────
+    var showPicker by remember { mutableStateOf(false) }
+    var showCustom by remember { mutableStateOf(false) }
 
     /** 当前生效档案（预置优先，其次自定义字段）。 */
     fun effectiveProfile(): ModelProfile? {
@@ -124,7 +133,7 @@ fun ModelSpoofScreen(
         val profile = effectiveProfile()
         if (profile == null) {
             feedbackError = true
-            feedback = "先选择预置档案，或填写自定义型号"
+            feedback = "先选择机型档案，或填写自定义型号"
             feedbackDetail = null
             return
         }
@@ -219,10 +228,14 @@ fun ModelSpoofScreen(
         }
     }
 
-    val visibleProfiles = remember(vendorFilter) {
-        vendorFilter?.let { f -> DeviceProfiles.presets.filter { it.vendor == f } }
-            ?: DeviceProfiles.presets
+    /** 弹层选档案：写入选中态并预填名称字段（空位才填，不覆盖已输入）。 */
+    fun onPickProfile(profile: ModelProfile) {
+        selectedProfileId = if (selectedProfileId == profile.id) null else profile.id
+        if (deviceName.isBlank()) deviceName = profile.name
+        if (bluetoothName.isBlank()) bluetoothName = profile.name
     }
+
+    val selectedProfile = effectiveProfile()
 
     Column(
         modifier = Modifier
@@ -246,9 +259,30 @@ fun ModelSpoofScreen(
                 )
             }
 
-            // ── 伪装模式（FEAT-040 五级，按实时能力标注生效真值）───────────
+            // ── ① 选择机型（弹层选择 + 已选摘要）───────────────────────
             item {
-                SectionHeader(title = "伪装模式")
+                SectionHeader(title = "第一步 · 选择机型")
+                SelectedModelCard(
+                    profile = selectedProfile,
+                    profileId = selectedProfileId,
+                    customModel = customModel,
+                    onOpenPicker = { showPicker = true },
+                    onOpenCustom = { showCustom = true },
+                    onClear = {
+                        selectedProfileId = null
+                        customModel = ""
+                        customBrand = ""
+                        customFingerprint = ""
+                        settings.customModel = ""
+                        settings.customBrand = ""
+                        settings.customFingerprint = ""
+                    },
+                )
+            }
+
+            // ── ② 伪装方式（五级模式）──────────────────────────────────
+            item {
+                SectionHeader(title = "第二步 · 伪装方式")
                 DisguiseModeCard(
                     snapshot = modeSnapshot,
                     preferred = disguiseMode,
@@ -260,188 +294,57 @@ fun ModelSpoofScreen(
                 )
             }
 
-            // ── 真机信息 ───────────────────────────────────────────────
+            // ── ③ 伪装程度（L1/L2/L3 行式单选 + 对应输入）──────────────
             item {
-                KeyValueCard(
-                    title = "真机信息（伪装基线）",
-                    rows = listOf(
-                        "品牌 BRAND" to Build.BRAND,
-                        "厂商 MANUFACTURER" to Build.MANUFACTURER,
-                        "型号 MODEL" to Build.MODEL,
-                        "设备 DEVICE" to Build.DEVICE,
-                        "产品 PRODUCT" to Build.PRODUCT,
-                        "指纹 FINGERPRINT" to Build.FINGERPRINT,
-                        "系统版本" to "Android ${Build.VERSION.RELEASE}（API ${Build.VERSION.SDK_INT}）",
-                    ),
+                SectionHeader(title = "第三步 · 伪装程度")
+                SpoofLevelCard(
+                    level = level,
+                    onLevel = { level = it },
+                    deviceName = deviceName,
+                    onDeviceName = { deviceName = it },
+                    bluetoothName = bluetoothName,
+                    onBluetoothName = { bluetoothName = it },
+                    selectedProfileName = selectedProfile?.name,
                 )
             }
 
-            // ── 伪装程度 ───────────────────────────────────────────────
+            // ── 真机信息（默认收起，伪装基线对照用）────────────────────
             item {
-                SectionHeader(
-                    title = "伪装程度",
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                        .padding(16.dp),
-                ) {
-                    SpoofLevel.entries.forEach { l ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(vertical = 4.dp),
-                        ) {
-                            SelectableChip(
-                                text = "L${l.ordinal + 1} ${l.label}",
-                                selected = level == l,
-                                onClick = { level = l },
-                            )
-                            Spacer(Modifier.size(10.dp))
-                            Text(
-                                text = l.summary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.size(8.dp))
-                    when (level) {
-                        SpoofLevel.NAME_ONLY -> OutlinedTextField(
-                            value = deviceName,
-                            onValueChange = { deviceName = it },
-                            label = { Text("系统设备名（如 Xiaomi 15 Ultra）") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        SpoofLevel.STANDARD -> OutlinedTextField(
-                            value = deviceName,
-                            onValueChange = { deviceName = it },
-                            label = { Text("系统设备名（留空 = 档案名）") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        SpoofLevel.DEEP -> {
-                            OutlinedTextField(
-                                value = deviceName,
-                                onValueChange = { deviceName = it },
-                                label = { Text("系统设备名（留空 = 档案名）") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Spacer(Modifier.size(6.dp))
-                            OutlinedTextField(
-                                value = bluetoothName,
-                                onValueChange = { bluetoothName = it },
-                                label = { Text("蓝牙名（留空 = 同设备名）") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-            }
-
-            // ── 机型档案库 ─────────────────────────────────────────────
-            item {
-                SectionHeader(
-                    title = "机型档案库（${DeviceProfiles.presets.size} 款）",
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-                        .padding(16.dp),
-                ) {
-                    // 厂商过滤
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(1 + Vendor.entries.size) { index ->
-                            if (index == 0) {
-                                SelectableChip(
-                                    text = "全部",
-                                    selected = vendorFilter == null,
-                                    onClick = { vendorFilter = null },
-                                )
-                            } else {
-                                val vendor = Vendor.entries[index - 1]
-                                SelectableChip(
-                                    text = vendor.label,
-                                    selected = vendorFilter == vendor,
-                                    onClick = { vendorFilter = vendor },
-                                )
-                            }
-                        }
-                    }
-                    Spacer(Modifier.size(10.dp))
-                    visibleProfiles.chunked(3).forEach { rowProfiles ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(vertical = 3.dp),
-                        ) {
-                            rowProfiles.forEach { profile ->
-                                SelectableChip(
-                                    text = profile.name,
-                                    selected = selectedProfileId == profile.id,
-                                    onClick = {
-                                        selectedProfileId =
-                                            if (selectedProfileId == profile.id) null else profile.id
-                                        if (deviceName.isBlank()) deviceName = profile.name
-                                        if (bluetoothName.isBlank()) bluetoothName = profile.name
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            // 补位（chunked 尾行不满 3 个时对齐）
-                            repeat(3 - rowProfiles.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
-                    Spacer(Modifier.size(8.dp))
-                    Text(
-                        text = "自定义档案（不选预置时生效）：",
-                        style = MaterialTheme.typography.labelLarge,
-                        // N-UI-002 FR-003：分区标签显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    OutlinedTextField(
-                        value = customModel,
-                        onValueChange = {
-                            customModel = it
-                            settings.customModel = it
-                        },
-                        label = { Text("自定义型号（如 Pixel 10 Pro）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    OutlinedTextField(
-                        value = customBrand,
-                        onValueChange = {
-                            customBrand = it
-                            settings.customBrand = it
-                        },
-                        label = { Text("自定义品牌（如 google）") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.size(6.dp))
-                    OutlinedTextField(
-                        value = customFingerprint,
-                        onValueChange = {
-                            customFingerprint = it
-                            settings.customFingerprint = it
-                        },
-                        label = { Text("自定义构建指纹 FINGERPRINT") },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                DisclosureCard(title = "真机信息（伪装基线）") {
+                    InfoRow(label = "品牌 BRAND", value = Build.BRAND)
+                    InfoRow(label = "型号 MODEL", value = Build.MODEL)
+                    InfoRow(label = "设备 DEVICE", value = Build.DEVICE)
+                    InfoRow(label = "指纹 FINGERPRINT", value = Build.FINGERPRINT)
+                    InfoRow(label = "系统版本", value = "Android ${Build.VERSION.RELEASE}（API ${Build.VERSION.SDK_INT}）")
                 }
             }
 
             // ── 动作 ───────────────────────────────────────────────────
             item { ExecFeedback(feedback, feedbackError, feedbackDetail) }
+
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = { applySpoof() },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        if (busy) {
+                            AbyssLoadingIndicator(modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(8.dp))
+                        }
+                        Text(
+                            "应用伪装（L${level.ordinal + 1}）",
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { resetSpoof() },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("恢复真实身份") }
+                }
+            }
 
             // ── 生效态徽章 + 生效范围（SHL-009：settings 与档案分开陈述）──
             item {
@@ -462,37 +365,294 @@ fun ModelSpoofScreen(
                 }
             }
             item { VerifiedScopeCard(VerifiedShellActions.DEVICE_NAME_SCOPE) }
+        }
+    }
 
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { applySpoof() },
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        if (busy) {
-                            // U2（M3E 改版 §5）：读回断言短等待 → shape-morphing
-                            // LoadingIndicator（reduced motion 自动降级静态确定态）
-                            AbyssLoadingIndicator(modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(8.dp))
-                        }
-                        Text(
-                            "应用伪装（L${level.ordinal + 1}）",
-                            // U1（M3E 改版 §4.2 主操作按钮行）：主 CTA 文字换
-                            // emphasized 档（labelLarge 官方 emphasized 派生）。
-                            style = MaterialTheme.typography.labelLargeEmphasized,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = { resetSpoof() },
-                        enabled = !busy,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("恢复真实身份") }
+    // ── 机型档案库弹层（搜索 + 厂商过滤 + 全量列表 + 自定义入口）────────
+    if (showPicker) {
+        ModelPickerSheet(
+            selectedProfileId = selectedProfileId,
+            onPick = { profile ->
+                onPickProfile(profile)
+                showPicker = false
+            },
+            onOpenCustom = {
+                showPicker = false
+                showCustom = true
+            },
+            onDismiss = { showPicker = false },
+        )
+    }
+
+    // ── 自定义档案弹层（型号 / 品牌 / 指纹三件）────────────────────────
+    if (showCustom) {
+        CustomProfileSheet(
+            model = customModel,
+            brand = customBrand,
+            fingerprint = customFingerprint,
+            onSave = { model, brand, fingerprint ->
+                customModel = model
+                customBrand = brand
+                customFingerprint = fingerprint
+                settings.customModel = model
+                settings.customBrand = brand
+                settings.customFingerprint = fingerprint
+                // 自定义档案生效前提：不选预置档案
+                selectedProfileId = null
+                if (deviceName.isBlank()) deviceName = model
+                if (bluetoothName.isBlank()) bluetoothName = model
+                showCustom = false
+            },
+            onDismiss = { showCustom = false },
+        )
+    }
+}
+
+/**
+ * 已选机型卡：未选 = 空态引导（两入口按钮）；已选 = 厂商徽章 + 机型名 +
+ * 型号 / 指纹摘要 + 更换 / 清除动作（v2：取代旧版 26 枚 chip 三列网格）。
+ */
+@Composable
+private fun SelectedModelCard(
+    profile: ModelProfile?,
+    profileId: String?,
+    customModel: String,
+    onOpenPicker: () -> Unit,
+    onOpenCustom: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .padding(16.dp),
+    ) {
+        if (profile == null) {
+            Text(
+                text = "尚未选择机型",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.size(4.dp))
+            Text(
+                text = "从档案库选择，或自定义型号指纹",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.size(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onOpenPicker, modifier = Modifier.weight(1f)) {
+                    Text("从档案库选择")
+                }
+                OutlinedButton(onClick = onOpenCustom, modifier = Modifier.weight(1f)) {
+                    Text("自定义档案")
                 }
             }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = profile.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.size(8.dp))
+                        // 厂商徽章（自定义档案 = CUSTOM）
+                        val vendorLabel = if (profile.id == "custom") {
+                            "自定义"
+                        } else {
+                            profile.vendor.label
+                        }
+                        Text(
+                            text = vendorLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Spacer(Modifier.size(2.dp))
+                    Text(
+                        text = "型号 ${profile.model} · 代号 ${profile.device}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = profile.fingerprint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.size(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = onOpenPicker, modifier = Modifier.weight(1f)) {
+                    Text(if (profileId != null || customModel.isBlank()) "更换机型" else "选择预置档案")
+                }
+                TextButton(onClick = onClear) { Text("清除") }
+            }
+        }
+    }
+}
 
-            // ── 能力边界 ───────────────────────────────────────────────
-            // UI-001：能力矩阵说明卡删除 —— 档位语义由「应用伪装（Ln）」按钮承载
+/**
+ * 伪装程度卡 v2：L1/L2/L3 行式单选（整行可点 + 选中态 + 每档说明），
+ * 取代旧版「chip + 右侧说明」两栏错位布局；档位说明与输入字段随选中态
+ * 展开（AnimatedVisibility），对应关系一眼可见。
+ */
+@Composable
+private fun SpoofLevelCard(
+    level: SpoofLevel,
+    onLevel: (SpoofLevel) -> Unit,
+    deviceName: String,
+    onDeviceName: (String) -> Unit,
+    bluetoothName: String,
+    onBluetoothName: (String) -> Unit,
+    selectedProfileName: String?,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .padding(16.dp),
+    ) {
+        SpoofLevel.entries.forEach { l ->
+            val selected = level == l
+            val interaction = remember { MutableInteractionSource() }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pressScale(interaction)
+                    .clip(MaterialTheme.shapes.medium)
+                    .background(
+                        if (selected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        } else {
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.4f)
+                        },
+                    )
+                    .clickable(
+                        interactionSource = interaction,
+                        indication = null,
+                    ) { onLevel(l) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                // 单选标记：● 选中 / ○ 未选（形状 + 文案双通道，不依赖颜色）
+                Text(
+                    text = if (selected) "●" else "○",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+                Spacer(Modifier.size(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "L${l.ordinal + 1} ${l.label}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = l.summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (selected) {
+                Spacer(Modifier.size(8.dp))
+            }
+        }
+
+        // ── 选中档位的输入字段（L3 追加蓝牙名）───────────────────────
+        OutlinedTextField(
+            value = deviceName,
+            onValueChange = onDeviceName,
+            label = {
+                Text(
+                    if (selectedProfileName != null && deviceName.isBlank()) {
+                        "系统设备名（留空 = $selectedProfileName）"
+                    } else {
+                        "系统设备名"
+                    },
+                )
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        if (level == SpoofLevel.DEEP) {
+            Spacer(Modifier.size(8.dp))
+            OutlinedTextField(
+                value = bluetoothName,
+                onValueChange = onBluetoothName,
+                label = { Text("蓝牙名（留空 = 同设备名）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/**
+ * 折叠卡（v2 新增共享件）：标题行点击展开 / 收起，默认收起 —— 真机信息
+ * 这类对照性内容不再常驻占屏。图标 + 文案双通道表达展开态。
+ */
+@Composable
+internal fun DisclosureCard(
+    title: String,
+    initiallyExpanded: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+            .padding(16.dp),
+    ) {
+        val interaction = remember { MutableInteractionSource() }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .pressScale(interaction)
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                ) { expanded = !expanded }
+                .padding(vertical = 4.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = if (expanded) "收起" else "展开",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column {
+                Spacer(Modifier.size(8.dp))
+                content()
+            }
         }
     }
 }

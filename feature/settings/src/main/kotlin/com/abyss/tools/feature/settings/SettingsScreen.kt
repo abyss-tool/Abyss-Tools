@@ -1882,74 +1882,29 @@ private fun AppearanceSectionPage(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SectionHeader(title = "外观")
-            // ARC-012 §12.4：单色 Mono 开关（灰度入口，theme_mono_v1 控制
-            // 可见性；关闭即回滚，无需回滚二进制）
-            if (THEME_MONO_V1) {
+            // 功能页分级改版：外观页不再平铺九张主题开关卡（十档全在一屏）
+            // —— 主题选择收进三级页「主题画廊」（pageId = themes，分组
+            // 分级 + 预览即所得），本页只保留当前主题摘要卡与画廊入口；
+            // 各主题卡实现（MonoThemeCard 等）原样迁入画廊页，互斥裁决
+            // 仍在仓储写入侧（ThemeFlags 后开者胜）。
+            if (onOpenAppearanceDetail != null) {
                 Box(Modifier.fillMaxWidth().entranceStagger(0)) {
-                    MonoThemeCard(settings)
+                    CurrentThemeCard(
+                        settings = settings,
+                        onOpenGallery = { onOpenAppearanceDetail(AppearanceDetailPages.THEMES) },
+                    )
                 }
-            }
-            // ARC-014 §9（FEAT-046 M2 命名）→ N-UI-008 合并批次：赛博朋克
-            // 2077 唯一主题卡（灰度入口，theme_cyberpunk_v1 控制可见性；
-            // 与单色界面互斥 —— 后开者胜，裁决在仓储写入侧）。合并批次：
-            // 「深渊 HUD」独立卡并入本卡（动效四档 + 内嵌预览随迁），HUD
-            // 渲染主线；强调色随界面导航随机换装。
-            if (THEME_CYBERPUNK_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
-                    CyberpunkThemeCard(settings, hudTheme)
+            } else {
+                // 未接线画廊路由的宿主（预览 / 旧测试）退化平铺兜底。
+                if (THEME_MONO_V1) {
+                    Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+                        MonoThemeCard(settings)
+                    }
                 }
-            }
-            // ARC-015 §9：演出海报（Stompbox Gig）主题卡 —— 第三主题档，
-            // 灰度入口同构（与单色 / 赛博互斥 —— 后开者胜，写入侧裁决）。
-            if (THEME_STOMPBOX_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
-                    StompboxThemeCard(settings)
-                }
-            }
-            // ARC-016 §9：毛线计数（Tuft Tally）主题卡 —— 第四主题档，
-            // 灰度入口同构（与单色 / 赛博 / 海报互斥 —— 后开者胜，写入侧裁决）。
-            if (THEME_TUFT_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(3)) {
-                    TuftTallyThemeCard(settings)
-                }
-            }
-            // ARC-017 §9：花环月桂（Posy Laurel）主题卡 —— 第五主题档，
-            // 灰度入口同构（与单色 / 赛博 / 海报 / 毛线计数互斥 —— 后开者胜）。
-            if (THEME_POSY_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(4)) {
-                    PosyLaurelThemeCard(settings)
-                }
-            }
-            // ARC-018 §9：余烬缎带（Ember Ribbon）主题卡 —— 第六主题档，
-            // 灰度入口同构（与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂互斥
-            // —— 后开者胜）。
-            if (THEME_EMBER_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(5)) {
-                    EmberRibbonThemeCard(settings)
-                }
-            }
-            // ARC-019 §9：象牙潮汐（Ivory Tide）主题卡 —— 第七主题档，
-            // 灰度入口同构（与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂 /
-            // 余烬缎带互斥 —— 后开者胜）。
-            if (THEME_IVORY_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(6)) {
-                    IvoryTideThemeCard(settings)
-                }
-            }
-            // ARC-020 §9：潮灯（Tide Lamp）主题卡 —— 第八主题档，灰度
-            // 入口同构（与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂 /
-            // 余烬缎带 / 象牙潮汐互斥 —— 后开者胜）。
-            if (THEME_TIDELAMP_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(7)) {
-                    TideLampThemeCard(settings)
-                }
-            }
-            // ARC-021 §9：糖果转盘（Candy Wheel）主题卡 —— 第九主题档，
-            // 灰度入口同构（与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂 /
-            // 余烬缎带 / 象牙潮汐 / 潮灯互斥 —— 后开者胜）。
-            if (THEME_CANDYWHEEL_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(8)) {
-                    CandyWheelThemeCard(settings)
+                if (THEME_CYBERPUNK_V1) {
+                    Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+                        CyberpunkThemeCard(settings, hudTheme)
+                    }
                 }
             }
             // N-WP-008 补丁（用户反馈）：系统壁纸桥独立一键启动卡 —— 与
@@ -1974,16 +1929,20 @@ private fun AppearanceSectionPage(
             //（应用内壁纸主体，N-UI-006 迁入）+ 玻璃与液滴 / 应用图标；
             // 壁纸源总控卡与「壁纸与背景」页随用户指令下线；
             // 「换页动效」页随 N-ANIM-003 整体下线（2026-12-11 用户指令）。
-            AppearanceDetailPages.ALL.forEachIndexed { index, entry ->
-                Box(Modifier.fillMaxWidth().entranceStagger(5 + index)) {
-                    AppearanceDetailEntryCard(
-                        entry = entry,
-                        settings = settings,
-                        wallpaper = wallpaper,
-                        onClick = { onOpenAppearanceDetail?.invoke(entry.id) },
-                    )
+            // 主题画廊入口由上方当前主题卡承载（ALL 仍登记 themes 供
+            // 返回栈 token 恢复校验），入口列表跳过避免双入口。
+            AppearanceDetailPages.ALL
+                .filter { it.id != AppearanceDetailPages.THEMES }
+                .forEachIndexed { index, entry ->
+                    Box(Modifier.fillMaxWidth().entranceStagger(5 + index)) {
+                        AppearanceDetailEntryCard(
+                            entry = entry,
+                            settings = settings,
+                            wallpaper = wallpaper,
+                            onClick = { onOpenAppearanceDetail?.invoke(entry.id) },
+                        )
+                    }
                 }
-            }
         }
 
         HudSnackbarHost(
@@ -2006,6 +1965,9 @@ private fun AppearanceSectionPage(
  * 用户指令「删掉换页动效」，存量 token fail-closed 丢弃）。
  */
 object AppearanceDetailPages {
+    /** 主题画廊：十档主题分组分级选择（玻璃经典 / 战术 HUD / 皮肤包）。 */
+    const val THEMES = "themes"
+
     /** 自定义壁纸：用户自选本地图片 / 视频（预览即所得 → 一键应用）。 */
     const val WALLPAPER = "wallpaper"
 
@@ -2022,6 +1984,7 @@ object AppearanceDetailPages {
     )
 
     val ALL: List<Entry> = listOf(
+        Entry(THEMES, "tune", "主题画廊"),
         Entry(WALLPAPER, "wallpaper", "自定义壁纸"),
         Entry(GLASS, "brush", "玻璃与液滴"),
         Entry(ICONS, "apps", "应用图标"),
@@ -2064,6 +2027,215 @@ private fun AppearanceDetailEntryCard(
 }
 
 /**
+ * 功能页分级改版 · 当前主题摘要卡：外观页顶部的主题入口（替代九张平铺
+ * 开关卡）—— 显示当前生效主题名 + 「更换主题」直达画廊；画廊内按
+ * 「玻璃经典 / 战术 HUD / 皮肤包」三级分组选择。
+ */
+@Composable
+private fun CurrentThemeCard(
+    settings: SettingsRepository,
+    onOpenGallery: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "主题",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "当前：${currentThemeLabel(settings)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Button(onClick = onOpenGallery) { Text("更换主题") }
+        }
+    }
+}
+
+/** 当前生效主题名（互斥裁决后的读侧真值；十档全关 = 默认玻璃）。 */
+private fun currentThemeLabel(settings: SettingsRepository): String = when {
+    settings.monoTheme -> "单色界面"
+    settings.cyberpunkTheme -> "赛博朋克2077"
+    settings.stompboxTheme -> "演出海报"
+    settings.tuftTheme -> "毛线计数"
+    settings.posyTheme -> "花环月桂"
+    settings.emberTheme -> "余烬缎带"
+    settings.ivoryTheme -> "象牙潮汐"
+    settings.tideLampTheme -> "潮灯"
+    settings.candyWheelTheme -> "糖果转盘"
+    else -> "默认玻璃（深渊）"
+}
+
+/**
+ * 功能页分级改版 · 三级页「主题画廊」：十档主题按三级分组（玻璃经典 /
+ * 战术 HUD / 皮肤包），卡片实现原样复用各主题卡（预览即所得 + 互斥语义
+ * 由仓储写入侧裁决），新增「默认玻璃」卡补齐读侧闭环（十档全关即默认）。
+ */
+@Composable
+private fun ThemeGalleryPage(
+    settings: SettingsRepository,
+    hudTheme: HudThemeController?,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // ── 玻璃与经典 ─────────────────────────────────────────────
+        SectionHeader(title = "玻璃与经典")
+        Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+            DefaultGlassThemeCard(settings)
+        }
+        if (THEME_MONO_V1) {
+            Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+                MonoThemeCard(settings)
+            }
+        }
+
+        // ── 战术 HUD ───────────────────────────────────────────────
+        SectionHeader(title = "战术 HUD")
+        if (THEME_CYBERPUNK_V1) {
+            Box(Modifier.fillMaxWidth().entranceStagger(2)) {
+                CyberpunkThemeCard(settings, hudTheme)
+            }
+        }
+
+        // ── 皮肤包 ─────────────────────────────────────────────────
+        SectionHeader(title = "皮肤包")
+        if (THEME_STOMPBOX_V1) {
+            Box(Modifier.fillMaxWidth().entranceStagger(3)) {
+                StompboxThemeCard(settings)
+            }
+        }
+        if (THEME_TUFT_V1) {
+            Box(Modifier.fillMaxWidth().entranceStagger(4)) {
+                TuftTallyThemeCard(settings)
+            }
+        }
+        if (THEME_POSY_V1) {
+            Box(Modifier.fillMaxWidth().entranceStagger(5)) {
+                PosyLaurelThemeCard(settings)
+            }
+        }
+        if (THEME_EMBER_V1) {
+            Box(Modifier.fillMaxWidth().entranceStagger(6)) {
+                EmberRibbonThemeCard(settings)
+            }
+        }
+        if (THEME_IVORY_V1) {
+            Box(Modifier.fillMaxWidth().entranceStagger(7)) {
+                IvoryTideThemeCard(settings)
+            }
+        }
+        if (THEME_TIDELAMP_V1) {
+            Box(Modifier.fillMaxWidth().entranceStagger(8)) {
+                TideLampThemeCard(settings)
+            }
+        }
+        if (THEME_CANDYWHEEL_V1) {
+            Box(Modifier.fillMaxWidth().entranceStagger(9)) {
+                CandyWheelThemeCard(settings)
+            }
+        }
+    }
+}
+
+/**
+ * 默认玻璃卡（功能页分级改版新增）：十档全关 = 默认玻璃（深渊 M3E）；
+ * 点击「回默认」即关闭全部风格档（写入侧单点，无需回滚二进制）。
+ * 动态取色（Material You）是默认档专属变体，仅默认档选中时可调。
+ */
+@Composable
+private fun DefaultGlassThemeCard(settings: SettingsRepository) {
+    val isDefault = !settings.monoTheme && !settings.cyberpunkTheme &&
+        !settings.stompboxTheme && !settings.tuftTheme && !settings.posyTheme &&
+        !settings.emberTheme && !settings.ivoryTheme && !settings.tideLampTheme &&
+        !settings.candyWheelTheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "默认玻璃（深渊）",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = if (isDefault) "● 使用中" else "○ 未使用",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isDefault) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                Text(
+                    text = "近黑深渊底 · 冷青主色 · 液态玻璃",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (!isDefault) {
+                OutlinedButton(onClick = {
+                    settings.monoTheme = false
+                    settings.cyberpunkTheme = false
+                    settings.stompboxTheme = false
+                    settings.tuftTheme = false
+                    settings.posyTheme = false
+                    settings.emberTheme = false
+                    settings.ivoryTheme = false
+                    settings.tideLampTheme = false
+                    settings.candyWheelTheme = false
+                }) { Text("回默认") }
+            }
+        }
+        if (isDefault) {
+            Spacer(Modifier.size(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "动态取色（Material You）",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "壁纸种子色主题（Android 12+）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = settings.dynamicColor,
+                    onCheckedChange = { settings.dynamicColor = it },
+                )
+            }
+        }
+    }
+}
+
+/**
  * N-UI-005 · 外观三级详情页（FEAT-035 分区页之下再一级）：
  *  - 自定义壁纸：用户自选本地图片 / 视频（N-WP-009 v3，预览即所得）；
  *  - 玻璃与液滴：玻璃调校卡（含断路器横幅）+ 采样档 / 浅色蒙层；
@@ -2082,6 +2254,9 @@ fun AppearanceDetailScreen(
     staticBackgroundActive: Boolean = false,
     dynamicBackgroundActive: Boolean = false,
     onYieldDynamicBackground: () -> Unit = {},
+    // 主题画廊页注入（功能页分级改版）：赛博档卡需要 HUD 控制器
+    //（动效档 / 随机换装）；null = 未接线，画廊页如实标注。
+    hudTheme: HudThemeController? = null,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         SettingsDetailHeader(
@@ -2089,6 +2264,7 @@ fun AppearanceDetailScreen(
             onBack = onBack,
         )
         when (pageId) {
+            AppearanceDetailPages.THEMES -> ThemeGalleryPage(settings, hudTheme)
             AppearanceDetailPages.WALLPAPER -> if (wallpaper != null) {
                 CustomWallpaperPage(
                     wallpaper = wallpaper,

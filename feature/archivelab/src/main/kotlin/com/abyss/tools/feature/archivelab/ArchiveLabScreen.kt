@@ -436,6 +436,8 @@ fun ArchiveLabScreen(onBack: () -> Unit) {
             }
 
             if (tab == LabTab.EXTRACT) {
+                // v2 流程化：选择 → 检查与密码 → 解压 三步分级（原为条件卡片河）
+                item(key = "extract-step1") { SectionHeader(title = "第一步 · 选择压缩包") }
                 item(key = "extract-source") {
                     SourceCard(
                         title = "压缩包",
@@ -487,6 +489,15 @@ fun ArchiveLabScreen(onBack: () -> Unit) {
                                 )
                             }
                         } else {
+                            item(key = "extract-step2") {
+                                SectionHeader(
+                                    title = if (loaded.verdict.requiresPassword) {
+                                        "第二步 · 输入密码"
+                                    } else {
+                                        "第二步 · 检查通过"
+                                    },
+                                )
+                            }
                             if (loaded.verdict.requiresPassword) {
                                 item(key = "extract-password") {
                                     Column {
@@ -612,6 +623,8 @@ fun ArchiveLabScreen(onBack: () -> Unit) {
                     }
                 }
             } else {
+                // v2 流程化：选择 → 配置 → 执行 三步分级
+                item(key = "compress-step1") { SectionHeader(title = "第一步 · 选择文件") }
                 item(key = "compress-source") {
                     CompressSourceCard(
                         count = sources.size,
@@ -626,6 +639,7 @@ fun ArchiveLabScreen(onBack: () -> Unit) {
                     )
                 }
 
+                item(key = "compress-step2") { SectionHeader(title = "第二步 · 压缩选项") }
                 item(key = "compress-options") {
                     CompressOptionsCard(
                         format = createFormat,
@@ -643,6 +657,7 @@ fun ArchiveLabScreen(onBack: () -> Unit) {
                     )
                 }
 
+                item(key = "compress-step3") { SectionHeader(title = "第三步 · 执行") }
                 item(key = "compress-action") {
                     CreateActionCard(
                         state = create,
