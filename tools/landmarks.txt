@@ -20,8 +20,14 @@ feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt ::
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: filterNot { Capability.SHIZUKU_SHELL in it.required } :: 同上（外壳口径）
 
 # ── N-UI-003 · 首页与底部导航交互改造（2026-12）────────────────────
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun PermissionManagementCard( :: 权限管理单卡（R06 合并档位头卡+权限中心）
-feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: PermissionManagementCard( :: 仪表盘接入权限管理（R06）
+# N-NXS-001 M4（2026-12）：`fun PermissionManagementCard(` 有意删除 —— 仪表盘首屏
+# 「权限管理」单卡升格为归墟引擎卡（引擎相位 + 控制台入口在上、五项系统授权
+# 原样收在下半部，行组件 CenterCapabilityRow 零改动）；两条旧地标同步替换。
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun NexusEngineCard( :: 仪表盘首屏归墟引擎卡（N-NXS-001 M4：原权限管理卡升格）
+feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: NexusEngineCard( :: 仪表盘接入归墟引擎（M4）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: data object Nexus : Screen :: 归墟控制台独立路由（N-NXS-001 M4，双壳同构、可序列化恢复）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: onOpenNexus = { backStack.push(Screen.Nexus) } :: 归墟控制台入口（M4：仪表盘首屏卡 / 工具箱页头 / 设置权限分区三处推独立路由，主壳）
+app/src/main/kotlin/com/abyss/tools/ui/paging/PagingTabContent.kt :: onOpenNexus = { backStack.push(Screen.Nexus) } :: 归墟控制台入口（M4 双壳同构，分页壳）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Motion.kt :: fun Modifier.abyssQuickTransition( :: 小幅快速显隐过渡（R09）
 core/common/src/main/kotlin/com/abyss/tools/core/common/QuickToolsPrefs.kt :: fun normalize( :: 快捷工具偏好归一化（R08）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeChip.kt :: widthIn(min = 128.dp) :: 快捷工具卡最小宽度（§7.4 标题竖排根治）
@@ -699,3 +705,22 @@ feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/McpKernel.kt :: ob
 feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/ToolWhitelist.kt :: object ToolWhitelist :: 工具白名单硬编码表（N-MCP-001 FR-002：L0/L1 only + verdict 入参裁决 + 自由文本拒绝）
 feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/McpServer.kt :: class McpServer( :: MCP HTTP 承载（N-MCP-001 FR-001：POST /mcp + Bearer 解析 + 畸形断连 + 仅绑 wlan）
 feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/McpScreen.kt :: fun McpScreen( :: MCP 服务页面入口（N-MCP-001：默认关闭二段确认 + 离开即停全撤）
+
+# ── N-PRW-001 · 提权工作台（2026-12）──────────────────────────────
+core/common/src/main/kotlin/com/abyss/tools/core/common/WorkbenchState.kt :: fun compute( :: 提权工作台派生态（纯 JVM：档位/下一档缺失/解锁计数/四态，零第二套判定）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun PrivilegeWorkbenchCard( :: 提权工作台卡（设置→权限分区：阶梯/四态行/系统事实折叠，首屏卡零改动）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: PrivilegeWorkbenchCard( :: 权限分区接入工作台（归墟卡之后）
+app/src/main/kotlin/com/abyss/tools/privilege/CapabilityGuideIntents.kt :: fun openShizukuActivation( :: SHIZUKU_ACTIVATION 分支（T0/T1 只发 Intent 不 exec）
+app/src/main/kotlin/com/abyss/tools/privilege/WorkbenchStateMapper.kt :: fun rememberPrivilegeWorkbenchState( :: 工作台状态装配（双壳同构注入）
+
+# ── N-SCN-002 · 场景引擎 v2（2026-12）──────────────────────────────
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioV2Models.kt :: object ScenarioValidationV2 :: v2 契约校验矩阵（六轴取值域 / 作用域矩阵 / perApp / P-5 守护位，fail-closed）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioV2Models.kt :: object ScenarioMigration :: v1 → v2 迁移桥（旧档只读，迁移票摘要）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioCommandsV2.kt :: object ScenarioCommandsV2 :: v2 命令单一事实源（字段 ↔ 命令 ↔ 读回 ↔ 旧态 token）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioResolver.kt :: fun merge( :: 全局档 × 单应用覆写合并（纯函数，会话覆写强制守护位）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioPlannerV2.kt :: fun preview( :: v2 差异预览（纯函数零网关，AC-001）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioEngineV2.kt :: suspend fun restore( :: 会话覆写还原（VerifiedAction 读回断言还原值）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioAutoApply.kt :: object ScenarioAutoApplyPlanner :: 自动套用编排内核（冷却 / 还原先于套用 / 失效事件，纯 JVM）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioAutoApply.kt :: class ScenarioReconcileWorker( :: 周期核验 Worker（≥15min，读回不一致才回全局档）
+feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioScreenV2.kt :: internal fun ScenarioScreenV2( :: 场景引擎 v2 页（六轴面板 / 单应用详情 / 预览 / 报告 / 自动套用）
+tools/scenario_v2_gate.py :: def check_s7( :: 第 32 步门禁（v2 契约 / 作用域 / perApp / 命令面 / 冒称文案 / 守护位 / 预览纯度）

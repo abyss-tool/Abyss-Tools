@@ -176,6 +176,7 @@ ghproxy.net / gh-proxy.com / ghproxy.cn / raw.gitmirror.com）。信任模型：
 - **审计**：取权 / 签发 / 吊销 / 作用域拒绝 / starter 失败落
   `DiagnosticsLog.Kind.NEXUS` + `SessionLog`；终端输入明文不入日志。
 - **静态门禁**：`tools/nexus_invariant_gate.py`（Provider 七变体 / 入口唯一 /
+  功能页注入面零直连 I-10 / 后台直连登记制 I-11 /
   纯 JVM / targetSdk 28 / 净室 / 作用域）与 `tools/nexus_aidl_gate.py`
   （契约唯一 / 方法齐全 / 字段顺序 / 禁反射替代），均在 `local_gate.sh --jvm`。
 

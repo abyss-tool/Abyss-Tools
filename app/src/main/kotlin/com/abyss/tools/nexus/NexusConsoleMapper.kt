@@ -10,10 +10,12 @@ import com.abyss.tools.ServiceRegistry
 import com.abyss.tools.core.privilege.NexusPhase
 import com.abyss.tools.core.shell.ProviderDetector
 import com.abyss.tools.core.shell.ProviderId
+import com.abyss.tools.core.shell.ProviderStatus
 import com.abyss.tools.core.shell.ProviderState
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.ShizukuVariant
 import com.abyss.tools.core.shell.ShizukuVariants
+import com.abyss.tools.core.common.NexusProviderSummary
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.feature.settings.NexusPermissionSummary
 import com.abyss.tools.feature.shizukukit.NexusAuditRow
@@ -55,19 +57,23 @@ fun rememberNexusPermissionSummary(): NexusPermissionSummary {
     }
 }
 
-private fun buildConsoleState(
+/**
+ * 七变体 Provider 探测（控制台 Provider 卡与仪表盘读数共用同一口径）：
+ * Shizuku 兼容家族由「已安装 / Binder 在线 / 已授权 / uid」四元探测；归墟
+ * 自身（ABYSS_NEXUS）读运行态。归墟自身没有对应的 ShizukuVariant，走 probeById。
+ */
+private fun probeProviders(
     context: Context,
     shizukuStatus: ShizukuStatus,
-    privilegeSnapshot: PrivilegeSnapshot,
     runtime: NexusRuntimeState,
-): NexusConsoleState {
+): List<ProviderState> {
     val installed = ShizukuVariants.installed(context)
     val running = shizukuStatus as? ShizukuStatus.Running
     val binderAlive = running != null
     val authorized = running?.authorized == true
     val uid = running?.serverUid
 
-    val providers = ProviderId.entries.map { id ->
+    return ProviderId.entries.map { id ->
         val variant = ShizukuVariant.entries.firstOrNull { it.providerId == id }
         if (variant != null) {
             ProviderDetector.probe(
@@ -87,6 +93,34 @@ private fun buildConsoleState(
             )
         }
     }
+}
+
+/**
+ * 仪表盘归墟引擎卡的 Provider 读数（N-NXS-001 M4）：轻量口径 —— 只跑七变体
+ * 探测并计数「可用」，不读审计 / 激活命令。Provider 矩阵仍是**展示 hint**
+ * （SHL-006：不做「活跃 Provider」硬判定）。
+ */
+@Composable
+fun rememberNexusProviderSummary(shizukuStatus: ShizukuStatus): NexusProviderSummary {
+    val registry = ServiceRegistry
+    val context = LocalContext.current
+    val runtime by registry.nexusRuntime.state.collectAsState()
+    return remember(runtime, shizukuStatus) {
+        val providers = probeProviders(context, shizukuStatus, runtime)
+        NexusProviderSummary(
+            available = providers.count { it.status == ProviderStatus.AVAILABLE },
+            total = providers.size,
+        )
+    }
+}
+
+private fun buildConsoleState(
+    context: Context,
+    shizukuStatus: ShizukuStatus,
+    privilegeSnapshot: PrivilegeSnapshot,
+    runtime: NexusRuntimeState,
+): NexusConsoleState {
+    val providers = probeProviders(context, shizukuStatus, runtime)
 
     // 归墟审计：SessionLog 里 toolId=nexus 的最近事件（新到旧，至多 8 条）。
     // 只读快照 + 人话 note；绝不包含命令明文（N-NXS-002 FR-010）。

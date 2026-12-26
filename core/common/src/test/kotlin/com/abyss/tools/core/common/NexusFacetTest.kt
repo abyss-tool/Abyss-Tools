@@ -61,6 +61,23 @@ class NexusFacetTest {
     }
 
     @Test
+    fun `相位短标签 - 徽章位四字以内`() {
+        assertEquals("未探测", NexusFacet().phaseLabel)
+        assertEquals("就绪", NexusFacet(phase = NexusFacet.PHASE_READY, capabilities = setOf("REMOTE_BINDER"), probedAtEpochMs = probedAt).phaseLabel)
+        assertEquals("未激活", NexusFacet(phase = NexusFacet.PHASE_IDLE, probedAtEpochMs = probedAt).phaseLabel)
+        assertEquals("重连中", NexusFacet(phase = "Reconnecting", reconnectAttempt = 1, probedAtEpochMs = probedAt).phaseLabel)
+        assertEquals("启动中", NexusFacet(phase = "Spawning", probedAtEpochMs = probedAt).phaseLabel)
+        assertEquals("已断开", NexusFacet(phase = NexusFacet.PHASE_DEAD, probedAtEpochMs = probedAt).phaseLabel)
+        assertEquals("启动失败", NexusFacet(phase = NexusFacet.PHASE_FAILED, probedAtEpochMs = probedAt).phaseLabel)
+        assertEquals("环境缺失", NexusFacet(phase = "EnvMissing", probedAtEpochMs = probedAt).phaseLabel)
+    }
+
+    @Test
+    fun `未知相位名如实回落`() {
+        assertEquals("SomethingNew", NexusFacet(phase = "SomethingNew", probedAtEpochMs = probedAt).phaseLabel)
+    }
+
+    @Test
     fun `并入统一快照 - 不改变能力判定`() {
         val before = PrivilegeSnapshot(capabilities = setOf(Capability.SELF_BRANDING), probedAtEpochMs = probedAt)
         val after = before.copy(

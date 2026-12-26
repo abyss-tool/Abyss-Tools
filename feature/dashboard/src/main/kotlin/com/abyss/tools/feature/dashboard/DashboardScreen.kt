@@ -69,6 +69,7 @@ import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import kotlin.math.roundToInt
 import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.Capability
+import com.abyss.tools.core.common.NexusProviderSummary
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.QuickToolsPrefs
 import com.abyss.tools.core.common.ToolCatalog
@@ -81,7 +82,7 @@ import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.badgeIcon
 import com.abyss.tools.core.designsystem.component.GatedToolCard
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
-import com.abyss.tools.core.designsystem.component.PermissionManagementCard
+import com.abyss.tools.core.designsystem.component.NexusEngineCard
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
@@ -93,7 +94,8 @@ import kotlinx.coroutines.launch
 
 /**
  * 仪表盘 —— 主界面第一 tab（N-UI-003 四段式信息架构）：
- * 页面头（仅标题）→ 权限管理 → 版本更新 → 快捷工具（可自定义）。
+ * 页面头（仅标题）→ 归墟引擎（N-NXS-001 M4：原「权限管理」卡升格 —— 引擎
+ * 相位 + 控制台入口 + 五项系统授权）→ 存储用量 → 版本更新 → 快捷工具（可自定义）。
  *
  * R07：统计卡 / 插件生态入口 / 框架路线图下线（插件入口统一底部「插件」
  * tab；仪表盘不再拉插件索引 —— 省一次首页网络请求）；R10：标题旁版本号
@@ -169,6 +171,12 @@ fun DashboardScreen(
     effectOverview: EffectOverview? = null,
     /** U3 收口（M3E 改版 §6.1）：概览格点击 → 诊断中心（真实导航，非死点击）。 */
     onOpenDiagnostics: () -> Unit = {},
+    /** N-NXS-001 M4：归墟引擎卡的 Provider 读数（app 壳从 ProviderDetector 映射）。 */
+    nexusProviders: NexusProviderSummary = NexusProviderSummary.UNPROBED,
+    /** N-NXS-001 M4：进入归墟引擎控制台（app 壳 push `Screen.Nexus`）。 */
+    onOpenNexus: () -> Unit = {},
+    /** N-NXS-001 M4：重新探测归墟运行态（app 壳 `registry.refreshNexus()`）。 */
+    onRefreshNexus: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
 
@@ -253,10 +261,10 @@ fun DashboardScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // ── 区块一 · 权限管理（N-UI-003 R06：原档位头卡 + 权限中心
-            // 合并为单卡；档位是能力的派生展示标签，首屏不再呈现档位 /
-            // 能力条 / 升级话术 —— 档位模型 D3 裁决全保留）。快照为 null
-            // 的旧调用退回 v0.10.1 的两枚圆点（预览 / 旧测试零破坏）。
+            // ── 区块一 · 归墟引擎（N-NXS-001 M4：原「权限管理」单卡升格 ——
+            // 引擎相位 / 控制台入口在上，五项系统授权在下；N-UI-003 R06 的
+            // 「首屏不呈现档位 / 能力条 / 升级话术」与档位模型 D3 裁决全保留）。
+            // 快照为 null 的旧调用退回 v0.10.1 的两枚圆点（预览 / 旧测试零破坏）。
             item {
                 Box(Modifier.fillMaxWidth().entranceStagger(0)) {
                     if (snapshot == null) {
@@ -276,8 +284,11 @@ fun DashboardScreen(
                         }
                     } else {
                         Column {
-                            PermissionManagementCard(
+                            NexusEngineCard(
                                 snapshot = snapshot,
+                                providers = nexusProviders,
+                                onOpenNexus = onOpenNexus,
+                                onRefreshNexus = onRefreshNexus,
                                 onOpenCapability = onOpenCapability,
                             )
                             // U3（M3E 改版 §6.1）：生效态概览行 —— 诊断中心入口
@@ -846,7 +857,7 @@ private fun UpdateCard(
 }
 
 /**
- * 生效态概览行（U3，M3E 改版 §6.1）：四态计数紧跟权限管理卡 ——
+ * 生效态概览行（U3，M3E 改版 §6.1）：四态计数紧跟归墟引擎卡 ——
  * 「● 已生效 12 ▲ 已回滚 1 ▣ 未就绪 3 ◇ 仅档案 2」。
  *
  * D-2 四通道冗余（色觉 / 灰度 / TalkBack 下均能区分）：

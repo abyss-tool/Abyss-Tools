@@ -61,7 +61,7 @@
 | **引擎级插件**（`ToolStatus.PLUGIN`） | 自带完整引擎（构建底座 / 特征库 / 虚拟化），独立 CI + 独立补丁通道 | **3 个**：应用构建器 / 深渊守护（病毒拦截）/ Linux 运行环境 |
 | **框架轻壳** | 玻璃底栏四 tab、返回栈、手动 DI、补丁引擎、插件框架 | 常驻，永不承载业务重逻辑 |
 
-> 当前版本 **v0.12.148 / versionCode 317**（`AppInfo.kt` 单一事实源，CORE-002 门禁校验 README 与之一致）：v0.10.x M1 里程碑收官（通道签名 / 三插件切片 / 诊断中心）→ 官方 v0.10.19-0.10.24（图标伪装收口 N-ICON-001 / 任务蓝图调用链 N-BP-001 / 终端 VT/ANSI 渲染内核 N-TERM-001，#52-#54）→ **v0.11.0 产品级深化**：系统控制中心性能页签（刷新率 / device_config 缓存进程 / 性能预设）· 电量伪装充电源控制 + 守护 STICKY 恢复与连续核验 · 伪装开机自动恢复（FEAT-027 FR-001）· Shizuku 网关 exec 选项化 + 并发闸门（SHL-003），见 [SPEC-INDEX](docs/abyss-specs/SPEC-INDEX.md) 与 `docs/abyss-specs/深渊工具_整体增强方案.md`。**v0.12.0（N-WP-008 M0）**：系统壁纸桥 wallpaper-bridge-v1 —— T0 FLAG_SHOW_WALLPAPER 透传（桌面壁纸原样透入应用背景，含动态壁纸实时帧，零权限零像素）+ T1 语义色常驻（scrim / 状态行），`bridge_enabled` 默认关，降级链全通（探针失败自动落 T1 + 既有链）。**v0.12.29（FEAT-046 M1）**：夜之城 HUD 皮肤 —— 赛博档内皮肤档 NCITY_HUD（冻结红黑战术色板 · HUD 装饰层 · 一键换装零漂移 · 十九步门禁），`ARC-014` 零改动零降级。
+> 当前版本 **v0.12.151 / versionCode 320**（`AppInfo.kt` 单一事实源，CORE-002 门禁校验 README 与之一致）：v0.10.x M1 里程碑收官（通道签名 / 三插件切片 / 诊断中心）→ 官方 v0.10.19-0.10.24（图标伪装收口 N-ICON-001 / 任务蓝图调用链 N-BP-001 / 终端 VT/ANSI 渲染内核 N-TERM-001，#52-#54）→ **v0.11.0 产品级深化**：系统控制中心性能页签（刷新率 / device_config 缓存进程 / 性能预设）· 电量伪装充电源控制 + 守护 STICKY 恢复与连续核验 · 伪装开机自动恢复（FEAT-027 FR-001）· Shizuku 网关 exec 选项化 + 并发闸门（SHL-003），见 [SPEC-INDEX](docs/abyss-specs/SPEC-INDEX.md) 与 `docs/abyss-specs/深渊工具_整体增强方案.md`。**v0.12.0（N-WP-008 M0）**：系统壁纸桥 wallpaper-bridge-v1 —— T0 FLAG_SHOW_WALLPAPER 透传（桌面壁纸原样透入应用背景，含动态壁纸实时帧，零权限零像素）+ T1 语义色常驻（scrim / 状态行），`bridge_enabled` 默认关，降级链全通（探针失败自动落 T1 + 既有链）。**v0.12.29（FEAT-046 M1）**：夜之城 HUD 皮肤 —— 赛博档内皮肤档 NCITY_HUD（冻结红黑战术色板 · HUD 装饰层 · 一键换装零漂移 · 十九步门禁），`ARC-014` 零改动零降级。
 
 **设计取舍**（成文纪律，不是口号）：
 
@@ -92,7 +92,7 @@
 | | 系统控制中心 | 显示 / 电源 / 授权总管 / 隐私与管控（v0.11 五页签） | 内置 |
 | | Shizuku 工具箱 | `appops` · `settings` · `dumpsys` 指令面板 | 内置 |
 | | 电池与性能 | 耗电排行 / 后台收编 / 内存信息 | 内置 |
-| | 场景性能引擎 | 场景化性能档：差异预览 + 逐字段读回断言（N-SCN-001） | 内置 |
+| | 场景性能引擎 | 场景化性能档：差异预览 + 逐字段读回断言（N-SCN-001）；v2 灰度：六轴参数 + 单应用覆写与会话还原（N-SCN-002 · DC-025） | 内置 |
 | | 设备健康时间线 | 本地遥测：WorkManager 采样默认关 · 零网络（N-VIZ-001） | 内置 |
 | | 设备管理器 | 官方 DPM 通道，零 Shizuku 依赖 | 内置 |
 | | 深渊护盾 | 锁机自救 / 病毒应急处置 / 音量键快捷触发 / 自保护 | 内置 |
@@ -180,7 +180,7 @@
 | `:core:privilege` | 归墟契约（N-NXS-002）：能力面 / 快照 / grant / BootEnv / HookScope / PrivilegeClient，纯 JVM 零 Android 依赖 |
 | `:core:anur` | anurjs 内核（FEAT-048，纯 JVM + Rhino）：`.anur` 包格式与校验 / 能力注册表与网关（24 个标签，L0–L3）/ 沙箱运行时 / 总线 / 键值存储与回滚票 / 卡片 DSL / 触发器解析 |
 | `:plugin-sdk:plugin-api` | 插件契约（宿主 ↔ 插件共享 ABI，含 ABI 快照门禁） |
-| `:feature:appmgr` · `shizukukit` · `syspower` · `battery` · `guard` | 系统工具族：应用管理器 / Shizuku 工具箱（页头可进归墟引擎控制台）/ 系统控制中心 / 电池与性能 / 深渊护盾 |
+| `:feature:appmgr` · `shizukukit` · `syspower` · `battery` · `guard` | 系统工具族：应用管理器 / Shizuku 工具箱（页头可进归墟引擎控制台；主入口在仪表盘「归墟引擎」卡）/ 系统控制中心 / 电池与性能 / 深渊护盾 |
 | `:feature:terminal` · `blueprint` | 终端与脚本族：内置终端（VT/ANSI 内核）/ 任务蓝图（脚本实验室已下线，继任者为 anurjs 模块生态） |
 | `:feature:logcat` | Logcat 查看器（N-LOG-001：纯 JVM 行级解析 + dump 窗口 / 级别过滤 / 自动跟随 / 导出分享） |
 | `:feature:debloat` | 预装应用清理（N-DBL-001：保留数据移除 / 原样恢复 / 保护名单 / 读回验证） |
@@ -350,7 +350,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 20 | `route_metadata_lint.py` | 伪装策略路由元数据齐全，判定内核 fail-closed 哨兵在位（N-DSG-001） |
 | 21 | `hud_decoration_lint.py` | HUD 装饰串零 strings.xml，冻结表三源同值（N-UI-008） |
 | 22 | `hud_global_coverage_lint.py` | HUD 全局覆盖：九处消费锚点、四装配点、隔离红线（N-UI-008 M5） |
-| 23 | `nexus_invariant_gate.py` | 归墟静态不变式：Provider 七变体、取权入口与授权点唯一、纯 JVM、targetSdk 28、净室、作用域（N-NXS-002 / ADR-020） |
+| 23 | `nexus_invariant_gate.py` | 归墟静态不变式：Provider 七变体、取权入口与授权点唯一、功能页注入面零直连（I-10）、后台直连登记制（I-11）、纯 JVM、targetSdk 28、净室、作用域（N-NXS-002 / ADR-020） |
 | 24 | `nexus_aidl_gate.py` | 归墟 AIDL 契约唯一、四方法齐全、字段顺序一致、禁反射替代（N-NXS-003） |
 | 25 | `preview_share_gate.py` | 预览分享入口：ACTION_SEND + DEFAULT + mimeType 守卫（N-FPV-010） |
 | 26 | `validate_anur.py` | ANUR-1 官方示例：示例包验签、内置资产与 samples 字节一致、固定哈希表新鲜度（FEAT-048） |

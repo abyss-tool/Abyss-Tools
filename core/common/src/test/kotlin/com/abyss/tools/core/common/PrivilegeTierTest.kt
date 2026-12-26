@@ -199,14 +199,16 @@ class DisguiseModeEffectTest {
     }
 
     @Test
-    fun `ultra 三项齐全仍为 PROFILE_ONLY 待设备策略面板`() {
+    fun `ultra 三项齐全为 EFFECTIVE 且 note 指向设备管理器页`() {
+        // N-DO-001（v0.10.19）落地 device-admin 页 + AndroidDevicePolicyGateway 后，
+        // 伪装 ultra 不再停留在「仅档案」：三项齐全即生效，note 如实指路。
         val s = snapshot(Capability.SHIZUKU_SHELL, Capability.DHIZUKU_ACTIVE, Capability.DEVICE_ADMIN_ACTIVE)
         val ultra = DisguiseModes.effect(DisguiseMode.ULTRA, s)
-        assertEquals(ModeState.PROFILE_ONLY, ultra.state)
+        assertEquals(ModeState.EFFECTIVE, ultra.state)
         assertTrue(ultra.missing.isEmpty())
-        assertTrue(ultra.note.contains("待落地"))
-        // 最高「生效」模式不会停在仅档案的 ultra
-        assertEquals(DisguiseMode.HIGH, DisguiseModes.highestEffective(s))
+        assertTrue(ultra.note.contains("设备管理器"))
+        // 最高「生效」模式随之到 ultra（此前停在 high）
+        assertEquals(DisguiseMode.ULTRA, DisguiseModes.highestEffective(s))
     }
 
     @Test

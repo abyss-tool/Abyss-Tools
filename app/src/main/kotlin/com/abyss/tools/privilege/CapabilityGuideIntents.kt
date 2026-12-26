@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import com.abyss.tools.core.common.Capability
+import com.abyss.tools.core.common.SHIZUKU_ADB_START_COMMAND
+import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ShizukuStatus
 
 /**
@@ -33,7 +35,11 @@ object CapabilityGuideIntents {
                 // MainActivity.requestShizukuPermission 按 outcome 统一处理。
                 onRequestShizukuPermission()
             } else {
-                onOpenShizuku()
+                // N-PRW-001 F7 · SHIZUKU_ACTIVATION 分支（T0/T1）：未装 →
+                // 官方下载页；已装未运行 → 变体管理器。本 App 无 shell 身份
+                //（鸡生蛋），绝不 exec 激活命令 —— 命令仅由提权工作台展示
+                //（[SHIZUKU_ADB_START_COMMAND]，用户自行执行）。
+                if (!openShizukuActivation(context)) onOpenShizuku()
             }
             // true = 动作已派发（不是「授权已成功」），调用方据此不再二次跳转。
             true
@@ -67,9 +73,21 @@ object CapabilityGuideIntents {
             )
             putExtra(
                 DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                "激活后可解锁 abyss-ultra 档能力；当前版本尚无设备策略动作，可随时在设置中取消激活",
+                "激活后可解锁 abyss-ultra 档能力；设备策略动作见「设备管理器」，可随时在设置中取消激活",
             )
         }
+
+    /**
+     * N-PRW-001 F7 · SHIZUKU_ACTIVATION：Shizuku 未运行时的启动引导 ——
+     * 已装任一变体 → 跳变体管理器（注册表逐个探测）；一个未装 → 兜底官方
+     * 下载页（[ShizukuMonitor.shizukuEntryIntent] 统一裁决）。
+     *
+     * 纪律（N-NXS-003 §4 同源）：本分支**只发 Intent，零 Runtime.getRuntime() /
+     * 零 exec** —— 启动 Shizuku 服务需 adb shell 级命令，App 此刻无 shell 身份；
+     * 电脑 ADB 启动命令见 [SHIZUKU_ADB_START_COMMAND]，仅供提权工作台展示。
+     */
+    fun openShizukuActivation(context: Context): Boolean =
+        startActivity(context, ShizukuMonitor.shizukuEntryIntent(context))
 
     /** Dhizuku：已装提供端 → 发授权请求；未装 → 退到设备管理员确认页（至少可达）。 */
     private fun openDhizuku(context: Context): Boolean {

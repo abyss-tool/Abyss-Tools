@@ -45,7 +45,7 @@
 2. **一份状态**：归墟运行态并入 `PrivilegeRepository` 的同一份 `StateFlow`，仪表盘 / 引导页 / 控制台 / 功能页读同一份事实。
 3. **一个常驻服务**：自研 `app_process` 常驻 Binder 服务 `abyss_nexusd`，继承 `BOOTCLASSPATH`、仅 unset `CLASSPATH`，死亡可回收、重连幂等。
 4. **净室零字节**：只参考上游**行为规格**，不引 AAR / jar / so / 子模块，不捆绑可执行文件，不移植 XStealth 类隐身能力。
-5. **不新增第五个 tab**：`feature:shizukukit` 升格为「归墟引擎」控制台，权限中心与 Provider 探测页收编为二级页。
+5. **不新增第五个 tab**：`feature:shizukukit` 升格为「归墟引擎」控制台，权限中心与 Provider 探测页收编为二级页。（M4：控制台升为独立路由 `Screen.Nexus`，主入口在仪表盘首屏「归墟引擎」卡，见 §11。）
 
 ### 2.2 非目标
 
@@ -61,7 +61,7 @@
 | L0 特权进程 | Binder 特权中间人；自启 server；无线调试 / OTG / 开机自启激活矩阵 | 自研 `app_process` starter + 单一常驻 Binder `abyss_nexusd` | 不引 `dev.rikka.shizuku:api` AAR；必须继承 `BOOTCLASSPATH`，只 unset `CLASSPATH` |
 | L1 授权与能力面 | 按签名证书绑定 per-app 授权；Provider 探测；`SessionGrantIssuer` / `CapabilityBinder` | 第 7 个 Provider + 统一 grant + 一份能力快照 `StateFlow` | 授权点从 `abyss-plugin-linux` 收回宿主（破坏性变更，双读窗口） |
 | L2 进程内 Hook | spawn-only 注入；classic 93–101 与 libxposed 102 双 API 面 | 沙箱限定：只在隔离空间内目标进程生效 | 净室 shim 先做 classic 子集；XStealth 不移植；libxposed 列为后续阶段 |
-| L3 消费面 | `:feature:*` 直连 `ShizukuShellGateway` | 全部改走 `PrivilegeClient`；`shellGateway` 暂留兼容门面做灰度 | `verified_action_guard.py` 已静态禁止 Composable 直调 Shizuku |
+| L3 消费面 | `:feature:*` 直连 `ShizukuShellGateway` | 全部改走 `PrivilegeClient`（M4：双壳 53 处功能页注入已切到 `NexusShellAdapter` 门面，I-10 守卫；`ServiceRegistry.shellGateway` 仅留作门面 delegate 与回滚锚点） | `verified_action_guard.py` 已静态禁止 Composable 直调 Shizuku；`nexus_invariant_gate.py` I-10 守注入面 |
 
 **放行公式不变**：任何执行前仍只调用 `PrivilegeSnapshot.allows(required)`；Provider 排序只影响「先问谁」，不影响「能不能做」。这是 `SHL-006` 文件头的既定裁决，归墟不得引入「活跃 Provider」硬判定短路。
 
@@ -81,6 +81,7 @@
 | FR-010 | 全链路审计：取权、签发、续签、吊销、作用域拒绝、starter 失败均落 `DiagnosticsLog` + `SessionLog`；终端输入明文不得入日志。 |
 | FR-011 | 新增 `:core:privilege` 后同步 `ARC-002` 模块地图、README 模块表与 `settings.gradle.kts` 注释；模块总数 37→38。 |
 | FR-012 | 净室台账：每个 N-NXS 实现 PR 附 `CleanRoomManifest{origin, method, reviewer, byteScanHash}`；S0 法务闸门未清不得发布。 |
+| FR-013 | 仪表盘接入（M4）：首屏「归墟引擎」卡（`NexusEngineCard`）替换原「权限管理」卡 —— 引擎相位 / Provider 读数 / 进入控制台 / 重新探测在上，五项系统授权与系统信息折叠区原样保留；控制台为独立路由 `Screen.Nexus`（双壳同构、可序列化恢复、不新增 tab），工具箱页头与设置权限分区为同构入口。 |
 
 ## 5. 契约与接口（聚合视图）
 
@@ -139,7 +140,7 @@ Ready（快照可读，allows(REMOTE_BINDER) == true）
 | V-004 | 授权动作数 = 1 且点在宿主；插件侧只消费 grant | `NexusGrantIssuerTest` + 代码扫描 |
 | V-005 | 同包名不同证书、同 uid 不同包名均被拒绝 | `NexusGrantIssuerTest` |
 | V-006 | 旧插件读不到 grant → fail-closed 提示升版 | 单测 + 静态断言 |
-| V-007 | 每个 feature 的取权调用点数 == 1 | `nexus_invariant_gate.py` |
+| V-007 | 每个 feature 的取权调用点数 == 1（M4 起按调用图口径：功能页注入面零直连 I-10 + 后台直连登记制 I-11） | `nexus_invariant_gate.py` |
 | V-008 | `PrivilegeRepository` 是唯一权限 Flow 消费源 | 静态扫描 + 代码评审 |
 
 完整 24 条验收与证据矩阵见 `QA-009`。
@@ -176,4 +177,12 @@ Ready（快照可读，allows(REMOTE_BINDER) == true）
 | Provider | 为本 App 提供 binder 通道的服务端形态（Shizuku 兼容家族 + 归墟自身） |
 | grant | 一次取权签发的短期凭证，绑定证书摘要、uid、能力集与 TTL |
 | HookScope | Hook 作用域硬约束：目标包、是否仅沙箱、禁止进程集合 |
+
+## 11. 变更记录
+
+| 日期 | 变更 | 落点 |
+|---|---|---|
+| 2026-12-26 | **M4 · 归墟功能前置到仪表盘**：仪表盘首屏「权限管理」卡升格为「归墟引擎」卡（FR-013）；控制台从工具箱页内二级页升为独立路由 `Screen.Nexus`（token `nexus`，详情页语义：底栏隐藏、无 tab 高亮、进程重建原位恢复）；工具箱页头 / 设置权限分区入口改推独立路由 | `PrivilegeCards.kt`（`NexusEngineCard`）、`DashboardScreen.kt`、`AbyssRoot.kt` / `PagingTabContent.kt`、`landmarks.txt` |
+| 2026-12-26 | **功能页取权面切换（迁移序列第 8 步的落地形态）**：双壳 53 处 `gateway = registry.shellGateway` → `registry.nexusShellGateway`（`AbyssRoot.kt` 27 + `PagingTabContent.kt` 26），全部功能页经 `NexusShellAdapter` → `PrivilegeClient.request` 取权；`ServiceRegistry.shellGateway` 字段保留为门面 delegate 与回滚锚点（单行级回滚） | `NexusShellAdapter.kt`、`NexusGrantPolicy.kt`、`nexus_invariant_gate.py` I-10 / I-11 |
+| 2026-12-26 | **grant 复用**：门面按「放行事实指纹（`NexusGrantPolicy`：归墟运行态 + 统一快照能力集）+ TTL 余量」复用 grant，高频 `exec` 不再逐条签发 / 逐条写审计；指纹变化、Binder 死亡、到期余量即重新取权，取权失败不缓存，fail-closed 不变 | `NexusShellAdapter.kt`、`NexusShellAdapterTest.kt` |
 | 净室 | 只参考行为规格、不引上游字节与二进制的实现方式 |

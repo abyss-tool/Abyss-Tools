@@ -1,12 +1,18 @@
 package com.abyss.tools.nexus
 
 import com.abyss.tools.core.privilege.CallerIdentity
+import com.abyss.tools.core.privilege.GrantErrorCode
 import com.abyss.tools.core.privilege.NexusCapability
+import com.abyss.tools.core.privilege.NexusGrant
+import com.abyss.tools.core.privilege.NexusGrantException
 import com.abyss.tools.core.privilege.PrivilegeClient
 import com.abyss.tools.core.shell.ShellExecOptions
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShellResult
 import com.abyss.tools.core.shell.ShizukuUnavailableException
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 归墟兼容门面（N-NXS-002 §4 / ADR-020 D-1）。
@@ -14,27 +20,100 @@ import com.abyss.tools.core.shell.ShizukuUnavailableException
  * 实现 `ShellGateway` 接口不变，内部先经 [PrivilegeClient] 取权，再把命令
  * 交给既有通道（Shizuku / 未来 Nexus daemon）。灰度期保留 [delegate] 直连，
  * 取权失败一律 fail-closed，绝不绕过门面。
+ *
+ * grant 复用（I-10 接线迁移配套）：全部功能页改经本门面取权后，终端 / 日志 /
+ * 文件页的高频 `exec` 若每条命令都签发一次 grant，会把会话日志刷满
+ * `GRANT_ISSUED`，并让每条命令多一次磁盘审计写。这里对「同一调用方 + 同一
+ * 能力集 + 同一份放行事实」复用仍在有效期内的 grant：
+ *  - 放行事实指纹 [policyVersion]（宿主装配为「归墟运行态 + 统一权限快照能力
+ *    集」）：任一变化（Binder 死亡 / 授权丢失 / 新能力并入）立即作废缓存并
+ *    重新取权 —— 不会拿旧 grant 放行新事实，仍是 fail-closed；
+ *  - 到期前留 [REFRESH_MARGIN_MS] 余量强制重新取权，绝不在过期边缘放行；
+ *  - 取权失败不缓存、不降级、不绕过门面；
+ *  - 并发 `exec` 经 [Mutex] 串行化取权判定，同一片刻的并发命令只签发一次；
+ *  - 不给 [policyVersion]（null）= 每条命令都取权（迁移前的行为，供未装配
+ *    指纹的调用方与测试保持原语义）。
  */
 class NexusShellAdapter(
     private val delegate: ShellGateway,
     private val client: PrivilegeClient,
     private val caller: CallerIdentity,
     private val capabilities: Set<NexusCapability> = setOf(NexusCapability.REMOTE_BINDER),
+    /** 放行事实指纹（参与 grant 缓存键）；null = 不复用 grant。 */
+    private val policyVersion: (() -> Any)? = null,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) : ShellGateway {
+
+    /** 一条可复用的 grant：凭证 + 签发它时的放行事实指纹。 */
+    private data class CachedGrant(val grant: NexusGrant, val policy: Any)
+
+    private val lock = Mutex()
+    private val cached = AtomicReference<CachedGrant?>()
+
+    /** 作废缓存的 grant（Binder 死亡 / 全量失效时由宿主回调；任意线程可调）。 */
+    fun invalidate() {
+        cached.set(null)
+    }
 
     override suspend fun exec(command: String): Result<ShellResult> =
         exec(command, ShellExecOptions.DEFAULT)
 
     override suspend fun exec(command: String, options: ShellExecOptions): Result<ShellResult> {
-        val grant = client.request(capabilities, caller)
+        val grant = acquire()
         val error = grant.exceptionOrNull()
         if (error != null) {
-            return Result.failure(
-                ShizukuUnavailableException(
-                    "归墟取权失败：${error.message ?: error.javaClass.simpleName}",
-                ),
-            )
+            return Result.failure(unavailable(error))
         }
         return delegate.exec(command, options)
+    }
+
+    /** 取权判定：缓存命中直接复用；未命中（指纹变化 / 到期余量 / 无缓存）才签发。 */
+    private suspend fun acquire(): Result<NexusGrant> {
+        val policy = policyVersion?.invoke() ?: return client.request(capabilities, caller)
+        reusable(policy)?.let { return Result.success(it) }
+        return lock.withLock {
+            // 双重判定：等锁期间别的命令可能已按同一份事实签发并写入缓存。
+            reusable(policy)?.let { return Result.success(it) }
+            client.request(capabilities, caller).onSuccess { grant ->
+                cached.set(CachedGrant(grant, policy))
+            }
+        }
+    }
+
+    private fun reusable(policy: Any): NexusGrant? {
+        val entry = cached.get() ?: return null
+        val grant = entry.grant
+        if (entry.policy != policy) return null
+        if (grant.uid != caller.uid || grant.certDigest != caller.certDigest ||
+            grant.packageName != caller.packageName
+        ) {
+            return null
+        }
+        if (!grant.allows(capabilities)) return null
+        val now = clock()
+        if (now - grant.issuedAtEpochMs >= grant.ttlMs - REFRESH_MARGIN_MS) return null
+        return grant
+    }
+
+    private fun unavailable(error: Throwable): ShizukuUnavailableException {
+        val detail = error.message ?: error.javaClass.simpleName
+        val code = (error as? NexusGrantException)?.code
+        return ShizukuUnavailableException(
+            if (code == GrantErrorCode.PHASE_NOT_READY) {
+                // 两条通道都没有：说清出路，不甩内部错误码（功能页直接展示这句）
+                "特权通道未就绪：Shizuku 未运行或未授权，归墟引擎也未激活 —— 可到仪表盘「归墟引擎」卡授权或激活"
+            } else {
+                "归墟取权失败：$detail"
+            },
+        )
+    }
+
+    companion object {
+        /**
+         * 复用余量：距到期不足该值即视为不可复用（默认 TTL 60s 的 10%）。
+         * grant 在 [NexusGrant.ttlMs] 内有效，留余量保证缓存命中的 grant 在
+         * 真正消费时不处在过期边缘。
+         */
+        const val REFRESH_MARGIN_MS: Long = 6_000L
     }
 }

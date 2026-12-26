@@ -76,10 +76,13 @@ import com.abyss.tools.core.common.MIRROR_AUTO
 import com.abyss.tools.core.common.MirrorCatalog
 import com.abyss.tools.core.common.UpdateMode
 import com.abyss.tools.core.common.AppInfo
+import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.CrashGuard
 import com.abyss.tools.core.common.RenderSafeMode
 import com.abyss.tools.core.common.QuickToolsPrefs
 import com.abyss.tools.core.common.ToolCatalog
+import com.abyss.tools.core.common.PrivilegeSnapshot
+import com.abyss.tools.core.common.WorkbenchState
 import com.abyss.tools.core.common.AbyssChannels
 import com.abyss.tools.core.common.AbyssEdgeTint
 import com.abyss.tools.core.common.AbyssIndicatorStyle
@@ -117,6 +120,7 @@ import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.ListRowCard
 import com.abyss.tools.core.designsystem.component.LoadingState
+import com.abyss.tools.core.designsystem.component.PrivilegeWorkbenchCard
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.entranceStagger
@@ -1649,8 +1653,14 @@ fun SettingsSectionScreen(
     onOpenAppearanceDetail: ((String) -> Unit)? = null,
     /** N-NXS-001：归墟引擎摘要（null = 权限分区不渲染归墟卡）。 */
     nexusSummary: NexusPermissionSummary? = null,
-    /** N-NXS-001：前往归墟控制台（app 壳 push Screen.Tool）。 */
+    /** N-NXS-001：前往归墟控制台（app 壳 push 独立路由 Screen.Nexus，M4 起）。 */
     onOpenNexus: (() -> Unit)? = null,
+    /** N-PRW-001：提权工作台派生态（null = 权限分区不渲染工作台卡）。 */
+    workbench: WorkbenchState? = null,
+    /** N-PRW-001：工作台行渲染所需的权限快照（与 workbench 同源同刻，app 壳注入）。 */
+    workbenchSnapshot: PrivilegeSnapshot? = null,
+    /** N-PRW-001：工作台「去授权」统一落点（app 壳 CapabilityGuideIntents 单点派发）。 */
+    onOpenWorkbenchCapability: ((Capability) -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -1666,6 +1676,9 @@ fun SettingsSectionScreen(
                 onRestartOnboarding = onRestartOnboarding,
                 nexus = nexusSummary,
                 onOpenNexus = onOpenNexus,
+                workbench = workbench,
+                workbenchSnapshot = workbenchSnapshot,
+                onOpenWorkbenchCapability = onOpenWorkbenchCapability,
             )
             SettingsSections.APPEARANCE -> AppearanceSectionPage(
                 settings = settings,
@@ -1730,6 +1743,9 @@ private fun PermissionSectionPage(
     onRestartOnboarding: (() -> Unit)?,
     nexus: NexusPermissionSummary? = null,
     onOpenNexus: (() -> Unit)? = null,
+    workbench: WorkbenchState? = null,
+    workbenchSnapshot: PrivilegeSnapshot? = null,
+    onOpenWorkbenchCapability: ((Capability) -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -1746,19 +1762,30 @@ private fun PermissionSectionPage(
                 NexusSectionCard(nexus, onOpenNexus)
             }
         }
+        // N-PRW-001：提权工作台（归墟卡之后 · 五档阶梯 / 下一档缺失 /
+        // 已解锁工具计数 / Shizuku 四态 / 系统事实折叠区）
+        if (workbench != null && workbenchSnapshot != null && onOpenWorkbenchCapability != null) {
+            Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+                PrivilegeWorkbenchCard(
+                    state = workbench,
+                    snapshot = workbenchSnapshot,
+                    onOpenCapability = onOpenWorkbenchCapability,
+                )
+            }
+        }
         // N-PRV-001：防截屏开关（零授权；隐私守卫页同款状态源）
-        Box(Modifier.fillMaxWidth().entranceStagger(1)) {
+        Box(Modifier.fillMaxWidth().entranceStagger(2)) {
             SecureScreenCard(settings)
         }
         if (onRestartOnboarding != null) {
-            Box(Modifier.fillMaxWidth().entranceStagger(2)) {
+            Box(Modifier.fillMaxWidth().entranceStagger(3)) {
                 OnboardingSectionCard(onRestart = onRestartOnboarding)
             }
         }
     }
 }
 
-/** 归墟引擎卡：相位徽章 + uid + 前往控制台（进入工具箱页头二级页）。 */
+/** 归墟引擎卡：相位徽章 + uid + 前往控制台（独立路由页，主入口在仪表盘首屏卡）。 */
 @Composable
 private fun NexusSectionCard(
     nexus: NexusPermissionSummary,

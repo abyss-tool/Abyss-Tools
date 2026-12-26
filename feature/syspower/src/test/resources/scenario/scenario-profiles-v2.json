@@ -1,0 +1,89 @@
+{
+  "profiles": [
+    {
+      "schema": "abyss-scenario-v2",
+      "id": "daily",
+      "version": "2.0.0",
+      "title": "日常",
+      "display": { "refreshRate": { "mode": "auto" } },
+      "memory": { "cacheProcesses": "default" },
+      "overlay": { "enabled": false },
+      "perApp": [],
+      "triggers": [],
+      "effectScope": { "invalidatedBy": ["REBOOT", "ROM_REWRITE", "REAUTHORIZE"], "needsGuard": false }
+    },
+    {
+      "schema": "abyss-scenario-v2",
+      "id": "balanced",
+      "version": "2.0.0",
+      "title": "平衡",
+      "display": { "refreshRate": { "mode": "fixed", "minHz": 120, "peakHz": 120 } },
+      "memory": { "cacheProcesses": "default" },
+      "overlay": { "enabled": false },
+      "perApp": [],
+      "triggers": [],
+      "effectScope": { "invalidatedBy": ["REBOOT", "ROM_REWRITE", "REAUTHORIZE"], "needsGuard": false }
+    },
+    {
+      "schema": "abyss-scenario-v2",
+      "id": "power-saver",
+      "version": "2.0.0",
+      "title": "省电",
+      "display": { "refreshRate": { "mode": "fixed", "minHz": 60, "peakHz": 60 } },
+      "memory": { "cacheProcesses": "16" },
+      "overlay": { "enabled": false },
+      "perApp": [],
+      "triggers": [],
+      "effectScope": { "invalidatedBy": ["REBOOT", "ROM_REWRITE", "REAUTHORIZE"], "needsGuard": false }
+    },
+    {
+      "schema": "abyss-scenario-v2",
+      "id": "game-custom",
+      "version": "2.0.0",
+      "title": "游戏自定义示例",
+      "display": { "refreshRate": { "mode": "fixed", "minHz": 144, "peakHz": 144 }, "density": 400 },
+      "quality": { "preset": "custom", "gameMode": "unchanged" },
+      "scheduler": { "background": { "appOps": "default", "netPolicy": "default", "dozeWhitelist": "default" } },
+      "memory": { "cacheProcesses": "64", "reclaim": false },
+      "overlay": { "enabled": true },
+      "perApp": [
+        {
+          "pkg": "com.example.game",
+          "inherit": false,
+          "display": { "refreshRate": { "mode": "fixed", "minHz": 144, "peakHz": 144 }, "density": 400 },
+          "quality": { "gameMode": "performance" },
+          "scheduler": { "background": { "appOps": "allow", "netPolicy": "default", "dozeWhitelist": "add" } },
+          "memory": { "residency": "active", "reclaim": false },
+          "triggers": [ { "type": "FOREGROUND_PACKAGE", "value": "com.example.game", "cooldownSec": 120 } ]
+        },
+        {
+          "pkg": "com.example.chat",
+          "inherit": true,
+          "triggers": [ { "type": "FOREGROUND_PACKAGE", "value": "com.example.chat", "cooldownSec": 60 } ]
+        },
+        {
+          "pkg": "com.example.reader",
+          "inherit": false,
+          "scheduler": { "background": { "appOps": "ignore", "netPolicy": "reject", "dozeWhitelist": "remove" } },
+          "memory": { "residency": "rare", "reclaim": true }
+        }
+      ],
+      "triggers": [],
+      "effectScope": { "invalidatedBy": ["REBOOT", "ROM_REWRITE", "REAUTHORIZE", "FOREGROUND_CHANGE"], "needsGuard": true }
+    },
+    {
+      "schema": "abyss-scenario-v2",
+      "id": "sharp-demo",
+      "version": "2.0.0",
+      "title": "锐利演示",
+      "display": {},
+      "quality": { "preset": "sharp", "gameMode": "unchanged" },
+      "scheduler": { "background": { "appOps": "default", "netPolicy": "default", "dozeWhitelist": "default" } },
+      "memory": { "cacheProcesses": "default", "reclaim": false },
+      "overlay": { "enabled": false },
+      "perApp": [],
+      "triggers": [ { "type": "BATTERY_LEVEL", "value": "20", "cooldownSec": 300 } ],
+      "effectScope": { "invalidatedBy": ["REBOOT", "ROM_REWRITE", "REAUTHORIZE"], "needsGuard": false }
+    }
+  ]
+}

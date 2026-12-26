@@ -46,9 +46,12 @@ import kotlinx.coroutines.delay
 /**
  * 归墟引擎控制台（N-NXS-001 / ADR-020）。
  *
- * 定位：`feature:shizukukit` 升格后的二级页 —— 展示第 7 Provider 运行态、
- * 七变体矩阵、激活命令与 Hook 骨架状态。**不新增第五个 tab**：入口在原
- * 四分区工具箱的页头，返回栈仍走宿主自维护返回栈。
+ * 定位：`feature:shizukukit` 升格出的控制台 —— 展示第 7 Provider 运行态、
+ * 七变体矩阵、激活命令与 Hook 骨架状态。**不新增第五个 tab**。
+ *
+ * M4（归墟功能前置到仪表盘）：本页升为独立路由页（宿主 `Screen.Nexus`），
+ * 主入口在仪表盘首屏「归墟引擎」卡（NexusEngineCard），工具箱页头与设置
+ * 权限分区为同构入口；返回栈仍走宿主自维护返回栈。
  *
  * 控制台 M2（N-NXS-001 §2.1 FR-UI 收编）：权限中心卡（ARC-011 档位与
  * 能力集的二级页展示）、激活矩阵（N-NXS-003 §7 六通道只做探测输入与
@@ -105,7 +108,11 @@ fun NexusConsoleScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
     ) {
-        KitHeader(onBack = onBack)
+        KitHeader(
+            onBack = onBack,
+            title = "归墟引擎",
+            subtitle = "全 App 唯一取权入口 · 第 7 Provider",
+        )
 
         NexusStatusCard(state)
 
