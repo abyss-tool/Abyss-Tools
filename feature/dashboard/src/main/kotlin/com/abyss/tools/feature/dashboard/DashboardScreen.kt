@@ -21,18 +21,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -238,8 +245,7 @@ fun DashboardScreen(
             Spacer(Modifier.size(10.dp))
             Text(
                 text = "深渊工具",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineMediumEmphasized,
                 // N-UI-002 FR-003：标题显式取色（onSurface）
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -695,25 +701,30 @@ private fun StorageCard(
     onOpenAll: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-            .padding(14.dp),
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
+        Column(modifier = Modifier.padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "存储用量",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmallEmphasized,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onOpenAll) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
                 Text(
                     text = "全域视图",
+                    style = MaterialTheme.typography.labelLargeEmphasized,
                     color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 4.dp),
                 )
             }
         }
@@ -734,22 +745,15 @@ private fun StorageCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.size(6.dp))
-            // 确定态用量条：自绘双 Box（不占 ProgressIndicator 语义与门禁面）
-            Box(
+            // M3 确定态用量条（显式关闭末端 stop indicator，N-UPD-005）
+            LinearProgressIndicator(
+                progress = { storage.usedRatio.coerceIn(0f, 1f) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.65f)),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(storage.usedRatio.coerceIn(0f, 1f))
-                        .height(8.dp)
-                        .clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.primary),
-                )
-            }
+                    .height(8.dp),
+                drawStopIndicator = {},
+            )
+        }
         }
     }
 }
@@ -769,8 +773,7 @@ private fun UpdateCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "版本更新",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     // N-UI-002 FR-003：标题显式取色（onSurface）
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
@@ -831,8 +834,23 @@ private fun UpdateCard(
                 }
             }
             Spacer(Modifier.size(12.dp))
-            Button(modifier = Modifier.hudRightHand(), onClick = onCheck, enabled = updateUi !is UpdateUi.Checking) {
-                Text("检查更新")
+            FilledTonalButton(
+                modifier = Modifier
+                    .hudRightHand()
+                    .heightIn(min = 52.dp),
+                onClick = onCheck,
+                enabled = updateUi !is UpdateUi.Checking,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "检查更新",
+                    style = MaterialTheme.typography.labelLargeEmphasized,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
             }
         }
     }
