@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -158,24 +159,30 @@ fun LabeledStatusChip(
     tone: ChipTone,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier
-            .semantics(mergeDescendants = true) { contentDescription = text }
-            .padding(horizontal = 2.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    // M3 Expressive 分级色板状态胶囊：色板底 + 圆点 + labelSmallEmphasized，
+    // 保持非交互（无 onClick），24 处调用点自动获得统一 M3 状态外观。
+    Surface(
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = text },
+        shape = MaterialTheme.shapes.small,
+        color = tone.container,
+        contentColor = tone.content,
     ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(tone.content),
-        )
-        Spacer(Modifier.size(6.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = tone.content,
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(tone.content),
+            )
+            Spacer(Modifier.size(6.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmallEmphasized,
+                color = tone.content,
+            )
+        }
     }
 }

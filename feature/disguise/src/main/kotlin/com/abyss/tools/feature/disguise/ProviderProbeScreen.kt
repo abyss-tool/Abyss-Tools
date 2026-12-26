@@ -4,9 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -19,10 +22,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.shell.ProviderCapability
 import com.abyss.tools.core.shell.ProviderDetector
 import com.abyss.tools.core.shell.ProviderId
+import com.abyss.tools.core.shell.ProviderStatus
 import com.abyss.tools.core.shell.ProviderRegistry
 import com.abyss.tools.core.shell.ProviderState
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -123,6 +129,16 @@ private fun ProviderStateCard(state: ProviderState) {
             .fillMaxWidth()
             .padding(top = 4.dp),
     ) {
+        val tone = when (state.status) {
+            ProviderStatus.AVAILABLE -> ChipTone.OK
+            ProviderStatus.NEED_AUTH -> ChipTone.WARN
+            ProviderStatus.NOT_INSTALLED -> ChipTone.NEUTRAL
+            ProviderStatus.DEGRADED -> ChipTone.ERROR
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LabeledStatusChip(text = state.status.label, tone = tone)
+        }
+        Spacer(Modifier.size(6.dp))
         KeyValueCard(
             title = state.id.displayName,
             rows = buildList {
