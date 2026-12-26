@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +48,7 @@ import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.feature.downloader.engine.DownloadPhase
@@ -73,7 +76,8 @@ fun DownloaderScreen(onBack: () -> Unit) {
     var mirrorsText by remember { mutableStateOf("") }
     var fileName by remember { mutableStateOf("") }
     var urlError by remember { mutableStateOf<String?>(null) }
-    var showMirrors by remember { mutableStateOf(false) }
+    // v2 流程化改版：新建任务从常驻表单卡收进弹层，任务列表成为页面主体
+    var showNewTask by remember { mutableStateOf(false) }
 
     fun startTask() {
         val trimmed = url.trim()
@@ -91,7 +95,7 @@ fun DownloaderScreen(onBack: () -> Unit) {
             url = ""
             mirrorsText = ""
             fileName = ""
-            showMirrors = false
+            showNewTask = false
         }
         created.onFailure { e ->
             Toast.makeText(context, e.message ?: "新建任务失败", Toast.LENGTH_SHORT).show()
@@ -114,53 +118,26 @@ fun DownloaderScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "add-task") {
+                // v2：常驻三字段表单收进弹层 —— 页面主体回归任务列表本身
                 AbyssCard {
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("下载地址", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        isError = urlError != null,
-                        supportingText = urlError?.let { msg ->
-                            { Text(msg, color = MaterialTheme.colorScheme.error) }
-                        },
-                        singleLine = true,
+                    Text(
+                        text = "新建下载",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                    if (showMirrors) {
-                        OutlinedTextField(
-                            value = mirrorsText,
-                            onValueChange = { mirrorsText = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp),
-                            label = { Text("镜像地址（每行一个）", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        )
-                    }
-                    OutlinedTextField(
-                        value = fileName,
-                        onValueChange = { fileName = it },
+                    Text(
+                        text = "粘贴直链，多线程分段下载与断点续传",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = { showNewTask = true },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        label = { Text("文件名（可选）", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                        singleLine = true,
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(top = 10.dp),
                     ) {
-                        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
-                        TextButton(onClick = { showMirrors = !showMirrors }) {
-                            Text(
-                                if (showMirrors) "收起镜像" else "添加镜像",
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        TextButton(onClick = { startTask() }) {
-                            Text("开始下载", color = MaterialTheme.colorScheme.primary)
-                        }
+                        Text("新建下载任务", style = MaterialTheme.typography.labelLargeEmphasized)
                     }
                 }
             }
@@ -212,6 +189,80 @@ fun DownloaderScreen(onBack: () -> Unit) {
                         onShare = { shareFile(context, repo.completedFile(snapshot.taskId)) },
                     )
                 }
+            }
+        }
+    }
+
+    // ── 新建任务弹层（v2：URL 必填 + 镜像 / 文件名进高级区）──────────
+    if (showNewTask) {
+        NewTaskSheet(
+            url = url,
+            onUrlChange = { url = it },
+            mirrorsText = mirrorsText,
+            onMirrorsChange = { mirrorsText = it },
+            fileName = fileName,
+            onFileNameChange = { fileName = it },
+            urlError = urlError,
+            onStart = { startTask() },
+            onDismiss = { showNewTask = false },
+        )
+    }
+}
+
+/** 新建任务弹层：地址（必填校验）+ 镜像清单（每行一个）+ 可选文件名。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NewTaskSheet(
+    url: String,
+    onUrlChange: (String) -> Unit,
+    mirrorsText: String,
+    onMirrorsChange: (String) -> Unit,
+    fileName: String,
+    onFileNameChange: (String) -> Unit,
+    urlError: String?,
+    onStart: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    HudModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "新建下载任务",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            OutlinedTextField(
+                value = url,
+                onValueChange = onUrlChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("下载地址", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                isError = urlError != null,
+                supportingText = urlError?.let { msg ->
+                    { Text(msg, color = MaterialTheme.colorScheme.error) }
+                },
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = mirrorsText,
+                onValueChange = onMirrorsChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("镜像地址（每行一个，可选）", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            )
+            OutlinedTextField(
+                value = fileName,
+                onValueChange = onFileNameChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("文件名（可选）", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                singleLine = true,
+            )
+            Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) {
+                Text("开始下载", style = MaterialTheme.typography.labelLargeEmphasized)
             }
         }
     }
