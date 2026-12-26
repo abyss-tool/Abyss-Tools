@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -91,6 +92,7 @@ internal val cityPresets = listOf(
  * 机型档案库弹层：搜索框（名称 / 型号 / 品牌模糊匹配）+ 厂商过滤 chips +
  * 26 款档案列表（行卡：机型名 + 型号 + 指纹摘要），选中即回调并关闭。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ModelPickerSheet(
     selectedProfileId: String?,
@@ -202,6 +204,7 @@ internal fun ModelPickerSheet(
 }
 
 /** 自定义机型档案弹层：型号 / 品牌 / 指纹三件（保存即生效为当前档案）。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CustomProfileSheet(
     model: String,
@@ -267,6 +270,7 @@ internal fun CustomProfileSheet(
  * 定位伪装城市选择弹层：搜索 + 国内 / 海外分组 + 收藏夹分组置顶。
  * 选中回调城市（坐标 + 名称），由页面落盘。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CityPickerSheet(
     savedSpots: List<SavedSpot>,
