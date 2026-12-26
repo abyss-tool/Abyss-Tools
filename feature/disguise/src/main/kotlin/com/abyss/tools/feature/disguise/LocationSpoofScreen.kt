@@ -221,17 +221,6 @@ fun LocationSpoofScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                // 审查修正 0.7：四件套统一接快照 —— 泛化守卫（本页仅需 Shizuku）。
-                CapabilityGuardBanner(
-                    required = setOf(Capability.SHIZUKU_SHELL),
-                    snapshot = privilegeSnapshot,
-                    shizukuStatus = shizukuStatus,
-                    onRequestPermission = onRequestShizukuPermission,
-                    onOpenShizuku = onOpenShizuku,
-                    onOpenCapability = onOpenCapability,
-                )
-            }
 
             // ── 伪装模式（审查修正 0.7：四件套统一接五级模式卡）──────
             item {

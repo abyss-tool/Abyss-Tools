@@ -13,11 +13,20 @@
 # N-UI-003 R06（2026-12）：档位展示下线 = 显式删除 —— fun PrivilegeHeroCard
 # 与 fun PermissionCenterCard 旧件已删（合并为 PermissionManagementCard，
 # 消费点见下方 N-UI-003 段）；档位模型 ARC-011 单一事实源保留不动。
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun ShizukuGateNotice( :: 功能页一行中性提示
-feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/ShizukuKitShared.kt :: ShizukuGateNotice( :: 门禁卡收口
-feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/ShizukuKitShared.kt :: KitConsoleStrip( :: 工具箱通道状态带（就绪态；未就绪复用上一行提示）
-feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt :: filterNot { Capability.SHIZUKU_SHELL in it.required } :: 受限模式不得绕过 Shizuku
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: filterNot { Capability.SHIZUKU_SHELL in it.required } :: 同上（外壳口径）
+feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/ShizukuKitShared.kt :: KitConsoleStrip( :: 工具箱通道状态带（未就绪时如实显示「通道未连接」，操作不停用）
+
+# ── 工具页直达 + 执行输出小窗（2026-12）────────────────────────────────
+# 有意删除（用户要求去掉各功能页的「受限」展示）：
+#  - 门禁说明页与「以受限模式进入」：两处 `filterNot { Capability.SHIZUKU_SHELL in it.required }`
+#    （NavHubScreen.kt / AbyssRoot.kt）随门禁裁决一并删除，工具页一律直达真实功能页；
+#  - `fun ShizukuGateNotice(` 及各页的 ShizukuGateCard / ShizukuGateHint / CapabilityGuardBanner：
+#    功能页不再显示「需要 Shizuku 的操作已停用」一类的提示或引导卡。
+# 替代：动作执行失败的原因由执行输出小窗给出（通道未运行 / 未授权时附带启动与授权入口）。
+core/shell/src/main/kotlin/com/abyss/tools/core/shell/ShizukuShell.kt :: ExecJournal.start(command) :: 执行流水入口：每次真实执行都有可见的开始 / 逐行输出 / 结束
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/ExecConsole.kt :: fun ExecConsoleWindow( :: 执行输出小窗（Material 3，可最小化）
+app/src/main/kotlin/com/abyss/tools/AbyssApplication.kt :: ExecJournal.addListener(execConsoleFeed) :: 执行流水接入输出小窗
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ExecConsoleWindow( :: 旧壳挂载输出小窗
+app/src/main/kotlin/com/abyss/tools/ui/paging/PagingShellRoot.kt :: ExecConsoleWindow( :: 分页壳挂载输出小窗
 
 # ── N-UI-003 · 首页与底部导航交互改造（2026-12）────────────────────
 # N-NXS-001 M4（2026-12）：`fun PermissionManagementCard(` 有意删除 —— 仪表盘首屏

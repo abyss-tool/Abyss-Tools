@@ -218,7 +218,7 @@ internal fun ThresholdBoostCard(
                         busy = false
                     }
                 },
-                enabled = boostEnabled && authorized && !busy,
+                enabled = boostEnabled && !busy,
                 modifier = Modifier.weight(1f),
             ) { Text(if (applied) "重申覆盖" else "应用覆盖") }
             OutlinedButton(

@@ -247,16 +247,6 @@ fun AppDetailScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (!shizukuAuthorized) {
-                    item(key = "gate") {
-                        ShizukuGateCard(
-                            shizukuStatus = shizukuStatus,
-                            onRequestPermission = onRequestShizukuPermission,
-                            onOpenShizuku = onOpenShizuku,
-                        )
-                    }
-                }
-
                 // ── 应用概览 ─────────────────────────────────────────
                 item(key = "overview") {
                     AppCard {
@@ -402,7 +392,7 @@ fun AppDetailScreen(
                             }
                             OutlinedButton(
                                 onClick = { showForceStopDialog = true },
-                                enabled = shizukuAuthorized && busyAction == null,
+                                enabled = busyAction == null,
                                 modifier = Modifier.weight(1f),
                             ) {
                                 BusyIndicator(busy = busyAction == DetailAction.FORCE_STOP)
@@ -431,7 +421,7 @@ fun AppDetailScreen(
                                         refreshShellStatus()
                                     }
                                 },
-                                enabled = shizukuAuthorized && busyAction == null,
+                                enabled = busyAction == null,
                                 modifier = Modifier.weight(1f),
                             ) {
                                 BusyIndicator(busy = busyAction == DetailAction.HIDE)

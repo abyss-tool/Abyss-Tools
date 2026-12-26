@@ -337,11 +337,6 @@ internal fun ScenarioScreenV2(
     Column(modifier = Modifier.fillMaxSize()) {
         ScenarioHeader(onBack = onBack)
         ScenarioV2StatusStrip(authorized = authorized, busy = busy, probing = probing, probe = probe)
-        ShizukuGateCard(
-            shizukuStatus = shizukuStatus,
-            onRequestPermission = onRequestShizukuPermission,
-            onOpenShizuku = onOpenShizuku,
-        )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
@@ -471,7 +466,7 @@ internal fun ScenarioScreenV2(
                 SectionCard {
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Button(
-                            enabled = !busy && authorized && !probing,
+                            enabled = !busy && !probing,
                             onClick = {
                                 preview = ScenarioPlannerV2.preview(draft, uidOf = ::uidOf, capability = probe::capability)
                                 previewEntry = null

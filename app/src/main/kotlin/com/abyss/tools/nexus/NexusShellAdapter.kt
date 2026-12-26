@@ -6,7 +6,10 @@ import com.abyss.tools.core.privilege.NexusCapability
 import com.abyss.tools.core.privilege.NexusGrant
 import com.abyss.tools.core.privilege.NexusGrantException
 import com.abyss.tools.core.privilege.PrivilegeClient
+import com.abyss.tools.core.shell.ExecChannelIssue
+import com.abyss.tools.core.shell.ExecJournal
 import com.abyss.tools.core.shell.ShellExecOptions
+import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShellResult
 import com.abyss.tools.core.shell.ShizukuUnavailableException
@@ -42,6 +45,11 @@ class NexusShellAdapter(
     /** 放行事实指纹（参与 grant 缓存键）；null = 不复用 grant。 */
     private val policyVersion: (() -> Any)? = null,
     private val clock: () -> Long = System::currentTimeMillis,
+    /**
+     * 当前 Shizuku 通道状态（null = 调用方不提供）。取权失败时据此说清是
+     * 「Shizuku 未运行」还是「已运行但未授权」，输出小窗才能给出对应的修复动作。
+     */
+    private val channelStatus: () -> ShizukuStatus? = { null },
 ) : ShellGateway {
 
     /** 一条可复用的 grant：凭证 + 签发它时的放行事实指纹。 */
@@ -62,7 +70,14 @@ class NexusShellAdapter(
         val grant = acquire()
         val error = grant.exceptionOrNull()
         if (error != null) {
-            return Result.failure(unavailable(error))
+            // 命令没有到达执行通道：同样记入执行流水，输出小窗给出原因与修复动作
+            val failure = unavailable(error)
+            ExecJournal.reportChannelFailure(
+                command,
+                failure.first.message ?: failure.first.javaClass.simpleName,
+                failure.second,
+            )
+            return Result.failure(failure.first)
         }
         return delegate.exec(command, options)
     }
@@ -95,17 +110,30 @@ class NexusShellAdapter(
         return grant
     }
 
-    private fun unavailable(error: Throwable): ShizukuUnavailableException {
+    /** 取权失败 →（人话异常，原因归类）。 */
+    private fun unavailable(error: Throwable): Pair<ShizukuUnavailableException, ExecChannelIssue> {
         val detail = error.message ?: error.javaClass.simpleName
         val code = (error as? NexusGrantException)?.code
+        if (code != GrantErrorCode.PHASE_NOT_READY) {
+            return ShizukuUnavailableException("归墟取权失败：$detail") to ExecChannelIssue.OTHER
+        }
+        // 两条通道都没有：能判定 Shizuku 状态就说清是哪一步没到位，否则说清出路
+        when (val status = runCatching { channelStatus() }.getOrNull()) {
+            ShizukuStatus.NotRunning -> return ShizukuUnavailableException(
+                "Shizuku 未运行：请先启动 Shizuku（无线调试或连接电脑激活），归墟引擎也未激活",
+            ) to ExecChannelIssue.NOT_RUNNING
+
+            is ShizukuStatus.Running -> if (!status.authorized) {
+                return ShizukuUnavailableException(
+                    "Shizuku 已运行但未授权本应用：请在 Shizuku 的授权管理中允许",
+                ) to ExecChannelIssue.NOT_AUTHORIZED
+            }
+
+            else -> Unit
+        }
         return ShizukuUnavailableException(
-            if (code == GrantErrorCode.PHASE_NOT_READY) {
-                // 两条通道都没有：说清出路，不甩内部错误码（功能页直接展示这句）
-                "特权通道未就绪：Shizuku 未运行或未授权，归墟引擎也未激活 —— 可到仪表盘「归墟引擎」卡授权或激活"
-            } else {
-                "归墟取权失败：$detail"
-            },
-        )
+            "特权通道未就绪：Shizuku 未运行或未授权，归墟引擎也未激活 —— 可到仪表盘「归墟引擎」卡授权或激活",
+        ) to ExecChannelIssue.UNAVAILABLE
     }
 
     companion object {

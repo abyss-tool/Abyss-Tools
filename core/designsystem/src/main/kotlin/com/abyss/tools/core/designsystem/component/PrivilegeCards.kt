@@ -1054,47 +1054,6 @@ fun PrivilegeWorkbenchCard(
 }
 
 /**
- * 功能页 / 门禁页的**一行中性提示**（替代各页私有棕色大卡）。
- *
- * 位置纪律：置于页面内容顶部、`SectionHeader` 之前，未授权才渲染；已授权
- * **什么都不渲染**（不打扰）。不做跳转按钮 —— 修复动作统一由「权限管理」
- * 承担，功能页只负责说明「这个页面的哪些动作被停用了」。
- */
-@Composable
-fun ShizukuGateNotice(
-    running: Boolean,
-    authorized: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    if (authorized) return
-    val colors = privilegeCardTextColors()
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PrivilegeStateBadge(
-            text = if (running) "未授权" else "未运行",
-            tone = ChipTone.NEUTRAL,
-            colors = colors,
-        )
-        Spacer(Modifier.size(6.dp))
-        Text(
-            text = if (running) {
-                "需要 Shizuku 的操作已停用 · 到「仪表盘 · 归墟引擎」授权即可恢复"
-            } else {
-                "需要 Shizuku 的操作已停用 · 先启动 Shizuku，再到「仪表盘 · 归墟引擎」授权"
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.secondary,
-        )
-    }
-}
-
-/**
  * 探测时间格式化。`probedAtEpochMs == 0`（还没探测 / 老快照）显示「—」，
  * 不编造当前时间 —— 空态与「刚探测过」必须可区分。
  */

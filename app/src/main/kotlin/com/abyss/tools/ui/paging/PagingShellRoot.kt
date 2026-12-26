@@ -9,6 +9,8 @@ import android.view.ContextThemeWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,7 +18,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ComposeView
@@ -32,6 +36,8 @@ import com.abyss.tools.core.common.background.WallpaperSourceInputs
 import com.abyss.tools.core.common.background.WallpaperSourceKind
 import com.abyss.tools.core.common.background.WallpaperSourceResolver
 import com.abyss.tools.core.common.wallpaper.WallpaperSourceChoice
+import com.abyss.tools.core.designsystem.component.ExecConsoleWindow
+import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AdaptiveGlass
 import com.abyss.tools.core.designsystem.glass.GlassBackgroundProfile
 import com.abyss.tools.core.designsystem.glass.GlassProfile
@@ -337,10 +343,22 @@ fun PagingShellHost(
             shell.detach()
         }
     }
-    androidx.compose.ui.viewinterop.AndroidView(
-        factory = { shell.rootView },
-        modifier = Modifier.fillMaxSize(),
-    )
+    // 执行输出小窗（可最小化）叠在 View 壳之上：与旧壳同一份状态、同一套修复动作。
+    Box(modifier = Modifier.fillMaxSize()) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { shell.rootView },
+            modifier = Modifier.fillMaxSize(),
+        )
+        ExecConsoleWindow(
+            state = ServiceRegistry.execConsole,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = AbyssBottomBarHeight + 20.dp),
+            onRequestPermission = onRequestShizukuPermission,
+            onOpenShizuku = onOpenShizuku,
+        )
+    }
 }
 
 /**

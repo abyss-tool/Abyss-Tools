@@ -249,7 +249,7 @@ fun CleanerScreen(
                                 title = corpse.pkg,
                                 subtitle = "Android/${corpse.section.arg}/",
                                 busy = busyPath == CleanerCommands.dataDirPath(corpse.section, corpse.pkg),
-                                enabled = authorized && busyPath == null,
+                                enabled = busyPath == null,
                                 actionLabel = "清理",
                                 onAction = { pending = PendingDelete.Corpse(corpse) },
                             )
@@ -278,7 +278,7 @@ fun CleanerScreen(
                                 title = path.substringAfterLast('/'),
                                 subtitle = path,
                                 busy = busyPath == path,
-                                enabled = authorized && busyPath == null,
+                                enabled = busyPath == null,
                                 actionLabel = "删除",
                                 onAction = { pending = PendingDelete.EmptyDir(path) },
                             )

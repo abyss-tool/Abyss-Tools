@@ -366,7 +366,7 @@ fun DebloatScreen(
                                 mode = tab,
                                 removable = DebloatCommands.canRemove(pkg, protection.packages),
                                 busy = busyPackage == pkg,
-                                enabled = authorized && busyPackage == null,
+                                enabled = busyPackage == null,
                                 onRemove = { confirmTarget = pkg },
                                 onRestore = {
                                     runVerified(

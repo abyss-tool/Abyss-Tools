@@ -227,7 +227,7 @@ private fun PrivateDnsCard(
         ) {
             TextButton(
                 onClick = { target?.let { controller.requestPrivateDns(it, currentText) } },
-                enabled = authorized && !state.busy && target != null && dns != null,
+                enabled = !state.busy && target != null && dns != null,
             ) { Text("应用") }
             Spacer(Modifier.weight(1f))
             if (dns == null) {
@@ -277,7 +277,7 @@ private fun DataSaverCard(
         Spacer(Modifier.size(4.dp))
         TextButton(
             onClick = { controller.requestDataSaver(dataSaver != true) },
-            enabled = authorized && !state.busy && dataSaver != null,
+            enabled = !state.busy && dataSaver != null,
         ) { Text(if (dataSaver == true) "关闭流量节省" else "开启流量节省") }
         PolicyResultRow(result = state.results[NetActionKey.DATA_SAVER])
     }
@@ -309,7 +309,7 @@ private fun WifiScanCard(
         Spacer(Modifier.size(4.dp))
         TextButton(
             onClick = { controller.requestWifiScan(allowed != true) },
-            enabled = authorized && !state.busy && allowed != null,
+            enabled = !state.busy && allowed != null,
         ) { Text(if (allowed == true) "恢复节流" else "关闭节流") }
         PolicyResultRow(result = state.results[NetActionKey.WIFI_SCAN])
     }

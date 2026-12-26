@@ -37,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
-import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -97,27 +96,6 @@ internal fun BlueprintHeader(
             }
         }
     }
-}
-
-/**
- * Shizuku 门禁提示（v0.11.17）：未运行 / 未授权时在页面顶部显示**一行**中性
- * 提示，已授权不渲染。修复动作统一由「仪表盘 · 权限管理」承担（N-UI-003 R06 改名） —— 本卡不再
- * 放按钮，避免 18 处「去授权 / 启动 Shizuku」各说一套。
- */
-@Composable
-internal fun ShizukuGateCard(
-    shizukuStatus: ShizukuStatus,
-    @Suppress("UNUSED_PARAMETER") onRequestPermission: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onOpenShizuku: () -> Unit,
-) {
-    val running = shizukuStatus as? ShizukuStatus.Running
-    // v0.11.17 权限中心改造：授权动作统一收口到「仪表盘 · 权限管理」，
-    // 功能页不再置顶棕色引导卡（用户反馈挡眼）—— 只留一行中性提示。
-    // 签名保持不变 → 全部调用点零改动编译；两个回调由权限中心接管。
-    ShizukuGateNotice(
-        running = running != null,
-        authorized = running?.authorized == true,
-    )
 }
 
 /** 通用卡容器（默认 surfaceVariant 半透明；传 tone 时用徽章色系做引导横幅）。 */

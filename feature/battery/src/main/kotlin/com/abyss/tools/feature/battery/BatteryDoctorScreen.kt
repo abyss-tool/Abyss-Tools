@@ -561,24 +561,6 @@ private fun OverviewTab(
             }
         }
 
-        if (privilegeSnapshot != null && !privilegeSnapshot.has(Capability.SHIZUKU_SHELL)) {
-            item {
-                CapabilityGuardCard(
-                    required = setOf(Capability.SHIZUKU_SHELL),
-                    snapshot = privilegeSnapshot,
-                    onOpenCapability = onOpenCapability,
-                )
-            }
-        } else if (!authorized) {
-            item {
-                ShizukuGateHint(
-                    running = shizukuStatus is ShizukuStatus.Running,
-                    onRequestShizukuPermission = onRequestShizukuPermission,
-                    onOpenShizuku = onOpenShizuku,
-                )
-            }
-        }
-
         val apps = estimate?.apps.orEmpty()
         val maxMah = apps.maxOfOrNull { it.mah } ?: 0.0
         if (apps.isNotEmpty()) {
@@ -937,38 +919,6 @@ private fun RestrainTab(
                         Text("请求头部应用收缩内存")
                     }
                 }
-            }
-        }
-    }
-}
-
-/** 无 Shizuku（且无快照可门禁）时的最小引导卡。 */
-@Composable
-private fun ShizukuGateHint(
-    running: Boolean,
-    onRequestShizukuPermission: () -> Unit,
-    onOpenShizuku: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(ChipTone.WARN.container.copy(alpha = 0.4f))
-            .padding(16.dp),
-    ) {
-        Text(
-            text = if (running) "Shizuku 未授权" else "Shizuku 未运行",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = ChipTone.WARN.content,
-        )
-        Spacer(Modifier.size(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
-            if (running) {
-                Button(onClick = onRequestShizukuPermission) { Text("立即授权") }
-            } else {
-                OutlinedButton(onClick = onOpenShizuku) { Text("打开 Shizuku") }
             }
         }
     }
