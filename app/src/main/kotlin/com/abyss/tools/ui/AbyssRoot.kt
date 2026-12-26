@@ -58,7 +58,6 @@ import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.component.ExecConsoleWindow
-import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
 import com.abyss.tools.core.designsystem.glass.AbyssNavPagerCanvas
