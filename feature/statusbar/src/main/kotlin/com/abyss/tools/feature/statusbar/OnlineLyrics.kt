@@ -86,13 +86,14 @@ internal object OnlineLyricsStore {
     }
 
     private fun query(now: LyricsBus.NowPlaying?): OnlineLyrics.Query? {
-        val title = now?.title?.trim().orEmpty()
+        val current = now ?: return null
+        val title = current.title?.trim().orEmpty()
         if (title.isEmpty()) return null
         return OnlineLyrics.Query(
             title = title,
-            artist = now.artist,
-            album = now.album,
-            durationSec = now.durationMs?.takeIf { it > 0 }?.let { (it + 500) / 1_000 }?.toInt(),
+            artist = current.artist,
+            album = current.album,
+            durationSec = current.durationMs?.takeIf { it > 0 }?.let { (it + 500) / 1_000 }?.toInt(),
         )
     }
 
