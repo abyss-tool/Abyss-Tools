@@ -351,6 +351,7 @@ private fun PagingScreenRouter(
         // N-NXS-001 M4：归墟引擎控制台独立页（仪表盘首屏卡 / 工具箱页头 /
         // 设置权限分区三处入口，双壳同构）。
         Screen.Nexus -> {
+            val packageName = LocalContext.current.packageName
             val nexusConsole = rememberNexusConsoleState(shizukuStatus, privilegeSnapshot)
             NexusConsoleScreen(
                 state = nexusConsole,
@@ -363,7 +364,7 @@ private fun PagingScreenRouter(
                     val note = BuiltinPrivilegeGranter.grantNote(
                         gateway = registry.nexusShellGateway,
                         privilege = privilege,
-                        pkg = LocalContext.current.packageName,
+                        pkg = packageName,
                     )
                     registry.privilegeRepository.refresh()
                     note
