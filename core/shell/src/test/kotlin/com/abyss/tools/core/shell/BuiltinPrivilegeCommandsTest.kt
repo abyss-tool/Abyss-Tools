@@ -107,7 +107,7 @@ class BuiltinPrivilegeCommandsTest {
         )
         assertEquals(
             "已经启用的服务不重复追加",
-            "settings put secure enabled_accessibility_services '$pkg/$accessibility'",
+            "'$pkg/$accessibility'",
             BuiltinPrivilegeCommands.writes(Privilege.ACCESSIBILITY, pkg, accessibility, accessibility).first()
                 .removePrefix("settings put secure enabled_accessibility_services "),
         )
