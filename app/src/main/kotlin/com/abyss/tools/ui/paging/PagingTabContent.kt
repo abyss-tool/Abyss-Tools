@@ -109,6 +109,7 @@ import com.abyss.tools.ui.AbyssBackStack
 import com.abyss.tools.ui.NavAction
 import com.abyss.tools.ui.Screen
 import com.abyss.tools.ui.stateKey
+import com.abyss.tools.privilege.BuiltinPrivilegeGranter
 
 /**
  * 过渡壳依赖快照（N-UI-004 §5.4）：MainActivity 主 composition 每次重组
@@ -357,6 +358,16 @@ private fun PagingScreenRouter(
                 onRefresh = { registry.refreshNexus() },
                 onStartRoot = { registry.startNexus() },
                 onOpenShizuku = deps.onOpenShizuku,
+                shellChannelReady = (shizukuStatus as? ShizukuStatus.Running)?.authorized == true,
+                onGrantPrivilege = { privilege ->
+                    val note = BuiltinPrivilegeGranter.grantNote(
+                        gateway = registry.nexusShellGateway,
+                        privilege = privilege,
+                        pkg = LocalContext.current.packageName,
+                    )
+                    registry.privilegeRepository.refresh()
+                    note
+                },
             )
         }
 

@@ -226,6 +226,7 @@ import kotlin.math.abs
 import kotlin.math.sign
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
 import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.abyss.tools.privilege.BuiltinPrivilegeGranter
 
 /**
  * 屏幕路由（自维护返回栈 —— 框架期不引 navigation-compose，跳转语义
@@ -1408,6 +1409,16 @@ fun AbyssRoot(
                                     onRefresh = { registry.refreshNexus() },
                                     onStartRoot = { registry.startNexus() },
                                     onOpenShizuku = onOpenShizuku,
+                                    shellChannelReady = (shizukuStatus as? ShizukuStatus.Running)?.authorized == true,
+                                    onGrantPrivilege = { privilege ->
+                                        val note = BuiltinPrivilegeGranter.grantNote(
+                                            gateway = registry.nexusShellGateway,
+                                            privilege = privilege,
+                                            pkg = LocalContext.current.packageName,
+                                        )
+                                        registry.privilegeRepository.refresh()
+                                        note
+                                    },
                                 )
                             }
 
