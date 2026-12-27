@@ -85,7 +85,6 @@ import com.abyss.tools.feature.syspower.ScenarioAutoApplyHub
 import com.abyss.tools.feature.blueprint.TriggerReceiver
 import com.abyss.tools.feature.interactive.MpkgExtractor
 import com.abyss.tools.feature.disguise.DisguiseSettings
-import com.abyss.tools.feature.guard.GuardSettings
 import com.abyss.tools.feature.settings.HudThemeController
 import com.abyss.tools.feature.settings.SettingsRepository
 import com.abyss.tools.feature.syspower.AndroidDevicePolicyGateway
@@ -155,7 +154,6 @@ object ServiceRegistry {
     lateinit var disguiseSettings: DisguiseSettings
 
     /** 深渊护盾（病毒拦截 / 锁机自救）的本地配置。 */
-    lateinit var guardSettings: GuardSettings
 
     /** 应用管理器的已装应用数据源（PackageManager 实现，内存缓存）。 */
     lateinit var appInfoProvider: AppInfoProvider
@@ -333,7 +331,6 @@ object ServiceRegistry {
         // 门控已生效）。
         hudTheme = HudThemeController(appContext)
         disguiseSettings = DisguiseSettings(appContext)
-        guardSettings = GuardSettings(appContext)
         appInfoProvider = PackageManagerProvider(appContext)
 
         // ── N-EXP-003 诊断日志（M1）：本地沙箱环形缓冲 + 滚动文件，零外传 ──

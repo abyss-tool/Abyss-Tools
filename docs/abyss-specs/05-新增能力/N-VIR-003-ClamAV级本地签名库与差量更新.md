@@ -8,7 +8,7 @@
 | 规格编号 | `N-VIR-003` |
 | 所属域 | 新增能力 |
 | 承载形态 | 新增能力 |
-| 当前状态 | 已实现（v0.10.26：core/common/virus 的 SignatureDatabase / SignatureShardStore / SignaturePatchPlanner / SignatureFreshness / HashBlacklistStore / SignatureDbChecker） |
+| 当前状态 | 已实现（abyss-plugin-virus-guard v0.2.0：pipeline.SignatureDatabase / SignatureShardStore / SignaturePatchPlanner / SignatureFreshness / HashBlacklistStore / SignatureDbChecker + FileSignatureShardStore） |
 | 优先级 / 里程碑 | P1 / M2 |
 | 组织与基线 | abyss-tool 组织 19 仓库克隆研究；v0.9.5 / versionCode 28 |
 | 标签 | ClamAV · 差量 |
@@ -109,9 +109,14 @@ class SignatureDbChecker(database: SignatureDatabase, nowMsProvider: () -> Long,
 
 - 300MB 全量库对存储与首次下载是重负担。
 
+## 9. 实施修正
+
+**实施修正（v0.12.154，2026-12-28）**：本规格的实现面已整体迁入 `abyss-tool/abyss-plugin-virus-guard`（统一病毒拦截插件 v0.2.0，包 `com.abyss.plugin.virusguard.pipeline`），宿主 `core:common/virus` 与内置「深渊护盾」（`feature:guard` / FEAT-043）同步退役，宿主只保留工具目录入口（`ToolCatalog.ID_VIRUS_GUARD` → 拉起插件应用）。判定逻辑零改动随迁，单测随迁；后续演进以插件仓为准。
+
 ## 8. 变更记录
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-11-21 | 基于 abyss-tool 组织 19 仓库克隆研究创建；对齐 v0.9.5 基线。 |
 | 0.2 | 2026-12-05 | v0.10.26 落地纯 JVM 内核：SignatureDatabase（SemVer 版本 + 分片按需加载 + 命中缓存）/ SignatureShardStore（分片存储抽象 + 内存实现）/ SignatureEntry / SignaturePatchPlanner（from→to 链衔接 + 体积上限 fail-closed）/ SignatureFreshnessEvaluator（四档新鲜度 + 过期人话提示）/ HashBlacklistStore（内置与用户分离 + 导入导出）/ SignatureDbChecker（接入 N-VIR-002 管线，priority=15）。新增 47 例纯 JVM 单测。 |
+| 0.3 | 2026-12-28 | 实现面迁入统一病毒拦截插件并新增文件分片存储（v0.12.154 宿主退役内置实现）。 |

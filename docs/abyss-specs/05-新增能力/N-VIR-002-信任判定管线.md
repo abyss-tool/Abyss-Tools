@@ -8,7 +8,7 @@
 | 规格编号 | `N-VIR-002` |
 | 所属域 | 新增能力 |
 | 承载形态 | 新增能力 |
-| 当前状态 | 规划中 · 待实现 |
+| 当前状态 | 已实现（abyss-plugin-virus-guard v0.2.0：pipeline.VerdictPipeline 与 Gen-20 并联裁决） |
 | 优先级 / 里程碑 | P0 / M1 |
 | 组织与基线 | abyss-tool 组织 19 仓库克隆研究；v0.9.5 / versionCode 28 |
 | 标签 | 纯JVM · 判定 |
@@ -67,10 +67,14 @@ data class VerdictReport(val verdict: Verdict, val reasons: List<String>)
 
 - 无新增外部依赖；行为变更需回归既有单测。
 
+## 9. 实施修正
+
+**实施修正（v0.12.154，2026-12-28）**：本规格的实现面已整体迁入 `abyss-tool/abyss-plugin-virus-guard`（统一病毒拦截插件 v0.2.0，包 `com.abyss.plugin.virusguard.pipeline`），宿主 `core:common/virus` 与内置「深渊护盾」（`feature:guard` / FEAT-043）同步退役，宿主只保留工具目录入口（`ToolCatalog.ID_VIRUS_GUARD` → 拉起插件应用）。判定逻辑零改动随迁，单测随迁；后续演进以插件仓为准。
+
 ## 8. 变更记录
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-11-21 | 基于 abyss-tool 组织 19 仓库克隆研究创建；对齐 v0.9.5 基线。 |
 | 0.2 | 2026-11-27 | v0.9.18 落地：ScanSubject/Verdict/VerdictReason/VerdictReport + VerdictChecker 接口 + 4 个内置 checker（allowlist→blacklist→local-rules→cloud 占位）+ VerdictPipeline（MALICIOUS 短路/白名单短路/无信号 UNKNOWN 严格 fail-closed），纯 JVM 单测覆盖四档 verdict + 云不可达降级 + checker 异常容错。 |
-
+| 0.2 | 2026-12-28 | 实现面迁入统一病毒拦截插件（v0.12.154 宿主退役内置实现）。 |

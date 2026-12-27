@@ -300,50 +300,6 @@
             android:name="com.abyss.tools.feature.disguise.SignalOverlayService"
             android:exported="false" />
 
-        <!-- 深渊护盾 · 触发守护服务（前台服务）：音量键快捷触发 + 前台自保护 -->
-        <service
-            android:name="com.abyss.tools.feature.guard.GuardTriggerService"
-            android:exported="false" />
-
-        <!-- 深渊护盾 · 拦截窗（前台服务）：TYPE_APPLICATION_OVERLAY 应急面板 -->
-        <service
-            android:name="com.abyss.tools.feature.guard.GuardOverlayService"
-            android:exported="false" />
-
-        <!-- 深渊护盾 · 开机 / 更新自愈：自动防护开启时拉起守护服务并重新登记保活 -->
-        <receiver
-            android:name="com.abyss.tools.feature.guard.GuardBootReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-            </intent-filter>
-        </receiver>
-
-        <!-- 深渊护盾 · 周期自愈任务（JobScheduler，15 分钟下限，setPersisted 跨重启）：
-             应用被普通后台清理扫掉后，系统按周期回调并拉起守护服务（自保护主力一环） -->
-        <service
-            android:name="com.abyss.tools.feature.guard.GuardSentinelJob"
-            android:exported="false"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
-
-        <!-- 深渊护盾 · 闹钟兜底自愈接收器（AlarmManager 到期广播）：任务被系统延后时的独立唤醒通道 -->
-        <receiver
-            android:name="com.abyss.tools.feature.guard.GuardReviveReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.abyss.tools.guard.action.REVIVE" />
-            </intent-filter>
-        </receiver>
-
-        <!-- 深渊护盾 · 跨进程守卫（独立进程 :shield，极限档）：绑定主守护服务，
-             主服务被单进程强杀时立即回拉（自保护极限一环） -->
-        <service
-            android:name="com.abyss.tools.feature.guard.GuardSentinelService"
-            android:exported="false"
-            android:process=":shield" />
-
         <!-- 伪装开机自动恢复（v0.11.0）：BOOT_COMPLETED → 延迟尝试闹钟；
              exported=false —— 系统受保护广播可送达非导出接收器，自定义尝试
              动作仅本 App 自发 PendingIntent 命中。 -->

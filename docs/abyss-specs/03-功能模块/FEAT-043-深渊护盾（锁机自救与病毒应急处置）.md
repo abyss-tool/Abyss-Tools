@@ -1,10 +1,10 @@
 > 深渊工具 Abyss Tools · 软件规格说明书（功能）  
-> 状态：**已实现（v0.10.24）** ｜ 优先级：**P1** ｜ 里程碑：**M1** ｜ 承载形态：**主壳内置** ｜ 基线：**v0.10.24 / versionCode 70** ｜ 编制日期：**2026-12-04**
+> 状态：**已并入 abyss-plugin-virus-guard v0.2.0（统一病毒拦截）** ｜ 优先级：**P1** ｜ 里程碑：**M1** ｜ 承载形态：**引擎级插件（原主壳内置）** ｜ 基线：**v0.10.24 / versionCode 70** ｜ 编制日期：**2026-12-04**
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `FEAT-043` |
-| 当前状态 | 已实现（v0.10.24） |
+| 当前状态 | 已并入 abyss-plugin-virus-guard v0.2.0（统一病毒拦截，v0.12.154 宿主退役内置实现） |
 | 优先级 / 里程碑 | P1 / M1 |
 | 标签 | 安全防护 · 锁机自救 · 应急处置 · 自保护 |
 | 关联规格 | `FEAT-039`（功能级门禁与多模式矩阵）、`ARC-011`（权限能力与档位模型）、`FEAT-021`（隐私与管控四面板）、`HUB-012`（病毒拦截插件仓） |
@@ -114,9 +114,19 @@ ToolDef(id = "abyss-guard", title = "深渊护盾", category = SYSTEM, status = 
 - 组合键（电源 + 音量）通道依赖系统事件分配策略，M2 前界面不得暗示已可用；
 - 处置序列最后一步 `pm uninstall` 对系统应用 / 受管应用可能失败，以用户可见的错误摘要为准，不静默重试。
 
+## 9. 实施修正
+
+**v0.12.154（2026-12-28）**：本规格描述的「深渊护盾」与 `HUB-012` 病毒拦截插件原为两套独立实现（宿主 `feature:guard` + `core:common/virus` 对阵插件 Gen-20 引擎 + AIDL 桥），两者合并为**一个插件实现** `abyss-tool/abyss-plugin-virus-guard`（v0.2.0），能力取并集：
+
+- §3 全部 FR（自动防护开关 / 连击音量键触发 / 应急拦截窗 / 处置链 / 自保护四档手段 / 开机自愈）随 `guard` 包迁入插件，判定逻辑零改动、单测随迁；
+- 应急拦截窗由 View 版改为 **Material 3 Compose**（`TYPE_APPLICATION_OVERLAY` 内运行与拦截页同一主题），处置通道改为插件**独立 Shizuku 授权**；
+- 宿主删除 `feature:guard` 模块与清单登记，`ToolCatalog.ID_ABYSS_GUARD`（`abyss-guard`）退役，工具目录只保留 `ID_VIRUS_GUARD`（`virus-guard`）一条入口，已安装则拉起插件自己的 Material 3 拦截页；
+- §2 的自保护边界（系统级 `am force-stop` 后禁止自启）不变。
+
 ## 8. 变更记录
 
 | 版本 | 日期 | 说明 |
 | --- | --- | --- |
 | 0.1 | 2026-12-04 | 创建（v0.10.24）：`feature:guard` 内置模块立项并落地 —— 自动检查拦截开关 + 音量键快捷触发 + `TYPE_APPLICATION_OVERLAY` 应急拦截窗 + 两步处置（强停删进程 / 强制卸载清理残余）+ 开机重启自愈；`ToolCatalog` 矩阵 26 → 27 条（第四次计数对账），单测与文档同步。 |
 | 0.2 | 2026-12-04 | 自保护极限化（FR-011~FR-014）：新增自保护档位（标准 / 极限）+ 周期自愈任务（JobScheduler `setPersisted`）+ 闹钟兜底（`setInexactRepeating`）+ 多广播自愈（`BOOT_COMPLETED` / `LOCKED_BOOT_COMPLETED` / `MY_PACKAGE_REPLACED`）+ 跨进程守卫（`:shield` 进程）+ 销毁延迟回拉；新增 `GuardSelfProtectTest`；平台红线（`am force-stop` 后禁止自启）如实声明。 |
+| 0.3 | 2026-12-28 | 并入统一病毒拦截插件 v0.2.0（v0.12.154）：宿主退役 `feature:guard` 内置实现，入口合并为 `ID_VIRUS_GUARD`。 |
