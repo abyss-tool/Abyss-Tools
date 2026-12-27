@@ -58,7 +58,7 @@ class Spake2AndPairingTest {
     private class FakeChannel(private val toPeer: LinkedBlockingQueue<Any>, private val fromPeer: LinkedBlockingQueue<Any>, private val exported: ByteArray) :
         ExportingChannel {
         override fun write(data: ByteArray) {
-            toPeer.addLast(data.copyOf())
+            toPeer.offer(data.copyOf())
         }
 
         override fun read(): ByteArray? {
@@ -67,7 +67,7 @@ class Spake2AndPairingTest {
         }
 
         fun close() {
-            toPeer.addLast(Closed())
+            toPeer.offer(Closed())
         }
 
         override fun exportKeyingMaterial(label: ByteArray, context: ByteArray, length: Int): ByteArray {
