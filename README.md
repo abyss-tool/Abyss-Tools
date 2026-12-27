@@ -58,7 +58,7 @@
 | 承载形态 | 判据 | 现状 |
 | --- | --- | --- |
 | **主壳内置**（`ToolStatus.BUILT_IN`） | 能力可被主壳直接实现，无需自带引擎 | **48 个功能页**：终端 / 脚本 / 沙箱 / 媒体 / 流量 / 备份 / 伪装四件套 / 隐私与管控 / 组件银河 / 性能与健康 / 文件中枢 / 数据透视 / 开发者工作台 / 智能外联…… |
-| **引擎级插件**（`ToolStatus.PLUGIN`） | 自带完整引擎（构建底座 / 特征库 / 虚拟化），独立 CI + 独立补丁通道 | **3 个**：应用构建器 / 深渊守护（病毒拦截）/ Linux 运行环境 |
+| **引擎级插件**（`ToolStatus.PLUGIN`） | 自带完整引擎（构建底座 / 特征库 / 虚拟化），独立 CI + 独立补丁通道 | **3 个**：应用构建器 / 病毒拦截（统一实现，含原内置「深渊护盾」）/ Linux 运行环境 |
 | **框架轻壳** | 玻璃底栏四 tab、返回栈、手动 DI、补丁引擎、插件框架 | 常驻，永不承载业务重逻辑 |
 
 > 当前版本 **v0.12.153 / versionCode 322**（`AppInfo.kt` 单一事实源，CORE-002 门禁校验 README 与之一致）：v0.10.x M1 里程碑收官（通道签名 / 三插件切片 / 诊断中心）→ 官方 v0.10.19-0.10.24（图标伪装收口 N-ICON-001 / 任务蓝图调用链 N-BP-001 / 终端 VT/ANSI 渲染内核 N-TERM-001，#52-#54）→ **v0.11.0 产品级深化**：系统控制中心性能页签（刷新率 / device_config 缓存进程 / 性能预设）· 电量伪装充电源控制 + 守护 STICKY 恢复与连续核验 · 伪装开机自动恢复（FEAT-027 FR-001）· Shizuku 网关 exec 选项化 + 并发闸门（SHL-003），见 [SPEC-INDEX](docs/abyss-specs/SPEC-INDEX.md) 与 `docs/abyss-specs/深渊工具_整体增强方案.md`。**v0.12.0（N-WP-008 M0）**：系统壁纸桥 wallpaper-bridge-v1 —— T0 FLAG_SHOW_WALLPAPER 透传（桌面壁纸原样透入应用背景，含动态壁纸实时帧，零权限零像素）+ T1 语义色常驻（scrim / 状态行），`bridge_enabled` 默认关，降级链全通（探针失败自动落 T1 + 既有链）。**v0.12.29（FEAT-046 M1）**：夜之城 HUD 皮肤 —— 赛博档内皮肤档 NCITY_HUD（冻结红黑战术色板 · HUD 装饰层 · 一键换装零漂移 · 十九步门禁），`ARC-014` 零改动零降级。
@@ -76,7 +76,7 @@
 
 ## ✨ 能力全景
 
-51 个工具 · 10 个分类（`ToolCatalog` 是导航页唯一数据底座）：
+50 个工具 · 10 个分类（`ToolCatalog` 是导航页唯一数据底座）：
 
 | 分类 | 工具 | 职责 | 形态 |
 | --- | --- | --- | :--: |
@@ -95,10 +95,9 @@
 | | 场景性能引擎 | 场景化性能档：差异预览 + 逐字段读回断言（N-SCN-001）；v2 灰度：六轴参数 + 单应用覆写与会话还原（N-SCN-002 · DC-025） | 内置 |
 | | 设备健康时间线 | 本地遥测：WorkManager 采样默认关 · 零网络（N-VIZ-001） | 内置 |
 | | 设备管理器 | 官方 DPM 通道，零 Shizuku 依赖 | 内置 |
-| | 深渊护盾 | 锁机自救 / 病毒应急处置 / 音量键快捷触发 / 自保护 | 内置 |
 | | Provider 探测 | Shizuku 变体与信号阈值页 | 内置 |
 | | 应用更新跟踪器 | GitHub Releases 源：版本裁决 / 签名一致才装（N-AUPD-001） | 内置 |
-| | 深渊守护 🦠 | 安装事件拦截 · ClamAV 级特征引擎 · 全盘扫描处置 | **插件** |
+| | 病毒拦截 🦠 | 统一实现（v0.12.154 并入原内置「深渊护盾」）：Gen-20 ∥ 特征库并联裁决 · Material 3 拦截页与应急悬浮窗 · 连击音量键锁机自救 · 自保护 · 独立 Shizuku 处置 | **插件** |
 | **终端与脚本** | 内置终端 | Shizuku `adb shell` 真实执行 + VT/ANSI 渲染内核 + termux-api 兼容命令面（N-TAPI-001） | 内置 |
 | | 任务蓝图 | JSON 步骤链引擎 + 双模式调度（间隔循环 / 每日定时） | 内置 |
 | | Logcat 查看器 | shell uid 读 logcat：dump 窗口 / 级别过滤 / 自动跟随 / 导出分享（N-LOG-001） | 内置 |
@@ -180,7 +179,7 @@
 | `:core:privilege` | 归墟契约（N-NXS-002）：能力面 / 快照 / grant / BootEnv / HookScope / PrivilegeClient，纯 JVM 零 Android 依赖 |
 | `:core:anur` | anurjs 内核（FEAT-048，纯 JVM + Rhino）：`.anur` 包格式与校验 / 能力注册表与网关（24 个标签，L0–L3）/ 沙箱运行时 / 总线 / 键值存储与回滚票 / 卡片 DSL / 触发器解析 |
 | `:plugin-sdk:plugin-api` | 插件契约（宿主 ↔ 插件共享 ABI，含 ABI 快照门禁） |
-| `:feature:appmgr` · `shizukukit` · `syspower` · `battery` · `guard` | 系统工具族：应用管理器 / Shizuku 工具箱（页头可进归墟引擎控制台；主入口在仪表盘「归墟引擎」卡）/ 系统控制中心 / 电池与性能 / 深渊护盾 |
+| `:feature:appmgr` · `shizukukit` · `syspower` · `battery` | 系统工具族：应用管理器 / Shizuku 工具箱（页头可进归墟引擎控制台；主入口在仪表盘「归墟引擎」卡）/ 系统控制中心 / 电池与性能（病毒拦截自 v0.12.154 起统一由引擎级插件承载） |
 | `:feature:terminal` · `blueprint` | 终端与脚本族：内置终端（VT/ANSI 内核）/ 任务蓝图（脚本实验室已下线，继任者为 anurjs 模块生态） |
 | `:feature:logcat` | Logcat 查看器（N-LOG-001：纯 JVM 行级解析 + dump 窗口 / 级别过滤 / 自动跟随 / 导出分享） |
 | `:feature:debloat` | 预装应用清理（N-DBL-001：保留数据移除 / 原样恢复 / 保护名单 / 读回验证） |
@@ -223,7 +222,7 @@ flowchart TB
     REL["<b>Abyss-Tools-Release</b><br/>发布仓 · version / patches / changelog"]
     HUB["<b>Abyss-Plugins</b><br/>插件中心 · plugins.json"]
     APP["<b>abyss-plugin-app-builder</b><br/>应用构建器（旗舰）"]
-    VIR["<b>abyss-plugin-virus-guard</b><br/>深渊守护 · 病毒拦截"]
+    VIR["<b>abyss-plugin-virus-guard</b><br/>病毒拦截 · 统一实现"]
     LIN["<b>abyss-plugin-linux</b><br/>Linux 运行环境（唯一引擎持有方）"]
     PRE["<b>Abyss-Tools-Preview</b><br/>孵化仓 · core/preview 预览内核"]
     ARC["<b>14 个归档仓</b><br/>只读 · 大内置化 / 收编"]

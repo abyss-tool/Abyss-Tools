@@ -89,7 +89,6 @@ include(":feature:syspower")    // 系统控制中心（授权总管 AppOps + pm
 include(":feature:widgets")     // 组件工坊（黑洞动态时钟桌面组件 + 实时预览）
 include(":feature:privacyguard") // 隐私守卫（N-PRV-001：FLAG_SECURE 防截屏 + appops 时序监控）
 include(":feature:battery")        // 电池与性能（N-BAT-001：耗电排行 / 后台收编 / 内存信息）
-include(":feature:guard")       // 深渊护盾（病毒拦截 / 锁机自救：音量键快捷触发 + 应急处置 + 自保护）
 // N-BG-001 §3.2（第 33 / 34 个模块）：自定义动态背景族 ——
 //   background = SAF 导入 / DC-014 清单 / poster / 播放面 / 采样面 / 系统壁纸桥
 //   interactive = .mpkg 本地解包（N-BG-005）+ 四类轻量互动（TOUCH / GYRO / TIME / POWER）

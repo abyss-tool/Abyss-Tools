@@ -132,7 +132,6 @@ BACKGROUND_DIRECT_SITES = {
     ("feature/blueprint/src/main/kotlin/com/abyss/tools/feature/blueprint/TriggerReceiver.kt", "ShizukuShellGateway()"): 1,
     ("feature/disguise/src/main/kotlin/com/abyss/tools/feature/disguise/BatteryGuardService.kt", "ShizukuShellGateway.shared"): 1,
     ("feature/disguise/src/main/kotlin/com/abyss/tools/feature/disguise/DisguiseBootReceiver.kt", "ShizukuShellGateway.shared"): 2,
-    ("feature/guard/src/main/kotlin/com/abyss/tools/feature/guard/GuardOverlayService.kt", "ShizukuShellGateway()"): 1,
 }
 DIRECT_CTOR_RE = re.compile(r"\bShizukuShellGateway\s*\(\s*\)")
 DIRECT_SHARED_RE = re.compile(r"\bShizukuShellGateway\s*\.\s*shared\b")

@@ -156,7 +156,6 @@ import com.abyss.tools.feature.archivelab.ArchiveLabScreen
 import com.abyss.tools.feature.disguise.ModelSpoofScreen
 import com.abyss.tools.feature.disguise.ProviderProbeScreen
 import com.abyss.tools.feature.disguise.SignalSpoofScreen
-import com.abyss.tools.feature.guard.GuardScreen
 import com.abyss.tools.feature.imagelab.ImageLabScreen
 import com.abyss.tools.feature.island.IslandScreen
 import com.abyss.tools.feature.cleaner.CleanerScreen
@@ -183,6 +182,7 @@ import com.abyss.tools.feature.netaudit.NetOptScreen
 import com.abyss.tools.feature.downloader.DownloaderScreen
 import com.abyss.tools.feature.plugins.PluginDetailScreen
 import com.abyss.tools.feature.plugins.PluginHubScreen
+import com.abyss.tools.feature.plugins.PluginAppLauncher
 import com.abyss.tools.feature.privacyguard.PrivacyGuardScreen
 import com.abyss.tools.feature.polyglot.PolyglotScreen
 import com.abyss.tools.feature.qrcraft.QrCraftScreen
@@ -1481,9 +1481,9 @@ fun AbyssRoot(
                                 backdrop = null,
                                 onBack = { backStack.pop() },
                                 onPluginsChanged = bumpPluginState,
-                                // v0.11.22：安装后可直达内置守护页（深渊守护插件）
+                                // 统一病毒拦截（v0.12.154）：插件自带 Material 3 拦截页，安装后直接拉起插件应用
                                 onEnterPlugin = if (screen.pluginId == "abyss-plugin-virus-guard") {
-                                    { backStack.push(Screen.Tool(ToolCatalog.ID_ABYSS_GUARD)) }
+                                    { PluginAppLauncher.launch(appContext, "com.abyss.plugin.virusguard") }
                                 } else {
                                     null
                                 },
@@ -1893,28 +1893,13 @@ fun AbyssRoot(
                                     onBack = { backStack.pop() },
                                 )
 
-                                // ── 深渊护盾（病毒拦截 / 锁机自救：音量键触发 + 应急处置）──
-                                ToolCatalog.ID_ABYSS_GUARD -> GuardScreen(
-                                    gateway = registry.nexusShellGateway,
-                                    shizukuStatus = shizukuStatus,
-                                    settings = registry.guardSettings,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // v0.11.22：病毒拦截插件（已更名「深渊守护」）安装后
-                                // 直接进入内置守护页；未安装则保留插件承载说明页。
+                                // 统一病毒拦截（v0.12.154）：内置「深渊护盾」已并入 abyss-plugin-virus-guard，
+                                // 已安装则拉起插件自己的 Material 3 拦截页；未安装保留插件承载说明页。
                                 ToolCatalog.ID_VIRUS_GUARD -> {
-                                    if ("abyss-plugin-virus-guard" in installedPluginIds) {
-                                        GuardScreen(
-                                            gateway = registry.nexusShellGateway,
-                                            shizukuStatus = shizukuStatus,
-                                            settings = registry.guardSettings,
-                                            onRequestShizukuPermission = onRequestShizukuPermission,
-                                            onOpenShizuku = onOpenShizuku,
-                                            onBack = { backStack.pop() },
-                                        )
+                                    if ("abyss-plugin-virus-guard" in installedPluginIds &&
+                                        PluginAppLauncher.launch(appContext, "com.abyss.plugin.virusguard")
+                                    ) {
+                                        backStack.pop()
                                     } else {
                                         ToolScreen(
                                             toolId = screen.toolId,
@@ -1977,7 +1962,7 @@ fun AbyssRoot(
                                         onBack = { backStack.pop() },
                                         installedPluginIds = installedPluginIds,
                                         onEnterPlugin = if (screen.toolId == ToolCatalog.ID_VIRUS_GUARD) {
-                                            { backStack.push(Screen.Tool(ToolCatalog.ID_ABYSS_GUARD)) }
+                                            { PluginAppLauncher.launch(appContext, "com.abyss.plugin.virusguard") }
                                         } else {
                                             null
                                         },

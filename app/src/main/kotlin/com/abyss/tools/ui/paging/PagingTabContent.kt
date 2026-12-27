@@ -54,7 +54,6 @@ import com.abyss.tools.feature.disguise.ModelSpoofScreen
 import com.abyss.tools.feature.disguise.ProviderProbeScreen
 import com.abyss.tools.feature.disguise.SignalSpoofScreen
 import com.abyss.tools.feature.downloader.DownloaderScreen
-import com.abyss.tools.feature.guard.GuardScreen
 import com.abyss.tools.feature.imagelab.ImageLabScreen
 import com.abyss.tools.feature.island.IslandScreen
 import com.abyss.tools.feature.cleaner.CleanerScreen
@@ -80,6 +79,7 @@ import com.abyss.tools.feature.navhub.ToolScreen
 import com.abyss.tools.feature.netaudit.NetOptScreen
 import com.abyss.tools.feature.plugins.PluginDetailScreen
 import com.abyss.tools.feature.plugins.PluginHubScreen
+import com.abyss.tools.feature.plugins.PluginAppLauncher
 import com.abyss.tools.feature.privacyguard.PrivacyGuardScreen
 import com.abyss.tools.feature.polyglot.PolyglotScreen
 import com.abyss.tools.feature.qrcraft.QrCraftScreen
@@ -472,7 +472,7 @@ private fun PagingScreenRouter(
             onBack = { backStack.pop() },
             onPluginsChanged = bumpPluginState,
             onEnterPlugin = if (screen.pluginId == "abyss-plugin-virus-guard") {
-                { backStack.push(Screen.Tool(ToolCatalog.ID_ABYSS_GUARD)) }
+                { PluginAppLauncher.launch(appContext, "com.abyss.plugin.virusguard") }
             } else {
                 null
             },
@@ -860,25 +860,13 @@ private fun PagingScreenRouter(
                     onBack = { backStack.pop() },
                 )
 
-                ToolCatalog.ID_ABYSS_GUARD -> GuardScreen(
-                    gateway = registry.nexusShellGateway,
-                    shizukuStatus = shizukuStatus,
-                    settings = registry.guardSettings,
-                    onRequestShizukuPermission = deps.onRequestShizukuPermission,
-                    onOpenShizuku = deps.onOpenShizuku,
-                    onBack = { backStack.pop() },
-                )
-
+                // 统一病毒拦截（v0.12.154）：内置「深渊护盾」已并入 abyss-plugin-virus-guard，
+                // 已安装则拉起插件自己的 Material 3 拦截页；未安装保留插件承载说明页。
                 ToolCatalog.ID_VIRUS_GUARD -> {
-                    if ("abyss-plugin-virus-guard" in installedPluginIds) {
-                        GuardScreen(
-                            gateway = registry.nexusShellGateway,
-                            shizukuStatus = shizukuStatus,
-                            settings = registry.guardSettings,
-                            onRequestShizukuPermission = deps.onRequestShizukuPermission,
-                            onOpenShizuku = deps.onOpenShizuku,
-                            onBack = { backStack.pop() },
-                        )
+                    if ("abyss-plugin-virus-guard" in installedPluginIds &&
+                        PluginAppLauncher.launch(appContext, "com.abyss.plugin.virusguard")
+                    ) {
+                        backStack.pop()
                     } else {
                         ToolScreen(
                             toolId = screen.toolId,
@@ -924,7 +912,7 @@ private fun PagingScreenRouter(
                     onBack = { backStack.pop() },
                     installedPluginIds = installedPluginIds,
                     onEnterPlugin = if (screen.toolId == ToolCatalog.ID_VIRUS_GUARD) {
-                        { backStack.push(Screen.Tool(ToolCatalog.ID_ABYSS_GUARD)) }
+                        { PluginAppLauncher.launch(appContext, "com.abyss.plugin.virusguard") }
                     } else {
                         null
                     },
