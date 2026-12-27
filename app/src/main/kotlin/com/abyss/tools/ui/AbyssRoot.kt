@@ -1420,6 +1420,8 @@ fun AbyssRoot(
                                     onStartRoot = { registry.startNexus() },
                                     onOpenShizuku = onOpenShizuku,
                                     shellChannelReady = privilegeSnapshot.has(Capability.SHIZUKU_SHELL),
+                                    onPairWireless = { host, port, code -> registry.pairWireless(host, port, code) },
+                                    onStartWireless = { host, port -> registry.startViaWireless(host, port) },
                                     onGrantPrivilege = { privilege ->
                                         val note = BuiltinPrivilegeGranter.grantNote(
                                             gateway = registry.nexusShellGateway,

@@ -115,6 +115,10 @@ fun NexusConsoleScreen(
     shellChannelReady: Boolean = false,
     /** 内置特权：授予一项并返回一句人话结论（真实命令输出在执行输出小窗里）。 */
     onGrantPrivilege: suspend (BuiltinPrivilegeCommands.Privilege) -> String = { "" },
+    /** 应用内无线调试配对：地址、端口、配对码 → 一句人话结论。 */
+    onPairWireless: suspend (host: String, port: Int, code: String) -> String = { _, _, _ -> "" },
+    /** 应用内经无线调试连接并启动归墟：地址、端口 → 一句人话结论。 */
+    onStartWireless: suspend (host: String, port: Int) -> String = { _, _ -> "" },
 ) {
     val context = LocalContext.current
     var selectedChannel by remember { mutableStateOf<NexusActivationChannel?>(null) }
@@ -186,6 +190,8 @@ fun NexusConsoleScreen(
             discovered = wirelessServices,
             onDismiss = { showWireless = false },
             onCopy = { copyToClipboard(context, it) },
+            onPairWireless = onPairWireless,
+            onStartWireless = onStartWireless,
         )
     }
 }

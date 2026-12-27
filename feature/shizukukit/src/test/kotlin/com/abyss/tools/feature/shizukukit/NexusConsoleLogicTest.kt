@@ -143,6 +143,6 @@ class NexusConsoleLogicTest {
     fun `无线调试自 Android 11 起可用`() {
         assertFalse(WirelessDebugGuide.supported(29))
         assertTrue(WirelessDebugGuide.supported(30))
-        assertTrue(WirelessDebugGuide.IN_APP_PAIRING_NOTE.contains("原生库"))
+        assertTrue(WirelessDebugGuide.IN_APP_PAIRING_NOTE.contains("实验性"))
     }
 }

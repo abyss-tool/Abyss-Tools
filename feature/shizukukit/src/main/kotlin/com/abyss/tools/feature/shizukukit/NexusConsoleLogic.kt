@@ -104,10 +104,10 @@ object NexusConsoleLogic {
 /**
  * 无线调试配对向导的纯逻辑（N-NXS-003 §7「无线调试」通道的细化）。
  *
- * 诚实边界：应用内直接完成配对需要 TLS 导出密钥材料（AOSP pairing_connection.cpp
- * 把 64 字节 EKM 拼进配对密码再喂给 SPAKE2），Java 公开接口拿不到它，必须带
- * 原生库。本仓不捆绑二进制，所以向导产出的是电脑或其它设备上的配对与连接命令，
- * 以及自动发现到的地址；不在应用内假装完成了配对。
+ * 应用内配对由 `core:shell` 的 `wireless` 包完成（自实现 TLS 1.3 客户端取导出材料，
+ * 再按 AOSP 的 SPAKE2 配对协议交换公钥），这里只负责地址、配对码的校验与电脑命令的拼接。
+ * 向导同时给出电脑命令作为备用方式，不在界面里假装成功：配对与启动的结果都以
+ * 实际返回为准。
  */
 object WirelessDebugGuide {
 
@@ -121,10 +121,10 @@ object WirelessDebugGuide {
 
     const val CONNECT_SERVICE_TYPE: String = "_adb-tls-connect._tcp."
 
-    /** 应用内直接配对暂不可用的原因（界面如实展示）。 */
+    /** 应用内配对的现状说明（界面如实展示）。 */
     const val IN_APP_PAIRING_NOTE: String =
-        "应用内直接配对需要 TLS 导出密钥材料，Java 公开接口拿不到，必须带原生库，" +
-            "本仓不捆绑二进制，这里提供的是电脑或其它设备上的配对命令"
+        "应用内配对与启动是实验性功能，尚未经过真机验证，" +
+            "失败时请改用下面的电脑命令"
 
     fun supported(sdkInt: Int): Boolean = sdkInt >= MIN_SDK
 

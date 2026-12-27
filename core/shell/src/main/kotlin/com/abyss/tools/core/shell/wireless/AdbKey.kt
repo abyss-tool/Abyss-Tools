@@ -1,0 +1,249 @@
+package com.abyss.tools.core.shell.wireless
+
+import java.io.ByteArrayOutputStream
+import java.math.BigInteger
+import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.PrivateKey
+import java.security.PublicKey
+import java.security.SecureRandom
+import java.security.Signature
+import java.security.spec.PKCS8EncodedKeySpec
+import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
+import java.util.Calendar
+import java.util.TimeZone
+
+/**
+ * adb 客户端密钥：RSA-2048，配套一张自签名证书（TLS 1.3 客户端证书），
+ * 以及 Android 公钥编码（adb_keys 里保存的就是它的 Base64）。
+ *
+ * 私钥只留在应用私有目录（经 [AdbKeyStore] 注入落盘位置），不出设备。
+ */
+class AdbKey(val keyPair: KeyPair, val certificateDer: ByteArray, val certificatePem: ByteArray) {
+
+    val privateKey: PrivateKey get() = keyPair.private
+    val publicKey: PublicKey get() = keyPair.public
+
+    /** adb 公钥串：Android 公钥编码的 Base64（设备授权列表保存的内容）。 */
+    val publicKeyString: String by lazy { Base64.getEncoder().encodeToString(AndroidPubkey.encode(publicKey)) }
+
+    companion object {
+        const val KEY_BITS: Int = 2048
+
+        fun generate(random: SecureRandom = SecureRandom(), name: String = "AbyssTools"): AdbKey {
+            val generator = KeyPairGenerator.getInstance("RSA")
+            generator.initialize(KEY_BITS, random)
+            return fromKeyPair(generator.generateKeyPair(), name, random)
+        }
+
+        fun fromKeyPair(keyPair: KeyPair, name: String, random: SecureRandom = SecureRandom()): AdbKey {
+            val certificate = X509SelfSigned.build(keyPair, name, random)
+            return AdbKey(keyPair, certificate, X509SelfSigned.toPem(certificate))
+        }
+
+        /** 从 PKCS#8 私钥恢复（公钥从 RSA 私钥的模数与指数推导）。 */
+        fun fromPkcs8(pkcs8: ByteArray, name: String, random: SecureRandom = SecureRandom()): AdbKey {
+            val privateKey = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(pkcs8)) as? java.security.interfaces.RSAPrivateCrtKey
+                ?: throw IllegalArgumentException("不是 RSA 私钥")
+            val publicKey = KeyFactory.getInstance("RSA")
+                .generatePublic(java.security.spec.RSAPublicKeySpec(privateKey.modulus, privateKey.publicExponent))
+            return fromKeyPair(KeyPair(publicKey, privateKey), name, random)
+        }
+    }
+}
+
+/** 密钥落盘位置（宿主注入，避免本包依赖 Android 存储）。 */
+interface AdbKeyStore {
+    fun load(): AdbKey?
+    fun save(key: AdbKey)
+}
+
+/** 把私钥（PKCS#8 的 Base64）存在指定目录；读取失败按「没有密钥」处理，重新生成。 */
+class FileAdbKeyStore(private val directory: java.io.File) : AdbKeyStore {
+    private val file: java.io.File get() = java.io.File(directory, FILE_NAME)
+
+    override fun load(): AdbKey? {
+        if (!file.exists()) return null
+        return runCatching { AdbKey.fromPkcs8(Base64.getDecoder().decode(file.readBytes())) }.getOrNull()
+    }
+
+    override fun save(key: AdbKey) {
+        check(directory.isDirectory || directory.mkdirs()) { "无法创建密钥目录：$directory" }
+        file.writeBytes(Base64.getEncoder().encode(key.privateKey.encoded))
+        file.setReadable(false, false)
+        file.setReadable(true, true)
+    }
+
+    companion object {
+        const val FILE_NAME: String = "adbkey.pk8"
+    }
+}
+
+/** 取出或生成一把密钥；已有就复用（设备授权的是公钥，换密钥等于重新配对）。 */
+class AdbKeyManager(private val store: AdbKeyStore, private val random: SecureRandom = SecureRandom()) {
+    fun current(): AdbKey = store.load() ?: AdbKey.generate(random).also { store.save(it) }
+}
+
+/**
+ * Android 公钥编码（`android_pubkey_encode`，524 字节）：
+ * `{ u32 len=64, u32 n0inv, u8 n[256], u8 rr[256], u32 exponent }`，全部小端。
+ * adbd 用它比对授权列表里的公钥。
+ */
+object AndroidPubkey {
+
+    const val ENCODED_SIZE: Int = 524
+    private const val MODULUS_BYTES: Int = 256
+    private const val PUBLIC_EXPONENT: Long = 65537L
+
+    fun encode(publicKey: PublicKey): ByteArray {
+        val factory = KeyFactory.getInstance("RSA")
+        val rsa = factory.getKeySpec(publicKey, java.security.spec.RSAPublicKeySpec::class.java)
+        val modulus = rsa.modulus
+        val bytes = modulus.toByteArray().let { if (it[0] == 0.toByte()) it.sliceArray(1 until it.size) else it }
+        require(bytes.size <= MODULUS_BYTES) { "模数过长：${bytes.size}" }
+        val exponent = rsa.publicExponent.toLong()
+        require(exponent == PUBLIC_EXPONENT) { "只支持公钥指数 65537：$exponent" }
+
+        val out = ByteArrayOutputStream(ENCODED_SIZE)
+        val littleModulus = ByteArray(MODULUS_BYTES)
+        for (i in bytes.indices) littleModulus[i] = bytes[bytes.size - 1 - i]
+
+        // n0inv = -1 / n[0] mod 2^32
+        val nLow = BigInteger(1, littleModulus.sliceArray(0 until 4).reversedArray())
+        val two32 = BigInteger.ONE.shiftLeft(32)
+        val n0inv = two32.subtract(nLow.modInverse(two32)).mod(two32)
+
+        // rr = 2^(8*256*2) mod n
+        val rr = BigInteger.ONE.shiftLeft(MODULUS_BYTES * 16).mod(modulus)
+
+        writeUint32(out, MODULUS_BYTES / 4)
+        writeUint32(out, n0inv)
+        out.write(littleModulus)
+        out.write(littleEndian(rr, MODULUS_BYTES))
+        writeUint32(out, BigInteger.valueOf(PUBLIC_EXPONENT))
+        val encoded = out.toByteArray()
+        check(encoded.size == ENCODED_SIZE) { "编码长度不符：${encoded.size}" }
+        return encoded
+    }
+
+    private fun writeUint32(out: ByteArrayOutputStream, value: BigInteger) {
+        out.write(littleEndian(value, 4))
+    }
+
+    private fun littleEndian(value: BigInteger, length: Int): ByteArray {
+        val out = ByteArray(length)
+        var remaining = value
+        var position = 0
+        while (remaining.signum() > 0 && position < length) {
+            out[position] = remaining.and(BigInteger.valueOf(0xff)).toInt().toByte()
+            remaining = remaining.shiftRight(8)
+            position++
+        }
+        return out
+    }
+}
+
+/** 最小 X.509 v3 自签名证书构造（SHA-256 with RSA），只求能被 TLS 栈与 BoringSSL 解析。 */
+object X509SelfSigned {
+
+    private const val CN: String = "AbyssTools"
+
+    fun build(keyPair: KeyPair, name: String = CN, random: SecureRandom = SecureRandom()): ByteArray {
+        val serial = ByteArray(16)
+        random.nextBytes(serial)
+        serial[0] = (serial[0].toInt() and 0x7f).toByte()
+        val now = System.currentTimeMillis()
+        val notBefore = utcTime(now - DAY_MS)
+        val notAfter = utcTime(now + 10L * 365 * DAY_MS)
+        val nameBlock = sequence(setOf(sequence(oid("2.5.4.3"), utf8String(name))))
+        val tbs = sequence(
+            constructed(0, integer(BigInteger.valueOf(2))),
+            integer(BigInteger(1, serial)),
+            sequence(oid("1.2.840.113549.1.1.11"), nullValue()),
+            nameBlock,
+            sequence(utcTimeValue(notBefore), utcTimeValue(notAfter)),
+            nameBlock,
+            keyPair.public.encoded,
+        )
+        val signature = Signature.getInstance("SHA256withRSA").apply {
+            initSign(keyPair.private)
+            update(tbs)
+        }.sign()
+        return sequence(tbs, sequence(oid("1.2.840.113549.1.1.11"), nullValue()), bitString(signature))
+    }
+
+    fun toPem(der: ByteArray): ByteArray =
+        ("-----BEGIN CERTIFICATE-----\n" + Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(der) + "\n-----END CERTIFICATE-----\n")
+            .toByteArray(Charsets.US_ASCII)
+
+    private const val DAY_MS: Long = 86_400_000L
+
+    private fun utcTime(millis: Long): String {
+        val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"))
+        calendar.timeInMillis = millis
+        return "%02d%02d%02d%02d%02d%02dZ".format(
+            calendar.get(Calendar.YEAR) % 100,
+            calendar.get(Calendar.MONTH) + 1,
+            calendar.get(Calendar.DAY_OF_MONTH),
+            calendar.get(Calendar.HOUR_OF_DAY),
+            calendar.get(Calendar.MINUTE),
+            calendar.get(Calendar.SECOND),
+        )
+    }
+
+    private fun tag(tag: Int, content: ByteArray): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(tag)
+        val length = content.size
+        when {
+            length < 0x80 -> out.write(length)
+            length < 0x100 -> {
+                out.write(0x81)
+                out.write(length)
+            }
+            else -> {
+                out.write(0x82)
+                out.write(length ushr 8)
+                out.write(length and 0xff)
+            }
+        }
+        out.write(content)
+        return out.toByteArray()
+    }
+
+    private fun sequence(vararg parts: ByteArray): ByteArray =
+        tag(0x30, parts.fold(ByteArrayOutputStream()) { acc, part -> acc.write(part); acc }.toByteArray())
+
+    private fun setOf(vararg parts: ByteArray): ByteArray =
+        tag(0x31, parts.fold(ByteArrayOutputStream()) { acc, part -> acc.write(part); acc }.toByteArray())
+
+    private fun constructed(number: Int, content: ByteArray): ByteArray = tag(0xa0 + number, content)
+
+    private fun integer(value: BigInteger): ByteArray = tag(0x02, value.toByteArray().let { if (it[0] < 0) byteArrayOf(0) + it else it })
+
+    private fun oid(dotted: String): ByteArray {
+        val parts = dotted.split(".").map { it.toInt() }
+        val body = ByteArrayOutputStream()
+        body.write(parts[0] * 40 + parts[1])
+        for (index in 2 until parts.size) {
+            var value = parts[index]
+            val encoded = mutableListOf<Int>()
+            while (value > 0) {
+                encoded.add(0, value and 0x7f)
+                value = value ushr 7
+            }
+            for (i in encoded.indices) body.write(encoded[i] or if (i < encoded.size - 1) 0x80 else 0)
+        }
+        return tag(0x06, body.toByteArray())
+    }
+
+    private fun nullValue(): ByteArray = byteArrayOf(0x05, 0x00)
+
+    private fun utf8String(text: String): ByteArray = tag(0x0c, text.toByteArray(Charsets.UTF_8))
+
+    private fun utcTimeValue(text: String): ByteArray = tag(0x17, text.toByteArray(Charsets.US_ASCII))
+
+    private fun bitString(bytes: ByteArray): ByteArray = tag(0x03, byteArrayOf(0) + bytes)
+}

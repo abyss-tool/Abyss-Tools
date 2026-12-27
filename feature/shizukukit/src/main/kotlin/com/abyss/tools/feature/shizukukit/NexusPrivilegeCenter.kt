@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +23,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -152,8 +155,8 @@ private fun OverviewRow(
 /**
  * 无线调试配对向导（M3 底部弹层）。
  *
- * 只展示、不代执行：自动发现到的地址会填进命令，发现不到就手动输入。
- * 应用内直接配对暂不可用的原因写在向导里，不假装完成。
+ * 应用内直接完成配对与启动（实验性，尚未真机验证）：自动发现到的地址会填进输入框，
+ * 发现不到就手动输入。电脑命令作为备用方式一并提供。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -162,19 +165,27 @@ internal fun WirelessPairingSheet(
     discovered: List<AdbWirelessService>,
     onDismiss: () -> Unit,
     onCopy: (String) -> Unit,
+    onPairWireless: suspend (host: String, port: Int, code: String) -> String,
+    onStartWireless: suspend (host: String, port: Int) -> String,
 ) {
+    val scope = rememberCoroutineScope()
     val pairingAddress = discovered.firstOrNull { it.kind == AdbWirelessService.Kind.PAIRING }?.address
     val connectAddress = discovered.firstOrNull { it.kind == AdbWirelessService.Kind.CONNECT }?.address
     var addressInput by remember(pairingAddress) { mutableStateOf(pairingAddress ?: "") }
     var connectInput by remember(connectAddress) { mutableStateOf(connectAddress ?: "") }
     var code by remember { mutableStateOf("") }
     var copied by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var pairNote by remember { mutableStateOf<String?>(null) }
+    var startNote by remember { mutableStateOf<String?>(null) }
+    var paired by remember { mutableStateOf(false) }
 
     val addressError = WirelessDebugGuide.addressError(addressInput).takeIf { addressInput.isNotEmpty() }
     val codeError = WirelessDebugGuide.codeError(code).takeIf { code.isNotEmpty() }
-    val addressValid = WirelessDebugGuide.parseAddress(addressInput) != null
+    val address = WirelessDebugGuide.parseAddress(addressInput)
     val codeValid = WirelessDebugGuide.validCode(code)
-    val connectValid = WirelessDebugGuide.parseAddress(connectInput) != null
+    val connect = WirelessDebugGuide.parseAddress(connectInput)
+    val connectValid = connect != null
 
     HudModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -192,23 +203,17 @@ internal fun WirelessPairingSheet(
             SheetStep(
                 index = 1,
                 text = if (pairingAddress != null) {
-                    "已自动发现配对地址 $pairingAddress，在电脑上执行下面两条命令"
+                    "已自动发现配对地址 $pairingAddress，在系统弹出的配对窗口里记下 6 位配对码"
                 } else {
                     "打开开发者选项，进入无线调试，点按使用配对码配对设备，记下地址与 6 位配对码"
                 },
-            )
-            HorizontalDivider()
-            Text(
-                text = "配对地址",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
             )
             OutlinedTextField(
                 value = addressInput,
                 onValueChange = { addressInput = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text(text = "IP:端口") },
+                label = { Text(text = "配对地址 IP:端口") },
                 isError = addressError != null,
             )
             addressError?.let { error ->
@@ -233,22 +238,44 @@ internal fun WirelessPairingSheet(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            CopyableCommand(
-                text = if (addressValid && codeValid) WirelessDebugGuide.pairCommand(addressInput, code) else null,
-                placeholder = "填好地址与配对码后生成配对命令",
-                copied = copied == "pair",
-                onCopy = {
-                    onCopy(WirelessDebugGuide.pairCommand(addressInput, code))
-                    copied = "pair"
-                },
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    enabled = !busy && address != null && codeValid && !paired,
+                    onClick = {
+                        val target = address ?: return@Button
+                        busy = true
+                        pairNote = null
+                        scope.launch {
+                            try {
+                                pairNote = onPairWireless(target.first, target.second, code)
+                                paired = pairNote?.startsWith("配对成功") == true
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                ) {
+                    Text(text = if (busy) "配对中" else if (paired) "已配对" else "在应用内配对")
+                }
+                pairNote?.let { note ->
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
             HorizontalDivider()
             SheetStep(
                 index = 2,
                 text = if (connectAddress != null) {
-                    "已自动发现连接地址 $connectAddress，配对后在电脑上连接"
+                    "已自动发现连接地址 $connectAddress，连接后会启动归墟常驻服务"
                 } else {
-                    "回到无线调试主页，记下主页显示的连接地址（与配对地址不同）"
+                    "回到无线调试主页，记下主页显示的连接地址（与配对地址不同），连接后会启动归墟常驻服务"
                 },
             )
             OutlinedTextField(
@@ -256,7 +283,57 @@ internal fun WirelessPairingSheet(
                 onValueChange = { connectInput = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text(text = "连接地址") },
+                label = { Text(text = "连接地址 IP:端口") },
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Button(
+                    enabled = !busy && connectValid,
+                    onClick = {
+                        val target = connect ?: return@Button
+                        busy = true
+                        startNote = null
+                        scope.launch {
+                            try {
+                                startNote = onStartWireless(target.first, target.second)
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                ) {
+                    Text(text = if (busy) "连接中" else "连接并启动归墟")
+                }
+                startNote?.let { note ->
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Text(
+                text = WirelessDebugGuide.IN_APP_PAIRING_NOTE,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            HorizontalDivider()
+            Text(
+                text = "电脑命令（应用内配对失败时的备用方式）",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            CopyableCommand(
+                text = if (address != null && codeValid) WirelessDebugGuide.pairCommand(addressInput, code) else null,
+                placeholder = "填好地址与配对码后生成配对命令",
+                copied = copied == "pair",
+                onCopy = {
+                    onCopy(WirelessDebugGuide.pairCommand(addressInput, code))
+                    copied = "pair"
+                },
             )
             CopyableCommand(
                 text = if (connectValid) WirelessDebugGuide.connectCommand(connectInput) else null,
@@ -267,7 +344,7 @@ internal fun WirelessPairingSheet(
                     copied = "connect"
                 },
             )
-            SheetStep(index = 3, text = "连接后执行激活命令，归墟常驻服务即以 shell 身份启动")
+            SheetStep(index = 3, text = "电脑上连接后执行激活命令，归墟常驻服务即以 shell 身份启动")
             CopyableCommand(
                 text = adbCommand,
                 placeholder = "",
@@ -276,12 +353,6 @@ internal fun WirelessPairingSheet(
                     onCopy(adbCommand)
                     copied = "start"
                 },
-            )
-            HorizontalDivider()
-            Text(
-                text = WirelessDebugGuide.IN_APP_PAIRING_NOTE,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             TextButton(
                 modifier = Modifier.hudRightHand(),

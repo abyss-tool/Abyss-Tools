@@ -1,0 +1,163 @@
+package com.abyss.tools.core.shell.wireless
+
+import java.io.IOException
+import java.util.ArrayDeque
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+/** SPAKE2（BoringSSL 变体）与配对协议：双方都用本实现，按 adb 的角色与包格式走一遍。 */
+class Spake2AndPairingTest {
+
+    private fun seed(step: Int, base: Int): ByteArray = ByteArray(64) { (it * step + base).toByte() }
+
+    /** 由独立的 Python 实现按同一份 BoringSSL 源码推导出的向量。 */
+    @Test
+    fun spake2MatchesReferenceVector() {
+        val password = "123456".toByteArray(Charsets.US_ASCII) + ByteArray(64) { it.toByte() }
+        val aliceSeed = ByteArray(64) { ((it * 7 + 3) % 256).toByte() }
+        val bobSeed = ByteArray(64) { ((it * 11 + 5) % 256).toByte() }
+
+        val alice = Spake2(Spake2.Role.ALICE, AdbPairing.CLIENT_NAME, AdbPairing.SERVER_NAME)
+        val aliceMessage = alice.generateMessage(password, aliceSeed)
+        assertEquals("e781e0fb7dc03b15d150cb8069e3f4e7a97198c88b9799e170bb3f7d5d66465f", WirelessAdb.hex(aliceMessage))
+
+        val bob = Spake2(Spake2.Role.BOB, AdbPairing.SERVER_NAME, AdbPairing.CLIENT_NAME)
+        val bobMessage = bob.generateMessage(password, bobSeed)
+        assertEquals("73d0ee8bcb0bdbeae601f19d07c3306f8b3cbb07206dd6b11108ef48cbe4709e", WirelessAdb.hex(bobMessage))
+
+        val expectedKey = "f3f4ed1cff5ca2fb8e560e90a7c0c6e5e1436b4da7ded66426903f9e2c58ead1" +
+            "7cf1b628d22b272f0225aeece7655f1802c6462744e45a429a4968d823456c7a"
+        assertEquals(expectedKey, WirelessAdb.hex(alice.processMessage(bobMessage)))
+        assertEquals(expectedKey, WirelessAdb.hex(bob.processMessage(aliceMessage)))
+
+        assertEquals("f86d61c966fb2e54ad5b55689ddbe27e", WirelessAdb.hex(Hkdf.expand(Hkdf.extract(ByteArray(0), Tls13Client.hex(expectedKey)), "adb pairing_auth aes-128-gcm key".toByteArray(Charsets.US_ASCII), 16)))
+    }
+
+    @Test
+    fun differentPasswordsProduceDifferentKeys() {
+        val password = "123456".toByteArray()
+        val alice = Spake2(Spake2.Role.ALICE, AdbPairing.CLIENT_NAME, AdbPairing.SERVER_NAME)
+        val bob = Spake2(Spake2.Role.BOB, AdbPairing.SERVER_NAME, AdbPairing.CLIENT_NAME)
+        val aliceMessage = alice.generateMessage(password, seed(7, 3))
+        val bobMessage = bob.generateMessage("654321".toByteArray(), seed(11, 5))
+        assertNotEquals(
+            WirelessAdb.hex(alice.processMessage(bobMessage)),
+            WirelessAdb.hex(bob.processMessage(aliceMessage)),
+        )
+    }
+
+    /** 双向内存通道：两个方向各自一个队列，导出材料由测试给定。 */
+    private class FakeChannel(private val toPeer: ArrayDeque<ByteArray>, private val fromPeer: ArrayDeque<ByteArray>, private val exported: ByteArray) :
+        ExportingChannel {
+        override fun write(data: ByteArray) {
+            toPeer.addLast(data.copyOf())
+        }
+
+        override fun read(): ByteArray? = fromPeer.pollFirst()
+
+        override fun exportKeyingMaterial(label: ByteArray, context: ByteArray, length: Int): ByteArray {
+            assertArrayEquals(AdbPairing.EXPORTER_LABEL, label)
+            assertEquals(11, label.size)
+            return exported.copyOf()
+        }
+    }
+
+    private fun simulateServer(serverChannel: ExportingChannel, code: String, exported: ByteArray, expectKey: AdbKey) {
+        val password = code.toByteArray(Charsets.US_ASCII) + exported
+        val (type, aliceMessage) = AdbPairing.readPacket(serverChannel)
+        assertEquals(AdbPairing.TYPE_SPAKE2_MSG, type)
+        val bob = Spake2(Spake2.Role.BOB, AdbPairing.SERVER_NAME, AdbPairing.CLIENT_NAME)
+        val bobMessage = bob.generateMessage(password, seed(11, 5))
+        AdbPairing.writePacket(serverChannel, AdbPairing.TYPE_SPAKE2_MSG, bobMessage)
+        val sharedKey = bob.processMessage(aliceMessage)
+        val aesKey = Hkdf.expand(Hkdf.extract(ByteArray(0), sharedKey), "adb pairing_auth aes-128-gcm key".toByteArray(Charsets.US_ASCII), 16)
+
+        val (infoType, encrypted) = AdbPairing.readPacket(serverChannel)
+        assertEquals(AdbPairing.TYPE_PEER_INFO, infoType)
+        val info = AdbPairing.decrypt(aesKey, 0, encrypted)
+        assertEquals(AdbPairing.PEER_INFO_SIZE, info.size)
+        assertEquals(AdbPairing.PEER_INFO_TYPE_RSA_PUBLIC_KEY, info[0].toInt())
+        val publicKey = info.sliceArray(1 until info.size).let { bytes ->
+            val end = bytes.indexOf(0)
+            String(bytes, 0, if (end < 0) bytes.size else end, Charsets.US_ASCII)
+        }
+        assertEquals(expectKey.publicKeyString, publicKey)
+
+        val deviceInfo = ByteArray(AdbPairing.PEER_INFO_SIZE)
+        deviceInfo[0] = AdbPairing.PEER_INFO_TYPE_DEVICE_GUID.toByte()
+        for (i in 0 until 16) deviceInfo[1 + i] = (i + 1).toByte()
+        AdbPairing.writePacket(serverChannel, AdbPairing.TYPE_PEER_INFO, AdbPairing.encrypt(aesKey, 0, deviceInfo))
+    }
+
+    @Test
+    fun pairingExchangesPublicKeyAndDeviceGuid() {
+        val key = AdbKey.generate()
+        val exported = ByteArray(64) { (it * 3).toByte() }
+        val toServer = ArrayDeque<ByteArray>()
+        val toClient = ArrayDeque<ByteArray>()
+        val server = FakeChannel(toClient, toServer, exported)
+        val client = FakeChannel(toServer, toClient, exported)
+        val serverThread = Thread { simulateServer(server, "123456", exported, key) }
+        serverThread.start()
+        val result = AdbPairing.pair(client, "123456", key)
+        serverThread.join(30_000)
+        assertEquals("0102030405060708090a0b0c0d0e0f10", WirelessAdb.hex(result.deviceGuid!!))
+        assertTrue(toServer.isEmpty())
+    }
+
+    @Test
+    fun wrongCodeFailsInsteadOfPretendingSuccess() {
+        val key = AdbKey.generate()
+        val exported = ByteArray(64)
+        val toServer = ArrayDeque<ByteArray>()
+        val toClient = ArrayDeque<ByteArray>()
+        val server = FakeChannel(toClient, toServer, exported)
+        val client = FakeChannel(toServer, toClient, exported)
+        val serverThread = Thread { simulateServer(server, "123456", exported, key) }
+        serverThread.start()
+        try {
+            AdbPairing.pair(client, "000000", key)
+            fail("配对码错误时不应配对成功")
+        } catch (e: IOException) {
+            assertTrue(e.message!!.contains("配对码"))
+        }
+        serverThread.join(30_000)
+    }
+
+    @Test
+    fun packetHeaderIsBigEndianAndBounded() {
+        val header = AdbPairing.header(AdbPairing.TYPE_PEER_INFO, 8208)
+        assertEquals(1, header[0].toInt())
+        assertEquals(1, header[1].toInt())
+        assertEquals(0, header[2].toInt())
+        assertEquals(0, header[3].toInt())
+        assertEquals(0x20, header[4].toInt())
+        assertEquals(0x10, header[5].toInt())
+        try {
+            AdbPairing.header(AdbPairing.TYPE_PEER_INFO, 0)
+            AdbPairing.writePacket(FakeChannel(ArrayDeque(), ArrayDeque(), ByteArray(64)), 0, ByteArray(0))
+            fail("空负载应被拒绝")
+        } catch (e: IOException) {
+            assertTrue(e.message != null)
+        }
+    }
+
+    @Test
+    fun channelReaderReassemblesSplitPayloads() {
+        val chunks = ArrayDeque<ByteArray>()
+        chunks.add(ByteArray(3) { 1 })
+        chunks.add(ByteArray(2) { 2 })
+        chunks.add(ByteArray(1) { 3 })
+        val reader = ChannelReader.ofChannel(object : ExportingChannel {
+            override fun write(data: ByteArray) = Unit
+            override fun read(): ByteArray? = chunks.pollFirst()
+            override fun exportKeyingMaterial(label: ByteArray, context: ByteArray, length: Int): ByteArray = ByteArray(0)
+        })
+        val assembled = reader.readFully(6)
+        assertEquals(listOf(1, 1, 1, 2, 2, 3), assembled.map { it.toInt() })
+    }
+}

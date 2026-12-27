@@ -48,6 +48,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import com.abyss.tools.core.shell.wireless.WirelessAdb
+import com.abyss.tools.core.shell.wireless.FileAdbKeyStore
+import com.abyss.tools.core.shell.wireless.AdbKeyManager
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -276,6 +280,9 @@ object ServiceRegistry {
     }
 
     /** 控制台 / onResume 触发归墟 Binder 重探（N-NXS-003）。 */
+    /** 经无线调试启动后等待归墟就绪的上限。 */
+    const val WIRELESS_READY_WAIT_MS: Long = 15_000L
+
     /** 归墟控制台的路由名（与旧壳 `Screen.Nexus` 的路由字符串同值）。 */
     const val PENDING_SCREEN_NEXUS: String = "nexus"
 
@@ -296,6 +303,50 @@ object ServiceRegistry {
         val attempt = NexusStarter.start(apkPath)
         nexusRuntime.refresh()
         return attempt.note
+    }
+
+    /** 应用内无线调试（配对 + 连接执行）；私钥只存在应用私有目录。 */
+    val wirelessAdb: WirelessAdb by lazy {
+        val context = appContextRef ?: throw IllegalStateException("Application 尚未就绪")
+        WirelessAdb(AdbKeyManager(FileAdbKeyStore(File(context.filesDir, "wireless-adb"))))
+    }
+
+    /** 应用内配对；返回人话结论（配对码错误、通道不通等原因都在这里说清）。 */
+    suspend fun pairWireless(host: String, port: Int, code: String): String = withContext(Dispatchers.IO) {
+        when (val outcome = wirelessAdb.pair(host, port, code)) {
+            is WirelessAdb.Outcome.Paired -> "配对成功，设备的配对标识是 ${outcome.deviceGuidHex ?: "未知"}，现在可以连接并启动归墟"
+            is WirelessAdb.Outcome.Failed -> "配对没有成功：${outcome.reason}"
+            else -> "配对没有成功：未知的返回结果"
+        }
+    }
+
+    /**
+     * 经无线调试连接端口拉起归墟常驻服务，并等待 Binder 就绪。
+     * 启动命令放进独立会话（setsid），连接断开后常驻服务继续运行。
+     */
+    suspend fun startViaWireless(host: String, port: Int): String = withContext(Dispatchers.IO) {
+        val apkPath = appContextRef?.packageCodePath ?: return@withContext "无法获取 APK 路径"
+        val start = NexusStarter.adbCommand(apkPath).replace("'", "'\\''")
+        val command = "(setsid sh -c '$start' </dev/null >/dev/null 2>&1 || nohup sh -c '$start' </dev/null >/dev/null 2>&1) &"
+        when (val outcome = wirelessAdb.shell(host, port, command, 15_000)) {
+            is WirelessAdb.Outcome.Failed -> "启动没有成功：${outcome.reason}"
+            is WirelessAdb.Outcome.Shell -> {
+                if (outcome.exitCode != null && outcome.exitCode != 0) {
+                    return@withContext "启动没有成功（退出码 ${outcome.exitCode}）：${outcome.stderr.take(200)}"
+                }
+                val deadline = System.currentTimeMillis() + WIRELESS_READY_WAIT_MS
+                while (System.currentTimeMillis() < deadline) {
+                    nexusRuntime.refresh()
+                    if (nexusRuntime.state.value.execReady) {
+                        privilegeRepository.refresh()
+                        return@withContext "已通过无线调试启动归墟常驻服务"
+                    }
+                    delay(500)
+                }
+                "启动命令已执行，但没有检测到归墟服务：${outcome.stderr.take(200).ifBlank { "请确认无线调试已开启后重试" }}"
+            }
+            else -> "启动没有成功：未知的返回结果"
+        }
     }
 
     /**
