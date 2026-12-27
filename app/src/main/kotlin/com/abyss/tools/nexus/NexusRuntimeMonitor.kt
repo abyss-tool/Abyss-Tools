@@ -10,12 +10,9 @@ import com.abyss.tools.core.privilege.NexusSnapshot
 import com.abyss.tools.core.privilege.ReconnectPlan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CopyOnWriteArrayList
@@ -55,7 +52,7 @@ data class NexusRuntimeState(
 }
 
 /** 一次探测的结果：新状态，以及（自动重连中失败时）下一步应等待的重试计划。 */
-private data class ProbeOutcome(
+internal data class ProbeOutcome(
     val state: NexusRuntimeState,
     val nextRetry: ReconnectPlan?,
 )
@@ -92,13 +89,14 @@ class NexusRuntimeMonitor(
 
     private var recipient: IBinder.DeathRecipient? = null
     private var boundBinder: IBinder? = null
-    private var reconnectJob: Job? = null
+
+    /** 重连调度循环（纯 JVM 内核，见 [NexusReconnectLoop]）；本类只做 Binder 接线。 */
+    private val reconnectLoop = NexusReconnectLoop(scope, clock = clock, audit = audit)
 
     /** 用户 / 控制台触发的重探：取消未决重连，从头探测。 */
     fun refresh() {
         synchronized(this) {
-            reconnectJob?.cancel()
-            reconnectJob = null
+            reconnectLoop.cancelPending()
         }
         scope.launch {
             val next = withContext(Dispatchers.Default) { probe(reconnecting = false) }
@@ -140,7 +138,7 @@ class NexusRuntimeMonitor(
         }
 
         synchronized(this) {
-            // 只重挂死亡回调；不在这里动 reconnectJob —— 本方法可能正运行在重连协程里，
+            // 只重挂死亡回调；不在这里动重连循环 —— 本方法可能正运行在重连协程里，
             // 在协程内部取消自己会让 withContext 在返回时抛 CancellationException，
             // 重连成功后的 Ready 状态就发布不出去。
             rebindDeath(binder)
@@ -215,41 +213,15 @@ class NexusRuntimeMonitor(
     /**
      * 启动自动重连循环。必须在持有本对象锁时调用。
      *
-     * 循环体只负责「等待 → 重探 → 发布状态」：重探失败时 [attempt] 已经推进了退避并
-     * 给出下一步计划，循环据此继续或结束（用尽即 Failed，由 attempt 写入状态）。
-     * 循环自己不取消自己；结束时只清理它占的槽位。
+     * 循环体只负责「等待 → 重探 → 发布状态」（见 [NexusReconnectLoop]）：重探失败时
+     * [attempt] 已经推进了退避并给出下一步计划，循环据此继续或结束。
      */
     private fun scheduleReconnectLocked(first: ReconnectPlan) {
-        reconnectJob?.cancel()
-        reconnectJob = scope.launch {
-            try {
-                var plan: ReconnectPlan? = first
-                while (isActive) {
-                    val current = plan ?: break
-                    delay(current.delayMs)
-                    val outcome = withContext(Dispatchers.Default) { attempt(reconnecting = true) }
-                    _state.value = outcome.state
-                    val following = outcome.nextRetry
-                    audit?.invoke(
-                        NexusAuditEvent(
-                            kind = NexusAuditKind.RECONNECT,
-                            atEpochMs = clock(),
-                            detail = if (following == null) {
-                                "reconnect attempt #${current.attempt} finished: ${outcome.state.phase}"
-                            } else {
-                                "reconnect attempt #${current.attempt} finished: ${outcome.state.phase}; next #${following.attempt}"
-                            },
-                        ),
-                    )
-                    plan = following
-                }
-            } finally {
-                synchronized(this@NexusRuntimeMonitor) {
-                    // 只清理自己占的槽位：期间可能已被新一轮重连或手动重探替换
-                    if (reconnectJob === coroutineContext[Job]) reconnectJob = null
-                }
-            }
-        }
+        reconnectLoop.start(
+            first = first,
+            attempt = { withContext(Dispatchers.Default) { attempt(reconnecting = true) } },
+            publish = { _state.value = it },
+        )
     }
 
     private fun failed(
