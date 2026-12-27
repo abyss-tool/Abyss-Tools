@@ -90,7 +90,13 @@ object AdbPairing {
         publicKey.copyInto(myInfo, 1)
         writePacket(channel, TYPE_PEER_INFO, encrypt(aesKey, 0, myInfo))
 
-        val (infoType, encrypted) = readPacket(channel)
+        // 我方已发出用共享密钥加密的 PeerInfo；对端在此之后关闭通道，最常见的原因是配对码不符
+        // 导致它解密失败（adbd 的行为），如实说明而不是只报「通道关闭」
+        val (infoType, encrypted) = try {
+            readPacket(channel)
+        } catch (e: IOException) {
+            throw IOException("配对失败：配对码不正确或已过期（对端在交换配对信息后关闭了通道）：${e.message}", e)
+        }
         if (infoType != TYPE_PEER_INFO) throw IOException("配对失败：服务端没有返回配对结果")
         val theirs = try {
             decrypt(aesKey, 0, encrypted)

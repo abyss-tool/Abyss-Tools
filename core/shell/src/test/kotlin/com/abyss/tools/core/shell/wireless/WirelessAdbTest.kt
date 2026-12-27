@@ -120,6 +120,7 @@ class WirelessAdbTest {
                     peer.soTimeout = 20_000
                     val input = peer.inputStream
                     val output = peer.outputStream
+                    // 「ping!」与「pong!」都是 5 字节：两端按同一长度收发
                     val request = ByteArray(5)
                     var read = 0
                     while (read < 5) {
@@ -127,7 +128,7 @@ class WirelessAdbTest {
                         if (count < 0) throw IllegalStateException("客户端提前关闭")
                         read += count
                     }
-                    output.write(if (String(request, Charsets.US_ASCII) == "ping") "pong!".toByteArray(Charsets.US_ASCII) else "?????".toByteArray(Charsets.US_ASCII))
+                    output.write(if (String(request, Charsets.US_ASCII) == "ping!") "pong!".toByteArray(Charsets.US_ASCII) else "?????".toByteArray(Charsets.US_ASCII))
                     output.flush()
                 }
             }.onFailure { failure[0] = it }
@@ -147,7 +148,7 @@ class WirelessAdbTest {
             val exported = tls.exportKeyingMaterial(AdbPairing.EXPORTER_LABEL, ByteArray(0), AdbPairing.EXPORTED_LENGTH)
             assertEquals(AdbPairing.EXPORTED_LENGTH, exported.size)
             assertArrayEquals(exported, tls.exportKeyingMaterial(AdbPairing.EXPORTER_LABEL, ByteArray(0), AdbPairing.EXPORTED_LENGTH))
-            tls.write("ping".toByteArray(Charsets.US_ASCII))
+            tls.write("ping!".toByteArray(Charsets.US_ASCII))
             val reply = ByteArrayOutputStream()
             while (reply.size() < 5) {
                 reply.write(tls.read() ?: break)

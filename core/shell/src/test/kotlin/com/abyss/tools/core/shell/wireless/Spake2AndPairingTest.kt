@@ -2,6 +2,8 @@ package com.abyss.tools.core.shell.wireless
 
 import java.io.IOException
 import java.util.ArrayDeque
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -50,14 +52,23 @@ class Spake2AndPairingTest {
         )
     }
 
-    /** 双向内存通道：两个方向各自一个队列，导出材料由测试给定。 */
-    private class FakeChannel(private val toPeer: ArrayDeque<ByteArray>, private val fromPeer: ArrayDeque<ByteArray>, private val exported: ByteArray) :
+    /** 双向内存通道：两个方向各自一个阻塞队列，没数据时等待（与真实套接字一致），只有对端关闭才返回 null。 */
+    private class Closed
+
+    private class FakeChannel(private val toPeer: LinkedBlockingQueue<Any>, private val fromPeer: LinkedBlockingQueue<Any>, private val exported: ByteArray) :
         ExportingChannel {
         override fun write(data: ByteArray) {
             toPeer.addLast(data.copyOf())
         }
 
-        override fun read(): ByteArray? = fromPeer.pollFirst()
+        override fun read(): ByteArray? {
+            val item = fromPeer.poll(10, TimeUnit.SECONDS) ?: throw IOException("测试通道等待对端数据超时")
+            return if (item is Closed) null else item as ByteArray
+        }
+
+        fun close() {
+            toPeer.addLast(Closed())
+        }
 
         override fun exportKeyingMaterial(label: ByteArray, context: ByteArray, length: Int): ByteArray {
             assertArrayEquals(AdbPairing.EXPORTER_LABEL, label)
@@ -66,7 +77,7 @@ class Spake2AndPairingTest {
         }
     }
 
-    private fun simulateServer(serverChannel: ExportingChannel, code: String, exported: ByteArray, expectKey: AdbKey) {
+    private fun simulateServer(serverChannel: FakeChannel, code: String, exported: ByteArray, expectKey: AdbKey) {
         val password = code.toByteArray(Charsets.US_ASCII) + exported
         val (type, aliceMessage) = AdbPairing.readPacket(serverChannel)
         assertEquals(AdbPairing.TYPE_SPAKE2_MSG, type)
@@ -78,7 +89,13 @@ class Spake2AndPairingTest {
 
         val (infoType, encrypted) = AdbPairing.readPacket(serverChannel)
         assertEquals(AdbPairing.TYPE_PEER_INFO, infoType)
-        val info = AdbPairing.decrypt(aesKey, 0, encrypted)
+        val info = try {
+            AdbPairing.decrypt(aesKey, 0, encrypted)
+        } catch (e: Exception) {
+            // 与 adbd 一致：解不开对端的 PeerInfo 就关闭通道
+            serverChannel.close()
+            return
+        }
         assertEquals(AdbPairing.PEER_INFO_SIZE, info.size)
         assertEquals(AdbPairing.PEER_INFO_TYPE_RSA_PUBLIC_KEY, info[0].toInt())
         val publicKey = info.sliceArray(1 until info.size).let { bytes ->
@@ -97,8 +114,8 @@ class Spake2AndPairingTest {
     fun pairingExchangesPublicKeyAndDeviceGuid() {
         val key = AdbKey.generate()
         val exported = ByteArray(64) { (it * 3).toByte() }
-        val toServer = ArrayDeque<ByteArray>()
-        val toClient = ArrayDeque<ByteArray>()
+        val toServer = LinkedBlockingQueue<Any>()
+        val toClient = LinkedBlockingQueue<Any>()
         val server = FakeChannel(toClient, toServer, exported)
         val client = FakeChannel(toServer, toClient, exported)
         val serverThread = Thread { simulateServer(server, "123456", exported, key) }
@@ -113,8 +130,8 @@ class Spake2AndPairingTest {
     fun wrongCodeFailsInsteadOfPretendingSuccess() {
         val key = AdbKey.generate()
         val exported = ByteArray(64)
-        val toServer = ArrayDeque<ByteArray>()
-        val toClient = ArrayDeque<ByteArray>()
+        val toServer = LinkedBlockingQueue<Any>()
+        val toClient = LinkedBlockingQueue<Any>()
         val server = FakeChannel(toClient, toServer, exported)
         val client = FakeChannel(toServer, toClient, exported)
         val serverThread = Thread { simulateServer(server, "123456", exported, key) }
@@ -139,7 +156,7 @@ class Spake2AndPairingTest {
         assertEquals(0x10, header[5].toInt())
         try {
             AdbPairing.header(AdbPairing.TYPE_PEER_INFO, 0)
-            AdbPairing.writePacket(FakeChannel(ArrayDeque(), ArrayDeque(), ByteArray(64)), 0, ByteArray(0))
+            AdbPairing.writePacket(FakeChannel(LinkedBlockingQueue(), LinkedBlockingQueue(), ByteArray(64)), 0, ByteArray(0))
             fail("空负载应被拒绝")
         } catch (e: IOException) {
             assertTrue(e.message != null)
