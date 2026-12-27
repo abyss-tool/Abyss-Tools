@@ -12,7 +12,7 @@ import android.os.IBinder
 import com.abyss.tools.core.shell.BatteryCommands
 import com.abyss.tools.core.shell.BatteryStatus
 import com.abyss.tools.core.shell.ShellGateway
-import com.abyss.tools.core.shell.ShizukuShellGateway
+import com.abyss.tools.core.shell.ShellGatewayHub
 import kotlin.concurrent.thread
 
 /**
@@ -37,10 +37,10 @@ import kotlin.concurrent.thread
  */
 class BatteryGuardService : Service() {
 
-    // v0.11.0：取 core:shell 进程级共享实例（与 ServiceRegistry 同一并发闸门）。
-    // feature 模块不可依赖 :app（依赖方向 app → feature），故不经 ServiceRegistry
-    // 而直接取网关的共享单例 —— 语义等价，闸门唯一。
-    private val gateway: ShellGateway = ShizukuShellGateway.shared
+    // ADR-022：经 ShellGatewayHub 取宿主装配的「内置优先」门面 —— 归墟常驻服务就绪时
+    // 命令在常驻服务内执行，否则回落 Shizuku 共享实例（同一并发闸门）。
+    // feature 模块不可依赖 :app（依赖方向 app → feature），故不经 ServiceRegistry。
+    private val gateway: ShellGateway = ShellGatewayHub.gateway()
 
     @Volatile
     private var loopRunning = false

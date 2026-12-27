@@ -39,10 +39,11 @@
            （`app/.../nexus`、`core/privilege`）—— 唯一取权入口不在调用图上扩散
            （句法级代理：按 `xxxClient.request(` 形态识别，非完整类型推导）；
        (d) 扫描面自检：`ui/` 下一个 Kotlin 文件都没扫到、或壳文件缺失，一律判失败。
-  I-11 后台直连登记制（过渡规则，终局走宿主注入）：`feature/<模块>/src/main` 里
-       `ShizukuShellGateway()` / `ShizukuShellGateway.shared` 的每处后台直连必须在
-       `BACKGROUND_DIRECT_SITES` 登记（路径 + 形态 + 处数）；未登记的新增直连即红灯，
-       登记后消失的条目按「僵尸登记」报错（迁移一处就销一处）。
+  I-11 后台门面注入（终局，ADR-022）：`feature/<模块>/src/main` 里零
+       `ShizukuShellGateway()` / `ShizukuShellGateway.shared` 直连 —— 后台组件（Receiver /
+       Service）一律经 `core:shell` 的 `ShellGatewayHub.gateway()` 取宿主装配的「内置优先」
+       门面；同时正向要求宿主 `app/` 必须调用 `ShellGatewayHub.install`（否则后台组件
+       静默回落 Shizuku，「内置特权为主」在后台失效）。
 
 用法：
   python3 tools/nexus_invariant_gate.py             # 正式校验
@@ -124,18 +125,13 @@ NEXUS_INJECT_RE = re.compile(r"\bgateway\s*=\s*registry\.nexusShellGateway\b")
 PRIVILEGE_REQUEST_RE = re.compile(r"\b\w*[cC]lient\s*\.\s*request\s*\(")
 PRIVILEGE_REQUEST_ALLOWED_DIRS = ("app/src/main/kotlin/com/abyss/tools/nexus", "core/privilege/src/main")
 
-# ── I-11：后台直连登记制 ────────────────────────────────────────────────
-# feature 模块不能反向依赖 :app，后台组件（Receiver / Service）拿不到宿主门面，
-# 暂以登记制锁死「不许再增加」；每条 = (仓库相对路径, 形态, 处数)。
-BACKGROUND_DIRECT_SITES = {
-    ("feature/blueprint/src/main/kotlin/com/abyss/tools/feature/blueprint/ScheduleAlarmReceiver.kt", "ShizukuShellGateway()"): 1,
-    ("feature/blueprint/src/main/kotlin/com/abyss/tools/feature/blueprint/TriggerReceiver.kt", "ShizukuShellGateway()"): 1,
-    ("feature/disguise/src/main/kotlin/com/abyss/tools/feature/disguise/BatteryGuardService.kt", "ShizukuShellGateway.shared"): 1,
-    ("feature/disguise/src/main/kotlin/com/abyss/tools/feature/disguise/DisguiseBootReceiver.kt", "ShizukuShellGateway.shared"): 2,
-    ("feature/guard/src/main/kotlin/com/abyss/tools/feature/guard/GuardOverlayService.kt", "ShizukuShellGateway()"): 1,
-}
+# ── I-11：后台门面注入（终局：零直连，ADR-022）────────────────────────
+# feature 模块不能反向依赖 :app，后台组件（Receiver / Service）一律经 core:shell 的
+# ShellGatewayHub.gateway() 取宿主装配的归墟门面；宿主必须在 app/ 里调用 install。
 DIRECT_CTOR_RE = re.compile(r"\bShizukuShellGateway\s*\(\s*\)")
 DIRECT_SHARED_RE = re.compile(r"\bShizukuShellGateway\s*\.\s*shared\b")
+# Kotlin 尾随 lambda 写法 `install { … }` 没有括号，两种形态都认
+HUB_INSTALL_RE = re.compile(r"\bShellGatewayHub\s*\.\s*install\s*(?:\(|\{)")
 FEATURE_GROUP = "feature"
 
 
@@ -495,35 +491,34 @@ def _background_hits(text: str, rel: str) -> dict[tuple[str, str], list[int]]:
 
 
 def check_background_direct_sites(root: Path = ROOT) -> list[str]:
-    """I-11：feature 后台直连登记制 —— 未登记的新增直连与僵尸登记都判失败。"""
+    """I-11：feature 后台门面注入 —— 任何 ShizukuShellGateway 直连都判失败。"""
     errors: list[str] = []
     base = root / FEATURE_GROUP
     modules = sorted(p for p in base.glob("*/src/main") if p.is_dir()) if base.is_dir() else []
     if not modules:
         return ["I-11 扫描面退化：feature/<模块>/src/main 一个模块目录都没扫到"]
-    found: dict[tuple[str, str], int] = {}
     for module in modules:
         for kt in sorted(module.rglob("*.kt")):
-            for key, lines in _background_hits(kt.read_text(encoding="utf-8"), str(kt.relative_to(root))).items():
-                found[key] = found.get(key, 0) + len(lines)
-                registered = BACKGROUND_DIRECT_SITES.get(key)
-                if registered is None:
+            for (rel, form), lines in _background_hits(kt.read_text(encoding="utf-8"), str(kt.relative_to(root))).items():
+                for line in lines:
                     errors.append(
-                        f"{key[0]}:{lines[0]} 未登记的后台直连 {key[1]}"
-                        "（I-11：feature 后台组件不得新增 ShizukuShellGateway 直连，须经宿主注入归墟门面）"
+                        f"{rel}:{line} 后台直连 {form}"
+                        "（I-11 / ADR-022：feature 后台组件不得直连 ShizukuShellGateway，"
+                        "须经 ShellGatewayHub.gateway() 取宿主注入的归墟门面）"
                     )
-                elif len(lines) > registered:
-                    errors.append(
-                        f"{key[0]}:{lines[registered]} 后台直连 {key[1]} 超出登记处数（登记 {registered}，实际 {len(lines)}）"
-                    )
-    for (rel_path, form), registered in sorted(BACKGROUND_DIRECT_SITES.items()):
-        key = (rel_path, form)
-        actual = found.get(key, 0)
-        if actual == 0:
-            errors.append(
-                f"I-11 僵尸登记：{rel_path} 的 {key[1]} 已无直连，请从 BACKGROUND_DIRECT_SITES 销记（登记 {registered}）"
-            )
     return errors
+
+
+def check_background_hub_installed(root: Path = ROOT) -> list[str]:
+    """I-11 正向要求：宿主必须装配 ShellGatewayHub，否则后台组件静默回落 Shizuku。"""
+    app_main = root / "app/src/main"
+    files = sorted(app_main.rglob("*.kt")) if app_main.is_dir() else []
+    if not files:
+        return ["I-11 扫描面退化：app/src/main 一个 Kotlin 文件都没扫到"]
+    for kt in files:
+        if HUB_INSTALL_RE.search(_blank_non_code(kt.read_text(encoding="utf-8"))):
+            return []
+    return ["I-11 宿主未装配 ShellGatewayHub.install：后台组件会静默回落 Shizuku 直连（内置特权为主在后台失效）"]
 
 
 def run_checks() -> list[str]:
@@ -539,6 +534,7 @@ def run_checks() -> list[str]:
     errors += check_ui_injection()
     errors += check_privilege_request_calls()
     errors += check_background_direct_sites()
+    errors += check_background_hub_installed()
     return errors
 
 
@@ -803,57 +799,82 @@ ProviderId.ABYSS_NEXUS to BASELINE_CAPS,
             str(check_privilege_request_calls(call_tree / "app")),
         )
 
-        # I-11 后台直连登记制（临时目录里的相对路径与登记表同构）
+        # I-11 后台门面注入（临时目录里的相对路径与真实仓库同构）
         feature = d / "feature/blueprint/src/main/kotlin/com/abyss/tools/feature/blueprint"
         feature.mkdir(parents=True)
         (feature / "ScheduleAlarmReceiver.kt").write_text(
-            "val runner = ActionRunner(ShizukuShellGateway())\n", encoding="utf-8"
+            "val gateway = ShellGatewayHub.gateway()\n", encoding="utf-8"
         )
         check(
-            "I-11 已登记的后台直连通过",
+            "I-11 经 ShellGatewayHub 取门面放行",
             not any("ScheduleAlarmReceiver" in e for e in check_background_direct_sites(d)),
             str(check_background_direct_sites(d)),
         )
         (feature / "ExtraReceiver.kt").write_text(
-            "val runner = ActionRunner(ShizukuShellGateway.shared)\n", encoding="utf-8"
+            "val runner = ActionRunner(ShizukuShellGateway())\n", encoding="utf-8"
         )
-        unregistered = check_background_direct_sites(d)
+        direct_ctor = check_background_direct_sites(d)
         check(
-            "I-11 未登记的新增直连必须被拒",
-            any("ExtraReceiver.kt:1 " in e and "未登记" in e for e in unregistered),
-            str(unregistered),
+            "I-11 构造直连必须被拒",
+            any("ExtraReceiver.kt:1 " in e and "ShizukuShellGateway()" in e for e in direct_ctor),
+            str(direct_ctor),
         )
         (feature / "ExtraReceiver.kt").write_text(
-            "// 历史写法 ShizukuShellGateway() 已迁走\nval runner = injected\n", encoding="utf-8"
+            "private val a = ShizukuShellGateway.shared\nprivate val b = ShizukuShellGateway.shared\n", encoding="utf-8"
+        )
+        direct_shared = check_background_direct_sites(d)
+        check(
+            "I-11 共享实例直连逐处被拒",
+            len([e for e in direct_shared if "ExtraReceiver.kt:" in e]) == 2
+            and any("ExtraReceiver.kt:2 " in e for e in direct_shared),
+            str(direct_shared),
+        )
+        (feature / "ExtraReceiver.kt").write_text(
+            "// 历史写法 ShizukuShellGateway() 已迁走\nval runner = ShellGatewayHub.gateway()\n", encoding="utf-8"
         )
         check(
             "I-11 注释里的直连不计",
-            not any("ExtraReceiver.kt" in e and "未登记" in e for e in check_background_direct_sites(d)),
+            not any("ExtraReceiver.kt" in e for e in check_background_direct_sites(d)),
             str(check_background_direct_sites(d)),
         )
-        disguised = d / "feature/disguise/src/main/kotlin/com/abyss/tools/feature/disguise"
-        disguised.mkdir(parents=True)
-        (disguised / "BatteryGuardService.kt").write_text(
-            "private val a = ShizukuShellGateway.shared\nprivate val b = ShizukuShellGateway.shared\n",
-            encoding="utf-8",
+        app_main = d / "app/src/main/kotlin/com/abyss/tools"
+        app_main.mkdir(parents=True, exist_ok=True)
+        (app_main / "AbyssApplication.kt").write_text(
+            "// ShellGatewayHub.install 只出现在注释里\nval registry = nexusFacade\n", encoding="utf-8"
         )
-        over = check_background_direct_sites(d)
+        missing = check_background_hub_installed(d)
         check(
-            "I-11 超出登记处数必须被拒",
-            any("BatteryGuardService.kt:2 " in e and "超出登记处数" in e for e in over),
-            str(over),
+            "I-11 宿主未装配 ShellGatewayHub 必须被拒",
+            any("未装配 ShellGatewayHub.install" in e for e in missing),
+            str(missing),
         )
-        zombies = [e for e in check_background_direct_sites(d) if "僵尸登记" in e]
+        (app_main / "AbyssApplication.kt").write_text(
+            "ShellGatewayHub.install { nexusFacade }\n", encoding="utf-8"
+        )
         check(
-            "I-11 登记后消失的条目按僵尸登记报错",
-            any("TriggerReceiver.kt" in e for e in zombies),
-            str(zombies),
+            "I-11 宿主尾随 lambda 装配通过",
+            not check_background_hub_installed(d),
+            str(check_background_hub_installed(d)),
+        )
+        (app_main / "AbyssApplication.kt").write_text(
+            "ShellGatewayHub.install(factory = { nexusFacade })\n", encoding="utf-8"
+        )
+        check(
+            "I-11 宿主括号装配通过",
+            not check_background_hub_installed(d),
+            str(check_background_hub_installed(d)),
         )
         (d / "feature").rename(d / "feature-moved")
         check(
             "I-11 扫描面退化必须 fail-closed",
             any("扫描面退化" in e for e in check_background_direct_sites(d)),
             str(check_background_direct_sites(d)),
+        )
+        (d / "app").rename(d / "app-moved")
+        check(
+            "I-11 宿主扫描面退化必须 fail-closed",
+            any("扫描面退化" in e for e in check_background_hub_installed(d)),
+            str(check_background_hub_installed(d)),
         )
 
     if failed:
@@ -872,7 +893,7 @@ def main() -> int:
         for e in errors:
             print(f"  · {e}", file=sys.stderr)
         return 1
-    print("✅ nexus_invariant_gate 通过：Provider/入口/纯JVM/SDK/净室/作用域/模块登记/授权点唯一/功能页注入面/后台直连登记全部符合")
+    print("✅ nexus_invariant_gate 通过：Provider/入口/纯JVM/SDK/净室/作用域/模块登记/授权点唯一/功能页注入面/后台门面注入全部符合")
     return 0
 
 

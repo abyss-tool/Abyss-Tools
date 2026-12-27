@@ -32,6 +32,7 @@ import com.abyss.tools.core.shell.ExecEvent
 import com.abyss.tools.core.shell.ExecJournal
 import com.abyss.tools.core.shell.ExecStream
 import com.abyss.tools.core.shell.ShellGateway
+import com.abyss.tools.core.shell.ShellGatewayHub
 import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ShizukuShellGateway
 import com.abyss.tools.core.linuxruntime.LinuxPluginPackages
@@ -541,6 +542,8 @@ object ServiceRegistry {
             channelStatus = { ShizukuMonitor.current() },
         )
         nexusShellGateway = nexusFacade
+        // 后台组件（Receiver / Service）经 ShellGatewayHub 取到同一份「内置优先」门面（ADR-022）
+        ShellGatewayHub.install { nexusFacade }
         // 执行流水 → 输出小窗：功能页不必各自实现「显示输出与失败原因」。
         ExecJournal.addListener(execConsoleFeed)
         // Binder 死亡即旧 grant 全部失效（N-NXS-003）：门面缓存的凭证同步作废。

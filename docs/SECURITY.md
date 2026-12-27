@@ -189,8 +189,13 @@ ghproxy.net / gh-proxy.com / ghproxy.cn / raw.gitmirror.com）。信任模型：
   不移植 XStealth；FG-1～FG-5 未清不得发布（N-NXS-004 §3）。
 - **审计**：取权 / 签发 / 吊销 / 作用域拒绝 / starter 失败落
   `DiagnosticsLog.Kind.NEXUS` + `SessionLog`；终端输入明文不入日志。
+- **后台组件同源取权**（ADR-022）：广播接收器与前台服务拿不到 ServiceRegistry，
+  经 `core:shell` 的 `ShellGatewayHub.gateway()` 取宿主在 Application 启动时装配的
+  归墟门面，与功能页是同一份「内置优先」门面；宿主未装配时才回落 Shizuku 共享实例，
+  门禁 `nexus_invariant_gate.py` 对 feature 模块里的 `ShizukuShellGateway` 直连零容忍，
+  并正向要求宿主调用 `ShellGatewayHub.install`。
 - **静态门禁**：`tools/nexus_invariant_gate.py`（Provider 七变体 / 入口唯一 /
-  功能页注入面零直连 I-10 / 后台直连登记制 I-11 /
+  功能页注入面零直连 I-10 / 后台组件经 ShellGatewayHub 注入零直连 I-11 /
   纯 JVM / targetSdk 28 / 净室 / 作用域）与 `tools/nexus_aidl_gate.py`
   （契约唯一 / 方法齐全 / 字段顺序 / 禁反射替代），均在 `local_gate.sh --jvm`。
 

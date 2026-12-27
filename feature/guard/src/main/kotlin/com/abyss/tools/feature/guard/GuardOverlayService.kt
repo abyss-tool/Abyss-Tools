@@ -22,7 +22,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import com.abyss.tools.core.shell.ShizukuShellGateway
+import com.abyss.tools.core.shell.ShellGatewayHub
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,7 +48,7 @@ class GuardOverlayService : Service() {
 
     private lateinit var settings: GuardSettings
     private val handler = Handler(Looper.getMainLooper())
-    private val gateway = ShizukuShellGateway()
+    private val gateway = ShellGatewayHub.gateway()
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     private var windowManager: WindowManager? = null

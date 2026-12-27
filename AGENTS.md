@@ -30,8 +30,10 @@
    `PrivilegeClient`（`:core:privilege`），`ShellGateway` 门面内部经它取权。
    静态门禁：`tools/nexus_invariant_gate.py`。功能页的 `ShellGateway` 注入只认
    `registry.nexusShellGateway`（I-10：`ui/` 下 `registry.shellGateway` 零容忍，
-   双壳成对改）；feature 后台组件的 `ShizukuShellGateway` 直连走登记制（I-11：
-   新增未登记即红，迁移一处须同步销记）。
+   双壳成对改）；feature 后台组件（Receiver / Service）一律经 `core:shell` 的
+   `ShellGatewayHub.gateway()` 取宿主装配的同一份「内置优先」门面，零
+   `ShizukuShellGateway` 直连（I-11 / ADR-022：直连即红，宿主未调用
+   `ShellGatewayHub.install` 也红）。
 2. **放行公式不变**：`PrivilegeSnapshot.allows(required)` 是唯一放行分支；
    Provider 排序只影响「先问谁」，禁止「活跃 Provider」硬判定短路。
 3. **Provider 七变体**：`ABYSS_NEXUS` 能力位只标 `BASELINE_CAPS`；

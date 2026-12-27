@@ -7,7 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
-import com.abyss.tools.core.shell.ShizukuShellGateway
+import com.abyss.tools.core.shell.ShellGatewayHub
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,7 +61,7 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
         val run = try {
             BlueprintEngine.execute(
                 manifest,
-                ShizukuShellGateway(),
+                ShellGatewayHub.gateway(),
                 // N-BP-001：调度场景的子蓝图解析器与前台执行同源（loadById）
                 resolver = { id -> store.loadById(id) },
             )
