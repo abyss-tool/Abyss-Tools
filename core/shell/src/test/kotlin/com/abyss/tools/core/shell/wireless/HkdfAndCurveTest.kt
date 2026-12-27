@@ -84,9 +84,10 @@ class HkdfAndCurveTest {
     fun spakeMaskPointsMatchBoringsslConstants() {
         assertEquals("5ada7e4bf6ddd9adb6626d32131c6b5c51a1e347a3478f53cfcf441b88eed12e", WirelessAdb.hex(Ed25519.encode(Ed25519.M)))
         assertEquals("10e3df0ae37d8e7a99b5fe74b44672103dbddcbd06af680d71329a11693bc778", WirelessAdb.hex(Ed25519.encode(Ed25519.N)))
-        // 乘以群阶得到单位元，说明 M、N 都在素数阶子群里
-        assertEquals(WirelessAdb.hex(Ed25519.encode(Ed25519.neutral())), WirelessAdb.hex(Ed25519.encode(Ed25519.multiply(Ed25519.L, Ed25519.M))))
-        assertEquals(WirelessAdb.hex(Ed25519.encode(Ed25519.neutral())), WirelessAdb.hex(Ed25519.encode(Ed25519.multiply(Ed25519.L, Ed25519.N))))
+        // M、N 由哈希生成，带小阶分量：乘以 8L（协因子 × 群阶）才回到单位元
+        val eightL = Ed25519.L.shiftLeft(3)
+        assertEquals(WirelessAdb.hex(Ed25519.encode(Ed25519.neutral())), WirelessAdb.hex(Ed25519.encode(Ed25519.multiply(eightL, Ed25519.M))))
+        assertEquals(WirelessAdb.hex(Ed25519.encode(Ed25519.neutral())), WirelessAdb.hex(Ed25519.encode(Ed25519.multiply(eightL, Ed25519.N))))
     }
 
     @Test

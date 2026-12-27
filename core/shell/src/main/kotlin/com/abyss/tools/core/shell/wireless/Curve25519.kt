@@ -140,6 +140,9 @@ object Ed25519 {
 
     private fun point(x: BigInteger, y: BigInteger) = Point(x.mod(P), y.mod(P))
 
+    /** 编码点的对象级入口（等价于 [Point.encode]）。 */
+    fun encode(point: Point): ByteArray = point.encode()
+
     /** 解码 32 字节；不在曲线上返回 null。 */
     fun decode(bytes: ByteArray): Point? {
         if (bytes.size != 32) return null

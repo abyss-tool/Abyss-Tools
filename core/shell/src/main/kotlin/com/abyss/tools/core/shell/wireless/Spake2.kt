@@ -51,7 +51,7 @@ class Spake2(private val role: Role, myName: ByteArray, theirName: ByteArray) {
         privateKey = scalar
         passwordScalar = mask
         val maskPoint = Ed25519.multiply(mask, if (role == Role.ALICE) Ed25519.M else Ed25519.N)
-        val message = Ed25519.encode(Ed25519.add(base, maskPoint))
+        val message = Ed25519.add(base, maskPoint).encode()
         myMessage = message
         return message
     }
@@ -67,7 +67,7 @@ class Spake2(private val role: Role, myName: ByteArray, theirName: ByteArray) {
         val theirs = Ed25519.decode(theirMessage) ?: throw IllegalArgumentException("对方消息不是曲线上的点")
         val peersMask = Ed25519.multiply(mask, if (role == Role.ALICE) Ed25519.N else Ed25519.M)
         val unmasked = Ed25519.add(theirs, Ed25519.negate(peersMask))
-        val shared = Ed25519.encode(Ed25519.multiply(scalar, unmasked))
+        val shared = Ed25519.multiply(scalar, unmasked).encode()
 
         val sha = MessageDigest.getInstance("SHA-512")
         fun update(data: ByteArray) {

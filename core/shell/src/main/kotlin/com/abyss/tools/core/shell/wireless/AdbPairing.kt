@@ -158,7 +158,7 @@ class ChannelReader private constructor(private val source: () -> ByteArray?) {
         val out = ByteArrayOutputStream(length)
         var position = 0
         while (position < buffer.size && out.size() < length) {
-            out.write(buffer[position])
+            out.write(buffer[position].toInt())
             position++
         }
         buffer = buffer.sliceArray(position until buffer.size)

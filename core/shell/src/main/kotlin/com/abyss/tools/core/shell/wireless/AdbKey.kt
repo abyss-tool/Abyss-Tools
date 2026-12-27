@@ -31,6 +31,7 @@ class AdbKey(val keyPair: KeyPair, val certificateDer: ByteArray, val certificat
 
     companion object {
         const val KEY_BITS: Int = 2048
+        const val DEFAULT_NAME: String = "AbyssTools"
 
         fun generate(random: SecureRandom = SecureRandom(), name: String = "AbyssTools"): AdbKey {
             val generator = KeyPairGenerator.getInstance("RSA")
@@ -38,13 +39,13 @@ class AdbKey(val keyPair: KeyPair, val certificateDer: ByteArray, val certificat
             return fromKeyPair(generator.generateKeyPair(), name, random)
         }
 
-        fun fromKeyPair(keyPair: KeyPair, name: String, random: SecureRandom = SecureRandom()): AdbKey {
+        fun fromKeyPair(keyPair: KeyPair, name: String = DEFAULT_NAME, random: SecureRandom = SecureRandom()): AdbKey {
             val certificate = X509SelfSigned.build(keyPair, name, random)
             return AdbKey(keyPair, certificate, X509SelfSigned.toPem(certificate))
         }
 
         /** 从 PKCS#8 私钥恢复（公钥从 RSA 私钥的模数与指数推导）。 */
-        fun fromPkcs8(pkcs8: ByteArray, name: String, random: SecureRandom = SecureRandom()): AdbKey {
+        fun fromPkcs8(pkcs8: ByteArray, name: String = DEFAULT_NAME, random: SecureRandom = SecureRandom()): AdbKey {
             val privateKey = KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(pkcs8)) as? java.security.interfaces.RSAPrivateCrtKey
                 ?: throw IllegalArgumentException("不是 RSA 私钥")
             val publicKey = KeyFactory.getInstance("RSA")
@@ -118,7 +119,7 @@ object AndroidPubkey {
         // rr = 2^(8*256*2) mod n
         val rr = BigInteger.ONE.shiftLeft(MODULUS_BYTES * 16).mod(modulus)
 
-        writeUint32(out, MODULUS_BYTES / 4)
+        writeUint32(out, BigInteger.valueOf((MODULUS_BYTES / 4).toLong()))
         writeUint32(out, n0inv)
         out.write(littleModulus)
         out.write(littleEndian(rr, MODULUS_BYTES))
