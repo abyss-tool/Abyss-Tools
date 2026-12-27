@@ -135,29 +135,44 @@ class WirelessAdbTest {
         }
         serverThread.start()
 
-        Socket("127.0.0.1", port).use { socket ->
-            socket.soTimeout = 20_000
-            val tls = Tls13Client(
-                input = BufferedInputStream(socket.getInputStream()),
-                output = BufferedOutputStream(socket.getOutputStream()),
-                clientCertificateDer = clientKey.certificateDer,
-                clientPrivateKey = clientKey.privateKey,
-            )
-            tls.handshake()
-            assertNotNull(tls.peerCertificate())
-            val exported = tls.exportKeyingMaterial(AdbPairing.EXPORTER_LABEL, ByteArray(0), AdbPairing.EXPORTED_LENGTH)
-            assertEquals(AdbPairing.EXPORTED_LENGTH, exported.size)
-            assertArrayEquals(exported, tls.exportKeyingMaterial(AdbPairing.EXPORTER_LABEL, ByteArray(0), AdbPairing.EXPORTED_LENGTH))
-            tls.write("ping!".toByteArray(Charsets.US_ASCII))
-            val reply = ByteArrayOutputStream()
-            while (reply.size() < 5) {
-                reply.write(tls.read() ?: break)
+        // 两端的失败都要看到：只报客户端一侧，会看不出服务端拒绝的是哪一步
+        var clientFailure: Throwable? = null
+        lateinit var tls: Tls13Client
+        try {
+            Socket("127.0.0.1", port).use { socket ->
+                socket.soTimeout = 20_000
+                tls = Tls13Client(
+                    input = BufferedInputStream(socket.getInputStream()),
+                    output = BufferedOutputStream(socket.getOutputStream()),
+                    clientCertificateDer = clientKey.certificateDer,
+                    clientPrivateKey = clientKey.privateKey,
+                )
+                tls.handshake()
+                assertNotNull(tls.peerCertificate())
+                val exported = tls.exportKeyingMaterial(AdbPairing.EXPORTER_LABEL, ByteArray(0), AdbPairing.EXPORTED_LENGTH)
+                assertEquals(AdbPairing.EXPORTED_LENGTH, exported.size)
+                assertArrayEquals(exported, tls.exportKeyingMaterial(AdbPairing.EXPORTER_LABEL, ByteArray(0), AdbPairing.EXPORTED_LENGTH))
+                tls.write("ping!".toByteArray(Charsets.US_ASCII))
+                val reply = ByteArrayOutputStream()
+                while (reply.size() < 5) {
+                    reply.write(tls.read() ?: break)
+                }
+                assertEquals("pong!", reply.toString("UTF-8"))
             }
-            assertEquals("pong!", reply.toString("UTF-8"))
+        } catch (t: Throwable) {
+            clientFailure = t
         }
         serverThread.join(20_000)
         serverSocket.close()
-        failure[0]?.let { throw AssertionError("服务端线程失败", it) }
+        val serverFailure = failure[0]
+        if (clientFailure != null || serverFailure != null) {
+            val trace = if (::tls.isInitialized) tls.handshakeTrace.joinToString(" -> ") else "（客户端尚未建连）"
+            throw AssertionError(
+                "TLS 互通失败（服务端套件：${cipherSuite ?: "JDK 默认"}）。客户端：$clientFailure；" +
+                    "握手轨迹：$trace；服务端：${describe(serverFailure)}",
+                clientFailure ?: serverFailure,
+            )
+        }
     }
 
     /** 服务端只开 AES-128-GCM-SHA256（adbd 的配对端口即如此）。 */
@@ -167,6 +182,20 @@ class WirelessAdbTest {
     /** 服务端按 JDK 默认顺序同时提供 1301 与 1302；客户端只声明 1301，服务端只能选 1301。 */
     @Test
     fun tls13HandshakeWhenServerOffersAes256First() = runTlsInterop(null)
+
+    /** 把异常及其原因链压成一行，服务端的告警原因都在这里。 */
+    private fun describe(failure: Throwable?): String {
+        if (failure == null) return "无异常"
+        val parts = mutableListOf<String>()
+        var current: Throwable? = failure
+        var depth = 0
+        while (current != null && depth < 6) {
+            parts += "${current.javaClass.simpleName}: ${current.message}"
+            current = current.cause
+            depth++
+        }
+        return parts.joinToString(" <- ")
+    }
 
     private fun writePacket(output: BufferedOutputStream, command: Int, arg0: Int, arg1: Int, payload: ByteArray) {
         val header = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)

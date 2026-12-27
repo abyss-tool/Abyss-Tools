@@ -56,6 +56,9 @@ class Tls13Client(
     /** 收到的握手消息字节流（可能跨多条记录）。 */
     private val handshakeBuffer = ByteArrayOutputStream()
 
+    /** 握手轨迹（只记消息类型与长度，不记内容）；供测试在失败时说明卡在哪一步。 */
+    internal val handshakeTrace: MutableList<String> = mutableListOf()
+
     var cipherSuite: Int = 0
         private set
 
@@ -68,6 +71,7 @@ class Tls13Client(
         val clientHello = buildClientHello(clientRandom, sessionId, xPublic)
         updateTranscript(clientHello)
         writeRecord(RECORD_HANDSHAKE, clientHello)
+        handshakeTrace += "send ClientHello ${clientHello.size}"
 
         val serverHello = readHandshakeMessage()
         if (typeOf(serverHello) != HANDSHAKE_SERVER_HELLO) {
@@ -82,6 +86,7 @@ class Tls13Client(
         if (cipherSuite != CIPHER_AES_128_GCM) {
             throw IOException("TLS 握手失败：服务端选择的密码套件不受支持（0x%04x）".format(cipherSuite))
         }
+        handshakeTrace += "recv ServerHello cipher=0x%04x".format(cipherSuite)
         val sharedSecret = X25519.scalarMult(xPrivate, hello.keyShare)
 
         val earlySecret = Hkdf.extract(ByteArray(0), ByteArray(Hkdf.HASH_LENGTH))
@@ -99,6 +104,7 @@ class Tls13Client(
         var certificateContext = ByteArray(0)
         while (serverFinishedHash == null) {
             val message = readHandshakeMessage()
+            handshakeTrace += "recv ${handshakeName(typeOf(message))} ${message.size}"
             when (typeOf(message)) {
                 HANDSHAKE_ENCRYPTED_EXTENSIONS -> updateTranscript(message)
                 HANDSHAKE_CERTIFICATE_REQUEST -> {
@@ -133,10 +139,12 @@ class Tls13Client(
             val certificate = handshakeMessage(HANDSHAKE_CERTIFICATE, buildClientCertificate(certificateContext))
             updateTranscript(certificate)
             writeRecord(RECORD_HANDSHAKE, certificate)
+            handshakeTrace += "send Certificate ${certificate.size}"
 
             val certificateVerify = buildClientCertificateVerify()
             updateTranscript(certificateVerify)
             writeRecord(RECORD_HANDSHAKE, certificateVerify)
+            handshakeTrace += "send CertificateVerify ${certificateVerify.size}"
         }
 
         val finishedHash = serverFinishedHash ?: throw IllegalStateException("握手摘要缺失")
@@ -151,6 +159,7 @@ class Tls13Client(
         val finished = handshakeMessage(HANDSHAKE_FINISHED, Hkdf.hmacSha256(finishedKey(clientHandshakeSecret), snapshotTranscript()))
         updateTranscript(finished)
         writeRecord(RECORD_HANDSHAKE, finished)
+        handshakeTrace += "send Finished ${finished.size}"
 
         installKeys(read = true, secret = serverApplicationSecret)
         installKeys(read = false, secret = clientApplicationSecret)
@@ -328,6 +337,18 @@ class Tls13Client(
         Hkdf.expandLabel(handshakeTrafficSecret, "finished", ByteArray(0), Hkdf.HASH_LENGTH)
 
     private fun typeOf(message: ByteArray): Int = message[0].toInt() and 0xff
+
+    private fun handshakeName(type: Int): String = when (type) {
+        HANDSHAKE_CLIENT_HELLO -> "ClientHello"
+        HANDSHAKE_SERVER_HELLO -> "ServerHello"
+        HANDSHAKE_ENCRYPTED_EXTENSIONS -> "EncryptedExtensions"
+        HANDSHAKE_CERTIFICATE -> "Certificate"
+        HANDSHAKE_CERTIFICATE_REQUEST -> "CertificateRequest"
+        HANDSHAKE_CERTIFICATE_VERIFY -> "CertificateVerify"
+        HANDSHAKE_FINISHED -> "Finished"
+        HANDSHAKE_NEW_SESSION_TICKET -> "NewSessionTicket"
+        else -> "type $type"
+    }
 
     private fun messageBody(message: ByteArray): ByteArray = message.sliceArray(HANDSHAKE_HEADER_LENGTH until message.size)
 
@@ -542,6 +563,7 @@ class Tls13Client(
         const val HANDSHAKE_CERTIFICATE_REQUEST: Int = 13
         const val HANDSHAKE_CERTIFICATE_VERIFY: Int = 15
         const val HANDSHAKE_FINISHED: Int = 20
+        const val HANDSHAKE_NEW_SESSION_TICKET: Int = 4
 
         const val EXT_SUPPORTED_GROUPS: Int = 10
         const val EXT_SIGNATURE_ALGORITHMS: Int = 13
