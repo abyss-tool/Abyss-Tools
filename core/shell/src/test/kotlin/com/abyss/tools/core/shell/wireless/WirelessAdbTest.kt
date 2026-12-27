@@ -137,25 +137,26 @@ class WirelessAdbTest {
 
         // 两端的失败都要看到：只报客户端一侧，会看不出服务端拒绝的是哪一步
         var clientFailure: Throwable? = null
-        lateinit var tls: Tls13Client
+        var tls: Tls13Client? = null
         try {
             Socket("127.0.0.1", port).use { socket ->
                 socket.soTimeout = 20_000
-                tls = Tls13Client(
+                val client = Tls13Client(
                     input = BufferedInputStream(socket.getInputStream()),
                     output = BufferedOutputStream(socket.getOutputStream()),
                     clientCertificateDer = clientKey.certificateDer,
                     clientPrivateKey = clientKey.privateKey,
                 )
-                tls.handshake()
-                assertNotNull(tls.peerCertificate())
-                val exported = tls.exportKeyingMaterial(AdbPairing.EXPORTER_LABEL, ByteArray(0), AdbPairing.EXPORTED_LENGTH)
+                tls = client
+                client.handshake()
+                assertNotNull(client.peerCertificate())
+                val exported = client.exportKeyingMaterial(AdbPairing.EXPORTER_LABEL, ByteArray(0), AdbPairing.EXPORTED_LENGTH)
                 assertEquals(AdbPairing.EXPORTED_LENGTH, exported.size)
-                assertArrayEquals(exported, tls.exportKeyingMaterial(AdbPairing.EXPORTER_LABEL, ByteArray(0), AdbPairing.EXPORTED_LENGTH))
-                tls.write("ping!".toByteArray(Charsets.US_ASCII))
+                assertArrayEquals(exported, client.exportKeyingMaterial(AdbPairing.EXPORTER_LABEL, ByteArray(0), AdbPairing.EXPORTED_LENGTH))
+                client.write("ping!".toByteArray(Charsets.US_ASCII))
                 val reply = ByteArrayOutputStream()
                 while (reply.size() < 5) {
-                    reply.write(tls.read() ?: break)
+                    reply.write(client.read() ?: break)
                 }
                 assertEquals("pong!", reply.toString("UTF-8"))
             }
@@ -166,7 +167,7 @@ class WirelessAdbTest {
         serverSocket.close()
         val serverFailure = failure[0]
         if (clientFailure != null || serverFailure != null) {
-            val trace = if (::tls.isInitialized) tls.handshakeTrace.joinToString(" -> ") else "（客户端尚未建连）"
+            val trace = tls?.handshakeTrace?.joinToString(" -> ") ?: "（客户端尚未建连）"
             throw AssertionError(
                 "TLS 互通失败（服务端套件：${cipherSuite ?: "JDK 默认"}）。客户端：$clientFailure；" +
                     "握手轨迹：$trace；服务端：${describe(serverFailure)}",
