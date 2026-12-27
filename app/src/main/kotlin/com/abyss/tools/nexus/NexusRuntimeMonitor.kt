@@ -51,12 +51,6 @@ data class NexusRuntimeState(
         get() = binderAlive && phase == NexusPhase.Ready && NexusCapability.NEW_PROCESS in capabilities
 }
 
-/** 一次探测的结果：新状态，以及（自动重连中失败时）下一步应等待的重试计划。 */
-internal data class ProbeOutcome(
-    val state: NexusRuntimeState,
-    val nextRetry: ReconnectPlan?,
-)
-
 /**
  * 归墟 Binder 监控：发现服务 / 读运行信息 / 挂死亡回调 / 自动重连。
  *
