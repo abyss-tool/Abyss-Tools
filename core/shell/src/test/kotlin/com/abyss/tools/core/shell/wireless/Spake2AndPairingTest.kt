@@ -61,7 +61,7 @@ class Spake2AndPairingTest {
 
         override fun exportKeyingMaterial(label: ByteArray, context: ByteArray, length: Int): ByteArray {
             assertArrayEquals(AdbPairing.EXPORTER_LABEL, label)
-            assertEquals(11, label.size)
+            assertEquals(10, label.size)
             return exported.copyOf()
         }
     }

@@ -23,7 +23,7 @@ import javax.crypto.spec.SecretKeySpec
  * 自己完成一次 TLS 1.3 握手，顺便拿到导出材料。握手之后的连接（无线调试的
  * 连接端口）不需要导出材料，照旧用系统 `SSLSocket`。
  *
- * 支持范围：1-RTT、X25519、AES-128/256-GCM、服务端要求客户端证书（RSA）。
+ * 支持范围：1-RTT、X25519、AES-128-GCM（SHA-256）、服务端要求客户端证书（RSA）。
  * 不校验服务端证书链（与 adb 客户端一致：配对的正确性由配对码的 PAKE 保证），
  * 但会校验服务端的 CertificateVerify 签名与 Finished。
  * 单测用 JDK 自带的 TLS 1.3 服务端做对端核对握手流程，密钥调度用 RFC 8448 向量核对。
@@ -78,7 +78,8 @@ class Tls13Client(
             throw IOException("TLS 握手失败：服务端要求重新协商，本实现不支持")
         }
         updateTranscript(serverHello)
-        if (cipherSuite != CIPHER_AES_128_GCM && cipherSuite != CIPHER_AES_256_GCM) {
+        // 本实现的密钥调度与摘要全程 SHA-256，只协商 AES-128-GCM-SHA256；其它套件直接拒绝
+        if (cipherSuite != CIPHER_AES_128_GCM) {
             throw IOException("TLS 握手失败：服务端选择的密码套件不受支持（0x%04x）".format(cipherSuite))
         }
         val sharedSecret = X25519.scalarMult(xPrivate, hello.keyShare)
@@ -115,7 +116,7 @@ class Tls13Client(
                     updateTranscript(message)
                 }
                 HANDSHAKE_FINISHED -> {
-                    val expected = Hkdf.hmacSha256(serverHandshakeSecret, snapshotTranscript())
+                    val expected = Hkdf.hmacSha256(finishedKey(serverHandshakeSecret), snapshotTranscript())
                     if (!expected.contentEquals(messageBody(message))) {
                         throw IOException("TLS 握手失败：服务端 Finished 校验不一致")
                     }
@@ -147,7 +148,7 @@ class Tls13Client(
         val serverApplicationSecret = Hkdf.deriveSecret(masterSecret, "s ap traffic", finishedHash)
         exporterMasterSecret = Hkdf.deriveSecret(masterSecret, "exp master", finishedHash)
 
-        val finished = handshakeMessage(HANDSHAKE_FINISHED, Hkdf.hmacSha256(clientHandshakeSecret, snapshotTranscript()))
+        val finished = handshakeMessage(HANDSHAKE_FINISHED, Hkdf.hmacSha256(finishedKey(clientHandshakeSecret), snapshotTranscript()))
         updateTranscript(finished)
         writeRecord(RECORD_HANDSHAKE, finished)
 
@@ -195,8 +196,7 @@ class Tls13Client(
     // ── 记录层 ──────────────────────────────────────────────────────────
 
     private fun installKeys(read: Boolean, secret: ByteArray) {
-        val length = if (cipherSuite == CIPHER_AES_256_GCM) 32 else 16
-        val key = Hkdf.expandLabel(secret, "key", ByteArray(0), length)
+        val key = Hkdf.expandLabel(secret, "key", ByteArray(0), KEY_LENGTH)
         val iv = Hkdf.expandLabel(secret, "iv", ByteArray(0), IV_LENGTH)
         if (read) {
             readKey = key
@@ -323,6 +323,10 @@ class Tls13Client(
 
     private fun snapshotTranscript(): ByteArray = Hkdf.sha256(transcriptBytes.toByteArray())
 
+    /** RFC 8446 §4.4.4：verify_data 的 HMAC 密钥是流量密钥派生出的 finished_key，而不是流量密钥本身。 */
+    private fun finishedKey(handshakeTrafficSecret: ByteArray): ByteArray =
+        Hkdf.expandLabel(handshakeTrafficSecret, "finished", ByteArray(0), Hkdf.HASH_LENGTH)
+
     private fun typeOf(message: ByteArray): Int = message[0].toInt() and 0xff
 
     private fun messageBody(message: ByteArray): ByteArray = message.sliceArray(HANDSHAKE_HEADER_LENGTH until message.size)
@@ -347,7 +351,8 @@ class Tls13Client(
         body.write(clientRandom)
         body.write(sessionId.size)
         body.write(sessionId)
-        body.write(byteArrayOf(0, 4, 0x13, 0x01, 0x13, 0x02))
+        // 只提供 AES-128-GCM-SHA256：密钥调度全程 SHA-256，不与 SHA-384 套件兼容
+        body.write(byteArrayOf(0, 2, 0x13, 0x01))
         body.write(byteArrayOf(1, 0))
 
         val extensions = ByteArrayOutputStream()
@@ -358,7 +363,8 @@ class Tls13Client(
             extensions.write(data.size and 0xff)
             extensions.write(data)
         }
-        extension(EXT_SUPPORTED_VERSIONS, byteArrayOf(0x03, 0x04))
+        // ClientHello 里 supported_versions 是带 1 字节长度前缀的向量（ServerHello 里才是裸的 2 字节）
+        extension(EXT_SUPPORTED_VERSIONS, byteArrayOf(0x02, 0x03, 0x04))
         extension(EXT_SUPPORTED_GROUPS, byteArrayOf(0, 2, 0x00, 0x1d))
         extension(EXT_KEY_SHARE, byteArrayOf(0, 36, 0x00, 0x1d, 0, 32) + keyShare)
         extension(EXT_SIGNATURE_ALGORITHMS, CLIENT_SIGNATURE_ALGORITHMS)
@@ -544,7 +550,6 @@ class Tls13Client(
 
         const val GROUP_X25519: Int = 0x001d
         const val CIPHER_AES_128_GCM: Int = 0x1301
-        const val CIPHER_AES_256_GCM: Int = 0x1302
 
         const val SIG_RSA_PKCS1_SHA256: Int = 0x0401
         const val SIG_RSA_PKCS1_SHA384: Int = 0x0501
@@ -570,6 +575,7 @@ class Tls13Client(
         const val ALERT_CLOSE_NOTIFY: Int = 0
 
         private const val TRANSFORMATION: String = "AES/GCM/NoPadding"
+        private const val KEY_LENGTH: Int = 16
         private const val TAG_LENGTH: Int = 16
         private const val IV_LENGTH: Int = 12
         private const val RECORD_HEADER_LENGTH: Int = 5

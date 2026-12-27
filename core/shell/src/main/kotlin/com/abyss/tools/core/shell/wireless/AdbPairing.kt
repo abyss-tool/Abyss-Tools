@@ -39,7 +39,7 @@ object AdbPairing {
     const val PEER_INFO_TYPE_DEVICE_GUID: Int = 1
     const val MAX_PAYLOAD: Int = PEER_INFO_SIZE * 2
 
-    /** 导出材料标签：adb 用的是 `sizeof("adb-label")`，即带结尾 NUL 的 11 字节。 */
+    /** 导出材料标签：adb 用的是 `sizeof("adb-label")`，即带结尾 NUL 的 10 字节。 */
     val EXPORTER_LABEL: ByteArray = byteArrayOf(0x61, 0x64, 0x62, 0x2d, 0x6c, 0x61, 0x62, 0x65, 0x6c, 0x00)
 
     const val EXPORTED_LENGTH: Int = 64

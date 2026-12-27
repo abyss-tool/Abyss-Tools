@@ -56,12 +56,14 @@ class HkdfAndCurveTest {
 
     @Test
     fun x25519MatchesRfc7748Vectors() {
-        val scalar = hex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4")
+        // RFC 7748 §6.1：标量须先按 decodeScalar25519 夹取再运算
+        val scalar = X25519.clamp(hex("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4"))
         val u = hex("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c")
         assertEquals("c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552", WirelessAdb.hex(X25519.scalarMult(scalar, u)))
 
-        val nine = ByteArray(32).also { it[0] = 9 }
-        assertEquals("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a", WirelessAdb.hex(X25519.scalarMult(nine, nine)))
+        // RFC 7748 §5.2 迭代向量第 1 轮：标量与 u 坐标都是基点
+        val base = X25519.basePoint()
+        assertEquals("422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079", WirelessAdb.hex(X25519.scalarMult(X25519.clamp(base), base)))
 
         // 两侧各自生成密钥后交换公钥，必须得到同一个共享密钥
         val a = X25519.generatePrivate(java.security.SecureRandom())

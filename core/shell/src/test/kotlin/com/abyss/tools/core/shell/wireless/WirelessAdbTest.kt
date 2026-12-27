@@ -79,7 +79,7 @@ class WirelessAdbTest {
         }
     }
 
-    private fun runTlsInterop(cipher: String) {
+    private fun runTlsInterop(cipherSuite: String?) {
         val serverKey = AdbKey.generate()
         val clientKey = AdbKey.generate()
         val password = "server".toCharArray()
@@ -109,7 +109,8 @@ class WirelessAdbTest {
 
         val serverSocket = serverContext.serverSocketFactory.createServerSocket(0) as SSLServerSocket
         serverSocket.enabledProtocols = arrayOf("TLSv1.3")
-        serverSocket.enabledCipherSuites = arrayOf(cipher)
+        // null = 按 JDK 默认顺序（同时提供 1301 与 1302），用来确认客户端只会协商到 1301
+        serverSocket.enabledCipherSuites = cipherSuite?.let { arrayOf(it) } ?: serverSocket.enabledCipherSuites
         serverSocket.needClientAuth = true
         val port = serverSocket.localPort
         val failure = arrayOf<Throwable?>(null)
@@ -158,11 +159,13 @@ class WirelessAdbTest {
         failure[0]?.let { throw AssertionError("服务端线程失败", it) }
     }
 
-    @Test
-    fun tls13HandshakeAgainstJdkServerWithAes256() = runTlsInterop("TLS_AES_256_GCM_SHA384")
-
+    /** 服务端只开 AES-128-GCM-SHA256（adbd 的配对端口即如此）。 */
     @Test
     fun tls13HandshakeAgainstJdkServerWithAes128() = runTlsInterop("TLS_AES_128_GCM_SHA256")
+
+    /** 服务端按 JDK 默认顺序同时提供 1301 与 1302；客户端只声明 1301，服务端只能选 1301。 */
+    @Test
+    fun tls13HandshakeWhenServerOffersAes256First() = runTlsInterop(null)
 
     private fun writePacket(output: BufferedOutputStream, command: Int, arg0: Int, arg1: Int, payload: ByteArray) {
         val header = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
