@@ -141,7 +141,8 @@ class Tls13Client(
             writeRecord(RECORD_HANDSHAKE, certificate)
             handshakeTrace += "send Certificate ${certificate.size}"
 
-            val certificateVerify = buildClientCertificateVerify()
+            // 消息体必须带上 4 字节握手头（类型 + 长度），握手摘要也按带头的完整消息计算
+            val certificateVerify = handshakeMessage(HANDSHAKE_CERTIFICATE_VERIFY, buildClientCertificateVerify())
             updateTranscript(certificateVerify)
             writeRecord(RECORD_HANDSHAKE, certificateVerify)
             handshakeTrace += "send CertificateVerify ${certificateVerify.size}"
