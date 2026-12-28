@@ -66,6 +66,7 @@ docs/
 | [`CURRENT_STATE.md`](CURRENT_STATE.md) / [`NEXT_STEPS.md`](NEXT_STEPS.md) | ACTIVE（每批次更新） |
 | [`AGENT_RULES.md`](AGENT_RULES.md) / [`SESSION_HANDOVER_TEMPLATE.md`](SESSION_HANDOVER_TEMPLATE.md) / [`RECOVERY_GUIDE.md`](RECOVERY_GUIDE.md) | ACTIVE |
 | [`ARCHIVE_COMPLETION_REPORT.md`](ARCHIVE_COMPLETION_REPORT.md) | 本批次完结报告 |
+| [`sessions/2026-12-29_工程档案批次.md`](sessions/2026-12-29_工程档案批次.md) | 会话交接记录（AGENT_RULES §3.4） | 存档 |
 
 ### 2.6 qa/ · releases/ · specifications/ · archive/
 
@@ -80,7 +81,7 @@ docs/
 
 | 文件 | 类别 | 说明 |
 |---|---|---|
-| `docs/归墟引擎_实施进度.md` | 实施进度（归域引擎单一事实源） | 基线 v0.12.100 时期，随批次更新 |
+| `docs/归墟引擎_实施进度.md` | 实施进度（归墟引擎单一事实源） | 基线 v0.12.100 时期，随批次更新 |
 | `docs/深渊工具_代码审查方案.md` | 审查方案 | 2026-12-28 落档（N-ENG-012 前身）；持久化落地物 = tools/ 五门禁 |
 | `docs/深渊工具_全仓自检方案.md` | 自检方案 v4 | 基线 v0.12.136；编排工具 tools/verify_selfcheck.sh |
 | `docs/深渊工具_L6真机验收清单.md` | 验收清单 | 40 工具逐页生效态断言；待真机执行 |
@@ -90,6 +91,8 @@ docs/
 | `docs/abyss-specs/`（422 份） | 规格正文 | spec_lint 登记，唯一权威 |
 
 ## 4. 子仓索引
+
+> 生效条件：下列子仓交接档案随各自 PR 合并后进入该仓 main；合并前仅存在于 PR 分支。
 
 | 仓库 | 入口 | 状态 |
 |---|---|---|
@@ -109,3 +112,4 @@ ACTIVE（在维护）｜PENDING_APPROVAL（待负责人）｜待确认（蓝图�
 |---|---|---|
 | 0.1 | 2026-12-29 | 首版：目录树 + 本批次 35 文件 + 存量过程文档编目 + 子仓索引。 |
 | 0.2 | 2026-12-29 | 子仓表回填 PR 链接（Release #5 / Plugins #13 / linux #18 / app-builder #15 / virus-guard #12；主仓 #404）。 |
+| 0.3 | 2026-12-29 | 独立审查修正：补 sessions 索引行；归墟错字；子仓档案生效条件说明。 |

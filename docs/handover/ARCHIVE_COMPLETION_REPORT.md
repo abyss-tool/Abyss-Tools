@@ -44,7 +44,7 @@
 | 16 项主裁决 | 12 项有据恢复（R-5a/b/c、P2A-D-1α-1/D-2α/D-3/D-5/D-6(b)/D-7/D-8/D-9/D-10）；构成清单待补录 |
 | G-1～G-11 | 8 项有据（G-1(E1)/G-4/G-5/G-6/G-7/G-8/G-10/G-11）；G-2/G-3/G-9 待补录 |
 | 六处历史重构项 | 逐项核验完毕（`docs/reviews/specification/P2-A六处历史重构项核验.md`）：无与裁决矛盾处；全部建议负责人过目，重点⑤ C1 后缀匹配语义 |
-| D-x/G-x 编号命名空间冲突 | 实锤 D 族 7 组 / G 族 2 组同名异义（ADR-023 vs 签批表），混用点 6 处实测摘录；三方案待裁决（建议 A 限定前缀）（`docs/reviews/specification/P2-A编号命名空间冲突审查.md`） |
+| D-x/G-x 编号命名空间冲突 | 确认 D 族 6 组 + 潜在 1 组（D-4）/ G 族 2 组同名异义（ADR-023 vs 签批表），混用点 6 处实测摘录；三方案待裁决（建议 A 限定前缀）（`docs/reviews/specification/P2-A编号命名空间冲突审查.md`） |
 | U1～U7 蓝图 | 重建 8 文件（含编码准入链与回滚点）；非历史原始蓝图，头部已声明 |
 | 编码准入条件当前状态 | 四环全部未闭合：#403 未合并 → 签批表未签署 → 编码授权未明示 → 蓝图未确认（`docs/handover/NEXT_STEPS.md` 决策点 A～D） |
 
@@ -78,10 +78,10 @@
 
 | 项 | 值 |
 |---|---|
-| 归档分支 | `docs/project-process-archive`（基于 main `bf221fe0`；建档前确认分支名不存在；本提交为分支第 2 提交） |
+| 归档分支 | `docs/project-process-archive`（基于 main `bf221fe0`；建档前确认分支名不存在） |
 | **主仓归档 PR** | **[#404](https://github.com/abyss-tool/Abyss-Tools/pull/404)**（批次 1 提交 `2b40738d`：38 文件 +2181 行；本报告回填为批次 2 提交） |
 | 子仓交接 PR ×5 | 发布仓 [#5](https://github.com/abyss-tool/Abyss-Tools-Release/pull/5)（`0a5e174`）｜ 插件中心 [#13](https://github.com/abyss-tool/Abyss-Plugins/pull/13)（`033a15d`）｜ linux [#18](https://github.com/abyss-tool/abyss-plugin-linux/pull/18)（`6adf477`）｜ app-builder [#15](https://github.com/abyss-tool/abyss-plugin-app-builder/pull/15)（`2343442`）｜ virus-guard [#12](https://github.com/abyss-tool/abyss-plugin-virus-guard/pull/12)（`0538895`） |
-| 文件变更数量 | 主仓 38（37A + 1M）+ 本回填提交；子仓各 1A |
+| 文件变更数量 | 主仓 40 文件（39 新增 + AGENTS.md 1 修改；行数以 PR #404 实际 diff 为准）；子仓各 1A |
 | 未提交成果 | 无（会话工作区 evidence/ 为原始 API 证据快照，按设计不入库——报告内数据均可由 GitHub 独立复验） |
 | 状态 | 全部 6 个 PR open，**等待负责人审核，不自行合并** |
 | CI 终态（2026-12-29 实测） | 主仓 #404 @ `b232b8e9`：4/4 success（PR Title / PR Guard / Build & Test / Validate Manifests）；Release #5、Plugins #13、linux #18（3/3）、app-builder #15（签名任务 skipped 属 docs-only 条件跳过）、virus-guard #12 全部 success |
@@ -103,3 +103,4 @@
 | 0.1 | 2026-12-29 | 首版（F 节占位）。 |
 | 0.2 | 2026-12-29 | F 节回填：主仓 PR #404 + 子仓 PR ×5（含 commit SHA）；状态 = 全部待审。 |
 | 0.3 | 2026-12-29 | 补记六 PR CI 终态（全绿）；附会话交接记录 sessions/。 |
+| 0.4 | 2026-12-29 | 独立审查修正：D 族计数口径、分支/文件计数改为以 PR 实际 diff 为准；归墟错字。 |

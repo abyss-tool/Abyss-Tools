@@ -54,7 +54,7 @@
                         组合层(P3)：UNTESTED 产生 / verdict 唯一消费(强制句②)
                                                             ▼
         引擎前置状态机(P2-B,:core:privilege)：INSPECTING→DEVICE_IDENTIFIED
-        →COMPATIBILITY_CHECKING→COMPATIBILITY_CONFIRMED→(授权段→AUTHENTICATED…)
+        →COMPATIBILITY_CHECKING→COMPATIBILITY_CONFIRMED→(授权段 AUTHORIZATION_PENDING/AUTHORIZING/VERIFYING→AUTHORIZED)
                                                             ▼
         PrivilegeBackend SPI(P2-B) ◄── BackendRegistry ── Track A ROOT_SU(P4)
 ```
@@ -89,3 +89,4 @@
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-12-29 | 首版：ADR 索引 + 归墟不变式 + 权限引擎规划架构（明确标注未实施）。 |
+| 0.2 | 2026-12-29 | 独立审查修正：授权段状态名误写 AUTHENTICATED → 规格名 AUTHORIZED（N-RTB-001 FR-014）。 |

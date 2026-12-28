@@ -26,6 +26,8 @@ ls docs/decisions/pending/                   # 签批表是否已签署移走
 
 GitHub 状态用公开 API（无需令牌）：`https://api.github.com/repos/abyss-tool/Abyss-Tools/pulls?state=open`。
 
+**限流回退**：未认证 API 按出口 IP 限流（60 次/小时；共享出口 IP 可能已耗尽，返回 403 `API rate limit exceeded`）。此时改用：`git clone` / `git fetch` 读取分支与提交；或网页端 `https://github.com/abyss-tool/Abyss-Tools/pulls` 查看 PR 与 CI。不要为了绕过限流而索要凭据——只读恢复不需要凭据。
+
 ## 3. 授权判定规则（不得凭聊天记录推断）
 
 - `CURRENT_STATE.md` §授权状态 + `docs/project/DECISION_LOG.md` 是授权状态的仓库内事实源；
@@ -37,7 +39,7 @@ GitHub 状态用公开 API（无需令牌）：`https://api.github.com/repos/aby
 | 仓库 | 恢复入口 |
 |---|---|
 | `abyss-tool/Abyss-Tools` | 本指南 + `docs/handover/`（权威） |
-| `abyss-tool/Abyss-Tools-Release` | 其 `docs/handover/REPO_HANDOVER.md`（本批次起） |
+| `abyss-tool/Abyss-Tools-Release` | 其 `docs/handover/REPO_HANDOVER.md`（随该仓归档 PR 合并进入 main；合并前见该仓 PR 分支） |
 | `abyss-tool/Abyss-Plugins` | 同上 |
 | `abyss-tool/abyss-plugin-{linux,app-builder,virus-guard}` | 同上 |
 
@@ -57,3 +59,4 @@ GitHub 状态用公开 API（无需令牌）：`https://api.github.com/repos/aby
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-12-29 | 首版。 |
+| 0.2 | 2026-12-29 | 独立审查补充：API 限流回退方案；子仓档案生效条件。 |
