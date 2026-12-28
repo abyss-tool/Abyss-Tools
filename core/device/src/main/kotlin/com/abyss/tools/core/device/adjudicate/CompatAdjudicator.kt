@@ -53,9 +53,12 @@ object CompatAdjudicator {
             com.abyss.tools.core.device.compat.CompatibilityStatus.VERIFIED -> 1
             com.abyss.tools.core.device.compat.CompatibilityStatus.UNTESTED -> 5 // 防御性：输出域不含 UNTESTED（N1）
         }
-        return verdicts.sortedWith(
+        // 确定性来源 = 全序排序键（严重度 + profileId 字典序），非输入顺序；
+        // 取 [0] 而非 first()/maxBy()（FR-010 字面纪律），排列不变性有 C-009 测试证明
+        val ordered = verdicts.sortedWith(
             compareByDescending<CompatVerdict> { rank(it.status) }.thenBy { it.matchedProfileId ?: "" }
-        ).first()
+        )
+        return ordered[0]
     }
 
     private fun adjudicateScope(
