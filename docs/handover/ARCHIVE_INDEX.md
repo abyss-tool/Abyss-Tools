@@ -34,15 +34,19 @@ docs/
 
 | 文件 | 类别 | 状态 | 关联 |
 |---|---|---|---|
-| [`pending/P2-A签批包/`](../decisions/pending/P2-A签批包/README.md)（9 文件：完整恢复候选版 / 关联矩阵 / 六处重构专项审查 / 命名空间最终方案 / 准入核验报告 / U1～U7 确认版 / 最终签署与授权页 / 编码启动前检查清单 / README） | 决策（签批包） | **PENDING_APPROVAL**（待负责人裁决 + 签署 + 授权） | PR #403（已合并）/ DL-004 / DL-009 |
-| ↳ [`完整恢复候选版`](../decisions/pending/P2-A签批包/P2-A最终负责人逐项签批表_完整恢复候选版.md) | 签批表（39 栏位） | PENDING_APPROVAL |
-| ↳ [`16项主裁决与G-1至G-11关联矩阵`](../decisions/pending/P2-A签批包/P2-A16项主裁决与G-1至G-11关联矩阵.md) | 关联矩阵 | 参考 |
-| ↳ [`六处历史规格重构专项审查`](../decisions/pending/P2-A签批包/P2-A六处历史规格重构专项审查.md) | 专项审查（C1 三选一） | PENDING_APPROVAL |
-| ↳ [`编号命名空间冲突最终处理方案`](../decisions/pending/P2-A签批包/P2-A编号命名空间冲突最终处理方案.md) | 方案 | PENDING_APPROVAL |
-| ↳ [`编码准入核验报告`](../decisions/pending/P2-A签批包/P2-A编码准入核验报告.md) | 准入核验（PASS 8 / PENDING 7） | 参考 |
-| ↳ [`U1～U7负责人确认版`](../decisions/pending/P2-A签批包/P2-A-U1～U7负责人确认版.md) | 蓝图确认 | PENDING_APPROVAL |
-| ↳ [`负责人最终签署与授权页`](../decisions/pending/P2-A签批包/P2-A负责人最终签署与授权页.md) | 签署与授权 | PENDING_APPROVAL |
-| ↳ [`编码启动前最终检查清单`](../decisions/pending/P2-A签批包/P2-A编码启动前最终检查清单.md) | 清单 | 参考 |
+| [`approved/P2-A签批表_代行裁决记录.md`](../decisions/approved/P2-A签批表_代行裁决记录.md) | 决策（代行裁决正式记录：10 项结论 / 理由 / 放弃方案 / 风险） | APPROVED | DL-007 / DL-010 / DL-011 |
+
+| 文件 | 类别 | 状态 | 关联 |
+|---|---|---|---|
+| [`pending/P2-A签批包/`](../decisions/approved/P2-A签批包/README.md)（9 文件：完整恢复候选版 / 关联矩阵 / 六处重构专项审查 / 命名空间最终方案 / 准入核验报告 / U1～U7 确认版 / 最终签署与授权页 / 编码启动前检查清单 / README） | 决策（签批包） | **APPROVED（DL-010 代行裁决 · 2026-12-29）** | PR #403（已合并）/ DL-004 / DL-009 / DL-010 |
+| ↳ [`完整恢复候选版`](../decisions/approved/P2-A签批包/P2-A最终负责人逐项签批表_完整恢复候选版.md) | 签批表（39 栏位） | PENDING_APPROVAL |
+| ↳ [`16项主裁决与G-1至G-11关联矩阵`](../decisions/approved/P2-A签批包/P2-A16项主裁决与G-1至G-11关联矩阵.md) | 关联矩阵 | 参考 |
+| ↳ [`六处历史规格重构专项审查`](../decisions/approved/P2-A签批包/P2-A六处历史规格重构专项审查.md) | 专项审查（C1 三选一） | PENDING_APPROVAL |
+| ↳ [`编号命名空间冲突最终处理方案`](../decisions/approved/P2-A签批包/P2-A编号命名空间冲突最终处理方案.md) | 方案 | PENDING_APPROVAL |
+| ↳ [`编码准入核验报告`](../decisions/approved/P2-A签批包/P2-A编码准入核验报告.md) | 准入核验（PASS 8 / PENDING 7） | 参考 |
+| ↳ [`U1～U7负责人确认版`](../decisions/approved/P2-A签批包/P2-A-U1～U7负责人确认版.md) | 蓝图确认 | PENDING_APPROVAL |
+| ↳ [`负责人最终签署与授权页`](../decisions/approved/P2-A签批包/P2-A负责人最终签署与授权页.md) | 签署与授权 | PENDING_APPROVAL |
+| ↳ [`编码启动前最终检查清单`](../decisions/approved/P2-A签批包/P2-A编码启动前最终检查清单.md) | 清单 | 参考 |
 | [`pending/P2-A最终负责人签批表_恢复候选版.md`](../decisions/pending/P2-A最终负责人签批表_恢复候选版.md) | 决策（恢复候选 v0.1） | 历史版本（被签批包替代，保留） | —— |
 | [`approved/README.md`](../decisions/approved/README.md) · [`superseded/README.md`](../decisions/superseded/README.md) · [`README.md`](../decisions/README.md) | 目录规则 | ACTIVE | AGENT_RULES §3.2/§3.3 |
 
@@ -123,4 +127,5 @@ ACTIVE（在维护）｜PENDING_APPROVAL（待负责人）｜待确认（蓝图�
 | 0.1 | 2026-12-29 | 首版：目录树 + 本批次 35 文件 + 存量过程文档编目 + 子仓索引。 |
 | 0.2 | 2026-12-29 | 子仓表回填 PR 链接（Release #5 / Plugins #13 / linux #18 / app-builder #15 / virus-guard #12；主仓 #404）。 |
 | 0.3 | 2026-12-29 | 独立审查修正：补 sessions 索引行；归墟错字；子仓档案生效条件说明。 |
+| 0.5 | 2026-12-29 | 签批包移入 approved（DL-010 代行裁决）；新增代行裁决记录行。 |
 | 0.4 | 2026-12-29 | 签批包 9 文件 + 编码启动准备 + 新会话记录入索引；旧版三文档标历史版本；子仓状态改为已合并。 |

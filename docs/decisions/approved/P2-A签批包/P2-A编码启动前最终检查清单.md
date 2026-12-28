@@ -5,24 +5,24 @@
 
 ## 1. 授权与裁决核实（全部为 ☐ 才可开工）
 
-- ☐ 《最终签署与授权页》§D 已勾选并签名、注明日期（签名非空）
-- ☐ §A 技术裁决 A-1～A-8 每项有且仅有一个勾选
-- ☐ 《完整恢复候选版》§8 已签名；表 2B / 3B / 4B 无空白裁决栏（待补录栏位已按选项处置）
-- ☐ 《U1～U7 负责人确认版》§3 已签名
-- ☐ 上述文件已移入 `docs/decisions/approved/`，`DECISION_LOG` DL-007 已由「未发生」改为带证据的 APPROVED
+- ☑ 《最终签署与授权页》§D 已勾选（Agent 代行 · DL-011；签名栏为「负责人授权 Agent 代行」表述，无亲笔签名——如实记录）
+- ☑ §A 技术裁决 A-1～A-8 每项有且仅有一个勾选（已核验）
+- ☑ 《完整恢复候选版》表 2B / 3B / 4B 无空白裁决栏（39/39 已填）；§8 为代行签署表述
+- ☑ 《U1～U7 负责人确认版》§3 已代行确认
+- ☑ 已移入 `docs/decisions/approved/P2-A签批包/`；DL-007 / DL-010 / DL-011 = APPROVED（证据链完整）
 
 ## 2. 基线核实（GitHub 实测，不沿用文档）
 
-- ☐ main SHA 已读取并记录；六份规格 0.3 与 `QA-015` 0.3 在 main
-- ☐ `core/device` 不存在；`settings.gradle.kts` 无 `:core:device`
-- ☐ 若 A-1 选 (ii)/(iii) 或任一裁决为「改写」：对应规格修订 PR 已合并（否则停）
+- ☑ main `48d343ae`；六份规格 0.3 与 QA-015 0.3 在 main（实测）
+- ☑ `core/device` 不存在；settings 无注册（实测）
+- ☑ A-1 选 (i)（现行文本）、全部裁决为「确认」——无需规格修订 PR
 
 ## 3. 开工前环境核实
 
-- ☐ `gradle/libs.versions.toml` 工具链读取（kotlin / serialization / junit 版本）；B-7 已确认事实源
-- ☐ `:core:privilege/build.gradle.kts` 作为模板复核
-- ☐ `nexus_invariant_gate.py` I-4 扫描面扩展点已定位（`PRIVILEGE_SRC` 常量）
-- ☐ C-014 时机（B-1）已确定，U3/U6 范围据此调整
+- ☑ toml：kotlin 2.5.0 / serialization 1.13.0 / junit 4.13.2；B-7 = toml 为准（AGENTS.md 已随本批次修正）
+- ☑ 已复核（kotlin.jvm + serialization + junit）
+- ☑ 已定位（tools/nexus_invariant_gate.py `PRIVILEGE_SRC`）
+- ☑ B-1 = P3 默认（C-014 组合层部分不属 P2-A）
 
 ## 4. 实施步骤（按 `P2-A编码启动准备.md` §6）
 
@@ -44,3 +44,4 @@
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-12-29 | 首版。 |
+| 0.2 | 2026-12-29 | §1～§3 已逐项核查勾选（Agent 代行 · DL-010/011）；§4～§5 随编码批次执行。 |
