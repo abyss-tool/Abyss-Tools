@@ -724,3 +724,10 @@ feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioAutoAp
 feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioAutoApply.kt :: class ScenarioReconcileWorker( :: 周期核验 Worker（≥15min，读回不一致才回全局档）
 feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioScreenV2.kt :: internal fun ScenarioScreenV2( :: 场景引擎 v2 页（六轴面板 / 单应用详情 / 预览 / 报告 / 自动套用）
 tools/scenario_v2_gate.py :: def check_s7( :: 第 32 步门禁（v2 契约 / 作用域 / perApp / 命令面 / 冒称文案 / 守护位 / 预览纯度）
+
+# ── N-ENG-012 · 代码审查防回潮门禁批次（2026-12）──────────────────
+tools/local_gate.sh :: module_registry_gate.py :: N-ENG-012 第 33 步门禁接入 local_gate（模块登记三方一致）
+tools/local_gate.sh :: file_size_gate.py :: N-ENG-012 第 34 步门禁接入 local_gate（超长文件拆分台账）
+tools/local_gate.sh :: test_presence_gate.py :: N-ENG-012 第 35 步门禁接入 local_gate（无测试模块登记制）
+tools/local_gate.sh :: sync_copy_gate.py :: N-ENG-012 第 36 步门禁接入 local_gate（跨仓同构同步台账）
+.github/workflows/ci.yml :: sensitive_api_gate.py :: N-ENG-012 PR 新增行敏感 API 理由门禁接入 pr-guard 作业
