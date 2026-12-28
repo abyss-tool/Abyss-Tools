@@ -83,7 +83,7 @@
 | 子仓交接 PR ×5 | 发布仓 [#5](https://github.com/abyss-tool/Abyss-Tools-Release/pull/5)（`0a5e174`）｜ 插件中心 [#13](https://github.com/abyss-tool/Abyss-Plugins/pull/13)（`033a15d`）｜ linux [#18](https://github.com/abyss-tool/abyss-plugin-linux/pull/18)（`6adf477`）｜ app-builder [#15](https://github.com/abyss-tool/abyss-plugin-app-builder/pull/15)（`2343442`）｜ virus-guard [#12](https://github.com/abyss-tool/abyss-plugin-virus-guard/pull/12)（`0538895`） |
 | 文件变更数量 | 主仓 40 文件（39 新增 + AGENTS.md 1 修改；行数以 PR #404 实际 diff 为准）；子仓各 1A |
 | 未提交成果 | 无（会话工作区 evidence/ 为原始 API 证据快照，按设计不入库——报告内数据均可由 GitHub 独立复验） |
-| 状态 | 全部 6 个 PR open，**等待负责人审核，不自行合并** |
+| 状态（2026-12-29 更新） | 负责人授权合并（DL-008）后：#404 `f59d2355`、#403 `6dd1f099`、子仓 #5/#13/#18/#15/#12 全部已合并并核实 |
 | CI 终态（2026-12-29 实测） | 主仓 #404 @ `b232b8e9`：4/4 success（PR Title / PR Guard / Build & Test / Validate Manifests）；Release #5、Plugins #13、linux #18（3/3）、app-builder #15（签名任务 skipped 属 docs-only 条件跳过）、virus-guard #12 全部 success |
 
 ## G. 后续接手指南（新 Agent 必读顺序）
@@ -104,3 +104,4 @@
 | 0.2 | 2026-12-29 | F 节回填：主仓 PR #404 + 子仓 PR ×5（含 commit SHA）；状态 = 全部待审。 |
 | 0.3 | 2026-12-29 | 补记六 PR CI 终态（全绿）；附会话交接记录 sessions/。 |
 | 0.4 | 2026-12-29 | 独立审查修正：D 族计数口径、分支/文件计数改为以 PR 实际 diff 为准；归墟错字。 |
+| 0.5 | 2026-12-29 | 六 PR 合并结果回填；签批包另见 `docs/decisions/pending/P2-A签批包/`。 |

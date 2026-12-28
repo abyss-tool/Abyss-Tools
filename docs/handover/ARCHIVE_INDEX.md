@@ -34,7 +34,16 @@ docs/
 
 | 文件 | 类别 | 状态 | 关联 |
 |---|---|---|---|
-| [`pending/P2-A最终负责人签批表_恢复候选版.md`](../decisions/pending/P2-A最终负责人签批表_恢复候选版.md) | 决策（恢复候选） | **PENDING_APPROVAL**（待负责人逐项确认 + 签署） | PR #403 / DL-004 |
+| [`pending/P2-A签批包/`](../decisions/pending/P2-A签批包/README.md)（9 文件：完整恢复候选版 / 关联矩阵 / 六处重构专项审查 / 命名空间最终方案 / 准入核验报告 / U1～U7 确认版 / 最终签署与授权页 / 编码启动前检查清单 / README） | 决策（签批包） | **PENDING_APPROVAL**（待负责人裁决 + 签署 + 授权） | PR #403（已合并）/ DL-004 / DL-009 |
+| ↳ [`完整恢复候选版`](../decisions/pending/P2-A签批包/P2-A最终负责人逐项签批表_完整恢复候选版.md) | 签批表（39 栏位） | PENDING_APPROVAL |
+| ↳ [`16项主裁决与G-1至G-11关联矩阵`](../decisions/pending/P2-A签批包/P2-A16项主裁决与G-1至G-11关联矩阵.md) | 关联矩阵 | 参考 |
+| ↳ [`六处历史规格重构专项审查`](../decisions/pending/P2-A签批包/P2-A六处历史规格重构专项审查.md) | 专项审查（C1 三选一） | PENDING_APPROVAL |
+| ↳ [`编号命名空间冲突最终处理方案`](../decisions/pending/P2-A签批包/P2-A编号命名空间冲突最终处理方案.md) | 方案 | PENDING_APPROVAL |
+| ↳ [`编码准入核验报告`](../decisions/pending/P2-A签批包/P2-A编码准入核验报告.md) | 准入核验（PASS 8 / PENDING 7） | 参考 |
+| ↳ [`U1～U7负责人确认版`](../decisions/pending/P2-A签批包/P2-A-U1～U7负责人确认版.md) | 蓝图确认 | PENDING_APPROVAL |
+| ↳ [`负责人最终签署与授权页`](../decisions/pending/P2-A签批包/P2-A负责人最终签署与授权页.md) | 签署与授权 | PENDING_APPROVAL |
+| ↳ [`编码启动前最终检查清单`](../decisions/pending/P2-A签批包/P2-A编码启动前最终检查清单.md) | 清单 | 参考 |
+| [`pending/P2-A最终负责人签批表_恢复候选版.md`](../decisions/pending/P2-A最终负责人签批表_恢复候选版.md) | 决策（恢复候选 v0.1） | 历史版本（被签批包替代，保留） | —— |
 | [`approved/README.md`](../decisions/approved/README.md) · [`superseded/README.md`](../decisions/superseded/README.md) · [`README.md`](../decisions/README.md) | 目录规则 | ACTIVE | AGENT_RULES §3.2/§3.3 |
 
 ### 2.3 implementation/P2-A/U1-U7/（重建蓝图）
@@ -49,14 +58,15 @@ docs/
 | [`U5-规则解析与校验边界.md`](../implementation/P2-A/U1-U7/U5-规则解析与校验边界.md) | 同上 | N-DPR-001 FR-003~007 + DC-027 §4 |
 | [`U6-QA测试覆盖.md`](../implementation/P2-A/U1-U7/U6-QA测试覆盖.md) | 同上 | QA-015 B 组 + C-1 组 |
 | [`U7-模块集成与实施准备.md`](../implementation/P2-A/U1-U7/U7-模块集成与实施准备.md) | 同上（含编码准入链） | N-DPR-001 FR-009/011 + 门禁体系 |
+| [`../implementation/P2-A/P2-A编码启动准备.md`](../implementation/P2-A/P2-A编码启动准备.md) | 编码准备（只读调查） | 待负责人确认（B-7 工具链事实源） | 模块模板 / 测试基座 / 门禁登记面 / 实施顺序 |
 
 ### 2.4 reviews/
 
 | 文件 | 类别 | 状态 |
 |---|---|---|
 | [`PR/2026-12-29_PR403_合并核验.md`](../reviews/PR/2026-12-29_PR403_合并核验.md) | PR 审查 | 完结（随 PR #403 待批） |
-| [`specification/P2-A六处历史重构项核验.md`](../reviews/specification/P2-A六处历史重构项核验.md) | 规格审查 | 完结（6 项待负责人确认） |
-| [`specification/P2-A编号命名空间冲突审查.md`](../reviews/specification/P2-A编号命名空间冲突审查.md) | 规格审查 | 待负责人裁决（三方案） |
+| [`specification/P2-A六处历史重构项核验.md`](../reviews/specification/P2-A六处历史重构项核验.md) | 规格审查 | 历史版本（被签批包专项审查替代，保留） |
+| [`specification/P2-A编号命名空间冲突审查.md`](../reviews/specification/P2-A编号命名空间冲突审查.md) | 规格审查 | 历史版本（被签批包最终方案替代，保留） |
 | `PR/README.md` · `security/README.md` · `quality/README.md` | 目录规则 | ACTIVE |
 
 ### 2.5 handover/
@@ -66,7 +76,7 @@ docs/
 | [`CURRENT_STATE.md`](CURRENT_STATE.md) / [`NEXT_STEPS.md`](NEXT_STEPS.md) | ACTIVE（每批次更新） |
 | [`AGENT_RULES.md`](AGENT_RULES.md) / [`SESSION_HANDOVER_TEMPLATE.md`](SESSION_HANDOVER_TEMPLATE.md) / [`RECOVERY_GUIDE.md`](RECOVERY_GUIDE.md) | ACTIVE |
 | [`ARCHIVE_COMPLETION_REPORT.md`](ARCHIVE_COMPLETION_REPORT.md) | 本批次完结报告 |
-| [`sessions/2026-12-29_工程档案批次.md`](sessions/2026-12-29_工程档案批次.md) | 会话交接记录（AGENT_RULES §3.4） | 存档 |
+| [`sessions/2026-12-29_工程档案批次.md`](sessions/2026-12-29_工程档案批次.md) · [`sessions/2026-12-29_自主收尾与签批包批次.md`](sessions/2026-12-29_自主收尾与签批包批次.md) | 会话交接记录（AGENT_RULES §3.4） | 存档 |
 
 ### 2.6 qa/ · releases/ · specifications/ · archive/
 
@@ -92,15 +102,15 @@ docs/
 
 ## 4. 子仓索引
 
-> 生效条件：下列子仓交接档案随各自 PR 合并后进入该仓 main；合并前仅存在于 PR 分支。
+> 下列子仓交接档案已随各自 PR 合并进入该仓 main（2026-12-29）。
 
 | 仓库 | 入口 | 状态 |
 |---|---|---|
-| `abyss-tool/Abyss-Tools-Release` | 其 `docs/handover/REPO_HANDOVER.md`（[PR #5](https://github.com/abyss-tool/Abyss-Tools-Release/pull/5)） | 待审核 |
-| `abyss-tool/Abyss-Plugins` | 同上（[PR #13](https://github.com/abyss-tool/Abyss-Plugins/pull/13)） | 待审核 |
-| `abyss-tool/abyss-plugin-linux` | 同上（[PR #18](https://github.com/abyss-tool/abyss-plugin-linux/pull/18)） | 待审核 |
-| `abyss-tool/abyss-plugin-app-builder` | 同上（[PR #15](https://github.com/abyss-tool/abyss-plugin-app-builder/pull/15)） | 待审核 |
-| `abyss-tool/abyss-plugin-virus-guard` | 同上（[PR #12](https://github.com/abyss-tool/abyss-plugin-virus-guard/pull/12)） | 待审核 |
+| `abyss-tool/Abyss-Tools-Release` | 其 `docs/handover/REPO_HANDOVER.md`（[PR #5](https://github.com/abyss-tool/Abyss-Tools-Release/pull/5)） | 已合并（`5de4986d`） |
+| `abyss-tool/Abyss-Plugins` | 同上（[PR #13](https://github.com/abyss-tool/Abyss-Plugins/pull/13)） | 已合并（2026-12-29） |
+| `abyss-tool/abyss-plugin-linux` | 同上（[PR #18](https://github.com/abyss-tool/abyss-plugin-linux/pull/18)） | 已合并（2026-12-29） |
+| `abyss-tool/abyss-plugin-app-builder` | 同上（[PR #15](https://github.com/abyss-tool/abyss-plugin-app-builder/pull/15)） | 已合并（2026-12-29） |
+| `abyss-tool/abyss-plugin-virus-guard` | 同上（[PR #12](https://github.com/abyss-tool/abyss-plugin-virus-guard/pull/12)） | 已合并（2026-12-29） |
 
 ## 5. 状态图例
 
@@ -113,3 +123,4 @@ ACTIVE（在维护）｜PENDING_APPROVAL（待负责人）｜待确认（蓝图�
 | 0.1 | 2026-12-29 | 首版：目录树 + 本批次 35 文件 + 存量过程文档编目 + 子仓索引。 |
 | 0.2 | 2026-12-29 | 子仓表回填 PR 链接（Release #5 / Plugins #13 / linux #18 / app-builder #15 / virus-guard #12；主仓 #404）。 |
 | 0.3 | 2026-12-29 | 独立审查修正：补 sessions 索引行；归墟错字；子仓档案生效条件说明。 |
+| 0.4 | 2026-12-29 | 签批包 9 文件 + 编码启动准备 + 新会话记录入索引；旧版三文档标历史版本；子仓状态改为已合并。 |

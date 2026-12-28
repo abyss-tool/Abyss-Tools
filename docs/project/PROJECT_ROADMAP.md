@@ -18,8 +18,8 @@
 | 阶段 | 内容 | 承载 | 状态 | 授权状态 |
 |---|---|---|---|---|
 | **P1** | 规格套件落库：ADR-023（双轨道 + 四关准入）+ N-DPR-001 / N-DCP-001 / N-RTB-001 / DC-027 / QA-015 / RM-007 + ARC-011 修订 | 文档 | ✅ 已合并（PR #402，merge `40c2458e`，2026-12-28） | 已批准（GitHub APPROVED：lINQINYNG） |
-| **P1.5** | P2-A 规格修订（签批表 16 项裁决 + G-1～G-11 联动落地，六份规格 0.2→0.3） | 文档 | ⏳ **PR #403 open**（head `464d4f9a`，CI 4/4 绿，mergeable clean，0 review） | **待负责人批准合并**；签批表原件遗失（恢复候选版见 `docs/decisions/pending/`） |
-| **P2-A** | `:core:device` 纯 JVM 基础：DeviceProfile 模型 + PropParsers 解析内核 + abyss-compat-v1 契约模型与校验 + CompatAdjudicator 裁决内核 + DataSource 来源资格模型 + QA B/C-1 组单测 | 新纯 JVM 模块 | ❌ 未开始（`core/` 无 device 目录，settings 未注册） | **编码授权未给出**（准入链：PR #403 合并 → 签批表签署 → 负责人明示授权 → U1～U7 蓝图确认） |
+| **P1.5** | P2-A 规格修订（签批表 16 项裁决 + G-1～G-11 联动落地，六份规格 0.2→0.3） | 文档 | ✅ 已合并（PR #403，merge `6dd1f099`，2026-12-29 负责人授权合并 DL-008） | 签批表原件遗失 → 完整恢复候选版待负责人签署（`docs/decisions/pending/P2-A签批包/`） |
+| **P2-A** | `:core:device` 纯 JVM 基础：DeviceProfile 模型 + PropParsers 解析内核 + abyss-compat-v1 契约模型与校验 + CompatAdjudicator 裁决内核 + DataSource 来源资格模型 + QA B/C-1 组单测 | 新纯 JVM 模块 | ❌ 未开始（`core/` 无 device 目录，settings 未注册） | **编码授权未给出**；准入核验 PASS 8 / PENDING 7 / FAIL 0（签批包《编码准入核验报告》）；剩余 = 负责人签署 + 裁决 + 授权 |
 | **P2-B** | `PrivilegeBackend` SPI + BackendRegistry + 权限六级模型 + 状态机前置段（全纯 JVM，`:core:privilege` 扩展） | `:core:privilege` | ❌ 未开始 | 未授权（含 G-6 所依赖的静态门禁扩展） |
 | **P3** | `:app` 装配 + 组合层（UNTESTED 产生 / verdict 合成消费）+ 权限中心 UI 八分区 + 双壳接线 | `:app` / feature | ❌ 未开始 | 未授权 |
 | **P4** | Track A：`ROOT_SU` 后端（RootAvailabilityProbe / RootShellGateway / 身份断言 / 会话生命周期） | `core:shell` + `:app` | ❌ 未开始 | 未授权（QA-015 A 组 + 已 Root 真机验收为出口） |
@@ -59,3 +59,4 @@ P4+(Track B 四关) 依赖 P5 档案体系与 P6 证据规则；四关 + 用户�
 |---|---|---|
 | 0.1 | 2026-12-29 | 首版：M1～M6 阶段表 + 权限引擎 P1～P6 逐阶段授权状态 + 依赖图。 |
 | 0.2 | 2026-12-29 | 独立审查修正：归墟错字。 |
+| 0.3 | 2026-12-29 | P1.5 已合并；P2-A 准入状态更新为签批包核验结果。 |
