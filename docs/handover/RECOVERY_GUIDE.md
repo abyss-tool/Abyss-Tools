@@ -10,7 +10,7 @@
 3. **读 [`docs/handover/NEXT_STEPS.md`](NEXT_STEPS.md)** —— 当前关键路径与决策点；
 4. **读 [`docs/handover/ARCHIVE_INDEX.md`](ARCHIVE_INDEX.md)** —— 全部过程文件总索引（按需跳转）；
 5. 按当前任务读对应材料：
-   - P2-A 相关 → `docs/decisions/pending/P2-A签批包/`（签批包 8 文档，含准入核验与最终签署页）+ `docs/implementation/P2-A/`（U1～U7 蓝图 + 编码启动准备）；
+   - P2-A 相关 → `docs/decisions/approved/P2-A签批包/`（签批包 8 文档，含准入核验与最终签署页）+ `docs/implementation/P2-A/`（U1～U7 蓝图 + 编码启动准备）；
    - 规格正文 → `docs/abyss-specs/`（`SPEC-INDEX.md` 登记，422 份）；
    - 已实现架构 → `docs/ARCHITECTURE.md` + 根 `AGENTS.md`；
    - 历史过程件 → `docs/archive/historical/`。
