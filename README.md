@@ -323,7 +323,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | `pr-guard` | PR diff 红线扫描：R1 死点击族 / R2 渠道 URL 白名单 / R3 SDK 整组 / R4 玻璃 API 归口 / R5 语言目录 / R6 工具链覆盖式回退 |
 | `manifests` | `tools/local_gate.sh --jvm`（与本地同一入口）+ 归档仓漂移审计 |
 
-**`--jvm` 的三十一步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/31]` 标签）：
+**`--jvm` 的三十六步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/36]` 标签）：
 
 | # | 脚本 | 守什么 |
 | :-: | --- | --- |
@@ -358,6 +358,11 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 29 | `channel_reachability_gate.py` | 通道可达性：健康通道夹具须判 HEALTHY（最新版差分入边 ≥1、窗口 8 基座可达、交付声明一致、热索引 ≤ 32 KiB）（N-UPD-006） |
 | 30 | `bench_update.py` | 通道策略基线：全量索引 vs 滚动窗口的逐基座下载字节，窗口后热索引 ≤ 32 KiB（N-UPD-006） |
 | 31 | `route_ui_lint.py` | 伪装策略 UI 接线：六态映射 / 五锚点 / 零命令下发 / 语气枚举（N-DSG-002） |
+| 32 | `scenario_v2_gate.py` | 场景引擎 v2 契约与能力边界：三源同值 / perApp 无通配 / 命令面白名单 / 冒称文案红线（N-SCN-002） |
+| 33 | `module_registry_gate.py` | 模块登记三方一致：settings include ↔ 磁盘目录 ↔ README 总数句（根工程 +1 口径）（N-ENG-012） |
+| 34 | `file_size_gate.py` | 超长文件拆分计划台账：>1500 行须登记拆分计划 + 过期版本，过期即红（N-ENG-012） |
+| 35 | `test_presence_gate.py` | 无测试模块登记制：vendored 常驻豁免须理由，其余限时补齐，僵尸登记销记（N-ENG-012） |
+| 36 | `sync_copy_gate.py` | 跨仓同构同步台账：唯一事实源哈希一致，改事实源必须同批更新台账，drift 必须定性（N-ENG-012） |
 
 ## 📦 发布与更新通道
 
