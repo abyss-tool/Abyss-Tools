@@ -65,7 +65,7 @@
 | 已知字段值域违规（**C4 补全**）：`manufacturer` 空 / `notes` > 200 字符 / `apiLevelMin` > `apiLevelMax` 或非正 / `kernelBuild` 坏形态 / `fingerprintPattern` 非法正则 / `UNSUPPORTED` 条目携带 `patchedAfter` / 其他已知字段不满足本契约值域 | `E_COMPAT_VALUE` |
 | 验签失败（minisign） | `SignatureVerificationException`（既有通道语义，拒收） |
 
-**矩阵闭合原则（C4）**：§2 / §3 每条字段规则的「即拒」出口必须在矩阵中有且仅有一个错误码；任何已知字段的值域违规一律拒整档，不得部分采纳。
+**矩阵闭合原则（C4）**：§2 / §3 每条字段规则的「即拒」出口必须在矩阵中有且仅有一个错误码；任何已知字段的值域违规一律拒整档，不得部分采纳。**适用范围**：本矩阵约束 `parseAndValidate` 层；装配层拒收事件码（`minApp` 高于宿主版本的 `E_COMPAT_HOST_TOO_OLD`，§2 / `N-DCP-001` FR-007）不在本矩阵内，其触发与落账由装配层定义（P5）。
 
 ## 5. 传输、签名与防降级
 
@@ -92,4 +92,4 @@
 |---|---|---|
 | 0.1 | 2026-12-28 | 落库版（P1 文档批次）：纯数据红线 + 档案字段 + fail-closed 矩阵 + 验签防降级复用既有通道。 |
 | 0.2 | 2026-12-28 | P1.1 审计修订：(a) 补丁级字段名统一为 `patchedAfter`（原 `securityPatchMax` 与 `N-DCP-001` 用名分裂），比较方向定稿「≥ 含当日」；(b) `compatibilityStatus` VERIFIED 语义补注（L1 档案置信，不证明当前设备运行时验证、不构成执行许可，对齐 `N-DCP-001` §3.5）；(c) 新增 null 语义对照（档案侧=显式通配 / 设备侧=读数缺失）；(d) 「未知字段」措辞与前向兼容语境绑定，与六状态 UNKNOWN 隔离。 |
-| 0.3 | 2026-12-29 | P2-A 规格修订批次（签批表裁决落地，基线 main `bf221fe0`；契约类修订须在 P5 契约发布前落库——本版即落库）：(C1) `fingerprintPattern` 单字段正则、须与指纹后缀完整匹配、非法正则拒整档、与 `model` 同设时 AND；(C2) `adapterId` 未注册规则收窄——仅 VERIFIED / THEORETICAL 基准作 UNTESTED，PATCHED 穿透 + 强制标注「后端未注册」（D-8）；(C3′) `kernelBuild` 匹配文法定稿（R-5c：数值段逐段前缀 / 完整串精确相等 / 跨形态 v1 不可比 / 坏形态 `E_COMPAT_VALUE`）；(C4) §4 矩阵补全——新增 `E_COMPAT_VALUE` 行与矩阵闭合原则（manufacturer 空 / notes 超长 / apiLevel 区间倒挂 / kernelBuild 坏形态 / 非法正则 / UNSUPPORTED 携 patchedAfter）；(C5) `UNSUPPORTED` 条目禁携 `patchedAfter`（D-5）；(C6) `minApp` 高于宿主版本 → 拒收该远程档案 + 读取层级降级 + 升级提示 + `DiagnosticsLog`（D-7）；(C7) §5 revision 域边界——默认按 schema 域隔离（G-5）；(G-4) §6 内置档案事故拒档案不拒 App；§3 null 语义对照同步裁决级读法（R-5b = S2）；§7 夹具补裁决器用例。 |
+| 0.3 | 2026-12-29 | P2-A 规格修订批次（签批表裁决落地，基线 main `bf221fe0`；契约类修订须在 P5 契约发布前落库——本版即落库）：(C1) `fingerprintPattern` 单字段正则、须与指纹后缀完整匹配、非法正则拒整档、与 `model` 同设时 AND；(C2) `adapterId` 未注册规则收窄——仅 VERIFIED / THEORETICAL 基准作 UNTESTED，PATCHED 穿透 + 强制标注「后端未注册」（D-8）；(C3′) `kernelBuild` 匹配文法定稿（R-5c：数值段逐段前缀 / 完整串精确相等 / 跨形态 v1 不可比 / 坏形态 `E_COMPAT_VALUE`）；(C4) §4 矩阵补全——新增 `E_COMPAT_VALUE` 行与矩阵闭合原则（manufacturer 空 / notes 超长 / apiLevel 区间倒挂 / kernelBuild 坏形态 / 非法正则 / UNSUPPORTED 携 patchedAfter）；(C5) `UNSUPPORTED` 条目禁携 `patchedAfter`（D-5）；(C6) `minApp` 高于宿主版本 → 拒收该远程档案 + 读取层级降级 + 升级提示 + `DiagnosticsLog`（D-7）；(C7) §5 revision 域边界——默认按 schema 域隔离（G-5）；(G-4) §6 内置档案事故拒档案不拒 App；§3 null 语义对照同步裁决级读法（R-5b = S2）；§7 夹具补裁决器用例。**独立审查补充（2026-12-29）**：§4 矩阵闭合原则补「适用范围」句（装配层事件码 `E_COMPAT_HOST_TOO_OLD` 不在本矩阵内），语义零变更。 |
