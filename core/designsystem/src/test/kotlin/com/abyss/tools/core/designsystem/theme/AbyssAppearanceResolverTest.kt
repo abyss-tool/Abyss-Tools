@@ -8,6 +8,7 @@ import com.abyss.tools.core.common.appearance.AppearanceContract
 import com.abyss.tools.core.common.appearance.AppearanceThemeId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Test
 
