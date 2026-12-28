@@ -154,12 +154,25 @@ class AppearanceContractTest {
 
     @Test
     fun rejectsWrongSchema() {
-        // 构造侧直改 schema 字段并按正规流程重签 → 校验器必须点出 schema 不符；
-        // 手改 JSON 串则先命中 revision 哈希裁决（两条路径都 fail-closed）。
+        // 构造侧直改 schema 字段并按正规流程重签 → 校验器点出 schema 不符；
+        // 手改 JSON 串同理：schema 语义校验先于 revision 重算（两条路径都
+        // fail-closed，且篡改必被拒）。
         val payload = AppearanceContract.encodeWithRevision(fullSnapshot { it.copy(schema = "other-v1") })
         assertRejected(payload, AppearanceErrorCode.SCHEMA)
         val tampered = fullPayload().replace("\"schema\":\"abyss-appearance-v1\"", "\"schema\":\"abyss-appearance-v2\"")
-        assertRejected(tampered, AppearanceErrorCode.REVISION)
+        assertRejected(tampered, AppearanceErrorCode.SCHEMA)
+    }
+
+    @Test
+    fun rejectsForgedRevisionOverModifiedContent() {
+        // 篡改载荷但保留原 revision（重放拼接形态）→ revision 重算不一致即拒，
+        // 与字段篡改路径（schema / enum 语义先行）互补的哈希裁决面。
+        val snapshot = fullSnapshot()
+        val revision = AppearanceContract.revisionOf(AppearanceContract.encodeCanonical(snapshot))
+        val forged = AppearanceContract.encode(
+            snapshot.copy(issuedAtEpochMs = now + 60_000, revision = revision),
+        )
+        assertRejected(forged, AppearanceErrorCode.REVISION)
     }
 
     @Test
