@@ -24,6 +24,9 @@
 远程审计（手动，非 CI 步骤）：
   --audit-remote：逐目标拉取各仓 main 分支实时内容，比对台账记录的 sha256 ——
   漂移自上次审计即可见；--strict 时任何漂移/网络失败都非零退出（fail-closed）。
+  取数走 GitHub contents API（raw.githubusercontent 直连在部分受限网络不可达，
+  2026-12-28 沙箱实测超时而 API 端点同环境亚秒可回）；建议带 GITHUB_TOKEN
+  （只读即可）—— 无 token 公共限额 60 次/小时不够一次全量审计。
   网络抖动属预期（audit_archived_repos.py 同款边界），重跑即可。
 
 退出码：0 = 通过；1 = 存在违规；2 = 运行环境错误（含远程审计网络失败）。
@@ -36,11 +39,14 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
+import os
 import re
 import sys
 import tempfile
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -161,6 +167,25 @@ def check(root: Path = ROOT, ledger_path: Path = LEDGER) -> tuple[list[str], int
     return violations, len(families)
 
 
+def _fetch_repo_file(repo: str, path: str) -> bytes:
+    """GitHub contents API 取各仓 main 实时文件内容。
+
+    不用 raw.githubusercontent 直连：部分受限网络对该域不可达（2026-12-28
+    沙箱实测超时），而 API 端点同环境亚秒可回 —— 与 audit_archived_repos.py
+    同款取数通道。token 可选（GITHUB_TOKEN / GH_TOKEN，只读即可），无 token
+    走公共限额（60 次/小时，不够一次全量审计）。
+    """
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "abyss-sync-copy-gate"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    url = f"https://api.github.com/repos/{ORG}/{repo}/contents/{urllib.parse.quote(path)}"
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        data = json.load(r)
+    return base64.b64decode(data["content"])
+
+
 def audit_remote(root: Path = ROOT, ledger_path: Path = LEDGER, strict: bool = False) -> int:
     """远程漂移复核：拉取各仓 main 实时内容比对台账 sha256。网络失败 fail-closed。"""
     ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
@@ -168,16 +193,13 @@ def audit_remote(root: Path = ROOT, ledger_path: Path = LEDGER, strict: bool = F
     drift = 0
     errors = 0
     for fam in ledger.get("families", []):
-        fname = fam.get("file", "?")
         src = fam.get("source", {})
-        pairs = [("source", src.get("repo", ""), src.get("path", ""), src.get("sha256", ""))]
+        pairs = [(src.get("repo", ""), src.get("path", ""), src.get("sha256", ""))]
         for t in fam.get("targets", []):
-            pairs.append(("target", t.get("repo", ""), t.get("path", ""), t.get("sha256", "")))
-        for role, repo, path, recorded in pairs:
-            url = f"https://raw.githubusercontent.com/{ORG}/{repo}/main/{path}"
+            pairs.append((t.get("repo", ""), t.get("path", ""), t.get("sha256", "")))
+        for repo, path, recorded in pairs:
             try:
-                with urllib.request.urlopen(url, timeout=30) as r:
-                    body = r.read()
+                body = _fetch_repo_file(repo, path)
             except Exception as e:  # noqa: BLE001 —— 网络面任意异常都属复核失败
                 errors += 1
                 print(f"  ✗ {repo}/{path}: 拉取失败 {e}", file=sys.stderr)
