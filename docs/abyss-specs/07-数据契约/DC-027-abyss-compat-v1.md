@@ -41,14 +41,16 @@
 | `fingerprintPattern` | string? | 指纹后缀模式（如 `redfin/RQ3A.*`）；null = 不按指纹匹配 |
 | `apiLevelMin` / `apiLevelMax` | int? | API 区间；null = 不限 |
 | `kernelBuild` | string? | 内核匹配（`6.6` / `6.6.87` / 完整 release 串，按档案精度逐级匹配，`N-DCP-001` FR-004） |
-| `securityPatchMax` | string? | 该路线可用的最高补丁级（`YYYY-MM-DD`）；设备补丁高于此值 → PATCHED 判定输入 |
+| `patchedAfter` | string? | 该路线漏洞的修复起始补丁级（`YYYY-MM-DD`，对齐 Google 安全公告口径）；设备补丁级 **≥（含当日）** 此值 → PATCHED 判定输入（`N-DCP-001` §3，含 OEM 回移植例外的推断边界）；null = 无补丁级边界信息（该维度免判定） |
 | `adapterId` | string | 对应 `BackendMetadata.id`（`N-RTB-001`）；未注册 id → 该档案 UNTESTED 处理并 notes 标注 |
 | `adapterVersion` | string | SemVer；展示与审计用 |
-| `compatibilityStatus` | enum | 服务端声明的基准状态：`VERIFIED`（维护者实测，展示须注明验证主体）/ `THEORETICAL` / `UNSUPPORTED`；**禁止**携带 `UNTESTED`（客户端运行时自有状态）/ `PATCHED`（客户端按补丁级实时判定）/ `UNKNOWN`（默认态不可下发） |
+| `compatibilityStatus` | enum | 服务端声明的基准状态（**L1 档案置信，见 `N-DCP-001` §3.5 双层验证模型**）：`VERIFIED`（维护者在他机实测的 profileVerification 记录；展示须注明验证主体与实测日期；**不证明当前设备已通过运行时验证，不构成执行许可**）/ `THEORETICAL` / `UNSUPPORTED`；**禁止**携带 `UNTESTED`（客户端运行时自有状态）/ `PATCHED`（客户端按补丁级实时判定）/ `UNKNOWN`（默认态不可下发） |
 | `verificationDate` | string? | VERIFIED 条目的实测日期 |
 | `notes` | string? | 人话说明（≤ 200 字符）；纯展示，不参与判定 |
 
-未知字段：客户端 `ignoreUnknownKeys`（前向兼容，`DC-026` §5 同款）；已知字段值域违规 → 拒整档清单（fail-closed，绝不跳过坏条目继续）。
+**null 语义对照（档案侧 ≠ 设备侧，实现与评审均须区分）**：本契约档案字段的 null（`model` / `fingerprintPattern` / `apiLevelMin`/`apiLevelMax` / `kernelBuild` / `patchedAfter`）= 档案作者的**显式通配**（有意不限该维度）；而 `DeviceProfile`（`N-DPR-001`）设备字段的 null = **读数缺失**（不可判）。匹配器规则见 `N-DCP-001` FR-004：设备侧缺失 → 维度不命中 → UNKNOWN，绝不把设备侧 null 当通配。
+
+未知字段（contract 前向兼容语境）：客户端 `ignoreUnknownKeys`（`DC-026` §5 同款）；已知字段值域违规 → 拒整档清单（fail-closed，绝不跳过坏条目继续）。
 
 ## 4. fail-closed 校验矩阵（客户端 `parseAndValidate`）
 
@@ -58,7 +60,7 @@
 | `revision` 非正数 / 低于本地缓存 | `E_COMPAT_DOWNGRADE` |
 | `profileId` 重复 / 形态违规 | `E_COMPAT_PROFILE_ID` |
 | 枚举越界（`compatibilityStatus` 含禁止值） | `E_COMPAT_ENUM` |
-| 日期形态违规（`securityPatchMax` / `verificationDate`） | `E_COMPAT_DATE` |
+| 日期形态违规（`patchedAfter` / `verificationDate`） | `E_COMPAT_DATE` |
 | 版本形态违规（`minApp` / `adapterVersion`） | `E_COMPAT_VERSION` |
 | 验签失败（minisign） | `SignatureVerificationException`（既有通道语义，拒收） |
 
@@ -86,3 +88,4 @@
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-12-28 | 落库版（P1 文档批次）：纯数据红线 + 档案字段 + fail-closed 矩阵 + 验签防降级复用既有通道。 |
+| 0.2 | 2026-12-28 | P1.1 审计修订：(a) 补丁级字段名统一为 `patchedAfter`（原 `securityPatchMax` 与 `N-DCP-001` 用名分裂），比较方向定稿「≥ 含当日」；(b) `compatibilityStatus` VERIFIED 语义补注（L1 档案置信，不证明当前设备运行时验证、不构成执行许可，对齐 `N-DCP-001` §3.5）；(c) 新增 null 语义对照（档案侧=显式通配 / 设备侧=读数缺失）；(d) 「未知字段」措辞与前向兼容语境绑定，与六状态 UNKNOWN 隔离。 |

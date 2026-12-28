@@ -41,12 +41,29 @@
 
 | 状态 | 定义 | 授予条件 |
 |---|---|---|
-| `VERIFIED` | 本机环境实测通过且有证据留存 | 仅 `QA-015` 真机证据回填后授予；远程档案不得携带客户端未验证的 VERIFIED 声明（服务端 VERIFIED 表示「该项目维护者实测过」且客户端展示须注明验证主体） |
+| `VERIFIED` | **档案层**：维护者在他机实测通过的记录（profileVerification，见 §3.5） | 仅 `QA-015` 真机证据回填后由服务端档案携带；客户端展示须注明验证主体与实测日期。**不证明当前设备已通过运行时验证** |
 | `THEORETICAL` | 技术路线公开可查、漏洞机理确认，但本型号未实测 | 漏洞披露 + 路线适用条件匹配（如内核版本区间命中） |
 | `UNTESTED` | 有适配档案但从未执行过（新档案 / 新设备组合） | 档案存在且匹配、本地无执行记录 |
-| `PATCHED` | 设备已修补对应漏洞（如安全补丁 ≥ 该路线修复补丁级） | `securityPatch` ≥ 档案 `patchedAfter` 判定 |
+| `PATCHED` | 按公告口径**推断**设备已修补对应漏洞（高置信推断，非实证断言，回移植例外见下） | `securityPatch` ≥ 档案 `patchedAfter` 判定（**≥ 含当日**：补丁级达到该月即含该月修复，对齐 Google 安全公告口径） |
 | `UNSUPPORTED` | 明确不支持（架构不符 / 版本区间外 / 官方声明） | 档案规则命中排除项 |
 | `UNKNOWN` | 无档案 / 匹配不出 / 数据不完整 | **默认态；高权限操作一律拒绝** |
+
+**PATCHED 的推断边界（OEM 回移植例外，两条都登记不改判定本身）**：(a) OEM 回移植——设备补丁级未达 `patchedAfter` 但漏洞实际已修复（回移植不抬补丁级）→ 日期判不出 PATCHED，状态停在 UNKNOWN/THEORETICAL，UI 可附注「补丁级未达，可能已被厂商回移植修复」；(b) 反向——补丁级已达但 OEM 延迟未合入修复 → 日期判 PATCHED 但运行时断言会失败，此时以 `runtimeVerification` 结果为准。**核心原则：补丁日期只影响档案置信展示，任何执行仍须运行时验证（§3.5），日期永远不构成执行依据。**
+
+### 3.5 双层验证模型（profileVerification / runtimeVerification）
+
+兼容性验证与权限放行是**两层独立判定**，前者永远不能替代后者：
+
+| 层 | 名称 | 验证什么 | 谁产出 | 结论形态 |
+|---|---|---|---|---|
+| L1 | **profileVerification（档案验证）** | 档案条目的置信：维护者在他机实测过（VERIFIED）/ 路线机理公开（THEORETICAL）/ 从未执行（UNTESTED） | 服务端档案 + `RM-007` 研究登记 | `CompatibilityStatus` 六状态（档案置信） |
+| L2 | **runtimeVerification（运行时验证）** | **本机当前会话**的真实身份与能力：`id` 读回 UID 断言、SELinux 域断言、能力位断言（`N-RTB-001` §4.2） | 本机身份断言动作（VerifiedAction） | `PrivilegeElevation` 六级（验证事实） |
+
+裁决规则：
+
+1. 任何 `CompatibilityStatus`（**含 VERIFIED**）都只是 L1 档案置信，**不构成任何执行许可**——远程设备档案不能直接证明当前设备已经通过运行时验证；
+2. 执行许可 = L1 允许进入授权流程（FR-005）∧ 用户明示授权 ∧ L2 runtimeVerification 通过 ∧ 归墟 grant 签发（`PrivilegeClient`/`HostGrantGate` 链路）——四者缺一不可；
+3. L2 失败时无论 L1 状态多高，一律收敛到 `VERIFICATION_FAILED`，绝不进入 AUTHORIZED。
 
 ## 4. 功能需求
 
@@ -55,8 +72,8 @@
 | FR-001 | `CompatibilityStatus` 六状态枚举落 `:core:device` compat 包，状态语义与 §3 表逐条一致。 |
 | FR-002 | `CompatProfile` 模型对齐 `DC-027`（profileId / manufacturer / model / 指纹模式 / apiLevel 区间 / kernelBuild 匹配 / securityPatch / adapterId / adapterVersion / status / patchedAfter / verificationDate）；远程档案解析严格 JSON + 前向兼容（`ignoreUnknownKeys`，坏档案 fail-closed 拒整档，对齐 `UPD-001` 纪律）。 |
 | FR-003 | 裁决器 `CompatVerdict` 纯函数：`adjudicate(profile: DeviceProfile, records: List<CompatProfile>): Verdict`，输出状态 + 命中规则链（人话证据：哪条规则、哪个字段、什么区间）+ 置信说明；可参数化单测。 |
-| FR-004 | 匹配维度逐级收紧：`manufacturer` → `model`（或指纹模式）→ `apiLevel` 区间 → `kernelVersion`（major.minor 或完整 release 串按档案精度）→ `securityPatch`；任一维度数据缺失（null）该档案按 UNKNOWN 处理，**不得跳过维度继续匹配**。 |
-| FR-005 | **UNKNOWN 拒绝高权限**：裁决器提供 `allowsHighPrivilege(verdict)` 判定，仅 VERIFIED / THEORETICAL（研究展示层）可为 true；UNKNOWN / UNTESTED 一律 false。`N-RTB-001` 后端执行入口必须调用此判定（静态门禁扩展守卫，实施批次落）。 |
+| FR-004 | 匹配维度逐级收紧：`manufacturer` → `model`（或指纹模式）→ `apiLevel` 区间 → `kernelVersion`（major.minor 或完整 release 串按档案精度）→ `securityPatch`。**null 双语义裁决（档案侧 ≠ 设备侧，禁止混用）**：档案字段 null = 档案作者的**显式通配**（有意不限该维度，`DC-027` §3）；`DeviceProfile` 字段 null = 设备**读数缺失**（不可判，`N-DPR-001`）。匹配规则：**待匹配维度若设备侧读数缺失 → 该档案此维度不命中 → 整体按 UNKNOWN 处理**（绝不把设备侧 null 当通配放行，绝不跳过维度继续匹配）；仅当档案侧显式通配（档案 null）时该维度免匹配。 |
+| FR-005 | **UNKNOWN 拒绝高权限**：裁决器提供 `allowsHighPrivilege(verdict)` 判定，**仅 VERIFIED 可为 true**；THEORETICAL / UNTESTED / PATCHED / UNSUPPORTED / UNKNOWN 一律 false——THEORETICAL 只出现在研究展示层（`RM-007` 登记态），**不得获得实际执行许可**。`allowsHighPrivilege` 的语义是「允许该后端进入用户授权流程」，**不是任何形式的执行许可**（执行许可四条件见 §3.5）；`N-RTB-001` 后端执行入口必须调用此判定（静态门禁扩展守卫，实施批次落）。 |
 | FR-006 | 本地兜底：内置最小档案集（随 APK 分发的只读 JSON，同 `DC-027` schema）+ 本地适配记录；远程档案拉取失败 / 验签失败 → 用本地兜底档案裁决 + UI 明示数据源与时间，**绝不把拉取失败当成空档案放行**。 |
 | FR-007 | 远程档案链（P5）：`SignedHttpTransport` 验签拉取（minisign detached，密钥沿用 `ChannelSignatureVerifier.TRUSTED_KEYS` 体系）+ 本地缓存 + 配置版本防降级（档案 `revision` 单调，低于本地即拒）。 |
 | FR-008 | 适配记录 `AdaptationRecord`（本地追加式）：设备指纹摘要 + adapterId + 时间 + 结果状态 + 会话引用；**不含用户身份信息**，仅本地留存供审计与 UNTESTED→VERIFIED 状态推进。 |
@@ -69,12 +86,13 @@
 enum class CompatibilityStatus { VERIFIED, THEORETICAL, UNTESTED, PATCHED, UNSUPPORTED, UNKNOWN }
 
 data class CompatVerdict(
-    val status: CompatibilityStatus,
+    val status: CompatibilityStatus,      // L1 档案置信（§3.5），永远不是执行许可
     val matchedProfileId: String?,        // null = 无档案匹配
     val evidence: List<MatchEvidence>,    // 命中规则链（人话）
     val dataSource: DataSource,           // REMOTE(revision) / LOCAL_BUILTIN / NONE
     val adjudicatedAtEpochMs: Long,
 ) {
+    // 仅 VERIFIED 允许进入授权流程（≠ 执行许可，执行须 runtimeVerification + 用户授权 + grant）
     fun allowsHighPrivilege(): Boolean = status == VERIFIED
 }
 
@@ -103,3 +121,4 @@ object CompatAdjudicator {
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-12-28 | 落库版（P1 文档批次）：六状态 + 逐级匹配 + UNKNOWN 拒绝 + 本地兜底与签名档案双源；编号自拟用的 N-CMP-001 改为 N-DCP-001（撞号，见文首说明）。 |
+| 0.2 | 2026-12-28 | P1.1 审计修订：(a) FR-005 与 §5 代码的 THEORETICAL 矛盾修正——`allowsHighPrivilege` 仅 VERIFIED，THEORETICAL 不获执行许可；(b) 新增 §3.5 双层验证模型（profileVerification / runtimeVerification），明确档案置信（含 VERIFIED）不构成执行许可、兼容性验证不替代会话授权与身份验证；(c) FR-004 null 双语义裁决（档案侧=显式通配 / 设备侧=读数缺失不命中）；(d) PATCHED 定义补「≥ 含当日」边界 + OEM 回移植两条例外 + 日期不构成执行依据原则。 |

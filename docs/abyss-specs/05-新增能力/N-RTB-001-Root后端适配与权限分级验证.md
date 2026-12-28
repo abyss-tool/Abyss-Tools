@@ -61,10 +61,28 @@
 
 | 编号 | 需求描述 |
 |---|---|
-| FR-005 | `PrivilegeElevation` 六级模型（纯 JVM 枚举，展示与判定两用）：`NORMAL_APP` / `ADB_SHELL` / `SHIZUKU` / `ROOT_UID` / `ROOT_WITH_RESTRICTED_SELINUX` / `ROOT_WITH_FULL_VERIFIED_CAPABILITIES`；级别判定**只由身份断言结果支撑**，后端自报不采信。 |
+| FR-005 | `PrivilegeElevation` 六级模型（纯 JVM 枚举，展示与判定两用）：`NORMAL_APP` / `ADB_SHELL` / `SHIZUKU` / `ROOT_UID` / `ROOT_WITH_RESTRICTED_SELINUX` / `ROOT_WITH_FULL_VERIFIED_CAPABILITIES`；级别判定**只由身份断言结果支撑**，后端自报不采信。每级的**实际验证依据**（必要条件全部为读回断言，缺一即不成立）：见 §4.2.1 判定依据表与四条判定红线。 |
 | FR-006 | 身份断言动作（VerifiedAction 范式，`SHL-009` 同款纪律）：apply = 经通道执行 `id`（或等价只读命令）→ verify = 输出解析 UID 与上下文断言（uid==0 才是 ROOT_UID；uid==2000 只能是 ADB_SHELL）→ rollback = 终止会话；断言失败 → 会话标记 VERIFICATION_FAILED，绝不进入 AUTHORIZED。 |
-| FR-007 | SELinux 上下文断言：`ROOT_WITH_RESTRICTED_SELINUX` = uid==0 ∧ SELinux 上下文受限（如 `su` 域而非 `kernel`/`init` 域）；`ROOT_WITH_FULL_VERIFIED_CAPABILITIES` = uid==0 ∧ 能力位读回断言（逐项 `CapEff` 核对）；断言依据必须可追溯（原始输出入审计）。 |
+| FR-007 | SELinux 上下文断言：`ROOT_WITH_RESTRICTED_SELINUX` = uid==0 ∧ SELinux 域读回（`id -Z` / `/proc/self/attr/current`）且处于受限域（如管理器 `su` 域，而非全权域）；`ROOT_WITH_FULL_VERIFIED_CAPABILITIES` = uid==0 ∧ SELinux 域断言通过 ∧ 能力位逐项 `CapEff` 读回核对；断言依据必须可追溯（原始输出入审计）。 |
 | FR-008 | 展示红线：Shizuku / ADB Shell / 普通应用权限**禁止**以 Root 字样或 Root 档位视觉呈现；`ShizukuFacet.serverUid`（既有「高危动作二次门禁」预留挂点）接入断言消费。 |
+
+#### §4.2.1 六级判定依据表（每级的实际验证依据）
+
+| 级别 | 实际验证依据（读回断言的合取，全部必要） | 不成立的常见误判 |
+|---|---|---|
+| `NORMAL_APP` | 无任何特权通道可用（基线态，无需断言） | — |
+| `ADB_SHELL` | 特权通道执行 `id` 读回 **uid==2000**（shell 域） | Shizuku 授权 ≠ 自动 ADB_SHELL——Shizuku 服务端身份必须经同一断言（见下） |
+| `SHIZUKU` | Shizuku 家族通道已授权（binder ∧ checkSelfPermission）∧ 经该通道 `id` 读回 uid==2000；**等级描述的是通道形态，身份以断言为准** | Shizuku 服务端以 root 运行时（`serverUid==0`），经断言应判 **ROOT_UID 及以上**（展示「Shizuku 通道 · root 服务端」）——**Shizuku 不自动等于固定权限等级** |
+| `ROOT_UID` | `id` 读回 **uid==0** | **uid==0 ≠ 完整系统能力**：仅证明进程 uid，SELinux 域 / 能力位 / 命名空间须另行断言（下两级） |
+| `ROOT_WITH_RESTRICTED_SELINUX` | uid==0 ∧ SELinux 域读回为受限域 | 无 SELinux 域读回时不得判此级及以上 |
+| `ROOT_WITH_FULL_VERIFIED_CAPABILITIES` | uid==0 ∧ SELinux 域断言通过 ∧ `CapEff` 逐项读回验证 | **CapEff 单独不构成判定**（无 uid==0 不算，且 CapEff 全集 ≠ 全部系统能力）；本级语义 = 「声明的能力位**全部读回验证通过**」，不是「拥有全部系统能力」的承诺 |
+
+**四条判定红线**（单测与静态门禁双守卫，`QA-015` A 组）：
+
+1. **等级只由断言结果就低就实判定**——任何未断言的维度不得假定为通过（fail-closed）；
+2. **UID=0 不等于完整系统能力**——uid==0 只授予 ROOT_UID；更高两级须 SELinux 域与能力位断言；
+3. **Shizuku 不自动等于固定权限等级**——通道事实（已授权）与身份等级（断言结果）分离，服务端 root 运行时按断言升级判定；
+4. **CapEff 不能单独证明完整 Root 能力**——能力位读回只是 FULL_VERIFIED 的必要条件之一，且其含义限于「已声明能力位的读回验证」。
 
 ### 4.3 Track A · ROOT_SU 后端
 
@@ -73,14 +91,14 @@
 | FR-009 | `RootAvailabilityProbe`（`core:shell`，纯 JVM 探测内核 + `:app` 装配）：su 二进制存在性（PATH 枚举只读探测）+ root 管理器家族识别（Magisk / KernelSU / APatch / Sui 等包可见性，`<queries>` 声明）+ 授权状态预判（`su -c id` 只读探针，失败保守判不可用）；探测异常一律保守（fail-closed，仿 `ProviderDetector` 纪律）。 |
 | FR-010 | `RootShellGateway` 实现 `ShellGateway`（接口零改动）：per-command `su -c` 执行；`ShizukuShellGateway` 的管道纪律整体复刻（`StreamGuards` 双流并发 / 1MB 上限 / 看门狗 / 有界 join）；`ConcurrentShellGateway` 闸门复用；与 Shizuku 通道并存（`ShellGateway.kt` 注释预留位）。 |
 | FR-011 | 授权流：探测 → 用户明示授权（root 管理器 su 弹窗即用户动作，App 侧展示引导与预期）→ 授权结果由身份断言确认；su 拒绝 / 超时 → PERMISSION_DENIED + 人话原因。 |
-| FR-012 | 会话生命周期：会话 TTL（复用 `NexusGrant` 语义）+ 空闲回收 + 主动停止（`closeSession`）；设备重启 / su 授权被撤 → 探测降级如实反映（不缓存旧 AUTHORIZED）；会话结束执行回收链（终止子进程、清理引用、审计落账）。 |
+| FR-012 | 会话生命周期：会话 TTL（复用 `NexusGrant` 语义）+ 空闲回收 + 主动停止（`closeSession`）；设备重启 → 探测降级如实反映（不缓存旧 AUTHORIZED）；会话结束执行回收链（终止子进程、清理引用、审计落账）。**双撤销语义（两类事件严格区分，UI 人话与审计分账）**：(a) `SESSION_REVOKED`（内部撤销）= closeSession / 用户撤销 / TTL 用尽 → 仅 **App 内部会话**失效并执行回收链，**不改变 root 管理器中的 su 授权状态**——UI 必须明示「本应用会话已结束；如需撤销 su 授权，请在 root 管理器（Magisk/KernelSU/APatch）中操作」，**禁止**把关闭内部会话表述为「已撤销 Root 授权」；(b) `SUPERUSER_GRANT_REVOKED`（外部事实）= 用户在管理器侧撤销 su 授权 → App 只能通过被动探测发现（身份断言失败 / su 拒绝），发现后按对应失败态（`PERMISSION_DENIED` / `VERIFICATION_FAILED`）降级 + 人话「su 授权已被撤销，请重新授权或检查管理器」；两类事件分别落审计（Kind 扩展区分），不得混记。 |
 | FR-013 | 审计：探测 / 授权 / 断言 / 执行 / 撤销 / 回收全事件落 `DiagnosticsLog` + `SessionLog`（扩展 `NexusAudit` Kind，不新建通道）；命令明文不入日志（`N-NXS-002` §4.4 同款纪律）。 |
 
 ### 4.4 状态机前置段（与归墟九态衔接）
 
 | 编号 | 需求描述 |
 |---|---|
-| FR-014 | 引擎前置状态（纯 JVM，`:core:privilege`）：`INSPECTING → DEVICE_IDENTIFIED → COMPATIBILITY_CHECKING → COMPATIBILITY_CONFIRMED`，异常态 `UNSUPPORTED / UNKNOWN_DEVICE`；与既有授权段（`AUTHORIZATION_PENDING / AUTHORIZING / VERIFYING / AUTHORIZED`，映射归墟激活与 grant 流）和既有失败语义（`PERMISSION_DENIED / AUTHORIZATION_FAILED / VERIFICATION_FAILED / SESSION_EXPIRED / SESSION_REVOKED / ERROR`，映射 `GrantErrorCode` 与 `NexusPhase.Failed`）**逐态有明确转换条件**，不另起第二状态机（扩展 `NexusModels` 或新增前置枚举 + 映射）。 |
+| FR-014 | 引擎前置状态（纯 JVM，`:core:privilege`）：`INSPECTING → DEVICE_IDENTIFIED → COMPATIBILITY_CHECKING → COMPATIBILITY_CONFIRMED`，异常态 `UNSUPPORTED / UNKNOWN_DEVICE`；与既有授权段（`AUTHORIZATION_PENDING / AUTHORIZING / VERIFYING / AUTHORIZED`，映射归墟激活与 grant 流）和既有失败语义（`PERMISSION_DENIED / AUTHORIZATION_FAILED / VERIFICATION_FAILED / SESSION_EXPIRED / SESSION_REVOKED / ERROR`，映射 `GrantErrorCode` 与 `NexusPhase.Failed`）**逐态有明确转换条件**，不另起第二状态机（扩展 `NexusModels` 或新增前置枚举 + 映射）。**`SESSION_REVOKED` 仅指 App 内部会话撤销**（FR-012 (a)）；root 管理器侧 su 授权被撤是外部事实（FR-012 (b)），按 `PERMISSION_DENIED` / `VERIFICATION_FAILED` 收敛，不占用 `SESSION_REVOKED`。 |
 | FR-015 | 任何验证失败不得进入 AUTHORIZED（断言失败 / 快照不可用 / 授权被拒均收敛到对应失败态 + 人话原因）。 |
 
 ### 4.5 权限中心 UI（P3）
@@ -125,7 +143,7 @@ interface PrivilegeBackend {
 | 批 | 内容 | 出口判据 |
 |---|---|---|
 | P2 | SPI + 注册表 + 六级模型 + 状态机前置段（全纯 JVM） | 单测全绿；`nexus_invariant_gate` 扫描面扩展 |
-| P3 | `:app` 装配 + 权限中心 UI 分区 + 双壳接线 | 36+ 步门禁 + Actions 绿；现有功能零回归 |
+| P3 | `:app` 装配 + 权限中心 UI 分区 + 双壳接线 | 37 步门禁（以 `local_gate.sh` 实测为准）+ Actions 绿；现有功能零回归 |
 | P4 | Track A：`RootAvailabilityProbe` + `RootShellGateway` + 身份断言 + 会话生命周期 | `QA-015` A 组 + 已 Root 真机验收 |
 | P4+ | Track B 候选四关审查（逐后端独立 PR） | `ADR-023` G-1～G-4 + 用户明示批准 |
 
@@ -150,3 +168,4 @@ interface PrivilegeBackend {
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-12-28 | 落库版（P1 文档批次）：双轨道 SPI + 权限六级与身份断言 + ROOT_SU 行为定义 + 状态机前置段 + 权限中心 UI 边界；Track B 仅登记不集成。 |
+| 0.2 | 2026-12-28 | P1.1 审计修订：(a) 新增 §4.2.1 六级判定依据表 + 四条判定红线（UID=0 ≠ 完整系统能力 / Shizuku 不自动等于固定等级 / CapEff 单独不证明 / 未断言维度不得假定通过）；(b) FR-012 重写为双撤销语义（SESSION_REVOKED 内部会话 ≠ SUPERUSER_GRANT_REVOKED 管理器授权，禁止混淆表述）；(c) FR-014 注明 SESSION_REVOKED 仅指内部会话；(d) 门禁步数口径对齐 37 步。 |

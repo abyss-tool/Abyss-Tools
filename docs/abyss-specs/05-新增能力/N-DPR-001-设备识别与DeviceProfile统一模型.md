@@ -11,7 +11,7 @@
 | 当前状态 | 已登记 · 待实施（P1 文档批次；P2 建 `:core:device`，P3 装配） |
 | 优先级 / 里程碑 | P1 / M6 |
 | 组织与基线 | `github.com/abyss-tool/Abyss-Tools` main `1e181ce7`；v0.12.157 / versionCode 326；60 个 include 模块 |
-| 关联规格 | `ADR-023`（双轨道决策）、`N-DCP-001`（裁决消费方）、`N-RTB-001`（状态机衔接）、`DC-027`（远程档案）、`QA-015`（验收）；对齐 `ARC-008`（纯 JVM 边界）、`ARC-011`（快照并入方式）、`SHL-002`（命令编排纪律） |
+| 关联规格 | `ADR-023`（双轨道决策）、`N-DCP-001`（裁决消费方）、`N-RTB-001`（状态机衔接）、`DC-027`（远程档案）、`QA-015`（验收）；对齐 `ARC-008`（纯 JVM 边界）、`ARC-011`（快照并入方式）、`SHL-002`（命令编排纪律）、`SEC-003`（指令注入防护，FR-006） |
 | 标签 | DeviceProfile · 双通道探测 · fail-closed · 零上传 · getprop 白名单 |
 
 ## 1. 背景与现状锚点（2026-12-28 对 main `1e181ce7` 的一手读取）
@@ -70,7 +70,7 @@ data class DeviceProfile(
     val abis: List<String>, val apiLevel: Int, val releaseVersion: String?,
     val fingerprint: String?, val kernelVersion: KernelVersion?,
     val securityPatch: String?, val selinux: SelinuxState,
-    val bootloaderLocked: Boolean?,          // null = 不可判（fail-closed）
+    val bootloaderLocked: Boolean?,          // null = 读数缺失·不可判（fail-closed）；与档案侧通配 null 的区分见 N-DCP-001 FR-004
     val probedAtEpochMs: Long,
     val fieldNotes: Map<String, String>,     // 人话：每字段来源通道 / 降级原因
 )
@@ -114,3 +114,4 @@ object PropParsers {                         // 纯 JVM 解析内核 + 夹具单
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-12-28 | 落库版（P1 文档批次）：DeviceProfile 模型 / 双通道探测 / getprop 白名单 / fail-closed 与零上传红线；实施 P2 起。 |
+| 0.2 | 2026-12-28 | P1.1 审计修订：(a) 关联规格表补 `SEC-003`（FR-006 已引用未列）；(b) §4 代码注释补设备侧 null 语义（读数缺失 ≠ 档案侧通配，指向 `N-DCP-001` FR-004）。 |
