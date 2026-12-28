@@ -93,11 +93,11 @@ docs/
 
 | 仓库 | 入口 | 状态 |
 |---|---|---|
-| `abyss-tool/Abyss-Tools-Release` | 其 `docs/handover/REPO_HANDOVER.md`（本批次 PR） | 待审核 |
-| `abyss-tool/Abyss-Plugins` | 同上 | 待审核 |
-| `abyss-tool/abyss-plugin-linux` | 同上 | 待审核 |
-| `abyss-tool/abyss-plugin-app-builder` | 同上 | 待审核 |
-| `abyss-tool/abyss-plugin-virus-guard` | 同上 | 待审核 |
+| `abyss-tool/Abyss-Tools-Release` | 其 `docs/handover/REPO_HANDOVER.md`（[PR #5](https://github.com/abyss-tool/Abyss-Tools-Release/pull/5)） | 待审核 |
+| `abyss-tool/Abyss-Plugins` | 同上（[PR #13](https://github.com/abyss-tool/Abyss-Plugins/pull/13)） | 待审核 |
+| `abyss-tool/abyss-plugin-linux` | 同上（[PR #18](https://github.com/abyss-tool/abyss-plugin-linux/pull/18)） | 待审核 |
+| `abyss-tool/abyss-plugin-app-builder` | 同上（[PR #15](https://github.com/abyss-tool/abyss-plugin-app-builder/pull/15)） | 待审核 |
+| `abyss-tool/abyss-plugin-virus-guard` | 同上（[PR #12](https://github.com/abyss-tool/abyss-plugin-virus-guard/pull/12)） | 待审核 |
 
 ## 5. 状态图例
 
@@ -108,3 +108,4 @@ ACTIVE（在维护）｜PENDING_APPROVAL（待负责人）｜待确认（蓝图�
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-12-29 | 首版：目录树 + 本批次 35 文件 + 存量过程文档编目 + 子仓索引。 |
+| 0.2 | 2026-12-29 | 子仓表回填 PR 链接（Release #5 / Plugins #13 / linux #18 / app-builder #15 / virus-guard #12；主仓 #404）。 |

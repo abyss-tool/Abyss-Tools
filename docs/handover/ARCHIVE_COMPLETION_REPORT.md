@@ -78,11 +78,12 @@
 
 | 项 | 值 |
 |---|---|
-| 归档分支 | `docs/project-process-archive`（基于 main `bf221fe0`；建档前确认分支名不存在） |
-| 主仓归档 PR | （创建后第二提交回填：编号 + URL + commit SHA） |
-| 子仓交接 PR ×5 | （同上回填） |
-| 文件变更数量 | 主仓 38（37A + 1M）；子仓各 1A |
+| 归档分支 | `docs/project-process-archive`（基于 main `bf221fe0`；建档前确认分支名不存在；本提交为分支第 2 提交） |
+| **主仓归档 PR** | **[#404](https://github.com/abyss-tool/Abyss-Tools/pull/404)**（批次 1 提交 `2b40738d`：38 文件 +2181 行；本报告回填为批次 2 提交） |
+| 子仓交接 PR ×5 | 发布仓 [#5](https://github.com/abyss-tool/Abyss-Tools-Release/pull/5)（`0a5e174`）｜ 插件中心 [#13](https://github.com/abyss-tool/Abyss-Plugins/pull/13)（`033a15d`）｜ linux [#18](https://github.com/abyss-tool/abyss-plugin-linux/pull/18)（`6adf477`）｜ app-builder [#15](https://github.com/abyss-tool/abyss-plugin-app-builder/pull/15)（`2343442`）｜ virus-guard [#12](https://github.com/abyss-tool/abyss-plugin-virus-guard/pull/12)（`0538895`） |
+| 文件变更数量 | 主仓 38（37A + 1M）+ 本回填提交；子仓各 1A |
 | 未提交成果 | 无（会话工作区 evidence/ 为原始 API 证据快照，按设计不入库——报告内数据均可由 GitHub 独立复验） |
+| 状态 | 全部 6 个 PR open，**等待负责人审核，不自行合并** |
 
 ## G. 后续接手指南（新 Agent 必读顺序）
 
@@ -98,4 +99,5 @@
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
-| 0.1 | 2026-12-29 | 首版（F 节 PR 编号占位，第二提交回填）。 |
+| 0.1 | 2026-12-29 | 首版（F 节占位）。 |
+| 0.2 | 2026-12-29 | F 节回填：主仓 PR #404 + 子仓 PR ×5（含 commit SHA）；状态 = 全部待审。 |
