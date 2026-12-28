@@ -741,3 +741,7 @@ app/src/main/kotlin/com/abyss/tools/appearance/AppearancePublisher.kt :: fun ref
 feature/plugins/src/main/kotlin/com/abyss/tools/feature/plugins/PluginAppLauncher.kt :: fun attachAppearanceHint( :: 拉起外观修订号提示（白名单恰三包）
 feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: val appearancePulse :: 外观域组合读数（发布观察者的观察源）
 app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: AppearancePublishObserver( :: 设置变化 → 快照重发布接线
+
+# ── P2-A 设备识别与兼容性裁决（N-DPR-001 / N-DCP-001，2026-12-29）────────────
+core/device/src/main/kotlin/com/abyss/tools/core/device/adjudicate/CompatAdjudicator.kt :: fun adjudicate( :: P2-A 裁决内核唯一入口（N-DCP-001 FR-003；输出域不含 UNTESTED）
+core/device/src/main/kotlin/com/abyss/tools/core/device/compat/CompatVerdict.kt :: fun allowsHighPrivilege(): Boolean = status == CompatibilityStatus.VERIFIED && dataSource.isEligible :: E1 资格门（FR-005 / P2A-G-1）

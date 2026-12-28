@@ -1,0 +1,1 @@
+{"schema": "abyss-compat-v1", "revision": 1, "generatedAt": "2026-12-29T00:00:00Z", "minApp": "0.12.158", "profiles": [{"profileId": "bad-1", "manufacturer": "Xiaomi", "adapterId": "root-su", "adapterVersion": "1.0.0", "compatibilityStatus": "PATCHED"}]}

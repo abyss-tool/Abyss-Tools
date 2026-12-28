@@ -1,0 +1,11 @@
+{
+  "schema": "abyss-compat-v1",
+  "revision": 3,
+  "generatedAt": "2026-12-29T00:00:00Z",
+  "minApp": "0.12.158",
+  "profiles": [
+    {"profileId": "xiaomi-2210132c-t", "manufacturer": "Xiaomi", "model": "2210132C", "apiLevelMin": 31, "apiLevelMax": 34, "kernelBuild": "5.15", "patchedAfter": "2026-11-05", "adapterId": "root-su", "adapterVersion": "1.0.0", "compatibilityStatus": "THEORETICAL", "notes": "示意档案（夹具）"},
+    {"profileId": "google-redfin-v", "manufacturer": "Google", "model": "redfin", "fingerprintPattern": "redfin:13/TQ3A\\..*/user/release-keys", "adapterId": "root-su", "adapterVersion": "1.0.0", "compatibilityStatus": "VERIFIED", "verificationDate": "2026-12-01"},
+    {"profileId": "samsung-brand-u", "manufacturer": "Samsung", "adapterId": "root-su", "adapterVersion": "1.0.0", "compatibilityStatus": "UNSUPPORTED", "notes": "品牌级声明式排除（示意）"}
+  ]
+}
