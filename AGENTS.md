@@ -81,6 +81,14 @@ SELinux 红线，见 app/build.gradle.kts 注释）。升降版本须整组联�
   起分界收紧，历史上的十三个轻量插件仓已归档）。
 - 插件侧改动：先改插件仓（含其 CI 校验），再同步插件中心索引。
 
+## 工程档案与交接（2026-12-29 起）
+
+- 工程过程文件（决策 / 审查 / 蓝图 / 交接）长期归档于 `docs/`（project /
+  decisions / implementation / reviews / qa / releases / handover / archive）。
+- 新会话接手先读 `docs/handover/RECOVERY_GUIDE.md` → `CURRENT_STATE.md` →
+  `NEXT_STEPS.md`；归档与会话结束规则见 `docs/handover/AGENT_RULES.md`。
+- 授权边界：文档 PR 合并 ≠ 编码授权；不得代替负责人批准 / 签署。
+
 ## 界面语言
 
 面向中文极客用户：UI 文案中文；代码标识符 / 注释英文为主、关键决策

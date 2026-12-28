@@ -1,0 +1,115 @@
+# ARCHIVE_INDEX · 工程过程文件总索引
+
+> 定位：**全项目过程文件的唯一总索引**（主仓统一索引；各子仓详细材料在各自 `docs/handover/REPO_HANDOVER.md`）。
+> 维护规则：任何新归档文件必须同步登记本索引（AGENT_RULES §3.1）；索引行含路径 / 类别 / 状态 / 关联。
+> 建立：2026-12-29（工程档案批次）
+
+## 1. 目录树与用途
+
+```text
+docs/
+├── project/            项目级核心文档（总览 / 路线图 / 架构索引 / 决策日志）
+├── decisions/          决策文件：approved/（已批准）· pending/（待批）· superseded/（被替代）
+├── specifications/     规格体系说明（规格正文权威在 docs/abyss-specs/，不在此复制）
+├── implementation/     实施准备蓝图（P2-A/U1-U7/；后续阶段按需扩展）
+├── reviews/            审查记录：PR/ · specification/ · security/ · quality/
+├── qa/                 测试计划 / 测试报告 / 兼容性报告
+├── releases/           发布历史索引与检查单（逐版说明在 docs/release-notes/）
+├── handover/           交接体系（本目录）+ sessions/（会话交接记录，随用随建）
+└── archive/historical/ 历史过程件存档（只增不删）
+```
+
+## 2. 主索引（本批次入库文件）
+
+### 2.1 project/
+
+| 文件 | 类别 | 状态 | 关联 |
+|---|---|---|---|
+| [`PROJECT_OVERVIEW.md`](../project/PROJECT_OVERVIEW.md) | 项目核心 | ACTIVE | AGENTS.md / docs/ARCHITECTURE.md |
+| [`PROJECT_ROADMAP.md`](../project/PROJECT_ROADMAP.md) | 项目核心 | ACTIVE | ADR-023 §6 / N-RTB-001 §6 |
+| [`ARCHITECTURE.md`](../project/ARCHITECTURE.md) | 项目核心（决策索引 + 规划架构） | ACTIVE | docs/ARCHITECTURE.md（已实现权威） |
+| [`DECISION_LOG.md`](../project/DECISION_LOG.md) | 决策日志 | ACTIVE（DL-001～007） | 各 PR / 签批表恢复候选版 |
+
+### 2.2 decisions/
+
+| 文件 | 类别 | 状态 | 关联 |
+|---|---|---|---|
+| [`pending/P2-A最终负责人签批表_恢复候选版.md`](../decisions/pending/P2-A最终负责人签批表_恢复候选版.md) | 决策（恢复候选） | **PENDING_APPROVAL**（待负责人逐项确认 + 签署） | PR #403 / DL-004 |
+| [`approved/README.md`](../decisions/approved/README.md) · [`superseded/README.md`](../decisions/superseded/README.md) · [`README.md`](../decisions/README.md) | 目录规则 | ACTIVE | AGENT_RULES §3.2/§3.3 |
+
+### 2.3 implementation/P2-A/U1-U7/（重建蓝图）
+
+| 文件 | 状态 | 关联规格 |
+|---|---|---|
+| [`README.md`](../implementation/P2-A/U1-U7/README.md)（总索引 + 重建声明） | 待负责人确认 | 全套 |
+| [`U1-设备身份与DeviceProfile模型.md`](../implementation/P2-A/U1-U7/U1-设备身份与DeviceProfile模型.md) | 同上 | N-DPR-001 §3/§4 |
+| [`U2-设备兼容档案与数据来源模型.md`](../implementation/P2-A/U1-U7/U2-设备兼容档案与数据来源模型.md) | 同上 | DC-027 §2/§3 + N-DCP-001 §4.1/§5 |
+| [`U3-兼容性裁决模型.md`](../implementation/P2-A/U1-U7/U3-兼容性裁决模型.md) | 同上 | N-DCP-001 FR-003/004/010 + §3.6 |
+| [`U4-状态与证据模型.md`](../implementation/P2-A/U1-U7/U4-状态与证据模型.md) | 同上 | N-DCP-001 §3/§3.5/§3.6/§5 |
+| [`U5-规则解析与校验边界.md`](../implementation/P2-A/U1-U7/U5-规则解析与校验边界.md) | 同上 | N-DPR-001 FR-003~007 + DC-027 §4 |
+| [`U6-QA测试覆盖.md`](../implementation/P2-A/U1-U7/U6-QA测试覆盖.md) | 同上 | QA-015 B 组 + C-1 组 |
+| [`U7-模块集成与实施准备.md`](../implementation/P2-A/U1-U7/U7-模块集成与实施准备.md) | 同上（含编码准入链） | N-DPR-001 FR-009/011 + 门禁体系 |
+
+### 2.4 reviews/
+
+| 文件 | 类别 | 状态 |
+|---|---|---|
+| [`PR/2026-12-29_PR403_合并核验.md`](../reviews/PR/2026-12-29_PR403_合并核验.md) | PR 审查 | 完结（随 PR #403 待批） |
+| [`specification/P2-A六处历史重构项核验.md`](../reviews/specification/P2-A六处历史重构项核验.md) | 规格审查 | 完结（6 项待负责人确认） |
+| [`specification/P2-A编号命名空间冲突审查.md`](../reviews/specification/P2-A编号命名空间冲突审查.md) | 规格审查 | 待负责人裁决（三方案） |
+| `PR/README.md` · `security/README.md` · `quality/README.md` | 目录规则 | ACTIVE |
+
+### 2.5 handover/
+
+| 文件 | 状态 |
+|---|---|
+| [`CURRENT_STATE.md`](CURRENT_STATE.md) / [`NEXT_STEPS.md`](NEXT_STEPS.md) | ACTIVE（每批次更新） |
+| [`AGENT_RULES.md`](AGENT_RULES.md) / [`SESSION_HANDOVER_TEMPLATE.md`](SESSION_HANDOVER_TEMPLATE.md) / [`RECOVERY_GUIDE.md`](RECOVERY_GUIDE.md) | ACTIVE |
+| [`ARCHIVE_COMPLETION_REPORT.md`](ARCHIVE_COMPLETION_REPORT.md) | 本批次完结报告 |
+| [`sessions/2026-12-29_工程档案批次.md`](sessions/2026-12-29_工程档案批次.md) | 会话交接记录（AGENT_RULES §3.4） | 存档 |
+
+### 2.6 qa/ · releases/ · specifications/ · archive/
+
+| 文件 | 状态 |
+|---|---|
+| `qa/test-plans/README.md`（指针：权威 = QA-015 等 abyss-specs）· `test-reports/README.md`（空，待 P2-A 批次）· `compatibility/README.md`（空，待 P5/P6） | ACTIVE |
+| [`releases/release-history.md`](../releases/release-history.md) · `releases/release-checklists/README.md` | ACTIVE |
+| `specifications/README.md`（指针：权威 = docs/abyss-specs/） | ACTIVE |
+| [`archive/historical/2026-12-29_会话过程件_接手基线核验.md`](../archive/historical/2026-12-29_会话过程件_接手基线核验.md) · [`archive/historical/2026-12-29_会话过程件_负责人决策材料包.md`](../archive/historical/2026-12-29_会话过程件_负责人决策材料包.md) · `archive/historical/README.md` | 存档（只增不删） |
+
+## 3. 存量过程文档编目（本批次前已在库，纳入索引）
+
+| 文件 | 类别 | 说明 |
+|---|---|---|
+| `docs/归墟引擎_实施进度.md` | 实施进度（归墟引擎单一事实源） | 基线 v0.12.100 时期，随批次更新 |
+| `docs/深渊工具_代码审查方案.md` | 审查方案 | 2026-12-28 落档（N-ENG-012 前身）；持久化落地物 = tools/ 五门禁 |
+| `docs/深渊工具_全仓自检方案.md` | 自检方案 v4 | 基线 v0.12.136；编排工具 tools/verify_selfcheck.sh |
+| `docs/深渊工具_L6真机验收清单.md` | 验收清单 | 40 工具逐页生效态断言；待真机执行 |
+| `docs/EXTERNAL-CONTRIBUTION-RETRO.md` | 外部贡献复盘 | #55 事故复盘 |
+| `docs/ANDROID_COMPAT.md` / `docs/PLUGIN_SDK.md` / `docs/UPDATE_CHANNEL.md` / `docs/SECURITY.md` / `docs/LINUX_RUNTIME_HOST.md` / `docs/DESIGN.md` | 专题文档 | 各自主题权威 |
+| `docs/release-notes/`（322 份） | 逐版发布说明 | 发布历史权威 |
+| `docs/abyss-specs/`（422 份） | 规格正文 | spec_lint 登记，唯一权威 |
+
+## 4. 子仓索引
+
+> 生效条件：下列子仓交接档案随各自 PR 合并后进入该仓 main；合并前仅存在于 PR 分支。
+
+| 仓库 | 入口 | 状态 |
+|---|---|---|
+| `abyss-tool/Abyss-Tools-Release` | 其 `docs/handover/REPO_HANDOVER.md`（[PR #5](https://github.com/abyss-tool/Abyss-Tools-Release/pull/5)） | 待审核 |
+| `abyss-tool/Abyss-Plugins` | 同上（[PR #13](https://github.com/abyss-tool/Abyss-Plugins/pull/13)） | 待审核 |
+| `abyss-tool/abyss-plugin-linux` | 同上（[PR #18](https://github.com/abyss-tool/abyss-plugin-linux/pull/18)） | 待审核 |
+| `abyss-tool/abyss-plugin-app-builder` | 同上（[PR #15](https://github.com/abyss-tool/abyss-plugin-app-builder/pull/15)） | 待审核 |
+| `abyss-tool/abyss-plugin-virus-guard` | 同上（[PR #12](https://github.com/abyss-tool/abyss-plugin-virus-guard/pull/12)） | 待审核 |
+
+## 5. 状态图例
+
+ACTIVE（在维护）｜PENDING_APPROVAL（待负责人）｜待确认（蓝图类，待负责人）｜存档（历史过程件，只增不删）｜空（目录就绪待内容）。
+
+## 6. 变更记录
+
+| 版本 | 日期 | 说明 |
+|---|---|---|
+| 0.1 | 2026-12-29 | 首版：目录树 + 本批次 35 文件 + 存量过程文档编目 + 子仓索引。 |
+| 0.2 | 2026-12-29 | 子仓表回填 PR 链接（Release #5 / Plugins #13 / linux #18 / app-builder #15 / virus-guard #12；主仓 #404）。 |
+| 0.3 | 2026-12-29 | 独立审查修正：补 sessions 索引行；归墟错字；子仓档案生效条件说明。 |
