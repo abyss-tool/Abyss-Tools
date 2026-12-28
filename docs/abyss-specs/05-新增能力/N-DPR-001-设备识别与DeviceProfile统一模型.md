@@ -49,9 +49,9 @@
 | FR-002 | 双通道探测实现落 `:app/.../device`：通道一 = 本地 Android API（`Build.*` / `Build.VERSION.*`，零权限）；通道二 = 特权 shell `getprop` 白名单键（`ro.build.version.security_patch`、`ro.boot.verifiedbootstate`、`ro.boot.flash.locked`、`ro.product.*` 交叉核验等）。特权通道不可用时（未授权 / Shizuku 未运行）只用通道一，特权字段标 null + `fieldNotes` 人话降级原因——**绝不本地猜测默认值**。 |
 | FR-003 | SELinux 读取走特权通道 `getenforce`（输出 Enforcing/Permissive/Disabled 解析；无特权通道或输出不可识别 → UNKNOWN）；本规格**只读不改**（`setenforce` 出现在任何实现即违规）。 |
 | FR-004 | 内核版本读取：特权通道 `uname -r`（或 `cat /proc/version`）解析为 `KernelVersion(major, minor, patch, raw)`；无特权通道时 null（本地 API 无内核版本来源，不猜）。 |
-| FR-005 | Bootloader 状态仅使用公开可读属性（`ro.boot.verifiedbootstate` == `green` → locked 线索等），多属性交叉；任一属性缺失或矛盾 → null（不可判）。不写、不引导解锁（`ADR-023` D-2 与用户 Spec PART 8 红线）。 |
+| FR-005 | Bootloader 状态仅使用公开可读属性（`ro.boot.verifiedbootstate` == `green` → locked 线索等），多属性交叉。**判定规则（P1，D-6 = (b)）**：`verifiedbootstate == green` **单独成立** → `bootloaderLocked = true`（`ro.boot.flash.locked` 仅在场时参与交叉）；`green ∧ flash.locked == 0`（矛盾）→ `null`；非 `green`、属性全缺或其他矛盾组合 → `null`（不可判）。**取值域 `{true, null}`（D-9）**：P2-A 不产出 `false`——`false` 路径规格未定义，双信号组合表（如 orange ∧ flash.locked）待真实展示需求再裁；orange / red 等非 green 状态在 P2-A 如实映射为 `null`。**澄清句（P1）**：`bootloaderLocked` 是**系统属性读数推断（线索）**，非硬件证明或 attestation，**不参与任何权限判定**（纯展示字段）。不写、不引导解锁（`ADR-023` D-2 与用户 Spec PART 8 红线）。 |
 | FR-006 | `getprop` 命令面为静态白名单枚举（键常量表 + `ShizukuCommands.requireSafeToken` 同款注入防护）；禁止自由文本拼接键名（对齐 `SEC-003`）。 |
-| FR-007 | 解析内核（PropParsers / KernelVersionParser / SelinuxParser）为纯 JVM 可单测：多品牌 `getprop` 输出样本夹具 + 坏输入逐条拒绝（空行跳过计数如实上报，对齐 `N-PMON-001` 坏行纪律）。 |
+| FR-007 | 解析内核（PropParsers / KernelVersionParser / SelinuxParser）为纯 JVM 可单测：多品牌 `getprop` 输出样本夹具 + 坏输入逐条拒绝（空行跳过计数如实上报，对齐 `N-PMON-001` 坏行纪律）。**重复 getprop 键（P2）**：同一输出中同键多次出现——值相同 → 保留首见值并计入 `duplicateKeys`；值不同 → 该键**不可判**（不取值：对应字段 null + `fieldNotes`「重复键值冲突」）并计入 `duplicateKeys`——**绝不静默后者覆盖**；全部计数如实上报。 |
 | FR-008 | `DeviceRepository`（`:app`）持 `StateFlow<DeviceProfile>` 单一事实源，去重扇出；刷新时机 = 页面进入（onResume）/ 归墟状态变化（特权通道可用性改变）/ 用户手动刷新；**不跨会话缓存旧读数**（重启后必须重探）。 |
 | FR-009 | `:core:device` 零 Android 依赖（`kotlin.jvm` 插件，对齐 `:core:privilege` 同款 build 形态；`nexus_invariant_gate` 扫描面扩展覆盖）。 |
 | FR-010 | 隐私红线：全部采集本地完成，零网络请求、零日志外发；`DeviceProfile` 不入 `DiagnosticsLog` 的字段只限非敏感聚合项（探测时间 / 通道可用性），完整指纹值不落会话日志。 |
@@ -79,11 +79,18 @@ interface DeviceProbe {                      // :app 实现，入参显式、失
     fun probe(shellAvailable: Boolean): DeviceProfile
 }
 
+data class PropReadings(                       // getprop 输出解析结果（P2）
+    val values: Map<String, String>,           // 键 → 值（重复键同值取首见；异值不取值）
+    val skippedBadLines: Int,                  // 坏行 / 空行跳过计数（如实上报）
+    val duplicateKeys: Int,                    // 重复键出现次数（如实上报，含同值与异值）
+)
+
 object PropParsers {                         // 纯 JVM 解析内核 + 夹具单测
     fun parseKernelVersion(raw: String): KernelVersion?
     fun parseSecurityPatch(raw: String): String?
     fun parseSelinux(raw: String): SelinuxState
-    fun parseVerifiedBootState(vararg raw: String?): Boolean?
+    fun parseVerifiedBootState(vararg raw: String?): Boolean?   // P1：取值域 {true, null}；green 单独成立→true；green∧flash.locked=0→null；其余→null（不产 false）
+    fun parseGetpropOutput(raw: String): PropReadings           // P2：重复键同值首见、异值不可判，绝不静默覆盖
 }
 ```
 
@@ -115,3 +122,4 @@ object PropParsers {                         // 纯 JVM 解析内核 + 夹具单
 |---|---|---|
 | 0.1 | 2026-12-28 | 落库版（P1 文档批次）：DeviceProfile 模型 / 双通道探测 / getprop 白名单 / fail-closed 与零上传红线；实施 P2 起。 |
 | 0.2 | 2026-12-28 | P1.1 审计修订：(a) 关联规格表补 `SEC-003`（FR-006 已引用未列）；(b) §4 代码注释补设备侧 null 语义（读数缺失 ≠ 档案侧通配，指向 `N-DCP-001` FR-004）。 |
+| 0.3 | 2026-12-29 | P2-A 规格修订批次（签批表裁决落地，基线 main `bf221fe0`）：(P1) FR-005 判定规则定稿——`green` 单独成立 → true、`green ∧ flash.locked=0` → null（D-6 = (b)）；取值域 `{true, null}`、不产 `false`（D-9）；澄清句「系统属性读数推断（线索），非硬件证明或 attestation，不参与任何权限判定」；§4 `parseVerifiedBootState` 注释同步。(P2) FR-007 重复 getprop 键规则——同值首见 + 计数、异值不可判 + 计数、绝不静默覆盖；§4 新增 `parseGetpropOutput` 与 `PropReadings`（值表 + 坏行计数 + 重复键计数）。 |

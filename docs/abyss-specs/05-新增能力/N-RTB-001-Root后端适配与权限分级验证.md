@@ -90,15 +90,15 @@
 |---|---|
 | FR-009 | `RootAvailabilityProbe`（`core:shell`，纯 JVM 探测内核 + `:app` 装配）：su 二进制存在性（PATH 枚举只读探测）+ root 管理器家族识别（Magisk / KernelSU / APatch / Sui 等包可见性，`<queries>` 声明）+ 授权状态预判（`su -c id` 只读探针，失败保守判不可用）；探测异常一律保守（fail-closed，仿 `ProviderDetector` 纪律）。 |
 | FR-010 | `RootShellGateway` 实现 `ShellGateway`（接口零改动）：per-command `su -c` 执行；`ShizukuShellGateway` 的管道纪律整体复刻（`StreamGuards` 双流并发 / 1MB 上限 / 看门狗 / 有界 join）；`ConcurrentShellGateway` 闸门复用；与 Shizuku 通道并存（`ShellGateway.kt` 注释预留位）。 |
-| FR-011 | 授权流：探测 → 用户明示授权（root 管理器 su 弹窗即用户动作，App 侧展示引导与预期）→ 授权结果由身份断言确认；su 拒绝 / 超时 → PERMISSION_DENIED + 人话原因。 |
-| FR-012 | 会话生命周期：会话 TTL（复用 `NexusGrant` 语义）+ 空闲回收 + 主动停止（`closeSession`）；设备重启 → 探测降级如实反映（不缓存旧 AUTHORIZED）；会话结束执行回收链（终止子进程、清理引用、审计落账）。**双撤销语义（两类事件严格区分，UI 人话与审计分账）**：(a) `SESSION_REVOKED`（内部撤销）= closeSession / 用户撤销 / TTL 用尽 → 仅 **App 内部会话**失效并执行回收链，**不改变 root 管理器中的 su 授权状态**——UI 必须明示「本应用会话已结束；如需撤销 su 授权，请在 root 管理器（Magisk/KernelSU/APatch）中操作」，**禁止**把关闭内部会话表述为「已撤销 Root 授权」；(b) `SUPERUSER_GRANT_REVOKED`（外部事实）= 用户在管理器侧撤销 su 授权 → App 只能通过被动探测发现（身份断言失败 / su 拒绝），发现后按对应失败态（`PERMISSION_DENIED` / `VERIFICATION_FAILED`）降级 + 人话「su 授权已被撤销，请重新授权或检查管理器」；两类事件分别落审计（Kind 扩展区分），不得混记。 |
+| FR-011 | 授权流：探测 → **L1 资格门（前置，E2-a）**：进入授权流前须 `allowsHighPrivilege(verdict)` 为 true（VERIFIED ∧ 来源 `REMOTE_CURRENT`，`N-DCP-001` FR-005）；为 false 时不进入用户授权段，收敛到前置异常态（FR-014）；**Track A `ROOT_SU` 不设例外**（G-7，统一规则无特判）；当前无既有静态门禁，强制力随 FR-004 静态门禁扩展落（G-6）→ 用户明示授权（root 管理器 su 弹窗即用户动作，App 侧展示引导与预期）→ 授权结果由身份断言确认；su 拒绝 / 超时 → PERMISSION_DENIED + 人话原因。 |
+| FR-012 | 会话生命周期：会话 TTL（复用 `NexusGrant` 语义）+ 空闲回收 + 主动停止（`closeSession`）；设备重启 → 探测降级如实反映（不缓存旧 AUTHORIZED）；会话结束执行回收链（终止子进程、清理引用、审计落账）。**双撤销语义（两类事件严格区分，UI 人话与审计分账）**：(a) `SESSION_REVOKED`（内部撤销）= closeSession / 用户撤销 / TTL 用尽 → 仅 **App 内部会话**失效并执行回收链，**不改变 root 管理器中的 su 授权状态**——UI 必须明示「本应用会话已结束；如需撤销 su 授权，请在 root 管理器（Magisk/KernelSU/APatch）中操作」，**禁止**把关闭内部会话表述为「已撤销 Root 授权」；(b) `SUPERUSER_GRANT_REVOKED`（外部事实）= 用户在管理器侧撤销 su 授权 → App 只能通过被动探测发现（身份断言失败 / su 拒绝），发现后按对应失败态（`PERMISSION_DENIED` / `VERIFICATION_FAILED`）降级 + 人话「su 授权已被撤销，请重新授权或检查管理器」；两类事件分别落审计（Kind 扩展区分），不得混记。**与档案来源「会话」的区分（E2-c）**：本 FR 的后端会话（TTL 会话）与 `N-DCP-001` §4.1 档案来源的「会话」（`REMOTE_CURRENT` / `REMOTE_CACHED` 边界）是两个概念，后者定义留 P5（G-11），不得互相推导。 |
 | FR-013 | 审计：探测 / 授权 / 断言 / 执行 / 撤销 / 回收全事件落 `DiagnosticsLog` + `SessionLog`（扩展 `NexusAudit` Kind，不新建通道）；命令明文不入日志（`N-NXS-002` §4.4 同款纪律）。 |
 
 ### 4.4 状态机前置段（与归墟九态衔接）
 
 | 编号 | 需求描述 |
 |---|---|
-| FR-014 | 引擎前置状态（纯 JVM，`:core:privilege`）：`INSPECTING → DEVICE_IDENTIFIED → COMPATIBILITY_CHECKING → COMPATIBILITY_CONFIRMED`，异常态 `UNSUPPORTED / UNKNOWN_DEVICE`；与既有授权段（`AUTHORIZATION_PENDING / AUTHORIZING / VERIFYING / AUTHORIZED`，映射归墟激活与 grant 流）和既有失败语义（`PERMISSION_DENIED / AUTHORIZATION_FAILED / VERIFICATION_FAILED / SESSION_EXPIRED / SESSION_REVOKED / ERROR`，映射 `GrantErrorCode` 与 `NexusPhase.Failed`）**逐态有明确转换条件**，不另起第二状态机（扩展 `NexusModels` 或新增前置枚举 + 映射）。**`SESSION_REVOKED` 仅指 App 内部会话撤销**（FR-012 (a)）；root 管理器侧 su 授权被撤是外部事实（FR-012 (b)），按 `PERMISSION_DENIED` / `VERIFICATION_FAILED` 收敛，不占用 `SESSION_REVOKED`。 |
+| FR-014 | 引擎前置状态（纯 JVM，`:core:privilege`）：`INSPECTING → DEVICE_IDENTIFIED → COMPATIBILITY_CHECKING → COMPATIBILITY_CONFIRMED`，异常态 `UNSUPPORTED / UNKNOWN_DEVICE`；与既有授权段（`AUTHORIZATION_PENDING / AUTHORIZING / VERIFYING / AUTHORIZED`，映射归墟激活与 grant 流）和既有失败语义（`PERMISSION_DENIED / AUTHORIZATION_FAILED / VERIFICATION_FAILED / SESSION_EXPIRED / SESSION_REVOKED / ERROR`，映射 `GrantErrorCode` 与 `NexusPhase.Failed`）**逐态有明确转换条件**，不另起第二状态机（扩展 `NexusModels` 或新增前置枚举 + 映射）。**`SESSION_REVOKED` 仅指 App 内部会话撤销**（FR-012 (a)）；root 管理器侧 su 授权被撤是外部事实（FR-012 (b)），按 `PERMISSION_DENIED` / `VERIFICATION_FAILED` 收敛，不占用 `SESSION_REVOKED`。**前置段消费组合层 verdict（E2-b）**：`COMPATIBILITY_CHECKING` 的输入是组合层产出的 verdict（`N-DCP-001` §3.6 强制句②：不得绕过组合层直接读取裁决器原始输出或档案声明状态）；`allowsHighPrivilege` 为 false（含裁决级 UNKNOWN、无唯一最大元冲突、来源无资格）→ 不进入授权段，收敛到前置异常态（具体态名随 P2-B 状态机实施定稿；证据标注原因类别：不可判定 / 冲突 / 来源无资格）。 |
 | FR-015 | 任何验证失败不得进入 AUTHORIZED（断言失败 / 快照不可用 / 授权被拒均收敛到对应失败态 + 人话原因）。 |
 
 ### 4.5 权限中心 UI（P3）
@@ -169,3 +169,4 @@ interface PrivilegeBackend {
 |---|---|---|
 | 0.1 | 2026-12-28 | 落库版（P1 文档批次）：双轨道 SPI + 权限六级与身份断言 + ROOT_SU 行为定义 + 状态机前置段 + 权限中心 UI 边界；Track B 仅登记不集成。 |
 | 0.2 | 2026-12-28 | P1.1 审计修订：(a) 新增 §4.2.1 六级判定依据表 + 四条判定红线（UID=0 ≠ 完整系统能力 / Shizuku 不自动等于固定等级 / CapEff 单独不证明 / 未断言维度不得假定通过）；(b) FR-012 重写为双撤销语义（SESSION_REVOKED 内部会话 ≠ SUPERUSER_GRANT_REVOKED 管理器授权，禁止混淆表述）；(c) FR-014 注明 SESSION_REVOKED 仅指内部会话；(d) 门禁步数口径对齐 37 步。 |
+| 0.3 | 2026-12-29 | P2-A 规格修订批次（签批表裁决联动，基线 main `bf221fe0`；本规格实施批次 P2～P4 授权另行）：(E2-a) FR-011 授权流前置 L1 资格门——`allowsHighPrivilege` 为 false 不进入授权段，Track A 不设例外（G-1 E1 / G-7 / G-6）；(E2-b) FR-014 前置段消费组合层 verdict（`N-DCP-001` §3.6 强制句②），不可判定 / 冲突 / 来源无资格均收敛到前置异常态（R-5b）；(E2-c) FR-012 后端会话与档案来源「会话」两个概念区分（G-11）。 |
