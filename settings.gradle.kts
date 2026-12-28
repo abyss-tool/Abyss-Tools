@@ -63,6 +63,7 @@ include(":core:update")
 include(":core:plugin")
 include(":core:shell")
 include(":core:privilege")
+include(":core:device")      // P2-A：设备识别 + 兼容性裁决纯 JVM 内核（N-DPR-001 / N-DCP-001 / DC-027）
 include(":core:anur")      // FEAT-048：ANUR-1 模块生态内核（纯 JVM + Rhino，app 装配 anurRegistry）
 include(":core:linux-runtime")
 include(":plugin-sdk:plugin-api")

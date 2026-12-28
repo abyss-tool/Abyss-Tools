@@ -61,6 +61,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROVIDER = ROOT / "core/shell/src/main/kotlin/com/abyss/tools/core/shell/PrivilegedProvider.kt"
 SETTINGS = ROOT / "settings.gradle.kts"
 PRIVILEGE_SRC = ROOT / "core/privilege/src/main"
+DEVICE_SRC = ROOT / "core/device/src/main"  # N-DPR-001 FR-009：:core:device 同款纯 JVM 边界
 APPINFO = ROOT / "core/common/src/main/kotlin/com/abyss/tools/core/common/AppInfo.kt"
 APP_GRADLE = ROOT / "app/build.gradle.kts"
 HOOK_POLICY = ROOT / "core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/NexusHookPolicy.kt"
@@ -368,6 +369,15 @@ def check_privilege_pure() -> list[str]:
             errors.append(f"{rel} 含 android/androidx import（破坏纯 JVM 边界）")
     if list(PRIVILEGE_SRC.rglob("*.aidl")):
         errors.append(":core:privilege 内不得有 AIDL 生成物")
+    # :core:device 同款纯 JVM 边界（N-DPR-001 FR-009；I-4 扫描面扩展）
+    if DEVICE_SRC.exists():
+        for kt in DEVICE_SRC.rglob("*.kt"):
+            text = kt.read_text(encoding="utf-8")
+            if ANDROID_IMPORT_RE.search(text):
+                rel = str(kt.relative_to(ROOT))
+                errors.append(f"{rel} 含 android/androidx import（破坏 :core:device 纯 JVM 边界，N-DPR-001 FR-009）")
+        if list(DEVICE_SRC.rglob("*.aidl")):
+            errors.append(":core:device 内不得有 AIDL 生成物")
     return errors
 
 
