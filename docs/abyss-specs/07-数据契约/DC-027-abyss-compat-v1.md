@@ -28,7 +28,7 @@
 | `schema` | string | 精确 `abyss-compat-v1`，不符即拒（`E_COMPAT_SCHEMA`） |
 | `revision` | int | 档案版本号，严格单调；低于本地缓存即拒（`E_COMPAT_DOWNGRADE`，防降级） |
 | `generatedAt` | string | ISO-8601；服务端生成时间（展示用，不作信任依据） |
-| `minApp` | string | 最低宿主版本（SemVer）；高于当前版本 → 提示升级（`E_COMPAT_HOST_TOO_OLD`），不崩溃 |
+| `minApp` | string | 最低宿主版本（SemVer，形态坏 → `E_COMPAT_VERSION`）；高于当前宿主版本 → **拒收该远程档案**：按读取层级降级（`N-DCP-001` FR-006）+ 升级提示（`E_COMPAT_HOST_TOO_OLD`）+ 拒绝事件落 `DiagnosticsLog`（宿主版本 / revision / 来源 / 原因），不崩溃（**C6**，D-7）；解析层只验形态，比较在装配层（纯 JVM 无宿主版本事实） |
 | `profiles` | array | 档案数组；空数组合法（= 无已知档案，全部设备 UNKNOWN），但 `profiles` 键缺失即拒 |
 
 ## 3. 档案条目字段（`profiles[]`）
@@ -36,21 +36,21 @@
 | 字段 | 类型 | 规则 |
 | --- | --- | --- |
 | `profileId` | string | `^[a-z0-9-]+$` 唯一；重复即拒整档清单 |
-| `manufacturer` | string | 精确匹配 `DeviceProfile.manufacturer`（大小写归一）；非空 |
+| `manufacturer` | string | 精确匹配 `DeviceProfile.manufacturer`（大小写归一）；非空（空 → `E_COMPAT_VALUE`） |
 | `model` | string? | 精确型号（如 `V2284A`）；null = 品牌级通配 |
-| `fingerprintPattern` | string? | 指纹后缀模式（如 `redfin/RQ3A.*`）；null = 不按指纹匹配 |
-| `apiLevelMin` / `apiLevelMax` | int? | API 区间；null = 不限 |
-| `kernelBuild` | string? | 内核匹配（`6.6` / `6.6.87` / 完整 release 串，按档案精度逐级匹配，`N-DCP-001` FR-004） |
-| `patchedAfter` | string? | 该路线漏洞的修复起始补丁级（`YYYY-MM-DD`，对齐 Google 安全公告口径）；设备补丁级 **≥（含当日）** 此值 → PATCHED 判定输入（`N-DCP-001` §3，含 OEM 回移植例外的推断边界）；null = 无补丁级边界信息（该维度免判定） |
-| `adapterId` | string | 对应 `BackendMetadata.id`（`N-RTB-001`）；未注册 id → 该档案 UNTESTED 处理并 notes 标注 |
+| `fingerprintPattern` | string? | **单字段语法（C1）**：正则表达式，仅作用于单一设备字段 `Build.FINGERPRINT`（v1 不支持多字段 / 复合语法，登记 v2）；匹配 = 须与指纹的**后缀**完整匹配（匹配区间以指纹末尾结束）；非法正则 → `E_COMPAT_VALUE` 拒整档；null = 不按指纹匹配；与 `model` 同设时 AND（`N-DCP-001` FR-004） |
+| `apiLevelMin` / `apiLevelMax` | int? | API 区间；null = 不限；`min > max` 或非正 → `E_COMPAT_VALUE` |
+| `kernelBuild` | string? | 内核匹配文法（**C3′**，R-5c）：(a) 数值形态 `M.m` / `M.m.p`——与设备 `KernelVersion` **数值段逐段前缀**比较（`6.6` 匹配 `6.6.87`；**`6.6.8` 不匹配 `6.6.87`**，按数值段而非字符串前缀）；(b) 完整 release 串——与 `KernelVersion.raw` **精确相等**；(c) 跨形态（数值形态 vs 完整串）v1 **不可比**（登记 v2）；(d) 坏形态 → `E_COMPAT_VALUE` 拒整档（`N-DCP-001` FR-004） |
+| `patchedAfter` | string? | 该路线漏洞的修复起始补丁级（`YYYY-MM-DD`，对齐 Google 安全公告口径）；设备补丁级 **≥（含当日）** 此值 → PATCHED 判定输入（`N-DCP-001` §3，含 OEM 回移植例外的推断边界）；null = 无补丁级边界信息（该维度免判定）；**`UNSUPPORTED` 条目禁止携带本字段**（携带 → `E_COMPAT_VALUE`，**C5** / D-5：UNSUPPORTED 在合成序先判，该字段对其无裁决作用） |
+| `adapterId` | string | 对应 `BackendMetadata.id`（`N-RTB-001`）；未注册 id → **仅 VERIFIED / THEORETICAL 基准**的档案作 UNTESTED 处理并 notes 标注；**PATCHED 穿透**（保持 PATCHED）+ **强制**标注「后端未注册（adapterId=X）」（**C2**，D-8：契约行为修订，收窄原「该档案 UNTESTED 处理」字面——PATCHED 与 UNTESTED 的 `allowsHighPrivilege` 同为 false，无授权差异，穿透保留设备相关补丁级事实） |
 | `adapterVersion` | string | SemVer；展示与审计用 |
 | `compatibilityStatus` | enum | 服务端声明的基准状态（**L1 档案置信，见 `N-DCP-001` §3.5 双层验证模型**）：`VERIFIED`（维护者在他机实测的 profileVerification 记录；展示须注明验证主体与实测日期；**不证明当前设备已通过运行时验证，不构成执行许可**）/ `THEORETICAL` / `UNSUPPORTED`；**禁止**携带 `UNTESTED`（客户端运行时自有状态）/ `PATCHED`（客户端按补丁级实时判定）/ `UNKNOWN`（默认态不可下发） |
 | `verificationDate` | string? | VERIFIED 条目的实测日期 |
-| `notes` | string? | 人话说明（≤ 200 字符）；纯展示，不参与判定 |
+| `notes` | string? | 人话说明（≤ 200 字符，超长 → `E_COMPAT_VALUE`）；纯展示，不参与判定 |
 
-**null 语义对照（档案侧 ≠ 设备侧，实现与评审均须区分）**：本契约档案字段的 null（`model` / `fingerprintPattern` / `apiLevelMin`/`apiLevelMax` / `kernelBuild` / `patchedAfter`）= 档案作者的**显式通配**（有意不限该维度）；而 `DeviceProfile`（`N-DPR-001`）设备字段的 null = **读数缺失**（不可判）。匹配器规则见 `N-DCP-001` FR-004：设备侧缺失 → 维度不命中 → UNKNOWN，绝不把设备侧 null 当通配。
+**null 语义对照（档案侧 ≠ 设备侧，实现与评审均须区分）**：本契约档案字段的 null（`model` / `fingerprintPattern` / `apiLevelMin`/`apiLevelMax` / `kernelBuild` / `patchedAfter`）= 档案作者的**显式通配**（有意不限该维度）；而 `DeviceProfile`（`N-DPR-001`）设备字段的 null = **读数缺失**（不可判）。匹配器规则见 `N-DCP-001` FR-004：设备侧缺失 → 该档案不可判定 → **作用域整体 UNKNOWN（裁决级，R-5b = S2）**，绝不把设备侧 null 当通配。
 
-未知字段（contract 前向兼容语境）：客户端 `ignoreUnknownKeys`（`DC-026` §5 同款）；已知字段值域违规 → 拒整档清单（fail-closed，绝不跳过坏条目继续）。
+未知字段（contract 前向兼容语境）：客户端 `ignoreUnknownKeys`（`DC-026` §5 同款）；已知字段值域违规 → `E_COMPAT_VALUE` 拒整档清单（fail-closed，绝不跳过坏条目继续）。
 
 ## 4. fail-closed 校验矩阵（客户端 `parseAndValidate`）
 
@@ -62,22 +62,25 @@
 | 枚举越界（`compatibilityStatus` 含禁止值） | `E_COMPAT_ENUM` |
 | 日期形态违规（`patchedAfter` / `verificationDate`） | `E_COMPAT_DATE` |
 | 版本形态违规（`minApp` / `adapterVersion`） | `E_COMPAT_VERSION` |
+| 已知字段值域违规（**C4 补全**）：`manufacturer` 空 / `notes` > 200 字符 / `apiLevelMin` > `apiLevelMax` 或非正 / `kernelBuild` 坏形态 / `fingerprintPattern` 非法正则 / `UNSUPPORTED` 条目携带 `patchedAfter` / 其他已知字段不满足本契约值域 | `E_COMPAT_VALUE` |
 | 验签失败（minisign） | `SignatureVerificationException`（既有通道语义，拒收） |
+
+**矩阵闭合原则（C4）**：§2 / §3 每条字段规则的「即拒」出口必须在矩阵中有且仅有一个错误码；任何已知字段的值域违规一律拒整档，不得部分采纳。
 
 ## 5. 传输、签名与防降级
 
 - **拉取**：`SignedHttpTransport` 自动拉同名 `.minisig` 先验签再返回（同源成对 + 换源重试防 CDN 错配，既有机制零改动复用）；URL 走 `AbyssChannels` 渠道常量 + `FetchHostPolicy` 白名单（pr_guard R2 禁硬编码）；
 - **签名**：minisign / Ed25519 detached（密钥体系沿用 `ChannelSignatureVerifier.TRUSTED_KEYS` 与 `N-SEC-003` 轮换路径）；**不改 minisign 事实源**（`tools/minisign_py.py` 为 7 仓同构事实源，`sync_copy_gate` 台账纪律）；
-- **防降级**：`revision` 单调（服务端发布纪律）+ 客户端缓存比对（双重）；
+- **防降级**：`revision` 单调（服务端发布纪律）+ 客户端缓存比对（双重）；**revision 域边界（C7，G-5）**：高水位比较的跨域前提（v1 与 v2、换发布链、密钥轮换）未经契约保证——**默认按 schema 域隔离**：`abyss-compat-v1` 与 v2 各自维护高水位，跨域不比较；采单域假设须负责人另行批准，不得引入未批准的跨域比较；
 - **服务端落点**（P5 裁决，`ADR-023` Q-30）：新仓 `abyss-compat-profiles`（推荐，历史版本走 GitHub Releases 模式）或挂发布仓 `Abyss-Tools-Release`；服务端工具复用 `sign_manifests.py`（回读自验）。
 
 ## 6. 本地兜底档案
 
-随 APK 分发的只读 JSON（同 schema，`revision` 固定为发布时值）；远程不可用 / 验签失败时裁决降级到本地兜底 + UI 明示数据源与时间（`N-DCP-001` FR-006）；本地兜底**同样过 `parseAndValidate`**（坏内置档案 = 打包事故，启动即拒并报诊断）。
+随 APK 分发的只读 JSON（同 schema，`revision` 固定为发布时值）；远程不可用 / 验签失败时裁决降级到本地兜底 + UI 明示数据源与时间（`N-DCP-001` FR-006）；本地兜底**同样过 `parseAndValidate`**（坏内置档案 = 打包事故，启动即拒并报诊断）。**内置档案事故（G-4）**：内置档案损坏 / `minApp` 超标 → **拒绝该份档案**（该来源全 UNKNOWN、`dataSource = NONE`、诊断落账）、**App 正常启动**——拒档案不拒 App（打包事故不放大为启动事故）；读取层级与高水位规则见 `N-DCP-001` §4.1 / FR-006。
 
 ## 7. 测试夹具（通道契约镜像）
 
-`core/device/src/test/resources/compat/`：合法清单（多品牌多状态）+ 逐类坏输入（§4 矩阵全覆盖）+ 降级场景 + 前向兼容（新增未知字段不拒）；`validate_manifests.py` 校验面扩展（P5 实施批随 local_gate 步号登记）。
+`core/device/src/test/resources/compat/`：合法清单（多品牌多状态）+ 逐类坏输入（§4 矩阵全覆盖，含 C4 补全的 `E_COMPAT_VALUE` 各类）+ 降级场景 + 前向兼容（新增未知字段不拒）+ 裁决器用例夹具（`QA-015` C-001a / C-006 / C-008 / C-009）；`validate_manifests.py` 校验面扩展（P5 实施批随 local_gate 步号登记）。
 
 ## 8. 版本演进
 
@@ -89,3 +92,4 @@
 |---|---|---|
 | 0.1 | 2026-12-28 | 落库版（P1 文档批次）：纯数据红线 + 档案字段 + fail-closed 矩阵 + 验签防降级复用既有通道。 |
 | 0.2 | 2026-12-28 | P1.1 审计修订：(a) 补丁级字段名统一为 `patchedAfter`（原 `securityPatchMax` 与 `N-DCP-001` 用名分裂），比较方向定稿「≥ 含当日」；(b) `compatibilityStatus` VERIFIED 语义补注（L1 档案置信，不证明当前设备运行时验证、不构成执行许可，对齐 `N-DCP-001` §3.5）；(c) 新增 null 语义对照（档案侧=显式通配 / 设备侧=读数缺失）；(d) 「未知字段」措辞与前向兼容语境绑定，与六状态 UNKNOWN 隔离。 |
+| 0.3 | 2026-12-29 | P2-A 规格修订批次（签批表裁决落地，基线 main `bf221fe0`；契约类修订须在 P5 契约发布前落库——本版即落库）：(C1) `fingerprintPattern` 单字段正则、须与指纹后缀完整匹配、非法正则拒整档、与 `model` 同设时 AND；(C2) `adapterId` 未注册规则收窄——仅 VERIFIED / THEORETICAL 基准作 UNTESTED，PATCHED 穿透 + 强制标注「后端未注册」（D-8）；(C3′) `kernelBuild` 匹配文法定稿（R-5c：数值段逐段前缀 / 完整串精确相等 / 跨形态 v1 不可比 / 坏形态 `E_COMPAT_VALUE`）；(C4) §4 矩阵补全——新增 `E_COMPAT_VALUE` 行与矩阵闭合原则（manufacturer 空 / notes 超长 / apiLevel 区间倒挂 / kernelBuild 坏形态 / 非法正则 / UNSUPPORTED 携 patchedAfter）；(C5) `UNSUPPORTED` 条目禁携 `patchedAfter`（D-5）；(C6) `minApp` 高于宿主版本 → 拒收该远程档案 + 读取层级降级 + 升级提示 + `DiagnosticsLog`（D-7）；(C7) §5 revision 域边界——默认按 schema 域隔离（G-5）；(G-4) §6 内置档案事故拒档案不拒 App；§3 null 语义对照同步裁决级读法（R-5b = S2）；§7 夹具补裁决器用例。 |
