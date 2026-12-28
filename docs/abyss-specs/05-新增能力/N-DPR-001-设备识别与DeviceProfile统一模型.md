@@ -1,0 +1,116 @@
+# N-DPR-001 · 设备识别与 DeviceProfile 统一模型
+
+> 深渊工具 Abyss Tools · 软件规格说明书（新增能力 · 权限引擎）  
+> 状态：**已登记 · 待实施（P2 起分批落地）** ｜ 优先级：**P1** ｜ 里程碑：**M6** ｜ 承载形态：**新纯 JVM 模块 `:core:device` + `:app` 探测实现** ｜ 基线：**v0.12.157 / versionCode 326（main 1e181ce7）** ｜ 编制日期：**2026-12-28**
+
+| 项 | 值 |
+| --- | --- |
+| 规格编号 | `N-DPR-001` |
+| 所属域 | 新增能力 · 权限引擎（Abyss Privilege Engine） |
+| 承载形态 | `:core:device`（纯 JVM 契约 + 解析内核）+ `app/.../device`（Android / shell 双通道探测实现）+ `feature:shizukukit` 权限中心展示 |
+| 当前状态 | 已登记 · 待实施（P1 文档批次；P2 建 `:core:device`，P3 装配） |
+| 优先级 / 里程碑 | P1 / M6 |
+| 组织与基线 | `github.com/abyss-tool/Abyss-Tools` main `1e181ce7`；v0.12.157 / versionCode 326；60 个 include 模块 |
+| 关联规格 | `ADR-023`（双轨道决策）、`N-DCP-001`（裁决消费方）、`N-RTB-001`（状态机衔接）、`DC-027`（远程档案）、`QA-015`（验收）；对齐 `ARC-008`（纯 JVM 边界）、`ARC-011`（快照并入方式）、`SHL-002`（命令编排纪律） |
+| 标签 | DeviceProfile · 双通道探测 · fail-closed · 零上传 · getprop 白名单 |
+
+## 1. 背景与现状锚点（2026-12-28 对 main `1e181ce7` 的一手读取）
+
+设备底层信息读取面现状（Phase 0 审计结论）：
+
+- `Build.*` 真实读取仅三处零散用途：`feature/disguise/ModelSpoofScreen.kt`（伪装基线展示，BRAND/MANUFACTURER/MODEL/DEVICE/PRODUCT/FINGERPRINT/RELEASE）、`feature/mcplab/McpTools.kt`（device.info 只读工具）、`feature/lantransfer`（LocalSend 宣告 deviceModel）；
+- `Build.VERSION.SDK_INT` 门控约 60+ 处（版本分支，非设备画像）；
+- **以下全部为零读取**：内核版本（`/proc/version` / `uname`）、`Build.VERSION.SECURITY_PATCH`、SELinux 状态（`getenforce`）、Bootloader / verified boot（`ro.boot.verifiedbootstate` 等）、`Build.SOC_*`（SoC 识别）；
+- `app/.../telemetry/DeviceTelemetrySampler.kt` 只采电池/内存/存储/流量，不涉底层信任态；
+- `tools/nexus_device_acceptance.py` 已有 `getprop ro.build.version.sdk / release / fingerprint` 的工具侧先例（L6 真机验收，非 App 代码）。
+
+结论：**不存在统一设备识别组件**。本规格为其建立单一事实源。
+
+## 2. 目标与非目标
+
+### 2.1 目标
+
+1. 一次探测读齐设备环境读数：品牌 / 型号 / SoC / ABI / Android 版本（API + release）/ Build 指纹 / 内核版本 / 安全补丁级 / SELinux 状态 / Bootloader 状态（仅可用受支持项）；
+2. 统一 `DeviceProfile` 数据模型，作为 `N-DCP-001` 裁决与 `N-RTB-001` 状态机前置段的唯一输入；
+3. 双通道探测：本地 Android API（零权限）+ 特权 shell 通道（`getprop` 白名单命令，经 `registry.nexusShellGateway` 取权）；
+4. 全链路 fail-closed 与零上传。
+
+### 2.2 非目标
+
+- 不做机型伪装（`feature:disguise` 的既有职责，`DeviceProfiles.kt` 是**伪造档案**，与本规格的真机读数是两个数据源，不得混用）；
+- 不做设备指纹上报 / 云端查询（零网络，结构性保证同 `N-VIZ-001` AC-002）；
+- 不做兼容性裁决（`N-DCP-001` 职责）与提权决策（`N-RTB-001` 职责）。
+
+## 3. 功能需求
+
+| 编号 | 需求描述（原子、可验证） |
+|---|---|
+| FR-001 | `DeviceProfile` 数据模型落 `:core:device`（纯 JVM）：`manufacturer / model / device / product / brand`、`socManufacturer / socModel`（SoC）、`abis: List<String>`、`apiLevel / releaseVersion`、`fingerprint`、`kernelVersion`（结构化：版本串 + 解析出的 major.minor.patch）、`securityPatch`（YYYY-MM-DD 或 null）、`selinux: SelinuxState`（ENFORCING / PERMISSIVE / DISABLED / UNKNOWN）、`bootloaderLocked: Boolean?`（null = 不可判）、`probedAtEpochMs`、`fieldNotes: Map<String, String>`（每字段人话来源与降级原因）。 |
+| FR-002 | 双通道探测实现落 `:app/.../device`：通道一 = 本地 Android API（`Build.*` / `Build.VERSION.*`，零权限）；通道二 = 特权 shell `getprop` 白名单键（`ro.build.version.security_patch`、`ro.boot.verifiedbootstate`、`ro.boot.flash.locked`、`ro.product.*` 交叉核验等）。特权通道不可用时（未授权 / Shizuku 未运行）只用通道一，特权字段标 null + `fieldNotes` 人话降级原因——**绝不本地猜测默认值**。 |
+| FR-003 | SELinux 读取走特权通道 `getenforce`（输出 Enforcing/Permissive/Disabled 解析；无特权通道或输出不可识别 → UNKNOWN）；本规格**只读不改**（`setenforce` 出现在任何实现即违规）。 |
+| FR-004 | 内核版本读取：特权通道 `uname -r`（或 `cat /proc/version`）解析为 `KernelVersion(major, minor, patch, raw)`；无特权通道时 null（本地 API 无内核版本来源，不猜）。 |
+| FR-005 | Bootloader 状态仅使用公开可读属性（`ro.boot.verifiedbootstate` == `green` → locked 线索等），多属性交叉；任一属性缺失或矛盾 → null（不可判）。不写、不引导解锁（`ADR-023` D-2 与用户 Spec PART 8 红线）。 |
+| FR-006 | `getprop` 命令面为静态白名单枚举（键常量表 + `ShizukuCommands.requireSafeToken` 同款注入防护）；禁止自由文本拼接键名（对齐 `SEC-003`）。 |
+| FR-007 | 解析内核（PropParsers / KernelVersionParser / SelinuxParser）为纯 JVM 可单测：多品牌 `getprop` 输出样本夹具 + 坏输入逐条拒绝（空行跳过计数如实上报，对齐 `N-PMON-001` 坏行纪律）。 |
+| FR-008 | `DeviceRepository`（`:app`）持 `StateFlow<DeviceProfile>` 单一事实源，去重扇出；刷新时机 = 页面进入（onResume）/ 归墟状态变化（特权通道可用性改变）/ 用户手动刷新；**不跨会话缓存旧读数**（重启后必须重探）。 |
+| FR-009 | `:core:device` 零 Android 依赖（`kotlin.jvm` 插件，对齐 `:core:privilege` 同款 build 形态；`nexus_invariant_gate` 扫描面扩展覆盖）。 |
+| FR-010 | 隐私红线：全部采集本地完成，零网络请求、零日志外发；`DeviceProfile` 不入 `DiagnosticsLog` 的字段只限非敏感聚合项（探测时间 / 通道可用性），完整指纹值不落会话日志。 |
+| FR-011 | 模块登记三方一致（`settings.gradle.kts` include ↔ 磁盘目录 ↔ README 模块地图 61→62），`module_registry_gate` 通过；`src/test` 随模块首建（`test_presence_gate`）。 |
+
+## 4. 契约与接口（聚合视图）
+
+```kotlin
+// :core:device —— 纯 JVM，零 Android 依赖
+data class KernelVersion(val major: Int, val minor: Int, val patch: Int, val raw: String)
+enum class SelinuxState { ENFORCING, PERMISSIVE, DISABLED, UNKNOWN }
+
+data class DeviceProfile(
+    val manufacturer: String?, val model: String?, val device: String?, val product: String?,
+    val brand: String?, val socManufacturer: String?, val socModel: String?,
+    val abis: List<String>, val apiLevel: Int, val releaseVersion: String?,
+    val fingerprint: String?, val kernelVersion: KernelVersion?,
+    val securityPatch: String?, val selinux: SelinuxState,
+    val bootloaderLocked: Boolean?,          // null = 不可判（fail-closed）
+    val probedAtEpochMs: Long,
+    val fieldNotes: Map<String, String>,     // 人话：每字段来源通道 / 降级原因
+)
+
+interface DeviceProbe {                      // :app 实现，入参显式、失败保守
+    fun probe(shellAvailable: Boolean): DeviceProfile
+}
+
+object PropParsers {                         // 纯 JVM 解析内核 + 夹具单测
+    fun parseKernelVersion(raw: String): KernelVersion?
+    fun parseSecurityPatch(raw: String): String?
+    fun parseSelinux(raw: String): SelinuxState
+    fun parseVerifiedBootState(vararg raw: String?): Boolean?
+}
+```
+
+## 5. 与既有体系的接线
+
+- **快照并入方式**：设备读数作为 `PrivilegeSnapshot` 的展示 facet 并入（仿 `NexusFacet` 的并入方式，`ARC-011` FR-004 同款纪律），**不另起权限 Flow**、不参与放行判定（放行仍只看 `allows()`）；
+- **shell 通道**：探测命令经 `registry.nexusShellGateway` 执行（I-10 注入纪律；后台组件若需直连走 I-11 登记制）；
+- **状态机衔接**：`N-RTB-001` 引擎前置段消费 `DeviceProfile`（Inspecting → DeviceIdentified）；
+- **裁决消费**：`N-DCP-001` 裁决器以 `DeviceProfile` × 远程/本地档案为输入。
+
+## 6. 验收标准（摘录，全量见 `QA-015` B 组）
+
+| 编号 | 验收条件 |
+|---|---|
+| AC-001 | `:core:device:test` 全绿（解析夹具 ≥ 4 品牌 getprop 样本 + `uname` 样本 + 坏输入矩阵），零 Android 依赖回流。 |
+| AC-002 | 特权通道不可用时：特权字段全部 null + 人话降级原因，UI 明示「需授权后可读」，无默认值伪装。 |
+| AC-003 | 真机（P6）：读数与 `adb shell getprop` 人工核对一致（机型 / 指纹 / 补丁级 / 内核 / SELinux 五项）。 |
+| AC-004 | `module_registry_gate` / `test_presence_gate` / `nexus_invariant_gate`（扩展扫描面）全绿。 |
+
+## 7. 风险与诚实边界
+
+- OEM 对 `getprop` 键的定制差异：白名单键缺失 → null + notes，不做 OEM 特判兜底；
+- `ro.boot.verifiedbootstate` 在部分 ROM 不可读：如实 null，Bootloader 状态展示「不可判」；
+- 无特权通道时设备读数不完整是**预期行为**，UI 不得把不完整读数展示为「设备不支持」。
+
+## 8. 变更记录
+
+| 版本 | 日期 | 说明 |
+|---|---|---|
+| 0.1 | 2026-12-28 | 落库版（P1 文档批次）：DeviceProfile 模型 / 双通道探测 / getprop 白名单 / fail-closed 与零上传红线；实施 P2 起。 |

@@ -1,0 +1,152 @@
+# N-RTB-001 · Root 后端适配与权限分级验证
+
+> 深渊工具 Abyss Tools · 软件规格说明书（新增能力 · 权限引擎）  
+> 状态：**已登记 · 待实施（P2～P4 分批落地；Track B 研究轨道仅登记不集成）** ｜ 优先级：**P1** ｜ 里程碑：**M6** ｜ 承载形态：**`:core:privilege` SPI 扩展 + `core:shell` root 探测/通道 + `:app` 装配 + 权限中心 UI** ｜ 基线：**v0.12.157 / versionCode 326（main 1e181ce7）** ｜ 编制日期：**2026-12-28**
+
+| 项 | 值 |
+| --- | --- |
+| 规格编号 | `N-RTB-001` |
+| 所属域 | 新增能力 · 权限引擎（Abyss Privilege Engine） |
+| 承载形态 | `:core:privilege`（PrivilegeBackend SPI + BackendRegistry，纯 JVM）+ `core:shell`（RootAvailabilityProbe / RootShellGateway / 身份断言动作）+ `app/.../backend`（装配）+ `feature:shizukukit`（权限中心后端分区） |
+| 当前状态 | 已登记 · 待实施（P1 文档批次；P2 SPI、P3 装配 UI、P4 Track A 实现） |
+| 优先级 / 里程碑 | P1 / M6 |
+| 组织与基线 | `github.com/abyss-tool/Abyss-Tools` main `1e181ce7`；v0.12.157 / versionCode 326 |
+| 关联规格 | `ADR-023`（双轨道与四关准入）、`N-DPR-001`（设备读数）、`N-DCP-001`（兼容裁决）、`DC-027`（档案契约）、`RM-007`（研究路线登记）、`QA-015`；修订 `ARC-011`（0.3，能力模型）；对齐 `N-NXS-001`～`004` / `SHL-009`（VerifiedAction）/ `SHL-006`（Provider 七变体） |
+| 标签 | 双轨道 · PrivilegeBackend SPI · 权限六级 · 身份断言 · 临时会话 · 唯一取权入口不变 |
+
+## 1. 背景与现状锚点（Phase 0 审计结论，main `1e181ce7` 复核）
+
+- root 相关现状：全仓无 root 管理器检测（magisk/kernelsu/apatch 仅 4 处注释）、无 root 执行通道（`ShellGateway` 唯一真实实现 = Shizuku newProcess；接口注释已预留 Root 扩展）、无执行级身份断言（uid 事实全部来自 API 自报：`Shizuku.getUid()` / `Process.myUid()`）、唯一 `su` 调用 = `NexusStarter` 激活归墟；
+- `ARC-011` FR-001「不设 root 能力」与 `N-NXS-003` §3.3「不自带提权」是既有红线 → 由 `ADR-023` 以双轨道 + 四关准入细化，本规格是其承载；
+- 归墟引擎全套授权底座现成（`PrivilegeClient` / `HostGrantGate` / `NexusGrant` TTL / 九态状态机 / 审计）——本规格**只扩展不另起**（`nexus_invariant_gate` I-9/I-10 守卫面不变）。
+
+## 2. 目标与非目标
+
+### 2.1 目标
+
+1. 后端适配器统一 SPI（八方法）+ 注册表，**双轨道在架构与产品展示上明确分离**（`ADR-023` D-1）；
+2. Track A 首个后端 `ROOT_SU`：探测既有 Root → 用户授权 → 调用既有 `su` → **验证真实 UID 与权限能力** → 会话生命周期管理（撤销 / 过期 / 重启失效如实反映）；
+3. 权限六级模型与身份断言（后端自报成功不采信）；
+4. 引擎状态机前置段（设备识别 / 兼容性检查）与归墟九态衔接。
+
+### 2.2 非目标
+
+- **Track B 本阶段零可执行物**：不集成任何提权载荷、不打包二进制、不引入 PoC 仓库代码（`RM-007` 登记态 + `ADR-023` 四关）；
+- 不撤销 / 不绕过既有红线：归墟本体不引入提权逻辑（D-2）；`PrivilegeClient` 仍是唯一取权入口，后端不得自建取权面；
+- 不做 Shizuku / ADB 权限的 Root 冒充展示（D-4）；
+- 不做 Bootloader 解锁、不修改系统分区（用户 Spec PART 8）；
+- 不通过远程配置下发任何可执行命令（`DC-027` 红线）。
+
+## 3. 双轨道架构（`ADR-023` D-1 承载）
+
+| 轨道 | 定义 | 首期内容 | 产品展示 |
+|---|---|---|---|
+| **Track A · Existing Root Backend** | 设备已有 Root（用户自装管理器）时的权限接入 | `ROOT_SU` 后端：su 探测 / 授权 / 执行 / 断言 / 会话 | 权限中心「既有 Root 接入」分区 |
+| **Track B · Temporary Root Research Track** | 未 Root 设备的临时提权研究 | `RM-007` 四条路线登记 + `PrivilegeBackend` 占位注册（status=REGISTERED，不可执行） | 权限中心「临时提权研究」独立分区（只读研究记录，无执行按钮） |
+
+两轨道在 `BackendMetadata.track` 字段、注册表分类、UI 分区三面强制区分；`ROOT_SU` **不得**展示为「临时 Root」能力（它不改变设备 Root 状态）。
+
+## 4. 功能需求
+
+### 4.1 后端 SPI 与注册表
+
+| 编号 | 需求描述 |
+|---|---|
+| FR-001 | `PrivilegeBackend` SPI 落 `:core:privilege`（纯 JVM）：`metadata()` / `checkCompatibility(profile: DeviceProfile, verdict: CompatVerdict)` / `requiredCapabilities()` / `status()` / `requestAuthorization()` / `verifyGrantedCapabilities()` / `revokeAuthorization()` / `closeSession()`；具体签名结合既有 Kotlin 架构在 P2 实施批定稿，方法集合不得缺项。 |
+| FR-002 | `BackendMetadata` 声明式元数据：`id / version / track(A|B) / displayName / authMethods / deviceScope / systemScope / requiredPermissions / riskLevel / verificationStatus(六状态对齐 N-DCP-001) / sourceUrl / licenseState`；注册表构造期全字段校验，缺项即拒。 |
+| FR-003 | `BackendRegistry`：注册 / 注销 / 按轨道枚举 / 按 id 查询；空注册表 fail-closed（无可用后端 ≠ 全部允许）；Track B 后端注册对象**只携带元数据不携带可执行逻辑**（占位注册，status 恒 REGISTERED）。 |
+| FR-004 | 静态门禁扩展（实施批次落）：后端实现类只许出现在登记目录；禁止 feature 层直连后端（对齐 I-10 模式）；Track B 目录出现 `Runtime.exec` / 载荷字节即红。 |
+
+### 4.2 权限六级与身份断言（`ADR-023` D-4）
+
+| 编号 | 需求描述 |
+|---|---|
+| FR-005 | `PrivilegeElevation` 六级模型（纯 JVM 枚举，展示与判定两用）：`NORMAL_APP` / `ADB_SHELL` / `SHIZUKU` / `ROOT_UID` / `ROOT_WITH_RESTRICTED_SELINUX` / `ROOT_WITH_FULL_VERIFIED_CAPABILITIES`；级别判定**只由身份断言结果支撑**，后端自报不采信。 |
+| FR-006 | 身份断言动作（VerifiedAction 范式，`SHL-009` 同款纪律）：apply = 经通道执行 `id`（或等价只读命令）→ verify = 输出解析 UID 与上下文断言（uid==0 才是 ROOT_UID；uid==2000 只能是 ADB_SHELL）→ rollback = 终止会话；断言失败 → 会话标记 VERIFICATION_FAILED，绝不进入 AUTHORIZED。 |
+| FR-007 | SELinux 上下文断言：`ROOT_WITH_RESTRICTED_SELINUX` = uid==0 ∧ SELinux 上下文受限（如 `su` 域而非 `kernel`/`init` 域）；`ROOT_WITH_FULL_VERIFIED_CAPABILITIES` = uid==0 ∧ 能力位读回断言（逐项 `CapEff` 核对）；断言依据必须可追溯（原始输出入审计）。 |
+| FR-008 | 展示红线：Shizuku / ADB Shell / 普通应用权限**禁止**以 Root 字样或 Root 档位视觉呈现；`ShizukuFacet.serverUid`（既有「高危动作二次门禁」预留挂点）接入断言消费。 |
+
+### 4.3 Track A · ROOT_SU 后端
+
+| 编号 | 需求描述 |
+|---|---|
+| FR-009 | `RootAvailabilityProbe`（`core:shell`，纯 JVM 探测内核 + `:app` 装配）：su 二进制存在性（PATH 枚举只读探测）+ root 管理器家族识别（Magisk / KernelSU / APatch / Sui 等包可见性，`<queries>` 声明）+ 授权状态预判（`su -c id` 只读探针，失败保守判不可用）；探测异常一律保守（fail-closed，仿 `ProviderDetector` 纪律）。 |
+| FR-010 | `RootShellGateway` 实现 `ShellGateway`（接口零改动）：per-command `su -c` 执行；`ShizukuShellGateway` 的管道纪律整体复刻（`StreamGuards` 双流并发 / 1MB 上限 / 看门狗 / 有界 join）；`ConcurrentShellGateway` 闸门复用；与 Shizuku 通道并存（`ShellGateway.kt` 注释预留位）。 |
+| FR-011 | 授权流：探测 → 用户明示授权（root 管理器 su 弹窗即用户动作，App 侧展示引导与预期）→ 授权结果由身份断言确认；su 拒绝 / 超时 → PERMISSION_DENIED + 人话原因。 |
+| FR-012 | 会话生命周期：会话 TTL（复用 `NexusGrant` 语义）+ 空闲回收 + 主动停止（`closeSession`）；设备重启 / su 授权被撤 → 探测降级如实反映（不缓存旧 AUTHORIZED）；会话结束执行回收链（终止子进程、清理引用、审计落账）。 |
+| FR-013 | 审计：探测 / 授权 / 断言 / 执行 / 撤销 / 回收全事件落 `DiagnosticsLog` + `SessionLog`（扩展 `NexusAudit` Kind，不新建通道）；命令明文不入日志（`N-NXS-002` §4.4 同款纪律）。 |
+
+### 4.4 状态机前置段（与归墟九态衔接）
+
+| 编号 | 需求描述 |
+|---|---|
+| FR-014 | 引擎前置状态（纯 JVM，`:core:privilege`）：`INSPECTING → DEVICE_IDENTIFIED → COMPATIBILITY_CHECKING → COMPATIBILITY_CONFIRMED`，异常态 `UNSUPPORTED / UNKNOWN_DEVICE`；与既有授权段（`AUTHORIZATION_PENDING / AUTHORIZING / VERIFYING / AUTHORIZED`，映射归墟激活与 grant 流）和既有失败语义（`PERMISSION_DENIED / AUTHORIZATION_FAILED / VERIFICATION_FAILED / SESSION_EXPIRED / SESSION_REVOKED / ERROR`，映射 `GrantErrorCode` 与 `NexusPhase.Failed`）**逐态有明确转换条件**，不另起第二状态机（扩展 `NexusModels` 或新增前置枚举 + 映射）。 |
+| FR-015 | 任何验证失败不得进入 AUTHORIZED（断言失败 / 快照不可用 / 授权被拒均收敛到对应失败态 + 人话原因）。 |
+
+### 4.5 权限中心 UI（P3）
+
+| 编号 | 需求描述 |
+|---|---|
+| FR-016 | 权限中心扩展（`feature:shizukukit` 归墟控制台新分区，不另起 UI 体系）：设备环境检测 / 设备详情 / 兼容性结果（六状态 + 证据链）/ Track A 后端状态与授权入口 / Track B 研究记录（只读）/ 权限能力分级展示（六级 + 断言依据）/ 会话管理 / 操作日志（复用审计面板）。 |
+| FR-017 | 双壳成对接线（`AbyssRoot` + `PagingTabContent`，I-10）；复用既有主题组件、支持深色模式；未授权时明确显示当前真实权限状态，无虚假成功动画（用户 Spec PART 5）。 |
+| FR-018 | 新入口地标登记 `tools/landmarks.txt`；工具目录若登记独立工具页须 `ToolAccess` 权限矩阵同步（`ARC-011` FR-006）。 |
+
+## 5. 契约与接口（聚合视图）
+
+```kotlin
+// :core:privilege —— 纯 JVM 扩展
+enum class PrivilegeElevation { NORMAL_APP, ADB_SHELL, SHIZUKU,
+    ROOT_UID, ROOT_WITH_RESTRICTED_SELINUX, ROOT_WITH_FULL_VERIFIED_CAPABILITIES }
+
+enum class BackendTrack { EXISTING_ROOT, TEMPORARY_ROOT_RESEARCH }
+
+data class BackendMetadata(
+    val id: String, val version: String, val track: BackendTrack, val displayName: String,
+    val authMethods: List<String>, val deviceScope: String, val systemScope: String,
+    val requiredPermissions: List<String>, val riskLevel: String,
+    val verificationStatus: CompatibilityStatus,      // N-DCP-001 六状态
+    val sourceUrl: String?, val licenseState: String,
+)
+
+interface PrivilegeBackend {
+    fun metadata(): BackendMetadata
+    fun checkCompatibility(profile: DeviceProfile, verdict: CompatVerdict): Boolean
+    fun requiredCapabilities(): Set<NexusCapability>
+    fun status(): BackendStatus
+    suspend fun requestAuthorization(): Result<AuthorizationHandle>
+    suspend fun verifyGrantedCapabilities(): Result<PrivilegeElevation>   // 身份断言，唯一可信源
+    suspend fun revokeAuthorization(): Result<Unit>
+    suspend fun closeSession(): Result<Unit>
+}
+```
+
+## 6. 实施批次（P2～P4）
+
+| 批 | 内容 | 出口判据 |
+|---|---|---|
+| P2 | SPI + 注册表 + 六级模型 + 状态机前置段（全纯 JVM） | 单测全绿；`nexus_invariant_gate` 扫描面扩展 |
+| P3 | `:app` 装配 + 权限中心 UI 分区 + 双壳接线 | 36+ 步门禁 + Actions 绿；现有功能零回归 |
+| P4 | Track A：`RootAvailabilityProbe` + `RootShellGateway` + 身份断言 + 会话生命周期 | `QA-015` A 组 + 已 Root 真机验收 |
+| P4+ | Track B 候选四关审查（逐后端独立 PR） | `ADR-023` G-1～G-4 + 用户明示批准 |
+
+## 7. 验收标准（摘录，全量见 `QA-015` A 组）
+
+| 编号 | 验收条件 |
+|---|---|
+| AC-001 | 六级判定逐级单测：`id` 读回 uid=2000 永不判 ROOT；uid=0 且无 SELinux 断言不得判 RESTRICTED 以上；断言失败会话必落 VERIFICATION_FAILED。 |
+| AC-002 | Track B 注册对象零可执行逻辑（静态门禁 + 评审）；UI 研究分区无任何执行入口。 |
+| AC-003 | su 拒绝 / 授权超时 / 通道死亡三类 → PERMISSION_DENIED / 会话失效如实降级，重启后无残留 AUTHORIZED。 |
+| AC-004 | `ROOT_SU` 全事件审计可追溯；日志零命令明文。 |
+
+## 8. 风险与诚实边界
+
+- su 通道引入新注入面：全程复用 `shellQuote` / `requireSafeToken` 白名单（`SEC-003`）；sensitive_api_gate 理由注释纪律提前规划；
+- root 管理器家族行为差异（su 包装形态 / 授权弹窗时机）：探测保守、断言兜底，管理器未识别 ≠ 不可用（可手动尝试 + 断言裁决）；
+- Track B 在野滥用背景（`RM-007`：GhostLock/DirtyFrag 被 GhostBroker 恶意软件滥用）使任何未来集成都必须评估误伤与滥用风险，G-3 审查含此项；
+- 「已有 Root 接入」与「临时 Root」的产品口径在 UI / 文案 / 发布说明三面强制区分（D-1/D-7）。
+
+## 9. 变更记录
+
+| 版本 | 日期 | 说明 |
+|---|---|---|
+| 0.1 | 2026-12-28 | 落库版（P1 文档批次）：双轨道 SPI + 权限六级与身份断言 + ROOT_SU 行为定义 + 状态机前置段 + 权限中心 UI 边界；Track B 仅登记不集成。 |

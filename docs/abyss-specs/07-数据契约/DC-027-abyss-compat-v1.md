@@ -1,0 +1,88 @@
+# DC-027 · 设备兼容性档案契约（abyss-compat-v1）
+
+> 深渊工具 Abyss Tools · 软件规格说明书（数据契约）  
+> 状态：**已登记 · 待实施（P5 落客户端与夹具）** ｜ 优先级：**P1** ｜ 里程碑：**M6** ｜ 承载形态：**远程签名 JSON 清单 + 本地兜底档案（同 schema）** ｜ 基线：**v0.12.157 / versionCode 326（main 1e181ce7）** ｜ 编制日期：**2026-12-28**
+
+| 项 | 值 |
+| --- | --- |
+| 规格编号 | `DC-027` |
+| 所属域 | 数据契约 |
+| 承载形态 | `abyss-compat-v1` JSON 清单（服务端发布 + `.minisig` detached 签名；客户端经 `SignedHttpTransport` 验签拉取；本地兜底档案随 APK 分发同 schema） |
+| 当前状态 | 已登记 · 待实施（P1 文档批次；P5 客户端模型 + 夹具 + 服务端仓） |
+| 优先级 / 里程碑 | P1 / M6 |
+| 标签 | 纯数据 · 零命令 · minisign · 防降级 · fail-closed · 前向兼容 |
+| 关联规格 | `N-DCP-001`（裁决消费方）、`ADR-023`（D-3/G 关与纯数据红线）、`QA-015`；对齐 `UPD-001`（清单纪律）、`N-SEC-001`（detached 签名）、`ADR-007`（fail-closed）、`DC-026`（前向兼容先例） |
+
+## 1. 红线（本契约的存在理由）
+
+**下发物 = 纯声明式数据，永远不是可执行指令。**
+
+- 契约字段白名单封闭：字段集合只描述「设备是什么 / 哪个后端 / 什么置信状态」，**没有任何字段能承载命令、脚本、URL 指令、二进制引用或可执行内容**；
+- 客户端执行面全部在本地代码的静态白名单动作内（`N-RTB-001` FR-004）；远程档案即使被篡改（理论上验签已拒），其数据形态也**无法**驱动任意执行；
+- 与月虹「服务器下发提权文件与提权命令」模式划清界限（用户 Spec PART 6 明文 + `ADR-023` §3 否决项）。
+
+## 2. 顶层字段
+
+| 字段 | 类型 | 规则 |
+| --- | --- | --- |
+| `schema` | string | 精确 `abyss-compat-v1`，不符即拒（`E_COMPAT_SCHEMA`） |
+| `revision` | int | 档案版本号，严格单调；低于本地缓存即拒（`E_COMPAT_DOWNGRADE`，防降级） |
+| `generatedAt` | string | ISO-8601；服务端生成时间（展示用，不作信任依据） |
+| `minApp` | string | 最低宿主版本（SemVer）；高于当前版本 → 提示升级（`E_COMPAT_HOST_TOO_OLD`），不崩溃 |
+| `profiles` | array | 档案数组；空数组合法（= 无已知档案，全部设备 UNKNOWN），但 `profiles` 键缺失即拒 |
+
+## 3. 档案条目字段（`profiles[]`）
+
+| 字段 | 类型 | 规则 |
+| --- | --- | --- |
+| `profileId` | string | `^[a-z0-9-]+$` 唯一；重复即拒整档清单 |
+| `manufacturer` | string | 精确匹配 `DeviceProfile.manufacturer`（大小写归一）；非空 |
+| `model` | string? | 精确型号（如 `V2284A`）；null = 品牌级通配 |
+| `fingerprintPattern` | string? | 指纹后缀模式（如 `redfin/RQ3A.*`）；null = 不按指纹匹配 |
+| `apiLevelMin` / `apiLevelMax` | int? | API 区间；null = 不限 |
+| `kernelBuild` | string? | 内核匹配（`6.6` / `6.6.87` / 完整 release 串，按档案精度逐级匹配，`N-DCP-001` FR-004） |
+| `securityPatchMax` | string? | 该路线可用的最高补丁级（`YYYY-MM-DD`）；设备补丁高于此值 → PATCHED 判定输入 |
+| `adapterId` | string | 对应 `BackendMetadata.id`（`N-RTB-001`）；未注册 id → 该档案 UNTESTED 处理并 notes 标注 |
+| `adapterVersion` | string | SemVer；展示与审计用 |
+| `compatibilityStatus` | enum | 服务端声明的基准状态：`VERIFIED`（维护者实测，展示须注明验证主体）/ `THEORETICAL` / `UNSUPPORTED`；**禁止**携带 `UNTESTED`（客户端运行时自有状态）/ `PATCHED`（客户端按补丁级实时判定）/ `UNKNOWN`（默认态不可下发） |
+| `verificationDate` | string? | VERIFIED 条目的实测日期 |
+| `notes` | string? | 人话说明（≤ 200 字符）；纯展示，不参与判定 |
+
+未知字段：客户端 `ignoreUnknownKeys`（前向兼容，`DC-026` §5 同款）；已知字段值域违规 → 拒整档清单（fail-closed，绝不跳过坏条目继续）。
+
+## 4. fail-closed 校验矩阵（客户端 `parseAndValidate`）
+
+| 坏输入 | 错误码 |
+| --- | --- |
+| schema 不符 / 结构坏 JSON / `profiles` 缺失 | `E_COMPAT_SCHEMA` |
+| `revision` 非正数 / 低于本地缓存 | `E_COMPAT_DOWNGRADE` |
+| `profileId` 重复 / 形态违规 | `E_COMPAT_PROFILE_ID` |
+| 枚举越界（`compatibilityStatus` 含禁止值） | `E_COMPAT_ENUM` |
+| 日期形态违规（`securityPatchMax` / `verificationDate`） | `E_COMPAT_DATE` |
+| 版本形态违规（`minApp` / `adapterVersion`） | `E_COMPAT_VERSION` |
+| 验签失败（minisign） | `SignatureVerificationException`（既有通道语义，拒收） |
+
+## 5. 传输、签名与防降级
+
+- **拉取**：`SignedHttpTransport` 自动拉同名 `.minisig` 先验签再返回（同源成对 + 换源重试防 CDN 错配，既有机制零改动复用）；URL 走 `AbyssChannels` 渠道常量 + `FetchHostPolicy` 白名单（pr_guard R2 禁硬编码）；
+- **签名**：minisign / Ed25519 detached（密钥体系沿用 `ChannelSignatureVerifier.TRUSTED_KEYS` 与 `N-SEC-003` 轮换路径）；**不改 minisign 事实源**（`tools/minisign_py.py` 为 7 仓同构事实源，`sync_copy_gate` 台账纪律）；
+- **防降级**：`revision` 单调（服务端发布纪律）+ 客户端缓存比对（双重）；
+- **服务端落点**（P5 裁决，`ADR-023` Q-30）：新仓 `abyss-compat-profiles`（推荐，历史版本走 GitHub Releases 模式）或挂发布仓 `Abyss-Tools-Release`；服务端工具复用 `sign_manifests.py`（回读自验）。
+
+## 6. 本地兜底档案
+
+随 APK 分发的只读 JSON（同 schema，`revision` 固定为发布时值）；远程不可用 / 验签失败时裁决降级到本地兜底 + UI 明示数据源与时间（`N-DCP-001` FR-006）；本地兜底**同样过 `parseAndValidate`**（坏内置档案 = 打包事故，启动即拒并报诊断）。
+
+## 7. 测试夹具（通道契约镜像）
+
+`core/device/src/test/resources/compat/`：合法清单（多品牌多状态）+ 逐类坏输入（§4 矩阵全覆盖）+ 降级场景 + 前向兼容（新增未知字段不拒）；`validate_manifests.py` 校验面扩展（P5 实施批随 local_gate 步号登记）。
+
+## 8. 版本演进
+
+契约只增不减：破坏性变更新开 `abyss-compat-v2`（新 schema 字符串 + 新拉取点），旧客户端继续读 v1（`DC-026` §5 同款纪律）。
+
+## 9. 变更记录
+
+| 版本 | 日期 | 说明 |
+|---|---|---|
+| 0.1 | 2026-12-28 | 落库版（P1 文档批次）：纯数据红线 + 档案字段 + fail-closed 矩阵 + 验签防降级复用既有通道。 |
