@@ -275,12 +275,14 @@ class CompatAdjudicatorTest {
         )
         val base = adjudicate(records = records)
         fun List<CompatProfile>.perms(): List<List<CompatProfile>> =
-            if (size <= 1) listOf(this) else flatMap { i -> (this - this[i]).perms().map { listOf(this[i]) + it } }
+            if (size <= 1) listOf(this)
+            else indices.flatMap { i -> (this - this[i]).perms().map { listOf(this[i]) + it } }
         for (p in records.perms()) {
             val v = adjudicate(records = p)
             assertEquals(base.status, v.status)
             assertEquals(base.matchedProfileId, v.matchedProfileId)
-            assertEquals(base.evidence.map { it.rule to it.detail }.sorted(), v.evidence.map { it.rule to it.detail }.sorted())
+            fun evKey(vs: CompatVerdict) = vs.evidence.map { "${it.rule}|${it.detail}" }.sorted()
+            assertEquals(evKey(base), evKey(v))
         }
     }
 

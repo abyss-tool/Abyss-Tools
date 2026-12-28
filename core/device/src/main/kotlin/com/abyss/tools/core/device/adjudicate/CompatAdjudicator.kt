@@ -227,11 +227,14 @@ object CompatAdjudicator {
                         if (pMin > qMin || pMax < qMax) strict = true
                     }
                     "kernelBuild" -> {
-                        val pn = p.kernelBuild!!.all { it.isDigit() || it == '.' }
-                        val qn = q.kernelBuild!!.all { it.isDigit() || it == '.' }
+                        // present() 已保证非空；局部 val 复检避免 !! 断言（D1-13）
+                        val pkb = p.kernelBuild ?: return false
+                        val qkb = q.kernelBuild ?: return false
+                        val pn = pkb.all { it.isDigit() || it == '.' }
+                        val qn = qkb.all { it.isDigit() || it == '.' }
                         if (pn && qn) {
-                            val ps = p.kernelBuild.split('.').map { it.toInt() }
-                            val qs = q.kernelBuild.split('.').map { it.toInt() }
+                            val ps = pkb.split('.').map { it.toInt() }
+                            val qs = qkb.split('.').map { it.toInt() }
                             // P 更窄 = 段数更多且前缀一致
                             if (ps.size <= qs.size || qs != ps.subList(0, qs.size)) return false
                             strict = true
@@ -247,7 +250,6 @@ object CompatAdjudicator {
     }
 
     private fun unknownVerdict(
-        @Suppress("UNUSED_PARAMETER") matchedId: String?,
         evidence: List<MatchEvidence>,
         dataSource: DataSource,
         nowMs: Long,

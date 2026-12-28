@@ -29,7 +29,7 @@ class CompatManifestParserTest {
             "compatibilityStatus" to "\"THEORETICAL\"",
         )
         for ((k, v) in mutations) base[k] = v
-        return base.entries.joinToString(",", "{", "}") { "\"${it.key}\":$v" }
+        return base.entries.joinToString(",", "{", "}") { "\"${it.key}\":${it.value}" }
     }
 
     private fun profiles(vararg ps: String): Pair<String, String> =
@@ -69,8 +69,8 @@ class CompatManifestParserTest {
     )
 
     @Test fun c004_revisionEqualOrHigherAccepted() {
-        CompatManifestParser.parseAndValidate(manifest("revision" to "3"), cached = 3)
-        CompatManifestParser.parseAndValidate(manifest("revision" to "4"), cached = 3)
+        CompatManifestParser.parseAndValidate(manifest("revision" to "3"), cachedRevision = 3)
+        CompatManifestParser.parseAndValidate(manifest("revision" to "4"), cachedRevision = 3)
     }
 
     @Test fun c001b_profileIdBadForm() = expect(

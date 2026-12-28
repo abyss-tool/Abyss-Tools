@@ -116,6 +116,8 @@ object CompatManifestParser {
         if (p.manufacturer.isBlank()) {
             throw CompatValidationException(CompatErrorCode.E_COMPAT_VALUE, "manufacturer 为空：${p.profileId}")
         }
+        // 理由：valueOf 对越界字符串抛 IllegalArgumentException——此处捕获仅为了
+        // 换成 fail-closed 人话错误码 E_COMPAT_ENUM 拒整档，不是静默吞错（C-001b）
         val status = runCatching { CompatibilityStatus.valueOf(p.compatibilityStatus) }
             .getOrElse { throw CompatValidationException(CompatErrorCode.E_COMPAT_ENUM, "枚举越界：${p.compatibilityStatus}") }
         if (status !in DECLARABLE) {
