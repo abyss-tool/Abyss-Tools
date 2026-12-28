@@ -1,0 +1,533 @@
+{
+  "ledger_version": 1,
+  "audited_at": "2026-12-28",
+  "convention": "N-ENG-012 跨仓同构脚本同步台账（代码审查 R-09 / D4-06 收敛动作）。kind=main：主仓持有唯一事实源，CI 离线校验本地 sha256 与 source.sha256 一致 —— 改事实源必须同批更新本台账（同步义务显式化）；kind=external：事实源不在主仓（插件生态 / libmod 侧），主仓只登记观察台账，收敛归对应仓裁决。targets[].drift = 目标 sha256 与 source.sha256 不一致；drift=true 必须带 note 定性（合理定制 / 变体 / 漏同步 / 模板族预期漂移）。远程复核：python3 tools/sync_copy_gate.py --audit-remote [--strict]（拉取各仓 main 实时内容比对，非 CI 步骤）。归档仓副本冻结不参与同步（治理归 audit_archived_repos.py / HUB-014 台账）。",
+  "families": [
+    {
+      "file": "minisign_py.py",
+      "kind": "main",
+      "source": {
+        "repo": "Abyss-Tools",
+        "path": "tools/minisign_py.py",
+        "sha256": "818e822cc498945e07ef07978eb3342706acf82ef030a9245f0c7d0405a9a6b0"
+      },
+      "targets": [
+        {
+          "repo": "Abyss-Plugins",
+          "path": "tools/minisign_py.py",
+          "sha256": "1e78fc327ddce3102f09fa7317196cba2d61e096926cd7c73a373f7b4f95ced6",
+          "drift": true,
+          "note": "声明式合理定制：文件头 docstring 两行改为「插件中心同构副本」自述，其余与主仓逐字节一致（2026-12-28 diff 复核）"
+        },
+        {
+          "repo": "Abyss-Tools-Preview",
+          "path": "tools/minisign_py.py",
+          "sha256": "818e822cc498945e07ef07978eb3342706acf82ef030a9245f0c7d0405a9a6b0",
+          "drift": false
+        },
+        {
+          "repo": "Abyss-Tools-Release",
+          "path": "tools/minisign_py.py",
+          "sha256": "a569b1062dd03beeacfdb872c814550fec36808afdc9296fd046d8f0d690c4fe",
+          "drift": true,
+          "note": "声明式合理定制：文件头自述「发布仓同构副本」，其余逐字节一致（2026-12-28 diff 复核）"
+        },
+        {
+          "repo": "abyss-plugin-app-builder",
+          "path": "tools/minisign_py.py",
+          "sha256": "818e822cc498945e07ef07978eb3342706acf82ef030a9245f0c7d0405a9a6b0",
+          "drift": false
+        },
+        {
+          "repo": "abyss-plugin-linux",
+          "path": "tools/minisign_py.py",
+          "sha256": "818e822cc498945e07ef07978eb3342706acf82ef030a9245f0c7d0405a9a6b0",
+          "drift": false
+        },
+        {
+          "repo": "abyss-plugin-phone-server",
+          "path": "tools/minisign_py.py",
+          "sha256": "818e822cc498945e07ef07978eb3342706acf82ef030a9245f0c7d0405a9a6b0",
+          "drift": false
+        },
+        {
+          "repo": "abyss-plugin-virus-guard",
+          "path": "tools/minisign_py.py",
+          "sha256": "818e822cc498945e07ef07978eb3342706acf82ef030a9245f0c7d0405a9a6b0",
+          "drift": false
+        }
+      ],
+      "archived_copies": 1,
+      "note": "主仓 tools/minisign_py.py 为唯一事实源（AGENTS.md / N-SEC-001；格式契约须与 Kotlin MinisignVerifier 三处同步）",
+      "archived_note": "归档仓 abyss-plugin-virtual-machine 冻结副本不参与同步（audit_archived_repos.py 另行治理）"
+    },
+    {
+      "file": "pr_guard.py",
+      "kind": "main",
+      "source": {
+        "repo": "Abyss-Tools",
+        "path": "tools/pr_guard.py",
+        "sha256": "d1409e4821a4d8f48f52337feaeb0ebd3e4a54b7f9b334cdf70d18f7dab120a1"
+      },
+      "targets": [
+        {
+          "repo": "Abyss-Tools-Preview",
+          "path": "tools/pr_guard.py",
+          "sha256": "d1409e4821a4d8f48f52337feaeb0ebd3e4a54b7f9b334cdf70d18f7dab120a1",
+          "drift": false
+        },
+        {
+          "repo": "abyss-plugin-app-builder",
+          "path": "tools/pr_guard.py",
+          "sha256": "33de0adae803ef6bb570969c2dce625041c7fbda71fc2a5f10d8be67fff273af",
+          "drift": true,
+          "note": "漏同步：插件仓变体为旧版（compileSdk 36 时代：无 R5 语言目录红线 / 跨行空体补扫 / manifest uses-sdk 拼写检查）—— 以主仓为准重放同步"
+        },
+        {
+          "repo": "abyss-plugin-linux",
+          "path": "tools/pr_guard.py",
+          "sha256": "33de0adae803ef6bb570969c2dce625041c7fbda71fc2a5f10d8be67fff273af",
+          "drift": true,
+          "note": "漏同步：同 abyss-plugin-app-builder 副本（同一旧版内容簇，2026-12-28 审计 4 仓一簇）"
+        },
+        {
+          "repo": "abyss-plugin-phone-server",
+          "path": "tools/pr_guard.py",
+          "sha256": "33de0adae803ef6bb570969c2dce625041c7fbda71fc2a5f10d8be67fff273af",
+          "drift": true,
+          "note": "漏同步：同 abyss-plugin-app-builder 副本（同一旧版内容簇）"
+        },
+        {
+          "repo": "abyss-plugin-virus-guard",
+          "path": "tools/pr_guard.py",
+          "sha256": "33de0adae803ef6bb570969c2dce625041c7fbda71fc2a5f10d8be67fff273af",
+          "drift": true,
+          "note": "漏同步：同 abyss-plugin-app-builder 副本（同一旧版内容簇）"
+        }
+      ],
+      "archived_copies": 0,
+      "note": "主仓四仓同构扩散（docstring 自述）；审查 R-09 判定插件仓 4 副本为漏同步而非合理定制 —— 收敛动作：以主仓为准重放同步"
+    },
+    {
+      "file": "preview_gate.py",
+      "kind": "main",
+      "source": {
+        "repo": "Abyss-Tools",
+        "path": "tools/preview_gate.py",
+        "sha256": "003134a12da7daa7ecc9291c21147c9a67abfdbfe7c0475131b6e4c5590d89a2"
+      },
+      "targets": [
+        {
+          "repo": "Abyss-Tools-Preview",
+          "path": "tools/preview_gate.py",
+          "sha256": "003134a12da7daa7ecc9291c21147c9a67abfdbfe7c0475131b6e4c5590d89a2",
+          "drift": false
+        }
+      ],
+      "archived_copies": 0,
+      "note": "审查 R-09：两仓完全一致（健康簇）"
+    },
+    {
+      "file": "validate_manifests.py",
+      "kind": "main",
+      "source": {
+        "repo": "Abyss-Tools",
+        "path": "tools/validate_manifests.py",
+        "sha256": "205b89c93abc6dd49cc7bb7e58819f6100efb609ad57e504666c0c54062d12ee"
+      },
+      "targets": [
+        {
+          "repo": "Abyss-Tools-Preview",
+          "path": "tools/validate_manifests.py",
+          "sha256": "42c266ee925a2ad0bf0bcb240e2ceaad35cebe2000583e1bd7e8adecc6e499a7",
+          "drift": true,
+          "note": "变体（按仓裁剪）：预览仓清单校验副本，与主仓非字节同构 —— 同步义务以主仓 schema 为准"
+        },
+        {
+          "repo": "Abyss-Tools-Release",
+          "path": "tools/validate_manifests.py",
+          "sha256": "5d7a2573e5706dd152a89e6c6a63ccf417d7a3209c144de3d90315d0e73b7f9f",
+          "drift": true,
+          "note": "变体（按仓裁剪）：发布仓副本附加 N-SEC-001 清单 detached 签名断言与 Release 资产 sha256 一致性校验（GitHub API 回读）—— 附加面属发布仓职责，登记为变体而非漂移缺陷"
+        }
+      ],
+      "archived_copies": 0,
+      "note": "ci.yml 注释称「三处同构」，实际三仓三簇（2026-12-28 审计）—— 各仓校验面不同属预期，schema 演进仍以主仓为准"
+    },
+    {
+      "file": "validate_release_notes.py",
+      "kind": "main",
+      "source": {
+        "repo": "Abyss-Tools",
+        "path": "tools/validate_release_notes.py",
+        "sha256": "91fea41ba96f5aed148693883bec8ce0fda113f968d9e3175de3efb6cb1ac673"
+      },
+      "targets": [
+        {
+          "repo": "Abyss-Tools-Preview",
+          "path": "tools/validate_release_notes.py",
+          "sha256": "91fea41ba96f5aed148693883bec8ce0fda113f968d9e3175de3efb6cb1ac673",
+          "drift": false
+        },
+        {
+          "repo": "Abyss-Tools-Release",
+          "path": "tools/validate_release_notes.py",
+          "sha256": "2031c8ba4e18ce9ebe70a2449126fa33335db762d5be78000aff7782e2b6d9f7",
+          "drift": true,
+          "note": "变体（按仓裁剪）：发布仓仅校验发布说明子集（2026-12-28 diff 218 行差异）—— 登记为变体"
+        }
+      ],
+      "archived_copies": 0,
+      "note": "主仓为事实源；预览仓同簇，发布仓为裁剪变体"
+    },
+    {
+      "file": "validate_plugin.py",
+      "kind": "external",
+      "source": {
+        "repo": "abyss-plugin-app-builder",
+        "path": "tools/validate_plugin.py",
+        "sha256": "ea7594c36915c54aadde5461e3405a4cf292c2458ad5f82d61ca6e920581a903"
+      },
+      "targets": [
+        {
+          "repo": "abyss-plugin-linux",
+          "path": "tools/validate_plugin.py",
+          "sha256": "08d36b2586598afbe6603286619b0ecf2bc71b8015d6befbc52e1cd15ebef973",
+          "drift": true,
+          "note": "内容与登记参考副本不一致（详见家族 note）"
+        },
+        {
+          "repo": "abyss-plugin-phone-server",
+          "path": "tools/validate_plugin.py",
+          "sha256": "3ba5a8e3df40648f6f05c4ecb14e8b987dc774da400192b57de791a6ad39d468",
+          "drift": true,
+          "note": "内容与登记参考副本不一致（详见家族 note）"
+        },
+        {
+          "repo": "abyss-plugin-virus-guard",
+          "path": "tools/validate_plugin.py",
+          "sha256": "f36c357248c94acae3db8d767dd56d0f76ee368a427250ae05be32adcdb1b577",
+          "drift": true,
+          "note": "内容与登记参考副本不一致（详见家族 note）"
+        }
+      ],
+      "archived_copies": 14,
+      "note": "事实源不在主仓：活跃 4 仓 4 簇全部互异（审查初筛 6 版本含归档）—— 收敛归插件生态侧裁决（候选：插件中心或 app-builder 模板），主仓登记为观察台账",
+      "archived_note": "14 个归档仓副本冻结，不参与同步"
+    },
+    {
+      "file": "make_patch.py",
+      "kind": "external",
+      "source": {
+        "repo": "abyss-plugin-app-builder",
+        "path": "tools/make_patch.py",
+        "sha256": "c353055228aa61f0f8a07f4db72d4a17ad6b1afb5edcce14e2a71efbe3e33a04"
+      },
+      "targets": [
+        {
+          "repo": "abyss-plugin-app-builder",
+          "path": "make_patch.py",
+          "sha256": "c353055228aa61f0f8a07f4db72d4a17ad6b1afb5edcce14e2a71efbe3e33a04",
+          "drift": false
+        },
+        {
+          "repo": "abyss-plugin-linux",
+          "path": "tools/make_patch.py",
+          "sha256": "03c8f0584ce9c3dd56ffe94ff2afd3cc0cf5b73c1a872a3b03c65586d2c1afb2",
+          "drift": true,
+          "note": "内容簇独立（与参考副本不一致）"
+        },
+        {
+          "repo": "abyss-plugin-phone-server",
+          "path": "make_patch.py",
+          "sha256": "c353055228aa61f0f8a07f4db72d4a17ad6b1afb5edcce14e2a71efbe3e33a04",
+          "drift": false
+        },
+        {
+          "repo": "abyss-plugin-phone-server",
+          "path": "tools/make_patch.py",
+          "sha256": "c353055228aa61f0f8a07f4db72d4a17ad6b1afb5edcce14e2a71efbe3e33a04",
+          "drift": false
+        },
+        {
+          "repo": "abyss-plugin-virus-guard",
+          "path": "make_patch.py",
+          "sha256": "c353055228aa61f0f8a07f4db72d4a17ad6b1afb5edcce14e2a71efbe3e33a04",
+          "drift": false
+        },
+        {
+          "repo": "abyss-plugin-virus-guard",
+          "path": "tools/make_patch.py",
+          "sha256": "c353055228aa61f0f8a07f4db72d4a17ad6b1afb5edcce14e2a71efbe3e33a04",
+          "drift": false
+        }
+      ],
+      "archived_copies": 14,
+      "note": "事实源不在主仓；app-builder / phone-server / virus-guard 三仓存在「根目录 + tools/」双副本（同仓内两份内容一致）—— 布局债，收敛时合并为 tools/ 单一副本",
+      "archived_note": "14 个归档仓副本冻结"
+    },
+    {
+      "file": "publish_patch.py",
+      "kind": "external",
+      "source": {
+        "repo": "abyss-plugin-app-builder",
+        "path": "tools/publish_patch.py",
+        "sha256": "aa2005acde9bf7776214dd3289f0533e52d6ebba8319491d9fa1dec8d0158aae"
+      },
+      "targets": [
+        {
+          "repo": "abyss-plugin-app-builder",
+          "path": "publish_patch.py",
+          "sha256": "4c4159a91172537d81d62d974f951825e7cf2d59a5b37ce4ce50d716a7714870",
+          "drift": true,
+          "note": "同仓双副本且内容互异（根目录旧版残留）—— 布局债，收敛时删根副本"
+        },
+        {
+          "repo": "abyss-plugin-linux",
+          "path": "tools/publish_patch.py",
+          "sha256": "aa2005acde9bf7776214dd3289f0533e52d6ebba8319491d9fa1dec8d0158aae",
+          "drift": false
+        },
+        {
+          "repo": "abyss-plugin-phone-server",
+          "path": "publish_patch.py",
+          "sha256": "4c4159a91172537d81d62d974f951825e7cf2d59a5b37ce4ce50d716a7714870",
+          "drift": true,
+          "note": "同仓双副本且内容互异（根目录旧版残留）"
+        },
+        {
+          "repo": "abyss-plugin-phone-server",
+          "path": "tools/publish_patch.py",
+          "sha256": "aa2005acde9bf7776214dd3289f0533e52d6ebba8319491d9fa1dec8d0158aae",
+          "drift": false
+        },
+        {
+          "repo": "abyss-plugin-virus-guard",
+          "path": "publish_patch.py",
+          "sha256": "4c4159a91172537d81d62d974f951825e7cf2d59a5b37ce4ce50d716a7714870",
+          "drift": true,
+          "note": "同仓双副本且内容互异（根目录旧版残留）"
+        },
+        {
+          "repo": "abyss-plugin-virus-guard",
+          "path": "tools/publish_patch.py",
+          "sha256": "aa2005acde9bf7776214dd3289f0533e52d6ebba8319491d9fa1dec8d0158aae",
+          "drift": false
+        }
+      ],
+      "archived_copies": 14,
+      "note": "事实源不在主仓；tools/ 副本四仓一簇、根目录副本另一簇 —— 根副本为旧版残留（2026-12-28 审计）",
+      "archived_note": "14 个归档仓副本冻结"
+    },
+    {
+      "file": "plugin-ci.yml",
+      "kind": "external",
+      "source": {
+        "repo": "abyss-plugin-app-builder",
+        "path": ".github/workflows/plugin-ci.yml",
+        "sha256": "0b66757f8c084d27f305ddb60a892a3bd27ea9dd38f4c01de09abc1bed1ce7e9"
+      },
+      "targets": [
+        {
+          "repo": "abyss-plugin-linux",
+          "path": ".github/workflows/plugin-ci.yml",
+          "sha256": "f20253d1ba9c413cfef692f4ce9c64a3fdb89c6e03b65088ee6f07f8edfc3c8d",
+          "drift": true,
+          "note": "内容与登记参考副本不一致（详见家族 note）"
+        },
+        {
+          "repo": "abyss-plugin-phone-server",
+          "path": ".github/workflows/plugin-ci.yml",
+          "sha256": "e47a1f93dee876951b6d79d0faba9cd6e196079801fcde16a91a35e514a1783f",
+          "drift": true,
+          "note": "内容与登记参考副本不一致（详见家族 note）"
+        },
+        {
+          "repo": "abyss-plugin-virus-guard",
+          "path": ".github/workflows/plugin-ci.yml",
+          "sha256": "d24d20c6132d137954ca9e8ec9c715815e47921576fb50ae4625ed5669fc6e23",
+          "drift": true,
+          "note": "内容与登记参考副本不一致（详见家族 note）"
+        }
+      ],
+      "archived_copies": 14,
+      "note": "事实源不在主仓：活跃 4 仓 4 簇互异（各仓 CI 步骤已各自演化）—— 收敛归插件生态侧",
+      "archived_note": "14 个归档仓副本冻结"
+    },
+    {
+      "file": "patch-release.yml",
+      "kind": "external",
+      "source": {
+        "repo": "abyss-plugin-app-builder",
+        "path": ".github/workflows/patch-release.yml",
+        "sha256": "a8b3b30079c0786b32e12d96ee0777bf3fb32e3f69732c1bec04a495a238852a"
+      },
+      "targets": [
+        {
+          "repo": "abyss-plugin-linux",
+          "path": ".github/workflows/patch-release.yml",
+          "sha256": "0949e8eea27e74cf9276b4288ebe7edfb98514e10eec50c1f0f950b175a65f66",
+          "drift": true,
+          "note": "内容簇独立"
+        },
+        {
+          "repo": "abyss-plugin-phone-server",
+          "path": ".github/workflows/patch-release.yml",
+          "sha256": "a8b3b30079c0786b32e12d96ee0777bf3fb32e3f69732c1bec04a495a238852a",
+          "drift": false
+        },
+        {
+          "repo": "abyss-plugin-virus-guard",
+          "path": ".github/workflows/patch-release.yml",
+          "sha256": "a8b3b30079c0786b32e12d96ee0777bf3fb32e3f69732c1bec04a495a238852a",
+          "drift": false
+        }
+      ],
+      "archived_copies": 14,
+      "note": "事实源不在主仓；app-builder / phone-server / virus-guard 一簇，linux 独立簇",
+      "archived_note": "14 个归档仓副本冻结"
+    },
+    {
+      "file": "sign-channel.yml",
+      "kind": "external",
+      "source": {
+        "repo": "abyss-plugin-app-builder",
+        "path": ".github/workflows/sign-channel.yml",
+        "sha256": "771bcda975c2a9369afd7c9d5e2aed3b0ccd9eae7ea2234692be4db2c0fd152b"
+      },
+      "targets": [
+        {
+          "repo": "abyss-plugin-linux",
+          "path": ".github/workflows/sign-channel.yml",
+          "sha256": "cf9697820ad0bbecc1c03f9462f46024866b80a8e46f6ef190c8d8533b33d774",
+          "drift": true,
+          "note": "内容与登记参考副本不一致（详见家族 note）"
+        },
+        {
+          "repo": "abyss-plugin-phone-server",
+          "path": ".github/workflows/sign-channel.yml",
+          "sha256": "ffcc763d0e3739f100b10a96039cefd0181a33133cb9338fe20a48eb517f09af",
+          "drift": true,
+          "note": "内容与登记参考副本不一致（详见家族 note）"
+        },
+        {
+          "repo": "abyss-plugin-virus-guard",
+          "path": ".github/workflows/sign-channel.yml",
+          "sha256": "89bf257e8743f304d62b8231e775144ec44c6a18a3acb6ac8f40f8e886b16699",
+          "drift": true,
+          "note": "内容与登记参考副本不一致（详见家族 note）"
+        }
+      ],
+      "archived_copies": 1,
+      "note": "事实源不在主仓：活跃 4 仓 4 簇互异",
+      "archived_note": "归档仓 abyss-plugin-virtual-machine 副本冻结"
+    },
+    {
+      "file": "plugin-release.yml",
+      "kind": "external",
+      "source": {
+        "repo": "abyss-plugin-app-builder",
+        "path": ".github/workflows/plugin-release.yml",
+        "sha256": "1048d11493de443016798e25c202df8666251901f71e024c607f3dcc1a692ae9"
+      },
+      "targets": [
+        {
+          "repo": "abyss-plugin-linux",
+          "path": ".github/workflows/plugin-release.yml",
+          "sha256": "45a46467f51a2b2dba5664b658d7f74338e2377ae72d840e610fa4fdce2ffc67",
+          "drift": true,
+          "note": "内容簇独立"
+        },
+        {
+          "repo": "abyss-plugin-phone-server",
+          "path": ".github/workflows/plugin-release.yml",
+          "sha256": "82c69e7a12ef95a7b8cf6f85e3835d93667f0b231e6d3bf744185b984247359c",
+          "drift": true,
+          "note": "内容与登记参考副本不一致（详见家族 note）"
+        },
+        {
+          "repo": "abyss-plugin-virus-guard",
+          "path": ".github/workflows/plugin-release.yml",
+          "sha256": "82c69e7a12ef95a7b8cf6f85e3835d93667f0b231e6d3bf744185b984247359c",
+          "drift": true,
+          "note": "内容与登记参考副本不一致（详见家族 note）"
+        }
+      ],
+      "archived_copies": 0,
+      "note": "事实源不在主仓；phone-server / virus-guard 一簇，app-builder / linux 独立簇"
+    },
+    {
+      "file": "extension_point_lint.py",
+      "kind": "external",
+      "source": {
+        "repo": "abyss-plugin-app-builder",
+        "path": "tools/extension_point_lint.py",
+        "sha256": "7a61f0b2e0d471d79c7539a5a81fc769b62724ed4aea15abb9bb8b577cb22f0d"
+      },
+      "targets": [
+        {
+          "repo": "abyss-plugin-linux",
+          "path": "tools/extension_point_lint.py",
+          "sha256": "7a61f0b2e0d471d79c7539a5a81fc769b62724ed4aea15abb9bb8b577cb22f0d",
+          "drift": false
+        },
+        {
+          "repo": "abyss-plugin-phone-server",
+          "path": "tools/extension_point_lint.py",
+          "sha256": "7a61f0b2e0d471d79c7539a5a81fc769b62724ed4aea15abb9bb8b577cb22f0d",
+          "drift": false
+        }
+      ],
+      "archived_copies": 0,
+      "note": "事实源不在主仓：三仓一簇完全一致（健康簇，维持既有同步纪律即可）"
+    },
+    {
+      "file": "android-ci.yml",
+      "kind": "external",
+      "source": {
+        "repo": "hybrid-memory",
+        "path": ".github/workflows/android-ci.yml",
+        "sha256": "593364afee9471597370577d76516375c50b79955912a7f0694407ed9950ff1b"
+      },
+      "targets": [
+        {
+          "repo": "a11y-agent-bridge",
+          "path": ".github/workflows/android-ci.yml",
+          "sha256": "ca979d808f7dbaa3972d9c0bc29fabd1786b2d36372cc68b63759ba27bda38a7",
+          "drift": true,
+          "note": "模板族预期漂移：作业名 / SDK 平台 / 模块任务按仓参数化，非字节同构"
+        },
+        {
+          "repo": "adk-model-fallback",
+          "path": ".github/workflows/android-ci.yml",
+          "sha256": "b61d0990e14505898138818c5d4514e85910f8a1df963b258a40d3f9c183cfcd",
+          "drift": true,
+          "note": "模板族预期漂移：按仓参数化"
+        },
+        {
+          "repo": "agent-cluster",
+          "path": ".github/workflows/android-ci.yml",
+          "sha256": "f58df7a9ea5a10116a7bac1a24336bebe5f72c7132ed9f00218df82e095b9d92",
+          "drift": true,
+          "note": "模板族预期漂移：按仓参数化"
+        },
+        {
+          "repo": "device-tool-registry",
+          "path": ".github/workflows/android-ci.yml",
+          "sha256": "e5150ce1aeef3d62197c3208a1332fc1c6d90195bb8922f96d99f0c215c53472",
+          "drift": true,
+          "note": "模板族预期漂移：按仓参数化"
+        },
+        {
+          "repo": "shizuku-kit",
+          "path": ".github/workflows/android-ci.yml",
+          "sha256": "0fabcb9ec81b8e7a4764a99c9ac4f4e73ea7237ea407e6764d32743eaa23cbfb",
+          "drift": true,
+          "note": "模板族预期漂移：按仓参数化"
+        }
+      ],
+      "archived_copies": 0,
+      "note": "libmod 六仓 CI 模板族：各仓参数化定制属预期（2026-12-28 抽样 diff 复核：作业名 / 平台包 / 模块任务内嵌），登记为观察台账；工具链升级时按模板联动而非逐字节同步"
+    }
+  ]
+}
