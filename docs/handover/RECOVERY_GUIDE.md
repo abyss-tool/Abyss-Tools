@@ -10,7 +10,7 @@
 3. **读 [`docs/handover/NEXT_STEPS.md`](NEXT_STEPS.md)** —— 当前关键路径与决策点；
 4. **读 [`docs/handover/ARCHIVE_INDEX.md`](ARCHIVE_INDEX.md)** —— 全部过程文件总索引（按需跳转）；
 5. 按当前任务读对应材料：
-   - P2-A 相关 → `docs/decisions/pending/`（签批表恢复候选版）+ `docs/implementation/P2-A/U1-U7/` + `docs/reviews/specification/`；
+   - P2-A 相关 → `docs/decisions/pending/P2-A签批包/`（签批包 8 文档，含准入核验与最终签署页）+ `docs/implementation/P2-A/`（U1～U7 蓝图 + 编码启动准备）；
    - 规格正文 → `docs/abyss-specs/`（`SPEC-INDEX.md` 登记，422 份）；
    - 已实现架构 → `docs/ARCHITECTURE.md` + 根 `AGENTS.md`；
    - 历史过程件 → `docs/archive/historical/`。
@@ -39,7 +39,7 @@ GitHub 状态用公开 API（无需令牌）：`https://api.github.com/repos/aby
 | 仓库 | 恢复入口 |
 |---|---|
 | `abyss-tool/Abyss-Tools` | 本指南 + `docs/handover/`（权威） |
-| `abyss-tool/Abyss-Tools-Release` | 其 `docs/handover/REPO_HANDOVER.md`（随该仓归档 PR 合并进入 main；合并前见该仓 PR 分支） |
+| `abyss-tool/Abyss-Tools-Release` | 其 `docs/handover/REPO_HANDOVER.md`（已合并入 main，2026-12-29） |
 | `abyss-tool/Abyss-Plugins` | 同上 |
 | `abyss-tool/abyss-plugin-{linux,app-builder,virus-guard}` | 同上 |
 
@@ -52,7 +52,7 @@ GitHub 状态用公开 API（无需令牌）：`https://api.github.com/repos/aby
 
 ## 6. 遗失材料现状（2026-12-29 定格）
 
-签批表原件 / 原始 U1～U7 蓝图 / 旧准入报告**从未进入 GitHub、已不可恢复**；恢复候选版与重建版已入库（`docs/decisions/pending/`、`docs/implementation/P2-A/U1-U7/`）。若负责人本地仍存原件，覆盖入库时须保留重建版至 `docs/archive/historical/` 并注明替代关系。
+签批表原件 / 原始 U1～U7 蓝图 / 旧准入报告**从未进入 GitHub、已不可恢复**；完整恢复候选版（签批包）与重建蓝图已入库。若负责人本地仍存原件，覆盖入库时须保留重建版至 `docs/archive/historical/` 并注明替代关系。
 
 ## 7. 变更记录
 
@@ -60,3 +60,4 @@ GitHub 状态用公开 API（无需令牌）：`https://api.github.com/repos/aby
 |---|---|---|
 | 0.1 | 2026-12-29 | 首版。 |
 | 0.2 | 2026-12-29 | 独立审查补充：API 限流回退方案；子仓档案生效条件。 |
+| 0.3 | 2026-12-29 | 子仓档案已合并；P2-A 入口改为签批包。 |
