@@ -80,7 +80,7 @@ docs/
 | [`CURRENT_STATE.md`](CURRENT_STATE.md) / [`NEXT_STEPS.md`](NEXT_STEPS.md) | ACTIVE（每批次更新） |
 | [`AGENT_RULES.md`](AGENT_RULES.md) / [`SESSION_HANDOVER_TEMPLATE.md`](SESSION_HANDOVER_TEMPLATE.md) / [`RECOVERY_GUIDE.md`](RECOVERY_GUIDE.md) | ACTIVE |
 | [`ARCHIVE_COMPLETION_REPORT.md`](ARCHIVE_COMPLETION_REPORT.md) | 本批次完结报告 |
-| [`sessions/2026-12-29_工程档案批次.md`](sessions/2026-12-29_工程档案批次.md) · [`sessions/2026-12-29_自主收尾与签批包批次.md`](sessions/2026-12-29_自主收尾与签批包批次.md) | 会话交接记录（AGENT_RULES §3.4） | 存档 |
+| [`sessions/2026-12-29_工程档案批次.md`](sessions/2026-12-29_工程档案批次.md) · [`sessions/2026-12-29_自主收尾与签批包批次.md`](sessions/2026-12-29_自主收尾与签批包批次.md) · [`sessions/2026-12-29_全自主签批与编码批次.md`](sessions/2026-12-29_全自主签批与编码批次.md) | 会话交接记录（AGENT_RULES §3.4） | 存档 |
 
 ### 2.6 qa/ · releases/ · specifications/ · archive/
 
@@ -127,5 +127,6 @@ ACTIVE（在维护）｜PENDING_APPROVAL（待负责人）｜待确认（蓝图�
 | 0.1 | 2026-12-29 | 首版：目录树 + 本批次 35 文件 + 存量过程文档编目 + 子仓索引。 |
 | 0.2 | 2026-12-29 | 子仓表回填 PR 链接（Release #5 / Plugins #13 / linux #18 / app-builder #15 / virus-guard #12；主仓 #404）。 |
 | 0.3 | 2026-12-29 | 独立审查修正：补 sessions 索引行；归墟错字；子仓档案生效条件说明。 |
+| 0.6 | 2026-12-29 | P2-A 完成批次：测试报告入索引；实施记录 / ROADMAP / 状态同步。 |
 | 0.5 | 2026-12-29 | 签批包移入 approved（DL-010 代行裁决）；新增代行裁决记录行。 |
 | 0.4 | 2026-12-29 | 签批包 9 文件 + 编码启动准备 + 新会话记录入索引；旧版三文档标历史版本；子仓状态改为已合并。 |

@@ -45,7 +45,7 @@ B-4 裁决落地的说明：local_gate `--jvm` 为 Python 门禁序列（无 Gra
 ## 4. 回归与门禁
 
 - `spec_lint` 422/422；`local_gate.sh --jvm` 37 步；`nexus_invariant_gate`（含 I-4 扩展）/ `module_registry_gate`（61 include 三方一致）/ `landmark_check`（427 地标）/ `test_presence_gate` 全绿（本地实测）。
-- Gradle 编译与单测以 **GitHub Actions Build & Test 为唯一事实源**（本沙箱无 Gradle，AGENTS.md 提交纪律）——编码 PR 的 CI 结果为准。
+- Gradle 编译与单测以 **GitHub Actions Build & Test 为唯一事实源**——PR #407 最终 HEAD `10365f0c` 四 Job 全绿，`:core:device:test` 全部通过（详见 `docs/qa/test-reports/2026-12-29_P2-A纯JVM内核测试报告.md`）。
 
 ## 5. 未实现 / 留后续批次（如实登记）
 
@@ -61,4 +61,5 @@ B-4 裁决落地的说明：local_gate `--jvm` 为 Python 门禁序列（无 Gra
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
-| 0.1 | 2026-12-29 | 首版（随编码 PR 归档；CI 结果回填见 §7）。 |
+| 0.1 | 2026-12-29 | 首版（随编码 PR 归档）。 |
+| 0.2 | 2026-12-29 | CI 终态回填：PR #407 合并 `dc5b0120`；四轮修复记录与复审 13 项见测试报告。 |
