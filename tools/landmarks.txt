@@ -437,8 +437,8 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 # 风格 / 修复开关主题强制返回首页 / 开关主题必须有过渡动画」：Rajdhani
 # 字族恢复 + HudTextRole 补充角色 + 稳定主题壳（单点 MaterialTheme/
 # content）+ 导航状态上提 + 主题幕布状态机（请求→覆盖→提交→揭示）。
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTypography.kt :: internal fun hudTypography(base: Typography): Typography :: HUD 字阶 role-aware 映射（N-UI-009 §4.2：Rajdhani 标题/标签 + 系统正文 + 等宽读数经 HudTextRole，不再整档 Monospace）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTypography.kt :: internal val HudRajdhani: FontFamily :: Rajdhani 三字重拉丁子集字族（N-UI-009 §4.1：OFL 1.1，display/headline/title/label 消费，CJK 系统回退）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTypography.kt :: fun hudTypography(base: Typography): Typography :: HUD 字阶 role-aware 映射（N-UI-009 §4.2：Rajdhani 标题/标签 + 系统正文 + 等宽读数经 HudTextRole，不再整档 Monospace；N-APR-001 起可见性 internal → public：快照工厂共用同一解析与字族实例做身份比对）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTypography.kt :: val HudRajdhani: FontFamily :: Rajdhani 三字重拉丁子集字族（N-UI-009 §4.1：OFL 1.1，display/headline/title/label 消费，CJK 系统回退；N-APR-001 起可见性 internal → public：外观快照工厂字族同一性比对）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudText.kt :: object HudTextRole :: 补充文字角色（N-UI-009 §4.3：Hero/Data/DataHero/Micro/Code，不注册进 M3 Typography，Micro 9sp 仅装饰）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTheme.kt :: val animatedScheme = animateHudScheme(targetScheme) :: 稳定主题壳色板单点派发（N-UI-009 §5.1：animateHudScheme 恒调用 —— 条件组合调用会让 content 槽位漂移丢 rememberSaveable 身份；关闭态 baseScheme 原实例回传 / 转场 snap 直落位 / 随机换装 420ms 渐变）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/CyberpunkThemeRequester.kt :: interface CyberpunkThemeRequester :: 主题切换请求通道（N-UI-009 §5.3：设置写入移到幕布不透明后，缺省 null = 宿主未接线 fallback 直写）
@@ -731,3 +731,13 @@ tools/local_gate.sh :: file_size_gate.py :: N-ENG-012 第 34 步门禁接入 loc
 tools/local_gate.sh :: test_presence_gate.py :: N-ENG-012 第 35 步门禁接入 local_gate（无测试模块登记制）
 tools/local_gate.sh :: sync_copy_gate.py :: N-ENG-012 第 36 步门禁接入 local_gate（跨仓同构同步台账）
 .github/workflows/ci.yml :: sensitive_api_gate.py :: N-ENG-012 PR 新增行敏感 API 理由门禁接入 pr-guard 作业
+
+# ── N-APR-001 · 界面设置跨插件生效（2026-12）──────────────────────
+core/common/src/main/kotlin/com/abyss/tools/core/common/appearance/AppearanceContract.kt :: val BASE_DARK_ARGB :: 原始主题冻结色板（跨进程 BASE 回退源）
+core/common/src/main/kotlin/com/abyss/tools/core/common/appearance/AppearanceContract.kt :: fun themeIdOf( :: 九布尔 → 10 态确定性投影
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: fun resolveAbyssColorScheme( :: 主题解析器下沉（AbyssTheme 与快照工厂同源）
+app/src/main/kotlin/com/abyss/tools/appearance/AppearanceProvider.kt :: Binder.getCallingUid() :: 外观 Provider 签名双向鉴权入口
+app/src/main/kotlin/com/abyss/tools/appearance/AppearancePublisher.kt :: fun refresh() :: 外观快照发布器（先验签后发布）
+feature/plugins/src/main/kotlin/com/abyss/tools/feature/plugins/PluginAppLauncher.kt :: fun attachAppearanceHint( :: 拉起外观修订号提示（白名单恰三包）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: val appearancePulse :: 外观域组合读数（发布观察者的观察源）
+app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: AppearancePublishObserver( :: 设置变化 → 快照重发布接线

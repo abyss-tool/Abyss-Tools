@@ -19,7 +19,7 @@ import com.abyss.tools.core.designsystem.R
  *  - Rajdhani 不承诺 `tnum` 特性 —— 需要逐位对齐的数值（读数 / 编号 /
  *    校验和）全部走 [HudMono] / [HudTextRole] 的等宽档（§4.1 约束）。
  */
-internal val HudRajdhani: FontFamily = FontFamily(
+val HudRajdhani: FontFamily = FontFamily(
     Font(R.font.rajdhani_regular, weight = FontWeight.Normal),
     Font(R.font.rajdhani_semibold, weight = FontWeight.SemiBold),
     Font(R.font.rajdhani_bold, weight = FontWeight.Bold),
@@ -49,7 +49,7 @@ internal val HudRajdhani: FontFamily = FontFamily(
  *    `fontFeatureSettings = "tnum"` 保留为纵深防御 —— 字体不含该特性时
  *    HarfBuzz 静默跳过，不报错。
  */
-internal val HudJetBrainsMono: FontFamily = FontFamily(
+val HudJetBrainsMono: FontFamily = FontFamily(
     Font(R.font.jetbrainsmono_regular, weight = FontWeight.Normal),
     Font(R.font.jetbrainsmono_medium, weight = FontWeight.Medium),
     Font(R.font.jetbrainsmono_semibold, weight = FontWeight.SemiBold),
@@ -74,7 +74,7 @@ internal val HudJetBrainsMono: FontFamily = FontFamily(
  *  - 英文标签大写由调用方预置大写字符串（不依赖 Locale 自动转换）；如必须
  *    转换使用 `Locale.ROOT`（§4.4）。
  */
-internal fun hudTypography(base: Typography): Typography = Typography(
+fun hudTypography(base: Typography): Typography = Typography(
     displayLarge = base.displayLarge.copy(
         fontFamily = HudRajdhani,
         fontWeight = FontWeight.Bold,

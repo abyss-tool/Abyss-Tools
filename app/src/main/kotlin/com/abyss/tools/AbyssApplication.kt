@@ -100,6 +100,8 @@ import com.abyss.tools.telemetry.DeviceTelemetrySampler
 import com.abyss.tools.privilege.AbyssDeviceAdminReceiver
 import com.abyss.tools.install.PackageInstallerApkGateway
 import com.abyss.tools.install.PublisherSignatures
+import com.abyss.tools.appearance.AppearancePublisher
+import com.abyss.tools.appearance.AppearanceSnapshotFactory
 import com.abyss.tools.plugin.api.PluginContract
 import com.abyss.tools.privilege.AndroidPrivilegeProbe
 import com.abyss.tools.privilege.PrivilegeRepository
@@ -129,6 +131,13 @@ object ServiceRegistry {
 
     /** 深渊agent 直达下载（FEAT-037，Guru 发布仓通道 + 镜像链 + 网关安装）。 */
     lateinit var agentRelease: AgentReleaseManager
+
+    /**
+     * N-APR-001 · 外观快照发布器（abyss-appearance-v1 契约，D-1 单一事实源）：
+     * 设置仓储经 AppearanceSnapshotFactory 解析 → 验签 → AppearanceProvider
+     * 下发给三个引擎级插件；设置变更经 AppearancePublishObserver 即时重发布。
+     */
+    lateinit var appearancePublisher: AppearancePublisher
 
     /**
      * APK 安装网关（N-AUPD-001 起对功能页暴露）：宿主自更新 / 插件安装 / 应用更新
@@ -332,6 +341,18 @@ object ServiceRegistry {
         hudTheme = HudThemeController(appContext)
         disguiseSettings = DisguiseSettings(appContext)
         appInfoProvider = PackageManagerProvider(appContext)
+
+        // ── N-APR-001 外观快照发布链（D-1 单一事实源）──────────────────────
+        //  工厂读 settings / hudTheme 解析「已生效外观」，先验签后发布；
+        //  Provider（manifest 声明 com.abyss.tools.appearance）按需重算下发。
+        //  装配期即发布一次：宿主刚启动、插件先来查询时 Hub 已有载荷。
+        appearancePublisher = AppearancePublisher(
+            context = appContext,
+            snapshotProvider = {
+                AppearanceSnapshotFactory.build(appContext, settings, hudTheme.effectiveMotion)
+            },
+        )
+        appearancePublisher.refresh()
 
         // ── N-EXP-003 诊断日志（M1）：本地沙箱环形缓冲 + 滚动文件，零外传 ──
         DiagnosticsLog.attachLogDir(File(appContext.filesDir, "diag"))

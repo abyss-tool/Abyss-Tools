@@ -1360,6 +1360,33 @@ class SettingsRepository(context: Context) {
             prefs.edit().putBoolean(KEY_MPKG_OPEN_ASSOCIATION, value).apply()
         }
 
+    /**
+     * N-APR-001 · 外观域组合读数（appearancePulse）。
+     *
+     * 一次性读取**全部跨进程生效**的外观偏好（FOLLOW + MAPPED 全集，
+     * 与 AppearanceContract.APPLICABILITY 矩阵对齐 —— tools/appearance_scope_gate.py
+     * A7 断言零遗漏）：组合期读取即建立 Compose 观察关系，任一元素变化
+     * → AppearancePublishObserver 的 recompose scope 失效 → 快照重算发布。
+     * 这是对「给几十个 setter 各加通知回调」的结构性替代：覆盖面由矩阵
+     * 单点定义，新增外观键只需在此追加一个元素 + 矩阵一行（门禁断言两侧
+     * 同步）。HOST_ONLY 键不出现在这里（不影响快照内容）。
+     */
+    val appearancePulse: List<Any?>
+        get() = listOf(
+            // FOLLOW：主题档与动态取色（themeId 投影源）
+            dynamicColor, monoTheme, cyberpunkTheme, stompboxTheme, tuftTheme, posyTheme,
+            emberTheme, ivoryTheme, tideLampTheme, candyWheelTheme, candyWheelBody, cyberpunkAccent,
+            // FOLLOW：玻璃 16 项调校 + 指示器 + 壁纸玻璃参数
+            glassIntensity, glassChromatic, glassEdgeGlow, glassEdgeLightEnabled,
+            glassTintOpacity, glassBlurScale, glassLensScale, glassDropletMagnify,
+            glassEdgeTint, glassLiquidBounce, glassZeroDisplacement,
+            glassTouchRim, glassPressDeform, glassReboundDamping,
+            navIndicatorStyle, glassSnapshotScale, inAppScrimLight,
+            // MAPPED：身份与背景语义结论
+            launcherIcon, iconCustomMode,
+            bgEnabled, bgGrayscale, bgScrim, wallpaperSourceChoice, bridgeEnabled,
+        )
+
     private companion object {
         const val KEY_GLASS_INTENSITY = "glass_intensity"
         const val KEY_GLASS_CHROMATIC = "glass_chromatic"

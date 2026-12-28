@@ -77,6 +77,12 @@ data class PluginIndexEntry(
     val signatureSha256: String? = null,
     /** 插件仓版本日志（CHANGELOG.md raw）。 */
     val changelogUrl: String? = null,
+    /**
+     * N-APR-001（DC-026）：外观跟随声明 —— `abyss-appearance-v1` = 插件
+     * 跟随主壳「界面」设置（宿主外观快照 Provider 下发，插件统一渲染）。
+     * null = 未声明（旧插件），详情页如实标注「不跟随」，绝不冒称。
+     */
+    val appearance: String? = null,
 ) {
     val versionSemVer: SemVer? get() = SemVer.parse(version)
     val repoUrl: String get() = "https://github.com/$repo"

@@ -323,7 +323,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | `pr-guard` | PR diff 红线扫描：R1 死点击族 / R2 渠道 URL 白名单 / R3 SDK 整组 / R4 玻璃 API 归口 / R5 语言目录 / R6 工具链覆盖式回退 |
 | `manifests` | `tools/local_gate.sh --jvm`（与本地同一入口）+ 归档仓漂移审计 |
 
-**`--jvm` 的三十六步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/36]` 标签）：
+**`--jvm` 的三十七步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/37]` 标签）：
 
 | # | 脚本 | 守什么 |
 | :-: | --- | --- |
@@ -363,6 +363,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 34 | `file_size_gate.py` | 超长文件拆分计划台账：>1500 行须登记拆分计划 + 过期版本，过期即红（N-ENG-012） |
 | 35 | `test_presence_gate.py` | 无测试模块登记制：vendored 常驻豁免须理由，其余限时补齐，僵尸登记销记（N-ENG-012） |
 | 36 | `sync_copy_gate.py` | 跨仓同构同步台账：唯一事实源哈希一致，改事实源必须同批更新台账，drift 必须定性（N-ENG-012） |
+| 37 | `appearance_scope_gate.py` | 外观跨进程生效与 Apex Agent 冻结：冻结哈希与接线锚 / 下发白名单恰三包与签名双向鉴权 / 主题解析器同源 / BASE 冻结表与 11 字体夹具 / 外观键零遗漏 / 契约镜像哈希 / 拉起 Intent 零主题载荷 / 诚实文案（N-APR-001 · DC-026） |
 
 ## 📦 发布与更新通道
 
