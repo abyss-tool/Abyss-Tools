@@ -204,7 +204,7 @@ class CompatAdjudicatorTest {
     private val fp = "google/redfin/redfin:13/TQ3A.230805.001/10316531:user/release-keys"
 
     @Test fun c008_1_suffixFullMatchHits() {
-        assertEquals(CS.VERIFIED, adjudicate(records = listOf(profile(fp = "redfin:13/TQ3A\\..*/user/release-keys"))).status)
+        assertEquals(CS.VERIFIED, adjudicate(records = listOf(profile(fp = "redfin:13/TQ3A\\..*:user/release-keys"))).status)
         assertEquals(CS.VERIFIED, adjudicate(records = listOf(profile(fp = ".*release-keys"))).status)
     }
 

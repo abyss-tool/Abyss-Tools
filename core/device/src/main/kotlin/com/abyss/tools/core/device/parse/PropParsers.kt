@@ -65,7 +65,11 @@ object PropParsers {
         val conflicts = LinkedHashSet<String>()
         var skipped = 0
         var duplicates = 0
-        for (line in raw.lines()) {
+        // 空输入零坏行；末尾换行产生的空尾段不计（中间空行仍如实计数）
+        val lines = if (raw.isEmpty()) emptyList() else raw.lines().let {
+            if (it.size > 1 && it.last().isEmpty()) it.dropLast(1) else it
+        }
+        for (line in lines) {
             val trimmed = line.trim()
             if (trimmed.isEmpty()) {
                 skipped++

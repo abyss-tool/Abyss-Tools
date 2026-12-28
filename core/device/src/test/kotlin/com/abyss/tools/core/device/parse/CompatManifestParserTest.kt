@@ -157,7 +157,7 @@ class CompatManifestParserTest {
 
     @Test fun c001b_unknownFieldsNotRejected() {
         // 前向兼容（DC-026 §5 同款）：新增未知字段不拒（已知字段值域违规才拒整档）
-        CompatManifestParser.parseAndValidate(manifest() + ",\"futureTopLevel\":1")
+        CompatManifestParser.parseAndValidate(manifest("futureTopLevel" to "1"))
         CompatManifestParser.parseAndValidate(manifest(profiles(profile("futureField" to "\"whatever\""))))
     }
 
