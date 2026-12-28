@@ -844,7 +844,12 @@ private fun PluginDetailContent(
         }
     }
     val pluginLaunchIntent = remember(apkPackage) {
-        apkPackage?.let { context.packageManager.getLaunchIntentForPackage(it) }
+        apkPackage?.let { pkg ->
+            context.packageManager.getLaunchIntentForPackage(pkg)
+                // N-APR-001 · D-2：拉起时附加外观修订号提示（仅白名单三引擎插件，
+                // 16 hex 索引提示，不携带主题 JSON）。
+                ?.also { intent -> PluginAppLauncher.attachAppearanceHint(intent, pkg) }
+        }
     }
 
     // ── 补丁通道 ─────────────────────────────────────────────────────
@@ -1219,6 +1224,30 @@ private fun PluginDetailContent(
                 }
             }
 
+            // ── N-APR-001 · 界面外观跟随声明（D-7 / FR-008 诚实边界）──────
+            //  只认索引下发的 appearance 声明：未声明 = 如实标注「不跟随」，
+            //  绝不冒称已生效。
+            item {
+                InfoCard(title = "界面外观跟随") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val followsHost = entry.appearance == "abyss-appearance-v1"
+                        StatusChip(
+                            text = if (followsHost) "跟随主壳界面设置" else "不跟随主壳界面设置",
+                            tone = if (followsHost) ChipTone.OK else ChipTone.NEUTRAL,
+                        )
+                        Text(
+                            text = if (followsHost) {
+                                "跟随：主题 / 明暗 / 玻璃调校"
+                            } else {
+                                "未声明 abyss-appearance-v1"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
             // ── 补丁更新通道（含应用闭环）─────────────────────────────
             item {
                 SectionHeader(
@@ -1270,7 +1299,11 @@ private fun PluginDetailContent(
                         } else {
                             context.packageManager.getLaunchIntentForPackage(packageName)
                         }
-                        launch?.let { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+                        launch?.let {
+                            // N-APR-001 · D-2：扩展点拉起同款外观提示（白名单三包）。
+                            PluginAppLauncher.attachAppearanceHint(it, packageName)
+                            runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        }
                     },
                 )
             }

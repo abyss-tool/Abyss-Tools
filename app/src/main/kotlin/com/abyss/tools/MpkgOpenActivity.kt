@@ -116,6 +116,8 @@ class MpkgOpenActivity : ComponentActivity() {
                     enabled = ready && registry.settings.cyberpunkTheme,
                     motion = registry.hudTheme.effectiveMotion,
                 ) {
+                    // N-APR-001 / FR-002：装配点色板与快照工厂同源比对。
+                    com.abyss.tools.appearance.AppearanceSelfCheckAnchor()
                     // N-UI-008 M5：mpkg 打开页同档装配 —— GateSurface 外包 Box
                     // 挂 HudOverlay（§5.1 锚点 9）；ready 竞态期 HUD 关闭时
                     // HudOverlay 早退，零额外绘制。

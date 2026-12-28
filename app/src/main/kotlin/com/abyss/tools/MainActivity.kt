@@ -49,6 +49,8 @@ import com.abyss.tools.core.designsystem.theme.hud.LocalCyberpunkThemeRequester
 import com.abyss.tools.core.designsystem.theme.hud.rememberCyberpunkThemeTransitionController
 import com.abyss.tools.feature.onboarding.OnboardingScreen
 import com.abyss.tools.privilege.CapabilityGuideIntents
+import com.abyss.tools.appearance.AppearancePublishObserver
+import com.abyss.tools.appearance.AppearanceSelfCheckAnchor
 import com.abyss.tools.ui.AbyssBackStack
 import com.abyss.tools.ui.AbyssRoot
 import com.abyss.tools.ui.Screen
@@ -229,6 +231,13 @@ class MainActivity : FragmentActivity() {
             )
             val themeTransitioning = themeRequester.isTransitioning.value
 
+            // N-APR-001：外观域任一设置变化 → 重算并发布跨进程快照
+            //（已打开插件页 ContentObserver 实时刷新的唯一触发源）。
+            AppearancePublishObserver(
+                publisher = registry.appearancePublisher,
+                settings = registry.settings,
+            )
+
             Box(modifier = Modifier.fillMaxSize()) {
             // N-UI-009 §8.1：幕布期间底层语义隔离（TalkBack 不可达；幕布
             // 自身 clearAndSetSemantics，真实状态由设置页 Switch 朗读）。
@@ -293,6 +302,8 @@ class MainActivity : FragmentActivity() {
                     motion = registry.hudTheme.effectiveMotion,
                     snapScheme = themeRequester.snapScheme.value,
                 ) {
+                // N-APR-001 / FR-002：装配点色板与快照工厂同源比对（漂移仅落日志）。
+                AppearanceSelfCheckAnchor()
                 val shizukuStatus by rememberShizukuStatus(ShizukuMonitor)
                 // ARC-011（v0.10.2）：权限能力快照 —— 仪表盘档位徽章 / 功能页门禁 /
                 // 引导页档位中心 / 伪装模式卡共用的单一事实源。

@@ -76,6 +76,8 @@ class ComposeTabFragment : Fragment() {
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
                         motion = ServiceRegistry.hudTheme.effectiveMotion,
                     ) {
+                        // N-APR-001 / FR-002：装配点色板与快照工厂同源比对。
+                        com.abyss.tools.appearance.AppearanceSelfCheckAnchor()
                         if (tabIndex !in 0..4) {
                             // 非法索引 fail-closed：空内容 + 诊断（FR-003，不猜不闪退）
                             DiagnosticsLog.warn(

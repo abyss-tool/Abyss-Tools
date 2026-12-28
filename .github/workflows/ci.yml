@@ -180,7 +180,7 @@ jobs:
           # N-ENG-012 代码审查防回潮批次第 5 项：安全路径新增行敏感 API 理由
           # 门禁（!! / @Suppress / runCatching-getOrNull 须带决策注释；只扫
           # + 行，存量零影响；与 pr_guard.py 同款 diff 入口，故不占 manifests
-          # 的 36 步清单）。
+          # 的 37 步清单）。
           python3 tools/sensitive_api_gate.py --self-test
           python3 tools/sensitive_api_gate.py
 
@@ -198,7 +198,7 @@ jobs:
       # ── N-ENG-001 本地/CI 同源门禁（FR-003：杜绝「CI 绿本地红」）──────
       #    原四个内联步骤（validate_manifests / spec_lint / ui_text_budget /
       #    release-notes 逐文件循环）收敛进 tools/local_gate.sh --jvm ——
-      #    本地贡献者跑同一脚本得到同一结果；脚本内容（36 步）：
+      #    本地贡献者跑同一脚本得到同一结果；脚本内容（37 步）：
       #      [1/36] validate_manifests.py  通道夹具 schema + 版本单一事实源
       #      [2/36] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
       #      [3/36] spec_lint.py           N-ENG-008 规格登记完整性
@@ -316,6 +316,12 @@ jobs:
       #      [36/36] sync_copy_gate.py  N-ENG-012 跨仓同构同步台账门禁
       #            （唯一事实源 + 同步目标清单 + 哈希一致，改事实源必须同批
       #            更新台账，drift 必须定性；--self-test 自入 [7] 自测基线）
+      #      [37/37] appearance_scope_gate.py N-APR-001 外观跨进程生效与
+      #            Apex Agent 冻结门禁（A1 冻结哈希与接线锚 / A2 白名单恰三包
+      #            与签名双向鉴权 / A3 同源解析与四装配点自检锚 / A4 BASE
+      #            冻结表 + 11 字体夹具 + 外观键全覆盖 / A6 契约镜像规范化
+      #            哈希 / A8 载荷边界零主题 JSON / A9 诚实边界 / A10 登记；
+      #            --self-test 自入 [7] 自测基线）
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
 

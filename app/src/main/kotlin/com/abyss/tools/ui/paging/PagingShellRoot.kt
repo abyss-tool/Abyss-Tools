@@ -256,6 +256,8 @@ class PagingShellController private constructor(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
                         motion = ServiceRegistry.hudTheme.effectiveMotion,
                     ) {
+                        // N-APR-001 / FR-002：装配点色板与快照工厂同源比对。
+                        com.abyss.tools.appearance.AppearanceSelfCheckAnchor()
                         AbyssBackdropHostContent(shell)
                     }
                 }

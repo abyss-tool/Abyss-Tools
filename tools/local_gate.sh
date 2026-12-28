@@ -12,7 +12,7 @@
 #   bash tools/local_gate.sh --jvm      # 轻量：仅 Python 门禁（无需 JDK / Android SDK）
 #   bash tools/local_gate.sh --gradle   # 仅 Gradle（assembleDebug/Release + test）
 #
-# Python 门禁共 36 步（与 ci.yml manifests 注释逐条对齐；D-3 修正：
+# Python 门禁共 37 步（与 ci.yml manifests 注释逐条对齐；D-3 修正：
 # 文件头此前的 [1/9]…[9/9] 为历史残留 —— 实际步骤数以 echo 标签为准；
 # N-UPD-004 起新增 [15/20] 差分链契约门禁；DC-019 第七轮起新增
 # [16/20] 参考图标定常量门禁；N-ANIM-002 起新增 [17/20] 换页动效门禁；
@@ -20,7 +20,7 @@
 # FEAT-046 起新增 [19/20] 夜之城皮肤相似度门禁；
 # N-DSG-001 起新增 [20/20] 伪装策略路由元数据门禁；
 # N-UI-008 起新增 [21/21] 深渊 HUD 装饰串门禁；
-# N-NXS 批次顺延归墟静态不变式门禁至 [22/22]；N-NXS-003 实现批次追加归墟 AIDL 契约门禁至 [23/25]；N-DSG-002 追加 UI 接线门禁至 [31/32]；N-SCN-002 追加场景引擎 v2 门禁至 [32/32]；N-ENG-012（代码审查防回潮批次）追加 4 步至 [36/36]（审查第 5 项 sensitive_api_gate.py 为 PR-diff 门禁，接入 ci.yml pr-guard 作业，与 pr_guard.py 同款不占本清单）：
+# N-NXS 批次顺延归墟静态不变式门禁至 [22/22]；N-NXS-003 实现批次追加归墟 AIDL 契约门禁至 [23/25]；N-DSG-002 追加 UI 接线门禁至 [31/32]；N-SCN-002 追加场景引擎 v2 门禁至 [32/32]；N-ENG-012（代码审查防回潮批次）追加 4 步至 [36/36]（审查第 5 项 sensitive_api_gate.py 为 PR-diff 门禁，接入 ci.yml pr-guard 作业，与 pr_guard.py 同款不占本清单）；N-APR-001（界面设置跨插件生效）追加外观跨进程门禁至 [37/37]：
 #   [1/36] validate_manifests.py  通道夹具 schema + 版本单一事实源
 #   [2/36] validate_appinfo.py    AppInfo ↔ gradle ↔ README（CORE-002 FR-005）
 #   [3/36] spec_lint.py           N-ENG-008 规格登记完整性
@@ -129,6 +129,13 @@
 #   [36/36] sync_copy_gate.py       N-ENG-012 跨仓同构同步台账门禁（唯一
 #                                   事实源 + 同步目标清单 + 哈希一致，drift
 #                                   必须定性；--self-test 自入 [7] 基线）
+#   [37/37] appearance_scope_gate.py N-APR-001 外观跨进程生效与 Apex Agent
+#                                   冻结门禁（A1 冻结哈希与接线锚 / A2 白名单
+#                                   恰三包与双向鉴权 / A3 同源解析与四装配点
+#                                   自检锚 / A4 BASE 冻结表 + 11 字体夹具 +
+#                                   外观键全覆盖 / A6 契约镜像规范化哈希 /
+#                                   A8 载荷边界零主题 JSON / A9 诚实边界 /
+#                                   A10 登记；--self-test 自入 [7] 基线）
 #
 # 环境要求（FR-002：版本钉死，与 AGENTS.md 工具链整组对齐，勿单独升降）：
 #   - JDK 17（temurin 推荐）
@@ -471,6 +478,15 @@ run_python_gates() {
   echo "── [36/36] 跨仓同构同步台账门禁（N-ENG-012 sync_copy_gate.py）"
   python3 tools/sync_copy_gate.py
 
+  # ── [37] 外观跨进程生效与 Apex Agent 冻结（N-APR-001）───────────────
+  #   界面设置跨插件生效链（DC-026 abyss-appearance-v1）的静态防线：
+  #   Apex Agent 冻结（最高红线）/ 下发白名单恰三包与签名双向鉴权 /
+  #   主题解析器同源（宿主装配 = 快照工厂）/ BASE 冻结表与 11 字体夹具 /
+  #   外观域设置键零遗漏 / 契约镜像规范化哈希 / 拉起 Intent 零主题载荷 /
+  #   插件详情诚实文案 / 4 编号登记。--self-test 自入 [7] 基线。
+  echo "── [37/37] 外观跨进程生效与 Apex Agent 冻结门禁（N-APR-001 appearance_scope_gate.py）"
+  python3 tools/appearance_scope_gate.py
+
 }
 
 if [ "$RUN_GRADLE" -eq 1 ]; then
@@ -480,4 +496,4 @@ if [ "$RUN_PYTHON" -eq 1 ]; then
   run_python_gates
 fi
 
-echo "── N-ENG-001 本地门禁全部通过（与 GitHub Actions CI 同一组命令，共 36 步）"
+echo "── N-ENG-001 本地门禁全部通过（与 GitHub Actions CI 同一组命令，共 37 步）"

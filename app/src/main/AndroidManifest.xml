@@ -369,6 +369,20 @@
         </provider>
 
         <!-- ════════════════════════════════════════════════════════════
+             N-APR-001 · 外观快照 Provider（abyss-appearance-v1）：
+             三个引擎级插件（virusguard / appbuilder / linux）经此读取宿主
+             「已解析的有效外观快照」。无 android:permission —— 信任锚在
+             进程内签名反查（Binder.getCallingUid → 包集合恰一且 ∈ 白名单
+             → 插件发布者证书指纹钉死；详见 AppearanceProvider.kt），
+             不做 permission squatting；只读、零位图 / URI 出进程。
+             ════════════════════════════════════════════════════════════ -->
+        <provider
+            android:name="com.abyss.tools.appearance.AppearanceProvider"
+            android:authorities="com.abyss.tools.appearance"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
+        <!-- ════════════════════════════════════════════════════════════
              ShizukuProvider —— v0.7.0 闪退修复（P0）：
              dev.rikka.shizuku:provider 13.1.5 的 AAR 清单【只携带
              V3_SUPPORT meta-data 与 API_V23 权限，不含 provider 声明】
