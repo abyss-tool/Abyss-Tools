@@ -168,8 +168,13 @@ def check(root: Path = ROOT, registry_path: Path = REGISTRY,
     for module, entry in sorted(entries.items()):
         if module not in modules:
             violations.append(f"T4 僵尸登记：{module} 已不在 settings.gradle.kts —— 请销记")
-        elif module not in no_test and not entry["expired"]:
-            violations.append(f"T4 僵尸登记：{module} 已有测试 —— 债务已清，请销记")
+        elif module not in no_test:
+            # 销记义务不被过期状态豁免：否则「登记过期 + 模块后来补上测试」的行
+            # 会永远静默留存（过期与僵尸两段都不报）—— 债务已清就必须销记。
+            violations.append(
+                f"T4 僵尸登记：{module} 已不在无测试判定面（已补测试 / 转纯资源）—— "
+                f"债务已清，请销记；过期状态不豁免销记义务"
+            )
     return violations, len(no_test)
 
 
@@ -253,10 +258,15 @@ def self_test() -> int:
     run("T4 已补测试 → 僵尸销记", ["T4"],
         modules={":core:demo": (1, 1, 0)},
         registry=":core:demo    # <N-ENG-012> 契约单测待补 过期:v9.9.9\n")
-    # 登记的模块已从 settings 消失 → 僵尸
+    # 回归钉：登记已过期 + 模块已补测试 —— 销记义务不被过期豁免（历史静默放过缺陷）
+    run("T4 过期登记遇已补测试 → 销记", ["T4"],
+        modules={":core:demo": (1, 1, 0)},
+        registry=":core:demo    # <N-ENG-012> 契约单测待补 过期:v0.12.0\n")
+    # 登记的模块已从 settings 消失 → 僵尸（demo 正常登记，隔离出单一 T4 信号）
     run("T4 模块下线 → 僵尸销记", ["T4"],
         modules={":core:demo": (1, 0, 0)},
-        registry=":core:gone    # <N-ENG-012> 契约单测待补 过期:v9.9.9\n")
+        registry=":core:demo    # <N-ENG-012> 契约单测待补 过期:v9.9.9\n"
+                 ":core:gone    # <N-ENG-012> 契约单测待补 过期:v9.9.9\n")
     # 纯资源模块（main 无 kt）不进判定面
     run("T2 纯资源模块不在判定面 → 通过", [],
         modules={":core:assets": (0, 0, 0)}, registry="")
