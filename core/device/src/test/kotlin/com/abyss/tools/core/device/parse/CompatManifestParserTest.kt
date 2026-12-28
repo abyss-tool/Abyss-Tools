@@ -51,10 +51,11 @@ class CompatManifestParserTest {
 
     @Test fun c001b_badJson() = expect(CompatErrorCode.E_COMPAT_SCHEMA, "{not json")
 
-    @Test fun c001b_profilesKeyMissing() = expect(
-        CompatErrorCode.E_COMPAT_SCHEMA,
-        manifest("profiles" to "REMOVE").replace(",}", "}"),
-    )
+    @Test fun c001b_profilesKeyMissing() {
+        // §2：profiles 键缺失即拒（与空数组合法相对）
+        val noProfiles = """{"schema":"abyss-compat-v1","revision":3,"generatedAt":"2026-12-29T00:00:00Z","minApp":"0.12.158"}"""
+        expect(CompatErrorCode.E_COMPAT_SCHEMA, noProfiles)
+    }
 
     @Test fun c001b_revisionNotPositive() = expect(
         CompatErrorCode.E_COMPAT_DOWNGRADE,
