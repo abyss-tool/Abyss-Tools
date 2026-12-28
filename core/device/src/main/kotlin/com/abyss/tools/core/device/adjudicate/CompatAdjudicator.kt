@@ -35,7 +35,7 @@ object CompatAdjudicator {
         val scopes = records.groupBy { it.adapterId }
         // 无任何作用域 → 无档案 → UNKNOWN（默认态）
         if (scopes.isEmpty()) {
-            return unknownVerdict(null, emptyList(), dataSource, nowMs, "NO_PROFILE")
+            return unknownVerdict(emptyList(), dataSource, nowMs, "NO_PROFILE")
         }
         // 每作用域独立求值（跨作用域不比较）；此处按 P2-A 单裁决域语义：
         // 消费方（组合层 P3）按 adapterId 逐作用域调用；本入口对全部作用域
@@ -82,10 +82,10 @@ object CompatAdjudicator {
                     for (f in missing) add(MatchEvidence("S2_INDETERMINATE", f, "档案 ${r.profileId} 受本维约束而设备读数缺失"))
                 }
             }
-            return unknownVerdict(null, ev, dataSource, nowMs, "S2")
+            return unknownVerdict(ev, dataSource, nowMs, "S2")
         }
         if (matched.isEmpty()) {
-            return unknownVerdict(null, emptyList(), dataSource, nowMs, "NO_MATCH_IN_SCOPE")
+            return unknownVerdict(emptyList(), dataSource, nowMs, "NO_MATCH_IN_SCOPE")
         }
         // 步骤 2～4 · 逐档案合成序（§3.6）
         data class Synth(val record: CompatProfile, val status: com.abyss.tools.core.device.compat.CompatibilityStatus, val evidence: List<MatchEvidence>)
@@ -114,7 +114,6 @@ object CompatAdjudicator {
                 CompatVerdict(m.status, m.record.profileId, m.evidence, dataSource, nowMs)
             }
             else -> unknownVerdict(
-                null,
                 maximal.map { MatchEvidence("CONFLICT_NO_UNIQUE_MAX", "profileId", it.record.profileId) },
                 dataSource,
                 nowMs,
