@@ -84,6 +84,7 @@
 | 文件变更数量 | 主仓 38（37A + 1M）+ 本回填提交；子仓各 1A |
 | 未提交成果 | 无（会话工作区 evidence/ 为原始 API 证据快照，按设计不入库——报告内数据均可由 GitHub 独立复验） |
 | 状态 | 全部 6 个 PR open，**等待负责人审核，不自行合并** |
+| CI 终态（2026-12-29 实测） | 主仓 #404 @ `b232b8e9`：4/4 success（PR Title / PR Guard / Build & Test / Validate Manifests）；Release #5、Plugins #13、linux #18（3/3）、app-builder #15（签名任务 skipped 属 docs-only 条件跳过）、virus-guard #12 全部 success |
 
 ## G. 后续接手指南（新 Agent 必读顺序）
 
@@ -101,3 +102,4 @@
 |---|---|---|
 | 0.1 | 2026-12-29 | 首版（F 节占位）。 |
 | 0.2 | 2026-12-29 | F 节回填：主仓 PR #404 + 子仓 PR ×5（含 commit SHA）；状态 = 全部待审。 |
+| 0.3 | 2026-12-29 | 补记六 PR CI 终态（全绿）；附会话交接记录 sessions/。 |
