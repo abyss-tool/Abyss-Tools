@@ -7,12 +7,12 @@
 
 | QA 用例 | 规格 FR / 章节 | 实现 / 测试 | 状态 |
 |---|---|---|---|
-| B-001 解析内核（getprop/uname/坏输入/重复键） | N-DPR-001 FR-003/004/007 | `PropParsers` + `PropParsersTest`（12 例） | ✅ 单测绿（以 Actions 为准） |
+| B-001 解析内核（getprop/uname/坏输入/重复键） | N-DPR-001 FR-003/004/007 | `PropParsers` + `PropParsersTest`（16 例） | ✅ 单测绿（以 Actions 为准） |
 | B-002 特权字段 null + 人话原因（模型侧） | FR-002 | `DeviceProfile.fieldNotes`（装配层 P3 补 UI 截图） | 模型面完成 |
 | B-005 bootloaderLocked {true,null} | FR-005（P1 裁决 P2A-D-6(b)/D-9） | `parseVerifiedBootState` + 4 例（neverProducesFalse 全组合枚举） | ✅ |
 | B-004 零上传 | FR-010 | `:core:device` 零网络依赖（结构性保证）；nexus_invariant_gate 扫描 | ✅ 结构性 |
 | C-001a 六状态全矩阵 ≥20 | N-DCP-001 §3/§3.6 | `CompatAdjudicatorTest`（含输出域不含 UNTESTED 探查） | ✅ 9 组 |
-| C-001b 契约 fail-closed 拒整档 | DC-027 §4（七错误码 + C4 闭合） | `CompatManifestParserTest`（18 例逐类错误码 + 前向兼容） | ✅ |
+| C-001b 契约 fail-closed 拒整档 | DC-027 §4（七错误码 + C4 闭合） | `CompatManifestParserTest`（24 例逐类错误码 + 前向兼容） | ✅ |
 | C-002 未知机型 UNKNOWN + 人话原因 | FR-003 | UNKNOWN_REASON 证据 | ✅ |
 | C-003 兜底来源 VERIFIED 不具资格 | FR-005 / §4.1 | A-010 参数化（REMOTE_CACHED/LOCAL_BUILTIN/NONE 全 false，status 不降级） | ✅（真机 TC-01 部分 P5） |
 | C-004 revision 防降级 | DC-027 §2 | E_COMPAT_DOWNGRADE + 等于/高于放行 | ✅ |
@@ -63,3 +63,4 @@ B-4 裁决落地的说明：local_gate `--jvm` 为 Python 门禁序列（无 Gra
 |---|---|---|
 | 0.1 | 2026-12-29 | 首版（随编码 PR 归档）。 |
 | 0.2 | 2026-12-29 | CI 终态回填：PR #407 合并 `dc5b0120`；四轮修复记录与复审 13 项见测试报告。 |
+| 0.3 | 2026-12-29 | 计数勘误（独立验收批次）：`PropParsersTest` 12→16 例、`CompatManifestParserTest` 18→24 例（与合并后实测一致）。 |
