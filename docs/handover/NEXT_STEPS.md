@@ -9,7 +9,7 @@ P4 全流程（实施 → 测试 → 安全审查 → PR）已依 DL-014 完成�
 
 | 里程碑 | 证据 |
 |---|---|
-| **P4 编码** | 分支 `feat/p4-rootsu-backend`（5 commits，25 文件 +2836/-6）：ROOT_SU 后端接入 SPI / PrivilegeExecutionEngine 16 阶段闭环 / RootOperation 白名单 / FileExecutionSessionStore JSONL 会话 / BackendPanel UI + 授权确认对话框 + 双壳接线 |
+| **P4 编码** | **PR #415**（分支 `feat/p4-rootsu-backend`，5 commits，25 文件 +2836/-6）：ROOT_SU 后端接入 SPI / PrivilegeExecutionEngine 16 阶段闭环 / RootOperation 白名单 / FileExecutionSessionStore JSONL 会话 / BackendPanel UI + 授权确认对话框 + 双壳接线 |
 | **P4 测试** | `docs/qa/test-reports/2026-12-29_P4_ROOT_SU后端与执行闭环测试报告.md`（58 例全绿 + 任务书 §10.2 场景矩阵 11/11 Mock 覆盖 + UNTESTED 5 项登记） |
 | **P4 安全审查** | `docs/reviews/security/2026-12-29_P4安全审查报告.md`（十二项红线全 PASS；runCatching 新增 14 处全带理由） |
 | **P4 验收** | `docs/qa/test-reports/2026-12-29_P4最终验收报告.md`（DoD 20 项全过） |
@@ -21,7 +21,7 @@ P4 全流程（实施 → 测试 → 安全审查 → PR）已依 DL-014 完成�
 
 | 阶段 | 内容 | 前置 | 就绪度 |
 |---|---|---|---|
-| **P4 PR 合并** | 负责人审阅后合并（合并即触发 auto-release 正式发布——知情决策）或指示 `[skip release]` 路径 | 负责人决策 | PR CI 全绿后随时可合并 |
+| **P4 PR #415 合并** | 负责人审阅后合并（合并即触发 auto-release 正式发布——知情决策）或指示 `[skip release]` 路径 | 负责人决策 | PR CI 全绿后随时可合并 |
 | **P4 真机验收** | P4-TA-01~05（su 进程面 / 管理器差异 / 包可见性 / UI 实机 / 受限域清单——验证计划见测试报告 §3） | 具备已 Root 真机的维护者 | 全 UNTESTED 登记（无真机依赖原则；不是合并前置） |
 | **P5** | 远程签名档案链 + 装配四项（C-011~C-013）+ minApp 比较 + 「会话」定义（G-11） | 负责人授权 | P4 依赖已就绪（RootSuBackend 注册 + adapterId 命名空间 + 资格门消费面）；档案源接入前组合层如实 UNKNOWN(NO_PROFILE) |
 | 真机批次 | TB / TC / TA 系列合并核验 | 具备设备的维护者 | 全 UNTESTED 登记 |
@@ -29,7 +29,7 @@ P4 全流程（实施 → 测试 → 安全审查 → PR）已依 DL-014 完成�
 
 ## 3. 接手须知（P4 交接要点）
 
-- P4 PR 分支 `feat/p4-rootsu-backend`（未合并）：全部验收材料就绪；本地复跑命令 = 37 步 `bash tools/local_gate.sh --jvm`（JDK 17 / Gradle 9.3.1；`local.properties` 指向沙箱 SDK，CI 无此依赖）。
+- P4 PR #415（分支 `feat/p4-rootsu-backend`，未合并）：全部验收材料就绪；本地复跑命令 = 37 步 `bash tools/local_gate.sh --jvm`（JDK 17 / Gradle 9.3.1；`local.properties` 指向沙箱 SDK，CI 无此依赖）。
 - P4 后运行时语义：ROOT_SU 已注册但**无档案**（P5 前）→ 引擎资格门对身份验证如实拒入（UNKNOWN_DEVICE / NO_PROFILE——诚实态非缺陷）；UI「验证 Root 身份」按钮可用性只反映 su 探测，点击后将被资格门如实拒绝并附人话。
 - 操作白名单扩表纪律：后续业务操作须逐个评审进 `RootOperation`（类型面零任意命令）；`RootShellGateway` 永不注册 `ServiceRegistry.shellGateway`（内部通道红线）。
 - 双撤销口径：`SESSION_REVOKED`（内部会话）× `SUPERUSER_GRANT_REVOKED`（管理器侧外部事实）分账——UI 文案不得把关闭内部会话说成「已撤销 Root 授权」。
