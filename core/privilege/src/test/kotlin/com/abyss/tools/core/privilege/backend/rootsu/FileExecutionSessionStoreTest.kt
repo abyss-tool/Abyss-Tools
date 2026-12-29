@@ -181,6 +181,55 @@ class FileExecutionSessionStoreTest {
         assertEquals(threads * perThread, reloaded.recent(Int.MAX_VALUE).size) // 行数完整 = 无交错损坏
     }
 
+    // ---- F1 修复回归：初始 INCOMPLETE 行 + 终态覆盖口径（独立最终审查）----
+
+    @Test
+    fun initialIncompleteRowRecoveredWhenTerminalMissing() {
+        // 引擎闭环开启即落 INCOMPLETE 初始行；终态行永不到达（崩溃 / 取消）——
+        // 恢复扫描按末次记录命中「未完成」，绝不误记成功
+        val file = tmp.newFile("s.jsonl")
+        val store = FileExecutionSessionStore(file)
+        store.append(successSession("px-000000000000000a").copy(endPhase = null, endedAtEpochMs = null, outcome = ExecutionSession.Outcome.INCOMPLETE, elevation = null, userAuthorized = false, postCondition = ExecutionSession.PostCondition.UNVERIFIED))
+        val reloaded = FileExecutionSessionStore(file)
+        val recovered = reloaded.recoverIncomplete()
+        assertEquals(1, recovered.size)
+        assertEquals(ExecutionSession.Outcome.INCOMPLETE, recovered[0].outcome)
+        assertEquals("px-000000000000000a", recovered[0].sessionId)
+        // recent 同样按末次口径展示这条未完成
+        assertEquals(1, reloaded.recent(10).size)
+    }
+
+    @Test
+    fun terminalRowSupersedesInitialIncomplete() {
+        // 同 sessionId：初始 INCOMPLETE 行 → 终态 VERIFIED 行。
+        // 读取口径 = 末次记录：recent 只显终态；recoverIncomplete 不再命中
+        val file = tmp.newFile("s.jsonl")
+        val store = FileExecutionSessionStore(file)
+        store.append(successSession("px-000000000000000b").copy(endPhase = null, endedAtEpochMs = null, outcome = ExecutionSession.Outcome.INCOMPLETE, elevation = null, userAuthorized = false, postCondition = ExecutionSession.PostCondition.UNVERIFIED))
+        store.append(successSession("px-000000000000000b"))
+        val reloaded = FileExecutionSessionStore(file)
+        assertEquals(2, file.readLines().size) // 两行原始记录
+        val recent = reloaded.recent(10)
+        assertEquals(1, recent.size) // 末次口径去重
+        assertEquals(ExecutionSession.Outcome.VERIFIED, recent[0].outcome)
+        assertEquals(PrivilegeEnginePhase.AUTHORIZED, recent[0].endPhase)
+        assertTrue(reloaded.recoverIncomplete().isEmpty())
+    }
+
+    @Test
+    fun recentOrdersBySessionStartWithLastRecordWins() {
+        val file = tmp.newFile("s.jsonl")
+        val store = FileExecutionSessionStore(file)
+        // 会话 A（先开启）与 B（后开启）各带初始行 + 终态行——新到旧 = B, A
+        for (id in listOf("px-000000000000000c", "px-000000000000000d")) {
+            store.append(successSession(id).copy(endPhase = null, endedAtEpochMs = null, outcome = ExecutionSession.Outcome.INCOMPLETE, elevation = null, userAuthorized = false, postCondition = ExecutionSession.PostCondition.UNVERIFIED))
+            store.append(successSession(id))
+        }
+        val recent = store.recent(10)
+        assertEquals(listOf("px-000000000000000d", "px-000000000000000c"), recent.map { it.sessionId })
+        assertTrue(recent.all { it.outcome == ExecutionSession.Outcome.VERIFIED })
+    }
+
     // ---- 无敏感明文 ----
 
     @Test

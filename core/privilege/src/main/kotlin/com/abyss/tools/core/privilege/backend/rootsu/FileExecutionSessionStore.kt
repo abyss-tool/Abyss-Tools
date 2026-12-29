@@ -105,8 +105,20 @@ class FileExecutionSessionStore(private val file: File) : ExecutionSessionStore 
         }.getOrDefault(emptyList())
     }
 
-    override fun recent(limit: Int): List<ExecutionSession> = readAll().takeLast(limit).reversed()
+    /**
+     * 同一 sessionId 可能有多行（引擎闭环开启即落 INCOMPLETE 初始行，终态行
+     * 随后追加——任务书 §七 SUBMITTED 持久化）：读取口径 = **末次记录为准**
+     * （终态行到达自然覆盖初始行；只有初始行 = 进程中断的如实「未完成」）。
+     */
+    private fun dedupeLast(sessions: List<ExecutionSession>): List<ExecutionSession> {
+        val last = LinkedHashMap<String, ExecutionSession>()
+        for (s in sessions) last[s.sessionId] = s // 末次覆盖值（保持首见顺序）
+        return last.values.toList()
+    }
+
+    override fun recent(limit: Int): List<ExecutionSession> =
+        dedupeLast(readAll()).takeLast(limit).reversed()
 
     override fun recoverIncomplete(): List<ExecutionSession> =
-        readAll().filter { it.outcome == ExecutionSession.Outcome.INCOMPLETE }
+        dedupeLast(readAll()).filter { it.outcome == ExecutionSession.Outcome.INCOMPLETE }
 }

@@ -159,6 +159,30 @@ class PrivilegeExecutionEngine(
             )
         }
         try {
+            // 阶段 4.5：闭环开启即落 INCOMPLETE 初始行（任务书 §七 / FR-012：
+            // 引擎中断 / 应用退出 → 会话 INCOMPLETE——恢复扫描按**末次记录**判别，
+            // 终态行到达后自然覆盖；本行不进审计——审计只记终态）。
+            // SUBMITTED 语义持久化：未到终态的会话在恢复时如实展示「上次未完成」。
+            sessionStore.append(
+                ExecutionSession(
+                    sessionId = sessionId,
+                    operationId = request.operation.operationId,
+                    backendId = request.backendId,
+                    deviceDigestShort = request.deviceDigest.take(8),
+                    startedAtEpochMs = startMs,
+                    endedAtEpochMs = null,
+                    endPhase = null,
+                    userAuthorized = false,
+                    outcome = ExecutionSession.Outcome.INCOMPLETE,
+                    elevation = null,
+                    backendReturnSummary = null,
+                    postCondition = ExecutionSession.PostCondition.UNVERIFIED,
+                    errorKind = null,
+                    errorDetail = null,
+                    anomaly = null,
+                ),
+            )
+
             // 阶段 5：显式重开 + 前置段推进（A-006：全量重评估，不复活旧结论）
             sm.restart()
             if (pre.nextPhase == PrivilegeEnginePhase.INSPECTING) {
@@ -220,7 +244,8 @@ class PrivilegeExecutionEngine(
                         sessionId, request, PrivilegeEnginePhase.PERMISSION_DENIED,
                         RejectionKind.AUTHORIZATION_FAILED,
                         it.message ?: "授权失败",
-                        ExecutionSession.ErrorKind.AUTHORIZATION_TIMEOUT, startMs,
+                        ExecutionSession.ErrorKind.AUTHORIZATION_TIMEOUT,
+                        startMs, userAuthorized = true,
                     )
                 },
             )
@@ -234,7 +259,8 @@ class PrivilegeExecutionEngine(
                         sessionId, request, PrivilegeEnginePhase.VERIFICATION_FAILED,
                         RejectionKind.IDENTITY_FAILED,
                         it.message ?: "身份断言失败",
-                        ExecutionSession.ErrorKind.IDENTITY_FAILED, startMs,
+                        ExecutionSession.ErrorKind.IDENTITY_FAILED,
+                        startMs, userAuthorized = true,
                     )
                 },
             )
@@ -248,7 +274,8 @@ class PrivilegeExecutionEngine(
                     sessionId, request, PrivilegeEnginePhase.ERROR,
                     RejectionKind.POST_CONDITION_FAILED,
                     "后置条件无法验证（授权通过但身份未达 Root）",
-                    ExecutionSession.ErrorKind.POST_CONDITION_FAILED, startMs,
+                    ExecutionSession.ErrorKind.POST_CONDITION_FAILED,
+                    startMs, userAuthorized = true,
                 )
             }
 
@@ -310,7 +337,9 @@ class PrivilegeExecutionEngine(
         humanDetail: String,
         errorKind: ExecutionSession.ErrorKind?,
         startMs: Long,
-        userAuthorized: Boolean = true,
+        // 默认 false：授权事实 = 用户已明确确认过本操作（fail-closed——
+        // 从未发起确认的拒绝路径绝不记「用户已授权」）
+        userAuthorized: Boolean = false,
     ): ExecutionResult.Rejected {
         val session = ExecutionSession(
             sessionId = sessionId,

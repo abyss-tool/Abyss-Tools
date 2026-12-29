@@ -12,6 +12,8 @@ import com.abyss.tools.core.privilege.backend.PrivilegeEnginePhase
 import com.abyss.tools.core.privilege.backend.PrivilegeElevation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,6 +74,13 @@ class PrivilegeExecutionEngineTest {
         }
         override fun recent(limit: Int): List<ExecutionSession> = sessions.takeLast(limit).reversed()
         override fun recoverIncomplete(): List<ExecutionSession> = sessions.filter { it.outcome == ExecutionSession.Outcome.INCOMPLETE }
+
+        /** 终态视图（同 sessionId 末次记录——与 FileStore.dedupeLast 同语义）。 */
+        fun terminal(): List<ExecutionSession> {
+            val last = LinkedHashMap<String, ExecutionSession>()
+            sessions.forEach { last[it.sessionId] = it }
+            return last.values.toList()
+        }
     }
 
     /** 读回脚本：授权探测 id → [idOut]；断言三连按参数（[verifyIdOut] 独立——
@@ -161,9 +170,14 @@ class PrivilegeExecutionEngineTest {
         val s = (result as PrivilegeExecutionEngine.ExecutionResult.Success)
         assertEquals(PrivilegeElevation.ROOT_WITH_RESTRICTED_SELINUX, s.elevation)
         assertEquals(PrivilegeEnginePhase.AUTHORIZED, h.engine.currentState(RootSuBackend.BACKEND_ID))
-        // 结论与记录原子对应：返回时会话 + 审计都已落账
-        assertEquals(1, h.store.sessions.size)
-        val session = h.store.sessions.first()
+        // 结论与记录原子对应：返回时会话 + 审计都已落账——闭环开启的
+        // INCOMPLETE 初始行 + 终态 VERIFIED 行（末次覆盖口径见 terminal()）
+        assertEquals(2, h.store.sessions.size)
+        assertEquals(
+            ExecutionSession.Outcome.INCOMPLETE,
+            h.store.sessions.first().outcome,
+        ) // 初始行（SUBMITTED 持久化）
+        val session = h.store.terminal().single()
         assertEquals(ExecutionSession.Outcome.VERIFIED, session.outcome)
         assertEquals(PrivilegeEnginePhase.AUTHORIZED, session.endPhase)
         assertEquals(ExecutionSession.PostCondition.VERIFIED, session.postCondition)
@@ -195,7 +209,7 @@ class PrivilegeExecutionEngineTest {
         val rej = r as PrivilegeExecutionEngine.ExecutionResult.Rejected
         assertEquals(PrivilegeExecutionEngine.RejectionKind.USER_DENIED, rej.reason)
         assertEquals(PrivilegeEnginePhase.PERMISSION_DENIED, rej.phase)
-        val session = h.store.sessions.single()
+        val session = h.store.terminal().single()
         assertEquals(ExecutionSession.ErrorKind.USER_DENIED, session.errorKind)
         assertFalse(session.userAuthorized)
         assertEquals(PrivilegeEnginePhase.PERMISSION_DENIED, session.endPhase)
@@ -208,7 +222,7 @@ class PrivilegeExecutionEngineTest {
         val rej = r as PrivilegeExecutionEngine.ExecutionResult.Rejected
         assertEquals(PrivilegeExecutionEngine.RejectionKind.AUTHORIZATION_FAILED, rej.reason)
         assertEquals(PrivilegeEnginePhase.PERMISSION_DENIED, rej.phase)
-        val session = h.store.sessions.single()
+        val session = h.store.terminal().single()
         assertEquals(ExecutionSession.Outcome.FAILED, session.outcome)
         assertEquals(ExecutionSession.ErrorKind.AUTHORIZATION_TIMEOUT, session.errorKind)
         assertEquals(ExecutionSession.Anomaly.TIMEOUT, session.anomaly)
@@ -234,7 +248,7 @@ class PrivilegeExecutionEngineTest {
         val rej = r as PrivilegeExecutionEngine.ExecutionResult.Rejected
         assertEquals(PrivilegeExecutionEngine.RejectionKind.POST_CONDITION_FAILED, rej.reason)
         assertEquals(PrivilegeEnginePhase.ERROR, rej.phase)
-        val session = h.store.sessions.single()
+        val session = h.store.terminal().single()
         assertEquals(ExecutionSession.PostCondition.NOT_APPLICABLE, session.postCondition)
     }
 
@@ -245,7 +259,7 @@ class PrivilegeExecutionEngineTest {
         val rej = r as PrivilegeExecutionEngine.ExecutionResult.Rejected
         assertEquals(PrivilegeExecutionEngine.RejectionKind.PREFLIGHT_REJECTED, rej.reason)
         assertEquals(PrivilegeEnginePhase.UNKNOWN_DEVICE, rej.phase)
-        assertEquals(ExecutionSession.ErrorKind.PREFLIGHT_REJECTED, h.store.sessions.single().errorKind)
+        assertEquals(ExecutionSession.ErrorKind.PREFLIGHT_REJECTED, h.store.terminal().single().errorKind)
     }
 
     @Test
@@ -263,7 +277,8 @@ class PrivilegeExecutionEngineTest {
         val r = h.engine.execute(request(h))
         val rej = r as PrivilegeExecutionEngine.ExecutionResult.Rejected
         assertEquals(PrivilegeExecutionEngine.RejectionKind.BACKEND_NOT_REGISTERED, rej.reason)
-        // 未进入闭环：无用户确认、无通道调用、会话照记（结论与记录原子对应）
+        // 未进入闭环：无用户确认、无通道调用、无 INCOMPLETE 初始行（互斥前拒绝），
+        // 终态行照记（结论与记录原子对应）
         assertEquals(1, h.store.sessions.size)
     }
 
@@ -281,7 +296,7 @@ class PrivilegeExecutionEngineTest {
         val r = h.engine.execute(request(h))
         val rej = r as PrivilegeExecutionEngine.ExecutionResult.Rejected
         assertEquals(PrivilegeExecutionEngine.RejectionKind.BACKEND_UNAVAILABLE, rej.reason)
-        assertEquals(ExecutionSession.ErrorKind.BACKEND_UNAVAILABLE, h.store.sessions.single().errorKind)
+        assertEquals(ExecutionSession.ErrorKind.BACKEND_UNAVAILABLE, h.store.terminal().single().errorKind)
     }
 
     @Test
@@ -323,8 +338,10 @@ class PrivilegeExecutionEngineTest {
             PrivilegeExecutionEngine.RejectionKind.USER_DENIED,
             (firstResult as PrivilegeExecutionEngine.ExecutionResult.Rejected).reason,
         )
-        // 两个拒绝 + 0 成功——并发不绕过、不重复执行
-        assertEquals(2, h.store.sessions.size)
+        // 两个拒绝 + 0 成功——并发不绕过、不重复执行（BUSY 无初始行、
+        // 用户拒有初始 INCOMPLETE 行：3 行原始 / 2 条终态）
+        assertEquals(3, h.store.sessions.size)
+        assertEquals(2, h.store.terminal().size)
     }
 
     @Test
@@ -336,13 +353,77 @@ class PrivilegeExecutionEngineTest {
         assertTrue(second is PrivilegeExecutionEngine.ExecutionResult.Success)
     }
 
+    // ---- F1/F2 审查修复回归（独立最终审查发现，见 P4 独立审查报告）----
+
+    @Test
+    fun earlyRejectionsNeverRecordUserAuthorized() = runTest {
+        // F2：互斥前 + 资格门拒绝路径从未发起用户确认——授权事实必须为 false
+        val h = registeredHarness(readbacks())
+        // 未注册（互斥前）
+        val missing = Harness()
+        h.engine.execute(request(h, backendId = "ghost"))
+        // BUSY（互斥前）
+        val gate = CompletableDeferred<Boolean>()
+        val first = async {
+            h.engine.execute(
+                request(h, confirmation = PrivilegeExecutionEngine.UserConfirmation { _, _ -> gate.await() }),
+            )
+        }
+        while (h.engine.currentState(RootSuBackend.BACKEND_ID) != PrivilegeEnginePhase.AUTHORIZATION_PENDING) {
+            kotlinx.coroutines.yield()
+        }
+        h.engine.execute(request(h))
+        gate.complete(false)
+        first.await()
+        // 资格门拒绝（互斥后——同样未到用户确认）
+        h.engine.execute(request(h, records = emptyList()))
+        assertTrue(
+            "从未发起用户确认的拒绝路径不得记「用户已授权」",
+            h.store.terminal().all { !it.userAuthorized },
+        )
+        assertTrue(h.store.sessions.size >= 4)
+    }
+
+    @Test
+    fun authorizationStageFailuresRecordUserAuthorized() = runTest {
+        // F2 对称面：授权段之后的失败（用户已确认操作）授权事实为 true
+        val h = registeredHarness(readbacks(authExit = 1))
+        val r = h.engine.execute(request(h))
+        assertTrue(r is PrivilegeExecutionEngine.ExecutionResult.Rejected)
+        val s = h.store.terminal().single()
+        assertEquals(ExecutionSession.Outcome.FAILED, s.outcome)
+        assertTrue("授权段失败（用户已确认操作）应记 userAuthorized=true", s.userAuthorized)
+    }
+
+    @Test
+    fun midLoopCancellationLeavesIncompleteRecord() = runTest {
+        // F1：闭环开启即落 INCOMPLETE——用户确认挂起中被取消（协程取消 /
+        // 应用退出语义），会话恢复扫描按末次记录命中「未完成」
+        val h = registeredHarness(readbacks())
+        val gate = CompletableDeferred<Boolean>()
+        val job = launch {
+            h.engine.execute(
+                request(h, confirmation = PrivilegeExecutionEngine.UserConfirmation { _, _ -> gate.await() }),
+            )
+        }
+        while (h.engine.currentState(RootSuBackend.BACKEND_ID) != PrivilegeEnginePhase.AUTHORIZATION_PENDING) {
+            kotlinx.coroutines.yield()
+        }
+        job.cancelAndJoin() // 等取消清理完成（INCOMPLETE 初始行早已同步落盘）
+        // 初始 INCOMPLETE 行已在（终态行永不到达）
+        val recovered = h.store.recoverIncomplete()
+        assertEquals(1, recovered.size)
+        assertEquals(ExecutionSession.Outcome.INCOMPLETE, recovered[0].outcome)
+    }
+
     // ---- 会话内容纪律 ----
 
     @Test
     fun sessionsContainNoCommandPlaintext() = runTest {
         val h = registeredHarness(readbacks())
         h.engine.execute(request(h))
-        val line = h.store.sessions.single().auditLine() + h.store.sessions.single().errorDetail.orEmpty()
+        // 全部行（初始 INCOMPLETE 行 + 终态行）都不含命令明文
+        val line = h.store.sessions.joinToString("\n") { it.auditLine() + it.errorDetail.orEmpty() }
         assertTrue(line.isNotEmpty())
         listOf("id -Z", "grep CapEff", "su -c").forEach { forbidden ->
             assertTrue("会话记录不得含命令明文：$forbidden", !line.contains(forbidden))
