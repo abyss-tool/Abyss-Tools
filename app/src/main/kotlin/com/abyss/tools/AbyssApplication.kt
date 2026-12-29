@@ -206,6 +206,25 @@ object ServiceRegistry {
      */
     lateinit var privilegeCenter: com.abyss.tools.backend.PrivilegeCenterController
 
+    /**
+     * P5 远程签名档案链（N-DCP-001 FR-006/007，DC-027）：拉取 → 验签 →
+     * parseAndValidate + 防回滚 → minApp → 接收（缓存 + 本会话 CURRENT）。
+     * 组合层 `records` / `dataSource` 提供方唯一同源（G-11 会话 = 进程生命周期）。
+     */
+    lateinit var compatArchiveChain: com.abyss.tools.core.device.archive.CompatArchiveChain
+
+    /** 档案链（装配顺序防御：未装配返回 null）。 */
+    fun compatArchiveChainOrNull(): com.abyss.tools.core.device.archive.CompatArchiveChain? =
+        if (this::compatArchiveChain.isInitialized) compatArchiveChain else null
+
+    /** 档案链刷新（页面进入 / 手动重探触发；启动装配期已拉取一次）。 */
+    fun refreshCompatArchive() {
+        runtimeScope.launch {
+            // 理由：刷新失败保持既有来源层（链层每步独立 fail-closed，不反噬调用方）
+            runCatching { compatArchiveChainOrNull()?.refresh() }
+        }
+    }
+
     /** 权限中心控制器（装配顺序防御：未装配返回 null，UI 如实展示未装配态）。 */
     fun privilegeCenterOrNull(): com.abyss.tools.backend.PrivilegeCenterController? =
         if (this::privilegeCenter.isInitialized) privilegeCenter else null
@@ -555,22 +574,53 @@ object ServiceRegistry {
             null
         }
 
-        // 组合层同源档案集（P5 档案源落地前恒空集——组合层 / 引擎资格门据此
-        // 如实产出 UNKNOWN(NO_PROFILE)，绝不伪造 VERIFIED）。
-        val compatProfiles: () -> List<com.abyss.tools.core.device.compat.CompatProfile> = { emptyList() }
+        // ── P5（N-DCP-001 FR-006/007，DC-027）：远程签名档案链 ──────────────
+        //  信任链 = 拉取（字节对）→ minisign detached 验签 → parseAndValidate
+        //  矩阵 + 防回滚（高水位）→ minApp 比较 → 接收（缓存落盘 + 本会话
+        //  REMOTE_CURRENT）。会话边界（G-11 定案）= 进程生命周期：重启后
+        //  缓存降级 REMOTE_CACHED（不具资格）。读取层级 REMOTE_CURRENT →
+        //  REMOTE_CACHED → LOCAL_BUILTIN → NONE 逐层降级、每层过校验。
+        //  诚实边界：拉取点为契约约定落点，当前无生产档案资产——拉取失败
+        //  如实降级（内置空档案集 = 全 UNKNOWN），绝不伪造「已接收」。
+        compatArchiveChain = com.abyss.tools.core.device.archive.CompatArchiveChain(
+            fetch = com.abyss.tools.device.CompatArchiveAssembly.httpFetch(
+                com.abyss.tools.core.common.CompatArchiveChannels.COMPAT_ARCHIVE_JSON,
+            ),
+            builtin = com.abyss.tools.device.CompatArchiveAssembly.builtin(appContext),
+            store = com.abyss.tools.device.CompatArchiveAssembly.fileStore(appContext),
+            hostVersion = { AppInfo.version },
+            trustedKeys = com.abyss.tools.core.common.security.ChannelSignatureVerifier.TRUSTED_KEYS,
+            onEvent = { event ->
+                DiagnosticsLog.info(
+                    DiagnosticsLog.Kind.GENERAL,
+                    subject = "compat-archive",
+                    message = "档案链事件：$event",
+                )
+            },
+        )
+        runCatching { compatArchiveChain.loadInitial() } // 理由：启动装载失败按 NONE 态（各层已独立 fail-closed，不阻断启动）
+        // 理由：启动拉取失败按层级降级（内置兜底——诊断事件已由链层落账）
+        runtimeScope.launch { runCatching { compatArchiveChain.refresh() } }
 
         // P3（N-DPR-001 FR-002/008）：设备环境读数仓储——通道二经 nexusShellGateway
         //（I-10 唯一取权入口，只读不取权）；特权通道可用性随归墟运行态扇出，
-        // 变化即自动重探。P2-B 集成：组合层注册查询桥接真注册表（Track B 占位
-        // 计入注册事实；档案源 P5 落地前组合层运行时输出仍为无档案默认态）。
+        // 变化即自动重探。P5 集成：组合层档案 / 来源层桥接档案链（同源事实——
+        // 组合层 verdict 的 dataSource 与链路来源层同拍快照）。
         deviceRepository = com.abyss.tools.device.DeviceRepository(
             probe = com.abyss.tools.device.AndroidDeviceProbe(gateway = nexusShellGateway),
             shellAvailability = nexusRuntime.state
                 .map { it.toFacet().ready }
                 .distinctUntilChanged(),
-            records = compatProfiles,
+            records = { compatArchiveChain.currentProfiles() },
+            dataSource = { compatArchiveChain.currentDataSource() },
             registry = com.abyss.tools.core.device.compose.AdapterRegistryQuery { backendRegistry.isRegistered(it) },
         )
+        // P5 集成：档案链状态变化（接收 / 降级）即重算组合层 verdict——
+        // 组合层输出与档案来源层保持同拍（ADR-020 D-4 同款扇出模式；探测
+        // 只读链状态、不反向触发档案拉取，两侧不成环）。
+        runtimeScope.launch {
+            compatArchiveChain.state.collect { deviceRepository.refresh() }
+        }
 
         // P4（N-RTB-001 FR-011~013）：执行闭环引擎 + JSONL 会话存储 + 权限中心
         // 控制器。会话存储与 SessionLog 同构（ReentrantLock 串行追加；INCOMPLETE
@@ -601,7 +651,7 @@ object ServiceRegistry {
                 engine = privilegeEngine,
                 sessionStore = privilegeSessionStore,
                 deviceRepository = deviceRepository,
-                compatRecords = compatProfiles,
+                compatRecords = { compatArchiveChain.currentProfiles() },
             )
         }
         // ADR-020 D-4 授权点桥：会话令牌签发前经归墟取权裁决（双读窗口见 NexusMigration）。

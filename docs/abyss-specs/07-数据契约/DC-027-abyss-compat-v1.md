@@ -1,7 +1,7 @@
 # DC-027 · 设备兼容性档案契约（abyss-compat-v1）
 
 > 深渊工具 Abyss Tools · 软件规格说明书（数据契约）  
-> 状态：**已登记 · 待实施（P5 落客户端与夹具）** ｜ 优先级：**P1** ｜ 里程碑：**M6** ｜ 承载形态：**远程签名 JSON 清单 + 本地兜底档案（同 schema）** ｜ 基线：**v0.12.157 / versionCode 326（main 1e181ce7）** ｜ 编制日期：**2026-12-28**
+> 状态：**已登记 · 实施中（P5 客户端链已落地，服务端档案资产待发布）** ｜ 优先级：**P1** ｜ 里程碑：**M6** ｜ 承载形态：**远程签名 JSON 清单 + 本地兜底档案（同 schema）** ｜ 基线：**v0.12.170 / versionCode 339（main 49fb2fe7；P5 批次分支）** ｜ 编制日期：**2026-12-28**
 
 | 项 | 值 |
 | --- | --- |
@@ -92,4 +92,5 @@
 |---|---|---|
 | 0.1 | 2026-12-28 | 落库版（P1 文档批次）：纯数据红线 + 档案字段 + fail-closed 矩阵 + 验签防降级复用既有通道。 |
 | 0.2 | 2026-12-28 | P1.1 审计修订：(a) 补丁级字段名统一为 `patchedAfter`（原 `securityPatchMax` 与 `N-DCP-001` 用名分裂），比较方向定稿「≥ 含当日」；(b) `compatibilityStatus` VERIFIED 语义补注（L1 档案置信，不证明当前设备运行时验证、不构成执行许可，对齐 `N-DCP-001` §3.5）；(c) 新增 null 语义对照（档案侧=显式通配 / 设备侧=读数缺失）；(d) 「未知字段」措辞与前向兼容语境绑定，与六状态 UNKNOWN 隔离。 |
+| 0.4 | 2026-12-29 | P5 实施批次（任务书《P4 → P5 总授权》= DL-015；基线 main `49fb2fe7`）：(a) 客户端信任链落地——`CompatArchiveTrust`（档案域 detached 验签：信任键集可注入、默认生产信任根；**`ChannelSignatureVerifier` 事实源不动**，只消费 `MinisignVerifier` 原语）；(b) 链状态机 `CompatArchiveChain`：拉取字节对 → 验签 → `parseAndValidate` 矩阵 + 防回滚（高水位只增不减、拒收不抬水位）→ `minApp` 比较（E_COMPAT_HOST_TOO_OLD 拒收 + 升级提示人话 + 诊断落账）→ 接收（缓存落盘 + 本会话 `REMOTE_CURRENT`）；读取层级四层逐降、每层过校验；刷新互斥串行化；(c) **G-11 会话边界定案 = 进程生命周期**（`REMOTE_CURRENT` 只在本进程成立；重启降级 `REMOTE_CACHED` 不具资格——N-DCP-001 0.6 同批定稿）；(d) 拉取点裁决落库：发布仓 `Abyss-Tools-Release` main 分支 `compat/compat-v1.json`（`AbyssChannels.COMPAT_ARCHIVE_JSON` 契约常量；`.minisig` 同名后缀）；**诚实边界**：当前无生产档案资产——拉取失败如实降级（内置兜底），绝不伪造「已接收」；(e) 内置兜底 = 随 APK 空档案集（`profiles: []` 合法 = 全 UNKNOWN——不虚构设备兼容事实）；(f) TTL / 撤销列表维持 v1 无（G-10 登记 `abyss-compat-v2`——契约只增不减）；撤销的 v1 等价面 = revision 单调防回滚（旧档案不能重新接纳）；(g) 夹具校验面落地口径：JVM 测试矩阵（`CompatArchiveChainTest` 18 例 + 既有 `CompatManifestParserTest` 矩阵）消费同 schema 夹具——签名面无法静态校验（.minisig 非结构化），`validate_manifests.py` 扩展不引入新步（测试矩阵即校验面）。生产边界：测试密钥仅测试用途（运行时生成）；生产签名密钥与生产档案资产不在 P5 授权内。 |
 | 0.3 | 2026-12-29 | P2-A 规格修订批次（签批表裁决落地，基线 main `bf221fe0`；契约类修订须在 P5 契约发布前落库——本版即落库）：(C1) `fingerprintPattern` 单字段正则、须与指纹后缀完整匹配、非法正则拒整档、与 `model` 同设时 AND；(C2) `adapterId` 未注册规则收窄——仅 VERIFIED / THEORETICAL 基准作 UNTESTED，PATCHED 穿透 + 强制标注「后端未注册」（D-8）；(C3′) `kernelBuild` 匹配文法定稿（R-5c：数值段逐段前缀 / 完整串精确相等 / 跨形态 v1 不可比 / 坏形态 `E_COMPAT_VALUE`）；(C4) §4 矩阵补全——新增 `E_COMPAT_VALUE` 行与矩阵闭合原则（manufacturer 空 / notes 超长 / apiLevel 区间倒挂 / kernelBuild 坏形态 / 非法正则 / UNSUPPORTED 携 patchedAfter）；(C5) `UNSUPPORTED` 条目禁携 `patchedAfter`（D-5）；(C6) `minApp` 高于宿主版本 → 拒收该远程档案 + 读取层级降级 + 升级提示 + `DiagnosticsLog`（D-7）；(C7) §5 revision 域边界——默认按 schema 域隔离（G-5）；(G-4) §6 内置档案事故拒档案不拒 App；§3 null 语义对照同步裁决级读法（R-5b = S2）；§7 夹具补裁决器用例。**独立审查补充（2026-12-29）**：§4 矩阵闭合原则补「适用范围」句（装配层事件码 `E_COMPAT_HOST_TOO_OLD` 不在本矩阵内），语义零变更。 |

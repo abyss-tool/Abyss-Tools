@@ -771,3 +771,8 @@ core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/rootsu/Fil
 core/shell/src/main/kotlin/com/abyss/tools/core/shell/RootShellGateway.kt :: class RootShellGateway( :: P4 su -c 通道（ROOT_SU 内部专用，不进通用取权面）
 feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/BackendPanel.kt :: fun BackendPanel( :: P4 权限中心后端分区（FR-016/017）
 app/src/main/kotlin/com/abyss/tools/backend/PrivilegeCenterController.kt :: fun runIdentityProbe( :: P4 UI 唯一执行入口（用户点击触发，零自动执行）
+
+# ── P5 远程签名档案链（N-DCP-001 0.6 / DC-027 0.4，2026-12-29）──────────────
+core/device/src/main/kotlin/com/abyss/tools/core/device/archive/CompatArchiveChain.kt :: suspend fun refresh( :: P5 档案链唯一信任入口（拉取→验签→矩阵→minApp→接收；G-11 会话=进程）
+core/device/src/main/kotlin/com/abyss/tools/core/device/archive/CompatArchiveTrust.kt :: fun verifyOrThrow( :: P5 档案域 minisign detached 验签（信任键集可注入；事实源不动）
+app/src/main/kotlin/com/abyss/tools/device/CompatArchiveAssembly.kt :: fun fileStore( :: P5 Android 装配（磁盘缓存+高水位+OkHttp 拉取+内置兜底）

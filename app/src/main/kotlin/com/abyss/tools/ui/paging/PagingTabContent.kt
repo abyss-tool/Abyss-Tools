@@ -359,6 +359,8 @@ private fun PagingScreenRouter(
                     refreshSessions()
                 }
             }
+            // P5：进入即刷新远程签名档案链（接收后组合层自动重算）
+            LaunchedEffect(Unit) { registry.refreshCompatArchive() }
             NexusConsoleScreen(
                 state = nexusConsole,
                 onBack = { backStack.pop() },

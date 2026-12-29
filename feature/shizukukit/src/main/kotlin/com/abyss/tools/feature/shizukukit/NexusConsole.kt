@@ -98,6 +98,8 @@ data class NexusConsoleState(
     val compatibility: List<com.abyss.tools.core.device.compat.CompatVerdict> = emptyList(),
     /** P4 权限后端分区（N-RTB-001 FR-016/017）：双轨展示 + 执行闭环入口（null = 未装配）。 */
     val backendPanel: BackendPanelState? = null,
+    /** P5 档案来源层快照（FR-006 明示数据源与时间；null = 链未装配）。 */
+    val archiveSource: ArchiveSourceUi? = null,
 )
 
 @Composable
@@ -137,7 +139,7 @@ fun NexusConsoleScreen(
             onReprobe = onReprobeDevice,
         )
 
-        CompatCard(verdicts = state.compatibility)
+        CompatCard(verdicts = state.compatibility, archiveSource = state.archiveSource)
 
         // P4：权限后端分区（FR-016/017——双轨展示 + 身份验证执行闭环入口）
         state.backendPanel?.let { panel ->
