@@ -1,30 +1,47 @@
 # NEXT_STEPS · 下一步任务
 
 > 维护规则：随 CURRENT_STATE 同步更新；每项任务标注前置条件与是否需负责人决策。
-> 基线：main `98425bb7`（v0.12.169 / code 338）｜ 更新：2026-12-29（P2-B 完成收尾批次）
+> 基线：main `49fb2fe7`（v0.12.170 / code 339）｜ 更新：2026-12-29（P4 Track A 批次）
 
-## 1. 当前状态：P2-B 已完成并验收通过——下一阶段（P4 / P5）待负责人授权
-
-P2-B 全流程（核实 → 编码 → 测试 → 复审 → 合并 → 验收）已依 DL-013 完成：
+## 1. 当前状态：P4 独立验收 PASS + P5 完成验收 PASS——两 PR 均保持开启未合并，合并 / 发布决策归负责人
 
 | 里程碑 | 证据 |
 |---|---|
-| P2-A 独立验收 + P3 全流程 | PR #409~#412（详见 CURRENT_STATE §4 与 P3 最终验收报告） |
-| **P2-B 编码** | **PR #413 `24f984df`**（PrivilegeBackend SPI 八方法 + BackendRegistry + ElevationJudge 六级判定内核 + PrivilegeEnginePhase 16 相位状态机 + PreFlight 资格门 + Track B 四占位 + I-12 门禁 + 49 新测试；23 文件 +1892 行，全纯 JVM） |
-| **P2-B 验收** | `docs/qa/test-reports/2026-12-29_P2-B最终验收报告.md`（§4 五点 + §7 12 项验证全 PASS + UNTESTED 三项带边界登记） |
+| **P4 独立最终审查** | `docs/reviews/PR/2026-12-29_PR415_独立最终审查与修复.md`（F1/F2 修复 + 回归；PR #415 head `ae587eaf` CI 4/4） |
+| **P5 全流程** | **PR #416**（stacked，head `64a13a10`，**CI 4/4 绿 · mergeable clean**）：链矩阵 18 例 + 122 回归 + 安全审查十二项 PASS + 37 步门禁全绿（A1 冻结 / PR Guard getOrNull / ci.yml stacked 触发三处修复闭环） |
+| **整体集成验收** | `docs/qa/test-reports/2026-12-29_P4-P5整体交付与集成验收报告.md`（889/889 全绿；阶段接口逐项核对 PASS） |
+| **规格 / 决策** | N-DCP-001 0.6（G-11 定案）· DC-027 0.4 · N-RTB-001 0.5 · DL-015 |
 
-**下一阶段（P4 / P5 / Release / 新功能）不在 DL-013 授权内**——须负责人另行明示授权。
+P4 全流程（实施 → 测试 → 安全审查 → PR）已依 DL-014 完成：
+
+| 里程碑 | 证据 |
+|---|---|
+| **P4 编码** | **PR #415**（分支 `feat/p4-rootsu-backend`，5 commits，25 文件 +2836/-6）：ROOT_SU 后端接入 SPI / PrivilegeExecutionEngine 16 阶段闭环 / RootOperation 白名单 / FileExecutionSessionStore JSONL 会话 / BackendPanel UI + 授权确认对话框 + 双壳接线 |
+| **P4 测试** | `docs/qa/test-reports/2026-12-29_P4_ROOT_SU后端与执行闭环测试报告.md`（58 例全绿 + 任务书 §10.2 场景矩阵 11/11 Mock 覆盖 + UNTESTED 5 项登记） |
+| **P4 安全审查** | `docs/reviews/security/2026-12-29_P4安全审查报告.md`（十二项红线全 PASS；runCatching 新增 14 处全带理由） |
+| **P4 验收** | `docs/qa/test-reports/2026-12-29_P4最终验收报告.md`（DoD 20 项全过） |
+| **P4 文档** | N-RTB-001 0.5 + DL-014 + 实施记录（`docs/implementation/P4/P4技术方案与实施记录.md`）+ 地标 8 处（447 在位） |
+
+**不合并原因（任务书明令）**：`auto-release.yml` 在每次 main push 自动签发 APK 正式发布（v0.12.170 已发 27MB APK 可证）；合并 P4 PR = 触发未经授权的正式发布。负责人合并前请知悉：合并即发布（或先指示 `[skip release]` 标记路径再合并）。
 
 ## 2. 候选下一阶段（供负责人决策）
 
 | 阶段 | 内容 | 前置 | 就绪度 |
 |---|---|---|---|
-| **P4** | Track A `ROOT_SU`：RootAvailabilityProbe + RootShellGateway + 授权流执行面（断言动作 / 会话回收链 / 双撤销审计）+ AdaptationRecord 写入点 + 权限中心后端分区 UI | 负责人授权（**P2-B 依赖已全部就绪**） | 可执行清单七步见 P2-B 最终验收报告 §6（SPI 注册 / 授权段相位 / 资格门 / 断言读回契约四件已备） |
-| **P5** | 远程签名档案链 + 装配四项（C-011~C-013）+ minApp 比较 + 「会话」定义（G-11） | 负责人授权 | 档案源接入后组合层才有非 UNKNOWN 运行时输出（P3 预留 dataSource 面） |
-| 真机批次 | TB / TC / TA 系列（断言动作 / 五项核对 / 后端真机） | 具备设备的维护者 | 全 UNTESTED 登记（DL-013 验证策略：不以真机为研发前置） |
+| **P4 PR #415 合并** | 负责人审阅后合并（合并即触发 auto-release 正式发布——知情决策）或指示 `[skip release]` 路径 | 负责人决策 | PR CI 全绿后随时可合并 |
+| **P4 真机验收** | P4-TA-01~05（su 进程面 / 管理器差异 / 包可见性 / UI 实机 / 受限域清单——验证计划见测试报告 §3） | 具备已 Root 真机的维护者 | 全 UNTESTED 登记（无真机依赖原则；不是合并前置） |
+| **P5** | 远程签名档案链 + 装配四项（C-011~C-013）+ minApp 比较 + 「会话」定义（G-11） | 负责人授权 | P4 依赖已就绪（RootSuBackend 注册 + adapterId 命名空间 + 资格门消费面）；档案源接入前组合层如实 UNKNOWN(NO_PROFILE) |
+| 真机批次 | TB / TC / TA 系列合并核验 | 具备设备的维护者 | 全 UNTESTED 登记 |
 | 非关键 | dependabot #397 / #396；#391 / #390 / #385 功能 PR | 负责人 | 与权限引擎无关 |
 
-## 3. 接手须知（P2-B 交接要点）
+## 3. 接手须知（P4 交接要点）
+
+- P4 PR #415（分支 `feat/p4-rootsu-backend`，未合并）：全部验收材料就绪；本地复跑命令 = 37 步 `bash tools/local_gate.sh --jvm`（JDK 17 / Gradle 9.3.1；`local.properties` 指向沙箱 SDK，CI 无此依赖）。
+- P4 后运行时语义：ROOT_SU 已注册但**无档案**（P5 前）→ 引擎资格门对身份验证如实拒入（UNKNOWN_DEVICE / NO_PROFILE——诚实态非缺陷）；UI「验证 Root 身份」按钮可用性只反映 su 探测，点击后将被资格门如实拒绝并附人话。
+- 操作白名单扩表纪律：后续业务操作须逐个评审进 `RootOperation`（类型面零任意命令）；`RootShellGateway` 永不注册 `ServiceRegistry.shellGateway`（内部通道红线）。
+- 双撤销口径：`SESSION_REVOKED`（内部会话）× `SUPERUSER_GRANT_REVOKED`（管理器侧外部事实）分账——UI 文案不得把关闭内部会话说成「已撤销 Root 授权」。
+- 修订链：N-RTB-001 0.5（P4 实施定稿 + 纯 JVM 边界修订——探测内核落 `:core:privilege` rootsu 包而非 core:shell）、N-DCP-001 0.5、N-DPR-001 0.4——后续批次引用注意版本。
+- 三口径持续有效：全机型识别 ≠ 全机型兼容 ≠ 全机型提权成功；发现 su ≠ 后端可调用 ≠ 授权获批 ≠ 取得身份 ≠ 操作成功（五面分离）。
 
 - 六级判定与状态机全纯函数可本地单测（`bash scripts/gradle_work.sh :core:privilege:test :core:device:test`——240 合计）；合并判决唯一事实源仍是 GitHub Actions。
 - P2-B 后运行时语义：注册表含 Track B 四占位（零可执行）+ 无 Track A——`PreFlight` 资格门对一切后端如实拒入授权段（无档案时 NO_PROFILE）；这不是缺陷，是 P4/P5 落地前的诚实态。

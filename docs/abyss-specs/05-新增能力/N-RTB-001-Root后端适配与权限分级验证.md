@@ -1,14 +1,14 @@
 # N-RTB-001 · Root 后端适配与权限分级验证
 
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力 · 权限引擎）  
-> 状态：**已登记 · 实施中（P2-B 已落地；P4 Track A 与 UI 分区待授权）** ｜ 优先级：**P1** ｜ 里程碑：**M6** ｜ 承载形态：**`:core:privilege` SPI 扩展 + `core:shell` root 探测/通道 + `:app` 装配 + 权限中心 UI** ｜ 基线：**v0.12.168 / main `349c7419`（P2-B 批次）** ｜ 编制日期：**2026-12-28**
+> 状态：**已登记 · 实施中（P2-B / P4 Track A 已落地，P4 验收归档中；P5 档案源未授权）** ｜ 优先级：**P1** ｜ 里程碑：**M6** ｜ 承载形态：**`:core:privilege` SPI 扩展 + `core:shell` root 探测/通道 + `:app` 装配 + 权限中心 UI** ｜ 基线：**v0.12.170 / main `49fb2fe7`（P4 批次）** ｜ 编制日期：**2026-12-28**
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `N-RTB-001` |
 | 所属域 | 新增能力 · 权限引擎（Abyss Privilege Engine） |
-| 承载形态 | `:core:privilege`（PrivilegeBackend SPI + BackendRegistry，纯 JVM）+ `core:shell`（RootAvailabilityProbe / RootShellGateway / 身份断言动作）+ `app/.../backend`（装配）+ `feature:shizukukit`（权限中心后端分区） |
-| 当前状态 | 已登记 · 待实施（P1 文档批次；P2 SPI、P3 装配 UI、P4 Track A 实现） |
+| 承载形态 | `:core:privilege`（PrivilegeBackend SPI + BackendRegistry + `backend/rootsu/` Track A 全套，纯 JVM）+ `core:shell`（RootShellGateway su 通道）+ `app/.../backend`（装配 + 探测事实采集 + 控制器）+ `feature:shizukukit`（权限中心后端分区） |
+| 当前状态 | 已登记 · 实施中（P2-B / P4 Track A 已落地；P5 档案源未授权） |
 | 优先级 / 里程碑 | P1 / M6 |
 | 组织与基线 | `github.com/abyss-tool/Abyss-Tools` main `1e181ce7`；v0.12.157 / versionCode 326 |
 | 关联规格 | `ADR-023`（双轨道与四关准入）、`N-DPR-001`（设备读数）、`N-DCP-001`（兼容裁决）、`DC-027`（档案契约）、`RM-007`（研究路线登记）、`QA-015`；修订 `ARC-011`（0.3，能力模型）；对齐 `N-NXS-001`～`004` / `SHL-009`（VerifiedAction）/ `SHL-006`（Provider 七变体） |
@@ -190,3 +190,4 @@ class EngineStateMachine { fun advance(to: PrivilegeEnginePhase, reason: String)
 | 0.2 | 2026-12-28 | P1.1 审计修订：(a) 新增 §4.2.1 六级判定依据表 + 四条判定红线（UID=0 ≠ 完整系统能力 / Shizuku 不自动等于固定等级 / CapEff 单独不证明 / 未断言维度不得假定通过）；(b) FR-012 重写为双撤销语义（SESSION_REVOKED 内部会话 ≠ SUPERUSER_GRANT_REVOKED 管理器授权，禁止混淆表述）；(c) FR-014 注明 SESSION_REVOKED 仅指内部会话；(d) 门禁步数口径对齐 37 步。 |
 | 0.3 | 2026-12-29 | P2-A 规格修订批次（签批表裁决联动，基线 main `bf221fe0`；本规格实施批次 P2～P4 授权另行）：(E2-a) FR-011 授权流前置 L1 资格门——`allowsHighPrivilege` 为 false 不进入授权段，Track A 不设例外（G-1 E1 / G-7 / G-6）；(E2-b) FR-014 前置段消费组合层 verdict（`N-DCP-001` §3.6 强制句②），不可判定 / 冲突 / 来源无资格均收敛到前置异常态（R-5b）；(E2-c) FR-012 后端会话与档案来源「会话」两个概念区分（G-11）。 |
 | 0.4 | 2026-12-29 | P2-B 实施批次（负责人任务书《P2-B 全自主研发执行授权》= DL-013；基线 main `349c7419`）：(a) FR-014 前置异常态名定稿——UNSUPPORTED = 声明式排除 / UNKNOWN_DEVICE = 其余不具资格情形（七类原因 `CompatibilityRejectionReason` 可追溯）；(b) `BackendStatus` 枚举定稿（REGISTERED / AVAILABLE / UNAVAILABLE / ERROR）；(c) `BackendMetadata.verificationStatus` 值域定稿四态（UNTESTED / PATCHED 是运行时产物禁携；Track B 占位禁携 VERIFIED——四关未过）；(d) §5 聚合视图补 P2-B 落地内容（统一相位枚举 / 判定内核 / 前置评估器 / 并发安全状态机 / `sourceUrl` = 公开来源标识语义）；(e) 组合层 `SCOPE_ADAPTER` 归属标注消费语义（`N-DCP-001` 0.5 集成协议）。实施范围 = §6 P2 行（SPI + 注册表 + 六级模型 + 状态机前置段，全纯 JVM）；Track A（FR-009/010/011 执行面）与 UI（FR-016 后端分区）仍留 P4。 |
+| 0.5 | 2026-12-29 | P4 实施批次（负责人任务书《P4 Track A ROOT_SU 后端自主实施授权》= DL-014；基线 main `49fb2fe7` / v0.12.170）：(a) 纯 JVM 边界修订——`RootAvailabilityProbe` 判定内核落 `:core:privilege` `backend/rootsu/` 包（`:core:privilege` 为纯 JVM 模块，不得依赖 Android 库 `:core:shell`；FR-009 的「core:shell」承载修订为「判定内核在 :core:privilege + Android 事实采集在 :app 装配」），`RootExecChannel` 通道契约与 `RootShellOutcome` 结果类型同理落 rootsu 包（:app `GatewayRootExecChannel` 做映射胶水）；(b) FR-011 落地 = `PrivilegeExecutionEngine` 16 阶段闭环：PreFlight 资格门（纯评估）→ 后端发现 / 可用性实查 → **并发互斥先于状态机推进**（在途请求独占状态机）→ **每次闭环显式 `restart()`**（A-006 全量重评估）→ 用户显式确认（挂起门，引擎不代答）→ su 授权 → 三段身份断言 → 后置条件验证 → 会话 + 审计；拒绝路径八类（`RejectionKind`）结论与会话记录原子对应；(c) FR-012/013 落地 = `ExecutionSession` 五态口径（SUBMITTED/RETURNED/EXIT_ZERO/VERIFIED/FAILED + INCOMPLETE 恢复态）+ `FileExecutionSessionStore` JSONL 存储（与 SessionLog 同构；INCOMPLETE 不误记成功、坏枚举 fail-closed 降级）+ `NexusAuditKind` 四项扩展（BACKEND_EXECUTED / BACKEND_DENIED / SESSION_REVOKED / SUPERUSER_GRANT_REVOKED，双撤销分账）；(d) FR-016/017 落地 = `BackendPanel`（Track A 状态卡 + Track B 只读研究登记 + 授权确认对话框）+ `PrivilegeCenterController`（宿主桥：只读状态扇出 + `runIdentityProbe` 唯一执行入口——用户点击触发、零自动执行）+ AbyssRoot / PagingTabContent 双壳接线 + `RootOperation` 白名单（仅 IDENTITY_PROBE 只读三连，零任意命令面）；(e) 验证口径 = 全 Mock 测试矩阵（探测 / 解析 / 后端 / 引擎 / 存储五套件），真机项 UNTESTED 登记（授权弹窗 / 管理器行为差异 / su 实际身份读回——无真机依赖原则，不伪装 PASS）。**P4 不合并 main**（auto-release 会因合并触发 APK 正式发布——任务书明令：完成 PR 与全部验收准备后保持可合并状态，不擅自触发发布）。 |

@@ -1403,6 +1403,15 @@ fun AbyssRoot(
                                 val nexusConsole = rememberNexusConsoleState(shizukuStatus, privilegeSnapshot)
                                 // FR-008：页面进入即重探设备读数（不跨会话缓存旧读数）
                                 LaunchedEffect(Unit) { registry.deviceRepositoryOrNull()?.refresh() }
+                                // P4：权限中心后端分区——进入即重探 su 可用性 + 会话快照
+                                LaunchedEffect(Unit) {
+                                    registry.privilegeCenterOrNull()?.run {
+                                        refreshAvailability()
+                                        refreshSessions()
+                                    }
+                                }
+                                // P5：进入即刷新远程签名档案链（接收后组合层自动重算）
+                                LaunchedEffect(Unit) { registry.refreshCompatArchive() }
                                 NexusConsoleScreen(
                                     state = nexusConsole,
                                     onBack = { backStack.pop() },
@@ -1410,6 +1419,8 @@ fun AbyssRoot(
                                     onStartRoot = { registry.startNexus() },
                                     onOpenShizuku = onOpenShizuku,
                                     onReprobeDevice = { registry.deviceRepositoryOrNull()?.refresh() },
+                                    onRunIdentityProbe = { registry.privilegeCenterOrNull()?.runIdentityProbe() },
+                                    onAnswerConfirmation = { registry.privilegeCenterOrNull()?.answerConfirmation(it) },
                                 )
                             }
 

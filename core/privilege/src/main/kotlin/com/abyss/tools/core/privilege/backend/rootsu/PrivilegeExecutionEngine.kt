@@ -1,0 +1,368 @@
+package com.abyss.tools.core.privilege.backend.rootsu
+
+import com.abyss.tools.core.device.compose.AdapterRegistryQuery
+import com.abyss.tools.core.device.compat.CompatProfile
+import com.abyss.tools.core.device.compat.CompatVerdict
+import com.abyss.tools.core.device.model.DeviceProfile
+import com.abyss.tools.core.privilege.backend.BackendRegistry
+import com.abyss.tools.core.privilege.backend.BackendStatus
+import com.abyss.tools.core.privilege.backend.CompatibilityRejectionReason
+import com.abyss.tools.core.privilege.backend.EngineStateMachine
+import com.abyss.tools.core.privilege.backend.PreFlight
+import com.abyss.tools.core.privilege.backend.PrivilegeBackend
+import com.abyss.tools.core.privilege.backend.PrivilegeEnginePhase
+import com.abyss.tools.core.privilege.backend.PrivilegeElevation
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * U10 · 权限执行引擎（任务书 §六 16 阶段闭环，P4 批次）——把 P2-B 状态机
+ * 前置能力落成实际执行流。
+ *
+ * 一次 [execute] = 完整闭环：设备环境（调用方探测，传入）→ PreFlight 资格门
+ * → 后端发现（registry）→ 可用性实查 → 并发互斥 → 显式重开状态机 → 用户
+ * 确认（显式回调——未经确认不执行）→ requestAuthorization（su 弹窗授权）→
+ * 身份断言（ElevationJudge 判级）→ 后置验证 → 会话记录 + 审计。
+ *
+ * 纪律（任务书 §六）：
+ *  - 未通过 PreFlight 不得进入执行阶段；未获明确授权不得执行；
+ *  - **同后端并发互斥**：互斥先于任何状态机推进——在途请求独占状态机，
+ *    后到请求如实拒绝（BUSY_IN_FLIGHT），不排队重放、不污染在途相位；
+ *  - **每次闭环显式重开**（[EngineStateMachine.restart]，A-006 / FR-012）：
+ *    不缓存旧结论、不复活旧 AUTHORIZED——终局态无出边，重开是唯一入口；
+ *  - 非法转换被 [EngineStateMachine] 拒绝（转换表唯一裁决——本引擎不绕过）；
+ *  - 后端失败绝不标记成功（五态口径：SUBMITTED → RETURNED → EXIT_ZERO →
+ *    VERIFIED 逐级判定，退出码零 ≠ 目标实现）；
+ *  - 引擎中断 / 应用退出 → 会话 INCOMPLETE（恢复后如实展示，不误记成功）。
+ *
+ * **零任意命令面**：引擎只执行 [RootOperation] 注册表的固定命令——不接收
+ * 外部命令字符串；UI / 外部调用方经 [ExecutionRequest]（值对象）发起。
+ */
+class PrivilegeExecutionEngine(
+    private val registry: BackendRegistry,
+    private val sessionStore: ExecutionSessionStore,
+    private val audit: (ExecutionSession) -> Unit = {},
+    private val clockMs: () -> Long = System::currentTimeMillis,
+) {
+
+    /** 执行请求（值对象——操作白名单 + 目标后端 + 上下文）。 */
+    data class ExecutionRequest(
+        val operation: RootOperation,
+        val backendId: String,
+        val deviceProfile: DeviceProfile?,
+        val compatVerdicts: List<CompatVerdict>,
+        val compatRecords: List<CompatProfile>,
+        /** 用户确认（任务书 §六.9：展示操作与风险 → 用户明确确认——引擎绝不代答）。 */
+        val userConfirmation: UserConfirmation,
+        /** 设备摘要（DeviceDigest——会话记录引用用）。 */
+        val deviceDigest: String,
+    )
+
+    /** 用户确认交互（宿主实现 UI 对话框；引擎只消费结论）。 */
+    fun interface UserConfirmation {
+        /** 展示操作内容与风险，等待用户明确确认（true / false）。 */
+        suspend fun confirm(operation: RootOperation, backendDisplayName: String): Boolean
+    }
+
+    /** 执行结论（终态 + 相位 + 原因 + 会话引用）。 */
+    sealed interface ExecutionResult {
+        /** 成功（唯一路径：身份断言 + 后置条件双双通过——恒 AUTHORIZED 终态）。 */
+        data class Success(
+            val sessionId: String,
+            val elevation: PrivilegeElevation,
+        ) : ExecutionResult
+
+        data class Rejected(
+            val phase: PrivilegeEnginePhase?,
+            val reason: RejectionKind,
+            val humanDetail: String,
+            val sessionId: String,
+        ) : ExecutionResult
+    }
+
+    /** 拒绝原因分类（可追溯——任务书 §八「提供可追溯原因」）。 */
+    enum class RejectionKind {
+        BACKEND_NOT_REGISTERED,   // 后端未注册（发现失败）
+        BACKEND_UNAVAILABLE,      // 后端不可用（探测 / 状态实查失败）
+        PREFLIGHT_REJECTED,       // 资格门拒绝（兼容性不具资格 / 设备读数未就绪）
+        USER_DENIED,              // 用户拒绝确认
+        AUTHORIZATION_FAILED,     // 后端授权失败（su 拒绝 / 超时）
+        IDENTITY_FAILED,          // 身份断言失败
+        POST_CONDITION_FAILED,    // 后置条件验证失败
+        BUSY_IN_FLIGHT,           // 同后端并发请求互斥（未进入闭环——终相位为 null）
+    }
+
+    /** 同后端互斥（并发不绕过授权检查 / 不重复执行——任务书 §六）。 */
+    private val inFlight = ConcurrentHashMap<String, Boolean>()
+
+    /** 引擎状态机（每后端一台，互不串扰；在途请求独占本后端状态机）。 */
+    private val machines = ConcurrentHashMap<String, EngineStateMachine>()
+
+    /** 当前相位快照（后端未执行过 = INSPECTING 初始态）。 */
+    fun currentState(backendId: String): PrivilegeEnginePhase =
+        machines[backendId]?.phase ?: PrivilegeEnginePhase.INSPECTING
+
+    /**
+     * 执行完整闭环。任何拒绝 / 失败路径都会落会话记录 + 审计——**结论与
+     * 记录原子对应**（先记录后返回，返回时记录必然已写）。
+     *
+     * 排序纪律：互斥先于状态机推进——阶段 1~4（资格评估 / 发现 / 可用性 /
+     * 互斥）全部完成后才 restart + 推进状态机；在途请求的状态机不被后到
+     * 请求触碰。
+     */
+    suspend fun execute(request: ExecutionRequest): ExecutionResult {
+        val sessionId = SessionId.generate()
+        val startMs = clockMs()
+        val sm = machines.computeIfAbsent(request.backendId) { EngineStateMachine() }
+
+        // 阶段 1：PreFlight 资格评估（纯函数，不碰状态机——未通过不进入执行阶段）
+        val pre = PreFlight.evaluate(
+            profile = request.deviceProfile,
+            verdicts = request.compatVerdicts,
+            records = request.compatRecords,
+            adapterId = request.backendId,
+            registry = AdapterRegistryQuery { registry.isRegistered(it) },
+        )
+
+        // 阶段 2：后端发现（未注册不能假定可用）
+        val backend: PrivilegeBackend = registry.find(request.backendId)
+            ?: return reject(
+                sessionId, request, PrivilegeEnginePhase.UNKNOWN_DEVICE,
+                RejectionKind.BACKEND_NOT_REGISTERED,
+                "后端未注册（adapterId=${request.backendId}）",
+                ExecutionSession.ErrorKind.PREFLIGHT_REJECTED, startMs,
+            )
+
+        // 阶段 3：可用性实查（每次都查——状态不缓存）
+        when (backend.status()) {
+            BackendStatus.AVAILABLE -> Unit
+            BackendStatus.REGISTERED -> return reject(
+                sessionId, request, PrivilegeEnginePhase.ERROR,
+                RejectionKind.BACKEND_UNAVAILABLE,
+                "后端仅占位登记（研究轨道，不可执行）",
+                ExecutionSession.ErrorKind.BACKEND_UNAVAILABLE, startMs,
+            )
+            else -> return reject(
+                sessionId, request, PrivilegeEnginePhase.ERROR,
+                RejectionKind.BACKEND_UNAVAILABLE,
+                "后端不可用（未探测到可用 Root 环境）",
+                ExecutionSession.ErrorKind.BACKEND_UNAVAILABLE, startMs,
+            )
+        }
+
+        // 阶段 4：并发互斥（在途请求独占状态机；后到请求不进入闭环——终相位 null）
+        if (inFlight.putIfAbsent(request.backendId, true) != null) {
+            return reject(
+                sessionId, request, null,
+                RejectionKind.BUSY_IN_FLIGHT,
+                "该后端已有执行在途（并发请求被拒）",
+                null, startMs,
+            )
+        }
+        try {
+            // 阶段 4.5：闭环开启即落 INCOMPLETE 初始行（任务书 §七 / FR-012：
+            // 引擎中断 / 应用退出 → 会话 INCOMPLETE——恢复扫描按**末次记录**判别，
+            // 终态行到达后自然覆盖；本行不进审计——审计只记终态）。
+            // SUBMITTED 语义持久化：未到终态的会话在恢复时如实展示「上次未完成」。
+            sessionStore.append(
+                ExecutionSession(
+                    sessionId = sessionId,
+                    operationId = request.operation.operationId,
+                    backendId = request.backendId,
+                    deviceDigestShort = request.deviceDigest.take(8),
+                    startedAtEpochMs = startMs,
+                    endedAtEpochMs = null,
+                    endPhase = null,
+                    userAuthorized = false,
+                    outcome = ExecutionSession.Outcome.INCOMPLETE,
+                    elevation = null,
+                    backendReturnSummary = null,
+                    postCondition = ExecutionSession.PostCondition.UNVERIFIED,
+                    errorKind = null,
+                    errorDetail = null,
+                    anomaly = null,
+                ),
+            )
+
+            // 阶段 5：显式重开 + 前置段推进（A-006：全量重评估，不复活旧结论）
+            sm.restart()
+            if (pre.nextPhase == PrivilegeEnginePhase.INSPECTING) {
+                // 设备读数未就绪（探测在途）——状态机停留 INSPECTING，不冒进
+                return reject(
+                    sessionId, request, PrivilegeEnginePhase.INSPECTING,
+                    RejectionKind.PREFLIGHT_REJECTED,
+                    "设备读数未就绪（探测在途），稍后重试",
+                    ExecutionSession.ErrorKind.PREFLIGHT_REJECTED, startMs,
+                )
+            }
+            sm.advance(PrivilegeEnginePhase.DEVICE_IDENTIFIED, "设备读数就绪")
+            sm.advance(PrivilegeEnginePhase.COMPATIBILITY_CHECKING, "兼容性资格评估（组合层 verdict）")
+            when (pre.nextPhase) {
+                PrivilegeEnginePhase.COMPATIBILITY_CONFIRMED ->
+                    sm.advance(PrivilegeEnginePhase.COMPATIBILITY_CONFIRMED, "资格门通过（VERIFIED ∧ 具资格来源）")
+                PrivilegeEnginePhase.UNSUPPORTED -> {
+                    sm.advance(PrivilegeEnginePhase.UNSUPPORTED, "档案声明式排除")
+                    return reject(
+                        sessionId, request, PrivilegeEnginePhase.UNSUPPORTED,
+                        RejectionKind.PREFLIGHT_REJECTED,
+                        "资格门拒绝：设备在此档案中被声明式排除",
+                        ExecutionSession.ErrorKind.PREFLIGHT_REJECTED, startMs,
+                    )
+                }
+                else -> {
+                    val reason = pre.rejection ?: CompatibilityRejectionReason.NO_PROFILE
+                    sm.advance(PrivilegeEnginePhase.UNKNOWN_DEVICE, "资格门拒绝：${reason.humanText}")
+                    return reject(
+                        sessionId, request, PrivilegeEnginePhase.UNKNOWN_DEVICE,
+                        RejectionKind.PREFLIGHT_REJECTED,
+                        "资格门拒绝：${reason.humanText}",
+                        ExecutionSession.ErrorKind.PREFLIGHT_REJECTED, startMs,
+                    )
+                }
+            }
+
+            // 阶段 6：用户显式确认（引擎绝不代答——未确认不执行）
+            sm.advance(PrivilegeEnginePhase.AUTHORIZATION_PENDING, "待用户确认操作")
+            val approved = request.userConfirmation.confirm(request.operation, backend.metadata().displayName)
+            if (!approved) {
+                sm.advance(PrivilegeEnginePhase.PERMISSION_DENIED, "用户在确认对话框拒绝")
+                return reject(
+                    sessionId, request, PrivilegeEnginePhase.PERMISSION_DENIED,
+                    RejectionKind.USER_DENIED,
+                    "用户拒绝了本次操作",
+                    ExecutionSession.ErrorKind.USER_DENIED, startMs, userAuthorized = false,
+                )
+            }
+
+            // 阶段 7：后端授权（su 弹窗 = 用户动作；拒绝 / 超时 → PERMISSION_DENIED）
+            sm.advance(PrivilegeEnginePhase.AUTHORIZING, "等待 root 管理器授权（su 弹窗）")
+            val handle = backend.requestAuthorization()
+            handle.fold(
+                onSuccess = { sm.advance(PrivilegeEnginePhase.VERIFYING, "su 调用被接受，进入身份断言") },
+                onFailure = {
+                    sm.advance(PrivilegeEnginePhase.PERMISSION_DENIED, it.message ?: "后端授权失败")
+                    return reject(
+                        sessionId, request, PrivilegeEnginePhase.PERMISSION_DENIED,
+                        RejectionKind.AUTHORIZATION_FAILED,
+                        it.message ?: "授权失败",
+                        ExecutionSession.ErrorKind.AUTHORIZATION_TIMEOUT,
+                        startMs, userAuthorized = true,
+                    )
+                },
+            )
+
+            // 阶段 8：身份断言（ElevationJudge——唯一可信源；失败绝不进 AUTHORIZED）
+            val elevation = backend.verifyGrantedCapabilities().fold(
+                onSuccess = { it },
+                onFailure = {
+                    sm.advance(PrivilegeEnginePhase.VERIFICATION_FAILED, it.message ?: "身份断言失败")
+                    return reject(
+                        sessionId, request, PrivilegeEnginePhase.VERIFICATION_FAILED,
+                        RejectionKind.IDENTITY_FAILED,
+                        it.message ?: "身份断言失败",
+                        ExecutionSession.ErrorKind.IDENTITY_FAILED,
+                        startMs, userAuthorized = true,
+                    )
+                },
+            )
+
+            // 阶段 9：后置条件验证（IDENTITY_PROBE 的后置 = 判级证据链完整；
+            // 未来业务操作在此挂各自后置验证——无法验证记 UNVERIFIED 不伪造）
+            val post = verifyPostCondition(request.operation, elevation)
+            if (post == ExecutionSession.PostCondition.UNVERIFIED) {
+                sm.advance(PrivilegeEnginePhase.ERROR, "后置条件无法验证（不伪造成功）")
+                return reject(
+                    sessionId, request, PrivilegeEnginePhase.ERROR,
+                    RejectionKind.POST_CONDITION_FAILED,
+                    "后置条件无法验证（授权通过但身份未达 Root）",
+                    ExecutionSession.ErrorKind.POST_CONDITION_FAILED,
+                    startMs, userAuthorized = true,
+                )
+            }
+
+            // 阶段 10：终态 + 会话 + 审计
+            sm.advance(PrivilegeEnginePhase.AUTHORIZED, "身份断言通过（等级=${elevation.label}）")
+            val session = ExecutionSession(
+                sessionId = sessionId,
+                operationId = request.operation.operationId,
+                backendId = request.backendId,
+                deviceDigestShort = request.deviceDigest.take(8),
+                startedAtEpochMs = startMs,
+                endedAtEpochMs = clockMs(),
+                endPhase = PrivilegeEnginePhase.AUTHORIZED,
+                userAuthorized = true,
+                outcome = ExecutionSession.Outcome.VERIFIED,
+                elevation = elevation,
+                backendReturnSummary = "身份断言通过（${elevation.label}）",
+                postCondition = post,
+                errorKind = null,
+                errorDetail = null,
+                anomaly = null,
+            )
+            sessionStore.append(session)
+            audit(session)
+            return ExecutionResult.Success(sessionId, elevation)
+        } finally {
+            inFlight.remove(request.backendId)
+        }
+    }
+
+    /**
+     * 后置条件（任务书 §八：区分「请求已提交 / 已返回 / 退出码零 / 目标已验证 /
+     * 最终成功」）。P4 操作集（IDENTITY_PROBE）的后置 = 断言读回完整可解析——
+     * 断言已由阶段 8 保证；故本操作按判级结果裁决。未来业务操作各挂各的验证。
+     */
+    private fun verifyPostCondition(
+        operation: RootOperation,
+        elevation: PrivilegeElevation,
+    ): ExecutionSession.PostCondition = when (operation) {
+        RootOperation.IDENTITY_PROBE ->
+            // 身份断言操作的后置即断言本身：uid=0 才算目标达成（授权了但身份
+            // 未达 root——如实 UNVERIFIED，绝不记成功）
+            if (elevation.rank >= PrivilegeElevation.ROOT_UID.rank) {
+                ExecutionSession.PostCondition.VERIFIED
+            } else {
+                ExecutionSession.PostCondition.UNVERIFIED
+            }
+    }
+
+    /**
+     * 拒绝收口：先落会话记录 + 审计，后返回结论（原子对应）。[endPhase] 为
+     * null = 未进入闭环（BUSY_IN_FLIGHT——不动状态机）。
+     */
+    private fun reject(
+        sessionId: String,
+        request: ExecutionRequest,
+        endPhase: PrivilegeEnginePhase?,
+        kind: RejectionKind,
+        humanDetail: String,
+        errorKind: ExecutionSession.ErrorKind?,
+        startMs: Long,
+        // 默认 false：授权事实 = 用户已明确确认过本操作（fail-closed——
+        // 从未发起确认的拒绝路径绝不记「用户已授权」）
+        userAuthorized: Boolean = false,
+    ): ExecutionResult.Rejected {
+        val session = ExecutionSession(
+            sessionId = sessionId,
+            operationId = request.operation.operationId,
+            backendId = request.backendId,
+            deviceDigestShort = request.deviceDigest.take(8),
+            startedAtEpochMs = startMs,
+            endedAtEpochMs = clockMs(),
+            endPhase = endPhase,
+            userAuthorized = userAuthorized,
+            outcome = ExecutionSession.Outcome.FAILED,
+            elevation = null,
+            backendReturnSummary = null,
+            postCondition = ExecutionSession.PostCondition.NOT_APPLICABLE,
+            errorKind = errorKind,
+            errorDetail = humanDetail,
+            anomaly = when (kind) {
+                RejectionKind.AUTHORIZATION_FAILED -> ExecutionSession.Anomaly.TIMEOUT
+                else -> null
+            },
+        )
+        sessionStore.append(session)
+        audit(session)
+        return ExecutionResult.Rejected(endPhase, kind, humanDetail, sessionId)
+    }
+}

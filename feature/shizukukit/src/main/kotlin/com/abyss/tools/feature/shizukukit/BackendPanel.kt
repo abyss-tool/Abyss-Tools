@@ -1,0 +1,264 @@
+package com.abyss.tools.feature.shizukukit
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
+
+/**
+ * U10 · 权限中心后端分区（N-RTB-001 FR-016/017 P4 部分）。
+ *
+ * 展示纪律（任务书 §九）：
+ *  - 后端类型 / 存在性 / 可用性 / 身份验证状态 / 六级裁决 / 会话记录——
+ *    **全部消费核心层正式裁决结果**（宿主传入值类型 state，本组件零推断、
+ *    零直连后端——I-12 门禁守卫）；
+ *  - UNKNOWN / UNSUPPORTED / DENIED / UNTESTED 如实展示，不为显示更高
+ *    权限而隐藏；
+ *  - 用户授权确认对话框：展示操作内容 + 风险说明（引擎不代答）；
+ *  - 双轨分离：ROOT_SU 不展示为「临时 Root」；研究分区只读无执行按钮。
+ */
+@Composable
+fun BackendPanel(
+    state: BackendPanelState,
+    onRunIdentityProbe: () -> Unit,
+    onAnswerConfirmation: (Boolean) -> Unit,
+) {
+    KitCard {
+        KitCardTitle("权限后端")
+        Spacer(Modifier.size(8.dp))
+
+        // ── Track A · 既有 Root 接入 ─────────────────────────────────
+        Text(
+            text = "Track A · 既有 Root 接入（ROOT_SU）",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.size(4.dp))
+        val root = state.rootBackend
+        if (root == null) {
+            Text(
+                text = "后端未装配（启动中）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "su 环境",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = root.suSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            if (root.families.isNotEmpty()) {
+                Text(
+                    text = "管理器：${root.families.joinToString(" / ")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "可用性",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LabeledStatusChip(
+                    text = root.statusText,
+                    tone = if (root.available) ChipTone.OK else ChipTone.NEUTRAL,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "最近身份等级",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = state.lastElevation ?: "未验证",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                text = "执行相位：${state.enginePhase}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.size(6.dp))
+            OutlinedButton(onClick = onRunIdentityProbe, enabled = root.available) {
+                Text("验证 Root 身份（只读）")
+            }
+            state.identityHint?.let {
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        Spacer(Modifier.size(10.dp))
+
+        // ── Track B · 研究登记（只读，无执行入口——A-003）──────────────
+        Text(
+            text = "Track B · 临时提权研究（登记态 · 只读）",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.size(4.dp))
+        if (state.researchBackends.isEmpty()) {
+            Text(
+                text = "（无登记路线）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            for (r in state.researchBackends) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = r.displayName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LabeledStatusChip(text = r.verificationText, tone = ChipTone.NEUTRAL)
+                }
+            }
+            // keep-text: 免责声明（研究轨道不可执行的边界声明——安全边界信息）
+            Text(
+                text = "四关准入（公开来源/许可证/安全审查/真机验证）全部未过——不可执行、不可集成。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        Spacer(Modifier.size(10.dp))
+
+        // ── 执行会话记录 ─────────────────────────────────────────────
+        Text(
+            text = "执行会话",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.size(4.dp))
+        if (state.sessions.isEmpty()) {
+            Text(
+                text = "（暂无会话记录）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            for (s in state.sessions) {
+                Text(
+                    text = "· ${s.summary}",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    // ── 用户授权确认对话框（引擎不代答——确认后才开始执行）────────────────
+    state.pendingConfirmation?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { onAnswerConfirmation(false) },
+            title = { Text(pending.operationTitle) },
+            text = {
+                Column {
+                    Text(pending.riskNote)
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = "后端：${pending.backendName}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    // keep-text: 高危确认（su 授权弹窗前的执行内容边界声明）
+                    Text(
+                        text = "确认后将以 su 请求授权；执行内容仅为上列只读命令。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onAnswerConfirmation(true) }) { Text("确认执行") }
+            },
+            dismissButton = {
+                TextButton(onClick = { onAnswerConfirmation(false) }) { Text("取消") }
+            },
+        )
+    }
+}
+
+/** 后端分区值类型 state（宿主构造——feature 零后端直连，I-12）。 */
+data class BackendPanelState(
+    val rootBackend: RootBackendInfo?,
+    val researchBackends: List<ResearchBackendInfo>,
+    val enginePhase: String,
+    val lastElevation: String?,
+    val identityHint: String?,
+    val sessions: List<SessionRow>,
+    val pendingConfirmation: PendingConfirmation?,
+)
+
+data class RootBackendInfo(
+    val suSummary: String,
+    val families: List<String>,
+    val statusText: String,
+    val available: Boolean,
+)
+
+data class ResearchBackendInfo(
+    val displayName: String,
+    val verificationText: String,
+)
+
+data class SessionRow(val summary: String)
+
+data class PendingConfirmation(
+    val operationTitle: String,
+    val riskNote: String,
+    val backendName: String,
+)

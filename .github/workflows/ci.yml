@@ -4,7 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # P5 批（DL-015）：stacked PR 以开发分支为 base（P5 PR #416 基于 P4
+    # 分支——任务书 §十明确「优先以 P4 分支为目标分支，避免重复包含 P4
+    # 变更」）。触发面放开到 feat/** 使 stacked PR 同样获得完整 CI 证据；
+    # 检查集零变化（同 workflow 同 Job——不少跑任何一步，不少跑即不降门禁）。
+    # push 仍仅 main（正式发布路径不变）。
+    branches: [main, "feat/**"]
   workflow_dispatch: {}
 
 # 最小权限（评审 #3）：CI 只读仓库内容即可
