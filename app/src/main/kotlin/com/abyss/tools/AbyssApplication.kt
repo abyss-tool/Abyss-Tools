@@ -192,6 +192,24 @@ object ServiceRegistry {
      */
     lateinit var backendRegistry: com.abyss.tools.core.privilege.backend.BackendRegistry
 
+    /**
+     * P4 权限执行引擎（N-RTB-001 FR-011 16 阶段闭环）：PreFlight 资格门 → 后端
+     * 发现 / 实查 → 用户显式确认（引擎不代答）→ su 授权 → 身份断言 → 后置
+     * 验证 → 会话 + 审计。并发互斥（同后端在途请求独占）；零任意命令面。
+     */
+    lateinit var privilegeEngine: com.abyss.tools.core.privilege.backend.rootsu.PrivilegeExecutionEngine
+
+    /**
+     * P4 权限中心控制器（FR-016/017 UI 唯一执行入口）：后端只读状态扇出 +
+     * [com.abyss.tools.backend.PrilegeCenterController.runIdentityProbe] 用户
+     * 点击触发（零启动 / 自动执行路径）+ 授权确认对话框挂起门。
+     */
+    lateinit var privilegeCenter: com.abyss.tools.backend.PrivilegeCenterController
+
+    /** 权限中心控制器（装配顺序防御：未装配返回 null，UI 如实展示未装配态）。 */
+    fun privilegeCenterOrNull(): com.abyss.tools.backend.PrivilegeCenterController? =
+        if (this::privilegeCenter.isInitialized) privilegeCenter else null
+
     // ── N-NXS：归墟引擎（第 7 Provider / 唯一取权入口 / 常驻 Binder 监控）─────
 
     /** 归墟运行态监控（Binder 发现 / 死亡回调 / 相位扇出）。 */
@@ -523,6 +541,24 @@ object ServiceRegistry {
             com.abyss.tools.core.privilege.backend.research.RESEARCH_BACKENDS.forEach(registry::register)
         }
 
+        // P4（N-RTB-001 FR-009/010）：Track A ROOT_SU 后端注册进真注册表——
+        // 探测事实由宿主装配一处采集（RootBackendAssembly），注册失败 fail-soft
+        // 落诊断（引擎按未注册如实拒绝，绝不假可用）。
+        val rootSuBackend = runCatching { // 理由：装配失败 fail-soft 落诊断——引擎按未注册如实拒绝，不假可用
+            com.abyss.tools.backend.createRootSuBackend(appContext).also { backendRegistry.register(it) }
+        }.getOrElse {
+            DiagnosticsLog.warn(
+                DiagnosticsLog.Kind.GENERAL,
+                subject = "privilege-backend",
+                message = "ROOT_SU 后端装配失败：${it.message ?: it.javaClass.simpleName}",
+            )
+            null
+        }
+
+        // 组合层同源档案集（P5 档案源落地前恒空集——组合层 / 引擎资格门据此
+        // 如实产出 UNKNOWN(NO_PROFILE)，绝不伪造 VERIFIED）。
+        val compatProfiles: () -> List<com.abyss.tools.core.device.compat.CompatProfile> = { emptyList() }
+
         // P3（N-DPR-001 FR-002/008）：设备环境读数仓储——通道二经 nexusShellGateway
         //（I-10 唯一取权入口，只读不取权）；特权通道可用性随归墟运行态扇出，
         // 变化即自动重探。P2-B 集成：组合层注册查询桥接真注册表（Track B 占位
@@ -532,8 +568,42 @@ object ServiceRegistry {
             shellAvailability = nexusRuntime.state
                 .map { it.toFacet().ready }
                 .distinctUntilChanged(),
+            records = compatProfiles,
             registry = com.abyss.tools.core.device.compose.AdapterRegistryQuery { backendRegistry.isRegistered(it) },
         )
+
+        // P4（N-RTB-001 FR-011~013）：执行闭环引擎 + JSONL 会话存储 + 权限中心
+        // 控制器。会话存储与 SessionLog 同构（ReentrantLock 串行追加；INCOMPLETE
+        // 恢复扫描保持原样不误记成功——仅落一条诊断计数）。
+        if (rootSuBackend != null) {
+            val privilegeSessionStore = com.abyss.tools.core.privilege.backend.rootsu.FileExecutionSessionStore(
+                File(appContext.filesDir, "session/privilege-sessions.jsonl"),
+            )
+            runCatching { privilegeSessionStore.recoverIncomplete() } // 理由：恢复扫描失败仅少一条诊断计数（会话本身不受影响）
+                .onSuccess { recovered ->
+                    if (recovered.isNotEmpty()) {
+                        DiagnosticsLog.warn(
+                            DiagnosticsLog.Kind.GENERAL,
+                            subject = "privilege-backend",
+                            message = "上次退出存在 ${recovered.size} 条未完成执行会话（已如实保留 INCOMPLETE）",
+                        )
+                    }
+                }
+            privilegeEngine = com.abyss.tools.core.privilege.backend.rootsu.PrivilegeExecutionEngine(
+                registry = backendRegistry,
+                sessionStore = privilegeSessionStore,
+                audit = com.abyss.tools.backend.PrivilegeCenterController.auditBridge(),
+            )
+            privilegeCenter = com.abyss.tools.backend.PrivilegeCenterController(
+                appContext = appContext,
+                registry = backendRegistry,
+                backend = rootSuBackend,
+                engine = privilegeEngine,
+                sessionStore = privilegeSessionStore,
+                deviceRepository = deviceRepository,
+                compatRecords = compatProfiles,
+            )
+        }
         // ADR-020 D-4 授权点桥：会话令牌签发前经归墟取权裁决（双读窗口见 NexusMigration）。
         // 取权口径同步桥接到 Binder 线程；唯一取权入口仍是 PrivilegeClient。
         val hostGrantGate = HostGrantGate(

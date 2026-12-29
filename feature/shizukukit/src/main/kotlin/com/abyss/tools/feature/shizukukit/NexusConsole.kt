@@ -96,6 +96,8 @@ data class NexusConsoleState(
     val deviceChannelNote: String? = null,
     /** P3 兼容性分区（N-DCP-001 §3.6 强制句②）：组合层 verdict（组合层唯一消费形态；空 = 未探测）。 */
     val compatibility: List<com.abyss.tools.core.device.compat.CompatVerdict> = emptyList(),
+    /** P4 权限后端分区（N-RTB-001 FR-016/017）：双轨展示 + 执行闭环入口（null = 未装配）。 */
+    val backendPanel: BackendPanelState? = null,
 )
 
 @Composable
@@ -106,6 +108,8 @@ fun NexusConsoleScreen(
     onStartRoot: () -> Unit,
     onOpenShizuku: () -> Unit,
     onReprobeDevice: () -> Unit = {},
+    onRunIdentityProbe: () -> Unit = {},
+    onAnswerConfirmation: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     var selectedChannel by remember { mutableStateOf<NexusActivationChannel?>(null) }
@@ -134,6 +138,15 @@ fun NexusConsoleScreen(
         )
 
         CompatCard(verdicts = state.compatibility)
+
+        // P4：权限后端分区（FR-016/017——双轨展示 + 身份验证执行闭环入口）
+        state.backendPanel?.let { panel ->
+            BackendPanel(
+                state = panel,
+                onRunIdentityProbe = onRunIdentityProbe,
+                onAnswerConfirmation = onAnswerConfirmation,
+            )
+        }
 
         NexusProviderCard(state)
 

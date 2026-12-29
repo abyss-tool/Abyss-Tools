@@ -42,8 +42,10 @@ fun rememberNexusConsoleState(
     // 仓储晚于本组合函数首调时按未探测态展示，isInitialized 后自动恢复。
     val deviceProfile by (registry.deviceRepositoryOrNull()?.profile ?: UNPROBED_PROFILE).collectAsState()
     val compatibility by (registry.deviceRepositoryOrNull()?.compatibility ?: EMPTY_COMPAT).collectAsState()
-    return remember(runtime, shizukuStatus, privilegeSnapshot, deviceProfile, compatibility) {
-        buildConsoleState(context, shizukuStatus, privilegeSnapshot, runtime, deviceProfile, compatibility)
+    // P4：权限中心后端分区流（FR-016——控制器未装配时整卡不出现）
+    val centerModel by (registry.privilegeCenterOrNull()?.state ?: NO_CENTER).collectAsState()
+    return remember(runtime, shizukuStatus, privilegeSnapshot, deviceProfile, compatibility, centerModel) {
+        buildConsoleState(context, shizukuStatus, privilegeSnapshot, runtime, deviceProfile, compatibility, centerModel)
     }
 }
 
@@ -52,6 +54,8 @@ private val UNPROBED_PROFILE =
     kotlinx.coroutines.flow.MutableStateFlow<com.abyss.tools.core.device.model.DeviceProfile?>(null)
 private val EMPTY_COMPAT =
     kotlinx.coroutines.flow.MutableStateFlow<List<com.abyss.tools.core.device.compat.CompatVerdict>>(emptyList())
+private val NO_CENTER =
+    kotlinx.coroutines.flow.MutableStateFlow<com.abyss.tools.backend.PrivilegeCenterController.Model?>(null)
 
 /** 设置页权限分区的归墟摘要（轻量：相位 / Binder / uid）。 */
 @Composable
@@ -131,6 +135,7 @@ private fun buildConsoleState(
     runtime: NexusRuntimeState,
     deviceProfile: com.abyss.tools.core.device.model.DeviceProfile?,
     compatibility: List<com.abyss.tools.core.device.compat.CompatVerdict>,
+    centerModel: com.abyss.tools.backend.PrivilegeCenterController.Model?,
 ): NexusConsoleState {
     val providers = probeProviders(context, shizukuStatus, runtime)
 
@@ -165,5 +170,67 @@ private fun buildConsoleState(
         deviceEnvironment = deviceProfile,
         deviceChannelNote = channelNote,
         compatibility = compatibility,
+        backendPanel = centerModel?.let(::mapBackendPanel),
+    )
+}
+
+/**
+ * P4 权限后端分区映射（FR-016/017）：核心层结论 → feature 值类型。
+ * 全部字段直译（零推断——状态 / 等级 / 会话 / 未完成都来自核心层裁决）。
+ */
+private fun mapBackendPanel(
+    m: com.abyss.tools.backend.PrivilegeCenterController.Model,
+): com.abyss.tools.feature.shizukukit.BackendPanelState =
+    com.abyss.tools.feature.shizukukit.BackendPanelState(
+        rootBackend = m.availability?.let { a ->
+            com.abyss.tools.feature.shizukukit.RootBackendInfo(
+                suSummary = a.suPath ?: "未找到 su",
+                families = a.families,
+                statusText = if (a.probeUsable) "可用" else "不可用",
+                available = a.probeUsable,
+            )
+        } ?: com.abyss.tools.feature.shizukukit.RootBackendInfo(
+            // 探测在途（进入页面即触发采集）——如实「探测中」，不猜可用性
+            suSummary = "探测中",
+            families = emptyList(),
+            statusText = "探测中",
+            available = false,
+        ),
+        researchBackends = m.research.map { (name, status) ->
+            com.abyss.tools.feature.shizukukit.ResearchBackendInfo(
+                displayName = name,
+                verificationText = status,
+            )
+        },
+        enginePhase = m.enginePhase,
+        lastElevation = m.lastElevation,
+        identityHint = m.lastResultHint,
+        sessions = m.sessions.map { s ->
+            com.abyss.tools.feature.shizukukit.SessionRow(summary = formatSessionRow(s))
+        },
+        pendingConfirmation = m.pending?.let { p ->
+            com.abyss.tools.feature.shizukukit.PendingConfirmation(
+                operationTitle = p.operationTitle,
+                riskNote = p.riskNote,
+                backendName = p.backendName,
+            )
+        },
+    )
+
+/** 会话行（紧凑人话；不含命令明文——INCOMPLETE 如实展示「未完成」）。 */
+private fun formatSessionRow(
+    s: com.abyss.tools.core.privilege.backend.rootsu.ExecutionSession,
+): String = buildString {
+    append(s.sessionId.take(10))
+    append(" · ").append(s.operationId)
+    append(" · ").append(
+        when (s.outcome) {
+            com.abyss.tools.core.privilege.backend.rootsu.ExecutionSession.Outcome.VERIFIED ->
+                "通过（${s.elevation?.label ?: "未知等级"}）"
+            com.abyss.tools.core.privilege.backend.rootsu.ExecutionSession.Outcome.INCOMPLETE -> "未完成"
+            com.abyss.tools.core.privilege.backend.rootsu.ExecutionSession.Outcome.FAILED ->
+                s.errorDetail?.let { "失败：$it" } ?: "失败"
+            else -> s.outcome.name
+        },
     )
 }
