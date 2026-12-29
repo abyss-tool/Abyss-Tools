@@ -761,3 +761,13 @@ core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/ElevationJ
 core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/PrivilegeEnginePhase.kt :: enum class PrivilegeEnginePhase :: 引擎统一相位（FR-014 前置段 + 授权段 + 失败态）
 core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/EngineStateMachine.kt :: fun advance( :: 状态机原子推进（非法转换必拒；并发一致性）
 core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/PreFlight.kt :: fun evaluate( :: 前置段评估器（L1 资格门；组合层 verdict 唯一输入）
+
+# ── P4 ROOT_SU 后端与执行闭环（N-RTB-001，2026-12-29）──────────────────────
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/rootsu/RootSuBackend.kt :: class RootSuBackend( :: P4 Track A 后端（FR-009~011；五面分离）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/rootsu/PrivilegeExecutionEngine.kt :: suspend fun execute( :: P4 执行引擎闭环唯一入口（FR-011 16 阶段）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/rootsu/RootOperation.kt :: enum class RootOperation( :: P4 操作白名单注册表（零任意命令面）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/rootsu/RootExecChannel.kt :: fun interface RootExecChannel :: P4 执行通道契约（Mock 注入面）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/rootsu/FileExecutionSessionStore.kt :: class FileExecutionSessionStore( :: P4 会话 JSONL 存储（FR-013）
+core/shell/src/main/kotlin/com/abyss/tools/core/shell/RootShellGateway.kt :: class RootShellGateway( :: P4 su -c 通道（ROOT_SU 内部专用，不进通用取权面）
+feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/BackendPanel.kt :: fun BackendPanel( :: P4 权限中心后端分区（FR-016/017）
+app/src/main/kotlin/com/abyss/tools/backend/PrivilegeCenterController.kt :: fun runIdentityProbe( :: P4 UI 唯一执行入口（用户点击触发，零自动执行）
