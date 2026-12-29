@@ -44,7 +44,7 @@
 | **P3 验收** | ✅ **通过**（报告 `2026-12-29_P3最终验收报告.md`；测试报告 `2026-12-29_P3设备装配与组合层测试报告.md`；安全审查 `docs/reviews/security/2026-12-29_P3安全审查报告.md`） |
 | **P2-B 编码** | ✅ **已合并**（PR #413 `24f984df`：PrivilegeBackend SPI 八方法 + BackendRegistry + 六级判定内核 ElevationJudge + PrivilegeEnginePhase 16 相位状态机 + PreFlight 资格门 + Track B 四占位 + I-12 门禁 + 49 新测试；全纯 JVM） |
 | **P2-B 验收** | ✅ **通过**（报告 `2026-12-29_P2-B最终验收报告.md`——任务书 §4 五点 / §7 12 项验证全 PASS；测试报告 `2026-12-29_P2-B后端SPI与状态机测试报告.md`；安全审查 `docs/reviews/security/2026-12-29_P2-B安全审查报告.md`——红线 11 条全过） |
-| **P4 Track A 编码** | ✅ **完成（PR 开启未合并）**：分支 `feat/p4-rootsu-backend`（基线 main `49fb2fe7` / v0.12.170，5 commits，25 文件 +2836/-6）——ROOT_SU 后端接入 SPI / 16 阶段闭环引擎（互斥先于状态机 + 显式重开）/ RootOperation 白名单（零任意命令面）/ JSONL 会话存储（INCOMPLETE 不误记成功）/ 权限中心后端分区 + 授权确认对话框 + 双壳接线 / 全 Mock 58 测试 + 37 步门禁全绿 / N-RTB-001 0.5 + DL-014 + 四报告归档 |
+| **P4 Track A 编码** | ✅ **完成（PR 开启未合并）**：PR #415（分支 `feat/p4-rootsu-backend`，基线 main `49fb2fe7` / v0.12.170，5 commits，25 文件 +2836/-6）——ROOT_SU 后端接入 SPI / 16 阶段闭环引擎（互斥先于状态机 + 显式重开）/ RootOperation 白名单（零任意命令面）/ JSONL 会话存储（INCOMPLETE 不误记成功）/ 权限中心后端分区 + 授权确认对话框 + 双壳接线 / 全 Mock 58 测试 + 37 步门禁全绿 / N-RTB-001 0.5 + DL-014 + 四报告归档 |
 | **P4 验收** | ✅ **通过**（报告 `2026-12-29_P4最终验收报告.md`：DoD 20 项全过；测试报告 `2026-12-29_P4_ROOT_SU后端与执行闭环测试报告.md`——58 例 + §10.2 矩阵闭合 + UNTESTED 5 项登记；安全审查 `docs/reviews/security/2026-12-29_P4安全审查报告.md`——十二红线全 PASS） |
 | **P4 合并状态** | ⏸ **PR 保持可合并状态、未合并**——auto-release 在 main push 自动签发 APK 正式发布（v0.12.170 已发 27MB APK 可证）；任务书明令不得通过合并间接触发未经授权发布；合并决策归负责人（或指示 `[skip release]` 标记路径） |
 | P5 / Release | 未开始（须负责人另行授权——P5 档案源 / 签名密钥 / 生产证书均不在 P4 授权内） |
