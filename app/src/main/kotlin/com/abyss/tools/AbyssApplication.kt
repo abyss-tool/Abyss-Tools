@@ -584,7 +584,7 @@ object ServiceRegistry {
         //  如实降级（内置空档案集 = 全 UNKNOWN），绝不伪造「已接收」。
         compatArchiveChain = com.abyss.tools.core.device.archive.CompatArchiveChain(
             fetch = com.abyss.tools.device.CompatArchiveAssembly.httpFetch(
-                com.abyss.tools.core.common.AbyssChannels.COMPAT_ARCHIVE_JSON,
+                com.abyss.tools.core.common.CompatArchiveChannels.COMPAT_ARCHIVE_JSON,
             ),
             builtin = com.abyss.tools.device.CompatArchiveAssembly.builtin(appContext),
             store = com.abyss.tools.device.CompatArchiveAssembly.fileStore(appContext),
