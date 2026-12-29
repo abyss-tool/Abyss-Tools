@@ -41,14 +41,14 @@ object CompatArchiveAssembly {
         val text = context.assets.open("compat/builtin.json").use { it.readBytes().toString(Charsets.UTF_8) }
         val revision = parseBuiltinRevision(text) ?: return null
         CompatArchiveChain.BuiltinArchive(json = text, revision = revision)
-    }.getOrNull()
+    }.getOrNull() // 理由：内置兜底读取失败按无内置（G-4 拒档案不拒 App——链层还有缓存层）
 
     /** 内置 revision 读取（只取字段不跑全量校验——校验在链层每层过）。 */
     private fun parseBuiltinRevision(text: String): Int? = runCatching {
         // 理由：内置 revision 读取失败按无内置兜底（链层还有缓存层在前）
         val m = Regex("\"revision\"\\s*:\\s*(\\d+)").find(text) ?: return null
         m.groupValues[1].toInt()
-    }.getOrNull()
+    }.getOrNull() // 理由：内置 revision 读取失败按无内置（同上 G-4——校验仍在链层每层过）
 }
 
 /**
@@ -69,7 +69,7 @@ private class FileCompatArchiveStore(private val dir: File) : CompatArchiveStore
             val revision = Regex("\"revision\"\\s*:\\s*(\\d+)")
                 .find(json)?.groupValues?.get(1)?.toInt() ?: return null
             CompatArchiveStore.CachedArchive(json, revision)
-        }.getOrNull()
+        }.getOrNull() // 理由：缓存读档失败按无缓存（降级内置层——各层独立 fail-closed）
     }
 
     override fun writeCached(json: String, revision: Int) {
@@ -85,7 +85,8 @@ private class FileCompatArchiveStore(private val dir: File) : CompatArchiveStore
     override fun readHighWater(): Int? = synchronized(lock) {
         // 理由：高水位读失败按从未接收（fail-closed——不会放宽防回滚）
         if (!highWaterFile.isFile) return null
-        runCatching { highWaterFile.readText().trim().toInt() }.getOrNull()
+        // 理由：高水位读失败按从未接收（fail-closed——不会放宽防回滚基线）
+        runCatching { highWaterFile.readText().trim().toInt() }.getOrNull() // 理由：同左（行尾钉死）
     }
 
     override fun raiseHighWater(revision: Int) {
@@ -94,7 +95,8 @@ private class FileCompatArchiveStore(private val dir: File) : CompatArchiveStore
             //（缓存本身仍是已验签接收内容——不构成信任放宽）
             runCatching {
                 val current = highWaterFile.takeIf { it.isFile }
-                    ?.let { runCatching { it.readText().trim().toInt() }.getOrNull() } ?: 0
+                    // 理由：读档失败按 0 高水位（缓存本身仍是已验签内容——不构成信任放宽）
+                    ?.let { runCatching { it.readText().trim().toInt() }.getOrNull() } ?: 0 // 理由：同左
                 if (revision > current) {
                     dir.mkdirs()
                     highWaterFile.writeText(revision.toString())
