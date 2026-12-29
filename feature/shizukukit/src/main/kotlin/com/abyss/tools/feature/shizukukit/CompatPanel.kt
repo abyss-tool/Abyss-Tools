@@ -27,9 +27,12 @@ import com.abyss.tools.core.device.compat.CompatibilityStatus
  * - THEORETICAL 必标「理论适配，未实测」；UNTESTED 标注来源（后端未注册 / 本机未执行过）；
  * - UNKNOWN 无任何「强制尝试」入口；本分区无授权入口（P4 后端分区之前不设）；
  * - 三口径（ADR-023 D-7）：全机型识别 ≠ 全机型兼容 ≠ 全机型提权成功。
+ *
+ * P5（FR-006）：数据源与时间直译档案链快照（来源层 / revision / 生成时间 /
+ * 降级原因——本组件零推断）。
  */
 @Composable
-fun CompatCard(verdicts: List<CompatVerdict>) {
+fun CompatCard(verdicts: List<CompatVerdict>, archiveSource: ArchiveSourceUi? = null) {
     KitCard {
         KitCardTitle("兼容性（设备 × 适配档案）")
         Spacer(Modifier.size(8.dp))
@@ -43,11 +46,27 @@ fun CompatCard(verdicts: List<CompatVerdict>) {
             for (v in verdicts) CompatVerdictBlock(v)
         }
         Spacer(Modifier.size(8.dp))
+        val source = archiveSource
         Text(
-            text = "数据源：无档案（默认拒绝）",
+            text = if (source == null) {
+                "数据源：无档案（默认拒绝）"
+            } else {
+                buildString {
+                    append("数据源：").append(source.label)
+                    source.revision?.let { append(" · revision ").append(it) }
+                    source.generatedAt?.let { append(" · 生成于 ").append(it.take(10)) }
+                }
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        source?.note?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         Spacer(Modifier.size(4.dp))
         Text(
             text = VerdictTexts.MOTTO,
@@ -57,6 +76,14 @@ fun CompatCard(verdicts: List<CompatVerdict>) {
         )
     }
 }
+
+/** 档案来源层快照（宿主直译链状态——feature 零链路直连，值类型承载）。 */
+data class ArchiveSourceUi(
+    val label: String,
+    val revision: Int?,
+    val generatedAt: String?,
+    val note: String?,
+)
 
 @Composable
 private fun CompatVerdictBlock(v: CompatVerdict) {

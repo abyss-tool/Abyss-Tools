@@ -16,6 +16,14 @@ kotlin {
 
 dependencies {
     implementation(libs.kotlinx.serialization.json)
+    // P5 档案信任链（DC-027 §5）：minisign detached 验签消费 core:common 的
+    // MinisignVerifier（纯 JVM 单向——core:common 零回依赖；ChannelSignatureVerifier
+    // 信任根事实源不动，档案域信任键集独立注入）
+    implementation(project(":core:common"))
+
+    // P5 档案链：StateFlow 扇出 + 刷新互斥（suspend refresh）
+    implementation(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }

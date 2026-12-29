@@ -44,8 +44,10 @@ fun rememberNexusConsoleState(
     val compatibility by (registry.deviceRepositoryOrNull()?.compatibility ?: EMPTY_COMPAT).collectAsState()
     // P4：权限中心后端分区流（FR-016——控制器未装配时整卡不出现）
     val centerModel by (registry.privilegeCenterOrNull()?.state ?: NO_CENTER).collectAsState()
-    return remember(runtime, shizukuStatus, privilegeSnapshot, deviceProfile, compatibility, centerModel) {
-        buildConsoleState(context, shizukuStatus, privilegeSnapshot, runtime, deviceProfile, compatibility, centerModel)
+    // P5：档案链快照流（FR-006 数据源与时间——链未装配时按无档案展示）
+    val archiveState by (registry.compatArchiveChainOrNull()?.state ?: NO_ARCHIVE).collectAsState()
+    return remember(runtime, shizukuStatus, privilegeSnapshot, deviceProfile, compatibility, centerModel, archiveState) {
+        buildConsoleState(context, shizukuStatus, privilegeSnapshot, runtime, deviceProfile, compatibility, centerModel, archiveState)
     }
 }
 
@@ -56,6 +58,10 @@ private val EMPTY_COMPAT =
     kotlinx.coroutines.flow.MutableStateFlow<List<com.abyss.tools.core.device.compat.CompatVerdict>>(emptyList())
 private val NO_CENTER =
     kotlinx.coroutines.flow.MutableStateFlow<com.abyss.tools.backend.PrivilegeCenterController.Model?>(null)
+private val NO_ARCHIVE =
+    kotlinx.coroutines.flow.MutableStateFlow<com.abyss.tools.core.device.archive.CompatArchiveChain.ArchiveState?>(
+        null,
+    )
 
 /** 设置页权限分区的归墟摘要（轻量：相位 / Binder / uid）。 */
 @Composable
@@ -136,6 +142,7 @@ private fun buildConsoleState(
     deviceProfile: com.abyss.tools.core.device.model.DeviceProfile?,
     compatibility: List<com.abyss.tools.core.device.compat.CompatVerdict>,
     centerModel: com.abyss.tools.backend.PrivilegeCenterController.Model?,
+    archiveState: com.abyss.tools.core.device.archive.CompatArchiveChain.ArchiveState?,
 ): NexusConsoleState {
     val providers = probeProviders(context, shizukuStatus, runtime)
 
@@ -171,8 +178,25 @@ private fun buildConsoleState(
         deviceChannelNote = channelNote,
         compatibility = compatibility,
         backendPanel = centerModel?.let(::mapBackendPanel),
+        archiveSource = archiveState?.let(::mapArchiveSource),
     )
 }
+
+/** P5 档案来源层映射（FR-006：直译链快照——零推断，降级原因如实展示）。 */
+private fun mapArchiveSource(
+    s: com.abyss.tools.core.device.archive.CompatArchiveChain.ArchiveState,
+): com.abyss.tools.feature.shizukukit.ArchiveSourceUi =
+    com.abyss.tools.feature.shizukukit.ArchiveSourceUi(
+        label = when (s.dataSource) {
+            is com.abyss.tools.core.device.compat.DataSource.RemoteCurrent -> "远程签名档案（本会话验签接收）"
+            is com.abyss.tools.core.device.compat.DataSource.RemoteCached -> "缓存档案（上次会话接收——不具授权资格）"
+            is com.abyss.tools.core.device.compat.DataSource.LocalBuiltin -> "内置兜底档案（随 APK 分发）"
+            com.abyss.tools.core.device.compat.DataSource.None -> "无档案（默认拒绝）"
+        },
+        revision = s.revision,
+        generatedAt = s.generatedAt,
+        note = s.note,
+    )
 
 /**
  * P4 权限后端分区映射（FR-016/017）：核心层结论 → feature 值类型。

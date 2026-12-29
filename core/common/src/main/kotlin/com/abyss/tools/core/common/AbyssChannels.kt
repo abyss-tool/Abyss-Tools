@@ -82,4 +82,14 @@ object AbyssChannels {
      */
     const val AGENT_ASSET_URL_PREFIX: String =
         "https://github.com/Ultra-Guru/Android-Guru-Agent-Release/releases/download/"
+
+    /**
+     * P5 · 设备兼容性档案（abyss-compat-v1）固定拉取点（DC-027 §5 服务端
+     * 落点裁决：挂发布仓 main 分支——同 version.json 家族的约定路径）。
+     * `.minisig` 按同名后缀约定（compat/compat-v1.json.minisig）。
+     * **诚实边界**：该路径为契约约定落点，当前尚无生产档案资产——客户端
+     * 拉取失败如实降级（本地兜底 / UNKNOWN），绝不伪造「已接收」。
+     */
+    const val COMPAT_ARCHIVE_JSON: String =
+        "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/compat/compat-v1.json"
 }
