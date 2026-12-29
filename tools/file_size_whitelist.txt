@@ -6,8 +6,5 @@
 # 代码审查 R-02 / D2-04 初筛 >1500 行全部 5 件，与「所在模块零测试」（R-03）
 # 叠加，按审查 §6 第 2 项登记为限时债务 —— 到期未拆由第 34 步门禁红灯兜底。
 
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt    # <N-ENG-012> 拆分计划：按设置分区拆子屏（外观 / 主题 / 权限 / 系统分组），与 :feature:settings 补单测（R-03）同批推进 过期:v0.13.0
-feature/plugins/src/main/kotlin/com/abyss/tools/feature/plugins/PluginScreens.kt    # <N-ENG-012> 拆分计划：按插件卡片组件族拆分（列表 / 详情 / 分享入口） 过期:v0.13.0
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt    # <N-ENG-012> 拆分计划：壳层按职责拆分（导航装配 / 弹层宿主 / 返回栈接线） 过期:v0.13.0
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/AbyssGlassBottomBar.kt    # <N-ENG-012> 拆分计划：玻璃底栏组件族拆分（底栏主体 / 透镜动画 / 拖拽换页手势） 过期:v0.13.0
-tools/publish_release.py    # <N-ENG-012> 拆分计划：发布编排按阶段拆分（打包 / 校验 / 上传 / 归档），门禁逻辑与执行序列分离 过期:v0.13.0
+app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt    # <N-ENG-012> 拆分计划：壳层按职责拆分（导航装配 / 弹层宿主 / 返回栈接线）；P7 批次裁决延后——30 处地标锚 + 双壳 I-10 纪律 + 返回栈回归面最重，独立批次实施 过期:v0.13.0
+tools/publish_release.py    # <N-ENG-012> 拆分计划：发布编排按阶段拆分（打包 / 校验 / 上传 / 归档），门禁逻辑与执行序列分离；P7 批次裁决延后——发布管线为下次正式发布即消费面，拆分须在非发布窗口独立批次过全链自测 过期:v0.13.0

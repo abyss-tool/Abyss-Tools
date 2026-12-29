@@ -62,7 +62,7 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/ToolAccess.kt :: val dep
 # ── N-EXP-002（v0.12）：统一会话日志与撤销中心 ──────────────────────────
 core/shell/src/main/kotlin/com/abyss/tools/core/shell/SessionLog.kt :: object SessionLogHub :: ActionRunner 终态全局入账挂点
 core/shell/src/main/kotlin/com/abyss/tools/core/shell/SessionLog.kt :: object RollbackRegistry :: 撤销提供方全局注册表
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: const val SESSION = "session" :: 会话分区入口（撤销中心 UI）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsSections.kt :: const val SESSION = "session" :: 会话分区入口（撤销中心 UI）
 
 # ── N-POL-001（v0.12）：权限策略模板与差异预览 ──────────────────────────
 feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/PolicyTemplate.kt :: object PolicyVerifiedActions :: 策略操作 VerifiedAction 工厂（读回断言）
@@ -116,13 +116,13 @@ core/update/src/main/kotlin/com/abyss/tools/core/update/ManifestCache.kt :: clas
 core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateManager.kt :: var eventListener: :: 整包校验 / 补丁合成耗时事件汇出口（N-UPD-006 Phase 0 基线采集）
 core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateTracer.kt :: val checkMs: Long = 0L :: summary 导出 T_check / verify_ms / 合成耗时 / D_ratio（N-UPD-006）
 app/src/main/kotlin/com/abyss/tools/AbyssApplication.kt :: val manifestCache = ManifestCache( :: 装配：清单协商缓存 + 提速开关读取口（N-UPD-006）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: updateManager.eventListener = tracer::emit :: 设置页把会话 tracer 挂到核心层事件汇出口（N-UPD-006）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/UpdateSectionPage.kt :: updateManager.eventListener = tracer::emit :: 设置页把会话 tracer 挂到核心层事件汇出口（N-UPD-006）
 
 # ── N-UPD-004 v3 保留段 · 0.4 P0 硬卡死根治（跨版本补丁链全路径一次合成）──
 core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateChecker.kt :: val patchChain: List<PatchInfo> = emptyList(), :: 补丁链全路径字段（0.4：只装首跳与期望门禁结构性冲突的根治）
 core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateChecker.kt :: private suspend fun resolvePatchChain( :: BFS 全链解析（NB-35 修复 + 全路径返回，回退整包诚实语义）
 core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateManager.kt :: suspend fun downloadAndSynthesizeChain( :: 跨版本补丁链一次合成到终态（0.4 P0 根治：终态复核 + 产物清零）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: expectationFallbackUsed :: 期望违约回退闩（0.4：只允许一次整包回退，绝不循环）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/UpdateSectionPage.kt :: expectationFallbackUsed :: 期望违约回退闩（0.4：只允许一次整包回退，绝不循环）
 
 # ── 门禁自保（15/15 步）：新脚本接入 local_gate ────────────────────────
 tools/local_gate.sh :: validate_patch_channel.py :: N-UPD-004 差分链契约门禁接入 local_gate [15/15]
@@ -251,7 +251,7 @@ feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt ::
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceRenderCache.kt :: fun renderCacheKey( :: 渲染缓存键参数指纹（纯 JVM 可单测，N-WP-006 §2.3）
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceRenderCache.kt :: object AppearanceRenderCache :: 渲染产物进程级单 entry 缓存（N-WP-006 §2.3 重建首帧即恢复）
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceSettings.kt :: fun legacyScrimMigrates( :: 存量蒙层等值迁移判定（纯 JVM，N-WP-006 §2.1）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: init { :: 仓储一次性蒙层迁移落点（N-WP-006 §2.1 升级即全彩）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsRepository.kt :: init { :: 仓储一次性蒙层迁移落点（N-WP-006 §2.1 升级即全彩）
 # ── DC-020 · 分页动效 Token 契约（abyss-paging-motion-v1，2026-12-10）──
 core/common/src/main/kotlin/com/abyss/tools/core/common/PagingMotionTokens.kt :: object PagingMotionTokens :: 契约常量唯一数值来源（DC-020 §3，A/B/C 三组 24 字段 + validate fail-closed）
 core/common/src/main/kotlin/com/abyss/tools/core/common/ElasticMath.kt :: object ElasticMath :: 阻尼与弹簧闭式解（DC-020 §3，View 层不得另写插值）
@@ -303,8 +303,8 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: Modifier.clearWindowStale
 # 让这些过渡动画能自主选择」。#231 直切收口后由本规格恢复为六样式，快照覆盖层
 # 单活组合架构根治转场期双页并存（重影）复发面。
 # ── N-WP-009 v2（2026-12-11）：设置页壁纸分区重组与自定义壁纸直通 ────
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun CustomWallpaperPage( :: 自定义壁纸三级页（N-WP-009 v3 FR-001，设置壳承载页头）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun startWallpaperBridge( :: 系统壁纸桥一键启动源联动（N-WP-009 v2：桥卡保留为唯一壁纸源快捷开关）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/AppearanceSectionPage.kt :: private fun CustomWallpaperPage( :: 自定义壁纸三级页（N-WP-009 v3 FR-001，设置壳承载页头）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsThemeCards.kt :: private fun startWallpaperBridge( :: 系统壁纸桥一键启动源联动（N-WP-009 v2：桥卡保留为唯一壁纸源快捷开关）
 feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScreen.kt :: fun CustomWallpaperBody( :: 自定义壁纸主体（相册选图/视频，设置三级页与工具页共用，N-WP-009 v3 FR-003）
 
 # ── ARC-014 · 霓虹夜城赛博主题档（2026-12-11）────────────────────
@@ -321,7 +321,7 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundPol
 # CyberpunkSkin 枚举 / NightCitySkinCard 皮肤卡两地标随源删除而退役，
 # 合并世界以强调色分发 + 编号 dock 两新地标接续守卫；四角 L 角标地标随
 # M4 无框色块批次（v0.12.37「取消所有边框」用户指令）随源删除而退役。
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun CyberpunkThemeCard( :: 赛博档主题卡入口（ARC-014 D-3 互斥开关；v0.12.37 M4 后强调色单控点击轮换档内常驻）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsThemeCards.kt :: internal fun CyberpunkThemeCard( :: 赛博档主题卡入口（ARC-014 D-3 互斥开关；v0.12.37 M4 后强调色单控点击轮换档内常驻）
 
 # ── FEAT-046 M3 · 全页适配批次（2026-12-12，v0.12.35）────────────────
 # 用户指令「二级/三级界面等全部更改；整体更模块化（底栏不紧贴边界、悬浮在
@@ -709,7 +709,7 @@ feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/McpScreen.kt :: fu
 # ── N-PRW-001 · 提权工作台（2026-12）──────────────────────────────
 core/common/src/main/kotlin/com/abyss/tools/core/common/WorkbenchState.kt :: fun compute( :: 提权工作台派生态（纯 JVM：档位/下一档缺失/解锁计数/四态，零第二套判定）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun PrivilegeWorkbenchCard( :: 提权工作台卡（设置→权限分区：阶梯/四态行/系统事实折叠，首屏卡零改动）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: PrivilegeWorkbenchCard( :: 权限分区接入工作台（归墟卡之后）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/PermissionSectionPage.kt :: PrivilegeWorkbenchCard( :: 权限分区接入工作台（归墟卡之后）
 app/src/main/kotlin/com/abyss/tools/privilege/CapabilityGuideIntents.kt :: fun openShizukuActivation( :: SHIZUKU_ACTIVATION 分支（T0/T1 只发 Intent 不 exec）
 app/src/main/kotlin/com/abyss/tools/privilege/WorkbenchStateMapper.kt :: fun rememberPrivilegeWorkbenchState( :: 工作台状态装配（双壳同构注入）
 
@@ -739,7 +739,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.
 app/src/main/kotlin/com/abyss/tools/appearance/AppearanceProvider.kt :: Binder.getCallingUid() :: 外观 Provider 签名双向鉴权入口
 app/src/main/kotlin/com/abyss/tools/appearance/AppearancePublisher.kt :: fun refresh() :: 外观快照发布器（先验签后发布）
 feature/plugins/src/main/kotlin/com/abyss/tools/feature/plugins/PluginAppLauncher.kt :: fun attachAppearanceHint( :: 拉起外观修订号提示（白名单恰三包）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: val appearancePulse :: 外观域组合读数（发布观察者的观察源）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsRepository.kt :: val appearancePulse :: 外观域组合读数（发布观察者的观察源）
 app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: AppearancePublishObserver( :: 设置变化 → 快照重发布接线
 
 # ── P2-A 设备识别与兼容性裁决（N-DPR-001 / N-DCP-001，2026-12-29）────────────
