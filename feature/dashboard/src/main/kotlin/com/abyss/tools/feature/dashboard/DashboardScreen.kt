@@ -89,7 +89,7 @@ import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.component.rememberSheetHideExit
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
-import com.kyant.backdrop.Backdrop
+import com.abyss.tools.core.designsystem.glass.GlassBackdrop
 import kotlinx.coroutines.launch
 
 /**
@@ -152,7 +152,7 @@ data class EffectOverview(
 
 @Composable
 fun DashboardScreen(
-    backdrop: Backdrop?,
+    backdrop: GlassBackdrop?,
     updateManager: UpdateManager,
     onOpenTool: (String) -> Unit,
     bottomClearance: Dp,
@@ -760,7 +760,7 @@ private fun StorageCard(
 
 @Composable
 private fun UpdateCard(
-    backdrop: Backdrop?,
+    backdrop: GlassBackdrop?,
     updateUi: UpdateUi,
     onCheck: () -> Unit,
 ) {

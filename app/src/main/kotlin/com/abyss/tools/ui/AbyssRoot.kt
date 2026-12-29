@@ -224,7 +224,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.sign
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
-import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.abyss.tools.core.designsystem.glass.GlassLayerBackdrop
 
 /**
  * 屏幕路由（自维护返回栈 —— 框架期不引 navigation-compose，跳转语义
@@ -587,7 +587,7 @@ fun AbyssRoot(
     val registry = ServiceRegistry
     // v0.9.6：glassEnabled 保留参数位用于 API 能力降级；单次会话内 runCatching
     // 单项降级（blur/lens/renderEffect 各自守卫），不再由跨会话断路器控制。
-    val backdrop: LayerBackdrop? = if (glassEnabled) rememberAbyssBackdrop() else null
+    val backdrop: GlassLayerBackdrop? = if (glassEnabled) rememberAbyssBackdrop() else null
     // N-UI-009 §5.2：backStack / stateHolder 改由 MainActivity 上提注入
     //（主题壳之外）—— 主题开关、底栏 ⇄ 右舷舰轨布局切换时栈深与滚动
     // 位置保持；冷启动 / 进程重建仍由既有序列化恢复（ saver 逻辑随参数
