@@ -350,12 +350,15 @@ private fun PagingScreenRouter(
         // 设置权限分区三处入口，双壳同构）。
         Screen.Nexus -> {
             val nexusConsole = rememberNexusConsoleState(shizukuStatus, privilegeSnapshot)
+            // FR-008：页面进入即重探设备读数（不跨会话缓存旧读数）
+            LaunchedEffect(Unit) { registry.deviceRepositoryOrNull()?.refresh() }
             NexusConsoleScreen(
                 state = nexusConsole,
                 onBack = { backStack.pop() },
                 onRefresh = { registry.refreshNexus() },
                 onStartRoot = { registry.startNexus() },
                 onOpenShizuku = deps.onOpenShizuku,
+                onReprobeDevice = { registry.deviceRepositoryOrNull()?.refresh() },
             )
         }
 

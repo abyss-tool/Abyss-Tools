@@ -745,3 +745,11 @@ app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: AppearancePublishObserver
 # ── P2-A 设备识别与兼容性裁决（N-DPR-001 / N-DCP-001，2026-12-29）────────────
 core/device/src/main/kotlin/com/abyss/tools/core/device/adjudicate/CompatAdjudicator.kt :: fun adjudicate( :: P2-A 裁决内核唯一入口（N-DCP-001 FR-003；输出域不含 UNTESTED）
 core/device/src/main/kotlin/com/abyss/tools/core/device/compat/CompatVerdict.kt :: fun allowsHighPrivilege(): Boolean = status == CompatibilityStatus.VERIFIED && dataSource.isEligible :: E1 资格门（FR-005 / P2A-G-1）
+
+# ── P3 设备装配与组合层（N-DPR-001 0.4 / N-DCP-001 0.4，2026-12-29）──────────
+core/device/src/main/kotlin/com/abyss/tools/core/device/compose/CompatComposer.kt :: fun compose( :: P3 组合层唯一入口（N-DCP-001 §3.6 步骤 5；UNTESTED 唯一产生面）
+app/src/main/kotlin/com/abyss/tools/device/DeviceRepository.kt :: AdapterRegistryQuery { false } :: P3 空注册表默认（P2-B 落地前如实 UNTESTED）
+app/src/main/kotlin/com/abyss/tools/device/AndroidDeviceProbe.kt :: override suspend fun probe( :: P3 双通道探测（Build.* + 特权 shell 三固定命令）
+app/src/main/kotlin/com/abyss/tools/device/DeviceRepository.kt :: fun refresh() :: P3 设备读数单一事实源（FR-008 全量重探不跨会话缓存）
+feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/DeviceEnvironmentPanel.kt :: fun DeviceEnvironmentCard( :: P3 权限中心设备环境分区（FR-016）
+feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/CompatPanel.kt :: fun CompatCard( :: P3 权限中心兼容性分区（组合层 verdict 唯一消费形态）

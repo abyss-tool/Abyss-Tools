@@ -41,6 +41,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.abyss.tools.core.shell.UndoCenter
@@ -105,6 +107,9 @@ import com.abyss.tools.appearance.AppearanceSnapshotFactory
 import com.abyss.tools.plugin.api.PluginContract
 import com.abyss.tools.privilege.AndroidPrivilegeProbe
 import com.abyss.tools.privilege.PrivilegeRepository
+import com.abyss.tools.device.AndroidDeviceProbe
+import com.abyss.tools.device.DeviceRepository
+import com.abyss.tools.device.toDeviceFacet
 import java.io.File
 
 /**
@@ -172,6 +177,13 @@ object ServiceRegistry {
      * 仪表盘 / 功能页 / 引导页 / 伪装模式卡全部消费同一份快照。
      */
     lateinit var privilegeRepository: PrivilegeRepository
+
+    /**
+     * 设备环境读数单一事实源（N-DPR-001 FR-008，P3）：`StateFlow<DeviceProfile?>`
+     * 去重扇出；兼容性组合层输出伴生流（`compatibility`——UI 唯一消费形态，
+     * N-DCP-001 §3.6 强制句②）。装配在归墟门面之后（通道二依赖 nexusShellGateway）。
+     */
+    lateinit var deviceRepository: com.abyss.tools.device.DeviceRepository
 
     // ── N-NXS：归墟引擎（第 7 Provider / 唯一取权入口 / 常驻 Binder 监控）─────
 
@@ -270,6 +282,18 @@ object ServiceRegistry {
      */
     fun nexusFacet(): NexusFacet = runCatching { nexusRuntime.state.value.toFacet() }
         .getOrDefault(NexusFacet.UNPROBED)
+
+    /**
+     * 设备环境读数在统一权限快照里的展示面（N-DPR-001 §5，P3）。
+     * 装配顺序防御：设备仓储晚于首帧权限探测装配时如实「未探测」，绝不猜。
+     */
+    fun deviceFacet(): com.abyss.tools.core.common.DeviceFacet =
+        deviceRepositoryOrNull()?.profile?.value?.toDeviceFacet()
+            ?: com.abyss.tools.core.common.DeviceFacet.UNPROBED
+
+    /** 设备仓储（装配顺序防御：未装配返回 null）。 */
+    fun deviceRepositoryOrNull(): com.abyss.tools.device.DeviceRepository? =
+        if (this::deviceRepository.isInitialized) deviceRepository else null
 
     /** Root 激活归墟；返回人话结果（UI 直接展示），并触发一次重探。 */
     fun startNexus(): String {
@@ -412,7 +436,11 @@ object ServiceRegistry {
         // ARC-011：权限能力探测 + 快照仓储（init 即探测一次，首帧不展示假态）
         // N-NXS-001 FR-003：归墟运行态并入同一份快照 —— 探测时延迟读取，装配顺序无关。
         privilegeRepository = PrivilegeRepository(
-            AndroidPrivilegeProbe(appContext, nexusState = { nexusFacet() }),
+            AndroidPrivilegeProbe(
+                appContext,
+                nexusState = { nexusFacet() },
+                deviceState = { deviceFacet() },
+            ),
         )
 
         // N-DO-001：设备管理器面板网关（官方 DPM 通道，receiver 组件名在此装配）
@@ -481,6 +509,15 @@ object ServiceRegistry {
         runtimeScope.launch {
             nexusRuntime.state.collect { privilegeRepository.refresh() }
         }
+        // P3（N-DPR-001 FR-002/008）：设备环境读数仓储——通道二经 nexusShellGateway
+        //（I-10 唯一取权入口，只读不取权）；特权通道可用性随归墟运行态扇出，
+        // 变化即自动重探。P2-B/P5/P4 落地前：注册表 / 档案源 / 执行记录库如实为空。
+        deviceRepository = com.abyss.tools.device.DeviceRepository(
+            probe = com.abyss.tools.device.AndroidDeviceProbe(gateway = nexusShellGateway),
+            shellAvailability = nexusRuntime.state
+                .map { it.toFacet().ready }
+                .distinctUntilChanged(),
+        )
         // ADR-020 D-4 授权点桥：会话令牌签发前经归墟取权裁决（双读窗口见 NexusMigration）。
         // 取权口径同步桥接到 Binder 线程；唯一取权入口仍是 PrivilegeClient。
         val hostGrantGate = HostGrantGate(
