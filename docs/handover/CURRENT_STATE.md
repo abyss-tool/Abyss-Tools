@@ -48,7 +48,7 @@
 | **P4 验收** | ✅ **通过**（报告 `2026-12-29_P4最终验收报告.md`：DoD 20 项全过；测试报告 `2026-12-29_P4_ROOT_SU后端与执行闭环测试报告.md`——58 例 + §10.2 矩阵闭合 + UNTESTED 5 项登记；安全审查 `docs/reviews/security/2026-12-29_P4安全审查报告.md`——十二红线全 PASS） |
 | **P4 合并状态** | ⏸ **PR 保持可合并状态、未合并**——auto-release 在 main push 自动签发 APK 正式发布（v0.12.170 已发 27MB APK 可证）；任务书明令不得通过合并间接触发未经授权发布；合并决策归负责人（或指示 `[skip release]` 标记路径） |
 | **P4 独立最终审查** | ✅ **完成**（DL-015：F1 会话恢复语义 A 类 + F2 授权事实口径 B 类——修复 + 6 回归测试，套件 58→64；PR #415 终态 head `ae587eaf` CI 4/4 绿；P4 验收 PASS） |
-| **P5 编码** | ✅ **完成（stacked PR #416 开启未合并）**：分支 `feat/p5-compat-archive` 基于 P4 分支——CompatArchiveTrust（detached 验签，信任键集可注入，生产信任根事实源零改动）+ CompatArchiveChain（拉取→验签→矩阵+防回滚高水位→minApp→接收；四层读取层级；G-11 会话=进程生命周期）+ Android 装配（缓存/高水位/OkHttp/内置空档案集）+ 组合层同源桥接 + UI 数据源展示；**22 场景全 Mock 矩阵（真实 Ed25519）18+ 既有全绿**；A1 冻结冲突发现并修复（AbyssChannels 还原冻结态 + 常量迁 CompatArchiveChannels） |
+| **P5 编码** | ✅ **完成（stacked PR #416 开启未合并 · CI 4/4 绿 `64a13a10`）**：分支 `feat/p5-compat-archive` 基于 P4 分支——CompatArchiveTrust（detached 验签，信任键集可注入，生产信任根事实源零改动）+ CompatArchiveChain（拉取→验签→矩阵+防回滚高水位→minApp→接收；四层读取层级；G-11 会话=进程生命周期）+ Android 装配（缓存/高水位/OkHttp/内置空档案集）+ 组合层同源桥接 + UI 数据源展示；**22 场景全 Mock 矩阵（真实 Ed25519）18+ 既有全绿**；A1 冻结冲突发现并修复（AbyssChannels 还原冻结态 + 常量迁 CompatArchiveChannels） |
 | **P5 验收** | ✅ **PASS（软件工程；生产分发 UNTESTED）**（报告 `2026-12-29_P5最终验收报告.md`；安全审查十二项 PASS；N-DCP-001 0.6 + DC-027 0.4 + DL-015） |
 | **整体集成验收** | ✅ **PASS**（`2026-12-29_P4-P5整体交付与集成验收报告.md`：阶段间接口逐项核对；全仓 JVM 889/889 零失败零跳过） |
 | P5 之后 / Release | 未开始（须负责人另行授权） |
