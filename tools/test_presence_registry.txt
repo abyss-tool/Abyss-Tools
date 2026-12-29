@@ -6,13 +6,16 @@
 # 代码审查 R-03 / D3-02 初筛 9 个 test_kt == 0 模块全量登记 —— 其中
 # :core:linux-runtime 属 P0 契约模块（审查建议升 S1 讨论），补齐为该批次
 # 首要整改项；Compose UI 层以状态机 / 导航单测或截图测试补齐。
+#
+# 销记记录（P6 批次，2026-12-29，基线 main 80c4f565 / v0.12.171）：
+# 八个非 vendored 模块全部补齐测试并销记 —— :core:linux-runtime（AIDL 契约
+# 面钉死 + toContract 映射 + defaultSessionSpec + 信任源 + 错误翻译，31 例）、
+# :feature:dashboard（存储卡钳制/除零 + 概览合计，8 例）、:feature:navhub
+# （ToolCatalog 同源断言，9 例）、:feature:plugins（分类/权限展示映射，6 例）、
+# :feature:onboarding（OnboardingNav 页序状态机提取 + heroFor，12 例）、
+# :feature:settings（分区注册表 + kindLabel/humanBytes + suggestionFor，12 例）、
+# :feature:island（装配值派生 + 预设色往返，6 例）、:feature:interactive
+# （MpkgExtractor fail-closed 阶梯 + register 清单语义，9 例）。
+# 同批修复：PackageCallerTrust 动态优先序（注释-实现矛盾，D-P6-1）。
 
 :vendor:backdrop    # <N-ENG-012> vendored 上游快照（Kyant0/AndroidLiquidGlass，Apache-2.0 + 本仓热修），测试义务归上游，常驻豁免
-:core:linux-runtime    # <N-ENG-012> P0 契约模块：AIDL 契约宿主副本与会话签发 —— 补 INexusRuntime 契约边界 / 签发续期单测（审查 R-03 建议升 S1） 过期:v0.13.0
-:feature:dashboard    # <N-ENG-012> 仪表盘 Compose UI —— 补状态机 / 存储卡数据流单测 过期:v0.13.0
-:feature:navhub    # <N-ENG-012> 导航底座 —— 补路由表一致性单测（与 ToolCatalog 同源断言） 过期:v0.13.0
-:feature:plugins    # <N-ENG-012> 插件页 Compose UI —— 补插件状态四通道 / 索引渲染单测 过期:v0.13.0
-:feature:onboarding    # <N-ENG-012> 引导页 Compose UI —— 补页序状态机单测 过期:v0.13.0
-:feature:settings    # <N-ENG-012> 设置页 Compose UI（含 5,296 行 SettingsScreen，与 R-02 拆分计划同批）—— 补分区状态机单测 过期:v0.13.0
-:feature:island    # <N-ENG-012> 岛屏 Compose UI —— 补悬浮窗装配状态单测 过期:v0.13.0
-:feature:interactive    # <N-ENG-012> 交互实验室 Compose UI —— 补交互模式状态机单测 过期:v0.13.0
