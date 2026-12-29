@@ -59,6 +59,7 @@ import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.glass.GlassBackdrop
 import com.abyss.tools.core.plugin.PluginChannelClient
 import com.abyss.tools.core.plugin.PluginIndex
 import com.abyss.tools.core.plugin.PluginIndexEntry
@@ -68,7 +69,6 @@ import com.abyss.tools.core.plugin.PluginPatchChannel
 import com.abyss.tools.core.plugin.PluginRepository
 import com.abyss.tools.core.update.PatchReport
 import com.abyss.tools.plugin.api.PluginContract
-import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -90,7 +90,7 @@ fun PluginDetailScreen(
     repository: PluginRepository,
     channelClient: PluginChannelClient,
     installer: PluginInstaller,
-    backdrop: Backdrop?,
+    backdrop: GlassBackdrop?,
     onBack: () -> Unit,
     onPluginsChanged: () -> Unit = {},
     /** 已安装插件的「进入插件页面」动作（宿主路由到真实功能页）。 */
@@ -195,7 +195,7 @@ private fun PluginDetailContent(
     index: PluginIndex,
     channelClient: PluginChannelClient,
     installer: PluginInstaller,
-    backdrop: Backdrop?,
+    backdrop: GlassBackdrop?,
     onBack: () -> Unit,
     onPluginsChanged: () -> Unit,
     onEnterPlugin: (() -> Unit)? = null,
