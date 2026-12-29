@@ -1,7 +1,7 @@
 # N-RTB-001 · Root 后端适配与权限分级验证
 
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力 · 权限引擎）  
-> 状态：**已登记 · 待实施（P2～P4 分批落地；Track B 研究轨道仅登记不集成）** ｜ 优先级：**P1** ｜ 里程碑：**M6** ｜ 承载形态：**`:core:privilege` SPI 扩展 + `core:shell` root 探测/通道 + `:app` 装配 + 权限中心 UI** ｜ 基线：**v0.12.157 / versionCode 326（main 1e181ce7）** ｜ 编制日期：**2026-12-28**
+> 状态：**已登记 · 实施中（P2-B 已落地；P4 Track A 与 UI 分区待授权）** ｜ 优先级：**P1** ｜ 里程碑：**M6** ｜ 承载形态：**`:core:privilege` SPI 扩展 + `core:shell` root 探测/通道 + `:app` 装配 + 权限中心 UI** ｜ 基线：**v0.12.168 / main `349c7419`（P2-B 批次）** ｜ 编制日期：**2026-12-28**
 
 | 项 | 值 |
 | --- | --- |
@@ -98,7 +98,7 @@
 
 | 编号 | 需求描述 |
 |---|---|
-| FR-014 | 引擎前置状态（纯 JVM，`:core:privilege`）：`INSPECTING → DEVICE_IDENTIFIED → COMPATIBILITY_CHECKING → COMPATIBILITY_CONFIRMED`，异常态 `UNSUPPORTED / UNKNOWN_DEVICE`；与既有授权段（`AUTHORIZATION_PENDING / AUTHORIZING / VERIFYING / AUTHORIZED`，映射归墟激活与 grant 流）和既有失败语义（`PERMISSION_DENIED / AUTHORIZATION_FAILED / VERIFICATION_FAILED / SESSION_EXPIRED / SESSION_REVOKED / ERROR`，映射 `GrantErrorCode` 与 `NexusPhase.Failed`）**逐态有明确转换条件**，不另起第二状态机（扩展 `NexusModels` 或新增前置枚举 + 映射）。**`SESSION_REVOKED` 仅指 App 内部会话撤销**（FR-012 (a)）；root 管理器侧 su 授权被撤是外部事实（FR-012 (b)），按 `PERMISSION_DENIED` / `VERIFICATION_FAILED` 收敛，不占用 `SESSION_REVOKED`。**前置段消费组合层 verdict（E2-b）**：`COMPATIBILITY_CHECKING` 的输入是组合层产出的 verdict（`N-DCP-001` §3.6 强制句②：不得绕过组合层直接读取裁决器原始输出或档案声明状态）；`allowsHighPrivilege` 为 false（含裁决级 UNKNOWN、无唯一最大元冲突、来源无资格）→ 不进入授权段，收敛到前置异常态（具体态名随 P2-B 状态机实施定稿；证据标注原因类别：不可判定 / 冲突 / 来源无资格）。 |
+| FR-014 | 引擎前置状态（纯 JVM，`:core:privilege`）：`INSPECTING → DEVICE_IDENTIFIED → COMPATIBILITY_CHECKING → COMPATIBILITY_CONFIRMED`，异常态 `UNSUPPORTED / UNKNOWN_DEVICE`；与既有授权段（`AUTHORIZATION_PENDING / AUTHORIZING / VERIFYING / AUTHORIZED`，映射归墟激活与 grant 流）和既有失败语义（`PERMISSION_DENIED / AUTHORIZATION_FAILED / VERIFICATION_FAILED / SESSION_EXPIRED / SESSION_REVOKED / ERROR`，映射 `GrantErrorCode` 与 `NexusPhase.Failed`）**逐态有明确转换条件**，不另起第二状态机（扩展 `NexusModels` 或新增前置枚举 + 映射）。**`SESSION_REVOKED` 仅指 App 内部会话撤销**（FR-012 (a)）；root 管理器侧 su 授权被撤是外部事实（FR-012 (b)），按 `PERMISSION_DENIED` / `VERIFICATION_FAILED` 收敛，不占用 `SESSION_REVOKED`。**前置段消费组合层 verdict（E2-b）**：`COMPATIBILITY_CHECKING` 的输入是组合层产出的 verdict（`N-DCP-001` §3.6 强制句②：不得绕过组合层直接读取裁决器原始输出或档案声明状态）；`allowsHighPrivilege` 为 false（含裁决级 UNKNOWN、无唯一最大元冲突、来源无资格）→ 不进入授权段，收敛到前置异常态。**前置异常态名（P2-B 0.4 定稿）**：`UNSUPPORTED` = 档案声明式排除；`UNKNOWN_DEVICE` = 其余一切不具资格情形——UNKNOWN 各路径（无档案 `NO_PROFILE` / 无匹配 `NO_MATCH` / 不可判定 `S2` / 无唯一最大元冲突 `CONFLICT`）/ 来源无资格（VERIFIED ∧ 非 `REMOTE_CURRENT`，E1）/ 基准非 VERIFIED（THEORETICAL / UNTESTED / PATCHED）/ 后端 adapterId 未注册（组合层路径②）——原因类别枚举 `CompatibilityRejectionReason`（七类，人话）逐一可追溯，绝不吞掉。作用域归属经组合层 `SCOPE_ADAPTER` 证据标注解析（`N-DCP-001` 0.5 集成协议——UNKNOWN 输出携带作用域归属；无档案全局态无标注 → `NO_PROFILE`）。 |
 | FR-015 | 任何验证失败不得进入 AUTHORIZED（断言失败 / 快照不可用 / 授权被拒均收敛到对应失败态 + 人话原因）。 |
 
 ### 4.5 权限中心 UI（P3）
@@ -118,12 +118,15 @@ enum class PrivilegeElevation { NORMAL_APP, ADB_SHELL, SHIZUKU,
 
 enum class BackendTrack { EXISTING_ROOT, TEMPORARY_ROOT_RESEARCH }
 
+// P2-B 0.4 定稿：后端运行时状态（与元数据声明分离；Track B 占位恒 REGISTERED）
+enum class BackendStatus { REGISTERED, AVAILABLE, UNAVAILABLE, ERROR }
+
 data class BackendMetadata(
     val id: String, val version: String, val track: BackendTrack, val displayName: String,
     val authMethods: List<String>, val deviceScope: String, val systemScope: String,
     val requiredPermissions: List<String>, val riskLevel: String,
-    val verificationStatus: CompatibilityStatus,      // N-DCP-001 六状态
-    val sourceUrl: String?, val licenseState: String,
+    val verificationStatus: CompatibilityStatus,      // 值域四态（P2-B 0.4）：VERIFIED / THEORETICAL / UNSUPPORTED / UNKNOWN
+    val sourceUrl: String?, val licenseState: String, // sourceUrl = 公开来源标识（CVE / 仓库 URL；null = 不可核实）
 )
 
 interface PrivilegeBackend {
@@ -136,6 +139,22 @@ interface PrivilegeBackend {
     suspend fun revokeAuthorization(): Result<Unit>
     suspend fun closeSession(): Result<Unit>
 }
+
+// P2-B 0.4 定稿：引擎统一相位（FR-014 前置段 + 授权段 + 失败态；新增枚举 + 映射路线）
+enum class PrivilegeEnginePhase { INSPECTING, DEVICE_IDENTIFIED, COMPATIBILITY_CHECKING,
+    COMPATIBILITY_CONFIRMED, UNSUPPORTED, UNKNOWN_DEVICE, AUTHORIZATION_PENDING,
+    AUTHORIZING, VERIFYING, AUTHORIZED, PERMISSION_DENIED, AUTHORIZATION_FAILED,
+    VERIFICATION_FAILED, SESSION_EXPIRED, SESSION_REVOKED, ERROR }
+
+// 六级判定内核（FR-005 / §4.2.1：断言读回结构化结果 → 就低就实判级 + 证据链）
+object ElevationJudge { fun evaluate(readback: IdentityReadback, requiredCapabilities: Set<String>): Verdict }
+
+// 前置段评估器（FR-011 L1 资格门；组合层 verdict 唯一输入）
+object PreFlight { fun evaluate(profile: DeviceProfile?, verdicts: List<CompatVerdict>,
+    records: List<CompatProfile>, adapterId: String, registry: AdapterRegistryQuery): Outcome }
+
+// 并发安全状态机（CAS 原子推进；非法转换必拒；终局态仅 restart 显式重开）
+class EngineStateMachine { fun advance(to: PrivilegeEnginePhase, reason: String): PrivilegeEnginePhase? }
 ```
 
 ## 6. 实施批次（P2～P4）
@@ -170,3 +189,4 @@ interface PrivilegeBackend {
 | 0.1 | 2026-12-28 | 落库版（P1 文档批次）：双轨道 SPI + 权限六级与身份断言 + ROOT_SU 行为定义 + 状态机前置段 + 权限中心 UI 边界；Track B 仅登记不集成。 |
 | 0.2 | 2026-12-28 | P1.1 审计修订：(a) 新增 §4.2.1 六级判定依据表 + 四条判定红线（UID=0 ≠ 完整系统能力 / Shizuku 不自动等于固定等级 / CapEff 单独不证明 / 未断言维度不得假定通过）；(b) FR-012 重写为双撤销语义（SESSION_REVOKED 内部会话 ≠ SUPERUSER_GRANT_REVOKED 管理器授权，禁止混淆表述）；(c) FR-014 注明 SESSION_REVOKED 仅指内部会话；(d) 门禁步数口径对齐 37 步。 |
 | 0.3 | 2026-12-29 | P2-A 规格修订批次（签批表裁决联动，基线 main `bf221fe0`；本规格实施批次 P2～P4 授权另行）：(E2-a) FR-011 授权流前置 L1 资格门——`allowsHighPrivilege` 为 false 不进入授权段，Track A 不设例外（G-1 E1 / G-7 / G-6）；(E2-b) FR-014 前置段消费组合层 verdict（`N-DCP-001` §3.6 强制句②），不可判定 / 冲突 / 来源无资格均收敛到前置异常态（R-5b）；(E2-c) FR-012 后端会话与档案来源「会话」两个概念区分（G-11）。 |
+| 0.4 | 2026-12-29 | P2-B 实施批次（负责人任务书《P2-B 全自主研发执行授权》= DL-013；基线 main `349c7419`）：(a) FR-014 前置异常态名定稿——UNSUPPORTED = 声明式排除 / UNKNOWN_DEVICE = 其余不具资格情形（七类原因 `CompatibilityRejectionReason` 可追溯）；(b) `BackendStatus` 枚举定稿（REGISTERED / AVAILABLE / UNAVAILABLE / ERROR）；(c) `BackendMetadata.verificationStatus` 值域定稿四态（UNTESTED / PATCHED 是运行时产物禁携；Track B 占位禁携 VERIFIED——四关未过）；(d) §5 聚合视图补 P2-B 落地内容（统一相位枚举 / 判定内核 / 前置评估器 / 并发安全状态机 / `sourceUrl` = 公开来源标识语义）；(e) 组合层 `SCOPE_ADAPTER` 归属标注消费语义（`N-DCP-001` 0.5 集成协议）。实施范围 = §6 P2 行（SPI + 注册表 + 六级模型 + 状态机前置段，全纯 JVM）；Track A（FR-009/010/011 执行面）与 UI（FR-016 后端分区）仍留 P4。 |

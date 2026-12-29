@@ -185,6 +185,13 @@ object ServiceRegistry {
      */
     lateinit var deviceRepository: com.abyss.tools.device.DeviceRepository
 
+    /**
+     * 权限后端注册表（N-RTB-001 FR-003，P2-B）：双轨分离的注册 / 发现面——
+     * 纯 JVM、零放行（授权仍唯一经 [PrivilegeClient]；本注册表不构成任何取权入口）。
+     * Track B 研究占位（RM-007 四路线）启动即登记；Track A 后端（ROOT_SU）P4 落地。
+     */
+    lateinit var backendRegistry: com.abyss.tools.core.privilege.backend.BackendRegistry
+
     // ── N-NXS：归墟引擎（第 7 Provider / 唯一取权入口 / 常驻 Binder 监控）─────
 
     /** 归墟运行态监控（Binder 发现 / 死亡回调 / 相位扇出）。 */
@@ -509,14 +516,23 @@ object ServiceRegistry {
         runtimeScope.launch {
             nexusRuntime.state.collect { privilegeRepository.refresh() }
         }
+        // P2-B（N-RTB-001 FR-003）：权限后端注册表——Track B 研究占位（RM-007
+        // 四路线，零可执行逻辑）启动即登记；Track A（ROOT_SU）P4 落地。注册表
+        // 只做注册 / 发现，零放行面（授权仍唯一经 PrivilegeClient，I-9 不变）。
+        backendRegistry = com.abyss.tools.core.privilege.backend.BackendRegistry().also { registry ->
+            com.abyss.tools.core.privilege.backend.research.RESEARCH_BACKENDS.forEach(registry::register)
+        }
+
         // P3（N-DPR-001 FR-002/008）：设备环境读数仓储——通道二经 nexusShellGateway
         //（I-10 唯一取权入口，只读不取权）；特权通道可用性随归墟运行态扇出，
-        // 变化即自动重探。P2-B/P5/P4 落地前：注册表 / 档案源 / 执行记录库如实为空。
+        // 变化即自动重探。P2-B 集成：组合层注册查询桥接真注册表（Track B 占位
+        // 计入注册事实；档案源 P5 落地前组合层运行时输出仍为无档案默认态）。
         deviceRepository = com.abyss.tools.device.DeviceRepository(
             probe = com.abyss.tools.device.AndroidDeviceProbe(gateway = nexusShellGateway),
             shellAvailability = nexusRuntime.state
                 .map { it.toFacet().ready }
                 .distinctUntilChanged(),
+            registry = com.abyss.tools.core.device.compose.AdapterRegistryQuery { backendRegistry.isRegistered(it) },
         )
         // ADR-020 D-4 授权点桥：会话令牌签发前经归墟取权裁决（双读窗口见 NexusMigration）。
         // 取权口径同步桥接到 Binder 线程；唯一取权入口仍是 PrivilegeClient。
