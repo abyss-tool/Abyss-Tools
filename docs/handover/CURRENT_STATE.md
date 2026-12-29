@@ -7,7 +7,7 @@
 
 | 项 | 值 |
 |---|---|
-| 主仓 main SHA | `80c4f565`（v0.12.171 bump，**正式发布已完成**）；此前：#415 合并 `3ced70fa`（P4+P5 单次集成，含 #416 stacked 合并 `685f8b99`）、#413 `24f984df`（P2-B 编码）、#411 `611b21cd`（P3 编码）、#409 `64e0a029`（P2-A 独立验收） |
+| 主仓 main SHA | `0e832e56`（发布后 github-actions bot 指标卡刷新，`[skip ci]`）；此前：`80c4f565`（v0.12.171 bump，**正式发布已完成**）、#415 合并 `3ced70fa`（P4+P5 单次集成，含 #416 stacked `685f8b99`）、#413 `24f984df`、#411 `611b21cd`、#409 `64e0a029` |
 | 当前版本 | **v0.12.171 / versionCode 340**（AppInfo ↔ gradle ↔ README 三方一致；Release 双仓资产验收 12/12） |
 | 规格体系 | 422 份（spec_lint）；六份 P2-A 规格已为 **0.3**；local_gate --jvm 37 步 |
 | 模块数 | 61 include（**:core:device 已创建并合并**） |
