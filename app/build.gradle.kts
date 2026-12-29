@@ -124,6 +124,7 @@ kotlin {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:device")) // N-DPR-001 FR-008：设备读数模型 + 组合层（P3）
     implementation(project(":core:preview")) // N-FPV-010：预览入口（分享面板）
     implementation(project(":core:appearance")) // ARC-013：AbyssRoot 背景层 + LocalAppearanceSettings 注入
     implementation(project(":core:wallpaper-bridge")) // N-WP-008 M0：T0 透传（FLAG_SHOW_WALLPAPER）+ T1 语义色接线

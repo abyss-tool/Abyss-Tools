@@ -90,6 +90,12 @@ data class NexusConsoleState(
     val audit: List<NexusAuditRow> = emptyList(),
     /** 激活矩阵：六通道展示行（含分步引导与「未验证」状态）。 */
     val activationChannels: List<NexusActivationChannel> = emptyList(),
+    /** P3 设备环境分区（N-DPR-001 FR-008）：设备读数（null = 未探测）。 */
+    val deviceEnvironment: com.abyss.tools.core.device.model.DeviceProfile? = null,
+    /** P3 设备分区：特权通道降级人话（null = 通道可用）。 */
+    val deviceChannelNote: String? = null,
+    /** P3 兼容性分区（N-DCP-001 §3.6 强制句②）：组合层 verdict（组合层唯一消费形态；空 = 未探测）。 */
+    val compatibility: List<com.abyss.tools.core.device.compat.CompatVerdict> = emptyList(),
 )
 
 @Composable
@@ -99,6 +105,7 @@ fun NexusConsoleScreen(
     onRefresh: () -> Unit,
     onStartRoot: () -> Unit,
     onOpenShizuku: () -> Unit,
+    onReprobeDevice: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var selectedChannel by remember { mutableStateOf<NexusActivationChannel?>(null) }
@@ -117,6 +124,16 @@ fun NexusConsoleScreen(
         NexusStatusCard(state)
 
         NexusTierCard(state, onOpenShizuku = onOpenShizuku)
+
+        // P3：设备环境检测 + 兼容性结果（N-RTB-001 FR-016 权限中心分区；
+        // 组合层 verdict 唯一消费形态——§3.6 强制句②）
+        DeviceEnvironmentCard(
+            profile = state.deviceEnvironment,
+            channelNote = state.deviceChannelNote,
+            onReprobe = onReprobeDevice,
+        )
+
+        CompatCard(verdicts = state.compatibility)
 
         NexusProviderCard(state)
 

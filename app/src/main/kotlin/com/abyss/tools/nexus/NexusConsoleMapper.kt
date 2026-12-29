@@ -38,10 +38,20 @@ fun rememberNexusConsoleState(
     val registry = ServiceRegistry
     val context = LocalContext.current
     val runtime by registry.nexusRuntime.state.collectAsState()
-    return remember(runtime, shizukuStatus, privilegeSnapshot) {
-        buildConsoleState(context, shizukuStatus, privilegeSnapshot, runtime)
+    // P3：设备读数 / 兼容性组合层流（N-DPR-001 FR-008）——装配顺序防御：
+    // 仓储晚于本组合函数首调时按未探测态展示，isInitialized 后自动恢复。
+    val deviceProfile by (registry.deviceRepositoryOrNull()?.profile ?: UNPROBED_PROFILE).collectAsState()
+    val compatibility by (registry.deviceRepositoryOrNull()?.compatibility ?: EMPTY_COMPAT).collectAsState()
+    return remember(runtime, shizukuStatus, privilegeSnapshot, deviceProfile, compatibility) {
+        buildConsoleState(context, shizukuStatus, privilegeSnapshot, runtime, deviceProfile, compatibility)
     }
 }
+
+/** 未探测态空流（装配顺序防御；稳定单例避免每次重组新建）。 */
+private val UNPROBED_PROFILE =
+    kotlinx.coroutines.flow.MutableStateFlow<com.abyss.tools.core.device.model.DeviceProfile?>(null)
+private val EMPTY_COMPAT =
+    kotlinx.coroutines.flow.MutableStateFlow<List<com.abyss.tools.core.device.compat.CompatVerdict>>(emptyList())
 
 /** 设置页权限分区的归墟摘要（轻量：相位 / Binder / uid）。 */
 @Composable
@@ -119,6 +129,8 @@ private fun buildConsoleState(
     shizukuStatus: ShizukuStatus,
     privilegeSnapshot: PrivilegeSnapshot,
     runtime: NexusRuntimeState,
+    deviceProfile: com.abyss.tools.core.device.model.DeviceProfile?,
+    compatibility: List<com.abyss.tools.core.device.compat.CompatVerdict>,
 ): NexusConsoleState {
     val providers = probeProviders(context, shizukuStatus, runtime)
 
@@ -133,6 +145,9 @@ private fun buildConsoleState(
     }.getOrDefault(emptyList())
 
     val adbCommand = NexusStarter.adbCommand(context.packageCodePath)
+    // P3：设备环境读数 + 兼容性组合层输出（N-DPR-001 FR-008；N-DCP-001 §3.6 强制句②
+    // ——UI 只读组合层输出，绝不直读裁决器 / 档案声明状态）。
+    val channelNote = deviceProfile?.fieldNotes?.values?.firstOrNull { it == com.abyss.tools.device.NEED_GRANT }
     return NexusConsoleState(
         phase = runtime.phase.name,
         binderAlive = runtime.binderAlive,
@@ -147,5 +162,8 @@ private fun buildConsoleState(
         tierMissing = privilegeSnapshot.toNextTier?.second?.map { it.label } ?: emptyList(),
         audit = audit,
         activationChannels = NexusConsoleLogic.activationChannels(adbCommand),
+        deviceEnvironment = deviceProfile,
+        deviceChannelNote = channelNote,
+        compatibility = compatibility,
     )
 }

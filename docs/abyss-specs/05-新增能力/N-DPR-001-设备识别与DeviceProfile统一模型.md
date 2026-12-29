@@ -76,7 +76,7 @@ data class DeviceProfile(
 )
 
 interface DeviceProbe {                      // :app 实现，入参显式、失败保守
-    fun probe(shellAvailable: Boolean): DeviceProfile
+    suspend fun probe(shellAvailable: Boolean): DeviceProfile   // P3：通道二经 ShellGateway 挂起执行（0.4）
 }
 
 data class PropReadings(                       // getprop 输出解析结果（P2）
@@ -123,3 +123,4 @@ object PropParsers {                         // 纯 JVM 解析内核 + 夹具单
 | 0.1 | 2026-12-28 | 落库版（P1 文档批次）：DeviceProfile 模型 / 双通道探测 / getprop 白名单 / fail-closed 与零上传红线；实施 P2 起。 |
 | 0.2 | 2026-12-28 | P1.1 审计修订：(a) 关联规格表补 `SEC-003`（FR-006 已引用未列）；(b) §4 代码注释补设备侧 null 语义（读数缺失 ≠ 档案侧通配，指向 `N-DCP-001` FR-004）。 |
 | 0.3 | 2026-12-29 | P2-A 规格修订批次（签批表裁决落地，基线 main `bf221fe0`）：(P1) FR-005 判定规则定稿——`green` 单独成立 → true、`green ∧ flash.locked=0` → null（D-6 = (b)）；取值域 `{true, null}`、不产 `false`（D-9）；澄清句「系统属性读数推断（线索），非硬件证明或 attestation，不参与任何权限判定」；§4 `parseVerifiedBootState` 注释同步。(P2) FR-007 重复 getprop 键规则——同值首见 + 计数、异值不可判 + 计数、绝不静默覆盖；§4 新增 `parseGetpropOutput` 与 `PropReadings`（值表 + 坏行计数 + 重复键计数）。 |
+| 0.4 | 2026-12-29 | P3 装配批次（基线 main `64e0a029`，负责人 P3 授权任务书）：§4 `DeviceProbe.probe` 签名补 `suspend`——通道二（`getprop` / `getenforce` / `uname -r`）经 `ShellGateway.exec` 挂起执行（FR-002 既有语义，接口形态随 P3 实施同步；P2-A 期间无实现无调用方，零破坏）。其余语义零变更。 |

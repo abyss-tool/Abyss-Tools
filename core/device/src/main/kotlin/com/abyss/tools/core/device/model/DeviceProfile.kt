@@ -38,7 +38,12 @@ data class DeviceProfile(
     val fieldNotes: Map<String, String>,
 )
 
-/** 探测接口：:app 实现（P3 装配批）；入参显式、失败保守。 */
+/**
+ * 探测接口：:app 实现（P3 装配批）；入参显式、失败保守。
+ * P3 起 `suspend`——通道二（特权 shell `getprop` / `getenforce` / `uname -r`）经
+ * `ShellGateway.exec` 挂起执行（N-DPR-001 0.4 §4 接口同步）；探测只读不取权，
+ * `shellAvailable` 由调用方（`DeviceRepository`）按归墟状态判定后传入。
+ */
 interface DeviceProbe {
-    fun probe(shellAvailable: Boolean): DeviceProfile
+    suspend fun probe(shellAvailable: Boolean): DeviceProfile
 }

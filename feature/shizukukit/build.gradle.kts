@@ -39,6 +39,7 @@ kotlin {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:device"))
     implementation(project(":core:shell"))
 
     implementation(platform(libs.compose.bom))
