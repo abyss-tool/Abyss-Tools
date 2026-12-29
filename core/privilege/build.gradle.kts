@@ -17,6 +17,10 @@ kotlin {
 dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
+    // N-RTB-001 FR-001/FR-014（P2-B）：SPI 的 checkCompatibility/前置段评估消费
+    // :core:device 的 DeviceProfile / CompatVerdict / CompatProfile（单向依赖，
+    // :core:device 零回依赖——纯 JVM 边界两侧均保持）
+    implementation(project(":core:device"))
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

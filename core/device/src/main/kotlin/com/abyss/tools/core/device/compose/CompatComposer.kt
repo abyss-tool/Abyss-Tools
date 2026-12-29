@@ -65,7 +65,13 @@ object CompatComposer {
         history: AdaptationRecordQuery,
     ): CompatVerdict {
         val matchedId = verdict.matchedProfileId
-            ?: return verdict // UNKNOWN 各路径（无匹配 / S2 / 冲突）无档案命中，原样透传
+            ?: return verdict.copy(
+                // UNKNOWN 各路径（无匹配 / S2 / 冲突）无档案命中，原样透传 +
+                // 作用域归属标注（P2-B 前置段消费：多作用域输出按 adapterId
+                // 解析归属——N-RTB-001 FR-014；无档案全局态不经本分支、无标注）
+                evidence = verdict.evidence +
+                    MatchEvidence("SCOPE_ADAPTER", "adapterId", adapterId),
+            )
         val byId = scopeRecords.associateBy { it.profileId }
         val record = byId[matchedId]
             // 契约防御：裁决器只会命中输入档案，到达这里说明调用方传入了不一致集合——
@@ -74,7 +80,8 @@ object CompatComposer {
                 status = CompatibilityStatus.UNKNOWN,
                 matchedProfileId = null,
                 evidence = verdict.evidence +
-                    MatchEvidence("COMPOSER_CONTRACT_VIOLATION", "profileId", "命中档案 $matchedId 不在作用域档案集内（组合层输入不一致）"),
+                    MatchEvidence("COMPOSER_CONTRACT_VIOLATION", "profileId", "命中档案 $matchedId 不在作用域档案集内（组合层输入不一致）") +
+                    MatchEvidence("SCOPE_ADAPTER", "adapterId", adapterId),
             )
         val registered = registry.isRegistered(record.adapterId)
         return when (verdict.status) {

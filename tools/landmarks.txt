@@ -753,3 +753,11 @@ app/src/main/kotlin/com/abyss/tools/device/AndroidDeviceProbe.kt :: override sus
 app/src/main/kotlin/com/abyss/tools/device/DeviceRepository.kt :: fun refresh() :: P3 设备读数单一事实源（FR-008 全量重探不跨会话缓存）
 feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/DeviceEnvironmentPanel.kt :: fun DeviceEnvironmentCard( :: P3 权限中心设备环境分区（FR-016）
 feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/CompatPanel.kt :: fun CompatCard( :: P3 权限中心兼容性分区（组合层 verdict 唯一消费形态）
+
+# ── P2-B 后端 SPI 与状态机（N-RTB-001，2026-12-29）──────────────────────────
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/PrivilegeBackend.kt :: interface PrivilegeBackend :: P2-B 后端 SPI 唯一契约（FR-001 八方法；能力声明与可用分离）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/BackendRegistry.kt :: fun register( :: P2-B 注册表（FR-003 注册/注销/查询/轨道枚举；空表 fail-closed）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/ElevationJudge.kt :: fun evaluate( :: 六级判定内核唯一入口（FR-005；就低就实四红线）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/PrivilegeEnginePhase.kt :: enum class PrivilegeEnginePhase :: 引擎统一相位（FR-014 前置段 + 授权段 + 失败态）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/EngineStateMachine.kt :: fun advance( :: 状态机原子推进（非法转换必拒；并发一致性）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/PreFlight.kt :: fun evaluate( :: 前置段评估器（L1 资格门；组合层 verdict 唯一输入）

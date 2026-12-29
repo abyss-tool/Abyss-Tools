@@ -103,6 +103,18 @@ def _production_roots(root: Path = ROOT) -> tuple[str, ...]:
 # 归墟 grant 签发器（NexusGrantIssuer）的调用形态与 SessionGrantIssuer 相同（.issue(...)，
 # 但它不走授权点桥），检查会话令牌签发调用时排除这两个目录。
 NEXUS_GRANT_ISSUER_DIRS = ("core/privilege/src/main", "app/src/main/kotlin/com/abyss/tools/nexus")
+
+# I-12（N-RTB-001 FR-004，P2-B）：权限后端边界——
+#   (1) PrivilegeBackend 实现类只许出现在登记目录 core/privilege/.../backend/；
+#   (2) feature 层禁止直连后端 / 注册表（对齐 I-10 模式；装配在 :app）；
+#   (3) Track B 研究目录（backend/research/）零可执行：Runtime.exec / ProcessBuilder /
+#       /system/bin/ 载荷路径出现即红（A-003）。
+BACKEND_DIR = "core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend"
+BACKEND_IMPL_RE = re.compile(r"[:>]\s*PrivilegeBackend\b")
+# feature 禁直连：类型名（PrivilegeBackend / BackendRegistry）与成员访问名
+#（backendRegistry——ServiceRegistry 成员，小写 b 开头）双形态都要拦
+BACKEND_DIRECT_RE = re.compile(r"\b(?:PrivilegeBackend|BackendRegistry|backendRegistry)\b")
+EXECUTABLE_RE = re.compile(r"\bRuntime\s*\.\s*getRuntime\s*\(|\bProcessBuilder\s*\(|/system/bin/")
 # 生产装配里不得使用「未装配」形态的授权点桥（它没有取权口径、窗口恒开）。
 # 唯一例外：SessionGrantIssuer 构造函数里 hostGrantGate 的默认参数 —— 只为既有单测与尚未
 # 迁移的调用方保持原行为；每个生产构造点都必须显式装配，由 I-9(b) 逐点强制。
@@ -535,6 +547,47 @@ def check_background_direct_sites(root: Path = ROOT) -> list[str]:
     return errors
 
 
+def check_backend_boundary(root: Path = ROOT) -> list[str]:
+    """I-12：权限后端边界（N-RTB-001 FR-004，P2-B）。"""
+    errors: list[str] = []
+    for rel in _production_roots(root):
+        for kt in (root / rel).rglob("*.kt"):
+            text = kt.read_text(encoding="utf-8")
+            rel_path = str(kt.relative_to(root))
+            # (1) 实现类只许在登记目录（backend/ 含 backend/research/）
+            if BACKEND_IMPL_RE.search(text) and not rel_path.startswith(BACKEND_DIR):
+                errors.append(
+                    f"{rel_path}:{_first_line(text, BACKEND_IMPL_RE)}: "
+                    "PrivilegeBackend 实现类只许出现在 core/privilege/.../backend/（I-12 / N-RTB-001 FR-004）"
+                )
+            # (2) feature 层禁直连后端 / 注册表（装配在 :app，对齐 I-10 模式；
+            #     注释里的提及不计——I-11 同款豁免口径）
+            if rel.startswith("feature/"):
+                code_lines = [
+                    (i, ln) for i, ln in enumerate(text.splitlines(), start=1)
+                    if BACKEND_DIRECT_RE.search(ln) and not ln.strip().startswith("//")
+                ]
+                for i, _ in code_lines:
+                    errors.append(
+                        f"{rel_path}:{i}: "
+                        "feature 层禁止直连 PrivilegeBackend / BackendRegistry（I-12 / N-RTB-001 FR-004）"
+                    )
+            # (3) Track B 研究目录零可执行（A-003）
+            if rel_path.startswith(BACKEND_DIR + "/research") and EXECUTABLE_RE.search(text):
+                errors.append(
+                    f"{rel_path}:{_first_line(text, EXECUTABLE_RE)}: "
+                    "Track B 研究目录出现可执行面（Runtime.exec / ProcessBuilder / 载荷路径）——零可执行纪律（I-12 / A-003）"
+                )
+    return errors
+
+
+def _first_line(text: str, pattern: re.Pattern) -> int:
+    for i, line in enumerate(text.splitlines(), start=1):
+        if pattern.search(line):
+            return i
+    return 1
+
+
 def run_checks() -> list[str]:
     errors: list[str] = []
     errors += check_provider_enum(PROVIDER.read_text(encoding="utf-8"))
@@ -548,6 +601,7 @@ def run_checks() -> list[str]:
     errors += check_ui_injection()
     errors += check_privilege_request_calls()
     errors += check_background_direct_sites()
+    errors += check_backend_boundary()
     return errors
 
 
@@ -863,6 +917,49 @@ ProviderId.ABYSS_NEXUS to BASELINE_CAPS,
             "I-11 扫描面退化必须 fail-closed",
             any("扫描面退化" in e for e in check_background_direct_sites(d)),
             str(check_background_direct_sites(d)),
+        )
+
+        # I-12 权限后端边界（N-RTB-001 FR-004，P2-B）
+        backend = d / BACKEND_DIR
+        backend.mkdir(parents=True)
+        (backend / "RootSuBackend.kt").write_text(
+            "class RootSuBackend : PrivilegeBackend {\n", encoding="utf-8"
+        )
+        check(
+            "I-12 登记目录内的实现类通过",
+            not any("RootSuBackend" in e for e in check_backend_boundary(d)),
+            str(check_backend_boundary(d)),
+        )
+        stray_backend = d / "core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/StrayBackend.kt"
+        stray_backend.write_text("class StrayBackend : PrivilegeBackend {\n", encoding="utf-8")
+        check(
+            "I-12 登记目录外的实现类必须被拒",
+            any("StrayBackend.kt" in e and "I-12" in e for e in check_backend_boundary(d)),
+            str(check_backend_boundary(d)),
+        )
+        stray_backend.unlink()
+        feature_kit = d / "feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/Kit.kt"
+        feature_kit.parent.mkdir(parents=True)
+        feature_kit.write_text("val b = ServiceRegistry.backendRegistry.find(\"x\")\n", encoding="utf-8")
+        check(
+            "I-12 feature 层直连注册表必须被拒",
+            any("Kit.kt" in e and "I-12" in e for e in check_backend_boundary(d)),
+            str(check_backend_boundary(d)),
+        )
+        feature_kit.write_text("// 历史写法 ServiceRegistry.backendRegistry 已迁走\nval ok = 1\n", encoding="utf-8")
+        check(
+            "I-12 注释里的提及不计",
+            not any("Kit.kt" in e for e in check_backend_boundary(d)),
+            str(check_backend_boundary(d)),
+        )
+        research_dir = backend / "research"
+        research_dir.mkdir(parents=True, exist_ok=True)
+        research = research_dir / "Payload.kt"
+        research.write_text("val p = ProcessBuilder(\"su\")\n", encoding="utf-8")
+        check(
+            "I-12 Track B 研究目录出现可执行面必须被拒",
+            any("Payload.kt" in e and "I-12" in e for e in check_backend_boundary(d)),
+            str(check_backend_boundary(d)),
         )
 
     if failed:
