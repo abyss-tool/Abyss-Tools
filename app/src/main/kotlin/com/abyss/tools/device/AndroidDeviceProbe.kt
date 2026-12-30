@@ -158,8 +158,7 @@ class AndroidDeviceProbe(
         val kernelReading = KernelResolver.resolve(uname, local.osVersion(), local.procVersion())
         kernel = kernelReading.value
         when {
-            kernel != null && kernelReading.note != null -> notes["kernelVersion"] = kernelReading.note
-            kernel != null -> Unit
+            kernel != null -> kernelReading.note?.let { notes["kernelVersion"] = it }
             shellAvailable -> notes["kernelVersion"] = when (val u = uname) {
                 is ReadResult.Fail -> "通道读取失败（uname -r：${u.reason}）"
                 is ReadResult.Ok -> "形态不可解析（${u.stdout.trim()}）"
