@@ -1,6 +1,5 @@
 package com.abyss.tools.feature.background
 
-import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,9 +18,12 @@ import java.io.File
  *   不受影响），旧清单保留待人工修复，绝不静默当作「成功」；
  * - Compose state 扇出：AbyssRoot / 设置页读同一实例即时重组。
  */
-class BackgroundRepository(context: Context) {
+// open（N-ENG-012 补测试批次）：update / dirForAssets 开放给同仓消费方
+// （:feature:interactive 的 MpkgExtractor 单测）注入替身 —— 主壳装配面不变。
+// 构造注入 filesDir（原 Context.filesDir 读取面收窄为 File —— 纯 JVM 可装配）。
+open class BackgroundRepository(filesDir: File) {
 
-    private val dir: File = File(context.filesDir, "backgrounds").apply {
+    private val dir: File = File(filesDir, "backgrounds").apply {
         if (!exists()) mkdirs()
     }
     private val manifestFile = File(dir, MANIFEST_NAME)
@@ -40,7 +42,7 @@ class BackgroundRepository(context: Context) {
      * 原子更新：transform 产出新契约 → 全量校验 → 原子落盘 → 内存刷新。
      * 校验失败返回 [ContractException]（调用方给人话回执），清单不动。
      */
-    fun update(transform: (BackgroundSpec) -> BackgroundSpec): Result<BackgroundSpec> {
+    open fun update(transform: (BackgroundSpec) -> BackgroundSpec): Result<BackgroundSpec> {
         val next = transform(spec)
         return writeAtomic(next)
     }
@@ -120,7 +122,7 @@ class BackgroundRepository(context: Context) {
     fun assetFile(relPath: String): File = File(dir, relPath.removePrefix("backgrounds/"))
 
     /** 资产目录（SAF 复制 / `.mpkg` 解包落点；导入网关共享）。 */
-    fun dirForAssets(): File = dir
+    open fun dirForAssets(): File = dir
 
     companion object {
         const val MANIFEST_NAME = "background_manifest.json"

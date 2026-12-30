@@ -46,4 +46,6 @@ dependencies {
     // v0.7.0 镜像分区「测速」按钮图标（NetworkCheck 在 extended 集）
     implementation(libs.compose.material.icons.extended)
     implementation(libs.kotlinx.coroutines.android)
+    // N-ENG-012 补测试批次：值模型/映射单测（纯 JUnit4，无 Robolectric）
+    testImplementation(libs.junit)
 }

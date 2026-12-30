@@ -58,4 +58,6 @@ dependencies {
     // ARC-013 / D-5：SAF 图片选择（OpenDocument launcher，无存储权限）
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)
+    // N-ENG-012 补测试批次：值模型/映射单测（纯 JUnit4，无 Robolectric）
+    testImplementation(libs.junit)
 }

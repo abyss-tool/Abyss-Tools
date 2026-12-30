@@ -726,7 +726,6 @@ object ServiceRegistry {
             resolver = DependencyResolver(hostAppVersion = AppInfo.version),
             grantIssuer = grantIssuer,
             trust = PackageCallerTrust(
-                context = appContext,
                 pluginSignersSha256 = PublisherSignatures.PLUGIN_SIGNERS_SHA256,
                 installed = { installedPluginVersions() },
                 // 动态登记：已装插件 manifest 的 packageName（hub 0.5.0 起透传）→
@@ -769,7 +768,7 @@ object ServiceRegistry {
         )
 
         // N-BG-001 §3.2：动态背景族（清单 / 解包 / 系统壁纸桥）。
-        backgroundRepository = BackgroundRepository(appContext)
+        backgroundRepository = BackgroundRepository(appContext.filesDir)
         mpkgExtractor = MpkgExtractor(backgroundRepository)
         systemWallpaperGateway = AndroidSystemWallpaperGateway(appContext)
 
