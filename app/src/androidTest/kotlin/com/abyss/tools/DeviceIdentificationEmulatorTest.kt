@@ -26,7 +26,8 @@ import org.junit.runner.RunWith
  *
  * 在真实 Android 系统进程里跑生产探测器 [AndroidDeviceProbe]：本地通道用真实实现
  * （/proc、EGL、Settings），特权 shell 通道用 `UiAutomation.executeShellCommand`
- * （instrumentation 持有的 shell uid 2000 身份，等价于「Shizuku 已授权」的只读通道）。
+ * （身份等价于 shell uid 2000；与 Shizuku 通道的差异：拿不到退出码 / stderr、不经 `sh -c`——
+ * 对六条固定只读命令足够，但 `which su` 的退出码路径不在此覆盖）。
  *
  * 证据口径：本用例通过 = **模拟器通过（API 34 AOSP x86_64）**，不代表任何真机结果。
  * 断言只取结构不变量 + 模拟器稳定事实（厂商 / API / ABI / 核心数 / SELinux / shell uid），
@@ -47,12 +48,17 @@ class DeviceIdentificationEmulatorTest {
     @Test
     fun realProbeOnEmulatorProducesStructuredIdentity() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val profile = runBlocking {
-            AndroidDeviceProbe(
-                gateway = UiAutomationShellGateway(),
-                local = AndroidLocalReaders(context),
-                clockMs = { 0L },
-            ).probe(shellAvailable = true)
+        suspend fun probeOnce() = AndroidDeviceProbe(
+            gateway = UiAutomationShellGateway(),
+            local = AndroidLocalReaders(context),
+            clockMs = { 0L },
+        ).probe(shellAvailable = true)
+        var profile = runBlocking { probeOnce() }
+        // GL 读取在软件 GPU 的 2 vCPU runner 上偶发超时：只在超时 / 忙碌时重探一次（不给失败放水）
+        val gpuNote = profile.identity.gpu.renderer.note.orEmpty()
+        if (profile.identity.gpu.renderer.source == EvidenceSource.UNKNOWN && (gpuNote.contains("超时") || gpuNote.contains("进行"))) {
+            Log.i(TAG, "GL read timed out on first attempt; retrying once")
+            profile = runBlocking { probeOnce() }
         }
         val id = profile.identity
         Log.i(TAG, "P9 emulator matrix row: " + describe(id))
@@ -74,11 +80,11 @@ class DeviceIdentificationEmulatorTest {
         assertEquals(true, id.boot.emulator.value)
         assertTrue("模拟器线索应 ≥ 2 条", id.boot.emulator.evidence.orEmpty().contains("；"))
 
-        // ── 结构不变量 ──
+        // ── 结构检查（FieldReading 不变量由构造期 require 守住，这里做运行期复核）──
         assertEquals(EvidenceSource.MEASURED, id.kernel.source)
         assertTrue("内核主版本应 ≥ 4，实际 ${id.kernel.value?.raw}", (id.kernel.value?.major ?: 0) >= 4)
         assertEquals(ReadingChannel.SHELL, id.kernel.channel)
-        assertEquals(EvidenceSource.MEASURED, id.gpu.renderer.source)
+        assertEquals("GPU 渲染器应可实测：${id.gpu.renderer.note}", EvidenceSource.MEASURED, id.gpu.renderer.source)
         assertNotNull(id.gpu.renderer.value)
         assertEquals(EvidenceSource.INFERRED, id.gpu.family.source)
         assertEquals(EvidenceSource.DECLARED, id.androidBuild.type.source)

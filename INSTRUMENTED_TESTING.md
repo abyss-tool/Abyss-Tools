@@ -129,7 +129,7 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 `build.gradle.kts` 加 `testInstrumentationRunner` 与 `androidTestImplementation`，
 工作流的任务名按模块改。
 
-## 8. 当前覆盖范围（`AppLaunchSmokeTest`，5 例）
+## 8. 当前覆盖范围（`AppLaunchSmokeTest` 5 例 + `DeviceIdentificationEmulatorTest` 1 例）
 
 > 执行结果：用例是否通过以该提交的 CI `Instrumented (emulator)` 运行为唯一依据；最近一次
 > 实测结果登记在 `docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md`。
@@ -150,9 +150,10 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 
 > N-DPR-001 0.5 FR-016 / AC-007。在真实系统进程里运行生产探测器 `AndroidDeviceProbe`：本地通道用真实实现
 > （`/proc`、EGL、`Settings.Global`），特权 shell 通道用 `UiAutomation.executeShellCommand`（instrumentation 的
-> shell uid 2000 身份，等价于「Shizuku 已授权」的只读通道）。断言只取结构不变量 + 模拟器稳定事实；随镜像
-> 而定的项（`Build.TYPE`、`su` 是否存在、`verifiedbootstate`）只写入 logcat（tag `P9_DEVICE_IDENTITY`）不断言。
-> 结果登记在 `docs/implementation/P9/P9设备识别矩阵.md` 与 P9 测试报告；真机行维持 UNTESTED。
+> shell uid 2000 身份；差异：拿不到退出码 / stderr、不经 `sh -c`）。断言只取结构检查 + 模拟器稳定事实；随镜像
+> 而定的项（`Build.TYPE`、`su` 是否存在、`verifiedbootstate`）只断言「可读且为声明」，具体取值写入 logcat
+> （tag `P9_DEVICE_IDENTITY`；AGP 的每用例 logcat 随 `abyss-tools-instrumented-report` artifact 留档）。
+> 结果登记在 `docs/implementation/P9/P9设备识别矩阵.md` 与 P9 测试报告（P9-4）；真机行维持 UNTESTED。
 
 ## 9. 已知限制
 
@@ -177,6 +178,7 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 | UGRL 免责声明展示与闸门 | 通过（Compose 语义树 + 平台无障碍树双通道，API 34） | UNTESTED（渲染 / 字形 / 真实分辨率表现） |
 | 八步门「跳过权限设置」路径 | 通过（API 34） | UNTESTED（真实 Shizuku / Root / Dhizuku 授权后的步骤表现） |
 | 液态玻璃底栏 / RenderEffect 视觉 | 不在断言面 | UNTESTED |
+| 设备识别探测（P9：SoC 家族 / CPU / GPU / 构建 / 启动环境 / 权限环境） | 通过（API 34，`DeviceIdentificationEmulatorTest`；run 见 P9 测试报告） | UNTESTED（厂商 ROM 属性定制、真实 GPU 驱动、root 管理器隐藏行为） |
 | 归墟 P6 真机矩阵 T-01～T-08 / L6 真机清单 | 不在范围 | UNTESTED（既有登记不变） |
 
 真机验证由具备设备的维护者按 `docs/abyss-specs/08-测试与验收/QA-003-Android15-16真机回归清单.md`
