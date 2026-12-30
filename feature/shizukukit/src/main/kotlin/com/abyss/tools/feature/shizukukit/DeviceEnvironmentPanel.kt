@@ -43,6 +43,13 @@ fun DeviceEnvironmentCard(
             )
         } else {
             DeviceReadoutRows(profile)
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = "设备识别（证据来源）",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            DeviceIdentityRows(profile.identity)
             channelNote?.let { note ->
                 Spacer(Modifier.size(8.dp))
                 Text(

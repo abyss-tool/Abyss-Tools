@@ -146,6 +146,14 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 尚未覆盖（N-ENG-002 FR-001 其余链路，后续批次）：返回栈旋转恢复、插件安装确认页转发、
 玻璃底栏采样、桌面组件固定。规格 AC-001 要求的 5 条关键链路目前落地 1 条（首启引导门）。
 
+### 8.1 P9 设备识别矩阵行（`DeviceIdentificationEmulatorTest`，1 例）
+
+> N-DPR-001 0.5 FR-016 / AC-007。在真实系统进程里运行生产探测器 `AndroidDeviceProbe`：本地通道用真实实现
+> （`/proc`、EGL、`Settings.Global`），特权 shell 通道用 `UiAutomation.executeShellCommand`（instrumentation 的
+> shell uid 2000 身份，等价于「Shizuku 已授权」的只读通道）。断言只取结构不变量 + 模拟器稳定事实；随镜像
+> 而定的项（`Build.TYPE`、`su` 是否存在、`verifiedbootstate`）只写入 logcat（tag `P9_DEVICE_IDENTITY`）不断言。
+> 结果登记在 `docs/implementation/P9/P9设备识别矩阵.md` 与 P9 测试报告；真机行维持 UNTESTED。
+
 ## 9. 已知限制
 
 - 仅 `debug` 变体：`connectedReleaseAndroidTest` 未纳入（release 签名材料缺失时未签名包
@@ -180,3 +188,4 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 |---|---|---|
 | 1.0 | 2026-12-31 | P8-F 首版：androidTest 源集 / 依赖 / 运行器；`AppLaunchSmokeTest` 5 例；CI `Instrumented (emulator)` 作业；证据口径与 UNTESTED 清单。 |
 | 1.1 | 2026-12-31 | 模拟器实证回填：run 52817953010 5 / 5 通过（API 34）；AVD 搜索路径修复与 adb 超时纪律；报告路径按 AGP 实际布局更正。 |
+| 1.2 | 2026-12-31 | P9：新增 §8.1 设备识别矩阵行（`DeviceIdentificationEmulatorTest`，UiAutomation shell 网关）。 |
