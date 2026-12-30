@@ -103,9 +103,9 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 
 | 产物 | 路径 |
 |---|---|
-| JUnit XML（CI 汇总读它） | `app/build/outputs/androidTest-results/connected/**/*.xml` |
+| JUnit XML（CI 汇总读它） | `app/build/outputs/androidTest-results/connected/debug/TEST-*.xml` |
 | HTML 报告（逐用例） | `app/build/reports/androidTests/connected/debug/index.html` |
-| 设备侧附加输出（logcat 片段等） | `app/build/outputs/androidTest-results/connected/` 下的设备子目录 |
+| 设备侧附加输出（每用例 logcat / cpuinfo / testlog） | `app/build/outputs/androidTest-results/connected/debug/<device>/` |
 | 测试 APK | `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk` |
 
 失败时先看 HTML 报告的断言栈，再看 CI 的 `abyss-tools-instrumented-report` artifact
@@ -131,7 +131,8 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 ## 8. 当前覆盖范围（`AppLaunchSmokeTest`，5 例）
 
 > 执行结果：用例是否通过以该提交的 CI `Instrumented (emulator)` 运行为唯一依据；最近一次
-> 实测结果登记在 `docs/qa/test-reports/`（P8-F 测试报告）。本文件不预先声明通过。
+> 实测结果登记在 `docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md`。
+> 基线实证：run `52817953010`（head `ff7e571e`）5 / 5 通过，API 34，合计 18.1 s。
 
 | 用例 | 断言基点 | 对应规格 |
 |---|---|---|
@@ -155,14 +156,17 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 - 每次运行约 10 分钟量级的 runner 时间；触发面收缩（按 label / 路径过滤）属 CI 成本决策，
   当前按「每次 PR 必跑」登记。
 - 首批 5 例是**冒烟基线**，不是功能回归全集；用例数增长时按链路拆文件维护。
+- runner 镜像的用户目录约定（`~/.config/.android`）与 emulator 37.x 的 AVD 搜索路径不一致：CI 作业显式
+  设置步骤级 `ANDROID_AVD_HOME`，并在创建后用 `emulator -list-avds` 交叉校验（首版因此直接失败）；
+  无设备时 `adb logcat -d` 可能不返回，作业内所有 adb 诊断命令都带 `timeout`。
 
 ## 10. 模拟器与真机验证的区别（UNTESTED 清单）
 
 | 项 | 模拟器（CI：AOSP `default` API 34 x86_64 镜像） | 真机 |
 |---|---|---|
-| 冷启动 → 首启引导门 → 主壳 | CI 实测（结果见 P8-F 测试报告） | UNTESTED |
-| UGRL 免责声明展示与闸门 | CI 实测（Compose 语义树 + 平台无障碍树双通道） | UNTESTED（渲染 / 字形 / 真实分辨率表现） |
-| 八步门「跳过权限设置」路径 | CI 实测 | UNTESTED（真实 Shizuku / Root / Dhizuku 授权后的步骤表现） |
+| 冷启动 → 首启引导门 → 主壳 | 通过（API 34，run 52817953010） | UNTESTED |
+| UGRL 免责声明展示与闸门 | 通过（Compose 语义树 + 平台无障碍树双通道，API 34） | UNTESTED（渲染 / 字形 / 真实分辨率表现） |
+| 八步门「跳过权限设置」路径 | 通过（API 34） | UNTESTED（真实 Shizuku / Root / Dhizuku 授权后的步骤表现） |
 | 液态玻璃底栏 / RenderEffect 视觉 | 不在断言面 | UNTESTED |
 | 归墟 P6 真机矩阵 T-01～T-08 / L6 真机清单 | 不在范围 | UNTESTED（既有登记不变） |
 
@@ -174,3 +178,4 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 1.0 | 2026-12-31 | P8-F 首版：androidTest 源集 / 依赖 / 运行器；`AppLaunchSmokeTest` 5 例；CI `Instrumented (emulator)` 作业；证据口径与 UNTESTED 清单。 |
+| 1.1 | 2026-12-31 | 模拟器实证回填：run 52817953010 5 / 5 通过（API 34）；AVD 搜索路径修复与 adb 超时纪律；报告路径按 AGP 实际布局更正。 |

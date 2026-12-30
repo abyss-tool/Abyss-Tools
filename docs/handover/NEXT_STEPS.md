@@ -14,7 +14,7 @@
 | **P8-A AbyssRoot 拆分** | 分支 feat/p8a-abyssroot-split：2,308 → 6 文件（最大 1,269）；零行为拆分 + 16 例新测试；3,513 例全绿 + 37 步门禁；测试报告 `docs/qa/test-reports/2026-12-30_P8-A_AbyssRoot拆分批测试报告.md` |
 | **P8-D R4 门禁收紧** | pr_guard R4 允许范围精确到 glass 包 + FQ 直引补扫；5 仓重放同步（漂移清零）；实施记录 `docs/implementation/P8/P8-D技术方案与实施记录.md` |
 | **P8-A / D / B / E 合并发布** | #420 → `c800cd5f` → v0.12.175；#421 → `bf568a4f` → v0.12.176；#422 → `ef7bd011` → v0.12.177；#423 → `d6189fa3` → v0.12.178（均 2026-12-30，API 实查 merged） |
-| **P8-F 模拟器仪器化基线** | 基线 main `dd206cda48` 重新实施：androidTest 源集 / AndroidX Test 稳定线 / `AppLaunchSmokeTest` 5 例 / CI `Instrumented (emulator)`；证据口径「模拟器通过 ≠ 真机通过」；测试报告 `docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md` |
+| **P8-F 模拟器仪器化基线** | PR #424（基线 main `dd206cda48` 重新实施）：androidTest 源集 / AndroidX Test 稳定线 / `AppLaunchSmokeTest` 5 例 / CI `Instrumented (emulator)`；run `52817953010` 五作业全绿、模拟器 5 / 5 通过（API 34）；证据口径「模拟器通过 ≠ 真机通过」；测试报告 `docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md` |
 | **发布后验收** | 发布提交上 889/889 JVM 回归 + 37 步门禁全绿（含既有 P2~P5 全部能力回归） |
 | **P6 最终独立审查** | ✅ **PASS**（第二授权书复审轮全维度闭合；D-R1 文档计数 10→14 修正后 PR #417 终态 head `e21275ca` CI 4/4） |
 | **P6 台账清偿** | PR **#417**（**已合并 `3dd4fe68`**，随 v0.12.172 发布）：8 模块 93 例新测试 + OnboardingNav 提取 + BackgroundRepository open 化 + **PackageCallerTrust 动态优先序修复** + 台账销记；全量 **1002/1002** + 37 步门禁 EXIT=0；安全审查 PASS |
@@ -33,7 +33,7 @@
 | Track B 四关准入 | 公开来源 / 许可证 / 安全审查 / 真机验证（A-003 只读登记态维持） | 负责人决策 | 未启动 |
 | 非关键 | dependabot #397 / #396；#391 / #390 / #385 功能 PR | 负责人 | 与权限引擎无关 |
 | **归档分支 PR**（正式验收报告 + P8 准备材料 + 交接文档终态） | 分支 `docs/p6-p7-release-acceptance`；⚠️ **合并即触发下一次正式发布**（v0.12.174），不想发布可暂不合并 | 负责人决策 | 已提交，未合并 |
-| **P8-F 模拟器仪器化基线** | ✅ 落地（分支 `feat/p8f-instrumented-baseline`）：`:app` androidTest 源集 + `AppLaunchSmokeTest` 5 例 + CI 作业 `Instrumented (emulator)` + `INSTRUMENTED_TESTING.md`；指南 `INSTRUMENTED_TESTING.md`，实施记录 `docs/implementation/P8/P8-F技术方案与实施记录.md` | 已授权 | PR 状态见 CURRENT_STATE §6 |
+| **P8-F 模拟器仪器化基线** | ✅ 落地（分支 `feat/p8f-instrumented-baseline`）：`:app` androidTest 源集 + `AppLaunchSmokeTest` 5 例 + CI 作业 `Instrumented (emulator)` + `INSTRUMENTED_TESTING.md`；指南 `INSTRUMENTED_TESTING.md`，实施记录 `docs/implementation/P8/P8-F技术方案与实施记录.md` | 已授权 | PR #424，合并与发布状态见 CURRENT_STATE §6 |
 
 ## 3. 接手须知（发布批 + P6 批交接要点）
 
