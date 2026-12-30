@@ -364,10 +364,6 @@ jobs:
       EMU_API_LEVEL: "34"
       EMU_ABI: "x86_64"
       EMU_TAG: "default"
-      # runner 镜像把 Android 用户目录指到 ~/.config/.android，avdmanager 与 emulator
-      # 37.x 的 AVD 搜索路径不一致（run 52812276434 实证：AVD 建在
-      # ~/.config/.android/avd 而 emulator 报 Unknown AVD name）—— 显式钉死同一目录。
-      ANDROID_AVD_HOME: ${{ runner.temp }}/avd
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -401,7 +397,13 @@ jobs:
           "$SDKMANAGER" "platform-tools" "emulator" \
             "system-images;android-${EMU_API_LEVEL};${EMU_TAG};${EMU_ABI}" | tail -5
 
+      # runner 镜像把 Android 用户目录指到 ~/.config/.android，avdmanager 与 emulator
+      # 37.x 的 AVD 搜索路径不一致（run 52812276434 实证：AVD 建在
+      # ~/.config/.android/avd 而 emulator 报 Unknown AVD name）—— 创建与启动两步
+      # 显式钉死同一 ANDROID_AVD_HOME（runner 上下文只在步骤级 env 可用）。
       - name: Create AVD
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
         run: |
           AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
           mkdir -p "$ANDROID_AVD_HOME"
@@ -418,6 +420,8 @@ jobs:
 
       # 后台启动模拟器：随后 Gradle 装配 APK 与开机并行，再统一等待 boot_completed。
       - name: Boot emulator headless
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
         run: |
           nohup "$ANDROID_HOME/emulator/emulator" -avd "ci-api${EMU_API_LEVEL}" \
             -no-window -no-audio -no-boot-anim -no-snapshot \
