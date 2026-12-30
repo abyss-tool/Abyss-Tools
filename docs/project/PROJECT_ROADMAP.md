@@ -1,7 +1,7 @@
 # PROJECT_ROADMAP · 项目路线图与阶段授权状态
 
 > 维护规则：阶段状态只依据 GitHub 可核验证据（合并 PR / 负责人文字授权）更新；「规划」≠「已实现」。
-> 基线：main `bf221fe0`（v0.12.158）｜ 编制：2026-12-29
+> 基线：main `0e832e56`（v0.12.171 已发布）｜ 编制：2026-12-29（0.4 全量刷新）
 
 ## 1. 里程碑总览
 
@@ -11,7 +11,7 @@
 | 归墟引擎 P0～P5 | N-NXS 规格与实现批次 | ✅ 已合并 | PR #254/#256/#257/#258/#260/#275/#278/#334（见 `docs/归墟引擎_实施进度.md`） |
 | 归墟 P6 真机验收 | T-01～T-08 | ⏳ 待执行（执行器就绪） | `tools/nexus_device_acceptance.py` |
 | L6 真机验收（40 工具） | 逐页生效态断言 | ⏳ 待执行 | `docs/深渊工具_L6真机验收清单.md` |
-| **M6 · 权限引擎（P1～P6）** | 见 §2 逐阶段 | **P1 完成；P2-A 待批** | 见下 |
+| **M6 · 权限引擎（P1～P6）** | 见 §2 逐阶段 | **P1~P5 全部完成并随 v0.12.171 发布；P6（真机矩阵）待执行** | 见下 |
 
 ## 2. 权限引擎阶段表（ADR-023 §6 迁移序列 + N-RTB-001 §6 实施批次）
 
@@ -20,12 +20,12 @@
 | **P1** | 规格套件落库：ADR-023（双轨道 + 四关准入）+ N-DPR-001 / N-DCP-001 / N-RTB-001 / DC-027 / QA-015 / RM-007 + ARC-011 修订 | 文档 | ✅ 已合并（PR #402，merge `40c2458e`，2026-12-28） | 已批准（GitHub APPROVED：lINQINYNG） |
 | **P1.5** | P2-A 规格修订（签批表 16 项裁决 + G-1～G-11 联动落地，六份规格 0.2→0.3） | 文档 | ✅ 已合并（PR #403，merge `6dd1f099`，2026-12-29 负责人授权合并 DL-008） | 签批表原件遗失 → 完整恢复候选版待负责人签署（`docs/decisions/approved/P2-A签批包/`） |
 | **P2-A** | `:core:device` 纯 JVM 基础：DeviceProfile 模型 + PropParsers 解析内核 + abyss-compat-v1 契约模型与校验 + CompatAdjudicator 裁决内核 + DataSource 来源资格模型 + QA B/C-1 组单测 | 新纯 JVM 模块 | ✅ **已完成合并**（PR #407 `dc5b0120`，2026-12-29；CI 四绿 + 复审 13 项） | 已授权并执行（DL-007/011 预先授权 · 代行）；**验收报告**：`docs/qa/test-reports/2026-12-29_P2-A纯JVM内核测试报告.md` |
-| **P2-B** | `PrivilegeBackend` SPI + BackendRegistry + 权限六级模型 + 状态机前置段（全纯 JVM，`:core:privilege` 扩展） | `:core:privilege` | ❌ 未开始 | 未授权（含 G-6 所依赖的静态门禁扩展） |
-| **P3** | `:app` 装配 + 组合层（UNTESTED 产生 / verdict 合成消费）+ 权限中心 UI 八分区 + 双壳接线 | `:app` / feature | ❌ 未开始 | 未授权 |
-| **P4** | Track A：`ROOT_SU` 后端（RootAvailabilityProbe / RootShellGateway / 身份断言 / 会话生命周期） | `core:shell` + `:app` | ❌ 未开始 | 未授权（QA-015 A 组 + 已 Root 真机验收为出口） |
+| **P2-B** | `PrivilegeBackend` SPI + BackendRegistry + 权限六级模型 + 状态机前置段（全纯 JVM，`:core:privilege` 扩展） | `:core:privilege` | ✅ 已合并（PR #413 `24f984df`；安全审查红线全过） | 已授权并执行（DL-013） |
+| **P3** | `:app` 装配 + 组合层（UNTESTED 产生 / verdict 合成消费）+ 权限中心 UI 八分区 + 双壳接线 | `:app` / feature | ✅ 已合并（PR #411/#412 系） | 已授权并执行 |
+| **P4** | Track A：`ROOT_SU` 后端（16 阶段执行闭环 / 会话存储 / 权限中心分区 / 授权确认） | `:core:privilege` + `:app` | ✅ 已合并（PR #415 含 #416，merge `3ced70f`；F1/F2 审查修复；真机项 UNTESTED 登记） | 已授权并执行（DL-014/015） |
 | **P4+** | Track B 候选后端逐个四关审查（GhostLock / DirtyFrag / GhostKey / Stellar 等登记路线，见 RM-007） | 独立 PR | ❌ 未开始（登记态） | 未授权；**四关全过 + 用户明示批准**方可集成 |
-| **P5** | 兼容性配置服务：`DC-027` 验签下发链（轨道中立）+ 装配层（读取层级 / 高水位 / 会话定义 / 新鲜度与撤销） | 基础设施 | ❌ 未开始 | 未授权（含 Q-30 服务端落点裁决） |
-| **P6** | 真机矩阵验收（11 品牌 × Android 12～16 框架，TB/TC/TD/TA 系列）与 VERIFIED 证据回填 | 验收 | ❌ 未开始 | 未授权（未回填 = UNTESTED，无例外） |
+| **P5** | 兼容性配置服务：`DC-027` 验签下发链（轨道中立）+ 装配层（读取层级 / 高水位 / G-11 会话 / 防回滚） | `:core:device` + `:app` | ✅ 已合并（PR #416 stacked；22 场景矩阵全绿；生产分发 UNTESTED 如实登记） | 已授权并执行（DL-015） |
+| **P6** | 真机矩阵验收（11 品牌 × Android 12～16 框架，TB/TC/TD/TA 系列）与 VERIFIED 证据回填 | 验收 | ⏳ 待执行（**全 UNTESTED 登记**；P4-TA-01~05 验证计划在案） | 待负责人排期（具备设备的维护者）；不得以模拟器冒充 |
 
 ## 3. 依赖关系
 
@@ -60,3 +60,12 @@ P4+(Track B 四关) 依赖 P5 档案体系与 P6 证据规则；四关 + 用户�
 | 0.1 | 2026-12-29 | 首版：M1～M6 阶段表 + 权限引擎 P1～P6 逐阶段授权状态 + 依赖图。 |
 | 0.2 | 2026-12-29 | 独立审查修正：归墟错字。 |
 | 0.3 | 2026-12-29 | P1.5 已合并；P2-A 准入状态更新为签批包核验结果。 |
+
+**工程债批次（与权限引擎序列并行的自可执行线）**：
+
+| 批次 | 内容 | 状态 |
+|---|---|---|
+| P6 测试债（N-ENG-012 test_presence） | 8 模块 93 例补齐 + PackageCallerTrust 动态优先序修复 | ✅ 完成并合并（PR #417 → main `3dd4fe68`，随正式版 v0.12.172 发布） |
+| P7 拆分批（N-ENG-012 file_size） | UI 三件拆分（SettingsScreen / PluginScreens / AbyssGlassBottomBar，9,640 行 → 19 文件）；publish_release.py 与 AbyssRoot.kt 登记延后独立批次 | ✅ 完成（PR #418 已集成 main，合并后随正式版 v0.12.173 发布） |
+| 0.4 | 2026-12-29 | 全量刷新：P2-B/P3/P4/P5 终态（v0.12.171 已发布）；P6 真机矩阵维持待执行；工程债批次表（P6 测试债 / P7 拆分批）入表。 |
+| 0.5 | 2026-12-30 | 第六授权书合并批：P6 测试债 #417 已合并并随 v0.12.172 发布；P7 拆分批 #418 集成 main 待合并（随 v0.12.173 发布）；两件延后拆分（publish_release.py / AbyssRoot.kt）维持 v0.13.0 红线登记。 |

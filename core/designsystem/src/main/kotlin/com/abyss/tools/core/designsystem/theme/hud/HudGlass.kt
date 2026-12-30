@@ -35,7 +35,7 @@ import com.abyss.tools.core.designsystem.glass.AbyssNavItem
 import com.abyss.tools.core.designsystem.glass.AbyssGlassStyle
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
 import com.abyss.tools.core.designsystem.glass.resolveBarGlassStyle
-import com.kyant.backdrop.Backdrop
+import com.abyss.tools.core.designsystem.glass.GlassBackdrop
 
 /**
  * N-UI-008 §2.2 · `HudGlassSpec` —— 「玻璃长什么样」的外观变体（**不是**
@@ -107,7 +107,7 @@ data class HudGlassSpec(
 @Composable
 internal fun HudGlassBottomBar(
     hud: HudThemeContract,
-    backdrop: Backdrop?,
+    backdrop: GlassBackdrop?,
     items: List<AbyssNavItem>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
