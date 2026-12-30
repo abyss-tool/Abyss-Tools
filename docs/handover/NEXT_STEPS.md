@@ -1,38 +1,39 @@
 # NEXT_STEPS · 下一步任务
 
 > 维护规则：随 CURRENT_STATE 同步更新；每项任务标注前置条件与是否需负责人决策。
-> 基线：main `80c4f565`（v0.12.171 / code 340）｜ 更新：2026-12-29（发布批 + P6 批）
+> 基线：main `99376c72`（v0.12.172 / code 341）｜ 更新：2026-12-30（第六授权书合并批：#417 已合并，#418 合并进行中）
 
-## 1. 当前状态：v0.12.171 发布完成 + P6 最终验收 PASS（PR #417）+ P7 拆分批完成（PR #418）——**授权执行完毕，等待负责人决策**
+## 1. 当前状态：P6 已合并（#417 → `3dd4fe68`）+ 正式发布 v0.12.172 + P7 拆分批集成 main（PR #418 待合并）——**第六授权书执行中（方案 A）**
 
 | 里程碑 | 证据 |
 |---|---|
 | **P4+P5 集成发布** | Release v0.12.171（auto-release run `52486385856`；APK 27,085,825 B sha256 `25f864ba…`；8 条 vcdiff；验收 12/12——`docs/releases/2026-12-29_v0.12.171_正式发布报告.md`） |
+| **P6 合并 + 正式发布 v0.12.172** | #417 merge commit `3dd4fe68` → auto-release run `52672461112` success → Release v0.12.172（versionCode 341；APK 27,085,825 B sha256 `432f3b5c…`；8 条 vcdiff；签名证书与 v0.12.171 一致；双仓验收 12/12） |
 | **发布后验收** | 发布提交上 889/889 JVM 回归 + 37 步门禁全绿（含既有 P2~P5 全部能力回归） |
 | **P6 最终独立审查** | ✅ **PASS**（第二授权书复审轮全维度闭合；D-R1 文档计数 10→14 修正后 PR #417 终态 head `e21275ca` CI 4/4） |
-| **P6 台账清偿** | PR **#417**（开启未合并）：8 模块 93 例新测试 + OnboardingNav 提取 + BackgroundRepository open 化 + **PackageCallerTrust 动态优先序修复** + 台账销记；全量 **1002/1002** + 37 步门禁 EXIT=0；安全审查 PASS |
+| **P6 台账清偿** | PR **#417**（**已合并 `3dd4fe68`**，随 v0.12.172 发布）：8 模块 93 例新测试 + OnboardingNav 提取 + BackgroundRepository open 化 + **PackageCallerTrust 动态优先序修复** + 台账销记；全量 **1002/1002** + 37 步门禁 EXIT=0；安全审查 PASS |
 | **总体交付** | `docs/qa/test-reports/2026-12-29_权限引擎总体交付与发布验收报告.md`（P2→P6 六批次 + 发布总闭环） |
-| **P7 拆分批** | PR **#418**（分支 `feat/p7-file-split`，开启未合并）：N-ENG-012 file_size UI 三件清偿（SettingsScreen/PluginScreens/AbyssGlassBottomBar → 19 文件全部 ≤1,338）+ **R4 玻璃归口全仓收口**（vendored 直引在 glass 包外清零）；零行为拆分；全模块 **2143/2143** + 37 步门禁；实施记录 `docs/implementation/P7/P7技术方案与实施记录.md` |
+| **P7 拆分批** | PR **#418**（分支 `feat/p7-file-split`，已集成 main `99376c72`，待合并——合并即触发 v0.12.173）：N-ENG-012 file_size UI 三件清偿（SettingsScreen/PluginScreens/AbyssGlassBottomBar → 19 文件全部 ≤1,338）+ **R4 玻璃归口全仓收口**（vendored 直引在 glass 包外清零）；零行为拆分；全模块 **2143/2143** + 37 步门禁；实施记录 `docs/implementation/P7/P7技术方案与实施记录.md` |
 
-**授权边界（第二授权书第七节，持续有效）**：P6/P7 PR 均不擅自合并、不擅自触发正式发布；P7 之后停止（无 P8）——下一动作全部归负责人。
+**授权边界（第六授权书，持续有效）**：方案 A 的两次正式发布均不使用 `[skip release]`；P8 仅允许只读研究与准备文档，不授权 P8 编码 / 研发 PR / 启动；真机项如实 UNTESTED。
 
 ## 2. 候选下一阶段（供负责人决策）
 
 | 阶段 | 内容 | 前置 | 就绪度 |
 |---|---|---|---|
-| **P6 PR #417 / P7 PR #418 合并** | 负责人审阅后合并（建议次序 **#417 → #418**，依据见联合审查报告 §合并方案）。⚠️ **任一合并即触发 auto-release 正式发布**（每次 main push 独立触发一次——两次合并=两次发布，v0.12.172 + v0.12.173）；若只想合并不发布，请在合并前指示 `[skip release]` 标记路径（历史 7 例有效性已审计验证） | 负责人决策 | 双 PR CI 就绪（#417：1002/1002；#418：2143/2143；联合树 2256/2256 见联合报告） |
+| **P6/P7 合并与双版本发布** | ✅ 负责人已选方案 A（第六授权书）：#417 已合并并发布 v0.12.172；#418 合并与 v0.12.173 由 Agent 自动推进，结果见第六授权书正式验收报告 | 已授权 | 执行中 |
 | 真机批次 | P4-TA-01~05（ROOT_SU 执行闭环实机）/ P5 档案链真机拉取 / P6 Android 面六项 UNTESTED（RemoteException 翻译 / mpkg 真机解码 / IslandPrefs 坏值夹取 / BatteryInfo 广播 / ServiceLifecycleOwner / MpkgScan 筛选） | 具备设备的维护者 | 全 UNTESTED 登记（无真机依赖原则） |
 | 延后拆分两件 | publish_release.py（发布管线，须非发布窗口独立批过全链自测）+ AbyssRoot.kt（30 地标 + 双壳 I-10 + 返回栈回归面，独立批次），v0.13.0 到期红灯兜底；结构预分析已入 P7 实施记录 | 负责人授权 | 台账在册未过期（P7 批注已补理由） |
 | Track B 四关准入 | 公开来源 / 许可证 / 安全审查 / 真机验证（A-003 只读登记态维持） | 负责人决策 | 未启动 |
 | 非关键 | dependabot #397 / #396；#391 / #390 / #385 功能 PR | 负责人 | 与权限引擎无关 |
-| **P8** | 未定义——第二授权书明令 P7 后停止 | **负责人另行授权** | 无（等待指示） |
+| **P8** | 未定义——第六授权书仅允许只读研究与准备文档（随正式验收报告以归档分支提交） | **负责人另行授权** | 准备材料待归档 |
 
 ## 3. 接手须知（发布批 + P6 批交接要点）
 
 - **P6 PR #417 内容**：`feat/p6-test-debt-clearance` 基于发布后 main `80c4f565`——14 个测试文件（93 例）、OnboardingNav.kt 纯函数提取（OnboardingScreen 接线 8 处、行为零改动）、`BackgroundRepository` open 化 + 构造注入 `filesDir`、`PackageCallerTrust` 移除未用 Context + **动态优先序修复（D-P6-1：`dynamic + static` → `static + dynamic`，Map.plus 右覆盖语义与「动态优先」注释相反——测试首跑抓出）**、`suggestionFor` private→internal、五模块 testImplementation、台账销记 + 销记记录。
 - **本地复跑**：`bash tools/local_gate.sh --jvm`（Python 门禁面 37 步）+ JVM 测试需 gradle（JDK 17 / Gradle 9.3.1，`GRADLE_USER_HOME=/home/z/my-project/scratch/netopt/gradle-home`）；:feature:interactive / :feature:background 的单测 runtime classpath 需 `navigationevent-android:1.1.0` AAR（首次解析需联网，之后可离线）。
 - **运行时语义不变项**：P4/P5 全部能力已随 v0.12.171 发布（ROOT_SU 执行闭环 / 档案链四层读取 / G-11 会话=进程生命周期）；P6 零行为变更（除 D-P6-1 信任序修复——实害为零冲突场景的语义纠正）。
-- **台账状态**：`tools/test_presence_registry.txt` 仅剩 `:vendor:backdrop` 常驻豁免 + 销记记录（第 35 步门禁对新增无测试模块继续 fail-closed）；`tools/file_size_whitelist.txt` 5 件维持登记（v0.13.0 红线，拆分批处理）。
+- **台账状态**：`tools/test_presence_registry.txt` 仅剩 `:vendor:backdrop` 常驻豁免 + 销记记录（第 35 步门禁对新增无测试模块继续 fail-closed）；`tools/file_size_whitelist.txt` 2 件维持登记（publish_release.py / AbyssRoot.kt，P7 批注延后理由；v0.13.0 红线）。
 
 ### （历史）P5 → 发布链（已完成）
 
@@ -40,7 +41,7 @@
 
 ## 4. 暂停点
 
-**当前 Agent 状态：两授权书全部执行完毕。** P1 规格套件 → P2-A/P3/P2-B → P4 → P5 → 正式发布 v0.12.171 → P6（PR #417）→ P7 拆分批（PR #418）——七批次 + 发布全链完成并归档，两 PR 均开启不合并。**等待负责人对 PR #417/#418 合并、真机批次、延后拆分两件与 P8 方向的决策。**
+**当前 Agent 状态：第六授权书执行中。** P1 规格套件 → P2-A/P3/P2-B → P4 → P5 → 正式发布 v0.12.171 → P6（#417 已合并 `3dd4fe68` → v0.12.172）→ P7 拆分批（#418 合并进行中 → v0.12.173）——全部完成后在最终 main 验收并归档正式报告，**停在 P8 授权门槛前**。
 
 ## 5. 变更记录
 
@@ -55,3 +56,4 @@
 | 0.7 | 2026-12-29 | P2-B 完成收尾：基线 v0.12.169 / `98425bb7`；里程碑表更新 P2-B 终态；P4 依赖就绪 + 七步可执行清单指针；历史六步表标题消歧（P3 / P2-A）；暂停点更新。 |
 | 0.8 | 2026-12-29 | 发布批 + P6 批总收尾：基线 v0.12.171 / `80c4f565`；§1 里程碑表（发布 12/12 + P6 完成）；§2 候选表（#417 合并知情决策 / 真机 / 拆分 / P7 未授权）；§3 交接要点重写；暂停点更新为全链完成。 |
 | 0.9 | 2026-12-29 | 第二授权书批：P6 最终独立审查 PASS（D-R1 修正）；P7 拆分批完成（PR #418 开启未合并；R4 全仓收口；延后两件理由在册）。**联合审查修正（F-J1）：P7 批本文件更新曾因锚点缺失静默失效，本版以 #417 版为基重建。** |
+| 0.10 | 2026-12-30 | 第六授权书合并批：基线 v0.12.172 / `99376c72`；#417 已合并 + v0.12.172 发布验收；#418 集成 main（两份交接文档按「#418 版信息超集 + 本轮事实」消解冲突）；候选表首行改为已授权执行中；P8 行改为只读准备；接手须知的 file_size 白名单计数更正 5 → 2。 |

@@ -135,10 +135,6 @@ import com.abyss.tools.core.shell.ShizukuVariants
  * 权限不是一次性全要 —— 每一步讲清楚「干什么用 / 不给会怎样」；
  * 档位中心只展示真值与路径，无障碍与 ultra 都是可缺失档，不卡流程。
  */
-private const val TOTAL_STEPS = 8
-
-/** 可跳过的权限步骤区间（FEAT-004 FR-002：每步可单独跳过，不阻断流程）。 */
-private val SKIPPABLE_STEPS = 2..5
 
 @Composable
 fun OnboardingScreen(
@@ -197,7 +193,7 @@ fun OnboardingScreen(
     val fadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val scaleSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val progress by animateFloatAsState(
-        targetValue = (step + 1f) / TOTAL_STEPS,
+        targetValue = OnboardingNav.progress(step),
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>(),
         label = "onboarding_progress",
     )
@@ -331,11 +327,11 @@ fun OnboardingScreen(
 
         OnboardingNavBar(
             step = step,
-            canAdvance = step != 0 || disclaimerAccepted,
+            canAdvance = OnboardingNav.canAdvance(step, disclaimerAccepted),
             fadeSpec = fadeSpec,
-            onBack = { step -= 1 },
-            onNext = { if (step < TOTAL_STEPS - 1) step += 1 else onDone() },
-            onSkip = { step = SKIPPABLE_STEPS.last + 1 },
+            onBack = { OnboardingNav.back(step)?.let { step = it } },
+            onNext = { OnboardingNav.next(step)?.let { step = it } ?: onDone() },
+            onSkip = { step = OnboardingNav.skipTo() },
         )
     }
 }
@@ -382,7 +378,7 @@ private fun OnboardingTopBar(step: Int) {
             color = MaterialTheme.colorScheme.secondaryContainer,
         ) {
             Text(
-                text = "第 ${step + 1} / $TOTAL_STEPS 步",
+                text = "第 ${step + 1} / ${OnboardingNav.TOTAL_STEPS} 步",
                 style = MaterialTheme.typography.labelMediumEmphasized,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -400,7 +396,7 @@ private fun StepPills(step: Int) {
             .padding(horizontal = AbyssSpacing.Screen),
         horizontalArrangement = Arrangement.spacedBy(AbyssSpacing.XS),
     ) {
-        repeat(TOTAL_STEPS) { index ->
+        repeat(OnboardingNav.TOTAL_STEPS) { index ->
             val width by animateDpAsState(
                 targetValue = if (index == step) 28.dp else 8.dp,
                 animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Dp>(),
@@ -451,7 +447,7 @@ private fun OnboardingNavBar(
                 .padding(horizontal = AbyssSpacing.Screen, vertical = AbyssSpacing.M),
             verticalArrangement = Arrangement.spacedBy(AbyssSpacing.XS),
         ) {
-            AnimatedVisibility(visible = step in SKIPPABLE_STEPS, enter = enter, exit = exit) {
+            AnimatedVisibility(visible = OnboardingNav.isSkippable(step), enter = enter, exit = exit) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -472,7 +468,7 @@ private fun OnboardingNavBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(AbyssSpacing.M),
             ) {
-                AnimatedVisibility(visible = step > 0, enter = enter, exit = exit) {
+                AnimatedVisibility(visible = OnboardingNav.canGoBack(step), enter = enter, exit = exit) {
                     OutlinedButton(
                         onClick = onBack,
                         modifier = Modifier.heightIn(min = 52.dp),
@@ -494,12 +490,12 @@ private fun OnboardingNavBar(
                         .heightIn(min = 52.dp),
                 ) {
                     Text(
-                        text = if (step == TOTAL_STEPS - 1) "进入深渊工具" else "下一步",
+                        text = if (OnboardingNav.isLastStep(step)) "进入深渊工具" else "下一步",
                         style = MaterialTheme.typography.labelLargeEmphasized,
                     )
                     Spacer(Modifier.size(AbyssSpacing.XS))
                     Icon(
-                        imageVector = if (step == TOTAL_STEPS - 1) Icons.Rounded.Check else Icons.Rounded.ChevronRight,
+                        imageVector = if (OnboardingNav.isLastStep(step)) Icons.Rounded.Check else Icons.Rounded.ChevronRight,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
@@ -1142,10 +1138,10 @@ private fun SectionLabel(text: String) {
     )
 }
 
-/** 每步的徽标图标与分级色板（与步骤语义一一对应，无 emoji）。 */
-private data class HeroVisual(val icon: ImageVector, val tone: ChipTone)
+/** 每步的徽标图标与分级色板（与步骤语义一一对应，无 emoji）。internal：供同模块单测钉步序徽标。 */
+internal data class HeroVisual(val icon: ImageVector, val tone: ChipTone)
 
-private fun heroFor(step: Int): HeroVisual = when (step) {
+internal fun heroFor(step: Int): HeroVisual = when (step) {
     0 -> HeroVisual(Icons.Rounded.Layers, ChipTone.OK)
     1 -> HeroVisual(Icons.Rounded.Key, ChipTone.INFO)
     2 -> HeroVisual(Icons.Rounded.Power, ChipTone.WARN)
