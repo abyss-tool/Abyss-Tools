@@ -70,7 +70,7 @@ class AndroidDeviceProbeTest {
         brand = "google", socManufacturer = if (soc != null) "Qualcomm" else null, socModel = soc,
         abis = listOf("arm64-v8a"), apiLevel = 33, releaseVersion = "13",
         fingerprint = fingerprint, securityPatch = securityPatch,
-        hardware = "zuma", board = "redfin", type = "user", tags = "release-keys", codename = "REL",
+        hardware = "qcom", board = "redfin", type = "user", tags = "release-keys", codename = "REL", // 与 Qualcomm 声明值一致的硬件线索
     )
 
     private val getpropDump = """
@@ -302,7 +302,7 @@ class AndroidDeviceProbeTest {
         [ro.adb.secure]: [1]
         [ro.build.type]: [user]
         [ro.build.tags]: [release-keys]
-        [ro.hardware]: [zuma]
+        [ro.hardware]: [qcom]
         [ro.treble.enabled]: [1]
         [ro.product.cpu.abilist]: [arm64-v8a]
     """.trimIndent()
@@ -479,6 +479,7 @@ class AndroidDeviceProbeTest {
         val p = probe(g, shellAvailable = true, local = FakeLocal(gl = com.abyss.tools.device.GlRead(vendor = "ARM", renderer = "Mali-G78")))
         val facet = p.toDeviceFacet()
         assertEquals("Qualcomm Snapdragon", facet.socFamily)
+        assertNull("夹具线索一致时不得有冲突备注", p.identity.soc.family.note)
         assertEquals(2, facet.cpuCores)
         assertEquals("Mali-G78", facet.gpuRenderer)
         assertEquals("user", facet.buildType)
