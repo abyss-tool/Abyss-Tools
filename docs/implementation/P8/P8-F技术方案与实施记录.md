@@ -145,6 +145,8 @@ lang_budget / spec_lint / ui_text_budget / ui_token_lint / ui_contrast_lint / te
 | Instrumented 编译 + 测试 APK 装配 | ✅ CI `:app:assembleDebug :app:assembleDebugAndroidTest`（run `52812276434` 起每轮均绿） |
 | 模拟器作业首次全绿 | ✅ run `52817953010`（head `ff7e571e`）：5 / 5 作业 success |
 | 文档补齐后的 head `83a56ec6` | ✅ run `52821516032`：5 / 5 作业 success（含 `Instrumented (emulator)` 与 `Build & Test`） |
+| 复审修正后的 head `651ecffa`（合并 head） | ✅ run `52823866489`：5 / 5 作业 success，模拟器 5 / 5 |
+| main 合并提交 `588c49e4` | ✅ CI run `52826794072` success（模拟器 5 / 5）；Auto Release run `52826794155` success → v0.12.179 |
 | Android Emulator 实际运行 | ✅ run `52817953010`：`emulator-5554 - 14`（Android 14 / API 34，AOSP default x86_64，KVM，emulator 37.3.10 + swiftshader）· JUnit XML `tests="5" failures="0" errors="0" skipped="0" time="18.089"` · 每用例 logcat 无 FATAL/ANR |
 | CI 5 作业（Build & Test / PR Guard / PR Title / Validate Manifests / Instrumented） | ✅ 全部 success；最终 head（复审修正后）的检查集快照随合并归档批登记 |
 | 全仓 JVM 回归（CI 同款 `gradlew test`，60 模块） | ✅ `Build & Test` success（本批未增删 JVM 用例） |
