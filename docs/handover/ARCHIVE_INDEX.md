@@ -91,6 +91,18 @@ docs/
 | `specifications/README.md`（指针：权威 = docs/abyss-specs/） | ACTIVE |
 | [`archive/historical/2026-12-29_会话过程件_接手基线核验.md`](../archive/historical/2026-12-29_会话过程件_接手基线核验.md) · [`archive/historical/2026-12-29_会话过程件_负责人决策材料包.md`](../archive/historical/2026-12-29_会话过程件_负责人决策材料包.md) · `archive/historical/README.md` | 存档（只增不删） |
 
+### 2.7 P3～P9 批次补登（2026-12-29～31；本索引此前只登记到 P2-A）
+
+| 文件 | 类别 | 状态 | 关联 |
+|---|---|---|---|
+| [`project/P8-P15研发路线图.md`](../project/P8-P15研发路线图.md) | 项目路线（七阶段 + 跨阶段检查） | ACTIVE | DL-018 |
+| [`reviews/PR/2026-12-31_P8阶段正式收尾报告.md`](../reviews/PR/2026-12-31_P8阶段正式收尾报告.md) | 阶段收尾报告 | 终态 | PR #420～#425；DL-016 / DL-017 / DL-018 |
+| [`reviews/PR/2026-12-31_P8-F完整研发与验收报告.md`](../reviews/PR/2026-12-31_P8-F完整研发与验收报告.md) | 研发与验收报告 | 终态 | PR #424 / #425 |
+| [`reviews/quality/2026-12-31_P9代码基线审计报告.md`](../reviews/quality/2026-12-31_P9代码基线审计报告.md) | 代码基线审计 | ACTIVE | DL-018 第三项 |
+| [`implementation/P9/P9技术方案与实施规格.md`](../implementation/P9/P9技术方案与实施规格.md) | 技术方案 / 实施规格 | ACTIVE（随 P9 批次更新） | N-DPR-001 0.5 |
+| `implementation/P3 … P8/`（各批技术方案与实施记录）· `qa/test-reports/2026-12-29_P3*…2026-12-31_P8-*`（索引见 [`qa/test-reports/README.md`](../qa/test-reports/README.md)）· `reviews/security/2026-12-29_P2-B…P7安全审查报告.md` | 实施记录 / 测试报告 / 安全审查 | 终态 | DL-012～DL-017 |
+| [`project/DECISION_LOG.md`](../project/DECISION_LOG.md)（DL-001～DL-018） | 决策日志 | ACTIVE | 各 PR |
+
 ## 3. 存量过程文档编目（本批次前已在库，纳入索引）
 
 | 文件 | 类别 | 说明 |
@@ -128,5 +140,6 @@ ACTIVE（在维护）｜PENDING_APPROVAL（待负责人）｜待确认（蓝图�
 | 0.2 | 2026-12-29 | 子仓表回填 PR 链接（Release #5 / Plugins #13 / linux #18 / app-builder #15 / virus-guard #12；主仓 #404）。 |
 | 0.3 | 2026-12-29 | 独立审查修正：补 sessions 索引行；归墟错字；子仓档案生效条件说明。 |
 | 0.6 | 2026-12-29 | P2-A 完成批次：测试报告入索引；实施记录 / ROADMAP / 状态同步。 |
+| 0.7 | 2026-12-31 | P8 收尾批（DL-018）：新增 §2.7 P3～P9 批次补登（路线图 / P8 收尾报告 / P8-F 报告 / P9 审计 / P9 设计 / 决策日志）。 |
 | 0.5 | 2026-12-29 | 签批包移入 approved（DL-010 代行裁决）；新增代行裁决记录行。 |
 | 0.4 | 2026-12-29 | 签批包 9 文件 + 编码启动准备 + 新会话记录入索引；旧版三文档标历史版本；子仓状态改为已合并。 |
