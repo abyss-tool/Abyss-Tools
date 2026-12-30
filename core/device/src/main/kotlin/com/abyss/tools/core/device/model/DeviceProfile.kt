@@ -36,6 +36,11 @@ data class DeviceProfile(
     val probedAtEpochMs: Long,
     // 人话：每字段来源通道 / 降级原因（FR-002 / QA-015 B-002）。
     val fieldNotes: Map<String, String>,
+    /**
+     * P9 统一识别结果（N-DPR-001 0.5 FR-012）：每个字段带证据来源 / 通道 / 可信度。
+     * 默认 EMPTY——既有构造方（裁决器测试 / 失败收敛路径）零改动；只作展示与诊断，不参与放行。
+     */
+    val identity: com.abyss.tools.core.device.identification.DeviceIdentity = com.abyss.tools.core.device.identification.DeviceIdentity.EMPTY,
 )
 
 /**
