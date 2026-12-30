@@ -65,6 +65,7 @@ P4+(Track B 四关) 依赖 P5 档案体系与 P6 证据规则；四关 + 用户�
 
 | 批次 | 内容 | 状态 |
 |---|---|---|
-| P6 测试债（N-ENG-012 test_presence） | 8 模块 93 例补齐 + PackageCallerTrust 动态优先序修复 | ✅ 完成（PR #417 开启待负责人合并） |
-| P7 拆分批（N-ENG-012 file_size） | UI 三件拆分（SettingsScreen / PluginScreens / AbyssGlassBottomBar，9,640 行 → 19 文件）；publish_release.py 与 AbyssRoot.kt 登记延后独立批次 | ✅ 完成（PR #418 开启待负责人合并） |
+| P6 测试债（N-ENG-012 test_presence） | 8 模块 93 例补齐 + PackageCallerTrust 动态优先序修复 | ✅ 完成并合并（PR #417 → main `3dd4fe68`，随正式版 v0.12.172 发布） |
+| P7 拆分批（N-ENG-012 file_size） | UI 三件拆分（SettingsScreen / PluginScreens / AbyssGlassBottomBar，9,640 行 → 19 文件）；publish_release.py 与 AbyssRoot.kt 登记延后独立批次 | ✅ 完成（PR #418 已集成 main，合并后随正式版 v0.12.173 发布） |
 | 0.4 | 2026-12-29 | 全量刷新：P2-B/P3/P4/P5 终态（v0.12.171 已发布）；P6 真机矩阵维持待执行；工程债批次表（P6 测试债 / P7 拆分批）入表。 |
+| 0.5 | 2026-12-30 | 第六授权书合并批：P6 测试债 #417 已合并并随 v0.12.172 发布；P7 拆分批 #418 集成 main 待合并（随 v0.12.173 发布）；两件延后拆分（publish_release.py / AbyssRoot.kt）维持 v0.13.0 红线登记。 |
