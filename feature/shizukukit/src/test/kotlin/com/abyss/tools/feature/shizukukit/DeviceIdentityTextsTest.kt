@@ -37,7 +37,7 @@ class DeviceIdentityTextsTest {
             cpu = CpuIdentity(
                 coreCount = FieldReading.measured(8, ReadingChannel.LOCAL_FILE), architecture = declared, implementer = declared,
                 vendorId = unknown, clusterSummary = FieldReading.measured("1× Cortex-X3 + 4× Cortex-A510", ReadingChannel.LOCAL_FILE),
-                coreNames = unknown, description = unknown,
+                coreNames = FieldReading.unknown(), description = unknown,
             ),
             gpu = GpuIdentity(
                 vendor = FieldReading.measured("Qualcomm", ReadingChannel.GL_DRIVER),
@@ -52,8 +52,8 @@ class DeviceIdentityTextsTest {
             ),
             boot = BootEnvironment(
                 verifiedBootState = FieldReading.declared(VerifiedBootState.GREEN, ReadingChannel.SHELL),
-                vbmetaDeviceState = FieldReading.measured("locked", ReadingChannel.SHELL),
-                verityMode = FieldReading.measured("enforcing", ReadingChannel.SHELL),
+                vbmetaDeviceState = FieldReading.declared("locked", ReadingChannel.SHELL), // ro.boot.* 为系统声明（复审裁决）
+                verityMode = FieldReading.declared("enforcing", ReadingChannel.SHELL),
                 bootloaderLocked = FieldReading.inferred(true), debuggable = FieldReading.declared(false, ReadingChannel.SHELL),
                 secure = FieldReading.declared(true, ReadingChannel.SHELL), adbSecure = FieldReading.unknown(), emulator = FieldReading.unknown(),
             ),
@@ -98,12 +98,12 @@ class DeviceIdentityTextsTest {
     }
 
     @Test fun unknownIdentityRendersUnknownEverywhere() {
-        val rows = DeviceIdentityTexts.rows(DeviceIdentity.EMPTY)
+        val rows = DeviceIdentityTexts.rows(DeviceIdentity.EMPTY).associateBy { it.label }
         assertEquals(13, rows.size)
         assertEquals("未知", rows["SoC 家族"]!!.value)
-        assertEquals("未知", rows["CPU"]!!.value)
+        assertEquals("未探测", rows["CPU"]!!.value) // 空值优先展示内核原因（EMPTY 的 note 为「未探测」）
         assertEquals("未知", rows["ADB 调试"]!!.value)
-        assertTrue(rows.all { it.source == EvidenceSource.UNKNOWN })
+        assertTrue(rows.values.all { it.source == EvidenceSource.UNKNOWN })
         assertRowInvariant(DeviceIdentity.EMPTY)
     }
 
@@ -142,6 +142,10 @@ class DeviceIdentityTextsTest {
         val suFound = full.copy(privilege = full.privilege.copy(suPath = FieldReading.measured("/system/bin/su", ReadingChannel.RUNTIME), rootManagerFamilies = FieldReading.measured(listOf("Magisk"), ReadingChannel.PACKAGE_VISIBILITY)))
         assertEquals("/system/bin/su", DeviceIdentityTexts.rows(suFound).first { it.label == "su 线索" }.value)
         assertEquals("Magisk", DeviceIdentityTexts.rows(suFound).first { it.label == "root 管理器" }.value)
+        // 多个管理器家族按「 / 」连接（回归：此前直接输出 List 的 [Magisk] 形式）
+        val twoManagers = full.copy(privilege = full.privilege.copy(rootManagerFamilies = FieldReading.measured(listOf("Magisk", "KernelSU"), ReadingChannel.PACKAGE_VISIBILITY)))
+        assertEquals("Magisk / KernelSU", DeviceIdentityTexts.rows(twoManagers).first { it.label == "root 管理器" }.value)
+        assertRowInvariant(twoManagers)
         assertRowInvariant(suFound)
         // 空管理器集合带内核原因时展示原因
         val mgrNote = full.copy(privilege = full.privilege.copy(rootManagerFamilies = FieldReading.measured(emptyList(), ReadingChannel.PACKAGE_VISIBILITY, note = "未发现 root 管理器（隐藏 / 改包名时不可见）")))

@@ -48,7 +48,11 @@ object DeviceIdentityTexts {
         null -> "未知"
     }
 
-    private fun <T> valueOrUnknown(r: FieldReading<T>): String = r.value?.toString() ?: "未知"
+    private fun <T> valueOrUnknown(r: FieldReading<T>): String = r.value?.let(::render) ?: "未知"
+
+    /** 集合值按「 / 」连接（如「Magisk / KernelSU」），不直接输出 List 的方括号形式。 */
+    private fun render(value: Any?): String =
+        if (value is Collection<*>) value.joinToString(" / ") else value.toString()
 
     /** 空集合 / 空值时优先展示内核的人话原因（如「隐藏 / 改包名时不可见」）。 */
     private fun valueOrNote(r: FieldReading<*>, fallback: String): String =
