@@ -77,11 +77,13 @@ object CpuinfoParser {
         )
     }
 
+    private val HEX_RE = Regex("""^0[xX]([0-9a-fA-F]+)$""")
+
     /** 规范化十六进制："0x41" / "0x041" → "0x41"；非十六进制原样返回（去空白）。 */
     fun normalizeHex(raw: String): String? {
         val t = raw.trim()
         if (t.isEmpty()) return null
-        val m = Regex("""^0[xX]([0-9a-fA-F]+)$""").matchEntire(t) ?: return t
+        val m = HEX_RE.matchEntire(t) ?: return t
         return "0x" + m.groupValues[1].lowercase().trimStart('0').ifEmpty { "0" }
     }
 }
@@ -96,7 +98,8 @@ object CpuCoreNames {
     private val ARM: Map<String, String> = mapOf(
         "0xd03" to "Cortex-A53", "0xd04" to "Cortex-A35", "0xd05" to "Cortex-A55", "0xd07" to "Cortex-A57",
         "0xd08" to "Cortex-A72", "0xd09" to "Cortex-A73", "0xd0a" to "Cortex-A75", "0xd0b" to "Cortex-A76",
-        "0xd0c" to "Neoverse-N1", "0xd0d" to "Cortex-A77", "0xd40" to "Cortex-A76AE", "0xd41" to "Cortex-A78",
+        "0xd0c" to "Neoverse-N1", "0xd0d" to "Cortex-A77", "0xd0e" to "Cortex-A76AE", "0xd40" to "Neoverse-V1",
+        "0xd4a" to "Neoverse-E1", "0xd41" to "Cortex-A78",
         "0xd42" to "Cortex-A78AE", "0xd43" to "Cortex-A65", "0xd44" to "Cortex-X1", "0xd46" to "Cortex-A510",
         "0xd47" to "Cortex-A710", "0xd48" to "Cortex-X2", "0xd49" to "Neoverse-N2", "0xd4b" to "Cortex-A78C",
         "0xd4d" to "Cortex-A715", "0xd4e" to "Cortex-X3", "0xd4f" to "Neoverse-V2", "0xd80" to "Cortex-A520",

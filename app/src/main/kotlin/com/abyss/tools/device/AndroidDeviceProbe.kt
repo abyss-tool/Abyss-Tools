@@ -111,6 +111,8 @@ class AndroidDeviceProbe(
         // 通道一：securityPatch 形态校验（坏形态 → null，不猜，FR-002 同款纪律）
         var securityPatch = b.securityPatch?.let { PropParsers.parseSecurityPatch(it) }
         var shellPatch: String? = null
+        // Build 侧缺失 / 形态坏而采用特权读数时为 true——决定读数的通道与证据标注
+        var securityPatchFromShell = false
         var getpropOut: ReadResult? = null
         var uname: ReadResult? = null
         var getenforce: ReadResult? = null
@@ -135,7 +137,10 @@ class AndroidDeviceProbe(
                 when {
                     shellPatch != null && securityPatch != null && shellPatch != securityPatch ->
                         notes["securityPatch"] = "与系统属性读数不一致（$securityPatch ↔ $shellPatch），以本地版本为准"
-                    securityPatch == null && shellPatch != null -> securityPatch = shellPatch
+                    securityPatch == null && shellPatch != null -> {
+                        securityPatch = shellPatch
+                        securityPatchFromShell = true
+                    }
                 }
             } else {
                 notes["getprop"] = "通道读取失败（getprop：${(getpropOut as ReadResult.Fail).reason}）"
@@ -167,14 +172,27 @@ class AndroidDeviceProbe(
             else -> notes["kernelVersion"] = NEED_GRANT
         }
 
-        val securityPatchReading = buildSecurityPatchReading(securityPatch, shellPatch, shellAvailable, notes["securityPatch"])
+        val securityPatchReading = buildSecurityPatchReading(securityPatch, securityPatchFromShell, notes["securityPatch"])
         val selinuxReading = buildSelinuxReading(selinux, getenforce, shellAvailable)
 
-        // P9：其余固定命令（cpuinfo 兜底 / su 兜底 / Shell 身份）+ 本地通道快照
-        val cpuinfoShell = if (shellAvailable) exec(DeviceShellCommands.CAT_CPUINFO) else null
-        val whichSu = if (shellAvailable) exec(DeviceShellCommands.WHICH_SU) else null
+        // P9：本地通道快照（文件 / GL / 设置 / 包可见性——阻塞 I/O 放到 IO 调度器）
+        val now = clockMs()
+        val localSnapshot = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { snapshotLocal(local) }
+        // 其余固定命令：cpuinfo 只在本地读取受限时才经特权通道兜底（白名单面上少跑一条特权命令）
+        val cpuinfoLocal = local.cpuinfo()
+        val localCpuinfoUsable = cpuinfoLocal is ReadResult.Ok &&
+            com.abyss.tools.core.device.identification.CpuinfoParser.parse(cpuinfoLocal.stdout) != null
+        val cpuinfoShell = if (shellAvailable && !localCpuinfoUsable) exec(DeviceShellCommands.CAT_CPUINFO) else null
+        // `which su` 未命中时退出码为 1——这是「未找到」的正常形态，不是通道失败
+        val whichSu = if (shellAvailable) {
+            when (val w = exec(DeviceShellCommands.WHICH_SU)) {
+                is ReadResult.Fail -> if (w.reason == "退出码 1") ReadResult.Ok("") else w
+                is ReadResult.Ok -> w
+            }
+        } else {
+            null
+        }
         val shellId = if (shellAvailable) exec(DeviceShellCommands.ID) else null
-        val localSnapshot = snapshotLocal(local)
         val identity = DeviceIdentifier.identify(
             DeviceReadings(
                 build = BuildReadings(
@@ -207,13 +225,13 @@ class AndroidDeviceProbe(
                 whichSu = whichSu,
                 shellId = shellId,
                 local = localSnapshot,
-                cpuinfoLocal = local.cpuinfo(),
+                cpuinfoLocal = cpuinfoLocal,
                 kernel = kernelReading,
                 securityPatch = securityPatchReading,
                 selinux = selinuxReading,
                 bootloaderLocked = bootloaderLocked,
                 bootloaderNote = bootloaderNote,
-                clockMs = clockMs(),
+                clockMs = now,
             ),
         )
 
@@ -233,7 +251,7 @@ class AndroidDeviceProbe(
             securityPatch = securityPatch,
             selinux = selinux,
             bootloaderLocked = bootloaderLocked,
-            probedAtEpochMs = clockMs(),
+            probedAtEpochMs = now,
             fieldNotes = notes,
             identity = identity,
         )
@@ -247,6 +265,8 @@ class AndroidDeviceProbe(
             },
             onFailure = { ReadResult.Fail(it.message ?: "通道异常") },
         )
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e // 协程取消必须向上传播：已取消的探测不得继续跑剩余命令并发布结果
     } catch (e: Exception) {
         // 理由：探测入口即兜底层——通道二任何异常收敛为该命令读数缺失，绝不抛到调用方（探测整体不失败，B-002 纪律）
         ReadResult.Fail(e.message ?: "未知异常")
@@ -269,17 +289,15 @@ class AndroidDeviceProbe(
     /** 安全补丁级读数：Build（通道一）与 getprop 同源属性交叉（冲突 → 降级留痕，不改值）。 */
     private fun buildSecurityPatchReading(
         value: String?,
-        shellValue: String?,
-        shellTried: Boolean,
+        fromShell: Boolean,
         conflictNote: String?,
     ): FieldReading<String> = when {
+        value != null && fromShell -> FieldReading.declared(value, ReadingChannel.SHELL, evidence = "ro.build.version.security_patch")
         value != null && conflictNote != null -> FieldReading
             .declared(value, ReadingChannel.BUILD_API, evidence = "SECURITY_PATCH")
             .degraded(conflictNote)
         value != null -> FieldReading.declared(value, ReadingChannel.BUILD_API, evidence = "SECURITY_PATCH")
-        shellValue != null -> FieldReading.declared(shellValue, ReadingChannel.SHELL, evidence = "ro.build.version.security_patch")
-        shellTried -> FieldReading.unknown(ReadingChannel.BUILD_API, "Build.VERSION.SECURITY_PATCH 缺失或形态坏，特权读数亦缺失")
-        else -> FieldReading.unknown(ReadingChannel.BUILD_API, "Build.VERSION.SECURITY_PATCH 缺失或形态坏")
+        else -> FieldReading.unknown(ReadingChannel.BUILD_API, "Build.VERSION.SECURITY_PATCH 缺失或形态坏，特权读数亦缺失")
     }
 
     private fun buildSelinuxReading(selinux: SelinuxState, getenforce: ReadResult?, shellAvailable: Boolean): FieldReading<SelinuxState> = when {
@@ -338,5 +356,5 @@ fun DeviceProfile.toDeviceFacet(): DeviceFacet = DeviceFacet(
     adbEnabled = identity.privilege.adbEnabled.value,
     emulatorClue = identity.boot.emulator.value,
     identityKey = identity.identityKey.value,
-    identityConfidence = identity.identityKey.confidence.name,
+    identityConfidence = if (identity.identityKey.confidence == Confidence.NONE) "UNKNOWN" else identity.identityKey.confidence.name,
 )

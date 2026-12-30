@@ -86,7 +86,6 @@
         <package android:name="me.weishu.kernelsu" />
         <package android:name="me.bmax.apatch" />
         <package android:name="io.github.vvb2060.sui" />
-        <package android:name="rikka.sui" />
     </queries>
 
     <!-- allowBackup=false：伪装配置 / 指令历史 / 蓝图脚本不进云备份域

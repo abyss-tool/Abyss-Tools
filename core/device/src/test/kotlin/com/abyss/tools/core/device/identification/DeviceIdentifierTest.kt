@@ -116,7 +116,9 @@ class DeviceIdentifierTest {
         assertEquals(ReadingChannel.SHELL, id.androidBuild.trebleEnabled.channel)
         // 启动环境
         assertEquals(VerifiedBootState.GREEN, id.boot.verifiedBootState.value)
-        assertEquals(EvidenceSource.MEASURED, id.boot.verifiedBootState.source)
+        // ro.boot.* 是启动期写入的系统属性 → DECLARED（FR-013：系统声明不得标实测）
+        assertEquals(EvidenceSource.DECLARED, id.boot.verifiedBootState.source)
+        assertEquals(ReadingChannel.SHELL, id.boot.verifiedBootState.channel)
         assertEquals("locked", id.boot.vbmetaDeviceState.value)
         assertEquals(true, id.boot.bootloaderLocked.value)
         assertEquals(EvidenceSource.INFERRED, id.boot.bootloaderLocked.source)

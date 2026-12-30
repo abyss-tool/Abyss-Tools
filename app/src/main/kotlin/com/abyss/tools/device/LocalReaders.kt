@@ -83,13 +83,11 @@ class AndroidLocalReaders(private val context: Context) : LocalReaders {
 
     override fun procVersion(): ReadResult = readProcFile("/proc/version")
 
-    override fun glStrings(): GlRead {
-        val gl = GpuInfoReader.read()
-        return if (gl == null) {
-            GlRead(failure = "EGL 上下文不可用或 GL 字符串为空")
-        } else {
-            GlRead(gl.vendor, gl.renderer, gl.version)
-        }
+    override fun glStrings(): GlRead = when (val outcome = GpuInfoReader.read()) {
+        is GpuInfoReader.Outcome.Strings -> GlRead(outcome.vendor, outcome.renderer, outcome.version)
+        GpuInfoReader.Outcome.TIMEOUT -> GlRead(failure = "GL 读取超时（驱动无响应）")
+        GpuInfoReader.Outcome.BUSY -> GlRead(failure = "上一次 GL 读取仍在进行")
+        GpuInfoReader.Outcome.FAILED -> GlRead(failure = GpuInfoReader.lastFailure())
     }
 
     override fun adbEnabled(): SettingRead = readGlobalSetting(Settings.Global.ADB_ENABLED, "ADB_ENABLED")
@@ -100,10 +98,24 @@ class AndroidLocalReaders(private val context: Context) : LocalReaders {
     override fun suPath(): SuRead = SuRead(path = RootBackendAssembly.locateSuPath())
 
     override fun rootManagers(): Set<String>? {
-        // 既有 P4 采集内部已把异常收敛为空集（未识别 ≠ 不可用）；这里只换算为家族显示名
-        val availability = com.abyss.tools.core.privilege.backend.rootsu.RootAvailabilityProbe
-            .evaluate(RootBackendAssembly.probeInputs(appContext))
-        return availability.detectedFamilies.map { it.displayName }.toSet()
+        // 只把 NameNotFoundException 当作「不可见」；其他异常（如 PackageManager 不可用）返回 null → UNKNOWN。
+        // 包名表与家族换算复用 P4 的 RootAvailabilityProbe，不新建第二套事实源。
+        val families = com.abyss.tools.core.privilege.backend.rootsu.RootAvailabilityProbe.RootManagerFamily.entries
+        val visible = mutableListOf<String>()
+        for (family in families) {
+            try {
+                appContext.packageManager.getPackageInfo(family.packageName, 0)
+                visible += family.packageName
+            } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
+                // 不可见 = 未安装或被隐藏（正常态，继续查下一个）
+            } catch (e: Exception) {
+                // 理由：查询本身失败时按「未知」而非「未发现」上报（证据缺失不等于不存在）
+                return null
+            }
+        }
+        return com.abyss.tools.core.privilege.backend.rootsu.RootAvailabilityProbe
+            .evaluate(com.abyss.tools.core.privilege.backend.rootsu.RootAvailabilityProbe.RootProbeInputs(suPath = "", installedPackages = visible.toSet()))
+            .detectedFamilies.map { it.displayName }.toSet()
     }
 
     private fun readGlobalSetting(key: String, label: String): SettingRead = try {
@@ -164,15 +176,52 @@ object GpuInfoReader {
 
     private const val JOIN_TIMEOUT_MS = 3_000L
 
-    fun read(): GlStrings? {
-        var result: GlStrings? = null
+    /** 读取结果：字符串 / 超时（驱动无响应）/ 上一次读取仍在进行 / 失败（原因见 [lastFailure]）。 */
+    sealed interface Outcome {
+        data class Strings(val vendor: String?, val renderer: String?, val version: String?) : Outcome
+        data object TIMEOUT : Outcome
+        data object BUSY : Outcome
+        data object FAILED : Outcome
+    }
+
+    private val inFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    @Volatile
+    private var lastFailure: String = "EGL 上下文不可用或 GL 字符串为空"
+
+    fun lastFailure(): String = lastFailure
+
+    /**
+     * 在专用线程读取；同一时刻只允许一次在途读取（驱动卡住时不叠加新线程）。
+     * 超时后工作线程可能仍存活并持有 EGL 资源直至驱动返回——inFlight 标志保证这种有界泄漏
+     * 不会随刷新次数增长；期间再次读取返回 BUSY。
+     */
+    fun read(): Outcome {
+        if (!inFlight.compareAndSet(false, true)) return Outcome.BUSY
+        val holder = java.util.concurrent.atomic.AtomicReference<Outcome?>()
         val worker = Thread({
-            result = runCatching { readOnCurrentThread() }.getOrNull() // 理由：GL 驱动差异导致的任何异常都收敛为「GPU 不可读」（可选能力探测失败）
+            try {
+                var failure: String? = null
+                val gl = runCatching { readOnCurrentThread() }.getOrElse { e ->
+                    // 理由：GL 驱动差异导致的任何异常都收敛为「GPU 不可读」（可选能力探测失败）
+                    failure = "GL 读取失败：${e.message ?: e.javaClass.simpleName}"
+                    null
+                }
+                holder.set(
+                    if (gl != null) Outcome.Strings(gl.vendor, gl.renderer, gl.version)
+                    else {
+                        lastFailure = failure ?: "EGL 上下文不可用或 GL 字符串为空"
+                        Outcome.FAILED
+                    },
+                )
+            } finally {
+                inFlight.set(false)
+            }
         }, "abyss-gpu-info")
         worker.isDaemon = true
         worker.start()
         worker.join(JOIN_TIMEOUT_MS)
-        return result
+        return holder.get() ?: Outcome.TIMEOUT
     }
 
     private fun readOnCurrentThread(): GlStrings? {

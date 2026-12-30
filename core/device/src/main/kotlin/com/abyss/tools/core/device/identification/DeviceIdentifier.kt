@@ -49,8 +49,11 @@ object DeviceIdentifier {
 
     private const val NEED_GRANT = "需授权后可读"
 
-    /** 特权属性读数：通道不可用 / 键冲突 / 键缺失 → UNKNOWN（各带原因）。 */
-    private fun propString(p: PropView, key: String): FieldReading<String> = when {
+    /**
+     * 特权属性读数（`ro.boot.*` 等系统声明标签）：通道不可用 / 键冲突 / 键缺失 → UNKNOWN（各带原因）。
+     * 来源一律 DECLARED——它们是启动期写入的系统属性，可被属性覆盖工具改写，不是本机实测（FR-013）。
+     */
+    private fun propDeclared(p: PropView, key: String): FieldReading<String> = when {
         !p.available -> FieldReading.unknown(
             ReadingChannel.SHELL,
             if (p.failure != null) "通道读取失败（getprop：${p.failure}）" else NEED_GRANT,
@@ -59,13 +62,13 @@ object DeviceIdentifier {
         else -> {
             val v = p.raw(key)
             if (v == null) FieldReading.unknown(ReadingChannel.SHELL, "属性缺失：$key")
-            else FieldReading.measured(v, ReadingChannel.SHELL, evidence = "$key=$v")
+            else FieldReading.declared(v, ReadingChannel.SHELL, evidence = "$key=$v")
         }
     }
 
     /** 布尔型系统属性（ro.debuggable 族）：系统声明，经 shell 读出。 */
     private fun propFlag(p: PropView, key: String): FieldReading<Boolean> {
-        val s = propString(p, key)
+        val s = propDeclared(p, key)
         val b = BootStateParser.flag01(s.value)
         return when {
             s.source == EvidenceSource.UNKNOWN -> FieldReading.unknown(ReadingChannel.SHELL, s.note)
@@ -134,10 +137,13 @@ object DeviceIdentifier {
         val family = if (result.family == null) {
             FieldReading.unknown(note = "无可用线索（socModel / socManufacturer / hardware / board / platform 均未命中）")
         } else {
+            val conflictNote = result.conflicts.takeIf { it.isNotEmpty() }
+                ?.let { "线索不一致（${it.joinToString("；")}），以首见线索为准" }
             FieldReading.inferred(
                 result.family,
-                ConfidenceRules.of(EvidenceSource.INFERRED, clues = result.clues.size),
+                if (conflictNote != null) Confidence.LOW else ConfidenceRules.of(EvidenceSource.INFERRED, clues = result.distinctClues),
                 evidence = result.clues.joinToString("；"),
+                note = conflictNote,
             )
         }
         return SocIdentity(manufacturer, model, hardware, board, platform, family)
@@ -250,13 +256,13 @@ object DeviceIdentifier {
             FieldReading.declared(it, ReadingChannel.BUILD_API, evidence = "SDK_INT=$it")
         } ?: FieldReading.unknown(ReadingChannel.BUILD_API, "SDK_INT 不可读")
         val release = FieldReading.declaredOrUnknown(b.release, note = "VERSION.RELEASE 缺失")
-        val codename = FieldReading.declaredOrUnknown(b.codename, note = "VERSION.CODENAME 缺失").let {
+        val codename = declaredCross(b.codename, p, "CODENAME", "ro.build.version.codename", "VERSION.CODENAME 缺失").let {
             if (it.isKnown && it.value == "REL") it.copy(note = "REL = 正式发布版") else it
         }
         val buildId = FieldReading.declaredOrUnknown(b.buildId, note = "Build.ID 缺失")
-        val display = FieldReading.declaredOrUnknown(b.display, note = "Build.DISPLAY 缺失")
-        val incremental = FieldReading.declaredOrUnknown(b.incremental, note = "VERSION.INCREMENTAL 缺失")
-        val baseOs = FieldReading.declaredOrUnknown(b.baseOs, note = "VERSION.BASE_OS 缺失")
+        val display = declaredCross(b.display, p, "DISPLAY", "ro.build.display.id", "Build.DISPLAY 缺失")
+        val incremental = declaredCross(b.incremental, p, "INCREMENTAL", "ro.build.version.incremental", "VERSION.INCREMENTAL 缺失")
+        val baseOs = declaredCross(b.baseOs, p, "BASE_OS", "ro.build.version.base_os", "VERSION.BASE_OS 缺失")
         val type = enumCross(b.type, "ro.build.type", BootStateParser::buildType, "Build.TYPE 缺失", p) { it.displayName }
         val tags = enumCross(b.tags, "ro.build.tags", BootStateParser::buildTags, "Build.TAGS 缺失", p) { it.displayName }
         return AndroidBuildIdentity(
@@ -294,7 +300,7 @@ object DeviceIdentifier {
     // ── 启动环境 ────────────────────────────────────────────────────────────
 
     private fun boot(r: DeviceReadings, p: PropView): BootEnvironment {
-        val vbsRaw = propString(p, "ro.boot.verifiedbootstate")
+        val vbsRaw = propDeclared(p, "ro.boot.verifiedbootstate")
         val verifiedBootState: FieldReading<VerifiedBootState> = if (vbsRaw.source == EvidenceSource.UNKNOWN) {
             FieldReading.unknown(ReadingChannel.SHELL, vbsRaw.note)
         } else {
@@ -302,11 +308,11 @@ object DeviceIdentifier {
             if (st == VerifiedBootState.UNKNOWN) {
                 FieldReading.unknown(ReadingChannel.SHELL, "取值不可识别：${vbsRaw.value}")
             } else {
-                FieldReading.measured(st, ReadingChannel.SHELL, evidence = vbsRaw.evidence)
+                FieldReading.declared(st, ReadingChannel.SHELL, evidence = vbsRaw.evidence)
             }
         }
-        val vbmeta = propString(p, "ro.boot.vbmeta.device_state")
-        val verity = propString(p, "ro.boot.veritymode")
+        val vbmeta = propDeclared(p, "ro.boot.vbmeta.device_state")
+        val verity = propDeclared(p, "ro.boot.veritymode")
         val bootloaderLocked = if (r.bootloaderLocked == true) {
             FieldReading.inferred(
                 true, Confidence.LOW,

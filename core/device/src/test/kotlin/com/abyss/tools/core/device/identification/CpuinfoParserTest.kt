@@ -76,6 +76,13 @@ class CpuinfoParserTest {
         assertTrue(r.description!!.startsWith("Intel(R) Xeon"))
     }
 
+    @Test fun armPartMapFollowsLinuxCputype() {
+        assertEquals("Cortex-A76AE", CpuCoreNames.name("0x41", "0xd0e"))
+        assertEquals("Neoverse-V1", CpuCoreNames.name("0x41", "0xd40"))
+        assertEquals("Neoverse-E1", CpuCoreNames.name("0x41", "0xd4a"))
+        assertEquals("Cortex-X1", CpuCoreNames.name("0x41", "0xd44"))
+    }
+
     @Test fun unknownPartCodeIsKeptAsHexNotGuessed() {
         assertNull(CpuCoreNames.name("0x41", "0xfaf"))
         assertEquals("2× 0xfaf", CpuCoreNames.describe(listOf(CpuPart("0x41", "0xfaf", 2))))

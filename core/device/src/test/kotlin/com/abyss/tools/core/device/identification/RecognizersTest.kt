@@ -36,7 +36,39 @@ class RecognizersTest {
     @Test fun socFamilyTwoIndependentCluesGiveMediumConfidence() {
         val r = SocFamilyRecognizer.recognize(SocFamilyRecognizer.Hints("Qualcomm", "SM8450", "qcom", "taro"))
         assertEquals(SocFamily.QUALCOMM_SNAPDRAGON, r.family)
-        assertTrue("线索数应 ≥ 2", r.clues.size >= 2)
+        assertTrue("独立线索数应 ≥ 2", r.distinctClues >= 2)
+        assertTrue(r.conflicts.isEmpty())
+        val id = DeviceIdentifier.identify(
+            DeviceReadings(build = BuildReadings(socManufacturer = "Qualcomm", socModel = "SM8450", hardware = "qcom", board = "taro", abis = listOf("arm64-v8a"))),
+        )
+        assertEquals(Confidence.MEDIUM, id.soc.family.confidence)
+    }
+
+    @Test fun socFamilyConflictingCluesDegradeAndNote() {
+        // 厂商说 Qualcomm、硬件 / 型号说 MediaTek：保留首见家族但降为 LOW 并留痕
+        val r = SocFamilyRecognizer.recognize(SocFamilyRecognizer.Hints("Qualcomm", "mt6989", "mt6989", null))
+        assertEquals(SocFamily.QUALCOMM_SNAPDRAGON, r.family)
+        assertTrue(r.conflicts.isNotEmpty())
+        val id = DeviceIdentifier.identify(
+            DeviceReadings(build = BuildReadings(socManufacturer = "Qualcomm", socModel = "mt6989", hardware = "mt6989", abis = listOf("arm64-v8a"))),
+        )
+        assertEquals(Confidence.LOW, id.soc.family.confidence)
+        assertTrue(id.soc.family.note!!.contains("线索不一致"))
+    }
+
+    @Test fun socFamilySameValueAcrossFieldsCountsOnce() {
+        // hardware / board / platform 同值只算一条线索 → LOW
+        val r = SocFamilyRecognizer.recognize(SocFamilyRecognizer.Hints(null, null, "mt6989", "mt6989", "mt6989"))
+        assertEquals(SocFamily.MEDIATEK, r.family)
+        assertEquals(1, r.distinctClues)
+        val id = DeviceIdentifier.identify(
+            DeviceReadings(build = BuildReadings(hardware = "mt6989", board = "mt6989", abis = listOf("arm64-v8a"))),
+        )
+        assertEquals(Confidence.LOW, id.soc.family.confidence)
+    }
+
+    @Test fun qtiManufacturerIsRecognized() {
+        assertEquals(SocFamily.QUALCOMM_SNAPDRAGON, soc("QTI", "SM8550").family)
     }
 
     @Test fun gpuFamilyFromRendererString() {
@@ -80,6 +112,17 @@ class RecognizersTest {
         val r = KernelResolver.resolve(ReadResult.Ok("5.15.94"), ReadResult.Ok("5.15.95"), null)
         assertEquals("5.15.94", r.value?.raw)
         assertTrue(r.note!!.contains("不一致"))
+    }
+
+    @Test fun kernelResolverIgnoresVendorSuffixWhenComparing() {
+        // 同版本不同写法（厂商后缀）不算不一致
+        val r = KernelResolver.resolve(ReadResult.Ok("5.10.107-android13-1-gabc"), ReadResult.Ok("5.10.107"), null)
+        assertEquals(ReadingChannel.SHELL, r.channel)
+        assertNull(r.note)
+    }
+
+    @Test fun kernelPatchOverflowIsUnparseableNotCrash() {
+        assertNull(com.abyss.tools.core.device.parse.PropParsers.parseKernelVersion("1.2.99999999999999999999"))
     }
 
     @Test fun identityKeyIsStableAcrossOtaVariableFieldsAndCase() {

@@ -380,7 +380,7 @@ class AndroidDeviceProbeTest {
         val p = probe(g, shellAvailable = true)
         val id = p.identity
         assertEquals(com.abyss.tools.core.device.identification.VerifiedBootState.GREEN, id.boot.verifiedBootState.value)
-        assertEquals(EvidenceSource.MEASURED, id.boot.verifiedBootState.source)
+        assertEquals(EvidenceSource.DECLARED, id.boot.verifiedBootState.source) // ro.boot.* 为系统声明
         assertEquals("locked", id.boot.vbmetaDeviceState.value)
         assertEquals(false, id.boot.debuggable.value)
         assertEquals(EvidenceSource.DECLARED, id.boot.debuggable.source)
@@ -423,6 +423,48 @@ class AndroidDeviceProbeTest {
         assertEquals(EvidenceSource.UNKNOWN, p.identity.cpu.coreCount.source)
         // 其他命令不受影响：getprop 成功 → 启动环境照常
         assertEquals(com.abyss.tools.core.device.identification.VerifiedBootState.GREEN, p.identity.boot.verifiedBootState.value)
+    }
+
+    @Test fun shellCpuinfoIsSkippedWhenLocalReadSucceeds() {
+        val g = FakeGateway(
+            mapOf(
+                DeviceShellCommands.GETPROP to richGetprop,
+                DeviceShellCommands.GETENFORCE to "Enforcing",
+                DeviceShellCommands.UNAME_RELEASE to "5.10.107",
+            ),
+        )
+        probe(g, shellAvailable = true, local = FakeLocal(cpuinfo = ReadResult.Ok(cpuinfoText)))
+        assertFalse(g.executed.contains(DeviceShellCommands.CAT_CPUINFO)) // 本地已读到，不跑特权 cpuinfo
+        assertEquals(5, g.executed.toSet().size)
+    }
+
+    @Test fun whichSuExitOneMeansNotFoundNotChannelFailure() {
+        val g = FakeGateway(
+            mapOf(
+                DeviceShellCommands.GETPROP to richGetprop,
+                DeviceShellCommands.GETENFORCE to "Enforcing",
+                DeviceShellCommands.UNAME_RELEASE to "5.10.107",
+            ),
+            exitCodes = mapOf(DeviceShellCommands.WHICH_SU to 1),
+        )
+        val p = probe(g, shellAvailable = true)
+        assertEquals(EvidenceSource.UNKNOWN, p.identity.privilege.suPath.source)
+        assertTrue(p.identity.privilege.suPath.note!!.startsWith("未发现 su"))
+        assertFalse(p.identity.privilege.suPath.note!!.contains("退出码"))
+    }
+
+    @Test fun securityPatchAdoptedFromShellIsLabelledShellChannel() {
+        val g = FakeGateway(
+            mapOf(
+                DeviceShellCommands.GETPROP to richGetprop,
+                DeviceShellCommands.GETENFORCE to "Enforcing",
+                DeviceShellCommands.UNAME_RELEASE to "5.10.107",
+            ),
+        )
+        val p = probe(g, shellAvailable = true, b = build(securityPatch = "2026/10/05")) // Build 侧形态坏
+        assertEquals("2026-10-05", p.securityPatch)
+        assertEquals(ReadingChannel.SHELL, p.identity.androidBuild.securityPatch.channel)
+        assertEquals(EvidenceSource.DECLARED, p.identity.androidBuild.securityPatch.source)
     }
 
     @Test fun facetCarriesIdentitySummary() {
