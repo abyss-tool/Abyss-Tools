@@ -9,6 +9,7 @@ import com.abyss.tools.core.device.identification.EvidenceSource
 import com.abyss.tools.core.device.identification.FieldReading
 import com.abyss.tools.core.device.identification.ReadingChannel
 import com.abyss.tools.core.device.identification.SocFamily
+import com.abyss.tools.core.device.model.DeviceProfile
 import com.abyss.tools.core.device.model.SelinuxState
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShellResult
@@ -61,7 +62,7 @@ class DeviceIdentificationEmulatorTest {
             profile = runBlocking { probeOnce() }
         }
         val id = profile.identity
-        Log.i(TAG, "P9 emulator matrix row: " + describe(id))
+        Log.i(TAG, "P9 emulator matrix row: " + describe(profile))
 
         // ── 模拟器稳定事实（API 34 AOSP default x86_64 镜像）──
         // 厂商为系统声明值：AOSP default 镜像实测为 "unknown"（非 Google 品牌镜像），只断言非空并记录
@@ -111,7 +112,9 @@ class DeviceIdentificationEmulatorTest {
         assertEquals("source/value 不变量：$f", f.source == EvidenceSource.UNKNOWN, f.value == null)
     }
 
-    private fun describe(id: DeviceIdentity): String = listOf(
+    private fun describe(profile: DeviceProfile): String {
+        val id = profile.identity
+        return listOf(
         "soc=${id.soc.family.value}(${id.soc.family.evidence})",
         "cpu=${id.cpu.coreCount.value}c/${id.cpu.vendorId.value}/${id.cpu.description.value}",
         "gpu=${id.gpu.vendor.value} | ${id.gpu.renderer.value} | ${id.gpu.family.value}",
@@ -123,7 +126,8 @@ class DeviceIdentificationEmulatorTest {
             "/su=${id.privilege.suPath.value}/mgr=${id.privilege.rootManagerFamilies.value}/shell=${id.privilege.shellIdentity.value?.summary}",
         "kernel=${id.kernel.value?.raw}/${id.kernel.channel}",
         "key=${id.identityKey.value}",
-    ).joinToString(" || ")
+        ).joinToString(" || ")
+    }
 
     private companion object {
         const val TAG = "P9_DEVICE_IDENTITY"
