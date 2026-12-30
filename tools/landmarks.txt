@@ -96,8 +96,8 @@ tools/publish_release.py :: --patch-file :: 差分资产上传 + 聚合补丁窗
 tools/delta_legs.py :: def select_bases( :: 差分腿编排器（N-UPD-006：直达腿失败不再短路聚合腿；基座窗口 N=8）
 tools/make_vcdiff.py :: def size_gate( :: 体积门禁双判据（N-UPD-006 FR-004：ratio ≤ 0.5 ∧ 省流 ≥ 4 MiB，阈值单点）
 tools/channel_reachability_gate.py :: def analyze( :: 通道可达性门禁（N-UPD-006：HEALTHY / DEGRADED / BROKEN 裁决）
-tools/publish_release.py :: def apply_index_window( :: 热索引滚动窗口（N-UPD-006 R3：最近 8 个目标版本 + ≤ 32 KiB）
-tools/publish_release.py :: def build_channel_health( :: version.json.channelHealth 通道健康诊断字段（N-UPD-006）
+tools/publish/channel_model.py :: def apply_index_window( :: 热索引滚动窗口（N-UPD-006 R3：最近 8 个目标版本 + ≤ 32 KiB）
+tools/publish/channel_model.py :: def build_channel_health( :: version.json.channelHealth 通道健康诊断字段（N-UPD-006）
 tools/publish_release.py :: --repair-delta :: 差分补发模式（N-UPD-006：不重发 APK，重签清单）
 tools/delta_repair.sh :: delta_repair.sh :: 差分补发脚本（N-UPD-006：auto-release 自动补发与 delta_repair.yml 共用）
 .github/workflows/delta_repair.yml :: name: Delta Repair :: 差分补发工作流（N-UPD-006 workflow_dispatch）
