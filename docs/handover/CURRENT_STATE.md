@@ -1,17 +1,18 @@
 # CURRENT_STATE · 当前状态快照
 
 > 维护规则：每个实质工作批次结束必须更新本文件（AGENT_RULES §3.1）；状态只写 GitHub 可核验事实。
-> 快照时间：2026-12-31（P8-F 模拟器仪器化测试基线 **已合并并发布 v0.12.179**；P8-A/B/D/E/F 全部完成）｜ 快照人：接手 Agent ｜ 授权：负责人《Abyss Tools · P8-F 正式重新实施与自主交付指令》（2026-12-31，接续 P8 完整研发授权）——已执行完毕
+> 快照时间：2026-12-31（**P8 阶段正式收尾完成；P9 设备识别体系执行中**）｜ 快照人：接手 Agent ｜ 授权：负责人《Abyss Tools · P8收尾、完整路线制定、P9设计与研发一次性自主执行总授权》（2026-12-31，DL-018）——执行中
 
 ## 1. 仓库与版本基线
 
 | 项 | 值 |
 |---|---|
-| 主仓 main SHA | `9fca1a877e`（v0.12.179 bump，abyss-release-bot）；P8-F 合并 `588c49e4`（PR #424，merge commit，2026-12-30T19:47Z）；P8 期间发布链：v0.12.174（归档 #419）→ .175（P8-A #420）→ .176（P8-D #421）→ .177（P8-B #422）→ .178（P8-E #423）→ **.179（P8-F #424）** |
-| 当前版本 | **v0.12.179 / versionCode 348**（AppInfo ↔ gradle ↔ README 三方一致；Release v0.12.179 APK 27,102,213 B sha256 `f69293bf…9a809`；发布仓同 APK + 8 条 vcdiff） |
-| 规格体系 | 422 份（spec_lint）；六份 P2-A 规格已为 **0.3**；local_gate --jvm 37 步 |
-| 模块数 | 61 include（**:core:device 已创建并合并**） |
-| 子仓 main | Release `5de4986d` / Plugins `1d360e04` / linux `718d1a48` / app-builder `aa47c3e9` / virus-guard `4c338497`（各含 `docs/handover/REPO_HANDOVER.md`） |
+| 主仓 main SHA | **`49c0fb3961f9`**（v0.12.180 bump，abyss-release-bot）；P8 合并链：#420 `c800cd5f` → #421 `bf568a4f` → #422 `ef7bd011` → #423 `d6189fa3` → #424 `588c49e4` → #425 `7d7d3371`（收尾批起点，API 实查） |
+| 当前版本 | **v0.12.180 / versionCode 349**（Release `abyss-tools-v0.12.180.apk` 27,102,213 B，2026-12-30T20:27Z） |
+| 规格体系 | 422 份（spec_lint）；N-DPR-001 **0.5**（P9 修订）；local_gate --jvm 37 步（main `49c0fb39` 本地复跑 EXIT=0） |
+| 模块数 | 61 include（含 `:core:device`） |
+| 子仓 main | Release `f846823b` / Plugins `1d360e04` / linux `bf532fdc` / app-builder `5429aee4` / virus-guard `225d28e3` / phone-server `ca9c6cdd`（后四者含 P8-D 2026-12-30 跨仓重放；各含 `docs/handover/REPO_HANDOVER.md`） |
+| CI 检查集 | 5 作业（Build & Test · PR Title · PR Guard · Validate Manifests · Instrumented (emulator)）；main 无分支保护 |
 
 ## 2. 开放 PR（5：均与权限引擎无关）
 
@@ -82,6 +83,10 @@
 | **P8-E 预防性拆分** | ✅ **完成并合并（PR #423 → `d6189fa3` → 发布 v0.12.178；分支 feat/p8e-preventive-splits，堆叠 P8-B）**：OnboardingScreen 1,421→3 件 / BackupScreen 1,363→3 件 / AnurScreens 1,312→4 件（零行为抽取式，private→internal 52 处 = 逐行保真审计未匹配集合逐条相等）；新增 17 例纯函数钉子测试；landmarks 2 条 + ui_text 白名单注释行号 17 条同批刷新；实施记录 `docs/implementation/P8/P8-E技术方案与实施记录.md` |
 | **P8-F 模拟器仪器化基线** | ✅ **完成并合并（PR #424 → `588c49e4` → 发布 v0.12.179）**：`:app` androidTest 源集 + AndroidX Test 稳定线（ext junit 1.3.0 / runner 1.7.0，Compose ui-test 1.13.1 由 BOM 管）；`AppLaunchSmokeTest` 5 例在 CI 模拟器（Android 14 / API 34 AOSP default x86_64，KVM）5 / 5 通过（PR 最终 head run `52823866489` + main run `52826794072`）；CI 检查集 5 作业全绿；本地 37 步门禁 EXIT=0；两轮独立审查（首轮 1 阻断已修，复审无阻断）；指南 `INSTRUMENTED_TESTING.md`；实施记录 `docs/implementation/P8/P8-F技术方案与实施记录.md`；测试报告 `docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md`；正式报告 `docs/reviews/PR/2026-12-31_P8-F完整研发与验收报告.md`。证据口径：模拟器通过 ≠ 真机通过 |
 | 签批体系 | ✅ **已代行裁决并归档**（DL-010；`docs/decisions/approved/P2-A签批包/` + 代行裁决记录）：主裁决 12 有据 + 4 待补录；G-1～G-11 为 8 有据 + 2 线索推导 + 1 待补录；保护规则 2 有据 + 10 待补录 |
+| **P8 阶段正式收尾** | ✅ **完成（2026-12-31，DL-018 第一项）**：报告 `docs/reviews/PR/2026-12-31_P8阶段正式收尾报告.md`——A/B/D/E/F 合并并发布（v0.12.175～.180）；N-ENG-002 覆盖 1/5 链路；P8-C / P8-G 未启动；真机 UNTESTED。收尾修正：基线 v0.12.179→.180、子仓 SHA、DL-016/017 补录、P8-D 测试报告补登、报告索引补齐、CONTRIBUTING / README 工具链行 Kotlin 2.3.21→2.5.0 |
+| **P8–P15 完整研发路线** | ✅ **完成（DL-018 第二项）**：`docs/project/P8-P15研发路线图.md`（七阶段 × 目标 / 代码基础 / 依赖 / 模块 / 数据模型 / 批次 / 测试 / 安全 / 验收 / 风险 + 跨阶段检查 16 项）；P10–P15 仅路线，未授权编码 |
+| **P9 基线审计与技术设计** | ✅ **完成（DL-018 第三项）**：审计 `docs/reviews/quality/2026-12-31_P9代码基线审计报告.md`（八问逐项 + 文件行号）；设计 `docs/implementation/P9/P9技术方案与实施规格.md`；N-DPR-001 0.5 |
+| **P9 设备识别体系编码** | 🔄 **执行中（DL-018 第四项）**：批次 P9-1 识别内核（`:core:device` 纯 JVM）→ P9-2 Android 采集扩展（`:app`）→ P9-3 统一入口 + 权限中心展示 + CI 模拟器识别矩阵 → P9-4 收尾文档；每批独立 PR、门槛全绿后自主合并。状态以本表与 NEXT_STEPS 为准 |
 | 六处历史重构项 | ✅ 已裁定：①②③④⑥ 确认现行文本；⑤ C1 = (i) 后缀完整匹配 |
 | 编号命名空间冲突 | ✅ 已裁定：方案 A + B（限定前缀 + 消歧表） |
 | U1～U7 蓝图 | ✅ 已确认（B-1～B-7 全部勾选） |
@@ -107,7 +112,8 @@
 - **最终授权（2026-12-29《P4/P5 最终自检修复、正式发布及 P6 全自主研发授权书》）已全部执行完毕**：B 方案合并（#416 → P4 分支 → #415 → main）+ 正式发布 v0.12.171 + 发布后验收 + 自动启动并完成 P6。
 - 历史授权链（DL-006~DL-015）均已执行并归档。
 - **P8-F 授权（2026-12-31《Abyss Tools · P8-F 正式重新实施与自主交付指令》）——✅ 已执行完毕（PR #424 合并 → v0.12.179）**：P8-F 由新账号 Agent 自 GitHub 最新 main 重新实施（非旧代码恢复）；沿用 P8 完整研发授权——自主编码 / 修复 / 测试 / 独立审查 / 创建 PR / 门槛全绿后自主合并；继续使用 Auto Release（不使用 `[skip release]`、不改签名 / Secrets / 发布触发策略）。明确禁止：重做 P8-A/B/D/E、启动 P8-C / P8-G / P9、扩大权限引擎生产操作范围、修改安全策略与发布体系。真机验证负责人无法提供：模拟器项由 Agent 与 CI 自主完成，真机项统一 UNTESTED。
-- **当前 Agent 状态：P8-F 已交付（合并 + 发布 + 报告归档），停在下一阶段授权门槛前。** 未决归负责人：① N-ENG-002 其余 4 条关键链路仪器化扩面；② 真机批次排期；③ P8-C（发布工作流 `paths-ignore`，改变发布触发行为）；④ P8-G（Track B，等真机证据）；⑤ 是否把 `Instrumented (emulator)` 设为分支保护必需检查（main 当前无分支保护）。正式报告 `docs/reviews/PR/2026-12-31_P8-F完整研发与验收报告.md`。
+- **当前 Agent 状态：P9 执行中。** P8 已正式收尾（报告入库）；P8–P15 路线已制定；P9 审计与设计完成，编码按批次推进（自主修复 / 测试 / 独立审查 / PR / 门槛全绿后合并 / 正常 Auto Release）。未决归负责人：① P8-C（发布触发口径）；② P8-G（等真机证据）；③ N-ENG-002 其余 4 条链路扩面；④ `Instrumented (emulator)` 是否设为必需检查；⑤ 曾明文暴露的 GitHub PAT 的撤销与轮换（§5 第 7 项）。
+- **P8 收尾 + P8–P15 路线 + P9 总授权（2026-12-31，DECISION_LOG DL-018）——执行中**：P8 收尾 → 完整路线 → P9 基线审查与技术设计 → **P9 全阶段编码**（自主分批、测试、修复、审查、PR、合并、Auto Release）；红线：不启动 P8-C / P8-G / P10–P15 编码，不扩大权限引擎生产操作范围，不编造设备信息，不降门禁，真机 UNTESTED。
 
 ## 7. 变更记录
 
@@ -131,3 +137,4 @@
 | 0.16 | 2026-12-30 | P8-B 合并 #422（`ef7bd011`）→ 发布 v0.12.177；P8-E 三件预防性拆分完成。 |
 | 0.17 | 2026-12-31 | P8-F 批次：基线更正为 main `dd206cda48` / v0.12.178（API 实查）；P8-E 合并与发布链补记；§4 新增 P8-F 行；§5 第 7 项补记 PAT 明文再现；§6 更新 P8-F 授权与未决项。 |
 | 0.18 | 2026-12-31 | P8-F 完成态：PR #424 合并 `588c49e4` → Auto Release run `52826794155` → v0.12.179 / code 348（main `9fca1a877e`）；§4 P8-F 行终态；§6 授权执行完毕与未决项；正式报告入库。 |
+| 0.19 | 2026-12-31 | P8 收尾批（DL-018）：基线更正 v0.12.180 / `49c0fb39`（#425 归档批触发）；子仓 SHA 刷新；§4 新增 P8 收尾 / P8–P15 路线 / P9 审计与设计 / P9 编码（执行中）四行；§6 登记 DL-018 与执行中状态；§1 补 CI 检查集 5 作业。 |
