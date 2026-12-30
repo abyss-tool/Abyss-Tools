@@ -44,7 +44,7 @@ object DeviceIdentityTexts {
         null -> "未知"
     }
 
-    private fun valueOrUnknown(r: FieldReading<String>): String = r.value ?: "未知"
+    private fun <T> valueOrUnknown(r: FieldReading<T>): String = r.value?.toString() ?: "未知"
 
     fun rows(id: DeviceIdentity): List<IdentityRow> {
         val rows = mutableListOf<IdentityRow>()
