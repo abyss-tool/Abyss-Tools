@@ -21,7 +21,8 @@ object PropParsers {
         val minor = segments[1].toIntOrNull() ?: return null
         // 理由：patch 段缺失 / 非数字前缀即整体不可解析 → null（fail-closed 拒绝，
         // 绝不猜默认补丁号；FR-004「无特权通道时 null，不猜」同款纪律）
-        val patch = segments.getOrNull(2)?.takeWhile { it.isDigit() }?.takeIf { it.isNotEmpty() }?.toInt() ?: return null
+        // 理由：patch 段超长数字串用 toInt() 会抛 NumberFormatException 并让整个探测收敛为失败——按不可解析处理（P9 独立审查第 11 项）
+        val patch = segments.getOrNull(2)?.takeWhile { it.isDigit() }?.takeIf { it.isNotEmpty() }?.toIntOrNull() ?: return null
         if (major < 0 || minor < 0 || patch < 0) return null
         return KernelVersion(major, minor, patch, trimmed)
     }

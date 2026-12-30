@@ -21,10 +21,17 @@ object SocFamilyRecognizer {
         val platform: String? = null,
     )
 
-    data class Result(val family: SocFamily?, val clues: List<String>)
+    data class Result(
+        val family: SocFamily?,
+        val clues: List<String>,
+        /** 与首选家族不一致的线索（非空 = 可信度降为 LOW 并留痕）。 */
+        val conflicts: List<String> = emptyList(),
+        /** 同一家族下去重后的独立线索数（决定 MEDIUM 门槛）。 */
+        val distinctClues: Int = 0,
+    )
 
     private val MANUFACTURER_RULES: List<Pair<Regex, SocFamily>> = listOf(
-        Regex("""qualcomm""", RegexOption.IGNORE_CASE) to SocFamily.QUALCOMM_SNAPDRAGON,
+        Regex("""qualcomm|qti""", RegexOption.IGNORE_CASE) to SocFamily.QUALCOMM_SNAPDRAGON, // 真机 ro.soc.manufacturer 常为 QTI
         Regex("""mediatek""", RegexOption.IGNORE_CASE) to SocFamily.MEDIATEK,
         Regex("""samsung""", RegexOption.IGNORE_CASE) to SocFamily.SAMSUNG_EXYNOS,
         Regex("""google""", RegexOption.IGNORE_CASE) to SocFamily.GOOGLE_TENSOR,
@@ -36,51 +43,60 @@ object SocFamilyRecognizer {
     )
 
     private val MODEL_RULES: List<Pair<Regex, SocFamily>> = listOf(
-        Regex("""^(sm|sdm|qcs|qm)[0-9]""") to SocFamily.QUALCOMM_SNAPDRAGON,
-        Regex("""^(msm|apq)[0-9]""") to SocFamily.QUALCOMM_SNAPDRAGON,
-        Regex("""^mt[0-9]""") to SocFamily.MEDIATEK,
-        Regex("""(exynos|s5e|universal)""") to SocFamily.SAMSUNG_EXYNOS,
-        Regex("""(tensor|zuma|^gs[0-9]{3})""") to SocFamily.GOOGLE_TENSOR,
-        Regex("""(kirin|^hi[0-9]{4}|balong)""") to SocFamily.HISILICON_KIRIN,
-        Regex("""^(ums|uniso|sc|t)[0-9]""") to SocFamily.UNISOC,
-        Regex("""^(s9|a311|a311d)""") to SocFamily.AMLOGIC,
-        Regex("""^rk[0-9]""") to SocFamily.ROCKCHIP,
+        Regex("""^(sm|sdm|qcs|qm)[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.QUALCOMM_SNAPDRAGON,
+        Regex("""^(msm|apq)[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.QUALCOMM_SNAPDRAGON,
+        Regex("""^mt[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.MEDIATEK,
+        Regex("""(exynos|s5e|universal)""", RegexOption.IGNORE_CASE) to SocFamily.SAMSUNG_EXYNOS,
+        Regex("""(tensor|zuma|^gs[0-9]{3})""", RegexOption.IGNORE_CASE) to SocFamily.GOOGLE_TENSOR,
+        Regex("""(kirin|^hi[0-9]{4}|balong)""", RegexOption.IGNORE_CASE) to SocFamily.HISILICON_KIRIN,
+        Regex("""^(ums|uniso|sc|t)[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.UNISOC,
+        Regex("""^(s9|a311|a311d)""", RegexOption.IGNORE_CASE) to SocFamily.AMLOGIC,
+        Regex("""^rk[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.ROCKCHIP,
     )
 
     private val HARDWARE_RULES: List<Pair<Regex, SocFamily>> = listOf(
-        Regex("""^(ranchu|goldfish)""") to SocFamily.VIRTUAL,
-        Regex("""^(qcom|msm|sm[0-9]|sdm[0-9]|apq)""") to SocFamily.QUALCOMM_SNAPDRAGON,
-        Regex("""^mt[0-9]""") to SocFamily.MEDIATEK,
-        Regex("""(exynos|universal|s5e)""") to SocFamily.SAMSUNG_EXYNOS,
-        Regex("""(zuma|tensor|gs[0-9]{3})""") to SocFamily.GOOGLE_TENSOR,
-        Regex("""(kirin|hi[0-9]{4})""") to SocFamily.HISILICON_KIRIN,
-        Regex("""^ums[0-9]""") to SocFamily.UNISOC,
+        Regex("""^(ranchu|goldfish)""", RegexOption.IGNORE_CASE) to SocFamily.VIRTUAL,
+        Regex("""^(qcom|msm|sm[0-9]|sdm[0-9]|apq)""", RegexOption.IGNORE_CASE) to SocFamily.QUALCOMM_SNAPDRAGON,
+        Regex("""^mt[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.MEDIATEK,
+        Regex("""(exynos|universal|s5e)""", RegexOption.IGNORE_CASE) to SocFamily.SAMSUNG_EXYNOS,
+        Regex("""(zuma|tensor|gs[0-9]{3})""", RegexOption.IGNORE_CASE) to SocFamily.GOOGLE_TENSOR,
+        Regex("""(kirin|hi[0-9]{4})""", RegexOption.IGNORE_CASE) to SocFamily.HISILICON_KIRIN,
+        Regex("""^ums[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.UNISOC,
     )
 
-    private val VIRTUAL_HW = Regex("""^(ranchu|goldfish)""")
+    private val VIRTUAL_HW = Regex("""^(ranchu|goldfish)""", RegexOption.IGNORE_CASE)
 
     fun recognize(h: Hints): Result {
-        val clues = mutableListOf<String>()
-        var family: SocFamily? = null
+        // 线索三元组：(家族, 标签, 原始值)；同一原始值只算一条线索（hardware / board / platform 同值不重复计）
+        val hits = mutableListOf<Triple<SocFamily, String, String>>()
+        listOf("hardware" to h.hardware, "board" to h.board).forEach { (label, v) ->
+            val raw = v?.trim()?.takeIf { it.isNotEmpty() } ?: return@forEach
+            if (VIRTUAL_HW.containsMatchIn(raw)) hits += Triple(SocFamily.VIRTUAL, label, raw)
+        }
         fun vote(label: String, value: String?, rules: List<Pair<Regex, SocFamily>>) {
             val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return
             val hit = rules.firstOrNull { it.first.containsMatchIn(v) } ?: return
-            clues += "$label=$v→${hit.second.displayName}"
-            if (family == null) family = hit.second
-        }
-        // 虚拟平台线索（ranchu / goldfish）强于 socManufacturer：模拟器会声明 "Google" 这类真实厂商名
-        listOf("hardware" to h.hardware, "board" to h.board).forEach { (label, v) ->
-            if (v != null && VIRTUAL_HW.containsMatchIn(v)) {
-                clues += "$label=$v→${SocFamily.VIRTUAL.displayName}"
-                if (family == null) family = SocFamily.VIRTUAL
-            }
+            hits += Triple(hit.second, label, v)
         }
         vote("socManufacturer", h.socManufacturer, MANUFACTURER_RULES)
         vote("socModel", h.socModel, MODEL_RULES)
         vote("hardware", h.hardware, HARDWARE_RULES)
         vote("board", h.board, HARDWARE_RULES)
         vote("platform", h.platform, HARDWARE_RULES)
-        return Result(family, clues)
+        if (hits.isEmpty()) return Result(null, emptyList())
+        // 去重：同家族 + 同原始值（忽略大小写）只保留首见
+        val seen = HashSet<Pair<SocFamily, String>>()
+        val distinct = hits.filter { seen.add(it.first to it.third.lowercase()) }
+        val family = distinct.first().first
+        val same = distinct.filter { it.first == family }
+        val conflicts = distinct.filter { it.first != family }
+        val clues = same.map { "${it.second}=${it.third}→${it.first.displayName}" }
+        return Result(
+            family = family,
+            clues = clues,
+            conflicts = conflicts.map { "${it.second}=${it.third}→${it.first.displayName}" },
+            distinctClues = same.size,
+        )
     }
 }
 
@@ -159,11 +175,12 @@ object KernelResolver {
             return FieldReading.unknown(ReadingChannel.NONE, why ?: "无可读来源")
         }
         val best = candidates.first()
-        val distinct = candidates.map { it.k }.distinct()
+        // 只比较 (major, minor, patch)：raw 带厂商后缀（如 -android13-4），同版本不同写法不算不一致
+        val distinct = candidates.map { Triple(it.k.major, it.k.minor, it.k.patch) }.distinct()
         val note = if (distinct.size > 1) {
             "多源内核读数不一致（${candidates.joinToString(" / ") { it.label }}），以 ${best.label} 为准"
         } else if (best.order > 0) {
-            "特权通道不可用，取自本地 ${best.label}"
+            "取自本地 ${best.label}（特权通道读数缺失或不可解析）"
         } else {
             null
         }

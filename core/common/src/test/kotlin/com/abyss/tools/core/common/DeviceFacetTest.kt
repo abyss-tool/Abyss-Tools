@@ -26,6 +26,23 @@ class DeviceFacetTest {
         assertEquals(DeviceFacet.UNPROBED, PrivilegeSnapshot().device)
     }
 
+    @Test fun p9IdentitySummaryDefaultsAreUnknownAndDoNotAffectAllows() {
+        // P9（N-DPR-001 0.5 FR-012 / FR-015）：识别摘要默认全未知；携带识别结果也不改变放行
+        val f = DeviceFacet.UNPROBED
+        assertNull(f.socFamily)
+        assertNull(f.cpuCores)
+        assertNull(f.gpuRenderer)
+        assertNull(f.identityKey)
+        assertNull(f.emulatorClue)
+        assertEquals("UNKNOWN", f.verifiedBootState)
+        assertEquals("UNKNOWN", f.identityConfidence)
+        val rich = PrivilegeSnapshot(
+            device = DeviceFacet(probed = true, socFamily = "Google Tensor", cpuCores = 8, adbEnabled = true, identityKey = "0123456789abcdef"),
+        )
+        assertFalse(rich.allows(setOf(Capability.SHIZUKU_SHELL)))
+        assertEquals(PrivilegeTier.BASIC, rich.tier)
+    }
+
     @Test fun deviceFacetDoesNotAffectAllows() {
         // 放行公式唯一性（N-DPR-001 §5：facet 不参与放行——allows 仍只看能力集）
         val s = PrivilegeSnapshot(device = DeviceFacet(probed = true, privilegedChannelAvailable = true))
