@@ -1,0 +1,182 @@
+# INSTRUMENTED_TESTING · 仪器化测试（androidTest）运行与维护指南
+
+> 深渊工具 Abyss Tools · N-ENG-002 仪器化测试基线（P8-F 落地）
+> 适用：`app/src/androidTest` 源集（首批：`AppLaunchSmokeTest`）· CI 作业 `Instrumented (emulator)`
+> 更新：2026-12-31
+
+## 1. 定位与证据口径
+
+仪器化（instrumented）测试在真实 Android 系统进程里跑：真实 Activity 生命周期、真实
+Compose 渲染、真实 SharedPreferences 与无障碍树 —— 这些是 Robolectric / 纯 JVM 单测给不出的
+证据。本仓用它守住「应用能否从冷启动走到主界面」这条最重链路（ARC-009 首启引导门）。
+
+三种结果必须区分登记，不得互相冒充：
+
+| 口径 | 含义 | 写法 |
+|---|---|---|
+| 模拟器通过 | GitHub 托管 runner 上的 KVM 模拟器（AOSP `default` 镜像，软件 GPU） | 「模拟器通过」+ API 级别 |
+| 真机通过 | 真实厂商设备上的执行结果 | 「真机通过」+ 机型 / 系统版本 |
+| UNTESTED | 没有该形态的证据 | 「UNTESTED」，禁止改写为通过 |
+
+模拟器通过**不等于**真机通过：厂商 ROM、硬件 GPU、SELinux 域、Shizuku 通道、窗口叠加等
+在模拟器上不存在或形态不同。当前真机项一律维持 UNTESTED（见 §10）。
+
+## 2. 测试环境要求
+
+| 组件 | 要求 |
+|---|---|
+| JDK | 17（与 CI `setup-java` 一致；AGENTS.md 工具链行） |
+| Gradle | 9.3.1（`./gradlew` wrapper 自动拉取） |
+| Android SDK | `platforms;android-37.0`（compileSdk 37）、`build-tools`、`platform-tools`、`emulator`、`cmdline-tools` |
+| 系统镜像 | `system-images;android-34;default;x86_64`（CI 同款） |
+| 硬件加速 | Linux / macOS / Windows 的 HAXM / Hypervisor.Framework / KVM；**无 KVM 的 Linux 用 `qemu-system-x86_64 -accel-check` 先确认** |
+
+> 沙箱 / 容器内没有 `/dev/kvm` 时，模拟器跑不动或极慢 —— 这不是放弃模拟器测试的理由：
+> 本地只做编译与测试 APK 装配，实际执行交给 CI（§7）。
+
+## 3. 源集、运行器与依赖
+
+- 源集：`app/src/androidTest/kotlin/`（AGP `com.android.application` 自动建源集，
+  `testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"` 见
+  `app/build.gradle.kts`）。
+- 依赖（全部 `androidTestImplementation`，只进测试 APK，被测 debug / release APK 零变化）：
+
+| 别名（`gradle/libs.versions.toml`） | 坐标 | 版本 |
+|---|---|---|
+| `androidx-test-ext-junit` | `androidx.test.ext:junit` | 1.3.0 |
+| `androidx-test-runner` | `androidx.test:runner` | 1.7.0 |
+| `compose-ui-test-junit4` | `androidx.compose.ui:ui-test-junit4` | BOM 2026.12.00 → 1.13.1 |
+| `junit` | `junit:junit` | 4.13.2 |
+| （传递，不显式声明）| `androidx.test.espresso:espresso-core` | 3.7.0（经 `ui-test-junit4` 进入测试 APK） |
+
+选型纪律：AndroidX Test 两件同一代（ext junit 1.3.0 的 POM 同指 core 1.7.0 / monitor 1.8.0，
+runner 1.7.0 与之同代）；Compose ui-test 由既有 BOM 管版本 —— 不单独升降任何既有依赖。
+不显式声明 Espresso：本仓 UI 为 Compose，语义断言走 Compose ui-test，平台无障碍树复核经
+UiAutomation。
+
+## 4. 启动模拟器（本地）
+
+```bash
+# 一次性：安装系统镜像并创建 AVD（名称自定义）
+sdkmanager "system-images;android-34;default;x86_64"
+echo no | avdmanager create avd --force --name local-api34 \
+  --package "system-images;android-34;default;x86_64" --device pixel_5
+
+# 启动（无显示器用 -no-window；CI 用 -gpu swiftshader_indirect 软件渲染）
+emulator -avd local-api34 -no-window -no-audio -no-boot-anim -no-snapshot \
+  -gpu swiftshader_indirect -memory 2048 &
+
+adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
+adb devices -l
+```
+
+Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述配置。
+
+## 5. 运行仪器化测试
+
+```bash
+# 全量（已连接的全部设备 / 模拟器各跑一遍）
+./gradlew :app:connectedDebugAndroidTest --stacktrace
+
+# 只跑一个类 / 一个用例（AndroidJUnitRunner 参数）
+./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.abyss.tools.AppLaunchSmokeTest
+./gradlew :app:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.abyss.tools.AppLaunchSmokeTest#firstLaunch_opensOnboardingWithUgrlDisclaimer
+
+# 不插设备时能做的两步（编译 + 测试 APK 装配；不等于模拟器运行通过）
+./gradlew :app:compileDebugAndroidTestKotlin
+./gradlew :app:assembleDebugAndroidTest     # 产物 app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+```
+
+写用例的纪律（N-ENG-002 FR-002）：
+
+- 语义定位优先：`onNodeWithText` / `contentDescription` / 既有状态接口，禁止依赖坐标；
+- 禁止 `Thread.sleep` 式等待；首帧合成用带显式超时的 `compose.waitUntil`；
+- 断言三态真值（`assertIsDisplayed` / `assertIsEnabled` / `assertIsOff`）+ 状态接口
+  （`ServiceRegistry.settings`），不能「拉起 Activity 就算通过」；
+- 隔离：不依赖账号、外部网络服务、凭据、人工点击。`Application` 随 instrumentation
+  目标进程常驻，**每个用例必须自己把首启状态归零**（见 `AppLaunchSmokeTest.@Before`）。
+
+## 6. 查看测试报告
+
+| 产物 | 路径 |
+|---|---|
+| JUnit XML（CI 汇总读它） | `app/build/outputs/androidTest-results/connected/debug/TEST-*.xml` |
+| HTML 报告（逐用例） | `app/build/reports/androidTests/connected/debug/index.html` |
+| 设备侧附加输出（每用例 logcat / cpuinfo / testlog） | `app/build/outputs/androidTest-results/connected/debug/<device>/` |
+| 测试 APK | `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk` |
+
+失败时先看 HTML 报告的断言栈，再看 CI 的 `abyss-tools-instrumented-report` artifact
+（含 `emulator.log` 与失败时的 `logcat.txt`）。
+
+## 7. CI 执行方式（`.github/workflows/ci.yml` → `Instrumented (emulator)`）
+
+- 触发：`pull_request`（`main` / `feat/**`）、`push main`、`workflow_dispatch` —— 与
+  `Build & Test` 同一事件面，并行执行，结果进检查集；红灯即按 AGENTS.md「CI 红灯不合并」
+  纪律停止合并（是否设为分支保护的必需检查归负责人决定，本仓 main 当前无分支保护）。
+- 环境：GitHub 托管 `ubuntu-latest`（自带 Android SDK 与 KVM），只读权限
+  （`permissions.contents: read`），不触碰任何 secrets，不新增第三方 Action。
+- 步骤：启用 KVM → `sdkmanager` 安装 `default` 镜像 → `avdmanager create` → 后台
+  `emulator` 无头启动 → `:app:assembleDebug :app:assembleDebugAndroidTest`（与开机并行）
+  → 等 `sys.boot_completed` → 去锁屏 / 关系统动画 → `:app:connectedDebugAndroidTest`
+  → 结果汇总写入 Job Summary（0 用例即 fail-closed 红灯）→ 失败时捕获 logcat（带超时）→
+  上传报告（恒执行）→ 停止模拟器。作业内所有 adb 调用都带 `timeout`。
+- 耗时预算：`timeout-minutes: 40`（镜像下载约 1 GB + 开机 + 装配 + 执行）。
+
+新增用例只需放进 `app/src/androidTest`，无需改工作流；扩到其他模块时在该模块
+`build.gradle.kts` 加 `testInstrumentationRunner` 与 `androidTestImplementation`，
+工作流的任务名按模块改。
+
+## 8. 当前覆盖范围（`AppLaunchSmokeTest`，5 例）
+
+> 执行结果：用例是否通过以该提交的 CI `Instrumented (emulator)` 运行为唯一依据；最近一次
+> 实测结果登记在 `docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md`。
+> 基线实证：run `52817953010`（head `ff7e571e`）5 / 5 通过，API 34，合计 18.1 s。
+
+| 用例 | 断言基点 | 对应规格 |
+|---|---|---|
+| `firstLaunch_opensOnboardingWithUgrlDisclaimer` | 冷启动落第 1 / 8 步，「免责声明」卡与 UGRL v1.0 许可摘要 + 系统能力风险告知可见；同意勾选为 Off；「下一步」禁用；完成标记未写入 | N-ENG-002 FR-001 首启引导门 |
+| `ugrlDisclaimer_isExposedToPlatformAccessibility` | 同一声明在平台无障碍树（`UiAutomation.rootInActiveWindow` 遍历）中可查 —— TalkBack 可读 | FR-002 |
+| `disclaimerGate_unlocksAdvanceOnlyAfterAcceptance` | 勾选后「下一步」放行 → 第 2 / 8 步「认识 Shizuku」；免责卡退场；完成标记仍未写入 | FR-001 |
+| `onboardingFlow_completesIntoMainShell_andPersistsFlag` | 「跳过权限设置」直达第 7 步 → 第 8 步「一切就绪」 →「进入深渊工具」→ 主壳仪表盘（归墟引擎卡 / Shizuku 状态片）+ 完成标记写入 | FR-001 |
+| `relaunchAfterOnboarding_skipsOnboarding` | 完成标记已置位 → 冷启动直接进主壳，引导 chrome 不出现 | FR-001 |
+
+尚未覆盖（N-ENG-002 FR-001 其余链路，后续批次）：返回栈旋转恢复、插件安装确认页转发、
+玻璃底栏采样、桌面组件固定。规格 AC-001 要求的 5 条关键链路目前落地 1 条（首启引导门）。
+
+## 9. 已知限制
+
+- 仅 `debug` 变体：`connectedReleaseAndroidTest` 未纳入（release 签名材料缺失时未签名包
+  装配路径不同，且 release 与 debug 在这条链路上代码路径一致）。
+- 模拟器无 Shizuku / Root / Dhizuku：权限步骤（第 3～6 步）只验证「可跳过、不阻断」，
+  不验证授权后的行为；档位相关 UI 断言只取「不依赖具体档位」的锚点。
+- 模拟器软件 GPU（swiftshader）：液态玻璃 / RenderEffect 的视觉效果与真机不同，
+  本基线不对其做像素级断言。
+- 每次运行约 10 分钟量级的 runner 时间；触发面收缩（按 label / 路径过滤）属 CI 成本决策，
+  当前按「每次 PR 必跑」登记。
+- 首批 5 例是**冒烟基线**，不是功能回归全集；用例数增长时按链路拆文件维护。
+- runner 镜像的用户目录约定（`~/.config/.android`）与 emulator 37.x 的 AVD 搜索路径不一致：CI 作业显式
+  设置步骤级 `ANDROID_AVD_HOME`，并在创建后用 `emulator -list-avds` 交叉校验（首版因此直接失败）；
+  无设备时 `adb logcat -d` 可能不返回，作业内所有 adb 调用都带 `timeout`。
+
+## 10. 模拟器与真机验证的区别（UNTESTED 清单）
+
+| 项 | 模拟器（CI：AOSP `default` API 34 x86_64 镜像） | 真机 |
+|---|---|---|
+| 冷启动 → 首启引导门 → 主壳 | 通过（API 34，run 52817953010） | UNTESTED |
+| UGRL 免责声明展示与闸门 | 通过（Compose 语义树 + 平台无障碍树双通道，API 34） | UNTESTED（渲染 / 字形 / 真实分辨率表现） |
+| 八步门「跳过权限设置」路径 | 通过（API 34） | UNTESTED（真实 Shizuku / Root / Dhizuku 授权后的步骤表现） |
+| 液态玻璃底栏 / RenderEffect 视觉 | 不在断言面 | UNTESTED |
+| 归墟 P6 真机矩阵 T-01～T-08 / L6 真机清单 | 不在范围 | UNTESTED（既有登记不变） |
+
+真机验证由具备设备的维护者按 `docs/abyss-specs/08-测试与验收/QA-003-Android15-16真机回归清单.md`
+执行并回填；任何模拟器结果不得写进「真机通过」列。
+
+## 11. 变更记录
+
+| 版本 | 日期 | 说明 |
+|---|---|---|
+| 1.0 | 2026-12-31 | P8-F 首版：androidTest 源集 / 依赖 / 运行器；`AppLaunchSmokeTest` 5 例；CI `Instrumented (emulator)` 作业；证据口径与 UNTESTED 清单。 |
+| 1.1 | 2026-12-31 | 模拟器实证回填：run 52817953010 5 / 5 通过（API 34）；AVD 搜索路径修复与 adb 超时纪律；报告路径按 AGP 实际布局更正。 |

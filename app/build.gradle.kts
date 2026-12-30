@@ -32,6 +32,13 @@ android {
         targetSdk = 28
         versionCode = appInfoVersionCode
         versionName = appInfoVersionName
+
+        // ── N-ENG-002（P8-F）：仪器化测试基线 —— AndroidX Test 运行器 ──────
+        // androidTest 源集（app/src/androidTest）由此获得 srcDir 与测试 APK
+        // 装配（assembleDebugAndroidTest）；connectedDebugAndroidTest 在真实
+        // 设备 / 模拟器上执行。被测 debug / release APK 零改动：测试依赖全部
+        // 以 androidTestImplementation 落入测试 APK，不进发行包。
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // ── 发布签名（v0.6.0 起口令与 keystore 出库，经机密注入）────────────
@@ -216,4 +223,18 @@ dependencies {
     // 返回栈序列化 / 恢复 / 主题切换前后 token 一致性纯函数验收）。仅 JUnit，
     // 不引 Robolectric（compose runtime snapshot 在 JVM 上原样可用）。
     testImplementation(libs.junit)
+
+    // ── N-ENG-002（P8-F）：仪器化测试（androidTest 源集）──────────────────
+    // AppLaunchSmokeTest 等真机 / 模拟器用例：启动冒烟 + 首启引导门。版本全部
+    // 经 libs.versions.toml 登记（AndroidX Test 稳定线 + BOM 管辖的 Compose
+    // ui-test），与 AGP 9.1.1 / Kotlin 2.5.0 / compileSdk 37 现有约束兼容，
+    // 不触碰任何既有依赖版本。不显式声明 Espresso（本仓 UI 为 Compose，语义断言走
+    // Compose ui-test，其传递带入的 espresso-core 只进测试 APK；平台无障碍树复核经
+    // UiAutomation）与 ui-test-manifest（用例直接拉起真实 MainActivity，不需要测试
+    // 专用空 Activity，debug APK 清单零变化）。
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.junit)
 }

@@ -322,6 +322,7 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | `pr-lint` | PR 标题 Conventional Commits（`type(scope): 中文描述`） |
 | `pr-guard` | PR diff 红线扫描：R1 死点击族 / R2 渠道 URL 白名单 / R3 SDK 整组 / R4 玻璃 API 归口 / R5 语言目录 / R6 工具链覆盖式回退 |
 | `manifests` | `tools/local_gate.sh --jvm`（与本地同一入口）+ 归档仓漂移审计 |
+| `instrumented` | 模拟器仪器化测试（N-ENG-002 · P8-F）：KVM 模拟器上跑 `:app:connectedDebugAndroidTest`（启动冒烟 + 首启引导门），结果进检查集；「模拟器通过」≠ 真机通过（见 [INSTRUMENTED_TESTING.md](INSTRUMENTED_TESTING.md)） |
 
 **`--jvm` 的三十七步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/37]` 标签）：
 

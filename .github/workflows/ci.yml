@@ -343,3 +343,192 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/audit_archived_repos.py
+
+  # ── 模拟器仪器化测试（N-ENG-002 · P8-F 基线）────────────────────────────
+  # 首批关键链路：应用冷启动 → 首启引导门（UGRL 免责声明 / 八步门）→ 主壳
+  # （app/src/androidTest · AppLaunchSmokeTest）。与 Build & Test 并行；成功 /
+  # 失败如实进入检查集 —— 红灯即按 AGENTS.md「CI 红灯不合并」纪律停止合并。
+  # 环境纪律（P8-F 裁决）：
+  #  · 只用 runner 自带 Android SDK（sdkmanager / avdmanager / emulator / adb）
+  #    驱动 KVM 模拟器，不新增第三方 Action（供应链面零扩张；checkout /
+  #    setup-java / setup-gradle / upload-artifact 与本文件既有引用同版本）；
+  #  · 系统镜像 default（AOSP，无 Google API）：被测应用零 GMS 依赖，体积最小；
+  #  · 最小权限：沿用工作流级 permissions.contents: read，不触碰任何 secrets；
+  #  · 证据口径：模拟器通过 ≠ 真机通过（真机项维持 UNTESTED 登记，见
+  #    INSTRUMENTED_TESTING.md）。
+  instrumented:
+    name: Instrumented (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      EMU_API_LEVEL: "34"
+      EMU_ABI: "x86_64"
+      EMU_TAG: "default"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle (caching)
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # KVM：runner 自带 /dev/kvm，但 runner 用户不在 kvm 组 —— 经 udev 规则
+      # 放开设备权限（GitHub 托管 runner 的通行做法）。
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/40-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Install emulator + system image
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "emulator" \
+            "system-images;android-${EMU_API_LEVEL};${EMU_TAG};${EMU_ABI}" | tail -5
+
+      # runner 镜像把 Android 用户目录指到 ~/.config/.android，avdmanager 与 emulator
+      # 37.x 的 AVD 搜索路径不一致（run 52812276434 实证：AVD 建在
+      # ~/.config/.android/avd 而 emulator 报 Unknown AVD name）—— 创建与启动两步
+      # 显式钉死同一 ANDROID_AVD_HOME（runner 上下文只在步骤级 env 可用）。
+      - name: Create AVD
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
+        run: |
+          AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$AVDMANAGER" create avd --force --name "ci-api${EMU_API_LEVEL}" \
+            --package "system-images;android-${EMU_API_LEVEL};${EMU_TAG};${EMU_ABI}" \
+            --device pixel_5 --tag "${EMU_TAG}" --abi "${EMU_ABI}"
+          "$AVDMANAGER" list avd | grep -E "Name:|Path:" || true
+          # 用 emulator 自己的视角交叉校验：它找不到的 AVD 启动即退，这里 fail-fast。
+          if ! "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx "ci-api${EMU_API_LEVEL}"; then
+            echo "::error::emulator 未识别到 AVD ci-api${EMU_API_LEVEL}（ANDROID_AVD_HOME=$ANDROID_AVD_HOME）"
+            "$ANDROID_HOME/emulator/emulator" -list-avds
+            exit 1
+          fi
+
+      # 后台启动模拟器：随后 Gradle 装配 APK 与开机并行，再统一等待 boot_completed。
+      - name: Boot emulator headless
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
+        run: |
+          nohup "$ANDROID_HOME/emulator/emulator" -avd "ci-api${EMU_API_LEVEL}" \
+            -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 2048 -cores 2 \
+            > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/emulator.pid"
+          echo "emulator pid $(cat "$RUNNER_TEMP/emulator.pid")"
+          # 启动即退（参数 / AVD / KVM 问题）在这里就暴露，不等 Gradle 装配完才发现。
+          # 存活判据：启动器 PID 仍在，或带本 AVD 名的 qemu 进程仍在（二者任一）。
+          sleep 5
+          if ! kill -0 "$(cat "$RUNNER_TEMP/emulator.pid")" 2>/dev/null \
+            && ! pgrep -f "qemu-system.*ci-api${EMU_API_LEVEL}" >/dev/null; then
+            echo "::error::模拟器启动后 5s 内退出"
+            cat "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi
+
+      - name: Assemble app + test APKs
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+
+      - name: Wait for emulator boot
+        run: |
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          EMU_PID="$(cat "$RUNNER_TEMP/emulator.pid")"
+          booted=0
+          for i in $(seq 1 90); do
+            if ! kill -0 "$EMU_PID" 2>/dev/null \
+              && ! pgrep -f "qemu-system.*ci-api${EMU_API_LEVEL}" >/dev/null; then
+              echo "::error::模拟器进程已退出"
+              tail -50 "$RUNNER_TEMP/emulator.log"
+              exit 1
+            fi
+            if [ "$(timeout 30 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+              booted=1
+              echo "✓ emulator booted（约 $((i * 2))s）"
+              break
+            fi
+            sleep 2
+          done
+          if [ "$booted" != 1 ]; then
+            echo "::error::模拟器 180s 内未完成开机"
+            tail -50 "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi
+          timeout 30 "$ADB" devices -l
+          echo "Android $(timeout 30 "$ADB" shell getprop ro.build.version.release | tr -d '\r') / API $(timeout 30 "$ADB" shell getprop ro.build.version.sdk | tr -d '\r')"
+          # 去锁屏 + 关系统动画：仪器化 UI 用例由 Compose 测试时钟驱动，系统转场
+          # 动画只会引入等待噪声。
+          timeout 30 "$ADB" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+          timeout 30 "$ADB" shell input keyevent 82 >/dev/null 2>&1 || true
+          for key in window_animation_scale animator_duration_scale transition_animation_scale; do
+            timeout 30 "$ADB" shell settings put global "$key" 0 >/dev/null 2>&1 || true
+          done
+
+      - name: Run instrumented tests (connectedDebugAndroidTest)
+        run: |
+          ./gradlew :app:connectedDebugAndroidTest --stacktrace
+          echo "TESTS_EXIT_CODE=0" >> "$GITHUB_ENV"
+
+      - name: Summarize results (job summary)
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, os, sys, xml.etree.ElementTree as ET
+          files = glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True)
+          total = fails = errs = skip = 0
+          for f in files:
+              root = ET.parse(f).getroot()
+              suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+              for s in suites:
+                  total += int(s.get("tests", 0)); fails += int(s.get("failures", 0))
+                  errs += int(s.get("errors", 0)); skip += int(s.get("skipped", 0))
+          line = f"结果文件 {len(files)} 份 · 用例 {total} · 失败 {fails} · 错误 {errs} · 跳过 {skip}"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+              fh.write("## Instrumented (emulator)\n\n" + line + "\n")
+          print(line)
+          # 0 用例 = 空转：模拟器在、Gradle 绿也不算通过（fail-closed）。
+          if int(os.environ.get("TESTS_EXIT_CODE", "1")) == 0 and total == 0:
+              print("::error::connectedDebugAndroidTest 成功但未产生任何用例结果 —— 不得登记为通过")
+              sys.exit(1)
+          PY
+
+      # 无设备时 adb 可能长时间不返回（run 52812276434 实证挂起 17 分钟）—— 全部加超时。
+      - name: Capture logcat (failure diagnostics)
+        if: failure()
+        timeout-minutes: 3
+        run: |
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          timeout 60 "$ADB" logcat -d -v threadtime > "$RUNNER_TEMP/logcat.txt" || true
+          echo "--- crash buffer ---"
+          timeout 60 "$ADB" logcat -d -b crash || true
+
+      - name: Upload instrumented reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: abyss-tools-instrumented-report
+          path: |
+            app/build/outputs/androidTest-results/connected/
+            app/build/reports/androidTests/connected/
+            ${{ runner.temp }}/emulator.log
+            ${{ runner.temp }}/logcat.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop emulator
+        if: always()
+        run: |
+          timeout 30 "$ANDROID_HOME/platform-tools/adb" emu kill >/dev/null 2>&1 || true
+          sudo pkill -f qemu-system >/dev/null 2>&1 || true
