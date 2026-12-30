@@ -34,10 +34,10 @@ b9763beb04accc4167dbb5dda098d6df8542f1edc5729cd33dcb0a479ba02442  # 错误：fai
 5df4d2539e13451ba975d350b0587e03670e8f1ba9b8b29aa79ab3c4d9126456  # 错误：fail-closed 拒绝 / 中止语义（人话错误是本仓纪律）（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupEngine.kt:434）
 e808ba780203082d4a56e4247e1a9eb459110b0489c402774b743afe2e146479  # 错误：fail-closed 拒绝 / 中止语义（人话错误是本仓纪律）（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupEngine.kt:437）
 ffc8727dfad608c458929eb10747229c13570c2acaff5038893837d51676dacd  # 错误：fail-closed 拒绝 / 中止语义（人话错误是本仓纪律）（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupEngine.kt:475）
-55f8355ca769ca758f6e20eac52dd1742938dfd6527cc4f2eb1861bb8286f2e2  # 授权引导：存储权限说明（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupScreen.kt:209）
-b73bfb1d5c2b2fb81357574113a65994fe221efc663236a8bc19b51e9444240b  # 错误：导出 / 恢复 / 打开失败引导（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupScreen.kt:240）
-fb0bacd2139278d78f38d9504b4752653eb5a252a7d4dbc9452a9f536f221f06  # 错误：导出 / 恢复 / 打开失败引导（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupScreen.kt:937）
-557b79d51576da9956f0c980b16c0c2f510b689ed60a6ce5f2f4e82e757cbe36  # 错误：导出 / 恢复 / 打开失败引导（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupScreen.kt:1194）
+55f8355ca769ca758f6e20eac52dd1742938dfd6527cc4f2eb1861bb8286f2e2  # 授权引导：存储权限说明（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupScreen.kt:150）
+b73bfb1d5c2b2fb81357574113a65994fe221efc663236a8bc19b51e9444240b  # 错误：导出 / 恢复 / 打开失败引导（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupScreen.kt:181）
+fb0bacd2139278d78f38d9504b4752653eb5a252a7d4dbc9452a9f536f221f06  # 错误：导出 / 恢复 / 打开失败引导（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupCards.kt:310）
+557b79d51576da9956f0c980b16c0c2f510b689ed60a6ce5f2f4e82e757cbe36  # 错误：导出 / 恢复 / 打开失败引导（feature/backup/src/main/kotlin/com/abyss/tools/feature/backup/BackupIo.kt:36）
 a5cf2c1e81d97aaa0f3991d49080262d1d8901a180465c06870e5f68628de14f  # 错误：蓝图清单校验拒绝（feature/blueprint/src/main/kotlin/com/abyss/tools/feature/blueprint/BlueprintModels.kt:124）
 94f8df30f3268c57ccabd9655f4cffb9bf7c4921cd77bcb609c3cd6681fc8f49  # 错误：蓝图清单校验拒绝（feature/blueprint/src/main/kotlin/com/abyss/tools/feature/blueprint/BlueprintModels.kt:127）
 d9de94440696ff17864703638aa1ea28f0a667a71773e204b7310a7282780e3d  # 授权引导：SHELL 步骤需就绪 Shizuku（feature/blueprint/src/main/kotlin/com/abyss/tools/feature/blueprint/BlueprintScreen.kt:488）
@@ -52,17 +52,17 @@ d9ff545c7a01dca0ae4a068a8d4bb92f0ae8c3187990e04b9906cd14c02c950b  # 授权引导
 ebee37e13ea28fdbf83ced22ba39dac15a51ee054be24a03506b30cc15ff97ca  # 授权引导：模拟位置资格前置提示（feature/disguise/src/main/kotlin/com/abyss/tools/feature/disguise/LocationSpoofService.kt:102）
 fe8b97d891f0b6fbe350a168b31bd1dbd0929d1a4c0e169eba9841ef7bdb73d8  # 错误：悬浮窗权限缺失（前台服务兜底）（feature/disguise/src/main/kotlin/com/abyss/tools/feature/disguise/SignalOverlayService.kt:70）
 e52848702c8b63b565c63870f9720b4579fecf71490b881ddb9f0c33c12755ac  # 错误：音轨编码不支持封装（feature/media/src/main/kotlin/com/abyss/tools/feature/media/MediaMux.kt:147）
-b6cccd6a09b4012b371a98a0973cd5c9c05704c45cba320d0658005a623fd3f9  # 免责声明：UGRL 许可摘要（首启必读）（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:311）
-32e07185c4ebbbe45dbc97216a5e4387b448811fe27de54907c8f357907d496e  # 免责声明：UGRL 许可摘要（首启必读）（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:312）
-7a01db9b761275a084cd70eb531b59ffb6e298e33516cd96cd2b0d5249202575  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:339）
-8b601ac0b4ff13f70cc7bd151bbb5407305b94a61e359033e00765c46859e568  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:340）
-f78cca452d4edd8007db19220efe54ea50fd39122f8c5fc438a0c0f876d43a96  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:376）
-bd785d5197e6fa6a5dfac17043aa5b0e2fb16b8ddb2ac1e10cef4827599b3271  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:401）
-b665b3c2ac3a0758b2304ebec154d905d3b0efb7b2556f3af7bae2996eb1c498  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:450）
-616fe66b0c2042a24a73184f2e799e4230f131e2da8e6c2d5e97dbab55f1beaa  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:451）
-7cd9bdfb1938d362e013abe86a4230aeed298fc8a0f1d9a3712501f656221e23  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:471）
-54c47c99992a39699df1444a4cb9af4c1caa758cd2b99ad095cd19df780abdaa  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:472）
-1aa17ba0112e1ab451ececea2b52e6cd81841a81e233c306b55dc80991912229  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:506）
+b6cccd6a09b4012b371a98a0973cd5c9c05704c45cba320d0658005a623fd3f9  # 免责声明：UGRL 许可摘要（首启必读）（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:2）
+32e07185c4ebbbe45dbc97216a5e4387b448811fe27de54907c8f357907d496e  # 免责声明：UGRL 许可摘要（首启必读）（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:265）
+7a01db9b761275a084cd70eb531b59ffb6e298e33516cd96cd2b0d5249202575  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:292）
+8b601ac0b4ff13f70cc7bd151bbb5407305b94a61e359033e00765c46859e568  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:2）
+f78cca452d4edd8007db19220efe54ea50fd39122f8c5fc438a0c0f876d43a96  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:302）
+bd785d5197e6fa6a5dfac17043aa5b0e2fb16b8ddb2ac1e10cef4827599b3271  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:354）
+b665b3c2ac3a0758b2304ebec154d905d3b0efb7b2556f3af7bae2996eb1c498  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:403）
+616fe66b0c2042a24a73184f2e799e4230f131e2da8e6c2d5e97dbab55f1beaa  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:296）
+7cd9bdfb1938d362e013abe86a4230aeed298fc8a0f1d9a3712501f656221e23  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:424）
+54c47c99992a39699df1444a4cb9af4c1caa758cd2b99ad095cd19df780abdaa  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:425）
+1aa17ba0112e1ab451ececea2b52e6cd81841a81e233c306b55dc80991912229  # 授权引导：Shizuku / 安装未知应用 / 可选权限引导（feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt:116）
 3c52c981f2d7fe97a676930a20fa22ae72549ec1e742b3aa46b8ec875e9a24a2  # 错误：下架残留 / 校验失败（fail-closed）（feature/plugins/src/main/kotlin/com/abyss/tools/feature/plugins/PluginScreens.kt:531）
 a8fd1a520c854c17e043457a357a32be2cea952bcc31d994e541e03bc1ef7581  # 错误：下架残留 / 校验失败（fail-closed）（feature/plugins/src/main/kotlin/com/abyss/tools/feature/plugins/PluginScreens.kt:712）
 0b89b0ee7357b5346fe7dbc356e5e2c9c5581935d27caaf8bc00b178d17fa241  # 授权引导：独立 APK 插件 Shizuku 单独授权说明（feature/plugins/src/main/kotlin/com/abyss/tools/feature/plugins/PluginScreens.kt:936）

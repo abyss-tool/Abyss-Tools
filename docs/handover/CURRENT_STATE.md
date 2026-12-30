@@ -79,6 +79,7 @@
 | **P8-A AbyssRoot 拆分** | ✅ **完成（分支 feat/p8a-abyssroot-split）**：2,308 行 → 6 文件（AbyssRoot 1,269 / ToolRoutes 518 / Nav 358 / ChromeLayout 256 / ScreenHost 122 / Support 44）；零行为拆分（先钉 AbyssBackStack 16 例行为基线，逐行保真度核对零未解释丢失）；全量 60 模块 3,513 例 0 失败 + 37 步门禁 EXIT=0 + 双壳双变体编译；22 处地标同批迁移（450 全在位）；file_size 台账销记（仅剩 publish_release.py）；三个门禁事实源同批迁移；实施记录 `docs/implementation/P8/P8-A技术方案与实施记录.md` |
 | **P8-D R4 门禁精度收紧** | ✅ **完成（分支 feat/p8d-r4-precision）**：pr_guard R4 允许范围精确到 glass 包（main+test）与 vendor 本体，import 行首锚定 + FQ 直引/typealias 转发补扫（自测 +8 例共 45 绿）；按 2026-12-28 审计裁决跨仓重放同步——新文件推至 5 目标仓 main（四插件仓旧版漂移清零），源与 5 目标哈希逐仓复核一致；实施记录 `docs/implementation/P8/P8-D技术方案与实施记录.md` |
 | **P8-B publish_release 拆分** | ✅ **完成（分支 feat/p8b-publish-split）**：1,712 行 → `tools/publish/` 六模块 + 314 行门面（CLI / 工作流调用 / 消费面零变化）；层序无环（die → notes_model、ensure_release_with_apk → sequence 两处环依赖裁决）；自测 +9 例边界（重复运行幂等 / 同 tag 异摘要 / versionCode 回退 / 清单首写中断零写入 / 中断后重试）共 174 绿；逐行保真审计 1,159 行全匹配 + 21 处有意改写逐条登记；2 地标迁移 + file_size 台账销记（超长文件债务清零）；37 步门禁 + 60 模块 3,513 例全绿；实施记录 `docs/implementation/P8/P8-B技术方案与实施记录.md` |
+| **P8-E 预防性拆分** | ✅ **完成（分支 feat/p8e-preventive-splits，堆叠 P8-B）**：OnboardingScreen 1,421→3 件 / BackupScreen 1,363→3 件 / AnurScreens 1,312→4 件（零行为抽取式，private→internal 52 处 = 逐行保真审计未匹配集合逐条相等）；新增 17 例纯函数钉子测试；landmarks 2 条 + ui_text 白名单注释行号 17 条同批刷新；实施记录 `docs/implementation/P8/P8-E技术方案与实施记录.md` |
 | **P8 及以后** | ⛔ **未授权编码**（第六授权书：仅只读研究与准备文档，不创建 P8 研发 PR、不启动 P8） |
 | 签批体系 | ✅ **已代行裁决并归档**（DL-010；`docs/decisions/approved/P2-A签批包/` + 代行裁决记录）：主裁决 12 有据 + 4 待补录；G-1～G-11 为 8 有据 + 2 线索推导 + 1 待补录；保护规则 2 有据 + 10 待补录 |
 | 六处历史重构项 | ✅ 已裁定：①②③④⑥ 确认现行文本；⑤ C1 = (i) 后缀完整匹配 |
@@ -127,3 +128,5 @@
 | 0.13 | 2026-12-30 | P8 启动（第七授权书）：归档 PR #419 合并 → v0.12.174；P8-A AbyssRoot 拆分完成（详见 §4 行）；测试基线 3,499 → 3,513 例。 |
 | 0.14 | 2026-12-30 | P8-D 完成：R4 收紧 + 5 仓重放同步（台账漂移清零 + 3 处事实重记）；v0.12.175 发布（P8-A 合并触发）。 |
 | 0.15 | 2026-12-30 | P8-B 完成：publish_release.py 拆分（六模块 + 门面）+ 自测边界 9 例（174 绿）；file_size 白名单销记（超长文件债务清零）；v0.12.176 发布（P8-D 合并触发）。 |
+
+| 0.16 | 2026-12-30 | P8-B 合并 #422（`ef7bd011`）→ 发布 v0.12.177；P8-E 三件预防性拆分完成。 |
