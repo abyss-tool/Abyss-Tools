@@ -55,6 +55,13 @@ CI 的 `manifests` 任务直接调用同一个脚本，本地与 CI 同源，杜
 门禁脚本自身带 `--self-test`（坏输入夹具必须被拒）。改动 `tools/` 下的脚本时
 请先跑自测，别让「扫不到」被当成「没问题」。
 
+## 仪器化测试（androidTest）
+
+`app/src/androidTest` 在真实设备 / 模拟器上执行（启动冒烟 + 首启引导门）；CI 的
+`Instrumented (emulator)` 作业每次 PR 自动跑。本地无 KVM 时只做编译与测试 APK
+装配，实际执行交给 CI；「模拟器通过」不等于「真机通过」。环境要求、命令、报告位置
+与用例纪律见 [INSTRUMENTED_TESTING.md](INSTRUMENTED_TESTING.md)。
+
 ## 跨仓自检（可选）
 
 本仓之外还有发布仓、插件中心、预览仓与插件仓，跨仓契约同样 fail-closed。

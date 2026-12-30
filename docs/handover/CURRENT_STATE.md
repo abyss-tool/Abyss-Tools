@@ -1,14 +1,14 @@
 # CURRENT_STATE · 当前状态快照
 
 > 维护规则：每个实质工作批次结束必须更新本文件（AGENT_RULES §3.1）；状态只写 GitHub 可核验事实。
-> 快照时间：2026-12-30（P6/P7 正式合并 + 双版本发布 v0.12.172 / v0.12.173 完成）｜ 快照人：接手 Agent ｜ 授权：负责人第六授权书《P6/P7 正式合并、双版本 Release 与发布后完整验收 · 最终执行授权书》（方案 A 已执行完毕；P8 仅只读准备，未启动）
+> 快照时间：2026-12-31（P8-F 模拟器仪器化测试基线落地；P8-A/B/D/E 已全部合并并发布，最新 v0.12.178）｜ 快照人：接手 Agent ｜ 授权：负责人《Abyss Tools · P8-F 正式重新实施与自主交付指令》（2026-12-31，接续 P8 完整研发授权）
 
 ## 1. 仓库与版本基线
 
 | 项 | 值 |
 |---|---|
-| 主仓 main SHA | `9af15ba2`（v0.12.175 bump，**正式发布已完成**；P8 期间：v0.12.174 = 归档 PR #419、v0.12.175 = P8-A PR #420）；此前：#418 合并 `128333db`（P7 拆分批，merge commit）、`99376c72`（v0.12.172 bump）、#417 合并 `3dd4fe68`（P6 台账清偿，merge commit）、`0e832e56`（github-actions bot 指标卡刷新，`[skip ci]`）、`80c4f565`（v0.12.171 bump）、#415 合并 `3ced70fa`（P4+P5 单次集成，含 #416 stacked `685f8b99`）、#413 `24f984df`、#411 `611b21cd`、#409 `64e0a029` |
-| 当前版本 | **v0.12.173 / versionCode 342**（AppInfo ↔ gradle ↔ README 三方一致；v0.12.172 与 v0.12.173 双仓资产验收均通过） |
+| 主仓 main SHA | `dd206cda48`（P8-E 合并后的 README 指标卡刷新）；P8 期间发布链：v0.12.174（归档 PR #419）→ v0.12.175（P8-A PR #420，合并 `c800cd5f`）→ v0.12.176（P8-D PR #421，`bf568a4f`）→ v0.12.177（P8-B PR #422，`ef7bd011`）→ **v0.12.178（P8-E PR #423，`d6189fa3`）**；此前：#418 合并 `128333db`（P7）、`99376c72`（v0.12.172 bump）、#417 合并 `3dd4fe68`（P6）、`0e832e56`（指标卡）、`80c4f565`（v0.12.171 bump）、#415 合并 `3ced70fa`（P4+P5） |
+| 当前版本 | **v0.12.178 / versionCode 347**（AppInfo ↔ gradle ↔ README 三方一致；2026-12-31 API 实查 Release v0.12.178，资产 `abyss-tools-v0.12.178.apk`） |
 | 规格体系 | 422 份（spec_lint）；六份 P2-A 规格已为 **0.3**；local_gate --jvm 37 步 |
 | 模块数 | 61 include（**:core:device 已创建并合并**） |
 | 子仓 main | Release `5de4986d` / Plugins `1d360e04` / linux `718d1a48` / app-builder `aa47c3e9` / virus-guard `4c338497`（各含 `docs/handover/REPO_HANDOVER.md`） |
@@ -76,11 +76,11 @@
 | **正式发布 v0.12.172** | ✅ **完成**（auto-release run `52672461112` success；APK 27,085,825 B sha256 `432f3b5c…`；8 条 vcdiff（164→172 … 171→172）；签名证书指纹与 v0.12.171 一致；双仓资产验收 12/12） |
 | **正式发布 v0.12.173** | ✅ **完成**（auto-release run `52679721519` success；APK 27,085,829 B sha256 `85fea6d9…`；8 条 vcdiff（165→173 … 172→173）；签名证书指纹与前两版一致；补丁链基座 = v0.12.172 APK；dex 同时含 P6 / P7 新类；双仓资产验收通过） |
 | **最终 main 验收** | ✅ **通过**（`971d6dd4`：CI 同款 `gradle test` 60 模块 3,499 例 0 失败 0 跳过；37 步门禁 EXIT=0；与已验证 #418 头仅差 bump 三文件） |
-| **P8-A AbyssRoot 拆分** | ✅ **完成（分支 feat/p8a-abyssroot-split）**：2,308 行 → 6 文件（AbyssRoot 1,269 / ToolRoutes 518 / Nav 358 / ChromeLayout 256 / ScreenHost 122 / Support 44）；零行为拆分（先钉 AbyssBackStack 16 例行为基线，逐行保真度核对零未解释丢失）；全量 60 模块 3,513 例 0 失败 + 37 步门禁 EXIT=0 + 双壳双变体编译；22 处地标同批迁移（450 全在位）；file_size 台账销记（仅剩 publish_release.py）；三个门禁事实源同批迁移；实施记录 `docs/implementation/P8/P8-A技术方案与实施记录.md` |
-| **P8-D R4 门禁精度收紧** | ✅ **完成（分支 feat/p8d-r4-precision）**：pr_guard R4 允许范围精确到 glass 包（main+test）与 vendor 本体，import 行首锚定 + FQ 直引/typealias 转发补扫（自测 +8 例共 45 绿）；按 2026-12-28 审计裁决跨仓重放同步——新文件推至 5 目标仓 main（四插件仓旧版漂移清零），源与 5 目标哈希逐仓复核一致；实施记录 `docs/implementation/P8/P8-D技术方案与实施记录.md` |
-| **P8-B publish_release 拆分** | ✅ **完成（分支 feat/p8b-publish-split）**：1,712 行 → `tools/publish/` 六模块 + 314 行门面（CLI / 工作流调用 / 消费面零变化）；层序无环（die → notes_model、ensure_release_with_apk → sequence 两处环依赖裁决）；自测 +9 例边界（重复运行幂等 / 同 tag 异摘要 / versionCode 回退 / 清单首写中断零写入 / 中断后重试）共 174 绿；逐行保真审计 1,159 行全匹配 + 21 处有意改写逐条登记；2 地标迁移 + file_size 台账销记（超长文件债务清零）；37 步门禁 + 60 模块 3,513 例全绿；实施记录 `docs/implementation/P8/P8-B技术方案与实施记录.md` |
-| **P8-E 预防性拆分** | ✅ **完成（分支 feat/p8e-preventive-splits，堆叠 P8-B）**：OnboardingScreen 1,421→3 件 / BackupScreen 1,363→3 件 / AnurScreens 1,312→4 件（零行为抽取式，private→internal 52 处 = 逐行保真审计未匹配集合逐条相等）；新增 17 例纯函数钉子测试；landmarks 2 条 + ui_text 白名单注释行号 17 条同批刷新；实施记录 `docs/implementation/P8/P8-E技术方案与实施记录.md` |
-| **P8 及以后** | ⛔ **未授权编码**（第六授权书：仅只读研究与准备文档，不创建 P8 研发 PR、不启动 P8） |
+| **P8-A AbyssRoot 拆分** | ✅ **完成并合并（PR #420 → `c800cd5f` → 发布 v0.12.175）**：2,308 行 → 6 文件（AbyssRoot 1,269 / ToolRoutes 518 / Nav 358 / ChromeLayout 256 / ScreenHost 122 / Support 44）；零行为拆分（先钉 AbyssBackStack 16 例行为基线，逐行保真度核对零未解释丢失）；全量 60 模块 3,513 例 0 失败 + 37 步门禁 EXIT=0 + 双壳双变体编译；22 处地标同批迁移（450 全在位）；file_size 台账销记（仅剩 publish_release.py）；三个门禁事实源同批迁移；实施记录 `docs/implementation/P8/P8-A技术方案与实施记录.md` |
+| **P8-D R4 门禁精度收紧** | ✅ **完成并合并（PR #421 → `bf568a4f` → 发布 v0.12.176）**：pr_guard R4 允许范围精确到 glass 包（main+test）与 vendor 本体，import 行首锚定 + FQ 直引/typealias 转发补扫（自测 +8 例共 45 绿）；按 2026-12-28 审计裁决跨仓重放同步——新文件推至 5 目标仓 main（四插件仓旧版漂移清零），源与 5 目标哈希逐仓复核一致；实施记录 `docs/implementation/P8/P8-D技术方案与实施记录.md` |
+| **P8-B publish_release 拆分** | ✅ **完成并合并（PR #422 → `ef7bd011` → 发布 v0.12.177）**：1,712 行 → `tools/publish/` 六模块 + 314 行门面（CLI / 工作流调用 / 消费面零变化）；层序无环（die → notes_model、ensure_release_with_apk → sequence 两处环依赖裁决）；自测 +9 例边界（重复运行幂等 / 同 tag 异摘要 / versionCode 回退 / 清单首写中断零写入 / 中断后重试）共 174 绿；逐行保真审计 1,159 行全匹配 + 21 处有意改写逐条登记；2 地标迁移 + file_size 台账销记（超长文件债务清零）；37 步门禁 + 60 模块 3,513 例全绿；实施记录 `docs/implementation/P8/P8-B技术方案与实施记录.md` |
+| **P8-E 预防性拆分** | ✅ **完成并合并（PR #423 → `d6189fa3` → 发布 v0.12.178；分支 feat/p8e-preventive-splits，堆叠 P8-B）**：OnboardingScreen 1,421→3 件 / BackupScreen 1,363→3 件 / AnurScreens 1,312→4 件（零行为抽取式，private→internal 52 处 = 逐行保真审计未匹配集合逐条相等）；新增 17 例纯函数钉子测试；landmarks 2 条 + ui_text 白名单注释行号 17 条同批刷新；实施记录 `docs/implementation/P8/P8-E技术方案与实施记录.md` |
+| **P8-F 模拟器仪器化基线** | ✅ **实现于分支 `feat/p8f-instrumented-baseline`（基线 main `dd206cda48`，PR 见 §6）**：`:app` androidTest 源集 + AndroidX Test 稳定线（ext junit 1.3.0 / runner 1.7.0 / espresso-core 3.7.0，Compose ui-test 由 BOM 管）；`AppLaunchSmokeTest` 5 例（首启 UGRL 免责声明 / 无障碍树 / 免责闸门 / 八步门 → 主壳 / 完成后直达主壳）；CI 新作业 `Instrumented (emulator)`；指南 `INSTRUMENTED_TESTING.md`；实施记录 `docs/implementation/P8/P8-F技术方案与实施记录.md`；测试报告 `docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md`。证据口径：模拟器通过 ≠ 真机通过 |
 | 签批体系 | ✅ **已代行裁决并归档**（DL-010；`docs/decisions/approved/P2-A签批包/` + 代行裁决记录）：主裁决 12 有据 + 4 待补录；G-1～G-11 为 8 有据 + 2 线索推导 + 1 待补录；保护规则 2 有据 + 10 待补录 |
 | 六处历史重构项 | ✅ 已裁定：①②③④⑥ 确认现行文本；⑤ C1 = (i) 后缀完整匹配 |
 | 编号命名空间冲突 | ✅ 已裁定：方案 A + B（限定前缀 + 消歧表） |
@@ -98,7 +98,7 @@
 | 1 | （已解决）AGENTS.md 工具链行已修正为 Kotlin 2.5.0（B-7 = toml 为准） | —— |
 | 2 | 负责人复核通道：任一代行裁决可推翻（SUPERSEDED 流程）→ 触发规格修订 PR | 负责人（可选） |
 | 6 | （已解决）`local_gate.sh` / `ci.yml` 步骤标签 36↔37 漂移已统一为 `[x/37]`（P2-A 验收批次，历史叙述行保留原样） | —— |
-| 7 | 曾暴露的 GitHub PAT：请负责人在 GitHub 确认已撤销 | 负责人 |
+| 7 | 曾暴露的 GitHub PAT：请负责人在 GitHub 确认已撤销；**2026-12-31 补充：P8-F 指令文本中再次以明文出现一枚 PAT（未写入任何仓库文件 / 日志 / 报告），请一并撤销并轮换** | 负责人 |
 | 8 | 归墟 P6 / L6 真机验收待执行（沙箱无设备） | 具备设备的维护者 |
 
 ## 6. 当前授权状态
@@ -106,8 +106,8 @@
 - **第六授权书（2026-12-30《P6/P7 正式合并、双版本 Release 与发布后完整验收 · 最终执行授权书》）已全部执行完毕**：方案 A——#417 合并（`3dd4fe68`）→ 正式发布 **v0.12.172**；#418 集成 main、完整测试 / 37 步门禁 / 安全复审 + CI 4/4 后合并（`128333db`）→ 正式发布 **v0.12.173**；最终 main `971d6dd4` 验收通过。正式报告 `docs/reviews/PR/2026-12-30_P6-P7正式合并与双版本发布验收报告.md` 与 P8 准备材料随归档分支 `docs/p6-p7-release-acceptance` 提交（直接推送 main 会触发下一次正式发布，合并时机归负责人）。
 - **最终授权（2026-12-29《P4/P5 最终自检修复、正式发布及 P6 全自主研发授权书》）已全部执行完毕**：B 方案合并（#416 → P4 分支 → #415 → main）+ 正式发布 v0.12.171 + 发布后验收 + 自动启动并完成 P6。
 - 历史授权链（DL-006~DL-015）均已执行并归档。
-- **边界持续有效**：P8 未授权编码（仅只读研究与准备文档）；不使用 `[skip release]`、不改签名配置 / Secrets / 发布凭据；不代替负责人签署、不伪造批准、不把 PENDING 写成 PASS、真机项如实 UNTESTED。
-- 下一动作归负责人（Agent 停在 P8 授权门槛前）：① 归档分支 PR（正式验收报告 + P8 准备材料 + 交接文档终态）的合并时机——合并即触发下一次正式发布；② 真机批次排期；③ 延后两件拆分批（publish_release.py 非发布窗口 / AbyssRoot 30 地标，v0.13.0 前）；④ P8 方向决策（候选 P8-A～P8-G 见 `docs/project/P8_准备材料与路线图建议.md`）。合并前审查见 `docs/reviews/PR/2026-12-29_P6-P7联合最终审查与合并准备报告.md`。
+- **P8-F 授权（2026-12-31《Abyss Tools · P8-F 正式重新实施与自主交付指令》）**：P8-F 由新账号 Agent 自 GitHub 最新 main 重新实施（非旧代码恢复）；沿用 P8 完整研发授权——自主编码 / 修复 / 测试 / 独立审查 / 创建 PR / 门槛全绿后自主合并；继续使用 Auto Release（不使用 `[skip release]`、不改签名 / Secrets / 发布触发策略）。明确禁止：重做 P8-A/B/D/E、启动 P8-C / P8-G / P9、扩大权限引擎生产操作范围、修改安全策略与发布体系。真机验证负责人无法提供：模拟器项由 Agent 与 CI 自主完成，真机项统一 UNTESTED。
+- 历史暂停点（第六授权书完成态）：Agent 曾停在 P8 授权门槛前；归档分支 #419 与 P8-A/B/D/E 随后已合并发布。未决项：① 真机批次排期；② P8-C（发布工作流 `paths-ignore`，改变发布触发行为，需负责人决策）；③ P8-G（Track B 四关准入，等真机证据）；④ N-ENG-002 其余 4 条关键链路（返回栈旋转恢复 / 插件安装确认页转发 / 玻璃底栏采样 / 桌面组件固定）的仪器化用例扩面。
 
 ## 7. 变更记录
 
@@ -128,5 +128,5 @@
 | 0.13 | 2026-12-30 | P8 启动（第七授权书）：归档 PR #419 合并 → v0.12.174；P8-A AbyssRoot 拆分完成（详见 §4 行）；测试基线 3,499 → 3,513 例。 |
 | 0.14 | 2026-12-30 | P8-D 完成：R4 收紧 + 5 仓重放同步（台账漂移清零 + 3 处事实重记）；v0.12.175 发布（P8-A 合并触发）。 |
 | 0.15 | 2026-12-30 | P8-B 完成：publish_release.py 拆分（六模块 + 门面）+ 自测边界 9 例（174 绿）；file_size 白名单销记（超长文件债务清零）；v0.12.176 发布（P8-D 合并触发）。 |
-
 | 0.16 | 2026-12-30 | P8-B 合并 #422（`ef7bd011`）→ 发布 v0.12.177；P8-E 三件预防性拆分完成。 |
+| 0.17 | 2026-12-31 | P8-F 批次：基线更正为 main `dd206cda48` / v0.12.178（API 实查）；P8-E 合并与发布链补记；§4 新增 P8-F 行；§5 第 7 项补记 PAT 明文再现；§6 更新 P8-F 授权与未决项。 |
