@@ -36,25 +36,25 @@ object SocFamilyRecognizer {
     )
 
     private val MODEL_RULES: List<Pair<Regex, SocFamily>> = listOf(
-        Regex("""^(sm|sdm|qcs|qm)[0-9]""") to SocFamily.QUALCOMM_SNAPDRAGON,
-        Regex("""^(msm|apq)[0-9]""") to SocFamily.QUALCOMM_SNAPDRAGON,
-        Regex("""^mt[0-9]""") to SocFamily.MEDIATEK,
-        Regex("""(exynos|s5e|universal)""") to SocFamily.SAMSUNG_EXYNOS,
-        Regex("""(tensor|zuma|^gs[0-9]{3})""") to SocFamily.GOOGLE_TENSOR,
-        Regex("""(kirin|^hi[0-9]{4}|balong)""") to SocFamily.HISILICON_KIRIN,
-        Regex("""^(ums|uniso|sc|t)[0-9]""") to SocFamily.UNISOC,
-        Regex("""^(s9|a311|a311d)""") to SocFamily.AMLOGIC,
-        Regex("""^rk[0-9]""") to SocFamily.ROCKCHIP,
+        Regex("""^(sm|sdm|qcs|qm)[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.QUALCOMM_SNAPDRAGON,
+        Regex("""^(msm|apq)[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.QUALCOMM_SNAPDRAGON,
+        Regex("""^mt[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.MEDIATEK,
+        Regex("""(exynos|s5e|universal)""", RegexOption.IGNORE_CASE) to SocFamily.SAMSUNG_EXYNOS,
+        Regex("""(tensor|zuma|^gs[0-9]{3})""", RegexOption.IGNORE_CASE) to SocFamily.GOOGLE_TENSOR,
+        Regex("""(kirin|^hi[0-9]{4}|balong)""", RegexOption.IGNORE_CASE) to SocFamily.HISILICON_KIRIN,
+        Regex("""^(ums|uniso|sc|t)[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.UNISOC,
+        Regex("""^(s9|a311|a311d)""", RegexOption.IGNORE_CASE) to SocFamily.AMLOGIC,
+        Regex("""^rk[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.ROCKCHIP,
     )
 
     private val HARDWARE_RULES: List<Pair<Regex, SocFamily>> = listOf(
-        Regex("""^(ranchu|goldfish)""") to SocFamily.VIRTUAL,
-        Regex("""^(qcom|msm|sm[0-9]|sdm[0-9]|apq)""") to SocFamily.QUALCOMM_SNAPDRAGON,
-        Regex("""^mt[0-9]""") to SocFamily.MEDIATEK,
-        Regex("""(exynos|universal|s5e)""") to SocFamily.SAMSUNG_EXYNOS,
-        Regex("""(zuma|tensor|gs[0-9]{3})""") to SocFamily.GOOGLE_TENSOR,
-        Regex("""(kirin|hi[0-9]{4})""") to SocFamily.HISILICON_KIRIN,
-        Regex("""^ums[0-9]""") to SocFamily.UNISOC,
+        Regex("""^(ranchu|goldfish)""", RegexOption.IGNORE_CASE) to SocFamily.VIRTUAL,
+        Regex("""^(qcom|msm|sm[0-9]|sdm[0-9]|apq)""", RegexOption.IGNORE_CASE) to SocFamily.QUALCOMM_SNAPDRAGON,
+        Regex("""^mt[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.MEDIATEK,
+        Regex("""(exynos|universal|s5e)""", RegexOption.IGNORE_CASE) to SocFamily.SAMSUNG_EXYNOS,
+        Regex("""(zuma|tensor|gs[0-9]{3})""", RegexOption.IGNORE_CASE) to SocFamily.GOOGLE_TENSOR,
+        Regex("""(kirin|hi[0-9]{4})""", RegexOption.IGNORE_CASE) to SocFamily.HISILICON_KIRIN,
+        Regex("""^ums[0-9]""", RegexOption.IGNORE_CASE) to SocFamily.UNISOC,
     )
 
     private val VIRTUAL_HW = Regex("""^(ranchu|goldfish)""")

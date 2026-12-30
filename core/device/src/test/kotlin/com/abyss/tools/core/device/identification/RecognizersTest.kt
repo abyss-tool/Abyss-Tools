@@ -22,6 +22,8 @@ class RecognizersTest {
         assertEquals(SocFamily.UNISOC, soc("Unisoc", "ums9620").family)
         assertEquals(SocFamily.VIRTUAL, soc(hw = "ranchu").family)
         assertEquals(SocFamily.QUALCOMM_SNAPDRAGON, soc(mfr = null, model = "sm8450").family)
+        assertEquals(SocFamily.QUALCOMM_SNAPDRAGON, soc(mfr = null, model = "SM8450").family) // 真实 SOC_MODEL 常为大写
+        assertEquals(SocFamily.MEDIATEK, soc(mfr = null, model = "MT6985").family)
         assertEquals(SocFamily.MEDIATEK, soc(model = "mt6893", hw = "mt6893").family)
     }
 

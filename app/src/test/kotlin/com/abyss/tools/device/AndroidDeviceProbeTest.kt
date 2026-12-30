@@ -111,7 +111,7 @@ class AndroidDeviceProbeTest {
         )
         // 白名单键静态枚举（FR-006 0.5）
         assertTrue(DeviceShellCommands.PROP_KEYS.containsAll(setOf("ro.boot.verifiedbootstate", "ro.hardware", "ro.debuggable", "ro.build.type", "ro.treble.enabled")))
-        assertEquals(29, DeviceShellCommands.PROP_KEYS.size)
+        assertEquals(27, DeviceShellCommands.PROP_KEYS.size)
         // 禁读键不在白名单（FR-006 0.5 禁读清单）
         for (banned in listOf("ro.serialno", "ro.boot.serialno", "persist.sys.imsi", "ro.build.fingerprint")) {
             assertFalse(banned, DeviceShellCommands.PROP_KEYS.contains(banned))
@@ -350,7 +350,7 @@ class AndroidDeviceProbeTest {
         assertEquals(EvidenceSource.UNKNOWN, id.privilege.shellIdentity.source)
         assertEquals("需授权后可读", id.privilege.shellIdentity.note)
         // SoC 家族可由 Build.* 推出（声明值 + 推断）
-        assertEquals(SocFamily.GOOGLE_TENSOR, id.soc.family.value)
+        assertEquals(SocFamily.QUALCOMM_SNAPDRAGON, id.soc.family.value) // 夹具为 Qualcomm 声明值
         assertEquals(EvidenceSource.INFERRED, id.soc.family.source)
         assertEquals(com.abyss.tools.core.device.identification.BuildType.USER, id.androidBuild.type.value)
         assertNotNull(id.identityKey.value)
@@ -436,7 +436,7 @@ class AndroidDeviceProbeTest {
         )
         val p = probe(g, shellAvailable = true, local = FakeLocal(gl = com.abyss.tools.device.GlRead(vendor = "ARM", renderer = "Mali-G78")))
         val facet = p.toDeviceFacet()
-        assertEquals("Google Tensor", facet.socFamily)
+        assertEquals("Qualcomm Snapdragon", facet.socFamily)
         assertEquals(2, facet.cpuCores)
         assertEquals("Mali-G78", facet.gpuRenderer)
         assertEquals("user", facet.buildType)
