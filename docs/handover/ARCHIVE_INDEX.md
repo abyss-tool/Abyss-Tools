@@ -80,7 +80,7 @@ docs/
 | [`CURRENT_STATE.md`](CURRENT_STATE.md) / [`NEXT_STEPS.md`](NEXT_STEPS.md) | ACTIVE（每批次更新） |
 | [`AGENT_RULES.md`](AGENT_RULES.md) / [`SESSION_HANDOVER_TEMPLATE.md`](SESSION_HANDOVER_TEMPLATE.md) / [`RECOVERY_GUIDE.md`](RECOVERY_GUIDE.md) | ACTIVE |
 | [`ARCHIVE_COMPLETION_REPORT.md`](ARCHIVE_COMPLETION_REPORT.md) | 本批次完结报告 |
-| [`sessions/2026-12-29_工程档案批次.md`](sessions/2026-12-29_工程档案批次.md) · [`sessions/2026-12-29_自主收尾与签批包批次.md`](sessions/2026-12-29_自主收尾与签批包批次.md) · [`sessions/2026-12-29_全自主签批与编码批次.md`](sessions/2026-12-29_全自主签批与编码批次.md) | 会话交接记录（AGENT_RULES §3.4） | 存档 |
+| [`sessions/2026-12-29_工程档案批次.md`](sessions/2026-12-29_工程档案批次.md) · [`sessions/2026-12-29_自主收尾与签批包批次.md`](sessions/2026-12-29_自主收尾与签批包批次.md) · [`sessions/2026-12-29_全自主签批与编码批次.md`](sessions/2026-12-29_全自主签批与编码批次.md) | 会话交接记录（AGENT_RULES §3.4） | 存档 | · [`sessions/2026-12-31_P8收尾与P9交付.md`](sessions/2026-12-31_P8收尾与P9交付.md)
 
 ### 2.6 qa/ · releases/ · specifications/ · archive/
 
@@ -99,7 +99,11 @@ docs/
 | [`reviews/PR/2026-12-31_P8阶段正式收尾报告.md`](../reviews/PR/2026-12-31_P8阶段正式收尾报告.md) | 阶段收尾报告 | 终态 | PR #420～#425；DL-016 / DL-017 / DL-018 |
 | [`reviews/PR/2026-12-31_P8-F完整研发与验收报告.md`](../reviews/PR/2026-12-31_P8-F完整研发与验收报告.md) | 研发与验收报告 | 终态 | PR #424 / #425 |
 | [`reviews/quality/2026-12-31_P9代码基线审计报告.md`](../reviews/quality/2026-12-31_P9代码基线审计报告.md) | 代码基线审计 | ACTIVE | DL-018 第三项 |
-| [`implementation/P9/P9技术方案与实施规格.md`](../implementation/P9/P9技术方案与实施规格.md) | 技术方案 / 实施规格 | ACTIVE（随 P9 批次更新） | N-DPR-001 0.5 |
+| [`implementation/P9/P9技术方案与实施规格.md`](../implementation/P9/P9技术方案与实施规格.md) | 技术方案 / 实施规格 | 终态（0.3，实施状态指针） | N-DPR-001 0.5 / 0.6 |
+| [`implementation/P9/P9实施记录.md`](../implementation/P9/P9实施记录.md) | 实施记录（P9-1～P9-4，独立审查处置，CI 往返） | 终态 | PR #427 / #428 / #429 |
+| [`implementation/P9/P9设备识别矩阵.md`](../implementation/P9/P9设备识别矩阵.md) | 识别矩阵（14 行：11 合成夹具 + 1 模拟器通过 + 2 真机 UNTESTED） | ACTIVE（真机回填时更新） | N-DPR-001 FR-016 |
+| [`qa/test-reports/2026-12-31_P9_设备识别体系测试报告.md`](../qa/test-reports/2026-12-31_P9_设备识别体系测试报告.md) | 测试报告 | 终态 | PR #427 / #428 / #429 |
+| [`reviews/security/2026-12-31_P9安全审查报告.md`](../reviews/security/2026-12-31_P9安全审查报告.md) | 安全审查（十六项红线） | 终态 | DL-018 |
 | `implementation/P3 … P8/`（各批技术方案与实施记录）· `qa/test-reports/2026-12-29_P3*…2026-12-31_P8-*`（索引见 [`qa/test-reports/README.md`](../qa/test-reports/README.md)）· `reviews/security/2026-12-29_P2-B…P7安全审查报告.md` | 实施记录 / 测试报告 / 安全审查 | 终态 | DL-012～DL-017 |
 | [`project/DECISION_LOG.md`](../project/DECISION_LOG.md)（DL-001～DL-018） | 决策日志 | ACTIVE | 各 PR |
 
@@ -141,5 +145,6 @@ ACTIVE（在维护）｜PENDING_APPROVAL（待负责人）｜待确认（蓝图�
 | 0.3 | 2026-12-29 | 独立审查修正：补 sessions 索引行；归墟错字；子仓档案生效条件说明。 |
 | 0.6 | 2026-12-29 | P2-A 完成批次：测试报告入索引；实施记录 / ROADMAP / 状态同步。 |
 | 0.7 | 2026-12-31 | P8 收尾批（DL-018）：新增 §2.7 P3～P9 批次补登（路线图 / P8 收尾报告 / P8-F 报告 / P9 审计 / P9 设计 / 决策日志）。 |
+| 0.8 | 2026-12-31 | P9 完成态：§2.7 补登 P9 实施记录 / 识别矩阵 / 测试报告 / 安全审查；设计文档状态改终态；会话交接补 `2026-12-31_P8收尾与P9交付`。 |
 | 0.5 | 2026-12-29 | 签批包移入 approved（DL-010 代行裁决）；新增代行裁决记录行。 |
 | 0.4 | 2026-12-29 | 签批包 9 文件 + 编码启动准备 + 新会话记录入索引；旧版三文档标历史版本；子仓状态改为已合并。 |

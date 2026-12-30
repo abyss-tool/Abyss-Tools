@@ -1,11 +1,11 @@
 # NEXT_STEPS · 下一步任务
 
 > 维护规则：随 CURRENT_STATE 同步更新；每项任务标注前置条件与是否需负责人决策。
-> 基线：main `49c0fb39`（v0.12.180 / code 349）｜ 更新：2026-12-31（P8 正式收尾；P9 设备识别体系执行中）
+> 基线：main `a5ba8e852598`（v0.12.184 / code 353）｜ 更新：2026-12-31（P8 已收尾；P9 设备识别体系全部合并；DL-018 执行完毕）
 
-## 1. 当前状态：P8-A / D / B / E / F 已合并发布，**P8 已正式收尾；P9 按批次执行中（DL-018）**
+## 1. 当前状态：P8 已正式收尾，**P9 设备识别体系已全部合并发布（PR #427 / #428 / #429）；DL-018 四项执行完毕，停在 P10 门槛前**
 
-> P8 收尾报告：`docs/reviews/PR/2026-12-31_P8阶段正式收尾报告.md`；P8–P15 路线：`docs/project/P8-P15研发路线图.md`；P9 设计：`docs/implementation/P9/P9技术方案与实施规格.md`。
+> P8 收尾报告：`docs/reviews/PR/2026-12-31_P8阶段正式收尾报告.md`；P8–P15 路线：`docs/project/P8-P15研发路线图.md`；P9 实施记录：`docs/implementation/P9/P9实施记录.md`；P9 测试报告：`docs/qa/test-reports/2026-12-31_P9_设备识别体系测试报告.md`。
 
 | 里程碑 | 证据 |
 |---|---|
@@ -23,7 +23,16 @@
 | **总体交付** | `docs/qa/test-reports/2026-12-29_权限引擎总体交付与发布验收报告.md`（P2→P6 六批次 + 发布总闭环） |
 | **P7 拆分批** | PR **#418**（**已合并 `128333db`**，随 v0.12.173 发布）：N-ENG-012 file_size UI 三件清偿（SettingsScreen/PluginScreens/AbyssGlassBottomBar → 19 文件全部 ≤1,338）+ **R4 玻璃归口全仓收口**（vendored 直引在 glass 包外清零）；零行为拆分；全模块 **2143/2143** + 37 步门禁；实施记录 `docs/implementation/P7/P7技术方案与实施记录.md` |
 
-**授权边界（P8 完整研发授权 + 2026-12-31 P8-F 正式重新实施指令，持续有效）**：P8-F 由新账号 Agent 自最新 main 重新实施（非旧代码恢复），门槛全绿后自主合并并正常触发 Auto Release；不使用 `[skip release]`、不改签名 / Secrets / 发布触发策略；不重做 P8-A/B/D/E，不启动 P8-C / P8-G / P9；真机项如实 UNTESTED。
+**P9 执行批（2026-12-31，DL-018）**
+
+| PR | 合并提交 | CI（最终 head） | 发布 |
+|---|---|---|---|
+| #426 P9-0 收尾 / 路线 / 审计 / 设计 | `713b591c` | run `52837250545` 5 / 5 | v0.12.181 |
+| #427 P9-1 识别内核 | `9e0be025` | run `52840106795` 5 / 5 | v0.12.182 |
+| #428 P9-2 采集扩展 | `c03f6799` | run `52849708813` 5 / 5 | v0.12.183 |
+| #429 P9-3 展示 + 模拟器矩阵 | `7192c136` | run `52856081607`：5 / 5（最终 head `b8f6566e`；此前三轮失败已修） | v0.12.184 |
+
+**授权边界说明**：DL-018 已执行完毕；P10–P15 只有路线与规格，**未授权编码**。真机项如实 UNTESTED（P9 真机清单 7 项见测试报告 §7）。
 
 ## 2. 候选下一阶段（供负责人决策）
 
@@ -37,8 +46,9 @@
 | **归档分支 PR**（正式验收报告 + P8 准备材料 + 交接文档终态） | 分支 `docs/p6-p7-release-acceptance`；⚠️ **合并即触发下一次正式发布**（v0.12.174），不想发布可暂不合并 | 负责人决策 | 已提交，未合并 |
 | **P8-F 模拟器仪器化基线** | ✅ 已交付（PR #424 合并，v0.12.179；见正式报告） | 已授权 | 完成 |
 | **P8 阶段正式收尾** | ✅ 完成（2026-12-31，收尾报告入库；文档 / 状态 / 数据不一致已修正） | 已授权（DL-018） | 完成 |
-| **P9 设备识别体系** | 统一识别模型 + 证据来源 / 可信度 + SoC / CPU / GPU / 构建信息 / 启动环境 / 权限环境 + 稳定 identityKey + CI 模拟器识别矩阵；批次 P9-1 → P9-2 → P9-3 → P9-4，各自独立 PR | P3 已合并 | **执行中（已授权编码，DL-018）** |
-| **P10～P15** | 路线已定（`docs/project/P8-P15研发路线图.md`）；P10 设备档案 → P11 多模式后端 → P12 统一调度 → P13 广泛适配 → P14 高级执行 → P15 产品集成 | P9 完成 | 规划；**未授权编码** |
+| **P9 设备识别体系** | ✅ **已交付**（PR #427 / #428 / #429 合并；61 例新增用例；CI 模拟器矩阵行通过；两轮独立审查；测试报告 + 安全审查归档） | 已授权（DL-018） | 完成（真机 UNTESTED） |
+| **P10～P15** | 路线已定（`docs/project/P8-P15研发路线图.md`）；P10 设备档案 → P11 多模式后端 → P12 统一调度 → P13 广泛适配 → P14 高级执行 → P15 产品集成；P9 已交付的 `DeviceIdentity` / `identityKey` / `FieldReading` 为 P10 的输入契约 | P9 完成（已满足） | 规划就绪；**未授权编码——需负责人授权** |
+| **P9 真机回填** | 按 `docs/implementation/P9/P9设备识别矩阵.md` 第 13–14 行在真实厂商设备 / root 设备上回填识别结果；Sui 包名口径（`rikka.sui` vs `io.github.vvb2060.sui`）留待 P11 | 具备设备的维护者 | UNTESTED |
 | **N-ENG-002 扩面** | 其余 4 条关键链路仪器化用例（返回栈旋转恢复 / 插件安装确认页转发 / 玻璃底栏采样 / 桌面组件固定）+ FR-004 真机清单；基线设施已就绪，只需加用例 | 负责人决策 | 未启动 |
 
 ## 3. 接手须知（发布批 + P6 批交接要点）
@@ -46,6 +56,7 @@
 - **P6 PR #417 内容**：`feat/p6-test-debt-clearance` 基于发布后 main `80c4f565`——14 个测试文件（93 例）、OnboardingNav.kt 纯函数提取（OnboardingScreen 接线 8 处、行为零改动）、`BackgroundRepository` open 化 + 构造注入 `filesDir`、`PackageCallerTrust` 移除未用 Context + **动态优先序修复（D-P6-1：`dynamic + static` → `static + dynamic`，Map.plus 右覆盖语义与「动态优先」注释相反——测试首跑抓出）**、`suggestionFor` private→internal、五模块 testImplementation、台账销记 + 销记记录。
 - **本地复跑**：`bash tools/local_gate.sh --jvm`（Python 门禁面 37 步，无需 JDK）；JVM / androidTest 编译需 JDK 17 + Gradle 9.3.1 + SDK platform-37（沙箱 8GB / 2 核实测 2026-12-31：Gradle 守护进程 + 独立 Kotlin 守护进程叠加会被 OOM-kill，须 `-Pkotlin.compiler.execution.strategy=in-process --max-workers=1`；旧账号路径 `GRADLE_USER_HOME=/home/z/my-project/...` 已失效，默认 `~/.gradle`）。全仓 `gradle test` 以 CI `Build & Test` 为准。
 - **仪器化测试（P8-F）**：`app/src/androidTest` + CI 作业 `Instrumented (emulator)`（每次 PR / push main / 手动触发）；本地无 KVM 只能编译与装配测试 APK，模拟器执行交给 CI；用例纪律与报告位置见 `INSTRUMENTED_TESTING.md`；新用例必须自己把首启状态归零（`ServiceRegistry.settings.onboardingCompleted`），`Application` 随 instrumentation 进程常驻。
+- **P9 接手要点**：识别结果挂在 `DeviceProfile.identity`（`DeviceIdentity`，每字段 `FieldReading<T>`，不变量 `source == UNKNOWN ⇔ value == null`）；采集唯一入口仍是 `AndroidDeviceProbe.probe(shellAvailable)`，六条固定只读命令见 `app/.../device/DeviceShellCommands.kt`；`:core:device` 不得依赖 `:core:privilege`、不得引 Android；识别结果只作展示与诊断，放行唯一走 `PrivilegeSnapshot.allows()`。本地可跑 `:core:device:test`（165 例）与 `:feature:shizukukit:testDebugUnitTest`（33 例）；`:app` 编译以 CI 为准。
 - **运行时语义不变项**：P4/P5 全部能力已随 v0.12.171 发布（ROOT_SU 执行闭环 / 档案链四层读取 / G-11 会话=进程生命周期）；P6 零行为变更（除 D-P6-1 信任序修复——实害为零冲突场景的语义纠正）。
 - **台账状态**：`tools/test_presence_registry.txt` 仅剩 `:vendor:backdrop` 常驻豁免 + 销记记录（第 35 步门禁对新增无测试模块继续 fail-closed）；`tools/file_size_whitelist.txt` 2 件维持登记（publish_release.py / AbyssRoot.kt，P7 批注延后理由；v0.13.0 红线）。
 
@@ -55,7 +66,7 @@
 
 ## 4. 暂停点
 
-**当前 Agent 状态：P9 执行中（DL-018）。** P1 → … → P7（v0.12.173）→ P8-A/D/B/E/F（v0.12.175～.179）→ P8 正式收尾（2026-12-31）→ **P9（执行中）**。**未决归负责人：P8-C（需决策）；P8-G（等真机证据）；N-ENG-002 其余 4 条链路扩面；`Instrumented (emulator)` 是否设为必需检查；P10–P15 编码授权。**
+**当前 Agent 状态：DL-018 四项全部执行完毕，停在 P10 门槛前。** P1 → … → P7（v0.12.173）→ P8-A/D/B/E/F（v0.12.175～.179）→ P8 正式收尾（2026-12-31）→ **P9 交付（v0.12.181～v0.12.184）**。**未决归负责人：P10–P15 编码授权；P8-C（需决策）；P8-G（等真机证据）；N-ENG-002 其余 4 条链路扩面；`Instrumented (emulator)` 是否设为必需检查；曾明文暴露的 PAT 撤销与轮换；P9 真机回填。**
 
 ## 5. 变更记录
 
@@ -79,3 +90,4 @@
 | 0.16 | 2026-12-31 | P8-F 批次：基线更正为 main `dd206cda48` / v0.12.178；里程碑表补 P8-A/D/B/E 合并发布链与 P8-F 行；候选表 P8 行改为 P8-F 已落地；暂停点更新。 |
 | 0.17 | 2026-12-31 | P8-F 完成态：基线 v0.12.179 / `9fca1a877e`；里程碑表与候选表改为已合并；新增 N-ENG-002 扩面行；暂停点更新为停在下一阶段门槛前。 |
 | 0.18 | 2026-12-31 | P8 收尾批（DL-018）：基线 v0.12.180 / `49c0fb39`；候选表新增 P8 收尾（完成）/ P9（执行中，已授权编码）/ P10～P15（规划，未授权）；暂停点更新为 P9 执行中。 |
+| 0.19 | 2026-12-31 | P9 完成态：基线 v0.12.184 / `a5ba8e852598`；§1 新增 P9 执行批表并更新授权边界说明；候选表 P9 改为已交付、P10～P15 前置已满足（仍待授权）、新增 P9 真机回填行；§3 新增 P9 接手要点；暂停点更新为停在 P10 门槛前。 |

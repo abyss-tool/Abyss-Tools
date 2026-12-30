@@ -1,14 +1,14 @@
 # N-DPR-001 · 设备识别与 DeviceProfile 统一模型
 
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力 · 权限引擎）  
-> 状态：**实施中 · P2-A / P3 已落地，P9 识别体系扩展进行中（0.5）** ｜ 优先级：**P1** ｜ 里程碑：**M6** ｜ 承载形态：**纯 JVM 模块 `:core:device` + `:app` 探测实现** ｜ 基线：**v0.12.180 / versionCode 349（main 49c0fb39）** ｜ 编制日期：**2026-12-28**（P9 修订 2026-12-31）
+> 状态：**已实施 · P2-A / P3 / P9 全部落地（0.6；真机验收项 UNTESTED）** ｜ 优先级：**P1** ｜ 里程碑：**M6** ｜ 承载形态：**纯 JVM 模块 `:core:device` + `:app` 探测实现** ｜ 基线：**v0.12.184（main a5ba8e852598）** ｜ 编制日期：**2026-12-28**（P9 修订 2026-12-31）
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `N-DPR-001` |
 | 所属域 | 新增能力 · 权限引擎（Abyss Privilege Engine） |
 | 承载形态 | `:core:device`（纯 JVM 契约 + 解析内核 + 识别内核）+ `app/.../device`（Android / 本地 / shell 多通道探测实现）+ `feature:shizukukit` 权限中心展示 |
-| 当前状态 | 实施中 · P2-A / P3 已合并；P9（2026-12-31，DL-018）扩展识别体系：证据来源 / 可信度 / SoC / CPU / GPU / 构建信息 / 启动环境 / 权限环境 |
+| 当前状态 | 已实施 · P2-A / P3 / P9 全部合并（P9：PR #427 / #428 / #429，2026-12-31，DL-018）；证据：`docs/qa/test-reports/2026-12-31_P9_设备识别体系测试报告.md`；真机项 AC-003 与 P9 真机矩阵 UNTESTED |
 | 优先级 / 里程碑 | P1 / M6 |
 | 组织与基线 | `github.com/abyss-tool/Abyss-Tools` main `1e181ce7`；v0.12.157 / versionCode 326；60 个 include 模块 |
 | 关联规格 | `ADR-023`（双轨道决策）、`N-DCP-001`（裁决消费方）、`N-RTB-001`（状态机衔接）、`DC-027`（远程档案）、`QA-015`（验收）；对齐 `ARC-008`（纯 JVM 边界）、`ARC-011`（快照并入方式）、`SHL-002`（命令编排纪律）、`SEC-003`（指令注入防护，FR-006） |
@@ -114,9 +114,9 @@ object PropParsers {                         // 纯 JVM 解析内核 + 夹具单
 | AC-002 | 特权通道不可用时：特权字段全部 null + 人话降级原因，UI 明示「需授权后可读」，无默认值伪装。 |
 | AC-003 | 真机（P6）：读数与 `adb shell getprop` 人工核对一致（机型 / 指纹 / 补丁级 / 内核 / SELinux 五项）。 |
 | AC-004 | `module_registry_gate` / `test_presence_gate` / `nexus_invariant_gate`（扩展扫描面）全绿。 |
-| AC-005 | **（0.5 · P9）** 识别模型不变量：每个 `FieldReading` 满足 `source == UNKNOWN ⇔ value == null`；DECLARED / INFERRED 字段可信度不为 HIGH；家族 / 模拟器判定带证据字符串。 |
-| AC-006 | **（0.5 · P9）** shell 不可用时：SoC / CPU / GPU / 构建 / 权限环境仍产出结构化结果（本地通道）或 UNKNOWN；启动环境的特权专属字段 UNKNOWN + 人话原因。 |
-| AC-007 | **（0.5 · P9）** CI 模拟器仪器化用例通过（API 34），识别摘要随 artifact 留档；真机项维持 UNTESTED。 |
+| AC-005 | **（0.5 · P9）** 识别模型不变量：每个 `FieldReading` 满足 `source == UNKNOWN ⇔ value == null`；DECLARED / INFERRED 字段可信度不为 HIGH；家族 / 模拟器判定带证据字符串。**✅ 已验证**：`EvidenceTest` 8 例 + `DeviceIdentifierTest.invariantsHoldAcrossCombinations`（`:core:device:test` 165 / 0）。 |
+| AC-006 | **（0.5 · P9）** shell 不可用时：SoC / CPU / GPU / 构建 / 权限环境仍产出结构化结果（本地通道）或 UNKNOWN；启动环境的特权专属字段 UNKNOWN + 人话原因。**✅ 已验证**：`DeviceIdentifierTest.withoutShellLocalFieldsRemainAndPrivilegedFieldsAreUnknown` + `AndroidDeviceProbeTest` 无 shell 矩阵（CI `Build & Test`）。 |
+| AC-007 | **（0.5 · P9）** CI 模拟器仪器化用例通过（API 34），识别摘要随 artifact 留档；真机项维持 UNTESTED。**✅ 已验证**：`DeviceIdentificationEmulatorTest`，run `52856081607`（6 / 6），摘要随 `abyss-tools-instrumented-report` 留档；真机 UNTESTED（测试报告 §7）。 |
 
 ## 7. 风险与诚实边界
 
@@ -133,3 +133,4 @@ object PropParsers {                         // 纯 JVM 解析内核 + 夹具单
 | 0.3 | 2026-12-29 | P2-A 规格修订批次（签批表裁决落地，基线 main `bf221fe0`）：(P1) FR-005 判定规则定稿——`green` 单独成立 → true、`green ∧ flash.locked=0` → null（D-6 = (b)）；取值域 `{true, null}`、不产 `false`（D-9）；澄清句「系统属性读数推断（线索），非硬件证明或 attestation，不参与任何权限判定」；§4 `parseVerifiedBootState` 注释同步。(P2) FR-007 重复 getprop 键规则——同值首见 + 计数、异值不可判 + 计数、绝不静默覆盖；§4 新增 `parseGetpropOutput` 与 `PropReadings`（值表 + 坏行计数 + 重复键计数）。 |
 | 0.4 | 2026-12-29 | P3 装配批次（基线 main `64e0a029`，负责人 P3 授权任务书）：§4 `DeviceProbe.probe` 签名补 `suspend`——通道二（`getprop` / `getenforce` / `uname -r`）经 `ShellGateway.exec` 挂起执行（FR-002 既有语义，接口形态随 P3 实施同步；P2-A 期间无实现无调用方，零破坏）。其余语义零变更。 |
 | 0.5 | 2026-12-31 | P9 识别体系扩展（基线 main `49c0fb39`，负责人《P8收尾、完整路线制定、P9设计与研发一次性自主执行总授权》DL-018）：FR-004 内核本地兜底；FR-006 命令面扩至六条 + 白名单扩展 + 禁读清单；新增 FR-012 识别模型 / FR-013 识别能力 / FR-014 稳定识别键 / FR-015 权限环境边界 / FR-016 测试矩阵；AC-005～007。实施规格 `docs/implementation/P9/P9技术方案与实施规格.md`。 |
+| 0.6 | 2026-12-31 | P9 实施完成（PR #427 / #428 / #429 合并，v0.12.184）：状态 → 已实施；AC-005～007 登记验证证据；复审裁决回写——`ro.boot.*`（含 `vbmeta.device_state` / `veritymode`）为系统声明 DECLARED（FR-013「系统声明值不得标注为实测」的具体化）；`<queries>` 增补 root 管理器包可见性（仅可见性，零权限变更）。真机项 AC-003 维持 UNTESTED。需求条目零增删。 |
