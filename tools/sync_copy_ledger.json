@@ -67,46 +67,42 @@
       "source": {
         "repo": "Abyss-Tools",
         "path": "tools/pr_guard.py",
-        "sha256": "d1409e4821a4d8f48f52337feaeb0ebd3e4a54b7f9b334cdf70d18f7dab120a1"
+        "sha256": "f52f6a16e0151d5ad95fc9ede8b686ec1c044f98e61f825073c9debcb6849361"
       },
       "targets": [
         {
           "repo": "Abyss-Tools-Preview",
           "path": "tools/pr_guard.py",
-          "sha256": "d1409e4821a4d8f48f52337feaeb0ebd3e4a54b7f9b334cdf70d18f7dab120a1",
+          "sha256": "f52f6a16e0151d5ad95fc9ede8b686ec1c044f98e61f825073c9debcb6849361",
           "drift": false
         },
         {
           "repo": "abyss-plugin-app-builder",
           "path": "tools/pr_guard.py",
-          "sha256": "33de0adae803ef6bb570969c2dce625041c7fbda71fc2a5f10d8be67fff273af",
-          "drift": true,
-          "note": "漏同步：插件仓变体为旧版（compileSdk 36 时代：无 R5 语言目录红线 / 跨行空体补扫 / manifest uses-sdk 拼写检查）—— 以主仓为准重放同步"
+          "sha256": "f52f6a16e0151d5ad95fc9ede8b686ec1c044f98e61f825073c9debcb6849361",
+          "drift": false
         },
         {
           "repo": "abyss-plugin-linux",
           "path": "tools/pr_guard.py",
-          "sha256": "33de0adae803ef6bb570969c2dce625041c7fbda71fc2a5f10d8be67fff273af",
-          "drift": true,
-          "note": "漏同步：同 abyss-plugin-app-builder 副本（同一旧版内容簇，2026-12-28 审计 4 仓一簇）"
+          "sha256": "f52f6a16e0151d5ad95fc9ede8b686ec1c044f98e61f825073c9debcb6849361",
+          "drift": false
         },
         {
           "repo": "abyss-plugin-phone-server",
           "path": "tools/pr_guard.py",
-          "sha256": "33de0adae803ef6bb570969c2dce625041c7fbda71fc2a5f10d8be67fff273af",
-          "drift": true,
-          "note": "漏同步：同 abyss-plugin-app-builder 副本（同一旧版内容簇）"
+          "sha256": "f52f6a16e0151d5ad95fc9ede8b686ec1c044f98e61f825073c9debcb6849361",
+          "drift": false
         },
         {
           "repo": "abyss-plugin-virus-guard",
           "path": "tools/pr_guard.py",
-          "sha256": "33de0adae803ef6bb570969c2dce625041c7fbda71fc2a5f10d8be67fff273af",
-          "drift": true,
-          "note": "漏同步：同 abyss-plugin-app-builder 副本（同一旧版内容簇）"
+          "sha256": "f52f6a16e0151d5ad95fc9ede8b686ec1c044f98e61f825073c9debcb6849361",
+          "drift": false
         }
       ],
       "archived_copies": 0,
-      "note": "主仓四仓同构扩散（docstring 自述）；审查 R-09 判定插件仓 4 副本为漏同步而非合理定制 —— 收敛动作：以主仓为准重放同步"
+      "note": "P8-D（2026-12-30）：R4 玻璃归口精度收紧（允许范围精确到 glass 包 + vendor 本体，补扫 FQ 直引 / typealias 转发）。按 2026-12-28 审计裁决执行「以主仓为准重放同步」：四插件仓旧版副本已重放为主仓新版（原漂移清零），五目标 + 源全部哈希一致。"
     },
     {
       "file": "preview_gate.py",
@@ -325,15 +321,16 @@
       "source": {
         "repo": "abyss-plugin-app-builder",
         "path": ".github/workflows/plugin-ci.yml",
-        "sha256": "0b66757f8c084d27f305ddb60a892a3bd27ea9dd38f4c01de09abc1bed1ce7e9"
+        "sha256": "5a68946ba6155a55f20788b67be716fdb0b553067e1e263e856bb43b379368a2",
+        "note": "2026-12-30 P8-D 远程复核：审计后该仓又推进，源哈希按实际重记（kind=external，基准随源仓演进）"
       },
       "targets": [
         {
           "repo": "abyss-plugin-linux",
           "path": ".github/workflows/plugin-ci.yml",
-          "sha256": "f20253d1ba9c413cfef692f4ce9c64a3fdb89c6e03b65088ee6f07f8edfc3c8d",
+          "sha256": "7d9eeee3c70e9b06bd91c01bf45f3756fc15d0a150b02c5ecee4c98bfb085a15",
           "drift": true,
-          "note": "内容与登记参考副本不一致（详见家族 note）"
+          "note": "内容与登记参考副本不一致（详见家族 note）；2026-12-30 P8-D 远程复核：审计后该仓又推进，哈希按实际重记（kind=external 按仓变体，不回写同步）"
         },
         {
           "repo": "abyss-plugin-phone-server",
@@ -345,9 +342,9 @@
         {
           "repo": "abyss-plugin-virus-guard",
           "path": ".github/workflows/plugin-ci.yml",
-          "sha256": "d24d20c6132d137954ca9e8ec9c715815e47921576fb50ae4625ed5669fc6e23",
+          "sha256": "fa816549ab6eaab7ed2548cea1c3e2c776d8c7f81b7e5bb9612ac58f4e9b07fd",
           "drift": true,
-          "note": "内容与登记参考副本不一致（详见家族 note）"
+          "note": "内容与登记参考副本不一致（详见家族 note）；2026-12-30 P8-D 远程复核：审计后该仓又推进，哈希按实际重记（kind=external 按仓变体，不回写同步）"
         }
       ],
       "archived_copies": 14,
