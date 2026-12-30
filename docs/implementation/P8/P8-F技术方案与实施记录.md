@@ -97,7 +97,7 @@ ARC-009 首启引导门（UGRL 免责声明 + 八步权限门 → 主壳）。
 
 根因（作业日志实证）：`avdmanager` 把 AVD 建在 `/home/runner/.config/.android/avd/`（runner 镜像的
 用户目录约定），emulator 37.3.10 只搜 `$ANDROID_AVD_HOME` / `$ANDROID_SDK_HOME/avd` / `$HOME/.android/avd`
-→ `Unknown AVD name [ci-api34]` 立即退出。次要缺陷：无设备时 `adb logcat -d` 不返回（挂起 17 分钟到超时）。
+→ `Unknown AVD name [ci-api34]` 立即退出。次要缺陷：无设备时 `adb logcat -d` 不返回（挂起 17 分钟后手动取消该 run）。
 修复（commit `6dafa95a`）：作业级 `ANDROID_AVD_HOME=${{ runner.temp }}/avd`；创建后 `emulator -list-avds`
 交叉校验 fail-fast；启动后 5 s 存活检查（启动器 PID 或 qemu 进程任一）；adb 诊断命令全部加 `timeout`、
 诊断步 `timeout-minutes: 3`。
@@ -138,17 +138,19 @@ lang_budget / spec_lint / ui_text_budget / ui_token_lint / ui_contrast_lint / te
 - 本批清理了沙箱旧工作树中被 git 忽略的 `build/` `.gradle/` `.kotlin/`（≈1.4 GB，`git check-ignore`
   逐个核实后才删）；源码 / 测试资料 / Git 对象未动。
 
-## 8. 验证（最终 head，CI run `52817953010` 等）
+## 8. 验证（按 head 登记）
 
 | 检查 | 结果 |
 |---|---|
 | Instrumented 编译 + 测试 APK 装配 | ✅ CI `:app:assembleDebug :app:assembleDebugAndroidTest`（run `52812276434` 起每轮均绿） |
+| 模拟器作业首次全绿 | ✅ run `52817953010`（head `ff7e571e`）：5 / 5 作业 success |
+| 文档补齐后的 head `83a56ec6` | ✅ run `52821516032`：5 / 5 作业 success（含 `Instrumented (emulator)` 与 `Build & Test`） |
 | Android Emulator 实际运行 | ✅ run `52817953010`：`emulator-5554 - 14`（Android 14 / API 34，AOSP default x86_64，KVM，emulator 37.3.10 + swiftshader）· JUnit XML `tests="5" failures="0" errors="0" skipped="0" time="18.089"` · 每用例 logcat 无 FATAL/ANR |
-| CI 5 作业（Build & Test / PR Guard / PR Title / Validate Manifests / Instrumented） | ✅ 全部 success（文档补齐后的最终 head 结果见测试报告） |
+| CI 5 作业（Build & Test / PR Guard / PR Title / Validate Manifests / Instrumented） | ✅ 全部 success；最终 head（复审修正后）的检查集快照随合并归档批登记 |
 | 全仓 JVM 回归（CI 同款 `gradlew test`，60 模块） | ✅ `Build & Test` success（本批未增删 JVM 用例） |
 | 双壳双变体构建（`assembleDebug assembleRelease`） | ✅ 同上 |
 | `tools/local_gate.sh --jvm` 37 步 | ✅ 本地 EXIT=0（干净检出态）；CI `Validate Manifests` 同脚本 success |
 | pr_guard `--self-test` + `--diff`、actionlint | ✅ 43 例 / 通过 / rc=0 |
-| 独立审查 | ✅ 首轮 9 项全部处置（§6）；复审结论见正式报告 |
+| 独立审查 | ✅ 首轮（`ff32cd95`）9 项全部处置（§6）；复审（`83a56ec6`）无阻断、SAFE TO MERGE，其 3 项应修 + 5 项细节在末次提交处置 |
 
 测试报告：`docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md`。

@@ -214,7 +214,6 @@ class AppLaunchSmokeTest {
         const val AGREE_TOGGLE = "我已阅读并同意上述声明"
         const val DISCLAIMER_CARD_TITLE = "免责声明"
 
-
         const val UGRL_DISCLAIMER =
             "本软件为受限许可（UGRL v1.0）：仅供个人学习与安全研究，禁止再分发与商业使用。"
         const val RISK_DISCLAIMER = "内置系统级能力（Shell 执行 / 设备伪装 / 沙箱虚拟化）"

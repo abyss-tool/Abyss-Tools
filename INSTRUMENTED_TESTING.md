@@ -121,7 +121,8 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 - 步骤：启用 KVM → `sdkmanager` 安装 `default` 镜像 → `avdmanager create` → 后台
   `emulator` 无头启动 → `:app:assembleDebug :app:assembleDebugAndroidTest`（与开机并行）
   → 等 `sys.boot_completed` → 去锁屏 / 关系统动画 → `:app:connectedDebugAndroidTest`
-  → 结果汇总写入 Job Summary → 上传报告（恒执行）→ 失败时附 logcat。
+  → 结果汇总写入 Job Summary（0 用例即 fail-closed 红灯）→ 失败时捕获 logcat（带超时）→
+  上传报告（恒执行）→ 停止模拟器。作业内所有 adb 调用都带 `timeout`。
 - 耗时预算：`timeout-minutes: 40`（镜像下载约 1 GB + 开机 + 装配 + 执行）。
 
 新增用例只需放进 `app/src/androidTest`，无需改工作流；扩到其他模块时在该模块
@@ -158,7 +159,7 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 - 首批 5 例是**冒烟基线**，不是功能回归全集；用例数增长时按链路拆文件维护。
 - runner 镜像的用户目录约定（`~/.config/.android`）与 emulator 37.x 的 AVD 搜索路径不一致：CI 作业显式
   设置步骤级 `ANDROID_AVD_HOME`，并在创建后用 `emulator -list-avds` 交叉校验（首版因此直接失败）；
-  无设备时 `adb logcat -d` 可能不返回，作业内所有 adb 诊断命令都带 `timeout`。
+  无设备时 `adb logcat -d` 可能不返回，作业内所有 adb 调用都带 `timeout`。
 
 ## 10. 模拟器与真机验证的区别（UNTESTED 清单）
 
