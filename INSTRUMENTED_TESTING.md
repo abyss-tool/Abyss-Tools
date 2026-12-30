@@ -47,10 +47,12 @@ Compose 渲染、真实 SharedPreferences 与无障碍树 —— 这些是 Robol
 | `androidx-test-runner` | `androidx.test:runner` | 1.7.0 |
 | `compose-ui-test-junit4` | `androidx.compose.ui:ui-test-junit4` | BOM 2026.12.00 → 1.13.1 |
 | `junit` | `junit:junit` | 4.13.2 |
+| （传递，不显式声明）| `androidx.test.espresso:espresso-core` | 3.7.0（经 `ui-test-junit4` 进入测试 APK） |
 
-选型纪律：AndroidX Test 两件同一代（ext junit 1.3.0 的 POM 同指 core 1.7.0 / monitor 1.8.0 /
-runner 1.7.0）；Compose ui-test 由既有 BOM 管版本 —— 不单独升降任何既有依赖。不引
-Espresso：本仓 UI 为 Compose，语义断言走 Compose ui-test，平台无障碍树复核经 UiAutomation。
+选型纪律：AndroidX Test 两件同一代（ext junit 1.3.0 的 POM 同指 core 1.7.0 / monitor 1.8.0，
+runner 1.7.0 与之同代）；Compose ui-test 由既有 BOM 管版本 —— 不单独升降任何既有依赖。
+不显式声明 Espresso：本仓 UI 为 Compose，语义断言走 Compose ui-test，平台无障碍树复核经
+UiAutomation。
 
 ## 4. 启动模拟器（本地）
 
@@ -103,7 +105,7 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 |---|---|
 | JUnit XML（CI 汇总读它） | `app/build/outputs/androidTest-results/connected/**/*.xml` |
 | HTML 报告（逐用例） | `app/build/reports/androidTests/connected/debug/index.html` |
-| 设备侧附加输出（logcat 片段等） | `app/build/outputs/androidTest-results/connected/<device>/debug/` |
+| 设备侧附加输出（logcat 片段等） | `app/build/outputs/androidTest-results/connected/` 下的设备子目录 |
 | 测试 APK | `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk` |
 
 失败时先看 HTML 报告的断言栈，再看 CI 的 `abyss-tools-instrumented-report` artifact
@@ -112,7 +114,8 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 ## 7. CI 执行方式（`.github/workflows/ci.yml` → `Instrumented (emulator)`）
 
 - 触发：`pull_request`（`main` / `feat/**`）、`push main`、`workflow_dispatch` —— 与
-  `Build & Test` 同一事件面，并行执行，结果直接进检查集（红灯即阻断合并）。
+  `Build & Test` 同一事件面，并行执行，结果进检查集；红灯即按 AGENTS.md「CI 红灯不合并」
+  纪律停止合并（是否设为分支保护的必需检查归负责人决定，本仓 main 当前无分支保护）。
 - 环境：GitHub 托管 `ubuntu-latest`（自带 Android SDK 与 KVM），只读权限
   （`permissions.contents: read`），不触碰任何 secrets，不新增第三方 Action。
 - 步骤：启用 KVM → `sdkmanager` 安装 `default` 镜像 → `avdmanager create` → 后台
@@ -126,6 +129,9 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 工作流的任务名按模块改。
 
 ## 8. 当前覆盖范围（`AppLaunchSmokeTest`，5 例）
+
+> 执行结果：用例是否通过以该提交的 CI `Instrumented (emulator)` 运行为唯一依据；最近一次
+> 实测结果登记在 `docs/qa/test-reports/`（P8-F 测试报告）。本文件不预先声明通过。
 
 | 用例 | 断言基点 | 对应规格 |
 |---|---|---|
@@ -152,11 +158,11 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 
 ## 10. 模拟器与真机验证的区别（UNTESTED 清单）
 
-| 项 | 模拟器（CI） | 真机 |
+| 项 | 模拟器（CI：AOSP `default` API 34 x86_64 镜像） | 真机 |
 |---|---|---|
-| 冷启动 → 首启引导门 → 主壳 | 通过（API 34，AOSP default 镜像） | UNTESTED |
-| UGRL 免责声明展示与闸门 | 通过（Compose 语义树 + 平台无障碍树双通道） | UNTESTED（渲染 / 字形 / 真实分辨率表现） |
-| 八步门「跳过权限设置」路径 | 通过 | UNTESTED（真实 Shizuku / Root / Dhizuku 授权后的步骤表现） |
+| 冷启动 → 首启引导门 → 主壳 | CI 实测（结果见 P8-F 测试报告） | UNTESTED |
+| UGRL 免责声明展示与闸门 | CI 实测（Compose 语义树 + 平台无障碍树双通道） | UNTESTED（渲染 / 字形 / 真实分辨率表现） |
+| 八步门「跳过权限设置」路径 | CI 实测 | UNTESTED（真实 Shizuku / Root / Dhizuku 授权后的步骤表现） |
 | 液态玻璃底栏 / RenderEffect 视觉 | 不在断言面 | UNTESTED |
 | 归墟 P6 真机矩阵 T-01～T-08 / L6 真机清单 | 不在范围 | UNTESTED（既有登记不变） |
 

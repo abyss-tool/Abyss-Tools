@@ -228,10 +228,10 @@ dependencies {
     // AppLaunchSmokeTest 等真机 / 模拟器用例：启动冒烟 + 首启引导门。版本全部
     // 经 libs.versions.toml 登记（AndroidX Test 稳定线 + BOM 管辖的 Compose
     // ui-test），与 AGP 9.1.1 / Kotlin 2.5.0 / compileSdk 37 现有约束兼容，
-    // 不触碰任何既有依赖版本。不引入 Espresso（本仓 UI 为 Compose，语义断言走
-    // Compose ui-test；平台无障碍树复核经 UiAutomation，无需额外坐标）与
-    // ui-test-manifest（用例直接拉起真实 MainActivity，不需要测试专用空 Activity，
-    // debug APK 清单零变化）。
+    // 不触碰任何既有依赖版本。不显式声明 Espresso（本仓 UI 为 Compose，语义断言走
+    // Compose ui-test，其传递带入的 espresso-core 只进测试 APK；平台无障碍树复核经
+    // UiAutomation）与 ui-test-manifest（用例直接拉起真实 MainActivity，不需要测试
+    // 专用空 Activity，debug APK 清单零变化）。
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(platform(libs.compose.bom))

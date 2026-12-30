@@ -68,7 +68,7 @@ class AppLaunchSmokeTest {
     fun firstLaunch_opensOnboardingWithUgrlDisclaimer() {
         launchApp()
 
-        awaitText(STEP_COUNTER.format(1))
+        awaitText(stepCounter(1))
         compose.onNodeWithText(ONBOARDING_SUBTITLE).assertIsDisplayed()
         compose.onNodeWithText(DISCLAIMER_CARD_TITLE).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(UGRL_DISCLAIMER, substring = true).performScrollTo().assertIsDisplayed()
@@ -86,7 +86,7 @@ class AppLaunchSmokeTest {
     fun ugrlDisclaimer_isExposedToPlatformAccessibility() {
         launchApp()
 
-        awaitText(STEP_COUNTER.format(1))
+        awaitText(stepCounter(1))
         // 先经 Compose 语义树把声明滚入视口，再走平台无障碍树（UiAutomation 读取的
         // AccessibilityNodeInfo）复核：两条通道互不依赖，声明文案对 TalkBack 同样可见。
         compose.onNodeWithText(UGRL_DISCLAIMER, substring = true).performScrollTo()
@@ -101,7 +101,7 @@ class AppLaunchSmokeTest {
     fun disclaimerGate_unlocksAdvanceOnlyAfterAcceptance() {
         launchApp()
 
-        awaitText(STEP_COUNTER.format(1))
+        awaitText(stepCounter(1))
         compose.onNodeWithText(NEXT_BUTTON).assertIsNotEnabled()
 
         compose.onNodeWithText(AGREE_TOGGLE).performScrollTo().performClick()
@@ -109,7 +109,7 @@ class AppLaunchSmokeTest {
         compose.onNodeWithText(NEXT_BUTTON).assertIsEnabled()
 
         compose.onNodeWithText(NEXT_BUTTON).performClick()
-        awaitText(STEP_COUNTER.format(2))
+        awaitText(stepCounter(2))
         compose.onNodeWithText(SHIZUKU_EXPLAINER_TITLE).assertIsDisplayed()
         compose.onNodeWithText(DISCLAIMER_CARD_TITLE).assertDoesNotExist()
         compose.onNodeWithText(BACK_BUTTON).assertIsEnabled()
@@ -123,22 +123,22 @@ class AppLaunchSmokeTest {
     fun onboardingFlow_completesIntoMainShell_andPersistsFlag() {
         launchApp()
 
-        awaitText(STEP_COUNTER.format(1))
+        awaitText(stepCounter(1))
         acceptDisclaimer()
 
         compose.onNodeWithText(NEXT_BUTTON).performClick() // 第 2 步：认识 Shizuku
-        awaitText(STEP_COUNTER.format(2))
+        awaitText(stepCounter(2))
         compose.onNodeWithText(NEXT_BUTTON).performClick() // 第 3 步：启动并授权（可跳过）
-        awaitText(STEP_COUNTER.format(3))
+        awaitText(stepCounter(3))
 
         // 权限步（第 3～6 步）全部跳过：引导不因未授权而阻断（OnboardingNav.skipTo）。
         compose.onNodeWithText(SKIP_BUTTON).assertIsDisplayed()
         compose.onNodeWithText(SKIP_BUTTON).performClick()
-        awaitText(STEP_COUNTER.format(7))
+        awaitText(stepCounter(7))
         compose.onNodeWithText(FEATURE_TOUR_TITLE).assertIsDisplayed()
 
         compose.onNodeWithText(NEXT_BUTTON).performClick() // 第 8 步：一切就绪
-        awaitText(STEP_COUNTER.format(8))
+        awaitText(stepCounter(8))
         compose.onNodeWithText(FINISH_BUTTON).assertIsEnabled()
         compose.onNodeWithText(FINISH_BUTTON).performClick() // onDone → 主壳
 
@@ -183,12 +183,13 @@ class AppLaunchSmokeTest {
      * 尚未就绪的旧调用回退分支则是 Shizuku 状态片）—— 不依赖具体权限档位。
      */
     private fun awaitMainShell() {
-        compose.onNodeWithText(ONBOARDING_SUBTITLE).assertDoesNotExist()
         compose.waitUntil(timeoutMillis = SHELL_TIMEOUT_MILLIS) {
             compose.onAllNodesWithText(NEXUS_ENGINE_CARD_TITLE).fetchSemanticsNodes().isNotEmpty() ||
                 compose.onAllNodesWithText("Shizuku ·", substring = true).fetchSemanticsNodes()
                     .isNotEmpty()
         }
+        // 主壳首帧之后再断言引导 chrome 不在（放在 waitUntil 之前会因首帧未合成而恒真）。
+        compose.onNodeWithText(ONBOARDING_SUBTITLE).assertDoesNotExist()
     }
 
     /** 深度优先遍历平台无障碍树，查找包含 [needle] 的文本节点。 */
@@ -213,8 +214,6 @@ class AppLaunchSmokeTest {
         const val AGREE_TOGGLE = "我已阅读并同意上述声明"
         const val DISCLAIMER_CARD_TITLE = "免责声明"
 
-        /** OnboardingTopBar：「第 N / 8 步」。 */
-        const val STEP_COUNTER = "第 %d / 8 步"
 
         const val UGRL_DISCLAIMER =
             "本软件为受限许可（UGRL v1.0）：仅供个人学习与安全研究，禁止再分发与商业使用。"
@@ -223,5 +222,8 @@ class AppLaunchSmokeTest {
         const val SHIZUKU_EXPLAINER_TITLE = "认识 Shizuku"
         const val FEATURE_TOUR_TITLE = "主界面一览"
         const val NEXUS_ENGINE_CARD_TITLE = "归墟引擎"
+
+        /** OnboardingTopBar 步数文案（与生产代码同为十进制字符串模板，不受 locale 影响）。 */
+        fun stepCounter(step: Int): String = "第 $step / 8 步"
     }
 }
