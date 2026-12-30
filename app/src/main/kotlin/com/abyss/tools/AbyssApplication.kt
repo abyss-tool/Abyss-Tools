@@ -607,7 +607,11 @@ object ServiceRegistry {
         // 变化即自动重探。P5 集成：组合层档案 / 来源层桥接档案链（同源事实——
         // 组合层 verdict 的 dataSource 与链路来源层同拍快照）。
         deviceRepository = com.abyss.tools.device.DeviceRepository(
-            probe = com.abyss.tools.device.AndroidDeviceProbe(gateway = nexusShellGateway),
+            // P9：本地通道读取器（/proc、GL、设置、包可见性——零权限；唯一 Android 触点）
+            probe = com.abyss.tools.device.AndroidDeviceProbe(
+                gateway = nexusShellGateway,
+                local = com.abyss.tools.device.AndroidLocalReaders(appContext),
+            ),
             shellAvailability = nexusRuntime.state
                 .map { it.toFacet().ready }
                 .distinctUntilChanged(),

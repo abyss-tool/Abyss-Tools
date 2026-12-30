@@ -163,7 +163,7 @@ object KernelResolver {
         val note = if (distinct.size > 1) {
             "多源内核读数不一致（${candidates.joinToString(" / ") { it.label }}），以 ${best.label} 为准"
         } else if (best.order > 0) {
-            "特权通道不可用，取自本地 ${best.label}"
+            "取自本地 ${best.label}（特权通道读数缺失或不可解析）"
         } else {
             null
         }

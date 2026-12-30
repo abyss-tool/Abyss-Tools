@@ -34,6 +34,20 @@ data class DeviceFacet(
     /** 读数冲突 / 坏行计数的人话汇总（空 = 无异常）。 */
     val readingNotes: List<String> = emptyList(),
     val probedAtEpochMs: Long = 0L,
+    /**
+     * P9 识别摘要（N-DPR-001 0.5 FR-012；全部默认值——既有构造零改动）。只放展示用的
+     * 字符串 / 布尔，完整证据来源见 `DeviceProfile.identity`；null = 未知（不猜）。
+     */
+    val socFamily: String? = null,
+    val cpuCores: Int? = null,
+    val gpuRenderer: String? = null,
+    val buildType: String? = null,
+    val verifiedBootState: String = "UNKNOWN",
+    val adbEnabled: Boolean? = null,
+    /** 模拟器线索（null = 未发现线索，不代表一定不是）。 */
+    val emulatorClue: Boolean? = null,
+    val identityKey: String? = null,
+    val identityConfidence: String = "UNKNOWN",
 ) {
     companion object {
         val UNPROBED: DeviceFacet = DeviceFacet()
