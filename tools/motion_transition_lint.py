@@ -51,6 +51,8 @@ ROOT = Path(__file__).resolve().parent.parent
 # M1~M3：旧壳 + 过渡壳 + designsystem 组件层
 M123_FILES = [
     "app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt",
+    # P8-A 拆分：AnimatedContent 换页派发迁至 AbyssScreenHost.kt，随批纳入扫描面
+    "app/src/main/kotlin/com/abyss/tools/ui/AbyssScreenHost.kt",
     "app/src/main/kotlin/com/abyss/tools/ui/paging/PagingTabContent.kt",
 ]
 M123_DIRS = [
