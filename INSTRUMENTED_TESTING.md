@@ -129,7 +129,7 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 `build.gradle.kts` 加 `testInstrumentationRunner` 与 `androidTestImplementation`，
 工作流的任务名按模块改。
 
-## 8. 当前覆盖范围（`AppLaunchSmokeTest`，5 例）
+## 8. 当前覆盖范围（`AppLaunchSmokeTest` 5 例 + `DeviceIdentificationEmulatorTest` 1 例）
 
 > 执行结果：用例是否通过以该提交的 CI `Instrumented (emulator)` 运行为唯一依据；最近一次
 > 实测结果登记在 `docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md`。
@@ -145,6 +145,15 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 
 尚未覆盖（N-ENG-002 FR-001 其余链路，后续批次）：返回栈旋转恢复、插件安装确认页转发、
 玻璃底栏采样、桌面组件固定。规格 AC-001 要求的 5 条关键链路目前落地 1 条（首启引导门）。
+
+### 8.1 P9 设备识别矩阵行（`DeviceIdentificationEmulatorTest`，1 例）
+
+> N-DPR-001 0.5 FR-016 / AC-007。在真实系统进程里运行生产探测器 `AndroidDeviceProbe`：本地通道用真实实现
+> （`/proc`、EGL、`Settings.Global`），特权 shell 通道用 `UiAutomation.executeShellCommand`（instrumentation 的
+> shell uid 2000 身份；差异：拿不到退出码 / stderr、不经 `sh -c`）。断言只取结构检查 + 模拟器稳定事实；随镜像
+> 而定的项（`Build.TYPE`、`su` 是否存在、`verifiedbootstate`）只断言「可读且为声明」，具体取值写入 logcat
+> （tag `P9_DEVICE_IDENTITY`；AGP 的每用例 logcat 随 `abyss-tools-instrumented-report` artifact 留档）。
+> 结果登记在 `docs/implementation/P9/P9设备识别矩阵.md` 与 P9 测试报告（P9-4）；真机行维持 UNTESTED。
 
 ## 9. 已知限制
 
@@ -169,6 +178,7 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 | UGRL 免责声明展示与闸门 | 通过（Compose 语义树 + 平台无障碍树双通道，API 34） | UNTESTED（渲染 / 字形 / 真实分辨率表现） |
 | 八步门「跳过权限设置」路径 | 通过（API 34） | UNTESTED（真实 Shizuku / Root / Dhizuku 授权后的步骤表现） |
 | 液态玻璃底栏 / RenderEffect 视觉 | 不在断言面 | UNTESTED |
+| 设备识别探测（P9：SoC 家族 / CPU / GPU / 构建 / 启动环境 / 权限环境） | 通过（API 34，`DeviceIdentificationEmulatorTest`；run 见 P9 测试报告） | UNTESTED（厂商 ROM 属性定制、真实 GPU 驱动、root 管理器隐藏行为） |
 | 归墟 P6 真机矩阵 T-01～T-08 / L6 真机清单 | 不在范围 | UNTESTED（既有登记不变） |
 
 真机验证由具备设备的维护者按 `docs/abyss-specs/08-测试与验收/QA-003-Android15-16真机回归清单.md`
@@ -180,3 +190,4 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 |---|---|---|
 | 1.0 | 2026-12-31 | P8-F 首版：androidTest 源集 / 依赖 / 运行器；`AppLaunchSmokeTest` 5 例；CI `Instrumented (emulator)` 作业；证据口径与 UNTESTED 清单。 |
 | 1.1 | 2026-12-31 | 模拟器实证回填：run 52817953010 5 / 5 通过（API 34）；AVD 搜索路径修复与 adb 超时纪律；报告路径按 AGP 实际布局更正。 |
+| 1.2 | 2026-12-31 | P9：新增 §8.1 设备识别矩阵行（`DeviceIdentificationEmulatorTest`，UiAutomation shell 网关）。 |
