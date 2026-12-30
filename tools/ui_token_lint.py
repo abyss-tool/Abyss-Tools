@@ -86,6 +86,8 @@ PAGING_RULES = {
 # 「换页面很晃」的直接来源（症状②），与 motion_transition_lint M2 双保险。
 TRANSITION_PATHS = {
     "app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt",
+    # P8-A 拆分：AnimatedContent 换页派发迁至 AbyssScreenHost.kt，随批纳入扫描面
+    "app/src/main/kotlin/com/abyss/tools/ui/AbyssScreenHost.kt",
     "app/src/main/kotlin/com/abyss/tools/ui/paging/PagingTabContent.kt",
 }
 TRANSITION_RULES = {
