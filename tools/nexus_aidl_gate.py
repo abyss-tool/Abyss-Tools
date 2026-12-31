@@ -44,7 +44,7 @@ EXPECTED_FILES = (
     "NexusRuntimeInfoData.aidl",
     "NexusExecResultData.aidl",
 )
-REQUIRED_METHODS = ("getRuntimeInfo", "issueGrant", "revokeGrant", "isAlive", "exec", "readExecOutput")
+REQUIRED_METHODS = ("getRuntimeInfo", "issueGrant", "revokeGrant", "isAlive", "exec", "readExecOutput", "shutdown")
 FORBIDDEN_REFLECTION = re.compile(r"\b(?:DexClassLoader|PathClassLoader)\b")
 
 FIELD_CONTRACTS = {
@@ -156,9 +156,10 @@ interface INexusRuntime {
     boolean isAlive();
     NexusExecResultData exec(in NexusSessionGrantData grant, String command, long timeoutMs, int maxStreamBytes);
     String readExecOutput(String execId, int stream, int offset);
+    void shutdown();
 }
 """
-    check("六方法齐全通过", not check_methods(good_interface), str(check_methods(good_interface)))
+    check("七方法齐全通过", not check_methods(good_interface), str(check_methods(good_interface)))
     check("缺执行方法必须被拒", bool(check_methods("interface INexusRuntime { boolean isAlive(); void exec(); }")))
     check("缺方法必须被拒", bool(check_methods("interface INexusRuntime { boolean isAlive(); }")))
 

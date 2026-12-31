@@ -98,6 +98,21 @@ class NexusRuntimeMonitor(
         }
     }
 
+    /**
+     * 停用常驻服务（ADR-025 撤销闭环）：经 AIDL `shutdown` 让 daemon 吊销全部 grant、摘除服务
+     * 并退出。daemon 侧只接受归墟宿主（Binder uid 经系统反查）；调用成功后状态由死亡回调 /
+     * 重探收敛为 Idle。失败按人话返回，不猜成功。
+     */
+    suspend fun shutdown(): Result<Unit> = withContext(Dispatchers.IO) {
+        val binder = runCatching { serviceBinder() }.getOrNull() // 理由：服务表读取失败等同未连接，由下方如实报错
+            ?: return@withContext Result.failure(IllegalStateException("归墟常驻服务未连接——无需停用"))
+        runCatching { INexusRuntime.Stub.asInterface(binder).shutdown() }
+            .map { } // 理由：AIDL 调用失败（daemon 已退出 / 鉴权拒绝）如实返回失败原因
+            .onFailure {
+                audit?.invoke(NexusAuditEvent(kind = NexusAuditKind.GRANT_REVOKED, atEpochMs = clock(), detail = it.message ?: it.javaClass.simpleName))
+            }
+    }
+
     /** 注册 Binder 死亡监听（同一个监听只登记一次；监听抛异常不阻断其它监听与重连）。 */
     fun addOnBinderDead(listener: () -> Unit) {
         if (listener !in deathListeners) deathListeners += listener

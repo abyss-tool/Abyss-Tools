@@ -2,8 +2,9 @@
 //
 // 纪律：
 //  - 契约只保留一份定义（nexus_aidl_gate.py 守卫），禁止第二副本；
-//  - issueGrant 以 Binder.getCallingUid() 校验调用方 uid，包名/证书由宿主侧
-//    NexusCallerResolver 反查后传入，服务端不信任客户端自报的身份；
+//  - issueGrant / exec / shutdown 以 Binder.getCallingUid() 为准，包名/证书由 daemon 经
+//    系统 PackageManager 反查（NexusServiceManager.resolveCaller），客户端自报的身份必须
+//    与反查结果一致，服务端不信任自报值；
 //  - 新增方法保持 v1 兼容；删除/改语义必须新开 v2 契约。
 package com.abyss.tools.nexus;
 
@@ -44,4 +45,10 @@ interface INexusRuntime {
      * @return 从 offset 起最多一段文本
      */
     String readExecOutput(String execId, int stream, int offset);
+
+    /**
+     * 停用内置特权（ADR-025 撤销闭环）：吊销全部 grant、摘除 abyss_nexus 服务并退出常驻进程。
+     * 调用方须为归墟宿主（鉴权同 issueGrant：Binder 调用方 uid 经系统反查为宿主包持有者）。
+     */
+    void shutdown();
 }

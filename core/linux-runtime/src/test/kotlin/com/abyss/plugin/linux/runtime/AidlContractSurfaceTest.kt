@@ -42,7 +42,7 @@ class AidlContractSurfaceTest {
     fun `INexusRuntime v1 方法集冻结 —— 取权入口四方法与执行通道两方法`() {
         // v1 兼容新增（PR #391）：exec / readExecOutput 是归墟的执行通道，只认有效 grant
         assertEquals(
-            setOf("getRuntimeInfo", "issueGrant", "revokeGrant", "isAlive", "exec", "readExecOutput"),
+            setOf("getRuntimeInfo", "issueGrant", "revokeGrant", "isAlive", "exec", "readExecOutput", "shutdown"),
             methodsOf("com/abyss/tools/nexus", "INexusRuntime.aidl"),
         )
     }
