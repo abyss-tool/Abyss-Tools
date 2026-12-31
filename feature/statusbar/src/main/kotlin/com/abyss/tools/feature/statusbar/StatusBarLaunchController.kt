@@ -415,12 +415,17 @@ internal class StatusBarLaunchController(
             ),
             apply = {
                 val before = execGet(shell, READ_BLACKLIST)
+                // F-1（P11-C）：原值含异常字符 → 拒绝写入（fail-closed——绝不把
+                // 不可信原值二次插值进 `settings put` 命令串；写入路径与回滚
+                // 路径同源收口）。拒绝时不动 previous 记录（未发生修改）。
+                val target = IconBlacklistPlan.safeMergeTarget(before, keys)
+                    ?: throw IllegalStateException("icon_blacklist 原值含异常字符，已拒绝修改（避免命令注入）")
                 // 只在第一次改动时记录原值（重复下发不覆盖，保证回滚回到最初状态）
                 if (StatusBarPrefs.blacklistPrevious(context) == null) {
                     StatusBarPrefs.setBlacklistPrevious(context, IconBlacklistPlan.restoreValue(before) ?: StatusBarPrefs.BLACKLIST_UNSET)
                 }
                 expected = IconBlacklistPlan.parse(before) + keys
-                execChecked(shell, "settings put secure icon_blacklist " + expected.sorted().joinToString(","))
+                execChecked(shell, "settings put secure icon_blacklist $target")
                 markSurface(MethodId.SHIZUKU_ICON_BLACKLIST, add = true)
             },
             verify = { execGet(shell, READ_BLACKLIST) },
@@ -432,14 +437,34 @@ internal class StatusBarLaunchController(
         )
     }
 
-    /** 恢复改动前的原值：没有原值记录则什么都不做（不猜）；哨兵 = 系统原本无此项 → delete。 */
+    /**
+     * 恢复改动前的原值：没有原值记录则什么都不做（不猜）；哨兵 = 系统原本
+     * 无此项 → delete。F-1（P11-C）：原值含异常字符时**不猜原值、不原样
+     * 插值**——改走 delete + 人话提示（二阶注入面收口）。
+     */
     private suspend fun restoreBlacklist(shell: ShellGateway) {
         val previous = StatusBarPrefs.blacklistPrevious(context) ?: return
-        val restore = IconBlacklistPlan.restoreValue(previous)
-        if (restore == null || previous == StatusBarPrefs.BLACKLIST_UNSET) {
-            execChecked(shell, "settings delete secure icon_blacklist")
-        } else {
-            execChecked(shell, "settings put secure icon_blacklist $restore")
+        val decision =
+            if (previous == StatusBarPrefs.BLACKLIST_UNSET) {
+                IconBlacklistPlan.RestoreDecision.DeleteUnset
+            } else {
+                IconBlacklistPlan.restoreDecision(previous)
+            }
+        when (decision) {
+            is IconBlacklistPlan.RestoreDecision.WriteBack ->
+                execChecked(shell, "settings put secure icon_blacklist ${decision.value}")
+            IconBlacklistPlan.RestoreDecision.DeleteUnset ->
+                execChecked(shell, "settings delete secure icon_blacklist")
+            IconBlacklistPlan.RestoreDecision.DeleteUnsafe -> {
+                // 原值不可安全插值：删除恢复 + 人话（不猜原值——绝不把污染值写回）
+                execChecked(shell, "settings delete secure icon_blacklist")
+                // keep-text: 错误提示（F-1 安全修复必需的敌意原值处置说明，登记表 §1 验收要求）
+                DiagnosticsLog.warn(
+                    DiagnosticsLog.Kind.GENERAL,
+                    "status-bar",
+                    "icon_blacklist 原值含异常字符，已改用删除恢复（不猜原值——请检查是否有其他工具污染了该设置项）",
+                )
+            }
         }
         StatusBarPrefs.setBlacklistPrevious(context, null)
     }
