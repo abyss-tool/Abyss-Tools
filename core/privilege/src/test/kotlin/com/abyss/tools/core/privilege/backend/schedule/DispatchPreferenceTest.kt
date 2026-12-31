@@ -114,4 +114,31 @@ class DispatchPreferenceTest {
             assertFalse("应拒绝：$it", DispatchChoiceCodec.isValidToken(it))
         }
     }
+
+    @Test fun `resolveStrict exposes a corrupted per-operation pin instead of silently falling back`() {
+        val backing = HashMap<String, String>()
+        backing[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + "identity-probe"] = "pin:\u0000"
+        val store = KeyValueDispatchPreferenceStore(default, { backing[it] }, { k, v -> if (v == null) backing.remove(k) else backing[k] = v }, { backing.keys.toList() })
+        val r = store.resolveStrict("identity-probe")
+        assertTrue("$r", r is DispatchChoiceResolution.Corrupted)
+        assertEquals("op:identity-probe", (r as DispatchChoiceResolution.Corrupted).key)
+        assertEquals("兼容入口仍回落默认（不猜测原意）", default, store.resolve("identity-probe"))
+    }
+
+    @Test fun `resolveStrict reports override flag and global default`() {
+        val store = inMemoryDispatchPreferenceStore(default, initial = mapOf("identity-probe" to DispatchChoice.Auto))
+        assertEquals(DispatchChoiceResolution.Resolved(DispatchChoice.Auto, overridden = true), store.resolveStrict("identity-probe"))
+        assertEquals(DispatchChoiceResolution.Resolved(default, overridden = false), store.resolveStrict("nexus-daemon-start"))
+        store.setGlobalDefault(DispatchChoice.Pin("shizuku-shell"))
+        assertEquals(DispatchChoiceResolution.Resolved(DispatchChoice.Pin("shizuku-shell"), overridden = false), store.resolveStrict("nexus-daemon-start"))
+    }
+
+    @Test fun `in-memory initial map goes through token validation`() {
+        try {
+            inMemoryDispatchPreferenceStore(default, initial = mapOf("bad op" to DispatchChoice.Auto))
+            fail("非法操作标识必须拒绝")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.contains("操作标识不合法"))
+        }
+    }
 }

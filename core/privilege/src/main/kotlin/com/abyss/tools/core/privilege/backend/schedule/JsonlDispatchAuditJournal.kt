@@ -1,6 +1,7 @@
 package com.abyss.tools.core.privilege.backend.schedule
 
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -17,7 +18,8 @@ import kotlinx.serialization.json.Json
  *  - `fallback`：每次实际发生的自动重试 / 换后端（写失败 → 该自动动作不执行）。
  *
  * [outcomeSink] / [fallbackSink] / [durabilityGate] 三个出口任一写失败都抛 [AuditWriteException]，
- * 由 [PrivilegeScheduler] 按各自的 fail-closed 语义处理。
+ * 由 [PrivilegeScheduler] 按各自的 fail-closed 语义处理。每次写入后 fsync；文件位置与访问权限由装配层
+ * 决定（必须位于应用私有目录，不得放在外部存储）。
  */
 class JsonlDispatchAuditJournal(
     private val file: File,
@@ -36,13 +38,21 @@ class JsonlDispatchAuditJournal(
     /** 执行前耐久门：STARTED 行同步落盘后才放行。 */
     val durabilityGate: AuditDurabilityGate = AuditDurabilityGate { append(DispatchAuditLine.fromStarted(it)) }
 
-    /** 追加一行（同步；任何 I/O 失败 → [AuditWriteException]，绝不静默吞掉）。 */
+    /**
+     * 追加一行：写入后 fsync（断电 / 内核崩溃也不丢刚写的 STARTED 行），
+     * 任何 I/O 失败 → [AuditWriteException]（绝不静默吞掉）。文件须位于应用私有目录（装配层负责）。
+     */
     fun append(line: DispatchAuditLine) = synchronized(lock) {
         try {
             file.parentFile?.mkdirs()
             rotateIfOversized()
-            file.appendText(json.encodeToString(line) + "\n")
+            FileOutputStream(file, true).use { out ->
+                out.write((json.encodeToString(line) + "\n").toByteArray(Charsets.UTF_8))
+                out.fd.sync()
+            }
         } catch (e: IOException) {
+            throw AuditWriteException("调度审计日志不可写（${e.javaClass.simpleName}）", e)
+        } catch (e: SecurityException) {
             throw AuditWriteException("调度审计日志不可写（${e.javaClass.simpleName}）", e)
         }
     }

@@ -94,7 +94,7 @@ class JsonlDispatchAuditJournalTest {
         val root = tmp.newFolder()
         val dir = File(root, "ro").apply { mkdir() }
         dir.setWritable(false)
-        if (Files.isWritable(dir.toPath())) return // 环境允许写（如以 root 运行）：用例不可构造，跳过而非伪造
+        org.junit.Assume.assumeFalse("环境允许写（如以 root 运行）——用例不可构造，按跳过处理", Files.isWritable(dir.toPath()))
         try {
             JsonlDispatchAuditJournal(File(dir, "j.jsonl")).durabilityGate.ensureDurable(record("Started"))
             fail("不可写目录必须抛 AuditWriteException")
@@ -103,5 +103,17 @@ class JsonlDispatchAuditJournalTest {
         } finally {
             dir.setWritable(true)
         }
+    }
+
+    @Test fun `second rotation replaces the previous rotated file`() {
+        val dir = tmp.newFolder()
+        val journal = JsonlDispatchAuditJournal(File(dir, "j.jsonl"))
+        File(dir, "j.jsonl.1").writeText("old\n")
+        File(dir, "j.jsonl").writeText("x".repeat((JsonlDispatchAuditJournal.MAX_FILE_BYTES + 16).toInt()) + "\n")
+        journal.outcomeSink.record(record("Success"))
+        val rotated = File(dir, "j.jsonl.1").readLines()
+        assertEquals("旧 .1 被新轮转内容替换", 1, rotated.size)
+        assertTrue(rotated.single().startsWith("xxxx"))
+        assertEquals(listOf("Success"), journal.readAll().lines.map { it.outcomeKind })
     }
 }

@@ -264,6 +264,7 @@ class PrivilegeScheduler(
                     return DispatchResult.AuditUnavailable(
                         sentTrace.copy(
                             executionRequestSent = false, sideEffects = SideEffects.NONE, retryAllowed = true,
+                            fallbacks = fallbacks.toList(), // 已实际发生的回退不因本次被拒而丢失
                             humanDetail = "审计不可写（$name）——已拒绝执行，未发出执行请求；存储恢复后可重试",
                         ),
                     )
@@ -347,16 +348,16 @@ class PrivilegeScheduler(
     }
 
     /** P11-E：自动回退因审计不可写而被拒绝——沿用「回退被拒绝」的结果语义，不升级、不重试。 */
-    private fun fallbackBlockedByAudit(natural: DispatchResult, failure: FailureClass, progress: Progress): FallbackConsult.Terminal =
+    private fun fallbackBlockedByAudit(natural: DispatchResult, failure: FailureClass, progress: Progress, fallbacks: List<FallbackRecord>): FallbackConsult.Terminal =
         if (progress == Progress.NOT_SENT) {
             FallbackConsult.Terminal(
                 DispatchResult.FallbackRejected(
-                    natural.trace.copy(failureKind = failure, humanDetail = "${natural.trace.humanDetail}；自动回退被拒绝：审计不可写"),
+                    natural.trace.copy(failureKind = failure, fallbacks = fallbacks.toList(), humanDetail = "${natural.trace.humanDetail}；自动回退被拒绝：审计不可写"),
                 ),
             )
         } else {
             FallbackConsult.Terminal(
-                natural.withTrace(natural.trace.copy(failureKind = failure, humanDetail = "${natural.trace.humanDetail}；未自动回退：审计不可写")),
+                natural.withTrace(natural.trace.copy(failureKind = failure, fallbacks = fallbacks.toList(), humanDetail = "${natural.trace.humanDetail}；未自动回退：审计不可写")),
             )
         }
 
@@ -393,13 +394,13 @@ class PrivilegeScheduler(
         return when (decision) {
             is Decision.RetrySameBackend -> {
                 val record = FallbackRecord(candidate.backendId, null, failure, decision::class.simpleName ?: "?", clockMs())
-                if (!auditFallback(record, natural.trace.dispatchId, requirement.spec.operationId)) return fallbackBlockedByAudit(natural, failure, progress)
+                if (!auditFallback(record, natural.trace.dispatchId, requirement.spec.operationId)) return fallbackBlockedByAudit(natural, failure, progress, fallbacks)
                 fallbacks += record // 只记实际发生的重试（审计被拒 = 未发生）
                 FallbackConsult.Pending(attemptIndex, retrySame = true)
             }
             is Decision.SwitchBackend -> {
                 val record = FallbackRecord(candidate.backendId, decision.alternative.backendId, failure, decision::class.simpleName ?: "?", clockMs())
-                if (!auditFallback(record, natural.trace.dispatchId, requirement.spec.operationId)) return fallbackBlockedByAudit(natural, failure, progress)
+                if (!auditFallback(record, natural.trace.dispatchId, requirement.spec.operationId)) return fallbackBlockedByAudit(natural, failure, progress, fallbacks)
                 fallbacks += record // 只记实际发生的切换
                 FallbackConsult.Pending(attemptIndex + 1, retrySame = false)
             }

@@ -37,6 +37,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /**
@@ -874,6 +875,84 @@ class PrivilegeSchedulerTest {
         val s = gated(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, audit, RecordingFallbackAudit(), null)
         assertTrue(s.dispatch(request(DispatchMode.Pinned("root-su")), confirm) is DispatchResult.Success)
         assertEquals("无门：仅终态审计一条（与 P11-D 一致）", 1, audit.records.size)
+    }
+
+    @Test fun callerCancellationIsNotSwallowedByAuditGate() = runTest {
+        val gate = ScriptedGate().apply { throwOn = { kotlinx.coroutines.CancellationException("scope cancelled") } }
+        val engine = ScriptedEngine()
+        val audit = RecordingAudit()
+        val s = gated(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, audit, RecordingFallbackAudit(), gate)
+        try {
+            s.dispatch(request(DispatchMode.Pinned("root-su"), id = "c1"), confirm)
+            fail("调用方取消必须如实传播")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            assertEquals("scope cancelled", e.message)
+        }
+        assertEquals("取消不是调度结论——不审计", 0, audit.records.size)
+        assertEquals(0, engine.calls.size)
+        // 在途互斥已释放：同操作可再次派发
+        val ok = PrivilegeScheduler(OperationCatalog.createDefault(), ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), ScriptedEngine(), RecordingAudit(), RecordingFallbackAudit(), DefaultBackendSelector, DispatchPolicy.DEFAULT, { NOW }, null)
+        assertTrue(ok.dispatch(request(DispatchMode.Pinned("root-su"), id = "c2"), confirm) is DispatchResult.Success)
+    }
+
+    @Test fun callerCancellationIsNotSwallowedByFallbackAudit() = runTest {
+        val shell = candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)
+        val root = candidate("root-su", 1, asserted = PrivilegeElevation.ADB_SHELL)
+        val facts = ScriptedFacts(listOf(shell, root), mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")))
+        val engine = ScriptedEngine().apply { script = { id -> if (id == "shizuku-shell") rejected(RejectionKind.BACKEND_UNAVAILABLE) else PrivilegeExecutionEngine.ExecutionResult.Success("px-0123456789abcdef", PrivilegeElevation.ROOT_UID) } }
+        val fb = ThrowingFallbackAudit(kotlinx.coroutines.CancellationException("scope cancelled"))
+        val s = gated(facts, engine, RecordingAudit(), fb, null)
+        try {
+            s.dispatch(request(allowAlt = true), confirm)
+            fail("调用方取消必须如实传播")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            assertEquals("scope cancelled", e.message)
+        }
+        assertEquals(listOf("shizuku-shell"), engine.calls)
+    }
+
+    @Test fun callerCancellationIsNotSwallowedByFinalAudit() = runTest {
+        val audit = ThrowingAudit().apply { throwOn = { kotlinx.coroutines.CancellationException("scope cancelled") } }
+        val s = gated(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), ScriptedEngine(), audit, RecordingFallbackAudit(), null)
+        try {
+            s.dispatch(request(DispatchMode.Pinned("root-su")), confirm)
+            fail("调用方取消必须如实传播")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            assertEquals("scope cancelled", e.message)
+        }
+    }
+
+    @Test fun auditGateRefusingSecondAttemptKeepsFallbacksThatActuallyHappened() = runTest {
+        // shell 失败（未发出）→ 换 root-su（回退审计已落、切换已发生）→ 第二次尝试被耐久门拒绝
+        val shell = candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)
+        val root = candidate("root-su", 1, asserted = PrivilegeElevation.ADB_SHELL)
+        val facts = ScriptedFacts(listOf(shell, root), mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")))
+        val engine = ScriptedEngine().apply { script = { id -> if (id == "shizuku-shell") rejected(RejectionKind.BACKEND_UNAVAILABLE) else PrivilegeExecutionEngine.ExecutionResult.Success("px-0123456789abcdef", PrivilegeElevation.ROOT_UID) } }
+        var gateCalls = 0
+        val gate = AuditDurabilityGate { if (++gateCalls == 2) throw AuditWriteException("disk full on second attempt") }
+        val fb = RecordingFallbackAudit()
+        val audit = RecordingAudit()
+        val s = gated(facts, engine, audit, fb, gate)
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertTrue("$r", r is DispatchResult.AuditUnavailable)
+        assertEquals(listOf("shizuku-shell"), engine.calls) // root-su 尝试被门拒绝，未进入引擎
+        assertEquals("已实际发生的切换不丢失", 1, r.trace.fallbacks.size)
+        assertEquals("root-su", r.trace.fallbacks.single().toBackendId)
+        assertEquals(1, fb.records.size)
+        assertEquals("终态审计回退数与轨迹一致", 1, audit.records.single().fallbackCount)
+        assertEquals("AuditUnavailable", audit.records.single().outcomeKind)
+    }
+
+    @Test fun fallbackAuditBlockedAfterSentKeepsEarlierFallbacks() = runTest {
+        val fast = DispatchPolicy(executionDeadlineMs = 1_000)
+        var delays = 0
+        val engine = ScriptedEngine().apply { onExecute = { if (++delays == 1) kotlinx.coroutines.delay(5_000) else throw IllegalStateException("unreachable") } }
+        val fb = ThrowingFallbackAudit()
+        val s = gated(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, RecordingAudit(), fb, null, fast)
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertTrue("$r", r is DispatchResult.TimedOut)
+        assertEquals(0, r.trace.fallbacks.size)
+        assertTrue(r.trace.humanDetail.contains("未自动回退：审计不可写"))
     }
 
 }

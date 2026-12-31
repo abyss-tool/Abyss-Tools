@@ -24,10 +24,22 @@ data class DispatchPreferenceSnapshot(
     val corruptedKeys: List<String> = emptyList(),
 )
 
+/** 某操作的偏好解析结论（sealed——损坏的持久化值必须能被调用方看见，不静默回落）。 */
+sealed interface DispatchChoiceResolution {
+    /** 生效选择；[overridden] = true 表示来自该操作的单独钉选（false = 全局默认或装配默认）。 */
+    data class Resolved(val choice: DispatchChoice, val overridden: Boolean) : DispatchChoiceResolution
+
+    /** 该操作的持久化值无法解码——调用方应如实提示用户重新设置，而不是改用其它模式执行。 */
+    data class Corrupted(val key: String) : DispatchChoiceResolution
+}
+
 /** 钉选偏好存取（线程安全；实现方负责持久化，本模块不接触 Android 类型）。 */
 interface DispatchPreferenceStore {
-    /** 某操作的生效选择：按操作钉选 → 全局默认。 */
+    /** 某操作的生效选择：按操作钉选 → 全局默认 → 装配默认（损坏值视作缺失；需要感知损坏时用 [resolveStrict]）。 */
     fun resolve(operationId: String): DispatchChoice
+
+    /** 严格解析：按操作钉选值损坏时返回 [DispatchChoiceResolution.Corrupted]（不猜测、不静默切换）。 */
+    fun resolveStrict(operationId: String): DispatchChoiceResolution
 
     fun snapshot(): DispatchPreferenceSnapshot
 
@@ -87,11 +99,21 @@ class KeyValueDispatchPreferenceStore(
 
     private val lock = Any()
 
-    override fun resolve(operationId: String): DispatchChoice = synchronized(lock) {
-        // 按操作钉选 → 已存全局默认 → 装配默认（损坏值一律视作缺失，不猜测）
-        read(operationKey(operationId))?.let(DispatchChoiceCodec::decode)
-            ?: read(KEY_GLOBAL)?.let(DispatchChoiceCodec::decode)
-            ?: default
+    override fun resolve(operationId: String): DispatchChoice = when (val r = resolveStrict(operationId)) {
+        is DispatchChoiceResolution.Resolved -> r.choice
+        is DispatchChoiceResolution.Corrupted -> default // 兼容入口：损坏值视作缺失（不猜测原意）；需要感知损坏请用 resolveStrict
+    }
+
+    override fun resolveStrict(operationId: String): DispatchChoiceResolution = synchronized(lock) {
+        val key = operationKey(operationId)
+        val raw = read(key)
+        if (raw != null) {
+            val choice = DispatchChoiceCodec.decode(raw) ?: return@synchronized DispatchChoiceResolution.Corrupted(key)
+            return@synchronized DispatchChoiceResolution.Resolved(choice, overridden = true)
+        }
+        val globalRaw = read(KEY_GLOBAL)
+        val global = if (globalRaw == null) default else DispatchChoiceCodec.decode(globalRaw) ?: default
+        DispatchChoiceResolution.Resolved(global, overridden = false)
     }
 
     override fun snapshot(): DispatchPreferenceSnapshot = synchronized(lock) {
@@ -136,11 +158,13 @@ fun inMemoryDispatchPreferenceStore(
     initial: Map<String, DispatchChoice> = emptyMap(),
 ): DispatchPreferenceStore {
     val backing = HashMap<String, String>()
-    initial.forEach { (op, choice) -> backing[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + op] = DispatchChoiceCodec.encode(choice) }
-    return KeyValueDispatchPreferenceStore(
+    val store = KeyValueDispatchPreferenceStore(
         default = default,
         read = { backing[it] },
         write = { k, v -> if (v == null) backing.remove(k) else backing[k] = v },
         keys = { backing.keys.toList() },
     )
+    // 经写入路径填充初始值——同样过 token 校验（不绕过）
+    initial.forEach { (op, choice) -> store.setOperationChoice(op, choice) }
+    return store
 }
