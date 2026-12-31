@@ -2,6 +2,7 @@ package com.abyss.tools.device
 
 import com.abyss.tools.core.device.compat.CompatProfile
 import com.abyss.tools.core.device.compat.signed.CompatTrustRoot
+import com.abyss.tools.core.device.compat.signed.InMemorySignedProfileHighWaterStore
 import com.abyss.tools.core.device.compat.signed.SignedCompatProfileVerifier
 import com.abyss.tools.core.device.compat.signed.SignedProfileHighWater
 import com.abyss.tools.core.device.compat.signed.SignedProfileHighWaterStore
