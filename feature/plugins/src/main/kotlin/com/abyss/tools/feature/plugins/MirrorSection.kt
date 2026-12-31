@@ -41,7 +41,6 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.update.MirrorLatencyProbe
 import com.abyss.tools.core.update.MirrorRouter
-import com.abyss.tools.core.update.OkHttpTransport
 import com.abyss.tools.core.update.formatMirrorSpeed
 import com.abyss.tools.core.update.probeMirrorChannels
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +95,6 @@ fun MirrorSection(
 
     val selectMirror: (String) -> Unit = { id ->
         // 切换通道即作废旧链路的连接与测速缓存，下一次下载 / 测速走当前网络
-        OkHttpTransport.resetConnections()
         mirrorRouter.invalidateProbe()
         onPreference(id)
     }
@@ -106,7 +104,6 @@ fun MirrorSection(
             probing = true
             scope.launch {
                 val snapshot = withContext(Dispatchers.IO) {
-                    OkHttpTransport.resetConnections()
                     mirrorRouter.invalidateProbe()
                     probeMirrorChannels(MirrorLatencyProbe())
                 }

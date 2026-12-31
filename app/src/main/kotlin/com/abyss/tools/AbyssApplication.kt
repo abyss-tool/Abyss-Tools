@@ -67,6 +67,7 @@ import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.ApkInstallGateway
 import com.abyss.tools.core.update.HttpTransport
 import com.abyss.tools.core.update.ManifestCache
+import com.abyss.tools.core.update.MirrorLatencyProbe
 import com.abyss.tools.core.update.MirrorRouter
 import com.abyss.tools.core.update.MirroredTransport
 import com.abyss.tools.core.update.OkHttpTransport
@@ -470,7 +471,14 @@ object ServiceRegistry {
         // delegate 必须是直连实现 —— 镜像改写由装饰器按源自控，叠一层
         // MirroredTransport 会双重择镜。
         val directTransport: HttpTransport = OkHttpTransport()
-        val baseTransport: HttpTransport = MirroredTransport(directTransport, mirrorRouter)
+        val mirroredTransport = MirroredTransport(directTransport, mirrorRouter)
+        val baseTransport: HttpTransport = mirroredTransport
+        // 收敛网络重置入口：清空保活连接（下载 + 探测）+ 镜像失败冷却记忆
+        mirrorRouter.onNetworkReset = {
+            OkHttpTransport.resetConnections()
+            MirrorLatencyProbe.resetConnections()
+            mirroredTransport.resetFailures()
+        }
 
         // ── N-SEC-001 清单 detached 签名验签装饰器（M1 默认开启，fail-closed） ──
         // 版本清单 / 插件索引 / 插件补丁通道 三份清单均走 .minisig 验签；
@@ -1053,7 +1061,7 @@ class AbyssApplication : Application() {
         val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             private fun onRouteChanged() {
-                OkHttpTransport.resetConnections()
+                // 单次入口同时作废旧测速缓存、保活连接与失败冷却记忆
                 ServiceRegistry.mirrorRouter.invalidateProbe()
                 DiagnosticsLog.info(
                     DiagnosticsLog.Kind.NETWORK,
