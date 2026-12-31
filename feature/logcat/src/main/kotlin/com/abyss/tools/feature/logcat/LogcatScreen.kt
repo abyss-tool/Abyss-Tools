@@ -30,7 +30,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +61,7 @@ import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -505,43 +507,60 @@ private fun ExportErrorBanner(message: String) {
     }
 }
 
-/** 缓冲区切换 chips（logcat -b 参数域，单选；切换即重拉窗口）。 */
-@OptIn(ExperimentalMaterial3Api::class) // FilterChip：material3 实验标记按需 OptIn
+/** 缓冲区切换分段按钮（logcat -b 参数域，单选；切换即重拉窗口）。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BufferChips(
     selected: LogcatQuery.Buffer,
     onSelect: (LogcatQuery.Buffer) -> Unit,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-    ) {
-        LogcatQuery.Buffer.entries.forEach { candidate ->
-            FilterChip(
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        LogcatQuery.Buffer.entries.forEachIndexed { index, candidate ->
+            HudSegmentedButton(
                 selected = selected == candidate,
                 onClick = { onSelect(candidate) },
-                label = { Text(candidate.label) },
+                shape = SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = LogcatQuery.Buffer.entries.size,
+                ),
+                label = {
+                    Text(
+                        text = candidate.label,
+                        style = if (selected == candidate) {
+                            MaterialTheme.typography.labelLargeEmphasized
+                        } else {
+                            MaterialTheme.typography.labelLarge
+                        },
+                    )
+                },
             )
         }
     }
 }
 
-/** 级别过滤 chips（全部 / ≥调试 / ≥信息 / ≥警告 / ≥错误，单选）。 */
-@OptIn(ExperimentalMaterial3Api::class) // FilterChip：material3 实验标记按需 OptIn
+/** 级别过滤分段按钮（全部 / ≥调试 / ≥信息 / ≥警告 / ≥错误，单选）。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LevelChips(
     selected: LevelFilter,
     onSelect: (LevelFilter) -> Unit,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-    ) {
-        LevelFilter.entries.forEach { candidate ->
-            FilterChip(
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        LevelFilter.entries.forEachIndexed { index, candidate ->
+            HudSegmentedButton(
                 selected = selected == candidate,
                 onClick = { onSelect(candidate) },
-                label = { Text(candidate.label) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = LevelFilter.entries.size),
+                label = {
+                    Text(
+                        text = candidate.label,
+                        style = if (selected == candidate) {
+                            MaterialTheme.typography.labelLargeEmphasized
+                        } else {
+                            MaterialTheme.typography.labelLarge
+                        },
+                    )
+                },
             )
         }
     }

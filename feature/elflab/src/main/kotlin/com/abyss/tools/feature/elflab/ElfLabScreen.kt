@@ -24,7 +24,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +55,7 @@ import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -238,25 +240,29 @@ private fun TabRow(current: ElfTab, onPick: (ElfTab) -> Unit, onExport: () -> Un
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ElfTab.entries.forEach { entry ->
-            FilterChip(
-                selected = current == entry,
-                onClick = { onPick(entry) },
-                label = {
-                    Text(
-                        text = entry.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                },
-            )
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+            ElfTab.entries.forEachIndexed { index, entry ->
+                HudSegmentedButton(
+                    selected = current == entry,
+                    onClick = { onPick(entry) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = ElfTab.entries.size),
+                    label = {
+                        Text(
+                            text = entry.label,
+                            style = if (current == entry) {
+                                MaterialTheme.typography.labelLargeEmphasized
+                            } else {
+                                MaterialTheme.typography.labelLarge
+                            },
+                        )
+                    },
+                )
+            }
         }
-        Spacer(Modifier.weight(1f))
         IconButton(onClick = { exportTarget = true }) {
             Icon(Icons.Filled.Share, contentDescription = "导出", tint = MaterialTheme.colorScheme.onSurface)
         }
