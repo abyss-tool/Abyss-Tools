@@ -49,6 +49,13 @@ class PrivilegeExecutionEngine(
      * 带载荷 → fail-closed 拒绝（绝不静默跳过）。
      */
     private val payloadExecutor: OperationPayloadExecutor? = null,
+    /**
+     * P11-D（F-4 NOTE-1）：apkPath 等值断言的宿主事实源（装配层注入——Android 侧
+     * = `packageCodePath`）。载荷操作的 `apkPath` 必须与本包代码路径规范化后逐段
+     * 相同（类路径 = 本 APK 是唯一允许的 root app_process 类路径）。未接线而请求
+     * 带载荷 → fail-closed 拒绝（与 payloadExecutor 缺失同款语义）。
+     */
+    private val apkPathPolicy: ApkPathPolicy? = null,
 ) {
 
     /** 执行请求（值对象——操作白名单 + 目标后端 + 上下文）。 */
@@ -134,14 +141,14 @@ class PrivilegeExecutionEngine(
         // 阶段 0（P11-C · F-4）：操作 ↔ 载荷一致性前置校验（fail-closed）——
         // 坏载荷绝不进闭环（连用户确认都不打扰）；拒绝同样落会话 + 审计
         // （endPhase=null 形态与 BUSY_IN_FLIGHT 同款——不触碰状态机）。
-        val payloadError = validatePayload(request)
-        if (payloadError != null) {
-            return reject(
+        when (val check = validatePayload(request)) {
+            is PayloadCheck.Reject -> return reject(
                 sessionId, request, null,
                 RejectionKind.OPERATION_PAYLOAD_INVALID,
-                payloadError,
+                check.reason,
                 ExecutionSession.ErrorKind.PREFLIGHT_REJECTED, startMs,
             )
+            PayloadCheck.Ok -> Unit
         }
         // 载荷请求但执行面未接线：fail-closed（同前置拒绝——不进闭环）。
         if (request.payload != null && payloadExecutor == null) {
@@ -397,23 +404,59 @@ class PrivilegeExecutionEngine(
             }
     }
 
-    /** P11-C（F-4）：载荷前置校验（操作 ↔ 载荷匹配 + 启动规格合规）。null = 通过。 */
-    private fun validatePayload(request: ExecutionRequest): String? {
+    /** P11-D（F-4 NOTE-2）：载荷前置校验结论（sealed——无布尔兜底，调用方穷尽处理）。 */
+    private sealed interface PayloadCheck {
+        data object Ok : PayloadCheck
+        data class Reject(val reason: String) : PayloadCheck
+    }
+
+    /**
+     * P11-C（F-4）/ P11-D（NOTE-2）：载荷前置校验——**结构化穷尽 when**。
+     *
+     * 外层 `when (operation)` 对 [RootOperation] 枚举穷尽、内层 `when (payload)`
+     * 对 sealed [OperationPayload] 穷尽：新增操作或载荷类型时编译器强制补分支，
+     * 不存在「else → 放行」兜底；任何未显式允许的组合都是拒绝。
+     */
+    private fun validatePayload(request: ExecutionRequest): PayloadCheck {
         val payload = request.payload
-        return when {
-            // NEXUS_DAEMON_START 必须携带匹配载荷（缺载 / 错型同拒——无载荷走完
-            // 闭环等于免载荷执行，fail-closed 前置拒绝）
-            request.operation == RootOperation.NEXUS_DAEMON_START && payload !is OperationPayload.NexusDaemonStart ->
-                "操作 nexus-daemon-start 必须携带 NexusDaemonStart 载荷（实际 ${payload?.javaClass?.simpleName ?: "无载荷"}）——拒绝"
+        return when (request.operation) {
+            RootOperation.IDENTITY_PROBE -> when (payload) {
+                // 只读身份断言无载荷——走完闭环即目标达成
+                null -> PayloadCheck.Ok
+                is OperationPayload.NexusDaemonStart ->
+                    PayloadCheck.Reject("操作 ${request.operation.operationId} 不接受任何载荷（实际 NexusDaemonStart）——拒绝")
+            }
 
-            request.operation != RootOperation.NEXUS_DAEMON_START && payload is OperationPayload.NexusDaemonStart ->
-                "操作 ${request.operation.operationId} 不接受任何载荷（实际 NexusDaemonStart）——拒绝"
-
-            payload is OperationPayload.NexusDaemonStart && !OperationPayload.validateNexusDaemonSpec(payload.spec) ->
-                "启动规格环境不合规（ADR-020 starter 红线：BOOTCLASSPATH 须保留、仅可 unset CLASSPATH）——拒绝"
-
-            else -> null
+            RootOperation.NEXUS_DAEMON_START -> when (payload) {
+                // 无载荷走完闭环等于免载荷执行——fail-closed 前置拒绝
+                null -> PayloadCheck.Reject("操作 nexus-daemon-start 必须携带 NexusDaemonStart 载荷（实际 无载荷）——拒绝")
+                is OperationPayload.NexusDaemonStart -> validateDaemonStartPayload(payload)
+            }
         }
+    }
+
+    /** daemon 启动载荷：环境合规（ADR-020 starter 红线）→ apkPath 等值（NOTE-1）。 */
+    private fun validateDaemonStartPayload(payload: OperationPayload.NexusDaemonStart): PayloadCheck {
+        if (!OperationPayload.validateNexusDaemonSpec(payload.spec)) {
+            return PayloadCheck.Reject("启动规格环境不合规（ADR-020 starter 红线：BOOTCLASSPATH 须保留、仅可 unset CLASSPATH）——拒绝")
+        }
+        return when (val check = checkApkPath(payload.spec.apkPath)) {
+            ApkPathInvariant.Check.Match -> PayloadCheck.Ok
+            is ApkPathInvariant.Check.Mismatch -> PayloadCheck.Reject(
+                "载荷 apkPath 与本包代码路径不一致（期望 ${check.expected}…，实际 ${check.actual}…）——拒绝（类路径必须 = 本 APK）",
+            )
+            is ApkPathInvariant.Check.IllegalActual -> PayloadCheck.Reject("${check.reason}——拒绝")
+            is ApkPathInvariant.Check.IllegalExpected -> PayloadCheck.Reject("${check.reason}——拒绝")
+        }
+    }
+
+    /** NOTE-1：等值断言须有宿主事实源——未接线 / 不可得均拒绝（fail-closed，不猜）。 */
+    private fun checkApkPath(apkPath: String): ApkPathInvariant.Check {
+        val policy = apkPathPolicy
+            ?: return ApkPathInvariant.Check.IllegalExpected("apkPath 等值断言未接线（ApkPathPolicy 缺失）——无法确认类路径 = 本 APK")
+        val expected = policy.expectedApkPath()
+            ?: return ApkPathInvariant.Check.IllegalExpected("宿主包代码路径不可得——无法确认类路径 = 本 APK")
+        return ApkPathInvariant.check(expected, apkPath)
     }
 
     /** P11-C（F-4）：终态会话人话摘要（逐操作诚实分层——VERIFIED 契约写明）。 */

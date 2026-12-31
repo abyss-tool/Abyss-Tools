@@ -731,6 +731,8 @@ object ServiceRegistry {
                             rootSuGateway.spawn(payload.spec.shellCommand())
                     }
                 },
+                // P11-D（F-4 NOTE-1）：apkPath 等值断言事实源——本包代码路径（系统提供单源）
+                apkPathPolicy = com.abyss.tools.core.privilege.backend.rootsu.ApkPathPolicy { appContext.packageCodePath },
             )
             privilegeCenter = com.abyss.tools.backend.PrivilegeCenterController(
                 appContext = appContext,

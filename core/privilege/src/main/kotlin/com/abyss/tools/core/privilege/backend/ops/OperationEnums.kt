@@ -28,4 +28,7 @@ enum class OperationCategory {
 
     /** 网络调优与文件维护类（矩阵 §3.4：NetTune / 残留清理 / 文件管理——工具面现役）。 */
     NETWORK_AND_FILES,
+
+    /** 归墟运行时生命周期类（P11-D F-4 NOTE-4：`nexus-daemon-start`——daemon 启动；就绪由 Binder 探测独立裁决）。 */
+    DAEMON_LIFECYCLE,
 }

@@ -145,9 +145,9 @@ class LayeredStatusTest {
         assertEquals("仅占位登记（不可执行）", overview.unavailableReason)
         assertNull(overview.s1.value)
         assertTrue(overview.honestyNote!!.contains("OPEN-2"))
-        // S5：目录操作恒不可用（零可执行）
-        assertEquals(1, overview.s5.size)
-        assertEquals(BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE, overview.s5.single().state)
+        // S5：目录操作恒不可用（零可执行）——P11-D 起目录含两条现役引擎操作
+        assertEquals(2, overview.s5.size)
+        assertTrue(overview.s5.all { it.state == BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE })
     }
 
     // ---- ERROR 态人话 ----
@@ -217,8 +217,12 @@ class LayeredStatusTest {
                 registry = AdapterRegistryQuery { true },
             ),
         )
-        assertEquals(listOf("identity-probe"), rows.map { it.operationId })
-        assertEquals(listOf(BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE), rows.map { it.state })
+        // P11-D（NOTE-4 目录化）：现役两条引擎操作均入目录，S5 行由目录驱动
+        assertEquals(listOf("identity-probe", "nexus-daemon-start"), rows.map { it.operationId })
+        assertEquals(
+            List(2) { BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE },
+            rows.map { it.state },
+        )
     }
 
     /** 最小设备读数（档案轴输入——使 REQUIRED 操作的档案轴结论为确定态而非不可判定）。 */

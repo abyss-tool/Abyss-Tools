@@ -131,4 +131,19 @@ class OperationParamsTest {
         assertFalse(validated.values.isEmpty())
         assertNotNull(validated)
     }
+
+    // ---- P11-D（F-4 NOTE-4）：AbsolutePath 参数种类 ----
+
+    @Test fun absolutePathAcceptsAndroidPackageCodePath() {
+        val schema = OperationParamsSchema(listOf(ParamSpec.AbsolutePath("apkPath")))
+        assertTrue(schema.validate(mapOf("apkPath" to "/data/app/~~Xk3abc==/com.abyss.tools-xyz==/base.apk")).isSuccess)
+        assertTrue(schema.validate(mapOf("apkPath" to "/data/app/com.abyss.tools-abc/base.apk")).isSuccess)
+    }
+
+    @Test fun absolutePathRejectsTraversalRelativeAndMeta() {
+        val schema = OperationParamsSchema(listOf(ParamSpec.AbsolutePath("apkPath")))
+        for (bad in listOf("data/app/base.apk", "/data/app/../x.apk", "/data/app/a;rm -rf.apk", "/data/app/$(id).apk", "/data/app/'q'.apk", "")) {
+            assertTrue("应拒绝：$bad", schema.validate(mapOf("apkPath" to bad)).isFailure)
+        }
+    }
 }

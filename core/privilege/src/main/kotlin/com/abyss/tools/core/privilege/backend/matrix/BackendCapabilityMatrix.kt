@@ -138,7 +138,7 @@ object BackendCapabilityMatrix {
                 Axis.WHITELIST,
                 passed = false,
                 indeterminate = false,
-                reason = "不在后端操作白名单（P11-B 执行面未接线——P11-D 起由 supportedOperations 供给）",
+                reason = "不在后端操作白名单（后端未声明该操作——未实现能力不伪装可用）",
             )
         }
     }

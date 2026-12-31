@@ -36,6 +36,25 @@ sealed class ParamSpec {
         }
     }
 
+    /**
+     * P11-D（F-4 NOTE-4）：绝对路径参数（如 `apkPath`）——白名单字符集 + 必须以 `/`
+     * 开头 + **禁携 `..` 段**（路径穿越即拒）。只描述形态；路径的**来源等值**
+     * （类路径 = 本 APK）由引擎阶段 0 的 [com.abyss.tools.core.privilege.backend.rootsu.ApkPathInvariant]
+     * 对照宿主注入事实断言，不在参数层。
+     */
+    data class AbsolutePath(
+        override val name: String,
+        val pattern: Regex = ABSOLUTE_PATH_RE,
+    ) : ParamSpec() {
+        init {
+            val p = pattern.pattern
+            require(p.startsWith("^") && p.endsWith("$")) { "路径参数 $name 的 pattern 必须锚定（^…$）" }
+            require(!p.contains(".*") && !p.contains(".+") && !p.contains("[^")) {
+                "路径参数 $name 的 pattern 不得含通配放宽（.*/[^ 禁止——只能白名单）"
+            }
+        }
+    }
+
     /** 枚举域参数（只允许登记过的字面值）。 */
     data class EnumValue(
         override val name: String,
@@ -64,6 +83,9 @@ sealed class ParamSpec {
          * 排除空白 / 引号 / 反引号 / `$()` 插值 / 管道与重定向元字符 / 换行。
          */
         val SAFE_TOKEN_RE: Regex = Regex("^[A-Za-z0-9._:-]{1,128}$")
+
+        /** 绝对路径白名单（Android 包代码路径形态：`/data/app/~~…/pkg-…/base.apk`——含 `~ = +`）。 */
+        val ABSOLUTE_PATH_RE: Regex = Regex("^/[A-Za-z0-9._+~=/-]{1,512}$")
 
         /** token 敌意样本（单测与审计对照矩阵——出现即拒绝）。 */
         val HOSTILE_SAMPLES: List<String> = listOf(
@@ -122,6 +144,12 @@ data class OperationParamsSchema(val specs: List<ParamSpec>) {
                     if (!spec.pattern.matches(v)) {
                         return Result.failure(
                             IllegalArgumentException("参数 ${spec.name} 含非法字符（白名单 ${spec.pattern}）：拒绝"),
+                        )
+                    }
+                is ParamSpec.AbsolutePath ->
+                    if (!spec.pattern.matches(v) || v.split('/').any { it == ".." }) {
+                        return Result.failure(
+                            IllegalArgumentException("参数 ${spec.name} 不是合法绝对路径（白名单 ${spec.pattern}，禁携 ..）：拒绝"),
                         )
                     }
                 is ParamSpec.EnumValue ->

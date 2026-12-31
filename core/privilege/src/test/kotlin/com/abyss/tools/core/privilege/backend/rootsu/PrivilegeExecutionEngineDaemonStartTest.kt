@@ -11,6 +11,7 @@ import com.abyss.tools.core.privilege.BootEnv
 import com.abyss.tools.core.privilege.BootEnvSource
 import com.abyss.tools.core.privilege.NexusStartSpec
 import com.abyss.tools.core.privilege.backend.BackendRegistry
+import com.abyss.tools.core.privilege.backend.rootsu.ApkPathPolicy
 import com.abyss.tools.core.privilege.backend.PrivilegeEnginePhase
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -33,6 +34,9 @@ import org.junit.Test
  * 双向互斥、INCOMPLETE、审计行内容、执行串前缀锚。
  */
 class PrivilegeExecutionEngineDaemonStartTest {
+
+    /** 夹具 APK 路径（spec 与宿主事实源同源——NOTE-1 等值断言的合法基线）。 */
+    private companion object { const val TEST_APK_PATH = "/data/app/com.abyss.tools-abc/base.apk" }
 
     private val now = 1_767_052_800_000L
     private val digest = "0123456789abcdef"
@@ -87,7 +91,7 @@ class PrivilegeExecutionEngineDaemonStartTest {
         preserved: Set<String> = setOf(BootEnv.BOOTCLASSPATH),
         removed: Set<String> = setOf(BootEnv.CLASSPATH),
     ) = NexusStartSpec(
-        apkPath = "/data/app/com.abyss.tools-abc/base.apk",
+        apkPath = TEST_APK_PATH,
         bootEnv = BootEnv(preserved = preserved, removed = removed, source = BootEnvSource.INHERITED),
     )
 
@@ -139,6 +143,8 @@ class PrivilegeExecutionEngineDaemonStartTest {
         val store: MemStore = MemStore(),
         val audits: MutableList<ExecutionSession> = CopyOnWriteArrayList(),
         val registry: BackendRegistry = BackendRegistry(),
+        // P11-D（NOTE-1）：宿主包代码路径事实源——与本测试夹具 spec 的 apkPath 同源
+        apkPathPolicy: ApkPathPolicy = ApkPathPolicy { TEST_APK_PATH },
     ) {
         val engine = PrivilegeExecutionEngine(
             registry = registry,
@@ -146,6 +152,7 @@ class PrivilegeExecutionEngineDaemonStartTest {
             audit = { audits += it },
             clockMs = { 1_767_052_900_000L },
             payloadExecutor = executor,
+            apkPathPolicy = apkPathPolicy,
         )
     }
 
@@ -323,6 +330,7 @@ class PrivilegeExecutionEngineDaemonStartTest {
             audit = { audits += it },
             clockMs = { 1_767_052_900_000L },
             payloadExecutor = null,
+            apkPathPolicy = ApkPathPolicy { TEST_APK_PATH },
         )
         registry.register(
             RootSuBackend(

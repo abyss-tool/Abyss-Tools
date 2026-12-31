@@ -6,6 +6,7 @@ import com.abyss.tools.core.privilege.backend.matrix.BackendCapabilityMatrix
 import com.abyss.tools.core.privilege.backend.matrix.BackendCapabilityMatrix.MatrixInput
 import com.abyss.tools.core.privilege.backend.nexusd.NexusDaemonBackend
 import com.abyss.tools.core.privilege.backend.ops.BackendOperationSpec
+import com.abyss.tools.core.privilege.backend.ops.ChannelType
 import com.abyss.tools.core.privilege.backend.ops.OperationCatalog
 import com.abyss.tools.core.privilege.backend.rootsu.RootOperation
 import com.abyss.tools.core.privilege.backend.shell.ShellProviderBackend
@@ -117,14 +118,14 @@ object BackendOverviewFactory {
     /**
      * root-su 现役声明面（装配如实传入——白名单轴输入）。
      *
-     * P11-C（F-4）：`nexus-daemon-start` 经现役引擎路径（RootOperation 白名单
-     * + 载荷执行器）落地，但**暂不入目录**——目录命令模板模型（FixedCommand
-     * 固定字面量 + 封闭三形态参数）无法忠实表达其运行时单引号包裹参数，
-     * 目录化随 P11-D 扩表逐条评审（矩阵文档行已双源登记）。因此 S5 逐操作
-     * 行（目录驱动）暂不显示该操作，与矩阵文档行的差异为**登记层级差异**，
-     * 非能力差异；P11-D 目录化后两处合流。
+     * P11-D（F-4 NOTE-4 目录化合流）：声明面**由目录派生**（channelType == ROOT_SU
+     * 的全部条目），不再硬编码——`identity-probe` 与 `nexus-daemon-start` 均经
+     * 现役引擎路径执行，S5 逐操作行（目录驱动）与矩阵文档行自此合流。
+     * 单源纪律：引擎可执行集合（`RootOperation` 白名单）≡ 目录 ROOT_SU 条目；
+     * `StaticMatrixConsistencyTest` 断言两侧一致。
      */
-    fun rootSuDeclaredOperations(): Set<String> = setOf(RootOperation.IDENTITY_PROBE.operationId)
+    fun rootSuDeclaredOperations(catalog: OperationCatalog): Set<String> =
+        catalog.all().filter { it.channelType == ChannelType.ROOT_SU }.map { it.operationId }.toSet()
 
     /** 单操作 S5 判定便捷（矩阵直查——测试与总览共用同一判定面）。 */
     fun s5Of(

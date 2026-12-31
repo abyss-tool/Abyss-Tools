@@ -45,10 +45,14 @@ class NexusStartSpecTest {
     }
 
     @Test
-    fun `su 与 adb 包装形态`() {
+    fun `adb 包装形态与 su 渲染面销除`() {
         val spec = NexusStartSpec.fromEnv("/data/app/abyss/base.apk", env).getOrThrow()
-        assertTrue(spec.suCommand().startsWith("su -c 'env -u CLASSPATH "))
         assertTrue(spec.adbCommand().startsWith("adb shell 'env -u CLASSPATH "))
+        // P11-D（F-4 NOTE-3）：suCommand() 已删除——本类零 su 命令渲染面
+        val methods = NexusStartSpec::class.java.methods.map { it.name }
+        assertFalse(methods.contains("suCommand"))
+        assertFalse(spec.shellCommand().startsWith("su "))
+        assertFalse(spec.adbCommand().startsWith("su "))
     }
 
     @Test

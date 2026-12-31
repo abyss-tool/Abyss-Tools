@@ -85,12 +85,57 @@ class OperationCatalog {
         )
 
         /**
-         * 默认目录（P11-B 现役操作全集）：identity-probe 一条。
-         * P11-D 扩表（root 五条候选 + shell 三条试点 + policy 三条）须逐条评审后
-         * 追加——**本批不预登记任何未评审操作**（未实现能力不得伪装成可用）。
+         * P11-D（F-4 NOTE-4 目录化合流）：`nexus-daemon-start`——P11-C 已落地的
+         * 现役引擎操作（RootOperation 白名单 + 封闭载荷执行器）入目录，使 S5
+         * 逐操作行与矩阵文档行**合流**（此前 S5 由目录驱动、该操作只在文档）。
+         *
+         * 命令面 = [RootOperation.NEXUS_DAEMON_START] 的载体前缀常量（单源引用）；
+         * 运行时参数（apkPath / mainClass / niceName）以 [ParamSpec.AbsolutePath] /
+         * [ParamSpec.Token] 声明形态——**真实值只经封闭载荷 [OperationPayload] 由
+         * 引擎阶段 0 校验**（环境合规 + apkPath 等值断言），目录不拼串。
+         * `archiveGate = REQUIRED`（G-7——Root 轨不设例外）；daemon 启动为
+         * 非幂等写（重复启动语义不保证收敛）→ NON_IDEMPOTENT_WRITE + 强制确认门。
+         */
+        fun nexusDaemonStartSpec(): BackendOperationSpec = BackendOperationSpec(
+            operationId = RootOperation.NEXUS_DAEMON_START.operationId,
+            displayName = RootOperation.NEXUS_DAEMON_START.displayName,
+            riskNote = RootOperation.NEXUS_DAEMON_START.riskNote,
+            category = OperationCategory.DAEMON_LIFECYCLE,
+            channelType = ChannelType.ROOT_SU,
+            minElevation = PrivilegeElevation.ROOT_UID,
+            requiredNexusCaps = emptySet(),
+            archiveGate = ArchiveGate.REQUIRED,
+            idempotency = Idempotency.NON_IDEMPOTENT_WRITE,
+            userConfirmationRequired = true,
+            params = OperationParamsSchema(
+                listOf(
+                    ParamSpec.AbsolutePath("apkPath"),
+                    ParamSpec.Token("mainClass"),
+                    ParamSpec.Token("niceName"),
+                ),
+            ),
+            commands = RootOperation.NEXUS_DAEMON_START.commands.map {
+                BackendOperationSpec.FixedCommand(it.command, it.purpose)
+            },
+            assertion = AssertionSpec(
+                protocol = AssertionProtocol.SU_THREE_SEGMENT,
+                requiredElevation = PrivilegeElevation.ROOT_UID,
+            ),
+            verify = VerifySpec(
+                kind = VerifySpec.VerifyKind.NONE_YET,
+                description = "daemon 就绪由 NexusRuntimeMonitor Binder 探测独立裁决；引擎后置 = 身份断言 ≥ ROOT_UID ∧ 启动命令已提交（不伪造就绪）",
+            ),
+            rollback = null,
+        )
+
+        /**
+         * 默认目录（现役引擎操作全集）：identity-probe + nexus-daemon-start 两条
+         * （均与 `RootOperation` 白名单同源——引擎可执行集合 ≡ 目录 ROOT_SU 条目）。
+         * 其余扩表候选须逐条评审后追加——**不预登记任何未评审操作**。
          */
         fun createDefault(): OperationCatalog = OperationCatalog().apply {
             register(identityProbeSpec())
+            register(nexusDaemonStartSpec())
         }
     }
 }
