@@ -46,6 +46,60 @@ object IconBlacklistPlan {
         return if (text.isEmpty() || text == "null") null else text
     }
 
+    // ── F-1（P11-C）：二阶注入面收口 ─────────────────────────────────────
+    // 原值来自 SharedPreferences 保存的 `settings get secure icon_blacklist`
+    // 原始输出——系统设置值可被其他 shell 工具污染。原值任何一段不过字符集
+    // 校验时，绝不拼进 `settings put` 命令串（fail-closed：改走 delete，不猜原值）。
+
+    /** 段级安全字符集（SEC-003 `requireSafeToken` 同源口径：`[A-Za-z0-9._:-]{1,128}`）。 */
+    val SAFE_SEGMENT_RE: Regex = Regex("^[A-Za-z0-9._:-]{1,128}$")
+
+    /** 敌意原值样本矩阵（单测穷举对照；出现即必须走 DeleteUnsafe / null 分支）。 */
+    val HOSTILE_SAMPLES: List<String> = listOf(
+        "a,b;rm -rf x", "a'b", "a\\'b", "a\"b", "a`id`b", "a\$(id)b", "a\${X}b",
+        "a\nb", "a&&b", "a | b", "a>b", "a<b", "a#b", "a;b", "é包名", "a=1",
+    )
+
+    /** 原值各 CSV 段是否全部可安全插值（逐段白名单校验——黑名单过滤不适用）。 */
+    fun isSafeValue(raw: String?): Boolean =
+        parse(raw).all { SAFE_SEGMENT_RE.matches(it) }
+
+    /** F-1：回滚决策（封闭结果——坏原值不进命令串，改走 delete）。 */
+    sealed interface RestoreDecision {
+        /** 原值可安全插值：原样写回。 */
+        data class WriteBack(val value: String) : RestoreDecision
+
+        /** 系统原本无此项（null / "null" / 空）：删除该键。 */
+        data object DeleteUnset : RestoreDecision
+
+        /** 原值含异常字符：删除该键 + 人话提示（**不猜原值**——绝不原样插值）。 */
+        data object DeleteUnsafe : RestoreDecision
+    }
+
+    /** 回滚决策：[RestoreDecision.WriteBack] 只对全段安全的原值产生（插值段不可能越字符集）。 */
+    fun restoreDecision(originalRaw: String?): RestoreDecision {
+        val text = originalRaw?.trim().orEmpty()
+        if (text.isEmpty() || text == "null") return RestoreDecision.DeleteUnset
+        return if (isSafeValue(text)) {
+            RestoreDecision.WriteBack(text)
+        } else {
+            RestoreDecision.DeleteUnsafe
+        }
+    }
+
+    /**
+     * F-1：apply 目标值（原值 ∪ 本次要隐藏的键，CSV）。任一段不安全 → null
+     * （调用方 fail-closed 拒绝写入——写入路径同样存在二阶插值面，与回滚
+     * 路径同源修复）。
+     */
+    fun safeMergeTarget(raw: String?, wanted: Collection<String>): String? {
+        val before = parse(raw)
+        if (!before.all { SAFE_SEGMENT_RE.matches(it) }) return null
+        if (!wanted.all { SAFE_SEGMENT_RE.matches(it) }) return null
+        return (before + wanted).sorted().joinToString(",")
+    }
+
+
     // ── N-SBAR-002 R3：复刻项 ↔ 系统图标（`covers` 依据）─────────────────
 
     /** 某功能要自绘，须先确认已隐藏的系统图标；非复刻项返回 null。 */
