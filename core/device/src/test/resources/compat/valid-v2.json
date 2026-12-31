@@ -1,0 +1,28 @@
+{
+  "schema": "abyss-compat-v2",
+  "revision": 11,
+  "generatedAt": "2026-12-31T00:00:00Z",
+  "minApp": "0.12.185",
+  "profiles": [
+    {
+      "profileId": "pixel8-tensor-v2",
+      "manufacturer": "Google",
+      "model": "Pixel 8",
+      "socFamily": "GOOGLE_TENSOR",
+      "gpuFamily": "MALI",
+      "androidRelease": "14",
+      "adapterId": "rootsu",
+      "adapterVersion": "1.0.0",
+      "compatibilityStatus": "THEORETICAL",
+      "notes": "v2 维度示例"
+    },
+    {
+      "profileId": "pixel8-wildcard-v2",
+      "manufacturer": "Google",
+      "model": "Pixel 8",
+      "adapterId": "rootsu",
+      "adapterVersion": "1.0.0",
+      "compatibilityStatus": "THEORETICAL"
+    }
+  ]
+}

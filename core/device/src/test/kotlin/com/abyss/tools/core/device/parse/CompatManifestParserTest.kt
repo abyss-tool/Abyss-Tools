@@ -46,7 +46,7 @@ class CompatManifestParserTest {
 
     @Test fun c001b_schemaMismatch() = expect(
         CompatErrorCode.E_COMPAT_SCHEMA,
-        manifest("schema" to "\"abyss-compat-v2\""),
+        manifest("schema" to "\"abyss-compat-v9\""),
     )
 
     @Test fun c001b_badJson() = expect(CompatErrorCode.E_COMPAT_SCHEMA, "{not json")

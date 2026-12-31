@@ -82,7 +82,7 @@ object CompatAdjudicator {
         if (indeterminate.isNotEmpty()) {
             val ev = buildList {
                 for ((r, missing) in indeterminate) {
-                    for (f in missing) add(MatchEvidence("S2_INDETERMINATE", f, "档案 ${r.profileId} 受本维约束而设备读数缺失"))
+                    for (f in missing) add(MatchEvidence("S2_INDETERMINATE", f, "档案 ${r.profileId} 受本维约束而设备读数缺失或可信度不足"))
                 }
             }
             return unknownVerdict(ev, dataSource, nowMs, "S2")
@@ -179,7 +179,58 @@ object CompatAdjudicator {
         }
         // securityPatch / patchedAfter（仅影响 PATCHED 判定；在场 ∧ 设备缺失 → 不可判定）
         if (r.patchedAfter != null && profile.securityPatch == null) missing += "securityPatch"
+        // ── v2 维度（DC-027 0.5；P10-D6 fail-closed）：档案受约束而设备侧读数缺失或可信度 < MEDIUM
+        // → 不可判定（作用域 UNKNOWN），绝不按通配放行——否则「骁龙变体 VERIFIED」会命中低可信 SoC 读数的设备
+        // SoC / GPU 家族：设备值投影为枚举名；Android 版本：按档案给定的段数做前缀比较（"14" 命中 "14.1.2"，"14.1" 命中 "14.1.2"）
+        for ((field, recordValue, reading) in v2Dimensions(r, profile)) {
+            val value = reading.value
+            val trusted = (reading.confidence == com.abyss.tools.core.device.identification.Confidence.MEDIUM || reading.confidence == com.abyss.tools.core.device.identification.Confidence.HIGH) &&
+                (value !is Enum<*> || value.name != "UNKNOWN") // 枚举 UNKNOWN 值视同未知（与档案识别键口径一致）
+            val projected = if (value != null && trusted) projectV2(field, recordValue, value) else null
+            if (projected == null) {
+                missing += field
+                continue
+            }
+            if (projected != recordValue) return Classification.NonMatch
+            evidence += MatchEvidence("MATCH_DIMENSION", field, "$projected = $recordValue")
+        }
         return if (missing.isEmpty()) Classification.Match(evidence) else Classification.Indeterminate(missing)
+    }
+
+    /** v2 维度三元组（字段名 / 档案值 / 设备读数 / 投影函数）；未约束的维度不出现。 */
+    private fun v2Dimensions(r: CompatProfile, profile: DeviceProfile): List<Triple<String, String, com.abyss.tools.core.device.identification.FieldReading<*>>> =
+        listOfNotNull(
+            r.socFamily?.let { Triple("socFamily", it, profile.identity.soc.family) },
+            r.gpuFamily?.let { Triple("gpuFamily", it, profile.identity.gpu.family) },
+            r.androidRelease?.let { Triple("androidRelease", it, profile.identity.androidBuild.release) },
+        )
+
+    /**
+     * 设备值投影到档案取值空间：枚举 → 枚举名；Android 版本 → 按档案给出的段数取前缀
+     * （"14" 命中 "14.1.2"，"14.1" 命中 "14.1.2"；设备段数不足 → null = 不可比）。段解析手写
+     * 逐字符扫描：Android 版本号不是 SemVer（允许两段），不适用 core:common 的 SemVer。
+     */
+    private fun projectV2(field: String, recordValue: String, value: Any?): String? = when (field) {
+        "androidRelease" -> {
+            val device = releasePrefixSegments(value?.toString()?.trim().orEmpty(), recordValue.count { it == '.' } + 1)
+            if (device == null || device.isEmpty()) null else device.joinToString(".")
+        }
+        else -> (value as? Enum<*>)?.name
+    }
+
+    /** 取版本串前 [count] 段（段 = 两个 `.` 之间的数字串）；任一段缺失 / 非数字 → null。 */
+    private fun releasePrefixSegments(release: String, count: Int): List<String>? {
+        val segments = mutableListOf<String>()
+        var start = 0
+        while (segments.size < count) {
+            val end = release.indexOf('.', start)
+            val segment = if (end < 0) release.substring(start) else release.substring(start, end)
+            if (segment.isEmpty() || segment.any { !it.isDigit() }) return null
+            segments += segment
+            if (end < 0) break
+            start = end + 1
+        }
+        return if (segments.size == count) segments else null
     }
 
     /** C3′：数值形态按数值段逐段前缀（6.6 ↔ 6.6.87 ✓；6.6.8 ↔ 6.6.87 ✗）；完整串与 raw 精确相等；跨形态 v1 不可比（不命中）。 */
@@ -203,13 +254,22 @@ object CompatAdjudicator {
      * manufacturer 恒在场不参与。
      */
     internal fun strictlyNarrower(p: CompatProfile, q: CompatProfile): Boolean {
-        val dims = listOf("model", "fingerprintPattern", "apiLevel", "kernelBuild", "patchedAfter")
+        val dims = listOf("model", "fingerprintPattern", "apiLevel", "kernelBuild", "patchedAfter", "socFamily", "gpuFamily", "androidRelease")
         fun present(r: CompatProfile, d: String): Boolean = when (d) {
             "model" -> r.model != null
             "fingerprintPattern" -> r.fingerprintPattern != null
             "apiLevel" -> r.apiLevelMin != null || r.apiLevelMax != null
             "kernelBuild" -> r.kernelBuild != null
+            "socFamily" -> r.socFamily != null
+            "gpuFamily" -> r.gpuFamily != null
+            "androidRelease" -> r.androidRelease != null
             else -> r.patchedAfter != null
+        }
+        fun value(r: CompatProfile, d: String): String? = when (d) {
+            "socFamily" -> r.socFamily
+            "gpuFamily" -> r.gpuFamily
+            "androidRelease" -> r.androidRelease
+            else -> null
         }
         // (1) 维度覆盖：P 覆盖 ⊇ Q 覆盖
         if (dims.any { present(q, it) && !present(p, it) }) return false
@@ -243,6 +303,18 @@ object CompatAdjudicator {
                         } else {
                             return false // 跨形态 / 值形态不可比
                         }
+                    }
+                    "androidRelease" -> {
+                        // 按段数前缀比较（匹配语义同前缀）：P 段数更多且 Q 是 P 的前缀 → P 更窄；否则不提供严格性
+                        val ps = p.androidRelease?.split('.')?.mapNotNull { it.toIntOrNull() } ?: return false
+                        val qs = q.androidRelease?.split('.')?.mapNotNull { it.toIntOrNull() } ?: return false
+                        if (ps.size > qs.size && qs == ps.subList(0, qs.size)) strict = true else if (ps != qs) return false
+                    }
+                    "socFamily", "gpuFamily" -> {
+                        // 枚举值相等可比：双方在场且同值 → 该维度不提供严格性（继续）；异值 → 不可同时命中同一设备，不可证严格
+                        val pv = value(p, d) ?: return false
+                        val qv = value(q, d) ?: return false
+                        if (pv != qv) return false
                     }
                     else -> return false // model / fingerprintPattern / patchedAfter 值不可比：双方在场即不可证严格
                 }

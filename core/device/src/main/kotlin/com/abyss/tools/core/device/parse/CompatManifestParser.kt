@@ -18,6 +18,16 @@ object CompatManifestParser {
 
     const val SCHEMA = "abyss-compat-v1"
 
+    /** P10-B（DC-027 0.5）：v2 在 v1 字段之上新增可选 SoC / GPU 家族 / Android 版本维度；v1 仍可读。 */
+    const val SCHEMA_V2 = "abyss-compat-v2"
+    val SCHEMAS: Set<String> = setOf(SCHEMA, SCHEMA_V2)
+
+    /** v2 专属字段名（v1 清单携带即拒——schema 字符串即契约版本，不得混用）。 */
+    private val V2_FIELDS = listOf("socFamily", "gpuFamily", "androidRelease")
+    private val SOC_FAMILIES = com.abyss.tools.core.device.identification.SocFamily.entries.filter { it != com.abyss.tools.core.device.identification.SocFamily.UNKNOWN }.map { it.name }.toSet()
+    private val GPU_FAMILIES = com.abyss.tools.core.device.identification.GpuFamily.entries.filter { it != com.abyss.tools.core.device.identification.GpuFamily.UNKNOWN }.map { it.name }.toSet()
+    private val RELEASE_RE = Regex("""\d+(\.\d+)?""")
+
     private val json = Json { ignoreUnknownKeys = true }
 
     @Serializable
@@ -28,6 +38,19 @@ object CompatManifestParser {
         val minApp: String,
         val profiles: List<ProfileDto>, // 空数组合法（= 无已知档案，全部设备 UNKNOWN）；键缺失即拒（§2）
     )
+
+    /**
+     * 结构探针：任一 profile 对象携带 v2 键即为 true（DTO 以 ignoreUnknownKeys 解码，v1 清单里的 v2 键
+     * 会被静默忽略——所以必须另做键在场检查；本函数只在 DTO 解码成功后调用，解析失败按无 v2 键处理）。
+     */
+    private fun carriesV2Fields(text: String): Boolean {
+        val tree = runCatching { json.parseToJsonElement(text) }.getOrNull() ?: return false // 理由：解码已成功，此处解析失败只可能来自并发改动输入——按无 v2 键交由后续矩阵裁决
+        val profiles = (tree as? kotlinx.serialization.json.JsonObject)?.get("profiles") as? kotlinx.serialization.json.JsonArray ?: return false
+        return profiles.any { element ->
+            val obj = element as? kotlinx.serialization.json.JsonObject
+            obj != null && V2_FIELDS.any { obj.containsKey(it) }
+        }
+    }
 
     @Serializable
     private data class ProfileDto(
@@ -44,6 +67,9 @@ object CompatManifestParser {
         val compatibilityStatus: String,
         val verificationDate: String? = null,
         val notes: String? = null,
+        val socFamily: String? = null,
+        val gpuFamily: String? = null,
+        val androidRelease: String? = null,
     )
 
     data class Manifest(
@@ -56,9 +82,10 @@ object CompatManifestParser {
 
     /**
      * @param cachedRevision 本地缓存 revision（防降级比对；null = 无缓存）。
+     * @param expectedSchema 调用方所在 schema 域（档案链按自身域校验；null = 接受 v1 / v2 任一）。
      * @throws CompatValidationException 拒整档（人话 reason）。
      */
-    fun parseAndValidate(text: String, cachedRevision: Int? = null): Manifest {
+    fun parseAndValidate(text: String, cachedRevision: Int? = null, expectedSchema: String? = null): Manifest {
         val dto = try {
             json.decodeFromString<ManifestDto>(text)
         } catch (e: SerializationException) {
@@ -72,8 +99,14 @@ object CompatManifestParser {
                 "结构坏 JSON：${e.message}",
             )
         }
-        if (dto.schema != SCHEMA) {
-            throw CompatValidationException(CompatErrorCode.E_COMPAT_SCHEMA, "schema 应为 $SCHEMA，实际 ${dto.schema}")
+        if (dto.schema !in SCHEMAS) {
+            throw CompatValidationException(CompatErrorCode.E_COMPAT_SCHEMA, "schema 应为 $SCHEMAS 之一，实际 ${dto.schema}")
+        }
+        if (expectedSchema != null && dto.schema != expectedSchema) {
+            throw CompatValidationException(CompatErrorCode.E_COMPAT_SCHEMA, "schema 应为 $expectedSchema（当前档案链域），实际 ${dto.schema}")
+        }
+        if (dto.schema == SCHEMA && carriesV2Fields(text)) {
+            throw CompatValidationException(CompatErrorCode.E_COMPAT_SCHEMA, "abyss-compat-v1 清单禁携 v2 字段（socFamily / gpuFamily / androidRelease）")
         }
         if (dto.revision <= 0) {
             throw CompatValidationException(CompatErrorCode.E_COMPAT_DOWNGRADE, "revision 非正数：${dto.revision}")
@@ -104,6 +137,9 @@ object CompatManifestParser {
                 status = CompatibilityStatus.valueOf(p.compatibilityStatus),
                 verificationDate = p.verificationDate,
                 notes = p.notes,
+                socFamily = p.socFamily,
+                gpuFamily = p.gpuFamily,
+                androidRelease = p.androidRelease,
             )
         }
         return Manifest(dto.schema, dto.revision, dto.generatedAt, dto.minApp, profiles)
@@ -168,6 +204,16 @@ object CompatManifestParser {
                 CompatErrorCode.E_COMPAT_VALUE,
                 "kernelBuild 坏形态（C3′：M.m / M.m.p 数值形态或完整 release 串）：${p.profileId}：${p.kernelBuild}",
             )
+        }
+        // ── v2 维度值域（DC-027 0.5）：枚举名须在册且非 UNKNOWN；Android 版本为数值段形态 ──
+        if (p.socFamily != null && p.socFamily !in SOC_FAMILIES) {
+            throw CompatValidationException(CompatErrorCode.E_COMPAT_VALUE, "socFamily 取值越界：${p.profileId}：${p.socFamily}")
+        }
+        if (p.gpuFamily != null && p.gpuFamily !in GPU_FAMILIES) {
+            throw CompatValidationException(CompatErrorCode.E_COMPAT_VALUE, "gpuFamily 取值越界：${p.profileId}：${p.gpuFamily}")
+        }
+        if (p.androidRelease != null && !RELEASE_RE.matches(p.androidRelease)) {
+            throw CompatValidationException(CompatErrorCode.E_COMPAT_VALUE, "androidRelease 形态违规（\\d+(\\.\\d+)?）：${p.profileId}：${p.androidRelease}")
         }
     }
 

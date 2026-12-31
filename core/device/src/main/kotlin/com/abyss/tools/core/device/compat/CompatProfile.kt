@@ -20,4 +20,8 @@ data class CompatProfile(
     val status: CompatibilityStatus, // 服务端声明基准：VERIFIED / THEORETICAL / UNSUPPORTED
     val verificationDate: String?, // VERIFIED 条目实测日期
     val notes: String?, // ≤ 200 字符；纯展示
+    // ── abyss-compat-v2 维度（DC-027 0.5；全部可选，null = 显式通配；v1 清单禁携）──
+    val socFamily: String? = null, // SocFamily 枚举名（UNKNOWN 禁携）
+    val gpuFamily: String? = null, // GpuFamily 枚举名（UNKNOWN 禁携）
+    val androidRelease: String? = null, // Android 版本：\d+(\.\d+)?，与 Build.VERSION.RELEASE 前缀段相等
 )

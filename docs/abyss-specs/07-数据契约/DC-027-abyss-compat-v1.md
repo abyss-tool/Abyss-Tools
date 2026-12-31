@@ -86,6 +86,23 @@
 
 契约只增不减：破坏性变更新开 `abyss-compat-v2`（新 schema 字符串 + 新拉取点），旧客户端继续读 v1（`DC-026` §5 同款纪律）。
 
+### 8.1 abyss-compat-v2（0.5 落地，P10-B）
+
+- `schema` 合法值新增 `abyss-compat-v2`；v2 条目在 v1 字段之上新增三个**可选**维度（null = 显式通配）：
+
+| 字段 | 类型 | 规则 |
+| --- | --- | --- |
+| `socFamily` | string? | `SocFamily` 枚举名（`UNKNOWN` 禁携）——同型号不同 SoC 变体区分 |
+| `gpuFamily` | string? | `GpuFamily` 枚举名（`UNKNOWN` 禁携） |
+| `androidRelease` | string? | `\d+(\.\d+)?`；与设备 `Build.VERSION.RELEASE` 按档案给定的段数做前缀相等（`14` 命中 `14.1.2`，`14.1` 命中 `14.1.2`） |
+
+- **v1 清单禁携 v2 字段**（`E_COMPAT_SCHEMA`）——schema 字符串即契约版本，不得混用；未知字段仍前向兼容忽略。
+- **域校验**：档案链按自身 schema 域校验拉取到的清单（`expectedSchema`），跨域清单拒收——v1 链绝不以 v2 清单抬高 v1 高水位。
+- **裁决（fail-closed）**：v2 维度受约束而设备侧对应读数缺失或可信度 < MEDIUM → 该档案不可判定（作用域 UNKNOWN，证据 `S2_INDETERMINATE`）；读数可信且不等 → 出局。偏序选择中 v2 维度按在场性可比（单方在场 = 更窄；双方在场且同值 = 该维度不提供严格性）。
+- **可信度前提（已知限制，如实登记）**：P9 识别内核当前把 GPU 家族一律标为 `LOW`（单线索推断）、SoC 家族单线索时亦为 `LOW`——因此约束 `gpuFamily` 的档案对现有客户端恒为不可判定，约束 `socFamily` 的档案只在多线索一致（`MEDIUM`）时参与匹配。提升 GPU 家族可信度属 P9 / P13 识别规则范围，不在本契约内放宽（不降低 MEDIUM 门槛）。`androidRelease` 偏序按段数前缀可比（`14.1` 严于 `14`）。
+- **高水位 / 缓存按域隔离**（§5 C7 落地）：`CompatArchiveStore` 新增带 schema 参数的读写面；v1 沿用 `compat-v1.*` 既有文件名（兼容已安装版本），v2 落 `compat-abyss-compat-v2.*`。
+- 生产资产：当前仍无 v1 / v2 生产档案资产（诚实边界不变）；夹具 `valid-v2.json` / `v2-fields-in-v1.json` / `bad-v2-enum.json` 为契约镜像。
+
 ## 9. 变更记录
 
 | 版本 | 日期 | 说明 |
@@ -94,3 +111,4 @@
 | 0.2 | 2026-12-28 | P1.1 审计修订：(a) 补丁级字段名统一为 `patchedAfter`（原 `securityPatchMax` 与 `N-DCP-001` 用名分裂），比较方向定稿「≥ 含当日」；(b) `compatibilityStatus` VERIFIED 语义补注（L1 档案置信，不证明当前设备运行时验证、不构成执行许可，对齐 `N-DCP-001` §3.5）；(c) 新增 null 语义对照（档案侧=显式通配 / 设备侧=读数缺失）；(d) 「未知字段」措辞与前向兼容语境绑定，与六状态 UNKNOWN 隔离。 |
 | 0.4 | 2026-12-29 | P5 实施批次（任务书《P4 → P5 总授权》= DL-015；基线 main `49fb2fe7`）：(a) 客户端信任链落地——`CompatArchiveTrust`（档案域 detached 验签：信任键集可注入、默认生产信任根；**`ChannelSignatureVerifier` 事实源不动**，只消费 `MinisignVerifier` 原语）；(b) 链状态机 `CompatArchiveChain`：拉取字节对 → 验签 → `parseAndValidate` 矩阵 + 防回滚（高水位只增不减、拒收不抬水位）→ `minApp` 比较（E_COMPAT_HOST_TOO_OLD 拒收 + 升级提示人话 + 诊断落账）→ 接收（缓存落盘 + 本会话 `REMOTE_CURRENT`）；读取层级四层逐降、每层过校验；刷新互斥串行化；(c) **G-11 会话边界定案 = 进程生命周期**（`REMOTE_CURRENT` 只在本进程成立；重启降级 `REMOTE_CACHED` 不具资格——N-DCP-001 0.6 同批定稿）；(d) 拉取点裁决落库：发布仓 `Abyss-Tools-Release` main 分支 `compat/compat-v1.json`（`AbyssChannels.COMPAT_ARCHIVE_JSON` 契约常量；`.minisig` 同名后缀）；**诚实边界**：当前无生产档案资产——拉取失败如实降级（内置兜底），绝不伪造「已接收」；(e) 内置兜底 = 随 APK 空档案集（`profiles: []` 合法 = 全 UNKNOWN——不虚构设备兼容事实）；(f) TTL / 撤销列表维持 v1 无（G-10 登记 `abyss-compat-v2`——契约只增不减）；撤销的 v1 等价面 = revision 单调防回滚（旧档案不能重新接纳）；(g) 夹具校验面落地口径：JVM 测试矩阵（`CompatArchiveChainTest` 18 例 + 既有 `CompatManifestParserTest` 矩阵）消费同 schema 夹具——签名面无法静态校验（.minisig 非结构化），`validate_manifests.py` 扩展不引入新步（测试矩阵即校验面）。生产边界：测试密钥仅测试用途（运行时生成）；生产签名密钥与生产档案资产不在 P5 授权内。 |
 | 0.3 | 2026-12-29 | P2-A 规格修订批次（签批表裁决落地，基线 main `bf221fe0`；契约类修订须在 P5 契约发布前落库——本版即落库）：(C1) `fingerprintPattern` 单字段正则、须与指纹后缀完整匹配、非法正则拒整档、与 `model` 同设时 AND；(C2) `adapterId` 未注册规则收窄——仅 VERIFIED / THEORETICAL 基准作 UNTESTED，PATCHED 穿透 + 强制标注「后端未注册」（D-8）；(C3′) `kernelBuild` 匹配文法定稿（R-5c：数值段逐段前缀 / 完整串精确相等 / 跨形态 v1 不可比 / 坏形态 `E_COMPAT_VALUE`）；(C4) §4 矩阵补全——新增 `E_COMPAT_VALUE` 行与矩阵闭合原则（manufacturer 空 / notes 超长 / apiLevel 区间倒挂 / kernelBuild 坏形态 / 非法正则 / UNSUPPORTED 携 patchedAfter）；(C5) `UNSUPPORTED` 条目禁携 `patchedAfter`（D-5）；(C6) `minApp` 高于宿主版本 → 拒收该远程档案 + 读取层级降级 + 升级提示 + `DiagnosticsLog`（D-7）；(C7) §5 revision 域边界——默认按 schema 域隔离（G-5）；(G-4) §6 内置档案事故拒档案不拒 App；§3 null 语义对照同步裁决级读法（R-5b = S2）；§7 夹具补裁决器用例。**独立审查补充（2026-12-29）**：§4 矩阵闭合原则补「适用范围」句（装配层事件码 `E_COMPAT_HOST_TOO_OLD` 不在本矩阵内），语义零变更。 |
+| 0.5 | 2026-12-31 | P10-B（DL-019）：新增 §8.1 abyss-compat-v2——SoC / GPU 家族 / Android 版本三维度、v1 禁携 v2 字段、档案链域校验、裁决 fail-closed（设备读数 < MEDIUM 即不可判定）、高水位 / 缓存按域隔离落地；夹具三份。 |

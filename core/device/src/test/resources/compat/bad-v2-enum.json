@@ -1,0 +1,17 @@
+{
+  "schema": "abyss-compat-v2",
+  "revision": 12,
+  "generatedAt": "2026-12-31T00:00:00Z",
+  "minApp": "0.12.185",
+  "profiles": [
+    {
+      "profileId": "bad-soc",
+      "manufacturer": "Google",
+      "socFamily": "NOT_A_REAL_FAMILY",
+      "adapterId": "rootsu",
+      "adapterVersion": "1.0.0",
+      "compatibilityStatus": "VERIFIED",
+      "verificationDate": "2026-12-31"
+    }
+  ]
+}

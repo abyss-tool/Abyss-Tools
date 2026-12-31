@@ -9,7 +9,7 @@ import com.abyss.tools.core.device.model.SelinuxState
  *
  * 每个字段都是 [FieldReading]：值 + 证据来源 + 读取通道 + 可信度 + 证据 + 人话备注。
  * 本类型随 [com.abyss.tools.core.device.model.DeviceProfile.identity] 一次探测产出，
- * **只作展示与诊断**——不参与 `PrivilegeSnapshot.allows()` 放行判定（FR-015）。
+ * **只作展示、诊断与兼容性裁决输入**（P10-B）——不参与 `PrivilegeSnapshot.allows()` 放行判定（FR-015）。
  */
 data class DeviceIdentity(
     val soc: SocIdentity,
