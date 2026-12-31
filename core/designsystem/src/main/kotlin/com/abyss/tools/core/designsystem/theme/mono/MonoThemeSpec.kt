@@ -52,7 +52,7 @@ object MonoThemeSpec : AbyssThemeSpec {
         defaultChoiceId = "studio",
         choices = listOf(
             ThemeOptionChoice("studio", "影棚", MonoColors.Bg),
-            ThemeOptionChoice("graphite", "石墨", Color(0xFF1F2024)),
+            ThemeOptionChoice("graphite", "石墨", Color(0xFF1E1E1E)),
             ThemeOptionChoice("ink", "浓墨", Color(0xFF08080A)),
         ),
     )
@@ -65,13 +65,20 @@ object MonoThemeSpec : AbyssThemeSpec {
         candyWheelBody: CandyWheelBody,
         options: ThemeOptionValues,
     ): ColorScheme {
-        val ink = INK.choice(options).swatch ?: MonoColors.Bg
+        val choice = INK.choice(options)
+        // 默认档 = 原方案逐角色相等（零变化）
+        if (choice.id == INK.defaultChoiceId) return AbyssMonoColors
+        val ink = choice.swatch ?: return AbyssMonoColors
+        // #465：整条色阶由墨色派生（含 Lowest / Highest / Variant），层级不倒置
         return AbyssMonoColors.copy(
             background = ink,
             surface = lerp(ink, Color.White, 0.07f),
+            surfaceContainerLowest = ink,
             surfaceContainerLow = lerp(ink, Color.White, 0.04f),
             surfaceContainer = lerp(ink, Color.White, 0.09f),
             surfaceContainerHigh = lerp(ink, Color.White, 0.12f),
+            surfaceContainerHighest = lerp(ink, Color.White, 0.16f),
+            surfaceVariant = lerp(ink, Color.White, 0.07f),
         )
     }
 

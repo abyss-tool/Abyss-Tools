@@ -447,6 +447,8 @@ fun AbyssTheme(
     cyberpunkAccent: CyberpunkAccent = CyberpunkAccent.EYE_RED,
     candyWheelBody: CandyWheelBody = CandyWheelBody.CYAN,
     themeOptions: ThemeOptionValues = ThemeOptionValues.EMPTY,
+    // #462：嵌套预览（主题设置试玩区）不得触碰窗口级系统栏图标状态
+    applySystemBars: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val isDark = darkTheme ?: isSystemInDarkTheme()
@@ -549,7 +551,7 @@ fun AbyssTheme(
             content = {
                 // 固定深/浅色主题也可能与系统模式相反：按真实画布亮度
                 // 同步系统栏图标，避免浅色模式 + 深色画布出现黑图标。
-                AbyssSystemBarIcons(colorScheme.background)
+                if (applySystemBars) AbyssSystemBarIcons(colorScheme.background)
                 content()
             },
         )

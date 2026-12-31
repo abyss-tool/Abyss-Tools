@@ -46,9 +46,10 @@ object StompboxThemeSpec : AbyssThemeSpec {
     val POSTER = ThemeOptionSpec(
         key = "stompbox_poster",
         title = "海报主色",
-        defaultChoiceId = "cobalt",
+        defaultChoiceId = "default",
         choices = listOf(
-            ThemeOptionChoice("cobalt", "钴蓝", StompboxColors.Cobalt),
+            // #464：默认项 = 方案原值（primary 为墨色），标签如实为「原版」
+            ThemeOptionChoice("default", "原版", StompboxColors.Yellow),
             ThemeOptionChoice("tomato", "番茄", StompboxColors.Tomato),
             ThemeOptionChoice("ink", "墨黑", StompboxColors.Ink),
         ),

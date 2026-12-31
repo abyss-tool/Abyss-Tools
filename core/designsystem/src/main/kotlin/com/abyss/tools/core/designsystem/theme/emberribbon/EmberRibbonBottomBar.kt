@@ -86,7 +86,6 @@ import com.abyss.tools.core.designsystem.glass.barSelectionScale
 import com.abyss.tools.core.designsystem.glass.MonoBarHeight
 import com.abyss.tools.core.designsystem.glass.NavGlyph
 import com.abyss.tools.core.designsystem.glass.NavGlyphRowVerticalPadding
-import com.abyss.tools.core.designsystem.theme.mono.MonoLedStrip
 
 /**
  * ARC-018 §4.4 · 余烬缎带档底栏：画布地板 + 平涂玻璃胶囊 tab。

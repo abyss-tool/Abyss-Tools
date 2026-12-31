@@ -86,7 +86,6 @@ import com.abyss.tools.core.designsystem.glass.barSelectionScale
 import com.abyss.tools.core.designsystem.glass.MonoBarHeight
 import com.abyss.tools.core.designsystem.glass.NavGlyph
 import com.abyss.tools.core.designsystem.glass.NavGlyphRowVerticalPadding
-import com.abyss.tools.core.designsystem.theme.mono.MonoLedStrip
 
 /**
  * ARC-015 §4.4：演出海报档底栏 —— 50dp 高度条排（10pt 间隔，风格卡

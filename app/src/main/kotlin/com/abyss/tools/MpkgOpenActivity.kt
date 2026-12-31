@@ -90,14 +90,16 @@ class MpkgOpenActivity : ComponentActivity() {
             AbyssTheme(
                 // 主题完全隔离批：装配点只传 themeId（九布尔经仓储投影）+ 主题
                 // 可玩选项值；档位知识归各主题包（AbyssThemeRegistry）。
-                themeId = registry.settings.themeId,
-                dynamicColor = registry.settings.dynamicColor,
-                // 合并批次：强调色同源接线（随机界面随机触发 / 设置页展示态
-                // 同一数据链；详见 CyberpunkAccentRandomizer）。
-                cyberpunkAccent = registry.settings.cyberpunkAccent,
-                // ARC-021 D-5：糖果转盘机身子档同构接线。
-                candyWheelBody = registry.settings.candyWheelBody,
-                themeOptions = registry.settings.themeOptions.snapshot,
+                // #468：Application 竞态期诚实回落默认档（与旧九布尔 ready 门控同构）
+                themeId = if (ready) registry.settings.themeId
+                else com.abyss.tools.core.common.appearance.AppearanceThemeId.BASE,
+                dynamicColor = if (ready) registry.settings.dynamicColor else false,
+                // 合并批次：强调色同源接线（竞态期回 EYE_RED 缺省）。
+                cyberpunkAccent = if (ready) registry.settings.cyberpunkAccent else CyberpunkAccent.EYE_RED,
+                // ARC-021 D-5：糖果转盘机身子档同构接线（竞态期回 CYAN 缺省）。
+                candyWheelBody = if (ready) registry.settings.candyWheelBody else CandyWheelBody.CYAN,
+                themeOptions = if (ready) registry.settings.themeOptions.snapshot
+                else com.abyss.tools.core.designsystem.theme.ThemeOptionValues.EMPTY,
             ) {
                 HudTheme(
                     enabled = ready && registry.settings.cyberpunkTheme,

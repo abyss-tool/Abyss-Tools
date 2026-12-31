@@ -300,7 +300,11 @@ fun ModelSpoofScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Button(onClick = { pickerOpen = true }) {
+                        // #468：每次打开弹层都从完整列表开始（上次搜索词不残留）
+                        Button(onClick = {
+                            pickerQuery = ""
+                            pickerOpen = true
+                        }) {
                             Text("选择机型", color = MaterialTheme.colorScheme.onPrimary)
                         }
                     }

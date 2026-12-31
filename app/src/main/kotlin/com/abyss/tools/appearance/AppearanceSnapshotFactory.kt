@@ -112,6 +112,8 @@ object AppearanceSnapshotFactory {
             isDark = isDark,
             dynamicScheme = dynamicScheme,
             candyWheelBody = settings.candyWheelBody,
+            // #467：可玩选项与装配点同源（非默认选项不再触发自检漂移）
+            options = settings.themeOptions.snapshot,
         )
         val effectiveScheme = if (hudActive) hudColorScheme(settings.cyberpunkAccent) else baseScheme
         val effectiveTypography = if (hudActive) {

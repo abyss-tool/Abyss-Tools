@@ -1269,6 +1269,8 @@ class SettingsRepository(context: Context) {
             // FOLLOW：主题档与动态取色（themeId 投影源）
             dynamicColor, monoTheme, cyberpunkTheme, stompboxTheme, tuftTheme, posyTheme,
             emberTheme, ivoryTheme, tideLampTheme, candyWheelTheme, candyWheelBody, cyberpunkAccent,
+            // #467：主题可玩选项值（宿主私有，不进 APPLICABILITY 契约，但触发快照重发）
+            themeOptions.snapshot,
             // FOLLOW：玻璃 16 项调校 + 指示器 + 壁纸玻璃参数
             glassIntensity, glassChromatic, glassEdgeGlow, glassEdgeLightEnabled,
             glassTintOpacity, glassBlurScale, glassLensScale, glassDropletMagnify,

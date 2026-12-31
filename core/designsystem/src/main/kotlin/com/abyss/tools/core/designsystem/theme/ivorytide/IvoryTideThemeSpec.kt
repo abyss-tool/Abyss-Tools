@@ -23,7 +23,6 @@ import com.abyss.tools.core.designsystem.theme.ThemeOptionChoice
 import com.abyss.tools.core.designsystem.theme.ThemeOptionSpec
 import com.abyss.tools.core.designsystem.theme.ThemeOptionValues
 import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelBody
-import com.abyss.tools.core.designsystem.theme.withAccentOf
 
 object IvoryTideThemeSpec : AbyssThemeSpec {
     override val id = AppearanceThemeId.IVORY
@@ -50,11 +49,9 @@ object IvoryTideThemeSpec : AbyssThemeSpec {
         candyWheelBody: CandyWheelBody,
         options: ThemeOptionValues,
     ): ColorScheme {
-        val base = if (isDark) IvoryTideDarkColors else IvoryTideLightColors
-        val choice = TIDE.choice(options)
-        if (choice.id == TIDE.defaultChoiceId) return base
-        val accent = choice.swatch ?: return base
-        return base.withAccentOf(accent)
+        // #464：潮水色只作用于装饰组件（IvoryTideRule），不改 primary —— 米 / 杏
+        // 装饰色作主按钮底色在纸面上不可辨
+        return if (isDark) IvoryTideDarkColors else IvoryTideLightColors
     }
 
     override fun typography(): Typography = IvoryTideTypography

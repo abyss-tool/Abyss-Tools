@@ -22,7 +22,6 @@ import com.abyss.tools.core.designsystem.theme.ThemeOptionChoice
 import com.abyss.tools.core.designsystem.theme.ThemeOptionSpec
 import com.abyss.tools.core.designsystem.theme.ThemeOptionValues
 import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelBody
-import com.abyss.tools.core.designsystem.theme.withAccentOf
 
 object TideLampThemeSpec : AbyssThemeSpec {
     override val id = AppearanceThemeId.TIDELAMP
@@ -49,11 +48,9 @@ object TideLampThemeSpec : AbyssThemeSpec {
         candyWheelBody: CandyWheelBody,
         options: ThemeOptionValues,
     ): ColorScheme {
-        val base = if (isDark) TideLampDarkColors else TideLampLightColors
-        val choice = GLOW.choice(options)
-        if (choice.id == GLOW.defaultChoiceId) return base
-        val accent = choice.swatch ?: return base
-        return base.withAccentOf(accent)
+        // #464：灯色只作用于装饰组件（TideLampGlowDot），不改 primary —— 潮粉 /
+        // 海玻璃作主按钮底色在奶油壳上不可辨
+        return if (isDark) TideLampDarkColors else TideLampLightColors
     }
 
     override fun typography(): Typography = TideLampTypography
