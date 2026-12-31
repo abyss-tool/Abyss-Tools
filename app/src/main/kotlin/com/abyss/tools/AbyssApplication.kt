@@ -574,6 +574,27 @@ object ServiceRegistry {
             null
         }
 
+        // P11-B（N-RTB-001 FR-023/024，死锁② D2-2/D2-5）：多模式后端视图注册——
+        // shizuku-shell / dhizuku / device-admin / nexus-daemon（登记视图）/
+        // adb-wireless-local（OPEN-2 占位）。**全部只建立视图与能力描述**
+        //（五面分离）：不接线操作执行面（P11-D）、不发起授权动作、不激活
+        // daemon、零放行面（授权仍唯一经 PrivilegeClient / allows()——I-1/I-9）。
+        runCatching { // 理由：视图装配失败 fail-soft 落诊断——其余后端照常登记，总览按缺行如实
+            listOf(
+                com.abyss.tools.backend.MultiBackendAssembly.createShellProviderBackend(appContext),
+                com.abyss.tools.backend.MultiBackendAssembly.createDhizukuBackend(appContext),
+                com.abyss.tools.backend.MultiBackendAssembly.createDeviceAdminBackend(appContext),
+                com.abyss.tools.backend.MultiBackendAssembly.createNexusDaemonBackend(nexusRuntime),
+                com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessPlaceholderBackend,
+            ).forEach { backendRegistry.register(it) }
+        }.onFailure {
+            DiagnosticsLog.warn(
+                DiagnosticsLog.Kind.GENERAL,
+                subject = "privilege-backend",
+                message = "P11-B 后端视图装配失败（其余后端照常登记）：${it.message ?: it.javaClass.simpleName}",
+            )
+        }
+
         // ── P5（N-DCP-001 FR-006/007，DC-027）：远程签名档案链 ──────────────
         //  信任链 = 拉取（字节对）→ minisign detached 验签 → parseAndValidate
         //  矩阵 + 防回滚（高水位）→ minApp 比较 → 接收（缓存落盘 + 本会话
@@ -616,6 +637,15 @@ object ServiceRegistry {
             )
         }
         runCatching { deviceArchive.load() } // 理由：装载失败按注册表自身的 fail-closed 语义（损坏隔离 / 只读 / 内存态）处理，不阻断启动
+
+        // P11-B 死锁②（FR-024 / D2-2）：设备探测 shell 侧采集入口与归墟 daemon
+        // 解耦——「任一 shell 通道 S2∧S3」即可采集；daemon 就绪只是通道之一。
+        // Shizuku 通道事实经 ShizukuMonitor 监听扇出（授权态变化即重探）；探测
+        // 命令面不变（六条固定只读命令、27 键白名单——本处只改采集入口判定）。
+        val p11ShellChannelReady = com.abyss.tools.backend.shizukuChannelReadinessFlow()
+        ShizukuMonitor.addListener {
+            p11ShellChannelReady.value = com.abyss.tools.backend.ShellAvailabilityPolicy.shellChannelReady(it)
+        }
         deviceRepository = com.abyss.tools.device.DeviceRepository(
             // P9：本地通道读取器（/proc、GL、设置、包可见性——零权限；唯一 Android 触点）
             probe = com.abyss.tools.device.AndroidDeviceProbe(
@@ -623,9 +653,12 @@ object ServiceRegistry {
                 local = com.abyss.tools.device.AndroidLocalReaders(appContext),
             ),
             archive = deviceArchive,
-            shellAvailability = nexusRuntime.state
-                .map { it.toFacet().ready }
-                .distinctUntilChanged(),
+            shellAvailability = kotlinx.coroutines.flow.combine(
+                nexusRuntime.state.map { it.toFacet().ready },
+                p11ShellChannelReady,
+            ) { daemonReady, channelReady ->
+                com.abyss.tools.backend.ShellAvailabilityPolicy.collectionReady(daemonReady, channelReady)
+            }.distinctUntilChanged(),
             records = { compatArchiveChain.currentProfiles() },
             dataSource = { compatArchiveChain.currentDataSource() },
             registry = com.abyss.tools.core.device.compose.AdapterRegistryQuery { backendRegistry.isRegistered(it) },
@@ -667,6 +700,12 @@ object ServiceRegistry {
                 sessionStore = privilegeSessionStore,
                 deviceRepository = deviceRepository,
                 compatRecords = { compatArchiveChain.currentProfiles() },
+                // P11-B：操作目录（identity-probe 现役迁移——总览 S5 与矩阵同源）+
+                // grant 轴能力快照（NexusSnapshot.capabilities 只读消费）
+                catalog = com.abyss.tools.core.privilege.backend.ops.OperationCatalog.createDefault(),
+                nexusCapabilities = {
+                    runCatching { privilegeClient.snapshot().capabilities }.getOrDefault(emptySet()) // 理由：快照读取失败按空集（grant 轴 fail-closed）
+                },
             )
         }
         // ADR-020 D-4 授权点桥：会话令牌签发前经归墟取权裁决（双读窗口见 NexusMigration）。

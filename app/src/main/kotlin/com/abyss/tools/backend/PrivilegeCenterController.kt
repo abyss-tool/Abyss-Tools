@@ -2,15 +2,30 @@ package com.abyss.tools.backend
 
 import android.content.Context
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
+import com.abyss.tools.core.device.compose.AdapterRegistryQuery
 import com.abyss.tools.core.device.compose.DeviceDigest
 import com.abyss.tools.core.device.model.DeviceProfile
+import com.abyss.tools.core.privilege.NexusCapability
+import com.abyss.tools.core.privilege.backend.BackendOverview
+import com.abyss.tools.core.privilege.backend.BackendOverviewFactory
+import com.abyss.tools.core.privilege.backend.BackendStatus
 import com.abyss.tools.core.privilege.backend.BackendTrack
+import com.abyss.tools.core.privilege.backend.BackendOverviewAssembler
+import com.abyss.tools.core.privilege.backend.PrivilegeBackend
+import com.abyss.tools.core.privilege.backend.PrivilegeElevation
+import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessPlaceholderBackend
+import com.abyss.tools.core.privilege.backend.devadmin.DeviceAdminBackend
+import com.abyss.tools.core.privilege.backend.dhizuku.DhizukuBackend
+import com.abyss.tools.core.privilege.backend.matrix.BackendCapabilityMatrix
+import com.abyss.tools.core.privilege.backend.nexusd.NexusDaemonBackend
+import com.abyss.tools.core.privilege.backend.ops.OperationCatalog
 import com.abyss.tools.core.privilege.backend.rootsu.ExecutionSession
 import com.abyss.tools.core.privilege.backend.rootsu.ExecutionSessionStore
 import com.abyss.tools.core.privilege.backend.rootsu.PrivilegeExecutionEngine
 import com.abyss.tools.core.privilege.backend.rootsu.RootAvailabilityProbe
 import com.abyss.tools.core.privilege.backend.rootsu.RootOperation
 import com.abyss.tools.core.privilege.backend.rootsu.RootSuBackend
+import com.abyss.tools.core.privilege.backend.shell.ShellProviderBackend
 import com.abyss.tools.core.shell.SessionLogHub
 import com.abyss.tools.core.shell.SessionOutcome
 import com.abyss.tools.device.DeviceRepository
@@ -25,12 +40,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * U10 · 权限中心后端分区宿主控制器（N-RTB-001 FR-016/017，P4 批次）。
+ * U10 · 权限中心后端分区宿主控制器（N-RTB-001 FR-016/017，P4 批次；
+ * P11-B 扩展：多模式后端总览——FR-023/024 五层状态扇出）。
  *
  * 职责边界（I-12：feature 零直连后端——本类是 :app 装配桥）：
  *  - **只读状态扇出**：su 存在性 / 家族 / 引擎相位 / 最近断言等级 / 会话记录，
  *    全部消费核心层正式结论（RootAvailabilityProbe / 引擎状态机 / ExecutionSession），
  *    本类零推断、零缓存权限结论；
+ *  - **P11-B 后端总览**：注册表全量后端的五层状态（S1~S5）只读扇出——
+ *    「一屏可见全部后端真实状态」；事实全部来自后端自身只读快照 + 六轴矩阵，
+ *    本类零放行面、零授权动作发起；
  *  - **执行发起**：唯一入口 [runIdentityProbe]（用户点击触发——无任何自动 /
  *    启动执行路径）；用户确认经 [PendingUi] + [CompletableDeferred] 挂起等待
  *    UI 对话框结论——引擎绝不代答；
@@ -46,6 +65,10 @@ class PrivilegeCenterController(
     private val deviceRepository: DeviceRepository,
     /** 组合层同源档案集（P5 档案源落地前为空集——诚实 UNKNOWN，不伪造 VERIFIED）。 */
     private val compatRecords: () -> List<com.abyss.tools.core.device.compat.CompatProfile> = { emptyList() },
+    /** P11-B：操作目录（identity-probe 现役迁移——总览 S5 与矩阵消费同一目录）。 */
+    private val catalog: OperationCatalog = OperationCatalog.createDefault(),
+    /** P11-B：grant 轴能力快照（NexusSnapshot.capabilities——矩阵输入，只读）。 */
+    private val nexusCapabilities: suspend () -> Set<NexusCapability> = { emptySet() },
 ) {
 
     /** su 探测结论（null = 尚未探测）。 */
@@ -62,6 +85,24 @@ class PrivilegeCenterController(
         val backendName: String,
     )
 
+    /**
+     * P11-B · 后端总览行（值类型镜像——feature 零后端类型；五层状态逐行真值）。
+     */
+    data class OverviewUi(
+        val backendId: String,
+        val displayName: String,
+        val trackLabel: String,
+        val statusText: String,
+        /** S1~S4 逐行人话（五层模型的前四层——通道/身份事实）。 */
+        val layerLines: List<String>,
+        /** S5 逐操作行（六轴矩阵判定——「该操作可用」唯一可信来源）。 */
+        val s5Lines: List<String>,
+        val unavailableReason: String?,
+        val compatibilityNote: String,
+        val confirmedCapabilities: List<String>,
+        val honestyNote: String?,
+    )
+
     /** 只读展示模型（核心层结论的值类型镜像——feature 零后端类型）。 */
     data class Model(
         val availability: AvailabilityUi? = null,
@@ -72,6 +113,8 @@ class PrivilegeCenterController(
         val pending: PendingUi? = null,
         /** Track B 研究登记（只读展示——四关准入未过，无执行面）。 */
         val research: List<Pair<String, String>> = emptyList(),
+        /** P11-B：全后端五层总览（注册序呈现——一屏可见全部后端真实状态）。 */
+        val overviews: List<OverviewUi> = emptyList(),
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -83,10 +126,18 @@ class PrivilegeCenterController(
     @Volatile
     private var pendingGate: CompletableDeferred<Boolean>? = null
 
+    /**
+     * P11-B · root-su S4 断言缓存（进程生命周期内存态——重启清零，D2-3；
+     * 仅 [runIdentityProbe] 成功路径写入，总览只读消费）。
+     */
+    @Volatile
+    private var lastRootAssertion: PrivilegeElevation? = null
+
     init {
         refreshAvailability()
         refreshSessions()
         refreshResearch()
+        refreshOverviews()
     }
 
     /** su 存在性 / 家族探测（IO 采集 + 纯判定；进入页面与执行后调用）。 */
@@ -149,16 +200,21 @@ class PrivilegeCenterController(
                 deviceDigest = profile?.let { runCatching { DeviceDigest.of(it) }.getOrNull() } ?: "", // 理由：摘要计算失败按空串（会话仅少一个引用位）
             )
             when (val result = engine.execute(request)) {
-                is PrivilegeExecutionEngine.ExecutionResult.Success -> _state.value = _state.value.copy(
-                    lastElevation = result.elevation.label,
-                    lastResultHint = "身份断言通过：${result.elevation.label}（会话 ${result.sessionId}）",
-                )
+                is PrivilegeExecutionEngine.ExecutionResult.Success -> {
+                    // P11-B D2-3：S4 断言缓存 = 进程生命周期内存态（重启清零；仅成功路径写入）
+                    lastRootAssertion = result.elevation
+                    _state.value = _state.value.copy(
+                        lastElevation = result.elevation.label,
+                        lastResultHint = "身份断言通过：${result.elevation.label}（会话 ${result.sessionId}）",
+                    )
+                }
                 is PrivilegeExecutionEngine.ExecutionResult.Rejected -> _state.value = _state.value.copy(
                     lastResultHint = "未完成：${result.humanDetail}",
                 )
             }
             refreshSessions()
             refreshAvailability()
+            refreshOverviews() // S4 变化 → S5 六轴重判（五层状态即时反映断言事实）
         }
     }
 
@@ -177,6 +233,174 @@ class PrivilegeCenterController(
                 it.metadata().displayName to it.metadata().verificationStatus.name
             },
         )
+    }
+
+    /**
+     * P11-B · 全后端五层总览刷新（只读——注册表快照逐后端装配；探测类事实
+     * 采集下沉 IO，任何单后端失败不阻断其余行——fail-soft 落「实查异常」行）。
+     */
+    fun refreshOverviews() {
+        scope.launch {
+            val rows = registry.all().mapNotNull { backend ->
+                runCatching { buildOverview(backend) }.getOrElse { e ->
+                    // 理由：单后端总览失败不阻断其余后端（其余行如实呈现）
+                    DiagnosticsLog.warn(
+                        DiagnosticsLog.Kind.GENERAL,
+                        subject = "privilege-backend",
+                        message = "后端总览装配失败（${backend.metadata().id}）：${e.message ?: e.javaClass.simpleName}",
+                    )
+                    null
+                }
+            }
+            _state.value = _state.value.copy(overviews = rows)
+        }
+    }
+
+    /** 单后端总览行装配（后台线程——Dhizuku/包管理探测不出主线程）。 */
+    private suspend fun buildOverview(backend: PrivilegeBackend): OverviewUi = withContext(Dispatchers.IO) {
+        val overview = assembleOverview(backend)
+        OverviewUi(
+            backendId = overview.backendId,
+            displayName = overview.displayName,
+            trackLabel = trackLabelOf(overview.track),
+            statusText = statusTextOf(overview.status),
+            layerLines = listOf(
+                "S1 通道存在：${overview.s1.value?.let { if (it) "是" else "否" } ?: "不可判定"}（${overview.s1.note}）",
+                "S2 通道就绪：${overview.s2.value?.let { if (it) "是" else "否" } ?: "不可判定"}（${overview.s2.note}）",
+                "S3 通道已授权：${overview.s3.value?.let { if (it) "是" else "否" } ?: "不适用 / 不可判定"}（${overview.s3.note}）",
+                "S4 执行已断言：${overview.s4.value?.let { if (it) "是" else "否" } ?: "不可判定"}（${overview.s4.note}）",
+            ),
+            s5Lines = overview.s5.map { "${it.operationId}：${it.note}" },
+            unavailableReason = overview.unavailableReason,
+            compatibilityNote = overview.compatibilityNote,
+            confirmedCapabilities = overview.confirmedCapabilities,
+            honestyNote = overview.honestyNote,
+        )
+    }
+
+    /** 逐后端类型装配五层事实（类型分派消费后端自身只读快照——零推断）。 */
+    private suspend fun assembleOverview(backend: PrivilegeBackend): BackendOverview {
+        val compatNote = compatibilityNoteFor(backend.metadata().id)
+        return when (backend) {
+            is RootSuBackend -> {
+                val facts = BackendOverviewFactory.rootSuFacts(
+                    suPath = _state.value.availability?.suPath,
+                    probeUsable = _state.value.availability?.probeUsable ?: false,
+                )
+                BackendOverviewAssembler.assemble(
+                    backend = backend,
+                    facts = facts,
+                    s4Asserted = BackendOverviewFactory.rootSuS4(lastRootAssertion),
+                    s5 = BackendOverviewFactory.s5Rows(backend, catalog, matrixInput(backend, lastRootAssertion, BackendOverviewFactory.rootSuDeclaredOperations())),
+                    compatibilityNote = compatNote,
+                    confirmedCapabilities = lastRootAssertion?.let { listOf("身份断言：${it.label}") } ?: emptyList(),
+                    honestyNote = "identity-probe 经现役引擎路径执行（P11-B 零回归）",
+                )
+            }
+            is ShellProviderBackend -> {
+                val s = backend.channelSnapshot()
+                BackendOverviewAssembler.assemble(
+                    backend = backend,
+                    facts = BackendOverviewFactory.shellFacts(s),
+                    s4Asserted = BackendOverviewFactory.shellS4(backend.asserted),
+                    s5 = BackendOverviewFactory.s5Rows(backend, catalog, matrixInput(backend, backend.asserted, emptySet())),
+                    compatibilityNote = compatNote,
+                    honestyNote = "P11-B 仅视图与身份断言（操作执行面 P11-D 接线——不扩大 Shell 真实执行范围）",
+                )
+            }
+            is DhizukuBackend -> {
+                val s = backend.channelSnapshot()
+                val cross = s.deviceOwnerInPlace && s.providerInstalled && s.initConnected && s.permissionGranted
+                BackendOverviewAssembler.assemble(
+                    backend = backend,
+                    facts = BackendOverviewFactory.dhizukuFacts(s),
+                    s4Asserted = BackendOverviewFactory.policyS4(cross, s.let { "三方交叉（DO ∧ init ∧ 委托）" }),
+                    s5 = BackendOverviewFactory.s5Rows(backend, catalog, matrixInput(backend, null, emptySet())),
+                    compatibilityNote = compatNote,
+                    honestyNote = "P11-B 仅视图——不登记真实执行能力（接口/依赖/占位不冒充能力）",
+                )
+            }
+            is DeviceAdminBackend -> {
+                val s = backend.channelSnapshot()
+                BackendOverviewAssembler.assemble(
+                    backend = backend,
+                    facts = BackendOverviewFactory.devAdminFacts(s),
+                    s4Asserted = BackendOverviewFactory.policyS4(s.adminActive, "isAdminActive 系统真值（${s.levelNote}）"),
+                    s5 = BackendOverviewFactory.s5Rows(backend, catalog, matrixInput(backend, null, emptySet())),
+                    compatibilityNote = compatNote,
+                    honestyNote = "P11-B 仅视图；高风险 DPM 操作 OPEN-5 维持排除",
+                )
+            }
+            is NexusDaemonBackend -> {
+                val s = backend.daemonSnapshot()
+                BackendOverviewAssembler.assemble(
+                    backend = backend,
+                    facts = BackendOverviewFactory.daemonFacts(s),
+                    s4Asserted = BackendOverviewFactory.daemonS4(activatedReady = s.activatedReady),
+                    s5 = BackendOverviewFactory.s5Rows(backend, catalog, matrixInput(backend, null, emptySet())),
+                    compatibilityNote = compatNote,
+                    honestyNote = BackendOverviewFactory.DAEMON_HONESTY_NOTE,
+                )
+            }
+            else -> {
+                // 研究占位（×4）与 adb 占位：登记态如实（REGISTERED + 零可执行）
+                val adb = backend.metadata().id == AdbWirelessPlaceholderBackend.BACKEND_ID
+                BackendOverviewAssembler.assemble(
+                    backend = backend,
+                    facts = BackendOverviewFactory.placeholderFacts("占位登记（零可执行）"),
+                    s4Asserted = com.abyss.tools.core.privilege.backend.LayerFact.unknown("占位无断言面"),
+                    s5 = BackendOverviewFactory.placeholderS5Rows(catalog),
+                    compatibilityNote = compatNote,
+                    honestyNote = if (adb) {
+                        BackendOverviewFactory.ADB_HONESTY_NOTE
+                    } else {
+                        "四关准入（公开来源/许可证/安全审查/真机验证）未过——零可执行"
+                    },
+                )
+            }
+        }
+    }
+
+    /** 矩阵输入装配（grant 轴能力快照 + 引擎在途事实 + 组合层同源 verdict）。 */
+    private suspend fun matrixInput(
+        backend: PrivilegeBackend,
+        asserted: PrivilegeElevation?,
+        declared: Set<String>,
+    ): BackendCapabilityMatrix.MatrixInput = BackendCapabilityMatrix.MatrixInput(
+        assertedElevation = asserted,
+        availableCapabilities = runCatching { nexusCapabilities() }.getOrDefault(emptySet()), // 理由：快照读取失败按空集（grant 轴 fail-closed）
+        declaredOperations = declared,
+        backendInFlight = engine.isInFlight(backend.metadata().id),
+        budgetExceeded = false,
+        deviceProfile = deviceRepository.profile.value,
+        compatVerdicts = deviceRepository.compatibility.value,
+        compatRecords = compatRecords(),
+        registry = AdapterRegistryQuery { registry.isRegistered(it) },
+    )
+
+    /** 作用域档案事实注记（只数记录——判定语义归组合层，此处不复刻）。 */
+    private fun compatibilityNoteFor(backendId: String): String {
+        val count = compatRecords().count { it.adapterId == backendId }
+        return if (count == 0) {
+            "无该后端作用域档案（UNKNOWN 如实——不伪造 VERIFIED）"
+        } else {
+            "作用域档案 $count 条（组合层裁决见兼容性分区）"
+        }
+    }
+
+    /** 轨道人话（四轨道三面区分的展示面）。 */
+    private fun trackLabelOf(track: BackendTrack): String = when (track) {
+        BackendTrack.EXISTING_ROOT -> "既有 Root 接入"
+        BackendTrack.SHELL_CHANNEL -> "Shell 通道"
+        BackendTrack.POLICY_DELEGATION -> "策略委托"
+        BackendTrack.TEMPORARY_ROOT_RESEARCH -> "临时提权研究（登记）"
+    }
+
+    private fun statusTextOf(status: BackendStatus): String = when (status) {
+        BackendStatus.AVAILABLE -> "可用"
+        BackendStatus.REGISTERED -> "仅登记"
+        BackendStatus.UNAVAILABLE -> "不可用"
+        BackendStatus.ERROR -> "实查异常"
     }
 
     /** 审计桥：引擎会话终态 → SessionLog + DiagnosticsLog（无命令明文）。 */
