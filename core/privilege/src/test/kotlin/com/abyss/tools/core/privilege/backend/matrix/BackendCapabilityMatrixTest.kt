@@ -195,11 +195,19 @@ class BackendCapabilityMatrixTest {
 
     // ---- ⑤ 档案轴（archiveGate 分层 + UNSUPPORTED 全轨仍生效）----
 
-    @Test fun archiveAxisExemptSkipsSourceRequirement() {
-        // identity-probe archiveGate=EXEMPT：无档案也过来源要求
+    @Test fun archiveAxisIdentityProbeIsGatedWithoutProfile() {
+        // OPEN-3 裁决（DL-023）：EXEMPT 废止——identity-probe 回归 REQUIRED，
+        // 无档案设备上 Root 轨只读诊断同受 G-7 全额资格门（fail-closed 不变）
         val v = evaluate(i = input(verdicts = emptyList(), records = emptyList()))
-        assertTrue(v.axes.first { it.axis == BackendCapabilityMatrix.Axis.ARCHIVE }.passed)
-        assertEquals(BackendCapabilityMatrix.CellVerdict.State.EXECUTABLE, v.state)
+        assertEquals(BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE, v.state)
+        assertTrue(v.axes.first { it.axis == BackendCapabilityMatrix.Axis.ARCHIVE }.reason.contains("NO_PROFILE"))
+    }
+
+    @Test fun archiveAxisHasNoExemptPath() {
+        // 类型系统层面：EXEMPT 不再是合法枚举值（任何操作都无法以 EXEMPT 解除 NO_PROFILE）
+        val names = ArchiveGate.entries.map { it.name }
+        assertEquals(listOf("REQUIRED", "N_A"), names)
+        assertFalse(names.contains("EXEMPT"))
     }
 
     @Test fun archiveAxisRequiredFailsWithoutProfile() {

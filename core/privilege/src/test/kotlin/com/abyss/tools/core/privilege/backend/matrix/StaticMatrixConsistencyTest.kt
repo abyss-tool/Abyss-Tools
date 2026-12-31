@@ -52,7 +52,9 @@ class StaticMatrixConsistencyTest {
         val doc = matrixDoc()
         val row = doc.lineSequence().firstOrNull { it.contains("`identity-probe`") }
             ?: error("静态矩阵 §3.1 缺 identity-probe 行——双源漂移")
-        assertTrue("identity-probe 行须标注 EXEMPT（死锁① 只读诊断豁免）", row.contains("EXEMPT"))
+        // OPEN-3 裁决（DL-023）：EXEMPT 废止——文档行须标注 REQUIRED 且不得再出现 EXEMPT
+        assertTrue("identity-probe 行须标注 REQUIRED（G-7 全额资格门）", row.contains("REQUIRED"))
+        assertTrue("identity-probe 行不得再标注 EXEMPT（DL-023 已废止）", !row.contains("EXEMPT"))
 
         val catalog = OperationCatalog.createDefault()
         val op = catalog.require("identity-probe")
@@ -105,7 +107,7 @@ class StaticMatrixConsistencyTest {
                 declaredOperations = e.declared,
                 backendInFlight = false,
                 budgetExceeded = false,
-                deviceProfile = null, // identity-probe EXEMPT：档案轴跳过来源要求
+                deviceProfile = staticDevice(), // REQUIRED：无档案 → 档案轴 NO_PROFILE（fail-closed）
                 compatVerdicts = emptyList(),
                 compatRecords = emptyList(),
                 registry = registry,
@@ -120,12 +122,48 @@ class StaticMatrixConsistencyTest {
             assertTrue("静态矩阵 $id 列标记漂移：期望含 ${e.mark}，实际「$cell」", cell.contains(e.mark))
 
             // 运行时一致性：root-su（声明 + 已断言）可执行；其余通道不匹配 / 占位不可执行
-            when (id) {
-                "root-su" -> assertEquals(BackendCapabilityMatrix.CellVerdict.State.EXECUTABLE, verdict.state)
-                else -> assertEquals(BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE, verdict.state)
-            }
+            // 无档案基线：所有后端均不可执行（root-su 为 REQUIRED——DL-023 后无豁免路径）
+            assertEquals("无档案设备 $id 不得可执行（fail-closed）", BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE, verdict.state)
         }
+
+        // 有 VERIFIED ∧ REMOTE_CURRENT 档案时 root-su（声明 + 已断言 + 通道匹配）方可执行
+        val records = listOf(
+            com.abyss.tools.core.device.compat.CompatProfile(
+                profileId = "p-root", manufacturer = "Google", model = null, fingerprintPattern = null,
+                apiLevelMin = null, apiLevelMax = null, kernelBuild = null, patchedAfter = null,
+                adapterId = "root-su", adapterVersion = "1.0.0",
+                status = com.abyss.tools.core.device.compat.CompatibilityStatus.VERIFIED,
+                verificationDate = "2027-01-01", notes = null,
+            ),
+        )
+        val verified = BackendCapabilityMatrix.MatrixInput(
+            assertedElevation = PrivilegeElevation.ROOT_UID,
+            availableCapabilities = emptySet(),
+            declaredOperations = setOf("identity-probe"),
+            backendInFlight = false,
+            budgetExceeded = false,
+            deviceProfile = staticDevice(),
+            compatVerdicts = com.abyss.tools.core.device.compose.CompatComposer.compose(
+                staticDevice(), records, com.abyss.tools.core.device.compat.DataSource.RemoteCurrent(1), registry,
+                com.abyss.tools.core.device.compose.AdaptationRecordQuery { _, _ -> false },
+            ) { 0L },
+            compatRecords = records,
+            registry = registry,
+        )
+        val ok = BackendCapabilityMatrix.evaluate(rootSu, op, verified)
+        assertEquals(BackendCapabilityMatrix.CellVerdict.State.EXECUTABLE, ok.state)
     }
+
+    /** 最小设备读数（档案轴 / 组合层输入——与本测试判定面无关的字段取安全默认）。 */
+    private fun staticDevice() = com.abyss.tools.core.device.model.DeviceProfile(
+        manufacturer = "Google", model = "redfin", device = "redfin", product = "redfin",
+        brand = "google", socManufacturer = null, socModel = null,
+        abis = listOf("arm64-v8a"), apiLevel = 33, releaseVersion = "13",
+        fingerprint = "google/redfin/redfin:13/T:user/release-keys",
+        kernelVersion = com.abyss.tools.core.device.model.KernelVersion(6, 1, 75, "6.1.75"),
+        securityPatch = "2026-10-05", selinux = com.abyss.tools.core.device.model.SelinuxState.ENFORCING,
+        bootloaderLocked = null, probedAtEpochMs = 0L, fieldNotes = emptyMap(),
+    )
 
     /** 目录登记面 ⊆ 静态矩阵：代码里注册的每个操作必须在文档矩阵出现（隐藏操作即红）。 */
     @Test fun catalogOperationsAllAppearInStaticDoc() {

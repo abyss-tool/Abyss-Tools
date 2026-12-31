@@ -54,8 +54,9 @@ class OperationCatalog {
          *
          * 命令面单源引用 [RootOperation.IDENTITY_PROBE] 固定命令（三段只读读回），
          * 本 spec 不复制命令字面量——现役引擎路径与目录永不同源漂移。
-         * `archiveGate = EXEMPT`（死锁① 只读诊断豁免——待 OPEN-3；现役引擎
-         * PreFlight 行为本批零改动，机制消费属 P11-D）。
+         * `archiveGate = REQUIRED`（OPEN-3 裁决 DL-023：EXEMPT 豁免被否决——
+         * Root 轨只读诊断同受 G-7 全额资格门；P11-B 期间的 EXEMPT 登记为
+         * 「待裁决」占位，现按裁决回归 REQUIRED，与现役引擎 PreFlight 行为一致）。
          */
         fun identityProbeSpec(): BackendOperationSpec = BackendOperationSpec(
             operationId = RootOperation.IDENTITY_PROBE.operationId,
@@ -65,7 +66,7 @@ class OperationCatalog {
             channelType = ChannelType.ROOT_SU,
             minElevation = PrivilegeElevation.NORMAL_APP,
             requiredNexusCaps = emptySet(),
-            archiveGate = ArchiveGate.EXEMPT,
+            archiveGate = ArchiveGate.REQUIRED,
             idempotency = Idempotency.READ_ONLY,
             userConfirmationRequired = true,
             params = OperationParamsSchema.EMPTY,

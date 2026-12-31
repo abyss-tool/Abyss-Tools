@@ -20,7 +20,7 @@ class BackendOperationSpecTest {
         riskNote: String = "只读测试",
         channelType: ChannelType = ChannelType.ROOT_SU,
         minElevation: PrivilegeElevation = PrivilegeElevation.NORMAL_APP,
-        archiveGate: ArchiveGate = ArchiveGate.EXEMPT,
+        archiveGate: ArchiveGate = ArchiveGate.REQUIRED,
         idempotency: Idempotency = Idempotency.READ_ONLY,
         userConfirmationRequired: Boolean = true,
         commands: List<BackendOperationSpec.FixedCommand> = listOf(
@@ -82,6 +82,30 @@ class BackendOperationSpecTest {
             // NORMAL_APP 合法
             spec(channelType = channel, minElevation = PrivilegeElevation.NORMAL_APP)
         }
+    }
+
+    // ---- OPEN-3 裁决（DL-023）：G-7 构造期不变式——EXEMPT 废止、Root 轨恒 REQUIRED ----
+
+    @Test fun rootTrackCannotOptOutOfArchiveGate() {
+        // ROOT_SU / SHELL / NEXUS 通道操作不得为 N_A（G-7：Root 轨 L1 资格门不设例外）
+        for (channel in listOf(ChannelType.ROOT_SU, ChannelType.SHELL, ChannelType.NEXUS)) {
+            val e = assertThrows(IllegalArgumentException::class.java) {
+                spec(channelType = channel, archiveGate = ArchiveGate.N_A)
+            }
+            assertTrue("须点名 DL-023/G-7：${e.message}", e.message!!.contains("G-7"))
+        }
+    }
+
+    @Test fun policyChannelMayBeNotApplicable() {
+        // N_A 仅限策略类通道（两轴正交）
+        spec(channelType = ChannelType.POLICY, minElevation = PrivilegeElevation.NORMAL_APP, archiveGate = ArchiveGate.N_A)
+        spec(channelType = ChannelType.DPM, minElevation = PrivilegeElevation.NORMAL_APP, archiveGate = ArchiveGate.N_A)
+    }
+
+    @Test fun exemptIsNotAConstructibleGateValue() {
+        // 类型系统层面 EXEMPT 不存在（P11-B 的 EXEMPT 登记随 OPEN-3 裁决移除）
+        assertThrows(IllegalArgumentException::class.java) { ArchiveGate.valueOf("EXEMPT") }
+        assertEquals(listOf("REQUIRED", "N_A"), ArchiveGate.entries.map { it.name })
     }
 
     // ---- 副作用属性与确认门（红线 14 前置：非幂等写必须过确认）----

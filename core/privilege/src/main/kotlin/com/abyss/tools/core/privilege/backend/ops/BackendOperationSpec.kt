@@ -37,7 +37,7 @@ data class BackendOperationSpec(
     val minElevation: PrivilegeElevation,
     /** grant 轴：操作要求的归墟能力位。 */
     val requiredNexusCaps: Set<NexusCapability>,
-    /** 档案资格门分层（封闭枚举；UNSUPPORTED 排除全轨仍生效）。 */
+    /** 档案资格门分层（封闭枚举 REQUIRED / N_A——EXEMPT 已废止（DL-023）；UNSUPPORTED 排除全轨仍生效）。 */
     val archiveGate: ArchiveGate,
     /** 副作用属性（回退决策表输入）。 */
     val idempotency: Idempotency,
@@ -64,6 +64,14 @@ data class BackendOperationSpec(
         if (channelType == ChannelType.DPM || channelType == ChannelType.POLICY) {
             require(minElevation == PrivilegeElevation.NORMAL_APP) {
                 "策略类通道操作的 minElevation 必须为 NORMAL_APP（两轴正交）：$operationId"
+            }
+        }
+        // OPEN-3 裁决（DL-023）：EXEMPT 已从枚举移除；G-7「Root 轨 L1 资格门不设例外」
+        // 在构造期钉死——ROOT_SU / SHELL / NEXUS 通道操作恒 REQUIRED（N_A 不得用于任何
+        // 具备进程身份轴的通道），N_A 仅限策略类通道。运行时无从绕过。
+        if (archiveGate == ArchiveGate.N_A) {
+            require(channelType == ChannelType.DPM || channelType == ChannelType.POLICY) {
+                "archiveGate=N_A 仅限策略类通道（DPM / POLICY）——$operationId 为 $channelType，必须 REQUIRED（G-7 / DL-023）"
             }
         }
         // 红线 14 前置：非幂等写必须过用户确认门（构造期钉死，运行时无从绕过）
