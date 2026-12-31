@@ -35,7 +35,14 @@ class PluginRepository(
         signedTransport = signed,
     )
 
+    /** 最近一次成功拉取的索引快照（详情页首帧免白屏；仍会随后台刷新重拉）。 */
+    @Volatile
+    private var lastGoodIndex: PluginIndex? = null
+
+    fun peekIndex(): PluginIndex? = lastGoodIndex
+
     suspend fun fetchIndex(): Result<PluginIndex> = withContext(Dispatchers.IO) {
+        // 拉取失败不污染上次好快照（fail-closed：调用方拿到 Result 自行处置）
         runCatching {
             val raw = if (signedTransport != null) {
                 signedTransport.getSigned(indexUrl)
@@ -53,7 +60,7 @@ class PluginRepository(
                     rejected += RejectedPluginEntry(id = entry.id, reason = reason)
                 }
             }
-            parsed.copy(plugins = valid, rejected = rejected)
+            parsed.copy(plugins = valid, rejected = rejected).also { lastGoodIndex = it }
         }
     }
 }

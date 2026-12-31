@@ -657,6 +657,13 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // 下载可用性：索引 apk 资产是否已发布（未发布时详情页安装按钮禁用）
+            Text(
+                text = if (installed) "可管理" else if (entry.apk != null) "可下载安装" else "APK 未发布",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (!installed && entry.apk != null) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

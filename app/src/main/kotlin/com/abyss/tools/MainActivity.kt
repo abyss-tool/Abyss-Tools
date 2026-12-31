@@ -260,42 +260,16 @@ class MainActivity : FragmentActivity() {
             // N-UI-009 §5.1：HudTheme 稳定壳 + snapScheme —— 主题转场期间
             // 跳过 420ms 线族渐变直接落位（幕布揭示前颜色已就位）。
             AbyssTheme(
+                // 主题完全隔离批：装配点只传 themeId（九布尔经仓储投影）+ 主题
+                // 可玩选项值；档位知识归各主题包（AbyssThemeRegistry）。
+                themeId = registry.settings.themeId,
                 dynamicColor = registry.settings.dynamicColor,
-                mono = registry.settings.monoTheme,
-                // 合并批次（赛博朋克2077 = 深渊HUD主线）：theme_cyberpunk 键
-                // 即合并后唯一主题开关（与 mono 经 ThemeFlags 后开者胜互斥）。
-                cyberpunk = registry.settings.cyberpunkTheme,
                 // 合并批次：强调色同源接线（随机界面随机触发 / 设置页展示态
                 // 同一数据链；详见 CyberpunkAccentRandomizer）。
                 cyberpunkAccent = registry.settings.cyberpunkAccent,
-                // ARC-015 D-5：演出海报（Stompbox Gig）档同构接线 —— 与
-                // mono / cyberpunk 经 ThemeFlags 三档互斥（后开者胜）；
-                // 设置页开关切换即时重换整档色板 / 字阶 / 形状。
-                stompbox = registry.settings.stompboxTheme,
-                // ARC-016 D-5：毛线计数（Tuft Tally）档同构接线 —— 四档经
-                // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
-                // 色板 / 字阶 / 形状 / 组件贴纸观感。
-                tuft = registry.settings.tuftTheme,
-                // ARC-017 D-5：花环月桂（Posy Laurel）档同构接线 —— 五档经
-                // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
-                // 色板 / 字阶 / 形状 / 组件贺卡观感。
-                posy = registry.settings.posyTheme,
-                // ARC-018 D-5：余烬缎带（Ember Ribbon）档同构接线 —— 六档经
-                // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
-                // 色板 / 字阶 / 形状 / 组件缎带观感。
-                ember = registry.settings.emberTheme,
-                // ARC-019 D-5：象牙潮汐（Ivory Tide）档同构接线 —— 七档经
-                // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
-                // 色板 / 字阶 / 形状 / 组件潮汐观感。
-                ivory = registry.settings.ivoryTheme,
-                // ARC-020 D-5：潮灯（Tide Lamp）档同构接线 —— 八档经
-                // ThemeFlags 互斥（后开者胜）；设置页开关切换即时重换整档
-                // 色板 / 字阶 / 形状 / 组件潮灯观感。
-                tideLamp = registry.settings.tideLampTheme,
-                // ARC-021 D-5：糖果转盘（Candy Wheel）档同构接线 —— 九档经
-                // ThemeFlags 互斥（后开者胜）；机身子档单通道下发。
-                candyWheel = registry.settings.candyWheelTheme,
+                // ARC-021 D-5：糖果转盘机身子档同构接线。
                 candyWheelBody = registry.settings.candyWheelBody,
+                themeOptions = registry.settings.themeOptions.snapshot,
             ) {
                 HudTheme(
                     enabled = registry.settings.cyberpunkTheme,

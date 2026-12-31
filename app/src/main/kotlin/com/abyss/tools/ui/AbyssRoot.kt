@@ -191,6 +191,8 @@ import com.abyss.tools.feature.settings.SettingsSectionScreen
 import com.abyss.tools.feature.settings.SettingsSections
 import com.abyss.tools.feature.settings.AppearanceDetailPages
 import com.abyss.tools.feature.settings.AppearanceDetailScreen
+import com.abyss.tools.feature.settings.ThemeHubScreen
+import com.abyss.tools.feature.settings.ThemeSettingsScreen
 import com.abyss.tools.feature.settings.MpkgScanScreen
 import com.abyss.tools.feature.shizukukit.NexusConsoleScreen
 import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
@@ -1027,6 +1029,28 @@ fun AbyssRoot(
                                 // N-UI-008：深渊 HUD 独立主题控制器（独立 pref，不读写既有键）。
                                 hudTheme = registry.hudTheme,
                                 // N-UI-005：外观三级详情页入口（返回栈 push）。
+                                onOpenAppearanceDetail = { pageId ->
+                                    backStack.push(Screen.AppearanceDetail(pageId))
+                                },
+                                onOpenThemeHub = { backStack.push(Screen.ThemeHub) },
+                            )
+
+                            // 主题中心（设置 → 界面 → 主题汇聚页）与主题设置页
+                            Screen.ThemeHub -> ThemeHubScreen(
+                                settings = registry.settings,
+                                onBack = { backStack.pop() },
+                                onOpenThemeSettings = { id ->
+                                    backStack.push(Screen.ThemeSettings(id.name))
+                                },
+                                onOpenAppearanceDetail = { pageId ->
+                                    backStack.push(Screen.AppearanceDetail(pageId))
+                                },
+                            )
+                            is Screen.ThemeSettings -> ThemeSettingsScreen(
+                                themeId = screen.themeId,
+                                settings = registry.settings,
+                                hudTheme = registry.hudTheme,
+                                onBack = { backStack.pop() },
                                 onOpenAppearanceDetail = { pageId ->
                                     backStack.push(Screen.AppearanceDetail(pageId))
                                 },

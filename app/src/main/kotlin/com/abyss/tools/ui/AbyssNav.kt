@@ -72,6 +72,12 @@ sealed interface Screen {
      */
     data class AppearanceDetail(val pageId: String) : Screen
 
+    /** 主题中心（设置 → 界面 → 主题汇聚页）：全部主题 + 每档主题设置入口。 */
+    data object ThemeHub : Screen
+
+    /** 主题设置页（主题中心 → 某款主题；themeId = AppearanceThemeId.name）。 */
+    data class ThemeSettings(val themeId: String) : Screen
+
     /** 应用管理器 → 应用详情（v0.4：冻结 / 强停 / 提取等真实动作）。 */
     data class AppManagerDetail(val app: AbyssAppInfo) : Screen
 }
@@ -95,6 +101,8 @@ internal fun Screen.stateKey(): String = when (this) {
     is Screen.SettingsSection -> "settings:$sectionId"
     Screen.Nexus -> "nexus"
     is Screen.AppearanceDetail -> "appearance:$pageId"
+    Screen.ThemeHub -> "theme_hub"
+    is Screen.ThemeSettings -> "theme_settings:$themeId"
     is Screen.PluginDetail -> "plugin:$pluginId"
     is Screen.Tool -> if (ungated) "tool!:$toolId" else "tool:$toolId"
     is Screen.AppManagerDetail -> "appmgr:${app.packageName}"
@@ -178,6 +186,7 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
             // 无 tab 语义 —— fail-closed 返回越界值，绝不误高亮任何一格。
             is Screen.PluginDetail, is Screen.Tool, is Screen.AppManagerDetail,
             is Screen.SettingsSection, Screen.MpkgScan, is Screen.AppearanceDetail,
+            Screen.ThemeHub, is Screen.ThemeSettings,
             is Screen.AnurDetail, Screen.AnurAudit, Screen.Nexus,
             -> -1
         }
@@ -236,6 +245,8 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
             is Screen.SettingsSection -> "$PREFIX_SETTINGS${screen.sectionId}"
             Screen.Nexus -> TOKEN_NEXUS
             is Screen.AppearanceDetail -> "$PREFIX_APPEARANCE${screen.pageId}"
+            Screen.ThemeHub -> TOKEN_THEME_HUB
+            is Screen.ThemeSettings -> "$PREFIX_THEME_SETTINGS${screen.themeId}"
             is Screen.PluginDetail -> "$PREFIX_PLUGIN${screen.pluginId}"
             is Screen.Tool -> if (screen.ungated) "$PREFIX_TOOL_UNGATED${screen.toolId}" else "$PREFIX_TOOL${screen.toolId}"
             is Screen.AppManagerDetail -> "$PREFIX_APPMGR${screen.app.packageName}"
@@ -254,6 +265,8 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
         private const val PREFIX_ANUR = "anur:"
         private const val PREFIX_SETTINGS = "settings:"
         private const val PREFIX_APPEARANCE = "appearance:"
+        private const val TOKEN_THEME_HUB = "theme_hub"
+        private const val PREFIX_THEME_SETTINGS = "theme_settings:"
         private const val PREFIX_PLUGIN = "plugin:"
         private const val PREFIX_TOOL = "tool:"
         private const val PREFIX_TOOL_UNGATED = "tool!:"
@@ -290,6 +303,14 @@ class AbyssBackStack internal constructor(initialStack: List<Screen>) {
                         val id = token.removePrefix(PREFIX_APPEARANCE)
                         if (AppearanceDetailPages.byId(id) != null) {
                             screens += Screen.AppearanceDetail(id)
+                        }
+                    }
+                    // 主题中心 / 主题设置页：未知 themeId 整 token 丢弃（fail-closed）。
+                    token == TOKEN_THEME_HUB -> screens += Screen.ThemeHub
+                    token.startsWith(PREFIX_THEME_SETTINGS) -> {
+                        val id = token.removePrefix(PREFIX_THEME_SETTINGS)
+                        if (com.abyss.tools.core.designsystem.theme.AbyssThemeRegistry.byIdOrNull(id) != null) {
+                            screens += Screen.ThemeSettings(id)
                         }
                     }
                     token.startsWith(PREFIX_PLUGIN) -> {

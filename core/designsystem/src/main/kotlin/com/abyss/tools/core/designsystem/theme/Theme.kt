@@ -85,7 +85,7 @@ import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyTypography
 // 逐角色构造（值不变、构造方式同构）；三个引擎级插件仓的 AppearanceContract
 // 镜像持有同一份冻结表，任何失败回退 = 原始主题。tools/appearance_scope_gate.py
 // A4 + AbyssBaseColorsTest 钉死「本构造处 ↔ 冻结表」零漂移。
-private val AbyssDarkColors = darkColorScheme(
+internal val AbyssDarkColors = darkColorScheme(
     primary = Color(AppearanceContract.BASE_DARK_ARGB.getValue("primary")),
     onPrimary = Color(AppearanceContract.BASE_DARK_ARGB.getValue("onPrimary")),
     primaryContainer = Color(AppearanceContract.BASE_DARK_ARGB.getValue("primaryContainer")),
@@ -120,7 +120,7 @@ private val AbyssDarkColors = darkColorScheme(
     inversePrimary = Color(AppearanceContract.BASE_DARK_ARGB.getValue("inversePrimary")),
 )
 
-private val AbyssLightColors = lightColorScheme(
+internal val AbyssLightColors = lightColorScheme(
     primary = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("primary")),
     onPrimary = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("onPrimary")),
     primaryContainer = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("primaryContainer")),
@@ -152,7 +152,7 @@ private val AbyssLightColors = lightColorScheme(
     outlineVariant = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("outlineVariant")),
 )
 
-private val AbyssTypography = Typography(
+internal val AbyssTypography = Typography(
     displayLarge = TextStyle(
         fontWeight = FontWeight.Normal,
         fontSize = 57.sp,
@@ -251,7 +251,7 @@ private val AbyssTypography = Typography(
  *  嵌套遵守 optical roundness（外半径 − padding ≈ 内半径）；信息密集组件
  * （诊断表 / 终端输出）不得用 28dp 以上圆角（D-3 分层裁决）。
  */
-private val AbyssShapes = Shapes(
+internal val AbyssShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
     small = RoundedCornerShape(8.dp),
     medium = RoundedCornerShape(12.dp),
@@ -269,48 +269,22 @@ private val AbyssShapes = Shapes(
 //    行为零变化；dynamicScheme 由调用方在 Composable / Context 侧预算后传入
 //    （解析器本体保持非 Composable，快照工厂与单测可直接调用）。
 
-/** 色板解析：themeId + 明暗 +（可选）预算好的动态取色方案 → ColorScheme。 */
+/** 色板解析：themeId + 明暗 +（可选）预算好的动态取色方案 → ColorScheme（经主题规格注册表）。 */
 fun resolveAbyssColorScheme(
     themeId: AppearanceThemeId,
     isDark: Boolean,
     dynamicScheme: ColorScheme?,
     candyWheelBody: CandyWheelBody = CandyWheelBody.CYAN,
-): ColorScheme = when {
-    themeId == AppearanceThemeId.MONO -> AbyssMonoColors
-    themeId == AppearanceThemeId.STOMPBOX -> if (isDark) StompboxDarkColors else StompboxLightColors
-    themeId == AppearanceThemeId.TUFT -> if (isDark) TuftTallyDarkColors else TuftTallyLightColors
-    themeId == AppearanceThemeId.POSY -> if (isDark) PosyLaurelDarkColors else PosyLaurelLightColors
-    themeId == AppearanceThemeId.EMBER -> if (isDark) EmberRibbonDarkColors else EmberRibbonLightColors
-    themeId == AppearanceThemeId.IVORY -> if (isDark) IvoryTideDarkColors else IvoryTideLightColors
-    themeId == AppearanceThemeId.TIDELAMP -> if (isDark) TideLampDarkColors else TideLampLightColors
-    themeId == AppearanceThemeId.CANDYWHEEL -> candyWheelColorScheme(candyWheelBody)
-    dynamicScheme != null -> dynamicScheme
-    else -> if (isDark) AbyssDarkColors else AbyssLightColors
-}
+    options: ThemeOptionValues = ThemeOptionValues.EMPTY,
+): ColorScheme = AbyssThemeRegistry.of(themeId).colorScheme(isDark, dynamicScheme, candyWheelBody, options)
 
-/** 字阶解析：themeId → 该档排版（分支序与 AbyssTheme 原内联块同构）。 */
-fun resolveAbyssTypography(themeId: AppearanceThemeId): Typography = when {
-    themeId == AppearanceThemeId.CANDYWHEEL -> CandyWheelTypography
-    themeId == AppearanceThemeId.TIDELAMP -> TideLampTypography
-    themeId == AppearanceThemeId.IVORY -> IvoryTideTypography
-    themeId == AppearanceThemeId.EMBER -> EmberRibbonTypography
-    themeId == AppearanceThemeId.POSY -> PosyLaurelTypography
-    themeId == AppearanceThemeId.TUFT -> TuftTallyTypography
-    themeId == AppearanceThemeId.STOMPBOX -> StompboxTypography
-    else -> AbyssTypography
-}
+/** 字阶解析：themeId → 该档排版（经主题规格注册表，分支知识归各主题包）。 */
+fun resolveAbyssTypography(themeId: AppearanceThemeId): Typography =
+    AbyssThemeRegistry.of(themeId).typography()
 
-/** 形状解析：themeId → 该档圆角阶梯（分支序与 AbyssTheme 原内联块同构）。 */
-fun resolveAbyssShapes(themeId: AppearanceThemeId): Shapes = when {
-    themeId == AppearanceThemeId.CANDYWHEEL -> CandyWheelShapes
-    themeId == AppearanceThemeId.TIDELAMP -> TideLampShapes
-    themeId == AppearanceThemeId.IVORY -> IvoryTideShapes
-    themeId == AppearanceThemeId.EMBER -> EmberRibbonShapes
-    themeId == AppearanceThemeId.POSY -> PosyLaurelShapes
-    themeId == AppearanceThemeId.TUFT -> TuftTallyShapes
-    themeId == AppearanceThemeId.STOMPBOX -> StompboxShapes
-    else -> AbyssShapes
-}
+/** 形状解析：themeId → 该档圆角阶梯（经主题规格注册表）。 */
+fun resolveAbyssShapes(themeId: AppearanceThemeId): Shapes =
+    AbyssThemeRegistry.of(themeId).shapes()
 
 /**
  * ARC-012 D-8：单色（Mono）主题档开关的 CompositionLocal —— 由
@@ -467,6 +441,122 @@ val LocalCyberpunkAccent = compositionLocalOf { CyberpunkAccent.EYE_RED }
  */
 @Composable
 fun AbyssTheme(
+    themeId: AppearanceThemeId,
+    darkTheme: Boolean? = null,
+    dynamicColor: Boolean = false,
+    cyberpunkAccent: CyberpunkAccent = CyberpunkAccent.EYE_RED,
+    candyWheelBody: CandyWheelBody = CandyWheelBody.CYAN,
+    themeOptions: ThemeOptionValues = ThemeOptionValues.EMPTY,
+    content: @Composable () -> Unit,
+) {
+    val isDark = darkTheme ?: isSystemInDarkTheme()
+    // 主题完全隔离批：档位知识归各主题包（AbyssThemeRegistry），本层只做
+    // 「谁在开」的布尔投影 + 动态取色裁决 + CompositionLocal 下发。
+    val spec = AbyssThemeRegistry.of(themeId)
+    val mono = themeId == AppearanceThemeId.MONO
+    val cyberpunk = themeId == AppearanceThemeId.CYBERPUNK
+    val stompbox = themeId == AppearanceThemeId.STOMPBOX
+    val tuft = themeId == AppearanceThemeId.TUFT
+    val posy = themeId == AppearanceThemeId.POSY
+    val ember = themeId == AppearanceThemeId.EMBER
+    val ivory = themeId == AppearanceThemeId.IVORY
+    val tideLamp = themeId == AppearanceThemeId.TIDELAMP
+    val candyWheel = themeId == AppearanceThemeId.CANDYWHEEL
+    // ARC-012 D-8 / ARC-014 D-2：主题档短路动态取色 —— Android 12+ 也不取
+    // 壁纸色，「主题语义优先于壁纸种子色」；mono 分支顺序在 cyberpunk 之前：
+    // 互斥裁决已在写入侧保证至多一档开启，此顺序仅为持久化层被外部写入
+    // 坏值时的确定性兜底（第 22 步门禁 C3 锚点逐字保留）。
+    val effectiveDynamic = dynamicColor && !mono && !cyberpunk
+    // 九档主题（mono / cyberpunk / stompbox / tuft / posy / ember / ivory /
+    // tideLamp / candyWheel）全部优先于壁纸种子色 —— 仅 BASE 档放行；旧版
+    // 七级派生 val 接力链收敛为规格的单一流明位（裁决语义不变）。
+    val effectiveDynamicCandyWheel = effectiveDynamic && spec.allowsDynamicColor
+    // 合并批次：cyberpunk 档不在本层换色板 —— 渲染主线在装配点内侧的
+    // HudTheme wrapper（HUD 作用域内派生 hudColorScheme(accent) 线族色板，
+    // 详见 hud/HudTheme.kt）；本层仅保留「主题语义优先于壁纸种子色」的
+    // 动态取色短路（effectiveDynamic 裁决，第 22 步门禁 C3 锚点同源）。
+    // N-APR-001 / D-5：色板裁决下沉至 resolveAbyssColorScheme（与快照工厂
+    // 同源）；动态取色方案在本 Composable 侧预算（需要 LocalContext）。
+    val dynamicScheme = if (effectiveDynamicCandyWheel && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val context = LocalContext.current
+        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        null
+    }
+    val colorScheme = spec.colorScheme(isDark, dynamicScheme, candyWheelBody, themeOptions)
+    // 玻璃色板：Mono 档注入中性实底色板；赛博档（HUD 主线）不注入特化色板
+    // —— 玻璃开关与外观参数保持用户原值，HUD 作用域内由 HudGlassSpec 外观
+    // 变体接管观感（AC-11 隔离裁决）；其余档位由各主题规格自带（平涂档
+    // 同构保底注入，真实观感由 AbyssGlassSurface 各档早退分支表达）。
+    val glassPalette = spec.glassPalette(isDark, dynamicScheme)
+    // 动效方案（U1）：物理弹簧体系取代 duration/easing；reduced motion 总闸
+    val motionScheme = if (rememberReducedMotion()) {
+        MotionScheme.standard()
+    } else {
+        MotionScheme.expressive()
+    }
+    CompositionLocalProvider(
+        LocalMonoTheme provides mono,
+        // ARC-015 D-4：演出海报档注入通道（与 LocalMonoTheme 同构 —— 组件
+        // 层据此换海报观感，业务页零感知；动态 compositionOf 即时重组）。
+        LocalStompboxTheme provides stompbox,
+        // ARC-016 D-4：毛线计数档注入通道（组件层据此换贴纸观感）。
+        LocalTuftTallyTheme provides tuft,
+        // ARC-017 D-4：花环月桂档注入通道（组件层据此换贺卡观感）。
+        LocalPosyLaurelTheme provides posy,
+        // ARC-018 D-4：余烬缎带档注入通道（组件层据此换缎带观感）。
+        LocalEmberRibbonTheme provides ember,
+        // ARC-019 D-4：象牙潮汐档注入通道（组件层据此换潮汐观感）。
+        LocalIvoryTideTheme provides ivory,
+        // ARC-020 D-4：潮灯档注入通道（组件层据此换潮灯观感）。
+        LocalTideLampTheme provides tideLamp,
+        // ARC-021 D-4：糖果转盘档注入通道（组件层据此换糖果机观感）。
+        LocalCandyWheelTheme provides candyWheel,
+        // ARC-021 D-4：机身子档单通道下发（画布 / 卡框 / 底栏环色与
+        // 设置页机身选择器同一数据链；档外恒 CYAN 缺省）。
+        LocalCandyWheelBody provides candyWheelBody,
+        // 合并批次：强调色总线（随机翻转 / 展示态更新经同一 Local 下发，
+        // HudTheme wrapper 消费线族分发；档外恒 EYE_RED 缺省）。
+        LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
+        // 主题可玩选项值总线（各主题包内 Spec / 组件经 LocalThemeOptionValues 读取）。
+        LocalThemeOptionValues provides themeOptions,
+        LocalAbyssGlassPalette provides glassPalette,
+        // N-UI-002 FR-002：语义间距 / 尺寸 token 注入（static —— 纯常量，
+        // 不随档位切换，业务页经 LocalAbyssSpacing / LocalAbyssDimens 消费，
+        // 替代散落的 dp 字面量梯度）。
+        LocalAbyssSpacing provides AbyssSpacing,
+        LocalAbyssDimens provides AbyssDimens,
+        // N-UI-001 D-03：信息文字底色兼底 —— material3 的 LocalContentColor
+        // 缺省是纯黑，深色 / Mono 档页面底色近黑时，未显式取色的 Text/Icon
+        // 会黑底黑字近乎不可见（截图缺陷根因）。主题层统一提供 onSurface，
+        // 与各页显式取色双保险；业务组件显式 color 的优先级不变。
+        LocalContentColor provides colorScheme.onSurface,
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            motionScheme = motionScheme,
+            // AbyssTheme 本层保持 M3 基线；HUD 主线的等宽标题 / 标签字阶
+            // 与直角阶梯由 HudTheme wrapper 在 HUD 作用域内派生，关闭态
+            // 零漂移（N-UI-008 §4.2/§4.3）。其余档位的整档字阶 / 形状替换
+            // 由各主题规格决定（「不换字即不换档」的档位核心）。
+            typography = resolveAbyssTypography(themeId),
+            shapes = resolveAbyssShapes(themeId),
+            content = {
+                // 固定深/浅色主题也可能与系统模式相反：按真实画布亮度
+                // 同步系统栏图标，避免浅色模式 + 深色画布出现黑图标。
+                AbyssSystemBarIcons(colorScheme.background)
+                content()
+            },
+        )
+    }
+}
+
+/**
+ * 兼容入口（九布尔 → themeId 投影后委托）：预览 / 旧宿主沿用；主题互斥由
+ * 写入侧 ThemeFlags 保证，此处仅做确定性投影（快照工厂同源 themeIdOf）。
+ */
+@Composable
+fun AbyssTheme(
     darkTheme: Boolean? = null,
     dynamicColor: Boolean = false,
     mono: Boolean = false,
@@ -481,172 +571,16 @@ fun AbyssTheme(
     candyWheel: Boolean = false,
     candyWheelBody: CandyWheelBody = CandyWheelBody.CYAN,
     content: @Composable () -> Unit,
-) {
-    val isDark = darkTheme ?: isSystemInDarkTheme()
-    // ARC-012 D-8 / ARC-014 D-2：主题档短路动态取色 —— Android 12+ 也不取
-    // 壁纸色，「主题语义优先于壁纸种子色」；关闭两档时动态取色行为与现状
-    // 逐字一致。mono 分支顺序在 cyberpunk 之前：互斥裁决已在写入侧保证至多
-    // 一档开启，此顺序仅为持久化层被外部写入坏值时的确定性兜底。
-    val effectiveDynamic = dynamicColor && !mono && !cyberpunk
-    // ARC-015 D-2：stompbox 档同口径短路动态取色 —— hud_global_coverage_lint
-    // C3 门禁钉死上行裁决表达式（逐字保留），档位短路在派生 val 接力：
-    // 裁决语义不变仅加档（三个主题档全部优先于壁纸种子色）。
-    val effectiveDynamicResolved = effectiveDynamic && !stompbox
-    // ARC-016 D-2：tuft 档同口径短路动态取色 —— 派生 val 二级接力
-    //（裁决语义不变仅加档，四个主题档全部优先于壁纸种子色）。
-    val effectiveDynamicTuft = effectiveDynamicResolved && !tuft
-    // ARC-017 D-2：posy 档同口径短路动态取色 —— 派生 val 三级接力
-    //（裁决语义不变仅加档，五个主题档全部优先于壁纸种子色）。
-    val effectiveDynamicPosy = effectiveDynamicTuft && !posy
-    // ARC-018 D-2：ember 档同口径短路动态取色 —— 派生 val 四级接力
-    //（裁决语义不变仅加档，六个主题档全部优先于壁纸种子色）。
-    val effectiveDynamicEmber = effectiveDynamicPosy && !ember
-    // ARC-019 D-2：ivory 档同口径短路动态取色 —— 派生 val 五级接力
-    //（裁决语义不变仅加档，七个主题档全部优先于壁纸种子色）。
-    val effectiveDynamicIvory = effectiveDynamicEmber && !ivory
-    // ARC-020 D-2：tideLamp 档同口径短路动态取色 —— 派生 val 六级接力
-    //（裁决语义不变仅加档，八个主题档全部优先于壁纸种子色）。
-    val effectiveDynamicTideLamp = effectiveDynamicIvory && !tideLamp
-    // ARC-021 D-2：candyWheel 档同口径短路动态取色 —— 派生 val 七级接力
-    //（裁决语义不变仅加档，九个主题档全部优先于壁纸种子色）。
-    val effectiveDynamicCandyWheel = effectiveDynamicTideLamp && !candyWheel
-    // 合并批次：cyberpunk 档不再在本层换色板 —— 渲染主线在装配点内侧的
-    // HudTheme wrapper（HUD 作用域内派生 hudColorScheme(accent) 线族色板，
-    // 详见 hud/HudTheme.kt）；本层仅保留「主题语义优先于壁纸种子色」的
-    // 动态取色短路（effectiveDynamic 裁决，第 22 步门禁 C3 锚点同源）。
-    // N-APR-001 / D-5：色板裁决下沉至 resolveAbyssColorScheme（与快照工厂
-    // 同源）；动态取色方案在本 Composable 侧预算（需要 LocalContext），
-    // 分支顺序与语义与原内联 when 块逐字同构（零行为变化）。
-    val themeId = AppearanceContract.themeIdOf(
+) = AbyssTheme(
+    themeId = AppearanceContract.themeIdOf(
         mono, cyberpunk, stompbox, tuft, posy, ember, ivory, tideLamp, candyWheel,
-    )
-    val dynamicScheme = if (effectiveDynamicCandyWheel && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val context = LocalContext.current
-        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-        null
-    }
-    val targetScheme = resolveAbyssColorScheme(
-        themeId = themeId,
-        isDark = isDark,
-        dynamicScheme = dynamicScheme,
-        candyWheelBody = candyWheelBody,
-    )
-    val colorScheme = targetScheme
-    // 玻璃色板：Mono 档注入中性实底色板（§4.5：无 blur / 无 lens）；赛博
-    // 档（HUD 主线）不注入特化色板 —— 玻璃开关与外观参数保持用户原值，
-    // HUD 作用域内由 HudGlassSpec 外观变体接管观感（AC-11 隔离裁决）；
-    // 动态取色档用派生色板；其余固定明暗档色板。
-    val glassPalette = when {
-        mono -> AbyssGlassPalette.Mono
-        // ARC-015：海报档平涂色板（玻璃结构性失效，AbyssGlassSurface 早退
-        // 分支消费；精修批次迁入主题包 —— StompboxGlassPalette，色值全
-        // 令牌化）。
-        stompbox -> StompboxGlassPalette
-        // ARC-016：毛线计数档平涂色板（同构保底注入；风格卡 §7 禁模糊 /
-        // 禁透明 —— 贴纸档无玻璃语汇；精修批次迁入 TuftTallyGlassPalette）。
-        tuft -> TuftTallyGlassPalette
-        // ARC-017：花环月桂档平涂色板（同构保底注入；白卡靠淡紫柔影分离，
-        // 风格卡 §4/§7 无玻璃语汇 —— blur / 折射 / 液滴全部让位）。
-        posy -> PosyLaurelGlassPalette
-        // ARC-018：余烬缎带档平涂色板（同构保底注入；风格卡的「玻璃」是
-        // 白 12% 平涂 + 14% 描边〔§2〕，非液态玻璃管线 —— 真实观感由
-        // AbyssGlassSurface ember 早退分支表达）。
-        ember -> EmberRibbonGlassPalette
-        // ARC-019：象牙潮汐档平涂色板（同构保底注入；风格卡的「玻璃」是
-        // 胶囊壳白 42% 平涂 + 1pt 白 70% 描边〔§4〕，非液态玻璃管线 ——
-        // 真实观感由 AbyssGlassSurface ivory 早退分支与 IvoryTideCapsule
-        // 系列表达）。
-        ivory -> IvoryTideGlassPalette
-        // ARC-020：潮灯档平涂色板（同构保底注入；风格卡的「玻璃」是
-        // 奶油面 + 1.2pt 海玻璃描边的平涂语汇〔§1「drawn with a 1.2pt
-        // sea-glass outline instead of shadow」〕，非液态玻璃管线 ——
-        // 真实观感由 AbyssGlassSurface tideLamp 早退分支表达）。
-        tideLamp -> TideLampGlassPalette
-        // ARC-021：糖果转盘档平涂色板（同构保底注入；风格卡 §7 直接
-        // 封禁毛玻璃〔「Never use frosted blur」〕—— 近黑窗实底 +
-        // 发丝线分层，真实观感由 AbyssGlassSurface candyWheel 早退
-        // 分支表达）。
-        candyWheel -> CandyWheelGlassPalette
-        effectiveDynamicCandyWheel && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> derivedGlassPalette(isDark)
-        else -> if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
-    }
-    // 动效方案（U1）：物理弹簧体系取代 duration/easing；reduced motion 总闸
-    val motionScheme = if (rememberReducedMotion()) {
-        MotionScheme.standard()
-    } else {
-        MotionScheme.expressive()
-    }
-    CompositionLocalProvider(
-        LocalMonoTheme provides mono,
-        // ARC-015 D-4：演出海报档注入通道（与 LocalMonoTheme 同构 —— 组件
-        // 层据此换海报观感，业务页零感知；动态 compositionOf 即时重组）。
-        LocalStompboxTheme provides stompbox,
-        // ARC-016 D-4：毛线计数档注入通道（四档同构 —— 组件层据此换
-        // 贴纸观感，业务页零感知；动态 compositionOf 即时重组）。
-        LocalTuftTallyTheme provides tuft,
-        // ARC-017 D-4：花环月桂档注入通道（五档同构 —— 组件层据此换
-        // 贺卡观感，业务页零感知；动态 compositionOf 即时重组）。
-        LocalPosyLaurelTheme provides posy,
-        // ARC-018 D-4：余烬缎带档注入通道（六档同构 —— 组件层据此换
-        // 缎带观感，业务页零感知；动态 compositionOf 即时重组）。
-        LocalEmberRibbonTheme provides ember,
-        // ARC-019 D-4：象牙潮汐档注入通道（七档同构 —— 组件层据此换
-        // 潮汐观感，业务页零感知；动态 compositionOf 即时重组）。
-        LocalIvoryTideTheme provides ivory,
-        // ARC-020 D-4：潮灯档注入通道（八档同构 —— 组件层据此换潮灯
-        // 观感，业务页零感知；动态 compositionOf 即时重组）。
-        LocalTideLampTheme provides tideLamp,
-        // ARC-021 D-4：糖果转盘档注入通道（九档同构 —— 组件层据此换
-        // 糖果机观感，业务页零感知；动态 compositionOf 即时重组）。
-        LocalCandyWheelTheme provides candyWheel,
-        // ARC-021 D-4：机身子档单通道下发（画布 / 卡框 / 底栏环色与
-        // 设置页机身选择器同一数据链；档外恒 CYAN 缺省）。
-        LocalCandyWheelBody provides candyWheelBody,
-        // 合并批次：强调色总线（随机翻转 / 展示态更新经同一 Local 下发，
-        // HudTheme wrapper 消费线族分发；档外恒 EYE_RED 缺省）。
-        LocalCyberpunkAccent provides if (cyberpunk) cyberpunkAccent else CyberpunkAccent.EYE_RED,
-        LocalAbyssGlassPalette provides glassPalette,
-        // N-UI-002 FR-002：语义间距 / 尺寸 token 注入（static —— 纯常量，
-        // 不随三档切换，业务页经 LocalAbyssSpacing / LocalAbyssDimens 消费，
-        // 替代散落的 dp 字面量梯度）；三档判定式与下方 LocalContentColor
-        // 语义零改动。
-        LocalAbyssSpacing provides AbyssSpacing,
-        LocalAbyssDimens provides AbyssDimens,
-        // N-UI-001 D-03：信息文字底色兼底 —— material3 的 LocalContentColor
-        // 缺省是纯黑，深色 / Mono 档页面底色近黑时，未显式取色的 Text/Icon
-        // 会黑底黑字近乎不可见（截图缺陷根因）。主题层统一提供 onSurface，
-        // 与各页显式取色双保险；业务组件显式 color 的优先级不变。
-        LocalContentColor provides colorScheme.onSurface,
-    ) {
-        MaterialTheme(
-            colorScheme = colorScheme,
-            motionScheme = motionScheme,
-            // AbyssTheme 本层保持 M3 基线；HUD 主线的等宽标题 / 标签字阶
-            // 与直角阶梯由 HudTheme wrapper 在 HUD 作用域内派生，关闭态
-            // 零漂移（N-UI-008 §4.2/§4.3）。
-            // ARC-015 D-3 唯一例外：stompbox 档在本层整档替换排版（黑重
-            // 字阶）与形状（方角阶梯）—— 海报字语汇是档位核心（风格卡
-            // §3「width does the hierarchy」），不换字即不换档。
-            // ARC-016 D-3 同构例外：tuft 档整档换贴纸字阶（Expanded 黑重
-            // + tnum）与贴纸圆角阶梯（风格卡 §3 同源裁决）。
-            // ARC-017 D-3 同构例外：posy 档整档换贺卡字阶（Baloo 2 重圆）
-            // 与贺卡圆角阶梯（风格卡 §3 同源裁决 —— 「heavy rounded type」
-            // 不换字即不换档）。
-            // ARC-019 D-3 同构例外：ivory 档整档换衬线字阶（系统 serif
-            // = 嗓音 + sans = 舞台手）与纸面方角阶梯（风格卡 §3/§5 同源
-            // 裁决 —— 「The serif is the voice」不换字即不换档）。
-            typography = resolveAbyssTypography(themeId),
-            shapes = resolveAbyssShapes(themeId),
-            content = {
-                // 固定深/浅色主题也可能与系统模式相反：按真实画布亮度
-                // 同步系统栏图标，避免浅色模式 + 深色画布出现黑图标。
-                AbyssSystemBarIcons(colorScheme.background)
-                content()
-            },
-        )
-    }
-}
+    ),
+    darkTheme = darkTheme,
+    dynamicColor = dynamicColor,
+    cyberpunkAccent = cyberpunkAccent,
+    candyWheelBody = candyWheelBody,
+    content = content,
+)
 
 /**
  * N-WP-004 · 背景平面激活时的容器半透明化（「不透明的地方太多」修复）。

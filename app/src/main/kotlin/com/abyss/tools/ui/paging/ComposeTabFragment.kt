@@ -50,28 +50,17 @@ class ComposeTabFragment : Fragment() {
                 // composition 单点 —— 壳与 tab / 背景宿主同档，§5）。M5.1 起
                 // 放在 AbyssTheme 内侧，读取 mono / cyber 档位并派生红黑色板。
                 AbyssTheme(
-                    dynamicColor = ServiceRegistry.settings.dynamicColor,
-                    mono = ServiceRegistry.settings.monoTheme,
-                    // ARC-014 D-3：赛博档同构接线（tab 与全局背景 host 同档）。
-                    cyberpunk = ServiceRegistry.settings.cyberpunkTheme,
-                    // ARC-014 M3 D-13：强调色子档同构接线。
-                    cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
-                    // ARC-015 D-5：海报档同构接线（tab 与全局背景 host 同档）。
-                    stompbox = ServiceRegistry.settings.stompboxTheme,
-                    // ARC-016 D-5：毛线计数档同构接线（tab 与全局背景 host 同档）。
-                    tuft = ServiceRegistry.settings.tuftTheme,
-                    // ARC-017 D-5：花环月桂档同构接线（五档互斥，后开者胜）。
-                    posy = ServiceRegistry.settings.posyTheme,
-                    // ARC-018 D-5：余烬缎带档同构接线（六档互斥，后开者胜）。
-                    ember = ServiceRegistry.settings.emberTheme,
-                    // ARC-019 D-5：象牙潮汐档同构接线（七档互斥，后开者胜）。
-                    ivory = ServiceRegistry.settings.ivoryTheme,
-                    // ARC-020 D-5：潮灯档同构接线（八档互斥，后开者胜）。
-                    tideLamp = ServiceRegistry.settings.tideLampTheme,
-                    // ARC-021 D-5：糖果转盘档同构接线（九档互斥，后开者胜）。
-                    candyWheel = ServiceRegistry.settings.candyWheelTheme,
-                    candyWheelBody = ServiceRegistry.settings.candyWheelBody,
-                ) {
+                // 主题完全隔离批：装配点只传 themeId（九布尔经仓储投影）+ 主题
+                // 可玩选项值；档位知识归各主题包（AbyssThemeRegistry）。
+                themeId = ServiceRegistry.settings.themeId,
+                dynamicColor = ServiceRegistry.settings.dynamicColor,
+                // 合并批次：强调色同源接线（随机界面随机触发 / 设置页展示态
+                // 同一数据链；详见 CyberpunkAccentRandomizer）。
+                cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
+                // ARC-021 D-5：糖果转盘机身子档同构接线。
+                candyWheelBody = ServiceRegistry.settings.candyWheelBody,
+                themeOptions = ServiceRegistry.settings.themeOptions.snapshot,
+            ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
                         motion = ServiceRegistry.hudTheme.effectiveMotion,

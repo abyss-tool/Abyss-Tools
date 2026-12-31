@@ -96,11 +96,16 @@ fun PluginDetailScreen(
     /** 已安装插件的「进入插件页面」动作（宿主路由到真实功能页）。 */
     onEnterPlugin: (() -> Unit)? = null,
 ) {
-    var indexState by remember { mutableStateOf<UiState<PluginIndex>>(UiState.Loading) }
+    // 列表页已拉到的索引先上屏（免白屏），后台仍重拉一次保证新鲜
+    var indexState by remember {
+        mutableStateOf<UiState<PluginIndex>>(repository.peekIndex()?.let { UiState.Data(it) } ?: UiState.Loading)
+    }
     var retryKey by remember { mutableStateOf(0) }
     LaunchedEffect(retryKey) {
-        indexState = UiState.Loading
-        indexState = repository.fetchIndex().toUiState()
+        if (repository.peekIndex() == null) indexState = UiState.Loading
+        val fresh = repository.fetchIndex().toUiState()
+        // 刷新失败且手头已有好快照：保留好快照（不把已渲染内容打回错误页）
+        if (fresh is UiState.Data || indexState !is UiState.Data) indexState = fresh
     }
 
     when (val state = indexState) {

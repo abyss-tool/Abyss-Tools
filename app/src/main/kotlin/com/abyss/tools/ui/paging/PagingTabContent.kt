@@ -85,6 +85,8 @@ import com.abyss.tools.feature.polyglot.PolyglotScreen
 import com.abyss.tools.feature.qrcraft.QrCraftScreen
 import com.abyss.tools.feature.sandbox.SandboxScreen
 import com.abyss.tools.feature.settings.AppearanceDetailScreen
+import com.abyss.tools.feature.settings.ThemeHubScreen
+import com.abyss.tools.feature.settings.ThemeSettingsScreen
 import com.abyss.tools.feature.settings.MpkgScanScreen
 import com.abyss.tools.feature.settings.SettingsRepository
 import com.abyss.tools.feature.settings.SettingsScreen
@@ -417,6 +419,7 @@ private fun PagingScreenRouter(
             onOpenAppearanceDetail = { pageId ->
                 backStack.push(Screen.AppearanceDetail(pageId))
             },
+            onOpenThemeHub = { backStack.push(Screen.ThemeHub) },
             // N-NXS-001：归墟引擎摘要与控制台入口（设置 → 权限分区，双壳同构；
             // M4 起直达控制台独立页）
             nexusSummary = rememberNexusPermissionSummary(),
@@ -447,6 +450,21 @@ private fun PagingScreenRouter(
                         )
                     }
             },
+        )
+
+        // 主题中心 / 主题设置页（双壳同构，旧壳 AbyssRoot 同款接线）
+        Screen.ThemeHub -> ThemeHubScreen(
+            settings = registry.settings,
+            onBack = { backStack.pop() },
+            onOpenThemeSettings = { id -> backStack.push(Screen.ThemeSettings(id.name)) },
+            onOpenAppearanceDetail = { pageId -> backStack.push(Screen.AppearanceDetail(pageId)) },
+        )
+        is Screen.ThemeSettings -> ThemeSettingsScreen(
+            themeId = screen.themeId,
+            settings = registry.settings,
+            hudTheme = registry.hudTheme,
+            onBack = { backStack.pop() },
+            onOpenAppearanceDetail = { pageId -> backStack.push(Screen.AppearanceDetail(pageId)) },
         )
 
         Screen.MpkgScan -> MpkgScanScreen(
