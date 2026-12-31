@@ -156,9 +156,22 @@ class DefaultBackendSelectorTest {
         assertEquals(RejectionAxis.ELEVATION_INSUFFICIENT, r.rejections.single().axis)
     }
 
-    @Test fun unassertedBackendIsRejected() {
-        val r = select(candidates = listOf(candidate(asserted = null))) as SelectionResult.Infeasible
-        assertEquals(RejectionAxis.ELEVATION_INSUFFICIENT, r.rejections.single().axis)
+    @Test fun unassertedBackendIsEligibleWithIdentityPendingInLoop() {
+        // 未断言：允许进入闭环（引擎阶段 8 在执行前断言）——矩阵格身份轴未过但其余五轴全过
+        val cell = executableCell().copy(
+            axes = Axis.entries.map { a -> if (a == Axis.IDENTITY) AxisVerdict(a, false, false, "后端身份未断言（S4 未完成——读回断言是唯一可信源）") else AxisVerdict(a, true, false, "ok") },
+            state = CellVerdict.State.NOT_EXECUTABLE,
+        )
+        val r = DefaultBackendSelector.select(requirement(), listOf(candidate(asserted = null)), mapOf("root-su" to cell), policy, NOW)
+        assertTrue("未断言后端应可选（身份待闭环内断言）：$r", r is SelectionResult.Selected)
+        // 已断言但不足 → 拒绝（见 insufficientElevationIsRejected）
+        // 其余轴未过（如档案轴）→ 仍不可选
+        val archiveFail = executableCell().copy(
+            axes = Axis.entries.map { a -> if (a == Axis.ARCHIVE) AxisVerdict(a, false, false, "NO_PROFILE") else AxisVerdict(a, true, false, "ok") },
+            state = CellVerdict.State.NOT_EXECUTABLE,
+        )
+        val r2 = DefaultBackendSelector.select(requirement(), listOf(candidate(asserted = null)), mapOf("root-su" to archiveFail), policy, NOW) as SelectionResult.Infeasible
+        assertEquals(RejectionAxis.GATE_REJECTED, r2.rejections.single().axis)
     }
 
     // ── 六轴矩阵消费（能力判定机制） ─────────────────────────────────────
@@ -198,6 +211,8 @@ class DefaultBackendSelectorTest {
         assertEquals(RejectionAxis.CAPABILITY_EVIDENCE_MISSING, (select(candidates = listOf(wrongOp)) as SelectionResult.Infeasible).rejections.single().axis)
         val declared = candidate(evidence = CapabilityEvidence(OP, CapabilityEvidence.Source.DECLARED, NOW, null))
         assertEquals(RejectionAxis.CAPABILITY_EVIDENCE_MISSING, (select(candidates = listOf(declared)) as SelectionResult.Infeasible).rejections.single().axis)
+        val probed = candidate(evidence = CapabilityEvidence(OP, CapabilityEvidence.Source.PROBED, NOW, null))
+        assertTrue(select(candidates = listOf(probed)) is SelectionResult.Selected)
     }
 
     @Test fun policyTtlExpiresEvidenceWithoutExplicitDeadline() {

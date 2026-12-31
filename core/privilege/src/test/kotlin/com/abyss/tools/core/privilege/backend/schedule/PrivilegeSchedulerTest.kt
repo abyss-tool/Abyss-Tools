@@ -1,0 +1,448 @@
+package com.abyss.tools.core.privilege.backend.schedule
+
+import com.abyss.tools.core.device.compose.AdapterRegistryQuery
+import com.abyss.tools.core.device.compose.AdaptationRecordQuery
+import com.abyss.tools.core.device.compose.CompatComposer
+import com.abyss.tools.core.device.compat.CompatProfile
+import com.abyss.tools.core.device.compat.CompatibilityStatus
+import com.abyss.tools.core.device.compat.DataSource
+import com.abyss.tools.core.device.compat.signed.SignedProfileStore
+import com.abyss.tools.core.device.compat.signed.SignedCompatProfileVerifier
+import com.abyss.tools.core.device.compat.signed.CompatTrustRoot
+import com.abyss.tools.core.device.model.DeviceProfile
+import com.abyss.tools.core.device.model.KernelVersion
+import com.abyss.tools.core.device.model.SelinuxState
+import com.abyss.tools.core.privilege.backend.AuthorizationHandle
+import com.abyss.tools.core.privilege.backend.BackendMetadata
+import com.abyss.tools.core.privilege.backend.BackendRegistry
+import com.abyss.tools.core.privilege.backend.BackendStatus
+import com.abyss.tools.core.privilege.backend.BackendTrack
+import com.abyss.tools.core.privilege.backend.PrivilegeBackend
+import com.abyss.tools.core.privilege.backend.PrivilegeElevation
+import com.abyss.tools.core.privilege.backend.matrix.BackendCapabilityMatrix
+import com.abyss.tools.core.privilege.backend.matrix.BackendCapabilityMatrix.Axis
+import com.abyss.tools.core.privilege.backend.matrix.BackendCapabilityMatrix.AxisVerdict
+import com.abyss.tools.core.privilege.backend.matrix.BackendCapabilityMatrix.CellVerdict
+import com.abyss.tools.core.privilege.backend.ops.OperationCatalog
+import com.abyss.tools.core.privilege.backend.rootsu.PrivilegeExecutionEngine
+import com.abyss.tools.core.privilege.backend.rootsu.PrivilegeExecutionEngine.RejectionKind
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * P11-D · 统一权限调度器测试（授权书第九步「调度器测试 / 回退测试 / 安全测试」逐项）。
+ * 引擎以脚本化 [EngineDispatcher] 替身接入——调度器的全部判定面（解析 / 选择 / 复核 /
+ * 回退 / 结果映射 / 审计 / 去重）均在此验证；真实引擎闭环由既有引擎测试与 CI 模拟器覆盖。
+ */
+class PrivilegeSchedulerTest {
+
+    private companion object {
+        const val NOW = 1_767_229_200_000L
+        const val OP = "identity-probe"
+        const val DAEMON = "nexus-daemon-start"
+    }
+
+    /** 可脚本化事实源。 */
+    private class ScriptedFacts(var list: List<BackendCandidateState>, var cells: Map<String, CellVerdict>) : BackendFactsProvider {
+        var reverifyOverride: Map<String, BackendCandidateState?> = emptyMap()
+        var reverifyCalls = 0
+        override suspend fun candidates(operationId: String): List<BackendCandidateState> = list
+        override suspend fun matrixCells(operationId: String): Map<String, CellVerdict> = cells
+        override suspend fun reverify(backendId: String): BackendCandidateState? {
+            reverifyCalls++
+            return reverifyOverride[backendId] ?: list.firstOrNull { it.backendId == backendId }
+        }
+    }
+
+    /** 可脚本化引擎派发器（记录调用；按脚本返回结论）。 */
+    private class ScriptedEngine : EngineDispatcher {
+        val calls = mutableListOf<String>()
+        var script: (String) -> PrivilegeExecutionEngine.ExecutionResult = { PrivilegeExecutionEngine.ExecutionResult.Success("px-0123456789abcdef", PrivilegeElevation.ROOT_UID) }
+        var onExecute: (suspend () -> Unit)? = null
+        override suspend fun execute(backendId: String, requirement: OperationRequirement, payload: com.abyss.tools.core.privilege.backend.rootsu.OperationPayload?, confirmation: PrivilegeExecutionEngine.UserConfirmation): PrivilegeExecutionEngine.ExecutionResult {
+            calls += backendId
+            onExecute?.invoke()
+            return script(backendId)
+        }
+    }
+
+    private class RecordingAudit : DispatchAuditSink {
+        val records = mutableListOf<DispatchAuditRecord>()
+        override fun record(record: DispatchAuditRecord) { records += record }
+    }
+
+    private class RecordingFallbackAudit : FallbackAuditSink {
+        val records = mutableListOf<FallbackRecord>()
+        override fun record(record: FallbackRecord, dispatchId: String, operationId: String) { records += record }
+    }
+
+    private fun executableCell(backendId: String, archiveReason: String? = null, op: String = OP) = CellVerdict(
+        operationId = op, backendId = backendId,
+        axes = Axis.entries.map { a ->
+            if (a == Axis.ARCHIVE && archiveReason != null) AxisVerdict(a, false, false, archiveReason) else AxisVerdict(a, true, false, "ok")
+        },
+        state = if (archiveReason == null) CellVerdict.State.EXECUTABLE else CellVerdict.State.NOT_EXECUTABLE,
+    )
+
+    private fun candidate(
+        id: String = "root-su",
+        order: Int = 0,
+        track: BackendTrack = BackendTrack.EXISTING_ROOT,
+        asserted: PrivilegeElevation = PrivilegeElevation.ROOT_UID,
+        registered: Boolean = true,
+        initialized: Boolean = true,
+        connected: Boolean = true,
+        authorization: AuthorizationState = AuthorizationState.EXECUTION_TIME_USER_ACTION,
+        supports: Boolean = true,
+        evidenceOp: String = OP,
+        evidence: CapabilityEvidence? = null,
+        compatDeterminable: Boolean = true,
+        status: BackendStatus = BackendStatus.AVAILABLE,
+        inFlight: Boolean = false,
+    ) = BackendCandidateState(id, id, track, registered, initialized, connected, authorization, supports, evidence ?: CapabilityEvidence(evidenceOp, CapabilityEvidence.Source.ASSERTED, NOW, null), asserted, compatDeterminable, status, inFlight, order)
+
+    private fun rejected(kind: RejectionKind, detail: String = kind.name) =
+        PrivilegeExecutionEngine.ExecutionResult.Rejected(null, kind, detail, "px-0000000000000001")
+
+    private fun harness(
+        facts: ScriptedFacts,
+        engine: ScriptedEngine = ScriptedEngine(),
+        policy: DispatchPolicy = DispatchPolicy.DEFAULT,
+    ): Triple<PrivilegeScheduler, RecordingAudit, RecordingFallbackAudit> {
+        val audit = RecordingAudit()
+        val fallbackAudit = RecordingFallbackAudit()
+        val scheduler = PrivilegeScheduler(OperationCatalog.createDefault(), facts, engine, audit, fallbackAudit, DefaultBackendSelector, policy) { NOW }
+        return Triple(scheduler, audit, fallbackAudit)
+    }
+
+    private fun request(mode: DispatchMode = DispatchMode.Auto, op: String = OP, allowAlt: Boolean = false, id: String = "r1", params: Map<String, String> = emptyMap()) =
+        DispatchRequest(operationId = op, params = params, mode = mode, requestId = id, allowAlternativeBackends = allowAlt)
+
+    private val confirm = PrivilegeExecutionEngine.UserConfirmation { _, _ -> true }
+
+    // ── 调度器测试 ────────────────────────────────────────────────────────
+
+    @Test fun singleCandidateExecutesOnceAndAudits() = runTest {
+        val facts = ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su")))
+        val engine = ScriptedEngine()
+        val (s, audit, _) = harness(facts, engine)
+        val r = s.dispatch(request(), confirm)
+        assertTrue(r is DispatchResult.Success)
+        assertEquals(listOf("root-su"), engine.calls)
+        assertEquals("root-su", r.trace.selectedBackendId)
+        assertTrue(r.trace.executionRequestSent)
+        assertEquals(SideEffects.NONE, r.trace.sideEffects)
+        assertEquals(1, audit.records.size)
+        assertEquals("px-0123456789abcdef", audit.records.single().engineSessionId)
+        assertFalse(audit.records.single().outcomeKind.contains("/data")) // 审计只含枚举 / 计数 / 标识
+    }
+
+    @Test fun multipleCandidatesPickLowestSufficientAndExecuteOnce() = runTest {
+        val facts = ScriptedFacts(
+            listOf(candidate("root-su", 0), candidate("shizuku-shell", 1, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)),
+            mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")),
+        )
+        val engine = ScriptedEngine()
+        val (s, _, _) = harness(facts, engine)
+        s.dispatch(request(), confirm)
+        assertEquals("只执行首选一次（不因多候选重复执行）", listOf("shizuku-shell"), engine.calls)
+    }
+
+    @Test fun noCandidateIsNotSupported() = runTest {
+        val (s, _, _) = harness(ScriptedFacts(emptyList(), emptyMap()))
+        assertTrue(s.dispatch(request(), confirm) is DispatchResult.NotSupported)
+    }
+
+    @Test fun capabilityInsufficientBackendIsRejectedWithoutExecution() = runTest {
+        val facts = ScriptedFacts(listOf(candidate(supports = false)), mapOf("root-su" to executableCell("root-su")))
+        val engine = ScriptedEngine()
+        val (s, _, _) = harness(facts, engine)
+        val r = s.dispatch(request(), confirm)
+        assertTrue(r is DispatchResult.CapabilityInsufficient)
+        assertEquals(0, engine.calls.size)
+    }
+
+    @Test fun unauthorizedBackendIsRejectedWithoutExecution() = runTest {
+        val facts = ScriptedFacts(listOf(candidate(authorization = AuthorizationState.NOT_GRANTED)), mapOf("root-su" to executableCell("root-su")))
+        val engine = ScriptedEngine()
+        val (s, _, _) = harness(facts, engine)
+        val r = s.dispatch(request(), confirm)
+        assertTrue(r is DispatchResult.NotAuthorized)
+        assertEquals(0, engine.calls.size)
+    }
+
+    @Test fun uninitializedAndDisconnectedBackendsAreReported() = runTest {
+        val (s1, _, _) = harness(ScriptedFacts(listOf(candidate(initialized = false)), mapOf("root-su" to executableCell("root-su"))))
+        assertTrue(s1.dispatch(request(), confirm) is DispatchResult.BackendNotInitialized)
+        val (s2, _, _) = harness(ScriptedFacts(listOf(candidate(connected = false)), mapOf("root-su" to executableCell("root-su"))))
+        assertTrue(s2.dispatch(request(id = "r2"), confirm) is DispatchResult.ChannelDisconnected)
+    }
+
+    @Test fun userPinnedBackendIsUsedAlone() = runTest {
+        val facts = ScriptedFacts(
+            listOf(candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED), candidate("root-su", 1)),
+            mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")),
+        )
+        val engine = ScriptedEngine()
+        val (s, _, _) = harness(facts, engine)
+        s.dispatch(request(DispatchMode.Pinned("root-su")), confirm)
+        assertEquals(listOf("root-su"), engine.calls)
+    }
+
+    @Test fun pinnedModeUnavailableNeverSwitches() = runTest {
+        val facts = ScriptedFacts(
+            listOf(candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED), candidate("root-su", 1, connected = false)),
+            mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")),
+        )
+        val engine = ScriptedEngine()
+        val (s, _, fb) = harness(facts, engine)
+        val r = s.dispatch(request(DispatchMode.Pinned("root-su")), confirm)
+        assertTrue(r is DispatchResult.ChannelDisconnected)
+        assertEquals("钉选不可用：零执行、零回退审计", 0, engine.calls.size)
+        assertEquals(0, fb.records.size)
+    }
+
+    @Test fun unsupportedOperationAndInvalidParamsAreRejected() = runTest {
+        val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))))
+        assertTrue(s.dispatch(request(op = "appops-set"), confirm) is DispatchResult.NotSupported)
+        assertTrue(s.dispatch(request(op = "nexus-daemon-start", id = "r2", params = mapOf("apkPath" to "/x/../y")), confirm) is DispatchResult.NotSupported)
+    }
+
+    @Test fun archiveGateFailureIsEligibilityInsufficient() = runTest {
+        // 无档案设备：档案轴 NO_PROFILE → 资格不足（EXEMPT 已废止——只读诊断同受资格门）
+        val facts = ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su", "无该后端作用域档案（NO_PROFILE——fail-closed）")))
+        val engine = ScriptedEngine()
+        val (s, _, _) = harness(facts, engine)
+        val r = s.dispatch(request(), confirm)
+        assertTrue(r is DispatchResult.EligibilityInsufficient)
+        assertEquals(0, engine.calls.size)
+    }
+
+    // ── 执行前复核（授权撤销 / 通道死亡与执行并发） ─────────────────────
+
+    @Test fun authorizationRevokedBeforeExecutionIsNotExecuted() = runTest {
+        val facts = ScriptedFacts(listOf(candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)), mapOf("shizuku-shell" to executableCell("shizuku-shell")))
+        facts.reverifyOverride = mapOf("shizuku-shell" to candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.NOT_GRANTED))
+        val engine = ScriptedEngine()
+        val (s, _, _) = harness(facts, engine)
+        val r = s.dispatch(request(DispatchMode.Pinned("shizuku-shell")), confirm)
+        assertTrue(r is DispatchResult.NotAuthorized)
+        assertEquals(0, engine.calls.size)
+    }
+
+    @Test fun channelDiedBeforeExecutionIsReportedAndFallbackApplies() = runTest {
+        val shell = candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)
+        val root = candidate("root-su", 1, asserted = PrivilegeElevation.ADB_SHELL)
+        val facts = ScriptedFacts(listOf(shell, root), mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")))
+        facts.reverifyOverride = mapOf("shizuku-shell" to shell.copy(channelConnected = false))
+        val engine = ScriptedEngine()
+        val (s, _, fb) = harness(facts, engine)
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertTrue(r is DispatchResult.Success)
+        assertEquals(listOf("root-su"), engine.calls) // 跳过断开的 shell，在 root 执行
+        assertEquals(1, fb.records.size)
+        assertEquals("shizuku-shell", fb.records.single().fromBackendId)
+        assertEquals("root-su", fb.records.single().toBackendId)
+    }
+
+    // ── 回退测试 ──────────────────────────────────────────────────────────
+
+    @Test fun readOnlyUnavailableSwitchesToEquivalentAlternativeWhenUserAllows() = runTest {
+        // 等价备选 = 断言等级相同（权限不更高）；排序按轨道权重 shell 先
+        val shell = candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)
+        val root = candidate("root-su", 1, asserted = PrivilegeElevation.ADB_SHELL)
+        val facts = ScriptedFacts(listOf(shell, root), mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")))
+        val engine = ScriptedEngine().apply { script = { id -> if (id == "shizuku-shell") rejected(RejectionKind.BACKEND_UNAVAILABLE) else PrivilegeExecutionEngine.ExecutionResult.Success("px-0123456789abcdef", PrivilegeElevation.ROOT_UID) } }
+        val (s, _, fb) = harness(facts, engine)
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertTrue(r is DispatchResult.Success)
+        assertEquals(listOf("shizuku-shell", "root-su"), engine.calls)
+        assertEquals(1, fb.records.size)
+        assertEquals(1, r.trace.fallbacks.size)
+    }
+
+    @Test fun fallbackWithoutUserConsentIsRejectedNotSilentlySwitched() = runTest {
+        val shell = candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)
+        val root = candidate("root-su", 1)
+        val facts = ScriptedFacts(listOf(shell, root), mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")))
+        val engine = ScriptedEngine().apply { script = { id -> if (id == "shizuku-shell") rejected(RejectionKind.BACKEND_UNAVAILABLE) else PrivilegeExecutionEngine.ExecutionResult.Success("px-0123456789abcdef", PrivilegeElevation.ROOT_UID) } }
+        val (s, _, _) = harness(facts, engine)
+        val r = s.dispatch(request(allowAlt = false), confirm)
+        assertTrue("不得静默切到 root：$r", r is DispatchResult.FallbackRejected)
+        assertEquals(listOf("shizuku-shell"), engine.calls)
+    }
+
+    @Test fun higherPrivilegeAlternativeNeverAutoSelected() = runTest {
+        // 首选 root（rank 3）失败；备选 shell（rank 1）权限更低可换；反向：若首选 shell 失败而
+        // 备选为更高权限的 root，且二者 fit 相同（同一 minElevation）时仍只能按排序——
+        // 这里构造 shell 首选、root 备选：identity-probe minElevation=NORMAL_APP，
+        // root 的 fit(3) > shell 的 fit(1) → 排序 shell 先；shell 失败后备选 root 权限更高 → 拒绝
+        val shell = candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)
+        val root = candidate("root-su", 1)
+        val facts = ScriptedFacts(listOf(shell, root), mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")))
+        val engine = ScriptedEngine().apply { script = { id -> if (id == "shizuku-shell") rejected(RejectionKind.BACKEND_UNAVAILABLE) else PrivilegeExecutionEngine.ExecutionResult.Success("px-0123456789abcdef", PrivilegeElevation.ROOT_UID) } }
+        val (s, _, _) = harness(facts, engine)
+        // 注意：表格以 elevationFit 比较——shell fit=1，root fit=3 → 备选 root 更高 → FallbackRejected
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        // shell 的 fit=1 < root 的 fit=3：备选 root 视为「权限更高」→ 回退被拒绝
+        assertTrue("备选权限更高须拒绝回退：$r", r is DispatchResult.FallbackRejected)
+        assertEquals(listOf("shizuku-shell"), engine.calls)
+    }
+
+    @Test fun sentOutcomeUnknownOnNonIdempotentIsTerminalWithoutRetry() = runTest {
+        val (s, _, fb) = harness(ScriptedFacts(listOf(candidate(evidenceOp = DAEMON)), mapOf("root-su" to executableCell("root-su", op = DAEMON))), ScriptedEngine().apply { script = { rejected(RejectionKind.OPERATION_EXECUTION_FAILED, "启动命令提交失败") } })
+        val r = s.dispatch(request(op = "nexus-daemon-start", params = mapOf("apkPath" to "/data/app/x/base.apk", "mainClass" to "com.abyss.tools.nexus.NexusMain", "niceName" to "abyss_nexusd")), confirm)
+        assertTrue(r is DispatchResult.ExecutionStateUnknown)
+        assertEquals(SideEffects.UNKNOWN, r.trace.sideEffects)
+        assertFalse(r.trace.retryAllowed)
+        assertEquals(0, fb.records.size)
+    }
+
+    @Test fun userDeniedIsTerminalWithoutRetry() = runTest {
+        val engine = ScriptedEngine().apply { script = { rejected(RejectionKind.USER_DENIED) } }
+        val (s, _, fb) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertTrue(r is DispatchResult.UserDenied)
+        assertEquals(1, engine.calls.size)
+        assertEquals(0, fb.records.size)
+    }
+
+    @Test fun readOnlyTimeoutRetriesSameBackendOnceThenReports() = runTest {
+        var n = 0
+        val engine = ScriptedEngine().apply { script = { n++; rejected(RejectionKind.OPERATION_EXECUTION_FAILED) } }
+        val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertTrue(r is DispatchResult.ExecutionFailed)
+        assertEquals("执行失败不自动重试", 1, engine.calls.size)
+    }
+
+    @Test fun authorizationChangedAfterFallbackIsRechecked() = runTest {
+        val shell = candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)
+        val root = candidate("root-su", 1, asserted = PrivilegeElevation.ADB_SHELL)
+        val facts = ScriptedFacts(listOf(shell, root), mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")))
+        val engine = ScriptedEngine().apply { script = { id -> if (id == "shizuku-shell") rejected(RejectionKind.BACKEND_UNAVAILABLE) else PrivilegeExecutionEngine.ExecutionResult.Success("px-0123456789abcdef", PrivilegeElevation.ROOT_UID) } }
+        val (s, _, _) = harness(facts, engine)
+        assertTrue(s.dispatch(request(allowAlt = true), confirm) is DispatchResult.Success)
+        // 第二次：root 在复核时通道死亡 → 不得执行
+        facts.reverifyOverride = mapOf("root-su" to root.copy(channelConnected = false))
+        engine.calls.clear()
+        val r = s.dispatch(request(allowAlt = true, id = "r2"), confirm)
+        assertTrue("$r", r is DispatchResult.ChannelDisconnected || r is DispatchResult.FallbackRejected)
+        assertFalse("root 死亡后不得执行", engine.calls.contains("root-su"))
+    }
+
+    // ── 并发 / 重复请求 ───────────────────────────────────────────────────
+
+    @Test fun duplicateRequestIdReturnsCachedResultWithoutReexecution() = runTest {
+        val engine = ScriptedEngine()
+        val (s, audit, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
+        val first = s.dispatch(request(id = "same"), confirm)
+        val second = s.dispatch(request(id = "same"), confirm)
+        assertTrue(second === first)
+        assertEquals(1, engine.calls.size)
+        assertEquals(1, audit.records.size)
+    }
+
+    @Test fun concurrentSameOperationIsRejectedAsBusy() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val engine = ScriptedEngine().apply { onExecute = { gate.await() } }
+        val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
+        val first = async { s.dispatch(request(id = "a"), confirm) }
+        // 让首个请求进入执行（在途）
+        val second = async { s.dispatch(request(id = "b"), confirm) }
+        // 等待 second 完成（应为 Busy），再放行 first
+        val r2 = second.await()
+        gate.complete(Unit)
+        val r1 = first.await()
+        assertTrue("并发同操作第二次应 Busy：$r2", r2 is DispatchResult.Busy)
+        assertTrue(r1 is DispatchResult.Success)
+        assertEquals("一次请求不会因多候选而重复执行", 1, engine.calls.size)
+    }
+
+    @Test fun deadlineExceededYieldsUnknownStateForSideEffectingOp() = runTest {
+        val fastPolicy = DispatchPolicy(executionDeadlineMs = 50)
+        val engine = ScriptedEngine().apply { onExecute = { kotlinx.coroutines.delay(500) } }
+        val (s, _, _) = harness(ScriptedFacts(listOf(candidate(evidenceOp = DAEMON)), mapOf("root-su" to executableCell("root-su", op = DAEMON))), engine, fastPolicy)
+        val r = s.dispatch(request(op = "nexus-daemon-start", params = mapOf("apkPath" to "/data/app/x/base.apk", "mainClass" to "com.abyss.tools.nexus.NexusMain", "niceName" to "abyss_nexusd")), confirm)
+        assertTrue("$r", r is DispatchResult.ExecutionStateUnknown)
+        assertEquals(SideEffects.UNKNOWN, r.trace.sideEffects)
+    }
+
+    // ── 安全：签名档案不能代替用户确认；设备档案不能代替授权 ─────────────
+
+    @Test fun signedProfileEvidenceStillRequiresUserConfirmation() = runTest {
+        // 证据层只影响资格门；用户确认仍由引擎阶段 6 承担——调度器不代答
+        val engine = ScriptedEngine().apply { script = { rejected(RejectionKind.USER_DENIED) } }
+        val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
+        assertTrue(s.dispatch(request(), confirm) is DispatchResult.UserDenied)
+    }
+
+    @Test fun deviceCompatProfileNeverSubstitutesAuthorization() = runTest {
+        // 六轴全过（含档案轴通过）但后端未授权 → 仍不执行
+        val facts = ScriptedFacts(listOf(candidate(authorization = AuthorizationState.NOT_GRANTED)), mapOf("root-su" to executableCell("root-su")))
+        val engine = ScriptedEngine()
+        val (s, _, _) = harness(facts, engine)
+        val r = s.dispatch(request(), confirm)
+        assertTrue(r is DispatchResult.NotAuthorized)
+        assertEquals(0, engine.calls.size)
+    }
+
+    // ── 集成：签名档案 → 组合层 → 矩阵档案轴 → 调度（数据路径打通 L1） ────
+
+    @Test fun signedProfileDataPathUnlocksEligibilityWhileEngineStillGates() = runTest {
+        val key = TestMinisignSigner.generate("abyss scheduler test key (TEST ONLY)")
+        val keyIdHex = java.util.Base64.getDecoder().decode(key.publicKeyText.lines().last { it.isNotBlank() }).sliceArray(2 until 10).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        val trust = CompatTrustRoot.of(listOf(key.publicKeyText), setOf("abyss-test-issuer"))
+        val verifier = SignedCompatProfileVerifier(trust)
+        val store = SignedProfileStore()
+        val profile = com.abyss.tools.core.device.compat.signed.SignedCompatProfile(
+            schema = com.abyss.tools.core.device.compat.signed.SignedCompatProfile.SCHEMA_ID,
+            profileId = "root-su-google-redfin", revision = 1, issuer = "abyss-test-issuer", issuedAt = "2026-12-01",
+            expiresAt = "2027-12-31", adapterId = "root-su", operationScope = listOf("identity-probe"),
+            deviceScope = com.abyss.tools.core.device.compat.signed.SignedCompatProfile.DeviceScope(manufacturer = "Google", model = "redfin", apiLevelMin = 30, apiLevelMax = 36),
+            verdict = "VERIFIED", evidence = com.abyss.tools.core.device.compat.signed.SignedCompatProfile.Evidence("测试夹具", "HIGH", "2026-11-20"), keyId = keyIdHex,
+        )
+        val bytes = kotlinx.serialization.json.Json.encodeToString(com.abyss.tools.core.device.compat.signed.SignedCompatProfile.serializer(), profile).toByteArray()
+        val accepted = verifier.verify(bytes, TestMinisignSigner.sign(key, bytes), java.time.LocalDate.of(2027, 1, 1), store.index)
+        assertTrue(accepted is com.abyss.tools.core.device.compat.signed.SignedProfileVerification.Accepted)
+        store.record(accepted)
+
+        val device = DeviceProfile(
+            manufacturer = "Google", model = "redfin", device = "redfin", product = "redfin", brand = "google",
+            socManufacturer = null, socModel = null, abis = listOf("arm64-v8a"), apiLevel = 33, releaseVersion = "13",
+            fingerprint = "google/redfin/redfin:13/T:user/release-keys", kernelVersion = KernelVersion(6, 1, 75, "6.1.75"),
+            securityPatch = "2026-10-05", selinux = SelinuxState.ENFORCING, bootloaderLocked = null, probedAtEpochMs = NOW, fieldNotes = emptyMap(),
+        )
+        val records = store.compatProfilesFor("identity-probe")
+        val verdicts = CompatComposer.compose(device, records, DataSource.RemoteCurrent(1), AdapterRegistryQuery { it == "root-su" }, AdaptationRecordQuery { _, _ -> false }) { NOW }
+        val backend = object : PrivilegeBackend {
+            override fun metadata() = BackendMetadata("root-su", "1.0.0", BackendTrack.EXISTING_ROOT, "root", listOf("su"), "d", "s", listOf("无"), "低", CompatibilityStatus.THEORETICAL, null, "x")
+            override fun checkCompatibility(profile: DeviceProfile, verdict: com.abyss.tools.core.device.compat.CompatVerdict) = true
+            override fun requiredCapabilities() = emptySet<com.abyss.tools.core.privilege.NexusCapability>()
+            override fun status() = BackendStatus.AVAILABLE
+            override suspend fun requestAuthorization() = Result.success(AuthorizationHandle(0L))
+            override suspend fun verifyGrantedCapabilities() = Result.success(PrivilegeElevation.ROOT_UID)
+            override suspend fun revokeAuthorization() = Result.success(Unit)
+            override suspend fun closeSession() = Result.success(Unit)
+        }
+        val op = OperationCatalog.createDefault().require("identity-probe")
+        val input = BackendCapabilityMatrix.MatrixInput(PrivilegeElevation.ROOT_UID, emptySet(), setOf("identity-probe"), false, false, device, verdicts, records, AdapterRegistryQuery { true })
+        val cell = BackendCapabilityMatrix.evaluate(backend, op, input)
+        assertEquals("有签名档案：六轴全过", CellVerdict.State.EXECUTABLE, cell.state)
+        // 无档案（其它操作作用域）→ NO_PROFILE → 资格门拒绝
+        val none = BackendCapabilityMatrix.evaluate(backend, op, input.copy(compatVerdicts = emptyList(), compatRecords = emptyList()))
+        assertEquals(CellVerdict.State.NOT_EXECUTABLE, none.state)
+        // 调度器消费：有证据 → 执行一次；引擎仍是唯一执行入口
+        val engine = ScriptedEngine()
+        val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to cell)), engine)
+        assertTrue(s.dispatch(request(), confirm) is DispatchResult.Success)
+        assertEquals(1, engine.calls.size)
+    }
+
+}

@@ -68,7 +68,122 @@ class PrivilegeCenterController(
     private val catalog: OperationCatalog = OperationCatalog.createDefault(),
     /** P11-B：grant 轴能力快照（NexusSnapshot.capabilities——矩阵输入，只读）。 */
     private val nexusCapabilities: suspend () -> Set<NexusCapability> = { emptySet() },
+    /**
+     * P11-D：调度审计出口——非空即启用统一权限调度器路径（现役 identity-probe /
+     * nexus-daemon-start 经调度器派发，钉选 root-su；引擎 16 相位闭环仍是唯一执行入口）。
+     * null = 保持直连引擎路径（测试 / 旧装配）。
+     */
+    private val dispatchAudit: DispatchAuditSink? = null,
+    private val fallbackAudit: FallbackAuditSink? = null,
 ) {
+
+    /**
+     * P11-D · 引擎派发器：构造与直连路径**逐字段一致**的 ExecutionRequest 并调用引擎——
+     * 调度器不建立第二套执行路径；操作由目录 id 映射回 RootOperation 白名单（单源）。
+     */
+    private val engineDispatcher = EngineDispatcher { backendId, requirement, payload, confirmation ->
+        val profile: DeviceProfile? = deviceRepository.profile.value
+        val operation = RootOperation.entries.first { it.operationId == requirement.spec.operationId }
+        engine.execute(
+            PrivilegeExecutionEngine.ExecutionRequest(
+                operation = operation,
+                backendId = backendId,
+                deviceProfile = profile,
+                compatVerdicts = deviceRepository.compatibility.value,
+                compatRecords = compatRecords(),
+                userConfirmation = confirmation,
+                deviceDigest = profile?.let { runCatching { DeviceDigest.of(it) }.getOrNull() } ?: "", // 理由：摘要计算失败按空串（会话仅少一个引用位）
+                payload = payload,
+            ),
+        )
+    }
+
+    /**
+     * P11-D · 后端事实源（按通道事实逐项填充——零推断）：
+     *  - root-su：通道 = su 探测可用；授权 = 执行时用户动作（su 弹窗）；证据 = 通道探测；
+     *    断言 = 本进程最近成功断言（lastRootAssertion）
+     *  - shizuku-shell：通道 = binder 在线；授权 = 已授权 / 未授权；**不支持任何目录操作**
+     *    （真实执行面未接线——未实现能力保持未实现）
+     *  - 其余后端：无执行通道、未授权、不支持——如实不可选
+     */
+    private val controllerFacts = object : BackendFactsProvider {
+        override suspend fun candidates(operationId: String): List<BackendCandidateState> =
+            registry.all().mapIndexed { idx, b -> candidateStateOf(b, operationId, idx) }
+
+        override suspend fun matrixCells(operationId: String): Map<String, BackendCapabilityMatrix.CellVerdict> {
+            val spec = catalog.find(operationId) ?: return emptyMap()
+            return registry.all().associate { b ->
+                val id = b.metadata().id
+                val declared = if (id == RootSuBackend.BACKEND_ID) BackendOverviewFactory.rootSuDeclaredOperations(catalog) else emptySet<String>()
+                id to BackendCapabilityMatrix.evaluate(b, spec, matrixInput(b, assertedOf(b), declared))
+            }
+        }
+
+        override suspend fun reverify(backendId: String): BackendCandidateState? =
+            registry.find(backendId)?.let { candidateStateOf(it, RootOperation.IDENTITY_PROBE.operationId, 0) }
+    }
+
+    /** 统一权限调度器（审计出口接线时启用）。 */
+    private val scheduler: PrivilegeScheduler? = dispatchAudit?.let { audit ->
+        PrivilegeScheduler(catalog, controllerFacts, engineDispatcher, audit, fallbackAudit ?: FallbackAuditSink { _, _, _ -> })
+    }
+
+    private fun assertedOf(b: com.abyss.tools.core.privilege.backend.PrivilegeBackend): PrivilegeElevation? = when {
+        b is RootSuBackend -> lastRootAssertion
+        b is ShellProviderBackend -> b.asserted
+        else -> null
+    }
+
+    private fun candidateStateOf(
+        b: com.abyss.tools.core.privilege.backend.PrivilegeBackend,
+        operationId: String,
+        order: Int,
+    ): BackendCandidateState {
+        val id = b.metadata().id
+        val availability = _state.value.availability
+        val isRoot = id == RootSuBackend.BACKEND_ID
+        val shell = (b as? ShellProviderBackend)?.channelSnapshot()
+        val connected = when {
+            isRoot -> availability?.probeUsable == true
+            shell != null -> shell.binderAlive
+            else -> false
+        }
+        val supports = isRoot && operationId in BackendOverviewFactory.rootSuDeclaredOperations(catalog)
+        val evidence = if (connected) CapabilityEvidence(operationId, CapabilityEvidence.Source.PROBED, System.currentTimeMillis(), null) else null
+        return BackendCandidateState(
+            backendId = id,
+            displayName = b.metadata().displayName,
+            track = b.metadata().track,
+            registered = true,
+            initialized = true,
+            channelConnected = connected,
+            authorization = when {
+                isRoot -> AuthorizationState.EXECUTION_TIME_USER_ACTION
+                shell != null && shell.authorized -> AuthorizationState.GRANTED
+                else -> AuthorizationState.NOT_GRANTED
+            },
+            supportsOperation = supports,
+            capabilityEvidence = evidence,
+            assertedElevation = assertedOf(b),
+            compatDeterminable = deviceRepository.profile.value != null,
+            status = b.status(),
+            inFlight = engine.isInFlight(id),
+            registrationOrder = order,
+        )
+    }
+
+    /** 用户确认门（pending UI——两条路径共用；引擎绝不代答）。 */
+    private fun gateConfirmation(): PrivilegeExecutionEngine.UserConfirmation = PrivilegeExecutionEngine.UserConfirmation { operation, backendName ->
+        val gate = CompletableDeferred<Boolean>()
+        pendingGate = gate
+        _state.value = _state.value.copy(
+            pending = PendingUi(operationTitle = operation.displayName, riskNote = operation.riskNote, backendName = backendName),
+        )
+        val answer = gate.await()
+        _state.value = _state.value.copy(pending = null)
+        pendingGate = null
+        answer
+    }
 
     /** su 探测结论（null = 尚未探测）。 */
     data class AvailabilityUi(
@@ -173,47 +288,53 @@ class PrivilegeCenterController(
      */
     fun runIdentityProbe() {
         scope.launch {
-            val profile: DeviceProfile? = deviceRepository.profile.value
-            val request = PrivilegeExecutionEngine.ExecutionRequest(
-                operation = RootOperation.IDENTITY_PROBE,
-                backendId = RootSuBackend.BACKEND_ID,
-                deviceProfile = profile,
-                compatVerdicts = deviceRepository.compatibility.value,
-                compatRecords = compatRecords(),
-                userConfirmation = PrivilegeExecutionEngine.UserConfirmation { operation, backendName ->
-                    // 展示操作内容与风险 → 挂起等待用户明确结论（true / false）
-                    val gate = CompletableDeferred<Boolean>()
-                    pendingGate = gate
-                    _state.value = _state.value.copy(
-                        pending = PendingUi(
-                            operationTitle = operation.displayName,
-                            riskNote = operation.riskNote,
-                            backendName = backendName,
-                        ),
-                    )
-                    val answer = gate.await()
-                    _state.value = _state.value.copy(pending = null)
-                    pendingGate = null
-                    answer
-                },
-                deviceDigest = profile?.let { runCatching { DeviceDigest.of(it) }.getOrNull() } ?: "", // 理由：摘要计算失败按空串（会话仅少一个引用位）
-            )
-            when (val result = engine.execute(request)) {
-                is PrivilegeExecutionEngine.ExecutionResult.Success -> {
-                    // P11-B D2-3：S4 断言缓存 = 进程生命周期内存态（重启清零；仅成功路径写入）
-                    lastRootAssertion = result.elevation
-                    _state.value = _state.value.copy(
-                        lastElevation = result.elevation.label,
-                        lastResultHint = "身份断言通过：${result.elevation.label}（会话 ${result.sessionId}）",
-                    )
+            val s = scheduler
+            if (s != null) {
+                // P11-D：经统一调度器（钉选 root-su——用户点击「Root 身份验证」即明确选择该权限模式）
+                when (val r = s.dispatch(DispatchRequest(operationId = RootOperation.IDENTITY_PROBE.operationId, mode = DispatchMode.Pinned(RootSuBackend.BACKEND_ID), requestId = java.util.UUID.randomUUID().toString()), gateConfirmation())) {
+                    is DispatchResult.Success -> {
+                        // P11-B D2-3：S4 断言缓存 = 进程生命周期内存态（重启清零；仅成功路径写入）
+                        lastRootAssertion = r.elevation
+                        _state.value = _state.value.copy(
+                            lastElevation = r.elevation.label,
+                            lastResultHint = "身份断言通过：${r.elevation.label}（会话 ${r.sessionId}）",
+                        )
+                    }
+                    else -> _state.value = _state.value.copy(lastResultHint = "未完成：${r.trace.humanDetail}")
                 }
-                is PrivilegeExecutionEngine.ExecutionResult.Rejected -> _state.value = _state.value.copy(
-                    lastResultHint = "未完成：${result.humanDetail}",
-                )
+            } else {
+                legacyIdentityProbe()
             }
             refreshSessions()
             refreshAvailability()
             refreshOverviews() // S4 变化 → S5 六轴重判（五层状态即时反映断言事实）
+        }
+    }
+
+    /** 直连引擎路径（未接线调度审计时的原路径——行为零变化）。 */
+    private suspend fun legacyIdentityProbe() {
+        val profile: DeviceProfile? = deviceRepository.profile.value
+        val request = PrivilegeExecutionEngine.ExecutionRequest(
+            operation = RootOperation.IDENTITY_PROBE,
+            backendId = RootSuBackend.BACKEND_ID,
+            deviceProfile = profile,
+            compatVerdicts = deviceRepository.compatibility.value,
+            compatRecords = compatRecords(),
+            userConfirmation = gateConfirmation(),
+            deviceDigest = profile?.let { runCatching { DeviceDigest.of(it) }.getOrNull() } ?: "", // 理由：摘要计算失败按空串（会话仅少一个引用位）
+        )
+        when (val result = engine.execute(request)) {
+            is PrivilegeExecutionEngine.ExecutionResult.Success -> {
+                // P11-B D2-3：S4 断言缓存 = 进程生命周期内存态（重启清零；仅成功路径写入）
+                lastRootAssertion = result.elevation
+                _state.value = _state.value.copy(
+                    lastElevation = result.elevation.label,
+                    lastResultHint = "身份断言通过：${result.elevation.label}（会话 ${result.sessionId}）",
+                )
+            }
+            is PrivilegeExecutionEngine.ExecutionResult.Rejected -> _state.value = _state.value.copy(
+                lastResultHint = "未完成：${result.humanDetail}",
+            )
         }
     }
 
@@ -231,42 +352,47 @@ class PrivilegeCenterController(
         onFinished: (String) -> Unit = {},
     ) {
         scope.launch {
-            val profile: DeviceProfile? = deviceRepository.profile.value
-            val request = PrivilegeExecutionEngine.ExecutionRequest(
-                operation = RootOperation.NEXUS_DAEMON_START,
-                backendId = RootSuBackend.BACKEND_ID,
-                deviceProfile = profile,
-                compatVerdicts = deviceRepository.compatibility.value,
-                compatRecords = compatRecords(),
-                userConfirmation = PrivilegeExecutionEngine.UserConfirmation { operation, backendName ->
-                    // 展示操作内容与风险 → 挂起等待用户明确结论（true / false）
-                    val gate = CompletableDeferred<Boolean>()
-                    pendingGate = gate
-                    _state.value = _state.value.copy(
-                        pending = PendingUi(
-                            operationTitle = operation.displayName,
-                            riskNote = operation.riskNote,
-                            backendName = backendName,
-                        ),
-                    )
-                    val answer = gate.await()
-                    _state.value = _state.value.copy(pending = null)
-                    pendingGate = null
-                    answer
-                },
-                deviceDigest = profile?.let { runCatching { DeviceDigest.of(it) }.getOrNull() } ?: "", // 理由：摘要计算失败按空串（会话仅少一个引用位）
-                payload = com.abyss.tools.core.privilege.backend.rootsu.OperationPayload.NexusDaemonStart(spec),
-            )
-            val note = when (val result = engine.execute(request)) {
-                is PrivilegeExecutionEngine.ExecutionResult.Success ->
-                    "Root 启动已提交（会话 ${result.sessionId}）——daemon 就绪由 Binder 探测裁决"
-                is PrivilegeExecutionEngine.ExecutionResult.Rejected ->
-                    "Root 启动未完成：${result.humanDetail}" +
-                        (if (result.reason == PrivilegeExecutionEngine.RejectionKind.PREFLIGHT_REJECTED) {
-                            "——可改用下方「无线调试 / 电脑 ADB」激活命令"
-                        } else {
-                            ""
-                        })
+            val s = scheduler
+            val note = if (s != null) {
+                // P11-D：经统一调度器（钉选 root-su；载荷封闭——引擎阶段 0 校验 apkPath 等值）
+                val r = s.dispatch(
+                    DispatchRequest(
+                        operationId = RootOperation.NEXUS_DAEMON_START.operationId,
+                        params = mapOf("apkPath" to spec.apkPath, "mainClass" to spec.mainClass, "niceName" to spec.niceName),
+                        mode = DispatchMode.Pinned(RootSuBackend.BACKEND_ID),
+                        requestId = java.util.UUID.randomUUID().toString(),
+                        payload = com.abyss.tools.core.privilege.backend.rootsu.OperationPayload.NexusDaemonStart(spec),
+                    ),
+                    gateConfirmation(),
+                )
+                when (r) {
+                    is DispatchResult.Success -> "Root 启动已提交（会话 ${r.sessionId}）——daemon 就绪由 Binder 探测裁决"
+                    else -> "Root 启动未完成：${r.trace.humanDetail}" +
+                        (if (r is DispatchResult.EligibilityInsufficient) "——可改用下方「无线调试 / 电脑 ADB」激活命令" else "")
+                }
+            } else {
+                val profile: DeviceProfile? = deviceRepository.profile.value
+                val request = PrivilegeExecutionEngine.ExecutionRequest(
+                    operation = RootOperation.NEXUS_DAEMON_START,
+                    backendId = RootSuBackend.BACKEND_ID,
+                    deviceProfile = profile,
+                    compatVerdicts = deviceRepository.compatibility.value,
+                    compatRecords = compatRecords(),
+                    userConfirmation = gateConfirmation(),
+                    deviceDigest = profile?.let { runCatching { DeviceDigest.of(it) }.getOrNull() } ?: "", // 理由：摘要计算失败按空串（会话仅少一个引用位）
+                    payload = com.abyss.tools.core.privilege.backend.rootsu.OperationPayload.NexusDaemonStart(spec),
+                )
+                when (val result = engine.execute(request)) {
+                    is PrivilegeExecutionEngine.ExecutionResult.Success ->
+                        "Root 启动已提交（会话 ${result.sessionId}）——daemon 就绪由 Binder 探测裁决"
+                    is PrivilegeExecutionEngine.ExecutionResult.Rejected ->
+                        "Root 启动未完成：${result.humanDetail}" +
+                            (if (result.reason == PrivilegeExecutionEngine.RejectionKind.PREFLIGHT_REJECTED) {
+                                "——可改用下方「无线调试 / 电脑 ADB」激活命令"
+                            } else {
+                                ""
+                            })
+                }
             }
             _state.value = _state.value.copy(lastResultHint = note)
             onFinished(note)

@@ -32,7 +32,7 @@ data class BackendCandidateState(
     val supportsOperation: Boolean,
     /** 能力证据来源与时效（null = 无证据——不得凭后端名称或型号推断能力）。 */
     val capabilityEvidence: CapabilityEvidence?,
-    /** 身份轴：最近断言等级（S4，null = 未断言——唯一可信源是读回断言）。 */
+    /** 身份轴：最近断言等级（S4；null = 本进程尚未断言——闭环内断言将先行建立，失败即拒绝）。 */
     val assertedElevation: PrivilegeElevation?,
     /** 档案轴可判定性：当前设备兼容性是否可判定（false = 无法判定 → 不猜测）。 */
     val compatDeterminable: Boolean,
@@ -60,7 +60,19 @@ data class CapabilityEvidence(
     /** 证据覆盖的能力（人话标识，如「三段读回断言」）。 */
     val capability: String = "identity-readback",
 ) {
-    enum class Source { DECLARED, ASSERTED }
+    enum class Source {
+        /** 后端自报声明（不采信为能力证据——白名单轴另算）。 */
+        DECLARED,
+
+        /** 读回断言（S4——唯一可信源）。 */
+        ASSERTED,
+
+        /**
+         * 通道探测（S1/S2：su 二进制在位且管理器已装 / binder 在线）——只证明「通道可尝试」，
+         * 不证明身份；身份由引擎闭环内断言（阶段 8）在**任何执行之前**建立。
+         */
+        PROBED,
+    }
 
     /** 过期判定：显式有效期优先；否则按策略 TTL 自采集时间起算（null = 进程生命周期内有效）。 */
     fun isExpired(nowEpochMs: Long, ttlMs: Long? = null): Boolean {

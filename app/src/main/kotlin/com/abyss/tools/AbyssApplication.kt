@@ -756,6 +756,27 @@ object ServiceRegistry {
                 nexusCapabilities = {
                     runCatching { privilegeClient.snapshot().capabilities }.getOrDefault(emptySet()) // 理由：快照读取失败按空集（grant 轴 fail-closed）
                 },
+                // P11-D：统一权限调度器审计出口——接线即启用调度路径（钉选 root-su；引擎闭环仍唯一执行入口）。
+                // 只记标识 / 枚举 / 计数（零命令内容、零参数）。
+                dispatchAudit = com.abyss.tools.core.privilege.backend.schedule.DispatchAuditSink { rec ->
+                    DiagnosticsLog.info(
+                        DiagnosticsLog.Kind.GENERAL,
+                        "privilege-dispatch",
+                        "dispatch=${rec.dispatchId} op=${rec.operationId} outcome=${rec.outcomeKind} " +
+                            "backend=${rec.selectedBackendId} phase=${rec.phase} sent=${rec.executionRequestSent} " +
+                            "sideEffects=${rec.sideEffects} rejected=${rec.rejectedCandidateCount} fallbacks=${rec.fallbackCount} ${rec.durationMs}ms",
+                    )
+                },
+                // 回退审计（BACKEND_FALLBACK）：每次候选切换 / 重试单独落归墟审计链——自动行为对用户可见
+                fallbackAudit = com.abyss.tools.core.privilege.backend.schedule.FallbackAuditSink { rec, dispatchId, operationId ->
+                    nexusAudit.record(
+                        com.abyss.tools.core.privilege.NexusAuditEvent(
+                            kind = com.abyss.tools.core.privilege.NexusAuditKind.BACKEND_FALLBACK,
+                            atEpochMs = rec.atEpochMs,
+                            detail = "dispatch=$dispatchId op=$operationId ${rec.decision} ${rec.cause} ${rec.fromBackendId ?: "-"}→${rec.toBackendId ?: "-"}",
+                        ),
+                    )
+                },
             )
         }
         // ADR-020 D-4 授权点桥：会话令牌签发前经归墟取权裁决（双读窗口见 NexusMigration）。
