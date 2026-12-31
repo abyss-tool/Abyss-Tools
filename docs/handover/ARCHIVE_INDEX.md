@@ -105,7 +105,22 @@ docs/
 | [`qa/test-reports/2026-12-31_P9_设备识别体系测试报告.md`](../qa/test-reports/2026-12-31_P9_设备识别体系测试报告.md) | 测试报告 | 终态 | PR #427 / #428 / #429 |
 | [`reviews/security/2026-12-31_P9安全审查报告.md`](../reviews/security/2026-12-31_P9安全审查报告.md) | 安全审查（十六项红线） | 终态 | DL-018 |
 | `implementation/P3 … P8/`（各批技术方案与实施记录）· `qa/test-reports/2026-12-29_P3*…2026-12-31_P8-*`（索引见 [`qa/test-reports/README.md`](../qa/test-reports/README.md)）· `reviews/security/2026-12-29_P2-B…P7安全审查报告.md` | 实施记录 / 测试报告 / 安全审查 | 终态 | DL-012～DL-017 |
-| [`project/DECISION_LOG.md`](../project/DECISION_LOG.md)（DL-001～DL-018） | 决策日志 | ACTIVE | 各 PR |
+| [`project/DECISION_LOG.md`](../project/DECISION_LOG.md)（DL-001～DL-019） | 决策日志 | ACTIVE | 各 PR |
+
+### 2.8 P10 批次补登（2026-12-31；DL-019 设备档案体系）
+
+| 文件 | 类别 | 状态 | 关联 |
+|---|---|---|---|
+| [`reviews/quality/2026-12-31_P10代码基线审计报告.md`](../reviews/quality/2026-12-31_P10代码基线审计报告.md) | 代码基线审计 | 终态 | DL-019 |
+| [`implementation/P10/P10技术方案与实施规格.md`](../implementation/P10/P10技术方案与实施规格.md) | 技术方案 / 实施规格（0.2） | 终态 | DL-019 / DC-028 |
+| [`implementation/P10/P10设备档案模型说明.md`](../implementation/P10/P10设备档案模型说明.md) | 模型说明 | 终态 | DC-028 |
+| [`implementation/P10/P10-Repository与存储设计.md`](../implementation/P10/P10-Repository与存储设计.md) | 仓库 / 存储设计 | 终态 | DC-028 |
+| [`implementation/P10/P10实施记录.md`](../implementation/P10/P10实施记录.md) | 实施记录（P10-0～E，两轮独立审查处置） | 终态 | DL-019 |
+| [`implementation/P10/P10档案覆盖与证据矩阵.md`](../implementation/P10/P10档案覆盖与证据矩阵.md) | 覆盖 / 证据矩阵（JVM / 模拟器 / 真机 UNTESTED） | 终态 | DC-028 |
+| [`qa/test-reports/2026-12-31_P10_设备档案体系测试报告.md`](../qa/test-reports/2026-12-31_P10_设备档案体系测试报告.md) | 测试报告 | 终态 | DL-019 |
+| [`reviews/security/2026-12-31_P10安全审查报告.md`](../reviews/security/2026-12-31_P10安全审查报告.md) | 安全审查（红线逐项 + 审查处置） | 终态 | DL-019 |
+| [`reviews/PR/2026-12-31_P10完整研发与验收报告.md`](../reviews/PR/2026-12-31_P10完整研发与验收报告.md) | 正式验收报告 | 终态 | DL-019 |
+| [`abyss-specs/07-数据契约/DC-028-abyss-device-archive-v1.md`](../abyss-specs/07-数据契约/DC-028-abyss-device-archive-v1.md) · [`abyss-specs/07-数据契约/DC-027-abyss-compat-v1.md`](../abyss-specs/07-数据契约/DC-027-abyss-compat-v1.md)（0.5 §8.1） | 契约 | 已实施 | DC-028 / DC-027 |
 
 ## 3. 存量过程文档编目（本批次前已在库，纳入索引）
 
@@ -146,5 +161,6 @@ ACTIVE（在维护）｜PENDING_APPROVAL（待负责人）｜待确认（蓝图�
 | 0.6 | 2026-12-29 | P2-A 完成批次：测试报告入索引；实施记录 / ROADMAP / 状态同步。 |
 | 0.7 | 2026-12-31 | P8 收尾批（DL-018）：新增 §2.7 P3～P9 批次补登（路线图 / P8 收尾报告 / P8-F 报告 / P9 审计 / P9 设计 / 决策日志）。 |
 | 0.8 | 2026-12-31 | P9 完成态：§2.7 补登 P9 实施记录 / 识别矩阵 / 测试报告 / 安全审查；设计文档状态改终态；会话交接补 `2026-12-31_P8收尾与P9交付`。 |
+| 0.9 | 2026-12-31 | P10 完成态（DL-019 执行完毕）：新增 §2.8 P10 批次补登（审计 / 设计 / 模型 / 存储 / 实施记录 / 证据矩阵 / 测试报告 / 安全审查 / 验收报告 / 契约）。 |
 | 0.5 | 2026-12-29 | 签批包移入 approved（DL-010 代行裁决）；新增代行裁决记录行。 |
 | 0.4 | 2026-12-29 | 签批包 9 文件 + 编码启动准备 + 新会话记录入索引；旧版三文档标历史版本；子仓状态改为已合并。 |
