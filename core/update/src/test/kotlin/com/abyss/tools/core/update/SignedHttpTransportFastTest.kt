@@ -11,7 +11,9 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -137,20 +139,27 @@ class SignedHttpTransportFastTest {
         // 替身的请求记录若退回非并发容器，并发 add 会丢更新——上一用例的
         // `assertEquals(4, requests.size)` 就会以 expected:<4> but was:<3> 误报。
         // 这里直接以多线程压测替身的记录面，不依赖 getSignedBatch 的调度时序。
-        // 8 线程 × 6000 次：对普通 ArrayList 的丢更新实测 8/8 检出；下方结构断言再兜底一层
-        // （压测检出本质上是概率性的，结构断言保证退回非并发容器时必红）。
+        // 压测检出本质上是概率性的（独立审查复测：记录器退回 ArrayList 时多次运行均能检出，
+        // 但并非每次）；下方结构断言保证退回非并发容器时必红。
         val threads = 8
         val perThread = 6_000
         val t = ConditionalFakeTransport(mapOf(versionUrl to "hello"), delayMs = 0)
         val gate = CountDownLatch(1)
+        val workerFailures = ConcurrentLinkedQueue<Throwable>()
         val workers = (1..threads).map {
             Thread {
-                gate.await()
-                repeat(perThread) { t.getBytesConditional(versionUrl, null) }
+                try {
+                    check(gate.await(30, TimeUnit.SECONDS)) { "起跑门超时" }
+                    repeat(perThread) { t.getBytesConditional(versionUrl, null) }
+                } catch (e: Throwable) {
+                    // 工作线程的异常不会让 JUnit 失败，必须带回主线程断言
+                    workerFailures += e
+                }
             }.apply { start() }
         }
         gate.countDown()
         workers.forEach { it.join() }
+        assertTrue("工作线程异常：$workerFailures", workerFailures.isEmpty())
 
         assertTrue(
             "请求记录器必须是 java.util.concurrent 并发容器（批量路径多 IO 线程并发写入）",
