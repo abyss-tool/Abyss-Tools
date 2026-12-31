@@ -87,9 +87,6 @@ import com.abyss.tools.core.designsystem.glass.MonoBarHeight
 import com.abyss.tools.core.designsystem.glass.NavGlyph
 import com.abyss.tools.core.designsystem.glass.NavGlyphRowVerticalPadding
 import com.abyss.tools.core.designsystem.theme.mono.MonoLedStrip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 /**
  * ARC-015 §4.4：演出海报档底栏 —— 50dp 高度条排（10pt 间隔，风格卡

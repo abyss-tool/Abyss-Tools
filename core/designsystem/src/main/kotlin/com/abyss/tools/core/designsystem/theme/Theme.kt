@@ -488,7 +488,12 @@ fun AbyssTheme(
     // —— 玻璃开关与外观参数保持用户原值，HUD 作用域内由 HudGlassSpec 外观
     // 变体接管观感（AC-11 隔离裁决）；其余档位由各主题规格自带（平涂档
     // 同构保底注入，真实观感由 AbyssGlassSurface 各档早退分支表达）。
-    val glassPalette = spec.glassPalette(isDark, dynamicScheme)
+    // 动态取色档（仅 BASE）：派生色板读 MaterialTheme，须在 Composable 侧派生
+    val glassPalette = if (dynamicScheme != null) {
+        derivedGlassPalette(isDark)
+    } else {
+        spec.glassPalette(isDark, dynamicScheme)
+    }
     // 动效方案（U1）：物理弹簧体系取代 duration/easing；reduced motion 总闸
     val motionScheme = if (rememberReducedMotion()) {
         MotionScheme.standard()

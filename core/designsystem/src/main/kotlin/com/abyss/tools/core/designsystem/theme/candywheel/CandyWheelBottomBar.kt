@@ -87,9 +87,6 @@ import com.abyss.tools.core.designsystem.glass.MonoBarHeight
 import com.abyss.tools.core.designsystem.glass.NavGlyph
 import com.abyss.tools.core.designsystem.glass.NavGlyphRowVerticalPadding
 import com.abyss.tools.core.designsystem.theme.mono.MonoLedStrip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 /**
  * ARC-021 §4.4 · Candy Wheel 底栏 —— 控制环语汇浮动条。
