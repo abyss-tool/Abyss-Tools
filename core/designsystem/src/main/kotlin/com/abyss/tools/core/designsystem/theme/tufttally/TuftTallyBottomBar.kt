@@ -87,9 +87,6 @@ import com.abyss.tools.core.designsystem.glass.MonoBarHeight
 import com.abyss.tools.core.designsystem.glass.NavGlyph
 import com.abyss.tools.core.designsystem.glass.NavGlyphRowVerticalPadding
 import com.abyss.tools.core.designsystem.theme.mono.MonoLedStrip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 /**
  * ARC-016 §4.4：毛线计数档底栏 —— 悬浮贴纸胶囊（风格卡 §4「floating

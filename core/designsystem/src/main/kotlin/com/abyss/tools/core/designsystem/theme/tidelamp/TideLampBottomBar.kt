@@ -87,9 +87,6 @@ import com.abyss.tools.core.designsystem.glass.MonoBarHeight
 import com.abyss.tools.core.designsystem.glass.NavGlyph
 import com.abyss.tools.core.designsystem.glass.NavGlyphRowVerticalPadding
 import com.abyss.tools.core.designsystem.theme.mono.MonoLedStrip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 /**
  * ARC-020 §4.4 · Tide Lamp 底栏 —— 浮动奶油圆角条。

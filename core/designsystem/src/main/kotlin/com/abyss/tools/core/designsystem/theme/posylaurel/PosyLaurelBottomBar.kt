@@ -87,9 +87,6 @@ import com.abyss.tools.core.designsystem.glass.MonoBarHeight
 import com.abyss.tools.core.designsystem.glass.NavGlyph
 import com.abyss.tools.core.designsystem.glass.NavGlyphRowVerticalPadding
 import com.abyss.tools.core.designsystem.theme.mono.MonoLedStrip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 
 /**
  * ARC-017 §4.4 · 花环月桂档底栏：贴底白色顶圆角条（30pt top corners）。

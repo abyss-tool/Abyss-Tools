@@ -8,7 +8,6 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import com.abyss.tools.core.common.appearance.AppearanceThemeId
 import com.abyss.tools.core.designsystem.glass.AbyssGlassPalette
-import com.abyss.tools.core.designsystem.glass.derivedGlassPalette
 import com.abyss.tools.core.designsystem.theme.AbyssDarkColors
 import com.abyss.tools.core.designsystem.theme.AbyssLightColors
 import com.abyss.tools.core.designsystem.theme.AbyssShapes
@@ -35,12 +34,8 @@ object BaseThemeSpec : AbyssThemeSpec {
 
     override fun shapes(): Shapes = AbyssShapes
 
+    // 动态取色档的派生色板是 @Composable（读 MaterialTheme），由宿主 AbyssTheme
+    // 在 dynamicScheme 非空时直接派生；本方法只负责固定明暗档。
     override fun glassPalette(isDark: Boolean, dynamicScheme: ColorScheme?): AbyssGlassPalette =
-        if (dynamicScheme != null) {
-            derivedGlassPalette(isDark)
-        } else if (isDark) {
-            AbyssGlassPalette.Dark
-        } else {
-            AbyssGlassPalette.Light
-        }
+        if (isDark) AbyssGlassPalette.Dark else AbyssGlassPalette.Light
 }
