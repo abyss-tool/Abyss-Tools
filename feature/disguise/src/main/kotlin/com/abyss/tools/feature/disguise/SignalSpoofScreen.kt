@@ -232,6 +232,8 @@ fun SignalSpoofScreen(
                 DisguiseStrategyEntry(
                     suite = DisguiseSuite.SIGNAL,
                     capabilities = (privilegeSnapshot ?: PrivilegeSnapshot()).capabilities,
+                    gateway = gateway,
+                    runner = runner,
                 )
             }
 
