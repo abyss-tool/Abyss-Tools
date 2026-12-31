@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -183,8 +184,7 @@ fun CleanerScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "共享存储一级目录合计 " + CleanerBytes.format(totalKb),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.titleMediumEmphasized,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
@@ -193,13 +193,23 @@ fun CleanerScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            IconButton(onClick = { refresh() }, enabled = !refreshing) {
-                                if (refreshing) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                } else {
-                                    Icon(imageVector = Icons.Rounded.Refresh, contentDescription = "刷新")
-                                }
-                            }
+                            AssistChip(
+                                onClick = { refresh() },
+                                enabled = !refreshing,
+                                label = {
+                                    Text(
+                                        text = if (refreshing) "扫描中" else "刷新",
+                                        style = MaterialTheme.typography.labelLargeEmphasized,
+                                    )
+                                },
+                                leadingIcon = {
+                                    if (refreshing) {
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Icon(imageVector = Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    }
+                                },
+                            )
                         }
                     }
 

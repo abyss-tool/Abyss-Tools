@@ -15,7 +15,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -42,6 +43,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.shell.ActionRunner
 import com.abyss.tools.core.shell.EffectState
 import com.abyss.tools.core.shell.ShellGateway
@@ -754,14 +756,25 @@ internal fun ChoiceChips(
     onSelect: (String?) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // GH #395：每组最多 3 档，单选收敛为 M3 SegmentedButton
         options.chunked(3).forEach { rowOptions ->
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                rowOptions.forEach { (value, label) ->
-                    FilterChip(
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                rowOptions.forEachIndexed { index, (value, label) ->
+                    HudSegmentedButton(
                         selected = selected == value,
-                        onClick = { onSelect(value) },
-                        label = { Text(text = label, color = MaterialTheme.colorScheme.onSurface) },
-                        enabled = enabled,
+                        // HudSegmentedButton 无 enabled 参数：点击侧保留原门禁
+                        onClick = { if (enabled) onSelect(value) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = rowOptions.size),
+                        label = {
+                            Text(
+                                text = label,
+                                style = if (selected == value) {
+                                    MaterialTheme.typography.labelLargeEmphasized
+                                } else {
+                                    MaterialTheme.typography.labelLarge
+                                },
+                            )
+                        },
                     )
                 }
             }
