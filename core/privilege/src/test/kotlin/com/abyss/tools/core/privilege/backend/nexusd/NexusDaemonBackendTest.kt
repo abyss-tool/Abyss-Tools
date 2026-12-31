@@ -156,8 +156,9 @@ class NexusDaemonBackendTest {
         b.requestAuthorization(null).getOrThrow()
         assertEquals(0, access.activateCalls)
         assertEquals(PrivilegeEnginePhase.AUTHORIZED, b.phase)
-        // 再次发起：重新全量评估（不复活旧结论），相位仍以读回为准
+        // 再次发起：重新全量评估（不复活旧结论），相位仍以读回为准（自报与读回一并改为 root）
         access.assertion = Result.success(shellId(0))
+        access.selfReportedUid = 0
         b.requestAuthorization(null).getOrThrow()
         assertEquals(PrivilegeElevation.ROOT_UID, b.asserted)
     }
@@ -192,8 +193,9 @@ class NexusDaemonBackendTest {
     @Test fun assertionFailsWhenChannelThrows() = runBlocking {
         val access = FakeAccess(binderAlive = true, activatedReady = true, selfReportedUid = 2000)
         access.assertion = Result.failure(IllegalStateException("grant 被拒绝"))
-        assertTrue(backend(access).verifyGrantedCapabilities().isFailure)
-        assertEquals(PrivilegeEnginePhase.VERIFICATION_FAILED, backend(access).phase)
+        val b = backend(access)
+        assertTrue(b.verifyGrantedCapabilities().isFailure)
+        assertEquals(PrivilegeEnginePhase.VERIFICATION_FAILED, b.phase)
     }
 
     @Test fun rootReadbackIsJudgedAsRootUid() = runBlocking {

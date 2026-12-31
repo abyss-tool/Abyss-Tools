@@ -134,18 +134,18 @@ class LayeredStatusTest {
 
     // ---- 占位 / 研究态如实（三层 unknown + REGISTERED）----
 
-    @Test fun placeholderOverviewIsHonest() {
+    @Test fun wirelessOverviewIsHonestWhenUnconnected() {
         val overview = BackendOverviewAssembler.assemble(
             backend = AdbWirelessBackend(FakeWirelessChannel()),
             facts = BackendOverviewFactory.wirelessFacts(FakeWirelessChannel().snapshot()),
             s4Asserted = BackendOverviewFactory.wirelessS4(null),
-            s5 = emptyList(),
+            s5 = BackendOverviewFactory.placeholderS5Rows(OperationCatalog.createDefault()),
             honestyNote = BackendOverviewFactory.ADB_HONESTY_NOTE,
         )
         assertEquals(BackendStatus.UNAVAILABLE, overview.status)
         assertEquals(false, overview.s1.value)
         assertEquals(false, overview.s2.value)
-        assertTrue(overview.honestyNote!!.contains("OPEN-2"))
+        assertTrue(overview.honestyNote!!.contains("无线调试通道已接线"))
         // S5：目录操作恒不可用（零可执行）——P11-D 起目录含两条现役引擎操作
         assertEquals(2, overview.s5.size)
         assertTrue(overview.s5.all { it.state == BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE })
