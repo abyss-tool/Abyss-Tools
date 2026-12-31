@@ -102,6 +102,12 @@ class PrivilegeExecutionEngine(
         machines[backendId]?.phase ?: PrivilegeEnginePhase.INSPECTING
 
     /**
+     * P11-B · 在途互斥只读查询（能力矩阵运行时轴输入——纯观察面，零行为变化）。
+     * true = 该后端已有执行在途（BUSY_IN_FLIGHT 事实）。
+     */
+    fun isInFlight(backendId: String): Boolean = inFlight[backendId] == true
+
+    /**
      * 执行完整闭环。任何拒绝 / 失败路径都会落会话记录 + 审计——**结论与
      * 记录原子对应**（先记录后返回，返回时记录必然已写）。
      *
