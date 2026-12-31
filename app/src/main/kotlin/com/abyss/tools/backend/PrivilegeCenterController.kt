@@ -429,7 +429,8 @@ class PrivilegeCenterController(
         scope.launch {
             val note = executeNexusDaemonStart(spec).fold(
                 onSuccess = { "Root 启动已提交（会话 $it）——daemon 就绪由 Binder 探测裁决" },
-                onFailure = { human ->
+                onFailure = { error ->
+                    val human = error.message ?: error.javaClass.simpleName
                     "Root 启动未完成：$human" +
                         (if (human.startsWith("资格门")) "——可改用下方「无线调试 / 电脑 ADB」激活命令" else "")
                 },

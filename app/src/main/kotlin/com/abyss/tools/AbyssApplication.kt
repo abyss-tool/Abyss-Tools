@@ -467,8 +467,15 @@ object ServiceRegistry {
                 if (outcome.exitCode != null && outcome.exitCode != 0) {
                     return@withContext Result.failure(IllegalStateException("退出码 ${outcome.exitCode}：${outcome.stderr.take(200)}"))
                 }
-                awaitNexusReady(WIRELESS_READY_WAIT_MS).recoverCatching {
-                    Result.failure(IllegalStateException("启动命令已执行，但没有检测到归墟服务：${outcome.stderr.take(200).ifBlank { "请确认无线调试已开启后重试" }}"))
+                if (awaitNexusReady(WIRELESS_READY_WAIT_MS).isFailure) {
+                    Result.failure(
+                        IllegalStateException(
+                            "启动命令已执行，但没有检测到归墟服务：" +
+                                outcome.stderr.take(200).ifBlank { "请确认无线调试已开启后重试" },
+                        ),
+                    )
+                } else {
+                    Result.success(Unit)
                 }
             }
             else -> Result.failure(IllegalStateException("未知的返回结果"))
