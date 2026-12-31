@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- 框架期即需要：更新通道 / 插件索引拉取 -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -17,6 +18,16 @@
     <!-- 应用管理器：全量应用列表（targetSdk 28 不强制，Android 11+ 部分
          OEM 过滤行为下保持稳定；侧载分发不受 Play 政策审查约束） -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+    <!-- F-2（P11-C，N-ACC-001 FR-002）：UsageStatsForegroundSensor 前台感知
+         链路（拉取式只读快照）。appops 类权限：声明仅让本 App 出现在系统
+         「使用情况访问」授权页；实际授权仍由用户在系统设置中手动授予
+         （AppOps），未授予时传感器按无数据收敛（fail-closed，绝不绕过系统
+         授权机制）——属修复缺失声明，非新增运行时能力。ProtectedPermissions
+         声明形态见 Android 官方文档「UsageStatsManager」节。 -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- 灵动岛悬浮球：WindowManager TYPE_APPLICATION_OVERLAY（特殊授权，
          经 Settings.canDrawOverlays 引导，无运行时弹窗） -->
@@ -63,12 +74,15 @@
 
     <!-- Shizuku 兼容变体可见性（targetSdk 28 暂不受限，预留给未来升 target）：
          官方包名同时也是 Shevery / Shizuku-Next 等 fork 服务端 stub 的共用
-         包名（替换安装关系）；Shevery / Shizuku+ 另有独立管理器 App。 -->
+         包名（替换安装关系）；Shevery / Shizuku+ 另有独立管理器 App。
+         F-6（P11-C）：移除 `rikka.sui` 与 `io.github.vvb2060.sui` 两条——
+         前者是 Shizuku-API 的 Java 包名、后者是历史误记，均非 applicationId，
+         声明无效但无害（P11-A 官方取证：Sui 为 Magisk 模块形态，无管理器 App
+         可探测；通道检测唯一走 Sui.init() bridge 事务）。 -->
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
         <package android:name="com.hamondev.shevery" />
         <package android:name="af.shizuku.plus.api" />
-        <package android:name="rikka.sui" />
         <!-- SHL-006：Stellar（独立包名 / 独立 Provider Authority，与官方可共存）
              与 AxManager（独立管理器 + Shizuku 兼容层）。 -->
         <package android:name="roro.stellar.manager" />
@@ -79,13 +93,13 @@
         <!-- ShizuPosed 管理器：整包可见。状态 provider（authority com.shizuposed.manager.status）属于该包；
              不用 provider 写法，因为该写法会与依赖库 Dhizuku-API 的 queries 声明在清单合并时冲突 -->
         <package android:name="com.shizuposed.manager" />
-        <!-- P9（N-DPR-001 0.5 FR-015）：root 管理器家族可见性——P4 的 RootAvailabilityProbe 早已按这四个包名
+        <!-- P9（N-DPR-001 0.5 FR-015）：root 管理器家族可见性——P4 的 RootAvailabilityProbe 早已按这些包名
              探测，但此前未在此声明，API 30+ 包可见性过滤后探测结果恒空。只增加可见性声明，
-             不新增权限、不新增操作；探测结果只作展示与诊断，不参与放行判定。 -->
+             不新增权限、不新增操作；探测结果只作展示与诊断，不参与放行判定。
+             F-6（P11-C）：Sui 为模块形态（无管理器 App），不在此声明——包探测对它恒 miss 是语义正确。 -->
         <package android:name="com.topjohnwu.magisk" />
         <package android:name="me.weishu.kernelsu" />
         <package android:name="me.bmax.apatch" />
-        <package android:name="io.github.vvb2060.sui" />
     </queries>
 
     <!-- allowBackup=false：伪装配置 / 指令历史 / 蓝图脚本不进云备份域
