@@ -23,10 +23,10 @@ class NexusDaemonBackendTest {
         var activatedReady: Boolean = false,
         var selfReportedUid: Int? = null,
         var phaseName: String = "Idle",
+        var routes: List<ActivationRoute> = emptyList(),
+        var activateResult: Result<Unit> = Result.success(Unit),
+        var activateOnReady: Boolean = true,
     ) : NexusDaemonBackend.NexusDaemonChannelAccess {
-        var routes: List<ActivationRoute> = emptyList()
-        var activateResult: Result<Unit> = Result.success(Unit)
-        var activateOnReady: Boolean = true
         var assertion: Result<ChannelOutcome> = Result.success(shellId(2000))
         var revokes = 0
         var activateCalls = 0
