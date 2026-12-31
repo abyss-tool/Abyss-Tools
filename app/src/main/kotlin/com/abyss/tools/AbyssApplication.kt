@@ -342,12 +342,37 @@ object ServiceRegistry {
     fun deviceRepositoryOrNull(): com.abyss.tools.device.DeviceRepository? =
         if (this::deviceRepository.isInitialized) deviceRepository else null
 
-    /** Root 激活归墟；返回人话结果（UI 直接展示），并触发一次重探。 */
+    /**
+     * Root 激活归墟（P11-C · F-4 收口后形态）。
+     *
+     * 不再直接执行 su——启动规格组装后经 `PrivilegeExecutionEngine` 完整授权
+     * 闭环（资格门 → 用户确认对话框（权限后端分区）→ su 管理器授权 → 身份
+     * 断言 ≥ ROOT_UID → 载荷提交 `RootShellGateway.spawn` → 会话 + 审计）。
+     * 结果经权限中心 lastResultHint / 诊断日志呈现；spawn 提交成功后重探
+     * Binder（daemon 就绪由探测独立裁决）。
+     */
     fun startNexus(): String {
         val apkPath = appContextRef?.packageCodePath ?: return "无法获取 APK 路径"
-        val attempt = NexusStarter.start(apkPath)
-        nexusRuntime.refresh()
-        return attempt.note
+        val spec = NexusStarter.buildStartSpec(apkPath)
+        return spec.fold(
+            onFailure = { "环境缺失，拒绝启动：${it.message}" },
+            onSuccess = { startSpec ->
+                val center = runCatching { privilegeCenterOrNull() }.getOrNull() // 理由：装配期防御——未装配按 fail-closed 人话处理
+                if (center == null) {
+                    "ROOT_SU 执行引擎未装配，无法 Root 启动——请改用下方 ADB 激活命令"
+                } else {
+                    center.runNexusDaemonStart(startSpec) { note ->
+                        DiagnosticsLog.info(
+                            DiagnosticsLog.Kind.GENERAL,
+                            "nexus",
+                            note,
+                        )
+                        nexusRuntime.refresh()
+                    }
+                    "已发起 Root 启动（授权闭环：待确认与 su 授权，结果见「权限后端」分区）"
+                }
+            },
+        )
     }
 
     /**
@@ -566,8 +591,12 @@ object ServiceRegistry {
         // P4（N-RTB-001 FR-009/010）：Track A ROOT_SU 后端注册进真注册表——
         // 探测事实由宿主装配一处采集（RootBackendAssembly），注册失败 fail-soft
         // 落诊断（引擎按未注册如实拒绝，绝不假可用）。
+        // P11-C（F-4）：RootShellGateway 提升到装配处单实例——同一实例既作后端
+        // 内部通道（GatewayRootExecChannel）又作引擎载荷执行器底层（spawn），
+        // su 执行面收敛单点（全仓唯一 su 落点不变）。
+        val rootSuGateway = com.abyss.tools.core.shell.RootShellGateway()
         val rootSuBackend = runCatching { // 理由：装配失败 fail-soft 落诊断——引擎按未注册如实拒绝，不假可用
-            com.abyss.tools.backend.createRootSuBackend(appContext).also { backendRegistry.register(it) }
+            com.abyss.tools.backend.createRootSuBackend(appContext, rootSuGateway).also { backendRegistry.register(it) }
         }.getOrElse {
             DiagnosticsLog.warn(
                 DiagnosticsLog.Kind.GENERAL,
@@ -694,6 +723,14 @@ object ServiceRegistry {
                 registry = backendRegistry,
                 sessionStore = privilegeSessionStore,
                 audit = com.abyss.tools.backend.PrivilegeCenterController.auditBridge(),
+                // P11-C（F-4）：引擎载荷执行器——授权闭环内提交归墟 daemon 启动
+                // 命令（RootShellGateway.spawn，早退探测；引擎是唯一调用方）。
+                payloadExecutor = com.abyss.tools.core.privilege.backend.rootsu.OperationPayloadExecutor { payload ->
+                    when (payload) {
+                        is com.abyss.tools.core.privilege.backend.rootsu.OperationPayload.NexusDaemonStart ->
+                            rootSuGateway.spawn(payload.spec.shellCommand())
+                    }
+                },
             )
             privilegeCenter = com.abyss.tools.backend.PrivilegeCenterController(
                 appContext = appContext,
