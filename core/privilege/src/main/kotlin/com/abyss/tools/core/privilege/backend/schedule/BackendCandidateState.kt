@@ -102,4 +102,6 @@ data class CandidateRejection(
     val backendId: String,
     val axis: RejectionAxis,
     val reason: String,
+    /** 六轴未全过时首个失败轴（仅 GATE_REJECTED 携带；结果映射按轴结构化判定，不匹配人话文本）。 */
+    val matrixAxis: com.abyss.tools.core.privilege.backend.matrix.BackendCapabilityMatrix.Axis? = null,
 )

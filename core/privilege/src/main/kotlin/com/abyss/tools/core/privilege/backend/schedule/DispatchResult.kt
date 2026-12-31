@@ -37,7 +37,7 @@ sealed interface DispatchResult {
     val kindName: String get() = this::class.simpleName ?: "Unknown"
 }
 
-/** 副作用可能 性（诚实三态）。 */
+/** 副作用可能性（诚实三态）。 */
 enum class SideEffects { NONE, POSSIBLE, UNKNOWN }
 
 /** 调度阶段（结果落在哪一步——每一步都有成功 / 拒绝 / 异常 / 未知语义）。 */

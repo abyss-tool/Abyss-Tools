@@ -17,6 +17,8 @@ sealed interface SelectionResult {
         val primary: ScoredCandidate,
         val ranked: List<ScoredCandidate>,
         val selectionReason: String,
+        /** 本轮被淘汰的候选及原因（可追溯——「为什么没选它」）。 */
+        val rejections: List<CandidateRejection> = emptyList(),
     ) : SelectionResult
 
     /** 无任何候选合格——每个被淘汰候选的主要原因（逐轴人话）。 */
@@ -132,10 +134,12 @@ object DefaultBackendSelector : BackendSelector {
         val primary = ordered.first()
         val reason = buildString {
             append(modeLabel)
-            append("；就低就实：断言贴合度 ${primary.elevationFit}；轨道权重 ${primary.trackWeight}；合格候选 ${ordered.size} 个")
+            // 未断言候选贴合度为哨兵值——对外说「待闭环断言」，不暴露 Int.MAX_VALUE
+            val fitText = if (primary.elevationFit == Int.MAX_VALUE) "待闭环断言" else primary.elevationFit.toString()
+            append("；就低就实：断言贴合度 $fitText；轨道权重 ${primary.trackWeight}；合格候选 ${ordered.size} 个")
             if (ordered.size > 1) append("（其余已排序候选——回退须逐一经决策表放行：${ordered.drop(1).joinToString(",") { it.backendId }}）")
         }
-        return SelectionResult.Selected(op.operationId, primary, ordered, reason)
+        return SelectionResult.Selected(op.operationId, primary, ordered, reason, rejections.sortedBy { it.backendId })
     }
 
     /** 逐项独立判定（次序固定——首个失败轴即主要原因）。null = 合格。 */
@@ -171,6 +175,8 @@ object DefaultBackendSelector : BackendSelector {
                 c.backendId,
                 RejectionAxis.GATE_REJECTED,
                 "六轴未全过（${cell.state}）：${cell.axes.firstOrNull { !it.passed }?.reason ?: "未知轴"}",
+                // 结构化失败轴（结果映射依据）；不可判定格无「失败轴」可言 → null
+                if (cell.state == BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE) cell.axes.firstOrNull { !it.passed }?.axis else null,
             )
         c.status != BackendStatus.AVAILABLE -> CandidateRejection(c.backendId, RejectionAxis.UNAVAILABLE, "后端运行时不可用（status=${c.status}）")
         c.inFlight -> CandidateRejection(c.backendId, RejectionAxis.IN_FLIGHT, "该后端已有执行在途（互斥）")

@@ -29,6 +29,10 @@ import com.abyss.tools.core.privilege.backend.rootsu.PrivilegeExecutionEngine.Re
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,12 +55,16 @@ class PrivilegeSchedulerTest {
     /** 可脚本化事实源。 */
     private class ScriptedFacts(var list: List<BackendCandidateState>, var cells: Map<String, CellVerdict>) : BackendFactsProvider {
         var reverifyOverride: Map<String, BackendCandidateState?> = emptyMap()
+        /** 异常注入（事实源自身抛错）。 */
+        var matrixCellsThrow: RuntimeException? = null
         var reverifyCalls = 0
         override suspend fun candidates(operationId: String): List<BackendCandidateState> = list
-        override suspend fun matrixCells(operationId: String): Map<String, CellVerdict> = cells
-        override suspend fun reverify(backendId: String): BackendCandidateState? {
+        override suspend fun matrixCells(operationId: String): Map<String, CellVerdict> = matrixCellsThrow?.let { throw it } ?: cells
+        var reverifyOps = mutableListOf<String>()
+        override suspend fun reverify(backendId: String, operationId: String): BackendCandidateState? {
             reverifyCalls++
-            return reverifyOverride[backendId] ?: list.firstOrNull { it.backendId == backendId }
+            reverifyOps += operationId
+            return if (reverifyOverride.containsKey(backendId)) reverifyOverride[backendId] else list.firstOrNull { it.backendId == backendId }
         }
     }
 
@@ -67,6 +75,9 @@ class PrivilegeSchedulerTest {
         var onExecute: (suspend () -> Unit)? = null
         override suspend fun execute(backendId: String, requirement: OperationRequirement, payload: com.abyss.tools.core.privilege.backend.rootsu.OperationPayload?, confirmation: PrivilegeExecutionEngine.UserConfirmation): PrivilegeExecutionEngine.ExecutionResult {
             calls += backendId
+            // 与真实引擎一致：阶段 6 先征求用户确认（调度器的截止自此刻起算）
+            val op = com.abyss.tools.core.privilege.backend.rootsu.RootOperation.entries.first { it.operationId == requirement.spec.operationId }
+            confirmation.confirm(op, backendId)
             onExecute?.invoke()
             return script(backendId)
         }
@@ -313,7 +324,7 @@ class PrivilegeSchedulerTest {
         assertEquals(0, fb.records.size)
     }
 
-    @Test fun readOnlyTimeoutRetriesSameBackendOnceThenReports() = runTest {
+    @Test fun readOnlyExecutionFailedIsNotAutoRetried() = runTest {
         var n = 0
         val engine = ScriptedEngine().apply { script = { n++; rejected(RejectionKind.OPERATION_EXECUTION_FAILED) } }
         val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
@@ -322,7 +333,7 @@ class PrivilegeSchedulerTest {
         assertEquals("执行失败不自动重试", 1, engine.calls.size)
     }
 
-    @Test fun authorizationChangedAfterFallbackIsRechecked() = runTest {
+    @Test fun channelDiedAfterFallbackIsRechecked() = runTest {
         val shell = candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)
         val root = candidate("root-su", 1, asserted = PrivilegeElevation.ADB_SHELL)
         val facts = ScriptedFacts(listOf(shell, root), mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")))
@@ -333,8 +344,9 @@ class PrivilegeSchedulerTest {
         facts.reverifyOverride = mapOf("root-su" to root.copy(channelConnected = false))
         engine.calls.clear()
         val r = s.dispatch(request(allowAlt = true, id = "r2"), confirm)
-        assertTrue("$r", r is DispatchResult.ChannelDisconnected || r is DispatchResult.FallbackRejected)
+        assertTrue("$r", r is DispatchResult.ChannelDisconnected)
         assertFalse("root 死亡后不得执行", engine.calls.contains("root-su"))
+        assertEquals("复核按本次操作取事实（两轮各两次）", List(4) { "identity-probe" }, facts.reverifyOps)
     }
 
     // ── 并发 / 重复请求 ───────────────────────────────────────────────────
@@ -443,6 +455,236 @@ class PrivilegeSchedulerTest {
         val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to cell)), engine)
         assertTrue(s.dispatch(request(), confirm) is DispatchResult.Success)
         assertEquals(1, engine.calls.size)
+    }
+
+
+    @Test fun authorizationRevokedAfterFallbackIsRechecked() = runTest {
+        val shell = candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)
+        val root = candidate("root-su", 1, asserted = PrivilegeElevation.ADB_SHELL)
+        val facts = ScriptedFacts(listOf(shell, root), mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")))
+        val engine = ScriptedEngine().apply { script = { id -> if (id == "shizuku-shell") rejected(RejectionKind.BACKEND_UNAVAILABLE) else PrivilegeExecutionEngine.ExecutionResult.Success("px-0123456789abcdef", PrivilegeElevation.ROOT_UID) } }
+        val (s, _, _) = harness(facts, engine)
+        assertTrue(s.dispatch(request(allowAlt = true), confirm) is DispatchResult.Success)
+        // 第二次：root 在复核时授权已撤销 → 不执行；授权问题永不自动回退
+        facts.reverifyOverride = mapOf("root-su" to root.copy(authorization = AuthorizationState.NOT_GRANTED))
+        engine.calls.clear()
+        val r = s.dispatch(request(allowAlt = true, id = "r2"), confirm)
+        assertTrue("$r", r is DispatchResult.NotAuthorized)
+        assertEquals(listOf("shizuku-shell"), engine.calls)
+    }
+
+    @Test fun reverifyRechecksCapabilityAndEvidence() = runTest {
+        // 复核与选择同口径：后端已不再支持 / 证据仅为声明 → 不执行
+        for (bad in listOf(candidate(supports = false), candidate(evidence = CapabilityEvidence(OP, CapabilityEvidence.Source.DECLARED, NOW, null)))) {
+            val facts = ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su")))
+            facts.reverifyOverride = mapOf("root-su" to bad)
+            val engine = ScriptedEngine()
+            val (s, _, _) = harness(facts, engine)
+            val r = s.dispatch(request(), confirm)
+            assertTrue("$bad → $r", r is DispatchResult.CapabilityInsufficient)
+            assertEquals(0, engine.calls.size)
+        }
+    }
+
+    @Test fun reverifyNullBackendIsNotExecuted() = runTest {
+        val facts = ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su")))
+        facts.reverifyOverride = mapOf("root-su" to null)
+        val engine = ScriptedEngine()
+        val (s, _, _) = harness(facts, engine)
+        val r = s.dispatch(request(mode = DispatchMode.Pinned("root-su")), confirm)
+        assertTrue("$r", r is DispatchResult.BackendNotInitialized)
+        assertEquals(0, engine.calls.size)
+    }
+
+    @Test fun fallbackCountOnlyCountsActualRetriesAndSwitches() = runTest {
+        val engine = ScriptedEngine().apply { script = { rejected(RejectionKind.USER_DENIED) } }
+        val (s, audit, fb) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertTrue(r is DispatchResult.UserDenied)
+        assertEquals(0, r.trace.fallbacks.size)
+        assertEquals(0, fb.records.size)
+        assertEquals(0, audit.records.single().fallbackCount)
+    }
+
+    @Test fun decisionTableRetryHintIsWrittenBackToTrace() = runTest {
+        // 决策表 NoFallback(retryAllowed = true)（执行失败——用户可显式重试）须体现在轨迹里
+        val engine = ScriptedEngine().apply { script = { rejected(RejectionKind.POST_CONDITION_FAILED) } }
+        val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
+        val r = s.dispatch(request(), confirm)
+        assertTrue("$r", r is DispatchResult.ExecutionFailed)
+        assertTrue(r.trace.retryAllowed)
+    }
+
+    @Test fun readOnlyTimeoutRetriesSameBackendOnceThenReportsTimedOut() = runTest {
+        val fast = DispatchPolicy(executionDeadlineMs = 1_000)
+        val engine = ScriptedEngine().apply { onExecute = { kotlinx.coroutines.delay(5_000) } }
+        val (s, _, fb) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, fast)
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertTrue("$r", r is DispatchResult.TimedOut)
+        assertEquals("只读：同后端重试 1 次后如实上报", listOf("root-su", "root-su"), engine.calls)
+        assertEquals(1, fb.records.size)
+        assertEquals("RetrySameBackend", fb.records.single().decision)
+        assertTrue(r.trace.retryAllowed)
+        assertTrue(r.trace.executionRequestSent)
+    }
+
+    @Test fun retryBudgetResetsPerBackend() = runTest {
+        val shell = candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)
+        val root = candidate("root-su", 1, asserted = PrivilegeElevation.ADB_SHELL)
+        val fast = DispatchPolicy(executionDeadlineMs = 1_000)
+        val engine = ScriptedEngine().apply { onExecute = { kotlinx.coroutines.delay(5_000) } }
+        val (s, _, fb) = harness(ScriptedFacts(listOf(shell, root), mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell"))), engine, fast)
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertTrue("$r", r is DispatchResult.TimedOut)
+        // shell：重试 1 次 → 换 root（预算重置）：重试 1 次 → 候选耗尽
+        assertEquals(listOf("shizuku-shell", "shizuku-shell", "root-su", "root-su"), engine.calls)
+        assertEquals(3, fb.records.size)
+        assertEquals("RetrySameBackend", fb.records[0].decision)
+        assertEquals("SwitchBackend", fb.records[1].decision)
+        assertEquals("RetrySameBackend", fb.records[2].decision)
+        assertEquals("root-su", r.trace.selectedBackendId) // 轨迹的选中后端 = 实际尝试者
+        assertEquals(3, r.trace.fallbacks.size)
+    }
+
+    @Test fun pinnedEngineUnavailableNeverSwitchesEvenWithAlternativePresent() = runTest {
+        val shell = candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)
+        val root = candidate("root-su", 1, asserted = PrivilegeElevation.ADB_SHELL)
+        val engine = ScriptedEngine().apply { script = { rejected(RejectionKind.BACKEND_UNAVAILABLE) } }
+        val (s, _, fb) = harness(ScriptedFacts(listOf(shell, root), mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell"))), engine)
+        val r = s.dispatch(request(mode = DispatchMode.Pinned("shizuku-shell")), confirm)
+        assertTrue("$r", r is DispatchResult.ChannelDisconnected)
+        assertEquals("钉选：引擎不可用也不换后端", listOf("shizuku-shell"), engine.calls)
+        assertEquals(0, fb.records.size)
+        assertEquals(0, r.trace.fallbacks.size)
+    }
+
+    @Test fun everyRejectionKindMapsToItsResult() = runTest {
+        val expected = mapOf(
+            RejectionKind.PREFLIGHT_REJECTED to DispatchResult.EligibilityInsufficient::class,
+            RejectionKind.USER_DENIED to DispatchResult.UserDenied::class,
+            RejectionKind.AUTHORIZATION_FAILED to DispatchResult.NotAuthorized::class,
+            RejectionKind.IDENTITY_FAILED to DispatchResult.CapabilityInsufficient::class,
+            RejectionKind.POST_CONDITION_FAILED to DispatchResult.ExecutionFailed::class,
+            RejectionKind.OPERATION_PAYLOAD_INVALID to DispatchResult.NotSupported::class,
+            RejectionKind.OPERATION_EXECUTION_FAILED to DispatchResult.ExecutionFailed::class,
+            RejectionKind.BUSY_IN_FLIGHT to DispatchResult.Busy::class,
+            RejectionKind.BACKEND_UNAVAILABLE to DispatchResult.ChannelDisconnected::class,
+            RejectionKind.BACKEND_NOT_REGISTERED to DispatchResult.BackendNotInitialized::class,
+        )
+        assertEquals("全部拒绝类别都有映射期望", RejectionKind.entries.size, expected.size)
+        val notSent = setOf(RejectionKind.AUTHORIZATION_FAILED, RejectionKind.PREFLIGHT_REJECTED, RejectionKind.USER_DENIED, RejectionKind.OPERATION_PAYLOAD_INVALID, RejectionKind.BUSY_IN_FLIGHT, RejectionKind.BACKEND_UNAVAILABLE, RejectionKind.BACKEND_NOT_REGISTERED)
+        for (kind in RejectionKind.entries) {
+            val engine = ScriptedEngine().apply { script = { rejected(kind) } }
+            val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
+            val r = s.dispatch(request(mode = DispatchMode.Pinned("root-su"), id = kind.name), confirm)
+            assertEquals("$kind → $r", expected.getValue(kind), r::class)
+            // 仅发起授权请求（su 弹窗）不算发出执行请求；读回命令 / 载荷已提交才算
+            assertEquals("$kind sent", kind !in notSent, r.trace.executionRequestSent)
+        }
+    }
+
+    @Test fun policyDisabledRejectsReadOnlySwitch() = runTest {
+        val shell = candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)
+        val root = candidate("root-su", 1, asserted = PrivilegeElevation.ADB_SHELL)
+        val facts = ScriptedFacts(listOf(shell, root), mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")))
+        facts.reverifyOverride = mapOf("shizuku-shell" to shell.copy(channelConnected = false))
+        val engine = ScriptedEngine()
+        val (s, _, _) = harness(facts, engine, DispatchPolicy(autoFallbackReadOnly = false))
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertTrue("$r", r is DispatchResult.FallbackRejected)
+        assertEquals(0, engine.calls.size)
+    }
+
+    @Test fun cacheEvictsBeyondCapacity() = runTest {
+        val engine = ScriptedEngine()
+        val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
+        repeat(70) { s.dispatch(request(id = "r$it"), confirm) }
+        assertEquals(70, engine.calls.size)
+        s.dispatch(request(id = "r69"), confirm) // 仍在缓存
+        assertEquals(70, engine.calls.size)
+        s.dispatch(request(id = "r0"), confirm) // 已被淘汰 → 重新执行
+        assertEquals(71, engine.calls.size)
+    }
+
+    @Test fun factsProviderExceptionBecomesAuditedTerminalResult() = runTest {
+        val facts = ScriptedFacts(listOf(candidate()), emptyMap()).apply { matrixCellsThrow = IllegalStateException("boom /data/secret/path") }
+        val engine = ScriptedEngine()
+        val (s, audit, _) = harness(facts, engine)
+        val r = s.dispatch(request(), confirm)
+        assertTrue("$r", r is DispatchResult.ExecutionFailed)
+        assertFalse(r.trace.executionRequestSent)
+        assertTrue(r.trace.humanDetail.contains("IllegalStateException"))
+        assertFalse("异常消息（可能含路径）不进入轨迹", r.trace.humanDetail.contains("secret"))
+        assertEquals("ExecutionFailed", audit.records.single().outcomeKind)
+        assertEquals(0, engine.calls.size)
+    }
+
+    @Test fun engineExceptionAfterConfirmationIsUnknownStateForWrites() = runTest {
+        val daemonParams = mapOf("apkPath" to "/data/app/x/base.apk", "mainClass" to "com.abyss.tools.nexus.NexusMain", "niceName" to "abyss_nexusd")
+        val engine = ScriptedEngine().apply { onExecute = { throw RuntimeException("engine exploded") } }
+        // 写操作：已进入引擎、用户已确认 → 结果未知（不猜失败）
+        val (s, audit, _) = harness(ScriptedFacts(listOf(candidate(evidenceOp = DAEMON)), mapOf("root-su" to executableCell("root-su", op = DAEMON))), engine)
+        val r = s.dispatch(request(mode = DispatchMode.Pinned("root-su"), op = DAEMON, params = daemonParams), confirm)
+        assertTrue("$r", r is DispatchResult.ExecutionStateUnknown)
+        assertEquals(SideEffects.UNKNOWN, r.trace.sideEffects)
+        assertEquals("ExecutionStateUnknown", audit.records.single().outcomeKind)
+        // 只读操作：结果未取得，可重试
+        val (s2, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
+        val r2 = s2.dispatch(request(), confirm)
+        assertTrue("$r2", r2 is DispatchResult.ExecutionFailed)
+        assertTrue(r2.trace.executionRequestSent)
+        assertTrue(r2.trace.retryAllowed)
+    }
+
+    @Test fun callerCancellationIsNotSwallowed() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val engine = ScriptedEngine().apply { onExecute = { gate.await() } }
+        val (s, _, audit) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
+        val job = launch { s.dispatch(request(), confirm) }
+        runCurrent()
+        job.cancelAndJoin()
+        assertEquals("取消不是调度结论——不审计", 0, audit.records.size)
+        gate.complete(Unit)
+    }
+
+    @Test fun userThinkTimeIsNotBudgetedByDeadline() = runTest {
+        val fast = DispatchPolicy(executionDeadlineMs = 1_000)
+        val answer = CompletableDeferred<Boolean>()
+        val slowConfirm = PrivilegeExecutionEngine.UserConfirmation { _, _ -> answer.await() }
+        val engine = ScriptedEngine().apply { onExecute = { kotlinx.coroutines.delay(5_000) } }
+        val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, fast)
+        val pending = async { s.dispatch(request(), slowConfirm) }
+        advanceTimeBy(10_000) // 用户迟迟未确认——截止不起算
+        runCurrent()
+        assertFalse("等待用户确认期间不得被判超时", pending.isCompleted)
+        answer.complete(true)
+        val r = pending.await()
+        assertTrue("$r", r is DispatchResult.TimedOut) // 确认后截止起算 → 只读超时可重试
+        assertEquals(listOf("root-su", "root-su"), engine.calls)
+    }
+
+    @Test fun slowConfirmationStillSucceeds() = runTest {
+        val fast = DispatchPolicy(executionDeadlineMs = 1_000)
+        val slowConfirm = PrivilegeExecutionEngine.UserConfirmation { _, _ -> kotlinx.coroutines.delay(10_000); true }
+        val engine = ScriptedEngine()
+        val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, fast)
+        val r = s.dispatch(request(), slowConfirm)
+        assertTrue("$r", r is DispatchResult.Success)
+        assertEquals(null, r.trace.failureKind)
+    }
+
+    @Test fun blockingEngineSoftDeadlineNeverOverlaps() = kotlinx.coroutines.runBlocking {
+        // 引擎内阻塞式调用不可中断：截止后调度器须等引擎真正退出才返回（绝不与在途执行重叠）
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+        // 标记须在阻塞块内设置：取消后 withContext 以 CancellationException 恢复调用方，其后的语句不会执行（引擎内阻塞调用之后的收尾同理——引擎零改动，如实登记）
+        val engine = ScriptedEngine().apply { onExecute = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Thread.sleep(400); finished.set(true) } } }
+        val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, DispatchPolicy(executionDeadlineMs = 50))
+        val t0 = System.nanoTime()
+        val r = s.dispatch(request(), confirm)
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000
+        assertTrue("$r", r is DispatchResult.TimedOut)
+        assertTrue("软截止：等待引擎退出（实际 ${elapsedMs}ms）", elapsedMs >= 400)
+        assertTrue("返回时引擎已退出", finished.get())
     }
 
 }

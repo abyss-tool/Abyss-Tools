@@ -86,6 +86,8 @@ class PrivilegeCenterController(
      */
     private val dispatchAudit: DispatchAuditSink? = null,
     private val fallbackAudit: FallbackAuditSink? = null,
+    /** P11-D：是否经统一调度器派发（默认 = 审计出口已接线；测试 / 旧装配显式传 false 保持直连引擎路径）。 */
+    private val useScheduler: Boolean = dispatchAudit != null,
 ) {
 
     /**
@@ -130,14 +132,14 @@ class PrivilegeCenterController(
             }
         }
 
-        override suspend fun reverify(backendId: String): BackendCandidateState? =
-            registry.find(backendId)?.let { candidateStateOf(it, RootOperation.IDENTITY_PROBE.operationId, 0) }
+        override suspend fun reverify(backendId: String, operationId: String): BackendCandidateState? =
+            registry.find(backendId)?.let { candidateStateOf(it, operationId, 0) }
     }
 
     /** 统一权限调度器（审计出口接线时启用）。 */
-    private val scheduler: PrivilegeScheduler? = dispatchAudit?.let { audit ->
+    private val scheduler: PrivilegeScheduler? = if (useScheduler) dispatchAudit?.let { audit ->
         PrivilegeScheduler(catalog, controllerFacts, engineDispatcher, audit, fallbackAudit ?: FallbackAuditSink { _, _, _ -> })
-    }
+    } else null
 
     private fun assertedOf(b: com.abyss.tools.core.privilege.backend.PrivilegeBackend): PrivilegeElevation? = when {
         b is RootSuBackend -> lastRootAssertion
@@ -154,8 +156,10 @@ class PrivilegeCenterController(
         val availability = _state.value.availability
         val isRoot = id == RootSuBackend.BACKEND_ID
         val shell = (b as? ShellProviderBackend)?.channelSnapshot()
+        val liveStatus = b.status()
         val connected = when {
-            isRoot -> availability?.probeUsable == true
+            // 缓存的探测结果优先；缓存尚未建立（初始化前 / 刷新中）时退回实时 status()——与引擎阶段 3 同源
+            isRoot -> availability?.probeUsable == true || (availability == null && liveStatus == BackendStatus.AVAILABLE)
             shell != null -> shell.binderAlive
             else -> false
         }
@@ -177,7 +181,7 @@ class PrivilegeCenterController(
             capabilityEvidence = evidence,
             assertedElevation = assertedOf(b),
             compatDeterminable = deviceRepository.profile.value != null,
-            status = b.status(),
+            status = liveStatus,
             inFlight = engine.isInFlight(id),
             registrationOrder = order,
         )
@@ -190,10 +194,15 @@ class PrivilegeCenterController(
         _state.value = _state.value.copy(
             pending = PendingUi(operationTitle = operation.displayName, riskNote = operation.riskNote, backendName = backendName),
         )
-        val answer = gate.await()
-        _state.value = _state.value.copy(pending = null)
-        pendingGate = null
-        answer
+        // 取消安全：等待期间若调度被取消（作用域销毁等），对话框与悬挂的门引用必须一并清理
+        try {
+            gate.await()
+        } finally {
+            if (pendingGate === gate) {
+                pendingGate = null
+                _state.value = _state.value.copy(pending = null)
+            }
+        }
     }
 
     /** su 探测结论（null = 尚未探测）。 */

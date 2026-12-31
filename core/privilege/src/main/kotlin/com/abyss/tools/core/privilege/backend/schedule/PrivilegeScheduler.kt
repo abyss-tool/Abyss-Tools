@@ -11,17 +11,31 @@ import com.abyss.tools.core.privilege.backend.schedule.FallbackDecisionTable.Fai
 import com.abyss.tools.core.privilege.backend.schedule.FallbackDecisionTable.Progress
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** 调度请求（值对象——操作标识 + 原始参数 + 用户模式 + 幂等键 + 封闭载荷）。 */
 data class DispatchRequest(
     val operationId: String,
     val params: Map<String, String> = emptyMap(),
     val mode: DispatchMode,
-    /** 幂等键：同一 requestId 重投递返回既有结论，**不重复执行**（重复请求防护）。 */
+    /**
+     * 幂等键：同一 requestId 重投递返回既有结论，**不重复执行**（重复请求防护）。
+     * 用户显式重试须使用新的 requestId（既有结论含失败——重试是新请求，不是重投递）。
+     * requestId 由调用方生成（现役 = 每次 UUID），不得跨操作 / 参数 / 模式复用。
+     */
     val requestId: String,
     val allowAlternativeBackends: Boolean = false,
-    /** 封闭载荷（仅引擎白名单操作携带——由引擎阶段 0 校验，调度器不解读）。 */
+    /**
+     * 封闭载荷（仅引擎白名单操作携带——由引擎阶段 0 校验，调度器不解读）。
+     * 注意：[params] 过目录 schema 校验后**不被执行路径消费**；执行以本载荷为准，
+     * 引擎阶段 0 的等值断言是比 schema 更强的校验（两处须由同一调用点从同一来源构造）。
+     */
     val payload: OperationPayload? = null,
 )
 
@@ -31,8 +45,8 @@ interface BackendFactsProvider {
     suspend fun candidates(operationId: String): List<BackendCandidateState>
     suspend fun matrixCells(operationId: String): Map<String, BackendCapabilityMatrix.CellVerdict>
 
-    /** 执行前复核（授权撤销 / 通道死亡 / 在途——返回当前事实；null = 后端已不存在）。 */
-    suspend fun reverify(backendId: String): BackendCandidateState?
+    /** 执行前复核（授权撤销 / 通道死亡 / 在途 / 能力变化——按**本次操作**取当前事实；null = 后端已不存在）。 */
+    suspend fun reverify(backendId: String, operationId: String): BackendCandidateState?
 }
 
 /**
@@ -56,12 +70,21 @@ private sealed interface FallbackConsult {
     data class Terminal(val result: DispatchResult) : FallbackConsult
 }
 
+/** 单次调度的进度标记（截止与异常映射的事实依据）。 */
+private class DispatchProgress {
+    /** 用户确认已给出（无论同意 / 拒绝）——截止从此刻起算。 */
+    val confirmationResolved = CompletableDeferred<Unit>()
+
+    /** 引擎已被调用（请求进入 16 相位闭环）。 */
+    @Volatile var engineEntered = false
+}
+
 /**
  * P11-D · 统一权限调度器（编排面——授权书 5.4 十二步）。
  *
  *  1 接收请求 → 2 校验目录 → 3 校验参数 → 4 资格判定（六轴矩阵档案轴 = PreFlight 同源；
  *  引擎阶段 1 再判）→ 5 收集后端状态 → 6 能力匹配 → 7 选择后端 → 8 执行前复核授权 /
- *  通道 → 9 经引擎闭环执行 → 10 收集结果（含回退决策）→ 11 审计 → 12 清理。
+ *  通道 / 能力 → 9 经引擎闭环执行 → 10 收集结果（含回退决策）→ 11 审计 → 12 清理。
  *
  * 纪律：
  *  - **零放行面**：本类不产生任何执行许可——执行唯一经引擎四条件；
@@ -70,6 +93,9 @@ private sealed interface FallbackConsult {
  *  - **一次请求不重复执行**：同操作在途互斥（Busy）+ requestId 幂等缓存；
  *  - **回退不升级**：只在选择器已合格的排序列表内、经决策表放行、且执行前复核通过；
  *  - **用户钉选不替换**：Pinned 模式永不咨询回退表；
+ *  - **截止不计用户思考时间**：执行截止自用户确认起算（与直连路径一致）；截止为软截止——
+ *    引擎内阻塞式 su 调用不可中断，调度器在引擎真正退出前不返回（绝不与在途执行重叠）；
+ *  - **异常不静默**：调度路径上的任何异常映射为终态结果并审计（调用方取消除外——如实传播）；
  *  - 审计只记标识 / 枚举 / 计数 / 调度器自身人话（零命令内容、零用户输入）。
  */
 class PrivilegeScheduler(
@@ -99,13 +125,22 @@ class PrivilegeScheduler(
         if (inFlight.putIfAbsent(request.operationId, true) != null) {
             return finish(request, dispatchId, start, DispatchResult.Busy(traceOf(request, dispatchId, start, DispatchPhase.SELECTING, "同操作已有调度在途（重复请求被拒）")))
         }
+        val progress = DispatchProgress()
         try {
-            val result = run(request, dispatchId, confirmation, start)
+            val result = try {
+                run(request, dispatchId, confirmation, start, progress)
+            } catch (e: CancellationException) {
+                // 调用方作用域取消（页面销毁等）——不是本调度器的结论，如实传播；在途由 finally 释放
+                throw e
+            } catch (e: Exception) {
+                exceptionToResult(request, dispatchId, start, progress, e)
+            }
+            val final = finish(request, dispatchId, start, result)
             synchronized(results) {
-                results[request.requestId] = result
+                results[request.requestId] = final // 缓存与首次返回同一实例（重投递原样返回）
                 while (results.size > MAX_CACHED_RESULTS) results.remove(results.keys.first())
             }
-            return finish(request, dispatchId, start, result)
+            return final
         } finally {
             inFlight.remove(request.operationId)
         }
@@ -116,6 +151,7 @@ class PrivilegeScheduler(
         dispatchId: String,
         confirmation: PrivilegeExecutionEngine.UserConfirmation,
         start: Long,
+        progress: DispatchProgress,
     ): DispatchResult {
         // 1~3 解析 / 目录 / 参数
         val requirement = when (val r = OperationRequirement.resolve(catalog, request.operationId, request.params, request.mode, request.allowAlternativeBackends)) {
@@ -131,21 +167,31 @@ class PrivilegeScheduler(
         val candidates = facts.candidates(request.operationId)
         val cells = facts.matrixCells(request.operationId)
         val selection = selector.select(requirement, candidates, cells, policy, clockMs())
-        val base = traceOf(request, dispatchId, start, DispatchPhase.SELECTING, "")
         when (selection) {
-            is SelectionResult.PinnedUnavailable -> return rejectionToResult(
-                base.copy(rejectedCandidates = listOf(selection.rejection), humanDetail = "钉选后端 ${selection.pinnedBackendId} 不可用：${selection.rejection.reason}（不自动改用其它权限模式）"),
-                selection.rejection,
-            )
+            is SelectionResult.PinnedUnavailable -> {
+                val t = traceOf(request, dispatchId, start, DispatchPhase.SELECTING, "钉选后端 ${selection.pinnedBackendId} 不可用：${selection.rejection.reason}（不自动改用其它权限模式）")
+                    .copy(selectedBackendId = selection.pinnedBackendId, rejectedCandidates = listOf(selection.rejection))
+                return rejectionToResult(t, selection.rejection)
+            }
             is SelectionResult.Infeasible -> {
                 val primary = selection.rejections.firstOrNull()
-                    ?: return DispatchResult.NotSupported(base.copy(humanDetail = "无候选后端"))
-                return rejectionToResult(base.copy(rejectedCandidates = selection.rejections, humanDetail = "无合格后端：${selection.humanSummary}"), primary)
+                    ?: return DispatchResult.NotSupported(traceOf(request, dispatchId, start, DispatchPhase.SELECTING, "无候选后端"))
+                return rejectionToResult(
+                    traceOf(request, dispatchId, start, DispatchPhase.SELECTING, "无合格后端：${selection.humanSummary}")
+                        .copy(rejectedCandidates = selection.rejections),
+                    primary,
+                )
             }
             is SelectionResult.Selected -> Unit
         }
         val selected = selection as SelectionResult.Selected
-        val trace0 = base.copy(selectedBackendId = selected.primary.backendId, selectionReason = selected.selectionReason)
+        val trace0 = DispatchTrace(
+            dispatchId = dispatchId, operationId = request.operationId, requestedMode = request.mode,
+            selectedBackendId = selected.primary.backendId, selectionReason = selected.selectionReason,
+            rejectedCandidates = selected.rejections, phase = DispatchPhase.SELECTING,
+            executionRequestSent = false, sideEffects = SideEffects.NONE, retryAllowed = false, failureKind = null,
+            fallbacks = emptyList(), auditRef = dispatchId, humanDetail = "", startedAtEpochMs = start, endedAtEpochMs = start,
+        )
 
         // 8~10 逐候选：复核 → 执行 → 结果 → 回退决策（只在已合格排序列表内）
         val fallbacks = mutableListOf<FallbackRecord>()
@@ -154,44 +200,90 @@ class PrivilegeScheduler(
         while (attemptIndex < selected.ranked.size) {
             val candidate = selected.ranked[attemptIndex]
             val backendId = candidate.backendId
+            // 每次尝试的轨迹以「实际尝试的后端」为选中后端（回退后不再停留在主选）
+            val attemptTrace = trace0.copy(selectedBackendId = backendId)
 
-            // 8 执行前复核授权 / 通道 / 在途（授权撤销与执行并发 → 如实拒绝，不执行）
+            // 8 执行前复核授权 / 通道 / 在途 / 能力（授权撤销与执行并发 → 如实拒绝，不执行）
             // 注意：不可写成 `x?.let { reverify(it) } ?: …`——内层返回 null（复核通过）会误落兜底分支
-            val current = facts.reverify(backendId)
+            val current = facts.reverify(backendId, request.operationId)
             val reverifyRejection = if (current == null) {
                 CandidateRejection(backendId, RejectionAxis.UNREGISTERED, "执行前复核：后端已不存在")
             } else {
-                reverify(current)
+                reverify(current, requirement.spec.operationId)
             }
             if (reverifyRejection != null) {
                 // 复核失败 = 后端当前不可用（不是「执行中超时」）——不重试同一后端，直接走换后端闸门
                 val failure = when (reverifyRejection.axis) {
                     RejectionAxis.NOT_AUTHORIZED -> FailureClass.NOT_AUTHORIZED
                     RejectionAxis.IN_FLIGHT -> FailureClass.BUSY
+                    RejectionAxis.CAPABILITY_UNSUPPORTED, RejectionAxis.CAPABILITY_EVIDENCE_MISSING,
+                    RejectionAxis.CAPABILITY_EVIDENCE_EXPIRED, RejectionAxis.ELEVATION_INSUFFICIENT,
+                    -> FailureClass.NOT_SUPPORTED
+                    RejectionAxis.COMPAT_INDETERMINATE, RejectionAxis.GATE_REJECTED -> FailureClass.DEVICE_INCOMPATIBLE
                     else -> FailureClass.UNAVAILABLE
                 }
-                val natural = rejectionToResult(trace0.copy(phase = DispatchPhase.REVERIFYING, humanDetail = "执行前复核未通过：${reverifyRejection.reason}"), reverifyRejection)
-                val next = consultFallback(request, requirement, selected, candidate, failure, Progress.NOT_SENT, retriesUsed, fallbacks, natural, trace0, attemptIndex)
-                if (next is FallbackConsult.Pending) { attemptIndex = next.nextIndex; if (next.retrySame) retriesUsed++ } else return (next as FallbackConsult.Terminal).result
+                val natural = rejectionToResult(attemptTrace.copy(phase = DispatchPhase.REVERIFYING, humanDetail = "执行前复核未通过：${reverifyRejection.reason}"), reverifyRejection)
+                when (val next = consultFallback(request, requirement, selected, candidate, failure, Progress.NOT_SENT, retriesUsed, fallbacks, natural, attemptIndex)) {
+                    is FallbackConsult.Pending -> {
+                        attemptIndex = next.nextIndex
+                        if (next.retrySame) retriesUsed++ else retriesUsed = 0 // 预算按后端计：换到新后端即重置
+                    }
+                    is FallbackConsult.Terminal -> return next.result
+                }
                 continue
             }
 
             // 9 进入已授权执行路径（引擎 16 相位闭环；调度层截止 = 结果未知而非猜测）
-            val sentTrace = trace0.copy(phase = DispatchPhase.EXECUTING)
-            val outcome = withTimeoutOrNull(policy.executionDeadlineMs) {
-                engine.execute(backendId, requirement, request.payload, confirmation)
+            val sentTrace = attemptTrace.copy(phase = DispatchPhase.EXECUTING)
+            // 用户确认由引擎阶段 6 发起；确认一旦给出，截止才开始计时（用户思考时间不计入）
+            val trackedConfirmation = PrivilegeExecutionEngine.UserConfirmation { op, name ->
+                val answer = confirmation.confirm(op, name)
+                progress.confirmationResolved.complete(Unit)
+                answer
             }
-            val (result, failure, progress) = if (outcome == null) {
+            val outcome = withDeadlineAfterConfirmation(policy.executionDeadlineMs, progress) {
+                progress.engineEntered = true
+                engine.execute(backendId, requirement, request.payload, trackedConfirmation)
+            }
+            val (result, failure, progressStage) = if (outcome == null) {
                 timedOut(requirement, sentTrace)
             } else {
                 mapEngineOutcome(outcome, requirement, sentTrace)
             }
             // 成功也要携带回退轨迹（「本次由 X 执行（自动回退自 Y）」对用户可见）
             if (result is DispatchResult.Success) return result.withTrace(result.trace.copy(fallbacks = fallbacks.toList()))
-            val next = consultFallback(request, requirement, selected, candidate, failure, progress, retriesUsed, fallbacks, result, trace0, attemptIndex)
-            if (next is FallbackConsult.Pending) { attemptIndex = next.nextIndex; if (next.retrySame) retriesUsed++ } else return (next as FallbackConsult.Terminal).result
+            when (val next = consultFallback(request, requirement, selected, candidate, failure, progressStage, retriesUsed, fallbacks, result, attemptIndex)) {
+                is FallbackConsult.Pending -> {
+                    attemptIndex = next.nextIndex
+                    if (next.retrySame) retriesUsed++ else retriesUsed = 0
+                }
+                is FallbackConsult.Terminal -> return next.result
+            }
         }
         return DispatchResult.FallbackRejected(trace0.copy(humanDetail = "无可用执行路径（候选耗尽）", fallbacks = fallbacks))
+    }
+
+    /**
+     * 执行截止：**自用户确认起算**（确认前的等待不计时——与直连路径一致，避免把「用户还没点确认」
+     * 误判为执行超时）。超时取消引擎协程；软截止——引擎内阻塞式 su 调用退出前本函数不返回。
+     * 返回 null = 截止已到；调用方作用域被取消时如实抛出 CancellationException。
+     */
+    private suspend fun <T> withDeadlineAfterConfirmation(deadlineMs: Long, progress: DispatchProgress, block: suspend () -> T): T? = coroutineScope {
+        val timedOut = AtomicBoolean(false)
+        val job = async { block() }
+        val watchdog = launch {
+            progress.confirmationResolved.await()
+            delay(deadlineMs)
+            timedOut.set(true)
+            job.cancel(CancellationException("P11-D 执行截止 ${deadlineMs}ms"))
+        }
+        try {
+            job.await()
+        } catch (e: CancellationException) {
+            if (timedOut.get()) null else throw e
+        } finally {
+            watchdog.cancel()
+        }
     }
 
     /** 调度层截止：引擎未在预算内返回——已发出请求、结果未知（只读可重试；有副作用须手动核验）。 */
@@ -208,7 +300,11 @@ class PrivilegeScheduler(
         }
     }
 
-    /** 回退咨询：仅 Auto 模式；决策为 Retry / Switch 时返回 [FallbackPending]，否则返回终态结果。 */
+    /**
+     * 回退咨询：仅 Auto 模式；决策为 Retry / Switch 时返回 [FallbackConsult.Pending]，否则返回终态结果。
+     * 只有**实际发生**的重试 / 切换写入回退轨迹并落回退审计；被拒绝 / 无回退的决策只体现在
+     * 结果种类、失败类型与人话中（回退计数不虚高）。决策表给出的「可否重试 / 须否手动核验」回写轨迹。
+     */
     private fun consultFallback(
         request: DispatchRequest,
         requirement: OperationRequirement,
@@ -219,44 +315,68 @@ class PrivilegeScheduler(
         retriesUsed: Int,
         fallbacks: MutableList<FallbackRecord>,
         natural: DispatchResult,
-        trace0: DispatchTrace,
         attemptIndex: Int,
     ): FallbackConsult {
         if (request.mode !is DispatchMode.Auto) return FallbackConsult.Terminal(natural) // 钉选：永不咨询回退表（不静默替换模式）
+        // 备选 = 已合格排序列表中的下一位（ranked 成员对本操作六轴全过 = 能力等价；贴合度不高于主选才可放行）
         val next = selected.ranked.getOrNull(attemptIndex + 1) // 理由：列表越界 = 无备选（null 走「无其它可用后端」分支，非吞没异常）
         val alternative = next?.let { FallbackDecisionTable.Alternative(it.backendId, it.elevationFit, equivalent = true) }
         val decision = FallbackDecisionTable.decide(policy, requirement.spec.idempotency, failure, progress, candidate.elevationFit, alternative, request.allowAlternativeBackends, retriesUsed)
-        val record = FallbackRecord(candidate.backendId, (decision as? Decision.SwitchBackend)?.alternative?.backendId, failure, decision::class.simpleName ?: "?", clockMs())
         return when (decision) {
             is Decision.RetrySameBackend -> {
-                fallbacks += record
-                fallbackAudit.record(record, trace0.dispatchId, requirement.spec.operationId)
+                fallbacks += FallbackRecord(candidate.backendId, null, failure, decision::class.simpleName ?: "?", clockMs())
+                fallbackAudit.record(fallbacks.last(), natural.trace.dispatchId, requirement.spec.operationId)
                 FallbackConsult.Pending(attemptIndex, retrySame = true)
             }
             is Decision.SwitchBackend -> {
-                fallbacks += record
-                fallbackAudit.record(record, trace0.dispatchId, requirement.spec.operationId)
+                fallbacks += FallbackRecord(candidate.backendId, decision.alternative.backendId, failure, decision::class.simpleName ?: "?", clockMs())
+                fallbackAudit.record(fallbacks.last(), natural.trace.dispatchId, requirement.spec.operationId)
                 FallbackConsult.Pending(attemptIndex + 1, retrySame = false)
             }
             is Decision.FallbackRejected -> FallbackConsult.Terminal(
-                DispatchResult.FallbackRejected(
-                    natural.trace.copy(fallbacks = fallbacks + record, failureKind = failure, humanDetail = "${natural.trace.humanDetail}；回退被拒绝：${decision.reason}"),
+                if (progress == Progress.NOT_SENT) {
+                    // 尚未发出：失败原因就是「无法获得可用执行路径」→ 回退被拒绝即结论
+                    DispatchResult.FallbackRejected(
+                        natural.trace.copy(failureKind = failure, fallbacks = fallbacks.toList(), humanDetail = "${natural.trace.humanDetail}；回退被拒绝：${decision.reason}"),
+                    )
+                } else {
+                    // 已发出：操作本身的结论（超时 / 失败 / 未知）是主结论；回退被拒只是补充说明
+                    natural.withTrace(
+                        natural.trace.copy(failureKind = failure, fallbacks = fallbacks.toList(), humanDetail = "${natural.trace.humanDetail}；未自动回退：${decision.reason}"),
+                    )
+                },
+            )
+            is Decision.NoFallback -> FallbackConsult.Terminal(
+                natural.withTrace(
+                    natural.trace.copy(
+                        failureKind = failure, fallbacks = fallbacks.toList(), retryAllowed = decision.retryAllowed,
+                        humanDetail = withManualVerification(natural.trace.humanDetail, decision.manualVerification),
+                    ),
                 ),
             )
-            is Decision.NoFallback -> FallbackConsult.Terminal(natural.withTrace(natural.trace.copy(fallbacks = fallbacks + record, failureKind = failure)))
         }
     }
 
-    /** 执行前复核（授权撤销 / 通道断开 / 在途 / 不可用）。 */
-    private fun reverify(c: BackendCandidateState): CandidateRejection? = when {
-        c.authorization == AuthorizationState.NOT_GRANTED -> CandidateRejection(c.backendId, RejectionAxis.NOT_AUTHORIZED, "执行前复核：授权已撤销")
-        !c.channelConnected -> CandidateRejection(c.backendId, RejectionAxis.CHANNEL_DISCONNECTED, "执行前复核：通道已断开")
-        c.inFlight -> CandidateRejection(c.backendId, RejectionAxis.IN_FLIGHT, "执行前复核：后端已有执行在途")
-        c.status != BackendStatus.AVAILABLE -> CandidateRejection(c.backendId, RejectionAxis.UNAVAILABLE, "执行前复核：后端运行时不可用")
-        else -> null
+    /** 执行前复核（授权撤销 / 通道断开 / 在途 / 不可用 / 能力或证据变化——与选择同口径的廉价轴）。 */
+    private fun reverify(c: BackendCandidateState, operationId: String): CandidateRejection? {
+        val now = clockMs()
+        return when {
+            c.authorization == AuthorizationState.NOT_GRANTED -> CandidateRejection(c.backendId, RejectionAxis.NOT_AUTHORIZED, "执行前复核：授权已撤销")
+            !c.channelConnected -> CandidateRejection(c.backendId, RejectionAxis.CHANNEL_DISCONNECTED, "执行前复核：通道已断开")
+            c.inFlight -> CandidateRejection(c.backendId, RejectionAxis.IN_FLIGHT, "执行前复核：后端已有执行在途")
+            c.status != BackendStatus.AVAILABLE -> CandidateRejection(c.backendId, RejectionAxis.UNAVAILABLE, "执行前复核：后端运行时不可用")
+            !c.supportsOperation -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_UNSUPPORTED, "执行前复核：后端已不再支持本操作")
+            c.capabilityEvidence == null || c.capabilityEvidence.operationId != operationId || c.capabilityEvidence.source == CapabilityEvidence.Source.DECLARED ->
+                CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_EVIDENCE_MISSING, "执行前复核：本操作的能力证据已不可采信")
+            c.capabilityEvidence.isExpired(now, policy.capabilityEvidenceTtlMs) -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_EVIDENCE_EXPIRED, "执行前复核：能力证据已过期")
+            else -> null
+        }
     }
 
-    /** 引擎结论 → 统一结果（+ 回退表输入：失败类型 / 执行进度）。发送标志按拒绝类别如实标注。 */
+    /**
+     * 引擎结论 → 统一结果（+ 回退表输入：失败类型 / 执行进度）。
+     * `executionRequestSent` = 执行请求（载荷 / 读回命令）是否已发往后端；仅发起授权请求（su 弹窗）不算。
+     */
     private fun mapEngineOutcome(
         outcome: PrivilegeExecutionEngine.ExecutionResult,
         requirement: OperationRequirement,
@@ -274,9 +394,9 @@ class PrivilegeScheduler(
                 when (outcome.reason) {
                     PrivilegeExecutionEngine.RejectionKind.PREFLIGHT_REJECTED -> Triple(DispatchResult.EligibilityInsufficient(t), FailureClass.DEVICE_INCOMPATIBLE, Progress.NOT_SENT)
                     PrivilegeExecutionEngine.RejectionKind.USER_DENIED -> Triple(DispatchResult.UserDenied(t.copy(retryAllowed = true)), FailureClass.USER_DENIED, Progress.NOT_SENT)
-                    // 授权请求已发出（su 弹窗 / 授权动作）——被拒或超时：授权是用户动作
-                    PrivilegeExecutionEngine.RejectionKind.AUTHORIZATION_FAILED -> Triple(DispatchResult.NotAuthorized(t.copy(executionRequestSent = true, retryAllowed = true)), FailureClass.NOT_AUTHORIZED, Progress.NOT_SENT)
-                    // 身份读回命令已执行
+                    // 仅发起授权请求（su 弹窗）即被拒 / 超时——执行请求未发出
+                    PrivilegeExecutionEngine.RejectionKind.AUTHORIZATION_FAILED -> Triple(DispatchResult.NotAuthorized(t.copy(retryAllowed = true)), FailureClass.NOT_AUTHORIZED, Progress.NOT_SENT)
+                    // 身份读回命令已执行（以目标身份运行）
                     PrivilegeExecutionEngine.RejectionKind.IDENTITY_FAILED -> Triple(DispatchResult.CapabilityInsufficient(t.copy(executionRequestSent = true)), FailureClass.IDENTITY_MISMATCH, Progress.RETURNED_FAILED)
                     PrivilegeExecutionEngine.RejectionKind.POST_CONDITION_FAILED -> Triple(DispatchResult.ExecutionFailed(t.copy(executionRequestSent = true, retryAllowed = true)), FailureClass.EXECUTION_FAILED, Progress.RETURNED_FAILED)
                     PrivilegeExecutionEngine.RejectionKind.OPERATION_PAYLOAD_INVALID -> Triple(DispatchResult.NotSupported(t), FailureClass.PAYLOAD_INVALID, Progress.NOT_SENT)
@@ -296,21 +416,54 @@ class PrivilegeScheduler(
         }
     }
 
+    /** 候选淘汰 → 统一结果（按淘汰轴结构化映射；六轴未全过按首个失败轴判定）。 */
     private fun rejectionToResult(trace: DispatchTrace, r: CandidateRejection): DispatchResult = when (r.axis) {
         RejectionAxis.UNREGISTERED, RejectionAxis.NOT_INITIALIZED -> DispatchResult.BackendNotInitialized(trace)
         RejectionAxis.CHANNEL_DISCONNECTED -> DispatchResult.ChannelDisconnected(trace.copy(retryAllowed = true))
         RejectionAxis.NOT_AUTHORIZED -> DispatchResult.NotAuthorized(trace.copy(retryAllowed = true))
         RejectionAxis.CAPABILITY_UNSUPPORTED, RejectionAxis.CAPABILITY_EVIDENCE_MISSING, RejectionAxis.CAPABILITY_EVIDENCE_EXPIRED, RejectionAxis.ELEVATION_INSUFFICIENT -> DispatchResult.CapabilityInsufficient(trace)
         RejectionAxis.COMPAT_INDETERMINATE -> DispatchResult.CompatibilityIndeterminate(trace)
-        // 六轴未全过：档案轴 / 不可判定 → 资格 / 兼容；其余轴 → 能力
-        RejectionAxis.GATE_REJECTED -> when {
-            r.reason.contains("INDETERMINATE") -> DispatchResult.CompatibilityIndeterminate(trace)
-            r.reason.contains("档案") || r.reason.contains("NO_PROFILE") || r.reason.contains("L1") || r.reason.contains("UNSUPPORTED") -> DispatchResult.EligibilityInsufficient(trace)
+        // 六轴未全过：档案轴 → 资格不足；格缺失 / 不可判定 / 绑定不符（无失败轴）→ 兼容无法判定；其余轴 → 能力不足
+        RejectionAxis.GATE_REJECTED -> when (r.matrixAxis) {
+            BackendCapabilityMatrix.Axis.ARCHIVE -> DispatchResult.EligibilityInsufficient(trace)
+            null -> DispatchResult.CompatibilityIndeterminate(trace)
             else -> DispatchResult.CapabilityInsufficient(trace)
         }
         RejectionAxis.UNAVAILABLE -> DispatchResult.ChannelDisconnected(trace.copy(retryAllowed = true))
         RejectionAxis.IN_FLIGHT -> DispatchResult.Busy(trace)
     }
+
+    /** 调度路径异常 → 终态结果（不记录异常消息——可能含路径；只记异常类名）。 */
+    private fun exceptionToResult(
+        request: DispatchRequest,
+        dispatchId: String,
+        start: Long,
+        progress: DispatchProgress,
+        e: Exception,
+    ): DispatchResult {
+        val name = e::class.simpleName ?: "Exception"
+        val readOnly = catalog.find(request.operationId)?.idempotency == Idempotency.READ_ONLY
+        return if (!progress.confirmationResolved.isCompleted || !progress.engineEntered) {
+            // 用户确认前 / 引擎外的异常：执行请求未发出
+            DispatchResult.ExecutionFailed(
+                traceOf(request, dispatchId, start, if (progress.engineEntered) DispatchPhase.EXECUTING else DispatchPhase.COLLECTING, "调度异常（$name）——未发出执行请求，可重试")
+                    .copy(retryAllowed = true, failureKind = FailureClass.EXECUTION_FAILED),
+            )
+        } else if (readOnly) {
+            DispatchResult.ExecutionFailed(
+                traceOf(request, dispatchId, start, DispatchPhase.EXECUTING, "调度异常（$name）——执行请求已发出，结果未取得")
+                    .copy(executionRequestSent = true, retryAllowed = true, failureKind = FailureClass.EXECUTION_FAILED),
+            )
+        } else {
+            DispatchResult.ExecutionStateUnknown(
+                traceOf(request, dispatchId, start, DispatchPhase.EXECUTING, "调度异常（$name）——执行请求已发出，结果未知；请手动核验设备状态")
+                    .copy(executionRequestSent = true, sideEffects = SideEffects.UNKNOWN, failureKind = FailureClass.UNKNOWN_STATE),
+            )
+        }
+    }
+
+    private fun withManualVerification(detail: String, manualVerification: Boolean): String =
+        if (manualVerification && !detail.contains("手动核验")) "$detail——请手动核验设备状态" else detail
 
     private fun traceOf(request: DispatchRequest, dispatchId: String, start: Long, phase: DispatchPhase, detail: String): DispatchTrace = DispatchTrace(
         dispatchId = dispatchId, operationId = request.operationId, requestedMode = request.mode,
@@ -319,9 +472,10 @@ class PrivilegeScheduler(
         fallbacks = emptyList(), auditRef = dispatchId, humanDetail = detail, startedAtEpochMs = start, endedAtEpochMs = clockMs(),
     )
 
-    /** 11 审计（只记标识 / 枚举 / 计数——零命令内容、零用户输入）。 */
+    /** 11 审计（只记标识 / 枚举 / 计数——零命令内容、零用户输入）；结束时间以审计时刻为准。 */
     private fun finish(request: DispatchRequest, dispatchId: String, start: Long, result: DispatchResult): DispatchResult {
-        val t = result.trace
+        val stamped = result.withTrace(result.trace.copy(endedAtEpochMs = clockMs()))
+        val t = stamped.trace
         audit.record(
             DispatchAuditRecord(
                 dispatchId = dispatchId, operationId = request.operationId, outcomeKind = result.kindName, phase = t.phase,
@@ -331,7 +485,7 @@ class PrivilegeScheduler(
                 engineSessionId = t.auditRef.takeIf { it.startsWith("px-") },
             ),
         )
-        return result
+        return stamped
     }
 
     private fun DispatchResult.withTrace(t: DispatchTrace): DispatchResult = when (this) {

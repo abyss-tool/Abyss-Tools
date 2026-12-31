@@ -763,8 +763,9 @@ object ServiceRegistry {
                         DiagnosticsLog.Kind.GENERAL,
                         "privilege-dispatch",
                         "dispatch=${rec.dispatchId} op=${rec.operationId} outcome=${rec.outcomeKind} " +
-                            "backend=${rec.selectedBackendId} phase=${rec.phase} sent=${rec.executionRequestSent} " +
-                            "sideEffects=${rec.sideEffects} rejected=${rec.rejectedCandidateCount} fallbacks=${rec.fallbackCount} ${rec.durationMs}ms",
+                            "backend=${rec.selectedBackendId} mode=${rec.requestedMode} phase=${rec.phase} sent=${rec.executionRequestSent} " +
+                            "sideEffects=${rec.sideEffects} failure=${rec.failureKind} rejected=${rec.rejectedCandidateCount} fallbacks=${rec.fallbackCount} " +
+                            "session=${rec.engineSessionId ?: "-"} ${rec.durationMs}ms reason=${rec.selectionReason ?: "-"}",
                     )
                 },
                 // 回退审计（BACKEND_FALLBACK）：每次候选切换 / 重试单独落归墟审计链——自动行为对用户可见
