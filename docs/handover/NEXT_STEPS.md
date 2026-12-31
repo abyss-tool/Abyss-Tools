@@ -1,13 +1,15 @@
 # NEXT_STEPS · 下一步任务
 
 > 维护规则：随 CURRENT_STATE 同步更新；每项任务标注前置条件与是否需负责人决策。
-> 基线：main `d006e199`（v0.12.194 / code 363；#438 `51ef7df9` → v0.12.193 + #439 `f81e951d` → v0.12.194；本批合并后顺延 v0.12.195）｜ 更新：2026-12-31（P11-B 多模式权限后端基础设施完成【DL-021：PR #438 代码批 + #439 门禁批 + 文档批】；停在 P11-C 门槛前）
+> 基线：main（#448 `3cd40c72` → v0.12.202 / code 371；#449 门禁批与本批文档批随后各一 bump——终值以 API 实查为准）｜ 更新：2026-12-31（**P11-C 安全收口完成【DL-022：PR #445/#446/#447/#448 + 门禁 #449 + 文档批；F-1～F-6 全 CLOSED；真机 UNTESTED】；停在 P11-D 门槛前——操作目录扩表与引擎泛化编码授权另候负责人明示**）
 
-## 1. 当前状态：**P11-B 多模式权限后端基础设施已完成（DL-021：操作目录 / 六轴矩阵 / 五层状态 / 四后端视图 / 权限中心只读总览 / 门禁第 38 步全量落地；零真实执行扩张；真机 UNTESTED）；停在 P11-C 门槛前——安全收口批编码授权另候负责人明示**
+## 1. 当前状态：**P11-C 安全收口已完成（DL-022：F-1～F-6 全部实际修复并 CLOSED——生产代码 + manifest + 测试 + 独立安全审查四要件齐备；两轮独立安全审查（F-4：方案轮 BLOCKED→改道 + 代码轮 PASS with conditions 全清偿）；I-13 门禁在位；本地 737/737 + 每 PR head CI 5/5；真机 UNTESTED 台账六项）；停在 P11-D 门槛前——P11-D 编码授权另候负责人明示**
 
-> P11-B 交付：实施记录 `docs/implementation/P11/P11-B_实施记录.md`；测试报告 `docs/qa/test-reports/2026-12-31_P11-B_多模式权限后端基础设施测试报告.md`（:core:privilege 336/336 + :app 77/77）；独立审查 `docs/reviews/PR/2026-12-31_P11-B独立审查报告.md`（PASS）；门禁 `tools/operation_catalog_gate.py`（local_gate 第 38 步）。
+> P11-C 交付：实施报告 `docs/implementation/P11/P11-C_安全修复实施报告.md`；逐项关闭证据 `docs/implementation/P11/P11-C_F-1至F-6逐项关闭证据.md`；独立安全审查（三轮全文）`docs/reviews/security/2026-12-31_P11-C_独立安全审查报告.md`；测试与回归报告 `docs/qa/test-reports/2026-12-31_P11-C_安全收口测试与回归报告.md`；登记表销记 `docs/implementation/P11/P11_安全问题跟踪登记表.md`（原始登记保留，各节末尾追加 P11-C 处置行）。
 
-**P11-C 准入条件（准入规格 §2——待负责人编码授权明示）**：① P11-B 已合并（✅）；② **P11-C 编码授权明示**（含生产代码 + manifest 变更授权）；③ F-4 修复方案独立安全审查预约。范围 = F-1~F-6 安全收口（F-1 IconBlacklist 回滚校验 / F-2 PACKAGE_USAGE_STATS 声明 / F-3 遥测与场景直连迁移 nexusShellGateway / F-4 NexusStarter su 调用改经引擎授权点 / F-5 su 定位收敛 / F-6 SUI 探测语义修正 + queries 清理）——**红线：修复不扩权**。硬阻塞关系：F-3/F-4/F-5 关闭是 P11-D 的硬前置（登记表 §9 矩阵）。
+**P11-D 准入条件（四项）**：① **P11-D 编码授权明示**（P11-C 授权书明确不含 P11-D~G）；② I-13 门禁已在位（✅ 门禁 PR #449）；③ **OPEN-3 裁决**——root 引擎操作生产可达性：空档案设备上 `nexus-daemon-start` 与 `identity-probe` 同受 G-7 全额资格门约束（恒 NO_PROFILE）；负责人若批准豁免须同步修订 G-7 / 死锁方案 §1.2/§1.3 / OPEN-3 三处规格文本（两轮独立审查权衡意见在册：豁免则净效果仍是收紧；不豁免则 su 一键通道保持 fail-closed、激活走无线调试 / 电脑 ADB 等四条既有通道）；④ 建议消费 F-4 复审 NOTE：apkPath 装配层等值断言、validatePayload 结构化穷尽 when、suCommand() 清理、S5 目录化合流（`rootSuDeclaredOperations`——`nexus-daemon-start` 现为 RootOperation 引擎白名单 + 矩阵双源行，目录化属 P11-D 范围）。
+
+**P11-C 已销账**（登记表 §9 矩阵）：F-3/F-4/F-5 = P11-D 硬前置 ✅ 全部满足；F-1~F-6 关闭条件 = P11 整体交付前置 ✅（F-7 流程类另行，维持 OPEN 归 OPEN-1）。
 
 > P8 收尾报告：`docs/reviews/PR/2026-12-31_P8阶段正式收尾报告.md`；P8–P15 路线：`docs/project/P8-P15研发路线图.md`；P9 实施记录：`docs/implementation/P9/P9实施记录.md`；P9 测试报告：`docs/qa/test-reports/2026-12-31_P9_设备识别体系测试报告.md`。
 
@@ -52,8 +54,8 @@
 | **P8 阶段正式收尾** | ✅ 完成（2026-12-31，收尾报告入库；文档 / 状态 / 数据不一致已修正） | 已授权（DL-018） | 完成 |
 | **P9 设备识别体系** | ✅ **已交付**（PR #427 / #428 / #429 合并；61 例新增用例；CI 模拟器矩阵行通过；两轮独立审查；测试报告 + 安全审查归档） | 已授权（DL-018） | 完成（真机 UNTESTED） |
 | **P10 设备档案体系** | ✅ **已交付**（DL-019；PR #431～#435 合并，v0.12.186 起；两轮独立审查；测试报告 + 安全审查 + 验收报告归档；真机 UNTESTED） | 已授权 | 完成（真机 UNTESTED） |
-| **P11 多模式权限后端** | **P11-A 已完成（DL-020 docs PR 入库）**：正式蓝图 = `docs/implementation/P11/P11_统一权限后端正式架构规格.md` + `P11_后端能力矩阵正式版.md` + `P11_分阶段编码准入规格.md`（批次重排：**P11-B** SPI 对齐·四后端视图·矩阵 → **P11-C 安全收口前置**（F-1~F-6，阻塞 D）→ **P11-D** 操作目录与引擎泛化 → **P11-E** 调度选择·回退 → **P11-F** 兼容矩阵·模拟器·收尾 → **P11-G** M7 独立审批）。**编码准入链 ① 规格合并 ✅；② 签批 / ③ P11-B 编码授权明示 / ④ 蓝图确认 —— 归负责人** | P11-A 入库（已满足）；**需负责人：P11-B 编码授权 + OPEN-1~5 裁定** | 规格就绪；**未授权编码** |
-| **P11 OPEN 裁定项** | **登记表已入库**（`docs/implementation/P11/P11_未决决策登记表.md`）：OPEN-1 PR #391 取舍（四选项，推荐 C 拆分抢救；阻塞 P11-B UI 形态）；OPEN-2 M7 立项（机制/限制/验证方案齐备，推荐 P11-G 独立批）；OPEN-3 L1 资格门政策（三方案对比，推荐丙=机制分层+数据补齐；阻塞 P11-D 可达性）；OPEN-4 SUI 口径（**官方取证完成**：Sui 无管理器 App、`rikka.sui`=API 包名、检测唯一走 `Sui.init()`——推荐放弃包名探测，排 P11-C）；OPEN-5 高危 DPM 排除（四层分级+重准入条件） | 负责人决策（五项全保留决策权） | 已入库待裁决 |
+| **P11 多模式权限后端** | **P11-B ✅（DL-021：SPI 对齐·四后端视图·六轴矩阵·五层状态·第 38 步门禁）→ P11-C ✅（DL-022：F-1~F-6 安全收口，四业务 PR + 门禁 PR + 文档批；F-3/F-4/F-5 硬前置满足）→ P11-D 操作目录与引擎泛化（**待授权**）→ P11-E 调度选择·回退 → P11-F 兼容矩阵·模拟器·收尾 → P11-G M7 独立审批**。正式蓝图 = `docs/implementation/P11/P11_统一权限后端正式架构规格.md` + `P11_后端能力矩阵正式版.md` + `P11_分阶段编码准入规格.md` | P11-C 已合并（硬前置满足）；**需负责人：P11-D 编码授权 + OPEN-3 裁决** | 蓝图就绪；**P11-D 未授权编码** |
+| **P11 OPEN 裁定项** | **登记表已入库**（`docs/implementation/P11/P11_未决决策登记表.md`）：OPEN-1 PR #391 取舍（四选项，推荐 C 拆分抢救；F-7 照旧维护——**P11-C 审查未发现直接风险，不升级为阻断**）；OPEN-2 M7 立项（机制/限制/验证方案齐备，推荐 P11-G 独立批）；OPEN-3 L1 资格门政策（三方案对比，推荐丙=机制分层+数据补齐；**阻塞 P11-D 可达性——P11-C 后 nexus-daemon-start/identity-probe 同受 G-7 全额资格门，豁免与否须同步修订三处规格**）；OPEN-4 SUI 口径（✅ 已随 F-6 修复落地：模块形态标注 + 检测唯一走 `Sui.init()`）；OPEN-5 高危 DPM 排除（四层分级+重准入条件） | 负责人决策（OPEN-1/2/3/5 保留决策权） | OPEN-4 已落地；其余待裁决 |
 | **P12～P15** | P12 统一调度（消费 P11 冻结契约：BackendSelector / BackendFailure / DispatchPolicy / 六轴判定）；P13 广泛适配（P13-D 多 API 模拟器矩阵可提前，不依赖 P11/P12）；P14 高级执行 → P15 产品集成 | P11 编码交付 | 规划就绪；未授权 |
 | **P10 真机回填** | 真实厂商 / SoC / GPU 读数档案、真实 OTA 演进、root 设备权限环境观测、真实存储损坏（测试报告 §8） | 具备设备的维护者 | UNTESTED |
 | **GPU 家族可信度** | P9 把 GPU 家族恒标 LOW，致 `gpuFamily` 约束的兼容档案恒不可判定（`DC-027` §8.1 已登记）；是否在 P9 / P13 提升可信度规则 | 负责人决策 | 未启动 |
@@ -67,6 +69,7 @@
 - **仪器化测试（P8-F）**：`app/src/androidTest` + CI 作业 `Instrumented (emulator)`（每次 PR / push main / 手动触发）；本地无 KVM 只能编译与装配测试 APK，模拟器执行交给 CI；用例纪律与报告位置见 `INSTRUMENTED_TESTING.md`；新用例必须自己把首启状态归零（`ServiceRegistry.settings.onboardingCompleted`），`Application` 随 instrumentation 进程常驻。
 - **P9 接手要点**：识别结果挂在 `DeviceProfile.identity`（`DeviceIdentity`，每字段 `FieldReading<T>`，不变量 `source == UNKNOWN ⇔ value == null`）；采集唯一入口仍是 `AndroidDeviceProbe.probe(shellAvailable)`，六条固定只读命令见 `app/.../device/DeviceShellCommands.kt`；`:core:device` 不得依赖 `:core:privilege`、不得引 Android；识别结果只作展示与诊断，放行唯一走 `PrivilegeSnapshot.allows()`。本地可跑 `:core:device:test`（165 例）与 `:feature:shizukukit:testDebugUnitTest`（33 例）；`:app` 编译以 CI 为准。
 - **P10 接手要点**：设备档案 = 型号档案（`DeviceArchiveEntry`，稳定）+ 运行时观测（`DeviceObservation`，易变）两层，内核 `DeviceArchiveRegistry`（`:core:device` 纯 JVM），存储接口 `DeviceArchiveStore`，`:app` 文件实现 `DeviceArchiveAssembly`（`filesDir/device-archive/archive-v1.json`，原子写）；接线点 `DeviceRepository.deviceArchive`（探测成功后登记观测）；契约 `DC-028`；兼容档案 v2 契约 `DC-027` §8.1（档案链 `schemaDomain`，高水位按域隔离；v2 维度设备读数 < MEDIUM 即不可判定）。档案 / 识别结果**不参与放行**。
+- **P11-C 接手要点**：su 执行全仓唯一落点 = `RootShellGateway`（spawn = fire-and-forget + 600ms 早退探测，daemon 保活不 waitFor；**I-13 门禁钉死**——新调用点 / 新 PATH 枚举即红）；daemon 启动唯一入口 = 权限中心「启动归墟 daemon」→ `PrivilegeCenterController.runNexusDaemonStart` → 引擎 16 相位（G-7 全额资格门 → 用户确认 → su 授权 → 身份断言 ≥ ROOT_UID → 封闭 `OperationPayload.NexusDaemonStart` 载荷提交 → 会话审计）；`NexusStarter` 只剩 `adbCommand` / `buildStartSpec`（无 Runtime.exec）；`RootShellGateway.spawn` 由 `AbyssApplication` 装配的 `payloadExecutor` 供引擎第 9.5 相位调用（私有注入，不进 Registry）；su 定位唯一实现 = `:core:shell` `SuLocator`；Sui 探测 = 模块形态（`packageName=null`，三消费面跳过，检测唯一走 `Sui.init()`）；statusbar icon_blacklist 回滚/写入均过段级白名单（坏值 → `settings delete` + 人话，不猜原值）。**P11-D 首批工作清单（待授权后）**：目录化合流 `nexus-daemon-start`（现 RootOperation 白名单 + 矩阵双源）→ F-4 复审 NOTE 四项 → OPEN-3 裁决落地。
 - **P11-0 接手要点**：三套权限体系并存（归墟取权链 `PrivilegeClient`→`NexusSnapshot.allows()` / Shell 通道 `ShellGateway`（Shizuku uid 2000 + su 内部通道）/ 权限后端 `BackendRegistry`（现役 ROOT_SU + 4 研究占位，**Shizuku/Dhizuku/DeviceAdmin/归墟 daemon 均未接入后端体系**）；设计蓝图 = P11-0 交付九份文档（四轨道扩展 / `BackendOperationSpec` 操作目录 / 六轴能力矩阵 / `BackendFailure` / `BackendSelector` + `DispatchPolicy` 回退决策表 / 十七红线）；两项产品级死锁（生产兼容档案空 → root 引擎操作恒 NO_PROFILE；`shellAvailable` 绑定未激活的归墟 daemon → 探测 shell 侧读数恒降级）；真实通道（ShizukuShellGateway / RootShellGateway / UserService）**零自动化验证**（P11-F UiAutomation 基线补齐）；本地复跑权限三模块 646/646（`:core:shell` 落 `testDebugUnitTest` 变体）。
 - **运行时语义不变项**：P4/P5 全部能力已随 v0.12.171 发布（ROOT_SU 执行闭环 / 档案链四层读取 / G-11 会话=进程生命周期）；P6 零行为变更（除 D-P6-1 信任序修复——实害为零冲突场景的语义纠正）。
 - **台账状态**：`tools/test_presence_registry.txt` 仅剩 `:vendor:backdrop` 常驻豁免 + 销记记录（第 35 步门禁对新增无测试模块继续 fail-closed）；`tools/file_size_whitelist.txt` 2 件维持登记（publish_release.py / AbyssRoot.kt，P7 批注延后理由；v0.13.0 红线）。
@@ -77,7 +80,7 @@
 
 ## 4. 暂停点
 
-**当前 Agent 状态：P11-A（规格修订与编码准入准备授权，DL-020）执行完毕，停在 P11-B 门槛前。** P1 → … → P9（v0.12.181～.184）→ P10（v0.12.186～.191，PR #431～#436）→ P11-0（本地审计设计批）→ **P11-A（2026-12-31，docs PR：P11-0 原始九份 + 正式七份 + N-RTB-001 0.6 / DC-027 0.6 / 索引 / 路线图 0.4 / DL-020 入库；零生产代码）**。**未决归负责人：P11-B~G 逐批编码授权（蓝图=`docs/implementation/P11/` 正式规格三件套；准入链 ① 完成②③④ 待走）；OPEN-1 PR #391（阻塞 P11-B UI 形态）；OPEN-2 M7（P11-G）；OPEN-3 L1 政策+最小签名档案（阻塞 P11-D）；OPEN-4 SUI 确认（P11-C 执行）；OPEN-5 维持排除确认；P8-C / P8-G；N-ENG-002 扩面；`Instrumented (emulator)` 必需与否；PAT 撤销轮换（**P11-0/P11-A 授权书均明文附入——立即撤销**）；P9 / P10 / P11 真机回填；GPU 家族可信度规则。**
+**当前 Agent 状态：P11-C（安全收口与 F-1～F-6 修复授权，DL-022）执行完毕，停在 P11-D 门槛前。** P1 → … → P9（v0.12.181～.184）→ P10（v0.12.186～.191，PR #431～#436）→ P11-0（本地审计设计批）→ P11-A（DL-020 docs PR）→ P11-B（DL-021：#438/#439 + 文档批 → v0.12.193～.195）→ **P11-C（2026-12-31，DL-022：#445 F-1 → #446 F-2/F-6 → #447 F-3/F-5 → #448 F-4 → #449 I-13 门禁 + 文档批 → v0.12.200～.202+；F-1～F-6 全 CLOSED；两轮独立安全审查；真机 UNTESTED）**。**未决归负责人：P11-D~G 逐批编码授权（P11-D 准入四条件见 §1）；OPEN-1 PR #391（F-7 照旧维护）；OPEN-2 M7（P11-G）；OPEN-3 L1 政策+最小签名档案（阻塞 P11-D 可达性——豁免须同步修订 G-7 / 死锁方案 / OPEN-3 三处规格）；OPEN-5 维持排除确认；P8-C / P8-G；N-ENG-002 扩面；`Instrumented (emulator)` 必需与否；PAT 撤销轮换（**P11-C 授权书第五次明文附入——立即撤销**）；P9 / P10 / P11 真机回填；GPU 家族可信度规则。**
 
 ## 5. 变更记录
 
@@ -106,3 +109,4 @@
 | 0.21 | 2026-12-31 | P10 完成态（DL-019 执行完毕）：候选表 P10 改已交付、新增真机回填 / GPU 可信度两行；暂停点更新为停在 P11 门槛前。 |
 | 0.22 | 2026-12-31 | P11-0 完成态（审计与设计授权执行完毕，本地交付批）：基线刷新 v0.12.191 / `83b02f649ebc`；§1 改 P11-0 完成；§2 候选表新增 P11 行（蓝图指针 + 编码准入链状态）与 OPEN 裁定项行，P12～P15 行更新；§3 接手须知补 P11-0 要点见 CURRENT_STATE §3；暂停点更新；本版本随 P11-0 交付文档本地提交，待 P11-A docs PR 授权后入库。 |
 | 0.23 | 2026-12-31 | P11-A 完成态（DL-020 docs PR 批）：基线行注记 Auto Release 顺延；§1 改 P11-A 完成 + 准入链状态；候选表 P11 行改正式蓝图指针（批次重排 B→C→D→E→F + G）；OPEN 行改「已入库待裁决」（OPEN-4 取证完成标注）；暂停点改停在 P11-B 门槛前。 |
+| 0.24 | 2026-12-31 | **P11-C 完成态（DL-022 安全收口批）**：基线刷新 v0.12.202 / 371；§1 改 P11-C 完成 + P11-D 准入四条件（授权明示 / I-13 ✅ / OPEN-3 裁决 / F-4 复审 NOTE 消费）；候选表 P11 行改 B✅→C✅→D 待授权、OPEN 行改 OPEN-4 已落地；§3 新增 P11-C 接手要点（su 唯一落点 / 引擎授权点链 / P11-D 首批工作清单）；暂停点改停在 P11-D 门槛前 + PAT 第五次提醒；本文件随 P11-C 文档批入库。 |
