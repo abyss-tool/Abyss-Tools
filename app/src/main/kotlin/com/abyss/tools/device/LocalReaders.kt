@@ -103,9 +103,12 @@ class AndroidLocalReaders(private val context: Context) : LocalReaders {
         val families = com.abyss.tools.core.privilege.backend.rootsu.RootAvailabilityProbe.RootManagerFamily.entries
         val visible = mutableListOf<String>()
         for (family in families) {
+            // F-6（P11-C）：模块形态家族（packageName=null，如 Sui）不可经
+            // PackageManager 探测（无管理器 App）——跳过，不算「不可见」
+            val pkg = family.packageName ?: continue
             try {
-                appContext.packageManager.getPackageInfo(family.packageName, 0)
-                visible += family.packageName
+                appContext.packageManager.getPackageInfo(pkg, 0)
+                visible += pkg
             } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
                 // 不可见 = 未安装或被隐藏（正常态，继续查下一个）
             } catch (e: Exception) {
