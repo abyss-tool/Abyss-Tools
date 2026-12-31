@@ -129,7 +129,7 @@ class MirrorCatalogTest {
 
     @Test
     fun `国内反代与国外直连的地域标签一致`() {
-        assertEquals(MirrorRegion.DOMESTIC, MirrorCatalog.DIRECT.region)
+        assertEquals(MirrorRegion.OVERSEAS, MirrorCatalog.DIRECT.region)
         assertEquals("国外", MirrorCatalog.DIRECT.regionLabel)
         assertTrue(MirrorCatalog.all.any { it.regionLabel == "国内" })
         MirrorCatalog.all
