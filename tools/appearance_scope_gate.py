@@ -391,7 +391,8 @@ def check_registration(root: Path) -> list[str]:
                 local.append(f"  · [A10] SPEC-INDEX 未登记 {spec_id}")
     gate = read(root, PATH_LOCAL_GATE)
     if gate is not None:
-        if "[37/37] 外观跨进程生效与 Apex Agent 冻结门禁" not in gate:
+        # P11-B 起步数 37 → 38（operation_catalog_gate 追加为第 38 步）：锚点随动
+        if "[37/38] 外观跨进程生效与 Apex Agent 冻结门禁" not in gate:
             local.append("  · [A10] local_gate.sh 缺第 37 步外观门禁标签")
         if "共 36 步" in gate:
             local.append("  · [A10] local_gate.sh 尾部计数未更新（36 → 37）")
