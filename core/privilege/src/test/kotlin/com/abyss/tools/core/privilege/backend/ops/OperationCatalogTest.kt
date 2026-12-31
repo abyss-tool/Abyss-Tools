@@ -36,7 +36,7 @@ class OperationCatalogTest {
     @Test fun identityProbeSpecFieldSemantics() {
         val spec = OperationCatalog.identityProbeSpec()
         assertEquals(ChannelType.ROOT_SU, spec.channelType)
-        assertEquals(ArchiveGate.EXEMPT, spec.archiveGate) // 死锁① 只读诊断豁免（待 OPEN-3）
+        assertEquals(ArchiveGate.REQUIRED, spec.archiveGate) // OPEN-3 裁决（DL-023）：EXEMPT 废止，Root 轨恒 REQUIRED
         assertEquals(Idempotency.READ_ONLY, spec.idempotency)
         assertTrue(spec.userConfirmationRequired)
         assertTrue(spec.requiredNexusCaps.isEmpty())
@@ -83,7 +83,7 @@ class OperationCatalogTest {
                 channelType = ChannelType.SHELL,
                 minElevation = com.abyss.tools.core.privilege.backend.PrivilegeElevation.NORMAL_APP,
                 requiredNexusCaps = emptySet(),
-                archiveGate = ArchiveGate.EXEMPT,
+                archiveGate = ArchiveGate.REQUIRED,
                 idempotency = Idempotency.READ_ONLY,
                 commands = listOf(BackendOperationSpec.FixedCommand("id", "读回 shell 身份")),
                 assertion = AssertionSpec(

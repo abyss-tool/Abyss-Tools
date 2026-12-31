@@ -210,7 +210,8 @@ class LayeredStatusTest {
                 declaredOperations = emptySet(),
                 backendInFlight = false,
                 budgetExceeded = false,
-                deviceProfile = null,
+                // identity-probe 为 REQUIRED（DL-023）：设备读数就绪 + 无档案 → 档案轴确定 NO_PROFILE
+                deviceProfile = layeredDevice(),
                 compatVerdicts = emptyList(),
                 compatRecords = emptyList(),
                 registry = AdapterRegistryQuery { true },
@@ -219,4 +220,15 @@ class LayeredStatusTest {
         assertEquals(listOf("identity-probe"), rows.map { it.operationId })
         assertEquals(listOf(BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE), rows.map { it.state })
     }
+
+    /** 最小设备读数（档案轴输入——使 REQUIRED 操作的档案轴结论为确定态而非不可判定）。 */
+    private fun layeredDevice() = com.abyss.tools.core.device.model.DeviceProfile(
+        manufacturer = "Google", model = "redfin", device = "redfin", product = "redfin",
+        brand = "google", socManufacturer = null, socModel = null,
+        abis = listOf("arm64-v8a"), apiLevel = 33, releaseVersion = "13",
+        fingerprint = "google/redfin/redfin:13/T:user/release-keys",
+        kernelVersion = com.abyss.tools.core.device.model.KernelVersion(6, 1, 75, "6.1.75"),
+        securityPatch = "2026-10-05", selinux = com.abyss.tools.core.device.model.SelinuxState.ENFORCING,
+        bootloaderLocked = null, probedAtEpochMs = 0L, fieldNotes = emptyMap(),
+    )
 }

@@ -23,8 +23,8 @@ import com.abyss.tools.core.privilege.backend.ops.OperationCapableBackend
  *  ② 身份轴   B 断言身份 ≥ O.minElevation（唯一可信源 = 读回断言）
  *  ③ grant 轴 O.requiredNexusCaps ⊆ 当前可用能力（快照 allows 同族判定）
  *  ④ 通道轴   channelType(B) 匹配 O.channelType（封闭映射表）
- *  ⑤ 档案轴   O.archiveGate：REQUIRED→PreFlight L1；EXEMPT/N_A→跳过
- *             （**UNSUPPORTED 声明式排除全轨仍生效**——豁免 ≠ 绕过）
+ *  ⑤ 档案轴   O.archiveGate：REQUIRED→PreFlight L1（Root 轨恒 REQUIRED——G-7 / DL-023）；
+ *             N_A（仅策略类通道）→跳过（**UNSUPPORTED 声明式排除全轨仍生效**）
  *  ⑥ 运行时轴 status()==AVAILABLE ∧ 互斥空闲 ∧ 预算未超
  *
  * 禁止的匹配依据：后端名称等同 / 设备型号推断 / 「后端可用 ⇒ 历史操作全可用」。
@@ -206,8 +206,9 @@ object BackendCapabilityMatrix {
 
     /**
      * ⑤ 档案轴：按 [ArchiveGate] 分层消费（矩阵正式版 §1 轴⑤ / 架构规格 §3.4）。
-     * REQUIRED → PreFlight L1 资格门（adapterId 作用域 verdict）；EXEMPT/N_A →
-     * 跳过来源要求，**UNSUPPORTED 声明式排除全轨仍生效**。
+     * REQUIRED → PreFlight L1 资格门（adapterId 作用域 verdict）；N_A（仅策略类
+     * 通道）→ 跳过来源要求，**UNSUPPORTED 声明式排除全轨仍生效**。
+     * EXEMPT 已随 OPEN-3 裁决（DL-023）废止——不存在「跳过来源要求」的 Root 路径。
      */
     private fun archiveAxis(
         backendId: String,
@@ -223,17 +224,17 @@ object BackendCapabilityMatrix {
                 Axis.ARCHIVE,
                 passed = false,
                 indeterminate = false,
-                reason = "档案声明式排除（UNSUPPORTED——豁免轨道仍生效）",
+                reason = "档案声明式排除（UNSUPPORTED——全轨生效）",
             )
         }
 
         return when (op.archiveGate) {
             ArchiveGate.REQUIRED -> requiredGateVerdict(backendId, scopeVerdict, input)
-            ArchiveGate.EXEMPT, ArchiveGate.N_A -> AxisVerdict(
+            ArchiveGate.N_A -> AxisVerdict(
                 Axis.ARCHIVE,
                 passed = true,
                 indeterminate = false,
-                reason = "来源要求分层跳过（archiveGate=${op.archiveGate}；UNSUPPORTED 排除仍生效）",
+                reason = "本轨道不经档案轴（archiveGate=N_A，仅策略类通道；UNSUPPORTED 排除仍生效）",
             )
         }
     }

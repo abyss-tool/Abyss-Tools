@@ -29,7 +29,7 @@ import org.junit.Test
  * P11-B · 六轴能力矩阵穷举（FR-022 / 架构规格 §3.4 / 准入规格 §1「六轴穷举」）。
  * 覆盖：六轴组合 / 未知值 / 冲突 / 证据不足 / 档案缺失 / 兼容性无法判定 /
  * 授权状态变化 / 状态更新；「后端可用 ⇒ 操作可执行」负例；UNSUPPORTED
- * 声明式排除在豁免轨道仍生效（D1-3）。
+ * 声明式排除在全轨生效（D1-3）。
  */
 class BackendCapabilityMatrixTest {
 
@@ -195,11 +195,19 @@ class BackendCapabilityMatrixTest {
 
     // ---- ⑤ 档案轴（archiveGate 分层 + UNSUPPORTED 全轨仍生效）----
 
-    @Test fun archiveAxisExemptSkipsSourceRequirement() {
-        // identity-probe archiveGate=EXEMPT：无档案也过来源要求
+    @Test fun archiveAxisIdentityProbeIsGatedWithoutProfile() {
+        // OPEN-3 裁决（DL-023）：EXEMPT 废止——identity-probe 回归 REQUIRED，
+        // 无档案设备上 Root 轨只读诊断同受 G-7 全额资格门（fail-closed 不变）
         val v = evaluate(i = input(verdicts = emptyList(), records = emptyList()))
-        assertTrue(v.axes.first { it.axis == BackendCapabilityMatrix.Axis.ARCHIVE }.passed)
-        assertEquals(BackendCapabilityMatrix.CellVerdict.State.EXECUTABLE, v.state)
+        assertEquals(BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE, v.state)
+        assertTrue(v.axes.first { it.axis == BackendCapabilityMatrix.Axis.ARCHIVE }.reason.contains("NO_PROFILE"))
+    }
+
+    @Test fun archiveAxisHasNoExemptPath() {
+        // 类型系统层面：EXEMPT 不再是合法枚举值（任何操作都无法以 EXEMPT 解除 NO_PROFILE）
+        val names = ArchiveGate.entries.map { it.name }
+        assertEquals(listOf("REQUIRED", "N_A"), names)
+        assertFalse(names.contains("EXEMPT"))
     }
 
     @Test fun archiveAxisRequiredFailsWithoutProfile() {
@@ -234,8 +242,8 @@ class BackendCapabilityMatrixTest {
         assertTrue(v.axes.first { it.axis == BackendCapabilityMatrix.Axis.ARCHIVE }.indeterminate)
     }
 
-    @Test fun unsupportedExclusionStillAppliesOnExemptTrack() {
-        // D1-3：UNSUPPORTED 声明式排除在豁免轨道仍生效（豁免 ≠ 绕过）
+    @Test fun unsupportedExclusionStillAppliesOnAllTracks() {
+        // D1-3：UNSUPPORTED 声明式排除在全轨生效（豁免 ≠ 绕过）
         val records = listOf(profile(status = CS.UNSUPPORTED))
         val v = evaluate(i = input(verdicts = composed(records), records = records))
         assertEquals(BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE, v.state)
