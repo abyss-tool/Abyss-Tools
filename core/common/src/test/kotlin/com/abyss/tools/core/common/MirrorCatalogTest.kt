@@ -124,4 +124,16 @@ class MirrorCatalogTest {
         assertTrue("ghfast.top" in MirrorCatalog.MIRROR_HOSTS)
         assertTrue("github.com" !in MirrorCatalog.MIRROR_HOSTS) // 直连域不在镜像白名单
     }
+
+    // ── 国内 / 国外小标签元数据 ──────────────────────────────────────
+
+    @Test
+    fun `国内反代与国外直连的地域标签一致`() {
+        assertEquals(MirrorRegion.OVERSEAS, MirrorCatalog.DIRECT.region)
+        assertEquals("国外", MirrorCatalog.DIRECT.regionLabel)
+        assertTrue(MirrorCatalog.all.any { it.regionLabel == "国内" })
+        MirrorCatalog.all
+            .filter { it.strategy != MirrorStrategy.DIRECT }
+            .forEach { assertEquals(MirrorRegion.DOMESTIC, it.region) }
+    }
 }

@@ -4,10 +4,7 @@ import com.abyss.tools.core.common.DownloadMirror
 import com.abyss.tools.core.common.MIRROR_AUTO
 import com.abyss.tools.core.common.MirrorCatalog
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
-import okhttp3.OkHttpClient
-import okhttp3.Request
+import kotlinx.coroutines.runBlocking
 
 /**
  * 镜像路由器（v0.7.0）：统一决策「这个 URL 走哪个镜像」。
@@ -20,12 +17,13 @@ import okhttp3.Request
  *
  * 决策输入：
  *  - 用户偏好（[preference]，id 或 [MIRROR_AUTO]；由宿主设置页注入）；
- *  - 探测缓存（[probeCache]：UI「测速」按钮刷新；MirroredTransport 首
- *    次自动择优时懒探测一次，[CACHE_TTL_MS] 内复用）。
+ *  - 探测缓存（[speedCache] 实测吞吐优先、[probeCache] TTFB 兜底：UI「测速」
+ *    按钮刷新；网络变化 / 切换偏好时 [invalidateProbe] 作废，[CACHE_TTL_MS]
+ *    内复用）。
  *
  * 决策输出：**有序镜像列表**（首元素 = 首选，其余为回退链）。
  *  - 手动锁定：[锁定镜像, DIRECT]（锁定镜像挂了回退直连，绝不死磕）；
- *  - 自动：可达镜像按延迟升序 + 不可达镜像殿后（DIRECT 恒在列殿底 ——
+ *  - 自动：可达镜像按实测吞吐降序 + 不可达镜像殿后（DIRECT 恒在列 ——
  *    探测全部失败时至少直连一试，诚实降级）。
  */
 class MirrorRouter {
@@ -37,7 +35,7 @@ class MirrorRouter {
     @Volatile
     var preferenceProvider: () -> String = { MIRROR_AUTO }
 
-    /** 探测缓存：mirror.id → 延迟毫秒（null 值记录「不可达」）。 */
+    /** 探测缓存：mirror.id → TTFB 毫秒（null 值记录「不可达」）。 */
     @Volatile
     var probeCache: Map<String, Long?> = emptyMap()
         set(value) {
@@ -45,8 +43,26 @@ class MirrorRouter {
             cacheUpdatedAt = System.currentTimeMillis()
         }
 
+    /** 实测吞吐缓存：mirror.id → 字节/秒（null = 不可达）；有值时优先于 TTFB 排序。 */
+    @Volatile
+    var speedCache: Map<String, Long?> = emptyMap()
+        set(value) {
+            field = value
+            cacheUpdatedAt = System.currentTimeMillis()
+        }
+
     @Volatile
     private var cacheUpdatedAt: Long = 0L
+
+    /**
+     * 网络变化 / 用户切换通道偏好 / 手动测速时作废缓存 —— 否则「从无节点到
+     * 有节点」后仍沿用旧链路的测速结果，自动择优与手动测速都会失真。
+     */
+    fun invalidateProbe() {
+        probeCache = emptyMap()
+        speedCache = emptyMap()
+        cacheUpdatedAt = 0L
+    }
 
     /** 首选镜像（手动锁定 / 自动无缓存时的目录序首个）。 */
     fun preferredMirror(url: String): DownloadMirror {
@@ -76,76 +92,39 @@ class MirrorRouter {
             }
         }
 
-        // 自动模式：缓存新鲜 → 按延迟排序；过期 → 懒探测（IO 语境安全）
+        // 自动模式：缓存新鲜 → 按实测吞吐排序；过期 → 懒探测（IO 语境安全）
         if (System.currentTimeMillis() - cacheUpdatedAt > CACHE_TTL_MS) {
             if (lazyProbe) refreshProbeCache(url)
         }
         val cache = probeCache
+        val speeds = speedCache
+        if (speeds.isNotEmpty()) {
+            // 吞吐降序（不可达殿后）；吞吐相同时用 TTFB 决胜
+            return candidates.sortedWith(
+                compareByDescending<DownloadMirror> { speeds[it.id] ?: -1L }
+                    .thenBy { cache[it.id] ?: Long.MAX_VALUE },
+            )
+        }
         if (cache.isEmpty()) return candidates // 探测失败：目录序直试
         return candidates.sortedWith(
             compareBy(
                 { (cache[it.id] == null) },        // 不可达殿后
-                { cache[it.id] ?: Long.MAX_VALUE }, // 延迟升序
+                { cache[it.id] ?: Long.MAX_VALUE }, // 延迟升序（兼容仅填延迟的调用）
             ),
         )
     }
 
-    /**
-     * 并发探测全部候选镜像并写缓存（探测对象 = url 的真实资产路径）。
-     *
-     * NB-1 修复：ConcurrentHashMap 不接受 null 值 —— 旧代码
-     * `results[id] = probeSync(...)`（Long?，镜像不可达时 null）会在
-     * 探测线程内直接抛 NPE：线程带未捕获异常死亡、堆栈污染日志，
-     * 「null 值记录不可达」的缓存契约从未成立（不可达镜像只能靠
-     * 缺键偶然等效）。改用 -1 哨兵并发收集，收口时归一化为 null。
-     */
+    /** 并发探测全部候选镜像并写吞吐 / TTFB 缓存（探测对象 = url 的真实资产路径）。 */
     fun refreshProbeCache(url: String) {
-        val kind = MirrorCatalog.assetKindOf(url) ?: return
-        val candidates = MirrorCatalog.forAsset(kind)
-        val raw = ConcurrentHashMap<String, Long>() // -1 = 不可达哨兵
-        val threads = candidates.map { mirror ->
-            Thread {
-                val latency = probeSync(mirror, url)
-                raw[mirror.id] = latency ?: PROBE_UNREACHABLE
-            }.apply { isDaemon = true; start() }
-        }
-        threads.forEach { runCatching { it.join(PROBE_JOIN_MS) } }
-        probeCache = raw.toMap().mapValues { (_, v) ->
-            if (v == PROBE_UNREACHABLE) null else v
-        }
+        val results = runBlocking { MirrorLatencyProbe().probeAll(url) }
+        if (results.isEmpty()) return
+        probeCache = results.associate { it.mirror.id to it.latencyMs }
+        speedCache = results.associate { it.mirror.id to it.throughputBps }
     }
-
-    /** 同步单镜像探测（TTFB 毫秒；失败 → null）。HEAD + Range 兜底。 */
-    private fun probeSync(mirror: DownloadMirror, assetUrl: String): Long? = runCatching {
-        val url = MirrorCatalog.rewrite(mirror, assetUrl)
-        val started = System.nanoTime()
-        val request = Request.Builder()
-            .url(url)
-            .head()
-            .header("Range", "bytes=0-0")
-            .build()
-        probeClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return@use null
-            (System.nanoTime() - started) / 1_000_000
-        }
-    }.getOrNull()
 
     private companion object {
         /** 探测缓存有效期（自动模式复用；UI 手动「测速」可随时强刷）。 */
         const val CACHE_TTL_MS = 10 * 60 * 1000L
-
-        /** 单探测线程 join 上界（防单个镜像拖死整批排序）。 */
-        const val PROBE_JOIN_MS = 5_000L
-
-        /** 探测不可达哨兵（ConcurrentHashMap 容不下 null，见 NB-1）。 */
-        const val PROBE_UNREACHABLE = -1L
-
-        val probeClient: OkHttpClient = OkHttpClient.Builder()
-            .connectTimeout(4, TimeUnit.SECONDS)
-            .readTimeout(4, TimeUnit.SECONDS)
-            .callTimeout(8, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .build()
     }
 }
 
