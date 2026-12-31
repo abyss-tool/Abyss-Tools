@@ -1,7 +1,9 @@
 # CURRENT_STATE · 当前状态快照
 
 > 维护规则：每个实质工作批次结束必须更新本文件（AGENT_RULES §3.1）；状态只写 GitHub 可核验事实。
-> 快照时间：2026-12-31（**P11-A 规格修订与编码准入准备完成（docs PR 已合并，本文件随批入库）**）｜ 快照人：执行 Agent ｜ 授权：负责人《Abyss Tools · P11-A 规格修订与编码准入准备授权书》（2026-12-31，DL-020）——docs 授权 + 自主合并，**不含 P11-B~G 编码授权**
+> 快照时间：2026-12-31（**P11-B 多模式权限后端基础设施完成（DL-021 执行完毕，本文件随文档批入库）**）｜ 快照人：执行 Agent ｜ 授权：负责人《Abyss Tools · P11-B 多模式权限后端基础设施编码授权书》（2026-12-31，DL-021）——P11-B 全阶段 + 门槛全绿后自主合并；**不含 P11-C~G / P12 / P13 编码授权**
+> **P11-B 终态（2026-12-31，DL-021 执行完毕）**：代码批 PR #438 合并 `51ef7df9` → **v0.12.193 / code 362**（CI 5/5 绿，head `77cc8e44`）；门禁批 PR #439（`tools/operation_catalog_gate.py` 第 38 步：SPI 八方法冻结 / allows 消费点冻结（13 处代码调用点基线）/ 目录零拼串 / 执行面冻结（P11-B 空表）/ daemon 解耦锚点 / 双源一致 + local_gate 37→38 重编号 + appearance A10 锚点随动）；文档批（本批）= 实施记录 / 测试报告（:core:privilege **336/336** + :app **77/77**）/ 独立审查报告（PASS：2 MAJOR 修复合并前钉死——探测在途诚实性 + 断言缓存复活窗口）/ DL-021 登记。**零真实执行扩张**：OperationCapableBackend 生产实现=0；无新命令；无授权动作发起；daemon 零激活；allows() 与资格门零变化。真机 UNTESTED。**停在 P11-C 门槛前。**
+> 前终态（2026-12-31，P11-A 规格修订与编码准入准备完成，DL-020）
 > **P11-A 终态（2026-12-31，DL-020 执行完毕）**：P11-0 九份原始审计 + P11-A 七份正式材料入库 `docs/implementation/P11/`；N-RTB-001 0.6（四轨道 + FR-019~024）+ DC-027 0.6（adapterId 命名空间六值）+ SPEC-INDEX + 路线图 0.4（16 相位更正 + 批次重排：安全收口前置）+ DL-020 登记；F-1~F-8 安全登记表（处理阶段强制矩阵：F-4/F-5/F-3 前置 P11-D）与 OPEN-1~5 决策登记表（五项全保留负责人决策权，OPEN-4 已完成官方取证：Sui 无管理器 App、`rikka.sui` 为 API 包名、检测唯一走 `Sui.init()`）入库；两项产品死锁解决方案与验收条件（D1-1~5 / D2-1~5）入库；P11 分阶段编码准入规格（P11-A~G 七要素/批）入库。**P11-B 起每批编码须负责人授权明示——停在 P11-B 门槛前。**
 > **前终态（2026-12-31，P11-0 本地批）**：GitHub 基线核实零漂移（main `83b02f64` / v0.12.191 / 360）；三套体系 × 六类状态审计 + 646/646 本地 JVM 复跑；F-1~F-8 / OPEN-1~5 首次登记（本地交付，本批入库）。
 > **前终态（2026-12-31，DL-019 执行完毕）**：P10 设备档案体系全部合并发布——PR #431 `2b2c1ea2`（v0.12.186）→ #432 `ea65ef7a`（v0.12.187）→ #433 `9fb56384`（v0.12.188）→ #434 `a7b5e396` → #435 → 收尾批 #436 `33318920` → v0.12.191；验收报告 `docs/reviews/PR/2026-12-31_P10完整研发与验收报告.md`；真机档案 UNTESTED。
@@ -10,7 +12,7 @@
 
 | 项 | 值 |
 |---|---|
-| 主仓 main SHA | **`83b02f649ebc`**（v0.12.191 bump，abyss-release-bot，API 实查 2026-12-31）；P10 合并链：#431 `2b2c1ea2` → #432 `ea65ef7a` → #433 `9fb56384` → #434 `a7b5e396` → #435 `e9d27dbe` → #436 `33318920`（DL-019 执行批，API 逐个实查 merged=true）；P9 合并链：#426 `713b591c` → #427 `9e0be025` → #428 `c03f6799` → #429 `7192c136`；P8 合并链：#420～#425 见 `docs/reviews/PR/2026-12-31_P8阶段正式收尾报告.md` |
+| 主仓 main SHA | **见发布批 bump**（P11-B 后：#438 `51ef7df9` → v0.12.193 bump；#439 门禁批与文档批随后各一 bump——以 API 实查为准）；P11-B 合并链：#438 `51ef7df9`；P10 合并链：#431 `2b2c1ea2` → #432 `ea65ef7a` → #433 `9fb56384` → #434 `a7b5e396` → #435 `e9d27dbe` → #436 `33318920`（DL-019 执行批，API 逐个实查 merged=true）；P9 合并链：#426 `713b591c` → #427 `9e0be025` → #428 `c03f6799` → #429 `7192c136`；P8 合并链：#420～#425 见 `docs/reviews/PR/2026-12-31_P8阶段正式收尾报告.md` |
 | 当前版本 | **v0.12.191 / versionCode 360**（#436 收尾批触发；Release v0.12.191 published 2026-12-31T01:32:34Z；main 头部 bump `[skip ci]` 无 CI，最近内容提交 `33318920` 上 CI 5/5 + Auto Release success） |
 | 规格体系 | 422 份（spec_lint）；N-DPR-001 **0.7** / N-DCP-001 **0.6** / N-RTB-001 **0.5** / DC-027 **0.5**（含 §8.1 v2）/ DC-028 **0.2**（P10 终态）；local_gate --jvm 37 步；P11-0 审计本地复跑 `:core:privilege:201 + :core:shell:197 + :core:device:248 = 646/646` 零失败零跳过 |
 | 模块数 | 61 include（含 `:core:device`） |
@@ -27,6 +29,14 @@
 | #385 | feat/ndl007-quota-lru | 下载器配额 |
 
 ## 3. 已合并批次（最新在前：P11-0 为本地交付批；P10 执行批为 DL-019；P9 执行批为 DL-018；#417 为第六授权书合并批；#415/#416 为最终授权发布批；更早批次见变更记录）
+
+### P11-B 多模式权限后端基础设施批（2026-12-31，DL-021）
+
+| PR | 合并提交 | 内容 |
+|---|---|---|
+| #438（→ main） | `51ef7df9` | 代码批：`:core:privilege` ops 目录（BackendOperationSpec/OperationCatalog/OperationCapableBackend/参数 schema/ExecutionBudget/ChannelOutcome）+ BackendCapabilityMatrix 六轴 + BackendFailure 13 态 + 五层模型（LayeredStatus/BackendOverviewFactory）+ 四后端视图（ShellProviderBackend/DhizukuBackend/DeviceAdminBackend/NexusDaemonBackend）+ adb 占位 + BackendTrack 四轨 + isInFlight 查询；`:app` MultiBackendAssembly 通道桥 ×4 + shellAvailability 死锁② 解耦 + PrivilegeCenterController 五层总览；`feature:shizukukit` 后端总览只读分区 → **v0.12.193 / code 362**（CI 5/5；head `77cc8e44` 上 PR Guard/Build & Test/Instrumented/PR Title/Validate Manifests 全绿） |
+| #439（→ main） | `f81e951d` | 门禁批（独立 PR——仓库铁律）：operation_catalog_gate.py 第 38 步 + local_gate.sh 37→38 全量重编号（机械校验：81 删行归一后全部为标签顺延，零既有步骤删改）+ appearance A10 锚点随动 + ci.yml 注释。CI 5/5（head `ad6547b9`；PR Guard 经 tools-rewrite 行首标记过 R6 大额删行规则）→ **v0.12.194 / code 363** |
+| 本批（docs/p11b-closure） | （随本批合并生成） | P11-B_实施记录 / 测试报告 / 独立审查报告 + DL-021 + 本文件与 NEXT_STEPS 终态 → v0.12.195 |
 
 ### P11-A 规格修订批（2026-12-31，DL-020——docs PR，零生产代码）
 
