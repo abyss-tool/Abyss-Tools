@@ -1,9 +1,13 @@
 # NEXT_STEPS · 下一步任务
 
 > 维护规则：随 CURRENT_STATE 同步更新；每项任务标注前置条件与是否需负责人决策。
-> 基线：main `83b02f649ebc`（v0.12.191 / code 360，API 实查；P11-A docs PR 合并后随 Auto Release 顺延）｜ 更新：2026-12-31（P11-A 规格修订与编码准入准备完成【DL-020，docs PR】；停在 P11-B 门槛前）
+> 基线：main `d006e199`（v0.12.194 / code 363；#438 `51ef7df9` → v0.12.193 + #439 `f81e951d` → v0.12.194；本批合并后顺延 v0.12.195）｜ 更新：2026-12-31（P11-B 多模式权限后端基础设施完成【DL-021：PR #438 代码批 + #439 门禁批 + 文档批】；停在 P11-C 门槛前）
 
-## 1. 当前状态：**P11-A 规格修订与编码准入准备已完成（DL-020 docs PR：P11-0 原始 + P11-A 正式材料 + N-RTB-001 0.6 / DC-027 0.6 入库）；编码准入链 ① 规格合并完成；停在 P11-B 门槛前**
+## 1. 当前状态：**P11-B 多模式权限后端基础设施已完成（DL-021：操作目录 / 六轴矩阵 / 五层状态 / 四后端视图 / 权限中心只读总览 / 门禁第 38 步全量落地；零真实执行扩张；真机 UNTESTED）；停在 P11-C 门槛前——安全收口批编码授权另候负责人明示**
+
+> P11-B 交付：实施记录 `docs/implementation/P11/P11-B_实施记录.md`；测试报告 `docs/qa/test-reports/2026-12-31_P11-B_多模式权限后端基础设施测试报告.md`（:core:privilege 336/336 + :app 77/77）；独立审查 `docs/reviews/PR/2026-12-31_P11-B独立审查报告.md`（PASS）；门禁 `tools/operation_catalog_gate.py`（local_gate 第 38 步）。
+
+**P11-C 准入条件（准入规格 §2——待负责人编码授权明示）**：① P11-B 已合并（✅）；② **P11-C 编码授权明示**（含生产代码 + manifest 变更授权）；③ F-4 修复方案独立安全审查预约。范围 = F-1~F-6 安全收口（F-1 IconBlacklist 回滚校验 / F-2 PACKAGE_USAGE_STATS 声明 / F-3 遥测与场景直连迁移 nexusShellGateway / F-4 NexusStarter su 调用改经引擎授权点 / F-5 su 定位收敛 / F-6 SUI 探测语义修正 + queries 清理）——**红线：修复不扩权**。硬阻塞关系：F-3/F-4/F-5 关闭是 P11-D 的硬前置（登记表 §9 矩阵）。
 
 > P8 收尾报告：`docs/reviews/PR/2026-12-31_P8阶段正式收尾报告.md`；P8–P15 路线：`docs/project/P8-P15研发路线图.md`；P9 实施记录：`docs/implementation/P9/P9实施记录.md`；P9 测试报告：`docs/qa/test-reports/2026-12-31_P9_设备识别体系测试报告.md`。
 
