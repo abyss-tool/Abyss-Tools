@@ -160,15 +160,20 @@ class FallbackDecisionTableTest {
     // ── 属性：全组合穷举（静默降级即红） ─────────────────────────────────
 
     @Test fun switchingHappensOnlyForReadOnlyNotSentWithEquivalentLowerOrEqualAlternative() {
-        for (idem in Idempotency.entries) for (f in FailureClass.entries) for (p in Progress.entries) {
-            val d = decide(idem = idem, failure = f, progress = p)
+        val alternatives = listOf(null, equivalent, higherRank, notEquivalent)
+        for (idem in Idempotency.entries) for (f in FailureClass.entries) for (p in Progress.entries) for (alt in alternatives) for (allowed in listOf(true, false)) for (pol in listOf(policy, policy.copy(autoFallbackReadOnly = false))) {
+            val d = decide(idem = idem, failure = f, progress = p, alt = alt, allowed = allowed, p = pol)
             if (d is Decision.SwitchBackend) {
-                assertTrue("换后端只允许只读：$idem/$f/$p", idem == Idempotency.READ_ONLY)
+                assertTrue("换后端只允许只读：$idem/$f/$p/$alt/$allowed", idem == Idempotency.READ_ONLY)
                 assertTrue("换后端只允许未发出或只读重试耗尽：$f/$p", p == Progress.NOT_SENT || f == FailureClass.TIMEOUT || f == FailureClass.CHANNEL_ERROR)
                 assertTrue(d.alternative.equivalent)
                 assertTrue(d.alternative.assertedRank <= primaryRank)
+                assertTrue("用户未允许不得换后端", allowed)
+                assertTrue("策略关闭不得换后端", pol.autoFallbackReadOnly)
             }
         }
+        // 阳性对照：满足全部闸门时确实发生换后端（防空恒真）
+        assertTrue(decide(failure = FailureClass.UNAVAILABLE) is Decision.SwitchBackend)
     }
 
     @Test fun nonReadOnlyNeverGetsAutomaticActionOnceSent() {

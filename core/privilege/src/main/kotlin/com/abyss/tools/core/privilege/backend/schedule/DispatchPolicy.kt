@@ -32,7 +32,7 @@ data class DispatchPolicy(
     companion object {
         const val MAX_RETRY_BUDGET: Int = 3
 
-        /** 默认权重（P11-0 调度与回退规则 §2.4b：shell > root > policy > research）。 */
+        /** 默认权重（P11-0 调度与回退规则 §2.4b：shell > root > policy；研究轨道恒 0——仅影响顺序，不影响可行性）。 */
         val DEFAULT_WEIGHTS: Map<BackendTrack, Double> = mapOf(
             BackendTrack.SHELL_CHANNEL to 0.9,
             BackendTrack.EXISTING_ROOT to 0.8,

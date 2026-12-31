@@ -13,6 +13,7 @@ import com.abyss.tools.core.privilege.backend.ops.ValidatedParams
  * 构造纪律：[resolve] 是唯一入口——未登记操作 / 参数不合法一律拒绝（Result 左值，
  * 不静默通过）；参数已过 schema 校验（[ValidatedParams] 唯一构造入口 = schema.validate）。
  */
+@ConsistentCopyVisibility
 data class OperationRequirement private constructor(
     val spec: BackendOperationSpec,
     val params: ValidatedParams,

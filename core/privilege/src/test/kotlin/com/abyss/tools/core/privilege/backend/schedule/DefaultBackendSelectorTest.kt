@@ -55,7 +55,7 @@ class DefaultBackendSelectorTest {
         connected: Boolean = true,
         authorization: AuthorizationState = AuthorizationState.EXECUTION_TIME_USER_ACTION,
         supports: Boolean = true,
-        evidence: CapabilityEvidence? = CapabilityEvidence(CapabilityEvidence.Source.ASSERTED, NOW - 1000, null),
+                evidence: CapabilityEvidence? = CapabilityEvidence(OP, CapabilityEvidence.Source.ASSERTED, NOW - 1000, null),
         compatDeterminable: Boolean = true,
         status: BackendStatus = BackendStatus.AVAILABLE,
         inFlight: Boolean = false,
@@ -92,7 +92,8 @@ class DefaultBackendSelectorTest {
         val sel = r as SelectionResult.Selected
         // identity-probe minElevation = NORMAL_APP：两者 fit 分别 1 / 3 → shell 先
         assertEquals(listOf("shizuku-shell", "root-su"), sel.ranked.map { it.backendId })
-        assertTrue(sel.selectionReason.contains("备选：root-su"))
+        assertTrue(sel.selectionReason.contains("其余已排序候选"))
+        assertTrue(sel.selectionReason.contains("root-su"))
     }
 
     @Test fun rankingIsDeterministicRegardlessOfInputOrder() {
@@ -142,13 +143,13 @@ class DefaultBackendSelectorTest {
     }
 
     @Test fun expiredEvidenceIsRejected() {
-        val stale = candidate(evidence = CapabilityEvidence(CapabilityEvidence.Source.ASSERTED, NOW - 10_000, NOW - 1))
+        val stale = candidate(evidence = CapabilityEvidence(OP, CapabilityEvidence.Source.ASSERTED, NOW - 10_000, NOW - 1))
         val r = select(candidates = listOf(stale)) as SelectionResult.Infeasible
         assertEquals(RejectionAxis.CAPABILITY_EVIDENCE_EXPIRED, r.rejections.single().axis)
     }
 
     @Test fun insufficientElevationIsRejected() {
-        val low = candidate(asserted = PrivilegeElevation.ADB_SHELL)
+        val low = candidate(asserted = PrivilegeElevation.ADB_SHELL, evidence = CapabilityEvidence("nexus-daemon-start", CapabilityEvidence.Source.ASSERTED, NOW, null))
         val req = requirement(op = "nexus-daemon-start", params = mapOf("apkPath" to "/data/app/x/base.apk", "mainClass" to "m", "niceName" to "n"))
         val cells = mapOf("root-su" to executableCell())
         val r = DefaultBackendSelector.select(req, listOf(low), cells, policy, NOW) as SelectionResult.Infeasible
@@ -190,6 +191,30 @@ class DefaultBackendSelectorTest {
     @Test fun compatIndeterminableIsRejected() {
         val r = select(candidates = listOf(candidate(compatDeterminable = false))) as SelectionResult.Infeasible
         assertEquals(RejectionAxis.COMPAT_INDETERMINATE, r.rejections.single().axis)
+    }
+
+    @Test fun evidenceForOtherOperationOrDeclaredOnlyIsRejected() {
+        val wrongOp = candidate(evidence = CapabilityEvidence("nexus-daemon-start", CapabilityEvidence.Source.ASSERTED, NOW, null))
+        assertEquals(RejectionAxis.CAPABILITY_EVIDENCE_MISSING, (select(candidates = listOf(wrongOp)) as SelectionResult.Infeasible).rejections.single().axis)
+        val declared = candidate(evidence = CapabilityEvidence(OP, CapabilityEvidence.Source.DECLARED, NOW, null))
+        assertEquals(RejectionAxis.CAPABILITY_EVIDENCE_MISSING, (select(candidates = listOf(declared)) as SelectionResult.Infeasible).rejections.single().axis)
+    }
+
+    @Test fun policyTtlExpiresEvidenceWithoutExplicitDeadline() {
+        val ttlPolicy = DispatchPolicy(capabilityEvidenceTtlMs = 5_000)
+        val old = candidate(evidence = CapabilityEvidence(OP, CapabilityEvidence.Source.ASSERTED, NOW - 10_000, null))
+        val r = DefaultBackendSelector.select(requirement(), listOf(old), cells("root-su"), ttlPolicy, NOW) as SelectionResult.Infeasible
+        assertEquals(RejectionAxis.CAPABILITY_EVIDENCE_EXPIRED, r.rejections.single().axis)
+    }
+
+    @Test fun matrixCellBoundToOtherOperationOrBackendIsRejected() {
+        val wrongOp = executableCell().copy(operationId = "nexus-daemon-start")
+        val r = DefaultBackendSelector.select(requirement(), listOf(candidate()), mapOf("root-su" to wrongOp), policy, NOW) as SelectionResult.Infeasible
+        assertEquals(RejectionAxis.GATE_REJECTED, r.rejections.single().axis)
+        assertTrue(r.rejections.single().reason.contains("不匹配"))
+        val wrongBackend = executableCell("shizuku-shell")
+        val r2 = DefaultBackendSelector.select(requirement(), listOf(candidate()), mapOf("root-su" to wrongBackend), policy, NOW) as SelectionResult.Infeasible
+        assertEquals(RejectionAxis.GATE_REJECTED, r2.rejections.single().axis)
     }
 
     // ── 运行时轴 ─────────────────────────────────────────────────────────

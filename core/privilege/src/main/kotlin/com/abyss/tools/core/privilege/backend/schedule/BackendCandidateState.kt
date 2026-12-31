@@ -52,13 +52,21 @@ enum class AuthorizationState { GRANTED, NOT_GRANTED, EXECUTION_TIME_USER_ACTION
  * 过期证据 = 无证据（不得把「能力未知」当成「能力存在」）。
  */
 data class CapabilityEvidence(
+    /** 证据针对的操作（不得跨操作复用——独立审查加固项）。 */
+    val operationId: String,
     val source: Source,
     val capturedAtEpochMs: Long,
     val expiresAtEpochMs: Long?,
+    /** 证据覆盖的能力（人话标识，如「三段读回断言」）。 */
+    val capability: String = "identity-readback",
 ) {
     enum class Source { DECLARED, ASSERTED }
 
-    fun isExpired(nowEpochMs: Long): Boolean = expiresAtEpochMs != null && nowEpochMs >= expiresAtEpochMs
+    /** 过期判定：显式有效期优先；否则按策略 TTL 自采集时间起算（null = 进程生命周期内有效）。 */
+    fun isExpired(nowEpochMs: Long, ttlMs: Long? = null): Boolean {
+        val deadline = expiresAtEpochMs ?: ttlMs?.let { capturedAtEpochMs + it }
+        return deadline != null && nowEpochMs >= deadline
+    }
 }
 
 /** 候选被淘汰的轴（逐轴人话——「被拒绝候选的主要原因」可追溯）。 */

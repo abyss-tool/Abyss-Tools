@@ -1,6 +1,7 @@
 package com.abyss.tools.core.privilege.backend.schedule
 
 import com.abyss.tools.core.privilege.backend.BackendStatus
+import com.abyss.tools.core.privilege.backend.BackendTrack
 import com.abyss.tools.core.privilege.backend.matrix.BackendCapabilityMatrix
 
 /**
@@ -38,6 +39,7 @@ sealed interface SelectionResult {
 /** 排序后的候选（排序键全部显式——可审计）。 */
 data class ScoredCandidate(
     val backendId: String,
+    val track: BackendTrack,
     /** 断言等级距 minElevation 的贴合度（越小越贴合——就低就实）。 */
     val elevationFit: Int,
     val trackWeight: Double,
@@ -94,7 +96,7 @@ object DefaultBackendSelector : BackendSelector {
         val ranked = mutableListOf<ScoredCandidate>()
         val rejections = mutableListOf<CandidateRejection>()
         for (c in pool) {
-            val rejection = evaluate(c, op.minElevation.rank, matrixCells[c.backendId], nowEpochMs)
+            val rejection = evaluate(c, op.operationId, op.minElevation.rank, matrixCells[c.backendId], nowEpochMs, policy.capabilityEvidenceTtlMs)
             if (rejection != null) {
                 rejections += rejection
             } else {
@@ -102,6 +104,7 @@ object DefaultBackendSelector : BackendSelector {
                 // 表达，缺值归最大贴合度（排最后）而非 !! 断言
                 ranked += ScoredCandidate(
                     backendId = c.backendId,
+                    track = c.track,
                     elevationFit = c.assertedElevation?.rank?.minus(op.minElevation.rank)?.coerceAtLeast(0) ?: Int.MAX_VALUE,
                     trackWeight = policy.stabilityWeights[c.track] ?: 0.0,
                     registrationOrder = c.registrationOrder,
@@ -118,16 +121,19 @@ object DefaultBackendSelector : BackendSelector {
             }
         }
 
+        val trackOrder = policy.tieBreakOrder.withIndex().associate { it.value to it.index }
         val ordered = ranked.sortedWith(
             compareBy<ScoredCandidate> { it.elevationFit }
                 .thenByDescending { it.trackWeight }
-                .thenBy { it.registrationOrder },
+                .thenBy { trackOrder[it.track] ?: 0 }
+                .thenBy { it.registrationOrder }
+                .thenBy { it.backendId },
         )
         val primary = ordered.first()
         val reason = buildString {
             append(modeLabel)
             append("；就低就实：断言贴合度 ${primary.elevationFit}；轨道权重 ${primary.trackWeight}；合格候选 ${ordered.size} 个")
-            if (ordered.size > 1) append("（备选：${ordered.drop(1).joinToString(",") { it.backendId }}）")
+            if (ordered.size > 1) append("（其余已排序候选——回退须逐一经决策表放行：${ordered.drop(1).joinToString(",") { it.backendId }}）")
         }
         return SelectionResult.Selected(op.operationId, primary, ordered, reason)
     }
@@ -135,9 +141,11 @@ object DefaultBackendSelector : BackendSelector {
     /** 逐项独立判定（次序固定——首个失败轴即主要原因）。null = 合格。 */
     private fun evaluate(
         c: BackendCandidateState,
+        operationId: String,
         minElevationRank: Int,
         cell: BackendCapabilityMatrix.CellVerdict?,
         nowEpochMs: Long,
+        policyTtlMs: Long?,
     ): CandidateRejection? = when {
         !c.registered -> CandidateRejection(c.backendId, RejectionAxis.UNREGISTERED, "后端未注册")
         !c.initialized -> CandidateRejection(c.backendId, RejectionAxis.NOT_INITIALIZED, "后端未初始化")
@@ -145,11 +153,16 @@ object DefaultBackendSelector : BackendSelector {
         c.authorization == AuthorizationState.NOT_GRANTED -> CandidateRejection(c.backendId, RejectionAxis.NOT_AUTHORIZED, "后端未授权（授权是用户动作——不自动发起）")
         !c.supportsOperation -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_UNSUPPORTED, "后端未声明支持本操作（未实现能力不伪装可用）")
         c.capabilityEvidence == null -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_EVIDENCE_MISSING, "无能力证据（不得凭后端名称 / 设备型号推断）")
-        c.capabilityEvidence.isExpired(nowEpochMs) -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_EVIDENCE_EXPIRED, "能力证据已过期")
+        c.capabilityEvidence.operationId != operationId -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_EVIDENCE_MISSING, "能力证据不针对本操作（不得跨操作复用）")
+        c.capabilityEvidence.source != CapabilityEvidence.Source.ASSERTED -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_EVIDENCE_MISSING, "能力证据非读回断言（自报声明不采信——唯一可信源 = 读回断言）")
+        c.capabilityEvidence.isExpired(nowEpochMs, policyTtlMs) -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_EVIDENCE_EXPIRED, "能力证据已过期")
         c.assertedElevation == null || c.assertedElevation.rank < minElevationRank ->
             CandidateRejection(c.backendId, RejectionAxis.ELEVATION_INSUFFICIENT, "断言身份不足或未断言（要求 rank ≥ $minElevationRank，唯一可信源 = 读回断言）")
         !c.compatDeterminable -> CandidateRejection(c.backendId, RejectionAxis.COMPAT_INDETERMINATE, "设备兼容性无法判定（不猜测）")
         cell == null -> CandidateRejection(c.backendId, RejectionAxis.GATE_REJECTED, "六轴判定缺失（不可判定——不猜测）")
+        // 格绑定：矩阵格必须正是「本操作 × 本后端」——防止拿别的操作的格冒充资格判定
+        cell.operationId != operationId || cell.backendId != c.backendId ->
+            CandidateRejection(c.backendId, RejectionAxis.GATE_REJECTED, "六轴判定与本操作 / 本后端不匹配（${cell.operationId}@${cell.backendId}）——拒绝")
         cell.state != BackendCapabilityMatrix.CellVerdict.State.EXECUTABLE ->
             CandidateRejection(
                 c.backendId,
