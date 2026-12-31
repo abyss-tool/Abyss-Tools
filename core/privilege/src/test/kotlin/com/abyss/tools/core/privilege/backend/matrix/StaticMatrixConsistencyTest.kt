@@ -1,7 +1,6 @@
 package com.abyss.tools.core.privilege.backend.matrix
 
 import com.abyss.tools.core.device.compose.AdapterRegistryQuery
-import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessPlaceholderBackend
 import com.abyss.tools.core.privilege.backend.devadmin.DeviceAdminBackend
 import com.abyss.tools.core.privilege.backend.dhizuku.DhizukuBackend
 import com.abyss.tools.core.privilege.backend.nexusd.NexusDaemonBackend
@@ -88,13 +87,14 @@ class StaticMatrixConsistencyTest {
             override suspend fun closeSession() = Result.success(Unit)
         }
 
+        // §3.1 行的后端列 = 六后端中的五个真实/登记后端（adb-wireless-local 占位
+        // 零操作，不在操作行——其占位不可执行由 LayeredStatusTest 另证）
         val expectations = listOf(
             Expectation(rootSu, "✅", setOf("identity-probe")),
             Expectation(ShellProviderBackend(shellAccess), "🔶", emptySet()),
             Expectation(DhizukuBackend(dhizukuChannel), "⛔", emptySet()),
             Expectation(DeviceAdminBackend(devAdminChannel), "⛔", emptySet()),
             Expectation(NexusDaemonBackend(daemonAccess), "🔶", emptySet()),
-            Expectation(AdbWirelessPlaceholderBackend, "📝", emptySet()),
         )
 
         for (e in expectations) {
@@ -112,7 +112,7 @@ class StaticMatrixConsistencyTest {
             )
             val verdict = BackendCapabilityMatrix.evaluate(e.backend, op, input)
             // 文档行该后端列含对应标记（✅ / 🔶 / ⛔ / 📝）
-            val backendOrder = listOf("root-su", "shizuku-shell", "dhizuku", "device-admin", "nexus-daemon", "adb-wireless-local")
+            val backendOrder = listOf("root-su", "shizuku-shell", "dhizuku", "device-admin", "nexus-daemon")
             val cellIndex = backendOrder.indexOf(id)
             val cells = row.split("|").map { it.trim() }
             // 行结构（split 首元为空前缀）：| '' | op | minElevation/通道 | root-su | shizuku | dhizuku | devadmin | nexus | 验证 |
