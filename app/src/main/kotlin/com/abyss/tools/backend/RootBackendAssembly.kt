@@ -64,16 +64,18 @@ class GatewayRootExecChannel(private val gateway: RootShellGateway) : RootExecCh
         }
 }
 
-/** ROOT_SU 后端构造（:app 装配入口——探测事实注入）。 */
-fun createRootSuBackend(context: Context): RootSuBackend {
-    val gateway = RootShellGateway()
-    return RootSuBackend(
+/**
+ * ROOT_SU 后端构造（:app 装配入口——探测事实注入）。
+ * P11-C（F-4）：[gateway] 由宿主装配处创建并传入（同一实例既作后端内部通道、
+ * 又作引擎载荷执行器底层——不存在第二套 su 路径）。
+ */
+fun createRootSuBackend(context: Context, gateway: RootShellGateway): RootSuBackend =
+    RootSuBackend(
         channel = GatewayRootExecChannel(gateway),
         availability = {
             RootAvailabilityProbe.evaluate(RootBackendAssembly.probeInputs(context))
         },
     )
-}
 
 /** 设备摘要便捷（AdaptationRecord / 执行会话引用——前 8 位展示口径）。 */
 fun deviceDigestOf(profile: DeviceProfile): String = DeviceDigest.of(profile)

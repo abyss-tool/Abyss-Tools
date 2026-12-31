@@ -441,9 +441,10 @@ class PrivilegeExecutionEngineTest {
     }
 
     @Test
-    fun operationWhitelistIsReadOnlyIdentityProbe() {
-        // P4 操作面只有身份断言（只读三连）——无任何写操作 / 参数面
-        assertEquals(1, RootOperation.entries.size)
+    fun operationWhitelistHoldsIdentityProbeAndDaemonStart() {
+        // P4 操作面 = 身份断言（只读三连）；P11-C（F-4）新增 nexus-daemon-start
+        //（引擎授权点收口——原 NexusStarter 直连旁路销除）。白名单之外零操作。
+        assertEquals(2, RootOperation.entries.size)
         val op = RootOperation.IDENTITY_PROBE
         assertEquals("identity-probe", op.operationId)
         assertEquals(3, op.commands.size)
@@ -452,5 +453,11 @@ class PrivilegeExecutionEngineTest {
         assertNotNull(op.displayName)
         assertEquals(60_000L, RootOperationPolicy.AUTHORIZATION_TIMEOUT_MS)
         assertEquals(15_000L, RootOperationPolicy.READBACK_TIMEOUT_MS)
+        // F-4：daemon 启动操作入白名单（ROOT_UID 下限；载体前缀常量声明）
+        val spawn = RootOperation.NEXUS_DAEMON_START
+        assertEquals("nexus-daemon-start", spawn.operationId)
+        assertEquals(PrivilegeElevation.ROOT_UID, spawn.minElevation)
+        assertTrue(spawn.riskNote.contains("Binder"))
+        assertEquals(SPAWN_CARRIER_PREFIX, spawn.commands.single().command)
     }
 }

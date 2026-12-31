@@ -114,7 +114,16 @@ object BackendOverviewFactory {
         )
     }
 
-    /** root-su 现役声明面（identity-probe 经现役引擎路径执行——装配如实传入）。 */
+    /**
+     * root-su 现役声明面（装配如实传入——白名单轴输入）。
+     *
+     * P11-C（F-4）：`nexus-daemon-start` 经现役引擎路径（RootOperation 白名单
+     * + 载荷执行器）落地，但**暂不入目录**——目录命令模板模型（FixedCommand
+     * 固定字面量 + 封闭三形态参数）无法忠实表达其运行时单引号包裹参数，
+     * 目录化随 P11-D 扩表逐条评审（矩阵文档行已双源登记）。因此 S5 逐操作
+     * 行（目录驱动）暂不显示该操作，与矩阵文档行的差异为**登记层级差异**，
+     * 非能力差异；P11-D 目录化后两处合流。
+     */
     fun rootSuDeclaredOperations(): Set<String> = setOf(RootOperation.IDENTITY_PROBE.operationId)
 
     /** 单操作 S5 判定便捷（矩阵直查——测试与总览共用同一判定面）。 */

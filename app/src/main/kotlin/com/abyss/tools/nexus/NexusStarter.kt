@@ -2,61 +2,35 @@ package com.abyss.tools.nexus
 
 import com.abyss.tools.core.privilege.BootEnv
 import com.abyss.tools.core.privilege.BootEnvSource
-import com.abyss.tools.core.privilege.NexusPhase
 import com.abyss.tools.core.privilege.NexusStartSpec
 
 /**
- * 归墟启动器（Android 侧，N-NXS-003）。
+ * 归墟启动器（Android 侧，N-NXS-003；P11-C · F-4 收口后形态）。
  *
- *  - `start` 走 Root（`su -c`）路径；失败不猜成功，返回 `Failed` + 人话 + ADB 备选命令；
- *  - 启动是否成功由 `NexusRuntimeMonitor` 的 Binder 探测裁决，本类不做「假成功」；
- *  - `adbCommand` 供无线调试 / 电脑 ADB / OTG 激活路径展示（用户自行执行）。
+ * **本类不再执行任何 su 调用**（修复前直接 `Runtime.exec("su -c …")` 属
+ * 授权链旁路——F-4 收口）。现役职责只剩三件纯函数：
+ *  - [buildStartSpec]：组装启动规格（`NexusStartSpec.fromEnv`——环境缺失
+ *    或 BOOTCLASSPATH 不合规时 failure，绝不带坏值硬启）；
+ *  - [adbCommand]：供无线调试 / 电脑 ADB / 浏览器 / OTG 通道展示的激活
+ *    命令（用户自行执行——不进 App 权限闭环，by design）；
+ *  - 环境事实与 Binder 探测语义的注释锚。
+ *
+ * 执行路径（唯一）：`PrivilegeExecutionEngine` 16 相位闭环（资格门 → 用户
+ * 确认 → su 管理器授权 → 身份断言 ≥ ROOT_UID → `RootShellGateway.spawn`
+ * 提交 → 会话 + 审计）；启动是否成功由 `NexusRuntimeMonitor` 的 Binder
+ * 探测裁决，无「假成功」。
  */
 object NexusStarter {
-
-    data class StartAttempt(
-        val phase: NexusPhase,
-        val note: String,
-        val adbCommand: String,
-    )
 
     /** 供 UI 展示的 ADB 激活命令（仅 unset CLASSPATH，保留 BOOTCLASSPATH）。 */
     fun adbCommand(apkPath: String): String = commandSpec(apkPath).adbCommand()
 
-    /** Root 激活：提交 `su -c env -u CLASSPATH app_process ...`。 */
-    fun start(apkPath: String): StartAttempt {
-        val fallbackCommand = adbCommand(apkPath)
-        val spec = NexusStartSpec.fromEnv(apkPath = apkPath, env = System.getenv())
-        return spec.fold(
-            onFailure = {
-                StartAttempt(
-                    phase = NexusPhase.EnvMissing,
-                    note = "环境缺失，拒绝启动：${it.message}",
-                    adbCommand = fallbackCommand,
-                )
-            },
-            onSuccess = { startSpec ->
-                try {
-                    @Suppress("DEPRECATION")
-                    Runtime.getRuntime().exec(
-                        arrayOf("su", "-c", startSpec.shellCommand()),
-                    )
-                    // 不 waitFor：app_process 会阻塞保活，启动结果由 Binder 探测裁决。
-                    StartAttempt(
-                        phase = NexusPhase.Spawning,
-                        note = "已提交 Root 启动；等待 Binder 发布",
-                        adbCommand = fallbackCommand,
-                    )
-                } catch (e: Exception) {
-                    StartAttempt(
-                        phase = NexusPhase.Failed,
-                        note = "Root 启动失败：${e.message ?: e.javaClass.simpleName}；请改用 ADB 命令",
-                        adbCommand = fallbackCommand,
-                    )
-                }
-            },
-        )
-    }
+    /**
+     * 组装启动规格（纯函数——不执行）：宿主环境不合规（BOOTCLASSPATH 缺失
+     * 且无 .pb 回退 / 差异越界）时 Result.failure，由调用方转人话 EnvMissing。
+     */
+    fun buildStartSpec(apkPath: String): Result<NexusStartSpec> =
+        NexusStartSpec.fromEnv(apkPath = apkPath, env = System.getenv())
 
     private fun commandSpec(apkPath: String): NexusStartSpec = NexusStartSpec(
         apkPath = apkPath,

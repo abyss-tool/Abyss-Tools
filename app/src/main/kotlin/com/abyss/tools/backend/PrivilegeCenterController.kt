@@ -217,6 +217,65 @@ class PrivilegeCenterController(
         }
     }
 
+    /**
+     * P11-C · F-4 · 发起归墟 daemon Root 启动闭环（用户点击「Root 启动」触发）。
+     *
+     * 经引擎完整 16 相位闭环（资格门 → 用户确认对话框（[PendingUi] 复用既有
+     * pending 门——由「权限后端」分区渲染）→ su 管理器授权 → 身份断言
+     * ≥ ROOT_UID → 载荷提交 `RootShellGateway.spawn`）；启动规格由调用方
+     * 组装（`NexusStarter.buildStartSpec`），本类零推断。结果人话经
+     * [onFinished] 回调（落诊断 + 宿主重探 Binder）+ lastResultHint 呈现。
+     */
+    fun runNexusDaemonStart(
+        spec: com.abyss.tools.core.privilege.NexusStartSpec,
+        onFinished: (String) -> Unit = {},
+    ) {
+        scope.launch {
+            val profile: DeviceProfile? = deviceRepository.profile.value
+            val request = PrivilegeExecutionEngine.ExecutionRequest(
+                operation = RootOperation.NEXUS_DAEMON_START,
+                backendId = RootSuBackend.BACKEND_ID,
+                deviceProfile = profile,
+                compatVerdicts = deviceRepository.compatibility.value,
+                compatRecords = compatRecords(),
+                userConfirmation = PrivilegeExecutionEngine.UserConfirmation { operation, backendName ->
+                    // 展示操作内容与风险 → 挂起等待用户明确结论（true / false）
+                    val gate = CompletableDeferred<Boolean>()
+                    pendingGate = gate
+                    _state.value = _state.value.copy(
+                        pending = PendingUi(
+                            operationTitle = operation.displayName,
+                            riskNote = operation.riskNote,
+                            backendName = backendName,
+                        ),
+                    )
+                    val answer = gate.await()
+                    _state.value = _state.value.copy(pending = null)
+                    pendingGate = null
+                    answer
+                },
+                deviceDigest = profile?.let { runCatching { DeviceDigest.of(it) }.getOrNull() } ?: "", // 理由：摘要计算失败按空串（会话仅少一个引用位）
+                payload = com.abyss.tools.core.privilege.backend.rootsu.OperationPayload.NexusDaemonStart(spec),
+            )
+            val note = when (val result = engine.execute(request)) {
+                is PrivilegeExecutionEngine.ExecutionResult.Success ->
+                    "Root 启动已提交（会话 ${result.sessionId}）——daemon 就绪由 Binder 探测裁决"
+                is PrivilegeExecutionEngine.ExecutionResult.Rejected ->
+                    "Root 启动未完成：${result.humanDetail}" +
+                        (if (result.reason == PrivilegeExecutionEngine.RejectionKind.PREFLIGHT_REJECTED) {
+                            "——可改用下方「无线调试 / 电脑 ADB」激活命令"
+                        } else {
+                            ""
+                        })
+            }
+            _state.value = _state.value.copy(lastResultHint = note)
+            onFinished(note)
+            refreshSessions()
+            refreshAvailability()
+            refreshOverviews()
+        }
+    }
+
     /** 会话快照刷新（执行后 / 进入页面）。 */
     fun refreshSessions() {
         _state.value = _state.value.copy(

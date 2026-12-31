@@ -42,6 +42,13 @@ class PrivilegeExecutionEngine(
     private val sessionStore: ExecutionSessionStore,
     private val audit: (ExecutionSession) -> Unit = {},
     private val clockMs: () -> Long = System::currentTimeMillis,
+    /**
+     * P11-C（F-4）：载荷执行器——引擎私有装配注入（不进 ServiceRegistry、
+     * 无 getter；引擎是唯一调用方，调用点在授权闭环内：身份断言 ≥ 操作
+     * [RootOperation.minElevation] 之后、终态会话落账之前）。未接线而请求
+     * 带载荷 → fail-closed 拒绝（绝不静默跳过）。
+     */
+    private val payloadExecutor: OperationPayloadExecutor? = null,
 ) {
 
     /** 执行请求（值对象——操作白名单 + 目标后端 + 上下文）。 */
@@ -55,6 +62,8 @@ class PrivilegeExecutionEngine(
         val userConfirmation: UserConfirmation,
         /** 设备摘要（DeviceDigest——会话记录引用用）。 */
         val deviceDigest: String,
+        /** P11-C（F-4）：执行载荷（封闭 sealed——操作匹配与合规性由引擎前置校验）。 */
+        val payload: OperationPayload? = null,
     )
 
     /** 用户确认交互（宿主实现 UI 对话框；引擎只消费结论）。 */
@@ -88,6 +97,8 @@ class PrivilegeExecutionEngine(
         AUTHORIZATION_FAILED,     // 后端授权失败（su 拒绝 / 超时）
         IDENTITY_FAILED,          // 身份断言失败
         POST_CONDITION_FAILED,    // 后置条件验证失败
+        OPERATION_PAYLOAD_INVALID, // P11-C（F-4）：操作 ↔ 载荷不匹配 / 启动规格环境不合规（前置校验拒绝）
+        OPERATION_EXECUTION_FAILED, // P11-C（F-4）：载荷提交失败（执行面未接线 / su 早退 / 通道异常）
         BUSY_IN_FLIGHT,           // 同后端并发请求互斥（未进入闭环——终相位为 null）
     }
 
@@ -119,6 +130,28 @@ class PrivilegeExecutionEngine(
         val sessionId = SessionId.generate()
         val startMs = clockMs()
         val sm = machines.computeIfAbsent(request.backendId) { EngineStateMachine() }
+
+        // 阶段 0（P11-C · F-4）：操作 ↔ 载荷一致性前置校验（fail-closed）——
+        // 坏载荷绝不进闭环（连用户确认都不打扰）；拒绝同样落会话 + 审计
+        // （endPhase=null 形态与 BUSY_IN_FLIGHT 同款——不触碰状态机）。
+        val payloadError = validatePayload(request)
+        if (payloadError != null) {
+            return reject(
+                sessionId, request, null,
+                RejectionKind.OPERATION_PAYLOAD_INVALID,
+                payloadError,
+                ExecutionSession.ErrorKind.PREFLIGHT_REJECTED, startMs,
+            )
+        }
+        // 载荷请求但执行面未接线：fail-closed（同前置拒绝——不进闭环）。
+        if (request.payload != null && payloadExecutor == null) {
+            return reject(
+                sessionId, request, null,
+                RejectionKind.OPERATION_EXECUTION_FAILED,
+                "执行面未接线（payloadExecutor 缺失）——拒绝执行载荷操作",
+                ExecutionSession.ErrorKind.EXECUTION_ERROR, startMs,
+            )
+        }
 
         // 阶段 1：PreFlight 资格评估（纯函数，不碰状态机——未通过不进入执行阶段）
         val pre = PreFlight.evaluate(
@@ -272,7 +305,7 @@ class PrivilegeExecutionEngine(
             )
 
             // 阶段 9：后置条件验证（IDENTITY_PROBE 的后置 = 判级证据链完整；
-            // 未来业务操作在此挂各自后置验证——无法验证记 UNVERIFIED 不伪造）
+            // P11-C（F-4）起业务操作在此挂各自后置——无法验证记 UNVERIFIED 不伪造）
             val post = verifyPostCondition(request.operation, elevation)
             if (post == ExecutionSession.PostCondition.UNVERIFIED) {
                 sm.advance(PrivilegeEnginePhase.ERROR, "后置条件无法验证（不伪造成功）")
@@ -283,6 +316,28 @@ class PrivilegeExecutionEngine(
                     ExecutionSession.ErrorKind.POST_CONDITION_FAILED,
                     startMs, userAuthorized = true,
                 )
+            }
+
+            // 阶段 9.5（P11-C · F-4）：载荷提交——身份断言 ≥ 操作 minElevation
+            // 之后、终态会话落账之前（引擎是执行器唯一调用方）。提交失败如实
+            // OPERATION_EXECUTION_FAILED（fail-closed，绝不伪造成功）。
+            if (request.payload != null) {
+                val executor = requireNotNull(payloadExecutor) // 阶段 0 已校验非空——防御性断言
+                val submitted = executor.execute(request.payload)
+                if (submitted.isFailure) {
+                    val cause = submitted.exceptionOrNull()
+                    sm.advance(
+                        PrivilegeEnginePhase.ERROR,
+                        "载荷提交失败（${cause?.message ?: cause?.javaClass?.simpleName ?: "未知"}）",
+                    )
+                    return reject(
+                        sessionId, request, PrivilegeEnginePhase.ERROR,
+                        RejectionKind.OPERATION_EXECUTION_FAILED,
+                        "启动载荷提交失败：${cause?.message ?: cause?.javaClass?.simpleName ?: "未知原因"}",
+                        ExecutionSession.ErrorKind.EXECUTION_ERROR,
+                        startMs, userAuthorized = true,
+                    )
+                }
             }
 
             // 阶段 10：终态 + 会话 + 审计
@@ -298,7 +353,7 @@ class PrivilegeExecutionEngine(
                 userAuthorized = true,
                 outcome = ExecutionSession.Outcome.VERIFIED,
                 elevation = elevation,
-                backendReturnSummary = "身份断言通过（${elevation.label}）",
+                backendReturnSummary = terminalSummary(request.operation, elevation),
                 postCondition = post,
                 errorKind = null,
                 errorDetail = null,
@@ -315,7 +370,8 @@ class PrivilegeExecutionEngine(
     /**
      * 后置条件（任务书 §八：区分「请求已提交 / 已返回 / 退出码零 / 目标已验证 /
      * 最终成功」）。P4 操作集（IDENTITY_PROBE）的后置 = 断言读回完整可解析——
-     * 断言已由阶段 8 保证；故本操作按判级结果裁决。未来业务操作各挂各的验证。
+     * 断言已由阶段 8 保证；故本操作按判级结果裁决。P11-C（F-4）起业务操作
+     * 按各自 [RootOperation.minElevation] 裁决（nexus-daemon-start = ROOT_UID）。
      */
     private fun verifyPostCondition(
         operation: RootOperation,
@@ -323,12 +379,53 @@ class PrivilegeExecutionEngine(
     ): ExecutionSession.PostCondition = when (operation) {
         RootOperation.IDENTITY_PROBE ->
             // 身份断言操作的后置即断言本身：uid=0 才算目标达成（授权了但身份
-            // 未达 root——如实 UNVERIFIED，绝不记成功）
+            // 未达 root——如实 UNVERIFIED，绝不记成功）——现役语义零变化
             if (elevation.rank >= PrivilegeElevation.ROOT_UID.rank) {
                 ExecutionSession.PostCondition.VERIFIED
             } else {
                 ExecutionSession.PostCondition.UNVERIFIED
             }
+
+        RootOperation.NEXUS_DAEMON_START ->
+            // daemon 启动的引擎侧后置 = 身份断言达操作下限（ROOT_UID）；
+            // 「命令已提交」由阶段 9.5 载荷执行保证，「daemon 已就绪」不在
+            // 引擎裁决面（NexusRuntimeMonitor Binder 探测独立裁决——不伪造）
+            if (elevation.rank >= operation.minElevation.rank) {
+                ExecutionSession.PostCondition.VERIFIED
+            } else {
+                ExecutionSession.PostCondition.UNVERIFIED
+            }
+    }
+
+    /** P11-C（F-4）：载荷前置校验（操作 ↔ 载荷匹配 + 启动规格合规）。null = 通过。 */
+    private fun validatePayload(request: ExecutionRequest): String? {
+        val payload = request.payload
+        return when {
+            // NEXUS_DAEMON_START 必须携带匹配载荷（缺载 / 错型同拒——无载荷走完
+            // 闭环等于免载荷执行，fail-closed 前置拒绝）
+            request.operation == RootOperation.NEXUS_DAEMON_START && payload !is OperationPayload.NexusDaemonStart ->
+                "操作 nexus-daemon-start 必须携带 NexusDaemonStart 载荷（实际 ${payload?.javaClass?.simpleName ?: "无载荷"}）——拒绝"
+
+            request.operation != RootOperation.NEXUS_DAEMON_START && payload is OperationPayload.NexusDaemonStart ->
+                "操作 ${request.operation.operationId} 不接受任何载荷（实际 NexusDaemonStart）——拒绝"
+
+            payload is OperationPayload.NexusDaemonStart && !OperationPayload.validateNexusDaemonSpec(payload.spec) ->
+                "启动规格环境不合规（ADR-020 starter 红线：BOOTCLASSPATH 须保留、仅可 unset CLASSPATH）——拒绝"
+
+            else -> null
+        }
+    }
+
+    /** P11-C（F-4）：终态会话人话摘要（逐操作诚实分层——VERIFIED 契约写明）。 */
+    private fun terminalSummary(
+        operation: RootOperation,
+        elevation: PrivilegeElevation,
+    ): String = when (operation) {
+        RootOperation.IDENTITY_PROBE -> "身份断言通过（${elevation.label}）"
+        // VERIFIED 契约 = 「已验证 Root 身份下提交了启动命令」；daemon 就绪
+        // 由 Binder 探测独立裁决——不写「已就绪」（测试断言本措辞防漂移）
+        RootOperation.NEXUS_DAEMON_START ->
+            "启动命令已提交（Root 身份已验证：${elevation.label}）；daemon 就绪由 Binder 探测独立裁决"
     }
 
     /**
