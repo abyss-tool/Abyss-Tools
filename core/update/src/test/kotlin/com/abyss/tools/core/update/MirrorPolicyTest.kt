@@ -200,8 +200,8 @@ class MirrorPolicyTest {
         }
         val chain = router.orderedMirrors(releaseUrl, lazyProbe = false)
         assertEquals("direct", chain[0].id)
-        assertTrue(chain.indexOf("ghproxy-cn") > 0)
-        assertTrue(chain.indexOfFirst { it.id == "ghfast" } > chain.indexOf("ghproxy-cn"))
+        assertTrue(chain.indexOfFirst { it.id == "ghproxy-cn" } > 0)
+        assertTrue(chain.indexOfFirst { it.id == "ghfast" } > chain.indexOfFirst { it.id == "ghproxy-cn" })
     }
 
     @Test
