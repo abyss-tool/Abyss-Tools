@@ -125,6 +125,23 @@ class DispatchPreferenceTest {
         assertEquals("兼容入口仍回落默认（不猜测原意）", default, store.resolve("identity-probe"))
     }
 
+    @Test fun `corrupted global default is reported by resolveStrict and resolves to assembly default in compat path`() {
+        val backing = HashMap<String, String>()
+        backing[KeyValueDispatchPreferenceStore.KEY_GLOBAL] = "garbage"
+        val store = KeyValueDispatchPreferenceStore(default, { backing[it] }, { k, v -> if (v == null) backing.remove(k) else backing[k] = v }, { backing.keys.toList() })
+        assertEquals(DispatchChoiceResolution.Corrupted("global"), store.resolveStrict("identity-probe"))
+        assertEquals(default, store.resolve("identity-probe"))
+    }
+
+    @Test fun `compat resolve falls back to a valid global default when the operation pin is corrupted`() {
+        // 独立后备：按操作值损坏 + 全局默认有效
+        val map = HashMap<String, String>()
+        map[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + "identity-probe"] = "pin:\u0000"
+        map[KeyValueDispatchPreferenceStore.KEY_GLOBAL] = "auto"
+        val corrupted = KeyValueDispatchPreferenceStore(default, { map[it] }, { k, v -> if (v == null) map.remove(k) else map[k] = v }, { map.keys.toList() })
+        assertEquals("按操作钉选损坏 → 全局默认（不跳到装配默认）", DispatchChoice.Auto, corrupted.resolve("identity-probe"))
+    }
+
     @Test fun `resolveStrict reports override flag and global default`() {
         val store = inMemoryDispatchPreferenceStore(default, initial = mapOf("identity-probe" to DispatchChoice.Auto))
         assertEquals(DispatchChoiceResolution.Resolved(DispatchChoice.Auto, overridden = true), store.resolveStrict("identity-probe"))

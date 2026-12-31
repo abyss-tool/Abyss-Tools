@@ -35,7 +35,7 @@ sealed interface DispatchChoiceResolution {
 
 /** 钉选偏好存取（线程安全；实现方负责持久化，本模块不接触 Android 类型）。 */
 interface DispatchPreferenceStore {
-    /** 某操作的生效选择：按操作钉选 → 全局默认 → 装配默认（损坏值视作缺失；需要感知损坏时用 [resolveStrict]）。 */
+    /** 某操作的生效选择：按操作钉选 → 全局默认 → 装配默认（损坏值视作缺失；需要感知损坏时用 [resolveStrict]）。此入口不区分来源。 */
     fun resolve(operationId: String): DispatchChoice
 
     /** 严格解析：按操作钉选值损坏时返回 [DispatchChoiceResolution.Corrupted]（不猜测、不静默切换）。 */
@@ -99,21 +99,26 @@ class KeyValueDispatchPreferenceStore(
 
     private val lock = Any()
 
-    override fun resolve(operationId: String): DispatchChoice = when (val r = resolveStrict(operationId)) {
-        is DispatchChoiceResolution.Resolved -> r.choice
-        is DispatchChoiceResolution.Corrupted -> default // 兼容入口：损坏值视作缺失（不猜测原意）；需要感知损坏请用 resolveStrict
+    override fun resolve(operationId: String): DispatchChoice = synchronized(lock) {
+        // 兼容入口：损坏的按操作钉选视作缺失 → 回落到（可解码的）全局默认 → 装配默认（不猜测原意）
+        read(operationKey(operationId))?.let(DispatchChoiceCodec::decode)
+            ?: read(KEY_GLOBAL)?.let(DispatchChoiceCodec::decode)
+            ?: default
     }
 
     override fun resolveStrict(operationId: String): DispatchChoiceResolution = synchronized(lock) {
         val key = operationKey(operationId)
         val raw = read(key)
         if (raw != null) {
+            // 按操作钉选是用户的显式选择：损坏即如实上报，不改用其它模式执行
             val choice = DispatchChoiceCodec.decode(raw) ?: return@synchronized DispatchChoiceResolution.Corrupted(key)
             return@synchronized DispatchChoiceResolution.Resolved(choice, overridden = true)
         }
         val globalRaw = read(KEY_GLOBAL)
-        val global = if (globalRaw == null) default else DispatchChoiceCodec.decode(globalRaw) ?: default
-        DispatchChoiceResolution.Resolved(global, overridden = false)
+        if (globalRaw == null) return@synchronized DispatchChoiceResolution.Resolved(default, overridden = false)
+        // 全局默认同样是用户的显式钉选（架构规格：模式钉选可按操作类别或全局）——损坏同样如实上报
+        DispatchChoiceCodec.decode(globalRaw)?.let { DispatchChoiceResolution.Resolved(it, overridden = false) }
+            ?: DispatchChoiceResolution.Corrupted(KEY_GLOBAL)
     }
 
     override fun snapshot(): DispatchPreferenceSnapshot = synchronized(lock) {
