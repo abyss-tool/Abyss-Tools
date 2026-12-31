@@ -252,6 +252,8 @@ fun ModelSpoofScreen(
                 DisguiseStrategyEntry(
                     suite = DisguiseSuite.MODEL,
                     capabilities = (privilegeSnapshot ?: PrivilegeSnapshot()).capabilities,
+                    gateway = gateway,
+                    runner = runner,
                 )
             }
 

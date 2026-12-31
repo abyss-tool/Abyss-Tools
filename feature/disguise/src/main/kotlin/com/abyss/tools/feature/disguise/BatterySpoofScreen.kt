@@ -172,6 +172,9 @@ fun BatterySpoofScreen(
                 DisguiseStrategyEntry(
                     suite = DisguiseSuite.BATTERY,
                     capabilities = (privilegeSnapshot ?: PrivilegeSnapshot()).capabilities,
+                    gateway = gateway,
+                    runner = runner,
+                    level = settings.batteryLevel,
                 )
             }
 

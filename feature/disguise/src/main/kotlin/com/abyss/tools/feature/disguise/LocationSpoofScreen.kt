@@ -120,6 +120,7 @@ fun LocationSpoofScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val runner = rememberVerifiedRunner()
 
     var appopAllowed by remember { mutableStateOf<Boolean?>(null) }
     var spoofing by remember { mutableStateOf(false) }
@@ -239,6 +240,8 @@ fun LocationSpoofScreen(
                 DisguiseStrategyEntry(
                     suite = DisguiseSuite.LOCATION,
                     capabilities = (privilegeSnapshot ?: PrivilegeSnapshot()).capabilities,
+                    gateway = gateway,
+                    runner = runner,
                 )
             }
 
