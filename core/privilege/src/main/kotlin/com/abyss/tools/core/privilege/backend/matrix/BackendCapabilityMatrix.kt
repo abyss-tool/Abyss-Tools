@@ -297,7 +297,7 @@ object BackendCapabilityMatrix {
 
     /** ⑥ 运行时轴：status 实查 ∧ 互斥空闲 ∧ 预算未超。 */
     private fun runtimeAxis(backend: PrivilegeBackend, input: MatrixInput): AxisVerdict {
-        val status = runCatching { backend.status() }.getOrNull()
+        val status = runCatching { backend.status() }.getOrNull() // 理由：状态实查异常按不可判定（fail-closed——不猜可用，下方 unknown 分支收敛）
             ?: return AxisVerdict(
                 Axis.RUNTIME,
                 passed = false,

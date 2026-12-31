@@ -42,7 +42,7 @@ object MultiBackendAssembly {
             // S1：任一 Shizuku 家族变体已安装（包可见性——探测失败按未装，fail-closed）
             val installed = runCatching { ShizukuVariants.anyInstalled(context) }.getOrDefault(false)
             // S2/S3：binder 生死 + 授权态（ShizukuMonitor 唯一状态源——SHL-004）
-            val status = runCatching { ShizukuMonitor.current() }.getOrNull()
+            val status = runCatching { ShizukuMonitor.current() }.getOrNull() // 理由：状态源读取异常按未运行（fail-closed——S2/S3 如实缺失）
             return ShellProviderBackend.ShellChannelSnapshot(
                 managerInstalled = installed,
                 binderAlive = status?.binderAlive == true,
@@ -112,7 +112,7 @@ object MultiBackendAssembly {
         override fun snapshot(): DeviceAdminBackend.DeviceAdminSnapshot {
             val dpm = runCatching {
                 context.applicationContext.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
-            }.getOrNull()
+            }.getOrNull() // 理由：系统服务获取异常按无 DPM（fail-closed——管理员面如实全部未激活）
             return DeviceAdminBackend.DeviceAdminSnapshot(
                 adminActive = dpm != null && runCatching { dpm.isAdminActive(component) }.getOrDefault(false),
                 deviceOwner = dpm != null && runCatching { dpm.isDeviceOwnerApp(context.packageName) }.getOrDefault(false),
