@@ -1,0 +1,110 @@
+package com.abyss.tools.core.privilege.backend.ops
+
+import com.abyss.tools.core.privilege.backend.rootsu.RootOperation
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * P11-B · OperationCatalog 静态注册与校验（FR-019；准入规格 §1 测试要求：
+ * 操作唯一标识 / 重复注册 / 未知操作 / 未实现操作）。
+ */
+class OperationCatalogTest {
+
+    // ---- 首条条目：identity-probe 现役迁移（单源引用——防双源漂移）----
+
+    @Test fun identityProbeSpecMirrorsRootOperationConstants() {
+        val spec = OperationCatalog.identityProbeSpec()
+        assertEquals(RootOperation.IDENTITY_PROBE.operationId, spec.operationId)
+        assertEquals(RootOperation.IDENTITY_PROBE.displayName, spec.displayName)
+        assertEquals(RootOperation.IDENTITY_PROBE.riskNote, spec.riskNote)
+        // 命令面单源：逐条与现役 RootOperation 固定命令一致（三段只读读回）
+        assertEquals(
+            RootOperation.IDENTITY_PROBE.commands.map { it.command },
+            spec.commands.map { it.command },
+        )
+        assertEquals(
+            RootOperation.IDENTITY_PROBE.commands.map { it.purpose },
+            spec.commands.map { it.purpose },
+        )
+    }
+
+    @Test fun identityProbeSpecFieldSemantics() {
+        val spec = OperationCatalog.identityProbeSpec()
+        assertEquals(ChannelType.ROOT_SU, spec.channelType)
+        assertEquals(ArchiveGate.EXEMPT, spec.archiveGate) // 死锁① 只读诊断豁免（待 OPEN-3）
+        assertEquals(Idempotency.READ_ONLY, spec.idempotency)
+        assertTrue(spec.userConfirmationRequired)
+        assertTrue(spec.requiredNexusCaps.isEmpty())
+        assertTrue(spec.params.specs.isEmpty())
+        assertNull(spec.rollback)
+        assertEquals(AssertionProtocol.SU_THREE_SEGMENT, spec.assertion.protocol)
+        assertEquals(OperationCategory.IDENTITY_DIAGNOSIS, spec.category)
+    }
+
+    // ---- 默认目录（P11-B 现役操作全集恰一条——未评审操作不预登记）----
+
+    @Test fun defaultCatalogHasExactlyIdentityProbe() {
+        val catalog = OperationCatalog.createDefault()
+        assertEquals(1, catalog.size)
+        assertNotNull(catalog.find("identity-probe"))
+        assertEquals(listOf("identity-probe"), catalog.all().map { it.operationId })
+    }
+
+    // ---- 注册纪律 ----
+
+    @Test fun duplicateRegistrationRejected() {
+        val catalog = OperationCatalog.createDefault()
+        assertFalse(catalog.register(OperationCatalog.identityProbeSpec()))
+        assertEquals(1, catalog.size) // 不被覆盖——语义单后端性
+    }
+
+    @Test fun unknownOperationIsNullAndRequireThrows() {
+        val catalog = OperationCatalog.createDefault()
+        assertNull(catalog.find("not-registered-op"))
+        val ex = assertThrows(IllegalArgumentException::class.java) {
+            catalog.require("not-registered-op")
+        }
+        assertTrue(ex.message!!.contains("未知操作"))
+    }
+
+    @Test fun registerValidNewOperation() {
+        val catalog = OperationCatalog.createDefault()
+        val ok = catalog.register(
+            BackendOperationSpec(
+                operationId = "id-readback",
+                displayName = "Shell 身份断言（只读）",
+                riskNote = "经 shell 通道执行 id 只读读回，验证通道身份。",
+                category = OperationCategory.IDENTITY_DIAGNOSIS,
+                channelType = ChannelType.SHELL,
+                minElevation = com.abyss.tools.core.privilege.backend.PrivilegeElevation.NORMAL_APP,
+                requiredNexusCaps = emptySet(),
+                archiveGate = ArchiveGate.EXEMPT,
+                idempotency = Idempotency.READ_ONLY,
+                commands = listOf(BackendOperationSpec.FixedCommand("id", "读回 shell 身份")),
+                assertion = AssertionSpec(
+                    protocol = AssertionProtocol.SHELL_ID_READBACK,
+                    requiredElevation = com.abyss.tools.core.privilege.backend.PrivilegeElevation.ADB_SHELL,
+                ),
+                verify = VerifySpec(VerifySpec.VerifyKind.IDENTITY_READBACK, "uid 读回"),
+            ),
+        )
+        assertTrue(ok)
+        assertEquals(2, catalog.size)
+        assertNotNull(catalog.find("id-readback"))
+    }
+
+    @Test fun invalidSpecCannotRegister() {
+        val catalog = OperationCatalog.createDefault()
+        assertThrows(IllegalArgumentException::class.java) {
+            catalog.register(
+                OperationCatalog.identityProbeSpec().copy(displayName = ""),
+            )
+        }
+        assertEquals(1, catalog.size) // 坏 spec 进不了目录
+    }
+}

@@ -2,13 +2,33 @@ package com.abyss.tools.core.privilege.backend
 
 import com.abyss.tools.core.device.compat.CompatibilityStatus
 
-/** 双轨道（ADR-023 D-1）：架构 / 注册表分类 / UI 分区三面强制区分。 */
+/**
+ * 轨道（ADR-023 D-1 三面强制区分：架构 / 注册表分类 / UI 分区）。
+ * P11-A 0.6 起扩展为**四轨道**（N-RTB-001 §3.1 / FR-023）：轨道互不等价，
+ * 按《P11_后端能力矩阵正式版.md》逐操作建能力矩阵，无「后端 A ≈ 后端 B」
+ * 合并陈述；历史 Track A/B 旧称映射保留（Track A ≡ EXISTING_ROOT，
+ * Track B ≡ TEMPORARY_ROOT_RESEARCH）。
+ */
 enum class BackendTrack {
     /** Track A · 既有 Root 接入（ROOT_SU 等，P4 实现——不改变设备 Root 状态，不得展示为「临时 Root」）。 */
     EXISTING_ROOT,
 
     /** Track B · 临时提权研究（占位登记，零可执行；四关准入 G-1~G-4 + 用户批准前不可集成）。 */
     TEMPORARY_ROOT_RESEARCH,
+
+    /**
+     * P11-B · Shell 通道轨（uid 2000 身份域：Shizuku 家族 / 本地无线 ADB 占位 /
+     * shell 启动的归墟）。**身份与轨道分离**：通道形态不预设身份等级——服务端
+     * 以 root 运行时（如 Shizuku root 启动）按断言升判（四红线 3），轨道不变。
+     */
+    SHELL_CHANNEL,
+
+    /**
+     * P11-B · 策略委托轨（DevicePolicyManager 委托：Dhizuku / 本 App 管理员）。
+     * **无进程身份提升**——身份轴与进程轴正交（策略操作 minElevation 恒
+     * NORMAL_APP，授权约束由系统 DPM 设置页 / 委托页承担，不由身份断言承担）。
+     */
+    POLICY_DELEGATION,
 }
 
 /**

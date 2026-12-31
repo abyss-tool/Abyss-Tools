@@ -136,6 +136,79 @@ fun BackendPanel(
 
         Spacer(Modifier.size(10.dp))
 
+        // ── P11-B · 后端总览（五层状态 · 只读——D2-1）───────────────────
+        // 展示纪律：S1~S3 通道事实 / S4 身份事实 / S5 操作事实逐行真值；
+        // 「该操作可用」只信 S5（六轴矩阵）——任何单层不越级宣称；
+        // 无单布尔宣称执行能力的残留；不可用原因 = 首个失败层人话。
+        // OPEN-1 说明：本分区为只读数据展示（P11-A 架构规格 §3.7「后端总览」
+        // 分区的五层状态部分）；钉选管理与交互形态待裁决（P11-E）——本处不引入。
+        Text(
+            text = "后端总览（五层状态 · 只读）",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.size(4.dp))
+        if (state.overviews.isEmpty()) {
+            Text(
+                text = "（总览装配中）",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            for (o in state.overviews) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "${o.displayName}（${o.trackLabel}）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    LabeledStatusChip(
+                        text = o.statusText,
+                        tone = if (o.backendId == "root-su" && o.statusText == "可用") ChipTone.OK else ChipTone.NEUTRAL,
+                    )
+                }
+                for (line in o.layerLines) {
+                    Text(
+                        text = "· $line",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                for (line in o.s5Lines) {
+                    Text(
+                        text = "· S5 $line",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                o.unavailableReason?.let {
+                    Text(
+                        text = "· 不可用原因：$it",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                o.honestyNote?.let {
+                    // keep-text: 诚实边界声明（登记/视图/未接线状态——安全边界信息）
+                    Text(
+                        text = "· 边界：$it",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.size(4.dp))
+            }
+        }
+
+        Spacer(Modifier.size(10.dp))
+
         // ── Track B · 研究登记（只读，无执行入口——A-003）──────────────
         Text(
             text = "Track B · 临时提权研究（登记态 · 只读）",
@@ -241,6 +314,8 @@ data class BackendPanelState(
     val identityHint: String?,
     val sessions: List<SessionRow>,
     val pendingConfirmation: PendingConfirmation?,
+    /** P11-B：全后端五层总览（只读——S1~S4 逐行 + S5 逐操作；一屏可见全部后端真实状态）。 */
+    val overviews: List<BackendOverviewInfo> = emptyList(),
 )
 
 data class RootBackendInfo(
@@ -253,6 +328,20 @@ data class RootBackendInfo(
 data class ResearchBackendInfo(
     val displayName: String,
     val verificationText: String,
+)
+
+/** P11-B 后端总览行（值类型镜像——五层状态直译，零推断）。 */
+data class BackendOverviewInfo(
+    val backendId: String,
+    val displayName: String,
+    val trackLabel: String,
+    val statusText: String,
+    /** S1~S4 逐行人话（通道存在 / 就绪 / 已授权 / 已断言）。 */
+    val layerLines: List<String>,
+    /** S5 逐操作行（六轴矩阵判定——「该操作可用」唯一可信来源）。 */
+    val s5Lines: List<String>,
+    val unavailableReason: String?,
+    val honestyNote: String?,
 )
 
 data class SessionRow(val summary: String)

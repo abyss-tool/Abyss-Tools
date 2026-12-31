@@ -253,6 +253,19 @@ private fun mapBackendPanel(
                 backendName = p.backendName,
             )
         },
+        // P11-B：全后端五层总览（值类型直译——feature 零后端类型，I-12）
+        overviews = m.overviews.map { o ->
+            com.abyss.tools.feature.shizukukit.BackendOverviewInfo(
+                backendId = o.backendId,
+                displayName = o.displayName,
+                trackLabel = o.trackLabel,
+                statusText = o.statusText,
+                layerLines = o.layerLines,
+                s5Lines = o.s5Lines,
+                unavailableReason = o.unavailableReason,
+                honestyNote = o.honestyNote,
+            )
+        },
     )
 
 /** 会话行（紧凑人话；不含命令明文——INCOMPLETE 如实展示「未完成」）。 */
