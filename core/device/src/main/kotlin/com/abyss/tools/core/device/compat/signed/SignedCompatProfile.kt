@@ -2,6 +2,7 @@ package com.abyss.tools.core.device.compat.signed
 
 import com.abyss.tools.core.device.compat.CompatProfile
 import com.abyss.tools.core.device.compat.CompatibilityStatus
+import com.abyss.tools.core.device.parse.CompatManifestParser
 import kotlinx.serialization.Serializable
 
 /**
@@ -105,7 +106,22 @@ data class SignedCompatProfile(
         if (deviceScope.manufacturer.isBlank()) return "deviceScope.manufacturer 缺失"
         val min = deviceScope.apiLevelMin
         val max = deviceScope.apiLevelMax
+        if (min != null && min <= 0) return "deviceScope.apiLevelMin 非正：$min"
+        if (max != null && max <= 0) return "deviceScope.apiLevelMax 非正：$max"
         if (min != null && max != null && min > max) return "deviceScope API 区间非法：min=$min > max=$max"
+        // 与 DC-027 v1 字段校验同口径（独立安全审查 MINOR：签名路径不得绕过 v1 校验——
+        // 坏正则会在裁决器 Regex() 处抛异常；kernelBuild 坏形态同理）
+        deviceScope.fingerprintPattern?.let { fp ->
+            try {
+                Regex("(?:$fp)$")
+            } catch (e: Exception) {
+                return "deviceScope.fingerprintPattern 非法正则：${e.message}"
+            }
+        }
+        deviceScope.kernelBuild?.let { kb ->
+            if (!CompatManifestParser.kernelBuildWellFormed(kb)) return "deviceScope.kernelBuild 坏形态（M.m / M.m.p 数值形态或完整 release 串）：$kb"
+        }
+        if ((evidence.notes?.length ?: 0) > 200) return "evidence.notes 超 200 字符"
         return null
     }
 
@@ -129,7 +145,7 @@ data class SignedCompatProfile(
         adapterVersion = revision.toString(),
         status = CompatibilityStatus.valueOf(verdict),
         verificationDate = evidence.verificationDate,
-        notes = evidence.notes?.take(200),
+        notes = evidence.notes,
     )
 
     companion object {

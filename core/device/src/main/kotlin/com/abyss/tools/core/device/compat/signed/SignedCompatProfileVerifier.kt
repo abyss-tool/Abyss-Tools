@@ -75,13 +75,14 @@ sealed interface SignedProfileVerification {
  *  1. 信任根已配置？否 → [SignedProfileVerification.TrustRootUnconfigured]
  *  2. 签名可解析、密钥标识 ∈ 信任根？否 → KEY_UNKNOWN / SIGNATURE_INVALID
  *  3. detached 验签（Ed25519，MinisignVerifier 同源）失败 → SIGNATURE_INVALID
- *  4. JSON 解析（未知字段即拒）+ schema 版本 + 逐字段校验 → MALFORMED / SCHEMA_VERSION
+ *  4. JSON 解析（未知字段即拒）+ schema 版本 + 逐字段校验（含 v1 字段同口径：正则可编译 / kernelBuild 形态 / API 正数）→ MALFORMED / SCHEMA_VERSION
  *  5. keyId 与签名密钥一致 / issuer ∈ 允许集 → KEY_ID_MISMATCH / ISSUER_UNKNOWN
  *  6. 有效期（notBefore ≤ now ≤ expiresAt）→ NOT_YET_VALID / EXPIRED
- *  7. 外部撤销名单 / 档案墓碑 → REVOKED（签名有效，推进高水位）
- *  8. 冲突隔离（同 profileId 同 revision 不同内容）→ CONFLICT
- *  9. 防回滚（revision > 高水位）→ ROLLBACK
- * 10. Accepted → [SignedCompatProfile.toCompatProfile]
+ *  7. 外部撤销名单 → REVOKED（签名有效，推进高水位）
+ *  8. 防回滚（revision < 高水位）→ ROLLBACK（旧墓碑同拒）
+ *  9. 撤销墓碑（不低于高水位）→ Revoked（签名有效，推进高水位）
+ * 10. 冲突隔离（同 revision 不同内容）→ CONFLICT（指纹缺失按 ROLLBACK）
+ * 11. Accepted → [SignedCompatProfile.toCompatProfile]（同 revision 同内容 = 幂等再接收）
  *
  * 错误档案隔离：单份档案的任何拒收只影响该份——不影响已接收档案，不抛异常。
  * 档案缺失：本验证器不被调用即无证据（调用方 fail-closed：无档案 → 组合层
@@ -89,8 +90,9 @@ sealed interface SignedProfileVerification {
  */
 class SignedCompatProfileVerifier(
     private val trustRoot: CompatTrustRoot,
-    private val json: Json = STRICT_JSON,
 ) {
+    /** 严格 JSON 固定不可注入（独立安全审查：注入 ignoreUnknownKeys=true 会让未知字段被接收）。 */
+    private val json: Json = STRICT_JSON
 
     /** 已接收档案索引（冲突检测 + 防回滚事实源；由 [SignedProfileStore] 持有）。 */
     interface AcceptedIndex {
@@ -170,27 +172,33 @@ class SignedCompatProfileVerifier(
             return rejected(SignedProfileVerification.RejectionReason.EXPIRED, "档案已过期（expiresAt=${profile.expiresAt}）", true, profile.revision, profile.profileId)
         }
 
-        // ⑦ 撤销（外部名单 → 墓碑）
+        // ⑦ 外部撤销名单（紧急撤销——不论版本）
         if (profile.profileId in externallyRevoked) {
             return rejected(SignedProfileVerification.RejectionReason.REVOKED, "档案 ${profile.profileId} 已被撤销（外部撤销名单）", true, profile.revision, profile.profileId)
         }
+
+        // ⑧ 防回滚：revision 低于已接收高水位即拒（旧版本 / 旧墓碑重放）
+        val highWater = accepted.revisionOf(profile.profileId)
+        val knownHash = accepted.contentHashOf(profile.profileId)
+        val hash = contentHash(content)
+        if (highWater != null && profile.revision < highWater) {
+            return rejected(SignedProfileVerification.RejectionReason.ROLLBACK, "档案 revision=${profile.revision} 低于已接收高水位 $highWater（防回滚拒绝）", true, profile.revision, profile.profileId)
+        }
+
+        // ⑨ 撤销墓碑（不低于高水位才有效）
         if (profile.revoked) {
             return SignedProfileVerification.Revoked(profile.profileId, profile.revision, "档案 ${profile.profileId} 为撤销墓碑（revoked=true）")
         }
 
-        // ⑧ 冲突隔离：同 profileId、同 revision、不同内容（双签 / 篡改后的「同版本」）
-        // ——先于回滚判定，使「同版本不同内容」被如实归类为冲突而非回滚
-        val highWater = accepted.revisionOf(profile.profileId)
-        val knownHash = accepted.contentHashOf(profile.profileId)
-        val hash = contentHash(content)
-        if (highWater != null && highWater == profile.revision && knownHash != null && knownHash != hash) {
-            return rejected(SignedProfileVerification.RejectionReason.CONFLICT, "档案 ${profile.profileId} 同版本（revision=${profile.revision}）内容冲突——隔离拒收", true, profile.revision, profile.profileId)
+        // ⑩ 冲突隔离：同 profileId、同 revision、不同内容（双签 / 篡改后的「同版本」）；
+        //    指纹缺失按回滚拒绝（fail-closed）
+        if (highWater != null && highWater == profile.revision && knownHash != hash) {
+            val reason = if (knownHash == null) SignedProfileVerification.RejectionReason.ROLLBACK else SignedProfileVerification.RejectionReason.CONFLICT
+            return rejected(reason, "档案 ${profile.profileId} 同版本（revision=${profile.revision}）内容与已接收指纹不一致（冲突隔离 / 指纹缺失按回滚拒绝）", true, profile.revision, profile.profileId)
         }
 
-        // ⑨ 防回滚：revision 必须严格高于已接收高水位（旧版本重放即拒）
-        if (highWater != null && profile.revision <= highWater) {
-            return rejected(SignedProfileVerification.RejectionReason.ROLLBACK, "档案 revision=${profile.revision} 不高于已接收高水位 $highWater（防回滚拒绝）", true, profile.revision, profile.profileId)
-        }
+        // ⑪ 与已接收版本逐字节相同的重提交（revision == 高水位 ∧ 指纹相同）= 幂等再接收
+        //    （进程重启后回填证据的合法路径；不改变任何事实）
 
         // ⑩ 接收
         return SignedProfileVerification.Accepted(

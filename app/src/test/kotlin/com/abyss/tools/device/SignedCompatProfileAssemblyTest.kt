@@ -2,6 +2,7 @@ package com.abyss.tools.device
 
 import com.abyss.tools.core.device.compat.signed.CompatTrustRoot
 import com.abyss.tools.core.device.compat.signed.InMemorySignedProfileHighWaterStore
+import com.abyss.tools.core.device.compat.signed.SignedProfileHighWater
 import com.abyss.tools.core.device.compat.signed.SignedProfileVerification
 import java.io.File
 import java.time.LocalDate
@@ -32,16 +33,19 @@ class SignedCompatProfileAssemblyTest {
         val r = verifier.verify("{\"profileId\":\"x\"}".toByteArray(), "sig", LocalDate.of(2027, 1, 1), store.index)
         assertEquals(SignedProfileVerification.TrustRootUnconfigured, r)
         assertFalse(store.record(r))
-        assertTrue(SignedCompatProfileAssembly.currentProfiles(store).isEmpty())
+        assertTrue(SignedCompatProfileAssembly.currentProfiles(store, "identity-probe").isEmpty())
     }
 
-    @Test fun fileHighWaterStoreRoundTripsAndSurvivesBadFiles() {
+    @Test fun fileHighWaterStoreRoundTripsAndReportsCorruption() {
         val dir = tmp.newFolder("compat")
         val store = SignedCompatProfileAssembly.fileHighWaterStore(dir)
-        store.save(mapOf("root-su-google-redfin" to 2, "root-su-samsung-x1" to 1))
-        assertEquals(mapOf("root-su-google-redfin" to 2, "root-su-samsung-x1" to 1), store.load())
-        // 损坏文件 → 空（fail-closed：无高水位只会更难接收）
+        store.save(SignedProfileHighWater(mapOf("root-su-google-redfin" to 2), mapOf("root-su-google-redfin" to "a".repeat(32))))
+        val loaded = store.load()
+        assertEquals(0, loaded.corruptEntries)
+        assertEquals(mapOf("root-su-google-redfin" to 2), loaded.snapshot.revisions)
+        assertEquals(mapOf("root-su-google-redfin" to "a".repeat(32)), loaded.snapshot.hashes)
+        // 损坏条目如实上报（不静默当作空）
         File(dir, "signed.highwater.properties").writeText("root-su-google-redfin=not-a-number\n")
-        assertTrue(SignedCompatProfileAssembly.fileHighWaterStore(dir).load().isEmpty())
+        assertEquals(1, SignedCompatProfileAssembly.fileHighWaterStore(dir).load().corruptEntries)
     }
 }

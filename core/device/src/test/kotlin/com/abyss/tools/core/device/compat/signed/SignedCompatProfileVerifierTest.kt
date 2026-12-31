@@ -48,6 +48,9 @@ class SignedCompatProfileVerifierTest {
         operationScope: List<String> = listOf("identity-probe", "nexus-daemon-start"),
         manufacturer: String = "Google",
         model: String? = "redfin",
+        fingerprintPattern: String? = null,
+        kernelBuild: String? = null,
+        apiLevelMin: Int? = 30,
         verdict: String = "VERIFIED",
         confidence: String = "HIGH",
         keyId: String = keyIdHex,
@@ -56,7 +59,7 @@ class SignedCompatProfileVerifierTest {
         schema = schema, profileId = profileId, revision = revision, issuer = issuer,
         issuedAt = "2026-12-01", notBefore = notBefore, expiresAt = expiresAt, revoked = revoked,
         adapterId = adapterId, operationScope = operationScope,
-        deviceScope = SignedCompatProfile.DeviceScope(manufacturer = manufacturer, model = model, apiLevelMin = 30, apiLevelMax = 36),
+        deviceScope = SignedCompatProfile.DeviceScope(manufacturer = manufacturer, model = model, fingerprintPattern = fingerprintPattern, apiLevelMin = apiLevelMin, apiLevelMax = 36, kernelBuild = kernelBuild),
         verdict = verdict,
         evidence = SignedCompatProfile.Evidence(source = "维护者公开机型数据 + 真机实测（测试夹具）", confidence = confidence, verificationDate = "2026-11-20"),
         keyId = keyId,
@@ -249,8 +252,8 @@ class SignedCompatProfileVerifierTest {
         store.record(verifier.verify(c2, s2, NOW, store.index))
         val (c1, s1) = signed(profile(revision = 1))
         assertEquals(SignedProfileVerification.RejectionReason.ROLLBACK, rejectedReason(verifier.verify(c1, s1, NOW, store.index)))
-        // 同版本重放同样拒绝（不覆盖既有证据）
-        assertEquals(SignedProfileVerification.RejectionReason.ROLLBACK, rejectedReason(verifier.verify(c2, s2, NOW, store.index)))
+        // 同版本同内容重放 = 幂等再接收（不改事实）；同版本不同内容 → CONFLICT（见下一用例）
+        assertTrue(verifier.verify(c2, s2, NOW, store.index) is SignedProfileVerification.Accepted)
     }
 
     @Test fun sameRevisionDifferentContentIsConflict() {
@@ -258,6 +261,47 @@ class SignedCompatProfileVerifierTest {
         store.record(verifier.verify(c1, s1, NOW, store.index))
         val (c1b, s1b) = signed(profile(revision = 1, model = "pixel"))
         assertEquals(SignedProfileVerification.RejectionReason.CONFLICT, rejectedReason(verifier.verify(c1b, s1b, NOW, store.index)))
+        assertTrue(store.isAccepted("root-su-google-redfin")) // 冲突拒收不影响既有证据
+    }
+
+    @Test fun identicalDocumentIsReAcceptedAfterRestart() {
+        // 重启后：高水位 + 指纹回填，同一档案（同 revision 同内容）幂等再接收——证据可恢复
+        val (c2, s2) = signed(profile(revision = 2))
+        store.record(verifier.verify(c2, s2, NOW, store.index))
+        val fresh = SignedProfileStore().apply { restore(store.highWaterSnapshot()) }
+        assertTrue(fresh.compatProfiles().isEmpty()) // 证据不持久化（只持久化水位 / 指纹）
+        val again = verifier.verify(c2, s2, NOW, fresh.index)
+        assertTrue("同内容须幂等再接收：$again", again is SignedProfileVerification.Accepted)
+        fresh.record(again)
+        assertEquals(1, fresh.compatProfiles().size)
+    }
+
+    @Test fun operationScopeFiltersEvidencePerOperation() {
+        val (content, sig) = signed(profile(operationScope = listOf("identity-probe")))
+        store.record(verifier.verify(content, sig, NOW, store.index))
+        assertEquals(1, store.compatProfilesFor("identity-probe").size)
+        assertTrue("只为 identity-probe 签发的档案不得为 nexus-daemon-start 提供证据", store.compatProfilesFor("nexus-daemon-start").isEmpty())
+    }
+
+    @Test fun oldTombstoneReplayDoesNotDeleteNewerEvidence() {
+        val (c5, s5) = signed(profile(revision = 5))
+        store.record(verifier.verify(c5, s5, NOW, store.index))
+        val (t3, t3s) = signed(profile(revision = 3, revoked = true))
+        val r = verifier.verify(t3, t3s, NOW, store.index)
+        // 旧墓碑（低于高水位）按回滚拒绝，且不得删除 rev 5 的证据
+        assertEquals(SignedProfileVerification.RejectionReason.ROLLBACK, rejectedReason(r))
+        assertFalse(store.record(r))
+        assertTrue(store.isAccepted("root-su-google-redfin"))
+        assertEquals(5, store.revisionOf("root-su-google-redfin"))
+    }
+
+    @Test fun malformedRegexAndKernelBuildAreRejectedAtVerifyTime() {
+        val (bad, badSig) = signed(profile(fingerprintPattern = "(unclosed"))
+        assertEquals(SignedProfileVerification.RejectionReason.MALFORMED, rejectedReason(verifier.verify(bad, badSig, NOW, store.index)))
+        val (kb, kbSig) = signed(profile(kernelBuild = "not a kernel"))
+        assertEquals(SignedProfileVerification.RejectionReason.MALFORMED, rejectedReason(verifier.verify(kb, kbSig, NOW, store.index)))
+        val (negApi, negSig) = signed(profile(apiLevelMin = -5))
+        assertEquals(SignedProfileVerification.RejectionReason.MALFORMED, rejectedReason(verifier.verify(negApi, negSig, NOW, store.index)))
     }
 
     @Test fun restoreHighWaterSurvivesRestart() {

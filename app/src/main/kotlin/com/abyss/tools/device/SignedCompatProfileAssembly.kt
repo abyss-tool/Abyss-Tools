@@ -3,7 +3,9 @@ package com.abyss.tools.device
 import com.abyss.tools.core.device.compat.CompatProfile
 import com.abyss.tools.core.device.compat.signed.CompatTrustRoot
 import com.abyss.tools.core.device.compat.signed.SignedCompatProfileVerifier
+import com.abyss.tools.core.device.compat.signed.SignedProfileHighWater
 import com.abyss.tools.core.device.compat.signed.SignedProfileHighWaterStore
+import com.abyss.tools.core.device.compat.signed.SignedProfileHighWaterWithHealth
 import com.abyss.tools.core.device.compat.signed.SignedProfileStore
 import com.abyss.tools.core.device.compat.signed.SignedProfileVerification
 import java.io.File
@@ -29,32 +31,58 @@ object SignedCompatProfileAssembly {
     fun createVerifier(trustRoot: CompatTrustRoot = PRODUCTION_TRUST_ROOT): SignedCompatProfileVerifier =
         SignedCompatProfileVerifier(trustRoot)
 
-    /** 高水位落盘（`filesDir/compat/signed.highwater.properties`——与档案链同目录、独立文件）。 */
+    /**
+     * 高水位落盘（`filesDir/compat/signed.highwater.properties`——与档案链同目录、独立文件）。
+     * 诚实边界：高水位丢失 = 防回滚失去依据（放宽方向）——写入原子 + fsync，落盘失败抛出；
+     * 损坏条目经 [SignedProfileHighWaterWithHealth.corruptEntries] 上报诊断日志，不静默当作空。
+     */
     fun fileHighWaterStore(dir: File): SignedProfileHighWaterStore = FileSignedProfileHighWaterStore(File(dir, "signed.highwater.properties"))
 
-    /** 已接收档案索引（进程重启后回填高水位）。 */
-    fun createStore(highWater: SignedProfileHighWaterStore): SignedProfileStore =
-        SignedProfileStore().apply { restore(highWater.load()) }
-
-    /** 装配层只读证据面（未激活时恒空——调用方 fail-closed）。 */
-    fun currentProfiles(store: SignedProfileStore): List<CompatProfile> = store.compatProfiles()
-}
-
-/** 文件实现：原子写（临时文件 → rename），读失败按空（fail-closed：无高水位只会更难接收）。 */
-internal class FileSignedProfileHighWaterStore(private val file: File) : SignedProfileHighWaterStore {
-    override fun load(): Map<String, Int> = try {
-        if (file.isFile) InMemorySignedProfileHighWaterStore.decode(file.readText()) else emptyMap()
-    } catch (e: Exception) {
-        // 理由：高水位文件损坏按空处理——回填缺失只会让档案更难被接收（fail-closed 方向）
-        emptyMap()
+    /** 已接收档案索引（进程重启后回填高水位与指纹；损坏条目落诊断）。 */
+    fun createStore(highWater: SignedProfileHighWaterStore, onCorrupt: (Int) -> Unit = {}): SignedProfileStore {
+        val loaded = highWater.load()
+        if (loaded.corruptEntries > 0) onCorrupt(loaded.corruptEntries)
+        return SignedProfileStore().apply { restore(loaded.snapshot) }
     }
 
-    override fun save(highWater: Map<String, Int>) {
+    /** 装配层只读证据面（未激活时恒空——调用方 fail-closed）；**按操作过滤**（operationScope）。 */
+    fun currentProfiles(store: SignedProfileStore, operationId: String): List<CompatProfile> =
+        store.compatProfilesFor(operationId)
+
+    /** 保存高水位（落盘失败抛出——调用方记录诊断；内存态不受影响）。 */
+    fun persistHighWater(store: SignedProfileStore, highWater: SignedProfileHighWaterStore) {
+        highWater.save(store.highWaterSnapshot())
+    }
+}
+
+/** 文件实现：临时文件 → fsync → rename；读失败 / 损坏条目如实上报，rename 失败抛出。 */
+internal class FileSignedProfileHighWaterStore(private val file: File) : SignedProfileHighWaterStore {
+    override fun load(): SignedProfileHighWaterWithHealth {
+        if (!file.isFile) return SignedProfileHighWaterWithHealth(SignedProfileHighWater(emptyMap(), emptyMap()), 0)
+        val text = try {
+            file.readText()
+        } catch (e: Exception) {
+            // 文件存在但不可读：全部条目视为损坏（如实上报，不当空）
+            return SignedProfileHighWaterWithHealth(SignedProfileHighWater(emptyMap(), emptyMap()), Int.MAX_VALUE)
+        }
+        return try {
+            InMemorySignedProfileHighWaterStore.decode(text)
+        } catch (e: Exception) {
+            SignedProfileHighWaterWithHealth(SignedProfileHighWater(emptyMap(), emptyMap()), Int.MAX_VALUE)
+        }
+    }
+
+    override fun save(highWater: SignedProfileHighWater) {
         file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeText(InMemorySignedProfileHighWaterStore.encode(highWater))
+        java.io.FileOutputStream(tmp).use { out ->
+            out.write(InMemorySignedProfileHighWaterStore.encode(highWater).toByteArray(Charsets.UTF_8))
+            out.flush()
+            out.fd.sync()
+        }
         if (!tmp.renameTo(file)) {
             tmp.delete()
+            throw IllegalStateException("签名档案高水位落盘失败（rename 失败）：${file.name}")
         }
     }
 }
