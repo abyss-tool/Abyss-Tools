@@ -181,4 +181,37 @@ class MirrorPolicyTest {
         assertTrue(chain.last().id != "direct") // direct 不是最后 = 有不可达镜像殿后
         assertTrue(chain.indexOfFirst { it.id == "ghfast" } > 2)
     }
+
+    @Test
+    fun `实测吞吐缓存优先于 TTFB 排序（高 TTFB 高吞吐胜出）`() {
+        val router = MirrorRouter().apply {
+            preferenceProvider = { MIRROR_AUTO }
+            // ghproxy-cn 握手快但限速 80 KB/s；direct 握手慢但 4 MB/s
+            probeCache = mapOf(
+                "ghproxy-cn" to 60L,
+                "direct" to 900L,
+                "ghfast" to null,
+            )
+            speedCache = mapOf(
+                "ghproxy-cn" to 80_000L,
+                "direct" to 4_000_000L,
+                "ghfast" to null,
+            )
+        }
+        val chain = router.orderedMirrors(releaseUrl, lazyProbe = false)
+        assertEquals("direct", chain[0].id)
+        assertTrue(chain.indexOf("ghproxy-cn") > 0)
+        assertTrue(chain.indexOfFirst { it.id == "ghfast" } > chain.indexOf("ghproxy-cn"))
+    }
+
+    @Test
+    fun `网络变化作废吞吐与延迟缓存`() {
+        val router = MirrorRouter().apply {
+            probeCache = mapOf("ghfast" to 120L)
+            speedCache = mapOf("ghfast" to 2_000_000L)
+        }
+        router.invalidateProbe()
+        assertTrue(router.probeCache.isEmpty())
+        assertTrue(router.speedCache.isEmpty())
+    }
 }

@@ -3,6 +3,9 @@ package com.abyss.tools
 import android.app.Application
 import android.content.Context
 import android.database.ContentObserver
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -949,6 +952,7 @@ class AbyssApplication : Application() {
         ShizukuMonitor.ensureInit(this)
         ServiceRegistry.init(this)
         ServiceRegistry.warmUpRuntime()
+        registerMirrorNetworkObserver()
 
         // ── N-BP-002 事件触发动态注册（v0.10.25）──────────────────────────
         // 充电 / 电量 / 安装类广播属「非豁免隐式广播」：targetSdk ≥ 26 时清单
@@ -996,6 +1000,33 @@ class AbyssApplication : Application() {
         }
         // ③ DeviceAdminReceiver.onEnabled/onDisabled 在 receiver 内直接刷新
         // ④ 安装未知应用 / 悬浮窗 / Dhizuku 授权页返回：MainActivity.onResume
+    }
+
+    /**
+     * 网络 / 代理节点切换感知：清空 OkHttp 保活连接与镜像测速缓存，使下一次
+     * 「测速」和下载立即走当前链路 —— 修复「用户从无节点切到有节点后，GitHub
+     * 直连下载仍是原国内速度」（旧 TCP 保活连接 + 10 分钟旧测速缓存粘住）。
+     * registerDefaultNetworkCallback 无需额外权限，失败静默不阻断启动。
+     */
+    private fun registerMirrorNetworkObserver() {
+        val cm = runCatching { getSystemService(ConnectivityManager::class.java) }.getOrNull() ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private fun onRouteChanged() {
+                OkHttpTransport.resetConnections()
+                ServiceRegistry.mirrorRouter.invalidateProbe()
+                DiagnosticsLog.info(
+                    DiagnosticsLog.Kind.NETWORK,
+                    "mirror-router",
+                    "网络链路变化：已清空保活连接与镜像测速缓存",
+                )
+            }
+
+            override fun onAvailable(network: Network) = onRouteChanged()
+            override fun onLost(network: Network) = onRouteChanged()
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) =
+                onRouteChanged()
+        }
+        runCatching { cm.registerDefaultNetworkCallback(callback) }
     }
 
     override fun onTerminate() {
