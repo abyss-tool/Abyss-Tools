@@ -20,6 +20,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TextButton
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -73,6 +74,7 @@ import kotlinx.coroutines.launch
  *  不装能：无 Root 无法全局改 ro.product.*（系统属性只读）—— 这是
  *  Android 的硬边界，应用级伪装只能走虚拟空间 Hook。
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelSpoofScreen(
     shizukuStatus: ShizukuStatus,
