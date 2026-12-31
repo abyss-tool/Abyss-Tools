@@ -330,3 +330,18 @@ private fun formatSessionRow(
         },
     )
 }
+
+/**
+ * P11-E：钉选管理的用户动作 → 控制器（双壳宿主共用的唯一映射；返回是否已写入——
+ * 不合法的操作 / 后端标识或持久化失败时为 false，UI 状态不会变化）。
+ */
+fun com.abyss.tools.backend.PrivilegeCenterController.applyPinAction(
+    action: com.abyss.tools.feature.shizukukit.PinAction,
+): Boolean = when (action) {
+    is com.abyss.tools.feature.shizukukit.PinAction.PinBackend ->
+        setDispatchChoice(action.operationId, com.abyss.tools.core.privilege.backend.schedule.DispatchChoice.Pin(action.backendId))
+    is com.abyss.tools.feature.shizukukit.PinAction.UseAuto ->
+        setDispatchChoice(action.operationId, com.abyss.tools.core.privilege.backend.schedule.DispatchChoice.Auto)
+    is com.abyss.tools.feature.shizukukit.PinAction.ResetToDefault ->
+        clearDispatchChoice(action.operationId)
+}
