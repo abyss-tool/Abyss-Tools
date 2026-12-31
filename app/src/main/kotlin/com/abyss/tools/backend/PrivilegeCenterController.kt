@@ -508,7 +508,7 @@ class PrivilegeCenterController(
         null -> defaultChoice.toDispatchMode()
         is DispatchChoiceResolution.Resolved -> r.choice.toDispatchMode()
         is DispatchChoiceResolution.Corrupted -> {
-            _state.value = _state.value.copy(lastResultHint = "钉选记录损坏（${r.key}）——未执行；请在「通道钉选」中重新设置后再试")
+            _state.update { it.copy(lastResultHint = "钉选记录损坏（${r.key}）——未执行；请在「通道钉选」中重新设置后再试") }
             null
         }
     }
@@ -815,7 +815,6 @@ class PrivilegeCenterController(
     /** 审计桥：引擎会话终态 → SessionLog + DiagnosticsLog（无命令明文）。 */
     companion object {
         private const val MAX_DISPATCH_HISTORY = 8
-
 
         /** 引擎 audit 回调的装配入口（AbyssApplication 接线，单点分账）。 */
         fun auditBridge(): (ExecutionSession) -> Unit = { session ->

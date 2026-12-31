@@ -78,6 +78,9 @@ object DispatchTraceTexts {
         "IDENTITY_MISMATCH" -> "身份不匹配"
         "PAYLOAD_INVALID" -> "载荷不合法"
         "EXECUTION_FAILED" -> "执行失败"
+        "CHANNEL_ERROR" -> "通道错误"
+        "CANCELLED" -> "已取消"
+        "PARTIAL" -> "部分执行"
         "UNKNOWN_STATE" -> "结果未知"
         else -> kind
     }

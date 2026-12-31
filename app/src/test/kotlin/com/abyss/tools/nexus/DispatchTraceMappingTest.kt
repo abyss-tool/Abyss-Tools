@@ -3,6 +3,7 @@ package com.abyss.tools.nexus
 import com.abyss.tools.backend.PrivilegeCenterController.DispatchTraceUi
 import com.abyss.tools.backend.PrivilegeCenterController.OperationPinUi
 import com.abyss.tools.backend.PrivilegeCenterController.PinOptionUi
+import com.abyss.tools.feature.shizukukit.DispatchTraceTexts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -75,5 +76,13 @@ class DispatchTraceMappingTest {
 
     @Test fun `empty inputs map to empty outputs`() {
         assertTrue(mapPinsUi(emptyList()).isEmpty())
+    }
+
+    /** 失败类型枚举（核心层）每一项都必须有人话——新增枚举值而忘记翻译时在此红灯。 */
+    @Test fun `every core failure class has a human label`() {
+        com.abyss.tools.core.privilege.backend.schedule.FallbackDecisionTable.FailureClass.entries.forEach { fc ->
+            assertTrue("FailureClass.${fc.name} 缺少人话", DispatchTraceTexts.failureLabel(fc.name) != fc.name)
+        }
+        assertEquals(listOf("CHANNEL_ERROR", "CANCELLED", "PARTIAL").map { DispatchTraceTexts.failureLabel(it) }, listOf("通道错误", "已取消", "部分执行"))
     }
 }

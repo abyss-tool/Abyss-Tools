@@ -96,6 +96,12 @@ class DispatchTraceTextsTest {
         assertEquals("12-31 19:03 · Root 身份验证（只读） · 成功 · root-su", DispatchTraceTexts.historyLine(trace(), "12-31 19:03"))
         assertEquals("通道不可用", DispatchTraceTexts.failureLabel("UNAVAILABLE"))
         assertEquals("SomethingElse", DispatchTraceTexts.failureLabel("SomethingElse"))
-        assertTrue(DispatchTraceTexts.detailLines(trace(human = "执行超时（审计未落账）")).none { it == "说明：执行超时（审计未落账）" })
+        // 审计行与说明行各司其职：审计未落账时既有独立审计行，说明行也不重复带后缀
+        val notDurable = DispatchTraceTexts.detailLines(trace(human = "执行超时（审计未落账）", auditDurable = false))
+        assertTrue(notDurable.contains("审计：本次终态审计未落账（结果已如实返回，记录缺失）"))
+        assertTrue(notDurable.contains("说明：执行超时"))
+        assertFalse(notDurable.contains("说明：执行超时（审计未落账）"))
+        // 审计正常落账时，说明行不得被误删后缀以外的内容
+        assertEquals(listOf("说明：执行超时"), DispatchTraceTexts.detailLines(trace(human = "执行超时")).filter { it.startsWith("说明") })
     }
 }

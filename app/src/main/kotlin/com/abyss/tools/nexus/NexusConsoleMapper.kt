@@ -333,8 +333,9 @@ private fun formatSessionRow(
 }
 
 /**
- * P11-E：钉选管理的用户动作 → 控制器（双壳宿主共用的唯一映射；返回是否已写入——
- * 不合法的操作 / 后端标识或持久化失败时为 false，UI 状态不会变化）。
+ * P11-E：钉选管理的用户动作 → 控制器（双壳宿主共用的唯一映射）。返回是否已受理——
+ * 不合法的操作 / 后端标识或偏好存储未装配时为 false（同步，UI 状态不变）；受理后的写入在
+ * IO 线程异步完成，写入失败由控制器写入人话提示。宿主不依赖返回值。
  */
 fun com.abyss.tools.backend.PrivilegeCenterController.applyPinAction(
     action: com.abyss.tools.feature.shizukukit.PinAction,

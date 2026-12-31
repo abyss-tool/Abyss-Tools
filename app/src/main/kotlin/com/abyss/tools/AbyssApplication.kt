@@ -788,9 +788,9 @@ object ServiceRegistry {
                         dispatchJournal.outcomeSink.record(rec)
                     } finally {
                         DiagnosticsLog.info(
-                        DiagnosticsLog.Kind.GENERAL,
-                        "privilege-dispatch",
-                        "dispatch=${rec.dispatchId} op=${rec.operationId} outcome=${rec.outcomeKind} " +
+                            DiagnosticsLog.Kind.GENERAL,
+                            "privilege-dispatch",
+                            "dispatch=${rec.dispatchId} op=${rec.operationId} outcome=${rec.outcomeKind} " +
                                 "backend=${rec.selectedBackendId} mode=${rec.requestedMode} phase=${rec.phase} sent=${rec.executionRequestSent} " +
                                 "sideEffects=${rec.sideEffects} failure=${rec.failureKind} rejected=${rec.rejectedCandidateCount} fallbacks=${rec.fallbackCount} " +
                                 "session=${rec.engineSessionId ?: "-"} ${rec.durationMs}ms reason=${rec.selectionReason ?: "-"}",
@@ -800,15 +800,19 @@ object ServiceRegistry {
                 // 回退审计（BACKEND_FALLBACK）：每次候选切换 / 重试单独落归墟审计链——自动行为对用户可见
                 fallbackAudit = com.abyss.tools.core.privilege.backend.schedule.FallbackAuditSink { rec, dispatchId, operationId ->
                     // P11-E：回退审计先落盘——写失败则该自动重试 / 换后端不执行（审计不可丢）；
-                    // 归墟审计链镜像放在 finally：落盘失败时事件仍进诊断证据
+                    // 归墟审计链镜像放在 finally：落盘失败时事件仍进诊断证据，并如实标明该回退已被拒绝
+                    var persisted = false
                     try {
                         dispatchJournal.fallbackSink.record(rec, dispatchId, operationId)
+                        persisted = true
                     } finally {
                         nexusAudit.record(
-                        com.abyss.tools.core.privilege.NexusAuditEvent(
-                            kind = com.abyss.tools.core.privilege.NexusAuditKind.BACKEND_FALLBACK,
-                            atEpochMs = rec.atEpochMs,
-                            detail = "dispatch=$dispatchId op=$operationId ${rec.decision} ${rec.cause} ${rec.fromBackendId ?: "-"}→${rec.toBackendId ?: "-"}",
+                            com.abyss.tools.core.privilege.NexusAuditEvent(
+                                kind = com.abyss.tools.core.privilege.NexusAuditKind.BACKEND_FALLBACK,
+                                atEpochMs = rec.atEpochMs,
+                                detail = "dispatch=$dispatchId op=$operationId ${rec.decision} ${rec.cause} " +
+                                    "${rec.fromBackendId ?: "-"}→${rec.toBackendId ?: "-"}" +
+                                    if (persisted) "" else " journal=FAILED（审计不可写，回退已拒绝、未执行）",
                             ),
                         )
                     }
