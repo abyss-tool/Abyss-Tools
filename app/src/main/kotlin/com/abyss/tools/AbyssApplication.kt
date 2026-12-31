@@ -536,6 +536,29 @@ object ServiceRegistry {
     /** 停用归墟常驻服务（吊销全部 grant 并退出 daemon）。 */
     suspend fun revokeNexusDaemon(): Result<Unit> = nexusRuntime.shutdown()
 
+    // ── ADR-025 内置特权授权向导的界面回调入口（结论经权限中心 lastResultHint 回显）────
+
+    fun authorizeBuiltin(kindKey: String, host: String?, port: Int?) {
+        val kind = ActivationRouteKind.entries.firstOrNull { it.name == kindKey } ?: return
+        privilegeCenterOrNull()?.authorizeNexusDaemon(ActivationRoute(kind, host, port))
+    }
+
+    fun verifyBuiltin() {
+        privilegeCenterOrNull()?.verifyNexusDaemon()
+    }
+
+    fun revokeBuiltin() {
+        privilegeCenterOrNull()?.revokeNexusDaemon()
+    }
+
+    fun authorizeWirelessChannel(host: String, connectPort: Int, pairingPort: Int?, pairingCode: String?) {
+        privilegeCenterOrNull()?.authorizeWireless(host, connectPort, pairingPort, pairingCode)
+    }
+
+    fun disconnectWirelessChannel() {
+        privilegeCenterOrNull()?.disconnectWireless()
+    }
+
     /**
      * N-EXP-002（v0.12）：统一会话日志（filesDir/session/session-log.jsonl，
      * JSONL 只增不改；ActionRunner 终态经 [SessionLogHub] 全局入账）。
@@ -755,6 +778,8 @@ object ServiceRegistry {
         ShellGatewayHub.install({ nexusFacade }, { nexusRuntime.state.value.execReady })
         // 执行流水 → 输出小窗：功能页不必各自实现「显示输出与失败原因」。
         ExecJournal.addListener(execConsoleFeed)
+        // ADR-025：归墟运行态变化（就绪 / 死亡）即时反映到权限中心的授权态与断言缓存
+        runtimeScope.launch { nexusRuntime.state.collect { privilegeCenterOrNull()?.refreshDaemon() } }
         // Binder 死亡即旧 grant 全部失效（N-NXS-003）：门面缓存的凭证同步作废。
         nexusRuntime.addOnBinderDead {
             nexusFacade.invalidate()

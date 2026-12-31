@@ -117,6 +117,8 @@ data class NexusConsoleState(
     val backendPanel: BackendPanelState? = null,
     /** P5 档案来源层快照（FR-006 明示数据源与时间；null = 链未装配）。 */
     val archiveSource: ArchiveSourceUi? = null,
+    /** ADR-025 内置特权授权向导（null = 权限中心未装配）。 */
+    val builtinAuthorization: BuiltinAuthorizationUi? = null,
 )
 
 @Composable
@@ -138,6 +140,13 @@ fun NexusConsoleScreen(
     onReprobeDevice: () -> Unit = {},
     onRunIdentityProbe: () -> Unit = {},
     onAnswerConfirmation: (Boolean) -> Unit = {},
+    /** ADR-025 内置特权授权：按路线激活归墟常驻服务并断言身份（结论经 state.hint 回显）。 */
+    onAuthorizeBuiltin: suspend (kindKey: String, host: String?, port: Int?) -> Unit = { _, _, _ -> },
+    onVerifyBuiltin: () -> Unit = {},
+    onRevokeBuiltin: () -> Unit = {},
+    /** ADR-025 无线调试通道：配对（可选）→ 连接 → id 读回断言。 */
+    onAuthorizeWirelessChannel: suspend (host: String, connectPort: Int, pairingPort: Int?, pairingCode: String?) -> Unit = { _, _, _, _ -> },
+    onDisconnectWirelessChannel: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var selectedChannel by remember { mutableStateOf<NexusActivationChannel?>(null) }
@@ -164,6 +173,20 @@ fun NexusConsoleScreen(
             onRootStart = { startNote = onStartRoot() },
             onOpenShizuku = onOpenShizuku,
         )
+
+        // ADR-025：内置特权授权向导（选择启动方式 → 激活 → 身份断言 → 已授权；可停用并撤销）
+        state.builtinAuthorization?.let { authorization ->
+            NexusBuiltinAuthorizationCard(
+                ui = authorization,
+                onAuthorize = onAuthorizeBuiltin,
+                onVerify = onVerifyBuiltin,
+                onRevoke = onRevokeBuiltin,
+                onAuthorizeWireless = onAuthorizeWirelessChannel,
+                onDisconnectWireless = onDisconnectWirelessChannel,
+                onOpenPairing = { showWireless = true },
+                onCopy = { copyToClipboard(context, it) },
+            )
+        }
 
         NexusStatusCard(state)
 

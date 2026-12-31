@@ -147,6 +147,8 @@ class PrivilegeCenterController(
         val asserted: String? = null,
         /** 授权动作在途（界面禁用按钮）。 */
         val busy: Boolean = false,
+        /** daemon 激活就绪（可执行命令——与 daemonSnapshot.activatedReady 同源）。 */
+        val ready: Boolean = false,
     )
 
     /** 一条激活路线的展示模型。 */
@@ -401,6 +403,7 @@ class PrivilegeCenterController(
                     )
                 },
                 asserted = daemon.asserted?.label,
+                ready = daemon.daemonSnapshot().activatedReady,
             ),
         )
     }

@@ -384,6 +384,13 @@ private fun PagingScreenRouter(
                 onPairWireless = { host, port, code -> registry.pairWireless(host, port, code) },
                 onStartWireless = { host, port -> registry.startViaWireless(host, port) },
                 onGrantPrivilege = { registry.grantBuiltinPrivilege(it) },
+                onAuthorizeBuiltin = { kindKey, host, port -> registry.authorizeBuiltin(kindKey, host, port) },
+                onVerifyBuiltin = { registry.verifyBuiltin() },
+                onRevokeBuiltin = { registry.revokeBuiltin() },
+                onAuthorizeWirelessChannel = { host, connectPort, pairingPort, code ->
+                    registry.authorizeWirelessChannel(host, connectPort, pairingPort, code)
+                },
+                onDisconnectWirelessChannel = { registry.disconnectWirelessChannel() },
             )
         }
 
