@@ -27,7 +27,8 @@ object ShellGatewayHub {
 
     /** 当前后台门面：已装配取宿主门面，否则回落 Shizuku 共享实例。 */
     fun gateway(): ShellGateway =
-        runCatching { factory?.invoke() }.getOrNull() ?: ShizukuShellGateway.shared
+        runCatching { factory?.invoke() }.getOrNull() // 理由：宿主门面工厂抛出（宿主尚未走到装配点）时回落 Shizuku 共享实例，这是兼容通道而非放行捷径
+            ?: ShizukuShellGateway.shared
 
     /** 测试用：恢复未装配状态。 */
     fun reset() {

@@ -69,7 +69,7 @@ object OnlineLyrics {
     /** `/api/search` 的数组响应（保持服务端返回的顺序）；形态不对返回空列表。 */
     fun parseSearch(body: String): List<Track> = runCatching {
         json.parseToJsonElement(body).jsonArray.mapNotNull { element ->
-            runCatching { toTrack(element.jsonObject) }.getOrNull()
+            runCatching { toTrack(element.jsonObject) }.getOrNull() // 理由：单条候选解析失败只丢弃该候选，不影响其余搜索结果
         }
     }.getOrDefault(emptyList())
 
@@ -83,6 +83,7 @@ object OnlineLyrics {
         if (durationSec == null) return synced.first()
         return synced
             .filter { it.durationSec != null && abs(it.durationSec - durationSec) <= DURATION_TOLERANCE_SEC }
+            // 前置不变量：上一行 filter 已保留 durationSec 非空的候选，此处解引用安全
             .minByOrNull { abs(it.durationSec!! - durationSec) }
     }
 

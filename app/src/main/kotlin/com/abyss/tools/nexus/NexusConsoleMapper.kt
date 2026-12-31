@@ -188,7 +188,7 @@ private fun buildConsoleState(
         // ShizuPosed 检测失败按「暂不可读」展示，不猜状态
         shizuposed = runCatching {
             ShizuposedProbe(context) { ShizukuMonitor.current() is ShizukuStatus.Running }.probe()
-        }.getOrNull(),
+        }.getOrNull(), // 理由：ShizuPosed 探测是可选能力，读不到按「暂不可读」展示，不参与任何放行
         deviceEnvironment = deviceProfile,
         deviceChannelNote = channelNote,
         compatibility = compatibility,

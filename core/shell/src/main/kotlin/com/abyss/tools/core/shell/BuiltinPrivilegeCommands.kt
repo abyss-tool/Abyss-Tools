@@ -109,6 +109,7 @@ object BuiltinPrivilegeCommands {
 
     private fun component(pkg: String, serviceClass: String?): String {
         val cls = requireNotNull(serviceClass) { "这项权限需要服务组件的类名" }
+        // 前置不变量：cls 已通过 CLASS_NAME 校验且非空，forms 对合法类名恒返回非空集合
         return forms(pkg, cls)!!.first()
     }
 

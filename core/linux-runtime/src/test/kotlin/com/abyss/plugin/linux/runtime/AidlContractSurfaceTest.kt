@@ -39,17 +39,21 @@ class AidlContractSurfaceTest {
     // ── 归墟契约（N-NXS-003 §6 / ADR-020 D-6）─────────────────────────
 
     @Test
-    fun `INexusRuntime v1 方法集冻结 —— 取权入口四方法`() {
+    fun `INexusRuntime v1 方法集冻结 —— 取权入口四方法与执行通道两方法`() {
+        // v1 兼容新增（PR #391）：exec / readExecOutput 是归墟的执行通道，只认有效 grant
         assertEquals(
-            setOf("getRuntimeInfo", "issueGrant", "revokeGrant", "isAlive"),
+            setOf("getRuntimeInfo", "issueGrant", "revokeGrant", "isAlive", "exec", "readExecOutput"),
             methodsOf("com/abyss/tools/nexus", "INexusRuntime.aidl"),
         )
     }
 
     @Test
-    fun `归墟 Parcelable 声明集 —— 凭证五件套`() {
+    fun `归墟 Parcelable 声明集 —— 凭证五件套与执行结果一件`() {
         assertEquals(
-            setOf("CallerIdentityData", "NexusCapabilityData", "NexusRuntimeInfoData", "NexusSessionGrantData"),
+            setOf(
+                "CallerIdentityData", "NexusCapabilityData", "NexusRuntimeInfoData", "NexusSessionGrantData",
+                "NexusExecResultData",
+            ),
             parcelablesOf("com/abyss/tools/nexus"),
         )
     }

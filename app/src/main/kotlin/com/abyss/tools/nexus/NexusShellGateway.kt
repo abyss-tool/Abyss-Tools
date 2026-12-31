@@ -114,7 +114,7 @@ class NexusShellGateway(
 
     /** 取常驻服务的 Binder 代理；服务不在按「命令未开始」处理。 */
     private fun api(): Pair<IBinder, INexusRuntime> {
-        val binder = runCatching { binder() }.getOrNull()
+        val binder = runCatching { binder() }.getOrNull() // 理由：取不到 Binder 等价于通道不在（命令送达前被拒），由门面回落 Shizuku
             ?: throw NexusChannelException("未检测到 abyss_nexus 服务（归墟未启动或已退出）", null, commandStarted = false)
         return binder to INexusRuntime.Stub.asInterface(binder)
     }
@@ -160,7 +160,7 @@ class NexusShellGateway(
         val streamId = if (stream == ExecStream.STDOUT) STREAM_STDOUT else STREAM_STDERR
         var complete = true
         while (builder.length < totalLength && builder.length < MAX_TRANSFER_CHARS) {
-            val chunk = runCatching { api.readExecOutput(execId, streamId, builder.length) }.getOrNull()
+            val chunk = runCatching { api.readExecOutput(execId, streamId, builder.length) }.getOrNull() // 理由：分片读回失败按记录丢失处理，结果标注为不完整而不是抛出
             if (chunk.isNullOrEmpty()) {
                 complete = false
                 break

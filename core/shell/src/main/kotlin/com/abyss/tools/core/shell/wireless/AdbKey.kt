@@ -67,7 +67,7 @@ class FileAdbKeyStore(private val directory: java.io.File) : AdbKeyStore {
 
     override fun load(): AdbKey? {
         if (!file.exists()) return null
-        return runCatching { AdbKey.fromPkcs8(Base64.getDecoder().decode(file.readBytes())) }.getOrNull()
+        return runCatching { AdbKey.fromPkcs8(Base64.getDecoder().decode(file.readBytes())) }.getOrNull() // 理由：私钥文件损坏或无法解析时按「没有可用密钥」处理，由调用方重新生成，不抛到界面
     }
 
     override fun save(key: AdbKey) {

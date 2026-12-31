@@ -69,7 +69,7 @@ object SessionLyrics {
         val root = Json.parseToJsonElement(json).jsonObject
         if (root["noLyric"]?.jsonPrimitive?.booleanOrNull == true) return null
         LYRIC_FIELDS.firstNotNullOfOrNull { field -> root[field]?.jsonPrimitive?.contentOrNull }
-    }.getOrNull()
+    }.getOrNull() // 理由：歌词字段不是合法 JSON 时按「没有歌词」处理，是可选展示数据
 
     /** 去掉控制字符（保留换行）并限长；空文本返回 null。 */
     private fun clean(raw: String): String? {

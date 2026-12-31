@@ -230,6 +230,7 @@ class Tls13Client(
         val inner = payload + byteArrayOf(type.toByte())
         val header = recordHeader(RECORD_APPLICATION, inner.size + TAG_LENGTH)
         val cipher = Cipher.getInstance(TRANSFORMATION)
+        // 前置不变量：installKeys 在任何记录读写之前已写入 iv 与密钥，握手与收发都发生在其后
         cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce(writeIv!!, writeSequence)))
         cipher.updateAAD(header)
         writeSequence++
@@ -257,6 +258,7 @@ class Tls13Client(
             cipher.init(
                 Cipher.DECRYPT_MODE,
                 SecretKeySpec(key, "AES"),
+                // 前置不变量：读密钥与读 iv 由同一次 installKeys 写入，readKey 非空时 readIv 必非空
                 GCMParameterSpec(128, nonce(readIv!!, readSequence)),
             )
             cipher.updateAAD(header)
