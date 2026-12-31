@@ -606,12 +606,23 @@ object ServiceRegistry {
         //（I-10 唯一取权入口，只读不取权）；特权通道可用性随归墟运行态扇出，
         // 变化即自动重探。P5 集成：组合层档案 / 来源层桥接档案链（同源事实——
         // 组合层 verdict 的 dataSource 与链路来源层同拍快照）。
+        // P10（DC-028 / DL-019）：设备档案仓库——本地型号档案 + 运行时观测（零上传）；
+        // 事件桥到诊断日志（只记层级 / 原因 / entryId，不记档案内容）。
+        val deviceArchive = com.abyss.tools.device.DeviceArchiveAssembly.registry(appContext) { event ->
+            DiagnosticsLog.info(
+                DiagnosticsLog.Kind.GENERAL,
+                subject = "device-archive",
+                message = "档案事件：$event",
+            )
+        }
+        runCatching { deviceArchive.load() } // 理由：装载失败按注册表自身的 fail-closed 语义（损坏隔离 / 只读 / 内存态）处理，不阻断启动
         deviceRepository = com.abyss.tools.device.DeviceRepository(
             // P9：本地通道读取器（/proc、GL、设置、包可见性——零权限；唯一 Android 触点）
             probe = com.abyss.tools.device.AndroidDeviceProbe(
                 gateway = nexusShellGateway,
                 local = com.abyss.tools.device.AndroidLocalReaders(appContext),
             ),
+            archive = deviceArchive,
             shellAvailability = nexusRuntime.state
                 .map { it.toFacet().ready }
                 .distinctUntilChanged(),
