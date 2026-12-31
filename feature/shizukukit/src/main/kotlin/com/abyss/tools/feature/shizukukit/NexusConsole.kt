@@ -118,6 +118,8 @@ fun NexusConsoleScreen(
     onReprobeDevice: () -> Unit = {},
     onRunIdentityProbe: () -> Unit = {},
     onAnswerConfirmation: (Boolean) -> Unit = {},
+    /** P11-E：钉选管理的用户显式动作（透传到权限后端分区；宿主映射到控制器）。 */
+    onPinAction: (PinAction) -> Unit = {},
 ) {
     val context = LocalContext.current
     var selectedChannel by remember { mutableStateOf<NexusActivationChannel?>(null) }
@@ -161,6 +163,7 @@ fun NexusConsoleScreen(
                 state = panel,
                 onRunIdentityProbe = onRunIdentityProbe,
                 onAnswerConfirmation = onAnswerConfirmation,
+                onPinAction = onPinAction,
             )
         }
 
