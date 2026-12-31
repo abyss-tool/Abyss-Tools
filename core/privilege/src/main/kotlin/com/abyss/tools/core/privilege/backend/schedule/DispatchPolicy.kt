@@ -18,6 +18,11 @@ data class DispatchPolicy(
     val tieBreakOrder: List<BackendTrack> = DEFAULT_TIE_BREAK,
     /** 能力证据有效期（毫秒；null = 仅进程生命周期内有效）。 */
     val capabilityEvidenceTtlMs: Long? = null,
+    /**
+     * 调度层执行截止（毫秒）：引擎闭环含 su 弹窗等待（60s）与三段读回（15s×3），默认 120s。
+     * 超过截止 = **结果未知**（已发出请求）——只读可重试，有副作用须手动核验；绝不猜测成功。
+     */
+    val executionDeadlineMs: Long = 120_000L,
 ) {
     init {
         require(retryBudgetPerBackend in 0..MAX_RETRY_BUDGET) { "retryBudgetPerBackend 须在 0..$MAX_RETRY_BUDGET" }
@@ -27,6 +32,7 @@ data class DispatchPolicy(
             "tieBreakOrder 须是全部轨道的一个排列"
         }
         require(capabilityEvidenceTtlMs == null || capabilityEvidenceTtlMs > 0) { "capabilityEvidenceTtlMs 须为正" }
+        require(executionDeadlineMs > 0) { "executionDeadlineMs 须为正" }
     }
 
     companion object {

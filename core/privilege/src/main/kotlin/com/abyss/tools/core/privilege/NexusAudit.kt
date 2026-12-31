@@ -25,6 +25,9 @@ enum class NexusAuditKind {
     /** 后端执行被拒（资格门 / 用户拒绝 / 授权失败 / 断言失败——detail 含原因分类）。 */
     BACKEND_DENIED,
 
+    /** P11-D：调度回退（候选切换 / 同后端重试）——每次自动行为落账，对用户可见。 */
+    BACKEND_FALLBACK,
+
     /** 内部会话撤销（FR-012 (a)：closeSession / 用户撤销 / TTL——仅 App 内部会话，不改变管理器侧 su 授权）。 */
     SESSION_REVOKED,
 
