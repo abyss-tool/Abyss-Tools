@@ -42,6 +42,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
@@ -625,6 +626,10 @@ fun AbyssGlassSurface(
                 if (runCatching { vibrancy() }.isSuccess) {
                     GlassProbe.markOnce(GlassProbe.STAGE_VIBRANCY)
                 }
+                // 夜间去塑料感（v2）：深色画布下透出的壁纸色被黑膜压平成灰蒙
+                // 一片（磨砂亚克力的视觉特征）—— 叠一层相对饱和增益，让透出
+                // 的色彩保持「湿润」；浅色档零改动（白膜本身不压饱和）。
+                if (darkCanvas) colorControls(saturation = 1.18f)
                 if (runCatching { blur((style.blurRadius * intensity * blurScale).toPx()) }.isSuccess) {
                     GlassProbe.markOnce(GlassProbe.STAGE_BLUR)
                 }
