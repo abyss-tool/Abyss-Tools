@@ -458,10 +458,11 @@ internal class StatusBarLaunchController(
             IconBlacklistPlan.RestoreDecision.DeleteUnsafe -> {
                 // 原值不可安全插值：删除恢复 + 人话（不猜原值——绝不把污染值写回）
                 execChecked(shell, "settings delete secure icon_blacklist")
+                // keep-text: 错误提示（F-1 安全修复必需的敌意原值处置说明，登记表 §1 验收要求）
                 DiagnosticsLog.warn(
                     DiagnosticsLog.Kind.GENERAL,
                     "status-bar",
-                    "icon_blacklist 原值含异常字符，已改用删除恢复（不猜测原值——请检查是否有其他工具污染了该设置项）",
+                    "icon_blacklist 原值含异常字符，已改用删除恢复（不猜原值——请检查是否有其他工具污染了该设置项）",
                 )
             }
         }
