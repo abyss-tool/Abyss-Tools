@@ -4,16 +4,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import com.abyss.tools.core.designsystem.component.StatusChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
-import com.abyss.tools.core.designsystem.component.StatusChip
-import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
-import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.linuxruntime.LinuxShell
 import com.abyss.tools.core.linuxruntime.LinuxTerminalBackend
 import com.abyss.tools.core.linuxruntime.LinuxUnavailableException
@@ -27,47 +26,44 @@ import java.io.IOException
 /** 当前生效的终端后端：Linux 环境的交互式 shell，或原有的内置单命令 Shell。 */
 internal enum class TerminalBackend { LINUX, LOCAL }
 
-/** 由控制台区域像素尺寸和字号估算 PTY 的列数与行数（等宽字宽约 0.6em，行高约 1.35em）。 */
-internal fun terminalGrid(widthPx: Int, heightPx: Int, fontPx: Float): Pair<Int, Int> {
-    val cols = if (fontPx <= 0f) 80f else widthPx / (fontPx * 0.6f)
-    val rows = if (fontPx <= 0f) 24f else heightPx / (fontPx * 1.35f)
-    return cols.toInt().coerceIn(2, 1024) to rows.toInt().coerceIn(2, 1024)
-}
-
-/** PTY Ctrl-C 与 Ctrl-D 的控制字符（ASCII ETX / EOT）。 */
-internal object TerminalControl {
-    const val INTR: Int = 3
-    const val EOF: Int = 4
-}
-
 /**
- * Linux PTY 驱动：后台线程读主端描述符，按行回调给界面；写入即发送到 shell。
+ * PTY 字节流 → 终端网格的驱动。
  *
- * 已知限制：按 UTF-8 解码时多字节字符若恰好跨读取边界会出现乱码，本版不做缓冲拼接。
+ * 读线程把主端描述符的原始字节按 UTF-8 **增量解码**（多字节字符跨读取边界时留到下一次拼接，
+ * 此前按 4KB 切片直接解码会出现乱码）后喂给 [emulator]（完整的 VT100 / xterm 子集：光标、擦除、
+ * 滚动区、备用屏幕、256 色、括号粘贴、应用方向键），界面层只消费网格快照。
+ *
+ * 此前把字节流按 `\n` / `\r` 切成「行」追加到列表：bash 的 `\r\n`、进度条用 `\r` 原地刷新、
+ * 光标序列全被拆碎，vim / htop / less 这类全屏程序根本无法使用。
+ *
+ * 线程纪律：[emulator] 的写入（读线程）与快照（界面线程）都在 `synchronized(emulator)` 内进行；
+ * 每批新输出让 [revision] +1，界面据此决定重绘。
  */
 internal class LinuxPtyDriver(
-    private val shell: LinuxShell,
+    val shell: LinuxShell,
+    initialCols: Int,
+    initialRows: Int,
     scope: CoroutineScope,
-    onLines: (List<String>) -> Unit,
-    onEof: (String) -> Unit,
+    private val onEof: (String) -> Unit,
 ) {
+    val emulator = TerminalEmulator(initialCols, initialRows)
+
+    /** 网格内容代数（Compose 快照状态）：变化即触发重绘。 */
+    val revision = mutableLongStateOf(0L)
+
     private val input = FileInputStream(shell.fd.fileDescriptor)
     private val output = FileOutputStream(shell.fd.fileDescriptor)
-    private val pending = StringBuilder()
-    private val lock = Any()
+    private val utf8 = Utf8Chunker()
 
     init {
         scope.launch(Dispatchers.IO) {
             try {
-                val buffer = ByteArray(4096)
+                val buffer = ByteArray(READ_CHUNK_BYTES)
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    val complete = synchronized(lock) {
-                        pending.append(String(buffer, 0, count, Charsets.UTF_8))
-                        drainCompletedLines()
-                    }
-                    if (complete.isNotEmpty()) onLines(complete)
+                    val text = utf8.push(buffer, count)
+                    if (text.isNotEmpty()) append(text)
                 }
             } catch (_: IOException) {
                 // 描述符已关闭：属于正常退出路径
@@ -78,47 +74,83 @@ internal class LinuxPtyDriver(
         }
     }
 
-    /** 取走已到达的完整行（以 \n 或单独 \r 结尾），不完整的尾巴留在缓冲区。 */
-    private fun drainCompletedLines(): List<String> {
-        val lines = mutableListOf<String>()
-        while (true) {
-            val index = indexOfLineBreak(pending)
-            if (index < 0) break
-            lines += pending.substring(0, index)
-            val crlf = pending[index] == '\r' && index + 1 < pending.length && pending[index + 1] == '\n'
-            pending.delete(0, if (crlf) index + 2 else index + 1)
-        }
-        return lines
+    private fun append(text: String) {
+        synchronized(emulator) { emulator.feed(text) }
+        revision.longValue += 1L
     }
 
-    private fun indexOfLineBreak(text: StringBuilder): Int {
-        val lf = text.indexOf("\n")
-        val cr = text.indexOf("\r")
-        return when {
-            lf < 0 -> cr
-            cr < 0 -> lf
-            else -> minOf(lf, cr)
-        }
+    fun send(text: String): Boolean = write(text.toByteArray(Charsets.UTF_8))
+
+    /** 软键盘输入：去掉会让 PTY 误判为控制序列的 ESC 后发送。 */
+    fun sendInput(text: String): Boolean = send(TerminalInput.sanitized(text))
+
+    /** 粘贴：换行统一成回车；shell 开启括号粘贴模式时整段包裹，避免编辑器把粘贴内容当击键执行。 */
+    fun paste(text: String): Boolean {
+        val clean = text.trimEnd('\n')
+        if (clean.isEmpty()) return true
+        val wrapped = synchronized(emulator) { TerminalInput.paste(emulator, clean) }
+        return send(wrapped)
     }
 
-    /** 取走缓冲区里尚未成行的尾巴（回显刚输入的命令时用）。 */
-    fun takePending(): String = synchronized(lock) {
-        pending.toString().also { pending.setLength(0) }
+    fun sendControl(code: Int): Boolean = write(byteArrayOf(code.toByte()))
+
+    fun resize(cols: Int, rows: Int): Boolean {
+        synchronized(emulator) { emulator.resize(cols, rows) }
+        revision.longValue += 1L
+        return shell.resize(cols, rows)
     }
 
-    fun send(text: String): Boolean = runCatching {
-        output.write(text.toByteArray(Charsets.UTF_8))
+    private fun write(bytes: ByteArray): Boolean = runCatching {
+        output.write(bytes)
         output.flush()
         true
     }.getOrDefault(false)
 
-    fun sendControl(code: Int): Boolean = send(byteArrayOf(code.toByte()).toString(Charsets.ISO_8859_1))
-
-    fun resize(cols: Int, rows: Int): Boolean = shell.resize(cols, rows)
-
     fun close() {
         runCatching { output.close() }
         shell.close()
+    }
+
+    companion object {
+        const val READ_CHUNK_BYTES = 4096
+    }
+}
+
+/**
+ * UTF-8 分块解码：PTY 读线程按 4KB 切片读取，多字节字符可能被切断；
+ * 末尾不完整的字节序列留到下一次拼接后再解码（与 abyss-plugin-linux 面板同款实现）。
+ */
+internal class Utf8Chunker {
+    private var pending = ByteArray(0)
+
+    fun push(chunk: ByteArray, count: Int): String {
+        val buffer = ByteArray(pending.size + count)
+        pending.copyInto(buffer)
+        chunk.copyInto(buffer, pending.size, 0, count)
+        val hold = incompleteTail(buffer)
+        val text = String(buffer, 0, buffer.size - hold, Charsets.UTF_8)
+        pending = if (hold > 0) buffer.copyOfRange(buffer.size - hold, buffer.size) else ByteArray(0)
+        return text
+    }
+
+    /** 返回末尾不完整 UTF-8 序列的字节数（0 = 完整）。 */
+    private fun incompleteTail(buffer: ByteArray): Int {
+        var index = buffer.size - 1
+        var continuations = 0
+        while (index >= 0 && buffer[index].toInt() and 0xC0 == 0x80) {
+            continuations++
+            index--
+            if (continuations >= 3) return 0
+        }
+        if (index < 0) return if (continuations == 0) 0 else continuations
+        val lead = buffer[index].toInt() and 0xFF
+        val expected = when {
+            lead and 0xE0 == 0xC0 -> 1
+            lead and 0xF0 == 0xE0 -> 2
+            lead and 0xF8 == 0xF0 -> 3
+            else -> 0
+        }
+        return if (expected > continuations) continuations + 1 else 0
     }
 }
 
@@ -131,11 +163,14 @@ internal class LinuxTerminalController(private val backend: LinuxTerminalBackend
     @Volatile private var driver: LinuxPtyDriver? = null
     @Volatile private var opening = false
 
+    /** 最近一次打开失败的原因（人话）；打开成功或重试时清空。 */
+    @Volatile var lastError: String? = null
+        private set
+
     suspend fun ensure(
         scope: CoroutineScope,
         cols: Int,
         rows: Int,
-        onLines: (List<String>) -> Unit,
         onState: (TerminalBackend, String, String) -> Unit,
     ) {
         if (backend == null || driver != null || opening) return
@@ -144,16 +179,18 @@ internal class LinuxTerminalController(private val backend: LinuxTerminalBackend
             onState(TerminalBackend.LINUX, "正在连接 Linux 环境", backend.status.value.hostType)
             backend.openShell(cols, rows).fold(
                 onSuccess = { shell ->
-                    driver = LinuxPtyDriver(shell, scope, onLines) { reason ->
+                    val opened = LinuxPtyDriver(shell, cols, rows, scope) { reason ->
                         driver = null
                         onState(TerminalBackend.LOCAL, reason, backend.status.value.hostType)
                     }
-                    val latest = backend.status.value
-                    onState(TerminalBackend.LINUX, "已连接 Linux 会话", latest.hostType)
+                    driver = opened
+                    lastError = null
+                    onState(TerminalBackend.LINUX, "已连接 Linux 会话", backend.status.value.hostType)
                 },
                 onFailure = { error ->
                     val reason = (error as? LinuxUnavailableException)?.reason
                         ?: (error.message ?: "Linux 环境不可用")
+                    lastError = reason
                     onState(TerminalBackend.LOCAL, reason, backend.status.value.hostType)
                 },
             )
@@ -162,18 +199,12 @@ internal class LinuxTerminalController(private val backend: LinuxTerminalBackend
         }
     }
 
-    /** 返回 false 表示当前没有可用的 Linux 会话，调用方走内置 Shell。 */
-    fun send(text: String): Boolean = driver?.send(text) ?: false
+    /** 当前会话的网格驱动（无会话时为 null）。 */
+    fun current(): LinuxPtyDriver? = driver
 
-    /** 窗口尺寸变化：转发到 resizePty（TIOCSWINSZ → SIGWINCH），无会话时静默。 */
+    /** 窗口尺寸变化：转发到 resizePty（TIOCSWINSZ → SIGWINCH）并同步网格，无会话时静默。 */
     fun resize(cols: Int, rows: Int) {
         driver?.resize(cols, rows)
-    }
-
-    fun control(code: Int): Boolean = driver?.sendControl(code) ?: false
-
-    fun flushPending(emit: (String) -> Unit) {
-        driver?.takePending()?.takeIf { it.isNotEmpty() }?.let(emit)
     }
 
     fun close() {
@@ -182,16 +213,18 @@ internal class LinuxTerminalController(private val backend: LinuxTerminalBackend
     }
 }
 
+/** 一行式后端状态：连接中 / 已连接 / 回退内置 Shell（原因）+ 退出会话。 */
 @Composable
 internal fun LinuxBackendBanner(
     backend: TerminalBackend,
     reason: String,
     hostType: String,
     onRetry: (() -> Unit)?,
+    onExit: (() -> Unit)?,
 ) {
     val (text, tone) = when (backend) {
-        TerminalBackend.LINUX -> "后端：Linux 环境（$hostType）" to ChipTone.OK
-        TerminalBackend.LOCAL -> "后端：内置 Shell（Shizuku 单命令），原因：$reason" to ChipTone.WARN
+        TerminalBackend.LINUX -> "Linux · $hostType" to ChipTone.OK
+        TerminalBackend.LOCAL -> "内置 Shell · $reason" to ChipTone.WARN
     }
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -199,18 +232,11 @@ internal fun LinuxBackendBanner(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         StatusChip(text = text, tone = tone, modifier = Modifier.weight(1f))
-        if (onRetry != null) {
+        if (backend == TerminalBackend.LINUX && onExit != null) {
+            TextButton(onClick = onExit) { Text("退出会话") }
+        }
+        if (backend == TerminalBackend.LOCAL && onRetry != null) {
             TextButton(onClick = onRetry) { Text("重试") }
         }
-    }
-}
-
-@Composable
-internal fun LinuxControlRow(onControl: (Int) -> Unit, onExit: () -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
-        TextButton(onClick = { onControl(TerminalControl.INTR) }) { Text("Ctrl-C 中断") }
-        TextButton(onClick = { onControl(TerminalControl.EOF) }) { Text("Ctrl-D EOF") }
-        TextButton(onClick = onExit) { Text("退出 Linux 会话") }
     }
 }
