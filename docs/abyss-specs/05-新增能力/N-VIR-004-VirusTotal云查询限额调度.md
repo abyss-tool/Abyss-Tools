@@ -8,7 +8,7 @@
 | 规格编号 | `N-VIR-004` |
 | 所属域 | 新增能力 |
 | 承载形态 | 新增能力 |
-| 当前状态 | 规划中 · 待实现 |
+| 当前状态 | 已实现（abyss-plugin-virus-guard v0.2.0：pipeline.VirusTotalCloudChecker 只传哈希 · 令牌桶 4/min + 熔断 + TTL 缓存 · 默认关闭） |
 | 优先级 / 里程碑 | P1 / M2 |
 | 组织与基线 | abyss-tool 组织 19 仓库克隆研究；v0.9.5 / versionCode 28 |
 | 标签 | VirusTotal · 隐私 |
@@ -68,9 +68,13 @@
 
 - API 额度与隐私合规；密钥不得入仓。
 
+## 9. 实施修正
+
+**实施修正（v0.12.154，2026-12-28）**：本规格的实现面已整体迁入 `abyss-tool/abyss-plugin-virus-guard`（统一病毒拦截插件 v0.2.0，包 `com.abyss.plugin.virusguard.pipeline`），宿主 `core:common/virus` 与内置「深渊护盾」（`feature:guard` / FEAT-043）同步退役，宿主只保留工具目录入口（`ToolCatalog.ID_VIRUS_GUARD` → 拉起插件应用）。判定逻辑零改动随迁，单测随迁；后续演进以插件仓为准。
+
 ## 8. 变更记录
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-11-21 | 基于 abyss-tool 组织 19 仓库克隆研究创建；对齐 v0.9.5 基线。 |
-
+| 0.2 | 2026-12-28 | 统一病毒拦截插件落地 VirusTotal 云查（默认关闭、只传哈希）。 |

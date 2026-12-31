@@ -75,6 +75,8 @@ ASSET_EXT = {
     ".jks", ".keystore", ".pem", ".crt", ".lock", ".gradle",
     # FEAT-048 anurjs：模块包 / 演示密钥文件（二进制与文本资产，不是代码）。
     ".anur", ".b64", ".seed",
+    # N-APR-001 外观门禁夹具：冻结哈希清单（sha256sum 同形态文本，不是代码）。
+    ".sha256", ".hash",
     # 字体资产（ARC-014 M2：Rajdhani OFL 拉丁子集，res/font 形态）——
     # 与 .png/.svg 同属「不是代码」的资源形态，不入分子分母。
     ".ttf", ".otf",

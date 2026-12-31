@@ -25,6 +25,13 @@ enum class ShizukuVariant(
     val detail: String,
     /** SHL-006：变体 → ProviderId 映射（静态能力面注册表的键）。 */
     val providerId: ProviderId,
+    /**
+     * F-6（P11-C，P11-A 官方取证）：模块形态变体——**不可经 PackageManager
+     * 探测**（无管理器 App），[ShizukuVariants.installed] 不对其做包探测；
+     * 其通道在位与否唯一走 Shizuku binder 的 `Sui.init()` / `Sui.isSui()`
+     * （`ShizukuMonitor.ensureInit` 已正确接线，`suiAvailable` 事实面）。
+     */
+    val moduleForm: Boolean = false,
 ) {
     /** 官方原版（服务端包名也是 Shevery / Shizuku-Next 等 fork 的共用 stub 包名）。 */
     SHIZUKU(
@@ -63,12 +70,19 @@ enum class ShizukuVariant(
         providerId = ProviderId.SHIZUKU_PLUS,
     ),
 
-    /** Sui：Rikka 出品的 Root 集成形态（Magisk 模块，无常规启动入口）。 */
+    /**
+     * Sui：Rikka 出品的 Root 集成形态（Magisk 模块，无常规启动入口）。
+     * F-6：`rikka.sui` 是 **API Java 包名**（Shizuku-API 的 rikka.sui.Sui），
+     * 非 applicationId——包名探测恒 miss 属语义错误；本变体 [moduleForm]=true，
+     * 不进 [ShizukuVariants.installed] 的包探测判定，检测唯一走 `Sui.init()`
+     * bridge 事务（见 [ShizukuMonitor.ensureInit] / `suiAvailable`）。
+     */
     SUI(
         displayName = "Sui",
         packageName = "rikka.sui",
-        detail = "Root 集成形态 · Magisk 模块（自动接线，无需手动打开）",
+        detail = "Root 集成形态 · Magisk 模块（自动接线，无需手动打开；不可经包名探测）",
         providerId = ProviderId.SUI,
+        moduleForm = true,
     ),
 
     /**
@@ -96,9 +110,14 @@ enum class ShizukuVariant(
 /** 变体探测的纯 UI 辅助（一次性快照，不缓存 —— 安装态随时会变）。 */
 object ShizukuVariants {
 
-    /** 本机已安装的全部变体（注册表序：官方优先）。 */
+    /**
+     * 本机已安装的全部变体（注册表序：官方优先）。
+     * F-6：模块形态变体（[ShizukuVariant.moduleForm]，如 Sui）**不参与包
+     * 探测**——其不存在可探测的管理器 App；通道在位事实走 `suiAvailable`
+     * （Sui.init bridge 探测），不在本列表语义内。
+     */
     fun installed(context: Context): List<ShizukuVariant> =
-        ShizukuVariant.entries.filter { it.isInstalled(context) }
+        ShizukuVariant.entries.filter { !it.moduleForm && it.isInstalled(context) }
 
     /** 任一变体是否已安装（「打开 Shizuku」按钮的形态依据）。 */
     fun anyInstalled(context: Context): Boolean = installed(context).isNotEmpty()

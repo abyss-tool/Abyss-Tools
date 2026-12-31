@@ -34,7 +34,7 @@ app/src/main/kotlin/com/abyss/tools/ui/paging/PagingShellRoot.kt :: ExecConsoleW
 # 原样收在下半部，行组件 CenterCapabilityRow 零改动）；两条旧地标同步替换。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun NexusEngineCard( :: 仪表盘首屏归墟引擎卡（N-NXS-001 M4：原权限管理卡升格）
 feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScreen.kt :: NexusEngineCard( :: 仪表盘接入归墟引擎（M4）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: data object Nexus : Screen :: 归墟控制台独立路由（N-NXS-001 M4，双壳同构、可序列化恢复）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssNav.kt :: data object Nexus : Screen :: 归墟控制台独立路由（N-NXS-001 M4，双壳同构、可序列化恢复）
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: onOpenNexus = { backStack.push(Screen.Nexus) } :: 归墟控制台入口（M4：仪表盘首屏卡 / 工具箱页头 / 设置权限分区三处推独立路由，主壳）
 app/src/main/kotlin/com/abyss/tools/ui/paging/PagingTabContent.kt :: onOpenNexus = { backStack.push(Screen.Nexus) } :: 归墟控制台入口（M4 双壳同构，分页壳）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Motion.kt :: fun Modifier.abyssQuickTransition( :: 小幅快速显隐过渡（R09）
@@ -71,7 +71,7 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/ToolAccess.kt :: val dep
 # ── N-EXP-002（v0.12）：统一会话日志与撤销中心 ──────────────────────────
 core/shell/src/main/kotlin/com/abyss/tools/core/shell/SessionLog.kt :: object SessionLogHub :: ActionRunner 终态全局入账挂点
 core/shell/src/main/kotlin/com/abyss/tools/core/shell/SessionLog.kt :: object RollbackRegistry :: 撤销提供方全局注册表
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: const val SESSION = "session" :: 会话分区入口（撤销中心 UI）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsSections.kt :: const val SESSION = "session" :: 会话分区入口（撤销中心 UI）
 
 # ── N-POL-001（v0.12）：权限策略模板与差异预览 ──────────────────────────
 feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/PolicyTemplate.kt :: object PolicyVerifiedActions :: 策略操作 VerifiedAction 工厂（读回断言）
@@ -105,8 +105,8 @@ tools/publish_release.py :: --patch-file :: 差分资产上传 + 聚合补丁窗
 tools/delta_legs.py :: def select_bases( :: 差分腿编排器（N-UPD-006：直达腿失败不再短路聚合腿；基座窗口 N=8）
 tools/make_vcdiff.py :: def size_gate( :: 体积门禁双判据（N-UPD-006 FR-004：ratio ≤ 0.5 ∧ 省流 ≥ 4 MiB，阈值单点）
 tools/channel_reachability_gate.py :: def analyze( :: 通道可达性门禁（N-UPD-006：HEALTHY / DEGRADED / BROKEN 裁决）
-tools/publish_release.py :: def apply_index_window( :: 热索引滚动窗口（N-UPD-006 R3：最近 8 个目标版本 + ≤ 32 KiB）
-tools/publish_release.py :: def build_channel_health( :: version.json.channelHealth 通道健康诊断字段（N-UPD-006）
+tools/publish/channel_model.py :: def apply_index_window( :: 热索引滚动窗口（N-UPD-006 R3：最近 8 个目标版本 + ≤ 32 KiB）
+tools/publish/channel_model.py :: def build_channel_health( :: version.json.channelHealth 通道健康诊断字段（N-UPD-006）
 tools/publish_release.py :: --repair-delta :: 差分补发模式（N-UPD-006：不重发 APK，重签清单）
 tools/delta_repair.sh :: delta_repair.sh :: 差分补发脚本（N-UPD-006：auto-release 自动补发与 delta_repair.yml 共用）
 .github/workflows/delta_repair.yml :: name: Delta Repair :: 差分补发工作流（N-UPD-006 workflow_dispatch）
@@ -125,13 +125,13 @@ core/update/src/main/kotlin/com/abyss/tools/core/update/ManifestCache.kt :: clas
 core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateManager.kt :: var eventListener: :: 整包校验 / 补丁合成耗时事件汇出口（N-UPD-006 Phase 0 基线采集）
 core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateTracer.kt :: val checkMs: Long = 0L :: summary 导出 T_check / verify_ms / 合成耗时 / D_ratio（N-UPD-006）
 app/src/main/kotlin/com/abyss/tools/AbyssApplication.kt :: val manifestCache = ManifestCache( :: 装配：清单协商缓存 + 提速开关读取口（N-UPD-006）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: updateManager.eventListener = tracer::emit :: 设置页把会话 tracer 挂到核心层事件汇出口（N-UPD-006）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/UpdateSectionPage.kt :: updateManager.eventListener = tracer::emit :: 设置页把会话 tracer 挂到核心层事件汇出口（N-UPD-006）
 
 # ── N-UPD-004 v3 保留段 · 0.4 P0 硬卡死根治（跨版本补丁链全路径一次合成）──
 core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateChecker.kt :: val patchChain: List<PatchInfo> = emptyList(), :: 补丁链全路径字段（0.4：只装首跳与期望门禁结构性冲突的根治）
 core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateChecker.kt :: private suspend fun resolvePatchChain( :: BFS 全链解析（NB-35 修复 + 全路径返回，回退整包诚实语义）
 core/update/src/main/kotlin/com/abyss/tools/core/update/UpdateManager.kt :: suspend fun downloadAndSynthesizeChain( :: 跨版本补丁链一次合成到终态（0.4 P0 根治：终态复核 + 产物清零）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: expectationFallbackUsed :: 期望违约回退闩（0.4：只允许一次整包回退，绝不循环）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/UpdateSectionPage.kt :: expectationFallbackUsed :: 期望违约回退闩（0.4：只允许一次整包回退，绝不循环）
 
 # ── 门禁自保（15/15 步）：新脚本接入 local_gate ────────────────────────
 tools/local_gate.sh :: validate_patch_channel.py :: N-UPD-004 差分链契约门禁接入 local_gate [15/15]
@@ -227,7 +227,7 @@ core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceImageC
 # `val transitionOverlayAlpha = when {`（N-WP-006 恒定底色）随两种换页动效全量下线
 # 显式删除 —— 直切换页无转场期，防叠影底色触发源不复存在；二级界面不透明
 # 底色（本行下方 detailOpaqueScreen）接续承载「换页不透明」语义。
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: val detailOpaqueScreen = :: 二级界面不透明底色（N-WP-003 变更记录 0.4：点开二级界面透明收口；直切换页后只承载详情页不透明语义）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssScreenHost.kt :: val detailOpaqueScreen = :: 二级界面不透明底色（N-WP-003 变更记录 0.4：点开二级界面透明收口；直切换页后只承载详情页不透明语义）
 
 # ── N-DL-001（多线程下载器）──────────────────────────────────────────
 feature/downloader/src/main/kotlin/com/abyss/tools/feature/downloader/engine/DownloaderEngine.kt :: class DownloaderEngine( :: 下载引擎内核（探测/块表/控制文件/调度/校验）
@@ -260,7 +260,7 @@ feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt ::
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceRenderCache.kt :: fun renderCacheKey( :: 渲染缓存键参数指纹（纯 JVM 可单测，N-WP-006 §2.3）
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceRenderCache.kt :: object AppearanceRenderCache :: 渲染产物进程级单 entry 缓存（N-WP-006 §2.3 重建首帧即恢复）
 core/appearance/src/main/kotlin/com/abyss/tools/core/appearance/AppearanceSettings.kt :: fun legacyScrimMigrates( :: 存量蒙层等值迁移判定（纯 JVM，N-WP-006 §2.1）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: init { :: 仓储一次性蒙层迁移落点（N-WP-006 §2.1 升级即全彩）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsRepository.kt :: init { :: 仓储一次性蒙层迁移落点（N-WP-006 §2.1 升级即全彩）
 # ── DC-020 · 分页动效 Token 契约（abyss-paging-motion-v1，2026-12-10）──
 core/common/src/main/kotlin/com/abyss/tools/core/common/PagingMotionTokens.kt :: object PagingMotionTokens :: 契约常量唯一数值来源（DC-020 §3，A/B/C 三组 24 字段 + validate fail-closed）
 core/common/src/main/kotlin/com/abyss/tools/core/common/ElasticMath.kt :: object ElasticMath :: 阻尼与弹簧闭式解（DC-020 §3，View 层不得另写插值）
@@ -286,14 +286,14 @@ feature/dashboard/src/main/kotlin/com/abyss/tools/feature/dashboard/DashboardScr
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/motion/MotionPolicy.kt :: enum class AbyssMotionMode :: 换页动效策略单点（FR-001/FR-002：编译期默认 FULL 自动开启，五源降级 REDUCED，ON_RESUME 自动恢复）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/motion/MotionPolicy.kt :: fun rememberAbyssMotionMode( :: 装配期单点判定（FR-002 双壳一致：旧壳与过渡壳共用，flag 解耦）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/CircularReveal.kt :: fun Modifier.abyssCircularReveal( :: 圆形揭示承接卡片→详情（FR-004/FR-005：容器变换下线后的视觉连续性唯一来源）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: EnterTransition.None togetherWith ExitTransition.None :: 换页直切分派（FR-006 视差下线 + REDUCED 全直切）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssScreenHost.kt :: EnterTransition.None togetherWith ExitTransition.None :: 换页直切分派（FR-006 视差下线 + REDUCED 全直切）
 
 # ── N-WP-008 补丁二轮（透传直出与拖动重影根治，2026-12）──────────────
 # 用户二轮反馈四症状收口：颜色太淡/雾蒙蒙（全屏纱罩下线）、切界面背景变白
 # （窗口 churn + 探针异步白闪）、拖动痕迹/重影叠加（透传态玻璃采样让位）、
 # 二级界面桥不生效（详情页不透明底色让位）。
 app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: val effectiveBackdrop = :: T0 透传玻璃采样让位（底栏/液滴回落 M3 半透卡面，拖动重影根治 + 采样源停录）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: if (detailOpaqueScreen && !transparencyLive) :: 二级界面不透明底色让位透传（桥开时壁纸直达详情页，桥关保留 N-WP-003 0.4 语义）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssScreenHost.kt :: if (detailOpaqueScreen && !transparencyLive) :: 二级界面不透明底色让位透传（桥开时壁纸直达详情页，桥关保留 N-WP-003 0.4 语义）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/AbyssGlassBottomBar.kt :: val glyphSource = if (backdrop == null) :: 无采样源时选中图标 4c 前景兜底（防 T0/安全模式 LENS 档图标消失）
 core/wallpaper-bridge/src/main/kotlin/com/abyss/tools/core/wallpaperbridge/WallpaperWindow.kt :: private var lastWindow: :: 窗口透传同步幂等去重（SideEffect 每帧重置窗口背景的 churn 根治）
 core/wallpaper-bridge/src/main/kotlin/com/abyss/tools/core/wallpaperbridge/WallpaperColorsMonitor.kt :: mutableStateOf(bridgeEnabled && TransparencyProbe.probe(context)) :: 探针同步种子（冷启/开桥首帧不再异步判负白闪）
@@ -312,8 +312,8 @@ app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: Modifier.clearWindowStale
 # 让这些过渡动画能自主选择」。#231 直切收口后由本规格恢复为六样式，快照覆盖层
 # 单活组合架构根治转场期双页并存（重影）复发面。
 # ── N-WP-009 v2（2026-12-11）：设置页壁纸分区重组与自定义壁纸直通 ────
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun CustomWallpaperPage( :: 自定义壁纸三级页（N-WP-009 v3 FR-001，设置壳承载页头）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun startWallpaperBridge( :: 系统壁纸桥一键启动源联动（N-WP-009 v2：桥卡保留为唯一壁纸源快捷开关）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/AppearanceSectionPage.kt :: private fun CustomWallpaperPage( :: 自定义壁纸三级页（N-WP-009 v3 FR-001，设置壳承载页头）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsThemeCards.kt :: private fun startWallpaperBridge( :: 系统壁纸桥一键启动源联动（N-WP-009 v2：桥卡保留为唯一壁纸源快捷开关）
 feature/wallpaper/src/main/kotlin/com/abyss/tools/feature/wallpaper/WallpaperScreen.kt :: fun CustomWallpaperBody( :: 自定义壁纸主体（相册选图/视频，设置三级页与工具页共用，N-WP-009 v3 FR-003）
 
 # ── ARC-014 · 霓虹夜城赛博主题档（2026-12-11）────────────────────
@@ -330,7 +330,7 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/background/BackgroundPol
 # CyberpunkSkin 枚举 / NightCitySkinCard 皮肤卡两地标随源删除而退役，
 # 合并世界以强调色分发 + 编号 dock 两新地标接续守卫；四角 L 角标地标随
 # M4 无框色块批次（v0.12.37「取消所有边框」用户指令）随源删除而退役。
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: private fun CyberpunkThemeCard( :: 赛博档主题卡入口（ARC-014 D-3 互斥开关；v0.12.37 M4 后强调色单控点击轮换档内常驻）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsThemeCards.kt :: internal fun CyberpunkThemeCard( :: 赛博档主题卡入口（ARC-014 D-3 互斥开关；v0.12.37 M4 后强调色单控点击轮换档内常驻）
 
 # ── FEAT-046 M3 · 全页适配批次（2026-12-12，v0.12.35）────────────────
 # 用户指令「二级/三级界面等全部更改；整体更模块化（底栏不紧贴边界、悬浮在
@@ -363,7 +363,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudStateViews.kt :: fun HudStateCard( :: 状态视图三件套 HUD 切角卡（N-UI-008 M2：cutMedium + Surface；§20 无边框批次：1dp 描边退役，Loading/Error/Empty 早退委托）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: fun LoadingState( :: 三态占位件 HUD 早退分支挂载（N-UI-008 M2：HudThemeResolver.hudActive 委托 HudLoadingState）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTokens.kt :: val Readout = 14.sp :: HUD 等宽三档字阶冻结锚点（N-UI-008 M2 §3.3：micro 9sp / label 11sp / readout 14sp，HudThemeTest 同批冻结）
-feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingScreen.kt :: fun PermissionCard( :: 新手引导统一卡面（M3 Expressive 重做：经 AbyssCard 承接全主题切角卡，免责声明与八步卡面单点收口）
+feature/onboarding/src/main/kotlin/com/abyss/tools/feature/onboarding/OnboardingAtoms.kt :: fun PermissionCard( :: 新手引导统一卡面（M3 Expressive 重做：经 AbyssCard 承接全主题切角卡，免责声明与八步卡面单点收口）
 core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudM3SnapshotTest.kt :: fun 五色板工厂_派生值逐项命中冻结表() :: AC-9 十组件主题快照（N-UI-008 M2：色板工厂冻结 + 同屏组合语义锚）
 
 # ── N-UI-008 M5 · 全局覆盖与样貌升级批次（2026-12-12）──────────────────
@@ -377,7 +377,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Ab
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/Components.kt :: private val hudBranchActive :: 通用组件 HUD 分支判定（N-UI-008 M5：SectionHeader / hudHeaderDivider / warnStatic / maxStatic / InfoRow / ListRowCard 六处）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/glass/Glass.kt :: val hud = LocalHudTheme.current :: 玻璃 M3 卡面档 HUD 分支（N-UI-008 M5：切角深红卡面，不触碰 canSampleLive）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: drawHudGlobalChrome(line) :: 根底色位接全屏 chrome（N-UI-008 M5 → 合并批次：结构线色改经强调色线族 line 传参，随 CyberpunkAccent 整档换装；§18 角标退役后 profile 入参删除）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: Modifier.hudBackdrop() :: 详情页不透明底色位 HUD 换装（N-UI-008 M5：不再被 colorScheme.background 盖住栅格）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssScreenHost.kt :: Modifier.hudBackdrop() :: 详情页不透明底色位 HUD 换装（N-UI-008 M5：不再被 colorScheme.background 盖住栅格）
 app/src/main/kotlin/com/abyss/tools/ui/paging/PagingShellRoot.kt :: m.hudBackdrop() :: 背景宿主底色位 HUD 换装 + HudOverlay（N-UI-008 M5）
 app/src/main/kotlin/com/abyss/tools/ui/paging/ComposeTabFragment.kt :: HudOverlay() :: tab 宿主内容层 HUD 覆盖层（N-UI-008 M5）
 app/src/main/kotlin/com/abyss/tools/MpkgOpenActivity.kt :: m.hudBackdrop() :: mpkg 打开页识别态底色位 + HudOverlay（N-UI-008 M5）
@@ -416,7 +416,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 # 逐字保留（AC-1）。DockFloat* token 随开启态导航迁移退役删除。
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudNavRail.kt :: fun HudGlassNavRail( :: 右舷舰轨（N-UI-008 §14 赛博布局批次→§15 右舷修订：开启态整体布局导航轨，编号槽位 + 切角实色块底座，关闭态整层不组合零漂移；§21 背景单件批次：舰轨不透明结构底退役（RailSurfaceAlpha 删除），全屏背景由根底 hudBackdrop 单件连续铺满，恢复路径 = revert §21 批次）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudNavRail.kt :: fun hudSlotNumber( :: 舰轨槽位编号纯函数（N-UI-008 §14：零基两位零填充，负索引 fail-closed 回落 00，JVM 单测锚点）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: HudGlassNavRail( :: 赛博布局派发接线（N-UI-008 §14→§15 右舷：开启态 Row 内容舱+舰轨接管导航派发，关闭态 NavigationSuiteScaffold/底栏原路径逐字保留）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssChromeLayout.kt :: HudGlassNavRail( :: 赛博布局派发接线（N-UI-008 §14→§15 右舷：开启态 Row 内容舱+舰轨接管导航派发，关闭态 NavigationSuiteScaffold/底栏原路径逐字保留）
 
 # ── N-UI-008 §15 · 赛博收口批次（2026-12-13，右舷/直角/字色随机）──────
 # 用户指令「把导航栏移到右边 / 赛博朋克2077主题开启时不允许有圆角 /
@@ -446,8 +446,8 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 # 风格 / 修复开关主题强制返回首页 / 开关主题必须有过渡动画」：Rajdhani
 # 字族恢复 + HudTextRole 补充角色 + 稳定主题壳（单点 MaterialTheme/
 # content）+ 导航状态上提 + 主题幕布状态机（请求→覆盖→提交→揭示）。
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTypography.kt :: internal fun hudTypography(base: Typography): Typography :: HUD 字阶 role-aware 映射（N-UI-009 §4.2：Rajdhani 标题/标签 + 系统正文 + 等宽读数经 HudTextRole，不再整档 Monospace）
-core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTypography.kt :: internal val HudRajdhani: FontFamily :: Rajdhani 三字重拉丁子集字族（N-UI-009 §4.1：OFL 1.1，display/headline/title/label 消费，CJK 系统回退）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTypography.kt :: fun hudTypography(base: Typography): Typography :: HUD 字阶 role-aware 映射（N-UI-009 §4.2：Rajdhani 标题/标签 + 系统正文 + 等宽读数经 HudTextRole，不再整档 Monospace；N-APR-001 起可见性 internal → public：快照工厂共用同一解析与字族实例做身份比对）
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTypography.kt :: val HudRajdhani: FontFamily :: Rajdhani 三字重拉丁子集字族（N-UI-009 §4.1：OFL 1.1，display/headline/title/label 消费，CJK 系统回退；N-APR-001 起可见性 internal → public：外观快照工厂字族同一性比对）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudText.kt :: object HudTextRole :: 补充文字角色（N-UI-009 §4.3：Hero/Data/DataHero/Micro/Code，不注册进 M3 Typography，Micro 9sp 仅装饰）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudTheme.kt :: val animatedScheme = animateHudScheme(targetScheme) :: 稳定主题壳色板单点派发（N-UI-009 §5.1：animateHudScheme 恒调用 —— 条件组合调用会让 content 槽位漂移丢 rememberSaveable 身份；关闭态 baseScheme 原实例回传 / 转场 snap 直落位 / 随机换装 420ms 渐变）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/CyberpunkThemeRequester.kt :: interface CyberpunkThemeRequester :: 主题切换请求通道（N-UI-009 §5.3：设置写入移到幕布不透明后，缺省 null = 宿主未接线 fallback 直写）
@@ -486,7 +486,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudNavRail.kt :: fun hudRailWidth( :: 舰轨宽度公开访问器（N-UI-008 §18：App 壳 HudOverlay 右舷避让宽度与轨宽同源，HudRailChrome internal 冻结表唯一公开读出口）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudBackground.kt :: fun HudOverlay(modifier: Modifier = Modifier, contentInsetEnd: Dp = 0.dp) :: 页顶装饰条右舷避让入参（N-UI-008 §18：舰轨在位时装饰簇收缩到内容舱内绘制，不再越过舰轨分界互相遮挡；默认 0 整宽）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: val hudPrivilegeBranchActive :: 权限卡族 HUD 鲜艳化分支判定（N-UI-008 §18：权限管理卡 + 语义色按钮/图标；§20 无边框批次：hudPanelChrome 直通 + 按钮描边透明，关闭态逐字原样）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: HudOverlay(contentInsetEnd :: 舰轨避让接线（N-UI-008 §18：App 壳顶层 tab 态传 hudRailWidth，页顶装饰簇不越舰轨分界；配套内容舱顶部净空 ContentTopClearance）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssChromeLayout.kt :: HudOverlay(contentInsetEnd :: 舰轨避让接线（N-UI-008 §18：App 壳顶层 tab 态传 hudRailWidth，页顶装饰簇不越舰轨分界；配套内容舱顶部净空 ContentTopClearance）
 
 # ── FEAT-047 · Polyglot 生成器（2026-12）────────────────────────────
 # 高级实验性工具：分级白名单 + 流式拼接 + ZIP 偏移修正 + 双轨检测。
@@ -510,8 +510,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 
 # ── N-SBAR-001 · 状态栏调整控制（2026-12，ADR-021 能力边界）──────────
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_STATUS_BAR_TUNING = "status-bar-tuning" :: 工具目录稳定 id
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_STATUS_BAR_TUNING -> StatusBarTuningScreen( :: 功能页路由
-app/src/main/kotlin/com/abyss/tools/ui/paging/PagingTabContent.kt :: ToolCatalog.ID_STATUS_BAR_TUNING -> StatusBarTuningScreen( :: 功能页路由（分页壳同构；此前分页壳缺这一条路由，状态栏调整进不去）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: ToolCatalog.ID_STATUS_BAR_TUNING -> StatusBarTuningScreen( :: 功能页路由
 feature/statusbar/src/main/kotlin/com/abyss/tools/feature/statusbar/StatusBarTuningScreen.kt :: fun StatusBarTuningScreen( :: 功能页入口
 core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/LaunchOrchestrator.kt :: fun planLaunch( :: 启动决策纯函数入口
 core/statusbar/src/main/kotlin/com/abyss/tools/core/statusbar/ClockCalendar.kt :: private val TABLE = intArrayOf( :: 农历年表（香港天文台官方表派生，tools/gen_lunar_table.py 可复现）
@@ -546,7 +545,7 @@ core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/Hu
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDecoration.kt :: fun hudHexDump( :: 十六进制转储纯函数（N-UI-008 §28：ASCII 逐字节 %02X 空格连接，8 字节截断 " .." 明示）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDecoration.kt :: val NAV_LABEL_EN :: 顶栏双语微标签冻结映射（N-UI-008 §28：舰坞页签英文微码，fail-closed 未登记不渲染）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/CyberpunkColors.kt :: val zoneEn: String :: 强调色档 ↔ 区域名（N-UI-008 §28：DANGER / PUBLIC / RESTRICTED，区域牌与设置卡区域行数据源）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: HudDockBar( :: 舰坞派发接线（N-UI-008 §28：紧凑宽度 Column(内容舱 + HudDockBar)，展开宽度保留 HudGlassNavRail 右舷舰轨）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssChromeLayout.kt :: HudDockBar( :: 舰坞派发接线（N-UI-008 §28：紧凑宽度 Column(内容舱 + HudDockBar)，展开宽度保留 HudGlassNavRail 右舷舰轨）
 core/designsystem/src/test/kotlin/com/abyss/tools/core/designsystem/theme/hud/HudDockTest.kt :: fun 页签_标签可点且回调正确index() :: 底部舰坞组合测试（N-UI-008 §28：可点 / 选中语义 / 装饰不进无障碍树 / 数据线色 / 关闭态不组合）
 core/plugin/src/main/kotlin/com/abyss/tools/core/plugin/ExtensionRegistry.kt :: class ExtensionRegistry :: 扩展点注册表（N-SUB-001 / DC-024）
 core/plugin/src/main/kotlin/com/abyss/tools/core/plugin/ExtensionRegistry.kt :: const val SLOT_SERVICE :: 非界面扩展点槽位（DC-024）
@@ -593,7 +592,7 @@ feature/terminal/src/main/kotlin/com/abyss/tools/feature/terminal/TermuxApiShim.
 # N-ANG-001（anur 触发器预设库）：系统广播 → 冻结文法 broadcast:ACTION 预设表，
 #   审计与接线台速查复制区；两类锚点防静默回退。
 core/anur/src/main/kotlin/com/abyss/tools/core/anur/AnurTriggerPresets.kt :: object AnurTriggerPresets :: 触发器预设表（N-ANG-001：初始化逐条过 AnurTriggerParser 校验，纯 JVM 可单测）
-feature/anur/src/main/kotlin/com/abyss/tools/feature/anur/AnurScreens.kt :: AnurTriggerPresets.all :: 审计与接线台触发器预设速查区（N-ANG-001：点击复制触发器字符串）
+feature/anur/src/main/kotlin/com/abyss/tools/feature/anur/AnurAuditScreen.kt :: AnurTriggerPresets.all :: 审计与接线台触发器预设速查区（N-ANG-001：点击复制触发器字符串）
 # N-IMG-001（图像实验室）：媒体工具域新功能页 —— SAF 选图 + 缩放 / 格式与质量 /
 #   裁剪 + EXIF 摘要与去除 + FileProvider 导出分享（纯平台 API，零权限零第三方库）；
 #   四类锚点（页面入口 / 编排内核 / EXIF 内核 / 格式表）防静默回退。
@@ -639,7 +638,7 @@ core/shell/src/main/kotlin/com/abyss/tools/core/shell/NetTuneActions.kt :: objec
 feature/netaudit/src/main/kotlin/com/abyss/tools/feature/netaudit/NetOptScreen.kt :: fun NetOptScreen( :: 网络优化页入口（三页签容器）
 feature/netaudit/src/main/kotlin/com/abyss/tools/feature/netaudit/NetAuditTab.kt :: class NetAuditState :: 流量审计页签状态（原独立页面的采集 / 过滤 / 搜索）
 feature/netaudit/src/main/kotlin/com/abyss/tools/feature/netaudit/NetStatsParser.kt :: fun parse(dump: String): NetStatsSnapshot :: 审计解析器（FEAT-017 既有能力）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_NET_AUDIT -> NetOptScreen( :: 功能页路由
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: ToolCatalog.ID_NET_AUDIT -> NetOptScreen( :: 功能页路由
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: title = "网络优化", :: 工具目录标题（原「流量审计」）
 
 # ── N-FM-001 · 文件管理器（双通道文件中枢，2026-12）────────────────────
@@ -648,7 +647,7 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: title 
 #   与回收站（N-RECV-001）为子功能页；shell 写命令与 ls·stat·df·find 解析器
 #   必须同时在线 —— 只剩路由没有 WriteGuard = 越权写静默上线。
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_FILE_MANAGER = "file-manager" :: 工具目录稳定 id（N-FM-001）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_FILE_MANAGER -> { :: 文件管理器功能页路由（N-FM-001：AbyssRoot 侧壳）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: ToolCatalog.ID_FILE_MANAGER -> { :: 文件管理器功能页路由（N-FM-001：AbyssRoot 侧壳）
 feature/filemgr/src/main/kotlin/com/abyss/tools/feature/filemgr/FileMgrScreen.kt :: fun FileMgrScreen( :: 文件管理器页面入口（N-FM-001：双壳接线，双栏浏览 / 快速环境 / 回收站三子页）
 feature/filemgr/src/main/kotlin/com/abyss/tools/feature/filemgr/FileMgrCommands.kt :: object FileMgrCommands :: 指令编排与多 ROM 解析内核（N-FM-001：ls / stat / df / find + WriteGuard 红名单 + 分块 base64，纯 JVM 可单测）
 feature/filemgr/src/main/kotlin/com/abyss/tools/feature/filemgr/FileMgrVerifiedActions.kt :: object FileMgrVerifiedActions :: shell 写入 VerifiedAction 工厂（N-FM-001：mkdir / mv / rm / cp / 分块写回，读回断言 + 回滚）
@@ -662,11 +661,11 @@ core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_ELF
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_SQLITE_VIEWER = "sqlite-viewer" :: 工具目录稳定 id（N-SQLV-001）
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_PROCESS_MONITOR = "process-monitor" :: 工具目录稳定 id（N-PMON-001）
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_SETTINGS_EDITOR = "settings-editor" :: 工具目录稳定 id（N-SETE-001）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: StructuredFileHandoff.sqlite = uri to name :: 文件管理器 .db 二级路由移交（N-SQLV-001 FR-001）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_ELF_INSPECTOR -> { :: ELF 检查器路由（双壳接线之一）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_SQLITE_VIEWER -> { :: SQLite 查看器路由（双壳接线之一）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_PROCESS_MONITOR -> SysProbeScreen( :: 进程监视器路由（双壳接线之一）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_SETTINGS_EDITOR -> SetEditScreen( :: 设置编辑器路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: StructuredFileHandoff.sqlite = uri to name :: 文件管理器 .db 二级路由移交（N-SQLV-001 FR-001）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: ToolCatalog.ID_ELF_INSPECTOR -> { :: ELF 检查器路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: ToolCatalog.ID_SQLITE_VIEWER -> { :: SQLite 查看器路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: ToolCatalog.ID_PROCESS_MONITOR -> SysProbeScreen( :: 进程监视器路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: ToolCatalog.ID_SETTINGS_EDITOR -> SetEditScreen( :: 设置编辑器路由（双壳接线之一）
 feature/elflab/src/main/kotlin/com/abyss/tools/feature/elflab/ElfLabScreen.kt :: fun ElfLabScreen( :: ELF 检查器页面入口（N-ELF-001：四页签，只读随机访问不落盘）
 feature/elflab/src/main/kotlin/com/abyss/tools/feature/elflab/ElfParser.kt :: object ElfParser :: ELF 解析内核（N-ELF-001：ELF32/64 头 / 节区 / 符号 / 重定位 / 动态段，fail-closed 与截断局部降级，纯 JVM 可单测）
 feature/elflab/src/main/kotlin/com/abyss/tools/feature/elflab/ElfXref.kt :: object ElfXref :: 交叉引用查询（N-ELF-001：重定位引用确定性 + .text 字面地址启发式扫描明示非反汇编）
@@ -685,9 +684,9 @@ feature/sqllab/src/main/kotlin/com/abyss/tools/feature/sqllab/SqlLabScreen.kt ::
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_WEB_PREVIEW = "web-preview" :: 工具目录稳定 id（N-WPV-001）
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_HTTP_SHARE = "http-share" :: 工具目录稳定 id（N-HFS-001）
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_FILE_CRYPT = "file-crypt" :: 工具目录稳定 id（N-ENCR-001）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_WEB_PREVIEW -> WebPreviewScreen( :: 网页预览工作室路由（双壳接线之一）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_HTTP_SHARE -> HttpShareScreen( :: HTTP 文件服务器路由（双壳接线之一）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_FILE_CRYPT -> FileCryptScreen( :: 文件加密路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: ToolCatalog.ID_WEB_PREVIEW -> WebPreviewScreen( :: 网页预览工作室路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: ToolCatalog.ID_HTTP_SHARE -> HttpShareScreen( :: HTTP 文件服务器路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: ToolCatalog.ID_FILE_CRYPT -> FileCryptScreen( :: 文件加密路由（双壳接线之一）
 feature/weblab/src/main/kotlin/com/abyss/tools/feature/weblab/WebPreviewScreen.kt :: fun WebPreviewScreen( :: 网页预览工作室页面入口（N-WPV-001：零网络拦截 / 控制台 / 实时重载）
 feature/weblab/src/main/kotlin/com/abyss/tools/feature/weblab/WebPreviewScreen.kt :: ConsoleLine.Warned( :: 远程请求拦截留痕类型（N-WPV-001 FR-002 零网络红线的载体证据）
 feature/weblab/src/main/kotlin/com/abyss/tools/feature/weblab/HttpShareKernel.kt :: object HttpShareKernel :: HTTP 文件服务内核（N-HFS-001：token 鉴权 / Range 分块 / 穿越拒绝 / 上传限额，纯 JVM 可单测）
@@ -704,9 +703,9 @@ feature/archivelab/src/main/kotlin/com/abyss/tools/feature/archivelab/ArchiveLab
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_UI_ANALYZER = "ui-analyzer" :: 工具目录稳定 id（N-UIA-001）
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_PICK_COLOR = "pick-color" :: 工具目录稳定 id（N-COLP-001）
 core/common/src/main/kotlin/com/abyss/tools/core/common/ToolCatalog.kt :: ID_MCP_SERVICE = "mcp-service" :: 工具目录稳定 id（N-MCP-001）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_UI_ANALYZER -> UiaScreen( :: UI 层级分析路由（双壳接线之一）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_MCP_SERVICE -> McpScreen( :: MCP 能力服务路由（双壳接线之一）
-app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt :: ToolCatalog.ID_PICK_COLOR -> PickLabScreen( :: 取色器路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: ToolCatalog.ID_UI_ANALYZER -> UiaScreen( :: UI 层级分析路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: ToolCatalog.ID_MCP_SERVICE -> McpScreen( :: MCP 能力服务路由（双壳接线之一）
+app/src/main/kotlin/com/abyss/tools/ui/AbyssToolRoutes.kt :: ToolCatalog.ID_PICK_COLOR -> PickLabScreen( :: 取色器路由（双壳接线之一）
 feature/uianalyzer/src/main/kotlin/com/abyss/tools/feature/uianalyzer/UiaAnalyzer.kt :: object UiaCommands :: UI 层级 dump 编排与 XML 解析内核（N-UIA-001：javax.xml + XXE 收口 + bounds 解析 + 搜索，纯 JVM 可单测）
 feature/uianalyzer/src/main/kotlin/com/abyss/tools/feature/uianalyzer/UiaScreen.kt :: fun UiaScreen( :: UI 层级分析页面入口（N-UIA-001：快照语义零 AccessibilityService）
 feature/picklab/src/main/kotlin/com/abyss/tools/feature/picklab/PickColor.kt :: object PickColor :: 取色内核（N-COLP-001：HEX/RGB/INT 三态 + 历史去重 + 采样预算 + 坐标换算，纯 JVM 可单测）
@@ -719,7 +718,7 @@ feature/mcplab/src/main/kotlin/com/abyss/tools/feature/mcplab/McpScreen.kt :: fu
 # ── N-PRW-001 · 提权工作台（2026-12）──────────────────────────────
 core/common/src/main/kotlin/com/abyss/tools/core/common/WorkbenchState.kt :: fun compute( :: 提权工作台派生态（纯 JVM：档位/下一档缺失/解锁计数/四态，零第二套判定）
 core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeCards.kt :: fun PrivilegeWorkbenchCard( :: 提权工作台卡（设置→权限分区：阶梯/四态行/系统事实折叠，首屏卡零改动）
-feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsScreen.kt :: PrivilegeWorkbenchCard( :: 权限分区接入工作台（归墟卡之后）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/PermissionSectionPage.kt :: PrivilegeWorkbenchCard( :: 权限分区接入工作台（归墟卡之后）
 app/src/main/kotlin/com/abyss/tools/privilege/CapabilityGuideIntents.kt :: fun openShizukuActivation( :: SHIZUKU_ACTIVATION 分支（T0/T1 只发 Intent 不 exec）
 app/src/main/kotlin/com/abyss/tools/privilege/WorkbenchStateMapper.kt :: fun rememberPrivilegeWorkbenchState( :: 工作台状态装配（双壳同构注入）
 
@@ -734,3 +733,55 @@ feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioAutoAp
 feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioAutoApply.kt :: class ScenarioReconcileWorker( :: 周期核验 Worker（≥15min，读回不一致才回全局档）
 feature/syspower/src/main/kotlin/com/abyss/tools/feature/syspower/ScenarioScreenV2.kt :: internal fun ScenarioScreenV2( :: 场景引擎 v2 页（六轴面板 / 单应用详情 / 预览 / 报告 / 自动套用）
 tools/scenario_v2_gate.py :: def check_s7( :: 第 32 步门禁（v2 契约 / 作用域 / perApp / 命令面 / 冒称文案 / 守护位 / 预览纯度）
+
+# ── N-ENG-012 · 代码审查防回潮门禁批次（2026-12）──────────────────
+tools/local_gate.sh :: module_registry_gate.py :: N-ENG-012 第 33 步门禁接入 local_gate（模块登记三方一致）
+tools/local_gate.sh :: file_size_gate.py :: N-ENG-012 第 34 步门禁接入 local_gate（超长文件拆分台账）
+tools/local_gate.sh :: test_presence_gate.py :: N-ENG-012 第 35 步门禁接入 local_gate（无测试模块登记制）
+tools/local_gate.sh :: sync_copy_gate.py :: N-ENG-012 第 36 步门禁接入 local_gate（跨仓同构同步台账）
+.github/workflows/ci.yml :: sensitive_api_gate.py :: N-ENG-012 PR 新增行敏感 API 理由门禁接入 pr-guard 作业
+
+# ── N-APR-001 · 界面设置跨插件生效（2026-12）──────────────────────
+core/common/src/main/kotlin/com/abyss/tools/core/common/appearance/AppearanceContract.kt :: val BASE_DARK_ARGB :: 原始主题冻结色板（跨进程 BASE 回退源）
+core/common/src/main/kotlin/com/abyss/tools/core/common/appearance/AppearanceContract.kt :: fun themeIdOf( :: 九布尔 → 10 态确定性投影
+core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/theme/Theme.kt :: fun resolveAbyssColorScheme( :: 主题解析器下沉（AbyssTheme 与快照工厂同源）
+app/src/main/kotlin/com/abyss/tools/appearance/AppearanceProvider.kt :: Binder.getCallingUid() :: 外观 Provider 签名双向鉴权入口
+app/src/main/kotlin/com/abyss/tools/appearance/AppearancePublisher.kt :: fun refresh() :: 外观快照发布器（先验签后发布）
+feature/plugins/src/main/kotlin/com/abyss/tools/feature/plugins/PluginAppLauncher.kt :: fun attachAppearanceHint( :: 拉起外观修订号提示（白名单恰三包）
+feature/settings/src/main/kotlin/com/abyss/tools/feature/settings/SettingsRepository.kt :: val appearancePulse :: 外观域组合读数（发布观察者的观察源）
+app/src/main/kotlin/com/abyss/tools/MainActivity.kt :: AppearancePublishObserver( :: 设置变化 → 快照重发布接线
+
+# ── P2-A 设备识别与兼容性裁决（N-DPR-001 / N-DCP-001，2026-12-29）────────────
+core/device/src/main/kotlin/com/abyss/tools/core/device/adjudicate/CompatAdjudicator.kt :: fun adjudicate( :: P2-A 裁决内核唯一入口（N-DCP-001 FR-003；输出域不含 UNTESTED）
+core/device/src/main/kotlin/com/abyss/tools/core/device/compat/CompatVerdict.kt :: fun allowsHighPrivilege(): Boolean = status == CompatibilityStatus.VERIFIED && dataSource.isEligible :: E1 资格门（FR-005 / P2A-G-1）
+
+# ── P3 设备装配与组合层（N-DPR-001 0.4 / N-DCP-001 0.4，2026-12-29）──────────
+core/device/src/main/kotlin/com/abyss/tools/core/device/compose/CompatComposer.kt :: fun compose( :: P3 组合层唯一入口（N-DCP-001 §3.6 步骤 5；UNTESTED 唯一产生面）
+app/src/main/kotlin/com/abyss/tools/device/DeviceRepository.kt :: AdapterRegistryQuery { false } :: P3 空注册表默认（P2-B 落地前如实 UNTESTED）
+app/src/main/kotlin/com/abyss/tools/device/AndroidDeviceProbe.kt :: override suspend fun probe( :: P3 双通道探测（Build.* + 特权 shell 三固定命令）
+app/src/main/kotlin/com/abyss/tools/device/DeviceRepository.kt :: fun refresh() :: P3 设备读数单一事实源（FR-008 全量重探不跨会话缓存）
+feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/DeviceEnvironmentPanel.kt :: fun DeviceEnvironmentCard( :: P3 权限中心设备环境分区（FR-016）
+feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/CompatPanel.kt :: fun CompatCard( :: P3 权限中心兼容性分区（组合层 verdict 唯一消费形态）
+
+# ── P2-B 后端 SPI 与状态机（N-RTB-001，2026-12-29）──────────────────────────
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/PrivilegeBackend.kt :: interface PrivilegeBackend :: P2-B 后端 SPI 唯一契约（FR-001 八方法；能力声明与可用分离）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/BackendRegistry.kt :: fun register( :: P2-B 注册表（FR-003 注册/注销/查询/轨道枚举；空表 fail-closed）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/ElevationJudge.kt :: fun evaluate( :: 六级判定内核唯一入口（FR-005；就低就实四红线）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/PrivilegeEnginePhase.kt :: enum class PrivilegeEnginePhase :: 引擎统一相位（FR-014 前置段 + 授权段 + 失败态）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/EngineStateMachine.kt :: fun advance( :: 状态机原子推进（非法转换必拒；并发一致性）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/PreFlight.kt :: fun evaluate( :: 前置段评估器（L1 资格门；组合层 verdict 唯一输入）
+
+# ── P4 ROOT_SU 后端与执行闭环（N-RTB-001，2026-12-29）──────────────────────
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/rootsu/RootSuBackend.kt :: class RootSuBackend( :: P4 Track A 后端（FR-009~011；五面分离）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/rootsu/PrivilegeExecutionEngine.kt :: suspend fun execute( :: P4 执行引擎闭环唯一入口（FR-011 16 阶段）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/rootsu/RootOperation.kt :: enum class RootOperation( :: P4 操作白名单注册表（零任意命令面）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/rootsu/RootExecChannel.kt :: fun interface RootExecChannel :: P4 执行通道契约（Mock 注入面）
+core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend/rootsu/FileExecutionSessionStore.kt :: class FileExecutionSessionStore( :: P4 会话 JSONL 存储（FR-013）
+core/shell/src/main/kotlin/com/abyss/tools/core/shell/RootShellGateway.kt :: class RootShellGateway( :: P4 su -c 通道（ROOT_SU 内部专用，不进通用取权面）
+feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/BackendPanel.kt :: fun BackendPanel( :: P4 权限中心后端分区（FR-016/017）
+app/src/main/kotlin/com/abyss/tools/backend/PrivilegeCenterController.kt :: fun runIdentityProbe( :: P4 UI 唯一执行入口（用户点击触发，零自动执行）
+
+# ── P5 远程签名档案链（N-DCP-001 0.6 / DC-027 0.4，2026-12-29）──────────────
+core/device/src/main/kotlin/com/abyss/tools/core/device/archive/CompatArchiveChain.kt :: suspend fun refresh( :: P5 档案链唯一信任入口（拉取→验签→矩阵→minApp→接收；G-11 会话=进程）
+core/device/src/main/kotlin/com/abyss/tools/core/device/archive/CompatArchiveTrust.kt :: fun verifyOrThrow( :: P5 档案域 minisign detached 验签（信任键集可注入；事实源不动）
+app/src/main/kotlin/com/abyss/tools/device/CompatArchiveAssembly.kt :: fun fileStore( :: P5 Android 装配（磁盘缓存+高水位+OkHttp 拉取+内置兜底）

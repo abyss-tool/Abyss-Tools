@@ -22,6 +22,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.abyss.tools.core.common.appearance.AppearanceContract
+import com.abyss.tools.core.common.appearance.AppearanceThemeId
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.glass.AbyssGlassPalette
 import com.abyss.tools.core.designsystem.glass.LocalAbyssGlassPalette
@@ -79,71 +81,75 @@ import com.abyss.tools.core.designsystem.theme.tufttally.TuftTallyTypography
  *    深色传 Dark 深渊色板，修 v0.9.5 白天模式底栏硬编码近黑 Bug。
  */
 
+// N-APR-001 / D-4 · 原始主题下沉：本两表自 core:common 的 BASE 冻结色板
+// 逐角色构造（值不变、构造方式同构）；三个引擎级插件仓的 AppearanceContract
+// 镜像持有同一份冻结表，任何失败回退 = 原始主题。tools/appearance_scope_gate.py
+// A4 + AbyssBaseColorsTest 钉死「本构造处 ↔ 冻结表」零漂移。
 private val AbyssDarkColors = darkColorScheme(
-    primary = Color(0xFF7EC8FF),
-    onPrimary = Color(0xFF00293D),
-    primaryContainer = Color(0xFF0E425F),
-    onPrimaryContainer = Color(0xFFCBE5FF),
-    secondary = Color(0xFF4FD8EB),
-    onSecondary = Color(0xFF00323A),
-    secondaryContainer = Color(0xFF0F454F),
-    onSecondaryContainer = Color(0xFFB4EBF7),
-    tertiary = Color(0xFFB9A6FF),
-    onTertiary = Color(0xFF221040),
-    tertiaryContainer = Color(0xFF392968),
-    onTertiaryContainer = Color(0xFFDCC7FF),
-    error = Color(0xFFFFB4AB),
-    onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A),
-    onErrorContainer = Color(0xFFFFDAD6),
-    background = Color(0xFF0A0E13),
-    onBackground = Color(0xFFDCE3EA),
-    surface = Color(0xFF0F141B),
-    onSurface = Color(0xFFDCE3EA),
-    surfaceContainerLowest = Color(0xFF090D12),
-    surfaceContainerLow = Color(0xFF12171E),
-    surfaceContainer = Color(0xFF161C24),
-    surfaceContainerHigh = Color(0xFF1C242E),
-    surfaceContainerHighest = Color(0xFF27303C),
-    surfaceVariant = Color(0xFF1A222D),
-    onSurfaceVariant = Color(0xFFB3C0CF),
-    outline = Color(0xFF5A6B7D),
-    outlineVariant = Color(0xFF2C3743),
-    inverseSurface = Color(0xFFDCE3EA),
-    inverseOnSurface = Color(0xFF12161C),
-    inversePrimary = Color(0xFF1E5F86),
+    primary = Color(AppearanceContract.BASE_DARK_ARGB.getValue("primary")),
+    onPrimary = Color(AppearanceContract.BASE_DARK_ARGB.getValue("onPrimary")),
+    primaryContainer = Color(AppearanceContract.BASE_DARK_ARGB.getValue("primaryContainer")),
+    onPrimaryContainer = Color(AppearanceContract.BASE_DARK_ARGB.getValue("onPrimaryContainer")),
+    secondary = Color(AppearanceContract.BASE_DARK_ARGB.getValue("secondary")),
+    onSecondary = Color(AppearanceContract.BASE_DARK_ARGB.getValue("onSecondary")),
+    secondaryContainer = Color(AppearanceContract.BASE_DARK_ARGB.getValue("secondaryContainer")),
+    onSecondaryContainer = Color(AppearanceContract.BASE_DARK_ARGB.getValue("onSecondaryContainer")),
+    tertiary = Color(AppearanceContract.BASE_DARK_ARGB.getValue("tertiary")),
+    onTertiary = Color(AppearanceContract.BASE_DARK_ARGB.getValue("onTertiary")),
+    tertiaryContainer = Color(AppearanceContract.BASE_DARK_ARGB.getValue("tertiaryContainer")),
+    onTertiaryContainer = Color(AppearanceContract.BASE_DARK_ARGB.getValue("onTertiaryContainer")),
+    error = Color(AppearanceContract.BASE_DARK_ARGB.getValue("error")),
+    onError = Color(AppearanceContract.BASE_DARK_ARGB.getValue("onError")),
+    errorContainer = Color(AppearanceContract.BASE_DARK_ARGB.getValue("errorContainer")),
+    onErrorContainer = Color(AppearanceContract.BASE_DARK_ARGB.getValue("onErrorContainer")),
+    background = Color(AppearanceContract.BASE_DARK_ARGB.getValue("background")),
+    onBackground = Color(AppearanceContract.BASE_DARK_ARGB.getValue("onBackground")),
+    surface = Color(AppearanceContract.BASE_DARK_ARGB.getValue("surface")),
+    onSurface = Color(AppearanceContract.BASE_DARK_ARGB.getValue("onSurface")),
+    surfaceContainerLowest = Color(AppearanceContract.BASE_DARK_ARGB.getValue("surfaceContainerLowest")),
+    surfaceContainerLow = Color(AppearanceContract.BASE_DARK_ARGB.getValue("surfaceContainerLow")),
+    surfaceContainer = Color(AppearanceContract.BASE_DARK_ARGB.getValue("surfaceContainer")),
+    surfaceContainerHigh = Color(AppearanceContract.BASE_DARK_ARGB.getValue("surfaceContainerHigh")),
+    surfaceContainerHighest = Color(AppearanceContract.BASE_DARK_ARGB.getValue("surfaceContainerHighest")),
+    surfaceVariant = Color(AppearanceContract.BASE_DARK_ARGB.getValue("surfaceVariant")),
+    onSurfaceVariant = Color(AppearanceContract.BASE_DARK_ARGB.getValue("onSurfaceVariant")),
+    outline = Color(AppearanceContract.BASE_DARK_ARGB.getValue("outline")),
+    outlineVariant = Color(AppearanceContract.BASE_DARK_ARGB.getValue("outlineVariant")),
+    inverseSurface = Color(AppearanceContract.BASE_DARK_ARGB.getValue("inverseSurface")),
+    inverseOnSurface = Color(AppearanceContract.BASE_DARK_ARGB.getValue("inverseOnSurface")),
+    inversePrimary = Color(AppearanceContract.BASE_DARK_ARGB.getValue("inversePrimary")),
 )
 
 private val AbyssLightColors = lightColorScheme(
-    primary = Color(0xFF1E5F86),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFCBE5FF),
-    onPrimaryContainer = Color(0xFF001E2E),
-    secondary = Color(0xFF0F6B7A),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFB4EBF7),
-    onSecondaryContainer = Color(0xFF002027),
-    tertiary = Color(0xFF5A43A5),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFDCC7FF),
-    onTertiaryContainer = Color(0xFF17005E),
-    error = Color(0xFF93000A),
-    onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFF7FAFE),
-    onBackground = Color(0xFF101418),
-    surface = Color(0xFFFDFCFF),
-    onSurface = Color(0xFF101418),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF0F5FA),
-    surfaceContainer = Color(0xFFEAF0F6),
-    surfaceContainerHigh = Color(0xFFE4EBF2),
-    surfaceContainerHighest = Color(0xFFDEE6EE),
-    surfaceVariant = Color(0xFFDEE8F1),
-    onSurfaceVariant = Color(0xFF41484F),
-    outline = Color(0xFF717881),
-    outlineVariant = Color(0xFFC1C7CF),
+    primary = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("primary")),
+    onPrimary = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("onPrimary")),
+    primaryContainer = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("primaryContainer")),
+    onPrimaryContainer = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("onPrimaryContainer")),
+    secondary = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("secondary")),
+    onSecondary = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("onSecondary")),
+    secondaryContainer = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("secondaryContainer")),
+    onSecondaryContainer = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("onSecondaryContainer")),
+    tertiary = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("tertiary")),
+    onTertiary = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("onTertiary")),
+    tertiaryContainer = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("tertiaryContainer")),
+    onTertiaryContainer = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("onTertiaryContainer")),
+    error = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("error")),
+    onError = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("onError")),
+    errorContainer = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("errorContainer")),
+    onErrorContainer = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("onErrorContainer")),
+    background = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("background")),
+    onBackground = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("onBackground")),
+    surface = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("surface")),
+    onSurface = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("onSurface")),
+    surfaceContainerLowest = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("surfaceContainerLowest")),
+    surfaceContainerLow = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("surfaceContainerLow")),
+    surfaceContainer = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("surfaceContainer")),
+    surfaceContainerHigh = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("surfaceContainerHigh")),
+    surfaceContainerHighest = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("surfaceContainerHighest")),
+    surfaceVariant = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("surfaceVariant")),
+    onSurfaceVariant = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("onSurfaceVariant")),
+    outline = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("outline")),
+    outlineVariant = Color(AppearanceContract.BASE_LIGHT_ARGB.getValue("outlineVariant")),
 )
 
 private val AbyssTypography = Typography(
@@ -255,6 +261,56 @@ private val AbyssShapes = Shapes(
     extraLargeIncreased = RoundedCornerShape(32.dp),
     extraExtraLarge = RoundedCornerShape(48.dp),
 )
+
+// ── N-APR-001 / D-5 · 主题解析器下沉（宿主 AbyssTheme 与外观快照工厂
+//    AppearanceSnapshotFactory 共用同一裁决，杜绝「宿主一套、快照另一套」）──
+//    分支顺序与下方 [AbyssTheme] 原内联 when 块逐字同构（mono → stompbox →
+//    tuft → posy → ember → ivory → tideLamp → candyWheel → 动态 → 默认），
+//    行为零变化；dynamicScheme 由调用方在 Composable / Context 侧预算后传入
+//    （解析器本体保持非 Composable，快照工厂与单测可直接调用）。
+
+/** 色板解析：themeId + 明暗 +（可选）预算好的动态取色方案 → ColorScheme。 */
+fun resolveAbyssColorScheme(
+    themeId: AppearanceThemeId,
+    isDark: Boolean,
+    dynamicScheme: ColorScheme?,
+    candyWheelBody: CandyWheelBody = CandyWheelBody.CYAN,
+): ColorScheme = when {
+    themeId == AppearanceThemeId.MONO -> AbyssMonoColors
+    themeId == AppearanceThemeId.STOMPBOX -> if (isDark) StompboxDarkColors else StompboxLightColors
+    themeId == AppearanceThemeId.TUFT -> if (isDark) TuftTallyDarkColors else TuftTallyLightColors
+    themeId == AppearanceThemeId.POSY -> if (isDark) PosyLaurelDarkColors else PosyLaurelLightColors
+    themeId == AppearanceThemeId.EMBER -> if (isDark) EmberRibbonDarkColors else EmberRibbonLightColors
+    themeId == AppearanceThemeId.IVORY -> if (isDark) IvoryTideDarkColors else IvoryTideLightColors
+    themeId == AppearanceThemeId.TIDELAMP -> if (isDark) TideLampDarkColors else TideLampLightColors
+    themeId == AppearanceThemeId.CANDYWHEEL -> candyWheelColorScheme(candyWheelBody)
+    dynamicScheme != null -> dynamicScheme
+    else -> if (isDark) AbyssDarkColors else AbyssLightColors
+}
+
+/** 字阶解析：themeId → 该档排版（分支序与 AbyssTheme 原内联块同构）。 */
+fun resolveAbyssTypography(themeId: AppearanceThemeId): Typography = when {
+    themeId == AppearanceThemeId.CANDYWHEEL -> CandyWheelTypography
+    themeId == AppearanceThemeId.TIDELAMP -> TideLampTypography
+    themeId == AppearanceThemeId.IVORY -> IvoryTideTypography
+    themeId == AppearanceThemeId.EMBER -> EmberRibbonTypography
+    themeId == AppearanceThemeId.POSY -> PosyLaurelTypography
+    themeId == AppearanceThemeId.TUFT -> TuftTallyTypography
+    themeId == AppearanceThemeId.STOMPBOX -> StompboxTypography
+    else -> AbyssTypography
+}
+
+/** 形状解析：themeId → 该档圆角阶梯（分支序与 AbyssTheme 原内联块同构）。 */
+fun resolveAbyssShapes(themeId: AppearanceThemeId): Shapes = when {
+    themeId == AppearanceThemeId.CANDYWHEEL -> CandyWheelShapes
+    themeId == AppearanceThemeId.TIDELAMP -> TideLampShapes
+    themeId == AppearanceThemeId.IVORY -> IvoryTideShapes
+    themeId == AppearanceThemeId.EMBER -> EmberRibbonShapes
+    themeId == AppearanceThemeId.POSY -> PosyLaurelShapes
+    themeId == AppearanceThemeId.TUFT -> TuftTallyShapes
+    themeId == AppearanceThemeId.STOMPBOX -> StompboxShapes
+    else -> AbyssShapes
+}
 
 /**
  * ARC-012 D-8：单色（Mono）主题档开关的 CompositionLocal —— 由
@@ -458,35 +514,24 @@ fun AbyssTheme(
     // HudTheme wrapper（HUD 作用域内派生 hudColorScheme(accent) 线族色板，
     // 详见 hud/HudTheme.kt）；本层仅保留「主题语义优先于壁纸种子色」的
     // 动态取色短路（effectiveDynamic 裁决，第 22 步门禁 C3 锚点同源）。
-    val targetScheme = when {
-        mono -> AbyssMonoColors
-        // ARC-015 D-3：stompbox 整档替换色板（Mono 同构路径，无旁路 wrapper；
-        // 分支顺序 mono → stompbox → dynamic → 默认，坏值兑底确定性）。
-        stompbox -> if (isDark) StompboxDarkColors else StompboxLightColors
-        // ARC-016 D-3：tuft 整档替换色板（Mono / stompbox 同构路径；分支
-        // 顺序 mono → stompbox → tuft → dynamic → 默认，坏值兑底确定性）。
-        tuft -> if (isDark) TuftTallyDarkColors else TuftTallyLightColors
-        // ARC-017 D-3：posy 整档替换色板（五档同构路径；分支顺序
-        // mono → stompbox → tuft → posy → dynamic → 默认，坏值兑底确定性）。
-        posy -> if (isDark) PosyLaurelDarkColors else PosyLaurelLightColors
-        // ARC-018 D-3：ember 整档替换色板（六档同构路径；深色档 = 设计档
-        //〔风格卡 dark-only〕，浅色档 = 派生回落档）。
-        ember -> if (isDark) EmberRibbonDarkColors else EmberRibbonLightColors
-        // ARC-019 D-3：ivory 整档替换色板（七档同构路径；明暗双档均为
-        // 风格卡原生给定 —— 浅 = 设计档暖象牙纸，深 = 夜纸 + 象牙墨）。
-        ivory -> if (isDark) IvoryTideDarkColors else IvoryTideLightColors
-        // ARC-020 D-3：tideLamp 整档替换色板（八档同构路径；明暗双档
-        // 均为风格卡原生给定 —— 浅 = 水色→泡沫白设计档，深 = 深水夜潮）。
-        tideLamp -> if (isDark) TideLampDarkColors else TideLampLightColors
-        // ARC-021 D-3：candyWheel 整档替换色板（九档同构路径；单模设备脸
-        // 明暗同值 —— 机身五选一工厂派生，窗系恒定，风格卡 §1 原值）。
-        candyWheel -> candyWheelColorScheme(candyWheelBody)
-        effectiveDynamicCandyWheel && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        else -> if (isDark) AbyssDarkColors else AbyssLightColors
+    // N-APR-001 / D-5：色板裁决下沉至 resolveAbyssColorScheme（与快照工厂
+    // 同源）；动态取色方案在本 Composable 侧预算（需要 LocalContext），
+    // 分支顺序与语义与原内联 when 块逐字同构（零行为变化）。
+    val themeId = AppearanceContract.themeIdOf(
+        mono, cyberpunk, stompbox, tuft, posy, ember, ivory, tideLamp, candyWheel,
+    )
+    val dynamicScheme = if (effectiveDynamicCandyWheel && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val context = LocalContext.current
+        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        null
     }
+    val targetScheme = resolveAbyssColorScheme(
+        themeId = themeId,
+        isDark = isDark,
+        dynamicScheme = dynamicScheme,
+        candyWheelBody = candyWheelBody,
+    )
     val colorScheme = targetScheme
     // 玻璃色板：Mono 档注入中性实底色板（§4.5：无 blur / 无 lens）；赛博
     // 档（HUD 主线）不注入特化色板 —— 玻璃开关与外观参数保持用户原值，
@@ -591,26 +636,8 @@ fun AbyssTheme(
             // ARC-019 D-3 同构例外：ivory 档整档换衬线字阶（系统 serif
             // = 嗓音 + sans = 舞台手）与纸面方角阶梯（风格卡 §3/§5 同源
             // 裁决 —— 「The serif is the voice」不换字即不换档）。
-            typography = when {
-                candyWheel -> CandyWheelTypography
-                tideLamp -> TideLampTypography
-                ivory -> IvoryTideTypography
-                ember -> EmberRibbonTypography
-                posy -> PosyLaurelTypography
-                tuft -> TuftTallyTypography
-                stompbox -> StompboxTypography
-                else -> AbyssTypography
-            },
-            shapes = when {
-                candyWheel -> CandyWheelShapes
-                tideLamp -> TideLampShapes
-                ivory -> IvoryTideShapes
-                ember -> EmberRibbonShapes
-                posy -> PosyLaurelShapes
-                tuft -> TuftTallyShapes
-                stompbox -> StompboxShapes
-                else -> AbyssShapes
-            },
+            typography = resolveAbyssTypography(themeId),
+            shapes = resolveAbyssShapes(themeId),
             content = {
                 // 固定深/浅色主题也可能与系统模式相反：按真实画布亮度
                 // 同步系统栏图标，避免浅色模式 + 深色画布出现黑图标。

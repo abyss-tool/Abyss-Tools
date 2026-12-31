@@ -19,7 +19,7 @@
 ![Platform](https://img.shields.io/badge/Android-8.0%2B%20%C2%B7%20API%2026%E2%80%9328-3DDC84?logo=android&logoColor=white)
 ![targetSdk](https://img.shields.io/badge/targetSdk-28%20%28ADR--003%29-FF7043)
 
-![Kotlin](https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?logo=kotlin&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?logo=kotlin&logoColor=white)
 ![AGP](https://img.shields.io/badge/AGP-9.1.1-3DDC84?logo=android&logoColor=white)
 ![Compose](https://img.shields.io/badge/Compose%20BOM-2026.12.00-4285F4?logo=jetpackcompose&logoColor=white)
 ![Gradle](https://img.shields.io/badge/Gradle-9.3.1-02303A?logo=gradle&logoColor=white)
@@ -58,10 +58,10 @@
 | 承载形态 | 判据 | 现状 |
 | --- | --- | --- |
 | **主壳内置**（`ToolStatus.BUILT_IN`） | 能力可被主壳直接实现，无需自带引擎 | **48 个功能页**：终端 / 脚本 / 沙箱 / 媒体 / 流量 / 备份 / 伪装四件套 / 隐私与管控 / 组件银河 / 性能与健康 / 文件中枢 / 数据透视 / 开发者工作台 / 智能外联…… |
-| **引擎级插件**（`ToolStatus.PLUGIN`） | 自带完整引擎（构建底座 / 特征库 / 虚拟化），独立 CI + 独立补丁通道 | **3 个**：应用构建器 / 深渊守护（病毒拦截）/ Linux 运行环境 |
+| **引擎级插件**（`ToolStatus.PLUGIN`） | 自带完整引擎（构建底座 / 特征库 / 虚拟化），独立 CI + 独立补丁通道 | **3 个**：应用构建器 / 病毒拦截（统一实现，含原内置「深渊护盾」）/ Linux 运行环境 |
 | **框架轻壳** | 玻璃底栏四 tab、返回栈、手动 DI、补丁引擎、插件框架 | 常驻，永不承载业务重逻辑 |
 
-> 当前版本 **v0.12.153 / versionCode 322**（`AppInfo.kt` 单一事实源，CORE-002 门禁校验 README 与之一致）：v0.10.x M1 里程碑收官（通道签名 / 三插件切片 / 诊断中心）→ 官方 v0.10.19-0.10.24（图标伪装收口 N-ICON-001 / 任务蓝图调用链 N-BP-001 / 终端 VT/ANSI 渲染内核 N-TERM-001，#52-#54）→ **v0.11.0 产品级深化**：系统控制中心性能页签（刷新率 / device_config 缓存进程 / 性能预设）· 电量伪装充电源控制 + 守护 STICKY 恢复与连续核验 · 伪装开机自动恢复（FEAT-027 FR-001）· Shizuku 网关 exec 选项化 + 并发闸门（SHL-003），见 [SPEC-INDEX](docs/abyss-specs/SPEC-INDEX.md) 与 `docs/abyss-specs/深渊工具_整体增强方案.md`。**v0.12.0（N-WP-008 M0）**：系统壁纸桥 wallpaper-bridge-v1 —— T0 FLAG_SHOW_WALLPAPER 透传（桌面壁纸原样透入应用背景，含动态壁纸实时帧，零权限零像素）+ T1 语义色常驻（scrim / 状态行），`bridge_enabled` 默认关，降级链全通（探针失败自动落 T1 + 既有链）。**v0.12.29（FEAT-046 M1）**：夜之城 HUD 皮肤 —— 赛博档内皮肤档 NCITY_HUD（冻结红黑战术色板 · HUD 装饰层 · 一键换装零漂移 · 十九步门禁），`ARC-014` 零改动零降级。
+> 当前版本 **v0.12.210 / versionCode 379**（`AppInfo.kt` 单一事实源，CORE-002 门禁校验 README 与之一致）：v0.10.x M1 里程碑收官（通道签名 / 三插件切片 / 诊断中心）→ 官方 v0.10.19-0.10.24（图标伪装收口 N-ICON-001 / 任务蓝图调用链 N-BP-001 / 终端 VT/ANSI 渲染内核 N-TERM-001，#52-#54）→ **v0.11.0 产品级深化**：系统控制中心性能页签（刷新率 / device_config 缓存进程 / 性能预设）· 电量伪装充电源控制 + 守护 STICKY 恢复与连续核验 · 伪装开机自动恢复（FEAT-027 FR-001）· Shizuku 网关 exec 选项化 + 并发闸门（SHL-003），见 [SPEC-INDEX](docs/abyss-specs/SPEC-INDEX.md) 与 `docs/abyss-specs/深渊工具_整体增强方案.md`。**v0.12.0（N-WP-008 M0）**：系统壁纸桥 wallpaper-bridge-v1 —— T0 FLAG_SHOW_WALLPAPER 透传（桌面壁纸原样透入应用背景，含动态壁纸实时帧，零权限零像素）+ T1 语义色常驻（scrim / 状态行），`bridge_enabled` 默认关，降级链全通（探针失败自动落 T1 + 既有链）。**v0.12.29（FEAT-046 M1）**：夜之城 HUD 皮肤 —— 赛博档内皮肤档 NCITY_HUD（冻结红黑战术色板 · HUD 装饰层 · 一键换装零漂移 · 十九步门禁），`ARC-014` 零改动零降级。
 
 **设计取舍**（成文纪律，不是口号）：
 
@@ -76,7 +76,7 @@
 
 ## ✨ 能力全景
 
-51 个工具 · 10 个分类（`ToolCatalog` 是导航页唯一数据底座）：
+50 个工具 · 10 个分类（`ToolCatalog` 是导航页唯一数据底座）：
 
 | 分类 | 工具 | 职责 | 形态 |
 | --- | --- | --- | :--: |
@@ -95,10 +95,9 @@
 | | 场景性能引擎 | 场景化性能档：差异预览 + 逐字段读回断言（N-SCN-001）；v2 灰度：六轴参数 + 单应用覆写与会话还原（N-SCN-002 · DC-025） | 内置 |
 | | 设备健康时间线 | 本地遥测：WorkManager 采样默认关 · 零网络（N-VIZ-001） | 内置 |
 | | 设备管理器 | 官方 DPM 通道，零 Shizuku 依赖 | 内置 |
-| | 深渊护盾 | 锁机自救 / 病毒应急处置 / 音量键快捷触发 / 自保护 | 内置 |
 | | Provider 探测 | Shizuku 变体与信号阈值页 | 内置 |
 | | 应用更新跟踪器 | GitHub Releases 源：版本裁决 / 签名一致才装（N-AUPD-001） | 内置 |
-| | 深渊守护 🦠 | 安装事件拦截 · ClamAV 级特征引擎 · 全盘扫描处置 | **插件** |
+| | 病毒拦截 🦠 | 统一实现（v0.12.154 并入原内置「深渊护盾」）：Gen-20 ∥ 特征库并联裁决 · Material 3 拦截页与应急悬浮窗 · 连击音量键锁机自救 · 自保护 · 独立 Shizuku 处置 | **插件** |
 | **终端与脚本** | 内置终端 | Shizuku `adb shell` 真实执行 + VT/ANSI 渲染内核 + termux-api 兼容命令面（N-TAPI-001） | 内置 |
 | | 任务蓝图 | JSON 步骤链引擎 + 双模式调度（间隔循环 / 每日定时） | 内置 |
 | | Logcat 查看器 | shell uid 读 logcat：dump 窗口 / 级别过滤 / 自动跟随 / 导出分享（N-LOG-001） | 内置 |
@@ -132,7 +131,7 @@
 
 > 第五个 tab「脚本」不在上面的工具目录里（`ToolCatalog` 只管「功能」页）：**anurjs 模块生态**（FEAT-048）把可编程能力做成可分发的 `.anur` 模块包——内置信任（整包 SHA-256 固定表）或作者 Ed25519 签名才装得上，每次能力调用都过能力网关（24 个标签，L0–L3 四级风险），模块在 Rhino 沙箱里运行；详情页的卡片控件（滑杆 / 开关 / 下拉 / 按钮）直接回写模块参数，`anur://` 深链与 `.anurcard` 卡带是仅有的两个外部入口，且都要用户确认。
 
-> M3 全面落地：十五级字阶（含 emphasized 档）+ 形状阶梯 + `motionScheme` 物理弹簧 + 动态取色（Material You，Android 12+）+ SearchBar / TimePicker / PullToRefresh / InputChip / Tooltip / SegmentedButton / ModalBottomSheet / ListItem / Badge 组件体系真实应用；**首启新手引导已按 M3 Expressive 重做**（波浪进度 / 步进胶囊形变 / 分级色板磁贴 / 方向性横滑与图标 scale morph 转场 / 声明勾选 shape-morph ToggleButton / 全量 Material 图标零 emoji）；仪表盘 / 功能目录 / 插件中心 / 更新失败抽屉 / 伪装状态卡 / 设置分区卡 / Shizuku 控制台 / 应用管理器 / Provider 探测 / UI 层级分析 / 文件加密 / 取色器同步升级 M3 `Surface` · `FilledTonalButton` · `ListItem` · `AssistChip` · `FilterChip` · `SegmentedButton` · `LinearProgressIndicator` · 分级色板状态胶囊（`LabeledStatusChip` 覆盖 24 个功能域）与 `motionScheme` 转场，界面零 emoji；底栏为**液态玻璃**（blur + lens 真实折射背后内容，`core:designsystem` 的 `glass` 包归口）。
+> M3 全面落地：十五级字阶（含 emphasized 档）+ 形状阶梯 + `motionScheme` 物理弹簧 + 动态取色（Material You，Android 12+）+ SearchBar / TimePicker / PullToRefresh / InputChip / Tooltip / SegmentedButton / ModalBottomSheet / ListItem / Badge 组件体系真实应用；**首启新手引导已按 M3 Expressive 重做**（波浪进度 / 步进胶囊形变 / 分级色板磁贴 / 方向性横滑与图标 scale morph 转场 / 声明勾选 shape-morph ToggleButton / 全量 Material 图标零 emoji）；仪表盘 / 功能目录 / 插件中心 / 更新失败抽屉 / 伪装状态卡 / 设置分区卡 / Shizuku 控制台 / 应用管理器 / Provider 探测 / UI 层级分析 / 文件加密 / 取色器同步升级 M3 `Surface` · `FilledTonalButton` · `ListItem` · `AssistChip` · `FilterChip` · `SegmentedButton` · `LinearProgressIndicator` · 分级色板状态胶囊（`LabeledStatusChip` 覆盖 24 个功能域）与 `motionScheme` 转场；单选过滤统一收敛为 `SingleChoiceSegmentedButtonRow + HudSegmentedButton`（anur 审计 / 电量待机桶 / 流量审计 / 进程监视 / 桌面组件 / 诊断中心 / Dumpsys 分类 / 场景选项 / Logcat 缓冲与级别 / Settings 命名空间 / SQLite 与 ELF 页签，GH #393 / #395），界面零 emoji；底栏为**液态玻璃**（blur + lens 真实折射背后内容，`core:designsystem` 的 `glass` 包归口）。
 
 ## 🧭 主界面框架
 
@@ -163,7 +162,7 @@
 
 ## 🧱 模块地图
 
-61 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
+62 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
 
 | 模块 | 职责 |
 | --- | :-- |
@@ -180,7 +179,7 @@
 | `:core:privilege` | 归墟契约（N-NXS-002）：能力面 / 快照 / grant / BootEnv / HookScope / PrivilegeClient，纯 JVM 零 Android 依赖 |
 | `:core:anur` | anurjs 内核（FEAT-048，纯 JVM + Rhino）：`.anur` 包格式与校验 / 能力注册表与网关（24 个标签，L0–L3）/ 沙箱运行时 / 总线 / 键值存储与回滚票 / 卡片 DSL / 触发器解析 |
 | `:plugin-sdk:plugin-api` | 插件契约（宿主 ↔ 插件共享 ABI，含 ABI 快照门禁） |
-| `:feature:appmgr` · `shizukukit` · `syspower` · `battery` · `guard` | 系统工具族：应用管理器 / Shizuku 工具箱（页头可进归墟引擎控制台；主入口在仪表盘「归墟引擎」卡）/ 系统控制中心 / 电池与性能 / 深渊护盾 |
+| `:feature:appmgr` · `shizukukit` · `syspower` · `battery` | 系统工具族：应用管理器 / Shizuku 工具箱（页头可进归墟引擎控制台；主入口在仪表盘「归墟引擎」卡）/ 系统控制中心 / 电池与性能（病毒拦截自 v0.12.154 起统一由引擎级插件承载） |
 | `:feature:terminal` · `blueprint` | 终端与脚本族：内置终端（VT/ANSI 内核）/ 任务蓝图（脚本实验室已下线，继任者为 anurjs 模块生态） |
 | `:feature:logcat` | Logcat 查看器（N-LOG-001：纯 JVM 行级解析 + dump 窗口 / 级别过滤 / 自动跟随 / 导出分享） |
 | `:feature:debloat` | 预装应用清理（N-DBL-001：保留数据移除 / 原样恢复 / 保护名单 / 读回验证） |
@@ -223,7 +222,7 @@ flowchart TB
     REL["<b>Abyss-Tools-Release</b><br/>发布仓 · version / patches / changelog"]
     HUB["<b>Abyss-Plugins</b><br/>插件中心 · plugins.json"]
     APP["<b>abyss-plugin-app-builder</b><br/>应用构建器（旗舰）"]
-    VIR["<b>abyss-plugin-virus-guard</b><br/>深渊守护 · 病毒拦截"]
+    VIR["<b>abyss-plugin-virus-guard</b><br/>病毒拦截 · 统一实现"]
     LIN["<b>abyss-plugin-linux</b><br/>Linux 运行环境（唯一引擎持有方）"]
     PRE["<b>Abyss-Tools-Preview</b><br/>孵化仓 · core/preview 预览内核"]
     ARC["<b>14 个归档仓</b><br/>只读 · 大内置化 / 收编"]
@@ -323,8 +322,9 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | `pr-lint` | PR 标题 Conventional Commits（`type(scope): 中文描述`） |
 | `pr-guard` | PR diff 红线扫描：R1 死点击族 / R2 渠道 URL 白名单 / R3 SDK 整组 / R4 玻璃 API 归口 / R5 语言目录 / R6 工具链覆盖式回退 |
 | `manifests` | `tools/local_gate.sh --jvm`（与本地同一入口）+ 归档仓漂移审计 |
+| `instrumented` | 模拟器仪器化测试（N-ENG-002 · P8-F）：KVM 模拟器上跑 `:app:connectedDebugAndroidTest`（启动冒烟 + 首启引导门），结果进检查集；「模拟器通过」≠ 真机通过（见 [INSTRUMENTED_TESTING.md](INSTRUMENTED_TESTING.md)） |
 
-**`--jvm` 的三十一步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/31]` 标签）：
+**`--jvm` 的三十七步 Python 门禁**（与 `tools/local_gate.sh` 逐条对齐，步骤号即脚本内的 `[N/37]` 标签）：
 
 | # | 脚本 | 守什么 |
 | :-: | --- | --- |
@@ -359,6 +359,12 @@ bash tools/local_gate.sh --gradle # 仅 Gradle 构建与单测
 | 29 | `channel_reachability_gate.py` | 通道可达性：健康通道夹具须判 HEALTHY（最新版差分入边 ≥1、窗口 8 基座可达、交付声明一致、热索引 ≤ 32 KiB）（N-UPD-006） |
 | 30 | `bench_update.py` | 通道策略基线：全量索引 vs 滚动窗口的逐基座下载字节，窗口后热索引 ≤ 32 KiB（N-UPD-006） |
 | 31 | `route_ui_lint.py` | 伪装策略 UI 接线：六态映射 / 五锚点 / 零命令下发 / 语气枚举（N-DSG-002） |
+| 32 | `scenario_v2_gate.py` | 场景引擎 v2 契约与能力边界：三源同值 / perApp 无通配 / 命令面白名单 / 冒称文案红线（N-SCN-002） |
+| 33 | `module_registry_gate.py` | 模块登记三方一致：settings include ↔ 磁盘目录 ↔ README 总数句（根工程 +1 口径）（N-ENG-012） |
+| 34 | `file_size_gate.py` | 超长文件拆分计划台账：>1500 行须登记拆分计划 + 过期版本，过期即红（N-ENG-012） |
+| 35 | `test_presence_gate.py` | 无测试模块登记制：vendored 常驻豁免须理由，其余限时补齐，僵尸登记销记（N-ENG-012） |
+| 36 | `sync_copy_gate.py` | 跨仓同构同步台账：唯一事实源哈希一致，改事实源必须同批更新台账，drift 必须定性（N-ENG-012） |
+| 37 | `appearance_scope_gate.py` | 外观跨进程生效与 Apex Agent 冻结：冻结哈希与接线锚 / 下发白名单恰三包与签名双向鉴权 / 主题解析器同源 / BASE 冻结表与 11 字体夹具 / 外观键零遗漏 / 契约镜像哈希 / 拉起 Intent 零主题载荷 / 诚实文案（N-APR-001 · DC-026） |
 
 ## 📦 发布与更新通道
 
@@ -399,6 +405,8 @@ tag v* ──→ release.yml ──→ assembleRelease（secrets 注入签名材
 | v0.12 新能力批次 | Spec 方案（M2 ✅ → M3 ✅） | M2：签名脚本仓库 / 权限策略模板 / 无障碍代点下线 / 会话撤销中心；M3：场景化性能引擎（N-SCN-001 · 差异预览 + 逐字段读回断言）/ 设备健康时间线与本地遥测（N-VIZ-001 · WorkManager 默认关 + 零网络）；M3/M4 衔接：存量 FGS 类型化评估（N-CMP-002 §8） | ✅ |
 | v0.12 N-DSG-002 | 伪装策略 UI 接线与六态可视化 | 呈现内核 `EffectPresentation`（纯 JVM）/ 六态徽章 `EffectBadge` / `DisguiseRouteUi` 骨架 / 四层证据时间线 / `route_ui_lint.py` 门禁（第 31 步）；真机验收待补 | ✅ |
 | v0.12 N-DSG-003 | 伪装多路命令编排与全路由选择 | 补齐 Demo Mode 广播（P 层 · `result=0` 仅送达）与真 CarrierConfig override（R 层 · 需 App 读数证据）两条增强路：`DisguiseRouteCommands` 纯 JVM 编排 + `VerifiedAction` 动作 + `DisguiseRouteUi` 全 14 路由逐条锁定；真机验收待补 | ✅ |
+| v0.12 N-DSG-004 | 伪装策略入口四件套挂载 | 在电量 / 机型 / 信号 / 定位四页挂可展开「策略路由」入口，能力取自 `PrivilegeSnapshot`、OEM 取自 `Build.MANUFACTURER`，由 `RoutePlanner` 实时计算主路与降级链；预览与执行分离，零命令下发；真机验收待补 | ✅ |
+| v0.12 N-DSG-005 | 策略执行与恢复链首路接线 | 打通 `BATTERY_DUMPSYS` 单路真实执行：四层证据 → 六态判定 → 会话账本 → 逆序恢复；其余 13 条路由 fail-closed 不虚报生效；真机验收待补 | ✅ |
 | Phase 1b | 终端深化（后半） | 本地 bootstrap + PTY 进程管理（N-TERM-002） | ⬜ |
 | Phase 2 | 任务系统与插件内核 | 任务蓝图调用链（N-BP-001 ✅ v0.10.22）+ DexClassLoader 插件加载（N-PLG-001 ⬜，前置安全门禁 N-DCL-001 已落地） | 🟡 |
 | Phase 3 | 硬核功能接入 | 沙箱 Hook 层（机型档案消费方）/ Python 完整引擎（N-PY-001） | ⬜ |

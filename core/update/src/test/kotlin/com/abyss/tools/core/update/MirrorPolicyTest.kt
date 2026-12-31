@@ -181,4 +181,60 @@ class MirrorPolicyTest {
         assertTrue(chain.last().id != "direct") // direct 不是最后 = 有不可达镜像殿后
         assertTrue(chain.indexOfFirst { it.id == "ghfast" } > 2)
     }
+
+    @Test
+    fun `实测吞吐缓存优先于 TTFB 排序（高 TTFB 高吞吐胜出）`() {
+        val router = MirrorRouter().apply {
+            preferenceProvider = { MIRROR_AUTO }
+            // ghproxy-cn 握手快但限速 80 KB/s；direct 握手慢但 4 MB/s
+            probeCache = mapOf(
+                "ghproxy-cn" to 60L,
+                "direct" to 900L,
+                "ghfast" to null,
+            )
+            speedCache = mapOf(
+                "ghproxy-cn" to 80_000L,
+                "direct" to 4_000_000L,
+                "ghfast" to null,
+            )
+        }
+        val chain = router.orderedMirrors(releaseUrl, lazyProbe = false)
+        assertEquals("direct", chain[0].id)
+        assertTrue(chain.indexOfFirst { it.id == "ghproxy-cn" } > 0)
+        assertTrue(chain.indexOfFirst { it.id == "ghfast" } > chain.indexOfFirst { it.id == "ghproxy-cn" })
+    }
+
+    @Test
+    fun `网络变化作废吞吐与延迟缓存`() {
+        val router = MirrorRouter().apply {
+            probeCache = mapOf("ghfast" to 120L)
+            speedCache = mapOf("ghfast" to 2_000_000L)
+        }
+        router.invalidateProbe()
+        assertTrue(router.probeCache.isEmpty())
+        assertTrue(router.speedCache.isEmpty())
+    }
+
+    @Test
+    fun `网络重置钩子联动清空镜像失败冷却记忆`() {
+        val mirror = MirrorCatalog.byId("ghfast")!!
+        val mirrorUrl = MirrorCatalog.rewrite(mirror, releaseUrl)
+        val router = MirrorRouter().apply {
+            preferenceProvider = { mirror.id }
+        }
+        val base = ScriptedTransport(failUrls = setOf(mirrorUrl))
+        val transport = MirroredTransport(base, router)
+        router.onNetworkReset = { transport.resetFailures() }
+
+        // 首轮：锁定镜像失败 → 冷却，回退直连成功
+        assertEquals("payload", transport.get(releaseUrl))
+        // 第二轮：冷却期内跳过锁定镜像
+        assertEquals("payload", transport.get(releaseUrl))
+        assertEquals(1, base.attempts.count { it == mirrorUrl })
+
+        // 网络变化：清空冷却记忆后锁定镜像重新获得尝试机会
+        router.invalidateProbe()
+        assertEquals("payload", transport.get(releaseUrl))
+        assertEquals(2, base.attempts.count { it == mirrorUrl })
+    }
 }

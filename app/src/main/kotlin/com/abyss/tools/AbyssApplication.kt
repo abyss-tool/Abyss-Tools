@@ -3,6 +3,9 @@ package com.abyss.tools
 import android.app.Application
 import android.content.Context
 import android.database.ContentObserver
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -48,6 +51,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import com.abyss.tools.core.shell.wireless.WirelessAdb
@@ -78,6 +83,7 @@ import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.ApkInstallGateway
 import com.abyss.tools.core.update.HttpTransport
 import com.abyss.tools.core.update.ManifestCache
+import com.abyss.tools.core.update.MirrorLatencyProbe
 import com.abyss.tools.core.update.MirrorRouter
 import com.abyss.tools.core.update.MirroredTransport
 import com.abyss.tools.core.update.OkHttpTransport
@@ -101,7 +107,6 @@ import com.abyss.tools.feature.syspower.ScenarioAutoApplyHub
 import com.abyss.tools.feature.blueprint.TriggerReceiver
 import com.abyss.tools.feature.interactive.MpkgExtractor
 import com.abyss.tools.feature.disguise.DisguiseSettings
-import com.abyss.tools.feature.guard.GuardSettings
 import com.abyss.tools.feature.settings.HudThemeController
 import com.abyss.tools.feature.settings.SettingsRepository
 import com.abyss.tools.feature.syspower.AndroidDevicePolicyGateway
@@ -117,9 +122,14 @@ import com.abyss.tools.telemetry.DeviceTelemetrySampler
 import com.abyss.tools.privilege.AbyssDeviceAdminReceiver
 import com.abyss.tools.install.PackageInstallerApkGateway
 import com.abyss.tools.install.PublisherSignatures
+import com.abyss.tools.appearance.AppearancePublisher
+import com.abyss.tools.appearance.AppearanceSnapshotFactory
 import com.abyss.tools.plugin.api.PluginContract
 import com.abyss.tools.privilege.AndroidPrivilegeProbe
 import com.abyss.tools.privilege.PrivilegeRepository
+import com.abyss.tools.device.AndroidDeviceProbe
+import com.abyss.tools.device.DeviceRepository
+import com.abyss.tools.device.toDeviceFacet
 import java.io.File
 
 /**
@@ -146,6 +156,13 @@ object ServiceRegistry {
 
     /** 深渊agent 直达下载（FEAT-037，Guru 发布仓通道 + 镜像链 + 网关安装）。 */
     lateinit var agentRelease: AgentReleaseManager
+
+    /**
+     * N-APR-001 · 外观快照发布器（abyss-appearance-v1 契约，D-1 单一事实源）：
+     * 设置仓储经 AppearanceSnapshotFactory 解析 → 验签 → AppearanceProvider
+     * 下发给三个引擎级插件；设置变更经 AppearancePublishObserver 即时重发布。
+     */
+    lateinit var appearancePublisher: AppearancePublisher
 
     /**
      * APK 安装网关（N-AUPD-001 起对功能页暴露）：宿主自更新 / 插件安装 / 应用更新
@@ -177,7 +194,6 @@ object ServiceRegistry {
     lateinit var disguiseSettings: DisguiseSettings
 
     /** 深渊护盾（病毒拦截 / 锁机自救）的本地配置。 */
-    lateinit var guardSettings: GuardSettings
 
     /** 应用管理器的已装应用数据源（PackageManager 实现，内存缓存）。 */
     lateinit var appInfoProvider: AppInfoProvider
@@ -187,6 +203,57 @@ object ServiceRegistry {
      * 仪表盘 / 功能页 / 引导页 / 伪装模式卡全部消费同一份快照。
      */
     lateinit var privilegeRepository: PrivilegeRepository
+
+    /**
+     * 设备环境读数单一事实源（N-DPR-001 FR-008，P3）：`StateFlow<DeviceProfile?>`
+     * 去重扇出；兼容性组合层输出伴生流（`compatibility`——UI 唯一消费形态，
+     * N-DCP-001 §3.6 强制句②）。装配在归墟门面之后（通道二依赖 nexusShellGateway）。
+     */
+    lateinit var deviceRepository: com.abyss.tools.device.DeviceRepository
+
+    /**
+     * 权限后端注册表（N-RTB-001 FR-003，P2-B）：双轨分离的注册 / 发现面——
+     * 纯 JVM、零放行（授权仍唯一经 [PrivilegeClient]；本注册表不构成任何取权入口）。
+     * Track B 研究占位（RM-007 四路线）启动即登记；Track A 后端（ROOT_SU）P4 落地。
+     */
+    lateinit var backendRegistry: com.abyss.tools.core.privilege.backend.BackendRegistry
+
+    /**
+     * P4 权限执行引擎（N-RTB-001 FR-011 16 阶段闭环）：PreFlight 资格门 → 后端
+     * 发现 / 实查 → 用户显式确认（引擎不代答）→ su 授权 → 身份断言 → 后置
+     * 验证 → 会话 + 审计。并发互斥（同后端在途请求独占）；零任意命令面。
+     */
+    lateinit var privilegeEngine: com.abyss.tools.core.privilege.backend.rootsu.PrivilegeExecutionEngine
+
+    /**
+     * P4 权限中心控制器（FR-016/017 UI 唯一执行入口）：后端只读状态扇出 +
+     * [com.abyss.tools.backend.PrilegeCenterController.runIdentityProbe] 用户
+     * 点击触发（零启动 / 自动执行路径）+ 授权确认对话框挂起门。
+     */
+    lateinit var privilegeCenter: com.abyss.tools.backend.PrivilegeCenterController
+
+    /**
+     * P5 远程签名档案链（N-DCP-001 FR-006/007，DC-027）：拉取 → 验签 →
+     * parseAndValidate + 防回滚 → minApp → 接收（缓存 + 本会话 CURRENT）。
+     * 组合层 `records` / `dataSource` 提供方唯一同源（G-11 会话 = 进程生命周期）。
+     */
+    lateinit var compatArchiveChain: com.abyss.tools.core.device.archive.CompatArchiveChain
+
+    /** 档案链（装配顺序防御：未装配返回 null）。 */
+    fun compatArchiveChainOrNull(): com.abyss.tools.core.device.archive.CompatArchiveChain? =
+        if (this::compatArchiveChain.isInitialized) compatArchiveChain else null
+
+    /** 档案链刷新（页面进入 / 手动重探触发；启动装配期已拉取一次）。 */
+    fun refreshCompatArchive() {
+        runtimeScope.launch {
+            // 理由：刷新失败保持既有来源层（链层每步独立 fail-closed，不反噬调用方）
+            runCatching { compatArchiveChainOrNull()?.refresh() }
+        }
+    }
+
+    /** 权限中心控制器（装配顺序防御：未装配返回 null，UI 如实展示未装配态）。 */
+    fun privilegeCenterOrNull(): com.abyss.tools.backend.PrivilegeCenterController? =
+        if (this::privilegeCenter.isInitialized) privilegeCenter else null
 
     // ── N-NXS：归墟引擎（第 7 Provider / 唯一取权入口 / 常驻 Binder 监控）─────
 
@@ -298,12 +365,49 @@ object ServiceRegistry {
     fun nexusFacet(): NexusFacet = runCatching { nexusRuntime.state.value.toFacet() }
         .getOrDefault(NexusFacet.UNPROBED)
 
-    /** Root 激活归墟；返回人话结果（UI 直接展示），并触发一次重探。 */
+    /**
+     * 设备环境读数在统一权限快照里的展示面（N-DPR-001 §5，P3）。
+     * 装配顺序防御：设备仓储晚于首帧权限探测装配时如实「未探测」，绝不猜。
+     */
+    fun deviceFacet(): com.abyss.tools.core.common.DeviceFacet =
+        deviceRepositoryOrNull()?.profile?.value?.toDeviceFacet()
+            ?: com.abyss.tools.core.common.DeviceFacet.UNPROBED
+
+    /** 设备仓储（装配顺序防御：未装配返回 null）。 */
+    fun deviceRepositoryOrNull(): com.abyss.tools.device.DeviceRepository? =
+        if (this::deviceRepository.isInitialized) deviceRepository else null
+
+    /**
+     * Root 激活归墟（P11-C · F-4 收口后形态）。
+     *
+     * 不再直接执行 su——启动规格组装后经 `PrivilegeExecutionEngine` 完整授权
+     * 闭环（资格门 → 用户确认对话框（权限后端分区）→ su 管理器授权 → 身份
+     * 断言 ≥ ROOT_UID → 载荷提交 `RootShellGateway.spawn` → 会话 + 审计）。
+     * 结果经权限中心 lastResultHint / 诊断日志呈现；spawn 提交成功后重探
+     * Binder（daemon 就绪由探测独立裁决）。
+     */
     fun startNexus(): String {
         val apkPath = appContextRef?.packageCodePath ?: return "无法获取 APK 路径"
-        val attempt = NexusStarter.start(apkPath)
-        nexusRuntime.refresh()
-        return attempt.note
+        val spec = NexusStarter.buildStartSpec(apkPath)
+        return spec.fold(
+            onFailure = { "环境缺失，拒绝启动：${it.message}" },
+            onSuccess = { startSpec ->
+                val center = runCatching { privilegeCenterOrNull() }.getOrNull() // 理由：装配期防御——未装配按 fail-closed 人话处理
+                if (center == null) {
+                    "ROOT_SU 执行引擎未装配，无法 Root 启动——请改用下方 ADB 激活命令"
+                } else {
+                    center.runNexusDaemonStart(startSpec) { note ->
+                        DiagnosticsLog.info(
+                            DiagnosticsLog.Kind.GENERAL,
+                            "nexus",
+                            note,
+                        )
+                        nexusRuntime.refresh()
+                    }
+                    "已发起 Root 启动（授权闭环：待确认与 su 授权，结果见「权限后端」分区）"
+                }
+            },
+        )
     }
 
     /** 应用内无线调试（配对 + 连接执行）；私钥只存在应用私有目录。 */
@@ -325,6 +429,18 @@ object ServiceRegistry {
      * 经无线调试连接端口拉起归墟常驻服务，并等待 Binder 就绪。
      * 启动命令放进独立会话（setsid），连接断开后常驻服务继续运行。
      */
+    /** 内置特权：经当前特权通道授予一项权限并读回，返回一句人话结论（双壳同构入口）。 */
+    suspend fun grantBuiltinPrivilege(privilege: com.abyss.tools.core.shell.BuiltinPrivilegeCommands.Privilege): String {
+        val pkg = appContextRef?.packageName ?: return "无法获取应用包名"
+        val note = com.abyss.tools.privilege.BuiltinPrivilegeGranter.grantNote(
+            gateway = nexusShellGateway,
+            privilege = privilege,
+            pkg = pkg,
+        )
+        privilegeRepository.refresh()
+        return note
+    }
+
     suspend fun startViaWireless(host: String, port: Int): String = withContext(Dispatchers.IO) {
         val apkPath = appContextRef?.packageCodePath ?: return@withContext "无法获取 APK 路径"
         val start = NexusStarter.adbCommand(apkPath).replace("'", "'\\''")
@@ -411,8 +527,19 @@ object ServiceRegistry {
         // 门控已生效）。
         hudTheme = HudThemeController(appContext)
         disguiseSettings = DisguiseSettings(appContext)
-        guardSettings = GuardSettings(appContext)
         appInfoProvider = PackageManagerProvider(appContext)
+
+        // ── N-APR-001 外观快照发布链（D-1 单一事实源）──────────────────────
+        //  工厂读 settings / hudTheme 解析「已生效外观」，先验签后发布；
+        //  Provider（manifest 声明 com.abyss.tools.appearance）按需重算下发。
+        //  装配期即发布一次：宿主刚启动、插件先来查询时 Hub 已有载荷。
+        appearancePublisher = AppearancePublisher(
+            context = appContext,
+            snapshotProvider = {
+                AppearanceSnapshotFactory.build(appContext, settings, hudTheme.effectiveMotion)
+            },
+        )
+        appearancePublisher.refresh()
 
         // ── N-EXP-003 诊断日志（M1）：本地沙箱环形缓冲 + 滚动文件，零外传 ──
         DiagnosticsLog.attachLogDir(File(appContext.filesDir, "diag"))
@@ -434,7 +561,14 @@ object ServiceRegistry {
         // delegate 必须是直连实现 —— 镜像改写由装饰器按源自控，叠一层
         // MirroredTransport 会双重择镜。
         val directTransport: HttpTransport = OkHttpTransport()
-        val baseTransport: HttpTransport = MirroredTransport(directTransport, mirrorRouter)
+        val mirroredTransport = MirroredTransport(directTransport, mirrorRouter)
+        val baseTransport: HttpTransport = mirroredTransport
+        // 收敛网络重置入口：清空保活连接（下载 + 探测）+ 镜像失败冷却记忆
+        mirrorRouter.onNetworkReset = {
+            OkHttpTransport.resetConnections()
+            MirrorLatencyProbe.resetConnections()
+            mirroredTransport.resetFailures()
+        }
 
         // ── N-SEC-001 清单 detached 签名验签装饰器（M1 默认开启，fail-closed） ──
         // 版本清单 / 插件索引 / 插件补丁通道 三份清单均走 .minisig 验签；
@@ -472,7 +606,11 @@ object ServiceRegistry {
         // ARC-011：权限能力探测 + 快照仓储（init 即探测一次，首帧不展示假态）
         // N-NXS-001 FR-003：归墟运行态并入同一份快照 —— 探测时延迟读取，装配顺序无关。
         privilegeRepository = PrivilegeRepository(
-            AndroidPrivilegeProbe(appContext, nexusState = { nexusFacet() }),
+            AndroidPrivilegeProbe(
+                appContext,
+                nexusState = { nexusFacet() },
+                deviceState = { deviceFacet() },
+            ),
         )
 
         // N-DO-001：设备管理器面板网关（官方 DPM 通道，receiver 组件名在此装配）
@@ -542,7 +680,7 @@ object ServiceRegistry {
             channelStatus = { ShizukuMonitor.current() },
         )
         nexusShellGateway = nexusFacade
-        // 后台组件（Receiver / Service）经 ShellGatewayHub 取到同一份「内置优先」门面（ADR-022）
+        // 后台组件（Receiver / Service）经 ShellGatewayHub 取到同一份「内置优先」门面（ADR-024）
         ShellGatewayHub.install { nexusFacade }
         // 执行流水 → 输出小窗：功能页不必各自实现「显示输出与失败原因」。
         ExecJournal.addListener(execConsoleFeed)
@@ -567,6 +705,175 @@ object ServiceRegistry {
         runtimeScope.launch {
             nexusRuntime.state.collect { privilegeRepository.refresh() }
         }
+        // P2-B（N-RTB-001 FR-003）：权限后端注册表——Track B 研究占位（RM-007
+        // 四路线，零可执行逻辑）启动即登记；Track A（ROOT_SU）P4 落地。注册表
+        // 只做注册 / 发现，零放行面（授权仍唯一经 PrivilegeClient，I-9 不变）。
+        backendRegistry = com.abyss.tools.core.privilege.backend.BackendRegistry().also { registry ->
+            com.abyss.tools.core.privilege.backend.research.RESEARCH_BACKENDS.forEach(registry::register)
+        }
+
+        // P4（N-RTB-001 FR-009/010）：Track A ROOT_SU 后端注册进真注册表——
+        // 探测事实由宿主装配一处采集（RootBackendAssembly），注册失败 fail-soft
+        // 落诊断（引擎按未注册如实拒绝，绝不假可用）。
+        // P11-C（F-4）：RootShellGateway 提升到装配处单实例——同一实例既作后端
+        // 内部通道（GatewayRootExecChannel）又作引擎载荷执行器底层（spawn），
+        // su 执行面收敛单点（全仓唯一 su 落点不变）。
+        val rootSuGateway = com.abyss.tools.core.shell.RootShellGateway()
+        val rootSuBackend = runCatching { // 理由：装配失败 fail-soft 落诊断——引擎按未注册如实拒绝，不假可用
+            com.abyss.tools.backend.createRootSuBackend(appContext, rootSuGateway).also { backendRegistry.register(it) }
+        }.getOrElse {
+            DiagnosticsLog.warn(
+                DiagnosticsLog.Kind.GENERAL,
+                subject = "privilege-backend",
+                message = "ROOT_SU 后端装配失败：${it.message ?: it.javaClass.simpleName}",
+            )
+            null
+        }
+
+        // P11-B（N-RTB-001 FR-023/024，死锁② D2-2/D2-5）：多模式后端视图注册——
+        // shizuku-shell / dhizuku / device-admin / nexus-daemon（登记视图）/
+        // adb-wireless-local（OPEN-2 占位）。**全部只建立视图与能力描述**
+        //（五面分离）：不接线操作执行面（P11-D）、不发起授权动作、不激活
+        // daemon、零放行面（授权仍唯一经 PrivilegeClient / allows()——I-1/I-9）。
+        runCatching { // 理由：视图装配失败 fail-soft 落诊断——其余后端照常登记，总览按缺行如实
+            listOf(
+                com.abyss.tools.backend.MultiBackendAssembly.createShellProviderBackend(appContext),
+                com.abyss.tools.backend.MultiBackendAssembly.createDhizukuBackend(appContext),
+                com.abyss.tools.backend.MultiBackendAssembly.createDeviceAdminBackend(appContext),
+                com.abyss.tools.backend.MultiBackendAssembly.createNexusDaemonBackend(nexusRuntime),
+                com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessPlaceholderBackend,
+            ).forEach { backendRegistry.register(it) }
+        }.onFailure {
+            DiagnosticsLog.warn(
+                DiagnosticsLog.Kind.GENERAL,
+                subject = "privilege-backend",
+                message = "P11-B 后端视图装配失败（其余后端照常登记）：${it.message ?: it.javaClass.simpleName}",
+            )
+        }
+
+        // ── P5（N-DCP-001 FR-006/007，DC-027）：远程签名档案链 ──────────────
+        //  信任链 = 拉取（字节对）→ minisign detached 验签 → parseAndValidate
+        //  矩阵 + 防回滚（高水位）→ minApp 比较 → 接收（缓存落盘 + 本会话
+        //  REMOTE_CURRENT）。会话边界（G-11 定案）= 进程生命周期：重启后
+        //  缓存降级 REMOTE_CACHED（不具资格）。读取层级 REMOTE_CURRENT →
+        //  REMOTE_CACHED → LOCAL_BUILTIN → NONE 逐层降级、每层过校验。
+        //  诚实边界：拉取点为契约约定落点，当前无生产档案资产——拉取失败
+        //  如实降级（内置空档案集 = 全 UNKNOWN），绝不伪造「已接收」。
+        compatArchiveChain = com.abyss.tools.core.device.archive.CompatArchiveChain(
+            fetch = com.abyss.tools.device.CompatArchiveAssembly.httpFetch(
+                com.abyss.tools.core.common.CompatArchiveChannels.COMPAT_ARCHIVE_JSON,
+            ),
+            builtin = com.abyss.tools.device.CompatArchiveAssembly.builtin(appContext),
+            store = com.abyss.tools.device.CompatArchiveAssembly.fileStore(appContext),
+            hostVersion = { AppInfo.version },
+            trustedKeys = com.abyss.tools.core.common.security.ChannelSignatureVerifier.TRUSTED_KEYS,
+            onEvent = { event ->
+                DiagnosticsLog.info(
+                    DiagnosticsLog.Kind.GENERAL,
+                    subject = "compat-archive",
+                    message = "档案链事件：$event",
+                )
+            },
+        )
+        runCatching { compatArchiveChain.loadInitial() } // 理由：启动装载失败按 NONE 态（各层已独立 fail-closed，不阻断启动）
+        // 理由：启动拉取失败按层级降级（内置兜底——诊断事件已由链层落账）
+        runtimeScope.launch { runCatching { compatArchiveChain.refresh() } }
+
+        // P3（N-DPR-001 FR-002/008）：设备环境读数仓储——通道二经 nexusShellGateway
+        //（I-10 唯一取权入口，只读不取权）；特权通道可用性随归墟运行态扇出，
+        // 变化即自动重探。P5 集成：组合层档案 / 来源层桥接档案链（同源事实——
+        // 组合层 verdict 的 dataSource 与链路来源层同拍快照）。
+        // P10（DC-028 / DL-019）：设备档案仓库——本地型号档案 + 运行时观测（零上传）；
+        // 事件桥到诊断日志（只记层级 / 原因 / entryId，不记档案内容）。
+        val deviceArchive = com.abyss.tools.device.DeviceArchiveAssembly.registry(appContext) { event ->
+            DiagnosticsLog.info(
+                DiagnosticsLog.Kind.GENERAL,
+                subject = "device-archive",
+                message = "档案事件：$event",
+            )
+        }
+        runCatching { deviceArchive.load() } // 理由：装载失败按注册表自身的 fail-closed 语义（损坏隔离 / 只读 / 内存态）处理，不阻断启动
+
+        // P11-B 死锁②（FR-024 / D2-2）：设备探测 shell 侧采集入口与归墟 daemon
+        // 解耦——「任一 shell 通道 S2∧S3」即可采集；daemon 就绪只是通道之一。
+        // Shizuku 通道事实经 ShizukuMonitor 监听扇出（授权态变化即重探）；探测
+        // 命令面不变（六条固定只读命令、27 键白名单——本处只改采集入口判定）。
+        val p11ShellChannelReady = com.abyss.tools.backend.shizukuChannelReadinessFlow()
+        ShizukuMonitor.addListener {
+            p11ShellChannelReady.value = com.abyss.tools.backend.ShellAvailabilityPolicy.shellChannelReady(it)
+        }
+        deviceRepository = com.abyss.tools.device.DeviceRepository(
+            // P9：本地通道读取器（/proc、GL、设置、包可见性——零权限；唯一 Android 触点）
+            probe = com.abyss.tools.device.AndroidDeviceProbe(
+                gateway = nexusShellGateway,
+                local = com.abyss.tools.device.AndroidLocalReaders(appContext),
+            ),
+            archive = deviceArchive,
+            shellAvailability = kotlinx.coroutines.flow.combine(
+                nexusRuntime.state.map { it.toFacet().ready },
+                p11ShellChannelReady,
+            ) { daemonReady, channelReady ->
+                com.abyss.tools.backend.ShellAvailabilityPolicy.collectionReady(daemonReady, channelReady)
+            }.distinctUntilChanged(),
+            records = { compatArchiveChain.currentProfiles() },
+            dataSource = { compatArchiveChain.currentDataSource() },
+            registry = com.abyss.tools.core.device.compose.AdapterRegistryQuery { backendRegistry.isRegistered(it) },
+        )
+        // P5 集成：档案链状态变化（接收 / 降级）即重算组合层 verdict——
+        // 组合层输出与档案来源层保持同拍（ADR-020 D-4 同款扇出模式；探测
+        // 只读链状态、不反向触发档案拉取，两侧不成环）。
+        runtimeScope.launch {
+            compatArchiveChain.state.collect { deviceRepository.refresh() }
+        }
+
+        // P4（N-RTB-001 FR-011~013）：执行闭环引擎 + JSONL 会话存储 + 权限中心
+        // 控制器。会话存储与 SessionLog 同构（ReentrantLock 串行追加；INCOMPLETE
+        // 恢复扫描保持原样不误记成功——仅落一条诊断计数）。
+        if (rootSuBackend != null) {
+            val privilegeSessionStore = com.abyss.tools.core.privilege.backend.rootsu.FileExecutionSessionStore(
+                File(appContext.filesDir, "session/privilege-sessions.jsonl"),
+            )
+            runCatching { privilegeSessionStore.recoverIncomplete() } // 理由：恢复扫描失败仅少一条诊断计数（会话本身不受影响）
+                .onSuccess { recovered ->
+                    if (recovered.isNotEmpty()) {
+                        DiagnosticsLog.warn(
+                            DiagnosticsLog.Kind.GENERAL,
+                            subject = "privilege-backend",
+                            message = "上次退出存在 ${recovered.size} 条未完成执行会话（已如实保留 INCOMPLETE）",
+                        )
+                    }
+                }
+            privilegeEngine = com.abyss.tools.core.privilege.backend.rootsu.PrivilegeExecutionEngine(
+                registry = backendRegistry,
+                sessionStore = privilegeSessionStore,
+                audit = com.abyss.tools.backend.PrivilegeCenterController.auditBridge(),
+                // P11-C（F-4）：引擎载荷执行器——授权闭环内提交归墟 daemon 启动
+                // 命令（RootShellGateway.spawn，早退探测；引擎是唯一调用方）。
+                payloadExecutor = com.abyss.tools.core.privilege.backend.rootsu.OperationPayloadExecutor { payload ->
+                    when (payload) {
+                        is com.abyss.tools.core.privilege.backend.rootsu.OperationPayload.NexusDaemonStart ->
+                            rootSuGateway.spawn(payload.spec.shellCommand())
+                    }
+                },
+                // P11-D（F-4 NOTE-1）：apkPath 等值断言事实源——本包代码路径（系统提供单源）
+                apkPathPolicy = com.abyss.tools.core.privilege.backend.rootsu.ApkPathPolicy { appContext.packageCodePath },
+            )
+            privilegeCenter = com.abyss.tools.backend.PrivilegeCenterController(
+                appContext = appContext,
+                registry = backendRegistry,
+                backend = rootSuBackend,
+                engine = privilegeEngine,
+                sessionStore = privilegeSessionStore,
+                deviceRepository = deviceRepository,
+                compatRecords = { compatArchiveChain.currentProfiles() },
+                // P11-B：操作目录（identity-probe 现役迁移——总览 S5 与矩阵同源）+
+                // grant 轴能力快照（NexusSnapshot.capabilities 只读消费）
+                catalog = com.abyss.tools.core.privilege.backend.ops.OperationCatalog.createDefault(),
+                nexusCapabilities = {
+                    runCatching { privilegeClient.snapshot().capabilities }.getOrDefault(emptySet()) // 理由：快照读取失败按空集（grant 轴 fail-closed）
+                },
+            )
+        }
         // ADR-020 D-4 授权点桥：会话令牌签发前经归墟取权裁决（双读窗口见 NexusMigration）。
         // 取权口径同步桥接到 Binder 线程；唯一取权入口仍是 PrivilegeClient。
         val hostGrantGate = HostGrantGate(
@@ -581,12 +888,16 @@ object ServiceRegistry {
         // ── N-VIZ-001 本地遥测（M3）──────────────────────────────────────
         // 仅挂采样器与诊断出口（零作业：WorkManager 周期任务只有用户在
         // 「设备健康时间线」页开启开关后才 enqueue —— 冷启动零后台动作）。
-        TelemetryHub.sampler = DeviceTelemetrySampler(appContext, shellGateway)
+        // F-3（P11-C）：后台只读命令改经归墟门面（I-10 同一取权链）——不再
+        // 直连 ShizukuShellGateway.shared；行为零变化（纯注入面迁移，
+        // 快照无能力时 fail-closed，与通道断开同收敛）。
+        TelemetryHub.sampler = DeviceTelemetrySampler(appContext, nexusShellGateway)
 
         // ── N-SCN-002 场景引擎自动套用 ─────────────────────────────────────
         // 仅挂周期核验的网关挂点（零作业：WorkManager 周期任务只有用户在场景
         // 引擎页开启自动套用后才 enqueue —— 冷启动零后台动作）。
-        ScenarioAutoApplyHub.gatewayProvider = { shellGateway }
+        // F-3（P11-C）：同上——经门面取权，销记后台直连口径差。
+        ScenarioAutoApplyHub.gatewayProvider = { nexusShellGateway }
         TelemetryDiagnostics.sink = TelemetryDiagnostics { msg ->
             DiagnosticsLog.warn(
                 DiagnosticsLog.Kind.GENERAL,
@@ -639,7 +950,6 @@ object ServiceRegistry {
             resolver = DependencyResolver(hostAppVersion = AppInfo.version),
             grantIssuer = grantIssuer,
             trust = PackageCallerTrust(
-                context = appContext,
                 pluginSignersSha256 = PublisherSignatures.PLUGIN_SIGNERS_SHA256,
                 installed = { installedPluginVersions() },
                 // 动态登记：已装插件 manifest 的 packageName（hub 0.5.0 起透传）→
@@ -682,7 +992,7 @@ object ServiceRegistry {
         )
 
         // N-BG-001 §3.2：动态背景族（清单 / 解包 / 系统壁纸桥）。
-        backgroundRepository = BackgroundRepository(appContext)
+        backgroundRepository = BackgroundRepository(appContext.filesDir)
         mpkgExtractor = MpkgExtractor(backgroundRepository)
         systemWallpaperGateway = AndroidSystemWallpaperGateway(appContext)
 
@@ -809,6 +1119,7 @@ class AbyssApplication : Application() {
         ShizukuMonitor.ensureInit(this)
         ServiceRegistry.init(this)
         ServiceRegistry.warmUpRuntime()
+        registerMirrorNetworkObserver()
 
         // ── N-BP-002 事件触发动态注册（v0.10.25）──────────────────────────
         // 充电 / 电量 / 安装类广播属「非豁免隐式广播」：targetSdk ≥ 26 时清单
@@ -856,6 +1167,34 @@ class AbyssApplication : Application() {
         }
         // ③ DeviceAdminReceiver.onEnabled/onDisabled 在 receiver 内直接刷新
         // ④ 安装未知应用 / 悬浮窗 / Dhizuku 授权页返回：MainActivity.onResume
+    }
+
+    /**
+     * 网络 / 代理节点切换感知：清空 OkHttp 保活连接与镜像测速缓存，使下一次
+     * 「测速」和下载立即走当前链路 —— 修复「用户从无节点切到有节点后，GitHub
+     * 直连下载仍是原国内速度」（旧 TCP 保活连接 + 10 分钟旧测速缓存粘住）。
+     * registerDefaultNetworkCallback 无需额外权限，失败静默不阻断启动。
+     */
+    private fun registerMirrorNetworkObserver() {
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private fun onRouteChanged() {
+                // 单次入口同时作废旧测速缓存、保活连接与失败冷却记忆
+                ServiceRegistry.mirrorRouter.invalidateProbe()
+                DiagnosticsLog.info(
+                    DiagnosticsLog.Kind.NETWORK,
+                    "mirror-router",
+                    "网络链路变化：已清空保活连接与镜像测速缓存",
+                )
+            }
+
+            override fun onAvailable(network: Network) = onRouteChanged()
+            override fun onLost(network: Network) = onRouteChanged()
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) =
+                onRouteChanged()
+        }
+        // 可选能力探测：回调注册失败只影响测速缓存自动刷新，不影响下载与验签主链
+        runCatching { cm.registerDefaultNetworkCallback(callback) }
     }
 
     override fun onTerminate() {

@@ -1,0 +1,8 @@
+# N-ENG-012 · 超长文件拆分计划登记（fail-closed：每条例外必须带关联编号、
+# 「拆分计划」说明与「过期:vX.Y.Z」过期版本 —— 过期即红，续期须在评审给出
+# 新期限理由；文件降至 1500 行以内后请删除登记行，防僵尸台账）。
+#
+# 初始台账（2026-12-28 审查批次落库，主仓基线 v0.12.154 / code 323）：
+# 代码审查 R-02 / D2-04 初筛 >1500 行全部 5 件，与「所在模块零测试」（R-03）
+# 叠加，按审查 §6 第 2 项登记为限时债务 —— 到期未拆由第 34 步门禁红灯兜底。
+feature/statusbar/src/main/kotlin/com/abyss/tools/feature/statusbar/StatusBarTuningScreen.kt # <N-ENG-012> 限时债务：状态栏调整页（在线歌词 / 通知访问授予 / 底部弹层）随 PR #391 扩到 1584 行；拆分计划：把在线歌词与授予以次级卡片拆到独立文件（StatusBarLyricsCard / StatusBarGrantSheet），随 #391 的后续批次完成；过期:v0.13.0

@@ -101,6 +101,22 @@ data class NexusConsoleState(
     val sdkInt: Int = 0,
     /** ShizuPosed 检测结果（null = 暂不可读）。 */
     val shizuposed: ShizuposedStatus? = null,
+    /** P3 设备环境分区（N-DPR-001 FR-008）：设备读数（null = 未探测）。 */
+    val deviceEnvironment: com.abyss.tools.core.device.model.DeviceProfile? = null,
+    /** P3 设备分区：特权通道降级人话（null = 通道可用）。 */
+    val deviceChannelNote: String? = null,
+    /** P10：本机设备档案（型号档案 + 观测）；null = 档案仓库未装配或本机尚不可归档。 */
+    val deviceArchive: com.abyss.tools.core.device.archive.DeviceArchiveRecord? = null,
+    val deviceArchiveStatus: com.abyss.tools.core.device.archive.StoreStatus = com.abyss.tools.core.device.archive.StoreStatus.OK,
+    val deviceArchiveNote: String? = null,
+    /** 当前读数是否足以归档（false 时档案分区解释「为何没有档案」而不是「探测后自动登记」）。 */
+    val deviceArchiveArchivable: Boolean = false,
+    /** P3 兼容性分区（N-DCP-001 §3.6 强制句②）：组合层 verdict（组合层唯一消费形态；空 = 未探测）。 */
+    val compatibility: List<com.abyss.tools.core.device.compat.CompatVerdict> = emptyList(),
+    /** P4 权限后端分区（N-RTB-001 FR-016/017）：双轨展示 + 执行闭环入口（null = 未装配）。 */
+    val backendPanel: BackendPanelState? = null,
+    /** P5 档案来源层快照（FR-006 明示数据源与时间；null = 链未装配）。 */
+    val archiveSource: ArchiveSourceUi? = null,
 )
 
 @Composable
@@ -119,6 +135,9 @@ fun NexusConsoleScreen(
     onPairWireless: suspend (host: String, port: Int, code: String) -> String = { _, _, _ -> "" },
     /** 应用内经无线调试连接并启动归墟：地址、端口 → 一句人话结论。 */
     onStartWireless: suspend (host: String, port: Int) -> String = { _, _ -> "" },
+    onReprobeDevice: () -> Unit = {},
+    onRunIdentityProbe: () -> Unit = {},
+    onAnswerConfirmation: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     var selectedChannel by remember { mutableStateOf<NexusActivationChannel?>(null) }
@@ -148,6 +167,37 @@ fun NexusConsoleScreen(
 
         NexusStatusCard(state)
 
+        NexusTierCard(state, onOpenShizuku = onOpenShizuku)
+
+        // P3：设备环境检测 + 兼容性结果（N-RTB-001 FR-016 权限中心分区；
+        // 组合层 verdict 唯一消费形态——§3.6 强制句②）
+        DeviceEnvironmentCard(
+            profile = state.deviceEnvironment,
+            channelNote = state.deviceChannelNote,
+            onReprobe = onReprobeDevice,
+        )
+
+        // P10：本机设备档案分区（型号档案 + 观测；只读展示，不参与任何放行）
+        DeviceArchiveCard(
+            record = state.deviceArchive,
+            status = state.deviceArchiveStatus,
+            note = state.deviceArchiveNote,
+            archivable = state.deviceArchiveArchivable,
+        )
+
+        CompatCard(verdicts = state.compatibility, archiveSource = state.archiveSource)
+
+        // P4：权限后端分区（FR-016/017——双轨展示 + 身份验证执行闭环入口）
+        state.backendPanel?.let { panel ->
+            BackendPanel(
+                state = panel,
+                onRunIdentityProbe = onRunIdentityProbe,
+                onAnswerConfirmation = onAnswerConfirmation,
+            )
+        }
+
+        NexusProviderCard(state)
+
         NexusActivationCard(
             state = state,
             onCopy = { copyToClipboard(context, state.adbCommand) },
@@ -157,10 +207,6 @@ fun NexusConsoleScreen(
         NexusBuiltinPrivilegeCard(channelReady = shellChannelReady, onGrant = onGrantPrivilege)
 
         NexusShizuposedCard(status = state.shizuposed, onOpenShizuku = onOpenShizuku)
-
-        NexusTierCard(state, onOpenShizuku = onOpenShizuku)
-
-        NexusProviderCard(state)
 
         NexusDiagnosticsCard(state)
 

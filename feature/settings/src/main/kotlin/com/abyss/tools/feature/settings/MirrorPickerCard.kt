@@ -33,15 +33,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.abyss.tools.core.common.AbyssChannels
 import com.abyss.tools.core.common.MIRROR_AUTO
 import com.abyss.tools.core.common.MirrorCatalog
+import com.abyss.tools.core.common.MirrorRegion
+import com.abyss.tools.core.common.MirrorStrategy
 import com.abyss.tools.core.designsystem.component.ChipTone
-import com.abyss.tools.core.designsystem.component.StatusChip
-import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
-import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.update.MirrorLatencyProbe
 import com.abyss.tools.core.update.MirrorRouter
+import com.abyss.tools.core.update.formatMirrorSpeed
+import com.abyss.tools.core.update.probeMirrorChannels
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,16 +51,15 @@ import kotlinx.coroutines.withContext
  * 下载通道可选卡（N-UPD-005 · FR-006，更新分区简版）。
  *
  * 与插件中心 [MirrorSection]（feature:plugins）同偏好同路由器 —— 共用
- * `settings.downloadMirror` 与 [MirrorRouter.probeCache]，选择即刻生效
- * （MirrorRouter 经 provider 闭包实时读取，下一次检查更新 / 下载立即
+ * `settings.downloadMirror` 与 [MirrorRouter.speedCache] / [MirrorRouter.probeCache]，
+ * 选择即刻生效（MirrorRouter 经 provider 闭包实时读取，下一次检查更新 / 下载立即
  * 命中新镜像，无需重启）。**不抽共享组件、不反向依赖 feature:plugins**
  * （避免模块依赖环，§5.4.2 裁决）。
  *
  * 形态（ARC-013 §4.3 同款降级）：默认收起；标题行显示当前镜像 id +
- * 常驻测速按钮；展开 = 自动（延迟择优）/ 全量镜像 / 直连单选。
- * 测速 = [MirrorLatencyProbe] 双形态实测（RELEASE 用真实 APK 资产路径、
- * RAW 用 [AbyssChannels.PLUGIN_INDEX_JSON]），结果写共享 probeCache
- * （下载管线同批择优）。
+ * 常驻测速按钮；展开 = 自动（吞吐择优）/ 全量镜像 / 直连单选，每行带可见
+ * 「国内 / 国外」小标签与实测速度徽章。测速写共享缓存（下载管线同批择优），
+ * 测速前清空保活连接与旧缓存，用户切换代理节点后立即反映当前链路。
  *
  * 信任锚不变：镜像域白名单（MirrorCatalog.MIRROR_HOSTS 派生 +
  * FetchHostPolicy 递归还原）与全资产 SHA-256 校验不受本卡影响。
@@ -77,35 +77,33 @@ internal fun MirrorPickerCard(
     val scope = rememberCoroutineScope()
     var probing by remember { mutableStateOf(false) }
     var probes by remember { mutableStateOf<Map<String, Long?>>(emptyMap()) }
+    var speeds by remember { mutableStateOf<Map<String, Long?>>(emptyMap()) }
 
     // 进入卡片时若路由器已有新鲜缓存则直接展示（跨页面 / 二次进入免重测）
     LaunchedEffect(Unit) {
-        if (mirrorRouter.probeCache.isNotEmpty()) probes = mirrorRouter.probeCache
+        if (mirrorRouter.probeCache.isNotEmpty() || mirrorRouter.speedCache.isNotEmpty()) {
+            probes = mirrorRouter.probeCache
+            speeds = mirrorRouter.speedCache
+        }
+    }
+
+    val selectMirror: (String) -> Unit = { id ->
+        mirrorRouter.invalidateProbe()
+        onPreference(id)
     }
 
     val runProbe: () -> Unit = {
         if (!probing) {
             probing = true
             scope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    val probe = MirrorLatencyProbe()
-                    // Release 资产路径（APK 下载真实链路）+ raw 文本路径
-                    // （索引 / 清单）双形态实测；镜像各取其服务形态的值。
-                    val byRelease = probe.probeAll(AbyssChannels.RELEASE_PROBE_ASSET)
-                        .associate { it.mirror.id to it.latencyMs }
-                    val byRaw = probe.probeAll(AbyssChannels.PLUGIN_INDEX_JSON)
-                        .associate { it.mirror.id to it.latencyMs }
-                    buildMap {
-                        putAll(byRelease)
-                        byRaw.forEach { (id, latency) ->
-                            if (latency != null && (id !in this || this[id] == null)) {
-                                put(id, latency)
-                            }
-                        }
-                    }
+                val snapshot = withContext(Dispatchers.IO) {
+                    mirrorRouter.invalidateProbe()
+                    probeMirrorChannels(MirrorLatencyProbe())
                 }
-                probes = result
-                mirrorRouter.probeCache = result // 共享缓存：下载管线同批择优
+                probes = snapshot.latencyByMirror
+                speeds = snapshot.speedByMirror
+                mirrorRouter.probeCache = snapshot.latencyByMirror // 共享缓存：下载管线同批择优
+                mirrorRouter.speedCache = snapshot.speedByMirror
                 probing = false
             }
         }
@@ -166,27 +164,31 @@ internal fun MirrorPickerCard(
             if (expanded) {
                 Spacer(Modifier.size(8.dp))
 
-                // ── 自动（延迟择优）───────────────────────────────────
+                // ── 自动（吞吐择优）───────────────────────────────────
                 MirrorPickRow(
-                    title = "自动（延迟择优）",
-                    host = "按实测延迟排序，失败自动回退",
-                    latency = if (probes.isEmpty()) null else -1L, // -1 = 有数据哨兵
+                    title = "自动（吞吐择优）",
+                    host = "按实测下载速度排序，失败自动回退",
+                    region = null,
+                    speedBps = if (speeds.isEmpty()) null else -1L, // -1 = 有数据哨兵
+                    latencyMs = null,
                     selected = preference == MIRROR_AUTO,
-                    onClick = { onPreference(MIRROR_AUTO) },
+                    onClick = { selectMirror(MIRROR_AUTO) },
                 )
 
                 Spacer(Modifier.size(6.dp))
 
                 // ── 全量镜像 ──────────────────────────────────────────
                 MirrorCatalog.all
-                    .filter { it.strategy != com.abyss.tools.core.common.MirrorStrategy.DIRECT }
+                    .filter { it.strategy != MirrorStrategy.DIRECT }
                     .forEachIndexed { index, mirror ->
                         MirrorPickRow(
                             title = mirror.label,
                             host = mirror.host,
-                            latency = probes[mirror.id],
+                            region = mirror.region,
+                            speedBps = speeds[mirror.id],
+                            latencyMs = probes[mirror.id],
                             selected = preference == mirror.id,
-                            onClick = { onPreference(mirror.id) },
+                            onClick = { selectMirror(mirror.id) },
                         )
                         if (index < MirrorCatalog.all.size - 2) Spacer(Modifier.size(6.dp))
                     }
@@ -196,10 +198,12 @@ internal fun MirrorPickerCard(
                 // 直连（兜底，永在列）
                 MirrorPickRow(
                     title = MirrorCatalog.DIRECT.label,
-                    host = "github.com 直连",
-                    latency = probes[MirrorCatalog.DIRECT.id],
+                    host = "github.com 直连（节点生效后自动重测）",
+                    region = MirrorCatalog.DIRECT.region,
+                    speedBps = speeds[MirrorCatalog.DIRECT.id],
+                    latencyMs = probes[MirrorCatalog.DIRECT.id],
                     selected = preference == MirrorCatalog.DIRECT.id,
-                    onClick = { onPreference(MirrorCatalog.DIRECT.id) },
+                    onClick = { selectMirror(MirrorCatalog.DIRECT.id) },
                 )
             }
         }
@@ -217,7 +221,9 @@ private fun currentMirrorLabel(preference: String): String = when {
 private fun MirrorPickRow(
     title: String,
     host: String,
-    latency: Long?,
+    region: MirrorRegion?,
+    speedBps: Long?,
+    latencyMs: Long?,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -238,45 +244,56 @@ private fun MirrorPickRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                 RadioButton(selected = selected, onClick = onClick)
                 Spacer(Modifier.width(4.dp))
                 Column {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        // N-UI-002 FR-003：信息文字显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            // N-UI-002 FR-003：信息文字显式取色（onSurface）
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                        if (region != null) {
+                            Spacer(Modifier.size(6.dp))
+                            LabeledStatusChip(
+                                text = region.label,
+                                tone = if (region == MirrorRegion.DOMESTIC) ChipTone.INFO else ChipTone.NEUTRAL,
+                            )
+                        }
+                    }
                     Text(
                         text = host,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (latencyMs != null) {
+                        Text(
+                            text = "TTFB ${latencyMs} ms",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-            MirrorLatencyChip(latency)
+            Spacer(Modifier.size(8.dp))
+            MirrorSpeedChip(speedBps)
         }
     }
 }
 
-/** 延迟徽章：三态色阶 + 未测态；-1 = 「自动」行的有数据哨兵。 */
+/** 速度徽章：可见吞吐文字 + 三态色阶；-1 = 「自动」行的有数据哨兵。 */
 @Composable
-private fun MirrorLatencyChip(latency: Long?) {
-    val text = when {
-        latency == null -> "未测速"
-        latency == -1L -> "已就绪"
-        latency < 300 -> "${latency} ms"
-        latency < 1_000 -> "${latency} ms"
-        else -> "${latency / 1000.0} s"
-    }
+private fun MirrorSpeedChip(speedBps: Long?) {
     val tone = when {
-        latency == null -> ChipTone.NEUTRAL
-        latency == -1L -> ChipTone.OK
-        latency < 300 -> ChipTone.OK
-        latency < 1_000 -> ChipTone.WARN
+        speedBps == -1L -> ChipTone.OK
+        speedBps == null || speedBps < 0 -> ChipTone.NEUTRAL
+        speedBps >= 1_000_000L -> ChipTone.OK
+        speedBps >= 200_000L -> ChipTone.WARN
         else -> ChipTone.ERROR
     }
-    StatusChip(text, tone)
+    val text = if (speedBps == -1L) "已就绪" else formatMirrorSpeed(speedBps)
+    LabeledStatusChip(text, tone)
 }

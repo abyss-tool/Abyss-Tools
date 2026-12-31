@@ -8,6 +8,10 @@ package com.abyss.tools.core.privilege
  *  - 通过 `env -u CLASSPATH` 只 unset `CLASSPATH`；
  *  - `-Djava.class.path=<本 APK>` 指向自身 APK；
  *  - `--nice-name=abyss_nexusd` 与 Android 侧 `NexusMain` 对齐。
+ *
+ * P11-D（F-4 NOTE-3）：`su -c` 包装方法已删除——Root 激活路径唯一经引擎授权点
+ * （`PrivilegeExecutionEngine` → 封闭载荷 → `RootShellGateway.spawn`，su 单落点
+ * 由 I-13 门禁钉死）；本类不再提供任何 su 命令渲染面。
  */
 data class NexusStartSpec(
     val apkPath: String,
@@ -33,9 +37,6 @@ data class NexusStartSpec(
     /** 完整 shell 命令（仅 unset CLASSPATH，保留 BOOTCLASSPATH）。 */
     fun shellCommand(): String =
         "env -u ${BootEnv.CLASSPATH} ${appProcessTokens().joinToString(" ") { shellQuote(it) }}"
-
-    /** `su -c` 包装（Root 激活路径）。 */
-    fun suCommand(): String = "su -c ${shellQuote(shellCommand())}"
 
     /** `adb shell` 包装（无线调试 / 电脑 ADB 激活路径）。 */
     fun adbCommand(): String = "adb shell ${shellQuote(shellCommand())}"

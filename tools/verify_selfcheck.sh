@@ -7,7 +7,7 @@
 # 分段与自检分层的对应：
 #   clone    AC-C1..C5  21 仓齐全 / origin 指向 / 工作树干净 / HEAD 与远端推送同日 /
 #                       归档口径（API ↔ 治理台账 ↔ 插件索引）/ 历史完整（非浅克隆）
-#   main     L1          主仓 28 步 Python 门禁 + 归档仓治理审计（离线 + 自测）；
+#   main     L1          主仓 37 步 Python 门禁 + 归档仓治理审计（离线 + 自测）；
 #                       SELFCHECK_GRADLE=1 时追加 Gradle 双变体构建与单测
 #   sub      L2 / L3    插件中心 / 发布仓 / 活跃引擎插件 —— 与各仓 CI 同一组命令
 #   preview  L1 / L3    预览仓 18 步门禁 + 预览边界四项 + PR 守卫自测
@@ -253,8 +253,8 @@ check_history() {
 
 # ── main：L1 主仓门禁 ──────────────────────────────────────────────────
 section_main() {
-  echo "═══ main 段：主仓门禁（N-ENG-001 · 28 步）与归档仓治理审计"
-  step "主仓 28 步 Python 门禁（local_gate.sh --jvm）" "$MAIN_ROOT" bash tools/local_gate.sh --jvm
+  echo "═══ main 段：主仓门禁（N-ENG-001 · 36 步）与归档仓治理审计"
+  step "主仓 37 步 Python 门禁（local_gate.sh --jvm）" "$MAIN_ROOT" bash tools/local_gate.sh --jvm
   step "归档仓治理审计（离线等价判定）" "$MAIN_ROOT" python3 tools/audit_archived_repos.py --offline
   step "归档仓治理审计（门禁自测）" "$MAIN_ROOT" python3 tools/audit_archived_repos.py --self-test
   if [ "${SELFCHECK_GRADLE:-0}" = "1" ]; then

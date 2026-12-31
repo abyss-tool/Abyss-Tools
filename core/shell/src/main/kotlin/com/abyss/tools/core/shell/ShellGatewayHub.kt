@@ -1,7 +1,7 @@
 package com.abyss.tools.core.shell
 
 /**
- * 后台组件取 shell 门面的唯一入口（ADR-022）。
+ * 后台组件取 shell 门面的唯一入口（ADR-024）。
  *
  * feature 模块不能反向依赖 :app，广播接收器 / 前台服务拿不到 ServiceRegistry。
  * 过渡期这些组件直接取 [ShizukuShellGateway]，绕开了「内置优先」的归墟门面：

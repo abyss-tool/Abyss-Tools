@@ -16,7 +16,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 
@@ -387,30 +389,28 @@ private fun StandbyBucketCard(
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(8.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            StandbyBucket.entries.take(3).forEach { option ->
-                FilterChip(
-                    selected = bucket == option,
-                    onClick = { onSet(pkg, option) },
-                    enabled = !busy && pkg.isNotBlank(),
-                    label = { Text(option.label) },
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            StandbyBucket.entries.drop(3).forEach { option ->
-                FilterChip(
-                    selected = bucket == option,
-                    onClick = { onSet(pkg, option) },
-                    enabled = !busy && pkg.isNotBlank(),
-                    label = { Text(option.label) },
-                )
+        // GH #395：待机桶单选由 FilterChip 收敛为 M3 分段按钮（两组各 3 档）
+        val bucketRows = listOf(StandbyBucket.entries.take(3), StandbyBucket.entries.drop(3))
+        bucketRows.forEach { row ->
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                row.forEachIndexed { index, option ->
+                    HudSegmentedButton(
+                        selected = bucket == option,
+                        // HudSegmentedButton 无 enabled 参数：交互门禁在点击侧等价于原 FilterChip
+                        onClick = { if (!busy && pkg.isNotBlank()) onSet(pkg, option) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = row.size),
+                        label = {
+                            Text(
+                                text = option.label,
+                                style = if (bucket == option) {
+                                    MaterialTheme.typography.labelLargeEmphasized
+                                } else {
+                                    MaterialTheme.typography.labelLarge
+                                },
+                            )
+                        },
+                    )
+                }
             }
         }
         Spacer(Modifier.size(4.dp))

@@ -24,6 +24,18 @@ package com.abyss.tools.core.common
 enum class MirrorStrategy { DIRECT, PREFIX, HOST_SWAP }
 
 /**
+ * 通道地理归属（UI 侧「国内 / 国外」小标签的单一事实源）。
+ *
+ * 说明：仅表示服务端面向的网络区域，不代表用户当前链路质量 —— 实际快慢
+ * 一律以 [com.abyss.tools.core.update.MirrorLatencyProbe] 实测吞吐为准。
+ * 用户挂上代理节点后，GitHub 直连（国外）反而可能远快于国内反代。
+ */
+enum class MirrorRegion(val label: String) {
+    DOMESTIC("国内"),
+    OVERSEAS("国外"),
+}
+
+/**
  * 单个镜像定义。
  *
  * @param id        持久化标识（设置存储 / 索引用它，改动即失效回退）
@@ -32,6 +44,7 @@ enum class MirrorStrategy { DIRECT, PREFIX, HOST_SWAP }
  * @param prefix    PREFIX 形态的镜像前缀（DIRECT / HOST_SWAP 为 null）
  * @param swapHost  HOST_SWAP 形态的目标 host（其余为 null）
  * @param appliesTo 该镜像可服务的资产形态（Release 资产 / raw 文本）
+ * @param region    服务端面向区域（国内反代 / 国外直连或镜像）
  */
 data class DownloadMirror(
     val id: String,
@@ -40,6 +53,7 @@ data class DownloadMirror(
     val prefix: String? = null,
     val swapHost: String? = null,
     val appliesTo: Set<MirrorAssetKind> = MirrorAssetKind.ALL,
+    val region: MirrorRegion = MirrorRegion.OVERSEAS,
 ) {
     /** 该镜像的请求 host（延迟探测与白名单校验用）。 */
     val host: String = when (strategy) {
@@ -47,6 +61,9 @@ data class DownloadMirror(
         MirrorStrategy.PREFIX -> prefix!!.removePrefix("https://").removeSuffix("/")
         MirrorStrategy.HOST_SWAP -> swapHost!!
     }
+
+    /** UI 小标签文案（国内 / 国外）。 */
+    val regionLabel: String get() = region.label
 }
 
 /** 资产形态：Release 下载页（github.com）与 raw 文本（raw.githubusercontent.com）。 */
@@ -67,6 +84,7 @@ object MirrorCatalog {
         id = "direct",
         label = "GitHub 直连",
         strategy = MirrorStrategy.DIRECT,
+        region = MirrorRegion.OVERSEAS,
     )
 
     /**
@@ -82,24 +100,28 @@ object MirrorCatalog {
             label = "ghfast.top",
             strategy = MirrorStrategy.PREFIX,
             prefix = "https://ghfast.top/",
+            region = MirrorRegion.DOMESTIC,
         ),
         DownloadMirror(
             id = "ghproxy-net",
             label = "ghproxy.net",
             strategy = MirrorStrategy.PREFIX,
             prefix = "https://ghproxy.net/",
+            region = MirrorRegion.DOMESTIC,
         ),
         DownloadMirror(
             id = "gh-proxy-com",
             label = "gh-proxy.com",
             strategy = MirrorStrategy.PREFIX,
             prefix = "https://gh-proxy.com/",
+            region = MirrorRegion.DOMESTIC,
         ),
         DownloadMirror(
             id = "ghproxy-cn",
             label = "ghproxy.cn",
             strategy = MirrorStrategy.PREFIX,
             prefix = "https://ghproxy.cn/",
+            region = MirrorRegion.DOMESTIC,
         ),
     )
 
@@ -111,6 +133,7 @@ object MirrorCatalog {
             strategy = MirrorStrategy.HOST_SWAP,
             swapHost = "raw.gitmirror.com",
             appliesTo = setOf(MirrorAssetKind.RAW),
+            region = MirrorRegion.DOMESTIC,
         ),
     )
 

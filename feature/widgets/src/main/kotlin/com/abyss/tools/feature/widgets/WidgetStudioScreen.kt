@@ -28,6 +28,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,6 +60,7 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
@@ -192,20 +195,29 @@ fun WidgetStudioScreen(
             // ── 吸积盘色系（全局主题：四组件共用）────────────────────────
             item {
                 SectionHeader(title = "吸积盘色系")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BlackHoleTheme.entries.forEach { t ->
-                        FilterChip(
+                // GH #395：色系单选由 FilterChip 收敛为 M3 SegmentedButton
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    BlackHoleTheme.entries.forEachIndexed { index, t ->
+                        HudSegmentedButton(
                             selected = theme == t,
                             onClick = {
                                 theme = t
                                 WidgetStudioPrefs.setTheme(context, t)
                                 BlackHoleTicker.refreshNow(context)
                             },
-                            label = { Text(t.label) },
-                            leadingIcon = if (theme == t) {
-                                { Icon(Icons.Rounded.CheckCircle, null, Modifier.size(16.dp)) }
-                            } else {
-                                null
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = BlackHoleTheme.entries.size,
+                            ),
+                            label = {
+                                Text(
+                                    text = t.label,
+                                    style = if (theme == t) {
+                                        MaterialTheme.typography.labelLargeEmphasized
+                                    } else {
+                                        MaterialTheme.typography.labelLarge
+                                    },
+                                )
                             },
                         )
                     }

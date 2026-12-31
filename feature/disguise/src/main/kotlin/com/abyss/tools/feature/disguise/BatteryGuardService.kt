@@ -37,7 +37,7 @@ import kotlin.concurrent.thread
  */
 class BatteryGuardService : Service() {
 
-    // ADR-022：经 ShellGatewayHub 取宿主装配的「内置优先」门面 —— 归墟常驻服务就绪时
+    // ADR-024：经 ShellGatewayHub 取宿主装配的「内置优先」门面 —— 归墟常驻服务就绪时
     // 命令在常驻服务内执行，否则回落 Shizuku 共享实例（同一并发闸门）。
     // feature 模块不可依赖 :app（依赖方向 app → feature），故不经 ServiceRegistry。
     private val gateway: ShellGateway = ShellGatewayHub.gateway()

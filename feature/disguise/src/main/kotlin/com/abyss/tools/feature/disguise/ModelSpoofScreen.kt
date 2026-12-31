@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
+import com.abyss.tools.core.common.disguise.DisguiseSuite
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.EffectBadge
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
@@ -234,6 +235,16 @@ fun ModelSpoofScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+
+            // ── N-DSG-004：策略路由预览入口（能力取自权限快照）──────────
+            item {
+                DisguiseStrategyEntry(
+                    suite = DisguiseSuite.MODEL,
+                    capabilities = (privilegeSnapshot ?: PrivilegeSnapshot()).capabilities,
+                    gateway = gateway,
+                    runner = runner,
+                )
+            }
 
             // ── 伪装模式（FEAT-040 五级，按实时能力标注生效真值）───────────
             item {

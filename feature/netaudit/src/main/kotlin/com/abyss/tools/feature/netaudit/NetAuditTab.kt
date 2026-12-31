@@ -28,7 +28,8 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,6 +62,7 @@ import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.NetTuneActions
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -463,19 +465,29 @@ private fun TruncatedBanner() {
     }
 }
 
-/** 过滤 chips（FilterChip 三选一）。 */
-@OptIn(ExperimentalMaterial3Api::class) // FilterChip：material3 实验标记按需 OptIn
+/** 过滤分段（GH #395：单选 FilterChip → M3 SegmentedButton）。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UidScopeChips(
     selected: UidScope,
     onSelect: (UidScope) -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        UidScope.entries.forEach { scope ->
-            FilterChip(
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        UidScope.entries.forEachIndexed { index, scope ->
+            HudSegmentedButton(
                 selected = selected == scope,
                 onClick = { onSelect(scope) },
-                label = { Text(scope.label) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = UidScope.entries.size),
+                label = {
+                    Text(
+                        text = scope.label,
+                        style = if (selected == scope) {
+                            MaterialTheme.typography.labelLargeEmphasized
+                        } else {
+                            MaterialTheme.typography.labelLarge
+                        },
+                    )
+                },
             )
         }
     }

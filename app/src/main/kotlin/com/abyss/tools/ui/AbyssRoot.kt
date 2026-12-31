@@ -1,5 +1,4 @@
 package com.abyss.tools.ui
-
 import android.content.ClipData
 import android.content.Intent
 import android.os.Build
@@ -57,7 +56,6 @@ import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.glass.AbyssBottomBarHeight
-import com.abyss.tools.core.designsystem.component.ExecConsoleWindow
 import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
 import com.abyss.tools.core.designsystem.glass.AbyssNavPagerCanvas
@@ -157,7 +155,6 @@ import com.abyss.tools.feature.archivelab.ArchiveLabScreen
 import com.abyss.tools.feature.disguise.ModelSpoofScreen
 import com.abyss.tools.feature.disguise.ProviderProbeScreen
 import com.abyss.tools.feature.disguise.SignalSpoofScreen
-import com.abyss.tools.feature.guard.GuardScreen
 import com.abyss.tools.feature.imagelab.ImageLabScreen
 import com.abyss.tools.feature.island.IslandScreen
 import com.abyss.tools.feature.cleaner.CleanerScreen
@@ -184,6 +181,7 @@ import com.abyss.tools.feature.netaudit.NetOptScreen
 import com.abyss.tools.feature.downloader.DownloaderScreen
 import com.abyss.tools.feature.plugins.PluginDetailScreen
 import com.abyss.tools.feature.plugins.PluginHubScreen
+import com.abyss.tools.feature.plugins.PluginAppLauncher
 import com.abyss.tools.feature.privacyguard.PrivacyGuardScreen
 import com.abyss.tools.feature.polyglot.PolyglotScreen
 import com.abyss.tools.feature.qrcraft.QrCraftScreen
@@ -225,346 +223,8 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.sign
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
-import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.abyss.tools.privilege.BuiltinPrivilegeGranter
-
-/**
- * 屏幕路由（自维护返回栈 —— 框架期不引 navigation-compose，跳转语义
- * 全部收敛在 AbyssBackStack，后续接深链 / 多任务恢复时再升级）。
- *
- * v0.6.0 起返回栈可序列化（评审 #10）：旋转 / 深浅色切换 / 进程重建后
- * 经 rememberSaveable 恢复。AppManagerDetail 只序列化包名键，恢复后由
- * AbyssRoot 经 AppInfoProvider 异步重挂（查不到则诚实留在列表页）。
- */
-sealed interface Screen {
-    data object Dashboard : Screen
-    data object NavHub : Screen
-    data object Settings : Screen
-    data object PluginHub : Screen
-    data class PluginDetail(val pluginId: String) : Screen
-
-    /** FEAT-048：anurjs 模块库（第 5 个 tab「脚本」的根页）。 */
-    data object Anur : Screen
-
-    /** FEAT-048：模块详情与运行容器。 */
-    data class AnurDetail(val moduleId: String) : Screen
-
-    /** FEAT-048：审计与总线接线台。 */
-    data object AnurAudit : Screen
-
-    /**
-     * N-BG-009：.mpkg 全机扫描与扫描件预览页（动态背景族子流程，
-     * 不进 ToolCatalog —— 规格 §6「不新增 ToolCatalog 条目」决策）。
-     */
-    data object MpkgScan : Screen
-
-    /**
-     * 工具页。工具页一律直达真实功能页（门禁说明页已下线，动作执行失败的原因由
-     * 输出小窗给出）。[ungated] 是旧版「受限模式进入」留下的标记，只为旧返回栈的
-     * 序列化兼容（token 前缀 `tool!:`）而保留，不再参与路由裁决。
-     */
-    data class Tool(val toolId: String, val ungated: Boolean = false) : Screen
-
-    /** 设置分区子页（FEAT-035）：sectionId ∈ SettingsSections，未知 id fail-closed 丢弃。 */
-    data class SettingsSection(val sectionId: String) : Screen
-
-    /**
-     * N-NXS-001 M4：归墟引擎控制台独立页。主入口在仪表盘首屏「归墟引擎」卡
-     *（工具箱页头 / 设置权限分区两处同构入口），不新增第五个 tab。
-     */
-    data object Nexus : Screen
-
-    /**
-     * N-UI-005 · 外观三级详情页（设置 → 界面 → 详情）：pageId ∈
-     * AppearanceDetailPages（壁纸与背景 / 玻璃与液滴 / 应用图标），
-     * 未知 id fail-closed 丢弃（与 SettingsSection 同纪律）。
-     */
-    data class AppearanceDetail(val pageId: String) : Screen
-
-    /** 应用管理器 → 应用详情（v0.4：冻结 / 强停 / 提取等真实动作）。 */
-    data class AppManagerDetail(val app: AbyssAppInfo) : Screen
-}
-
-/**
- * 屏幕的 SaveableStateProvider 键（v0.8.5 滚动位置保持）：与序列化 token
- * 同源 —— 每个屏幕实例一个稳定键，推入详情页再返回时列表滚动位置 /
- * 入场动画已播标记等 rememberSaveable 状态全部原位恢复（不再跳回顶部）。
- * N-UI-003 R05：internal —— 拖动预览层（NavDragState.kt）与正式路由同键
- * 共享 SaveableStateHolder，预览组合与正式页状态互通。
- */
-internal fun Screen.stateKey(): String = when (this) {
-    Screen.Dashboard -> "dashboard"
-    Screen.NavHub -> "navhub"
-    Screen.Settings -> "settings"
-    Screen.PluginHub -> "pluginhub"
-    Screen.MpkgScan -> "mpkgscan"
-    Screen.Anur -> "anur"
-    Screen.AnurAudit -> "anur:audit"
-    is Screen.AnurDetail -> "anur:$moduleId"
-    is Screen.SettingsSection -> "settings:$sectionId"
-    Screen.Nexus -> "nexus"
-    is Screen.AppearanceDetail -> "appearance:$pageId"
-    is Screen.PluginDetail -> "plugin:$pluginId"
-    is Screen.Tool -> if (ungated) "tool!:$toolId" else "tool:$toolId"
-    is Screen.AppManagerDetail -> "appmgr:${app.packageName}"
-}
-
-/**
- * 导航动作（v0.7.6）：屏幕转场动效的方向依据 —— push 新页自右滑入、
- * pop 反向滑出、tab 淡切。运行时状态，不参与序列化 —— 进程恢复后
- * 首帧按 TAB 处理（恢复现场不播放推入动画）。
- */
-enum class NavAction { PUSH, POP, TAB }
-
-/**
- * 深渊工具主壳：
- *
- *  ┌────────────────────────────┐
- *  │ 内容层（玻璃采样源）        │  ← 仪表盘 / 导航 / 设置 / 插件页 / 伪装四件套
- *  │ …内容从玻璃件下方滚过…      │
- *  ├────────────────────────────┤
- *  │ ╭─ 液态玻璃 Dark 底栏 ╮    │  ← blur + lens 真实折射背后内容
- *  │ ╰──────────────────╯      │
- *  └────────────────────────────┘
- *
- * 底栏仅在顶层 tab（stack.size == 1）显示；推入详情页后沉浸全屏。
- * 主题（AbyssTheme）在 MainActivity 层统一包裹 —— 首启新手引导与
- * 主壳共享同一套色彩体系。
- */
-class AbyssBackStack internal constructor(initialStack: List<Screen>) {
-
-    private var stack by mutableStateOf(initialStack.ifEmpty { listOf(Screen.Dashboard) })
-
-    /** 最近一次导航动作（v0.7.6）：转场动效的方向依据，随动作即时更新。 */
-    var lastAction by mutableStateOf(NavAction.TAB)
-        private set
-
-    /**
-     * N-ANIM-001 动画一 · TAB 扫动方向：selectTab 时 = 目标索引 − 改栈
-     * 前 tabIndex 的符号（+1 = 新页自右扫入，-1 = 自左，0 = 进程恢复 /
-     * 同键重按；详情页 tabIndex=-1 经由页内入口 selectTab 同样归一化）。
-     * 运行时状态，不参与序列化 —— 恢复后首帧按 0 处理（零幽灵扫动）。
-     */
-    var tabDirection by mutableStateOf(0)
-        private set
-
-    /** 恢复出的待重挂应用详情包名（一次性；查不到则丢弃，诚实降级）。 */
-    var pendingAppDetailPackage: String? = null
-
-    /**
-     * 会话内门禁已通过标记（NB-30，深挖第三轮）：工具页首次满足门槛即记录，
-     * 能力中途丢失（关 Shizuku / 无障碍被系统杀）不再把已进入的功能页静默
-     * 换回门禁说明页 —— 页内守卫横幅 / 网关二次校验继续兜底；用户表单态与
-     * 在途任务不再被销毁。
-     * 生命周期严格随导航：pop / replace 移除对应 key、selectTab 重置、
-     * 进程重建即丢失（恢复后以实时快照重新裁决，不信任旧标记 —— fail-closed）。
-     * 纯内存集合、不触发重组（只在导航事件 / 快照变更驱动的重组里被读）。
-     */
-    private val gatePassed = LinkedHashSet<String>()
-
-    internal fun isGatePassed(key: String): Boolean = key in gatePassed
-
-    internal fun markGatePassed(key: String) {
-        gatePassed.add(key)
-    }
-
-    private fun dropGatePass(screen: Screen) {
-        if (screen is Screen.Tool) gatePassed.remove(screen.stateKey())
-    }
-
-    val current: Screen get() = stack.last()
-    val canPop: Boolean get() = stack.size > 1
-    val showBottomBar: Boolean get() = stack.size == 1
-
-    val tabIndex: Int
-        get() = when (current) {
-            Screen.Dashboard -> 0
-            Screen.NavHub -> 1
-            Screen.PluginHub -> 2
-            Screen.Settings -> 3
-            Screen.Anur -> 4
-            // 详情页（FEAT-034 FR-002）：底栏隐藏（showBottomBar == false），
-            // 无 tab 语义 —— fail-closed 返回越界值，绝不误高亮任何一格。
-            is Screen.PluginDetail, is Screen.Tool, is Screen.AppManagerDetail,
-            is Screen.SettingsSection, Screen.MpkgScan, is Screen.AppearanceDetail,
-            is Screen.AnurDetail, Screen.AnurAudit, Screen.Nexus,
-            -> -1
-        }
-
-    fun push(screen: Screen) {
-        lastAction = NavAction.PUSH
-        stack = stack + screen
-    }
-
-    fun pop() {
-        if (canPop) {
-            lastAction = NavAction.POP
-            dropGatePass(stack.last())
-            stack = stack.dropLast(1)
-        }
-    }
-
-    /** 栈顶替换（不叠加一层）。 */
-    fun replace(screen: Screen) {
-        lastAction = NavAction.PUSH
-        if (stack.isNotEmpty()) dropGatePass(stack.last())
-        stack = if (stack.isNotEmpty()) stack.dropLast(1) + screen else listOf(screen)
-    }
-
-    fun selectTab(index: Int) {
-        // FEAT-034 FR-003：显式覆盖 0/1/2/3；非法索引 fail-closed 直接 return
-        // —— 不改栈、不切页、不抛（替代旧 else -> Settings 的猜测行为）。
-        val target = when (index) {
-            0 -> Screen.Dashboard
-            1 -> Screen.NavHub
-            2 -> Screen.PluginHub
-            3 -> Screen.Settings
-            4 -> Screen.Anur
-            else -> return
-        }
-        // N-ANIM-001：扫动方向 = 目标 − 当前（改栈前取值；.sign 归一化 ——
-        // 页内入口（如 ToolScreen onOpenPlugin 空值）selectTab 时当前是
-        // 详情页 tabIndex=-1，符号化后仍 ∈ {-1,0,1}，位移系数不越界）。
-        tabDirection = (index - tabIndex).sign
-        lastAction = NavAction.TAB
-        gatePassed.clear()
-        stack = listOf(target)
-    }
-
-    /** 序列化（rememberSaveable 消费；AppManagerDetail 只存包名键）。 */
-    fun serialize(): List<String> = stack.map { screen ->
-        when (screen) {
-            Screen.Dashboard -> TOKEN_DASHBOARD
-            Screen.NavHub -> TOKEN_NAVHUB
-            Screen.Settings -> TOKEN_SETTINGS
-            Screen.PluginHub -> TOKEN_PLUGINHUB
-            Screen.MpkgScan -> TOKEN_MPKGSCAN
-            Screen.Anur -> TOKEN_ANUR
-            Screen.AnurAudit -> TOKEN_ANUR_AUDIT
-            is Screen.AnurDetail -> "$PREFIX_ANUR${screen.moduleId}"
-            is Screen.SettingsSection -> "$PREFIX_SETTINGS${screen.sectionId}"
-            Screen.Nexus -> TOKEN_NEXUS
-            is Screen.AppearanceDetail -> "$PREFIX_APPEARANCE${screen.pageId}"
-            is Screen.PluginDetail -> "$PREFIX_PLUGIN${screen.pluginId}"
-            is Screen.Tool -> if (screen.ungated) "$PREFIX_TOOL_UNGATED${screen.toolId}" else "$PREFIX_TOOL${screen.toolId}"
-            is Screen.AppManagerDetail -> "$PREFIX_APPMGR${screen.app.packageName}"
-        }
-    }
-
-    companion object {
-        private const val TOKEN_DASHBOARD = "dashboard"
-        private const val TOKEN_NAVHUB = "navhub"
-        private const val TOKEN_SETTINGS = "settings"
-        private const val TOKEN_PLUGINHUB = "pluginhub"
-        private const val TOKEN_MPKGSCAN = "mpkgscan"
-        private const val TOKEN_NEXUS = "nexus"
-        private const val TOKEN_ANUR = "anur"
-        private const val TOKEN_ANUR_AUDIT = "anur:audit"
-        private const val PREFIX_ANUR = "anur:"
-        private const val PREFIX_SETTINGS = "settings:"
-        private const val PREFIX_APPEARANCE = "appearance:"
-        private const val PREFIX_PLUGIN = "plugin:"
-        private const val PREFIX_TOOL = "tool:"
-        private const val PREFIX_TOOL_UNGATED = "tool!:"
-        private const val PREFIX_APPMGR = "appmgr:"
-
-        /** 恢复（fail-closed：未知 token 丢弃，不猜；空栈回 Dashboard）。 */
-        fun restore(tokens: List<String>): AbyssBackStack {
-            val screens = mutableListOf<Screen>()
-            var pending: String? = null
-            for (token in tokens) {
-                when {
-                    token == TOKEN_DASHBOARD -> screens += Screen.Dashboard
-                    token == TOKEN_NAVHUB -> screens += Screen.NavHub
-                    token == TOKEN_SETTINGS -> screens += Screen.Settings
-                    token == TOKEN_PLUGINHUB -> screens += Screen.PluginHub
-                    // N-BG-009：扫描页（无参页面，token 直接恢复）
-                    token == TOKEN_MPKGSCAN -> screens += Screen.MpkgScan
-                    // N-NXS-001 M4：归墟引擎控制台独立页
-                    token == TOKEN_NEXUS -> screens += Screen.Nexus
-                    // FEAT-048：脚本 tab 与其子页（fail-closed：未知 token 丢弃）
-                    token == TOKEN_ANUR -> screens += Screen.Anur
-                    token == TOKEN_ANUR_AUDIT -> screens += Screen.AnurAudit
-                    token.startsWith(PREFIX_ANUR) &&
-                        token.removePrefix(PREFIX_ANUR).let { it != "audit" && it.isNotEmpty() } -> {
-                        screens += Screen.AnurDetail(token.removePrefix(PREFIX_ANUR))
-                    }
-                    // FEAT-035：设置分区子页 —— 未知 sectionId 整 token 丢弃（fail-closed）
-                    token.startsWith(PREFIX_SETTINGS) -> {
-                        val id = token.removePrefix(PREFIX_SETTINGS)
-                        if (SettingsSections.byId(id) != null) screens += Screen.SettingsSection(id)
-                    }
-                    // N-UI-005：外观三级详情页 —— 未知 pageId 整 token 丢弃
-                    token.startsWith(PREFIX_APPEARANCE) -> {
-                        val id = token.removePrefix(PREFIX_APPEARANCE)
-                        if (AppearanceDetailPages.byId(id) != null) {
-                            screens += Screen.AppearanceDetail(id)
-                        }
-                    }
-                    token.startsWith(PREFIX_PLUGIN) -> {
-                        val id = token.removePrefix(PREFIX_PLUGIN)
-                        if (id.isNotBlank()) screens += Screen.PluginDetail(id)
-                    }
-                    // FEAT-039：受限模式进入的标记位随 token 恢复（先于普通前缀匹配）
-                    token.startsWith(PREFIX_TOOL_UNGATED) -> {
-                        val id = token.removePrefix(PREFIX_TOOL_UNGATED)
-                        if (id.isNotBlank()) screens += Screen.Tool(id, ungated = true)
-                    }
-                    token.startsWith(PREFIX_TOOL) -> {
-                        val id = token.removePrefix(PREFIX_TOOL)
-                        if (id.isNotBlank()) screens += Screen.Tool(id)
-                    }
-                    token.startsWith(PREFIX_APPMGR) -> {
-                        val pkg = token.removePrefix(PREFIX_APPMGR)
-                        if (pkg.isNotBlank()) pending = pkg
-                    }
-                    // 未知 token：丢弃（fail-closed）
-                }
-            }
-            if (screens.isEmpty()) screens += Screen.Dashboard
-            return AbyssBackStack(screens).apply { pendingAppDetailPackage = pending }
-        }
-    }
-}
-
-// FEAT-034：底栏 3 tab → 4 tab，「插件」为独立入口（index 2，直达顶层
-// 插件中心）；等宽槽位与液滴步长由 AbyssGlassBottomBar 按 items.size 参数化。
-private val bottomItems = listOf(
-    AbyssNavItem(AbyssIcons.icon("dashboard"), "仪表盘"),
-    AbyssNavItem(AbyssIcons.icon("explore"), "功能"),
-    AbyssNavItem(AbyssIcons.icon("extension"), "插件"),
-    AbyssNavItem(AbyssIcons.icon("settings"), "设置"),
-)
-
-/**
- * N-UI-016 · 连续画布四页根：与 [bottomItems] / AbyssBackStack.tabIndex
- * 同序（0=仪表盘 1=功能 2=插件 3=设置）—— Anur（脚本）为栏外直达档，
- * 走画布外直渲染分支（[AbyssNavPagerShellKey] 派发）。分页器页键 = 根屏
- * stateKey（稳定键：滚动位置与保存态按屏恢复，N-UI-003 R05 纪律）。
- */
-private val NavPagerRootScreens = listOf(
-    Screen.Dashboard,
-    Screen.NavHub,
-    Screen.PluginHub,
-    Screen.Settings,
-)
-
-/** N-UI-016 · 画布派发键：四根之间切换时 AnimatedContent 目标态恒为此键（画布不重建）。 */
-private object AbyssNavPagerShellKey
-
-/**
- * N-UI-016 v3 · 壳键分支兜底根屏（issue #374 崩溃根治，纯函数）。
- *
- * AnimatedContent 过渡窗口内，出向内容（target === 壳键）由过渡保留组合，
- * 它读到的是**当下** pagerSync —— 离开四主根（push 二级页 / Anur）的同一
- * 帧里 pagerSync 已翻空（同步器随画布可见性销毁），壳键分支必须在内部
- * 处理同步器缺位：以当前 tab 根屏直渲染兜底（页键同 stateKey，保存态 /
- * 滚动位置原位恢复的键控前提成立），None/None 直切收口后 targetState
- * 落回 Screen。tabIndex 越界钳制（防御性：tab 槽位恒 0..3，saver 恢复链
- * 出现坏值时兜底不二次崩溃）。
- */
-internal fun navPagerShellExitFallbackScreen(tabIndex: Int): Screen =
-    NavPagerRootScreens[tabIndex.coerceIn(0, NavPagerRootScreens.lastIndex)]
+import com.abyss.tools.core.designsystem.component.ExecConsoleWindow
+import com.abyss.tools.core.designsystem.glass.GlassLayerBackdrop
 
 /**
  * N-UI-009 §5.2 · 导航状态上提注入：返回栈与页面状态 holder 均由
@@ -586,6 +246,7 @@ fun AbyssRoot(
     /** 「去授权」统一落点（能力 → 系统页 / 请求）。 */
     onOpenCapability: (Capability) -> Unit = {},
 ) {
+    val registry = ServiceRegistry
     // 内置特权为主：「去授权」缺少 shell 级通道时落到归墟控制台（取走即清空）
     val pendingScreen by ServiceRegistry.pendingScreen.collectAsState()
     LaunchedEffect(pendingScreen) {
@@ -594,11 +255,9 @@ fun AbyssRoot(
             backStack.push(Screen.Nexus)
         }
     }
-
-    val registry = ServiceRegistry
     // v0.9.6：glassEnabled 保留参数位用于 API 能力降级；单次会话内 runCatching
     // 单项降级（blur/lens/renderEffect 各自守卫），不再由跨会话断路器控制。
-    val backdrop: LayerBackdrop? = if (glassEnabled) rememberAbyssBackdrop() else null
+    val backdrop: GlassLayerBackdrop? = if (glassEnabled) rememberAbyssBackdrop() else null
     // N-UI-009 §5.2：backStack / stateHolder 改由 MainActivity 上提注入
     //（主题壳之外）—— 主题开关、底栏 ⇄ 右舷舰轨布局切换时栈深与滚动
     // 位置保持；冷启动 / 进程重建仍由既有序列化恢复（ saver 逻辑随参数
@@ -1411,26 +1070,31 @@ fun AbyssRoot(
                             // N-NXS-001 M4：归墟引擎控制台独立页（仪表盘首屏卡 /
                             // 工具箱页头 / 设置权限分区三处入口，双壳同构）。
                             Screen.Nexus -> {
-                                val packageName = LocalContext.current.packageName
                                 val nexusConsole = rememberNexusConsoleState(shizukuStatus, privilegeSnapshot)
+                                // FR-008：页面进入即重探设备读数（不跨会话缓存旧读数）
+                                LaunchedEffect(Unit) { registry.deviceRepositoryOrNull()?.refresh() }
+                                // P4：权限中心后端分区——进入即重探 su 可用性 + 会话快照
+                                LaunchedEffect(Unit) {
+                                    registry.privilegeCenterOrNull()?.run {
+                                        refreshAvailability()
+                                        refreshSessions()
+                                    }
+                                }
+                                // P5：进入即刷新远程签名档案链（接收后组合层自动重算）
+                                LaunchedEffect(Unit) { registry.refreshCompatArchive() }
                                 NexusConsoleScreen(
                                     state = nexusConsole,
                                     onBack = { backStack.pop() },
                                     onRefresh = { registry.refreshNexus() },
                                     onStartRoot = { registry.startNexus() },
                                     onOpenShizuku = onOpenShizuku,
-                                    shellChannelReady = privilegeSnapshot.has(Capability.SHIZUKU_SHELL),
+                                    onReprobeDevice = { registry.deviceRepositoryOrNull()?.refresh() },
+                                    onRunIdentityProbe = { registry.privilegeCenterOrNull()?.runIdentityProbe() },
+                                    onAnswerConfirmation = { registry.privilegeCenterOrNull()?.answerConfirmation(it) },
+                                    shellChannelReady = privilegeSnapshot.has(com.abyss.tools.core.common.Capability.SHIZUKU_SHELL),
                                     onPairWireless = { host, port, code -> registry.pairWireless(host, port, code) },
                                     onStartWireless = { host, port -> registry.startViaWireless(host, port) },
-                                    onGrantPrivilege = { privilege ->
-                                        val note = BuiltinPrivilegeGranter.grantNote(
-                                            gateway = registry.nexusShellGateway,
-                                            privilege = privilege,
-                                            pkg = packageName,
-                                        )
-                                        registry.privilegeRepository.refresh()
-                                        note
-                                    },
+                                    onGrantPrivilege = { registry.grantBuiltinPrivilege(it) },
                                 )
                             }
 
@@ -1505,9 +1169,9 @@ fun AbyssRoot(
                                 backdrop = null,
                                 onBack = { backStack.pop() },
                                 onPluginsChanged = bumpPluginState,
-                                // v0.11.22：安装后可直达内置守护页（深渊守护插件）
+                                // 统一病毒拦截（v0.12.154）：插件自带 Material 3 拦截页，安装后直接拉起插件应用
                                 onEnterPlugin = if (screen.pluginId == "abyss-plugin-virus-guard") {
-                                    { backStack.push(Screen.Tool(ToolCatalog.ID_ABYSS_GUARD)) }
+                                    { PluginAppLauncher.launch(appContext, "com.abyss.plugin.virusguard") }
                                 } else {
                                     null
                                 },
@@ -1524,454 +1188,60 @@ fun AbyssRoot(
                             )
 
                             is Screen.Tool -> {
-                                // 工具页直达：不再有门禁说明页与「以受限模式进入」。权限不足时功能页
-                                // 照常打开；动作执行失败的原因由输出小窗给出（通道未运行 / 未授权时
-                                // 附带启动与授权入口）。
-                                when (screen.toolId) {
-                                // ── 伪装四件套（v0.3 内置化：真实功能页）──────────
-                                ToolCatalog.ID_BATTERY_DISGUISE -> BatterySpoofScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    settings = registry.disguiseSettings,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                    privilegeSnapshot = privilegeSnapshot,
-                                    onOpenCapability = onOpenCapability,
-                                )
-
-                                ToolCatalog.ID_MODEL_DISGUISE -> ModelSpoofScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    settings = registry.disguiseSettings,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                    privilegeSnapshot = privilegeSnapshot,
-                                    onOpenCapability = onOpenCapability,
-                                )
-
-                                ToolCatalog.ID_SIGNAL_DISGUISE -> SignalSpoofScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    settings = registry.disguiseSettings,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                    privilegeSnapshot = privilegeSnapshot,
-                                    onOpenCapability = onOpenCapability,
-                                )
-
-                                ToolCatalog.ID_LOCATION_DISGUISE -> LocationSpoofScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    settings = registry.disguiseSettings,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                    privilegeSnapshot = privilegeSnapshot,
-                                    onOpenCapability = onOpenCapability,
-                                )
-
-                                // ── v0.4：七个内置工具落地真实功能页 ──────────────────
-                                ToolCatalog.ID_APP_MANAGER -> AppManagerScreen(
-                                    provider = registry.appInfoProvider,
-                                    gateway = registry.nexusShellGateway,
-                                    shizukuStatus = shizukuStatus,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                    onOpenApp = { backStack.push(Screen.AppManagerDetail(it)) },
-                                )
-
-                                ToolCatalog.ID_SHIZUKU_KIT -> ShizukuKitScreen(
-                                    gateway = registry.nexusShellGateway,
-                                    shizukuStatus = shizukuStatus,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                    // N-NXS-001 M4：页头「归墟引擎」直达控制台独立页
-                                    onOpenNexus = { backStack.push(Screen.Nexus) },
-                                )
-
-                                ToolCatalog.ID_QR_CRAFT -> QrCraftScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                ToolCatalog.ID_POLYGLOT -> PolyglotScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                ToolCatalog.ID_TASK_BLUEPRINT -> BlueprintScreen(
-                                    gateway = registry.nexusShellGateway,
-                                    shizukuStatus = shizukuStatus,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                ToolCatalog.ID_AUTOMATION -> BlueprintScreen(
-                                    gateway = registry.nexusShellGateway,
-                                    shizukuStatus = shizukuStatus,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                    initialTab = BlueprintTab.AUTOMATION,
-                                )
-
-                                ToolCatalog.ID_DYNAMIC_ISLAND -> IslandScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // N-UI-006 回滚（用户指令「删掉自定义壁纸、恢复系统壁纸桥按钮」）：
-                                // 应用内壁纸功能页入口随壁纸分区重组回滚恢复。
-                                ToolCatalog.ID_LIVE_WALLPAPER -> WallpaperScreen(
-                                    wallpaper = wallpaperController,
-                                    staticBackgroundActive = settings.bgEnabled && settings.bgUri != null,
-                                    dynamicBackgroundActive = resolvedBackground.active,
-                                    // N-WP-002：替换语义 —— 应用时动态背景让位
-                                    //（同步调用，与 DynamicBackgroundCard 关闭确认同款纪律；
-                                    // 失败留诊断不静默，不影响本地状态翻转）。
-                                    onYieldDynamicBackground = {
-                                        backgroundRepo.disable()
-                                            .onFailure { failure ->
-                                                com.abyss.tools.core.common.diagnostics.DiagnosticsLog.warn(
-                                                    com.abyss.tools.core.common.diagnostics.DiagnosticsLog.Kind.GENERAL,
-                                                    subject = "in-app-wallpaper",
-                                                    message = "动态背景让位失败：${failure.javaClass.simpleName}",
-                                                )
-                                            }
-                                    },
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── v0.8.0：六插件内置化 + 新能力落地真实功能页 ──────
-                                ToolCatalog.ID_TERMINAL -> TerminalScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    linux = registry.linuxRuntime.terminalBackend,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                ToolCatalog.ID_SANDBOX_SPACE, ToolCatalog.ID_DUAL_OPEN -> SandboxScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                ToolCatalog.ID_MEDIA_LAB -> MediaLabScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-IMG-001：图像实验室（零权限门槛，纯平台 API 本地处理）──
-                                ToolCatalog.ID_IMAGE_LAB -> ImageLabScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                ToolCatalog.ID_NET_AUDIT -> NetOptScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-LSND-001：局域网互传（零能力门槛，页面离开即停服务）──
-                                ToolCatalog.ID_LAN_TRANSFER -> LanTransferScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-LOG-001：Logcat 查看器（shell uid 读 logcat）──
-                                ToolCatalog.ID_LOGCAT -> LogcatScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-CLN-001：存储清理（shell uid 扫描 / 删除）──
-                                ToolCatalog.ID_STORAGE_CLEAN -> CleanerScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-FM-001：文件管理器（SAF + shell 双通道 · 快速环境 · 回收站）──
-                                ToolCatalog.ID_FILE_MANAGER -> {
-                                    val entryContext = LocalContext.current
-                                    FileMgrScreen(
-                                        shizukuStatus = shizukuStatus,
-                                        gateway = registry.nexusShellGateway,
-                                        onBack = { backStack.pop() },
-                                        onOpenPreview = { uri, name ->
-                                            // N-FM-001 FR-008 二级路由：结构化格式交专页，其余走通用预览。
-                                            val lower = name.lowercase()
-                                            when {
-                                                lower.endsWith(".db") || lower.endsWith(".sqlite") ||
-                                                    lower.endsWith(".sqlite3") || lower.endsWith(".db3") -> {
-                                                    StructuredFileHandoff.sqlite = uri to name
-                                                    backStack.push(Screen.Tool(ToolCatalog.ID_SQLITE_VIEWER))
-                                                }
-                                                lower.endsWith(".so") -> {
-                                                    StructuredFileHandoff.elf = uri to name
-                                                    backStack.push(Screen.Tool(ToolCatalog.ID_ELF_INSPECTOR))
-                                                }
-                                                else -> entryContext.startActivity(
-                                                    Intent(entryContext, com.abyss.tools.PreviewOpenActivity::class.java).apply {
-                                                        action = Intent.ACTION_SEND
-                                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                                        clipData = ClipData.newUri(entryContext.contentResolver, name, uri)
-                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                    },
-                                                )
-                                            }
-                                        },
-                                        onShare = { intent ->
-                                            entryContext.startActivity(Intent.createChooser(intent, "分享文件"))
-                                        },
-                                    )
+                                // FEAT-039 FR-006 路由裁决 + NB-30 会话内粘性：
+                                // 首次满足门槛即记账（markGatePassed），此后能力中途
+                                // 丢失不把已进入的功能页换回门禁页（页内守卫横幅 /
+                                // 网关二次校验兜底）；进程重建后标记丢失，以实时
+                                // 快照重新裁决 —— 与旧「每次重组重判」的差别只在
+                                // 会话内降级不丢页，未解锁用户仍一律进门禁页。
+                                val gateTool = ToolCatalog.byId(screen.toolId)
+                                val allowedNow = privilegeSnapshot.allows(gateTool?.access?.required ?: emptySet())
+                                val gateKey = screen.stateKey()
+                                if (!screen.ungated && gateTool != null && allowedNow) {
+                                    backStack.markGatePassed(gateKey)
                                 }
-
-                                // ── N-ELF-001：ELF 检查器（纯 JVM 静态解析，零权限）──
-                                ToolCatalog.ID_ELF_INSPECTOR -> {
-                                    val handoff = StructuredFileHandoff.elf
-                                    StructuredFileHandoff.elf = null
-                                    ElfLabScreen(
-                                        onBack = { backStack.pop() },
-                                        initial = handoff,
-                                    )
-                                }
-
-                                // ── N-PMON-001：进程监视器（dump 快照 · 强停读回断言）──
-                                ToolCatalog.ID_PROCESS_MONITOR -> SysProbeScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-SETE-001：SetEdit（哨兵键路由回功能页栈）──
-                                ToolCatalog.ID_SETTINGS_EDITOR -> SetEditScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    onBack = { backStack.pop() },
-                                    onOpenTool = { id -> backStack.push(Screen.Tool(id)) },
-                                )
-
-                                // ── N-SQLV-001：SQLite 查看器（工作副本只读 · 显式编辑）──
-                                ToolCatalog.ID_SQLITE_VIEWER -> {
-                                    val handoff = StructuredFileHandoff.sqlite
-                                    StructuredFileHandoff.sqlite = null
-                                    SqlLabScreen(
-                                        onBack = { backStack.pop() },
-                                        initial = handoff,
-                                    )
-                                }
-
-                                // ── N-WPV-001：网页预览工作室（WebView 零网络本地预览）──
-                                ToolCatalog.ID_WEB_PREVIEW -> WebPreviewScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-HFS-001：HTTP 文件服务器（页面可见才运行）──
-                                ToolCatalog.ID_HTTP_SHARE -> HttpShareScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-ENCR-001：文件加密（abyssenc-v1 容器）──
-                                ToolCatalog.ID_FILE_CRYPT -> FileCryptScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-UIA-001：UI 层级分析（dump 快照 · 零 AccessibilityService）──
-                                ToolCatalog.ID_UI_ANALYZER -> UiaScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-COLP-001：取色器（图片取色 · 零权限）──
-                                ToolCatalog.ID_PICK_COLOR -> PickLabScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-MCP-001：MCP 能力服务（默认关闭 · 页面可见才运行）──
-                                ToolCatalog.ID_MCP_SERVICE -> McpScreen(
-                                    gateway = registry.nexusShellGateway,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-CLP-001：剪贴板历史（前台零权限记录 / Shizuku 用户服务后台记录）──
-                                ToolCatalog.ID_CLIPBOARD_HISTORY -> ClipboardScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    hub = registry.clipboardHub,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-DBL-001：预装应用清理（shell uid 执行 pm）──
-                                ToolCatalog.ID_DEBLOAT -> DebloatScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-DL-001：多线程下载器（零能力门槛，快照流驱动）──
-                                ToolCatalog.ID_DOWNLOADER -> DownloaderScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                ToolCatalog.ID_BACKUP -> BackupScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-ZIP-001：压缩档实验室（零能力门槛，SAF 选档）──
-                                ToolCatalog.ID_ARCHIVE_LAB -> ArchiveLabScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                ToolCatalog.ID_SYS_CONTROL -> SysControlScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                ToolCatalog.ID_WIDGET_STUDIO -> WidgetStudioScreen(
-                                    onOpenTool = {
-                                        backStack.push(Screen.Tool(it))
-                                    },
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-PRV-001（v0.10.10）：隐私守卫占位转正 ──
-                                ToolCatalog.ID_PRIVACY_GUARD -> PrivacyGuardScreen(
-                                    gateway = registry.nexusShellGateway,
-                                    shizukuStatus = shizukuStatus,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                    secureScreen = settings.secureScreen,
-                                    onSecureScreenChange = { settings.secureScreen = it },
-                                    privilegeSnapshot = privilegeSnapshot,
-                                    onOpenCapability = onOpenCapability,
-                                )
-
-                                // ── N-BAT-001（v0.10.11）：电池与性能占位转正 ──
-                                ToolCatalog.ID_BATTERY_DOCTOR -> BatteryDoctorScreen(
-                                    gateway = registry.nexusShellGateway,
-                                    shizukuStatus = shizukuStatus,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                    privilegeSnapshot = privilegeSnapshot,
-                                    onOpenCapability = onOpenCapability,
-                                )
-
-                                // ── N-DO-001（v0.10.19）：设备管理器能力面板 ──
-                                ToolCatalog.ID_DEVICE_ADMIN -> DeviceAdminScreen(
-                                    gateway = registry.devicePolicyGateway,
-                                    snapshot = privilegeSnapshot,
-                                    onOpenCapability = onOpenCapability,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-AUPD-001：应用更新跟踪器（GitHub Releases 源）──
-                                ToolCatalog.ID_APP_UPDATE -> AppUpdateScreen(
-                                    installGateway = registry.apkInstallGateway,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── 深渊护盾（病毒拦截 / 锁机自救：音量键触发 + 应急处置）──
-                                ToolCatalog.ID_ABYSS_GUARD -> GuardScreen(
-                                    gateway = registry.nexusShellGateway,
-                                    shizukuStatus = shizukuStatus,
-                                    settings = registry.guardSettings,
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // v0.11.22：病毒拦截插件（已更名「深渊守护」）安装后
-                                // 直接进入内置守护页；未安装则保留插件承载说明页。
-                                ToolCatalog.ID_VIRUS_GUARD -> {
-                                    if ("abyss-plugin-virus-guard" in installedPluginIds) {
-                                        GuardScreen(
-                                            gateway = registry.nexusShellGateway,
-                                            shizukuStatus = shizukuStatus,
-                                            settings = registry.guardSettings,
-                                            onRequestShizukuPermission = onRequestShizukuPermission,
-                                            onOpenShizuku = onOpenShizuku,
-                                            onBack = { backStack.pop() },
-                                        )
-                                    } else {
-                                        ToolScreen(
-                                            toolId = screen.toolId,
-                                            onOpenPlugin = { pluginId ->
-                                                backStack.push(Screen.PluginDetail(pluginId))
-                                            },
-                                            onBack = { backStack.pop() },
-                                            installedPluginIds = installedPluginIds,
-                                        )
-                                    }
-                                }
-
-                                // ── SHL-008（v0.11.14）：Provider 能力探测（只读诊断）──
-                                ToolCatalog.ID_PROVIDER_PROBE -> ProviderProbeScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-SCN-001（v0.12 M3）：场景化性能引擎 ──
-                                ToolCatalog.ID_SCENARIO_ENGINE -> ScenarioScreen(
-                                    shizukuStatus = shizukuStatus,
-                                    gateway = registry.nexusShellGateway,
-                                    foregroundSource = ScenarioForegroundSource {
-                                        UsageStatsForegroundSensor.latestForeground(appContext)
-                                    },
-                                    onRequestShizukuPermission = onRequestShizukuPermission,
-                                    onOpenShizuku = onOpenShizuku,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-VIZ-001（v0.12 M3）：设备健康时间线（本地遥测）──
-                                ToolCatalog.ID_TELEMETRY -> TelemetryScreen(
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── N-SBAR-001（v0.12）：状态栏调整控制 ──
-                                // 取权经 onOpenCapability（app 层 CapabilityGuideIntents）；
-                                // 实验性 Shizuku 方式只经 ShellGateway（Composable 内零 Shizuku 直调）。
-                                ToolCatalog.ID_STATUS_BAR_TUNING -> StatusBarTuningScreen(
-                                    gateway = registry.nexusShellGateway,
-                                    shizukuStatus = shizukuStatus,
-                                    privilegeSnapshot = privilegeSnapshot,
-                                    onOpenCapability = onOpenCapability,
-                                    onBack = { backStack.pop() },
-                                )
-
-                                // ── 其余工具：通用占位页（内置卡 / 插件卡 / 路线图卡）──
-                                    else -> ToolScreen(
+                                val gateOpen = screen.ungated || gateTool == null || allowedNow ||
+                                    backStack.isGatePassed(gateKey)
+                                if (gateTool != null && !gateOpen) {
+                                    // v0.11.17：受限模式不能当「绕过 Shizuku 授权」的后门 ——
+                                    // 只要求 SHIZUKU_SHELL 的模式一律不计入，否则「任一模式
+                                    // 可用」会让整页可进，而页内每个动作仍被 Shizuku 拦住。
+                                    val anyModeUsable = gateTool.access.modes
+                                        .filterNot { Capability.SHIZUKU_SHELL in it.required }
+                                        .filterNot { it.deprecated }
+                                        .any { privilegeSnapshot.allows(it.required) }
+                                    ToolScreen(
                                         toolId = screen.toolId,
                                         onOpenPlugin = { pluginId ->
-                                            if (pluginId.isBlank()) {
-                                                // FEAT-034 AC-007：全 app 只有一个插件中心
-                                                // 深度 —— 统一落顶层「插件」tab，不再 push
-                                                // 二级插件中心页。
-                                                backStack.selectTab(2)
-                                            } else {
-                                                backStack.push(Screen.PluginDetail(pluginId))
-                                            }
+                                            if (pluginId.isBlank()) backStack.selectTab(2)
+                                            else backStack.push(Screen.PluginDetail(pluginId))
                                         },
                                         onBack = { backStack.pop() },
+                                        snapshot = privilegeSnapshot,
+                                        onOpenCapability = onOpenCapability,
                                         installedPluginIds = installedPluginIds,
-                                        onEnterPlugin = if (screen.toolId == ToolCatalog.ID_VIRUS_GUARD) {
-                                            { backStack.push(Screen.Tool(ToolCatalog.ID_ABYSS_GUARD)) }
+                                        onEnterUngated = if (anyModeUsable) {
+                                            { backStack.replace(Screen.Tool(screen.toolId, ungated = true)) }
                                         } else {
                                             null
                                         },
                                     )
-                                }
+                                } else AbyssToolRoute(
+                                    screen = screen,
+                                    backStack = backStack,
+                                    registry = registry,
+                                    settings = settings,
+                                    shizukuStatus = shizukuStatus,
+                                    onRequestShizukuPermission = onRequestShizukuPermission,
+                                    onOpenShizuku = onOpenShizuku,
+                                    onOpenCapability = onOpenCapability,
+                                    privilegeSnapshot = privilegeSnapshot,
+                                    installedPluginIds = installedPluginIds,
+                                    appContext = appContext,
+                                    backgroundRepo = backgroundRepo,
+                                    resolvedBackground = resolvedBackground,
+                                    wallpaperController = wallpaperController,
+                                )
                             }
                         }
                     }
@@ -1981,288 +1251,31 @@ fun AbyssRoot(
                 // 共用 —— AnimatedContent / 返回栈 / SaveableStateHolder 语义
                 // 零改动；内部组合统一走 composeScreen（预览层同源）。
                 val screenHost: @Composable () -> Unit = {
-                    // N-UI-016 · 连续画布分页壳：四主页面同框 HorizontalPager，
-                    // 拖动 / 吸附 / 点击全程连续平移（摄像头 1:1，零分段）。
-                    // AnimatedContent 语义收窄为「画布 ↔ 画布外屏幕」两级派发：
-                    // tab 间切换在画布内部完成 —— 目标态在四画布根之间变化时
-                    // 键恒为 [AbyssNavPagerShellKey]，本层不重组合（零重建跳变）；
-                    // SaveableStateProvider 键控组合语义不变（composeScreen 内
-                    // stateHolder 按屏键控，画布重建 / 详情往返滚动位置原位恢复）。
-                    AnimatedContent(
-                        targetState = if (pagerSync != null) AbyssNavPagerShellKey else backStack.current,
-                        transitionSpec = {
-                            EnterTransition.None togetherWith ExitTransition.None
-                        },
-                        label = "abyss-screen",
-                    ) { target ->
-                        // N-UI-016 v3（issue #374 崩溃根治）：派发只认 target 身份，
-                        // 不再并列读当下 pagerSync。旧判式
-                        // `target === 壳键 && pagerSync != null` 在过渡窗口内必然
-                        // 失配：出向内容（target === 壳键）由 AnimatedContent 过渡
-                        // 保留组合，读的是**当下** pagerSync —— 离开四主根（push
-                        // 二级页 / Anur）的同一帧里 pagerSync 已翻空，壳键被旧判式
-                        // 漏进 else 分支执行 `target as Screen`，即
-                        // ClassCastException。修复：壳键分支内部处理同步器缺位 ——
-                        // 缺位 = 画布已离场的过渡帧，以当前 tab 根屏兜底直渲染
-                        //（页键同 stateKey）；None/None 直切收口后 targetState 落回
-                        // Screen，画布重建 / 零跳变语义不变。
-                        if (target === AbyssNavPagerShellKey) {
-                            val sync = pagerSync
-                            if (sync != null) {
-                                AbyssNavPagerCanvas(
-                                    sync = sync,
-                                    key = { page -> NavPagerRootScreens[page].stateKey() },
-                                ) { page ->
-                                    composeScreen(NavPagerRootScreens[page])
-                                }
-                            } else {
-                                // 过渡帧兜底：画布已离场，直渲染当前 tab 根屏
-                                //（透明玻璃观感与画布在位时一致 —— 不透明底色
-                                // 语义只属详情页，根屏不铺底色）。
-                                composeScreen(navPagerShellExitFallbackScreen(backStack.tabIndex))
-                            }
-                        } else {
-                            // 画布外屏幕：push 栈详情页 + Anur 根（栏外直达档）
-                            // —— N-WP-003 0.4 起二级界面不透明语义逐字保留。
-                            val screen = target as Screen
-                            // N-WP-003 变更记录 0.4（用户反馈收口）：二级界面（详情页）不再透明 ——
-                            // 点开二级界面时整页透明是用户明确反馈的问题；顶层 tab 保留
-                            // 「背景从卡片下透出」的既有玻璃设计，push 进栈的详情页在壳层
-                            // 铺不透明底色（background role 不受 translucentBackdropSurfaces
-                            // 影响、恒不透明），恢复「实页」观感。直切换页下无转场期叠影，
-                            // 该底色不承担防叠影职责，只承载详情页不透明语义。
-                            // N-WP-008 补丁二轮（用户反馈「点开二级界面壁纸桥无法生效」）：
-                            // 透传生效时详情页让位 —— 不透明底色会整屏盖住系统壁纸层，
-                            // 桥开时壁纸应直达详情页（与顶层 tab 同一观感），仅桥关 /
-                            // 透传未生效时保留 N-WP-003 0.4 的不透明语义（回滚零变化）。
-                            // N-UI-008 M5 → 合并批次：HUD 档下该不透明底色位换装
-                            // hudBackdrop（结构与顶层 tab 同源同观感，详情页不再是
-                            // 平铺近黑）；其余档位逐字保留现状。
-                            val detailOpaqueScreen = screen !is Screen.Dashboard &&
-                                screen !is Screen.NavHub &&
-                                screen !is Screen.Settings &&
-                                screen !is Screen.PluginHub
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .then(
-                                        if (detailOpaqueScreen && !transparencyLive) {
-                                            if (LocalHudTheme.current != null) {
-                                                // N-UI-008 M5：详情页不透明底色位换装
-                                                // hudBackdrop —— 一层 colorScheme.background
-                                                // 会盖住根 Box 的 HUD 栅格（全局覆盖
-                                                // 断点，§5.1 锚点 6）。
-                                                Modifier.hudBackdrop()
-                                            } else {
-                                                Modifier.background(
-                                                    MaterialTheme.colorScheme.background,
-                                                )
-                                            }
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
-                            ) {
-                                composeScreen(screen)
-                            }
-                        }
-                    }
+                    AbyssScreenHost(
+                        backStack = backStack,
+                        pagerSync = pagerSync,
+                        transparencyLive = transparencyLive,
+                        composeScreen = composeScreen,
+                    )
                 }
-                // ── U2 收口③：窗口自适应导航派发（§5 验收：三种窗口切换不丢栈）──
-                // 窄屏（<600dp）保留既有玻璃底栏布局（方案裁决：手机不换壳，
-                // 玻璃只做装饰层）；中等/展开宽度包进 NavigationSuiteScaffold
-                // （material3-adaptive-navigation-suite 1.5.0，BOM 既带）——
-                // 按 WindowAdaptiveInfo 自动在六型导航形态间切换（1.5.0 起
-                // shortNavigationBar* / wideNavigationRail* 官方裁决，不硬编码
-                // 单型）；详情页（stack > 1）沿用「导航隐藏」既有语义。
-                //
-                // ── N-UI-008 §14 · 赛博布局批次（2026-12-13 用户裁决）──────
-                // 「我允许你更改应用整体布局，不过仅限于赛博朋克2077开启时。
-                // 不开启时还是原来那样」：开启态（HUD 作用域）整体布局为
-                // 「内容舱 + 右舷舰轨」（§15 修订：用户指令「把导航栏移到
-                // 右边」—— 导航迁至右侧全高编号舰轨，全宽度统一（不再按
-                // compactWidth 双形态派发）；详情页舰轨隐藏，与「导航隐藏」
-                // 既有语义同构；关闭态本分支不组合，下方两条原路径逐字保留
-                // （AC-1 零漂移口径延续）。布局切换无过渡动画（N-ANIM-003
-                // 换页动效下线裁决延续：一律直切）。
-                val cyberpunkLayout = LocalHudTheme.current != null
-                if (cyberpunkLayout) {
-                    // §18 去遮挡（用户指令「有些装饰互相遮挡，修复问题」）：
-                    // 开启态内容舱顶部净空 —— 页顶装饰条（读数条 + 启动文本
-                    // + 阶梯线 + 点阵带 = HudOverlayChrome.Height）与页面
-                    // 标题自此互不遮挡；关闭态不进分支（原布局逐字保留，AC-1）。
-                    val hudTopInset = HudChrome.ContentTopClearance
-                    if (backStack.showBottomBar && compactWidth) {
-                        // §28 视频贴近重构（2026-12-21 用户指令「让其更加贴近
-                        // 这段视频，允许完全重构结构，UI，风格」）：紧凑宽度导航
-                        // 迁至**底部舰坞**（参考视频底部括号页签行）—— 舰坞占
-                        // 真实布局位（内容舱在其上，不遮挡内容）；右舷舰轨
-                        // 自此只在展开宽度派发（下方分支）。
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth()
-                                    .padding(top = hudTopInset),
-                            ) {
-                                screenHost()
-                            }
-                            HudDockBar(
-                                items = bottomItems,
-                                selectedIndex = backStack.tabIndex,
-                                // 换页动效已下线（N-ANIM-003）：舰坞点按
-                                // 直提 selectTab，直切换页。
-                                onSelect = { index -> backStack.selectTab(index) },
-                            )
-                        }
-                    } else if (backStack.showBottomBar) {
-                        // 展开宽度（≥600dp）：内容舱 + 右舷舰轨（§15 右舷裁决延续）。
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .padding(top = hudTopInset),
-                            ) {
-                                screenHost()
-                            }
-                            // §15 右舷舰轨：内容舱在左，舰轨靠右舷（Row 尾槽）。
-                            HudGlassNavRail(
-                                items = bottomItems,
-                                selectedIndex = backStack.tabIndex,
-                                // 换页动效已下线（N-ANIM-003）：舰轨点按
-                                // 直提 selectTab，直切换页。
-                                onSelect = { index -> backStack.selectTab(index) },
-                                expanded = !compactWidth,
-                                modifier = Modifier.fillMaxHeight(),
-                            )
-                        }
-                    } else {
-                        // 详情页：舰轨隐藏（沉浸语义），内容舱整屏（顶部净空
-                        // 同口径 —— 页顶装饰条仍在位）。
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(top = hudTopInset),
-                        ) {
-                            screenHost()
-                        }
-                    }
-                } else if (!compactWidth && backStack.showBottomBar) {
-                // ── N-UI-003 R05 v2（回退方案落地，v0.11.82 P0 崩溃修正）────
-                // 双页拖动预览被三重 runtime 契约证死（N-UI-003 0.4 变更记录
-                // 有完整裁决）：① 同键 SaveableStateProvider 并存触发
-                // require(key !in registries) 卫语句 —— 首拖必崩；② provider
-                // 恢复在组合期读 savedStates、退场落笔在应用期 onDispose，
-                // 同帧互换必读空 map；③ rememberSaveable autoKey 源自组合位置
-                // 复合键哈希，跨调用点（预览层 vs AnimatedContent）永不匹配，
-                // holder 接力成功、内层状态仍全新（Robolectric 实证），而
-                // movableContent 与 AnimatedContent 转场不兼容（同时调用非法）。
-                // 故拖动页反馈降级为 draw-phase 缩淡形变（历史裁决）；N-ANIM-003
-                // 起拖动页反馈整体下线 —— 拖动只动底栏液滴指示器，页面纹丝不动，
-                // 路由提交发生在吸附动画收尾（endDrag onSettle → selectTab）。
-                // （§14 赛博布局批次：以下 NavigationSuiteScaffold / 窄屏底栏
-                // 双形态仅关闭态可达 —— 开启态由上方舰轨分支整体接管。）
-                    NavigationSuiteScaffold(
-                        navigationSuiteItems = {
-                            bottomItems.forEachIndexed { index, item ->
-                                item(
-                                    icon = { Icon(item.icon, contentDescription = null) },
-                                    label = { Text(item.label) },
-                                    selected = backStack.tabIndex == index,
-                                    // 换页动效已下线（N-ANIM-003 整体删除）：
-                                    // rail 点按直提 selectTab，直切换页。
-                                    onClick = { backStack.selectTab(index) },
-                                )
-                            }
-                        },
-                        // N-BG-002 §3.1 层级语义修复（U2③ 缺陷收口）：scaffold
-                        // 容器必须透明 —— 默认 containerColor =
-                        // colorScheme.background（不透明 Surface）会把采样源 Box
-                        // 下方的背景平面（动态背景 / 应用内壁纸 / 静态
-                        // AppearanceBackdrop）整层盖住，中/宽屏（≥600dp）丢失
-                        // 全部背景能力，与窄屏玻璃底栏「背景可见」的层级语义
-                        // 冲突。透明化后背景透出；rail 语义层（选中指示器 /
-                        // item 配色）仍走 M3 默认，M3 语义与玻璃装饰各归其位。
-                        containerColor = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onBackground,
-                        // rail / 底栏容器同口径透明：calculateFromAdaptiveInfo
-                        // 在宽屏矮窗口（minHeight compact）或 tabletop 姿态
-                        // 派发 NavigationBar 型 —— 该型容器色也必须让背景透出。
-                        navigationSuiteColors = NavigationSuiteDefaults.colors(
-                            wideNavigationRailColors = WideNavigationRailDefaults.colors(
-                                containerColor = Color.Transparent,
-                                contentColor = MaterialTheme.colorScheme.onBackground,
-                            ),
-                            navigationBarContainerColor = Color.Transparent,
-                        ),
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            screenHost()
-                        }
-                    }
-                } else {
-                    screenHost()
-                }
-            }
-
-            // ── N-UI-008 M1 → 合并批次 · HUD 页顶装饰条覆盖层 ─────────────
-            // 仅主题开启时组合（非该态 if 早退零成本）：微码 / ZONE 状态 /
-            // 警示三角 / 结构分隔线；纯装饰不进无障碍树、穿透点击；z 序：
-            // 内容之上（§14 赛博布局批次：开启态舰轨之上、底栏不组合 ——
-            // 舰轨顶部簇由 TopClearance 让位；穿透点击不拦截槽位触控）。
-            // 合并批次：原赛博档双覆盖层与 glitch 宿主随夜之城整档替换
-            // 路线退役删除（换装瞬间由 animateHudScheme 420ms 线族渐变承接）。
-            // §18 去遮挡：右舷舰轨在位（展开宽度的顶层 tab 态）时传舰轨宽度
-            // （hudRailWidth）—— 页顶装饰簇收缩到内容舱内绘制，不再越过舰轨
-            // 分界与舰轨装饰互相遮挡；§28 舰坞态（紧凑宽度）/ 详情页 / 关闭态
-            // 整宽原样（AC-1）。
-            HudOverlay(contentInsetEnd = if (LocalHudTheme.current != null && backStack.showBottomBar && !compactWidth) {
-                hudRailWidth(expanded = true)
-            } else {
-                0.dp
-            })
-
-            // 液态玻璃底栏（悬浮于内容之上，真实折射背后内容）—— U2 收口③：
-            // 仅窄屏渲染；中/宽屏由 NavigationSuiteScaffold 的 rail 族接管。
-            // N-UI-008 §14 赛博布局批次（§15 修订为右舷）：开启态导航由右舷
-            // 舰轨接管，底栏（含 HUD 悬浮模块档）不再组合 —— 原「悬浮模块」用户指令在
-            // 关闭态原样成立（HUD 档不存在第二消费方，无死分支）。直接读
-            // LocalHudTheme（舰轨派发 val 在采样源 Box 内层作用域，不跨层）。
-            if (LocalHudTheme.current == null && backStack.showBottomBar && compactWidth) {
-                // ARC-012 §7.5：Mono 档底栏为全宽实底栏（非悬浮胶囊）—— 去掉
-                // 玻璃胶囊的悬浮边距，紧贴屏幕边缘 + 安全区（零回归不变）；
-                // 默认玻璃档保留胶囊悬浮边距（16/10dp）。
-                val solidBar = LocalMonoTheme.current
-                AbyssGlassBottomBar(
-                    backdrop = effectiveBackdrop,
-                    items = bottomItems,
-                    selectedIndex = backStack.tabIndex,
-                    // N-UI-016：点按 → 画布连续平移动画（animateScrollToPage，
-                    // 落位提交由 settledPage 流统一收口）；同步器缺位（画布
-                    // 外 / 重建窗口）回退直提 selectTab。
-                    onSelect = { index ->
-                        val sync = pagerSync
-                        if (sync != null) sync.onTabClick(index) else backStack.selectTab(index)
-                    },
-                    pagerSync = pagerSync,
-                    // FEAT-033：滑动指示器双样式（FROSTED 默认 / CLEAR 清透玻璃）；
-                    // 档位只换 droplet 绘制参数，不进 motion 的 remember key。
-                    indicatorStyle = settings.navIndicatorStyle,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .then(
-                            if (solidBar) {
-                                Modifier
-                            } else {
-                                Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                            },
-                        ),
+                AbyssChromeDispatch(
+                    backStack = backStack,
+                    screenHost = screenHost,
+                    bottomItems = bottomItems,
+                    compactWidth = compactWidth,
                 )
             }
 
-            // 执行输出小窗（可最小化）：任何经 Shizuku 执行的命令都有可见的逐行输出与
+            AbyssChromeOverlayBar(
+                backStack = backStack,
+                bottomItems = bottomItems,
+                compactWidth = compactWidth,
+                pagerSync = pagerSync,
+                effectiveBackdrop = effectiveBackdrop,
+                navIndicatorStyle = settings.navIndicatorStyle,
+            )
+
+            // 执行输出小窗（可最小化）：任何经特权通道执行的命令都有可见的逐行输出与
             // 失败原因；有底部玻璃栏时让出栏位。
             val consoleLift = when {
                 !(backStack.showBottomBar && compactWidth) -> 0.dp
@@ -2285,33 +1298,4 @@ fun AbyssRoot(
     }
 }
 
-/** core:shell 状态 → 仪表盘徽章语义。 */
-private fun ShizukuStatus.toShizukuUi(): ShizukuUi = when (val s = this) {
-    ShizukuStatus.NotRunning -> ShizukuUi.NotRunning
-    is ShizukuStatus.Running ->
-        if (s.authorized) ShizukuUi.Authorized else ShizukuUi.RunningUnauthorized
-}
 
-/**
- * N-WP-008 补丁三轮 · 透传态窗口残影清屏（T0 专用，见根 Box 接线处注释）。
- *
- * 首笔把修饰符所在绘制区整体清成 alpha=0（BlendMode.Clear 写零四通道），
- * 之后再由本帧内容在其上重画 —— 无论渲染器以何种语义管理窗口缓冲区
- * （保留 / 丢弃、脏区 / 全量），被清屏覆盖的区域不可能残留上一帧像素。
- * 清屏必须直写窗口缓冲区：本修饰符不包 graphicsLayer（离层会让 Clear
- * 只清层内容而非窗口像素），且作为 drawBehind 首笔先于任何内容绘制。
- * 颜色参数与 Clear 语义无关（四通道一律写零），填 Black 仅为可读性。
- */
-private fun Modifier.clearWindowStalePixels(): Modifier = drawBehind {
-    drawRect(color = Color.Black, blendMode = BlendMode.Clear)
-}
-
-/**
- * 一次性移交槽（consume-once）：文件管理器浏览面的 .db / .so 文件点击 →
- * 结构化查看器（SQLite 查看器 / ELF 检查器）。消费方接线时读走并清空；
- * 不持有会话，页面重建零泄漏（N-SQLV-001 / N-ELF-001 FR：二级路由表）。
- */
-object StructuredFileHandoff {
-    var sqlite: Pair<android.net.Uri, String>? = null
-    var elf: Pair<android.net.Uri, String>? = null
-}

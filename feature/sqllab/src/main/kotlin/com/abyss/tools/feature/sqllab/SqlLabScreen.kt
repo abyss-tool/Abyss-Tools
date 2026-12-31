@@ -23,7 +23,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +57,7 @@ import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -217,8 +219,25 @@ fun SqlLabScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    FilterChip(selected = tab == 0, onClick = { tab = 0 }, label = { Text("表", color = MaterialTheme.colorScheme.onSurface) })
-                    FilterChip(selected = tab == 1, onClick = { tab = 1 }, label = { Text("SQL 控制台", color = MaterialTheme.colorScheme.onSurface) })
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
+                        listOf("表" to 0, "SQL 控制台" to 1).forEachIndexed { index, (label, value) ->
+                            HudSegmentedButton(
+                                selected = tab == value,
+                                onClick = { tab = value },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
+                                label = {
+                                    Text(
+                                        text = label,
+                                        style = if (tab == value) {
+                                            MaterialTheme.typography.labelLargeEmphasized
+                                        } else {
+                                            MaterialTheme.typography.labelLarge
+                                        },
+                                    )
+                                },
+                            )
+                        }
+                    }
                     Spacer(Modifier.weight(1f))
                     if (editMode) {
                         OutlinedButton(onClick = {

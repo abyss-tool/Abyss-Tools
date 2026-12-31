@@ -39,7 +39,7 @@
            （`app/.../nexus`、`core/privilege`）—— 唯一取权入口不在调用图上扩散
            （句法级代理：按 `xxxClient.request(` 形态识别，非完整类型推导）；
        (d) 扫描面自检：`ui/` 下一个 Kotlin 文件都没扫到、或壳文件缺失，一律判失败。
-  I-11 后台门面注入（终局，ADR-022）：`feature/<模块>/src/main` 里零
+  I-11 后台门面注入（终局，ADR-024）：`feature/<模块>/src/main` 里零
        `ShizukuShellGateway()` / `ShizukuShellGateway.shared` 直连 —— 后台组件（Receiver /
        Service）一律经 `core:shell` 的 `ShellGatewayHub.gateway()` 取宿主装配的「内置优先」
        门面；同时正向要求宿主 `app/` 必须调用 `ShellGatewayHub.install`（否则后台组件
@@ -62,6 +62,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PROVIDER = ROOT / "core/shell/src/main/kotlin/com/abyss/tools/core/shell/PrivilegedProvider.kt"
 SETTINGS = ROOT / "settings.gradle.kts"
 PRIVILEGE_SRC = ROOT / "core/privilege/src/main"
+DEVICE_SRC = ROOT / "core/device/src/main"  # N-DPR-001 FR-009：:core:device 同款纯 JVM 边界
 APPINFO = ROOT / "core/common/src/main/kotlin/com/abyss/tools/core/common/AppInfo.kt"
 APP_GRADLE = ROOT / "app/build.gradle.kts"
 HOOK_POLICY = ROOT / "core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/NexusHookPolicy.kt"
@@ -103,6 +104,18 @@ def _production_roots(root: Path = ROOT) -> tuple[str, ...]:
 # 归墟 grant 签发器（NexusGrantIssuer）的调用形态与 SessionGrantIssuer 相同（.issue(...)，
 # 但它不走授权点桥），检查会话令牌签发调用时排除这两个目录。
 NEXUS_GRANT_ISSUER_DIRS = ("core/privilege/src/main", "app/src/main/kotlin/com/abyss/tools/nexus")
+
+# I-12（N-RTB-001 FR-004，P2-B）：权限后端边界——
+#   (1) PrivilegeBackend 实现类只许出现在登记目录 core/privilege/.../backend/；
+#   (2) feature 层禁止直连后端 / 注册表（对齐 I-10 模式；装配在 :app）；
+#   (3) Track B 研究目录（backend/research/）零可执行：Runtime.exec / ProcessBuilder /
+#       /system/bin/ 载荷路径出现即红（A-003）。
+BACKEND_DIR = "core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/backend"
+BACKEND_IMPL_RE = re.compile(r"[:>]\s*PrivilegeBackend\b")
+# feature 禁直连：类型名（PrivilegeBackend / BackendRegistry）与成员访问名
+#（backendRegistry——ServiceRegistry 成员，小写 b 开头）双形态都要拦
+BACKEND_DIRECT_RE = re.compile(r"\b(?:PrivilegeBackend|BackendRegistry|backendRegistry)\b")
+EXECUTABLE_RE = re.compile(r"\bRuntime\s*\.\s*getRuntime\s*\(|\bProcessBuilder\s*\(|/system/bin/")
 # 生产装配里不得使用「未装配」形态的授权点桥（它没有取权口径、窗口恒开）。
 # 唯一例外：SessionGrantIssuer 构造函数里 hostGrantGate 的默认参数 —— 只为既有单测与尚未
 # 迁移的调用方保持原行为；每个生产构造点都必须显式装配，由 I-9(b) 逐点强制。
@@ -125,7 +138,7 @@ NEXUS_INJECT_RE = re.compile(r"\bgateway\s*=\s*registry\.nexusShellGateway\b")
 PRIVILEGE_REQUEST_RE = re.compile(r"\b\w*[cC]lient\s*\.\s*request\s*\(")
 PRIVILEGE_REQUEST_ALLOWED_DIRS = ("app/src/main/kotlin/com/abyss/tools/nexus", "core/privilege/src/main")
 
-# ── I-11：后台门面注入（终局：零直连，ADR-022）────────────────────────
+# ── I-11：后台门面注入（终局：零直连，ADR-024）────────────────────────
 # feature 模块不能反向依赖 :app，后台组件（Receiver / Service）一律经 core:shell 的
 # ShellGatewayHub.gateway() 取宿主装配的归墟门面；宿主必须在 app/ 里调用 install。
 DIRECT_CTOR_RE = re.compile(r"\bShizukuShellGateway\s*\(\s*\)")
@@ -133,6 +146,22 @@ DIRECT_SHARED_RE = re.compile(r"\bShizukuShellGateway\s*\.\s*shared\b")
 # Kotlin 尾随 lambda 写法 `install { … }` 没有括号，两种形态都认
 HUB_INSTALL_RE = re.compile(r"\bShellGatewayHub\s*\.\s*install\s*(?:\(|\{)")
 FEATURE_GROUP = "feature"
+
+# ── I-13：su 执行面单落点（P11-C F-4）+ su 路径枚举唯一实现（F-5）─────────
+# F-4 安全验收条件（登记表 §4）：全仓生产源码 Runtime.exec/ProcessBuilder 的
+# su 用法仅存在于 RootShellGateway（受引擎指挥）一处。规则为**调用点全局
+# 白名单**（与参数写法无关——`val b="su"; ProcessBuilder(b,…)` 间接写法同拒，
+# 方案审查轮 M5）；F-5：su 的 PATH 枚举实现唯一（SuLocator——探测面与执行
+# 面同源）。
+PROCESS_SPAWN_RE = re.compile(r"\b(?:Runtime\s*\.\s*getRuntime\s*\(\s*\)\s*\.\s*exec|ProcessBuilder\s*\()")
+# 两个合法落点：RootShellGateway（su 执行面，受引擎指挥）与 NexusExecEngine（归墟常驻服务内的
+# 执行通道：只在 abyss_nexusd 进程里、grant 校验通过之后以 sh -c 起子进程，不经 su）。
+PROCESS_SPAWN_ALLOWED = {
+    "core/shell/src/main/kotlin/com/abyss/tools/core/shell/RootShellGateway.kt",
+    "core/shell/src/main/kotlin/com/abyss/tools/core/shell/NexusExecEngine.kt",
+}
+SU_PATH_ENUM_RE = re.compile(r'File\s*\(\s*\w+\s*,\s*"su"\s*\)')
+SU_PATH_ENUM_ALLOWED = {"core/shell/src/main/kotlin/com/abyss/tools/core/shell/SuLocator.kt"}
 
 
 def _blank_non_code(text: str) -> str:
@@ -365,6 +394,15 @@ def check_privilege_pure() -> list[str]:
             errors.append(f"{rel} 含 android/androidx import（破坏纯 JVM 边界）")
     if list(PRIVILEGE_SRC.rglob("*.aidl")):
         errors.append(":core:privilege 内不得有 AIDL 生成物")
+    # :core:device 同款纯 JVM 边界（N-DPR-001 FR-009；I-4 扫描面扩展）
+    if DEVICE_SRC.exists():
+        for kt in DEVICE_SRC.rglob("*.kt"):
+            text = kt.read_text(encoding="utf-8")
+            if ANDROID_IMPORT_RE.search(text):
+                rel = str(kt.relative_to(ROOT))
+                errors.append(f"{rel} 含 android/androidx import（破坏 :core:device 纯 JVM 边界，N-DPR-001 FR-009）")
+        if list(DEVICE_SRC.rglob("*.aidl")):
+            errors.append(":core:device 内不得有 AIDL 生成物")
     return errors
 
 
@@ -503,7 +541,7 @@ def check_background_direct_sites(root: Path = ROOT) -> list[str]:
                 for line in lines:
                     errors.append(
                         f"{rel}:{line} 后台直连 {form}"
-                        "（I-11 / ADR-022：feature 后台组件不得直连 ShizukuShellGateway，"
+                        "（I-11 / ADR-024：feature 后台组件不得直连 ShizukuShellGateway，"
                         "须经 ShellGatewayHub.gateway() 取宿主注入的归墟门面）"
                     )
     return errors
@@ -520,6 +558,81 @@ def check_background_hub_installed(root: Path = ROOT) -> list[str]:
             return []
     return ["I-11 宿主未装配 ShellGatewayHub.install：后台组件会静默回落 Shizuku 直连（内置特权为主在后台失效）"]
 
+def check_backend_boundary(root: Path = ROOT) -> list[str]:
+    """I-12：权限后端边界（N-RTB-001 FR-004，P2-B）。"""
+    errors: list[str] = []
+    for rel in _production_roots(root):
+        for kt in (root / rel).rglob("*.kt"):
+            text = kt.read_text(encoding="utf-8")
+            rel_path = str(kt.relative_to(root))
+            # (1) 实现类只许在登记目录（backend/ 含 backend/research/）
+            if BACKEND_IMPL_RE.search(text) and not rel_path.startswith(BACKEND_DIR):
+                errors.append(
+                    f"{rel_path}:{_first_line(text, BACKEND_IMPL_RE)}: "
+                    "PrivilegeBackend 实现类只许出现在 core/privilege/.../backend/（I-12 / N-RTB-001 FR-004）"
+                )
+            # (2) feature 层禁直连后端 / 注册表（装配在 :app，对齐 I-10 模式；
+            #     注释里的提及不计——I-11 同款豁免口径）
+            if rel.startswith("feature/"):
+                code_lines = [
+                    (i, ln) for i, ln in enumerate(text.splitlines(), start=1)
+                    if BACKEND_DIRECT_RE.search(ln) and not ln.strip().startswith("//")
+                ]
+                for i, _ in code_lines:
+                    errors.append(
+                        f"{rel_path}:{i}: "
+                        "feature 层禁止直连 PrivilegeBackend / BackendRegistry（I-12 / N-RTB-001 FR-004）"
+                    )
+            # (3) Track B 研究目录零可执行（A-003）
+            if rel_path.startswith(BACKEND_DIR + "/research") and EXECUTABLE_RE.search(text):
+                errors.append(
+                    f"{rel_path}:{_first_line(text, EXECUTABLE_RE)}: "
+                    "Track B 研究目录出现可执行面（Runtime.exec / ProcessBuilder / 载荷路径）——零可执行纪律（I-12 / A-003）"
+                )
+    return errors
+
+
+def _first_line(text: str, pattern: re.Pattern) -> int:
+    for i, line in enumerate(text.splitlines(), start=1):
+        if pattern.search(line):
+            return i
+    return 1
+
+
+def check_su_execution_surface(root: Path = ROOT) -> list[str]:
+    """I-13：进程执行调用点全局白名单（su 执行单落点）+ su PATH 枚举唯一实现。"""
+    errors: list[str] = []
+    seen_spawn: set[str] = set()
+    for rel_root in _production_roots(root):
+        for kt in sorted((root / rel_root).rglob("*.kt")):
+            if any(part in kt.parts for part in ("build", ".gradle", ".git")):
+                continue
+            rel_path = str(kt.relative_to(root))
+            code = _blank_non_code(kt.read_text(encoding="utf-8"))
+            if PROCESS_SPAWN_RE.search(code):
+                seen_spawn.add(rel_path)
+                if rel_path not in PROCESS_SPAWN_ALLOWED:
+                    errors.append(
+                        f"{rel_path}: I-13 进程执行调用点越线 —— Runtime.exec/ProcessBuilder "
+                        "只允许出现在 core/shell/.../RootShellGateway.kt（F-4：su 执行面单落点，"
+                        "受引擎指挥；旁路恢复即红——含间接写法：变量携带 su 同样命中本规则）"
+                    )
+            # F-5 唯一性按**原文**匹配（"su" 是字符串字面量——_blank_non_code 会
+            # 抹掉字符串内容；注释里提及同命中属 fail-closed 方向，重述注释即可）
+            raw = kt.read_text(encoding="utf-8")
+            for m in SU_PATH_ENUM_RE.finditer(raw):
+                if rel_path not in SU_PATH_ENUM_ALLOWED:
+                    errors.append(
+                        f"{rel_path}:{_line_of(raw, m.start())} I-13 su PATH 枚举越线：su 路径"
+                        "定位唯一实现是 core/shell/.../SuLocator.kt（F-5：探测面与执行面同源，"
+                        "第二实现即红）"
+                    )
+    if not seen_spawn:
+        errors.append("I-13 扫描面为空：生产源集一个进程执行调用点都没扫到——fail-closed 拒绝")
+    for allowed in sorted(PROCESS_SPAWN_ALLOWED - seen_spawn):
+        errors.append(f"I-13 僵尸白名单：{allowed} 的进程执行调用点消失——须同步 PROCESS_SPAWN_ALLOWED 表")
+    return errors
+
 
 def run_checks() -> list[str]:
     errors: list[str] = []
@@ -535,6 +648,8 @@ def run_checks() -> list[str]:
     errors += check_privilege_request_calls()
     errors += check_background_direct_sites()
     errors += check_background_hub_installed()
+    errors += check_backend_boundary()
+    errors += check_su_execution_surface()
     return errors
 
 
@@ -875,6 +990,114 @@ ProviderId.ABYSS_NEXUS to BASELINE_CAPS,
             "I-11 宿主扫描面退化必须 fail-closed",
             any("扫描面退化" in e for e in check_background_hub_installed(d)),
             str(check_background_hub_installed(d)),
+        )
+
+        # I-13 su 执行面单落点 + su PATH 枚举唯一实现（P11-C F-4/F-5）
+        gateway_dir = d / "core/shell/src/main/kotlin/com/abyss/tools/core/shell"
+        gateway_dir.mkdir(parents=True, exist_ok=True)
+        (gateway_dir / "RootShellGateway.kt").write_text(
+            'val process = ProcessBuilder(su, "-c", command).start()\n', encoding="utf-8"
+        )
+        (gateway_dir / "SuLocator.kt").write_text(
+            'val candidate = File(dir, "su")\n', encoding="utf-8"
+        )
+        (gateway_dir / "NexusExecEngine.kt").write_text(
+            'val process = ProcessBuilder("sh", "-c", wrapped).start()\n', encoding="utf-8"
+        )
+        check(
+            "I-13 白名单基线通过（RootShellGateway / NexusExecEngine 执行 + SuLocator 枚举唯一）",
+            not check_su_execution_surface(d),
+            str(check_su_execution_surface(d)),
+        )
+        evil_starter = d / "app/src/main/kotlin/com/abyss/tools/nexus/EvilStarter.kt"
+        evil_starter.parent.mkdir(parents=True, exist_ok=True)
+        # 间接写法（方案审查轮 M5 坏例）：变量携带 su——调用点全局白名单同拒
+        evil_starter.write_text(
+            'val b = "su"\nval p = ProcessBuilder(b, "-c", cmd).start()\n', encoding="utf-8"
+        )
+        check(
+            "I-13 间接写法的执行调用点必须被拒",
+            any("EvilStarter.kt" in e and "I-13" in e for e in check_su_execution_surface(d)),
+            str(check_su_execution_surface(d)),
+        )
+        evil_starter.write_text(
+            'val p = Runtime.getRuntime().exec(arrayOf("su", "-c", cmd))\n', encoding="utf-8"
+        )
+        check(
+            "I-13 Runtime.exec 旁路恢复必须被拒",
+            any("EvilStarter.kt" in e and "I-13" in e for e in check_su_execution_surface(d)),
+            str(check_su_execution_surface(d)),
+        )
+        evil_starter.unlink()
+        dup = d / "app/src/main/kotlin/com/abyss/tools/backend/DupLocator.kt"
+        dup.parent.mkdir(parents=True, exist_ok=True)
+        dup.write_text('val f = File(dir, "su")\n', encoding="utf-8")
+        check(
+            "I-13 su PATH 枚举第二实现必须被拒",
+            any("DupLocator.kt" in e and "PATH 枚举越线" in e for e in check_su_execution_surface(d)),
+            str(check_su_execution_surface(d)),
+        )
+        dup.unlink()
+        (gateway_dir / "RootShellGateway.kt").unlink()
+        check(
+            "I-13 白名单条目消失按僵尸登记报错",
+            any("僵尸白名单" in e for e in check_su_execution_surface(d)),
+            str(check_su_execution_surface(d)),
+        )
+        (gateway_dir / "RootShellGateway.kt").write_text(
+            'val process = ProcessBuilder(su, "-c", command).start()\n', encoding="utf-8"
+        )
+        # 测试源集豁免：src/test 不在生产扫描面
+        test_kt = d / "core/shell/src/test/kotlin/T.kt"
+        test_kt.parent.mkdir(parents=True, exist_ok=True)
+        test_kt.write_text('val p = Runtime.getRuntime().exec("su")\n', encoding="utf-8")
+        check(
+            "I-13 测试源集执行调用不计",
+            not check_su_execution_surface(d),
+            str(check_su_execution_surface(d)),
+        )
+
+        # I-12 权限后端边界（N-RTB-001 FR-004，P2-B）
+        backend = d / BACKEND_DIR
+        backend.mkdir(parents=True)
+        (backend / "RootSuBackend.kt").write_text(
+            "class RootSuBackend : PrivilegeBackend {\n", encoding="utf-8"
+        )
+        check(
+            "I-12 登记目录内的实现类通过",
+            not any("RootSuBackend" in e for e in check_backend_boundary(d)),
+            str(check_backend_boundary(d)),
+        )
+        stray_backend = d / "core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/StrayBackend.kt"
+        stray_backend.write_text("class StrayBackend : PrivilegeBackend {\n", encoding="utf-8")
+        check(
+            "I-12 登记目录外的实现类必须被拒",
+            any("StrayBackend.kt" in e and "I-12" in e for e in check_backend_boundary(d)),
+            str(check_backend_boundary(d)),
+        )
+        stray_backend.unlink()
+        feature_kit = d / "feature/shizukukit/src/main/kotlin/com/abyss/tools/feature/shizukukit/Kit.kt"
+        feature_kit.parent.mkdir(parents=True)
+        feature_kit.write_text("val b = ServiceRegistry.backendRegistry.find(\"x\")\n", encoding="utf-8")
+        check(
+            "I-12 feature 层直连注册表必须被拒",
+            any("Kit.kt" in e and "I-12" in e for e in check_backend_boundary(d)),
+            str(check_backend_boundary(d)),
+        )
+        feature_kit.write_text("// 历史写法 ServiceRegistry.backendRegistry 已迁走\nval ok = 1\n", encoding="utf-8")
+        check(
+            "I-12 注释里的提及不计",
+            not any("Kit.kt" in e for e in check_backend_boundary(d)),
+            str(check_backend_boundary(d)),
+        )
+        research_dir = backend / "research"
+        research_dir.mkdir(parents=True, exist_ok=True)
+        research = research_dir / "Payload.kt"
+        research.write_text("val p = ProcessBuilder(\"su\")\n", encoding="utf-8")
+        check(
+            "I-12 Track B 研究目录出现可执行面必须被拒",
+            any("Payload.kt" in e and "I-12" in e for e in check_backend_boundary(d)),
+            str(check_backend_boundary(d)),
         )
 
     if failed:

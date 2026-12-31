@@ -42,4 +42,7 @@ dependencies {
     implementation(libs.compose.material.icons.extended)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
+
+    // N-ENG-012 补测试批次：页序状态机单测（OnboardingNav 纯函数，纯 JUnit4）
+    testImplementation(libs.junit)
 }

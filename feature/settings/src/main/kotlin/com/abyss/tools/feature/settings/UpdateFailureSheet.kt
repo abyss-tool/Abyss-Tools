@@ -265,7 +265,8 @@ private fun formatBytes(bytes: Long): String = when {
     else -> "%.2f GB".format(bytes / 1024.0 / 1024.0 / 1024.0)
 }
 
-private fun suggestionFor(r: UpdateFailureReason): String = when (r) {
+// internal：28 分支穷尽映射，供同模块单测钉住全部失败原因的引导话术
+internal fun suggestionFor(r: UpdateFailureReason): String = when (r) {
     UpdateFailureReason.NETWORK_UNREACHABLE,
     UpdateFailureReason.CONNECTION_TIMEOUT,
     UpdateFailureReason.DNS_LOOKUP_FAILED ->

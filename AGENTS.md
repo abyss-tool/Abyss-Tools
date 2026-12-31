@@ -32,7 +32,7 @@
    `registry.nexusShellGateway`（I-10：`ui/` 下 `registry.shellGateway` 零容忍，
    双壳成对改）；feature 后台组件（Receiver / Service）一律经 `core:shell` 的
    `ShellGatewayHub.gateway()` 取宿主装配的同一份「内置优先」门面，零
-   `ShizukuShellGateway` 直连（I-11 / ADR-022：直连即红，宿主未调用
+   `ShizukuShellGateway` 直连（I-11 / ADR-024：直连即红，宿主未调用
    `ShellGatewayHub.install` 也红）。
 2. **放行公式不变**：`PrivilegeSnapshot.allows(required)` 是唯一放行分支；
    Provider 排序只影响「先问谁」，禁止「活跃 Provider」硬判定短路。
@@ -77,7 +77,7 @@
 
 ## 工具链（勿单独升降）
 
-Kotlin 2.3.21 / AGP 9.1.1 / Gradle 9.3.1 / Compose BOM 2026.12.00 /
+Kotlin 2.5.0 / AGP 9.1.1 / Gradle 9.3.1 / Compose BOM 2026.12.00 /
 JDK 17 / compileSdk 37 / minSdk 26 / targetSdk 28（钉 28：终端引擎的
 SELinux 红线，见 app/build.gradle.kts 注释）。升降版本须整组联动并过
 全量 CI。版本矩阵源自 Android-Guru-Agent 已验证组合。
@@ -89,6 +89,14 @@ SELinux 红线，见 app/build.gradle.kts 注释）。升降版本须整组联�
   `abyss-plugin-*` 插件仓（应用构建器 / 病毒拦截 / 虚拟机 —— v0.8.0
   起分界收紧，历史上的十三个轻量插件仓已归档）。
 - 插件侧改动：先改插件仓（含其 CI 校验），再同步插件中心索引。
+
+## 工程档案与交接（2026-12-29 起）
+
+- 工程过程文件（决策 / 审查 / 蓝图 / 交接）长期归档于 `docs/`（project /
+  decisions / implementation / reviews / qa / releases / handover / archive）。
+- 新会话接手先读 `docs/handover/RECOVERY_GUIDE.md` → `CURRENT_STATE.md` →
+  `NEXT_STEPS.md`；归档与会话结束规则见 `docs/handover/AGENT_RULES.md`。
+- 授权边界：文档 PR 合并 ≠ 编码授权；不得代替负责人批准 / 签署。
 
 ## 界面语言
 

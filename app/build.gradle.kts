@@ -32,6 +32,13 @@ android {
         targetSdk = 28
         versionCode = appInfoVersionCode
         versionName = appInfoVersionName
+
+        // ── N-ENG-002（P8-F）：仪器化测试基线 —— AndroidX Test 运行器 ──────
+        // androidTest 源集（app/src/androidTest）由此获得 srcDir 与测试 APK
+        // 装配（assembleDebugAndroidTest）；connectedDebugAndroidTest 在真实
+        // 设备 / 模拟器上执行。被测 debug / release APK 零改动：测试依赖全部
+        // 以 androidTestImplementation 落入测试 APK，不进发行包。
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // ── 发布签名（v0.6.0 起口令与 keystore 出库，经机密注入）────────────
@@ -124,6 +131,7 @@ kotlin {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:device")) // N-DPR-001 FR-008：设备读数模型 + 组合层（P3）
     implementation(project(":core:preview")) // N-FPV-010：预览入口（分享面板）
     implementation(project(":core:appearance")) // ARC-013：AbyssRoot 背景层 + LocalAppearanceSettings 注入
     implementation(project(":core:wallpaper-bridge")) // N-WP-008 M0：T0 透传（FLAG_SHOW_WALLPAPER）+ T1 语义色接线
@@ -175,7 +183,6 @@ dependencies {
     implementation(project(":feature:widgets"))
     implementation(project(":feature:privacyguard")) // N-PRV-001：隐私守卫
     implementation(project(":feature:battery")) // N-BAT-001：电池与性能
-    implementation(project(":feature:guard"))
     // N-BG-001 §3.2（第 33 / 34 个模块）：动态背景族 —— 双平面播放 / 采样解耦、
     // SAF 导入 / DC-014 清单、.mpkg 解包与轻量互动（零新增第三方依赖坐标）。
     implementation(project(":feature:background")) // N-BG-001~004：动态背景与系统壁纸桥
@@ -216,4 +223,18 @@ dependencies {
     // 返回栈序列化 / 恢复 / 主题切换前后 token 一致性纯函数验收）。仅 JUnit，
     // 不引 Robolectric（compose runtime snapshot 在 JVM 上原样可用）。
     testImplementation(libs.junit)
+
+    // ── N-ENG-002（P8-F）：仪器化测试（androidTest 源集）──────────────────
+    // AppLaunchSmokeTest 等真机 / 模拟器用例：启动冒烟 + 首启引导门。版本全部
+    // 经 libs.versions.toml 登记（AndroidX Test 稳定线 + BOM 管辖的 Compose
+    // ui-test），与 AGP 9.1.1 / Kotlin 2.5.0 / compileSdk 37 现有约束兼容，
+    // 不触碰任何既有依赖版本。不显式声明 Espresso（本仓 UI 为 Compose，语义断言走
+    // Compose ui-test，其传递带入的 espresso-core 只进测试 APK；平台无障碍树复核经
+    // UiAutomation）与 ui-test-manifest（用例直接拉起真实 MainActivity，不需要测试
+    // 专用空 Activity，debug APK 清单零变化）。
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.junit)
 }

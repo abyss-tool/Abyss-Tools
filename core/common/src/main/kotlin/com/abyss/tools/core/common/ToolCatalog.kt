@@ -178,11 +178,12 @@ object ToolCatalog {
     const val ID_SYS_CONTROL = "system-control"
     const val ID_WIDGET_STUDIO = "widget-studio"
 
-    /** 病毒拦截插件（abyss-plugin-virus-guard）的稳定 id。 */
+    /**
+     * 病毒拦截（abyss-plugin-virus-guard）的稳定 id —— 统一实现。
+     * v0.12.154 起内置「深渊护盾」（原 `abyss-guard`）并入该插件（Gen-20 ∥ 特征库并联裁决 +
+     * Material 3 拦截页 / 应急悬浮窗 + 锁机自救 + 自保护），宿主不再保留第二份实现。
+     */
     const val ID_VIRUS_GUARD = "virus-guard"
-
-    /** 深渊护盾（病毒拦截 / 锁机自救：音量键快捷触发 + 应急处置 + 自保护）。 */
-    const val ID_ABYSS_GUARD = "abyss-guard"
 
     /** SHL-008（v0.11.14）：Provider 能力探测页（变体 × 能力面只读诊断）。 */
     const val ID_PROVIDER_PROBE = "provider-probe"
@@ -441,7 +442,7 @@ object ToolCatalog {
         ),
         ToolDef(
             id = ID_VIRUS_GUARD,
-            title = "深渊守护",
+            title = "病毒拦截",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.PLUGIN,
             pluginId = "abyss-plugin-virus-guard",
@@ -449,8 +450,9 @@ object ToolCatalog {
             access = ToolAccess(
                 required = setOf(SH, INST, OBS),
                 modes = listOf(
-                    mode("扫描", setOf(OBS), "特征比对与观察"),
-                    mode("处置", setOf(SH), "隔离 / 卸载"),
+                    mode("实时防护", setOf(OBS), "安装事件统一裁决（Gen-20 ∥ 特征库），Material 3 拦截页"),
+                    mode("锁屏自救", setOf(OV), "连击音量键唤出应急悬浮窗"),
+                    mode("处置", setOf(SH), "强停 / 停用 / 卸载 / 清数据（插件独立 Shizuku 授权）"),
                 ),
                 guide = ToolGuide.PLUGINS,
             ),
@@ -469,22 +471,6 @@ object ToolCatalog {
                     mode("隐藏状态栏", setOf(DAD), "设备所有者 + Android 14"),
                 ),
                 guide = ToolGuide.DEVICE_ADMIN,
-            ),
-        ),
-        ToolDef(
-            id = ID_ABYSS_GUARD,
-            title = "深渊护盾",
-            category = ToolCategory.SYSTEM,
-            status = ToolStatus.BUILT_IN,
-            iconKey = "shield",
-            access = ToolAccess(
-                required = NONE,
-                modes = listOf(
-                    mode("自动防护", NONE, "本地巡检 + 开关，无需授权"),
-                    mode("锁屏自救", setOf(OV), "被病毒包裹时唤出拦截窗（需悬浮窗）"),
-                    mode("一键处置", setOf(SH), "强停 / 卸载并清理病毒进程"),
-                ),
-                guide = ToolGuide.SHIZUKU,
             ),
         ),
         ToolDef(

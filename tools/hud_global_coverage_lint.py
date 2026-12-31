@@ -50,6 +50,11 @@ PATH_CARD = f"{COMPONENT}/AbyssCard.kt"
 PATH_COMPONENTS = f"{COMPONENT}/Components.kt"
 PATH_GLASS = f"{GLASS}/Glass.kt"
 PATH_ROOT = f"{APP}/ui/AbyssRoot.kt"
+# P8-A 拆分（N-ENG-012 台账销记，2026-12-30）：AnimatedContent 派发迁至
+# AbyssScreenHost.kt，HUD 覆盖层 / 舰轨 / 舰坞接线迁至 AbyssChromeLayout.kt
+# —— 消费锚点随迁移重新钉定（语义不变：App 壳三文件合计覆盖原锚点集）。
+PATH_HOST = f"{APP}/ui/AbyssScreenHost.kt"
+PATH_SHELL = f"{APP}/ui/AbyssChromeLayout.kt"
 PATH_PAGING = f"{APP}/ui/paging/PagingShellRoot.kt"
 PATH_TAB = f"{APP}/ui/paging/ComposeTabFragment.kt"
 PATH_MPKG = f"{APP}/MpkgOpenActivity.kt"
@@ -146,9 +151,17 @@ def check_consumer_anchors(root: Path) -> list[str]:
     )
     _require(
         errors, root, PATH_ROOT,
+        ("LocalHudTheme.current != null",),
+        "C1",
+    )
+    _require(
+        errors, root, PATH_HOST,
+        ("Modifier.hudBackdrop()",),
+        "C1",
+    )
+    _require(
+        errors, root, PATH_SHELL,
         (
-            "LocalHudTheme.current != null",
-            "Modifier.hudBackdrop()",
             # §18 去遮挡：App 壳 HudOverlay 携 contentInsetEnd（舰轨避让）
             # —— 锚点随调用签名同批收紧。
             "HudOverlay(contentInsetEnd",
@@ -314,12 +327,9 @@ def _fixture_root(td: Path) -> Path:
         "color = HudTokens.Surface",
         "modifier.hudPanelChrome(shape)",
     ]) + "\n")
-    _write(td, PATH_ROOT, "\n".join([
-        "LocalHudTheme.current != null",
-        "Modifier.hudBackdrop()",
-        "HudOverlay(contentInsetEnd = 0.dp)",
-        "HudGlassNavRail(",
-    ]) + "\n")
+    _write(td, PATH_ROOT, "LocalHudTheme.current != null\n")
+    _write(td, PATH_HOST, "Modifier.hudBackdrop()\n")
+    _write(td, PATH_SHELL, "HudOverlay(contentInsetEnd = 0.dp)\nHudGlassNavRail(\n")
     _write(td, PATH_PAGING, "hudBackdrop()\nHudOverlay()\nHudTheme(\n")
     _write(td, PATH_TAB, "HudOverlay()\nHudTheme(\n")
     _write(td, PATH_MPKG, "hudBackdrop()\nHudOverlay()\nHudTheme(\n")

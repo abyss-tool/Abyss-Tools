@@ -127,6 +127,11 @@ data class PrivilegeSnapshot(
      * 放行仍唯一走 [allows]。
      */
     val nexus: NexusFacet = NexusFacet.UNPROBED,
+    /**
+     * 设备环境读数 facet（N-DPR-001 §5，P3）：与 [nexus] 同款并入方式——
+     * 只作展示与诊断，不参与放行（放行仍唯一走 [allows]）。
+     */
+    val device: DeviceFacet = DeviceFacet.UNPROBED,
 ) {
     val tier: PrivilegeTier get() = TierCalculator.compute(capabilities)
 

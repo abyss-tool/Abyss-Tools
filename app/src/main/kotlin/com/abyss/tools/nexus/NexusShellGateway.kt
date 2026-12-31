@@ -142,7 +142,7 @@ class NexusShellGateway(
         val entry = cached ?: return null
         if (entry.binder !== binder) return null
         val grant = entry.grant
-        if (!grant.allows(EXEC_CAPABILITIES)) return null
+        if (!EXEC_CAPABILITIES.all { it in grant.capabilities }) return null
         if (clock() - grant.issuedAtEpochMs >= grant.ttlMs - REFRESH_MARGIN_MS) return null
         return grant
     }

@@ -6,7 +6,9 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 //  2) 增加 androidx-lifecycle-runtime-ktx —— FloatingBallService 里的
 //     ServiceLifecycleOwner 桥接（LifecycleRegistry / ViewModelStore）是
 //     ComposeView 在 Service 中渲染的 ViewTree 前提；
-//  3) 无单测（Android WindowManager / 前台服务依赖重），不引 testImplementation。
+//  3) 单测只覆盖纯值面（IslandPrefs 装配派生 / 预设色 key 往返 / 未知电量
+//     占位——N-ENG-012 补测试批次）；Service / WindowManager / 广播解析仍是
+//     Android 面，不进 JVM 单测。
 plugins {
     alias(libs.plugins.android.library)
         alias(libs.plugins.kotlin.compose)
@@ -51,6 +53,8 @@ dependencies {
     implementation(libs.compose.material.icons.core)
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
+    // N-ENG-012 补测试批次：纯值面单测（装配派生 / 预设色往返）
+    testImplementation(libs.junit)
     // ServiceLifecycleOwner（LifecycleRegistry / ViewModelStore 桥接 ComposeView）
     implementation(libs.androidx.lifecycle.runtime.ktx)
     // ViewTree 三桥接的另两件套：lifecycle-viewmodel（ViewTreeViewModelStoreOwner.set）

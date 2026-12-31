@@ -4,7 +4,12 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # P5 批（DL-015）：stacked PR 以开发分支为 base（P5 PR #416 基于 P4
+    # 分支——任务书 §十明确「优先以 P4 分支为目标分支，避免重复包含 P4
+    # 变更」）。触发面放开到 feat/** 使 stacked PR 同样获得完整 CI 证据；
+    # 检查集零变化（同 workflow 同 Job——不少跑任何一步，不少跑即不降门禁）。
+    # push 仍仅 main（正式发布路径不变）。
+    branches: [main, "feat/**"]
   workflow_dispatch: {}
 
 # 最小权限（评审 #3）：CI 只读仓库内容即可
@@ -150,6 +155,8 @@ jobs:
   # 白名单（模块纪律 4）/ R3 SDK 整组红线（ADR-003，勿单独升降）/
   # R4 玻璃 API 归口（模块纪律 1）/ R5 语言目录红线（N-LANG-001 §3.3：
   # app/core/feature 的 kotlin 源集内禁止新增 .java/.cpp/.lua/.sh）。
+  # 审查批次第 5 项 sensitive_api_gate.py（N-ENG-012）同作业接入：安全路径
+  # 新增行 !! / @Suppress / 吞没族须带理由注释 —— 只看 + 行，存量零影响。
   # 脚本 = tools/pr_guard.py（四仓同构），本地同款可跑：
   #   python3 tools/pr_guard.py --self-test
   #   git diff --unified=0 main...HEAD | python3 tools/pr_guard.py --diff
@@ -175,6 +182,12 @@ jobs:
           # 否则自测写了却不执行，规则失灵仍会静默放行（空跑通过）。
           python3 tools/pr_guard.py --self-test
           python3 tools/pr_guard.py
+          # N-ENG-012 代码审查防回潮批次第 5 项：安全路径新增行敏感 API 理由
+          # 门禁（!! / @Suppress / runCatching-getOrNull 须带决策注释；只扫
+          # + 行，存量零影响；与 pr_guard.py 同款 diff 入口，故不占 manifests
+          # 的 38 步清单）。
+          python3 tools/sensitive_api_gate.py --self-test
+          python3 tools/sensitive_api_gate.py
 
   # ── 更新通道清单校验（防手写 JSON 漂移）────────────────────────────────
   # 夹具 schema / 插件索引完整性 / changelog 序 / 版本同步（build.gradle
@@ -190,112 +203,134 @@ jobs:
       # ── N-ENG-001 本地/CI 同源门禁（FR-003：杜绝「CI 绿本地红」）──────
       #    原四个内联步骤（validate_manifests / spec_lint / ui_text_budget /
       #    release-notes 逐文件循环）收敛进 tools/local_gate.sh --jvm ——
-      #    本地贡献者跑同一脚本得到同一结果；脚本内容（32 步）：
-      #      [1/32] validate_manifests.py  通道夹具 schema + 版本单一事实源
-      #      [2/32] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
-      #      [3/32] spec_lint.py           N-ENG-008 规格登记完整性
-      #      [4/32] ui_text_budget.py      UI-001 文案预算
-      #      [5/32] validate_release_notes.py --markdown  N-ENG-010 逐文件
-      #      [6/32] 语言门禁（N-LANG-001 §3.3）lang_budget.py（Kotlin ≥80% /
+      #    本地贡献者跑同一脚本得到同一结果；脚本内容（38 步）：
+      #      [1/38] validate_manifests.py  通道夹具 schema + 版本单一事实源
+      #      [2/38] validate_appinfo.py    CORE-002 FR-005 AppInfo ↔ gradle ↔ README
+      #      [3/38] spec_lint.py           N-ENG-008 规格登记完整性
+      #      [4/38] ui_text_budget.py      UI-001 文案预算
+      #      [5/38] validate_release_notes.py --markdown  N-ENG-010 逐文件
+      #      [6/38] 语言门禁（N-LANG-001 §3.3）lang_budget.py（Kotlin ≥80% /
       #            Java ≤8% / C++ ≤6% / Lua ≤4% / Shell ≤2% / Python ≤5% +
       #            §3.1 目录白名单）+ validate_shell_templates.py（占位符 /
       #            元字符 / templates.json / shellcheck）+ validate_lua.py
       #            （块配对 + 禁用库）；三者均先跑 --self-test，防止空跑失灵
-      #      [7/32] 门禁自测基线：循环所有实现 --self-test 的门禁脚本（含本轮
+      #      [7/38] 门禁自测基线：循环所有实现 --self-test 的门禁脚本（含本轮
       #            为 validate_manifests / spec_lint / ui_text_budget /
       #            release-notes 补上的自测），坏输入夹具必须被拒 —— 把「人工
       #            深挖才发现门禁脚本自身有缺陷」变成 CI 自动发现
-      #      [8/32] landmark_check.py   N-ENG-011 地标完整性：已合入的功能入口
+      #      [8/38] landmark_check.py   N-ENG-011 地标完整性：已合入的功能入口
       #            必须仍在代码里（#102 被 #114 静默回退的事故守卫）
-      #      [9/32] verified_action_guard.py  SHL-009 + N-ACC-001 V4 静态门禁：
+      #      [9/38] verified_action_guard.py  SHL-009 + N-ACC-001 V4 静态门禁：
       #            VerifiedAction 必须带 verify/rollback（拦 verify = { true }
       #            假动作）+ 禁空 catch/空 onFailure + 禁 Composable 直调
       #            Shizuku + 无障碍滥用红线（dispatchGesture / performAction /
       #            isAccessibilityTool=true，Play 政策红线防回潮）
-      #      [10/32] ui_token_lint.py  M3E 改版 §10：业务页硬编码 token 门禁
+      #      [10/38] ui_token_lint.py  M3E 改版 §10：业务页硬编码 token 门禁
       #            （Color(0x / RoundedCornerShape(数字 / tween( / spring(，
       #            白名单 tools/ui_token_whitelist.txt fail-closed 登记；
       #            DC-020 起分页路径 /ui/paging/** 加扫 T3c/T3d ——
       #            ValueAnimator.ofFloat 字面量 / setDuration 硬编码时长，
       #            例外须带过期版本，过期行报错）
-      #      [11/32] ui_state_matrix.py  M3E 改版 §10：四态控件四通道完备性
+      #      [11/38] ui_state_matrix.py  M3E 改版 §10：四态控件四通道完备性
       #            门禁（EffectBadge 颜色/图标/形状/文案矩阵，D-2 红线）
-      #      [12/32] ui_contrast_lint.py  ARC-013 §7.2 / N-UI-001 D-03：已适配
+      #      [12/38] ui_contrast_lint.py  ARC-013 §7.2 / N-UI-001 D-03：已适配
       #            功能域 Text 显式取色门禁（组件托管容器豁免；白名单
       #            tools/ui_contrast_whitelist.txt fail-closed 登记）
-      #      [13/32] dcl_guard.py  N-DCL-001 FR-007：DexClassLoader/PathClassLoader
+      #      [13/38] dcl_guard.py  N-DCL-001 FR-007：DexClassLoader/PathClassLoader
       #            构造点五类坏写法红线（归口 core:plugin / 摘要+签名证据 /
       #            内部存储断言 / 禁外部存储与远程 dex —— N-PLG-001 前置防线）
-      #      [14/32] policy_contract_test.py  N-POL-001 / N-SCN-001 / N-VIZ-001
+      #      [14/38] policy_contract_test.py  N-POL-001 / N-SCN-001 / N-VIZ-001
       #            新契约夹具校验（DC-016/017/018 镜像 + 坏输入自测 + 遥测
       #            零网络静态断言）
-      #      [15/32] validate_patch_channel.py  N-UPD-004 差分链契约门禁
+      #      [15/38] validate_patch_channel.py  N-UPD-004 差分链契约门禁
       #            （摘要 64hex / chunk 成对 / 链无环 / 聚合窗口≤8 / 体积门禁
       #            双判据 ratio≤0.5 ∧ 省流≥4MiB（阈值单点引用 make_vcdiff）/
       #            N-UPD-006 latestTag 入边≥1 + 热索引≤32KiB + 坏输入自测）
-      #      [16/32] validate_blur_reference.py  DC-019 参考图标定常量门禁
+      #      [16/38] validate_blur_reference.py  DC-019 参考图标定常量门禁
       #            （未标定态诚实 null / 已标定八字段 + 64hex hash 与夹具
       #            一致 + 坏输入自测；N-WP-007 第七轮 P5）
-      #      [17/32] motion_transition_lint.py  N-ANIM-002 换页动效链路门禁
+      #      [17/38] motion_transition_lint.py  N-ANIM-002 换页动效链路门禁
       #            （M1 零飞行 sharedBounds / M2 零晃动缩放纵向视差倾斜 /
       #            M3 转场底色恒定 / M4 参数二次断言 / M5 灰度 flag 解耦；
       #            P4 起硬失败 —— 任何禁用符号回归即红）
-      #      [18/32] progress_indicator_lint.py  N-UPD-005 P0 进度条 stop
+      #      [18/38] progress_indicator_lint.py  N-UPD-005 P0 进度条 stop
       #            indicator 防回潮门禁（确定态裸调 M3 进度条且未显式关闭
       #            drawStopIndicator / stopSize 即红；core:designsystem 封装层
       #            为唯一豁免面；--self-test 自入 [7] 基线）
-      #      [19/32] check_hud_accent_gate.py  N-UI-008 合并批次 HUD 强调色
+      #      [19/38] check_hud_accent_gate.py  N-UI-008 合并批次 HUD 强调色
       #            线族门禁（三线族冻结 hex / WCAG 对比度 / fail-closed /
       #            夜之城整档替换路线退役守卫含字体资产 / 换装链路与随机
       #            触发接线锚点；--self-test 自入 [7] 基线）
-      #      [20/32] route_metadata_lint.py  N-DSG-001 伪装策略路由元数据门禁
+      #      [20/38] route_metadata_lint.py  N-DSG-001 伪装策略路由元数据门禁
       #            （报告第六章「策略路由设计」/ 第五章「四层判定」的静态
       #            防线：14 条路由五元元数据 suite / maxLayer / requires /
       #            persistent / recovery 齐全 + 套件分组完整 + 路由名与权威
       #            清单一致 + 判定内核 fail-closed 哨兵在位；带 --self-test
       #            自动纳入 [7] 自测基线）
-      #      [21/32] hud_decoration_lint.py  N-UI-008 深渊 HUD 装饰串门禁
+      #      [21/38] hud_decoration_lint.py  N-UI-008 深渊 HUD 装饰串门禁
       #            （HUD 装饰串零 strings.xml + 冻结表三源同值 + 装饰层
       #            语义清空锚点；带 --self-test 自动纳入 [7] 自测基线）
-      #      [22/32] hud_global_coverage_lint.py  N-UI-008 M5 全局覆盖门禁
+      #      [22/38] hud_global_coverage_lint.py  N-UI-008 M5 全局覆盖门禁
       #            （九处消费锚点 / 四装配点 HudTheme wrapper / 隔离红线 /
       #            关闭态零漂移 / 装饰层语义清空；带 --self-test 自动纳入
       #            [7] 自测基线）
-      #      [23/32] nexus_invariant_gate.py  归墟静态不变式门禁（N-NXS-002 /
+      #      [23/38] nexus_invariant_gate.py  归墟静态不变式门禁（N-NXS-002 /
       #            ADR-020：Provider 七变体与能力位不虚标 / PrivilegeClient 与
       #            授权动作唯一 / 授权点桥装配 / core:privilege 纯 JVM /
       #            targetSdk 28 / 净室无上游二进制与 XStealth / HookScope
       #            禁止项 / I-10 功能页注入面零直连 + 取权调用图不扩散 /
       #            I-11 后台直连登记制；--self-test 自入 [7]）
-      #      [24/32] nexus_aidl_gate.py      归墟 AIDL 契约门禁（N-NXS-003 D-6：
+      #      [24/38] nexus_aidl_gate.py      归墟 AIDL 契约门禁（N-NXS-003 D-6：
       #            契约文件唯一 / INexusRuntime 四方法齐全 / Parcelable 字段顺序
       #            一致 / 禁反射替代；--self-test 自入 [7]）
-      #      [25/32] preview_share_gate.py N-FPV-010 预览分享入口门禁
+      #      [25/38] preview_share_gate.py N-FPV-010 预览分享入口门禁
       #                                   （ACTION_SEND + DEFAULT + mimeType；带
       #                                    --self-test 自动纳入 [7] 自测基线）
-      #      [26/32] validate_anur.py       ANUR-1 官方示例门禁（FEAT-048：示例包
+      #      [26/38] validate_anur.py       ANUR-1 官方示例门禁（FEAT-048：示例包
       #            验签 / APK 内置资产与 samples 字节一致 / 固定哈希表新鲜度；
       #            anur_tool.py 纯标准库 Ed25519，--self-test 自入 [7]）
-      #      [27/32] statusbar_scope_gate.py N-SBAR-001 / ADR-021 状态栏能力
+      #      [27/38] statusbar_scope_gate.py N-SBAR-001 / ADR-021 状态栏能力
       #            边界门禁（S1 无「修改系统状态栏」肯定表述 / S2 res 零厂商
       #            特征串 / S3 无开机自启接收器与无障碍服务；--self-test 自入 [7]）
-      #      [28/32] statusbar_overlap_gate.py N-SBAR-002 / ADR-021 决策 11 状态栏
+      #      [28/38] statusbar_overlap_gate.py N-SBAR-002 / ADR-021 决策 11 状态栏
       #            重叠裁决门禁（O1 伪装模块零冒称 / O2 状态栏区域覆盖层只两处
       #            且都过单活闸门 / O3 渲染器只认 OverlapDecision / O4 覆盖层
       #            读回是几何读回 / O5 契约常量同源；--self-test 自入 [7]）
-      #      [29/32] channel_reachability_gate.py N-UPD-006 通道可达性门禁
+      #      [29/38] channel_reachability_gate.py N-UPD-006 通道可达性门禁
       #            （健康通道夹具判 HEALTHY：latestTag 入边 ≥1 / 窗口 8 基座
       #            可达 / 交付声明一致 / 热索引 ≤32KiB；--self-test 自入 [7]）
-      #      [30/32] bench_update.py N-UPD-006 通道策略基线（全量索引 vs 滚动
+      #      [30/38] bench_update.py N-UPD-006 通道策略基线（全量索引 vs 滚动
       #            窗口的逐基座下载字节；窗口后热索引 ≤32KiB；--self-test 自入 [7]）
-      #      [31/32] route_ui_lint.py  N-DSG-002 伪装策略 UI 接线门禁
+      #      [31/38] route_ui_lint.py  N-DSG-002 伪装策略 UI 接线门禁
       #            （六态映射 / 五锚点 / 零命令下发 / EffectTone 枚举；
       #            --self-test 自入 [7] 自测基线）
-      #      [32/32] scenario_v2_gate.py  N-SCN-002 场景引擎 v2 契约与能力
+      #      [32/38] scenario_v2_gate.py  N-SCN-002 场景引擎 v2 契约与能力
       #            边界门禁（S1 契约常量 / 枚举 / 作用域矩阵三源同值 / S2 perApp
       #            无通配无重复 ≤64 / S3 命令面白名单 / S4 冒称文案红线 + 诚实
       #            锚点 / S5 守护位一致性 / S6 迁移桥与信封锚点 / S7 预览零网关；
       #            --self-test 自入 [7] 自测基线）
+      #      [33/38] module_registry_gate.py  N-ENG-012 代码审查防回潮批次 ·
+      #            模块登记三方一致（settings include ↔ 磁盘目录 ↔ README 总数句，
+      #            根工程 +1 显式口径；--self-test 自入 [7] 自测基线）
+      #      [34/38] file_size_gate.py  N-ENG-012 超长文件拆分计划门禁
+      #            （>1500 行须登记拆分计划 + 过期版本，过期即红，僵尸登记
+      #            销记；--self-test 自入 [7] 自测基线）
+      #      [35/38] test_presence_gate.py  N-ENG-012 无测试模块登记制门禁
+      #            （vendored 常驻豁免须理由，其余限时补齐，新增未登记即红；
+      #            --self-test 自入 [7] 自测基线）
+      #      [36/38] sync_copy_gate.py  N-ENG-012 跨仓同构同步台账门禁
+      #            （唯一事实源 + 同步目标清单 + 哈希一致，改事实源必须同批
+      #            更新台账，drift 必须定性；--self-test 自入 [7] 自测基线）
+      #      [37/38] appearance_scope_gate.py N-APR-001 外观跨进程生效与
+      #            Apex Agent 冻结门禁（A1 冻结哈希与接线锚 / A2 白名单恰三包
+      #            与签名双向鉴权 / A3 同源解析与四装配点自检锚 / A4 BASE
+      #            冻结表 + 11 字体夹具 + 外观键全覆盖 / A6 契约镜像规范化
+      #            哈希 / A8 载荷边界零主题 JSON / A9 诚实边界 / A10 登记；
+      #            --self-test 自入 [7] 自测基线）
+      #      [38/38] operation_catalog_gate.py N-RTB-001 P11-B 操作目录与
+      #            放行面冻结门禁（SPI 八方法零漂移 / allows() 消费点冻结 /
+      #            目录命令零拼串 / 执行能力面冻结 / daemon 解耦锚点 /
+      #            目录↔静态矩阵双源；--self-test 自入 [7] 自测基线）
       - name: Local gate (N-ENG-001, python part)
         run: bash tools/local_gate.sh --jvm
 
@@ -312,3 +347,192 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 tools/audit_archived_repos.py
+
+  # ── 模拟器仪器化测试（N-ENG-002 · P8-F 基线）────────────────────────────
+  # 首批关键链路：应用冷启动 → 首启引导门（UGRL 免责声明 / 八步门）→ 主壳
+  # （app/src/androidTest · AppLaunchSmokeTest）。与 Build & Test 并行；成功 /
+  # 失败如实进入检查集 —— 红灯即按 AGENTS.md「CI 红灯不合并」纪律停止合并。
+  # 环境纪律（P8-F 裁决）：
+  #  · 只用 runner 自带 Android SDK（sdkmanager / avdmanager / emulator / adb）
+  #    驱动 KVM 模拟器，不新增第三方 Action（供应链面零扩张；checkout /
+  #    setup-java / setup-gradle / upload-artifact 与本文件既有引用同版本）；
+  #  · 系统镜像 default（AOSP，无 Google API）：被测应用零 GMS 依赖，体积最小；
+  #  · 最小权限：沿用工作流级 permissions.contents: read，不触碰任何 secrets；
+  #  · 证据口径：模拟器通过 ≠ 真机通过（真机项维持 UNTESTED 登记，见
+  #    INSTRUMENTED_TESTING.md）。
+  instrumented:
+    name: Instrumented (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      EMU_API_LEVEL: "34"
+      EMU_ABI: "x86_64"
+      EMU_TAG: "default"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle (caching)
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      # KVM：runner 自带 /dev/kvm，但 runner 用户不在 kvm 组 —— 经 udev 规则
+      # 放开设备权限（GitHub 托管 runner 的通行做法）。
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/40-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Install emulator + system image
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "emulator" \
+            "system-images;android-${EMU_API_LEVEL};${EMU_TAG};${EMU_ABI}" | tail -5
+
+      # runner 镜像把 Android 用户目录指到 ~/.config/.android，avdmanager 与 emulator
+      # 37.x 的 AVD 搜索路径不一致（run 52812276434 实证：AVD 建在
+      # ~/.config/.android/avd 而 emulator 报 Unknown AVD name）—— 创建与启动两步
+      # 显式钉死同一 ANDROID_AVD_HOME（runner 上下文只在步骤级 env 可用）。
+      - name: Create AVD
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
+        run: |
+          AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$AVDMANAGER" create avd --force --name "ci-api${EMU_API_LEVEL}" \
+            --package "system-images;android-${EMU_API_LEVEL};${EMU_TAG};${EMU_ABI}" \
+            --device pixel_5 --tag "${EMU_TAG}" --abi "${EMU_ABI}"
+          "$AVDMANAGER" list avd | grep -E "Name:|Path:" || true
+          # 用 emulator 自己的视角交叉校验：它找不到的 AVD 启动即退，这里 fail-fast。
+          if ! "$ANDROID_HOME/emulator/emulator" -list-avds | grep -qx "ci-api${EMU_API_LEVEL}"; then
+            echo "::error::emulator 未识别到 AVD ci-api${EMU_API_LEVEL}（ANDROID_AVD_HOME=$ANDROID_AVD_HOME）"
+            "$ANDROID_HOME/emulator/emulator" -list-avds
+            exit 1
+          fi
+
+      # 后台启动模拟器：随后 Gradle 装配 APK 与开机并行，再统一等待 boot_completed。
+      - name: Boot emulator headless
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
+        run: |
+          nohup "$ANDROID_HOME/emulator/emulator" -avd "ci-api${EMU_API_LEVEL}" \
+            -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 2048 -cores 2 \
+            > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/emulator.pid"
+          echo "emulator pid $(cat "$RUNNER_TEMP/emulator.pid")"
+          # 启动即退（参数 / AVD / KVM 问题）在这里就暴露，不等 Gradle 装配完才发现。
+          # 存活判据：启动器 PID 仍在，或带本 AVD 名的 qemu 进程仍在（二者任一）。
+          sleep 5
+          if ! kill -0 "$(cat "$RUNNER_TEMP/emulator.pid")" 2>/dev/null \
+            && ! pgrep -f "qemu-system.*ci-api${EMU_API_LEVEL}" >/dev/null; then
+            echo "::error::模拟器启动后 5s 内退出"
+            cat "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi
+
+      - name: Assemble app + test APKs
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+
+      - name: Wait for emulator boot
+        run: |
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          EMU_PID="$(cat "$RUNNER_TEMP/emulator.pid")"
+          booted=0
+          for i in $(seq 1 90); do
+            if ! kill -0 "$EMU_PID" 2>/dev/null \
+              && ! pgrep -f "qemu-system.*ci-api${EMU_API_LEVEL}" >/dev/null; then
+              echo "::error::模拟器进程已退出"
+              tail -50 "$RUNNER_TEMP/emulator.log"
+              exit 1
+            fi
+            if [ "$(timeout 30 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+              booted=1
+              echo "✓ emulator booted（约 $((i * 2))s）"
+              break
+            fi
+            sleep 2
+          done
+          if [ "$booted" != 1 ]; then
+            echo "::error::模拟器 180s 内未完成开机"
+            tail -50 "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi
+          timeout 30 "$ADB" devices -l
+          echo "Android $(timeout 30 "$ADB" shell getprop ro.build.version.release | tr -d '\r') / API $(timeout 30 "$ADB" shell getprop ro.build.version.sdk | tr -d '\r')"
+          # 去锁屏 + 关系统动画：仪器化 UI 用例由 Compose 测试时钟驱动，系统转场
+          # 动画只会引入等待噪声。
+          timeout 30 "$ADB" shell wm dismiss-keyguard >/dev/null 2>&1 || true
+          timeout 30 "$ADB" shell input keyevent 82 >/dev/null 2>&1 || true
+          for key in window_animation_scale animator_duration_scale transition_animation_scale; do
+            timeout 30 "$ADB" shell settings put global "$key" 0 >/dev/null 2>&1 || true
+          done
+
+      - name: Run instrumented tests (connectedDebugAndroidTest)
+        run: |
+          ./gradlew :app:connectedDebugAndroidTest --stacktrace
+          echo "TESTS_EXIT_CODE=0" >> "$GITHUB_ENV"
+
+      - name: Summarize results (job summary)
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, os, sys, xml.etree.ElementTree as ET
+          files = glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True)
+          total = fails = errs = skip = 0
+          for f in files:
+              root = ET.parse(f).getroot()
+              suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+              for s in suites:
+                  total += int(s.get("tests", 0)); fails += int(s.get("failures", 0))
+                  errs += int(s.get("errors", 0)); skip += int(s.get("skipped", 0))
+          line = f"结果文件 {len(files)} 份 · 用例 {total} · 失败 {fails} · 错误 {errs} · 跳过 {skip}"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as fh:
+              fh.write("## Instrumented (emulator)\n\n" + line + "\n")
+          print(line)
+          # 0 用例 = 空转：模拟器在、Gradle 绿也不算通过（fail-closed）。
+          if int(os.environ.get("TESTS_EXIT_CODE", "1")) == 0 and total == 0:
+              print("::error::connectedDebugAndroidTest 成功但未产生任何用例结果 —— 不得登记为通过")
+              sys.exit(1)
+          PY
+
+      # 无设备时 adb 可能长时间不返回（run 52812276434 实证挂起 17 分钟）—— 全部加超时。
+      - name: Capture logcat (failure diagnostics)
+        if: failure()
+        timeout-minutes: 3
+        run: |
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          timeout 60 "$ADB" logcat -d -v threadtime > "$RUNNER_TEMP/logcat.txt" || true
+          echo "--- crash buffer ---"
+          timeout 60 "$ADB" logcat -d -b crash || true
+
+      - name: Upload instrumented reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: abyss-tools-instrumented-report
+          path: |
+            app/build/outputs/androidTest-results/connected/
+            app/build/reports/androidTests/connected/
+            ${{ runner.temp }}/emulator.log
+            ${{ runner.temp }}/logcat.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Stop emulator
+        if: always()
+        run: |
+          timeout 30 "$ANDROID_HOME/platform-tools/adb" emu kill >/dev/null 2>&1 || true
+          sudo pkill -f qemu-system >/dev/null 2>&1 || true

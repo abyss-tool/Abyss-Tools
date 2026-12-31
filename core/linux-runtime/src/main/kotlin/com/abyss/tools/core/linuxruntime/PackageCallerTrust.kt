@@ -1,11 +1,10 @@
 package com.abyss.tools.core.linuxruntime
 
-import android.content.Context
 import com.abyss.tools.core.common.SemVer
 import com.abyss.tools.core.plugin.CapabilityBinder
 
 /**
- * 基于 Android 包管理与动态登记表的调用方信任源。
+ * 基于包管理与动态登记表的调用方信任源（纯判定，零 Android 依赖 —— 可单测）。
  *
  * 登记来源两级（动态优先）：
  *  1. **动态**：已安装插件 manifest 的 `packageName`（hub 0.5.0 起索引/manifest 透传）
@@ -17,7 +16,6 @@ import com.abyss.tools.core.plugin.CapabilityBinder
  * 签名不在集合内由 CapabilityBinder 拒绝）。
  */
 class PackageCallerTrust(
-    context: Context,
     pluginSignersSha256: Collection<String>,
     private val installed: () -> Map<String, SemVer>,
     private val installedPackageNames: () -> Map<String, String> = { emptyMap() },
@@ -25,8 +23,9 @@ class PackageCallerTrust(
 
     private val fingerprints: Set<String> = pluginSignersSha256.map { it.trim().replace(":", "").uppercase() }.toSet()
 
-    /** 包名 → 插件 id 的合并视图（动态 manifest 登记 + 静态兜底；动态优先）。 */
-    private fun registry(): Map<String, String> = installedPackageNames() + LinuxPluginPackages.CONSUMER_PACKAGES
+    /** 包名 → 插件 id 的合并视图（动态 manifest 登记 + 静态兜底；动态优先 ——
+     * Map.plus 右操作数覆盖同键，静态表在左侧只作缺键兜底）。 */
+    private fun registry(): Map<String, String> = LinuxPluginPackages.CONSUMER_PACKAGES + installedPackageNames()
 
     override fun isConsumerPlugin(packageName: String): Boolean {
         val pluginId = registry()[packageName] ?: return false

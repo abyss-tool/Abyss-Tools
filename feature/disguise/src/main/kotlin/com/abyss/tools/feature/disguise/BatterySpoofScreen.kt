@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
+import com.abyss.tools.core.common.disguise.DisguiseSuite
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EffectBadge
@@ -153,6 +154,17 @@ fun BatterySpoofScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+
+            // ── N-DSG-004：策略路由预览入口（能力取自权限快照）──────────
+            item {
+                DisguiseStrategyEntry(
+                    suite = DisguiseSuite.BATTERY,
+                    capabilities = (privilegeSnapshot ?: PrivilegeSnapshot()).capabilities,
+                    gateway = gateway,
+                    runner = runner,
+                    level = settings.batteryLevel,
+                )
+            }
 
             // ── 伪装模式（审查修正 0.7：四件套统一接五级模式卡）──────
             item {
