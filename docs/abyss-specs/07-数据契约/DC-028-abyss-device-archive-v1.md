@@ -80,7 +80,7 @@
 
 | 字段 | 类型 | 规则 |
 | --- | --- | --- |
-| `observationId` | string | SHA-256(deviceDigest\|observedAtEpochMs\|apiLevel\|provenance) 前 16 位；重算不一致 → 排除 |
+| `observationId` | string | SHA-256(entryId\|deviceDigest\|observedAtEpochMs\|apiLevel\|provenance) 前 16 位（含归属，跨档案不碰撞；重绑归属时重算）；重算不一致 → 排除 |
 | `entryId` | string | 必须指向存在的档案条目 |
 | `provenance` | enum | `LOCAL_OBSERVED` / `EMULATOR_CI`；`EMULATOR_CI` 要求 `emulator` 读数已知为真 |
 | `observedAtEpochMs` | long | 观测时间 |
@@ -98,7 +98,7 @@
 
 1. **识别键**：`FULL`（P9 `identityKey`）→ `WEAK`（厂商 / 型号 / 代号已知但 SoC 家族未知）→ 不可归档（任一缺失，拒收 `IDENTITY_INCOMPLETE`）。弱键与全键命名空间隔离；全键观测到达时同三元组弱键档案升键并入；同 entryId 而身份元组不同 → 拒收 `KEY_COLLISION`。
 2. **稳定字段**：现值 `UNKNOWN` → 采纳；同值 → 保持；异值且新读数可信序更高 → 替换并记 `history`；否则保持并记 `fieldConflicts`。**不存在单独提升来源 / 可信度的操作**。
-3. **观测**：每次登记追加一条（同进程同档案同内容重复登记 → `UNCHANGED` 不写盘）；每档案保留最新 8 条，总量计入 `observationCount`。
+3. **观测**：每次登记追加一条（同进程同档案同内容重复登记 → `UNCHANGED` 不写盘；按每档案最近 16 次登记的内容指纹判定）；同毫秒同内容视为同一事件（替换而非重复）；每档案保留最新 8 条（按观测时间淘汰），总量计入 `observationCount`。
 4. **容量**：最多 64 条档案，超出淘汰最久未观测者（事件留痕）。
 5. **验证级别**：观测数 0 / 1 / ≥2（且无字段冲突）→ `UNVERIFIED` / `SINGLE_OBSERVATION` / `REPEATED_OBSERVATION`。
 
@@ -107,10 +107,12 @@
 | 坏输入 | 处置 |
 | --- | --- |
 | JSON 结构坏 / `schema` 不符 / `schemaVersion` 非法 / `storeRevision` 非正 / 信封摘要不符 | `CORRUPT`：原文件改名隔离（保留证据）→ 空库启动、可写 |
-| `schemaVersion > 1` | `SCHEMA_TOO_NEW`：只读，文件原样保留 |
-| 条目 / 观测违反 §4 不变量、§5 / §6 重算规则、引用悬空、ID 重复 | 记录级排除 + 一致性问题事件；其余记录可用 |
+| `schemaVersion` 高于当前 | `SCHEMA_TOO_NEW`：只读，文件原样保留 |
+| 信封整数字段非法（溢出 / null / 布尔） | `CORRUPT`（同首行处置） |
+| 条目 / 观测记录级解码失败（未知枚举 / 读数不变量破坏 / 结构不符）、违反 §5 / §6 重算规则、引用悬空、ID 重复、同三元组弱键与全键档案并存 | 记录级排除 + 一致性问题事件；其余记录可用 |
+| 登记时候选文档未通过一致性自检 | 拒收（`CONSISTENCY_CHECK_FAILED`），不写盘、不改内存态 |
 | 注册时身份不完整 / 键碰撞 / `EMULATOR_CI` 无模拟器线索 / 只读态写入 | 拒收（`Rejected(code, reason)`），既有档案不改 |
-| 读文件 IO 异常 | `READ_FAILED`：内存态可用，写入照常尝试 |
+| 读文件 IO 异常 | `READ_FAILED`：本进程只读（未能读到既有档案时绝不以空库覆写），原文件不动，重启后重试 |
 | 写文件 IO 异常 | 内存态保留本次更新，`WRITE_FAILED` 事件；下次启动回到上次成功落盘状态 |
 
 ## 9. 测试夹具（通道契约镜像）
@@ -126,3 +128,4 @@
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-12-31 | 落库版（DL-019 P10-0）：两层模型 / 信封 / 字段形态 / 更新规则 / fail-closed 矩阵 / 夹具口径。 |
+| 0.2 | 2026-12-31 | P10-A 实施批（独立审查处置）：`observationId` 纳入归属；记录级解码失败只排除该条；读失败改本进程只读；候选文档落盘前一致性自检；同毫秒观测替换；条目摘要按原始 JSON 树复核（条目内新增字段前向兼容）。 |

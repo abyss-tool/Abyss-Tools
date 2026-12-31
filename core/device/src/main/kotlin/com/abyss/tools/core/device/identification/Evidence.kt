@@ -1,5 +1,7 @@
 package com.abyss.tools.core.device.identification
 
+import kotlinx.serialization.Serializable
+
 /**
  * P9 · 证据来源四态（N-DPR-001 0.5 FR-012）。
  *
@@ -8,6 +10,7 @@ package com.abyss.tools.core.device.identification
  * 的档案（P10）与权限调度（P12），必须能区分「本机实测」「系统镜像声明」「规则推断」「未知」：
  * 系统声明值可被 ROM / hook 改写，绝不能当作已验证的硬件事实。
  */
+@Serializable
 enum class EvidenceSource {
     /** 实测：本机运行时直接观测（文件 / 系统调用 / GL 驱动 / 设置 / shell 输出）。 */
     MEASURED,
@@ -23,6 +26,7 @@ enum class EvidenceSource {
 }
 
 /** 读取通道（证据来自哪里）。 */
+@Serializable
 enum class ReadingChannel {
     /** `android.os.Build.*` 常量。 */
     BUILD_API,
@@ -53,12 +57,14 @@ enum class ReadingChannel {
  * 可信度（保守推导，N-DPR-001 0.5 AC-005）：DECLARED 与 INFERRED 永不 HIGH——
  * 再多线索一致也只是「更确信声明 / 推断」，不是实测。UNKNOWN 恒 NONE。
  */
+@Serializable
 enum class Confidence { HIGH, MEDIUM, LOW, NONE }
 
 /**
  * 带证据的单字段读数。不变量：[source] == UNKNOWN ⇔ value == null。
  * [evidence] 只放属性键值 / 命令输出摘要，**不含完整构建指纹**（FR-010 零外发纪律）。
  */
+@Serializable
 data class FieldReading<T>(
     val value: T?,
     val source: EvidenceSource,
