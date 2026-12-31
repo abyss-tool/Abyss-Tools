@@ -55,7 +55,7 @@ object CompatArchiveAssembly {
  * 磁盘缓存 + 高水位存储（单文件缓存 + 独立高水位小状态文件；写失败不
  * 抛出——缓存写失败只意味着下次启动回到内置层，不构成 App 事故）。
  */
-class FileCompatArchiveStore(private val dir: File) : CompatArchiveStore {
+internal class FileCompatArchiveStore(private val dir: File) : CompatArchiveStore {
 
     private val lock = Any()
 

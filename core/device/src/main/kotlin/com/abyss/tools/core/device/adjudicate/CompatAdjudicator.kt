@@ -82,7 +82,7 @@ object CompatAdjudicator {
         if (indeterminate.isNotEmpty()) {
             val ev = buildList {
                 for ((r, missing) in indeterminate) {
-                    for (f in missing) add(MatchEvidence("S2_INDETERMINATE", f, "档案 ${r.profileId} 受本维约束而设备读数缺失"))
+                    for (f in missing) add(MatchEvidence("S2_INDETERMINATE", f, "档案 ${r.profileId} 受本维约束而设备读数缺失或可信度不足"))
                 }
             }
             return unknownVerdict(ev, dataSource, nowMs, "S2")
@@ -184,7 +184,8 @@ object CompatAdjudicator {
         // SoC / GPU 家族：设备值投影为枚举名；Android 版本：按档案给定的段数做前缀比较（"14" 命中 "14.1.2"，"14.1" 命中 "14.1.2"）
         for ((field, recordValue, reading) in v2Dimensions(r, profile)) {
             val value = reading.value
-            val trusted = reading.confidence == com.abyss.tools.core.device.identification.Confidence.MEDIUM || reading.confidence == com.abyss.tools.core.device.identification.Confidence.HIGH
+            val trusted = (reading.confidence == com.abyss.tools.core.device.identification.Confidence.MEDIUM || reading.confidence == com.abyss.tools.core.device.identification.Confidence.HIGH) &&
+                (value !is Enum<*> || value.name != "UNKNOWN") // 枚举 UNKNOWN 值视同未知（与档案识别键口径一致）
             val projected = if (value != null && trusted) projectV2(field, recordValue, value) else null
             if (projected == null) {
                 missing += field
@@ -303,8 +304,14 @@ object CompatAdjudicator {
                             return false // 跨形态 / 值形态不可比
                         }
                     }
-                    "socFamily", "gpuFamily", "androidRelease" -> {
-                        // v2 维度值可枚举相等：双方在场且同值 → 该维度不提供严格性（继续）；异值 → 不可同时命中同一设备，不可证严格
+                    "androidRelease" -> {
+                        // 按段数前缀比较（匹配语义同前缀）：P 段数更多且 Q 是 P 的前缀 → P 更窄；否则不提供严格性
+                        val ps = p.androidRelease?.split('.')?.mapNotNull { it.toIntOrNull() } ?: return false
+                        val qs = q.androidRelease?.split('.')?.mapNotNull { it.toIntOrNull() } ?: return false
+                        if (ps.size > qs.size && qs == ps.subList(0, qs.size)) strict = true else if (ps != qs) return false
+                    }
+                    "socFamily", "gpuFamily" -> {
+                        // 枚举值相等可比：双方在场且同值 → 该维度不提供严格性（继续）；异值 → 不可同时命中同一设备，不可证严格
                         val pv = value(p, d) ?: return false
                         val qv = value(q, d) ?: return false
                         if (pv != qv) return false

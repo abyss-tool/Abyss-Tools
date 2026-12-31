@@ -99,6 +99,7 @@
 - **v1 清单禁携 v2 字段**（`E_COMPAT_SCHEMA`）——schema 字符串即契约版本，不得混用；未知字段仍前向兼容忽略。
 - **域校验**：档案链按自身 schema 域校验拉取到的清单（`expectedSchema`），跨域清单拒收——v1 链绝不以 v2 清单抬高 v1 高水位。
 - **裁决（fail-closed）**：v2 维度受约束而设备侧对应读数缺失或可信度 < MEDIUM → 该档案不可判定（作用域 UNKNOWN，证据 `S2_INDETERMINATE`）；读数可信且不等 → 出局。偏序选择中 v2 维度按在场性可比（单方在场 = 更窄；双方在场且同值 = 该维度不提供严格性）。
+- **可信度前提（已知限制，如实登记）**：P9 识别内核当前把 GPU 家族一律标为 `LOW`（单线索推断）、SoC 家族单线索时亦为 `LOW`——因此约束 `gpuFamily` 的档案对现有客户端恒为不可判定，约束 `socFamily` 的档案只在多线索一致（`MEDIUM`）时参与匹配。提升 GPU 家族可信度属 P9 / P13 识别规则范围，不在本契约内放宽（不降低 MEDIUM 门槛）。`androidRelease` 偏序按段数前缀可比（`14.1` 严于 `14`）。
 - **高水位 / 缓存按域隔离**（§5 C7 落地）：`CompatArchiveStore` 新增带 schema 参数的读写面；v1 沿用 `compat-v1.*` 既有文件名（兼容已安装版本），v2 落 `compat-abyss-compat-v2.*`。
 - 生产资产：当前仍无 v1 / v2 生产档案资产（诚实边界不变）；夹具 `valid-v2.json` / `v2-fields-in-v1.json` / `bad-v2-enum.json` 为契约镜像。
 

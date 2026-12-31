@@ -4,6 +4,7 @@ import com.abyss.tools.core.common.SemVer
 import com.abyss.tools.core.device.parse.CompatManifestParser
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -86,13 +87,15 @@ class CompatArchiveChainDomainTest {
         }
     }
 
-    @Test fun defaultDomainIsV1ForExistingAssemblies() {
+    @Test fun defaultDomainIsV1ForExistingAssemblies() = runTest {
         val store = DomainStore()
-        val chain = CompatArchiveChain(fetch = signed("{}", MinisignTestSigner.generate()), builtin = null, store = store, hostVersion = host, trustedKeys = emptyList())
-        chain.loadInitial()
-        assertNull(store.cache[CompatManifestParser.SCHEMA_V2])
-        assertNull(store.cache[CompatManifestParser.SCHEMA])
-        assertEquals(CompatManifestParser.SCHEMA, CompatManifestParser.SCHEMAS.first())
-        assertTrue(CompatManifestParser.SCHEMA_V2 in CompatManifestParser.SCHEMAS)
+        val key = MinisignTestSigner.generate()
+        val text = fixture("valid-multi-brand.json")
+        // 未指定 schemaDomain 的链 = v1 域：接收 v1 清单后高水位 / 缓存只落 v1 域
+        val chain = CompatArchiveChain(fetch = signed(text, key), builtin = null, store = store, hostVersion = host, trustedKeys = listOf(key.publicKeyText))
+        chain.refresh()
+        assertEquals(3, store.highWater[CompatManifestParser.SCHEMA])
+        assertNull(store.highWater[CompatManifestParser.SCHEMA_V2])
+        assertNotNull(store.cache[CompatManifestParser.SCHEMA])
     }
 }

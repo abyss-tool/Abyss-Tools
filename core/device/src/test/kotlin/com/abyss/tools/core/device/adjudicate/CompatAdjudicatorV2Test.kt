@@ -95,6 +95,26 @@ class CompatAdjudicatorV2Test {
         assertEquals("p-narrow", v.matchedProfileId)
     }
 
+    @Test fun enumUnknownAtMediumConfidenceIsIndeterminateNotNonMatch() {
+        val unknownFamily = FieldReading.inferred(SocFamily.UNKNOWN, Confidence.MEDIUM)
+        val v = verdict(listOf(record(soc = "GOOGLE_TENSOR")), profile(socFamily = unknownFamily))
+        assertEquals(CompatibilityStatus.UNKNOWN, v.status)
+        assertTrue(v.evidence.any { it.rule == "S2_INDETERMINATE" && it.field == "socFamily" })
+    }
+
+    @Test fun nestedAndroidReleaseProfilesResolveToTheNarrowerOne() {
+        val broad = record(release = "14", id = "p-broad")
+        val narrow = record(release = "14.1", id = "p-narrow")
+        assertTrue(CompatAdjudicator.strictlyNarrower(narrow, broad))
+        assertTrue(!CompatAdjudicator.strictlyNarrower(broad, narrow))
+        val v = verdict(listOf(broad, narrow), profile(release = FieldReading.declared("14.1.2")))
+        assertEquals("p-narrow", v.matchedProfileId)
+        // 非前缀关系（14.1 vs 14.2）不可比 → 两条都命中同一设备时冲突 → UNKNOWN（fail-closed）
+        val a = record(release = "14.1", id = "p-a")
+        val b = record(release = "14.2", id = "p-b")
+        assertTrue(!CompatAdjudicator.strictlyNarrower(a, b))
+    }
+
     @Test fun sameValueOnBothSidesProvidesNoStrictness() {
         val a = record(soc = "GOOGLE_TENSOR", id = "p-a")
         val b = record(soc = "GOOGLE_TENSOR", id = "p-b")
