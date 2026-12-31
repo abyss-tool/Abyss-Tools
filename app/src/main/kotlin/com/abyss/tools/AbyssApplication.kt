@@ -754,9 +754,14 @@ object ServiceRegistry {
                 ),
                 read = { key -> dispatchPrefs.getString(key, null) },
                 write = { key, value ->
+                    // commit 失败时 SharedPreferences 的内存值已被改动——回滚到写前值，保证「失败即未写入」在本进程内也成立
+                    val before = dispatchPrefs.getString(key, null)
                     val editor = dispatchPrefs.edit()
                     if (value == null) editor.remove(key) else editor.putString(key, value)
-                    check(editor.commit()) { "调度偏好写入失败：$key" }
+                    if (!editor.commit()) {
+                        dispatchPrefs.edit().putString(key, before).commit()
+                        error("调度偏好写入失败：$key")
+                    }
                 },
                 keys = { dispatchPrefs.all.keys.toList() },
             )
@@ -777,28 +782,36 @@ object ServiceRegistry {
                 // P11-D：统一权限调度器审计出口——接线即启用调度路径（钉选 root-su；引擎闭环仍唯一执行入口）。
                 // 只记标识 / 枚举 / 计数（零命令内容、零参数）。
                 dispatchAudit = com.abyss.tools.core.privilege.backend.schedule.DispatchAuditSink { rec ->
-                    // P11-E：先同步落盘（失败即抛——调度器保留执行结论并标注「审计未落账」），再镜像到诊断日志
-                    dispatchJournal.outcomeSink.record(rec)
-                    DiagnosticsLog.info(
+                    // P11-E：先同步落盘（失败即抛——调度器保留执行结论并标注「审计未落账」）；
+                    // 诊断日志镜像放在 finally：落盘失败时诊断证据仍不丢
+                    try {
+                        dispatchJournal.outcomeSink.record(rec)
+                    } finally {
+                        DiagnosticsLog.info(
                         DiagnosticsLog.Kind.GENERAL,
                         "privilege-dispatch",
                         "dispatch=${rec.dispatchId} op=${rec.operationId} outcome=${rec.outcomeKind} " +
-                            "backend=${rec.selectedBackendId} mode=${rec.requestedMode} phase=${rec.phase} sent=${rec.executionRequestSent} " +
-                            "sideEffects=${rec.sideEffects} failure=${rec.failureKind} rejected=${rec.rejectedCandidateCount} fallbacks=${rec.fallbackCount} " +
-                            "session=${rec.engineSessionId ?: "-"} ${rec.durationMs}ms reason=${rec.selectionReason ?: "-"}",
-                    )
+                                "backend=${rec.selectedBackendId} mode=${rec.requestedMode} phase=${rec.phase} sent=${rec.executionRequestSent} " +
+                                "sideEffects=${rec.sideEffects} failure=${rec.failureKind} rejected=${rec.rejectedCandidateCount} fallbacks=${rec.fallbackCount} " +
+                                "session=${rec.engineSessionId ?: "-"} ${rec.durationMs}ms reason=${rec.selectionReason ?: "-"}",
+                        )
+                    }
                 },
                 // 回退审计（BACKEND_FALLBACK）：每次候选切换 / 重试单独落归墟审计链——自动行为对用户可见
                 fallbackAudit = com.abyss.tools.core.privilege.backend.schedule.FallbackAuditSink { rec, dispatchId, operationId ->
-                    // P11-E：回退审计先落盘——写失败则该自动重试 / 换后端不执行（审计不可丢）
-                    dispatchJournal.fallbackSink.record(rec, dispatchId, operationId)
-                    nexusAudit.record(
+                    // P11-E：回退审计先落盘——写失败则该自动重试 / 换后端不执行（审计不可丢）；
+                    // 归墟审计链镜像放在 finally：落盘失败时事件仍进诊断证据
+                    try {
+                        dispatchJournal.fallbackSink.record(rec, dispatchId, operationId)
+                    } finally {
+                        nexusAudit.record(
                         com.abyss.tools.core.privilege.NexusAuditEvent(
                             kind = com.abyss.tools.core.privilege.NexusAuditKind.BACKEND_FALLBACK,
                             atEpochMs = rec.atEpochMs,
                             detail = "dispatch=$dispatchId op=$operationId ${rec.decision} ${rec.cause} ${rec.fromBackendId ?: "-"}→${rec.toBackendId ?: "-"}",
-                        ),
-                    )
+                            ),
+                        )
+                    }
                 },
                 // P11-E：执行前耐久门（STARTED 审计写失败 → 拒绝执行）+ 钉选偏好
                 auditGate = dispatchJournal.durabilityGate,

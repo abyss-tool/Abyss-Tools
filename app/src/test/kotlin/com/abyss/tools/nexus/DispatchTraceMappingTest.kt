@@ -15,7 +15,7 @@ import org.junit.Test
 class DispatchTraceMappingTest {
 
     private val trace = DispatchTraceUi(
-        operationId = "identity-probe", outcome = "ExecutionStateUnknown", selectedBackendId = "root-su",
+        operationId = "identity-probe", operationTitle = "Root 身份验证（只读）", outcome = "ExecutionStateUnknown", selectedBackendId = "root-su",
         selectionReason = "钉选 root-su", rejectedCandidates = listOf("shizuku-shell" to "通道已断开"),
         fallbackLines = listOf("由 shizuku-shell 切换到 root-su（UNAVAILABLE）"), executionRequestSent = true,
         sideEffects = "UNKNOWN", retryAllowed = false, failureKind = "TIMEOUT", humanDetail = "执行超时且结果未知（已发出执行请求）——请手动核验设备状态（审计未落账）",
@@ -25,6 +25,7 @@ class DispatchTraceMappingTest {
     @Test fun `trace mapping is a faithful field-by-field copy`() {
         val i = mapDispatchTraceUi(trace)
         assertEquals(trace.operationId, i.operationId)
+        assertEquals("Root 身份验证（只读）", i.operationTitle)
         assertEquals("ExecutionStateUnknown", i.outcome)
         assertEquals("root-su", i.selectedBackendId)
         assertEquals(trace.selectionReason, i.selectionReason)

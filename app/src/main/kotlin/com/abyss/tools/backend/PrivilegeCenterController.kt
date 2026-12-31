@@ -52,6 +52,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -289,6 +290,7 @@ class PrivilegeCenterController(
     /** P11-E：一次调度的轨迹镜像（核心层 [com.abyss.tools.core.privilege.backend.schedule.DispatchTrace] 的值类型镜像）。 */
     data class DispatchTraceUi(
         val operationId: String,
+        val operationTitle: String,
         val outcome: String,
         val selectedBackendId: String?,
         val selectionReason: String?,
@@ -318,6 +320,9 @@ class PrivilegeCenterController(
      */
     @Volatile
     private var lastRootAssertion: PrivilegeElevation? = null
+
+    /** P11-E：现役装配默认（与 P11-D 行为一致：钉选 root-su）——须在 init 之前初始化（init 内协程会读取）。 */
+    private val defaultChoice: DispatchChoice = DispatchChoice.Pin(RootSuBackend.BACKEND_ID)
 
     init {
         refreshAvailability()
@@ -371,7 +376,9 @@ class PrivilegeCenterController(
                         refreshOverviews()
                         return@launch
                     }
-                when (val r = s.dispatch(DispatchRequest(operationId = RootOperation.IDENTITY_PROBE.operationId, mode = mode, requestId = java.util.UUID.randomUUID().toString()), gateConfirmation())) {
+                val r = s.dispatch(DispatchRequest(operationId = RootOperation.IDENTITY_PROBE.operationId, mode = mode, requestId = java.util.UUID.randomUUID().toString()), gateConfirmation())
+                recordDispatch(r)
+                when (r) {
                     is DispatchResult.Success -> {
                         // P11-B D2-3：S4 断言缓存 = 进程生命周期内存态（重启清零；仅成功路径写入）
                         lastRootAssertion = r.elevation
@@ -382,7 +389,6 @@ class PrivilegeCenterController(
                     }
                     else -> _state.value = _state.value.copy(lastResultHint = "未完成：${r.trace.humanDetail}")
                 }
-                recordDispatch(r)
             } else {
                 legacyIdentityProbe()
             }
@@ -454,12 +460,12 @@ class PrivilegeCenterController(
                     ),
                     gateConfirmation(),
                 )
+                recordDispatch(r)
                 when (r) {
                     is DispatchResult.Success -> "Root 启动已提交（会话 ${r.sessionId}）——daemon 就绪由 Binder 探测裁决"
                     else -> "Root 启动未完成：${r.trace.humanDetail}" +
                         (if (r is DispatchResult.EligibilityInsufficient) "——可改用下方「无线调试 / 电脑 ADB」激活命令" else "")
                 }
-                recordDispatch(r)
             } else {
                 val profile: DeviceProfile? = deviceRepository.profile.value
                 val request = PrivilegeExecutionEngine.ExecutionRequest(
@@ -494,9 +500,6 @@ class PrivilegeCenterController(
 
     // ── P11-E：钉选管理 + 调度轨迹 ───────────────────────────────────────
 
-    /** 现役装配默认（与 P11-D 行为一致：钉选 root-su）。 */
-    private val defaultChoice: DispatchChoice = DispatchChoice.Pin(RootSuBackend.BACKEND_ID)
-
     /**
      * 某操作的调度模式：按操作钉选 → 全局默认 → 装配默认。偏好不参与资格判定。
      * 返回 null = 该操作的钉选记录损坏——**不执行**（不改用其它模式），并写入人话提示用户重新设置。
@@ -515,30 +518,44 @@ class PrivilegeCenterController(
      * 钉选一个当前不可用的后端是允许的（调度器会如实失败并提示换选，不静默切换）。
      */
     fun setDispatchChoice(operationId: String, choice: DispatchChoice): Boolean {
-        if (catalog.find(operationId) == null) return false
-        if (choice is DispatchChoice.Pin && registry.all().none { it.metadata().id == choice.backendId }) return false
-        val store = preferences ?: return false
-        return try {
-            store.setOperationChoice(operationId, choice)
-            refreshPins()
-            true
-        } catch (e: RuntimeException) {
-            false // 理由：标识不合法 / 持久化失败由存储层抛出——如实返回失败，不写入，不让 UI 崩溃
-        }
+        if (catalog.find(operationId) == null) return rejectPinChange("未知操作")
+        if (choice is DispatchChoice.Pin && registry.all().none { it.metadata().id == choice.backendId }) return rejectPinChange("未注册的通道")
+        return persistChoice(operationId, choice, "已设置为「${choiceText(choice)}」")
     }
 
     /** 清除某操作的钉选（回落全局默认）。 */
     fun clearDispatchChoice(operationId: String): Boolean {
-        if (catalog.find(operationId) == null) return false
-        val store = preferences ?: return false
-        return try {
-            store.setOperationChoice(operationId, null)
-            refreshPins()
-            true
-        } catch (e: RuntimeException) {
-            false // 理由：同上
-        }
+        if (catalog.find(operationId) == null) return rejectPinChange("未知操作")
+        return persistChoice(operationId, null, "已恢复默认")
     }
+
+    /** 输入校验失败：如实写入提示（UI 立即可见），不写入偏好。 */
+    private fun rejectPinChange(reason: String): Boolean {
+        _state.update { it.copy(lastResultHint = "钉选未更改：$reason") }
+        return false
+    }
+
+    /** 持久化在 IO 线程执行（SharedPreferences.commit 为磁盘写）；结果如实写入提示，不让 UI 崩溃。 */
+    private fun persistChoice(operationId: String, choice: DispatchChoice?, doneText: String): Boolean {
+        val store = preferences ?: return rejectPinChange("偏好存储未装配")
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try {
+                    store.setOperationChoice(operationId, choice)
+                    true
+                } catch (e: RuntimeException) {
+                    false // 理由：标识不合法 / 持久化失败由存储层抛出——如实反馈，不写入
+                }
+            }
+            val title = operationTitle(operationId)
+            _state.update { it.copy(lastResultHint = if (ok) "$doneText（$title）" else "钉选未更改：写入失败，请重试（$title）") }
+            refreshPins()
+        }
+        return true
+    }
+
+    private fun operationTitle(operationId: String): String =
+        RootOperation.entries.firstOrNull { it.operationId == operationId }?.displayName ?: operationId
 
     /** 钉选状态刷新（只读装配：注册后端 × 目录操作，资格直译六轴矩阵）。 */
     private fun refreshPins() {
@@ -548,13 +565,14 @@ class PrivilegeCenterController(
                 val resolution = preferences?.resolveStrict(spec.operationId)
                 OperationPinUi(
                     operationId = spec.operationId,
-                    operationTitle = RootOperation.entries.firstOrNull { it.operationId == spec.operationId }?.displayName ?: spec.operationId,
+                    operationTitle = operationTitle(spec.operationId),
                     effectiveChoiceText = when (resolution) {
                         null -> choiceText(defaultChoice)
                         is DispatchChoiceResolution.Resolved -> choiceText(resolution.choice)
                         is DispatchChoiceResolution.Corrupted -> "钉选记录损坏——请重新设置"
                     },
-                    operationOverride = (resolution as? DispatchChoiceResolution.Resolved)?.overridden == true,
+                    // 单独设置或记录损坏时都显示「恢复默认」（损坏记录需要可被用户清除）
+                    operationOverride = (resolution as? DispatchChoiceResolution.Resolved)?.overridden == true || resolution is DispatchChoiceResolution.Corrupted,
                     options = registry.all().map { b ->
                         val id = b.metadata().id
                         val cell = cells[id]
@@ -568,7 +586,7 @@ class PrivilegeCenterController(
                     },
                 )
             }
-            _state.value = _state.value.copy(pins = pins)
+            _state.update { it.copy(pins = pins) }
         }
     }
 
@@ -581,14 +599,14 @@ class PrivilegeCenterController(
     private fun recordDispatch(r: DispatchResult) {
         val t = r.trace
         val ui = DispatchTraceUi(
-            operationId = t.operationId, outcome = r.kindName, selectedBackendId = t.selectedBackendId,
+            operationId = t.operationId, operationTitle = operationTitle(t.operationId), outcome = r.kindName, selectedBackendId = t.selectedBackendId,
             selectionReason = t.selectionReason,
             rejectedCandidates = t.rejectedCandidates.map { it.backendId to it.reason },
             fallbackLines = t.fallbacks.map { f -> fallbackLine(f) },
             executionRequestSent = t.executionRequestSent, sideEffects = t.sideEffects.name, retryAllowed = t.retryAllowed,
             failureKind = t.failureKind?.name, humanDetail = t.humanDetail, auditDurable = t.auditDurable, endedAtEpochMs = t.endedAtEpochMs,
         )
-        _state.value = _state.value.copy(lastDispatch = ui, dispatchHistory = (listOf(ui) + _state.value.dispatchHistory).take(MAX_DISPATCH_HISTORY))
+        _state.update { it.copy(lastDispatch = ui, dispatchHistory = (listOf(ui) + it.dispatchHistory).take(MAX_DISPATCH_HISTORY)) }
     }
 
     private fun fallbackLine(f: FallbackRecord): String = when {
@@ -795,8 +813,8 @@ class PrivilegeCenterController(
     }
 
     /** 审计桥：引擎会话终态 → SessionLog + DiagnosticsLog（无命令明文）。 */
-    private companion object {
-        const val MAX_DISPATCH_HISTORY = 8
+    companion object {
+        private const val MAX_DISPATCH_HISTORY = 8
 
 
         /** 引擎 audit 回调的装配入口（AbyssApplication 接线，单点分账）。 */

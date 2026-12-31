@@ -298,6 +298,7 @@ internal fun mapDispatchTraceUi(
 ): com.abyss.tools.feature.shizukukit.DispatchTraceInfo =
     com.abyss.tools.feature.shizukukit.DispatchTraceInfo(
         operationId = t.operationId,
+        operationTitle = t.operationTitle,
         outcome = t.outcome,
         selectedBackendId = t.selectedBackendId,
         selectionReason = t.selectionReason,

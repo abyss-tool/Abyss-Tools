@@ -1,5 +1,6 @@
 package com.abyss.tools.feature.shizukukit
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -211,8 +213,6 @@ fun BackendPanel(
 
         Spacer(Modifier.size(10.dp))
 
-        Spacer(Modifier.size(10.dp))
-
         // ── P11-E · 通道钉选（钉选管理——本地持久化；不静默切换）──────────
         // 展示纪律：每操作给出当前生效选择 + 全部已注册通道的资格真值；点击通道 = 用户显式动作；
         // 钉选一个当前不可用的通道是允许的，但如实标注原因（调度时如实失败并提示换选）。
@@ -238,6 +238,7 @@ fun BackendPanel(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -456,6 +457,8 @@ data class OperationPinInfo(
 /** P11-E：一次调度的轨迹镜像（全部字段直译自核心层，零推断）。 */
 data class DispatchTraceInfo(
     val operationId: String,
+    /** 操作人话（来自目录 displayName——结果卡标明是哪次操作）。 */
+    val operationTitle: String,
     val outcome: String,
     val selectedBackendId: String?,
     val selectionReason: String?,

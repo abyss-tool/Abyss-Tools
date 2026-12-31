@@ -34,15 +34,23 @@ object DispatchTraceTexts {
         else -> kind
     }
 
-    /** 结果卡标题：成功 = 「本次由 X 通道执行」；其余 = 「本次未完成：<类别>」。 */
+    /** 结果卡标题（标明操作）：成功 = 「<操作>：本次由 X 通道执行」；其余 = 「<操作>：本次未完成——<类别>」。 */
     fun headline(t: DispatchTraceInfo): String = when {
-        t.outcome == "Success" && t.selectedBackendId != null -> "本次由 ${t.selectedBackendId} 通道执行"
-        t.outcome == "Success" -> "本次执行成功"
-        else -> "本次未完成：${outcomeLabel(t.outcome)}"
+        // keep-text: 结果反馈——结果卡标题须标明操作与执行通道（P11-0 回退可见性）
+        t.outcome == "Success" && t.selectedBackendId != null -> "${t.operationTitle}：本次由 ${t.selectedBackendId} 通道执行"
+        t.outcome == "Success" -> "${t.operationTitle}：本次执行成功"
+        // keep-text: 结果反馈——结果卡标题须标明操作与未完成类别
+        else -> "${t.operationTitle}：本次未完成——${outcomeLabel(t.outcome)}"
     }
 
     /** 回退说明（仅在实际发生回退时非空）：逐条「自动回退：…」。 */
-    fun fallbackNotes(t: DispatchTraceInfo): List<String> = t.fallbackLines.map { "自动回退：$it" }
+    fun fallbackNotes(t: DispatchTraceInfo): List<String> = t.fallbackLines.map { line ->
+        // 行内原因为核心层枚举名（如「（UNAVAILABLE）」）——替换为人话
+        val m = CAUSE_SUFFIX.find(line)
+        if (m == null) line else line.replace("（" + m.groupValues[1] + "）", "（" + failureLabel(m.groupValues[1]) + "）")
+    }.map { "自动回退：$it" }
+
+    private val CAUSE_SUFFIX = Regex("（([A-Z_]+)）$")
 
     /** 结果卡正文行（是否发出 / 副作用 / 可否重试 / 审计落账 / 淘汰原因 / 人话）。 */
     fun detailLines(t: DispatchTraceInfo): List<String> = buildList {
@@ -52,20 +60,32 @@ object DispatchTraceTexts {
         if (!t.auditDurable) add("审计：本次终态审计未落账（结果已如实返回，记录缺失）")
         t.selectionReason?.let { add("选择理由：$it") }
         t.rejectedCandidates.forEach { (backend, reason) -> add("其它通道 $backend 不可用：$reason") }
-        if (t.humanDetail.isNotBlank() && t.humanDetail != "成功") add("说明：${t.humanDetail}")
+        t.failureKind?.let { add("失败类型：${failureLabel(it)}") }
+        // 「（审计未落账）」已由上一行单独呈现，说明行不再重复
+        val detail = t.humanDetail.removeSuffix("（审计未落账）")
+        if (detail.isNotBlank() && detail != "成功") add("说明：$detail")
+    }
+
+    /** 失败类型人话（核心层 FailureClass 枚举名直译表；未知原样展示）。 */
+    fun failureLabel(kind: String): String = when (kind) {
+        "NOT_AUTHORIZED" -> "未授权"
+        "USER_DENIED" -> "用户拒绝"
+        "BUSY" -> "同操作在途"
+        "NOT_SUPPORTED" -> "不支持"
+        "DEVICE_INCOMPATIBLE" -> "设备不兼容"
+        "UNAVAILABLE" -> "通道不可用"
+        "TIMEOUT" -> "超时"
+        "IDENTITY_MISMATCH" -> "身份不匹配"
+        "PAYLOAD_INVALID" -> "载荷不合法"
+        "EXECUTION_FAILED" -> "执行失败"
+        "UNKNOWN_STATE" -> "结果未知"
+        else -> kind
     }
 
     /** 调度记录单行（最新在前列表）。[timeText] 为宿主已格式化的时间。 */
     fun historyLine(t: DispatchTraceInfo, timeText: String): String =
-        "$timeText · ${operationLabel(t.operationId)} · ${outcomeLabel(t.outcome)}" +
+        "$timeText · ${t.operationTitle} · ${outcomeLabel(t.outcome)}" +
             (t.selectedBackendId?.let { " · $it" } ?: "")
-
-    /** 操作人话（目录 id 直译；未知原样展示）。 */
-    fun operationLabel(operationId: String): String = when (operationId) {
-        "identity-probe" -> "Root 身份验证"
-        "nexus-daemon-start" -> "归墟 daemon 启动"
-        else -> operationId
-    }
 
     /** 钉选状态摘要：「已钉选 root-su（本操作单独设置）」/「自动选择（跟随全局默认）」。 */
     fun pinSummary(p: OperationPinInfo): String =
