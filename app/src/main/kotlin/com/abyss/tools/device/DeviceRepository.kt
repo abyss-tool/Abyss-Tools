@@ -37,6 +37,8 @@ class DeviceRepository(
     private val registry: AdapterRegistryQuery = AdapterRegistryQuery { false },
     private val history: AdaptationRecordQuery = AdaptationRecordQuery { _, _ -> false },
     private val dataSource: () -> DataSource = { DataSource.None },
+    /** P10：设备档案仓库（null = 未装配——既有测试 / 调用方零改动）。每次成功探测后登记一条观测。 */
+    private val archive: com.abyss.tools.core.device.archive.DeviceArchiveRegistry? = null,
 ) {
     private val _profile = MutableStateFlow<DeviceProfile?>(null)
     val profile: StateFlow<DeviceProfile?> = _profile.asStateFlow()
@@ -64,6 +66,9 @@ class DeviceRepository(
     /** 当前特权通道可用性（手动刷新入口沿用最近一次判定）。 */
     val shellAvailable: Boolean get() = lastShellAvailable.value
 
+    /** P10：设备档案仓库（权限中心档案分区读取；null = 未装配）。 */
+    val deviceArchive: com.abyss.tools.core.device.archive.DeviceArchiveRegistry? get() = archive
+
     /** 全量重探（手动 / 页面触发；探测在途时上一次结果照常展示）。 */
     fun refresh() {
         val available = lastShellAvailable.value
@@ -88,6 +93,19 @@ class DeviceRepository(
                 registry,
                 history,
             )
+            // P10（DC-028 §7）：两路事实源扇出完成后再登记观测（登记含磁盘写入，不得拖慢读数 / 兼容性扇出）。
+            // 探测失败收敛路径（identity 为空）由注册表按 IDENTITY_INCOMPLETE 拒收，不会把失败态写成档案。
+            // 注册表契约不抛异常，此处兜底只为防御装配缺陷——档案登记失败绝不影响读数与兼容性扇出。
+            archive?.let { reg ->
+                runCatching { reg.recordObservation(profile) } // 理由：档案登记是旁路能力，任何意外都不得反噬设备读数事实源
+                    .onFailure { e ->
+                        com.abyss.tools.core.common.diagnostics.DiagnosticsLog.warn(
+                            com.abyss.tools.core.common.diagnostics.DiagnosticsLog.Kind.GENERAL,
+                            subject = "device-archive",
+                            message = "设备档案登记异常：${e.message ?: e.javaClass.simpleName}",
+                        )
+                    }
+            }
         }
     }
 }
