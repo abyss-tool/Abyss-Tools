@@ -29,7 +29,7 @@ import org.junit.Test
  * P11-B · 六轴能力矩阵穷举（FR-022 / 架构规格 §3.4 / 准入规格 §1「六轴穷举」）。
  * 覆盖：六轴组合 / 未知值 / 冲突 / 证据不足 / 档案缺失 / 兼容性无法判定 /
  * 授权状态变化 / 状态更新；「后端可用 ⇒ 操作可执行」负例；UNSUPPORTED
- * 声明式排除在豁免轨道仍生效（D1-3）。
+ * 声明式排除在全轨生效（D1-3）。
  */
 class BackendCapabilityMatrixTest {
 
@@ -242,8 +242,8 @@ class BackendCapabilityMatrixTest {
         assertTrue(v.axes.first { it.axis == BackendCapabilityMatrix.Axis.ARCHIVE }.indeterminate)
     }
 
-    @Test fun unsupportedExclusionStillAppliesOnExemptTrack() {
-        // D1-3：UNSUPPORTED 声明式排除在豁免轨道仍生效（豁免 ≠ 绕过）
+    @Test fun unsupportedExclusionStillAppliesOnAllTracks() {
+        // D1-3：UNSUPPORTED 声明式排除在全轨生效（豁免 ≠ 绕过）
         val records = listOf(profile(status = CS.UNSUPPORTED))
         val v = evaluate(i = input(verdicts = composed(records), records = records))
         assertEquals(BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE, v.state)
