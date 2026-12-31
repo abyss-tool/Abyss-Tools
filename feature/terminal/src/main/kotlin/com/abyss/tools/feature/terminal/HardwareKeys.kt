@@ -1,7 +1,6 @@
 package com.abyss.tools.feature.terminal
 
 import androidx.compose.ui.input.key.Key
-import com.abyss.plugin.linux.session.TerminalInput
 
 /**
  * 实体键盘按键 → PTY 字节序列（纯函数，可单测）。
@@ -11,9 +10,6 @@ import com.abyss.plugin.linux.session.TerminalInput
  * （控制键、方向键、功能键、Ctrl / Alt 组合）；普通可打印字符仍交给文本框经输入法上屏。
  */
 internal object HardwareKeys {
-
-    private const val KEYCODE_A = 29
-    private const val KEYCODE_Z = 54
 
     /** 返回应写入 PTY 的序列；null 表示该键交给文本框按普通输入处理。 */
     fun sequenceFor(key: Key, ctrl: Boolean, alt: Boolean, shift: Boolean, applicationCursorKeys: Boolean): String? {
@@ -58,12 +54,39 @@ internal object HardwareKeys {
         }
     }
 
-    /** Android 键码 A..Z → 字母（Ctrl / Alt 组合只对字母与数字有意义）。 */
-    private fun letterOf(key: Key): Char? {
-        // Key.keyCode 在当前 Compose 版本是 Long；Android 键码恒在 Int 范围内。
-        val code = key.keyCode.toInt()
-        if (code in KEYCODE_A..KEYCODE_Z) return 'A' + (code - KEYCODE_A)
-        return null
+    /**
+     * 字母键 → 字母（Ctrl / Alt 组合只对字母与数字有意义）。
+     * 按键常量逐个列出而不用键码区间运算：键码的具体数值属于 Compose 内部约定，
+     * 纯 JVM 单测里拿不到 Android 键码，按常量匹配与上面方向键的写法一致、两种环境都成立。
+     */
+    private fun letterOf(key: Key): Char? = when (key) {
+        Key.A -> 'A'
+        Key.B -> 'B'
+        Key.C -> 'C'
+        Key.D -> 'D'
+        Key.E -> 'E'
+        Key.F -> 'F'
+        Key.G -> 'G'
+        Key.H -> 'H'
+        Key.I -> 'I'
+        Key.J -> 'J'
+        Key.K -> 'K'
+        Key.L -> 'L'
+        Key.M -> 'M'
+        Key.N -> 'N'
+        Key.O -> 'O'
+        Key.P -> 'P'
+        Key.Q -> 'Q'
+        Key.R -> 'R'
+        Key.S -> 'S'
+        Key.T -> 'T'
+        Key.U -> 'U'
+        Key.V -> 'V'
+        Key.W -> 'W'
+        Key.X -> 'X'
+        Key.Y -> 'Y'
+        Key.Z -> 'Z'
+        else -> null
     }
 
     private fun digitOf(key: Key): Char? = when (key) {

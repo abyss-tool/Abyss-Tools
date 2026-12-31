@@ -81,6 +81,9 @@ internal class LinuxPtyDriver(
 
     fun send(text: String): Boolean = write(text.toByteArray(Charsets.UTF_8))
 
+    /** 写入一段按键序列（方向键 / Ctrl 组合 / 功能键等）：原样发送，不经软键盘输入的清理。 */
+    fun sendKey(sequence: String): Boolean = send(sequence)
+
     /** 软键盘输入：去掉会让 PTY 误判为控制序列的 ESC 后发送。 */
     fun sendInput(text: String): Boolean = send(TerminalInput.sanitized(text))
 
@@ -201,6 +204,9 @@ internal class LinuxTerminalController(private val backend: LinuxTerminalBackend
 
     /** 当前会话的网格驱动（无会话时为 null）。 */
     fun current(): LinuxPtyDriver? = driver
+
+    /** 向当前 Linux 会话写入一行输入（带回车）；无会话时返回 false，由调用方走本地通道。 */
+    fun send(text: String): Boolean = driver?.send(text) ?: false
 
     /** 窗口尺寸变化：转发到 resizePty（TIOCSWINSZ → SIGWINCH）并同步网格，无会话时静默。 */
     fun resize(cols: Int, rows: Int) {
