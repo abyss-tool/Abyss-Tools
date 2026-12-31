@@ -286,10 +286,18 @@ class PrivilegeCenterController(
         val compatNote = compatibilityNoteFor(backend.metadata().id)
         return when (backend) {
             is RootSuBackend -> {
-                val facts = BackendOverviewFactory.rootSuFacts(
-                    suPath = _state.value.availability?.suPath,
-                    probeUsable = _state.value.availability?.probeUsable ?: false,
-                )
+                val a = _state.value.availability
+                // 探测在途（availability 尚未采集完成）：S1/S2 如实「不可判」——
+                // 绝不把「还没探测」误标成「未找到 su / 不可用」（诚实纪律）
+                val facts = if (a == null) {
+                    com.abyss.tools.core.privilege.backend.ChannelLayerFacts(
+                        s1Presence = com.abyss.tools.core.privilege.backend.LayerFact.unknown("探测中（进入页面即采集，稍候重试）"),
+                        s2Readiness = com.abyss.tools.core.privilege.backend.LayerFact.unknown("探测中"),
+                        s3Authorization = com.abyss.tools.core.privilege.backend.LayerFact.unknown("su 授权在执行时经管理器弹窗完成（无独立授权态可查）"),
+                    )
+                } else {
+                    BackendOverviewFactory.rootSuFacts(suPath = a.suPath, probeUsable = a.probeUsable)
+                }
                 BackendOverviewAssembler.assemble(
                     backend = backend,
                     facts = facts,

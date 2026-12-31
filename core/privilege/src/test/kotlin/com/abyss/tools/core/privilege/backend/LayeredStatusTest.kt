@@ -72,6 +72,44 @@ class LayeredStatusTest {
         assertTrue(overview.unavailableReason!!.startsWith("S3 未授权"))
     }
 
+    // ---- 探测在途形态：四层全不可判 → 原因如实「尚不可判」（不预判失败）----
+
+    @Test fun probingInFlightIsIndeterminateNotAbsent() {
+        val access = object : ShellProviderBackend.ShellChannelAccess {
+            override fun snapshot() = ShellProviderBackend.ShellChannelSnapshot(true, false, false, null)
+            override suspend fun execAssertion(command: String, timeoutMs: Long) =
+                Result.failure<com.abyss.tools.core.privilege.backend.ops.ChannelOutcome>(IllegalStateException("探测中"))
+        }
+        val overview = BackendOverviewAssembler.assemble(
+            backend = ShellProviderBackend(access),
+            facts = ChannelLayerFacts(
+                s1Presence = LayerFact.unknown("探测中"),
+                s2Readiness = LayerFact.unknown("探测中"),
+                s3Authorization = LayerFact.unknown("探测中"),
+            ),
+            s4Asserted = LayerFact.unknown("探测中"),
+            s5 = emptyList(),
+        )
+        assertEquals(BackendStatus.UNAVAILABLE, overview.status)
+        assertTrue(overview.unavailableReason!!.contains("探测在途"))
+        assertTrue(overview.unavailableReason!!.contains("尚不可判"))
+    }
+
+    @Test fun s1UnknownDoesNotPretendMissing() {
+        // S1 不可判 ≠ 不存在：unknown 层不得落「通道不存在」话术（诚实纪律）
+        val overview = BackendOverviewAssembler.assemble(
+            backend = ShellProviderBackend(shellAccess),
+            facts = ChannelLayerFacts(
+                s1Presence = LayerFact.unknown("探测中"),
+                s2Readiness = LayerFact.no("binder 不在线"),
+                s3Authorization = LayerFact.no("未授权"),
+            ),
+            s4Asserted = LayerFact.no("未断言"),
+            s5 = emptyList(),
+        )
+        assertTrue(overview.unavailableReason!!.startsWith("S2 通道未就绪"))
+    }
+
     // ---- 登记与初始化分立（daemon 六态）----
 
     @Test fun daemonOverviewSeparatesRegistrationFromActivation() {

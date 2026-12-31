@@ -116,6 +116,10 @@ object BackendOverviewAssembler {
         if (facts.s2Readiness.value == false) return "S2 通道未就绪：${facts.s2Readiness.note}"
         if (facts.s3Authorization.value == false) return "S3 未授权：${facts.s3Authorization.note}"
         if (s4.value == false) return "S4 未断言：${s4.note}"
+        // 四层全为不可判（探测在途形态）：如实「尚不可判」，绝不预判失败
+        if (facts.s1Presence.value == null && facts.s2Readiness.value == null && facts.s3Authorization.value == null && s4.value == null) {
+            return "探测在途（通道事实尚不可判——稍候重试）"
+        }
         return "通道事实在，但运行时实查不可用（重探后再试）"
     }
 }
