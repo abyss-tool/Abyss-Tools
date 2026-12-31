@@ -94,6 +94,12 @@ data class NexusConsoleState(
     val deviceEnvironment: com.abyss.tools.core.device.model.DeviceProfile? = null,
     /** P3 设备分区：特权通道降级人话（null = 通道可用）。 */
     val deviceChannelNote: String? = null,
+    /** P10：本机设备档案（型号档案 + 观测）；null = 档案仓库未装配或本机尚不可归档。 */
+    val deviceArchive: com.abyss.tools.core.device.archive.DeviceArchiveRecord? = null,
+    val deviceArchiveStatus: com.abyss.tools.core.device.archive.StoreStatus = com.abyss.tools.core.device.archive.StoreStatus.OK,
+    val deviceArchiveNote: String? = null,
+    /** 当前读数是否足以归档（false 时档案分区解释「为何没有档案」而不是「探测后自动登记」）。 */
+    val deviceArchiveArchivable: Boolean = false,
     /** P3 兼容性分区（N-DCP-001 §3.6 强制句②）：组合层 verdict（组合层唯一消费形态；空 = 未探测）。 */
     val compatibility: List<com.abyss.tools.core.device.compat.CompatVerdict> = emptyList(),
     /** P4 权限后端分区（N-RTB-001 FR-016/017）：双轨展示 + 执行闭环入口（null = 未装配）。 */
@@ -137,6 +143,14 @@ fun NexusConsoleScreen(
             profile = state.deviceEnvironment,
             channelNote = state.deviceChannelNote,
             onReprobe = onReprobeDevice,
+        )
+
+        // P10：本机设备档案分区（型号档案 + 观测；只读展示，不参与任何放行）
+        DeviceArchiveCard(
+            record = state.deviceArchive,
+            status = state.deviceArchiveStatus,
+            note = state.deviceArchiveNote,
+            archivable = state.deviceArchiveArchivable,
         )
 
         CompatCard(verdicts = state.compatibility, archiveSource = state.archiveSource)
