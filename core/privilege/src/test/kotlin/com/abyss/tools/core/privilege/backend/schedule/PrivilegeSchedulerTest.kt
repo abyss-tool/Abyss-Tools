@@ -744,4 +744,136 @@ class PrivilegeSchedulerTest {
         assertTrue("返回时引擎已退出", finished.get())
     }
 
+
+    // ── P11-E · 审计不可丢（JSONL 写失败即拒绝执行）─────────────────────
+
+    /** 记录型耐久门：可脚本化抛出；记录调用顺序。 */
+    private class ScriptedGate(private val order: MutableList<String> = mutableListOf()) : AuditDurabilityGate {
+        val records = mutableListOf<DispatchAuditRecord>()
+        var throwOn: (DispatchAuditRecord) -> RuntimeException? = { null }
+        override fun ensureDurable(started: DispatchAuditRecord) {
+            order += "gate"
+            records += started
+            throwOn(started)?.let { throw it }
+        }
+    }
+
+    private class ThrowingAudit : DispatchAuditSink {
+        var throwOn: (DispatchAuditRecord) -> RuntimeException? = { null }
+        override fun record(record: DispatchAuditRecord) { throwOn(record)?.let { throw it } }
+    }
+
+    private class ThrowingFallbackAudit(private val e: RuntimeException = AuditWriteException("disk full")) : FallbackAuditSink {
+        var attempts = 0
+        override fun record(record: FallbackRecord, dispatchId: String, operationId: String) {
+            attempts++
+            throw e
+        }
+    }
+
+    private fun gated(facts: ScriptedFacts, engine: ScriptedEngine, audit: DispatchAuditSink, fallbackAudit: FallbackAuditSink, gate: AuditDurabilityGate?, policy: DispatchPolicy = DispatchPolicy.DEFAULT) =
+        PrivilegeScheduler(OperationCatalog.createDefault(), facts, engine, audit, fallbackAudit, DefaultBackendSelector, policy, { NOW }, gate)
+
+    @Test fun auditGateWriteFailureRefusesExecutionBeforeEngineEntry() = runTest {
+        val engine = ScriptedEngine()
+        val audit = RecordingAudit()
+        val gate = ScriptedGate().apply { throwOn = { AuditWriteException("jsonl 不可写") } }
+        val s = gated(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, audit, RecordingFallbackAudit(), gate)
+        val r = s.dispatch(request(DispatchMode.Pinned("root-su")), confirm)
+        assertTrue("$r", r is DispatchResult.AuditUnavailable)
+        assertFalse("审计不可写：未发出执行请求", r.trace.executionRequestSent)
+        assertEquals(SideEffects.NONE, r.trace.sideEffects)
+        assertTrue("存储恢复后可重试", r.trace.retryAllowed)
+        assertTrue(r.trace.humanDetail.contains("审计不可写"))
+        assertEquals("引擎零进入", 0, engine.calls.size)
+        assertEquals(DispatchPhase.EXECUTING, r.trace.phase)
+        assertEquals("拒绝本身仍经终态审计（出口可用时）", "AuditUnavailable", audit.records.single().outcomeKind)
+        assertTrue(r.trace.auditDurable)
+    }
+
+    @Test fun auditGateReceivesStartedRecordBeforeEveryEngineEntry() = runTest {
+        val order = mutableListOf<String>()
+        val engine = ScriptedEngine().apply { script = { id -> order += "engine:$id"; PrivilegeExecutionEngine.ExecutionResult.Success("px-0123456789abcdef", PrivilegeElevation.ROOT_UID) } }
+        val gate = ScriptedGate(order)
+        val s = gated(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, RecordingAudit(), RecordingFallbackAudit(), gate)
+        val r = s.dispatch(request(DispatchMode.Pinned("root-su")), confirm)
+        assertTrue("$r", r is DispatchResult.Success)
+        assertEquals(listOf("gate", "engine:root-su"), order)
+        val started = gate.records.single()
+        assertEquals("Started", started.outcomeKind)
+        assertEquals("root-su", started.selectedBackendId)
+        assertEquals(r.trace.dispatchId, started.dispatchId)
+        assertFalse(started.executionRequestSent)
+        assertEquals(SideEffects.NONE, started.sideEffects)
+    }
+
+    @Test fun auditGateAlsoGuardsAutomaticRetryAttempt() = runTest {
+        val order = mutableListOf<String>()
+        val fast = DispatchPolicy(executionDeadlineMs = 1_000)
+        val engine = ScriptedEngine().apply { onExecute = { kotlinx.coroutines.delay(5_000) } }
+        val gate = ScriptedGate(order)
+        val s = gated(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, RecordingAudit(), RecordingFallbackAudit(), gate, fast)
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertTrue("$r", r is DispatchResult.TimedOut)
+        assertEquals("每次尝试进入引擎前都先过门", listOf("gate", "gate"), order)
+        assertEquals(listOf("root-su", "root-su"), engine.calls)
+    }
+
+    @Test fun fallbackAuditWriteFailureBlocksAutomaticRetry() = runTest {
+        val fast = DispatchPolicy(executionDeadlineMs = 1_000)
+        val engine = ScriptedEngine().apply { onExecute = { kotlinx.coroutines.delay(5_000) } }
+        val fb = ThrowingFallbackAudit()
+        val audit = RecordingAudit()
+        val s = gated(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, audit, fb, null, fast)
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertTrue("$r", r is DispatchResult.TimedOut)
+        assertEquals("回退审计写失败 → 不执行自动重试", listOf("root-su"), engine.calls)
+        assertEquals("未发生的重试不计数", 0, r.trace.fallbacks.size)
+        assertTrue(r.trace.humanDetail.contains("未自动回退：审计不可写"))
+        assertEquals("终态审计如实记录回退数 0", 0, audit.records.single().fallbackCount)
+        assertEquals(1, fb.attempts)
+    }
+
+    @Test fun fallbackAuditWriteFailureBlocksBackendSwitch() = runTest {
+        val shell = candidate("shizuku-shell", 0, BackendTrack.SHELL_CHANNEL, PrivilegeElevation.ADB_SHELL, authorization = AuthorizationState.GRANTED)
+        val root = candidate("root-su", 1, asserted = PrivilegeElevation.ADB_SHELL)
+        val facts = ScriptedFacts(listOf(shell, root), mapOf("root-su" to executableCell("root-su"), "shizuku-shell" to executableCell("shizuku-shell")))
+        val engine = ScriptedEngine().apply { script = { id -> if (id == "shizuku-shell") rejected(RejectionKind.BACKEND_UNAVAILABLE) else PrivilegeExecutionEngine.ExecutionResult.Success("px-0123456789abcdef", PrivilegeElevation.ROOT_UID) } }
+        val fb = ThrowingFallbackAudit()
+        val s = gated(facts, engine, RecordingAudit(), fb, null)
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertTrue("尚未发出 → 回退被拒绝即结论：$r", r is DispatchResult.FallbackRejected)
+        assertEquals("未切换到备选", listOf("shizuku-shell"), engine.calls)
+        assertEquals(0, r.trace.fallbacks.size)
+        assertTrue(r.trace.humanDetail.contains("自动回退被拒绝：审计不可写"))
+    }
+
+    @Test fun fallbackAuditWriteFailureUsesArbitraryExceptionNotJustAuditWriteException() = runTest {
+        // 任何出口异常都意味着审计不可丢——不依赖异常类型（不吞调用方取消：另行验证）
+        val engine = ScriptedEngine().apply { script = { rejected(RejectionKind.BACKEND_UNAVAILABLE) } }
+        val fb = ThrowingFallbackAudit(IllegalStateException("sink broken"))
+        val s = gated(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, RecordingAudit(), fb, null)
+        val r = s.dispatch(request(allowAlt = true), confirm)
+        assertEquals(listOf("root-su"), engine.calls)
+        assertEquals(0, r.trace.fallbacks.size)
+    }
+
+    @Test fun finalAuditWriteFailureKeepsExecutionResultAndFlagsIt() = runTest {
+        val audit = ThrowingAudit().apply { throwOn = { AuditWriteException("jsonl 不可写") } }
+        val s = gated(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), ScriptedEngine(), audit, RecordingFallbackAudit(), null)
+        val r = s.dispatch(request(DispatchMode.Pinned("root-su")), confirm)
+        assertTrue("执行已发生——终态审计写失败不得吞掉结论", r is DispatchResult.Success)
+        assertFalse(r.trace.auditDurable)
+        assertTrue(r.trace.humanDetail.contains("审计未落账"))
+        assertTrue((r as DispatchResult.Success).sessionId.isNotBlank())
+    }
+
+    @Test fun auditGateAbsentKeepsP11DBehavior() = runTest {
+        val engine = ScriptedEngine()
+        val audit = RecordingAudit()
+        val s = gated(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, audit, RecordingFallbackAudit(), null)
+        assertTrue(s.dispatch(request(DispatchMode.Pinned("root-su")), confirm) is DispatchResult.Success)
+        assertEquals("无门：仅终态审计一条（与 P11-D 一致）", 1, audit.records.size)
+    }
+
 }

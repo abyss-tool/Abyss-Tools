@@ -111,8 +111,11 @@ class PrivilegeScheduler(
     private val selector: BackendSelector = DefaultBackendSelector,
     private val policy: DispatchPolicy = DispatchPolicy.DEFAULT,
     private val clockMs: () -> Long = System::currentTimeMillis,
+    /** P11-E：审计耐久门（执行前落 STARTED 审计；写失败即拒绝执行）。null = 不设门（P11-D 行为）。 */
+    private val auditGate: AuditDurabilityGate? = null,
 ) {
     private val inFlight = ConcurrentHashMap<String, Boolean>()
+
     private val results = LinkedHashMap<String, DispatchResult>(64, 0.75f, true)
 
     suspend fun dispatch(
@@ -243,6 +246,29 @@ class PrivilegeScheduler(
 
             // 9 进入已授权执行路径（引擎 16 相位闭环；调度层截止 = 结果未知而非猜测）
             val sentTrace = attemptTrace.copy(phase = DispatchPhase.EXECUTING)
+            // P11-E 审计不可丢：进入引擎之前先落本次尝试的 STARTED 审计；写失败 → 拒绝执行（未发出请求）
+            auditGate?.let { gate ->
+                try {
+                    gate.ensureDurable(
+                        DispatchAuditRecord(
+                            dispatchId = dispatchId, operationId = request.operationId, outcomeKind = STARTED_OUTCOME, phase = DispatchPhase.EXECUTING,
+                            selectedBackendId = backendId, requestedMode = request.mode.toString(), selectionReason = attemptTrace.selectionReason,
+                            rejectedCandidateCount = attemptTrace.rejectedCandidates.size, fallbackCount = fallbacks.size, executionRequestSent = false,
+                            sideEffects = SideEffects.NONE, failureKind = null, durationMs = clockMs() - start, atEpochMs = clockMs(), engineSessionId = null,
+                        ),
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val name = e::class.simpleName ?: "Exception"
+                    return DispatchResult.AuditUnavailable(
+                        sentTrace.copy(
+                            executionRequestSent = false, sideEffects = SideEffects.NONE, retryAllowed = true,
+                            humanDetail = "审计不可写（$name）——已拒绝执行，未发出执行请求；存储恢复后可重试",
+                        ),
+                    )
+                }
+            }
             // 用户确认由引擎阶段 6 发起；确认一旦给出，截止才开始计时（用户思考时间不计入）
             val trackedConfirmation = PrivilegeExecutionEngine.UserConfirmation { op, name ->
                 val answer = confirmation.confirm(op, name)
@@ -310,6 +336,30 @@ class PrivilegeScheduler(
         }
     }
 
+    /** P11-E：回退审计先于自动动作落账；出口抛出 = 审计不可写 → 返回 false（调用方不得执行该自动动作）。 */
+    private fun auditFallback(record: FallbackRecord, dispatchId: String, operationId: String): Boolean = try {
+        fallbackAudit.record(record, dispatchId, operationId)
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
+    /** P11-E：自动回退因审计不可写而被拒绝——沿用「回退被拒绝」的结果语义，不升级、不重试。 */
+    private fun fallbackBlockedByAudit(natural: DispatchResult, failure: FailureClass, progress: Progress): FallbackConsult.Terminal =
+        if (progress == Progress.NOT_SENT) {
+            FallbackConsult.Terminal(
+                DispatchResult.FallbackRejected(
+                    natural.trace.copy(failureKind = failure, humanDetail = "${natural.trace.humanDetail}；自动回退被拒绝：审计不可写"),
+                ),
+            )
+        } else {
+            FallbackConsult.Terminal(
+                natural.withTrace(natural.trace.copy(failureKind = failure, humanDetail = "${natural.trace.humanDetail}；未自动回退：审计不可写")),
+            )
+        }
+
     /**
      * 回退咨询：仅 Auto 模式；决策为 Retry / Switch 时返回 [FallbackConsult.Pending]，否则返回终态结果。
      * 只有**实际发生**的重试 / 切换写入回退轨迹并落回退审计；被拒绝 / 无回退的决策只体现在
@@ -342,13 +392,15 @@ class PrivilegeScheduler(
         }
         return when (decision) {
             is Decision.RetrySameBackend -> {
-                fallbacks += FallbackRecord(candidate.backendId, null, failure, decision::class.simpleName ?: "?", clockMs())
-                fallbackAudit.record(fallbacks.last(), natural.trace.dispatchId, requirement.spec.operationId)
+                val record = FallbackRecord(candidate.backendId, null, failure, decision::class.simpleName ?: "?", clockMs())
+                if (!auditFallback(record, natural.trace.dispatchId, requirement.spec.operationId)) return fallbackBlockedByAudit(natural, failure, progress)
+                fallbacks += record // 只记实际发生的重试（审计被拒 = 未发生）
                 FallbackConsult.Pending(attemptIndex, retrySame = true)
             }
             is Decision.SwitchBackend -> {
-                fallbacks += FallbackRecord(candidate.backendId, decision.alternative.backendId, failure, decision::class.simpleName ?: "?", clockMs())
-                fallbackAudit.record(fallbacks.last(), natural.trace.dispatchId, requirement.spec.operationId)
+                val record = FallbackRecord(candidate.backendId, decision.alternative.backendId, failure, decision::class.simpleName ?: "?", clockMs())
+                if (!auditFallback(record, natural.trace.dispatchId, requirement.spec.operationId)) return fallbackBlockedByAudit(natural, failure, progress)
+                fallbacks += record // 只记实际发生的切换
                 FallbackConsult.Pending(attemptIndex + 1, retrySame = false)
             }
             is Decision.FallbackRejected -> FallbackConsult.Terminal(
@@ -494,16 +546,28 @@ class PrivilegeScheduler(
     private fun finish(request: DispatchRequest, dispatchId: String, start: Long, result: DispatchResult): DispatchResult {
         val stamped = result.withTrace(result.trace.copy(endedAtEpochMs = clockMs()))
         val t = stamped.trace
-        audit.record(
-            DispatchAuditRecord(
-                dispatchId = dispatchId, operationId = request.operationId, outcomeKind = result.kindName, phase = t.phase,
-                selectedBackendId = t.selectedBackendId, requestedMode = request.mode.toString(), selectionReason = t.selectionReason,
-                rejectedCandidateCount = t.rejectedCandidates.size, fallbackCount = t.fallbacks.size, executionRequestSent = t.executionRequestSent,
-                sideEffects = t.sideEffects, failureKind = t.failureKind, durationMs = clockMs() - start, atEpochMs = clockMs(),
-                engineSessionId = t.auditRef.takeIf { it.startsWith("px-") },
-            ),
-        )
-        return stamped
+        val durable = try {
+            audit.record(
+                DispatchAuditRecord(
+                    dispatchId = dispatchId, operationId = request.operationId, outcomeKind = result.kindName, phase = t.phase,
+                    selectedBackendId = t.selectedBackendId, requestedMode = request.mode.toString(), selectionReason = t.selectionReason,
+                    rejectedCandidateCount = t.rejectedCandidates.size, fallbackCount = t.fallbacks.size, executionRequestSent = t.executionRequestSent,
+                    sideEffects = t.sideEffects, failureKind = t.failureKind, durationMs = clockMs() - start, atEpochMs = clockMs(),
+                    engineSessionId = t.auditRef.takeIf { it.startsWith("px-") },
+                ),
+            )
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+        // P11-E 审计不可丢：执行已经发生——终态审计写失败不能吞掉执行结论，但必须如实标注（UI 可见）
+        return if (durable) {
+            stamped
+        } else {
+            stamped.withTrace(t.copy(auditDurable = false, humanDetail = "${t.humanDetail}（审计未落账）"))
+        }
     }
 
     private fun DispatchResult.withTrace(t: DispatchTrace): DispatchResult = when (this) {
@@ -523,9 +587,13 @@ class PrivilegeScheduler(
         is DispatchResult.ExecutionStateUnknown -> copy(trace = t)
         is DispatchResult.FallbackRejected -> copy(trace = t)
         is DispatchResult.Busy -> copy(trace = t)
+        is DispatchResult.AuditUnavailable -> copy(trace = t)
     }
 
     private companion object {
         const val MAX_CACHED_RESULTS = 64
+
+        /** 执行前 STARTED 审计记录的类别名（终态记录仍用结果类别名）。 */
+        const val STARTED_OUTCOME = "Started"
     }
 }
