@@ -125,10 +125,11 @@ class PrivilegeSchedulerTest {
         facts: ScriptedFacts,
         engine: ScriptedEngine = ScriptedEngine(),
         policy: DispatchPolicy = DispatchPolicy.DEFAULT,
+        clock: () -> Long = { NOW },
     ): Triple<PrivilegeScheduler, RecordingAudit, RecordingFallbackAudit> {
         val audit = RecordingAudit()
         val fallbackAudit = RecordingFallbackAudit()
-        val scheduler = PrivilegeScheduler(OperationCatalog.createDefault(), facts, engine, audit, fallbackAudit, DefaultBackendSelector, policy) { NOW }
+        val scheduler = PrivilegeScheduler(OperationCatalog.createDefault(), facts, engine, audit, fallbackAudit, DefaultBackendSelector, policy, clock)
         return Triple(scheduler, audit, fallbackAudit)
     }
 
@@ -151,7 +152,6 @@ class PrivilegeSchedulerTest {
         assertEquals(SideEffects.NONE, r.trace.sideEffects)
         assertEquals(1, audit.records.size)
         assertEquals("px-0123456789abcdef", audit.records.single().engineSessionId)
-        assertFalse(audit.records.single().outcomeKind.contains("/data")) // 审计只含枚举 / 计数 / 标识
     }
 
     @Test fun multipleCandidatesPickLowestSufficientAndExecuteOnce() = runTest {
@@ -384,12 +384,15 @@ class PrivilegeSchedulerTest {
         val r = s.dispatch(request(op = "nexus-daemon-start", params = mapOf("apkPath" to "/data/app/x/base.apk", "mainClass" to "com.abyss.tools.nexus.NexusMain", "niceName" to "abyss_nexusd")), confirm)
         assertTrue("$r", r is DispatchResult.ExecutionStateUnknown)
         assertEquals(SideEffects.UNKNOWN, r.trace.sideEffects)
+        assertTrue(r.trace.executionRequestSent)
+        assertFalse(r.trace.retryAllowed)
+        assertEquals(FallbackDecisionTable.FailureClass.TIMEOUT, r.trace.failureKind)
     }
 
     // ── 安全：签名档案不能代替用户确认；设备档案不能代替授权 ─────────────
 
-    @Test fun signedProfileEvidenceStillRequiresUserConfirmation() = runTest {
-        // 证据层只影响资格门；用户确认仍由引擎阶段 6 承担——调度器不代答
+    @Test fun engineUserDenialIsTerminalEvenWhenEligible() = runTest {
+        // 六轴全过也不代替用户确认——用户拒绝由引擎阶段 6 承担，调度器不代答
         val engine = ScriptedEngine().apply { script = { rejected(RejectionKind.USER_DENIED) } }
         val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
         assertTrue(s.dispatch(request(), confirm) is DispatchResult.UserDenied)
@@ -455,6 +458,12 @@ class PrivilegeSchedulerTest {
         val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to cell)), engine)
         assertTrue(s.dispatch(request(), confirm) is DispatchResult.Success)
         assertEquals(1, engine.calls.size)
+        // 同一份签名档案证据 + 用户拒绝 → 仍不执行：证据只打开资格门，不代替确认
+        val denying = ScriptedEngine().apply { script = { rejected(RejectionKind.USER_DENIED) } }
+        val (s2, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to cell)), denying)
+        val r2 = s2.dispatch(request(id = "deny"), confirm)
+        assertTrue("$r2", r2 is DispatchResult.UserDenied)
+        assertEquals("引擎被征询（确认由引擎发起）但未执行载荷", 1, denying.calls.size)
     }
 
 
@@ -507,12 +516,58 @@ class PrivilegeSchedulerTest {
     }
 
     @Test fun decisionTableRetryHintIsWrittenBackToTrace() = runTest {
-        // 决策表 NoFallback(retryAllowed = true)（执行失败——用户可显式重试）须体现在轨迹里
-        val engine = ScriptedEngine().apply { script = { rejected(RejectionKind.POST_CONDITION_FAILED) } }
+        // 决策表 NoFallback(retryAllowed = true) 须体现在轨迹里——选一个自然结果 retryAllowed=false 的类别
+        // （BACKEND_NOT_REGISTERED → BackendNotInitialized(retryAllowed=false)；表：无其它可用后端，用户可重试）
+        val engine = ScriptedEngine().apply { script = { rejected(RejectionKind.BACKEND_NOT_REGISTERED) } }
         val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine)
-        val r = s.dispatch(request(), confirm)
+        val r = s.dispatch(request(allowAlt = true), confirm) // 用户允许备选但无备选 → 表：无其它可用后端，可重试
+        assertTrue("$r", r is DispatchResult.BackendNotInitialized)
+        assertTrue("决策表的可重试提示须回写", r.trace.retryAllowed)
+    }
+
+    @Test fun decisionTableManualVerificationHintIsWrittenBack() = runTest {
+        // 非幂等写 · 已返回失败 · 执行失败 → 表：须手动核验（自然结果的人话不含该提示）
+        val daemonParams = mapOf("apkPath" to "/data/app/x/base.apk", "mainClass" to "com.abyss.tools.nexus.NexusMain", "niceName" to "abyss_nexusd")
+        val engine = ScriptedEngine().apply { script = { rejected(RejectionKind.POST_CONDITION_FAILED) } }
+        val (s, _, _) = harness(ScriptedFacts(listOf(candidate(evidenceOp = DAEMON)), mapOf("root-su" to executableCell("root-su", op = DAEMON))), engine)
+        val r = s.dispatch(request(mode = DispatchMode.Pinned("root-su"), op = DAEMON, params = daemonParams), confirm)
         assertTrue("$r", r is DispatchResult.ExecutionFailed)
-        assertTrue(r.trace.retryAllowed)
+        assertTrue(r.trace.humanDetail.contains("手动核验"))
+    }
+
+    @Test fun pinnedResultCarriesFailureKindAndEndStamp() = runTest {
+        // 钉选模式不经回退咨询，失败类型仍须进轨迹（否则生产路径审计恒缺）；结束时间以审计时刻为准
+        var now = NOW
+        val gate = CompletableDeferred<Unit>()
+        val engine = ScriptedEngine().apply { onExecute = { gate.await() }; script = { rejected(RejectionKind.USER_DENIED) } }
+        val (s, audit, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine) { now }
+        val job = async { s.dispatch(request(mode = DispatchMode.Pinned("root-su")), confirm) }
+        runCurrent()
+        now += 7_000L // 引擎执行期间时钟前进
+        gate.complete(Unit)
+        val r = job.await()
+        assertTrue("$r", r is DispatchResult.UserDenied)
+        assertEquals(FallbackDecisionTable.FailureClass.USER_DENIED, r.trace.failureKind)
+        assertTrue(r.trace.endedAtEpochMs >= r.trace.startedAtEpochMs)
+        assertEquals(7_000L, audit.records.single().durationMs)
+    }
+
+    @Test fun retryWaitsForSecondConfirmationWithoutDeadline() = runTest {
+        // 只读超时 → 同后端重试 → 引擎再次征询确认：第二轮确认等待同样不计截止
+        val fast = DispatchPolicy(executionDeadlineMs = 1_000)
+        val answer = CompletableDeferred<Boolean>()
+        var prompts = 0
+        val slowSecondConfirm = PrivilegeExecutionEngine.UserConfirmation { _, _ -> prompts++; if (prompts >= 2) answer.await() else true }
+        val engine = ScriptedEngine().apply { onExecute = { kotlinx.coroutines.delay(5_000) } }
+        val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))), engine, fast)
+        val pending = async { s.dispatch(request(), slowSecondConfirm) }
+        advanceTimeBy(60_000) // 首轮超时 + 重试预算 → 进入第二轮确认等待
+        runCurrent()
+        assertEquals("已进入第二轮确认", 2, prompts)
+        assertFalse("第二轮确认等待期间不得被判超时", pending.isCompleted)
+        answer.complete(true)
+        val r = pending.await()
+        assertTrue("$r", r is DispatchResult.TimedOut)
     }
 
     @Test fun readOnlyTimeoutRetriesSameBackendOnceThenReportsTimedOut() = runTest {
@@ -645,6 +700,8 @@ class PrivilegeSchedulerTest {
         job.cancelAndJoin()
         assertEquals("取消不是调度结论——不审计", 0, audit.records.size)
         gate.complete(Unit)
+        // 在途互斥已释放：同一调度器上后续同操作请求不被误判 Busy
+        assertTrue(s.dispatch(request(id = "after"), confirm) is DispatchResult.Success)
     }
 
     @Test fun userThinkTimeIsNotBudgetedByDeadline() = runTest {

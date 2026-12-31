@@ -70,13 +70,17 @@ private sealed interface FallbackConsult {
     data class Terminal(val result: DispatchResult) : FallbackConsult
 }
 
-/** 单次调度的进度标记（截止与异常映射的事实依据）。 */
+/** 单次调度中「当前这一次尝试」的进度标记（截止与异常映射的事实依据；每次尝试重置）。 */
 private class DispatchProgress {
-    /** 用户确认已给出（无论同意 / 拒绝）——截止从此刻起算。 */
-    val confirmationResolved = CompletableDeferred<Unit>()
+    /** 用户确认已给出（无论同意 / 拒绝）——截止从此刻起算；按尝试重置（重试 / 换后端后引擎会再次征询）。 */
+    var confirmationResolved = CompletableDeferred<Unit>()
 
     /** 引擎已被调用（请求进入 16 相位闭环）。 */
     @Volatile var engineEntered = false
+
+    /** 当前尝试的轨迹与回退轨迹（异常映射沿用——不丢「在哪一个后端上出的事」）。 */
+    @Volatile var currentTrace: DispatchTrace? = null
+    @Volatile var currentFallbacks: List<FallbackRecord> = emptyList()
 }
 
 /**
@@ -202,6 +206,10 @@ class PrivilegeScheduler(
             val backendId = candidate.backendId
             // 每次尝试的轨迹以「实际尝试的后端」为选中后端（回退后不再停留在主选）
             val attemptTrace = trace0.copy(selectedBackendId = backendId)
+            progress.confirmationResolved = CompletableDeferred() // 每次尝试重新等待确认——截止不得覆盖新一轮的确认等待
+            progress.engineEntered = false
+            progress.currentTrace = attemptTrace
+            progress.currentFallbacks = fallbacks.toList()
 
             // 8 执行前复核授权 / 通道 / 在途 / 能力（授权撤销与执行并发 → 如实拒绝，不执行）
             // 注意：不可写成 `x?.let { reverify(it) } ?: …`——内层返回 null（复核通过）会误落兜底分支
@@ -245,11 +253,13 @@ class PrivilegeScheduler(
                 progress.engineEntered = true
                 engine.execute(backendId, requirement, request.payload, trackedConfirmation)
             }
-            val (result, failure, progressStage) = if (outcome == null) {
+            val (rawResult, failure, progressStage) = if (outcome == null) {
                 timedOut(requirement, sentTrace)
             } else {
                 mapEngineOutcome(outcome, requirement, sentTrace)
             }
+            // 失败类型写入轨迹（钉选模式不经回退咨询——否则生产路径的审计恒缺该字段）
+            val result = rawResult.withTrace(rawResult.trace.copy(failureKind = if (rawResult is DispatchResult.Success) null else failure))
             // 成功也要携带回退轨迹（「本次由 X 执行（自动回退自 Y）」对用户可见）
             if (result is DispatchResult.Success) return result.withTrace(result.trace.copy(fallbacks = fallbacks.toList()))
             when (val next = consultFallback(request, requirement, selected, candidate, failure, progressStage, retriesUsed, fallbacks, result, attemptIndex)) {
@@ -317,11 +327,19 @@ class PrivilegeScheduler(
         natural: DispatchResult,
         attemptIndex: Int,
     ): FallbackConsult {
-        if (request.mode !is DispatchMode.Auto) return FallbackConsult.Terminal(natural) // 钉选：永不咨询回退表（不静默替换模式）
-        // 备选 = 已合格排序列表中的下一位（ranked 成员对本操作六轴全过 = 能力等价；贴合度不高于主选才可放行）
+        val auto = request.mode is DispatchMode.Auto
+        // 备选 = 已合格排序列表中的下一位（ranked 成员对本操作六轴全过 = 能力等价；贴合度不高于主选才可放行）；钉选模式无备选
         val next = selected.ranked.getOrNull(attemptIndex + 1) // 理由：列表越界 = 无备选（null 走「无其它可用后端」分支，非吞没异常）
-        val alternative = next?.let { FallbackDecisionTable.Alternative(it.backendId, it.elevationFit, equivalent = true) }
-        val decision = FallbackDecisionTable.decide(policy, requirement.spec.idempotency, failure, progress, candidate.elevationFit, alternative, request.allowAlternativeBackends, retriesUsed)
+        val alternative = if (auto) next?.let { FallbackDecisionTable.Alternative(it.backendId, it.elevationFit, equivalent = true) } else null
+        val decision = FallbackDecisionTable.decide(policy, requirement.spec.idempotency, failure, progress, candidate.elevationFit, alternative, auto && request.allowAlternativeBackends, retriesUsed)
+        if (!auto) {
+            // 钉选：永不自动重试 / 换后端（不静默替换模式）；只借用决策表的「可否重试 / 须否手动核验」提示
+            return if (decision is Decision.NoFallback) {
+                FallbackConsult.Terminal(natural.withTrace(natural.trace.copy(failureKind = failure, retryAllowed = decision.retryAllowed, humanDetail = withManualVerification(natural.trace.humanDetail, decision.manualVerification))))
+            } else {
+                FallbackConsult.Terminal(natural)
+            }
+        }
         return when (decision) {
             is Decision.RetrySameBackend -> {
                 fallbacks += FallbackRecord(candidate.backendId, null, failure, decision::class.simpleName ?: "?", clockMs())
@@ -443,21 +461,21 @@ class PrivilegeScheduler(
     ): DispatchResult {
         val name = e::class.simpleName ?: "Exception"
         val readOnly = catalog.find(request.operationId)?.idempotency == Idempotency.READ_ONLY
+        // 沿用当前尝试的轨迹（选中后端 / 被拒候选 / 回退轨迹）——异常发生在「哪一个后端上」必须可追溯
+        val base = (progress.currentTrace ?: traceOf(request, dispatchId, start, DispatchPhase.COLLECTING, ""))
+            .copy(fallbacks = progress.currentFallbacks)
         return if (!progress.confirmationResolved.isCompleted || !progress.engineEntered) {
             // 用户确认前 / 引擎外的异常：执行请求未发出
             DispatchResult.ExecutionFailed(
-                traceOf(request, dispatchId, start, if (progress.engineEntered) DispatchPhase.EXECUTING else DispatchPhase.COLLECTING, "调度异常（$name）——未发出执行请求，可重试")
-                    .copy(retryAllowed = true, failureKind = FailureClass.EXECUTION_FAILED),
+                base.copy(phase = if (progress.engineEntered) DispatchPhase.EXECUTING else base.phase, executionRequestSent = false, sideEffects = SideEffects.NONE, retryAllowed = true, failureKind = FailureClass.EXECUTION_FAILED, humanDetail = "调度异常（$name）——未发出执行请求，可重试"),
             )
         } else if (readOnly) {
             DispatchResult.ExecutionFailed(
-                traceOf(request, dispatchId, start, DispatchPhase.EXECUTING, "调度异常（$name）——执行请求已发出，结果未取得")
-                    .copy(executionRequestSent = true, retryAllowed = true, failureKind = FailureClass.EXECUTION_FAILED),
+                base.copy(phase = DispatchPhase.EXECUTING, executionRequestSent = true, sideEffects = SideEffects.NONE, retryAllowed = true, failureKind = FailureClass.EXECUTION_FAILED, humanDetail = "调度异常（$name）——执行请求已发出，结果未取得"),
             )
         } else {
             DispatchResult.ExecutionStateUnknown(
-                traceOf(request, dispatchId, start, DispatchPhase.EXECUTING, "调度异常（$name）——执行请求已发出，结果未知；请手动核验设备状态")
-                    .copy(executionRequestSent = true, sideEffects = SideEffects.UNKNOWN, failureKind = FailureClass.UNKNOWN_STATE),
+                base.copy(phase = DispatchPhase.EXECUTING, executionRequestSent = true, sideEffects = SideEffects.UNKNOWN, retryAllowed = false, failureKind = FailureClass.UNKNOWN_STATE, humanDetail = "调度异常（$name）——执行请求已发出，结果未知；请手动核验设备状态"),
             )
         }
     }
