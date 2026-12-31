@@ -11,6 +11,7 @@ import com.abyss.tools.core.privilege.backend.EngineStateMachine
 import com.abyss.tools.core.privilege.backend.PreFlight
 import com.abyss.tools.core.privilege.backend.PrivilegeBackend
 import com.abyss.tools.core.privilege.backend.PrivilegeEnginePhase
+import com.abyss.tools.core.privilege.NexusStartSpec
 import com.abyss.tools.core.privilege.backend.PrivilegeElevation
 import java.util.concurrent.ConcurrentHashMap
 
@@ -439,6 +440,11 @@ class PrivilegeExecutionEngine(
     private fun validateDaemonStartPayload(payload: OperationPayload.NexusDaemonStart): PayloadCheck {
         if (!OperationPayload.validateNexusDaemonSpec(payload.spec)) {
             return PayloadCheck.Reject("启动规格环境不合规（ADR-020 starter 红线：BOOTCLASSPATH 须保留、仅可 unset CLASSPATH）——拒绝")
+        }
+        // 主类与进程名钉死为规格默认常量：类路径已是本 APK，但 root 身份下不得经载荷
+        // 改跑其它入口类或伪装进程名（独立审查加固项）
+        if (payload.spec.mainClass != NexusStartSpec.DEFAULT_MAIN_CLASS || payload.spec.niceName != NexusStartSpec.DEFAULT_NICE_NAME) {
+            return PayloadCheck.Reject("启动规格 mainClass / niceName 须为默认常量（不接受自定义入口类或进程名）——拒绝")
         }
         return when (val check = checkApkPath(payload.spec.apkPath)) {
             ApkPathInvariant.Check.Match -> PayloadCheck.Ok

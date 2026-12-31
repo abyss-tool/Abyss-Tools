@@ -122,7 +122,7 @@ object BackendOverviewFactory {
      * 的全部条目），不再硬编码——`identity-probe` 与 `nexus-daemon-start` 均经
      * 现役引擎路径执行，S5 逐操作行（目录驱动）与矩阵文档行自此合流。
      * 单源纪律：引擎可执行集合（`RootOperation` 白名单）≡ 目录 ROOT_SU 条目；
-     * `StaticMatrixConsistencyTest` 断言两侧一致。
+     * `OperationCatalogTest.rootSuCatalogEntriesMirrorEngineWhitelist` 断言两侧一致。
      */
     fun rootSuDeclaredOperations(catalog: OperationCatalog): Set<String> =
         catalog.all().filter { it.channelType == ChannelType.ROOT_SU }.map { it.operationId }.toSet()

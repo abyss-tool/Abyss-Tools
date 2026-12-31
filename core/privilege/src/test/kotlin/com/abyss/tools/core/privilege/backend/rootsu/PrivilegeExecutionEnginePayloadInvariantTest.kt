@@ -281,6 +281,16 @@ class PrivilegeExecutionEnginePayloadInvariantTest {
         }
     }
 
+    @Test fun customMainClassOrNiceNameRejectedBeforeConfirmation() = runTest {
+        val h = Harness(ApkPathPolicy { HOST_APK })
+        for (spec in listOf(compliantSpec().copy(mainClass = "com.evil.Main"), compliantSpec().copy(niceName = "system_server"))) {
+            val r = h.engine.execute(h.request(RootOperation.NEXUS_DAEMON_START, OperationPayload.NexusDaemonStart(spec)))
+            assertEquals(RejectionKind.OPERATION_PAYLOAD_INVALID, (r as PrivilegeExecutionEngine.ExecutionResult.Rejected).reason)
+        }
+        assertEquals(0, h.confirmCalls.get())
+        assertEquals(0, h.executor.calls.get())
+    }
+
     @Test fun identityProbeRejectsDaemonPayloadEvenWhenValid() = runTest {
         // 操作 ↔ 载荷交叉：只读诊断操作不得夹带 daemon 启动载荷（免审执行面）
         val h = Harness(ApkPathPolicy { HOST_APK })

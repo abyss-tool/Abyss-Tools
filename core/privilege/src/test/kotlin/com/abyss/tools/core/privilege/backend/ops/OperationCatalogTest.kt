@@ -55,6 +55,7 @@ class OperationCatalogTest {
         assertEquals(RootOperation.NEXUS_DAEMON_START.operationId, spec.operationId)
         assertEquals(ChannelType.ROOT_SU, spec.channelType)
         assertEquals(ArchiveGate.REQUIRED, spec.archiveGate) // G-7：Root 轨恒 REQUIRED
+        assertEquals(RootOperation.NEXUS_DAEMON_START.minElevation, spec.minElevation) // 单源派生
         assertEquals(com.abyss.tools.core.privilege.backend.PrivilegeElevation.ROOT_UID, spec.minElevation)
         assertEquals(Idempotency.NON_IDEMPOTENT_WRITE, spec.idempotency)
         assertTrue(spec.userConfirmationRequired)

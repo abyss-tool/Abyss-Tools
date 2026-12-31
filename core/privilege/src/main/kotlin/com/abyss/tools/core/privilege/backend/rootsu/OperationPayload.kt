@@ -101,12 +101,16 @@ object ApkPathInvariant {
         return segments
     }
 
+    private fun redact(path: String): String =
+        path.filter { !it.isISOControl() }.take(64)
+
     fun check(expected: String, actual: String): Check {
         val e = normalize(expected) ?: return Check.IllegalExpected("宿主包代码路径非法（须为绝对路径且不含 ..）：<redacted>")
         val a = normalize(actual) ?: return Check.IllegalActual("载荷 apkPath 非法（须为绝对路径、不含 ..、非空）")
+        // 拒绝详情进会话 / 诊断日志：剥离控制字符并截断（载荷路径为进程内输入，仍不冒险）
         return if (e == a) Check.Match else Check.Mismatch(
-            expected = e.joinToString("/", prefix = "/").take(64),
-            actual = a.joinToString("/", prefix = "/").take(64),
+            expected = redact(e.joinToString("/", prefix = "/")),
+            actual = redact(a.joinToString("/", prefix = "/")),
         )
     }
 }

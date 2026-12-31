@@ -102,7 +102,7 @@ class OperationCatalog {
             riskNote = RootOperation.NEXUS_DAEMON_START.riskNote,
             category = OperationCategory.DAEMON_LIFECYCLE,
             channelType = ChannelType.ROOT_SU,
-            minElevation = PrivilegeElevation.ROOT_UID,
+            minElevation = RootOperation.NEXUS_DAEMON_START.minElevation,
             requiredNexusCaps = emptySet(),
             archiveGate = ArchiveGate.REQUIRED,
             idempotency = Idempotency.NON_IDEMPOTENT_WRITE,

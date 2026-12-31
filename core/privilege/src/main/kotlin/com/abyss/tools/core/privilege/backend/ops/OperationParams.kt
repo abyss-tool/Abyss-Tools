@@ -126,7 +126,7 @@ data class OperationParamsSchema(val specs: List<ParamSpec>) {
      * 校验原始入参（fail-closed）：
      *  - 多余键拒绝（未知参数不静默丢弃——无约束透传是红线 12）；
      *  - 缺失键拒绝；
-     *  - 逐键过域约束（token 白名单 / 枚举域 / 整数域）。
+     *  - 逐键过域约束（token 白名单 / 绝对路径白名单 / 枚举域 / 整数域）。
      *
      * @return 合法 → [ValidatedParams]；非法 → 人话错误（左值）。
      */

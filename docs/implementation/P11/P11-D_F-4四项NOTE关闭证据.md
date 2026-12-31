@@ -11,7 +11,7 @@
 
 | NOTE | 原始表述（审查报告 §C） | 处理 | 测试 | 结论 |
 |---|---|---|---|---|
-| NOTE-1 apkPath 等值断言 | #5：阶段 0 只验 bootEnv 不验 apkPath 形态；「类路径=本 APK」仅靠构造纪律，建议装配层注入本包路径等值断言 | 新增 `ApkPathPolicy` 注入 + 引擎阶段 0 规范化等值断言（纯字符串层，`..`/相对路径非法） | `PrivilegeExecutionEnginePayloadInvariantTest` 6 例 + 纯函数 4 例 | **CLOSED**（待独立复审确认，见 §5） |
+| NOTE-1 apkPath 等值断言 | #5：阶段 0 只验 bootEnv 不验 apkPath 形态；「类路径=本 APK」仅靠构造纪律，建议装配层注入本包路径等值断言 | 新增 `ApkPathPolicy` 注入 + 引擎阶段 0 规范化等值断言（纯字符串层，`..`/相对路径非法） | `PrivilegeExecutionEnginePayloadInvariantTest` 引擎级 5 例 + 纯函数 4 例 | **CLOSED**（待独立复审确认，见 §5） |
 | NOTE-2 结构化穷尽 when | #6：`validatePayload` 布尔 when 兜底放行；未来漏加规则会静默放行 | 改为 sealed `PayloadCheck` + 对 `RootOperation` × `OperationPayload` 的双层穷尽 `when`（无 `else`） | 全组合对照表 + 编译期穷尽证明 | **CLOSED**（待独立复审确认） |
 | NOTE-3 `suCommand()` 清理 | #9：修复后生产零调用，建议清理缩小渲染面 | 删除方法；类级 KDoc 声明零 su 渲染面 | 反射断言无 `suCommand` + 命令不以 `su ` 开头 | **CLOSED**（待独立复审确认） |
 | NOTE-4 S5 目录化合流 | m4 / #3：`rootSuDeclaredOperations` 硬编码未更新，S5 行由目录驱动而不显示 `nexus-daemon-start`；目录模型无法表达运行时参数 | `nexus-daemon-start` 入目录（新增 `AbsolutePath` 参数种类 + `DAEMON_LIFECYCLE` 类别）；声明面由目录派生 | 目录 ≡ 引擎白名单单源断言 + 静态矩阵行双源断言 | **CLOSED**（待独立复审确认） |
@@ -76,7 +76,7 @@
 
 - 私有 `sealed interface PayloadCheck { Ok; Reject(reason) }`——无布尔值。
 - `validatePayload()`：外层 `when (request.operation)` 对枚举 `RootOperation` 穷尽，内层 `when (payload)` 对 sealed `OperationPayload` 穷尽（`null` 单列）；**无 `else`**——Kotlin 编译器强制新增操作 / 载荷类型时补分支，漏补即编译失败。
-- `validateDaemonStartPayload()`：环境合规 → `checkApkPath()` 的 sealed `Check` 再做一层穷尽 `when`。
+- `validateDaemonStartPayload()`：环境合规 → `mainClass` / `niceName` 须为规格默认常量（类路径已钉死为本 APK，主类与进程名同样不得漂移——独立审查加固项）→ `checkApkPath()` 的 sealed `Check` 再做一层穷尽 `when`。
 - 阶段 0 消费侧同样是穷尽 `when (check)`（`Reject` → 拒绝落会话；`Ok` → 继续）。
 
 ### 2.4 针对性测试（证明「新增状态不会绕过资格门」）
@@ -84,7 +84,7 @@
 | 用例 | 证明 |
 |---|---|
 | `payloadTypesArePinnedToReviewedSet` | 测试内含一个**无 `else`** 的 `when (payload)`（编译期穷尽证明：新增载荷子类型即编译失败）；`RootOperation.entries.size == 2` 钉死 |
-| `everyOperationPayloadCombinationHasExplicitOutcome` | 2 操作 × 4 载荷形态 = 8 组合**全部登记**显式期望表（表大小断言 = 操作数 × 载荷数，新增任一维度即红）；非允许组合一律 `OPERATION_PAYLOAD_INVALID` 且**确认门零调用**；允许组合进入闭环成功 |
+| `everyOperationPayloadCombinationHasExplicitOutcome` | 2 操作 × 4 载荷形态 = 8 组合**全部登记**显式期望表（表大小断言 = 操作数 × 载荷数——新增操作即红；新增载荷子类型由引擎与测试内两处无 `else` 的 `when` 在**编译期**强制补分支）；非允许组合一律 `OPERATION_PAYLOAD_INVALID` 且**确认门零调用**；允许组合进入闭环成功 |
 | `identityProbeRejectsDaemonPayloadEvenWhenValid` | 操作 ↔ 载荷交叉：只读诊断操作夹带合法 daemon 载荷 → 阶段 0 拒绝、执行器零提交 |
 
 ---
