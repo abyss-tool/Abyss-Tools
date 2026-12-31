@@ -1,11 +1,14 @@
 package com.abyss.tools.core.device.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * U1 · 设备身份与基础信息模型（N-DPR-001 §3 FR-001 / §4）。
  *
  * 设备侧 null = 读数缺失（fail-closed，不可判）；与档案侧「显式通配 null」语义严格区分
  * （N-DCP-001 FR-004 null 双语义）。
  */
+@Serializable
 data class KernelVersion(
     val major: Int,
     val minor: Int,
@@ -13,6 +16,7 @@ data class KernelVersion(
     val raw: String,
 )
 
+@Serializable
 enum class SelinuxState { ENFORCING, PERMISSIVE, DISABLED, UNKNOWN }
 
 data class DeviceProfile(

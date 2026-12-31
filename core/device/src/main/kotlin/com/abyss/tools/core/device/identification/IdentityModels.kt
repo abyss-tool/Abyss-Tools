@@ -1,5 +1,6 @@
 package com.abyss.tools.core.device.identification
 
+import kotlinx.serialization.Serializable
 import com.abyss.tools.core.device.model.KernelVersion
 import com.abyss.tools.core.device.model.SelinuxState
 
@@ -43,6 +44,7 @@ data class DeviceIdentity(
 
 // ── SoC ─────────────────────────────────────────────────────────────────────
 
+@Serializable
 enum class SocFamily(val displayName: String) {
     QUALCOMM_SNAPDRAGON("Qualcomm Snapdragon"),
     MEDIATEK("MediaTek"),
@@ -58,6 +60,7 @@ enum class SocFamily(val displayName: String) {
     UNKNOWN("未知"),
 }
 
+@Serializable
 data class SocIdentity(
     val manufacturer: FieldReading<String>,
     val model: FieldReading<String>,
@@ -81,8 +84,10 @@ data class SocIdentity(
 // ── CPU ─────────────────────────────────────────────────────────────────────
 
 /** 一个 CPU 簇：同一（implementer, part）的核心数。 */
+@Serializable
 data class CpuPart(val implementer: String?, val partCode: String?, val count: Int)
 
+@Serializable
 data class CpuIdentity(
     val coreCount: FieldReading<Int>,
     val architecture: FieldReading<String>,
@@ -107,6 +112,7 @@ data class CpuIdentity(
 
 // ── GPU ─────────────────────────────────────────────────────────────────────
 
+@Serializable
 enum class GpuFamily(val displayName: String) {
     ADRENO("Adreno"),
     MALI("Mali"),
@@ -120,6 +126,7 @@ enum class GpuFamily(val displayName: String) {
     UNKNOWN("未知"),
 }
 
+@Serializable
 data class GpuIdentity(
     val vendor: FieldReading<String>,
     val renderer: FieldReading<String>,
@@ -138,8 +145,10 @@ data class GpuIdentity(
 
 // ── Android 构建 ────────────────────────────────────────────────────────────
 
+@Serializable
 enum class BuildType(val displayName: String) { USER("user"), USERDEBUG("userdebug"), ENG("eng"), UNKNOWN("未知") }
 
+@Serializable
 enum class BuildTags(val displayName: String) {
     RELEASE_KEYS("release-keys"),
     TEST_KEYS("test-keys"),
@@ -147,6 +156,7 @@ enum class BuildTags(val displayName: String) {
     UNKNOWN("未知"),
 }
 
+@Serializable
 data class AndroidBuildIdentity(
     val apiLevel: FieldReading<Int>,
     val release: FieldReading<String>,
@@ -180,6 +190,7 @@ data class AndroidBuildIdentity(
 // ── 启动环境 ────────────────────────────────────────────────────────────────
 
 /** Android verified boot 状态（ro.boot.verifiedbootstate）。 */
+@Serializable
 enum class VerifiedBootState(val displayName: String) {
     GREEN("green"),
     YELLOW("yellow"),
@@ -188,6 +199,7 @@ enum class VerifiedBootState(val displayName: String) {
     UNKNOWN("未知"),
 }
 
+@Serializable
 data class BootEnvironment(
     val verifiedBootState: FieldReading<VerifiedBootState>,
     val vbmetaDeviceState: FieldReading<String>,
@@ -217,6 +229,7 @@ data class BootEnvironment(
 // ── 权限环境 ────────────────────────────────────────────────────────────────
 
 /** 特权 shell 通道的进程身份（`id` 输出）。 */
+@Serializable
 data class ShellIdentity(val uid: Int?, val name: String?, val selinuxContext: String?) {
     val summary: String
         get() = buildString {
@@ -230,6 +243,7 @@ data class ShellIdentity(val uid: Int?, val name: String?, val selinuxContext: S
  * 权限环境（FR-015）：只作展示与诊断。**五面分离**——发现 su ≠ 可调用 ≠ 授权获批 ≠ 取得身份 ≠
  * 操作成功；本结构只记录「环境里有什么」，不代表任何授权事实。
  */
+@Serializable
 data class PrivilegeEnvironment(
     val adbEnabled: FieldReading<Boolean>,
     val developerSettingsEnabled: FieldReading<Boolean>,
