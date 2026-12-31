@@ -95,13 +95,8 @@ class MirrorLatencyProbe(
         .followRedirects(true)
         // 不复用 / 不重试旧连接：用户从「无节点」切到「有节点」后必须立刻走新链路
         .retryOnConnectionFailure(false)
-        .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
+        .connectionPool(PROBE_POOL)
         .build()
-
-    /** 清空探测连接池（网络变更时由宿主调用，防止保活连接粘在旧路由上）。 */
-    fun resetConnections() {
-        client.connectionPool.evictAll()
-    }
 
     /**
      * 并发探测一组镜像对同一资产的吞吐。
@@ -176,5 +171,14 @@ class MirrorLatencyProbe(
     private companion object {
         /** 单次测速最多拉取 256 KB：足够拉出真实吞吐，又不至于把测速变成下载。 */
         const val SAMPLE_BYTES = 256L * 1024L
+
+        /** 探测连接池：零保活，每次测速重新建连，网络切换后不粘在旧路由。 */
+        val PROBE_POOL = ConnectionPool(0, 1, TimeUnit.SECONDS)
+
+        /** 网络变化时由宿主清空探测连接池（与下载连接池同批重置）。 */
+        @JvmStatic
+        fun resetConnections() {
+            PROBE_POOL.evictAll()
+        }
     }
 }

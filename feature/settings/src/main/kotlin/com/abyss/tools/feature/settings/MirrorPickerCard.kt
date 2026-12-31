@@ -41,7 +41,6 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.update.MirrorLatencyProbe
 import com.abyss.tools.core.update.MirrorRouter
-import com.abyss.tools.core.update.OkHttpTransport
 import com.abyss.tools.core.update.formatMirrorSpeed
 import com.abyss.tools.core.update.probeMirrorChannels
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +88,6 @@ internal fun MirrorPickerCard(
     }
 
     val selectMirror: (String) -> Unit = { id ->
-        OkHttpTransport.resetConnections()
         mirrorRouter.invalidateProbe()
         onPreference(id)
     }
@@ -99,7 +97,6 @@ internal fun MirrorPickerCard(
             probing = true
             scope.launch {
                 val snapshot = withContext(Dispatchers.IO) {
-                    OkHttpTransport.resetConnections()
                     mirrorRouter.invalidateProbe()
                     probeMirrorChannels(MirrorLatencyProbe())
                 }

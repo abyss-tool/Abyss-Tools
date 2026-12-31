@@ -46,6 +46,8 @@ import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
+import com.abyss.tools.core.update.DownloadSpeedMeter
+import com.abyss.tools.core.update.formatMirrorSpeed
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LoadingState
@@ -137,6 +139,8 @@ internal fun UpdateSectionPage(
     var selfFailure by remember { mutableStateOf<String?>(null) }
     // N-UPD-004（P4）：分阶段进度文本（清单 → 下载 → 校验 → 增量合成 → 安装）
     var selfStage by remember { mutableStateOf<String?>(null) }
+    // 实时下载吞吐（补丁 / 整包共用一个计量器，换跳自动重基准）
+    val speedMeter = remember { DownloadSpeedMeter() }
     val context = LocalContext.current
 
     // ── N-UPD-005（§5.8 可观测）：更新会话 tracer（诊断中心 UPDATE_CHECK
@@ -173,6 +177,7 @@ internal fun UpdateSectionPage(
         if (state != null && plan != null && !busy && !plan.isUnavailable) {
             selfPhase = SelfUpdatePhase.DOWNLOADING
             selfFailure = null
+            speedMeter.reset()
             selfStage = "清单已验签，准备下载" // keep-text: N-UPD-004 阶段进度（清单阶段）
             scope.launch {
                 // v0.7.8 管线：下载（.part 断点续传 + 原子落盘）→ SHA-256
@@ -244,11 +249,14 @@ internal fun UpdateSectionPage(
                         selfFailure = "通道未发布整包资产，且增量合成不可用 —— 请稍后重试" // keep-text: 错误：fail-closed 兼底反馈（无整包资产时的人话提示）
                         return
                     }
-                    selfStage = "下载整包（镜像择优 / 断点续传）" // keep-text: N-UPD-004 阶段进度（下载）
+                    val stageBase = "下载整包（镜像择优 / 断点续传）" // keep-text: N-UPD-004 阶段进度（下载）
+                    selfStage = stageBase
+                    speedMeter.reset()
                     val dlStartedAt = System.currentTimeMillis()
                     tracer.downloadStarted(currentMirrorId(), dl.sizeBytes)
                     updateManager.downloadVerifiedApk(dl) { read, total ->
                         selfProgress = if (total > 0) read.toFloat() / total else -1f
+                        speedMeter.onProgress(read)?.let { selfStage = "$stageBase · ${formatMirrorSpeed(it)}" }
                     }.onSuccess { file ->
                         tracer.downloadCompleted(
                             currentMirrorId(), file.length(),
@@ -291,11 +299,13 @@ internal fun UpdateSectionPage(
                                 selfFailure = "无法定位本机安装包基线，无法合成增量补丁" // keep-text: 错误：PATCH 模式无基线时的人话提示
                             }
                         } else {
-                            selfStage = if (plan.chain.size > 1) {
+                            val stageBase = if (plan.chain.size > 1) {
                                 "下载增量补丁链并逐跳合成（${plan.chain.size} 跳）" // keep-text: N-UPD-004 阶段进度（多跳链合成）
                             } else {
                                 "下载增量补丁并合成（vcdiff）" // keep-text: N-UPD-004 阶段进度（增量合成）
                             }
+                            selfStage = stageBase
+                            speedMeter.reset()
                             val chainStartedAt = System.currentTimeMillis()
                             tracer.downloadStarted(currentMirrorId(), plan.sizeBytes)
                             updateManager.downloadAndSynthesizeChain(
@@ -308,6 +318,7 @@ internal fun UpdateSectionPage(
                                 baseApk = baseApk,
                             ) { read, total ->
                                 selfProgress = if (total > 0) read.toFloat() / total else -1f
+                                speedMeter.onProgress(read)?.let { selfStage = "$stageBase · ${formatMirrorSpeed(it)}" }
                             }.onSuccess { synthesized ->
                                 tracer.downloadCompleted(
                                     currentMirrorId(), synthesized.length(),

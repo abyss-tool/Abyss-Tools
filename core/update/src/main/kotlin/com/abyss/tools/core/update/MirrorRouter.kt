@@ -55,13 +55,22 @@ class MirrorRouter {
     private var cacheUpdatedAt: Long = 0L
 
     /**
+     * 网络重置钩子（宿主装配处注入）：清空 OkHttp 保活连接池与镜像失败冷却记忆。
+     * 收敛到 [invalidateProbe] 单一入口，UI 与 ConnectivityManager 回调共用。
+     */
+    @Volatile
+    var onNetworkReset: (() -> Unit)? = null
+
+    /**
      * 网络变化 / 用户切换通道偏好 / 手动测速时作废缓存 —— 否则「从无节点到
-     * 有节点」后仍沿用旧链路的测速结果，自动择优与手动测速都会失真。
+     * 有节点」后仍沿用旧链路的测速结果、失败冷却与保活连接，自动择优与手动
+     * 测速都会失真。
      */
     fun invalidateProbe() {
         probeCache = emptyMap()
         speedCache = emptyMap()
         cacheUpdatedAt = 0L
+        onNetworkReset?.invoke()
     }
 
     /** 首选镜像（手动锁定 / 自动无缓存时的目录序首个）。 */
@@ -223,6 +232,15 @@ class MirroredTransport(
             }
         }
         throw lastError ?: IllegalStateException("镜像链为空：$url")
+    }
+
+    /**
+     * 清空失败冷却记忆 —— 用户开启 / 关闭代理节点后，此前「直连超时」的
+     * 镜像不应继续被冷却 2 分钟（否则新链路仍只能用国内反代）。由
+     * [MirrorRouter.invalidateProbe] 的网络重置钩子统一触发。
+     */
+    fun resetFailures() {
+        recentFailures.clear()
     }
 
     /** 该镜像是否仍在失败冷却期内（2 分钟）。 */

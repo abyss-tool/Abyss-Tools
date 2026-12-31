@@ -214,4 +214,27 @@ class MirrorPolicyTest {
         assertTrue(router.probeCache.isEmpty())
         assertTrue(router.speedCache.isEmpty())
     }
+
+    @Test
+    fun `网络重置钩子联动清空镜像失败冷却记忆`() {
+        val mirror = MirrorCatalog.byId("ghfast")!!
+        val mirrorUrl = MirrorCatalog.rewrite(mirror, releaseUrl)
+        val router = MirrorRouter().apply {
+            preferenceProvider = { mirror.id }
+        }
+        val base = ScriptedTransport(failUrls = setOf(mirrorUrl))
+        val transport = MirroredTransport(base, router)
+        router.onNetworkReset = { transport.resetFailures() }
+
+        // 首轮：锁定镜像失败 → 冷却，回退直连成功
+        assertEquals("payload", transport.get(releaseUrl))
+        // 第二轮：冷却期内跳过锁定镜像
+        assertEquals("payload", transport.get(releaseUrl))
+        assertEquals(1, base.attempts.count { it == mirrorUrl })
+
+        // 网络变化：清空冷却记忆后锁定镜像重新获得尝试机会
+        router.invalidateProbe()
+        assertEquals("payload", transport.get(releaseUrl))
+        assertEquals(2, base.attempts.count { it == mirrorUrl })
+    }
 }
