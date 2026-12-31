@@ -15,7 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +46,7 @@ import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
 import androidx.compose.material3.TextButton
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
@@ -165,13 +167,23 @@ fun DiagnosticsSectionPage() {
                 )
             }
 
-            // 级别筛选（FilterChip 单选；三通道之一「文字」常驻 —— 筛选不靠颜色表意）
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DiagLevelFilter.entries.forEach { level ->
-                    FilterChip(
+            // GH #395：级别筛选由 FilterChip 单选收敛为 M3 分段按钮（文字常驻）
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                DiagLevelFilter.entries.forEachIndexed { index, level ->
+                    HudSegmentedButton(
                         selected = filter == level,
                         onClick = { filter = level },
-                        label = { Text(level.label) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = DiagLevelFilter.entries.size),
+                        label = {
+                            Text(
+                                text = level.label,
+                                style = if (filter == level) {
+                                    MaterialTheme.typography.labelLargeEmphasized
+                                } else {
+                                    MaterialTheme.typography.labelLarge
+                                },
+                            )
+                        },
                     )
                 }
             }

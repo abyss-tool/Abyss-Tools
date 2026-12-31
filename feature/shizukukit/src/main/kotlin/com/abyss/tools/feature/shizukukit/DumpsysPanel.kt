@@ -8,7 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 
 /** 诊断类别（纯展示分组，命令本身仍走 DumpsysCommands 白名单）。 */
 private enum class DumpsysCategory(val label: String) {
@@ -78,12 +80,23 @@ internal fun DumpsysPanel(
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DumpsysCategory.entries.forEach { item ->
-                    FilterChip(
+            // GH #395：诊断类别单选收敛为 M3 分段按钮
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                DumpsysCategory.entries.forEachIndexed { index, item ->
+                    HudSegmentedButton(
                         selected = item == category,
                         onClick = { category = item },
-                        label = { Text(item.label) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = DumpsysCategory.entries.size),
+                        label = {
+                            Text(
+                                text = item.label,
+                                style = if (item == category) {
+                                    MaterialTheme.typography.labelLargeEmphasized
+                                } else {
+                                    MaterialTheme.typography.labelLarge
+                                },
+                            )
+                        },
                     )
                 }
             }
