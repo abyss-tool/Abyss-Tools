@@ -3,6 +3,7 @@ package com.abyss.tools.core.update
 import com.abyss.tools.core.common.DownloadMirror
 import com.abyss.tools.core.common.MIRROR_AUTO
 import com.abyss.tools.core.common.MirrorCatalog
+import java.io.File
 import kotlinx.coroutines.runBlocking
 
 /**

@@ -100,7 +100,7 @@ class MirrorLatencyProbe(
 
     /** 清空探测连接池（网络变更时由宿主调用，防止保活连接粘在旧路由上）。 */
     fun resetConnections() {
-        client.connectionPool().evictAll()
+        client.connectionPool.evictAll()
     }
 
     /**
@@ -127,6 +127,7 @@ class MirrorLatencyProbe(
         if (kind !in mirror.appliesTo) return MirrorProbeResult(mirror, null)
         val url = MirrorCatalog.rewrite(mirror, assetUrl)
         return withTimeoutOrNull(probeTimeoutMs * 2) {
+            // 可选能力探测：任何网络异常都如实记为「不可达」，不中断下载主链
             runCatching {
                 withContext(Dispatchers.IO) {
                     measure(mirror, url)
@@ -144,17 +145,18 @@ class MirrorLatencyProbe(
             .header("Cache-Control", "no-cache")
             .build()
         val started = System.nanoTime()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return MirrorProbeResult(mirror, null)
+        return client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@use MirrorProbeResult(mirror, null)
             // 重定向落点复检（GET 同样可能被 302 导去恶意域，fail-closed）
             FetchHostPolicy.check(response.request.url.toString())
-            val body = response.body ?: return MirrorProbeResult(mirror, null)
+            val body = response.body ?: return@use MirrorProbeResult(mirror, null)
             var ttfbMs: Long? = null
             var bytesRead = 0L
             body.byteStream().use { input ->
                 val buffer = ByteArray(16 * 1024)
                 while (bytesRead < SAMPLE_BYTES) {
-                    val read = input.read(buffer, 0, (SAMPLE_BYTES - bytesRead).coerceAtMost(buffer.size).toInt())
+                    val want = (SAMPLE_BYTES - bytesRead).coerceAtMost(buffer.size.toLong()).toInt()
+                    val read = input.read(buffer, 0, want)
                     if (read == -1) break
                     if (read == 0) continue
                     if (ttfbMs == null) {
@@ -164,7 +166,7 @@ class MirrorLatencyProbe(
                     if (System.nanoTime() - started > probeTimeoutMs * 1_000_000L) break
                 }
             }
-            if (ttfbMs == null || bytesRead <= 0) return MirrorProbeResult(mirror, null)
+            if (ttfbMs == null || bytesRead <= 0) return@use MirrorProbeResult(mirror, null)
             val elapsedMs = ((System.nanoTime() - started) / 1_000_000).coerceAtLeast(1L)
             val bps = bytesRead * 1_000L / elapsedMs
             MirrorProbeResult(mirror, ttfbMs, bps, bytesRead)

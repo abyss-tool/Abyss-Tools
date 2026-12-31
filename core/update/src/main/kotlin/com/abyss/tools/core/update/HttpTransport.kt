@@ -150,25 +150,6 @@ class OkHttpTransport : HttpTransport {
         .connectionPool(DOWNLOAD_POOL)
         .build()
 
-    companion object {
-        /** 全进程共享连接池：网络 / 代理切换时 [resetConnections] 一次清空所有保活连接。 */
-        private val SHARED_POOL = ConnectionPool(16, 5, TimeUnit.MINUTES)
-
-        /** 零保活：每次资产下载强制走当前链路建连。 */
-        private val DOWNLOAD_POOL = ConnectionPool(0, 1, TimeUnit.SECONDS)
-
-        /**
-         * 清空保活连接，使下一次请求重新建连、经过当前网络（VPN / 代理节点）。
-         * Android 侧在 ConnectivityManager 回调与手动「测速」时调用 —— 修复
-         * 「用户开节点后 GitHub 直连下载仍走原国内链路」的陈旧连接问题。
-         */
-        @JvmStatic
-        fun resetConnections() {
-            SHARED_POOL.evictAll()
-            DOWNLOAD_POOL.evictAll()
-        }
-    }
-
     override fun get(url: String): String {
         return getBytes(url).decodeToString()
     }
@@ -294,11 +275,28 @@ class OkHttpTransport : HttpTransport {
         }
     }
 
-    private companion object {
+    companion object {
         /** 清单 / 索引类文本上限（现有通道 JSON 均 < 64 KB，2 MB 冗余 30×）。 */
         const val MAX_TEXT_BYTES = 2 * 1024 * 1024
 
         /** APK / 补丁资产上限（release APK 实测 ~10-30 MB，512 MB 冗余防线）。 */
         const val MAX_DOWNLOAD_BYTES = 512L * 1024 * 1024
+
+        /** 全进程共享连接池：网络 / 代理切换时 [resetConnections] 一次清空所有保活连接。 */
+        private val SHARED_POOL = ConnectionPool(16, 5, TimeUnit.MINUTES)
+
+        /** 零保活：每次资产下载强制走当前链路建连。 */
+        private val DOWNLOAD_POOL = ConnectionPool(0, 1, TimeUnit.SECONDS)
+
+        /**
+         * 清空保活连接，使下一次请求重新建连、经过当前网络（VPN / 代理节点）。
+         * Android 侧在 ConnectivityManager 回调与手动「测速」时调用 —— 修复
+         * 「用户开节点后 GitHub 直连下载仍走原国内链路」的陈旧连接问题。
+         */
+        @JvmStatic
+        fun resetConnections() {
+            SHARED_POOL.evictAll()
+            DOWNLOAD_POOL.evictAll()
+        }
     }
 }

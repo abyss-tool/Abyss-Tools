@@ -1009,7 +1009,7 @@ class AbyssApplication : Application() {
      * registerDefaultNetworkCallback 无需额外权限，失败静默不阻断启动。
      */
     private fun registerMirrorNetworkObserver() {
-        val cm = runCatching { getSystemService(ConnectivityManager::class.java) }.getOrNull() ?: return
+        val cm = getSystemService(ConnectivityManager::class.java) ?: return
         val callback = object : ConnectivityManager.NetworkCallback() {
             private fun onRouteChanged() {
                 OkHttpTransport.resetConnections()
@@ -1026,6 +1026,7 @@ class AbyssApplication : Application() {
             override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) =
                 onRouteChanged()
         }
+        // 可选能力探测：回调注册失败只影响测速缓存自动刷新，不影响下载与验签主链
         runCatching { cm.registerDefaultNetworkCallback(callback) }
     }
 
