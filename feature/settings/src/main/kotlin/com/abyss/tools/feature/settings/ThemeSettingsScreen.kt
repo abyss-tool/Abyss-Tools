@@ -90,6 +90,8 @@ fun ThemeSettingsScreen(
                     cyberpunkAccent = settings.cyberpunkAccent,
                     candyWheelBody = settings.candyWheelBody,
                     themeOptions = options,
+                    // #462：试玩区预览不触碰窗口级系统栏图标
+                    applySystemBars = false,
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         spec.Preview(modifier = Modifier.fillMaxWidth())

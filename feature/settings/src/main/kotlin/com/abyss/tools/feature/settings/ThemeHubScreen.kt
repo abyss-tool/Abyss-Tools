@@ -22,6 +22,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,15 +42,32 @@ import com.abyss.tools.core.designsystem.theme.AbyssThemeRegistry
 import com.abyss.tools.core.designsystem.theme.AbyssThemeSpec
 import com.abyss.tools.core.designsystem.theme.hud.LocalCyberpunkThemeRequester
 
-/** 主题切换单入口（UI 侧）：赛博档经幕布请求通道，其余直写仓储（互斥由写入侧裁决）。 */
+/**
+ * 主题切换单入口（UI 侧）：进入赛博档经幕布请求通道；**离开**赛博档同样经幕布
+ *（#463 · N-UI-009 §5.3 不露中间态）—— 先请求关闭赛博档，待幕布揭示后把
+ * 目标档落到仓储；其余方向直写仓储（互斥由写入侧裁决）。
+ */
 @Composable
 internal fun rememberThemeApplier(settings: SettingsRepository): (AbyssThemeSpec) -> Unit {
     val requester = LocalCyberpunkThemeRequester.current
+    var pendingTarget by remember { mutableStateOf<AppearanceThemeId?>(null) }
+    val transitioning = requester?.isTransitioning?.value ?: false
+    LaunchedEffect(transitioning) {
+        if (!transitioning) {
+            val target = pendingTarget
+            pendingTarget = null
+            if (target != null && settings.themeId != target) settings.applyTheme(target)
+        }
+    }
     return { spec ->
-        if (spec.id == AppearanceThemeId.CYBERPUNK && requester != null) {
-            requester.requestCyberpunkTheme(true)
-        } else {
-            settings.applyTheme(spec.id)
+        when {
+            spec.id == AppearanceThemeId.CYBERPUNK && requester != null ->
+                requester.requestCyberpunkTheme(true)
+            settings.themeId == AppearanceThemeId.CYBERPUNK && requester != null -> {
+                pendingTarget = spec.id
+                requester.requestCyberpunkTheme(false)
+            }
+            else -> settings.applyTheme(spec.id)
         }
     }
 }

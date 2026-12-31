@@ -158,7 +158,8 @@ fun ColorScheme.withAccent(
  * 表面色取自原方案 —— 容器始终「长在」该档纸面上。
  */
 fun ColorScheme.withAccentOf(accent: Color): ColorScheme {
-    val on = if (accent.luminance() > 0.5f) Color(0xFF111111) else Color(0xFFFFFFFF)
+    // #464：黑白分界取相对亮度 0.179（WCAG 黑白对比交叉点），中亮度强调色用深字
+    val on = if (accent.luminance() > 0.179f) Color(0xFF111111) else Color(0xFFFFFFFF)
     val container = accent.copy(alpha = 0.18f).compositeOver(surface)
     return withAccent(
         primary = accent,

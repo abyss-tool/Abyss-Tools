@@ -86,7 +86,6 @@ import com.abyss.tools.core.designsystem.glass.barSelectionScale
 import com.abyss.tools.core.designsystem.glass.MonoBarHeight
 import com.abyss.tools.core.designsystem.glass.NavGlyph
 import com.abyss.tools.core.designsystem.glass.NavGlyphRowVerticalPadding
-import com.abyss.tools.core.designsystem.theme.mono.MonoLedStrip
 
 /**
  * ARC-021 §4.4 · Candy Wheel 底栏 —— 控制环语汇浮动条。
@@ -129,6 +128,8 @@ internal fun CandyWheelBottomBar(
                 .padding(CandyWheelDimens.TabBarInnerPadding),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            // #466：角落挂饰随「挂饰」选项出现在环井左端（风格卡 §4 底部角落饰品）
+            CandyWheelCharm(modifier = Modifier.align(Alignment.CenterVertically), size = 14.dp)
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
                 val interaction = remember { MutableInteractionSource() }

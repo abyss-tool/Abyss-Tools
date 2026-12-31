@@ -606,7 +606,7 @@ fun AbyssGlassSurface(
     val shapeBlock = remember(shape) { { shape } }
 
     val effectsBlock: BackdropEffectScope.() -> Unit = remember(
-        style, intensity, blurScale, lensScale, lensEnabled, lensDepthGlobal, chromatic,
+        style, intensity, blurScale, lensScale, lensEnabled, lensDepthGlobal, chromatic, darkCanvas,
     ) {
         {
             // OEM RenderEffect/AGSL 差异防御：单项失败降级为无该效果，
@@ -629,7 +629,8 @@ fun AbyssGlassSurface(
                 // 夜间去塑料感（v2）：深色画布下透出的壁纸色被黑膜压平成灰蒙
                 // 一片（磨砂亚克力的视觉特征）—— 叠一层相对饱和增益，让透出
                 // 的色彩保持「湿润」；浅色档零改动（白膜本身不压饱和）。
-                if (darkCanvas) colorControls(saturation = 1.18f)
+                // 单项失败降级（与 vibrancy / blur 同纪律）：OEM 驱动不支持时静默跳过
+                if (darkCanvas) runCatching { colorControls(saturation = 1.18f) }
                 if (runCatching { blur((style.blurRadius * intensity * blurScale).toPx()) }.isSuccess) {
                     GlassProbe.markOnce(GlassProbe.STAGE_BLUR)
                 }

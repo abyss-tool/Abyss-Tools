@@ -150,8 +150,9 @@ fun derivedGlassPalette(
     return if (darkTheme) {
         // 动态深色：基于 surface 做黑膜
         AbyssGlassPalette.Dark.copy(
-            barTintStart = scheme.surface.copy(alpha = 0.30f),
-            barTintEnd = scheme.surface.copy(alpha = 0.05f),
+            // #468：与静态 Dark 同步夜间去塑料参数（中心清透 / 边缘峰值略收）
+            barTintStart = scheme.surface.copy(alpha = 0.26f),
+            barTintEnd = scheme.surface.copy(alpha = 0.02f),
         )
     } else {
         // 动态浅色：基于 surface 做白膜

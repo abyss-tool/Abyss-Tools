@@ -86,7 +86,6 @@ import com.abyss.tools.core.designsystem.glass.barSelectionScale
 import com.abyss.tools.core.designsystem.glass.MonoBarHeight
 import com.abyss.tools.core.designsystem.glass.NavGlyph
 import com.abyss.tools.core.designsystem.glass.NavGlyphRowVerticalPadding
-import com.abyss.tools.core.designsystem.theme.mono.MonoLedStrip
 
 /**
  * ARC-020 §4.4 · Tide Lamp 底栏 —— 浮动奶油圆角条。
