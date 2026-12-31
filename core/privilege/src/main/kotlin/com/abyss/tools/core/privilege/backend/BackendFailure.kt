@@ -92,6 +92,12 @@ object BackendFailureMapping {
                 BackendFailure.IdentityMismatch(required = "（操作 minElevation）", asserted = "（断言失败）")
             PrivilegeExecutionEngine.RejectionKind.POST_CONDITION_FAILED ->
                 BackendFailure.UnknownState(detail)
+            // P11-C（F-4）：载荷前置校验拒绝——操作定义不接受该载荷形态
+            PrivilegeExecutionEngine.RejectionKind.OPERATION_PAYLOAD_INVALID ->
+                BackendFailure.NotSupported(detail)
+            // P11-C（F-4）：载荷提交失败（执行面未接线 / su 早退 / 通道异常）
+            PrivilegeExecutionEngine.RejectionKind.OPERATION_EXECUTION_FAILED ->
+                BackendFailure.ExecutionFailed(exitCode = null, summary = detail)
             PrivilegeExecutionEngine.RejectionKind.BUSY_IN_FLIGHT ->
                 BackendFailure.Busy
         }

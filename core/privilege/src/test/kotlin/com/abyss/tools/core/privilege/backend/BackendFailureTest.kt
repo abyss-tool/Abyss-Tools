@@ -69,12 +69,12 @@ class BackendFailureTest {
         assertTrue(m.summary.contains("ADB_SHELL"))
     }
 
-    // ---- RejectionKind（引擎八类）→ BackendFailure 映射闭合 ----
+    // ---- RejectionKind（引擎十类——P11-C F-4 新增两载荷类）→ BackendFailure 映射闭合 ----
 
-    @Test fun rejectionMappingCoversAllEightKinds() {
+    @Test fun rejectionMappingCoversAllKinds() {
         for (kind in PrivilegeExecutionEngine.RejectionKind.entries) {
             val f = BackendFailureMapping.fromRejection(kind, "detail")
-            // exhaustive 断言：八类拒绝各有归属，无吞原因
+            // exhaustive 断言：每类拒绝各有归属，无吞原因
             assertTrue(f.summary.isNotEmpty())
             when (kind) {
                 PrivilegeExecutionEngine.RejectionKind.BACKEND_NOT_REGISTERED ->
@@ -91,6 +91,12 @@ class BackendFailureTest {
                     assertTrue(f is BackendFailure.IdentityMismatch)
                 PrivilegeExecutionEngine.RejectionKind.POST_CONDITION_FAILED ->
                     assertTrue(f is BackendFailure.UnknownState)
+                // P11-C（F-4）：载荷前置校验拒绝 → NotSupported（操作定义不接受该载荷）
+                PrivilegeExecutionEngine.RejectionKind.OPERATION_PAYLOAD_INVALID ->
+                    assertTrue(f is BackendFailure.NotSupported)
+                // P11-C（F-4）：载荷提交失败 → ExecutionFailed（执行面未接线 / su 早退）
+                PrivilegeExecutionEngine.RejectionKind.OPERATION_EXECUTION_FAILED ->
+                    assertTrue(f is BackendFailure.ExecutionFailed)
                 PrivilegeExecutionEngine.RejectionKind.BUSY_IN_FLIGHT ->
                     assertEquals(BackendFailure.Busy, f)
             }
