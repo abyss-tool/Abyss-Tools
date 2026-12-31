@@ -11,7 +11,6 @@ import com.abyss.tools.core.privilege.backend.BackendOverviewFactory
 import com.abyss.tools.core.privilege.backend.BackendStatus
 import com.abyss.tools.core.privilege.backend.BackendTrack
 import com.abyss.tools.core.privilege.backend.BackendOverviewAssembler
-import com.abyss.tools.core.privilege.backend.PrivilegeBackend
 import com.abyss.tools.core.privilege.backend.PrivilegeElevation
 import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessPlaceholderBackend
 import com.abyss.tools.core.privilege.backend.devadmin.DeviceAdminBackend
@@ -257,7 +256,9 @@ class PrivilegeCenterController(
     }
 
     /** 单后端总览行装配（后台线程——Dhizuku/包管理探测不出主线程）。 */
-    private suspend fun buildOverview(backend: PrivilegeBackend): OverviewUi = withContext(Dispatchers.IO) {
+    private suspend fun buildOverview(
+        backend: com.abyss.tools.core.privilege.backend.PrivilegeBackend,
+    ): OverviewUi = withContext(Dispatchers.IO) {
         val overview = assembleOverview(backend)
         OverviewUi(
             backendId = overview.backendId,
@@ -279,7 +280,9 @@ class PrivilegeCenterController(
     }
 
     /** 逐后端类型装配五层事实（类型分派消费后端自身只读快照——零推断）。 */
-    private suspend fun assembleOverview(backend: PrivilegeBackend): BackendOverview {
+    private suspend fun assembleOverview(
+        backend: com.abyss.tools.core.privilege.backend.PrivilegeBackend,
+    ): BackendOverview {
         val compatNote = compatibilityNoteFor(backend.metadata().id)
         return when (backend) {
             is RootSuBackend -> {
@@ -363,7 +366,7 @@ class PrivilegeCenterController(
 
     /** 矩阵输入装配（grant 轴能力快照 + 引擎在途事实 + 组合层同源 verdict）。 */
     private suspend fun matrixInput(
-        backend: PrivilegeBackend,
+        backend: com.abyss.tools.core.privilege.backend.PrivilegeBackend,
         asserted: PrivilegeElevation?,
         declared: Set<String>,
     ): BackendCapabilityMatrix.MatrixInput = BackendCapabilityMatrix.MatrixInput(
