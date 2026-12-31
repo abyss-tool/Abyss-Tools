@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * N-UPD-006 · 热索引滚动窗口的客户端语义（纯 JVM，fake transport，无签名）。
@@ -37,9 +38,15 @@ class UpdateCheckerWindowTest {
          "download":{"url":"https://github.com/x/y/releases/download/v0.12.139/a.apk","sizeBytes":26102006,"sha256":"$sha"}}
     """.trimIndent()
 
-    /** 无镜像语义的 fake transport：按 URL 返回原文并记录请求次数。 */
+    /**
+     * 无镜像语义的 fake transport：按 URL 返回原文并记录请求次数。
+     *
+     * [hits] 必须是并发容器：批量模式（`UpdateFastFlags(batch = true)`）下
+     * [SignedHttpTransport.getSignedBatch] 在多个 IO 线程上并发调用 [get]，
+     * 普通 `ArrayList` 的并发 add 会丢更新，令下方 `assertEquals(4, hits.size)` 偶发误报。
+     */
     private class RecordingTransport(private val bodies: Map<String, String>) : HttpTransport {
-        val hits = mutableListOf<String>()
+        val hits: MutableList<String> = CopyOnWriteArrayList()
         override fun get(url: String): String {
             hits += url
             return bodies[url] ?: throw IOException("404 not found: $url")
