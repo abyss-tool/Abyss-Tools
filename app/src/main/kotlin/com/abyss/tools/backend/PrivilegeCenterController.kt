@@ -24,6 +24,17 @@ import com.abyss.tools.core.privilege.backend.rootsu.PrivilegeExecutionEngine
 import com.abyss.tools.core.privilege.backend.rootsu.RootAvailabilityProbe
 import com.abyss.tools.core.privilege.backend.rootsu.RootOperation
 import com.abyss.tools.core.privilege.backend.rootsu.RootSuBackend
+import com.abyss.tools.core.privilege.backend.schedule.AuthorizationState
+import com.abyss.tools.core.privilege.backend.schedule.BackendCandidateState
+import com.abyss.tools.core.privilege.backend.schedule.BackendFactsProvider
+import com.abyss.tools.core.privilege.backend.schedule.CapabilityEvidence
+import com.abyss.tools.core.privilege.backend.schedule.DispatchAuditSink
+import com.abyss.tools.core.privilege.backend.schedule.DispatchMode
+import com.abyss.tools.core.privilege.backend.schedule.DispatchRequest
+import com.abyss.tools.core.privilege.backend.schedule.DispatchResult
+import com.abyss.tools.core.privilege.backend.schedule.EngineDispatcher
+import com.abyss.tools.core.privilege.backend.schedule.FallbackAuditSink
+import com.abyss.tools.core.privilege.backend.schedule.PrivilegeScheduler
 import com.abyss.tools.core.privilege.backend.shell.ShellProviderBackend
 import com.abyss.tools.core.shell.SessionLogHub
 import com.abyss.tools.core.shell.SessionOutcome
