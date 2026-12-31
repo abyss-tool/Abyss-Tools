@@ -32,12 +32,15 @@ object RootBackendAssembly {
     /**
      * 已安装 root 管理器家族（`<queries>` 声明后的包可见性探测；
      * 探测异常返回空集——管理器未识别 ≠ 不可用，展示层如实标注）。
+     * F-6（P11-C）：模块形态家族（packageName=null，如 Sui）不参与包可见性
+     * 探测——不存在可探测的管理器 App，其通道检测唯一走 `Sui.init()`。
      */
     fun installedManagerPackages(context: Context): Set<String> = runCatching { // 理由：包可见性探测失败按空集（未识别≠不可用）
         val pm = context.packageManager
         RootAvailabilityProbe.RootManagerFamily.entries.mapNotNull { family ->
-            pm.getPackageInfo(family.packageName, 0)
-            family.packageName
+            val pkg = family.packageName ?: return@mapNotNull null // F-6：模块形态（无管理器 App）——不可经 PackageManager 探测
+            pm.getPackageInfo(pkg, 0)
+            pkg
         }.toSet()
     }.getOrDefault(emptySet())
 

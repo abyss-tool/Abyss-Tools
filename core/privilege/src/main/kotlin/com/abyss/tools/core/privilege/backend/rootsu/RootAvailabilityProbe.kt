@@ -14,12 +14,29 @@ package com.abyss.tools.core.privilege.backend.rootsu
  */
 object RootAvailabilityProbe {
 
-    /** root 管理器家族（探测到即展示；未识别 ≠ 不可用——FR-008 风险节）。 */
-    enum class RootManagerFamily(val displayName: String, val packageName: String) {
+    /**
+     * root 管理器家族（探测到即展示；未识别 ≠ 不可用——FR-008 风险节）。
+     *
+     * F-6（P11-C，P11-A 官方取证修正）：[SUI] 是 **Magisk 模块形态**——官方
+     * README 明示「不安装管理器应用」，不存在可被 PackageManager 探测的
+     * applicationId（`rikka.sui` 是 API Java 包名、`io.github.vvb2060.sui`
+     * 是历史误记——两者均非 App 包名）。故 [packageName] 为 null（不参与
+     * installedPackages 判定）；Sui 通道在位与否的唯一检测机制是 Shizuku
+     * binder 的 `Sui.init()` / `Sui.isSui()`（`ShizukuMonitor.ensureInit` 已
+     * 正确接线），与包名探测无关。
+     */
+    enum class RootManagerFamily(
+        val displayName: String,
+        /** 管理器 applicationId（PackageManager 可见性探测用）；null = 模块形态，不可经 PackageManager 探测。 */
+        val packageName: String?,
+    ) {
         MAGISK("Magisk", "com.topjohnwu.magisk"),
         KERNELSU("KernelSU", "me.weishu.kernelsu"),
         APATCH("APatch", "me.bmax.apatch"),
-        SUI("Sui", "io.github.vvb2060.sui"),
+
+        /** 模块形态（无管理器 App）：包探测恒 miss 是**语义正确**，非探测失败。 */
+        SUI("Sui", null),
+        ;
     }
 
     /**
@@ -49,7 +66,11 @@ object RootAvailabilityProbe {
 
     /** 判定：su 存在性 + 家族识别 + 授权流预判（全部保守）。 */
     fun evaluate(inputs: RootProbeInputs): RootAvailability {
-        val families = RootManagerFamily.entries.filter { it.packageName in inputs.installedPackages }
+        // F-6：模块形态家族（packageName=null）不参与 installedPackages 判定——
+        // Sui 的检测唯一走 Shizuku binder 的 Sui.init()/isSui()，包名探测语义错误。
+        val families = RootManagerFamily.entries.filter { family ->
+            family.packageName != null && family.packageName in inputs.installedPackages
+        }
         val suPresent = !inputs.suPath.isNullOrBlank()
         // 家族未识别但 su 在：仍允许尝试（授权结果由管理器弹窗裁决——探测保守但不阻断）
         return RootAvailability(
