@@ -168,12 +168,12 @@ class MirrorLatencyProbe(
         }
     }
 
-    private companion object {
+    companion object {
         /** 单次测速最多拉取 256 KB：足够拉出真实吞吐，又不至于把测速变成下载。 */
         const val SAMPLE_BYTES = 256L * 1024L
 
         /** 探测连接池：零保活，每次测速重新建连，网络切换后不粘在旧路由。 */
-        val PROBE_POOL = ConnectionPool(0, 1, TimeUnit.SECONDS)
+        private val PROBE_POOL = ConnectionPool(0, 1, TimeUnit.SECONDS)
 
         /** 网络变化时由宿主清空探测连接池（与下载连接池同批重置）。 */
         @JvmStatic
