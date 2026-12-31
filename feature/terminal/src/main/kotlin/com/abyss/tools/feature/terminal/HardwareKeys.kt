@@ -20,7 +20,9 @@ internal object HardwareKeys {
             return TerminalInput.ctrl(letter)
         }
         if (alt) {
-            val letter = letterOf(key) ?: digitOf(key) ?: return null
+            // Alt+字母按 xterm 惯例发「ESC + 小写字母」；按住 Shift 才发大写。
+            val letter = letterOf(key)?.let { if (shift) it else it.lowercaseChar() }
+                ?: digitOf(key) ?: return null
             return "$esc$letter"
         }
         return when (key) {
@@ -28,7 +30,8 @@ internal object HardwareKeys {
             Key.DirectionDown -> "${cursorPrefix}B"
             Key.DirectionRight -> "${cursorPrefix}C"
             Key.DirectionLeft -> "${cursorPrefix}D"
-            Key.Home -> if (applicationCursorKeys) "${esc}OH" else "${esc}[H"
+            // 键盘 Home 键在当前 Compose 版本是 Key.MoveHome（Key.Home 指系统桌面键，已弃用）。
+            Key.MoveHome -> if (applicationCursorKeys) "${esc}OH" else "${esc}[H"
             Key.MoveEnd -> if (applicationCursorKeys) "${esc}OF" else "${esc}[F"
             Key.PageUp -> TerminalInput.PAGE_UP
             Key.PageDown -> TerminalInput.PAGE_DOWN

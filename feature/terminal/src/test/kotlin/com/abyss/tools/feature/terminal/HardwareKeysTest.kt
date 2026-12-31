@@ -18,7 +18,7 @@ class HardwareKeysTest {
 
     @Test
     fun `Home End Tab Esc 回车 退格 功能键`() {
-        assertEquals("\u001b[H", HardwareKeys.sequenceFor(Key.Home, false, false, false, false))
+        assertEquals("\u001b[H", HardwareKeys.sequenceFor(Key.MoveHome, false, false, false, false))
         assertEquals("\u001bOF", HardwareKeys.sequenceFor(Key.MoveEnd, false, false, false, true))
         assertEquals("\t", HardwareKeys.sequenceFor(Key.Tab, false, false, false, false))
         assertEquals("\u001b[Z", HardwareKeys.sequenceFor(Key.Tab, false, false, shift = true, applicationCursorKeys = false))
@@ -35,6 +35,8 @@ class HardwareKeysTest {
         assertEquals("\u0004", HardwareKeys.sequenceFor(Key.D, ctrl = true, alt = false, shift = false, applicationCursorKeys = false))
         assertEquals("\u001b1", HardwareKeys.sequenceFor(Key.One, ctrl = false, alt = true, shift = false, applicationCursorKeys = false))
         assertEquals("\u001bb", HardwareKeys.sequenceFor(Key.B, ctrl = false, alt = true, shift = false, applicationCursorKeys = false))
+        // Alt+Shift+字母才发大写
+        assertEquals("\u001bB", HardwareKeys.sequenceFor(Key.B, ctrl = false, alt = true, shift = true, applicationCursorKeys = false))
     }
 
     @Test
