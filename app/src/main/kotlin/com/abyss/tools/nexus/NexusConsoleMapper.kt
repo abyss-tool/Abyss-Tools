@@ -18,6 +18,7 @@ import com.abyss.tools.core.shell.ShizukuVariants
 import com.abyss.tools.core.common.NexusProviderSummary
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.feature.settings.NexusPermissionSummary
+import com.abyss.tools.feature.shizukukit.DeviceArchiveTexts
 import com.abyss.tools.feature.shizukukit.NexusAuditRow
 import com.abyss.tools.feature.shizukukit.NexusConsoleLogic
 import com.abyss.tools.feature.shizukukit.NexusConsoleState
@@ -46,8 +47,10 @@ fun rememberNexusConsoleState(
     val centerModel by (registry.privilegeCenterOrNull()?.state ?: NO_CENTER).collectAsState()
     // P5：档案链快照流（FR-006 数据源与时间——链未装配时按无档案展示）
     val archiveState by (registry.compatArchiveChainOrNull()?.state ?: NO_ARCHIVE).collectAsState()
-    return remember(runtime, shizukuStatus, privilegeSnapshot, deviceProfile, compatibility, centerModel, archiveState) {
-        buildConsoleState(context, shizukuStatus, privilegeSnapshot, runtime, deviceProfile, compatibility, centerModel, archiveState)
+    // P10：本机设备档案流（档案仓库未装配时按「尚无档案」展示）
+    val deviceArchiveState by (registry.deviceRepositoryOrNull()?.deviceArchive?.state ?: NO_DEVICE_ARCHIVE).collectAsState()
+    return remember(runtime, shizukuStatus, privilegeSnapshot, deviceProfile, compatibility, centerModel, archiveState, deviceArchiveState) {
+        buildConsoleState(context, shizukuStatus, privilegeSnapshot, runtime, deviceProfile, compatibility, centerModel, archiveState, deviceArchiveState)
     }
 }
 
@@ -62,6 +65,8 @@ private val NO_ARCHIVE =
     kotlinx.coroutines.flow.MutableStateFlow<com.abyss.tools.core.device.archive.CompatArchiveChain.ArchiveState?>(
         null,
     )
+private val NO_DEVICE_ARCHIVE =
+    kotlinx.coroutines.flow.MutableStateFlow<com.abyss.tools.core.device.archive.DeviceArchiveState?>(null)
 
 /** 设置页权限分区的归墟摘要（轻量：相位 / Binder / uid）。 */
 @Composable
@@ -143,6 +148,7 @@ private fun buildConsoleState(
     compatibility: List<com.abyss.tools.core.device.compat.CompatVerdict>,
     centerModel: com.abyss.tools.backend.PrivilegeCenterController.Model?,
     archiveState: com.abyss.tools.core.device.archive.CompatArchiveChain.ArchiveState?,
+    deviceArchiveState: com.abyss.tools.core.device.archive.DeviceArchiveState? = null,
 ): NexusConsoleState {
     val providers = probeProviders(context, shizukuStatus, runtime)
 
@@ -179,6 +185,14 @@ private fun buildConsoleState(
         compatibility = compatibility,
         backendPanel = centerModel?.let(::mapBackendPanel),
         archiveSource = archiveState?.let(::mapArchiveSource),
+        // 本机档案 = 与当前读数匹配的那条（全键 → 弱键 → null，不猜测）；档案流变化即重算
+        deviceArchive = if (deviceArchiveState == null) null else deviceProfile?.let { p ->
+            ServiceRegistry.deviceRepositoryOrNull()?.deviceArchive?.current(p)
+        },
+        // 当前读数是否足以归档（厂商 / 型号 / 代号齐全且识别结果非空）——决定空态文案
+        deviceArchiveArchivable = deviceProfile?.let { DeviceArchiveTexts.isArchivable(it) } ?: false,
+        deviceArchiveStatus = deviceArchiveState?.storeStatus ?: com.abyss.tools.core.device.archive.StoreStatus.OK,
+        deviceArchiveNote = deviceArchiveState?.note,
     )
 }
 
