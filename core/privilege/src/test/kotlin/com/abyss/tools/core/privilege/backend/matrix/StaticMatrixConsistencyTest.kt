@@ -8,6 +8,7 @@ import com.abyss.tools.core.privilege.backend.rootsu.RootSuBackend
 import com.abyss.tools.core.privilege.backend.shell.ShellProviderBackend
 import com.abyss.tools.core.privilege.backend.BackendStatus
 import com.abyss.tools.core.privilege.backend.PrivilegeElevation
+import com.abyss.tools.core.privilege.backend.ops.ArchiveGate
 import com.abyss.tools.core.privilege.backend.ops.OperationCatalog
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -164,6 +165,61 @@ class StaticMatrixConsistencyTest {
         securityPatch = "2026-10-05", selinux = com.abyss.tools.core.device.model.SelinuxState.ENFORCING,
         bootloaderLocked = null, probedAtEpochMs = 0L, fieldNotes = emptyMap(),
     )
+
+    /** P11-D（F-4 NOTE-4）：nexus-daemon-start 目录化后——文档行 ↔ 运行时矩阵逐后端一致。 */
+    @Test fun nexusDaemonStartRowAgreesWithRuntimeMatrix() {
+        val doc = matrixDoc()
+        val row = doc.lineSequence().firstOrNull { it.contains("`nexus-daemon-start`") }
+            ?: error("静态矩阵缺 nexus-daemon-start 行——双源漂移")
+        assertTrue("nexus-daemon-start 行须标注全额资格门（G-7）", row.contains("G-7"))
+        val op = OperationCatalog.createDefault().require("nexus-daemon-start")
+        assertEquals(ArchiveGate.REQUIRED, op.archiveGate)
+        assertEquals("identity-probe", OperationCatalog.createDefault().require("identity-probe").operationId)
+
+        val registry = AdapterRegistryQuery { true }
+        val rootSu = object : com.abyss.tools.core.privilege.backend.PrivilegeBackend {
+            override fun metadata() = RootSuBackend.METADATA
+            override fun checkCompatibility(profile: com.abyss.tools.core.device.model.DeviceProfile, verdict: com.abyss.tools.core.device.compat.CompatVerdict) = true
+            override fun requiredCapabilities(): Set<com.abyss.tools.core.privilege.NexusCapability> = emptySet()
+            override fun status() = BackendStatus.AVAILABLE
+            override suspend fun requestAuthorization() = Result.success(com.abyss.tools.core.privilege.backend.AuthorizationHandle(0L))
+            override suspend fun verifyGrantedCapabilities() = Result.success(PrivilegeElevation.ROOT_UID)
+            override suspend fun revokeAuthorization() = Result.success(Unit)
+            override suspend fun closeSession() = Result.success(Unit)
+        }
+        val records = listOf(
+            com.abyss.tools.core.device.compat.CompatProfile(
+                profileId = "p-root", manufacturer = "Google", model = null, fingerprintPattern = null,
+                apiLevelMin = null, apiLevelMax = null, kernelBuild = null, patchedAfter = null,
+                adapterId = "root-su", adapterVersion = "1.0.0",
+                status = com.abyss.tools.core.device.compat.CompatibilityStatus.VERIFIED,
+                verificationDate = "2027-01-01", notes = null,
+            ),
+        )
+        val device = staticDevice()
+        val input = BackendCapabilityMatrix.MatrixInput(
+            assertedElevation = PrivilegeElevation.ROOT_UID,
+            availableCapabilities = emptySet(),
+            declaredOperations = setOf("nexus-daemon-start"),
+            backendInFlight = false,
+            budgetExceeded = false,
+            deviceProfile = device,
+            compatVerdicts = com.abyss.tools.core.device.compose.CompatComposer.compose(
+                device, records, com.abyss.tools.core.device.compat.DataSource.RemoteCurrent(1), registry,
+                com.abyss.tools.core.device.compose.AdaptationRecordQuery { _, _ -> false },
+            ) { 0L },
+            compatRecords = records,
+            registry = registry,
+        )
+        // root-su 列 ✅：声明 + 断言 ROOT_UID + 通道匹配 + REQUIRED 资格门通过
+        assertEquals(BackendCapabilityMatrix.CellVerdict.State.EXECUTABLE, BackendCapabilityMatrix.evaluate(rootSu, op, input).state)
+        // 无档案：REQUIRED 全额资格门拒绝（G-7 无例外）
+        val noProfile = input.copy(compatVerdicts = emptyList(), compatRecords = emptyList())
+        assertEquals(BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE, BackendCapabilityMatrix.evaluate(rootSu, op, noProfile).state)
+        // 文档行 root-su 列含 ✅
+        val cells = row.split("|").map { it.trim() }
+        assertTrue("nexus-daemon-start 行 root-su 列须为 ✅：${cells.getOrNull(3)}", cells.getOrNull(3)?.contains("✅") == true)
+    }
 
     /** 目录登记面 ⊆ 静态矩阵：代码里注册的每个操作必须在文档矩阵出现（隐藏操作即红）。 */
     @Test fun catalogOperationsAllAppearInStaticDoc() {

@@ -48,11 +48,35 @@ class OperationCatalogTest {
 
     // ---- 默认目录（P11-B 现役操作全集恰一条——未评审操作不预登记）----
 
+    /** P11-D（F-4 NOTE-4）：nexus-daemon-start 目录化——字段语义与 RootOperation 白名单同源。 */
+    @Test fun nexusDaemonStartSpecFieldSemantics() {
+        val spec = OperationCatalog.nexusDaemonStartSpec()
+        assertEquals("nexus-daemon-start", spec.operationId)
+        assertEquals(RootOperation.NEXUS_DAEMON_START.operationId, spec.operationId)
+        assertEquals(ChannelType.ROOT_SU, spec.channelType)
+        assertEquals(ArchiveGate.REQUIRED, spec.archiveGate) // G-7：Root 轨恒 REQUIRED
+        assertEquals(RootOperation.NEXUS_DAEMON_START.minElevation, spec.minElevation) // 单源派生
+        assertEquals(com.abyss.tools.core.privilege.backend.PrivilegeElevation.ROOT_UID, spec.minElevation)
+        assertEquals(Idempotency.NON_IDEMPOTENT_WRITE, spec.idempotency)
+        assertTrue(spec.userConfirmationRequired)
+        assertEquals(OperationCategory.DAEMON_LIFECYCLE, spec.category)
+        assertEquals(listOf("apkPath", "mainClass", "niceName"), spec.params.specs.map { it.name })
+        assertEquals(RootOperation.NEXUS_DAEMON_START.commands.map { it.command }, spec.commands.map { it.command })
+        assertNull(spec.rollback)
+    }
+
+    /** 目录 ROOT_SU 条目 ≡ 引擎 RootOperation 白名单（单源纪律——StaticMatrixConsistencyTest 另证文档侧）。 */
+    @Test fun rootSuCatalogEntriesMirrorEngineWhitelist() {
+        val catalog = OperationCatalog.createDefault()
+        val rootSuOps = catalog.all().filter { it.channelType == ChannelType.ROOT_SU }.map { it.operationId }.toSet()
+        assertEquals(RootOperation.entries.map { it.operationId }.toSet(), rootSuOps)
+    }
+
     @Test fun defaultCatalogHasExactlyIdentityProbe() {
         val catalog = OperationCatalog.createDefault()
-        assertEquals(1, catalog.size)
+        assertEquals(2, catalog.size)
         assertNotNull(catalog.find("identity-probe"))
-        assertEquals(listOf("identity-probe"), catalog.all().map { it.operationId })
+        assertEquals(listOf("identity-probe", "nexus-daemon-start"), catalog.all().map { it.operationId })
     }
 
     // ---- 注册纪律 ----
@@ -60,7 +84,7 @@ class OperationCatalogTest {
     @Test fun duplicateRegistrationRejected() {
         val catalog = OperationCatalog.createDefault()
         assertFalse(catalog.register(OperationCatalog.identityProbeSpec()))
-        assertEquals(1, catalog.size) // 不被覆盖——语义单后端性
+        assertEquals(2, catalog.size) // 不被覆盖——语义单后端性
     }
 
     @Test fun unknownOperationIsNullAndRequireThrows() {
@@ -94,7 +118,7 @@ class OperationCatalogTest {
             ),
         )
         assertTrue(ok)
-        assertEquals(2, catalog.size)
+        assertEquals(3, catalog.size)
         assertNotNull(catalog.find("id-readback"))
     }
 
@@ -105,6 +129,6 @@ class OperationCatalogTest {
                 OperationCatalog.identityProbeSpec().copy(displayName = ""),
             )
         }
-        assertEquals(1, catalog.size) // 坏 spec 进不了目录
+        assertEquals(2, catalog.size) // 坏 spec 进不了目录
     }
 }

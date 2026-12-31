@@ -361,7 +361,7 @@ class PrivilegeCenterController(
                     backend = backend,
                     facts = facts,
                     s4Asserted = BackendOverviewFactory.rootSuS4(lastRootAssertion),
-                    s5 = BackendOverviewFactory.s5Rows(backend, catalog, matrixInput(backend, lastRootAssertion, BackendOverviewFactory.rootSuDeclaredOperations())),
+                    s5 = BackendOverviewFactory.s5Rows(backend, catalog, matrixInput(backend, lastRootAssertion, BackendOverviewFactory.rootSuDeclaredOperations(catalog))),
                     compatibilityNote = compatNote,
                     confirmedCapabilities = lastRootAssertion?.let { listOf("身份断言：${it.label}") } ?: emptyList(),
                     honestyNote = "identity-probe 经现役引擎路径执行（P11-B 零回归）",
