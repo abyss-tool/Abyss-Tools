@@ -1,9 +1,9 @@
 # NEXT_STEPS · 下一步任务
 
 > 维护规则：随 CURRENT_STATE 同步更新；每项任务标注前置条件与是否需负责人决策。
-> 基线：main `a5ba8e852598`（v0.12.184 / code 353）｜ 更新：2026-12-31（P8 已收尾；P9 设备识别体系全部合并；DL-018 执行完毕）
+> 基线：main `83b02f649ebc`（v0.12.191 / code 360，API 实查；P11-A docs PR 合并后随 Auto Release 顺延）｜ 更新：2026-12-31（P11-A 规格修订与编码准入准备完成【DL-020，docs PR】；停在 P11-B 门槛前）
 
-## 1. 当前状态：P8 已正式收尾，**P9 设备识别体系已全部合并发布（PR #427 / #428 / #429）；DL-018 四项执行完毕，停在 P10 门槛前**
+## 1. 当前状态：**P11-A 规格修订与编码准入准备已完成（DL-020 docs PR：P11-0 原始 + P11-A 正式材料 + N-RTB-001 0.6 / DC-027 0.6 入库）；编码准入链 ① 规格合并完成；停在 P11-B 门槛前**
 
 > P8 收尾报告：`docs/reviews/PR/2026-12-31_P8阶段正式收尾报告.md`；P8–P15 路线：`docs/project/P8-P15研发路线图.md`；P9 实施记录：`docs/implementation/P9/P9实施记录.md`；P9 测试报告：`docs/qa/test-reports/2026-12-31_P9_设备识别体系测试报告.md`。
 
@@ -48,7 +48,9 @@
 | **P8 阶段正式收尾** | ✅ 完成（2026-12-31，收尾报告入库；文档 / 状态 / 数据不一致已修正） | 已授权（DL-018） | 完成 |
 | **P9 设备识别体系** | ✅ **已交付**（PR #427 / #428 / #429 合并；61 例新增用例；CI 模拟器矩阵行通过；两轮独立审查；测试报告 + 安全审查归档） | 已授权（DL-018） | 完成（真机 UNTESTED） |
 | **P10 设备档案体系** | ✅ **已交付**（DL-019；PR #431～#435 合并，v0.12.186 起；两轮独立审查；测试报告 + 安全审查 + 验收报告归档；真机 UNTESTED） | 已授权 | 完成（真机 UNTESTED） |
-| **P11～P15** | 路线已定（`docs/project/P8-P15研发路线图.md`）；P11 多模式后端 → P12 统一调度 → P13 广泛适配 → P14 高级执行 → P15 产品集成；P10 档案（`DeviceArchiveRegistry` / `DC-028`）与兼容档案 v2 为 P11 / P12 / P13 的输入 | P10 完成（已满足） | 规划就绪；**未授权编码——需负责人授权** |
+| **P11 多模式权限后端** | **P11-A 已完成（DL-020 docs PR 入库）**：正式蓝图 = `docs/implementation/P11/P11_统一权限后端正式架构规格.md` + `P11_后端能力矩阵正式版.md` + `P11_分阶段编码准入规格.md`（批次重排：**P11-B** SPI 对齐·四后端视图·矩阵 → **P11-C 安全收口前置**（F-1~F-6，阻塞 D）→ **P11-D** 操作目录与引擎泛化 → **P11-E** 调度选择·回退 → **P11-F** 兼容矩阵·模拟器·收尾 → **P11-G** M7 独立审批）。**编码准入链 ① 规格合并 ✅；② 签批 / ③ P11-B 编码授权明示 / ④ 蓝图确认 —— 归负责人** | P11-A 入库（已满足）；**需负责人：P11-B 编码授权 + OPEN-1~5 裁定** | 规格就绪；**未授权编码** |
+| **P11 OPEN 裁定项** | **登记表已入库**（`docs/implementation/P11/P11_未决决策登记表.md`）：OPEN-1 PR #391 取舍（四选项，推荐 C 拆分抢救；阻塞 P11-B UI 形态）；OPEN-2 M7 立项（机制/限制/验证方案齐备，推荐 P11-G 独立批）；OPEN-3 L1 资格门政策（三方案对比，推荐丙=机制分层+数据补齐；阻塞 P11-D 可达性）；OPEN-4 SUI 口径（**官方取证完成**：Sui 无管理器 App、`rikka.sui`=API 包名、检测唯一走 `Sui.init()`——推荐放弃包名探测，排 P11-C）；OPEN-5 高危 DPM 排除（四层分级+重准入条件） | 负责人决策（五项全保留决策权） | 已入库待裁决 |
+| **P12～P15** | P12 统一调度（消费 P11 冻结契约：BackendSelector / BackendFailure / DispatchPolicy / 六轴判定）；P13 广泛适配（P13-D 多 API 模拟器矩阵可提前，不依赖 P11/P12）；P14 高级执行 → P15 产品集成 | P11 编码交付 | 规划就绪；未授权 |
 | **P10 真机回填** | 真实厂商 / SoC / GPU 读数档案、真实 OTA 演进、root 设备权限环境观测、真实存储损坏（测试报告 §8） | 具备设备的维护者 | UNTESTED |
 | **GPU 家族可信度** | P9 把 GPU 家族恒标 LOW，致 `gpuFamily` 约束的兼容档案恒不可判定（`DC-027` §8.1 已登记）；是否在 P9 / P13 提升可信度规则 | 负责人决策 | 未启动 |
 | **P9 真机回填** | 按 `docs/implementation/P9/P9设备识别矩阵.md` 第 13–14 行在真实厂商设备 / root 设备上回填识别结果；Sui 包名口径（`rikka.sui` vs `io.github.vvb2060.sui`）留待 P11 | 具备设备的维护者 | UNTESTED |
@@ -61,6 +63,7 @@
 - **仪器化测试（P8-F）**：`app/src/androidTest` + CI 作业 `Instrumented (emulator)`（每次 PR / push main / 手动触发）；本地无 KVM 只能编译与装配测试 APK，模拟器执行交给 CI；用例纪律与报告位置见 `INSTRUMENTED_TESTING.md`；新用例必须自己把首启状态归零（`ServiceRegistry.settings.onboardingCompleted`），`Application` 随 instrumentation 进程常驻。
 - **P9 接手要点**：识别结果挂在 `DeviceProfile.identity`（`DeviceIdentity`，每字段 `FieldReading<T>`，不变量 `source == UNKNOWN ⇔ value == null`）；采集唯一入口仍是 `AndroidDeviceProbe.probe(shellAvailable)`，六条固定只读命令见 `app/.../device/DeviceShellCommands.kt`；`:core:device` 不得依赖 `:core:privilege`、不得引 Android；识别结果只作展示与诊断，放行唯一走 `PrivilegeSnapshot.allows()`。本地可跑 `:core:device:test`（165 例）与 `:feature:shizukukit:testDebugUnitTest`（33 例）；`:app` 编译以 CI 为准。
 - **P10 接手要点**：设备档案 = 型号档案（`DeviceArchiveEntry`，稳定）+ 运行时观测（`DeviceObservation`，易变）两层，内核 `DeviceArchiveRegistry`（`:core:device` 纯 JVM），存储接口 `DeviceArchiveStore`，`:app` 文件实现 `DeviceArchiveAssembly`（`filesDir/device-archive/archive-v1.json`，原子写）；接线点 `DeviceRepository.deviceArchive`（探测成功后登记观测）；契约 `DC-028`；兼容档案 v2 契约 `DC-027` §8.1（档案链 `schemaDomain`，高水位按域隔离；v2 维度设备读数 < MEDIUM 即不可判定）。档案 / 识别结果**不参与放行**。
+- **P11-0 接手要点**：三套权限体系并存（归墟取权链 `PrivilegeClient`→`NexusSnapshot.allows()` / Shell 通道 `ShellGateway`（Shizuku uid 2000 + su 内部通道）/ 权限后端 `BackendRegistry`（现役 ROOT_SU + 4 研究占位，**Shizuku/Dhizuku/DeviceAdmin/归墟 daemon 均未接入后端体系**）；设计蓝图 = P11-0 交付九份文档（四轨道扩展 / `BackendOperationSpec` 操作目录 / 六轴能力矩阵 / `BackendFailure` / `BackendSelector` + `DispatchPolicy` 回退决策表 / 十七红线）；两项产品级死锁（生产兼容档案空 → root 引擎操作恒 NO_PROFILE；`shellAvailable` 绑定未激活的归墟 daemon → 探测 shell 侧读数恒降级）；真实通道（ShizukuShellGateway / RootShellGateway / UserService）**零自动化验证**（P11-F UiAutomation 基线补齐）；本地复跑权限三模块 646/646（`:core:shell` 落 `testDebugUnitTest` 变体）。
 - **运行时语义不变项**：P4/P5 全部能力已随 v0.12.171 发布（ROOT_SU 执行闭环 / 档案链四层读取 / G-11 会话=进程生命周期）；P6 零行为变更（除 D-P6-1 信任序修复——实害为零冲突场景的语义纠正）。
 - **台账状态**：`tools/test_presence_registry.txt` 仅剩 `:vendor:backdrop` 常驻豁免 + 销记记录（第 35 步门禁对新增无测试模块继续 fail-closed）；`tools/file_size_whitelist.txt` 2 件维持登记（publish_release.py / AbyssRoot.kt，P7 批注延后理由；v0.13.0 红线）。
 
@@ -70,7 +73,7 @@
 
 ## 4. 暂停点
 
-**当前 Agent 状态：DL-019（P10 设备档案体系完整研发授权）执行完毕，停在 P11 门槛前。** P1 → … → P9（v0.12.185）→ P10（v0.12.186 起，PR #431～#435）。**未决归负责人：P11–P15 编码授权；P8-C / P8-G；N-ENG-002 扩面；`Instrumented (emulator)` 是否必需检查；曾明文暴露的 PAT 撤销轮换（本次授权书末尾再次明文附入）；P9 / P10 真机回填；GPU 家族可信度规则。** P1 → … → P7（v0.12.173）→ P8-A/D/B/E/F（v0.12.175～.179）→ P8 正式收尾（2026-12-31）→ **P9 交付（v0.12.181～v0.12.184）**。**未决归负责人：P10–P15 编码授权；P8-C（需决策）；P8-G（等真机证据）；N-ENG-002 其余 4 条链路扩面；`Instrumented (emulator)` 是否设为必需检查；曾明文暴露的 PAT 撤销与轮换；P9 真机回填。**
+**当前 Agent 状态：P11-A（规格修订与编码准入准备授权，DL-020）执行完毕，停在 P11-B 门槛前。** P1 → … → P9（v0.12.181～.184）→ P10（v0.12.186～.191，PR #431～#436）→ P11-0（本地审计设计批）→ **P11-A（2026-12-31，docs PR：P11-0 原始九份 + 正式七份 + N-RTB-001 0.6 / DC-027 0.6 / 索引 / 路线图 0.4 / DL-020 入库；零生产代码）**。**未决归负责人：P11-B~G 逐批编码授权（蓝图=`docs/implementation/P11/` 正式规格三件套；准入链 ① 完成②③④ 待走）；OPEN-1 PR #391（阻塞 P11-B UI 形态）；OPEN-2 M7（P11-G）；OPEN-3 L1 政策+最小签名档案（阻塞 P11-D）；OPEN-4 SUI 确认（P11-C 执行）；OPEN-5 维持排除确认；P8-C / P8-G；N-ENG-002 扩面；`Instrumented (emulator)` 必需与否；PAT 撤销轮换（**P11-0/P11-A 授权书均明文附入——立即撤销**）；P9 / P10 / P11 真机回填；GPU 家族可信度规则。**
 
 ## 5. 变更记录
 
@@ -97,3 +100,5 @@
 | 0.19 | 2026-12-31 | P9 完成态：基线 v0.12.184 / `a5ba8e852598`；§1 新增 P9 执行批表并更新授权边界说明；候选表 P9 改为已交付、P10～P15 前置已满足（仍待授权）、新增 P9 真机回填行；§3 新增 P9 接手要点；暂停点更新为停在 P10 门槛前。 |
 | 0.20 | 2026-12-31 | P10 启动（DL-019）：候选表拆出 P10 执行中行与 P11–P15 规划行；暂停点更新为 P10 执行中。 |
 | 0.21 | 2026-12-31 | P10 完成态（DL-019 执行完毕）：候选表 P10 改已交付、新增真机回填 / GPU 可信度两行；暂停点更新为停在 P11 门槛前。 |
+| 0.22 | 2026-12-31 | P11-0 完成态（审计与设计授权执行完毕，本地交付批）：基线刷新 v0.12.191 / `83b02f649ebc`；§1 改 P11-0 完成；§2 候选表新增 P11 行（蓝图指针 + 编码准入链状态）与 OPEN 裁定项行，P12～P15 行更新；§3 接手须知补 P11-0 要点见 CURRENT_STATE §3；暂停点更新；本版本随 P11-0 交付文档本地提交，待 P11-A docs PR 授权后入库。 |
+| 0.23 | 2026-12-31 | P11-A 完成态（DL-020 docs PR 批）：基线行注记 Auto Release 顺延；§1 改 P11-A 完成 + 准入链状态；候选表 P11 行改正式蓝图指针（批次重排 B→C→D→E→F + G）；OPEN 行改「已入库待裁决」（OPEN-4 取证完成标注）；暂停点改停在 P11-B 门槛前。 |
