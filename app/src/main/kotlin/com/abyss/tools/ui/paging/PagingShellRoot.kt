@@ -232,14 +232,14 @@ class PagingShellController private constructor(
                 AbyssTheme(
                 // 主题完全隔离批：装配点只传 themeId（九布尔经仓储投影）+ 主题
                 // 可玩选项值；档位知识归各主题包（AbyssThemeRegistry）。
-                themeId = registry.settings.themeId,
-                dynamicColor = registry.settings.dynamicColor,
+                themeId = ServiceRegistry.settings.themeId,
+                dynamicColor = ServiceRegistry.settings.dynamicColor,
                 // 合并批次：强调色同源接线（随机界面随机触发 / 设置页展示态
                 // 同一数据链；详见 CyberpunkAccentRandomizer）。
-                cyberpunkAccent = registry.settings.cyberpunkAccent,
+                cyberpunkAccent = ServiceRegistry.settings.cyberpunkAccent,
                 // ARC-021 D-5：糖果转盘机身子档同构接线。
-                candyWheelBody = registry.settings.candyWheelBody,
-                themeOptions = registry.settings.themeOptions.snapshot,
+                candyWheelBody = ServiceRegistry.settings.candyWheelBody,
+                themeOptions = ServiceRegistry.settings.themeOptions.snapshot,
             ) {
                     HudTheme(
                         enabled = ServiceRegistry.settings.cyberpunkTheme,
