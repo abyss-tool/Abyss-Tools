@@ -55,13 +55,21 @@ object CompatArchiveAssembly {
  * 磁盘缓存 + 高水位存储（单文件缓存 + 独立高水位小状态文件；写失败不
  * 抛出——缓存写失败只意味着下次启动回到内置层，不构成 App 事故）。
  */
-private class FileCompatArchiveStore(private val dir: File) : CompatArchiveStore {
+class FileCompatArchiveStore(private val dir: File) : CompatArchiveStore {
 
-    private val cacheFile = File(dir, "compat-v1.json")
-    private val highWaterFile = File(dir, "compat-v1.highwater")
     private val lock = Any()
 
-    override fun readCached(): CompatArchiveStore.CachedArchive? = synchronized(lock) {
+    /** v1 沿用既有文件名（兼容已安装版本）；其他 schema 域按 `compat-<schema>.*` 隔离（DC-027 §5 C7）。 */
+    internal fun cacheFileOf(schema: String): File =
+        File(dir, if (schema == com.abyss.tools.core.device.parse.CompatManifestParser.SCHEMA) "compat-v1.json" else "compat-$schema.json")
+
+    internal fun highWaterFileOf(schema: String): File =
+        File(dir, if (schema == com.abyss.tools.core.device.parse.CompatManifestParser.SCHEMA) "compat-v1.highwater" else "compat-$schema.highwater")
+
+    override fun readCached(): CompatArchiveStore.CachedArchive? = readCached(com.abyss.tools.core.device.parse.CompatManifestParser.SCHEMA)
+
+    override fun readCached(schema: String): CompatArchiveStore.CachedArchive? = synchronized(lock) {
+        val cacheFile = cacheFileOf(schema)
         // 理由：缓存读档失败按无缓存（降级内置层——每层独立 fail-closed）
         if (!cacheFile.isFile) return null
         runCatching {
@@ -72,25 +80,33 @@ private class FileCompatArchiveStore(private val dir: File) : CompatArchiveStore
         }.getOrNull() // 理由：缓存读档失败按无缓存（降级内置层——各层独立 fail-closed）
     }
 
-    override fun writeCached(json: String, revision: Int) {
+    override fun writeCached(json: String, revision: Int) = writeCached(json, revision, com.abyss.tools.core.device.parse.CompatManifestParser.SCHEMA)
+
+    override fun writeCached(json: String, revision: Int, schema: String) {
         synchronized(lock) {
             // 理由：缓存落盘失败不反噬接收结论（内存态已 CURRENT；下次启动降级内置层）
             runCatching {
                 dir.mkdirs()
-                cacheFile.writeText(json)
+                cacheFileOf(schema).writeText(json)
             }
         }
     }
 
-    override fun readHighWater(): Int? = synchronized(lock) {
+    override fun readHighWater(): Int? = readHighWater(com.abyss.tools.core.device.parse.CompatManifestParser.SCHEMA)
+
+    override fun readHighWater(schema: String): Int? = synchronized(lock) {
+        val highWaterFile = highWaterFileOf(schema)
         // 理由：高水位读失败按从未接收（fail-closed——不会放宽防回滚）
         if (!highWaterFile.isFile) return null
         // 理由：高水位读失败按从未接收（fail-closed——不会放宽防回滚基线）
         runCatching { highWaterFile.readText().trim().toInt() }.getOrNull() // 理由：同左（行尾钉死）
     }
 
-    override fun raiseHighWater(revision: Int) {
+    override fun raiseHighWater(revision: Int) = raiseHighWater(com.abyss.tools.core.device.parse.CompatManifestParser.SCHEMA, revision)
+
+    override fun raiseHighWater(schema: String, revision: Int) {
         synchronized(lock) {
+            val highWaterFile = highWaterFileOf(schema)
             // 理由：高水位写失败仅意味着下次启动防回滚基线回退到缓存 revision
             //（缓存本身仍是已验签接收内容——不构成信任放宽）
             runCatching {

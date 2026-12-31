@@ -17,6 +17,23 @@ class FixtureMirrorTest {
         assertEquals(CompatibilityStatus.UNSUPPORTED, m.profiles[2].status)
     }
 
+    @Test fun validV2FixtureParses() {
+        val text = javaClass.classLoader!!.getResourceAsStream("compat/valid-v2.json")!!.readBytes().decodeToString()
+        val m = CompatManifestParser.parseAndValidate(text, expectedSchema = CompatManifestParser.SCHEMA_V2)
+        assertEquals("abyss-compat-v2", m.schema)
+        assertEquals("GOOGLE_TENSOR", m.profiles[0].socFamily)
+    }
+
+    @Test fun v2FieldsInV1FixtureRejected() {
+        val text = javaClass.classLoader!!.getResourceAsStream("compat/v2-fields-in-v1.json")!!.readBytes().decodeToString()
+        try {
+            CompatManifestParser.parseAndValidate(text)
+            throw AssertionError("v1 清单携带 v2 字段应拒整档")
+        } catch (e: CompatValidationException) {
+            assertEquals(CompatErrorCode.E_COMPAT_SCHEMA, e.code)
+        }
+    }
+
     @Test fun badEnumFixtureRejected() {
         val text = javaClass.classLoader!!.getResourceAsStream("compat/bad-enum.json")!!
             .readBytes().decodeToString()

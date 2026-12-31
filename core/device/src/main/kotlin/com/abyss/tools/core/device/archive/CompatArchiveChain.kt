@@ -59,7 +59,15 @@ class CompatArchiveChain(
     private val trustedKeys: List<String>,
     /** 拒收 / 降级 / 接收事件（诊断出口；不含档案内容）。 */
     private val onEvent: (ArchiveEvent) -> Unit = {},
+    /**
+     * P10-B（DC-027 0.5 / §5 C7 域隔离）：本链所属 schema 域——拉取到的清单 schema 必须等于它，
+     * 缓存与高水位按键域隔离存储；默认 `abyss-compat-v1`（既有装配零改动）。
+     */
+    private val schemaDomain: String = CompatManifestParser.SCHEMA,
 ) {
+    init {
+        require(schemaDomain in CompatManifestParser.SCHEMAS) { "未知的档案 schema 域：$schemaDomain" }
+    }
 
     /** 远程拉取的字节对（同源成对——content 与签名来自同一拉取点）。 */
     data class ArchiveBytes(val content: ByteArray, val minisig: String)
@@ -121,7 +129,7 @@ class CompatArchiveChain(
      * 「曾合法接收」的更高来源层）。
      */
     fun loadInitial() {
-        val cached = store.readCached()
+        val cached = store.readCached(schemaDomain)
         if (cached != null) {
             val loaded = acceptLocalLayer(
                 layer = "cache",
@@ -171,7 +179,7 @@ class CompatArchiveChain(
         // ② 契约解析 + fail-closed 矩阵 + 防回滚（高水位比对）
         val text = String(bytes.content, Charsets.UTF_8)
         val manifest = try {
-            CompatManifestParser.parseAndValidate(text, store.readHighWater())
+            CompatManifestParser.parseAndValidate(text, store.readHighWater(schemaDomain), expectedSchema = schemaDomain)
         } catch (e: CompatValidationException) {
             onEvent(ArchiveEvent.Rejected(e.reason, e.code.name))
             return@withLock
@@ -190,8 +198,8 @@ class CompatArchiveChain(
         }
 
         // ④ 接收：高水位只增不减（G-5 单域）+ 缓存落盘 + 本会话 CURRENT
-        store.raiseHighWater(manifest.revision)
-        store.writeCached(text, manifest.revision)
+        store.raiseHighWater(schemaDomain, manifest.revision)
+        store.writeCached(text, manifest.revision, schemaDomain)
         _state.value = ArchiveState(
             profiles = manifest.profiles,
             dataSource = DataSource.RemoteCurrent(manifest.revision),
@@ -210,7 +218,7 @@ class CompatArchiveChain(
         dataSourceOf: (Int) -> DataSource,
     ): ArchiveState? {
         val manifest = try {
-            CompatManifestParser.parseAndValidate(json, null)
+            CompatManifestParser.parseAndValidate(json, null, expectedSchema = schemaDomain)
         } catch (e: CompatValidationException) {
             onEvent(ArchiveEvent.LocalLayerRejected(layer, e.reason))
             return null
@@ -249,6 +257,17 @@ interface CompatArchiveStore {
 
     /** 推进高水位（只增不减——实现内部取 max）。 */
     fun raiseHighWater(revision: Int)
+
+    // ── P10-B：按 schema 域隔离的读写面（DC-027 §5 C7）。默认实现委托单域方法——
+    //    既有内存实现零改动即可编译；生产文件实现须按键域分别落文件。
+
+    fun readCached(schema: String): CachedArchive? = readCached()
+
+    fun writeCached(json: String, revision: Int, schema: String) = writeCached(json, revision)
+
+    fun readHighWater(schema: String): Int? = readHighWater()
+
+    fun raiseHighWater(schema: String, revision: Int) = raiseHighWater(revision)
 
     data class CachedArchive(val json: String, val revision: Int)
 }
