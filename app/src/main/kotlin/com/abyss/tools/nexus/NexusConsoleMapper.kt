@@ -266,7 +266,52 @@ private fun mapBackendPanel(
                 honestyNote = o.honestyNote,
             )
         },
+        // P11-E：钉选管理 + 调度轨迹（值类型直译——回退可见性 / 诚实结果 / 审计落账状态）
+        pins = mapPinsUi(m.pins),
+        lastDispatch = m.lastDispatch?.let(::mapDispatchTraceUi),
+        dispatchHistory = m.dispatchHistory.map(::mapDispatchTraceUi),
     )
+
+/** P11-E：钉选状态直译（纯函数，供 JVM 单测）。 */
+internal fun mapPinsUi(
+    pins: List<com.abyss.tools.backend.PrivilegeCenterController.OperationPinUi>,
+): List<com.abyss.tools.feature.shizukukit.OperationPinInfo> = pins.map { p ->
+    com.abyss.tools.feature.shizukukit.OperationPinInfo(
+        operationId = p.operationId,
+        operationTitle = p.operationTitle,
+        effectiveChoiceText = p.effectiveChoiceText,
+        operationOverride = p.operationOverride,
+        options = p.options.map { o ->
+            com.abyss.tools.feature.shizukukit.PinOptionInfo(
+                backendId = o.backendId,
+                displayName = o.displayName,
+                eligible = o.eligible,
+                rejectionReason = o.rejectionReason,
+            )
+        },
+    )
+}
+
+/** P11-E：调度轨迹直译（纯函数，供 JVM 单测；零推断——回退 / 淘汰原因 / 可否重试 / 审计是否落账全部来自核心层）。 */
+internal fun mapDispatchTraceUi(
+    t: com.abyss.tools.backend.PrivilegeCenterController.DispatchTraceUi,
+): com.abyss.tools.feature.shizukukit.DispatchTraceInfo =
+    com.abyss.tools.feature.shizukukit.DispatchTraceInfo(
+        operationId = t.operationId,
+        outcome = t.outcome,
+        selectedBackendId = t.selectedBackendId,
+        selectionReason = t.selectionReason,
+        rejectedCandidates = t.rejectedCandidates,
+        fallbackLines = t.fallbackLines,
+        executionRequestSent = t.executionRequestSent,
+        sideEffects = t.sideEffects,
+        retryAllowed = t.retryAllowed,
+        failureKind = t.failureKind,
+        humanDetail = t.humanDetail,
+        auditDurable = t.auditDurable,
+        endedAtEpochMs = t.endedAtEpochMs,
+    )
+
 
 /** 会话行（紧凑人话；不含命令明文——INCOMPLETE 如实展示「未完成」）。 */
 private fun formatSessionRow(

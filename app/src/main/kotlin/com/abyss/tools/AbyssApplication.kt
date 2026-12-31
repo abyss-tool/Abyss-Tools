@@ -742,6 +742,24 @@ object ServiceRegistry {
                 // P11-D（F-4 NOTE-1）：apkPath 等值断言事实源——本包代码路径（系统提供单源）
                 apkPathPolicy = com.abyss.tools.core.privilege.backend.rootsu.ApkPathPolicy { appContext.packageCodePath },
             )
+            // P11-E：调度审计日志（JSONL 同步落盘——「审计不可丢：写失败即拒绝执行」）与钉选偏好
+            // （SharedPreferences 本地持久化——不进档案、不上传；偏好只决定 DispatchMode，不参与放行）。
+            val dispatchJournal = com.abyss.tools.core.privilege.backend.schedule.JsonlDispatchAuditJournal(
+                File(appContext.filesDir, "diag/privilege-dispatch.jsonl"),
+            )
+            val dispatchPrefs = appContext.getSharedPreferences("privilege_dispatch_prefs", android.content.Context.MODE_PRIVATE)
+            val dispatchPreferenceStore = com.abyss.tools.core.privilege.backend.schedule.KeyValueDispatchPreferenceStore(
+                default = com.abyss.tools.core.privilege.backend.schedule.DispatchChoice.Pin(
+                    com.abyss.tools.core.privilege.backend.rootsu.RootSuBackend.BACKEND_ID,
+                ),
+                read = { key -> dispatchPrefs.getString(key, null) },
+                write = { key, value ->
+                    val editor = dispatchPrefs.edit()
+                    if (value == null) editor.remove(key) else editor.putString(key, value)
+                    check(editor.commit()) { "调度偏好写入失败：$key" }
+                },
+                keys = { dispatchPrefs.all.keys.toList() },
+            )
             privilegeCenter = com.abyss.tools.backend.PrivilegeCenterController(
                 appContext = appContext,
                 registry = backendRegistry,
@@ -759,6 +777,8 @@ object ServiceRegistry {
                 // P11-D：统一权限调度器审计出口——接线即启用调度路径（钉选 root-su；引擎闭环仍唯一执行入口）。
                 // 只记标识 / 枚举 / 计数（零命令内容、零参数）。
                 dispatchAudit = com.abyss.tools.core.privilege.backend.schedule.DispatchAuditSink { rec ->
+                    // P11-E：先同步落盘（失败即抛——调度器保留执行结论并标注「审计未落账」），再镜像到诊断日志
+                    dispatchJournal.outcomeSink.record(rec)
                     DiagnosticsLog.info(
                         DiagnosticsLog.Kind.GENERAL,
                         "privilege-dispatch",
@@ -770,6 +790,8 @@ object ServiceRegistry {
                 },
                 // 回退审计（BACKEND_FALLBACK）：每次候选切换 / 重试单独落归墟审计链——自动行为对用户可见
                 fallbackAudit = com.abyss.tools.core.privilege.backend.schedule.FallbackAuditSink { rec, dispatchId, operationId ->
+                    // P11-E：回退审计先落盘——写失败则该自动重试 / 换后端不执行（审计不可丢）
+                    dispatchJournal.fallbackSink.record(rec, dispatchId, operationId)
                     nexusAudit.record(
                         com.abyss.tools.core.privilege.NexusAuditEvent(
                             kind = com.abyss.tools.core.privilege.NexusAuditKind.BACKEND_FALLBACK,
@@ -778,6 +800,9 @@ object ServiceRegistry {
                         ),
                     )
                 },
+                // P11-E：执行前耐久门（STARTED 审计写失败 → 拒绝执行）+ 钉选偏好
+                auditGate = dispatchJournal.durabilityGate,
+                preferences = dispatchPreferenceStore,
             )
         }
         // ADR-020 D-4 授权点桥：会话令牌签发前经归墟取权裁决（双读窗口见 NexusMigration）。

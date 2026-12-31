@@ -316,6 +316,52 @@ data class BackendPanelState(
     val pendingConfirmation: PendingConfirmation?,
     /** P11-B：全后端五层总览（只读——S1~S4 逐行 + S5 逐操作；一屏可见全部后端真实状态）。 */
     val overviews: List<BackendOverviewInfo> = emptyList(),
+    /** P11-E：按操作的钉选状态与可选通道（钉选管理——值类型镜像）。 */
+    val pins: List<OperationPinInfo> = emptyList(),
+    /** P11-E：最近一次调度的轨迹（结果卡：本次由谁执行 / 是否回退 / 原因 / 可否重试 / 审计是否落账）。 */
+    val lastDispatch: DispatchTraceInfo? = null,
+    /** P11-E：近期调度记录（最新在前；含未知 / 部分状态——诚实结果可见）。 */
+    val dispatchHistory: List<DispatchTraceInfo> = emptyList(),
+)
+
+/** P11-E：某操作的一个可选通道及其当前资格（零推断——资格来自六轴矩阵）。 */
+data class PinOptionInfo(
+    val backendId: String,
+    val displayName: String,
+    /** 当前对该操作六轴是否全过。 */
+    val eligible: Boolean,
+    /** 不合格时的首个失败轴人话（合格为 null）。 */
+    val rejectionReason: String?,
+)
+
+/** P11-E：某操作的钉选状态。 */
+data class OperationPinInfo(
+    val operationId: String,
+    val operationTitle: String,
+    /** 生效选择的人话：「已钉选 X」/「自动选择」。 */
+    val effectiveChoiceText: String,
+    /** true = 该操作单独钉选；false = 跟随全局默认。 */
+    val operationOverride: Boolean,
+    val options: List<PinOptionInfo>,
+)
+
+/** P11-E：一次调度的轨迹镜像（全部字段直译自核心层，零推断）。 */
+data class DispatchTraceInfo(
+    val operationId: String,
+    val outcome: String,
+    val selectedBackendId: String?,
+    val selectionReason: String?,
+    /** 被淘汰候选：(backendId, 人话原因)。 */
+    val rejectedCandidates: List<Pair<String, String>>,
+    /** 实际发生的回退记录（人话行，按发生顺序）。 */
+    val fallbackLines: List<String>,
+    val executionRequestSent: Boolean,
+    val sideEffects: String,
+    val retryAllowed: Boolean,
+    val failureKind: String?,
+    val humanDetail: String,
+    val auditDurable: Boolean,
+    val endedAtEpochMs: Long,
 )
 
 data class RootBackendInfo(
