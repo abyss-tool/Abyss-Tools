@@ -47,8 +47,10 @@
 | **P8-F 模拟器仪器化基线** | ✅ 已交付（PR #424 合并，v0.12.179；见正式报告） | 已授权 | 完成 |
 | **P8 阶段正式收尾** | ✅ 完成（2026-12-31，收尾报告入库；文档 / 状态 / 数据不一致已修正） | 已授权（DL-018） | 完成 |
 | **P9 设备识别体系** | ✅ **已交付**（PR #427 / #428 / #429 合并；61 例新增用例；CI 模拟器矩阵行通过；两轮独立审查；测试报告 + 安全审查归档） | 已授权（DL-018） | 完成（真机 UNTESTED） |
-| **P10 设备档案体系** | 🔄 **执行中（DL-019，2026-12-31）**：基线审计 + 技术方案 + `DC-028` 已入库（P10-0）；后续 P10-A 内核 → P10-B 兼容档案 v2 → P10-C 存储 + 接线 → P10-D 权限中心分区 → P10-E 收尾；每批 CI 五作业全绿后自主合并 | 已授权 | 执行中 |
-| **P11～P15** | 路线已定（`docs/project/P8-P15研发路线图.md`）；P11 多模式后端 → P12 统一调度 → P13 广泛适配 → P14 高级执行 → P15 产品集成；P10 档案为 P11 / P12 / P13 的输入 | P10 完成 | 规划就绪；**未授权编码——需负责人授权** |
+| **P10 设备档案体系** | ✅ **已交付**（DL-019；PR #431～#435 合并，v0.12.186 起；两轮独立审查；测试报告 + 安全审查 + 验收报告归档；真机 UNTESTED） | 已授权 | 完成（真机 UNTESTED） |
+| **P11～P15** | 路线已定（`docs/project/P8-P15研发路线图.md`）；P11 多模式后端 → P12 统一调度 → P13 广泛适配 → P14 高级执行 → P15 产品集成；P10 档案（`DeviceArchiveRegistry` / `DC-028`）与兼容档案 v2 为 P11 / P12 / P13 的输入 | P10 完成（已满足） | 规划就绪；**未授权编码——需负责人授权** |
+| **P10 真机回填** | 真实厂商 / SoC / GPU 读数档案、真实 OTA 演进、root 设备权限环境观测、真实存储损坏（测试报告 §8） | 具备设备的维护者 | UNTESTED |
+| **GPU 家族可信度** | P9 把 GPU 家族恒标 LOW，致 `gpuFamily` 约束的兼容档案恒不可判定（`DC-027` §8.1 已登记）；是否在 P9 / P13 提升可信度规则 | 负责人决策 | 未启动 |
 | **P9 真机回填** | 按 `docs/implementation/P9/P9设备识别矩阵.md` 第 13–14 行在真实厂商设备 / root 设备上回填识别结果；Sui 包名口径（`rikka.sui` vs `io.github.vvb2060.sui`）留待 P11 | 具备设备的维护者 | UNTESTED |
 | **N-ENG-002 扩面** | 其余 4 条关键链路仪器化用例（返回栈旋转恢复 / 插件安装确认页转发 / 玻璃底栏采样 / 桌面组件固定）+ FR-004 真机清单；基线设施已就绪，只需加用例 | 负责人决策 | 未启动 |
 
@@ -58,6 +60,7 @@
 - **本地复跑**：`bash tools/local_gate.sh --jvm`（Python 门禁面 37 步，无需 JDK）；JVM / androidTest 编译需 JDK 17 + Gradle 9.3.1 + SDK platform-37（沙箱 8GB / 2 核实测 2026-12-31：Gradle 守护进程 + 独立 Kotlin 守护进程叠加会被 OOM-kill，须 `-Pkotlin.compiler.execution.strategy=in-process --max-workers=1`；旧账号路径 `GRADLE_USER_HOME=/home/z/my-project/...` 已失效，默认 `~/.gradle`）。全仓 `gradle test` 以 CI `Build & Test` 为准。
 - **仪器化测试（P8-F）**：`app/src/androidTest` + CI 作业 `Instrumented (emulator)`（每次 PR / push main / 手动触发）；本地无 KVM 只能编译与装配测试 APK，模拟器执行交给 CI；用例纪律与报告位置见 `INSTRUMENTED_TESTING.md`；新用例必须自己把首启状态归零（`ServiceRegistry.settings.onboardingCompleted`），`Application` 随 instrumentation 进程常驻。
 - **P9 接手要点**：识别结果挂在 `DeviceProfile.identity`（`DeviceIdentity`，每字段 `FieldReading<T>`，不变量 `source == UNKNOWN ⇔ value == null`）；采集唯一入口仍是 `AndroidDeviceProbe.probe(shellAvailable)`，六条固定只读命令见 `app/.../device/DeviceShellCommands.kt`；`:core:device` 不得依赖 `:core:privilege`、不得引 Android；识别结果只作展示与诊断，放行唯一走 `PrivilegeSnapshot.allows()`。本地可跑 `:core:device:test`（165 例）与 `:feature:shizukukit:testDebugUnitTest`（33 例）；`:app` 编译以 CI 为准。
+- **P10 接手要点**：设备档案 = 型号档案（`DeviceArchiveEntry`，稳定）+ 运行时观测（`DeviceObservation`，易变）两层，内核 `DeviceArchiveRegistry`（`:core:device` 纯 JVM），存储接口 `DeviceArchiveStore`，`:app` 文件实现 `DeviceArchiveAssembly`（`filesDir/device-archive/archive-v1.json`，原子写）；接线点 `DeviceRepository.deviceArchive`（探测成功后登记观测）；契约 `DC-028`；兼容档案 v2 契约 `DC-027` §8.1（档案链 `schemaDomain`，高水位按域隔离；v2 维度设备读数 < MEDIUM 即不可判定）。档案 / 识别结果**不参与放行**。
 - **运行时语义不变项**：P4/P5 全部能力已随 v0.12.171 发布（ROOT_SU 执行闭环 / 档案链四层读取 / G-11 会话=进程生命周期）；P6 零行为变更（除 D-P6-1 信任序修复——实害为零冲突场景的语义纠正）。
 - **台账状态**：`tools/test_presence_registry.txt` 仅剩 `:vendor:backdrop` 常驻豁免 + 销记记录（第 35 步门禁对新增无测试模块继续 fail-closed）；`tools/file_size_whitelist.txt` 2 件维持登记（publish_release.py / AbyssRoot.kt，P7 批注延后理由；v0.13.0 红线）。
 
@@ -67,7 +70,7 @@
 
 ## 4. 暂停点
 
-**当前 Agent 状态：DL-019（P10 设备档案体系完整研发授权）执行中——P10-0 文档批已提交，P10-A 起按批次自主推进。**（历史：DL-018 四项执行完毕后曾停在 P10 门槛前，2026-12-31 获 P10 授权。） P1 → … → P7（v0.12.173）→ P8-A/D/B/E/F（v0.12.175～.179）→ P8 正式收尾（2026-12-31）→ **P9 交付（v0.12.181～v0.12.184）**。**未决归负责人：P10–P15 编码授权；P8-C（需决策）；P8-G（等真机证据）；N-ENG-002 其余 4 条链路扩面；`Instrumented (emulator)` 是否设为必需检查；曾明文暴露的 PAT 撤销与轮换；P9 真机回填。**
+**当前 Agent 状态：DL-019（P10 设备档案体系完整研发授权）执行完毕，停在 P11 门槛前。** P1 → … → P9（v0.12.185）→ P10（v0.12.186 起，PR #431～#435）。**未决归负责人：P11–P15 编码授权；P8-C / P8-G；N-ENG-002 扩面；`Instrumented (emulator)` 是否必需检查；曾明文暴露的 PAT 撤销轮换（本次授权书末尾再次明文附入）；P9 / P10 真机回填；GPU 家族可信度规则。** P1 → … → P7（v0.12.173）→ P8-A/D/B/E/F（v0.12.175～.179）→ P8 正式收尾（2026-12-31）→ **P9 交付（v0.12.181～v0.12.184）**。**未决归负责人：P10–P15 编码授权；P8-C（需决策）；P8-G（等真机证据）；N-ENG-002 其余 4 条链路扩面；`Instrumented (emulator)` 是否设为必需检查；曾明文暴露的 PAT 撤销与轮换；P9 真机回填。**
 
 ## 5. 变更记录
 
@@ -93,3 +96,4 @@
 | 0.18 | 2026-12-31 | P8 收尾批（DL-018）：基线 v0.12.180 / `49c0fb39`；候选表新增 P8 收尾（完成）/ P9（执行中，已授权编码）/ P10～P15（规划，未授权）；暂停点更新为 P9 执行中。 |
 | 0.19 | 2026-12-31 | P9 完成态：基线 v0.12.184 / `a5ba8e852598`；§1 新增 P9 执行批表并更新授权边界说明；候选表 P9 改为已交付、P10～P15 前置已满足（仍待授权）、新增 P9 真机回填行；§3 新增 P9 接手要点；暂停点更新为停在 P10 门槛前。 |
 | 0.20 | 2026-12-31 | P10 启动（DL-019）：候选表拆出 P10 执行中行与 P11–P15 规划行；暂停点更新为 P10 执行中。 |
+| 0.21 | 2026-12-31 | P10 完成态（DL-019 执行完毕）：候选表 P10 改已交付、新增真机回填 / GPU 可信度两行；暂停点更新为停在 P11 门槛前。 |
