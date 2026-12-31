@@ -16,6 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 
 /**
@@ -113,12 +116,25 @@ internal fun SettingsPanel(
             KitCard {
                 KitCardTitle("命名空间")
                 Spacer(Modifier.size(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SettingsCommands.Namespace.entries.forEach { ns ->
-                        FilterChip(
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SettingsCommands.Namespace.entries.forEachIndexed { index, ns ->
+                        HudSegmentedButton(
                             selected = ns == namespace,
                             onClick = { onNamespaceChange(ns) },
-                            label = { Text(ns.cli) },
+                            shape = SegmentedButtonDefaults.itemShape(
+                                index = index,
+                                count = SettingsCommands.Namespace.entries.size,
+                            ),
+                            label = {
+                                Text(
+                                    text = ns.cli,
+                                    style = if (ns == namespace) {
+                                        MaterialTheme.typography.labelLargeEmphasized
+                                    } else {
+                                        MaterialTheme.typography.labelLarge
+                                    },
+                                )
+                            },
                         )
                     }
                 }
