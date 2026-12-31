@@ -87,8 +87,9 @@ class SuLocatorTest {
 
     @Test
     fun `行为等价锚点——双消费面同源（执行面与探测面引用同一实现）`() {
-        // 静态锚：生产源码中 su 的 PATH 枚举实现只允许存在于 SuLocator.kt
-        // （nexus_invariant_gate.py 门禁断言；此处钉行为面的可测入口）
+        // 唯一性静态锚 = nexus_invariant_gate I-13（su PATH 枚举只允许出现在
+        // SuLocator.kt，第二实现即红——与 F-4 su 执行面单落点同门禁落地）；
+        // 此处钉行为面的可测入口。
         val dir = dirWithSu()
         assertTrue(SuLocator.locate(pathEnv = dir.absolutePath)!!.endsWith("su"))
     }
