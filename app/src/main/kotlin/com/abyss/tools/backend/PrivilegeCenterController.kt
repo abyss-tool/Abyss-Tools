@@ -12,10 +12,13 @@ import com.abyss.tools.core.privilege.backend.BackendStatus
 import com.abyss.tools.core.privilege.backend.BackendTrack
 import com.abyss.tools.core.privilege.backend.BackendOverviewAssembler
 import com.abyss.tools.core.privilege.backend.PrivilegeElevation
-import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessPlaceholderBackend
+import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessBackend
 import com.abyss.tools.core.privilege.backend.devadmin.DeviceAdminBackend
 import com.abyss.tools.core.privilege.backend.dhizuku.DhizukuBackend
 import com.abyss.tools.core.privilege.backend.matrix.BackendCapabilityMatrix
+import com.abyss.tools.core.privilege.backend.nexusd.ActivationDeclined
+import com.abyss.tools.core.privilege.backend.nexusd.ActivationRoute
+import com.abyss.tools.core.privilege.backend.nexusd.ActivationRouteKind
 import com.abyss.tools.core.privilege.backend.nexusd.NexusDaemonBackend
 import com.abyss.tools.core.privilege.backend.ops.OperationCatalog
 import com.abyss.tools.core.privilege.backend.rootsu.ExecutionSession
@@ -26,6 +29,7 @@ import com.abyss.tools.core.privilege.backend.rootsu.RootOperation
 import com.abyss.tools.core.privilege.backend.rootsu.RootSuBackend
 import com.abyss.tools.core.privilege.backend.shell.ShellProviderBackend
 import com.abyss.tools.core.shell.SessionLogHub
+import com.abyss.tools.nexus.NexusStarter
 import com.abyss.tools.core.shell.SessionOutcome
 import com.abyss.tools.device.DeviceRepository
 import kotlinx.coroutines.CompletableDeferred
@@ -114,6 +118,44 @@ class PrivilegeCenterController(
         val research: List<Pair<String, String>> = emptyList(),
         /** P11-B：全后端五层总览（注册序呈现——一屏可见全部后端真实状态）。 */
         val overviews: List<OverviewUi> = emptyList(),
+        /** ADR-025：归墟 daemon 授权闭环（引擎相位 / 可走路线 / 读回断言）。 */
+        val daemon: DaemonUi = DaemonUi(),
+        /** ADR-025：无线调试通道（配对 / 连接 / 断言）。 */
+        val wireless: WirelessUi = WirelessUi(),
+    )
+
+    /** 无线调试通道的展示模型。 */
+    data class WirelessUi(
+        val pairedKeyPresent: Boolean = false,
+        val connected: Boolean = false,
+        val endpoint: String? = null,
+        /** 读回断言等级（null = 未断言）。 */
+        val asserted: String? = null,
+        /** 授权动作在途（界面禁用按钮）。 */
+        val busy: Boolean = false,
+    )
+
+    /** 归墟 daemon 授权闭环的展示模型（内置特权替代 Shizuku 的授权过程）。 */
+    data class DaemonUi(
+        /** 权限引擎相位名（INSPECTING … AUTHORIZED / 失败态）。 */
+        val phase: String = "INSPECTING",
+        /** 最近一次相位转换的人话原因。 */
+        val lastReason: String? = null,
+        /** 可走的激活路线（用户选择；null 地址由界面收集）。 */
+        val routes: List<RouteUi> = emptyList(),
+        /** 读回断言等级（null = 未断言）。 */
+        val asserted: String? = null,
+        /** 授权动作在途（界面禁用按钮）。 */
+        val busy: Boolean = false,
+    )
+
+    /** 一条激活路线的展示模型。 */
+    data class RouteUi(
+        val kind: ActivationRouteKind,
+        /** Root 路线的 su 路径（仅展示；null = 非 Root 路线）。 */
+        val suPath: String? = null,
+        /** 电脑 ADB 路线要执行的命令（仅展示；null = 其他路线）。 */
+        val command: String? = null,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -137,6 +179,8 @@ class PrivilegeCenterController(
         refreshSessions()
         refreshResearch()
         refreshOverviews()
+        refreshDaemon()
+        refreshWireless()
     }
 
     /** su 存在性 / 家族探测（IO 采集 + 纯判定；进入页面与执行后调用）。 */
@@ -231,7 +275,28 @@ class PrivilegeCenterController(
         onFinished: (String) -> Unit = {},
     ) {
         scope.launch {
-            val profile: DeviceProfile? = deviceRepository.profile.value
+            val note = executeNexusDaemonStart(spec).fold(
+                onSuccess = { "Root 启动已提交（会话 $it）——daemon 就绪由 Binder 探测裁决" },
+                onFailure = { human ->
+                    "Root 启动未完成：$human" +
+                        (if (human.startsWith("资格门")) "——可改用下方「无线调试 / 电脑 ADB」激活命令" else "")
+                },
+            )
+            _state.value = _state.value.copy(lastResultHint = note)
+            onFinished(note)
+            refreshSessions()
+            refreshAvailability()
+            refreshOverviews()
+            refreshDaemon()
+        }
+    }
+
+    /**
+     * Root 激活的执行面（ADR-025：供归墟 daemon 后端的 Root 路线复用——同一引擎闭环、
+     * 同一确认门）。成功返回会话 id；用户拒绝抛 [ActivationDeclined]。
+     */
+    suspend fun executeNexusDaemonStart(spec: com.abyss.tools.core.privilege.NexusStartSpec): Result<String> {
+        val profile: DeviceProfile? = deviceRepository.profile.value
             val request = PrivilegeExecutionEngine.ExecutionRequest(
                 operation = RootOperation.NEXUS_DAEMON_START,
                 backendId = RootSuBackend.BACKEND_ID,
@@ -257,23 +322,142 @@ class PrivilegeCenterController(
                 deviceDigest = profile?.let { runCatching { DeviceDigest.of(it) }.getOrNull() } ?: "", // 理由：摘要计算失败按空串（会话仅少一个引用位）
                 payload = com.abyss.tools.core.privilege.backend.rootsu.OperationPayload.NexusDaemonStart(spec),
             )
-            val note = when (val result = engine.execute(request)) {
-                is PrivilegeExecutionEngine.ExecutionResult.Success ->
-                    "Root 启动已提交（会话 ${result.sessionId}）——daemon 就绪由 Binder 探测裁决"
-                is PrivilegeExecutionEngine.ExecutionResult.Rejected ->
-                    "Root 启动未完成：${result.humanDetail}" +
-                        (if (result.reason == PrivilegeExecutionEngine.RejectionKind.PREFLIGHT_REJECTED) {
-                            "——可改用下方「无线调试 / 电脑 ADB」激活命令"
-                        } else {
-                            ""
-                        })
+            return when (val result = engine.execute(request)) {
+                is PrivilegeExecutionEngine.ExecutionResult.Success -> Result.success(result.sessionId)
+                is PrivilegeExecutionEngine.ExecutionResult.Rejected -> {
+                    if (result.reason == PrivilegeExecutionEngine.RejectionKind.USER_DENIED) {
+                        Result.failure(ActivationDeclined("用户取消了 Root 启动确认"))
+                    } else {
+                        val prefix = if (result.reason == PrivilegeExecutionEngine.RejectionKind.PREFLIGHT_REJECTED) "资格门：" else ""
+                        Result.failure(IllegalStateException(prefix + result.humanDetail))
+                    }
+                }
             }
-            _state.value = _state.value.copy(lastResultHint = note)
-            onFinished(note)
-            refreshSessions()
-            refreshAvailability()
+    }
+
+    /**
+     * ADR-025 · 归墟 daemon 授权闭环（内置特权）：激活 → id 读回断言 → AUTHORIZED。
+     * 路线由用户明示选择；结果人话同时落 lastResultHint 与 [Model.daemon]。
+     */
+    fun authorizeNexusDaemon(route: ActivationRoute) {
+        val daemon = daemonBackend() ?: return updateDaemon("归墟 daemon 后端未登记——无法发起授权")
+        scope.launch {
+            _state.value = _state.value.copy(daemon = _state.value.daemon.copy(busy = true))
+            val note = daemon.requestAuthorization(route).fold(
+                onSuccess = { "内置特权已授权：身份断言 ${daemon.asserted?.label ?: "已通过"}（相位 ${daemon.phase}）" },
+                onFailure = { "内置特权授权未完成：${it.message ?: it.javaClass.simpleName}（相位 ${daemon.phase}）" },
+            )
+            _state.value = _state.value.copy(
+                lastResultHint = note,
+                daemon = _state.value.daemon.copy(busy = false),
+            )
+            refreshDaemon()
             refreshOverviews()
         }
+    }
+
+    /** 只重新读回身份（已激活时；不复活旧断言）。 */
+    fun verifyNexusDaemon() {
+        val daemon = daemonBackend() ?: return
+        scope.launch {
+            _state.value = _state.value.copy(daemon = _state.value.daemon.copy(busy = true))
+            val note = daemon.verifyGrantedCapabilities().fold(
+                onSuccess = { "身份断言通过：${it.label}" },
+                onFailure = { "身份断言未通过：${it.message ?: it.javaClass.simpleName}" },
+            )
+            _state.value = _state.value.copy(lastResultHint = note, daemon = _state.value.daemon.copy(busy = false))
+            refreshDaemon()
+            refreshOverviews()
+        }
+    }
+
+    /** 停用并撤销：吊销全部 grant、常驻服务退出；断言缓存清零。 */
+    fun revokeNexusDaemon() {
+        val daemon = daemonBackend() ?: return
+        scope.launch {
+            _state.value = _state.value.copy(daemon = _state.value.daemon.copy(busy = true))
+            val note = daemon.revokeAuthorization().fold(
+                onSuccess = { "内置特权已停用：grant 全部吊销，常驻服务已退出" },
+                onFailure = { "停用未完成：${it.message ?: it.javaClass.simpleName}" },
+            )
+            _state.value = _state.value.copy(lastResultHint = note, daemon = _state.value.daemon.copy(busy = false))
+            refreshDaemon()
+            refreshOverviews()
+        }
+    }
+
+    /** 归墟 daemon 授权态扇出（相位 / 路线 / 断言——全部来自后端自身事实，零推断）。 */
+    fun refreshDaemon() {
+        val daemon = daemonBackend() ?: return
+        _state.value = _state.value.copy(
+            daemon = _state.value.daemon.copy(
+                phase = daemon.phase.name,
+                lastReason = daemon.lastReason,
+                routes = daemon.activationRoutes().map { route ->
+                    RouteUi(
+                        kind = route.kind,
+                        suPath = if (route.kind == ActivationRouteKind.ROOT_SU) _state.value.availability?.suPath else null,
+                        command = if (route.kind == ActivationRouteKind.COMPUTER_ADB) nexusAdbCommand() else null,
+                    )
+                },
+                asserted = daemon.asserted?.label,
+            ),
+        )
+    }
+
+    /** ADR-025 · 无线调试授权闭环：配对（可选）→ 连接 → id 读回断言。 */
+    fun authorizeWireless(host: String, connectPort: Int, pairingPort: Int?, pairingCode: String?) {
+        val wireless = wirelessBackend() ?: return updateDaemon("无线调试后端未登记——无法发起授权")
+        scope.launch {
+            _state.value = _state.value.copy(wireless = _state.value.wireless.copy(busy = true))
+            val note = wireless.authorize(host, connectPort, pairingPort, pairingCode).fold(
+                onSuccess = { "无线调试通道已就绪：身份断言 ${wireless.asserted?.label ?: "已通过"}" },
+                onFailure = { "无线调试授权未完成：${it.message ?: it.javaClass.simpleName}" },
+            )
+            _state.value = _state.value.copy(lastResultHint = note, wireless = _state.value.wireless.copy(busy = false))
+            refreshWireless()
+            refreshOverviews()
+        }
+    }
+
+    /** 断开无线调试通道（忘记连接地址；配对密钥保留）。 */
+    fun disconnectWireless() {
+        val wireless = wirelessBackend() ?: return
+        scope.launch {
+            val note = wireless.revokeAuthorization().fold(
+                onSuccess = { "无线调试通道已断开（配对密钥保留，下次无需重新配对）" },
+                onFailure = { "断开未完成：${it.message ?: it.javaClass.simpleName}" },
+            )
+            _state.value = _state.value.copy(lastResultHint = note)
+            refreshWireless()
+            refreshOverviews()
+        }
+    }
+
+    /** 无线调试通道事实扇出（零推断转发后端快照）。 */
+    fun refreshWireless() {
+        val wireless = wirelessBackend() ?: return
+        val s = wireless.channelSnapshot()
+        _state.value = _state.value.copy(
+            wireless = _state.value.wireless.copy(
+                pairedKeyPresent = s.pairedKeyPresent,
+                connected = s.connected,
+                endpoint = s.endpoint,
+                asserted = wireless.asserted?.label,
+            ),
+        )
+    }
+
+    private fun wirelessBackend(): AdbWirelessBackend? = registry.find(AdbWirelessBackend.BACKEND_ID) as? AdbWirelessBackend
+
+    private fun daemonBackend(): NexusDaemonBackend? = registry.find(NexusDaemonBackend.BACKEND_ID) as? NexusDaemonBackend
+
+    /** 电脑 ADB 路线要执行的命令（展示 / 复制用；APK 路径拿不到时返回 null）。 */
+    private fun nexusAdbCommand(): String? =
+        runCatching { NexusStarter.adbCommand(appContext.packageCodePath) }.getOrNull() // 理由：拿不到 APK 路径就不展示命令，由界面如实提示
+
+    private fun updateDaemon(note: String) {
+        _state.value = _state.value.copy(lastResultHint = note)
     }
 
     /** 会话快照刷新（执行后 / 进入页面）。 */
@@ -406,26 +590,32 @@ class PrivilegeCenterController(
                 BackendOverviewAssembler.assemble(
                     backend = backend,
                     facts = BackendOverviewFactory.daemonFacts(s),
-                    s4Asserted = BackendOverviewFactory.daemonS4(activatedReady = s.activatedReady),
-                    s5 = BackendOverviewFactory.s5Rows(backend, catalog, matrixInput(backend, null, emptySet())),
+                    s4Asserted = BackendOverviewFactory.daemonS4(backend.asserted),
+                    s5 = BackendOverviewFactory.s5Rows(backend, catalog, matrixInput(backend, backend.asserted, emptySet())),
                     compatibilityNote = compatNote,
                     honestyNote = BackendOverviewFactory.DAEMON_HONESTY_NOTE,
                 )
             }
+            is AdbWirelessBackend -> {
+                val s = backend.channelSnapshot()
+                BackendOverviewAssembler.assemble(
+                    backend = backend,
+                    facts = BackendOverviewFactory.wirelessFacts(s),
+                    s4Asserted = BackendOverviewFactory.wirelessS4(backend.asserted),
+                    s5 = BackendOverviewFactory.s5Rows(backend, catalog, matrixInput(backend, backend.asserted, emptySet())),
+                    compatibilityNote = compatNote,
+                    honestyNote = BackendOverviewFactory.ADB_HONESTY_NOTE,
+                )
+            }
             else -> {
-                // 研究占位（×4）与 adb 占位：登记态如实（REGISTERED + 零可执行）
-                val adb = backend.metadata().id == AdbWirelessPlaceholderBackend.BACKEND_ID
+                // 研究占位（×4）：登记态如实（REGISTERED + 零可执行）
                 BackendOverviewAssembler.assemble(
                     backend = backend,
                     facts = BackendOverviewFactory.placeholderFacts("占位登记（零可执行）"),
                     s4Asserted = com.abyss.tools.core.privilege.backend.LayerFact.unknown("占位无断言面"),
                     s5 = BackendOverviewFactory.placeholderS5Rows(catalog),
                     compatibilityNote = compatNote,
-                    honestyNote = if (adb) {
-                        BackendOverviewFactory.ADB_HONESTY_NOTE
-                    } else {
-                        "四关准入（公开来源/许可证/安全审查/真机验证）未过——零可执行"
-                    },
+                    honestyNote = "四关准入（公开来源/许可证/安全审查/真机验证）未过——零可执行",
                 )
             }
         }

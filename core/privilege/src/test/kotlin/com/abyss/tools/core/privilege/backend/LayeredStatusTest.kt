@@ -1,7 +1,8 @@
 package com.abyss.tools.core.privilege.backend
 
 import com.abyss.tools.core.device.compose.AdapterRegistryQuery
-import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessPlaceholderBackend
+import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessBackend
+import com.abyss.tools.core.privilege.backend.adbwireless.FakeWirelessChannel
 import com.abyss.tools.core.privilege.backend.devadmin.DeviceAdminBackend
 import com.abyss.tools.core.privilege.backend.dhizuku.DhizukuBackend
 import com.abyss.tools.core.privilege.backend.matrix.BackendCapabilityMatrix
@@ -120,7 +121,7 @@ class LayeredStatusTest {
         val overview = BackendOverviewAssembler.assemble(
             backend = backend,
             facts = BackendOverviewFactory.daemonFacts(access.snapshot()),
-            s4Asserted = BackendOverviewFactory.daemonS4(activatedReady = false),
+            s4Asserted = BackendOverviewFactory.daemonS4(null),
             s5 = emptyList(),
             honestyNote = BackendOverviewFactory.DAEMON_HONESTY_NOTE,
         )
@@ -128,22 +129,22 @@ class LayeredStatusTest {
         assertTrue(overview.initialized) // 后端已初始化（装配事实）
         assertEquals(false, overview.s3.value) // daemon 未激活（≠ 未登记）
         assertTrue(overview.s3.note.contains("未激活"))
-        assertTrue(overview.honestyNote!!.contains("P11-B 仅登记视图"))
+        assertTrue(overview.honestyNote!!.contains("授权闭环已接线"))
     }
 
     // ---- 占位 / 研究态如实（三层 unknown + REGISTERED）----
 
     @Test fun placeholderOverviewIsHonest() {
         val overview = BackendOverviewAssembler.assemble(
-            backend = AdbWirelessPlaceholderBackend,
-            facts = BackendOverviewFactory.placeholderFacts("OPEN-2 未立项"),
-            s4Asserted = LayerFact.unknown("占位无断言面"),
-            s5 = BackendOverviewFactory.placeholderS5Rows(OperationCatalog.createDefault()),
+            backend = AdbWirelessBackend(FakeWirelessChannel()),
+            facts = BackendOverviewFactory.wirelessFacts(FakeWirelessChannel().snapshot()),
+            s4Asserted = BackendOverviewFactory.wirelessS4(null),
+            s5 = emptyList(),
             honestyNote = BackendOverviewFactory.ADB_HONESTY_NOTE,
         )
-        assertEquals(BackendStatus.REGISTERED, overview.status)
-        assertEquals("仅占位登记（不可执行）", overview.unavailableReason)
-        assertNull(overview.s1.value)
+        assertEquals(BackendStatus.UNAVAILABLE, overview.status)
+        assertEquals(false, overview.s1.value)
+        assertEquals(false, overview.s2.value)
         assertTrue(overview.honestyNote!!.contains("OPEN-2"))
         // S5：目录操作恒不可用（零可执行）——P11-D 起目录含两条现役引擎操作
         assertEquals(2, overview.s5.size)
@@ -200,7 +201,7 @@ class LayeredStatusTest {
 
     @Test fun s5RowsComeFromMatrix() {
         val catalog = OperationCatalog.createDefault()
-        val backend = AdbWirelessPlaceholderBackend
+        val backend = AdbWirelessBackend(FakeWirelessChannel(keyPresent = true))
         val rows = BackendOverviewFactory.s5Rows(
             backend,
             catalog,

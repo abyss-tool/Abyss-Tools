@@ -1,5 +1,6 @@
 package com.abyss.tools.core.privilege.backend
 
+import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessBackend
 import com.abyss.tools.core.privilege.backend.devadmin.DeviceAdminBackend
 import com.abyss.tools.core.privilege.backend.dhizuku.DhizukuBackend
 import com.abyss.tools.core.privilege.backend.matrix.BackendCapabilityMatrix
@@ -62,9 +63,20 @@ object BackendOverviewFactory {
 
     /** nexus-daemon：S1 = 启动通道存在（su 定位成功——启动通道事实）；S2 = binder 在线；S3 = 激活就绪。 */
     fun daemonFacts(s: NexusDaemonBackend.NexusDaemonSnapshot): ChannelLayerFacts = ChannelLayerFacts(
-        s1Presence = if (s.startableChannelPresent) LayerFact.yes("启动通道存在（su 启动路径在位）") else LayerFact.no("启动通道不存在（未定位到 su）"),
+        s1Presence = if (s.startableChannelPresent) {
+            LayerFact.yes("启动通道存在（Root / 无线调试 / 电脑 ADB 任一可用）")
+        } else {
+            LayerFact.no("启动通道不存在（无 Root、未配对无线调试、无电脑 ADB）")
+        },
         s2Readiness = if (s.binderAlive) LayerFact.yes("daemon binder 在线") else LayerFact.no("daemon 未连接"),
         s3Authorization = if (s.activatedReady) LayerFact.yes("daemon 激活就绪（Ready ∧ 自报能力非空）") else LayerFact.no("daemon 未激活（登记存在 / 未激活两态的「未激活」侧）"),
+    )
+
+    /** adb-wireless-local：S1 = 已有配对密钥；S2 = 已连接；S3 = 断言缓存（ADR-025 真实实现）。 */
+    fun wirelessFacts(s: AdbWirelessBackend.WirelessChannelSnapshot): ChannelLayerFacts = ChannelLayerFacts(
+        s1Presence = if (s.pairedKeyPresent) LayerFact.yes("已有配对密钥") else LayerFact.no("尚未配对（需六位配对码）"),
+        s2Readiness = if (s.connected) LayerFact.yes("已连接 ${s.endpoint ?: ""}".trim()) else LayerFact.no("未连接（需无线调试连接地址）"),
+        s3Authorization = if (s.connected) LayerFact.yes("通道可用（shell 域，身份以 id 读回为准）") else LayerFact.no("通道未就绪"),
     )
 
     /** 占位 / 研究登记：三层事实全部不可判定（零可执行——如实，不猜）。 */
@@ -93,10 +105,17 @@ object BackendOverviewFactory {
         if (crossCheckPassed) LayerFact.yes("断言通过：$note（身份恒 NORMAL_APP——策略无进程身份）")
         else LayerFact.no("断言未通过：$note")
 
-    /** nexus-daemon：自报非读回（S4 如实标注——读回断言纪律 P11-D 接线）。 */
-    fun daemonS4(activatedReady: Boolean): LayerFact =
-        if (activatedReady) LayerFact.unknown("daemon 已激活（自报身份非读回断言——P11-D 接线读回）")
-        else LayerFact.no("daemon 未激活——无身份可断言")
+    /** adb-wireless-local：S4 = 经无线通道 `id` 读回的断言缓存（未断言如实标注）。 */
+    fun wirelessS4(asserted: PrivilegeElevation?): LayerFact = when (asserted) {
+        null -> LayerFact.no("未断言（尚未经无线通道读回身份——断开后亦清零）")
+        else -> LayerFact.yes("读回断言：${asserted.label}（经无线调试通道 id 读回）")
+    }
+
+    /** nexus-daemon：S4 = 经归墟执行通道 `id` 读回的断言缓存（ADR-025 授权闭环；未断言如实标注）。 */
+    fun daemonS4(asserted: PrivilegeElevation?): LayerFact = when (asserted) {
+        null -> LayerFact.no("未断言（尚未经归墟执行通道读回身份——停用或断线后亦清零）")
+        else -> LayerFact.yes("读回断言：${asserted.label}（经归墟执行通道 id 读回）")
+    }
 
     // ── S5 操作事实（六轴矩阵逐操作——唯一可信的「该操作可用」来源）──────────
 
@@ -146,8 +165,8 @@ object BackendOverviewFactory {
         catalog.all().map { OpReadiness(it.operationId, BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE, "研究占位零可执行（四关未过）") }
 
     /** adb 占位诚实标注（OPEN-2 未立项）。 */
-    const val ADB_HONESTY_NOTE: String = "OPEN-2 未立项——M7 零编码（P11-G 独立审批后实施）"
+    const val ADB_HONESTY_NOTE: String = "无线调试通道已接线（配对 / 连接 / id 读回断言）；工具命令经归墟常驻服务执行，本后端不是命令执行面"
 
-    /** nexus-daemon 六态诚实标注（D2-5：登记存在 / 未激活两态区分）。 */
-    const val DAEMON_HONESTY_NOTE: String = "P11-B 仅登记视图：不激活 daemon、不新增执行能力（激活须 P11-C 安全收口 + P11-D 引擎接线）"
+    /** nexus-daemon 诚实标注（ADR-025：授权闭环已接线——激活 → id 读回断言 → AUTHORIZED；操作执行面仍冻结）。 */
+    const val DAEMON_HONESTY_NOTE: String = "授权闭环已接线（激活 → id 读回断言 → AUTHORIZED，支持停用并撤销）；操作执行面按目录冻结未实现（P11-D）"
 }

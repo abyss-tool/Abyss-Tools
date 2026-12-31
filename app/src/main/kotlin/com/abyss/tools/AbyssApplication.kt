@@ -36,6 +36,10 @@ import com.abyss.tools.core.shell.ExecJournal
 import com.abyss.tools.core.shell.ExecStream
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShellGatewayHub
+import com.abyss.tools.backend.RootBackendAssembly
+import com.abyss.tools.core.privilege.backend.nexusd.ActivationDeclined
+import com.abyss.tools.core.privilege.backend.nexusd.ActivationRoute
+import com.abyss.tools.core.privilege.backend.nexusd.ActivationRouteKind
 import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ShizukuShellGateway
 import com.abyss.tools.core.linuxruntime.LinuxPluginPackages
@@ -442,29 +446,95 @@ object ServiceRegistry {
     }
 
     suspend fun startViaWireless(host: String, port: Int): String = withContext(Dispatchers.IO) {
-        val apkPath = appContextRef?.packageCodePath ?: return@withContext "无法获取 APK 路径"
+        startViaWirelessResult(host, port).fold(
+            onSuccess = { "已通过无线调试启动归墟常驻服务" },
+            onFailure = { "启动没有成功：${it.message ?: it.javaClass.simpleName}" },
+        )
+    }
+
+    /**
+     * 经无线调试连接端口拉起归墟常驻服务并等待就绪（[startViaWireless] 的结论形态——
+     * ADR-025 归墟 daemon 后端的无线路线复用）。失败原因一律人话。
+     */
+    private suspend fun startViaWirelessResult(host: String, port: Int): Result<Unit> = withContext(Dispatchers.IO) {
+        val apkPath = appContextRef?.packageCodePath
+            ?: return@withContext Result.failure(IllegalStateException("无法获取 APK 路径"))
         val start = NexusStarter.adbCommand(apkPath).replace("'", "'\\''")
         val command = "(setsid sh -c '$start' </dev/null >/dev/null 2>&1 || nohup sh -c '$start' </dev/null >/dev/null 2>&1) &"
         when (val outcome = wirelessAdb.shell(host, port, command, 15_000)) {
-            is WirelessAdb.Outcome.Failed -> "启动没有成功：${outcome.reason}"
+            is WirelessAdb.Outcome.Failed -> Result.failure(IllegalStateException(outcome.reason))
             is WirelessAdb.Outcome.Shell -> {
                 if (outcome.exitCode != null && outcome.exitCode != 0) {
-                    return@withContext "启动没有成功（退出码 ${outcome.exitCode}）：${outcome.stderr.take(200)}"
+                    return@withContext Result.failure(IllegalStateException("退出码 ${outcome.exitCode}：${outcome.stderr.take(200)}"))
                 }
-                val deadline = System.currentTimeMillis() + WIRELESS_READY_WAIT_MS
-                while (System.currentTimeMillis() < deadline) {
-                    nexusRuntime.refresh()
-                    if (nexusRuntime.state.value.execReady) {
-                        privilegeRepository.refresh()
-                        return@withContext "已通过无线调试启动归墟常驻服务"
-                    }
-                    delay(500)
+                awaitNexusReady(WIRELESS_READY_WAIT_MS).recoverCatching {
+                    Result.failure(IllegalStateException("启动命令已执行，但没有检测到归墟服务：${outcome.stderr.take(200).ifBlank { "请确认无线调试已开启后重试" }}"))
                 }
-                "启动命令已执行，但没有检测到归墟服务：${outcome.stderr.take(200).ifBlank { "请确认无线调试已开启后重试" }}"
             }
-            else -> "启动没有成功：未知的返回结果"
+            else -> Result.failure(IllegalStateException("未知的返回结果"))
         }
     }
+
+    /** 等待归墟常驻服务就绪（期间持续重探）；超时如实失败。 */
+    private suspend fun awaitNexusReady(timeoutMs: Long): Result<Unit> {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            nexusRuntime.refresh()
+            if (nexusRuntime.state.value.execReady) {
+                privilegeRepository.refresh()
+                return Result.success(Unit)
+            }
+            delay(500)
+        }
+        return Result.failure(IllegalStateException("等待归墟常驻服务就绪超时（${timeoutMs / 1000} 秒）"))
+    }
+
+    /** 电脑 ADB 路线的等待上限：用户需要看命令、切到电脑执行，给足时间。 */
+    const val COMPUTER_ADB_READY_WAIT_MS: Long = 180_000L
+
+    /** 当前可走的归墟激活路线（Root 仅在定位到 su 时给出；无线调试与电脑 ADB 恒为可选项）。 */
+    fun nexusActivationRoutes(): List<ActivationRoute> = buildList {
+        if (RootBackendAssembly.locateSuPath() != null) add(ActivationRoute(ActivationRouteKind.ROOT_SU))
+        add(ActivationRoute(ActivationRouteKind.WIRELESS_ADB))
+        add(ActivationRoute(ActivationRouteKind.COMPUTER_ADB))
+    }
+
+    /**
+     * ADR-025：经指定路线激活归墟常驻服务（阻塞到就绪或失败；用户取消确认抛 [ActivationDeclined]）。
+     * Root 路线走权限引擎完整闭环（资格门 → 确认 → su → 身份断言 → 载荷提交）；
+     * 无线路线经配对过的无线调试通道以 shell 身份拉起；电脑路线只等待用户在电脑上执行命令。
+     */
+    suspend fun activateNexusDaemon(route: ActivationRoute): Result<Unit> = when (route.kind) {
+        ActivationRouteKind.ROOT_SU -> {
+            val apkPath = appContextRef?.packageCodePath
+                ?: return Result.failure(IllegalStateException("无法获取 APK 路径"))
+            val spec = NexusStarter.buildStartSpec(apkPath)
+                .getOrElse { return Result.failure(IllegalStateException("环境缺失，拒绝启动：${it.message}")) }
+            val center = privilegeCenterOrNull()
+                ?: return Result.failure(IllegalStateException("权限中心未装配，无法 Root 启动——可改用无线调试或电脑 ADB 路线"))
+            center.executeNexusDaemonStart(spec).getOrElse { error ->
+                return if (error is ActivationDeclined) {
+                    Result.failure(error)
+                } else {
+                    Result.failure(IllegalStateException("Root 启动未完成：${error.message ?: error.javaClass.simpleName}", error))
+                }
+            }
+            awaitNexusReady(WIRELESS_READY_WAIT_MS)
+        }
+        ActivationRouteKind.WIRELESS_ADB -> {
+            val host = route.host?.takeIf { it.isNotBlank() }
+            val port = route.port
+            if (host == null || port == null) {
+                Result.failure(IllegalStateException("无线调试路线需要连接地址（IP 与端口）"))
+            } else {
+                startViaWirelessResult(host, port)
+            }
+        }
+        ActivationRouteKind.COMPUTER_ADB -> awaitNexusReady(COMPUTER_ADB_READY_WAIT_MS)
+    }
+
+    /** 停用归墟常驻服务（吊销全部 grant 并退出 daemon）。 */
+    suspend fun revokeNexusDaemon(): Result<Unit> = nexusRuntime.shutdown()
 
     /**
      * N-EXP-002（v0.12）：统一会话日志（filesDir/session/session-log.jsonl，
@@ -731,18 +801,20 @@ object ServiceRegistry {
             null
         }
 
-        // P11-B（N-RTB-001 FR-023/024，死锁② D2-2/D2-5）：多模式后端视图注册——
-        // shizuku-shell / dhizuku / device-admin / nexus-daemon（登记视图）/
-        // adb-wireless-local（OPEN-2 占位）。**全部只建立视图与能力描述**
-        //（五面分离）：不接线操作执行面（P11-D）、不发起授权动作、不激活
-        // daemon、零放行面（授权仍唯一经 PrivilegeClient / allows()——I-1/I-9）。
+        // P11-B（N-RTB-001 FR-023/024，死锁② D2-2/D2-5）+ ADR-025：多模式后端注册——
+        // shizuku-shell / dhizuku / device-admin / nexus-daemon（授权闭环：激活 → id 读回
+        // 断言 → AUTHORIZED，支持停用）/ adb-wireless-local（配对 / 连接 / 断言）。
+        // **零放行面**：不接线操作执行面（P11-D）；授权动作只由后端 SPI 在用户明示触发下
+        // 发起（放行仍唯一经 PrivilegeClient / allows()——I-1/I-9）。
         runCatching { // 理由：视图装配失败 fail-soft 落诊断——其余后端照常登记，总览按缺行如实
             listOf(
                 com.abyss.tools.backend.MultiBackendAssembly.createShellProviderBackend(appContext),
                 com.abyss.tools.backend.MultiBackendAssembly.createDhizukuBackend(appContext),
                 com.abyss.tools.backend.MultiBackendAssembly.createDeviceAdminBackend(appContext),
-                com.abyss.tools.backend.MultiBackendAssembly.createNexusDaemonBackend(nexusRuntime),
-                com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessPlaceholderBackend,
+                com.abyss.tools.backend.MultiBackendAssembly.createNexusDaemonBackend(nexusRuntime) { command, timeout ->
+                    nexusDaemonChannel.exec(command, timeout)
+                },
+                com.abyss.tools.backend.MultiBackendAssembly.createAdbWirelessBackend(appContext, wirelessAdb),
             ).forEach { backendRegistry.register(it) }
         }.onFailure {
             DiagnosticsLog.warn(

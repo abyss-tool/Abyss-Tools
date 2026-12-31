@@ -3,7 +3,8 @@ package com.abyss.tools.core.privilege.backend
 import com.abyss.tools.core.device.model.DeviceProfile
 import com.abyss.tools.core.device.compat.CompatVerdict
 import com.abyss.tools.core.device.compat.CompatibilityStatus
-import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessPlaceholderBackend
+import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessBackend
+import com.abyss.tools.core.privilege.backend.adbwireless.FakeWirelessChannel
 import com.abyss.tools.core.privilege.backend.devadmin.DeviceAdminBackend
 import com.abyss.tools.core.privilege.backend.dhizuku.DhizukuBackend
 import com.abyss.tools.core.privilege.backend.nexusd.NexusDaemonBackend
@@ -60,7 +61,7 @@ class BackendViewsRegistryTest {
         assertTrue(registry.register(DhizukuBackend(dhizukuChannel)))
         assertTrue(registry.register(DeviceAdminBackend(devAdminChannel)))
         assertTrue(registry.register(NexusDaemonBackend(daemonAccess)))
-        assertTrue(registry.register(AdbWirelessPlaceholderBackend))
+        assertTrue(registry.register(AdbWirelessBackend(FakeWirelessChannel())))
         // 研究占位 ×4（现役 RESEARCH_BACKENDS）
         com.abyss.tools.core.privilege.backend.research.RESEARCH_BACKENDS.forEach {
             assertTrue(registry.register(it))
@@ -90,8 +91,8 @@ class BackendViewsRegistryTest {
 
     @Test fun duplicateRegistrationStillRejectedForNewBackends() {
         val registry = BackendRegistry()
-        assertTrue(registry.register(AdbWirelessPlaceholderBackend))
-        assertFalse(registry.register(AdbWirelessPlaceholderBackend)) // 同 id 二注拒绝
+        assertTrue(registry.register(AdbWirelessBackend(FakeWirelessChannel())))
+        assertFalse(registry.register(AdbWirelessBackend(FakeWirelessChannel()))) // 同 id 二注拒绝
         assertEquals(1, registry.size)
     }
 
@@ -131,16 +132,16 @@ class BackendViewsRegistryTest {
         adjudicatedAtEpochMs = 0L,
     )
 
-    // ---- adb 占位零可执行（OPEN-2 纪律）----
+    // ---- adb 无线调试（ADR-025：真实实现，未连接时 fail-closed）----
 
-    @Test fun adbPlaceholderIsRegistrationOnly() = runBlocking {
-        val adb = AdbWirelessPlaceholderBackend
-        assertEquals(BackendStatus.REGISTERED, adb.status())
+    @Test fun adbWirelessIsFailClosedWhenUnconnected() = runBlocking {
+        val adb = AdbWirelessBackend(FakeWirelessChannel(keyPresent = true))
+        assertEquals(BackendStatus.UNAVAILABLE, adb.status())
         assertTrue(adb.requestAuthorization().isFailure)
         assertTrue(adb.verifyGrantedCapabilities().isFailure)
-        assertTrue(adb.revokeAuthorization().isFailure)
-        assertTrue(adb.closeSession().isFailure)
-        assertFalse(adb.checkCompatibility(device(), verdictStub()))
+        assertTrue(adb.revokeAuthorization().isSuccess)
+        assertTrue(adb.closeSession().isSuccess)
+        assertTrue(adb.checkCompatibility(device(), verdictStub()))
         assertTrue(adb.requiredCapabilities().isEmpty())
         assertTrue(adb.metadata().id == "adb-wireless-local")
     }
