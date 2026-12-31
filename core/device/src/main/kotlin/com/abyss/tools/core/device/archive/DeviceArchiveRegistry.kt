@@ -1,5 +1,6 @@
 package com.abyss.tools.core.device.archive
 
+import com.abyss.tools.core.device.identification.DeviceIdentity
 import com.abyss.tools.core.device.identification.FieldReading
 import com.abyss.tools.core.device.model.DeviceProfile
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,8 +23,9 @@ sealed interface StoreWrite {
 /**
  * P10 · 设备档案存储契约（装配层落盘实现 / 测试内存实现；DC-028 §3）。
  *
- * 实现要求：`write` 须原子（临时文件 + 重命名），避免半写；`read` 的任何异常都以 [StoreRead.Failed]
- * 返回而不是抛出；[quarantine] 把损坏文件改名保留（不删除用户数据），无文件可隔离时返回 false。
+ * 实现要求：`write` 须原子（临时文件 + 重命名），避免半写；`read` 的任何异常都应以 [StoreRead.Failed]
+ * 返回而不是抛出（注册表对实现抛出同样兜底）；[quarantine] 把损坏文件改名保留（不删除用户数据），
+ * 无文件可隔离时返回 false。
  */
 interface DeviceArchiveStore {
 
@@ -35,6 +37,15 @@ interface DeviceArchiveStore {
     fun quarantine(reason: String): Boolean = false
 }
 
+/** 拒收码（注册不得抛异常，一律返回人话原因）。 */
+enum class ArchiveErrorCode { IDENTITY_INCOMPLETE, KEY_COLLISION, EMULATOR_CLUE_REQUIRED, READ_ONLY, CONSISTENCY_CHECK_FAILED }
+
+/** 登记结果。 */
+sealed interface ArchiveWriteResult {
+    data class Recorded(val entryId: String, val change: ChangeKind) : ArchiveWriteResult
+    data class Rejected(val code: ArchiveErrorCode, val reason: String) : ArchiveWriteResult
+}
+
 /**
  * P10 · 设备档案仓库内核（DC-028 §7；纯 JVM、无 Android 依赖）。
  *
@@ -42,7 +53,8 @@ interface DeviceArchiveStore {
  * 去重 / 一致性检查 / 迁移 / 损坏与读写失败处理；本地持久化经 [DeviceArchiveStore] 接口注入。
  *
  * 纪律：
- *  - 注册永不抛异常——一切拒收以 [ArchiveWriteResult.Rejected] 返回人话原因；
+ *  - 注册与装载永不抛异常——拒收以 [ArchiveWriteResult.Rejected] 返回人话原因；注入的存储 / 事件回调抛出也被兜底；
+ *  - 落盘前先做一致性自检，自检不过的候选文档不写盘、不改内存态（防「写出自身校验不过的档案」）；
  *  - 推断永不升为实测：字段来源只随「更高可信读数整体替换」变化；
  *  - 权限环境只进观测层，永不写入型号档案；
  *  - 档案不参与任何放行判定。
@@ -60,14 +72,14 @@ class DeviceArchiveRegistry(
 
     private val lock = Any()
 
-    /** entryId → 型号档案（插入序仅用于确定性落盘；落盘前按 entryId 排序）。 */
+    /** entryId → 型号档案。 */
     private val entries = LinkedHashMap<String, DeviceArchiveEntry>()
 
     /** entryId → 观测（时间升序；尾部最新）。 */
     private val observations = HashMap<String, MutableList<DeviceObservation>>()
 
-    /** 本进程已登记的内容指纹（entryId → fingerprint）：同进程同内容重复登记不写盘。 */
-    private val sessionFingerprints = HashMap<String, String>()
+    /** 本进程已登记的内容指纹（entryId → 最近若干条指纹）：同进程同档案同内容重复登记不写盘。 */
+    private val sessionFingerprints = HashMap<String, LinkedHashSet<String>>()
 
     private var storeRevision = 0
     private var status = StoreStatus.OK
@@ -78,58 +90,65 @@ class DeviceArchiveRegistry(
     private val _state = MutableStateFlow(DeviceArchiveState())
     val state: StateFlow<DeviceArchiveState> = _state.asStateFlow()
 
-    /** 启动装载：读取 → 完整性 → 迁移 → 一致性 → 发布。重复调用按首次结果为准（不重复落事件）。 */
+    // ── 装载 ───────────────────────────────────────────────────────────────
+
+    /** 启动装载：读取 → 完整性 → 迁移 → 记录级解码 → 一致性 → 发布。重复调用按首次结果为准。 */
     fun load() = synchronized(lock) {
         if (loaded) return@synchronized
         loaded = true
-        when (val r = store.read()) {
+        when (val r = safeRead()) {
             is StoreRead.Missing -> note = "尚无本地设备档案"
             is StoreRead.Failed -> {
+                // 读取失败 → 本进程只读：未能读到既有档案时绝不以空库覆写（可能只是瞬时错误）
                 status = StoreStatus.READ_FAILED
-                note = "档案读取失败（${r.reason}）——本进程内存态可用"
+                note = "档案读取失败（${r.reason}）——本进程只读，重启应用后重试；原文件未改动"
             }
             is StoreRead.Data -> when (val d = DeviceArchiveCodec.decode(r.text, migrations)) {
                 is ArchiveDecodeResult.Corrupt -> {
-                    val quarantined = store.quarantine(d.reason)
+                    val quarantined = safeQuarantine(d.reason)
                     status = StoreStatus.CORRUPT
                     note = "档案文件损坏（${d.reason}）——" + (if (quarantined) "原文件已隔离保留" else "隔离原文件失败") + "，以空库启动"
-                    onEvent(DeviceArchiveEvent.StoreCorrupt(d.reason, quarantined))
+                    emit(DeviceArchiveEvent.StoreCorrupt(d.reason, quarantined))
                 }
                 is ArchiveDecodeResult.TooNew -> {
                     status = StoreStatus.SCHEMA_TOO_NEW
                     note = "档案 schema v${d.foundVersion} 高于当前客户端支持的 v${d.supportedVersion}——只读，原文件保留"
                 }
-                is ArchiveDecodeResult.Decoded -> {
-                    val issues = DeviceArchiveRules.checkDocument(d.document)
-                    val bad = issues.map { it.recordId }.toSet()
-                    entries.clear()
-                    observations.clear()
-                    for (e in d.document.entries) {
-                        if (e.entryId in bad) continue
-                        entries[e.entryId] = e
-                        observations[e.entryId] = mutableListOf()
-                    }
-                    for (o in d.document.observations) {
-                        if (o.observationId in bad) continue
-                        observations[o.entryId]?.add(o)
-                    }
-                    for (list in observations.values) list.sortBy { it.observedAtEpochMs }
-                    storeRevision = d.storeRevision
-                    note = if (issues.isEmpty()) {
-                        if (d.migrationsApplied.isEmpty()) null else "档案已迁移：${d.migrationsApplied.joinToString("、")}"
-                    } else {
-                        "${issues.size} 条记录一致性不合格，已排除出查询面"
-                    }
-                    if (issues.isNotEmpty()) onEvent(DeviceArchiveEvent.RecordsRejected(issues.map { "${it.recordId}：${it.detail}" }))
-                }
+                is ArchiveDecodeResult.Decoded -> loadDecoded(d)
             }
         }
-        onEvent(DeviceArchiveEvent.Loaded(status, entries.size, observations.values.sumOf { it.size }, storeRevision))
+        emit(DeviceArchiveEvent.Loaded(status, entries.size, observations.values.sumOf { it.size }, storeRevision))
         publish()
     }
 
+    private fun loadDecoded(d: ArchiveDecodeResult.Decoded) {
+        val issues = d.rejected + DeviceArchiveRules.checkDocument(d.document, verifyDigests = false)
+        val bad = issues.map { it.recordId }.toSet()
+        entries.clear()
+        observations.clear()
+        for (e in d.document.entries) {
+            if (e.entryId in bad) continue
+            entries[e.entryId] = e
+            observations[e.entryId] = mutableListOf()
+        }
+        for (o in d.document.observations) {
+            if (o.observationId in bad) continue
+            observations[o.entryId]?.add(o)
+        }
+        for (list in observations.values) list.sortBy { it.observedAtEpochMs }
+        storeRevision = d.storeRevision
+        note = when {
+            issues.isNotEmpty() -> "${bad.size} 条记录一致性不合格，已排除出查询面"
+            d.migrationsApplied.isNotEmpty() -> "档案已迁移：${d.migrationsApplied.joinToString("、")}"
+            else -> null
+        }
+        if (issues.isNotEmpty()) emit(DeviceArchiveEvent.RecordsRejected(issues.distinct().map { "${it.recordId}：${it.detail}" }))
+    }
+
+    // ── 登记 ───────────────────────────────────────────────────────────────
+
     /**
-     * 登记一次观测：推导识别键 → 碰撞检测 → 新建 / 更新 / 升键 → 追加观测 → 一致性自检 → 落盘。
+     * 登记一次观测：推导识别键 → 碰撞检测 → 新建 / 更新 / 升键 → 一致性自检 → 落盘。
      * 同进程同档案同内容重复登记返回 [ChangeKind.UNCHANGED]（不写盘）。
      */
     fun recordObservation(
@@ -137,8 +156,11 @@ class DeviceArchiveRegistry(
         provenance: ArchiveProvenance = ArchiveProvenance.LOCAL_OBSERVED,
     ): ArchiveWriteResult = synchronized(lock) {
         if (!loaded) load()
-        if (status == StoreStatus.SCHEMA_TOO_NEW) {
+        if (status == StoreStatus.SCHEMA_TOO_NEW || status == StoreStatus.READ_FAILED) {
             return reject(ArchiveErrorCode.READ_ONLY, note ?: "档案为只读")
+        }
+        if (profile.identity == DeviceIdentity.EMPTY) {
+            return reject(ArchiveErrorCode.IDENTITY_INCOMPLETE, "识别结果为空（未探测或探测失败收敛），不可归档")
         }
         val identity = DeviceArchiveRules.resolveIdentity(profile)
         if (identity is ArchiveIdentity.Incomplete) {
@@ -158,7 +180,7 @@ class DeviceArchiveRegistry(
                 when {
                     existing != null -> {
                         if (!DeviceArchiveRules.tupleMatches(existing, identity)) {
-                            return reject(ArchiveErrorCode.KEY_COLLISION, "识别键 ${identityEntryId} 已被不同身份的档案占用，拒绝合并")
+                            return reject(ArchiveErrorCode.KEY_COLLISION, "识别键 $identityEntryId 已被不同身份的档案占用，拒绝合并")
                         }
                         existing
                     }
@@ -202,12 +224,48 @@ class DeviceArchiveRegistry(
             DeviceArchiveRules.fingerprintInput(DeviceArchiveRules.stableReadings(profile)),
         )
         val dedupKey = target?.entryId ?: identityEntryId
-        if (sessionFingerprints[dedupKey] == fingerprint) {
+        if (sessionFingerprints[dedupKey]?.contains(fingerprint) == true) {
             return ArchiveWriteResult.Recorded(dedupKey, ChangeKind.UNCHANGED)
         }
 
         val merged = mergeEntry(target, profile, identity, provenance, now)
         val entryId = merged.entry.entryId
+
+        // ── 候选状态（不直接改动内存态）：自检通过才应用 + 落盘 ──
+        val candidateEntries = LinkedHashMap(entries)
+        if (target != null && target.entryId != entryId) candidateEntries.remove(target.entryId)
+        candidateEntries[entryId] = merged.entry
+        val candidateObservations = HashMap(observations)
+        val list = (candidateObservations[entryId] ?: mutableListOf()).toMutableList()
+        if (target != null && target.entryId != entryId) {
+            // 升键：旧弱键档案的观测整体重绑到新 entryId（观测 id 含归属，须随之重算）
+            candidateObservations.remove(target.entryId)?.forEach { list.add(it.rebound(entryId)) }
+        }
+        val rebound = observation.rebound(entryId)
+        list.removeAll { it.observationId == rebound.observationId } // 同毫秒同内容 = 同一事件（替换而非重复）
+        list.add(rebound)
+        while (list.size > limits.observationsPerEntry) {
+            list.removeAt(list.indexOf(list.minByOrNull { it.observedAtEpochMs }))
+        }
+        candidateObservations[entryId] = list
+        var evicted: DeviceArchiveEntry? = null
+        while (candidateEntries.size > limits.maxEntries) {
+            val victim = candidateEntries.values.filter { it.entryId != entryId }.minByOrNull { it.lastObservedAtEpochMs } ?: break
+            candidateEntries.remove(victim.entryId)
+            candidateObservations.remove(victim.entryId)
+            if (evicted == null) evicted = victim
+        }
+        val candidate = DeviceArchiveDocument(
+            candidateEntries.values.sortedBy { it.entryId },
+            candidateObservations.values.flatten().sortedBy { it.observationId },
+        )
+        val issues = DeviceArchiveRules.checkDocument(candidate)
+        if (issues.isNotEmpty()) {
+            // 候选档案自身不一致：不写盘、不改内存态（防「写出自身校验不过的档案」）
+            emit(DeviceArchiveEvent.RecordsRejected(issues.map { "${it.recordId}：${it.detail}" }))
+            return reject(ArchiveErrorCode.CONSISTENCY_CHECK_FAILED, "候选档案未通过一致性自检（${issues.size} 项）：${issues.take(3).joinToString("；") { "${it.recordId} ${it.detail}" }}")
+        }
+
         val change = when {
             target == null -> ChangeKind.CREATED
             merged.upgraded -> ChangeKind.UPGRADED_FROM_WEAK
@@ -215,35 +273,32 @@ class DeviceArchiveRegistry(
             else -> ChangeKind.OBSERVATION_APPENDED
         }
 
-        // 应用变更（升键时旧弱键档案让位，观测整体重绑）
-        if (target != null && target.entryId != entryId) {
-            entries.remove(target.entryId)
-            sessionFingerprints.remove(target.entryId)
+        // 应用变更
+        entries.clear()
+        entries.putAll(candidateEntries)
+        observations.clear()
+        observations.putAll(candidateObservations)
+        if (target != null && target.entryId != entryId) sessionFingerprints.remove(target.entryId)
+        val fingerprints = sessionFingerprints.getOrPut(entryId) { LinkedHashSet() }
+        fingerprints.add(fingerprint)
+        while (fingerprints.size > SESSION_FINGERPRINT_LIMIT) fingerprints.remove(fingerprints.first())
+        evicted?.let {
+            sessionFingerprints.remove(it.entryId)
+            emit(DeviceArchiveEvent.Evicted(it.entryId))
         }
-        entries[entryId] = merged.entry
-        val list = observations[entryId] ?: mutableListOf()
-        if (target != null && target.entryId != entryId) {
-            // 升键：旧弱键档案的观测整体重绑到新 entryId
-            observations.remove(target.entryId)?.forEach { list.add(it.copy(entryId = entryId)) }
-        }
-        observations[entryId] = list
-        list.add(observation.copy(entryId = entryId))
-        while (list.size > limits.observationsPerEntry) list.removeAt(0)
-        sessionFingerprints[entryId] = fingerprint
-        evictOverflow(entryId)
-        persist(now)
-        onEvent(DeviceArchiveEvent.Recorded(entryId, change))
+        persist(now, candidate)
+        emit(DeviceArchiveEvent.Recorded(entryId, change))
         ArchiveWriteResult.Recorded(entryId, change)
     }
 
     private fun reject(code: ArchiveErrorCode, reason: String): ArchiveWriteResult.Rejected {
-        onEvent(DeviceArchiveEvent.Rejected(code, reason))
+        emit(DeviceArchiveEvent.Rejected(code, reason))
         return ArchiveWriteResult.Rejected(code, reason)
     }
 
     private class Merged(val entry: DeviceArchiveEntry, val stableChanged: Boolean, val upgraded: Boolean)
 
-    /** 新建或按可信序合并稳定字段；返回新档案（内容摘要已计算）。 */
+    /** 新建或按可信序合并稳定字段；返回新档案（内容摘要已计算）。时钟回拨时末观测 / 更新时间取 max（不倒退）。 */
     private fun mergeEntry(
         target: DeviceArchiveEntry?,
         profile: DeviceProfile,
@@ -254,11 +309,12 @@ class DeviceArchiveRegistry(
         val r = DeviceArchiveRules.stableReadings(profile)
         val conflicts = mutableListOf<FieldConflict>()
         val history = mutableListOf<FieldChange>()
+        val replacedFields = mutableSetOf<String>()
         var changed = false
 
         fun <T> m(field: String, old: FieldReading<T>, incoming: FieldReading<T>): FieldReading<T> {
             val result = DeviceArchiveRules.mergeField(field, old, incoming, now)
-            result.change?.let { history += it; changed = true }
+            result.change?.let { history += it; changed = true; replacedFields += field }
             result.conflict?.let { conflicts += it }
             return result.merged
         }
@@ -286,39 +342,72 @@ class DeviceArchiveRegistry(
         }
 
         val upgraded = target.strength == IdentityStrength.WEAK && identity is ArchiveIdentity.Full
+        // 先逐字段合并（副作用：累计 history / conflicts / replacedFields），再派生冲突与验证级别
+        val identityKey = if (upgraded) profile.identity.identityKey else m("identityKey", target.identityKey, profile.identity.identityKey)
+        val manufacturer = m("manufacturer", target.manufacturer, r.manufacturer)
+        val brand = m("brand", target.brand, r.brand)
+        val model = m("model", target.model, r.model)
+        val device = m("device", target.device, r.device)
+        val product = m("product", target.product, r.product)
+        val socFamily = m("socFamily", target.socFamily, r.socFamily)
+        val socManufacturer = m("socManufacturer", target.socManufacturer, r.socManufacturer)
+        val socModel = m("socModel", target.socModel, r.socModel)
+        val socHardware = m("socHardware", target.socHardware, r.socHardware)
+        val socBoard = m("socBoard", target.socBoard, r.socBoard)
+        val socPlatform = m("socPlatform", target.socPlatform, r.socPlatform)
+        val cpuArchitecture = m("cpuArchitecture", target.cpuArchitecture, r.cpuArchitecture)
+        val cpuImplementer = m("cpuImplementer", target.cpuImplementer, r.cpuImplementer)
+        val cpuVendorId = m("cpuVendorId", target.cpuVendorId, r.cpuVendorId)
+        val cpuClusterSummary = m("cpuClusterSummary", target.cpuClusterSummary, r.cpuClusterSummary)
+        val gpuFamily = m("gpuFamily", target.gpuFamily, r.gpuFamily)
+        val gpuVendor = m("gpuVendor", target.gpuVendor, r.gpuVendor)
+        val gpuRenderer = m("gpuRenderer", target.gpuRenderer, r.gpuRenderer)
+        // 已被更高可信读数替换（补齐）的字段，其历史冲突随之清除；同字段同拒收值的重复冲突只记一次
+        val keptConflicts = (target.fieldConflicts + conflicts)
+            .filter { it.field !in replacedFields }
+            .distinctBy { it.field + "|" + it.rejectedValue }
+        val last = maxOf(target.lastObservedAtEpochMs, now)
         val entry = target.copy(
             entryId = if (upgraded) identity.entryIdOf() else target.entryId,
-            identityKey = if (upgraded) profile.identity.identityKey else m("identityKey", target.identityKey, profile.identity.identityKey),
+            identityKey = identityKey,
             strength = if (upgraded) IdentityStrength.FULL else target.strength,
-            manufacturer = m("manufacturer", target.manufacturer, r.manufacturer),
-            brand = m("brand", target.brand, r.brand),
-            model = m("model", target.model, r.model),
-            device = m("device", target.device, r.device),
-            product = m("product", target.product, r.product),
-            socFamily = m("socFamily", target.socFamily, r.socFamily),
-            socManufacturer = m("socManufacturer", target.socManufacturer, r.socManufacturer),
-            socModel = m("socModel", target.socModel, r.socModel),
-            socHardware = m("socHardware", target.socHardware, r.socHardware),
-            socBoard = m("socBoard", target.socBoard, r.socBoard),
-            socPlatform = m("socPlatform", target.socPlatform, r.socPlatform),
-            cpuArchitecture = m("cpuArchitecture", target.cpuArchitecture, r.cpuArchitecture),
-            cpuImplementer = m("cpuImplementer", target.cpuImplementer, r.cpuImplementer),
-            cpuVendorId = m("cpuVendorId", target.cpuVendorId, r.cpuVendorId),
-            cpuClusterSummary = m("cpuClusterSummary", target.cpuClusterSummary, r.cpuClusterSummary),
-            gpuFamily = m("gpuFamily", target.gpuFamily, r.gpuFamily),
-            gpuVendor = m("gpuVendor", target.gpuVendor, r.gpuVendor),
-            gpuRenderer = m("gpuRenderer", target.gpuRenderer, r.gpuRenderer),
-            verification = DeviceArchiveRules.verificationLevel(target.observationCount + 1, target.fieldConflicts + conflicts),
+            manufacturer = manufacturer,
+            brand = brand,
+            model = model,
+            device = device,
+            product = product,
+            socFamily = socFamily,
+            socManufacturer = socManufacturer,
+            socModel = socModel,
+            socHardware = socHardware,
+            socBoard = socBoard,
+            socPlatform = socPlatform,
+            cpuArchitecture = cpuArchitecture,
+            cpuImplementer = cpuImplementer,
+            cpuVendorId = cpuVendorId,
+            cpuClusterSummary = cpuClusterSummary,
+            gpuFamily = gpuFamily,
+            gpuVendor = gpuVendor,
+            gpuRenderer = gpuRenderer,
+            verification = DeviceArchiveRules.verificationLevel(target.observationCount + 1, keptConflicts),
             revision = target.revision + (if (upgraded || changed) 1 else 0),
             observationCount = target.observationCount + 1,
-            lastObservedAtEpochMs = now,
-            updatedAtEpochMs = now,
-            fieldConflicts = (target.fieldConflicts + conflicts).takeLast(DeviceArchiveRules.CONFLICT_LIMIT),
+            firstObservedAtEpochMs = minOf(target.firstObservedAtEpochMs, now),
+            lastObservedAtEpochMs = last,
+            updatedAtEpochMs = maxOf(target.updatedAtEpochMs, last),
+            fieldConflicts = keptConflicts.takeLast(DeviceArchiveRules.CONFLICT_LIMIT),
             history = (target.history + history).takeLast(DeviceArchiveRules.HISTORY_LIMIT),
             supersededKeys = if (upgraded) target.supersededKeys + target.entryId else target.supersededKeys,
         )
         return Merged(entry.copy(contentDigest = DeviceArchiveCodec.entryDigest(entry)), changed, upgraded)
     }
+
+    /** 观测重绑到新 entryId：观测 id 按新归属重算（DC-028 §6）。 */
+    private fun DeviceObservation.rebound(newEntryId: String): DeviceObservation =
+        if (entryId == newEntryId) this else copy(
+            entryId = newEntryId,
+            observationId = DeviceArchiveCodec.observationId(newEntryId, deviceDigest, observedAtEpochMs, androidBuild.apiLevel.value, provenance),
+        )
 
     private fun ArchiveIdentity.entryIdOf(): String = when (this) {
         is ArchiveIdentity.Full -> entryId
@@ -326,25 +415,21 @@ class DeviceArchiveRegistry(
         is ArchiveIdentity.Incomplete -> ""
     }
 
-    /** 容量上限：淘汰最久未观测的档案（不含刚登记的）。 */
-    private fun evictOverflow(keep: String) {
-        while (entries.size > limits.maxEntries) {
-            val victim = entries.values.filter { it.entryId != keep }.minByOrNull { it.lastObservedAtEpochMs } ?: break
-            entries.remove(victim.entryId)
-            observations.remove(victim.entryId)
-            sessionFingerprints.remove(victim.entryId)
-            onEvent(DeviceArchiveEvent.Evicted(victim.entryId))
-        }
-    }
-
-    /** 落盘：文档版本 +1、编码、写入；写失败只落事件（内存态保留本次更新）。 */
-    private fun persist(now: Long) {
-        storeRevision += 1
-        val document = currentDocument()
-        val text = DeviceArchiveCodec.encode(document, storeRevision, now)
-        when (val w = store.write(text)) {
-            is StoreWrite.Written -> recordedCount += 1
-            is StoreWrite.Failed -> onEvent(DeviceArchiveEvent.WriteFailed(w.reason))
+    /** 落盘：文档版本 +1（仅成功写入时生效）、编码、写入；写失败只落事件（内存态保留本次更新）。 */
+    private fun persist(now: Long, document: DeviceArchiveDocument) {
+        val nextRevision = storeRevision + 1
+        val text = DeviceArchiveCodec.encode(document, nextRevision, now)
+        when (val w = safeWrite(text)) {
+            is StoreWrite.Written -> {
+                storeRevision = nextRevision
+                recordedCount += 1
+                // 损坏隔离后首次成功写入 = 档案已重建，状态回到正常
+                if (status == StoreStatus.CORRUPT) {
+                    status = StoreStatus.OK
+                    note = null
+                }
+            }
+            is StoreWrite.Failed -> emit(DeviceArchiveEvent.WriteFailed(w.reason))
         }
         publish()
     }
@@ -363,6 +448,30 @@ class DeviceArchiveRegistry(
             note = note,
             recordedCount = recordedCount,
         )
+    }
+
+    // ── 注入对象的兜底（实现抛出不得反噬注册表「永不抛异常」契约） ────────────
+
+    private fun emit(event: DeviceArchiveEvent) {
+        runCatching { onEvent(event) } // 理由：事件出口是诊断旁路，监听器抛出不得影响档案状态机
+    }
+
+    private fun safeRead(): StoreRead = try {
+        store.read()
+    } catch (e: Exception) {
+        StoreRead.Failed(e.message ?: e.javaClass.simpleName)
+    }
+
+    private fun safeWrite(text: String): StoreWrite = try {
+        store.write(text)
+    } catch (e: Exception) {
+        StoreWrite.Failed(e.message ?: e.javaClass.simpleName)
+    }
+
+    private fun safeQuarantine(reason: String): Boolean = try {
+        store.quarantine(reason)
+    } catch (e: Exception) {
+        false
     }
 
     // ── 查询 ───────────────────────────────────────────────────────────────
@@ -407,7 +516,11 @@ class DeviceArchiveRegistry(
     /** 当前内存态一致性报告（DC-028 §8）。 */
     fun validate(): ConsistencyReport = synchronized(lock) {
         ensureLoaded()
-        val issues = DeviceArchiveRules.checkDocument(currentDocument())
+        val issues = DeviceArchiveRules.checkDocument(currentDocument(), verifyDigests = false)
         if (issues.isEmpty()) ConsistencyReport.CLEAN else ConsistencyReport(false, issues)
+    }
+
+    private companion object {
+        const val SESSION_FINGERPRINT_LIMIT = 16
     }
 }

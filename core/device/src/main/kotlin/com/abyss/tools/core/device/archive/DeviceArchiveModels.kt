@@ -137,21 +137,12 @@ data class DeviceArchiveRecord(
 /** 登记产生的变化类型。 */
 enum class ChangeKind { CREATED, OBSERVATION_APPENDED, STABLE_FIELDS_UPDATED, UPGRADED_FROM_WEAK, UNCHANGED }
 
-/** 拒收码（注册不得抛异常，一律返回人话原因）。 */
-enum class ArchiveErrorCode { IDENTITY_INCOMPLETE, KEY_COLLISION, EMULATOR_CLUE_REQUIRED, READ_ONLY }
-
-/** 登记结果。 */
-sealed interface ArchiveWriteResult {
-    data class Recorded(val entryId: String, val change: ChangeKind) : ArchiveWriteResult
-    data class Rejected(val code: ArchiveErrorCode, val reason: String) : ArchiveWriteResult
-}
-
 /** 存储状态（UI 明示）。 */
 enum class StoreStatus {
     /** 正常（含「记录级排除后可用」——问题已落事件）。 */
     OK,
 
-    /** 读取失败：内存态可用，写入照常尝试。 */
+    /** 读取失败：本进程只读（未能读到既有档案时绝不以空库覆写；重启后重试）。 */
     READ_FAILED,
 
     /** 文件损坏：已隔离原文件、空库启动、可写。 */
@@ -171,7 +162,7 @@ data class DeviceArchiveState(
     /** 本会话登记计数（成功写入次数，含新建 / 更新）。 */
     val recordedCount: Int = 0,
 ) {
-    val readOnly: Boolean get() = storeStatus == StoreStatus.SCHEMA_TOO_NEW
+    val readOnly: Boolean get() = storeStatus == StoreStatus.SCHEMA_TOO_NEW || storeStatus == StoreStatus.READ_FAILED
 }
 
 /** 诊断事件出口（不含档案内容全文）。 */

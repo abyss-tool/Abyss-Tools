@@ -65,18 +65,174 @@ class DeviceArchiveRegistryTest {
         val id = recorded(reg.recordObservation(device(suPath = "/system/bin/su", adbEnabled = true))).entryId
         val text = store.text!!
         // 权限环境 / Android 版本 / 启动环境只在观测层；完整构建指纹不落盘
-        assertTrue(text.contains("\"suPath\""))
-        assertTrue(text.contains("\"adbEnabled\""))
+        val doc = store.document()
+        val json = kotlinx.serialization.json.Json
+        val entryJson = json.encodeToString(DeviceArchiveEntry.serializer(), doc.entries.single())
+        val observationJson = json.encodeToString(DeviceObservation.serializer(), doc.observations.single())
+        for (key in listOf("suPath", "adbEnabled", "androidBuild", "boot", "privilege", "kernel", "selinux")) {
+            assertFalse("型号档案不得含易变字段 $key", entryJson.contains("\"$key\""))
+            assertTrue("观测应含 $key", observationJson.contains("\"$key\""))
+        }
         assertFalse(text.contains("UQ1A.240105.002/11223344"))
         assertFalse(text.contains("\"fingerprint\""))
-        val entry = reg.find(id)!!.entry
-        assertEquals(34, reg.observations(id).single().androidBuild.apiLevel.value)
         assertEquals("/system/bin/su", reg.observations(id).single().privilege.suPath.value)
-        // 型号档案没有任何权限 / 版本字段（结构性保证：类型里不存在）
-        assertEquals("DeviceArchiveEntry", entry::class.simpleName)
+        assertEquals(EvidenceSource.MEASURED, reg.observations(id).single().privilege.suPath.source)
     }
 
-    // ── 部分字段缺失 ───────────────────────────────────────────────────────
+    @Test fun emptyIdentityIsRejectedNotArchived() {
+        val reg = registry(MemStore())
+        val bare = device().copy(identity = com.abyss.tools.core.device.identification.DeviceIdentity.EMPTY)
+        assertEquals(ArchiveErrorCode.IDENTITY_INCOMPLETE, rejected(reg.recordObservation(bare)).code)
+        assertTrue(reg.entries().isEmpty())
+    }
+
+    @Test fun backwardsClockNeverProducesInconsistentEntry() {
+        val store = MemStore()
+        val reg = registry(store)
+        val id = recorded(reg.recordObservation(device(api = 34))).entryId
+        now -= 600_000 // 时钟回拨 10 分钟
+        recorded(reg.recordObservation(device(api = 33)))
+        val entry = reg.find(id)!!.entry
+        assertTrue(entry.lastObservedAtEpochMs >= entry.firstObservedAtEpochMs)
+        assertTrue(entry.updatedAtEpochMs >= entry.lastObservedAtEpochMs)
+        assertTrue(reg.validate().toString(), reg.validate().ok)
+        val reloaded = registry(store).also { it.load() }
+        assertTrue(reloaded.validate().toString(), reloaded.validate().ok)
+        assertEquals(2, reloaded.observations(id).size)
+    }
+
+    @Test fun badIntegerFieldIsCorruptNotException() {
+        val store = MemStore(text = """{"schema":"abyss-device-archive-v1","schemaVersion":99999999999,"storeRevision":1,"updatedAtEpochMs":1,"digest":"00","document":{"entries":[],"observations":[]}}""")
+        val reg = registry(store)
+        reg.load()
+        assertEquals(StoreStatus.CORRUPT, reg.state.value.storeStatus)
+        assertTrue(reg.state.value.note!!.contains("schemaVersion"))
+    }
+
+    @Test fun oneBadRecordDoesNotPoisonTheWholeFile() {
+        val store = MemStore()
+        val reg = registry(store)
+        val keep = recorded(reg.recordObservation(device())).entryId
+        recorded(reg.recordObservation(device(model = "Pixel 8 Pro", device = "husong")))
+        // 篡改第二条的 strength 为未知枚举，并重算信封摘要（模拟旧客户端 / 外部工具写入的坏记录）
+        val json = kotlinx.serialization.json.Json
+        val tree = json.parseToJsonElement(store.text!!) as kotlinx.serialization.json.JsonObject
+        val doc = tree["document"]!! as kotlinx.serialization.json.JsonObject
+        val tampered = (doc["entries"]!! as kotlinx.serialization.json.JsonArray).mapIndexed { i, el ->
+            val o = el as kotlinx.serialization.json.JsonObject
+            if (i == 1) kotlinx.serialization.json.JsonObject(o + ("strength" to kotlinx.serialization.json.JsonPrimitive("MEDIUM"))) else o
+        }
+        val newDoc = kotlinx.serialization.json.JsonObject(doc + ("entries" to kotlinx.serialization.json.JsonArray(tampered)))
+        val newDigest = DeviceArchiveCodec.sha256Hex(json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), newDoc))
+        store.text = json.encodeToString(
+            kotlinx.serialization.json.JsonObject.serializer(),
+            kotlinx.serialization.json.JsonObject(tree + mapOf("document" to newDoc, "digest" to kotlinx.serialization.json.JsonPrimitive(newDigest))),
+        )
+        val events = mutableListOf<DeviceArchiveEvent>()
+        val reloaded = DeviceArchiveRegistry(store, clockMs = { now }, onEvent = { events += it })
+        reloaded.load()
+        assertEquals(StoreStatus.OK, reloaded.state.value.storeStatus)
+        assertNotNull(reloaded.find(keep))
+        assertEquals(1, reloaded.entries().size)
+        assertTrue(events.any { it is DeviceArchiveEvent.RecordsRejected })
+    }
+
+    @Test fun unknownFieldInsideEntryKeepsEntryLoadable() {
+        val store = MemStore()
+        val id = recorded(registry(store).recordObservation(device())).entryId
+        val json = kotlinx.serialization.json.Json
+        val tree = json.parseToJsonElement(store.text!!) as kotlinx.serialization.json.JsonObject
+        val doc = tree["document"]!! as kotlinx.serialization.json.JsonObject
+        val entries = (doc["entries"]!! as kotlinx.serialization.json.JsonArray).map { el ->
+            val o = el as kotlinx.serialization.json.JsonObject
+            // 新客户端在条目内新增字段并重算其记录摘要——旧客户端按原始树复核，不得误判损坏
+            val extended = kotlinx.serialization.json.JsonObject(o + ("futureField" to kotlinx.serialization.json.JsonPrimitive(1)))
+            val digestInput = kotlinx.serialization.json.JsonObject(extended + ("contentDigest" to kotlinx.serialization.json.JsonPrimitive("")))
+            val digest = DeviceArchiveCodec.sha256Hex(json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), digestInput))
+            kotlinx.serialization.json.JsonObject(extended + ("contentDigest" to kotlinx.serialization.json.JsonPrimitive(digest)))
+        }
+        val newDoc = kotlinx.serialization.json.JsonObject(doc + ("entries" to kotlinx.serialization.json.JsonArray(entries)))
+        val newDigest = DeviceArchiveCodec.sha256Hex(json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), newDoc))
+        val newTree = kotlinx.serialization.json.JsonObject(tree + mapOf("document" to newDoc, "digest" to kotlinx.serialization.json.JsonPrimitive(newDigest)))
+        store.text = json.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), newTree)
+        val reloaded = registry(store)
+        assertNotNull(reloaded.find(id))
+        assertTrue(reloaded.validate().toString(), reloaded.validate().ok)
+    }
+
+    @Test fun sameMillisecondObservationsReplaceInsteadOfDuplicating() {
+        val store = MemStore()
+        val reg = registry(store)
+        val id = recorded(reg.recordObservation(device(api = 34))).entryId
+        recorded(reg.recordObservation(device(api = 34, adbEnabled = false))) // 同 now、同 API、同设备摘要 → 同 observationId；内容（adbEnabled）不同
+        assertEquals(1, reg.observations(id).size)
+        assertEquals(false, reg.observations(id).single().privilege.adbEnabled.value)
+        assertTrue(registry(store).also { it.load() }.validate().ok)
+    }
+
+    @Test fun populatedNestedReadingsRoundTrip() {
+        val store = MemStore()
+        val reg = registry(store)
+        val id = recorded(reg.recordObservation(device(suPath = "/system/bin/su"))).entryId
+        val before = reg.observations(id).single()
+        val after = registry(store).also { it.load() }.observations(id).single()
+        assertEquals(before, after)
+        assertEquals("/system/bin/su", after.privilege.suPath.value)
+        assertEquals(true, after.privilege.adbEnabled.value)
+        assertEquals(9, after.cpuCoreCount.value)
+        assertEquals(1, store.document().observations.size)
+    }
+
+    @Test fun dedupSurvivesInterleavedRegistrations() {
+        val store = MemStore()
+        val reg = registry(store)
+        val a = recorded(reg.recordObservation(device()))
+        val b = recorded(reg.recordObservation(device(manufacturer = "Samsung", model = "SM-S918B", device = "dm3q", socManufacturer = "Samsung", socModel = "s5e9925", hardware = "s5e9925")))
+        tick()
+        val a2 = recorded(reg.recordObservation(device()))
+        assertEquals(ChangeKind.UNCHANGED, a2.change)
+        assertEquals(2, store.writes)
+        assertEquals(1, reg.observations(a.entryId).size)
+        assertNotNull(reg.find(b.entryId))
+    }
+
+    @Test fun injectedCallbacksAndStoreExceptionsNeverEscape() {
+        val store = MemStore()
+        val reg = DeviceArchiveRegistry(store, clockMs = { now }, onEvent = { error("listener bug") })
+        reg.load()
+        val r = recorded(reg.recordObservation(device()))
+        assertNotNull(reg.find(r.entryId))
+        val throwing = object : DeviceArchiveStore {
+            override fun read(): StoreRead = throw IllegalStateException("read bug")
+            override fun write(text: String): StoreWrite = throw IllegalStateException("write bug")
+        }
+        val reg2 = DeviceArchiveRegistry(throwing, clockMs = { now })
+        reg2.load()
+        assertEquals(StoreStatus.READ_FAILED, reg2.state.value.storeStatus)
+        assertEquals(ArchiveErrorCode.READ_ONLY, rejected(reg2.recordObservation(device())).code)
+    }
+
+    @Test fun conflictsClearWhenHigherTrustReadingResolvesField() {
+        val reg = registry(MemStore())
+        val conflictNote = mapOf("brand" to "与系统属性读数不一致")
+        val id = recorded(reg.recordObservation(device(brand = "google", fieldNotes = conflictNote))).entryId
+        // 更低可信（LOW）的异值 → 冲突记录
+        tick()
+        recorded(reg.recordObservation(device(brand = "google-other", fieldNotes = conflictNote)))
+        assertEquals(1, reg.find(id)!!.entry.fieldConflicts.size)
+        // 同字段同拒收值重复出现 → 不重复记录
+        tick()
+        recorded(reg.recordObservation(device(brand = "google-other", fieldNotes = conflictNote)))
+        assertEquals(1, reg.find(id)!!.entry.fieldConflicts.size)
+        // 更高可信读数（MEDIUM）替换该字段 → 冲突清空、历史留痕
+        tick()
+        recorded(reg.recordObservation(device(brand = "Google Pixel")))
+        val entry = reg.find(id)!!.entry
+        assertEquals("Google Pixel", entry.brand.value)
+        assertTrue(entry.fieldConflicts.isEmpty())
+        assertEquals(1, entry.history.count { it.field == "brand" && it.newValue == "Google Pixel" })
+        assertEquals(VerificationLevel.REPEATED_OBSERVATION, entry.verification)
+    }
 
     @Test fun socFamilyUnknownCreatesWeakEntry() {
         val reg = registry(MemStore())
@@ -333,16 +489,17 @@ class DeviceArchiveRegistryTest {
         assertNull(store.quarantined)
     }
 
-    @Test fun readFailureKeepsMemoryUsableAndAttemptsWrites() {
-        val store = MemStore(failRead = "EIO")
-        val events = mutableListOf<DeviceArchiveEvent>()
-        val reg = DeviceArchiveRegistry(store, clockMs = { now }, onEvent = { events += it })
+    @Test fun readFailureMakesRegistryReadOnlyWithoutOverwriting() {
+        val store = MemStore(text = "existing", failRead = "EIO")
+        val reg = DeviceArchiveRegistry(store, clockMs = { now }, onEvent = { mutableListOf<DeviceArchiveEvent>() })
         reg.load()
         assertEquals(StoreStatus.READ_FAILED, reg.state.value.storeStatus)
-        assertFalse(reg.state.value.readOnly)
-        recorded(reg.recordObservation(device()))
-        assertEquals(1, reg.entries().size)
-        assertEquals(1, store.writes)
+        assertTrue(reg.state.value.readOnly)
+        val r = rejected(reg.recordObservation(device()))
+        assertEquals(ArchiveErrorCode.READ_ONLY, r.code)
+        assertEquals(0, store.writes)
+        assertEquals("existing", store.text)
+        assertNull(store.quarantined)
     }
 
     @Test fun writeFailureKeepsMemoryUpdateAndEmitsEvent() {

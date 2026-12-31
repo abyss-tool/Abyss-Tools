@@ -4,9 +4,9 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.int
 import java.security.MessageDigest
 
 /** 文档体（信封内 `document`）：型号档案 + 运行时观测。 */
@@ -40,6 +40,8 @@ sealed interface ArchiveDecodeResult {
         val document: DeviceArchiveDocument,
         val storeRevision: Int,
         val migrationsApplied: List<String>,
+        /** 记录级解码失败（未知枚举 / 读数不变量破坏等）——这些记录已从 [document] 剔除，由调用方落事件。 */
+        val rejected: List<ConsistencyIssue>,
     ) : ArchiveDecodeResult
 
     data class Corrupt(val reason: String) : ArchiveDecodeResult
@@ -128,15 +130,54 @@ object DeviceArchiveCodec {
             current = step.toVersion
         }
 
-        // ③ 类型化解码（FieldReading 构造期不变量在此生效——违反即整体按损坏处理）
-        val document = try {
-            json.decodeFromJsonElement(DeviceArchiveDocument.serializer(), migrated)
-        } catch (e: SerializationException) {
-            return ArchiveDecodeResult.Corrupt("文档结构不符：${e.message}")
-        } catch (e: IllegalArgumentException) {
-            return ArchiveDecodeResult.Corrupt("读数不变量被破坏：${e.message}")
+        // ③ 记录级类型化解码：逐条解码，单条失败（未知枚举 / 读数不变量破坏 / 结构不符）只排除该条，
+        //    不连坐整份文档（DC-028 §8 记录级排除）
+        val rejected = mutableListOf<ConsistencyIssue>()
+        val entries = mutableListOf<DeviceArchiveEntry>()
+        val observations = mutableListOf<DeviceObservation>()
+        val entriesElement = migrated["entries"] as? JsonArray ?: return ArchiveDecodeResult.Corrupt("document.entries 缺失或不是数组")
+        val observationsElement = migrated["observations"] as? JsonArray ?: return ArchiveDecodeResult.Corrupt("document.observations 缺失或不是数组")
+        for ((index, element) in entriesElement.withIndex()) {
+            val obj = element as? JsonObject
+            if (obj == null) {
+                rejected += ConsistencyIssue("entries[$index]", "不是对象")
+                continue
+            }
+            val entry = try {
+                json.decodeFromJsonElement(DeviceArchiveEntry.serializer(), obj)
+            } catch (e: SerializationException) {
+                rejected += ConsistencyIssue(obj.stringField("entryId") ?: "entries[$index]", "结构不符：${e.message}")
+                null
+            } catch (e: IllegalArgumentException) {
+                rejected += ConsistencyIssue(obj.stringField("entryId") ?: "entries[$index]", "读数不变量被破坏：${e.message}")
+                null
+            } ?: continue
+            // 记录摘要按原始 JSON 树复核（contentDigest 置空）：条目内新增未知字段（前向兼容）不会误判为损坏
+            val digestElement = JsonObject(obj + ("contentDigest" to JsonPrimitive("")))
+            if (entry.contentDigest != sha256Hex(json.encodeToString(JsonObject.serializer(), digestElement))) {
+                rejected += ConsistencyIssue(entry.entryId, "contentDigest 不符")
+            } else {
+                entries += entry
+            }
         }
-        return ArchiveDecodeResult.Decoded(document, storeRevision, applied)
+        for ((index, element) in observationsElement.withIndex()) {
+            val obj = element as? JsonObject
+            if (obj == null) {
+                rejected += ConsistencyIssue("observations[$index]", "不是对象")
+                continue
+            }
+            val observation = try {
+                json.decodeFromJsonElement(DeviceObservation.serializer(), obj)
+            } catch (e: SerializationException) {
+                rejected += ConsistencyIssue(obj.stringField("observationId") ?: "observations[$index]", "结构不符：${e.message}")
+                null
+            } catch (e: IllegalArgumentException) {
+                rejected += ConsistencyIssue(obj.stringField("observationId") ?: "observations[$index]", "读数不变量被破坏：${e.message}")
+                null
+            } ?: continue
+            observations += observation
+        }
+        return ArchiveDecodeResult.Decoded(DeviceArchiveDocument(entries, observations), storeRevision, applied, rejected)
     }
 
     /** 文档体摘要（写入侧）。 */
@@ -154,9 +195,9 @@ object DeviceArchiveCodec {
         json.encodeToString(obs.copy(observationId = "", entryId = "", observedAtEpochMs = 0L)) + "#" + stableFingerprintInput,
     )
 
-    /** 观测 id：SHA-256(deviceDigest|observedAtEpochMs|apiLevel|provenance) 前 16 位。 */
-    fun observationId(deviceDigest: String, observedAtEpochMs: Long, apiLevel: Int?, provenance: ArchiveProvenance): String =
-        sha256Hex("$deviceDigest|$observedAtEpochMs|$apiLevel|${provenance.name}").take(16)
+    /** 观测 id：SHA-256(entryId|deviceDigest|observedAtEpochMs|apiLevel|provenance) 前 16 位（含归属，跨档案不碰撞）。 */
+    fun observationId(entryId: String, deviceDigest: String, observedAtEpochMs: Long, apiLevel: Int?, provenance: ArchiveProvenance): String =
+        sha256Hex("$entryId|$deviceDigest|$observedAtEpochMs|$apiLevel|${provenance.name}").take(16)
 
     fun sha256Hex(text: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
@@ -167,7 +208,7 @@ object DeviceArchiveCodec {
         (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private fun JsonObject.intField(name: String): Int? =
-        (this[name] as? JsonPrimitive)?.takeIf { !it.isString }?.int
+        (this[name] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toIntOrNull()
 
     private fun JsonObject.longField(name: String): Long? =
         (this[name] as? JsonPrimitive)?.takeIf { !it.isString }?.content?.toLongOrNull()

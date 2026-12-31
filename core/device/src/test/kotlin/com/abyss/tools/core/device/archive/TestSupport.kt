@@ -87,8 +87,9 @@ internal fun device(
         product = product, brand = brand, socManufacturer = socManufacturer, socModel = socModel,
         abis = identity.cpu.architecture.value?.let { listOf(it) } ?: emptyList(),
         apiLevel = api ?: 0, releaseVersion = release,
+        // 构建指纹随厂商 / 型号 / 代号变化（真实设备各不相同；DeviceDigest 由此派生）
         fingerprint = if (emulatorClue) "generic/x86_64/generic:14/UE1A.230829.050/11206611:userdebug/dev-keys"
-        else "google/shiba/shiba:14/UQ1A.240105.002/11223344:user/release-keys",
+        else "${manufacturer?.lowercase() ?: "generic"}/${device ?: "generic"}/${device ?: "generic"}:14/${buildId ?: "BUILD"}/11223344:user/release-keys",
         kernelVersion = null, securityPatch = securityPatch, selinux = SelinuxState.ENFORCING,
         bootloaderLocked = null, probedAtEpochMs = clockMs, fieldNotes = fieldNotes, identity = identity,
     )

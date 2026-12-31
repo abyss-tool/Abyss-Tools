@@ -75,9 +75,11 @@ object DeviceArchiveRules {
                 ),
             )
         }
-        val key = profile.identity.identityKey.value
+        // 全键按三元组 + 家族重算（不信任 identity.identityKey 与扁平字段可能不一致的输入）；
+        // 重算结果与 P9 识别键不一致时以重算为准——档案的自洽优先
         val family = profile.identity.soc.family.value
-        return if (key != null && family != null && family != SocFamily.UNKNOWN) {
+        val key = family?.takeIf { it != SocFamily.UNKNOWN }?.let { IdentityKey.of(m, md, d, it) }
+        return if (key != null && family != null) {
             ArchiveIdentity.Full(m, md, d, family, key)
         } else {
             ArchiveIdentity.Weak(m, md, d)
@@ -114,7 +116,7 @@ object DeviceArchiveRules {
         val id = profile.identity
         val digest = DeviceDigest.of(profile)
         return DeviceObservation(
-            observationId = DeviceArchiveCodec.observationId(digest, nowMs, id.androidBuild.apiLevel.value, provenance),
+            observationId = DeviceArchiveCodec.observationId(observationEntryId(identity), digest, nowMs, id.androidBuild.apiLevel.value, provenance),
             entryId = when (identity) {
                 is ArchiveIdentity.Full -> identity.entryId
                 is ArchiveIdentity.Weak -> identity.entryId
@@ -132,6 +134,12 @@ object DeviceArchiveRules {
             selinux = id.selinux,
             cpuCoreCount = id.cpu.coreCount,
         )
+    }
+
+    private fun observationEntryId(identity: ArchiveIdentity): String = when (identity) {
+        is ArchiveIdentity.Full -> identity.entryId
+        is ArchiveIdentity.Weak -> identity.entryId
+        is ArchiveIdentity.Incomplete -> ""
     }
 
     /** 型号档案的稳定字段读数（全部来自 P9 识别结果与 Build.* 声明值）。 */
@@ -253,7 +261,11 @@ object DeviceArchiveRules {
 
     // ── 一致性检查（DC-028 §8 记录级排除） ────────────────────────────────
 
-    fun checkDocument(document: DeviceArchiveDocument): List<ConsistencyIssue> {
+    /**
+     * @param verifyDigests 是否按类型化重编码复核条目摘要。候选文档（内存态新档案）传 true；
+     *        装载后的文档传 false——摘要在解码时已按原始 JSON 树复核（条目内新增未知字段不误判）。
+     */
+    fun checkDocument(document: DeviceArchiveDocument, verifyDigests: Boolean = true): List<ConsistencyIssue> {
         val issues = mutableListOf<ConsistencyIssue>()
         val entryIds = HashSet<String>()
         val badEntries = HashSet<String>()
@@ -263,7 +275,8 @@ object DeviceArchiveRules {
                 badEntries += e.entryId
             }
             if (!entryIds.add(e.entryId)) bad("entryId 重复")
-            if (e.contentDigest != DeviceArchiveCodec.entryDigest(e)) bad("contentDigest 不符")
+            if (e.contentDigest.isBlank()) bad("contentDigest 缺失")
+            else if (verifyDigests && e.contentDigest != DeviceArchiveCodec.entryDigest(e)) bad("contentDigest 不符")
             when (e.strength) {
                 IdentityStrength.FULL -> {
                     val key = IdentityKey.of(e.manufacturer.value, e.model.value, e.device.value, e.socFamily.value)
@@ -296,18 +309,30 @@ object DeviceArchiveRules {
             checkReading("gpuRenderer", e.gpuRenderer, ::bad)
             if (e.revision < 1) bad("revision 应 ≥ 1")
             if (e.observationCount < 0) bad("observationCount 不应为负")
+            val retained = document.observations.count { it.entryId == e.entryId }
+            if (e.observationCount < retained) bad("observationCount 低于保留观测数（${e.observationCount} < $retained）")
             if (e.firstObservedAtEpochMs > e.lastObservedAtEpochMs || e.lastObservedAtEpochMs > e.updatedAtEpochMs) bad("时间序异常（首 ≤ 末 ≤ 更新）")
             if (e.verification != verificationLevel(e.observationCount, e.fieldConflicts)) bad("verification 与观测计数不符")
             for (k in e.supersededKeys) {
                 if (k == e.entryId) bad("supersededKeys 不得自引用")
             }
         }
-        // 被并入的弱键档案不应仍然存在
+        // 被并入的弱键档案不应仍然存在；同三元组的弱键与全键档案不得并存（弱键应已升键并入）
         val superseded = document.entries.flatMap { it.supersededKeys }.toSet()
         for (e in document.entries) {
             if (e.entryId in superseded) {
                 issues += ConsistencyIssue(e.entryId, "已被升键并入，不应仍然存在")
                 badEntries += e.entryId
+            }
+            if (e.strength == IdentityStrength.WEAK && e.entryId !in badEntries) {
+                val fullSibling = document.entries.any { o ->
+                    o !== e && o.strength == IdentityStrength.FULL && o.entryId !in badEntries &&
+                        sameTriple(e, o.manufacturer.value ?: "", o.model.value ?: "", o.device.value ?: "")
+                }
+                if (fullSibling) {
+                    issues += ConsistencyIssue(e.entryId, "同三元组全键档案已存在，弱键档案应已升键并入")
+                    badEntries += e.entryId
+                }
             }
         }
         val observationIds = HashSet<String>()
@@ -315,9 +340,27 @@ object DeviceArchiveRules {
             fun bad(detail: String) {
                 issues += ConsistencyIssue(o.observationId, detail)
             }
+            // 观测层读数同样遵守来源钳制（DC-028 §4 对每个字段生效）
+            checkReading("emulator", o.emulator, ::bad)
+            checkReading("apiLevel", o.androidBuild.apiLevel, ::bad)
+            checkReading("release", o.androidBuild.release, ::bad)
+            checkReading("buildType", o.androidBuild.type, ::bad)
+            checkReading("buildTags", o.androidBuild.tags, ::bad)
+            checkReading("securityPatch", o.androidBuild.securityPatch, ::bad)
+            checkReading("verifiedBootState", o.boot.verifiedBootState, ::bad)
+            checkReading("bootloaderLocked", o.boot.bootloaderLocked, ::bad)
+            checkReading("debuggable", o.boot.debuggable, ::bad)
+            checkReading("emulatorClue", o.boot.emulator, ::bad)
+            checkReading("adbEnabled", o.privilege.adbEnabled, ::bad)
+            checkReading("suPath", o.privilege.suPath, ::bad)
+            checkReading("rootManagerFamilies", o.privilege.rootManagerFamilies, ::bad)
+            checkReading("shellIdentity", o.privilege.shellIdentity, ::bad)
+            checkReading("kernel", o.kernel, ::bad)
+            checkReading("selinux", o.selinux, ::bad)
+            checkReading("cpuCoreCount", o.cpuCoreCount, ::bad)
             if (!observationIds.add(o.observationId)) bad("observationId 重复")
             if (o.entryId !in entryIds || o.entryId in badEntries) bad("引用的档案不存在或已排除：${o.entryId}")
-            val expected = DeviceArchiveCodec.observationId(o.deviceDigest, o.observedAtEpochMs, o.androidBuild.apiLevel.value, o.provenance)
+            val expected = DeviceArchiveCodec.observationId(o.entryId, o.deviceDigest, o.observedAtEpochMs, o.androidBuild.apiLevel.value, o.provenance)
             if (expected != o.observationId) bad("observationId 重算不一致")
             if (o.provenance == ArchiveProvenance.EMULATOR_CI && o.emulator.value != true) bad("EMULATOR_CI 观测要求模拟器线索为真")
         }
