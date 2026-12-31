@@ -58,6 +58,15 @@
    `INexusRuntime.exec` 只认含 NEW_PROCESS 的有效 grant，且 Binder 调用方 uid
    必须等于 grant.uid。`SHIZUKU_SHELL` 的语义是「有 shell 级执行通道」，
    归墟就绪时同样成立。
+10. **统一特权通道与授权闭环**（ADR-025）：界面门禁只认 `rememberShizukuStatus`
+   折出的有效状态（`core:shell` 的 `PrivilegeChannel`），功能页不得自行拼
+   「Shizuku 未运行」类文案（文案集中在 `PrivilegeChannel`，按实际通道说话）；
+   后台组件用 `ShellGatewayHub.isReady()`。归墟授权只经 `NexusDaemonBackend`
+   的 SPI 走权限引擎相位（激活 → `id` 读回断言 → AUTHORIZED），身份断言只经
+   归墟自己的执行通道、不回落 Shizuku；daemon 侧身份以 `Binder.getCallingUid()`
+   经系统反查为准（`NexusServiceManager.resolveCaller`），客户端自报身份只做
+   一致性比对。AIDL 新增方法须同步 `nexus_aidl_gate.py` 与
+   `AidlContractSurfaceTest` 冻结集。
 
 ## 数据契约纪律（fail-closed）
 

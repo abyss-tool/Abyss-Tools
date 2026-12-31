@@ -168,9 +168,23 @@ ghproxy.net / gh-proxy.com / ghproxy.cn / raw.gitmirror.com）。信任模型：
   `nexus_invariant_gate.py` I-9 守卫签发调用点。
 - **starter 红线**：`app_process` 必须继承 `BOOTCLASSPATH`、仅 unset
   `CLASSPATH`；缺失时走 `.pb` 回退，失败即拒绝启动，绝不带空值硬启。
-- **Binder 服务**：`INexusRuntime` 唯一契约；`issueGrant` 用
-  `Binder.getCallingUid()` 校验调用方，不信任客户端自报身份；AIDL 与
+- **Binder 服务**：`INexusRuntime` 唯一契约；AIDL 与
   `@Parcelize` 数据类只落 `core/linux-runtime/src/main/aidl`。
+- **daemon 侧鉴权**（ADR-025）：`issueGrant` / `exec` / `shutdown` 的调用方身份以
+  `Binder.getCallingUid()` 为准，由 daemon 自己经系统 `package` 服务反查
+  （`NexusServiceManager.resolveCaller`，归墟唯一反射点）：该 uid 必须持有宿主包
+  `com.abyss.tools`，证书摘要取系统登记的宿主包签名；客户端自报的 uid / 包名 /
+  证书摘要必须与反查结果逐项一致，签发与消费一律使用反查出的身份。信任锚是
+  「与在装宿主同签名」（正式签名与调试签名都适用），换了签名重新打包的冒牌应用
+  uid 不同、持有者也不是宿主包，拿不到 grant；拒绝只记 uid 与原因，不记命令明文。
+  已知限制：宿主连接 `abyss_nexus` 时不校验 daemon 自身的签名——有 shell 权限的
+  攻击者可以抢先发布同名服务（攻击者此时已拥有 shell，提权面没有扩大），daemon 的
+  自报身份应视为未经证实。
+- **归墟授权闭环**（ADR-025）：激活（Root 走权限引擎既有闭环与确认门；无线调试经
+  配对过的通道以 shell 身份拉起；电脑 ADB 由用户在电脑上执行一条命令）→ 经归墟
+  自己的执行通道执行固定只读常量 `id` 读回 uid 交判定内核（daemon 自报 uid 与读回
+  不符即失败）→ AUTHORIZED；`shutdown()` 吊销全部 grant、摘除服务并退出常驻进程，
+  仅宿主可调用。断言缓存在 daemon 不再就绪时即失效，不复活旧结论。
 - **归墟执行通道**（内置特权为主）：常驻服务就绪时，命令经 `NexusShellGateway`
   在常驻服务内以 `sh -c` 执行，不依赖 Shizuku；`INexusRuntime.exec` 只认本服务
   签发、未吊销、未过期且含 `NEW_PROCESS` 的 grant，且 Binder 调用方 uid 必须等于
@@ -189,6 +203,10 @@ ghproxy.net / gh-proxy.com / ghproxy.cn / raw.gitmirror.com）。信任模型：
   不移植 XStealth；FG-1～FG-5 未清不得发布（N-NXS-004 §3）。
 - **审计**：取权 / 签发 / 吊销 / 作用域拒绝 / starter 失败落
   `DiagnosticsLog.Kind.NEXUS` + `SessionLog`；终端输入明文不入日志。
+- **统一特权通道**（ADR-025）：界面门禁在唯一的 Compose 桥接点把 Shizuku 状态与
+  归墟运行态折成有效状态——归墟可执行命令时门禁放行，文案按实际通道说话；放行判定
+  仍唯一走 `PrivilegeSnapshot.allows()`，本决策不新增任何放行分支。后台组件经
+  `ShellGatewayHub.isReady()` 取同一口径。
 - **后台组件同源取权**（ADR-024）：广播接收器与前台服务拿不到 ServiceRegistry，
   经 `core:shell` 的 `ShellGatewayHub.gateway()` 取宿主在 Application 启动时装配的
   归墟门面，与功能页是同一份「内置优先」门面；宿主未装配时才回落 Shizuku 共享实例，
