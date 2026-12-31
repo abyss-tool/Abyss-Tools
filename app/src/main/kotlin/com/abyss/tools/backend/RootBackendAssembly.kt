@@ -8,7 +8,7 @@ import com.abyss.tools.core.privilege.backend.rootsu.RootExecChannel
 import com.abyss.tools.core.privilege.backend.rootsu.RootShellOutcome
 import com.abyss.tools.core.privilege.backend.rootsu.RootSuBackend
 import com.abyss.tools.core.shell.RootShellGateway
-import java.io.File
+import com.abyss.tools.core.shell.SuLocator
 
 /**
  * U10 · Android 侧 Root 后端装配（N-RTB-001 FR-009/010，P4 批次）。
@@ -18,16 +18,12 @@ import java.io.File
  */
 object RootBackendAssembly {
 
-    /** su 存在性（PATH 枚举——只读探测；找不到返回 null）。 */
-    fun locateSuPath(): String? = runCatching { // 理由：文件系统探测异常按未找到处理（fail-closed 不猜可用）
-        val pathEnv = System.getenv("PATH") ?: return null
-        for (dir in pathEnv.split(File.pathSeparator)) {
-            if (dir.isBlank()) continue
-            val f = File(dir, "su")
-            if (f.isFile && f.canExecute()) return f.absolutePath
-        }
-        null
-    }.getOrNull() // 理由：同上——探测异常的落点就是「未找到 su」这一事实
+    /**
+     * su 存在性（PATH 枚举——只读探测；找不到返回 null）。
+     * F-5（P11-C）：唯一实现收敛至 `:core:shell` `SuLocator`——本装配（探测面）
+     * 与 `RootShellGateway`（执行面）同源，消除双实现行为漂移。
+     */
+    fun locateSuPath(): String? = SuLocator.locate()
 
     /**
      * 已安装 root 管理器家族（`<queries>` 声明后的包可见性探测；

@@ -2,7 +2,6 @@ package com.abyss.tools.core.shell
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -52,16 +51,8 @@ class RootShellGateway(
             }
         }
 
-    /** PATH 枚举定位 su（只读探测；找不到返回 null——不猜测默认路径之外的位置）。 */
-    private fun locateSu(): String? {
-        val pathEnv = System.getenv("PATH") ?: return null
-        for (dir in pathEnv.split(File.pathSeparator)) {
-            if (dir.isBlank()) continue
-            val candidate = File(dir, "su")
-            if (candidate.isFile && candidate.canExecute()) return candidate.absolutePath
-        }
-        return null
-    }
+    /** su 定位（F-5（P11-C）：全仓唯一实现 [SuLocator]——本网关执行面与 :app 探测装配同源）。 */
+    private fun locateSu(): String? = SuLocator.locate()
 
     /** 双流并发 + 看门狗超时 + 有界 join（ShizukuShellGateway.runWithGuards 同款纪律）。 */
     private fun runWithGuards(process: Process, options: ShellExecOptions): ShellResult {
