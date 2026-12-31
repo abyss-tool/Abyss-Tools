@@ -725,12 +725,16 @@ object ServiceRegistry {
         // ── N-VIZ-001 本地遥测（M3）──────────────────────────────────────
         // 仅挂采样器与诊断出口（零作业：WorkManager 周期任务只有用户在
         // 「设备健康时间线」页开启开关后才 enqueue —— 冷启动零后台动作）。
-        TelemetryHub.sampler = DeviceTelemetrySampler(appContext, shellGateway)
+        // F-3（P11-C）：后台只读命令改经归墟门面（I-10 同一取权链）——不再
+        // 直连 ShizukuShellGateway.shared；行为零变化（纯注入面迁移，
+        // 快照无能力时 fail-closed，与通道断开同收敛）。
+        TelemetryHub.sampler = DeviceTelemetrySampler(appContext, nexusShellGateway)
 
         // ── N-SCN-002 场景引擎自动套用 ─────────────────────────────────────
         // 仅挂周期核验的网关挂点（零作业：WorkManager 周期任务只有用户在场景
         // 引擎页开启自动套用后才 enqueue —— 冷启动零后台动作）。
-        ScenarioAutoApplyHub.gatewayProvider = { shellGateway }
+        // F-3（P11-C）：同上——经门面取权，销记后台直连口径差。
+        ScenarioAutoApplyHub.gatewayProvider = { nexusShellGateway }
         TelemetryDiagnostics.sink = TelemetryDiagnostics { msg ->
             DiagnosticsLog.warn(
                 DiagnosticsLog.Kind.GENERAL,
