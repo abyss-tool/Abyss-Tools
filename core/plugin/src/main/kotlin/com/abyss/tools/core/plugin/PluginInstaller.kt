@@ -203,6 +203,24 @@ class PluginInstaller(
     fun installApk(file: File): Result<Unit> = apkGateway.install(file)
 
     /**
+     * 按索引条目安装：索引声明了 `signatureSha256` 时以证书指纹钉死安装
+     *（镜像 / 清单劫持即便同时替换 APK 与 sha256，也无法伪造同指纹的签名
+     * 证书）；未声明则沿用无期望通道。插件索引无 versionCode 字段，版本门禁
+     * 置空（APK 完整性已由 sha256 侧链保证）。
+     */
+    fun installApk(file: File, entry: PluginIndexEntry): Result<Unit> {
+        val cert = entry.signatureSha256?.takeIf { it.isNotBlank() }
+        return if (cert != null) {
+            apkGateway.install(
+                file,
+                com.abyss.tools.core.update.InstallExpectation(expectedVersionCode = null, expectedSigningCertSha256 = cert),
+            )
+        } else {
+            apkGateway.install(file)
+        }
+    }
+
+    /**
      * APK 一条龙安装的阶段回调（UI 进度反馈用）。
      */
     enum class ApkPipelinePhase { DOWNLOADING, VERIFYING, INSTALLING, REGISTERING }
@@ -250,7 +268,7 @@ class PluginInstaller(
         }
         onPhase(ApkPipelinePhase.INSTALLING)
         // 网关为阻塞调用（等待系统安装结果广播）：切 IO 线程
-        val installed = withContext(Dispatchers.IO) { installApk(file) }
+        val installed = withContext(Dispatchers.IO) { installApk(file, entry) }
         // fold 为 inline —— onSuccess 内可直接调挂起函数（版本账本同步）
         return installed.fold(
             onSuccess = {

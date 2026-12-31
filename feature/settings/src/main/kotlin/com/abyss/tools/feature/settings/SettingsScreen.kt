@@ -172,6 +172,8 @@ fun SettingsSectionScreen(
     hudTheme: HudThemeController? = null,
     /** N-UI-005：外观三级详情页入口（app 壳 push Screen.AppearanceDetail）。 */
     onOpenAppearanceDetail: ((String) -> Unit)? = null,
+    // 主题中心入口（设置 → 界面 → 主题汇聚页）。
+    onOpenThemeHub: (() -> Unit)? = null,
     /** N-NXS-001：归墟引擎摘要（null = 权限分区不渲染归墟卡）。 */
     nexusSummary: NexusPermissionSummary? = null,
     /** N-NXS-001：前往归墟控制台（app 壳 push 独立路由 Screen.Nexus，M4 起）。 */
@@ -208,6 +210,7 @@ fun SettingsSectionScreen(
                 backgroundRepository = backgroundRepository,
                 wallpaper = wallpaper,
                 hudTheme = hudTheme,
+                onOpenThemeHub = onOpenThemeHub,
             )
             SettingsSections.UPDATE -> UpdateSectionPage(
                 settings = settings,

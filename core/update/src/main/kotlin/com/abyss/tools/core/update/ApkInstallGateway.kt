@@ -49,8 +49,11 @@ interface ApkInstallGateway {
  * 就地拦截，不再依赖系统返回难懂的 INSTALL_FAILED_* 错误码。
  */
 data class InstallExpectation(
-    /** 通道清单声明的 versionCode（下载的 APK 必须严格相等）。 */
-    val expectedVersionCode: Long,
+    /**
+     * 通道清单声明的 versionCode（下载的 APK 必须严格相等）。null = 不校验
+     * 版本号（插件索引无 versionCode 字段，仅做签名证书钉死的调用方使用）。
+     */
+    val expectedVersionCode: Long? = null,
     /**
      * 通道清单声明的 APK 签名证书 SHA-256 指纹（64 位小写十六进制；
      * B-18：深渊agent 通道必填）。null = 无指纹期望（自更新走

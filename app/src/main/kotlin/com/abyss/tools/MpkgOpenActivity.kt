@@ -88,29 +88,16 @@ class MpkgOpenActivity : ComponentActivity() {
             // 同款 ready 门控 —— §5 状态机）。合并批次：赛博朋克2077
             // 即本主题（HUD 主线），开关 = theme_cyberpunk。
             AbyssTheme(
-                dynamicColor = if (ready) registry.settings.dynamicColor else false,
-                mono = if (ready) registry.settings.monoTheme else false,
-                // 合并批次：赛博档同构接线（与主壳同源，竞态期诚实回落）。
-                cyberpunk = if (ready) registry.settings.cyberpunkTheme else false,
-                // 合并批次：强调色同源接线（竞态期回 EYE_RED 缺省）。
-                cyberpunkAccent = if (ready) registry.settings.cyberpunkAccent else CyberpunkAccent.EYE_RED,
-                // ARC-015 D-5：海报档同构接线（竞态期诚实回落关闭，与主壳
-                // 同款 ready 门控）。
-                stompbox = if (ready) registry.settings.stompboxTheme else false,
-                // ARC-016 D-5：毛线计数档同构接线（竞态期诚实回落关闭）。
-                tuft = if (ready) registry.settings.tuftTheme else false,
-                // ARC-017 D-5：花环月桂档同构接线（五档互斥，后开者胜）。
-                posy = if (ready) registry.settings.posyTheme else false,
-                // ARC-018 D-5：余烬缎带档同构接线（六档互斥，竞态期诚实回落关闭）。
-                ember = if (ready) registry.settings.emberTheme else false,
-                // ARC-019 D-5：象牙潮汐档同构接线（七档互斥，竞态期诚实回落关闭）。
-                ivory = if (ready) registry.settings.ivoryTheme else false,
-                // ARC-020 D-5：潮灯档同构接线（八档互斥，竞态期诚实回落关闭）。
-                tideLamp = if (ready) registry.settings.tideLampTheme else false,
-                // ARC-021 D-5：糖果转盘档同构接线（九档互斥，竞态期诚实回落
-                // 关闭 + 青机身缺省）。
-                candyWheel = if (ready) registry.settings.candyWheelTheme else false,
-                candyWheelBody = if (ready) registry.settings.candyWheelBody else CandyWheelBody.CYAN,
+                // 主题完全隔离批：装配点只传 themeId（九布尔经仓储投影）+ 主题
+                // 可玩选项值；档位知识归各主题包（AbyssThemeRegistry）。
+                themeId = registry.settings.themeId,
+                dynamicColor = registry.settings.dynamicColor,
+                // 合并批次：强调色同源接线（随机界面随机触发 / 设置页展示态
+                // 同一数据链；详见 CyberpunkAccentRandomizer）。
+                cyberpunkAccent = registry.settings.cyberpunkAccent,
+                // ARC-021 D-5：糖果转盘机身子档同构接线。
+                candyWheelBody = registry.settings.candyWheelBody,
+                themeOptions = registry.settings.themeOptions.snapshot,
             ) {
                 HudTheme(
                     enabled = ready && registry.settings.cyberpunkTheme,

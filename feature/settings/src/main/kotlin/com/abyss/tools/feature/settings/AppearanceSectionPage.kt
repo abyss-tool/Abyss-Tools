@@ -44,6 +44,8 @@ internal fun AppearanceSectionPage(
     wallpaper: InAppWallpaperController? = null,
     // N-UI-008：深渊 HUD 独立主题控制器（旁路皮肤，不互斥不联动不重置）。
     hudTheme: HudThemeController? = null,
+    // 主题中心入口（null = 未接线时不渲染入口，与三级入口同纪律）。
+    onOpenThemeHub: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -57,74 +59,21 @@ internal fun AppearanceSectionPage(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SectionHeader(title = "外观")
-            // ARC-012 §12.4：单色 Mono 开关（灰度入口，theme_mono_v1 控制
-            // 可见性；关闭即回滚，无需回滚二进制）
-            if (THEME_MONO_V1) {
+            // 主题完全隔离批：九张平铺主题开关卡收拢进「主题中心」汇聚页
+            //（全部主题 + 每档主题设置 / 玩法选项），本页只保留一级入口。
+            if (onOpenThemeHub != null) {
                 Box(Modifier.fillMaxWidth().entranceStagger(0)) {
-                    MonoThemeCard(settings)
-                }
-            }
-            // ARC-014 §9（FEAT-046 M2 命名）→ N-UI-008 合并批次：赛博朋克
-            // 2077 唯一主题卡（灰度入口，theme_cyberpunk_v1 控制可见性；
-            // 与单色界面互斥 —— 后开者胜，裁决在仓储写入侧）。合并批次：
-            // 「深渊 HUD」独立卡并入本卡（动效四档 + 内嵌预览随迁），HUD
-            // 渲染主线；强调色随界面导航随机换装。
-            if (THEME_CYBERPUNK_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(1)) {
-                    CyberpunkThemeCard(settings, hudTheme)
-                }
-            }
-            // ARC-015 §9：演出海报（Stompbox Gig）主题卡 —— 第三主题档，
-            // 灰度入口同构（与单色 / 赛博互斥 —— 后开者胜，写入侧裁决）。
-            if (THEME_STOMPBOX_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(2)) {
-                    StompboxThemeCard(settings)
-                }
-            }
-            // ARC-016 §9：毛线计数（Tuft Tally）主题卡 —— 第四主题档，
-            // 灰度入口同构（与单色 / 赛博 / 海报互斥 —— 后开者胜，写入侧裁决）。
-            if (THEME_TUFT_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(3)) {
-                    TuftTallyThemeCard(settings)
-                }
-            }
-            // ARC-017 §9：花环月桂（Posy Laurel）主题卡 —— 第五主题档，
-            // 灰度入口同构（与单色 / 赛博 / 海报 / 毛线计数互斥 —— 后开者胜）。
-            if (THEME_POSY_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(4)) {
-                    PosyLaurelThemeCard(settings)
-                }
-            }
-            // ARC-018 §9：余烬缎带（Ember Ribbon）主题卡 —— 第六主题档，
-            // 灰度入口同构（与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂互斥
-            // —— 后开者胜）。
-            if (THEME_EMBER_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(5)) {
-                    EmberRibbonThemeCard(settings)
-                }
-            }
-            // ARC-019 §9：象牙潮汐（Ivory Tide）主题卡 —— 第七主题档，
-            // 灰度入口同构（与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂 /
-            // 余烬缎带互斥 —— 后开者胜）。
-            if (THEME_IVORY_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(6)) {
-                    IvoryTideThemeCard(settings)
-                }
-            }
-            // ARC-020 §9：潮灯（Tide Lamp）主题卡 —— 第八主题档，灰度
-            // 入口同构（与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂 /
-            // 余烬缎带 / 象牙潮汐互斥 —— 后开者胜）。
-            if (THEME_TIDELAMP_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(7)) {
-                    TideLampThemeCard(settings)
-                }
-            }
-            // ARC-021 §9：糖果转盘（Candy Wheel）主题卡 —— 第九主题档，
-            // 灰度入口同构（与单色 / 赛博 / 海报 / 毛线计数 / 花环月桂 /
-            // 余烬缎带 / 象牙潮汐 / 潮灯互斥 —— 后开者胜）。
-            if (THEME_CANDYWHEEL_V1) {
-                Box(Modifier.fillMaxWidth().entranceStagger(8)) {
-                    CandyWheelThemeCard(settings)
+                    ListRowCard(
+                        icon = AbyssIcons.icon("theater"),
+                        title = "主题",
+                        badge = {
+                            StatusChip(
+                                text = com.abyss.tools.core.designsystem.theme.AbyssThemeRegistry.of(settings.themeId).displayName,
+                                tone = ChipTone.INFO,
+                            )
+                        },
+                        onClick = onOpenThemeHub,
+                    )
                 }
             }
             // N-WP-008 补丁（用户反馈）：系统壁纸桥独立一键启动卡 —— 与
