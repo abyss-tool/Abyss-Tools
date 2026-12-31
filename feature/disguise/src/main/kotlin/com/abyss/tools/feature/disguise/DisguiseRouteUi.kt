@@ -50,16 +50,21 @@ internal fun DisguiseRouteStrategyUi(
     evidence: EffectEvidence,
     verdict: EffectVerdict?,
     entries: List<SessionEntry>,
-    onRestore: (List<DisguiseRoute>) -> Unit,
+    onRestore: ((List<DisguiseRoute>) -> Unit)? = null,
     capabilities: Set<Capability> = emptySet(),
     oemTag: String? = null,
+    /** 嵌入 LazyColumn 时关掉自身滚动，避免嵌套滚动与无限高度约束。 */
+    scrollable: Boolean = true,
+    /** 独立页加屏边距；嵌入已有 padding 的页面时关掉，避免双重缩进。 */
+    screenPadding: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    val scrollState = rememberScrollState()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = AbyssSpacing.Screen),
+            .let { if (scrollable) it.verticalScroll(scrollState) else it }
+            .let { if (screenPadding) it.padding(horizontal = AbyssSpacing.Screen) else it },
         verticalArrangement = Arrangement.spacedBy(AbyssSpacing.Section),
     ) {
         StrategyTierCard(tier = tier, onTier = onTier)
@@ -196,7 +201,7 @@ internal fun VerdictBadge(verdict: EffectVerdict, verifiedAtText: String? = null
 @Composable
 internal fun RestorePlanCard(
     entries: List<SessionEntry>,
-    onRestore: (List<DisguiseRoute>) -> Unit,
+    onRestore: ((List<DisguiseRoute>) -> Unit)?,
 ) {
     val restorePlan = SessionLedger.restorePlan(entries)
     KeyValueCard(
@@ -206,10 +211,18 @@ internal fun RestorePlanCard(
             "顺序" to "后开先关",
         ),
     )
-    Button(onClick = { onRestore(restorePlan) }, enabled = restorePlan.isNotEmpty()) {
+    if (onRestore != null && restorePlan.isNotEmpty()) {
+        Button(onClick = { onRestore(restorePlan) }) {
+            Text(
+                text = "一键恢复",
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
+    } else {
         Text(
-            text = "一键恢复",
-            color = MaterialTheme.colorScheme.onPrimary,
+            text = "无需恢复",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
