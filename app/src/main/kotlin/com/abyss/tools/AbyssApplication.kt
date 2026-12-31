@@ -681,7 +681,8 @@ object ServiceRegistry {
         )
         nexusShellGateway = nexusFacade
         // 后台组件（Receiver / Service）经 ShellGatewayHub 取到同一份「内置优先」门面（ADR-024）
-        ShellGatewayHub.install { nexusFacade }
+        // ADR-025：后台组件的就绪判定与功能页门禁同口径（归墟可执行命令，或 Shizuku 已授权）
+        ShellGatewayHub.install({ nexusFacade }, { nexusRuntime.state.value.execReady })
         // 执行流水 → 输出小窗：功能页不必各自实现「显示输出与失败原因」。
         ExecJournal.addListener(execConsoleFeed)
         // Binder 死亡即旧 grant 全部失效（N-NXS-003）：门面缓存的凭证同步作废。
@@ -1023,7 +1024,8 @@ object ServiceRegistry {
             shell = nexusShellGateway,
             availabilityProvider = {
                 AnurAvailability(
-                    shizuku = ShizukuMonitor.current() is ShizukuStatus.Running,
+                    // ADR-025：shell 级通道由内置特权或 Shizuku 任一提供即可（不再只看 Shizuku 是否在运行）
+                    shizuku = ShellGatewayHub.isReady(),
                     root = false, // v1 只有一条 adb 通道，ROOT 与 SHIZUKU 同路执行
                     sdkInt = android.os.Build.VERSION.SDK_INT,
                 )

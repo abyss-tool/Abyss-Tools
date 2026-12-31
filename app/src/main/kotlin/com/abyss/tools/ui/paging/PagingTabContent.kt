@@ -30,6 +30,7 @@ import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
+import com.abyss.tools.core.shell.ChannelProvider
 import com.abyss.tools.core.shell.EffectStateStore
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.humanMessage
@@ -952,6 +953,10 @@ private fun PagingScreenRouter(
 /** core:shell 状态 → 仪表盘徽章语义（旧壳同款映射，私有镜像）。 */
 private fun ShizukuStatus.toShizukuUi(): ShizukuUi = when (val s = this) {
     ShizukuStatus.NotRunning -> ShizukuUi.NotRunning
-    is ShizukuStatus.Running ->
-        if (s.authorized) ShizukuUi.Authorized else ShizukuUi.RunningUnauthorized
+    is ShizukuStatus.Running -> when {
+        // ADR-025：归墟在提供通道时不说「Shizuku 已授权」，按实际通道说话
+        s.provider == ChannelProvider.NEXUS -> ShizukuUi.BuiltinReady
+        s.authorized -> ShizukuUi.Authorized
+        else -> ShizukuUi.RunningUnauthorized
+    }
 }

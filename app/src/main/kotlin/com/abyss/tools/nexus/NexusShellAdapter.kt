@@ -136,12 +136,12 @@ class NexusShellAdapter(
         // 两条通道都没有：能判定 Shizuku 状态就说清是哪一步没到位，否则说清出路
         when (val status = runCatching { channelStatus() }.getOrNull()) {
             ShizukuStatus.NotRunning -> return ShizukuUnavailableException(
-                "Shizuku 未运行：请先启动 Shizuku（无线调试或连接电脑激活），归墟引擎也未激活",
+                "Shizuku 未运行：可到归墟引擎页启用内置特权，或启动 Shizuku（无线调试或连接电脑激活）后重试",
             ) to ExecChannelIssue.NOT_RUNNING
 
             is ShizukuStatus.Running -> if (!status.authorized) {
                 return ShizukuUnavailableException(
-                    "Shizuku 已运行但未授权本应用：请在 Shizuku 的授权管理中允许",
+                    "Shizuku 已运行但未授权本应用：可在 Shizuku 的授权管理中允许，或到归墟引擎页启用内置特权",
                 ) to ExecChannelIssue.NOT_AUTHORIZED
             }
 

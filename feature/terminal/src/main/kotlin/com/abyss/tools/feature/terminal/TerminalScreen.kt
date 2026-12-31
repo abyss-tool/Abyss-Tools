@@ -96,6 +96,7 @@ import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShellResult
 import com.abyss.tools.core.shell.ShellGateway
+import com.abyss.tools.core.shell.PrivilegeChannel
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.linuxruntime.LinuxTerminalBackend
 import com.abyss.tools.core.plugin.LinuxRuntimePhase
@@ -597,10 +598,8 @@ private fun TerminalHeader(
     }
 }
 
-private fun shizukuChipText(status: ShizukuStatus): String = when (status) {
-    is ShizukuStatus.Running -> if (status.authorized) "Shizuku 已授权" else "Shizuku 未授权"
-    ShizukuStatus.NotRunning -> "Shizuku 未运行"
-}
+// ADR-025：按实际通道说话（内置特权就绪时不再误称 Shizuku）
+private fun shizukuChipText(status: ShizukuStatus): String = PrivilegeChannel.label(status)
 
 private fun shizukuChipTone(status: ShizukuStatus): ChipTone = when (status) {
     is ShizukuStatus.Running -> if (status.authorized) ChipTone.OK else ChipTone.WARN

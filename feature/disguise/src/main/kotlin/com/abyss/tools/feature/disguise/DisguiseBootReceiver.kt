@@ -9,9 +9,7 @@ import android.os.SystemClock
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.shell.BatteryCommands
 import com.abyss.tools.core.shell.ShellExecOptions
-import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ShellGatewayHub
-import com.abyss.tools.core.shell.ShizukuStatus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -79,7 +77,8 @@ class DisguiseBootReceiver : BroadcastReceiver() {
 
     private suspend fun attemptRestore(context: Context, attempt: Int) {
         val settings = DisguiseSettings(context)
-        val authorized = (ShizukuMonitor.current() as? ShizukuStatus.Running)?.authorized == true
+        // ADR-025：内置特权就绪或 Shizuku 已授权都算通道可用，不再只看 Shizuku
+        val authorized = ShellGatewayHub.isReady()
         val decision = DisguiseBootPolicy.decide(
             signalOptIn = settings.signalRestoreOnBoot,
             signalActive = settings.signalActive,

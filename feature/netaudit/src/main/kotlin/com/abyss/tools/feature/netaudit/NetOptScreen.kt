@@ -56,6 +56,7 @@ import com.abyss.tools.core.shell.EffectState
 import com.abyss.tools.core.shell.NetDiagCommands
 import com.abyss.tools.core.shell.NetTuneActions
 import com.abyss.tools.core.shell.ShellGateway
+import com.abyss.tools.core.shell.PrivilegeChannel
 import com.abyss.tools.core.shell.ShizukuStatus
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -586,13 +587,13 @@ internal fun ShizukuInlineWarn(shizukuStatus: ShizukuStatus) {
             .padding(16.dp),
     ) {
         StatusChip(
-            text = if (running == null) "Shizuku 未运行" else "Shizuku 未授权",
+            text = PrivilegeChannel.gateTitle(shizukuStatus),
             tone = ChipTone.WARN,
         )
         Spacer(Modifier.size(6.dp))
         // keep-text: 授权引导（未授权态的指路一句话）
         Text(
-            text = "授权入口在仪表盘 / 系统控制中心，授权后回本页点刷新",
+            text = PrivilegeChannel.gateHint(shizukuStatus),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

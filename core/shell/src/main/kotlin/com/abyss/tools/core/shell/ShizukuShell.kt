@@ -23,6 +23,18 @@ import kotlin.concurrent.thread
  * v0.8.5：服务端可能是任意 Shizuku 兼容变体（Shizuku / Shevery /
  * Shizuku+ / Sui…），客户端 binder 机制对变体透明 —— 状态语义不变。
  */
+/**
+ * shell 级执行通道由谁提供。只影响界面文案「按实际通道说话」，放行判定不看它
+ * （放行只看 [ShizukuStatus.Running.authorized]，见 [PrivilegeChannel]）。
+ */
+enum class ChannelProvider {
+    /** Shizuku 兼容服务（官方 / 变体 / Sui）。 */
+    SHIZUKU,
+
+    /** 归墟常驻服务（内置特权，与 Shizuku 是否安装、是否运行无关）。 */
+    NEXUS,
+}
+
 sealed interface ShizukuStatus {
     val binderAlive: Boolean
 
@@ -55,6 +67,12 @@ sealed interface ShizukuStatus {
          * 同纪律（SHL-004 v0.2）。
          */
         val followStartupVariants: List<String> = emptyList(),
+        /**
+         * 通道提供方（默认 Shizuku）。由 [PrivilegeChannel] 在归墟常驻服务就绪时折成
+         * `authorized = true, provider = NEXUS` 的有效状态 —— 界面据此说「内置特权」
+         * 而不是误称 Shizuku。
+         */
+        val provider: ChannelProvider = ChannelProvider.SHIZUKU,
     ) : ShizukuStatus {
         override val binderAlive: Boolean get() = true
 

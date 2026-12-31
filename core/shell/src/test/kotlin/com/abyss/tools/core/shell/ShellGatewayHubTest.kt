@@ -1,7 +1,9 @@
 package com.abyss.tools.core.shell
 
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 后台组件的门面入口：已装配取宿主门面，未装配或装配失效时回落 Shizuku 共享实例。 */
@@ -10,6 +12,21 @@ class ShellGatewayHubTest {
     @After
     fun tearDown() {
         ShellGatewayHub.reset()
+    }
+
+    @Test
+    fun readinessFollowsHostDecisionAndResets() {
+        val installed: ShellGateway = ShellGateway { Result.failure(UnsupportedOperationException("测试网关")) }
+        var nexusReady = false
+        ShellGatewayHub.install({ installed }, { nexusReady })
+        // 纯 JVM 下 Shizuku 不可达：就绪与否只由宿主判定决定
+        assertFalse(ShellGatewayHub.isReady())
+        nexusReady = true
+        assertTrue(ShellGatewayHub.isReady())
+        assertSame(installed, ShellGatewayHub.gateway())
+        ShellGatewayHub.reset()
+        nexusReady = false
+        assertFalse(ShellGatewayHub.isReady())
     }
 
     @Test

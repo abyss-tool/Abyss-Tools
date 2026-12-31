@@ -20,10 +20,31 @@ object ShellGatewayHub {
     @Volatile
     private var factory: (() -> ShellGateway)? = null
 
+    /** 宿主装配的「特权通道就绪」判定（归墟可执行命令或 Shizuku 已授权）；未装配时只看 Shizuku。 */
+    @Volatile
+    private var readiness: (() -> Boolean)? = null
+
     /** 宿主装配门面工厂；重复调用以最后一次为准。 */
     fun install(factory: () -> ShellGateway) {
         this.factory = factory
     }
+
+    /**
+     * 宿主同时装配门面工厂与就绪判定（ADR-025）。[ready] 返回 true 表示归墟常驻服务
+     * 能执行命令 —— 后台组件（开机还原等）据此决定是否尝试，而不是只看 Shizuku 是否授权。
+     */
+    fun install(factory: () -> ShellGateway, ready: () -> Boolean) {
+        this.factory = factory
+        this.readiness = ready
+    }
+
+    /**
+     * 特权通道是否可用：宿主判定归墟就绪，或 Shizuku 已授权本应用。
+     * 放行口径与功能页门禁一致（[PrivilegeChannel]），后台组件不必各自感知归墟。
+     */
+    fun isReady(): Boolean =
+        readiness?.invoke() == true ||
+            (ShizukuMonitor.current() as? ShizukuStatus.Running)?.authorized == true
 
     /** 当前后台门面：已装配取宿主门面，否则回落 Shizuku 共享实例。 */
     fun gateway(): ShellGateway =
@@ -33,5 +54,6 @@ object ShellGatewayHub {
     /** 测试用：恢复未装配状态。 */
     fun reset() {
         factory = null
+        readiness = null
     }
 }
