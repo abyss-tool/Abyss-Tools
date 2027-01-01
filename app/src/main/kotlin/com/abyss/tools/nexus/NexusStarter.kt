@@ -26,6 +26,19 @@ object NexusStarter {
     fun adbCommand(apkPath: String): String = commandSpec(apkPath).adbCommand()
 
     /**
+     * 无线路线的启动命令：设备端经 adbd shell **直接执行** app_process。
+     *
+     * 与 [adbCommand]（电脑路线——`adb shell` 前缀是给电脑上的 adb 客户端用的）不同：
+     * 无线路线已在设备 shell 会话内，直接跑 [NexusStartSpec.shellCommand]；
+     * 历史版本误用 [adbCommand] 导致设备端去找并不存在的本机 adb 客户端（M7 审查修复项）。
+     * 外层 setsid / nohup 保证无线连接断开后常驻服务继续运行；引号按 shell 规则内嵌。
+     */
+    fun wirelessStartShell(spec: NexusStartSpec): String {
+        val start = spec.shellCommand().replace("'", "'\\''")
+        return "(setsid sh -c '$start' </dev/null >/dev/null 2>&1 || nohup sh -c '$start' </dev/null >/dev/null 2>&1) &"
+    }
+
+    /**
      * 组装启动规格（纯函数——不执行）：宿主环境不合规（BOOTCLASSPATH 缺失
      * 且无 .pb 回退 / 差异越界）时 Result.failure，由调用方转人话 EnvMissing。
      */
