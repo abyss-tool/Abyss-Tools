@@ -155,7 +155,7 @@ class AgentToolExecutorTest {
         val text = executor.describe()
         assertTrue(text.contains("battery.spoof"))
         // 可选参数带问号、必填参数不带
-        assertTrue(text.contains("level,status?,ac?,usb?"))
+        assertTrue(text.contains("level, status?, ac?, usb?"))
         assertTrue(executor.describe("demoMode.exit")!!.contains("风险 PRIVILEGED"))
     }
 
