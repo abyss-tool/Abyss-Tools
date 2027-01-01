@@ -45,7 +45,7 @@ object NexusBinderPusher {
         // 理由：各版本形参个数不同（Android 14 起多一个 int），按类型逐个填值而不是写死签名
         val method = manager.javaClass.methods.firstOrNull { it.name == "getContentProviderExternal" } ?: return null
         var strings = 0
-        val args = method.parameterTypes.map { type ->
+        val args: Array<Any?> = method.parameterTypes.map<Any?> { type ->
             when (type) {
                 String::class.java -> if (strings++ == 0) NexusBinderProvider.AUTHORITY else TAG
                 Int::class.javaPrimitiveType -> 0
