@@ -17,6 +17,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -100,20 +101,32 @@ internal fun TerminalGridView(
     val keyboard = LocalSoftwareKeyboardController.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
-    val pendingBackspace = remember { mutableListOf<Job>() }
+    var pendingBackspaces by remember { mutableIntStateOf(0) }
+    var backspaceJob by remember { mutableStateOf<Job?>(null) }
 
     fun focusTerminal() {
         runCatching { focusRequester.requestFocus() }
         keyboard?.show()
     }
 
+    /** 组词开始：取消可能误发的退格（部分输入法开始组词时会先删掉光标前一个字符做探测）。 */
+    fun cancelBackspaces() {
+        backspaceJob?.cancel()
+        backspaceJob = null
+        pendingBackspaces = 0
+    }
+
     /** 退格延迟发送：中文输入法开始组词时会先删掉哨兵空格探测，期间出现组词即取消，避免误发退格。 */
     fun scheduleBackspace() {
-        pendingBackspace.forEach { it.cancel() }
-        pendingBackspace.clear()
-        pendingBackspace += scope.launch {
+        // 连按 / 长按退格会连续把文本框删空：逐次计数，延迟后按次数一并补发。
+        // 此前每次新事件都取消上一次，按住退格删一个词只会删掉一个字符。
+        pendingBackspaces++
+        backspaceJob?.cancel()
+        backspaceJob = scope.launch {
             delay(BACKSPACE_DEBOUNCE_MS)
-            driver.sendKey(TerminalInput.BACKSPACE)
+            val count = pendingBackspaces
+            pendingBackspaces = 0
+            repeat(count) { driver.sendKey(TerminalInput.BACKSPACE) }
         }
     }
 
@@ -182,8 +195,7 @@ internal fun TerminalGridView(
             onValueChange = { next ->
                 if (next.composition != null) {
                     // 正在组词（中文 / 拼音）：先不发，等上屏；并取消可能误发的退格。
-                    pendingBackspace.forEach { it.cancel() }
-                    pendingBackspace.clear()
+                    cancelBackspaces()
                     field = next
                     return@BasicTextField
                 }
@@ -202,7 +214,11 @@ internal fun TerminalGridView(
                                 ctrlLatched = false
                             }
                             altLatched -> {
-                                inserted.firstOrNull()?.let { first -> driver.sendKey("${TerminalInput.ESC}$first") }
+                                // Alt + 字母按 xterm 惯例发小写（Shift 同时按下才发大写）
+                                inserted.firstOrNull()?.let { first ->
+                                    val letter = if (first.isLetter()) (if (first.isUpperCase()) first else first.lowercaseChar()) else first
+                                    driver.sendKey("${TerminalInput.ESC}$letter")
+                                }
                                 altLatched = false
                             }
                             inserted.isNotEmpty() -> driver.sendInput(inserted.replace("\n", "\r"))
@@ -225,7 +241,8 @@ internal fun TerminalGridView(
                     detectTapGestures(
                         onTap = {
                             scrollOffset = 0
-                            focusTerminal()
+                            // 启动动画播放中：点一下只跳过动画、不弹键盘，再点一下才进入输入
+                            if (driver.splashPlaying) driver.skipSplash() else focusTerminal()
                         },
                         onLongPress = { offset ->
                             val row = (offset.y / cell.height).toInt().coerceIn(0, rows - 1)
@@ -283,6 +300,7 @@ internal fun TerminalGridView(
         onKey = { key -> driver.sendKey(key) },
         onPaste = { text -> driver.paste(text) },
         clipboardText = { clipboard.getText()?.text.orEmpty() },
+        onSplash = { driver.playSplash() },
         onCopyScreen = {
             val text = synchronized(driver.emulator) {
                 driver.emulator.screenLines().joinToString("\n") { it.plainText().trimEnd() }
@@ -403,6 +421,7 @@ private fun TerminalExtraKeysRow(
     onKey: (String) -> Unit,
     onPaste: (String) -> Unit,
     clipboardText: () -> String,
+    onSplash: () -> Unit,
     onCopyScreen: () -> Unit,
 ) {
     Row(
@@ -432,6 +451,7 @@ private fun TerminalExtraKeysRow(
         ExtraKey("^C", TerminalInput.ctrl('C') ?: TerminalInput.ESC, onKey)
         ExtraKey("^D", TerminalInput.ctrl('D') ?: TerminalInput.ESC, onKey)
         TextButton(onClick = { onPaste(clipboardText()) }) { Text("粘贴") }
+        TextButton(onClick = onSplash) { Text("动画") }
         TextButton(onClick = onCopyScreen) { Text("复制屏") }
     }
 }

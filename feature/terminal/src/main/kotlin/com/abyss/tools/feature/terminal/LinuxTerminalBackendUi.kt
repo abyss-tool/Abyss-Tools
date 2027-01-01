@@ -18,6 +18,7 @@ import com.abyss.tools.core.linuxruntime.LinuxTerminalBackend
 import com.abyss.tools.core.linuxruntime.LinuxUnavailableException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -43,7 +44,7 @@ internal class LinuxPtyDriver(
     val shell: LinuxShell,
     initialCols: Int,
     initialRows: Int,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val onEof: (String) -> Unit,
 ) {
     val emulator = TerminalEmulator(initialCols, initialRows)
@@ -55,6 +56,21 @@ internal class LinuxPtyDriver(
     private val output = FileOutputStream(shell.fd.fileDescriptor)
     private val utf8 = Utf8Chunker()
 
+    /** 启动动画：播放期间的输出暂存在 [held]，落幕后按原顺序放出（见 [emit]）。 */
+    private val splashLock = Any()
+    private val held = StringBuilder()
+    private var splashHolding = false
+    private var splashCols = 0
+    private var splashRows = 0
+
+    /** 启动动画正在播放。 */
+    @Volatile
+    var splashPlaying: Boolean = false
+        private set
+
+    @Volatile
+    private var closed = false
+
     init {
         scope.launch(Dispatchers.IO) {
             try {
@@ -63,7 +79,7 @@ internal class LinuxPtyDriver(
                     val count = input.read(buffer)
                     if (count < 0) break
                     val text = utf8.push(buffer, count)
-                    if (text.isNotEmpty()) append(text)
+                    if (text.isNotEmpty()) emit(text)
                 }
             } catch (_: IOException) {
                 // 描述符已关闭：属于正常退出路径
@@ -79,16 +95,118 @@ internal class LinuxPtyDriver(
         revision.longValue += 1L
     }
 
+    /** 终端输出唯一入口：启动动画播放期间先暂存（否则提示符会插进画面中间），落幕后按原顺序放出。 */
+    private fun emit(text: String) {
+        val pass = synchronized(splashLock) {
+            when {
+                !splashHolding -> true
+                // 暂存超过上限：立即停止暂存，宁可画面被打断也不吃内存
+                held.length + text.length > HELD_LIMIT_CHARS -> {
+                    splashHolding = false
+                    true
+                }
+                else -> {
+                    held.append(text)
+                    false
+                }
+            }
+        }
+        if (pass) append(text)
+    }
+
+    /**
+     * 播放启动动画（深渊龙卷 → 静态 ABYSS 字标 + Linux 企鹅）。
+     * 帧的写入与「是否仍在播放」都在 [splashLock] 内判断，[skipSplash] / [finishSplash] 走同一把锁，
+     * 所以跳过之后不会再有迟到的帧盖到静态标志上。
+     */
+    fun playSplash() {
+        if (closed || splashPlaying) return
+        val layout = TerminalSplash.Layout(emulator.cols, emulator.rows)
+        if (!TerminalSplash.fits(layout.cols, layout.rows)) return
+        synchronized(splashLock) {
+            held.setLength(0)
+            splashHolding = true
+        }
+        splashPlaying = true
+        synchronized(emulator) {
+            splashCols = emulator.cols
+            splashRows = emulator.rows
+            emulator.feed(TerminalSplash.begin(layout, emulator.cursorRow, emulator.rows))
+        }
+        revision.longValue += 1L
+        scope.launch(Dispatchers.Default) { runSplash() }
+    }
+
+    private suspend fun runSplash() {
+        var index = 0
+        while (index < TerminalSplash.FRAME_COUNT) {
+            var resized = false
+            synchronized(splashLock) {
+                if (!splashHolding) return
+                synchronized(emulator) {
+                    // 网格行列变了（开场时界面刚算出真实尺寸，或播放途中旋转 / 改字号）：原地重画会错位，
+                    // 清屏后把动画区挪到屏幕顶部；刚开始播的从头重放，已播大半的直接落幕
+                    if (emulator.cols != splashCols || emulator.rows != splashRows) {
+                        emulator.feed("${TerminalSplash.ESC}[H${TerminalSplash.ESC}[2J${TerminalSplash.ESC}7")
+                        splashCols = emulator.cols
+                        splashRows = emulator.rows
+                        if (index < SPLASH_RESIZE_RESTART_FRAMES) index = -1 else resized = true
+                    } else {
+                        val layout = TerminalSplash.Layout(emulator.cols, emulator.rows)
+                        emulator.feed(TerminalSplash.restore() + TerminalSplash.frame(layout, index))
+                    }
+                }
+            }
+            if (resized) break
+            revision.longValue += 1L
+            index++
+            delay(TerminalSplash.FRAME_INTERVAL_MS)
+        }
+        finishSplash()
+    }
+
+    /** 立即结束启动动画（点按画面 / 按键时触发）；没在播放时什么也不做。 */
+    fun skipSplash() {
+        synchronized(splashLock) { if (!splashHolding) return }
+        finishSplash()
+    }
+
+    /** 落幕：写下静态标志，再按原顺序放出动画期间暂存的输出。 */
+    private fun finishSplash() {
+        val buffered = synchronized(splashLock) {
+            if (!splashHolding) return
+            splashHolding = false
+            synchronized(emulator) {
+                val layout = TerminalSplash.Layout(emulator.cols, emulator.rows)
+                if (TerminalSplash.fits(layout.cols, layout.rows)) {
+                    emulator.feed(TerminalSplash.end(layout, SPLASH_SUBTITLE) + TerminalSplash.newline())
+                }
+            }
+            val text = held.toString()
+            held.setLength(0)
+            text
+        }
+        splashPlaying = false
+        append(buffered)
+    }
+
     fun send(text: String): Boolean = write(text.toByteArray(Charsets.UTF_8))
 
     /** 写入一段按键序列（方向键 / Ctrl 组合 / 功能键等）：原样发送，不经软键盘输入的清理。 */
-    fun sendKey(sequence: String): Boolean = send(sequence)
+    fun sendKey(sequence: String): Boolean {
+        if (splashPlaying) skipSplash()
+        return send(sequence)
+    }
 
     /** 软键盘输入：去掉会让 PTY 误判为控制序列的 ESC 后发送。 */
-    fun sendInput(text: String): Boolean = send(TerminalInput.sanitized(text))
+    fun sendInput(text: String): Boolean {
+        if (splashPlaying) skipSplash()
+        return send(TerminalInput.sanitized(text))
+    }
 
     /** 粘贴：换行统一成回车；shell 开启括号粘贴模式时整段包裹，避免编辑器把粘贴内容当击键执行。 */
     fun paste(text: String): Boolean {
+        if (splashPlaying) skipSplash()
         val clean = text.trimEnd('\n')
         if (clean.isEmpty()) return true
         val wrapped = synchronized(emulator) { TerminalInput.paste(emulator, clean) }
@@ -110,12 +228,28 @@ internal class LinuxPtyDriver(
     }.getOrDefault(false)
 
     fun close() {
+        closed = true
+        // 动画随之作废：暂存的输出不再放出，动画协程下一轮检查后自行退出
+        synchronized(splashLock) {
+            splashHolding = false
+            held.setLength(0)
+        }
+        splashPlaying = false
         runCatching { output.close() }
         shell.close()
     }
 
     companion object {
         const val READ_CHUNK_BYTES = 4096
+
+        /** 启动动画落幕后静态标志下方的一行说明。 */
+        const val SPLASH_SUBTITLE = "Linux 环境 · 终端已就绪"
+
+        /** 启动动画期间最多暂存的输出量（字符）；超过即停止暂存、直接写出。 */
+        const val HELD_LIMIT_CHARS = 256 * 1024
+
+        /** 启动动画开始后的前几帧内遇到尺寸变化视为「尺寸刚定下来」，从头重放而不是直接落幕。 */
+        const val SPLASH_RESIZE_RESTART_FRAMES = 6
     }
 }
 
@@ -166,6 +300,9 @@ internal class LinuxTerminalController(private val backend: LinuxTerminalBackend
     @Volatile private var driver: LinuxPtyDriver? = null
     @Volatile private var opening = false
 
+    /** 启动动画每次打开页面只播一次（重连 / 重试不重复）。 */
+    private var splashPlayed = false
+
     /** 最近一次打开失败的原因（人话）；打开成功或重试时清空。 */
     @Volatile var lastError: String? = null
         private set
@@ -189,6 +326,10 @@ internal class LinuxTerminalController(private val backend: LinuxTerminalBackend
                     driver = opened
                     lastError = null
                     onState(TerminalBackend.LINUX, "已连接 Linux 会话", backend.status.value.hostType)
+                    if (!splashPlayed) {
+                        splashPlayed = true
+                        opened.playSplash()
+                    }
                 },
                 onFailure = { error ->
                     val reason = (error as? LinuxUnavailableException)?.reason
