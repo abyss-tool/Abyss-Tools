@@ -181,7 +181,7 @@ object MultiBackendAssembly {
 
     /**
      * 无线调试通道的装配桥：协议由 `core:shell` 的纯 JVM 实现 [WirelessAdb] 承担，
-     * 配对密钥留在应用私有目录（[AdbKeyStore]），连接地址只记在内存（断开即忘）。
+     * 配对密钥由 [AdbKeyStore]（生产 = AndroidKeyStore 迁移桥，DL-029）保管，连接地址只记在内存（断开即忘）。
      * 阻塞 IO 一律下沉 [Dispatchers.IO]。
      */
     class WirelessChannelImpl(

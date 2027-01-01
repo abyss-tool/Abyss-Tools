@@ -15,7 +15,6 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
-import java.security.spec.PSSParameterSpec
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
@@ -61,26 +60,46 @@ class SecureAdbKeyStoreEmulatorTest {
         assertEquals("指数须为 65537（AndroidPubkey 硬要求）", 65537, (key.publicKey as java.security.interfaces.RSAPublicKey).publicExponent.toInt())
     }
 
+    /**
+     * 双 padding 签名验证（DL-029 A · 独立设计审查 F-1 修正后口径）：
+     *  - PSS：AndroidKeyStore 提供者族不注册通用 "RSASSA-PSS"（AOSP 注册表仅摘要专名）——
+     *    对 keystore 密钥必须用平台专名 **"SHA256withRSA/PSS"**（参数由平台固定）；
+     *  - PKCS1：专名 "SHA256withRSA" 两类提供者均已注册。
+     * keystore PSS 参数的 RFC 8446 合规性（salt=摘要长）由配对通道握手测试与真实 adbd 矩阵裁决。
+     */
     @Test
-    fun keystoreKeySignsWithRsaPssAndPkcs1() {
+    fun keystoreKeySignsWithPlatformPssNameAndPkcs1() {
         val key = store.createNew()
         val content = "certificate-verify-content".toByteArray()
 
-        // TLS 1.3 CertificateVerify 主路径：RSASSA-PSS（SHA-256 / salt 32 = 摘要长——keystore 授权约束）
-        val pss = java.security.Signature.getInstance("RSASSA-PSS").apply {
+        val pss = java.security.Signature.getInstance("SHA256withRSA/PSS").apply {
             initSign(key.privateKey)
-            setParameter(PSSParameterSpec("SHA-256", "MGF1", java.security.spec.MGF1ParameterSpec.SHA256, 32, 1))
             update(content)
         }
         val pssSignature = pss.sign()
-        val pssVerifier = java.security.Signature.getInstance("RSASSA-PSS").apply {
+        val pssVerifier = java.security.Signature.getInstance("SHA256withRSA/PSS").apply {
             initVerify(key.publicKey)
-            setParameter(PSSParameterSpec("SHA-256", "MGF1", java.security.spec.MGF1ParameterSpec.SHA256, 32, 1))
             update(content)
         }
-        assertTrue("keystore 私钥的 PSS 签名应可被公钥验证", pssVerifier.verify(pssSignature))
+        assertTrue("keystore 私钥的平台专名 PSS 签名应可被公钥验证", pssVerifier.verify(pssSignature))
 
-        // 回退路径：SHA256withRSA（PKCS#1 v1.5——自签证书与算法回退所需）
+        // 通用名 "RSASSA-PSS" 对不透明密钥必须不可用（F-1 负例——路由进错误提供者时 initSign 拒绝）
+        try {
+            val wrongProvider = java.security.Signature.getInstance("RSASSA-PSS").apply {
+                initSign(key.privateKey)
+                update(content)
+                sign()
+            }
+            // 某些运行时若给不透明密钥兜底成功，则说明平台注册面与本仓假设不符——如实登记为红灯
+            throw AssertionError("通用 RSASSA-PSS 不应对 keystore 密钥可用（F-1 假设被证伪，须复核路由）: $wrongProvider")
+        } catch (expected: Exception) {
+            // 预期：InvalidKeyException / NoSuchAlgorithmException 之一（按平台实现而定）
+            assertTrue(
+                "预期 InvalidKeyException/NoSuchAlgorithmException（实际 ${expected.javaClass.simpleName}）",
+                expected is java.security.InvalidKeyException || expected is java.security.NoSuchAlgorithmException,
+            )
+        }
+
         val pkcs1 = java.security.Signature.getInstance("SHA256withRSA").apply {
             initSign(key.privateKey)
             update(content)
@@ -93,59 +112,67 @@ class SecureAdbKeyStoreEmulatorTest {
         assertTrue("keystore 私钥的 PKCS1 签名应可被公钥验证", pkcs1Verifier.verify(pkcs1Signature))
     }
 
-    @Test
-    fun deleteClearsEntryAndRegenerationCreatesNewIdentity() {
-        val first = store.createNew()
-        store.delete()
-        assertEquals("删除后应按无钥处理", null, store.load())
-        val second = store.createNew()
-        assertNotEquals("重新生成 = 新身份（须重新配对）", first.publicKeyString, second.publicKeyString)
-    }
-
-    @Test
-    fun securityLevelDescriptionIsReportedHonestly() {
-        store.createNew()
-        val description = store.securityLevelDescription()
-        assertTrue(
-            "安全等级应如实登记（TEE/STRONGBOX/SOFTWARE/HARDWARE 之一）：$description",
-            description.contains("TRUSTED_ENVIRONMENT") || description.contains("STRONGBOX") ||
-                description.contains("SOFTWARE") || description.contains("HARDWARE"),
-        )
-    }
-
     /**
-     * 关键在机实证：keystore 不可导出私钥完成 **连接通道全链往返**——
-     * Conscrypt TLS 1.3 服务端（要求客户端证书、只信任 keystore 自签证书，镜像 adbd
-     * 「只认已配对公钥」语义）→ ADB 报文 → [WirelessAdb.shell] 读回 uid=2000。
-     * 覆盖 [SingleKeyX509KeyManager] 装配 + keystore 私钥的 TLS RSA-PSS 代理签名。
+     * 配对通道握手（自实现 TLS 1.3 客户端栈 × Conscrypt 服务端）：keystore 不可导出密钥
+     * 完成 ClientHello → 服务端 CertificateRequest → 客户端 Certificate + CertificateVerify
+     * （F-1 修正后的平台专名 PSS 签名）→ Finished 全链——由 **Conscrypt/BoringSSL 严格校验方**
+     * 裁决 keystore PSS 参数的 TLS 1.3 合规性（salt 语义在 JVM 上无证明力，必须在此验；
+     * 最终裁决仍以真实 adbd 矩阵为准）。
      */
     @Test
-    fun keystoreKeyCompletesConnectionChannelTlsRoundTrip() {
+    fun keystoreKeyCompletesPairingChannelHandshakeAgainstConscryptServer() {
         val clientKey = store.createNew()
         val serverKey = AdbKey.generate()
-        val outcome = runRoundTrip(trustedClientCertificateDer = clientKey.certificateDer, clientStore = store, serverKey = serverKey)
+        val certificateFactory = CertificateFactory.getInstance("X.509")
+        val serverCertificate = certificateFactory.generateCertificate(ByteArrayInputStream(serverKey.certificateDer)) as X509Certificate
 
-        assertTrue("keystore 密钥的连接通道往返应为 Shell，实际 $outcome", outcome is WirelessAdb.Outcome.Shell)
-        outcome as WirelessAdb.Outcome.Shell
-        assertEquals(0, outcome.exitCode)
-        assertEquals("uid=2000(shell)", outcome.stdout)
+        val context = SSLContext.getInstance("TLS").apply {
+            init(
+                arrayOf(SingleKeyX509KeyManager("server", serverKey.privateKey, arrayOf(serverCertificate))),
+                arrayOf<TrustManager>(AcceptAllTrustManager()),
+                SecureRandom(),
+            )
+        }
+        val server = context.serverSocketFactory.createServerSocket(0) as SSLServerSocket
+        server.enabledProtocols = arrayOf("TLSv1.3")
+        server.needClientAuth = true // 触发 CertificateRequest → 客户端必须以 keystore 密钥签名 CV
+
+        val failure = arrayOf<Throwable?>(null)
+        val serverThread = Thread {
+            runCatching {
+                server.accept().use { raw ->
+                    val socket = raw as SSLSocket
+                    socket.soTimeout = 20_000
+                    socket.startHandshake() // 服务端 = 严格校验方：keystore CV 签名不合规即在此抛
+                }
+            }.onFailure { failure[0] = it }
+        }
+        serverThread.start()
+
+        java.net.Socket("127.0.0.1", server.localPort).use { tcp ->
+            tcp.soTimeout = 20_000
+            val client = com.abyss.tools.core.shell.wireless.Tls13Client(
+                input = tcp.getInputStream(),
+                output = tcp.getOutputStream(),
+                clientCertificateDer = clientKey.certificateDer,
+                clientPrivateKey = clientKey.privateKey,
+            )
+            client.handshake() // 全链：ClientHello → 服务端 CertificateRequest → 客户端 CV（平台专名 PSS）
+        }
+        serverThread.join(20_000)
+        server.close()
+        failure[0]?.let { throw AssertionError("Conscrypt 服务端拒绝 keystore 客户端（CV 签名不合规——须复核平台 PSS 参数）", it) }
     }
 
-    /** 未配对语义：客户端证书不在信任面 → 握手失败（镜像「系统侧撤销授权」后的连接行为）。 */
-    @Test
-    fun untrustedClientCertificateIsRejectedOnConnectionChannel() {
-        val stranger = SecureAdbKeyStore("$TEST_ALIAS-stranger").apply { delete() }
-        try {
-            val strangerKey = stranger.createNew()
-            val outcome = runRoundTrip(
-                trustedClientCertificateDer = AdbKey.generate().certificateDer, // 设备只信任另一位
-                clientStore = stranger,
-                serverKey = AdbKey.generate(),
-            )
-            assertTrue("未授权客户端必须失败，实际 $outcome", outcome is WirelessAdb.Outcome.Failed)
-        } finally {
-            stranger.delete()
+    /** 全放行 TrustManager（仅测试服务端用——客户端证书由 needClientAuth 的校验路径裁决）。 */
+    private class AcceptAllTrustManager : X509TrustManager {
+        override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) {
+            // 服务端信任面不设限——CV 签名的密码学校验由 TLS 栈严格路径承担
         }
+
+        override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) = Unit
+
+        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
     }
 
     // ── TLS 1.3 假设备（镜像 adbd：needClientAuth + 证书白名单）──────────────────

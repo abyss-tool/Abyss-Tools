@@ -35,8 +35,23 @@ class SecureAdbKeyStore(private val alias: String = DEFAULT_ALIAS) : AdbKeyStore
         KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
     }
 
-    // 理由：条目损坏 / 被系统清除 / keystore 异常一律按「无钥」fail-closed（重新生成须重新配对），不抛到界面
-    override fun load(): AdbKey? = runCatching { readEntry() }.getOrNull()
+    /**
+     * 读取条目（DL-029 A · 独立设计审查 F-4 的异常分类学）：
+     *  - **条目干净不存在**（`containsAlias == false`）→ 返回 null（上层按未配对处理，可安全重建）；
+     *  - **条目级损坏**（别名在但钥/证书不可用）→ 删除损坏条目后返回 null（该钥已不可用，
+     *    配对必然丢失——重建是唯一出路）；
+     *  - **存储级异常**（keystore 不可用 / 瞬时故障）→ **上抛**（上层人话化为失败，**不得**
+     *    触发销毁式的 createNew——否则瞬时故障会误删健康条目）。
+     */
+    override fun load(): AdbKey? {
+        if (!keyStore.containsAlias(alias)) return null
+        return try {
+            readEntry()
+        } catch (e: EntryCorruptException) {
+            delete() // 损坏条目清理（幂等）；清理失败随 delete 内部 runCatching 吞掉，下次触达重试
+            null
+        }
+    }
 
     override fun createNew(): AdbKey {
         delete() // 生成前清残留条目（幂等——旧身份不残留）
@@ -68,7 +83,11 @@ class SecureAdbKeyStore(private val alias: String = DEFAULT_ALIAS) : AdbKeyStore
     /** 当前条目的安全等级描述（仅诊断登记用——真机 TEE / 模拟器软件如实区分）。 */
     fun securityLevelDescription(): String = runCatching {
         val key = keyStore.getKey(alias, null) ?: return "无条目"
-        val info = KeyFactory.getInstance(key.algorithm).getKeySpec(key, KeyInfo::class.java)
+        // DL-029 A · 审查 F-6：必须用密钥所属 provider 限定工厂（官方 attestation 文档模式）——
+        // 不限定会解析到 Conscrypt 的 RSA 工厂，getKeySpec 对 keystore 密钥抛 InvalidKeySpecException，
+        // 安全等级登记整体静默失效。
+        val factory = KeyFactory.getInstance(key.algorithm, key.provider)
+        val info = factory.getKeySpec(key, KeyInfo::class.java)
         if (Build.VERSION.SDK_INT >= 31) {
             when (info.securityLevel) {
                 KeyProperties.SECURITY_LEVEL_STRONGBOX -> "STRONGBOX（硬件安全单元）"
@@ -81,11 +100,14 @@ class SecureAdbKeyStore(private val alias: String = DEFAULT_ALIAS) : AdbKeyStore
         }
     }.getOrDefault("UNKNOWN（读取失败）")
 
-    private fun readEntry(): AdbKey? {
-        val key = keyStore.getKey(alias, null) as? PrivateKey ?: return null
-        val certificate = keyStore.getCertificate(alias) as? X509Certificate ?: return null
+    private fun readEntry(): AdbKey {
+        val key = keyStore.getKey(alias, null) as? PrivateKey ?: throw EntryCorruptException
+        val certificate = keyStore.getCertificate(alias) as? X509Certificate ?: throw EntryCorruptException
         return AdbKey.fromCertificateEntry(key, certificate)
     }
+
+    /** 条目级损坏的内部标记（与存储级异常区分——见 [load] 的异常分类学）。 */
+    private object EntryCorruptException : RuntimeException("AndroidKeyStore 条目损坏（钥或证书不可用）")
 
     companion object {
         private const val ANDROID_KEYSTORE: String = "AndroidKeyStore"
