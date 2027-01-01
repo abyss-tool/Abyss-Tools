@@ -11,6 +11,7 @@ import com.abyss.tools.core.shell.OverlayCommands
 import com.abyss.tools.core.shell.ShizukuCommands
 import com.abyss.tools.core.shell.SignalCommands
 import com.abyss.tools.core.shell.SignalThresholdCommands
+import com.abyss.tools.core.shell.SignalThresholdPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
