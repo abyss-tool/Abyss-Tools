@@ -75,6 +75,7 @@ private enum class BatteryTab(val label: String) {
     OVERVIEW("总览"),
     OPTIMIZE("省电优化"),
     RESTRAIN("后台收编"),
+    PERF("性能优化"),
 }
 
 /** 待执行的高危动作（二次确认后才落命令）。 */
@@ -90,11 +91,14 @@ private data class PendingAction(
  * 电池与性能（N-BAT-001，v0.12 重构）。
  *
  * 与旧版的差异：
- *  - 单列长滚动改为**三分区**（总览 / 省电优化 / 后台收编），结论与开关分离；
+ *  - 单列长滚动改为**四分区**（总览 / 省电优化 / 后台收编 / 性能优化），结论与开关分离；
  *  - 耗电排行从纯文字改为**比例条**，一眼看出谁在吃电；
  *  - 新增**省电优化**：Doze 白名单读改（`dumpsys deviceidle whitelist`）、
  *    应用待机桶读改（`am get/set-standby-bucket`）、由排行推导的建议；
- *  - 所有写操作先弹确认，成功后给**可撤销**的逆命令（撤销即回原状）。
+ *  - 所有写操作先弹确认，成功后给**可撤销**的逆命令（撤销即回原状）；
+ *  - **性能优化**分区：后台限制 / 待机极少 / 动画加速三个开关与释放后台内存，
+ *    全部真实下发命令，状态取自设备读回，没有生效就恢复原值并写明原因
+ *    （见 [PerfTuneEngine]）。
  */
 @Composable
 fun BatteryDoctorScreen(
@@ -439,6 +443,8 @@ fun BatteryDoctorScreen(
                     onSetBucket = ::askSetBucket,
                 )
 
+                BatteryTab.PERF -> PerfTunePanel(gateway = gateway, apps = apps)
+
                 BatteryTab.RESTRAIN -> RestrainTab(
                     estimate = estimate,
                     uidIndex = uidIndex,
@@ -558,24 +564,6 @@ private fun OverviewTab(
                 if (!authorized) {
                     OutlinedButton(onClick = onOpenShizuku) { Text("打开 Shizuku") }
                 }
-            }
-        }
-
-        if (privilegeSnapshot != null && !privilegeSnapshot.has(Capability.SHIZUKU_SHELL)) {
-            item {
-                CapabilityGuardCard(
-                    required = setOf(Capability.SHIZUKU_SHELL),
-                    snapshot = privilegeSnapshot,
-                    onOpenCapability = onOpenCapability,
-                )
-            }
-        } else if (!authorized) {
-            item {
-                ShizukuGateHint(
-                    running = shizukuStatus is ShizukuStatus.Running,
-                    onRequestShizukuPermission = onRequestShizukuPermission,
-                    onOpenShizuku = onOpenShizuku,
-                )
             }
         }
 
@@ -937,38 +925,6 @@ private fun RestrainTab(
                         Text("请求头部应用收缩内存")
                     }
                 }
-            }
-        }
-    }
-}
-
-/** 无 Shizuku（且无快照可门禁）时的最小引导卡。 */
-@Composable
-private fun ShizukuGateHint(
-    running: Boolean,
-    onRequestShizukuPermission: () -> Unit,
-    onOpenShizuku: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(ChipTone.WARN.container.copy(alpha = 0.4f))
-            .padding(16.dp),
-    ) {
-        Text(
-            text = if (running) "Shizuku 未授权" else "Shizuku 未运行",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = ChipTone.WARN.content,
-        )
-        Spacer(Modifier.size(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
-            if (running) {
-                Button(onClick = onRequestShizukuPermission) { Text("立即授权") }
-            } else {
-                OutlinedButton(onClick = onOpenShizuku) { Text("打开 Shizuku") }
             }
         }
     }

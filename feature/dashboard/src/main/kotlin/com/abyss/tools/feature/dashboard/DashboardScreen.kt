@@ -108,6 +108,9 @@ sealed interface ShizukuUi {
     data object NotRunning : ShizukuUi
     data object RunningUnauthorized : ShizukuUi
     data object Authorized : ShizukuUi
+
+    /** 归墟常驻服务已在提供 shell 级执行通道（内置特权，与 Shizuku 无关，ADR-025）。 */
+    data object BuiltinReady : ShizukuUi
 }
 
 /**
@@ -273,6 +276,7 @@ fun DashboardScreen(
                                 ShizukuUi.Authorized -> "Shizuku · 已授权" to ChipTone.OK
                                 ShizukuUi.RunningUnauthorized -> "Shizuku · 未授权" to ChipTone.WARN
                                 ShizukuUi.NotRunning -> "Shizuku · 未运行" to ChipTone.NEUTRAL
+                                ShizukuUi.BuiltinReady -> "内置特权 · 已就绪" to ChipTone.OK
                             }
                             // 审查修正 0.7：旧调用回退分支的圆点只进 contentDescription，
                             // 肉眼不可见 —— 换 LabeledStatusChip 回补可见文字。

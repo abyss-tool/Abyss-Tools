@@ -1,6 +1,7 @@
 package com.abyss.tools.nexus
 
 import android.content.Context
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -9,6 +10,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.abyss.tools.ServiceRegistry
 import com.abyss.tools.core.privilege.NexusPhase
 import com.abyss.tools.core.shell.ProviderDetector
+import com.abyss.tools.core.shell.ShizuposedProbe
+import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ProviderId
 import com.abyss.tools.core.shell.ProviderStatus
 import com.abyss.tools.core.shell.ProviderState
@@ -180,10 +183,17 @@ private fun buildConsoleState(
         tierMissing = privilegeSnapshot.toNextTier?.second?.map { it.label } ?: emptyList(),
         audit = audit,
         activationChannels = NexusConsoleLogic.activationChannels(adbCommand),
+        execReady = runtime.execReady,
+        sdkInt = Build.VERSION.SDK_INT,
+        // ShizuPosed 检测失败按「暂不可读」展示，不猜状态
+        shizuposed = runCatching {
+            ShizuposedProbe(context) { ShizukuMonitor.current() is ShizukuStatus.Running }.probe()
+        }.getOrNull(), // 理由：ShizuPosed 探测是可选能力，读不到按「暂不可读」展示，不参与任何放行
         deviceEnvironment = deviceProfile,
         deviceChannelNote = channelNote,
         compatibility = compatibility,
         backendPanel = centerModel?.let(::mapBackendPanel),
+        builtinAuthorization = centerModel?.let(::mapBuiltinAuthorization),
         archiveSource = archiveState?.let(::mapArchiveSource),
         // 本机档案 = 与当前读数匹配的那条（全键 → 弱键 → null，不猜测）；档案流变化即重算
         deviceArchive = if (deviceArchiveState == null) null else deviceProfile?.let { p ->
@@ -195,6 +205,35 @@ private fun buildConsoleState(
         deviceArchiveNote = deviceArchiveState?.note,
     )
 }
+
+/** ADR-025 内置特权授权向导映射：控制器结论 → feature 值类型（零推断）。 */
+private fun mapBuiltinAuthorization(
+    m: com.abyss.tools.backend.PrivilegeCenterController.Model,
+): com.abyss.tools.feature.shizukukit.BuiltinAuthorizationUi =
+    com.abyss.tools.feature.shizukukit.BuiltinAuthorizationUi(
+        phase = m.daemon.phase,
+        lastReason = m.daemon.lastReason,
+        asserted = m.daemon.asserted,
+        ready = m.daemon.ready,
+        busy = m.daemon.busy,
+        routes = m.daemon.routes.map { r ->
+            com.abyss.tools.feature.shizukukit.BuiltinRouteUi(
+                kindKey = r.kind.name,
+                label = r.kind.label,
+                detail = r.kind.detail,
+                suPath = r.suPath,
+                command = r.command,
+            )
+        },
+        wireless = com.abyss.tools.feature.shizukukit.WirelessChannelUi(
+            pairedKeyPresent = m.wireless.pairedKeyPresent,
+            connected = m.wireless.connected,
+            endpoint = m.wireless.endpoint,
+            asserted = m.wireless.asserted,
+            busy = m.wireless.busy,
+        ),
+        hint = m.lastResultHint,
+    )
 
 /** P5 档案来源层映射（FR-006：直译链快照——零推断，降级原因如实展示）。 */
 private fun mapArchiveSource(

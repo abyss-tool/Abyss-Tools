@@ -85,7 +85,6 @@ import com.abyss.tools.core.designsystem.component.AbyssFloatingToolbar
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.ChipTone
-import com.abyss.tools.core.designsystem.component.ShizukuGateNotice
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.HudThemeContract
@@ -94,6 +93,7 @@ import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShellResult
 import com.abyss.tools.core.shell.ShellGateway
+import com.abyss.tools.core.shell.PrivilegeChannel
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.linuxruntime.LinuxTerminalBackend
 import com.abyss.tools.core.plugin.LinuxRuntimePhase
@@ -349,14 +349,9 @@ fun TerminalScreen(
                     },
                 )
             }
-            if (!authorized && linuxBackend != TerminalBackend.LINUX) {
-                ShizukuGateCard(
-                    shizukuStatus = shizukuStatus,
-                    onRequestPermission = onRequestShizukuPermission,
-                    onOpenShizuku = onOpenShizuku,
-                )
-            }
-            Spacer(Modifier.size(6.dp))
+            Spacer(Modifier.size(10.dp))
+            // U2 收口②（M3E 改版 §6.3）：字号三档与 ANSI 渲染开关迁入底部
+            // 工具栏「终端设置」抽屉 —— 输出区上移，低频设置不再占常驻位。
         }
 
         val driver = if (linuxBackend == TerminalBackend.LINUX) linuxController.current() else null
@@ -438,7 +433,7 @@ fun TerminalScreen(
                     value = input,
                     onValueChange = { input = it },
                     running = running,
-                    enabled = authorized,
+                    enabled = authorized || linuxBackend == TerminalBackend.LINUX,
                     onSend = { execute(input) },
                 )
                 if (historyLines.isNotEmpty()) {
@@ -598,35 +593,12 @@ private fun TerminalHeader(
     }
 }
 
-private fun shizukuChipText(status: ShizukuStatus): String = when (status) {
-    is ShizukuStatus.Running -> if (status.authorized) "Shizuku 已授权" else "Shizuku 未授权"
-    ShizukuStatus.NotRunning -> "Shizuku 未运行"
-}
+// ADR-025：按实际通道说话（内置特权就绪时不再误称 Shizuku）
+private fun shizukuChipText(status: ShizukuStatus): String = PrivilegeChannel.label(status)
 
 private fun shizukuChipTone(status: ShizukuStatus): ChipTone = when (status) {
     is ShizukuStatus.Running -> if (status.authorized) ChipTone.OK else ChipTone.WARN
     ShizukuStatus.NotRunning -> ChipTone.ERROR
-}
-
-/**
- * Shizuku 门禁提示（v0.11.17）：未运行 / 未授权时在页面顶部显示**一行**中性
- * 提示，已授权不渲染。修复动作统一由「仪表盘 · 权限中心」承担 —— 本卡不再
- * 放按钮，避免 18 处「去授权 / 启动 Shizuku」各说一套。
- */
-@Composable
-private fun ShizukuGateCard(
-    shizukuStatus: ShizukuStatus,
-    @Suppress("UNUSED_PARAMETER") onRequestPermission: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onOpenShizuku: () -> Unit,
-) {
-    val running = shizukuStatus as? ShizukuStatus.Running
-    // v0.11.17 权限中心改造：授权动作统一收口到「仪表盘 · 权限中心」，
-    // 功能页不再置顶棕色引导卡（用户反馈挡眼）—— 只留一行中性提示。
-    // 签名保持不变 → 全部调用点零改动编译；两个回调由权限中心接管。
-    ShizukuGateNotice(
-        running = running != null,
-        authorized = running?.authorized == true,
-    )
 }
 
 /**
