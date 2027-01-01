@@ -1,6 +1,6 @@
 package com.abyss.tools.core.privilege.backend
 
-import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessPlaceholderBackend
+import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessBackend
 import com.abyss.tools.core.privilege.backend.devadmin.DeviceAdminBackend
 import com.abyss.tools.core.privilege.backend.dhizuku.DhizukuBackend
 import com.abyss.tools.core.privilege.backend.nexusd.NexusDaemonBackend
@@ -110,7 +110,7 @@ class BackendMatrixSourceOfTruthTest {
         DhizukuBackend.METADATA,
         DeviceAdminBackend.METADATA,
         NexusDaemonBackend.METADATA,
-        AdbWirelessPlaceholderBackend.METADATA,
+        AdbWirelessBackend.METADATA,
     )
 
     private fun BackendOperationSpec.toRow() = OperationRow(

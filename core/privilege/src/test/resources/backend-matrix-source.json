@@ -59,16 +59,16 @@
         },
         {
             "id": "nexus-daemon",
-            "version": "0.1.0",
+            "version": "0.2.0",
             "track": "SHELL_CHANNEL",
-            "displayName": "归墟 daemon（登记视图）",
+            "displayName": "归墟 daemon（内置特权）",
             "verificationStatus": "THEORETICAL"
         },
         {
             "id": "adb-wireless-local",
-            "version": "0.0.1",
+            "version": "0.1.0",
             "track": "SHELL_CHANNEL",
-            "displayName": "ADB 无线调试（占位 · OPEN-2 未立项）",
+            "displayName": "ADB 无线调试（本地）",
             "verificationStatus": "THEORETICAL"
         }
     ],
