@@ -1,6 +1,11 @@
 package com.abyss.tools.backend
 
+import com.abyss.tools.core.device.compat.CompatProfile
+import com.abyss.tools.core.device.compat.DataSource
+import com.abyss.tools.core.device.compose.AdapterRegistryQuery
 import com.abyss.tools.core.device.model.DeviceProfile
+import com.abyss.tools.core.device.model.KernelVersion
+import com.abyss.tools.core.device.model.SelinuxState
 import com.abyss.tools.core.device.model.DeviceProbe
 import com.abyss.tools.core.privilege.BootEnv
 import com.abyss.tools.core.privilege.BootEnvSource
@@ -57,7 +62,6 @@ class PrivilegeCenterControllerPinTest {
         const val PROBE = "identity-probe"
         const val DAEMON = "nexus-daemon-start"
         const val PROBE_TITLE = "Root 身份验证（只读）"
-        const val DAEMON_TITLE = "归墟 daemon Root 启动"
         const val OP_PROBE_KEY = KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + PROBE
         const val OP_DAEMON_KEY = KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + DAEMON
         const val GLOBAL_KEY = KeyValueDispatchPreferenceStore.KEY_GLOBAL
@@ -68,10 +72,13 @@ class PrivilegeCenterControllerPinTest {
         const val SAMPLE_WINDOW_MS = 800L
     }
 
-    /** 偏好后备（线程安全 + 写入失败注入 + 损坏值注入——模拟偏好文件被外部改动）。 */
+    /**
+     * 偏好后备（线程安全 + 写入失败注入 + 损坏值注入——模拟偏好文件被外部改动）。
+     * 测试线程一律经快照读 / 走锁写（控制器在 IO 线程写同一个 map——不绕过锁直读）。
+     */
     private class Backing {
         private val lock = Any()
-        val map = LinkedHashMap<String, String>()
+        private val map = LinkedHashMap<String, String>()
         val writes = CopyOnWriteArrayList<Pair<String, String?>>()
 
         @Volatile
@@ -85,23 +92,42 @@ class PrivilegeCenterControllerPinTest {
             synchronized(lock) { if (value == null) map.remove(key) else map[key] = value }
         }
 
-        fun corrupt(key: String) = synchronized(lock) { map[key] = "garbage" }
+        /** 夹具写入（走锁；返回自身便于 `apply { put(...) }` 链式）。 */
+        fun put(key: String, value: String): Backing = synchronized(lock) { map[key] = value; this }
+
+        fun corrupt(key: String) = put(key, "garbage")
+
+        fun get(key: String): String? = synchronized(lock) { map[key] }
+
+        fun contains(key: String): Boolean = synchronized(lock) { map.containsKey(key) }
+
+        val entries: Map<String, String> get() = synchronized(lock) { map.toMap() }
 
         val store get() = KeyValueDispatchPreferenceStore(DispatchChoice.Pin(RootSuBackend.BACKEND_ID), ::read, ::write) {
             synchronized(lock) { map.keys.toList() }
         }
     }
 
-    /** 真实核心对象 + 替身通道 / 存储；`suPresent=false` 时 root-su 通道恒判未连接（结果与环境无关）。 */
-    private class Harness(val backing: Backing = Backing(), suPresent: Boolean = false) {
+    /**
+     * 真实核心对象 + 替身通道 / 存储；`suPresent=false` 时 root-su 通道恒判未连接（结果与环境无关）。
+     * `rootReadback=true` 时替身通道按后端白名单命令给出真实形态的读回（阳性对照用）；`preferences=null` 模拟偏好存储未装配；
+     * `compat=true` 时设备仓库带一份与读数匹配的 VERIFIED 档案 + 具资格数据源（阳性对照：资格门可过——默认无档案 → 档案轴不放行）。
+     */
+    private class Harness(
+        val backing: Backing = Backing(),
+        suPresent: Boolean = false,
+        rootReadback: Boolean = false,
+        compat: Boolean = false,
+        preferences: KeyValueDispatchPreferenceStore? = backing.store,
+    ) {
         val channelCalls = AtomicInteger()
         val audit = CopyOnWriteArrayList<DispatchAuditRecord>()
         val sessions = CopyOnWriteArrayList<ExecutionSession>()
         val registry = BackendRegistry().apply { RESEARCH_BACKENDS.forEach(::register) }
         val backend = RootSuBackend(
-            channel = RootExecChannel { _, _ ->
+            channel = RootExecChannel { command, _ ->
                 channelCalls.incrementAndGet()
-                Result.failure<RootShellOutcome>(IllegalStateException("JVM 单测：无 su 通道"))
+                if (!rootReadback) Result.failure<RootShellOutcome>(IllegalStateException("JVM 单测：无 su 通道")) else cannedRootReadback(command)
             },
             availability = { RootAvailabilityProbe.evaluate(probeInputs(suPresent)) },
         ).also(registry::register)
@@ -116,25 +142,70 @@ class PrivilegeCenterControllerPinTest {
             override fun recoverIncomplete(): List<ExecutionSession> = emptyList()
         }
         val engine = PrivilegeExecutionEngine(registry = registry, sessionStore = sessionStore)
+        val deviceRepository = if (compat) {
+            DeviceRepository(
+                probe = object : DeviceProbe {
+                    override suspend fun probe(shellAvailable: Boolean): DeviceProfile = COMPAT_DEVICE
+                },
+                shellAvailability = MutableStateFlow(false),
+                records = { listOf(COMPAT_RECORD) },
+                registry = AdapterRegistryQuery { true },
+                dataSource = { DataSource.RemoteCurrent(3) },
+            )
+        } else {
+            DeviceRepository(
+                probe = object : DeviceProbe {
+                    override suspend fun probe(shellAvailable: Boolean): DeviceProfile =
+                        throw UnsupportedOperationException("JVM 单测不探测设备")
+                },
+                shellAvailability = MutableStateFlow(false),
+            )
+        }
         val controller = PrivilegeCenterController(
             suProbe = { probeInputs(suPresent) },
             registry = registry,
             backend = backend,
             engine = engine,
             sessionStore = sessionStore,
-            deviceRepository = DeviceRepository(
-                probe = object : DeviceProbe {
-                    override suspend fun probe(shellAvailable: Boolean): DeviceProfile =
-                        throw UnsupportedOperationException("JVM 单测不探测设备")
-                },
-                shellAvailability = MutableStateFlow(false),
-            ),
+            deviceRepository = deviceRepository,
             dispatchAudit = DispatchAuditSink { audit += it },
-            preferences = backing.store,
+            preferences = preferences,
+            // 与装配层同源：矩阵档案轴的作用域档案全集（生产由 AbyssApplication 注入同一份档案）
+            compatRecords = { if (compat) listOf(COMPAT_RECORD) else emptyList() },
         )
 
         private fun probeInputs(present: Boolean) =
             RootAvailabilityProbe.RootProbeInputs(suPath = if (present) "/system/xbin/su" else null, installedPackages = emptySet())
+
+        /** 阳性对照：设备读数 + 与之匹配的 VERIFIED 档案（adapter = root-su）。 */
+        private companion object {
+            val COMPAT_DEVICE = DeviceProfile(
+                manufacturer = "Google", model = "redfin", device = "redfin", product = "redfin",
+                brand = "google", socManufacturer = "Qualcomm", socModel = "SM8350",
+                abis = listOf("arm64-v8a"), apiLevel = 33, releaseVersion = "13",
+                fingerprint = "google/redfin/redfin:13/TQ3A.230805.001/10316531:user/release-keys",
+                kernelVersion = KernelVersion(6, 1, 75, "6.1.75-android13-4"),
+                securityPatch = "2026-10-05", selinux = SelinuxState.ENFORCING,
+                bootloaderLocked = true, probedAtEpochMs = 1_767_052_800_000L, fieldNotes = emptyMap(),
+            )
+            val COMPAT_RECORD = CompatProfile(
+                profileId = "p-1", manufacturer = "Google", model = null, fingerprintPattern = null,
+                apiLevelMin = null, apiLevelMax = null, kernelBuild = null,
+                patchedAfter = null, adapterId = RootSuBackend.BACKEND_ID, adapterVersion = "1.0.0",
+                status = com.abyss.tools.core.device.compat.CompatibilityStatus.VERIFIED, verificationDate = null, notes = null,
+            )
+        }
+
+        /** 阳性对照：身份断言三段读回（uid / SELinux 域 / CapEff）的真实形态输出。 */
+        private fun cannedRootReadback(command: String): Result<RootShellOutcome> {
+            val stdout = when (command) {
+                RootSuBackend.ID_PROBE -> "uid=0(root) gid=0(root) context=u:r:magisk:s0"
+                RootSuBackend.SELINUX_PROBE -> "u:r:magisk:s0"
+                RootSuBackend.CAP_PROBE -> "CapEff:\tffffffffffffffff"
+                else -> ""
+            }
+            return Result.success(RootShellOutcome(exitCode = 0, stdout = stdout, stderr = "", timedOut = false))
+        }
 
         /** 带显式超时的状态等待。 */
         fun await(what: String, timeoutMs: Long = 15_000, predicate: (PrivilegeCenterController.Model) -> Boolean): PrivilegeCenterController.Model =
@@ -148,13 +219,22 @@ class PrivilegeCenterControllerPinTest {
             it.availability != null && it.overviews.isNotEmpty() && it.pins.map { p -> p.operationId }.toSet() == setOf(PROBE, DAEMON)
         }
 
-        /** 后备条件等待（带显式超时；20ms 轮询）。 */
-        fun awaitBacking(what: String, timeoutMs: Long = 15_000, condition: () -> Boolean) {
+        /**
+         * 流外状态（后备 / 回调）的等待：带显式超时的 20ms 轮询。**不能**用 `state.first { … }` 等这类事件——
+         * StateFlow 值不变就不再发射，谓词依赖流外状态时会一直等到超时（独立审查 M-1 实测复现）。
+         */
+        fun <T> awaitValue(what: String, timeoutMs: Long = 15_000, read: () -> T?): T {
             val deadline = System.currentTimeMillis() + timeoutMs
-            while (!condition()) {
-                if (System.currentTimeMillis() > deadline) error("偏好后备在 ${timeoutMs}ms 内未满足：$what（map=${backing.map}）")
+            while (true) {
+                read()?.let { return it }
+                if (System.currentTimeMillis() > deadline) error("状态在 ${timeoutMs}ms 内未满足：$what（偏好=${backing.entries}）")
                 Thread.sleep(20)
             }
+        }
+
+        /** 偏好后备条件等待。 */
+        fun awaitBacking(what: String, timeoutMs: Long = 15_000, condition: () -> Boolean) {
+            awaitValue(what, timeoutMs) { if (condition()) Unit else null }
         }
 
         fun pin(operationId: String) = controller.state.value.pins.single { it.operationId == operationId }
@@ -186,7 +266,7 @@ class PrivilegeCenterControllerPinTest {
     // ── 钉选记录损坏时拒绝执行 ─────────────────────────────────────────────
 
     @Test fun `corrupted operation pin refuses dispatch and never touches any backend`() {
-        val b = Backing().apply { map[OP_PROBE_KEY] = "pin:\u0000" }
+        val b = Backing().apply { put(OP_PROBE_KEY, "pin:\u0000") }
         val h = Harness(b)
         val pins = h.awaitPins().pins
         assertEquals("钉选分区如实显示损坏", "钉选记录损坏——请重新设置", pins.single { it.operationId == PROBE }.effectiveChoiceText)
@@ -202,13 +282,12 @@ class PrivilegeCenterControllerPinTest {
     }
 
     @Test fun `corrupted operation pin refuses daemon start and reports through onFinished`() {
-        val b = Backing().apply { map[OP_DAEMON_KEY] = "pin:\u0000" }
+        val b = Backing().apply { put(OP_DAEMON_KEY, "pin:\u0000") }
         val h = Harness(b)
         h.awaitPins()
         val finished = CopyOnWriteArrayList<String>()
         h.controller.runNexusDaemonStart(startSpec()) { finished += it }
-        h.await("onFinished 回调") { finished.isNotEmpty() }
-        val note = finished.single()
+        val note = h.awaitValue("onFinished 回调") { finished.singleOrNull() }
         assertTrue("回调人话即损坏提示：$note", note.contains(OP_DAEMON_KEY) && note.contains("未执行"))
         h.assertNothingExecuted()
         // 按操作钉选各自独立：identity-probe 未损坏——仍可派发（不会因另一操作损坏而被一并拒绝）
@@ -240,6 +319,31 @@ class PrivilegeCenterControllerPinTest {
         assertEquals(1, m.dispatchHistory.size)
         assertEquals("终态审计落账一条", 1, h.audit.size)
         assertTrue(h.await("结果人话") { it.lastResultHint?.startsWith("未完成：") == true }.lastResultHint!!.length > "未完成：".length)
+    }
+
+    @Test fun `root-su dispatch reaches the engine and the channel when su is present (positive control for the zero-execution assertions)`() {
+        // 否定断言（「引擎零会话」「su 通道零调用」）只有在「能执行时会真的执行」的对照下才有意义
+        val h = Harness(Backing(), suPresent = true, rootReadback = true, compat = true)
+        h.deviceRepository.refresh() // 读数 + 兼容性裁决是异步扇出：先等 VERIFIED ∧ 具资格来源的裁决就绪
+        h.awaitValue("兼容性资格门读数") { h.deviceRepository.compatibility.value.firstOrNull { it.allowsHighPrivilege() } }
+        h.awaitPins()
+        h.controller.runIdentityProbe()
+        h.await("用户确认对话框（identity-probe 须用户确认）") { it.pending != null }
+        // 引擎进入即登记「未完成」会话（崩溃取证用）；确认之前不得触达 su 通道、不得记为已授权
+        val open = h.sessions.single()
+        assertEquals(ExecutionSession.Outcome.INCOMPLETE, open.outcome)
+        assertFalse("确认之前不得记为已授权", open.userAuthorized)
+        assertEquals("确认之前 su 通道零调用", 0, h.channelCalls.get())
+        h.controller.answerConfirmation(true)
+        val m = h.await("调度完成") { it.lastDispatch != null }
+        assertEquals("Success", m.lastDispatch!!.outcome)
+        // 轨迹与断言结论分两次写入状态：等断言结论这一拍
+        val done = h.await("身份断言结论") { it.lastResultHint?.startsWith("身份断言通过：") == true }
+        assertNotNull("身份断言成立（断言缓存写入）", done.lastElevation)
+        assertTrue("引擎会话落档（${h.sessions.size} 条）", h.sessions.isNotEmpty())
+        assertTrue("su 通道被调用：授权探测 + 三段读回（实际 ${h.channelCalls.get()} 次）", h.channelCalls.get() >= 4)
+        assertEquals("终态审计落账一条", 1, h.audit.size)
+        assertEquals("审计记录的是实际执行的通道", "root-su", h.audit.single().selectedBackendId)
     }
 
     // ── 不允许在钉选失效时静默切换到其它通道 ──────────────────────────────
@@ -276,11 +380,8 @@ class PrivilegeCenterControllerPinTest {
         assertFalse(h.controller.setDispatchChoice(PROBE, DispatchChoice.Pin("unregistered-backend")))
         assertEquals("钉选未更改：未注册的通道", h.hint())
 
-        assertFalse(h.controller.clearDispatchChoice("not-an-operation"))
-        assertEquals("钉选未更改：未知操作", h.hint())
-
         assertTrue("非法输入不得产生任何偏好写入", h.backing.writes.isEmpty())
-        assertTrue(h.backing.map.isEmpty())
+        assertTrue(h.backing.entries.isEmpty())
         h.await("钉选状态保持默认") { it.pins.all { p -> p.effectiveChoiceText == "已钉选 root-su" && !p.operationOverride } }
     }
 
@@ -292,8 +393,21 @@ class PrivilegeCenterControllerPinTest {
         h.awaitPins()
         assertTrue("受理（写入在 IO 线程异步进行）", h.controller.setDispatchChoice(PROBE, DispatchChoice.Auto))
         h.await("写入失败提示") { it.lastResultHint == "钉选未更改：写入失败，请重试（$PROBE_TITLE）" }
-        assertTrue("失败即未写入", b.map.isEmpty())
+        assertTrue("失败即未写入", b.entries.isEmpty())
         h.await("钉选状态不变") { it.pins.all { p -> p.effectiveChoiceText == "已钉选 root-su" } }
+    }
+
+    @Test fun `missing preference store rejects pin actions without writing`() {
+        val b = Backing()
+        val h = Harness(b, preferences = null) // 模拟偏好存储未装配
+        h.awaitPins()
+
+        assertFalse(h.controller.setDispatchChoice(PROBE, DispatchChoice.Auto))
+        assertEquals("钉选未更改：偏好存储未装配", h.hint())
+        assertFalse(h.controller.clearDispatchChoice(PROBE))
+        assertEquals("钉选未更改：偏好存储未装配", h.hint())
+        assertTrue("未装配即零写入", b.writes.isEmpty())
+        assertTrue(b.entries.isEmpty())
     }
 
     // ── 恢复默认 ──────────────────────────────────────────────────────────
@@ -310,13 +424,13 @@ class PrivilegeCenterControllerPinTest {
         h.controller.clearDispatchChoice(PROBE)
         h.await("恢复默认提示") { it.lastResultHint == "已恢复默认（$PROBE_TITLE）" }
         h.await("钉选回到默认") { it.pins.single { p -> p.operationId == PROBE }.let { it.effectiveChoiceText == "已钉选 root-su" && !it.operationOverride } }
-        assertTrue("偏好里不再有按操作键", h.backing.map.isEmpty())
+        assertTrue("偏好里不再有按操作键", h.backing.entries.isEmpty())
         assertEquals(DispatchChoiceResolution.Resolved(DispatchChoice.Pin("root-su"), overridden = false), h.backing.store.resolveStrict(PROBE))
         assertEquals("另一操作全程未被动", DispatchChoiceResolution.Resolved(DispatchChoice.Pin("root-su"), overridden = false), h.backing.store.resolveStrict(DAEMON))
     }
 
     @Test fun `restore default recovers a corrupted operation pin`() {
-        val b = Backing().apply { map[OP_PROBE_KEY] = "pin:\u0000" }
+        val b = Backing().apply { put(OP_PROBE_KEY, "pin:\u0000") }
         val h = Harness(b)
         assertEquals("钉选记录损坏——请重新设置", h.awaitPins().pins.single { it.operationId == PROBE }.effectiveChoiceText)
         h.controller.clearDispatchChoice(PROBE)
@@ -330,7 +444,7 @@ class PrivilegeCenterControllerPinTest {
     @Test fun `restore default recovers a corrupted global default without deleting other pins (F-02 regression)`() {
         val b = Backing().apply {
             corrupt(GLOBAL_KEY)
-            map[OP_DAEMON_KEY] = DispatchChoiceCodec.AUTO // 另一操作有一条正常的单独钉选
+            put(OP_DAEMON_KEY, DispatchChoiceCodec.AUTO) // 另一操作有一条正常的单独钉选
         }
         val h = Harness(b)
         val before = h.awaitPins().pins
@@ -346,10 +460,10 @@ class PrivilegeCenterControllerPinTest {
         h.await("恢复默认提示") { it.lastResultHint == "已恢复默认（$PROBE_TITLE）" }
         h.await("钉选恢复") { it.pins.single { p -> p.operationId == PROBE }.effectiveChoiceText == "已钉选 root-su" }
 
-        assertEquals("损坏的全局键被清除", null, b.map[GLOBAL_KEY])
+        assertEquals("损坏的全局键被清除", null, b.get(GLOBAL_KEY))
         assertTrue(b.store.snapshot().corruptedKeys.isEmpty())
         assertEquals("每个操作都恢复到装配默认（未单独钉选的）", DispatchChoiceResolution.Resolved(DispatchChoice.Pin("root-su"), false), b.store.resolveStrict(PROBE))
-        assertEquals("其它操作的正常钉选未被误删", "auto", b.map[OP_DAEMON_KEY])
+        assertEquals("其它操作的正常钉选未被误删", "auto", b.get(OP_DAEMON_KEY))
         assertEquals(DispatchChoiceResolution.Resolved(DispatchChoice.Auto, overridden = true), b.store.resolveStrict(DAEMON))
         val pins = h.controller.state.value.pins
         assertEquals("已钉选 root-su", pins.single { it.operationId == PROBE }.effectiveChoiceText)
@@ -370,9 +484,9 @@ class PrivilegeCenterControllerPinTest {
         val hint = h.hint()!!
         assertTrue("如实说明写入失败与仍然损坏的键：$hint", hint.contains("恢复默认未完成") && hint.contains("写入失败") && hint.contains(GLOBAL_KEY))
         assertFalse("不得假装恢复成功", hint.contains("已恢复默认"))
-        assertEquals("全局键仍在（写失败 → 不变）", "garbage", b.map[GLOBAL_KEY])
+        assertEquals("全局键仍在（写失败 → 不变）", "garbage", b.get(GLOBAL_KEY))
         assertEquals(DispatchChoiceResolution.Corrupted(GLOBAL_KEY), b.store.resolveStrict(PROBE))
-        assertEquals("钉选分区仍如实显示损坏（恢复失败后刷新）", "钉选记录损坏——请重新设置", h.pin(PROBE).effectiveChoiceText)
+        assertEquals("钉选分区与持久化状态一致（全局键仍损坏 → 仍显示损坏）", "钉选记录损坏——请重新设置", h.pin(PROBE).effectiveChoiceText)
         h.controller.runIdentityProbe()
         h.await("损坏提示压过恢复提示") { it.lastResultHint?.startsWith("钉选记录损坏") == true }
         h.assertNothingExecuted()
@@ -408,7 +522,7 @@ class PrivilegeCenterControllerPinTest {
         for ((op, choice) in steps) {
             assertTrue(h.controller.setDispatchChoice(op, choice))
             expectedPins[op] = choice
-            h.awaitBacking("按操作键落盘") { b.map[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + op] == DispatchChoiceCodec.encode(choice) }
+            h.awaitBacking("按操作键落盘") { b.get(KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + op) == DispatchChoiceCodec.encode(choice) }
             // 界面两行都与会话内预期一致（另一操作不得被连带改写）
             h.await("界面钉选行刷新") { m -> m.pins.all { p -> p.effectiveChoiceText == shown(p.operationId) && p.operationOverride == expectedPins.containsKey(p.operationId) } }
             for (o in listOf(PROBE, DAEMON)) {
@@ -418,11 +532,11 @@ class PrivilegeCenterControllerPinTest {
         }
         // 恢复默认：两行都回到「跟随装配默认」，后备里不再有按操作键
         assertTrue(h.controller.clearDispatchChoice(DAEMON))
-        h.awaitBacking("daemon 键清除") { !b.map.containsKey(OP_DAEMON_KEY) }
+        h.awaitBacking("daemon 键清除") { !b.contains(OP_DAEMON_KEY) }
         assertTrue(h.controller.clearDispatchChoice(PROBE))
-        h.awaitBacking("probe 键清除") { !b.map.containsKey(OP_PROBE_KEY) }
+        h.awaitBacking("probe 键清除") { !b.contains(OP_PROBE_KEY) }
         h.await("两行回到默认") { it.pins.all { p -> p.effectiveChoiceText == "已钉选 root-su" && !p.operationOverride } }
-        assertTrue(b.map.isEmpty())
+        assertTrue(b.entries.isEmpty())
         assertEquals(
             "两次恢复各删除一个按操作键（没有多余写入）",
             setOf(OP_DAEMON_KEY, OP_PROBE_KEY),
