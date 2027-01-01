@@ -176,7 +176,17 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         banner = packet.payload.toString(Charsets.UTF_8)
     }
 
-    /** 用 shell v2 执行一条命令并等待结束；退出码来自协议（设备未给出时为 null）。 */
+    /**
+     * 用 shell v2 执行一条命令并等待结束；退出码来自协议（设备未给出时为 null）。
+     *
+     * **shell v2 子帧格式（r13 矩阵取证 + AOSP shell_protocol.h 定案，根因⑪）**：
+     * ADB WRTE 的负载是 shell 子协议流，每帧 = `[id:1 字节][length:4 字节 LE][data:length]`
+     * （kHeaderSize = 1+4；ShellProtocol::Write 先写 id 再 memcpy LE32 长度）。此前实现按
+     * `[id][data]` 解析——4 字节长度域被吞进数据（r13 实测 stdout 前缀 `[0xC8,0,0,0]` =
+     * id 输出的 LE32 长度），exit 帧的长度字节被当退出码（实测 exitCode=1，真码 0）。
+     * 一帧 WRTE 可含多个子帧，单个子帧也可跨多帧 WRTE（ShellProtocol::Read 续段不再
+     * 重发头）——用累积缓冲做增量解析。
+     */
     fun shell(command: String, maxBytes: Int = MAX_PAYLOAD): ShellResult {
         val localId = 1
         writePacket(A_OPEN, localId, 0, "shell,v2,raw:$command".toByteArray(Charsets.UTF_8))
@@ -190,20 +200,37 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         val stdout = ByteArrayOutputStream()
         val stderr = ByteArrayOutputStream()
         var exitCode: Int? = null
+        val shellStream = ByteArrayOutputStream() // shell 子协议累积缓冲（半帧跨 WRTE 重组）
         while (true) {
             val packet = readPacket()
             when (packet.command) {
                 A_WRTE -> {
                     if (remoteId == -1) remoteId = packet.arg0
                     writePacket(A_OKAY, localId, packet.arg0, ByteArray(0))
-                    val payload = packet.payload
-                    if (payload.isEmpty()) continue
-                    when (payload[0].toInt() and 0xff) {
-                        SHELL_ID_STDOUT -> appendCapped(stdout, payload, maxBytes)
-                        SHELL_ID_STDERR -> appendCapped(stderr, payload, maxBytes)
-                        SHELL_ID_EXIT -> exitCode = if (payload.size > 1) payload[1].toInt() and 0xff else 0
-                        else -> Unit
+                    shellStream.write(packet.payload)
+                    val buffered = shellStream.toByteArray()
+                    var offset = 0
+                    while (buffered.size - offset >= SHELL_HEADER_LENGTH) {
+                        val id = buffered[offset].toInt() and 0xff
+                        val length = (buffered[offset + 1].toInt() and 0xff) or
+                            ((buffered[offset + 2].toInt() and 0xff) shl 8) or
+                            ((buffered[offset + 3].toInt() and 0xff) shl 16) or
+                            ((buffered[offset + 4].toInt() and 0xff) shl 24)
+                        if (length < 0 || length > MAX_PAYLOAD) {
+                            throw IOException("shell v2 子帧长度非法：$length")
+                        }
+                        if (buffered.size - offset - SHELL_HEADER_LENGTH < length) break // 半帧，等下一帧 WRTE
+                        val data = buffered.copyOfRange(offset + SHELL_HEADER_LENGTH, offset + SHELL_HEADER_LENGTH + length)
+                        when (id) {
+                            SHELL_ID_STDOUT -> appendCapped(stdout, data, maxBytes)
+                            SHELL_ID_STDERR -> appendCapped(stderr, data, maxBytes)
+                            SHELL_ID_EXIT -> if (length > 0) exitCode = data[0].toInt() and 0xff
+                            else -> Unit // stdin(0)/close_stdin(4)/window_size(5) 为客户端→设备向帧，忽略
+                        }
+                        offset += SHELL_HEADER_LENGTH + length
                     }
+                    shellStream.reset()
+                    if (offset > 0) shellStream.write(buffered, offset, buffered.size - offset) // 保留未消费半帧
                 }
                 A_CLSE -> return ShellResult(exitCode, stdout.toString("UTF-8"), stderr.toString("UTF-8"))
                 else -> Unit
@@ -211,11 +238,10 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         }
     }
 
-    private fun appendCapped(target: ByteArrayOutputStream, payload: ByteArray, maxBytes: Int) {
+    private fun appendCapped(target: ByteArrayOutputStream, chunk: ByteArray, maxBytes: Int) {
         val available = maxBytes - target.size()
         if (available <= 0) return
-        val length = minOf(payload.size - 1, available)
-        if (length > 0) target.write(payload, 1, length)
+        if (chunk.size <= available) target.write(chunk) else target.write(chunk, 0, available)
     }
 
     private fun writePacket(command: Int, arg0: Int, arg1: Int, payload: ByteArray) {
@@ -276,6 +302,9 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         private const val SHELL_ID_STDOUT: Int = 1
         private const val SHELL_ID_STDERR: Int = 2
         private const val SHELL_ID_EXIT: Int = 3
+
+        /** shell v2 子帧头长度：1 字节 id + 4 字节 LE 长度（shell_protocol.h kHeaderSize）。 */
+        private const val SHELL_HEADER_LENGTH: Int = 5
 
         /** adb 的 data_check 是负载字节求和。 */
         fun checksum(payload: ByteArray): Int {

@@ -231,6 +231,18 @@ class WirelessAdbTest {
         return parts.joinToString(" <- ")
     }
 
+    /** shell v2 子帧（真实线格式，shell_protocol.h）：[id:1][length:4 LE][data]——r13 根因⑪修正。 */
+    private fun shellV2Frame(id: Int, data: ByteArray): ByteArray {
+        val frame = ByteArray(5 + data.size)
+        frame[0] = id.toByte()
+        frame[1] = (data.size and 0xff).toByte()
+        frame[2] = ((data.size shr 8) and 0xff).toByte()
+        frame[3] = ((data.size shr 16) and 0xff).toByte()
+        frame[4] = ((data.size shr 24) and 0xff).toByte()
+        data.copyInto(frame, 5)
+        return frame
+    }
+
     private fun writePacket(output: BufferedOutputStream, command: Int, arg0: Int, arg1: Int, payload: ByteArray) {
         val header = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
         header.putInt(command).putInt(arg0).putInt(arg1).putInt(payload.size)
@@ -275,11 +287,11 @@ class WirelessAdbTest {
                     val open = readPacket(input)
                     check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
                     writePacket(output, 0x59414b4f, remoteId, open.arg0, ByteArray(0))
-                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(1) + "uid=2000(shell)".toByteArray())
+                    writePacket(output, 0x45545257, remoteId, open.arg0, shellV2Frame(1, "uid=2000(shell)".toByteArray()))
                     check(readPacket(input).command == 0x59414b4f)
-                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(2) + "warn".toByteArray())
+                    writePacket(output, 0x45545257, remoteId, open.arg0, shellV2Frame(2, "warn".toByteArray()))
                     check(readPacket(input).command == 0x59414b4f)
-                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(3, 0))
+                    writePacket(output, 0x45545257, remoteId, open.arg0, shellV2Frame(3, byteArrayOf(0)))
                     writePacket(output, 0x45534c43, remoteId, open.arg0, ByteArray(0))
                 }
             }.onFailure { failure[0] = it }
@@ -402,11 +414,11 @@ class WirelessAdbTest {
                     val open = readPacket(input)
                     check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
                     writePacket(output, 0x59414b4f, remoteId, open.arg0, ByteArray(0))
-                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(1) + "uid=2000(shell)".toByteArray())
+                    writePacket(output, 0x45545257, remoteId, open.arg0, shellV2Frame(1, "uid=2000(shell)".toByteArray()))
                     check(readPacket(input).command == 0x59414b4f)
-                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(2) + "warn".toByteArray())
+                    writePacket(output, 0x45545257, remoteId, open.arg0, shellV2Frame(2, "warn".toByteArray()))
                     check(readPacket(input).command == 0x59414b4f)
-                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(3, 0))
+                    writePacket(output, 0x45545257, remoteId, open.arg0, shellV2Frame(3, byteArrayOf(0)))
                     writePacket(output, 0x45534c43, remoteId, open.arg0, ByteArray(0))
                     }
                 }
