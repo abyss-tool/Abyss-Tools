@@ -298,6 +298,7 @@ class WirelessSelfConnectMatrixTest {
     /** 打开无线调试界面（API 30 = 全屏对话框形态；33+ = 子页形态；文本判据两者通吃）。 */
     private fun openWirelessDebuggingScreen(): Boolean {
         if (onWirelessDebuggingScreen()) return true
+        if (!ensureDeveloperOptionsViaBuildNumber()) return false
         openDevOptions()
         var entry = findWirelessDebuggingEntry()
         var attempts = 0
@@ -322,7 +323,48 @@ class WirelessSelfConnectMatrixTest {
         return true
     }
 
-    /** 开发者选项深链（setUp 已 pm enable 真身组件——默认 disabled 会落到 DisabledActivity）。 */
+    /**
+     * 真实用户旅程启用开发者选项：About 页点「版本号」7 次（r4～r6 三轮矩阵实证的唯一
+     * 合法路径——shell 两条 pm enable 路线分别死于「不经 shell 的 Runtime.exec」与
+     * user 构建的 SecurityException）。由 Settings 应用自身完成 component-enable；
+     * 已启用状态下重复点击为 no-op（多击无害）。锁屏确认仅真机 PIN 场景，模拟器无。
+     */
+    private fun ensureDeveloperOptionsViaBuildNumber(): Boolean = try {
+        shellCommand("am start -a android.settings.DEVICE_INFO_SETTINGS")
+        Thread.sleep(1_500)
+        var buildNumber = findBuildNumberEntry()
+        var scrolls = 0
+        while (buildNumber == null && scrolls < 8) {
+            device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 40)
+            Thread.sleep(300)
+            buildNumber = findBuildNumberEntry()
+            scrolls++
+        }
+        if (buildNumber == null) {
+            dumpUiHierarchy("build-number-missing")
+            log("[UI] About 页未找到「Build number」条目")
+            return false
+        }
+        repeat(7) {
+            // 点击后节点可能失效（toast/滚动），逐击重取；找不到即提前收手由后续断言兜底
+            runCatching { buildNumber.click() }.onFailure { buildNumber = findBuildNumberEntry() ?: return@repeat }
+            Thread.sleep(300)
+            buildNumber = findBuildNumberEntry() ?: return@repeat
+        }
+        Thread.sleep(800)
+        true
+    } catch (t: Throwable) {
+        log("[UI] 版本号旅程失败：${t.message}")
+        dumpUiHierarchy("build-number-journey-failed")
+        false
+    }
+
+    private fun findBuildNumberEntry() =
+        device.findObject(By.textContains("Build number"))
+            ?: device.findObject(By.descContains("Build number"))
+            ?: device.findObject(By.textContains("版本号"))
+
+    /** 开发者选项深链（组件启用经 ensureDeveloperOptionsViaBuildNumber 旅程完成）。 */
     private fun openDevOptions() {
         shellCommand("am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
         Thread.sleep(1_500)
