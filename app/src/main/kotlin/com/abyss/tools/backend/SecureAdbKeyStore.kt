@@ -66,7 +66,7 @@ class SecureAdbKeyStore(private val alias: String = DEFAULT_ALIAS) : AdbKeyStore
                 // PKCS1 = 自签证书签名与算法回退；PSS = TLS 1.3 主路径（配对通道自实现栈 + 连接通道 JSSE 共用）
                 .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1, KeyProperties.SIGNATURE_PADDING_RSA_PSS)
                 .setCertificateSubject(X500Principal("CN=AbyssTools"))
-                .setCertificateSerial(BigInteger(SERIAL_BITS, SecureRandom())) // 随机正序列号
+                .setCertificateSerialNumber(BigInteger(SERIAL_BITS, SecureRandom())) // 随机正序列号（API 23+ 实名 setCertificateSerialNumber）
                 // 设计报告 §2 第 6 条：凭据威胁模型 = 提取，非设备解锁后滥用——不绑用户认证
                 .setUserAuthenticationRequired(false)
                 .build(),
@@ -96,7 +96,9 @@ class SecureAdbKeyStore(private val alias: String = DEFAULT_ALIAS) : AdbKeyStore
                 else -> "UNKNOWN(${info.securityLevel})"
             }
         } else {
-            if (info.isInsideSecurityHardware) "HARDWARE（安全硬件内）" else "SOFTWARE（软件实现——非硬件安全模块）"
+            // API 30 无公开的安全等级查询接口（isInsideSecurityHardware 已从新 compileSdk 移除）——
+            // 如实登记 UNKNOWN，不以「TEE 默认形态」冒充实测；真机等级归 M7-T9 真机项确认
+            "UNKNOWN（API 30 平台无 KeyInfo.securityLevel 查询——如实登记未知）"
         }
     }.getOrDefault("UNKNOWN（读取失败）")
 
