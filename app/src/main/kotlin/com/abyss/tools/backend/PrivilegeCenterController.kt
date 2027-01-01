@@ -55,6 +55,38 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** 调度轨迹的操作标题：目录内操作用其展示名，其余原样（不猜测）。 */
+private fun traceTitle(operationId: String): String =
+    RootOperation.entries.firstOrNull { it.operationId == operationId }?.displayName ?: operationId
+
+/**
+ * P11-F：核心层调度结果 → 宿主 UI 轨迹（[PrivilegeCenterController] 记录调度轨迹的唯一入口，纯函数——测试与生产同一入口）。
+ *  - 回退记录转结构化字段（来源 / 去向 / 失败类型 / 决策——feature 层按字段直译，不再解析核心层字符串格式）；
+ *  - 「审计未落账」由 [PrivilegeCenterController.DispatchTraceUi.auditDurable] 单独承载：说明文字里的同义后缀按核心层
+ *    唯一事实源常量 [AUDIT_NOT_DURABLE_NOTE] 剥离（不抄字面量、不用正则；`NexusConsoleMapper` 的「UI 轨迹 → feature
+ *    值类型」搬运层不再二次剥离）。
+ */
+internal fun DispatchResult.toDispatchTraceUi(): PrivilegeCenterController.DispatchTraceUi {
+    val t = trace
+    return PrivilegeCenterController.DispatchTraceUi(
+        operationId = t.operationId,
+        operationTitle = traceTitle(t.operationId),
+        outcome = kindName,
+        selectedBackendId = t.selectedBackendId,
+        selectionReason = t.selectionReason,
+        rejectedCandidates = t.rejectedCandidates.map { it.backendId to it.reason },
+        fallbacks = t.fallbacks.map { f -> PrivilegeCenterController.FallbackUi(f.fromBackendId, f.toBackendId, f.cause.name, f.decision) },
+        executionRequestSent = t.executionRequestSent,
+        sideEffects = t.sideEffects.name,
+        retryAllowed = t.retryAllowed,
+        failureKind = t.failureKind?.name,
+        humanDetail = t.humanDetail.removeSuffix(AUDIT_NOT_DURABLE_NOTE),
+        auditDurable = t.auditDurable,
+        endedAtEpochMs = t.endedAtEpochMs,
+    )
+}
+
+
 /**
  * U10 · 权限中心后端分区宿主控制器（N-RTB-001 FR-016/017，P4 批次；
  * P11-B 扩展：多模式后端总览——FR-023/024 五层状态扇出）。
@@ -604,8 +636,7 @@ class PrivilegeCenterController(
         return true
     }
 
-    private fun operationTitle(operationId: String): String =
-        RootOperation.entries.firstOrNull { it.operationId == operationId }?.displayName ?: operationId
+    private fun operationTitle(operationId: String): String = traceTitle(operationId)
 
     /** 钉选状态刷新（只读装配：注册后端 × 目录操作，资格直译六轴矩阵）。 */
     private fun refreshPins() {
@@ -645,20 +676,9 @@ class PrivilegeCenterController(
         DispatchChoice.Auto -> "自动选择"
     }
 
-    /** 调度轨迹入模型（最新在前，最多 [MAX_DISPATCH_HISTORY] 条）。 */
+    /** 调度轨迹入模型（最新在前，最多 [MAX_DISPATCH_HISTORY] 条）；核心结果 → UI 轨迹的换算只有 [toDispatchTraceUi] 一个入口。 */
     private fun recordDispatch(r: DispatchResult) {
-        val t = r.trace
-        val ui = DispatchTraceUi(
-            operationId = t.operationId, operationTitle = operationTitle(t.operationId), outcome = r.kindName, selectedBackendId = t.selectedBackendId,
-            selectionReason = t.selectionReason,
-            rejectedCandidates = t.rejectedCandidates.map { it.backendId to it.reason },
-            fallbacks = t.fallbacks.map { f -> FallbackUi(f.fromBackendId, f.toBackendId, f.cause.name, f.decision) },
-            executionRequestSent = t.executionRequestSent, sideEffects = t.sideEffects.name, retryAllowed = t.retryAllowed,
-            failureKind = t.failureKind?.name,
-            // 「审计未落账」由 auditDurable 单独承载——说明文字里的同义后缀在应用层按唯一事实源常量剥离（不抄字面量、不用正则）
-            humanDetail = t.humanDetail.removeSuffix(AUDIT_NOT_DURABLE_NOTE),
-            auditDurable = t.auditDurable, endedAtEpochMs = t.endedAtEpochMs,
-        )
+        val ui = r.toDispatchTraceUi()
         _state.update { it.copy(lastDispatch = ui, dispatchHistory = (listOf(ui) + it.dispatchHistory).take(MAX_DISPATCH_HISTORY)) }
     }
 

@@ -865,7 +865,7 @@ class PrivilegeSchedulerTest {
         val r = s.dispatch(request(DispatchMode.Pinned("root-su")), confirm)
         assertTrue("执行已发生——终态审计写失败不得吞掉结论", r is DispatchResult.Success)
         assertFalse(r.trace.auditDurable)
-        assertTrue(r.trace.humanDetail.contains("审计未落账"))
+        assertTrue(r.trace.humanDetail.contains(AUDIT_NOT_DURABLE_NOTE))
         assertTrue((r as DispatchResult.Success).sessionId.isNotBlank())
     }
 

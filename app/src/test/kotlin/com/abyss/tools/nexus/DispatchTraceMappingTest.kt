@@ -57,13 +57,16 @@ class DispatchTraceMappingTest {
         assertTrue(i.fallbacks.isEmpty())
     }
 
-    /** P11-F · F-05：调度器追加的「（审计未落账）」后缀在应用层按唯一事实源常量剥离（feature 层不再抄字面量 / 用正则）。 */
-    @Test fun `trace mapping strips the audit note using the single-source constant`() {
+    /**
+     * P11-F · F-05 · 职责边界：「（审计未落账）」同义后缀的剥离发生在**控制器层**（`DispatchResult.toDispatchTraceUi`，
+     * 见 `DispatchTraceUiMappingTest`）。本映射只做「UI 轨迹 → feature 值类型」的逐字段搬运：humanDetail 原样透传、
+     * 不二次剥离（两层各剥一次会掩盖上游漏剥；UI 轨迹模型只由该入口产出）。
+     */
+    @Test fun `trace mapping passes humanDetail verbatim because the audit note is stripped upstream`() {
         val raw = "执行超时且结果未知（已发出执行请求）——请手动核验设备状态"
-        val stripped = mapDispatchTraceUi(trace.copy(humanDetail = raw + AUDIT_NOT_DURABLE_NOTE, auditDurable = false))
-        assertEquals("说明文字不再带同义后缀（审计状态由 auditDurable 单独承载）", raw, stripped.humanDetail)
-        assertFalse(stripped.auditDurable)
-        // 落账正常时说明文字原样——常量只剥离确为后缀的那一段（与调度器的追加规则一致）
+        val passed = mapDispatchTraceUi(trace.copy(humanDetail = raw + AUDIT_NOT_DURABLE_NOTE, auditDurable = false))
+        assertEquals(raw + AUDIT_NOT_DURABLE_NOTE, passed.humanDetail)
+        assertFalse("终态审计写失败必须对用户可见", passed.auditDurable)
         assertEquals(raw, mapDispatchTraceUi(trace.copy(humanDetail = raw, auditDurable = true)).humanDetail)
         // 常量确实是调度器实际追加的文本（核心层单测另钉其行为；此处钉映射层的假设不漂移）
         assertEquals("（审计未落账）", AUDIT_NOT_DURABLE_NOTE)

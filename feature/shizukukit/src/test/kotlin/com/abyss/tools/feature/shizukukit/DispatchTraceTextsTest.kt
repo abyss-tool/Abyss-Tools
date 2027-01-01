@@ -113,12 +113,12 @@ class DispatchTraceTextsTest {
         assertEquals("X · 当前不可用：原因未知", DispatchTraceTexts.optionLabel(bad.copy(displayName = "X", rejectionReason = null)))
     }
 
-    @Test fun `history line, failure labels and audit-note dedupe`() {
+    @Test fun `history line, failure labels and the separate audit line`() {
         assertEquals("12-31 19:03 · Root 身份验证（只读） · 成功 · root-su", DispatchTraceTexts.historyLine(trace(), "12-31 19:03"))
         assertEquals("通道不可用", DispatchTraceTexts.failureLabel("UNAVAILABLE"))
         assertEquals("SomethingElse", DispatchTraceTexts.failureLabel("SomethingElse"))
         // 审计行与说明行各司其职：审计未落账由 auditDurable 单独承载；说明文字原样呈现
-        // （调度器追加的「（审计未落账）」后缀已在应用层按唯一事实源常量剥离——见 :app DispatchTraceMappingTest）
+        // （调度器追加的「（审计未落账）」后缀已在控制器层按唯一事实源常量剥离——见 :app DispatchTraceUiMappingTest）
         val notDurable = DispatchTraceTexts.detailLines(trace(human = "执行超时", auditDurable = false))
         assertTrue(notDurable.contains("审计：本次终态审计未落账（结果已如实返回，记录缺失）"))
         assertEquals(listOf("说明：执行超时"), notDurable.filter { it.startsWith("说明") })

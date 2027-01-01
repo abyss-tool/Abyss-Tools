@@ -1,23 +1,26 @@
 package com.abyss.tools
 
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.abyss.tools.feature.shizukukit.BackendPanel
 import com.abyss.tools.feature.shizukukit.BackendPanelState
@@ -35,6 +38,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,17 +49,24 @@ import org.junit.runner.RunWith
  * 口径：**模拟器 / 设备上的真实 Compose 语义树**——按稳定资源 ID（[BackendPanelTags]，不依赖展示文案）定位，
  * 断言界面状态与交互结果：点击通道 / 改为自动 / 恢复默认 → 宿主回调收到正确的 [PinAction]；宿主状态变化 →
  * 界面如实重排（「恢复默认」只在有单独钉选时出现）；结果卡如实呈现自动回退 / 是否发出 / 可否重试 / 审计落账 /
- * 其它通道淘汰原因；Partial 与 UnknownState 的呈现；近期调度记录；确认对话框。
+ * 其它通道淘汰原因 / 失败类型；Partial 与 UnknownState 的呈现；近期调度记录；确认对话框。
  *
  * 被测对象是 `feature:shizukukit` 的 [BackendPanel]（宿主传入值类型 state——I-12）。**本文件不是端到端**：
  * state 由测试构造；经真实控制器 + 真实 SharedPreferences + 真实审计日志的端到端链路见
  * `PrivilegeCenterEmulatorTest`。模拟器通过 ≠ 真机通过（真机 UNTESTED）。
+ *
+ * 宿主方式：拉起真实 `MainActivity` 后**替换其内容**（`ComponentActivity.setContent` 复用既有 ComposeView）。
+ * 不引 `ui-test-manifest`、不新增测试专用 Activity——debug APK 的清单与依赖零变化（N-ENG-002 的决策）；
+ * 也不用 `composeTestRule.setContent`：Activity 自己已设过内容，规则层会抛「has already set content」。
+ * 规则用 [createEmptyComposeRule]（不绑定根节点，驱动进程内的既有 Compose 根）。
  */
 @RunWith(AndroidJUnit4::class)
 class BackendPanelUiTest {
 
     @get:Rule
-    val compose = createAndroidComposeRule<MainActivity>()
+    val compose = createEmptyComposeRule()
+
+    private lateinit var scenario: ActivityScenario<MainActivity>
 
     /** 宿主侧：值类型 state（随交互更新 → 重组）与回调记录（点击回调在 UI 线程，读取在测试线程）。 */
     private class Host(initial: BackendPanelState) {
@@ -65,16 +76,32 @@ class BackendPanelUiTest {
         val probeRequests = AtomicInteger()
     }
 
+    @Before
+    fun launchHostActivity() {
+        // 首启完成标记置真：宿主 Activity 直接进主界面（内容随后被替换）；收尾在 @After 交回 AppLaunchSmokeTest 的 @Before 处理
+        ServiceRegistry.settings.onboardingCompleted = true
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    @After
+    fun tearDown() {
+        if (::scenario.isInitialized) scenario.close()
+        ServiceRegistry.settings.onboardingCompleted = false
+    }
+
     private fun show(state: BackendPanelState): Host = Host(state).also { host ->
-        compose.setContent {
-            MaterialTheme {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    BackendPanel(
-                        state = host.state,
-                        onRunIdentityProbe = { host.probeRequests.incrementAndGet() },
-                        onAnswerConfirmation = { host.confirmations += it },
-                        onPinAction = { host.pinActions += it },
-                    )
+        scenario.onActivity { activity ->
+            activity.setContent {
+                MaterialTheme {
+                    // 与生产页面同款：被测分区位于纵向滚动容器内（performScrollTo 需要可滚动的祖先）
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        BackendPanel(
+                            state = host.state,
+                            onRunIdentityProbe = { host.probeRequests.incrementAndGet() },
+                            onAnswerConfirmation = { host.confirmations += it },
+                            onPinAction = { host.pinActions += it },
+                        )
+                    }
                 }
             }
         }
@@ -82,12 +109,6 @@ class BackendPanelUiTest {
     }
 
     private fun scrollTo(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
-
-    @After
-    fun tearDown() {
-        // 本类不依赖首启完成标记（直接设置被测内容）；不替其它用例做决定——交回 AppLaunchSmokeTest 的 @Before 处理
-        ServiceRegistry.settings.onboardingCompleted = false
-    }
 
     // ── 通道钉选分区 ─────────────────────────────────────────────────────
 
@@ -98,16 +119,18 @@ class BackendPanelUiTest {
         compose.onNodeWithTag(BackendPanelTags.pinSummary(PROBE)).assertTextEquals("$PROBE_TITLE：已钉选 root-su（跟随全局默认）")
         compose.onNodeWithTag(BackendPanelTags.pinSummary(DAEMON)).assertTextEquals("$DAEMON_TITLE：已钉选 root-su（跟随全局默认）")
         // 全部已注册通道逐条列出；不合格的如实给出首个失败轴人话，不隐藏
-        compose.onNodeWithTag(BackendPanelTags.pinOption(PROBE, ROOT)).assertTextContains("当前不可用：通道已断开")
-        compose.onNodeWithTag(BackendPanelTags.pinOption(PROBE, RESEARCH)).assertTextContains("当前不可用：白名单轴：该后端不支持本操作")
+        compose.onNodeWithTag(BackendPanelTags.pinOption(PROBE, ROOT)).assertTextEquals("Root（su） · 当前不可用：通道已断开")
+        compose.onNodeWithTag(BackendPanelTags.pinOption(PROBE, RESEARCH)).assertTextEquals("Ghost Lock（研究） · 当前不可用：白名单轴：该后端不支持本操作")
         assertTrue("未被点击时宿主不得收到任何动作", host.pinActions.isEmpty())
     }
 
     @Test fun clickingAChannelEmitsPinBackendForThatOperationAndBackend() {
         val host = show(panel())
 
-        scrollTo(BackendPanelTags.pinOption(PROBE, RESEARCH))
-        compose.onNodeWithTag(BackendPanelTags.pinOption(PROBE, RESEARCH)).performClick()
+        // 钉选选项在横向滚动行里：先把该行滚进视口（按摘要行），再在行内滚到该选项
+        scrollTo(BackendPanelTags.pinSummary(PROBE))
+        compose.onNodeWithTag(BackendPanelTags.pinOption(PROBE, RESEARCH), useUnmergedTree = true).performScrollTo()
+        compose.onNodeWithTag(BackendPanelTags.pinOption(PROBE, RESEARCH)).assertIsDisplayed().performClick()
         compose.waitForIdle()
         assertEquals(listOf(PinAction.PinBackend(PROBE, RESEARCH)), host.pinActions.toList())
         assertTrue("点击 A 操作的通道不得串到 B 操作", host.pinActions.none { it is PinAction.PinBackend && it.operationId == DAEMON })
@@ -116,24 +139,28 @@ class BackendPanelUiTest {
     @Test fun autoButtonEmitsUseAutoForItsOperation() {
         val host = show(panel())
         scrollTo(BackendPanelTags.pinAuto(DAEMON))
-        compose.onNodeWithTag(BackendPanelTags.pinAuto(DAEMON)).performClick()
+        compose.onNodeWithTag(BackendPanelTags.pinAuto(DAEMON)).assertIsDisplayed().performClick()
         compose.waitForIdle()
         assertEquals(listOf(PinAction.UseAuto(DAEMON)), host.pinActions.toList())
     }
 
     @Test fun resetButtonAppearsOnlyForAnOperationWithItsOwnPinAndEmitsResetToDefault() {
+        // 无单独钉选：按钮不出现（没有可恢复的东西——「恢复默认」不得出现）
+        var host = show(panel(pins = pins(override = false)))
+        compose.onNodeWithTag(BackendPanelTags.pinReset(PROBE)).assertDoesNotExist()
+
         // 有单独钉选：按钮出现，点击发出 ResetToDefault
-        val host = show(panel(pins = pins(override = true)))
+        host = show(panel(pins = pins(override = true)))
         scrollTo(BackendPanelTags.pinReset(PROBE))
         compose.onNodeWithTag(BackendPanelTags.pinReset(PROBE)).assertIsDisplayed().assertIsEnabled().performClick()
         compose.waitForIdle()
         assertEquals(listOf(PinAction.ResetToDefault(PROBE)), host.pinActions.toList())
 
         // 宿主状态随之更新（控制器清除了单独钉选）→ 界面重排：按钮消失、摘要改为跟随全局默认
-        // （无单独钉选的操作没有可恢复的东西——「恢复默认」不得出现）
         host.state = panel(pins = pins(override = false))
-        scrollTo(BackendPanelTags.pinAuto(PROBE))
+        compose.waitForIdle()
         compose.onNodeWithTag(BackendPanelTags.pinReset(PROBE)).assertDoesNotExist()
+        scrollTo(BackendPanelTags.pinAuto(PROBE))
         compose.onNodeWithTag(BackendPanelTags.pinSummary(PROBE)).assertTextEquals("$PROBE_TITLE：已钉选 root-su（跟随全局默认）")
     }
 
@@ -211,11 +238,12 @@ class BackendPanelUiTest {
     }
 
     @Test fun historyListsRecentDispatchesNewestFirstWithOutcomeLabels() {
+        // 历史行首是宿主按设备时区格式化的时间：只钉「操作 · 类别 · 通道」这一稳定中段（子串断言，不猜时区）
         show(panel(lastDispatch = null, history = listOf(trace(outcome = "ExecutionStateUnknown"), trace(outcome = "PartialExecution"), trace())))
         scrollTo(BackendPanelTags.SECTION_HISTORY)
-        compose.onNodeWithTag(BackendPanelTags.dispatchHistory(0)).assertTextContains("Root 身份验证（只读） · 执行状态未知")
-        compose.onNodeWithTag(BackendPanelTags.dispatchHistory(1)).assertTextContains("· 部分执行")
-        compose.onNodeWithTag(BackendPanelTags.dispatchHistory(2)).assertTextContains("· 成功 · root-su")
+        compose.onNodeWithTag(BackendPanelTags.dispatchHistory(0)).assertTextContains("$PROBE_TITLE · 执行状态未知 · root-su", substring = true)
+        compose.onNodeWithTag(BackendPanelTags.dispatchHistory(1)).assertTextContains("$PROBE_TITLE · 部分执行 · root-su", substring = true)
+        compose.onNodeWithTag(BackendPanelTags.dispatchHistory(2)).assertTextContains("$PROBE_TITLE · 成功 · root-su", substring = true)
         compose.onNodeWithTag(BackendPanelTags.dispatchHistory(3)).assertDoesNotExist()
     }
 
@@ -229,13 +257,24 @@ class BackendPanelUiTest {
 
         // root 不可用（模拟器 / 无 su）：入口禁用——不发执行请求
         host.state = panel(rootAvailable = false)
-        compose.onNodeWithText("验证 Root 身份（只读）").performScrollTo().assertIsNotEnabled()
+        compose.waitForIdle()
+        compose.onNodeWithText("验证 Root 身份（只读）").assertIsNotEnabled()
         assertEquals("禁用态不得再触发执行请求", 1, host.probeRequests.get())
     }
 
     @Test fun pendingConfirmationDialogForwardsBothAnswers() {
-        val host = show(panel(pending = PendingConfirmation(operationTitle = "Root 身份验证（只读）", riskNote = "只读命令", backendName = "root-su")))
+        // 真实接线口径：对话框因宿主 state.pending 而出现、因宿主清掉 pending 而消失（分区自己不代答）
+        val pending = PendingConfirmation(operationTitle = "Root 身份验证（只读）", riskNote = "只读命令", backendName = "root-su")
+        var host = show(panel(pending = pending))
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("确认执行").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("确认执行").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(true), host.confirmations.toList())
+        host.state = panel(pending = null)
+        compose.waitForIdle()
+        compose.onNodeWithText("确认执行").assertDoesNotExist()
+
+        host.state = panel(pending = pending)
         compose.waitForIdle()
         compose.onNodeWithText("取消").performClick()
         compose.waitForIdle()

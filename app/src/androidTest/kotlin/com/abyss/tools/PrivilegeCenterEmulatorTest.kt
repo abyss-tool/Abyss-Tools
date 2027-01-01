@@ -1,6 +1,7 @@
 package com.abyss.tools
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -37,12 +38,13 @@ import org.junit.runner.RunWith
  * （`onPinAction` → `applyPinAction` → 控制器）驱动，核对三层状态一致：界面钉选行 ↔ 偏好文件 ↔ 控制器状态；
  * 并验证「钉选记录损坏 → 不执行、不落审计」与「恢复默认 → 真实恢复」。
  *
- * 模拟器事实：AOSP default 镜像无 su → root-su 通道未连接；经调度器的派发如实失败并把**终态审计行**写进
- * `filesDir/diag/privilege-dispatch.jsonl`——这里只断言结构与诚实性，不伪造成功。
- * 证据口径：模拟器通过 ≠ 真机通过（真机 UNTESTED）。
+ * 模拟器事实：AOSP default 镜像无 su → root-su 通道未连接；经调度器的派发在**选择阶段**如实早退
+ * （`ChannelDisconnected`，未进入引擎）并把**终态审计行**写进 `filesDir/diag/privilege-dispatch.jsonl`——
+ * 这里只断言结构与诚实性，不伪造成功。证据口径：模拟器通过 ≠ 真机通过（真机 UNTESTED）。
  *
  * 等待纪律：界面状态经 `compose.waitUntil`（显式超时 + 断言重试）；控制器提示 / 审计文件经带显式超时的轮询
- * （与 NexusDaemonStartSmokeTest 同款）；断言只取语义节点与状态真值。
+ * （与 NexusDaemonStartSmokeTest 同款——控制器状态流值不变就不再发射，不能用 `state.first { }` 等这类事件；
+ * 提示跨例常驻，每例的提示等待必须「相对本例开始时的提示已变化」才成立）。
  */
 @RunWith(AndroidJUnit4::class)
 class PrivilegeCenterEmulatorTest {
@@ -64,18 +66,23 @@ class PrivilegeCenterEmulatorTest {
 
     private val hint get() = center.state.value.lastResultHint.orEmpty()
 
+    /** 本例开始时控制器里的既有提示（Application 随 instrumentation 进程常驻，提示跨例留存）。 */
+    private var staleHint: String = ""
+
     @Before
     fun openPrivilegeCenter() {
-        // Application 随 instrumentation 进程常驻：每例自己归零首启标记与钉选偏好
         ServiceRegistry.settings.onboardingCompleted = true
+        staleHint = hint
+        // 每例自己归零钉选偏好；控制器不观察偏好文件——须显式重算（总览 → 钉选）界面才回到默认态
         prefs.edit().clear().commit()
         scenario = ActivityScenario.launch(MainActivity::class.java)
         awaitMainShell()
         // 仪表盘「归墟引擎」卡的「进入控制台」按钮 → 宿主推 Screen.Nexus（真实页面导航）
         compose.onNodeWithText(OPEN_NEXUS_BUTTON).performScrollTo().performClick()
         awaitText(NEXUS_SUBTITLE)
+        center.refreshOverviews()
         // 钉选分区就绪：按操作行已装配且为默认（偏好已清空）
-        awaitTextIn(BackendPanelTags.pinSummary(PROBE)) { "已钉选 root-su" in it }
+        awaitTextIn(BackendPanelTags.pinSummary(PROBE)) { "已钉选 root-su" in it && "跟随全局默认" in it }
     }
 
     @After
@@ -91,6 +98,18 @@ class PrivilegeCenterEmulatorTest {
 
     private fun scrollTo(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
 
+    /**
+     * 点击钉选分区里的按钮：先按该操作的摘要行把分区滚进视口（摘要行在页面的纵向滚动里），
+     * 再对目标节点做一次滚动（钉选选项位于横向滚动行内）——只对选项做 `performScrollTo` 不会滚动整页，
+     * 点击会落在视口之外。点之前断言「确实显示出来」。
+     */
+    private fun clickPinNode(operationId: String, tag: String) {
+        scrollTo(BackendPanelTags.pinSummary(operationId))
+        compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
+        compose.onNodeWithTag(tag).assertIsDisplayed()
+        compose.onNodeWithTag(tag, useUnmergedTree = true).performClick()
+    }
+
     // ── 页面呈现（真实控制器状态）────────────────────────────────────────
 
     @Test fun pageShowsPinSectionWithHonestEligibilityOnNonRootEmulator() {
@@ -100,7 +119,8 @@ class PrivilegeCenterEmulatorTest {
         val options = center.state.value.pins.single { it.operationId == PROBE }.options
         assertTrue("钉选分区须列出已注册通道", options.isNotEmpty())
         options.forEach { o ->
-            compose.onNodeWithTag(BackendPanelTags.pinOption(PROBE, o.backendId)).assertTextContains("当前不可用：", substring = true)
+            val text = compose.onNodeWithTag(BackendPanelTags.pinOption(PROBE, o.backendId)).fetchSemanticsNode().text()
+            assertTrue("通道 ${o.backendId} 在非 root 模拟器上须如实不可用：'$text'", text.contains("当前不可用：") && !text.contains("当前可用"))
         }
         compose.onNodeWithTag(BackendPanelTags.pinReset(PROBE)).assertDoesNotExist()
         assertEquals("界面钉选行与控制器状态一致（默认 Pin(root-su)）", "已钉选 root-su", center.state.value.pins.single { it.operationId == PROBE }.effectiveChoiceText)
@@ -109,19 +129,17 @@ class PrivilegeCenterEmulatorTest {
     // ── 用户操作 ↔ 持久化 ↔ 界面一致性（真实宿主接线）────────────────────
 
     @Test fun pinningOnThePagePersistsThroughTheRealControllerAndRestores() {
-        scrollTo(BackendPanelTags.pinOption(DAEMON, ROOT))
-        compose.onNodeWithTag(BackendPanelTags.pinOption(DAEMON, ROOT)).assertIsEnabled().performClick()
+        clickPinNode(DAEMON, BackendPanelTags.pinOption(DAEMON, ROOT))
         awaitTextIn(BackendPanelTags.pinSummary(DAEMON)) { "已钉选 root-su" in it && "本操作单独设置" in it }
         assertEquals("偏好文件落盘（Pinned 编码）", "pin:root-su", prefs.getString("op:$DAEMON", null))
         assertTrue(center.state.value.pins.single { it.operationId == DAEMON }.operationOverride)
         assertEquals("控制器解析与界面一致", "已钉选 root-su", center.state.value.pins.single { it.operationId == DAEMON }.effectiveChoiceText)
 
-        scrollTo(BackendPanelTags.pinReset(DAEMON))
-        compose.onNodeWithTag(BackendPanelTags.pinReset(DAEMON)).assertIsEnabled().performClick()
+        clickPinNode(DAEMON, BackendPanelTags.pinReset(DAEMON))
         awaitTextIn(BackendPanelTags.pinSummary(DAEMON)) { "跟随全局默认" in it }
         assertFalse("恢复默认后按操作键被清除", prefs.contains("op:$DAEMON"))
         assertFalse(center.state.value.pins.single { it.operationId == DAEMON }.operationOverride)
-        assertEquals("已恢复默认（$DAEMON_TITLE）", hint)
+        awaitHint { it == "已恢复默认（$DAEMON_TITLE）" }
     }
 
     // ── 损坏 → 拒绝执行 → 真实恢复 ────────────────────────────────────────
@@ -134,17 +152,15 @@ class PrivilegeCenterEmulatorTest {
         val journalBefore = journalLines().size
         val dispatchBefore = center.state.value.lastDispatch?.endedAtEpochMs
         center.runIdentityProbe()
-        awaitHint { it.startsWith("钉选记录损坏") && "未执行" in it }
-        assertTrue("提示须指出损坏的键：$hint", hint.contains("op:$PROBE"))
+        awaitHint { it.startsWith("钉选记录损坏") && it.contains("op:$PROBE") && it.contains("未执行") }
         assertEquals("拒绝执行：不落任何审计行（未发出执行请求）", journalBefore, journalLines().size)
         assertEquals("拒绝执行：不产生新的调度轨迹", dispatchBefore, center.state.value.lastDispatch?.endedAtEpochMs)
         assertNull("拒绝执行：不得进入用户确认", center.state.value.pending)
 
-        scrollTo(BackendPanelTags.pinReset(PROBE))
-        compose.onNodeWithTag(BackendPanelTags.pinReset(PROBE)).assertIsEnabled().performClick()
+        clickPinNode(PROBE, BackendPanelTags.pinReset(PROBE))
         awaitTextIn(BackendPanelTags.pinSummary(PROBE)) { "已钉选 root-su" in it && "跟随全局默认" in it }
         assertFalse("损坏记录被真实清除", prefs.contains("op:$PROBE"))
-        assertEquals("已恢复默认（$PROBE_TITLE）", hint)
+        awaitHint { it == "已恢复默认（$PROBE_TITLE）" }
         assertEquals("恢复后无残留损坏", null, prefs.all["global"])
     }
 
@@ -156,17 +172,16 @@ class PrivilegeCenterEmulatorTest {
 
         val journalBefore = journalLines().size
         center.runIdentityProbe()
-        awaitHint { "钉选记录损坏" in it && "global" in it && "未执行" in it }
+        awaitHint { it.startsWith("钉选记录损坏") && it.contains("global") && it.contains("未执行") }
         assertEquals("全局键损坏同样拒绝执行：不落审计行", journalBefore, journalLines().size)
 
         // P11-E 遗留 F-02 的回归钉：在真实页面上点「恢复默认」须把全局损坏键一并恢复
-        scrollTo(BackendPanelTags.pinReset(DAEMON))
-        compose.onNodeWithTag(BackendPanelTags.pinReset(DAEMON)).assertIsEnabled().performClick()
+        clickPinNode(DAEMON, BackendPanelTags.pinReset(DAEMON))
         awaitTextIn(BackendPanelTags.pinSummary(PROBE)) { "已钉选 root-su" in it && "跟随全局默认" in it }
         awaitTextIn(BackendPanelTags.pinSummary(DAEMON)) { "已钉选 root-su" in it && "跟随全局默认" in it }
         assertFalse("全局损坏键被真实清除", prefs.contains("global"))
         assertTrue(prefs.all.isEmpty())
-        assertEquals("已恢复默认（$DAEMON_TITLE）", hint)
+        awaitHint { it == "已恢复默认（$DAEMON_TITLE）" }
     }
 
     // ── 调度审计落盘（真实日志文件）───────────────────────────────────────
@@ -183,26 +198,26 @@ class PrivilegeCenterEmulatorTest {
         assertEquals(DAEMON, last.getString("operationId"))
         assertEquals("root-su", last.getString("selectedBackendId"))
         assertFalse("钉选通道不可用 → 未发出执行请求", last.getBoolean("executionRequestSent"))
-        assertFalse("非 root 模拟器不得伪造成成功（outcomeKind=${last.getString("outcomeKind")}）", last.getString("outcomeKind") == "Success")
-        assertFalse("失败类型如实记录", last.isNull("failureKind"))
+        // 选择阶段早退的结构化结论：通道断开（不是进入引擎后的失败——那里才记 failureKind）
+        assertEquals("ChannelDisconnected", last.getString("outcomeKind"))
+        assertEquals("SELECTING", last.getString("phase"))
         assertEquals(0, last.getInt("fallbackCount"))
 
+        awaitTextIn(BackendPanelTags.DISPATCH_HEADLINE) { it.startsWith("$DAEMON_TITLE：本次未完成——") }
         scrollTo(BackendPanelTags.DISPATCH_HEADLINE)
-        compose.onNodeWithTag(BackendPanelTags.DISPATCH_HEADLINE).assertTextContains("$DAEMON_TITLE：本次未完成——", substring = true)
+        compose.onNodeWithTag(BackendPanelTags.DISPATCH_HEADLINE).assertTextEquals("$DAEMON_TITLE：本次未完成——通道断开")
         compose.onNodeWithTag(BackendPanelTags.dispatchDetail(0)).assertTextEquals("· 执行请求：未发出")
         compose.onNodeWithTag(BackendPanelTags.SECTION_HISTORY, useUnmergedTree = true).assertExists()
     }
 
     // ── 辅助 ─────────────────────────────────────────────────────────────
 
-    /** 等待带资源 ID 的节点文本满足条件（显式超时；断言失败在条件内转为「未就绪」重试）。 */
+    /** 等待带资源 ID 的节点文本满足条件（显式超时；节点暂不存在视为未就绪重试）。 */
     private fun awaitTextIn(tag: String, timeoutMillis: Long = AWAIT_TIMEOUT_MILLIS, condition: (String) -> Boolean) {
-        var seen = "<节点不存在>"
         compose.waitUntil(timeoutMillis) {
             try {
                 val node = compose.onNodeWithTag(tag, useUnmergedTree = true)
-                seen = node.fetchSemanticsNode().text()
-                condition(seen)
+                condition(node.fetchSemanticsNode().text())
             } catch (e: AssertionError) {
                 false
             }
@@ -224,11 +239,15 @@ class PrivilegeCenterEmulatorTest {
         }
     }
 
-    /** 等待控制器提示满足条件（状态流轮询，带显式超时）。 */
+    /**
+     * 等待控制器提示满足条件：提示必须**相对本例开始时的提示已变化**——上一例留下的同类提示不得让等待假通过。
+     * （状态流轮询，带显式超时。）
+     */
     private fun awaitHint(timeoutMillis: Long = AWAIT_TIMEOUT_MILLIS, condition: (String) -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMillis
         while (System.currentTimeMillis() < deadline) {
-            if (hint.isNotEmpty() && condition(hint)) return
+            val h = hint
+            if (h.isNotEmpty() && h != staleHint && condition(h)) return
             Thread.sleep(100)
         }
         throw AssertionError("控制器提示在 ${timeoutMillis}ms 内未满足（当前：$hint）")

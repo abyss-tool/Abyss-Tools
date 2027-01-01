@@ -1,7 +1,6 @@
 package com.abyss.tools.nexus
 
 import com.abyss.tools.core.privilege.backend.schedule.DispatchResult
-import com.abyss.tools.core.privilege.backend.schedule.FallbackDecisionTable.Decision
 import com.abyss.tools.core.privilege.backend.schedule.FallbackDecisionTable.FailureClass
 import com.abyss.tools.core.privilege.backend.schedule.SideEffects
 import com.abyss.tools.feature.shizukukit.DispatchTraceInfo
@@ -16,7 +15,8 @@ import org.junit.Test
  *
  * 为什么在 `:app`：feature 模块不可见核心类型（I-12），其自测只能手写一份类别名清单（`DispatchTraceTextsTest`）——
  * 清单与生产文案同源抄写，新增类别时两边一起漏也不红。本测试两侧都可见，用 JVM 17 的 PermittedSubclasses
- * / entries 反射枚举核心层，漏译即红。
+ * / entries 反射枚举核心层，漏译即红。回退决策类型名在核心 → UI 轨迹换算处的透传由
+ * `DispatchTraceUiMappingTest` 钉住。
  *
  * 断言纪律：不复制生产文案（那是又一份清单），只断言结构性质——有译且不是原始类别名、不同类别的文案两两不同、
  * 标题 / 历史行对每个类别都能成立。
@@ -64,16 +64,6 @@ class DispatchTextsCoverageTest {
         assertEquals("未知失败类型原样呈现，不猜测", "SomethingElse", DispatchTraceTexts.failureLabel("SomethingElse"))
     }
 
-    @Test fun `every fallback decision kind is carried into the structured mirror`() {
-        // 决策类型名由核心层 FallbackRecord.decision 携带（FallbackDecisionTable 的 sealed 决策），映射层原样透传
-        val decisions = Decision::class.java.permittedSubclasses.orEmpty().map { it.simpleName }
-        assertEquals(listOf("FallbackRejected", "NoFallback", "RetrySameBackend", "SwitchBackend"), decisions.sorted())
-        decisions.forEach { d ->
-            val ui = com.abyss.tools.backend.PrivilegeCenterController.FallbackUi("a", "b", FailureClass.UNAVAILABLE.name, d)
-            assertEquals(d, mapDispatchTraceUi(traceOf(ui)).fallbacks.single().decision)
-        }
-    }
-
     @Test fun `every side effects state has a distinct human label`() {
         val names = SideEffects.entries.map { it.name }
         val labels = names.associateWith { DispatchTraceTexts.sideEffectLabel(it) }
@@ -81,9 +71,4 @@ class DispatchTextsCoverageTest {
         assertEquals(names.size, labels.values.toSet().size)
     }
 
-    private fun traceOf(f: com.abyss.tools.backend.PrivilegeCenterController.FallbackUi) = com.abyss.tools.backend.PrivilegeCenterController.DispatchTraceUi(
-        operationId = "identity-probe", operationTitle = "Root 身份验证（只读）", outcome = "Success", selectedBackendId = "a", selectionReason = null,
-        rejectedCandidates = emptyList(), fallbacks = listOf(f), executionRequestSent = true, sideEffects = "NONE", retryAllowed = false,
-        failureKind = null, humanDetail = "成功", auditDurable = true, endedAtEpochMs = 0L,
-    )
 }
