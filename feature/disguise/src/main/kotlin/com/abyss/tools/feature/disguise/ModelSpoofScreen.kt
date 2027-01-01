@@ -243,6 +243,7 @@ fun ModelSpoofScreen(
                     capabilities = (privilegeSnapshot ?: PrivilegeSnapshot()).capabilities,
                     gateway = gateway,
                     runner = runner,
+                    deviceName = deviceName.ifBlank { effectiveProfile()?.name.orEmpty() },
                 )
             }
 
