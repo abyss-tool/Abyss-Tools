@@ -70,6 +70,8 @@ data class WirelessChannelUi(
     val endpoint: String? = null,
     val asserted: String? = null,
     val busy: Boolean = false,
+    /** DL-029：迁移期「须重新配对」提示（直译控制器，零推断）。 */
+    val migrationNote: String? = null,
 )
 
 /** 权限引擎相位 → 人话（未知相位如实「检查中」）。 */
@@ -183,6 +185,13 @@ internal fun NexusBuiltinAuthorizationCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    ui.wireless.migrationNote?.let { note ->
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     ui.wireless.endpoint?.let {
                         Text(
                             text = "已连接 $it",

@@ -124,6 +124,8 @@ class PrivilegeCenterController(
     private val deviceRepository: DeviceRepository,
     /** 组合层同源档案集（P5 档案源落地前为空集——诚实 UNKNOWN，不伪造 VERIFIED）。 */
     private val compatRecords: () -> List<com.abyss.tools.core.device.compat.CompatProfile> = { emptyList() },
+    /** DL-029 工作包 A：无线密钥迁移「须重新配对」提示（宿主注入——控制器零 Android 依赖，JVM 测试默认无提示）。 */
+    private val wirelessMigrationNote: () -> String? = { null },
     /** P11-B：操作目录（identity-probe 现役迁移——总览 S5 与矩阵消费同一目录）。 */
     private val catalog: OperationCatalog = OperationCatalog.createDefault(),
     /** P11-B：grant 轴能力快照（NexusSnapshot.capabilities——矩阵输入，只读）。 */
@@ -347,6 +349,8 @@ class PrivilegeCenterController(
         val asserted: String? = null,
         /** 授权动作在途（界面禁用按钮）。 */
         val busy: Boolean = false,
+        /** DL-029 工作包 A：迁移期「须重新配对」提示（null = 无迁移事件；非空时卡片如实解释为何变回未配对）。 */
+        val migrationNote: String? = null,
     )
 
     /** 归墟 daemon 授权闭环的展示模型（内置特权替代 Shizuku 的授权过程）。 */
@@ -824,6 +828,7 @@ class PrivilegeCenterController(
                 connected = s.connected,
                 endpoint = s.endpoint,
                 asserted = wireless.asserted?.label,
+                migrationNote = wirelessMigrationNote(),
             ),
         )
     }

@@ -3,7 +3,6 @@ package com.abyss.tools.backend
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
-import java.io.File
 import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessBackend
 import com.abyss.tools.core.privilege.backend.devadmin.DeviceAdminBackend
 import com.abyss.tools.core.privilege.backend.dhizuku.DhizukuBackend
@@ -15,7 +14,6 @@ import com.abyss.tools.core.privilege.backend.shell.ShellProviderBackend
 import com.abyss.tools.core.shell.ShellResult
 import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.wireless.AdbKeyStore
-import com.abyss.tools.core.shell.wireless.FileAdbKeyStore
 import com.abyss.tools.core.shell.wireless.WirelessAdb
 import com.abyss.tools.core.shell.ShizukuShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -183,12 +181,13 @@ object MultiBackendAssembly {
 
     /**
      * 无线调试通道的装配桥：协议由 `core:shell` 的纯 JVM 实现 [WirelessAdb] 承担，
-     * 配对密钥留在应用私有目录（[AdbKeyStore]），连接地址只记在内存（断开即忘）。
+     * 配对密钥由 [AdbKeyStore]（生产 = AndroidKeyStore 迁移桥，DL-029）保管，连接地址只记在内存（断开即忘）。
      * 阻塞 IO 一律下沉 [Dispatchers.IO]。
      */
     class WirelessChannelImpl(
         private val wireless: WirelessAdb,
         private val keyStore: AdbKeyStore,
+        private val onPaired: () -> Unit = {},
     ) : AdbWirelessBackend.WirelessChannelAccess {
 
         @Volatile
@@ -202,7 +201,10 @@ object MultiBackendAssembly {
 
         override suspend fun pair(host: String, port: Int, code: String): Result<Unit> = withContext(Dispatchers.IO) {
             when (val outcome = wireless.pair(host, port, code)) {
-                is WirelessAdb.Outcome.Paired -> Result.success(Unit)
+                is WirelessAdb.Outcome.Paired -> {
+                    onPaired() // DL-029：迁移期「须重新配对」提示在配对成功时清除
+                    Result.success(Unit)
+                }
                 is WirelessAdb.Outcome.Failed -> Result.failure(IllegalStateException(outcome.reason))
                 else -> Result.failure(IllegalStateException("未知的返回结果"))
             }
@@ -261,7 +263,15 @@ object MultiBackendAssembly {
 
     /** AdbWirelessBackend 构造（:app 装配入口）。 */
     fun createAdbWirelessBackend(context: Context, wireless: WirelessAdb): AdbWirelessBackend =
-        AdbWirelessBackend(WirelessChannelImpl(wireless, FileAdbKeyStore(File(context.filesDir, "wireless-adb"))))
+        // DL-029 工作包 A：与 AbyssApplication 共用同一密钥事实源（MigratingAdbKeyStore——
+        // AndroidKeyStore 安全存储 + 旧文件钥迁移收口），不再各自构造文件存储。
+        AdbWirelessBackend(
+            WirelessChannelImpl(
+                wireless,
+                WirelessKeyStoreAssembly.store(context),
+                onPaired = { WirelessKeyStoreAssembly.clearRePairNote(context) },
+            ),
+        )
 
     /** NexusDaemonBackend 构造（:app 装配入口——授权闭环已接线）。 */
     fun createNexusDaemonBackend(

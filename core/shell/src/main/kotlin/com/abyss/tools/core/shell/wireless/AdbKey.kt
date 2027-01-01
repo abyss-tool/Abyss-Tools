@@ -19,7 +19,8 @@ import java.util.TimeZone
  * adb 客户端密钥：RSA-2048，配套一张自签名证书（TLS 1.3 客户端证书），
  * 以及 Android 公钥编码（adb_keys 里保存的就是它的 Base64）。
  *
- * 私钥只留在应用私有目录（经 [AdbKeyStore] 注入落盘位置），不出设备。
+ * 私钥由 [AdbKeyStore] 注入的存储保管（生产 = AndroidKeyStore 系统安全密钥库，密钥材料
+ * 不可导出、不出安全硬件/keystore 守护进程——DL-029 工作包 A）。
  */
 class AdbKey(val keyPair: KeyPair, val certificateDer: ByteArray, val certificatePem: ByteArray) {
 
@@ -52,20 +53,41 @@ class AdbKey(val keyPair: KeyPair, val certificateDer: ByteArray, val certificat
                 .generatePublic(java.security.spec.RSAPublicKeySpec(privateKey.modulus, privateKey.publicExponent))
             return fromKeyPair(KeyPair(publicKey, privateKey), name, random)
         }
+
+        /**
+         * 从「私钥句柄 + 既有证书」恢复（AndroidKeyStore 形态，DL-029 工作包 A）：
+         * 证书由 keystore 在生成密钥时自签，直接复用（无需再走 [X509SelfSigned]——
+         * 平台证书与密钥的绑定关系已建立，TLS 只要求证书可解析、携带匹配公钥）。
+         */
+        fun fromCertificateEntry(privateKey: PrivateKey, certificate: java.security.cert.X509Certificate): AdbKey =
+            AdbKey(
+                keyPair = KeyPair(certificate.publicKey, privateKey),
+                certificateDer = certificate.encoded,
+                certificatePem = X509SelfSigned.toPem(certificate.encoded),
+            )
     }
 }
 
-/** 密钥落盘位置（宿主注入，避免本包依赖 Android 存储）。 */
+/** 密钥落盘/保管位置（宿主注入，避免本包依赖 Android 存储）。 */
 interface AdbKeyStore {
     fun load(): AdbKey?
-    fun save(key: AdbKey)
+
+    /**
+     * 在本存储内生成一把新密钥并立即生效。生成位置内聚到存储实现是
+     * AndroidKeyStore 迁移（DL-029 工作包 A）的必要接口变化：不可导出密钥
+     * 只能在安全库内就地生成，「进程内生成再保存」的旧语义对它物理不可行。
+     */
+    fun createNew(): AdbKey
 
     /** 删除已保存的密钥（配对撤销——之后必须重新走用户配对流程）。 */
     fun delete()
 }
 
 /** 把私钥（PKCS#8 的 Base64）存在指定目录；读取失败按「没有密钥」处理，重新生成。 */
-class FileAdbKeyStore(private val directory: java.io.File) : AdbKeyStore {
+class FileAdbKeyStore(
+    private val directory: java.io.File,
+    private val random: SecureRandom = SecureRandom(),
+) : AdbKeyStore {
     private val file: java.io.File get() = java.io.File(directory, FILE_NAME)
 
     override fun load(): AdbKey? {
@@ -73,7 +95,13 @@ class FileAdbKeyStore(private val directory: java.io.File) : AdbKeyStore {
         return runCatching { AdbKey.fromPkcs8(Base64.getDecoder().decode(file.readBytes())) }.getOrNull() // 理由：私钥文件损坏或无法解析时按「没有可用密钥」处理，由调用方重新生成，不抛到界面
     }
 
-    override fun save(key: AdbKey) {
+    override fun createNew(): AdbKey {
+        val key = AdbKey.generate(random)
+        save(key)
+        return key
+    }
+
+    private fun save(key: AdbKey) {
         check(directory.isDirectory || directory.mkdirs()) { "无法创建密钥目录：$directory" }
         // M7 独立审查 F3：先建空文件并收紧权限，再写内容——消除「写入内容与收紧权限」之间的默认权限窗口
         if (!file.exists()) check(file.createNewFile()) { "无法创建密钥文件：$file" }
@@ -86,7 +114,9 @@ class FileAdbKeyStore(private val directory: java.io.File) : AdbKeyStore {
     }
 
     override fun delete() {
-        file.delete()
+        // DL-029：删除要么成功要么抛——不得静默保留（迁移桥以「删除后仍可读」为失败并重试；
+        // 静默 false 会让损坏残留文件的擦除被误判为已收口，旧凭据字节滞留盘上）
+        if (file.exists() && !file.delete()) throw java.io.IOException("旧密钥文件删除失败：$file")
     }
 
     companion object {
@@ -95,8 +125,8 @@ class FileAdbKeyStore(private val directory: java.io.File) : AdbKeyStore {
 }
 
 /** 取出或生成一把密钥；已有就复用（设备授权的是公钥，换密钥等于重新配对）。 */
-class AdbKeyManager(private val store: AdbKeyStore, private val random: SecureRandom = SecureRandom()) {
-    fun current(): AdbKey = store.load() ?: AdbKey.generate(random).also { store.save(it) }
+class AdbKeyManager(private val store: AdbKeyStore) {
+    fun current(): AdbKey = store.load() ?: store.createNew()
 
     /** 删除密钥（撤销配对）：之后必须重新走用户配对流程（新密钥 = 新身份）。 */
     fun clear() {
