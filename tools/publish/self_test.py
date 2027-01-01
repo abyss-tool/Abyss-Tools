@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import types
+from datetime import datetime, timezone
 from pathlib import Path
 
 import minisign_py
@@ -22,6 +23,16 @@ from .notes_model import (HEADING_LINE, BULLET_MARK, channel_notes, channel_titl
 from .sequence import _main_publish
 
 _FACADE = Path(__file__).resolve().parent.parent / "publish_release.py"
+
+
+class _FrozenDatetime(datetime):
+    """发布时钟替身：`now(tz)` 恒返回 [now_utc]（供仿真让两次发布的秒级 publishedAt 必然不同）。"""
+
+    now_utc: "datetime" = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls.now_utc
 
 def self_test() -> int:
     """C-02 修复的自测夹具（纯函数，零网络 / 零签名材料）。
@@ -265,7 +276,10 @@ def self_test() -> int:
     check("体积兜底：只剩 latestTag 时不裁剪本版腿（如实超限，交门禁）",
           len(out["patches"]) == 18 and archived == [])
     check("归档路径按 UTC 季度", archive_path("2026-12-25T04:36:08Z") == "patches/archive/2026Q4.json"
-          and archive_path("2026-01-01T00:00:00Z") == "patches/archive/2026Q1.json")
+          and archive_path("2026-01-01T00:00:00Z") == "patches/archive/2026Q1.json"
+          # 季度边界瞬间（UTC 30 日 23:30）：东 / 西时区的 runner 不得把季度判错（不依赖墙钟）
+          and archive_path("2026-06-30T23:30:00Z") == "patches/archive/2026Q2.json"
+          and archive_path("2027-03-31T00:30:00Z") == "patches/archive/2027Q1.json")
     check("归档合并去重（已有条目优先）",
           [p["fromTag"] for p in merge_archive([leg("a", "c")], [leg("a", "c"), leg("b", "c")])] == ["a", "b"])
     health = build_channel_health("v0.12.139", 8, 8, None)
@@ -457,9 +471,20 @@ def self_test() -> int:
             check("发布仿真①：归档清单恰好写入一个季度文件", len(arch_keys) == 1, f"→ {arch_keys}")
             arch_key = arch_keys[0] if arch_keys else "patches/archive/<未写入>.json"
             arch = json.loads(contents[arch_key][0]) if arch_keys else {}
+            generated = arch.get("generatedAt")
+            try:
+                expected_key = archive_path(generated) if isinstance(generated, str) else None
+            except ValueError:
+                expected_key = None  # 畸形时间戳 → 断言失败（不中断整段仿真）
             check("发布仿真①：归档路径 = 归档时刻所在 UTC 季度（与 archive_path 同源）",
-                  bool(arch) and arch_key == archive_path(arch["generatedAt"]),
-                  f"→ {arch_key} / generatedAt={arch.get('generatedAt')}")
+                  expected_key is not None and arch_key == expected_key,
+                  f"→ {arch_key} / generatedAt={generated}")
+            check("发布仿真①：归档时刻 = 本次发布时刻（version.json 的 publishedAt，不接受陈旧常量）",
+                  bool(generated) and generated == ver.get("publishedAt"),
+                  f"→ generatedAt={generated} / publishedAt={ver.get('publishedAt')}")
+            check("发布仿真①：归档清单 quarter 字段与路径一致",
+                  arch.get("quarter") == arch_key.rsplit("/", 1)[-1].removesuffix(".json"),
+                  f"→ quarter={arch.get('quarter')}")
             check("发布仿真①：被淘汰的历史腿全部进季度归档（无丢失）",
                   arch.get("schema") == "abyss-patches-archive-v1" and len(arch.get("patches", [])) == 18 - kept_seeded,
                   f"→ 归档 {len(arch.get('patches', []))} 条")
@@ -480,16 +505,30 @@ def self_test() -> int:
                   ver["channelHealth"]["ingress"] == 0 and ver["channelHealth"]["skipReason"] is None
                   and ver["delivery"]["patch"] is False and ingress_of("v0.12.140") == 0)
 
-            # ③ 诚实跳过：skipReason 登记进已签名清单
-            run("v0.12.141", 311, skip_reason="ratio-over-gate")
+            # ③ / ④ 冻结发布时钟（发布时刻取 UTC 墙钟、秒精度）：③ 与 ④ 用两个必然不同的时刻——
+            # 否则同秒内「补发保留 publishedAt」恒真（原断言拿 ver 与自身序列化结果比较，什么都没测）
+            real_datetime = sequence.datetime
+            sequence.datetime = _FrozenDatetime
+            try:
+                # ③ 诚实跳过：skipReason 登记进已签名清单
+                _FrozenDatetime.now_utc = datetime(2026, 12, 25, 4, 36, 8, tzinfo=timezone.utc)
+                run("v0.12.141", 311, skip_reason="ratio-over-gate")
+            finally:
+                sequence.datetime = real_datetime
             ver = json.loads(contents["version.json"][0])
+            published_before = ver["publishedAt"]
             check("发布仿真③：体积门禁跳过 —— skipReason 落 channelHealth",
                   ver["channelHealth"]["skipReason"] == "ratio-over-gate" and ver["patch"] is None)
 
             # ④ 差分补发：APK 不重传，patch / delivery / ingress 改写，changelog 不动
             uploads_before, apk_asset = counters["upload"], dict(rel_assets[rel_by_tag["v0.12.141"]])
             log_before = contents["changelog.json"][0]
-            run("v0.12.141", 311, patch="v0.12.140", mode="patch", require=True, repair=True)
+            sequence.datetime = _FrozenDatetime
+            try:
+                _FrozenDatetime.now_utc = datetime(2026, 12, 26, 0, 0, 0, tzinfo=timezone.utc)
+                run("v0.12.141", 311, patch="v0.12.140", mode="patch", require=True, repair=True)
+            finally:
+                sequence.datetime = real_datetime
             ver = json.loads(contents["version.json"][0])
             check("发布仿真④：补发后 patch / delivery / channelHealth 同步改写",
                   ver["patch"]["fromTag"] == "v0.12.140" and ver["delivery"]["patch"] is True
@@ -500,7 +539,9 @@ def self_test() -> int:
                   and rel_assets[rel_by_tag["v0.12.141"]][apk_asset_key := next(iter(apk_asset))] == next(iter(apk_asset.values()))
                   and contents["changelog.json"][0] == log_before)
             check("发布仿真④：补发后 publishedAt / notes 等原字段保留",
-                  ver["publishedAt"] == json.loads(json.dumps(ver)).get("publishedAt") and ver["commitSha"] == "c" * 7)
+                  published_before == "2026-12-25T04:36:08Z"
+                  and ver["publishedAt"] == published_before and ver["commitSha"] == "c" * 7,
+                  f"→ 补发前 {published_before} / 补发后 {ver.get('publishedAt')}")
 
             # ⑤ 补发只针对通道现值
             expect_die("发布仿真⑤：对非最新版补发被拒",
