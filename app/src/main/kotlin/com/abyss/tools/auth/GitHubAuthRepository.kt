@@ -55,10 +55,9 @@ class GitHubAuthRepository(
     private fun restore() {
         val token = store.load() ?: return
         scope.launch {
-            // 可选登录能力：身份复核失败即解除绑定，不阻断 App 主功能
-            val account = runCatching { client.verifyAndBind(
-                com.abyss.tools.core.github.OAuthTokens(accessToken = token),
-            ) }.getOrNull()
+            val restoreTokens = com.abyss.tools.core.github.OAuthTokens(accessToken = token)
+            val account = runCatching { client.verifyAndBind(restoreTokens) } // 可选登录能力：复核失败即解绑，不阻断主功能
+                .getOrNull() // 可选登录能力：坏 token 当未绑定处理
             if (account != null) {
                 _state.update { it.copy(user = account.user) }
             } else {
@@ -81,8 +80,7 @@ class GitHubAuthRepository(
     }
 
     override fun handleCallbackUrl(url: String): Boolean {
-        // 外部回调可能为畸形 URI：解析失败即非本回调，安全忽略
-        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false // 畸形外部回调安全忽略
         if (uri.scheme != "abyss" || uri.host != "oauth" || uri.path != "/github") return false
         val code = uri.getQueryParameter("code") ?: return false
         val state = uri.getQueryParameter("state")
@@ -94,11 +92,10 @@ class GitHubAuthRepository(
         }
         _state.update { it.copy(busy = true, error = null) }
         scope.launch {
-            // 授权码换 token / 身份复核失败由 applyAccountResult 如实报错，不影响主功能
-            val result = runCatching {
+            val result = runCatching { // 授权码换 token / 身份复核失败如实报错，不影响主功能
                 client.verifyAndBind(client.exchangeCode(code, ctx.codeVerifier))
             }
-            applyAccountResult(result.getOrNull(), result.exceptionOrNull()?.message)
+            applyAccountResult(result.getOrNull(), result.exceptionOrNull()?.message) // 登录失败如实回错误态
         }
         return true
     }
@@ -109,10 +106,9 @@ class GitHubAuthRepository(
             return null
         }
         return withContext(Dispatchers.IO) {
-            // 可选设备流：申请失败如实回错误态，不中断 App 主链
-            val session = runCatching {
+            val session = runCatching { // 可选设备流：申请失败如实回错误态，不中断主链
                 client.requestDeviceCode(AbyssServiceChannels.GITHUB_OAUTH_SCOPES)
-            }.getOrNull()
+            }.getOrNull() // 可选设备流：失败当未启动处理
             if (session == null) {
                 _state.update { it.copy(error = "设备码申请失败，请检查网络或 Client ID") }
                 return@withContext null
@@ -126,8 +122,9 @@ class GitHubAuthRepository(
 
     override suspend fun pollDeviceFlowOnce() {
         val session = deviceSession ?: return
-        // 设备码轮询单次失败如实回错误态，不中断主功能
-        val result = withContext(Dispatchers.IO) { runCatching { client.pollDeviceToken(session.deviceCode) }.getOrNull() }
+        val result = withContext(Dispatchers.IO) {
+            runCatching { client.pollDeviceToken(session.deviceCode) }.getOrNull() // 轮询失败如实回错误态
+        }
         when (result) {
             null -> _state.update { it.copy(error = "设备码轮询失败，请检查网络") }
             DevicePollResult.Pending -> Unit
@@ -158,8 +155,9 @@ class GitHubAuthRepository(
             while (deviceSession != null && System.currentTimeMillis() < session.expiresAtMs) {
                 kotlinx.coroutines.delay(interval * 1_000L)
                 val current = deviceSession ?: break
-                // 轮询失败如实回错误态并终止本轮设备流，不中断主功能
-                when (val result = runCatching { client.pollDeviceToken(current.deviceCode) }.getOrNull()) {
+                when (val result = runCatching { // 轮询失败如实回错误态并终止本轮设备流
+                    client.pollDeviceToken(current.deviceCode)
+                }.getOrNull()) { // 可选登录失败不中断主功能
                     is DevicePollResult.Success -> {
                         applyAccountResult(result.account, null)
                         break

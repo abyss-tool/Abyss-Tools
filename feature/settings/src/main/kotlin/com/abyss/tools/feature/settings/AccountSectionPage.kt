@@ -110,7 +110,7 @@ internal fun AccountSectionPage(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    if (!gitHubAuth?.isConfigured()) {
+                    if (gitHubAuth?.isConfigured() != true) {
                         Spacer(Modifier.size(8.dp))
                         Text(
                             text = "请 Owner 在 AbyssServiceChannels 填入 GITHUB_OAUTH_CLIENT_ID",
