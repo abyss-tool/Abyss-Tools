@@ -176,7 +176,7 @@ fun MirrorSection(
 
         if (expanded) {
             Text(
-                text = "国内反代免节点；挂节点后点测速，GitHub 直连可能更快",
+                text = "挂节点后点测速重选最快通道",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
