@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- N-SBX-001 · 机型伪装的模块声明（经 manifest merger 并入宿主 app 的 <application>；
+     android:name 相对 namespace "com.abyss.tools.feature.disguise" 解析）。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Xposed 模块声明：LSPatch / LSPosed 据此识别本 APK 是一个模块。
+             入口类在 assets/xposed_init（com.abyss.tools.feature.disguise.ModelSpoofModule）。
+             启用方式由用户在框架侧完成（LSPatch 修补目标应用 / LSPosed 启用并勾选作用域），
+             本应用不代为修补或安装任何应用。 -->
+        <meta-data
+            android:name="xposedmodule"
+            android:value="true" />
+        <meta-data
+            android:name="xposeddescription"
+            android:value="深渊工具 · 机型伪装（Build 字段注入）" />
+        <meta-data
+            android:name="xposedminversion"
+            android:value="93" />
+
+        <!-- 当前注入档案 Provider：目标进程经它读取「给谁注入 / 注入哪些字段」并回报心跳。
+             exported 且无权限 —— 只暴露公开的机型档案字段与目标包名列表，不含敏感信息；
+             写路径在代码内一律抛异常（fail-closed），详见 ModelSpoofProfileProvider KDoc。 -->
+        <provider
+            android:name=".ModelSpoofProfileProvider"
+            android:authorities="com.abyss.tools.modelspoof"
+            android:exported="true" />
+    </application>
+
+</manifest>

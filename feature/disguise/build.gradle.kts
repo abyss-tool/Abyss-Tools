@@ -38,6 +38,12 @@ dependencies {
     // 零新增第三方依赖坐标。
     implementation(project(":core:statusbar"))
 
+    // N-SBX-001（B1/B3）：机型伪装注入模块入口（ModelSpoofModule）的编译期类路径。
+    // compileOnly —— Xposed API 只是源码桩，不进 APK；真实类由 LSPatch / LSPosed
+    // 在目标进程内提供。本模块同时承载宿主侧 UI 与注入引擎，注入引擎三个文件
+    // （BuildFieldOverride / ModelInjectPlan / ModelSpoofModule）不得引用 Compose。
+    compileOnly(project(":vendor:xposed-api"))
+
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

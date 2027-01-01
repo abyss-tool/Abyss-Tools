@@ -6,7 +6,7 @@ package com.abyss.tools.core.common
 
 object AbyssServiceChannels {
     /** GitHub OAuth App 的 Client ID（公开信息，可入 APK；client_secret 绝不入 APK）。 */
-    const val GITHUB_OAUTH_CLIENT_ID: String = ""
+    const val GITHUB_OAUTH_CLIENT_ID: String = "Ov23liNjwiGM2pIzGtDh"
 
     /** 用户反馈落 Issue 的仓库（独立于开发仓，避免刷屏污染主仓 issue）。 */
     const val GITHUB_FEEDBACK_REPO: String = "abyss-tool/Abyss-Feedback"

@@ -134,7 +134,7 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 `build.gradle.kts` 加 `testInstrumentationRunner` 与 `androidTestImplementation`，
 工作流的任务名按模块改。
 
-## 8. 当前覆盖范围（37 例：`AppLaunchSmokeTest` 5 + `DeviceIdentificationEmulatorTest` 1 + `DeviceArchiveEmulatorTest` 1 + `NexusDaemonStartSmokeTest` 1 + `BackendPanelUiTest` 16 + `PrivilegeCenterEmulatorTest` 5 + `ShellIdentityBaselineTest` 7 + `DeviceOwnerPathTest` 1）
+## 8. 当前覆盖范围（43 例：`AppLaunchSmokeTest` 5 + `DeviceIdentificationEmulatorTest` 1 + `DeviceArchiveEmulatorTest` 1 + `NexusDaemonStartSmokeTest` 1 + `BackendPanelUiTest` 16 + `PrivilegeCenterEmulatorTest` 5 + `ShellIdentityBaselineTest` 7 + `DeviceOwnerPathTest` 1 + `BuildFieldOverrideInstrumentedTest` 3 + `ModelSpoofProfileProviderInstrumentedTest` 3）
 
 > 执行结果：用例是否通过以该提交的 CI `Instrumented (emulator)` 运行为唯一依据；最近一次
 > 实测结果登记在 `docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md`。
@@ -168,6 +168,16 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 - `DeviceOwnerPathTest`：`dpm set-device-owner`（AOSP 官方 shell 通道）设置本 App 零策略接收器 → `isDeviceOwnerApp` / `isAdminActive` 检测链真实断言；**仅模拟器执行**（`assumeTrue(isEmulator)`——真机上不得由自动化测试设置 DO）；DO 已在位时按幂等前提直接走检测链（本地重跑友好）。
 
 ### 8.2 P11-F 权限中心分区与端到端（`BackendPanelUiTest` 12 例 + `PrivilegeCenterEmulatorTest` 5 例）
+
+> **覆盖范围说明**：§8.2 标题沿用 P11-F 登记时的用例数（12 + 5）；§8 总数按 `BackendPanelUiTest` 现有 16 例计（§11 v1.4 的 12→16 随动）。
+
+### 8.4 N-SBX-001 机型伪装应用层注入（`BuildFieldOverrideInstrumentedTest` 3 例 + `ModelSpoofProfileProviderInstrumentedTest` 3 例）
+
+> 应用层机型伪装（让第三方 App 读到伪装的 Build 字段）的引擎级与宿主契约证据。注入本身在真实 Android 里依赖 LSPatch（免 Root，把本 APK 嵌入目标应用）或 LSPosed（Root），**模拟器不装框架**，所以这里只证明两件可在本进程内验证的事：
+> - `BuildFieldOverrideInstrumentedTest`：在生产引擎 `BuildFieldOverride` 上执行 snapshot → apply → 经 `Build.MODEL` 等公开字段读回（模拟第三方 App 读法）→ restore；断言 14 / 6 个字段读写一致、`VERSION.SDK_INT` 永不被触碰、空值 / 白名单外字段被拒绝；用例结束 Build 字段必须回到真值。
+> - `ModelSpoofProfileProviderInstrumentedTest`：清单合并后 `com.abyss.tools.modelspoof` Provider 可解析；下发档案后 `query` 的契约 JSON 经 `ModelInjectPlan.parse` 按目标白名单裁决（非目标包 / 坏 JSON → 不注入）；`call("heartbeat")` 落账到 `InjectHeartbeatStore`；insert / update / delete / 未知 call 全部拒绝。同进程经 ContentResolver 走的是与跨进程相同的 Provider 入口（不经 binder）。
+>
+> 证据口径：**模拟器通过**（CI run 53115715846，`Starting 43 tests` / `Finished 43 tests`，API 34）。「另一个 App 的进程来查询 / LSPatch 修补后的目标应用读到伪装值」属真机验证范围，模拟器不覆盖。
 
 > P11-F（DL-025）F-03 / F-05。按稳定资源 ID（`BackendPanelTags`）定位，验证真实语义树上的状态与交互结果，不是静态字符串存在性。
 >
@@ -219,6 +229,8 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 | Root 身份断言闭环（su 弹窗 → 读回） | **不可验证**（无 su） | UNTESTED（台账 T-05 / T-13） |
 | Shizuku binder 通道链路（授权对话框 / binder 死亡重连 / UserService） | 不在范围（shell 身份基线不覆盖通道本身） | UNTESTED（台账 U-2/U-3） |
 | DO 路径真机形态（Dhizuku 委托链 / 厂商 dpm 差异） | 可行性与检测链通过（`DeviceOwnerPathTest`） | UNTESTED（台账 U-4） |
+| 机型伪装应用层注入：Build 字段反射写入 / 恢复 + Provider 契约（N-SBX-001） | 引擎级与宿主契约已覆盖（`BuildFieldOverrideInstrumentedTest` / `ModelSpoofProfileProviderInstrumentedTest`，模拟器通过：CI run 53115715846，43 / 43） | UNTESTED（引擎本身与设备无关，仍按口径不写「真机通过」） |
+| 机型伪装真实注入：LSPatch 修补后的目标应用 / LSPosed 作用域内的目标进程读到伪装 Build 字段 | **不可验证**（模拟器无 LSPatch / LSPosed，且不代为修补任何应用） | UNTESTED（需维护者用 LSPatch 或 LSPosed 手动验证；页面「注入状态」以模块心跳为准） |
 
 真机验证由具备设备的维护者按 `docs/abyss-specs/08-测试与验收/QA-003-Android15-16真机回归清单.md`
 执行并回填；任何模拟器结果不得写进「真机通过」列。
@@ -233,3 +245,5 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 | 1.3 | 2027-01-01 | P11-F：§8 覆盖 25 例（新增 §8.2 权限中心分区 12 + 端到端 5）；§5 补「语义树之外状态的轮询例外」与「提示跨用例常驻」纪律；§9 补内容替换宿主方式与滚动语义限制；§10 补权限调度四行；实证 run 53084131928。 |
 | 1.4 | 2027-01-01 | 「P11-F 后续遗留收尾」批：§8 覆盖 25→37（新增 §8.3 Shell 身份基线 7 + DO 路径 1；`BackendPanelUiTest` 12→16——多后端总览行 / Track B 研究分区 / 审计存储提示）；§10 补 Shell 通道与 DO 路径两行、调度审计行 failureKind 语义随动。 |
 | 1.5 | 2027-01-01 | 勘误（PR #484 独立事实核对发现）：§8 标题计数 33 更正为 37——分项合计 5+1+1+1+16+5+7+1=37（1.4 行的「25→33」同步更正，源头 = 漏加 `BackendPanelUiTest` 扩例 +4；CI 日志 `Starting 37 tests` 与 @Test 全量计数双重确证）。 |
+| 1.6 | 2027-01-01 | N-SBX-001 机型伪装应用层注入：§8 覆盖 37→43（新增 §8.4 `BuildFieldOverrideInstrumentedTest` 3 + `ModelSpoofProfileProviderInstrumentedTest` 3）；结果登记为待 CI 首跑回填；§8.2 补覆盖范围说明（标题沿用 P11-F 登记数）。 |
+| 1.7 | 2027-01-01 | N-SBX-001 模拟器实证回填：CI run 53115715846（head 5d6d7987）`Instrumented (emulator)` 通过，Starting / Finished 43 tests（API 34）；§10 该行「待 CI 首跑回填」改为「模拟器通过」，真机口径仍为 UNTESTED。 |

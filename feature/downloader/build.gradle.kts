@@ -41,6 +41,8 @@ kotlin {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
+    // N-DL-006：ApkInstallGateway（core:update，纯 JVM 接口）—— 完成产物「安装」衔接
+    implementation(project(":core:update"))
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
