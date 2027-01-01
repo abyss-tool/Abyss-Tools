@@ -84,9 +84,13 @@ class WirelessSelfConnectMatrixTest {
         val connectAddress = readConnectAddress() ?: error("[UI] 无线调试主界面应显示连接地址")
 
         // ── 场景④⑤：未配对（keystore 无钥）直连 → 认证失败（设备只认已配对公钥）──
+        // 注：首次取钥遵循 AdbKeyManager.current() 设计（load()?:createNew()）——本阶段
+        // 已在本地建身份钥（设备侧未配对不阻止本地建钥）；「未配对」语义由设备侧拒绝承担
         val unpaired = wireless.shell(connectAddress.first, connectAddress.second, ID)
         assertTrue("[PROTO] 未配对连接必须失败（实际 $unpaired）", unpaired is WirelessAdb.Outcome.Failed)
         log("场景④⑤ 未授权连接被拒 ✓：${(unpaired as WirelessAdb.Outcome.Failed).reason}")
+        val identityAtFirstUse = WirelessKeyStoreAssembly.store(context).load()?.publicKeyString
+            ?: error("[PROTO] 首次使用后本地应已建钥（current() 设计语义）")
 
         // ── 打开配对弹窗 → 读真实六位码与配对地址 ──
         val pairingInfo = openPairingDialogAndRead() ?: error("[UI] 配对弹窗应显示配对码与地址")
@@ -95,10 +99,12 @@ class WirelessSelfConnectMatrixTest {
         val wrong = wireless.pair(pairingInfo.first, pairingInfo.second, wrongCodeOf(pairingInfo.third))
         assertTrue("[PROTO] 错误配对码必须失败（实际 $wrong）", wrong is WirelessAdb.Outcome.Failed)
         log("场景③ 错误配对码被拒 ✓：${(wrong as WirelessAdb.Outcome.Failed).reason}")
+        // 不变式修正：密钥在首次使用即建（设计语义）——配对失败须钉死的正确不变式是
+        // 「失败不轮换/不重建身份」（用户可用同一身份重试），而非「无钥」
         assertEquals(
-            "[PROTO] 配对失败后不得产生密钥（未配对态保持）",
-            null,
-            WirelessKeyStoreAssembly.store(context).load(),
+            "[PROTO] 配对失败不得轮换或重建密钥（身份须稳定，失败后同一身份可重试）",
+            identityAtFirstUse,
+            WirelessKeyStoreAssembly.store(context).load()?.publicKeyString,
         )
 
         // ── 场景①：真实六位码配对（keystore 密钥 → SPAKE2 → PeerInfo → 设备 GUID）──
@@ -333,7 +339,8 @@ class WirelessSelfConnectMatrixTest {
             nsd.discoverServices("_adb-tls-pairing._tcp.", NsdManager.PROTOCOL_DNS_SD, discovery)
             Thread.sleep(8_000)
             // 理由：观察收尾的清理失败不影响判据（发现与否已记录）——吞掉并如实记日志
-            runCatching { nsd.stopServiceDiscovery(discovery) }.onFailure { log("mDNS 停止发现失败（不影响判据）：${'$'}{it.message}") }
+            runCatching { nsd.stopServiceDiscovery(discovery) }
+                .onFailure { log("mDNS 停止发现失败（不影响判据）：${it.message}") }
             log("mDNS 观察（不门禁，逐版本记录）：pairing 服务可发现=${discovery.found}")
         } catch (t: Throwable) {
             log("mDNS 观察异常（不门禁）：${t.message}")
