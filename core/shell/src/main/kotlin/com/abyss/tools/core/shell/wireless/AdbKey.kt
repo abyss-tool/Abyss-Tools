@@ -114,7 +114,9 @@ class FileAdbKeyStore(
     }
 
     override fun delete() {
-        file.delete()
+        // DL-029：删除要么成功要么抛——不得静默保留（迁移桥以「删除后仍可读」为失败并重试；
+        // 静默 false 会让损坏残留文件的擦除被误判为已收口，旧凭据字节滞留盘上）
+        if (file.exists() && !file.delete()) throw java.io.IOException("旧密钥文件删除失败：$file")
     }
 
     companion object {
