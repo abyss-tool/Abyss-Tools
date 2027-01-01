@@ -74,10 +74,11 @@ internal fun AnurStoreDetailSheet(
             }
             Spacer(Modifier.height(12.dp))
             Text(text = entry.summary, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            if (!entry.description.isNullOrBlank() && entry.description != entry.summary) {
+            val description = entry.description
+            if (!description.isNullOrBlank() && description != entry.summary) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = entry.description,
+                    text = description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
