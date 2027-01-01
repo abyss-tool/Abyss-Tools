@@ -48,27 +48,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 下载镜像分区（v0.12.196：实测吞吐 + 国内 / 国外小标签）。
+ * 下载镜像分区（v0.12.227：UI 精修 —— 可见速度 / 国内国外小标签 / 实测排序）。
  *
- * 插件中心首屏分区：
- *  - 「自动（吞吐择优）」与全量镜像单选；每行带可见「国内 / 国外」小标签；
- *  - 「测速」经 [probeMirrorChannels] 对真实资产路径发有界 GET 样本，实测
- *    **下载吞吐（KB/s / MB/s）** 与 TTFB，写共享 [MirrorRouter.speedCache]
- *    与 [MirrorRouter.probeCache]（下载管线同批择优）；测速前清空保活连接
- *    与旧缓存，用户开 / 关节点后立即反映当前链路；
- *  - 速度徽章用 [LabeledStatusChip] 显示可见文字（旧 StatusChip 仅 8dp
- *    圆点、结果肉眼不可见 —— 用户感知「测速无效」）。
+ *  - 收起态标题行显示当前通道与实测最快镜像，一眼可知是否值得测速 / 换通道；
+ *  - 展开后「自动」行置顶，其余镜像按实测吞吐降序（不可达殿后），
+ *    每行紧凑排布：名称 + 国内/国外小标签 / 宿主 + TTFB / 可见速度徽章；
+ *  - 「测速」经 [probeMirrorChannels] 有界 GET 实测吞吐，写共享缓存，
+ *    并重置保活连接 / 失败冷却，开节点后立刻反映当前链路。
  *
- * 选择即刻持久化（settings.downloadMirror），MirrorRouter 经 provider
- * 闭包实时读取 —— 后续所有下载立即走新偏好，无需重启。
- *
- * N-UI-001 D-01：分区本体以 `Column(spacedBy 8dp)` 逐行堆叠 —— 此前
- * SectionHeader 与各 MirrorRow 平铺直调，若父容器是 Box（外层
- * entranceStagger 包裹盒），全部子项默认叠在左上角形成截图重影；
- * 补 Column 后无论父容器语义如何，每行独立占位。
- *
- * ARC-013 §4.3：镜像区降级为**可折叠次级分区**（默认收起）—— 把首屏
- * 还给置顶卡与插件生态；标题行整体点击切换，测速按钮常驻可预热。
+ * 信任锚不变：镜像域白名单与全资产 SHA-256 校验不受本分区影响。
  *
  * @param mirrorRouter  宿主 ServiceRegistry 的共享路由器（探测缓存互通）
  * @param preference    当前偏好（"auto" 或镜像 id）
@@ -116,11 +104,21 @@ fun MirrorSection(
         }
     }
 
-    // ARC-013 §4.3：默认收起；状态经 rememberSaveable 过转场 / 旋转存活
+    // 默认收起；状态经 rememberSaveable 过转场 / 旋转存活
     var expanded by rememberSaveable { mutableStateOf(false) }
 
+    // 实测最快镜像（自动择优实际会选的那一个）
+    val fastest = speeds.entries
+        .filter { it.value != null && it.key != MIRROR_AUTO }
+        .maxByOrNull { it.value!! }
+        ?.let { entry -> MirrorCatalog.byId(entry.key) to entry.value!! }
+
+    // DIRECT 恒在列，并与反代一起按实测吞吐降序（未测 / 不可达殿后）
+    val ordered = MirrorCatalog.all
+        .sortedByDescending { speeds[it.id] ?: Long.MIN_VALUE }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // ── 分区标题行：整体点击折叠 / 展开，测速按钮常驻 ──────────────
+        // ── 分区标题行：当前通道摘要 + 测速按钮 + 折叠开关 ──────────────
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -129,13 +127,32 @@ fun MirrorSection(
                 .padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = "下载通道",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "下载通道",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                val summary = buildString {
+                    append("当前：")
+                    append(
+                        when (preference) {
+                            MIRROR_AUTO -> "自动（吞吐择优）"
+                            MirrorCatalog.DIRECT.id -> MirrorCatalog.DIRECT.label
+                            else -> MirrorCatalog.byId(preference)?.label ?: "自动（吞吐择优）"
+                        },
+                    )
+                    if (preference == MIRROR_AUTO && fastest != null) {
+                        append(" · 最快 ${fastest.first?.label} ${formatMirrorSpeed(fastest.second)}")
+                    }
+                }
+                Text(
+                    text = summary,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (probing) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(14.dp),
@@ -158,42 +175,45 @@ fun MirrorSection(
         }
 
         if (expanded) {
+            Text(
+                text = "挂节点后点测速重选最快通道",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
             // ── 自动（吞吐择优）───────────────────────────────────────
             MirrorRow(
                 title = "自动（吞吐择优）",
-                host = "按实测下载速度排序 · 失败自动回退",
+                detail = if (fastest != null) {
+                    "实测最快：${fastest.first?.label} ${formatMirrorSpeed(fastest.second)}"
+                } else {
+                    "按实测下载速度排序 · 失败自动回退"
+                },
                 region = null,
                 speedBps = if (speeds.isEmpty()) null else -1L, // -1 = 「有数据」哨兵
+                measured = speeds.isNotEmpty(),
                 latencyMs = null,
                 selected = preference == MIRROR_AUTO,
                 onClick = { selectMirror(MIRROR_AUTO) },
             )
 
-            // ── 全量镜像 ──────────────────────────────────────────────
-            MirrorCatalog.all
-                .filter { it.strategy != MirrorStrategy.DIRECT }
-                .forEach { mirror ->
-                    MirrorRow(
-                        title = mirror.label,
-                        host = mirror.host,
-                        region = mirror.region,
-                        speedBps = speeds[mirror.id],
-                        latencyMs = probes[mirror.id],
-                        selected = preference == mirror.id,
-                        onClick = { selectMirror(mirror.id) },
-                    )
-                }
-
-            // 直连（兜底，永在列）
-            MirrorRow(
-                title = MirrorCatalog.DIRECT.label,
-                host = "github.com 直连（不经反代 · 节点生效后自动重测）",
-                region = MirrorCatalog.DIRECT.region,
-                speedBps = speeds[MirrorCatalog.DIRECT.id],
-                latencyMs = probes[MirrorCatalog.DIRECT.id],
-                selected = preference == MirrorCatalog.DIRECT.id,
-                onClick = { selectMirror(MirrorCatalog.DIRECT.id) },
-            )
+            // ── 全量镜像 + 直连（实测速度降序，未测 / 不可达殿后）─────────
+            ordered.forEach { mirror ->
+                MirrorRow(
+                    title = mirror.label,
+                    detail = if (mirror.strategy == MirrorStrategy.DIRECT) {
+                        "github.com 直连（不经反代）"
+                    } else {
+                        mirror.host
+                    },
+                    region = mirror.region,
+                    speedBps = speeds[mirror.id],
+                    measured = speeds.containsKey(mirror.id),
+                    latencyMs = probes[mirror.id],
+                    selected = preference == mirror.id,
+                    onClick = { selectMirror(mirror.id) },
+                )
+            }
         }
     }
 }
@@ -201,9 +221,10 @@ fun MirrorSection(
 @Composable
 private fun MirrorRow(
     title: String,
-    host: String,
+    detail: String,
     region: MirrorRegion?,
     speedBps: Long?,
+    measured: Boolean,
     latencyMs: Long?,
     selected: Boolean,
     onClick: () -> Unit,
@@ -221,61 +242,81 @@ private fun MirrorRow(
             .clickable(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                RadioButton(selected = selected, onClick = onClick)
-                Spacer(Modifier.width(4.dp))
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            // N-UI-001 D-03：信息文字显式取色 —— 深色 / Mono 档下
-                            // LocalContentColor 缺省为纯黑，黑底黑字近乎不可见。
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                        if (region != null) {
-                            Spacer(Modifier.size(6.dp))
-                            LabeledStatusChip(
-                                text = region.label,
-                                tone = if (region == MirrorRegion.DOMESTIC) ChipTone.INFO else ChipTone.NEUTRAL,
-                            )
-                        }
-                    }
+            RadioButton(selected = selected, onClick = onClick)
+            Spacer(Modifier.width(4.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = host,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        // N-UI-001 D-03：信息文字显式取色 —— 深色 / Mono 档下
+                        // LocalContentColor 缺省为纯黑，黑底黑字近乎不可见。
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     )
-                    if (latencyMs != null) {
-                        Text(
-                            text = "TTFB ${latencyMs} ms",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    if (region != null) {
+                        Spacer(Modifier.size(6.dp))
+                        RegionTag(region)
                     }
                 }
+                Text(
+                    text = if (latencyMs != null) "$detail · TTFB ${latencyMs} ms" else detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Spacer(Modifier.size(8.dp))
-            MirrorSpeedChip(speedBps)
+            MirrorSpeedChip(speedBps, measured)
         }
     }
 }
 
-/** 速度徽章：可见吞吐文字 + 三态色阶；-1 = 「自动」行的有数据哨兵。 */
+/** 国内 / 国外小标签：无圆点的紧凑色块，避免与状态徽章争夺注意力。 */
 @Composable
-private fun MirrorSpeedChip(speedBps: Long?) {
+private fun RegionTag(region: MirrorRegion) {
+    val domestic = region == MirrorRegion.DOMESTIC
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = if (domestic) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)
+        },
+        contentColor = if (domestic) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+    ) {
+        Text(
+            text = region.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = if (domestic) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+        )
+    }
+}
+
+/** 速度徽章：可见吞吐文字 + 三态色阶；区分「不可达」与「未测速」。 */
+@Composable
+private fun MirrorSpeedChip(speedBps: Long?, measured: Boolean) {
     val tone = when {
         speedBps == -1L -> ChipTone.OK
-        speedBps == null || speedBps < 0 -> ChipTone.NEUTRAL
+        !measured -> ChipTone.NEUTRAL
+        speedBps == null -> ChipTone.ERROR
         speedBps >= 1_000_000L -> ChipTone.OK
         speedBps >= 200_000L -> ChipTone.WARN
         else -> ChipTone.ERROR
     }
-    val text = if (speedBps == -1L) "已就绪" else formatMirrorSpeed(speedBps)
+    val text = when {
+        speedBps == -1L -> "已就绪"
+        !measured -> "未测速"
+        speedBps == null -> "不可达"
+        else -> formatMirrorSpeed(speedBps)
+    }
     LabeledStatusChip(text, tone)
 }
