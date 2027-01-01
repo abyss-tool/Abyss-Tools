@@ -40,8 +40,9 @@ internal fun TerminalGridView(
     val context = LocalContext.current
     val hud = LocalHudTheme.current
     val themeText = if (hud != null) MaterialTheme.colorScheme.onSurface else Color.Unspecified
-    val foreground = (if (hud != null) themeText else MaterialTheme.colorScheme.onSurface).toArgb()
-    val background = MaterialTheme.colorScheme.surface.toArgb()
+    // 终端固定为深色底（HUD 主题沿用其文字色）：ANSI 亮色在浅底上没法读，启动动画也按深底设计
+    val foreground = (if (hud != null) themeText else Color(TERMINAL_FOREGROUND_INT)).toArgb()
+    val background = TERMINAL_BACKGROUND_INT
     val basicColors = remember(hud, themeText) {
         if (hud == null) null else IntArray(16) { index -> AnsiHudColorTable.color(index, hud.tokens, themeText).toArgb() }
     }
@@ -88,6 +89,10 @@ internal fun TerminalGridView(
         },
     )
 }
+
+/** 终端配色：深渊蓝黑底 + 柔白前景（不跟随浅色主题）。 */
+internal const val TERMINAL_FOREGROUND_INT: Int = 0xFFE6EDF3.toInt()
+internal const val TERMINAL_BACKGROUND_INT: Int = 0xFF0B0F19.toInt()
 
 /** 一行的可读文本（跳过宽字符的续格；行尾空白裁掉）。 */
 internal fun TerminalEmulator.Line.plainText(): String {
