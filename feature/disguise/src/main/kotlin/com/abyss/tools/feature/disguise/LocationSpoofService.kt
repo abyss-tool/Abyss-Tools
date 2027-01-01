@@ -88,6 +88,7 @@ class LocationSpoofService : Service() {
         }
         activeProviders.clear()
         isSpoofing = false
+        activeSources = emptyList()
         super.onDestroy()
     }
 
@@ -127,6 +128,8 @@ class LocationSpoofService : Service() {
             lastError = "无可用位置源"
         }
         isSpoofing = activeProviders.isNotEmpty()
+        // 界面只报真实注册成功的源（fused 等在部分 ROM 不存在，缺谁跳谁）
+        activeSources = PROVIDERS.filter { it in activeProviders }
         if (!isSpoofing) stopSelf()
     }
 
@@ -277,6 +280,11 @@ class LocationSpoofService : Service() {
 
         @Volatile
         var lastError: String? = null
+            private set
+
+        /** 当前真实注册成功的测试位置源（按注册顺序），供界面如实显示。 */
+        @Volatile
+        var activeSources: List<String> = emptyList()
             private set
 
         @Volatile

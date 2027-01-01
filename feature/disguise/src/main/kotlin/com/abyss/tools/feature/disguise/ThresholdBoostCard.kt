@@ -81,7 +81,7 @@ internal fun ThresholdBoostCard(
     ) {
         "Stellar 已装：服务伴随启动（follow_stellar_startup）后由本页挂起重放"
     } else {
-        "开机后等 Shizuku 就绪再重放（最多重试 3 次，与覆盖层恢复同链）"
+        "开机后等特权通道就绪再重放（最多重试 3 次，与覆盖层恢复同链）"
     }
 
     suspend fun readAll() {

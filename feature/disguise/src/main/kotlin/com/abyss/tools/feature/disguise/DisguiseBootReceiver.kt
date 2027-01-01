@@ -94,7 +94,7 @@ class DisguiseBootReceiver : BroadcastReceiver() {
                 DiagnosticsLog.info(
                     DiagnosticsLog.Kind.SHIZUKU,
                     "boot-restore",
-                    "第 $attempt 次尝试：Shizuku 未就绪，递增间隔续约",
+                    "第 $attempt 次尝试：特权通道未就绪，递增间隔续约",
                 )
                 scheduleAttempt(context, attempt + 1)
             }
@@ -114,7 +114,7 @@ class DisguiseBootReceiver : BroadcastReceiver() {
                 DiagnosticsLog.warn(
                     DiagnosticsLog.Kind.SHIZUKU,
                     "boot-restore",
-                    "开机恢复放弃：有待恢复项但 Shizuku 连续 $attempt 次未就绪" +
+                    "开机恢复放弃：有待恢复项但特权通道连续 $attempt 次未就绪" +
                         "（已达 ${DisguiseBootPolicy.MAX_ATTEMPTS} 次上限）",
                 )
             }

@@ -375,7 +375,7 @@ fun BatterySpoofScreen(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "开机后等 Shizuku 就绪再重申伪装值（最多重试 3 次）",
+                                text = "开机后等特权通道就绪再重申伪装值（最多重试 3 次）",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
