@@ -80,9 +80,11 @@ class WirelessSelfConnectMatrixTest {
         // 开发者选项真身 activity 清单默认 enabled="false"（仅用户「7 次点版本号」旅程
         // 会翻转组件状态——API 30 Settings 清单实证；外部 settings 直写不翻转）。
         // shell 域持有 CHANGE_COMPONENT_ENABLED_STATE → pm enable 使深链解析到真身。
-        // 组件名必须单引号包裹：内含的 $ 若裸传给 sh 会被当变量展开成空（r4 实证——
-        // pm 收到无效组件名、错误进 stderr 被吞、输出为空）
-        val pmOut = shellCommand("pm enable 'com.android.settings/com.android.settings.Settings\$DevelopmentSettingsDashboardActivity'")
+        // 尽力而为路径（主路径 = CI 预置步）：executeShellCommand 经 Runtime.exec
+        // **不经 shell**（UiAutomationConnection 源码实证）——不加引号（引号会成
+        // 组件名字面量，r5 实证）；$ 原样透传给 pm 恰为合法组件名。两轮矩阵实证
+        // 此路径输出为空且组件未启用，故仅作诊断不依赖。
+        val pmOut = shellCommand("pm enable com.android.settings/com.android.settings.Settings\$DevelopmentSettingsDashboardActivity")
         log("[UI] pm enable 开发者选项组件：${pmOut.trim()}")
         shellCommand("input keyevent KEYCODE_HOME")
     }
@@ -240,16 +242,19 @@ class WirelessSelfConnectMatrixTest {
         // 理由：对话框可能不出现（已信任网络 / 非 secure 构建使能不走闸门）——找不到即 no-op，
         // 多策略点击彼此独立，任何单项失败都不应中断旅程
         runCatching {
-            val positive = device.findObject(By.text("Always allow"))
-                ?: device.findObject(By.text("Allow"))
-                ?: device.findObject(By.text("始终允许"))
-                ?: device.findObject(By.text("允许"))
-            if (positive != null) {
-                positive.click()
-            } else if (consentDialogPresent()) {
-                // 本地化变体兜底：标准 AlertDialog 积极键（button2=右键惯例）
-                device.findObject(By.res("android", "button2"))?.click()
-                    ?: device.findObject(By.res("android", "button1"))?.click()
+            // 「Always allow」是复选框而非按钮（SystemUI WifiDebuggingActivity 源码：
+            // always_use_checkbox → android:id/alwaysUse）——先拨勾选（信任该网络，
+            // 场景⑦ 重开不再弹窗），再按积极键。r5 实证：按文本找「Always allow」
+            // 会命中复选框且 ?.click() 短路跳过真正的 Allow 键 → 对话框 onDestroy
+            // 自动 deny → 无线调试静默关闭。
+            if (consentDialogPresent()) {
+                if (device.findObject(By.res("android", "alwaysUse"))?.isChecked != true) {
+                    device.findObject(By.res("android", "alwaysUse"))?.click()
+                }
+                // AlertDialog 契约：BUTTON_POSITIVE → android:id/button1
+                device.findObject(By.res("android", "button1"))?.click()
+                    ?: device.findObject(By.text("Allow"))?.click()
+                    ?: device.findObject(By.text("允许"))?.click()
             }
         }
     }

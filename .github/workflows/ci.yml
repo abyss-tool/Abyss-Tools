@@ -492,6 +492,19 @@ jobs:
             timeout 30 "$ADB" shell settings put global "$key" 0 >/dev/null 2>&1 || true
           done
 
+      # DL-029 无线自连前置：开发者选项真身 activity 在 Settings 清单默认
+      # enabled="false"（仅「7 次点版本号」用户旅程会翻转）。测试内经
+      # UiAutomation.executeShellCommand 的 pm enable 实证不可靠（Runtime.exec
+      # 不经 shell，输出/错误行为版本相关——两轮矩阵输出皆空且组件未启用），
+      # 改由 runner 端真 shell 预置（r5 六腿 logcat 实证：未预置时深链必落
+      # DevelopmentSettingsDisabledActivity）。
+      - name: Wireless self-connect bootstrap (dev options component)
+        run: |
+          ADB="$ANDROID_HOME/platform-tools/adb"
+          timeout 30 "$ADB" shell settings put global development_settings_enabled 1
+          timeout 30 "$ADB" shell pm enable 'com.android.settings/com.android.settings.Settings$DevelopmentSettingsDashboardActivity' \
+            && echo "pm enable ✓" || echo "::warning::pm enable 失败（该腿无线自连将走 UI 兜底）"
+
       # DL-029 工作包 B · 分腿策略（门禁不降 + 矩阵证据最大化）：
       #  - API 34 腿 = 既有全量 androidTest 套件（原门禁零变化——44 例基线照常全跑）；
       #  - 其余五腿 = 矩阵专项类（SecureAdbKeyStoreEmulatorTest = keystore 平台签名面
