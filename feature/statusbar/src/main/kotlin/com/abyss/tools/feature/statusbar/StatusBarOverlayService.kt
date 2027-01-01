@@ -151,6 +151,13 @@ class StatusBarOverlayService : Service(), StatusBarOverlapGuard.Host {
         }
         val previous = contract
         contract = next
+        // 在线歌词开关跟着契约走：刚打开时对当前这首歌补查一次，关掉就清掉内存里的歌词
+        OnlineLyricsStore.enabled = next.lyrics.online
+        if (next.lyrics.online) {
+            if (previous?.lyrics?.online != true) OnlineLyricsStore.request(LyricsBus.now.value)
+        } else {
+            OnlineLyricsStore.clear()
+        }
         // 契约变了：重叠裁决必须重算（复刻项许可 / 避让策略 / 校准区都可能在契约里）
         StatusBarOverlapGuard.invalidate()
         overlay?.let { revalidate(next) }
@@ -171,7 +178,7 @@ class StatusBarOverlayService : Service(), StatusBarOverlapGuard.Host {
     private fun render(snapshot: BarSnapshot) {
         val current = contract ?: return
         val playing = LyricsBus.now.value
-        val line = LyricsResolver.resolve(lrc, playing, current.lyrics.maxChars)
+        val line = LyricsResolver.resolve(current.lyrics, lrc, playing, OnlineLyricsStore.current(playing))
         val enriched = snapshot.copy(lyric = line?.text, lyricPlaying = line != null && playing?.playing == true)
         val content = BarContentBuilder.build(current, enriched)
         lastContent = content
@@ -238,7 +245,9 @@ class StatusBarOverlayService : Service(), StatusBarOverlapGuard.Host {
         val displayMetrics = resources.displayMetrics
         val decision = StatusBarOverlapGuard.beginAttach(this, current, BarMetrics(displayMetrics.density, displayMetrics.scaledDensity))
         if (decision.action == OverlapAction.DROP_OVERLAY) {
-            val reason = decision.reasons.last()
+            // 原因可能不止一条：摘窗那一条的 detail 以 DROP 开头，优先取它
+            val reason = decision.reasons.lastOrNull { it.detail?.startsWith("DROP") == true }
+                ?: decision.reasons.last()
             lastError = reason.message
             BarDiagnostics.info("覆盖层未启动：${reason.message}｜${reason.detail}")
             // 信号伪装可能马上回来的「预留」只是等一等：显示面清单不动，2 s 后由守卫回调再试；
@@ -310,7 +319,7 @@ class StatusBarOverlayService : Service(), StatusBarOverlapGuard.Host {
     }
 
     private fun dropOverlay(reasons: List<OverlapReason>) {
-        val reason = reasons.last()
+        val reason = reasons.lastOrNull { it.detail?.startsWith("DROP") == true } ?: reasons.last()
         lastError = reason.message
         removeOverlayWindow(reason)
         fallbackAfterDrop(reason)
@@ -453,8 +462,10 @@ class StatusBarOverlayService : Service(), StatusBarOverlapGuard.Host {
                 renderedAt, cursor, reduce,
             )
             StatusBarOverlapGuard.noteFrame(decided, plan)
-            // 只有文字确实超宽才逐帧重绘；放得下 / 关滚动 / 减少动态效果 → 不耗电
-            if (BarRenderer.isMarqueeActive(width.toFloat(), height.toFloat(), metrics, spec, data, decided, reduce)) {
+            // 只有文字确实超宽、或开了冒号闪烁才逐帧重绘；其余情况不耗电
+            if (BarRenderer.isMarqueeActive(width.toFloat(), height.toFloat(), metrics, spec, data, decided, reduce) ||
+                BarRenderer.isColonBlinkActive(width.toFloat(), height.toFloat(), metrics, spec, data, decided, reduce)
+            ) {
                 renderedAt = System.currentTimeMillis()
                 postInvalidateOnAnimation()
             }

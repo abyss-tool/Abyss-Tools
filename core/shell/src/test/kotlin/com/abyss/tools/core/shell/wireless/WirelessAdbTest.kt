@@ -1,0 +1,285 @@
+package com.abyss.tools.core.shell.wireless
+
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.File
+import java.math.BigInteger
+import java.net.ServerSocket
+import java.net.Socket
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.file.Files
+import java.security.KeyStore
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.security.interfaces.RSAPublicKey
+import java.util.Base64
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.TrustManagerFactory
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 密钥、证书、TLS 1.3 客户端（对 JDK 服务端）、ADB 报文（对模拟设备）。 */
+class WirelessAdbTest {
+
+    @Test
+    fun selfSignedCertificateParsesVerifiesAndRoundTripsAsPem() {
+        val key = AdbKey.generate()
+        val factory = CertificateFactory.getInstance("X.509")
+        val certificate = factory.generateCertificate(ByteArrayInputStream(key.certificateDer)) as X509Certificate
+        certificate.verify(key.publicKey)
+        assertArrayEquals(key.publicKey.encoded, certificate.publicKey.encoded)
+        val fromPem = factory.generateCertificate(ByteArrayInputStream(key.certificatePem)) as X509Certificate
+        assertArrayEquals(certificate.encoded, fromPem.encoded)
+        assertTrue(certificate.subjectX500Principal.name.contains("AbyssTools"))
+    }
+
+    @Test
+    fun androidPubkeyEncodingMatchesLayout() {
+        val key = AdbKey.generate()
+        val encoded = Base64.getDecoder().decode(key.publicKeyString)
+        assertEquals(AndroidPubkey.ENCODED_SIZE, encoded.size)
+        val buffer = ByteBuffer.wrap(encoded).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(64, buffer.int)
+        val n0inv = buffer.int.toLong() and 0xffffffffL
+        val modulusLittle = ByteArray(256).also { buffer.get(it) }
+        val rrLittle = ByteArray(256).also { buffer.get(it) }
+        assertEquals(65537, buffer.int)
+        val modulus = BigInteger(1, modulusLittle.reversedArray())
+        assertEquals((key.publicKey as RSAPublicKey).modulus, modulus)
+        val modulusLow = BigInteger(1, modulusLittle.sliceArray(0 until 4).reversedArray())
+        val two32 = BigInteger.ONE.shiftLeft(32)
+        assertEquals(two32.subtract(BigInteger.ONE), BigInteger.valueOf(n0inv).multiply(modulusLow).mod(two32))
+        assertEquals(BigInteger.ONE.shiftLeft(4096).mod(modulus), BigInteger(1, rrLittle.reversedArray()))
+    }
+
+    @Test
+    fun keyManagerReusesStoredKey() {
+        val directory = Files.createTempDirectory("adb-key").toFile()
+        try {
+            val manager = AdbKeyManager(FileAdbKeyStore(directory))
+            val first = manager.current()
+            val second = manager.current()
+            assertEquals(first.publicKeyString, second.publicKeyString)
+            assertTrue(File(directory, FileAdbKeyStore.FILE_NAME).isFile)
+            val restored = AdbKey.fromPkcs8(Base64.getDecoder().decode(File(directory, FileAdbKeyStore.FILE_NAME).readBytes()))
+            assertEquals(first.publicKeyString, restored.publicKeyString)
+            assertNotEquals(first.publicKeyString, AdbKey.generate().publicKeyString)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    private fun runTlsInterop(cipherSuite: String?) {
+        val serverKey = AdbKey.generate()
+        val clientKey = AdbKey.generate()
+        val password = "server".toCharArray()
+        val certificateFactory = CertificateFactory.getInstance("X.509")
+
+        val keyStore = KeyStore.getInstance("PKCS12").apply {
+            load(null, null)
+            setKeyEntry(
+                "server",
+                serverKey.privateKey,
+                password,
+                arrayOf(certificateFactory.generateCertificate(ByteArrayInputStream(serverKey.certificateDer))),
+            )
+        }
+        // 服务端只信任这位客户端的自签名证书（相当于 adbd 按公钥放行）
+        val trustStore = KeyStore.getInstance("PKCS12").apply {
+            load(null, null)
+            setCertificateEntry("client", certificateFactory.generateCertificate(ByteArrayInputStream(clientKey.certificateDer)))
+        }
+        val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(keyStore, password)
+        }.keyManagers
+        val trustManagers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
+            init(trustStore)
+        }.trustManagers
+        val serverContext = SSLContext.getInstance("TLS").apply { init(keyManagers, trustManagers, null) }
+
+        val serverSocket = serverContext.serverSocketFactory.createServerSocket(0) as SSLServerSocket
+        serverSocket.enabledProtocols = arrayOf("TLSv1.3")
+        // null = 按 JDK 默认顺序（同时提供 1301 与 1302），用来确认客户端只会协商到 1301
+        serverSocket.enabledCipherSuites = cipherSuite?.let { arrayOf(it) } ?: serverSocket.enabledCipherSuites
+        serverSocket.needClientAuth = true
+        val port = serverSocket.localPort
+        val failure = arrayOf<Throwable?>(null)
+        val serverThread = Thread {
+            runCatching {
+                serverSocket.accept().use { peer ->
+                    peer.soTimeout = 20_000
+                    val input = peer.inputStream
+                    val output = peer.outputStream
+                    // 「ping!」与「pong!」都是 5 字节：两端按同一长度收发
+                    val request = ByteArray(5)
+                    var read = 0
+                    while (read < 5) {
+                        val count = input.read(request, read, 5 - read)
+                        if (count < 0) throw IllegalStateException("客户端提前关闭")
+                        read += count
+                    }
+                    output.write(if (String(request, Charsets.US_ASCII) == "ping!") "pong!".toByteArray(Charsets.US_ASCII) else "?????".toByteArray(Charsets.US_ASCII))
+                    output.flush()
+                }
+            }.onFailure { failure[0] = it }
+        }
+        serverThread.start()
+
+        // 两端的失败都要看到：只报客户端一侧，会看不出服务端拒绝的是哪一步
+        var clientFailure: Throwable? = null
+        var tls: Tls13Client? = null
+        try {
+            Socket("127.0.0.1", port).use { socket ->
+                socket.soTimeout = 20_000
+                val client = Tls13Client(
+                    input = BufferedInputStream(socket.getInputStream()),
+                    output = BufferedOutputStream(socket.getOutputStream()),
+                    clientCertificateDer = clientKey.certificateDer,
+                    clientPrivateKey = clientKey.privateKey,
+                )
+                tls = client
+                client.handshake()
+                assertNotNull(client.peerCertificate())
+                val exported = client.exportKeyingMaterial(AdbPairing.EXPORTER_LABEL, ByteArray(0), AdbPairing.EXPORTED_LENGTH)
+                assertEquals(AdbPairing.EXPORTED_LENGTH, exported.size)
+                assertArrayEquals(exported, client.exportKeyingMaterial(AdbPairing.EXPORTER_LABEL, ByteArray(0), AdbPairing.EXPORTED_LENGTH))
+                client.write("ping!".toByteArray(Charsets.US_ASCII))
+                val reply = ByteArrayOutputStream()
+                while (reply.size() < 5) {
+                    reply.write(client.read() ?: break)
+                }
+                assertEquals("pong!", reply.toString("UTF-8"))
+            }
+        } catch (t: Throwable) {
+            clientFailure = t
+        }
+        serverThread.join(20_000)
+        serverSocket.close()
+        val serverFailure = failure[0]
+        if (clientFailure != null || serverFailure != null) {
+            val trace = tls?.handshakeTrace?.joinToString(" -> ") ?: "（客户端尚未建连）"
+            throw AssertionError(
+                "TLS 互通失败（服务端套件：${cipherSuite ?: "JDK 默认"}）。客户端：$clientFailure；" +
+                    "握手轨迹：$trace；服务端：${describe(serverFailure)}",
+                clientFailure ?: serverFailure,
+            )
+        }
+    }
+
+    /** 服务端只开 AES-128-GCM-SHA256（adbd 的配对端口即如此）。 */
+    @Test
+    fun tls13HandshakeAgainstJdkServerWithAes128() = runTlsInterop("TLS_AES_128_GCM_SHA256")
+
+    /** 服务端按 JDK 默认顺序同时提供 1301 与 1302；客户端只声明 1301，服务端只能选 1301。 */
+    @Test
+    fun tls13HandshakeWhenServerOffersAes256First() = runTlsInterop(null)
+
+    /** 把异常及其原因链压成一行，服务端的告警原因都在这里。 */
+    private fun describe(failure: Throwable?): String {
+        if (failure == null) return "无异常"
+        val parts = mutableListOf<String>()
+        var current: Throwable? = failure
+        var depth = 0
+        while (current != null && depth < 6) {
+            parts += "${current.javaClass.simpleName}: ${current.message}"
+            current = current.cause
+            depth++
+        }
+        return parts.joinToString(" <- ")
+    }
+
+    private fun writePacket(output: BufferedOutputStream, command: Int, arg0: Int, arg1: Int, payload: ByteArray) {
+        val header = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
+        header.putInt(command).putInt(arg0).putInt(arg1).putInt(payload.size).putInt(AdbConnection.checksum(payload))
+        output.write(header.array())
+        output.write(payload)
+        output.flush()
+    }
+
+    private class DevicePacket(val command: Int, val arg0: Int, val arg1: Int, val payload: ByteArray)
+
+    private fun readPacket(input: DataInputStream): DevicePacket {
+        val header = ByteArray(24)
+        input.readFully(header)
+        val buffer = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        val command = buffer.int
+        val arg0 = buffer.int
+        val arg1 = buffer.int
+        val length = buffer.int
+        buffer.int
+        val payload = ByteArray(length)
+        input.readFully(payload)
+        return DevicePacket(command, arg0, arg1, payload)
+    }
+
+    @Test
+    fun adbFramingAgainstFakeDevice() {
+        val server = ServerSocket(0)
+        val remoteId = 100
+        val failure = arrayOf<Throwable?>(null)
+        val device = Thread {
+            runCatching {
+                server.accept().use { socket ->
+                    val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+                    val output = BufferedOutputStream(socket.getOutputStream())
+                    val connect = readPacket(input)
+                    check(connect.arg1 == AdbConnection.MAX_PAYLOAD)
+                    writePacket(output, 0x4e584e43, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "device::ro.product.name=test;features=shell_v2".toByteArray())
+                    val open = readPacket(input)
+                    check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
+                    writePacket(output, 0x59414b4f, remoteId, open.arg0, ByteArray(0))
+                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(1) + "uid=2000(shell)".toByteArray())
+                    check(readPacket(input).command == 0x59414b4f)
+                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(2) + "warn".toByteArray())
+                    check(readPacket(input).command == 0x59414b4f)
+                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(3, 0))
+                    writePacket(output, 0x45534c43, remoteId, open.arg0, ByteArray(0))
+                }
+            }.onFailure { failure[0] = it }
+        }
+        device.start()
+        Socket("127.0.0.1", server.localPort).use { socket ->
+            socket.soTimeout = 20_000
+            val connection = AdbConnection.open(socket)
+            assertTrue(connection.banner.contains("shell_v2"))
+            val result = connection.shell("id")
+            assertEquals(0, result.exitCode)
+            assertEquals("uid=2000(shell)", result.stdout)
+            assertEquals("warn", result.stderr)
+        }
+        device.join(20_000)
+        server.close()
+        failure[0]?.let { throw AssertionError("模拟设备线程失败", it) }
+    }
+
+    @Test
+    fun pairingAgainstClosedPortFailsWithReason() {
+        val probe = ServerSocket(0)
+        val port = probe.localPort
+        probe.close()
+        val directory = Files.createTempDirectory("adb-key").toFile()
+        try {
+            val outcome = WirelessAdb(AdbKeyManager(FileAdbKeyStore(directory))).pair("127.0.0.1", port, "123456", 3_000)
+            assertTrue(outcome is WirelessAdb.Outcome.Failed)
+            assertTrue((outcome as WirelessAdb.Outcome.Failed).reason.isNotBlank())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun checksumIsByteSum() {
+        assertEquals(0, AdbConnection.checksum(ByteArray(0)))
+        assertEquals(1 + 2 + 255, AdbConnection.checksum(byteArrayOf(1, 2, 255.toByte())))
+    }
+}

@@ -23,6 +23,18 @@ import kotlin.concurrent.thread
  * v0.8.5：服务端可能是任意 Shizuku 兼容变体（Shizuku / Shevery /
  * Shizuku+ / Sui…），客户端 binder 机制对变体透明 —— 状态语义不变。
  */
+/**
+ * shell 级执行通道由谁提供。只影响界面文案「按实际通道说话」，放行判定不看它
+ * （放行只看 [ShizukuStatus.Running.authorized]，见 [PrivilegeChannel]）。
+ */
+enum class ChannelProvider {
+    /** Shizuku 兼容服务（官方 / 变体 / Sui）。 */
+    SHIZUKU,
+
+    /** 归墟常驻服务（内置特权，与 Shizuku 是否安装、是否运行无关）。 */
+    NEXUS,
+}
+
 sealed interface ShizukuStatus {
     val binderAlive: Boolean
 
@@ -55,6 +67,12 @@ sealed interface ShizukuStatus {
          * 同纪律（SHL-004 v0.2）。
          */
         val followStartupVariants: List<String> = emptyList(),
+        /**
+         * 通道提供方（默认 Shizuku）。由 [PrivilegeChannel] 在归墟常驻服务就绪时折成
+         * `authorized = true, provider = NEXUS` 的有效状态 —— 界面据此说「内置特权」
+         * 而不是误称 Shizuku。
+         */
+        val provider: ChannelProvider = ChannelProvider.SHIZUKU,
     ) : ShizukuStatus {
         override val binderAlive: Boolean get() = true
 
@@ -334,36 +352,70 @@ class ShizukuShellGateway(
 
     override suspend fun exec(command: String, options: ShellExecOptions): Result<ShellResult> =
         withContext(Dispatchers.IO) {
+            // 执行流水：任何经本通道的命令都有可见的开始 / 逐行输出 / 结束（输出小窗）。
+            // 只观测、不改语义 —— 流水出错不影响命令执行与返回值。
+            val runId = ExecJournal.start(command)
+            val startedAt = System.nanoTime()
+            val blocked = channelPrecondition()
+            if (blocked != null) {
+                val error = ShizukuUnavailableException(blocked.second)
+                ExecJournal.fail(runId, error, blocked.first, elapsedMsSince(startedAt))
+                return@withContext Result.failure(error)
+            }
             runCatching {
-                if (!Shizuku.pingBinder()) {
-                    throw ShizukuUnavailableException(
-                        "Shizuku 未运行 —— 请先启动 Shizuku（无线调试或连接电脑激活），再回来重试",
-                    )
-                }
-                if (runCatching { Shizuku.checkSelfPermission() }.getOrDefault(-1) !=
-                    PackageManager.PERMISSION_GRANTED
-                ) {
-                    throw ShizukuUnavailableException(
-                        "Shizuku 已运行但未授权深渊工具 —— 请在 Shizuku 的「授权管理」中允许",
-                    )
-                }
                 val binder = Shizuku.getBinder()
                     ?: throw ShizukuUnavailableException("Shizuku binder 不可用（服务刚断开，稍后重试）")
                 val service = IShizukuService.Stub.asInterface(binder)
                 val process: IRemoteProcess =
                     service.newProcess(arrayOf("sh", "-c", command), null, null)
                 try {
-                    runWithGuards(process, options)
+                    runWithGuards(process, options, runId)
                 } finally {
                     runCatching { process.destroy() }
                 }
+            }.onSuccess { result ->
+                ExecJournal.finish(runId, result, elapsedMsSince(startedAt))
+            }.onFailure { error ->
+                ExecJournal.fail(runId, error, issueAfterFailure(), elapsedMsSince(startedAt))
             }
         }
 
-    /** 并发读双流 + 看门狗超时 + 有界 join + 超时/放弃如实上报（B-08）。 */
-    private fun runWithGuards(process: IRemoteProcess, options: ShellExecOptions): ShellResult {
-        val stdoutReader = CappedFdReader(process.inputStream, "abyss-sh-stdout", options.maxStreamBytes)
-        val stderrReader = CappedFdReader(process.errorStream, "abyss-sh-stderr", options.maxStreamBytes)
+    /**
+     * 通道前置校验：null = 可用；否则返回（原因归类，人话提示）。
+     * 归类供输出小窗给出「启动 Shizuku / 去授权」的修复动作。
+     */
+    private fun channelPrecondition(): Pair<ExecChannelIssue, String>? {
+        if (!runCatching { Shizuku.pingBinder() }.getOrDefault(false)) {
+            return ExecChannelIssue.NOT_RUNNING to
+                "Shizuku 未运行 —— 请先启动 Shizuku（无线调试或连接电脑激活），再回来重试"
+        }
+        if (runCatching { Shizuku.checkSelfPermission() }.getOrDefault(-1) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return ExecChannelIssue.NOT_AUTHORIZED to
+                "Shizuku 已运行但未授权深渊工具 —— 请在 Shizuku 的「授权管理」中允许"
+        }
+        return null
+    }
+
+    /** 异常后的通道归类：服务已不在按未运行；其余（binder 刚断开 / 远端异常）按暂不可用。 */
+    private fun issueAfterFailure(): ExecChannelIssue =
+        if (!runCatching { Shizuku.pingBinder() }.getOrDefault(false)) {
+            ExecChannelIssue.NOT_RUNNING
+        } else {
+            ExecChannelIssue.UNAVAILABLE
+        }
+
+    private fun elapsedMsSince(startedAt: Long): Long = (System.nanoTime() - startedAt) / 1_000_000
+
+    /** 并发读双流 + 看门狗超时 + 有界 join + 超时/放弃如实上报（B-08）；输出逐行进执行流水。 */
+    private fun runWithGuards(process: IRemoteProcess, options: ShellExecOptions, runId: Long): ShellResult {
+        val stdoutReader = CappedFdReader(
+            process.inputStream, "abyss-sh-stdout", options.maxStreamBytes, ExecStream.STDOUT, runId,
+        )
+        val stderrReader = CappedFdReader(
+            process.errorStream, "abyss-sh-stderr", options.maxStreamBytes, ExecStream.STDERR, runId,
+        )
         stdoutReader.start()
         stderrReader.start()
 
@@ -407,6 +459,8 @@ class ShizukuShellGateway(
         pfd: ParcelFileDescriptor?,
         name: String,
         private val maxBytes: Int,
+        private val stream: ExecStream,
+        private val runId: Long,
     ) : Thread(name) {
 
         private val latch = java.util.concurrent.CountDownLatch(1)
@@ -428,8 +482,14 @@ class ShizukuShellGateway(
                 // closeStream=false：FIS 只作读取视图，fd 由 pfd.use 唯一归还。
                 pfd.use {
                     runCatching {
+                        // 边读边按行扇出到执行流水（只在换行处解码，多字节字符不会被切断）
+                        val splitter = LineSplitter { line -> ExecJournal.line(runId, stream, line) }
                         FileInputStream(it.fileDescriptor).let { input ->
-                            StreamGuards.readTextCapped(input, maxBytes, closeStream = false)
+                            val text = StreamGuards.readTextCapped(input, maxBytes, closeStream = false) { chunk, offset, length ->
+                                splitter.onBytes(chunk, offset, length)
+                            }
+                            splitter.flush()
+                            text
                         }
                     }.getOrDefault(CappedText("", false))
                 }

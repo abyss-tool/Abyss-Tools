@@ -215,17 +215,6 @@ fun SignalSpoofScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                // 审查修正 0.7：四件套统一接快照 —— 泛化守卫（本页仅需 Shizuku）。
-                CapabilityGuardBanner(
-                    required = setOf(Capability.SHIZUKU_SHELL),
-                    snapshot = privilegeSnapshot,
-                    shizukuStatus = shizukuStatus,
-                    onRequestPermission = onRequestShizukuPermission,
-                    onOpenShizuku = onOpenShizuku,
-                    onOpenCapability = onOpenCapability,
-                )
-            }
 
             // ── N-DSG-004：策略路由预览入口（能力取自权限快照）──────────
             item {

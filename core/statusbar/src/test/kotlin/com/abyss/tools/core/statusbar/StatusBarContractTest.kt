@@ -117,6 +117,7 @@ class StatusBarContractTest {
             "监控采样间隔" to tokens { it.copy(metrics = it.metrics.copy(intervalSec = 61)) },
             "不透明度" to tokens { it.copy(color = it.color.copy(opacity = 0.0)) },
             "染色" to tokens { it.copy(color = it.color.copy(tintHex = "FF00AA")) },
+            "内容底色不透明度" to tokens { it.copy(color = it.color.copy(pillOpacity = 0.9)) },
             "歌词行长" to StatusBarContractCodec.encode(StatusBarContract(lyrics = LyricsConfig(maxChars = 7))),
         )
         cases.forEach { (label, raw) ->

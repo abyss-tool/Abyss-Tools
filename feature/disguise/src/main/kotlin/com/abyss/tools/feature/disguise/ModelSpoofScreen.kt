@@ -280,18 +280,6 @@ fun ModelSpoofScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                // FEAT-040 FR-006：泛化守卫 —— 系统层只需 Shizuku；应用层不依赖 Shizuku
-                CapabilityGuardBanner(
-                    required = setOf(Capability.SHIZUKU_SHELL),
-                    snapshot = privilegeSnapshot,
-                    shizukuStatus = shizukuStatus,
-                    onRequestPermission = onRequestShizukuPermission,
-                    onOpenShizuku = onOpenShizuku,
-                    onOpenCapability = onOpenCapability,
-                )
-            }
-
             // ── N-DSG-004：策略路由预览入口（能力取自权限快照）──────────
             item {
                 DisguiseStrategyEntry(
@@ -299,6 +287,7 @@ fun ModelSpoofScreen(
                     capabilities = (privilegeSnapshot ?: PrivilegeSnapshot()).capabilities,
                     gateway = gateway,
                     runner = runner,
+                    deviceName = deviceName.ifBlank { currentProfile?.name.orEmpty() },
                 )
             }
 

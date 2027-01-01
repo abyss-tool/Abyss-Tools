@@ -134,7 +134,7 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 `build.gradle.kts` 加 `testInstrumentationRunner` 与 `androidTestImplementation`，
 工作流的任务名按模块改。
 
-## 8. 当前覆盖范围（39 例：`AppLaunchSmokeTest` 5 + `DeviceIdentificationEmulatorTest` 1 + `DeviceArchiveEmulatorTest` 1 + `NexusDaemonStartSmokeTest` 1 + `BackendPanelUiTest` 16 + `PrivilegeCenterEmulatorTest` 5 + `ShellIdentityBaselineTest` 7 + `DeviceOwnerPathTest` 1 + `BuildFieldOverrideInstrumentedTest` 3 + `ModelSpoofProfileProviderInstrumentedTest` 3）
+## 8. 当前覆盖范围（43 例：`AppLaunchSmokeTest` 5 + `DeviceIdentificationEmulatorTest` 1 + `DeviceArchiveEmulatorTest` 1 + `NexusDaemonStartSmokeTest` 1 + `BackendPanelUiTest` 16 + `PrivilegeCenterEmulatorTest` 5 + `ShellIdentityBaselineTest` 7 + `DeviceOwnerPathTest` 1 + `BuildFieldOverrideInstrumentedTest` 3 + `ModelSpoofProfileProviderInstrumentedTest` 3）
 
 > 执行结果：用例是否通过以该提交的 CI `Instrumented (emulator)` 运行为唯一依据；最近一次
 > 实测结果登记在 `docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md`。
@@ -243,5 +243,6 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 | 1.1 | 2026-12-31 | 模拟器实证回填：run 52817953010 5 / 5 通过（API 34）；AVD 搜索路径修复与 adb 超时纪律；报告路径按 AGP 实际布局更正。 |
 | 1.2 | 2026-12-31 | P9：新增 §8.1 设备识别矩阵行（`DeviceIdentificationEmulatorTest`，UiAutomation shell 网关）。 |
 | 1.3 | 2027-01-01 | P11-F：§8 覆盖 25 例（新增 §8.2 权限中心分区 12 + 端到端 5）；§5 补「语义树之外状态的轮询例外」与「提示跨用例常驻」纪律；§9 补内容替换宿主方式与滚动语义限制；§10 补权限调度四行；实证 run 53084131928。 |
-| 1.4 | 2027-01-01 | 「P11-F 后续遗留收尾」批：§8 覆盖 25→33（新增 §8.3 Shell 身份基线 7 + DO 路径 1；`BackendPanelUiTest` 12→16——多后端总览行 / Track B 研究分区 / 审计存储提示）；§10 补 Shell 通道与 DO 路径两行、调度审计行 failureKind 语义随动。 |
-| 1.5 | 2027-01-01 | N-SBX-001 机型伪装应用层注入：§8 覆盖 33→39（新增 §8.4 `BuildFieldOverrideInstrumentedTest` 3 + `ModelSpoofProfileProviderInstrumentedTest` 3）；结果登记为待 CI 首跑回填；§8.2 补覆盖范围说明（标题沿用 P11-F 登记数）。 |
+| 1.4 | 2027-01-01 | 「P11-F 后续遗留收尾」批：§8 覆盖 25→37（新增 §8.3 Shell 身份基线 7 + DO 路径 1；`BackendPanelUiTest` 12→16——多后端总览行 / Track B 研究分区 / 审计存储提示）；§10 补 Shell 通道与 DO 路径两行、调度审计行 failureKind 语义随动。 |
+| 1.5 | 2027-01-01 | 勘误（PR #484 独立事实核对发现）：§8 标题计数 33 更正为 37——分项合计 5+1+1+1+16+5+7+1=37（1.4 行的「25→33」同步更正，源头 = 漏加 `BackendPanelUiTest` 扩例 +4；CI 日志 `Starting 37 tests` 与 @Test 全量计数双重确证）。 |
+| 1.6 | 2027-01-01 | N-SBX-001 机型伪装应用层注入：§8 覆盖 37→43（新增 §8.4 `BuildFieldOverrideInstrumentedTest` 3 + `ModelSpoofProfileProviderInstrumentedTest` 3）；结果登记为待 CI 首跑回填；§8.2 补覆盖范围说明（标题沿用 P11-F 登记数）。 |

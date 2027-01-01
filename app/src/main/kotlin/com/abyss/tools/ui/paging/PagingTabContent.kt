@@ -30,6 +30,7 @@ import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
+import com.abyss.tools.core.shell.ChannelProvider
 import com.abyss.tools.core.shell.EffectStateStore
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.humanMessage
@@ -171,6 +172,15 @@ fun PagingTabContent(
     val settings = registry.settings
     val appContext = LocalContext.current
     val backStack = remember(tabIndex, controller) { controller.stack(tabIndex) }
+    // 内置特权为主：「去授权」缺少 shell 级通道时切到首页并打开归墟控制台（只由首页标签消费）
+    val pendingScreen by registry.pendingScreen.collectAsState()
+    LaunchedEffect(pendingScreen, backStack) {
+        if (tabIndex == 0 && pendingScreen == ServiceRegistry.PENDING_SCREEN_NEXUS && backStack != null) {
+            ServiceRegistry.pendingScreen.value = null
+            if (controller.currentTabIndex != tabIndex) controller.selectTab(tabIndex, smooth = false)
+            backStack.push(Screen.Nexus)
+        }
+    }
     if (backStack == null) {
         // 子栈缺失（壳未挂载 / 索引起界）：fail-closed 空内容 + 诊断，不猜不闪退
         DiagnosticsLog.warn(
@@ -371,6 +381,17 @@ private fun PagingScreenRouter(
                 onReprobeDevice = { registry.deviceRepositoryOrNull()?.refresh() },
                 onRunIdentityProbe = { registry.privilegeCenterOrNull()?.runIdentityProbe() },
                 onAnswerConfirmation = { registry.privilegeCenterOrNull()?.answerConfirmation(it) },
+                shellChannelReady = privilegeSnapshot.has(com.abyss.tools.core.common.Capability.SHIZUKU_SHELL),
+                onPairWireless = { host, port, code -> registry.pairWireless(host, port, code) },
+                onStartWireless = { host, port -> registry.startViaWireless(host, port) },
+                onGrantPrivilege = { registry.grantBuiltinPrivilege(it) },
+                onAuthorizeBuiltin = { kindKey, host, port -> registry.authorizeBuiltin(kindKey, host, port) },
+                onVerifyBuiltin = { registry.verifyBuiltin() },
+                onRevokeBuiltin = { registry.revokeBuiltin() },
+                onAuthorizeWirelessChannel = { host, connectPort, pairingPort, code ->
+                    registry.authorizeWirelessChannel(host, connectPort, pairingPort, code)
+                },
+                onDisconnectWirelessChannel = { registry.disconnectWirelessChannel() },
                 onPinAction = { action -> registry.privilegeCenterOrNull()?.applyPinAction(action) }, // P11-E：钉选管理（双壳成对）
             )
         }
@@ -941,6 +962,10 @@ private fun PagingScreenRouter(
 /** core:shell 状态 → 仪表盘徽章语义（旧壳同款映射，私有镜像）。 */
 private fun ShizukuStatus.toShizukuUi(): ShizukuUi = when (val s = this) {
     ShizukuStatus.NotRunning -> ShizukuUi.NotRunning
-    is ShizukuStatus.Running ->
-        if (s.authorized) ShizukuUi.Authorized else ShizukuUi.RunningUnauthorized
+    is ShizukuStatus.Running -> when {
+        // ADR-025：归墟在提供通道时不说「Shizuku 已授权」，按实际通道说话
+        s.provider == ChannelProvider.NEXUS -> ShizukuUi.BuiltinReady
+        s.authorized -> ShizukuUi.Authorized
+        else -> ShizukuUi.RunningUnauthorized
+    }
 }

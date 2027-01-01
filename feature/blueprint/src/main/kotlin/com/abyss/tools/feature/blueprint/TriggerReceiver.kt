@@ -6,7 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.core.content.ContextCompat
-import com.abyss.tools.core.shell.ShizukuShellGateway
+import com.abyss.tools.core.shell.ShellGatewayHub
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -111,7 +111,7 @@ internal suspend fun runTriggeredBlueprints(store: BlueprintStore, event: Trigge
         val run = try {
             BlueprintEngine.execute(
                 manifest,
-                ShizukuShellGateway(),
+                ShellGatewayHub.gateway(),
                 // N-BP-001：子蓝图解析器与前台执行同源（loadById）
                 resolver = { id -> store.loadById(id) },
             )

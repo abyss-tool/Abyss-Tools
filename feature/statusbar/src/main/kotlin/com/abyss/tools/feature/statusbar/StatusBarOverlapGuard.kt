@@ -63,10 +63,27 @@ internal object StatusBarOverlapGuard {
         val checkedAtMs: Long,
     )
 
-    private data class FrameCheck(val fingerprint: String, val intersects: Boolean, val blockedDrawn: List<BarItemKey>)
+    private data class FrameCheck(
+        val fingerprint: String,
+        val intersects: Boolean,
+        val blockedDrawn: List<BarItemKey>,
+        /**
+         * 这一帧画了东西：有落位、有跑马灯位或画了遮罩。
+         * 只用于结果提示，不参与读回判定 —— 默认只开网速且「空闲时隐藏」时，设备空闲期间
+         * 本来就没有东西可画，按它判失败会把一次正常启动当成失败。
+         */
+        val drewContent: Boolean,
+    )
 
     private val lock = Any()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * 最近一次读回失败的人话原因（读回通过、或刚开始新一次挂窗时为 null）。
+     * 启动控制器的回滚路径把它写进台账 —— 读回失败不再只有一句「读回不一致」。
+     */
+    @Volatile var lastVerifyFailure: String? = null
+        private set
 
     @Volatile private var host: Host? = null
     @Volatile private var appContext: Context? = null
@@ -265,7 +282,8 @@ internal object StatusBarOverlapGuard {
         val forbidden = current.forbidden
         val intersects = plan.occupied.any { placement -> forbidden.any { it.intersects(placement.rect()) } }
         val blockedDrawn = plan.occupied.filter { it.key in current.blockedKeys }.map { it.key }
-        synchronized(lock) { frame = FrameCheck(current.geometryFingerprint, intersects, blockedDrawn) }
+        val drewContent = plan.occupied.isNotEmpty() || plan.marquee != null || current.maskRects.isNotEmpty()
+        synchronized(lock) { frame = FrameCheck(current.geometryFingerprint, intersects, blockedDrawn, drewContent) }
         if (intersects || blockedDrawn.isNotEmpty()) {
             BarDiagnostics.warn("覆盖层落位压禁区或画出被裁项：intersects=$intersects blockedDrawn=$blockedDrawn")
         }
@@ -279,13 +297,17 @@ internal object StatusBarOverlapGuard {
      */
     fun verifyOverlap(context: Context, contract: StatusBarContract): OverlapReadback? {
         // ① 窗口确实挂载（addView 不抛 ≠ 已显示）
-        if (!StatusBarOverlayService.attached || !attached) return null
+        if (!StatusBarOverlayService.attached || !attached) {
+            return failVerify("覆盖层窗口没有挂上：请确认已授予悬浮窗权限")
+        }
         // ② 所有权仍是本功能，且信号伪装不在屏
-        if (OverlayOwnerGate.current() != OverlayOwnerState.SBAR_TUNING || OverlayOwnerGate.signalDisguiseActive()) return null
-        val applied = appliedFingerprint ?: return null
-        val current = decision ?: return null
-        if (current.action == OverlapAction.DROP_OVERLAY) return null
-        val geo = geometry ?: return null
+        if (OverlayOwnerGate.current() != OverlayOwnerState.SBAR_TUNING || OverlayOwnerGate.signalDisguiseActive()) {
+            return failVerify("状态栏覆盖层的所有权不在本功能（可能被信号显示伪装占用）")
+        }
+        val applied = appliedFingerprint ?: return failVerify("覆盖层还没有完成挂窗裁决")
+        val current = decision ?: return failVerify("覆盖层还没有完成挂窗裁决")
+        if (current.action == OverlapAction.DROP_OVERLAY) return failVerify(current.reasons.lastOrNull()?.message ?: "裁决为不挂窗")
+        val geo = geometry ?: return failVerify("状态栏几何还不可用")
 
         // ③ 指纹未变：TTL 内沿用快照；过期就地重探后比对（漂移即失败）
         val fresh = if (geo.isExpired(System.currentTimeMillis(), contract.overlap.geometryTtlMs)) {
@@ -295,27 +317,48 @@ internal object StatusBarOverlapGuard {
         } else {
             geo
         }
-        if (fresh.fingerprint != applied) return null
+        if (fresh.fingerprint != applied) return failVerify("挂窗后显示尺寸或方向发生了变化，读回指纹对不上")
 
         // ④ 裁决的落位全部不压禁区；已记录的每一帧里被裁项都没被画
         val forbidden = current.forbidden
-        if (current.allowedPlacements.any { placement -> forbidden.any { it.intersects(placement.rect()) } }) return null
+        if (current.allowedPlacements.any { placement -> forbidden.any { it.intersects(placement.rect()) } }) {
+            return failVerify("覆盖层的内容压到了系统状态栏已有的图标区域")
+        }
         val check = synchronized(lock) { frame }
-        if (check != null && check.fingerprint == applied && (check.intersects || check.blockedDrawn.isNotEmpty())) return null
+        if (check != null && check.fingerprint == applied) {
+            if (check.intersects) return failVerify("覆盖层画出的内容压到了系统状态栏已有的图标区域")
+            if (check.blockedDrawn.isNotEmpty()) return failVerify("覆盖层画出了本应避让的自绘项")
+        }
 
         // ⑤ 遮罩只落在占用区内，且染色可信
         if (current.maskRects.isNotEmpty()) {
-            if (contract.tokens.color.tintHex == null) return null
-            if (current.maskRects.any { mask -> geo.zones.none { it.rect.contains(mask) } }) return null
+            if (contract.tokens.color.tintHex == null) return failVerify("遮罩底色不可信，无法确认遮罩盖在了哪里")
+            if (current.maskRects.any { mask -> geo.zones.none { it.rect.contains(mask) } }) {
+                return failVerify("遮罩没有完全落在校准出的占用区内")
+            }
         }
 
         // ⑥ 黑名单模式：契约点名的系统图标都在系统读回值里
         if (contract.overlap.mode == OverlapMode.BLACKLIST && contract.features.iconHiding &&
             !blacklistReadback(context, contract).matches
         ) {
-            return null
+            return failVerify("系统图标黑名单的读回值与期望不一致")
         }
+        lastVerifyFailure = null
         return OverlapReadback(applied, current.trust, current.action, System.currentTimeMillis())
+    }
+
+    /** 最近一帧是否什么都没画（还没有帧时为 false）。启动控制器据此在成功提示里如实说明。 */
+    fun lastFrameDrewNothing(): Boolean = synchronized(lock) { frame?.drewContent == false }
+
+    /** 开始新一次挂窗：清掉上一次的读回失败原因，避免把旧原因当成这次的。 */
+    fun resetVerifyFailure() {
+        lastVerifyFailure = null
+    }
+
+    private fun failVerify(message: String): OverlapReadback? {
+        lastVerifyFailure = message
+        return null
     }
 
     // ── 所有权交接 ────────────────────────────────────────────────────────

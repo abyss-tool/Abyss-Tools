@@ -59,6 +59,11 @@ import com.abyss.tools.ui.paging.PagingShellFlags
 import com.abyss.tools.ui.paging.PagingShellHost
 import com.abyss.tools.ui.rememberPrivilegeSnapshot
 import com.abyss.tools.ui.rememberShizukuStatus
+import com.abyss.tools.privilege.BuiltinPrivilegeGranter
+import com.abyss.tools.core.shell.ShizukuStatus
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -344,14 +349,38 @@ class MainActivity : FragmentActivity() {
                     }
                 }
                 // 「去授权」统一落点：能力 → 系统设置页 / 授权请求（FEAT-038 FR-007）
+                val capabilityScope = rememberCoroutineScope()
                 val openCapability: (Capability) -> Unit = { capability ->
-                    CapabilityGuideIntents.open(
+                    fun openSettings() = CapabilityGuideIntents.open(
                         context = this@MainActivity,
                         capability = capability,
                         shizukuStatus = shizukuStatus,
                         onRequestShizukuPermission = requestShizukuPermission,
                         onOpenShizuku = openShizuku,
                     )
+                    // shell 通道就绪 = Shizuku 已授权或归墟常驻服务可执行（统一权限快照是同一份事实）
+                    val shellReady = registry.privilegeRepository.current.has(Capability.SHIZUKU_SHELL)
+                    if (shellReady && BuiltinPrivilegeGranter.isGrantable(capability)) {
+                        // 有 shell 通道：能经 shell 授予的权限就地授予并读回，省得去系统设置里找开关；
+                        // 不成就照旧送到系统设置页（没有授予成功的原因见执行输出小窗）
+                        capabilityScope.launch {
+                            val granted = withContext(Dispatchers.Default) {
+                                BuiltinPrivilegeGranter.grant(
+                                    gateway = registry.nexusShellGateway,
+                                    capability = capability,
+                                    pkg = packageName,
+                                )
+                            }
+                            registry.privilegeRepository.refresh()
+                            if (!granted) openSettings()
+                        }
+                    } else if (capability == Capability.SHIZUKU_SHELL) {
+                        // 内置特权为主：缺少 shell 级通道时先到归墟控制台（Root / 无线调试 / 电脑 ADB），
+                        // Shizuku 作为外部提供方在控制台里继续可用
+                        registry.pendingScreen.value = ServiceRegistry.PENDING_SCREEN_NEXUS
+                    } else {
+                        openSettings()
+                    }
                 }
 
                 // 首启新手引导（权限一站式申请）：完成前不进主界面；
