@@ -177,7 +177,7 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 > - `BuildFieldOverrideInstrumentedTest`：在生产引擎 `BuildFieldOverride` 上执行 snapshot → apply → 经 `Build.MODEL` 等公开字段读回（模拟第三方 App 读法）→ restore；断言 14 / 6 个字段读写一致、`VERSION.SDK_INT` 永不被触碰、空值 / 白名单外字段被拒绝；用例结束 Build 字段必须回到真值。
 > - `ModelSpoofProfileProviderInstrumentedTest`：清单合并后 `com.abyss.tools.modelspoof` Provider 可解析；下发档案后 `query` 的契约 JSON 经 `ModelInjectPlan.parse` 按目标白名单裁决（非目标包 / 坏 JSON → 不注入）；`call("heartbeat")` 落账到 `InjectHeartbeatStore`；insert / update / delete / 未知 call 全部拒绝。同进程经 ContentResolver 走的是与跨进程相同的 Provider 入口（不经 binder）。
 >
-> 证据口径：**结果待 CI `Instrumented (emulator)` 首跑后回填**（登记时未跑，不写「通过」）。「另一个 App 的进程来查询 / LSPatch 修补后的目标应用读到伪装值」属真机验证范围，模拟器不覆盖。
+> 证据口径：**模拟器通过**（CI run 53115715846，`Starting 43 tests` / `Finished 43 tests`，API 34）。「另一个 App 的进程来查询 / LSPatch 修补后的目标应用读到伪装值」属真机验证范围，模拟器不覆盖。
 
 > P11-F（DL-025）F-03 / F-05。按稳定资源 ID（`BackendPanelTags`）定位，验证真实语义树上的状态与交互结果，不是静态字符串存在性。
 >
