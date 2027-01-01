@@ -53,7 +53,7 @@
 
 ### 调研结论
 
-来源：项目 README（https://github.com/Sharif-bot-cmd/ShizuPosed）与 XDA 发布帖（https://xdaforums.com/t/xposed-no-root-shizuposed-xposed-via-shizuku.4795160）。
+来源：项目 README（https://github.com/Sharif-bot-cmd/ShizuPosed%EF%BC%89%E4%B8%8E XDA 发布帖（https://xdaforums.com/t/xposed-no-root-shizuposed-xposed-via-shizuku.4795160）。
 
 - ShizuPosed 是免 root 的 Xposed 兼容框架，Apache-2.0 许可。它借助 Shizuku（shell uid 2000）启动 `app_process`，再把进程切换到目标应用的 uid，用 DexClassLoader 加载模块。Hook 在目标应用的 `Application.onCreate()` 之前生效，时机晚于 LSPosed（zygote 阶段），README 明确说明它不能直接替代 LSPosed。
 - 运行条件：Android 10 及以上、ARM64、Shizuku 13.1.1 及以上，约需 200 MB 存储。管理器包名 `com.shizuposed.manager`；管理器内的隐藏功能会把包名改成随机名称，因此按包名检测在隐藏后会失效。
