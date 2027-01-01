@@ -97,8 +97,5 @@ class AnurStoreFilterTest {
         assertEquals("1.50 MB", AnurStoreFilter.formatSize(1_572_864))
         assertEquals("2026-12-19", AnurStoreFilter.formatDate("2026-12-19T00:00:00Z"))
         assertEquals("昨天", AnurStoreFilter.formatDate("昨天"))
-        assertEquals("工具", AnurStoreFilter.kindLabel("tool"))
-        assertEquals("玩具", AnurStoreFilter.kindLabel("toy"))
-        assertEquals("游戏", AnurStoreFilter.kindLabel("game"))
     }
 }

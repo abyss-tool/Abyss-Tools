@@ -49,6 +49,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.anur.AnurHashes
+import com.abyss.tools.core.anur.AnurPackageReader
+import com.abyss.tools.core.anur.AnurReadResult
+import com.abyss.tools.core.anur.AnurRegistryPolicy
 import com.abyss.tools.core.anur.AnurInstallResult
 import com.abyss.tools.core.anur.AnurModuleRecord
 import com.abyss.tools.core.anur.AnurModuleState
@@ -86,7 +89,8 @@ fun AnurScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var installNote by remember { mutableStateOf<String?>(null) }
-    var pendingL1Module by remember { mutableStateOf<String?>(null) }
+    // 装完待征求 L1 同意的模块队列（「全部更新」可能一次装多个，逐个弹）
+    var pendingL1 by remember { mutableStateOf<List<String>>(emptyList()) }
     var installing by remember { mutableStateOf(false) }
     var updatingAll by remember { mutableStateOf(false) }
 
@@ -105,7 +109,7 @@ fun AnurScreen(
                 result is AnurInstallResult.Installed -> {
                     // 批量更新时逐个弹窗太吵：批次进行中只记成功，结束一并汇报
                     if (!updatingAll) installNote = if (result.replaced) "已升级到 ${result.record.version}" else "已安装 ${result.record.name}"
-                    pendingL1Module = result.record.id
+                    if (result.record.id !in pendingL1) pendingL1 = pendingL1 + result.record.id
                 }
                 result is AnurInstallResult.Rejected -> installNote = "拒绝安装：${result.detail}"
                 result is AnurInstallResult.Failed -> installNote = "安装失败：${result.message}"
@@ -120,28 +124,27 @@ fun AnurScreen(
     }
 
     /**
-     * 模块仓库安装：内置模块直接用 APK 里的那份字节（整包哈希必须与仓库登记一致），其余先下载并
-     * 核对字节（字节数 / SHA-256 / 包内清单 ↔ 条目），再走与侧载完全相同的安装链。返回是否装上。
+     * 模块仓库安装：内置模块直接用 APK 里的那份字节（字节数 / 哈希 / 清单 ↔ 条目必须与仓库登记一致），
+     * 其余先下载并核对字节（字节数 / SHA-256 / 包内清单 ↔ 条目），再走与侧载完全相同的安装链。
+     * 返回 null = 装上了；否则是人话原因。
      */
-    suspend fun installFromStore(entry: AnurRegistryEntry): Boolean {
+    suspend fun installFromStore(entry: AnurRegistryEntry): String? {
         val bundled = withContext(Dispatchers.IO) { bundledBytes(context, entry) }
         val bytes = bundled ?: when (val fetched = store.fetchPackage(entry)) {
             is AnurPackageResult.Fetched -> fetched.bytes
-            is AnurPackageResult.Failed -> {
-                withContext(Dispatchers.Main) { installNote = fetched.reason }
-                null
-            }
+            is AnurPackageResult.Failed -> return fetched.reason
         }
-        return bytes != null && installBytes(bytes)
+        return if (installBytes(bytes)) null else "${entry.name}：${installNote ?: "未能安装"}"
     }
 
     fun updateAll(entries: List<AnurRegistryEntry>) {
         updatingAll = true
         scope.launch {
-            var ok = 0
-            for (entry in entries) if (installFromStore(entry)) ok++
+            val problems = mutableListOf<String>()
+            for (entry in entries) installFromStore(entry)?.let { problems += it }
             updatingAll = false
-            installNote = "已更新 $ok / ${entries.size} 个模块"
+            val summary = "已更新 ${entries.size - problems.size} / ${entries.size} 个模块"
+            installNote = if (problems.isEmpty()) summary else summary + "\n未完成：" + problems.joinToString("\n")
         }
     }
 
@@ -206,7 +209,16 @@ fun AnurScreen(
             if (tab == AnurLibraryTab.STORE) {
                 AnurStoreTab(
                     store = store,
-                    onInstall = { entry -> installing = true; scope.launch { installFromStore(entry) } },
+                    onInstall = { entry ->
+                        installing = true
+                        scope.launch {
+                            try {
+                                installFromStore(entry)?.let { reason -> installNote = reason }
+                            } finally {
+                                installing = false
+                            }
+                        }
+                    },
                     onOpenModule = onOpenModule,
                     onUpdateAll = { entries -> updateAll(entries) },
                     onOpenUrl = openUrl,
@@ -233,16 +245,17 @@ fun AnurScreen(
             text = { Text(installNote ?: "") },
         )
     }
-    pendingL1Module?.let { moduleId ->
-        // 有 L1 标签且尚未同意才弹（装完即问，拒绝不拦安装 —— 用的时候才拦）
+    // 队首模块有尚未同意的 L1 标签才弹（装完即问，拒绝不拦安装 —— 用的时候才拦）；没有要问的就出队看下一个
+    pendingL1.firstOrNull()?.let { moduleId ->
         val l1Tags = repository.describe(moduleId)
             ?.let { (record, manifest) -> manifest.capabilities.filter { it !in record.l1Consented && AnurRiskTags.isL1(it) } }
             .orEmpty()
-        if (l1Tags.isEmpty()) {
-            pendingL1Module = null
-        } else {
+        LaunchedEffect(moduleId, l1Tags.isEmpty()) {
+            if (l1Tags.isEmpty() && pendingL1.firstOrNull() == moduleId) pendingL1 = pendingL1.drop(1)
+        }
+        if (l1Tags.isNotEmpty()) {
             AlertDialog(
-                onDismissRequest = { pendingL1Module = null },
+                onDismissRequest = { pendingL1 = pendingL1.dropWhile { it == moduleId } },
                 title = { Text("允许模块修改系统设置") },
                 text = {
                     Column {
@@ -260,11 +273,11 @@ fun AnurScreen(
                 confirmButton = {
                     TextButton(onClick = {
                         repository.grantL1(moduleId, l1Tags)
-                        pendingL1Module = null
+                        pendingL1 = pendingL1.dropWhile { it == moduleId }
                     }) { Text("允许") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingL1Module = null }) { Text("先不要") }
+                    TextButton(onClick = { pendingL1 = pendingL1.dropWhile { it == moduleId } }) { Text("先不要") }
                 },
             )
         }
@@ -284,9 +297,17 @@ internal fun bundledBytes(context: Context, entry: AnurRegistryEntry): ByteArray
     return acceptBundled(bytes, entry)
 }
 
-/** 随包字节要同时满足字节数与 SHA-256 与仓库登记一致，才算「就是登记的那个包」。 */
-internal fun acceptBundled(bytes: ByteArray, entry: AnurRegistryEntry): ByteArray? =
-    bytes.takeIf { it.size.toLong() == entry.download.sizeBytes && AnurHashes.sha256Hex(it) == entry.download.sha256 }
+/**
+ * 随包字节要同时满足字节数与 SHA-256 与仓库登记一致，且包内清单与条目逐项相符（与下载路径同一道关：
+ * [com.abyss.tools.core.anur.AnurRegistryPolicy.packageMismatch]），才算「就是登记的那个包」；任一不满足返回 null。
+ */
+internal fun acceptBundled(bytes: ByteArray, entry: AnurRegistryEntry): ByteArray? {
+    if (bytes.size.toLong() != entry.download.sizeBytes || AnurHashes.sha256Hex(bytes) != entry.download.sha256) return null
+    return when (val read = AnurPackageReader.read(bytes)) {
+        is AnurReadResult.Rejected -> null
+        is AnurReadResult.Read -> bytes.takeIf { AnurRegistryPolicy.packageMismatch(read.pkg.manifest, entry) == null }
+    }
+}
 
 /** 「已安装」页签的空态。 */
 @Composable

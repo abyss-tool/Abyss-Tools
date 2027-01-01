@@ -30,12 +30,6 @@ internal object AnurStoreFilter {
 
     fun categoryLabel(category: String): String = if (category == ALL) "全部" else LABELS[category] ?: category
 
-    fun kindLabel(kind: String): String = when (kind) {
-        "toy" -> "玩具"
-        "game" -> "游戏"
-        else -> "工具"
-    }
-
     /** 包体大小的人话（< 1 KiB 按字节，< 1 MiB 一位小数 KB，否则两位小数 MB；小数点固定用英文，不随系统语言漂）。 */
     fun formatSize(bytes: Long): String = when {
         bytes < 1024 -> "$bytes 字节"

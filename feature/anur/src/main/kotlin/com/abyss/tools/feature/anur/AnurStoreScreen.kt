@@ -84,6 +84,8 @@ fun AnurStoreTab(
     ) { catalog ->
         val visible = remember(catalog, query, category) { AnurStoreFilter.apply(catalog.items, query, category) }
         val categories = remember(catalog) { AnurStoreFilter.categories(catalog.items) }
+        // 刷新后原先选的分类没了（目录变化）→ 回到「全部」，不让用户停在一个看不见的空分类里
+        LaunchedEffect(categories) { if (category != AnurStoreFilter.ALL && category !in categories) category = AnurStoreFilter.ALL }
         val updates = catalog.items.filter { it.updateAvailable }
         LazyColumn(
             modifier = Modifier

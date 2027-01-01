@@ -371,6 +371,8 @@ class AnurRepositoryTest {
         assertTrue("预发布排在正式版之前", AnurBuiltinPins.shouldInstall("1.2.0-beta.1", "1.2.0"))
         assertFalse("同版本不动", AnurBuiltinPins.shouldInstall("1.2.0", "1.2.0"))
         assertFalse("不替用户降级", AnurBuiltinPins.shouldInstall("1.3.0", "1.2.0"))
+        assertFalse("装机记录的版本号读不懂就不动", AnurBuiltinPins.shouldInstall("v1.1", "1.2.0"))
+        assertFalse("随包版本号读不懂也不动", AnurBuiltinPins.shouldInstall("1.1.0", "v1.2"))
     }
 
     @Test
@@ -383,11 +385,17 @@ class AnurRepositoryTest {
 
     @Test
     fun `随包字节必须与仓库登记的字节数和 SHA-256 同时一致才当作登记的那个包`() {
-        val bytes = "BUNDLED".toByteArray()
+        val main = mapOf("main.js" to AnurFeaturePkg.MAIN_JS.toByteArray())
+        val bytes = AnurFeaturePkg.build(AnurFeaturePkg.manifest(capabilities = listOf("ui.toast")), main)
+        val mismatched = AnurFeaturePkg.build(
+            AnurFeaturePkg.manifest(capabilities = listOf("ui.toast")).toString(Charsets.UTF_8)
+                .replace("\"id\":\"${AnurFeaturePkg.ID}\"", "\"id\":\"com.example.other\"").toByteArray(),
+            main,
+        )
         val entry = com.abyss.tools.core.anur.AnurRegistryEntry(
-            id = "abyss.sample.x", name = "x", version = "1.0.0", kind = "toy", category = "toy", summary = "s",
-            author = com.abyss.tools.core.anur.AnurRegistryAuthor("a", "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc="),
-            capabilities = listOf("ui.toast"), risk = "L0", minApp = "0.12.80", official = true, builtin = true,
+            id = AnurFeaturePkg.ID, name = "演示模块", version = "1.0.0", kind = "toy", category = "toy", summary = "s",
+            author = com.abyss.tools.core.anur.AnurRegistryAuthor("测试作者", AnurFeaturePkg.authorKey),
+            capabilities = listOf("ui.toast"), risk = "L0", minApp = "0.12.80", official = false, builtin = false,
             source = "https://github.com/abyss-tool/Abyss-Tools",
             download = com.abyss.tools.core.anur.AnurRegistryDownload(
                 "https://github.com/abyss-tool/Abyss-Modules/releases/download/x/x.anur",
@@ -399,8 +407,8 @@ class AnurRepositoryTest {
         assertNull("内容不同", acceptBundled("BUNDLEX".toByteArray(), entry))
         assertNull("字节数不同", acceptBundled("BUNDLED!".toByteArray(), entry.copy(download = entry.download.copy(sizeBytes = 99))))
         assertNull("哈希登记不同", acceptBundled(bytes, entry.copy(download = entry.download.copy(sha256 = "0".repeat(64)))))
-        assertFalse("装机记录的版本号读不懂就不动", AnurBuiltinPins.shouldInstall("v1.1", "1.2.0"))
-        assertFalse("随包版本号读不懂也不动", AnurBuiltinPins.shouldInstall("1.1.0", "v1.2"))
+        // 随包字节同样要过「包内清单 ↔ 条目」比对（与下载路径同一道关）
+        assertNull("包内 id 与登记不一致", acceptBundled(mismatched, entry))
     }
 
     @Test
