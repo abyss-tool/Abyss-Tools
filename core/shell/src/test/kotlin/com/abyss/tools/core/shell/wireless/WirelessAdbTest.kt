@@ -62,6 +62,18 @@ class WirelessAdbTest {
         assertEquals(BigInteger.ONE.shiftLeft(4096).mod(modulus), BigInteger(1, rrLittle.reversedArray()))
     }
 
+    /** DL-029 工作包 A · keystore 形态工厂：私钥句柄 + 平台证书 → 身份与证书无损复原。 */
+    @Test
+    fun fromCertificateEntryRestoresIdentityWithoutRebuildingCertificate() {
+        val original = AdbKey.generate()
+        val certificate = CertificateFactory.getInstance("X.509")
+            .generateCertificate(ByteArrayInputStream(original.certificateDer)) as X509Certificate
+        val restored = AdbKey.fromCertificateEntry(original.privateKey, certificate)
+        assertEquals("公钥串（Android 编码）应无损复原", original.publicKeyString, restored.publicKeyString)
+        assertArrayEquals("证书应原样复用（不重建自签证书）", original.certificateDer, restored.certificateDer)
+        assertTrue("私钥应为同一句柄（keystore 形态 = 不可导出句柄）", restored.privateKey === original.privateKey)
+    }
+
     @Test
     fun keyManagerReusesStoredKey() {
         val directory = Files.createTempDirectory("adb-key").toFile()
@@ -278,6 +290,101 @@ class WirelessAdbTest {
         device.join(20_000)
         server.close()
         failure[0]?.let { throw AssertionError("模拟设备线程失败", it) }
+    }
+
+    /**
+     * DL-029 工作包 A · 连接通道全链往返（JVM）：TLS 1.3 服务端要求客户端证书且只信任
+     * 被测客户端的自签名证书（镜像 adbd「只认已配对公钥」语义），之上跑 ADB 报文——
+     * 经 [WirelessAdb.shell] 驱动，覆盖 [SingleKeyX509KeyManager] 装配（替换原内存 PKCS12 路径）。
+     */
+    @Test
+    fun connectionChannelShellRoundTripAgainstTlsDevice() {
+        val clientKey = AdbKey.generate()
+        val outcome = runConnectionChannelRoundTrip(trustedClientKey = clientKey, clientKey = clientKey)
+
+        assertTrue("往返应为 Shell 结果，实际 $outcome", outcome is WirelessAdb.Outcome.Shell)
+        outcome as WirelessAdb.Outcome.Shell
+        assertEquals(0, outcome.exitCode)
+        assertEquals("uid=2000(shell)", outcome.stdout)
+        assertEquals("warn", outcome.stderr)
+    }
+
+    /**
+     * C5「用户撤销授权 / 未配对」在连接通道上的语义回归：设备侧只认已配对公钥——
+     * 客户端拿一把不在信任列表里的证书去连，握手必须失败（Outcome.Failed），不得伪装成功。
+     */
+    @Test
+    fun connectionChannelRejectsClientCertificateThatIsNotPaired() {
+        val paired = AdbKey.generate() // 设备侧曾配对的公钥
+        val stranger = AdbKey.generate() // 撤销后/未配对时客户端手里的钥匙
+        val outcome = runConnectionChannelRoundTrip(trustedClientKey = paired, clientKey = stranger)
+
+        assertTrue("未授权客户端必须失败，实际 $outcome", outcome is WirelessAdb.Outcome.Failed)
+    }
+
+    /** TLS 1.3 + needClientAuth + 只信任指定证书的「设备」，收完一条 shell 命令后按 fake device 脚本回包。 */
+    private fun runConnectionChannelRoundTrip(trustedClientKey: AdbKey, clientKey: AdbKey): WirelessAdb.Outcome {
+        val serverKey = AdbKey.generate()
+        val password = "server".toCharArray()
+        val certificateFactory = CertificateFactory.getInstance("X.509")
+
+        val keyStore = KeyStore.getInstance("PKCS12").apply {
+            load(null, null)
+            setKeyEntry(
+                "server",
+                serverKey.privateKey,
+                password,
+                arrayOf(certificateFactory.generateCertificate(ByteArrayInputStream(serverKey.certificateDer))),
+            )
+        }
+        val trustStore = KeyStore.getInstance("PKCS12").apply {
+            load(null, null)
+            setCertificateEntry("client", certificateFactory.generateCertificate(ByteArrayInputStream(trustedClientKey.certificateDer)))
+        }
+        val serverContext = SSLContext.getInstance("TLS").apply {
+            init(
+                KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(keyStore, password) }.keyManagers,
+                TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(trustStore) }.trustManagers,
+                null,
+            )
+        }
+        val server = serverContext.serverSocketFactory.createServerSocket(0) as SSLServerSocket
+        server.enabledProtocols = arrayOf("TLSv1.3")
+        server.needClientAuth = true
+        val remoteId = 100
+        val failure = arrayOf<Throwable?>(null)
+        val device = Thread {
+            runCatching {
+                server.accept().use { socket ->
+                    socket.soTimeout = 20_000
+                    val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+                    val output = BufferedOutputStream(socket.getOutputStream())
+                    val connect = readPacket(input)
+                    check(connect.arg1 == AdbConnection.MAX_PAYLOAD)
+                    writePacket(output, 0x4e584e43, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "device::ro.product.name=test;features=shell_v2".toByteArray())
+                    val open = readPacket(input)
+                    check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
+                    writePacket(output, 0x59414b4f, remoteId, open.arg0, ByteArray(0))
+                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(1) + "uid=2000(shell)".toByteArray())
+                    check(readPacket(input).command == 0x59414b4f)
+                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(2) + "warn".toByteArray())
+                    check(readPacket(input).command == 0x59414b4f)
+                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(3, 0))
+                    writePacket(output, 0x45534c43, remoteId, open.arg0, ByteArray(0))
+                }
+            }.onFailure { failure[0] = it }
+        }
+        device.start()
+        val store = object : AdbKeyStore {
+            override fun load(): AdbKey? = clientKey
+            override fun createNew(): AdbKey = clientKey
+            override fun delete() = Unit
+        }
+        val outcome = WirelessAdb(AdbKeyManager(store)).shell("127.0.0.1", server.localPort, "id", 20_000)
+        device.join(20_000)
+        server.close()
+        if (outcome is WirelessAdb.Outcome.Shell) failure[0]?.let { throw AssertionError("模拟设备线程失败", it) }
+        return outcome
     }
 
     @Test
