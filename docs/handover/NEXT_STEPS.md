@@ -2,6 +2,11 @@
 
 > 维护规则：随 CURRENT_STATE 同步更新；每项任务标注前置条件与是否需负责人决策。
 
+> **2027-01-02 更新（模块仓库页签完善 + 随包自选模块，DL-030）**：PR #519 合并（`cd5719dc`（bump `55d04103`） → **v0.12.246 / code 415**）；`Abyss-Modules` 登记
+> 四个新模块（`abyss-tool/Abyss-Modules` PR #1（合并 `baf6dea9`，重签 `c76c291d`；Registry CI / Publish Official / Pages 全绿，6 个 Release 已发布））。待办：① 「模块仓库」页签与新模块真机验收（QA-010 §3 场景 9–12）；② 非内置官方模块的作者签名钥
+> 与社区审核流程（未立项，负责人决策——现有 `demo.seed` 为公开演示钥）；③ 模块仓库 `RELEASE_SIGNING_KEY`（未配置时改索引经宿主仓
+> `Sign Anur Registry` 重签）；④ #395 单选 FilterChip 收敛（剩余约 12 处 / 8 个功能模块，建议单批处理）；⑤ 卡片 DSL 若支持动态列表，
+> 可立项「应用冻结」类需要选应用名的模块。
 > **2027-01-01 更新（anurjs 模块仓库在线接入）**：新建 `abyss-tool/Abyss-Modules` 并接入宿主（#509）；main 编译失败已修（#500）。
 > 待办：① 「模块仓库」页签真机验收（QA-010 §3 补场景）；② 负责人决定是否在 Abyss-Modules 配置 `RELEASE_SIGNING_KEY`
 > （未配置时改索引后经宿主仓 `Sign Anur Registry` 重签）；③ 官方非内置模块的签名钥与社区审核流程（未立项）；④ #395 / #345 另行排期。
@@ -85,6 +90,7 @@
 | **GPU 家族可信度** | P9 把 GPU 家族恒标 LOW，致 `gpuFamily` 约束的兼容档案恒不可判定（`DC-027` §8.1 已登记）；是否在 P9 / P13 提升可信度规则 | 负责人决策 | 未启动 |
 | **P9 真机回填** | 按 `docs/implementation/P9/P9设备识别矩阵.md` 第 13–14 行在真实厂商设备 / root 设备上回填识别结果；Sui 包名口径（`rikka.sui` vs `io.github.vvb2060.sui`）留待 P11 | 具备设备的维护者 | UNTESTED |
 | **N-ENG-002 扩面** | 其余 4 条关键链路仪器化用例（返回栈旋转恢复 / 插件安装确认页转发 / 玻璃底栏采样 / 桌面组件固定）+ FR-004 真机清单；基线设施已就绪，只需加用例 | 负责人决策 | 未启动 |
+| **液态玻璃导航栏实验版后续（PR #501 · LG-NAV-001）** | ① 真机验收清单九项（`docs/implementation/UI/2027-01-01_液态玻璃导航栏实验版_实施记录.md` §7；CI 五作业证据已回填同文件 §6.1）：浅 / 深色、繁忙壁纸、透传态、Android 12 对 13+ 的折射差异、滚动 / 拖动中的采样开销、按压、系统移除动画、玻璃总闸关闭、开关关闭零影响；③ `glass_liquid_nav_bar_enabled` 是否迁入 `AppearanceContract` HOST_ONLY 清单（须夹具 + 三插件镜像同值的跨仓协同批）；④ 实验版毕业后旧栏是否退役；⑤ 换页转场另批评估（N-ANIM-003 根因结构性：`AnimatedContent` 下同键 `SaveableStateProvider` 共存崩溃；本批已决定不回补）；⑥ 低优先：裸 Material 图标直引替换（本批基线内 app / core / feature 主源集约 85 个文件，本批未触碰）；另三项待裁决：门禁登记随业务 PR 同批是否接受、`resetGlassSettings()` 是否纳入实验开关、设置卡说明行对运动调校的表述是否改口 | 负责人决策（合并 = auto-release，须明示授权并登记 DECISION_LOG） | PR 开启未合并；CI 5/5 绿；真机 UNVERIFIED |
 
 ## 3. 接手须知（发布批 + P6 批交接要点）
 
@@ -100,6 +106,7 @@
 - **P11-0 接手要点**：三套权限体系并存（归墟取权链 `PrivilegeClient`→`NexusSnapshot.allows()` / Shell 通道 `ShellGateway`（Shizuku uid 2000 + su 内部通道）/ 权限后端 `BackendRegistry`（现役 ROOT_SU + 4 研究占位，**Shizuku/Dhizuku/DeviceAdmin/归墟 daemon 均未接入后端体系**）；设计蓝图 = P11-0 交付九份文档（四轨道扩展 / `BackendOperationSpec` 操作目录 / 六轴能力矩阵 / `BackendFailure` / `BackendSelector` + `DispatchPolicy` 回退决策表 / 十七红线）；两项产品级死锁（生产兼容档案空 → root 引擎操作恒 NO_PROFILE；`shellAvailable` 绑定未激活的归墟 daemon → 探测 shell 侧读数恒降级）；真实通道（ShizukuShellGateway / RootShellGateway / UserService）**零自动化验证**（P11-F UiAutomation 基线补齐）；本地复跑权限三模块 646/646（`:core:shell` 落 `testDebugUnitTest` 变体）。
 - **运行时语义不变项**：P4/P5 全部能力已随 v0.12.171 发布（ROOT_SU 执行闭环 / 档案链四层读取 / G-11 会话=进程生命周期）；P6 零行为变更（除 D-P6-1 信任序修复——实害为零冲突场景的语义纠正）。
 - **台账状态**：`tools/test_presence_registry.txt` 仅剩 `:vendor:backdrop` 常驻豁免 + 销记记录（第 35 步门禁对新增无测试模块继续 fail-closed）；`tools/file_size_whitelist.txt` 2 件维持登记（publish_release.py / AbyssRoot.kt，P7 批注延后理由；v0.13.0 红线）。
+- **液态玻璃导航栏实验版接手要点（LG-NAV-001，PR #501）**：外观只认 `LiquidGlassTokens`（`core/designsystem/.../glass/LiquidGlassNav.kt`，`internal`——改外观改令牌并过 `LiquidGlassNavTokensTest`，不在栏本体写字面量）；栏本体 `LiquidGlassBar.kt` 三层结构（外壳 / 液滴 / 字形行），液滴位置复用 `AbyssLiquidMotion` + `AbyssNavPagerSync`，分流点在 `AbyssGlassBottomBar` 主题变体早退与 HUD 外观变体之后；渲染档由 `resolveLiquidNavRenderMode(glassEnabled)` 裁决（玻璃总闸关闭 = 整栏实底）；采样链接 = `rememberLiquidGlassNavLink(enabled = settings.liquidNavBarEnabled, glassEnabled)`，开关关闭返回 `null`（零节点）；设置键 `glass_liquid_nav_bar_enabled` 登记在 `tools/appearance_scope_gate.py` 的 `NON_APPEARANCE_KEYS`——日后新增 `KEY_*` 若不进 `AppearanceContract.APPLICABILITY` 就必须同样登记，否则 A4 红；折射 / 高光观感与采样开销均未在真机验证。
 
 ### （历史）P5 → 发布链（已完成）
 
@@ -153,3 +160,5 @@
 | 0.30 | 2027-01-01 | **P11-F 文档批独立事实核对修正**：§2 旧「P11 多模式权限后端」行残留的「P11-F 未授权 / 未启动」更正为已交付；审查轮次措辞更正（四个代码 PR 合计 13 轮）；下一阶段编号口径注记（暂称 P11-G，与路线图 §7 既定含义区分）；顺延项补 `BackendPanelSmokeTest` 去向（面板冒烟已覆盖、「多后端渲染」无 UI 断言）与旧文档同步；§3 新增 P11-F 接手要点；§4 暂停点同步。 |
 | 0.32 | 2027-01-01 | **「M7 合并后核查与生产准入验收」完成态（DL-028）**：基线刷新 PR #491 `a5b42a11` → v0.12.231/400；头部增 DL-028 交付说明与 M7 准入残留条件清单；§2「PR #391 合并后对账与验证批」行改已执行完毕；PAT 第九次提醒。 |
 | 0.31 | 2027-01-01 | **「P11-F 后续 + M7 准备」完成态（DL-027 执行完毕）**：基线刷新 v0.12.223～.224（#479/#480，#481/#483/文档批随后）；头部增 DL-027 交付说明；§2 下一阶段行改按完整型路线图批次授权、待裁决项行改已裁决落地（残留两项）、顺延项行改已全部交付、OPEN 行更新（OPEN-2 CONDITIONAL / OPEN-6~8 落地）、P12~P15 行改由路线图承载；§3 新增本轮接手要点 + P11-F 要点四处陈旧语义修正（轮转 / failureKind / 测试计数）；§4 暂停点改停在 M7 实施条件与新路线图授权门槛前（含 PAT 第八次提醒）。 |
+| 0.33 | 2027-01-01 | UI 线补登（液态玻璃导航栏实验版，PR #501，LG-NAV-001）：§2 候选表新增「液态玻璃导航栏实验版后续」行（CI 回填 / 真机验收 / 契约迁移 / 旧栏退役 / 换页转场评估 / 图标替换 + 三项待裁决）；§3 新增本线接手要点（令牌事实源 / 分流点 / 渲染档 / 门禁登记）。其余段落未改。 |
+| 0.34 | 2027-01-01 | PR #501 CI 证据回填：后续项①改为真机验收（五作业全绿，run 53162811247）。 |

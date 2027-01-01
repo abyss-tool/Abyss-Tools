@@ -172,6 +172,32 @@ class AnurRegistryIndexTest {
     }
 
     @Test
+    fun `包内清单与条目逐项比对：id、版本、作者公钥逐字相等，能力不得少报`() {
+        val entry = parsed(index(goodEntry)).index.modules[0]
+        fun manifest(
+            id: String = "com.example.demo",
+            version: String = "1.0.0",
+            key: String = "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc=",
+            caps: List<String> = listOf("ui.toast", "settings.global.write"),
+        ) = AnurManifest(
+            spec = 1, id = id, name = "演示", version = version, kind = "tool", entry = "main.js",
+            capabilities = caps, triggers = listOf("manual"), author = AnurAuthor("作者", key), autoRevert = 60,
+        )
+
+        assertNull(AnurRegistryPolicy.packageMismatch(manifest(), entry))
+        // 条目可以多登记（超集），包不能少报
+        assertNull(AnurRegistryPolicy.packageMismatch(manifest(caps = listOf("ui.toast")), entry))
+        assertTrue(AnurRegistryPolicy.packageMismatch(manifest(id = "com.example.other"), entry)!!.contains("id 不一致"))
+        assertTrue(AnurRegistryPolicy.packageMismatch(manifest(version = "2.0.0"), entry)!!.contains("版本不一致"))
+        assertTrue(AnurRegistryPolicy.packageMismatch(manifest(key = "ed25519:" + "A".repeat(43)), entry)!!.contains("作者公钥"))
+        val under = AnurRegistryPolicy.packageMismatch(
+            manifest(caps = listOf("ui.toast", "settings.global.write", "pkg.freeze")),
+            entry,
+        )!!
+        assertTrue(under, under.contains("pkg.freeze"))
+    }
+
+    @Test
     fun `解析结果可再序列化为同一契约`() {
         val ok = parsed(index(goodEntry))
         val roundTrip = Json.encodeToString(AnurRegistryIndex.serializer(), ok.index)

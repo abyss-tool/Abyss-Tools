@@ -158,12 +158,42 @@ class DisguiseSettings(context: Context) {
             .getOrDefault(SpoofLevel.STANDARD),
     )
 
-    /** 机型伪装程度（L1 设备名 / L2 标准档案 / L3 深度全字段 + 蓝牙名）。 */
+    /**
+     * 机型档案的字段完备度（N-SBX-001 起语义收窄）：STANDARD = 导出 / 注入 6 个核心
+     * Build 字段；DEEP = 追加 8 个深度字段。NAME_ONLY 为历史存储值，UI 已不再提供
+     * 该档位（「仅系统设备名」不再包装成档案档位），读到时按标准层对待。
+     */
     var modelSpoofLevel: SpoofLevel
         get() = _modelSpoofLevel
         set(value) {
             _modelSpoofLevel = value
             prefs.edit().putString(KEY_MODEL_LEVEL, value.name).apply()
+        }
+
+    private var _injectTargets by mutableStateOf(InjectTargetsCodec.decode(prefs.getString(KEY_INJECT_TARGETS, null)))
+
+    /**
+     * 应用层注入目标包名白名单（N-SBX-001）：只有这些包的进程会被注入模块改写
+     * Build 字段；空白项在写入时即被剥掉。
+     */
+    var injectTargets: Set<String>
+        get() = _injectTargets
+        set(value) {
+            _injectTargets = InjectTargetsCodec.normalize(value)
+            prefs.edit().putString(KEY_INJECT_TARGETS, InjectTargetsCodec.encode(_injectTargets)).apply()
+        }
+
+    private var _activeInjectProfileId by mutableStateOf(prefs.getString(KEY_ACTIVE_INJECT_PROFILE, "") ?: "")
+
+    /**
+     * 已下发给注入模块的档案 id（N-SBX-001）：预置档案 id 或 [ModelProfileResolver.CUSTOM_ID]；
+     * 空串 = 未下发，此时 Provider 返回空结果、模块不注入任何进程。
+     */
+    var activeInjectProfileId: String
+        get() = _activeInjectProfileId
+        set(value) {
+            _activeInjectProfileId = value
+            prefs.edit().putString(KEY_ACTIVE_INJECT_PROFILE, value).apply()
         }
 
     private var _deviceName by mutableStateOf(prefs.getString(KEY_DEVICE_NAME, "") ?: "")
@@ -350,6 +380,8 @@ class DisguiseSettings(context: Context) {
         const val KEY_BATTERY_BOOT = "battery_restore_on_boot"
         const val KEY_MODEL_PROFILE = "model_profile"
         const val KEY_MODEL_LEVEL = "model_spoof_level"
+        const val KEY_INJECT_TARGETS = "inject_targets"
+        const val KEY_ACTIVE_INJECT_PROFILE = "active_inject_profile_id"
         const val KEY_DISGUISE_MODE = "disguise_mode"
         const val KEY_DEVICE_NAME = "device_name"
         const val KEY_CUSTOM_MODEL = "custom_model"

@@ -62,6 +62,10 @@ dependencies {
     // debug 源集 —— 预览能力不进 release 运行时类路径（ARC-006 无新增
     // 运行时外部依赖纪律保持）。
     implementation(libs.compose.ui.tooling.preview)
+    // LG-NAV-001：液态玻璃导航栏实验版材质（haze-glass 自带 haze / haze-utils 传递依赖；
+    // haze 显式声明 = 直接使用 hazeSource / rememberHazeState 的坐标）
+    implementation(libs.haze)
+    implementation(libs.haze.glass)
     debugImplementation(libs.compose.ui.tooling)
 
     // U4 收口（M3E 改版 §10.3）：四态语义 golden —— Robolectric（MIT）为

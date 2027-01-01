@@ -12,43 +12,65 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.anur.AnurRegistryEntry
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.designsystem.component.AbyssStateBlock
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import kotlinx.coroutines.launch
 
 /**
- * 模块仓库页签（FEAT-048 §7 在线仓库）：浏览官方注册表里的全部模块，安装 / 更新 / 打开。
+ * 模块仓库页签（FEAT-048 §8）：浏览官方注册表里的全部模块，安装 / 更新 / 打开。
  * 远端数据走 [UiState] 三态（骨架 / 人话错误 + 重试 / 列表）；被运行时策略拒收的条目
- * 只在末尾点名，不进可安装集合。文案纪律（UI-001）：短句、无句号长文案。
+ * 只在末尾点名，不进可安装集合。列表上方是搜索框与分类筛选（纯函数 [AnurStoreFilter]），
+ * 点卡片弹出详情（[AnurStoreDetailSheet]）；有可更新项时章节头给「全部更新」。
+ * 文案纪律（UI-001）：短句、无句号长文案。
  */
 @Composable
 fun AnurStoreTab(
     store: AnurStoreRepository,
     onInstall: (AnurRegistryEntry) -> Unit,
     onOpenModule: (String) -> Unit,
+    onUpdateAll: (List<AnurRegistryEntry>) -> Unit,
+    onOpenUrl: (String) -> Unit,
+    updatingAll: Boolean,
     bottomClearance: Dp,
 ) {
     val state by store.state.collectAsState()
     val busy by store.busy.collectAsState()
     val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf(AnurStoreFilter.ALL) }
+    var detail by remember { mutableStateOf<AnurStoreItem?>(null) }
 
     // 进入页签时拉一次索引（只在尚未加载 / 上次失败时；已加载的快照由刷新按钮触发更新）
     LaunchedEffect(Unit) {
@@ -60,26 +82,88 @@ fun AnurStoreTab(
         onRetry = { scope.launch { store.refresh() } },
         modifier = Modifier.fillMaxSize(),
     ) { catalog ->
+        val visible = remember(catalog, query, category) { AnurStoreFilter.apply(catalog.items, query, category) }
+        val categories = remember(catalog) { AnurStoreFilter.categories(catalog.items) }
+        // 刷新后原先选的分类没了（目录变化）→ 回到「全部」，不让用户停在一个看不见的空分类里
+        LaunchedEffect(categories) { if (category != AnurStoreFilter.ALL && category !in categories) category = AnurStoreFilter.ALL }
+        val updates = catalog.items.filter { it.updateAvailable }
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = bottomClearance),
         ) {
-            item { SectionHeader(title = "模块仓库（${catalog.items.size}）") }
-            if (catalog.items.isEmpty()) {
+            item {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    singleLine = true,
+                    label = { Text("搜索模块、能力或作者") },
+                    leadingIcon = { Icon(imageVector = Icons.Rounded.Search, contentDescription = null) },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.None,
+                        imeAction = ImeAction.Search,
+                    ),
+                )
+            }
+            if (categories.size > 1) {
+                item { CategoryChooser(categories = categories, selected = category, onSelect = { category = it }) }
+            }
+            item {
+                SectionHeader(
+                    title = "模块仓库（${visible.size}）",
+                    trailing = {
+                        if (updates.size >= 2 && !updatingAll) {
+                            TextButton(onClick = { onUpdateAll(updates.map { it.entry }) }) { Text("全部更新（${updates.size}）") }
+                        }
+                    },
+                )
+            }
+            if (updatingAll) {
+                item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) }
+            }
+            if (updates.isNotEmpty()) {
                 item {
                     Text(
-                        "仓库里还没有可安装的模块",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = "${updates.size} 个模块可更新 · 仓库更新于 ${AnurStoreFilter.formatDate(catalog.generatedAt)}",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                    )
+                }
+            } else {
+                item {
+                    Text(
+                        text = "仓库更新于 ${AnurStoreFilter.formatDate(catalog.generatedAt)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                     )
                 }
             }
-            items(catalog.items, key = { it.entry.id }) { item ->
+            if (catalog.items.isEmpty()) {
+                item {
+                    EmptyState(
+                        title = "仓库里还没有可安装的模块",
+                        message = "稍后点右上角「刷新」再试",
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                }
+            } else if (visible.isEmpty()) {
+                item {
+                    EmptyState(
+                        title = "没有匹配的模块",
+                        message = "换个关键词，或把分类切回「全部」",
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                }
+            }
+            items(visible, key = { it.entry.id }) { item ->
                 StoreItemCard(
                     item = item,
                     downloading = busy == item.entry.id,
+                    bundled = AnurBuiltinPins.assetNameFor(item.entry.download.sha256) != null,
+                    onClick = { detail = item },
                     onInstall = { onInstall(item.entry) },
                     onOpen = { onOpenModule(item.entry.id) },
                 )
@@ -99,6 +183,51 @@ fun AnurStoreTab(
                 }
             }
         }
+        detail?.let { item ->
+            AnurStoreDetailSheet(
+                item = item,
+                bundled = AnurBuiltinPins.assetNameFor(item.entry.download.sha256) != null,
+                busy = busy == item.entry.id,
+                onDismiss = { detail = null },
+                onInstall = {
+                    detail = null
+                    onInstall(item.entry)
+                },
+                onOpen = {
+                    detail = null
+                    onOpenModule(item.entry.id)
+                },
+                onOpenUrl = onOpenUrl,
+            )
+        }
+    }
+}
+
+/** 分类筛选：下拉弹层（#395 口径 —— 单选不摆一排 FilterChip）；只列当前目录里有的分类。 */
+@Composable
+private fun CategoryChooser(categories: List<String>, selected: String, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val options = listOf(AnurStoreFilter.ALL) + categories
+    Column {
+        TextButton(
+            onClick = { expanded = true },
+            modifier = Modifier.padding(start = 8.dp),
+        ) {
+            Text("分类：${AnurStoreFilter.categoryLabel(selected)}")
+            Icon(imageVector = Icons.Rounded.ArrowDropDown, contentDescription = null)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(AnurStoreFilter.categoryLabel(option)) },
+                    onClick = {
+                        onSelect(option)
+                        expanded = false
+                    },
+                    trailingIcon = { if (option == selected) StatusChip(text = "已选", tone = ChipTone.INFO) },
+                )
+            }
+        }
     }
 }
 
@@ -106,11 +235,16 @@ fun AnurStoreTab(
 private fun StoreItemCard(
     item: AnurStoreItem,
     downloading: Boolean,
+    bundled: Boolean,
+    onClick: () -> Unit,
     onInstall: () -> Unit,
     onOpen: () -> Unit,
 ) {
     val entry = item.entry
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -132,13 +266,14 @@ private fun StoreItemCard(
                 modifier = Modifier.padding(top = 6.dp),
             )
             Text(
-                "${entry.version} · ${entry.author.name} · ${entry.category}",
+                "${entry.version} · ${entry.author.name} · ${AnurStoreFilter.categoryLabel(entry.category)}" +
+                    if (bundled) " · 随包内置" else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
-                "能力：" + entry.capabilities.joinToString("，"),
+                "能力：" + entry.capabilities.joinToString("，") { AnurRiskTags.summaryOf(it) },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),
@@ -148,7 +283,9 @@ private fun StoreItemCard(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 when {
-                    !item.installed -> TextButton(onClick = onInstall, enabled = !downloading) { Text("安装") }
+                    !item.installed -> TextButton(onClick = onInstall, enabled = !downloading) {
+                        Text(if (bundled) "安装（无需下载）" else "安装")
+                    }
                     item.updateAvailable -> TextButton(onClick = onInstall, enabled = !downloading) {
                         Text("更新到 ${entry.version}")
                     }

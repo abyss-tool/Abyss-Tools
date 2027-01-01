@@ -152,15 +152,42 @@ class AnurStoreRepositoryTest {
         assertTrue((broken.store.state.value as UiState.Error).message.contains("JSON"))
     }
 
-    @Test
-    fun `下载的包先核对字节数与 SHA-256，不符即拒并清理缓存`() = runBlocking {
-        val payload = "ANUR-PAYLOAD".toByteArray()
-        val good = entry("com.example.demo", official = false, risk = "L0", caps = listOf("ui.toast"), sizeBytes = payload.size)
-            .let { kotlinx.serialization.json.JsonObject(it + ("download" to buildJsonObject {
-                put("url", "https://github.com/example/demo/releases/download/v1.2.0/demo-1.2.0.anur")
+    /** 与 [AnurFeaturePkg.build] 产物逐项一致的条目（id / 版本 / 作者公钥 / 能力按需覆盖，用来制造错配）。 */
+    private fun entryFor(
+        payload: ByteArray,
+        id: String = AnurFeaturePkg.ID,
+        version: String = "1.0.0",
+        key: String = AnurFeaturePkg.authorKey,
+        caps: List<String> = listOf("ui.toast"),
+    ): kotlinx.serialization.json.JsonObject = buildJsonObject {
+        put("id", id)
+        put("name", "演示模块")
+        put("version", version)
+        put("kind", "toy")
+        put("category", "toy")
+        put("summary", "摘要")
+        put("author", buildJsonObject { put("name", "测试作者"); put("key", key) })
+        put("capabilities", JsonArray(caps.map { JsonPrimitive(it) }))
+        put("risk", com.abyss.tools.core.anur.AnurRegistryPolicy.highestRisk(caps))
+        put("minApp", "0.12.80")
+        put("official", false)
+        put("builtin", false)
+        put("source", "https://github.com/example/demo")
+        put(
+            "download",
+            buildJsonObject {
+                put("url", "https://github.com/example/demo/releases/download/v1.0.0/demo-1.0.0.anur")
                 put("sha256", AnurHashes.sha256Hex(payload))
                 put("sizeBytes", payload.size)
-            })) }
+            },
+        )
+        put("publishedAt", "2026-12-19")
+    }
+
+    @Test
+    fun `下载的包先核对字节数与 SHA-256，不符即拒并清理缓存`() = runBlocking {
+        val payload = AnurFeaturePkg.build(AnurFeaturePkg.manifest(capabilities = listOf("ui.toast")))
+        val good = entryFor(payload)
         val f = fixture(indexJson(good)).apply { transport.payload = payload }
         val store = f.store
         val entry = store.refresh().getOrThrow().items.single().entry
@@ -184,6 +211,40 @@ class AnurStoreRepositoryTest {
         f.transport.failDownload = true
         val failed = store.fetchPackage(entry)
         assertTrue((failed as AnurPackageResult.Failed).reason.contains("下载失败"))
+    }
+
+    @Test
+    fun `包内清单与仓库条目不一致一律拒绝（仓库侧 P3、P4 的宿主复刻）`() = runBlocking {
+        val payload = AnurFeaturePkg.build(
+            AnurFeaturePkg.manifest(capabilities = listOf("ui.toast", "settings.global.write"), autoRevert = 60),
+        )
+        val f = fixture(indexJson(entryFor(payload, caps = listOf("ui.toast", "settings.global.write")))).apply { transport.payload = payload }
+        val store = f.store
+        assertTrue(store.refresh().getOrThrow().items.isNotEmpty())
+
+        suspend fun reasonOf(e: com.abyss.tools.core.anur.AnurRegistryEntry): String =
+            (store.fetchPackage(e) as AnurPackageResult.Failed).reason
+
+        // 一致 → 放行（基线：证明下面的拒绝都来自错配，而不是夹具本身）
+        assertTrue(store.fetchPackage(store.refresh().getOrThrow().items.single().entry) is AnurPackageResult.Fetched)
+
+        val base = store.refresh().getOrThrow().items.single().entry
+        assertTrue(reasonOf(base.copy(id = "com.example.other")).contains("模块 id 不一致"))
+        assertTrue(reasonOf(base.copy(version = "9.9.9")).contains("版本不一致"))
+        assertTrue(reasonOf(base.copy(author = base.author.copy(key = "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc=")))
+            .contains("作者公钥与登记不一致"))
+        // 包声明了条目没登记的能力（少报）→ 拒
+        assertTrue(reasonOf(base.copy(capabilities = listOf("ui.toast"))).contains("未登记的能力"))
+        // 条目多登记（ capabilities 超集）是允许的，但 risk 要与重算一致，由策略另行把关
+        assertTrue(store.fetchPackage(base.copy(capabilities = listOf("ui.toast", "settings.global.write", "ui.notify"))) is AnurPackageResult.Fetched)
+    }
+
+    @Test
+    fun `字节对得上但不是合法 ANUR-1 包时拒绝，不交给安装链`() = runBlocking {
+        val payload = "ANUR-PAYLOAD".toByteArray()
+        val f = fixture(indexJson(entryFor(payload))).apply { transport.payload = payload }
+        val result = f.store.refresh().getOrThrow().items.single().entry.let { f.store.fetchPackage(it) }
+        assertTrue((result as AnurPackageResult.Failed).reason.contains("包无法读取"))
     }
 
     @Test

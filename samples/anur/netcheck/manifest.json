@@ -1,0 +1,32 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.netcheck",
+  "name": "连通性检测",
+  "version": "1.0.0",
+  "kind": "tool",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": ["ui.toast", "net.fetch"],
+  "triggers": ["manual"],
+  "author": { "name": "Abyss 示例", "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc=" },
+  "faces": [
+    { "id": "main", "mode": "session", "entry": "main.js" },
+    { "id": "github", "mode": "action", "label": "测 GitHub", "entry": "actions/github.js" },
+    { "id": "baidu", "mode": "action", "label": "测百度", "entry": "actions/baidu.js" },
+    { "id": "google", "mode": "action", "label": "测 Google", "entry": "actions/google.js" }
+  ],
+  "ui": {
+    "card": [
+      { "type": "status", "label": "GitHub", "bind": "{github}" },
+      { "type": "status", "label": "百度", "bind": "{baidu}" },
+      { "type": "status", "label": "Google 204", "bind": "{google}" },
+      { "type": "row", "items": [
+        { "type": "button", "label": "测 GitHub", "action": "github" },
+        { "type": "button", "label": "测百度", "action": "baidu" },
+        { "type": "button", "label": "测 Google", "action": "google" }
+      ] },
+      { "type": "note", "text": "每个按钮只测一个站点（单次动作 3 秒上限），只发 HTTPS GET，不读设备信息" }
+    ]
+  },
+  "selftest": "selftest.js"
+}

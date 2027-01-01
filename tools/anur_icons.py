@@ -4,7 +4,8 @@
     python3 tools/anur_icons.py            生成 samples/anur/*/icon.png
     python3 tools/anur_icons.py --check    不靠肉眼核对图标：尺寸、配色、图形位置、体积
 
-一键提速：墨色圆底 + 琥珀色闪电；电量播报：墨色圆底 + 绿色电池。
+一键提速：墨色圆底 + 琥珀色闪电；电量播报：墨色圆底 + 绿色电池；音量预设：蓝色喇叭；
+临时不息屏：紫色月牙；连通性检测：青色地球；电量伪装：琥珀色「电池 + 闪电」。
 4×4 超采样做抗锯齿，输出 96×96 的 RGB PNG（约 1 KB，远低于 256 KiB 的包内图标上限）。
 纯标准库、可复现：同一份代码任何时候打出来的字节完全相同，固定哈希表才不会漂。
 """
@@ -25,9 +26,21 @@ INK = (24, 26, 32)
 BACK = (247, 247, 245)
 AMBER = (255, 179, 0)
 GREEN = (84, 200, 110)
+BLUE = (64, 140, 255)
+VIOLET = (150, 110, 255)
+TEAL = (30, 170, 190)
 BOLT = [(54, 18), (28, 52), (44, 52), (38, 78), (66, 42), (50, 42)]
+# 音量：喇叭箱体 + 锥体
+SPEAKER = [(24, 36), (38, 36), (52, 24), (52, 72), (38, 60), (24, 60)]
 
-TARGETS = (("samples/anur/perf-mode/icon.png", "bolt"), ("samples/anur/battery-report/icon.png", "battery"))
+TARGETS = (
+    ("samples/anur/perf-mode/icon.png", "bolt"),
+    ("samples/anur/battery-report/icon.png", "battery"),
+    ("samples/anur/volume/icon.png", "speaker"),
+    ("samples/anur/keepawake/icon.png", "moon"),
+    ("samples/anur/netcheck/icon.png", "globe"),
+    ("samples/anur/battery-spoof/icon.png", "boltbattery"),
+)
 
 
 # ── 画图 ──────────────────────────────────────────────────────────────────
@@ -93,6 +106,33 @@ def shape_of(name: str):
     if name == "bolt":
         return lambda x, y: in_polygon(x, y, BOLT), AMBER
 
+    def speaker(x: float, y: float) -> bool:
+        # 喇叭箱体 + 锥体 + 两道声波
+        cone = in_polygon(x, y, SPEAKER)
+        wave1 = in_rounded_rect(x, y, 58, 40, 63, 56, 2)
+        wave2 = in_rounded_rect(x, y, 68, 32, 73, 64, 2)
+        return cone or wave1 or wave2
+
+    if name == "speaker":
+        return speaker, BLUE
+
+    def moon(x: float, y: float) -> bool:
+        # 月牙：大圆减去偏移的圆
+        return in_circle(x, y, 24) and not in_circle(x + 11, y - 3, 21)
+
+    if name == "moon":
+        return moon, VIOLET
+
+    def globe(x: float, y: float) -> bool:
+        # 地球：外圈 + 赤道横条 + 经线竖条
+        ring = in_circle(x, y, 25) and not in_circle(x, y, 21)
+        equator = in_rounded_rect(x, y, 23, 46, 73, 50, 1)
+        meridian = in_rounded_rect(x, y, 46, 23, 50, 73, 1)
+        return ring or equator or meridian
+
+    if name == "globe":
+        return globe, TEAL
+
     def battery(x: float, y: float) -> bool:
         # 外壳（描边）+ 电量条 + 正极小凸起
         shell = in_rounded_rect(x, y, 22, 32, 70, 64, 6)
@@ -100,6 +140,17 @@ def shape_of(name: str):
         level = in_rounded_rect(x, y, 27, 44, 61, 59, 3)
         nub = in_rounded_rect(x, y, 70, 42, 75, 54, 2)
         return (shell and not hollow) or level or nub
+
+    def boltbattery(x: float, y: float) -> bool:
+        # 电池外壳（只有描边）+ 正极 + 内嵌闪电：表示「伪装的电量」
+        shell = in_rounded_rect(x, y, 22, 32, 70, 64, 6)
+        hollow = in_rounded_rect(x, y, 27, 37, 65, 59, 3)
+        nub = in_rounded_rect(x, y, 70, 42, 75, 54, 2)
+        bolt = in_polygon(x, y, [(52, 40), (38, 56), (47, 56), (43, 66), (58, 50), (49, 50)])
+        return (shell and not hollow) or nub or bolt
+
+    if name == "boltbattery":
+        return boltbattery, AMBER
 
     return battery, GREEN
 

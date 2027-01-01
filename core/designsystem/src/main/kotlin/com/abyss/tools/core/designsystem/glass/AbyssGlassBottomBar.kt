@@ -427,6 +427,20 @@ fun AbyssGlassBottomBar(
         )
         return
     }
+    // LG-NAV-001 · 液态玻璃导航栏实验版：设置开关开启（LocalLiquidGlassNav 非空）
+    // 时由 Haze 材质的实验栏整栏接管 —— 位于主题变体早退与 HUD 外观变体
+    // 之后（各主题专属底栏 / HUD 零改动，主题隔离口径不变）；旧栏冻结面零触碰。
+    LocalLiquidGlassNav.current?.let { link ->
+        AbyssLiquidGlassBar(
+            link = link,
+            items = items,
+            selectedIndex = selectedIndex,
+            onSelect = onSelect,
+            modifier = modifier,
+            pagerSync = pagerSync,
+        )
+        return
+    }
     val motion = rememberAbyssLiquidMotion(
         selectedIndex = selectedIndex,
         itemCount = items.size,

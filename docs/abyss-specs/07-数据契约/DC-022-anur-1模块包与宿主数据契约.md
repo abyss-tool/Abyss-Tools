@@ -82,5 +82,9 @@ wasUnset / createdAtMs / dueAtMs`。同一 identity 重复写只留一张票：�
 - 宿主运行时策略（`AnurRegistryPolicy`）与仓库侧 `tools/registry_common.py` 同构：能力标签必须是宿主认识的
   标签、`risk` 必须等于宿主按能力表重算的最高风险、`minApp` 不高于当前 App 版本、`abyss.*` 只允许官方条目、
   `builtin` 只允许官方条目。不合规条目不展示、不可装。
-- 下载的包先核对 `sizeBytes` 与 `sha256`，再进入 §1 / §2 的安装链；仓库侧 CI 另外核对包内清单的
-  `id` / `version` / `author.key` 与条目逐字相等（密钥连续性）。
+- 下载的包先核对 `sizeBytes` 与 `sha256`，再读包内清单与条目逐项比对（2027-01-02 起宿主侧也做）：
+  `id` / `version` / `author.key` 逐字相等（密钥连续性）、清单 `capabilities` 必须全部出现在条目里
+  （条目可多登记、不可少报）—— 与仓库侧 CI 的 P3 / P4 同构（`AnurRegistryPolicy.packageMismatch`）；
+  错配或读不出清单的包不进入 §1 / §2 的安装链。
+- 条目 `builtin: true` 且 `sha256` 命中宿主固定哈希表时，宿主可直接用 APK 内的同哈希资产完成安装（免网络）；
+  资产字节数与 SHA-256 必须与条目一致，否则仍走下载。

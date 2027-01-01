@@ -1,0 +1,38 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.volume",
+  "name": "音量预设",
+  "version": "1.0.0",
+  "kind": "tool",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": ["ui.toast", "media.volume"],
+  "triggers": ["manual"],
+  "author": { "name": "Abyss 示例", "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc=" },
+  "autoRevert": 1800,
+  "params": {
+    "preset": { "type": "enum", "label": "预设", "values": ["meeting", "outdoor", "night"], "default": "outdoor" }
+  },
+  "instances": [
+    { "id": "meeting", "name": "会议", "params": { "preset": "meeting" } },
+    { "id": "outdoor", "name": "外出", "params": { "preset": "outdoor" } },
+    { "id": "night", "name": "夜间", "params": { "preset": "night" } }
+  ],
+  "fallback": { "on": "media.volume", "do": "degrade" },
+  "faces": [
+    { "id": "main", "mode": "session", "entry": "main.js" },
+    { "id": "apply", "mode": "action", "label": "套用预设", "entry": "actions/apply.js", "params": { "preset": "outdoor" } }
+  ],
+  "ui": {
+    "card": [
+      { "type": "status", "label": "预设", "bind": "{presetName}" },
+      { "type": "status", "label": "铃声", "bind": "{ring}" },
+      { "type": "status", "label": "媒体", "bind": "{media}" },
+      { "type": "status", "label": "闹钟", "bind": "{alarm}" },
+      { "type": "select", "param": "preset", "label": "预设" },
+      { "type": "button", "label": "套用预设", "action": "apply" },
+      { "type": "note", "text": "三路音量一次写好，30 分钟后自动恢复" }
+    ]
+  },
+  "selftest": "selftest.js"
+}

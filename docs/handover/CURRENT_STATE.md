@@ -2,6 +2,17 @@
 
 > 维护规则：每个实质工作批次结束必须更新本文件（AGENT_RULES §3.1）；状态只写 GitHub 可核验事实。
 
+> **anurjs 模块仓库页签完善 + 随包自选官方模块（2027-01-02，DL-030）**：① 「模块仓库」页签补齐商店能力——条目详情弹层
+> （说明全文 / 每项能力人话解释与风险 / 作者 / 来源 / 包体 / 日期 / 所需宿主版本）、搜索（名称 / 简介 / id / 作者 / 分类中文名 /
+> 能力标签与人话说明）与分类下拉、两个及以上可更新项时「全部更新」（逐个安装并汇报未完成原因）、L1 同意按队列逐个弹；
+> ② 宿主侧新增**包内清单 ↔ 条目比对**（`AnurRegistryPolicy.packageMismatch`：id / 版本 / 作者公钥逐字相等、能力不少报，
+> 下载与随包两条路径同一道关）；③ 内置模块从仓库重装直接读 APK 资产（字节数 + SHA-256 须与登记一致，免网络）；
+> ④ 四个随包自选官方模块 v1.0.0（音量预设 `media.volume` / 临时不息屏 `settings.system.write` / 连通性检测 `net.fetch` /
+> 电量伪装 `device.battery`）——固定表 6 项、`OPT_IN_IDS` 首启不自动装、装过才按升级规则升级；⑤ 模块仓库
+> `Abyss-Modules` 登记四个新模块（`abyss-tool/Abyss-Modules` PR #1（合并 `baf6dea9`，重签 `c76c291d`；Registry CI / Publish Official / Pages 全绿，6 个 Release 已发布））并修正门禁自测的签名语义（PR 阶段告警）。**PR #519**（五项检查全绿 →
+> 合并 `cd5719dc`（bump `55d04103`） → **v0.12.246 / code 415**）；合并前独立只读审查抓出两项确认问题（下载失败卡住安装按钮 / 既有断言错位）已修。
+> 红线自检：包格式与安装链零改动、未新增信任根 / 私钥、未触碰并行线开放 PR。**「模块仓库」页签与四个新模块真机 UNTESTED**
+> （QA-010 §3 场景 9–12）。记录：`docs/implementation/FEAT-048/2027-01-02_模块仓库页签完善与随包自选模块_实施记录.md`。
 > **anurjs 模块仓库在线接入 + main 编译修复（2027-01-01）**：① main 自 `6a9fa69a` 起编译失败（`ThemeBarGlyphs.kt` / `ThemeBottomBars.kt`
 > 各有一份同签名 `NavGlyph`）——**PR #500**（五项检查全绿 → 合并 `0ea881e3`）后 main CI 与 Auto Release 转绿；② 新建官方模块仓库
 > **`abyss-tool/Abyss-Modules`**（anur-registry-v1 签名索引，对标 MCP 官方 registry + servers；Registry CI / Publish Official 全绿，
@@ -64,7 +75,8 @@
 | PR | 分支 | 性质 |
 |---|---|---|
 | #460 | feat/terminal-real-grid | 维护者：Linux 会话真·终端网格渲染（P11-D 期间新开，零触碰） |
-| #496 | feat/ui-icons-motion | Agent（2027-01-01）：深渊图标集（112 枚自绘矢量，50 个工具专属图标）+ 组件层动效（状态色交叉淡入 / 错误态呼吸 / 三态占位入场 / 主题底栏选中过渡）；只动 `core:designsystem` 与 `ToolCatalog` 图标键，零触碰权限引擎；待负责人真机验收，记录见 `docs/implementation/UI/` |
+| #496 | feat/ui-icons-motion | Agent（2027-01-01）：深渊图标集（112 枚自绘矢量，50 个工具专属图标）+ 组件层动效（状态色交叉淡入 / 错误态呼吸 / 三态占位入场 / 主题底栏选中过渡）；只动 `core:designsystem` 与 `ToolCatalog` 图标键，零触碰权限引擎；待负责人真机验收，记录见 `docs/implementation/UI/`；**PR 已于 2027-01-01 合并**（本行保留作归档，不再开放） |
+| #501 | feat/liquid-glass-nav-experiment | Agent（2027-01-01）：液态玻璃导航栏实验版（LG-NAV-001）——Haze 2.3.0 `haze-glass` 材质的第二套底栏（磨砂外壳 + 清透折射液滴），设置 → 外观 → 玻璃与液滴 整栏切换、默认关；新增 `core:designsystem` `glass/` 两文件 + 旧栏入口一处分流 + `AbyssRoot` 挂采样源 + `feature:settings` 开关卡 + 一条门禁登记项（`appearance_scope_gate` 非外观域键），零触碰权限引擎；**PR CI 五作业全绿（run 53162811247，head `41f19dc5e6`，已变基到 main `3b5b123f`）、真机未验收、未获合并授权**；记录见 `docs/implementation/UI/` |
 | #459 | feat/theme-isolation-hub-redesign | 维护者：主题隔离架构 + 主题中心（P11-D 期间新开，零触碰） |
 | #397 / #396 | dependabot | zxing 3.6.0 / zip4j 2.12.0 |
 | #391 | feat/shizuku-toolbox-real-output | 工具箱输出小窗 + 功能页直达（**+9,840/−1,113，移除 12 处授权置灰与门禁卡片，改 `:core:shell`——P11-0 登记 OPEN-1 合并冲突面**；base 落后 main 8 版本） |
@@ -329,3 +341,5 @@
 | 0.33 | 2027-01-01 | **「M7 合并后核查与生产准入验收」完成态（DL-028）**：快照头新增 M7 核查终态段（C1 PASS 含 P0 修复 / C2 PASS / C3 PARTIAL / C4 PASS / C5 PASS 含残留；准入 CONDITIONAL 终裁归负责人）；修复链 PR #491 合并 `a5b42a11` → v0.12.231/400；真机台账新增 M7-T1～T-8；PAT 第九次提醒（授权书末尾明文附入）。 |
 | 0.32 | 2027-01-01 | **「P11-F 后续 + M7 准备」完成态（DL-027）**：快照头新增终态段；§3 新增本批表（#479/#480/#481/#483 全部合并 → v0.12.223～.226 / 392～395；文档批终值以 API 实查为准）；§5 第 9 项改已裁决落地（残留两项登记）+ PAT 第八次提醒；§6 改停在 M7 实施条件与新路线图授权门槛前；androidTest 计数勘误 33→37（PR #484 独立事实核对发现，CI 日志 + @Test 计数双证）。 |
 | 0.31 | 2027-01-01 | **P11-F 文档批独立事实核对修正**（只读代理逐条对照 GitHub / 源码 / 提交后）：§3 P11-E 文档批行回填（#473 `35386638` → v0.12.217 / 386）并标注 P11-E 遗留已随 P11-F 关闭；P11-F 红线证据枚举补 `NexusConsoleMapper`；#474 审查记录说明；快照头「本地测试能力」改为如实（切片脚本未入库）；「季节」更正为「季度」；§6 下一阶段编号口径注记。 |
+| 0.34 | 2027-01-01 | UI 线补登（液态玻璃导航栏实验版，PR #501，LG-NAV-001）：§2 开放 PR 表新增 #501 行（CI 5/5 绿 / 真机未验收 / 未获合并授权），#496 行标注已于 2027-01-01 合并（归档行保留）；其余段落未改——§1 基线行未随并行线刷新，终值以 API 实查为准。记录见 `docs/implementation/UI/`、`docs/handover/sessions/2027-01-01_液态玻璃导航栏实验版.md`。 |
+| 0.35 | 2027-01-01 | PR #501 CI 证据回填：五作业全绿（run 53162811247，已变基到 main `3b5b123f`）。 |

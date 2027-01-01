@@ -160,6 +160,21 @@ class SettingsRepository(context: Context) {
      * 三段式 rim、液滴 4d 流光、Highlight 描边同受一个闸门（经
      * LocalGlassEdgeGlow = 0 下发），不再出现「滑杆归零光带还亮」。
      */
+    private var _liquidNavBarEnabled by mutableStateOf(
+        prefs.getBoolean(KEY_LIQUID_NAV_BAR_ENABLED, false)
+    )
+
+    /**
+     * LG-NAV-001：液态玻璃导航栏实验版整栏开关（默认关 = 灰度惯例）。开启后
+     * 默认玻璃档底栏由 Haze 材质实验栏整栏接管；主题专属底栏与 HUD 舰坞不受影响。
+     */
+    var liquidNavBarEnabled: Boolean
+        get() = _liquidNavBarEnabled
+        set(value) {
+            _liquidNavBarEnabled = value
+            prefs.edit().putBoolean(KEY_LIQUID_NAV_BAR_ENABLED, value).apply()
+        }
+
     var glassEdgeLightEnabled: Boolean
         get() = _glassEdgeLightEnabled
         set(value) {
@@ -1293,6 +1308,8 @@ class SettingsRepository(context: Context) {
         const val KEY_GLASS_CHROMATIC = "glass_chromatic"
         const val KEY_GLASS_EDGE_GLOW = "glass_edge_glow"
         const val KEY_GLASS_EDGE_LIGHT_ENABLED = "glass_edge_light_enabled"
+        // LG-NAV-001：液态玻璃导航栏实验版整栏开关
+        const val KEY_LIQUID_NAV_BAR_ENABLED = "glass_liquid_nav_bar_enabled"
         const val KEY_GLASS_TINT_OPACITY = "glass_tint_opacity"
         const val KEY_GLASS_BLUR_SCALE = "glass_blur_scale"
         const val KEY_GLASS_LENS_SCALE = "glass_lens_scale"
