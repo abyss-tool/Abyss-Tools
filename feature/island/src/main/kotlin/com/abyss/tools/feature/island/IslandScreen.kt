@@ -89,7 +89,7 @@ fun IslandScreen(onBack: () -> Unit) {
     // ── 配置（写同源 SharedPreferences，Service 侧实时重绘）────────────────
     var prefs by remember { mutableStateOf(IslandPrefs.read(context)) }
 
-    fun updatePrefs(transform: (IslandPrefs) -> IslandPrefs) {
+    val updatePrefs: ((IslandPrefs) -> IslandPrefs) -> Unit = { transform ->
         val next = transform(prefs)
         prefs = next
         IslandPrefs.write(context, next)
@@ -263,9 +263,9 @@ fun IslandScreen(onBack: () -> Unit) {
                 )
             }
 
-            ContentModeCard(prefs = prefs, onChange = ::updatePrefs)
-            GestureCard(prefs = prefs, onChange = ::updatePrefs)
-            AppearanceCard(prefs = prefs, onChange = ::updatePrefs)
+            ContentModeCard(prefs = prefs, onChange = updatePrefs)
+            GestureCard(prefs = prefs, onChange = updatePrefs)
+            AppearanceCard(prefs = prefs, onChange = updatePrefs)
 
             // ── 使用提示卡（短要点，替代原长说明）────────────────────────────
             IslandCard {

@@ -86,6 +86,9 @@ class FloatingBallService : Service() {
     /** 面板上一次布局高度（px）：高度变化才重算位置，避免每帧 updateViewLayout。 */
     private var lastPanelHeight = 0
 
+    /** 面板上一次被 ACTION_OUTSIDE 收起的时刻（单调时钟 ms），见 [togglePanel]。 */
+    private var panelHiddenByOutsideAt = Long.MIN_VALUE / 4
+
     // ── 数据源（Compose 经 collectAsState 订阅）──────────────────────────
     // 注：Service 构造时 baseContext 尚未 attach（字段初始化器里不能做
     // SharedPreferences IO）—— prefsFlow 以哨兵值起步，onCreate 里读真值。
@@ -390,8 +393,18 @@ class FloatingBallService : Service() {
     }
 
     // ── 快捷面板窗口 ──────────────────────────────────────────────────────
+
+    /**
+     * 面板切换。点球时面板窗口会先收到 ACTION_OUTSIDE 收起（同一按下），球的
+     * 抬起若再无条件 showPanel 就会把刚收起的面板又打开 —— 所以「刚被外触收起」
+     * 的保护窗口内把这次点击视为关闭而不是打开。
+     */
     private fun togglePanel() {
-        if (panelView != null) hidePanel() else showPanel()
+        if (panelView != null) {
+            hidePanel()
+        } else if (now() - panelHiddenByOutsideAt > PANEL_REOPEN_GUARD_MS) {
+            showPanel()
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -461,6 +474,7 @@ class FloatingBallService : Service() {
         view.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
                 hidePanel()
+                panelHiddenByOutsideAt = now()
                 true
             } else {
                 false
@@ -626,6 +640,9 @@ class FloatingBallService : Service() {
 
         /** 拖拽判定阈值（dp）：位移超过即进入拖拽。 */
         private const val GESTURE_SLOP_DP = 8
+
+        /** 面板被外触收起后，点球不再立即重新打开的保护窗口（ms）。 */
+        private const val PANEL_REOPEN_GUARD_MS = 400L
 
         private const val NET_SAMPLE_INTERVAL_MS = 1_000L
         private const val MILLIS_PER_MINUTE = 60_000L

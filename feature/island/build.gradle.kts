@@ -6,8 +6,10 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 //  2) 增加 androidx-lifecycle-runtime-ktx —— FloatingBallService 里的
 //     ServiceLifecycleOwner 桥接（LifecycleRegistry / ViewModelStore）是
 //     ComposeView 在 Service 中渲染的 ViewTree 前提；
-//  3) 单测只覆盖纯值面（IslandPrefs 装配派生 / 预设色 key 往返 / 未知电量
-//     占位——N-ENG-012 补测试批次）；Service / WindowManager / 广播解析仍是
+//  3) 单测只覆盖纯值面：IslandPrefs 编解码（装配派生 / 预设色 key 往返 / 旧值
+//     兜底）、NetSpeedTracker 采样与格式化、BallGestureMachine 手势状态机、
+//     EdgeSnap 吸边几何、通知过滤 / 文本清洗（N-ENG-012 补测试批次 + 灵动岛
+//     重做批次）；Service / WindowManager / NotificationListenerService 仍是
 //     Android 面，不进 JVM 单测。
 plugins {
     alias(libs.plugins.android.library)
