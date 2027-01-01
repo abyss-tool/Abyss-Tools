@@ -231,6 +231,7 @@ private fun mapBuiltinAuthorization(
             endpoint = m.wireless.endpoint,
             asserted = m.wireless.asserted,
             busy = m.wireless.busy,
+            migrationNote = m.wireless.migrationNote,
         ),
         hint = m.lastResultHint,
     )

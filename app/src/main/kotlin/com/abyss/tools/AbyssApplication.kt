@@ -59,8 +59,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import com.abyss.tools.backend.SecureAdbKeyStore
+import com.abyss.tools.backend.WirelessKeyStoreAssembly
 import com.abyss.tools.core.shell.wireless.WirelessAdb
-import com.abyss.tools.core.shell.wireless.FileAdbKeyStore
 import com.abyss.tools.core.shell.wireless.AdbKeyManager
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.drop
@@ -414,16 +415,27 @@ object ServiceRegistry {
         )
     }
 
-    /** 应用内无线调试（配对 + 连接执行）；私钥只存在应用私有目录。 */
+    /** 应用内无线调试（配对 + 连接执行）；私钥由系统安全密钥库（AndroidKeyStore）保管（DL-029 工作包 A）。 */
     val wirelessAdb: WirelessAdb by lazy {
         val context = appContextRef ?: throw IllegalStateException("Application 尚未就绪")
-        WirelessAdb(AdbKeyManager(FileAdbKeyStore(File(context.filesDir, "wireless-adb"))))
+        WirelessAdb(AdbKeyManager(WirelessKeyStoreAssembly.store(context)))
     }
 
     /** 应用内配对；返回人话结论（配对码错误、通道不通等原因都在这里说清）。 */
     suspend fun pairWireless(host: String, port: Int, code: String): String = withContext(Dispatchers.IO) {
+        val context = appContextRef
         when (val outcome = wirelessAdb.pair(host, port, code)) {
-            is WirelessAdb.Outcome.Paired -> "配对成功，设备的配对标识是 ${outcome.deviceGuidHex ?: "未知"}，现在可以连接并启动归墟"
+            is WirelessAdb.Outcome.Paired -> {
+                if (context != null) {
+                    WirelessKeyStoreAssembly.clearRePairNote(context) // 迁移期「须重新配对」提示在首次配对成功时清除
+                    DiagnosticsLog.info(
+                        DiagnosticsLog.Kind.NEXUS,
+                        "wireless-channel",
+                        "配对成功（密钥保管：AndroidKeyStore｜安全等级：${SecureAdbKeyStore().securityLevelDescription()}）",
+                    )
+                }
+                "配对成功，设备的配对标识是 ${outcome.deviceGuidHex ?: "未知"}，现在可以连接并启动归墟"
+            }
             is WirelessAdb.Outcome.Failed -> "配对没有成功：${outcome.reason}"
             else -> "配对没有成功：未知的返回结果"
         }
@@ -1021,6 +1033,8 @@ object ServiceRegistry {
                 compatRecords = { compatArchiveChain.currentProfiles() },
                 // ADR-025：电脑 ADB 激活命令（宿主注入；控制器零 Android 依赖）
                 adbCommand = { NexusStarter.adbCommand(appContext.packageCodePath) },
+                // DL-029 工作包 A：迁移期「须重新配对」提示（首配对成功即清除）
+                wirelessMigrationNote = { WirelessKeyStoreAssembly.rePairNote(appContext) },
                 // P11-B：操作目录（identity-probe 现役迁移——总览 S5 与矩阵同源）+
                 // grant 轴能力快照（NexusSnapshot.capabilities 只读消费）
                 catalog = com.abyss.tools.core.privilege.backend.ops.OperationCatalog.createDefault(),
