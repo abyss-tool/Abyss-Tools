@@ -1,10 +1,7 @@
 package com.abyss.tools.feature.island
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,24 +10,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
@@ -51,15 +43,17 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
-import kotlin.math.roundToInt
 
 /**
- * 灵动岛功能页：授权门禁 + 悬浮球开关 + 外观设置（大小 / 透明度 / 主题色）+
- * 使用说明 + 面板预览。
+ * 灵动岛功能页：授权门禁（悬浮窗 + 通知访问）+ 悬浮球开关 + 显示内容 / 手势 /
+ * 外观（含贴边半隐藏）+ 使用提示 + 样张预览。
  *
- * 数据流：外观写 SharedPreferences("island_prefs")（单一数据源），运行中的
+ * 数据流：配置写 SharedPreferences("island_prefs")（单一数据源），运行中的
  * FloatingBallService 监听同源实时重绘 —— 页面与悬浮球之间不做内存直通，
  * 服务冷热启动都拿得到完整配置。
+ *
+ * 媒体 / 通知摘要依赖系统「通知访问」授权（通知监听组件），页面只如实展示
+ * 授权状态与用途，不冒称未授权时也能工作。
  */
 @Composable
 fun IslandScreen(onBack: () -> Unit) {
@@ -67,8 +61,11 @@ fun IslandScreen(onBack: () -> Unit) {
 
     // ── 实时状态：授权 + 服务运行 ──────────────────────────────────────────
     var overlayGranted by remember { mutableStateOf(OverlayPerm.canDrawOverlays(context)) }
+    var listenerGranted by remember { mutableStateOf(ListenerPerm.isGranted(context)) }
     var running by remember { mutableStateOf(FloatingBallService.running) }
-    var grantHint by remember { mutableStateOf<String?>(null) }
+    var overlayHint by remember { mutableStateOf<String?>(null) }
+    var listenerHint by remember { mutableStateOf<String?>(null) }
+    val listenerConnected by MediaNowBus.connected.collectAsState()
 
     // ON_RESUME 刷新：从系统授权页 / 服务开关返回时同步真实状态（生命周期
     // 事件感知，不做时间轮询）。LocalLifecycleOwner 用 compose.ui.platform
@@ -79,15 +76,17 @@ fun IslandScreen(onBack: () -> Unit) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 overlayGranted = OverlayPerm.canDrawOverlays(context)
+                listenerGranted = ListenerPerm.isGranted(context)
                 running = FloatingBallService.running
-                grantHint = null
+                overlayHint = null
+                listenerHint = null
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // ── 外观（写同源 SharedPreferences，Service 侧实时重绘）────────────────
+    // ── 配置（写同源 SharedPreferences，Service 侧实时重绘）────────────────
     var prefs by remember { mutableStateOf(IslandPrefs.read(context)) }
 
     fun updatePrefs(transform: (IslandPrefs) -> IslandPrefs) {
@@ -108,9 +107,9 @@ fun IslandScreen(onBack: () -> Unit) {
         ) {
             Spacer(Modifier.size(4.dp))
 
-            // ── 授权状态卡 ──────────────────────────────────────────────────
-            if (overlayGranted) {
-                IslandCard(tone = ChipTone.OK) {
+            // ── 授权状态卡：悬浮窗 ──────────────────────────────────────────
+            IslandCard(tone = if (overlayGranted) ChipTone.OK else ChipTone.WARN) {
+                if (overlayGranted) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "悬浮窗权限已授予",
@@ -127,9 +126,7 @@ fun IslandScreen(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-            } else {
-                IslandCard(tone = ChipTone.WARN) {
+                } else {
                     Text(
                         text = "缺少悬浮窗权限",
                         style = MaterialTheme.typography.titleSmall,
@@ -150,14 +147,70 @@ fun IslandScreen(onBack: () -> Unit) {
                         onClick = {
                             runCatching { context.startActivity(OverlayPerm.overlaySettingsIntent()) }
                                 .onFailure {
-                                    grantHint = "该系统未提供直达授权页，请到 设置 → 应用 → 深渊工具 → " +
+                                    overlayHint = "该系统未提供直达授权页，请到 设置 → 应用 → 深渊工具 → " +
                                         "「显示在其他应用上层」手动开启"
                                 }
                         },
                     ) {
                         Text(text = "授予悬浮窗权限")
                     }
-                    grantHint?.let { hint ->
+                    overlayHint?.let { hint ->
+                        Spacer(Modifier.size(6.dp))
+                        Text(
+                            text = hint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ChipTone.WARN.content,
+                        )
+                    }
+                }
+            }
+
+            // ── 授权状态卡：通知访问（媒体控制 + 通知摘要的前提）────────────
+            IslandCard(tone = if (listenerGranted) ChipTone.OK else ChipTone.WARN) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (listenerGranted) "通知访问已授权" else "需要通知访问权限",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (listenerGranted) ChipTone.OK.content else ChipTone.WARN.content,
+                        modifier = Modifier.weight(1f),
+                    )
+                    StatusChip(
+                        text = if (listenerConnected) "已连接" else if (listenerGranted) "已授权" else "未授权",
+                        tone = if (listenerGranted) ChipTone.OK else ChipTone.WARN,
+                    )
+                }
+                Spacer(Modifier.size(4.dp))
+                Text(
+                    text = "用途：读取媒体会话（播放控制）与通知摘要",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "隐私：内容只在内存短暂停留，不落盘、不联网",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = "系统可能列出两个监听条目（歌词 / 灵动岛），建议都开启",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!listenerGranted) {
+                    Spacer(Modifier.size(10.dp))
+                    Button(
+                        modifier = Modifier.hudRightHand(),
+                        onClick = {
+                            runCatching { context.startActivity(ListenerPerm.settingsIntent()) }
+                                .onFailure {
+                                    listenerHint = "该系统未提供通知访问设置页，请到 设置 → 应用 → " +
+                                        "特殊应用权限 → 通知访问 手动开启"
+                                }
+                        },
+                    ) {
+                        Text(text = "去开启通知访问")
+                    }
+                    listenerHint?.let { hint ->
                         Spacer(Modifier.size(6.dp))
                         Text(
                             text = hint,
@@ -183,7 +236,7 @@ fun IslandScreen(onBack: () -> Unit) {
                         Text(
                             text = when {
                                 !overlayGranted -> "先授予悬浮窗权限"
-                                running -> "运行中 · 通知栏常驻（前台服务的系统要求，静音）"
+                                running -> "运行中 · 网速 · 媒体 · 通知摘要"
                                 else -> "已停止"
                             },
                             style = MaterialTheme.typography.bodySmall,
@@ -202,140 +255,27 @@ fun IslandScreen(onBack: () -> Unit) {
                         },
                     )
                 }
-            }
-
-            // ── 外观设置卡 ──────────────────────────────────────────────────
-            IslandCard {
-                IslandCardTitle("外观")
-                Spacer(Modifier.size(10.dp))
-
-                // 球大小（44–72dp，2dp 一档）
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "球大小",
-                        style = MaterialTheme.typography.bodyMedium,
-                        // N-UI-002 FR-003：行主文本显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "${prefs.ballSizeDp} dp",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Slider(
-                    value = prefs.ballSizeDp.toFloat(),
-                    onValueChange = { raw ->
-                        updatePrefs {
-                            it.copy(
-                                ballSizeDp = raw.roundToInt()
-                                    .coerceIn(IslandPrefs.SIZE_MIN_DP, IslandPrefs.SIZE_MAX_DP),
-                            )
-                        }
-                    },
-                    valueRange = IslandPrefs.SIZE_MIN_DP.toFloat()..IslandPrefs.SIZE_MAX_DP.toFloat(),
-                    steps = 13,
-                )
-                Spacer(Modifier.size(8.dp))
-
-                // 透明度（50%–100%，5% 一档）
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "透明度",
-                        style = MaterialTheme.typography.bodyMedium,
-                        // N-UI-002 FR-003：行主文本显式取色（onSurface）
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "${(prefs.ballAlpha * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Slider(
-                    value = prefs.ballAlpha,
-                    onValueChange = { raw ->
-                        updatePrefs {
-                            it.copy(ballAlpha = ((raw * 100).roundToInt() / 100f)
-                                .coerceIn(IslandPrefs.ALPHA_MIN, IslandPrefs.ALPHA_MAX))
-                        }
-                    },
-                    valueRange = IslandPrefs.ALPHA_MIN..IslandPrefs.ALPHA_MAX,
-                    steps = 9,
-                )
-                Spacer(Modifier.size(8.dp))
-
-                // 主题色（预设 4 色，避开蓝紫）
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    IslandColorPreset.entries.forEach { preset ->
-                        val selected = prefs.ballColor == preset
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.medium)
-                                .clickable {
-                                    updatePrefs { it.copy(ballColor = preset) }
-                                }
-                                .padding(4.dp),
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(preset.color)
-                                    .border(
-                                        width = if (selected) 2.5.dp else 1.dp,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.outlineVariant
-                                        },
-                                        shape = CircleShape,
-                                    ),
-                            ) {
-                                if (selected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = preset.label,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.size(4.dp))
-                            Text(
-                                text = preset.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selected) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                    }
-                }
                 Spacer(Modifier.size(4.dp))
                 Text(
-                    text = "改动即时生效（运行中的悬浮球实时重绘）",
+                    text = "「隐藏悬浮球」后在此页重新打开开关即可恢复",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            // ── 说明卡 ──────────────────────────────────────────────────────
+            ContentModeCard(prefs = prefs, onChange = ::updatePrefs)
+            GestureCard(prefs = prefs, onChange = ::updatePrefs)
+            AppearanceCard(prefs = prefs, onChange = ::updatePrefs)
+
+            // ── 使用提示卡（短要点，替代原长说明）────────────────────────────
             IslandCard {
-                IslandCardTitle("使用说明")
+                IslandCardTitle("使用提示")
                 Spacer(Modifier.size(6.dp))
                 listOf(
-                    "点击球体：展开 / 收起快捷面板",
-                    "按住拖动移动位置，松手自动吸附到屏幕左右边缘",
-                    "面板展示系统实时时间与真实电量（取自系统电池广播，非估算）",
-                    "点击面板以外区域：自动收起",
-                    "部分定制系统（MIUI / EMUI 等）还需额外允许「后台弹窗」，否则面板可能无法弹出",
+                    "拖动移动，松手自动吸附到屏幕左右边缘",
+                    "贴边半隐藏时触摸球体即可完全展开",
+                    "面板里的网速、电量、媒体均为系统实时读数",
+                    "点击面板以外区域可收起面板",
                 ).forEach { tip ->
                     Text(
                         text = "· $tip",
@@ -346,43 +286,12 @@ fun IslandScreen(onBack: () -> Unit) {
                 }
             }
 
-            // ── 测一测：面板预览（页内样张，假数据已标注；真实面板为实时读数）──
-            IslandCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IslandCardTitle(
-                        text = "测一测 · 面板预览",
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatusChip(text = "预览", tone = ChipTone.NEUTRAL)
-                }
-                Spacer(Modifier.size(4.dp))
-                Text(
-                    text = "展开面板样张（真实面板为系统实时读数）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.size(12.dp))
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Box(modifier = Modifier.width(PANEL_PREVIEW_WIDTH)) {
-                        IslandPanel(
-                            timeText = "12:34",
-                            battery = BatteryInfo(percent = 82, charging = true),
-                            onOpenApp = {},
-                            onCollapse = {},
-                        )
-                    }
-                }
-            }
+            PreviewCard(prefs = prefs)
 
             Spacer(Modifier.size(24.dp))
         }
     }
 }
-
-private val PANEL_PREVIEW_WIDTH = 300.dp
 
 /** 页头（返回 + 标题 + 徽章；与 appmgr / shizukukit 的页头同构）。 */
 @Composable
@@ -415,7 +324,7 @@ private fun IslandHeader(onBack: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        StatusChip(text = "实时电量", tone = ChipTone.INFO)
+        StatusChip(text = "实时读数", tone = ChipTone.INFO)
         if (backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
@@ -429,7 +338,7 @@ private fun IslandHeader(onBack: () -> Unit) {
 
 /** 通用卡容器（视觉对齐 disguise / appmgr 卡片家族：tone 为空时 surfaceVariant 半透明）。 */
 @Composable
-private fun IslandCard(
+internal fun IslandCard(
     modifier: Modifier = Modifier,
     tone: ChipTone? = null,
     content: @Composable () -> Unit,
@@ -452,7 +361,7 @@ private fun IslandCard(
 
 /** 卡内区块标题。 */
 @Composable
-private fun IslandCardTitle(text: String, modifier: Modifier = Modifier) {
+internal fun IslandCardTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
