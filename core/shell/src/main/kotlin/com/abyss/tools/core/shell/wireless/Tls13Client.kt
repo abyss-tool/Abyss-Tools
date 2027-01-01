@@ -545,18 +545,47 @@ class Tls13Client(
     }
 
     private fun buildClientCertificateVerify(): ByteArray {
-        val algorithm = CLIENT_SIGNATURE_PREFERENCE.firstOrNull { it in serverSignatureAlgorithms }
-            ?: CLIENT_SIGNATURE_PREFERENCE.first()
-        val hash = hashOf(algorithm) ?: HashName("SHA-256", MGF1ParameterSpec.SHA256, 32)
-        val signature = if (isPkcs1(algorithm)) {
-            Signature.getInstance(hash.name.replace("-", "") + "withRSA")
-        } else {
-            pssSignature(hash)
-        }
+        // DL-029 A · 独立设计审查 F-2：不透明密钥的协商候选收敛到授权集；无交集 → fail-closed 人话。
+        val opaqueKey = clientPrivateKey.encoded == null // AndroidKeyStore 契约：不可导出密钥 getEncoded() 返回 null
+        val algorithm = negotiateClientSignatureAlgorithm(serverSignatureAlgorithms, opaqueKey)
+            ?: throw IOException("配对通道签名协商失败：服务端不提供本密钥支持的签名算法（SHA-256 RSA 族）")
+        val signature = clientSignatureFor(algorithm, clientPrivateKey)
         signature.initSign(clientPrivateKey)
         signature.update(certificateVerifyContent(CLIENT_CERTIFICATE_VERIFY_CONTEXT))
         val signed = signature.sign()
         return byteArrayOf((algorithm ushr 8).toByte(), (algorithm and 0xff).toByte(), (signed.size ushr 8).toByte(), (signed.size and 0xff).toByte()) + signed
+    }
+
+    /**
+     * 客户端 CertificateVerify 签名实例（DL-029 A · 独立设计审查 F-1）：
+     * **按密钥后端路由**——AndroidKeyStore 提供者族不注册通用 `"RSASSA-PSS"`
+     * （AOSP 注册表仅有摘要专名 `"SHA256withRSA/PSS"` 等，PSS 参数由平台固定、
+     * 应用侧不可经 PSSParameterSpec 调整）；软件密钥维持通用名 + 显式 PSS 参数。
+     * keystore PSS 参数的 RFC 8446 合规性（salt = 摘要长）由真实 adbd 矩阵裁决；
+     * 红灯时回退面 = rsa_pkcs1_sha256（已授权、专名已注册——但 TLS 1.3 CV 正式上
+     * 不接受 PKCS1，故回退仅用于隔离定位，最终裁决以矩阵为准）。
+     */
+    internal fun clientSignatureFor(algorithm: Int, key: java.security.PrivateKey): Signature {
+        val opaqueKey = key.encoded == null
+        if (isPkcs1(algorithm)) {
+            // PKCS1 专名（SHA256withRSA 等）在软件与 AndroidKeyStore 两类提供者中均已注册
+            val hash = hashOf(algorithm) ?: HashName("SHA-256", MGF1ParameterSpec.SHA256, 32)
+            return Signature.getInstance(hash.name.replace("-", "") + "withRSA")
+        }
+        return if (opaqueKey) {
+            Signature.getInstance(opaqueKeyPssName(algorithm))
+        } else {
+            val hash = hashOf(algorithm) ?: HashName("SHA-256", MGF1ParameterSpec.SHA256, 32)
+            pssSignature(hash)
+        }
+    }
+
+    /** AndroidKeyStore 注册表中的 PSS 摘要专名（参数平台固定——不可用 PSSParameterSpec）。 */
+    internal fun opaqueKeyPssName(algorithm: Int): String = when (algorithm) {
+        SIG_RSA_PSS_RSAE_SHA256 -> "SHA256withRSA/PSS"
+        SIG_RSA_PSS_RSAE_SHA384 -> "SHA384withRSA/PSS"
+        SIG_RSA_PSS_RSAE_SHA512 -> "SHA512withRSA/PSS"
+        else -> throw IOException("不透明密钥不支持的 PSS 算法：0x%04x".format(algorithm))
     }
 
     companion object {
@@ -599,6 +628,26 @@ class Tls13Client(
             SIG_RSA_PKCS1_SHA384,
             SIG_RSA_PKCS1_SHA512,
         )
+
+        /**
+         * DL-029 A · 审查 F-2：不透明密钥（AndroidKeyStore）的协商候选——与生成侧授权集
+         * （SHA-256 / PKCS1+PSS）严格一致；超出集合的服务端提议一律不协商。
+         */
+        val OPAQUE_KEY_SIGNATURE_ALGORITHMS: List<Int> = listOf(
+            SIG_RSA_PSS_RSAE_SHA256,
+            SIG_RSA_PKCS1_SHA256,
+        )
+
+        /**
+         * 客户端签名算法协商（审查 F-2，纯函数可单测）：
+         *  - 不透明密钥：候选 = 授权集；与服务端列表无交集 → 返回 null（调用方 fail-closed 人话）；
+         *  - 软件密钥：维持既有行为——无交集时按客户端首选发出（由服务端裁决）。
+         */
+        fun negotiateClientSignatureAlgorithm(serverList: List<Int>, opaqueKey: Boolean): Int? {
+            val candidates = if (opaqueKey) OPAQUE_KEY_SIGNATURE_ALGORITHMS else CLIENT_SIGNATURE_PREFERENCE
+            val negotiated = candidates.firstOrNull { it in serverList }
+            return negotiated ?: if (opaqueKey) null else candidates.first()
+        }
 
         /** ClientHello 里声明的签名算法（2 字节长度前缀 + 列表）。 */
         val CLIENT_SIGNATURE_ALGORITHMS: ByteArray = byteArrayOf(0, 12, 0x08, 0x04, 0x08, 0x05, 0x08, 0x06, 0x04, 0x01, 0x05, 0x01, 0x06, 0x01)

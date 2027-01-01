@@ -1,0 +1,122 @@
+package com.abyss.tools.backend
+
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyInfo
+import android.security.keystore.KeyProperties
+import com.abyss.tools.core.shell.wireless.AdbKey
+import com.abyss.tools.core.shell.wireless.AdbKeyStore
+import java.math.BigInteger
+import java.security.KeyFactory
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import java.security.spec.RSAKeyGenParameterSpec
+import javax.security.auth.x500.X500Principal
+
+/**
+ * AndroidKeyStore 形态的配对密钥存储（DL-029 工作包 A，`:core:shell` 纯 JVM 之外的
+ * Android 落地——经 [AdbKeyStore] 接口注入，模块纪律不破坏）。
+ *
+ * 安全性质（官方语义）：
+ *  - 密钥在 keystore 内就地生成，材料不可导出、永不进入应用进程；
+ *  - 条目按 uid 域隔离，仅本应用可用；
+ *  - 真机默认 TEE/StrongBox 硬件背书；模拟器为软件 KeyMint——**模拟器证据不得
+ *    写成硬件安全模块验证**（安全等级如实记录进 DiagnosticsLog）。
+ *
+ * fail-closed：keystore 不可用（生成/读取异常）→ 无线配对能力不可用（上层人话化），
+ * **绝不回退文件明文存储**（设计报告 §2 第 3/12 条裁决）。
+ */
+class SecureAdbKeyStore(private val alias: String = DEFAULT_ALIAS) : AdbKeyStore {
+
+    private val keyStore: KeyStore by lazy {
+        KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+    }
+
+    /**
+     * 读取条目（DL-029 A · 独立设计审查 F-4 的异常分类学）：
+     *  - **条目干净不存在**（`containsAlias == false`）→ 返回 null（上层按未配对处理，可安全重建）；
+     *  - **条目级损坏**（别名在但钥/证书不可用）→ 删除损坏条目后返回 null（该钥已不可用，
+     *    配对必然丢失——重建是唯一出路）；
+     *  - **存储级异常**（keystore 不可用 / 瞬时故障）→ **上抛**（上层人话化为失败，**不得**
+     *    触发销毁式的 createNew——否则瞬时故障会误删健康条目）。
+     */
+    override fun load(): AdbKey? {
+        if (!keyStore.containsAlias(alias)) return null
+        return try {
+            readEntry()
+        } catch (e: EntryCorruptException) {
+            delete() // 损坏条目清理（幂等）；清理失败随 delete 内部 runCatching 吞掉，下次触达重试
+            null
+        }
+    }
+
+    override fun createNew(): AdbKey {
+        delete() // 生成前清残留条目（幂等——旧身份不残留）
+        val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA, ANDROID_KEYSTORE)
+        generator.initialize(
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
+                .setKeySize(KEY_BITS)
+                // 指数钉 65537（F4）：AndroidPubkey 硬校验，生成与编码两侧不允许漂移
+                .setAlgorithmParameterSpec(RSAKeyGenParameterSpec(KEY_BITS, RSAKeyGenParameterSpec.F4))
+                // SHA-256 = TLS 1.3 CertificateVerify（rsa_pss_rsae_sha256 / rsa_pkcs1_sha256）与平台自签证书所需
+                .setDigests(KeyProperties.DIGEST_SHA256)
+                // PKCS1 = 自签证书签名与算法回退；PSS = TLS 1.3 主路径（配对通道自实现栈 + 连接通道 JSSE 共用）
+                .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1, KeyProperties.SIGNATURE_PADDING_RSA_PSS)
+                .setCertificateSubject(X500Principal("CN=AbyssTools"))
+                .setCertificateSerialNumber(BigInteger(SERIAL_BITS, SecureRandom())) // 随机正序列号（API 23+ 实名 setCertificateSerialNumber）
+                // 设计报告 §2 第 6 条：凭据威胁模型 = 提取，非设备解锁后滥用——不绑用户认证
+                .setUserAuthenticationRequired(false)
+                .build(),
+        )
+        generator.generateKeyPair()
+        return load() ?: throw java.security.KeyStoreException("AndroidKeyStore 条目生成后读取失败（别名 $alias）")
+    }
+
+    override fun delete() {
+        // 幂等删除（撤销配对）：条目不存在不视为失败
+        runCatching { if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias) }
+    }
+
+    /** 当前条目的安全等级描述（仅诊断登记用——真机 TEE / 模拟器软件如实区分）。 */
+    fun securityLevelDescription(): String = runCatching {
+        val key = keyStore.getKey(alias, null) ?: return "无条目"
+        // DL-029 A · 审查 F-6：必须限定 AndroidKeyStore 提供者的工厂（该提供者注册有 RSA KeyFactory，
+        // 见 AndroidKeyStoreBCWorkaroundProvider）——不限定会解析到 Conscrypt 的 RSA 工厂，
+        // getKeySpec 对 keystore 密钥抛 InvalidKeySpecException，安全等级登记整体静默失效。
+        val factory = KeyFactory.getInstance(key.algorithm, ANDROID_KEYSTORE)
+        val info = factory.getKeySpec(key, KeyInfo::class.java)
+        if (Build.VERSION.SDK_INT >= 31) {
+            when (info.securityLevel) {
+                KeyProperties.SECURITY_LEVEL_STRONGBOX -> "STRONGBOX（硬件安全单元）"
+                KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT -> "TRUSTED_ENVIRONMENT（TEE）"
+                KeyProperties.SECURITY_LEVEL_SOFTWARE -> "SOFTWARE（软件 KeyMint——模拟器形态，非硬件安全模块）"
+                else -> "UNKNOWN(${info.securityLevel})"
+            }
+        } else {
+            // API 30 无公开的安全等级查询接口（isInsideSecurityHardware 已从新 compileSdk 移除）——
+            // 如实登记 UNKNOWN，不以「TEE 默认形态」冒充实测；真机等级归 M7-T9 真机项确认
+            "UNKNOWN（API 30 平台无 KeyInfo.securityLevel 查询——如实登记未知）"
+        }
+    }.getOrDefault("UNKNOWN（读取失败）")
+
+    private fun readEntry(): AdbKey {
+        val key = keyStore.getKey(alias, null) as? PrivateKey ?: throw EntryCorruptException
+        val certificate = keyStore.getCertificate(alias) as? X509Certificate ?: throw EntryCorruptException
+        return AdbKey.fromCertificateEntry(key, certificate)
+    }
+
+    /** 条目级损坏的内部标记（与存储级异常区分——见 [load] 的异常分类学）。 */
+    private object EntryCorruptException : RuntimeException("AndroidKeyStore 条目损坏（钥或证书不可用）")
+
+    companion object {
+        private const val ANDROID_KEYSTORE: String = "AndroidKeyStore"
+
+        /** 生产配对密钥条目别名（测试用独立别名，勿共用）。 */
+        const val DEFAULT_ALIAS: String = "abyss-adb-wireless-key"
+        const val KEY_BITS: Int = 2048
+        private const val SERIAL_BITS: Int = 63
+    }
+}

@@ -180,7 +180,7 @@ class AdbWirelessBackend(
             authMethods = listOf("六位配对码配对（无线调试 → 使用配对码配对设备）", "连接地址（无线调试主界面的 IP:端口）"),
             deviceScope = "Android 11+ 且开启无线调试的设备（无需 Root、无需电脑）",
             systemScope = "仅限 shell 域命令面（uid 2000）；本后端只做配对 / 连接 / 身份断言，工具命令经归墟常驻服务执行",
-            requiredPermissions = listOf("无 Android 权限（配对密钥存应用私有目录）"),
+            requiredPermissions = listOf("无 Android 权限（配对密钥由系统安全密钥库 AndroidKeyStore 保管——DL-029）"),
             riskLevel = "中（shell 级通道；断言命令为固定只读常量 id）",
             verificationStatus = CompatibilityStatus.THEORETICAL,
             sourceUrl = null,
