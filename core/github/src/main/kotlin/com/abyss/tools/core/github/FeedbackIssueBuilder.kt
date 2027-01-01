@@ -47,7 +47,8 @@ object FeedbackIssueBuilder {
         appendLine(MARKER)
         appendLine("## ${draft.kind.label}")
         appendLine()
-        appendLine(draft.description.trim().take(FeedbackThrottle.MAX_BODY_CHARS / 2))
+        // 用户描述同样逐行脱敏（用户可能粘贴含令牌的日志）
+        draft.description.trim().take(FeedbackThrottle.MAX_BODY_CHARS / 2).lines().forEach { appendLine(sanitize(it)) }
         appendLine()
         appendLine("## 环境")
         appendLine("- 应用版本：${draft.appVersion}")
