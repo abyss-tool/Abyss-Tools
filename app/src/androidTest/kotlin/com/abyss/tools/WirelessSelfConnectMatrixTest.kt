@@ -366,10 +366,14 @@ class WirelessSelfConnectMatrixTest {
             return false
         }
         entry.click()
-        Thread.sleep(1_200)
-        if (!onWirelessDebuggingScreen()) {
-            dumpUiHierarchy("wireless-screen-not-opened")
-            return false
+        // r18 三腿实证：入口点击后子页渲染偶发 >1.2s（r14 同代码通过 = 纯时序 flake）——
+        // 固定睡 + 单查改为轮询；超时后再找一次入口补击（防节点失效静默无效点击）。
+        if (!waitFor(8_000) { onWirelessDebuggingScreen() }) {
+            findWirelessDebuggingEntry()?.click()
+            if (!waitFor(8_000) { onWirelessDebuggingScreen() }) {
+                dumpUiHierarchy("wireless-screen-not-opened")
+                return false
+            }
         }
         return true
     }
