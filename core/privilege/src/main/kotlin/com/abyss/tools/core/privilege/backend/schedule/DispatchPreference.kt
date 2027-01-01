@@ -47,6 +47,15 @@ interface DispatchPreferenceStore {
 
     /** 设置某操作的钉选；[choice] = null 表示清除该操作的钉选（回落全局默认）。 */
     fun setOperationChoice(operationId: String, choice: DispatchChoice?)
+
+    /**
+     * P11-F · 恢复默认：清除该操作的单独钉选；**全局默认记录损坏时一并清除**（回落装配默认）。
+     *
+     * 只动 `op:<operationId>` 与 `global` 两个键——其它操作的钉选、有效的全局默认不受影响。
+     * 这是「恢复默认」唯一可靠的恢复通道：按操作键损坏或全局键损坏时，[setOperationChoice] 传 null
+     * 只能清按操作键，清不掉损坏的全局键。任一写入失败即抛出（实现方不得假装恢复成功）。
+     */
+    fun restoreDefault(operationId: String)
 }
 
 /**
@@ -144,6 +153,15 @@ class KeyValueDispatchPreferenceStore(
 
     override fun setOperationChoice(operationId: String, choice: DispatchChoice?) = synchronized(lock) {
         write(operationKey(operationId), choice?.let(DispatchChoiceCodec::encode))
+    }
+
+    override fun restoreDefault(operationId: String) = synchronized(lock) {
+        val key = operationKey(operationId)
+        // 按操作键存在（单独钉选或损坏值）才写删除——本来就缺键不做无谓的持久化写
+        if (read(key) != null) write(key, null)
+        // 全局默认记录损坏才清除；有效的全局默认是用户的显式选择，不因恢复某个操作而被删
+        val globalRaw = read(KEY_GLOBAL)
+        if (globalRaw != null && DispatchChoiceCodec.decode(globalRaw) == null) write(KEY_GLOBAL, null)
     }
 
     private fun operationKey(operationId: String): String {
