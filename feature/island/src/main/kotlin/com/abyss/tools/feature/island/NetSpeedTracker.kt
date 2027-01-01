@@ -105,3 +105,17 @@ internal data class RateSample(val rxBytesPerSec: Long, val txBytesPerSec: Long)
         const val UP_PREFIX = "↑ "
     }
 }
+
+/**
+ * 球体 / 面板消费的网速三态（Service 经 StateFlow 发布，Compose collectAsState）。
+ *  - [Sampling]：首个采样尚未得出速率（首采样只建基线）—— 显示占位，不显示 0；
+ *  - [Unsupported]：`TrafficStats` 返回 UNSUPPORTED（设备 / 系统不支持）—— 如实标注；
+ *  - [Ready]：最近一次速率 + 迷你图历史（最近 [NetSpeedTracker.HISTORY_MAX] 个采样）。
+ */
+internal sealed interface NetUiState {
+    data object Sampling : NetUiState
+
+    data object Unsupported : NetUiState
+
+    data class Ready(val rate: RateSample, val history: List<RateSample>) : NetUiState
+}
