@@ -153,6 +153,7 @@ fun PluginDetailScreen(
                     onBack = onBack,
                     onPluginsChanged = onPluginsChanged,
                     onEnterPlugin = onEnterPlugin,
+                    bottomClearance = bottomClearance,
                 )
             }
         }
@@ -212,6 +213,7 @@ private fun PluginDetailContent(
     onBack: () -> Unit,
     onPluginsChanged: () -> Unit,
     onEnterPlugin: (() -> Unit)? = null,
+    bottomClearance: Dp = 0.dp,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
