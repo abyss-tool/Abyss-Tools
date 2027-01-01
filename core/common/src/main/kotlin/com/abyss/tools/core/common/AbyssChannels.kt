@@ -44,28 +44,6 @@ object AbyssChannels {
     const val CHANGELOG_JSON: String =
         "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/changelog.json"
 
-    // ── 作者公告内容仓（Abyss-Announcement-Publisher 一键发布到 Abyss-Announcements）──
-    const val ANNOUNCEMENTS_REPO: String = "abyss-tool/Abyss-Announcements"
-
-    /** 公告索引：更新后首启「作者公告 → 更新日志」序列与设置 → 更新 → 作者公告共用。 */
-    const val ANNOUNCEMENTS_INDEX_JSON: String =
-        "https://raw.githubusercontent.com/abyss-tool/Abyss-Announcements/main/index.json"
-
-    /** 配图 / 附件 raw 基址（相对路径拼接）。 */
-    const val ANNOUNCEMENTS_RAW_BASE: String =
-        "https://raw.githubusercontent.com/abyss-tool/Abyss-Announcements/main"
-
-    // ── GitHub 登录 / 反馈 ──────────────────────────────────────────────
-    /**
-     * GitHub OAuth App 的 Client ID（公开信息，可入 APK；client_secret 绝不入 APK ——
-     * 交换走 PKCE，GitHub 要求凭据时自动回退 Device Flow）。Owner 在 GitHub 创建
-     * OAuth App（回调 `abyss://oauth/github`）后填入。
-     */
-    const val GITHUB_OAUTH_CLIENT_ID: String = ""
-
-    /** 用户反馈落 Issue 的仓库（独立于开发仓，避免刷屏污染主仓 issue）。 */
-    const val GITHUB_FEEDBACK_REPO: String = "abyss-tool/Abyss-Feedback"
-
     /** 插件中心索引（插件列表的唯一事实源，由插件仓库群聚合生成）。 */
     const val PLUGIN_INDEX_JSON: String =
         "https://raw.githubusercontent.com/abyss-tool/Abyss-Plugins/main/plugins.json"

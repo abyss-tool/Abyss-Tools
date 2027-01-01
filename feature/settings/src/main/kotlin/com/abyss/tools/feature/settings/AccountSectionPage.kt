@@ -50,8 +50,8 @@ internal fun AccountSectionPage(githubAuth: GitHubAuthManager?) {
     LaunchedEffect(device) {
         val d = device ?: return@LaunchedEffect
         githubAuth?.completeDeviceLogin(d) { deviceStatus = "已轮询 $it 次，等待你在 GitHub 确认…" }
-            .onSuccess { message = "已绑定 GitHub：@${it.login}"; device = null }
-            .onFailure { message = it.message; device = null }
+            ?.onSuccess { message = "已绑定 GitHub：@${it.login}"; device = null }
+            ?.onFailure { message = it.message; device = null }
     }
 
     Column(

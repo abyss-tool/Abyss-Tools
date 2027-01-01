@@ -32,7 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AppInfo
-import com.abyss.tools.core.common.AbyssChannels
+import com.abyss.tools.core.common.AbyssServiceChannels
 import com.abyss.tools.core.common.CrashGuard
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
@@ -157,14 +157,14 @@ internal fun FeedbackSectionPage(
                             )
                             // 服务端侧防刷：同一作者 24h 内超过 10 条直接拒绝（本地不计数）
                             val since = java.time.Instant.now().minusSeconds(24 * 3600).toString()
-                            val recent = auth.api.countIssuesBy(token, AbyssChannels.GITHUB_FEEDBACK_REPO, user.login, since).getOrDefault(0)
+                            val recent = auth.api.countIssuesBy(token, AbyssServiceChannels.GITHUB_FEEDBACK_REPO, user.login, since).getOrDefault(0)
                             if (recent >= 10) {
                                 resultError = true
                                 result = "你今天已提交 $recent 条反馈，请明天再来"
                             } else {
                                 auth.api.createIssue(
                                     token = token,
-                                    ownerRepo = AbyssChannels.GITHUB_FEEDBACK_REPO,
+                                    ownerRepo = AbyssServiceChannels.GITHUB_FEEDBACK_REPO,
                                     title = FeedbackIssueBuilder.buildTitle(draft),
                                     body = FeedbackIssueBuilder.buildBody(draft),
                                     labels = FeedbackIssueBuilder.labels(draft),

@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import com.abyss.tools.core.common.AbyssChannels
+import com.abyss.tools.core.common.AbyssServiceChannels
 import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.CrashGuard
 import com.abyss.tools.core.common.LauncherIcon
@@ -956,13 +957,13 @@ object ServiceRegistry {
         githubAuth = com.abyss.tools.core.github.GitHubAuthManager(
             client = okhttp3.OkHttpClient.Builder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build(),
             store = com.abyss.tools.github.KeystoreTokenStore(appContext),
-            clientId = AbyssChannels.GITHUB_OAUTH_CLIENT_ID,
+            clientId = AbyssServiceChannels.GITHUB_OAUTH_CLIENT_ID,
         )
         // 作者公告内容仓（raw 直出，FetchHostPolicy 白名单主机）
         announcements = com.abyss.tools.core.update.AnnouncementRepository(
             transport = baseTransport,
-            indexUrl = AbyssChannels.ANNOUNCEMENTS_INDEX_JSON,
-            rawBase = AbyssChannels.ANNOUNCEMENTS_RAW_BASE,
+            indexUrl = AbyssServiceChannels.ANNOUNCEMENTS_INDEX_JSON,
+            rawBase = AbyssServiceChannels.ANNOUNCEMENTS_RAW_BASE,
         )
 
         // App 自身更新域：发布仓 version.json / changelog.json 固定读取点

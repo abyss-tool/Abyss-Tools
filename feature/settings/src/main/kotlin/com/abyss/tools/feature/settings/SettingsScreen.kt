@@ -226,7 +226,7 @@ fun SettingsSectionScreen(
                 mirrorRouter = mirrorRouter,
                 announcements = announcements,
             )
-            SettingsSections. AboutSectionPage(
+            SettingsSections.ABOUT -> AboutSectionPage(
                 versionName = versionName,
             )
             SettingsSections.SESSION -> if (sessionLog != null && onUndoEvent != null) {

@@ -168,7 +168,7 @@ private fun ChangelogPage(entries: List<ChangelogEntry>) {
                 )
             }
         }
-        items(entries.size, key = { entries[it].versionName + it.date }) { i ->
+        items(entries.size, key = { entries[it].versionName + (entries[it].date ?: "") }) { i ->
             val entry = entries[i]
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -368,7 +368,7 @@ internal fun WhatsNewSettingsCard(
 @Composable
 private fun produceRemoteImage(url: String): androidx.compose.runtime.State<ImageBitmap?> =
     produceState<ImageBitmap?>(initialValue = null, key1 = url) {
-        value = if (!url.startsWith(com.abyss.tools.core.common.AbyssChannels.ANNOUNCEMENTS_RAW_BASE + "/")) {
+        value = if (!url.startsWith(com.abyss.tools.core.common.AbyssServiceChannels.ANNOUNCEMENTS_RAW_BASE + "/")) {
             null
         } else {
             withContext(Dispatchers.IO) {

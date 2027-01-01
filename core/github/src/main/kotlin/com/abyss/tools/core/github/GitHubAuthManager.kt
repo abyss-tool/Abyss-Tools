@@ -30,7 +30,7 @@ class GitHubAuthManager(
     /** 第一步：生成 PKCE 请求，宿主用浏览器打开 [LoginRequest.authorizeUrl]。 */
     fun startLogin(): Result<LoginRequest> {
         if (!isConfigured) {
-            return Result.failure(IllegalStateException("GitHub OAuth client_id 未配置（AbyssChannels.GITHUB_OAUTH_CLIENT_ID）"))
+            return Result.failure(IllegalStateException("GitHub OAuth client_id 未配置（AbyssServiceChannels.GITHUB_OAUTH_CLIENT_ID）"))
         }
         pending = GitHubOAuth.startLogin(clientId)
         return Result.success(pending ?: GitHubOAuth.startLogin(clientId))
@@ -54,7 +54,7 @@ class GitHubAuthManager(
     /** 无 secret 回退：Device Flow。 */
     suspend fun startDeviceLogin(): Result<DeviceCodeResponse> {
         if (!isConfigured) {
-            return Result.failure(IllegalStateException("GitHub OAuth client_id 未配置（AbyssChannels.GITHUB_OAUTH_CLIENT_ID）"))
+            return Result.failure(IllegalStateException("GitHub OAuth client_id 未配置（AbyssServiceChannels.GITHUB_OAUTH_CLIENT_ID）"))
         }
         return try {
             Result.success(GitHubOAuth.requestDeviceCode(client, clientId))
