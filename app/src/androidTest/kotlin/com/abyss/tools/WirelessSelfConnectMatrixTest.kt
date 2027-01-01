@@ -332,12 +332,22 @@ class WirelessSelfConnectMatrixTest {
     /** 打开无线调试界面（API 30 = 全屏对话框形态；33+ = 子页形态；文本判据两者通吃）。 */
     private fun openWirelessDebuggingScreen(): Boolean {
         if (onWirelessDebuggingScreen()) return true
-        // r16 三腿 dump 实证：配对弹窗结算后落点常是开发者选项列表（子页被连带弹掉），
-        // 而此刻开发者选项必然已开（本测试前置已启用）——先从当前列表直接找入口；
-        // About 页 7 击旅程降为兜底（am start About 在深回退栈/结算窗口内不可靠）。
+        // 导航分流（r16/r17 双向取证收敛）：
+        //  - 开发者选项已启用（本测试前置已走过 7 击旅程；重配对/⑦ 重开等后续调用）→
+        //    直接 am start 开发者选项从列表取入口（r16 实证：About 旅程在配对弹窗结算的
+        //    深回退栈窗口内不可靠）；
+        //  - 尚未启用（首次调用）→ **必须** About 7 击旅程先行——r17 三腿实证：对禁用组件
+        //    am start 开发者选项瞬失（落启动器）且会把禁用占位 Activity 留在任务栈，后续
+        //    同 intent 被 Settings 任务重定向到陈旧占位页（31/35/36 dump 全证）。
+        // 判据 = development_settings_enabled（shell 可读；读取失败按未启用处理 = 老路径）。
+        val devEnabled = shellCommand("settings get global development_settings_enabled").trim() == "1"
+        if (!devEnabled) {
+            if (!ensureDeveloperOptionsViaBuildNumber()) return false
+        }
         openDevOptions()
         var entry = findWirelessDebuggingEntry()
-        if (entry == null) {
+        if (entry == null && devEnabled) {
+            // 兜底：设置声称已启用但列表无入口（异常态）——重走 About 旅程
             if (!ensureDeveloperOptionsViaBuildNumber()) return false
             openDevOptions()
             entry = findWirelessDebuggingEntry()
