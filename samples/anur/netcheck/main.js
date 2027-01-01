@@ -34,7 +34,9 @@ function probe(key) {
     text = "可达 " + (Date.now() - started) + " ms";
     anur.ui.toast(t.name + "：" + text);
   } catch (e) {
-    text = "失败：" + (e && e.message ? String(e.message).slice(0, 40) : "网络错误");
+    // 宿主拒绝时抛出的可能是字符串（网关拒绝）也可能是 Error（网络栈），两种都取到原因
+    var reason = e && e.message ? e.message : e;
+    text = "失败：" + (reason ? String(reason).slice(0, 40) : "网络错误");
     anur.ui.toast(t.name + " " + text);
   }
   results[key] = text;

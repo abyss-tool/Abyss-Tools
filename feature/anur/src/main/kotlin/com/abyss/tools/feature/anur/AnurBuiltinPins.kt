@@ -26,7 +26,7 @@ object AnurBuiltinPins : AnurPinTable {
         "battery-report.anur" to "0cb23aa13fa3297f0b3fbd674472f1424c860395bda69bbf8daa43cf4b8f5c08",
         "volume.anur" to "0fe764c8f28a298b0b6fd934dbe64341f21eb49c8ae3e296b594954e307444ec",
         "keepawake.anur" to "6dd80d4e9786b4fb795a8da3f7f8bffc833ef3dd66004a69b555859108604951",
-        "netcheck.anur" to "aa08d02c8aaf8bdbc47880b9d1c2dec7a1340d8905a17c40c7726b8ea1e9af58",
+        "netcheck.anur" to "e0285b44c4c37987ac45f2eed317b058a1b551a2bc2e8e2ad53d5de88ea69fe9",
         "battery-spoof.anur" to "d6d6c4f961adcbf809498d6fabe981b916a5232c5b5c198d2a77120b5ca161c5",
     )
 

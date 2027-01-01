@@ -201,7 +201,7 @@ class AnurSamplesTest {
         assertEquals(1, reachable.caps.count { it.first == "net.fetch" })
         assertEquals("https://github.com/", reachable.caps.single { it.first == "net.fetch" }.second["url"].toString())
 
-        val down = RecordingHost(manifest.id, manifest.version, emptyMap()) { _, _ -> throw IllegalStateException("HTTP 403") }
+        val down = RecordingHost(manifest.id, manifest.version, emptyMap()) { _, _ -> throw AnurHostException("HTTP 403") }
         val rt2 = AnurScriptRuntime(down, clock = { 0L })
         rt2.load(pkg.text("main.js")!!, "main.js")
         val failed = rt2.runAction("baidu")
