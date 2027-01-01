@@ -46,7 +46,6 @@ import com.abyss.tools.core.privilege.backend.schedule.JsonlDispatchAuditJournal
 import com.abyss.tools.core.privilege.backend.schedule.PrivilegeScheduler
 import com.abyss.tools.core.privilege.backend.shell.ShellProviderBackend
 import com.abyss.tools.core.shell.SessionLogHub
-import com.abyss.tools.nexus.NexusStarter
 import com.abyss.tools.core.shell.SessionOutcome
 import com.abyss.tools.device.DeviceRepository
 import kotlinx.coroutines.CompletableDeferred
@@ -129,6 +128,8 @@ class PrivilegeCenterController(
     private val catalog: OperationCatalog = OperationCatalog.createDefault(),
     /** P11-B：grant 轴能力快照（NexusSnapshot.capabilities——矩阵输入，只读）。 */
     private val nexusCapabilities: suspend () -> Set<NexusCapability> = { emptySet() },
+    /** ADR-025：电脑 ADB 激活命令（宿主注入，控制器零 Android 依赖）；null = 拿不到 APK 路径，不展示命令。 */
+    private val adbCommand: () -> String? = { null },
     /**
      * P11-D：调度审计出口——非空即启用统一权限调度器路径（现役 identity-probe /
      * nexus-daemon-start 经调度器派发，钉选 root-su；引擎 16 相位闭环仍是唯一执行入口）。
@@ -797,7 +798,7 @@ class PrivilegeCenterController(
 
     /** 电脑 ADB 路线要执行的命令（展示 / 复制用；APK 路径拿不到时返回 null）。 */
     private fun nexusAdbCommand(): String? =
-        runCatching { NexusStarter.adbCommand(appContext.packageCodePath) }.getOrNull() // 理由：拿不到 APK 路径就不展示命令，由界面如实提示
+        runCatching { adbCommand() }.getOrNull() // 理由：拿不到 APK 路径就不展示命令，由界面如实提示
 
     private fun updateDaemon(note: String) {
         _state.value = _state.value.copy(lastResultHint = note)

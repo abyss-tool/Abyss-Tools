@@ -1011,6 +1011,8 @@ object ServiceRegistry {
                 sessionStore = privilegeSessionStore,
                 deviceRepository = deviceRepository,
                 compatRecords = { compatArchiveChain.currentProfiles() },
+                // ADR-025：电脑 ADB 激活命令（宿主注入；控制器零 Android 依赖）
+                adbCommand = { NexusStarter.adbCommand(appContext.packageCodePath) },
                 // P11-B：操作目录（identity-probe 现役迁移——总览 S5 与矩阵同源）+
                 // grant 轴能力快照（NexusSnapshot.capabilities 只读消费）
                 catalog = com.abyss.tools.core.privilege.backend.ops.OperationCatalog.createDefault(),
