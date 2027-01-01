@@ -116,10 +116,21 @@ class WirelessSelfConnectMatrixTest {
 
         // ── 场景④⑤：未配对（keystore 无钥）直连 → 认证失败（设备只认已配对公钥）──
         // 注：首次取钥遵循 AdbKeyManager.current() 设计（load()?:createNew()）——本阶段
-        // 已在本地建身份钥（设备侧未配对不阻止本地建钥）；「未配对」语义由设备侧拒绝承担
+        // 已在本地建身份钥（设备侧未配对不阻止本地建钥）；「未配对」语义由设备侧拒绝承担。
+        // 平台事实分账（r13 logcat：`adbd_tls_verify_cert: auth not required`）：CI 所用
+        // google_apis 镜像 adbd 不强制鉴权（ro.adb.secure=0）——设备侧拒绝在这类镜像上
+        // 不可验证，按 DL-029 纪律如实记 N/A（不伪造通过；拒绝语义由本地假服务端测试
+        // untrustedClientCertificateIsRejectedOnConnectionChannel 覆盖，真机项恒 UNTESTED）。
         val unpaired = wireless.shell(connectAddress.first, connectAddress.second, ID)
-        assertTrue("[PROTO] 未配对连接必须失败（实际 $unpaired）", unpaired is WirelessAdb.Outcome.Failed)
-        log("场景④⑤ 未授权连接被拒 ✓：${(unpaired as WirelessAdb.Outcome.Failed).reason}")
+        if (unpaired is WirelessAdb.Outcome.Failed) {
+            log("场景④⑤ 未授权连接被拒 ✓：${unpaired.reason}")
+        } else {
+            val posture = wireless.shell(connectAddress.first, connectAddress.second, "getprop ro.adb.secure")
+            check(posture is WirelessAdb.Outcome.Shell && posture.stdout.trim() == "0") {
+                "[PROTO] 未配对连接竟成功且镜像声称强制鉴权（posture=$posture）——须人工排查（测试隔离失效或设备侧语义异常）"
+            }
+            log("场景④ 模拟器平台限制：镜像 adbd 不强制鉴权（ro.adb.secure=0）——设备侧拒绝在本腿不可验证，如实记 N/A（非通过）；场景⑤连接功能性继续验证")
+        }
         val identityAtFirstUse = WirelessKeyStoreAssembly.store(context).load()?.publicKeyString
             ?: error("[PROTO] 首次使用后本地应已建钥（current() 设计语义）")
 
@@ -178,11 +189,21 @@ class WirelessSelfConnectMatrixTest {
         log("场景⑦ 重连 ✓")
 
         // ── 场景⑧⑨：撤销配对（删 keystore 条目）→ 旧钥不得可用；须重新配对 ──
+        // 平台事实分账同场景④：auth 不强制的镜像上撤销后旧钥仍可连（设备侧白名单不生效），
+        // 如实记 N/A；本地撤销语义由 deleteClearsEntryAndRegenerationCreatesNewIdentity +
+        // 未授权拒绝假服务端测试覆盖，真机项恒 UNTESTED。
         WirelessKeyStoreAssembly.store(context).delete()
         assertEquals("[PROTO] 撤销后 keystore 应无钥", null, WirelessKeyStoreAssembly.store(context).load())
         val revoked = wireless.shell(connectAddress.first, newPort, ID)
-        assertTrue("[PROTO] 撤销配对后旧钥不得可用（实际 $revoked）", revoked is WirelessAdb.Outcome.Failed)
-        log("场景⑧⑨ 撤销配对闭环 ✓：${(revoked as WirelessAdb.Outcome.Failed).reason}")
+        if (revoked is WirelessAdb.Outcome.Failed) {
+            log("场景⑧⑨ 撤销配对闭环 ✓：${revoked.reason}")
+        } else {
+            val posture = wireless.shell(connectAddress.first, newPort, "getprop ro.adb.secure")
+            check(posture is WirelessAdb.Outcome.Shell && posture.stdout.trim() == "0") {
+                "[PROTO] 撤销后旧钥竟可用且镜像声称强制鉴权（posture=$posture）——须人工排查（撤销语义或设备侧异常）"
+            }
+            log("场景⑧ 设备侧撤销拒绝在本腿不可验证（镜像 auth 不强制）——如实记 N/A（非通过）；重新配对路径继续验证")
+        }
 
         // ── 重新配对（新码）→ 恢复连接（用户重新授权路径）──
         val rePairInfo = openPairingDialogAndRead() ?: error("[UI] 重新打开配对弹窗应可读码（撤销后重配对路径）")
