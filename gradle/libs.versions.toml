@@ -90,6 +90,7 @@ zip4j = "2.12.0"
 # ui-test-junit4 传递带入的 espresso-core 只存在于测试 APK）。
 androidx-test-ext-junit = "1.3.0"
 androidx-test-runner = "1.7.0"
+androidx-test-uiautomator = "2.3.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx" }
@@ -137,6 +138,7 @@ zip4j = { group = "net.lingala.zip4j", name = "zip4j", version.ref = "zip4j" }
 # N-ENG-002（P8-F）仪器化基线：:app androidTest 专用（选型理由见 [versions] 段注释）
 androidx-test-ext-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidx-test-ext-junit" }
 androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidx-test-runner" }
+androidx-test-uiautomator = { group = "androidx.test.uiautomator", name = "uiautomator", version.ref = "androidx-test-uiautomator" }
 
 [plugins]
 kotlin-parcelize = { id = "org.jetbrains.kotlin.plugin.parcelize", version.ref = "kotlin" }

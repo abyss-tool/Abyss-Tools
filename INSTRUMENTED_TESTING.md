@@ -1,7 +1,7 @@
 # INSTRUMENTED_TESTING · 仪器化测试（androidTest）运行与维护指南
 
 > 深渊工具 Abyss Tools · N-ENG-002 仪器化测试基线（P8-F 落地）
-> 适用：`app/src/androidTest` 源集（首批：`AppLaunchSmokeTest`）· CI 作业 `Instrumented (emulator)`
+> 适用：`app/src/androidTest` 源集（首批：`AppLaunchSmokeTest`）· CI 作业 `Instrumented (API <n>)`（DL-029 起六版本矩阵）
 > 更新：2026-12-31
 
 ## 1. 定位与证据口径
@@ -116,7 +116,7 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 失败时先看 HTML 报告的断言栈，再看 CI 的 `abyss-tools-instrumented-report` artifact
 （含 `emulator.log` 与失败时的 `logcat.txt`）。
 
-## 7. CI 执行方式（`.github/workflows/ci.yml` → `Instrumented (emulator)`）
+## 7. CI 执行方式（`.github/workflows/ci.yml` → `Instrumented (API <n>)` 六版本矩阵）
 
 - 触发：`pull_request`（`main` / `feat/**`）、`push main`、`workflow_dispatch` —— 与
   `Build & Test` 同一事件面，并行执行，结果进检查集；红灯即按 AGENTS.md「CI 红灯不合并」
@@ -130,13 +130,25 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
   上传报告（恒执行）→ 停止模拟器。作业内所有 adb 调用都带 `timeout`。
 - 耗时预算：`timeout-minutes: 40`（镜像下载约 1 GB + 开机 + 装配 + 执行）。
 
+**DL-029 工作包 B · 六版本矩阵（2027-01-01 起）**：作业升为 `strategy.matrix`
+API {30, 31, 33, 34, 35, 36}（Android 11/12/13/14/15/16）六腿并行，`fail-fast: false`
+（逐版本证据各自落档，一腿红灯不取消其余）。分腿策略（门禁不降）：
+ - **API 34 腿 = 既有全量套件**（原门禁零变化，检查集不缩水）；
+ - **其余五腿 = 矩阵专项类** `SecureAdbKeyStoreEmulatorTest`（keystore 平台签名面——
+   隔离信号）+ `WirelessSelfConnectMatrixTest`（真实 adbd 本机自连全链——配对/连接/
+   断言/撤销，C3 残留②的载体）；矩阵报告按腿分账基础设施问题与代码问题（B3）。
+ 新增用例默认只进 API 34 腿的全量面；要进其余五腿须显式登记（矩阵面 = 无线调试 +
+ keystore 的版本行为证据，不是全量回归的复制品）。`assumeTrue` 模拟器守卫用例
+ （如自连矩阵）在真机本地执行时跳过属**环境守卫**而非门禁跳过（DeviceOwnerPathTest
+ 同款纪律），CI 模拟器上恒全跑。
+
 新增用例只需放进 `app/src/androidTest`，无需改工作流；扩到其他模块时在该模块
 `build.gradle.kts` 加 `testInstrumentationRunner` 与 `androidTestImplementation`，
 工作流的任务名按模块改。
 
 ## 8. 当前覆盖范围（37 例：`AppLaunchSmokeTest` 5 + `DeviceIdentificationEmulatorTest` 1 + `DeviceArchiveEmulatorTest` 1 + `NexusDaemonStartSmokeTest` 1 + `BackendPanelUiTest` 16 + `PrivilegeCenterEmulatorTest` 5 + `ShellIdentityBaselineTest` 7 + `DeviceOwnerPathTest` 1）
 
-> 执行结果：用例是否通过以该提交的 CI `Instrumented (emulator)` 运行为唯一依据；最近一次
+> 执行结果：用例是否通过以该提交的 CI `Instrumented (API <n>)` 运行为唯一依据（全量套件以 API 34 腿为准）；最近一次
 > 实测结果登记在 `docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md`。
 > 基线实证：run `52817953010`（head `ff7e571e`）5 / 5 通过，API 34，合计 18.1 s。
 > 最近实测：P11-F run `53084131928`（head `b9b44158`）`Starting 25 tests … (0 skipped) (0 failed) … Finished 25 tests`，
