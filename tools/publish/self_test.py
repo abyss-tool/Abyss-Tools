@@ -303,7 +303,7 @@ def self_test() -> int:
           and archive_path("2026-06-30T23:30:00Z") == "patches/archive/2026Q2.json"
           and archive_path("2026-07-01T00:30:00Z") == "patches/archive/2026Q3.json"
           and archive_path("2026-10-01T00:30:00Z") == "patches/archive/2026Q4.json"
-          # 3 月（季初 00:30 → Q1）：三月单独误判须被抓出
+          # 3 月（固定瞬间，非边界陷阱）：三月单独误判须被抓出
           and archive_path("2027-03-31T00:30:00Z") == "patches/archive/2027Q1.json")
     check("归档合并去重（已有条目优先）",
           [p["fromTag"] for p in merge_archive([leg("a", "c")], [leg("a", "c"), leg("b", "c")])] == ["a", "b"])
