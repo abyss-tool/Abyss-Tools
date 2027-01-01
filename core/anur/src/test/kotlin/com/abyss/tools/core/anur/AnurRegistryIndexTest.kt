@@ -172,7 +172,7 @@ class AnurRegistryIndexTest {
     }
 
     @Test
-    fun `包内清单与条目逐项比对：id / 版本 / 作者公钥逐字相等，能力不得少报`() {
+    fun `包内清单与条目逐项比对：id、版本、作者公钥逐字相等，能力不得少报`() {
         val entry = parsed(index(goodEntry)).index.modules[0]
         fun manifest(
             id: String = "com.example.demo",

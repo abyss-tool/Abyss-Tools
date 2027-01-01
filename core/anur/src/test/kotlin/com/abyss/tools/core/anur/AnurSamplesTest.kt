@@ -137,7 +137,7 @@ class AnurSamplesTest {
         assertTrue("volume 入口应当载入成功，实际：${load.error}", load.ok)
         assertTrue("应当注册 apply 动作，实际：${rt.actions}", "apply" in rt.actions)
         // 入口顶层只渲染卡片，不写任何音量
-        assertTrue(host.caps.isEmpty(), "打开会话不应写音量，实际：${host.caps}")
+        assertTrue("打开会话不应写音量，实际：${host.caps}", host.caps.isEmpty())
 
         val result = rt.runAction("apply")
         assertTrue("apply 应当跑通，实际：${result.error}", result.ok)

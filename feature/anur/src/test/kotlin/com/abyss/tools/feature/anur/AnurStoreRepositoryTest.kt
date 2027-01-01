@@ -214,7 +214,7 @@ class AnurStoreRepositoryTest {
     }
 
     @Test
-    fun `包内清单与仓库条目不一致一律拒绝（仓库侧 P3 / P4 的宿主复刻）`() = runBlocking {
+    fun `包内清单与仓库条目不一致一律拒绝（仓库侧 P3、P4 的宿主复刻）`() = runBlocking {
         val payload = AnurFeaturePkg.build(
             AnurFeaturePkg.manifest(capabilities = listOf("ui.toast", "settings.global.write"), autoRevert = 60),
         )
