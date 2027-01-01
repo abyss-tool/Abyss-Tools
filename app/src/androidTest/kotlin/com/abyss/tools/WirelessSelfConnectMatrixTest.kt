@@ -15,7 +15,6 @@ import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.regex.Pattern
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -75,8 +74,7 @@ class WirelessSelfConnectMatrixTest {
     fun wirelessSelfConnectFullLifecycleOnThisApiLevel() {
         // ── 场景②前置：打开无线调试（设置直写优先，UI 开关兜底）──
         assertTrue("[UI] 无线调试应可开启", enableWirelessDebugging())
-        val connectAddress = readConnectAddress()
-        assertNotNull("[UI] 无线调试主界面应显示连接地址", connectAddress)
+        val connectAddress = readConnectAddress() ?: error("[UI] 无线调试主界面应显示连接地址")
 
         // ── 场景④⑤：未配对（keystore 无钥）直连 → 认证失败（设备只认已配对公钥）──
         val unpaired = wireless.shell(connectAddress.first, connectAddress.second, ID)
@@ -84,9 +82,7 @@ class WirelessSelfConnectMatrixTest {
         log("场景④⑤ 未授权连接被拒 ✓：${(unpaired as WirelessAdb.Outcome.Failed).reason}")
 
         // ── 打开配对弹窗 → 读真实六位码与配对地址 ──
-        val pairingInfo = openPairingDialogAndRead()
-        assertNotNull("[UI] 配对弹窗应显示配对码与地址", pairingInfo)
-        pairingInfo!!
+        val pairingInfo = openPairingDialogAndRead() ?: error("[UI] 配对弹窗应显示配对码与地址")
 
         // ── 场景③：先故意输错码（弹窗内码不变——服务端按同一码继续）──
         val wrong = wireless.pair(pairingInfo.first, pairingInfo.second, wrongCodeOf(pairingInfo.third))
@@ -102,8 +98,8 @@ class WirelessSelfConnectMatrixTest {
         val paired = wireless.pair(pairingInfo.first, pairingInfo.second, pairingInfo.third)
         assertTrue("[PROTO] 正确配对码应配对成功（实际 $paired）", paired is WirelessAdb.Outcome.Paired)
         val guid = (paired as WirelessAdb.Outcome.Paired).deviceGuidHex
-        assertNotNull("[PROTO] 配对结果应含设备配对标识", guid)
-        assertNotNull("[PROTO] 配对成功后 keystore 应有条目", WirelessKeyStoreAssembly.store(context).load())
+        if (guid == null) error("[PROTO] 配对结果应含设备配对标识")
+        if (WirelessKeyStoreAssembly.store(context).load() == null) error("[PROTO] 配对成功后 keystore 应有条目")
         log("场景① 配对成功 ✓（设备配对标识已回显）")
 
         // （证据性观察，不门禁）配对弹窗开着时 mDNS 配对服务可发现性——逐版本记录进 logcat
@@ -144,9 +140,7 @@ class WirelessSelfConnectMatrixTest {
         log("场景⑧⑨ 撤销配对闭环 ✓：${(revoked as WirelessAdb.Outcome.Failed).reason}")
 
         // ── 重新配对（新码）→ 恢复连接（用户重新授权路径）──
-        val rePairInfo = openPairingDialogAndRead()
-        assertNotNull("[UI] 重新打开配对弹窗应可读码（撤销后重配对路径）", rePairInfo)
-        rePairInfo!!
+        val rePairInfo = openPairingDialogAndRead() ?: error("[UI] 重新打开配对弹窗应可读码（撤销后重配对路径）")
         val rePaired = wireless.pair(rePairInfo.first, rePairInfo.second, rePairInfo.third)
         assertTrue("[PROTO] 重新配对应成功（实际 $rePaired）", rePaired is WirelessAdb.Outcome.Paired)
         val finalId = wireless.shell(rePairInfo.first, currentConnectPort(), ID)
@@ -261,7 +255,7 @@ class WirelessSelfConnectMatrixTest {
         }
         entry.click()
         Thread.sleep(1_200)
-        val info = waitFor(15_000) { readPairingInfoFromScreen() }
+        val info = waitForValue(15_000) { readPairingInfoFromScreen() }
         if (info == null) dumpUiHierarchy("pairing-dialog-unreadable")
         return info
     }
@@ -303,7 +297,7 @@ class WirelessSelfConnectMatrixTest {
 
     private fun uiTexts(): List<String> = try {
         val output = ByteArrayOutputStream()
-        device.dumpWindowHierarchy(true).use { it.copyTo(output) }
+        device.dumpWindowHierarchy(output) // uiautomator 2.3.0 API：直接输出到流
         val xml = output.toString("UTF-8")
         val texts = mutableListOf<String>()
         val matcher = Pattern.compile("(?:text|content-desc)=\"([^\"]+)\"").matcher(xml)
@@ -317,7 +311,7 @@ class WirelessSelfConnectMatrixTest {
     private fun dumpUiHierarchy(tag: String) {
         try {
             val output = ByteArrayOutputStream()
-            device.dumpWindowHierarchy(true).use { it.copyTo(output) }
+            device.dumpWindowHierarchy(output)
             log("[UI] 层级证据（$tag）：\n${output.toString("UTF-8").take(4000)}")
         } catch (t: Throwable) {
             log("[UI] 层级证据采集失败（$tag）：${t.message}")
@@ -349,8 +343,8 @@ class WirelessSelfConnectMatrixTest {
 
         override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
         override fun onDiscoveryStopped(serviceType: String) = Unit
-        override fun onStartFailed(serviceType: String, errorCode: Int) = Unit
-        override fun onStopFailed(serviceType: String, errorCode: Int) = Unit
+        override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
+        override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
     }
 
     private fun waitFor(timeoutMs: Long, condition: () -> Boolean): Boolean {
@@ -360,6 +354,16 @@ class WirelessSelfConnectMatrixTest {
             Thread.sleep(500)
         }
         return false
+    }
+
+    /** 轮询取值：非空即返回；超时返回 null（配对弹窗内容轮询用）。 */
+    private fun <T> waitForValue(timeoutMs: Long, probe: () -> T?): T? {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            probe()?.let { return it }
+            Thread.sleep(500)
+        }
+        return null
     }
 
     private fun log(message: String) {
