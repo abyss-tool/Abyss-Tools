@@ -1,7 +1,9 @@
 // 更新后首启序列：作者公告（文字 + 配图 + 附件）→「下一步」→ 更新日志 → 完成。
 // 每版只展示一次（WhatsNewStore 记账）；设置 → 更新 可复看、可清除已读。
+// #504：latest+history 合并；关闭 ≠ 记已读；返回键 = 上一步；附件限主机；配图降采样 + 上限；离线跳过。
 package com.abyss.tools.feature.settings
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -17,12 +19,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,25 +40,34 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
-import com.abyss.tools.core.common.UiState
-import com.abyss.tools.core.common.toUiState
+import com.abyss.tools.core.common.AppInfo
+import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.ListRowCard
+import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.update.Announcement
 import com.abyss.tools.core.update.AnnouncementIndex
 import com.abyss.tools.core.update.AnnouncementRepository
 import com.abyss.tools.core.update.ChangelogEntry
 import com.abyss.tools.core.update.ChangelogManifest
 import com.abyss.tools.core.update.UpdateManager
-import com.abyss.tools.core.designsystem.component.ChipTone
-import com.abyss.tools.core.designsystem.component.ListRowCard
-import com.abyss.tools.core.designsystem.component.StatusChip
-import com.abyss.tools.core.designsystem.component.AbyssIcons
-import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/** 首启触发器：版本变化 → 拉公告 + 更新日志 → 弹序列。 */
+/** 安全打开外链：无浏览器 / 异常时不崩溃，返回 false 由调用方提示。 */
+internal fun safeOpenUri(handler: androidx.compose.ui.platform.UriHandler, url: String): Boolean = try {
+    handler.openUri(url)
+    true
+} catch (e: Exception) {
+    // 无浏览器 ROM / 非法地址：提示而非崩溃
+    false
+}
+
+/** 首启触发器：版本变化 → 拉公告 + 更新日志 → 弹序列（两份都拉不到则本次不弹）。 */
 @Composable
 fun WhatsNewHost(
     store: WhatsNewStore,
@@ -73,37 +82,37 @@ fun WhatsNewHost(
         if (!store.needsIntro(currentVersion)) return@LaunchedEffect
         announcements.fetch().onSuccess { index = it }
         updateManager.fetchChangelog().onSuccess { changelog = it }
-        show = true
+        // #504：离线（两份清单都没有）不弹空序列，下次启动再试
+        if (index != null || changelog != null) show = true
     }
     if (show) {
-        val unseen = index?.let { store.unseen(it.announcements) } ?: emptyList()
-        val previous = store.lastSeenVersion
-        val entries = changelogForTransition(changelog, previous)
+        val unseen = index?.let { store.unseen(it.announcements, currentVersion) } ?: emptyList()
+        val entries = changelogForTransition(changelog, store.lastSeenVersion)
         WhatsNewFlow(
             announcements = unseen,
             changelog = entries,
             resolvePath = { announcements.resolve(it) },
             onDone = {
-                // 公告与日志都拉取失败（离线）时不记已读 —— 下次启动再试，避免漏看
-                if (index != null || changelog != null) {
-                    store.recordSeen(currentVersion, unseen.map { it.id })
-                }
+                store.recordSeen(currentVersion, unseen.map { it.id })
                 show = false
             },
+            onDismiss = { show = false },
         )
     }
 }
 
-/** 过渡日志：无上一版本 → 只展示最新一条；否则展示上一版本之后的全部条目。 */
+/**
+ * 过渡日志（#504）：latest = 当前版本必含；有上一版本时再追加 history 中位于其后的条目。
+ * history 为「最新在前」（validate_manifests 断言 latest > history[*]）。
+ */
 internal fun changelogForTransition(manifest: ChangelogManifest?, previousVersion: String?): List<ChangelogEntry> {
+    val latest = manifest?.latest
     val history = manifest?.history.orEmpty()
-    if (history.isEmpty()) return manifest?.latest?.let { listOf(it) } ?: emptyList()
-    if (previousVersion == null) return listOf(history.first())
-    val cut = history.indexOfFirst { it.versionName == previousVersion }
-    return if (cut <= 0) listOf(history.first()) else history.take(cut)
+    val cut = if (previousVersion == null) 0 else history.indexOfFirst { it.versionName == previousVersion }.let { if (it < 0) 0 else it }
+    return listOfNotNull(latest) + history.take(cut)
 }
 
-/** 公告 → 更新日志 的分步弹层（M3 精致：大标题 / 分隔线 / 胶囊日期 / 底部主按钮）。 */
+/** 公告 → 更新日志 的分步弹层。关闭（返回 / 下滑）不记已读；返回键在有上一步时回退。 */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun WhatsNewFlow(
@@ -111,12 +120,13 @@ fun WhatsNewFlow(
     changelog: List<ChangelogEntry>,
     resolvePath: (String) -> String,
     onDone: () -> Unit,
+    onDismiss: () -> Unit = onDone,
 ) {
-    // 步骤：0..announcements.size-1 = 公告；最后一步 = 更新日志
     var step by remember { mutableStateOf(0) }
-    val total = announcements.size + 1
+    val hasChangelog = changelog.isNotEmpty()
+    val total = announcements.size + (if (hasChangelog) 1 else 0)
     val isChangelogStep = step >= announcements.size
-    HudModalBottomSheet(onDismissRequest = onDone) {
+    HudModalBottomSheet(onDismissRequest = { if (step > 0) step-- else onDismiss() }) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -129,10 +139,15 @@ fun WhatsNewFlow(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
-            if (isChangelogStep) {
-                ChangelogPage(changelog)
-            } else {
-                AnnouncementPage(announcements[step], resolvePath)
+            // 列表在弹层打开期间缩短（两个宿主同时存在）→ 不越界，直接关闭
+            LaunchedEffect(step, announcements.size) {
+                if (!isChangelogStep && announcements.getOrNull(step) == null) onDismiss()
+            }
+            val announcement = announcements.getOrNull(step)
+            when {
+                isChangelogStep -> ChangelogPage(changelog)
+                announcement != null -> AnnouncementPage(announcement, resolvePath)
+                else -> Spacer(Modifier.size(0.dp))
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -162,15 +177,6 @@ private fun ChangelogPage(entries: List<ChangelogEntry>) {
         modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (entries.isEmpty()) {
-            item {
-                Text(
-                    text = "本版本暂无更新日志",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         items(entries.size, key = { entries[it].versionName + (entries[it].date ?: "") }) { i ->
             val entry = entries[i]
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -180,9 +186,7 @@ private fun ChangelogPage(entries: List<ChangelogEntry>) {
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    entry.date?.let {
-                        StatusChip(text = it, tone = ChipTone.NEUTRAL)
-                    }
+                    entry.date?.let { StatusChip(text = it, tone = ChipTone.NEUTRAL) }
                 }
                 entry.notes.forEach { note ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -202,6 +206,7 @@ private fun ChangelogPage(entries: List<ChangelogEntry>) {
 @Composable
 private fun AnnouncementPage(announcement: Announcement, resolvePath: (String) -> String) {
     val uriHandler = LocalUriHandler.current
+    var openFailed by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -214,9 +219,7 @@ private fun AnnouncementPage(announcement: Announcement, resolvePath: (String) -
             style = MaterialTheme.typography.headlineSmall,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        announcement.date?.let {
-            StatusChip(text = it, tone = ChipTone.INFO)
-        }
+        announcement.date?.let { StatusChip(text = it, tone = ChipTone.INFO) }
         if (announcement.images.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(announcement.images.size, key = { announcement.images[it] }) { i ->
@@ -240,16 +243,19 @@ private fun AnnouncementPage(announcement: Announcement, resolvePath: (String) -
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (announcement.files.isNotEmpty()) {
-            Text(
-                text = "附件",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Text(text = "附件", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
             announcement.files.forEach { file ->
                 ListRowCard(
                     icon = AbyssIcons.icon("folder_zip"),
                     title = file.name + if (file.sizeBytes > 0) "（${file.sizeBytes / 1024} KB）" else "",
-                    onClick = { uriHandler.openUri(resolvePath(file.path)) },
+                    onClick = { openFailed = !safeOpenUri(uriHandler, resolvePath(file.path)) },
+                )
+            }
+            if (openFailed) {
+                Text(
+                    text = "没有可打开链接的应用",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
         }
@@ -265,6 +271,7 @@ internal fun WhatsNewSettingsCard(
     updateManager: UpdateManager,
 ) {
     val scope = rememberCoroutineScope()
+    val version = AppInfo.VERSION_NAME
     var index by remember { mutableStateOf<AnnouncementIndex?>(null) }
     var changelog by remember { mutableStateOf<ChangelogManifest?>(null) }
     var replay by remember { mutableStateOf(false) }
@@ -276,6 +283,7 @@ internal fun WhatsNewSettingsCard(
             updateManager.fetchChangelog().onSuccess { changelog = it }
         }
     }
+    val unseenNow = settings.whatsNew.unseen(index?.announcements.orEmpty(), version)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ListRowCard(
             icon = AbyssIcons.icon("theater"),
@@ -284,10 +292,10 @@ internal fun WhatsNewSettingsCard(
                 StatusChip(
                     text = when {
                         index == null -> "未加载"
-                        settings.whatsNew.unseen(index?.announcements.orEmpty()).isEmpty() -> "全部已读"
+                        unseenNow.isEmpty() -> "全部已读"
                         else -> "有新公告"
                     },
-                    tone = if (settings.whatsNew.unseen(index?.announcements.orEmpty()).isEmpty()) ChipTone.NEUTRAL else ChipTone.INFO,
+                    tone = if (unseenNow.isEmpty()) ChipTone.NEUTRAL else ChipTone.INFO,
                 )
             },
             onClick = {
@@ -342,49 +350,66 @@ internal fun WhatsNewSettingsCard(
     }
     val detailItem = detail
     if (detailItem != null) {
+        // 单条公告：只有公告一步（无日志步），完成只记该条 id，不触碰版本已读（首启引导不被跳过）
         WhatsNewFlow(
             announcements = listOf(detailItem),
             changelog = emptyList(),
             resolvePath = { announcements.resolve(it) },
             onDone = {
                 detail = null
-                settings.whatsNew.recordSeen(settings.whatsNew.lastSeenVersion ?: com.abyss.tools.core.common.AppInfo.VERSION_NAME, listOf(detailItem.id))
+                settings.whatsNew.markSeenIds(listOf(detailItem.id))
             },
+            onDismiss = { detail = null },
         )
     }
     if (replay) {
         WhatsNewFlow(
-            announcements = settings.whatsNew.unseen(index?.announcements.orEmpty()),
+            announcements = unseenNow,
             changelog = changelogForTransition(changelog, null),
             resolvePath = { announcements.resolve(it) },
             onDone = {
                 replay = false
-                settings.whatsNew.recordSeen(
-                    com.abyss.tools.core.common.AppInfo.VERSION_NAME,
-                    settings.whatsNew.unseen(index?.announcements.orEmpty()).map { it.id },
-                )
+                settings.whatsNew.markSeenIds(unseenNow.map { it.id })
             },
+            onDismiss = { replay = false },
         )
     }
 }
 
-/** 公告配图：仅允许白名单主机的 https raw 地址（index 被篡改也不越权拉图）。 */
+/** 配图：仅允许白名单主机的 https raw 地址；降采样 + 5MB 上限 + 任何失败不阻断阅读。 */
 @Composable
-private fun produceRemoteImage(url: String): androidx.compose.runtime.State<ImageBitmap?> =
-    produceState<ImageBitmap?>(initialValue = null, key1 = url) {
+private fun produceRemoteImage(url: String): androidx.compose.runtime.State<ImageBitmap?> {
+    val client = remember { OkHttpClient.Builder().build() }
+    return produceState<ImageBitmap?>(initialValue = null, key1 = url) {
         value = if (!url.startsWith(com.abyss.tools.core.common.AbyssServiceChannels.ANNOUNCEMENTS_RAW_BASE + "/")) {
             null
         } else {
             withContext(Dispatchers.IO) {
                 try {
-                    val client = okhttp3.OkHttpClient.Builder().build()
                     client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                        if (response.isSuccessful) BitmapFactory.decodeStream(response.body?.byteStream())?.asImageBitmap() else null
+                        val bytes = if (response.isSuccessful) response.body?.bytes() else null
+                        decodeSampled(bytes)
                     }
-                } catch (e: Exception) {
-                    // 配图加载失败不阻断公告阅读（文字 / 附件仍可见）
+                } catch (t: Throwable) {
+                    // OOM / 网络 / 解码失败都不阻断公告阅读（文字 / 附件仍可见）
                     null
                 }
             }
         }
     }
+}
+
+private const val IMAGE_MAX_BYTES: Int = 5 * 1024 * 1024
+private const val IMAGE_TARGET_EDGE: Int = 1280
+
+private fun decodeSampled(bytes: ByteArray?): ImageBitmap? {
+    if (bytes == null || bytes.isEmpty() || bytes.size > IMAGE_MAX_BYTES) return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (bounds.outWidth / sample > IMAGE_TARGET_EDGE * 2 || bounds.outHeight / sample > IMAGE_TARGET_EDGE * 2) sample *= 2
+    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+    val scale = IMAGE_TARGET_EDGE.toFloat() / maxOf(bmp.width, bmp.height).coerceAtLeast(1)
+    val scaled = if (scale < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true) else bmp
+    return scaled.asImageBitmap()
+}

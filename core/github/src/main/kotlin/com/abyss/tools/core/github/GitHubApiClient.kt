@@ -1,8 +1,9 @@
 // GitHub REST API 最小客户端（身份 / Issue），仅承载反馈闭环所需端点。
-// 出口统一 Result；错误带 GitHub 的 message 人话，不猜测、不静默。
+// 出口统一 Result：取消（CancellationException）透传，其余失败带 GitHub 的 message 人话。
 package com.abyss.tools.core.github
 
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -26,11 +27,11 @@ class GitHubApiClient(private val client: OkHttpClient) {
     private val json = Json { ignoreUnknownKeys = true }
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
-    /** `GET /user` —— 每次拿到 token 都重新验证身份（用户可能在浏览器切换账号）。 */
+    /** `GET /user` —— 每次拿到 token 都重新验证身份。 */
     suspend fun getAuthenticatedUser(token: String): Result<GitHubUser> = withContext(Dispatchers.IO) {
-        // 出口 Result：失败由调用方按人话展示，不吞没
-        runCatching {
-            val obj = json.parseToJsonElement(execute(token, "https://api.github.com/user")).jsonObject
+        // 取消透传、其余失败进 Result（不吞没 CancellationException）
+        ioCall {
+            val obj = json.parseToJsonElement(execute(token, "https://api.github.com/user")).asObject()
             GitHubUser(
                 id = obj["id"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L,
                 login = obj["login"]?.jsonPrimitive?.content ?: throw IOException("响应缺少 login"),
@@ -41,7 +42,7 @@ class GitHubApiClient(private val client: OkHttpClient) {
         }
     }
 
-    /** `POST /repos/{owner}/{repo}/issues` —— 用户反馈落 Issue（labels 不可用时静默去标签重试）。 */
+    /** `POST /repos/{owner}/{repo}/issues` —— 用户反馈落 Issue。 */
     suspend fun createIssue(
         token: String,
         ownerRepo: String,
@@ -49,15 +50,13 @@ class GitHubApiClient(private val client: OkHttpClient) {
         body: String,
         labels: List<String> = emptyList(),
     ): Result<CreatedIssue> = withContext(Dispatchers.IO) {
-        // 出口 Result：失败由调用方按人话展示，不吞没
-        runCatching {
+        ioCall {
             val payload = buildJsonObject {
                 put("title", title)
                 put("body", body)
                 if (labels.isNotEmpty()) put("labels", buildJsonArray { labels.forEach { add(it) } })
             }
-            val text = execute(token, "https://api.github.com/repos/$ownerRepo/issues", payload.toString(), "POST")
-            val obj = json.parseToJsonElement(text).jsonObject
+            val obj = json.parseToJsonElement(execute(token, "https://api.github.com/repos/$ownerRepo/issues", payload.toString(), "POST")).asObject()
             CreatedIssue(
                 number = obj["number"]?.jsonPrimitive?.content?.toIntOrNull() ?: 0,
                 htmlUrl = obj["html_url"]?.jsonPrimitive?.content ?: "",
@@ -66,21 +65,40 @@ class GitHubApiClient(private val client: OkHttpClient) {
         }
     }
 
-    /** 某用户近 [sinceIso8601] 起在本仓提交的 Issue 数（重复 / 刷屏的服务端侧校验）。 */
-    suspend fun countIssuesBy(
+    /**
+     * 某用户在 [sinceIso8601] 之后**创建**于本仓的 Issue 数（#505：按 created_at 客户端过滤，
+     * 不用 `since=`——它过滤的是 updated_at，维护者操作旧 issue 会误计）。
+     */
+    suspend fun countIssuesCreatedSince(
         token: String,
         ownerRepo: String,
         creator: String,
         sinceIso8601: String,
     ): Result<Int> = withContext(Dispatchers.IO) {
-        // 出口 Result：失败由调用方按人话展示，不吞没
-        runCatching {
-            val url = "https://api.github.com/repos/$ownerRepo/issues?creator=$creator&state=all&since=$sinceIso8601&per_page=100"
+        ioCall {
+            val url = "https://api.github.com/repos/$ownerRepo/issues?creator=$creator&state=all&sort=created&direction=desc&per_page=100"
             val element = json.parseToJsonElement(execute(token, url))
             val arr = (element as? JsonObject)?.get("items")?.jsonArray ?: element.jsonArray
-            arr.count { (it as JsonObject)["pull_request"] == null }
+            arr.count { item ->
+                val o = item as? JsonObject ?: return@count false
+                o["pull_request"] == null && (o["created_at"]?.jsonPrimitive?.content ?: "").compareTo(sinceIso8601) >= 0
+            }
         }
     }
+
+    /** 401 = token 失效（用于启动恢复时清理死 token）。 */
+    fun isUnauthorized(failure: Throwable): Boolean = (failure as? IOException)?.message?.contains("401") == true
+
+    private suspend inline fun <T> ioCall(crossinline block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+    private fun kotlinx.serialization.json.JsonElement.asObject(): JsonObject =
+        this as? JsonObject ?: throw IOException("GitHub 响应不是 JSON 对象")
 
     private fun execute(token: String, url: String, jsonBody: String? = null, method: String = "GET"): String {
         val builder = Request.Builder()

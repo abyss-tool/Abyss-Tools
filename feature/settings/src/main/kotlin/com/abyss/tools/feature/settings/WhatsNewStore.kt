@@ -18,7 +18,28 @@ class WhatsNewStore(context: Context) {
     private var _seenIds by mutableStateOf(prefs.getStringSet(KEY_SEEN, emptySet<String>()).orEmpty().toSet())
     val seenAnnouncementIds: Set<String> get() = _seenIds
 
-    fun unseen(all: List<Announcement>): List<Announcement> = all.filter { it.id !in _seenIds }
+    /** 未读公告（#504：minAppVersion 高于当前版本的公告不展示）。 */
+    fun unseen(all: List<Announcement>, currentVersion: String): List<Announcement> =
+        all.filter { it.id !in _seenIds && versionGte(currentVersion, it.minAppVersion) }
+
+    /** 只记公告 id，不触碰版本已读（详情页 / 复看路径）。 */
+    fun markSeenIds(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        prefs.edit().putStringSet(KEY_SEEN, _seenIds + ids).apply()
+        _seenIds = _seenIds + ids
+    }
+
+    private fun versionGte(current: String, required: String?): Boolean {
+        if (required.isNullOrBlank()) return true
+        val a = current.split('.').map { it.toIntOrNull() ?: 0 }
+        val b = required.trim().split('.').map { it.toIntOrNull() ?: 0 }
+        for (i in 0 until maxOf(a.size, b.size)) {
+            val x = a.getOrElse(i) { 0 }
+            val y = b.getOrElse(i) { 0 }
+            if (x != y) return x > y
+        }
+        return true
+    }
 
     fun needsIntro(currentVersion: String): Boolean = _lastSeenVersion != currentVersion
 

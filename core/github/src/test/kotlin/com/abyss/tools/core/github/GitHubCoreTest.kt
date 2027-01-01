@@ -36,6 +36,9 @@ class GitHubCoreTest {
         val d = FeedbackDecision.Allowed
         assertEquals(d, t.evaluate(now, emptyList(), "标题", "这是一个足够长的反馈正文"))
         val hash = FeedbackThrottle.normalizedHash(FeedbackThrottle.normalize("标题", "这是一个足够长的反馈正文"))
+        // #505：追加标点 / 零宽字符不再绕过去重
+        val sneaky = FeedbackThrottle.normalizedHash(FeedbackThrottle.normalize("标题。", "这是一个足够长的反馈正文\u200B"))
+        assertEquals(hash, sneaky)
         val rec = listOf(FeedbackThrottle.Record(now - 1000, hash))
         assertTrue(t.evaluate(now, rec, "标题", "这是一个足够长的反馈正文") is FeedbackDecision.Duplicate)
         val other = listOf(FeedbackThrottle.Record(now - 10_000, "other"))
@@ -75,5 +78,28 @@ class GitHubCoreTest {
         assertTrue(body.contains("最近一次崩溃"))
         assertEquals("[问题反馈] 崩溃", FeedbackIssueBuilder.buildTitle(draft))
         assertTrue(FeedbackIssueBuilder.labels(draft).containsAll(listOf("user-feedback", "bug", "app:0.12.210")))
+    }
+
+    @Test
+    fun issueBuilder_capsBodyUnderGithubLimit_andSanitizesJsonSecrets() {
+        val diag = (1..200).map { "line $it " + "x".repeat(380) + " \"access_token\":\"gho_ABCDEFGHIJKLMNOPQRSTUVWXYZ\"" }
+        val draft = FeedbackDraft(
+            kind = FeedbackDraft.Kind.SUGGESTION,
+            title = "建议",
+            description = "邮箱 someone@example.com 与 /data/data/com.abyss.tools/files/x 私有路径",
+            appVersion = "0.12.210",
+            androidVersion = "15",
+            deviceModel = "Pixel",
+            sdkInt = 35,
+            diagnostics = diag,
+            crashReport = "stack\n" + "at foo".repeat(2000),
+        )
+        val body = FeedbackIssueBuilder.buildBody(draft)
+        assertTrue("body ${body.length}", body.length <= FeedbackIssueBuilder.MAX_BODY_TOTAL_CHARS)
+        assertFalse(body.contains("someone@example.com"))
+        assertFalse(body.contains("/data/data/com.abyss.tools"))
+        assertFalse(body.contains("ABCDEFGHIJKLMNOPQRSTUVWXYZ\\""))
+        assertTrue(body.contains("[邮箱已脱敏]"))
+        assertTrue(body.contains("access_token=[已脱敏]"))
     }
 }

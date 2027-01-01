@@ -95,7 +95,7 @@ object GitHubOAuth {
             .add("redirect_uri", REDIRECT_URI)
         if (!clientSecret.isNullOrBlank()) form.add("client_secret", clientSecret)
         val body = executeForm(client, TOKEN_URL, form.build())
-        val obj = json.parseToJsonElement(body).jsonObject
+        val obj = parseObject(body)
         val token = obj["access_token"]?.jsonPrimitive?.content
         if (!token.isNullOrBlank()) {
             OAuthTokens(
@@ -123,7 +123,7 @@ object GitHubOAuth {
         scopes: String = DEFAULT_SCOPES,
     ): DeviceCodeResponse = withContext(Dispatchers.IO) {
         val form = FormBody.Builder().add("client_id", clientId).add("scope", scopes).build()
-        val obj = json.parseToJsonElement(executeForm(client, DEVICE_CODE_URL, form)).jsonObject
+        val obj = parseObject(executeForm(client, DEVICE_CODE_URL, form))
         val deviceCode = obj["device_code"]?.jsonPrimitive?.content
         if (deviceCode.isNullOrBlank()) {
             throw GitHubAuthException("GitHub 未返回设备码（OAuth App 需在设置中启用 Device Flow）", GitHubAuthException.Reason.DEVICE_DENIED)
@@ -159,7 +159,7 @@ object GitHubOAuth {
                 .add("device_code", device.deviceCode)
                 .add("grant_type", "urn:ietf:params:oauth:grant-type:device_code")
                 .build()
-            val obj = json.parseToJsonElement(executeForm(client, TOKEN_URL, form)).jsonObject
+            val obj = parseObject(executeForm(client, TOKEN_URL, form))
             val token = obj["access_token"]?.jsonPrimitive?.content
             if (!token.isNullOrBlank()) {
                 return@withContext OAuthTokens(
@@ -180,6 +180,14 @@ object GitHubOAuth {
 
     // ── 内部 ───────────────────────────────────────────────────────────────
 
+    /** #503：强制门户 / 代理返回 HTML 等非 JSON 体 → 统一按网络错误处理，绝不崩溃。 */
+    private fun parseObject(raw: String): kotlinx.serialization.json.JsonObject = try {
+        json.parseToJsonElement(raw) as? kotlinx.serialization.json.JsonObject
+            ?: throw IllegalArgumentException("响应不是 JSON 对象")
+    } catch (e: Exception) {
+        throw GitHubAuthException("GitHub 返回了无法解析的响应（网络被劫持或服务异常）", GitHubAuthException.Reason.NETWORK)
+    }
+
     private fun executeForm(client: OkHttpClient, url: String, body: FormBody): String {
         val request = Request.Builder()
             .url(url)
@@ -195,7 +203,7 @@ object GitHubOAuth {
                 }
                 return text
             }
-        } catch (e: IOException) {
+        } catch (e: Exception) {
             throw GitHubAuthException("网络错误：${e.message ?: e.javaClass.simpleName}", GitHubAuthException.Reason.NETWORK)
         }
     }

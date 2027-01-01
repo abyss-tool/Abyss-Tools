@@ -23,16 +23,25 @@ class FeedbackThrottle(
     /**
      * @param records 本地近期提交记录（含本次之前的全部）
      */
-    fun evaluate(nowMillis: Long, records: List<Record>, title: String, body: String): FeedbackDecision {
-        val normalized = normalize(title, body)
-        if (normalized.length < minChars) return FeedbackDecision.TooShort
-        if (normalized.length > maxChars) return FeedbackDecision.TooLong(maxChars)
+    fun evaluate(
+        nowMillis: Long,
+        records: List<Record>,
+        title: String,
+        body: String,
+        kind: String = FeedbackDraft.Kind.BUG.name,
+        attachLogs: Boolean = true,
+    ): FeedbackDecision {
+        val core = title.trim() + "\n" + body.trim()
+        if (core.length < minChars) return FeedbackDecision.TooShort
+        if (core.length > maxChars) return FeedbackDecision.TooLong(maxChars)
+        val normalized = normalize(title, body, kind, attachLogs)
         val hash = normalizedHash(normalized)
-        val window = records.filter { nowMillis - it.submittedAtMillis <= duplicateWindowMillis }
+        val window = records.filter { nowMillis - it.submittedAtMillis in 0..duplicateWindowMillis }
         if (window.any { it.normalizedHash == hash }) return FeedbackDecision.Duplicate
         val last = records.maxOfOrNull { it.submittedAtMillis }
         if (last != null) {
-            val remaining = cooldownMillis - (nowMillis - last)
+            // 时钟回拨时 remaining 可能超过冷却本身 → 以冷却上限为准（不把用户锁死）
+            val remaining = (cooldownMillis - (nowMillis - last)).coerceIn(0L, cooldownMillis)
             if (remaining > 0) return FeedbackDecision.Cooldown(remaining)
         }
         return FeedbackDecision.Allowed
@@ -44,8 +53,11 @@ class FeedbackThrottle(
         const val MAX_BODY_CHARS: Int = 6_000
         const val MIN_BODY_CHARS: Int = 8
 
-        fun normalize(title: String, body: String): String =
-            (title.trim() + "\n" + body.trim()).lowercase().replace(Regex("\\s+"), " ")
+        private val NOISE = Regex("[\\p{P}\\p{Z}\\s\\u200B-\\u200D\\uFEFF]+")
+
+        /** #505：折叠标点 / 空白 / 零宽字符（追加一个句号不再绕过去重），并纳入类型与是否附日志。 */
+        fun normalize(title: String, body: String, kind: String = FeedbackDraft.Kind.BUG.name, attachLogs: Boolean = true): String =
+            (title.trim() + "\n" + body.trim() + "\n" + kind + "\n" + attachLogs).lowercase().replace(NOISE, " ")
 
         /** 稳定哈希（SHA-256 前 32 位十六进制）—— 跨进程重启后去重仍有效。 */
         fun normalizedHash(normalized: String): String {

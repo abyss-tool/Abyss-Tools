@@ -47,6 +47,14 @@ internal fun AccountSectionPage(githubAuth: GitHubAuthManager?) {
     var device by remember { mutableStateOf<DeviceCodeResponse?>(null) }
     var deviceStatus by remember { mutableStateOf("等待授权…") }
 
+    val fallbackRecommend = remember { kotlinx.coroutines.flow.MutableStateFlow(false) }
+    // #502/#506：code 交换提示需要 client_secret 时自动切到设备码登录（UI 换设备码态）
+    val recommendDevice by (githubAuth?.recommendDeviceFlow ?: fallbackRecommend).collectAsState()
+    LaunchedEffect(recommendDevice) {
+        if (recommendDevice && device == null && !state.isLoggedIn) {
+            githubAuth?.startDeviceLogin()?.onSuccess { deviceStatus = "此 OAuth App 要求密钥，已切换设备码登录"; device = it }
+        }
+    }
     LaunchedEffect(device) {
         val d = device ?: return@LaunchedEffect
         githubAuth?.completeDeviceLogin(d) { deviceStatus = "已轮询 $it 次，等待你在 GitHub 确认…" }
@@ -100,7 +108,7 @@ internal fun AccountSectionPage(githubAuth: GitHubAuthManager?) {
         } else {
             Button(onClick = {
                 val request = githubAuth?.startLogin()
-                request?.onSuccess { uriHandler.openUri(it.authorizeUrl) }
+                request?.onSuccess { if (!safeOpenUri(uriHandler, it.authorizeUrl)) message = "没有可打开链接的应用" }
                     ?.onFailure { message = it.message }
             }) {
                 Text("绑定 GitHub", color = MaterialTheme.colorScheme.onPrimary)
@@ -120,7 +128,7 @@ internal fun AccountSectionPage(githubAuth: GitHubAuthManager?) {
                     Text(text = "设备码", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(text = d.userCode, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
                     Text(text = deviceStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(onClick = { uriHandler.openUri(d.verificationUri) }) {
+                    OutlinedButton(onClick = { if (!safeOpenUri(uriHandler, d.verificationUri)) message = "没有可打开链接的应用" }) {
                         Text("打开 ${d.verificationUri.removePrefix("https://")}", color = MaterialTheme.colorScheme.primary)
                     }
                 }

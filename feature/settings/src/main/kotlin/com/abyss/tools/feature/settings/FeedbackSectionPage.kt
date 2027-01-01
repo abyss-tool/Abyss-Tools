@@ -43,6 +43,7 @@ import com.abyss.tools.core.github.FeedbackIssueBuilder
 import com.abyss.tools.core.github.FeedbackThrottle
 import com.abyss.tools.core.github.GitHubAuthManager
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun FeedbackSectionPage(
@@ -143,48 +144,60 @@ internal fun FeedbackSectionPage(
                             result = "请把标题和描述写得更具体一些（至少 8 字）"
                         }
                         FeedbackDecision.Allowed -> {
-                            val draft = FeedbackDraft(
-                                kind = kind,
-                                title = title,
-                                description = description,
-                                appVersion = AppInfo.VERSION_NAME,
-                                androidVersion = Build.VERSION.RELEASE,
-                                deviceModel = "${Build.BRAND} ${Build.MODEL}",
-                                sdkInt = Build.VERSION.SDK_INT,
-                                diagnostics = DiagnosticsLog.recent(60).map { it.toString() },
-                                crashReport = CrashGuard.lastReport(context.filesDir),
-                                attachLogs = attachLogs,
-                            )
-                            // 服务端侧防刷：同一作者 24h 内超过 10 条直接拒绝（本地不计数）
-                            val since = java.time.Instant.now().minusSeconds(24 * 3600).toString()
-                            val recent = auth.api.countIssuesBy(token, AbyssServiceChannels.GITHUB_FEEDBACK_REPO, user.login, since).getOrDefault(0)
-                            if (recent >= 10) {
-                                resultError = true
-                                result = "你今天已提交 $recent 条反馈，请明天再来"
-                            } else {
-                                auth.api.createIssue(
-                                    token = token,
-                                    ownerRepo = AbyssServiceChannels.GITHUB_FEEDBACK_REPO,
-                                    title = FeedbackIssueBuilder.buildTitle(draft),
-                                    body = FeedbackIssueBuilder.buildBody(draft),
-                                    labels = FeedbackIssueBuilder.labels(draft),
-                                ).fold(
-                                    onSuccess = { issue ->
-                                        settings.feedbackHistory.add(
-                                            System.currentTimeMillis(),
-                                            FeedbackThrottle.normalizedHash(FeedbackThrottle.normalize(title, description)),
-                                        )
-                                        resultError = false
-                                        result = "已提交 #${issue.number}，感谢反馈"
-                                        resultUrl = issue.htmlUrl.takeIf { it.isNotBlank() }
-                                        title = ""
-                                        description = ""
-                                    },
-                                    onFailure = {
-                                        resultError = true
-                                        result = "提交失败：${it.message}"
-                                    },
+                            // 组装（读崩溃文件 / 正则脱敏）与网络都在 IO 线程（#504 L16）
+                            val submitted = withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val draft = FeedbackDraft(
+                                    kind = kind,
+                                    title = title,
+                                    description = description,
+                                    appVersion = AppInfo.VERSION_NAME,
+                                    androidVersion = Build.VERSION.RELEASE,
+                                    deviceModel = "${Build.BRAND} ${Build.MODEL}",
+                                    sdkInt = Build.VERSION.SDK_INT,
+                                    diagnostics = DiagnosticsLog.recent(60).map { it.toString() },
+                                    crashReport = CrashGuard.lastReport(context.filesDir),
+                                    attachLogs = attachLogs,
                                 )
+                                // 服务端侧防刷（#505 fail-closed）：计数失败 = 拒绝本次提交，不放行
+                                val since = java.time.Instant.now().minusSeconds(24 * 3600).toString()
+                                val recent = auth.api.countIssuesCreatedSince(token, AbyssServiceChannels.GITHUB_FEEDBACK_REPO, user.login, since)
+                                    .getOrElse { return@withContext null }
+                                if (recent >= 10) {
+                                    -1
+                                } else {
+                                    auth.api.createIssue(
+                                        token = token,
+                                        ownerRepo = AbyssServiceChannels.GITHUB_FEEDBACK_REPO,
+                                        title = FeedbackIssueBuilder.buildTitle(draft),
+                                        body = FeedbackIssueBuilder.buildBody(draft),
+                                        labels = FeedbackIssueBuilder.labels(draft),
+                                    ).fold(
+                                        onSuccess = { issue ->
+                                            settings.feedbackHistory.add(
+                                                System.currentTimeMillis(),
+                                                FeedbackThrottle.normalizedHash(FeedbackThrottle.normalize(title, description, kind.name, attachLogs)),
+                                            )
+                                            resultError = false
+                                            result = "已提交 #${issue.number}，感谢反馈"
+                                            resultUrl = issue.htmlUrl.takeIf { it.isNotBlank() }
+                                            title = ""
+                                            description = ""
+                                            issue.number
+                                        },
+                                        onFailure = {
+                                            resultError = true
+                                            result = "提交失败：${it.message}"
+                                            -2
+                                        },
+                                    )
+                                }
+                            }
+                            if (submitted == null) {
+                                resultError = true
+                                result = "暂时无法校验提交频率（GitHub 限流或网络异常），请稍后再试"
+                            } else if (submitted == -1) {
+                                resultError = true
+                                result = "你今天已提交满 10 条反馈，请明天再来"
                             }
                         }
                     }
@@ -210,7 +223,7 @@ internal fun FeedbackSectionPage(
             )
         }
         resultUrl?.let { url ->
-            TextButton(onClick = { uriHandler.openUri(url) }) {
+            TextButton(onClick = { if (!safeOpenUri(uriHandler, url)) result = "没有可打开链接的应用" }) {
                 Text("在 GitHub 查看", color = MaterialTheme.colorScheme.primary)
             }
         }

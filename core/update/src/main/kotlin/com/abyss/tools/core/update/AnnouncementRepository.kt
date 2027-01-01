@@ -50,6 +50,17 @@ class AnnouncementRepository(
         }
     }
 
-    /** 相对路径 → raw 下载地址（配图 / 附件）。 */
-    fun resolve(path: String): String = if (path.startsWith("http")) path else rawBase.trimEnd('/') + "/" + path.trimStart('/')
+    /**
+     * 相对路径 → raw 下载地址（配图 / 附件）。#504：绝对地址仅放行 https + 本内容仓前缀，
+     * 拒绝 `..` 段 —— index.json 被篡改也不能把附件引到任意站点或越出目录。
+     */
+    fun resolve(path: String): String {
+        val base = rawBase.trimEnd('/')
+        if (path.contains("..")) return base + "/invalid-path"
+        return if (path.startsWith("http")) {
+            if (path.startsWith("https://") && path.startsWith(base)) path else base + "/invalid-path"
+        } else {
+            base + "/" + path.trimStart('/')
+        }
+    }
 }

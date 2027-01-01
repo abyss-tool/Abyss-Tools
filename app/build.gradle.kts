@@ -39,7 +39,8 @@ android {
         // 设备 / 模拟器上执行。被测 debug / release APK 零改动：测试依赖全部
         // 以 androidTestImplementation 落入测试 APK，不进发行包。
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        val oauthClientId = System.getenv("GITHUB_OAUTH_CLIENT_ID") ?: ""
+        // 转义反斜杠与引号，防止 Secret 内容破坏字面量（#506）
+        val oauthClientId = (System.getenv("GITHUB_OAUTH_CLIENT_ID") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
         buildConfigField("String", "GITHUB_OAUTH_CLIENT_ID", "\"$oauthClientId\"")
     }
 

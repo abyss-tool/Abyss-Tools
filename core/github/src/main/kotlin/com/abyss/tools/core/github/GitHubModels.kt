@@ -29,6 +29,9 @@ data class GitHubAuthState(
     val user: GitHubUser?,
 ) {
     val isLoggedIn: Boolean get() = !token.isNullOrBlank() && user != null
+
+    /** #506：公开 StateFlow 的 toString 不得泄露 token（日志 / 调试转储）。 */
+    override fun toString(): String = "GitHubAuthState(token=${if (token.isNullOrBlank()) "null" else "***"}, user=${user?.login})"
 }
 
 /** 登录过程错误（人话 message，fail-closed 不猜测）。 */
