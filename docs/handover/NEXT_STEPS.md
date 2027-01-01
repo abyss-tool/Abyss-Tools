@@ -2,6 +2,8 @@
 
 > 维护规则：随 CURRENT_STATE 同步更新；每项任务标注前置条件与是否需负责人决策。
 
+> **2027-01-02 更新（内置特权：无线自连矩阵 + Binder 交接，ADR-027）**：PR #518（`feat/wireless-self-connect-matrix`）待 CI 全绿后合并；旧的 #498 已关闭并由 #518 取代。合并后待办：① 真机验收 `QA-009` T-01～T-08（重点：未配对强制拒绝、Provider 交接在各厂商 ROM 的形态、启动会话立即返回、停用收敛 Idle）；② 剪贴板后台捕获（Shizuku 用户服务）迁移到归墟（未立项）；③ ShizuPosed（归墟版）接入待用户提供仓库地址。
+
 > **2027-01-02 更新（模块仓库页签完善 + 随包自选模块，DL-030）**：PR #519 合并（`cd5719dc`（bump `55d04103`） → **v0.12.246 / code 415**）；`Abyss-Modules` 登记
 > 四个新模块（`abyss-tool/Abyss-Modules` PR #1（合并 `baf6dea9`，重签 `c76c291d`；Registry CI / Publish Official / Pages 全绿，6 个 Release 已发布））。待办：① 「模块仓库」页签与新模块真机验收（QA-010 §3 场景 9–12）；② 非内置官方模块的作者签名钥
 > 与社区审核流程（未立项，负责人决策——现有 `demo.seed` 为公开演示钥）；③ 模块仓库 `RELEASE_SIGNING_KEY`（未配置时改索引经宿主仓
