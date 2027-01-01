@@ -254,6 +254,7 @@ private fun AnnouncementPage(announcement: Announcement, resolvePath: (String) -
 }
 
 /** 设置 → 更新：作者公告 / 本次更新内容 / 清除已读。 */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun WhatsNewSettingsCard(
     settings: SettingsRepository,
