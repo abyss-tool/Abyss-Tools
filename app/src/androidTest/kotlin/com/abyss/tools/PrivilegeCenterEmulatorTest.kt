@@ -193,10 +193,14 @@ class PrivilegeCenterEmulatorTest {
         val traceBefore = center.state.value.lastDispatch // 对象身份：每次调度都会新记一条轨迹
         val note = ServiceRegistry.startNexus()
         assertTrue(note.isNotEmpty())
-        // 「未完成」提示可能与别的用例留下的逐字相同（文本不能作唯一性判据）：以「新的调度轨迹」为准，提示只作事后断言
-        awaitState("新的调度轨迹") { center.state.value.lastDispatch !== traceBefore }
-        assertTrue("控制器提示如实为未完成：$hint", hint.startsWith("Root 启动未完成："))
+        // 「未完成」提示可能与别的用例留下的逐字相同（文本不能作唯一性判据）：以「新的调度轨迹」为准。
+        // 轨迹与提示是同一段协程里相邻的两次状态写入——在同一次状态快照里同时判两个字段，避免夹在两次写入之间读到旧提示
+        awaitState("新的调度轨迹 + 未完成提示") {
+            val s = center.state.value
+            s.lastDispatch !== traceBefore && s.lastResultHint.orEmpty().startsWith("Root 启动未完成：")
+        }
         val lines = awaitJournalSize(before + 1)
+        assertTrue("控制器提示如实为未完成：$hint", hint.startsWith("Root 启动未完成："))
         val last = lines.last()
         assertEquals("只追加一条终态审计行（未进入引擎 → 无 STARTED 行）", before + 1, lines.size)
         assertEquals("outcome", last.getString("kind"))
@@ -206,7 +210,8 @@ class PrivilegeCenterEmulatorTest {
         // 选择阶段早退的结构化结论：通道断开（不是进入引擎后的失败——那里才记 failureKind）
         assertEquals("ChannelDisconnected", last.getString("outcomeKind"))
         assertEquals("SELECTING", last.getString("phase"))
-        // 结构钉：选择阶段早退不带失败类型（只有进入引擎后的失败才记 failureKind——该缺口的处置见待裁决项，变更须同步本断言）
+        // 结构钉：未经回退咨询的选择阶段早退（PinnedUnavailable / Infeasible）不带失败类型——执行前复核失败等经回退咨询的
+        // 路径才记 failureKind。该缺口的处置见待裁决项，变更须同步本断言
         assertFalse(last.has("failureKind"))
         assertEquals(0, last.getInt("fallbackCount"))
 
