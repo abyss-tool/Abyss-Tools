@@ -180,9 +180,10 @@ class ShizukuCommandsTest {
             "appops set com.abyss.tools android:mock_location allow",
             MockLocationCommands.allow("com.abyss.tools"),
         )
+        // 备用写法是大小写敏感的调试名，小写无前缀的 mock_location 不是 AOSP 认可的操作名
         assertEquals(
-            "appops set com.abyss.tools mock_location allow",
-            MockLocationCommands.allowLegacy("com.abyss.tools"),
+            "appops set com.abyss.tools MOCK_LOCATION allow",
+            MockLocationCommands.allowAlternate("com.abyss.tools"),
         )
         assertEquals(
             "appops set com.abyss.tools android:mock_location default",
@@ -192,8 +193,12 @@ class ShizukuCommandsTest {
 
     @Test
     fun `appops get 输出解析`() {
+        // 已设置时 AOSP 打印「调试名: 模式」
+        assertEquals(true, MockLocationCommands.parseAllowed("MOCK_LOCATION: allow"))
         assertEquals(true, MockLocationCommands.parseAllowed("android:mock_location: allow"))
-        assertEquals(true, MockLocationCommands.parseAllowed("Mock location: Allow"))
+        assertEquals(false, MockLocationCommands.parseAllowed("MOCK_LOCATION: deny"))
+        // 未设置时 AOSP 打印「No operations.」并附默认模式（mock_location 默认 errored）
+        assertEquals(false, MockLocationCommands.parseAllowed("No operations.\nDefault mode: errored"))
         assertEquals(false, MockLocationCommands.parseAllowed("android:mock_location: default"))
         assertEquals(false, MockLocationCommands.parseAllowed("android:mock_location: Reject"))
         assertNull(MockLocationCommands.parseAllowed("No such app ops: android:mock_location"))

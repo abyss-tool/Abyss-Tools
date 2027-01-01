@@ -217,14 +217,20 @@ object MockLocationCommands {
     private fun op(name: String): String = ShizukuCommands.requireSafeToken(name, "appop 名")
 
     /**
-     * Android 12+ appop 名带 android: 前缀；老版本不带 —— 先发新名，
-     * 失败再发 [allowLegacy]。
+     * 主写法：公开操作名 `android:mock_location`（`AppOpsManager.OPSTR_MOCK_LOCATION`）。
+     * AOSP 的 `appops` 壳命令自 Android 7.0（API 24，低于本应用 minSdk）起就按这个名字解析，
+     * 不存在「新系统带前缀、老系统不带」的分界。
      */
     fun allow(pkg: String): String =
         "appops set ${ShizukuCommands.requireSafeToken(pkg, "包名")} ${op("android:mock_location")} allow"
 
-    fun allowLegacy(pkg: String): String =
-        "appops set ${ShizukuCommands.requireSafeToken(pkg, "包名")} ${op("mock_location")} allow"
+    /**
+     * 备用写法：调试操作名 `MOCK_LOCATION`（`appops` 壳命令在公开名解析失败后按
+     * `AppOpsManager.strDebugOpToOp` 重试的分支），与 [allow] 指向同一个操作，大小写敏感。
+     * 小写无前缀的 `mock_location` 不是任何版本 AOSP 认可的操作名（会报 Unknown operation string）。
+     */
+    fun allowAlternate(pkg: String): String =
+        "appops set ${ShizukuCommands.requireSafeToken(pkg, "包名")} ${op("MOCK_LOCATION")} allow"
 
     /** 撤销模拟位置资格（隐私回收：不用伪装时归还系统默认）。 */
     fun reset(pkg: String): String =
@@ -234,10 +240,10 @@ object MockLocationCommands {
         "appops get ${ShizukuCommands.requireSafeToken(pkg, "包名")} ${op("android:mock_location")}"
 
     /**
-     * appops get 输出解析：
-     *  - "…mock_location: allow / Allow" → true
-     *  - "…: default / deny / Reject…" → false
-     *  - "No such app ops" / 空 → null（无法判定，UI 引导走授权）
+     * `appops get <包名> android:mock_location` 的输出解析（形态对照 AOSP AppOpsService）：
+     *  - 已显式设置：`MOCK_LOCATION: allow` → true
+     *  - 未显式设置：`No operations.` + `Default mode: errored` → false（该操作默认即拒绝）
+     *  - `No such app ops` / 空 → null（无法判定，UI 引导走授权）
      */
     fun parseAllowed(output: String): Boolean? {
         val text = output.trim()

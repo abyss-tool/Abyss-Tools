@@ -297,12 +297,13 @@ class AnurGatewayTest {
     }
 
     @Test
-    fun `音量按「哪一路」区分回滚目标，旧值取 Current 行`() {
+    fun `音量按「哪一路」区分回滚目标，旧值取 volume is 行`() {
         runBlocking {
             val r = Rig()
             val declared = setOf("media.volume")
             val c = ctx(declared, l1 = declared)
-            r.executor.readValue = "Max: 15\nCurrent: 8 [I]\nThis is the change of the volume\n"
+            // 形态对照 AOSP VolumeCtrl：`[V] volume is N in range [min..max]`
+            r.executor.readValue = "[V] will get volume\n[V] volume is 8 in range [0..15]\n"
             val g = granted(r.call("media.volume", mapOf("stream" to "ring", "level" to "0"), c))
             assertTrue(g.result.ok)
             assertEquals(listOf("cmd media_session volume --stream 2 --get", "cmd media_session volume --stream 2 --set 0"), r.executor.commands)
@@ -311,8 +312,8 @@ class AnurGatewayTest {
             // 旧值来自设备，写回命令里照样单引号包裹
             assertEquals(listOf("cmd media_session volume --stream 2 --set '8'"), t.restoreCommands)
             assertEquals("$id|media.volume|stream=ring", t.identity)
-            // 输出里没有 Current 行：读不出旧值，拒绝
-            r.executor.readValue = "Max: 15\n"
+            // 输出里没有 volume is 行：读不出旧值，拒绝
+            r.executor.readValue = "[V] will get volume\n"
             r.audit.clear()
             denied(r.call("media.volume", mapOf("stream" to "media", "level" to "3"), c), AnurDecision.DENY_PREVIOUS)
         }

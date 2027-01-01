@@ -82,7 +82,7 @@ class ActionRunner(
             return EffectState.Blocked(
                 ActionError(
                     code = CODE_APPLY_FAILED,
-                    humanMessage = "命令下发失败（Shizuku 未就绪或系统拒绝），详见诊断中心",
+                    humanMessage = "命令下发失败（特权通道未就绪或系统拒绝），详见诊断中心",
                     technicalDetail = cause?.message,
                 ),
                 action.scope,
