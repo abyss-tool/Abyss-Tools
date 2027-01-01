@@ -87,11 +87,14 @@ FONT_FILES = [
     "jetbrainsmono_semibold.ttf", "rajdhani_bold.ttf", "rajdhani_regular.ttf", "rajdhani_semibold.ttf",
 ]
 
+# glass_liquid_nav_bar_enabled（LG-NAV-001）：宿主主窗口导航壳自身的实验栏整栏
+# 开关 —— HOST_ONLY 语义，但 AppearanceContract 是哈希冻结的跨仓线上契约（夹具 +
+# 三插件镜像同值），不为其改面；插件侧无对应面、不进外观快照。
 # 非外观域键（不属于「界面」分区：更新 / 引导 / 快捷工具 / mpkg / 迁移内部位）。
 NON_APPEARANCE_KEYS = {
     "check_updates_on_launch", "last_check_summary", "last_check_at",
     "onboarding_completed", "quick_tool_ids", "download_mirror", "update_mode",
-    "mpkg_scan_tree_uris", "mpkg_open_association", "appearance_bg_scrim_v3_migrated",
+    "mpkg_scan_tree_uris", "mpkg_open_association", "appearance_bg_scrim_v3_migrated", "glass_liquid_nav_bar_enabled",
 }
 
 errors: list[str] = []

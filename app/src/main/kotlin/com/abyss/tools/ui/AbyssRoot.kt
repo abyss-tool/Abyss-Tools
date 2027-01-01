@@ -60,6 +60,7 @@ import com.abyss.tools.core.designsystem.glass.AbyssGlassBottomBar
 import com.abyss.tools.core.designsystem.glass.AbyssNavItem
 import com.abyss.tools.core.designsystem.glass.AbyssNavPagerCanvas
 import com.abyss.tools.core.designsystem.glass.rememberAbyssNavPagerSync
+import com.abyss.tools.core.designsystem.glass.rememberLiquidGlassNavLink
 import com.abyss.tools.core.designsystem.glass.AdaptiveGlass
 import com.abyss.tools.core.designsystem.glass.GLASS_READABILITY_LUMA_DEAD_ZONE
 import com.abyss.tools.core.designsystem.glass.GlassBackgroundProfile
@@ -73,6 +74,7 @@ import com.abyss.tools.core.designsystem.glass.LocalGlassChromatic
 import com.abyss.tools.core.designsystem.glass.LocalGlassDropletMagnify
 import com.abyss.tools.core.designsystem.glass.LocalGlassEdgeGlow
 import com.abyss.tools.core.designsystem.glass.LocalGlassEdgeTint
+import com.abyss.tools.core.designsystem.glass.LocalLiquidGlassNav
 import com.abyss.tools.core.designsystem.glass.LocalGlassIntensity
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensEnabled
 import com.abyss.tools.core.designsystem.glass.LocalGlassLensScale
@@ -265,6 +267,11 @@ fun AbyssRoot(
     // 位置保持；冷启动 / 进程重建仍由既有序列化恢复（ saver 逻辑随参数
     // 上移，不新增 pref 键）。
     val settings = registry.settings
+    // LG-NAV-001：液态玻璃导航栏实验版的采样链接（设置开关关闭 = null，零节点）。
+    val liquidNavLink = rememberLiquidGlassNavLink(
+        enabled = settings.liquidNavBarEnabled,
+        glassEnabled = glassEnabled,
+    )
     // HUD 实底画布：背景三源在渲染层整体让位，偏好保留，退出即恢复。
     val solidHudCanvas = LocalHudTheme.current != null
 
@@ -616,6 +623,7 @@ fun AbyssRoot(
     }
 
     CompositionLocalProvider(
+        LocalLiquidGlassNav provides liquidNavLink,
         LocalGlassIntensity provides settings.glassIntensity,
         // 分级降级（v0.7.8）：NO_LENS 档全玻璃件跳过 AGSL lens，其余效果保留
         LocalGlassLensEnabled provides lensEnabled,
@@ -872,7 +880,9 @@ fun AbyssRoot(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (effectiveBackdrop != null) Modifier.abyssBackdropSource(effectiveBackdrop) else Modifier),
+                    .then(if (effectiveBackdrop != null) Modifier.abyssBackdropSource(effectiveBackdrop) else Modifier)
+                    // LG-NAV-001：实验栏的 Haze 采样源（同一内容层；无消费方时不录制）。
+                    .then(liquidNavLink?.source ?: Modifier),
             ) {
                 // ── N-WP-008 M1 · T2 玻璃采样面（透传态系统壁纸镜像）────
                 // 采样源 Box 第一个子节点（z 序最底）：透传态底栏玻璃
