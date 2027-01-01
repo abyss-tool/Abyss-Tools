@@ -459,8 +459,11 @@ object ServiceRegistry {
     private suspend fun startViaWirelessResult(host: String, port: Int): Result<Unit> = withContext(Dispatchers.IO) {
         val apkPath = appContextRef?.packageCodePath
             ?: return@withContext Result.failure(IllegalStateException("无法获取 APK 路径"))
-        val start = NexusStarter.adbCommand(apkPath).replace("'", "'\\''")
-        val command = "(setsid sh -c '$start' </dev/null >/dev/null 2>&1 || nohup sh -c '$start' </dev/null >/dev/null 2>&1) &"
+        // 设备端直跑 app_process（环境合规先校验——与 Root 路线同一纪律）；
+        // 不得用 adbCommand：那是给电脑上 adb 客户端的命令形态，设备端没有 adb 可执行（M7 审查修复项）
+        val spec = NexusStarter.buildStartSpec(apkPath)
+            .getOrElse { return@withContext Result.failure(IllegalStateException("环境缺失，无线路线拒绝启动：${it.message ?: it.javaClass.simpleName}")) }
+        val command = NexusStarter.wirelessStartShell(spec)
         when (val outcome = wirelessAdb.shell(host, port, command, 15_000)) {
             is WirelessAdb.Outcome.Failed -> Result.failure(IllegalStateException(outcome.reason))
             is WirelessAdb.Outcome.Shell -> {
@@ -564,6 +567,11 @@ object ServiceRegistry {
 
     fun disconnectWirelessChannel() {
         privilegeCenterOrNull()?.disconnectWireless()
+    }
+
+    /** 撤销配对（彻底）：断开并删除本机配对密钥——重新连接须重新配对（M7 C5-D）。 */
+    fun revokeWirelessPairingChannel() {
+        privilegeCenterOrNull()?.revokeWirelessPairing()
     }
 
     /**

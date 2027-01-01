@@ -48,6 +48,9 @@ class AdbWirelessBackend(
 
         /** 断开：忘记连接地址（密钥保留——下次无需重新配对）。 */
         fun disconnect(): Result<Unit>
+
+        /** 撤销配对：断开并删除配对密钥（重新连接必须重新走用户配对流程）。 */
+        fun forgetPairing(): Result<Unit>
     }
 
     /** 通道事实快照。 */
@@ -132,6 +135,15 @@ class AdbWirelessBackend(
     override suspend fun revokeAuthorization(): Result<Unit> {
         invalidateAssertion()
         return access.disconnect()
+    }
+
+    /**
+     * 撤销配对（彻底，M7 C5-D）：清除断言 + 断开 + 删除配对密钥。
+     * 旧会话与旧密钥一并失效——重新连接必须重新走用户配对（新密钥 = 新身份）。
+     */
+    suspend fun revokePairing(): Result<Unit> {
+        invalidateAssertion()
+        return access.forgetPairing()
     }
 
     override suspend fun closeSession(): Result<Unit> {

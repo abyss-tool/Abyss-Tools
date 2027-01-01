@@ -59,6 +59,9 @@ class AdbKey(val keyPair: KeyPair, val certificateDer: ByteArray, val certificat
 interface AdbKeyStore {
     fun load(): AdbKey?
     fun save(key: AdbKey)
+
+    /** 删除已保存的密钥（配对撤销——之后必须重新走用户配对流程）。 */
+    fun delete()
 }
 
 /** 把私钥（PKCS#8 的 Base64）存在指定目录；读取失败按「没有密钥」处理，重新生成。 */
@@ -72,9 +75,18 @@ class FileAdbKeyStore(private val directory: java.io.File) : AdbKeyStore {
 
     override fun save(key: AdbKey) {
         check(directory.isDirectory || directory.mkdirs()) { "无法创建密钥目录：$directory" }
-        file.writeBytes(Base64.getEncoder().encode(key.privateKey.encoded))
+        // M7 独立审查 F3：先建空文件并收紧权限，再写内容——消除「写入内容与收紧权限」之间的默认权限窗口
+        if (!file.exists()) check(file.createNewFile()) { "无法创建密钥文件：$file" }
         file.setReadable(false, false)
+        file.setWritable(false, false)
+        file.setExecutable(false, false)
         file.setReadable(true, true)
+        file.setWritable(true, true)
+        file.writeBytes(Base64.getEncoder().encode(key.privateKey.encoded))
+    }
+
+    override fun delete() {
+        file.delete()
     }
 
     companion object {
@@ -85,6 +97,11 @@ class FileAdbKeyStore(private val directory: java.io.File) : AdbKeyStore {
 /** 取出或生成一把密钥；已有就复用（设备授权的是公钥，换密钥等于重新配对）。 */
 class AdbKeyManager(private val store: AdbKeyStore, private val random: SecureRandom = SecureRandom()) {
     fun current(): AdbKey = store.load() ?: AdbKey.generate(random).also { store.save(it) }
+
+    /** 删除密钥（撤销配对）：之后必须重新走用户配对流程（新密钥 = 新身份）。 */
+    fun clear() {
+        store.delete()
+    }
 }
 
 /**

@@ -147,6 +147,8 @@ fun NexusConsoleScreen(
     /** ADR-025 无线调试通道：配对（可选）→ 连接 → id 读回断言。 */
     onAuthorizeWirelessChannel: suspend (host: String, connectPort: Int, pairingPort: Int?, pairingCode: String?) -> Unit = { _, _, _, _ -> },
     onDisconnectWirelessChannel: () -> Unit = {},
+    /** M7 C5-D：撤销配对（断开 + 删除配对密钥；重新连接须重新配对）。 */
+    onRevokeWirelessPairingChannel: () -> Unit = {},
     /** P11-E：钉选管理的用户显式动作（透传到权限后端分区；宿主映射到控制器）。 */
     onPinAction: (PinAction) -> Unit = {},
 ) {
@@ -185,6 +187,7 @@ fun NexusConsoleScreen(
                 onRevoke = onRevokeBuiltin,
                 onAuthorizeWireless = onAuthorizeWirelessChannel,
                 onDisconnectWireless = onDisconnectWirelessChannel,
+                onRevokeWirelessPairing = onRevokeWirelessPairingChannel,
                 onOpenPairing = { showWireless = true },
                 onCopy = { copyToClipboard(context, it) },
             )

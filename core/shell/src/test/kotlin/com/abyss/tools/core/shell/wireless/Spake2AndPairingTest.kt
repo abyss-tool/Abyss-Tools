@@ -16,7 +16,11 @@ class Spake2AndPairingTest {
 
     private fun seed(step: Int, base: Int): ByteArray = ByteArray(64) { (it * step + base).toByte() }
 
-    /** 由独立的 Python 实现按同一份 BoringSSL 源码推导出的向量。 */
+    /**
+     * 由独立的 Python 实现按 BoringSSL `spake25519.cc` 与 `x25519_sc_reduce(s[64])` 语义推导的向量
+     * （算术经 RFC 8032 Ed25519 向量与 BoringSSL M/N 常量交叉锚定；修复前误取摘要前 32 字节，
+     * 向量随之重钉——密码标量 = SHA-512(password) 完整 64 字节 mod L）。
+     */
     @Test
     fun spake2MatchesReferenceVector() {
         val password = "123456".toByteArray(Charsets.US_ASCII) + ByteArray(64) { it.toByte() }
@@ -25,18 +29,18 @@ class Spake2AndPairingTest {
 
         val alice = Spake2(Spake2.Role.ALICE, AdbPairing.CLIENT_NAME, AdbPairing.SERVER_NAME)
         val aliceMessage = alice.generateMessage(password, aliceSeed)
-        assertEquals("e781e0fb7dc03b15d150cb8069e3f4e7a97198c88b9799e170bb3f7d5d66465f", WirelessAdb.hex(aliceMessage))
+        assertEquals("75918dd890ff3b1b0ecb7b280e73a0aac969be11457ff99cfe5a5fd36d154fba", WirelessAdb.hex(aliceMessage))
 
         val bob = Spake2(Spake2.Role.BOB, AdbPairing.SERVER_NAME, AdbPairing.CLIENT_NAME)
         val bobMessage = bob.generateMessage(password, bobSeed)
-        assertEquals("73d0ee8bcb0bdbeae601f19d07c3306f8b3cbb07206dd6b11108ef48cbe4709e", WirelessAdb.hex(bobMessage))
+        assertEquals("177068b02f895eb7deea95be498225a7f0f328532a8ab7c7a47cb699e5f2c4ba", WirelessAdb.hex(bobMessage))
 
-        val expectedKey = "f3f4ed1cff5ca2fb8e560e90a7c0c6e5e1436b4da7ded66426903f9e2c58ead1" +
-            "7cf1b628d22b272f0225aeece7655f1802c6462744e45a429a4968d823456c7a"
+        val expectedKey = "b03fa4a87b3f0c46298906548e2b24e44491d88fbff91d219f09d7250e4d8785" +
+            "d27e04c72628d7ce9f97fde61f25d8d9b3a8a1cf674b185cc2c73e89e7475207"
         assertEquals(expectedKey, WirelessAdb.hex(alice.processMessage(bobMessage)))
         assertEquals(expectedKey, WirelessAdb.hex(bob.processMessage(aliceMessage)))
 
-        assertEquals("f86d61c966fb2e54ad5b55689ddbe27e", WirelessAdb.hex(Hkdf.expand(Hkdf.extract(ByteArray(0), Tls13Client.hex(expectedKey)), "adb pairing_auth aes-128-gcm key".toByteArray(Charsets.US_ASCII), 16)))
+        assertEquals("34978819e2e3b579ecc42126f9af27a9", WirelessAdb.hex(Hkdf.expand(Hkdf.extract(ByteArray(0), Tls13Client.hex(expectedKey)), "adb pairing_auth aes-128-gcm key".toByteArray(Charsets.US_ASCII), 16)))
     }
 
     @Test

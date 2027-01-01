@@ -392,6 +392,7 @@ private fun PagingScreenRouter(
                     registry.authorizeWirelessChannel(host, connectPort, pairingPort, code)
                 },
                 onDisconnectWirelessChannel = { registry.disconnectWirelessChannel() },
+                onRevokeWirelessPairingChannel = { registry.revokeWirelessPairingChannel() },
                 onPinAction = { action -> registry.privilegeCenterOrNull()?.applyPinAction(action) }, // P11-E：钉选管理（双壳成对）
             )
         }

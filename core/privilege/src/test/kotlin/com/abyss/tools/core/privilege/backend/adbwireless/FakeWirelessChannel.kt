@@ -47,4 +47,10 @@ class FakeWirelessChannel(
         endpoint = null
         return Result.success(Unit)
     }
+
+    override fun forgetPairing(): Result<Unit> {
+        endpoint = null
+        keyPresent = false
+        return Result.success(Unit)
+    }
 }
