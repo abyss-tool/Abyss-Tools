@@ -1,6 +1,7 @@
 package com.abyss.tools.core.common
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -39,20 +40,39 @@ class MirrorCatalogTest {
 
     @Test
     fun `PREFIX 镜像改写 = 前缀拼接原始 URL`() {
-        val mirror = MirrorCatalog.byId("ghfast")!!
-        assertEquals("https://ghfast.top/$releaseUrl", MirrorCatalog.rewrite(mirror, releaseUrl))
-        assertEquals("https://ghfast.top/$rawUrl", MirrorCatalog.rewrite(mirror, rawUrl))
+        val mirror = MirrorCatalog.byId("gh-proxy-org")!!
+        assertEquals("https://gh-proxy.org/$releaseUrl", MirrorCatalog.rewrite(mirror, releaseUrl))
+        assertEquals("https://gh-proxy.org/$rawUrl", MirrorCatalog.rewrite(mirror, rawUrl))
     }
+
+    /** 目录里当前没有 HOST_SWAP 镜像（raw.gitmirror.com 域名已不存在，已下架），改写逻辑仍需覆盖。 */
+    private val syntheticSwap = DownloadMirror(
+        id = "synthetic-swap",
+        label = "synthetic",
+        strategy = MirrorStrategy.HOST_SWAP,
+        swapHost = "raw.example-mirror.test",
+        appliesTo = setOf(MirrorAssetKind.RAW),
+        region = MirrorRegion.DOMESTIC,
+    )
 
     @Test
     fun `HOST_SWAP 镜像只改写 raw 域且仅替换 host`() {
-        val mirror = MirrorCatalog.byId("raw-gitmirror")!!
         assertEquals(
-            "https://raw.gitmirror.com/abyss-tool/Abyss-Plugins/main/plugins.json",
-            MirrorCatalog.rewrite(mirror, rawUrl),
+            "https://raw.example-mirror.test/abyss-tool/Abyss-Plugins/main/plugins.json",
+            MirrorCatalog.rewrite(syntheticSwap, rawUrl),
         )
         // HOST_SWAP 不服务 RELEASE 形态 → 原样返回
-        assertEquals(releaseUrl, MirrorCatalog.rewrite(mirror, releaseUrl))
+        assertEquals(releaseUrl, MirrorCatalog.rewrite(syntheticSwap, releaseUrl))
+    }
+
+    @Test
+    fun `已下架的失效镜像不再出现在目录里`() {
+        // 2026-12 实测：两个域名公共 DNS 均无解析（NXDOMAIN），排在链首会让每次下载先撞死域
+        assertNull(MirrorCatalog.byId("ghfast"))
+        assertNull(MirrorCatalog.byId("raw-gitmirror"))
+        assertFalse("ghfast.top" in MirrorCatalog.MIRROR_HOSTS)
+        assertFalse("raw.gitmirror.com" in MirrorCatalog.MIRROR_HOSTS)
+        assertTrue("gh-proxy.org" in MirrorCatalog.MIRROR_HOSTS)
     }
 
     @Test
@@ -76,18 +96,20 @@ class MirrorCatalogTest {
         assertNull(MirrorCatalog.byId(null))
         assertNull(MirrorCatalog.byId(MIRROR_AUTO))
         assertNull(MirrorCatalog.byId("nonexistent-mirror"))
-        assertNotNull(MirrorCatalog.byId("ghfast"))
+        assertNotNull(MirrorCatalog.byId("gh-proxy-org"))
     }
 
     @Test
-    fun `forAsset RELEASE 不含纯 raw 镜像 RAW 含全部可服务镜像`() {
+    fun `forAsset 只返回可服务该形态的镜像且 DIRECT 恒在列`() {
         val releaseMirrors = MirrorCatalog.forAsset(MirrorAssetKind.RELEASE)
         assertTrue(releaseMirrors.all { MirrorAssetKind.RELEASE in it.appliesTo })
-        assertTrue(releaseMirrors.none { it.id == "raw-gitmirror" })
+        assertTrue(releaseMirrors.contains(MirrorCatalog.DIRECT)) // DIRECT 恒在列
 
         val rawMirrors = MirrorCatalog.forAsset(MirrorAssetKind.RAW)
-        assertTrue(rawMirrors.any { it.id == "raw-gitmirror" })
-        assertTrue(rawMirrors.contains(MirrorCatalog.DIRECT)) // DIRECT 恒在列
+        assertTrue(rawMirrors.all { MirrorAssetKind.RAW in it.appliesTo })
+        assertTrue(rawMirrors.contains(MirrorCatalog.DIRECT))
+        // 反代排在前、直连殿底（大陆网络直连几乎必败，只作兜底）
+        assertEquals(MirrorCatalog.DIRECT, releaseMirrors.last())
     }
 
     // ── 还原闭环（FetchHostPolicy 联动的信任基础）────────────────────
@@ -101,7 +123,7 @@ class MirrorCatalogTest {
 
     @Test
     fun `HOST_SWAP 改写可还原原始 raw URL`() {
-        val mirror = MirrorCatalog.byId("raw-gitmirror")!!
+        val mirror = syntheticSwap
         val rewritten = MirrorCatalog.rewrite(mirror, rawUrl)
         assertEquals(rawUrl, MirrorCatalog.originalUrlOf(rewritten))
     }
@@ -121,7 +143,8 @@ class MirrorCatalogTest {
             .map { it.host }
             .toSet()
         assertEquals(expected, MirrorCatalog.MIRROR_HOSTS)
-        assertTrue("ghfast.top" in MirrorCatalog.MIRROR_HOSTS)
+        assertTrue("gh-proxy.org" in MirrorCatalog.MIRROR_HOSTS)
+        assertTrue("ghfast.top" !in MirrorCatalog.MIRROR_HOSTS)
         assertTrue("github.com" !in MirrorCatalog.MIRROR_HOSTS) // 直连域不在镜像白名单
     }
 

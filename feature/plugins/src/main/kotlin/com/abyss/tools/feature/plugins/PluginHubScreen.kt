@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AbyssChannels
 import com.abyss.tools.core.common.MIRROR_AUTO
@@ -128,6 +129,8 @@ fun PluginHubScreen(
     shizuposedStatus: StateFlow<ShizuposedStatus?>? = null,
     onRefreshRuntimeEnvironment: () -> Unit = {},
     onOpenShizuku: (() -> Unit)? = null,
+    /** 底部导航栏 + 手势区的让位（宿主壳按实际栏高传入；列表内容在栏下方收尾，不被盖住）。 */
+    bottomClearance: Dp = 0.dp,
 ) {
     var indexState by remember { mutableStateOf<UiState<PluginIndex>>(UiState.Loading) }
     var retryKey by remember { mutableStateOf(0) }
@@ -278,7 +281,9 @@ fun PluginHubScreen(
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
                             start = 20.dp,
                             end = 20.dp,
-                            bottom = 32.dp,
+                            // 底部让位：此前固定 32dp，窄屏的悬浮底栏（约 80dp + 手势区）盖住列表最后一段，
+                            // 排在末尾的插件卡与它们的操作都够不着 —— 「插件页滑不到最下面」的根因。
+                            bottom = bottomClearance + 16.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {

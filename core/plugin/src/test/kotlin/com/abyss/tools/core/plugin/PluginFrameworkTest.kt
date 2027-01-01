@@ -477,6 +477,32 @@ class PluginFrameworkTest {
         assertTrue(!installer.isInstalled("abyss-plugin-app-builder"))
     }
 
+    @Test
+    fun `APK 一条龙 - 缓存里已有校验通过的安装包时重试不再下载`() = runTest {
+        val root = tmp.newFolder("plugins-apk-cache")
+        var installAttempts = 0
+        val flakyGateway = object : ApkInstallGateway {
+            override fun install(apk: File): Result<Unit> =
+                if (installAttempts++ == 0) Result.failure(SecurityException("系统安装器拒绝")) else Result.success(Unit)
+        }
+        var downloads = 0
+        val counting = object : com.abyss.tools.core.update.HttpTransport {
+            override fun get(url: String): String = "{}"
+            override fun download(url: String, dest: File, onProgress: (Long, Long) -> Unit) {
+                downloads++
+                dest.writeBytes(byteArrayOf(1))
+            }
+        }
+        val installer = PluginInstaller(root, counting, flakyGateway)
+
+        // 第一次：下载成功、系统安装器拒绝（安装包留在缓存里）
+        assertTrue(installer.installApkPlugin(entry = apkEntry()).isFailure)
+        assertEquals(1, downloads)
+        // 第二次：复用缓存里校验通过的安装包，不再下载
+        assertTrue(installer.installApkPlugin(entry = apkEntry()).isSuccess)
+        assertEquals("重试应复用缓存里校验通过的安装包", 1, downloads)
+    }
+
     private fun fakeTransport() = object : com.abyss.tools.core.update.HttpTransport {
         override fun get(url: String): String = "{}"
         override fun download(url: String, dest: File, onProgress: (Long, Long) -> Unit) {

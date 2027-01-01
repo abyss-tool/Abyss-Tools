@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -76,7 +77,8 @@ internal fun LinuxRuntimeSectionCard(
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                 when (status.remedy) {
-                    LinuxRuntimeRemedy.INSTALL -> TextButton(onClick = onInstall) { Text("去安装") }
+                    // 未安装时这是整张卡唯一要做的动作：用实心主按钮，而不是和次要动作同样式的文字按钮
+                    LinuxRuntimeRemedy.INSTALL -> Button(onClick = onInstall) { Text("安装 Linux 运行环境") }
                     LinuxRuntimeRemedy.OPEN_PLUGIN -> TextButton(onClick = onOpenPlugin) { Text("打开 Linux 插件") }
                     LinuxRuntimeRemedy.AUTHORIZE_SHIZUKU -> TextButton(onClick = onOpenPlugin) { Text("去授权") }
                     LinuxRuntimeRemedy.UPGRADE_HOST -> TextButton(onClick = onOpenPlugin) { Text("查看 Linux 插件") }

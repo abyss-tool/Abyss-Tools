@@ -518,6 +518,8 @@ private fun PagingScreenRouter(
             onMirrorPreference = { settings.downloadMirror = it },
             title = "插件",
             agentRelease = registry.agentRelease,
+            // FR-018：内容在底栏（BNV 栏高 + IME inset）下方收尾，不被栏盖住
+            bottomClearance = bottomClearance,
         )
 
         is Screen.PluginDetail -> PluginDetailScreen(
@@ -528,6 +530,7 @@ private fun PagingScreenRouter(
             backdrop = null,
             onBack = { backStack.pop() },
             onPluginsChanged = bumpPluginState,
+            bottomClearance = bottomClearance,
             onEnterPlugin = if (screen.pluginId == "abyss-plugin-virus-guard") {
                 { PluginAppLauncher.launch(appContext, "com.abyss.plugin.virusguard") }
             } else {
