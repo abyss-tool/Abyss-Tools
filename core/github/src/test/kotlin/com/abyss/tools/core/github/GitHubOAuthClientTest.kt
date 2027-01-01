@@ -60,7 +60,7 @@ class GitHubOAuthClientTest {
     }
 
     @Test
-    fun `授权码换 token 后每次都重新向 /user 验身份`() {
+    fun `授权码换 token 后每次都重新向用户端点验身份`() {
         var userCalls = 0
         withServer({ path, _, form, headers ->
             when (path) {
