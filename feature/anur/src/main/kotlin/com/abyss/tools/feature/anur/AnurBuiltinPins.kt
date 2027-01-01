@@ -34,6 +34,12 @@ object AnurBuiltinPins : AnurPinTable {
     override fun isPinned(sha256Hex: String): Boolean = sha256Hex in PINS.values
 
     /**
+     * 仓库条目声明的整包哈希若命中随包资产，返回该资产文件名 —— 内置模块的字节本来就在 APK 里，
+     * 从「模块仓库」重装时不必再经网络（github.com 在部分地区不可达）。null = 没有随包副本，走下载。
+     */
+    fun assetNameFor(sha256Hex: String): String? = PINS.entries.firstOrNull { it.value == sha256Hex }?.key
+
+    /**
      * 随包示例要不要装到这台设备上：没装 → 装；装的是旧版本 → 升级（同意过的 L1 能力与
      * 停用状态由安装流程保留）；已是同版本、用户自己装了更新的版本、或装机记录的版本号
      * 读不懂 → 不动（不替用户降级，也不覆盖看不懂的东西）。

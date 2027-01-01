@@ -29,6 +29,7 @@ import java.nio.ByteBuffer
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -370,6 +371,34 @@ class AnurRepositoryTest {
         assertTrue("预发布排在正式版之前", AnurBuiltinPins.shouldInstall("1.2.0-beta.1", "1.2.0"))
         assertFalse("同版本不动", AnurBuiltinPins.shouldInstall("1.2.0", "1.2.0"))
         assertFalse("不替用户降级", AnurBuiltinPins.shouldInstall("1.3.0", "1.2.0"))
+    }
+
+    @Test
+    fun `仓库条目的整包哈希命中固定表才能用随包资产；没有命中就没有`() {
+        assertEquals("perf-mode.anur", AnurBuiltinPins.assetNameFor("9d77f90fa15576be5e56a1fc72de0ddeed35b6685d6d78f21b0d048d294933b4"))
+        assertEquals("battery-report.anur", AnurBuiltinPins.assetNameFor("0cb23aa13fa3297f0b3fbd674472f1424c860395bda69bbf8daa43cf4b8f5c08"))
+        assertNull("大写 / 不全 / 未登记的哈希都不命中", AnurBuiltinPins.assetNameFor("9D77F90F"))
+        assertNull(AnurBuiltinPins.assetNameFor("0".repeat(64)))
+    }
+
+    @Test
+    fun `随包字节必须与仓库登记的字节数和 SHA-256 同时一致才当作登记的那个包`() {
+        val bytes = "BUNDLED".toByteArray()
+        val entry = com.abyss.tools.core.anur.AnurRegistryEntry(
+            id = "abyss.sample.x", name = "x", version = "1.0.0", kind = "toy", category = "toy", summary = "s",
+            author = com.abyss.tools.core.anur.AnurRegistryAuthor("a", "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc="),
+            capabilities = listOf("ui.toast"), risk = "L0", minApp = "0.12.80", official = true, builtin = true,
+            source = "https://github.com/abyss-tool/Abyss-Tools",
+            download = com.abyss.tools.core.anur.AnurRegistryDownload(
+                "https://github.com/abyss-tool/Abyss-Modules/releases/download/x/x.anur",
+                com.abyss.tools.core.anur.AnurHashes.sha256Hex(bytes), bytes.size.toLong(),
+            ),
+            publishedAt = "2027-01-01",
+        )
+        assertArrayEquals(bytes, acceptBundled(bytes, entry))
+        assertNull("内容不同", acceptBundled("BUNDLEX".toByteArray(), entry))
+        assertNull("字节数不同", acceptBundled("BUNDLED!".toByteArray(), entry.copy(download = entry.download.copy(sizeBytes = 99))))
+        assertNull("哈希登记不同", acceptBundled(bytes, entry.copy(download = entry.download.copy(sha256 = "0".repeat(64)))))
         assertFalse("装机记录的版本号读不懂就不动", AnurBuiltinPins.shouldInstall("v1.1", "1.2.0"))
         assertFalse("随包版本号读不懂也不动", AnurBuiltinPins.shouldInstall("1.1.0", "v1.2"))
     }

@@ -2,6 +2,8 @@ package com.abyss.tools.feature.anur
 
 import com.abyss.tools.core.anur.AnurHashes
 import com.abyss.tools.core.anur.AnurModuleRecord
+import com.abyss.tools.core.anur.AnurPackageReader
+import com.abyss.tools.core.anur.AnurReadResult
 import com.abyss.tools.core.anur.AnurRegistryEntry
 import com.abyss.tools.core.anur.AnurRegistryIndex
 import com.abyss.tools.core.anur.AnurRegistryParseResult
@@ -67,8 +69,9 @@ sealed interface AnurPackageResult {
  * 纪律：
  *  - 索引原文必须来自已验签的传输（[AnurStoreTransport.getIndex]）；解析后每条条目再过
  *    [AnurRegistryPolicy]（fail-closed：不合规条目进 `rejected`，不展示、不可装）；
- *  - 下载的包先比对字节数与整包 SHA-256，再交给模块仓库的安装链 —— 安装链自己还会验
- *    ANUR-1 结构 / 哈希清单 / 作者签名，这里不替代它；
+ *  - 下载的包先比对字节数与整包 SHA-256，再读包内清单与条目逐项比对（id / 版本 / 作者公钥 /
+ *    能力不少报），最后交给模块仓库的安装链 —— 安装链自己还会验 ANUR-1 结构 / 哈希清单 /
+ *    作者签名，这里不替代它；
  *  - 缓存目录里不留长期文件：包读入内存后即删除。
  */
 class AnurStoreRepository(
@@ -160,7 +163,13 @@ class AnurStoreRepository(
                 if (AnurHashes.sha256Hex(bytes) != entry.download.sha256) {
                     AnurPackageResult.Failed("包校验不符（SHA-256）")
                 } else {
-                    AnurPackageResult.Fetched(bytes, entry)
+                    // 字节对了，再看「装的是不是登记的那个」：包内清单 ↔ 条目逐项比对（仓库侧 P3 / P4 的宿主复刻）
+                    when (val read = AnurPackageReader.read(bytes)) {
+                        is AnurReadResult.Rejected -> AnurPackageResult.Failed("包无法读取：${read.detail}")
+                        is AnurReadResult.Read -> AnurRegistryPolicy.packageMismatch(read.pkg.manifest, entry)
+                            ?.let { AnurPackageResult.Failed("包与仓库登记不一致：$it") }
+                            ?: AnurPackageResult.Fetched(bytes, entry)
+                    }
                 }
             } catch (e: IOException) {
                 dest.delete()

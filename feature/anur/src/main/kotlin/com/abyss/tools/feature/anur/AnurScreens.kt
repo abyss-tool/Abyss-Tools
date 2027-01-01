@@ -2,6 +2,10 @@
 
 package com.abyss.tools.feature.anur
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.anur.AnurHashes
 import com.abyss.tools.core.anur.AnurInstallResult
 import com.abyss.tools.core.anur.AnurModuleRecord
 import com.abyss.tools.core.anur.AnurModuleState
@@ -83,39 +88,66 @@ fun AnurScreen(
     var installNote by remember { mutableStateOf<String?>(null) }
     var pendingL1Module by remember { mutableStateOf<String?>(null) }
     var installing by remember { mutableStateOf(false) }
+    var updatingAll by remember { mutableStateOf(false) }
 
     /**
-     * 安装一个模块包。读文件、验签、自检都可能要几秒，全部放后台线程（自检上限 5 秒，
-     * 在主线程上跑会卡住界面）；结果回主线程弹提示。来源有三个：SAF 选的文件、文件
-     * 管理器「打开方式」送来的包、模块仓库下载的包 —— 三条路在这里汇成一条安装链。
+     * 安装一个模块包并回报结果。读文件、验签、自检都可能要几秒，全部放后台线程（自检上限 5 秒，
+     * 在主线程上跑会卡住界面）；结果回主线程弹提示。来源有四个：SAF 选的文件、文件管理器
+     * 「打开方式」送来的包、模块仓库下载的包、随 APK 内置的包 —— 几条路在这里汇成一条安装链。
+     * 返回是否装上（「全部更新」据此计数）。
      */
-    val installPackage: (ByteArray?) -> Unit = { bytes ->
-        installing = true
-        scope.launch(Dispatchers.IO) {
-            val result = bytes?.let(repository::install)
-            withContext(Dispatchers.Main) {
-                installing = false
-                when {
-                    bytes == null -> installNote = "读取文件失败"
-                    result is AnurInstallResult.Installed -> {
-                        installNote = if (result.replaced) "已升级到 ${result.record.version}" else "已安装 ${result.record.name}"
-                        pendingL1Module = result.record.id
-                    }
-                    result is AnurInstallResult.Rejected -> installNote = "拒绝安装：${result.detail}"
-                    result is AnurInstallResult.Failed -> installNote = "安装失败：${result.message}"
+    suspend fun installBytes(bytes: ByteArray?): Boolean {
+        val result = withContext(Dispatchers.IO) { bytes?.let(repository::install) }
+        withContext(Dispatchers.Main) {
+            installing = false
+            when {
+                bytes == null -> installNote = "读取文件失败"
+                result is AnurInstallResult.Installed -> {
+                    // 批量更新时逐个弹窗太吵：批次进行中只记成功，结束一并汇报
+                    if (!updatingAll) installNote = if (result.replaced) "已升级到 ${result.record.version}" else "已安装 ${result.record.name}"
+                    pendingL1Module = result.record.id
                 }
+                result is AnurInstallResult.Rejected -> installNote = "拒绝安装：${result.detail}"
+                result is AnurInstallResult.Failed -> installNote = "安装失败：${result.message}"
             }
+        }
+        return result is AnurInstallResult.Installed
+    }
+
+    fun installPackage(bytes: ByteArray?) {
+        installing = true
+        scope.launch { installBytes(bytes) }
+    }
+
+    /**
+     * 模块仓库安装：内置模块直接用 APK 里的那份字节（整包哈希必须与仓库登记一致），其余先下载并
+     * 核对字节（字节数 / SHA-256 / 包内清单 ↔ 条目），再走与侧载完全相同的安装链。返回是否装上。
+     */
+    suspend fun installFromStore(entry: AnurRegistryEntry): Boolean {
+        val bundled = withContext(Dispatchers.IO) { bundledBytes(context, entry) }
+        val bytes = bundled ?: when (val fetched = store.fetchPackage(entry)) {
+            is AnurPackageResult.Fetched -> fetched.bytes
+            is AnurPackageResult.Failed -> {
+                withContext(Dispatchers.Main) { installNote = fetched.reason }
+                null
+            }
+        }
+        return bytes != null && installBytes(bytes)
+    }
+
+    fun updateAll(entries: List<AnurRegistryEntry>) {
+        updatingAll = true
+        scope.launch {
+            var ok = 0
+            for (entry in entries) if (installFromStore(entry)) ok++
+            updatingAll = false
+            installNote = "已更新 $ok / ${entries.size} 个模块"
         }
     }
 
-    /** 模块仓库安装：先下载并核对字节（SHA-256），再走与侧载相同的安装链。 */
-    val installFromStore: (AnurRegistryEntry) -> Unit = { entry ->
-        scope.launch {
-            when (val fetched = store.fetchPackage(entry)) {
-                is AnurPackageResult.Fetched -> installPackage(fetched.bytes)
-                is AnurPackageResult.Failed -> installNote = fetched.reason
-            }
-        }
+    val openUrl: (String) -> Unit = { url ->
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { Toast.makeText(context, "没有能打开链接的应用", Toast.LENGTH_SHORT).show() }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -174,8 +206,11 @@ fun AnurScreen(
             if (tab == AnurLibraryTab.STORE) {
                 AnurStoreTab(
                     store = store,
-                    onInstall = installFromStore,
+                    onInstall = { entry -> installing = true; scope.launch { installFromStore(entry) } },
                     onOpenModule = onOpenModule,
+                    onUpdateAll = ::updateAll,
+                    onOpenUrl = openUrl,
+                    updatingAll = updatingAll,
                     bottomClearance = bottomClearance,
                 )
             } else if (modules.isEmpty()) {
@@ -235,6 +270,23 @@ fun AnurScreen(
         }
     }
 }
+
+/**
+ * 内置模块的字节 APK 里本来就有（整包哈希命中固定表 [AnurBuiltinPins]）：从「模块仓库」重装时
+ * 直接读资产，不必再经网络（github.com 在部分地区不可达）。资产必须与仓库登记的 SHA-256 逐位
+ * 一致，否则仍按普通条目下载 —— 不以「随包」为由放行任何不同的字节。读不到返回 null。
+ */
+internal fun bundledBytes(context: Context, entry: AnurRegistryEntry): ByteArray? {
+    val asset = AnurBuiltinPins.assetNameFor(entry.download.sha256) ?: return null
+    val bytes = runCatching {
+        context.assets.open("${AnurBuiltinPins.ASSET_DIR}/$asset").use { it.readBytes() }
+    }.getOrNull() ?: return null
+    return acceptBundled(bytes, entry)
+}
+
+/** 随包字节要同时满足字节数与 SHA-256 与仓库登记一致，才算「就是登记的那个包」。 */
+internal fun acceptBundled(bytes: ByteArray, entry: AnurRegistryEntry): ByteArray? =
+    bytes.takeIf { it.size.toLong() == entry.download.sizeBytes && AnurHashes.sha256Hex(it) == entry.download.sha256 }
 
 /** 「已安装」页签的空态。 */
 @Composable
