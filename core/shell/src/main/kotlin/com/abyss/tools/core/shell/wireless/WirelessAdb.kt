@@ -301,13 +301,20 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
          * 上（data_length 越界）→ `FdConnection::Read` 失败 → 毫秒级拆连接
          * （r11 根因⑩；真 adb 客户端同款回发，见 adb.cpp ADB_HOST case A_STLS
          * `send_tls_request` + `adb_auth_tls_handshake`）。
+         *
+         * 不变量（复审 P3）：前奏读侧恰好消费 STLS 帧即止，**禁止 read ahead**——
+         * adbd 发完 STLS 后没有任何后续明文（等服务端握手），这是缓冲流预读不吞
+         * TLS 字节、wrap 后不丢包的前提。
          */
         fun stlsPrelude(socket: Socket) {
             val prelude = AdbConnection(socket)
             prelude.writePacket(A_CNXN, VERSION, MAX_PAYLOAD, "host::features=shell_v2,cmd".toByteArray(Charsets.US_ASCII))
             val packet = prelude.readPacket()
-            if (packet.command != A_STLS || packet.arg0 < STLS_VERSION_MIN) {
+            if (packet.command != A_STLS) {
                 throw IOException("ADB 协议异常：期望 STLS（无线通道升级请求），收到 0x%08x".format(packet.command))
+            }
+            if (packet.arg0 < STLS_VERSION_MIN) {
+                throw IOException("ADB 协议异常：STLS 版本过低 0x%08x（需 ≥ 0x%08x）".format(packet.arg0, STLS_VERSION_MIN))
             }
             // A_STLS echo：adbd 读线程见此包即停、转入 TLS 握手；echo 落盘（flush）后紧接 ClientHello
             prelude.writePacket(A_STLS, STLS_VERSION, 0, ByteArray(0))

@@ -377,6 +377,11 @@ class SecureAdbKeyStoreEmulatorTest {
         val arg0 = buffer.int
         val arg1 = buffer.int
         val length = buffer.int
+        buffer.int // data_check：与真实 adbd 一致不校验
+        val magic = buffer.int
+        // 镜像真实 adbd 双重校验（check_header + FdConnection::Read）——生产 writePacket 的 magic/长度回归钉子（复审 P1）
+        check(magic == command.inv()) { "假设备读侧：magic 不匹配（command=0x%08x）——生产 writePacket 回归".format(command) }
+        check(length in 0..AdbConnection.MAX_PAYLOAD) { "假设备读侧：data_length 越界 $length" }
         val payload = ByteArray(length)
         input.readFully(payload)
         return DevicePacket(command, arg0, arg1, payload)
