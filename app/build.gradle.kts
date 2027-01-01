@@ -3,6 +3,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
         alias(libs.plugins.kotlin.compose)
+    // ADR-026：AppFunctions（Android MCP）元数据由 KSP 生成——本仓唯一的 KSP 使用点，见 AGENTS.md 模块纪律 5 的例外说明
+    alias(libs.plugins.ksp)
 }
 
 // ── 版本单一事实源：AppInfo.kt（评审 #13）────────────────────────────
@@ -39,6 +41,9 @@ android {
         // 设备 / 模拟器上执行。被测 debug / release APK 零改动：测试依赖全部
         // 以 androidTestImplementation 落入测试 APK，不进发行包。
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 转义反斜杠与引号，防止 Secret 内容破坏字面量（#506）
+        val oauthClientId = (System.getenv("GITHUB_OAUTH_CLIENT_ID") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "GITHUB_OAUTH_CLIENT_ID", "\"$oauthClientId\"")
     }
 
     // ── 发布签名（v0.6.0 起口令与 keystore 出库，经机密注入）────────────
@@ -119,6 +124,8 @@ android {
 
     buildFeatures {
         compose = true
+        // GitHub OAuth Client ID（公开信息）：CI 从仓库 Secret 注入；本地 / 未配置回落常量
+        buildConfig = true
     }
 }
 
@@ -129,6 +136,11 @@ kotlin {
 }
 
 dependencies {
+    // ADR-026 AppFunctions（Android MCP）：把深渊工具登记为设备上的代理工具提供者；
+    // 元数据由 KSP 处理器从 @AppFunctionDeclaration 生成（编译期，不引入运行时反射）
+    implementation(libs.androidx.appfunctions)
+    ksp(libs.androidx.appfunctions.compiler)
+
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:device")) // N-DPR-001 FR-008：设备读数模型 + 组合层（P3）
@@ -136,6 +148,8 @@ dependencies {
     implementation(project(":core:appearance")) // ARC-013：AbyssRoot 背景层 + LocalAppearanceSettings 注入
     implementation(project(":core:wallpaper-bridge")) // N-WP-008 M0：T0 透传（FLAG_SHOW_WALLPAPER）+ T1 语义色接线
     implementation(project(":core:update"))
+    implementation(project(":core:github")) // GitHub 登录 / 反馈（ServiceRegistry 装配）
+    implementation(libs.okhttp) // GitHub OAuth 客户端
     implementation(project(":core:plugin"))
     implementation(project(":core:shell"))
     implementation(project(":core:privilege"))

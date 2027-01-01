@@ -67,4 +67,18 @@ class AdbWirelessBackendTest {
         assertTrue(backend.channelSnapshot().pairedKeyPresent)
         assertTrue(backend.verifyGrantedCapabilities().isFailure)
     }
+
+    /** M7 C5-D：撤销配对是彻底撤销——密钥一并删除，重新使用必须重新配对。 */
+    @Test fun revokePairingClearsKeyEndpointAndAssertion() = runBlocking {
+        val channel = FakeWirelessChannel()
+        val backend = backend(channel)
+        backend.authorize("192.168.1.8", 37123, 41235, "123456").getOrThrow()
+        backend.revokePairing().getOrThrow()
+        assertEquals(null, backend.asserted)
+        assertFalse(backend.channelSnapshot().connected)
+        assertFalse(backend.channelSnapshot().pairedKeyPresent)
+        // 密钥已删：再请求授权必须回到「未配对」人话路径，而不是复活旧授权
+        val failure = backend.requestAuthorization().exceptionOrNull()!!
+        assertTrue(failure.message!!.contains("未配对"))
+    }
 }

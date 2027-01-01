@@ -40,56 +40,56 @@ class SignalThresholdCommandsTest {
     // ── 命令形态 ─────────────────────────────────────────────────────
 
     @Test
-    fun `写入与读取命令形态稳定`() {
+    fun `写入与读取命令走 cmd phone cc`() {
         assertEquals(
-            "settings put system 5g_nr_ssrsrp_thresholds_int_array [-115,-105,-95,-85]",
+            "cmd phone cc set-value 5g_nr_ssrsrp_thresholds_int_array -115 -105 -95 -85",
             SignalThresholdCommands.setSsrsrpThresholds(listOf(-115, -105, -95, -85)),
         )
         assertEquals(
-            "settings get system 5g_nr_ssrsrp_thresholds_int_array",
+            "cmd phone cc get-value 5g_nr_ssrsrp_thresholds_int_array",
             SignalThresholdCommands.readSsrsrpThresholds(),
         )
+        // 恢复 = 写回原值；没有快照时写 AOSP 默认门限
         assertEquals(
-            "settings delete system 5g_nr_ssrsrp_thresholds_int_array",
+            "cmd phone cc set-value 5g_nr_ssrsrp_thresholds_int_array -110 -90 -80 -65",
             SignalThresholdCommands.resetSsrsrpThresholds(),
+        )
+        assertEquals(
+            "cmd phone cc set-value 5g_nr_ssrsrp_thresholds_int_array -100 -90 -80 -70",
+            SignalThresholdCommands.resetSsrsrpThresholds(listOf(-100, -90, -80, -70)),
         )
     }
 
     @Test
     fun `增强开关命令形态与重置`() {
-        assertEquals("settings put system inflate_signal_strength 1", SignalThresholdCommands.setInflateSignalStrength(true))
-        assertEquals("settings put system inflate_signal_strength 0", SignalThresholdCommands.setInflateSignalStrength(false))
-        assertEquals("settings get system inflate_signal_strength", SignalThresholdCommands.readInflateSignalStrength())
-        assertEquals("settings delete system inflate_signal_strength", SignalThresholdCommands.resetInflateSignalStrength())
+        assertEquals("cmd phone cc set-value inflate_signal_strength_bool true", SignalThresholdCommands.setInflateSignalStrength(true))
+        assertEquals("cmd phone cc set-value inflate_signal_strength_bool false", SignalThresholdCommands.setInflateSignalStrength(false))
+        assertEquals("cmd phone cc get-value inflate_signal_strength_bool", SignalThresholdCommands.readInflateSignalStrength())
+        assertEquals("cmd phone cc set-value inflate_signal_strength_bool false", SignalThresholdCommands.resetInflateSignalStrength())
+        assertEquals("cmd phone cc set-value inflate_signal_strength_bool true", SignalThresholdCommands.resetInflateSignalStrength(true))
     }
 
     // ── 回读解析（坏值 null，不猜）────────────────────────────────────
 
     @Test
-    fun `回读解析支持带空格与紧凑两种形态`() {
-        assertEquals(
-            listOf(-115, -105, -95, -85),
-            SignalThresholdCommands.parseThresholds("[-115, -105, -95, -85]"),
-        )
-        assertEquals(
-            listOf(-110, -90, -80, -65),
-            SignalThresholdCommands.parseThresholds("[-110,-90,-80,-65]"),
-        )
+    fun `回读解析认 cmd phone cc 的 KEY TYPE value 行`() {
+        val line = "5g_nr_ssrsrp_thresholds_int_array                              INT_ARRAY       -115 -105 -95 -85"
+        assertEquals(listOf(-115, -105, -95, -85), SignalThresholdCommands.parseThresholds(line))
     }
 
     @Test
-    fun `回读坏值返回 null（缺括号、非数字、缺省 null、元数不足）`() {
+    fun `回读坏值返回 null（空值、非数字、缺省 null、元数不足）`() {
         assertNull(SignalThresholdCommands.parseThresholds("null"))
-        assertNull(SignalThresholdCommands.parseThresholds("-115,-105,-95,-85"))
-        assertNull(SignalThresholdCommands.parseThresholds("[abc,def,ghi,jkl]"))
-        assertNull(SignalThresholdCommands.parseThresholds("[-115,-105,-85]"))
+        assertNull(SignalThresholdCommands.parseThresholds("5g_nr_ssrsrp_thresholds_int_array  INT_ARRAY  null"))
+        assertNull(SignalThresholdCommands.parseThresholds("5g_nr_ssrsrp_thresholds_int_array  INT_ARRAY  a b c d"))
+        assertNull(SignalThresholdCommands.parseThresholds("5g_nr_ssrsrp_thresholds_int_array  INT_ARRAY  -115 -105 -85"))
     }
 
     @Test
-    fun `0 与 1 解析与 SignalCommands 同纪律`() {
-        assertEquals(true, SignalThresholdCommands.parseFlag("1"))
-        assertEquals(false, SignalThresholdCommands.parseFlag("0"))
-        assertNull(SignalThresholdCommands.parseFlag("null"))
+    fun `布尔回读解析与 SignalCommands 同纪律`() {
+        assertEquals(true, SignalThresholdCommands.parseFlag("inflate_signal_strength_bool  BOOLEAN  true"))
+        assertEquals(false, SignalThresholdCommands.parseFlag("inflate_signal_strength_bool  BOOLEAN  false"))
+        assertNull(SignalThresholdCommands.parseFlag("inflate_signal_strength_bool  BOOLEAN  null"))
         assertNull(SignalThresholdCommands.parseFlag(""))
     }
 

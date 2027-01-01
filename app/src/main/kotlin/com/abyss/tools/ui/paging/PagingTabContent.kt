@@ -25,8 +25,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.MpkgOpenAssociation
 import com.abyss.tools.ServiceRegistry
-import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.Capability
+import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
@@ -86,6 +86,8 @@ import com.abyss.tools.feature.polyglot.PolyglotScreen
 import com.abyss.tools.feature.qrcraft.QrCraftScreen
 import com.abyss.tools.feature.sandbox.SandboxScreen
 import com.abyss.tools.feature.settings.AppearanceDetailScreen
+import com.abyss.tools.feature.settings.ThemeHubScreen
+import com.abyss.tools.feature.settings.ThemeSettingsScreen
 import com.abyss.tools.feature.settings.MpkgScanScreen
 import com.abyss.tools.feature.settings.SettingsRepository
 import com.abyss.tools.feature.settings.SettingsScreen
@@ -392,6 +394,7 @@ private fun PagingScreenRouter(
                     registry.authorizeWirelessChannel(host, connectPort, pairingPort, code)
                 },
                 onDisconnectWirelessChannel = { registry.disconnectWirelessChannel() },
+                onRevokeWirelessPairingChannel = { registry.revokeWirelessPairingChannel() },
                 onPinAction = { action -> registry.privilegeCenterOrNull()?.applyPinAction(action) }, // P11-E：钉选管理（双壳成对）
             )
         }
@@ -399,6 +402,7 @@ private fun PagingScreenRouter(
         // FEAT-048 anurjs：模块库 / 详情与运行容器 / 审计接线台（第 5 个 tab）
         Screen.Anur -> AnurScreen(
             repository = registry.anurRegistry.repository,
+            store = registry.anurStoreRepository,
             onOpenModule = { backStack.push(Screen.AnurDetail(it)) },
             onOpenAudit = { backStack.push(Screen.AnurAudit) },
             bottomClearance = bottomClearance,
@@ -440,6 +444,9 @@ private fun PagingScreenRouter(
             onOpenAppearanceDetail = { pageId ->
                 backStack.push(Screen.AppearanceDetail(pageId))
             },
+            onOpenThemeHub = { backStack.push(Screen.ThemeHub) },
+            announcements = registry.announcements,
+            githubAuth = registry.githubAuth,
             // N-NXS-001：归墟引擎摘要与控制台入口（设置 → 权限分区，双壳同构；
             // M4 起直达控制台独立页）
             nexusSummary = rememberNexusPermissionSummary(),
@@ -470,6 +477,21 @@ private fun PagingScreenRouter(
                         )
                     }
             },
+        )
+
+        // 主题中心 / 主题设置页（双壳同构，旧壳 AbyssRoot 同款接线）
+        Screen.ThemeHub -> ThemeHubScreen(
+            settings = registry.settings,
+            onBack = { backStack.pop() },
+            onOpenThemeSettings = { id -> backStack.push(Screen.ThemeSettings(id.name)) },
+            onOpenAppearanceDetail = { pageId -> backStack.push(Screen.AppearanceDetail(pageId)) },
+        )
+        is Screen.ThemeSettings -> ThemeSettingsScreen(
+            themeId = screen.themeId,
+            settings = registry.settings,
+            hudTheme = registry.hudTheme,
+            onBack = { backStack.pop() },
+            onOpenAppearanceDetail = { pageId -> backStack.push(Screen.AppearanceDetail(pageId)) },
         )
 
         Screen.MpkgScan -> MpkgScanScreen(
@@ -526,37 +548,9 @@ private fun PagingScreenRouter(
         )
 
         is Screen.Tool -> {
-            // 门禁裁决 + 会话内粘性（NB-30 同款语义，镜像自旧壳）
-            val gateTool = ToolCatalog.byId(screen.toolId)
-            val allowedNow = privilegeSnapshot.allows(gateTool?.access?.required ?: emptySet())
-            val gateKey = screen.stateKey()
-            if (!screen.ungated && gateTool != null && allowedNow) {
-                backStack.markGatePassed(gateKey)
-            }
-            val gateOpen = screen.ungated || gateTool == null || allowedNow ||
-                backStack.isGatePassed(gateKey)
-            if (gateTool != null && !gateOpen) {
-                val anyModeUsable = gateTool.access.modes
-                    .filterNot { Capability.SHIZUKU_SHELL in it.required }
-                    .filterNot { it.deprecated }
-                    .any { privilegeSnapshot.allows(it.required) }
-                ToolScreen(
-                    toolId = screen.toolId,
-                    onOpenPlugin = { pluginId ->
-                        if (pluginId.isBlank()) controller.selectTab(2, smooth = true)
-                        else backStack.push(Screen.PluginDetail(pluginId))
-                    },
-                    onBack = { backStack.pop() },
-                    snapshot = privilegeSnapshot,
-                    onOpenCapability = onOpenCapability,
-                    installedPluginIds = installedPluginIds,
-                    onEnterUngated = if (anyModeUsable) {
-                        { backStack.replace(Screen.Tool(screen.toolId, ungated = true)) }
-                    } else {
-                        null
-                    },
-                )
-            } else when (screen.toolId) {
+            // 「以受限模式进入」已取消：工具页一律直达；缺少特权通道时由功能页与
+            // 执行流水如实给出输出提示（不再在路由层拦截）。
+            when (screen.toolId) {
                 ToolCatalog.ID_BATTERY_DISGUISE -> BatterySpoofScreen(
                     shizukuStatus = shizukuStatus,
                     gateway = registry.nexusShellGateway,

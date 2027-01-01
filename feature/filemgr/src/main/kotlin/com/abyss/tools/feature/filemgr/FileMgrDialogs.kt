@@ -21,15 +21,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.InfoRow
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
- * 文件管理器全部对话框（状态驱动，N-RECV-001 删除确认文案与回收站语义同步）。
+ * 文件管理器既有对话框（新建 / 重命名 / 删除 / 跨栏 / 属性 / 行动作面板）；
+ * C2 新增对话框见 FileMgrMoreDialogs.kt。
  */
 
-/** 行动作面板（长按弹出；shell 目录删除缺位明示，不藏按钮）。 */
+/** 行动作面板（行尾「更多操作」按钮弹出；shell 目录删除缺位明示，不藏按钮）。 */
 @Composable
 internal fun FileActionsSheet(
     state: FileMgrState,
@@ -39,6 +37,7 @@ internal fun FileActionsSheet(
 ) {
     val pane = state.panes[paneIndex]
     val isShellDir = row.isDir && pane.location is FsLocation.Shell
+    val canExtract = !row.isDir && FileMgrArchive.sniff(row.name) != null
     AlertDialog(
         onDismissRequest = { pane.actionRow = null },
         title = {
@@ -51,13 +50,25 @@ internal fun FileActionsSheet(
         },
         text = {
             Column {
-                ActionLabel("预览") {
+                ActionLabel(if (row.isDir) "进入目录" else "预览") {
                     pane.actionRow = null
                     controller.openRow(paneIndex, row)
+                }
+                if (!row.isDir) {
+                    ActionLabel("打开方式") {
+                        pane.actionRow = null
+                        controller.openWith(paneIndex, row)
+                    }
                 }
                 ActionLabel("分享") {
                     pane.actionRow = null
                     controller.shareRow(paneIndex, row)
+                }
+                if (canExtract) {
+                    ActionLabel("解压到…") {
+                        pane.actionRow = null
+                        state.dialog = PendingDialog.Extract(paneIndex, row)
+                    }
                 }
                 ActionLabel("复制到另一栏") {
                     pane.actionRow = null
@@ -70,6 +81,14 @@ internal fun FileActionsSheet(
                 ActionLabel("重命名") {
                     pane.actionRow = null
                     state.dialog = PendingDialog.Rename(paneIndex, row)
+                }
+                ActionLabel("复制路径") {
+                    pane.actionRow = null
+                    controller.copyPaths(paneIndex, listOf(row))
+                }
+                ActionLabel("多选") {
+                    pane.actionRow = null
+                    controller.startSelection(paneIndex, row)
                 }
                 ActionLabel("属性") {
                     pane.actionRow = null
@@ -97,7 +116,7 @@ internal fun FileActionsSheet(
 }
 
 @Composable
-private fun ActionLabel(label: String, onClick: () -> Unit) {
+internal fun ActionLabel(label: String, onClick: () -> Unit) {
     TextButton(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -234,37 +253,59 @@ internal fun MoveCopyDialog(state: FileMgrState, controller: FileMgrController, 
     )
 }
 
+/**
+ * 属性对话框（C2-5 增强）：名称 / 类型 / 大小 / 修改时间 / 权限（有则显示）/ 路径；
+ * 动作：复制路径、打开方式（文件）、修改权限（仅 shell 通道且 WriteGuard 允许）。
+ */
 @Composable
-internal fun PropertiesDialog(state: FileMgrState, dialog: PendingDialog.Properties) {
+internal fun PropertiesDialog(state: FileMgrState, controller: FileMgrController, dialog: PendingDialog.Properties) {
     val row = dialog.row
     val pane = state.panes[dialog.pane]
+    val chmodAllowed = pane.location is FsLocation.Shell &&
+        state.shellAvailable &&
+        WriteGuard.decide(row.ref) is WriteGuard.Decision.Allowed
+    val path = controller.displayPath(dialog.pane, row)
     AlertDialog(
         onDismissRequest = { state.dialog = null },
         title = { Text("属性", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column {
                 InfoRow(label = "名称", value = row.name)
-                InfoRow(label = "类型", value = if (row.isDir) "目录" else "文件")
-                InfoRow(label = "通道", value = row.kind.label)
-                InfoRow(label = "大小", value = row.sizeBytes?.let { FsBytes.format(it) } ?: "未知")
+                InfoRow(label = "类型", value = FmTypes.kind(row).label + " · " + row.kind.label)
                 InfoRow(
-                    label = "修改时间",
-                    value = row.modifiedMs?.let {
-                        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(it))
-                    } ?: "未知",
+                    label = "大小",
+                    value = when {
+                        row.isDir -> "目录（不统计）"
+                        row.sizeBytes != null -> FsBytes.format(row.sizeBytes) + "（${row.sizeBytes} 字节）"
+                        else -> "未知"
+                    },
                 )
-                InfoRow(label = "权限", value = row.modeOctal?.let { "octal $it" } ?: "SAF / 本应用通道不展示")
-                InfoRow(label = "路径", value = row.ref)
+                InfoRow(label = "修改时间", value = FmTypes.formatModified(row.modifiedMs))
+                InfoRow(
+                    label = "权限",
+                    value = row.modeOctal?.let { "octal $it" } ?: "不提供（${row.kind.label}）",
+                )
+                InfoRow(label = "路径", value = path)
+                Spacer(Modifier.size(6.dp))
+                ActionLabel("复制路径") {
+                    state.dialog = null
+                    controller.copyPaths(dialog.pane, listOf(row))
+                }
+                if (!row.isDir) {
+                    ActionLabel("打开方式") {
+                        state.dialog = null
+                        controller.openWith(dialog.pane, row)
+                    }
+                }
+                if (chmodAllowed) {
+                    ActionLabel("修改权限") {
+                        state.dialog = PendingDialog.Chmod(dialog.pane, row)
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(onClick = { state.dialog = null }) { Text("关闭") }
         },
     )
-}
-
-private fun locationLabel(loc: FsLocation): String = when (loc) {
-    is FsLocation.Saf -> "共享存储" + loc.segments.joinToString("/") { "/$it" }
-    is FsLocation.Shell -> loc.path
-    is FsLocation.Local -> loc.dir
 }

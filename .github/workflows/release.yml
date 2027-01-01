@@ -138,6 +138,7 @@ jobs:
           ABYSS_KEYSTORE_PASSWORD: ${{ secrets.ABYSS_KEYSTORE_PASSWORD }}
           ABYSS_KEY_ALIAS: ${{ secrets.ABYSS_KEY_ALIAS }}
           ABYSS_KEY_PASSWORD: ${{ secrets.ABYSS_KEY_PASSWORD }}
+          GITHUB_OAUTH_CLIENT_ID: ${{ secrets.GITHUB_OAUTH_CLIENT_ID }}
         run: ./gradlew assembleRelease --stacktrace
 
       # ── 发布前强制门禁：发布者指纹必须命中内置常量（fail-closed）────

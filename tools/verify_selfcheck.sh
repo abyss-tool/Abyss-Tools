@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 #
-# 全仓自检一键编排（verify_selfcheck）—— abyss-tool 组织 21 仓的克隆完整性与
+# 全仓自检一键编排（verify_selfcheck）—— abyss-tool 组织 22 仓的克隆完整性与
 # 各仓门禁的本地等价复现。方案与证据账本见 docs/深渊工具_全仓自检方案.md；
 # 真机层（L6）见 docs/深渊工具_L6真机验收清单.md。
 #
 # 分段与自检分层的对应：
-#   clone    AC-C1..C5  21 仓齐全 / origin 指向 / 工作树干净 / HEAD 与远端推送同日 /
+#   clone    AC-C1..C5  22 仓齐全 / origin 指向 / 工作树干净 / HEAD 与远端推送同日 /
 #                       归档口径（API ↔ 治理台账 ↔ 插件索引）/ 历史完整（非浅克隆）
 #   main     L1          主仓 37 步 Python 门禁 + 归档仓治理审计（离线 + 自测）；
 #                       SELFCHECK_GRADLE=1 时追加 Gradle 双变体构建与单测
@@ -42,12 +42,13 @@ ORG_DIR="$WS/abyss-org"
 export PYTHONDONTWRITEBYTECODE=1
 PYTEST_QUIET=(-p no:cacheprovider -q)
 
-# 组织全部 21 仓（主仓 + 发布仓 + 插件中心 + 预览仓 + 17 个插件仓）。
+# 组织全部 22 仓（主仓 + 发布仓 + 插件中心 + 模块仓库 + 预览仓 + 17 个插件仓）。
 # 组织新增或归档仓库时须同步此表 —— clone 段会拿它对照 API，不一致即红。
 REPOS=(
   Abyss-Tools
   Abyss-Tools-Release
   Abyss-Plugins
+  Abyss-Modules
   Abyss-Tools-Preview
   abyss-plugin-app-builder
   abyss-plugin-virus-guard

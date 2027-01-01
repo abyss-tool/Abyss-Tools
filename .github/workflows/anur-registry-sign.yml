@@ -1,0 +1,103 @@
+name: Sign Anur Registry
+
+# ── FEAT-048 · anurjs 官方模块仓库（abyss-tool/Abyss-Modules）的索引签名入口 ──
+# 注册表索引 registry.json 由客户端（SignedHttpTransport，N-SEC-001）先验签再解析，
+# 签名私钥只存在于本仓 Actions secrets（RELEASE_SIGNING_KEY），模块仓库自身拿不到。
+# 本工作流是跨仓的签名入口：取回模块仓库的 registry.json → 结构自检（anur-registry-v1）
+# → 用本仓 tools/minisign_py.py 签名（公钥取自 tools/publisher_pubkey.py 的唯一事实源）
+# → 回读验签 → 作为 artifact 产出，由维护者提交回模块仓库（registry.json.minisig）。
+#
+# 触发：workflow_dispatch（维护者）。只读模块仓库的公开内容，不推送任何仓库。
+# 模块仓库若已自行配置 RELEASE_SIGNING_KEY，其 Publish Official 工作流会原地重签，无需本入口。
+
+on:
+  workflow_dispatch:
+    inputs:
+      registry_ref:
+        description: "Abyss-Modules 的 ref（分支 / 标签 / 提交哈希）"
+        required: false
+        default: "main"
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    name: 签名 registry.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout (tools/minisign_py.py + 公钥事实源)
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pynacl
+        run: python3 -m pip install --quiet pynacl
+
+      - name: Fetch registry.json from abyss-tool/Abyss-Modules (contents API)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_REF: ${{ inputs.registry_ref }}
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/anur-registry"; mkdir -p "$OUT"
+          python3 - "$OUT" "$REGISTRY_REF" <<'PY'
+          import base64, json, os, sys, urllib.parse, urllib.request
+          out, ref = sys.argv[1], sys.argv[2]
+          url = ("https://api.github.com/repos/abyss-tool/Abyss-Modules/contents/registry.json?ref="
+                 + urllib.parse.quote(ref, safe=""))
+          req = urllib.request.Request(url, headers={
+              "Accept": "application/vnd.github+json", "User-Agent": "abyss-tools-ci",
+              "Authorization": "Bearer " + os.environ["GITHUB_TOKEN"]})
+          with urllib.request.urlopen(req, timeout=60) as r:
+              body = json.load(r)
+          raw = base64.b64decode(body["content"])
+          data = json.loads(raw.decode("utf-8"))
+          # 结构自检：只给 anur-registry-v1 索引签名，别的 JSON 一律拒绝（防被当通用签名机）
+          if data.get("schema") != "anur-registry-v1" or not isinstance(data.get("modules"), list):
+              sys.exit("::error::取回的内容不是 anur-registry-v1 索引，拒绝签名")
+          open(os.path.join(out, "registry.json"), "wb").write(raw)
+          print(f"[sign] 取回 registry.json（{len(raw)} B，{len(data['modules'])} 个模块，ref={ref}）")
+          PY
+
+      - name: Sign with release key (N-SEC-001)
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::error::缺少 RELEASE_SIGNING_KEY secret —— 索引签名强制，拒绝继续"
+            exit 1
+          fi
+          OUT="$RUNNER_TEMP/anur-registry"
+          SIGNING_DIR="$RUNNER_TEMP/abyss-manifest-signing"; mkdir -p "$SIGNING_DIR"
+          printf '%s' "$RELEASE_SIGNING_KEY" > "$SIGNING_DIR/seed.txt"
+          python3 tools/publisher_pubkey.py > "$SIGNING_DIR/pubkey.txt"
+          python3 - "$OUT" "$SIGNING_DIR/seed.txt" "$SIGNING_DIR/pubkey.txt" <<'PY'
+          import hashlib, sys
+          sys.path.insert(0, "tools")
+          import minisign_py
+          out, seed_file, pub_file = sys.argv[1:4]
+          data = open(f"{out}/registry.json", "rb").read()
+          seed, keynum, _ = minisign_py.load_seed(open(seed_file).read(), open(pub_file).read())
+          sig = minisign_py.sign_message(
+              seed, keynum, data,
+              "untrusted comment: signature from abyss release key",
+              "timestamp:0\tfile:registry.json")
+          if not minisign_py.verify(open(pub_file).read(), sig, data):
+              sys.exit("::error::签名回读验签失败")
+          open(f"{out}/registry.json.minisig", "w", encoding="ascii").write(sig)
+          print(f"[sign] ✓ registry.json sha256={hashlib.sha256(data).hexdigest()}")
+          PY
+          rm -f "$SIGNING_DIR/seed.txt"
+
+      - name: Upload signature artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: anur-registry-signature
+          path: ${{ runner.temp }}/anur-registry/
+          retention-days: 7

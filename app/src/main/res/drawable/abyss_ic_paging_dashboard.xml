@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- N-UI-004 · BNV 过渡壳图标（material-icons Dashboard 同源视觉；仅 BNV 菜单消费，删壳即删） -->
+<!-- 深渊图标集同源画稿（scripts/icon_tool.py 生成，与 AbyssIcons.icon 同一份路径数据；仅 BNV 菜单消费，删壳即删） -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24"
     android:tint="?attr/colorControlNormal">
-    <path
-        android:fillColor="@android:color/white"
-        android:pathData="M3,13h8L11,3L3,3v10zM3,21h8v-6L3,15v6zM13,21h8L21,11h-8v10zM13,3v6h8L21,3h-8z" />
+    <path android:pathData="M5.75 4 L18.25 4 C19.493 4 20.5 5.007 20.5 6.25 L20.5 8.5 C20.5 9.743 19.493 10.75 18.25 10.75 L5.75 10.75 C4.507 10.75 3.5 9.743 3.5 8.5 L3.5 6.25 C3.5 5.007 4.507 4 5.75 4 Z" android:fillColor="@android:color/white" android:fillAlpha="18" />
+    <path android:pathData="M5.75 4 L18.25 4 C19.493 4 20.5 5.007 20.5 6.25 L20.5 8.5 C20.5 9.743 19.493 10.75 18.25 10.75 L5.75 10.75 C4.507 10.75 3.5 9.743 3.5 8.5 L3.5 6.25 C3.5 5.007 4.507 4 5.75 4 Z" android:fillColor="@android:color/transparent" android:strokeColor="@android:color/white" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M5.75 13.5 L8.75 13.5 C9.993 13.5 11 14.507 11 15.75 L11 17.75 C11 18.993 9.993 20 8.75 20 L5.75 20 C4.507 20 3.5 18.993 3.5 17.75 L3.5 15.75 C3.5 14.507 4.507 13.5 5.75 13.5 Z" android:fillColor="@android:color/transparent" android:strokeColor="@android:color/white" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M15.75 13.5 L18.25 13.5 C19.493 13.5 20.5 14.507 20.5 15.75 L20.5 17.75 C20.5 18.993 19.493 20 18.25 20 L15.75 20 C14.507 20 13.5 18.993 13.5 17.75 L13.5 15.75 C13.5 14.507 14.507 13.5 15.75 13.5 Z" android:fillColor="@android:color/transparent" android:strokeColor="@android:color/white" android:strokeWidth="1.75" android:strokeLineCap="round" android:strokeLineJoin="round" />
 </vector>

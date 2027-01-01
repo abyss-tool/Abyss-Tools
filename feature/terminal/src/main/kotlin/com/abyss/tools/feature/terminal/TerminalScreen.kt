@@ -58,9 +58,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -149,9 +146,9 @@ private const val STREAM_ABANDONED_NOTE = "输出流未收尾（管道被继承�
 /**
  * 内置终端 —— Shizuku adb shell 上下文的单命令面板（v0.8.0 从插件内置化）。
  *
- * 诚实能力边界（置顶横幅原样告知）：单命令顺序执行、非交互式 PTY ——
- * 没有会话状态（cd / export 只影响当次子进程），交互式命令（top 持续态、
- * vi）不可用；与路线图上的本地终端引擎（Termux 血统）互补而非替代。
+ * 两种后端：安装了 Linux 运行环境插件且会话可用时，走真·终端网格（[TerminalGridView]，
+ * vim / htop / less 可用）；否则回退内置 Shell —— 单命令顺序执行、非交互式，没有会话状态
+ * （cd / export 只影响当次子进程），能力边界写在控制台空态里。
  *
  * 通道纪律与伪装四件套 / Shizuku 工具箱同源：命令经 [gateway]（uid 2000
  * adb shell 上下文）执行，stdout/stderr/退出码如实分色上屏；Shizuku
@@ -175,8 +172,6 @@ fun TerminalScreen(
     var linuxReason by remember { mutableStateOf(linuxStatus.reason) }
     var linuxHostType by remember { mutableStateOf(linuxStatus.hostType) }
     var linuxRetryKey by remember { mutableStateOf(0) }
-    var consolePx by remember { mutableStateOf(IntSize.Zero) }
-    val density = LocalDensity.current
     val linuxController = remember(linux) { LinuxTerminalController(linux) }
     val scope = rememberCoroutineScope()
 
@@ -261,10 +256,6 @@ fun TerminalScreen(
     }
 
 
-    fun renderLinuxLines(lines: List<String>) {
-        appendBatch(lines.map { ConsoleLine(it, LineKind.OUTPUT) })
-    }
-
     fun applyLinuxState(backend: TerminalBackend, reason: String, hostType: String) {
         linuxBackend = backend
         linuxReason = reason
@@ -276,19 +267,15 @@ fun TerminalScreen(
         linuxRetryKey++
     }
 
-    LaunchedEffect(linux, consolePx, linuxRetryKey) {
-        if (linux != null && consolePx.width > 0 && consolePx.height > 0) {
-            val fontPx = with(density) { FONT_SIZES[fontSizeIndex].toPx() }
-            val (cols, rows) = terminalGrid(consolePx.width, consolePx.height, fontPx)
+    // Linux 后端：打开一条 PTY 会话；网格视图自行按实际宽高计算行列并同步 PTY 尺寸。
+    LaunchedEffect(linux, linuxRetryKey) {
+        if (linux != null) {
             linuxController.ensure(
                 scope = scope,
-                cols = cols,
-                rows = rows,
-                onLines = ::renderLinuxLines,
+                cols = TerminalEmulator.DEFAULT_COLS,
+                rows = TerminalEmulator.DEFAULT_ROWS,
                 onState = ::applyLinuxState,
             )
-            // v2 修订：连接后与每次窗口尺寸变化都同步 PTY 网格（打开后可调）。
-            linuxController.resize(cols, rows)
         }
     }
 
@@ -318,10 +305,6 @@ fun TerminalScreen(
         history.record(cmd)
         historyLines = history.all()
         input = ""
-        if (viaLinux) {
-            linuxController.flushPending { renderLinuxLines(listOf(it)) }
-            return
-        }
         running = true
         scope.launch {
             gateway.exec(cmd)
@@ -350,15 +333,20 @@ fun TerminalScreen(
             onBack = onBack,
         )
 
+        // 一行式后端状态（Linux 已连接 / 回退内置 Shell 及原因）；单命令模式的能力边界
+        // 写进控制台空态文案，不再单独占一张常驻卡片。
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            CapabilityBanner()
             if (linux != null) {
-                Spacer(Modifier.size(6.dp))
                 LinuxBackendBanner(
                     backend = linuxBackend,
                     reason = linuxReason,
                     hostType = linuxHostType,
                     onRetry = { retryLinux() },
+                    onExit = {
+                        linuxController.close()
+                        linuxBackend = TerminalBackend.LOCAL
+                        appendBatch(listOf(ConsoleLine("已退出 Linux 会话，回到内置 Shell", LineKind.SYSTEM)))
+                    },
                 )
             }
             Spacer(Modifier.size(10.dp))
@@ -366,88 +354,95 @@ fun TerminalScreen(
             // 工具栏「终端设置」抽屉 —— 输出区上移，低频设置不再占常驻位。
         }
 
-        ConsoleArea(
-            lines = consoleLines,
-            scrollKey = consoleGeneration,
-            fontSize = FONT_SIZES[fontSizeIndex],
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .onSizeChanged { consolePx = it }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        )
-
-        // U2 收口②（M3E 改版 §6.3）：底部悬浮工具栏。方案原型含 Ctrl-C /
-        // 会话抽屉，但当前终端是单命令网关（无真会话，CapabilityBanner 已
-        // 明写「非交互式 PTY」）—— 接 P0 真会话后再补，不造无动作假按钮
-        // （R1 红线）；64dp 高、IconButton 48dp 触控（方案 §8）。
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
-            AbyssFloatingToolbar {
-                IconButton(
-                    onClick = {
-                        buffer.clear()
-                        consoleLines = buffer.lines()
-                    },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Delete,
-                        contentDescription = "清屏（清空当前输出）",
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        clipboard.setText(
-                            AnnotatedString(consoleLines.joinToString("\n") { it.text }),
-                        )
-                    },
-                    enabled = consoleLines.isNotEmpty(),
-                ) {
-                    Icon(
-                        imageVector = AbyssIcons.icon("copy"),
-                        contentDescription = "复制全部输出",
-                    )
-                }
-                IconButton(onClick = { settingsSheetVisible = true }) {
-                    Icon(
-                        imageVector = AbyssIcons.icon("tune"),
-                        contentDescription = "终端设置（字号与 ANSI 渲染）",
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.size(6.dp))
-
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-            QuickCommandsRow(onPick = { fill(it) })
-            Spacer(Modifier.size(10.dp))
-            InputRow(
-                value = input,
-                onValueChange = { input = it },
-                running = running,
-                enabled = authorized || linuxBackend == TerminalBackend.LINUX,
-                onSend = { execute(input) },
+        val driver = if (linuxBackend == TerminalBackend.LINUX) linuxController.current() else null
+        if (driver != null) {
+            // Linux 会话：真·终端网格（vim / htop / less 可用），输入由网格自带承接层处理。
+            TerminalGridView(
+                driver = driver,
+                fontSize = FONT_SIZES[fontSizeIndex],
+                onZoom = { step ->
+                    val next = (fontSizeIndex + step).coerceIn(0, FONT_SIZES.lastIndex)
+                    if (next != fontSizeIndex) {
+                        fontSizeIndex = next
+                        prefs.edit().putInt(KEY_FONT_SIZE, next).apply()
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
             )
-            if (linuxBackend == TerminalBackend.LINUX) {
-                LinuxControlRow(
-                    onControl = { linuxController.control(it) },
-                    onExit = {
-                        linuxController.close()
-                        appendBatch(listOf(ConsoleLine("已退出 Linux 会话，回到内置 Shell", LineKind.SYSTEM)))
-                    },
-                )
+        } else {
+            ConsoleArea(
+                lines = consoleLines,
+                scrollKey = consoleGeneration,
+                fontSize = FONT_SIZES[fontSizeIndex],
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+
+            // 底部悬浮工具栏：清屏 / 复制全部输出 / 终端设置（64dp 高、IconButton 48dp 触控）。
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
+                AbyssFloatingToolbar {
+                    IconButton(
+                        onClick = {
+                            buffer.clear()
+                            consoleLines = buffer.lines()
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Delete,
+                            contentDescription = "清屏（清空当前输出）",
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            clipboard.setText(
+                                AnnotatedString(consoleLines.joinToString("\n") { it.text }),
+                            )
+                        },
+                        enabled = consoleLines.isNotEmpty(),
+                    ) {
+                        Icon(
+                            imageVector = AbyssIcons.icon("copy"),
+                            contentDescription = "复制全部输出",
+                        )
+                    }
+                    IconButton(onClick = { settingsSheetVisible = true }) {
+                        Icon(
+                            imageVector = AbyssIcons.icon("tune"),
+                            contentDescription = "终端设置（字号与 ANSI 渲染）",
+                        )
+                    }
+                }
             }
-            if (historyLines.isNotEmpty()) {
+            Spacer(Modifier.size(6.dp))
+
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                QuickCommandsRow(onPick = { fill(it) })
                 Spacer(Modifier.size(10.dp))
-                RecentHistoryRow(
-                    commands = historyLines.take(RECENT_COUNT),
-                    onPick = { fill(it) },
+                InputRow(
+                    value = input,
+                    onValueChange = { input = it },
+                    running = running,
+                    enabled = authorized || linuxBackend == TerminalBackend.LINUX,
+                    onSend = { execute(input) },
                 )
+                if (historyLines.isNotEmpty()) {
+                    Spacer(Modifier.size(10.dp))
+                    RecentHistoryRow(
+                        commands = historyLines.take(RECENT_COUNT),
+                        onPick = { fill(it) },
+                    )
+                }
             }
         }
     }
@@ -606,33 +601,6 @@ private fun shizukuChipTone(status: ShizukuStatus): ChipTone = when (status) {
     ShizukuStatus.NotRunning -> ChipTone.ERROR
 }
 
-/** 诚实能力横幅（surfaceVariant 卡）：说不做什么比说能做什么更重要。 */
-@Composable
-private fun CapabilityBanner() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
-            .padding(16.dp),
-    ) {
-        Text(
-            text = "能力边界",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            // N-UI-002 FR-003：标题显式取色（onSurface）
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.size(4.dp))
-        Text(
-            text = "adb shell 上下文（Shizuku 免 Root 提权）· 单命令顺序执行 · 非交互式 PTY —— " +
-                "与本地终端引擎（Termux 血统，路线图）互补",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
 /**
  * 控制台区：有界滚动窗口 + 清屏 FAB（锚在控制台右下角 —— 锚全屏右下会压住
  * 输入行，控制台内锚定最顺手）。自动滚动按「append 代数变化」触发（窗口
@@ -659,7 +627,7 @@ private fun ConsoleArea(
     ) {
         if (lines.isEmpty()) {
             Text(
-                text = "输出为空：输入一条命令，或点快捷命令填入输入框",
+                text = "单命令模式：cd / export 不保留，交互终端需安装 Linux 运行环境插件",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier

@@ -5,6 +5,8 @@ import android.content.Context
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import com.abyss.tools.core.common.MIRROR_AUTO
+import com.abyss.tools.core.common.appearance.AppearanceContract
+import com.abyss.tools.core.common.appearance.AppearanceThemeId
 import com.abyss.tools.core.common.UpdateMode
 import com.abyss.tools.core.common.QuickToolsPrefs
 import com.abyss.tools.core.common.ToolCatalog
@@ -49,6 +51,26 @@ import androidx.compose.runtime.setValue
 class SettingsRepository(context: Context) {
 
     private val prefs = context.getSharedPreferences("abyss_settings", Context.MODE_PRIVATE)
+
+    /**
+     * 主题可玩选项仓库（主题完全隔离批）：独立 prefs 文件 abyss_theme_options，
+     * 与九档开关（abyss_settings）分离 —— 选项是宿主私有的视觉玩法，不进外观
+     * 跨进程快照契约（AppearanceContract.APPLICABILITY 不收录）。
+     */
+    val themeOptions = ThemeOptionsRepository(context)
+
+    /** 更新后「作者公告 → 更新日志」序列的已读账本（设置 → 更新 可复看 / 清除）。 */
+    val whatsNew = WhatsNewStore(context)
+
+    /** 反馈提交历史（冷却 / 同文去重）。 */
+    val feedbackHistory = FeedbackHistoryStore(context)
+
+    /** 当前主题投影（与外观快照工厂同源 themeIdOf；装配点经此取 themeId）。 */
+    val themeId: AppearanceThemeId
+        get() = AppearanceContract.themeIdOf(
+            monoTheme, cyberpunkTheme, stompboxTheme, tuftTheme, posyTheme,
+            emberTheme, ivoryTheme, tideLampTheme, candyWheelTheme,
+        )
 
     init {
         // N-WP-006 · 存量蒙层一次性迁移（升级即全彩，用户三图对照反馈的
@@ -745,6 +767,36 @@ class SettingsRepository(context: Context) {
      * ARC-014 D-1：与赛博档互斥（后开者胜）—— 写入侧经 [ThemeFlags]
      * 单点裁决，全局仅 默认 / Mono / 赛博 三合法态。
      */
+    /**
+     * 主题切换单入口（主题中心 / 主题设置页）：BASE = 关闭当前开启的档位；
+     * 其余 = 打开对应档位（互斥由写入侧 ThemeFlags 后开者胜裁决）。
+     * 赛博档在 UI 侧优先走幕布请求通道，本方法是预览 / 无宿主时的直写兜底。
+     */
+    fun applyTheme(themeId: AppearanceThemeId) {
+        when (themeId) {
+            AppearanceThemeId.BASE -> {
+                if (monoTheme) monoTheme = false
+                if (cyberpunkTheme) cyberpunkTheme = false
+                if (stompboxTheme) stompboxTheme = false
+                if (tuftTheme) tuftTheme = false
+                if (posyTheme) posyTheme = false
+                if (emberTheme) emberTheme = false
+                if (ivoryTheme) ivoryTheme = false
+                if (tideLampTheme) tideLampTheme = false
+                if (candyWheelTheme) candyWheelTheme = false
+            }
+            AppearanceThemeId.MONO -> monoTheme = true
+            AppearanceThemeId.CYBERPUNK -> cyberpunkTheme = true
+            AppearanceThemeId.STOMPBOX -> stompboxTheme = true
+            AppearanceThemeId.TUFT -> tuftTheme = true
+            AppearanceThemeId.POSY -> posyTheme = true
+            AppearanceThemeId.EMBER -> emberTheme = true
+            AppearanceThemeId.IVORY -> ivoryTheme = true
+            AppearanceThemeId.TIDELAMP -> tideLampTheme = true
+            AppearanceThemeId.CANDYWHEEL -> candyWheelTheme = true
+        }
+    }
+
     var monoTheme: Boolean
         get() = _monoTheme
         set(value) {
@@ -1223,6 +1275,8 @@ class SettingsRepository(context: Context) {
             // FOLLOW：主题档与动态取色（themeId 投影源）
             dynamicColor, monoTheme, cyberpunkTheme, stompboxTheme, tuftTheme, posyTheme,
             emberTheme, ivoryTheme, tideLampTheme, candyWheelTheme, candyWheelBody, cyberpunkAccent,
+            // #467：主题可玩选项值（宿主私有，不进 APPLICABILITY 契约，但触发快照重发）
+            themeOptions.snapshot,
             // FOLLOW：玻璃 16 项调校 + 指示器 + 壁纸玻璃参数
             glassIntensity, glassChromatic, glassEdgeGlow, glassEdgeLightEnabled,
             glassTintOpacity, glassBlurScale, glassLensScale, glassDropletMagnify,

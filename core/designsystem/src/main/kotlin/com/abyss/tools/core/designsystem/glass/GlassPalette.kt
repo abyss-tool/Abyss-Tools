@@ -63,10 +63,14 @@ data class AbyssGlassPalette(
 
         /** 深色档：深渊近黑（保留原有美学） */
         val Dark = AbyssGlassPalette(
-            barTintStart = Color(0xFF0A0E13).copy(alpha = 0.30f),
-            barTintEnd = Color(0xFF0A0E13).copy(alpha = 0.05f),
-            rimColor = Color.White.copy(alpha = 0.42f),
-            innerShadowColor = Color.Black.copy(alpha = 0.35f),
+            // 夜间去塑料感（v2）：黑膜中心更清透（0.05 → 0.02，均匀黑膜 =
+            // 亚克力平铺的根源），边缘峰值略收（0.30 → 0.26）；膜色改带
+            // 冷调的深蓝黑（玻璃透光偏冷，纯中性黑读作塑料）。
+            barTintStart = Color(0xFF0E1521).copy(alpha = 0.26f),
+            barTintEnd = Color(0xFF0E1521).copy(alpha = 0.02f),
+            // 边缘更「亮」：深色背景上 rim 是玻璃厚度的主要线索
+            rimColor = Color.White.copy(alpha = 0.55f),
+            innerShadowColor = Color.Black.copy(alpha = 0.45f),
             ambientShadowColor = Color.Black.copy(alpha = 0.50f),
             spotShadowColor = Color.Black.copy(alpha = 0.50f),
             highlightBlendMode = androidx.compose.ui.graphics.BlendMode.Plus,
@@ -146,8 +150,9 @@ fun derivedGlassPalette(
     return if (darkTheme) {
         // 动态深色：基于 surface 做黑膜
         AbyssGlassPalette.Dark.copy(
-            barTintStart = scheme.surface.copy(alpha = 0.30f),
-            barTintEnd = scheme.surface.copy(alpha = 0.05f),
+            // #468：与静态 Dark 同步夜间去塑料参数（中心清透 / 边缘峰值略收）
+            barTintStart = scheme.surface.copy(alpha = 0.26f),
+            barTintEnd = scheme.surface.copy(alpha = 0.02f),
         )
     } else {
         // 动态浅色：基于 surface 做白膜

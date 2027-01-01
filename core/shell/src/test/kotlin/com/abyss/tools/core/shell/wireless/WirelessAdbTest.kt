@@ -79,6 +79,24 @@ class WirelessAdbTest {
         }
     }
 
+    /** 凭据损坏（M7 审查 C1-D 场景）：损坏的密钥文件按「没有密钥」处理并重新生成，不抛到界面。 */
+    @Test
+    fun corruptKeyFileIsTreatedAsAbsentAndRegenerated() {
+        val directory = Files.createTempDirectory("adb-key").toFile()
+        try {
+            val file = File(directory, FileAdbKeyStore.FILE_NAME)
+            file.writeBytes(byteArrayOf(0x30, 0x82.toByte(), 0x01, 0x2b, 0x00, 0x01, 0x02, 0x03)) // 伪 PKCS#8 头 + 垃圾
+            val manager = AdbKeyManager(FileAdbKeyStore(directory))
+            val fresh = manager.current()
+            assertTrue(fresh.publicKeyString.isNotEmpty())
+            // 重新生成后落盘的是新密钥（可解析、可与再读回一致）
+            val reloaded = AdbKey.fromPkcs8(Base64.getDecoder().decode(file.readBytes()))
+            assertEquals(fresh.publicKeyString, reloaded.publicKeyString)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
     private fun runTlsInterop(cipherSuite: String?) {
         val serverKey = AdbKey.generate()
         val clientKey = AdbKey.generate()

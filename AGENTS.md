@@ -22,7 +22,9 @@
    `core:shell` 同纪律：Shizuku AAR 只进网关实现，指令编排
    （ShizukuCommands）零 Android 依赖可单测。
 6. **手动 DI（ServiceRegistry）**：框架期不引 Hilt/KSP/kapt —— 新依赖
-   先问「能不能用接口隔离」。
+   先问「能不能用接口隔离」。**唯一例外（ADR-026）**：KSP 只用于 `:app` 的
+   AppFunctions（Android MCP）元数据生成（`@AppFunctionDeclaration` 只能在编译期
+   由官方处理器生成清单，无法用接口隔离替代）；不引入 Hilt / kapt，其他模块仍禁止 KSP。
 
 ## 归墟引擎纪律（N-NXS / ADR-020）
 
@@ -98,6 +100,10 @@ SELinux 红线，见 app/build.gradle.kts 注释）。升降版本须整组联�
   `abyss-plugin-*` 插件仓（应用构建器 / 病毒拦截 / 虚拟机 —— v0.8.0
   起分界收紧，历史上的十三个轻量插件仓已归档）。
 - 插件侧改动：先改插件仓（含其 CI 校验），再同步插件中心索引。
+- 模块仓库 `Abyss-Modules`（anurjs 注册表 `registry.json` + `.minisig`）→
+  App「脚本 → 模块仓库」。注册表契约（anur-registry-v1）两侧同构：
+  仓库侧 `tools/registry_common.py` ↔ 宿主侧 `core:anur` 的 `AnurRegistryPolicy`，
+  改字段须两侧同步并以仓库 CI 的 `--cross-check` 为准。
 
 ## 工程档案与交接（2026-12-29 起）
 

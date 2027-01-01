@@ -58,6 +58,7 @@ include(":app")
 include(":vendor:backdrop")
 include(":vendor:xposed-api") // N-SBX-001：Xposed API 源码桩（compileOnly，运行时由 LSPatch / LSPosed 提供真实类）
 include(":core:common")
+include(":core:github")
 include(":core:designsystem")
 include(":core:appearance") // ARC-013：外观背景层（自定义背景 + 静态预模糊，纯 JVM 内核 + Android 薄实现）
 include(":core:wallpaper-bridge") // N-WP-008 M0：系统壁纸层映射（T0 透传 + T1 语义色；T2 待探针 + ADR-019，M1）

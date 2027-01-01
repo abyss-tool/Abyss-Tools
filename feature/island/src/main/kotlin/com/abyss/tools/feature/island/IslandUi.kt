@@ -1,25 +1,22 @@
 package com.abyss.tools.feature.island
 
-import com.abyss.tools.core.designsystem.component.rememberBreathAlpha
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,33 +26,50 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.rememberBreathAlpha
+import kotlin.math.min
 
 /**
- * 灵动岛 UI 层：悬浮球 / 快捷面板 / 自绘电池指示器。
+ * 灵动岛 UI 层：悬浮球 / 自绘电池指示器（快捷面板见 [IslandPanel.kt]）。
  *
- * Service 的两个 overlay 窗口与本页「测一测」预览共用这里的同一套 composable
- * —— 页内看到的即是球点击展开后的真实样子。
+ * Service 的两个 overlay 窗口与本页预览共用这里的同一套 composable。
  *
- * 电池图标说明：material-icons-core 的核心集不含 Battery 系列（扩展包才有），
- * 按仓库纪律不引 extended —— 电池用 Canvas 自绘（外壳 + 按真实电量比例填充 +
- * 充电闪电），零新增依赖。
+ * 球体内容按 [IslandPrefs.contentMode] 切换：网速（两行 ↓ / ↑）/ 电量 /
+ * 时间 / 媒体（歌名）。所有读数都是真实 API 快照，UI 不做任何估算。
+ *
+ * 图标说明：material-icons-core 的核心集不含 Battery / Skip 系列，按仓库纪律
+ * 不引 extended —— 电池用 Canvas 自绘；播放 / 暂停经 core:designsystem 的
+ * AbyssIcons 取（designsystem 已持有 extended，业务模块零新增依赖）。
  */
 
 // 局部视觉令牌（衬底 / 描边这类「效果色」，主题色一律由 AbyssTheme 派生）
 private val BallEdgeLight = Color.White.copy(alpha = 0.35f)
 private val BallContentScrim = Color.Black.copy(alpha = 0.16f)
-private const val PANEL_SURFACE_ALPHA = 0.97f
 
 /**
- * 悬浮球（纯展示，无内部手势 —— 拖拽 / 点击判定全部在 Service 层的
+ * 悬浮球（纯展示，无内部手势 —— 拖拽 / 点击 / 长按判定全部在 Service 层的
  * View.OnTouchListener 处理，返回 true 消费，与 Compose 互不抢事件）。
+ *
+ * @param net 网速状态（采样中 / 不支持 / 就绪）；就绪时两行显示下行与上行
+ * @param media 当前媒体会话；null = 无会话（MEDIA 模式显示「无播放」）
  */
 @Composable
 internal fun FloatingBall(
     prefs: IslandPrefs,
     battery: BatteryInfo,
+    timeText: String,
+    net: NetUiState,
+    media: MediaNow?,
     modifier: Modifier = Modifier,
 ) {
     val ballColor = prefs.ballRenderColor()
@@ -66,8 +80,9 @@ internal fun FloatingBall(
     // DurationBased，按 MonoSkeleton 呼吸同款裁决收口在 Motion.kt；业务页零
     // 直接动画 API）。
     val ringAlpha = rememberBreathAlpha(enabled = battery.charging)
+    val ballSize = prefs.ballSizeDp.dp
 
-    Box(modifier = modifier.size(prefs.ballSizeDp.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = modifier.size(ballSize), contentAlignment = Alignment.Center) {
         // 充电呼吸外圈（贴边细光）
         if (battery.charging) {
             Box(
@@ -98,114 +113,146 @@ internal fun FloatingBall(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                val large = prefs.ballSizeDp >= 56
-                BatteryIndicator(
-                    levelPercent = battery.percent,
-                    charging = battery.charging,
-                    color = Color.White,
-                    modifier = Modifier.size(
-                        width = if (large) 22.dp else 18.dp,
-                        height = if (large) 12.dp else 10.dp,
-                    ),
-                )
-                Spacer(Modifier.size(2.dp))
-                Text(
-                    text = if (battery.percent >= 0) "${battery.percent}%" else "--%",
-                    style = if (large) {
-                        MaterialTheme.typography.labelLarge
-                    } else {
-                        MaterialTheme.typography.labelMedium
-                    },
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                )
+                // 文字可用宽度按球体内缩后的弦长估算（文字块居中，上下各留一半行高）
+                val fitWidth = ballSize - FIT_HORIZONTAL_INSET
+                when (prefs.contentMode) {
+                    BallContent.NET_SPEED -> NetSpeedContent(net, fitWidth)
+                    BallContent.BATTERY -> BatteryContent(prefs, battery)
+                    BallContent.TIME -> BallFitText(
+                        text = timeText,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        maxWidth = fitWidth,
+                    )
+                    BallContent.MEDIA -> MediaContent(media)
+                }
             }
         }
     }
 }
 
+/** 网速：两行小字「↓ 1.2 MB/s」「↑ 30 KB/s」；采样中显示占位，不编造 0。 */
+@Composable
+private fun NetSpeedContent(net: NetUiState, fitWidth: Dp) {
+    val style = MaterialTheme.typography.labelSmall
+    when (net) {
+        NetUiState.Sampling -> {
+            BallFitText(RateSample.DOWN_PREFIX + "--", style, Color.White, fitWidth)
+            BallFitText(RateSample.UP_PREFIX + "--", style, Color.White, fitWidth)
+        }
+
+        NetUiState.Unsupported -> {
+            // N-UI-002 FR-003：状态占位显式取色（球体固定白字）
+            Text(text = "网速", style = style, color = Color.White, maxLines = 1)
+            Text(text = "不可用", style = style, color = Color.White, maxLines = 1)
+        }
+
+        is NetUiState.Ready -> {
+            val rate = net.rate
+            BallFitText(
+                RateSample.DOWN_PREFIX + NetSpeedTracker.formatRate(rate.rxBytesPerSec),
+                style,
+                Color.White,
+                fitWidth,
+            )
+            BallFitText(
+                RateSample.UP_PREFIX + NetSpeedTracker.formatRate(rate.txBytesPerSec),
+                style,
+                Color.White,
+                fitWidth,
+            )
+        }
+    }
+}
+
+/** 电量：自绘电池 + 百分比（沿用电池球时期的布局）。 */
+@Composable
+private fun BatteryContent(prefs: IslandPrefs, battery: BatteryInfo) {
+    val large = prefs.ballSizeDp >= 56
+    BatteryIndicator(
+        levelPercent = battery.percent,
+        charging = battery.charging,
+        color = Color.White,
+        modifier = Modifier.size(
+            width = if (large) 22.dp else 18.dp,
+            height = if (large) 12.dp else 10.dp,
+        ),
+    )
+    Spacer(Modifier.size(2.dp))
+    Text(
+        text = if (battery.percent >= 0) "${battery.percent}%" else "--%",
+        style = if (large) {
+            MaterialTheme.typography.labelLarge
+        } else {
+            MaterialTheme.typography.labelMedium
+        },
+        fontWeight = FontWeight.Bold,
+        // N-UI-002 FR-003：电量大字显式取色（球体固定白字）
+        color = Color.White,
+    )
+}
+
+/** 媒体：有会话显示音符图标 + 歌名（截断），无会话显示「无播放」。 */
+@Composable
+private fun MediaContent(media: MediaNow?) {
+    if (media == null) {
+        Text(text = "无播放", style = MaterialTheme.typography.labelSmall, color = Color.White, maxLines = 1)
+        return
+    }
+    Icon(
+        imageVector = AbyssIcons.icon(if (media.isPlaying) "pause" else "play"),
+        contentDescription = null,
+        tint = Color.White,
+        modifier = Modifier.size(14.dp),
+    )
+    Spacer(Modifier.size(2.dp))
+    // N-UI-002 FR-003：歌名显式取色（球体固定白字）
+    Text(
+        text = media.displayTitle(),
+        style = MaterialTheme.typography.labelSmall,
+        color = Color.White,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+/** 球体内文字两侧的内缩量（衬底 padding 2dp × 2 + 圆弧余量）。 */
+private val FIT_HORIZONTAL_INSET = 10.dp
+
 /**
- * 快捷面板（球点击展开 / 页内预览共用）。
- * 状态岛：系统实时时间 + 真实电量读数；快捷动作只做展示类操作。
+ * 球体内自适应文字：先用 TextMeasurer 量出自然宽度，超过 [maxWidth] 时整体
+ * 等比缩小（而非裁切或省略 —— 网速 / 时间这类短读数不能丢字符）。
+ *
+ * 实现：[wrapContentSize] unbounded 让 Text 按自然宽度布局（否则 Compose 会
+ * 先把超宽文本裁到父约束，再缩放就缺字），外层 graphicsLayer 以中心为原点缩放。
  */
 @Composable
-internal fun IslandPanel(
-    timeText: String,
-    battery: BatteryInfo,
-    onOpenApp: () -> Unit,
-    onCollapse: () -> Unit,
-    modifier: Modifier = Modifier,
+private fun BallFitText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    maxWidth: Dp,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = PANEL_SURFACE_ALPHA))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                shape = MaterialTheme.shapes.large,
-            )
-            .padding(16.dp),
-    ) {
-        // 状态岛：HH:mm + 电池真实读数（充电态点亮）
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = timeText,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                // N-UI-002 FR-003：时间大字显式取色（onSurface）
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.weight(1f))
-            BatteryIndicator(
-                levelPercent = battery.percent,
-                charging = battery.charging,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(width = 26.dp, height = 14.dp),
-            )
-            Spacer(Modifier.size(6.dp))
-            Text(
-                text = if (battery.percent >= 0) "${battery.percent}%" else "--%",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                // N-UI-002 FR-003：电量大字显式取色（onSurface）
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (battery.charging) {
-                Spacer(Modifier.size(6.dp))
-                Text(
-                    text = "充电中",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-        Spacer(Modifier.size(14.dp))
-        // 快捷动作行（诚实边界：无 shell 通道，不做 dumpsys battery reset 这类
-        // 系统级动作 —— 面板只保留展示 / 跳转类操作）
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = onOpenApp,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(text = "打开深渊工具")
-            }
-            OutlinedButton(
-                onClick = onCollapse,
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(text = "收起面板")
-            }
-        }
-        Spacer(Modifier.size(12.dp))
-        Text(
-            text = "深渊工具 · 灵动岛",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val scale = remember(text, style, maxWidth) {
+        val naturalPx = measurer.measure(text = AnnotatedString(text), style = style).size.width.toFloat()
+        val maxPx = with(density) { maxWidth.toPx() }
+        if (naturalPx > 0f && maxPx > 0f) min(1f, maxPx / naturalPx) else 1f
     }
+    Text(
+        text = text,
+        style = style,
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .wrapContentSize(Alignment.Center, unbounded = true),
+    )
 }
 
 /**

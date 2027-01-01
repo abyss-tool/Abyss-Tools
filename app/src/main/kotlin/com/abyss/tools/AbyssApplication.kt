@@ -10,7 +10,9 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import com.abyss.tools.core.common.AbyssChannels
+import com.abyss.tools.core.common.AbyssServiceChannels
 import com.abyss.tools.core.common.AppInfo
+import com.abyss.tools.core.common.security.SignatureVerificationException
 import com.abyss.tools.core.common.CrashGuard
 import com.abyss.tools.core.common.LauncherIcon
 import com.abyss.tools.core.common.LauncherIconGateway
@@ -121,6 +123,9 @@ import com.abyss.tools.feature.anur.AnurBuiltinPins
 import com.abyss.tools.feature.anur.AnurIntervalScheduler
 import com.abyss.tools.feature.anur.AnurRegistry
 import com.abyss.tools.feature.anur.AnurRuntimeHub
+import com.abyss.tools.feature.anur.AnurStoreRepository
+import com.abyss.tools.feature.anur.AnurStoreSignatureException
+import com.abyss.tools.feature.anur.AnurStoreTransport
 import com.abyss.tools.feature.backup.BackupEngine
 import com.abyss.tools.telemetry.DeviceTelemetrySampler
 import com.abyss.tools.privilege.AbyssDeviceAdminReceiver
@@ -221,6 +226,12 @@ object ServiceRegistry {
      * Track B 研究占位（RM-007 四路线）启动即登记；Track A 后端（ROOT_SU）P4 落地。
      */
     lateinit var backendRegistry: com.abyss.tools.core.privilege.backend.BackendRegistry
+
+    /** GitHub 登录编排（按需授权的能力开关；未登录不影响任何现有功能）。 */
+    lateinit var githubAuth: com.abyss.tools.core.github.GitHubAuthManager
+
+    /** 作者公告内容仓读取（更新后首启「公告 → 更新日志」序列 + 设置页复看）。 */
+    lateinit var announcements: com.abyss.tools.core.update.AnnouncementRepository
 
     /**
      * P4 权限执行引擎（N-RTB-001 FR-011 16 阶段闭环）：PreFlight 资格门 → 后端
@@ -459,8 +470,11 @@ object ServiceRegistry {
     private suspend fun startViaWirelessResult(host: String, port: Int): Result<Unit> = withContext(Dispatchers.IO) {
         val apkPath = appContextRef?.packageCodePath
             ?: return@withContext Result.failure(IllegalStateException("无法获取 APK 路径"))
-        val start = NexusStarter.adbCommand(apkPath).replace("'", "'\\''")
-        val command = "(setsid sh -c '$start' </dev/null >/dev/null 2>&1 || nohup sh -c '$start' </dev/null >/dev/null 2>&1) &"
+        // 设备端直跑 app_process（环境合规先校验——与 Root 路线同一纪律）；
+        // 不得用 adbCommand：那是给电脑上 adb 客户端的命令形态，设备端没有 adb 可执行（M7 审查修复项）
+        val spec = NexusStarter.buildStartSpec(apkPath)
+            .getOrElse { return@withContext Result.failure(IllegalStateException("环境缺失，无线路线拒绝启动：${it.message ?: it.javaClass.simpleName}")) }
+        val command = NexusStarter.wirelessStartShell(spec)
         when (val outcome = wirelessAdb.shell(host, port, command, 15_000)) {
             is WirelessAdb.Outcome.Failed -> Result.failure(IllegalStateException(outcome.reason))
             is WirelessAdb.Outcome.Shell -> {
@@ -566,6 +580,11 @@ object ServiceRegistry {
         privilegeCenterOrNull()?.disconnectWireless()
     }
 
+    /** 撤销配对（彻底）：断开并删除本机配对密钥——重新连接须重新配对（M7 C5-D）。 */
+    fun revokeWirelessPairingChannel() {
+        privilegeCenterOrNull()?.revokeWirelessPairing()
+    }
+
     /**
      * N-EXP-002（v0.12）：统一会话日志（filesDir/session/session-log.jsonl，
      * JSONL 只增不改；ActionRunner 终态经 [SessionLogHub] 全局入账）。
@@ -613,6 +632,9 @@ object ServiceRegistry {
     // 回滚心跳 / 总线 / 审计 / WorkManager 间隔触发（存在间隔模块才排队）。
 
     lateinit var anurRegistry: AnurRegistry
+
+    /** FEAT-048 §7：官方模块仓库客户端（anurjs 注册表，签名索引 + 下载校验）。 */
+    lateinit var anurStoreRepository: AnurStoreRepository
 
     val ready: Boolean
         get() = ::settings.isInitialized
@@ -694,6 +716,8 @@ object ServiceRegistry {
         val changelogSigned = directTransport.signed("changelog.json", mirrorRouter = mirrorRouter)
         val pluginIndexSigned = directTransport.signed("plugins.json", mirrorRouter = mirrorRouter)
         val pluginPatchSigned = directTransport.signed("patches/index.json", mirrorRouter = mirrorRouter)
+        // FEAT-048 §7：anurjs 模块仓库索引与插件索引同一套纪律（.minisig 先验签再解析）
+        val anurRegistrySigned = directTransport.signed("registry.json", mirrorRouter = mirrorRouter)
 
         // APK 安装网关（真实实现）：宿主自更新与 APK 插件共用同一条
         // PackageInstaller 通道（同签名门禁 + 用户确认页转发 + 结果广播等待）。
@@ -1225,6 +1249,24 @@ object ServiceRegistry {
         anurRegistry.repository.onIntervalNeedChanged = { needed ->
             runCatching { AnurIntervalScheduler.sync(appContext, needed) }
         }
+        // 官方模块仓库客户端：索引走已验签传输，资产走直连传输（域白名单 + 重定向落点复检
+        // 由 OkHttpTransport 负责）；下载先落缓存目录并核对字节，再交给与侧载相同的安装链。
+        anurStoreRepository = AnurStoreRepository(
+            transport = object : AnurStoreTransport {
+                override fun getIndex(url: String): String = try {
+                    anurRegistrySigned.getSigned(url)
+                } catch (e: SignatureVerificationException) {
+                    throw AnurStoreSignatureException(e.message ?: "签名校验失败")
+                }
+
+                override fun download(url: String, dest: File, onProgress: (readBytes: Long, totalBytes: Long) -> Unit) =
+                    directTransport.download(url, dest, onProgress)
+            },
+            indexUrl = AbyssChannels.ANUR_REGISTRY_JSON,
+            downloadDir = File(appContext.cacheDir, "anur-store"),
+            hostVersion = { AppInfo.VERSION_NAME },
+            installed = { anurRegistry.repository.modules.value },
+        )
         // 备份迁移（FEAT-018）带上 anurjs：导出已装模块与模块存储；恢复时安装包逐个
         // 重装 —— 信任重新校验，高风险能力的授权不随备份迁移。
         BackupEngine.anurBridge = object : BackupEngine.AnurBridge {
@@ -1250,6 +1292,21 @@ object ServiceRegistry {
             pluginsRoot = File(appContext.filesDir, PluginContract.PLUGINS_DIR),
             transport = baseTransport,
             apkGateway = apkGateway,
+        )
+
+        // GitHub 身份域：OAuth（PKCE 主路径 + Device Flow 回退）+ 反馈 Issue API；
+        // token 经 Android Keystore 加密落盘，client_secret 绝不入 APK。
+        githubAuth = com.abyss.tools.core.github.GitHubAuthManager(
+            client = okhttp3.OkHttpClient.Builder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build(),
+            store = com.abyss.tools.github.KeystoreTokenStore(appContext),
+            loginStateStore = com.abyss.tools.github.LoginStatePrefs(appContext),
+            clientId = com.abyss.tools.BuildConfig.GITHUB_OAUTH_CLIENT_ID.ifBlank { AbyssServiceChannels.GITHUB_OAUTH_CLIENT_ID },
+        )
+        // 作者公告内容仓（raw 直出，FetchHostPolicy 白名单主机）
+        announcements = com.abyss.tools.core.update.AnnouncementRepository(
+            transport = baseTransport,
+            indexUrl = AbyssServiceChannels.ANNOUNCEMENTS_INDEX_JSON,
+            rawBase = AbyssServiceChannels.ANNOUNCEMENTS_RAW_BASE,
         )
 
         // App 自身更新域：发布仓 version.json / changelog.json 固定读取点
@@ -1309,6 +1366,10 @@ class AbyssApplication : Application() {
         // Shevery / Shizuku+ 不需要，但也在此幂等探测一次。
         ShizukuMonitor.ensureInit(this)
         ServiceRegistry.init(this)
+        // GitHub 登录态恢复（有 token 则重新验证身份；失败按未登录展示，不阻断启动）
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            ServiceRegistry.githubAuth.restore()
+        }
         ServiceRegistry.warmUpRuntime()
         registerMirrorNetworkObserver()
 

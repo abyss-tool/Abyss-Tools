@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 
 /**
  * 悬浮窗（SYSTEM_ALERT_WINDOW）授权层。
@@ -30,4 +31,22 @@ internal object OverlayPerm {
         Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
         Uri.parse("package:$HOST_PACKAGE"),
     )
+}
+
+/**
+ * 通知访问（NotificationListenerService）授权层。
+ *
+ * 判定用官方 API `NotificationManagerCompat.getEnabledListenerPackages`：它按
+ * **包**返回已启用的监听 —— 本包另有歌词模块的监听组件，用户只开了歌词时这里
+ * 也会显示已授权；灵动岛组件是否被真正绑定以 [MediaNowBus.connected] 为准
+ * （系统绑定成功后监听服务会置位）。设置页如实说明两个条目建议都开启。
+ */
+internal object ListenerPerm {
+
+    /** 是否已授予通知访问（包级口径，见类注释）。 */
+    fun isGranted(context: Context): Boolean =
+        NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+
+    /** 系统「通知访问」设置页（官方 Action，不带包 Uri —— 该页按应用列出监听组件）。 */
+    fun settingsIntent(): Intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
 }

@@ -61,4 +61,99 @@ class IslandPrefsTest {
         assertEquals(-1, info.percent)
         assertTrue(!info.charging)
     }
+
+    // ── 手势动作 / 显示内容 / 贴边半隐藏（编解码纯值面）──────────────────
+
+    @Test
+    fun `默认行为 —— 单击打开面板、双击切换内容、长按打开应用、显示网速、贴边半隐藏`() {
+        assertEquals(BallAction.OPEN_PANEL, IslandPrefs.DEFAULT.tapAction)
+        assertEquals(BallAction.TOGGLE_CONTENT, IslandPrefs.DEFAULT.doubleTapAction)
+        assertEquals(BallAction.OPEN_APP, IslandPrefs.DEFAULT.longPressAction)
+        assertEquals(BallContent.NET_SPEED, IslandPrefs.DEFAULT.contentMode)
+        assertTrue(IslandPrefs.DEFAULT.edgeHide)
+    }
+
+    @Test
+    fun `编解码往返 —— 写出的键值表读回后与原配置相等（含越界夹取）`() {
+        val prefs = IslandPrefs(
+            ballSizeDp = 64,
+            ballAlpha = 0.75f,
+            ballColor = IslandColorPreset.INK_GREEN,
+            tapAction = BallAction.HIDE_BALL,
+            doubleTapAction = BallAction.NONE,
+            longPressAction = BallAction.OPEN_PANEL,
+            contentMode = BallContent.MEDIA,
+            edgeHide = false,
+        )
+        val encoded = IslandPrefsCodec.encode(prefs)
+        assertEquals(prefs, IslandPrefsCodec.decode { key -> encoded[key] })
+
+        val outOfRange = prefs.copy(ballSizeDp = 999, ballAlpha = 9f)
+        val clamped = IslandPrefsCodec.decode { key -> IslandPrefsCodec.encode(outOfRange)[key] }
+        assertEquals(IslandPrefs.SIZE_MAX_DP, clamped.ballSizeDp)
+        assertEquals(IslandPrefs.ALPHA_MAX, clamped.ballAlpha, 1e-6f)
+    }
+
+    @Test
+    fun `读旧版本 prefs —— 缺少新键时全部回落默认，不崩溃`() {
+        val legacy = mapOf<String, Any>(
+            IslandPrefs.KEY_BALL_SIZE to 48,
+            IslandPrefs.KEY_BALL_ALPHA to 1f,
+            IslandPrefs.KEY_BALL_COLOR to "warm_orange",
+        )
+        val decoded = IslandPrefsCodec.decode { key -> legacy[key] }
+        assertEquals(48, decoded.ballSizeDp)
+        assertEquals(1f, decoded.ballAlpha, 1e-6f)
+        assertEquals(IslandColorPreset.WARM_ORANGE, decoded.ballColor)
+        assertEquals(IslandPrefs.DEFAULT.tapAction, decoded.tapAction)
+        assertEquals(IslandPrefs.DEFAULT.doubleTapAction, decoded.doubleTapAction)
+        assertEquals(IslandPrefs.DEFAULT.longPressAction, decoded.longPressAction)
+        assertEquals(IslandPrefs.DEFAULT.contentMode, decoded.contentMode)
+        assertTrue(decoded.edgeHide)
+    }
+
+    @Test
+    fun `坏值兜底 —— 类型不符回落默认、未知枚举 key 回落默认、数值越界夹取`() {
+        val broken = mapOf<String, Any>(
+            IslandPrefs.KEY_BALL_SIZE to "sixty", // 字符串冒充数字
+            IslandPrefs.KEY_BALL_ALPHA to 0.3, // Double 而非 Float，按 Number 读取后夹取到 0.5
+            IslandPrefs.KEY_BALL_COLOR to "hot_pink", // 不存在的预设
+            IslandPrefs.KEY_TAP_ACTION to 42, // 数字冒充枚举 key
+            IslandPrefs.KEY_DOUBLE_TAP_ACTION to "launch_rocket", // 不存在的动作
+            IslandPrefs.KEY_LONG_PRESS_ACTION to "hide_ball",
+            IslandPrefs.KEY_CONTENT_MODE to "time",
+            IslandPrefs.KEY_EDGE_HIDE to "yes", // 字符串冒充布尔
+        )
+        val decoded = IslandPrefsCodec.decode { key -> broken[key] }
+        assertEquals(IslandPrefs.DEFAULT.ballSizeDp, decoded.ballSizeDp)
+        assertEquals(IslandPrefs.ALPHA_MIN, decoded.ballAlpha, 1e-6f)
+        assertEquals(IslandPrefs.DEFAULT.ballColor, decoded.ballColor)
+        assertEquals(IslandPrefs.DEFAULT.tapAction, decoded.tapAction)
+        assertEquals(IslandPrefs.DEFAULT.doubleTapAction, decoded.doubleTapAction)
+        assertEquals(BallAction.HIDE_BALL, decoded.longPressAction)
+        assertEquals(BallContent.TIME, decoded.contentMode)
+        assertTrue(decoded.edgeHide)
+    }
+
+    @Test
+    fun `空表 —— 全部默认`() {
+        assertEquals(IslandPrefs.DEFAULT, IslandPrefsCodec.decode { null })
+    }
+
+    @Test
+    fun `动作与内容枚举 —— key 唯一且可按 key 反查`() {
+        for (action in BallAction.entries) {
+            assertEquals(action, BallAction.entries.first { it.key == action.key })
+        }
+        assertEquals(BallAction.entries.size, BallAction.entries.map { it.key }.toSet().size)
+        assertEquals(BallContent.entries.size, BallContent.entries.map { it.key }.toSet().size)
+    }
+
+    @Test
+    fun `切换内容 —— 四种模式循环一轮回到起点`() {
+        assertEquals(BallContent.BATTERY, BallContent.NET_SPEED.next())
+        assertEquals(BallContent.TIME, BallContent.BATTERY.next())
+        assertEquals(BallContent.MEDIA, BallContent.TIME.next())
+        assertEquals(BallContent.NET_SPEED, BallContent.MEDIA.next())
+    }
 }

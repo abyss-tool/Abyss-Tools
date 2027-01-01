@@ -3,6 +3,11 @@ package com.abyss.tools.feature.filemgr
 import com.abyss.tools.core.shell.ShizukuCommands
 
 /**
+ * 列表排序键（视图选项四选一；持久化用 [name]，顺序即底部弹层里的展示顺序）。
+ */
+internal enum class SortKey { NAME, SIZE, MODIFIED, TYPE }
+
+/**
  * 文件管理器 shell 通道的指令编排（N-FM-001，纯 Kotlin 零 Android 依赖 —— 可单测，
  * 对齐 CleanerCommands / NetDiagCommands 纪律）。
  *
@@ -203,6 +208,174 @@ object FileMgrCommands {
             .filter { it.isNotEmpty() && isShellPath(it) }
             .take(FIND_RESULT_CAP)
             .toList()
+
+    // ── 存储分析（大文件 / 目录占用）与权限 ──────────────────────────
+
+    /** 大文件筛选的最小字节数合法区间：UI 滑杆给出的 0 或离谱值收敛进区间，不崩不注入。 */
+    internal const val LARGE_FILE_MIN_BYTES: Long = 1L
+    internal const val LARGE_FILE_MAX_BYTES: Long = 1_000_000_000_000L
+
+    /** 分析类命令的结果条数区间（`head -n`，与 [FIND_RESULT_CAP] 同上限）。 */
+    internal const val ANALYZE_LIMIT_MIN = 1
+    internal const val ANALYZE_LIMIT_MAX = 500
+
+    /** 权限位：3 位或 4 位八进制（644 / 0755）。 */
+    private val OCTAL_MODE = Regex("^[0-7]{3,4}$")
+
+    /** 一个文件的字节数（path 为绝对路径；大文件清单行）。 */
+    internal data class FileSizeRow(val path: String, val sizeBytes: Long)
+
+    /** 一个直接子项的磁盘占用（sizeKb 为 `du -sk` 的 1K 块口径）。 */
+    internal data class DirSizeRow(val path: String, val sizeKb: Long)
+
+    /**
+     * 大文件清单：`find … -type f -size +Nc`，只输出路径；字节数由调用方随后用
+     * [statBatch] 分批取回并经 [parseSizePaths] 对位。无 maxdepth（按目录整树扫），
+     * 巨型目录由网关超时兜底 —— 超时即如实失败，不返回半截清单。
+     */
+    internal fun largeFiles(path: String, minBytes: Long, limit: Int): String {
+        val min = minBytes.coerceIn(LARGE_FILE_MIN_BYTES, LARGE_FILE_MAX_BYTES)
+        val cap = limit.coerceIn(ANALYZE_LIMIT_MIN, ANALYZE_LIMIT_MAX)
+        return "find " + ShizukuCommands.shellQuote(requireShellPath(path)) +
+            " -type f -size +${min}c 2>/dev/null | head -n $cap"
+    }
+
+    /**
+     * 解析 [statBatch] 的输出并与 [paths] 位置 1:1 对位 → 大文件字节数。
+     * 兼容两种行形态：[STAT_FORMAT] 四字段（取第 3 字段）与 `stat -c '%s'` 单字段。
+     * 行数不符 / 字段不是非负整数 → 整批失败（fail-closed，绝不错位展示）。
+     */
+    internal fun parseSizePaths(statOutput: String, paths: List<String>): Result<List<FileSizeRow>> {
+        if (paths.isEmpty()) return Result.failure(IllegalStateException("没有待对位的路径，拒收空统计"))
+        val lines = statOutput.lineSequence().filter { it.isNotBlank() }.toList()
+        if (lines.size != paths.size) {
+            return Result.failure(IllegalStateException("stat 输出 ${lines.size} 行与传入 ${paths.size} 项不符，整批拒收"))
+        }
+        val rows = ArrayList<FileSizeRow>(lines.size)
+        for (index in lines.indices) {
+            val size = parseSizeLine(lines[index])
+                ?: return Result.failure(IllegalStateException("第 ${index + 1} 行尺寸字段不是非负整数，整批拒收"))
+            rows += FileSizeRow(path = paths[index], sizeBytes = size)
+        }
+        return Result.success(rows)
+    }
+
+    private fun parseSizeLine(line: String): Long? {
+        val trimmed = line.trim()
+        val field = if (trimmed.contains('|')) {
+            val parts = trimmed.split('|')
+            if (parts.size != 4) return null
+            parts[2].trim()
+        } else {
+            trimmed
+        }
+        return field.toLongOrNull()?.takeIf { it >= 0L }
+    }
+
+    /**
+     * 目录直接子项占用排行：`cd <path> && du -sk -- * .[!.]*`（`-s` 给出每个直接
+     * 子项的递归总占用；`.[!.]*` 把点开头项也带上），按 KB 降序截取前 [limit] 行。
+     * 路径必须单引号引用；输出里的名字是相对 [path] 的，拼回绝对路径见 [parseDirSizes]。
+     */
+    internal fun dirSizes(path: String, limit: Int): String {
+        val cap = limit.coerceIn(ANALYZE_LIMIT_MIN, ANALYZE_LIMIT_MAX)
+        return "cd " + ShizukuCommands.shellQuote(requireShellPath(path)) +
+            " && du -sk -- * .[!.]* 2>/dev/null | sort -rn | head -n $cap"
+    }
+
+    /**
+     * 解析 `du -sk` 输出（每行「KB ⋅ 名字」，分隔符为制表符或空格串）→ 占用行。
+     * 坏行（无分隔 / KB 非整数 / 名字为空）跳过不猜。
+     *
+     * [baseDir] 为 null（契约的单参形态）时 [DirSizeRow.path] 是 du 原样输出的相对
+     * 名字；传入 [baseDir] 则拼回绝对路径 —— 需要用 path 导航的调用方请务必传入。
+     */
+    internal fun parseDirSizes(output: String, baseDir: String? = null): List<DirSizeRow> =
+        output.lineSequence().mapNotNull { raw ->
+            val line = raw.trimEnd('\r')
+            var split = -1
+            for (index in line.indices) {
+                if (line[index] == '\t' || line[index] == ' ') {
+                    split = index
+                    break
+                }
+            }
+            if (split <= 0) return@mapNotNull null
+            val kb = line.substring(0, split).toLongOrNull()?.takeIf { it >= 0L } ?: return@mapNotNull null
+            var start = split
+            while (start < line.length && (line[start] == '\t' || line[start] == ' ')) start++
+            val name = line.substring(start)
+            if (name.isEmpty()) return@mapNotNull null
+            DirSizeRow(path = if (baseDir == null) name else baseDir.trimEnd('/') + "/" + name, sizeKb = kb)
+        }.toList()
+
+    /**
+     * 修改权限：先过 [WriteGuard] 白名单前缀（/system 等红线前缀静态拒绝），
+     * [modeOctal] 必须是 3 或 4 位八进制。生效态由调用方经 VerifiedAction 读回断言。
+     */
+    internal fun chmod(path: String, modeOctal: String): String {
+        requireWritablePath(path)
+        require(modeOctal.matches(OCTAL_MODE)) { "权限须为 3 位或 4 位八进制（如 644 / 0755），已拒绝：$modeOctal" }
+        return "chmod $modeOctal " + ShizukuCommands.shellQuote(path)
+    }
+
+    // ── 排序与冲突命名（纯函数，视图选项 / 批量操作共用）────────────────
+
+    /**
+     * 稳定排序（键相同的行保持输入顺序）。
+     *  - [SortKey.NAME]   不区分大小写；
+     *  - [SortKey.SIZE] / [SortKey.MODIFIED]  null（元数据缺失）视为最小；
+     *  - [SortKey.TYPE]   按扩展名（不区分大小写）；无扩展名（含目录）**恒排最后**，
+     *    不随降序翻到最前 —— 目录没有「文件类型」，点号只是名字的一部分。
+     * [descending] 反转键序；[foldersFirst] 为 true 时目录恒在文件之前（两组各自按键排）。
+     */
+    internal fun sortRows(rows: List<FsRow>, key: SortKey, descending: Boolean, foldersFirst: Boolean): List<FsRow> {
+        if (rows.size < 2) return rows
+        val ascending: Comparator<FsRow> = when (key) {
+            SortKey.NAME -> compareBy<FsRow> { it.name.lowercase() }
+            SortKey.SIZE -> compareBy<FsRow> { it.sizeBytes ?: Long.MIN_VALUE }
+            SortKey.MODIFIED -> compareBy<FsRow> { it.modifiedMs ?: Long.MIN_VALUE }
+            SortKey.TYPE -> compareBy<FsRow> { typeRank(it) }
+        }
+        val byKey: Comparator<FsRow> = when (key) {
+            // 无扩展名一组恒在最后：只反转扩展名序，不反转分组。
+            SortKey.TYPE -> ascending.then(
+                if (descending) compareByDescending<FsRow> { typeExtension(it.name) ?: "" }
+                else compareBy<FsRow> { typeExtension(it.name) ?: "" },
+            )
+            else -> if (descending) ascending.reversed() else ascending
+        }
+        val comparator = if (foldersFirst) compareBy<FsRow> { !it.isDir }.then(byKey) else byKey
+        return rows.sortedWith(comparator)
+    }
+
+    /** TYPE 排序分组：0 = 有扩展名的文件，1 = 无扩展名或目录。 */
+    private fun typeRank(row: FsRow): Int = if (!row.isDir && typeExtension(row.name) != null) 0 else 1
+
+    /** 文件扩展名（小写，不含点）；点开头隐藏文件 / 无点 / 点在末尾 → null。 */
+    private fun typeExtension(name: String): String? {
+        val dot = name.lastIndexOf('.')
+        if (dot <= 0 || dot == name.length - 1) return null
+        return name.substring(dot + 1).lowercase()
+    }
+
+    /**
+     * 目标已存在同名条目时的改名建议：`a.txt` → `a (1).txt`（序号插在最后一个
+     * 扩展名之前；无扩展名则直接追加）。[desired] 本身空闲则原样返回；序号一直
+     * 往上找直到不撞（existing 有限，必然终止）。
+     */
+    internal fun conflictRename(existing: Set<String>, desired: String): String {
+        if (desired !in existing) return desired
+        val dot = desired.lastIndexOf('.')
+        val stem = if (dot > 0) desired.substring(0, dot) else desired
+        val extension = if (dot > 0) desired.substring(dot) else ""
+        var serial = 1
+        while (true) {
+            val candidate = "$stem ($serial)$extension"
+            if (candidate !in existing) return candidate
+            serial++
+        }
+    }
 
     // ── fail-closed 门卫 ────────────────────────────────────────────
 

@@ -27,6 +27,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.component.abyssCrossfadeColor
+import com.abyss.tools.core.designsystem.component.rememberBreathAlpha
+import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
+import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 
 /**
  * 可交互状态原语（FEAT-038 / FEAT-039，v0.10.2）。
@@ -161,11 +165,18 @@ fun LabeledStatusChip(
 ) {
     // M3 Expressive 分级色板状态胶囊：色板底 + 圆点 + labelSmallEmphasized，
     // 保持非交互（无 onClick），24 处调用点自动获得统一 M3 状态外观。
+    // 状态翻面：容器 / 文字 / 圆点以 effects spec 交叉淡入（N-UI-002 §4.4 徽章
+    // 色变同款）；reduced motion / Mono 档直切（abyssCrossfadeColor）。
+    val container = abyssCrossfadeColor(tone.container, "labeled_chip_container")
+    val content = abyssCrossfadeColor(tone.content, "labeled_chip_content")
+    // 错误态圆点呼吸（与 StatusChip 同语义）；HUD / Mono 档静止。
+    val breathe = LocalHudTheme.current == null && !LocalMonoTheme.current && tone == ChipTone.ERROR
+    val breath = rememberBreathAlpha(enabled = breathe, min = 0.45f)
     Surface(
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = text },
         shape = MaterialTheme.shapes.small,
-        color = tone.container,
-        contentColor = tone.content,
+        color = container,
+        contentColor = content,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -175,13 +186,13 @@ fun LabeledStatusChip(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(tone.content),
+                    .background(content.copy(alpha = content.alpha * breath)),
             )
             Spacer(Modifier.size(6.dp))
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmallEmphasized,
-                color = tone.content,
+                color = content,
             )
         }
     }

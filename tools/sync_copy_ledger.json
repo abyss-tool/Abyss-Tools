@@ -55,6 +55,12 @@
           "path": "tools/minisign_py.py",
           "sha256": "818e822cc498945e07ef07978eb3342706acf82ef030a9245f0c7d0405a9a6b0",
           "drift": false
+        },
+        {
+          "repo": "Abyss-Modules",
+          "path": "tools/minisign_py.py",
+          "sha256": "818e822cc498945e07ef07978eb3342706acf82ef030a9245f0c7d0405a9a6b0",
+          "drift": false
         }
       ],
       "archived_copies": 1,
@@ -525,6 +531,23 @@
       ],
       "archived_copies": 0,
       "note": "libmod 六仓 CI 模板族：各仓参数化定制属预期（2026-12-28 抽样 diff 复核：作业名 / 平台包 / 模块任务内嵌），登记为观察台账；工具链升级时按模板联动而非逐字节同步"
+    },
+    {
+      "file": "anur_tool.py",
+      "kind": "main",
+      "source": {
+        "repo": "Abyss-Tools",
+        "path": "tools/anur_tool.py",
+        "sha256": "94b042eb3dcc3edd935705909e0fd1a8bf6ced1f37355feb9fc4aeb2bc9a1eba"
+      },
+      "targets": [
+        {
+          "repo": "Abyss-Modules",
+          "path": "tools/anur_tool.py",
+          "sha256": "94b042eb3dcc3edd935705909e0fd1a8bf6ced1f37355feb9fc4aeb2bc9a1eba",
+          "drift": false
+        }
+      ]
     }
   ]
 }

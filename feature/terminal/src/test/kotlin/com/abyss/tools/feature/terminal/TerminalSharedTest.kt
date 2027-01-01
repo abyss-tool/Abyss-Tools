@@ -169,3 +169,27 @@ class TerminalSharedTest {
         assertThrows(IllegalArgumentException::class.java) { CommandHistory(FakeStore(), cap = -3) }
     }
 }
+
+class Utf8ChunkerTest {
+
+    @Test
+    fun `多字节字符跨读取边界时留到下一次拼接后再解码`() {
+        val chunker = Utf8Chunker()
+        val bytes = "中文abc".toByteArray(Charsets.UTF_8)
+        // 在第一个中文字（3 字节）的第 2 个字节后切断
+        val cut = 2
+        val first = chunker.push(bytes.copyOfRange(0, cut), cut)
+        assertEquals("", first)
+        val rest = bytes.copyOfRange(cut, bytes.size)
+        assertEquals("中文abc", chunker.push(rest, rest.size))
+    }
+
+    @Test
+    fun `完整序列原样解码且不残留`() {
+        val chunker = Utf8Chunker()
+        val bytes = "ok✓".toByteArray(Charsets.UTF_8)
+        assertEquals("ok✓", chunker.push(bytes, bytes.size))
+        val next = "!".toByteArray()
+        assertEquals("!", chunker.push(next, 1))
+    }
+}

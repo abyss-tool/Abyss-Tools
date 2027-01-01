@@ -62,7 +62,7 @@ dependencies {
     // zxing core（Apache-2.0）：纯 JVM 二维码编码引擎，用于把分享地址编码成二维码。
     // 与 feature:qrcraft 同坐标同版本（不新增 APK 内的构件，已在依赖树内），
     // 跨 feature 模块不能互相依赖，故在此重复声明。
-    implementation("com.google.zxing:core:3.5.4")
+    implementation("com.google.zxing:core:3.6.0")
 
     testImplementation(libs.junit)
 }

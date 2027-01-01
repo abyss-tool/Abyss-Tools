@@ -252,8 +252,8 @@ fun SignalSpoofScreen(
                         "悬浮窗授权" to when {
                             overlayPermGranted -> "已授予（SYSTEM_ALERT_WINDOW）"
                             shizukuStatus is ShizukuStatus.Running && shizukuStatus.authorized ->
-                                "未授予（可用 Shizuku 一键授权）"
-                            else -> "未授予（需 Shizuku 或系统设置页）"
+                                "未授予（可用特权通道一键授权）"
+                            else -> "未授予（需启用内置特权或授权 Shizuku，或到系统设置页）"
                         },
                     )
                     // SHL-009：诚实边界上屏（原只写在服务注释里）—— 覆盖层
@@ -454,7 +454,7 @@ fun SignalSpoofScreen(
                     InfoCard(
                         title = "需要悬浮窗授权（一次性）",
                         body = "与系统「设置 → 应用 → 在其他应用上层显示」同一开关" +
-                            "Shizuku 已授权时可一键开启（appops 官方通道）",
+                            "特权通道就绪时可一键开启（appops 官方通道）",
                         tone = com.abyss.tools.core.designsystem.component.ChipTone.WARN,
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -495,7 +495,7 @@ fun SignalSpoofScreen(
                                 },
                                 enabled = !overlayBusy &&
                                     (shizukuStatus as? ShizukuStatus.Running)?.authorized == true,
-                            ) { Text("Shizuku 一键授权") }
+                            ) { Text("一键授权") }
                             OutlinedButton(onClick = {
                                 runCatching {
                                     context.startActivity(
@@ -608,7 +608,7 @@ fun SignalSpoofScreen(
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "开机后等 Shizuku 就绪再拉起覆盖层（最多重试 3 次）",
+                                text = "开机后等特权通道就绪再拉起覆盖层（最多重试 3 次）",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -642,7 +642,7 @@ fun SignalSpoofScreen(
                     SwitchRow(
                         title = "飞行模式",
                         subtitle = when (airplane) {
-                            null -> "状态未知（需 Shizuku 授权后读取）"
+                            null -> "状态未知（需特权通道就绪后读取）"
                             true -> "已开启 · 全部射频关闭"
                             false -> "已关闭"
                         },

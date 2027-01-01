@@ -1,4 +1,4 @@
 482d734d3f532d9d8f924e700fe3c3c877e73e8d243d9407b8ab11611fe75505  core/update/src/main/kotlin/com/abyss/tools/core/update/AgentRelease.kt
 1cab275e936ab7d71cd39e1ad101d81e79a88e1a28ee8ab35c4306829a8c0e1c  core/update/src/test/kotlin/com/abyss/tools/core/update/AgentReleaseTest.kt
-b0ee79e995a446fa2c03cc91ef34734537eadadd0ab2d355acabb3a13a04ff45  core/common/src/main/kotlin/com/abyss/tools/core/common/AbyssChannels.kt
+920fbaadbfbe9ff214999107acf84db0ef156c101bc31188b8df675903c6c810  core/common/src/main/kotlin/com/abyss/tools/core/common/AbyssChannels.kt
 b5f1b99dd60dd6e999b5883d2677745f2c336039d83e0e5b2871fe600b666e0e  docs/abyss-specs/03-功能模块/FEAT-037-深渊agent置顶直达.md
