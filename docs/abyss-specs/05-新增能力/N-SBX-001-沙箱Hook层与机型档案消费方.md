@@ -1,14 +1,14 @@
 # N-SBX-001 · 沙箱 Hook 层与机型档案消费方
 
 > 深渊工具 Abyss Tools · 软件规格说明书（新增能力）  
-> 状态：**规划中 · 待实现** ｜ 优先级：**P2** ｜ 里程碑：**M4** ｜ 承载形态：**新增能力** ｜ 基线：**v0.9.5 / versionCode 28** ｜ 编制日期：**2026-11-21**
+> 状态：**已实现（LSPatch/LSPosed 路径）** ｜ 优先级：**P2** ｜ 里程碑：**M4** ｜ 承载形态：**新增能力** ｜ 基线：**v0.9.5 / versionCode 28** ｜ 编制日期：**2026-11-21**
 
 | 项 | 值 |
 | --- | --- |
 | 规格编号 | `N-SBX-001` |
 | 所属域 | 新增能力 |
 | 承载形态 | 新增能力 |
-| 当前状态 | 规划中 · 待实现 |
+| 当前状态 | 已实现（LSPatch/LSPosed 路径） |
 | 优先级 / 里程碑 | P2 / M4 |
 | 组织与基线 | abyss-tool 组织 19 仓库克隆研究；v0.9.5 / versionCode 28 |
 | 标签 | Phase 3 · Hook · 档案消费 |
@@ -75,4 +75,17 @@ Phase 3：让 26 款 Build 字段档案真正被消费——在隔离空间内�
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2026-11-21 | 基于 abyss-tool 组织 19 仓库克隆研究创建；对齐 v0.9.5 基线。 |
+| 0.2 | 2027-01-01 | 状态「规划中 · 待实现」→「已实现（LSPatch/LSPosed 路径）」；落地映射见 §9（真机注入路径 UNTESTED，见 INSTRUMENTED_TESTING.md §10）。 |
+
+## 9. 实现落地映射（2027-01-01，分支 feat/model-spoof-injection）
+
+| 需求 | 落地 |
+|---|---|
+| FR-001 | 本应用成为 Xposed 模块（`:vendor:xposed-api` 源码桩 + `assets/xposed_init` + 清单元数据），入口 `ModelSpoofModule` 只在 `lpparam.packageName ∈ targets` 时写入，且只 Hook `ContextWrapper.attachBaseContext` 处的 `Application` 实例 —— 作用面由用户在 LSPatch / LSPosed 侧选定，本应用不向任何系统进程主动注入。 |
+| FR-002 | `BuildFieldOverride.fieldMap` 把 `ModelProfile` 映射为固定键序的字段表（标准 6 / 深度 14，`VERSION.SDK_INT` 永不在表内），`apply / snapshot / restore / mismatches` 逐字段独立 try/catch 并产出回执；映射有 JVM 单测钉死。 |
+| FR-003 | 页面重排为「① 系统层（设备名 / 蓝牙名，Shizuku 读回断言）」与「② 应用层（Build 字段注入）」两层，各自声明生效范围；原 L1/L2/L3 档位选择器删除。 |
+| FR-004 | ② 区以 `InfoCard` 明示「Shizuku 无法修改 ro.product.*；应用层伪装需要 LSPatch（免 Root）或 LSPosed（Root）。本应用不会代为修补或安装任何应用。」 |
+| FR-005 | 注入结果只有一种证据：目标进程内读回一致后回报的心跳（`applied / failed / verified / at`）；写入失败 / 读回不一致计入 failed，页面在无心跳时显示「等待首次注入」，部分不一致用 `UNVERIFIED` 语气，绝不显示「已生效」。本机「注入引擎自检」在 try/finally 中恢复真值，恢复失败如实提示。 |
+
+> 契约：宿主 `ModelSpoofProfileProvider`（authority `com.abyss.tools.modelspoof`）下发 `abyss-model-inject-v1` JSON；字段白名单与禁改名单在模块侧再次校验（fail-closed）。
 
