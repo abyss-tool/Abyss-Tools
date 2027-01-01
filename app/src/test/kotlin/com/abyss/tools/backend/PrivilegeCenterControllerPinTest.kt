@@ -25,10 +25,14 @@ import com.abyss.tools.core.privilege.backend.schedule.DispatchChoice
 import com.abyss.tools.core.privilege.backend.schedule.DispatchChoiceCodec
 import com.abyss.tools.core.privilege.backend.schedule.DispatchChoiceResolution
 import com.abyss.tools.core.privilege.backend.schedule.DispatchPreferenceStore
+import com.abyss.tools.core.privilege.backend.schedule.JsonlDispatchAuditJournal
 import com.abyss.tools.core.privilege.backend.schedule.KeyValueDispatchPreferenceStore
 import com.abyss.tools.device.DeviceRepository
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -63,6 +67,7 @@ class PrivilegeCenterControllerPinTest {
         const val PROBE = "identity-probe"
         const val DAEMON = "nexus-daemon-start"
         const val PROBE_TITLE = "Root 身份验证（只读）"
+        const val DAEMON_TITLE = "归墟 daemon Root 启动"
         const val OP_PROBE_KEY = KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + PROBE
         const val OP_DAEMON_KEY = KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + DAEMON
         const val GLOBAL_KEY = KeyValueDispatchPreferenceStore.KEY_GLOBAL
@@ -85,9 +90,36 @@ class PrivilegeCenterControllerPinTest {
         @Volatile
         var failOn: ((String) -> Boolean)? = null
 
+        /** P11-F 后续（F-POST-03）：写入闸门（在记录与落盘**之前**调用——制造一次可控的 IO 延迟窗口）。 */
+        @Volatile
+        var writeGate: ((key: String) -> Unit)? = null
+
+        /**
+         * 测试专用存取包装（F-POST-03）：闸门在**存储内部锁之外**触发。
+         * 直接把闸门挂进 [Backing.write] 会落在 KeyValueDispatchPreferenceStore 的 monitor 内——
+         * 后续动作会被存储自身的锁挡住，测试就分不清「控制器串行化」与「存储锁串行化」。
+         * 包装在委托前拦闸：窗口期 A 不持有任何存储锁，控制器的 pinMutex 成为唯一串行化者。
+         */
+        fun gatedStore(): DispatchPreferenceStore = object : DispatchPreferenceStore {
+            private val inner = store
+            override fun resolve(operationId: String) = inner.resolve(operationId)
+            override fun resolveStrict(operationId: String) = inner.resolveStrict(operationId)
+            override fun snapshot() = inner.snapshot()
+            override fun setGlobalDefault(choice: DispatchChoice) = inner.setGlobalDefault(choice)
+            override fun setOperationChoice(operationId: String, choice: DispatchChoice?) {
+                writeGate?.invoke(KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + operationId)
+                inner.setOperationChoice(operationId, choice)
+            }
+            override fun restoreDefault(operationId: String) {
+                writeGate?.invoke("restore:" + operationId)
+                inner.restoreDefault(operationId)
+            }
+        }
+
         fun read(key: String): String? = synchronized(lock) { map[key] }
 
         fun write(key: String, value: String?) {
+            writeGate?.invoke(key)
             writes += key to value
             if (failOn?.invoke(key) == true) throw IllegalStateException("调度偏好写入失败：$key")
             synchronized(lock) { if (value == null) map.remove(key) else map[key] = value }
@@ -120,6 +152,7 @@ class PrivilegeCenterControllerPinTest {
         rootReadback: Boolean = false,
         compat: Boolean = false,
         preferences: DispatchPreferenceStore? = backing.store,
+        auditRotationState: (() -> JsonlDispatchAuditJournal.AuditRotationState?)? = null,
     ) {
         val channelCalls = AtomicInteger()
         val audit = CopyOnWriteArrayList<DispatchAuditRecord>()
@@ -171,6 +204,7 @@ class PrivilegeCenterControllerPinTest {
             deviceRepository = deviceRepository,
             dispatchAudit = DispatchAuditSink { audit += it },
             preferences = preferences,
+            auditRotationState = auditRotationState,
             // 与装配层同源：矩阵档案轴的作用域档案全集（生产由 AbyssApplication 注入同一份档案）
             compatRecords = { if (compat) listOf(COMPAT_RECORD) else emptyList() },
         )
@@ -560,5 +594,85 @@ class PrivilegeCenterControllerPinTest {
             assertEquals(DispatchChoiceResolution.Resolved(DEFAULT, overridden = false), b.store.resolveStrict(op))
             assertEquals("已钉选 root-su", h.pin(op).effectiveChoiceText)
         }
+    }
+
+    // ── P11-F 后续 · F-POST-03：钉选动作并发串行化（OPEN-8 落地） ───────────
+
+    @Test fun `concurrent pin actions are serialized so hints never contradict persisted state`() {
+        val b = Backing()
+        // 闸门挂在存储锁之外（gatedStore 包装层）——窗口期控制器互斥是唯一串行化者，
+        // 该断言对「去掉 pinMutex」的变异确定性变红（详见 PR #480 审查修正记录）
+        val h = Harness(b, preferences = b.gatedStore())
+        h.awaitPins()
+        // 制造一次受控的写入延迟窗口：第一个到达的 op:daemon 写入在存储锁之前挂起
+        val firstWriteStarted = CountDownLatch(1)
+        val releaseFirstWrite = CountDownLatch(1)
+        val gatedOnce = AtomicInteger(0)
+        b.writeGate = { key ->
+            if (key == OP_DAEMON_KEY && gatedOnce.compareAndSet(0, 1)) {
+                firstWriteStarted.countDown()
+                releaseFirstWrite.await(20, TimeUnit.SECONDS)
+            }
+        }
+        // 动作 1：钉选 research（写入被闸门挂起——动作已受理、持久化在途）
+        assertTrue(h.controller.setDispatchChoice(DAEMON, DispatchChoice.Pin(RESEARCH_ID)))
+        assertTrue("闸门内的写入必须已开始（测试前提）", firstWriteStarted.await(20, TimeUnit.SECONDS))
+
+        // 动作 2（钉选 root-su）此刻受理：串行化意味着它的持久化写入必须等动作 1
+        // 完整结束（写入+提示+刷新）后才开始——否则提示与钉选行会短暂矛盾（OPEN-8）
+        assertTrue(h.controller.setDispatchChoice(DAEMON, DEFAULT))
+        val deadline = System.currentTimeMillis() + SAMPLE_WINDOW_MS
+        while (System.currentTimeMillis() < deadline) {
+            assertEquals("后到动作的写入必须等前一动作完整结束（串行化）", 0, b.writes.size)
+            Thread.sleep(50)
+        }
+
+        releaseFirstWrite.countDown()
+        // 串行结果：写入按到达序完整落盘（先 research 后 root-su），提示与钉选行一致（后到达者生效）
+        h.await("后到动作的提示最终生效") { it.lastResultHint == "已设置为「已钉选 root-su」（$DAEMON_TITLE）" }
+        h.await("钉选行与最终写入一致") { m ->
+            m.pins.single { p -> p.operationId == DAEMON }.let { p -> p.effectiveChoiceText == "已钉选 root-su" && p.operationOverride }
+        }
+        assertEquals(
+            "写入按到达序完整落盘（无交错、无丢失）",
+            listOf(OP_DAEMON_KEY to "pin:$RESEARCH_ID", OP_DAEMON_KEY to "pin:root-su"),
+            b.writes.toList(),
+        )
+        assertEquals("持久化终态与界面钉选行一致", DispatchChoiceResolution.Resolved(DEFAULT, overridden = true), b.store.resolveStrict(DAEMON))
+    }
+
+    @Test fun `pin write failure is reported honestly and never claims success`() {
+        // F-POST-03 失败场景（顺序）：写入失败的提示如实、不假装成功；互斥不吞失败、
+        // 不阻断下一个用户动作（恢复默认照常生效）
+        val b = Backing().apply { failOn = { it == OP_DAEMON_KEY } }
+        val h = Harness(b)
+        h.awaitPins()
+        assertTrue(h.controller.setDispatchChoice(DAEMON, DispatchChoice.Pin(RESEARCH_ID)))
+        h.await("写入失败如实提示") { it.lastResultHint == "钉选未更改：写入失败，请重试（$DAEMON_TITLE）" }
+        b.failOn = null
+        assertTrue(h.controller.clearDispatchChoice(DAEMON))
+        h.await("恢复默认照常生效（锁不吞失败）") { it.lastResultHint == "已恢复默认（$DAEMON_TITLE）" }
+        h.await("钉选行回到默认") { m -> m.pins.single { p -> p.operationId == DAEMON }.let { p -> p.effectiveChoiceText == "已钉选 root-su" && !p.operationOverride } }
+    }
+
+    // ── P11-F 后续 · F-POST-01：审计存储健康呈现 ──────────────────────────
+
+    @Test fun `audit storage note appears when rotation fails and clears after recovery`() {
+        val states = AtomicReference<JsonlDispatchAuditJournal.AuditRotationState?>(null)
+        val h = Harness(Backing(), auditRotationState = { states.get() })
+        h.awaitPins()
+        assertNull("健康（从未失败）时无提示", h.controller.state.value.auditStorageNote)
+
+        states.set(JsonlDispatchAuditJournal.AuditRotationState(succeeded = false, atEpochMs = 1L, diagnosis = "审计目录不可写（写入仍成功，重命名被拒）"))
+        h.controller.refreshOverviews()
+        val m = h.await("轮转失败提示可见") { it.auditStorageNote != null }
+        assertTrue(
+            "提示说明现状与去向（不删数据 / 仍追加 / 自动重试）：${m.auditStorageNote}",
+            m.auditStorageNote!!.startsWith("审计存储异常：日志轮转失败") && m.auditStorageNote.contains("审计行仍在追加") && m.auditStorageNote.contains("自动重试"),
+        )
+
+        states.set(JsonlDispatchAuditJournal.AuditRotationState(succeeded = true, atEpochMs = 2L, diagnosis = null))
+        h.controller.refreshOverviews()
+        h.await("恢复后提示清空") { it.auditStorageNote == null }
     }
 }
