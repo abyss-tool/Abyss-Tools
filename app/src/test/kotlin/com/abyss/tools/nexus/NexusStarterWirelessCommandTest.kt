@@ -43,7 +43,7 @@ class NexusStarterWirelessCommandTest {
         assertTrue(command.startsWith("(setsid sh -c '"))
         assertTrue(command.contains("nohup sh -c '"))
         assertTrue(command.contains("</dev/null >/dev/null 2>&1"))
-        assertTrue(command.endsWith(") &"))
+        assertTrue(command.endsWith(") </dev/null >/dev/null 2>&1 &"))
     }
 
     @Test
@@ -51,7 +51,8 @@ class NexusStarterWirelessCommandTest {
         val s = spec()
         val inner = s.shellCommand()
         val start = inner.replace("'", "'\\''")
-        assertEquals("(setsid sh -c '$start' </dev/null >/dev/null 2>&1 || nohup sh -c '$start' </dev/null >/dev/null 2>&1) &", NexusStarter.wirelessStartShell(s))
+        // 外层子括号同样重定向：不持有 adb shell 会话的管道，shell 立即返回（否则客户端等到超时）
+        assertEquals("(setsid sh -c '$start' </dev/null >/dev/null 2>&1 || nohup sh -c '$start' </dev/null >/dev/null 2>&1) </dev/null >/dev/null 2>&1 &", NexusStarter.wirelessStartShell(s))
         // 内层命令语义不变：仅 unset CLASSPATH，保留 BOOTCLASSPATH（ADR-020 D-5 红线）
         assertTrue(inner.startsWith("env -u CLASSPATH "))
         assertFalse(inner.contains("-Xbootclasspath"))

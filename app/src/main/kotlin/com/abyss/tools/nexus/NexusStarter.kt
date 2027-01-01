@@ -35,7 +35,9 @@ object NexusStarter {
      */
     fun wirelessStartShell(spec: NexusStartSpec): String {
         val start = spec.shellCommand().replace("'", "'\\''")
-        return "(setsid sh -c '$start' </dev/null >/dev/null 2>&1 || nohup sh -c '$start' </dev/null >/dev/null 2>&1) &"
+        // 外层子括号也必须重定向：否则它仍持有 adb shell 会话的输出管道，会话要等常驻服务退出
+        // 才结束，客户端只能等到超时（模拟器矩阵实证）。整组都指向 /dev/null 后，shell 立即返回。
+        return "(setsid sh -c '$start' </dev/null >/dev/null 2>&1 || nohup sh -c '$start' </dev/null >/dev/null 2>&1) </dev/null >/dev/null 2>&1 &"
     }
 
     /**
