@@ -1,9 +1,12 @@
 package com.abyss.tools.nexus
 
 import com.abyss.tools.backend.PrivilegeCenterController.DispatchTraceUi
+import com.abyss.tools.backend.PrivilegeCenterController.FallbackUi
 import com.abyss.tools.backend.PrivilegeCenterController.OperationPinUi
 import com.abyss.tools.backend.PrivilegeCenterController.PinOptionUi
+import com.abyss.tools.core.privilege.backend.schedule.AUDIT_NOT_DURABLE_NOTE
 import com.abyss.tools.feature.shizukukit.DispatchTraceTexts
+import com.abyss.tools.feature.shizukukit.FallbackInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -18,8 +21,9 @@ class DispatchTraceMappingTest {
     private val trace = DispatchTraceUi(
         operationId = "identity-probe", operationTitle = "Root 身份验证（只读）", outcome = "ExecutionStateUnknown", selectedBackendId = "root-su",
         selectionReason = "钉选 root-su", rejectedCandidates = listOf("shizuku-shell" to "通道已断开"),
-        fallbackLines = listOf("由 shizuku-shell 切换到 root-su（UNAVAILABLE）"), executionRequestSent = true,
-        sideEffects = "UNKNOWN", retryAllowed = false, failureKind = "TIMEOUT", humanDetail = "执行超时且结果未知（已发出执行请求）——请手动核验设备状态（审计未落账）",
+        fallbacks = listOf(FallbackUi("shizuku-shell", "root-su", "UNAVAILABLE", "SwitchBackend"), FallbackUi("root-su", null, "TIMEOUT", "RetrySameBackend")),
+        executionRequestSent = true,
+        sideEffects = "UNKNOWN", retryAllowed = false, failureKind = "TIMEOUT", humanDetail = "执行超时且结果未知（已发出执行请求）——请手动核验设备状态",
         auditDurable = false, endedAtEpochMs = 1_767_229_200_000L,
     )
 
@@ -31,7 +35,10 @@ class DispatchTraceMappingTest {
         assertEquals("root-su", i.selectedBackendId)
         assertEquals(trace.selectionReason, i.selectionReason)
         assertEquals(listOf("shizuku-shell" to "通道已断开"), i.rejectedCandidates)
-        assertEquals(trace.fallbackLines, i.fallbackLines)
+        assertEquals(
+            listOf(FallbackInfo("shizuku-shell", "root-su", "UNAVAILABLE", "SwitchBackend"), FallbackInfo("root-su", null, "TIMEOUT", "RetrySameBackend")),
+            i.fallbacks,
+        )
         assertTrue(i.executionRequestSent)
         assertEquals("UNKNOWN", i.sideEffects)
         assertFalse(i.retryAllowed)
@@ -42,12 +49,24 @@ class DispatchTraceMappingTest {
     }
 
     @Test fun `trace mapping keeps null-like optional fields without inventing values`() {
-        val i = mapDispatchTraceUi(trace.copy(selectedBackendId = null, selectionReason = null, failureKind = null, rejectedCandidates = emptyList(), fallbackLines = emptyList()))
+        val i = mapDispatchTraceUi(trace.copy(selectedBackendId = null, selectionReason = null, failureKind = null, rejectedCandidates = emptyList(), fallbacks = emptyList()))
         assertNull(i.selectedBackendId)
         assertNull(i.selectionReason)
         assertNull(i.failureKind)
         assertTrue(i.rejectedCandidates.isEmpty())
-        assertTrue(i.fallbackLines.isEmpty())
+        assertTrue(i.fallbacks.isEmpty())
+    }
+
+    /** P11-F · F-05：调度器追加的「（审计未落账）」后缀在应用层按唯一事实源常量剥离（feature 层不再抄字面量 / 用正则）。 */
+    @Test fun `trace mapping strips the audit note using the single-source constant`() {
+        val raw = "执行超时且结果未知（已发出执行请求）——请手动核验设备状态"
+        val stripped = mapDispatchTraceUi(trace.copy(humanDetail = raw + AUDIT_NOT_DURABLE_NOTE, auditDurable = false))
+        assertEquals("说明文字不再带同义后缀（审计状态由 auditDurable 单独承载）", raw, stripped.humanDetail)
+        assertFalse(stripped.auditDurable)
+        // 落账正常时说明文字原样——常量只剥离确为后缀的那一段（与调度器的追加规则一致）
+        assertEquals(raw, mapDispatchTraceUi(trace.copy(humanDetail = raw, auditDurable = true)).humanDetail)
+        // 常量确实是调度器实际追加的文本（核心层单测另钉其行为；此处钉映射层的假设不漂移）
+        assertEquals("（审计未落账）", AUDIT_NOT_DURABLE_NOTE)
     }
 
     @Test fun `pin mapping keeps eligibility and rejection reason verbatim`() {

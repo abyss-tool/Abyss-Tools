@@ -26,9 +26,9 @@ import com.abyss.tools.core.privilege.backend.rootsu.RootSuBackend
 import com.abyss.tools.core.privilege.backend.schedule.AuthorizationState
 import com.abyss.tools.core.privilege.backend.schedule.AuditDurabilityGate
 import com.abyss.tools.core.privilege.backend.schedule.DispatchChoice
+import com.abyss.tools.core.privilege.backend.schedule.AUDIT_NOT_DURABLE_NOTE
 import com.abyss.tools.core.privilege.backend.schedule.DispatchChoiceResolution
 import com.abyss.tools.core.privilege.backend.schedule.DispatchPreferenceStore
-import com.abyss.tools.core.privilege.backend.schedule.FallbackRecord
 import com.abyss.tools.core.privilege.backend.schedule.toDispatchMode
 import com.abyss.tools.core.privilege.backend.schedule.BackendCandidateState
 import com.abyss.tools.core.privilege.backend.schedule.BackendFactsProvider
@@ -276,6 +276,14 @@ class PrivilegeCenterController(
         val dispatchHistory: List<DispatchTraceUi> = emptyList(),
     )
 
+    /** P11-F：一条回退记录的值类型镜像（来源 / 去向 / 失败类型枚举名 / 决策类型名——全部直译核心层字段）。 */
+    data class FallbackUi(
+        val fromBackendId: String?,
+        val toBackendId: String?,
+        val cause: String,
+        val decision: String,
+    )
+
     /** P11-E：某操作的一个可选通道及其当前资格（资格来自六轴矩阵——零推断）。 */
     data class PinOptionUi(
         val backendId: String,
@@ -301,7 +309,8 @@ class PrivilegeCenterController(
         val selectedBackendId: String?,
         val selectionReason: String?,
         val rejectedCandidates: List<Pair<String, String>>,
-        val fallbackLines: List<String>,
+        /** 实际发生的回退（结构化镜像——feature 层按字段直译，不再解析核心层字符串格式）。 */
+        val fallbacks: List<FallbackUi>,
         val executionRequestSent: Boolean,
         val sideEffects: String,
         val retryAllowed: Boolean,
@@ -643,16 +652,14 @@ class PrivilegeCenterController(
             operationId = t.operationId, operationTitle = operationTitle(t.operationId), outcome = r.kindName, selectedBackendId = t.selectedBackendId,
             selectionReason = t.selectionReason,
             rejectedCandidates = t.rejectedCandidates.map { it.backendId to it.reason },
-            fallbackLines = t.fallbacks.map { f -> fallbackLine(f) },
+            fallbacks = t.fallbacks.map { f -> FallbackUi(f.fromBackendId, f.toBackendId, f.cause.name, f.decision) },
             executionRequestSent = t.executionRequestSent, sideEffects = t.sideEffects.name, retryAllowed = t.retryAllowed,
-            failureKind = t.failureKind?.name, humanDetail = t.humanDetail, auditDurable = t.auditDurable, endedAtEpochMs = t.endedAtEpochMs,
+            failureKind = t.failureKind?.name,
+            // 「审计未落账」由 auditDurable 单独承载——说明文字里的同义后缀在应用层按唯一事实源常量剥离（不抄字面量、不用正则）
+            humanDetail = t.humanDetail.removeSuffix(AUDIT_NOT_DURABLE_NOTE),
+            auditDurable = t.auditDurable, endedAtEpochMs = t.endedAtEpochMs,
         )
         _state.update { it.copy(lastDispatch = ui, dispatchHistory = (listOf(ui) + it.dispatchHistory).take(MAX_DISPATCH_HISTORY)) }
-    }
-
-    private fun fallbackLine(f: FallbackRecord): String = when {
-        f.toBackendId == null -> "在 ${f.fromBackendId} 重试（${f.cause}）"
-        else -> "由 ${f.fromBackendId} 切换到 ${f.toBackendId}（${f.cause}）"
     }
 
     /** 会话快照刷新（执行后 / 进入页面）。 */

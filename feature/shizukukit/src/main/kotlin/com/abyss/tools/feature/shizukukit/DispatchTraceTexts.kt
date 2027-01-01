@@ -44,13 +44,16 @@ object DispatchTraceTexts {
     }
 
     /** 回退说明（仅在实际发生回退时非空）：逐条「自动回退：…」。 */
-    fun fallbackNotes(t: DispatchTraceInfo): List<String> = t.fallbackLines.map { line ->
-        // 行内原因为核心层枚举名（如「（UNAVAILABLE）」）——替换为人话
-        val m = CAUSE_SUFFIX.find(line)
-        if (m == null) line else line.replace("（" + m.groupValues[1] + "）", "（" + failureLabel(m.groupValues[1]) + "）")
-    }.map { "自动回退：$it" }
+    fun fallbackNotes(t: DispatchTraceInfo): List<String> = t.fallbacks.map { "自动回退：${fallbackText(it)}" }
 
-    private val CAUSE_SUFFIX = Regex("（([A-Z_]+)）$")
+    /**
+     * P11-F：回退说明由**结构化字段**直译——来源 / 去向后端标识原样呈现，只有失败类型枚举名译为人话。
+     * 此前是对核心层拼好的字符串做正则替换（与核心层字符串格式耦合：后端标识里若恰好含「（TIMEOUT）」也会被误译）。
+     */
+    fun fallbackText(f: FallbackInfo): String {
+        val action = if (f.toBackendId == null) "在 ${f.fromBackendId} 重试" else "由 ${f.fromBackendId} 切换到 ${f.toBackendId}"
+        return "$action（${failureLabel(f.cause)}）"
+    }
 
     /** 结果卡正文行（是否发出 / 副作用 / 可否重试 / 审计落账 / 淘汰原因 / 人话）。 */
     fun detailLines(t: DispatchTraceInfo): List<String> = buildList {
@@ -61,8 +64,8 @@ object DispatchTraceTexts {
         t.selectionReason?.let { add("选择理由：$it") }
         t.rejectedCandidates.forEach { (backend, reason) -> add("其它通道 $backend 不可用：$reason") }
         t.failureKind?.let { add("失败类型：${failureLabel(it)}") }
-        // 「（审计未落账）」已由上一行单独呈现，说明行不再重复
-        val detail = t.humanDetail.removeSuffix("（审计未落账）")
+        // 说明文字原样呈现：「审计未落账」由 auditDurable 单独承载，同义后缀已在应用层按唯一事实源常量剥离
+        val detail = t.humanDetail
         if (detail.isNotBlank() && detail != "成功") add("说明：$detail")
     }
 

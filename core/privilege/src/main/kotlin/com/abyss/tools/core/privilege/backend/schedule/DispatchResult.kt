@@ -44,6 +44,13 @@ sealed interface DispatchResult {
     val kindName: String get() = this::class.simpleName ?: "Unknown"
 }
 
+/**
+ * P11-F：终态审计写失败时调度器追加到 [DispatchTrace.humanDetail] 末尾的说明——**唯一事实源**。
+ * 展示层需要去重呈现（「审计未落账」另有独立一行）时按本常量识别，不得在别处再抄一份字面量
+ * 或用正则猜字符串格式。
+ */
+const val AUDIT_NOT_DURABLE_NOTE = "（审计未落账）"
+
 /** 副作用可能性（诚实三态）。 */
 enum class SideEffects { NONE, POSSIBLE, UNKNOWN }
 

@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
@@ -220,6 +221,7 @@ fun BackendPanel(
             text = "通道钉选（按操作）",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag(BackendPanelTags.SECTION_PINS),
         )
         Spacer(Modifier.size(4.dp))
         if (state.pins.isEmpty()) {
@@ -234,6 +236,7 @@ fun BackendPanel(
                 text = "${pin.operationTitle}：${DispatchTraceTexts.pinSummary(pin)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag(BackendPanelTags.pinSummary(pin.operationId)),
             )
             Row(
                 modifier = Modifier
@@ -246,6 +249,7 @@ fun BackendPanel(
                     val label = DispatchTraceTexts.optionLabel(option)
                     TextButton(
                         onClick = { onPinAction(PinAction.PinBackend(pin.operationId, option.backendId)) },
+                        modifier = Modifier.testTag(BackendPanelTags.pinOption(pin.operationId, option.backendId)),
                     ) { Text(label) }
                 }
             }
@@ -253,9 +257,15 @@ fun BackendPanel(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TextButton(onClick = { onPinAction(PinAction.UseAuto(pin.operationId)) }) { Text("改为自动选择") }
+                TextButton(
+                    onClick = { onPinAction(PinAction.UseAuto(pin.operationId)) },
+                    modifier = Modifier.testTag(BackendPanelTags.pinAuto(pin.operationId)),
+                ) { Text("改为自动选择") }
                 if (pin.operationOverride) {
-                    TextButton(onClick = { onPinAction(PinAction.ResetToDefault(pin.operationId)) }) { Text("恢复默认") }
+                    TextButton(
+                        onClick = { onPinAction(PinAction.ResetToDefault(pin.operationId)) },
+                        modifier = Modifier.testTag(BackendPanelTags.pinReset(pin.operationId)),
+                    ) { Text("恢复默认") }
                 }
             }
             Spacer(Modifier.size(4.dp))
@@ -270,6 +280,7 @@ fun BackendPanel(
             text = "调度结果",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag(BackendPanelTags.SECTION_DISPATCH),
         )
         Spacer(Modifier.size(4.dp))
         val last = state.lastDispatch
@@ -278,26 +289,30 @@ fun BackendPanel(
                 text = "（尚未经调度器执行过操作）",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag(BackendPanelTags.DISPATCH_EMPTY),
             )
         } else {
             Text(
                 text = DispatchTraceTexts.headline(last),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag(BackendPanelTags.DISPATCH_HEADLINE),
             )
-            for (note in DispatchTraceTexts.fallbackNotes(last)) {
+            DispatchTraceTexts.fallbackNotes(last).forEachIndexed { index, note ->
                 Text(
                     text = note,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag(BackendPanelTags.dispatchFallback(index)),
                 )
             }
-            for (line in DispatchTraceTexts.detailLines(last)) {
+            DispatchTraceTexts.detailLines(last).forEachIndexed { index, line ->
                 Text(
                     text = "· $line",
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(BackendPanelTags.dispatchDetail(index)),
                 )
             }
         }
@@ -307,13 +322,15 @@ fun BackendPanel(
                 text = "近期调度记录",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.testTag(BackendPanelTags.SECTION_HISTORY),
             )
-            for (h in state.dispatchHistory) {
+            state.dispatchHistory.forEachIndexed { index, h ->
                 Text(
                     text = "· ${DispatchTraceTexts.historyLine(h, formatDispatchTime(h.endedAtEpochMs))}",
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(BackendPanelTags.dispatchHistory(index)),
                 )
             }
         }
@@ -414,6 +431,25 @@ fun BackendPanel(
     }
 }
 
+/**
+ * P11-F：权限后端分区的稳定资源 ID（UI 自动化测试按 ID 定位节点——不依赖展示文案，文案随产品调整时测试不碎）。
+ * 按操作 / 后端 / 序号派生，保证同一节点在全树内唯一。
+ */
+object BackendPanelTags {
+    const val SECTION_PINS = "backend-section-pins"
+    const val SECTION_DISPATCH = "backend-section-dispatch"
+    const val SECTION_HISTORY = "backend-section-history"
+    const val DISPATCH_EMPTY = "backend-dispatch-empty"
+    const val DISPATCH_HEADLINE = "backend-dispatch-headline"
+    fun dispatchFallback(index: Int) = "backend-dispatch-fallback-$index"
+    fun dispatchDetail(index: Int) = "backend-dispatch-detail-$index"
+    fun dispatchHistory(index: Int) = "backend-dispatch-history-$index"
+    fun pinSummary(operationId: String) = "backend-pin-summary-$operationId"
+    fun pinOption(operationId: String, backendId: String) = "backend-pin-option-$operationId-$backendId"
+    fun pinAuto(operationId: String) = "backend-pin-auto-$operationId"
+    fun pinReset(operationId: String) = "backend-pin-reset-$operationId"
+}
+
 /** 后端分区值类型 state（宿主构造——feature 零后端直连，I-12）。 */
 data class BackendPanelState(
     val rootBackend: RootBackendInfo?,
@@ -454,6 +490,14 @@ data class OperationPinInfo(
     val options: List<PinOptionInfo>,
 )
 
+/** P11-F：一条回退记录的值类型（来源 / 去向后端标识原样；cause = 核心层失败类型枚举名；decision = 回退决策类型名）。 */
+data class FallbackInfo(
+    val fromBackendId: String?,
+    val toBackendId: String?,
+    val cause: String,
+    val decision: String,
+)
+
 /** P11-E：一次调度的轨迹镜像（全部字段直译自核心层，零推断）。 */
 data class DispatchTraceInfo(
     val operationId: String,
@@ -464,8 +508,8 @@ data class DispatchTraceInfo(
     val selectionReason: String?,
     /** 被淘汰候选：(backendId, 人话原因)。 */
     val rejectedCandidates: List<Pair<String, String>>,
-    /** 实际发生的回退记录（人话行，按发生顺序）。 */
-    val fallbackLines: List<String>,
+    /** 实际发生的回退记录（结构化字段，按发生顺序；文案由 [DispatchTraceTexts] 直译——不解析字符串）。 */
+    val fallbacks: List<FallbackInfo>,
     val executionRequestSent: Boolean,
     val sideEffects: String,
     val retryAllowed: Boolean,

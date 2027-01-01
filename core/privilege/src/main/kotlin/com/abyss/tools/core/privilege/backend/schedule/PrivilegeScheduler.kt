@@ -567,7 +567,7 @@ class PrivilegeScheduler(
         return if (durable) {
             stamped
         } else {
-            stamped.withTrace(t.copy(auditDurable = false, humanDetail = "${t.humanDetail}（审计未落账）"))
+            stamped.withTrace(t.copy(auditDurable = false, humanDetail = "${t.humanDetail}$AUDIT_NOT_DURABLE_NOTE"))
         }
     }
 

@@ -303,7 +303,10 @@ internal fun mapDispatchTraceUi(
         selectedBackendId = t.selectedBackendId,
         selectionReason = t.selectionReason,
         rejectedCandidates = t.rejectedCandidates,
-        fallbackLines = t.fallbackLines,
+        // P11-F：回退记录按结构化字段直译（feature 层不再解析核心层字符串格式）
+        fallbacks = t.fallbacks.map { f ->
+            com.abyss.tools.feature.shizukukit.FallbackInfo(f.fromBackendId, f.toBackendId, f.cause, f.decision)
+        },
         executionRequestSent = t.executionRequestSent,
         sideEffects = t.sideEffects,
         retryAllowed = t.retryAllowed,
