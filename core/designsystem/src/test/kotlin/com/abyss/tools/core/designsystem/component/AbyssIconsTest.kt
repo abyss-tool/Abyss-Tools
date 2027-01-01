@@ -32,7 +32,7 @@ class AbyssIconsTest {
     @Test
     fun 登记画稿全部可解析且视口为24() {
         val icons = AbyssIconArt.icons
-        assertTrue("图标集应 ≥ 111 枚，实际 ${icons.size}", icons.size >= 111)
+        assertTrue("图标集应 ≥ 112 枚，实际 ${icons.size}", icons.size >= 112)
         icons.forEach { (key, lazyVector) ->
             val vector: ImageVector = lazyVector.value
             assertEquals("$key 视口宽", 24f, vector.viewportWidth, 0f)
