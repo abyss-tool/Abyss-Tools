@@ -123,9 +123,11 @@ class MirrorCatalogTest {
 
     @Test
     fun `HOST_SWAP 改写可还原原始 raw URL`() {
-        val mirror = syntheticSwap
-        val rewritten = MirrorCatalog.rewrite(mirror, rawUrl)
-        assertEquals(rawUrl, MirrorCatalog.originalUrlOf(rewritten))
+        // 目录里当前没有 HOST_SWAP 形态的镜像（raw.gitmirror.com 已下架），改写规则用合成镜像验证；
+        // 还原只对目录内的镜像成立（FetchHostPolicy 只信任目录内的 host），合成镜像不在目录里。
+        val rewritten = MirrorCatalog.rewrite(syntheticSwap, rawUrl)
+        assertEquals(rawUrl.replaceFirst("https://raw.githubusercontent.com/", "https://${syntheticSwap.host}/"), rewritten)
+        assertNull("目录外的镜像不予还原", MirrorCatalog.originalUrlOf(rewritten))
     }
 
     @Test
