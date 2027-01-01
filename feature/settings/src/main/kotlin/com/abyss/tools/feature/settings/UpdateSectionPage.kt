@@ -47,6 +47,7 @@ import com.abyss.tools.core.common.toUiState
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.designsystem.component.AbyssWavyProgress
+import com.abyss.tools.core.update.Digests
 import com.abyss.tools.core.update.DownloadSpeedMeter
 import com.abyss.tools.core.update.formatMirrorSpeed
 import com.abyss.tools.core.designsystem.component.ChipTone
@@ -143,6 +144,7 @@ internal fun UpdateSectionPage(
     var selfStage by remember { mutableStateOf<String?>(null) }
     // 实时下载吞吐（补丁 / 整包共用一个计量器，换跳自动重基准）
     val speedMeter = remember { DownloadSpeedMeter() }
+    var baseMismatch by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     // ── N-UPD-005（§5.8 可观测）：更新会话 tracer（诊断中心 UPDATE_CHECK
@@ -168,14 +170,32 @@ internal fun UpdateSectionPage(
         return if (pref == MIRROR_AUTO) MIRROR_AUTO else MirrorCatalog.byId(pref)?.id ?: MIRROR_AUTO
     }
 
-    val downloadAndInstall: () -> Unit = {
+    /** 显式选择补丁链或整包发起安装；forceMode 非空时覆盖默认策略就地重裁决。 */
+    val downloadAndInstall: (UpdateMode?) -> Unit = { forceMode ->
         val state = checkUi as? CheckUi.Available
         val download = state?.manifest?.download
         // N-UPD-005：plan 即执行计划（chainUsable 判据已上移 UpdateModeResolver，
         // UI 不再内联三条件 —— 杜绝 UI 与 core 两处漂移）。
-        val plan = state?.plan
+        var plan = state?.plan
+        if (state != null && forceMode != null) {
+            settings.updateMode = forceMode
+            plan = UpdateModeResolver.resolve(
+                mode = forceMode,
+                result = state,
+                delivery = state.manifest.delivery,
+                baseApkAvailable = baseApkAvailable(),
+            )
+            checkUi = state.copy(plan = plan)
+        }
         val busy = selfPhase == SelfUpdatePhase.DOWNLOADING ||
             selfPhase == SelfUpdatePhase.INSTALLING
+        // 基线摘要不匹配时拒绝白下载补丁（fail-closed），提示改用完整包
+        val baseReject = plan?.isPatchChain == true && baseMismatch
+        if (baseReject) {
+            selfPhase = SelfUpdatePhase.FAILED
+            selfFailure = "本机 APK 与补丁基线不一致，请改用完整包覆盖安装"
+            return@downloadAndInstall
+        }
         if (state != null && plan != null && !busy && !plan.isUnavailable) {
             selfPhase = SelfUpdatePhase.DOWNLOADING
             selfFailure = null
@@ -414,6 +434,15 @@ internal fun UpdateSectionPage(
                         CheckUi.UpToDate
                     }
                     is UpdateCheckResult.Available -> {
+                        // 基线摘要实测：本机 sourceDir 的 SHA-256 与补丁链首跳
+                        // baseSha256 是否一致 —— 决定「补丁更新」按钮可用性，
+                        // 避免用户白下载 8~9 MB 后合成失败再回退整包。
+                        baseMismatch = withContext(Dispatchers.IO) {
+                            val expected = r.patchChain.firstOrNull()?.baseSha256 ?: return@withContext false
+                            val src = context.packageManager.getPackageInfo(context.packageName, 0)
+                                .applicationInfo?.sourceDir ?: return@withContext false
+                            !Digests.sha256(File(src)).equals(expected, ignoreCase = true)
+                        }
                         val plan = planned.plan ?: UpdateModeResolver.resolve(
                             settings.updateMode, r, baseApkAvailable = baseApkAvailable(),
                         )
@@ -488,12 +517,7 @@ internal fun UpdateSectionPage(
                     onOpenChangelog = openChangelog,
                     // N-UPD-005：模式三档 + plan 驱动文案 / 按钮 / 失败分支。
                     onModeChange = onModeChange,
-                    onSwitchToFull = {
-                        // PATCH 失败后的显式自救动作：切 FULL 并立即重新触发
-                        //（用户知情，非静默改道 —— R7 语义收口）。
-                        onModeChange(UpdateMode.FULL)
-                        downloadAndInstall()
-                    },
+                    baseMismatch = baseMismatch,
                 )
             }
 
@@ -553,14 +577,36 @@ private fun UpdateSectionCard(
     selfSpeedBps: Long = -1L,
     selfFailure: String?,
     selfStage: String? = null,
+    baseMismatch: Boolean = false,
     onCheck: () -> Unit,
-    onDownloadAndInstall: () -> Unit,
+    onDownloadAndInstall: (UpdateMode?) -> Unit,
     onOpenChangelog: () -> Unit,
     // N-UPD-005（FR-001/003）：模式三档就地切换（下一次检查 / 当前计划即时生效）。
     onModeChange: (UpdateMode) -> Unit,
-    // N-UPD-005（FR-003）：PATCH 失败后的显式「改用完整包」动作。
-    onSwitchToFull: () -> Unit,
 ) {
+    val available = checkUi as? CheckUi.Available
+    val fullSize = available?.manifest?.download?.sizeBytes ?: 0L
+    val patchPlan = available?.let {
+        UpdateModeResolver.resolve(
+            mode = UpdateMode.PATCH,
+            result = it,
+            delivery = it.manifest.delivery,
+            baseApkAvailable = true,
+        )
+    }
+    val patchUsable = patchPlan?.isPatchChain == true && !baseMismatch
+    val patchSubtitle = when {
+        baseMismatch && patchPlan?.chain?.isNotEmpty() == true -> "本机 APK 与补丁基线不一致"
+        patchPlan?.isPatchChain == true -> {
+            val bytes = patchPlan.sizeBytes
+            val saving = if (fullSize > bytes) " · 省 ${100L * (fullSize - bytes) / fullSize}%" else ""
+            "${humanizeBytes(bytes)} · ${patchPlan.chain.size} 跳合成$saving"
+        }
+        patchPlan?.isUnavailable == true -> patchPlan.reason ?: "当前版本暂无可用补丁"
+        else -> "当前版本暂无可用补丁"
+    }
+    val busy = selfPhase == SelfUpdatePhase.DOWNLOADING || selfPhase == SelfUpdatePhase.INSTALLING
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -568,6 +614,7 @@ private fun UpdateSectionCard(
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
             .padding(16.dp),
     ) {
+        // ── 标题 + 状态 ─────────────────────────────────────────────
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "更新渠道",
@@ -586,30 +633,99 @@ private fun UpdateSectionCard(
             }
         }
         Spacer(Modifier.size(8.dp))
-        InfoRow(label = "发布仓", value = AbyssChannels.RELEASE_REPO)
-        InfoRow(label = "清单", value = "version.json / patches.json / changelog.json")
-        val mirrorLabel = when (settings.downloadMirror) {
-            MIRROR_AUTO -> "自动（吞吐择优）"
-            MirrorCatalog.DIRECT.id -> "${MirrorCatalog.DIRECT.label}（国外）"
-            else -> MirrorCatalog.byId(settings.downloadMirror)?.let {
-                "${it.label}（${it.regionLabel}）"
-            } ?: "自动（吞吐择优）"
-        }
-        InfoRow(label = "下载通道", value = mirrorLabel)
-        // N-UPD-004 v3（v0.12.20）· 实验下线裁决：「下载方案：自动检测」
-        // 信息行随加速实验移除 —— 下载方式回退 v0.11.49 基线（单连接
-        // 断点续传 + 整包缓存命中秒回 + 跨版本补丁链一次合成）。
         InfoRow(label = "当前版本", value = "v${AppInfo.VERSION_NAME}（${AppInfo.VERSION_CODE}）")
 
-        // ── N-UPD-005：更新方式三档（自动 / 优先补丁 / 完整包）────────
-        //   选择即刻持久化 + 当前已检出的 Available 就地重裁决（零网络）。
+        // ── 新版本主视觉卡（版本 + 变更要点）───────────────────────────
+        if (available != null) {
+            Spacer(Modifier.size(10.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                    Text(
+                        text = "发现新版本 v${available.manifest.versionName}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    available.manifest.notes?.let { notes ->
+                        Spacer(Modifier.size(4.dp))
+                        Text(
+                            text = notes.lines().take(3).joinToString("\n"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                }
+            }
+        }
+
+        // ── 显式双选：补丁链 vs 完整包（不依赖隐藏的「更新方式」默认档）──
+        if (available != null && !busy) {
+            Spacer(Modifier.size(10.dp))
+            Text(
+                text = "选择安装方式",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.size(6.dp))
+            InstallOptionCard(
+                title = "增量补丁更新",
+                subtitle = patchSubtitle,
+                badge = if (patchUsable) "推荐" else "不可用",
+                badgeTone = if (patchUsable) ChipTone.OK else ChipTone.ERROR,
+                buttonText = "用补丁更新",
+                enabled = patchUsable,
+                primary = patchUsable,
+                onClick = { onDownloadAndInstall(UpdateMode.PATCH) },
+            )
+            Spacer(Modifier.size(6.dp))
+            InstallOptionCard(
+                title = "完整包覆盖安装",
+                subtitle = if (fullSize > 0) humanizeBytes(fullSize) else "通道未发布整包资产",
+                badge = null,
+                badgeTone = ChipTone.NEUTRAL,
+                buttonText = "下载完整包",
+                enabled = fullSize > 0,
+                primary = !patchUsable && fullSize > 0,
+                onClick = { onDownloadAndInstall(UpdateMode.FULL) },
+            )
+        }
+
+        // ── 下载 / 安装进度与失败分支 ─────────────────────────────────
+        if (available != null && (busy || selfPhase == SelfUpdatePhase.FAILED || selfPhase == SelfUpdatePhase.DONE)) {
+            Spacer(Modifier.size(10.dp))
+            SelfUpdateUi(
+                phase = selfPhase,
+                progress = selfProgress,
+                speedBps = selfSpeedBps,
+                failure = selfFailure,
+                plan = available.plan,
+                downloadUrl = available.manifest.download?.url,
+                sizeBytes = fullSize,
+                onInstall = { onDownloadAndInstall(null) },
+                onSwitchToFull = { onDownloadAndInstall(UpdateMode.FULL) },
+            )
+        }
+        if (selfStage != null && busy) {
+            Spacer(Modifier.size(6.dp))
+            Text(
+                text = selfStage,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        // ── 默认策略（下次检查更新沿用）────────────────────────────────
         Spacer(Modifier.size(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "更新方式",
+                text = "默认策略",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                // N-UI-002 FR-003：标题显式取色（onSurface）
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
@@ -622,7 +738,7 @@ private fun UpdateSectionCard(
                 tone = ChipTone.INFO,
             )
         }
-        Spacer(Modifier.size(8.dp))
+        Spacer(Modifier.size(6.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             UpdateMode.entries.forEachIndexed { index, mode ->
                 HudSegmentedButton(
@@ -642,18 +758,16 @@ private fun UpdateSectionCard(
             }
         }
 
-        // 通道交付声明（发布侧 delivery 元数据；旧清单无此字段则不展示）。
-        (checkUi as? CheckUi.Available)?.manifest?.delivery?.let { delivery ->
-            InfoRow(
-                label = "通道交付",
-                value = if (delivery.patch) {
-                    if (delivery.patchFromTag != null) "补丁 + 整包（自 ${delivery.patchFromTag}）"
-                    else "补丁 + 整包"
-                } else {
-                    "整包"
-                },
-            )
+        Spacer(Modifier.size(10.dp))
+        InfoRow(label = "发布仓", value = AbyssChannels.RELEASE_REPO)
+        val mirrorLabel = when (settings.downloadMirror) {
+            MIRROR_AUTO -> "自动（吞吐择优）"
+            MirrorCatalog.DIRECT.id -> "${MirrorCatalog.DIRECT.label}（国外）"
+            else -> MirrorCatalog.byId(settings.downloadMirror)?.let {
+                "${it.label}（${it.regionLabel}）"
+            } ?: "自动（吞吐择优）"
         }
+        InfoRow(label = "下载通道", value = mirrorLabel)
         val time = settings.lastCheckAt
         InfoRow(
             label = "上次检查",
@@ -664,37 +778,10 @@ private fun UpdateSectionCard(
             } + " · ${settings.lastCheckSummary}",
         )
 
-        val available = checkUi as? CheckUi.Available
-        // N-UPD-005（FR-009）：详情文案与实际执行策略一致 —— plan 驱动；
-        // 旧「vcdiff 尚未接入」口径已删除（合成引擎 v0.12 起已接入）。
-        val detail = when {
-            selfPhase != SelfUpdatePhase.IDLE && selfPhase != SelfUpdatePhase.FAILED -> null
-            checkUi is CheckUi.Checking -> "正在读取发布仓 version.json…"
-            checkUi is CheckUi.UpToDate -> "当前已是通道最新版本。"
-            available != null -> buildString {
-                append("发现 v")
-                append(available.manifest.versionName)
-                append("：")
-                append(available.manifest.notes ?: "（未附说明）")
-                append(" · ")
-                val plan = available.plan
-                append(
-                    when {
-                        plan == null -> if (available.patchApplicable) {
-                            "含增量补丁资产，将优先合成后安装"
-                        } else {
-                            "本次为整包更新（通道暂无增量补丁资产）"
-                        }
-                        plan.isUnavailable -> plan.reason ?: "通道暂无可用更新资产"
-                        plan.isPatchChain -> "增量补丁可用（${plan.chain.size} 跳合成后安装）"
-                        else -> "本次为整包覆盖更新"
-                    }
-                )
-            }
-
-            checkUi is CheckUi.Failed ->
-                "检查失败：${(checkUi as CheckUi.Failed).message}"
-
+        val detail = when (checkUi) {
+            CheckUi.Checking -> "正在读取发布仓 version.json…"
+            CheckUi.UpToDate -> "当前已是通道最新版本。"
+            is CheckUi.Failed -> "检查失败：${(checkUi as CheckUi.Failed).message}"
             else -> null
         }
         if (detail != null) {
@@ -703,33 +790,6 @@ private fun UpdateSectionCard(
                 text = detail,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // N-UPD-004（P4）：分阶段进度文本（与 SelfUpdateUi 的阶段条互补）
-        if (selfStage != null) {
-            Spacer(Modifier.size(6.dp))
-            Text(
-                text = selfStage,
-                style = MaterialTheme.typography.labelMedium,
-                // N-UI-002 FR-003：行主文本显式取色（onSurfaceVariant）
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        // ── 自更新整包流水线（下载 → 校验 → PackageInstaller 安装）────
-        if (available != null) {
-            Spacer(Modifier.size(10.dp))
-            SelfUpdateUi(
-                phase = selfPhase,
-                progress = selfProgress,
-                speedBps = selfSpeedBps,
-                failure = selfFailure,
-                plan = available.plan,
-                downloadUrl = available.manifest.download?.url,
-                sizeBytes = available.manifest.download?.sizeBytes ?: 0L,
-                onInstall = onDownloadAndInstall,
-                onSwitchToFull = onSwitchToFull,
             )
         }
 
@@ -755,6 +815,68 @@ private fun UpdateSectionCard(
                 checked = settings.checkOnLaunch,
                 onCheckedChange = { settings.checkOnLaunch = it },
             )
+        }
+    }
+}
+
+/** 安装方式选项卡：补丁 / 完整包并列，由用户显式选择。 */
+@Composable
+private fun InstallOptionCard(
+    title: String,
+    subtitle: String,
+    badge: String?,
+    badgeTone: ChipTone,
+    buttonText: String,
+    enabled: Boolean,
+    primary: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = if (primary) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+        },
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (badge != null) {
+                        Spacer(Modifier.size(6.dp))
+                        LabeledStatusChip(badge, badgeTone)
+                    }
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            if (enabled) {
+                if (primary) {
+                    Button(onClick = onClick) { Text(buttonText) }
+                } else {
+                    OutlinedButton(onClick = onClick) { Text(buttonText) }
+                }
+            } else {
+                Text(
+                    text = buttonText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -850,19 +972,29 @@ private fun SelfUpdateUi(
                         LabeledStatusChip(formatMirrorSpeed(speedBps), ChipTone.INFO)
                     }
                 }
-                if (progress >= 0f) {
-                    Spacer(Modifier.size(4.dp))
+                Spacer(Modifier.size(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "${(progress * 100).toInt()}%",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = if (progress >= 0f) "${(progress * 100).toInt()}%" else "准备中…",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.weight(1f),
                     )
-                    // U2（M3E 改版 §5）：整包下载长任务 → 波浪进度
-                    AbyssWavyProgress(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                }
+                Spacer(Modifier.size(4.dp))
+                // 主下载进度加粗至 12dp（M3 默认 4dp 在长任务里过细）
+                if (progress >= 0f) {
+                    AbyssWavyProgress(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth(),
+                        trackHeight = 12.dp,
+                    )
                 } else {
-                    Spacer(Modifier.size(6.dp))
-                    AbyssWavyProgress(modifier = Modifier.fillMaxWidth())
+                    AbyssWavyProgress(
+                        modifier = Modifier.fillMaxWidth(),
+                        trackHeight = 12.dp,
+                    )
                 }
             }
 
@@ -895,9 +1027,8 @@ private fun SelfUpdateUi(
                     if (downloadUrl != null) {
                         Button(onClick = onInstall) { Text("重试下载并安装") }
                     }
-                    // N-UPD-005：PATCH 模式失败不静默回退 —— 用户知情后自行
-                    // 切整包（R7 语义收口；FULL/AUTO 模式下不渲染）。
-                    if (plan != null && plan.mode == UpdateMode.PATCH && downloadUrl != null) {
+                    // 失败后仍保留显式选择权：补丁失败可一键改走完整包
+                    if (downloadUrl != null && plan?.isFullApk != true) {
                         OutlinedButton(onClick = onSwitchToFull) { Text("改用完整包") }
                     }
                 }
