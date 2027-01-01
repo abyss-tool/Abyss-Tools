@@ -665,6 +665,13 @@ fun AbyssRoot(
         LocalBackdropSourcePolicy provides resolvedBackground.samplePolicy,
         LocalPlaybackMode provides resolvedBackground.playback,
     ) {
+        // 更新后首启「作者公告 → 更新日志」序列（每版一次；设置 → 更新 可复看 / 清除）
+        com.abyss.tools.feature.settings.WhatsNewHost(
+            store = settings.whatsNew,
+            announcements = registry.announcements,
+            updateManager = registry.updateManager,
+            currentVersion = com.abyss.tools.core.common.AppInfo.VERSION_NAME,
+        )
         // N-WP-004 · 背景平面激活（静态壁纸 / 应用内壁纸 / 动态背景任一）
         // → 容器色板半透明化（壁纸从卡片下透出，「不透明的地方太多」修复）。
         // 嵌套 MaterialTheme 显式透传 typography / shapes / motionScheme
@@ -1033,6 +1040,8 @@ fun AbyssRoot(
                                     backStack.push(Screen.AppearanceDetail(pageId))
                                 },
                                 onOpenThemeHub = { backStack.push(Screen.ThemeHub) },
+                                announcements = registry.announcements,
+                                githubAuth = registry.githubAuth,
                             )
 
                             // 主题中心（设置 → 界面 → 主题汇聚页）与主题设置页

@@ -59,6 +59,12 @@ class SettingsRepository(context: Context) {
      */
     val themeOptions = ThemeOptionsRepository(context)
 
+    /** 更新后「作者公告 → 更新日志」序列的已读账本（设置 → 更新 可复看 / 清除）。 */
+    val whatsNew = WhatsNewStore(context)
+
+    /** 反馈提交历史（冷却 / 同文去重）。 */
+    val feedbackHistory = FeedbackHistoryStore(context)
+
     /** 当前主题投影（与外观快照工厂同源 themeIdOf；装配点经此取 themeId）。 */
     val themeId: AppearanceThemeId
         get() = AppearanceContract.themeIdOf(

@@ -114,6 +114,8 @@ internal fun UpdateSectionPage(
     // N-UPD-005（FR-006）：镜像可选进更新分区 —— 宿主注入共享路由器
     // （probeCache 互通）；缺省 null 时镜像卡不渲染（旧调用零破坏）。
     mirrorRouter: MirrorRouter? = null,
+    // 作者公告 / 本次更新内容（更新后首启序列的复看入口；null = 未接线不渲染）。
+    announcements: com.abyss.tools.core.update.AnnouncementRepository? = null,
 ) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -727,6 +729,10 @@ private fun UpdateSectionCard(
             }
             Spacer(Modifier.size(10.dp))
             OutlinedButton(onClick = onOpenChangelog) { Text("更新日志") }
+        }
+        if (announcements != null) {
+            Spacer(Modifier.size(6.dp))
+            WhatsNewSettingsCard(settings = settings, announcements = announcements, updateManager = updateManager)
         }
         Spacer(Modifier.size(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {

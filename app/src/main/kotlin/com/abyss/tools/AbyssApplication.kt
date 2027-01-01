@@ -196,6 +196,12 @@ object ServiceRegistry {
      */
     lateinit var backendRegistry: com.abyss.tools.core.privilege.backend.BackendRegistry
 
+    /** GitHub 登录编排（按需授权的能力开关；未登录不影响任何现有功能）。 */
+    lateinit var githubAuth: com.abyss.tools.core.github.GitHubAuthManager
+
+    /** 作者公告内容仓读取（更新后首启「公告 → 更新日志」序列 + 设置页复看）。 */
+    lateinit var announcements: com.abyss.tools.core.update.AnnouncementRepository
+
     /**
      * P4 权限执行引擎（N-RTB-001 FR-011 16 阶段闭环）：PreFlight 资格门 → 后端
      * 发现 / 实查 → 用户显式确认（引擎不代答）→ su 授权 → 身份断言 → 后置
@@ -945,6 +951,20 @@ object ServiceRegistry {
             apkGateway = apkGateway,
         )
 
+        // GitHub 身份域：OAuth（PKCE 主路径 + Device Flow 回退）+ 反馈 Issue API；
+        // token 经 Android Keystore 加密落盘，client_secret 绝不入 APK。
+        githubAuth = com.abyss.tools.core.github.GitHubAuthManager(
+            client = okhttp3.OkHttpClient.Builder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build(),
+            store = com.abyss.tools.github.KeystoreTokenStore(appContext),
+            clientId = AbyssChannels.GITHUB_OAUTH_CLIENT_ID,
+        )
+        // 作者公告内容仓（raw 直出，FetchHostPolicy 白名单主机）
+        announcements = com.abyss.tools.core.update.AnnouncementRepository(
+            transport = baseTransport,
+            indexUrl = AbyssChannels.ANNOUNCEMENTS_INDEX_JSON,
+            rawBase = AbyssChannels.ANNOUNCEMENTS_RAW_BASE,
+        )
+
         // App 自身更新域：发布仓 version.json / changelog.json 固定读取点
         updateManager = UpdateManager(
             transport = baseTransport,
@@ -1002,6 +1022,10 @@ class AbyssApplication : Application() {
         // Shevery / Shizuku+ 不需要，但也在此幂等探测一次。
         ShizukuMonitor.ensureInit(this)
         ServiceRegistry.init(this)
+        // GitHub 登录态恢复（有 token 则重新验证身份；失败按未登录展示，不阻断启动）
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            ServiceRegistry.githubAuth.restore()
+        }
         ServiceRegistry.warmUpRuntime()
         registerMirrorNetworkObserver()
 

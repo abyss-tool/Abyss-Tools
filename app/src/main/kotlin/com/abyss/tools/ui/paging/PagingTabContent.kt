@@ -420,6 +420,8 @@ private fun PagingScreenRouter(
                 backStack.push(Screen.AppearanceDetail(pageId))
             },
             onOpenThemeHub = { backStack.push(Screen.ThemeHub) },
+            announcements = registry.announcements,
+            githubAuth = registry.githubAuth,
             // N-NXS-001：归墟引擎摘要与控制台入口（设置 → 权限分区，双壳同构；
             // M4 起直达控制台独立页）
             nexusSummary = rememberNexusPermissionSummary(),

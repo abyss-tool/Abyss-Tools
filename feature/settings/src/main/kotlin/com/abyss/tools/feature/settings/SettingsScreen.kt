@@ -174,6 +174,8 @@ fun SettingsSectionScreen(
     onOpenAppearanceDetail: ((String) -> Unit)? = null,
     // 主题中心入口（设置 → 界面 → 主题汇聚页）。
     onOpenThemeHub: (() -> Unit)? = null,
+    // GitHub 登录编排（设置 → 账号 / 反馈；null = 未接线诚实提示）。
+    githubAuth: com.abyss.tools.core.github.GitHubAuthManager? = null,
     /** N-NXS-001：归墟引擎摘要（null = 权限分区不渲染归墟卡）。 */
     nexusSummary: NexusPermissionSummary? = null,
     /** N-NXS-001：前往归墟控制台（app 壳 push 独立路由 Screen.Nexus，M4 起）。 */
@@ -212,6 +214,8 @@ fun SettingsSectionScreen(
                 hudTheme = hudTheme,
                 onOpenThemeHub = onOpenThemeHub,
             )
+            SettingsSections.ACCOUNT -> AccountSectionPage(githubAuth = githubAuth)
+            SettingsSections.FEEDBACK -> FeedbackSectionPage(settings = settings, githubAuth = githubAuth)
             SettingsSections.UPDATE -> UpdateSectionPage(
                 settings = settings,
                 updateManager = updateManager,

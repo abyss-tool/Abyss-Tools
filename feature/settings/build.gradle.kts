@@ -42,6 +42,9 @@ dependencies {
     implementation(project(":feature:wallpaper"))
     implementation(project(":core:wallpaper-bridge")) // N-WP-008 M0：LocalWallpaperThemeSnapshot（桥卡 T1 色点消费）
     implementation(project(":core:update"))
+    implementation(project(":core:github")) // GitHub 登录 / 反馈（设置 → 账号 / 反馈）
+    implementation(libs.okhttp) // 作者公告配图下载
+    implementation(libs.kotlinx.coroutines.core) // 账号 / 反馈页状态流
     implementation(project(":core:plugin"))
     // N-EXP-002：会话分区（统一会话日志 + 撤销中心 UI 消费 core:shell 的 SessionLog/SessionEvent）
     implementation(project(":core:shell"))
