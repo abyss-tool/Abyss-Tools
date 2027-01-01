@@ -184,8 +184,8 @@ class BackendPanelUiTest {
             compose.onNodeWithTag(BackendPanelTags.overviewStatus(o.backendId)).assertExists()
         }
         // 研究轨道与生产能力轨道在总览内以轨道标签明确区分（不冒充、不合并）
-        compose.onNodeWithTag(BackendPanelTags.overviewRow(ROOT)).assertTextEquals("Root（su）（既有 Root 接入）")
-        compose.onNodeWithTag(BackendPanelTags.overviewRow(RESEARCH)).assertTextEquals("Ghost Lock（临时提权研究（登记））")
+        compose.onNodeWithTag(BackendPanelTags.overviewRow(ROOT)).assertTextEquals("既有 Root 接入（ROOT_SU）（既有 Root 接入）")
+        compose.onNodeWithTag(BackendPanelTags.overviewRow(RESEARCH)).assertTextEquals("GhostLock 路线（研究登记）（临时提权研究（登记））")
         // 五层事实逐行可见（S1~S4 通道 / 身份事实 + S5 操作事实 + 不可用原因）
         compose.onNodeWithText("S1 通道存在：否（未找到 su）", substring = true).assertExists()
         compose.onNodeWithText("identity-probe：档案轴：无该后端作用域档案", substring = true).assertExists()
@@ -205,12 +205,14 @@ class BackendPanelUiTest {
     @Test fun trackBResearchSectionListsRegisteredRoutesAsReadOnlyWithoutExecutionClaims() {
         show(panel())
         scrollTo(BackendPanelTags.SECTION_RESEARCH)
+        // 夹具为单研究行（生产为四行注册序渲染——渲染逻辑对行数不敏感）
         compose.onNodeWithTag(BackendPanelTags.researchRow(0)).assertTextEquals("Ghost Lock")
         compose.onNodeWithText("THEORETICAL").assertExists()
         // 只读边界声明可见：四关准入未过——不可执行、不可集成
         compose.onNodeWithText("四关准入（公开来源/许可证/安全审查/真机验证）全部未过——不可执行、不可集成。").assertExists()
-        // 研究登记不得出现「可用」宣称（登记态 ≠ 可执行）
-        compose.onNodeWithTag(BackendPanelTags.researchRow(0)).assertTextContains("Ghost Lock", substring = true)
+        // 研究登记行不得出现「可用」宣称（登记态 ≠ 可执行）
+        val rowText = compose.onNodeWithTag(BackendPanelTags.researchRow(0)).fetchSemanticsNode().text()
+        assertFalse("研究行不得宣称可用：'$rowText'", rowText.contains("可用"))
     }
 
     @Test fun auditStorageFailureIsPresentedOnlyWhenRotationIsUnhealthy() {
@@ -354,10 +356,14 @@ class BackendPanelUiTest {
         const val ROOT = "root-su"
         const val RESEARCH = "research-ghostlock"
 
-        /** 生产注册序的七后端总览（root-su 不可用 + 五个登记视图 + 一个研究登记——非 root 环境形态）。 */
+        /**
+         * 后端总览**渲染夹具**：七个后端行的生产同形子集（显示名逐字取自各后端 METADATA；
+         * 生产装配实际注册 10 个后端——研究轨四件在前、其余顺序同此；夹具取单研究行 + 六生产后端，
+         * 文案为生产同形非逐字快照，用于「总览分区渲染逻辑」的结构断言，不代表生产完整形态）。
+         */
         fun overviews() = listOf(
             BackendOverviewInfo(
-                backendId = ROOT, displayName = "Root（su）", trackLabel = "既有 Root 接入", statusText = "不可用",
+                backendId = ROOT, displayName = "既有 Root 接入（ROOT_SU）", trackLabel = "既有 Root 接入", statusText = "不可用",
                 layerLines = listOf(
                     "S1 通道存在：否（未找到 su）",
                     "S2 通道就绪：否（su 通道未连接）",
@@ -365,35 +371,35 @@ class BackendPanelUiTest {
                     "S4 执行已断言：否（尚未执行）",
                 ),
                 s5Lines = listOf("identity-probe：档案轴：无该后端作用域档案（NO_PROFILE——fail-closed）"),
-                unavailableReason = "su 通道未连接", honestyNote = "真实执行面：现役唯一后端",
+                unavailableReason = "su 通道未连接", honestyNote = "identity-probe 经现役引擎路径执行（P11-B 零回归）",
             ),
             BackendOverviewInfo(
-                backendId = "shizuku-shell", displayName = "Shizuku Shell", trackLabel = "Shell 通道", statusText = "仅登记",
+                backendId = "shizuku-shell", displayName = "Shell 通道（Shizuku 家族）", trackLabel = "Shell 通道", statusText = "仅登记",
                 layerLines = listOf("S1 通道存在：否（未安装 Shizuku）", "S2 通道就绪：否（binder 未连接）", "S3 通道已授权：不可判定（无授权态可查）", "S4 执行已断言：否（尚未执行）"),
                 s5Lines = emptyList(), unavailableReason = "视图登记——真实执行面未接线", honestyNote = "登记视图（零可执行）",
             ),
             BackendOverviewInfo(
-                backendId = "dhizuku", displayName = "Dhizuku（DO 委托）", trackLabel = "策略委托", statusText = "仅登记",
+                backendId = "dhizuku", displayName = "Dhizuku（Device Owner 委托）", trackLabel = "策略委托", statusText = "仅登记",
                 layerLines = listOf("S1 通道存在：否", "S2 通道就绪：否", "S3 通道已授权：否（未委托）", "S4 执行已断言：否（尚未执行）"),
                 s5Lines = emptyList(), unavailableReason = "视图登记——真实执行面未接线", honestyNote = "登记视图（零可执行）",
             ),
             BackendOverviewInfo(
-                backendId = "device-admin", displayName = "设备管理器", trackLabel = "策略委托", statusText = "仅登记",
+                backendId = "device-admin", displayName = "设备管理员（本 App）", trackLabel = "策略委托", statusText = "仅登记",
                 layerLines = listOf("S1 通道存在：否", "S2 通道就绪：否", "S3 通道已授权：否", "S4 执行已断言：否（尚未执行）"),
                 s5Lines = emptyList(), unavailableReason = "视图登记——真实执行面未接线", honestyNote = "登记视图（零可执行）",
             ),
             BackendOverviewInfo(
-                backendId = "nexus-daemon", displayName = "归墟 daemon", trackLabel = "Shell 通道", statusText = "仅登记",
+                backendId = "nexus-daemon", displayName = "归墟 daemon（登记视图）", trackLabel = "Shell 通道", statusText = "仅登记",
                 layerLines = listOf("S1 通道存在：是", "S2 通道就绪：否（未激活）", "S3 通道已授权：否", "S4 执行已断言：否（尚未执行）"),
                 s5Lines = emptyList(), unavailableReason = "登记 / 未激活", honestyNote = "登记视图（零可执行）",
             ),
             BackendOverviewInfo(
-                backendId = "adb-wireless-local", displayName = "ADB 无线调试（本机）", trackLabel = "Shell 通道", statusText = "仅登记",
+                backendId = "adb-wireless-local", displayName = "ADB 无线调试（占位 · OPEN-2 未立项）", trackLabel = "Shell 通道", statusText = "仅登记",
                 layerLines = listOf("S1 通道存在：否（占位——M7 准入研究未立项）", "S2 通道就绪：否", "S3 通道已授权：否", "S4 执行已断言：否（尚未执行）"),
                 s5Lines = emptyList(), unavailableReason = "占位登记——OPEN-2 未裁决", honestyNote = "占位元数据（零可执行）",
             ),
             BackendOverviewInfo(
-                backendId = RESEARCH, displayName = "Ghost Lock", trackLabel = "临时提权研究（登记）", statusText = "仅登记",
+                backendId = RESEARCH, displayName = "GhostLock 路线（研究登记）", trackLabel = "临时提权研究（登记）", statusText = "仅登记",
                 layerLines = listOf("S1 通道存在：否", "S2 通道就绪：否", "S3 通道已授权：否", "S4 执行已断言：否（尚未执行）"),
                 s5Lines = emptyList(), unavailableReason = "研究登记——四关准入未过", honestyNote = "研究轨道只读登记（不可执行、不可集成）",
             ),

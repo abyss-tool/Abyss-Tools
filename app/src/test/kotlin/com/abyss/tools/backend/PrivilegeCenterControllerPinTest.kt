@@ -94,6 +94,28 @@ class PrivilegeCenterControllerPinTest {
         @Volatile
         var writeGate: ((key: String) -> Unit)? = null
 
+        /**
+         * 测试专用存取包装（F-POST-03）：闸门在**存储内部锁之外**触发。
+         * 直接把闸门挂进 [Backing.write] 会落在 KeyValueDispatchPreferenceStore 的 monitor 内——
+         * 后续动作会被存储自身的锁挡住，测试就分不清「控制器串行化」与「存储锁串行化」。
+         * 包装在委托前拦闸：窗口期 A 不持有任何存储锁，控制器的 pinMutex 成为唯一串行化者。
+         */
+        fun gatedStore(): DispatchPreferenceStore = object : DispatchPreferenceStore {
+            private val inner = store
+            override fun resolve(operationId: String) = inner.resolve(operationId)
+            override fun resolveStrict(operationId: String) = inner.resolveStrict(operationId)
+            override fun snapshot() = inner.snapshot()
+            override fun setGlobalDefault(choice: DispatchChoice) = inner.setGlobalDefault(choice)
+            override fun setOperationChoice(operationId: String, choice: DispatchChoice?) {
+                writeGate?.invoke(KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + operationId)
+                inner.setOperationChoice(operationId, choice)
+            }
+            override fun restoreDefault(operationId: String) {
+                writeGate?.invoke("restore:" + operationId)
+                inner.restoreDefault(operationId)
+            }
+        }
+
         fun read(key: String): String? = synchronized(lock) { map[key] }
 
         fun write(key: String, value: String?) {
@@ -529,7 +551,8 @@ class PrivilegeCenterControllerPinTest {
 
     // ── 用户操作与持久化状态一致性 ──────────────────────────────────────────
 
-    @Test fun `every accepted pin action is reflected identically by the persisted store and the pin rows`() {        val b = Backing()
+    @Test fun `every accepted pin action is reflected identically by the persisted store and the pin rows`() {
+        val b = Backing()
         val h = Harness(b)
         h.awaitPins()
         // (操作, 用户选择)
@@ -575,11 +598,13 @@ class PrivilegeCenterControllerPinTest {
 
     // ── P11-F 后续 · F-POST-03：钉选动作并发串行化（OPEN-8 落地） ───────────
 
-    @Test fun `concurrent set and restore actions are serialized so hints never contradict persisted state`() {
+    @Test fun `concurrent pin actions are serialized so hints never contradict persisted state`() {
         val b = Backing()
-        val h = Harness(b)
+        // 闸门挂在存储锁之外（gatedStore 包装层）——窗口期控制器互斥是唯一串行化者，
+        // 该断言对「去掉 pinMutex」的变异确定性变红（详见 PR #480 审查修正记录）
+        val h = Harness(b, preferences = b.gatedStore())
         h.awaitPins()
-        // 制造一次受控的 IO 延迟窗口：第一个到达的 op:daemon 写入在闸门处挂起
+        // 制造一次受控的写入延迟窗口：第一个到达的 op:daemon 写入在存储锁之前挂起
         val firstWriteStarted = CountDownLatch(1)
         val releaseFirstWrite = CountDownLatch(1)
         val gatedOnce = AtomicInteger(0)
@@ -589,34 +614,36 @@ class PrivilegeCenterControllerPinTest {
                 releaseFirstWrite.await(20, TimeUnit.SECONDS)
             }
         }
+        // 动作 1：钉选 research（写入被闸门挂起——动作已受理、持久化在途）
         assertTrue(h.controller.setDispatchChoice(DAEMON, DispatchChoice.Pin(RESEARCH_ID)))
         assertTrue("闸门内的写入必须已开始（测试前提）", firstWriteStarted.await(20, TimeUnit.SECONDS))
 
-        // 动作 2（恢复默认）此刻受理：串行化意味着它的写入必须等动作 1 完整结束（写入+核实+提示+刷新）后才开始
-        assertTrue(h.controller.clearDispatchChoice(DAEMON))
+        // 动作 2（钉选 root-su）此刻受理：串行化意味着它的持久化写入必须等动作 1
+        // 完整结束（写入+提示+刷新）后才开始——否则提示与钉选行会短暂矛盾（OPEN-8）
+        assertTrue(h.controller.setDispatchChoice(DAEMON, DEFAULT))
         val deadline = System.currentTimeMillis() + SAMPLE_WINDOW_MS
         while (System.currentTimeMillis() < deadline) {
-            assertEquals("恢复默认的持久化写入必须等设钉选动作完整结束（否则提示与钉选行会矛盾）", 0, b.writes.size)
+            assertEquals("后到动作的写入必须等前一动作完整结束（串行化）", 0, b.writes.size)
             Thread.sleep(50)
         }
 
         releaseFirstWrite.countDown()
-        // 串行结果：写入按到达序完整落盘（先设后清），提示与钉选行一致（后到达者生效，如实呈现）
-        h.await("恢复默认提示") { it.lastResultHint == "已恢复默认（$DAEMON_TITLE）" }
-        h.await("钉选行回到装配默认") { m ->
-            m.pins.single { p -> p.operationId == DAEMON }.let { p -> p.effectiveChoiceText == "已钉选 root-su" && !p.operationOverride }
+        // 串行结果：写入按到达序完整落盘（先 research 后 root-su），提示与钉选行一致（后到达者生效）
+        h.await("后到动作的提示最终生效") { it.lastResultHint == "已设置为「已钉选 root-su」（$DAEMON_TITLE）" }
+        h.await("钉选行与最终写入一致") { m ->
+            m.pins.single { p -> p.operationId == DAEMON }.let { p -> p.effectiveChoiceText == "已钉选 root-su" && p.operationOverride }
         }
         assertEquals(
-            "写入按到达序完整落盘（先设后清，无交错）",
-            listOf(OP_DAEMON_KEY to "pin:$RESEARCH_ID", OP_DAEMON_KEY to null),
+            "写入按到达序完整落盘（无交错、无丢失）",
+            listOf(OP_DAEMON_KEY to "pin:$RESEARCH_ID", OP_DAEMON_KEY to "pin:root-su"),
             b.writes.toList(),
         )
-        assertEquals("持久化终态与界面钉选行一致（默认）", DispatchChoiceResolution.Resolved(DEFAULT, overridden = false), b.store.resolveStrict(DAEMON))
+        assertEquals("持久化终态与界面钉选行一致", DispatchChoiceResolution.Resolved(DEFAULT, overridden = true), b.store.resolveStrict(DAEMON))
     }
 
-    @Test fun `pin write failure under concurrency still reports honestly`() {
-        // F-POST-03 失败场景：串行化下「设钉选（写失败）」+「恢复默认」的最终一致——失败不假装成功，
-        // 后续动作照常进行（锁不吞失败、不阻断下一个用户动作）
+    @Test fun `pin write failure is reported honestly and never claims success`() {
+        // F-POST-03 失败场景（顺序）：写入失败的提示如实、不假装成功；互斥不吞失败、
+        // 不阻断下一个用户动作（恢复默认照常生效）
         val b = Backing().apply { failOn = { it == OP_DAEMON_KEY } }
         val h = Harness(b)
         h.awaitPins()
