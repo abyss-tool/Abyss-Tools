@@ -23,6 +23,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,6 +32,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -44,28 +47,37 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.anur.AnurInstallResult
 import com.abyss.tools.core.anur.AnurModuleRecord
 import com.abyss.tools.core.anur.AnurModuleState
+import com.abyss.tools.core.anur.AnurRegistryEntry
+import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 模块库（FEAT-048 · 第 5 个 tab「脚本」的根页）：已装模块列表 + .anur 安装
- * （SAF 选择 → 安装 → L1 同意对话）+ 审计入口。文案纪律（UI-001）：短句、
- * 无句号长文案；解释性长文本一律进注释。
+ * 模块库（FEAT-048 · 第 5 个 tab「脚本」的根页）：两个页签 —— 「已安装」（已装模块列表 +
+ * SAF 安装）与「模块仓库」（官方注册表在线浏览 / 安装 / 更新）；外加审计入口与 L1 同意对话。
+ * 文案纪律（UI-001）：短句、无句号长文案；解释性长文本一律进注释。
  */
+
+private enum class AnurLibraryTab(val label: String) { INSTALLED("已安装"), STORE("模块仓库") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AnurScreen(
     repository: AnurModuleRepository,
+    store: AnurStoreRepository,
     onOpenModule: (String) -> Unit,
     onOpenAudit: () -> Unit,
     bottomClearance: Dp,
     onBack: (() -> Unit)?,
 ) {
     val modules by repository.modules.collectAsState()
+    var tab by remember { mutableStateOf(AnurLibraryTab.INSTALLED) }
+    // 装机记录变化 → 仓库页签的「已安装 / 可更新」标记重算（不重新拉索引）
+    LaunchedEffect(modules) { store.reconcile() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var installNote by remember { mutableStateOf<String?>(null) }
@@ -74,8 +86,8 @@ fun AnurScreen(
 
     /**
      * 安装一个模块包。读文件、验签、自检都可能要几秒，全部放后台线程（自检上限 5 秒，
-     * 在主线程上跑会卡住界面）；结果回主线程弹提示。来源有两个：SAF 选的文件，以及
-     * 文件管理器「打开方式」送来的包 —— 两条路在这里汇成一条。
+     * 在主线程上跑会卡住界面）；结果回主线程弹提示。来源有三个：SAF 选的文件、文件
+     * 管理器「打开方式」送来的包、模块仓库下载的包 —— 三条路在这里汇成一条安装链。
      */
     val installPackage: (ByteArray?) -> Unit = { bytes ->
         installing = true
@@ -96,6 +108,16 @@ fun AnurScreen(
         }
     }
 
+    /** 模块仓库安装：先下载并核对字节（SHA-256），再走与侧载相同的安装链。 */
+    val installFromStore: (AnurRegistryEntry) -> Unit = { entry ->
+        scope.launch {
+            when (val fetched = store.fetchPackage(entry)) {
+                is AnurPackageResult.Fetched -> installPackage(fetched.bytes)
+                is AnurPackageResult.Failed -> installNote = fetched.reason
+            }
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
@@ -109,67 +131,62 @@ fun AnurScreen(
         AnurRuntimeHub.claimInstall()?.let { installPackage(it.bytes) }
     }
 
+    val refreshing by remember { derivedStateOf { store.state.value is UiState.Loading } }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("脚本", color = MaterialTheme.colorScheme.onSurface) },
                 actions = {
+                    if (tab == AnurLibraryTab.STORE) {
+                        TextButton(onClick = { scope.launch { store.refresh() } }, enabled = !refreshing) { Text("刷新") }
+                    }
                     TextButton(onClick = onOpenAudit) { Text("审计") }
                     // 文件管理器给 .anur 报的 MIME 五花八门（zip / octet-stream / 空），放开过滤靠安装器自己验
-                    TextButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !installing) { Text("安装") }
+                    if (tab == AnurLibraryTab.INSTALLED) {
+                        TextButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !installing) { Text("安装") }
+                    }
                 },
             )
         },
     ) { padding ->
-        if (modules.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(bottom = bottomClearance)
-                    .verticalScroll(rememberScrollState()),
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             ) {
-                SectionHeader(title = "模块库")
-                Text(
-                    "还没有模块",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-                Text(
-                    "点右上角「安装」选择 .anur 模块包",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                Text(
-                    "格式：ANUR-1（纯 ZIP + Ed25519 作者签名）",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(bottom = bottomClearance),
-            ) {
-                item { SectionHeader(title = "模块库（${modules.size}）") }
-                items(modules, key = { it.id }) { record ->
-                    // 读图标要开包（整包校验），放 IO 线程；模块升级后按新版本重读
-                    val icon by produceState<ByteArray?>(initialValue = null, record.id, record.version) {
-                        value = withContext(Dispatchers.IO) { runCatching { repository.icon(record.id) }.getOrNull() }
-                    }
-                    ModuleCard(
-                        record = record,
-                        icon = icon,
-                        onClick = { onOpenModule(record.id) },
-                        onToggle = { repository.enable(record.id, it) },
-                        onUninstall = { repository.uninstall(record.id) },
+                AnurLibraryTab.entries.forEachIndexed { index, option ->
+                    HudSegmentedButton(
+                        selected = tab == option,
+                        onClick = { tab = option },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = AnurLibraryTab.entries.size),
+                        label = {
+                            Text(
+                                text = option.label,
+                                style = if (tab == option) {
+                                    MaterialTheme.typography.labelLargeEmphasized
+                                } else {
+                                    MaterialTheme.typography.labelLarge
+                                },
+                            )
+                        },
                     )
                 }
+            }
+            if (tab == AnurLibraryTab.STORE) {
+                AnurStoreTab(
+                    store = store,
+                    onInstall = installFromStore,
+                    onOpenModule = onOpenModule,
+                    bottomClearance = bottomClearance,
+                )
+            } else if (modules.isEmpty()) {
+                InstalledEmptyBlock(bottomClearance)
+            } else {
+                InstalledList(
+                    modules = modules,
+                    repository = repository,
+                    onOpenModule = onOpenModule,
+                    bottomClearance = bottomClearance,
+                )
             }
         }
     }
@@ -214,6 +231,73 @@ fun AnurScreen(
                 dismissButton = {
                     TextButton(onClick = { pendingL1Module = null }) { Text("先不要") }
                 },
+            )
+        }
+    }
+}
+
+/** 「已安装」页签的空态。 */
+@Composable
+private fun InstalledEmptyBlock(bottomClearance: Dp) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(bottom = bottomClearance)
+            .verticalScroll(rememberScrollState()),
+    ) {
+        SectionHeader(title = "模块库")
+        Text(
+            "还没有模块",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        Text(
+            "点右上角「安装」选择 .anur 模块包",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        Text(
+            "或切到「模块仓库」在线安装",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        Text(
+            "格式：ANUR-1（纯 ZIP + Ed25519 作者签名）",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/** 「已安装」页签的列表。 */
+@Composable
+private fun InstalledList(
+    modules: List<AnurModuleRecord>,
+    repository: AnurModuleRepository,
+    onOpenModule: (String) -> Unit,
+    bottomClearance: Dp,
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(bottom = bottomClearance),
+    ) {
+        item { SectionHeader(title = "模块库（${modules.size}）") }
+        items(modules, key = { it.id }) { record ->
+            // 读图标要开包（整包校验），放 IO 线程；模块升级后按新版本重读
+            val icon by produceState<ByteArray?>(initialValue = null, record.id, record.version) {
+                value = withContext(Dispatchers.IO) { runCatching { repository.icon(record.id) }.getOrNull() }
+            }
+            ModuleCard(
+                record = record,
+                icon = icon,
+                onClick = { onOpenModule(record.id) },
+                onToggle = { repository.enable(record.id, it) },
+                onUninstall = { repository.uninstall(record.id) },
             )
         }
     }
@@ -285,8 +369,3 @@ internal fun stateTone(state: AnurModuleState) = when (state) {
     AnurModuleState.CRASHED -> com.abyss.tools.core.designsystem.component.ChipTone.WARN
     else -> com.abyss.tools.core.designsystem.component.ChipTone.NEUTRAL
 }
-
-/**
- * 模块详情与运行容器：清单信息（能力 / 风险）、动作按钮、L1 / L2 同意链路、
- * 容器（卡片 DSL 渲染 + 状态补丁）与 Playground。
- */

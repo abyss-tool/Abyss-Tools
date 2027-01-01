@@ -1135,6 +1135,7 @@ fun AbyssRoot(
                             //（第 5 个 tab「脚本」，双壳同构）。
                             Screen.Anur -> AnurScreen(
                                 repository = registry.anurRegistry.repository,
+                                store = registry.anurStoreRepository,
                                 onOpenModule = { backStack.push(Screen.AnurDetail(it)) },
                                 onOpenAudit = { backStack.push(Screen.AnurAudit) },
                                 bottomClearance = bottomClearance,

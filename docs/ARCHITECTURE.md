@@ -116,6 +116,11 @@ Android 15/16 适配立场（16KB / edge-to-edge / RECEIVER 加固 / FGS 等
 
 ## anurjs 模块生态（FEAT-048，规范 ANUR-1）
 
+官方注册表在 [`abyss-tool/Abyss-Modules`](https://github.com/abyss-tool/Abyss-Modules)（对标 MCP 官方
+registry + servers）：`registry.json`（`anur-registry-v1`）经 `.minisig` 签名，App 经 `SignedHttpTransport`
+先验签再解析，条目再过 `AnurRegistryPolicy` 运行时白名单；包下载后先核对字节数与 SHA-256，再进入与侧载
+相同的安装链（`AnurStoreRepository`，装配见 `ServiceRegistry.anurStoreRepository`）。
+
 脚本实验室下线不是把可编程能力删掉，而是换成可分发的模块包：`.anur`
 包（纯 ZIP，`manifest.json` 置首且不压缩，`META-INF/hashes.sha256` 逐文件
 摘要，`META-INF/sig.ed25519` 作者签名）由宿主校验后装进本地仓库，再在

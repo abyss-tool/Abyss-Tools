@@ -67,3 +67,20 @@ wasUnset / createdAtMs / dueAtMs`。同一 identity 重复写只留一张票：�
 
 `spec` 只接受 1；未知顶层键拒装（`x-` 前缀扩展键除外）；工具侧（anur_tool.py）与宿主读取器
 （Kotlin）双实现互为校验（跨实现契约测试：Python 打包 → Kotlin 装载 → Rhino 运行）。
+
+## 9. 注册表索引（anur-registry-v1，2027-01-01）
+
+官方模块仓库 `abyss-tool/Abyss-Modules` 的 `registry.json`，经同名 `.minisig`（minisign 兼容 Ed25519，
+与 `ChannelSignatureVerifier.TRUSTED_KEYS` 同一把钥）detached 签名；客户端先验签再解析（`SignedHttpTransport`）。
+
+- 顶层：`schema`（恒 `anur-registry-v1`）/ `registryVersion` / `generatedAt` / `modules[]`；未知顶层键整份拒绝。
+- 条目：`id` / `name` / `version` / `kind` / `category` / `summary` / `description?` / `author{name,key}` /
+  `capabilities[]` / `risk`（仓库按能力表推导）/ `minApp` / `official` / `builtin` / `source` / `homepage?` /
+  `download{url,sha256,sizeBytes}` / `publishedAt`；条目级问题（未知键 / 类型不符 / 重复 id）只拒收该条目。
+- `download.url` 只认 `https://github.com/<owner>/<repo>/releases/download/<tag>/<file>.anur`；`sha256` 为整包
+  64 位小写十六进制；`sizeBytes` 在 1 ~ 8 MiB 之间。
+- 宿主运行时策略（`AnurRegistryPolicy`）与仓库侧 `tools/registry_common.py` 同构：能力标签必须是宿主认识的
+  标签、`risk` 必须等于宿主按能力表重算的最高风险、`minApp` 不高于当前 App 版本、`abyss.*` 只允许官方条目、
+  `builtin` 只允许官方条目。不合规条目不展示、不可装。
+- 下载的包先核对 `sizeBytes` 与 `sha256`，再进入 §1 / §2 的安装链；仓库侧 CI 另外核对包内清单的
+  `id` / `version` / `author.key` 与条目逐字相等（密钥连续性）。

@@ -28,7 +28,7 @@
 
 | 编号 | 需求描述（原子、可验证） |
 |---|---|
-| FR-001 | VERSION_JSON / PATCHES_JSON / CHANGELOG_JSON / PLUGIN_INDEX_JSON 各自指向发布仓或插件中心 main 分支。 |
+| FR-001 | VERSION_JSON / PATCHES_JSON / CHANGELOG_JSON / PLUGIN_INDEX_JSON / ANUR_REGISTRY_JSON 各自指向发布仓、插件中心或模块仓库 main 分支。 |
 | FR-002 | pluginPatchChannel(pluginId) 由 id 推导，禁止手写拼接。 |
 | FR-003 | 运行时 URL 一律过 FetchHostPolicy / ChannelPolicy 白名单。 |
 | FR-004 | ORG 与仓库矩阵常量变更需全仓同步（AGENTS.md / 各仓 manifest）。 |
