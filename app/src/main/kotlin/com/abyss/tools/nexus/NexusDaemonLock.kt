@@ -38,7 +38,7 @@ object NexusDaemonLock {
                 lock = taken
                 true
             }
-        }.getOrNull()
+        }.getOrNull() // 理由：锁文件不可读写（存储不可用 / 权限）时按「拿不到锁」处理——宁可退出也不并发运行第二个常驻服务
         if (acquired != true) return false
         runCatching { File(PID_PATH).writeText(android.os.Process.myPid().toString()) }
         return true

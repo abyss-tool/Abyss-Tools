@@ -59,10 +59,11 @@ class NexusBinderProvider : ContentProvider() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 extras?.getParcelable(EXTRA_BINDER, NexusBinderContainer::class.java)
             } else {
+                // 理由：带类型参数的 getParcelable 是 API 33 才有的；低版本只能用已弃用的无类型形态，取出后由调用方按类型校验
                 @Suppress("DEPRECATION")
                 extras?.getParcelable<NexusBinderContainer>(EXTRA_BINDER)
             }
-        }.getOrNull()
+        }.getOrNull() // 理由：解包失败（类型不符 / Bundle 损坏）等同「没有交来 Binder」，按未接收返回 false，不让宿主进程崩溃
         val binder = container?.binder
         val accepted = binder != null && NexusBinderRegistry.accept(binder)
         return Bundle().apply { putBoolean(EXTRA_ACCEPTED, accepted) }

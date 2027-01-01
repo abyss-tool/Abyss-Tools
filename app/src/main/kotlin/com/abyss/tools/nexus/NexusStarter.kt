@@ -22,22 +22,33 @@ import com.abyss.tools.core.privilege.NexusStartSpec
  */
 object NexusStarter {
 
-    /** 供 UI 展示的 ADB 激活命令（仅 unset CLASSPATH，保留 BOOTCLASSPATH）。 */
-    fun adbCommand(apkPath: String): String = commandSpec(apkPath).adbCommand()
+    /**
+     * 供电脑路线展示的 ADB 激活命令：`adb shell` 包住同一份设备端启动脚本（[wirelessStartShell]），
+     * 在电脑终端执行后立即返回，常驻服务留在设备上继续运行。引号按 shell 规则内嵌。
+     */
+    fun adbCommand(apkPath: String): String {
+        val script = wirelessStartShell(commandSpec(apkPath))
+        return "adb shell '" + script.replace("'", "'\\''") + "'"
+    }
 
     /**
-     * 无线路线的启动命令：设备端经 adbd shell **直接执行** app_process。
+     * 设备端启动脚本（无线与电脑两条 ADB 路线共用）：把常驻服务放进独立会话后**立即返回**。
      *
-     * 与 [adbCommand]（电脑路线——`adb shell` 前缀是给电脑上的 adb 客户端用的）不同：
-     * 无线路线已在设备 shell 会话内，直接跑 [NexusStartSpec.shellCommand]；
-     * 历史版本误用 [adbCommand] 导致设备端去找并不存在的本机 adb 客户端（M7 审查修复项）。
-     * 外层 setsid / nohup 保证无线连接断开后常驻服务继续运行；引号按 shell 规则内嵌。
+     * 与 [com.abyss.tools.core.privilege.NexusStartSpec.adbCommand]（`adb shell` + 前台 app_process）不同：
+     * 无线路线已在设备 shell 会话内，直接跑 app_process（历史版本误带 `adb shell` 前缀，设备端找不到
+     * 本机 adb 客户端——M7 审查修复项）；电脑路线此前展示的是前台形态，终端会被常驻服务一直占住。
+     *
+     * adb shell 会话要等「所有持有会话输出管道的进程」退出才结束。mksh 做重定向时会把原描述符
+     * 另存一份（close-on-exec，但只要 shell 还在等子进程就一直持有），所以任何「等常驻服务退出」的
+     * shell 都不能是带重定向的子壳——`( … ) >/dev/null &` 形态在模拟器矩阵上让会话挂到客户端超时。
+     * 这里由顶层 shell 直接派生后台作业：重定向只落在后台作业上（setsid / nohup 随即 exec，
+     * 另存的副本随之关闭），顶层 shell 不等待、立即退出。
      */
     fun wirelessStartShell(spec: NexusStartSpec): String {
         val start = spec.shellCommand().replace("'", "'\\''")
-        // 外层子括号也必须重定向：否则它仍持有 adb shell 会话的输出管道，会话要等常驻服务退出
-        // 才结束，客户端只能等到超时（模拟器矩阵实证）。整组都指向 /dev/null 后，shell 立即返回。
-        return "(setsid sh -c '$start' </dev/null >/dev/null 2>&1 || nohup sh -c '$start' </dev/null >/dev/null 2>&1) </dev/null >/dev/null 2>&1 &"
+        val job = "sh -c '$start' </dev/null >/dev/null 2>&1 &"
+        // 分支体内以换行分隔（`&` 后面直接跟 `;` 是语法错误）
+        return "if command -v setsid >/dev/null 2>&1; then\n  setsid $job\nelse\n  nohup $job\nfi"
     }
 
     /**

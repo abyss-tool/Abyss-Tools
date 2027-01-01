@@ -257,10 +257,10 @@ class WirelessAdbTest {
                     writePacket(output, 0x4e584e43, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "device::features=shell_v2".toByteArray())
                     val open = readPacket(input)
                     writePacket(output, 0x59414b4f, 100, open.arg0, ByteArray(0))
-                    writePacket(output, 0x45545752, 100, open.arg0, stdoutPacket.copyOfRange(0, splitAt))
+                    writePacket(output, 0x45545257, 100, open.arg0, stdoutPacket.copyOfRange(0, splitAt))
                     check(readPacket(input).command == 0x59414b4f)
                     writePacket(
-                        output, 0x45545752, 100, open.arg0,
+                        output, 0x45545257, 100, open.arg0,
                         stdoutPacket.copyOfRange(splitAt, stdoutPacket.size) +
                             shellPacket(2, "warn".toByteArray()) +
                             shellPacket(3, byteArrayOf(7)),
