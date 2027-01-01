@@ -123,7 +123,7 @@ class AnurStoreRepositoryTest {
     }
 
     @Test
-    fun `运行时策略拒收的条目不进可安装集合（版本门槛 / 风险报低）`() = runBlocking {
+    fun `运行时策略拒收的条目不进可安装集合（版本门槛与风险报低）`() = runBlocking {
         val catalog = fixture(
             indexJson(
                 entry("com.example.demo", official = false, risk = "L0", caps = listOf("ui.toast")),
