@@ -459,9 +459,9 @@ class WirelessAdbTest {
                 opaqueKey = true,
             ),
         )
-        // 不透明密钥只认授权集：服务端仅给 PKCS1-SHA256 → 回退 PKCS1（专名已注册）
-        assertEquals(
-            Tls13Client.SIG_RSA_PKCS1_SHA256,
+        // 复审 F-J：不透明钥协商集不含 PKCS1（RFC 8446 §4.3.2 禁止 TLS1.3 CV 用 PKCS1）——
+        // 服务端仅给 PKCS1-SHA256 → fail-closed（真机 adbd 恒提供 0x0804，正常路径不受影响）
+        assertNull(
             Tls13Client.negotiateClientSignatureAlgorithm(listOf(Tls13Client.SIG_RSA_PKCS1_SHA256), opaqueKey = true),
         )
     }

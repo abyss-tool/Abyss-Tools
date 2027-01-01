@@ -44,8 +44,10 @@ class SingleKeyX509KeyManager(
 
     override fun chooseEngineServerAlias(keyType: String, issuers: Array<out Principal>?, engine: SSLEngine?): String? = null
 
-    override fun getCertificateChain(alias: String): Array<X509Certificate> =
-        if (alias == this.alias) certificateChain.copyOf() else emptyArray()
+    override fun getCertificateChain(alias: String): Array<X509Certificate>? =
+        // 复审 F-G：JCA 契约——陌生 alias 返回 null（空数组会被当作「有链但空」）；
+        // JSSE 实际只查询 chooseClientAlias 返回的别名，此处为契约正确性钉死
+        if (alias == this.alias) certificateChain.copyOf() else null
 
     override fun getPrivateKey(alias: String): PrivateKey? = if (alias == this.alias) privateKey else null
 }

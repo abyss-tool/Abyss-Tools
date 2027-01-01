@@ -630,12 +630,14 @@ class Tls13Client(
         )
 
         /**
-         * DL-029 A · 审查 F-2：不透明密钥（AndroidKeyStore）的协商候选——与生成侧授权集
-         * （SHA-256 / PKCS1+PSS）严格一致；超出集合的服务端提议一律不协商。
+         * DL-029 A · 审查 F-2 + 复审 F-J：不透明密钥（AndroidKeyStore）的协商候选——
+         * 仅 rsa_pss_rsae_sha256：RFC 8446 §4.3.2 不允许 TLS 1.3 CertificateVerify 使用
+         * PKCS1，把 rsa_pkcs1_sha256 放进协商集会被违规服务器诱导出不合规 CV 签名
+         * （真机 adbd 恒提供 0x0804，正常路径不受影响）；PKCS1 的 padding 授权保留在
+         * 生成侧仅用于隔离实验（正式 CV 协商不可达）。
          */
         val OPAQUE_KEY_SIGNATURE_ALGORITHMS: List<Int> = listOf(
             SIG_RSA_PSS_RSAE_SHA256,
-            SIG_RSA_PKCS1_SHA256,
         )
 
         /**
