@@ -262,9 +262,3 @@ internal fun PropertiesDialog(state: FileMgrState, dialog: PendingDialog.Propert
         },
     )
 }
-
-private fun locationLabel(loc: FsLocation): String = when (loc) {
-    is FsLocation.Saf -> "共享存储" + loc.segments.joinToString("/") { "/$it" }
-    is FsLocation.Shell -> loc.path
-    is FsLocation.Local -> loc.dir
-}
