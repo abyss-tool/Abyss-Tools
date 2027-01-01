@@ -395,9 +395,9 @@ class BackendPanelUiTest {
                 s5Lines = emptyList(), unavailableReason = "登记 / 未激活", honestyNote = "登记视图（零可执行）",
             ),
             BackendOverviewInfo(
-                backendId = "adb-wireless-local", displayName = "ADB 无线调试（占位 · OPEN-2 未立项）", trackLabel = "Shell 通道", statusText = "仅登记",
-                layerLines = listOf("S1 通道存在：否（占位——M7 准入研究未立项）", "S2 通道就绪：否", "S3 通道已授权：否", "S4 执行已断言：否（尚未执行）"),
-                s5Lines = emptyList(), unavailableReason = "占位登记——OPEN-2 未裁决", honestyNote = "占位元数据（零可执行）",
+                backendId = "adb-wireless-local", displayName = "ADB 无线调试（本地 · 已实现待真机验证）", trackLabel = "Shell 通道", statusText = "已实现（真机未验证）",
+                layerLines = listOf("S1 通道存在：是（PR #391 真实实现）", "S2 通道就绪：否（未配对/未连接）", "S3 通道已授权：否", "S4 执行已断言：否（尚未执行）"),
+                s5Lines = emptyList(), unavailableReason = "真机未验证（M7 合并后核查在案——准入 CONDITIONAL）", honestyNote = "通道后端（零可执行——工具命令经归墟常驻服务）",
             ),
             BackendOverviewInfo(
                 backendId = RESEARCH, displayName = "GhostLock 路线（研究登记）", trackLabel = "临时提权研究（登记）", statusText = "仅登记",
