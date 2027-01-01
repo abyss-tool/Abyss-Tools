@@ -1,13 +1,20 @@
 package com.abyss.tools.core.designsystem.component
 
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentBar
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
@@ -86,19 +93,27 @@ fun AbyssWavyProgress(
     modifier: Modifier = Modifier,
     /** 确定进度（0f..1f）；null = 不定态（波幅往复）。 */
     progress: (() -> Float)? = null,
+    /** 轨道高度；默认 4dp 与 M3 基线一致，主下载进度可传 10~12dp 加粗。 */
+    trackHeight: Dp = 4.dp,
 ) {
     // N-UI-008 §17 · HUD 档确定态 → 分段式数据条（与 AbyssLoadingIndicator
     // 同口径；20 个下载/备份/扫描类调用点经两封装自动继承）。
     if (progress != null && LocalHudTheme.current != null) {
-        HudSegmentBar(progress = progress, modifier = modifier)
+        HudSegmentBar(progress = progress, modifier = modifier, barHeight = trackHeight)
         return
     }
+    val thick = trackHeight > 4.dp
+    val strokePx = with(LocalDensity.current) { (trackHeight - 2.dp).toPx() }
+    val thickStroke = if (thick) remember(strokePx) {
+        Stroke(width = strokePx, cap = StrokeCap.Round)
+    } else null
+    val sizedMod = if (thick) modifier.height(trackHeight) else modifier
     if (rememberReducedMotion()) {
         // N-UPD-005（P0）：与 AbyssLoadingIndicator 同款 —— 关闭确定态末端
         // stop indicator 小圆点（reduced motion 降级路径同样不能带点）。
         LinearProgressIndicator(
             progress = progress ?: { 0f },
-            modifier = modifier,
+            modifier = sizedMod,
             drawStopIndicator = {},
         )
     } else if (progress != null) {
@@ -107,12 +122,18 @@ fun AbyssWavyProgress(
         // 末端画小圆点（20 个下载类调用点全部经此封装收口）。
         LinearWavyProgressIndicator(
             progress = progress,
-            modifier = modifier,
+            modifier = sizedMod,
             stopSize = 0.dp,
+            stroke = thickStroke ?: WavyProgressIndicatorDefaults.linearIndicatorStroke,
+            trackStroke = thickStroke ?: WavyProgressIndicatorDefaults.linearTrackStroke,
         )
     } else {
         // 不定态无 stopSize 参数、无末端小点（波幅往复形态），保持默认。
-        LinearWavyProgressIndicator(modifier = modifier)
+        LinearWavyProgressIndicator(
+            modifier = sizedMod,
+            stroke = thickStroke ?: WavyProgressIndicatorDefaults.linearIndicatorStroke,
+            trackStroke = thickStroke ?: WavyProgressIndicatorDefaults.linearTrackStroke,
+        )
     }
 }
 
