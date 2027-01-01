@@ -332,9 +332,16 @@ class WirelessSelfConnectMatrixTest {
     /** 打开无线调试界面（API 30 = 全屏对话框形态；33+ = 子页形态；文本判据两者通吃）。 */
     private fun openWirelessDebuggingScreen(): Boolean {
         if (onWirelessDebuggingScreen()) return true
-        if (!ensureDeveloperOptionsViaBuildNumber()) return false
+        // r16 三腿 dump 实证：配对弹窗结算后落点常是开发者选项列表（子页被连带弹掉），
+        // 而此刻开发者选项必然已开（本测试前置已启用）——先从当前列表直接找入口；
+        // About 页 7 击旅程降为兜底（am start About 在深回退栈/结算窗口内不可靠）。
         openDevOptions()
         var entry = findWirelessDebuggingEntry()
+        if (entry == null) {
+            if (!ensureDeveloperOptionsViaBuildNumber()) return false
+            openDevOptions()
+            entry = findWirelessDebuggingEntry()
+        }
         var attempts = 0
         while (entry == null && attempts < 12) {
             handleNetworkConsentDialog() // 防御：确认对话框可能遮挡入口（r4 实证）
@@ -424,19 +431,27 @@ class WirelessSelfConnectMatrixTest {
     }
 
     private fun currentConnectPort(): Int {
-        // r7 六腿实证：配对成功后配对码弹窗仍在前台，其标题「Pair device with pairing
-        // code」恰命中在屏判据 → 地址行读到的是**配对端口**而非连接端口 → 连接打到配对
-        // 服务器即被关闭（connection closed，六腿同点同因）。含 6 位码文本即在配对弹窗，
-        // 先 BACK 退出再取连接地址。
-        if (uiTexts().any { it.matches(Regex("\\d{6}")) }) {
-            shellCommand("input keyevent KEYCODE_BACK")
-            Thread.sleep(600)
+        // r7 六腿实证：配对成功后配对码弹窗仍在前台，其标题命中在屏判据 → 地址行读到的是
+        // **配对端口**——含 6 位码文本即在配对弹窗，先 BACK 退出再取连接地址。
+        // r15/r16 实证：配对成功后的 UI 结算窗口内，屏幕可能停在任意中间态（弹窗残留 /
+        // 无线调试子页被连带弹掉 / 落在开发者选项列表——r16 x33 dump 逐字可见）——单次
+        // 「导航 + 读取」任一步落空即 0。复合探测整体轮询：每轮 = 退弹窗 → 已在页直读 →
+        // 导航重试（导航内部先从当前列表直接找入口，About 旅程仅兜底）。
+        val address = waitForValue(15_000) {
+            when {
+                uiTexts().any { it.matches(Regex("\\d{6}")) } -> {
+                    shellCommand("input keyevent KEYCODE_BACK")
+                    Thread.sleep(600)
+                    null
+                }
+                onWirelessDebuggingScreen() -> wirelessAddressOnScreen()
+                else -> {
+                    openWirelessDebuggingScreen()
+                    null
+                }
+            }
         }
-        if (!openWirelessDebuggingScreen()) return 0
-        // r15 API 36 实证：配对成功后弹窗自动关闭、地址行重渲染存在竞态（其余五腿同点
-        // 全绿、本腿此前同函数调用均过）——单次读取偶发 0，连接打到 port 0 即 ECONNREFUSED。
-        // 轮询兜底（版本无关）。
-        return waitForValue(10_000) { wirelessAddressOnScreen()?.second } ?: 0
+        return address?.second ?: 0
     }
 
     private fun wirelessAddressOnScreen(): Pair<String, Int>? = firstAddressIn(uiTexts())
