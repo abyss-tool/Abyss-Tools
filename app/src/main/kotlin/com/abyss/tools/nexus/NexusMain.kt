@@ -28,8 +28,8 @@ object NexusMain {
         // 向宿主重发 Binder 后退出，绝不起第二个常驻服务 —— 否则两个进程各自持有 grant 表，
         // 宿主拿到哪一个都只是半个真相。
         if (!NexusDaemonLock.acquire()) {
-            NexusDaemonLock.signalRunning()
-            Log.i(TAG, "abyss_nexus already running; asked it to resend its binder and exit")
+            NexusDaemonLock.requestResend()
+            Log.i(TAG, "abyss_nexus already running; requested a binder resend and exit")
             exitProcess(0)
         }
         val issuer = NexusGrantIssuer(
@@ -38,8 +38,9 @@ object NexusMain {
         )
         val runtime = NexusRuntimeService(issuer)
         service = runtime
-        // 宿主可能在本进程启动后才打开：每收到一次 SIGUSR1 就重发一次 Binder
-        installResendSignal()
+        // 宿主可能在本进程启动后才打开：用户再次点「启动」时，新进程留下重发请求后退出，
+        // 本进程看到请求就重发一次 Binder
+        installResendWatcher()
         if (!NexusBinderPusher.send(runtime)) {
             Log.e(TAG, "binder handoff to host rejected; exiting")
             NexusDaemonLock.release()
@@ -50,11 +51,17 @@ object NexusMain {
         CountDownLatch(1).await()
     }
 
-    private fun installResendSignal() {
-        runCatching {
-            sun.misc.Signal.handle(sun.misc.Signal("USR1")) {
-                service?.let { NexusBinderPusher.send(it) }
+    private fun installResendWatcher() {
+        Thread({
+            while (true) {
+                runCatching { Thread.sleep(RESEND_POLL_MS) }.onFailure { return@Thread }
+                if (!NexusDaemonLock.resendRequested()) continue
+                if (NexusDaemonLock.consumeResendRequest()) {
+                    service?.let { NexusBinderPusher.send(it) }
+                }
             }
-        }.onFailure { Log.w(TAG, "SIGUSR1 handler unavailable: ${it.message ?: it.javaClass.simpleName}") }
+        }, "abyss-nexus-resend").apply { isDaemon = true }.start()
     }
+
+    private const val RESEND_POLL_MS = 1_500L
 }

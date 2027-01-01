@@ -54,6 +54,8 @@ class NexusBinderProvider : ContentProvider() {
             return null
         }
         val container = runCatching {
+            // 理由：经 Binder 收到的 Bundle 默认用引导类加载器解包，找不到应用类；必须先指到应用的类加载器
+            extras?.setClassLoader(NexusBinderProvider::class.java.classLoader)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 extras?.getParcelable(EXTRA_BINDER, NexusBinderContainer::class.java)
             } else {
