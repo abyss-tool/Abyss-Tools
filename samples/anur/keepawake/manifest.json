@@ -1,0 +1,36 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.keepawake",
+  "name": "临时不息屏",
+  "version": "1.0.0",
+  "kind": "tool",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": ["ui.toast", "settings.system.read", "settings.system.write"],
+  "triggers": ["manual"],
+  "author": { "name": "Abyss 示例", "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc=" },
+  "autoRevert": 3600,
+  "params": {
+    "minutes": { "type": "enum", "label": "息屏时长", "values": ["10", "30", "60"], "default": "30" }
+  },
+  "instances": [
+    { "id": "short", "name": "10 分钟", "params": { "minutes": "10" } },
+    { "id": "medium", "name": "30 分钟", "params": { "minutes": "30" } },
+    { "id": "long", "name": "60 分钟", "params": { "minutes": "60" } }
+  ],
+  "fallback": { "on": "settings.system.write", "do": "degrade" },
+  "faces": [
+    { "id": "main", "mode": "session", "entry": "main.js" },
+    { "id": "apply", "mode": "action", "label": "临时不息屏", "entry": "actions/apply.js", "params": { "minutes": "30" } }
+  ],
+  "ui": {
+    "card": [
+      { "type": "status", "label": "当前息屏", "bind": "{current}" },
+      { "type": "status", "label": "临时改为", "bind": "{target}" },
+      { "type": "select", "param": "minutes", "label": "息屏时长" },
+      { "type": "button", "label": "临时不息屏", "action": "apply" },
+      { "type": "note", "text": "把息屏时长临时改长，1 小时后恢复原值" }
+    ]
+  },
+  "selftest": "selftest.js"
+}

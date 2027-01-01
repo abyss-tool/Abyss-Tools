@@ -243,6 +243,22 @@ object AnurRegistryPolicy {
         return candidate.compareTo(installed) > 0
     }
 
+    /**
+     * 下载到的包与登记条目是否一致 —— 仓库侧 CI 的 P3 / P4（`verify_package.py`）在宿主侧重做一遍。
+     * 包经整包 SHA-256 绑定到条目、条目经签名索引下发，本来已经闭环；这里再多一道：
+     * 即使仓库侧校验被绕过（资产替换 / 条目写错），「装的不是登记的那个」的包也进不了安装链。
+     * 包内清单的 `id` / `version` / `author.key` 必须与条目逐字相等，清单声明的每项能力都必须
+     * 出现在条目里（条目可以多登记，不能少登记）。null = 一致；否则为人话原因。
+     */
+    fun packageMismatch(manifest: AnurManifest, entry: AnurRegistryEntry): String? {
+        if (manifest.id != entry.id) return "模块 id 不一致（包内 ${manifest.id}）"
+        if (manifest.version != entry.version) return "版本不一致（包内 ${manifest.version}）"
+        if (manifest.author.key != entry.author.key) return "作者公钥与登记不一致"
+        val undeclared = manifest.capabilities.filter { it !in entry.capabilities }
+        if (undeclared.isNotEmpty()) return "包声明了未登记的能力：${undeclared.joinToString("，")}"
+        return null
+    }
+
     private fun assetProblem(download: AnurRegistryDownload): String? {
         // URI 解析失败不是「可选能力探测」而是坏输入：这里不吞没 —— 解析不出即返回拒收理由（fail-closed），
         // 条目不会以任何形态进入可安装集合。

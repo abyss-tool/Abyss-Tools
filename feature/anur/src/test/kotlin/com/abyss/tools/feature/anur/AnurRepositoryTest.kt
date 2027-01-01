@@ -29,6 +29,7 @@ import java.nio.ByteBuffer
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -375,6 +376,42 @@ class AnurRepositoryTest {
     }
 
     @Test
+    fun `仓库条目的整包哈希命中固定表才能用随包资产；没有命中就没有`() {
+        assertEquals("perf-mode.anur", AnurBuiltinPins.assetNameFor("9d77f90fa15576be5e56a1fc72de0ddeed35b6685d6d78f21b0d048d294933b4"))
+        assertEquals("battery-report.anur", AnurBuiltinPins.assetNameFor("0cb23aa13fa3297f0b3fbd674472f1424c860395bda69bbf8daa43cf4b8f5c08"))
+        assertNull("大写 / 不全 / 未登记的哈希都不命中", AnurBuiltinPins.assetNameFor("9D77F90F"))
+        assertNull(AnurBuiltinPins.assetNameFor("0".repeat(64)))
+    }
+
+    @Test
+    fun `随包字节必须与仓库登记的字节数和 SHA-256 同时一致才当作登记的那个包`() {
+        val main = mapOf("main.js" to AnurFeaturePkg.MAIN_JS.toByteArray())
+        val bytes = AnurFeaturePkg.build(AnurFeaturePkg.manifest(capabilities = listOf("ui.toast")), main)
+        val mismatched = AnurFeaturePkg.build(
+            AnurFeaturePkg.manifest(capabilities = listOf("ui.toast")).toString(Charsets.UTF_8)
+                .replace("\"id\":\"${AnurFeaturePkg.ID}\"", "\"id\":\"com.example.other\"").toByteArray(),
+            main,
+        )
+        val entry = com.abyss.tools.core.anur.AnurRegistryEntry(
+            id = AnurFeaturePkg.ID, name = "演示模块", version = "1.0.0", kind = "toy", category = "toy", summary = "s",
+            author = com.abyss.tools.core.anur.AnurRegistryAuthor("测试作者", AnurFeaturePkg.authorKey),
+            capabilities = listOf("ui.toast"), risk = "L0", minApp = "0.12.80", official = false, builtin = false,
+            source = "https://github.com/abyss-tool/Abyss-Tools",
+            download = com.abyss.tools.core.anur.AnurRegistryDownload(
+                "https://github.com/abyss-tool/Abyss-Modules/releases/download/x/x.anur",
+                com.abyss.tools.core.anur.AnurHashes.sha256Hex(bytes), bytes.size.toLong(),
+            ),
+            publishedAt = "2027-01-01",
+        )
+        assertArrayEquals(bytes, acceptBundled(bytes, entry))
+        assertNull("内容不同", acceptBundled("BUNDLEX".toByteArray(), entry))
+        assertNull("字节数不同", acceptBundled("BUNDLED!".toByteArray(), entry.copy(download = entry.download.copy(sizeBytes = 99))))
+        assertNull("哈希登记不同", acceptBundled(bytes, entry.copy(download = entry.download.copy(sha256 = "0".repeat(64)))))
+        // 随包字节同样要过「包内清单 ↔ 条目」比对（与下载路径同一道关）
+        assertNull("包内 id 与登记不一致", acceptBundled(mismatched, entry))
+    }
+
+    @Test
     fun `随包示例：首启装好，同版本不重装，旧版本升级，更新的不降级`() {
         val rig = Rig(tmp)
         val assets = HashMap<String, ByteArray>()
@@ -450,6 +487,39 @@ class AnurRepositoryTest {
         )
         assertTrue(pinned.install(other) is AnurInstallResult.Installed)
         assertFalse("哈希不在固定表里 → 只认作者签名", rig.store.record(AnurFeaturePkg.ID)!!.builtin)
+    }
+
+    @Test
+    fun `随包自选模块：没装不替用户装，装了旧版本才按升级规则升级`() {
+        val rig = Rig(tmp)
+        val main = mapOf("main.js" to AnurFeaturePkg.MAIN_JS.toByteArray())
+        fun bundledVersion(version: String): ByteArray {
+            val manifest = AnurFeaturePkg.manifest().toString(Charsets.UTF_8)
+                .replace("\"id\":\"${AnurFeaturePkg.ID}\"", "\"id\":\"abyss.sample.volume\"")
+                .replace("\"version\":\"1.0.0\"", "\"version\":\"$version\"")
+            return AnurFeaturePkg.build(manifest.toByteArray(), main)
+        }
+        val onlyVolume: (String) -> ByteArray = { file ->
+            if (file == "volume.anur") bundledVersion("1.1.0") else throw java.io.FileNotFoundException(file)
+        }
+        val warnings = mutableListOf<String>()
+        fun warn(file: String, error: Throwable) { warnings += file }
+
+        // 没装过：自选模块一个都不装（其余随包资产读不到只记诊断）
+        assertEquals(0, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, { file, error -> warn(file, error) }))
+        assertNull(rig.store.record("abyss.sample.volume"))
+
+        // 用户装过 1.0.0：随包带来 1.1.0 → 升级
+        assertTrue(rig.repository.install(bundledVersion("1.0.0")) is AnurInstallResult.Installed)
+        assertEquals(1, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, { file, error -> warn(file, error) }))
+        assertEquals("1.1.0", rig.store.record("abyss.sample.volume")!!.version)
+
+        // 同版本不再动；用户装的更新版本不降级
+        assertEquals(0, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, { file, error -> warn(file, error) }))
+        assertTrue(rig.repository.install(bundledVersion("1.2.0")) is AnurInstallResult.Installed)
+        assertEquals(0, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, { file, error -> warn(file, error) }))
+        assertEquals("1.2.0", rig.store.record("abyss.sample.volume")!!.version)
+        assertTrue("读不到的资产只记诊断不抛", warnings.isNotEmpty())
     }
 
     @Test

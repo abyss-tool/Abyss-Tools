@@ -45,6 +45,8 @@ dependencies {
     implementation(libs.compose.ui.graphics)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
+    // 纪律：只用 material-icons-core 已有图标（Search / ArrowDropDown），不引 extended
+    implementation(libs.compose.material.icons.core)
     implementation(libs.androidx.activity.compose) // SAF 文件选择（rememberLauncherForActivityResult）
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.work.runtime.ktx)
