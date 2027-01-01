@@ -20,6 +20,7 @@ import java.util.Base64
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManagerFactory
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -264,8 +265,7 @@ class WirelessAdbTest {
                 server.accept().use { socket ->
                     val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
                     val output = BufferedOutputStream(socket.getOutputStream())
-                    val connect = readPacket(input)
-                    check(connect.arg1 == AdbConnection.MAX_PAYLOAD)
+                    // open() 新语义：设备先发 CNXN（连接通道协议——客户端 CNXN 在前奏已发过）
                     writePacket(output, 0x4e584e43, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "device::ro.product.name=test;features=shell_v2".toByteArray())
                     val open = readPacket(input)
                     check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
@@ -350,20 +350,29 @@ class WirelessAdbTest {
                 null,
             )
         }
-        val server = serverContext.serverSocketFactory.createServerSocket(0) as SSLServerSocket
-        server.enabledProtocols = arrayOf("TLSv1.3")
-        server.needClientAuth = true
+        // 真实协议（r7~r9 取证 + AOSP 源码）：明文 ServerSocket 收 CNXN → 回 STLS →
+        // 同连接 server 模式 TLS（客户端工厂 wrap + setUseClientMode(false)）→ TLS 内设备先发 CNXN
+        val server = ServerSocket(0)
         val remoteId = 100
         val failure = arrayOf<Throwable?>(null)
         val device = Thread {
             runCatching {
-                server.accept().use { socket ->
-                    socket.soTimeout = 20_000
-                    val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
-                    val output = BufferedOutputStream(socket.getOutputStream())
-                    val connect = readPacket(input)
-                    check(connect.arg1 == AdbConnection.MAX_PAYLOAD)
-                    writePacket(output, 0x4e584e43, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "device::ro.product.name=test;features=shell_v2".toByteArray())
+                server.accept().use { raw ->
+                    raw.soTimeout = 20_000
+                    val plainIn = DataInputStream(BufferedInputStream(raw.getInputStream()))
+                    val plainOut = BufferedOutputStream(raw.getOutputStream())
+                    val connect = readPacket(plainIn)
+                    check(connect.arg1 == AdbConnection.MAX_PAYLOAD) { "前奏 CNXN maxdata 不符" }
+                    writePacket(plainOut, 0x534c5453, 0x01000000, 0, ByteArray(0)) // STLS
+                    val socket = serverContext.socketFactory.createSocket(raw, "127.0.0.1", raw.port, false) as SSLSocket
+                    socket.use {
+                        socket.useClientMode = false
+                        socket.needClientAuth = true
+                        socket.enabledProtocols = arrayOf("TLSv1.3")
+                        socket.startHandshake()
+                        val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+                        val output = BufferedOutputStream(socket.getOutputStream())
+                        writePacket(output, 0x4e584e43, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "device::ro.product.name=test;features=shell_v2".toByteArray())
                     val open = readPacket(input)
                     check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
                     writePacket(output, 0x59414b4f, remoteId, open.arg0, ByteArray(0))
@@ -373,6 +382,7 @@ class WirelessAdbTest {
                     check(readPacket(input).command == 0x59414b4f)
                     writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(3, 0))
                     writePacket(output, 0x45534c43, remoteId, open.arg0, ByteArray(0))
+                    }
                 }
             }.onFailure { failure[0] = it }
         }

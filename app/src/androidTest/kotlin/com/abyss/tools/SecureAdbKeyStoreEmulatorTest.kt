@@ -176,8 +176,7 @@ class SecureAdbKeyStoreEmulatorTest {
     fun keystoreKeyCompletesConnectionChannelTlsRoundTrip() {
         val clientKey = store.createNew()
         val serverKey = AdbKey.generate()
-        val server = tlsServer(serverKey, trustedClientCertificateDer = clientKey.certificateDer, needClientAuth = true)
-        val outcome = runAdbShellAgainst(server, WirelessAdb(AdbKeyManager(store)))
+        val outcome = runAdbShellAgainst(serverKey, trustedClientCertificateDer = clientKey.certificateDer, wireless = WirelessAdb(AdbKeyManager(store)))
 
         assertTrue("keystore 密钥的连接通道往返应为 Shell，实际 $outcome", outcome is WirelessAdb.Outcome.Shell)
         outcome as WirelessAdb.Outcome.Shell
@@ -191,8 +190,11 @@ class SecureAdbKeyStoreEmulatorTest {
         val stranger = SecureAdbKeyStore("$TEST_ALIAS-stranger").apply { delete() }
         try {
             val strangerKey = stranger.createNew()
-            val server = tlsServer(AdbKey.generate(), trustedClientCertificateDer = AdbKey.generate().certificateDer, needClientAuth = true)
-            val outcome = runAdbShellAgainst(server, WirelessAdb(AdbKeyManager(stranger)))
+            val outcome = runAdbShellAgainst(
+                AdbKey.generate(),
+                trustedClientCertificateDer = AdbKey.generate().certificateDer,
+                wireless = WirelessAdb(AdbKeyManager(stranger)),
+            )
 
             assertTrue("未授权客户端必须失败，实际 $outcome", outcome is WirelessAdb.Outcome.Failed)
         } finally {
@@ -258,19 +260,54 @@ class SecureAdbKeyStoreEmulatorTest {
         return server
     }
 
-    /** 假设备脚本：TLS 之上跑 CNXN/OPEN/OKAY/WRTE/CLSE，读回 uid=2000。 */
-    private fun runAdbShellAgainst(server: ServerSocket, wireless: WirelessAdb): WirelessAdb.Outcome {
+    /**
+     * 假设备脚本（r7～r9 修正后的真实连接通道协议）：明文收 CNXN → 回 STLS →
+     * 同连接 server 模式 TLS（wrap + setUseClientMode(false)）→ TLS 内先发 CNXN →
+     * OPEN/OKAY/WRTE/CLSE 读回 uid=2000。镜像 adbd `handle_new_connection`/`send_tls_request`/
+     * `adbd_wifi_secure_connect` 的时序。
+     */
+    private fun runAdbShellAgainst(serverKey: AdbKey, trustedClientCertificateDer: ByteArray?, wireless: WirelessAdb): WirelessAdb.Outcome {
+        val certificateFactory = CertificateFactory.getInstance("X.509")
+        val password = SERVER_PASSWORD.toCharArray()
+        val keyStore = KeyStore.getInstance("PKCS12").apply {
+            load(null, null)
+            setKeyEntry(
+                "server",
+                serverKey.privateKey,
+                password,
+                arrayOf(certificateFactory.generateCertificate(ByteArrayInputStream(serverKey.certificateDer))),
+            )
+        }
+        val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(keyStore, password)
+        }.keyManagers
+        val trustManagers = if (trustedClientCertificateDer != null) {
+            val pinned = certificateFactory.generateCertificate(ByteArrayInputStream(trustedClientCertificateDer)) as X509Certificate
+            arrayOf<TrustManager>(PinnedClientTrustManager(pinned))
+        } else {
+            arrayOf<TrustManager>(AcceptAllTrustManager())
+        }
+        val serverContext = SSLContext.getInstance("TLS").apply { init(keyManagers, trustManagers, SecureRandom()) }
+        val server = ServerSocket(0)
         val failure = arrayOf<Throwable?>(null)
         val device = Thread {
             runCatching {
                 server.accept().use { raw ->
-                    val socket = raw as SSLSocket
-                    socket.soTimeout = 20_000
-                    val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
-                    val output = BufferedOutputStream(socket.getOutputStream())
-                    val connect = readPacket(input)
-                    check(connect.arg1 == com.abyss.tools.core.shell.wireless.AdbConnection.MAX_PAYLOAD)
-                    writePacket(output, 0x4e584e43, 0x01000001, com.abyss.tools.core.shell.wireless.AdbConnection.MAX_PAYLOAD, "device::ro.product.name=emu;features=shell_v2".toByteArray())
+                    raw.soTimeout = 20_000
+                    val plainIn = DataInputStream(BufferedInputStream(raw.getInputStream()))
+                    val plainOut = BufferedOutputStream(raw.getOutputStream())
+                    val connect = readPacket(plainIn)
+                    check(connect.arg1 == com.abyss.tools.core.shell.wireless.AdbConnection.MAX_PAYLOAD) { "前奏 CNXN maxdata 不符" }
+                    writePacket(plainOut, 0x534c5453, 0x01000000, 0, ByteArray(0)) // STLS
+                    val socket = serverContext.socketFactory.createSocket(raw, "127.0.0.1", raw.port, false) as SSLSocket
+                    socket.use {
+                        socket.useClientMode = false
+                        socket.needClientAuth = true
+                        socket.enabledProtocols = arrayOf("TLSv1.3")
+                        socket.startHandshake()
+                        val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+                        val output = BufferedOutputStream(socket.getOutputStream())
+                        writePacket(output, 0x4e584e43, 0x01000001, com.abyss.tools.core.shell.wireless.AdbConnection.MAX_PAYLOAD, "device::ro.product.name=emu;features=shell_v2".toByteArray())
                     val open = readPacket(input)
                     check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
                     writePacket(output, 0x59414b4f, 100, open.arg0, ByteArray(0))
@@ -278,6 +315,7 @@ class SecureAdbKeyStoreEmulatorTest {
                     check(readPacket(input).command == 0x59414b4f)
                     writePacket(output, 0x45545257, 100, open.arg0, byteArrayOf(3, 0))
                     writePacket(output, 0x45534c43, 100, open.arg0, ByteArray(0))
+                    }
                 }
             }.onFailure { failure[0] = it }
         }
