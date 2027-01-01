@@ -387,7 +387,8 @@ internal fun BookmarkColorDialog(state: FileMgrState, controller: FileMgrControl
                 }
             }
         },
-        dismissButton = {
+        // M3 AlertDialog 的 confirmButton 为必填：这里承载「取消」
+        confirmButton = {
             TextButton(onClick = { state.dialog = null }) { Text("取消") }
         },
     )
