@@ -294,7 +294,9 @@ class SecureAdbKeyStoreEmulatorTest {
             runCatching {
                 server.accept().use { raw ->
                     raw.soTimeout = 20_000
-                    val plainIn = DataInputStream(BufferedInputStream(raw.getInputStream()))
+                    // 前奏阶段不能带缓冲读：缓冲流可能把随后的 ClientHello 一起吞进自己的缓冲区，
+                    // TLS 层随后从原始 socket 读就再也读不到它，握手互等到超时（快慢设备上时序不同 → 偶发）
+                    val plainIn = DataInputStream(raw.getInputStream())
                     val plainOut = BufferedOutputStream(raw.getOutputStream())
                     val connect = readPacket(plainIn)
                     check(connect.arg1 == com.abyss.tools.core.shell.wireless.AdbConnection.MAX_PAYLOAD) { "前奏 CNXN maxdata 不符" }

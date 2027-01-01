@@ -413,7 +413,8 @@ class WirelessAdbTest {
             runCatching {
                 server.accept().use { raw ->
                     raw.soTimeout = 20_000
-                    val plainIn = DataInputStream(BufferedInputStream(raw.getInputStream()))
+                    // 前奏阶段不带缓冲读：缓冲流可能把随后的 ClientHello 吞进自己的缓冲区，TLS 层就再也读不到它
+                    val plainIn = DataInputStream(raw.getInputStream())
                     val plainOut = BufferedOutputStream(raw.getOutputStream())
                     val connect = readPacket(plainIn)
                     check(connect.arg1 == AdbConnection.MAX_PAYLOAD) { "前奏 CNXN maxdata 不符" }

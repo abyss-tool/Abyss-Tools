@@ -209,7 +209,11 @@ class WirelessSelfConnectMatrixTest {
         val rePairInfo = openPairingDialogAndRead() ?: error("[UI] 重新打开配对弹窗应可读码（撤销后重配对路径）")
         val rePaired = wireless.pair(rePairInfo.first, rePairInfo.second, rePairInfo.third)
         assertTrue("[PROTO] 重新配对应成功（实际 $rePaired）", rePaired is WirelessAdb.Outcome.Paired)
-        val finalId = wireless.shell(rePairInfo.first, currentConnectPort(), ID)
+        // 配对弹窗退出后界面需要一点时间才重新显示连接地址：等一个有效端口；无线调试未再开关，
+        // 读不到时沿用重开后的端口（端口只在开关无线调试时变化）
+        val finalPort = waitForValue(10_000) { currentConnectPort().takeIf { it > 0 } }
+            ?: newPort.also { log("重配对后未在界面读到连接端口，沿用重开后的端口 $it") }
+        val finalId = wireless.shell(rePairInfo.first, finalPort, ID)
         assertTrue("[PROTO] 重配对后连接应恢复（实际 $finalId）", finalId is WirelessAdb.Outcome.Shell)
         assertTrue("[PROTO] 重配对后身份仍为 shell 域", (finalId as WirelessAdb.Outcome.Shell).stdout.contains("uid=2000"))
         log("场景⑧ 重新配对 → 恢复 ✓（全链完成）")
