@@ -20,6 +20,11 @@ import kotlinx.serialization.json.Json
  * [outcomeSink] / [fallbackSink] / [durabilityGate] 三个出口任一写失败都抛 [AuditWriteException]，
  * 由 [PrivilegeScheduler] 按各自的 fail-closed 语义处理。每次写入后 fsync；文件位置与访问权限由装配层
  * 决定（必须位于应用私有目录，不得放在外部存储）。
+ *
+ * P11-F · 异常退出 / 中断下的数据一致性：进程可能在写入中途被杀，文件尾留下一条**没有换行结尾的残行**。
+ * 若不处理，下一条追加的记录会与残行拼接成一条不可解码的坏行——刚通过耐久门落盘的 STARTED 记录等于丢失
+ * （门「写成功」却在读回时消失）。因此每次追加前先检查文件尾：残行存在就先补一个换行把残行封口（残行本身
+ * 仍按坏行如实计数，不猜测、不修补），再追加新行。[readAll] 同时上报 [Readback.tornTail] 供诊断。
  */
 class JsonlDispatchAuditJournal(
     private val file: File,
@@ -46,6 +51,7 @@ class JsonlDispatchAuditJournal(
         try {
             file.parentFile?.mkdirs()
             rotateIfOversized()
+            sealTornTail()
             FileOutputStream(file, true).use { out ->
                 out.write((json.encodeToString(line) + "\n").toByteArray(Charsets.UTF_8))
                 out.fd.sync()
@@ -57,7 +63,10 @@ class JsonlDispatchAuditJournal(
         }
     }
 
-    /** 读回全部可解码行（诊断 / 测试用；坏行跳过并计数，不抛）。 */
+    /**
+     * 读回全部可解码行（诊断 / 测试用；坏行跳过并计数，不抛）。
+     * [Readback.tornTail] = true 表示文件尾是一条没有换行结尾的残行（异常退出的痕迹——直到下一次追加被封口）。
+     */
     fun readAll(): Readback = synchronized(lock) {
         if (!file.isFile) return@synchronized Readback(emptyList(), 0)
         val lines = mutableListOf<DispatchAuditLine>()
@@ -67,7 +76,25 @@ class JsonlDispatchAuditJournal(
             val decoded = runCatching { json.decodeFromString<DispatchAuditLine>(raw) }.getOrNull() // 理由：读回只用于诊断——坏行计数后跳过，不影响写路径的 fail-closed
             if (decoded == null) bad++ else lines += decoded
         }
-        Readback(lines, bad)
+        Readback(lines, bad, tornTail = hasTornTail())
+    }
+
+    /** 文件尾残行封口：残行存在时先补一个换行并 fsync，保证之后追加的行可独立解码。 */
+    private fun sealTornTail() {
+        if (!hasTornTail()) return
+        FileOutputStream(file, true).use { out ->
+            out.write('\n'.code)
+            out.fd.sync()
+        }
+    }
+
+    /** 文件非空且最后一个字节不是换行 = 异常退出留下的残行。 */
+    private fun hasTornTail(): Boolean {
+        if (!file.isFile || file.length() == 0L) return false
+        return java.io.RandomAccessFile(file, "r").use { raf ->
+            raf.seek(raf.length() - 1)
+            raf.read() != '\n'.code
+        }
     }
 
     private fun rotateIfOversized() {
@@ -77,7 +104,12 @@ class JsonlDispatchAuditJournal(
         file.renameTo(rotated)
     }
 
-    data class Readback(val lines: List<DispatchAuditLine>, val badLines: Int)
+    data class Readback(
+        val lines: List<DispatchAuditLine>,
+        val badLines: Int,
+        /** 文件尾为无换行结尾的残行（异常退出痕迹；下一次追加时被封口）。 */
+        val tornTail: Boolean = false,
+    )
 
     companion object {
         /** 单文件上限（约数千行）；超过后轮转一份（`.1`），再超过即丢弃最旧——审计有界。 */

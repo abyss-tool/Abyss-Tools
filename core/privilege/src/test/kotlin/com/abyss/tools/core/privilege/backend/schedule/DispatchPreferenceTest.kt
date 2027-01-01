@@ -158,4 +158,105 @@ class DispatchPreferenceTest {
             assertTrue(e.message!!.contains("操作标识不合法"))
         }
     }
+
+    // ── P11-F · F-02 恢复默认（全局默认键损坏时能够恢复）────────────────────
+    // 根因：恢复默认此前只有 setOperationChoice(op, null) 一条路——它只清按操作键，
+    // 清不掉损坏的全局键；界面显示「恢复默认」却恢复不了，且仍提示成功。
+
+    /** 带写入记录 / 写入失败注入的后备。 */
+    private inner class Backing {
+        val map = HashMap<String, String>()
+        val writes = mutableListOf<Pair<String, String?>>()
+        var failOn: ((String) -> Boolean)? = null
+        val store = KeyValueDispatchPreferenceStore(default, { map[it] }, { k, v ->
+            if (failOn?.invoke(k) == true) throw IllegalStateException("write failed: $k")
+            writes += k to v
+            if (v == null) map.remove(k) else map[k] = v
+        }, { map.keys.toList() })
+    }
+
+    @Test fun `restoreDefault clears the operation override and keeps a valid global default`() {
+        val b = Backing()
+        b.map[KeyValueDispatchPreferenceStore.KEY_GLOBAL] = "auto"
+        b.map[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + "identity-probe"] = "pin:root-su"
+        b.map[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + "nexus-daemon-start"] = "pin:root-su"
+        b.store.restoreDefault("identity-probe")
+        assertEquals(DispatchChoiceResolution.Resolved(DispatchChoice.Auto, overridden = false), b.store.resolveStrict("identity-probe"))
+        assertEquals("有效的全局默认是用户显式选择——不得被删", "auto", b.map[KeyValueDispatchPreferenceStore.KEY_GLOBAL])
+        assertEquals("其它操作的钉选不受影响", "pin:root-su", b.map[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + "nexus-daemon-start"])
+        assertEquals("只写一次（删除按操作键）", listOf("op:identity-probe" to null), b.writes)
+    }
+
+    @Test fun `restoreDefault recovers from a corrupted operation pin and leaves other pins intact`() {
+        val b = Backing()
+        b.map[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + "identity-probe"] = "pin:\u0000"
+        b.map[KeyValueDispatchPreferenceStore.KEY_GLOBAL] = "auto"
+        b.map[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + "nexus-daemon-start"] = "pin:root-su"
+        assertEquals(DispatchChoiceResolution.Corrupted("op:identity-probe"), b.store.resolveStrict("identity-probe"))
+        b.store.restoreDefault("identity-probe")
+        assertEquals(DispatchChoiceResolution.Resolved(DispatchChoice.Auto, overridden = false), b.store.resolveStrict("identity-probe"))
+        assertEquals(DispatchChoiceResolution.Resolved(DispatchChoice.Pin("root-su"), overridden = true), b.store.resolveStrict("nexus-daemon-start"))
+        assertTrue(b.store.snapshot().corruptedKeys.isEmpty())
+    }
+
+    @Test fun `restoreDefault also clears a corrupted global default instead of pretending to recover`() {
+        val b = Backing()
+        b.map[KeyValueDispatchPreferenceStore.KEY_GLOBAL] = "garbage"
+        b.map[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + "nexus-daemon-start"] = "auto"
+        // 旧行为（回归钉）：只清按操作键恢复不了全局键损坏——任何操作的解析仍是 Corrupted(global)
+        b.store.setOperationChoice("identity-probe", null)
+        assertEquals(DispatchChoiceResolution.Corrupted("global"), b.store.resolveStrict("identity-probe"))
+        assertEquals("garbage", b.map[KeyValueDispatchPreferenceStore.KEY_GLOBAL])
+        // 新行为：恢复默认连全局损坏键一并清除 → 回落装配默认
+        b.store.restoreDefault("identity-probe")
+        assertEquals(DispatchChoiceResolution.Resolved(default, overridden = false), b.store.resolveStrict("identity-probe"))
+        assertEquals("其它操作的正常钉选不受影响（本操作单独设置 auto 仍然生效）", DispatchChoiceResolution.Resolved(DispatchChoice.Auto, overridden = true), b.store.resolveStrict("nexus-daemon-start"))
+        assertEquals("损坏的全局键被清除（而非被改写成某个值）", null, b.map[KeyValueDispatchPreferenceStore.KEY_GLOBAL])
+        assertTrue(b.store.snapshot().corruptedKeys.isEmpty())
+        assertEquals("其它操作的正常钉选保留", "auto", b.map[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + "nexus-daemon-start"])
+    }
+
+    @Test fun `restoreDefault clears both a corrupted operation pin and a corrupted global default`() {
+        val b = Backing()
+        b.map[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + "identity-probe"] = "pin:; drop table"
+        b.map[KeyValueDispatchPreferenceStore.KEY_GLOBAL] = "garbage"
+        b.store.restoreDefault("identity-probe")
+        assertTrue("$b", b.store.snapshot().corruptedKeys.isEmpty())
+        assertEquals(DispatchChoiceResolution.Resolved(default, overridden = false), b.store.resolveStrict("identity-probe"))
+        assertEquals(DispatchChoiceResolution.Resolved(default, overridden = false), b.store.resolveStrict("nexus-daemon-start"))
+    }
+
+    @Test fun `restoreDefault with nothing to clear writes nothing`() {
+        val b = Backing()
+        b.store.restoreDefault("identity-probe")
+        assertEquals("无键可清 / 全局有效 → 零持久化写", emptyList<Pair<String, String?>>(), b.writes)
+        assertEquals(DispatchChoiceResolution.Resolved(default, overridden = false), b.store.resolveStrict("identity-probe"))
+    }
+
+    @Test fun `restoreDefault write failure propagates and never reports recovery`() {
+        val b = Backing()
+        b.map[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + "identity-probe"] = "pin:\u0000"
+        b.map[KeyValueDispatchPreferenceStore.KEY_GLOBAL] = "garbage"
+        b.failOn = { it == KeyValueDispatchPreferenceStore.KEY_GLOBAL }
+        try {
+            b.store.restoreDefault("identity-probe")
+            fail("全局键写失败必须抛出——不得假装恢复成功")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message!!.contains("global"))
+        }
+        // 写失败后状态如实：按操作键已清、全局键仍损坏 → 仍 fail-closed（调用方据此提示失败，可重试）
+        assertEquals(DispatchChoiceResolution.Corrupted("global"), b.store.resolveStrict("identity-probe"))
+        assertEquals(listOf("global"), b.store.snapshot().corruptedKeys)
+    }
+
+    @Test fun `restoreDefault rejects unsafe operation ids`() {
+        val b = Backing()
+        try {
+            b.store.restoreDefault("../global")
+            fail("非法操作标识必须拒绝")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message!!.contains("操作标识不合法"))
+        }
+        assertTrue("非法标识不得触发任何写入", b.writes.isEmpty())
+    }
 }
