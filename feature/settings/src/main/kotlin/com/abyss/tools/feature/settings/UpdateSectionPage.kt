@@ -22,6 +22,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -179,13 +180,15 @@ internal fun UpdateSectionPage(
         var plan = state?.plan
         if (state != null && forceMode != null) {
             settings.updateMode = forceMode
-            plan = UpdateModeResolver.resolve(
-                mode = forceMode,
-                result = state,
-                delivery = state.manifest.delivery,
-                baseApkAvailable = baseApkAvailable(),
-            )
-            checkUi = state.copy(plan = plan)
+            plan = lastAvailable?.let { core ->
+                UpdateModeResolver.resolve(
+                    mode = forceMode,
+                    result = core,
+                    delivery = core.manifest.delivery,
+                    baseApkAvailable = baseApkAvailable(),
+                )
+            }
+            if (plan != null) checkUi = state.copy(plan = plan)
         }
         val busy = selfPhase == SelfUpdatePhase.DOWNLOADING ||
             selfPhase == SelfUpdatePhase.INSTALLING
@@ -194,9 +197,7 @@ internal fun UpdateSectionPage(
         if (baseReject) {
             selfPhase = SelfUpdatePhase.FAILED
             selfFailure = "本机 APK 与补丁基线不一致，请改用完整包覆盖安装"
-            return@downloadAndInstall
-        }
-        if (state != null && plan != null && !busy && !plan.isUnavailable) {
+        } else if (state != null && plan != null && !busy && !plan.isUnavailable) {
             selfPhase = SelfUpdatePhase.DOWNLOADING
             selfFailure = null
             selfSpeedBps = -1L
@@ -517,6 +518,7 @@ internal fun UpdateSectionPage(
                     onOpenChangelog = openChangelog,
                     // N-UPD-005：模式三档 + plan 驱动文案 / 按钮 / 失败分支。
                     onModeChange = onModeChange,
+                    coreAvailable = lastAvailable,
                     baseMismatch = baseMismatch,
                 )
             }
@@ -577,6 +579,7 @@ private fun UpdateSectionCard(
     selfSpeedBps: Long = -1L,
     selfFailure: String?,
     selfStage: String? = null,
+    coreAvailable: UpdateCheckResult.Available? = null,
     baseMismatch: Boolean = false,
     onCheck: () -> Unit,
     onDownloadAndInstall: (UpdateMode?) -> Unit,
@@ -586,7 +589,7 @@ private fun UpdateSectionCard(
 ) {
     val available = checkUi as? CheckUi.Available
     val fullSize = available?.manifest?.download?.sizeBytes ?: 0L
-    val patchPlan = available?.let {
+    val patchPlan = coreAvailable?.let {
         UpdateModeResolver.resolve(
             mode = UpdateMode.PATCH,
             result = it,
