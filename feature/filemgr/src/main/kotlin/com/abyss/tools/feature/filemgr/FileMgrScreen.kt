@@ -2,8 +2,10 @@ package com.abyss.tools.feature.filemgr
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,11 +21,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
@@ -65,7 +71,9 @@ import com.abyss.tools.core.shell.ShizukuStatus
  *    白名单前缀（/storage/emulated/0、/sdcard、/data/local/tmp），红线前缀
  *    （/proc、/sys、/system 等）一律拒绝；
  *  - 删除先入回收站（7 天自动清理）；shell 目录删除暂不提供（明示，不藏）；
- *  - 预览 / 分享经暂存或 SAF uri 直达，上限 64MiB，超出如实拒绝。
+ *  - 预览 / 分享经暂存或 SAF uri 直达，上限 64MiB，超出如实拒绝；
+ *  - C2：列表 / 网格视图、排序与隐藏文件（持久化）、多选批量操作、解压、
+ *    存储分析、属性增强（复制路径 / 打开方式 / 改权限）、自定义书签。
  */
 @Composable
 fun FileMgrScreen(
@@ -97,6 +105,8 @@ fun FileMgrScreen(
     LaunchedEffect(Unit) {
         state.localRoots = FileMgrIo.localBookmarks(context)
         FileMgrIo.prunePreviewStage(context)
+        controller.loadViewOptions()
+        controller.loadBookmarks()
         controller.refreshStorage()
         controller.refresh(state.activePane)
     }
@@ -122,11 +132,17 @@ fun FileMgrScreen(
         FileMgrHeader(title = "文件管理器", onBack = onBack)
         // 操作结果横幅挂根列：三个子页（浏览 / 快速环境 / 回收站）的通知同屏可见。
         NoticeArea(state)
+        BatchBusyBanner(state)
         when (state.page) {
             FmPage.BROWSER -> BrowserPage(state, controller, grantLauncher)
             FmPage.QUICK_ENV -> QuickEnvPage(state, controller)
             FmPage.TRASH -> TrashPage(state, controller)
+            FmPage.ANALYZER -> AnalyzerPage(state, controller)
         }
+    }
+
+    if (state.showViewOptions) {
+        ViewOptionsSheet(state, controller)
     }
 
     // ── 对话框（状态驱动，逐一落位）────────────────────────────────
@@ -135,7 +151,17 @@ fun FileMgrScreen(
         is PendingDialog.Rename -> RenameDialog(state, controller, dialog)
         is PendingDialog.Delete -> DeleteDialog(state, controller, dialog)
         is PendingDialog.MoveCopy -> MoveCopyDialog(state, controller, dialog)
-        is PendingDialog.Properties -> PropertiesDialog(state, dialog)
+        is PendingDialog.Properties -> PropertiesDialog(state, controller, dialog)
+        is PendingDialog.BatchDelete -> BatchDeleteDialog(state, controller, dialog)
+        is PendingDialog.BatchMoveCopy -> BatchMoveCopyDialog(state, controller, dialog)
+        is PendingDialog.Conflict -> ConflictDialog(controller, dialog)
+        is PendingDialog.Extract -> ExtractDialog(state, controller, dialog)
+        is PendingDialog.Chmod -> ChmodDialog(state, controller, dialog)
+        is PendingDialog.HashResult -> HashResultDialog(state, controller, dialog)
+        is PendingDialog.HashAlgo -> HashAlgoDialog(state, controller, dialog)
+        is PendingDialog.BookmarkColor -> BookmarkColorDialog(state, controller, dialog)
+        is PendingDialog.SelectionMore -> SelectionMoreSheet(state, controller, dialog)
+        is PendingDialog.ZipTarget -> ZipTargetDialog(state, controller, dialog)
         null -> Unit
     }
 }
@@ -197,29 +223,87 @@ private fun PageSwitchRow(state: FileMgrState, controller: FileMgrController) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        FmPage.entries.forEach { page ->
-            TextButton(onClick = { state.page = page }) {
-                Text(
-                    text = page.label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (state.page == page) FontWeight.Bold else FontWeight.Normal,
-                    color = if (state.page == page) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
+        // 子页签可横向滚动，右侧动作固定：窄屏四个页签 + 三个按钮不再挤爆一行
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            FmPage.entries.forEach { page ->
+                TextButton(onClick = { state.page = page }) {
+                    Text(
+                        text = page.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (state.page == page) FontWeight.Bold else FontWeight.Normal,
+                        color = if (state.page == page) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
+        val active = state.active().location
+        val bookmarked = controller.isBookmarked(active)
+        IconButton(onClick = {
+            if (bookmarked) {
+                state.pushNotice(false, "该目录已在书签中（长按书签可删除）")
+            } else {
+                state.dialog = PendingDialog.BookmarkColor(active)
+            }
+        }) {
+            Icon(
+                imageVector = Icons.Filled.Star,
+                contentDescription = if (bookmarked) "已收藏当前目录" else "收藏当前目录",
+                tint = if (bookmarked) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+        IconButton(onClick = { state.showViewOptions = true }) {
+            Icon(
+                imageVector = AbyssIcons.icon("tune"),
+                contentDescription = "排序与显示",
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
         IconButton(onClick = {
             controller.refreshStorage()
             controller.refresh(state.activePane)
         }) {
             Icon(imageVector = Icons.Filled.Refresh, contentDescription = "刷新")
+        }
+    }
+}
+
+/** 批量操作进行中的横幅（解压 / 压缩 / 批量复制删除 / 哈希）。 */
+@Composable
+private fun BatchBusyBanner(state: FileMgrState) {
+    val label = state.batchBusy ?: return
+    androidx.compose.runtime.key(label) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 2.dp)
+                .clip(MaterialTheme.shapes.large)
+                .background(ChipTone.INFO.container.copy(alpha = 0.45f))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StatusChip(text = "进行中", tone = ChipTone.INFO)
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
@@ -358,6 +442,7 @@ private fun BookmarksRow(
     controller: FileMgrController,
     grantLauncher: androidx.activity.compose.ManagedActivityResultLauncher<android.net.Uri?, android.net.Uri?>,
 ) {
+    var pendingRemove by remember { mutableStateOf<FileMgrIo.Bookmark?>(null) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -396,6 +481,96 @@ private fun BookmarksRow(
                 controller.navigate(state.activePane, loc)
             }
         }
+        // 自定义书签（C2-6）：色点标识；长按删除
+        state.bookmarks.forEach { bookmark ->
+            val target = controller.locationOf(bookmark)
+            CustomBookmarkChip(
+                label = bookmark.label,
+                colorIndex = bookmark.color,
+                selected = target != null && state.active().location == target,
+                enabled = target != null,
+                onClick = {
+                    if (target == null) {
+                        state.pushNotice(false, "书签已失效（位置无法解析）：${bookmark.label}")
+                    } else {
+                        controller.navigate(state.activePane, target)
+                    }
+                },
+                onLongClick = { pendingRemove = bookmark },
+            )
+        }
+    }
+
+    pendingRemove?.let { bookmark ->
+        AlertDialog(
+            onDismissRequest = { pendingRemove = null },
+            title = { Text("删除书签", color = MaterialTheme.colorScheme.onSurface) },
+            text = {
+                Text(
+                    text = "将移除书签「${bookmark.label}」（不影响目录本身）",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRemove = null
+                        controller.removeBookmark(bookmark)
+                    },
+                ) { Text("删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemove = null }) { Text("取消") }
+            },
+        )
+    }
+}
+
+/** 自定义书签芯片：色点 + 标签；长按删除（组合点击）。 */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CustomBookmarkChip(
+    label: String,
+    colorIndex: Int,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val tone = BookmarkPalette.TONES[colorIndex.coerceIn(0, BookmarkPalette.SIZE - 1)]
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(percent = 50))
+            .background(
+                if (selected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                },
+            )
+            .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(tone.content),
+        )
+        Spacer(Modifier.size(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

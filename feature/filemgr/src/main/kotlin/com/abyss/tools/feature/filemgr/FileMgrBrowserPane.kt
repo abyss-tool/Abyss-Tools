@@ -16,14 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,13 +47,10 @@ import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
- * 单栏视图（FR-002：面包屑 + 前进 / 后退 / 上级；FR-009 栏内搜索）。
- * 双栏布局在 FileMgrScreen 里装配；本组件不知道自己是哪一栏。
+ * 单栏视图（FR-002：面包屑 + 前进 / 后退 / 上级；FR-009 栏内搜索；C2-1 列表 / 网格；
+ * C2-2 长按进入选择模式）。双栏布局在 FileMgrScreen 里装配；本组件不知道自己是哪一栏。
  */
 @Composable
 internal fun PaneColumn(
@@ -63,6 +61,12 @@ internal fun PaneColumn(
 ) {
     val pane = state.panes[paneIndex]
     var searchOpen by remember { mutableStateOf(false) }
+    val selecting = pane.selected.isNotEmpty()
+    val options = state.viewOptions
+    // 可见行 = 隐藏过滤 + 排序（纯函数，键变才重算）
+    val visibleRows = remember(pane.rows, options) {
+        options.visible((pane.rows as? UiState.Data)?.value.orEmpty())
+    }
 
     Column(
         modifier = modifier
@@ -75,13 +79,21 @@ internal fun PaneColumn(
                 },
             ),
     ) {
-        PaneToolbar(
-            state = state,
-            controller = controller,
-            paneIndex = paneIndex,
-            searchOpen = searchOpen,
-            onToggleSearch = { searchOpen = !searchOpen },
-        )
+        if (selecting) {
+            SelectionToolbar(
+                state = state,
+                controller = controller,
+                paneIndex = paneIndex,
+                visibleRows = visibleRows,
+            )
+        } else {
+            PaneToolbar(
+                controller = controller,
+                paneIndex = paneIndex,
+                searchOpen = searchOpen,
+                onToggleSearch = { searchOpen = !searchOpen },
+            )
+        }
         if (searchOpen) {
             SearchBar(pane, controller, paneIndex) { searchOpen = false }
         }
@@ -90,7 +102,7 @@ internal fun PaneColumn(
             FileActionsSheet(state, controller, paneIndex, row)
         }
         when (val hits = pane.searchHits) {
-            null -> PaneList(state, controller, paneIndex)
+            null -> PaneList(state, controller, paneIndex, visibleRows)
             else -> SearchResults(hits, controller, paneIndex, pane)
         }
     }
@@ -98,13 +110,12 @@ internal fun PaneColumn(
 
 @Composable
 private fun PaneToolbar(
-    state: FileMgrState,
     controller: FileMgrController,
     paneIndex: Int,
     searchOpen: Boolean,
     onToggleSearch: () -> Unit,
 ) {
-    val pane = state.panes[paneIndex]
+    val pane = controller.state.panes[paneIndex]
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -147,14 +158,15 @@ private fun PaneToolbar(
             )
         }
         Spacer(Modifier.weight(1f))
-        TextButton(onClick = { state.activePane = 1 - state.activePane }) {
-            Text(
-                text = "另一栏",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
+        // 「另一栏」用图标表达，为窄屏工具栏腾出空间
+        IconButton(onClick = { controller.state.activePane = 1 - controller.state.activePane }) {
+            Icon(
+                imageVector = AbyssIcons.icon("swap"),
+                contentDescription = "切换到另一栏",
+                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
-        IconButton(onClick = { state.dialog = PendingDialog.NewFolder(paneIndex) }) {
+        IconButton(onClick = { controller.state.dialog = PendingDialog.NewFolder(paneIndex) }) {
             Icon(
                 imageVector = Icons.Filled.Add,
                 contentDescription = "新建目录",
@@ -261,6 +273,7 @@ private fun PaneList(
     state: FileMgrState,
     controller: FileMgrController,
     paneIndex: Int,
+    visibleRows: List<FsRow>,
 ) {
     val pane = state.panes[paneIndex]
     when (val rows = pane.rows) {
@@ -274,18 +287,30 @@ private fun PaneList(
             )
         }
         is UiState.Data -> {
-            if (rows.value.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(top = 24.dp)) {
+            val hidden = state.viewOptions.hiddenCount(rows.value)
+            when {
+                rows.value.isEmpty() -> Box(Modifier.fillMaxSize().padding(top = 24.dp)) {
                     EmptyState(title = "空目录", message = "当前目录没有可见条目")
                 }
-            } else {
-                LazyColumn(
+                visibleRows.isEmpty() -> Box(Modifier.fillMaxSize().padding(top = 24.dp)) {
+                    EmptyState(
+                        title = "空目录",
+                        message = "仅有 $hidden 个隐藏条目，可在「排序与显示」中开启显示",
+                    )
+                }
+                state.viewOptions.viewMode == ViewMode.GRID -> PaneGrid(
+                    rows = visibleRows,
+                    state = state,
+                    controller = controller,
+                    paneIndex = paneIndex,
+                )
+                else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
                         start = 10.dp, end = 10.dp, bottom = 120.dp,
                     ),
                 ) {
-                    items(rows.value, key = { it.ref }) { row ->
+                    items(visibleRows, key = { it.ref }) { row ->
                         FsRowItem(row = row, paneIndex = paneIndex, state = state, controller = controller)
                     }
                 }
@@ -294,6 +319,7 @@ private fun PaneList(
     }
 }
 
+/** 列表行：类型图标 + 名称 + 「大小 · 修改日期」；选择模式下行首复选框、选中态高亮。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FsRowItem(
@@ -302,34 +328,56 @@ private fun FsRowItem(
     state: FileMgrState,
     controller: FileMgrController,
 ) {
+    val pane = state.panes[paneIndex]
+    val selecting = pane.selected.isNotEmpty()
+    val selected = row.ref in pane.selected
+    val kind = FmTypes.kind(row)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .background(
+                if (selected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                },
+            )
             .combinedClickable(
                 onClick = {
                     state.activePane = paneIndex
-                    controller.openRow(paneIndex, row)
+                    if (selecting) controller.toggleSelection(paneIndex, row) else controller.openRow(paneIndex, row)
                 },
                 onLongClick = {
                     state.activePane = paneIndex
-                    state.panes[paneIndex].actionRow = row
+                    controller.startSelection(paneIndex, row)
                 },
             )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(start = 10.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selecting) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = {
+                    state.activePane = paneIndex
+                    controller.toggleSelection(paneIndex, row)
+                },
+            )
+            Spacer(Modifier.size(6.dp))
+        }
         Icon(
-            imageVector = AbyssIcons.icon(iconKeyOf(row)),
-            contentDescription = if (row.isDir) "目录" else "文件",
+            imageVector = AbyssIcons.icon(kind.iconKey),
+            contentDescription = kind.label,
             tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(28.dp),
         )
-        Spacer(Modifier.size(10.dp))
+        Spacer(Modifier.size(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = row.name,
                 style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -343,11 +391,22 @@ private fun FsRowItem(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(
-            text = row.kind.label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (!selecting) {
+            IconButton(
+                onClick = {
+                    state.activePane = paneIndex
+                    pane.actionRow = row
+                },
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = "更多操作",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
     }
 }
 
@@ -431,16 +490,10 @@ private fun SearchResults(
 private fun Modifier.combinedClickableCompat(onClick: () -> Unit): Modifier =
     this.combinedClickable(onClick = onClick)
 
-private fun iconKeyOf(row: FsRow): String = when {
-    row.isDir -> "folder"
-    listOf("zip", "rar", "7z", "tar", "gz", "apk", "jar").any { row.name.endsWith(it, ignoreCase = true) } -> "folder_zip"
-    listOf("png", "jpg", "jpeg", "gif", "webp", "bmp", "svg").any { row.name.endsWith(it, ignoreCase = true) } -> "image"
-    else -> "open"
-}
-
-private fun rowSubtitle(row: FsRow): String {
+/** 副标题「大小 · 修改日期」（目录无大小时如实留「—」；shell 通道追加八进制权限）。 */
+internal fun rowSubtitle(row: FsRow): String {
     val size = row.sizeBytes?.let { FsBytes.format(it) } ?: "—"
-    val date = row.modifiedMs?.let { SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date(it)) } ?: "—"
+    val date = FmTypes.formatModified(row.modifiedMs)
     val extra = if (row.modeOctal != null) " · ${row.modeOctal}" else ""
     return "$size · $date$extra"
 }

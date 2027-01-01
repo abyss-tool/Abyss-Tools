@@ -80,6 +80,10 @@ internal sealed interface PendingDialog {
     data class BookmarkColor(val loc: FsLocation) : PendingDialog
     /** 选择模式「更多」动作面板。 */
     data class SelectionMore(val pane: Int) : PendingDialog
+    /** 压缩目标选择（当前目录 / 另一栏；SAF 目标由对话框内 CreateDocument 选择器承接）。 */
+    data class ZipTarget(val pane: Int, val rows: List<FsRow>) : PendingDialog
+    /** 哈希算法选择。 */
+    data class HashAlgo(val pane: Int, val rows: List<FsRow>) : PendingDialog
 }
 
 /** 单栏状态：独立位置栈 + 独立 UiState（FR-002 双栏互不串栈）。 */
