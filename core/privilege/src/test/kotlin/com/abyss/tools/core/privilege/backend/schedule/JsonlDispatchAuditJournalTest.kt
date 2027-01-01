@@ -15,6 +15,7 @@ import org.junit.rules.TemporaryFolder
 
 /**
  * P11-E · 调度审计日志（JSONL）测试：同步落盘、写失败抛出（审计不可丢）、读回可解码、体积有界。
+ * P11-F 后续（F-POST-01）：轮转失败可见化——失败上报不伪装、失败路径零删除、障碍解除后安全重试。
  */
 class JsonlDispatchAuditJournalTest {
 
@@ -118,6 +119,86 @@ class JsonlDispatchAuditJournalTest {
         assertEquals("旧 .1 被新轮转内容替换", 1, rotated.size)
         assertTrue(rotated.single().startsWith("xxxx"))
         assertEquals(listOf("Success"), journal.readAll().lines.map { it.outcomeKind })
+    }
+
+    // ── P11-F 后续 · F-POST-01（OPEN-6 落地）：轮转失败可见、不删数据、安全重试 ──
+
+    @Test fun `rotation failure on a read-only directory keeps appending and reports unhealthy`() {
+        val dir = tmp.newFolder()
+        val f = File(dir, "j.jsonl")
+        // 当前文件已超限；目录随后变为只读——追加（写既有文件）仍成功，rename 需要目录写权限 → 失败
+        f.writeText("x".repeat((JsonlDispatchAuditJournal.MAX_FILE_BYTES + 16).toInt()) + "\n")
+        dir.setWritable(false)
+        org.junit.Assume.assumeFalse("环境允许写（如以 root 运行）——用例不可构造，按跳过处理", Files.isWritable(dir.toPath()))
+        try {
+            val states = mutableListOf<JsonlDispatchAuditJournal.AuditRotationState>()
+            val journal = JsonlDispatchAuditJournal(f, { 1_767_229_200_000L }) { states += it }
+            journal.outcomeSink.record(record("Success"))
+            // 审计行不丢：轮转失败不阻断追加，新行可读回
+            assertEquals(listOf("Success"), journal.readAll().lines.map { it.outcomeKind })
+            // 失败不伪装成成功：状态与回调都如实上报 + 排查线索
+            val s = journal.rotationState()
+            assertTrue("轮转失败必须上报状态", s != null && !s.succeeded)
+            assertTrue("排查线索须含目录不可写：${s!!.diagnosis}", s.diagnosis!!.contains("不可写"))
+            assertTrue("回调只收到失败态", states.isNotEmpty() && states.all { !it.succeeded })
+            // 未产生归档文件；当前文件未被删（失败路径零删除）
+            assertFalse(File(dir, "j.jsonl.1").exists())
+            assertTrue(f.isFile)
+        } finally {
+            dir.setWritable(true)
+        }
+    }
+
+    @Test fun `rotation recovers on the next append once the directory is writable again`() {
+        val dir = tmp.newFolder()
+        val f = File(dir, "j.jsonl")
+        f.writeText("x".repeat((JsonlDispatchAuditJournal.MAX_FILE_BYTES + 16).toInt()) + "\n")
+        dir.setWritable(false)
+        org.junit.Assume.assumeFalse("环境允许写（如以 root 运行）——用例不可构造，按跳过处理", Files.isWritable(dir.toPath()))
+        val journal = JsonlDispatchAuditJournal(f)
+        try {
+            // 第一阶段：目录只读 → 轮转失败（行照常追加，不伪装成功）
+            journal.outcomeSink.record(record("Success"))
+            assertFalse(journal.rotationState()!!.succeeded)
+        } finally {
+            dir.setWritable(true)
+        }
+        // 第二阶段：障碍解除 → 下一次追加自动完成轮转（安全重试，无中间态），状态回健康
+        journal.outcomeSink.record(record("PartialExecution"))
+        assertTrue(journal.rotationState()!!.succeeded)
+        assertTrue(File(dir, "j.jsonl.1").isFile)
+        assertEquals("轮转后当前文件只含最新行", listOf("PartialExecution"), journal.readAll().lines.map { it.outcomeKind })
+    }
+
+    @Test fun `occupied archive slot neither deletes data nor masks rotation failure`() {
+        val dir = tmp.newFolder()
+        // 归档位被同名目录占用（rename 对目录目标失败——EISDIR）：不删目录内容、如实上报、行照常追加
+        val rotated = File(dir, "j.jsonl.1").apply { mkdir() }
+        File(rotated, "sentinel").writeText("keep")
+        val f = File(dir, "j.jsonl")
+        f.writeText("x".repeat((JsonlDispatchAuditJournal.MAX_FILE_BYTES + 16).toInt()) + "\n")
+        val journal = JsonlDispatchAuditJournal(f)
+        journal.outcomeSink.record(record("Success"))
+        assertEquals("轮转失败期间审计行照常追加", listOf("Success"), journal.readAll().lines.map { it.outcomeKind })
+        assertFalse(journal.rotationState()!!.succeeded)
+        assertTrue("占位目录的内容不被删除（失败路径零删除）", File(rotated, "sentinel").exists())
+        // 障碍清除后自动恢复
+        File(rotated, "sentinel").delete()
+        rotated.delete()
+        journal.outcomeSink.record(record("PartialExecution"))
+        assertTrue(journal.rotationState()!!.succeeded)
+        assertEquals("轮转后当前文件只含最新行", listOf("PartialExecution"), journal.readAll().lines.map { it.outcomeKind })
+    }
+
+    @Test fun `a throwing diagnostics callback never breaks the append path`() {
+        // 诊断镜像失败不得反噬审计写入（回调异常被隔离在轮转状态上报内）
+        val dir = tmp.newFolder()
+        val f = File(dir, "j.jsonl")
+        f.writeText("x".repeat((JsonlDispatchAuditJournal.MAX_FILE_BYTES + 16).toInt()) + "\n")
+        val journal = JsonlDispatchAuditJournal(f) { throw IllegalStateException("diagnostics mirror down") }
+        journal.outcomeSink.record(record("Success"))
+        assertEquals(listOf("Success"), journal.readAll().lines.map { it.outcomeKind })
+        assertTrue(journal.rotationState()!!.succeeded)
     }
 
     // ── P11-F · 异常退出 / 中断下的数据一致性 + 诚实结果字段 ────────────────────

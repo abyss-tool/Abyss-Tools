@@ -207,12 +207,12 @@ class PrivilegeCenterEmulatorTest {
         assertEquals(DAEMON, last.getString("operationId"))
         assertEquals("root-su", last.getString("selectedBackendId"))
         assertFalse("钉选通道不可用 → 未发出执行请求", last.getBoolean("executionRequestSent"))
-        // 选择阶段早退的结构化结论：通道断开（不是进入引擎后的失败——那里才记 failureKind）
+        // 选择阶段早退的结构化结论：通道断开（PinnedUnavailable 轴 → FailureClass）
         assertEquals("ChannelDisconnected", last.getString("outcomeKind"))
         assertEquals("SELECTING", last.getString("phase"))
-        // 结构钉：未经回退咨询的选择阶段早退（PinnedUnavailable / Infeasible）不带失败类型——执行前复核失败等经回退咨询的
-        // 路径才记 failureKind。该缺口的处置见待裁决项，变更须同步本断言
-        assertFalse(last.has("failureKind"))
+        // F-POST-02（OPEN-7 落地）：选择阶段早退同样携带结构化失败类型——钉选通道断开 → UNAVAILABLE。
+        // （P11-F 时该行不带 failureKind，作为结构钉登记为待裁决；本断言随裁决落地同步反转）
+        assertEquals("UNAVAILABLE", last.getString("failureKind"))
         assertEquals(0, last.getInt("fallbackCount"))
 
         awaitTextIn(BackendPanelTags.DISPATCH_HEADLINE) { it.startsWith("$DAEMON_TITLE：本次未完成——") }
