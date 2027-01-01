@@ -23,6 +23,7 @@ import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.TrustManagerFactory
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -464,6 +465,57 @@ class WirelessAdbTest {
         assertNull(
             Tls13Client.negotiateClientSignatureAlgorithm(listOf(Tls13Client.SIG_RSA_PKCS1_SHA256), opaqueKey = true),
         )
+    }
+
+    /**
+     * 矩阵红灯修复钉死：服务端 CertificateVerify 验签路由（存量潜伏缺陷——验证路径
+     * 曾硬编码通用名 RSASSA-PSS，Android 全版本注册表无此名称，六腿矩阵实证
+     * NoSuchAlgorithmException；JVM 因 OpenJDK 注册通用名而长期掩盖）。
+     * JVM 钉死回退面：平台专名不存在 → 通用名 + 显式 salt=摘要长 参数（与签名路径
+     * 参数一致）；Android 取平台专名的行为由配对通道 androidTest（Conscrypt 严格
+     * 校验方）+ 真实 adbd 自连矩阵裁决。
+     */
+    @Test
+    fun serverVerifierRoutingFallsBackToGenericPssNameWithTlsCompliantSaltOnJvm() {
+        val softwareKey = AdbKey.generate()
+        val client = Tls13Client(
+            input = ByteArrayInputStream(ByteArray(0)), // 哑流——只测验签路由，不握手
+            output = ByteArrayOutputStream(),
+            clientCertificateDer = ByteArray(0),
+            clientPrivateKey = softwareKey.privateKey,
+        )
+
+        // PSS 验签（JVM）：回退到通用名 + salt=摘要长（TLS 1.3 §4.3.2 语义）
+        val pssVerifier = client.signatureVerifier(Tls13Client.SIG_RSA_PSS_RSAE_SHA256)!!
+        assertEquals("RSASSA-PSS", pssVerifier.algorithm)
+        val params = pssVerifier.parameters?.getParameterSpec(java.security.spec.PSSParameterSpec::class.java)
+        assertEquals("SHA-256", params?.digestAlgorithm)
+        assertEquals(32, params?.saltLength)
+        assertEquals("MGF1", params?.mgfAlgorithm)
+        assertEquals("SHA-256", (params?.mgfParameters as? java.security.spec.MGF1ParameterSpec)?.digestAlgorithm)
+
+        // 签名/验签参数一致性（软件密钥签名路径 × 验签路由互证）：能验过、篡改必拒
+        val content = "certificate-verify-content".toByteArray()
+        val signer = client.clientSignatureFor(Tls13Client.SIG_RSA_PSS_RSAE_SHA256, softwareKey.privateKey)
+        signer.initSign(softwareKey.privateKey)
+        signer.update(content)
+        val signed = signer.sign()
+        pssVerifier.initVerify(softwareKey.publicKey)
+        pssVerifier.update(content)
+        assertTrue("验签路由应能验证签名路径产出的 PSS 签名", pssVerifier.verify(signed))
+        pssVerifier.initVerify(softwareKey.publicKey)
+        pssVerifier.update(content)
+        assertFalse("篡改后的签名必须被拒绝", pssVerifier.verify(signed.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() }))
+
+        // PKCS1 验签专名（两类提供者均已注册）
+        assertEquals("SHA256withRSA", client.signatureVerifier(Tls13Client.SIG_RSA_PKCS1_SHA256)!!.algorithm)
+        assertEquals("SHA512withRSA", client.signatureVerifier(Tls13Client.SIG_RSA_PKCS1_SHA512)!!.algorithm)
+
+        // PSS-PSS（0x0809）走同一 PSS 验签路径（JVM 回退面可用性保持）
+        assertNotNull(client.signatureVerifier(Tls13Client.SIG_RSA_PSS_PSS_SHA256))
+
+        // 非受支持算法 fail-closed：返回 null（调用方人话断连），不抛异常
+        assertNull(client.signatureVerifier(0x0303))
     }
 
     @Test

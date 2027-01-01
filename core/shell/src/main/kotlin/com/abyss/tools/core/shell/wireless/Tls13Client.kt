@@ -503,14 +503,44 @@ class Tls13Client(
     private fun certificateVerifyContent(context: ByteArray): ByteArray =
         ByteArray(64) { 0x20 } + context + byteArrayOf(0) + snapshotTranscript()
 
-    /** RSA 系列签名算法的验签器（本实现只与 RSA 证书的 adbd 互通；其它算法 fail-closed）。 */
-    private fun signatureVerifier(algorithm: Int): Signature? {
+    /**
+     * RSA 系列签名算法的验签器（本实现只与 RSA 证书的 adbd 互通；其它算法 fail-closed）。
+     *
+     * DL-029 矩阵红灯修复：验证路径此前一律走通用名 `"RSASSA-PSS"`——该名称在 Android
+     * 全版本提供者注册表中不存在（矩阵 API 30～36 六腿实证 `NoSuchAlgorithmException`，
+     * JVM 既有单测因 OpenJDK 注册通用名而长期掩盖此缺陷），属存量潜伏缺陷：配对通道
+     * 在 DL-029 之前从未在 Android 上真实执行过。现按签名路径（F-1）同构路由：
+     * Android 取摘要专名，JVM 回退通用名 + 显式 PSS 参数。验签只需名称存在——
+     * initVerify 用公钥，跨提供者通用，与密钥后端无关。
+     */
+    internal fun signatureVerifier(algorithm: Int): Signature? {
         val hash = hashOf(algorithm) ?: return null
         return if (isPkcs1(algorithm)) {
             Signature.getInstance(hash.name.replace("-", "") + "withRSA")
         } else {
-            pssSignature(hash)
+            pssVerifier(algorithm, hash)
         }
+    }
+
+    /** PSS 验签的摘要专名（与 [opaqueKeyPssName] 同一注册表面；PSS-PSS 证书同按摘要取算法）。 */
+    private fun pssVerifierName(algorithm: Int): String? = when (algorithm) {
+        SIG_RSA_PSS_RSAE_SHA256, SIG_RSA_PSS_PSS_SHA256 -> "SHA256withRSA/PSS"
+        SIG_RSA_PSS_RSAE_SHA384 -> "SHA384withRSA/PSS"
+        SIG_RSA_PSS_RSAE_SHA512 -> "SHA512withRSA/PSS"
+        else -> null
+    }
+
+    /** PSS 验签路由：平台专名优先（Android 注册面），JVM 回退通用名 + PSS 参数。 */
+    private fun pssVerifier(algorithm: Int, hash: HashName): Signature {
+        val platformName = pssVerifierName(algorithm)
+        if (platformName != null) {
+            try {
+                return Signature.getInstance(platformName)
+            } catch (expected: java.security.NoSuchAlgorithmException) {
+                // 该平台不注册摘要专名（JVM）——通用名回退
+            }
+        }
+        return pssSignature(hash)
     }
 
     private class HashName(val name: String, val mgf: MGF1ParameterSpec, val digestLength: Int)
