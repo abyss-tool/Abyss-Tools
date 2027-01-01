@@ -84,7 +84,7 @@ class ModelSpoofModule : IXposedHookLoadPackage {
         log(
             "机型伪装注入完成：$packageName 字段 ${plan.fields.size} 个，" +
                 "写入 ${report.applied.size} / 失败 $failed / 读回一致 $verified" +
-                (if (report.failed.isNotEmpty()) "；失败明细 ${report.failed}" else ""),
+                (if (report.failed.isNotEmpty()) "，失败明细 ${report.failed}" else ""),
         )
         sendHeartbeat(ctx, packageName, applied = report.applied.size, failed = failed, verified = verified)
     }
