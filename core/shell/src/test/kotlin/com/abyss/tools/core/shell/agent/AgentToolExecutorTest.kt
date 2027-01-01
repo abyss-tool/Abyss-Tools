@@ -154,18 +154,21 @@ class AgentToolExecutorTest {
         val executor = AgentToolExecutor(ShellGateway { Result.failure(UnsupportedOperationException()) })
         val text = executor.describe()
         assertTrue(text.contains("battery.spoof"))
-        assertTrue(text.contains("level?"))
+        // 可选参数带问号、必填参数不带
+        assertTrue(text.contains("level,status?,ac?,usb?"))
         assertTrue(executor.describe("demoMode.exit")!!.contains("风险 PRIVILEGED"))
     }
 
     @Test
     fun `内置特权授予拒绝无障碍并转交既有授予器`() = runTest {
+        var setApplied = false
         val gateway = FakeGateway { command ->
             when {
-                command.startsWith("appops get") -> ok("No operations.")
-                command.startsWith("appops set") -> ok()
+                // 写入前读回「未授予」，写入后读回「已授予」（有状态替身，贴近真实 appops）
+                command.startsWith("appops get") -> ok(if (setApplied) "SYSTEM_ALERT_WINDOW: allow" else "No operations.")
+                command.startsWith("appops set") -> { setApplied = true; ok() }
                 command.startsWith("settings get secure") -> ok("null")
-                else -> ok("allow")
+                else -> ok("")
             }
         }
         val executor = AgentToolExecutor(gateway)

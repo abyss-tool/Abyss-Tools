@@ -243,9 +243,11 @@ object CarrierConfigCommands {
         return null
     }
 
-    /** 写后回读裁决：写入值 / 回读值逐字相等（fail-closed，不猜 OEM 是否消费）。 */
-    fun verifyWritten(expected: String, readBack: String?): Boolean =
-        readBack == expected.trim().split(Regex("\\s+")).joinToString(" ")
+    /** 写后回读裁决：写入值 / 回读值按空白归一化后逐字相等（fail-closed，不猜 OEM 是否消费）。 */
+    fun verifyWritten(expected: String, readBack: String?): Boolean {
+        fun normalize(value: String): String = value.trim().split(Regex("\\s+")).joinToString(" ")
+        return readBack != null && normalize(readBack) == normalize(expected)
+    }
 
     private fun slotArg(slotId: Int?): String = slotId?.let { " -s ${it.coerceIn(0, 3)}" } ?: ""
 
