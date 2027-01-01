@@ -229,7 +229,7 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 | Root 身份断言闭环（su 弹窗 → 读回） | **不可验证**（无 su） | UNTESTED（台账 T-05 / T-13） |
 | Shizuku binder 通道链路（授权对话框 / binder 死亡重连 / UserService） | 不在范围（shell 身份基线不覆盖通道本身） | UNTESTED（台账 U-2/U-3） |
 | DO 路径真机形态（Dhizuku 委托链 / 厂商 dpm 差异） | 可行性与检测链通过（`DeviceOwnerPathTest`） | UNTESTED（台账 U-4） |
-| 机型伪装应用层注入：Build 字段反射写入 / 恢复 + Provider 契约（N-SBX-001） | 引擎级与宿主契约已覆盖（`BuildFieldOverrideInstrumentedTest` / `ModelSpoofProfileProviderInstrumentedTest`，结果待 CI 首跑回填） | UNTESTED（引擎本身与设备无关，仍按口径不写「真机通过」） |
+| 机型伪装应用层注入：Build 字段反射写入 / 恢复 + Provider 契约（N-SBX-001） | 引擎级与宿主契约已覆盖（`BuildFieldOverrideInstrumentedTest` / `ModelSpoofProfileProviderInstrumentedTest`，模拟器通过：CI run 53115715846，43 / 43） | UNTESTED（引擎本身与设备无关，仍按口径不写「真机通过」） |
 | 机型伪装真实注入：LSPatch 修补后的目标应用 / LSPosed 作用域内的目标进程读到伪装 Build 字段 | **不可验证**（模拟器无 LSPatch / LSPosed，且不代为修补任何应用） | UNTESTED（需维护者用 LSPatch 或 LSPosed 手动验证；页面「注入状态」以模块心跳为准） |
 
 真机验证由具备设备的维护者按 `docs/abyss-specs/08-测试与验收/QA-003-Android15-16真机回归清单.md`
@@ -246,3 +246,4 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 | 1.4 | 2027-01-01 | 「P11-F 后续遗留收尾」批：§8 覆盖 25→37（新增 §8.3 Shell 身份基线 7 + DO 路径 1；`BackendPanelUiTest` 12→16——多后端总览行 / Track B 研究分区 / 审计存储提示）；§10 补 Shell 通道与 DO 路径两行、调度审计行 failureKind 语义随动。 |
 | 1.5 | 2027-01-01 | 勘误（PR #484 独立事实核对发现）：§8 标题计数 33 更正为 37——分项合计 5+1+1+1+16+5+7+1=37（1.4 行的「25→33」同步更正，源头 = 漏加 `BackendPanelUiTest` 扩例 +4；CI 日志 `Starting 37 tests` 与 @Test 全量计数双重确证）。 |
 | 1.6 | 2027-01-01 | N-SBX-001 机型伪装应用层注入：§8 覆盖 37→43（新增 §8.4 `BuildFieldOverrideInstrumentedTest` 3 + `ModelSpoofProfileProviderInstrumentedTest` 3）；结果登记为待 CI 首跑回填；§8.2 补覆盖范围说明（标题沿用 P11-F 登记数）。 |
+| 1.7 | 2027-01-01 | N-SBX-001 模拟器实证回填：CI run 53115715846（head 5d6d7987）`Instrumented (emulator)` 通过，Starting / Finished 43 tests（API 34）；§10 该行「待 CI 首跑回填」改为「模拟器通过」，真机口径仍为 UNTESTED。 |
