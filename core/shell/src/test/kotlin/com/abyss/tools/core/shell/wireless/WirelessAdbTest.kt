@@ -233,7 +233,8 @@ class WirelessAdbTest {
 
     private fun writePacket(output: BufferedOutputStream, command: Int, arg0: Int, arg1: Int, payload: ByteArray) {
         val header = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
-        header.putInt(command).putInt(arg0).putInt(arg1).putInt(payload.size).putInt(AdbConnection.checksum(payload))
+        header.putInt(command).putInt(arg0).putInt(arg1).putInt(payload.size)
+            .putInt(AdbConnection.checksum(payload)).putInt(command.inv()) // magic：与生产 writePacket 同源
         output.write(header.array())
         output.write(payload)
         output.flush()

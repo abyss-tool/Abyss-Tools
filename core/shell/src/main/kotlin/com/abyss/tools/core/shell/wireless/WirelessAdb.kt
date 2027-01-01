@@ -140,7 +140,14 @@ class WirelessAdb(
     }
 }
 
-/** ADB 报文协议（CNXN / OPEN / OKAY / WRTE / CLSE），只在已建立的 TLS 连接之上工作。 */
+/**
+ * ADB 报文协议（CNXN / STLS / OPEN / OKAY / WRTE / CLSE）：连接通道的明文前奏（[stlsPrelude]）
+ * 与 TLS 内会话共用同一 24 字节 amessage 帧。帧头 6 字段：command、arg0、arg1、data_length、
+ * data_check、magic，其中 **magic = command ^ 0xffffffff**（adb 线格式第 6 字域）。
+ * adbd 的 check_header 对 magic 校验失败只静默丢包、不断开连接（transport.cpp 读线程忽略
+ * HandleRead 的返回值）——漏写该字段的直接表现是：服务端既不回 STLS 也不报错，
+ * 连接一直空转到客户端超时（DL-029 r10 根因⑨，Android 11 与 mainline 逐字同款校验）。
+ */
 class AdbConnection private constructor(private val socket: Socket) : Closeable {
 
     /** 设备在 CNXN 里自报的标识串。 */
@@ -215,6 +222,7 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         header.putInt(arg1)
         header.putInt(payload.size)
         header.putInt(checksum(payload))
+        header.putInt(command.inv()) // magic = command ^ 0xffffffff：adbd 侧 check_header 必校验（见类注释）
         output.write(header.array())
         output.write(payload)
         output.flush()
@@ -228,7 +236,11 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         val arg0 = buffer.int
         val arg1 = buffer.int
         val length = buffer.int
-        buffer.int // data_check：adbd 不校验，读取后丢弃
+        buffer.int // data_check：对端按协议版本可能置 0（send_packet 新版本跳过校验和）——读取后丢弃
+        if (buffer.int != command.inv()) {
+            // 与 adbd check_header 同构：magic 必须等于 command 取反，坏帧即抛（fail-closed）。
+            throw IOException("ADB 协议异常：magic 不匹配（command=0x%08x）".format(command))
+        }
         if (length < 0 || length > MAX_PAYLOAD * 2) throw IOException("ADB 报文长度非法：$length")
         val payload = ByteArray(length)
         input.readFully(payload)

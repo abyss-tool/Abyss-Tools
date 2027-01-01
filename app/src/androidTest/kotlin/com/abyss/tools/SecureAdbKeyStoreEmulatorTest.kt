@@ -372,6 +372,7 @@ class SecureAdbKeyStoreEmulatorTest {
         var sum = 0
         for (byte in payload) sum += byte.toInt() and 0xff
         header.putInt(sum)
+        header.putInt(command.inv()) // magic：与生产 writePacket 同源（adb 线格式第 6 字域）
         output.write(header.array())
         output.write(payload)
         output.flush()
