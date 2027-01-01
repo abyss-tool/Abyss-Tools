@@ -15,12 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -44,6 +39,7 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -76,7 +72,7 @@ internal fun AppManagerHeader(
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = AbyssIcons.icon("arrow_back"),
                     contentDescription = "返回",
                 )
             }
@@ -95,7 +91,7 @@ internal fun AppManagerHeader(
         if (backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = AbyssIcons.icon("arrow_forward"),
                     contentDescription = "返回",
                 )
             }
@@ -152,7 +148,7 @@ internal fun AppFilterChip(
         leadingIcon = if (selected) {
             {
                 Icon(
-                    imageVector = Icons.Rounded.Check,
+                    imageVector = AbyssIcons.icon("check"),
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
@@ -195,7 +191,7 @@ internal fun AppIcon(icon: Drawable?, modifier: Modifier = Modifier) {
                 .background(MaterialTheme.colorScheme.primaryContainer),
         ) {
             Icon(
-                imageVector = Icons.Rounded.Info,
+                imageVector = AbyssIcons.icon("info"),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(20.dp),

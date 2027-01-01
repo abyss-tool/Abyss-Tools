@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -50,6 +49,7 @@ import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.AgentReleaseManifest
 import com.abyss.tools.core.update.MirrorRouter
@@ -265,7 +265,7 @@ internal fun AgentPinnedCard(manager: AgentReleaseManager) {
                                 .heightIn(min = 52.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Extension,
+                                imageVector = AbyssIcons.icon("extension"),
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )

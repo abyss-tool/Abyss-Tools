@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +50,7 @@ import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.shell.MockLocationCommands
 import com.abyss.tools.core.shell.PrivilegeChannel
 import com.abyss.tools.core.shell.ShellGateway
@@ -493,7 +493,7 @@ fun LocationSpoofScreen(
                                     modifier = Modifier.size(32.dp),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Delete,
+                                        imageVector = AbyssIcons.icon("delete"),
                                         contentDescription = "删除收藏 ${spot.name}",
                                         tint = MaterialTheme.colorScheme.error,
                                         modifier = Modifier.size(16.dp),

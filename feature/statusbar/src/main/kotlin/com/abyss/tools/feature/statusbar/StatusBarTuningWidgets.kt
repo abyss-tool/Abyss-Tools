@@ -21,9 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -63,6 +60,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.statusbar.BarContentBuilder
 import com.abyss.tools.core.statusbar.LrcFile
 import com.abyss.tools.core.statusbar.OverlapDecision
@@ -85,7 +83,7 @@ internal fun StatusBarHeader(onBack: () -> Unit) {
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = AbyssIcons.icon("arrow_back"),
                     contentDescription = "返回",
                 )
             }
@@ -101,7 +99,7 @@ internal fun StatusBarHeader(onBack: () -> Unit) {
             // 右舷态箭头指向右舷（与灵动岛页头同款）；Row 宿主键不挂 hudRightHand（N-UI-008 §24）
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = AbyssIcons.icon("arrow_forward"),
                     contentDescription = "返回",
                 )
             }

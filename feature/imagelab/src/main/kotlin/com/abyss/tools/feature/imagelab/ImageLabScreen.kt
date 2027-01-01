@@ -29,14 +29,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -86,6 +79,7 @@ import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -452,7 +446,7 @@ private fun ImageLabHeader(title: String, onBack: () -> Unit) {
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = AbyssIcons.icon("arrow_back"),
                     contentDescription = "返回",
                 )
             }
@@ -468,7 +462,7 @@ private fun ImageLabHeader(title: String, onBack: () -> Unit) {
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = AbyssIcons.icon("arrow_forward"),
                     contentDescription = "返回",
                 )
             }
@@ -485,7 +479,7 @@ private fun IdleCard(onPick: () -> Unit) {
             message = "选择一张图片开始处理，支持 JPEG、PNG、WebP 等常见格式",
         )
         Button(onClick = onPick, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
+            Icon(imageVector = AbyssIcons.icon("add"), contentDescription = null)
             Spacer(Modifier.size(4.dp))
             Text(text = "选择图片")
         }
@@ -516,7 +510,7 @@ private fun SourceCard(info: ImageLabIo.SourceInfo, onPick: () -> Unit) {
             }
             IconButton(onClick = onPick) {
                 Icon(
-                    imageVector = Icons.Rounded.Refresh,
+                    imageVector = AbyssIcons.icon("refresh"),
                     contentDescription = "更换图片",
                 )
             }
@@ -608,7 +602,7 @@ private fun ResultPreview(preview: ImageBitmap?, stats: UiState<OutputStats>?) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Warning,
+                        imageVector = AbyssIcons.icon("warning"),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.error,
                     )
@@ -894,7 +888,7 @@ private fun CropCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(onClick = onDone) {
-                Icon(imageVector = Icons.Rounded.Check, contentDescription = null)
+                Icon(imageVector = AbyssIcons.icon("check"), contentDescription = null)
                 Spacer(Modifier.size(4.dp))
                 Text(text = "完成")
             }
@@ -1005,7 +999,7 @@ private fun ExportCard(
                     strokeWidth = 2.dp,
                 )
             } else {
-                Icon(imageVector = Icons.Rounded.Share, contentDescription = null)
+                Icon(imageVector = AbyssIcons.icon("share"), contentDescription = null)
             }
             Spacer(Modifier.size(4.dp))
             Text(text = "导出并分享")
@@ -1039,7 +1033,7 @@ private fun ExportCard(
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedButton(onClick = { onShare(result) }) {
-                        Icon(imageVector = Icons.Rounded.Share, contentDescription = null)
+                        Icon(imageVector = AbyssIcons.icon("share"), contentDescription = null)
                         Spacer(Modifier.size(4.dp))
                         Text(text = "分享")
                     }

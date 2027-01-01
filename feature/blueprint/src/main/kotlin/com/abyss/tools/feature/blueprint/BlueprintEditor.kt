@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,6 +53,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -193,7 +193,7 @@ internal fun BlueprintEditor(
             if (!backOnEnd) {
                 IconButton(onClick = { if (!saving) onDismiss() }) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = AbyssIcons.icon("close"),
                         contentDescription = "关闭编辑页",
                     )
                 }
@@ -209,7 +209,7 @@ internal fun BlueprintEditor(
             if (backOnEnd) {
                 IconButton(onClick = { if (!saving) onDismiss() }) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = AbyssIcons.icon("close"),
                         contentDescription = "关闭编辑页",
                     )
                 }

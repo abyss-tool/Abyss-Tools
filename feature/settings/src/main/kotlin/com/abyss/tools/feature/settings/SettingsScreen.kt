@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -120,7 +117,7 @@ internal fun SettingsDetailHeader(title: String, onBack: () -> Unit) {
         val backOnEnd = hudBackMirrored()
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                Icon(AbyssIcons.icon("arrow_back"), contentDescription = "返回")
             }
         }
         Text(
@@ -132,7 +129,7 @@ internal fun SettingsDetailHeader(title: String, onBack: () -> Unit) {
         if (backOnEnd) {
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+                Icon(AbyssIcons.icon("arrow_forward"), contentDescription = "返回")
             }
         }
     }

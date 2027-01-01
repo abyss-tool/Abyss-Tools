@@ -23,12 +23,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -305,7 +299,7 @@ private fun LanTransferHeader(title: String, onBack: () -> Unit) {
         val backOnEnd = hudBackMirrored()
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
-                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                Icon(imageVector = AbyssIcons.icon("arrow_back"), contentDescription = "返回")
             }
         }
         Text(
@@ -317,7 +311,7 @@ private fun LanTransferHeader(title: String, onBack: () -> Unit) {
         if (backOnEnd) {
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onBack) {
-                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+                Icon(imageVector = AbyssIcons.icon("arrow_forward"), contentDescription = "返回")
             }
         }
     }
@@ -352,7 +346,7 @@ private fun StatusCard(
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onRetry) {
-                Icon(imageVector = Icons.Rounded.Refresh, contentDescription = "重新扫描")
+                Icon(imageVector = AbyssIcons.icon("refresh"), contentDescription = "重新扫描")
             }
         }
         Text(
@@ -640,7 +634,7 @@ private fun SendCard(
     AbyssCard {
         SectionHeader(title = "发送与分享")
         OutlinedButton(onClick = onPick) {
-            Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
+            Icon(imageVector = AbyssIcons.icon("add"), contentDescription = null)
             Spacer(Modifier.size(6.dp))
             Text(if (picked.isEmpty()) "选择文件" else "继续选择文件")
         }
@@ -661,7 +655,7 @@ private fun SendCard(
                     )
                 }
                 IconButton(onClick = { onRemove(file) }, enabled = !state.send.busy) {
-                    Icon(imageVector = Icons.Rounded.Close, contentDescription = "移除 ${file.name}")
+                    Icon(imageVector = AbyssIcons.icon("close"), contentDescription = "移除 ${file.name}")
                 }
             }
         }
@@ -763,7 +757,7 @@ private fun PeersHeader(scanning: Boolean, onRescan: () -> Unit) {
                     Spacer(Modifier.size(8.dp))
                 }
                 IconButton(onClick = onRescan) {
-                    Icon(imageVector = Icons.Rounded.Refresh, contentDescription = "重新扫描")
+                    Icon(imageVector = AbyssIcons.icon("refresh"), contentDescription = "重新扫描")
                 }
             }
         },

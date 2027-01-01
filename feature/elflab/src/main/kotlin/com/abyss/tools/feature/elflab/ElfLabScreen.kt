@@ -19,10 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -56,8 +52,10 @@ import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -217,7 +215,7 @@ private fun ElfLabHeader(onBack: () -> Unit) {
         val backOnEnd = hudBackMirrored()
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                Icon(AbyssIcons.icon("arrow_back"), contentDescription = "返回")
             }
         }
         Text(
@@ -229,7 +227,7 @@ private fun ElfLabHeader(onBack: () -> Unit) {
         if (backOnEnd) {
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+                Icon(AbyssIcons.icon("arrow_forward"), contentDescription = "返回")
             }
         }
     }
@@ -265,7 +263,7 @@ private fun TabRow(current: ElfTab, onPick: (ElfTab) -> Unit, onExport: () -> Un
             }
         }
         IconButton(onClick = { exportTarget = true }) {
-            Icon(Icons.Filled.Share, contentDescription = "导出", tint = MaterialTheme.colorScheme.onSurface)
+            Icon(AbyssIcons.icon("share"), contentDescription = "导出", tint = MaterialTheme.colorScheme.onSurface)
         }
     }
     if (exportTarget) {
@@ -295,7 +293,7 @@ private fun OverviewTab(opened: OpenedElf) {
     val file = opened.file
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = AbyssSpacing.XXXL),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         item {
@@ -372,7 +370,7 @@ private fun HeadersTab(opened: OpenedElf) {
     val file = opened.file
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = AbyssSpacing.XXXL),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         item { SectionHeader(title = "节区头表") }
@@ -478,7 +476,7 @@ private fun SymbolsTab(opened: OpenedElf) {
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = AbyssSpacing.XXXL),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(filtered, key = { "${it.table}-${it.index}-${it.name}" }) { sym ->
@@ -601,7 +599,7 @@ private fun RelocsTab(opened: OpenedElf) {
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, bottom = AbyssSpacing.XXXL),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(filtered, key = { "${it.sectionName}-${it.offset}-${it.typeCode}-${it.symbolIndex}" }) { reloc ->

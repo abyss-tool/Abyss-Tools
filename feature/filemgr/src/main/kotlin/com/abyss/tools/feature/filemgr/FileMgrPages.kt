@@ -36,6 +36,7 @@ import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -99,7 +100,7 @@ internal fun QuickEnvPage(state: FileMgrState, controller: FileMgrController) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            start = 20.dp, end = 20.dp, bottom = 120.dp,
+                            start = 20.dp, end = 20.dp, bottom = AbyssSpacing.XXXL,
                         ),
                     ) {
                         item {
@@ -214,7 +215,7 @@ internal fun TrashPage(state: FileMgrState, controller: FileMgrController) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            start = 20.dp, end = 20.dp, bottom = 120.dp,
+                            start = 20.dp, end = 20.dp, bottom = AbyssSpacing.XXXL,
                         ),
                         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
                     ) {

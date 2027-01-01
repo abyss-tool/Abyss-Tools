@@ -33,8 +33,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Button
@@ -78,6 +76,7 @@ import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 
 /**
  * 共享执行器：busy 单旗守卫顺序执行（页面全部写动作共用，防并发写互踩
@@ -241,7 +240,7 @@ internal fun SysControlHeader(onBack: () -> Unit) {
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = AbyssIcons.icon("arrow_back"),
                     contentDescription = "返回",
                 )
             }
@@ -257,7 +256,7 @@ internal fun SysControlHeader(onBack: () -> Unit) {
         if (backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = AbyssIcons.icon("arrow_forward"),
                     contentDescription = "返回",
                 )
             }
@@ -708,7 +707,7 @@ private fun AppOpsRow(
                 // 压塌 headline/supporting；槽位天然行尾右舷。
                 IconButton(onClick = { menuExpanded = true }, enabled = !busy) {
                     Icon(
-                        imageVector = Icons.Rounded.MoreVert,
+                        imageVector = AbyssIcons.icon("more_vert"),
                         contentDescription = "选择模式",
                     )
                 }

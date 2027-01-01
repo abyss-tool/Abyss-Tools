@@ -18,7 +18,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -48,6 +47,7 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.EffectBadge
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.SectionHeader
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.shell.BatteryCommands
 import com.abyss.tools.core.shell.BatterySnapshot
 import com.abyss.tools.core.shell.BatteryStatus
@@ -215,7 +215,7 @@ fun BatterySpoofScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(
-                                imageVector = if (verified) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+                                imageVector = if (verified) Icons.Rounded.CheckCircle else AbyssIcons.icon("warning"),
                                 contentDescription = null,
                                 tint = tone.content,
                                 modifier = Modifier.size(18.dp),

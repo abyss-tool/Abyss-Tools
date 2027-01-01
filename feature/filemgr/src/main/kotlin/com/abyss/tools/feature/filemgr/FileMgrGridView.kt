@@ -16,8 +16,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 
 /**
  * 网格视图（C2-1：3 列，类型图标 + 名称 + 大小）。独立成文件：`lazy.grid.items` 与列表的
@@ -46,7 +45,7 @@ internal fun PaneGrid(
     LazyVerticalGrid(
         columns = GridCells.Fixed(3),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = AbyssSpacing.XXXL),
     ) {
         items(rows, key = { it.ref }) { row ->
             GridCell(row = row, paneIndex = paneIndex, state = state, controller = controller)
@@ -116,7 +115,7 @@ private fun GridCell(
                 ) {
                     if (selected) {
                         Icon(
-                            imageVector = Icons.Filled.Check,
+                            imageVector = AbyssIcons.icon("check"),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(10.dp),

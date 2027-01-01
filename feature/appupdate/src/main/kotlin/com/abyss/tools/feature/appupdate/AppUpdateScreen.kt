@@ -23,13 +23,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -68,6 +61,7 @@ import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.update.ApkInstallGateway
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -394,7 +388,7 @@ fun AppUpdateScreen(
                         onClick = { showAdd = true },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Icon(imageVector = Icons.Rounded.Add, contentDescription = null)
+                        Icon(imageVector = AbyssIcons.icon("add"), contentDescription = null)
                         Spacer(Modifier.size(6.dp))
                         Text("添加跟踪源")
                     }
@@ -493,7 +487,7 @@ private fun AppUpdateHeader(title: String, onBack: () -> Unit) {
         val backOnEnd = hudBackMirrored()
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
-                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                Icon(imageVector = AbyssIcons.icon("arrow_back"), contentDescription = "返回")
             }
         }
         Text(
@@ -505,7 +499,7 @@ private fun AppUpdateHeader(title: String, onBack: () -> Unit) {
         if (backOnEnd) {
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onBack) {
-                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+                Icon(imageVector = AbyssIcons.icon("arrow_forward"), contentDescription = "返回")
             }
         }
     }
@@ -640,11 +634,11 @@ private fun TrackedSourceCard(
                 if (checking) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
-                    Icon(imageVector = Icons.Rounded.Refresh, contentDescription = "检查更新")
+                    Icon(imageVector = AbyssIcons.icon("refresh"), contentDescription = "检查更新")
                 }
             }
             IconButton(onClick = onRemove) {
-                Icon(imageVector = Icons.Rounded.Delete, contentDescription = "移除跟踪")
+                Icon(imageVector = AbyssIcons.icon("delete"), contentDescription = "移除跟踪")
             }
         }
 
@@ -1038,7 +1032,7 @@ private fun AppPickerDialog(
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("按名称或包名过滤") },
                     leadingIcon = {
-                        Icon(imageVector = Icons.Rounded.Search, contentDescription = null)
+                        Icon(imageVector = AbyssIcons.icon("search"), contentDescription = null)
                     },
                     singleLine = true,
                 )

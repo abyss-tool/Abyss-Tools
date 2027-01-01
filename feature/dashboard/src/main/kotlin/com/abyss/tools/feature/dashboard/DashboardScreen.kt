@@ -30,7 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -846,7 +845,7 @@ private fun UpdateCard(
                 enabled = updateUi !is UpdateUi.Checking,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Refresh,
+                    imageVector = AbyssIcons.icon("refresh"),
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )

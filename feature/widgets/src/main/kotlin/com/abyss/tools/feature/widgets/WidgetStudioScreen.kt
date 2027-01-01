@@ -21,11 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -64,6 +59,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -124,7 +120,7 @@ fun WidgetStudioScreen(
             val backOnEnd = hudBackMirrored()
             if (!backOnEnd) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    Icon(AbyssIcons.icon("arrow_back"), contentDescription = "返回")
                 }
             }
             Text(
@@ -139,7 +135,7 @@ fun WidgetStudioScreen(
             if (backOnEnd) {
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+                    Icon(AbyssIcons.icon("arrow_forward"), contentDescription = "返回")
                 }
             }
         }
@@ -242,7 +238,7 @@ fun WidgetStudioScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     OutlinedButton(onClick = { BlackHoleTicker.refreshNow(context) }) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, Modifier.size(18.dp))
+                        Icon(AbyssIcons.icon("refresh"), contentDescription = null, Modifier.size(18.dp))
                         Spacer(Modifier.size(6.dp))
                         Text("立即刷新 · 全部四组件")
                     }
