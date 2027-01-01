@@ -71,14 +71,17 @@ class WirelessAdb(
     /**
      * 连接无线调试的连接端口并执行一条命令（shell v2：stdout / stderr / 退出码分开返回）。
      *
-     * **连接通道真实协议（r7～r9 矩阵取证 + AOSP 钉版源码逐环，DL-029 修正）**：
+     * **连接通道真实协议（r7～r11 矩阵取证 + AOSP 钉版源码逐环，DL-029 修正）**：
      * 连 TCP 后**不是**立即 TLS——先明文交换 ADB 包：客户端发 CNXN → adbd 回 STLS
-     * （`handle_new_connection`：`if (t->use_tls) send_tls_request`）→ 之后才在同一
-     * 连接上做 TLS 握手（客户端证书 = 配对密钥，adbd 经 `adbd_tls_verify_cert` 对照
-     * 已配对公钥白名单）→ 握手成功后 **adbd 在 TLS 内先发 CNXN**
-     * （`adbd_wifi_secure_connect → send_connect`）→ 之后才是 OPEN/OKAY/WRTE shell 流。
-     * 此前实现的「连上即 TLS」把 ClientHello 当首字节发出，被 adbd 当 ADB 包解析失败
-     * 后静默断开（六腿 connection closed 的根因）。
+     * （`handle_new_connection`：`if (t->use_tls) send_tls_request`）→ 客户端**回发
+     * A_STLS echo**（`handle_packet` case A_STLS 的 ADB_HOST 侧 `send_tls_request`）→
+     * 之后才在同一连接上做 TLS 握手（客户端证书 = 配对密钥，adbd 经
+     * `adbd_tls_verify_cert` 对照已配对公钥白名单）→ 握手成功后 **adbd 在 TLS 内先发
+     * CNXN**（`adbd_wifi_secure_connect → send_connect`）→ 之后才是 OPEN/OKAY/WRTE
+     * shell 流。两代错误形态都有矩阵实证：r8/r9「连上即 TLS」把 ClientHello 当首字节
+     * 发出，被 adbd 当 ADB 包解析失败后即断（connection closed）；r11「收到 STLS 不回
+     * echo」，adbd 读线程未停、把握手 ClientHello 当明文 ADB 包解析（data_length 越界）
+     * 毫秒级拆连接（根因⑩，x30 logcat 全程逐行对上）。
      */
     fun shell(host: String, port: Int, command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Outcome {
         try {
@@ -86,7 +89,7 @@ class WirelessAdb(
             Socket().use { plain ->
                 plain.connect(InetSocketAddress(host, port), timeoutMs.toInt())
                 plain.soTimeout = timeoutMs.toInt()
-                AdbConnection.stlsPrelude(plain) // 明文前奏：CNXN → 期待 STLS（fail-closed）
+                AdbConnection.stlsPrelude(plain) // 明文前奏：CNXN → 等 STLS → 回 A_STLS echo（fail-closed）
                 val tls = sslContext(key).socketFactory
                     .createSocket(plain, host, port, /* autoClose = */ true) as SSLSocket
                 tls.use {
@@ -267,6 +270,9 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         /** A_STLS 协议版本下限（adb.h：A_STLS_VERSION_MIN）。 */
         private const val STLS_VERSION_MIN: Int = 0x01000000
 
+        /** 我方宣告的 A_STLS 协议版本（adb.h：A_STLS_VERSION = 0x01000000，与下限同值）。 */
+        private const val STLS_VERSION: Int = 0x01000000
+
         private const val SHELL_ID_STDOUT: Int = 1
         private const val SHELL_ID_STDERR: Int = 2
         private const val SHELL_ID_EXIT: Int = 3
@@ -286,9 +292,15 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         }
 
         /**
-         * 连接通道明文前奏：发 CNXN，等 STLS（AOSP `handle_new_connection`：
-         * adbd 收到 CNXN 后回 `send_tls_request`；版本 ≥ A_STLS_VERSION_MIN）。
-         * 调用方随后在同一 socket 上做 TLS。不持有/不关闭 socket（所有权归 TLS 层）。
+         * 连接通道明文前奏：发 CNXN → 等 STLS → 回发 A_STLS echo；调用方随后在
+         * 同一 socket 上做 TLS。不持有/不关闭 socket（所有权归 TLS 层）。
+         *
+         * echo 是 adbd 读线程的**停止信号**：`BlockingConnectionAdapter::StartReadThread`
+         * 收到 A_STLS 即退线程、`handle_packet` case A_STLS 走 `adbd_auth_tls_handshake`
+         * 接管 TLS。不回 echo = adbd 读线程继续把明文 ADB 帧规则套在 TLS ClientHello
+         * 上（data_length 越界）→ `FdConnection::Read` 失败 → 毫秒级拆连接
+         * （r11 根因⑩；真 adb 客户端同款回发，见 adb.cpp ADB_HOST case A_STLS
+         * `send_tls_request` + `adb_auth_tls_handshake`）。
          */
         fun stlsPrelude(socket: Socket) {
             val prelude = AdbConnection(socket)
@@ -297,6 +309,8 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
             if (packet.command != A_STLS || packet.arg0 < STLS_VERSION_MIN) {
                 throw IOException("ADB 协议异常：期望 STLS（无线通道升级请求），收到 0x%08x".format(packet.command))
             }
+            // A_STLS echo：adbd 读线程见此包即停、转入 TLS 握手；echo 落盘（flush）后紧接 ClientHello
+            prelude.writePacket(A_STLS, STLS_VERSION, 0, ByteArray(0))
         }
     }
 }

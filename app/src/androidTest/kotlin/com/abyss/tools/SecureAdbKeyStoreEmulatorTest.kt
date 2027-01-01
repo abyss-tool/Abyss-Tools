@@ -299,6 +299,25 @@ class SecureAdbKeyStoreEmulatorTest {
                     val connect = readPacket(plainIn)
                     check(connect.arg1 == com.abyss.tools.core.shell.wireless.AdbConnection.MAX_PAYLOAD) { "前奏 CNXN maxdata 不符" }
                     writePacket(plainOut, 0x534c5453, 0x01000000, 0, ByteArray(0)) // STLS
+                    // 真实协议：客户端须回 A_STLS echo（adbd 读线程的停止信号）。
+                    // 原始流精确读 24 字节，不走缓冲流（echo 后紧跟 ClientHello，预读会丢字节）。
+                    val echoHeader = ByteArray(24)
+                    var echoOff = 0
+                    while (echoOff < echoHeader.size) {
+                        val n = raw.getInputStream().read(echoHeader, echoOff, echoHeader.size - echoOff)
+                        check(n > 0) { "A_STLS echo 到来前连接已关闭" }
+                        echoOff += n
+                    }
+                    val echoBuf = ByteBuffer.wrap(echoHeader).order(ByteOrder.LITTLE_ENDIAN)
+                    val echoCommand = echoBuf.int
+                    val echoArg0 = echoBuf.int
+                    echoBuf.int // arg1
+                    val echoLen = echoBuf.int
+                    echoBuf.int // data_check
+                    val echoMagic = echoBuf.int
+                    check(echoCommand == 0x534c5453 && echoArg0 == 0x01000000 && echoLen == 0 && echoMagic == echoCommand.inv()) {
+                        "前奏 echo 应为 A_STLS(v1)，收到 command=0x%08x".format(echoCommand)
+                    }
                     val socket = serverContext.socketFactory.createSocket(raw, "127.0.0.1", raw.port, false) as SSLSocket
                     socket.use {
                         socket.useClientMode = false
