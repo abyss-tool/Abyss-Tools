@@ -215,6 +215,11 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         header.putInt(arg1)
         header.putInt(payload.size)
         header.putInt(checksum(payload))
+        // amessage.magic 必须等于 command ^ 0xffffffff（adb.cpp `check_header`）。
+        // 此前这里恒为 0：adbd 把每一个包都判成坏包静默丢弃（`HandleRead` 的返回值
+        // 无人消费），前奏的 CNXN 得不到 STLS 回应，双方互等到超时 —— 模拟器矩阵
+        // 六个版本在同一处失败的根因。配对走的是配对协议而非 ADB 包，所以没有暴露。
+        header.putInt(command.inv())
         output.write(header.array())
         output.write(payload)
         output.flush()
@@ -255,6 +260,9 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         /** A_STLS 协议版本下限（adb.h：A_STLS_VERSION_MIN）。 */
         private const val STLS_VERSION_MIN: Int = 0x01000000
 
+        /** 客户端回给设备的 STLS 版本（adb.h：A_STLS_VERSION）。 */
+        private const val STLS_VERSION: Int = 0x01000000
+
         private const val SHELL_ID_STDOUT: Int = 1
         private const val SHELL_ID_STDERR: Int = 2
         private const val SHELL_ID_EXIT: Int = 3
@@ -285,6 +293,12 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
             if (packet.command != A_STLS || packet.arg0 < STLS_VERSION_MIN) {
                 throw IOException("ADB 协议异常：期望 STLS（无线通道升级请求），收到 0x%08x".format(packet.command))
             }
+            // 官方客户端收到设备的 STLS 后会回一个 STLS（adb.cpp 的 A_STLS 分支先
+            // `send_tls_request` 再握手）；adbd 收到它才开始 TLS 握手（`adbd_auth_tls_handshake`）。
+            // 少了这一步，adbd 一直在明文层等下一个 ADB 包，客户端的 ClientHello 被
+            // `check_header` 判成坏包静默丢弃（`HandleRead` 的返回值无人消费），
+            // 表现就是双方互等到超时 —— 模拟器矩阵六个版本同点同因。
+            prelude.writePacket(A_STLS, STLS_VERSION, 0, ByteArray(0))
         }
     }
 }

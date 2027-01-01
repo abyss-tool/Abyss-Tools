@@ -234,12 +234,16 @@ class WirelessAdbTest {
     private fun writePacket(output: BufferedOutputStream, command: Int, arg0: Int, arg1: Int, payload: ByteArray) {
         val header = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
         header.putInt(command).putInt(arg0).putInt(arg1).putInt(payload.size).putInt(AdbConnection.checksum(payload))
+        header.putInt(command.inv()) // 与真实 adbd 一致：magic = command ^ 0xffffffff
         output.write(header.array())
         output.write(payload)
         output.flush()
     }
 
-    private class DevicePacket(val command: Int, val arg0: Int, val arg1: Int, val payload: ByteArray)
+    private class DevicePacket(val command: Int, val arg0: Int, val arg1: Int, val payload: ByteArray) {
+        /** 与 adbd `check_header` 同判据：magic 必须等于 command ^ 0xffffffff。 */
+        fun hasValidMagic(magic: Int): Boolean = magic == command.inv()
+    }
 
     private fun readPacket(input: DataInputStream): DevicePacket {
         val header = ByteArray(24)
@@ -249,10 +253,13 @@ class WirelessAdbTest {
         val arg0 = buffer.int
         val arg1 = buffer.int
         val length = buffer.int
-        buffer.int
+        buffer.int // data_check
+        val magic = buffer.int
         val payload = ByteArray(length)
         input.readFully(payload)
-        return DevicePacket(command, arg0, arg1, payload)
+        val packet = DevicePacket(command, arg0, arg1, payload)
+        check(packet.hasValidMagic(magic)) { "包头 magic 非法：command=0x%08x magic=0x%08x".format(command, magic) }
+        return packet
     }
 
     @Test
@@ -364,6 +371,9 @@ class WirelessAdbTest {
                     val connect = readPacket(plainIn)
                     check(connect.arg1 == AdbConnection.MAX_PAYLOAD) { "前奏 CNXN maxdata 不符" }
                     writePacket(plainOut, 0x534c5453, 0x01000000, 0, ByteArray(0)) // STLS
+                    // 官方客户端会回一个 STLS，adbd 收到后才开始 TLS 握手（adb.cpp A_STLS 分支）
+                    val echo = readPacket(plainIn)
+                    check(echo.command == 0x534c5453 && echo.payload.isEmpty()) { "客户端应回一个无负载的 STLS，实际 0x%08x".format(echo.command) }
                     val socket = serverContext.socketFactory.createSocket(raw, "127.0.0.1", raw.port, false) as SSLSocket
                     socket.use {
                         socket.useClientMode = false

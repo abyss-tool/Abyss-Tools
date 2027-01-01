@@ -152,7 +152,7 @@ class WirelessSelfConnectMatrixTest {
         // ── 场景②⑩：连接通道 → id 读回 = shell 域 uid 2000（恒非 root）──
         val connectPort = currentConnectPort()
         assertTrue("[UI] 应能从无线调试界面取得连接端口", connectPort > 0)
-        log("[PROTO] 连接目标：${'$'}{connectAddress.first}:${'$'}connectPort（与 adbd 侧 adbwifi 端口对账用）")
+        log("[PROTO] 连接目标：${connectAddress.first}:$connectPort（与 adbd 侧 adbwifi 端口对账用）")
         val idResult = wireless.shell(connectAddress.first, connectPort, ID)
         assertTrue("[PROTO] 配对后连接应成功（实际 $idResult）", idResult is WirelessAdb.Outcome.Shell)
         idResult as WirelessAdb.Outcome.Shell
@@ -286,6 +286,9 @@ class WirelessSelfConnectMatrixTest {
                 return true
             }
         }
+        // 未开态界面（API 31 实证）：「Use wireless debugging」行本身可点，点它即打开
+        device.findObject(By.textContains("Use wireless debugging"))?.let { it.click(); return true }
+        device.findObject(By.textContains("要使用无线调试"))?.let { it.click(); return true }
         // API 30 形态：开发者选项列表的行内开关
         openDevOptions()
         val entry = findWirelessDebuggingEntry() ?: return false
@@ -371,8 +374,15 @@ class WirelessSelfConnectMatrixTest {
         Thread.sleep(1_500)
     }
 
-    /** 无线调试界面判据：配对入口文本（两种形态都在本界面；开发者选项列表不含它）。 */
-    private fun onWirelessDebuggingScreen(): Boolean = findPairingEntry() != null
+    /**
+     * 无线调试界面判据：配对入口文本（两种形态都在本界面；开发者选项列表不含它）。
+     * 开关未开时界面没有配对入口，只有「Use wireless debugging」说明（API 31 实证）——
+     * 这同样是本界面，必须认出来，用户旅程兜底才能在这一页拨开关。
+     */
+    private fun onWirelessDebuggingScreen(): Boolean =
+        findPairingEntry() != null ||
+            device.findObject(By.textContains("Use wireless debugging")) != null ||
+            device.findObject(By.textContains("要使用无线调试")) != null
 
     private fun findWirelessDebuggingEntry() =
         device.findObject(By.textContains("Wireless debugging"))
