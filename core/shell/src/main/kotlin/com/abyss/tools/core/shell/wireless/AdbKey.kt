@@ -19,7 +19,8 @@ import java.util.TimeZone
  * adb 客户端密钥：RSA-2048，配套一张自签名证书（TLS 1.3 客户端证书），
  * 以及 Android 公钥编码（adb_keys 里保存的就是它的 Base64）。
  *
- * 私钥只留在应用私有目录（经 [AdbKeyStore] 注入落盘位置），不出设备。
+ * 私钥由 [AdbKeyStore] 注入的存储保管（生产 = AndroidKeyStore 系统安全密钥库，密钥材料
+ * 不可导出、不出安全硬件/keystore 守护进程——DL-029 工作包 A）。
  */
 class AdbKey(val keyPair: KeyPair, val certificateDer: ByteArray, val certificatePem: ByteArray) {
 
