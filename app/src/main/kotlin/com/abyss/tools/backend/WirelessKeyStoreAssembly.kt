@@ -53,19 +53,19 @@ object WirelessKeyStoreAssembly {
     /** 配对成功后清除迁移提示（重新配对完成即恢复正常文案）。 */
     fun clearRePairNote(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().remove(KEY_RE_PAIR_NOTE).commit()
+            .edit().remove(KEY_RE_PAIR_NOTE).apply() // 同上：异步落盘足够（UI 提示语义，审计另有 DiagnosticsLog）
     }
 
     private fun onMigrationEvent(context: Context, event: MigratingAdbKeyStore.MigrationEvent) {
         when (event) {
             is MigratingAdbKeyStore.MigrationEvent.LegacyWiped -> {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit().putString(KEY_RE_PAIR_NOTE, RE_PAIR_NOTE_TEXT).commit()
+                    .edit().putString(KEY_RE_PAIR_NOTE, RE_PAIR_NOTE_TEXT).apply() // 复审 F-L：调用线程可能是主线程（snapshot 触达）——异步落盘，防 StrictMode/ANR
                 log(context, "配对密钥已升级为系统安全密钥库（AndroidKeyStore）；旧文件密钥已安全擦除，需要重新配对一次")
             }
             is MigratingAdbKeyStore.MigrationEvent.LegacyWipeFailed -> {
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                    .edit().putString(KEY_RE_PAIR_NOTE, WIPE_FAILED_NOTE_TEXT).commit()
+                    .edit().putString(KEY_RE_PAIR_NOTE, WIPE_FAILED_NOTE_TEXT).apply()
                 log(context, "旧配对密钥文件擦除失败（${event.cause.message ?: event.cause.javaClass.simpleName}）——保持未配对态并重试，不回退旧钥")
             }
         }

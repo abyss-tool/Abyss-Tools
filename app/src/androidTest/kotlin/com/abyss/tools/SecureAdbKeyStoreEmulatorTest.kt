@@ -3,18 +3,23 @@ package com.abyss.tools
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.abyss.tools.backend.SecureAdbKeyStore
 import com.abyss.tools.core.shell.wireless.AdbKey
+import com.abyss.tools.core.shell.wireless.AdbKeyManager
 import com.abyss.tools.core.shell.wireless.SingleKeyX509KeyManager
 import com.abyss.tools.core.shell.wireless.WirelessAdb
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
+import java.net.ServerSocket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.PrivateKey
 import java.security.SecureRandom
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
+import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
@@ -34,7 +39,12 @@ import org.junit.runner.RunWith
  * **证据口径（A4 三层纪律）**：模拟器 keystore 为**软件 KeyMint**——本类通过 =
  * 「AndroidKeyStore 系统密钥库在该 API 版本可用且签名/TLS 链路成立」，**不是硬件安全模块
  * 验证**（安全等级经 [SecureAdbKeyStore.securityLevelDescription] 如实登记）；真机恒 UNTESTED
- * （真机台账 M7-T 项另行覆盖）。
+ * （真机台账 M7-T9 另行覆盖）。
+ *
+ * **复审 F-A 教训（在案）**：服务端 KeyManager 必须能应答 server alias——Conscrypt 服务端
+ * `configureServerCertificate → setCertificate(null)` 提前返回、不配置证书 → 服务端握手必败。
+ * 本类服务端一律走 `KeyManagerFactory`（PKCS12——Conscrypt 在 Android 上的注册面）或
+ * 应答 server alias 的专用 KeyManager。
  */
 @RunWith(AndroidJUnit4::class)
 class SecureAdbKeyStoreEmulatorTest {
@@ -57,7 +67,12 @@ class SecureAdbKeyStoreEmulatorTest {
         val key = store.createNew()
         assertTrue("公钥串应非空", key.publicKeyString.isNotEmpty())
         assertEquals("重复读取应返回同一身份", key.publicKeyString, store.load()?.publicKeyString)
-        assertEquals("指数须为 65537（AndroidPubkey 硬要求）", 65537, (key.publicKey as java.security.interfaces.RSAPublicKey).publicExponent.toInt())
+        assertEquals(
+            "指数须为 65537（AndroidPubkey 硬要求——生成侧 F4 钉死的互证）",
+            65537,
+            (key.publicKey as java.security.interfaces.RSAPublicKey).publicExponent.toInt(),
+        )
+        assertEquals("密钥须为 RSA", "RSA", key.privateKey.algorithm)
     }
 
     /**
@@ -65,7 +80,8 @@ class SecureAdbKeyStoreEmulatorTest {
      *  - PSS：AndroidKeyStore 提供者族不注册通用 "RSASSA-PSS"（AOSP 注册表仅摘要专名）——
      *    对 keystore 密钥必须用平台专名 **"SHA256withRSA/PSS"**（参数由平台固定）；
      *  - PKCS1：专名 "SHA256withRSA" 两类提供者均已注册。
-     * keystore PSS 参数的 RFC 8446 合规性（salt=摘要长）由配对通道握手测试与真实 adbd 矩阵裁决。
+     * keystore PSS 参数的 RFC 8446 合规性（salt=摘要长）由配对通道握手测试（本类）与
+     * 真实 adbd 矩阵（WirelessSelfConnectMatrixTest）裁决。
      */
     @Test
     fun keystoreKeySignsWithPlatformPssNameAndPkcs1() {
@@ -85,17 +101,15 @@ class SecureAdbKeyStoreEmulatorTest {
 
         // 通用名 "RSASSA-PSS" 对不透明密钥必须不可用（F-1 负例——路由进错误提供者时 initSign 拒绝）
         try {
-            val wrongProvider = java.security.Signature.getInstance("RSASSA-PSS").apply {
+            val misrouted = java.security.Signature.getInstance("RSASSA-PSS").apply {
                 initSign(key.privateKey)
                 update(content)
                 sign()
             }
-            // 某些运行时若给不透明密钥兜底成功，则说明平台注册面与本仓假设不符——如实登记为红灯
-            throw AssertionError("通用 RSASSA-PSS 不应对 keystore 密钥可用（F-1 假设被证伪，须复核路由）: $wrongProvider")
+            throw AssertionError("通用 RSASSA-PSS 不应对 keystore 密钥可用（F-1 假设被证伪，须复核路由）: $misrouted")
         } catch (expected: Exception) {
-            // 预期：InvalidKeyException / NoSuchAlgorithmException 之一（按平台实现而定）
             assertTrue(
-                "预期 InvalidKeyException/NoSuchAlgorithmException（实际 ${expected.javaClass.simpleName}）",
+                "预期 InvalidKeyException/NoSuchAlgorithmException 之一（实际 ${expected.javaClass.simpleName}）",
                 expected is java.security.InvalidKeyException || expected is java.security.NoSuchAlgorithmException,
             )
         }
@@ -117,26 +131,13 @@ class SecureAdbKeyStoreEmulatorTest {
      * 完成 ClientHello → 服务端 CertificateRequest → 客户端 Certificate + CertificateVerify
      * （F-1 修正后的平台专名 PSS 签名）→ Finished 全链——由 **Conscrypt/BoringSSL 严格校验方**
      * 裁决 keystore PSS 参数的 TLS 1.3 合规性（salt 语义在 JVM 上无证明力，必须在此验；
-     * 最终裁决仍以真实 adbd 矩阵为准）。
+     * 最终裁决仍以真实 adbd 矩阵为准）。服务端 KeyManager 经 KeyManagerFactory（复审 F-A）。
      */
     @Test
     fun keystoreKeyCompletesPairingChannelHandshakeAgainstConscryptServer() {
         val clientKey = store.createNew()
         val serverKey = AdbKey.generate()
-        val certificateFactory = CertificateFactory.getInstance("X.509")
-        val serverCertificate = certificateFactory.generateCertificate(ByteArrayInputStream(serverKey.certificateDer)) as X509Certificate
-
-        val context = SSLContext.getInstance("TLS").apply {
-            init(
-                arrayOf(SingleKeyX509KeyManager("server", serverKey.privateKey, arrayOf(serverCertificate))),
-                arrayOf<TrustManager>(AcceptAllTrustManager()),
-                SecureRandom(),
-            )
-        }
-        val server = context.serverSocketFactory.createServerSocket(0) as SSLServerSocket
-        server.enabledProtocols = arrayOf("TLSv1.3")
-        server.needClientAuth = true // 触发 CertificateRequest → 客户端必须以 keystore 密钥签名 CV
-
+        val server = tlsServer(serverKey, trustedClientCertificateDer = null, needClientAuth = true)
         val failure = arrayOf<Throwable?>(null)
         val serverThread = Thread {
             runCatching {
@@ -157,56 +158,156 @@ class SecureAdbKeyStoreEmulatorTest {
                 clientCertificateDer = clientKey.certificateDer,
                 clientPrivateKey = clientKey.privateKey,
             )
-            client.handshake() // 全链：ClientHello → 服务端 CertificateRequest → 客户端 CV（平台专名 PSS）
+            client.handshake() // 全链：ClientHello → CertificateRequest → 客户端 CV（平台专名 PSS）
         }
         serverThread.join(20_000)
         server.close()
         failure[0]?.let { throw AssertionError("Conscrypt 服务端拒绝 keystore 客户端（CV 签名不合规——须复核平台 PSS 参数）", it) }
     }
 
-    /** 全放行 TrustManager（仅测试服务端用——客户端证书由 needClientAuth 的校验路径裁决）。 */
-    private class AcceptAllTrustManager : X509TrustManager {
-        override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) {
-            // 服务端信任面不设限——CV 签名的密码学校验由 TLS 栈严格路径承担
-        }
+    /**
+     * 关键在机实证（复审 F-B 恢复）：keystore 不可导出私钥完成 **连接通道全链往返**——
+     * Conscrypt TLS 1.3 服务端（要求客户端证书、只信任 keystore 自签证书，镜像 adbd
+     * 「只认已配对公钥」语义）→ ADB 报文 → [WirelessAdb.shell] 读回 uid=2000。
+     * 覆盖 [SingleKeyX509KeyManager] 客户端装配 + keystore 私钥的 TLS RSA-PSS 代理签名
+     * （官方背书的 JSSE 内部路径）。
+     */
+    @Test
+    fun keystoreKeyCompletesConnectionChannelTlsRoundTrip() {
+        val clientKey = store.createNew()
+        val serverKey = AdbKey.generate()
+        val outcome = runAdbShellAgainst(serverKey, trustedClientCertificateDer = clientKey.certificateDer, wireless = WirelessAdb(AdbKeyManager(store)))
 
-        override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) = Unit
-
-        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        assertTrue("keystore 密钥的连接通道往返应为 Shell，实际 $outcome", outcome is WirelessAdb.Outcome.Shell)
+        outcome as WirelessAdb.Outcome.Shell
+        assertEquals(0, outcome.exitCode)
+        assertEquals("uid=2000(shell)", outcome.stdout)
     }
 
-    // ── TLS 1.3 假设备（镜像 adbd：needClientAuth + 证书白名单）──────────────────
+    /** 未配对语义（F-B 恢复）：客户端证书不在信任面 → 握手失败（镜像「系统侧撤销授权」后的连接行为）。 */
+    @Test
+    fun untrustedClientCertificateIsRejectedOnConnectionChannel() {
+        val stranger = SecureAdbKeyStore("$TEST_ALIAS-stranger").apply { delete() }
+        try {
+            val strangerKey = stranger.createNew()
+            val outcome = runAdbShellAgainst(
+                AdbKey.generate(),
+                trustedClientCertificateDer = AdbKey.generate().certificateDer,
+                wireless = WirelessAdb(AdbKeyManager(stranger)),
+            )
 
-    private fun runRoundTrip(
-        trustedClientCertificateDer: ByteArray,
-        clientStore: SecureAdbKeyStore,
-        serverKey: AdbKey,
-    ): WirelessAdb.Outcome {
+            assertTrue("未授权客户端必须失败，实际 $outcome", outcome is WirelessAdb.Outcome.Failed)
+        } finally {
+            stranger.delete()
+        }
+    }
+
+    /** 撤销与新身份（F-B 恢复）：删除 → 无钥 → 再生成 = 新身份（须重新配对）。 */
+    @Test
+    fun deleteClearsEntryAndRegenerationCreatesNewIdentity() {
+        val first = store.createNew()
+        store.delete()
+        assertEquals("删除后应按无钥处理", null, store.load())
+        val second = store.createNew()
+        assertNotEquals("重新生成 = 新身份（须重新配对）", first.publicKeyString, second.publicKeyString)
+    }
+
+    /**
+     * 安全等级如实登记（F-B 恢复 + 复审 F-M 口径）：API 31+ 应给出具体等级（TEE/STRONGBOX/
+     * SOFTWARE）；API 30 平台无公开查询接口 → 如实 UNKNOWN（同样算诚实登记）。
+     */
+    @Test
+    fun securityLevelDescriptionIsReportedHonestly() {
+        store.createNew()
+        val description = store.securityLevelDescription()
+        val specificLevel = description.contains("TRUSTED_ENVIRONMENT") || description.contains("STRONGBOX") ||
+            description.contains("SOFTWARE")
+        val honestUnknownOnApi30 = android.os.Build.VERSION.SDK_INT < 31 && description.startsWith("UNKNOWN")
+        assertTrue(
+            "安全等级应如实登记（API 31+ = 具体等级；API 30 = 如实 UNKNOWN）：$description",
+            specificLevel || honestUnknownOnApi30,
+        )
+    }
+
+    // ── 服务端装配（复审 F-A：KeyManagerFactory，镜像 JVM 互通测试写法）──────────
+
+    /** TLS 1.3 服务端：服务器证书由 KeyManagerFactory 提供；needClientAuth 时校验客户端证书。 */
+    private fun tlsServer(serverKey: AdbKey, trustedClientCertificateDer: ByteArray?, needClientAuth: Boolean): SSLServerSocket {
         val certificateFactory = CertificateFactory.getInstance("X.509")
-        val trustedClient = certificateFactory.generateCertificate(ByteArrayInputStream(trustedClientCertificateDer)) as X509Certificate
-        val serverCertificate = certificateFactory.generateCertificate(ByteArrayInputStream(serverKey.certificateDer)) as X509Certificate
-
-        val context = SSLContext.getInstance("TLS").apply {
-            init(
-                arrayOf(SingleKeyX509KeyManager("server", serverKey.privateKey, arrayOf(serverCertificate))),
-                arrayOf<TrustManager>(PinnedClientTrustManager(trustedClient)),
-                SecureRandom(),
+        val password = SERVER_PASSWORD.toCharArray()
+        val keyStore = KeyStore.getInstance("PKCS12").apply {
+            load(null, null)
+            setKeyEntry(
+                "server",
+                serverKey.privateKey,
+                password,
+                arrayOf(certificateFactory.generateCertificate(ByteArrayInputStream(serverKey.certificateDer))),
             )
         }
+        val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(keyStore, password)
+        }.keyManagers
+        val trustManagers = if (trustedClientCertificateDer != null) {
+            val pinned = certificateFactory.generateCertificate(ByteArrayInputStream(trustedClientCertificateDer)) as X509Certificate
+            arrayOf<TrustManager>(PinnedClientTrustManager(pinned))
+        } else {
+            arrayOf<TrustManager>(AcceptAllTrustManager())
+        }
+        val context = SSLContext.getInstance("TLS").apply { init(keyManagers, trustManagers, SecureRandom()) }
         val server = context.serverSocketFactory.createServerSocket(0) as SSLServerSocket
         server.enabledProtocols = arrayOf("TLSv1.3")
-        server.needClientAuth = true
+        server.needClientAuth = needClientAuth
+        return server
+    }
+
+    /**
+     * 假设备脚本（r7～r9 修正后的真实连接通道协议）：明文收 CNXN → 回 STLS →
+     * 同连接 server 模式 TLS（wrap + setUseClientMode(false)）→ TLS 内先发 CNXN →
+     * OPEN/OKAY/WRTE/CLSE 读回 uid=2000。镜像 adbd `handle_new_connection`/`send_tls_request`/
+     * `adbd_wifi_secure_connect` 的时序。
+     */
+    private fun runAdbShellAgainst(serverKey: AdbKey, trustedClientCertificateDer: ByteArray?, wireless: WirelessAdb): WirelessAdb.Outcome {
+        val certificateFactory = CertificateFactory.getInstance("X.509")
+        val password = SERVER_PASSWORD.toCharArray()
+        val keyStore = KeyStore.getInstance("PKCS12").apply {
+            load(null, null)
+            setKeyEntry(
+                "server",
+                serverKey.privateKey,
+                password,
+                arrayOf(certificateFactory.generateCertificate(ByteArrayInputStream(serverKey.certificateDer))),
+            )
+        }
+        val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(keyStore, password)
+        }.keyManagers
+        val trustManagers = if (trustedClientCertificateDer != null) {
+            val pinned = certificateFactory.generateCertificate(ByteArrayInputStream(trustedClientCertificateDer)) as X509Certificate
+            arrayOf<TrustManager>(PinnedClientTrustManager(pinned))
+        } else {
+            arrayOf<TrustManager>(AcceptAllTrustManager())
+        }
+        val serverContext = SSLContext.getInstance("TLS").apply { init(keyManagers, trustManagers, SecureRandom()) }
+        val server = ServerSocket(0)
         val failure = arrayOf<Throwable?>(null)
         val device = Thread {
             runCatching {
                 server.accept().use { raw ->
-                    val socket = raw as SSLSocket
-                    socket.soTimeout = 20_000
-                    val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
-                    val output = BufferedOutputStream(socket.getOutputStream())
-                    val connect = readPacket(input)
-                    check(connect.arg1 == com.abyss.tools.core.shell.wireless.AdbConnection.MAX_PAYLOAD)
-                    writePacket(output, 0x4e584e43, 0x01000001, com.abyss.tools.core.shell.wireless.AdbConnection.MAX_PAYLOAD, "device::ro.product.name=emu;features=shell_v2".toByteArray())
+                    raw.soTimeout = 20_000
+                    val plainIn = DataInputStream(BufferedInputStream(raw.getInputStream()))
+                    val plainOut = BufferedOutputStream(raw.getOutputStream())
+                    val connect = readPacket(plainIn)
+                    check(connect.arg1 == com.abyss.tools.core.shell.wireless.AdbConnection.MAX_PAYLOAD) { "前奏 CNXN maxdata 不符" }
+                    writePacket(plainOut, 0x534c5453, 0x01000000, 0, ByteArray(0)) // STLS
+                    val socket = serverContext.socketFactory.createSocket(raw, "127.0.0.1", raw.port, false) as SSLSocket
+                    socket.use {
+                        socket.useClientMode = false
+                        socket.needClientAuth = true
+                        socket.enabledProtocols = arrayOf("TLSv1.3")
+                        socket.startHandshake()
+                        val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+                        val output = BufferedOutputStream(socket.getOutputStream())
+                        writePacket(output, 0x4e584e43, 0x01000001, com.abyss.tools.core.shell.wireless.AdbConnection.MAX_PAYLOAD, "device::ro.product.name=emu;features=shell_v2".toByteArray())
                     val open = readPacket(input)
                     check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
                     writePacket(output, 0x59414b4f, 100, open.arg0, ByteArray(0))
@@ -214,12 +315,13 @@ class SecureAdbKeyStoreEmulatorTest {
                     check(readPacket(input).command == 0x59414b4f)
                     writePacket(output, 0x45545257, 100, open.arg0, byteArrayOf(3, 0))
                     writePacket(output, 0x45534c43, 100, open.arg0, ByteArray(0))
+                    }
                 }
             }.onFailure { failure[0] = it }
         }
         device.start()
-        val wireless = WirelessAdb(com.abyss.tools.core.shell.wireless.AdbKeyManager(clientStore))
-        val outcome = wireless.shell("127.0.0.1", server.localPort, "id", 20_000)
+        val port = server.localPort
+        val outcome = wireless.shell("127.0.0.1", port, "id", 20_000)
         device.join(20_000)
         server.close()
         if (outcome is WirelessAdb.Outcome.Shell) failure[0]?.let { throw AssertionError("假设备线程失败", it) }
@@ -236,6 +338,13 @@ class SecureAdbKeyStoreEmulatorTest {
 
         override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) = Unit
 
+        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+    }
+
+    /** 全放行 TrustManager（服务端信任面不设限——客户端 CV 的密码学校验由 TLS 栈承担）。 */
+    private class AcceptAllTrustManager : X509TrustManager {
+        override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) = Unit
+        override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) = Unit
         override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
     }
 
@@ -269,7 +378,8 @@ class SecureAdbKeyStoreEmulatorTest {
     }
 
     companion object {
-        /** 测试别名——与生产别名隔离，避免触碰真实配对状态。 */
+        /** 测试别名——与生产别名隔离，避免触碰真实配对状态（复审 F-13 硬性要求）。 */
         private const val TEST_ALIAS: String = "test-abyss-adb-wireless"
+        private const val SERVER_PASSWORD: String = "server"
     }
 }

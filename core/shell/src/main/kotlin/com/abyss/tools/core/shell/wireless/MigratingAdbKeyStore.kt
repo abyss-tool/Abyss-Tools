@@ -59,8 +59,11 @@ class MigratingAdbKeyStore(
     }
 
     override fun delete() {
-        runCatching { secure.delete() }
+        // 复审 F-D：先收口旧钥（幂等、安全——不因安全库故障而漏清），再执行安全库删除；
+        // 安全库删除失败原样上抛（撤销配对经 forgetPairing 的 runCatching → Result.failure →
+        // 界面如实失败）——不得静默吞掉让「已撤销」虚标。「条目干净不存在」由实现侧幂等处理。
         wipeLegacyOnce()
+        secure.delete()
     }
 
     /** 旧钥是否仍可读（迁移未收口——供 UI 呈现「须重新配对」提示与诊断）。 */
@@ -71,9 +74,11 @@ class MigratingAdbKeyStore(
 
     private fun wipeLegacyOnce() {
         val source = legacy ?: return
-        if (wiped.get()) return
+        // 复审 F-F：已收口后旧文件「复活」（手工恢复等异常态）允许重擦——否则 createNew 的
+        // 阻断会永久化而「请稍后重试」永不成立；正常路径不受影响（无复活即零额外动作）
+        if (wiped.get() && !legacyPending()) return
         synchronized(wipeLock) {
-            if (wiped.get()) return
+            if (wiped.get() && !legacyPending()) return
             val hadUsableLegacyKey = runCatching { source.load() != null }.getOrDefault(false)
             try {
                 source.delete() // 幂等：无可读密钥也执行（顺带清掉损坏的残留文件）

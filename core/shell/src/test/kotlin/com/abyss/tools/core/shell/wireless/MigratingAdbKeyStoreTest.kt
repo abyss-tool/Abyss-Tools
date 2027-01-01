@@ -2,6 +2,7 @@ package com.abyss.tools.core.shell.wireless
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -149,8 +150,9 @@ class MigratingAdbKeyStoreTest {
         assertFalse(store.legacyPending())
     }
 
+    /** 复审 F-D 语义：安全库删除失败 → 上抛（撤销不得静默虚标）；旧钥收口仍先行完成。 */
     @Test
-    fun deleteFailureInSecureStoreDoesNotBlockLegacyWipe() {
+    fun deleteFailureInSecureStorePropagatesAfterLegacyWipe() {
         val legacy = FakeStore().apply { key = AdbKey.generate() }
         val secure = FakeStore().apply {
             key = AdbKey.generate()
@@ -158,8 +160,13 @@ class MigratingAdbKeyStoreTest {
         }
         val store = MigratingAdbKeyStore(legacy, secure)
 
-        store.delete() // 安全库删除失败被吞（撤销幂等），旧钥擦除照常收口
-        assertNull(legacy.key)
+        try {
+            store.delete()
+            throw AssertionError("安全库删除失败应上抛（撤销语义不得静默）")
+        } catch (expected: IOException) {
+            assertNull("旧钥擦除应先于失败传播完成", legacy.key)
+            assertNotNull("安全库条目仍在（如实未撤销）", secure.key)
+        }
     }
 
     @Test
@@ -274,6 +281,43 @@ class MigratingAdbKeyStoreTest {
 
         assertEquals(1, legacy.deletes.get())
         assertEquals(1, recorder.wiped)
+    }
+
+    /** 复审 F-D：安全库删除失败必须传播——撤销配对不得静默虚标「已撤销」。 */
+    @Test
+    fun secureDeleteFailurePropagatesInsteadOfSilentSuccess() {
+        val legacy = FakeStore()
+        val secure = FakeStore().apply {
+            key = AdbKey.generate()
+            failDelete = true
+        }
+        val store = MigratingAdbKeyStore(legacy, secure)
+
+        try {
+            store.delete()
+            throw AssertionError("安全库删除失败应上抛（撤销语义不得静默）")
+        } catch (expected: IOException) {
+            assertNotNull("安全库条目应仍在（未误删成功态）", secure.key)
+        }
+    }
+
+    /** 复审 F-F：擦除收口后旧文件「复活」→ 重擦并恢复放行（阻断不死锁）。 */
+    @Test
+    fun resurrectedLegacyFileIsReWipedInsteadOfDeadlocking() {
+        val legacy = FakeStore().apply { key = AdbKey.generate() }
+        val secure = secureWith(null)
+        val recorder = Recorder()
+        val store = MigratingAdbKeyStore(legacy, secure, recorder::record)
+
+        assertNull(store.load()) // 首触达：擦除收口
+        assertEquals(1, recorder.wiped)
+
+        legacy.key = AdbKey.generate() // 异常态：旧文件复活
+        assertTrue(store.legacyPending())
+        val fresh = store.createNew() // F-F：重擦（而非永久阻断）→ 生成放行
+        assertSame(fresh, secure.key)
+        assertNull(legacy.key)
+        assertEquals(2, recorder.wiped)
     }
 
     @Test
