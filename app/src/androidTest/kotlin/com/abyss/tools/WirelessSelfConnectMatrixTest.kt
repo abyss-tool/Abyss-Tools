@@ -80,7 +80,9 @@ class WirelessSelfConnectMatrixTest {
         // 开发者选项真身 activity 清单默认 enabled="false"（仅用户「7 次点版本号」旅程
         // 会翻转组件状态——API 30 Settings 清单实证；外部 settings 直写不翻转）。
         // shell 域持有 CHANGE_COMPONENT_ENABLED_STATE → pm enable 使深链解析到真身。
-        val pmOut = shellCommand("pm enable com.android.settings/com.android.settings.Settings\$DevelopmentSettingsDashboardActivity")
+        // 组件名必须单引号包裹：内含的 $ 若裸传给 sh 会被当变量展开成空（r4 实证——
+        // pm 收到无效组件名、错误进 stderr 被吞、输出为空）
+        val pmOut = shellCommand("pm enable 'com.android.settings/com.android.settings.Settings\$DevelopmentSettingsDashboardActivity'")
         log("[UI] pm enable 开发者选项组件：${pmOut.trim()}")
         shellCommand("input keyevent KEYCODE_HOME")
     }
@@ -199,6 +201,11 @@ class WirelessSelfConnectMatrixTest {
      */
     private fun setWirelessDebugging(enabled: Boolean): Boolean {
         shellCommand("settings put global adb_wifi_enabled ${if (enabled) "1" else "0"}")
+        if (enabled) {
+            // r4 实证：secure 网络信任对话框由设置直写**异步**触发（约 1～2s 后弹出），模态
+            // 遮挡一切导航目标——必须先消化对话框再导航，否则入口搜索必然落空
+            digestNetworkConsentDialogs()
+        }
         if (!openWirelessDebuggingScreen()) return false
         if (!enabled) {
             return waitFor(15_000) { wirelessAddressOnScreen() == null }
@@ -233,10 +240,30 @@ class WirelessSelfConnectMatrixTest {
         // 理由：对话框可能不出现（已信任网络 / 非 secure 构建使能不走闸门）——找不到即 no-op，
         // 多策略点击彼此独立，任何单项失败都不应中断旅程
         runCatching {
-            device.findObject(By.text("Always allow"))?.click()
-                ?: device.findObject(By.text("Allow"))?.click()
-            device.findObject(By.text("始终允许"))?.click()
-                ?: device.findObject(By.text("允许"))?.click()
+            val positive = device.findObject(By.text("Always allow"))
+                ?: device.findObject(By.text("Allow"))
+                ?: device.findObject(By.text("始终允许"))
+                ?: device.findObject(By.text("允许"))
+            if (positive != null) {
+                positive.click()
+            } else if (consentDialogPresent()) {
+                // 本地化变体兜底：标准 AlertDialog 积极键（button2=右键惯例）
+                device.findObject(By.res("android", "button2"))?.click()
+                    ?: device.findObject(By.res("android", "button1"))?.click()
+            }
+        }
+    }
+
+    /** 网络信任确认对话框在场判定（标题匹配——r4 dump 实证标题文本）。 */
+    private fun consentDialogPresent(): Boolean =
+        device.findObject(By.textContains("Allow wireless debugging")) != null ||
+            device.findObject(By.textContains("在此网络进行无线调试")) != null
+
+    /** 设置直写后异步弹出的确认对话框轮询消化（出现即点允许；窗口内无对话框即自然通过）。 */
+    private fun digestNetworkConsentDialogs() {
+        repeat(4) {
+            handleNetworkConsentDialog()
+            Thread.sleep(700)
         }
     }
 
@@ -270,6 +297,7 @@ class WirelessSelfConnectMatrixTest {
         var entry = findWirelessDebuggingEntry()
         var attempts = 0
         while (entry == null && attempts < 12) {
+            handleNetworkConsentDialog() // 防御：确认对话框可能遮挡入口（r4 实证）
             device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 40)
             Thread.sleep(400)
             entry = findWirelessDebuggingEntry()
@@ -392,7 +420,7 @@ class WirelessSelfConnectMatrixTest {
         try {
             val output = ByteArrayOutputStream()
             device.dumpWindowHierarchy(output)
-            log("[UI] 层级证据（$tag）：\n${output.toString("UTF-8").take(4000)}")
+            log("[UI] 层级证据（$tag）：\n${output.toString("UTF-8").take(12000)}")
         } catch (t: Throwable) {
             log("[UI] 层级证据采集失败（$tag）：${t.message}")
         }
