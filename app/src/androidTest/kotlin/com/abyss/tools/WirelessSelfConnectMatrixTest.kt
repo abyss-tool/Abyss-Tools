@@ -66,9 +66,16 @@ class WirelessSelfConnectMatrixTest {
         shellCommand("input keyevent KEYCODE_HOME")
     }
 
-    /** 模拟器判定：与 DeviceOwnerPathTest 同源事实（generic 指纹 / Emulator 型号）。 */
+    /**
+     * 模拟器判定：DeviceOwnerPathTest 完整同源判据。首版矩阵只查指纹/型号，六个 API
+     * 版本腿全部被误判为真机而 SKIP（新版模拟器镜像 FINGERPRINT/MODEL 均不含 generic/
+     * Emulator 字样）——PRODUCT/HARDWARE 三条件是同一批镜像上 DeviceOwnerPathTest 能
+     * 正确识别的关键，缺一不可。
+     */
     private fun isEmulator(): Boolean =
-        Build.FINGERPRINT.startsWith("generic") || Build.MODEL.contains("Emulator", ignoreCase = true)
+        Build.FINGERPRINT.startsWith("generic") || Build.MODEL.contains("Emulator", ignoreCase = true) ||
+            Build.PRODUCT.contains("sdk_gphone") || Build.HARDWARE.contains("goldfish") ||
+            Build.HARDWARE.contains("ranchu")
 
     @Test
     fun wirelessSelfConnectFullLifecycleOnThisApiLevel() {
