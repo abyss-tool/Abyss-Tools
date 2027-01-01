@@ -52,7 +52,7 @@ dependencies {
 
     // zxing core：纯 JVM 条码引擎（零 Android 依赖，QR / Code 128 / EAN-13 / UPC-A / ITF）。
     // 版本 3.5.3 按任务规格以字符串坐标直写，不进 version catalog。
-    implementation("com.google.zxing:core:3.5.4")
+    implementation("com.google.zxing:core:3.6.0")
 
     // 历史记录持久化（filesDir/qr-craft/history.json）
     implementation(libs.kotlinx.serialization.json)
