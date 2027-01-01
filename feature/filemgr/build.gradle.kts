@@ -54,5 +54,12 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
+    // 文件管理器引擎层：zip 读写用 zip4j（加密 zip 的 ZipCrypto / AES 读取），
+    // tar / tar.gz / tar.bz2 / tar.xz / 7z 读取用 commons-compress，xz 解码复用
+    // 仓库既有的 org.tukaani:xz（与 archivelab 同一套坐标与版本，理由见版本目录注释）。
+    implementation(libs.zip4j)
+    implementation(libs.commons.compress)
+    implementation(libs.xz)
+
     testImplementation(libs.junit)
 }

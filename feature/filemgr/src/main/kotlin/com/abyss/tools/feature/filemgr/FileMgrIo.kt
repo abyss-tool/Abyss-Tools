@@ -10,9 +10,16 @@ import android.os.StatFs
 import android.provider.DocumentsContract
 import androidx.core.content.FileProvider
 import com.abyss.tools.core.shell.ShellGateway
+import java.io.Closeable
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Android 侧文件 IO 收口（N-FM-001，纪律对齐 ArchiveLabIo：纯 JVM 内核只认
@@ -475,6 +482,234 @@ internal object FileMgrIo {
     fun guessMime(name: String): String =
         java.net.URLConnection.guessContentTypeFromName(name) ?: "application/octet-stream"
 
+    // ── 引擎追加：统一读入口 / 打包来源收集 / 自定义书签 ─────────────
+
+    private const val KEY_BOOKMARKS = "bookmarks"
+
+    /** 自定义书签色点索引范围（与页面色板 5 色对齐，越界读写时收敛）。 */
+    private val BOOKMARK_COLORS = 0..4
+
+    /** 目录树展开（打包来源收集）的节点上限：巨型目录防卡死，超出如实报错。 */
+    private const val COLLECT_NODE_CAP = 5000
+
+    /** shell 暂存文件名的唯一序号（同名行并发打开互不覆盖）。 */
+    private val stageSequence = AtomicLong(0)
+
+    /** 统一读入口的句柄：stream 用完必须 [close]（同时删掉 shell 暂存件）。 */
+    class Opened(val stream: InputStream, val staged: File?) : Closeable {
+        override fun close() {
+            try {
+                stream.close()
+            } finally {
+                staged?.delete()
+            }
+        }
+    }
+
+    /**
+     * 按位置通道打开一个文件行的只读流（哈希 / 解压 / 打包的统一来源入口）。
+     *  - SAF：[openSafInput]；Local：FileInputStream（超过 [maxBytes] 抛 IOException）；
+     *    Shell：[shellToAppFile] 暂存到 [previewStageDir] 后再 FileInputStream
+     *    （暂存件随 [Opened.close] 删除；暂存上限即 [maxBytes]，超限在暂存阶段如实拒绝）；
+     *  - 三个通道的流都套了读上限：超过 [maxBytes] 抛 IOException，绝不静默截断；
+     *  - shell 分块暂存是阻塞式的（契约要求非挂起签名，内部 runBlocking），
+     *    调用方须在 Dispatchers.IO 上调用，不要在主线程调用。
+     */
+    fun openInput(context: Context, gateway: ShellGateway, loc: FsLocation, row: FsRow, maxBytes: Long): Result<Opened> = runCatching {
+        require(maxBytes >= 0L) { "读取上限不能为负：$maxBytes" }
+        if (row.isDir) throw IOException("只能读取文件，目录请先用 collectSafFiles / collectLocalFiles 展开：${row.name}")
+        val known = row.sizeBytes
+        if (known != null && known > maxBytes) {
+            throw IOException("文件 ${FsBytes.format(known)} 超过上限 ${FsBytes.format(maxBytes)}，已拒绝")
+        }
+        val limitMessage = "文件超出读取上限 ${FsBytes.format(maxBytes)}，已拒绝"
+        when (loc) {
+            is FsLocation.Saf -> {
+                requireChannel(row, ChannelKind.SAF)
+                Opened(LimitedInputStream(openSafInput(context, safDocUri(loc, row.ref)), maxBytes, limitMessage), null)
+            }
+            is FsLocation.Local -> {
+                requireChannel(row, ChannelKind.LOCAL)
+                val source = File(row.ref)
+                if (!source.isFile) throw IOException("文件不存在或不是普通文件：${row.name}")
+                if (source.length() > maxBytes) throw IOException(limitMessage)
+                Opened(LimitedInputStream(FileInputStream(source), maxBytes, limitMessage), null)
+            }
+            is FsLocation.Shell -> {
+                requireChannel(row, ChannelKind.SHELL)
+                val staged = File(previewStageDir(context), "${stageSequence.incrementAndGet()}-${stageName(row.name)}")
+                try {
+                    runBlocking { shellToAppFile(gateway, row.ref, staged, maxBytes) }
+                } catch (error: Throwable) {
+                    // shellToAppFile 中途失败会留下半截暂存件，这里不把它留给下一轮清理。
+                    staged.delete()
+                    throw error
+                }
+                Opened(LimitedInputStream(FileInputStream(staged), maxBytes, limitMessage), staged)
+            }
+        }
+    }
+
+    /** 行与位置的通道必须一致（防止把别的栏的行拿去按本栏通道读）。 */
+    private fun requireChannel(row: FsRow, channel: ChannelKind) {
+        if (row.kind != channel) throw IOException("行与位置通道不一致：${row.name}（${row.kind.label} ≠ ${channel.label}）")
+    }
+
+    /** 暂存文件名：去掉路径分隔符与控制字符，并按 UTF-8 字节数封顶（文件系统上限 255 字节）。 */
+    private fun stageName(name: String): String {
+        val cleaned = entryComponent(name)
+        var end = cleaned.length
+        while (end > 0 && cleaned.substring(0, end).toByteArray(Charsets.UTF_8).size > 200) end--
+        return cleaned.substring(0, end).ifEmpty { "file" }
+    }
+
+    /** 包内路径分量：路径分隔符与控制字符换成下划线（压缩包条目名只认 `/` 分层）。 */
+    private fun entryComponent(name: String): String =
+        buildString(name.length) {
+            for (ch in name) append(if (ch == '/' || ch == '\\' || ch.isISOControl()) '_' else ch)
+        }.ifEmpty { "_" }
+
+    /**
+     * SAF 目录树展开成打包来源（广度优先，按 documentId 防环）：文件行 → 只有它自己；
+     * 目录行 → 树内全部文件。entryPath 以 [row.name] 开头、用 `/` 分层，第二项为 docId。
+     * 节点数超过 [COLLECT_NODE_CAP] 如实失败，不返回半截清单。
+     */
+    fun collectSafFiles(context: Context, loc: FsLocation.Saf, row: FsRow): Result<List<Pair<String, String>>> = runCatching {
+        requireChannel(row, ChannelKind.SAF)
+        if (!row.isDir) return@runCatching listOf(entryComponent(row.name) to row.ref)
+        val treeUri = Uri.parse(loc.treeUri)
+        val result = ArrayList<Pair<String, String>>()
+        val visited = HashSet<String>()
+        val queue = ArrayDeque<Pair<String, String>>()
+        queue.addLast(row.ref to entryComponent(row.name))
+        visited += row.ref
+        var nodes = 0
+        while (queue.isNotEmpty()) {
+            val (docId, prefix) = queue.removeFirst()
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
+            for ((childId, node) in queryChildren(context, childrenUri)) {
+                if (!visited.add(childId)) continue
+                if (++nodes > COLLECT_NODE_CAP) throw IOException("目录条目过多（超过 $COLLECT_NODE_CAP），已中止收集")
+                val entryPath = "$prefix/${entryComponent(node.name)}"
+                if (node.isDir) queue.addLast(childId to entryPath) else result += entryPath to childId
+            }
+        }
+        result
+    }
+
+    /**
+     * 本应用目录展开成打包来源：文件行 → 只有它自己；目录行 → 子树内全部文件。
+     * entryPath 以 [row.name] 开头、用 `/` 分层，第二项为绝对路径。读不到的目录如实抛错。
+     */
+    fun collectLocalFiles(row: FsRow): List<Pair<String, String>> {
+        requireChannel(row, ChannelKind.LOCAL)
+        val source = File(row.ref)
+        if (!source.exists()) throw IOException("条目不存在：${row.name}")
+        if (!source.isDirectory) return listOf(entryComponent(row.name) to source.absolutePath)
+        val result = ArrayList<Pair<String, String>>()
+        val queue = ArrayDeque<Pair<File, String>>()
+        queue.addLast(source to entryComponent(row.name))
+        var nodes = 0
+        while (queue.isNotEmpty()) {
+            val (dir, prefix) = queue.removeFirst()
+            val children = dir.listFiles() ?: throw IOException("无法读取目录：${dir.name}")
+            for (child in children) {
+                if (++nodes > COLLECT_NODE_CAP) throw IOException("目录条目过多（超过 $COLLECT_NODE_CAP），已中止收集")
+                val entryPath = "$prefix/${entryComponent(child.name)}"
+                if (child.isDirectory) queue.addLast(child to entryPath) else result += entryPath to child.absolutePath
+            }
+        }
+        return result
+    }
+
+    // ── 自定义书签（SharedPreferences abyss_filemgr / bookmarks，org.json 序列化）────
+
+    /**
+     * 自定义书签：[ref] 按通道序列化位置（shell = 绝对路径；local = 目录绝对路径；
+     * SAF = `{"tree":…,"segments":[…]}` JSON），构造与还原用 [bookmarkRef] / [bookmarkLocation]。
+     */
+    data class Bookmark(val label: String, val channel: ChannelKind, val ref: String, val color: Int)
+
+    /** 位置 → 书签 ref（见 [Bookmark]）。 */
+    fun bookmarkRef(loc: FsLocation): String = when (loc) {
+        is FsLocation.Shell -> loc.path
+        is FsLocation.Local -> loc.dir
+        is FsLocation.Saf -> JSONObject()
+            .put("tree", loc.treeUri)
+            .put("segments", JSONArray(loc.segments))
+            .toString()
+    }
+
+    /** 书签 → 位置；ref 坏 / 不是该通道的合法形态 → null（不猜）。 */
+    fun bookmarkLocation(context: Context, bookmark: Bookmark): FsLocation? = when (bookmark.channel) {
+        ChannelKind.SHELL -> bookmark.ref.takeIf { FileMgrCommands.isShellPath(it) }?.let { FsLocation.Shell(it) }
+        ChannelKind.LOCAL -> bookmark.ref.takeIf { it.startsWith("/") }?.let { dir ->
+            val root = localBookmarks(context).firstOrNull { (_, local) ->
+                dir == local.rootPath || dir.startsWith(local.rootPath.trimEnd('/') + "/")
+            }
+            FsLocation.Local(
+                rootLabel = root?.first ?: "本应用目录",
+                rootPath = root?.second?.rootPath ?: dir,
+                dir = dir,
+            )
+        }
+        // SAF ref 是 JSON：解析失败按「书签损坏」返回 null，交页面明示。
+        ChannelKind.SAF -> runCatching {
+            val item = JSONObject(bookmark.ref)
+            val treeUri = item.getString("tree")
+            val segments = item.getJSONArray("segments")
+            val tree = Uri.parse(treeUri)
+            val docId = DocumentsContract.getTreeDocumentId(tree)
+            FsLocation.Saf(
+                treeUri = treeUri,
+                rootDocId = docId,
+                segments = (0 until segments.length()).map { segments.getString(it) },
+                docId = docId,
+                docUri = DocumentsContract.buildDocumentUriUsingTree(tree, docId).toString(),
+            )
+        }.getOrNull()
+    }
+
+    /** 读全部自定义书签；整表 JSON 损坏 → 空表（fail-closed，不猜不修）。 */
+    fun readBookmarks(context: Context): List<Bookmark> {
+        val raw = prefs(context).getString(KEY_BOOKMARKS, null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val label = item.optString("label", "").trim()
+                val ref = item.optString("ref", "")
+                val channel = ChannelKind.entries.firstOrNull { it.name == item.optString("channel", "") }
+                if (label.isEmpty() || ref.isEmpty() || channel == null) return@mapNotNull null
+                Bookmark(
+                    label = label,
+                    channel = channel,
+                    ref = ref,
+                    color = item.optInt("color", 0).coerceIn(BOOKMARK_COLORS),
+                )
+            }
+        }.getOrElse {
+            // 显式决策：书签表整体损坏时没有任何一条能被信任，返回空表比猜着修更诚实
+            // （页面会显示「暂无书签」，用户重新收藏即可；原始串仍留在磁盘上可人工排查）。
+            emptyList()
+        }
+    }
+
+    /** 写回全部自定义书签（整表覆盖）。 */
+    fun writeBookmarks(context: Context, list: List<Bookmark>) {
+        val array = JSONArray()
+        list.forEach { bookmark ->
+            array.put(
+                JSONObject()
+                    .put("label", bookmark.label)
+                    .put("channel", bookmark.channel.name)
+                    .put("ref", bookmark.ref)
+                    .put("color", bookmark.color.coerceIn(BOOKMARK_COLORS)),
+            )
+        }
+        prefs(context).edit().putString(KEY_BOOKMARKS, array.toString()).apply()
+    }
+
     // ── 内部 ────────────────────────────────────────────────────────
 
     private class DocNode(
@@ -523,6 +758,29 @@ internal object FileMgrIo {
 
     fun joinShellPath(dir: String, name: String): String =
         dir.trimEnd('/') + "/" + name
+
+    /** 读上限流：累计读出超过 [maxBytes] 即抛 [IOException]（[message]），不截断不静默。 */
+    private class LimitedInputStream(private val source: InputStream, private val maxBytes: Long, private val message: String) : InputStream() {
+        private var served = 0L
+
+        private fun account(read: Int): Int {
+            if (read > 0 && read.toLong() > maxBytes - served) throw IOException(message)
+            served += read
+            return read
+        }
+
+        override fun read(): Int {
+            val value = source.read()
+            if (value >= 0) account(1)
+            return value
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int = account(source.read(b, off, len))
+
+        override fun available(): Int = source.available()
+
+        override fun close() = source.close()
+    }
 }
 
 /** 快速环境清点结果（占用 TopN 供页面直接渲染）。 */
