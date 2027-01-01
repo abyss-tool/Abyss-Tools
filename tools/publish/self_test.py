@@ -1,4 +1,5 @@
 import base64
+import contextlib
 import hashlib
 import http.server
 import json
@@ -25,6 +26,10 @@ from .sequence import _main_publish
 _FACADE = Path(__file__).resolve().parent.parent / "publish_release.py"
 
 
+_REAL_DATETIME = sequence.datetime  # 导入期的真实 datetime 类（冻结时钟退出后须恢复成它）
+FIRST_PUBLISH_AT = datetime(2026, 12, 25, 4, 36, 8, tzinfo=timezone.utc)  # ③ 的发布时刻（④ 补发须原样保留）
+
+
 class _FrozenDatetime(datetime):
     """发布时钟替身：`now(tz)` 恒返回 [now_utc]（供仿真让两次发布的秒级 publishedAt 必然不同）。"""
 
@@ -32,7 +37,20 @@ class _FrozenDatetime(datetime):
 
     @classmethod
     def now(cls, tz=None):
-        return cls.now_utc
+        # 与 datetime.now(tz) 语义一致：给 tz 即换算到该时区，不给即返回 naive 本地时间
+        return cls.now_utc.astimezone(tz) if tz is not None else cls.now_utc.replace(tzinfo=None)
+
+
+@contextlib.contextmanager
+def _frozen_publish_clock(instant: datetime):
+    """冻结发布时钟：块内 `published_at` 恒为 instant；退出时恢复真实时钟（含 run() 经 die() 抛 SystemExit 的路径）。"""
+    real = sequence.datetime
+    _FrozenDatetime.now_utc = instant  # 先定时刻再替换类：块内任何读取都是 instant
+    sequence.datetime = _FrozenDatetime
+    try:
+        yield
+    finally:
+        sequence.datetime = real
 
 def self_test() -> int:
     """C-02 修复的自测夹具（纯函数，零网络 / 零签名材料）。
@@ -277,9 +295,11 @@ def self_test() -> int:
           len(out["patches"]) == 18 and archived == [])
     check("归档路径按 UTC 季度", archive_path("2026-12-25T04:36:08Z") == "patches/archive/2026Q4.json"
           and archive_path("2026-01-01T00:00:00Z") == "patches/archive/2026Q1.json"
-          # 季度边界瞬间（UTC 30 日 23:30）：东 / 西时区的 runner 不得把季度判错（不依赖墙钟）
+          # 季度边界瞬间（固定输入，不依赖墙钟）：东侧陷阱 = UTC 月末 23:30（本地 +2h 即跨季）；
+          # 西侧陷阱 = UTC 季初 00:30（本地 −2h 即退回上季）。本地时区实现必须被这两类抓出。
           and archive_path("2026-06-30T23:30:00Z") == "patches/archive/2026Q2.json"
-          and archive_path("2027-03-31T00:30:00Z") == "patches/archive/2027Q1.json")
+          and archive_path("2026-07-01T00:30:00Z") == "patches/archive/2026Q3.json"
+          and archive_path("2026-10-01T00:30:00Z") == "patches/archive/2026Q4.json")
     check("归档合并去重（已有条目优先）",
           [p["fromTag"] for p in merge_archive([leg("a", "c")], [leg("a", "c"), leg("b", "c")])] == ["a", "b"])
     health = build_channel_health("v0.12.139", 8, 8, None)
@@ -507,28 +527,20 @@ def self_test() -> int:
 
             # ③ / ④ 冻结发布时钟（发布时刻取 UTC 墙钟、秒精度）：③ 与 ④ 用两个必然不同的时刻——
             # 否则同秒内「补发保留 publishedAt」恒真（原断言拿 ver 与自身序列化结果比较，什么都没测）
-            real_datetime = sequence.datetime
-            sequence.datetime = _FrozenDatetime
-            try:
+            with _frozen_publish_clock(FIRST_PUBLISH_AT):
                 # ③ 诚实跳过：skipReason 登记进已签名清单
-                _FrozenDatetime.now_utc = datetime(2026, 12, 25, 4, 36, 8, tzinfo=timezone.utc)
                 run("v0.12.141", 311, skip_reason="ratio-over-gate")
-            finally:
-                sequence.datetime = real_datetime
             ver = json.loads(contents["version.json"][0])
-            published_before = ver["publishedAt"]
+            published_before, notes_before = ver["publishedAt"], ver["notes"]
             check("发布仿真③：体积门禁跳过 —— skipReason 落 channelHealth",
                   ver["channelHealth"]["skipReason"] == "ratio-over-gate" and ver["patch"] is None)
 
             # ④ 差分补发：APK 不重传，patch / delivery / ingress 改写，changelog 不动
             uploads_before, apk_asset = counters["upload"], dict(rel_assets[rel_by_tag["v0.12.141"]])
             log_before = contents["changelog.json"][0]
-            sequence.datetime = _FrozenDatetime
-            try:
-                _FrozenDatetime.now_utc = datetime(2026, 12, 26, 0, 0, 0, tzinfo=timezone.utc)
+            with _frozen_publish_clock(datetime(2026, 12, 26, tzinfo=timezone.utc)):
                 run("v0.12.141", 311, patch="v0.12.140", mode="patch", require=True, repair=True)
-            finally:
-                sequence.datetime = real_datetime
+            check("发布仿真：冻结时钟已恢复（sequence.datetime 回到真实类）", sequence.datetime is _REAL_DATETIME)
             ver = json.loads(contents["version.json"][0])
             check("发布仿真④：补发后 patch / delivery / channelHealth 同步改写",
                   ver["patch"]["fromTag"] == "v0.12.140" and ver["delivery"]["patch"] is True
@@ -538,10 +550,11 @@ def self_test() -> int:
                   counters["upload"] - uploads_before == 1
                   and rel_assets[rel_by_tag["v0.12.141"]][apk_asset_key := next(iter(apk_asset))] == next(iter(apk_asset.values()))
                   and contents["changelog.json"][0] == log_before)
-            check("发布仿真④：补发后 publishedAt / notes 等原字段保留",
-                  published_before == "2026-12-25T04:36:08Z"
-                  and ver["publishedAt"] == published_before and ver["commitSha"] == "c" * 7,
-                  f"→ 补发前 {published_before} / 补发后 {ver.get('publishedAt')}")
+            check("发布仿真④：补发后 publishedAt / notes / commitSha 等原字段保留",
+                  published_before == FIRST_PUBLISH_AT.strftime("%Y-%m-%dT%H:%M:%SZ")
+                  and ver["publishedAt"] == published_before and ver["notes"] == notes_before and ver["commitSha"] == "c" * 7,
+                  f"→ 补发前 {published_before} / 补发后 {ver.get('publishedAt')}"
+                  + ("" if ver.get("notes") == notes_before else " / notes 被改写"))
 
             # ⑤ 补发只针对通道现值
             expect_die("发布仿真⑤：对非最新版补发被拒",
