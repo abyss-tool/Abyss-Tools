@@ -312,6 +312,62 @@ class WirelessAdbTest {
     }
 
     /**
+     * shell v2 子帧跨 WRTE 重组钉子（复审第三增量 P0/P2）：真实接收端语义 = 流位置
+     * （ShellProtocol::Read 仅在无待续数据时读头，续段不重发头）——子帧头与数据段都可能
+     * 被 WRTE 边界劈开，单帧 WRTE 也可能拼接多个子帧。此前守卫 `offset > 0` 在「本轮
+     * 零完整帧消费且有半帧」时丢弃待重组字节——本测试三条路径直击：
+     *  ① 数据段劈开：WRTE1 = 头 + 半段数据（offset==0 有残留——旧守卫丢字节路径）；
+     *  ② 子帧头劈开：3 字节 + 2 字节跨两帧 WRTE；
+     * ③ 单帧 WRTE 拼接两个完整子帧（stdout + stderr）。
+     */
+    @Test
+    fun shellV2SubframeReassemblyAcrossWrteBoundaries() {
+        val server = ServerSocket(0)
+        val remoteId = 100
+        val failure = arrayOf<Throwable?>(null)
+        val device = Thread {
+            runCatching {
+                server.accept().use { socket ->
+                    val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+                    val output = BufferedOutputStream(socket.getOutputStream())
+                    writePacket(output, 0x4e584e43, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "device::ro.product.name=test;features=shell_v2".toByteArray())
+                    val open = readPacket(input)
+                    check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
+                    writePacket(output, 0x59414b4f, remoteId, open.arg0, ByteArray(0))
+                    fun wrte(payload: ByteArray) {
+                        writePacket(output, 0x45545257, remoteId, open.arg0, payload)
+                        check(readPacket(input).command == 0x59414b4f)
+                    }
+                    // ① 数据段劈开：头完整 + 前 5 字节数据 → 下一帧 WRTE 补余下 12 字节
+                    val splitData = shellV2Frame(1, "uid=2000(shell)".toByteArray())
+                    wrte(splitData.copyOfRange(0, 5 + 5))
+                    wrte(splitData.copyOfRange(5 + 5, splitData.size))
+                    // ② 子帧头劈开：头前 3 字节与余 2 字节 + 完整数据分两帧 WRTE
+                    val splitHeader = shellV2Frame(1, "gid=2000".toByteArray())
+                    wrte(splitHeader.copyOfRange(0, 3))
+                    wrte(splitHeader.copyOfRange(3, splitHeader.size))
+                    // ③ 单帧 WRTE 拼接两个完整子帧（stdout + stderr）
+                    wrte(shellV2Frame(1, "context=u:r:shell".toByteArray()) + shellV2Frame(2, "warn".toByteArray()))
+                    wrte(shellV2Frame(3, byteArrayOf(0)))
+                    writePacket(output, 0x45534c43, remoteId, open.arg0, ByteArray(0))
+                }
+            }.onFailure { failure[0] = it }
+        }
+        device.start()
+        Socket("127.0.0.1", server.localPort).use { socket ->
+            socket.soTimeout = 20_000
+            val connection = AdbConnection.open(socket)
+            val result = connection.shell("id")
+            assertEquals(0, result.exitCode)
+            assertEquals("uid=2000(shell)gid=2000context=u:r:shell", result.stdout)
+            assertEquals("warn", result.stderr)
+        }
+        device.join(20_000)
+        server.close()
+        failure[0]?.let { throw AssertionError("模拟设备线程失败", it) }
+    }
+
+    /**
      * DL-029 工作包 A · 连接通道全链往返（JVM）：TLS 1.3 服务端要求客户端证书且只信任
      * 被测客户端的自签名证书（镜像 adbd「只认已配对公钥」语义），之上跑 ADB 报文——
      * 经 [WirelessAdb.shell] 驱动，覆盖 [SingleKeyX509KeyManager] 装配（替换原内存 PKCS12 路径）。

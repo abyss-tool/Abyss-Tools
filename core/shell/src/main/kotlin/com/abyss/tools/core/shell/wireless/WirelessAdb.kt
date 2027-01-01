@@ -217,7 +217,7 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
                             ((buffered[offset + 3].toInt() and 0xff) shl 16) or
                             ((buffered[offset + 4].toInt() and 0xff) shl 24)
                         if (length < 0 || length > MAX_PAYLOAD) {
-                            throw IOException("shell v2 子帧长度非法：$length")
+                            throw IOException("shell v2 子帧长度非法：${length.toLong() and 0xffffffffL}")
                         }
                         if (buffered.size - offset - SHELL_HEADER_LENGTH < length) break // 半帧，等下一帧 WRTE
                         val data = buffered.copyOfRange(offset + SHELL_HEADER_LENGTH, offset + SHELL_HEADER_LENGTH + length)
@@ -230,7 +230,10 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
                         offset += SHELL_HEADER_LENGTH + length
                     }
                     shellStream.reset()
-                    if (offset > 0) shellStream.write(buffered, offset, buffered.size - offset) // 保留未消费半帧
+                    // 无条件写回未消费字节（复审 P0：offset==0 且存在半帧时——子帧头或数据段
+                    // 被 WRTE 边界劈开——守卫会丢弃待重组字节，续段将被误当新头。完全消费时
+                    // 写回 0 字节为 no-op）。ShellProtocol::Read 的流位置续段语义：任何对齐皆正确。
+                    shellStream.write(buffered, offset, buffered.size - offset)
                 }
                 A_CLSE -> return ShellResult(exitCode, stdout.toString("UTF-8"), stderr.toString("UTF-8"))
                 else -> Unit
