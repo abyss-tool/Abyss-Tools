@@ -152,7 +152,7 @@ class WirelessSelfConnectMatrixTest {
         // ── 场景②⑩：连接通道 → id 读回 = shell 域 uid 2000（恒非 root）──
         val connectPort = currentConnectPort()
         assertTrue("[UI] 应能从无线调试界面取得连接端口", connectPort > 0)
-        log("[PROTO] 连接目标：${'$'}{connectAddress.first}:${'$'}connectPort（与 adbd 侧 adbwifi 端口对账用）")
+        log("[PROTO] 连接目标：${connectAddress.first}:$connectPort（与 adbd 侧 adbwifi 端口对账用）")
         val idResult = wireless.shell(connectAddress.first, connectPort, ID)
         assertTrue("[PROTO] 配对后连接应成功（实际 $idResult）", idResult is WirelessAdb.Outcome.Shell)
         idResult as WirelessAdb.Outcome.Shell
