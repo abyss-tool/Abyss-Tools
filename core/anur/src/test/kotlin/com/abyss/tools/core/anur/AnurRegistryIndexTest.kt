@@ -3,6 +3,7 @@ package com.abyss.tools.core.anur
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -45,7 +46,7 @@ class AnurRegistryIndexTest {
         put("publishedAt", "2027-01-01")
     }
 
-    private fun index(vararg modules: JsonObject, extra: Pair<String, kotlinx.serialization.json.JsonElement>? = null): ByteArray {
+    private fun index(vararg modules: JsonElement, extra: Pair<String, JsonElement>? = null): ByteArray {
         val obj = buildJsonObject {
             put("schema", "anur-registry-v1")
             put("registryVersion", "1.0.0")
@@ -72,8 +73,8 @@ class AnurRegistryIndexTest {
         assertTrue(AnurRegistryParser.parse(ByteArray(0)) is AnurRegistryParseResult.Invalid)
         assertTrue(AnurRegistryParser.parse("not json".toByteArray()) is AnurRegistryParseResult.Invalid)
         assertTrue(AnurRegistryParser.parse("[]".toByteArray()) is AnurRegistryParseResult.Invalid)
-        assertTrue(AnurRegistryParser.parse(index(goodEntry, "schema" to JsonPrimitive("anur-registry-v2"))) is AnurRegistryParseResult.Invalid)
-        assertTrue(AnurRegistryParser.parse(index(goodEntry, "surprise" to JsonPrimitive(1))) is AnurRegistryParseResult.Invalid)
+        assertTrue(AnurRegistryParser.parse(index(goodEntry, extra = "schema" to JsonPrimitive("anur-registry-v2"))) is AnurRegistryParseResult.Invalid)
+        assertTrue(AnurRegistryParser.parse(index(goodEntry, extra = "surprise" to JsonPrimitive(1))) is AnurRegistryParseResult.Invalid)
         assertTrue(AnurRegistryParser.parse(ByteArray(AnurRegistryParser.MAX_INDEX_BYTES + 1)) is AnurRegistryParseResult.Invalid)
         val modulesNotArray = """{"schema":"anur-registry-v1","registryVersion":"1","generatedAt":"x","modules":{}}"""
         assertTrue(AnurRegistryParser.parse(modulesNotArray.toByteArray()) is AnurRegistryParseResult.Invalid)
