@@ -498,18 +498,18 @@ class AnurRepositoryTest {
         fun warn(file: String, error: Throwable) { warnings += file }
 
         // 没装过：自选模块一个都不装（其余随包资产读不到只记诊断）
-        assertEquals(0, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, ::warn))
+        assertEquals(0, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, { file, error -> warn(file, error) }))
         assertNull(rig.store.record("abyss.sample.volume"))
 
         // 用户装过 1.0.0：随包带来 1.1.0 → 升级
         assertTrue(rig.repository.install(bundledVersion("1.0.0")) is AnurInstallResult.Installed)
-        assertEquals(1, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, ::warn))
+        assertEquals(1, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, { file, error -> warn(file, error) }))
         assertEquals("1.1.0", rig.store.record("abyss.sample.volume")!!.version)
 
         // 同版本不再动；用户装的更新版本不降级
-        assertEquals(0, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, ::warn))
+        assertEquals(0, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, { file, error -> warn(file, error) }))
         assertTrue(rig.repository.install(bundledVersion("1.2.0")) is AnurInstallResult.Installed)
-        assertEquals(0, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, ::warn))
+        assertEquals(0, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, { file, error -> warn(file, error) }))
         assertEquals("1.2.0", rig.store.record("abyss.sample.volume")!!.version)
         assertTrue("读不到的资产只记诊断不抛", warnings.isNotEmpty())
     }
