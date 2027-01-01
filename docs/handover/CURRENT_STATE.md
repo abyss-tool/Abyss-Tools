@@ -2,6 +2,15 @@
 
 > 维护规则：每个实质工作批次结束必须更新本文件（AGENT_RULES §3.1）；状态只写 GitHub 可核验事实。
 
+> **anurjs 模块仓库在线接入 + main 编译修复（2027-01-01）**：① main 自 `6a9fa69a` 起编译失败（`ThemeBarGlyphs.kt` / `ThemeBottomBars.kt`
+> 各有一份同签名 `NavGlyph`）——**PR #500**（五项检查全绿 → 合并 `0ea881e3`）后 main CI 与 Auto Release 转绿；② 新建官方模块仓库
+> **`abyss-tool/Abyss-Modules`**（anur-registry-v1 签名索引，对标 MCP 官方 registry + servers；Registry CI / Publish Official 全绿，
+> 两个官方内置模块 Release 已发布）；③ 跨仓签名工作流 `Sign Anur Registry`（**PR #507** → `09c99b15`，首次签名 run `53155556298`）；
+> ④ 宿主接入（索引解析 + 运行时白名单 + 「模块仓库」页签 + 下载校验；**PR #509** → `63f1d1a3`，五项检查全绿，新增单测 13 条）；
+> ⑤ 死代码清理残留（**PR #510** → `a4c743d7`，#394 关闭；#493 复核已修关闭）。红线自检：`.anur` 包格式与安装链零改动；
+> 索引验签沿用 N-SEC-001 同一把官方钥，未新增信任根、未写入任何私钥；`AbyssChannels.kt` 的 A1 冻结夹具随新增常量更新
+> （Apex Agent 相关行零改动）。**「模块仓库」页签真机 UNTESTED**；Abyss-Modules 未配置自有 `RELEASE_SIGNING_KEY`（重签经跨仓入口）。
+> 记录：`docs/implementation/FEAT-048/2027-01-01_anurjs模块仓库_实施记录.md`。
 > **「M7 后端合并后安全核查与生产准入验收」终态（2027-01-01，DL-028）**：对负责人 DL-026 / PR #391 合入 main 的
 > `adb-wireless-local` 真实后端完成 C1～C5 验证与生产准入判定。**准入结论 CONDITIONAL（终裁归负责人）**：
 > **C1 密码学独立审查 PASS**（双独立审查上下文 + AOSP/BoringSSL 钉版本比对 + RFC 向量算术锚定 + 跨实现向量互证；
