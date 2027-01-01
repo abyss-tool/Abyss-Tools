@@ -219,7 +219,9 @@ class WirelessSelfConnectMatrixTest {
         val rePairInfo = openPairingDialogAndRead() ?: error("[UI] 重新打开配对弹窗应可读码（撤销后重配对路径）")
         val rePaired = wireless.pair(rePairInfo.first, rePairInfo.second, rePairInfo.third)
         assertTrue("[PROTO] 重新配对应成功（实际 $rePaired）", rePaired is WirelessAdb.Outcome.Paired)
-        val finalId = wireless.shell(rePairInfo.first, currentConnectPort(), ID)
+        val finalPort = currentConnectPort()
+        assertTrue("[UI] 重配对后应取得连接端口（实际 port=$finalPort）", finalPort > 0)
+        val finalId = wireless.shell(rePairInfo.first, finalPort, ID)
         assertTrue("[PROTO] 重配对后连接应恢复（实际 $finalId）", finalId is WirelessAdb.Outcome.Shell)
         assertTrue("[PROTO] 重配对后身份仍为 shell 域", (finalId as WirelessAdb.Outcome.Shell).stdout.contains("uid=2000"))
         log("场景⑧ 重新配对 → 恢复 ✓（全链完成）")
@@ -431,7 +433,10 @@ class WirelessSelfConnectMatrixTest {
             Thread.sleep(600)
         }
         if (!openWirelessDebuggingScreen()) return 0
-        return wirelessAddressOnScreen()?.second ?: 0
+        // r15 API 36 实证：配对成功后弹窗自动关闭、地址行重渲染存在竞态（其余五腿同点
+        // 全绿、本腿此前同函数调用均过）——单次读取偶发 0，连接打到 port 0 即 ECONNREFUSED。
+        // 轮询兜底（版本无关）。
+        return waitForValue(10_000) { wirelessAddressOnScreen()?.second } ?: 0
     }
 
     private fun wirelessAddressOnScreen(): Pair<String, Int>? = firstAddressIn(uiTexts())
