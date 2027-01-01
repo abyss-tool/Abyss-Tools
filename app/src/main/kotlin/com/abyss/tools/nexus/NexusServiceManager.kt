@@ -1,3 +1,10 @@
+package com.abyss.tools.nexus
+
+import android.os.IBinder
+import com.abyss.tools.core.privilege.CallerIdentity
+import java.security.MessageDigest
+import java.util.Locale
+
 /**
  * daemon 侧的调用方身份反查（ADR-025 daemon 鉴权）。
  *

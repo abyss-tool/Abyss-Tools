@@ -68,21 +68,21 @@ object NexusBinderPusher {
                 val target = candidates.firstOrNull {
                     it.parameterCount == 5 && it.parameterTypes[0].name.endsWith("AttributionSource")
                 } ?: return null
-                target to arrayOf(attributionSource(packageName), authority, method, null, extras)
+                target to arrayOf<Any?>(attributionSource(packageName), authority, method, null, extras)
             }
             Build.VERSION.SDK_INT == Build.VERSION_CODES.R -> {
                 val target = candidates.firstOrNull { it.parameterCount == 6 } ?: return null
-                target to arrayOf(packageName, null, authority, method, null, extras)
+                target to arrayOf<Any?>(packageName, null, authority, method, null, extras)
             }
             Build.VERSION.SDK_INT == Build.VERSION_CODES.Q -> {
                 val target = candidates.firstOrNull {
                     it.parameterCount == 5 && it.parameterTypes[0] == String::class.java
                 } ?: return null
-                target to arrayOf(packageName, authority, method, null, extras)
+                target to arrayOf<Any?>(packageName, authority, method, null, extras)
             }
             else -> {
                 val target = candidates.firstOrNull { it.parameterCount == 4 } ?: return null
-                target to arrayOf(packageName, method, null, extras)
+                target to arrayOf<Any?>(packageName, method, null, extras)
             }
         }
         return chosen.invoke(provider, *args) as? Bundle
