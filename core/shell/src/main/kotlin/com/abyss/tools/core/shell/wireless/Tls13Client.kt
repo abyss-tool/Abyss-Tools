@@ -507,11 +507,13 @@ class Tls13Client(
      * RSA 系列签名算法的验签器（本实现只与 RSA 证书的 adbd 互通；其它算法 fail-closed）。
      *
      * DL-029 矩阵红灯修复：验证路径此前一律走通用名 `"RSASSA-PSS"`——该名称在 Android
-     * 全版本提供者注册表中不存在（矩阵 API 30～36 六腿实证 `NoSuchAlgorithmException`，
-     * JVM 既有单测因 OpenJDK 注册通用名而长期掩盖此缺陷），属存量潜伏缺陷：配对通道
-     * 在 DL-029 之前从未在 Android 上真实执行过。现按签名路径（F-1）同构路由：
-     * Android 取摘要专名，JVM 回退通用名 + 显式 PSS 参数。验签只需名称存在——
-     * initVerify 用公钥，跨提供者通用，与密钥后端无关。
+     * 提供者注册表中不存在（Conscrypt 与 AndroidKeyStore 双提供者逐行核实：API 29～36
+     * 注册面仅有摘要专名，且矩阵 API 30～36 六腿实证 `NoSuchAlgorithmException`；复审
+     * P3-2：API 26/27 的旧 BC 提供者未核实——但专名未命中即回退通用名，任何版本行为
+     * 不劣于修复前）。JVM 既有单测因 OpenJDK 注册通用名而长期掩盖此缺陷，属存量潜伏
+     * 缺陷：配对通道在 DL-029 之前从未在 Android 上真实执行过。现按签名路径（F-1）
+     * 同构路由：Android 取摘要专名，JVM 回退通用名 + 显式 PSS 参数。验签只需名称
+     * 存在——initVerify 用公钥，跨提供者通用，与密钥后端无关。
      */
     internal fun signatureVerifier(algorithm: Int): Signature? {
         val hash = hashOf(algorithm) ?: return null
