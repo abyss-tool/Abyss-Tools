@@ -39,6 +39,8 @@ android {
         // 设备 / 模拟器上执行。被测 debug / release APK 零改动：测试依赖全部
         // 以 androidTestImplementation 落入测试 APK，不进发行包。
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        val oauthClientId = System.getenv("GITHUB_OAUTH_CLIENT_ID") ?: ""
+        buildConfigField("String", "GITHUB_OAUTH_CLIENT_ID", "\"$oauthClientId\"")
     }
 
     // ── 发布签名（v0.6.0 起口令与 keystore 出库，经机密注入）────────────
@@ -119,6 +121,8 @@ android {
 
     buildFeatures {
         compose = true
+        // GitHub OAuth Client ID（公开信息）：CI 从仓库 Secret 注入；本地 / 未配置回落常量
+        buildConfig = true
     }
 }
 

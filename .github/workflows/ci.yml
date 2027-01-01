@@ -79,6 +79,7 @@ jobs:
           ABYSS_KEYSTORE_PASSWORD: ${{ secrets.ABYSS_KEYSTORE_PASSWORD }}
           ABYSS_KEY_ALIAS: ${{ secrets.ABYSS_KEY_ALIAS }}
           ABYSS_KEY_PASSWORD: ${{ secrets.ABYSS_KEY_PASSWORD }}
+          GITHUB_OAUTH_CLIENT_ID: ${{ secrets.GITHUB_OAUTH_CLIENT_ID }}
         run: ./gradlew assembleDebug assembleRelease --stacktrace
 
       - name: Unit tests

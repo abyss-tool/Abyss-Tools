@@ -957,7 +957,7 @@ object ServiceRegistry {
         githubAuth = com.abyss.tools.core.github.GitHubAuthManager(
             client = okhttp3.OkHttpClient.Builder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build(),
             store = com.abyss.tools.github.KeystoreTokenStore(appContext),
-            clientId = AbyssServiceChannels.GITHUB_OAUTH_CLIENT_ID,
+            clientId = com.abyss.tools.BuildConfig.GITHUB_OAUTH_CLIENT_ID.ifBlank { AbyssServiceChannels.GITHUB_OAUTH_CLIENT_ID },
         )
         // 作者公告内容仓（raw 直出，FetchHostPolicy 白名单主机）
         announcements = com.abyss.tools.core.update.AnnouncementRepository(
