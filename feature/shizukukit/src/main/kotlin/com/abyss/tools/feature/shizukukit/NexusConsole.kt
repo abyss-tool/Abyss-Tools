@@ -147,6 +147,8 @@ fun NexusConsoleScreen(
     /** ADR-025 无线调试通道：配对（可选）→ 连接 → id 读回断言。 */
     onAuthorizeWirelessChannel: suspend (host: String, connectPort: Int, pairingPort: Int?, pairingCode: String?) -> Unit = { _, _, _, _ -> },
     onDisconnectWirelessChannel: () -> Unit = {},
+    /** P11-E：钉选管理的用户显式动作（透传到权限后端分区；宿主映射到控制器）。 */
+    onPinAction: (PinAction) -> Unit = {},
 ) {
     val context = LocalContext.current
     var selectedChannel by remember { mutableStateOf<NexusActivationChannel?>(null) }
@@ -216,6 +218,7 @@ fun NexusConsoleScreen(
                 state = panel,
                 onRunIdentityProbe = onRunIdentityProbe,
                 onAnswerConfirmation = onAnswerConfirmation,
+                onPinAction = onPinAction,
             )
         }
 

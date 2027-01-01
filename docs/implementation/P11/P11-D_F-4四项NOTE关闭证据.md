@@ -11,7 +11,7 @@
 
 | NOTE | 原始表述（审查报告 §C） | 处理 | 测试 | 结论 |
 |---|---|---|---|---|
-| NOTE-1 apkPath 等值断言 | #5：阶段 0 只验 bootEnv 不验 apkPath 形态；「类路径=本 APK」仅靠构造纪律，建议装配层注入本包路径等值断言 | 新增 `ApkPathPolicy` 注入 + 引擎阶段 0 规范化等值断言（纯字符串层，`..`/相对路径非法） | `PrivilegeExecutionEnginePayloadInvariantTest` 引擎级 5 例 + 纯函数 4 例 | **CLOSED**（独立复审确认，见 §5） |
+| NOTE-1 apkPath 等值断言 | #5：阶段 0 只验 bootEnv 不验 apkPath 形态；「类路径=本 APK」仅靠构造纪律，建议装配层注入本包路径等值断言 | 新增 `ApkPathPolicy` 注入 + 引擎阶段 0 规范化等值断言（纯字符串层，`..`/相对路径非法） | `PrivilegeExecutionEnginePayloadInvariantTest` NOTE-1 子集：引擎级 5 例 + 纯函数 4 例（全类 13 例，另含 NOTE-2 的 3 例与复审 R-1 的 1 例） | **CLOSED**（独立复审确认，见 §5） |
 | NOTE-2 结构化穷尽 when | #6：`validatePayload` 布尔 when 兜底放行；未来漏加规则会静默放行 | 改为 sealed `PayloadCheck` + 对 `RootOperation` × `OperationPayload` 的双层穷尽 `when`（无 `else`） | 全组合对照表 + 编译期穷尽证明 | **CLOSED**（独立复审确认） |
 | NOTE-3 `suCommand()` 清理 | #9：修复后生产零调用，建议清理缩小渲染面 | 删除方法；类级 KDoc 声明零 su 渲染面 | 反射断言无 `suCommand` + 命令不以 `su ` 开头 | **CLOSED**（独立复审确认） |
 | NOTE-4 S5 目录化合流 | m4 / #3：`rootSuDeclaredOperations` 硬编码未更新，S5 行由目录驱动而不显示 `nexus-daemon-start`；目录模型无法表达运行时参数 | `nexus-daemon-start` 入目录（新增 `AbsolutePath` 参数种类 + `DAEMON_LIFECYCLE` 类别）；声明面由目录派生 | 目录 ≡ 引擎白名单单源断言 + 静态矩阵行双源断言 | **CLOSED**（独立复审确认） |
@@ -113,7 +113,7 @@
 
 ### 3.4 针对性测试
 
-`NexusStartSpecTest.adb包装形态与su渲染面销除`：`adbCommand()` 形态不变；反射断言 `NexusStartSpec` **无** `suCommand` 方法；`shellCommand()` / `adbCommand()` 均不以 `su ` 开头。I-13 门禁（`nexus_invariant_gate.py` 第 23 步）继续钉死 su 执行面单落点——本批 `local_gate.sh --jvm` 38 步 EXIT=0。
+`NexusStartSpecTest` 的 `adb 包装形态与 su 渲染面销除`（由 `su 与 adb 包装形态` 更名）：`adbCommand()` 形态不变；反射断言 `NexusStartSpec` **无** `suCommand` 方法；`shellCommand()` / `adbCommand()` 均不以 `su ` 开头。I-13 门禁（`nexus_invariant_gate.py` 第 23 步）继续钉死 su 执行面单落点——本批 `local_gate.sh --jvm` 38 步 EXIT=0。
 
 ---
 
@@ -186,3 +186,4 @@
 |---|---|---|
 | 0.1 | 2027-01-01 | 随 P11-D 批 2（PR 提交）首版：四项 NOTE 逐项核查 / 处理 / 测试；§5 待独立复审 |
 | 0.2 | 2027-01-01 | §5 填入独立复审结果（PASS with conditions，修订 `4a32d6e1` 已落实）：四项 NOTE **CLOSED** |
+| 0.3 | 2027-01-01 | 收尾核查修订：§3.4 用例名按源码更正（含空格：`adb 包装形态与 su 渲染面销除`）；§0 NOTE-1 用例数标注为子集口径（全类 13 例） |

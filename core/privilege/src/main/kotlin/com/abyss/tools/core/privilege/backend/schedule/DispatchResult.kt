@@ -33,9 +33,23 @@ sealed interface DispatchResult {
     /** 同操作已有执行在途 / 同一请求重复投递——本次未执行（重复请求防护）。 */
     data class Busy(override val trace: DispatchTrace) : DispatchResult
 
+    /**
+     * P11-E · 审计不可写——调度器在进入执行路径之前被耐久门拒绝：**未发出执行请求**、
+     * 无副作用、存储恢复后可重试。执行已经发生而终态审计写失败不属于本类别：
+     * 那种情况结果照常返回，并以 [DispatchTrace.auditDurable] = false 如实标注。
+     */
+    data class AuditUnavailable(override val trace: DispatchTrace) : DispatchResult
+
     /** 结果类别名（审计用）。 */
     val kindName: String get() = this::class.simpleName ?: "Unknown"
 }
+
+/**
+ * P11-F：终态审计写失败时调度器追加到 [DispatchTrace.humanDetail] 末尾的说明——**唯一事实源**。
+ * 展示层需要去重呈现（「审计未落账」另有独立一行）时按本常量识别，不得在别处再抄一份字面量
+ * 或用正则猜字符串格式。
+ */
+const val AUDIT_NOT_DURABLE_NOTE = "（审计未落账）"
 
 /** 副作用可能性（诚实三态）。 */
 enum class SideEffects { NONE, POSSIBLE, UNKNOWN }
@@ -70,6 +84,8 @@ data class DispatchTrace(
     val humanDetail: String,
     val startedAtEpochMs: Long,
     val endedAtEpochMs: Long,
+    /** P11-E：终态审计是否已落盘（false = 执行后审计写失败——结果照常返回，但必须对用户可见）。 */
+    val auditDurable: Boolean = true,
 )
 
 /** 回退记录（每次候选切换 / 重试如实落账——自动行为对用户可见）。 */

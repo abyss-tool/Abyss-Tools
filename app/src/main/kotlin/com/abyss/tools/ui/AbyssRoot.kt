@@ -194,6 +194,7 @@ import com.abyss.tools.feature.settings.AppearanceDetailScreen
 import com.abyss.tools.feature.settings.MpkgScanScreen
 import com.abyss.tools.feature.shizukukit.NexusConsoleScreen
 import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
+import com.abyss.tools.nexus.applyPinAction
 import com.abyss.tools.nexus.rememberNexusConsoleState
 import com.abyss.tools.nexus.rememberNexusProviderSummary
 import com.abyss.tools.nexus.rememberNexusPermissionSummary
@@ -1102,6 +1103,7 @@ fun AbyssRoot(
                                         registry.authorizeWirelessChannel(host, connectPort, pairingPort, code)
                                     },
                                     onDisconnectWirelessChannel = { registry.disconnectWirelessChannel() },
+                                    onPinAction = { action -> registry.privilegeCenterOrNull()?.applyPinAction(action) }, // P11-E：钉选管理（双壳成对）
                                 )
                             }
 

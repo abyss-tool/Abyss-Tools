@@ -305,7 +305,56 @@ private fun mapBackendPanel(
                 honestyNote = o.honestyNote,
             )
         },
+        // P11-E：钉选管理 + 调度轨迹（值类型直译——回退可见性 / 诚实结果 / 审计落账状态）
+        pins = mapPinsUi(m.pins),
+        lastDispatch = m.lastDispatch?.let(::mapDispatchTraceUi),
+        dispatchHistory = m.dispatchHistory.map(::mapDispatchTraceUi),
     )
+
+/** P11-E：钉选状态直译（纯函数，供 JVM 单测）。 */
+internal fun mapPinsUi(
+    pins: List<com.abyss.tools.backend.PrivilegeCenterController.OperationPinUi>,
+): List<com.abyss.tools.feature.shizukukit.OperationPinInfo> = pins.map { p ->
+    com.abyss.tools.feature.shizukukit.OperationPinInfo(
+        operationId = p.operationId,
+        operationTitle = p.operationTitle,
+        effectiveChoiceText = p.effectiveChoiceText,
+        operationOverride = p.operationOverride,
+        options = p.options.map { o ->
+            com.abyss.tools.feature.shizukukit.PinOptionInfo(
+                backendId = o.backendId,
+                displayName = o.displayName,
+                eligible = o.eligible,
+                rejectionReason = o.rejectionReason,
+            )
+        },
+    )
+}
+
+/** P11-E：调度轨迹直译（纯函数，供 JVM 单测；零推断——回退 / 淘汰原因 / 可否重试 / 审计是否落账全部来自核心层）。 */
+internal fun mapDispatchTraceUi(
+    t: com.abyss.tools.backend.PrivilegeCenterController.DispatchTraceUi,
+): com.abyss.tools.feature.shizukukit.DispatchTraceInfo =
+    com.abyss.tools.feature.shizukukit.DispatchTraceInfo(
+        operationId = t.operationId,
+        operationTitle = t.operationTitle,
+        outcome = t.outcome,
+        selectedBackendId = t.selectedBackendId,
+        selectionReason = t.selectionReason,
+        rejectedCandidates = t.rejectedCandidates,
+        // P11-F：回退记录按结构化字段直译（feature 层不再解析核心层字符串格式）
+        fallbacks = t.fallbacks.map { f ->
+            com.abyss.tools.feature.shizukukit.FallbackInfo(f.fromBackendId, f.toBackendId, f.cause, f.decision)
+        },
+        executionRequestSent = t.executionRequestSent,
+        sideEffects = t.sideEffects,
+        retryAllowed = t.retryAllowed,
+        failureKind = t.failureKind,
+        humanDetail = t.humanDetail,
+        auditDurable = t.auditDurable,
+        endedAtEpochMs = t.endedAtEpochMs,
+    )
+
 
 /** 会话行（紧凑人话；不含命令明文——INCOMPLETE 如实展示「未完成」）。 */
 private fun formatSessionRow(
@@ -323,4 +372,20 @@ private fun formatSessionRow(
             else -> s.outcome.name
         },
     )
+}
+
+/**
+ * P11-E：钉选管理的用户动作 → 控制器（双壳宿主共用的唯一映射）。返回是否已受理——
+ * 不合法的操作 / 后端标识或偏好存储未装配时为 false（同步，UI 状态不变）；受理后的写入在
+ * IO 线程异步完成，写入失败由控制器写入人话提示。宿主不依赖返回值。
+ */
+fun com.abyss.tools.backend.PrivilegeCenterController.applyPinAction(
+    action: com.abyss.tools.feature.shizukukit.PinAction,
+): Boolean = when (action) {
+    is com.abyss.tools.feature.shizukukit.PinAction.PinBackend ->
+        setDispatchChoice(action.operationId, com.abyss.tools.core.privilege.backend.schedule.DispatchChoice.Pin(action.backendId))
+    is com.abyss.tools.feature.shizukukit.PinAction.UseAuto ->
+        setDispatchChoice(action.operationId, com.abyss.tools.core.privilege.backend.schedule.DispatchChoice.Auto)
+    is com.abyss.tools.feature.shizukukit.PinAction.ResetToDefault ->
+        clearDispatchChoice(action.operationId)
 }
