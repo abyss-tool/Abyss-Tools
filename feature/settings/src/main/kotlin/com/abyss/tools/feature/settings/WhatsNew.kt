@@ -84,7 +84,10 @@ fun WhatsNewHost(
             changelog = entries,
             resolvePath = { announcements.resolve(it) },
             onDone = {
-                store.recordSeen(currentVersion, unseen.map { it.id })
+                // 公告与日志都拉取失败（离线）时不记已读 —— 下次启动再试，避免漏看
+                if (index != null || changelog != null) {
+                    store.recordSeen(currentVersion, unseen.map { it.id })
+                }
                 show = false
             },
         )

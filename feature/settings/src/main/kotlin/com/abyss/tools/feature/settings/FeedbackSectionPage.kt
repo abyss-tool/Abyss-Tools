@@ -52,8 +52,8 @@ internal fun FeedbackSectionPage(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val state by (githubAuth?.state ?: kotlinx.coroutines.flow.MutableStateFlow(com.abyss.tools.core.github.GitHubAuthState(null, null)))
-        .collectAsState()
+    val fallbackState = remember { kotlinx.coroutines.flow.MutableStateFlow(com.abyss.tools.core.github.GitHubAuthState(null, null)) }
+    val state by (githubAuth?.state ?: fallbackState).collectAsState()
     var kind by remember { mutableStateOf(FeedbackDraft.Kind.BUG) }
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }

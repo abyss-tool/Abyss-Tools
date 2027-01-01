@@ -41,8 +41,8 @@ import kotlinx.coroutines.launch
 internal fun AccountSectionPage(githubAuth: GitHubAuthManager?) {
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
-    val state by (githubAuth?.state ?: kotlinx.coroutines.flow.MutableStateFlow(com.abyss.tools.core.github.GitHubAuthState(null, null)))
-        .collectAsState()
+    val fallbackState = remember { kotlinx.coroutines.flow.MutableStateFlow(com.abyss.tools.core.github.GitHubAuthState(null, null)) }
+    val state by (githubAuth?.state ?: fallbackState).collectAsState()
     var message by remember { mutableStateOf<String?>(null) }
     var device by remember { mutableStateOf<DeviceCodeResponse?>(null) }
     var deviceStatus by remember { mutableStateOf("等待授权…") }
