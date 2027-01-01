@@ -11,6 +11,7 @@ import android.os.Looper
 import android.provider.Settings
 import com.abyss.tools.core.common.AbyssChannels
 import com.abyss.tools.core.common.AppInfo
+import com.abyss.tools.core.common.security.SignatureVerificationException
 import com.abyss.tools.core.common.CrashGuard
 import com.abyss.tools.core.common.LauncherIcon
 import com.abyss.tools.core.common.LauncherIconGateway
@@ -121,6 +122,9 @@ import com.abyss.tools.feature.anur.AnurBuiltinPins
 import com.abyss.tools.feature.anur.AnurIntervalScheduler
 import com.abyss.tools.feature.anur.AnurRegistry
 import com.abyss.tools.feature.anur.AnurRuntimeHub
+import com.abyss.tools.feature.anur.AnurStoreRepository
+import com.abyss.tools.feature.anur.AnurStoreSignatureException
+import com.abyss.tools.feature.anur.AnurStoreTransport
 import com.abyss.tools.feature.backup.BackupEngine
 import com.abyss.tools.telemetry.DeviceTelemetrySampler
 import com.abyss.tools.privilege.AbyssDeviceAdminReceiver
@@ -622,6 +626,9 @@ object ServiceRegistry {
 
     lateinit var anurRegistry: AnurRegistry
 
+    /** FEAT-048 §7：官方模块仓库客户端（anurjs 注册表，签名索引 + 下载校验）。 */
+    lateinit var anurStoreRepository: AnurStoreRepository
+
     val ready: Boolean
         get() = ::settings.isInitialized
 
@@ -702,6 +709,8 @@ object ServiceRegistry {
         val changelogSigned = directTransport.signed("changelog.json", mirrorRouter = mirrorRouter)
         val pluginIndexSigned = directTransport.signed("plugins.json", mirrorRouter = mirrorRouter)
         val pluginPatchSigned = directTransport.signed("patches/index.json", mirrorRouter = mirrorRouter)
+        // FEAT-048 §7：anurjs 模块仓库索引与插件索引同一套纪律（.minisig 先验签再解析）
+        val anurRegistrySigned = directTransport.signed("registry.json", mirrorRouter = mirrorRouter)
 
         // APK 安装网关（真实实现）：宿主自更新与 APK 插件共用同一条
         // PackageInstaller 通道（同签名门禁 + 用户确认页转发 + 结果广播等待）。
@@ -1233,6 +1242,24 @@ object ServiceRegistry {
         anurRegistry.repository.onIntervalNeedChanged = { needed ->
             runCatching { AnurIntervalScheduler.sync(appContext, needed) }
         }
+        // 官方模块仓库客户端：索引走已验签传输，资产走直连传输（域白名单 + 重定向落点复检
+        // 由 OkHttpTransport 负责）；下载先落缓存目录并核对字节，再交给与侧载相同的安装链。
+        anurStoreRepository = AnurStoreRepository(
+            transport = object : AnurStoreTransport {
+                override fun getIndex(url: String): String = try {
+                    anurRegistrySigned.getSigned(url)
+                } catch (e: SignatureVerificationException) {
+                    throw AnurStoreSignatureException(e.message ?: "签名校验失败")
+                }
+
+                override fun download(url: String, dest: File, onProgress: (readBytes: Long, totalBytes: Long) -> Unit) =
+                    directTransport.download(url, dest, onProgress)
+            },
+            indexUrl = AbyssChannels.ANUR_REGISTRY_JSON,
+            downloadDir = File(appContext.cacheDir, "anur-store"),
+            hostVersion = { AppInfo.VERSION_NAME },
+            installed = { anurRegistry.repository.modules.value },
+        )
         // 备份迁移（FEAT-018）带上 anurjs：导出已装模块与模块存储；恢复时安装包逐个
         // 重装 —— 信任重新校验，高风险能力的授权不随备份迁移。
         BackupEngine.anurBridge = object : BackupEngine.AnurBridge {

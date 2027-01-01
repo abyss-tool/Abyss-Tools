@@ -12,6 +12,8 @@ package com.abyss.tools.core.common
  *                                       虚拟机 —— v0.8.0 起分界收紧：只有自带完整
  *                                       引擎的能力才独立成仓；历史上的十三个轻量
  *                                       插件仓已归档，能力全部内置主壳）
+ *  - abyss-tool/Abyss-Modules          模块仓库：anurjs 模块生态的官方注册表
+ *                                       （registry.json + .minisig）与官方模块 Release
  *
  * App 侧与插件侧只认这里的 URL —— 渠道迁移时改一处。
  */
@@ -51,6 +53,14 @@ object AbyssChannels {
     // 注：N-SCR-001 的签名脚本仓库索引常量（SCRIPT_INDEX_JSON）已随 FEAT-014
     // 脚本实验室下线移除；脚本能力的继任者是 FEAT-048 anurjs 模块生态 —— 模块
     // 走 .anur 包 + 作者签名，不再依赖远端脚本索引。
+
+    /**
+     * anurjs 模块仓库索引（FEAT-048 §7 在线仓库）：官方注册表 abyss-tool/Abyss-Modules
+     * main 分支的固定读取点，anur-registry-v1。与 plugins.json 同一套 N-SEC-001 纪律 ——
+     * 客户端必须同步拉取 `.minisig` 并先验签再解析（SignedHttpTransport），验不过整页 Error。
+     */
+    const val ANUR_REGISTRY_JSON: String =
+        "https://raw.githubusercontent.com/abyss-tool/Abyss-Modules/main/registry.json"
 
     // N-UPD-004 v3（v0.12.20）· 实验全量下线裁决：远端镜像目录清单
     // （MIRRORS_JSON / abyss-mirror-index-v1）随镜像竞速实验移除 —— 择镜

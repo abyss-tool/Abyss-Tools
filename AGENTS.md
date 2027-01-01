@@ -100,6 +100,10 @@ SELinux 红线，见 app/build.gradle.kts 注释）。升降版本须整组联�
   `abyss-plugin-*` 插件仓（应用构建器 / 病毒拦截 / 虚拟机 —— v0.8.0
   起分界收紧，历史上的十三个轻量插件仓已归档）。
 - 插件侧改动：先改插件仓（含其 CI 校验），再同步插件中心索引。
+- 模块仓库 `Abyss-Modules`（anurjs 注册表 `registry.json` + `.minisig`）→
+  App「脚本 → 模块仓库」。注册表契约（anur-registry-v1）两侧同构：
+  仓库侧 `tools/registry_common.py` ↔ 宿主侧 `core:anur` 的 `AnurRegistryPolicy`，
+  改字段须两侧同步并以仓库 CI 的 `--cross-check` 为准。
 
 ## 工程档案与交接（2026-12-29 起）
 

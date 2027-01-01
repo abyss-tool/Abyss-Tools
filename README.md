@@ -238,13 +238,14 @@ flowchart TB
     DEV -.->|"内置化迁移后归档"| ARC
 ```
 
-### 核心仓（3）
+### 核心仓（4）
 
 | 仓库 | 角色 | 关键契约 |
 | --- | --- | --- |
 | [**Abyss-Tools**](https://github.com/abyss-tool/Abyss-Tools) | 开发仓：源码 + CI 门禁 + 全部内置工具实现（**本仓库**） | `AppInfo.kt`（版本唯一事实源）· `.github/workflows/ci.yml` · `tools/` 门禁族 |
 | [**Abyss-Tools-Release**](https://github.com/abyss-tool/Abyss-Tools-Release) | 发布仓：Release 资产 + 客户端检查更新的**固定读取点** | `version.json` · `patches.json` · `changelog.json` |
 | [**Abyss-Plugins**](https://github.com/abyss-tool/Abyss-Plugins) | 插件中心：App「插件」tab 的**唯一索引数据源** | `plugins.json`（`abyss-plugin-index-v1`）· 每日 `sync-index.yml` 聚合 |
+| [**Abyss-Modules**](https://github.com/abyss-tool/Abyss-Modules) | 模块仓库：anurjs 模块生态的官方注册表，App「脚本 → 模块仓库」的唯一索引数据源 | `registry.json`（`anur-registry-v1`）+ `.minisig`（N-SEC-001 同一把官方钥）· 官方模块 Release |
 
 ### 引擎级插件仓（3）
 

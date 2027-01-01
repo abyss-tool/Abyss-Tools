@@ -39,6 +39,8 @@ TOKEN_INVENTORY = [
     ("Abyss-Tools-Release", "GITHUB_TOKEN", "清单门禁只读（Actions 内置，无需 PAT）"),
     ("Abyss-Plugins", "RELEASE_SIGNING_KEY", "plugins.json 签名私钥"),
     ("Abyss-Plugins", "GITHUB_TOKEN", "聚合读取（Actions 内置）"),
+    ("Abyss-Modules", "GITHUB_TOKEN", "官方模块 Release 发布 + 注册表包校验（Actions 内置 contents:write）"),
+    ("Abyss-Modules", "RELEASE_SIGNING_KEY（可选）", "registry.json 签名私钥；未配置时经主仓 Sign Anur Registry 工作流签名"),
     ("abyss-plugin-*（3 仓）", "RELEASE_SIGNING_KEY", "补丁通道签名私钥（各仓独立配置）"),
     ("abyss-plugin-*（3 仓）", "GITHUB_TOKEN", "补丁发布（Actions 内置 contents:write）"),
 ]

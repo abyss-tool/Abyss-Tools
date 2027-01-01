@@ -402,6 +402,7 @@ private fun PagingScreenRouter(
         // FEAT-048 anurjs：模块库 / 详情与运行容器 / 审计接线台（第 5 个 tab）
         Screen.Anur -> AnurScreen(
             repository = registry.anurRegistry.repository,
+            store = registry.anurStoreRepository,
             onOpenModule = { backStack.push(Screen.AnurDetail(it)) },
             onOpenAudit = { backStack.push(Screen.AnurAudit) },
             bottomClearance = bottomClearance,
