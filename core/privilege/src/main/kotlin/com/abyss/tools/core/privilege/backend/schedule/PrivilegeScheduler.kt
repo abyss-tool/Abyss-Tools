@@ -128,9 +128,9 @@ class PrivilegeScheduler(
         // 幂等：同一 requestId 已有结论 → 原样返回（不重复执行、不重复审计）
         synchronized(results) { results[request.requestId] }?.let { return it }
 
-        // 互斥：同操作在途 → Busy（不排队重放；finally 清理）
+        // 互斥：同操作在途 → Busy（不排队重放；finally 清理）。F-POST-02：重复请求拒绝同样携带失败类型
         if (inFlight.putIfAbsent(request.operationId, true) != null) {
-            return finish(request, dispatchId, start, DispatchResult.Busy(traceOf(request, dispatchId, start, DispatchPhase.SELECTING, "同操作已有调度在途（重复请求被拒）")))
+            return finish(request, dispatchId, start, DispatchResult.Busy(traceOf(request, dispatchId, start, DispatchPhase.SELECTING, "同操作已有调度在途（重复请求被拒）").copy(failureKind = FailureClass.BUSY)))
         }
         val progress = DispatchProgress()
         try {
@@ -160,17 +160,20 @@ class PrivilegeScheduler(
         start: Long,
         progress: DispatchProgress,
     ): DispatchResult {
-        // 1~3 解析 / 目录 / 参数
+        // 1~3 解析 / 目录 / 参数（F-POST-02：解析段早退同样携带结构化失败类型——只进轨迹 / 审计 / UI，不参与放行）
         val requirement = when (val r = OperationRequirement.resolve(catalog, request.operationId, request.params, request.mode, request.allowAlternativeBackends)) {
             is ResolveResult.Ok -> r.requirement
             is ResolveResult.Error -> return when (r.error) {
-                ResolveError.UNKNOWN_OPERATION -> DispatchResult.NotSupported(traceOf(request, dispatchId, start, DispatchPhase.RESOLVING, r.detail))
-                ResolveError.INVALID_PARAMS -> DispatchResult.NotSupported(traceOf(request, dispatchId, start, DispatchPhase.RESOLVING, "参数不合法：${r.detail}"))
-                ResolveError.PINNED_WITH_ALTERNATIVES -> DispatchResult.FallbackRejected(traceOf(request, dispatchId, start, DispatchPhase.RESOLVING, r.detail))
+                ResolveError.UNKNOWN_OPERATION -> DispatchResult.NotSupported(traceOf(request, dispatchId, start, DispatchPhase.RESOLVING, r.detail).copy(failureKind = FailureClass.NOT_SUPPORTED))
+                ResolveError.INVALID_PARAMS -> DispatchResult.NotSupported(traceOf(request, dispatchId, start, DispatchPhase.RESOLVING, "参数不合法：${r.detail}").copy(failureKind = FailureClass.PAYLOAD_INVALID))
+                ResolveError.PINNED_WITH_ALTERNATIVES -> DispatchResult.FallbackRejected(traceOf(request, dispatchId, start, DispatchPhase.RESOLVING, r.detail).copy(failureKind = FailureClass.NOT_SUPPORTED))
             }
         }
 
-        // 4~7 资格 / 收集 / 匹配 / 选择（矩阵六轴含 L1 档案轴；选择器零放行）
+        // 4~7 资格 / 收集 / 匹配 / 选择（矩阵六轴含 L1 档案轴；选择器零放行）。
+        // F-POST-02（OPEN-7 裁决后落地）：PinnedUnavailable / Infeasible 等选择阶段早退此前不带 failureKind
+        //（终态审计行缺结构化失败类型）——现统一补齐：复用执行前复核同款「淘汰轴 → FailureClass」映射，
+        // 与回退咨询路径同源。该字段只进轨迹 / 审计 / UI 展示，不参与放行、调度顺序与回退决策。
         val candidates = facts.candidates(request.operationId)
         val cells = facts.matrixCells(request.operationId)
         val selection = selector.select(requirement, candidates, cells, policy, clockMs())
@@ -182,7 +185,7 @@ class PrivilegeScheduler(
             }
             is SelectionResult.Infeasible -> {
                 val primary = selection.rejections.firstOrNull()
-                    ?: return DispatchResult.NotSupported(traceOf(request, dispatchId, start, DispatchPhase.SELECTING, "无候选后端"))
+                    ?: return DispatchResult.NotSupported(traceOf(request, dispatchId, start, DispatchPhase.SELECTING, "无候选后端").copy(failureKind = FailureClass.NOT_SUPPORTED))
                 return rejectionToResult(
                     traceOf(request, dispatchId, start, DispatchPhase.SELECTING, "无合格后端：${selection.humanSummary}")
                         .copy(rejectedCandidates = selection.rejections),
@@ -204,6 +207,8 @@ class PrivilegeScheduler(
         val fallbacks = mutableListOf<FallbackRecord>()
         var retriesUsed = 0
         var attemptIndex = 0
+        // F-POST-02：最近一次尝试的失败类型（「候选耗尽」防御路径的失败类型来源——不猜测）
+        var lastFailureClass: FailureClass? = null
         while (attemptIndex < selected.ranked.size) {
             val candidate = selected.ranked[attemptIndex]
             val backendId = candidate.backendId
@@ -224,15 +229,8 @@ class PrivilegeScheduler(
             }
             if (reverifyRejection != null) {
                 // 复核失败 = 后端当前不可用（不是「执行中超时」）——不重试同一后端，直接走换后端闸门
-                val failure = when (reverifyRejection.axis) {
-                    RejectionAxis.NOT_AUTHORIZED -> FailureClass.NOT_AUTHORIZED
-                    RejectionAxis.IN_FLIGHT -> FailureClass.BUSY
-                    RejectionAxis.CAPABILITY_UNSUPPORTED, RejectionAxis.CAPABILITY_EVIDENCE_MISSING,
-                    RejectionAxis.CAPABILITY_EVIDENCE_EXPIRED, RejectionAxis.ELEVATION_INSUFFICIENT,
-                    -> FailureClass.NOT_SUPPORTED
-                    RejectionAxis.COMPAT_INDETERMINATE, RejectionAxis.GATE_REJECTED -> FailureClass.DEVICE_INCOMPATIBLE
-                    else -> FailureClass.UNAVAILABLE
-                }
+                val failure = failureClassOf(reverifyRejection.axis)
+                lastFailureClass = failure
                 val natural = rejectionToResult(attemptTrace.copy(phase = DispatchPhase.REVERIFYING, humanDetail = "执行前复核未通过：${reverifyRejection.reason}"), reverifyRejection)
                 when (val next = consultFallback(request, requirement, selected, candidate, failure, Progress.NOT_SENT, retriesUsed, fallbacks, natural, attemptIndex)) {
                     is FallbackConsult.Pending -> {
@@ -285,6 +283,7 @@ class PrivilegeScheduler(
             } else {
                 mapEngineOutcome(outcome, requirement, sentTrace)
             }
+            if (rawResult !is DispatchResult.Success) lastFailureClass = failure
             // 失败类型写入轨迹（钉选模式不经回退咨询——否则生产路径的审计恒缺该字段）
             val result = rawResult.withTrace(rawResult.trace.copy(failureKind = if (rawResult is DispatchResult.Success) null else failure))
             // 成功也要携带回退轨迹（「本次由 X 执行（自动回退自 Y）」对用户可见）
@@ -297,7 +296,9 @@ class PrivilegeScheduler(
                 is FallbackConsult.Terminal -> return next.result
             }
         }
-        return DispatchResult.FallbackRejected(trace0.copy(humanDetail = "无可用执行路径（候选耗尽）", fallbacks = fallbacks))
+        // 防御路径（分析上不可达——SwitchBackend 只在确有下一位时放行；见 F-POST-02 说明）：
+        // 失败类型取最近一次尝试的实录值，无实录则不猜（保持无 failureKind——此时无任何失败可归类）
+        return DispatchResult.FallbackRejected(trace0.copy(humanDetail = "无可用执行路径（候选耗尽）", fallbacks = fallbacks, failureKind = lastFailureClass))
     }
 
     /**
@@ -487,21 +488,42 @@ class PrivilegeScheduler(
         }
     }
 
-    /** 候选淘汰 → 统一结果（按淘汰轴结构化映射；六轴未全过按首个失败轴判定）。 */
-    private fun rejectionToResult(trace: DispatchTrace, r: CandidateRejection): DispatchResult = when (r.axis) {
-        RejectionAxis.UNREGISTERED, RejectionAxis.NOT_INITIALIZED -> DispatchResult.BackendNotInitialized(trace)
-        RejectionAxis.CHANNEL_DISCONNECTED -> DispatchResult.ChannelDisconnected(trace.copy(retryAllowed = true))
-        RejectionAxis.NOT_AUTHORIZED -> DispatchResult.NotAuthorized(trace.copy(retryAllowed = true))
-        RejectionAxis.CAPABILITY_UNSUPPORTED, RejectionAxis.CAPABILITY_EVIDENCE_MISSING, RejectionAxis.CAPABILITY_EVIDENCE_EXPIRED, RejectionAxis.ELEVATION_INSUFFICIENT -> DispatchResult.CapabilityInsufficient(trace)
-        RejectionAxis.COMPAT_INDETERMINATE -> DispatchResult.CompatibilityIndeterminate(trace)
+    /**
+     * 淘汰轴 → 失败类型（F-POST-02：选择阶段早退与执行前复核**同源**的轴映射——两类路径的
+     * `failureKind` 语义完全一致，不存在同轴不同类）。
+     */
+    private fun failureClassOf(axis: RejectionAxis): FailureClass = when (axis) {
+        RejectionAxis.NOT_AUTHORIZED -> FailureClass.NOT_AUTHORIZED
+        RejectionAxis.IN_FLIGHT -> FailureClass.BUSY
+        RejectionAxis.CAPABILITY_UNSUPPORTED, RejectionAxis.CAPABILITY_EVIDENCE_MISSING,
+        RejectionAxis.CAPABILITY_EVIDENCE_EXPIRED, RejectionAxis.ELEVATION_INSUFFICIENT,
+        -> FailureClass.NOT_SUPPORTED
+        RejectionAxis.COMPAT_INDETERMINATE, RejectionAxis.GATE_REJECTED -> FailureClass.DEVICE_INCOMPATIBLE
+        else -> FailureClass.UNAVAILABLE
+    }
+
+    /**
+     * 候选淘汰 → 统一结果（按淘汰轴结构化映射；六轴未全过按首个失败轴判定）。
+     * F-POST-02：淘汰路径的终态结果携带 [FailureClass]（此前选择阶段早退的审计行不带 failureKind——
+     * 该字段只进轨迹 / 审计 / UI，不参与放行、调度顺序或回退决策）。
+     */
+    private fun rejectionToResult(trace: DispatchTrace, r: CandidateRejection): DispatchResult {
+        val t = trace.copy(failureKind = failureClassOf(r.axis))
+        return when (r.axis) {
+        RejectionAxis.UNREGISTERED, RejectionAxis.NOT_INITIALIZED -> DispatchResult.BackendNotInitialized(t)
+        RejectionAxis.CHANNEL_DISCONNECTED -> DispatchResult.ChannelDisconnected(t.copy(retryAllowed = true))
+        RejectionAxis.NOT_AUTHORIZED -> DispatchResult.NotAuthorized(t.copy(retryAllowed = true))
+        RejectionAxis.CAPABILITY_UNSUPPORTED, RejectionAxis.CAPABILITY_EVIDENCE_MISSING, RejectionAxis.CAPABILITY_EVIDENCE_EXPIRED, RejectionAxis.ELEVATION_INSUFFICIENT -> DispatchResult.CapabilityInsufficient(t)
+        RejectionAxis.COMPAT_INDETERMINATE -> DispatchResult.CompatibilityIndeterminate(t)
         // 六轴未全过：档案轴 → 资格不足；格缺失 / 不可判定 / 绑定不符（无失败轴）→ 兼容无法判定；其余轴 → 能力不足
         RejectionAxis.GATE_REJECTED -> when (r.matrixAxis) {
-            BackendCapabilityMatrix.Axis.ARCHIVE -> DispatchResult.EligibilityInsufficient(trace)
-            null -> DispatchResult.CompatibilityIndeterminate(trace)
-            else -> DispatchResult.CapabilityInsufficient(trace)
+            BackendCapabilityMatrix.Axis.ARCHIVE -> DispatchResult.EligibilityInsufficient(t)
+            null -> DispatchResult.CompatibilityIndeterminate(t)
+            else -> DispatchResult.CapabilityInsufficient(t)
         }
-        RejectionAxis.UNAVAILABLE -> DispatchResult.ChannelDisconnected(trace.copy(retryAllowed = true))
-        RejectionAxis.IN_FLIGHT -> DispatchResult.Busy(trace)
+        RejectionAxis.UNAVAILABLE -> DispatchResult.ChannelDisconnected(t.copy(retryAllowed = true))
+        RejectionAxis.IN_FLIGHT -> DispatchResult.Busy(t)
+    }
     }
 
     /** 调度路径异常 → 终态结果（不记录异常消息——可能含路径；只记异常类名）。 */

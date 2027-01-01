@@ -27,12 +27,28 @@ import kotlinx.serialization.json.Json
  * （门「写成功」却在读回时消失）。因此每次追加前先检查文件尾：残行存在就先补一个换行把残行封口（不可解码的
  * 残行按坏行如实计数，不猜测、不修补），再追加新行。封口先于轮转——残行在文件被改名进 `.1` 之前终结，
  * 归档文件同样以换行收尾。[readAll] 同时上报 [Readback.tornTail] 供诊断。
+ *
+ * P11-F 后续（F-POST-01，OPEN-6 落地）· 轮转失败不再静默：旧实现不检查 `delete()` / `renameTo()` 返回值，
+ * 轮转失败（目录权限 / 同名目录占位 / 文件系统错误）时「审计有界」静默失守。现改为——
+ *  - **POSIX rename 原子替换**：去掉先删 `.1` 的步骤（「先删后改名」两步之间失败会永久丢掉已归档的审计行；
+ *    原子替换保证任一时刻 `.1` 都是完整文件，失败路径不删任何数据）；
+ *  - **失败如实上报**：[rotationState] 记录最近一次轮转尝试的结果与排查线索，装配层可经
+ *    [onRotationStateChange] 接诊断日志；失败绝不伪装成轮转成功；
+ *  - **安全重试**：轮转在下一次追加时自动重试（rename 幂等、无中间态），排除障碍后即恢复；
+ *  - **不阻断执行**（语义不变）：轮转失败期间审计行继续追加（不丢行），只有**写失败**仍按
+ *    [AuditWriteException] 拒绝执行——「有界性失败是否升格为拒绝执行」属策略问题，保留负责人裁决（OPEN-6）。
  */
 class JsonlDispatchAuditJournal(
     private val file: File,
     private val clockMs: () -> Long = System::currentTimeMillis,
+    /** 轮转状态变化回调（装配层接诊断日志；回调异常不落审计路径、不影响写入——诊断镜像失败不得反噬审计行）。 */
+    private val onRotationStateChange: ((AuditRotationState) -> Unit)? = null,
 ) {
     private val lock = Any()
+
+    /** 最近一次轮转尝试的状态（null = 尚未尝试过轮转；只读访问线程安全）。 */
+    @Volatile
+    private var rotationState: AuditRotationState? = null
 
     /** 终态审计出口。 */
     val outcomeSink: DispatchAuditSink = DispatchAuditSink { append(DispatchAuditLine.fromOutcome(it)) }
@@ -100,11 +116,33 @@ class JsonlDispatchAuditJournal(
         }
     }
 
+    /**
+     * 最近一次轮转尝试的结果（null = 从未超限）。轮转失败后文件继续追加（不丢审计行），
+     * 「审计有界」暂不达标的事实经此对界面 / 诊断如实可见——不伪装成轮转成功。
+     */
+    fun rotationState(): AuditRotationState? = rotationState
+
     private fun rotateIfOversized() {
         if (!file.isFile || file.length() <= MAX_FILE_BYTES) return
         val rotated = File(file.parentFile, file.name + ".1")
-        if (rotated.exists()) rotated.delete()
-        file.renameTo(rotated)
+        // 理由：POSIX rename 对已存在的目标文件是原子替换——不需要（也不允许）先 delete：
+        // 「先删 .1 再改名」两步之间失败会永久丢掉已归档的审计行，且旧实现两步的返回值都未检查。
+        val renamed = file.renameTo(rotated)
+        val state = AuditRotationState(
+            succeeded = renamed,
+            atEpochMs = clockMs(),
+            diagnosis = if (renamed) null else rotationDiagnosis(rotated),
+        )
+        rotationState = state
+        // 诊断镜像失败不得反噬审计写入路径（回调自身吞异常、不外传）——审计行不丢优先于诊断记录不丢
+        onRotationStateChange?.let { callback -> runCatching { callback(state) } }
+    }
+
+    /** 轮转失败时的排查线索：按可检性排序的静态事实（不含路径 / 敏感数据，只描述现象类别）。 */
+    private fun rotationDiagnosis(rotated: File): String = when {
+        rotated.isDirectory -> "归档位被同名目录占用"
+        file.parentFile?.canWrite() == false -> "审计目录不可写（写入仍成功，重命名被拒）"
+        else -> "文件系统拒绝重命名（I/O 错误 / 容量异常 / 被占用）"
     }
 
     data class Readback(
@@ -112,6 +150,18 @@ class JsonlDispatchAuditJournal(
         val badLines: Int,
         /** 文件尾为无换行结尾的残行（异常退出痕迹；下一次追加时被封口）。 */
         val tornTail: Boolean = false,
+    )
+
+    /**
+     * P11-F 后续（F-POST-01）· 审计日志轮转的健康状态（可观测事实——不是放行依据）。
+     * [succeeded] = false 表示最近一次轮转尝试失败：审计行仍在追加（未丢行），但「审计有界」
+     * 暂不达标；[diagnosis] 为按可检性排序的排查线索。
+     */
+    data class AuditRotationState(
+        val succeeded: Boolean,
+        val atEpochMs: Long,
+        /** 失败时的排查线索类别（成功恒为 null）。 */
+        val diagnosis: String?,
     )
 
     companion object {

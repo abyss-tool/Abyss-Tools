@@ -168,7 +168,10 @@ class PrivilegeSchedulerTest {
 
     @Test fun noCandidateIsNotSupported() = runTest {
         val (s, _, _) = harness(ScriptedFacts(emptyList(), emptyMap()))
-        assertTrue(s.dispatch(request(), confirm) is DispatchResult.NotSupported)
+        val r = s.dispatch(request(), confirm)
+        assertTrue(r is DispatchResult.NotSupported)
+        // F-POST-02：无候选后端（注册表空）→ 结构化失败类型 NOT_SUPPORTED（不猜测成成功类值）
+        assertEquals(FallbackDecisionTable.FailureClass.NOT_SUPPORTED, r.trace.failureKind)
     }
 
     @Test fun capabilityInsufficientBackendIsRejectedWithoutExecution() = runTest {
@@ -178,6 +181,8 @@ class PrivilegeSchedulerTest {
         val r = s.dispatch(request(), confirm)
         assertTrue(r is DispatchResult.CapabilityInsufficient)
         assertEquals(0, engine.calls.size)
+        // F-POST-02：能力轴淘汰 → NOT_SUPPORTED（与执行前复核同轴同类）
+        assertEquals(FallbackDecisionTable.FailureClass.NOT_SUPPORTED, r.trace.failureKind)
     }
 
     @Test fun unauthorizedBackendIsRejectedWithoutExecution() = runTest {
@@ -187,13 +192,20 @@ class PrivilegeSchedulerTest {
         val r = s.dispatch(request(), confirm)
         assertTrue(r is DispatchResult.NotAuthorized)
         assertEquals(0, engine.calls.size)
+        // F-POST-02：未授权淘汰 → NOT_AUTHORIZED
+        assertEquals(FallbackDecisionTable.FailureClass.NOT_AUTHORIZED, r.trace.failureKind)
     }
 
     @Test fun uninitializedAndDisconnectedBackendsAreReported() = runTest {
         val (s1, _, _) = harness(ScriptedFacts(listOf(candidate(initialized = false)), mapOf("root-su" to executableCell("root-su"))))
-        assertTrue(s1.dispatch(request(), confirm) is DispatchResult.BackendNotInitialized)
+        val r1 = s1.dispatch(request(), confirm)
+        assertTrue(r1 is DispatchResult.BackendNotInitialized)
+        // F-POST-02：未初始化淘汰 → UNAVAILABLE（else 轴与复核路径同源）
+        assertEquals(FallbackDecisionTable.FailureClass.UNAVAILABLE, r1.trace.failureKind)
         val (s2, _, _) = harness(ScriptedFacts(listOf(candidate(connected = false)), mapOf("root-su" to executableCell("root-su"))))
-        assertTrue(s2.dispatch(request(id = "r2"), confirm) is DispatchResult.ChannelDisconnected)
+        val r2 = s2.dispatch(request(id = "r2"), confirm)
+        assertTrue(r2 is DispatchResult.ChannelDisconnected)
+        assertEquals(FallbackDecisionTable.FailureClass.UNAVAILABLE, r2.trace.failureKind)
     }
 
     @Test fun userPinnedBackendIsUsedAlone() = runTest {
@@ -218,12 +230,32 @@ class PrivilegeSchedulerTest {
         assertTrue(r is DispatchResult.ChannelDisconnected)
         assertEquals("钉选不可用：零执行、零回退审计", 0, engine.calls.size)
         assertEquals(0, fb.records.size)
+        // F-POST-02（OPEN-7 落地）：PinnedUnavailable 早退携带结构化失败类型（通道断开 → UNAVAILABLE）
+        assertEquals(FallbackDecisionTable.FailureClass.UNAVAILABLE, r.trace.failureKind)
     }
 
     @Test fun unsupportedOperationAndInvalidParamsAreRejected() = runTest {
-        val (s, _, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))))
-        assertTrue(s.dispatch(request(op = "appops-set"), confirm) is DispatchResult.NotSupported)
-        assertTrue(s.dispatch(request(op = "nexus-daemon-start", id = "r2", params = mapOf("apkPath" to "/x/../y")), confirm) is DispatchResult.NotSupported)
+        val (s, audit, _) = harness(ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su"))))
+        val unknown = s.dispatch(request(op = "appops-set"), confirm)
+        assertTrue(unknown is DispatchResult.NotSupported)
+        // F-POST-02：目录外操作 → NOT_SUPPORTED；审计行同样携带（此前该类早退不带 failureKind）
+        assertEquals(FallbackDecisionTable.FailureClass.NOT_SUPPORTED, unknown.trace.failureKind)
+        assertEquals(FallbackDecisionTable.FailureClass.NOT_SUPPORTED, audit.records.last().failureKind)
+        val invalid = s.dispatch(request(op = "nexus-daemon-start", id = "r2", params = mapOf("apkPath" to "/x/../y")), confirm)
+        assertTrue(invalid is DispatchResult.NotSupported)
+        // F-POST-02：参数不过 schema → PAYLOAD_INVALID（与引擎载荷校验同口径，不伪装成功类值）
+        assertEquals(FallbackDecisionTable.FailureClass.PAYLOAD_INVALID, invalid.trace.failureKind)
+        assertEquals(FallbackDecisionTable.FailureClass.PAYLOAD_INVALID, audit.records.last().failureKind)
+    }
+
+    @Test fun pinnedModeWithAlternativesIsRejectedWithStableFailureClass() = runTest {
+        // F-POST-02：钉选 + 允许备选是矛盾请求（回退只在 Auto 模式）→ FallbackRejected + NOT_SUPPORTED（该组合不被支持）
+        val facts = ScriptedFacts(listOf(candidate()), mapOf("root-su" to executableCell("root-su")))
+        val (s, audit, _) = harness(facts, ScriptedEngine())
+        val r = s.dispatch(request(DispatchMode.Pinned("root-su"), allowAlt = true, id = "rx"), confirm)
+        assertTrue(r is DispatchResult.FallbackRejected)
+        assertEquals(FallbackDecisionTable.FailureClass.NOT_SUPPORTED, r.trace.failureKind)
+        assertEquals(FallbackDecisionTable.FailureClass.NOT_SUPPORTED, audit.records.single().failureKind)
     }
 
     @Test fun archiveGateFailureIsEligibilityInsufficient() = runTest {
@@ -234,6 +266,8 @@ class PrivilegeSchedulerTest {
         val r = s.dispatch(request(), confirm)
         assertTrue(r is DispatchResult.EligibilityInsufficient)
         assertEquals(0, engine.calls.size)
+        // F-POST-02：档案轴淘汰 → DEVICE_INCOMPATIBLE（Infeasible 早退与复核路径同轴同类）
+        assertEquals(FallbackDecisionTable.FailureClass.DEVICE_INCOMPATIBLE, r.trace.failureKind)
     }
 
     // ── 执行前复核（授权撤销 / 通道死亡与执行并发） ─────────────────────
@@ -374,6 +408,8 @@ class PrivilegeSchedulerTest {
         gate.complete(Unit)
         val r1 = first.await()
         assertTrue("并发同操作第二次应 Busy：$r2", r2 is DispatchResult.Busy)
+        // F-POST-02：重复请求拒绝（互斥早退）→ BUSY（此前该早退不带 failureKind）
+        assertEquals(FallbackDecisionTable.FailureClass.BUSY, r2.trace.failureKind)
         assertTrue(r1 is DispatchResult.Success)
         assertEquals("一次请求不会因多候选而重复执行", 1, engine.calls.size)
     }
