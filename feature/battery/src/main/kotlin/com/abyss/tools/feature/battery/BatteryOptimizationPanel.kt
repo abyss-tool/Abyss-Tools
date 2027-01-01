@@ -487,7 +487,7 @@ private fun OptimizationTipsCard(
 /** 应用选择 BottomSheet（搜索 + 单选；与工具箱同款骨架，模块内自持）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppPickerSheet(
+internal fun AppPickerSheet(
     title: String,
     entries: List<InstalledApp>,
     onSelect: (String) -> Unit,

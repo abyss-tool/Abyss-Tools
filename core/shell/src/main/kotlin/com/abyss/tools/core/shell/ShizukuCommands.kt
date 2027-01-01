@@ -217,14 +217,20 @@ object MockLocationCommands {
     private fun op(name: String): String = ShizukuCommands.requireSafeToken(name, "appop 名")
 
     /**
-     * Android 12+ appop 名带 android: 前缀；老版本不带 —— 先发新名，
-     * 失败再发 [allowLegacy]。
+     * 主写法：公开操作名 `android:mock_location`（`AppOpsManager.OPSTR_MOCK_LOCATION`）。
+     * AOSP 的 `appops` 壳命令自 Android 7.0（API 24，低于本应用 minSdk）起就按这个名字解析，
+     * 不存在「新系统带前缀、老系统不带」的分界。
      */
     fun allow(pkg: String): String =
         "appops set ${ShizukuCommands.requireSafeToken(pkg, "包名")} ${op("android:mock_location")} allow"
 
-    fun allowLegacy(pkg: String): String =
-        "appops set ${ShizukuCommands.requireSafeToken(pkg, "包名")} ${op("mock_location")} allow"
+    /**
+     * 备用写法：调试操作名 `MOCK_LOCATION`（`appops` 壳命令在公开名解析失败后按
+     * `AppOpsManager.strDebugOpToOp` 重试的分支），与 [allow] 指向同一个操作，大小写敏感。
+     * 小写无前缀的 `mock_location` 不是任何版本 AOSP 认可的操作名（会报 Unknown operation string）。
+     */
+    fun allowAlternate(pkg: String): String =
+        "appops set ${ShizukuCommands.requireSafeToken(pkg, "包名")} ${op("MOCK_LOCATION")} allow"
 
     /** 撤销模拟位置资格（隐私回收：不用伪装时归还系统默认）。 */
     fun reset(pkg: String): String =
@@ -234,10 +240,10 @@ object MockLocationCommands {
         "appops get ${ShizukuCommands.requireSafeToken(pkg, "包名")} ${op("android:mock_location")}"
 
     /**
-     * appops get 输出解析：
-     *  - "…mock_location: allow / Allow" → true
-     *  - "…: default / deny / Reject…" → false
-     *  - "No such app ops" / 空 → null（无法判定，UI 引导走授权）
+     * `appops get <包名> android:mock_location` 的输出解析（形态对照 AOSP AppOpsService）：
+     *  - 已显式设置：`MOCK_LOCATION: allow` → true
+     *  - 未显式设置：`No operations.` + `Default mode: errored` → false（该操作默认即拒绝）
+     *  - `No such app ops` / 空 → null（无法判定，UI 引导走授权）
      */
     fun parseAllowed(output: String): Boolean? {
         val text = output.trim()
@@ -293,20 +299,24 @@ object OverlayCommands {
     }
 }
 
-// ── 信号阈值覆盖（L1 高级实验：5G NR SSRSRP 门限改写，会话级，SHL-007）──────
+// ── 信号阈值覆盖（L1：5G NR SSRSRP 门限改写，会话级，SHL-007）────────────────
+//
+// 这两项都是 **CarrierConfig** 键（CarrierConfigManager.KEY_5G_NR_SSRSRP_THRESHOLDS_INT_ARRAY /
+// KEY_INFLATE_SIGNAL_STRENGTH_BOOL），只能经 `cmd phone cc set-value` 写入运营商配置覆盖层
+// （AOSP TelephonyShellCommand：`cc set-value [-s SLOT_ID] [-p] KEY [NEW_VALUE...]`）。
+// 此前写成 `settings put system <key>` —— 系统 settings 表里根本没有这两个键，写了不会
+// 被任何组件读取（真实输出审计修正）。
 //
 // 分级定位（克隆研究 §五 + FEAT-030 诚实边界的延伸）：
 //  - L0 覆盖层（既有 FEAT-030）：改「所见」，免 Hook、停止即恢复 —— 仍是默认；
-//  - L1 本节：改 Telephony 门限表（system 表 KEY_5G_NR_SSRSRP_THRESHOLDS_INT_ARRAY
-//    与 KEY_INFLATE_SIGNAL_STRENGTH_BOOL），状态栏图标按新阈值重算格数 ——
-//    能补上 L0 的「锁屏 / 快捷面板不显示」缺口；会话级（重启失效，UI 明示）；
+//  - L1 本节：改 Telephony 门限表，状态栏图标按新阈值重算格数 —— 能补上 L0 的
+//    「锁屏 / 快捷面板不显示」缺口；会话级（覆盖层不落持久位，重启失效，UI 明示）；
 //  - L2 Hook SystemUI：主线不可行（protected UID），不在本仓路线内。
 //
 // 强制约束（全部写进校验与 UI）：
 //  - 只对 Pixel / 类原生有效（OEM ROM 多不自读 AOSP key，写后回读即验）；
-//  - Android 16+ 安全补丁后 com.android.phone 对 persistent=true 抛
-//    SecurityException（PixelCarrierSettings PR #465 口径）→ API 36 起
-//    一律不落持久位（settings 写本身即会话级）；
+//  - 一律不落持久位（`-p`）：Android 16+ 安全补丁后 com.android.phone 对 persistent=true
+//    抛 SecurityException（PixelCarrierSettings PR #465 口径）；
 //  - 写后回读校验（fail-closed：回读不等于写入值 = 未生效，不猜）；
 //  - com.android.phone 存活探测命令见 [SignalThresholdCommands.checkPhoneAlive]。
 
@@ -337,48 +347,52 @@ object SignalThresholdPolicy {
 /** L1 阈值覆盖的指令编排（纯 Kotlin，零 Android 依赖 —— 可单测）。 */
 object SignalThresholdCommands {
 
-    private const val KEY_SSRSRP = "5g_nr_ssrsrp_thresholds_int_array"
-    private const val KEY_INFLATE = "inflate_signal_strength"
+    private const val KEY_SSRSRP = CarrierConfigCommands.KEY_SSRSRP
+    private const val KEY_INFLATE = CarrierConfigCommands.KEY_INFLATE
 
-    /** 门限 int array 的 settings 序列化形态：`[a,b,c,d]`（逗号分隔）。 */
-    fun formatThresholds(values: List<Int>): String =
-        values.joinToString(",", prefix = "[", postfix = "]")
+    /** 门限 int array 的命令行形态：空格分隔的四个整数（`cmd phone cc` 的数组参数约定）。 */
+    fun formatThresholds(values: List<Int>): String = values.joinToString(" ")
 
-    /** 解析 settings 回读值：`[a, b, c, d]` / `[a,b,c,d]` → List；坏值 null（不猜）。 */
+    /** 解析 `cmd phone cc get-value` 回读行（`KEY  INT_ARRAY  -110 -90 -80 -65`）→ List；坏值 null（不猜）。 */
     fun parseThresholds(output: String): List<Int>? {
-        val text = output.trim()
-        if (!text.startsWith("[") || !text.endsWith("]")) return null
-        return runCatching {
-            text.removePrefix("[").removeSuffix("]").split(",").map { it.trim().toInt() }
-        }.getOrNull()?.takeIf { it.size == 4 }
+        val raw = CarrierConfigCommands.parseValue(output, KEY_SSRSRP) ?: return null
+        val tokens = raw.trim().split(Regex("\\s+"))
+        if (tokens.size != 4) return null
+        return tokens.mapNotNull { it.toIntOrNull() }.takeIf { it.size == 4 }
     }
 
-    /** 写 5G NR SSRSRP 门限（system 表；settings 写入本身即会话级，不落持久位）。 */
+    /** 写 5G NR SSRSRP 门限（运营商配置覆盖层；不落持久位，重启失效）。 */
     fun setSsrsrpThresholds(values: List<Int>): String {
         require(SignalThresholdPolicy.validateThresholds(values)) { "非法门限序列：$values" }
-        return "settings put system $KEY_SSRSRP ${formatThresholds(values)}"
+        return CarrierConfigCommands.setValue(null, KEY_SSRSRP, formatThresholds(values))
     }
 
-    /** 读当前 5G NR SSRSRP 门限（回读校验用）。 */
-    fun readSsrsrpThresholds(): String = "settings get system $KEY_SSRSRP"
+    /** 读当前 5G NR SSRSRP 门限（回读校验 / 写前快照用）。 */
+    fun readSsrsrpThresholds(): String = CarrierConfigCommands.read(null, KEY_SSRSRP)
 
-    /** 恢复默认门限（删除用户覆写项，回退出厂值 —— 与 device_name 恢复同语义）。 */
-    fun resetSsrsrpThresholds(): String = "settings delete system $KEY_SSRSRP"
+    /**
+     * 恢复门限：把写前读到的 [original] 写回；没有快照时写 AOSP 默认门限。
+     * （`cmd phone cc` 没有按 key 清除的子命令，只有清空全部覆盖的 `clear-values`，不使用。）
+     */
+    fun resetSsrsrpThresholds(original: List<Int> = SignalThresholdPolicy.DEFAULT_SSRSRP_THRESHOLDS): String =
+        setSsrsrpThresholds(original)
 
-    /** KEY_INFLATE_SIGNAL_STRENGTH_BOOL 的显式开 / 关。 */
+    /** KEY_INFLATE_SIGNAL_STRENGTH_BOOL 的显式开 / 关（bool 以 true / false 文本传入）。 */
     fun setInflateSignalStrength(enable: Boolean): String =
-        "settings put system $KEY_INFLATE ${if (enable) 1 else 0}"
+        CarrierConfigCommands.setValue(null, KEY_INFLATE, if (enable) "true" else "false")
 
-    fun readInflateSignalStrength(): String = "settings get system $KEY_INFLATE"
+    fun readInflateSignalStrength(): String = CarrierConfigCommands.read(null, KEY_INFLATE)
 
-    fun resetInflateSignalStrength(): String = "settings delete system $KEY_INFLATE"
+    /** 恢复放大开关：写回写前读到的值；没有快照时按 AOSP 默认 false。 */
+    fun resetInflateSignalStrength(original: Boolean = false): String = setInflateSignalStrength(original)
 
-    /** settings get 的 0/1 解析（与 SignalCommands.parseSettingFlag 同纪律）。 */
-    fun parseFlag(output: String): Boolean? = when (output.trim()) {
-        "1", "true" -> true
-        "0", "false" -> false
-        else -> null
-    }
+    /** 回读行里的布尔值解析（`KEY  BOOLEAN  true`；与 SignalCommands.parseSettingFlag 同纪律：坏值 null）。 */
+    fun parseFlag(output: String): Boolean? =
+        when (CarrierConfigCommands.parseValue(output, KEY_INFLATE)?.trim()?.lowercase()) {
+            "true" -> true
+            "false" -> false
+            else -> null
+        }
 
     /**
      * 写后回读裁决：写入值与回读值逐项相等才判生效（fail-closed；

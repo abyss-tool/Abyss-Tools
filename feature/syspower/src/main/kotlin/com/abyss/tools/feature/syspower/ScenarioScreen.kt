@@ -230,11 +230,6 @@ private fun ScenarioScreenV1(
     ) {
         ScenarioHeader(onBack = onBack)
         ScenarioStatusStrip(authorized = authorized, busy = busy)
-        ShizukuGateCard(
-            shizukuStatus = shizukuStatus,
-            onRequestPermission = onRequestShizukuPermission,
-            onOpenShizuku = onOpenShizuku,
-        )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),

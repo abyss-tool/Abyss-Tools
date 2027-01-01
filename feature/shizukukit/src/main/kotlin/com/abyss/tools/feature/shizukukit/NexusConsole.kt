@@ -38,10 +38,15 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.shell.BuiltinPrivilegeCommands
 import com.abyss.tools.core.shell.ProviderCapability
 import com.abyss.tools.core.shell.ProviderState
 import com.abyss.tools.core.shell.ProviderStatus
+import com.abyss.tools.core.shell.ShizuposedStatus
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.text.font.FontWeight
 
 /**
  * 归墟引擎控制台（N-NXS-001 / ADR-020）。
@@ -90,6 +95,12 @@ data class NexusConsoleState(
     val audit: List<NexusAuditRow> = emptyList(),
     /** 激活矩阵：六通道展示行（含分步引导与「未验证」状态）。 */
     val activationChannels: List<NexusActivationChannel> = emptyList(),
+    /** 归墟常驻服务是否就绪到可以执行命令（内置特权为主的通道判定）。 */
+    val execReady: Boolean = false,
+    /** 系统 SDK 版本（决定无线调试配对向导是否可用）。 */
+    val sdkInt: Int = 0,
+    /** ShizuPosed 检测结果（null = 暂不可读）。 */
+    val shizuposed: ShizuposedStatus? = null,
     /** P3 设备环境分区（N-DPR-001 FR-008）：设备读数（null = 未探测）。 */
     val deviceEnvironment: com.abyss.tools.core.device.model.DeviceProfile? = null,
     /** P3 设备分区：特权通道降级人话（null = 通道可用）。 */
@@ -106,6 +117,8 @@ data class NexusConsoleState(
     val backendPanel: BackendPanelState? = null,
     /** P5 档案来源层快照（FR-006 明示数据源与时间；null = 链未装配）。 */
     val archiveSource: ArchiveSourceUi? = null,
+    /** ADR-025 内置特权授权向导（null = 权限中心未装配）。 */
+    val builtinAuthorization: BuiltinAuthorizationUi? = null,
 )
 
 @Composable
@@ -113,14 +126,38 @@ fun NexusConsoleScreen(
     state: NexusConsoleState,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
-    onStartRoot: () -> Unit,
+    /** Root 启动；返回人话结果（环境缺失 / 启动失败 / 已提交），页面就地展示，不丢弃。 */
+    onStartRoot: () -> String,
     onOpenShizuku: () -> Unit,
+    /** 特权通道（Shizuku / 归墟 / ADB）是否可用：可用时「内置特权」才能就地授予。 */
+    shellChannelReady: Boolean = false,
+    /** 内置特权：授予一项并返回一句人话结论（真实命令输出在执行输出小窗里）。 */
+    onGrantPrivilege: suspend (BuiltinPrivilegeCommands.Privilege) -> String = { "" },
+    /** 应用内无线调试配对：地址、端口、配对码 → 一句人话结论。 */
+    onPairWireless: suspend (host: String, port: Int, code: String) -> String = { _, _, _ -> "" },
+    /** 应用内经无线调试连接并启动归墟：地址、端口 → 一句人话结论。 */
+    onStartWireless: suspend (host: String, port: Int) -> String = { _, _ -> "" },
     onReprobeDevice: () -> Unit = {},
     onRunIdentityProbe: () -> Unit = {},
     onAnswerConfirmation: (Boolean) -> Unit = {},
+    /** ADR-025 内置特权授权：按路线激活归墟常驻服务并断言身份（结论经 state.hint 回显）。 */
+    onAuthorizeBuiltin: suspend (kindKey: String, host: String?, port: Int?) -> Unit = { _, _, _ -> },
+    onVerifyBuiltin: () -> Unit = {},
+    onRevokeBuiltin: () -> Unit = {},
+    /** ADR-025 无线调试通道：配对（可选）→ 连接 → id 读回断言。 */
+    onAuthorizeWirelessChannel: suspend (host: String, connectPort: Int, pairingPort: Int?, pairingCode: String?) -> Unit = { _, _, _, _ -> },
+    onDisconnectWirelessChannel: () -> Unit = {},
+    /** M7 C5-D：撤销配对（断开 + 删除配对密钥；重新连接须重新配对）。 */
+    onRevokeWirelessPairingChannel: () -> Unit = {},
+    /** P11-E：钉选管理的用户显式动作（透传到权限后端分区；宿主映射到控制器）。 */
+    onPinAction: (PinAction) -> Unit = {},
 ) {
     val context = LocalContext.current
     var selectedChannel by remember { mutableStateOf<NexusActivationChannel?>(null) }
+    var startNote by remember { mutableStateOf<String?>(null) }
+    var showWireless by remember { mutableStateOf(false) }
+    // 配对向导打开期间才发现无线调试服务（离开向导即停止）
+    val wirelessServices by rememberAdbWirelessServices(active = showWireless)
 
     Column(
         modifier = Modifier
@@ -132,6 +169,29 @@ fun NexusConsoleScreen(
             title = "归墟引擎",
             subtitle = "全 App 唯一取权入口 · 第 7 Provider",
         )
+
+        NexusChannelOverviewCard(
+            state = state,
+            onOpenWireless = { showWireless = true },
+            onCopyCommand = { copyToClipboard(context, state.adbCommand) },
+            onRootStart = { startNote = onStartRoot() },
+            onOpenShizuku = onOpenShizuku,
+        )
+
+        // ADR-025：内置特权授权向导（选择启动方式 → 激活 → 身份断言 → 已授权；可停用并撤销）
+        state.builtinAuthorization?.let { authorization ->
+            NexusBuiltinAuthorizationCard(
+                ui = authorization,
+                onAuthorize = onAuthorizeBuiltin,
+                onVerify = onVerifyBuiltin,
+                onRevoke = onRevokeBuiltin,
+                onAuthorizeWireless = onAuthorizeWirelessChannel,
+                onDisconnectWireless = onDisconnectWirelessChannel,
+                onRevokeWirelessPairing = onRevokeWirelessPairingChannel,
+                onOpenPairing = { showWireless = true },
+                onCopy = { copyToClipboard(context, it) },
+            )
+        }
 
         NexusStatusCard(state)
 
@@ -161,6 +221,7 @@ fun NexusConsoleScreen(
                 state = panel,
                 onRunIdentityProbe = onRunIdentityProbe,
                 onAnswerConfirmation = onAnswerConfirmation,
+                onPinAction = onPinAction,
             )
         }
 
@@ -172,13 +233,18 @@ fun NexusConsoleScreen(
             onOpenGuide = { selectedChannel = it },
         )
 
+        NexusBuiltinPrivilegeCard(channelReady = shellChannelReady, onGrant = onGrantPrivilege)
+
+        NexusShizuposedCard(status = state.shizuposed, onOpenShizuku = onOpenShizuku)
+
         NexusDiagnosticsCard(state)
 
         NexusAuditCard(state)
 
         NexusActionRow(
             onRefresh = onRefresh,
-            onStartRoot = onStartRoot,
+            onStartRoot = { startNote = onStartRoot() },
+            startNote = startNote,
             onOpenShizuku = onOpenShizuku,
         )
 
@@ -190,6 +256,17 @@ fun NexusConsoleScreen(
             channel = channel,
             onCopy = { copyToClipboard(context, it) },
             onDismiss = { selectedChannel = null },
+        )
+    }
+
+    if (showWireless) {
+        WirelessPairingSheet(
+            adbCommand = state.adbCommand,
+            discovered = wirelessServices,
+            onDismiss = { showWireless = false },
+            onCopy = { copyToClipboard(context, it) },
+            onPairWireless = onPairWireless,
+            onStartWireless = onStartWireless,
         )
     }
 }
@@ -645,6 +722,7 @@ private fun NexusAuditCard(state: NexusConsoleState) {
 private fun NexusActionRow(
     onRefresh: () -> Unit,
     onStartRoot: () -> Unit,
+    startNote: String?,
     onOpenShizuku: () -> Unit,
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -664,6 +742,15 @@ private fun NexusActionRow(
                     color = MaterialTheme.colorScheme.onPrimary,
                 )
             }
+        }
+        // Root 启动的结果就地回显：此前这份人话结果被界面直接丢掉，点了按钮没有任何反馈
+        startNote?.let { note ->
+            Spacer(Modifier.size(8.dp))
+            Text(
+                text = note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Spacer(Modifier.size(8.dp))
         OutlinedButton(onClick = onOpenShizuku, modifier = Modifier.fillMaxWidth()) {
@@ -708,6 +795,77 @@ private fun NexusHookCard() {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * 内置特权：能经 shell 通道就地授予的系统权限。每一项都是「读取、写入、读回」，
+ * 结论就地回显；用户随时可以到系统设置里再关掉。
+ */
+@Composable
+private fun NexusBuiltinPrivilegeCard(
+    channelReady: Boolean,
+    onGrant: suspend (BuiltinPrivilegeCommands.Privilege) -> String,
+) {
+    val scope = rememberCoroutineScope()
+    var notes by remember { mutableStateOf<Map<BuiltinPrivilegeCommands.Privilege, String>>(emptyMap()) }
+    var busy by remember { mutableStateOf<BuiltinPrivilegeCommands.Privilege?>(null) }
+    KitCard {
+        KitCardTitle("内置特权")
+        Spacer(Modifier.size(8.dp))
+        Text(
+            text = if (channelReady) "特权通道已连接，下面的权限可以直接授予" else "连接 Shizuku 或归墟通道后，下面的权限可以直接授予",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        BuiltinPrivilegeCommands.Privilege.entries.forEach { privilege ->
+            Spacer(Modifier.size(10.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = privilege.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = privilege.detail,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(
+                    enabled = channelReady && busy == null,
+                    onClick = {
+                        if (busy != null) return@OutlinedButton
+                        busy = privilege
+                        scope.launch {
+                            val note = try {
+                                onGrant(privilege)
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (failure: Exception) {
+                                "${privilege.label}没有授予成功：${failure.message ?: failure.javaClass.simpleName}"
+                            }
+                            notes = notes + (privilege to note)
+                            busy = null
+                        }
+                    },
+                ) {
+                    Text(text = if (busy == privilege) "授予中…" else "授予")
+                }
+            }
+            notes[privilege]?.let { note ->
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

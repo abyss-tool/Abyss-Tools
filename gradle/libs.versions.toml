@@ -38,6 +38,10 @@ shizuku = "13.1.5"
 # 15min，Android 16 JobScheduler 配额友好；不新建 FGS / 不注册
 # BOOT_COMPLETED —— 仅用户开启开关后才 enqueue，冷启动零作业）。
 work = "2.12.0"
+# AppFunctions（Android MCP，ADR-026）：androidx.appfunctions 1.0.0 稳定版（Google Maven 实测存在）；
+# KSP 2.3.x 是独立于 Kotlin 版本的 KSP2 线（与 Kotlin 2.5.0 搭配），只用于 :app 的 AppFunctions 元数据生成。
+appfunctions = "1.0.0"
+ksp = "2.3.16"
 # Dhizuku-API 2.5.3（Maven Central，io.github.iamr0s）：DeviceOwner 身份共享通道 ——
 # ARC-011 只用 init / isPermissionGranted / requestPermission 三个公开方法做
 # 能力探测与授权请求；提供端是否为设备所有者由 DevicePolicyManager 交叉验证。
@@ -76,7 +80,7 @@ commons-compress = "1.28.0"
 # ZipCrypto）。commons-compress 的加密 zip 只认 WinZip AES、不支持 ZipCrypto
 # （传统密码 zip 的主流形态），按规格用 zip4j 承担密码 zip 的读写；零运行时
 # 传导依赖，纯 Java。版本按 N-ZIP-001 规格钉定，不单独升降。
-zip4j = "2.11.5"
+zip4j = "2.12.0"
 # ── N-ENG-002（P8-F）：仪器化测试基线 —— 仅 :app 的 androidTest 源集消费 ──────
 # AndroidX Test 稳定线（Google Maven 实查 2026-12-31）：ext junit 1.3.0 的
 # POM 同指 core 1.7.0 / monitor 1.8.0，runner 1.7.0 与之同代配对，避免
@@ -116,6 +120,8 @@ okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhtt
 shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
 shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
+androidx-appfunctions = { group = "androidx.appfunctions", name = "appfunctions", version.ref = "appfunctions" }
+androidx-appfunctions-compiler = { group = "androidx.appfunctions", name = "appfunctions-compiler", version.ref = "appfunctions" }
 dhizuku-api = { group = "io.github.iamr0s", name = "Dhizuku-API", version.ref = "dhizuku" }
 # N-UI-004 P1：分页过渡壳桥接层（BNV + VP2 + Fragment） —— 仅 :app 消费，
 # feature 模块零引用（D6：版本统一登记本处，pr_guard SDK_PINS 复核）
@@ -139,4 +145,5 @@ android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-android = { id = "org.jetbrains.kotlin.android", version.ref = "kotlin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

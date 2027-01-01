@@ -580,14 +580,29 @@ private fun maxStatic(): StaticTonePair =
  */
 @Composable
 fun StatusChip(text: String, tone: ChipTone = ChipTone.NEUTRAL, modifier: Modifier = Modifier) {
+    // 状态翻面：色调以 effects spec 交叉淡入（不过冲、禁扫光，N-UI-002 §4.4
+    // 徽章色变同款）；reduced motion / Mono 档直切（[abyssCrossfadeColor]）。
+    val dot = abyssCrossfadeColor(tone.content, "status_chip")
+    // 错误态圆点呼吸：提醒「有需要处理的失败」。HUD（自有动效档位，STATIC /
+    // HIGH_CONTRAST 必须静止）与 Mono 档不呼吸；reduced motion 直落 [rememberBreathAlpha] 静止分支。
+    val breathe = LocalHudTheme.current == null && !LocalMonoTheme.current && tone == ChipTone.ERROR
+    val breath = rememberBreathAlpha(enabled = breathe, min = 0.45f)
     Box(
         modifier = modifier
             .semantics { contentDescription = text }
             .size(8.dp)
             .clip(CircleShape)
-            .background(tone.content),
+            .background(dot.copy(alpha = dot.alpha * breath)),
     )
 }
+
+/**
+ * 三态占位件入场（reduced motion 由 [entranceStagger] 自行直切）：淡入上浮
+ * 取 motionScheme effects spec；Mono 档（ARC-012「不引入新动效」）原样。
+ */
+@Composable
+private fun Modifier.stateEntrance(): Modifier =
+    if (LocalMonoTheme.current) this else this.entranceStagger(0)
 
 /**
  * 骨架屏占位（ARC-012 §9 MonoSkeleton）：`#202020` 圆角块，1Hz 明度呼吸
@@ -628,6 +643,7 @@ fun LoadingState(message: String = "加载中…", modifier: Modifier = Modifier
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .stateEntrance()
             .padding(AbyssSpacing.XXXL),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -657,16 +673,19 @@ fun ErrorState(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .stateEntrance()
             .padding(AbyssSpacing.XXXL),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(
-            text = "⚠",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // 文本字形「⚠」换深渊图标集线稿：各字体回退下不再大小 / 基线漂移
+        Icon(
+            imageVector = AbyssIcons.icon("warning"),
+            contentDescription = null, // 失败语义由下方 message 承载
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(32.dp),
         )
-        Spacer(Modifier.size(AbyssSpacing.S))
+        Spacer(Modifier.size(AbyssSpacing.M))
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
@@ -688,9 +707,18 @@ fun EmptyState(title: String, message: String, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .stateEntrance()
             .padding(AbyssSpacing.XXXL),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // 空态图形语汇：空收件托盘（深渊图标集），与 ErrorState 的线稿同款
+        Icon(
+            imageVector = AbyssIcons.icon("inbox"),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(36.dp),
+        )
+        Spacer(Modifier.size(AbyssSpacing.M))
         Text(
             text = title,
             style = MaterialTheme.typography.titleSmall,

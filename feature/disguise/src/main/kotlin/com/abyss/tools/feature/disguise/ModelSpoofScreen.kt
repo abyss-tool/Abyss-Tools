@@ -264,17 +264,6 @@ fun ModelSpoofScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                // FEAT-040 FR-006：泛化守卫 —— 本页只需 Shizuku，行为与旧横幅一致
-                CapabilityGuardBanner(
-                    required = setOf(Capability.SHIZUKU_SHELL),
-                    snapshot = privilegeSnapshot,
-                    shizukuStatus = shizukuStatus,
-                    onRequestPermission = onRequestShizukuPermission,
-                    onOpenShizuku = onOpenShizuku,
-                    onOpenCapability = onOpenCapability,
-                )
-            }
 
             // ── 第一步：选择机型（弹列表）──────────────────────────────────
             item {
@@ -449,6 +438,7 @@ fun ModelSpoofScreen(
                     capabilities = (privilegeSnapshot ?: PrivilegeSnapshot()).capabilities,
                     gateway = gateway,
                     runner = runner,
+                    deviceName = deviceName.ifBlank { effectiveProfile()?.name.orEmpty() },
                 )
             }
 

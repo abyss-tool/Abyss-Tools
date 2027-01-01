@@ -29,7 +29,18 @@ import com.abyss.tools.core.shell.ShizukuClipboardGateway
 import com.abyss.tools.core.shell.SessionLog
 import com.abyss.tools.core.shell.SessionOutcome
 import com.abyss.tools.core.shell.SessionLogHub
+import com.abyss.tools.core.designsystem.component.ExecConsoleIssue
+import com.abyss.tools.core.designsystem.component.ExecConsoleState
+import com.abyss.tools.core.shell.ExecChannelIssue
+import com.abyss.tools.core.shell.ExecEvent
+import com.abyss.tools.core.shell.ExecJournal
+import com.abyss.tools.core.shell.ExecStream
 import com.abyss.tools.core.shell.ShellGateway
+import com.abyss.tools.core.shell.ShellGatewayHub
+import com.abyss.tools.backend.RootBackendAssembly
+import com.abyss.tools.core.privilege.backend.nexusd.ActivationDeclined
+import com.abyss.tools.core.privilege.backend.nexusd.ActivationRoute
+import com.abyss.tools.core.privilege.backend.nexusd.ActivationRouteKind
 import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ShizukuShellGateway
 import com.abyss.tools.core.linuxruntime.LinuxPluginPackages
@@ -48,6 +59,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import com.abyss.tools.core.shell.wireless.WirelessAdb
+import com.abyss.tools.core.shell.wireless.FileAdbKeyStore
+import com.abyss.tools.core.shell.wireless.AdbKeyManager
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import com.abyss.tools.core.shell.UndoCenter
 import com.abyss.tools.core.privilege.CallerIdentity
@@ -61,6 +79,8 @@ import com.abyss.tools.nexus.NexusGrantPolicy
 import com.abyss.tools.nexus.NexusHookScheduler
 import com.abyss.tools.nexus.NexusPrivilegeClient
 import com.abyss.tools.nexus.NexusRuntimeMonitor
+import com.abyss.tools.nexus.NexusServiceManager
+import com.abyss.tools.nexus.NexusShellGateway
 import com.abyss.tools.nexus.NexusShellAdapter
 import com.abyss.tools.nexus.NexusStarter
 import com.abyss.tools.nexus.toFacet
@@ -169,6 +189,12 @@ object ServiceRegistry {
      */
     val shellGateway: ShellGateway = ShizukuShellGateway.shared
 
+    /**
+     * 执行输出小窗（可最小化）：任何经 [shellGateway] / [nexusShellGateway] 执行的命令
+     * 都在这里有可见的逐行输出与失败原因。事件源是 core:shell 的 [ExecJournal]。
+     */
+    val execConsole = ExecConsoleState()
+
     /** 伪装四件套的本地状态（用户上次的伪装配置）。 */
     lateinit var disguiseSettings: DisguiseSettings
 
@@ -261,6 +287,12 @@ object ServiceRegistry {
     lateinit var nexusShellGateway: com.abyss.tools.core.shell.ShellGateway
 
     /**
+     * 跨壳导航请求（内置特权为主）：「去授权」缺少 shell 级通道时落到归墟控制台，
+     * 由页面壳取走并清空。取值为 [PENDING_SCREEN_NEXUS] 一类的路由名。
+     */
+    val pendingScreen = MutableStateFlow<String?>(null)
+
+    /**
      * N-DO-001（v0.10.19）：设备管理器面板的 DPM 网关 —— 官方
      * DevicePolicyManager 通道（与 Shizuku 无关），receiver 组件名由
      * 本仓装配（feature 模块不反向依赖 :app，手动 DI 同构 ShellGateway）。
@@ -327,6 +359,12 @@ object ServiceRegistry {
     }
 
     /** 控制台 / onResume 触发归墟 Binder 重探（N-NXS-003）。 */
+    /** 经无线调试启动后等待归墟就绪的上限。 */
+    const val WIRELESS_READY_WAIT_MS: Long = 15_000L
+
+    /** 归墟控制台的路由名（与旧壳 `Screen.Nexus` 的路由字符串同值）。 */
+    const val PENDING_SCREEN_NEXUS: String = "nexus"
+
     fun refreshNexus() {
         nexusRuntime.refresh()
     }
@@ -381,6 +419,166 @@ object ServiceRegistry {
                 }
             },
         )
+    }
+
+    /** 应用内无线调试（配对 + 连接执行）；私钥只存在应用私有目录。 */
+    val wirelessAdb: WirelessAdb by lazy {
+        val context = appContextRef ?: throw IllegalStateException("Application 尚未就绪")
+        WirelessAdb(AdbKeyManager(FileAdbKeyStore(File(context.filesDir, "wireless-adb"))))
+    }
+
+    /** 应用内配对；返回人话结论（配对码错误、通道不通等原因都在这里说清）。 */
+    suspend fun pairWireless(host: String, port: Int, code: String): String = withContext(Dispatchers.IO) {
+        when (val outcome = wirelessAdb.pair(host, port, code)) {
+            is WirelessAdb.Outcome.Paired -> "配对成功，设备的配对标识是 ${outcome.deviceGuidHex ?: "未知"}，现在可以连接并启动归墟"
+            is WirelessAdb.Outcome.Failed -> "配对没有成功：${outcome.reason}"
+            else -> "配对没有成功：未知的返回结果"
+        }
+    }
+
+    /**
+     * 经无线调试连接端口拉起归墟常驻服务，并等待 Binder 就绪。
+     * 启动命令放进独立会话（setsid），连接断开后常驻服务继续运行。
+     */
+    /** 内置特权：经当前特权通道授予一项权限并读回，返回一句人话结论（双壳同构入口）。 */
+    suspend fun grantBuiltinPrivilege(privilege: com.abyss.tools.core.shell.BuiltinPrivilegeCommands.Privilege): String {
+        val pkg = appContextRef?.packageName ?: return "无法获取应用包名"
+        val note = com.abyss.tools.privilege.BuiltinPrivilegeGranter.grantNote(
+            gateway = nexusShellGateway,
+            privilege = privilege,
+            pkg = pkg,
+        )
+        privilegeRepository.refresh()
+        return note
+    }
+
+    suspend fun startViaWireless(host: String, port: Int): String = withContext(Dispatchers.IO) {
+        startViaWirelessResult(host, port).fold(
+            onSuccess = { "已通过无线调试启动归墟常驻服务" },
+            onFailure = { "启动没有成功：${it.message ?: it.javaClass.simpleName}" },
+        )
+    }
+
+    /**
+     * 经无线调试连接端口拉起归墟常驻服务并等待就绪（[startViaWireless] 的结论形态——
+     * ADR-025 归墟 daemon 后端的无线路线复用）。失败原因一律人话。
+     */
+    private suspend fun startViaWirelessResult(host: String, port: Int): Result<Unit> = withContext(Dispatchers.IO) {
+        val apkPath = appContextRef?.packageCodePath
+            ?: return@withContext Result.failure(IllegalStateException("无法获取 APK 路径"))
+        // 设备端直跑 app_process（环境合规先校验——与 Root 路线同一纪律）；
+        // 不得用 adbCommand：那是给电脑上 adb 客户端的命令形态，设备端没有 adb 可执行（M7 审查修复项）
+        val spec = NexusStarter.buildStartSpec(apkPath)
+            .getOrElse { return@withContext Result.failure(IllegalStateException("环境缺失，无线路线拒绝启动：${it.message ?: it.javaClass.simpleName}")) }
+        val command = NexusStarter.wirelessStartShell(spec)
+        when (val outcome = wirelessAdb.shell(host, port, command, 15_000)) {
+            is WirelessAdb.Outcome.Failed -> Result.failure(IllegalStateException(outcome.reason))
+            is WirelessAdb.Outcome.Shell -> {
+                if (outcome.exitCode != null && outcome.exitCode != 0) {
+                    return@withContext Result.failure(IllegalStateException("退出码 ${outcome.exitCode}：${outcome.stderr.take(200)}"))
+                }
+                if (awaitNexusReady(WIRELESS_READY_WAIT_MS).isFailure) {
+                    Result.failure(
+                        IllegalStateException(
+                            "启动命令已执行，但没有检测到归墟服务：" +
+                                outcome.stderr.take(200).ifBlank { "请确认无线调试已开启后重试" },
+                        ),
+                    )
+                } else {
+                    Result.success(Unit)
+                }
+            }
+            else -> Result.failure(IllegalStateException("未知的返回结果"))
+        }
+    }
+
+    /** 等待归墟常驻服务就绪（期间持续重探）；超时如实失败。 */
+    private suspend fun awaitNexusReady(timeoutMs: Long): Result<Unit> {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            nexusRuntime.refresh()
+            if (nexusRuntime.state.value.execReady) {
+                privilegeRepository.refresh()
+                return Result.success(Unit)
+            }
+            delay(500)
+        }
+        return Result.failure(IllegalStateException("等待归墟常驻服务就绪超时（${timeoutMs / 1000} 秒）"))
+    }
+
+    /** 电脑 ADB 路线的等待上限：用户需要看命令、切到电脑执行，给足时间。 */
+    const val COMPUTER_ADB_READY_WAIT_MS: Long = 180_000L
+
+    /** 当前可走的归墟激活路线（Root 仅在定位到 su 时给出；无线调试与电脑 ADB 恒为可选项）。 */
+    fun nexusActivationRoutes(): List<ActivationRoute> = buildList {
+        if (RootBackendAssembly.locateSuPath() != null) add(ActivationRoute(ActivationRouteKind.ROOT_SU))
+        add(ActivationRoute(ActivationRouteKind.WIRELESS_ADB))
+        add(ActivationRoute(ActivationRouteKind.COMPUTER_ADB))
+    }
+
+    /**
+     * ADR-025：经指定路线激活归墟常驻服务（阻塞到就绪或失败；用户取消确认抛 [ActivationDeclined]）。
+     * Root 路线走权限引擎完整闭环（资格门 → 确认 → su → 身份断言 → 载荷提交）；
+     * 无线路线经配对过的无线调试通道以 shell 身份拉起；电脑路线只等待用户在电脑上执行命令。
+     */
+    suspend fun activateNexusDaemon(route: ActivationRoute): Result<Unit> = when (route.kind) {
+        ActivationRouteKind.ROOT_SU -> {
+            val apkPath = appContextRef?.packageCodePath
+                ?: return Result.failure(IllegalStateException("无法获取 APK 路径"))
+            val spec = NexusStarter.buildStartSpec(apkPath)
+                .getOrElse { return Result.failure(IllegalStateException("环境缺失，拒绝启动：${it.message}")) }
+            val center = privilegeCenterOrNull()
+                ?: return Result.failure(IllegalStateException("权限中心未装配，无法 Root 启动——可改用无线调试或电脑 ADB 路线"))
+            center.executeNexusDaemonStart(spec).getOrElse { error ->
+                return if (error is ActivationDeclined) {
+                    Result.failure(error)
+                } else {
+                    Result.failure(IllegalStateException("Root 启动未完成：${error.message ?: error.javaClass.simpleName}", error))
+                }
+            }
+            awaitNexusReady(WIRELESS_READY_WAIT_MS)
+        }
+        ActivationRouteKind.WIRELESS_ADB -> {
+            val host = route.host?.takeIf { it.isNotBlank() }
+            val port = route.port
+            if (host == null || port == null) {
+                Result.failure(IllegalStateException("无线调试路线需要连接地址（IP 与端口）"))
+            } else {
+                startViaWirelessResult(host, port)
+            }
+        }
+        ActivationRouteKind.COMPUTER_ADB -> awaitNexusReady(COMPUTER_ADB_READY_WAIT_MS)
+    }
+
+    /** 停用归墟常驻服务（吊销全部 grant 并退出 daemon）。 */
+    suspend fun revokeNexusDaemon(): Result<Unit> = nexusRuntime.shutdown()
+
+    // ── ADR-025 内置特权授权向导的界面回调入口（结论经权限中心 lastResultHint 回显）────
+
+    fun authorizeBuiltin(kindKey: String, host: String?, port: Int?) {
+        val kind = ActivationRouteKind.entries.firstOrNull { it.name == kindKey } ?: return
+        privilegeCenterOrNull()?.authorizeNexusDaemon(ActivationRoute(kind, host, port))
+    }
+
+    fun verifyBuiltin() {
+        privilegeCenterOrNull()?.verifyNexusDaemon()
+    }
+
+    fun revokeBuiltin() {
+        privilegeCenterOrNull()?.revokeNexusDaemon()
+    }
+
+    fun authorizeWirelessChannel(host: String, connectPort: Int, pairingPort: Int?, pairingCode: String?) {
+        privilegeCenterOrNull()?.authorizeWireless(host, connectPort, pairingPort, pairingCode)
+    }
+
+    fun disconnectWirelessChannel() {
+        privilegeCenterOrNull()?.disconnectWireless()
+    }
+
+    /** 撤销配对（彻底）：断开并删除本机配对密钥——重新连接须重新配对（M7 C5-D）。 */
+    fun revokeWirelessPairingChannel() {
+        privilegeCenterOrNull()?.revokeWirelessPairing()
     }
 
     /**
@@ -572,23 +770,52 @@ object ServiceRegistry {
         // I-10 接线迁移：全部功能页经本门面取权。grant 按「放行事实指纹」复用
         // （NexusGrantPolicy：归墟运行态 + 统一快照能力集）—— 高频 exec 不再
         // 逐条签发 grant、不再逐条写审计；事实一变即重新取权，fail-closed 不变。
+        val nexusSelf = CallerIdentity(
+            uid = android.os.Process.myUid(),
+            packageName = appContext.packageName,
+            // 发布者指纹常量是冒号分隔大写十六进制；CallerIdentity 契约要求
+            // 64 位小写十六进制（与 NexusCallerResolver 同口径），此处归一。
+            certDigest = PublisherSignatures.PINNED_SHA256.replace(":", "").lowercase(),
+        )
+        // 归墟执行通道：命令在常驻服务里执行，不依赖 Shizuku（内置优先，Shizuku 兜底）
+        val nexusDaemonChannel = NexusShellGateway(
+            binder = { NexusServiceManager.getService() },
+            caller = { nexusCallerResolver.resolveSelf() ?: nexusSelf },
+        )
         val nexusFacade = NexusShellAdapter(
             delegate = shellGateway,
             client = privilegeClient,
-            caller = CallerIdentity(
-                uid = android.os.Process.myUid(),
-                packageName = appContext.packageName,
-                // 发布者指纹常量是冒号分隔大写十六进制；CallerIdentity 契约要求
-                // 64 位小写十六进制（与 NexusCallerResolver 同口径），此处归一。
-                certDigest = PublisherSignatures.PINNED_SHA256.replace(":", "").lowercase(),
-            ),
+            caller = nexusSelf,
+            nexusChannel = nexusDaemonChannel,
+            nexusReady = { nexusRuntime.state.value.execReady },
             policyVersion = {
                 NexusGrantPolicy.of(nexusRuntime.state.value, privilegeRepository.current)
             },
+            // 取权失败时说清是哪一步没到位（Shizuku 未运行 / 未授权），输出小窗据此给修复动作
+            channelStatus = { ShizukuMonitor.current() },
         )
         nexusShellGateway = nexusFacade
+        // 后台组件（Receiver / Service）经 ShellGatewayHub 取到同一份「内置优先」门面（ADR-024）
+        // ADR-025：后台组件的就绪判定与功能页门禁同口径（归墟可执行命令，或 Shizuku 已授权）
+        ShellGatewayHub.install({ nexusFacade }, { nexusRuntime.state.value.execReady })
+        // 执行流水 → 输出小窗：功能页不必各自实现「显示输出与失败原因」。
+        ExecJournal.addListener(execConsoleFeed)
+        // ADR-025：归墟运行态变化（就绪 / 死亡）即时反映到权限中心的授权态与断言缓存
+        runtimeScope.launch { nexusRuntime.state.collect { privilegeCenterOrNull()?.refreshDaemon() } }
         // Binder 死亡即旧 grant 全部失效（N-NXS-003）：门面缓存的凭证同步作废。
-        nexusRuntime.addOnBinderDead { nexusFacade.invalidate() }
+        nexusRuntime.addOnBinderDead {
+            nexusFacade.invalidate()
+            nexusDaemonChannel.invalidate()
+        }
+        // 归墟就绪 / 退出都会改变「shell 级能力由谁提供」：运行态一变就重探统一权限快照，
+        // 功能页的放行与仪表盘据此在归墟与 Shizuku 之间如实切换（探测不改运行态，不会成环）
+        runtimeScope.launch {
+            nexusRuntime.state
+                .map { it.execReady to it.phase }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { privilegeRepository.refresh() }
+        }
         nexusRuntime.refresh()
         // ADR-020 迁移序列第 4 步：归墟运行态变化（探测 / 死亡 / 重连）即重算统一权限
         // 快照 —— 仪表盘 / 引导页 / 控制台 / 功能页读同一份事实，不另起权限 Flow。
@@ -621,18 +848,20 @@ object ServiceRegistry {
             null
         }
 
-        // P11-B（N-RTB-001 FR-023/024，死锁② D2-2/D2-5）：多模式后端视图注册——
-        // shizuku-shell / dhizuku / device-admin / nexus-daemon（登记视图）/
-        // adb-wireless-local（OPEN-2 占位）。**全部只建立视图与能力描述**
-        //（五面分离）：不接线操作执行面（P11-D）、不发起授权动作、不激活
-        // daemon、零放行面（授权仍唯一经 PrivilegeClient / allows()——I-1/I-9）。
+        // P11-B（N-RTB-001 FR-023/024，死锁② D2-2/D2-5）+ ADR-025：多模式后端注册——
+        // shizuku-shell / dhizuku / device-admin / nexus-daemon（授权闭环：激活 → id 读回
+        // 断言 → AUTHORIZED，支持停用）/ adb-wireless-local（配对 / 连接 / 断言）。
+        // **零放行面**：不接线操作执行面（P11-D）；授权动作只由后端 SPI 在用户明示触发下
+        // 发起（放行仍唯一经 PrivilegeClient / allows()——I-1/I-9）。
         runCatching { // 理由：视图装配失败 fail-soft 落诊断——其余后端照常登记，总览按缺行如实
             listOf(
                 com.abyss.tools.backend.MultiBackendAssembly.createShellProviderBackend(appContext),
                 com.abyss.tools.backend.MultiBackendAssembly.createDhizukuBackend(appContext),
                 com.abyss.tools.backend.MultiBackendAssembly.createDeviceAdminBackend(appContext),
-                com.abyss.tools.backend.MultiBackendAssembly.createNexusDaemonBackend(nexusRuntime),
-                com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessPlaceholderBackend,
+                com.abyss.tools.backend.MultiBackendAssembly.createNexusDaemonBackend(nexusRuntime) { command, timeout ->
+                    nexusDaemonChannel.exec(command, timeout)
+                },
+                com.abyss.tools.backend.MultiBackendAssembly.createAdbWirelessBackend(appContext, wirelessAdb),
             ).forEach { backendRegistry.register(it) }
         }.onFailure {
             DiagnosticsLog.warn(
@@ -749,20 +978,105 @@ object ServiceRegistry {
                 // P11-D（F-4 NOTE-1）：apkPath 等值断言事实源——本包代码路径（系统提供单源）
                 apkPathPolicy = com.abyss.tools.core.privilege.backend.rootsu.ApkPathPolicy { appContext.packageCodePath },
             )
+            // P11-E：调度审计日志（JSONL 同步落盘——「审计不可丢：写失败即拒绝执行」）与钉选偏好
+            // （SharedPreferences 本地持久化——不进档案、不上传；偏好只决定 DispatchMode，不参与放行）。
+            // P11-F 后续（F-POST-01）：轮转失败经回调进诊断日志（可见化——不静默；行仍追加、零删除）。
+            val dispatchJournal = com.abyss.tools.core.privilege.backend.schedule.JsonlDispatchAuditJournal(
+                File(appContext.filesDir, "diag/privilege-dispatch.jsonl"),
+                onRotationStateChange = { state ->
+                    if (state.succeeded) {
+                        DiagnosticsLog.info(
+                            DiagnosticsLog.Kind.GENERAL,
+                            "privilege-dispatch",
+                            "调度审计日志轮转完成（.1 已归档替换）",
+                        )
+                    } else {
+                        DiagnosticsLog.warn(
+                            DiagnosticsLog.Kind.GENERAL,
+                            "privilege-dispatch",
+                            "调度审计日志轮转失败（${state.diagnosis}）——审计行仍在追加、历史记录未删除；下次追加自动重试",
+                        )
+                    }
+                },
+            )
+            val dispatchPrefs = appContext.getSharedPreferences("privilege_dispatch_prefs", android.content.Context.MODE_PRIVATE)
+            val dispatchPreferenceStore = com.abyss.tools.core.privilege.backend.schedule.KeyValueDispatchPreferenceStore(
+                default = com.abyss.tools.core.privilege.backend.schedule.DispatchChoice.Pin(
+                    com.abyss.tools.core.privilege.backend.rootsu.RootSuBackend.BACKEND_ID,
+                ),
+                read = { key -> dispatchPrefs.getString(key, null) },
+                write = { key, value ->
+                    // commit 失败时 SharedPreferences 的内存值已被改动——回滚到写前值，保证「失败即未写入」在本进程内也成立
+                    val before = dispatchPrefs.getString(key, null)
+                    val editor = dispatchPrefs.edit()
+                    if (value == null) editor.remove(key) else editor.putString(key, value)
+                    if (!editor.commit()) {
+                        dispatchPrefs.edit().putString(key, before).commit()
+                        error("调度偏好写入失败：$key")
+                    }
+                },
+                keys = { dispatchPrefs.all.keys.toList() },
+            )
             privilegeCenter = com.abyss.tools.backend.PrivilegeCenterController(
-                appContext = appContext,
+                // P11-F：su 探测输入经注入口采集（控制器零 Android 依赖，可纯 JVM 单测）——同一调用、同在 IO 线程
+                suProbe = { com.abyss.tools.backend.RootBackendAssembly.probeInputs(appContext) },
                 registry = backendRegistry,
                 backend = rootSuBackend,
                 engine = privilegeEngine,
                 sessionStore = privilegeSessionStore,
                 deviceRepository = deviceRepository,
                 compatRecords = { compatArchiveChain.currentProfiles() },
+                // ADR-025：电脑 ADB 激活命令（宿主注入；控制器零 Android 依赖）
+                adbCommand = { NexusStarter.adbCommand(appContext.packageCodePath) },
                 // P11-B：操作目录（identity-probe 现役迁移——总览 S5 与矩阵同源）+
                 // grant 轴能力快照（NexusSnapshot.capabilities 只读消费）
                 catalog = com.abyss.tools.core.privilege.backend.ops.OperationCatalog.createDefault(),
                 nexusCapabilities = {
                     runCatching { privilegeClient.snapshot().capabilities }.getOrDefault(emptySet()) // 理由：快照读取失败按空集（grant 轴 fail-closed）
                 },
+                // P11-D：统一权限调度器审计出口——接线即启用调度路径（钉选 root-su；引擎闭环仍唯一执行入口）。
+                // 只记标识 / 枚举 / 计数（零命令内容、零参数）。
+                dispatchAudit = com.abyss.tools.core.privilege.backend.schedule.DispatchAuditSink { rec ->
+                    // P11-E：先同步落盘（失败即抛——调度器保留执行结论并标注「审计未落账」）；
+                    // 诊断日志镜像放在 finally：落盘失败时诊断证据仍不丢
+                    try {
+                        dispatchJournal.outcomeSink.record(rec)
+                    } finally {
+                        DiagnosticsLog.info(
+                            DiagnosticsLog.Kind.GENERAL,
+                            "privilege-dispatch",
+                            "dispatch=${rec.dispatchId} op=${rec.operationId} outcome=${rec.outcomeKind} " +
+                                "backend=${rec.selectedBackendId} mode=${rec.requestedMode} phase=${rec.phase} sent=${rec.executionRequestSent} " +
+                                "sideEffects=${rec.sideEffects} failure=${rec.failureKind} rejected=${rec.rejectedCandidateCount} fallbacks=${rec.fallbackCount} " +
+                                "session=${rec.engineSessionId ?: "-"} ${rec.durationMs}ms reason=${rec.selectionReason ?: "-"}",
+                        )
+                    }
+                },
+                // 回退审计（BACKEND_FALLBACK）：每次候选切换 / 重试单独落归墟审计链——自动行为对用户可见
+                fallbackAudit = com.abyss.tools.core.privilege.backend.schedule.FallbackAuditSink { rec, dispatchId, operationId ->
+                    // P11-E：回退审计先落盘——写失败则该自动重试 / 换后端不执行（审计不可丢）；
+                    // 归墟审计链镜像放在 finally：落盘失败时事件仍进诊断证据，并如实标明该回退已被拒绝
+                    var persisted = false
+                    try {
+                        dispatchJournal.fallbackSink.record(rec, dispatchId, operationId)
+                        persisted = true
+                    } finally {
+                        nexusAudit.record(
+                            com.abyss.tools.core.privilege.NexusAuditEvent(
+                                kind = com.abyss.tools.core.privilege.NexusAuditKind.BACKEND_FALLBACK,
+                                atEpochMs = rec.atEpochMs,
+                                detail = "dispatch=$dispatchId op=$operationId ${rec.decision} ${rec.cause} " +
+                                    "${rec.fromBackendId ?: "-"}→${rec.toBackendId ?: "-"}" +
+                                    if (persisted) "" else " journal=FAILED（审计不可写，回退已拒绝、未执行）",
+                            ),
+                        )
+                    }
+                },
+                // P11-E：执行前耐久门（STARTED 审计写失败 → 拒绝执行）+ 钉选偏好
+                auditGate = dispatchJournal.durabilityGate,
+                preferences = dispatchPreferenceStore,
+                // P11-F 后续（F-POST-01）：审计存储健康入口（权限中心「后端总览」如实呈现轮转失败）
+                auditRotationState = { dispatchJournal.rotationState() },
             )
         }
         // ADR-020 D-4 授权点桥：会话令牌签发前经归墟取权裁决（双读窗口见 NexusMigration）。
@@ -914,7 +1228,8 @@ object ServiceRegistry {
             shell = nexusShellGateway,
             availabilityProvider = {
                 AnurAvailability(
-                    shizuku = ShizukuMonitor.current() is ShizukuStatus.Running,
+                    // ADR-025：shell 级通道由内置特权或 Shizuku 任一提供即可（不再只看 Shizuku 是否在运行）
+                    shizuku = ShellGatewayHub.isReady(),
                     root = false, // v1 只有一条 adb 通道，ROOT 与 SHIZUKU 同路执行
                     sdkInt = android.os.Build.VERSION.SDK_INT,
                 )
@@ -1110,5 +1425,32 @@ class AbyssApplication : Application() {
     override fun onTerminate() {
         ServiceRegistry.shutdownRuntime()
         super.onTerminate()
+    }
+}
+
+/**
+ * 执行流水 → 输出小窗。只搬运事件，不含判定：原因归类在 core:shell 的 ExecJournal，
+ * 何时展开、如何归并在 ExecConsoleState。
+ */
+private val execConsoleFeed: (ExecEvent) -> Unit = { event ->
+    val console = ServiceRegistry.execConsole
+    when (event) {
+        is ExecEvent.Started -> console.onStarted(event.runId, event.command, event.atEpochMs)
+        is ExecEvent.Line -> console.onLine(event.runId, event.stream == ExecStream.STDERR, event.text)
+        is ExecEvent.Finished -> console.onFinished(
+            runId = event.runId,
+            exitCode = event.exitCode,
+            reason = event.reason,
+            issue = when (event.issue) {
+                ExecChannelIssue.NOT_RUNNING -> ExecConsoleIssue.NOT_RUNNING
+                ExecChannelIssue.NOT_AUTHORIZED -> ExecConsoleIssue.NOT_AUTHORIZED
+                ExecChannelIssue.UNAVAILABLE -> ExecConsoleIssue.UNAVAILABLE
+                ExecChannelIssue.OTHER -> ExecConsoleIssue.OTHER
+                null -> null
+            },
+            truncated = event.truncated,
+            linesDropped = event.linesDropped,
+            elapsedMs = event.elapsedMs,
+        )
     }
 }

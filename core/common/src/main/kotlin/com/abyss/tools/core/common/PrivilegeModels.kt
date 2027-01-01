@@ -78,7 +78,7 @@ enum class PrivilegeTier(
 ) {
     BASIC("普通用户", "未授权 Shizuku / 无障碍 / Dhizuku"),
     ADVANCED("进阶用户", "开启无障碍"),
-    SENIOR("高级用户", "Shizuku 已授权"),
+    SENIOR("高级用户", "Shizuku 已授权或归墟已就绪"),
     ABYSS_MAX("abyss-max", "Shizuku + 无障碍"),
     ABYSS_ULTRA("abyss-ultra", "Shizuku + 无障碍 + Dhizuku + 设备管理员"),
 }

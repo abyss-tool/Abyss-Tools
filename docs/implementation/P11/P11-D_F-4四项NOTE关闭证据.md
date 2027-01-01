@@ -11,10 +11,10 @@
 
 | NOTE | 原始表述（审查报告 §C） | 处理 | 测试 | 结论 |
 |---|---|---|---|---|
-| NOTE-1 apkPath 等值断言 | #5：阶段 0 只验 bootEnv 不验 apkPath 形态；「类路径=本 APK」仅靠构造纪律，建议装配层注入本包路径等值断言 | 新增 `ApkPathPolicy` 注入 + 引擎阶段 0 规范化等值断言（纯字符串层，`..`/相对路径非法） | `PrivilegeExecutionEnginePayloadInvariantTest` 引擎级 5 例 + 纯函数 4 例 | **CLOSED**（待独立复审确认，见 §5） |
-| NOTE-2 结构化穷尽 when | #6：`validatePayload` 布尔 when 兜底放行；未来漏加规则会静默放行 | 改为 sealed `PayloadCheck` + 对 `RootOperation` × `OperationPayload` 的双层穷尽 `when`（无 `else`） | 全组合对照表 + 编译期穷尽证明 | **CLOSED**（待独立复审确认） |
-| NOTE-3 `suCommand()` 清理 | #9：修复后生产零调用，建议清理缩小渲染面 | 删除方法；类级 KDoc 声明零 su 渲染面 | 反射断言无 `suCommand` + 命令不以 `su ` 开头 | **CLOSED**（待独立复审确认） |
-| NOTE-4 S5 目录化合流 | m4 / #3：`rootSuDeclaredOperations` 硬编码未更新，S5 行由目录驱动而不显示 `nexus-daemon-start`；目录模型无法表达运行时参数 | `nexus-daemon-start` 入目录（新增 `AbsolutePath` 参数种类 + `DAEMON_LIFECYCLE` 类别）；声明面由目录派生 | 目录 ≡ 引擎白名单单源断言 + 静态矩阵行双源断言 | **CLOSED**（待独立复审确认） |
+| NOTE-1 apkPath 等值断言 | #5：阶段 0 只验 bootEnv 不验 apkPath 形态；「类路径=本 APK」仅靠构造纪律，建议装配层注入本包路径等值断言 | 新增 `ApkPathPolicy` 注入 + 引擎阶段 0 规范化等值断言（纯字符串层，`..`/相对路径非法） | `PrivilegeExecutionEnginePayloadInvariantTest` NOTE-1 子集：引擎级 5 例 + 纯函数 4 例（全类 13 例，另含 NOTE-2 的 3 例与复审 R-1 的 1 例） | **CLOSED**（独立复审确认，见 §5） |
+| NOTE-2 结构化穷尽 when | #6：`validatePayload` 布尔 when 兜底放行；未来漏加规则会静默放行 | 改为 sealed `PayloadCheck` + 对 `RootOperation` × `OperationPayload` 的双层穷尽 `when`（无 `else`） | 全组合对照表 + 编译期穷尽证明 | **CLOSED**（独立复审确认） |
+| NOTE-3 `suCommand()` 清理 | #9：修复后生产零调用，建议清理缩小渲染面 | 删除方法；类级 KDoc 声明零 su 渲染面 | 反射断言无 `suCommand` + 命令不以 `su ` 开头 | **CLOSED**（独立复审确认） |
+| NOTE-4 S5 目录化合流 | m4 / #3：`rootSuDeclaredOperations` 硬编码未更新，S5 行由目录驱动而不显示 `nexus-daemon-start`；目录模型无法表达运行时参数 | `nexus-daemon-start` 入目录（新增 `AbsolutePath` 参数种类 + `DAEMON_LIFECYCLE` 类别）；声明面由目录派生 | 目录 ≡ 引擎白名单单源断言 + 静态矩阵行双源断言 | **CLOSED**（独立复审确认） |
 
 ---
 
@@ -113,7 +113,7 @@
 
 ### 3.4 针对性测试
 
-`NexusStartSpecTest.adb包装形态与su渲染面销除`：`adbCommand()` 形态不变；反射断言 `NexusStartSpec` **无** `suCommand` 方法；`shellCommand()` / `adbCommand()` 均不以 `su ` 开头。I-13 门禁（`nexus_invariant_gate.py` 第 23 步）继续钉死 su 执行面单落点——本批 `local_gate.sh --jvm` 38 步 EXIT=0。
+`NexusStartSpecTest` 的 `adb 包装形态与 su 渲染面销除`（由 `su 与 adb 包装形态` 更名）：`adbCommand()` 形态不变；反射断言 `NexusStartSpec` **无** `suCommand` 方法；`shellCommand()` / `adbCommand()` 均不以 `su ` 开头。I-13 门禁（`nexus_invariant_gate.py` 第 23 步）继续钉死 su 执行面单落点——本批 `local_gate.sh --jvm` 38 步 EXIT=0。
 
 ---
 
@@ -160,10 +160,30 @@
 
 ## 5. 独立复审结果
 
-> 待本 PR 独立审查代理（未参与实现、只读）复核后填写。
+**复审方式**：独立审查代理（未参与实现、只读）对 PR #455 代码轮（`e6dbc19c`）逐项核对 §1～§4 的原始 NOTE / 代码证据 / 测试，并以攻击者视角复核不变量（类路径漂移、入口类 / 进程名漂移、`when` 兜底放行、su 渲染面、目录与引擎白名单双源漂移）。
+
+**结论**：**PASS with conditions**——四项 NOTE 的关闭方向与机制成立；附四项修订条件，已全部在 `4a32d6e1` 落实并回归（`:core:privilege` 全绿；CI 5/5 绿后合并 `3a9913bd`）。
+
+| # | 复审发现 | 风险 | 处置（`4a32d6e1`） | 回归 |
+|---|---|---|---|---|
+| R-1 | 阶段 0 只钉死了类路径，`mainClass` / `niceName` 仍取自载荷——入口类或进程名可漂移 | 以 root 运行的 `app_process` 可被引导至非预期入口类 | `validateDaemonStartPayload` 要求 `mainClass == NexusStartSpec.DEFAULT_MAIN_CLASS` 且 `niceName == DEFAULT_NICE_NAME` | `customMainClassOrNiceNameRejectedBeforeConfirmation` |
+| R-2 | 目录 `nexus-daemon-start` 的 `minElevation` 为手写常量，与引擎白名单双源 | 两源漂移时目录 / 矩阵与引擎判定不一致 | 改为 `RootOperation.NEXUS_DAEMON_START.minElevation` 单源派生 | `nexusDaemonStartRowAgreesWithRuntimeMatrix` / `rootSuCatalogEntriesMirrorEngineWhitelist` |
+| R-3 | `ApkPathInvariant.Mismatch` 详情含实际路径，且未处理控制字符 | 进会话 / 诊断日志时被注入或泄露片段 | 详情先剥离控制字符再截断（配合既有 `redact()`） | `PrivilegeExecutionEnginePayloadInvariantTest` 失配用例 |
+| R-4 | 证据文档计数与归属不准（NOTE-1 用例数、穷尽证明措辞、`OperationParams` 形态数、单源断言归属） | 文档可信度 | 逐处校正（本文 §1.5 / §2 / §4 以修订后为准） | — |
+
+**最终结论**：
+
+| NOTE | 结论 |
+|---|---|
+| NOTE-1 apkPath 等值断言 | **CLOSED**（复审确认；R-1 / R-3 加固后关闭） |
+| NOTE-2 结构化穷尽 when | **CLOSED**（复审确认——`RootOperation` × `OperationPayload` 双层穷尽由编译器强制，无 `else`） |
+| NOTE-3 `suCommand()` 清理 | **CLOSED**（复审确认） |
+| NOTE-4 S5 目录化合流 | **CLOSED**（复审确认；R-2 单源化后关闭） |
 
 ## 6. 变更记录
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 0.1 | 2027-01-01 | 随 P11-D 批 2（PR 提交）首版：四项 NOTE 逐项核查 / 处理 / 测试；§5 待独立复审 |
+| 0.2 | 2027-01-01 | §5 填入独立复审结果（PASS with conditions，修订 `4a32d6e1` 已落实）：四项 NOTE **CLOSED** |
+| 0.3 | 2027-01-01 | 收尾核查修订：§3.4 用例名按源码更正（含空格：`adb 包装形态与 su 渲染面销除`）；§0 NOTE-1 用例数标注为子集口径（全类 13 例） |

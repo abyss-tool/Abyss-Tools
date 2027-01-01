@@ -13,8 +13,10 @@ import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.statusbar.BarSnapshot
 import com.abyss.tools.core.statusbar.BatteryArt
 import com.abyss.tools.core.statusbar.LrcFile
+import com.abyss.tools.core.statusbar.LyricSources
 import com.abyss.tools.core.statusbar.LunarCalendar
-import com.abyss.tools.core.statusbar.LyricTimeline
+import com.abyss.tools.core.statusbar.LyricsConfig
+import com.abyss.tools.core.statusbar.SessionLyrics
 import com.abyss.tools.core.statusbar.NetSpeedSample
 import com.abyss.tools.core.statusbar.NetSpeedSampler
 import java.time.Instant
@@ -40,7 +42,8 @@ internal object BarDiagnostics {
 
 /**
  * 媒体会话总线：通知监听服务写入「正在播放」的标题与播放进度，覆盖层 / 应用内条 /
- * 通知行读取。只在本进程内流转，**不落盘、不写日志正文、不出端**。
+ * 通知行读取。只在本进程内流转，**不落盘、不写日志正文**；默认不出端 —— 只有用户开启
+ * 在线歌词后，查询用的曲目信息（歌名、歌手、专辑、时长）才会发往歌词库。
  */
 internal object LyricsBus {
 
@@ -51,6 +54,11 @@ internal object LyricsBus {
         private val positionAtElapsedMs: Long,
         private val speed: Float,
         val playing: Boolean,
+        /** 曲目时长（毫秒）；播放器没给为 null。 */
+        val durationMs: Long? = null,
+        val album: String? = null,
+        /** 播放器写进媒体会话的歌词（没有就是空）。 */
+        val session: SessionLyrics.Extracted = SessionLyrics.Extracted(null, null),
     ) {
         /** 当前播放位置（播放中按速度推进；暂停则停在上次报告的位置）。 */
         fun positionNow(): Long {
@@ -70,27 +78,26 @@ internal object LyricsBus {
 }
 
 /**
- * 歌词行解析：时间轴来自 [LyricsBus]（媒体会话进度），正文来自本地 `.lrc`。
- * 平台 `MediaMetadata` 没有公开歌词键（ADR-021 D-4 事实核对），未导入歌词时
- * 只做「标题滚动」并如实标注「无歌词，滚动标题」。
+ * 歌词行解析：时间轴来自 [LyricsBus]（媒体会话进度），正文按 [LyricSources] 的顺序取
+ * 播放器提供的歌词、在线歌词、本地 `.lrc`；都没有时只做「标题滚动」并如实标注
+ * 「无歌词，滚动标题」。
  */
 internal object LyricsResolver {
 
-    data class Line(val text: String, val fromLyrics: Boolean)
+    data class Line(val text: String, val fromLyrics: Boolean, val origin: LyricSources.Origin)
 
-    fun resolve(lrc: LrcFile?, playing: LyricsBus.NowPlaying?, maxChars: Int): Line? {
+    fun resolve(config: LyricsConfig, local: LrcFile?, playing: LyricsBus.NowPlaying?, online: LrcFile?): Line? {
         if (playing == null) return null
-        val limit = maxChars.coerceIn(8, 64)
-        val lines = lrc?.lines
-        if (!lines.isNullOrEmpty()) {
-            val hit = lines.getOrNull(LyricTimeline.indexAt(lines, playing.positionNow()))?.text
-            if (!hit.isNullOrBlank()) return Line(hit.take(limit), fromLyrics = true)
-        }
+        val limit = config.maxChars.coerceIn(8, 64)
+        val chosen = LyricSources.choose(config, local, playing.session, online)
+        val lyric = chosen.line
+            ?: LyricSources.lineAt(chosen.lrc, playing.positionNow(), config.offsetMs, limit)
+        if (!lyric.isNullOrBlank()) return Line(lyric.take(limit), fromLyrics = true, chosen.origin)
         val title = playing.title?.trim().orEmpty()
         if (title.isEmpty()) return null
         val artist = playing.artist?.trim().orEmpty()
         val text = if (artist.isEmpty()) title else "$title - $artist"
-        return Line(text.take(limit), fromLyrics = false)
+        return Line(text.take(limit), fromLyrics = false, LyricSources.Origin.NONE)
     }
 }
 

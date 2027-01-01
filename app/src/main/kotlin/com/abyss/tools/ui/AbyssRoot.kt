@@ -50,8 +50,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.MpkgOpenAssociation
 import com.abyss.tools.ServiceRegistry
-import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.Capability
+import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.designsystem.component.AbyssIcons
@@ -175,7 +175,6 @@ import com.abyss.tools.feature.logcat.LogcatScreen
 import com.abyss.tools.feature.debloat.DebloatScreen
 import com.abyss.tools.feature.media.MediaLabScreen
 import com.abyss.tools.feature.navhub.NavHubScreen
-import com.abyss.tools.feature.navhub.ToolScreen
 import com.abyss.tools.feature.statusbar.StatusBarTuningScreen
 import com.abyss.tools.feature.netaudit.NetOptScreen
 import com.abyss.tools.feature.downloader.DownloaderScreen
@@ -196,6 +195,7 @@ import com.abyss.tools.feature.settings.ThemeSettingsScreen
 import com.abyss.tools.feature.settings.MpkgScanScreen
 import com.abyss.tools.feature.shizukukit.NexusConsoleScreen
 import com.abyss.tools.feature.shizukukit.ShizukuKitScreen
+import com.abyss.tools.nexus.applyPinAction
 import com.abyss.tools.nexus.rememberNexusConsoleState
 import com.abyss.tools.nexus.rememberNexusProviderSummary
 import com.abyss.tools.nexus.rememberNexusPermissionSummary
@@ -225,6 +225,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.sign
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
+import com.abyss.tools.core.designsystem.component.ExecConsoleWindow
 import com.abyss.tools.core.designsystem.glass.GlassLayerBackdrop
 
 /**
@@ -248,6 +249,14 @@ fun AbyssRoot(
     onOpenCapability: (Capability) -> Unit = {},
 ) {
     val registry = ServiceRegistry
+    // 内置特权为主：「去授权」缺少 shell 级通道时落到归墟控制台（取走即清空）
+    val pendingScreen by ServiceRegistry.pendingScreen.collectAsState()
+    LaunchedEffect(pendingScreen) {
+        if (pendingScreen == ServiceRegistry.PENDING_SCREEN_NEXUS) {
+            ServiceRegistry.pendingScreen.value = null
+            backStack.push(Screen.Nexus)
+        }
+    }
     // v0.9.6：glassEnabled 保留参数位用于 API 能力降级；单次会话内 runCatching
     // 单项降级（blur/lens/renderEffect 各自守卫），不再由跨会话断路器控制。
     val backdrop: GlassLayerBackdrop? = if (glassEnabled) rememberAbyssBackdrop() else null
@@ -1115,6 +1124,19 @@ fun AbyssRoot(
                                     onReprobeDevice = { registry.deviceRepositoryOrNull()?.refresh() },
                                     onRunIdentityProbe = { registry.privilegeCenterOrNull()?.runIdentityProbe() },
                                     onAnswerConfirmation = { registry.privilegeCenterOrNull()?.answerConfirmation(it) },
+                                    shellChannelReady = privilegeSnapshot.has(com.abyss.tools.core.common.Capability.SHIZUKU_SHELL),
+                                    onPairWireless = { host, port, code -> registry.pairWireless(host, port, code) },
+                                    onStartWireless = { host, port -> registry.startViaWireless(host, port) },
+                                    onGrantPrivilege = { registry.grantBuiltinPrivilege(it) },
+                                    onAuthorizeBuiltin = { kindKey, host, port -> registry.authorizeBuiltin(kindKey, host, port) },
+                                    onVerifyBuiltin = { registry.verifyBuiltin() },
+                                    onRevokeBuiltin = { registry.revokeBuiltin() },
+                                    onAuthorizeWirelessChannel = { host, connectPort, pairingPort, code ->
+                                        registry.authorizeWirelessChannel(host, connectPort, pairingPort, code)
+                                    },
+                                    onDisconnectWirelessChannel = { registry.disconnectWirelessChannel() },
+                                    onRevokeWirelessPairingChannel = { registry.revokeWirelessPairingChannel() },
+                                    onPinAction = { action -> registry.privilegeCenterOrNull()?.applyPinAction(action) }, // P11-E：钉选管理（双壳成对）
                                 )
                             }
 
@@ -1208,45 +1230,9 @@ fun AbyssRoot(
                             )
 
                             is Screen.Tool -> {
-                                // FEAT-039 FR-006 路由裁决 + NB-30 会话内粘性：
-                                // 首次满足门槛即记账（markGatePassed），此后能力中途
-                                // 丢失不把已进入的功能页换回门禁页（页内守卫横幅 /
-                                // 网关二次校验兜底）；进程重建后标记丢失，以实时
-                                // 快照重新裁决 —— 与旧「每次重组重判」的差别只在
-                                // 会话内降级不丢页，未解锁用户仍一律进门禁页。
-                                val gateTool = ToolCatalog.byId(screen.toolId)
-                                val allowedNow = privilegeSnapshot.allows(gateTool?.access?.required ?: emptySet())
-                                val gateKey = screen.stateKey()
-                                if (!screen.ungated && gateTool != null && allowedNow) {
-                                    backStack.markGatePassed(gateKey)
-                                }
-                                val gateOpen = screen.ungated || gateTool == null || allowedNow ||
-                                    backStack.isGatePassed(gateKey)
-                                if (gateTool != null && !gateOpen) {
-                                    // v0.11.17：受限模式不能当「绕过 Shizuku 授权」的后门 ——
-                                    // 只要求 SHIZUKU_SHELL 的模式一律不计入，否则「任一模式
-                                    // 可用」会让整页可进，而页内每个动作仍被 Shizuku 拦住。
-                                    val anyModeUsable = gateTool.access.modes
-                                        .filterNot { Capability.SHIZUKU_SHELL in it.required }
-                                        .filterNot { it.deprecated }
-                                        .any { privilegeSnapshot.allows(it.required) }
-                                    ToolScreen(
-                                        toolId = screen.toolId,
-                                        onOpenPlugin = { pluginId ->
-                                            if (pluginId.isBlank()) backStack.selectTab(2)
-                                            else backStack.push(Screen.PluginDetail(pluginId))
-                                        },
-                                        onBack = { backStack.pop() },
-                                        snapshot = privilegeSnapshot,
-                                        onOpenCapability = onOpenCapability,
-                                        installedPluginIds = installedPluginIds,
-                                        onEnterUngated = if (anyModeUsable) {
-                                            { backStack.replace(Screen.Tool(screen.toolId, ungated = true)) }
-                                        } else {
-                                            null
-                                        },
-                                    )
-                                } else AbyssToolRoute(
+                                // 「以受限模式进入」已取消：工具页一律直达；缺少特权通道时由功能页与
+                                // 执行流水如实给出输出提示（不再在路由层拦截）。
+                                AbyssToolRoute(
                                     screen = screen,
                                     backStack = backStack,
                                     registry = registry,
@@ -1293,6 +1279,25 @@ fun AbyssRoot(
                 pagerSync = pagerSync,
                 effectiveBackdrop = effectiveBackdrop,
                 navIndicatorStyle = settings.navIndicatorStyle,
+            )
+
+            // 执行输出小窗（可最小化）：任何经特权通道执行的命令都有可见的逐行输出与
+            // 失败原因；有底部玻璃栏时让出栏位。
+            val consoleLift = when {
+                !(backStack.showBottomBar && compactWidth) -> 0.dp
+                LocalMonoTheme.current -> 76.dp
+                LocalHudTheme.current != null -> 0.dp
+                else -> AbyssBottomBarHeight + 20.dp
+            }
+            ExecConsoleWindow(
+                state = registry.execConsole,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = consoleLift),
+                onRequestPermission = onRequestShizukuPermission,
+                onOpenShizuku = onOpenShizuku,
+                onOpenNexus = { backStack.push(Screen.Nexus) },
             )
         }
         }

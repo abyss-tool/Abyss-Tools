@@ -321,14 +321,8 @@ fun AppManagerScreen(
                         }
                         Spacer(Modifier.size(12.dp))
 
-                        // ── 冻结概览 / Shizuku 门禁（合一卡片）─────────────
+                        // ── 冻结概览 ──────────────────────────────────────
                         when {
-                            !shizukuAuthorized -> ShizukuGateCard(
-                                shizukuStatus = shizukuStatus,
-                                onRequestPermission = onRequestShizukuPermission,
-                                onOpenShizuku = onOpenShizuku,
-                            )
-
                             frozenReadFailed -> AppCard {
                                 Text(
                                     text = "冻结状态读取失败",

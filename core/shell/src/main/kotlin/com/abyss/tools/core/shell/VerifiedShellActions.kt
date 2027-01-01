@@ -442,7 +442,7 @@ object VerifiedShellActions {
 
     /** CarrierConfig 生效范围（R 层：改格数映射，dBm 不变；shell 被拒需降级委托）。 */
     val CARRIER_CONFIG_SCOPE = EffectScope(
-        target = "CarrierConfig（cmd phone cc / cmd carrier_config，配置真值）",
+        target = "CarrierConfig（cmd phone cc set-value，配置真值）",
         visibleTo = "SystemUI 状态栏格数 + 读 CarrierConfig 的 App（getLevel 变化、getDbm 不变）",
         invalidatedBy = setOf("SIM 重载", "运营商配置刷新", "OEM 不消费", "重启"),
         needsGuard = false,
@@ -454,34 +454,28 @@ object VerifiedShellActions {
      * 注入真实 App 读数证据（getLevel 变化）。声明 R 层，appReadOk 为 false /
      * null 时绝不判 Applied（EffectJudgement 给 CONFIG_WRITTEN_ONLY / UNVERIFIED）。
      *
-     * @param subId 订阅 ID（0 为默认）
+     * @param slotId SIM 卡槽号（null = 默认语音订阅；`cmd phone cc -s` 接受的是卡槽号）
      * @param key 白名单 key（[CarrierConfigCommands.ALLOWED_KEYS]）
-     * @param value 目标值（int / bool / int array，经命令层安全门禁）
-     * @param useOverride true 走 `cmd carrier_config set-override`，false 走 `cmd phone cc set-value`
+     * @param value 目标值（数组按空格分词，bool 为 true / false；经命令层安全门禁）
      * @param appReadOk App 读数证据回调（getLevel 变化），null = 无法判定（不猜）
      */
     suspend fun carrierConfigWrite(
         runner: ActionRunner,
         gateway: ShellGateway,
-        subId: Int,
+        slotId: Int?,
         key: String,
         value: String,
-        useOverride: Boolean = false,
         appReadOk: suspend () -> Boolean? = { null },
     ): EffectState<Boolean> {
-        val dumpBefore = readSettingRaw(gateway, CarrierConfigCommands.read(subId))
+        val dumpBefore = readSettingRaw(gateway, CarrierConfigCommands.read(slotId, key))
         val snapshot = CarrierConfigCommands.Snapshot(key, CarrierConfigCommands.parseValue(dumpBefore ?: "", key))
-        val write = if (useOverride) {
-            CarrierConfigCommands.setOverride(subId, key, value)
-        } else {
-            CarrierConfigCommands.setValue(subId, key, value)
-        }
+        val write = CarrierConfigCommands.setValue(slotId, key, value)
         val action = VerifiedAction(
             id = "disguise.carrier-config-write." + key,
             scope = CARRIER_CONFIG_SCOPE,
             apply = { execOrThrow(gateway, write) },
             verify = { appReadOk() },
-            rollback = { gateway.exec(CarrierConfigCommands.restore(subId, snapshot)) },
+            rollback = { CarrierConfigCommands.restore(slotId, snapshot)?.let { gateway.exec(it) } },
             expect = { it },
         )
         return runner.run(action)

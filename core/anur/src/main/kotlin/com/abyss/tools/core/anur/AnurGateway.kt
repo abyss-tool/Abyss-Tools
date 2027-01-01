@@ -318,7 +318,7 @@ class AnurCapabilityGateway(
         val provider = availability.firstAvailable(spec.providers) ?: run {
             return deny(
                 ctx, spec.tag, summary, AnurDecision.DENY_UNAVAILABLE,
-                "需要 Shizuku 或 Root（当前 Shizuku ${if (availability.shizuku) "可用" else "不可用"} / Root ${if (availability.root) "可用" else "不可用"}）",
+                "需要 shell 级特权通道（内置特权或 Shizuku）或 Root（当前特权通道 ${if (availability.shizuku) "可用" else "不可用"} / Root ${if (availability.root) "可用" else "不可用"}）",
             )
         }
         if (!availability.supportsSdk(spec.minSdk)) {
@@ -389,14 +389,17 @@ class AnurCapabilityGateway(
     }
 
     /**
-     * 旧值解析：settings 类取最后一行文本（`null` = 未设置）；音量取 `Current:` 后的整数 ——
-     * `cmd media_session volume --get` 的输出里 `Max` 也带数字，所以不能见数字就取。
+     * 旧值解析：settings 类取最后一行文本（`null` = 未设置）；音量取 `volume is N` 里的 N。
+     *
+     * 输出形态对照 AOSP `MediaShellCommand` / `VolumeCtrl`：`--get` 打印
+     * `[V] volume is N in range [min..max]`，同一行后面还跟着最小 / 最大音量两个数字，
+     * 所以锚定 `volume is` 取第一个整数，不能见数字就取。
      */
     private fun parsePrevious(kind: AnurRevertKind, read: AnurExecResult): AnurPrevious {
         if (!read.ok) return AnurPrevious.Unreadable
         return when (kind) {
             AnurRevertKind.VOLUME ->
-                Regex("Current:\\s*(\\d+)").find(read.stdout)?.groupValues?.get(1)?.let(AnurPrevious::Value) ?: AnurPrevious.Unreadable
+                Regex("volume is\\s*(\\d+)").find(read.stdout)?.groupValues?.get(1)?.let(AnurPrevious::Value) ?: AnurPrevious.Unreadable
             else -> read.stdout.trim().lines().lastOrNull()?.trim().let { text ->
                 when {
                     text.isNullOrEmpty() -> AnurPrevious.Unreadable

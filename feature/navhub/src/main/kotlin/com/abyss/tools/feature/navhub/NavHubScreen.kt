@@ -260,12 +260,11 @@ private fun ToolSearchField(
 }
 
 /**
- * 工具详情 / 门禁说明页。
+ * 工具详情页。
  *
- * FEAT-039：`snapshot != null && !allows(required)` 时为**门禁模式** —— 顶部
- * [CapabilityGuardCard]（缺失能力 + 去授权）+ [ToolModesCard]（多模式 ✓/✗）+
- * 「以受限模式进入」（任一模式门槛已满足时经 [onEnterUngated] 进入真实页）。
- * 否则与 v0.10.1 占位页完全一致。
+ * 能力不足时不再拦截（「以受限模式进入」已取消）：页面照常展示工具内容，顶部
+ * 以 [CapabilityGuardCard]（缺失能力 + 去授权）与 [ToolModesCard]（多模式 ✓/✗）
+ * 如实说明缺什么；真正执行时由功能页与执行流水给出输出提示。
  *
  * ARC-104 AC-005（v0.10.3）：[installedPluginIds] 非空即按底座安装态改写插件卡 ——
  * 底座未装时所有依赖入口显示「需安装 Linux 运行环境」+ 一键跳转，不出现半可用状态；
@@ -278,7 +277,6 @@ fun ToolScreen(
     onBack: () -> Unit,
     snapshot: PrivilegeSnapshot? = null,
     onOpenCapability: (Capability) -> Unit = {},
-    onEnterUngated: (() -> Unit)? = null,
     installedPluginIds: Set<String>? = null,
     /** 已安装插件的「进入插件页面」动作（宿主按 pluginId 路由到真实功能页）。 */
     onEnterPlugin: (() -> Unit)? = null,
@@ -369,36 +367,6 @@ fun ToolScreen(
                         }
                     }
                 }
-                // 受限模式进入：任一**不依赖 Shizuku** 的模式门槛已满足 → 显式进入
-                // 真实页（页面内守卫继续兜底）。v0.11.17 与 AbyssRoot 的
-                // anyModeUsable 同一口径，避免「横幅可点、进去全是停用」。
-                // N-ACC-001：已降级模式（deprecated）不计入可用性裁决。
-                if (onEnterUngated != null && tool.access.modes
-                        .filterNot { Capability.SHIZUKU_SHELL in it.required }
-                        .filterNot { it.deprecated }
-                        .any { snapshot.allows(it.required) }
-                ) {
-                    item {
-                        OutlinedButton(
-                            onClick = onEnterUngated,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = "以受限模式进入",
-                                style = MaterialTheme.typography.labelLargeEmphasized,
-                                modifier = Modifier.padding(start = 6.dp),
-                            )
-                        }
-                    }
-                }
-                return@LazyColumn
             }
             item {
                 SectionHeader(title = "所属分类 · ${tool.category.title}")

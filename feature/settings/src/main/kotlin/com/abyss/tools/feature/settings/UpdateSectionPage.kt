@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,9 +51,9 @@ import com.abyss.tools.core.update.DownloadSpeedMeter
 import com.abyss.tools.core.update.formatMirrorSpeed
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.InfoRow
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
-import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.update.ChainVerdict
 import com.abyss.tools.core.update.ChangelogManifest
@@ -138,6 +139,7 @@ internal fun UpdateSectionPage(
     // ── 自更新整包流水线 ─────────────────────────────────────────────
     var selfPhase by remember { mutableStateOf(SelfUpdatePhase.IDLE) }
     var selfProgress by remember { mutableFloatStateOf(-1f) }
+    var selfSpeedBps by remember { mutableLongStateOf(-1L) }
     var selfFailure by remember { mutableStateOf<String?>(null) }
     // N-UPD-004（P4）：分阶段进度文本（清单 → 下载 → 校验 → 增量合成 → 安装）
     var selfStage by remember { mutableStateOf<String?>(null) }
@@ -179,6 +181,7 @@ internal fun UpdateSectionPage(
         if (state != null && plan != null && !busy && !plan.isUnavailable) {
             selfPhase = SelfUpdatePhase.DOWNLOADING
             selfFailure = null
+            selfSpeedBps = -1L
             speedMeter.reset()
             selfStage = "清单已验签，准备下载" // keep-text: N-UPD-004 阶段进度（清单阶段）
             scope.launch {
@@ -258,7 +261,7 @@ internal fun UpdateSectionPage(
                     tracer.downloadStarted(currentMirrorId(), dl.sizeBytes)
                     updateManager.downloadVerifiedApk(dl) { read, total ->
                         selfProgress = if (total > 0) read.toFloat() / total else -1f
-                        speedMeter.onProgress(read)?.let { selfStage = "$stageBase · ${formatMirrorSpeed(it)}" }
+                        speedMeter.onProgress(read)?.let { selfSpeedBps = it }
                     }.onSuccess { file ->
                         tracer.downloadCompleted(
                             currentMirrorId(), file.length(),
@@ -320,7 +323,7 @@ internal fun UpdateSectionPage(
                                 baseApk = baseApk,
                             ) { read, total ->
                                 selfProgress = if (total > 0) read.toFloat() / total else -1f
-                                speedMeter.onProgress(read)?.let { selfStage = "$stageBase · ${formatMirrorSpeed(it)}" }
+                                speedMeter.onProgress(read)?.let { selfSpeedBps = it }
                             }.onSuccess { synthesized ->
                                 tracer.downloadCompleted(
                                     currentMirrorId(), synthesized.length(),
@@ -481,6 +484,7 @@ internal fun UpdateSectionPage(
                     settings = settings,
                     selfPhase = selfPhase,
                     selfProgress = selfProgress,
+                    selfSpeedBps = selfSpeedBps,
                     selfFailure = selfFailure,
                     selfStage = selfStage,
                     onCheck = checkUpdate,
@@ -550,6 +554,7 @@ private fun UpdateSectionCard(
     settings: SettingsRepository,
     selfPhase: SelfUpdatePhase,
     selfProgress: Float,
+    selfSpeedBps: Long = -1L,
     selfFailure: String?,
     selfStage: String? = null,
     onCheck: () -> Unit,
@@ -578,15 +583,23 @@ private fun UpdateSectionCard(
             )
             when (checkUi) {
                 CheckUi.Checking -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                CheckUi.UpToDate -> StatusChip("已是最新", ChipTone.OK)
-                is CheckUi.Available -> StatusChip("有新版本", ChipTone.WARN)
-                is CheckUi.Failed -> StatusChip("失败", ChipTone.ERROR)
-                CheckUi.Idle -> StatusChip("待检查", ChipTone.NEUTRAL)
+                CheckUi.UpToDate -> LabeledStatusChip("已是最新", ChipTone.OK)
+                is CheckUi.Available -> LabeledStatusChip("有新版本", ChipTone.WARN)
+                is CheckUi.Failed -> LabeledStatusChip("失败", ChipTone.ERROR)
+                CheckUi.Idle -> LabeledStatusChip("待检查", ChipTone.NEUTRAL)
             }
         }
         Spacer(Modifier.size(8.dp))
         InfoRow(label = "发布仓", value = AbyssChannels.RELEASE_REPO)
         InfoRow(label = "清单", value = "version.json / patches.json / changelog.json")
+        val mirrorLabel = when (settings.downloadMirror) {
+            MIRROR_AUTO -> "自动（吞吐择优）"
+            MirrorCatalog.DIRECT.id -> "${MirrorCatalog.DIRECT.label}（国外）"
+            else -> MirrorCatalog.byId(settings.downloadMirror)?.let {
+                "${it.label}（${it.regionLabel}）"
+            } ?: "自动（吞吐择优）"
+        }
+        InfoRow(label = "下载通道", value = mirrorLabel)
         // N-UPD-004 v3（v0.12.20）· 实验下线裁决：「下载方案：自动检测」
         // 信息行随加速实验移除 —— 下载方式回退 v0.11.49 基线（单连接
         // 断点续传 + 整包缓存命中秒回 + 跨版本补丁链一次合成）。
@@ -604,7 +617,7 @@ private fun UpdateSectionCard(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            StatusChip(
+            LabeledStatusChip(
                 text = when (settings.updateMode) {
                     UpdateMode.AUTO -> "自动"
                     UpdateMode.PATCH -> "优先补丁"
@@ -714,6 +727,7 @@ private fun UpdateSectionCard(
             SelfUpdateUi(
                 phase = selfPhase,
                 progress = selfProgress,
+                speedBps = selfSpeedBps,
                 failure = selfFailure,
                 plan = available.plan,
                 downloadUrl = available.manifest.download?.url,
@@ -753,6 +767,7 @@ private fun UpdateSectionCard(
 private fun SelfUpdateUi(
     phase: SelfUpdatePhase,
     progress: Float,
+    speedBps: Long = -1L,
     failure: String?,
     // N-UPD-005：执行计划 —— 按钮 / 阶段文案 / 失败分支的单一事实源。
     plan: UpdatePlan?,
@@ -816,27 +831,41 @@ private fun SelfUpdateUi(
             }
 
             SelfUpdatePhase.DOWNLOADING -> {
-                Text(
-                    // N-UPD-005（FR-009）：阶段文案与实际管线一致 —— 补丁链
-                    // 下载不再谎称「下载整包」。
-                    if (plan?.isPatchChain == true) {
-                        if (plan.chain.size > 1) {
-                            "下载增量补丁…（${plan.chain.size} 跳一次合成）"
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        // N-UPD-005（FR-009）：阶段文案与实际管线一致 —— 补丁链
+                        // 下载不再谎称「下载整包」。
+                        if (plan?.isPatchChain == true) {
+                            if (plan.chain.size > 1) {
+                                "下载增量补丁…（${plan.chain.size} 跳一次合成）"
+                            } else {
+                                "下载增量补丁…（合成后安装）"
+                            }
                         } else {
-                            "下载增量补丁…（合成后安装）"
-                        }
-                    } else {
-                        "下载整包…（中断自动续传）"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    // N-UI-002 FR-003：进度叙述显式取色（onSurfaceVariant）
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.size(6.dp))
+                            "下载整包…（中断自动续传）"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        // N-UI-002 FR-003：进度叙述显式取色（onSurfaceVariant）
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (speedBps >= 0) {
+                        Spacer(Modifier.size(8.dp))
+                        LabeledStatusChip(formatMirrorSpeed(speedBps), ChipTone.INFO)
+                    }
+                }
                 if (progress >= 0f) {
+                    Spacer(Modifier.size(4.dp))
+                    Text(
+                        text = "${(progress * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     // U2（M3E 改版 §5）：整包下载长任务 → 波浪进度
                     AbyssWavyProgress(progress = { progress }, modifier = Modifier.fillMaxWidth())
                 } else {
+                    Spacer(Modifier.size(6.dp))
                     AbyssWavyProgress(modifier = Modifier.fillMaxWidth())
                 }
             }

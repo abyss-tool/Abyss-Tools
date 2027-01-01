@@ -52,6 +52,7 @@ import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.MockLocationCommands
+import com.abyss.tools.core.shell.PrivilegeChannel
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import java.util.Locale
@@ -62,8 +63,8 @@ import kotlinx.coroutines.launch
 /**
  * 定位伪装 —— Fake GPS 官方通道（免 Root，全系统生效）。
  *
- * 链路：Shizuku 授权本 App 为模拟位置源（appops mock_location）→
- * 前台服务对 gps / network / fused 三源注入测试坐标 → 任何读取定位
+ * 链路：特权通道（内置特权 / Shizuku）授权本 App 为模拟位置源（appops mock_location，写后读回）→
+ * 前台服务对 gps / network / fused 逐源注册测试源（缺谁跳谁）并注入测试坐标 → 任何读取定位
  * 的 App（地图 / 打卡 / 网约车）都拿到伪装位置。
  *
  * 完善能力：
@@ -134,6 +135,8 @@ fun LocationSpoofScreen(
         )
     }
     var busy by remember { mutableStateOf(false) }
+    // 结论由前台服务的真实注册结果驱动：点「开始」只说「正在启动」，不提前宣布「已启动」
+    var pendingStart by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackError by remember { mutableStateOf(false) }
     var feedbackDetail by remember { mutableStateOf<String?>(null) }
@@ -164,6 +167,11 @@ fun LocationSpoofScreen(
                 feedbackError = true
                 feedback = serviceError
                 feedbackDetail = null
+            } else if (pendingStart && spoofing) {
+                // 真实注册成功后才下结论，并写明实际生效的注入源
+                pendingStart = false
+                feedbackError = false
+                feedback = "注入引擎运行中（${LocationSpoofService.movementMode.label}）· 生效注入源：${LocationSpoofService.activeSources.joinToString(" / ")}"
             }
             delay(800)
         }
@@ -183,6 +191,45 @@ fun LocationSpoofScreen(
                     } else {
                         feedbackError = true
                         feedback = "命令被系统拒绝"
+                        feedbackDetail = result.stderr.ifBlank { result.stdout }.trim().takeIf { it.isNotBlank() }
+                    }
+                }
+                .onFailure { e ->
+                    feedbackError = true
+                    feedback = e.message ?: e.javaClass.simpleName
+                    feedbackDetail = null
+                }
+            busy = false
+        }
+    }
+
+    /**
+     * 授予模拟位置资格：写入后必须读回为「已允许」才算授予。
+     * 只看退出码会把「命令执行了但 ROM 没放开」误报成已授权（臆造输出）。
+     */
+    fun grantMockLocation(command: String) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            gateway.exec(command)
+                .onSuccess { result ->
+                    if (result.isSuccess) {
+                        var allowed = false
+                        gateway.exec(MockLocationCommands.query(context.packageName))
+                            .onSuccess { read -> allowed = MockLocationCommands.parseAllowed(read.stdout) == true }
+                            .onFailure { allowed = false }
+                        appopAllowed = allowed
+                        feedbackError = !allowed
+                        feedback = if (allowed) {
+                            "模拟位置资格已授予（已读回确认）"
+                        } else {
+                            // keep-text: 结果反馈（授权未生效的指引）
+                            "授权命令已执行，但读回仍未允许（ROM 可能限制 appops，请在开发者选项的「选择模拟位置信息应用」里选本应用）"
+                        }
+                        feedbackDetail = null
+                    } else {
+                        feedbackError = true
+                        feedback = "授权命令被系统拒绝（可在开发者选项的「选择模拟位置信息应用」里手动选择）"
                         feedbackDetail = result.stderr.ifBlank { result.stdout }.trim().takeIf { it.isNotBlank() }
                     }
                 }
@@ -223,17 +270,6 @@ fun LocationSpoofScreen(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                // 审查修正 0.7：四件套统一接快照 —— 泛化守卫（本页仅需 Shizuku）。
-                CapabilityGuardBanner(
-                    required = setOf(Capability.SHIZUKU_SHELL),
-                    snapshot = privilegeSnapshot,
-                    shizukuStatus = shizukuStatus,
-                    onRequestPermission = onRequestShizukuPermission,
-                    onOpenShizuku = onOpenShizuku,
-                    onOpenCapability = onOpenCapability,
-                )
-            }
 
             // ── N-DSG-004：策略路由预览入口（能力取自权限快照）──────────
             item {
@@ -263,8 +299,9 @@ fun LocationSpoofScreen(
                     rows = listOf(
                         "模拟位置资格" to when (appopAllowed) {
                             true -> "已授权（本 App 是合法模拟位置源）"
-                            false -> "未授权（需 Shizuku 一键授予）"
-                            null -> "未知（Shizuku 就绪后可查询）"
+                            false -> "未授权（用下方按钮一键授予）"
+                            // 文案按实际特权通道说话（ADR-025），不再写死 Shizuku
+                            null -> if (PrivilegeChannel.ready(shizukuStatus)) "未知（点下方按钮重新读取）" else "未知（${PrivilegeChannel.label(shizukuStatus)}，就绪后可查询）"
                         },
                         "注入引擎" to if (spoofing) "运行中 · 每秒供给伪装坐标" else "未运行",
                         "当前模式" to if (spoofing) {
@@ -274,7 +311,8 @@ fun LocationSpoofScreen(
                         } else {
                             "—"
                         },
-                        "注入源" to if (spoofing) "gps / network / fused 三源" else "—",
+                        // 只报真实注册成功的测试源（fused 等缺谁跳谁，不写死「三源」）
+                        "注入源" to if (spoofing) LocationSpoofService.activeSources.joinToString(" / ") else "—",
                     ),
                 )
             }
@@ -563,25 +601,16 @@ fun LocationSpoofScreen(
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
-                            onClick = {
-                                execThen(
-                                    "模拟位置资格已授予（Android 12+ 通道）",
-                                    MockLocationCommands.allow(context.packageName),
-                                ) { appopAllowed = true }
-                            },
+                            onClick = { grantMockLocation(MockLocationCommands.allow(context.packageName)) },
                             enabled = !busy && appopAllowed != true,
                             modifier = Modifier.weight(1f),
                         ) { Text("① 授权模拟位置") }
                         OutlinedButton(
-                            onClick = {
-                                execThen(
-                                    "模拟位置资格已授予（旧系统通道）",
-                                    MockLocationCommands.allowLegacy(context.packageName),
-                                ) { appopAllowed = true }
-                            },
+                            // 公开操作名被个别 ROM 拒绝时，换 AOSP 同样认可的调试操作名再试一次
+                            onClick = { grantMockLocation(MockLocationCommands.allowAlternate(context.packageName)) },
                             enabled = !busy && appopAllowed != true,
                             modifier = Modifier.weight(1f),
-                        ) { Text("旧系统回退") }
+                        ) { Text("备用写法") }
                     }
                     Spacer(Modifier.size(10.dp))
                     Button(
@@ -595,10 +624,12 @@ fun LocationSpoofScreen(
                                 settings.driftMeters,
                             )
                             feedbackError = false
-                            feedback = if (spoofing) {
-                                "坐标已热更新（引擎不重启 · ${settings.movementMode.label}）"
+                            if (spoofing) {
+                                feedback = "坐标已热更新（引擎不重启 · ${settings.movementMode.label}）"
                             } else {
-                                "注入引擎已启动（${settings.movementMode.label}）"
+                                // 启动是异步的：结论等前台服务真实注册成功后再给（见运行态轮询）
+                                pendingStart = true
+                                feedback = "正在启动注入引擎（${settings.movementMode.label}）"
                             }
                             feedbackDetail = "lat=${coords.first}, lng=${coords.second}"
                         },

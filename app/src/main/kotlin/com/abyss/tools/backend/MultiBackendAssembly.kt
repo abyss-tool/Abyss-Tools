@@ -3,20 +3,29 @@ package com.abyss.tools.backend
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
+import java.io.File
+import com.abyss.tools.core.privilege.backend.adbwireless.AdbWirelessBackend
 import com.abyss.tools.core.privilege.backend.devadmin.DeviceAdminBackend
 import com.abyss.tools.core.privilege.backend.dhizuku.DhizukuBackend
+import com.abyss.tools.ServiceRegistry
+import com.abyss.tools.core.privilege.backend.nexusd.ActivationRoute
 import com.abyss.tools.core.privilege.backend.nexusd.NexusDaemonBackend
 import com.abyss.tools.core.privilege.backend.ops.ChannelOutcome
 import com.abyss.tools.core.privilege.backend.shell.ShellProviderBackend
+import com.abyss.tools.core.shell.ShellResult
 import com.abyss.tools.core.shell.ShizukuMonitor
+import com.abyss.tools.core.shell.wireless.AdbKeyStore
+import com.abyss.tools.core.shell.wireless.FileAdbKeyStore
+import com.abyss.tools.core.shell.wireless.WirelessAdb
 import com.abyss.tools.core.shell.ShizukuShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.shell.ShizukuVariants
 import com.abyss.tools.nexus.NexusRuntimeMonitor
-import com.abyss.tools.nexus.toFacet
 import com.abyss.tools.privilege.AbyssDeviceAdminReceiver
 import com.abyss.tools.privilege.DhizukuBridge
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 
 /**
  * P11-B · 多模式后端 Android 装配（N-RTB-001 FR-023 / 架构规格 §2 规则 2）。
@@ -26,10 +35,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
  *  - Shizuku 通道 → [ShellProviderBackend.ShellChannelAccess]；
  *  - Dhizuku 委托链 → [DhizukuBackend.DhizukuPolicyChannel]；
  *  - 本 App 管理员真值 → [DeviceAdminBackend.DeviceAdminPolicyChannel]；
- *  - 归墟运行态 → [NexusDaemonBackend.NexusDaemonChannelAccess]（只读视图）。
+ *  - 归墟运行态与授权闭环 → [NexusDaemonBackend.NexusDaemonChannelAccess]（ADR-025：激活 /
+ *    读回断言 / 撤销经 ServiceRegistry 既有入口发起）。
  *
- * 纪律：本文件零放行面、零授权动作发起（P11-B 后端只建立视图；授权/激活
- * 引导走既有入口）；全部探测异常 fail-closed（不可用 ≠ 故障）。
+ * 纪律：本文件零放行面（放行仍唯一经 PrivilegeClient / allows()）；授权动作只由后端 SPI
+ * 在用户明示触发下发起；全部探测异常 fail-closed（不可用 ≠ 故障）。
  */
 object MultiBackendAssembly {
 
@@ -125,30 +135,139 @@ object MultiBackendAssembly {
     fun createDeviceAdminBackend(context: Context): DeviceAdminBackend =
         DeviceAdminBackend(DeviceAdminPolicyChannelImpl(context.applicationContext))
 
-    // ── 归墟 daemon 视图桥（只读——P11-B 不激活）────────────────────────────
+    // ── 归墟 daemon 授权闭环桥（ADR-025：激活 / 读回断言 / 撤销）────────────────
 
-    /** 归墟运行态六态事实的装配桥（消费 NexusRuntimeMonitor 只读快照）。 */
+    /**
+     * 归墟 daemon 的装配桥：六态事实来自 [NexusRuntimeMonitor]；激活与撤销经 [ServiceRegistry]
+     * （Root 走权限引擎闭环、无线调试经配对通道拉起、电脑 ADB 只等待就绪）；身份断言只经
+     * **daemon 自己的执行通道**（[exec]），不回落 Shizuku——断言的是归墟身份，不是别人的。
+     */
     class NexusDaemonChannelImpl(
         private val monitor: NexusRuntimeMonitor,
+        private val exec: suspend (String, Long) -> Result<ShellResult>,
     ) : NexusDaemonBackend.NexusDaemonChannelAccess {
 
         override fun snapshot(): NexusDaemonBackend.NexusDaemonSnapshot {
             val state = monitor.state.value
             return NexusDaemonBackend.NexusDaemonSnapshot(
-                // S1：启动通道存在 = su 启动路径在位（NexusStarter 现役启动通道的
-                // 只读定位事实；本批零激活——激活须 P11-C 安全收口后接线）
-                startableChannelPresent = RootBackendAssembly.locateSuPath() != null,
+                // S1：任一激活路线可用（Root / 无线调试 / 电脑 ADB——后两者恒为可选）
+                startableChannelPresent = ServiceRegistry.nexusActivationRoutes().isNotEmpty(),
                 binderAlive = state.binderAlive,
-                activatedReady = state.toFacet().ready,
+                activatedReady = state.execReady,
                 selfReportedUid = state.uid,
                 phaseName = state.phase.name,
             )
         }
+
+        override fun activationRoutes(): List<ActivationRoute> = ServiceRegistry.nexusActivationRoutes()
+
+        override suspend fun activate(route: ActivationRoute): Result<Unit> = ServiceRegistry.activateNexusDaemon(route)
+
+        override suspend fun execAssertion(command: String, timeoutMs: Long): Result<ChannelOutcome> {
+            require(command == NexusDaemonBackend.ASSERTION_COMMAND) { "断言命令面封闭（仅固定常量 id）" }
+            return exec(command, timeoutMs).mapCatching { r ->
+                ChannelOutcome(
+                    exitCode = r.exitCode,
+                    stdout = r.stdout,
+                    stderr = r.stderr,
+                    timedOut = r.timedOut,
+                    truncated = r.truncated || r.streamAbandoned,
+                )
+            }
+        }
+
+        override suspend fun revoke(): Result<Unit> = ServiceRegistry.revokeNexusDaemon()
     }
 
-    /** NexusDaemonBackend 构造（:app 装配入口——登记视图）。 */
-    fun createNexusDaemonBackend(monitor: NexusRuntimeMonitor): NexusDaemonBackend =
-        NexusDaemonBackend(NexusDaemonChannelImpl(monitor))
+    // ── 无线调试通道桥（ADR-025：配对 / 连接 / id 读回断言）──────────────────
+
+    /**
+     * 无线调试通道的装配桥：协议由 `core:shell` 的纯 JVM 实现 [WirelessAdb] 承担，
+     * 配对密钥留在应用私有目录（[AdbKeyStore]），连接地址只记在内存（断开即忘）。
+     * 阻塞 IO 一律下沉 [Dispatchers.IO]。
+     */
+    class WirelessChannelImpl(
+        private val wireless: WirelessAdb,
+        private val keyStore: AdbKeyStore,
+    ) : AdbWirelessBackend.WirelessChannelAccess {
+
+        @Volatile
+        private var endpoint: Pair<String, Int>? = null
+
+        override fun snapshot(): AdbWirelessBackend.WirelessChannelSnapshot = AdbWirelessBackend.WirelessChannelSnapshot(
+            pairedKeyPresent = runCatching { keyStore.load() != null }.getOrDefault(false), // 理由：密钥读不到按未配对（fail-closed，不猜已配对）
+            connected = endpoint != null,
+            endpoint = endpoint?.let { "${it.first}:${it.second}" },
+        )
+
+        override suspend fun pair(host: String, port: Int, code: String): Result<Unit> = withContext(Dispatchers.IO) {
+            when (val outcome = wireless.pair(host, port, code)) {
+                is WirelessAdb.Outcome.Paired -> Result.success(Unit)
+                is WirelessAdb.Outcome.Failed -> Result.failure(IllegalStateException(outcome.reason))
+                else -> Result.failure(IllegalStateException("未知的返回结果"))
+            }
+        }
+
+        /** 连接 = 握手后跑一次固定常量 `id`（退出码 0 才算通道可用），成功即记住地址。 */
+        override suspend fun connect(host: String, port: Int): Result<Unit> = withContext(Dispatchers.IO) {
+            when (val outcome = wireless.shell(host, port, AdbWirelessBackend.ASSERTION_COMMAND, CONNECT_PROBE_TIMEOUT_MS)) {
+                is WirelessAdb.Outcome.Shell ->
+                    if (outcome.exitCode == 0) {
+                        endpoint = host to port
+                        Result.success(Unit)
+                    } else {
+                        Result.failure(IllegalStateException("连接后 id 读回退出码 ${outcome.exitCode}：${outcome.stderr.take(200)}"))
+                    }
+                is WirelessAdb.Outcome.Failed -> Result.failure(IllegalStateException(outcome.reason))
+                else -> Result.failure(IllegalStateException("未知的返回结果"))
+            }
+        }
+
+        override suspend fun execAssertion(command: String, timeoutMs: Long): Result<ChannelOutcome> {
+            require(command == AdbWirelessBackend.ASSERTION_COMMAND) { "断言命令面封闭（仅固定常量 id）" }
+            val target = endpoint ?: return Result.failure(IllegalStateException("无线调试通道未连接"))
+            return withContext(Dispatchers.IO) {
+                when (val outcome = wireless.shell(target.first, target.second, command, timeoutMs)) {
+                    is WirelessAdb.Outcome.Shell -> Result.success(
+                        ChannelOutcome(
+                            exitCode = outcome.exitCode ?: -1,
+                            stdout = outcome.stdout,
+                            stderr = outcome.stderr,
+                            timedOut = false,
+                            truncated = false,
+                        ),
+                    )
+                    is WirelessAdb.Outcome.Failed -> Result.failure(IllegalStateException(outcome.reason))
+                    else -> Result.failure(IllegalStateException("未知的返回结果"))
+                }
+            }
+        }
+
+        override fun disconnect(): Result<Unit> {
+            endpoint = null
+            return Result.success(Unit)
+        }
+
+        /** 撤销配对：断开并删除配对密钥（重新连接须重新配对——M7 C5-D）。 */
+        override fun forgetPairing(): Result<Unit> {
+            endpoint = null
+            return runCatching { keyStore.delete() }
+        }
+
+        private companion object {
+            const val CONNECT_PROBE_TIMEOUT_MS = 10_000L
+        }
+    }
+
+    /** AdbWirelessBackend 构造（:app 装配入口）。 */
+    fun createAdbWirelessBackend(context: Context, wireless: WirelessAdb): AdbWirelessBackend =
+        AdbWirelessBackend(WirelessChannelImpl(wireless, FileAdbKeyStore(File(context.filesDir, "wireless-adb"))))
+
+    /** NexusDaemonBackend 构造（:app 装配入口——授权闭环已接线）。 */
+    fun createNexusDaemonBackend(
+        monitor: NexusRuntimeMonitor,
+        exec: suspend (String, Long) -> Result<ShellResult>,
+    ): NexusDaemonBackend = NexusDaemonBackend(NexusDaemonChannelImpl(monitor, exec))
 }
 
 /**

@@ -66,6 +66,8 @@ internal fun ThresholdBoostCard(
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackError by remember { mutableStateOf(false) }
+    /** 写前读到的原门限（恢复时写回；运营商配置没有按 key 清除的命令）。 */
+    var originalThresholds by remember { mutableStateOf<List<Int>?>(null) }
 
     // SHL-008：Stellar follow-startup 挂点提示（本地已装且形态支持 → 文案带引导；
     // 否则说明走 BOOT_COMPLETED 开机链 —— 两条腿同一决策内核，诚实标注）。
@@ -79,7 +81,7 @@ internal fun ThresholdBoostCard(
     ) {
         "Stellar 已装：服务伴随启动（follow_stellar_startup）后由本页挂起重放"
     } else {
-        "开机后等 Shizuku 就绪再重放（最多重试 3 次，与覆盖层恢复同链）"
+        "开机后等特权通道就绪再重放（最多重试 3 次，与覆盖层恢复同链）"
     }
 
     suspend fun readAll() {
@@ -99,6 +101,10 @@ internal fun ThresholdBoostCard(
 
     suspend fun applyBoost() {
         val boost = SignalThresholdPolicy.BOOSTED_SSRSRP_THRESHOLDS
+        if (originalThresholds == null) {
+            originalThresholds = gateway.exec(SignalThresholdCommands.readSsrsrpThresholds()).getOrNull()
+                ?.takeIf { it.isSuccess }?.stdout?.let { SignalThresholdCommands.parseThresholds(it) }
+        }
         val write = gateway.exec(SignalThresholdCommands.setSsrsrpThresholds(boost))
         val written = write.getOrNull()
         if (written == null || !written.isSuccess) {
@@ -131,7 +137,7 @@ internal fun ThresholdBoostCard(
     }
 
     suspend fun resetDefault() {
-        val reset = gateway.exec(SignalThresholdCommands.resetSsrsrpThresholds())
+        val reset = gateway.exec(SignalThresholdCommands.resetSsrsrpThresholds(originalThresholds ?: SignalThresholdPolicy.DEFAULT_SSRSRP_THRESHOLDS))
         val result = reset.getOrNull()
         if (result == null || !result.isSuccess) {
             feedbackError = true
@@ -141,7 +147,8 @@ internal fun ThresholdBoostCard(
         applied = false
         settings.thresholdApplied = false
         feedbackError = false
-        feedback = "已恢复默认门限（settings delete 用户覆写项）"
+        feedback = "已恢复写前门限（运营商配置覆盖层；没有写前读数时写回 AOSP 默认值）" // keep-text: 结果反馈（恢复结论）
+        originalThresholds = null
         runCatching { readAll() }
     }
 
@@ -218,7 +225,7 @@ internal fun ThresholdBoostCard(
                         busy = false
                     }
                 },
-                enabled = boostEnabled && authorized && !busy,
+                enabled = boostEnabled && !busy,
                 modifier = Modifier.weight(1f),
             ) { Text(if (applied) "重申覆盖" else "应用覆盖") }
             OutlinedButton(

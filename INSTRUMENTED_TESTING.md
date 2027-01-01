@@ -94,6 +94,11 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 
 - 语义定位优先：`onNodeWithText` / `contentDescription` / 既有状态接口，禁止依赖坐标；
 - 禁止 `Thread.sleep` 式等待；首帧合成用带显式超时的 `compose.waitUntil`；
+- 例外（P11-F）：等待**语义树之外**的状态（控制器 `StateFlow`、审计文件、偏好落盘）时允许带显式超时的短周期轮询
+  （`Thread.sleep(100)` + 截止时间，如 `PrivilegeCenterEmulatorTest.awaitHint / awaitJournalSize`）——这类状态不会触发
+  Compose 空闲，`waitUntil` 的谓词也无法观测它们；轮询必须带截止时间并在超时时给出可诊断信息；
+- 控制器提示（`lastResultHint`）跨用例常驻：等待必须以「动作之前取的快照」为基准比较（或改用轨迹 / 审计行的唯一性判据），
+  不得只判「非空」——否则上一用例的同类提示会让等待假通过；
 - 断言三态真值（`assertIsDisplayed` / `assertIsEnabled` / `assertIsOff`）+ 状态接口
   （`ServiceRegistry.settings`），不能「拉起 Activity 就算通过」；
 - 隔离：不依赖账号、外部网络服务、凭据、人工点击。`Application` 随 instrumentation
@@ -129,11 +134,13 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 `build.gradle.kts` 加 `testInstrumentationRunner` 与 `androidTestImplementation`，
 工作流的任务名按模块改。
 
-## 8. 当前覆盖范围（`AppLaunchSmokeTest` 5 例 + `DeviceIdentificationEmulatorTest` 1 例）
+## 8. 当前覆盖范围（37 例：`AppLaunchSmokeTest` 5 + `DeviceIdentificationEmulatorTest` 1 + `DeviceArchiveEmulatorTest` 1 + `NexusDaemonStartSmokeTest` 1 + `BackendPanelUiTest` 16 + `PrivilegeCenterEmulatorTest` 5 + `ShellIdentityBaselineTest` 7 + `DeviceOwnerPathTest` 1）
 
 > 执行结果：用例是否通过以该提交的 CI `Instrumented (emulator)` 运行为唯一依据；最近一次
 > 实测结果登记在 `docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md`。
 > 基线实证：run `52817953010`（head `ff7e571e`）5 / 5 通过，API 34，合计 18.1 s。
+> 最近实测：P11-F run `53084131928`（head `b9b44158`）`Starting 25 tests … (0 skipped) (0 failed) … Finished 25 tests`，
+> API 34（`emulator-5554 - 14`）；逐批结果见各批测试报告。
 
 | 用例 | 断言基点 | 对应规格 |
 |---|---|---|
@@ -155,6 +162,28 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 > （tag `P9_DEVICE_IDENTITY`；AGP 的每用例 logcat 随 `abyss-tools-instrumented-report` artifact 留档）。
 > 结果登记在 `docs/implementation/P9/P9设备识别矩阵.md` 与 P9 测试报告（P9-4）；真机行维持 UNTESTED。
 
+### 8.3 P11-F 后续 · Shell 身份基线与 DO 路径（`ShellIdentityBaselineTest` 7 例 + `DeviceOwnerPathTest` 1 例）
+
+- `ShellIdentityBaselineTest`：UiAutomation（uid 2000 shell 域）驱动 Shizuku 工具箱命令面 READ 命令 + 生产解析器（battery / settings 0/1 / appops / 阈值）；身份语义如实：**shell 身份 ≠ Shizuku 通道**（不经 binder、不验证授权链）；写入命令不进自动化基线（只读纪律）。
+- `DeviceOwnerPathTest`：`dpm set-device-owner`（AOSP 官方 shell 通道）设置本 App 零策略接收器 → `isDeviceOwnerApp` / `isAdminActive` 检测链真实断言；**仅模拟器执行**（`assumeTrue(isEmulator)`——真机上不得由自动化测试设置 DO）；DO 已在位时按幂等前提直接走检测链（本地重跑友好）。
+
+### 8.2 P11-F 权限中心分区与端到端（`BackendPanelUiTest` 12 例 + `PrivilegeCenterEmulatorTest` 5 例）
+
+> P11-F（DL-025）F-03 / F-05。按稳定资源 ID（`BackendPanelTags`）定位，验证真实语义树上的状态与交互结果，不是静态字符串存在性。
+>
+> - **`BackendPanelUiTest`（组件级）**：宿主 = `ActivityScenario.launch(MainActivity)` 后用 `ComponentActivity.setContent`
+>   **替换** Activity 内容（复用既有 `ComposeView`；规则用 `createEmptyComposeRule`）。不引入 `ui-test-manifest`、不新增
+>   测试专用 Activity——debug APK 的清单与依赖零变化（与 §3「不显式声明 ui-test-manifest」一致）。state 由测试构造：
+>   钉选分区呈现与如实资格 / 点击通道发出正确 `PinAction` 且不串操作 / 改为自动 / 恢复默认只在有单独钉选时出现且点击后重排 /
+>   结果卡（自动回退 · 是否发出 · 副作用 · 可重试 · 审计落账 · 淘汰原因 · 失败类型 · 说明）/ 成功结果 / Partial / 未发出且可重试 /
+>   空态 / 近期调度记录 / 身份验证入口按 root 可用性启停 / 确认对话框转发两种答复。
+> - **`PrivilegeCenterEmulatorTest`（端到端）**：从仪表盘「归墟引擎」卡真实导航到控制台，经真实宿主接线驱动**真实控制器 +
+>   真实 SharedPreferences + 真实 JSONL 审计日志**：页面如实呈现非 root 资格 / 页面钉选 → 落盘 → 恢复默认 / 损坏按操作键 →
+>   显示 → 拒绝派发 → 页面恢复 / 损坏全局键 → 每行显示 → 拒绝 → 恢复 / 派发写诚实终态审计行并上屏。
+> - 模拟器事实：AOSP `default` 镜像无 su → 经调度器的派发在**选择阶段**早退（`ChannelDisconnected`，未进入引擎）；
+>   用例只断言结构与诚实性，不伪造成功。**模拟器通过 ≠ 真机通过**（真机 UNTESTED，台账
+>   `docs/qa/test-plans/权限调度真机验证台账.md`）。
+
 ## 9. 已知限制
 
 - 仅 `debug` 变体：`connectedReleaseAndroidTest` 未纳入（release 签名材料缺失时未签名包
@@ -166,6 +195,10 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 - 每次运行约 10 分钟量级的 runner 时间；触发面收缩（按 label / 路径过滤）属 CI 成本决策，
   当前按「每次 PR 必跑」登记。
 - 首批 5 例是**冒烟基线**，不是功能回归全集；用例数增长时按链路拆文件维护。
+- 组件级 UI 测试（`BackendPanelUiTest`）依赖 `ComponentActivity.setContent` 对既有 `ComposeView` 的复用语义
+  （activity-compose 1.9.x 字节码核实）；升级 activity-compose 时须复核。`performScrollTo()` 只滚**最近**的滚动祖先且按
+  最小位移——目标在横向滚动行内时须先把其所在的块滚进视口（见 `PrivilegeCenterEmulatorTest.clickPinNode`）。
+- 模拟器无 su：Root 执行闭环（su 弹窗 → 三段读回 → 断言、daemon 启动、Partial / UnknownState 的真实触发）**在模拟器上不可验证**。
 - runner 镜像的用户目录约定（`~/.config/.android`）与 emulator 37.x 的 AVD 搜索路径不一致：CI 作业显式
   设置步骤级 `ANDROID_AVD_HOME`，并在创建后用 `emulator -list-avds` 交叉校验（首版因此直接失败）；
   无设备时 `adb logcat -d` 可能不返回，作业内所有 adb 调用都带 `timeout`。
@@ -180,6 +213,12 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 | 液态玻璃底栏 / RenderEffect 视觉 | 不在断言面 | UNTESTED |
 | 设备识别探测（P9：SoC 家族 / CPU / GPU / 构建 / 启动环境 / 权限环境） | 通过（API 34，`DeviceIdentificationEmulatorTest`；run 见 P9 测试报告） | UNTESTED（厂商 ROM 属性定制、真实 GPU 驱动、root 管理器隐藏行为） |
 | 归墟 P6 真机矩阵 T-01～T-08 / L6 真机清单 | 不在范围 | UNTESTED（既有登记不变） |
+| 权限中心钉选管理 / 恢复默认 / 损坏记录拒绝与恢复（界面 ↔ 偏好 ↔ 控制器一致） | 通过（API 34，run 53084131928，`PrivilegeCenterEmulatorTest`） | UNTESTED（台账 T-01～T-04） |
+| 调度审计终态行落盘与上屏（非 root：选择阶段早退） | 通过（API 34，同上；`outcomeKind=ChannelDisconnected`、`failureKind=UNAVAILABLE`（F-POST-02 落地后选择阶段早退同样携带结构化失败类型）、无 STARTED 行） | UNTESTED（台账 T-06～T-10；不可写 / 轮转 / 强杀场景模拟器未覆盖） |
+| 权限中心分区 UI（结果卡 / 回退 / Partial / UnknownState / 历史 / 确认框） | 通过（API 34，`BackendPanelUiTest`；构造 state） | UNTESTED（台账 T-11 / T-12 的真实触发） |
+| Root 身份断言闭环（su 弹窗 → 读回） | **不可验证**（无 su） | UNTESTED（台账 T-05 / T-13） |
+| Shizuku binder 通道链路（授权对话框 / binder 死亡重连 / UserService） | 不在范围（shell 身份基线不覆盖通道本身） | UNTESTED（台账 U-2/U-3） |
+| DO 路径真机形态（Dhizuku 委托链 / 厂商 dpm 差异） | 可行性与检测链通过（`DeviceOwnerPathTest`） | UNTESTED（台账 U-4） |
 
 真机验证由具备设备的维护者按 `docs/abyss-specs/08-测试与验收/QA-003-Android15-16真机回归清单.md`
 执行并回填；任何模拟器结果不得写进「真机通过」列。
@@ -191,3 +230,6 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 | 1.0 | 2026-12-31 | P8-F 首版：androidTest 源集 / 依赖 / 运行器；`AppLaunchSmokeTest` 5 例；CI `Instrumented (emulator)` 作业；证据口径与 UNTESTED 清单。 |
 | 1.1 | 2026-12-31 | 模拟器实证回填：run 52817953010 5 / 5 通过（API 34）；AVD 搜索路径修复与 adb 超时纪律；报告路径按 AGP 实际布局更正。 |
 | 1.2 | 2026-12-31 | P9：新增 §8.1 设备识别矩阵行（`DeviceIdentificationEmulatorTest`，UiAutomation shell 网关）。 |
+| 1.3 | 2027-01-01 | P11-F：§8 覆盖 25 例（新增 §8.2 权限中心分区 12 + 端到端 5）；§5 补「语义树之外状态的轮询例外」与「提示跨用例常驻」纪律；§9 补内容替换宿主方式与滚动语义限制；§10 补权限调度四行；实证 run 53084131928。 |
+| 1.4 | 2027-01-01 | 「P11-F 后续遗留收尾」批：§8 覆盖 25→37（新增 §8.3 Shell 身份基线 7 + DO 路径 1；`BackendPanelUiTest` 12→16——多后端总览行 / Track B 研究分区 / 审计存储提示）；§10 补 Shell 通道与 DO 路径两行、调度审计行 failureKind 语义随动。 |
+| 1.5 | 2027-01-01 | 勘误（PR #484 独立事实核对发现）：§8 标题计数 33 更正为 37——分项合计 5+1+1+1+16+5+7+1=37（1.4 行的「25→33」同步更正，源头 = 漏加 `BackendPanelUiTest` 扩例 +4；CI 日志 `Starting 37 tests` 与 @Test 全量计数双重确证）。 |

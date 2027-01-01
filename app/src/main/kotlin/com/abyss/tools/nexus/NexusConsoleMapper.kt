@@ -1,6 +1,7 @@
 package com.abyss.tools.nexus
 
 import android.content.Context
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -9,6 +10,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.abyss.tools.ServiceRegistry
 import com.abyss.tools.core.privilege.NexusPhase
 import com.abyss.tools.core.shell.ProviderDetector
+import com.abyss.tools.core.shell.ShizuposedProbe
+import com.abyss.tools.core.shell.ShizukuMonitor
 import com.abyss.tools.core.shell.ProviderId
 import com.abyss.tools.core.shell.ProviderStatus
 import com.abyss.tools.core.shell.ProviderState
@@ -180,10 +183,17 @@ private fun buildConsoleState(
         tierMissing = privilegeSnapshot.toNextTier?.second?.map { it.label } ?: emptyList(),
         audit = audit,
         activationChannels = NexusConsoleLogic.activationChannels(adbCommand),
+        execReady = runtime.execReady,
+        sdkInt = Build.VERSION.SDK_INT,
+        // ShizuPosed 检测失败按「暂不可读」展示，不猜状态
+        shizuposed = runCatching {
+            ShizuposedProbe(context) { ShizukuMonitor.current() is ShizukuStatus.Running }.probe()
+        }.getOrNull(), // 理由：ShizuPosed 探测是可选能力，读不到按「暂不可读」展示，不参与任何放行
         deviceEnvironment = deviceProfile,
         deviceChannelNote = channelNote,
         compatibility = compatibility,
         backendPanel = centerModel?.let(::mapBackendPanel),
+        builtinAuthorization = centerModel?.let(::mapBuiltinAuthorization),
         archiveSource = archiveState?.let(::mapArchiveSource),
         // 本机档案 = 与当前读数匹配的那条（全键 → 弱键 → null，不猜测）；档案流变化即重算
         deviceArchive = if (deviceArchiveState == null) null else deviceProfile?.let { p ->
@@ -195,6 +205,35 @@ private fun buildConsoleState(
         deviceArchiveNote = deviceArchiveState?.note,
     )
 }
+
+/** ADR-025 内置特权授权向导映射：控制器结论 → feature 值类型（零推断）。 */
+private fun mapBuiltinAuthorization(
+    m: com.abyss.tools.backend.PrivilegeCenterController.Model,
+): com.abyss.tools.feature.shizukukit.BuiltinAuthorizationUi =
+    com.abyss.tools.feature.shizukukit.BuiltinAuthorizationUi(
+        phase = m.daemon.phase,
+        lastReason = m.daemon.lastReason,
+        asserted = m.daemon.asserted,
+        ready = m.daemon.ready,
+        busy = m.daemon.busy,
+        routes = m.daemon.routes.map { r ->
+            com.abyss.tools.feature.shizukukit.BuiltinRouteUi(
+                kindKey = r.kind.name,
+                label = r.kind.label,
+                detail = r.kind.detail,
+                suPath = r.suPath,
+                command = r.command,
+            )
+        },
+        wireless = com.abyss.tools.feature.shizukukit.WirelessChannelUi(
+            pairedKeyPresent = m.wireless.pairedKeyPresent,
+            connected = m.wireless.connected,
+            endpoint = m.wireless.endpoint,
+            asserted = m.wireless.asserted,
+            busy = m.wireless.busy,
+        ),
+        hint = m.lastResultHint,
+    )
 
 /** P5 档案来源层映射（FR-006：直译链快照——零推断，降级原因如实展示）。 */
 private fun mapArchiveSource(
@@ -266,7 +305,58 @@ private fun mapBackendPanel(
                 honestyNote = o.honestyNote,
             )
         },
+        // P11-E：钉选管理 + 调度轨迹（值类型直译——回退可见性 / 诚实结果 / 审计落账状态）
+        pins = mapPinsUi(m.pins),
+        lastDispatch = m.lastDispatch?.let(::mapDispatchTraceUi),
+        dispatchHistory = m.dispatchHistory.map(::mapDispatchTraceUi),
+        // P11-F 后续（F-POST-01）：审计存储健康提示直译（null = 健康 / 未装配）
+        auditStorageNote = m.auditStorageNote,
     )
+
+/** P11-E：钉选状态直译（纯函数，供 JVM 单测）。 */
+internal fun mapPinsUi(
+    pins: List<com.abyss.tools.backend.PrivilegeCenterController.OperationPinUi>,
+): List<com.abyss.tools.feature.shizukukit.OperationPinInfo> = pins.map { p ->
+    com.abyss.tools.feature.shizukukit.OperationPinInfo(
+        operationId = p.operationId,
+        operationTitle = p.operationTitle,
+        effectiveChoiceText = p.effectiveChoiceText,
+        operationOverride = p.operationOverride,
+        options = p.options.map { o ->
+            com.abyss.tools.feature.shizukukit.PinOptionInfo(
+                backendId = o.backendId,
+                displayName = o.displayName,
+                eligible = o.eligible,
+                rejectionReason = o.rejectionReason,
+            )
+        },
+    )
+}
+
+/** P11-E：调度轨迹直译（纯函数，供 JVM 单测；零推断——回退 / 淘汰原因 / 可否重试 / 审计是否落账全部来自核心层）。 */
+internal fun mapDispatchTraceUi(
+    t: com.abyss.tools.backend.PrivilegeCenterController.DispatchTraceUi,
+): com.abyss.tools.feature.shizukukit.DispatchTraceInfo =
+    com.abyss.tools.feature.shizukukit.DispatchTraceInfo(
+        operationId = t.operationId,
+        operationTitle = t.operationTitle,
+        outcome = t.outcome,
+        selectedBackendId = t.selectedBackendId,
+        selectionReason = t.selectionReason,
+        rejectedCandidates = t.rejectedCandidates,
+        // P11-F：回退记录按结构化字段直译（feature 层不再解析核心层字符串格式）
+        fallbacks = t.fallbacks.map { f ->
+            com.abyss.tools.feature.shizukukit.FallbackInfo(f.fromBackendId, f.toBackendId, f.cause, f.decision)
+        },
+        executionRequestSent = t.executionRequestSent,
+        sideEffects = t.sideEffects,
+        retryAllowed = t.retryAllowed,
+        failureKind = t.failureKind,
+        humanDetail = t.humanDetail,
+        auditDurable = t.auditDurable,
+        endedAtEpochMs = t.endedAtEpochMs,
+    )
+
 
 /** 会话行（紧凑人话；不含命令明文——INCOMPLETE 如实展示「未完成」）。 */
 private fun formatSessionRow(
@@ -284,4 +374,20 @@ private fun formatSessionRow(
             else -> s.outcome.name
         },
     )
+}
+
+/**
+ * P11-E：钉选管理的用户动作 → 控制器（双壳宿主共用的唯一映射）。返回是否已受理——
+ * 不合法的操作 / 后端标识或偏好存储未装配时为 false（同步，UI 状态不变）；受理后的写入在
+ * IO 线程异步完成，写入失败由控制器写入人话提示。宿主不依赖返回值。
+ */
+fun com.abyss.tools.backend.PrivilegeCenterController.applyPinAction(
+    action: com.abyss.tools.feature.shizukukit.PinAction,
+): Boolean = when (action) {
+    is com.abyss.tools.feature.shizukukit.PinAction.PinBackend ->
+        setDispatchChoice(action.operationId, com.abyss.tools.core.privilege.backend.schedule.DispatchChoice.Pin(action.backendId))
+    is com.abyss.tools.feature.shizukukit.PinAction.UseAuto ->
+        setDispatchChoice(action.operationId, com.abyss.tools.core.privilege.backend.schedule.DispatchChoice.Auto)
+    is com.abyss.tools.feature.shizukukit.PinAction.ResetToDefault ->
+        clearDispatchChoice(action.operationId)
 }

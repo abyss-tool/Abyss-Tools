@@ -1,0 +1,257 @@
+package com.abyss.tools.core.shell.wireless
+
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.DataInputStream
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.SecureRandom
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
+import java.security.KeyStore
+import javax.net.ssl.KeyManagerFactory
+
+/**
+ * 应用内无线调试：配对（自实现 TLS 1.3 以拿到导出材料）与连接执行（系统 SSLSocket）。
+ *
+ * 两条通道都以同一把 RSA 密钥的证书作为 TLS 客户端证书：
+ *  - 配对成功后设备把 [AdbKey.publicKeyString] 写进授权列表；
+ *  - 之后连接时设备只认这把公钥（TLS 层比对），不依赖 Shizuku、电脑或 root。
+ *
+ * 服务端证书不做证书链校验（与 adb 客户端一致）：配对的安全性来自配对码的 PAKE，
+ * 连接的安全性来自「只有已授权的公钥才能通过设备侧校验」。
+ */
+class WirelessAdb(
+    private val keyManager: AdbKeyManager,
+    private val random: SecureRandom = SecureRandom(),
+) {
+
+    sealed class Outcome {
+        /** 配对成功；[deviceGuidHex] 是设备的配对标识（服务端未给出时为 null）。 */
+        data class Paired(val deviceGuidHex: String?) : Outcome()
+
+        /** 在设备上执行了一条命令。 */
+        data class Shell(val exitCode: Int?, val stdout: String, val stderr: String) : Outcome()
+
+        /** 失败的人话原因（通道、协议、超时都归到这里）。 */
+        data class Failed(val reason: String) : Outcome()
+    }
+
+    fun pair(host: String, port: Int, code: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Outcome {
+        val key = keyManager.current()
+        try {
+            Socket().use { socket ->
+                socket.connect(InetSocketAddress(host, port), timeoutMs.toInt())
+                socket.soTimeout = timeoutMs.toInt()
+                val tls = Tls13Client(
+                    input = BufferedInputStream(socket.getInputStream()),
+                    output = BufferedOutputStream(socket.getOutputStream()),
+                    clientCertificateDer = key.certificateDer,
+                    clientPrivateKey = key.privateKey,
+                    random = random,
+                )
+                tls.handshake()
+                val result = AdbPairing.pair(tls, code, key, random)
+                return Outcome.Paired(result.deviceGuid?.let { hex(it) })
+            }
+        } catch (e: Exception) {
+            return Outcome.Failed(describe(e))
+        }
+    }
+
+    /** 连接无线调试的连接端口并执行一条命令（shell v2：stdout / stderr / 退出码分开返回）。 */
+    fun shell(host: String, port: Int, command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Outcome {
+        val key = keyManager.current()
+        try {
+            val socket = sslContext(key).socketFactory.createSocket() as SSLSocket
+            socket.use {
+                it.connect(InetSocketAddress(host, port), timeoutMs.toInt())
+                it.soTimeout = timeoutMs.toInt()
+                it.startHandshake()
+                val result = AdbConnection.open(it).shell(command)
+                return Outcome.Shell(result.exitCode, result.stdout, result.stderr)
+            }
+        } catch (e: Exception) {
+            return Outcome.Failed(describe(e))
+        }
+    }
+
+    private fun describe(error: Exception): String = when (error) {
+        is SocketTimeoutException -> "连接超时：请确认无线调试已开启、地址与端口正确"
+        is IOException -> error.message ?: "无线调试通道出错"
+        else -> error.message ?: error.javaClass.simpleName
+    }
+
+    /** 带客户端证书的 TLS 上下文（服务端证书不校验，见类说明）。 */
+    private fun sslContext(key: AdbKey): SSLContext {
+        val keyStore = KeyStore.getInstance("PKCS12")
+        keyStore.load(null, null)
+        val certificate = CertificateFactory.getInstance("X.509")
+            .generateCertificate(ByteArrayInputStream(key.certificateDer)) as X509Certificate
+        keyStore.setKeyEntry("adb", key.privateKey, CHAR_PASSWORD, arrayOf(certificate))
+        val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+            init(keyStore, CHAR_PASSWORD)
+        }.keyManagers
+        val context = SSLContext.getInstance("TLS")
+        context.init(keyManagers, arrayOf<TrustManager>(AcceptAnyServerCertificate), null)
+        return context
+    }
+
+    private object AcceptAnyServerCertificate : X509TrustManager {
+        override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) = Unit
+
+        override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) = Unit
+
+        override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+    }
+
+    companion object {
+        const val DEFAULT_TIMEOUT_MS: Long = 20_000L
+        private val CHAR_PASSWORD: CharArray = "adb-wireless".toCharArray()
+
+        fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
+    }
+}
+
+/** ADB 报文协议（CNXN / OPEN / OKAY / WRTE / CLSE），只在已建立的 TLS 连接之上工作。 */
+class AdbConnection private constructor(private val socket: Socket) : Closeable {
+
+    /** 设备在 CNXN 里自报的标识串。 */
+    var banner: String = ""
+        private set
+
+    private val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+    private val output = BufferedOutputStream(socket.getOutputStream())
+
+    class ShellResult(val exitCode: Int?, val stdout: String, val stderr: String)
+
+    private class Packet(val command: Int, val arg0: Int, val arg1: Int, val payload: ByteArray)
+
+    /** 在已完成 TLS 握手的连接上发送 CNXN 并等待设备的 CNXN。 */
+    fun handshake(maxPayload: Int = MAX_PAYLOAD): String {
+        writePacket(A_CNXN, VERSION, maxPayload, "host::features=shell_v2,cmd".toByteArray(Charsets.US_ASCII))
+        while (true) {
+            val packet = readPacket()
+            when (packet.command) {
+                A_CNXN -> return packet.payload.toString(Charsets.UTF_8)
+                A_AUTH -> Unit
+                else -> throw IOException("ADB 协议异常：期望 CNXN，收到 0x%08x".format(packet.command))
+            }
+        }
+    }
+
+    /** 用 shell v2 执行一条命令并等待结束；退出码来自协议（设备未给出时为 null）。 */
+    fun shell(command: String, maxBytes: Int = MAX_PAYLOAD): ShellResult {
+        val localId = 1
+        writePacket(A_OPEN, localId, 0, "shell,v2,raw:$command".toByteArray(Charsets.UTF_8))
+        var remoteId = -1
+        val first = readPacket()
+        when (first.command) {
+            A_OKAY -> remoteId = first.arg0
+            A_CLSE -> throw IOException("设备拒绝了 shell 请求")
+            else -> throw IOException("ADB 协议异常：期望 OKAY，收到 0x%08x".format(first.command))
+        }
+        val stdout = ByteArrayOutputStream()
+        val stderr = ByteArrayOutputStream()
+        var exitCode: Int? = null
+        while (true) {
+            val packet = readPacket()
+            when (packet.command) {
+                A_WRTE -> {
+                    if (remoteId == -1) remoteId = packet.arg0
+                    writePacket(A_OKAY, localId, packet.arg0, ByteArray(0))
+                    val payload = packet.payload
+                    if (payload.isEmpty()) continue
+                    when (payload[0].toInt() and 0xff) {
+                        SHELL_ID_STDOUT -> appendCapped(stdout, payload, maxBytes)
+                        SHELL_ID_STDERR -> appendCapped(stderr, payload, maxBytes)
+                        SHELL_ID_EXIT -> exitCode = if (payload.size > 1) payload[1].toInt() and 0xff else 0
+                        else -> Unit
+                    }
+                }
+                A_CLSE -> return ShellResult(exitCode, stdout.toString("UTF-8"), stderr.toString("UTF-8"))
+                else -> Unit
+            }
+        }
+    }
+
+    private fun appendCapped(target: ByteArrayOutputStream, payload: ByteArray, maxBytes: Int) {
+        val available = maxBytes - target.size()
+        if (available <= 0) return
+        val length = minOf(payload.size - 1, available)
+        if (length > 0) target.write(payload, 1, length)
+    }
+
+    private fun writePacket(command: Int, arg0: Int, arg1: Int, payload: ByteArray) {
+        val header = ByteBuffer.allocate(HEADER_LENGTH).order(ByteOrder.LITTLE_ENDIAN)
+        header.putInt(command)
+        header.putInt(arg0)
+        header.putInt(arg1)
+        header.putInt(payload.size)
+        header.putInt(checksum(payload))
+        output.write(header.array())
+        output.write(payload)
+        output.flush()
+    }
+
+    private fun readPacket(): Packet {
+        val header = ByteArray(HEADER_LENGTH)
+        input.readFully(header)
+        val buffer = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+        val command = buffer.int
+        val arg0 = buffer.int
+        val arg1 = buffer.int
+        val length = buffer.int
+        buffer.int // data_check：adbd 不校验，读取后丢弃
+        if (length < 0 || length > MAX_PAYLOAD * 2) throw IOException("ADB 报文长度非法：$length")
+        val payload = ByteArray(length)
+        input.readFully(payload)
+        return Packet(command, arg0, arg1, payload)
+    }
+
+    override fun close() {
+        runCatching { socket.close() }
+    }
+
+    companion object {
+        const val MAX_PAYLOAD: Int = 1024 * 1024
+        const val VERSION: Int = 0x01000001
+
+        private const val HEADER_LENGTH: Int = 24
+        private const val A_CNXN: Int = 0x4e584e43
+        private const val A_OPEN: Int = 0x4e45504f
+        private const val A_OKAY: Int = 0x59414b4f
+        private const val A_CLSE: Int = 0x45534c43
+        private const val A_WRTE: Int = 0x45545257
+        private const val A_AUTH: Int = 0x48545541
+
+        private const val SHELL_ID_STDOUT: Int = 1
+        private const val SHELL_ID_STDERR: Int = 2
+        private const val SHELL_ID_EXIT: Int = 3
+
+        /** adb 的 data_check 是负载字节求和。 */
+        fun checksum(payload: ByteArray): Int {
+            var sum = 0
+            for (byte in payload) sum += byte.toInt() and 0xff
+            return sum
+        }
+
+        /** 在已完成 TLS 握手的连接上建立 ADB 连接。 */
+        fun open(socket: Socket): AdbConnection {
+            val connection = AdbConnection(socket)
+            connection.banner = connection.handshake()
+            return connection
+        }
+    }
+}

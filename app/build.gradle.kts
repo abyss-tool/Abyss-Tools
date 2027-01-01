@@ -3,6 +3,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
         alias(libs.plugins.kotlin.compose)
+    // ADR-026：AppFunctions（Android MCP）元数据由 KSP 生成——本仓唯一的 KSP 使用点，见 AGENTS.md 模块纪律 5 的例外说明
+    alias(libs.plugins.ksp)
 }
 
 // ── 版本单一事实源：AppInfo.kt（评审 #13）────────────────────────────
@@ -134,6 +136,11 @@ kotlin {
 }
 
 dependencies {
+    // ADR-026 AppFunctions（Android MCP）：把深渊工具登记为设备上的代理工具提供者；
+    // 元数据由 KSP 处理器从 @AppFunctionDeclaration 生成（编译期，不引入运行时反射）
+    implementation(libs.androidx.appfunctions)
+    ksp(libs.androidx.appfunctions.compiler)
+
     implementation(project(":core:common"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:device")) // N-DPR-001 FR-008：设备读数模型 + 组合层（P3）
