@@ -39,7 +39,7 @@ class ModelSpoofModule : IXposedHookLoadPackage {
                 ContextWrapper::class.java,
                 "attachBaseContext",
                 object : XC_MethodHook() {
-                    override fun beforeHookedMethod(param: MethodHookParam) {
+                    override fun beforeHookedMethod(param: XC_MethodHook.MethodHookParam) {
                         injectSafely(param, lpparam.packageName)
                     }
                 },

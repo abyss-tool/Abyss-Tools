@@ -64,7 +64,7 @@ class XposedApiStubTest {
     @Test
     fun `桩方法一旦被调用立即抛异常（本 APK 进程绝不持有真实 Xposed 类）`() {
         val hook = object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) = Unit
+            override fun beforeHookedMethod(param: XC_MethodHook.MethodHookParam) = Unit
         }
         try {
             XposedBridge.hookAllMethods(Any::class.java, "toString", hook)
