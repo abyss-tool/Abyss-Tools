@@ -1,6 +1,7 @@
 package com.abyss.tools.backend
 
 import android.content.Context
+import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.shell.wireless.AdbKeyStore
 import com.abyss.tools.core.shell.wireless.FileAdbKeyStore
 import com.abyss.tools.core.shell.wireless.MigratingAdbKeyStore
@@ -71,12 +72,12 @@ object WirelessKeyStoreAssembly {
     }
 
     private fun log(context: Context, message: String) {
-        val kind = com.abyss.tools.core.common.DiagnosticsLog.Kind.NEXUS
+        val kind = DiagnosticsLog.Kind.NEXUS
         val subject = "wireless-channel"
         if (message.contains("失败")) {
-            com.abyss.tools.core.common.DiagnosticsLog.warn(kind, subject, message)
+            DiagnosticsLog.warn(kind, subject, message)
         } else {
-            com.abyss.tools.core.common.DiagnosticsLog.info(kind, subject, message)
+            DiagnosticsLog.info(kind, subject, message)
         }
     }
 

@@ -83,10 +83,10 @@ class SecureAdbKeyStore(private val alias: String = DEFAULT_ALIAS) : AdbKeyStore
     /** 当前条目的安全等级描述（仅诊断登记用——真机 TEE / 模拟器软件如实区分）。 */
     fun securityLevelDescription(): String = runCatching {
         val key = keyStore.getKey(alias, null) ?: return "无条目"
-        // DL-029 A · 审查 F-6：必须用密钥所属 provider 限定工厂（官方 attestation 文档模式）——
-        // 不限定会解析到 Conscrypt 的 RSA 工厂，getKeySpec 对 keystore 密钥抛 InvalidKeySpecException，
-        // 安全等级登记整体静默失效。
-        val factory = KeyFactory.getInstance(key.algorithm, key.provider)
+        // DL-029 A · 审查 F-6：必须限定 AndroidKeyStore 提供者的工厂（该提供者注册有 RSA KeyFactory，
+        // 见 AndroidKeyStoreBCWorkaroundProvider）——不限定会解析到 Conscrypt 的 RSA 工厂，
+        // getKeySpec 对 keystore 密钥抛 InvalidKeySpecException，安全等级登记整体静默失效。
+        val factory = KeyFactory.getInstance(key.algorithm, ANDROID_KEYSTORE)
         val info = factory.getKeySpec(key, KeyInfo::class.java)
         if (Build.VERSION.SDK_INT >= 31) {
             when (info.securityLevel) {
