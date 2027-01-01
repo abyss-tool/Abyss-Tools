@@ -8,7 +8,6 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -16,6 +15,11 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.linuxruntime.LinuxShell
 import com.abyss.tools.core.linuxruntime.LinuxTerminalBackend
 import com.abyss.tools.core.linuxruntime.LinuxUnavailableException
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -38,7 +42,7 @@ internal enum class TerminalBackend { LINUX, LOCAL }
  * 光标序列全被拆碎，vim / htop / less 这类全屏程序根本无法使用。
  *
  * 线程纪律：[emulator] 的写入（读线程）与快照（界面线程）都在 `synchronized(emulator)` 内进行；
- * 每批新输出让 [revision] +1，界面据此决定重绘。
+ * 每批新输出经按帧合并的变更回调通知原生终端视图重绘。
  */
 internal class LinuxPtyDriver(
     val shell: LinuxShell,
@@ -46,11 +50,29 @@ internal class LinuxPtyDriver(
     initialRows: Int,
     private val scope: CoroutineScope,
     private val onEof: (String) -> Unit,
-) {
-    val emulator = TerminalEmulator(initialCols, initialRows)
+) : TerminalViewHost {
+    override val emulator = TerminalEmulator(initialCols, initialRows)
 
-    /** 网格内容代数（Compose 快照状态）：变化即触发重绘。 */
-    val revision = mutableLongStateOf(0L)
+    /**
+     * 网格变更回调：按帧合并 —— 输出再快，主线程每个消息循环最多派发一次，
+     * 终端视图随之最多重绘一次（此前每读到一块字节就触发一次 Compose 重组与整屏重绘）。
+     */
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val framePosted = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val frameRunnable = Runnable {
+        framePosted.set(false)
+        listeners.forEach { it() }
+    }
+
+    /** 双指缩放：回调 +1 放大一档 / -1 缩小一档。 */
+    var onZoom: ((Int) -> Unit)? = null
+
+    /** 需要提示用户的一句话（长按复制等）。 */
+    var onNotice: ((String) -> Unit)? = null
+
+    /** 读取剪贴板服务用的上下文（由界面层绑定视图时设置）。 */
+    var context: Context? = null
 
     private val input = FileInputStream(shell.fd.fileDescriptor)
     private val output = FileOutputStream(shell.fd.fileDescriptor)
@@ -65,13 +87,15 @@ internal class LinuxPtyDriver(
 
     /** 启动动画正在播放。 */
     @Volatile
-    var splashPlaying: Boolean = false
+    override var splashPlaying: Boolean = false
         private set
 
     @Volatile
     private var closed = false
 
     init {
+        // 程序对终端的查询（光标位置 / 设备属性 / 窗口尺寸）由模拟器给出应答，这里写回 PTY
+        emulator.onResponse = { text -> send(text) }
         scope.launch(Dispatchers.IO) {
             try {
                 val buffer = ByteArray(READ_CHUNK_BYTES)
@@ -92,7 +116,47 @@ internal class LinuxPtyDriver(
 
     private fun append(text: String) {
         synchronized(emulator) { emulator.feed(text) }
-        revision.longValue += 1L
+        notifyChanged()
+    }
+
+    private fun notifyChanged() {
+        if (framePosted.compareAndSet(false, true)) mainHandler.post(frameRunnable)
+    }
+
+    // ── TerminalViewHost（原生终端视图的宿主）────────────────────────
+
+    override fun addTerminalListener(listener: () -> Unit) {
+        listeners += listener
+    }
+
+    override fun removeTerminalListener(listener: () -> Unit) {
+        listeners -= listener
+    }
+
+    override fun resizeTerminal(cols: Int, rows: Int) {
+        resize(cols, rows)
+    }
+
+    override fun sendText(text: String) {
+        sendInput(text)
+    }
+
+    override fun sendKey(sequence: String) {
+        sendKeyRaw(sequence)
+    }
+
+    override fun paste(text: String) {
+        pasteRaw(text)
+    }
+
+    override fun onFontScale(factor: Float) {
+        onZoom?.invoke(if (factor > 1f) 1 else -1)
+    }
+
+    override fun onLineCopied(text: String) {
+        val manager = context?.getSystemService(ClipboardManager::class.java) ?: return
+        manager.setPrimaryClip(ClipData.newPlainText("terminal", text))
+        onNotice?.invoke("已复制本行")
     }
 
     /** 终端输出唯一入口：启动动画播放期间先暂存（否则提示符会插进画面中间），落幕后按原顺序放出。 */
@@ -133,7 +197,7 @@ internal class LinuxPtyDriver(
             splashRows = emulator.rows
             emulator.feed(TerminalSplash.begin(layout, emulator.cursorRow, emulator.rows))
         }
-        revision.longValue += 1L
+        notifyChanged()
         scope.launch(Dispatchers.Default) { runSplash() }
     }
 
@@ -158,7 +222,7 @@ internal class LinuxPtyDriver(
                 }
             }
             if (resized) break
-            revision.longValue += 1L
+            notifyChanged()
             index++
             delay(TerminalSplash.FRAME_INTERVAL_MS)
         }
@@ -166,7 +230,7 @@ internal class LinuxPtyDriver(
     }
 
     /** 立即结束启动动画（点按画面 / 按键时触发）；没在播放时什么也不做。 */
-    fun skipSplash() {
+    override fun skipSplash() {
         synchronized(splashLock) { if (!splashHolding) return }
         finishSplash()
     }
@@ -193,7 +257,7 @@ internal class LinuxPtyDriver(
     fun send(text: String): Boolean = write(text.toByteArray(Charsets.UTF_8))
 
     /** 写入一段按键序列（方向键 / Ctrl 组合 / 功能键等）：原样发送，不经软键盘输入的清理。 */
-    fun sendKey(sequence: String): Boolean {
+    fun sendKeyRaw(sequence: String): Boolean {
         if (splashPlaying) skipSplash()
         return send(sequence)
     }
@@ -205,7 +269,7 @@ internal class LinuxPtyDriver(
     }
 
     /** 粘贴：换行统一成回车；shell 开启括号粘贴模式时整段包裹，避免编辑器把粘贴内容当击键执行。 */
-    fun paste(text: String): Boolean {
+    fun pasteRaw(text: String): Boolean {
         if (splashPlaying) skipSplash()
         val clean = text.trimEnd('\n')
         if (clean.isEmpty()) return true
@@ -217,7 +281,7 @@ internal class LinuxPtyDriver(
 
     fun resize(cols: Int, rows: Int): Boolean {
         synchronized(emulator) { emulator.resize(cols, rows) }
-        revision.longValue += 1L
+        notifyChanged()
         return shell.resize(cols, rows)
     }
 

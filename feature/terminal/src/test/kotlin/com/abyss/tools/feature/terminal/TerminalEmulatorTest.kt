@@ -1,4 +1,3 @@
-/* 与 abyss-plugin-linux 的 TerminalEmulatorTest 同源（仅 package 行不同），见 TerminalEmulator.kt 文件头。 */
 package com.abyss.tools.feature.terminal
 
 import org.junit.Assert.assertEquals
