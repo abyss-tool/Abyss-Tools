@@ -464,5 +464,19 @@
             </intent-filter>
         </activity>
 
-    </application>
+            <!-- GitHub OAuth 回调（abyss://oauth/github）：透明无 UI，换 token 后回到主界面 -->
+        <activity
+            android:name=".github.GitHubOAuthCallbackActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Abyss.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="abyss" android:host="oauth" android:path="/github" />
+            </intent-filter>
+        </activity>
+</application>
 </manifest>

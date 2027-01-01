@@ -41,6 +41,9 @@ android {
         // 设备 / 模拟器上执行。被测 debug / release APK 零改动：测试依赖全部
         // 以 androidTestImplementation 落入测试 APK，不进发行包。
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 转义反斜杠与引号，防止 Secret 内容破坏字面量（#506）
+        val oauthClientId = (System.getenv("GITHUB_OAUTH_CLIENT_ID") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "GITHUB_OAUTH_CLIENT_ID", "\"$oauthClientId\"")
     }
 
     // ── 发布签名（v0.6.0 起口令与 keystore 出库，经机密注入）────────────
@@ -121,6 +124,8 @@ android {
 
     buildFeatures {
         compose = true
+        // GitHub OAuth Client ID（公开信息）：CI 从仓库 Secret 注入；本地 / 未配置回落常量
+        buildConfig = true
     }
 }
 
@@ -143,6 +148,8 @@ dependencies {
     implementation(project(":core:appearance")) // ARC-013：AbyssRoot 背景层 + LocalAppearanceSettings 注入
     implementation(project(":core:wallpaper-bridge")) // N-WP-008 M0：T0 透传（FLAG_SHOW_WALLPAPER）+ T1 语义色接线
     implementation(project(":core:update"))
+    implementation(project(":core:github")) // GitHub 登录 / 反馈（ServiceRegistry 装配）
+    implementation(libs.okhttp) // GitHub OAuth 客户端
     implementation(project(":core:plugin"))
     implementation(project(":core:shell"))
     implementation(project(":core:privilege"))
