@@ -300,6 +300,7 @@ private fun RegionTag(region: MirrorRegion) {
             text = region.label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
+            color = if (domestic) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
         )
     }
