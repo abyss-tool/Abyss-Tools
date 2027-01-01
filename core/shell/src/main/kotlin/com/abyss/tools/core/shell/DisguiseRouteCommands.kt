@@ -166,17 +166,24 @@ object DemoModeCommands {
 // ── CarrierConfig override（R 层：配置真值 / 需 appReadOk 才 Applied）───────
 
 /**
- * 真 CarrierConfig 覆盖命令编排（报告第六章 `CarrierConfigShell` / `CarrierConfigDelegate`）。
+ * 真 CarrierConfig 覆盖命令编排，全部按 AOSP `TelephonyShellCommand`（`cmd phone cc`）的真实语法：
  *
- * 两条 shell 通道（E 层能力探测后择一，三星等机型对 shell 侧拒绝 → 降级到委托）：
- *  - `cmd phone cc set-value -s <subId> <key> <value>`（shell 直写）；
- *  - `cmd carrier_config set-override --sub <subId> <key> <value>`（更贴近 loader）。
- * 回读统一走 `dumpsys carrier_config --sub <subId>`；写前快照用于逆序恢复
- * （只撤本次写入的 key，不调批量 `clear-values`）。
+ * ```
+ * cc get-value [-s SLOT_ID] [KEY]
+ * cc set-value [-s SLOT_ID] [-p] KEY [NEW_VALUE...]
+ * cc clear-values [-s SLOT_ID]
+ * ```
+ *  - `-s` 后面是 **SIM 卡槽号**（slot id），不是订阅 ID；省略即默认语音订阅；
+ *  - 数组类型的值按**空格分隔的多个参数**传入（例如 `-110 -90 -80 -65`），不是 `[a,b,c]`；
+ *  - `-p` 才落持久位，本仓一律不用（Android 16+ 会打崩 com.android.phone）；
+ *  - 没有「按 key 清除」的子命令，`clear-values` 会清空全部覆盖 —— 恢复时把写前读到的原值写回；
+ *  - `get-value KEY` 的输出是 `KEY  TYPE  value`（`String.format("%-70s %-15s %s")`）。
  *
- * key 白名单钉死报告涉及的两项（fail-closed：不接受任意系统 key），值类型由 key
- * 后缀决定（`_int_array` / `_bool`）；R 层判定所需 App 读数证据由实现侧取
- * `getLevel()`（变化）—— 不用 `getDbm()`（阈值映射下不变是预期行为）。
+ * 此前版本的 `cmd phone cc set-value -s <subId>`（把订阅 ID 当卡槽号）、`cc clear-value`、
+ * `cmd carrier_config set-override`、`dumpsys carrier_config --sub` 在 AOSP 里都不存在
+ * （真实输出审计修正）。
+ *
+ * key 白名单钉死两项（fail-closed：不接受任意系统 key）。
  */
 object CarrierConfigCommands {
 
@@ -186,81 +193,72 @@ object CarrierConfigCommands {
     /** 信号强度放大开关（bool）。 */
     const val KEY_INFLATE = "inflate_signal_strength_bool"
 
-    /** 允许写入的 key 白名单（报告范围；新增需同步单测与规格）。 */
+    /** 允许写入的 key 白名单（新增需同步单测与规格）。 */
     val ALLOWED_KEYS = setOf(KEY_SSRSRP, KEY_INFLATE)
 
-    /** 写前快照：回读到的值 / null（未设）；恢复时据此写回或删除。 */
+    /** 写前快照：回读到的值 / null（读不到）；恢复时据此写回。 */
     data class Snapshot(val key: String, val original: String?)
 
-    /** 能力探测：列出平台服务，确认 `phone` / `carrier_config` 命令是否存在。 */
+    /** 能力探测：列出平台服务，确认 `phone` 命令是否存在。 */
     fun probeCommands(): String = "cmd -l"
 
-    /** shell 通道帮助探测（输出含 set-value 才认为该通道可用）。 */
+    /** 帮助探测（输出含 set-value 才认为通道可用）。 */
     fun probePhoneHelp(): String = "cmd phone cc help"
 
-    /** 回读指定订阅的 CarrierConfig。 */
-    fun read(subId: Int): String = "dumpsys carrier_config --sub ${safeSubId(subId)}"
+    /** 回读：`cmd phone cc get-value [-s SLOT] KEY`。 */
+    fun read(slotId: Int?, key: String): String =
+        "cmd phone cc get-value${slotArg(slotId)} ${safeKey(key)}"
 
-    /** shell 直写（key 白名单 + 值安全门禁）。 */
-    fun setValue(subId: Int, key: String, value: String): String =
-        "cmd phone cc set-value -s ${safeSubId(subId)} ${safeKey(key)} ${safeValue(value)}"
-
-    /** shell 直写回退 wrapper（key 白名单 + 值安全门禁）。 */
-    fun setOverride(subId: Int, key: String, value: String): String =
-        "cmd carrier_config set-override --sub ${safeSubId(subId)} ${safeKey(key)} ${safeValue(value)}"
-
-    /** 恢复单 key：原值存在则写回，未设则 clear（只撤本次写入，不批量清空）。 */
-    fun restore(subId: Int, snapshot: Snapshot): String {
-        val key = safeKey(snapshot.key)
-        val original = snapshot.original
-        return if (original.isNullOrBlank() || original == "null") {
-            "cmd phone cc clear-value -s ${safeSubId(subId)} $key"
-        } else {
-            "cmd phone cc set-value -s ${safeSubId(subId)} $key ${safeValue(original)}"
-        }
+    /** 写入：`cmd phone cc set-value [-s SLOT] KEY VALUE...`（值按空格分词，每个词过安全门禁）。 */
+    fun setValue(slotId: Int?, key: String, value: String): String {
+        val tokens = value.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        require(tokens.isNotEmpty()) { "CarrierConfig 值不能为空" }
+        return "cmd phone cc set-value${slotArg(slotId)} ${safeKey(key)} ${tokens.joinToString(" ") { safeToken(it) }}"
     }
 
-    /** 探测解析：`cmd -l` 输出含 phone/carrier_config 才判通道存在。 */
-    fun parseCommandsAvailable(listOutput: String): Boolean {
-        val text = listOutput.lineSequence().map { it.trim() }.toSet()
-        return "phone" in text || "carrier_config" in text
-    }
+    /** 恢复单 key：把写前读到的原值写回；读不到原值时无能为力，返回 null（调用方如实提示）。 */
+    fun restore(slotId: Int?, snapshot: Snapshot): String? =
+        snapshot.original?.takeIf { it.isNotBlank() }?.let { setValue(slotId, snapshot.key, it) }
+
+    /** 探测解析：`cmd -l` 输出含 phone 才判通道存在。 */
+    fun parseCommandsAvailable(listOutput: String): Boolean =
+        listOutput.lineSequence().map { it.trim() }.any { it == "phone" }
 
     /** 帮助探测解析：含 set-value 才认为 shell 直写通道可用。 */
     fun parseShellWritable(helpOutput: String): Boolean =
         helpOutput.contains("set-value", ignoreCase = true)
 
     /**
-     * 回读解析：在 `dumpsys carrier_config` 输出里找 `<key>=<value>`（或带空格），
-     * 找不到返回 null（读不到 ≠ 未设，绝不猜）。
+     * 回读解析：`cmd phone cc get-value KEY` 的输出形如 `KEY  TYPE  value`；找不到返回 null
+     * （读不到 ≠ 未设，绝不猜）。值按空白归一化（数组各元素以单个空格相连）。
      */
-    fun parseValue(dump: String, key: String): String? {
+    fun parseValue(output: String, key: String): String? {
         val wanted = safeKey(key)
-        dump.lineSequence().forEach { raw ->
-            val line = raw.trim()
-            val idx = line.indexOf('=')
-            if (idx > 0 && line.substring(0, idx).trim() == wanted) {
-                return line.substring(idx + 1).trim().ifEmpty { null }
+        val pattern = Regex("^\\s*" + Regex.escape(wanted) + "\\s+[A-Z_]+\\s+(.*)$")
+        output.lineSequence().forEach { raw ->
+            pattern.find(raw)?.let { match ->
+                return match.groupValues[1].trim().split(Regex("\\s+")).joinToString(" ").ifEmpty { null }
             }
         }
         return null
     }
 
-    /** 写后回读裁决：原值 / 回读值逐字相等（fail-closed，不猜 OEM 是否消费）。 */
-    fun verifyWritten(expected: String, readBack: String?): Boolean = readBack == expected
+    /** 写后回读裁决：写入值 / 回读值逐字相等（fail-closed，不猜 OEM 是否消费）。 */
+    fun verifyWritten(expected: String, readBack: String?): Boolean =
+        readBack == expected.trim().split(Regex("\\s+")).joinToString(" ")
 
-    private fun safeSubId(subId: Int): Int = subId.coerceAtLeast(0)
+    private fun slotArg(slotId: Int?): String = slotId?.let { " -s ${it.coerceIn(0, 3)}" } ?: ""
 
     private fun safeKey(key: String): String {
         require(key in ALLOWED_KEYS) { "非法 CarrierConfig key（不在白名单）：$key" }
         return key
     }
 
-    /** 值安全门禁：只放行 [A-Za-z0-9_,\\[\\]-]（整数 / bool / int array，拒绝 shell 元字符）。 */
-    private fun safeValue(value: String): String {
-        require(SAFE_VALUE.matches(value.trim())) { "非法 CarrierConfig 值（含禁用字符）：$value" }
-        return value.trim()
+    /** 值安全门禁：只放行整数 / 布尔文本（拒绝 shell 元字符）。 */
+    private fun safeToken(token: String): String {
+        require(SAFE_TOKEN.matches(token)) { "非法 CarrierConfig 值（含禁用字符）：$token" }
+        return token
     }
 
-    private val SAFE_VALUE = Regex("^[A-Za-z0-9_\\[\\],-]+$")
+    private val SAFE_TOKEN = Regex("^[A-Za-z0-9_-]+$")
 }
