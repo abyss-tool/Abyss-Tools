@@ -5,7 +5,7 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * 文件管理器 UI 纯模型（C2-7：选择集操作 / 视图选项映射 / 类型图标 / 书签序列化 /
+ * 文件管理器 UI 纯模型（C2-7：选择集操作 / 视图选项映射 / 类型图标 / 归档命名 /
  * 八进制归一化 —— 零 Android 依赖，全部可 JVM 单测，见 FileMgrUiModelTest）。
  *
  * 诚实边界：本文件不做任何 IO；排序委托契约的 [FileMgrCommands.sortRows]，
@@ -141,12 +141,13 @@ internal object FmTypes {
         }
     }
 
-    /** 压缩包主名：`a.tar.gz` → `a`，`b.zip` → `b`，`c.tgz` → `c`。 */
+    /** 压缩包主名：`a.tar.gz` → `a`，`b.zip` → `b`，`c.tgz` → `c`，`d.tbz2` → `d`。 */
     fun archiveStem(name: String): String {
         val lower = name.lowercase(Locale.US)
         return when {
             lower.endsWith(".tar.gz") || lower.endsWith(".tar.bz2") || lower.endsWith(".tar.xz") -> name.dropLast(7)
-            lower.endsWith(".tgz") || lower.endsWith(".tbz2") || lower.endsWith(".txz") -> name.dropLast(4)
+            lower.endsWith(".tbz2") -> name.dropLast(5)
+            lower.endsWith(".tgz") || lower.endsWith(".txz") -> name.dropLast(4)
             else -> name.substringBeforeLast('.', name)
         }
     }
@@ -192,42 +193,7 @@ internal object FmTypes {
         return trimmed.substringAfterLast('/')
     }
 
-    /**
-     * 自定义书签引用的序列化（纯字符串；契约 [FileMgrIo.readBookmarks] /
-     * [FileMgrIo.writeBookmarks] 只做不透明存取）：
-     *  - SAF：`<treeUri>|<rootDocId>|<seg1/seg2/…>`（树 uri 与 rootDocId 不含 `|`）；
-     *  - shell / local：绝对路径 / 目录路径。
-     */
-    fun bookmarkRef(loc: FsLocation): String = when (loc) {
-        is FsLocation.Saf -> "${loc.treeUri}|${loc.rootDocId}|${loc.segments.joinToString("/")}"
-        is FsLocation.Shell -> loc.path
-        is FsLocation.Local -> loc.dir
-    }
-
-    /** 书签引用 → 位置值；形态不符返回 null（调用方明示「书签已失效」，不猜）。 */
-    fun locationFromBookmark(
-        channel: ChannelKind,
-        ref: String,
-        localRoots: List<Pair<String, FsLocation.Local>> = emptyList(),
-    ): FsLocation? = when (channel) {
-        ChannelKind.SHELL -> ref.takeIf { FileMgrCommands.isShellPath(it) }?.let { FsLocation.Shell(it) }
-        ChannelKind.LOCAL -> {
-            if (!ref.startsWith("/")) return null
-            val root = localRoots.firstOrNull { ref == it.second.rootPath || ref.startsWith(it.second.rootPath + "/") }
-            FsLocation.Local(rootLabel = root?.first ?: lastSegment(ref), rootPath = root?.second?.rootPath ?: ref, dir = ref)
-        }
-        ChannelKind.SAF -> {
-            val parts = ref.split('|', limit = 3)
-            if (parts.size != 3 || parts[0].isEmpty() || parts[1].isEmpty()) return null
-            FsLocation.Saf(
-                treeUri = parts[0],
-                rootDocId = parts[1],
-                segments = parts[2].split('/').filter { it.isNotEmpty() },
-            )
-        }
-    }
-
-    /** 多件分享 MIME：全部同型给具体类型，否则 `*/*`（[mimeOf] 由 Android 侧注入）。 */
+    /** 多件分享 MIME：全部同型给具体类型，否则返回通配类型（[mimeOf] 由 Android 侧注入）。 */
     fun commonMime(names: List<String>, mimeOf: (String) -> String): String {
         if (names.isEmpty()) return "*/*"
         val mimes = names.map(mimeOf).distinct()

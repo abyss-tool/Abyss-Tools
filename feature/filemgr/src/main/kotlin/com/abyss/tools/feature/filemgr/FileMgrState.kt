@@ -196,7 +196,7 @@ internal class FileMgrController(
     private val scope: CoroutineScope,
     val runner: ActionRunner,
     private val onOpenPreview: (Uri, String) -> Unit,
-    private val onShare: (Intent) -> Unit,
+    val onShare: (Intent) -> Unit,
 ) {
 
     private val trashRoot: File get() = FileMgrTrash.root(context.filesDir)
@@ -357,9 +357,9 @@ internal class FileMgrController(
         }
     }
 
-    /** 当前活动栏位置是否已收藏（按通道 + 引用比对）。 */
+    /** 当前活动栏位置是否已收藏（按通道 + 规范序列化后的引用比对）。 */
     fun isBookmarked(loc: FsLocation): Boolean {
-        val ref = FmTypes.bookmarkRef(loc)
+        val ref = FileMgrIo.bookmarkRef(loc)
         return state.bookmarks.any { it.channel == loc.channel && it.ref == ref }
     }
 
@@ -371,7 +371,7 @@ internal class FileMgrController(
         val bookmark = FileMgrIo.Bookmark(
             label = bookmarkLabel(loc),
             channel = loc.channel,
-            ref = FmTypes.bookmarkRef(loc),
+            ref = FileMgrIo.bookmarkRef(loc),
             color = color.coerceIn(0, BookmarkPalette.SIZE - 1),
         )
         state.bookmarks = state.bookmarks + bookmark
@@ -385,9 +385,8 @@ internal class FileMgrController(
         state.pushNotice(true, "已删除书签：${bookmark.label}")
     }
 
-    /** 书签 → 位置值（形态不符明示失效，不猜）。 */
-    fun locationOf(bookmark: FileMgrIo.Bookmark): FsLocation? =
-        FmTypes.locationFromBookmark(bookmark.channel, bookmark.ref, state.localRoots)
+    /** 书签 → 位置值（契约 bookmarkLocation；形态不符返回 null，页面明示失效，不猜）。 */
+    fun locationOf(bookmark: FileMgrIo.Bookmark): FsLocation? = FileMgrIo.bookmarkLocation(context, bookmark)
 
     private fun bookmarkLabel(loc: FsLocation): String = when (loc) {
         is FsLocation.Shell -> if (loc.path == "/") "root" else loc.path

@@ -7,6 +7,7 @@ import java.io.File
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -88,8 +89,8 @@ internal fun FileMgrController.batchMoveCopyToOtherPane(fromPane: Int, rows: Lis
                             picked
                         }
                     } catch (cancelled: CancellationException) {
-                        // 契约的 CANCEL 以取消异常传播：launch 作用域仍活着即用户取消，否则是真取消
-                        if (!isActive) throw cancelled
+                        // 契约的 CANCEL 以返回值传播，这里只兜底真取消：协程上下文仍活着即用户取消
+                        if (!coroutineContext.isActive) throw cancelled
                         ConflictChoice.CANCEL
                     }
                     when (choice) {

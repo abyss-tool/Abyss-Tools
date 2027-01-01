@@ -62,7 +62,7 @@ internal fun FileMgrController.scanDirSizes(paneIndex: Int) {
 
 /** 点击分析条目 → 活动栏跳到其父目录（路径不在该栏通道可达范围内时明示）。 */
 internal fun FileMgrController.openAnalyzerRow(row: AnalyzerRow) {
-    val pane = state.activePane
+    val pane = state.active()
     val parent = FmTypes.parentDir(row.path)
     val target: FsLocation? = when (val loc = pane.location) {
         is FsLocation.Shell -> FsLocation.Shell(parent)
@@ -108,10 +108,9 @@ private suspend fun FileMgrController.shellDirSizes(loc: FsLocation.Shell): Resu
     val out = gateway.exec(FileMgrCommands.dirSizes(loc.path, FmAnalyzer.DIR_LIMIT)).getOrNull()
         ?: throw IOException("shell 通道不可用")
     if (!out.isSuccess) throw IOException(out.stderr.takeIf { it.isNotBlank() }?.trim() ?: "目录占用统计命令失败")
-    FileMgrCommands.parseDirSizes(out.stdout).map { row ->
-        // du 在 cd 之后输出相对路径 → 归一为绝对路径
-        val absolute = if (row.path.startsWith("/")) row.path else FileMgrIo.joinShellPath(loc.path, row.path)
-        AnalyzerRow(FmTypes.lastSegment(absolute), absolute, row.sizeKb * 1024L, isDir = true)
+    // du 在 cd 之后输出相对名字：传入 baseDir 让契约解析器拼回绝对路径
+    FileMgrCommands.parseDirSizes(out.stdout, loc.path).map { row ->
+        AnalyzerRow(FmTypes.lastSegment(row.path), row.path, row.sizeKb * 1024L, isDir = true)
     }
 }
 

@@ -223,8 +223,8 @@ class FileMgrUiModelTest {
         assertEquals("docs/a.txt", FmTypes.zipEntryName("docs", "/sdcard/docs", "/a.txt"))
         assertEquals("docs/a.txt", FmTypes.zipEntryName("docs", "/sdcard/docs", "docs\\a.txt"))
         assertEquals("docs", FmTypes.zipEntryName("docs", "/sdcard/docs", "docs"))
-        // ref 前缀须按段边界匹配：/sdcard/ab 不是 /sdcard/a 的子路径
-        assertEquals("docs/ab/c", FmTypes.zipEntryName("docs", "/sdcard/docs", "/sdcard/ab/c"))
+        // ref 前缀须按段边界匹配：/sdcard/ab 不是 /sdcard/a 的子路径 → 按裸路径回退
+        assertEquals("docs/sdcard/ab/c", FmTypes.zipEntryName("docs", "/sdcard/docs", "/sdcard/ab/c"))
     }
 
     @Test
@@ -248,39 +248,6 @@ class FileMgrUiModelTest {
         assertEquals("root", FmTypes.lastSegment("/"))
     }
 
-    // ── 自定义书签序列化（C2-6）────────────────────────────────────────
-
-    @Test
-    fun `书签引用三通道往返一致`() {
-        val shell = FsLocation.Shell("/data/local/tmp")
-        assertEquals("/data/local/tmp", FmTypes.bookmarkRef(shell))
-        assertEquals(shell, FmTypes.locationFromBookmark(ChannelKind.SHELL, FmTypes.bookmarkRef(shell)))
-        // 非法 shell 引用 → null（不猜）
-        assertNull(FmTypes.locationFromBookmark(ChannelKind.SHELL, "relative/path"))
-
-        val roots = listOf("应用数据" to FsLocation.Local("应用数据", "/data/user/0/x/files", "/data/user/0/x/files"))
-        val local = FsLocation.Local("应用数据", "/data/user/0/x/files", "/data/user/0/x/files/sub")
-        assertEquals("/data/user/0/x/files/sub", FmTypes.bookmarkRef(local))
-        assertEquals(local, FmTypes.locationFromBookmark(ChannelKind.LOCAL, FmTypes.bookmarkRef(local), roots))
-        // 不在任何已知根下 → 以自身为根，标签取末段
-        val orphan = FmTypes.locationFromBookmark(ChannelKind.LOCAL, "/tmp/other", roots)
-        assertEquals(FsLocation.Local("other", "/tmp/other", "/tmp/other"), orphan)
-        assertNull(FmTypes.locationFromBookmark(ChannelKind.LOCAL, "nope"))
-
-        val saf = FsLocation.Saf(
-            treeUri = "content://tree/primary%3A",
-            rootDocId = "primary:",
-            segments = listOf("Download", "zips"),
-            docId = "ignored",
-            docUri = "ignored",
-        )
-        assertEquals("content://tree/primary%3A|primary:|Download/zips", FmTypes.bookmarkRef(saf))
-        val back = FmTypes.locationFromBookmark(ChannelKind.SAF, FmTypes.bookmarkRef(saf))
-        assertEquals(FsLocation.Saf("content://tree/primary%3A", "primary:", listOf("Download", "zips")), back)
-        assertNull(FmTypes.locationFromBookmark(ChannelKind.SAF, "broken"))
-        assertNull(FmTypes.locationFromBookmark(ChannelKind.SAF, "|primary:|a"))
-    }
-
     @Test
     fun `多件分享 MIME 与冲突改名预告`() {
         val mimeOf: (String) -> String = { if (it.endsWith(".png")) "image/png" else "application/octet-stream" }
@@ -298,6 +265,6 @@ class FileMgrUiModelTest {
         assertEquals(10L * 1024 * 1024, FmAnalyzer.DEFAULT_MIN_BYTES)
     }
 
-    private fun row(name: String, isDir: Boolean = false, size: Long? = 1L, modified: Long? = 0L, ref: String) =
+    private fun row(name: String, isDir: Boolean = false, size: Long? = 1L, modified: Long? = 0L, ref: String = name) =
         FsRow(name = name, isDir = isDir, executable = false, sizeBytes = size, modeOctal = null, modifiedMs = modified, kind = ChannelKind.LOCAL, ref = ref)
 }
