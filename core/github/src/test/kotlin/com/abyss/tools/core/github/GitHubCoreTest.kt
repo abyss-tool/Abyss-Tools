@@ -83,7 +83,7 @@ class GitHubCoreTest {
     @Test
     fun issueBuilder_capsBodyUnderGithubLimit_andSanitizesJsonSecrets() {
         val fakeToken = "gh" + "o_" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-        val diag = (1..200).map { "line $it " + "x".repeat(380) + " \"access_token\":\"" + fakeToken + "\"" }
+        val diag = (1..200).map { "line $it " + "x".repeat(300) + " \"access_token\":\"" + fakeToken + "\"" }
         val draft = FeedbackDraft(
             kind = FeedbackDraft.Kind.SUGGESTION,
             title = "建议",
