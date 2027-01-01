@@ -134,7 +134,7 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 `build.gradle.kts` 加 `testInstrumentationRunner` 与 `androidTestImplementation`，
 工作流的任务名按模块改。
 
-## 8. 当前覆盖范围（25 例：`AppLaunchSmokeTest` 5 + `DeviceIdentificationEmulatorTest` 1 + `DeviceArchiveEmulatorTest` 1 + `NexusDaemonStartSmokeTest` 1 + `BackendPanelUiTest` 12 + `PrivilegeCenterEmulatorTest` 5）
+## 8. 当前覆盖范围（33 例：`AppLaunchSmokeTest` 5 + `DeviceIdentificationEmulatorTest` 1 + `DeviceArchiveEmulatorTest` 1 + `NexusDaemonStartSmokeTest` 1 + `BackendPanelUiTest` 16 + `PrivilegeCenterEmulatorTest` 5 + `ShellIdentityBaselineTest` 7 + `DeviceOwnerPathTest` 1）
 
 > 执行结果：用例是否通过以该提交的 CI `Instrumented (emulator)` 运行为唯一依据；最近一次
 > 实测结果登记在 `docs/qa/test-reports/2026-12-31_P8-F_模拟器仪器化基线测试报告.md`。
@@ -161,6 +161,11 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 > 而定的项（`Build.TYPE`、`su` 是否存在、`verifiedbootstate`）只断言「可读且为声明」，具体取值写入 logcat
 > （tag `P9_DEVICE_IDENTITY`；AGP 的每用例 logcat 随 `abyss-tools-instrumented-report` artifact 留档）。
 > 结果登记在 `docs/implementation/P9/P9设备识别矩阵.md` 与 P9 测试报告（P9-4）；真机行维持 UNTESTED。
+
+### 8.3 P11-F 后续 · Shell 身份基线与 DO 路径（`ShellIdentityBaselineTest` 7 例 + `DeviceOwnerPathTest` 1 例）
+
+- `ShellIdentityBaselineTest`：UiAutomation（uid 2000 shell 域）驱动 Shizuku 工具箱命令面 READ 命令 + 生产解析器（battery / settings 0/1 / appops / 阈值）；身份语义如实：**shell 身份 ≠ Shizuku 通道**（不经 binder、不验证授权链）；写入命令不进自动化基线（只读纪律）。
+- `DeviceOwnerPathTest`：`dpm set-device-owner`（AOSP 官方 shell 通道）设置本 App 零策略接收器 → `isDeviceOwnerApp` / `isAdminActive` 检测链真实断言；**仅模拟器执行**（`assumeTrue(isEmulator)`——真机上不得由自动化测试设置 DO）；DO 已在位时按幂等前提直接走检测链（本地重跑友好）。
 
 ### 8.2 P11-F 权限中心分区与端到端（`BackendPanelUiTest` 12 例 + `PrivilegeCenterEmulatorTest` 5 例）
 
@@ -209,9 +214,11 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 | 设备识别探测（P9：SoC 家族 / CPU / GPU / 构建 / 启动环境 / 权限环境） | 通过（API 34，`DeviceIdentificationEmulatorTest`；run 见 P9 测试报告） | UNTESTED（厂商 ROM 属性定制、真实 GPU 驱动、root 管理器隐藏行为） |
 | 归墟 P6 真机矩阵 T-01～T-08 / L6 真机清单 | 不在范围 | UNTESTED（既有登记不变） |
 | 权限中心钉选管理 / 恢复默认 / 损坏记录拒绝与恢复（界面 ↔ 偏好 ↔ 控制器一致） | 通过（API 34，run 53084131928，`PrivilegeCenterEmulatorTest`） | UNTESTED（台账 T-01～T-04） |
-| 调度审计终态行落盘与上屏（非 root：选择阶段早退） | 通过（API 34，同上；`outcomeKind=ChannelDisconnected`、无 STARTED 行） | UNTESTED（台账 T-06～T-10；不可写 / 轮转 / 强杀场景模拟器未覆盖） |
+| 调度审计终态行落盘与上屏（非 root：选择阶段早退） | 通过（API 34，同上；`outcomeKind=ChannelDisconnected`、`failureKind=UNAVAILABLE`（F-POST-02 落地后选择阶段早退同样携带结构化失败类型）、无 STARTED 行） | UNTESTED（台账 T-06～T-10；不可写 / 轮转 / 强杀场景模拟器未覆盖） |
 | 权限中心分区 UI（结果卡 / 回退 / Partial / UnknownState / 历史 / 确认框） | 通过（API 34，`BackendPanelUiTest`；构造 state） | UNTESTED（台账 T-11 / T-12 的真实触发） |
 | Root 身份断言闭环（su 弹窗 → 读回） | **不可验证**（无 su） | UNTESTED（台账 T-05 / T-13） |
+| Shizuku binder 通道链路（授权对话框 / binder 死亡重连 / UserService） | 不在范围（shell 身份基线不覆盖通道本身） | UNTESTED（台账 U-2/U-3） |
+| DO 路径真机形态（Dhizuku 委托链 / 厂商 dpm 差异） | 可行性与检测链通过（`DeviceOwnerPathTest`） | UNTESTED（台账 U-4） |
 
 真机验证由具备设备的维护者按 `docs/abyss-specs/08-测试与验收/QA-003-Android15-16真机回归清单.md`
 执行并回填；任何模拟器结果不得写进「真机通过」列。
@@ -224,3 +231,4 @@ Android Studio 的 Device Manager 创建的 AVD 同样可用，不要求上述�
 | 1.1 | 2026-12-31 | 模拟器实证回填：run 52817953010 5 / 5 通过（API 34）；AVD 搜索路径修复与 adb 超时纪律；报告路径按 AGP 实际布局更正。 |
 | 1.2 | 2026-12-31 | P9：新增 §8.1 设备识别矩阵行（`DeviceIdentificationEmulatorTest`，UiAutomation shell 网关）。 |
 | 1.3 | 2027-01-01 | P11-F：§8 覆盖 25 例（新增 §8.2 权限中心分区 12 + 端到端 5）；§5 补「语义树之外状态的轮询例外」与「提示跨用例常驻」纪律；§9 补内容替换宿主方式与滚动语义限制；§10 补权限调度四行；实证 run 53084131928。 |
+| 1.4 | 2027-01-01 | 「P11-F 后续遗留收尾」批：§8 覆盖 25→33（新增 §8.3 Shell 身份基线 7 + DO 路径 1；`BackendPanelUiTest` 12→16——多后端总览行 / Track B 研究分区 / 审计存储提示）；§10 补 Shell 通道与 DO 路径两行、调度审计行 failureKind 语义随动。 |

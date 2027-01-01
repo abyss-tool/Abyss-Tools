@@ -53,20 +53,20 @@ class DeviceOwnerPathTest {
         val dpm = target.getSystemService(DevicePolicyManager::class.java)
         val component = target.packageName + "/" + receiver.className
 
-        // ① 可行性：AOSP 官方 shell 通道设置本 App 为 Device Owner（失败输出含原因，如已存在账户）
-        val out = shell("dpm set-device-owner $component")
-        assertTrue(
-            "dpm set-device-owner 应在 AOSP 模拟器上可行（组件 $component，输出：${out.trim()}）",
-            out.contains("Success") || out.contains("set the device owner"),
-        )
+        // ① 幂等前提：DO 已在位（本地重跑场景）= 本用例要证明的事实已成立，直接走检测链；
+        //    否则经 AOSP 官方 shell 通道设置（失败输出含原因，如已存在账户）
+        if (!dpm.isDeviceOwnerApp(target.packageName)) {
+            val out = shell("dpm set-device-owner $component")
+            assertTrue(
+                "dpm set-device-owner 应在 AOSP 模拟器上可行（组件 $component，输出：${out.trim()}）",
+                out.contains("Success") || out.contains("set the device owner"),
+            )
+        }
 
-        // ② 检测链：真实 DO 状态下两个官方查询都成立（零策略接收器 + DO 身份）
+        // ② 检测链：真实 DO 状态下两个官方查询都成立（零策略接收器 + DO 身份——
+        //    本 App 不设任何设备策略，策略面永远走用户显式动作，见 N-DO-001）
         assertTrue("isDeviceOwnerApp 应为 true（包 ${target.packageName}）", dpm.isDeviceOwnerApp(target.packageName))
         assertTrue("isAdminActive 应为 true（组件 $component）", dpm.isAdminActive(receiver))
-
-        // ③ 零策略底座：接收器存在且未声明任何设备策略接收器以外的角色（探测底座语义——
-        //    DO 身份可查询，但本 App 不设策略；策略面永远走用户显式动作，见 N-DO-001）
-        assertTrue("零策略接收器应保持激活态", dpm.isAdminActive(receiver))
     }
 
     /** 模拟器判定：与 Build.isEmulator 同源事实（ro.kernel.qemu / generic 指纹）。 */

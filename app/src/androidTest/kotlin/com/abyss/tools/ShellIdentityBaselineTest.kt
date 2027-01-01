@@ -52,8 +52,12 @@ class ShellIdentityBaselineTest {
             .bufferedReader()
             .use { it.readText() }
 
-    /** 命令在真实系统上可执行的基础有效性：不是未知命令（shell 对未知命令回 not found / Unknown）。 */
+    /**
+     * 命令在真实系统上可执行的基础有效性：不是未知命令（shell 对未知命令回 not found / Unknown），
+     * 且输出非空（该通道不经 sh——二进制缺失时 stdout 为空而非报错，空输出按不可执行处理）。
+     */
     private fun assertExecutable(cmd: String, out: String) {
+        assertTrue("命令应有非空输出（$cmd）——空输出按不可执行处理", out.isNotBlank())
         assertFalse("命令应以 shell 身份可执行（$cmd）：\n$out", out.contains("not found") || out.contains("Unknown command"))
     }
 
@@ -133,7 +137,7 @@ class ShellIdentityBaselineTest {
         Log.i(TAG, "$ssrsrpCmd = ${ssrsrpOut.trim()} → $thresholds")
         if (ssrsrpOut.trim() != "null") {
             assertNotNull("门限输出应解析为四元数组（$ssrsrpCmd → '${ssrsrpOut.trim()}'）", thresholds)
-            assertTrue("四元严格升序（3GPP 合法域）：$thresholds", SignalThresholdCommands.parseThresholds(ssrsrpOut)!!.size == 4)
+            assertTrue("四元严格升序（3GPP 合法域——生产校验器同源）：$thresholds", SignalThresholdPolicy.validateThresholds(thresholds!!))
         }
 
         // 信号格数膨胀开关（0/1 形态——与 parseFlag 同纪律）
