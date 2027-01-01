@@ -71,7 +71,10 @@ private suspend fun FileMgrController.runBatch(rows: List<FsRow>, onItem: suspen
 internal fun FileMgrController.batchMoveCopyToOtherPane(fromPane: Int, rows: List<FsRow>, move: Boolean) {
     if (rows.isEmpty()) return
     launch {
+        val from = state.panes[fromPane].location
         val to = state.panes[1 - fromPane].location
+        // 两栏指向同一目录时「覆盖」会先删掉源文件本身 —— 整批拒绝，不进入冲突裁决
+        if (to == from) throw IOException("另一栏与当前栏是同一目录，已拒绝（避免覆盖源文件）")
         val results = ArrayList<BatchItemResult>(rows.size)
         var skipped = 0
         var sticky: ConflictChoice? = null
