@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CopyOnWriteArrayList
@@ -99,18 +100,35 @@ class NexusRuntimeMonitor(
     }
 
     /**
-     * 停用常驻服务（ADR-025 撤销闭环）：经 AIDL `shutdown` 让 daemon 吊销全部 grant、摘除服务
-     * 并退出。daemon 侧只接受归墟宿主（Binder uid 经系统反查）；调用成功后状态由死亡回调 /
-     * 重探收敛为 Idle。失败按人话返回，不猜成功。
+     * 停用常驻服务（ADR-025 撤销闭环）：经 AIDL `shutdown` 让 daemon 吊销全部 grant、释放单实例锁
+     * 并退出。daemon 侧只接受归墟宿主（Binder uid 经系统反查）；调用后状态由死亡回调 / 重探收敛为 Idle。
+     * daemon 若在事务回复前退出，调用方会收到 DeadObject / 事务失败——只要 Binder 随之死亡，就按
+     * 「已停用」处理（停用的目的已经达成）；Binder 仍存活才是真正的失败（鉴权拒绝等），按人话返回。
      */
     suspend fun shutdown(): Result<Unit> = withContext(Dispatchers.IO) {
         val binder = runCatching { serviceBinder() }.getOrNull() // 理由：服务表读取失败等同未连接，由下方如实报错
             ?: return@withContext Result.failure(IllegalStateException("归墟常驻服务未连接——无需停用"))
-        runCatching { INexusRuntime.Stub.asInterface(binder).shutdown() }
-            .map { } // 理由：AIDL 调用失败（daemon 已退出 / 鉴权拒绝）如实返回失败原因
-            .onFailure {
-                audit?.invoke(NexusAuditEvent(kind = NexusAuditKind.GRANT_REVOKED, atEpochMs = clock(), detail = it.message ?: it.javaClass.simpleName))
-            }
+        val api = INexusRuntime.Stub.asInterface(binder)
+        val result = runCatching { api.shutdown() }
+        if (result.isFailure && binderDiesWithin(binder, SHUTDOWN_DEATH_WAIT_MS)) {
+            audit?.invoke(NexusAuditEvent(kind = NexusAuditKind.GRANT_REVOKED, atEpochMs = clock(), detail = "常驻服务已在停用时退出"))
+            Result.success(Unit)
+        } else {
+            result.map { } // 理由：AIDL 调用失败且常驻服务仍在（鉴权拒绝等）如实返回失败原因
+                .onFailure {
+                    audit?.invoke(NexusAuditEvent(kind = NexusAuditKind.GRANT_REVOKED, atEpochMs = clock(), detail = it.message ?: it.javaClass.simpleName))
+                }
+        }
+    }
+
+    /** 等 Binder 死亡通知到达（最多 [timeoutMs]）；Binder 已死即常驻服务已退出。 */
+    private suspend fun binderDiesWithin(binder: IBinder, timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            if (!binder.isBinderAlive) return true
+            if (System.currentTimeMillis() >= deadline) return false
+            delay(SHUTDOWN_DEATH_POLL_MS)
+        }
     }
 
     /** 注册 Binder 死亡监听（同一个监听只登记一次；监听抛异常不阻断其它监听与重连）。 */
@@ -285,5 +303,10 @@ class NexusRuntimeMonitor(
 
     private companion object {
         const val DEAD_REASON: String = "abyss_nexus Binder 已死亡，等待重连"
+
+        /** 停用时等常驻服务退出的上限（daemon 先回复事务再退出，这里只是兜底）。 */
+        const val SHUTDOWN_DEATH_WAIT_MS: Long = 1_500L
+
+        const val SHUTDOWN_DEATH_POLL_MS: Long = 50L
     }
 }
