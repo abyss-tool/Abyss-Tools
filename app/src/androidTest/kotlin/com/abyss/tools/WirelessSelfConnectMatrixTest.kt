@@ -390,6 +390,14 @@ class WirelessSelfConnectMatrixTest {
     }
 
     private fun currentConnectPort(): Int {
+        // r7 六腿实证：配对成功后配对码弹窗仍在前台，其标题「Pair device with pairing
+        // code」恰命中在屏判据 → 地址行读到的是**配对端口**而非连接端口 → 连接打到配对
+        // 服务器即被关闭（connection closed，六腿同点同因）。含 6 位码文本即在配对弹窗，
+        // 先 BACK 退出再取连接地址。
+        if (uiTexts().any { it.matches(Regex("\\d{6}")) }) {
+            shellCommand("input keyevent KEYCODE_BACK")
+            Thread.sleep(600)
+        }
         if (!openWirelessDebuggingScreen()) return 0
         return wirelessAddressOnScreen()?.second ?: 0
     }
