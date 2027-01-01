@@ -152,8 +152,8 @@ class WirelessSelfConnectMatrixTest {
         // ── 场景②⑩：连接通道 → id 读回 = shell 域 uid 2000（恒非 root）──
         val connectPort = currentConnectPort()
         assertTrue("[UI] 应能从无线调试界面取得连接端口", connectPort > 0)
+        log("[PROTO] 连接目标：${'$'}{connectAddress.first}:${'$'}connectPort（与 adbd 侧 adbwifi 端口对账用）")
         val idResult = wireless.shell(connectAddress.first, connectPort, ID)
-        if (idResult !is WirelessAdb.Outcome.Shell) dumpTlsHandshakeDetail(connectAddress.first, connectPort)
         assertTrue("[PROTO] 配对后连接应成功（实际 $idResult）", idResult is WirelessAdb.Outcome.Shell)
         idResult as WirelessAdb.Outcome.Shell
         assertEquals("[PROTO] id 读回应退出码 0", 0, idResult.exitCode)
@@ -447,53 +447,6 @@ class WirelessSelfConnectMatrixTest {
     }
 
     // ── 工具 ────────────────────────────────────────────────────────────
-
-    /**
-     * 诊断探针（不参与判定）：连接失败后以**同装配**（SingleKeyX509KeyManager + 生产别名
-     * keystore 密钥）手工重试 TLS 握手并落全栈；再以**无客户端证书**对照握手——若对照
-     * 得到正常告警类错误而带证书握手 EOF，说明服务端 TLS 正常处理 hello、问题在证书
-     * 飞行；若两者皆裸 EOF，说明该镜像连接服务器对任何 hello 都死（基建事实）。
-     */
-    private fun dumpTlsHandshakeDetail(host: String, port: Int) {
-        val key = WirelessKeyStoreAssembly.store(context).load() ?: return
-        // 理由：诊断失败只记日志，不允许影响用例判定路径
-        runCatching {
-            val cert = java.security.cert.CertificateFactory.getInstance("X.509")
-                .generateCertificate(java.io.ByteArrayInputStream(key.certificateDer)) as java.security.cert.X509Certificate
-            val context = javax.net.ssl.SSLContext.getInstance("TLS").apply {
-                init(
-                    arrayOf(com.abyss.tools.core.shell.wireless.SingleKeyX509KeyManager("diag", key.privateKey, arrayOf(cert))),
-                    arrayOf<javax.net.ssl.TrustManager>(object : javax.net.ssl.X509TrustManager {
-                        override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>, authType: String) = Unit
-                        override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>, authType: String) = Unit
-                        override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
-                    }),
-                    null,
-                )
-            }
-            (context.socketFactory.createSocket() as javax.net.ssl.SSLSocket).use { socket ->
-                socket.connect(java.net.InetSocketAddress(host, port), 10_000)
-                socket.soTimeout = 10_000
-                socket.startHandshake()
-                log("[DIAG] 带证书手工握手意外成功：${socket.session.protocol} / ${socket.session.cipherSuite}")
-            }
-        }.onFailure { log("[DIAG] 带证书握手栈：\n${android.util.Log.getStackTraceString(it)}") }
-        // 理由：对照探针同理——只取证不判定
-        runCatching {
-            (javax.net.ssl.SSLContext.getInstance("TLS").apply {
-                init(null, arrayOf<javax.net.ssl.TrustManager>(object : javax.net.ssl.X509TrustManager {
-                    override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>, authType: String) = Unit
-                    override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>, authType: String) = Unit
-                    override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
-                }), null)
-            }.socketFactory.createSocket() as javax.net.ssl.SSLSocket).use { socket ->
-                socket.connect(java.net.InetSocketAddress(host, port), 10_000)
-                socket.soTimeout = 10_000
-                socket.startHandshake()
-                log("[DIAG] 无证书对照握手意外成功（服务端未要求客户端证书？）")
-            }
-        }.onFailure { log("[DIAG] 无证书对照握手栈：\n${android.util.Log.getStackTraceString(it)}") }
-    }
 
     private fun wrongCodeOf(code: String): String =
         (((code[0] - '0' + 1) % 10)).toString() + code.substring(1) // 首位 +1：必然与真码不同
