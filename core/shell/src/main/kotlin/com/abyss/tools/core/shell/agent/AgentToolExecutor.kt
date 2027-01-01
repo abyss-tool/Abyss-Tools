@@ -58,6 +58,7 @@ class AgentToolExecutor(
         if (commands.isEmpty()) return AgentToolResult(ok = true, summary = "无需执行命令", output = "")
         val outputs = mutableListOf<String>()
         commands.forEach { command ->
+            // 理由：通道异常不是「命令失败」而是「没有执行」——单独归类并如实返回，不吞成成功
             val result = gateway.exec(command).getOrNull()
                 ?: return AgentToolResult(ok = false, summary = "特权通道不可用：命令没有执行", output = outputs.joinToString("\n"))
             if (!result.isSuccess) {

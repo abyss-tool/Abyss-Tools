@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.MpkgOpenAssociation
 import com.abyss.tools.ServiceRegistry
+import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
