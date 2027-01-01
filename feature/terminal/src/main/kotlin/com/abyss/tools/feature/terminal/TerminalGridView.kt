@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
@@ -221,7 +222,7 @@ internal fun TerminalGridView(
                                 }
                                 altLatched = false
                             }
-                            inserted.isNotEmpty() -> driver.sendInput(inserted.replace("\n", "\r"))
+                            inserted.isNotEmpty() -> if (inserted.length > 1 && inserted.contains('\n')) driver.paste(inserted) else driver.sendInput(inserted.replace("\n", "\r"))
                         }
                     }
                 }
@@ -234,6 +235,8 @@ internal fun TerminalGridView(
                 autoCorrect = false,
                 capitalization = KeyboardCapitalization.None,
                 keyboardType = KeyboardType.Text,
+                // 多行文本框不指定动作键：软键盘给出回车键并写入换行，终端按回车处理
+                imeAction = ImeAction.None,
             ),
             modifier = Modifier
                 .fillMaxSize()
