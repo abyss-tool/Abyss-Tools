@@ -86,10 +86,22 @@ class SecureAdbKeyStore(private val alias: String = DEFAULT_ALIAS) : AdbKeyStore
                 .setKeySize(KEY_BITS)
                 // 指数钉 65537（F4）：AndroidPubkey 硬校验，生成与编码两侧不允许漂移
                 .setAlgorithmParameterSpec(RSAKeyGenParameterSpec(KEY_BITS, RSAKeyGenParameterSpec.F4))
-                // SHA-256 = TLS 1.3 CertificateVerify（rsa_pss_rsae_sha256 / rsa_pkcs1_sha256）与平台自签证书所需
-                .setDigests(KeyProperties.DIGEST_SHA256)
+                // SHA-256 = TLS 1.3 CertificateVerify（rsa_pss_rsae_sha256 / rsa_pkcs1_sha256）与平台自签证书所需；
+                // NONE = JSSE/Conscrypt 委托路径的裸操作摘要（见下 NoPadding 注释——矩阵红灯修复）
+                .setDigests(KeyProperties.DIGEST_SHA256, KeyProperties.DIGEST_NONE)
                 // PKCS1 = 自签证书签名与算法回退；PSS = TLS 1.3 主路径（配对通道自实现栈 + 连接通道 JSSE 共用）
                 .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1, KeyProperties.SIGNATURE_PADDING_RSA_PSS)
+                // 矩阵红灯修复（六腿实证 error:04000044）：JSSE 连接通道用本密钥签 TLS 1.3 CV 时，
+                // Conscrypt 对不透明密钥走 ENGINE 委托——BoringSSL 库内完成 PSS 填充后以
+                // RSA_NO_PADDING 调自定义 RSA 方法（rsa.cc.inc RSA_sign_pss_mgf1），Java 上行
+                // CryptoUpcalls 用 Cipher "RSA/ECB/NoPadding" + ENCRYPT_MODE；AndroidKeyStore 的
+                // RSACipherSpi.NoPadding 收私钥时覆写 purpose=SIGN + PAD_NONE + DIGEST_NONE
+                // （keymaster 裸签名通道，Chromium 平台密钥同款生产路径）。公开 API 无裸签名
+                // padding 常量，经 ENCRYPTION_PADDING_NONE("NoPadding"→KM_PAD_NONE) 授权——与
+                // 签名 padding 同灌 KM_TAG_PADDING，keystore1/keystore2 双树均无 sign-only 拒绝
+                // 校验；不加 PURPOSE_ENCRYPT（IND-CPA 会拒 NoPadding，且引入加密谕示面）。
+                // 面内暴露评估：裸操作仅本应用进程内可达，与 SIGN 本身同信任域；密钥仍不可导出。
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setCertificateSubject(X500Principal("CN=AbyssTools"))
                 .setCertificateSerialNumber(BigInteger(SERIAL_BITS, SecureRandom())) // 随机正序列号（API 23+ 实名 setCertificateSerialNumber）
                 // 设计报告 §2 第 6 条：凭据威胁模型 = 提取，非设备解锁后滥用——不绑用户认证
