@@ -1,7 +1,10 @@
 package com.abyss.tools.feature.disguise
 
+import com.abyss.tools.core.shell.CarrierConfigCommands
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShellResult
+import com.abyss.tools.core.shell.SignalThresholdCommands
+import com.abyss.tools.core.shell.SignalThresholdPolicy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -36,12 +39,16 @@ class ThresholdReplayTest {
 
     private val ok = ShellResult(exitCode = 0, stdout = "", stderr = "")
 
+    /** `cmd phone cc get-value` 的真实回读行（AOSP TelephonyShellCommand：`KEY  TYPE  value`）。 */
+    private fun readBackLine(values: List<Int>): String =
+        "${CarrierConfigCommands.KEY_SSRSRP}  INT_ARRAY  ${SignalThresholdCommands.formatThresholds(values)}"
+
     @Test
     fun `重放生效 - 写入成功且回读一致`() = runTest {
-        val boost = com.abyss.tools.core.shell.SignalThresholdPolicy.BOOSTED_SSRSRP_THRESHOLDS
+        val boost = SignalThresholdPolicy.BOOSTED_SSRSRP_THRESHOLDS
         val gateway = gatewayReturning(
             ok,
-            ok.copy(stdout = com.abyss.tools.core.shell.SignalThresholdCommands.formatThresholds(boost)),
+            ok.copy(stdout = readBackLine(boost)),
         )
         val outcome = ThresholdReplayCoordinator.replay(gateway)
         assertTrue(outcome.contains("重放生效"))
@@ -49,10 +56,10 @@ class ThresholdReplayTest {
 
     @Test
     fun `重放未生效 - OEM 回读旧值如实判定`() = runTest {
-        val stale = com.abyss.tools.core.shell.SignalThresholdCommands.formatThresholds(
-            com.abyss.tools.core.shell.SignalThresholdPolicy.DEFAULT_SSRSRP_THRESHOLDS,
+        val gateway = gatewayReturning(
+            ok,
+            ok.copy(stdout = readBackLine(SignalThresholdPolicy.DEFAULT_SSRSRP_THRESHOLDS)),
         )
-        val gateway = gatewayReturning(ok, ok.copy(stdout = stale))
         val outcome = ThresholdReplayCoordinator.replay(gateway)
         assertTrue(outcome.contains("重放未生效"))
     }

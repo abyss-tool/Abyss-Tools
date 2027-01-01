@@ -105,85 +105,90 @@ class DisguiseRouteCommandsTest {
         assertNull(DemoModeCommands.parseGateEnabled("garbage"))
     }
 
-    // ── CarrierConfig：命令形态与白名单 ────────────────────────────────
+    // ── CarrierConfig：命令形态与白名单（AOSP cmd phone cc 真实语法）────────
 
     @Test
-    fun `CarrierConfig 两通道命令形态`() {
+    fun `CarrierConfig 命令按 AOSP 语法生成`() {
+        // 数组值按空格分词；-s 是卡槽号（省略 = 默认语音订阅）
         assertEquals(
-            "cmd phone cc set-value -s 1 5g_nr_ssrsrp_thresholds_int_array [-115,-105,-95,-85]",
-            CarrierConfigCommands.setValue(1, CarrierConfigCommands.KEY_SSRSRP, "[-115,-105,-95,-85]"),
+            "cmd phone cc set-value 5g_nr_ssrsrp_thresholds_int_array -115 -105 -95 -85",
+            CarrierConfigCommands.setValue(null, CarrierConfigCommands.KEY_SSRSRP, "-115 -105 -95 -85"),
         )
         assertEquals(
-            "cmd carrier_config set-override --sub 1 inflate_signal_strength_bool 1",
-            CarrierConfigCommands.setOverride(1, CarrierConfigCommands.KEY_INFLATE, "1"),
+            "cmd phone cc set-value -s 1 inflate_signal_strength_bool true",
+            CarrierConfigCommands.setValue(1, CarrierConfigCommands.KEY_INFLATE, "true"),
         )
         assertEquals("cmd -l", CarrierConfigCommands.probeCommands())
         assertEquals("cmd phone cc help", CarrierConfigCommands.probePhoneHelp())
-        assertEquals("dumpsys carrier_config --sub 1", CarrierConfigCommands.read(1))
+        assertEquals("cmd phone cc get-value -s 1 5g_nr_ssrsrp_thresholds_int_array", CarrierConfigCommands.read(1, CarrierConfigCommands.KEY_SSRSRP))
     }
 
     @Test
     fun `CarrierConfig 非法 key 与值就地拒绝`() {
         assertFalse(
-            runCatching { CarrierConfigCommands.setValue(1, "evil_key", "1") }.isSuccess,
+            runCatching { CarrierConfigCommands.setValue(null, "evil_key", "1") }.isSuccess,
         )
-        listOf("1; rm -rf /", "$(id)", "1 2", "a'b").forEach { bad ->
+        listOf("1; rm -rf /", "$(id)", "a'b", "true|false").forEach { bad ->
             assertFalse("非法值应被拒：$bad", runCatching {
-                CarrierConfigCommands.setValue(1, CarrierConfigCommands.KEY_INFLATE, bad)
+                CarrierConfigCommands.setValue(null, CarrierConfigCommands.KEY_INFLATE, bad)
             }.isSuccess)
         }
+        assertFalse(runCatching { CarrierConfigCommands.setValue(null, CarrierConfigCommands.KEY_INFLATE, "   ") }.isSuccess)
     }
 
     @Test
-    fun `负 subId 夹取为 0`() {
+    fun `卡槽号夹取在 0 到 3`() {
         assertEquals(
-            "dumpsys carrier_config --sub 0",
-            CarrierConfigCommands.read(-3),
+            "cmd phone cc get-value -s 0 inflate_signal_strength_bool",
+            CarrierConfigCommands.read(-3, CarrierConfigCommands.KEY_INFLATE),
+        )
+        assertEquals(
+            "cmd phone cc get-value -s 3 inflate_signal_strength_bool",
+            CarrierConfigCommands.read(9, CarrierConfigCommands.KEY_INFLATE),
         )
     }
 
     // ── CarrierConfig：恢复快照与回读解析 ──────────────────────────────
 
     @Test
-    fun `恢复未设则 clear 否则写回原值`() {
+    fun `恢复只写回读到的原值，读不到原值返回 null`() {
         assertEquals(
-            "cmd phone cc clear-value -s 1 inflate_signal_strength_bool",
+            "cmd phone cc set-value inflate_signal_strength_bool false",
             CarrierConfigCommands.restore(
-                1,
-                CarrierConfigCommands.Snapshot(CarrierConfigCommands.KEY_INFLATE, null),
+                null,
+                CarrierConfigCommands.Snapshot(CarrierConfigCommands.KEY_INFLATE, "false"),
             ),
         )
-        assertEquals(
-            "cmd phone cc set-value -s 1 inflate_signal_strength_bool 0",
+        assertNull(
             CarrierConfigCommands.restore(
-                1,
-                CarrierConfigCommands.Snapshot(CarrierConfigCommands.KEY_INFLATE, "0"),
+                null,
+                CarrierConfigCommands.Snapshot(CarrierConfigCommands.KEY_INFLATE, null),
             ),
         )
     }
 
     @Test
-    fun `回读解析只认等号键值且找不到返回 null`() {
+    fun `回读解析认 KEY TYPE value 行且找不到返回 null`() {
         val dump = """
-            CarrierConfig:
-              inflate_signal_strength_bool=true
-              5g_nr_ssrsrp_thresholds_int_array=[-110,-90,-80,-65]
+            Carrier Config Commands:
+            inflate_signal_strength_bool                                  BOOLEAN         true
+            5g_nr_ssrsrp_thresholds_int_array                             INT_ARRAY       -110 -90 -80 -65
         """.trimIndent()
         assertEquals("true", CarrierConfigCommands.parseValue(dump, CarrierConfigCommands.KEY_INFLATE))
         assertEquals(
-            "[-110,-90,-80,-65]",
+            "-110 -90 -80 -65",
             CarrierConfigCommands.parseValue(dump, CarrierConfigCommands.KEY_SSRSRP),
         )
-        // 白名单内但该 dump 未包含的 key → null（读不到 ≠ 未设，不猜）
-        val partial = "CarrierConfig:\n  inflate_signal_strength_bool=true"
+        // 白名单内但该输出未包含的 key → null（读不到 ≠ 未设，不猜）
+        val partial = "inflate_signal_strength_bool  BOOLEAN  true"
         assertNull(CarrierConfigCommands.parseValue(partial, CarrierConfigCommands.KEY_SSRSRP))
     }
 
     @Test
     fun `写后回读逐字相等才通过`() {
-        assertTrue(CarrierConfigCommands.verifyWritten("1", "1"))
-        assertFalse(CarrierConfigCommands.verifyWritten("1", "0"))
-        assertFalse(CarrierConfigCommands.verifyWritten("1", null))
+        assertTrue(CarrierConfigCommands.verifyWritten("-115 -105 -95 -85", "-115  -105 -95 -85"))
+        assertFalse(CarrierConfigCommands.verifyWritten("true", "false"))
+        assertFalse(CarrierConfigCommands.verifyWritten("true", null))
     }
 
     @Test

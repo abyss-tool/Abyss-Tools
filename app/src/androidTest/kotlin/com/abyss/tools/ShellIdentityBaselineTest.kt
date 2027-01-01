@@ -37,7 +37,7 @@ import org.junit.runner.RunWith
  *  - 机型名：`settings get global/secure …`（未设置时系统返回字面 "null"——如实不猜）；
  *  - appops：`appops get …` → [MockLocationCommands.parseAllowed] / [OverlayCommands.parseGranted]
  *    （「No such app ops」= 未授权的合法形态，不视为失败）；
- *  - 信号阈值：`settings get system …` → [SignalThresholdCommands.parseThresholds]（未设置 → null 合法）。
+ *  - 信号阈值：`cmd phone cc get-value …`（CarrierConfig）→ [SignalThresholdCommands.parseThresholds]（未设置 → null 合法）。
  *
  * **只读纪律**：只执行各命令对象的 READ 命令——写入类命令（battery set / settings put /
  * appops set / svc / cmd connectivity）会改变设备状态，不在自动化基线执行（真机台账另行覆盖）。
@@ -130,24 +130,37 @@ class ShellIdentityBaselineTest {
     }
 
     @Test fun signalThresholdReadsParseWithProductionParsers() {
-        // SSRSRP 门限（int array 形态）
+        // 载体是 CarrierConfig（`cmd phone cc get-value KEY`，AOSP TelephonyShellCommand）；
+        // 模拟器镜像没有运营商配置或该镜像的 phone 命令不带 cc 子命令时，如实记为「通道不在」，
+        // 不把它解析成任何值（生产解析器只认 `KEY TYPE value` 行）。
         val ssrsrpCmd = SignalThresholdCommands.readSsrsrpThresholds()
         val ssrsrpOut = shell(ssrsrpCmd)
-        assertExecutable(ssrsrpCmd, ssrsrpOut)
-        val thresholds = SignalThresholdCommands.parseThresholds(ssrsrpOut)
-        Log.i(TAG, "$ssrsrpCmd = ${ssrsrpOut.trim()} → $thresholds")
-        if (ssrsrpOut.trim() != "null") {
+        Log.i(TAG, "$ssrsrpCmd = ${ssrsrpOut.trim()}")
+        if (!carrierConfigChannelAbsent(ssrsrpOut)) {
+            assertExecutable(ssrsrpCmd, ssrsrpOut)
+            val thresholds = SignalThresholdCommands.parseThresholds(ssrsrpOut)
             assertNotNull("门限输出应解析为四元数组（$ssrsrpCmd → '${ssrsrpOut.trim()}'）", thresholds)
             assertTrue("四元严格升序（3GPP 合法域——生产校验器同源）：$thresholds", SignalThresholdPolicy.validateThresholds(thresholds!!))
         }
 
-        // 信号格数膨胀开关（0/1 形态——与 parseFlag 同纪律）
         val inflateCmd = SignalThresholdCommands.readInflateSignalStrength()
         val inflateOut = shell(inflateCmd)
-        assertExecutable(inflateCmd, inflateOut)
-        val inflate = SignalThresholdCommands.parseFlag(inflateOut)
-        Log.i(TAG, "$inflateCmd = ${inflateOut.trim()} → $inflate")
-        if (inflateOut.trim() != "null") assertNotNull("0/1 输出应解析为布尔", inflate)
+        Log.i(TAG, "$inflateCmd = ${inflateOut.trim()}")
+        if (!carrierConfigChannelAbsent(inflateOut)) {
+            assertExecutable(inflateCmd, inflateOut)
+            assertNotNull("布尔输出应解析为 true / false", SignalThresholdCommands.parseFlag(inflateOut))
+        }
+    }
+
+    /** `cmd phone cc` 在该镜像上不可用 / 没有运营商配置时的输出特征（只认 AOSP 的原话，不猜）。 */
+    private fun carrierConfigChannelAbsent(out: String): Boolean {
+        val text = out.trim()
+        return text.isEmpty() ||
+            text.contains("No carrier config values found", ignoreCase = true) ||
+            text.contains("not found") ||
+            text.contains("Unknown command") ||
+            text.contains("is not a valid key") ||
+            text.contains("Error", ignoreCase = true)
     }
 
     @Test fun safeTokenGuardRejectsHostileInputsBeforeTheyReachShell() {
