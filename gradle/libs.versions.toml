@@ -50,6 +50,11 @@ dhizuku = "2.8.0"
 compose-material-icons = "1.7.8"
 # U4 收口（M3E 改版 §10.3）：Robolectric 钉版（测试源集专用，MIT）
 robolectric = "4.18.1"
+# 液态玻璃导航栏实验版（LG-NAV-001）：Haze 2.3.0（2026-12-16 发布，Apache-2.0）——
+# 基于 Compose 1.13.0 构建，与本仓 BOM 2026.12.00（Compose 1.13.1）同代；
+# 仅 :core:designsystem 消费（haze = 采样源 hazeSource；haze-glass = 玻璃材质
+# hazeGlass），其余模块零暴露。升降须整组联动并经 PR CI 实证。
+haze = "2.3.0"
 # ── N-UI-004 P1 · 分页过渡壳三个 View 系坐标（D6 裁决，仅落 :app）─────────
 # 接口隔离先行（PagerTabContract / NavLinkController 不暴露 View 类型）；
 # 三坐标整组联动评估，不单独升降（O-3：CI 实证后回填，红灯即关 flag 回退）。
@@ -111,6 +116,9 @@ compose-material-icons-extended = { group = "androidx.compose.material", name = 
 compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
+# Haze：KMP 库按 Gradle Module Metadata 选 android 变体（勿写 -android 坐标）
+haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
+haze-glass = { group = "dev.chrisbanes.haze", name = "haze-glass", version.ref = "haze" }
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
