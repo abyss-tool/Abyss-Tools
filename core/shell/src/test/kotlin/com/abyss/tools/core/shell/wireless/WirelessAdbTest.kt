@@ -20,9 +20,11 @@ import java.util.Base64
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManagerFactory
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -263,8 +265,7 @@ class WirelessAdbTest {
                 server.accept().use { socket ->
                     val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
                     val output = BufferedOutputStream(socket.getOutputStream())
-                    val connect = readPacket(input)
-                    check(connect.arg1 == AdbConnection.MAX_PAYLOAD)
+                    // open() 新语义：设备先发 CNXN（连接通道协议——客户端 CNXN 在前奏已发过）
                     writePacket(output, 0x4e584e43, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "device::ro.product.name=test;features=shell_v2".toByteArray())
                     val open = readPacket(input)
                     check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
@@ -349,20 +350,29 @@ class WirelessAdbTest {
                 null,
             )
         }
-        val server = serverContext.serverSocketFactory.createServerSocket(0) as SSLServerSocket
-        server.enabledProtocols = arrayOf("TLSv1.3")
-        server.needClientAuth = true
+        // 真实协议（r7~r9 取证 + AOSP 源码）：明文 ServerSocket 收 CNXN → 回 STLS →
+        // 同连接 server 模式 TLS（客户端工厂 wrap + setUseClientMode(false)）→ TLS 内设备先发 CNXN
+        val server = ServerSocket(0)
         val remoteId = 100
         val failure = arrayOf<Throwable?>(null)
         val device = Thread {
             runCatching {
-                server.accept().use { socket ->
-                    socket.soTimeout = 20_000
-                    val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
-                    val output = BufferedOutputStream(socket.getOutputStream())
-                    val connect = readPacket(input)
-                    check(connect.arg1 == AdbConnection.MAX_PAYLOAD)
-                    writePacket(output, 0x4e584e43, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "device::ro.product.name=test;features=shell_v2".toByteArray())
+                server.accept().use { raw ->
+                    raw.soTimeout = 20_000
+                    val plainIn = DataInputStream(BufferedInputStream(raw.getInputStream()))
+                    val plainOut = BufferedOutputStream(raw.getOutputStream())
+                    val connect = readPacket(plainIn)
+                    check(connect.arg1 == AdbConnection.MAX_PAYLOAD) { "前奏 CNXN maxdata 不符" }
+                    writePacket(plainOut, 0x534c5453, 0x01000000, 0, ByteArray(0)) // STLS
+                    val socket = serverContext.socketFactory.createSocket(raw, "127.0.0.1", raw.port, false) as SSLSocket
+                    socket.use {
+                        socket.useClientMode = false
+                        socket.needClientAuth = true
+                        socket.enabledProtocols = arrayOf("TLSv1.3")
+                        socket.startHandshake()
+                        val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+                        val output = BufferedOutputStream(socket.getOutputStream())
+                        writePacket(output, 0x4e584e43, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "device::ro.product.name=test;features=shell_v2".toByteArray())
                     val open = readPacket(input)
                     check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
                     writePacket(output, 0x59414b4f, remoteId, open.arg0, ByteArray(0))
@@ -372,6 +382,7 @@ class WirelessAdbTest {
                     check(readPacket(input).command == 0x59414b4f)
                     writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(3, 0))
                     writePacket(output, 0x45534c43, remoteId, open.arg0, ByteArray(0))
+                    }
                 }
             }.onFailure { failure[0] = it }
         }
@@ -459,11 +470,62 @@ class WirelessAdbTest {
                 opaqueKey = true,
             ),
         )
-        // 不透明密钥只认授权集：服务端仅给 PKCS1-SHA256 → 回退 PKCS1（专名已注册）
-        assertEquals(
-            Tls13Client.SIG_RSA_PKCS1_SHA256,
+        // 复审 F-J：不透明钥协商集不含 PKCS1（RFC 8446 §4.3.2 禁止 TLS1.3 CV 用 PKCS1）——
+        // 服务端仅给 PKCS1-SHA256 → fail-closed（真机 adbd 恒提供 0x0804，正常路径不受影响）
+        assertNull(
             Tls13Client.negotiateClientSignatureAlgorithm(listOf(Tls13Client.SIG_RSA_PKCS1_SHA256), opaqueKey = true),
         )
+    }
+
+    /**
+     * 矩阵红灯修复钉死：服务端 CertificateVerify 验签路由（存量潜伏缺陷——验证路径
+     * 曾硬编码通用名 RSASSA-PSS，Android 全版本注册表无此名称，六腿矩阵实证
+     * NoSuchAlgorithmException；JVM 因 OpenJDK 注册通用名而长期掩盖）。
+     * JVM 钉死回退面：平台专名不存在 → 通用名 + 显式 salt=摘要长 参数（与签名路径
+     * 参数一致）；Android 取平台专名的行为由配对通道 androidTest（Conscrypt 严格
+     * 校验方）+ 真实 adbd 自连矩阵裁决。
+     */
+    @Test
+    fun serverVerifierRoutingFallsBackToGenericPssNameWithTlsCompliantSaltOnJvm() {
+        val softwareKey = AdbKey.generate()
+        val client = Tls13Client(
+            input = ByteArrayInputStream(ByteArray(0)), // 哑流——只测验签路由，不握手
+            output = ByteArrayOutputStream(),
+            clientCertificateDer = ByteArray(0),
+            clientPrivateKey = softwareKey.privateKey,
+        )
+
+        // PSS 验签（JVM）：回退到通用名 + salt=摘要长（TLS 1.3 §4.3.2 语义）
+        val pssVerifier = client.signatureVerifier(Tls13Client.SIG_RSA_PSS_RSAE_SHA256)!!
+        assertEquals("RSASSA-PSS", pssVerifier.algorithm)
+        val params = pssVerifier.parameters?.getParameterSpec(java.security.spec.PSSParameterSpec::class.java)
+        assertEquals("SHA-256", params?.digestAlgorithm)
+        assertEquals(32, params?.saltLength)
+        assertEquals("MGF1", params?.mgfAlgorithm)
+        assertEquals("SHA-256", (params?.mgfParameters as? java.security.spec.MGF1ParameterSpec)?.digestAlgorithm)
+
+        // 签名/验签参数一致性（软件密钥签名路径 × 验签路由互证）：能验过、篡改必拒
+        val content = "certificate-verify-content".toByteArray()
+        val signer = client.clientSignatureFor(Tls13Client.SIG_RSA_PSS_RSAE_SHA256, softwareKey.privateKey)
+        signer.initSign(softwareKey.privateKey)
+        signer.update(content)
+        val signed = signer.sign()
+        pssVerifier.initVerify(softwareKey.publicKey)
+        pssVerifier.update(content)
+        assertTrue("验签路由应能验证签名路径产出的 PSS 签名", pssVerifier.verify(signed))
+        pssVerifier.initVerify(softwareKey.publicKey)
+        pssVerifier.update(content)
+        assertFalse("篡改后的签名必须被拒绝", pssVerifier.verify(signed.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() }))
+
+        // PKCS1 验签专名（两类提供者均已注册）
+        assertEquals("SHA256withRSA", client.signatureVerifier(Tls13Client.SIG_RSA_PKCS1_SHA256)!!.algorithm)
+        assertEquals("SHA512withRSA", client.signatureVerifier(Tls13Client.SIG_RSA_PKCS1_SHA512)!!.algorithm)
+
+        // PSS-PSS（0x0809）走同一 PSS 验签路径（JVM 回退面可用性保持）
+        assertNotNull(client.signatureVerifier(Tls13Client.SIG_RSA_PSS_PSS_SHA256))
+
+        // 非受支持算法 fail-closed：返回 null（调用方人话断连），不抛异常
+        assertNull(client.signatureVerifier(0x0303))
     }
 
     @Test

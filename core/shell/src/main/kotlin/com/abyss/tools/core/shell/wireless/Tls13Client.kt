@@ -503,14 +503,46 @@ class Tls13Client(
     private fun certificateVerifyContent(context: ByteArray): ByteArray =
         ByteArray(64) { 0x20 } + context + byteArrayOf(0) + snapshotTranscript()
 
-    /** RSA 系列签名算法的验签器（本实现只与 RSA 证书的 adbd 互通；其它算法 fail-closed）。 */
-    private fun signatureVerifier(algorithm: Int): Signature? {
+    /**
+     * RSA 系列签名算法的验签器（本实现只与 RSA 证书的 adbd 互通；其它算法 fail-closed）。
+     *
+     * DL-029 矩阵红灯修复：验证路径此前一律走通用名 `"RSASSA-PSS"`——该名称在 Android
+     * 提供者注册表中不存在（Conscrypt 与 AndroidKeyStore 双提供者逐行核实：API 29～36
+     * 注册面仅有摘要专名，且矩阵 API 30～36 六腿实证 `NoSuchAlgorithmException`；复审
+     * P3-2：API 26/27 的旧 BC 提供者未核实——但专名未命中即回退通用名，任何版本行为
+     * 不劣于修复前）。JVM 既有单测因 OpenJDK 注册通用名而长期掩盖此缺陷，属存量潜伏
+     * 缺陷：配对通道在 DL-029 之前从未在 Android 上真实执行过。现按签名路径（F-1）
+     * 同构路由：Android 取摘要专名，JVM 回退通用名 + 显式 PSS 参数。验签只需名称
+     * 存在——initVerify 用公钥，跨提供者通用，与密钥后端无关。
+     */
+    internal fun signatureVerifier(algorithm: Int): Signature? {
         val hash = hashOf(algorithm) ?: return null
         return if (isPkcs1(algorithm)) {
             Signature.getInstance(hash.name.replace("-", "") + "withRSA")
         } else {
-            pssSignature(hash)
+            pssVerifier(algorithm, hash)
         }
+    }
+
+    /** PSS 验签的摘要专名（与 [opaqueKeyPssName] 同一注册表面；PSS-PSS 证书同按摘要取算法）。 */
+    private fun pssVerifierName(algorithm: Int): String? = when (algorithm) {
+        SIG_RSA_PSS_RSAE_SHA256, SIG_RSA_PSS_PSS_SHA256 -> "SHA256withRSA/PSS"
+        SIG_RSA_PSS_RSAE_SHA384 -> "SHA384withRSA/PSS"
+        SIG_RSA_PSS_RSAE_SHA512 -> "SHA512withRSA/PSS"
+        else -> null
+    }
+
+    /** PSS 验签路由：平台专名优先（Android 注册面），JVM 回退通用名 + PSS 参数。 */
+    private fun pssVerifier(algorithm: Int, hash: HashName): Signature {
+        val platformName = pssVerifierName(algorithm)
+        if (platformName != null) {
+            try {
+                return Signature.getInstance(platformName)
+            } catch (expected: java.security.NoSuchAlgorithmException) {
+                // 该平台不注册摘要专名（JVM）——通用名回退
+            }
+        }
+        return pssSignature(hash)
     }
 
     private class HashName(val name: String, val mgf: MGF1ParameterSpec, val digestLength: Int)
@@ -630,12 +662,14 @@ class Tls13Client(
         )
 
         /**
-         * DL-029 A · 审查 F-2：不透明密钥（AndroidKeyStore）的协商候选——与生成侧授权集
-         * （SHA-256 / PKCS1+PSS）严格一致；超出集合的服务端提议一律不协商。
+         * DL-029 A · 审查 F-2 + 复审 F-J：不透明密钥（AndroidKeyStore）的协商候选——
+         * 仅 rsa_pss_rsae_sha256：RFC 8446 §4.3.2 不允许 TLS 1.3 CertificateVerify 使用
+         * PKCS1，把 rsa_pkcs1_sha256 放进协商集会被违规服务器诱导出不合规 CV 签名
+         * （真机 adbd 恒提供 0x0804，正常路径不受影响）；PKCS1 的 padding 授权保留在
+         * 生成侧仅用于隔离实验（正式 CV 协商不可达）。
          */
         val OPAQUE_KEY_SIGNATURE_ALGORITHMS: List<Int> = listOf(
             SIG_RSA_PSS_RSAE_SHA256,
-            SIG_RSA_PKCS1_SHA256,
         )
 
         /**
