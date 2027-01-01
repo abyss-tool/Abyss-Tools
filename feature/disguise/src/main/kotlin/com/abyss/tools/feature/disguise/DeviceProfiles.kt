@@ -3,13 +3,13 @@ package com.abyss.tools.feature.disguise
 /**
  * 机型伪装档案库（v2 —— 全量 Build 字段）。
  *
- * 档案分三层消费（与 [SpoofLevel] 一一对应）：
- *  1. 系统设备名（Settings.Global.DEVICE_NAME）—— Shizuku 写入即刻生效；
- *  2. 标准 Build 指纹档案 —— 导出 JSON，由沙箱双开插件的 Hook 层在
- *     虚拟空间内对目标 App 生效（Build.MODEL / BRAND / FINGERPRINT …）；
- *  3. 深度全字段档案 —— 追加 BOOTLOADER / HARDWARE / BOARD / RADIO /
- *     ID / TAGS / VERSION.INCREMENTAL / SUPPORTED_ABIS 等，对抗读取
- *     更多 Build 字段的设备指纹 SDK。
+ * 档案的两条消费路径（N-SBX-001）：
+ *  1. 系统设备名（Settings.Global.DEVICE_NAME）—— Shizuku 写入即刻生效，但只是
+ *     系统界面的显示名，第三方 App 读 Build.* 时拿不到；
+ *  2. Build 字段注入 —— [BuildFieldOverride.fieldMap] 把档案映射为字段表，由 Xposed
+ *     模块入口（ModelSpoofModule，经 LSPatch / LSPosed 加载）在**目标应用进程内**
+ *     反射写入，让目标应用读到伪装值；字段完备度由 [SpoofLevel] 决定（标准 6 /
+ *     深度 14）。另有 [exportJson] 导出文件供其它工具使用（仅文件，≠ 已生效）。
  *
  * 指纹格式对齐 AOSP Build.FINGERPRINT：
  * brand/product/device:release/id/version_incremental
@@ -74,21 +74,23 @@ enum class Vendor(val label: String) {
 }
 
 /**
- * 伪装程度（三级）—— 应用机型伪装时按档位执行的动作集合：
+ * 机型档案的字段完备度（N-SBX-001 起语义收窄 —— 不再是「伪装程度」）：
  *
- *  - [NAME_ONLY]（L1 轻度）：仅写系统设备名 —— 快速分享 / 投放等系统
- *    界面即刻生效，App 层无感；
- *  - [STANDARD]（L2 标准）：L1 + 导出标准指纹档案（MODEL / BRAND /
- *    MANUFACTURER / DEVICE / PRODUCT / FINGERPRINT），沙箱双开插件的
- *    Hook 层在虚拟空间内对目标 App 生效 —— 应用级伪装的正路；
- *  - [DEEP]（L3 深度）：L2 + 全量 Build 字段档案（BOOTLOADER /
- *    HARDWARE / BOARD / RADIO / ID / TAGS / INCREMENTAL / ABIS …）
- *    + 蓝牙名同步改写 —— 对抗读取多字段做设备指纹的风控 SDK。
+ *  - [STANDARD]（标准）：6 个核心 Build 字段（MODEL / BRAND / MANUFACTURER /
+ *    DEVICE / PRODUCT / FINGERPRINT），导出与注入共用；
+ *  - [DEEP]（深度）：标准之上追加 8 个字段（HARDWARE / BOARD / BOOTLOADER / ID /
+ *    TAGS / DISPLAY / VERSION.INCREMENTAL / VERSION.RELEASE），对抗读取多字段做
+ *    设备指纹的 SDK；
+ *  - [NAME_ONLY]（历史值）：旧版「仅系统设备名」档位，UI 已不再提供（设备名 /
+ *    蓝牙名现在独立成系统层）；读到旧偏好时按标准层对待。
+ *
+ * 注入是否生效与档位无关，取决于 LSPatch / LSPosed 是否把模块加载进目标进程
+ * （见 ModelSpoofScreen 的诚实边界说明）。
  */
 enum class SpoofLevel(val label: String, val summary: String) {
-    NAME_ONLY("轻度", "仅系统设备名"),
-    STANDARD("标准", "设备名 + Build 指纹档案"),
-    DEEP("深度", "全字段档案 + 蓝牙名"),
+    NAME_ONLY("轻度", "历史档位 · 等同标准层"),
+    STANDARD("标准", "6 个核心 Build 字段"),
+    DEEP("深度", "标准 + 8 个深度字段"),
 }
 
 object DeviceProfiles {
@@ -308,8 +310,9 @@ object DeviceProfiles {
     }
 
     /**
-     * 档案 → 沙箱 Hook 层可消费的 JSON（schema v2，按 [SpoofLevel] 决定
-     * 字段完备度）：STANDARD 导出核心 Build 字段；DEEP 追加全量字段。
+     * 档案 → 导出 JSON（schema abyss-model-profile-v2，供其它工具使用；按 [SpoofLevel]
+     * 决定字段完备度）。注意它与注入链路的契约 JSON（abyss-model-inject-v1，
+     * 见 [ModelInjectPlan]）是两套格式：导出文件没有 Hook 消费方，仅是档案副本。
      */
     fun exportJson(profile: ModelProfile, level: SpoofLevel = SpoofLevel.STANDARD): String {
         val deep = level == SpoofLevel.DEEP

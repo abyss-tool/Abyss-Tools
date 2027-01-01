@@ -39,6 +39,7 @@ rootProject.name = "abyss-tools"
 // ── 模块地图 ─────────────────────────────────────────────────────────────
 // :app                     主壳：导航图、液态玻璃底栏、服务装配（手动 DI）
 // :vendor:backdrop         液态玻璃底层（Kyant0/AndroidLiquidGlass vendored，Apache-2.0）
+// :vendor:xposed-api       Xposed API 源码桩（N-SBX-001 机型伪装注入模块的编译期类路径，纯 JVM，不进 APK）
 // :core:common             纯 Kotlin：SemVer / UiState / 工具目录 / 渠道常量
 // :core:designsystem       M3 主题 + 液态玻璃组件库（GlassSurface / 玻璃底栏）
 // :core:appearance         外观背景层（ARC-013：契约 / StackBlurKernel 纯 JVM 内核 + 解码缓存 / AppearanceBackdrop）
@@ -55,6 +56,7 @@ rootProject.name = "abyss-tools"
 // :feature:settings        设置（含补丁更新入口）
 include(":app")
 include(":vendor:backdrop")
+include(":vendor:xposed-api") // N-SBX-001：Xposed API 源码桩（compileOnly，运行时由 LSPatch / LSPosed 提供真实类）
 include(":core:common")
 include(":core:github")
 include(":core:designsystem")

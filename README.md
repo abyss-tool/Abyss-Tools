@@ -162,12 +162,13 @@
 
 ## 🧱 模块地图
 
-63 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
+64 个 Gradle 模块（`settings.gradle.kts` 单一登记处）：
 
 | 模块 | 职责 |
 | --- | :-- |
 | `:app` | 主壳：玻璃底栏五 tab（仪表盘 / 功能 / 插件 / 脚本 / 设置）、返回栈、手动 DI（ServiceRegistry） |
 | `:vendor:backdrop` | 液态玻璃底层（[Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) vendored，Apache-2.0 + 参考仓热修） |
+| `:vendor:xposed-api` | Xposed API 源码桩（N-SBX-001：机型伪装注入模块的 compileOnly 类路径，纯 JVM，不进 APK；运行时由 LSPatch / LSPosed 提供真实类） |
 | `:core:designsystem` | M3 深渊色板 + 液态玻璃组件系统（GlassSurface / 玻璃底栏 / 通用组件） |
 | `:core:common` | 纯 Kotlin：SemVer / 工具目录 / 渠道常量 / UiState / 崩溃防护 / 背景契约与策略（DC-014 · 双平面裁决数学） |
 | `:core:appearance` | 外观背景层（ARC-013：静态图自定义背景 + 静态预模糊，纯 JVM 内核 + Android 薄实现） |
