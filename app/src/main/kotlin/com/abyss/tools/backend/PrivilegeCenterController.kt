@@ -77,7 +77,8 @@ class PrivilegeCenterController(
      * su 探测输入采集（宿主注入）。本类唯一的 Android 触点此前是 `Context`（仅用于后台 su 探测）——
      * P11-F 把它收成注入口后本类可在纯 JVM 下单测（钉选管理 / 损坏拒绝 / 恢复默认），
      * 与 AGENTS.md 模块纪律 5「Android 侧依赖一律隔离在接口后面」同款。宿主注入的实现在 IO 线程上被调用
-     * （`withContext(Dispatchers.IO)`），探测失败按「无 su」处理并保持上一拍可用性结论。
+     * （`withContext(Dispatchers.IO)`）。采集抛异常时本次不更新可用性状态（保持上一拍；首次采集即失败则界面仍显示
+     * 「探测中」）；采集成功但 `suPath=null` 才是「无 su」。
      */
     private val suProbe: suspend () -> com.abyss.tools.core.privilege.backend.rootsu.RootAvailabilityProbe.RootProbeInputs,
     private val registry: com.abyss.tools.core.privilege.backend.BackendRegistry,
@@ -506,11 +507,8 @@ class PrivilegeCenterController(
     // ── P11-E：钉选管理 + 调度轨迹 ───────────────────────────────────────
 
     /**
-     * 某操作的调度模式：按操作钉选 → 全局默认 → 装配默认。偏好不参与资格判定。
-     * 返回 null = 该操作的钉选记录损坏——**不执行**（不改用其它模式），并写入人话提示用户重新设置。
-     */
-    /**
-     * 解析钉选偏好 → 调度模式。返回「模式 + 损坏提示」：记录损坏时模式为 null，提示已写入 lastResultHint
+     * 解析钉选偏好 → 调度模式（按操作钉选 → 全局默认 → 装配默认；偏好不参与资格判定）。返回「模式 + 损坏提示」：
+     * 记录损坏时模式为 null——**不执行**、不改用其它模式，提示已写入 lastResultHint
      * **并同时返回**给调用方——回调不得回读状态里的提示（写入与回读之间可能被并发写入的其它提示串台）。
      */
     private fun resolveDispatchMode(operationId: String): Pair<DispatchMode?, String?> =

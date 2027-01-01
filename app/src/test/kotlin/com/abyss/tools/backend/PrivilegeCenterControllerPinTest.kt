@@ -24,6 +24,7 @@ import com.abyss.tools.core.privilege.backend.schedule.DispatchAuditSink
 import com.abyss.tools.core.privilege.backend.schedule.DispatchChoice
 import com.abyss.tools.core.privilege.backend.schedule.DispatchChoiceCodec
 import com.abyss.tools.core.privilege.backend.schedule.DispatchChoiceResolution
+import com.abyss.tools.core.privilege.backend.schedule.DispatchPreferenceStore
 import com.abyss.tools.core.privilege.backend.schedule.KeyValueDispatchPreferenceStore
 import com.abyss.tools.device.DeviceRepository
 import java.util.concurrent.CopyOnWriteArrayList
@@ -118,7 +119,7 @@ class PrivilegeCenterControllerPinTest {
         suPresent: Boolean = false,
         rootReadback: Boolean = false,
         compat: Boolean = false,
-        preferences: KeyValueDispatchPreferenceStore? = backing.store,
+        preferences: DispatchPreferenceStore? = backing.store,
     ) {
         val channelCalls = AtomicInteger()
         val audit = CopyOnWriteArrayList<DispatchAuditRecord>()
@@ -149,7 +150,7 @@ class PrivilegeCenterControllerPinTest {
                 },
                 shellAvailability = MutableStateFlow(false),
                 records = { listOf(COMPAT_RECORD) },
-                registry = AdapterRegistryQuery { true },
+                registry = AdapterRegistryQuery { registry.isRegistered(it) }, // 与装配同源：注册表应答来自真实 BackendRegistry
                 dataSource = { DataSource.RemoteCurrent(3) },
             )
         } else {
@@ -227,14 +228,14 @@ class PrivilegeCenterControllerPinTest {
             val deadline = System.currentTimeMillis() + timeoutMs
             while (true) {
                 read()?.let { return it }
-                if (System.currentTimeMillis() > deadline) error("状态在 ${timeoutMs}ms 内未满足：$what（偏好=${backing.entries}）")
+                if (System.currentTimeMillis() > deadline) error("状态在 ${timeoutMs}ms 内未满足：$what")
                 Thread.sleep(20)
             }
         }
 
-        /** 偏好后备条件等待。 */
+        /** 偏好后备条件等待（超时信息附当前偏好快照）。 */
         fun awaitBacking(what: String, timeoutMs: Long = 15_000, condition: () -> Boolean) {
-            awaitValue(what, timeoutMs) { if (condition()) Unit else null }
+            awaitValue("$what（偏好=${backing.entries}）", timeoutMs) { if (condition()) Unit else null }
         }
 
         fun pin(operationId: String) = controller.state.value.pins.single { it.operationId == operationId }
@@ -304,6 +305,18 @@ class PrivilegeCenterControllerPinTest {
         h.controller.runIdentityProbe()
         val hint = h.await("损坏提示") { it.lastResultHint?.startsWith("钉选记录损坏") == true }.lastResultHint!!
         assertTrue("提示须指向全局键：$hint", hint.contains(GLOBAL_KEY) && hint.contains("未执行"))
+        h.assertNothingExecuted()
+    }
+
+    @Test fun `corrupted pin still refuses dispatch even when root-su is fully executable`() {
+        // 与阳性对照同配置（有 su + VERIFIED 档案 + 真实形态读回）：「能执行」的前提下损坏记录照样把门关死
+        val h = Harness(Backing().apply { put(OP_PROBE_KEY, "pin:\u0000") }, suPresent = true, rootReadback = true, compat = true)
+        h.deviceRepository.refresh()
+        h.awaitValue("兼容性资格门读数") { h.deviceRepository.compatibility.value.firstOrNull { it.allowsHighPrivilege() } }
+        assertEquals("钉选记录损坏——请重新设置", h.awaitPins().pins.single { it.operationId == PROBE }.effectiveChoiceText)
+        h.controller.runIdentityProbe()
+        val hint = h.await("损坏提示") { it.lastResultHint?.startsWith("钉选记录损坏") == true } .lastResultHint!!
+        assertTrue("提示指出损坏的键：$hint", hint.contains(OP_PROBE_KEY) && hint.contains("未执行"))
         h.assertNothingExecuted()
     }
 
@@ -473,12 +486,11 @@ class PrivilegeCenterControllerPinTest {
     }
 
     @Test fun `restore default write failure is reported honestly and never claims success`() {
-        val b = Backing().apply {
-            corrupt(GLOBAL_KEY)
-            failOn = { it == GLOBAL_KEY }
-        }
+        val b = Backing().apply { failOn = { it == GLOBAL_KEY } }
         val h = Harness(b)
+        // 先在健康偏好上完成初始装配（钉选行 = 默认），再模拟偏好文件被外部改坏——此后界面行与持久化状态失步
         h.awaitPins()
+        b.corrupt(GLOBAL_KEY)
         h.controller.clearDispatchChoice(PROBE)
         h.await("恢复失败提示") { it.lastResultHint?.startsWith("恢复默认未完成") == true }
         val hint = h.hint()!!
@@ -486,7 +498,8 @@ class PrivilegeCenterControllerPinTest {
         assertFalse("不得假装恢复成功", hint.contains("已恢复默认"))
         assertEquals("全局键仍在（写失败 → 不变）", "garbage", b.get(GLOBAL_KEY))
         assertEquals(DispatchChoiceResolution.Corrupted(GLOBAL_KEY), b.store.resolveStrict(PROBE))
-        assertEquals("钉选分区与持久化状态一致（全局键仍损坏 → 仍显示损坏）", "钉选记录损坏——请重新设置", h.pin(PROBE).effectiveChoiceText)
+        // 恢复失败后钉选分区必须重新取数：不刷新的话行内仍是装配时的「已钉选 root-su」
+        h.await("钉选分区反映仍损坏的持久化状态") { it.pins.single { p -> p.operationId == PROBE }.effectiveChoiceText == "钉选记录损坏——请重新设置" }
         h.controller.runIdentityProbe()
         h.await("损坏提示压过恢复提示") { it.lastResultHint?.startsWith("钉选记录损坏") == true }
         h.assertNothingExecuted()
