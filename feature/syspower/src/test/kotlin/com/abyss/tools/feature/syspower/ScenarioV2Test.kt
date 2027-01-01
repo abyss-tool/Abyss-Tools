@@ -483,14 +483,14 @@ class ScenarioV2Test {
             assertEquals("com.example.game", outcome.pkg)
         }
         assertEquals(6, perApp.appliedCount())
-        assertTrue(gateway.writes.contains("cmd game set-game-mode com.example.game performance"))
+        assertTrue(gateway.writes.contains("cmd game mode performance com.example.game"))
         assertTrue(gateway.writes.contains("appops set com.example.game RUN_IN_BACKGROUND allow"))
         assertTrue(gateway.writes.contains("cmd netpolicy set uid-policy 10123 1"))
         assertTrue(gateway.writes.contains("dumpsys deviceidle whitelist +com.example.game"))
         assertTrue(gateway.writes.contains("am set-standby-bucket com.example.game active"))
         assertTrue(gateway.writes.contains("am force-stop com.example.game"))
         // 读回链路可追溯：每条写命令都对应读回命令
-        assertTrue(gateway.commands.contains("cmd game get-game-mode com.example.game"))
+        assertTrue(gateway.commands.contains("cmd game list-modes com.example.game"))
         assertTrue(gateway.commands.contains("pidof com.example.game"))
     }
 
@@ -595,7 +595,7 @@ class ScenarioV2Test {
         assertFalse(blocked.error.humanMessage.contains("已优化"))
         // 其余字段独立判定，不整档拒绝
         assertTrue(report.outcomes.first { it.field == ScenarioFieldV2.RESIDENCY }.state is EffectState.Applied<*>)
-        assertTrue(gateway.writes.none { it.startsWith("cmd game set-game-mode") })
+        assertTrue(gateway.writes.none { it.startsWith("cmd game mode ") })
     }
 
     @Test
@@ -832,7 +832,7 @@ class ScenarioV2Test {
 
         private val writePrefixes = listOf(
             "settings put ", "settings delete ", "wm size ", "wm size reset", "wm density ", "wm density reset",
-            "device_config put ", "device_config delete ", "cmd game set-game-mode ", "appops set ",
+            "device_config put ", "device_config delete ", "cmd game mode ", "appops set ",
             "cmd netpolicy set uid-policy ", "dumpsys deviceidle whitelist +", "dumpsys deviceidle whitelist -",
             "am set-standby-bucket ", "am force-stop ",
         )
@@ -877,8 +877,8 @@ class ScenarioV2Test {
                     state.remove("device_config:cache")
                     true
                 }
-                cmd.startsWith("cmd game set-game-mode ") -> {
-                    state["game:${sp[3]}"] = sp[4]
+                cmd.startsWith("cmd game mode ") -> {
+                    state["game:${sp[3]}"] = sp[2]
                     true
                 }
                 cmd.startsWith("appops set ") && sp.size == 5 -> {
@@ -918,7 +918,7 @@ class ScenarioV2Test {
                     if (sp[1] in running) ShellResult(0, "4321", "") else ShellResult(1, "", ""),
                 )
             }
-            if (cmd.startsWith("cmd game get-game-mode ") && !gameModeSupported) {
+            if (cmd.startsWith("cmd game list-modes ") && !gameModeSupported) {
                 return Result.success(ShellResult(1, "Unknown command: game", ""))
             }
             val out = when {
@@ -926,8 +926,8 @@ class ScenarioV2Test {
                 cmd == "wm size" -> "Physical size: 1080x2400" + (state["size-override"]?.let { "\nOverride size: $it" } ?: "")
                 cmd == "wm density" -> "Physical density: 440dpi" + (state["density-override"]?.let { "\nOverride density: ${it}dpi" } ?: "")
                 cmd == "device_config get activity_manager max_cached_processes" -> state["device_config:cache"] ?: "null"
-                cmd.startsWith("cmd game get-game-mode ") -> "Game mode: " + (state["game:${sp[3]}"] ?: "standard") + " (" +
-                    gameCode(state["game:${sp[3]}"] ?: "standard") + ")"
+                cmd.startsWith("cmd game list-modes ") -> sp[3] + " current mode: " + (state["game:${sp[3]}"] ?: "standard") +
+                    ", available game modes: [standard,performance,battery]"
                 cmd.startsWith("appops get ") -> "${sp[3]}: " + (state["appops:${sp[2]}:${sp[3]}"] ?: "default")
                 cmd.startsWith("cmd netpolicy get uid-policy ") -> state["netpolicy:${sp[4]}"] ?: "0"
                 cmd == "dumpsys deviceidle whitelist" -> doze.joinToString("\n") { "user,$it," }

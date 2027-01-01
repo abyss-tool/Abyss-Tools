@@ -27,7 +27,7 @@
 | --- | --- | --- | --- | --- |
 | 自定义帧率 | `display.refreshRate`（peak/min 分离） | `settings put/delete system peak_refresh_rate` / `min_refresh_rate` | **全局**；单应用走「会话式覆写」（前台切应用时改写全局键，退出回全局档） | 面板不支持的 Hz 由系统夹取；读回是 settings 真值，不是实际渲染帧率 |
 | 分辨率 | `display.resolution` | `wm size WxH` / `wm size reset` | **全局**；单应用同上（覆写全局键，退出还原） | 显示驱动层 Override，重启失效；极端值可能破坏布局，取值域封顶 |
-| 画质 | `quality`（组合档：分辨率 + DPI + 动画刻度 + 亮度/自动亮度 + `gameMode`） | `DisplayCommands` 既有指令 + `cmd game get/set-game-mode`（Android 12+，需能力探测） | `gameMode` 天然单应用；其余为全局组合项 | 不承诺 GPU/纹理/渲染分辨率直改；`cmd game` 缺失时该子项 `Blocked`，不假装成功 |
+| 画质 | `quality`（组合档：分辨率 + DPI + 动画刻度 + 亮度/自动亮度 + `gameMode`） | `DisplayCommands` 既有指令 + `cmd game list-modes` / `cmd game mode <mode> <pkg>`（Android 12+，需能力探测） | `gameMode` 天然单应用；其余为全局组合项 | 不承诺 GPU/纹理/渲染分辨率直改；`cmd game` 缺失时该子项 `Blocked`，不假装成功 |
 | 后台 | `scheduler.background`（appops / 后台流量 / Doze 白名单） | `appops set/get <pkg> RUN_IN_BACKGROUND`、`cmd netpolicy set uid-policy`、`dumpsys deviceidle whitelist ±pkg` | **天然单应用** | 只决定「能不能在后台跑/联网」，无速率与优先级语义 |
 | 内存分配 | `memory.cacheProcesses`（全局）+ `memory.residency`（单应用待机桶 + 收编动作） | `device_config activity_manager max_cached_processes`、`am get/set-standby-bucket`、`am force-stop`（`pm path` 系统应用守卫） | 全局上限 + 单应用驻留档 | **不承诺精确 MB 分配**，不提供单应用堆上限（Android 无 adb 通道）；待机桶会被系统按使用习惯自行迁移 |
 | 每个应用单独自定义操作 | `perApp[]` + `ScenarioResolver.merge` | 上述全部通道 + `UsageStatsForegroundSensor.latestForeground` 拉取式前台快照 | 是（本方案核心） | 全局键靠「前台覆写 → 退出还原」实现，必须声明 `needsGuard=true` 与失效条件，绝不冒充系统原生单应用刷新率/分辨率 |
@@ -129,7 +129,7 @@ UI 层   ScenarioScreen（六轴面板 + 应用列表 + 单应用详情 + 差异
 | background.appops | `appops get <pkg> RUN_IN_BACKGROUND` | `AppOpsCommands.parseMode` 非空 → SUPPORTED |
 | background.netPolicy | `cmd netpolicy get uid-policy <uid>` | `NetPolicyCommands.parseUidPolicy` 非空 → SUPPORTED |
 | background.doze | `dumpsys deviceidle whitelist` | 输出可读 → SUPPORTED |
-| quality.gameMode | `cmd game get-game-mode <pkg>` | 命令存在且回显属于 `{standard, performance, battery, custom, unsupported}` → SUPPORTED；`Unknown command` / `Error` → UNSUPPORTED |
+| quality.gameMode | `cmd game list-modes <pkg>` | 命令存在且回显属于 `{standard, performance, battery, custom, unsupported}` → SUPPORTED；`Unknown command` / `Error` → UNSUPPORTED |
 
 探测失败只在**预览 / 报告**里把该字段标 `Blocked`（人话原因 + 建议），其余字段独立继续；绝不整档拒绝、绝不整档假成功（`N-SCN-001` 失败语义不变）。
 
@@ -156,7 +156,7 @@ UI 层   ScenarioScreen（六轴面板 + 应用列表 + 单应用详情 + 差异
 | 字段 | 取值 | 写 / 读回 |
 | --- | --- | --- |
 | `preset` | `standard` / `sharp` / `smooth` / `saver` / `custom` | **派生档，不新增命令**：编译期展开为 `display.resolution` + `density` + `animationScale` + `refreshRate` 的组合目标（展开表为纯常量，单测锁死）；`custom` 表示逐项取自定义值 |
-| `gameMode` | `standard` / `performance` / `battery` / `custom` / `unchanged` | `cmd game set-game-mode <pkg> <mode>` / `cmd game get-game-mode <pkg>`；`E` = 回显小写匹配目标；`unchanged` = 不产生命令（不进报告成功计数） |
+| `gameMode` | `standard` / `performance` / `battery` / `custom` / `unchanged` | `cmd game mode <mode> <pkg>` / `cmd game list-modes <pkg>`；`E` = 回显小写匹配目标；`unchanged` = 不产生命令（不进报告成功计数） |
 
 诚实边界：`preset` 是「组合快捷档」，UI 必须列出它展开后的每一条命令；`gameMode` 只在探测通过且系统为 Android 12+ 时可用，其余情况 `Blocked("该设备无 GameManager 通道")`，**不得**退化为「画质已优化」。`quality` 不承诺纹理/GPU/超分改动。
 

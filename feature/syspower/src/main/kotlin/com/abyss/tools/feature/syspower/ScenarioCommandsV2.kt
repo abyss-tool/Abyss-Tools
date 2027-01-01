@@ -276,32 +276,35 @@ object ScenarioCommandsV2 {
     )
     const val GAME_MODE_UNSUPPORTED = "unsupported"
 
+    /**
+     * 设置游戏模式：AOSP `cmd game mode [--user <USER_ID>] [1|2|3|4|standard|performance|battery|custom] <PACKAGE>`
+     * （GameManagerShellCommand；此前写的 `set-game-mode` 子命令并不存在——真实输出审计修正）。
+     */
     fun setGameMode(pkg: String, mode: String): String =
-        "cmd game set-game-mode ${pkgToken(pkg)} " +
-            ShizukuCommands.requireSafeToken(mode, "游戏模式")
+        "cmd game mode ${ShizukuCommands.requireSafeToken(mode, "游戏模式")} ${pkgToken(pkg)}"
 
-    fun getGameMode(pkg: String): String = "cmd game get-game-mode ${pkgToken(pkg)}"
+    /** 读取游戏模式：AOSP `cmd game list-modes <PACKAGE>`（只对游戏应用有效，非游戏返回「is not a game」）。 */
+    fun getGameMode(pkg: String): String = "cmd game list-modes ${pkgToken(pkg)}"
 
     /**
-     * 回显解析：名称（`standard`）或数值形态（`(1)` / 裸 `1`）都认；
-     * `Unknown command` / `Error` / 空输出 → null（通道不存在或不可读）。
+     * 回显解析：AOSP 输出为 `<pkg> current mode: <mode>, available game modes: [...]`；
+     * `Unknown command` / `Error` / `is not a game` / 空输出 → null（通道不存在或不可读）。
      */
     fun parseGameMode(output: String): String? {
         val text = output.trim().lowercase()
         if (text.isEmpty() || text.contains("unknown command") || text.contains("error") ||
-            text.contains("exception") || text.contains("not found")
+            text.contains("exception") || text.contains("not found") || text.contains("is not a game")
         ) {
             return null
         }
-        GAME_MODE_CODES.keys.forEach { name ->
-            if (Regex("\\b$name\\b").containsMatchIn(text)) return name
+        Regex("current mode:\\s*([a-z0-9]+)").find(text)?.let { match ->
+            val current = match.groupValues[1]
+            GAME_MODE_CODES.entries.firstOrNull { (name, code) -> name == current || code.toString() == current }
+                ?.let { return it.key }
+            if (current == GAME_MODE_UNSUPPORTED) return GAME_MODE_UNSUPPORTED
+            return null
         }
-        if (Regex("\\bunsupported\\b").containsMatchIn(text) || Regex("\\(\\s*0\\s*\\)").containsMatchIn(text)) {
-            return GAME_MODE_UNSUPPORTED
-        }
-        return GAME_MODE_CODES.entries.firstOrNull { (_, code) ->
-            Regex("^\\s*$code\\s*$|\\(\\s*$code\\s*\\)").containsMatchIn(text)
-        }?.key
+        return null
     }
 
     // ── 后台运行（appops RUN_IN_BACKGROUND）─────────────────────────────
