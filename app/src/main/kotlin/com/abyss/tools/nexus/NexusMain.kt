@@ -18,28 +18,43 @@ object NexusMain {
 
     private const val TAG = "NEXUS"
 
+    /** 当前常驻服务的 Binder（收到宿主的重发信号时用）。 */
+    @Volatile
+    private var service: android.os.IBinder? = null
+
     @JvmStatic
     fun main(args: Array<String>) {
-        // 重复启动幂等（N-NXS-003 FR-004 / V-019）：服务已由另一个 abyss_nexusd 进程
-        // 发布时，本进程直接退出、复用既有服务，绝不重复 addService —— 否则后启动的
-        // 进程会覆盖服务表里的 Binder，而旧进程仍占着 pid 与 grant 表，两边都自以为是。
-        // 探测失败（反射异常）按「未发布」处理，交给下面的发布结果裁决，不猜成功。
-        if (NexusServiceManager.isPresent()) {
-            Log.i(TAG, "abyss_nexus already published; reuse the running daemon and exit")
+        // 单实例（N-NXS-003 FR-004 重复启动幂等）：已有常驻服务在运行时，本进程通知它
+        // 向宿主重发 Binder 后退出，绝不起第二个常驻服务 —— 否则两个进程各自持有 grant 表，
+        // 宿主拿到哪一个都只是半个真相。
+        if (!NexusDaemonLock.acquire()) {
+            NexusDaemonLock.signalRunning()
+            Log.i(TAG, "abyss_nexus already running; asked it to resend its binder and exit")
             exitProcess(0)
         }
         val issuer = NexusGrantIssuer(
             clock = System::currentTimeMillis,
             randomHex16 = { NexusGrantIssuer.defaultRandomHex16() },
         )
-        val service = NexusRuntimeService(issuer)
-        val published = NexusServiceManager.addService(service)
-        if (!published) {
-            Log.e(TAG, "publish failed: ServiceManager.addService rejected")
+        val runtime = NexusRuntimeService(issuer)
+        service = runtime
+        // 宿主可能在本进程启动后才打开：每收到一次 SIGUSR1 就重发一次 Binder
+        installResendSignal()
+        if (!NexusBinderPusher.send(runtime)) {
+            Log.e(TAG, "binder handoff to host rejected; exiting")
+            NexusDaemonLock.release()
             exitProcess(1)
         }
         Log.i(TAG, "ready pid=${Process.myPid()} uid=${Process.myUid()} nice=abyss_nexusd")
         // Binder 线程池由 ART 管理；主线程只需保活。
         CountDownLatch(1).await()
+    }
+
+    private fun installResendSignal() {
+        runCatching {
+            sun.misc.Signal.handle(sun.misc.Signal("USR1")) {
+                service?.let { NexusBinderPusher.send(it) }
+            }
+        }.onFailure { Log.w(TAG, "SIGUSR1 handler unavailable: ${it.message ?: it.javaClass.simpleName}") }
     }
 }

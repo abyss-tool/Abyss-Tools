@@ -265,6 +265,9 @@ class WirelessAdbTest {
                             shellPacket(2, "warn".toByteArray()) +
                             shellPacket(3, byteArrayOf(7)),
                     )
+                    // 先读完客户端对最后一条 WRTE 的 OKAY 再关闭：带着未读数据关闭会触发 RST，
+                    // 客户端可能丢失尚未读走的输出
+                    check(readPacket(input).command == 0x59414b4f)
                     writePacket(output, 0x45534c43, 100, open.arg0, ByteArray(0))
                 }
             }.onFailure { failure[0] = it }

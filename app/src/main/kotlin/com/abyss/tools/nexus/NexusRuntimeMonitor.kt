@@ -68,7 +68,7 @@ data class NexusRuntimeState(
  */
 class NexusRuntimeMonitor(
     private val scope: CoroutineScope,
-    private val serviceBinder: () -> IBinder? = { NexusServiceManager.getService() },
+    private val serviceBinder: () -> IBinder? = { NexusBinderRegistry.current() },
     private val clock: () -> Long = System::currentTimeMillis,
     /** 重连审计出口（可选；装配时接归墟审计桥）。 */
     private val audit: ((NexusAuditEvent) -> Unit)? = null,

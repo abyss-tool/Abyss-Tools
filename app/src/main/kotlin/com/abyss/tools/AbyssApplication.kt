@@ -75,12 +75,12 @@ import com.abyss.tools.core.privilege.PrivilegeClient
 import com.abyss.tools.feature.downloader.DownloaderRepository
 import com.abyss.tools.core.plugin.NexusMigration
 import com.abyss.tools.nexus.NexusAuditBridge
+import com.abyss.tools.nexus.NexusBinderRegistry
 import com.abyss.tools.nexus.NexusCallerResolver
 import com.abyss.tools.nexus.NexusGrantPolicy
 import com.abyss.tools.nexus.NexusHookScheduler
 import com.abyss.tools.nexus.NexusPrivilegeClient
 import com.abyss.tools.nexus.NexusRuntimeMonitor
-import com.abyss.tools.nexus.NexusServiceManager
 import com.abyss.tools.nexus.NexusShellGateway
 import com.abyss.tools.nexus.NexusShellAdapter
 import com.abyss.tools.nexus.NexusStarter
@@ -733,7 +733,6 @@ object ServiceRegistry {
         // APK 安装网关（真实实现）：宿主自更新与 APK 插件共用同一条
         // PackageInstaller 通道（同签名门禁 + 用户确认页转发 + 结果广播等待）。
         val apkGateway = PackageInstallerApkGateway(appContext)
-
         // N-DL-006：下载器「安装」衔接 —— 完成通知 / 任务卡「安装」共用同一 PackageInstaller 通道
         //（同签名门禁 / 用户确认转发 / 结果等待）；下载页按需懒建单例，此处先注入网关。
         DownloaderRepository.get(appContext).setApkInstaller(apkGateway)
@@ -803,7 +802,7 @@ object ServiceRegistry {
         )
         // 归墟执行通道：命令在常驻服务里执行，不依赖 Shizuku（内置优先，Shizuku 兜底）
         val nexusDaemonChannel = NexusShellGateway(
-            binder = { NexusServiceManager.getService() },
+            binder = { NexusBinderRegistry.current() },
             caller = { nexusCallerResolver.resolveSelf() ?: nexusSelf },
         )
         val nexusFacade = NexusShellAdapter(
@@ -827,6 +826,7 @@ object ServiceRegistry {
         // ADR-025：归墟运行态变化（就绪 / 死亡）即时反映到权限中心的授权态与断言缓存
         runtimeScope.launch { nexusRuntime.state.collect { privilegeCenterOrNull()?.refreshDaemon() } }
         // Binder 死亡即旧 grant 全部失效（N-NXS-003）：门面缓存的凭证同步作废。
+        NexusBinderRegistry.onAccepted = { NexusBinderRegistry.welcome(nexusRuntime, nexusFacade, nexusDaemonChannel) } // Binder 交来即重探
         nexusRuntime.addOnBinderDead {
             nexusFacade.invalidate()
             nexusDaemonChannel.invalidate()

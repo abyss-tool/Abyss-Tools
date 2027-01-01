@@ -130,14 +130,14 @@ class NexusRuntimeService(
     }
 
     /**
-     * 停用（ADR-025 撤销闭环）：只有归墟宿主可以调用；吊销全部 grant、摘除服务、
+     * 停用（ADR-025 撤销闭环）：只有归墟宿主可以调用；吊销全部 grant、清理单实例锁、
      * 退出常驻进程。在途 exec 不等待——进程退出即终止其子进程树（看门狗语义）。
      */
     override fun shutdown() {
         authenticator.requireHost(Binder.getCallingUid())
         val invalidated = issuer.invalidateAll()
-        val removed = NexusServiceManager.removeService()
-        Log.i(TAG, "shutdown by host: grants invalidated=$invalidated service removed=$removed; exiting")
+        NexusDaemonLock.release()
+        Log.i(TAG, "shutdown by host: grants invalidated=$invalidated; exiting")
         kotlin.system.exitProcess(0)
     }
 

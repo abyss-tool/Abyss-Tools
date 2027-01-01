@@ -1,22 +1,10 @@
-package com.abyss.tools.nexus
-
-import android.os.IBinder
-import com.abyss.tools.core.privilege.CallerIdentity
-import java.security.MessageDigest
-import java.util.Locale
-
 /**
- * ServiceManager 发布/发现（归墟唯一反射点，ADR-020 D-5）。
+ * daemon 侧的调用方身份反查（ADR-025 daemon 鉴权）。
  *
- * 为什么允许反射：`android.os.ServiceManager` 是 hidden API，但它属于
- * greylist（targetSdk 28 下允许），且 daemon 进程由 adb/root 以 shell 身份
- * 运行，不受应用 hidden API 策略限制。本仓其它位置仍禁止用反射替代契约
- * （`dcl_guard` 红线）—— 这里只做「把 Binder 挂到系统服务表」这一件事。
- *
- * ADR-025 起，daemon 侧反查调用方身份也只在本对象内经系统 `package` 服务完成
- * （daemon 进程没有 Context，拿不到 PackageManager；反射点仍只有这一处）。
- *
- * 失败语义：反射异常 / addService 返回 false 一律如实返回 false / null，不猜成功。
+ * 为什么不再经 ServiceManager：正式版系统的 SELinux 不允许 shell 域向系统服务表添加服务，
+ * 也不允许应用查找（模拟器矩阵实证）。常驻服务的 Binder 改为经宿主的 [NexusBinderProvider]
+ * 交接，见 [NexusBinderPusher] / [NexusBinderRegistry]。本对象只剩一处反射：daemon 进程没有
+ * Context，只能经系统 `package` 服务反查调用方身份。
  */
 object NexusServiceManager {
     const val SERVICE_NAME = "abyss_nexus"
@@ -29,40 +17,6 @@ object NexusServiceManager {
 
     /** Android 为每个用户分配的 uid 区间宽度（`Process.PER_USER_RANGE`）。 */
     private const val PER_USER_RANGE = 100000
-
-    fun addService(binder: IBinder): Boolean = runCatching {
-        val clazz = Class.forName("android.os.ServiceManager")
-        val method = clazz.getMethod("addService", String::class.java, IBinder::class.java)
-        (method.invoke(null, SERVICE_NAME, binder) as? Boolean) ?: true
-    }.getOrDefault(false)
-
-    fun getService(): IBinder? = rawGetService(SERVICE_NAME)
-
-    /**
-     * 摘除服务表里的 abyss_nexus（停用闭环）。`removeService` 在各版本签名不同
-     * （`(String)` 或 `(String, IBinder)`），按能找到的调用；失败只返回 false——进程随后
-     * 退出，已死亡的 Binder 经死亡通知同样会被服务表清理。
-     */
-    fun removeService(): Boolean = runCatching {
-        val clazz = Class.forName("android.os.ServiceManager")
-        val oneArg = runCatching { clazz.getMethod("removeService", String::class.java) }.getOrNull() // 理由：旧 / 新版本签名不同，找不到就换另一种
-        if (oneArg != null) {
-            oneArg.invoke(null, SERVICE_NAME)
-        } else {
-            clazz.getMethod("removeService", String::class.java, IBinder::class.java).invoke(null, SERVICE_NAME, null)
-        }
-        true
-    }.getOrDefault(false) // 理由：摘除失败不影响停用结论（进程退出后服务表按死亡通知清理）
-
-    /**
-     * 服务是否在位且可用。只拿到 Binder 不算 —— 常驻进程刚退出时服务表可能还留着
-     * 已死亡的 Binder，此时重复启动的新进程必须继续发布，而不是误以为「已有人值守」
-     * 直接退出（N-NXS-003 FR-004 重复启动幂等）。
-     *
-     * 必须做一次真实往返（pingBinder）：刚取到的代理只是本地句柄，`isBinderAlive` 读的是
-     * 本地标志，对端已死时它仍可能返回 true；往返失败才说明对端确实不在了。
-     */
-    fun isPresent(): Boolean = runCatching { getService()?.pingBinder() == true }.getOrDefault(false)
 
     /**
      * daemon 侧反查调用方身份（ADR-025 daemon 鉴权）：uid → 是否持有宿主包 → 宿主包的签名摘要。

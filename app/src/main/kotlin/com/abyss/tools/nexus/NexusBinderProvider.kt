@@ -1,0 +1,78 @@
+package com.abyss.tools.nexus
+
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Process
+import android.util.Log
+
+/**
+ * 常驻服务把 Binder 交给宿主的入口（与 Shizuku 的 ShizukuProvider 同构）。
+ *
+ * 流程：`abyss_nexusd` 启动后经系统 `getContentProviderExternal` 取得本 Provider，
+ * 以 `sendBinder` 方法把 [INexusRuntime] 的 Binder
+ * 放进 Bundle 交过来；这里只做两件事 —— 核对调用方身份、交给 [NexusBinderRegistry] 核对
+ * Binder 身份并登记。本 Provider 不提供任何数据，其余方法一律空实现。
+ *
+ * 为什么不用 ServiceManager：见 [NexusBinderRegistry]。
+ */
+class NexusBinderProvider : ContentProvider() {
+
+    override fun onCreate(): Boolean = true
+
+    override fun getType(uri: Uri): String? = null
+
+    override fun query(
+        uri: Uri,
+        projection: Array<out String>?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+        sortOrder: String?,
+    ): Cursor? = null
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+
+    @Deprecated("Deprecated in Java")
+    override fun call(method: String, arg: String?, extras: Bundle?): Bundle? = receive(method, extras)
+
+    override fun call(authority: String, method: String, arg: String?, extras: Bundle?): Bundle? =
+        receive(method, extras)
+
+    private fun receive(method: String?, extras: Bundle?): Bundle? {
+        val callingUid = android.os.Binder.getCallingUid()
+        // 理由：方法名或调用方不符时按「没有这个方法」处理，不透露任何状态
+        if (method != METHOD_SEND_BINDER) return null
+        if (callingUid != ROOT_UID && callingUid != SHELL_UID && callingUid != Process.myUid()) {
+            Log.w(TAG, "sendBinder rejected: callingUid=$callingUid")
+            return null
+        }
+        val container = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                extras?.getParcelable(EXTRA_BINDER, NexusBinderContainer::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                extras?.getParcelable<NexusBinderContainer>(EXTRA_BINDER)
+            }
+        }.getOrNull()
+        val binder = container?.binder
+        val accepted = binder != null && NexusBinderRegistry.accept(binder)
+        return Bundle().apply { putBoolean(EXTRA_ACCEPTED, accepted) }
+    }
+
+    companion object {
+        const val AUTHORITY: String = "com.abyss.tools.nexus.binder"
+        const val METHOD_SEND_BINDER: String = "sendBinder"
+        const val EXTRA_BINDER: String = "com.abyss.tools.nexus.extra.BINDER"
+        const val EXTRA_ACCEPTED: String = "accepted"
+        private const val TAG = "NEXUS"
+        private const val ROOT_UID = 0
+        private const val SHELL_UID = 2000
+    }
+}
