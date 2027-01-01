@@ -44,16 +44,16 @@ object NexusBinderPusher {
         val manager = Class.forName("android.app.ActivityManager").getMethod("getService").invoke(null) ?: return null
         // 理由：各版本形参个数不同（Android 14 起多一个 int），按类型逐个填值而不是写死签名
         val method = manager.javaClass.methods.firstOrNull { it.name == "getContentProviderExternal" } ?: return null
+        val args = ArrayList<Any?>(method.parameterTypes.size)
         var strings = 0
-        val args: Array<Any?> = method.parameterTypes.map<Any?> { type ->
-            when (type) {
+        for (type in method.parameterTypes) {
+            args += when (type) {
                 String::class.java -> if (strings++ == 0) NexusBinderProvider.AUTHORITY else TAG
                 Int::class.javaPrimitiveType -> 0
-                IBinder::class.java -> null
                 else -> null
             }
-        }.toTypedArray()
-        val holder = method.invoke(manager, *args) ?: return null
+        }
+        val holder = method.invoke(manager, *args.toArray()) ?: return null
         val providerField = holder.javaClass.fields.firstOrNull { it.name == "provider" } ?: return null
         return providerField.get(holder)
     }
