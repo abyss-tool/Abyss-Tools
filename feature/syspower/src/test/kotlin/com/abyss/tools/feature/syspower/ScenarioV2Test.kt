@@ -877,8 +877,9 @@ class ScenarioV2Test {
                     state.remove("device_config:cache")
                     true
                 }
+                // AOSP 顺序：cmd game mode <mode> <PACKAGE>
                 cmd.startsWith("cmd game mode ") -> {
-                    state["game:${sp[3]}"] = sp[2]
+                    state["game:${sp[4]}"] = sp[3]
                     true
                 }
                 cmd.startsWith("appops set ") && sp.size == 5 -> {
