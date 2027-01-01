@@ -2,6 +2,11 @@
 
 > 维护规则：随 CURRENT_STATE 同步更新；每项任务标注前置条件与是否需负责人决策。
 
+> **2027-01-02 更新（模块仓库页签完善 + 随包自选模块，DL-030）**：PR #519 合并（`cd5719dc`（bump `55d04103`） → **v0.12.246 / code 415**）；`Abyss-Modules` 登记
+> 四个新模块（`abyss-tool/Abyss-Modules` PR #1（合并 `baf6dea9`，重签 `c76c291d`；Registry CI / Publish Official / Pages 全绿，6 个 Release 已发布））。待办：① 「模块仓库」页签与新模块真机验收（QA-010 §3 场景 9–12）；② 非内置官方模块的作者签名钥
+> 与社区审核流程（未立项，负责人决策——现有 `demo.seed` 为公开演示钥）；③ 模块仓库 `RELEASE_SIGNING_KEY`（未配置时改索引经宿主仓
+> `Sign Anur Registry` 重签）；④ #395 单选 FilterChip 收敛（剩余约 12 处 / 8 个功能模块，建议单批处理）；⑤ 卡片 DSL 若支持动态列表，
+> 可立项「应用冻结」类需要选应用名的模块。
 > **2027-01-01 更新（anurjs 模块仓库在线接入）**：新建 `abyss-tool/Abyss-Modules` 并接入宿主（#509）；main 编译失败已修（#500）。
 > 待办：① 「模块仓库」页签真机验收（QA-010 §3 补场景）；② 负责人决定是否在 Abyss-Modules 配置 `RELEASE_SIGNING_KEY`
 > （未配置时改索引后经宿主仓 `Sign Anur Registry` 重签）；③ 官方非内置模块的签名钥与社区审核流程（未立项）；④ #395 / #345 另行排期。

@@ -2,6 +2,17 @@
 
 > 维护规则：每个实质工作批次结束必须更新本文件（AGENT_RULES §3.1）；状态只写 GitHub 可核验事实。
 
+> **anurjs 模块仓库页签完善 + 随包自选官方模块（2027-01-02，DL-030）**：① 「模块仓库」页签补齐商店能力——条目详情弹层
+> （说明全文 / 每项能力人话解释与风险 / 作者 / 来源 / 包体 / 日期 / 所需宿主版本）、搜索（名称 / 简介 / id / 作者 / 分类中文名 /
+> 能力标签与人话说明）与分类下拉、两个及以上可更新项时「全部更新」（逐个安装并汇报未完成原因）、L1 同意按队列逐个弹；
+> ② 宿主侧新增**包内清单 ↔ 条目比对**（`AnurRegistryPolicy.packageMismatch`：id / 版本 / 作者公钥逐字相等、能力不少报，
+> 下载与随包两条路径同一道关）；③ 内置模块从仓库重装直接读 APK 资产（字节数 + SHA-256 须与登记一致，免网络）；
+> ④ 四个随包自选官方模块 v1.0.0（音量预设 `media.volume` / 临时不息屏 `settings.system.write` / 连通性检测 `net.fetch` /
+> 电量伪装 `device.battery`）——固定表 6 项、`OPT_IN_IDS` 首启不自动装、装过才按升级规则升级；⑤ 模块仓库
+> `Abyss-Modules` 登记四个新模块（`abyss-tool/Abyss-Modules` PR #1（合并 `baf6dea9`，重签 `c76c291d`；Registry CI / Publish Official / Pages 全绿，6 个 Release 已发布））并修正门禁自测的签名语义（PR 阶段告警）。**PR #519**（五项检查全绿 →
+> 合并 `cd5719dc`（bump `55d04103`） → **v0.12.246 / code 415**）；合并前独立只读审查抓出两项确认问题（下载失败卡住安装按钮 / 既有断言错位）已修。
+> 红线自检：包格式与安装链零改动、未新增信任根 / 私钥、未触碰并行线开放 PR。**「模块仓库」页签与四个新模块真机 UNTESTED**
+> （QA-010 §3 场景 9–12）。记录：`docs/implementation/FEAT-048/2027-01-02_模块仓库页签完善与随包自选模块_实施记录.md`。
 > **anurjs 模块仓库在线接入 + main 编译修复（2027-01-01）**：① main 自 `6a9fa69a` 起编译失败（`ThemeBarGlyphs.kt` / `ThemeBottomBars.kt`
 > 各有一份同签名 `NavGlyph`）——**PR #500**（五项检查全绿 → 合并 `0ea881e3`）后 main CI 与 Auto Release 转绿；② 新建官方模块仓库
 > **`abyss-tool/Abyss-Modules`**（anur-registry-v1 签名索引，对标 MCP 官方 registry + servers；Registry CI / Publish Official 全绿，
