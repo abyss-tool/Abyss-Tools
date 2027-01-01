@@ -14,6 +14,7 @@ import com.abyss.tools.core.shell.wireless.WirelessAdb
 import java.io.ByteArrayOutputStream
 import java.util.Locale
 import java.util.regex.Pattern
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -34,6 +35,19 @@ import org.junit.runner.RunWith
  * **不在本测范围（如实登记于矩阵报告）**：mDNS 自动发现（仅证据性观察，不门禁——
  * 模拟器虚拟网络组播可靠性不足以作为协议判据）；设备重启链路（作业内双阶段重启编排
  * 未先行验证——登记理由，后续矩阵批迭代）。
+ *
+ * **观测与使能层设计（第三轮矩阵取证后的重做——全部为基建事实，非协议问题）**：
+ *  - **观测**：`service.adb.tls.port` 属 `adbd_prop` SELinux 上下文，shell 域读取被
+ *    硬拒（六腿 logcat avc denied 实证）——一切端口/状态观测改为无线调试页 UI 文本
+ *    解析（地址行 IP:Port 即连接地址，仅开启时出现）；
+ *  - **导航**：`android.settings.WIRELESS_DEBUGGING_SETTINGS` 动作在 Settings 清单中
+ *    不存在（API 30 清单逐行核实）；开发者选项 activity manifest 默认
+ *    `enabled="false"`（仅「7 次点版本号」旅程会 component-enable，settings 直写不
+ *    翻转）→ setUp `pm enable` 组件后走开发者选项深链 + 列表导航；
+ *  - **使能**：`adb_wifi_enabled` 直写是官方信号（how_adbd_starts.md；12+ 直接置
+ *    property），但 secure 镜像经 AdbDebuggingManager **网络信任闸门**（未连 WiFi
+ *    静默回写 0；未信任网络弹「允许在此网络进行无线调试？」对话框并同样回写 0 等
+ *    用户允许）→ 直写后必有「真实用户旅程兜底」：拨开关 + 点允许对话框。
  *
  * **证据纪律**：每步 Log.i 进 logcat artifact；UI 自动化失败（[UI] 前缀）与协议断言失败
  * （[PROTO] 前缀）分别记录（B3：基础设施问题与代码问题分开）；配对码只记「已使用」不记值。
@@ -63,7 +77,20 @@ class WirelessSelfConnectMatrixTest {
         WirelessKeyStoreAssembly.store(context).delete() // 每轮从「未配对」身份开始
         wireless = WirelessAdb(AdbKeyManager(WirelessKeyStoreAssembly.store(context)))
         shellCommand("settings put global development_settings_enabled 1")
+        // 开发者选项真身 activity 清单默认 enabled="false"（仅用户「7 次点版本号」旅程
+        // 会翻转组件状态——API 30 Settings 清单实证；外部 settings 直写不翻转）。
+        // shell 域持有 CHANGE_COMPONENT_ENABLED_STATE → pm enable 使深链解析到真身。
+        val pmOut = shellCommand("pm enable com.android.settings/com.android.settings.Settings\$DevelopmentSettingsDashboardActivity")
+        log("[UI] pm enable 开发者选项组件：${pmOut.trim()}")
         shellCommand("input keyevent KEYCODE_HOME")
+    }
+
+    @After
+    fun tearDown() {
+        // 复审 P3-3（卫生项）：收尾把无线调试恢复关闭态，减少对同腿后续用例的状态外溢；
+        // 恢复失败不构成用例失败（测试判定已完成）——吞掉并如实记日志
+        runCatching { shellCommand("settings put global adb_wifi_enabled 0") }
+            .onFailure { log("[UI] 收尾关闭无线调试失败（不影响判定）：${it.message}") }
     }
 
     /**
@@ -79,8 +106,8 @@ class WirelessSelfConnectMatrixTest {
 
     @Test
     fun wirelessSelfConnectFullLifecycleOnThisApiLevel() {
-        // ── 场景②前置：打开无线调试（设置直写优先，UI 开关兜底）──
-        assertTrue("[UI] 无线调试应可开启", enableWirelessDebugging())
+        // ── 场景②前置：打开无线调试（设置直写 + 用户旅程兜底），地址行即观测判据 ──
+        assertTrue("[UI] 无线调试应可开启", setWirelessDebugging(enabled = true))
         val connectAddress = readConnectAddress() ?: error("[UI] 无线调试主界面应显示连接地址")
 
         // ── 场景④⑤：未配对（keystore 无钥）直连 → 认证失败（设备只认已配对公钥）──
@@ -120,7 +147,7 @@ class WirelessSelfConnectMatrixTest {
 
         // ── 场景②⑩：连接通道 → id 读回 = shell 域 uid 2000（恒非 root）──
         val connectPort = currentConnectPort()
-        assertTrue("[UI] 应能取得无线调试连接端口（service.adb.tls.port）", connectPort > 0)
+        assertTrue("[UI] 应能从无线调试界面取得连接端口", connectPort > 0)
         val idResult = wireless.shell(connectAddress.first, connectPort, ID)
         assertTrue("[PROTO] 配对后连接应成功（实际 $idResult）", idResult is WirelessAdb.Outcome.Shell)
         idResult as WirelessAdb.Outcome.Shell
@@ -130,13 +157,13 @@ class WirelessSelfConnectMatrixTest {
         log("场景②⑩ 连接 + id 断言 ✓：${idResult.stdout.trim()}")
 
         // ── 场景⑥：关闭无线调试（系统侧）→ 命令必须失败（断线 fail-closed）──
-        setWirelessDebugging(false)
+        assertTrue("[UI] 无线调试应可关闭", setWirelessDebugging(enabled = false))
         val disconnected = wireless.shell(connectAddress.first, connectPort, ID)
         assertTrue("[PROTO] 无线调试关闭后命令必须失败（实际 $disconnected）", disconnected is WirelessAdb.Outcome.Failed)
         log("场景⑥ 断线（无线调试关闭）✓：${(disconnected as WirelessAdb.Outcome.Failed).reason}")
 
         // ── 场景⑦：重开无线调试 → 端口变化观察（源码级预期：临时端口）→ 新端口重连 ──
-        setWirelessDebugging(true)
+        assertTrue("[UI] 无线调试应可重开", setWirelessDebugging(enabled = true))
         val newPort = currentConnectPort()
         assertTrue("[UI] 重开后应取得新连接端口", newPort > 0)
         log("端口随机化观察：旧 $connectPort → 新 $newPort（变化=${connectPort != newPort}）")
@@ -162,97 +189,141 @@ class WirelessSelfConnectMatrixTest {
         log("场景⑧ 重新配对 → 恢复 ✓（全链完成）")
     }
 
-    // ── 无线调试开关与端口（UiAutomation = shell uid 能力）────────────────
+    // ── 使能/关闭与观测（第三轮矩阵重做：观测一律 UI 文本解析）────────────────
 
-    /** 开无线调试：设置直写优先（快且无对话框），以 `service.adb.tls.port` 出现为生效判据；失败走 UI 兜底。 */
-    private fun enableWirelessDebugging(): Boolean {
-        shellCommand("settings put global adb_wifi_enabled 1")
-        if (waitFor(15_000) { isWirelessUp() }) return true
-        log("[UI] 设置直写未生效，走 UI 开关兜底")
-        return setWirelessDebuggingViaUi(true)
-    }
-
-    /** 开/关无线调试：生效判据 = `service.adb.tls.port` 出现/消失。 */
+    /**
+     * 开/关无线调试。**开** = 官方设置信号（AdbSettingsObserver → AdbService；12+ 直接置
+     * `persist.adb.tls_server.enable`）+ 真实用户旅程兜底（secure 镜像网络信任闸门：
+     * 未信任网络弹「允许在此网络进行无线调试？」并回写设置等用户允许）。**关** = 设置
+     * 直写（AdbService 关闭分支无 secure 闸门，全版本生效）。判据 = 无线调试界面地址行。
+     */
     private fun setWirelessDebugging(enabled: Boolean): Boolean {
         shellCommand("settings put global adb_wifi_enabled ${if (enabled) "1" else "0"}")
-        if (waitFor(15_000) { isWirelessUp() == enabled }) return true
-        log("[UI] 设置直写未生效，走 UI 开关兜底（enabled=$enabled）")
-        return setWirelessDebuggingViaUi(enabled)
+        if (!openWirelessDebuggingScreen()) return false
+        if (!enabled) {
+            return waitFor(15_000) { wirelessAddressOnScreen() == null }
+        }
+        if (waitForValue(10_000) { wirelessAddressOnScreen() } != null) return true
+        log("[UI] 设置直写未生效（secure 网络信任闸门或旧版组件未接链），走用户旅程兜底")
+        if (!uiJourneyEnable()) return false
+        return openWirelessDebuggingScreen() && waitForValue(20_000) { wirelessAddressOnScreen() } != null
     }
 
-    private fun isWirelessUp(): Boolean = currentConnectPort() > 0
-
-    private fun currentConnectPort(): Int =
-        shellCommand("getprop service.adb.tls.port").trim().toIntOrNull() ?: 0
-
-    /** UI 兜底：进无线调试页拨动开关（含首开「允许在当前网络」确认框处理）。 */
-    private fun setWirelessDebuggingViaUi(enabled: Boolean): Boolean = try {
-        openWirelessDebuggingSettings()
-        val switch = device.findObject(By.res("com.android.settings", "switch_widget"))
-            ?: device.findObject(By.clazz("android.widget.Switch"))
-        if (switch != null && switch.isChecked != enabled) {
-            switch.click()
-            Thread.sleep(600)
-            // 首开确认框：「允许在当前网络无线调试」→ 允许 / 始终允许
-            runCatching {
-                device.findObject(By.text("Allow"))?.click()
-                device.findObject(By.text("Always allow"))?.click()
-            }
-            Thread.sleep(800)
-        }
-        waitFor(15_000) { isWirelessUp() == enabled }
+    /** 真实用户旅程：处理网络确认对话框 → 拨无线调试开关（子页主开关或列表行内开关）。 */
+    private fun uiJourneyEnable(): Boolean = try {
+        handleNetworkConsentDialog()
+        openWirelessDebuggingScreen()
+        if (wirelessAddressOnScreen() != null) return true
+        tryToggleWirelessDebuggingSwitch()
+        Thread.sleep(600)
+        handleNetworkConsentDialog()
+        Thread.sleep(400)
+        true
     } catch (t: Throwable) {
-        log("[UI] UI 开关兜底失败：${t.message}")
-        dumpUiHierarchy("wireless-toggle-failed")
+        log("[UI] 用户旅程兜底失败：${t.message}")
+        dumpUiHierarchy("ui-journey-enable-failed")
         false
     }
 
-    /** 无线调试设置页：深链优先，逐版本回退到开发者选项内滚动导航。 */
-    private fun openWirelessDebuggingSettings() {
-        shellCommand("am start -a android.settings.WIRELESS_DEBUGGING_SETTINGS")
-        Thread.sleep(1_500)
-        if (onWirelessDebuggingScreen()) return
-        log("[UI] 深链未命中该版本，回退开发者选项导航")
-        shellCommand("am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
-        Thread.sleep(1_500)
-        if (!onWirelessDebuggingScreen()) {
-            var entry = findWirelessDebuggingEntry()
-            var attempts = 0
-            while (entry == null && attempts < 10) {
-                device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 40)
-                Thread.sleep(400)
-                entry = findWirelessDebuggingEntry()
-                attempts++
-            }
-            entry?.click()
-            Thread.sleep(1_200)
+    /**
+     * secure 镜像网络信任闸门的确认对话框（「允许在此网络进行无线调试？」）。
+     * 点「始终允许」优先（信任该网络后，场景⑦ 重开不再弹窗）。
+     */
+    private fun handleNetworkConsentDialog() {
+        // 理由：对话框可能不出现（已信任网络 / 非 secure 构建使能不走闸门）——找不到即 no-op，
+        // 多策略点击彼此独立，任何单项失败都不应中断旅程
+        runCatching {
+            device.findObject(By.text("Always allow"))?.click()
+                ?: device.findObject(By.text("Allow"))?.click()
+            device.findObject(By.text("始终允许"))?.click()
+                ?: device.findObject(By.text("允许"))?.click()
         }
     }
 
-    private fun onWirelessDebuggingScreen(): Boolean =
-        uiTexts().any { it.contains("Wireless debugging") || it.contains("无线调试") }
+    /**
+     * 拨无线调试开关：33+ 子页形态恰好一个主开关；API 30 对话框形态无开关——回开发者
+     * 选项列表找「Wireless debugging」行内开关（行内作用域搜索，避免误触 USB 调试等他行）。
+     */
+    private fun tryToggleWirelessDebuggingSwitch(): Boolean {
+        if (onWirelessDebuggingScreen()) {
+            val mainSwitch = device.findObject(By.res("com.android.settings", "switch_widget"))
+                ?: device.findObject(By.clazz("android.widget.Switch"))
+            if (mainSwitch != null) {
+                if (!mainSwitch.isChecked) mainSwitch.click() else log("[UI] 主开关已处于开态")
+                return true
+            }
+        }
+        // API 30 形态：开发者选项列表的行内开关
+        openDevOptions()
+        val entry = findWirelessDebuggingEntry() ?: return false
+        val rowSwitch = entry.parent?.findObject(By.clazz("android.widget.Switch")) ?: return false
+        if (!rowSwitch.isChecked) rowSwitch.click() else log("[UI] 行内开关已处于开态")
+        return true
+    }
+
+    // ── 导航（WIRELESS_DEBUGGING_SETTINGS 深链不存在——清单实证；组件 pm enable）──
+
+    /** 打开无线调试界面（API 30 = 全屏对话框形态；33+ = 子页形态；文本判据两者通吃）。 */
+    private fun openWirelessDebuggingScreen(): Boolean {
+        if (onWirelessDebuggingScreen()) return true
+        openDevOptions()
+        var entry = findWirelessDebuggingEntry()
+        var attempts = 0
+        while (entry == null && attempts < 12) {
+            device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 4, 40)
+            Thread.sleep(400)
+            entry = findWirelessDebuggingEntry()
+            attempts++
+        }
+        if (entry == null) {
+            dumpUiHierarchy("wireless-entry-missing")
+            log("[UI] 开发者选项中未找到「Wireless debugging」条目")
+            return false
+        }
+        entry.click()
+        Thread.sleep(1_200)
+        if (!onWirelessDebuggingScreen()) {
+            dumpUiHierarchy("wireless-screen-not-opened")
+            return false
+        }
+        return true
+    }
+
+    /** 开发者选项深链（setUp 已 pm enable 真身组件——默认 disabled 会落到 DisabledActivity）。 */
+    private fun openDevOptions() {
+        shellCommand("am start -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS")
+        Thread.sleep(1_500)
+    }
+
+    /** 无线调试界面判据：配对入口文本（两种形态都在本界面；开发者选项列表不含它）。 */
+    private fun onWirelessDebuggingScreen(): Boolean = findPairingEntry() != null
 
     private fun findWirelessDebuggingEntry() =
         device.findObject(By.textContains("Wireless debugging"))
             ?: device.findObject(By.textContains("无线调试"))
 
-    /** 无线调试主界面连接地址（IP:Port 展示项；端口以 getprop 为权威、IP 取展示值）。 */
+    private fun findPairingEntry() =
+        device.findObject(By.textContains("Pair device with pairing code"))
+            ?: device.findObject(By.textContains("使用配对码配对设备"))
+
+    // ── 观测层：无线调试界面地址行（对 shell 域唯一可见的端口观测面）────────────
+
+    /** 连接地址：无线调试界面地址行 IP:Port（仅开启时出现）。 */
     private fun readConnectAddress(): Pair<String, Int>? {
-        openWirelessDebuggingSettings()
-        Thread.sleep(800)
-        val address = firstAddressIn(uiTexts())
-        if (address != null) return address
-        // 回退：IP 从接口读（模拟器 wlan0/eth0 形态随版本），端口走系统属性
-        val ip = shellCommand("ip -4 addr show wlan0").split("inet ").getOrNull(1)?.substringBefore("/")?.trim()
-            ?: shellCommand("ip -4 addr show eth0").split("inet ").getOrNull(1)?.substringBefore("/")?.trim()
-        return if (ip != null && ip.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}"))) ip to currentConnectPort() else null
+        if (!openWirelessDebuggingScreen()) return null
+        return waitForValue(10_000) { wirelessAddressOnScreen() }
     }
 
-    // ── 配对弹窗：打开 + 读取（层级 dump 解析——版本无关）─────────────────
+    private fun currentConnectPort(): Int {
+        if (!openWirelessDebuggingScreen()) return 0
+        return wirelessAddressOnScreen()?.second ?: 0
+    }
 
-    /** 返回 (host, pairingPort, code)。 */
+    private fun wirelessAddressOnScreen(): Pair<String, Int>? = firstAddressIn(uiTexts())
+
+    /** 配对弹窗：打开 + 读取（层级 dump 解析——版本无关；返回 (host, pairingPort, code)）。 */
     private fun openPairingDialogAndRead(): Triple<String, Int, String>? {
-        openWirelessDebuggingSettings()
+        if (!openWirelessDebuggingScreen()) return null
         var entry = findPairingEntry()
         if (entry == null) {
             repeat(4) {
@@ -272,10 +343,6 @@ class WirelessSelfConnectMatrixTest {
         if (info == null) dumpUiHierarchy("pairing-dialog-unreadable")
         return info
     }
-
-    private fun findPairingEntry() =
-        device.findObject(By.textContains("Pair device with pairing code"))
-            ?: device.findObject(By.textContains("使用配对码配对设备"))
 
     private fun readPairingInfoFromScreen(): Triple<String, Int, String>? {
         val texts = uiTexts()
@@ -370,7 +437,7 @@ class WirelessSelfConnectMatrixTest {
         return false
     }
 
-    /** 轮询取值：非空即返回；超时返回 null（配对弹窗内容轮询用）。 */
+    /** 轮询取值：非空即返回；超时返回 null（地址行/配对弹窗内容轮询用）。 */
     private fun <T> waitForValue(timeoutMs: Long, probe: () -> T?): T? {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
