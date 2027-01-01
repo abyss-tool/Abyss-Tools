@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,8 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -297,69 +294,9 @@ private fun StompboxBottomBarPreview() {
     }
 }
 
-
-/**
- * 槽位字形（静态图标层 ③ / 取景窗 4c 共用，R02 单一基准）：图标 + 标签
- * 两段列（[NavGlyphRowVerticalPadding] 统一垂直 padding）；[iconScale] 对
- * 整个字形块 `graphicsLayer` 缩放并固定 [TransformOrigin.Center] —— 放大后
- * 几何中心不漂移（旧实现只缩 Icon 且用 -8dp 跨高度补偿，视觉重心上移）。
- */
-@Composable
-internal fun NavGlyph(
-    item: AbyssNavItem,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    iconScale: Float = 1f,
-) {
-    Column(
-        modifier = modifier
-            .then(
-                if (iconScale != 1f) Modifier.graphicsLayer {
-                    scaleX = iconScale
-                    scaleY = iconScale
-                    transformOrigin = TransformOrigin.Center
-                } else Modifier,
-            )
-            .padding(vertical = NavGlyphRowVerticalPadding),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        if (item.badge != null) {
-            BadgedBox(
-                badge = {
-                    Text(
-                        text = item.badge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onError,
-                        modifier = Modifier
-                            .clip(MaterialTheme.shapes.small)
-                            .background(MaterialTheme.colorScheme.error)
-                            .padding(horizontal = 4.dp),
-                    )
-                },
-            ) {
-                GlyphIcon(item, tint)
-            }
-        } else {
-            GlyphIcon(item, tint)
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = item.label,
-            style = MaterialTheme.typography.labelMedium,
-            color = tint,
-        )
-    }
-}
-
-@Composable
-private fun GlyphIcon(item: AbyssNavItem, tint: Color) {
-    Icon(
-        imageVector = item.icon,
-        contentDescription = item.label,
-        tint = tint,
-        modifier = Modifier.size(24.dp),
-    )
-}
+// 槽位字形 NavGlyph / GlyphIcon 的唯一定义在 ThemeBarGlyphs.kt（6a9fa69a 拆出）；
+// 此处的同名副本已删除 —— 同包同签名的两个 internal Composable 会报
+// Overload resolution ambiguity / Conflicting overloads，main 编译即红。
 
 /**
  * ARC-016 §4.4：毛线计数档底栏 —— 悬浮贴纸胶囊（风格卡 §4「floating
