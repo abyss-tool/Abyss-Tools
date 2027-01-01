@@ -34,6 +34,7 @@
 | PR | 分支 | 性质 |
 |---|---|---|
 | #460 | feat/terminal-real-grid | 维护者：Linux 会话真·终端网格渲染（P11-D 期间新开，零触碰） |
+| #496 | feat/ui-icons-motion | Agent（2027-01-01）：深渊图标集（112 枚自绘矢量，50 个工具专属图标）+ 组件层动效（状态色交叉淡入 / 错误态呼吸 / 三态占位入场 / 主题底栏选中过渡）；只动 `core:designsystem` 与 `ToolCatalog` 图标键，零触碰权限引擎；待负责人真机验收，记录见 `docs/implementation/UI/` |
 | #459 | feat/theme-isolation-hub-redesign | 维护者：主题隔离架构 + 主题中心（P11-D 期间新开，零触碰） |
 | #397 / #396 | dependabot | zxing 3.6.0 / zip4j 2.12.0 |
 | #391 | feat/shizuku-toolbox-real-output | 工具箱输出小窗 + 功能页直达（**+9,840/−1,113，移除 12 处授权置灰与门禁卡片，改 `:core:shell`——P11-0 登记 OPEN-1 合并冲突面**；base 落后 main 8 版本） |
