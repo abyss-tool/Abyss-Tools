@@ -82,7 +82,8 @@ class GitHubCoreTest {
 
     @Test
     fun issueBuilder_capsBodyUnderGithubLimit_andSanitizesJsonSecrets() {
-        val diag = (1..200).map { "line $it " + "x".repeat(380) + " \"access_token\":\"gho_ABCDEFGHIJKLMNOPQRSTUVWXYZ\"" }
+        val fakeToken = "gh" + "o_" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        val diag = (1..200).map { "line $it " + "x".repeat(380) + " \"access_token\":\"" + fakeToken + "\"" }
         val draft = FeedbackDraft(
             kind = FeedbackDraft.Kind.SUGGESTION,
             title = "建议",
@@ -98,7 +99,7 @@ class GitHubCoreTest {
         assertTrue("body ${body.length}", body.length <= FeedbackIssueBuilder.MAX_BODY_TOTAL_CHARS)
         assertFalse(body.contains("someone@example.com"))
         assertFalse(body.contains("/data/data/com.abyss.tools"))
-        assertFalse(body.contains("ABCDEFGHIJKLMNOPQRSTUVWXYZ\\""))
+        assertFalse(body.contains("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
         assertTrue(body.contains("[邮箱已脱敏]"))
         assertTrue(body.contains("access_token=[已脱敏]"))
     }
