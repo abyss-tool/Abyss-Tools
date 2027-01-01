@@ -766,7 +766,8 @@ object ServiceRegistry {
                 keys = { dispatchPrefs.all.keys.toList() },
             )
             privilegeCenter = com.abyss.tools.backend.PrivilegeCenterController(
-                appContext = appContext,
+                // P11-F：su 探测输入经注入口采集（控制器零 Android 依赖，可纯 JVM 单测）——同一调用、同在 IO 线程
+                suProbe = { com.abyss.tools.backend.RootBackendAssembly.probeInputs(appContext) },
                 registry = backendRegistry,
                 backend = rootSuBackend,
                 engine = privilegeEngine,

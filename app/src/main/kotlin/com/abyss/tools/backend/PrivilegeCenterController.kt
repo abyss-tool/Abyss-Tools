@@ -1,6 +1,5 @@
 package com.abyss.tools.backend
 
-import android.content.Context
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.device.compose.AdapterRegistryQuery
 import com.abyss.tools.core.device.compose.DeviceDigest
@@ -74,7 +73,14 @@ import kotlinx.coroutines.withContext
  *    通道）+ DiagnosticsLog；**不写命令明文**（auditLine 已保证）。
  */
 class PrivilegeCenterController(
-    private val appContext: Context,
+    /**
+     * su 探测输入采集（宿主注入）。本类唯一的 Android 触点此前是 `Context`（仅用于后台 su 探测）——
+     * P11-F 把它收成注入口后本类可在纯 JVM 下单测（钉选管理 / 损坏拒绝 / 恢复默认），
+     * 与 AGENTS.md 模块纪律 5「Android 侧依赖一律隔离在接口后面」同款。宿主注入的实现在 IO 线程上被调用
+     * （`withContext(Dispatchers.IO)`）。采集抛异常时本次不更新可用性状态（保持上一拍；首次采集即失败则界面仍显示
+     * 「探测中」）；采集成功但 `suPath=null` 才是「无 su」。
+     */
+    private val suProbe: suspend () -> com.abyss.tools.core.privilege.backend.rootsu.RootAvailabilityProbe.RootProbeInputs,
     private val registry: com.abyss.tools.core.privilege.backend.BackendRegistry,
     private val backend: RootSuBackend,
     private val engine: PrivilegeExecutionEngine,
@@ -205,16 +211,16 @@ class PrivilegeCenterController(
     private fun gateConfirmation(): PrivilegeExecutionEngine.UserConfirmation = PrivilegeExecutionEngine.UserConfirmation { operation, backendName ->
         val gate = CompletableDeferred<Boolean>()
         pendingGate = gate
-        _state.value = _state.value.copy(
+        _state.update { it.copy(
             pending = PendingUi(operationTitle = operation.displayName, riskNote = operation.riskNote, backendName = backendName),
-        )
+        ) }
         // 取消安全：等待期间若调度被取消（作用域销毁等），对话框与悬挂的门引用必须一并清理
         try {
             gate.await()
         } finally {
             if (pendingGate === gate) {
                 pendingGate = null
-                _state.value = _state.value.copy(pending = null)
+                _state.update { it.copy(pending = null) }
             }
         }
     }
@@ -335,16 +341,16 @@ class PrivilegeCenterController(
     fun refreshAvailability() {
         scope.launch {
             val inputs = withContext(Dispatchers.IO) {
-                runCatching { RootBackendAssembly.probeInputs(appContext) }.getOrNull() // 理由：探测失败保持上一拍状态（不猜可用）
+                runCatching { suProbe() }.getOrNull() // 理由：探测失败保持上一拍状态（不猜可用）
             } ?: return@launch
             val availability = RootAvailabilityProbe.evaluate(inputs)
-            _state.value = _state.value.copy(
+            _state.update { it.copy(
                 availability = AvailabilityUi(
                     suPath = availability.suPath,
                     families = availability.detectedFamilies.map { it.displayName },
                     probeUsable = availability.probeUsable,
                 ),
-            )
+            ) }
         }
     }
 
@@ -355,7 +361,7 @@ class PrivilegeCenterController(
     fun answerConfirmation(approved: Boolean) {
         val gate = pendingGate ?: return
         pendingGate = null
-        _state.value = _state.value.copy(pending = null)
+        _state.update { it.copy(pending = null) }
         gate.complete(approved)
     }
 
@@ -368,26 +374,26 @@ class PrivilegeCenterController(
             val s = scheduler
             if (s != null) {
                 // P11-D：经统一调度器；P11-E：模式来自钉选偏好（默认 Pin(root-su)——与 P11-D 行为一致）
-                val mode = dispatchModeFor(RootOperation.IDENTITY_PROBE.operationId)
-                    ?: run {
-                        // 钉选记录损坏：不执行、不改用其它模式（提示已写入 lastResultHint）
-                        refreshSessions()
-                        refreshAvailability()
-                        refreshOverviews()
-                        return@launch
-                    }
+                val (mode, _) = resolveDispatchMode(RootOperation.IDENTITY_PROBE.operationId)
+                if (mode == null) {
+                    // 钉选记录损坏：不执行、不改用其它模式（提示已写入 lastResultHint）
+                    refreshSessions()
+                    refreshAvailability()
+                    refreshOverviews()
+                    return@launch
+                }
                 val r = s.dispatch(DispatchRequest(operationId = RootOperation.IDENTITY_PROBE.operationId, mode = mode, requestId = java.util.UUID.randomUUID().toString()), gateConfirmation())
                 recordDispatch(r)
                 when (r) {
                     is DispatchResult.Success -> {
                         // P11-B D2-3：S4 断言缓存 = 进程生命周期内存态（重启清零；仅成功路径写入）
                         lastRootAssertion = r.elevation
-                        _state.value = _state.value.copy(
+                        _state.update { it.copy(
                             lastElevation = r.elevation.label,
                             lastResultHint = "身份断言通过：${r.elevation.label}（会话 ${r.sessionId}）",
-                        )
+                        ) }
                     }
-                    else -> _state.value = _state.value.copy(lastResultHint = "未完成：${r.trace.humanDetail}")
+                    else -> _state.update { it.copy(lastResultHint = "未完成：${r.trace.humanDetail}") }
                 }
             } else {
                 legacyIdentityProbe()
@@ -414,14 +420,14 @@ class PrivilegeCenterController(
             is PrivilegeExecutionEngine.ExecutionResult.Success -> {
                 // P11-B D2-3：S4 断言缓存 = 进程生命周期内存态（重启清零；仅成功路径写入）
                 lastRootAssertion = result.elevation
-                _state.value = _state.value.copy(
+                _state.update { it.copy(
                     lastElevation = result.elevation.label,
                     lastResultHint = "身份断言通过：${result.elevation.label}（会话 ${result.sessionId}）",
-                )
+                ) }
             }
-            is PrivilegeExecutionEngine.ExecutionResult.Rejected -> _state.value = _state.value.copy(
+            is PrivilegeExecutionEngine.ExecutionResult.Rejected -> _state.update { it.copy(
                 lastResultHint = "未完成：${result.humanDetail}",
-            )
+            ) }
         }
     }
 
@@ -442,13 +448,13 @@ class PrivilegeCenterController(
             val s = scheduler
             val note = if (s != null) {
                 // P11-D：经统一调度器（载荷封闭——引擎阶段 0 校验 apkPath 等值）；P11-E：模式来自钉选偏好
-                val mode = dispatchModeFor(RootOperation.NEXUS_DAEMON_START.operationId)
+                val (mode, corrupted) = resolveDispatchMode(RootOperation.NEXUS_DAEMON_START.operationId)
                 val r = if (mode == null) {
-                    // 钉选记录损坏：不执行、不改用其它模式（提示已写入 lastResultHint）
+                    // 钉选记录损坏：不执行、不改用其它模式（提示已写入 lastResultHint；回调取同一次解析的结果，不回读状态）
                     refreshSessions()
                     refreshAvailability()
                     refreshOverviews()
-                    onFinished(_state.value.lastResultHint ?: "钉选记录损坏——未执行")
+                    onFinished(corrupted ?: "钉选记录损坏——未执行")
                     return@launch
                 } else s.dispatch(
                     DispatchRequest(
@@ -490,7 +496,7 @@ class PrivilegeCenterController(
                             })
                 }
             }
-            _state.value = _state.value.copy(lastResultHint = note)
+            _state.update { it.copy(lastResultHint = note) }
             onFinished(note)
             refreshSessions()
             refreshAvailability()
@@ -501,17 +507,20 @@ class PrivilegeCenterController(
     // ── P11-E：钉选管理 + 调度轨迹 ───────────────────────────────────────
 
     /**
-     * 某操作的调度模式：按操作钉选 → 全局默认 → 装配默认。偏好不参与资格判定。
-     * 返回 null = 该操作的钉选记录损坏——**不执行**（不改用其它模式），并写入人话提示用户重新设置。
+     * 解析钉选偏好 → 调度模式（按操作钉选 → 全局默认 → 装配默认；偏好不参与资格判定）。返回「模式 + 损坏提示」：
+     * 记录损坏时模式为 null——**不执行**、不改用其它模式，提示已写入 lastResultHint
+     * **并同时返回**给调用方——回调不得回读状态里的提示（写入与回读之间可能被并发写入的其它提示串台）。
      */
-    private fun dispatchModeFor(operationId: String): DispatchMode? = when (val r = preferences?.resolveStrict(operationId)) {
-        null -> defaultChoice.toDispatchMode()
-        is DispatchChoiceResolution.Resolved -> r.choice.toDispatchMode()
-        is DispatchChoiceResolution.Corrupted -> {
-            _state.update { it.copy(lastResultHint = "钉选记录损坏（${r.key}）——未执行；请在「通道钉选」中重新设置后再试") }
-            null
+    private fun resolveDispatchMode(operationId: String): Pair<DispatchMode?, String?> =
+        when (val r = preferences?.resolveStrict(operationId)) {
+            null -> defaultChoice.toDispatchMode() to null
+            is DispatchChoiceResolution.Resolved -> r.choice.toDispatchMode() to null
+            is DispatchChoiceResolution.Corrupted -> {
+                val hint = "钉选记录损坏（${r.key}）——未执行；请在「通道钉选」中重新设置后再试"
+                _state.update { it.copy(lastResultHint = hint) }
+                null to hint
+            }
         }
-    }
 
     /**
      * 设置某操作的钉选（UI 显式动作）。只接受目录内操作与已注册后端——不合法即拒绝、不写入。
@@ -523,10 +532,42 @@ class PrivilegeCenterController(
         return persistChoice(operationId, choice, "已设置为「${choiceText(choice)}」")
     }
 
-    /** 清除某操作的钉选（回落全局默认）。 */
+    /**
+     * 恢复默认（UI「恢复默认」）：清除本操作的单独钉选，回落全局默认 / 装配默认。
+     *
+     * P11-F · F-02：**全局默认记录损坏时一并清除**——此前只清按操作键，全局键损坏时界面显示
+     * 「恢复默认」却恢复不了，且仍提示「已恢复默认」。恢复结果经重新解析核实后才提示成功；写入失败 /
+     * 恢复不完整如实提示，不假装成功。只接受目录内操作。
+     *
+     * @return 请求已受理（写入与核实在后台协程进行，结果经 `lastResultHint` 如实呈现）；目录外操作 / 偏好存储
+     * 未装配时返回 false 且不写入。
+     */
     fun clearDispatchChoice(operationId: String): Boolean {
         if (catalog.find(operationId) == null) return rejectPinChange("未知操作")
-        return persistChoice(operationId, null, "已恢复默认")
+        val store = preferences ?: return rejectPinChange("偏好存储未装配")
+        scope.launch {
+            // 理由：恢复写入失败须转成用户可见提示而非崩溃——失败在下方如实呈现，不吞没
+            val written = withContext(Dispatchers.IO) { runCatching { store.restoreDefault(operationId) } }
+            val title = operationTitle(operationId)
+            // 核实：恢复后该操作必须解析到「非单独钉选」的有效选择（全局键损坏也已清除）才算恢复成功
+            when (val resolution = store.resolveStrict(operationId)) {
+                is DispatchChoiceResolution.Resolved if written.isSuccess && !resolution.overridden ->
+                    _state.update { it.copy(lastResultHint = "已恢复默认（$title）") }
+                else -> _state.update { it.copy(lastResultHint = "恢复默认未完成（$title）：${restoreFailureNote(written, resolution)}") }
+            }
+            refreshPins()
+        }
+        return true
+    }
+
+    /** 恢复失败人话：写入失败 / 记录仍损坏 / 单独钉选未清除——如实组合，不猜测。 */
+    private fun restoreFailureNote(written: Result<Unit>, resolution: DispatchChoiceResolution): String {
+        val writeNote = written.exceptionOrNull()?.let { "写入失败（${it::class.simpleName ?: "Exception"}），请重试" }
+        val stateNote = when (resolution) {
+            is DispatchChoiceResolution.Corrupted -> "钉选记录仍损坏（${resolution.key}）"
+            is DispatchChoiceResolution.Resolved -> if (resolution.overridden) "单独钉选未被清除" else null
+        }
+        return listOfNotNull(writeNote, stateNote).joinToString("；").ifBlank { "结果未核实，请重试" }
     }
 
     /** 输入校验失败：如实写入提示（UI 立即可见），不写入偏好。 */
@@ -616,19 +657,19 @@ class PrivilegeCenterController(
 
     /** 会话快照刷新（执行后 / 进入页面）。 */
     fun refreshSessions() {
-        _state.value = _state.value.copy(
-            enginePhase = engine.currentState(RootSuBackend.BACKEND_ID).name,
-            sessions = runCatching { sessionStore.recent(8) }.getOrDefault(emptyList()), // 理由：读档失败按空列表（不阻断展示）
-        )
+        // 理由：`update` 的 lambda 在 CAS 竞争下可能被重跑——读档放在 lambda 外，lambda 内只做拷贝
+        val phase = engine.currentState(RootSuBackend.BACKEND_ID).name
+        val recent = runCatching { sessionStore.recent(8) }.getOrDefault(emptyList()) // 理由：读档失败按空列表（不阻断展示）
+        _state.update { it.copy(enginePhase = phase, sessions = recent) }
     }
 
     /** 研究登记刷新（注册表快照——只读展示，无执行面）。 */
     fun refreshResearch() {
-        _state.value = _state.value.copy(
-            research = registry.byTrack(BackendTrack.TEMPORARY_ROOT_RESEARCH).map {
-                it.metadata().displayName to it.metadata().verificationStatus.name
-            },
-        )
+        // 同上：注册表快照在 lambda 外读取
+        val research = registry.byTrack(BackendTrack.TEMPORARY_ROOT_RESEARCH).map {
+            it.metadata().displayName to it.metadata().verificationStatus.name
+        }
+        _state.update { it.copy(research = research) }
     }
 
     /**
@@ -648,7 +689,7 @@ class PrivilegeCenterController(
                     null
                 }
             }
-            _state.value = _state.value.copy(overviews = rows)
+            _state.update { it.copy(overviews = rows) }
             refreshPins()
         }
     }
