@@ -1,6 +1,5 @@
 package com.abyss.tools.backend
 
-import android.content.Context
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.device.compose.AdapterRegistryQuery
 import com.abyss.tools.core.device.compose.DeviceDigest
@@ -74,7 +73,12 @@ import kotlinx.coroutines.withContext
  *    通道）+ DiagnosticsLog；**不写命令明文**（auditLine 已保证）。
  */
 class PrivilegeCenterController(
-    private val appContext: Context,
+    /**
+     * su 探测输入采集（宿主注入）。本类唯一的 Android 触点此前是 `Context`（仅用于后台 su 探测）——
+     * P11-F 把它收成注入口后本类可在纯 JVM 下单测（钉选管理 / 损坏拒绝 / 恢复默认），
+     * 与 AGENTS.md 模块纪律 5「Android 侧依赖一律隔离在接口后面」同款。
+     */
+    private val suProbe: suspend () -> com.abyss.tools.core.privilege.backend.rootsu.RootAvailabilityProbe.RootProbeInputs,
     private val registry: com.abyss.tools.core.privilege.backend.BackendRegistry,
     private val backend: RootSuBackend,
     private val engine: PrivilegeExecutionEngine,
@@ -205,16 +209,16 @@ class PrivilegeCenterController(
     private fun gateConfirmation(): PrivilegeExecutionEngine.UserConfirmation = PrivilegeExecutionEngine.UserConfirmation { operation, backendName ->
         val gate = CompletableDeferred<Boolean>()
         pendingGate = gate
-        _state.value = _state.value.copy(
+        _state.update { it.copy(
             pending = PendingUi(operationTitle = operation.displayName, riskNote = operation.riskNote, backendName = backendName),
-        )
+        ) }
         // 取消安全：等待期间若调度被取消（作用域销毁等），对话框与悬挂的门引用必须一并清理
         try {
             gate.await()
         } finally {
             if (pendingGate === gate) {
                 pendingGate = null
-                _state.value = _state.value.copy(pending = null)
+                _state.update { it.copy(pending = null) }
             }
         }
     }
@@ -335,16 +339,16 @@ class PrivilegeCenterController(
     fun refreshAvailability() {
         scope.launch {
             val inputs = withContext(Dispatchers.IO) {
-                runCatching { RootBackendAssembly.probeInputs(appContext) }.getOrNull() // 理由：探测失败保持上一拍状态（不猜可用）
+                runCatching { suProbe() }.getOrNull() // 理由：探测失败保持上一拍状态（不猜可用）
             } ?: return@launch
             val availability = RootAvailabilityProbe.evaluate(inputs)
-            _state.value = _state.value.copy(
+            _state.update { it.copy(
                 availability = AvailabilityUi(
                     suPath = availability.suPath,
                     families = availability.detectedFamilies.map { it.displayName },
                     probeUsable = availability.probeUsable,
                 ),
-            )
+            ) }
         }
     }
 
@@ -355,7 +359,7 @@ class PrivilegeCenterController(
     fun answerConfirmation(approved: Boolean) {
         val gate = pendingGate ?: return
         pendingGate = null
-        _state.value = _state.value.copy(pending = null)
+        _state.update { it.copy(pending = null) }
         gate.complete(approved)
     }
 
@@ -382,12 +386,12 @@ class PrivilegeCenterController(
                     is DispatchResult.Success -> {
                         // P11-B D2-3：S4 断言缓存 = 进程生命周期内存态（重启清零；仅成功路径写入）
                         lastRootAssertion = r.elevation
-                        _state.value = _state.value.copy(
+                        _state.update { it.copy(
                             lastElevation = r.elevation.label,
                             lastResultHint = "身份断言通过：${r.elevation.label}（会话 ${r.sessionId}）",
-                        )
+                        ) }
                     }
-                    else -> _state.value = _state.value.copy(lastResultHint = "未完成：${r.trace.humanDetail}")
+                    else -> _state.update { it.copy(lastResultHint = "未完成：${r.trace.humanDetail}") }
                 }
             } else {
                 legacyIdentityProbe()
@@ -414,14 +418,14 @@ class PrivilegeCenterController(
             is PrivilegeExecutionEngine.ExecutionResult.Success -> {
                 // P11-B D2-3：S4 断言缓存 = 进程生命周期内存态（重启清零；仅成功路径写入）
                 lastRootAssertion = result.elevation
-                _state.value = _state.value.copy(
+                _state.update { it.copy(
                     lastElevation = result.elevation.label,
                     lastResultHint = "身份断言通过：${result.elevation.label}（会话 ${result.sessionId}）",
-                )
+                ) }
             }
-            is PrivilegeExecutionEngine.ExecutionResult.Rejected -> _state.value = _state.value.copy(
+            is PrivilegeExecutionEngine.ExecutionResult.Rejected -> _state.update { it.copy(
                 lastResultHint = "未完成：${result.humanDetail}",
-            )
+            ) }
         }
     }
 
@@ -490,7 +494,7 @@ class PrivilegeCenterController(
                             })
                 }
             }
-            _state.value = _state.value.copy(lastResultHint = note)
+            _state.update { it.copy(lastResultHint = note) }
             onFinished(note)
             refreshSessions()
             refreshAvailability()
@@ -523,10 +527,39 @@ class PrivilegeCenterController(
         return persistChoice(operationId, choice, "已设置为「${choiceText(choice)}」")
     }
 
-    /** 清除某操作的钉选（回落全局默认）。 */
+    /**
+     * 恢复默认（UI「恢复默认」）：清除本操作的单独钉选，回落全局默认 / 装配默认。
+     *
+     * P11-F · F-02：**全局默认记录损坏时一并清除**——此前只清按操作键，全局键损坏时界面显示
+     * 「恢复默认」却恢复不了，且仍提示「已恢复默认」。恢复结果经重新解析核实后才提示成功；写入失败 /
+     * 恢复不完整如实提示，不假装成功。只接受目录内操作。
+     */
     fun clearDispatchChoice(operationId: String): Boolean {
         if (catalog.find(operationId) == null) return rejectPinChange("未知操作")
-        return persistChoice(operationId, null, "已恢复默认")
+        val store = preferences ?: return rejectPinChange("偏好存储未装配")
+        scope.launch {
+            // 理由：恢复写入失败须转成用户可见提示而非崩溃——失败在下方如实呈现，不吞没
+            val written = withContext(Dispatchers.IO) { runCatching { store.restoreDefault(operationId) } }
+            val title = operationTitle(operationId)
+            // 核实：恢复后该操作必须解析到「非单独钉选」的有效选择（全局键损坏也已清除）才算恢复成功
+            when (val resolution = store.resolveStrict(operationId)) {
+                is DispatchChoiceResolution.Resolved if written.isSuccess && !resolution.overridden ->
+                    _state.update { it.copy(lastResultHint = "已恢复默认（$title）") }
+                else -> _state.update { it.copy(lastResultHint = "恢复默认未完成（$title）：${restoreFailureNote(written, resolution)}") }
+            }
+            refreshPins()
+        }
+        return true
+    }
+
+    /** 恢复失败人话：写入失败 / 记录仍损坏 / 单独钉选未清除——如实组合，不猜测。 */
+    private fun restoreFailureNote(written: Result<Unit>, resolution: DispatchChoiceResolution): String {
+        val writeNote = written.exceptionOrNull()?.let { "写入失败（${it::class.simpleName}），请重试" }
+        val stateNote = when (resolution) {
+            is DispatchChoiceResolution.Corrupted -> "钉选记录仍损坏（${resolution.key}）"
+            is DispatchChoiceResolution.Resolved -> if (resolution.overridden) "单独钉选未被清除" else null
+        }
+        return listOfNotNull(writeNote, stateNote).joinToString("；").ifBlank { "结果未核实，请重试" }
     }
 
     /** 输入校验失败：如实写入提示（UI 立即可见），不写入偏好。 */
@@ -616,19 +649,19 @@ class PrivilegeCenterController(
 
     /** 会话快照刷新（执行后 / 进入页面）。 */
     fun refreshSessions() {
-        _state.value = _state.value.copy(
+        _state.update { it.copy(
             enginePhase = engine.currentState(RootSuBackend.BACKEND_ID).name,
             sessions = runCatching { sessionStore.recent(8) }.getOrDefault(emptyList()), // 理由：读档失败按空列表（不阻断展示）
-        )
+        ) }
     }
 
     /** 研究登记刷新（注册表快照——只读展示，无执行面）。 */
     fun refreshResearch() {
-        _state.value = _state.value.copy(
+        _state.update { it.copy(
             research = registry.byTrack(BackendTrack.TEMPORARY_ROOT_RESEARCH).map {
                 it.metadata().displayName to it.metadata().verificationStatus.name
             },
-        )
+        ) }
     }
 
     /**
@@ -648,7 +681,7 @@ class PrivilegeCenterController(
                     null
                 }
             }
-            _state.value = _state.value.copy(overviews = rows)
+            _state.update { it.copy(overviews = rows) }
             refreshPins()
         }
     }
