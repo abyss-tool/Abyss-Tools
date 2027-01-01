@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import com.abyss.tools.ServiceRegistry
 import com.abyss.tools.backend.WirelessKeyStoreAssembly
 import com.abyss.tools.core.shell.wireless.AdbKeyManager
 import com.abyss.tools.core.shell.wireless.WirelessAdb
@@ -167,6 +168,15 @@ class WirelessSelfConnectMatrixTest {
         assertTrue("[PROTO] 身份应为 shell 域 uid=2000（能力边界：恒非 root）", idResult.stdout.contains("uid=2000"))
         assertTrue("[PROTO] id 读回不得为 root（uid=0 即严重越界）", !idResult.stdout.contains("uid=0("))
         log("场景②⑩ 连接 + id 断言 ✓：${idResult.stdout.trim()}")
+
+        // ── 全链：经无线连接拉起归墟常驻服务（与用户「连接并启动」同一条生产路径），再停用 ──
+        val startNote = kotlinx.coroutines.runBlocking { ServiceRegistry.startViaWireless(connectAddress.first, connectPort) }
+        assertTrue("[PROTO] 经无线连接启动归墟应成功：$startNote", !startNote.contains("没有成功"))
+        val daemonUid = ServiceRegistry.nexusRuntime.state.value.uid
+        assertEquals("[PROTO] 归墟常驻服务应以 shell 身份运行（uid=2000）", 2000, daemonUid)
+        log("全链：应用内配对 → 连接 → 启动归墟 → Binder 就绪 ✓（uid=$daemonUid）")
+        val stopNote = kotlinx.coroutines.runBlocking { ServiceRegistry.nexusRuntime.shutdown() }
+        log("全链收尾：停用归墟常驻服务 ${if (stopNote.isSuccess) "成功" else "失败（${stopNote.exceptionOrNull()?.message}）"}")
 
         // ── 场景⑥：关闭无线调试（系统侧）→ 命令必须失败（断线 fail-closed）──
         assertTrue("[UI] 无线调试应可关闭", setWirelessDebugging(enabled = false))
