@@ -75,10 +75,10 @@ object VerifiedShellActions {
         honestLabel = "真实开关 · 与系统快捷设置等价",
     )
 
-    /** 机型档案导出（L2/L3）：仅档案文件，无 Hook 消费方（N-SBX-001 未落地）。 */
+    /** 机型档案导出：仅档案文件（消费方是 Xposed 模块入口，见 feature:disguise 的 ModelSpoofModule，导出文件本身不触发注入）。 */
     val MODEL_PROFILE_SCOPE = EffectScope(
         target = "本应用私有目录内的档案文件（JSON）",
-        visibleTo = "无人 —— 待沙箱 Hook 层（N-SBX-001）消费后才对目标 App 生效",
+        visibleTo = "无人 —— 导出文件只是数据副本；对目标 App 生效走 LSPatch / LSPosed 模块注入，与本文件无关",
         invalidatedBy = setOf("档案被删除 / 覆盖"),
         needsGuard = false,
         honestLabel = "仅导出 · 已生成档案 ≠ 已生效",

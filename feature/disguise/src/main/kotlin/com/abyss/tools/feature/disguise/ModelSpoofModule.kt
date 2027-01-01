@@ -53,10 +53,13 @@ class ModelSpoofModule : IXposedHookLoadPackage {
     private fun injectSafely(param: XC_MethodHook.MethodHookParam, packageName: String) {
         try {
             // 只处理 Application：Service / Receiver 等其它 ContextWrapper 直接放行
-            val app = param.thisObject as? Application ?: return
+            if (param.thisObject !is Application) return
             val ctx = param.args.getOrNull(0) as? Context ?: return
-            if (app.packageName != packageName) {
-                log("Application 包名 ${app.packageName} 与加载包名 $packageName 不符，跳过")
+            // 为什么包名取自实参 ContextImpl：本回调是 beforeHookedMethod，此时
+            // attachBaseContext 尚未执行，Application 自身的 mBase 仍为 null ——
+            // 读 app.packageName 会 NPE 并被下面的 catch 吞掉，注入将永远不发生。
+            if (ctx.packageName != packageName) {
+                log("Application 包名 ${ctx.packageName} 与加载包名 $packageName 不符，跳过")
                 return
             }
             inject(ctx, packageName)
