@@ -128,10 +128,17 @@ class AndroidPrivilegeProbe(
         notes += environmentNotes(accessibilityEnabled = accEnabled)
 
         // ── 归墟运行态（N-NXS-001 FR-003：并入同一份快照，不另起权限 Flow）────
-        //    读取失败按「未探测」处理（fail-closed：不把读不到说成就绪）；只作展示与诊断，
-        //    不参与上面的能力判定 —— 放行仍唯一走 PrivilegeSnapshot.allows。
+        //    读取失败按「未探测」处理（fail-closed：不把读不到说成就绪）。
         val nexus = runCatching { nexusState() }.getOrDefault(NexusFacet.UNPROBED)
 
+        // ── 内置特权：归墟常驻服务能执行命令时，shell 级能力由归墟提供 ──────
+        //    SHIZUKU_SHELL 在全仓的语义是「有 shell 级执行通道」；归墟就绪且自报
+        //    NEW_PROCESS 时同样成立，与 Shizuku 是否安装无关。通道实际由谁提供见
+        //    快照里的 shizuku / nexus 两个展示面。
+        if (Capability.SHIZUKU_SHELL !in capabilities && nexus.execReady) {
+            capabilities += Capability.SHIZUKU_SHELL
+            reasons.remove(Capability.SHIZUKU_SHELL)
+        }
         // ── 设备环境读数（N-DPR-001 §5，P3）：同款 facet 并入，只作展示 ──
         //    读取失败按「未探测」处理；同样不参与能力判定。
         val device = runCatching { deviceState() }.getOrDefault(DeviceFacet.UNPROBED)

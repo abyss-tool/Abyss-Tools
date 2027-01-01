@@ -318,7 +318,7 @@ class AnurCapabilityGateway(
         val provider = availability.firstAvailable(spec.providers) ?: run {
             return deny(
                 ctx, spec.tag, summary, AnurDecision.DENY_UNAVAILABLE,
-                "需要 Shizuku 或 Root（当前 Shizuku ${if (availability.shizuku) "可用" else "不可用"} / Root ${if (availability.root) "可用" else "不可用"}）",
+                "需要 shell 级特权通道（内置特权或 Shizuku）或 Root（当前特权通道 ${if (availability.shizuku) "可用" else "不可用"} / Root ${if (availability.root) "可用" else "不可用"}）",
             )
         }
         if (!availability.supportsSdk(spec.minSdk)) {

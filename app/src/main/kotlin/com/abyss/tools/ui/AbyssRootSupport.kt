@@ -9,14 +9,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import com.abyss.tools.core.shell.ChannelProvider
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.feature.dashboard.ShizukuUi
 
 /** core:shell 状态 → 仪表盘徽章语义。 */
 internal fun ShizukuStatus.toShizukuUi(): ShizukuUi = when (val s = this) {
     ShizukuStatus.NotRunning -> ShizukuUi.NotRunning
-    is ShizukuStatus.Running ->
-        if (s.authorized) ShizukuUi.Authorized else ShizukuUi.RunningUnauthorized
+    is ShizukuStatus.Running -> when {
+        // ADR-025：归墟在提供通道时不说「Shizuku 已授权」，按实际通道说话
+        s.provider == ChannelProvider.NEXUS -> ShizukuUi.BuiltinReady
+        s.authorized -> ShizukuUi.Authorized
+        else -> ShizukuUi.RunningUnauthorized
+    }
 }
 
 /**

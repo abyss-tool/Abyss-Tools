@@ -9,9 +9,7 @@ import android.os.SystemClock
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.shell.BatteryCommands
 import com.abyss.tools.core.shell.ShellExecOptions
-import com.abyss.tools.core.shell.ShizukuMonitor
-import com.abyss.tools.core.shell.ShizukuShellGateway
-import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.shell.ShellGatewayHub
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -79,7 +77,8 @@ class DisguiseBootReceiver : BroadcastReceiver() {
 
     private suspend fun attemptRestore(context: Context, attempt: Int) {
         val settings = DisguiseSettings(context)
-        val authorized = (ShizukuMonitor.current() as? ShizukuStatus.Running)?.authorized == true
+        // ADR-025：内置特权就绪或 Shizuku 已授权都算通道可用，不再只看 Shizuku
+        val authorized = ShellGatewayHub.isReady()
         val decision = DisguiseBootPolicy.decide(
             signalOptIn = settings.signalRestoreOnBoot,
             signalActive = settings.signalActive,
@@ -129,7 +128,7 @@ class DisguiseBootReceiver : BroadcastReceiver() {
                 }
                 // SHL-008：L1 门限重放（写后回读校验内置；结果如实入诊断日志）。
                 if (BootRestoreAction.REAPPLY_THRESHOLD in decision.actions) {
-                    val outcome = ThresholdReplayCoordinator.replay(ShizukuShellGateway.shared)
+                    val outcome = ThresholdReplayCoordinator.replay(ShellGatewayHub.gateway())
                     DiagnosticsLog.info(
                         DiagnosticsLog.Kind.SHIZUKU,
                         ThresholdReplayPolicy.REPLAY_TAG,
@@ -153,7 +152,7 @@ class DisguiseBootReceiver : BroadcastReceiver() {
      * 失败如实入日志，绝不假装成功）。成功后按守护偏好拉起持续保持。
      */
     private suspend fun reapplyBattery(context: Context, settings: DisguiseSettings) {
-        val gateway = ShizukuShellGateway.shared
+        val gateway = ShellGatewayHub.gateway()
         val commands = buildList {
             add(BatteryCommands.setLevel(settings.batteryLevel))
             add(BatteryCommands.setStatus(settings.batteryStatus))

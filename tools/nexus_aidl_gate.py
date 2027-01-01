@@ -7,12 +7,14 @@ AIDL 与 Parcelable 数据类统一落在 `core/linux-runtime/src/main/aidl`（�
 AIDL 唯一白名单目录，N-LANG-001 §3.1）；:app 侧只保留映射与实现：
   A-1  契约文件唯一：`INexusRuntime.aidl` / `NexusSessionGrantData.aidl` /
        `NexusCapabilityData.aidl` / `CallerIdentityData.aidl` /
-       `NexusRuntimeInfoData.aidl` 各只允许一份（按 basename 全仓查重）。
+       `NexusRuntimeInfoData.aidl` / `NexusExecResultData.aidl` 各只允许一份
+       （按 basename 全仓查重）。
   A-2  方法清单：`INexusRuntime` 必须声明 getRuntimeInfo / issueGrant /
-       revokeGrant / isAlive 四个方法。
-  A-3  字段清单：四个 Parcelable 数据类的字段顺序必须与契约一致
+       revokeGrant / isAlive / exec / readExecOutput 六个方法
+       （exec 与 readExecOutput 是归墟执行通道，脱离 Shizuku 的关键）。
+  A-3  字段清单：五个 Parcelable 数据类的字段顺序必须与契约一致
        （grantId / certDigest / uid / packageName / capabilities /
-       issuedAtEpochMs / ttlMs 等）。
+       issuedAtEpochMs / ttlMs / execId / exitCode 等）。
   A-4  禁止反射替代契约：归墟包内不得出现 DexClassLoader/PathClassLoader。
 
 用法：
@@ -40,8 +42,9 @@ EXPECTED_FILES = (
     "NexusCapabilityData.aidl",
     "CallerIdentityData.aidl",
     "NexusRuntimeInfoData.aidl",
+    "NexusExecResultData.aidl",
 )
-REQUIRED_METHODS = ("getRuntimeInfo", "issueGrant", "revokeGrant", "isAlive")
+REQUIRED_METHODS = ("getRuntimeInfo", "issueGrant", "revokeGrant", "isAlive", "exec", "readExecOutput", "shutdown")
 FORBIDDEN_REFLECTION = re.compile(r"\b(?:DexClassLoader|PathClassLoader)\b")
 
 FIELD_CONTRACTS = {
@@ -52,6 +55,10 @@ FIELD_CONTRACTS = {
         "capabilities", "issuedAtEpochMs", "ttlMs",
     ],
     "NexusRuntimeInfoData": ["pid", "uid", "niceName", "alive", "phase", "capabilities"],
+    "NexusExecResultData": [
+        "execId", "exitCode", "stdout", "stderr", "stdoutLength", "stderrLength",
+        "truncated", "timedOut", "streamAbandoned",
+    ],
 }
 
 
@@ -147,9 +154,13 @@ interface INexusRuntime {
     NexusSessionGrantData issueGrant(in CallerIdentityData caller, in NexusCapabilityData required);
     void revokeGrant(String grantId);
     boolean isAlive();
+    NexusExecResultData exec(in NexusSessionGrantData grant, String command, long timeoutMs, int maxStreamBytes);
+    String readExecOutput(String execId, int stream, int offset);
+    void shutdown();
 }
 """
-    check("四方法齐全通过", not check_methods(good_interface), str(check_methods(good_interface)))
+    check("七方法齐全通过", not check_methods(good_interface), str(check_methods(good_interface)))
+    check("缺执行方法必须被拒", bool(check_methods("interface INexusRuntime { boolean isAlive(); void exec(); }")))
     check("缺方法必须被拒", bool(check_methods("interface INexusRuntime { boolean isAlive(); }")))
 
     good_fields = """
@@ -177,6 +188,17 @@ data class NexusRuntimeInfoData(
     val alive: Boolean,
     val phase: String,
     val capabilities: IntArray,
+) : Parcelable
+data class NexusExecResultData(
+    val execId: String,
+    val exitCode: Int,
+    val stdout: String,
+    val stderr: String,
+    val stdoutLength: Int,
+    val stderrLength: Int,
+    val truncated: Boolean,
+    val timedOut: Boolean,
+    val streamAbandoned: Boolean,
 ) : Parcelable
 """
     check("grant 字段顺序通过", not check_fields(good_fields), str(check_fields(good_fields)))
@@ -217,7 +239,7 @@ def main() -> int:
         for e in errors:
             print(f"  · {e}", file=sys.stderr)
         return 1
-    print("✅ nexus_aidl_gate 通过：契约唯一 / 四方法齐全 / 字段顺序一致 / 无反射替代")
+    print("✅ nexus_aidl_gate 通过：契约唯一 / 六方法齐全 / 字段顺序一致 / 无反射替代")
     return 0
 
 

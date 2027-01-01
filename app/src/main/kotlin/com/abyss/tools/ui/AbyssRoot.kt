@@ -224,6 +224,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.sign
 import com.abyss.tools.feature.widgets.WidgetStudioScreen
+import com.abyss.tools.core.designsystem.component.ExecConsoleWindow
 import com.abyss.tools.core.designsystem.glass.GlassLayerBackdrop
 
 /**
@@ -247,6 +248,14 @@ fun AbyssRoot(
     onOpenCapability: (Capability) -> Unit = {},
 ) {
     val registry = ServiceRegistry
+    // 内置特权为主：「去授权」缺少 shell 级通道时落到归墟控制台（取走即清空）
+    val pendingScreen by ServiceRegistry.pendingScreen.collectAsState()
+    LaunchedEffect(pendingScreen) {
+        if (pendingScreen == ServiceRegistry.PENDING_SCREEN_NEXUS) {
+            ServiceRegistry.pendingScreen.value = null
+            backStack.push(Screen.Nexus)
+        }
+    }
     // v0.9.6：glassEnabled 保留参数位用于 API 能力降级；单次会话内 runCatching
     // 单项降级（blur/lens/renderEffect 各自守卫），不再由跨会话断路器控制。
     val backdrop: GlassLayerBackdrop? = if (glassEnabled) rememberAbyssBackdrop() else null
@@ -1083,6 +1092,17 @@ fun AbyssRoot(
                                     onReprobeDevice = { registry.deviceRepositoryOrNull()?.refresh() },
                                     onRunIdentityProbe = { registry.privilegeCenterOrNull()?.runIdentityProbe() },
                                     onAnswerConfirmation = { registry.privilegeCenterOrNull()?.answerConfirmation(it) },
+                                    shellChannelReady = privilegeSnapshot.has(com.abyss.tools.core.common.Capability.SHIZUKU_SHELL),
+                                    onPairWireless = { host, port, code -> registry.pairWireless(host, port, code) },
+                                    onStartWireless = { host, port -> registry.startViaWireless(host, port) },
+                                    onGrantPrivilege = { registry.grantBuiltinPrivilege(it) },
+                                    onAuthorizeBuiltin = { kindKey, host, port -> registry.authorizeBuiltin(kindKey, host, port) },
+                                    onVerifyBuiltin = { registry.verifyBuiltin() },
+                                    onRevokeBuiltin = { registry.revokeBuiltin() },
+                                    onAuthorizeWirelessChannel = { host, connectPort, pairingPort, code ->
+                                        registry.authorizeWirelessChannel(host, connectPort, pairingPort, code)
+                                    },
+                                    onDisconnectWirelessChannel = { registry.disconnectWirelessChannel() },
                                     onPinAction = { action -> registry.privilegeCenterOrNull()?.applyPinAction(action) }, // P11-E：钉选管理（双壳成对）
                                 )
                             }
@@ -1262,6 +1282,25 @@ fun AbyssRoot(
                 pagerSync = pagerSync,
                 effectiveBackdrop = effectiveBackdrop,
                 navIndicatorStyle = settings.navIndicatorStyle,
+            )
+
+            // 执行输出小窗（可最小化）：任何经特权通道执行的命令都有可见的逐行输出与
+            // 失败原因；有底部玻璃栏时让出栏位。
+            val consoleLift = when {
+                !(backStack.showBottomBar && compactWidth) -> 0.dp
+                LocalMonoTheme.current -> 76.dp
+                LocalHudTheme.current != null -> 0.dp
+                else -> AbyssBottomBarHeight + 20.dp
+            }
+            ExecConsoleWindow(
+                state = registry.execConsole,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = consoleLift),
+                onRequestPermission = onRequestShizukuPermission,
+                onOpenShizuku = onOpenShizuku,
+                onOpenNexus = { backStack.push(Screen.Nexus) },
             )
         }
         }

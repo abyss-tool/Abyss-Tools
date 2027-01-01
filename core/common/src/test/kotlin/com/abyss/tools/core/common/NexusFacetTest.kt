@@ -97,4 +97,20 @@ class NexusFacetTest {
         assertEquals(NexusFacet.UNPROBED, PrivilegeSnapshot().nexus)
         assertFalse(PrivilegeSnapshot().nexus.probed)
     }
+
+    @Test
+    fun `就绪且自报 NEW_PROCESS 才算可执行`() {
+        val probedAt = 1_000L
+        fun facet(caps: Set<String>) = NexusFacet(
+            phase = NexusFacet.PHASE_READY,
+            capabilities = caps,
+            probedAtEpochMs = probedAt,
+        )
+        assertFalse("只就绪但没有 NEW_PROCESS 不能执行命令", facet(setOf("REMOTE_BINDER", "USER_SERVICE")).execReady)
+        assertTrue(facet(setOf("REMOTE_BINDER", "USER_SERVICE", NexusFacet.CAP_NEW_PROCESS)).execReady)
+        assertFalse(
+            "未探测不算可执行",
+            NexusFacet(phase = NexusFacet.PHASE_READY, capabilities = setOf(NexusFacet.CAP_NEW_PROCESS)).execReady,
+        )
+    }
 }
