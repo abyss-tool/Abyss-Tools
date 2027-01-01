@@ -143,6 +143,7 @@ dependencies {
     implementation(project(":core:appearance")) // ARC-013：AbyssRoot 背景层 + LocalAppearanceSettings 注入
     implementation(project(":core:wallpaper-bridge")) // N-WP-008 M0：T0 透传（FLAG_SHOW_WALLPAPER）+ T1 语义色接线
     implementation(project(":core:update"))
+    implementation(project(":core:github"))
     implementation(project(":core:plugin"))
     implementation(project(":core:shell"))
     implementation(project(":core:privilege"))

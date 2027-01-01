@@ -13,6 +13,7 @@ object SettingsSections {
     const val PERMISSION = "permission"
     const val APPEARANCE = "appearance"
     const val UPDATE = "update"
+    const val ACCOUNT = "account"
     const val SESSION = "session"
     const val DIAGNOSTICS = "diagnostics"
     const val ABOUT = "about"
@@ -28,6 +29,7 @@ object SettingsSections {
         Entry(PERMISSION, "security", "权限"),
         Entry(APPEARANCE, "wallpaper", "界面"),
         Entry(UPDATE, "update", "更新"),
+        Entry(ACCOUNT, "group", "账号"),
         Entry(SESSION, "history", "会话"),
         // U3 收口（M3E 改版 §5 诊断中心行）：DiagnosticsLog 首个真实渲染页
         Entry(DIAGNOSTICS, "bug_report", "诊断"),

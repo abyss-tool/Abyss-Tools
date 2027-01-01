@@ -17,13 +17,14 @@ import org.junit.Test
 class SettingsSectionsTest {
 
     @Test
-    fun `分区注册表 —— 六分区 id 与常量一一对应`() {
+    fun `分区注册表 —— 七分区 id 与常量一一对应`() {
         val ids = SettingsSections.ALL.map { it.id }
         assertEquals(
             listOf(
                 SettingsSections.PERMISSION,
                 SettingsSections.APPEARANCE,
                 SettingsSections.UPDATE,
+                SettingsSections.ACCOUNT,
                 SettingsSections.SESSION,
                 SettingsSections.DIAGNOSTICS,
                 SettingsSections.ABOUT,

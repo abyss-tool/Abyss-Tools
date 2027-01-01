@@ -43,6 +43,7 @@ rootProject.name = "abyss-tools"
 // :core:designsystem       M3 主题 + 液态玻璃组件库（GlassSurface / 玻璃底栏）
 // :core:appearance         外观背景层（ARC-013：契约 / StackBlurKernel 纯 JVM 内核 + 解码缓存 / AppearanceBackdrop）
 // :core:update             补丁更新引擎（version.json/patches.json 客户端 + 补丁应用）
+// :core:github             GitHub OAuth 授权码 + PKCE(S256) / Device Flow 纯 JVM 协议内核
 // :core:plugin             插件框架（仓库索引拉取 / 安装器 / 插件补丁通道）
 // :core:shell              Shizuku 执行层（伪装四件套 / 内置工具的 adb shell 通道）
 // :core:privilege          归墟契约（N-NXS-002：能力面 / 快照 / grant 纯 JVM，零 Android 依赖）
@@ -60,6 +61,7 @@ include(":core:designsystem")
 include(":core:appearance") // ARC-013：外观背景层（自定义背景 + 静态预模糊，纯 JVM 内核 + Android 薄实现）
 include(":core:wallpaper-bridge") // N-WP-008 M0：系统壁纸层映射（T0 透传 + T1 语义色；T2 待探针 + ADR-019，M1）
 include(":core:update")
+include(":core:github") // GitHub OAuth 授权码 + PKCE(S256) / Device Flow 纯 JVM 协议内核
 include(":core:plugin")
 include(":core:shell")
 include(":core:privilege")

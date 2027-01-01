@@ -181,6 +181,9 @@ object ServiceRegistry {
      */
     val mirrorRouter = MirrorRouter()
 
+    /** GitHub 账号绑定仓库（OAuth 授权码 + PKCE / Device Flow，Keystore 加密落盘）。 */
+    lateinit var gitHubAuthRepository: com.abyss.tools.auth.GitHubAuthRepository
+
     /**
      * 伪装四件套 / 内置工具的系统级指令通道（Shizuku adb shell 上下文）。
      * v0.11.0：取 core:shell 的进程级共享实例（含并发闸门）—— 前台守护服务
@@ -1316,6 +1319,10 @@ class AbyssApplication : Application() {
         // Sui.init 显式挂载，且要先于一切 Shizuku API 调用 —— 官方 Shizuku /
         // Shevery / Shizuku+ 不需要，但也在此幂等探测一次。
         ShizukuMonitor.ensureInit(this)
+        ServiceRegistry.gitHubAuthRepository = com.abyss.tools.auth.GitHubAuthRepository(
+            client = com.abyss.tools.core.github.GitHubOAuthClient(),
+            store = com.abyss.tools.auth.GitHubTokenStore(this),
+        )
         ServiceRegistry.init(this)
         ServiceRegistry.warmUpRuntime()
         registerMirrorNetworkObserver()

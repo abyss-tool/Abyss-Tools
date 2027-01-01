@@ -37,6 +37,7 @@ import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.ListRowCard
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.github.GitHubAuthController
 import com.abyss.tools.core.update.MirrorRouter
 import com.abyss.tools.core.update.UpdateManager
 import com.abyss.tools.core.shell.SessionLog
@@ -184,6 +185,8 @@ fun SettingsSectionScreen(
     workbenchSnapshot: PrivilegeSnapshot? = null,
     /** N-PRW-001：工作台「去授权」统一落点（app 壳 CapabilityGuideIntents 单点派发）。 */
     onOpenWorkbenchCapability: ((Capability) -> Unit)? = null,
+    /** GitHub 账号绑定控制器（null = 不渲染「账号」分区入口）。 */
+    gitHubAuth: GitHubAuthController? = null,
 ) {
     Column(
         modifier = Modifier
@@ -219,6 +222,7 @@ fun SettingsSectionScreen(
                 onClearPluginCache = onClearPluginCache,
                 mirrorRouter = mirrorRouter,
             )
+            SettingsSections.ACCOUNT -> AccountSectionPage(gitHubAuth = gitHubAuth)
             SettingsSections.ABOUT -> AboutSectionPage(
                 versionName = versionName,
             )

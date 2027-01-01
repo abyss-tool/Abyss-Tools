@@ -122,6 +122,22 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- GitHub OAuth 回调：abyss://oauth/github（state 校验防 CSRF） -->
+        <activity
+            android:name=".OAuthCallbackActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Abyss">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="abyss"
+                    android:host="oauth"
+                    android:path="/github" />
+            </intent-filter>
+        </activity>
+
         <activity-alias
             android:name=".LauncherGirl"
             android:targetActivity=".MainActivity"
