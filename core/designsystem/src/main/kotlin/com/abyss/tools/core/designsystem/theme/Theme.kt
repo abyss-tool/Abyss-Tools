@@ -449,6 +449,9 @@ fun AbyssTheme(
     themeOptions: ThemeOptionValues = ThemeOptionValues.EMPTY,
     // #462：嵌套预览（主题设置试玩区）不得触碰窗口级系统栏图标状态
     applySystemBars: Boolean = true,
+    // LG-WP-001：系统栏图标明暗显式覆盖（透传态由宿主按壁纸明暗上提：状态栏 /
+    // 导航栏背后是壁纸而非应用底色）；null = 按主题底色自动判定（既有口径不变）。
+    systemBarsDarkIcons: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     val isDark = darkTheme ?: isSystemInDarkTheme()
@@ -551,7 +554,7 @@ fun AbyssTheme(
             content = {
                 // 固定深/浅色主题也可能与系统模式相反：按真实画布亮度
                 // 同步系统栏图标，避免浅色模式 + 深色画布出现黑图标。
-                if (applySystemBars) AbyssSystemBarIcons(colorScheme.background)
+                if (applySystemBars) AbyssSystemBarIcons(colorScheme.background, systemBarsDarkIcons)
                 content()
             },
         )

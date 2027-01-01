@@ -21,11 +21,12 @@ import androidx.core.view.WindowCompat
  * 新的崩溃源。
  */
 @Composable
-internal fun AbyssSystemBarIcons(background: Color) {
+internal fun AbyssSystemBarIcons(background: Color, darkIconsOverride: Boolean? = null) {
     val view = LocalView.current
     if (view.isInEditMode) return
     // true = 深色图标（适用于浅背景）；false = 浅色图标（适用于深背景）。
-    val darkIcons = background.luminance() >= 0.5f
+    // LG-WP-001：显式覆盖优先（透传态随壁纸明暗）；null = 按背景亮度自动。
+    val darkIcons = darkIconsOverride ?: (background.luminance() >= 0.5f)
     SideEffect {
         runCatching {
             val activity = view.context.findActivity()
