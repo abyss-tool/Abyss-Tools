@@ -407,6 +407,7 @@ tag v* ──→ release.yml ──→ assembleRelease（secrets 注入签名材
 | v0.12 N-DSG-003 | 伪装多路命令编排与全路由选择 | 补齐 Demo Mode 广播（P 层 · `result=0` 仅送达）与真 CarrierConfig override（R 层 · 需 App 读数证据）两条增强路：`DisguiseRouteCommands` 纯 JVM 编排 + `VerifiedAction` 动作 + `DisguiseRouteUi` 全 14 路由逐条锁定；真机验收待补 | ✅ |
 | v0.12 N-DSG-004 | 伪装策略入口四件套挂载 | 在电量 / 机型 / 信号 / 定位四页挂可展开「策略路由」入口，能力取自 `PrivilegeSnapshot`、OEM 取自 `Build.MANUFACTURER`，由 `RoutePlanner` 实时计算主路与降级链；预览与执行分离，零命令下发；真机验收待补 | ✅ |
 | v0.12 N-DSG-005 | 策略执行与恢复链首路接线 | 打通 `BATTERY_DUMPSYS` 单路真实执行：四层证据 → 六态判定 → 会话账本 → 逆序恢复；其余 13 条路由 fail-closed 不虚报生效；真机验收待补 | ✅ |
+| v0.12 N-DSG-006 | 策略执行白名单扩展 | 白名单扩至 `BATTERY_DUMPSYS` / `MODEL_SETTINGS_NAMES` / `SIGNAL_REAL_CONNECTIVITY` 三条：写前快照逐字恢复、真断网路由显式锁定、`CONFIG_WRITTEN_ONLY` 诚实降级；其余 11 条 fail-closed；真机验收待补 | ✅ |
 | Phase 1b | 终端深化（后半） | 本地 bootstrap + PTY 进程管理（N-TERM-002） | ⬜ |
 | Phase 2 | 任务系统与插件内核 | 任务蓝图调用链（N-BP-001 ✅ v0.10.22）+ DexClassLoader 插件加载（N-PLG-001 ⬜，前置安全门禁 N-DCL-001 已落地） | 🟡 |
 | Phase 3 | 硬核功能接入 | 沙箱 Hook 层（机型档案消费方）/ Python 完整引擎（N-PY-001） | ⬜ |
