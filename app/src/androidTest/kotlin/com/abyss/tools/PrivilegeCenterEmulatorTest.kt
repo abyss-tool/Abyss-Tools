@@ -2,8 +2,6 @@ package com.abyss.tools
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -43,8 +41,9 @@ import org.junit.runner.RunWith
  * 这里只断言结构与诚实性，不伪造成功。证据口径：模拟器通过 ≠ 真机通过（真机 UNTESTED）。
  *
  * 等待纪律：界面状态经 `compose.waitUntil`（显式超时 + 断言重试）；控制器提示 / 审计文件经带显式超时的轮询
- * （与 NexusDaemonStartSmokeTest 同款——控制器状态流值不变就不再发射，不能用 `state.first { }` 等这类事件；
- * 提示跨例常驻，每例的提示等待必须「相对本例开始时的提示已变化」才成立）。
+ * （控制器状态流值不变就不再发射，不能用 `state.first { }` 等这类事件）。提示跨例常驻：每次动作**之前**取提示快照，
+ * 之后的提示等待必须「相对该快照已变化」才成立——上一例 / 上一步的同类提示不得让等待假通过；提示可能与上一次逐字相同的
+ * 场景（E.5）改以「新的调度轨迹 + 审计行」作唯一性判据，提示只作事后断言。
  */
 @RunWith(AndroidJUnit4::class)
 class PrivilegeCenterEmulatorTest {
@@ -66,13 +65,9 @@ class PrivilegeCenterEmulatorTest {
 
     private val hint get() = center.state.value.lastResultHint.orEmpty()
 
-    /** 本例开始时控制器里的既有提示（Application 随 instrumentation 进程常驻，提示跨例留存）。 */
-    private var staleHint: String = ""
-
     @Before
     fun openPrivilegeCenter() {
         ServiceRegistry.settings.onboardingCompleted = true
-        staleHint = hint
         // 每例自己归零钉选偏好；控制器不观察偏好文件——须显式重算（总览 → 钉选）界面才回到默认态
         prefs.edit().clear().commit()
         scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -99,12 +94,14 @@ class PrivilegeCenterEmulatorTest {
     private fun scrollTo(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
 
     /**
-     * 点击钉选分区里的按钮：先按该操作的摘要行把分区滚进视口（摘要行在页面的纵向滚动里），
-     * 再对目标节点做一次滚动（钉选选项位于横向滚动行内）——只对选项做 `performScrollTo` 不会滚动整页，
-     * 点击会落在视口之外。点之前断言「确实显示出来」。
+     * 点击钉选分区里的按钮。分区的纵向结构：摘要行 → 横向滚动的选项行 → 「改为自动选择 / 恢复默认」行。
+     * Compose 的 `scrollToNode` 只滚**最近**的滚动祖先，且按最小位移——只滚摘要行会让它贴住视口下沿，
+     * 下方的选项行 / 按钮行仍被整页裁掉。因此：先滚摘要行，再滚其下方的「改为自动选择」行（它的最近滚动祖先仍是整页，
+     * 最小位移后两行一并进视口），最后才对目标做行内滚动；点之前断言「确实显示出来」。
      */
     private fun clickPinNode(operationId: String, tag: String) {
         scrollTo(BackendPanelTags.pinSummary(operationId))
+        scrollTo(BackendPanelTags.pinAuto(operationId))
         compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
         compose.onNodeWithTag(tag).assertIsDisplayed()
         compose.onNodeWithTag(tag, useUnmergedTree = true).performClick()
@@ -135,11 +132,12 @@ class PrivilegeCenterEmulatorTest {
         assertTrue(center.state.value.pins.single { it.operationId == DAEMON }.operationOverride)
         assertEquals("控制器解析与界面一致", "已钉选 root-su", center.state.value.pins.single { it.operationId == DAEMON }.effectiveChoiceText)
 
+        val hintBeforeRestore = hint
         clickPinNode(DAEMON, BackendPanelTags.pinReset(DAEMON))
         awaitTextIn(BackendPanelTags.pinSummary(DAEMON)) { "跟随全局默认" in it }
         assertFalse("恢复默认后按操作键被清除", prefs.contains("op:$DAEMON"))
         assertFalse(center.state.value.pins.single { it.operationId == DAEMON }.operationOverride)
-        awaitHint { it == "已恢复默认（$DAEMON_TITLE）" }
+        awaitHint(since = hintBeforeRestore) { it == "已恢复默认（$DAEMON_TITLE）" }
     }
 
     // ── 损坏 → 拒绝执行 → 真实恢复 ────────────────────────────────────────
@@ -151,16 +149,18 @@ class PrivilegeCenterEmulatorTest {
 
         val journalBefore = journalLines().size
         val dispatchBefore = center.state.value.lastDispatch?.endedAtEpochMs
+        val hintBeforeProbe = hint
         center.runIdentityProbe()
-        awaitHint { it.startsWith("钉选记录损坏") && it.contains("op:$PROBE") && it.contains("未执行") }
+        awaitHint(since = hintBeforeProbe) { it.startsWith("钉选记录损坏") && it.contains("op:$PROBE") && it.contains("未执行") }
         assertEquals("拒绝执行：不落任何审计行（未发出执行请求）", journalBefore, journalLines().size)
         assertEquals("拒绝执行：不产生新的调度轨迹", dispatchBefore, center.state.value.lastDispatch?.endedAtEpochMs)
         assertNull("拒绝执行：不得进入用户确认", center.state.value.pending)
 
+        val hintBeforeRestore = hint
         clickPinNode(PROBE, BackendPanelTags.pinReset(PROBE))
         awaitTextIn(BackendPanelTags.pinSummary(PROBE)) { "已钉选 root-su" in it && "跟随全局默认" in it }
         assertFalse("损坏记录被真实清除", prefs.contains("op:$PROBE"))
-        awaitHint { it == "已恢复默认（$PROBE_TITLE）" }
+        awaitHint(since = hintBeforeRestore) { it == "已恢复默认（$PROBE_TITLE）" }
         assertEquals("恢复后无残留损坏", null, prefs.all["global"])
     }
 
@@ -171,26 +171,31 @@ class PrivilegeCenterEmulatorTest {
         awaitTextIn(BackendPanelTags.pinSummary(DAEMON)) { "钉选记录损坏" in it }
 
         val journalBefore = journalLines().size
+        val hintBeforeProbe = hint
         center.runIdentityProbe()
-        awaitHint { it.startsWith("钉选记录损坏") && it.contains("global") && it.contains("未执行") }
+        awaitHint(since = hintBeforeProbe) { it.startsWith("钉选记录损坏") && it.contains("global") && it.contains("未执行") }
         assertEquals("全局键损坏同样拒绝执行：不落审计行", journalBefore, journalLines().size)
 
         // P11-E 遗留 F-02 的回归钉：在真实页面上点「恢复默认」须把全局损坏键一并恢复
+        val hintBeforeRestore = hint
         clickPinNode(DAEMON, BackendPanelTags.pinReset(DAEMON))
         awaitTextIn(BackendPanelTags.pinSummary(PROBE)) { "已钉选 root-su" in it && "跟随全局默认" in it }
         awaitTextIn(BackendPanelTags.pinSummary(DAEMON)) { "已钉选 root-su" in it && "跟随全局默认" in it }
         assertFalse("全局损坏键被真实清除", prefs.contains("global"))
         assertTrue(prefs.all.isEmpty())
-        awaitHint { it == "已恢复默认（$DAEMON_TITLE）" }
+        awaitHint(since = hintBeforeRestore) { it == "已恢复默认（$DAEMON_TITLE）" }
     }
 
     // ── 调度审计落盘（真实日志文件）───────────────────────────────────────
 
     @Test fun dispatchOnNonRootEmulatorWritesAnHonestOutcomeLineAndShowsItOnThePage() {
         val before = journalLines().size
+        val traceBefore = center.state.value.lastDispatch // 对象身份：每次调度都会新记一条轨迹
         val note = ServiceRegistry.startNexus()
         assertTrue(note.isNotEmpty())
-        awaitHint { it.startsWith("Root 启动未完成：") }
+        // 「未完成」提示可能与别的用例留下的逐字相同（文本不能作唯一性判据）：以「新的调度轨迹」为准，提示只作事后断言
+        awaitState("新的调度轨迹") { center.state.value.lastDispatch !== traceBefore }
+        assertTrue("控制器提示如实为未完成：$hint", hint.startsWith("Root 启动未完成："))
         val lines = awaitJournalSize(before + 1)
         val last = lines.last()
         assertEquals("只追加一条终态审计行（未进入引擎 → 无 STARTED 行）", before + 1, lines.size)
@@ -201,6 +206,8 @@ class PrivilegeCenterEmulatorTest {
         // 选择阶段早退的结构化结论：通道断开（不是进入引擎后的失败——那里才记 failureKind）
         assertEquals("ChannelDisconnected", last.getString("outcomeKind"))
         assertEquals("SELECTING", last.getString("phase"))
+        // 结构钉：选择阶段早退不带失败类型（只有进入引擎后的失败才记 failureKind——该缺口的处置见待裁决项，变更须同步本断言）
+        assertFalse(last.has("failureKind"))
         assertEquals(0, last.getInt("fallbackCount"))
 
         awaitTextIn(BackendPanelTags.DISPATCH_HEADLINE) { it.startsWith("$DAEMON_TITLE：本次未完成——") }
@@ -240,17 +247,26 @@ class PrivilegeCenterEmulatorTest {
     }
 
     /**
-     * 等待控制器提示满足条件：提示必须**相对本例开始时的提示已变化**——上一例留下的同类提示不得让等待假通过。
-     * （状态流轮询，带显式超时。）
+     * 等待控制器提示满足条件：提示必须**相对动作之前取的快照 [since] 已变化**——上一例 / 上一步留下的同类提示
+     * 不得让等待假通过。（轮询，带显式超时；控制器状态流值不变就不再发射。）
      */
-    private fun awaitHint(timeoutMillis: Long = AWAIT_TIMEOUT_MILLIS, condition: (String) -> Boolean) {
+    private fun awaitHint(since: String, timeoutMillis: Long = AWAIT_TIMEOUT_MILLIS, condition: (String) -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMillis
         while (System.currentTimeMillis() < deadline) {
             val h = hint
-            if (h.isNotEmpty() && h != staleHint && condition(h)) return
+            if (h.isNotEmpty() && h != since && condition(h)) return
             Thread.sleep(100)
         }
         throw AssertionError("控制器提示在 ${timeoutMillis}ms 内未满足（当前：$hint）")
+    }
+
+    /** 控制器状态条件等待（轮询，带显式超时）。 */
+    private fun awaitState(what: String, timeoutMillis: Long = AWAIT_TIMEOUT_MILLIS, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (!condition()) {
+            if (System.currentTimeMillis() > deadline) throw AssertionError("控制器状态在 ${timeoutMillis}ms 内未满足：$what")
+            Thread.sleep(100)
+        }
     }
 
     /** 等待审计日志至少有 [size] 行（终态审计在调度协程内落盘，略晚于界面状态）。 */

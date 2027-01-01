@@ -127,8 +127,9 @@ class BackendPanelUiTest {
     @Test fun clickingAChannelEmitsPinBackendForThatOperationAndBackend() {
         val host = show(panel())
 
-        // 钉选选项在横向滚动行里：先把该行滚进视口（按摘要行），再在行内滚到该选项
+        // 钉选选项在横向滚动行里：先按摘要行、再按其下方的「改为自动选择」行把分区滚进视口（最小位移），再在行内滚到该选项
         scrollTo(BackendPanelTags.pinSummary(PROBE))
+        scrollTo(BackendPanelTags.pinAuto(PROBE))
         compose.onNodeWithTag(BackendPanelTags.pinOption(PROBE, RESEARCH), useUnmergedTree = true).performScrollTo()
         compose.onNodeWithTag(BackendPanelTags.pinOption(PROBE, RESEARCH)).assertIsDisplayed().performClick()
         compose.waitForIdle()

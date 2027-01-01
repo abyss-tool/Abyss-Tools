@@ -86,7 +86,6 @@ internal fun DispatchResult.toDispatchTraceUi(): PrivilegeCenterController.Dispa
     )
 }
 
-
 /**
  * U10 · 权限中心后端分区宿主控制器（N-RTB-001 FR-016/017，P4 批次；
  * P11-B 扩展：多模式后端总览——FR-023/024 五层状态扇出）。
