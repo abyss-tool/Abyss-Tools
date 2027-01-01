@@ -99,6 +99,7 @@ class Tls13Client(
         installKeys(read = false, secret = clientHandshakeSecret)
 
         var sawCertificate = false
+        var sawCertificateVerify = false
         var sawCertificateRequest = false
         var serverFinishedHash: ByteArray? = null
         var certificateContext = ByteArray(0)
@@ -119,6 +120,7 @@ class Tls13Client(
                 }
                 HANDSHAKE_CERTIFICATE_VERIFY -> {
                     verifyServerCertificateVerify(message)
+                    sawCertificateVerify = true
                     updateTranscript(message)
                 }
                 HANDSHAKE_FINISHED -> {
@@ -134,6 +136,8 @@ class Tls13Client(
             }
         }
         if (!sawCertificate) throw IOException("TLS 握手失败：服务端没有发送证书")
+        // M7 独立审查 F2：CertificateVerify 是 TLS 1.3 服务端证明身份的唯一手段——缺席即断连，不做「静默放行」
+        if (!sawCertificateVerify) throw IOException("TLS 握手失败：服务端没有发送 CertificateVerify")
 
         if (sawCertificateRequest) {
             val certificate = handshakeMessage(HANDSHAKE_CERTIFICATE, buildClientCertificate(certificateContext))
@@ -484,8 +488,10 @@ class Tls13Client(
         val length = uint16(body, 2)
         if (body.size < 4 + length) throw IOException("TLS 握手失败：CertificateVerify 长度不符")
         val signature = body.sliceArray(4 until 4 + length)
-        val certificate = serverCertificateDer ?: return
-        val verifier = signatureVerifier(algorithm) ?: return
+        // M7 独立审查 F2：验签不做静默放行——证书未到（乱序）或不认识的签名算法一律断连（fail-closed）
+        val certificate = serverCertificateDer ?: throw IOException("TLS 握手失败：CertificateVerify 早于证书到达")
+        val verifier = signatureVerifier(algorithm)
+            ?: throw IOException("TLS 握手失败：服务端签名算法不受支持（0x%04x）".format(algorithm))
         val publicKey = CertificateFactory.getInstance("X.509")
             .generateCertificate(ByteArrayInputStream(certificate))
             .publicKey
@@ -497,7 +503,7 @@ class Tls13Client(
     private fun certificateVerifyContent(context: ByteArray): ByteArray =
         ByteArray(64) { 0x20 } + context + byteArrayOf(0) + snapshotTranscript()
 
-    /** RSA 系列签名算法的验签器；其它算法返回 null（不验签，与 adb 客户端一致）。 */
+    /** RSA 系列签名算法的验签器（本实现只与 RSA 证书的 adbd 互通；其它算法 fail-closed）。 */
     private fun signatureVerifier(algorithm: Int): Signature? {
         val hash = hashOf(algorithm) ?: return null
         return if (isPkcs1(algorithm)) {
