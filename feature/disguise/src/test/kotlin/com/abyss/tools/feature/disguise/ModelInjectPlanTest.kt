@@ -63,7 +63,7 @@ class ModelInjectPlanTest {
     }
 
     @Test
-    fun `白名单外 / 禁改 / 空值字段不静默丢弃，进 rejected 并保留原因`() {
+    fun `白名单外、禁改、空值字段不静默丢弃并进 rejected`() {
         val plan = ModelInjectPlan.decide(
             ModelInjectPlan.SCHEMA,
             listOf("pkg.a"),

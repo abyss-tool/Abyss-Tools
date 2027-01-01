@@ -106,7 +106,15 @@ class ModelSpoofProfileProviderInstrumentedTest {
             resolver.call(uri, "not-a-known-method", target.packageName, Bundle())
         }
         // 未知 path 返回空 cursor 而不是档案
-        resolver.query(Uri.parse("content://${ModelInjectContract.AUTHORITY}/other"), arrayOf("profile_json"), null, null, null).use { c ->
+        val other = resolver.query(
+            Uri.parse("content://${ModelInjectContract.AUTHORITY}/other"),
+            arrayOf("profile_json"),
+            null,
+            null,
+            null,
+        )
+        // query 的平台签名返回可空 Cursor：这里要求「空 cursor 而不是 null」，所以显式拒绝 null
+        checkNotNull(other) { "未知 path 应回归空 cursor，实际返回 null" }.use { c ->
             assertFalse(c.moveToFirst())
         }
     }

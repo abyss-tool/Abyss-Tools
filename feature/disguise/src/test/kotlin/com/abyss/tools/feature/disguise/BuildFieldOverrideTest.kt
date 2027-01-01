@@ -71,7 +71,7 @@ class BuildFieldOverrideTest {
     }
 
     @Test
-    fun `任何档位都不含 VERSION.SDK_INT`() {
+    fun `任何档位都不含 SDK_INT 字段`() {
         val standardKeys = BuildFieldOverride.fieldMap(profile, deep = false).keys
         val deepKeys = BuildFieldOverride.fieldMap(profile, deep = true).keys
         assertFalse(standardKeys.contains(BuildFieldOverride.FORBIDDEN_SDK_INT))
