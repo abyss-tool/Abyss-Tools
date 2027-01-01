@@ -106,7 +106,7 @@ class GitHubOAuthClient(
             .build()
         return http.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
-            val errorObj = runCatching { json.decodeFromString<OAuthErrorResponse>(text) }.getOrNull()
+            val errorObj = runCatching { json.decodeFromString<OAuthErrorResponse>(text) }.getOrNull() // 非错误 JSON 按成功响应继续解析
             if (errorObj != null && !errorObj.error.isNullOrBlank()) {
                 return@use when (errorObj.error) {
                     "authorization_pending" -> DevicePollResult.Pending
@@ -161,7 +161,7 @@ class GitHubOAuthClient(
             .build()
         return http.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
-            val error = runCatching { json.decodeFromString<OAuthErrorResponse>(text) }.getOrNull()
+            val error = runCatching { json.decodeFromString<OAuthErrorResponse>(text) }.getOrNull() // 非错误 JSON 按成功响应继续解析
             if (error != null && !error.error.isNullOrBlank()) {
                 throw GitHubOAuthException(error.error, error.errorDescription ?: error.error)
             }

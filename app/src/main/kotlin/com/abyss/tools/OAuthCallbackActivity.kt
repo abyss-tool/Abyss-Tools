@@ -20,9 +20,9 @@ class OAuthCallbackActivity : ComponentActivity() {
         finish()
     }
 
-    override fun onNewIntent(intent: Intent?) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        dispatch(intent?.data)
+        dispatch(intent.data)
         finish()
     }
 
