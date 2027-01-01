@@ -40,7 +40,7 @@ class MirrorPolicyTest {
 
     @Test
     fun `注册镜像 URL 放行（PREFIX 内嵌合法 GitHub URL）`() {
-        val mirror = MirrorCatalog.byId("ghfast")!!
+        val mirror = MirrorCatalog.byId("gh-proxy-org")!!
         assertEquals(releaseUrl, FetchHostPolicy.check(MirrorCatalog.rewrite(mirror, releaseUrl)))
     }
 
@@ -57,9 +57,12 @@ class MirrorPolicyTest {
     }
 
     @Test
-    fun `HOST_SWAP 镜像 URL 放行并可还原校验`() {
-        val mirror = MirrorCatalog.byId("raw-gitmirror")!!
-        assertEquals(rawUrl, FetchHostPolicy.check(MirrorCatalog.rewrite(mirror, rawUrl)))
+    fun `已下架的换域镜像不再放行`() {
+        // raw.gitmirror.com 已 NXDOMAIN 下架：目录里没有 HOST_SWAP 镜像，其域名随之离开白名单
+        assertEquals(null, MirrorCatalog.byId("raw-gitmirror"))
+        assertThrows(java.io.IOException::class.java) {
+            FetchHostPolicy.check("https://raw.gitmirror.com/abyss-tool/Abyss-Tools-Release/main/version.json")
+        }
     }
 
     // ── MirroredTransport：回退与直通语义 ───────────────────────────
@@ -90,7 +93,7 @@ class MirrorPolicyTest {
 
     @Test
     fun `首选镜像失败自动回退下一镜像直到成功`() {
-        val mirror = MirrorCatalog.byId("ghfast")!!
+        val mirror = MirrorCatalog.byId("gh-proxy-org")!!
         val router = MirrorRouter().apply { preferenceProvider = { mirror.id } }
         val base = ScriptedTransport(
             failUrls = setOf(
@@ -111,7 +114,7 @@ class MirrorPolicyTest {
 
     @Test
     fun `手动锁定的回退链 = 锁定镜像 + DIRECT`() {
-        val mirror = MirrorCatalog.byId("ghfast")!!
+        val mirror = MirrorCatalog.byId("gh-proxy-org")!!
         val router = MirrorRouter().apply { preferenceProvider = { mirror.id } }
         val chain = router.orderedMirrors(releaseUrl, lazyProbe = false)
         assertEquals(listOf(mirror, MirrorCatalog.DIRECT), chain)
@@ -135,9 +138,9 @@ class MirrorPolicyTest {
     @Test
     fun `全链失败如实抛出最后异常（不吞错）`() {
         val router = MirrorRouter().apply {
-            preferenceProvider = { MirrorCatalog.byId("ghfast")!!.id }
+            preferenceProvider = { MirrorCatalog.byId("gh-proxy-org")!!.id }
         }
-        val mirror = MirrorCatalog.byId("ghfast")!!
+        val mirror = MirrorCatalog.byId("gh-proxy-org")!!
         val base = ScriptedTransport(failUrls = setOf(MirrorCatalog.rewrite(mirror, rawUrl), rawUrl))
         val transport = MirroredTransport(base, router)
 
@@ -163,11 +166,11 @@ class MirrorPolicyTest {
     fun `探测缓存驱动自动模式延迟排序`() {
         val router = MirrorRouter().apply {
             preferenceProvider = { MIRROR_AUTO }
-            // ghproxy-cn 最快，ghfast 不可达，direct 慢
+            // ghproxy-cn 最快，gh-proxy-org 不可达，direct 慢
             probeCache = mapOf(
                 "ghproxy-cn" to 120L,
                 "ghproxy-net" to 900L,
-                "ghfast" to null,
+                "gh-proxy-org" to null,
                 "gh-proxy-com" to null,
                 "direct" to 2500L,
                 "raw-gitmirror" to 300L,
@@ -179,7 +182,7 @@ class MirrorPolicyTest {
         assertEquals("ghproxy-net", chain[1].id)
         assertEquals("direct", chain[2].id)
         assertTrue(chain.last().id != "direct") // direct 不是最后 = 有不可达镜像殿后
-        assertTrue(chain.indexOfFirst { it.id == "ghfast" } > 2)
+        assertTrue(chain.indexOfFirst { it.id == "gh-proxy-org" } > 2)
     }
 
     @Test
@@ -190,25 +193,25 @@ class MirrorPolicyTest {
             probeCache = mapOf(
                 "ghproxy-cn" to 60L,
                 "direct" to 900L,
-                "ghfast" to null,
+                "gh-proxy-org" to null,
             )
             speedCache = mapOf(
                 "ghproxy-cn" to 80_000L,
                 "direct" to 4_000_000L,
-                "ghfast" to null,
+                "gh-proxy-org" to null,
             )
         }
         val chain = router.orderedMirrors(releaseUrl, lazyProbe = false)
         assertEquals("direct", chain[0].id)
         assertTrue(chain.indexOfFirst { it.id == "ghproxy-cn" } > 0)
-        assertTrue(chain.indexOfFirst { it.id == "ghfast" } > chain.indexOfFirst { it.id == "ghproxy-cn" })
+        assertTrue(chain.indexOfFirst { it.id == "gh-proxy-org" } > chain.indexOfFirst { it.id == "ghproxy-cn" })
     }
 
     @Test
     fun `网络变化作废吞吐与延迟缓存`() {
         val router = MirrorRouter().apply {
-            probeCache = mapOf("ghfast" to 120L)
-            speedCache = mapOf("ghfast" to 2_000_000L)
+            probeCache = mapOf("gh-proxy-org" to 120L)
+            speedCache = mapOf("gh-proxy-org" to 2_000_000L)
         }
         router.invalidateProbe()
         assertTrue(router.probeCache.isEmpty())
@@ -217,7 +220,7 @@ class MirrorPolicyTest {
 
     @Test
     fun `网络重置钩子联动清空镜像失败冷却记忆`() {
-        val mirror = MirrorCatalog.byId("ghfast")!!
+        val mirror = MirrorCatalog.byId("gh-proxy-org")!!
         val mirrorUrl = MirrorCatalog.rewrite(mirror, releaseUrl)
         val router = MirrorRouter().apply {
             preferenceProvider = { mirror.id }
