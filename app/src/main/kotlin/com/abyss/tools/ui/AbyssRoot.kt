@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.MpkgOpenAssociation
 import com.abyss.tools.ServiceRegistry
 import com.abyss.tools.core.common.AppInfo
-import com.abyss.tools.core.common.Capability
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.designsystem.component.AbyssIcons
@@ -175,7 +174,6 @@ import com.abyss.tools.feature.logcat.LogcatScreen
 import com.abyss.tools.feature.debloat.DebloatScreen
 import com.abyss.tools.feature.media.MediaLabScreen
 import com.abyss.tools.feature.navhub.NavHubScreen
-import com.abyss.tools.feature.navhub.ToolScreen
 import com.abyss.tools.feature.statusbar.StatusBarTuningScreen
 import com.abyss.tools.feature.netaudit.NetOptScreen
 import com.abyss.tools.feature.downloader.DownloaderScreen
@@ -1197,45 +1195,9 @@ fun AbyssRoot(
                             )
 
                             is Screen.Tool -> {
-                                // FEAT-039 FR-006 路由裁决 + NB-30 会话内粘性：
-                                // 首次满足门槛即记账（markGatePassed），此后能力中途
-                                // 丢失不把已进入的功能页换回门禁页（页内守卫横幅 /
-                                // 网关二次校验兜底）；进程重建后标记丢失，以实时
-                                // 快照重新裁决 —— 与旧「每次重组重判」的差别只在
-                                // 会话内降级不丢页，未解锁用户仍一律进门禁页。
-                                val gateTool = ToolCatalog.byId(screen.toolId)
-                                val allowedNow = privilegeSnapshot.allows(gateTool?.access?.required ?: emptySet())
-                                val gateKey = screen.stateKey()
-                                if (!screen.ungated && gateTool != null && allowedNow) {
-                                    backStack.markGatePassed(gateKey)
-                                }
-                                val gateOpen = screen.ungated || gateTool == null || allowedNow ||
-                                    backStack.isGatePassed(gateKey)
-                                if (gateTool != null && !gateOpen) {
-                                    // v0.11.17：受限模式不能当「绕过 Shizuku 授权」的后门 ——
-                                    // 只要求 SHIZUKU_SHELL 的模式一律不计入，否则「任一模式
-                                    // 可用」会让整页可进，而页内每个动作仍被 Shizuku 拦住。
-                                    val anyModeUsable = gateTool.access.modes
-                                        .filterNot { Capability.SHIZUKU_SHELL in it.required }
-                                        .filterNot { it.deprecated }
-                                        .any { privilegeSnapshot.allows(it.required) }
-                                    ToolScreen(
-                                        toolId = screen.toolId,
-                                        onOpenPlugin = { pluginId ->
-                                            if (pluginId.isBlank()) backStack.selectTab(2)
-                                            else backStack.push(Screen.PluginDetail(pluginId))
-                                        },
-                                        onBack = { backStack.pop() },
-                                        snapshot = privilegeSnapshot,
-                                        onOpenCapability = onOpenCapability,
-                                        installedPluginIds = installedPluginIds,
-                                        onEnterUngated = if (anyModeUsable) {
-                                            { backStack.replace(Screen.Tool(screen.toolId, ungated = true)) }
-                                        } else {
-                                            null
-                                        },
-                                    )
-                                } else AbyssToolRoute(
+                                // 「以受限模式进入」已取消：工具页一律直达；缺少特权通道时由功能页与
+                                // 执行流水如实给出输出提示（不再在路由层拦截）。
+                                AbyssToolRoute(
                                     screen = screen,
                                     backStack = backStack,
                                     registry = registry,
