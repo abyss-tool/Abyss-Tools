@@ -19,8 +19,6 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
-import java.security.KeyStore
-import javax.net.ssl.KeyManagerFactory
 
 /**
  * 应用内无线调试：配对（自实现 TLS 1.3 以拿到导出材料）与连接执行（系统 SSLSocket）。
@@ -49,8 +47,8 @@ class WirelessAdb(
     }
 
     fun pair(host: String, port: Int, code: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Outcome {
-        val key = keyManager.current()
         try {
+            val key = keyManager.current() // DL-029：取钥入 try——密钥存储层故障（如安全密钥库不可用）同样人话化为失败，不裸抛
             Socket().use { socket ->
                 socket.connect(InetSocketAddress(host, port), timeoutMs.toInt())
                 socket.soTimeout = timeoutMs.toInt()
@@ -70,17 +68,32 @@ class WirelessAdb(
         }
     }
 
-    /** 连接无线调试的连接端口并执行一条命令（shell v2：stdout / stderr / 退出码分开返回）。 */
+    /**
+     * 连接无线调试的连接端口并执行一条命令（shell v2：stdout / stderr / 退出码分开返回）。
+     *
+     * **连接通道真实协议（r7～r9 矩阵取证 + AOSP 钉版源码逐环，DL-029 修正）**：
+     * 连 TCP 后**不是**立即 TLS——先明文交换 ADB 包：客户端发 CNXN → adbd 回 STLS
+     * （`handle_new_connection`：`if (t->use_tls) send_tls_request`）→ 之后才在同一
+     * 连接上做 TLS 握手（客户端证书 = 配对密钥，adbd 经 `adbd_tls_verify_cert` 对照
+     * 已配对公钥白名单）→ 握手成功后 **adbd 在 TLS 内先发 CNXN**
+     * （`adbd_wifi_secure_connect → send_connect`）→ 之后才是 OPEN/OKAY/WRTE shell 流。
+     * 此前实现的「连上即 TLS」把 ClientHello 当首字节发出，被 adbd 当 ADB 包解析失败
+     * 后静默断开（六腿 connection closed 的根因）。
+     */
     fun shell(host: String, port: Int, command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): Outcome {
-        val key = keyManager.current()
         try {
-            val socket = sslContext(key).socketFactory.createSocket() as SSLSocket
-            socket.use {
-                it.connect(InetSocketAddress(host, port), timeoutMs.toInt())
-                it.soTimeout = timeoutMs.toInt()
-                it.startHandshake()
-                val result = AdbConnection.open(it).shell(command)
-                return Outcome.Shell(result.exitCode, result.stdout, result.stderr)
+            val key = keyManager.current() // DL-029：同 pair——取钥失败人话化，不裸抛
+            Socket().use { plain ->
+                plain.connect(InetSocketAddress(host, port), timeoutMs.toInt())
+                plain.soTimeout = timeoutMs.toInt()
+                AdbConnection.stlsPrelude(plain) // 明文前奏：CNXN → 期待 STLS（fail-closed）
+                val tls = sslContext(key).socketFactory
+                    .createSocket(plain, host, port, /* autoClose = */ true) as SSLSocket
+                tls.use {
+                    it.startHandshake()
+                    val result = AdbConnection.open(it).shell(command)
+                    return Outcome.Shell(result.exitCode, result.stdout, result.stderr)
+                }
             }
         } catch (e: Exception) {
             return Outcome.Failed(describe(e))
@@ -89,20 +102,24 @@ class WirelessAdb(
 
     private fun describe(error: Exception): String = when (error) {
         is SocketTimeoutException -> "连接超时：请确认无线调试已开启、地址与端口正确"
+        is java.security.KeyStoreException,
+        is java.security.NoSuchAlgorithmException,
+        is java.security.ProviderException,
+        -> "设备安全密钥库不可用，无法生成或读取配对密钥（${error.message ?: error.javaClass.simpleName}）"
         is IOException -> error.message ?: "无线调试通道出错"
         else -> error.message ?: error.javaClass.simpleName
     }
 
-    /** 带客户端证书的 TLS 上下文（服务端证书不校验，见类说明）。 */
+    /**
+     * 带客户端证书的 TLS 上下文（服务端证书不校验，见类说明）。
+     *
+     * DL-029 工作包 A：改用 [SingleKeyX509KeyManager] 直接交出私钥句柄与证书链——
+     * AndroidKeyStore 密钥不可导出，无法再装进内存 PKCS12；签名由 TLS 栈委托密钥后端。
+     */
     private fun sslContext(key: AdbKey): SSLContext {
-        val keyStore = KeyStore.getInstance("PKCS12")
-        keyStore.load(null, null)
         val certificate = CertificateFactory.getInstance("X.509")
             .generateCertificate(ByteArrayInputStream(key.certificateDer)) as X509Certificate
-        keyStore.setKeyEntry("adb", key.privateKey, CHAR_PASSWORD, arrayOf(certificate))
-        val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
-            init(keyStore, CHAR_PASSWORD)
-        }.keyManagers
+        val keyManagers = arrayOf(SingleKeyX509KeyManager("adb", key.privateKey, arrayOf(certificate)))
         val context = SSLContext.getInstance("TLS")
         context.init(keyManagers, arrayOf<TrustManager>(AcceptAnyServerCertificate), null)
         return context
@@ -118,7 +135,6 @@ class WirelessAdb(
 
     companion object {
         const val DEFAULT_TIMEOUT_MS: Long = 20_000L
-        private val CHAR_PASSWORD: CharArray = "adb-wireless".toCharArray()
 
         fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
     }
@@ -138,17 +154,16 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
 
     private class Packet(val command: Int, val arg0: Int, val arg1: Int, val payload: ByteArray)
 
-    /** 在已完成 TLS 握手的连接上发送 CNXN 并等待设备的 CNXN。 */
-    fun handshake(maxPayload: Int = MAX_PAYLOAD): String {
-        writePacket(A_CNXN, VERSION, maxPayload, "host::features=shell_v2,cmd".toByteArray(Charsets.US_ASCII))
-        while (true) {
-            val packet = readPacket()
-            when (packet.command) {
-                A_CNXN -> return packet.payload.toString(Charsets.UTF_8)
-                A_AUTH -> Unit
-                else -> throw IOException("ADB 协议异常：期望 CNXN，收到 0x%08x".format(packet.command))
-            }
+    /**
+     * 在已建立 TLS 的连接上等待设备自报 CNXN（连接通道协议：握手后 adbd 先说话，
+     * `adbd_wifi_secure_connect → send_connect`）。客户端的 CNXN 已在明文前奏发过。
+     */
+    fun awaitDeviceBanner() {
+        val packet = readPacket()
+        if (packet.command != A_CNXN) {
+            throw IOException("ADB 协议异常：TLS 内期望设备 CNXN，收到 0x%08x".format(packet.command))
         }
+        banner = packet.payload.toString(Charsets.UTF_8)
     }
 
     /** 用 shell v2 执行一条命令并等待结束；退出码来自协议（设备未给出时为 null）。 */
@@ -235,6 +250,10 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         private const val A_CLSE: Int = 0x45534c43
         private const val A_WRTE: Int = 0x45545257
         private const val A_AUTH: Int = 0x48545541
+        private const val A_STLS: Int = 0x534c5453
+
+        /** A_STLS 协议版本下限（adb.h：A_STLS_VERSION_MIN）。 */
+        private const val STLS_VERSION_MIN: Int = 0x01000000
 
         private const val SHELL_ID_STDOUT: Int = 1
         private const val SHELL_ID_STDERR: Int = 2
@@ -247,11 +266,25 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
             return sum
         }
 
-        /** 在已完成 TLS 握手的连接上建立 ADB 连接。 */
+        /** 在已完成 TLS 握手的连接上建立 ADB 连接（等设备先发 CNXN）。 */
         fun open(socket: Socket): AdbConnection {
             val connection = AdbConnection(socket)
-            connection.banner = connection.handshake()
+            connection.awaitDeviceBanner()
             return connection
+        }
+
+        /**
+         * 连接通道明文前奏：发 CNXN，等 STLS（AOSP `handle_new_connection`：
+         * adbd 收到 CNXN 后回 `send_tls_request`；版本 ≥ A_STLS_VERSION_MIN）。
+         * 调用方随后在同一 socket 上做 TLS。不持有/不关闭 socket（所有权归 TLS 层）。
+         */
+        fun stlsPrelude(socket: Socket) {
+            val prelude = AdbConnection(socket)
+            prelude.writePacket(A_CNXN, VERSION, MAX_PAYLOAD, "host::features=shell_v2,cmd".toByteArray(Charsets.US_ASCII))
+            val packet = prelude.readPacket()
+            if (packet.command != A_STLS || packet.arg0 < STLS_VERSION_MIN) {
+                throw IOException("ADB 协议异常：期望 STLS（无线通道升级请求），收到 0x%08x".format(packet.command))
+            }
         }
     }
 }
