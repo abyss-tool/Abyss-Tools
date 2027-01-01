@@ -42,6 +42,7 @@ import com.abyss.tools.core.privilege.backend.schedule.DispatchRequest
 import com.abyss.tools.core.privilege.backend.schedule.DispatchResult
 import com.abyss.tools.core.privilege.backend.schedule.EngineDispatcher
 import com.abyss.tools.core.privilege.backend.schedule.FallbackAuditSink
+import com.abyss.tools.core.privilege.backend.schedule.JsonlDispatchAuditJournal
 import com.abyss.tools.core.privilege.backend.schedule.PrivilegeScheduler
 import com.abyss.tools.core.privilege.backend.shell.ShellProviderBackend
 import com.abyss.tools.core.shell.SessionLogHub
@@ -57,6 +58,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** 调度轨迹的操作标题：目录内操作用其展示名，其余原样（不猜测）。 */
@@ -143,6 +145,12 @@ class PrivilegeCenterController(
     private val preferences: DispatchPreferenceStore? = null,
     /** P11-E：审计耐久门（进入引擎前落 STARTED 审计；写失败即拒绝执行）。null = 不设门（P11-D 行为）。 */
     private val auditGate: AuditDurabilityGate? = null,
+    /**
+     * P11-F 后续（F-POST-01）：调度审计日志的轮转健康状态入口（装配层注入 `journal::rotationState`）。
+     * null = 未装配（无日志装配的测试 / 旧装配）——状态恒无审计存储提示。
+     * 只读消费（呈现用），不参与任何放行判定。
+     */
+    private val auditRotationState: (() -> JsonlDispatchAuditJournal.AuditRotationState?)? = null,
 ) {
 
     /**
@@ -317,6 +325,11 @@ class PrivilegeCenterController(
         val daemon: DaemonUi = DaemonUi(),
         /** ADR-025：无线调试通道（配对 / 连接 / 断言）。 */
         val wireless: WirelessUi = WirelessUi(),
+        /**
+         * P11-F 后续（F-POST-01）：审计存储健康提示——调度审计日志轮转失败时非空
+         * （审计行仍在追加、历史未删；恢复后自动清空）。null = 健康或未装配。
+         */
+        val auditStorageNote: String? = null,
         /** P11-E：按操作的钉选状态与可选通道（钉选管理）。 */
         val pins: List<OperationPinUi> = emptyList(),
         /** P11-E：最近一次调度轨迹 + 近期调度记录（最新在前；诚实结果对用户可见）。 */
@@ -405,6 +418,14 @@ class PrivilegeCenterController(
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * P11-F 后续（F-POST-03，OPEN-8 落地）：钉选动作互斥——「写入 / 解析 / 提示 / 刷新钉选行」整段串行化。
+     * 旧实现两次钉选动作落在一次 IO 写延迟内交错时，提示可能与钉选行短暂矛盾（后写者先刷新）。
+     * 偏好仍只决定 DispatchMode、不参与放行；损坏记录拒绝执行的语义不变（[resolveDispatchMode] 不在本锁内——
+     * 它是只读解析，存储自身有锁）。不扩大到调度引擎（不重构调度）。
+     */
+    private val pinMutex = kotlinx.coroutines.sync.Mutex()
 
     private val _state = MutableStateFlow(Model())
     val state: StateFlow<Model> = _state.asStateFlow()
@@ -824,16 +845,19 @@ class PrivilegeCenterController(
         if (catalog.find(operationId) == null) return rejectPinChange("未知操作")
         val store = preferences ?: return rejectPinChange("偏好存储未装配")
         scope.launch {
-            // 理由：恢复写入失败须转成用户可见提示而非崩溃——失败在下方如实呈现，不吞没
-            val written = withContext(Dispatchers.IO) { runCatching { store.restoreDefault(operationId) } }
-            val title = operationTitle(operationId)
-            // 核实：恢复后该操作必须解析到「非单独钉选」的有效选择（全局键损坏也已清除）才算恢复成功
-            when (val resolution = store.resolveStrict(operationId)) {
-                is DispatchChoiceResolution.Resolved if written.isSuccess && !resolution.overridden ->
-                    _state.update { it.copy(lastResultHint = "已恢复默认（$title）") }
-                else -> _state.update { it.copy(lastResultHint = "恢复默认未完成（$title）：${restoreFailureNote(written, resolution)}") }
+            // F-POST-03：写入 / 核实 / 提示 / 刷新整段串行化——并发动作按到达序完整执行，提示与钉选行不再矛盾
+            pinMutex.withLock {
+                // 理由：恢复写入失败须转成用户可见提示而非崩溃——失败在下方如实呈现，不吞没
+                val written = withContext(Dispatchers.IO) { runCatching { store.restoreDefault(operationId) } }
+                val title = operationTitle(operationId)
+                // 核实：恢复后该操作必须解析到「非单独钉选」的有效选择（全局键损坏也已清除）才算恢复成功
+                when (val resolution = store.resolveStrict(operationId)) {
+                    is DispatchChoiceResolution.Resolved if written.isSuccess && !resolution.overridden ->
+                        _state.update { it.copy(lastResultHint = "已恢复默认（$title）") }
+                    else -> _state.update { it.copy(lastResultHint = "恢复默认未完成（$title）：${restoreFailureNote(written, resolution)}") }
+                }
+                refreshPinsLocked()
             }
-            refreshPins()
         }
         return true
     }
@@ -858,54 +882,65 @@ class PrivilegeCenterController(
     private fun persistChoice(operationId: String, choice: DispatchChoice?, doneText: String): Boolean {
         val store = preferences ?: return rejectPinChange("偏好存储未装配")
         scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                try {
-                    store.setOperationChoice(operationId, choice)
-                    true
-                } catch (e: RuntimeException) {
-                    false // 理由：标识不合法 / 持久化失败由存储层抛出——如实反馈，不写入
+            // F-POST-03：与恢复默认同一把互斥——写入 / 提示 / 刷新整段串行化（并发「设钉选 + 恢复默认」不再交错）
+            pinMutex.withLock {
+                val ok = withContext(Dispatchers.IO) {
+                    try {
+                        store.setOperationChoice(operationId, choice)
+                        true
+                    } catch (e: RuntimeException) {
+                        false // 理由：标识不合法 / 持久化失败由存储层抛出——如实反馈，不写入
+                    }
                 }
+                val title = operationTitle(operationId)
+                _state.update { it.copy(lastResultHint = if (ok) "$doneText（$title）" else "钉选未更改：写入失败，请重试（$title）") }
+                refreshPinsLocked()
             }
-            val title = operationTitle(operationId)
-            _state.update { it.copy(lastResultHint = if (ok) "$doneText（$title）" else "钉选未更改：写入失败，请重试（$title）") }
-            refreshPins()
         }
         return true
     }
 
     private fun operationTitle(operationId: String): String = traceTitle(operationId)
 
-    /** 钉选状态刷新（只读装配：注册后端 × 目录操作，资格直译六轴矩阵）。 */
+    /**
+     * 钉选状态刷新（只读装配：注册后端 × 目录操作，资格直译六轴矩阵）。
+     * F-POST-03：刷新与钉选动作同锁串行（外部入口 [refreshPins] 持锁后进本函数）。
+     */
     private fun refreshPins() {
         scope.launch {
-            val pins = catalog.all().map { spec ->
-                val cells = controllerFacts.matrixCells(spec.operationId)
-                val resolution = preferences?.resolveStrict(spec.operationId)
-                OperationPinUi(
-                    operationId = spec.operationId,
-                    operationTitle = operationTitle(spec.operationId),
-                    effectiveChoiceText = when (resolution) {
-                        null -> choiceText(defaultChoice)
-                        is DispatchChoiceResolution.Resolved -> choiceText(resolution.choice)
-                        is DispatchChoiceResolution.Corrupted -> "钉选记录损坏——请重新设置"
-                    },
-                    // 单独设置或记录损坏时都显示「恢复默认」（损坏记录需要可被用户清除）
-                    operationOverride = (resolution as? DispatchChoiceResolution.Resolved)?.overridden == true || resolution is DispatchChoiceResolution.Corrupted,
-                    options = registry.all().map { b ->
-                        val id = b.metadata().id
-                        val cell = cells[id]
-                        val failing = cell?.axes?.firstOrNull { !it.passed }
-                        PinOptionUi(
-                            backendId = id,
-                            displayName = b.metadata().displayName,
-                            eligible = cell?.state == BackendCapabilityMatrix.CellVerdict.State.EXECUTABLE,
-                            rejectionReason = failing?.reason ?: if (cell == null) "无矩阵判定" else null,
-                        )
-                    },
-                )
-            }
-            _state.update { it.copy(pins = pins) }
+            pinMutex.withLock { refreshPinsLocked() }
         }
+    }
+
+    /** 持锁刷新钉选行（调用方必须持有 [pinMutex]——写入与刷新在同一临界区内，读到的必是本动作的持久化结果）。 */
+    private suspend fun refreshPinsLocked() {
+        val pins = catalog.all().map { spec ->
+            val cells = controllerFacts.matrixCells(spec.operationId)
+            val resolution = preferences?.resolveStrict(spec.operationId)
+            OperationPinUi(
+                operationId = spec.operationId,
+                operationTitle = operationTitle(spec.operationId),
+                effectiveChoiceText = when (resolution) {
+                    null -> choiceText(defaultChoice)
+                    is DispatchChoiceResolution.Resolved -> choiceText(resolution.choice)
+                    is DispatchChoiceResolution.Corrupted -> "钉选记录损坏——请重新设置"
+                },
+                // 单独设置或记录损坏时都显示「恢复默认」（损坏记录需要可被用户清除）
+                operationOverride = (resolution as? DispatchChoiceResolution.Resolved)?.overridden == true || resolution is DispatchChoiceResolution.Corrupted,
+                options = registry.all().map { b ->
+                    val id = b.metadata().id
+                    val cell = cells[id]
+                    val failing = cell?.axes?.firstOrNull { !it.passed }
+                    PinOptionUi(
+                        backendId = id,
+                        displayName = b.metadata().displayName,
+                        eligible = cell?.state == BackendCapabilityMatrix.CellVerdict.State.EXECUTABLE,
+                        rejectionReason = failing?.reason ?: if (cell == null) "无矩阵判定" else null,
+                    )
+                },
+            )
+        }
+        _state.update { it.copy(pins = pins) }
     }
 
     private fun choiceText(choice: DispatchChoice): String = when (choice) {
@@ -953,9 +988,17 @@ class PrivilegeCenterController(
                     null
                 }
             }
-            _state.update { it.copy(overviews = rows) }
+            // F-POST-01：审计存储健康一并刷新（只读；失败可见、不伪装成功）
+            _state.update { it.copy(overviews = rows, auditStorageNote = auditStorageNote()) }
             refreshPins()
         }
+    }
+
+    /** 审计存储提示：轮转失败时说明现状与去向（行不丢、不删数据、自动重试）；健康 / 未装配恒 null。 */
+    private fun auditStorageNote(): String? {
+        val s = auditRotationState?.invoke() ?: return null
+        if (s.succeeded) return null
+        return "审计存储异常：日志轮转失败（${s.diagnosis ?: "原因未识别"}）——审计行仍在追加、历史记录未删除；恢复后自动重试轮转"
     }
 
     /** 单后端总览行装配（后台线程——Dhizuku/包管理探测不出主线程）。 */

@@ -309,6 +309,8 @@ private fun mapBackendPanel(
         pins = mapPinsUi(m.pins),
         lastDispatch = m.lastDispatch?.let(::mapDispatchTraceUi),
         dispatchHistory = m.dispatchHistory.map(::mapDispatchTraceUi),
+        // P11-F 后续（F-POST-01）：审计存储健康提示直译（null = 健康 / 未装配）
+        auditStorageNote = m.auditStorageNote,
     )
 
 /** P11-E：钉选状态直译（纯函数，供 JVM 单测）。 */

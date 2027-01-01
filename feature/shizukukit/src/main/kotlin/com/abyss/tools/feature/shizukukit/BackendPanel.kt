@@ -151,6 +151,7 @@ fun BackendPanel(
             text = "后端总览（五层状态 · 只读）",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag(BackendPanelTags.SECTION_OVERVIEW),
         )
         Spacer(Modifier.size(4.dp))
         if (state.overviews.isEmpty()) {
@@ -171,10 +172,12 @@ fun BackendPanel(
                         text = "${o.displayName}（${o.trackLabel}）",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag(BackendPanelTags.overviewRow(o.backendId)),
                     )
                     LabeledStatusChip(
                         text = o.statusText,
                         tone = if (o.backendId == "root-su" && o.statusText == "可用") ChipTone.OK else ChipTone.NEUTRAL,
+                        modifier = Modifier.testTag(BackendPanelTags.overviewStatus(o.backendId)),
                     )
                 }
                 for (line in o.layerLines) {
@@ -210,6 +213,16 @@ fun BackendPanel(
                 }
                 Spacer(Modifier.size(4.dp))
             }
+        }
+        // P11-F 后续（F-POST-01）：审计存储健康——轮转失败时如实呈现（行不丢、不删数据、自动重试）
+        state.auditStorageNote?.let {
+            Spacer(Modifier.size(2.dp))
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag(BackendPanelTags.AUDIT_STORAGE_NOTE),
+            )
         }
 
         Spacer(Modifier.size(10.dp))
@@ -340,6 +353,7 @@ fun BackendPanel(
             text = "Track B · 临时提权研究（登记态 · 只读）",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag(BackendPanelTags.SECTION_RESEARCH),
         )
         Spacer(Modifier.size(4.dp))
         if (state.researchBackends.isEmpty()) {
@@ -349,7 +363,7 @@ fun BackendPanel(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            for (r in state.researchBackends) {
+            state.researchBackends.forEachIndexed { index, r ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -360,6 +374,7 @@ fun BackendPanel(
                         text = r.displayName,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag(BackendPanelTags.researchRow(index)),
                     )
                     LabeledStatusChip(text = r.verificationText, tone = ChipTone.NEUTRAL)
                 }
@@ -439,6 +454,9 @@ object BackendPanelTags {
     const val SECTION_PINS = "backend-section-pins"
     const val SECTION_DISPATCH = "backend-section-dispatch"
     const val SECTION_HISTORY = "backend-section-history"
+    const val SECTION_OVERVIEW = "backend-section-overview"
+    const val SECTION_RESEARCH = "backend-section-research"
+    const val AUDIT_STORAGE_NOTE = "backend-audit-storage-note"
     const val DISPATCH_EMPTY = "backend-dispatch-empty"
     const val DISPATCH_HEADLINE = "backend-dispatch-headline"
     fun dispatchFallback(index: Int) = "backend-dispatch-fallback-$index"
@@ -448,6 +466,12 @@ object BackendPanelTags {
     fun pinOption(operationId: String, backendId: String) = "backend-pin-option-$operationId-$backendId"
     fun pinAuto(operationId: String) = "backend-pin-auto-$operationId"
     fun pinReset(operationId: String) = "backend-pin-reset-$operationId"
+    /** P11-F 后续（F-POST-04）：后端总览逐后端行（名称文本节点，值为「显示名（轨道）」）。 */
+    fun overviewRow(backendId: String) = "backend-overview-$backendId"
+    /** 后端总览逐后端行的状态徽章。 */
+    fun overviewStatus(backendId: String) = "backend-overview-status-$backendId"
+    /** Track B 研究分区逐行（注册序索引——研究登记无稳定后端标识，以序号定位）。 */
+    fun researchRow(index: Int) = "backend-research-$index"
 }
 
 /** 后端分区值类型 state（宿主构造——feature 零后端直连，I-12）。 */
@@ -461,6 +485,8 @@ data class BackendPanelState(
     val pendingConfirmation: PendingConfirmation?,
     /** P11-B：全后端五层总览（只读——S1~S4 逐行 + S5 逐操作；一屏可见全部后端真实状态）。 */
     val overviews: List<BackendOverviewInfo> = emptyList(),
+    /** P11-F 后续（F-POST-01）：审计存储健康提示（轮转失败时非空——行不丢、不删数据、自动重试）。 */
+    val auditStorageNote: String? = null,
     /** P11-E：按操作的钉选状态与可选通道（钉选管理——值类型镜像）。 */
     val pins: List<OperationPinInfo> = emptyList(),
     /** P11-E：最近一次调度的轨迹（结果卡：本次由谁执行 / 是否回退 / 原因 / 可否重试 / 审计是否落账）。 */
