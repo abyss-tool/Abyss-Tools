@@ -1,0 +1,36 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.batteryspoof",
+  "name": "电量伪装",
+  "version": "1.0.0",
+  "kind": "toy",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": ["ui.toast", "device.status", "device.battery"],
+  "triggers": ["manual"],
+  "author": { "name": "Abyss 示例", "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc=" },
+  "autoRevert": 600,
+  "params": {
+    "mode": { "type": "enum", "label": "伪装成", "values": ["empty", "low", "unplug", "full", "charging"], "default": "low" }
+  },
+  "instances": [
+    { "id": "empty", "name": "电量耗尽", "params": { "mode": "empty" } },
+    { "id": "low", "name": "低电量", "params": { "mode": "low" } },
+    { "id": "full", "name": "电量满", "params": { "mode": "full" } }
+  ],
+  "fallback": { "on": "device.battery", "do": "degrade" },
+  "faces": [
+    { "id": "main", "mode": "session", "entry": "main.js" },
+    { "id": "spoof", "mode": "action", "label": "开始伪装", "entry": "actions/spoof.js", "params": { "mode": "low" } }
+  ],
+  "ui": {
+    "card": [
+      { "type": "status", "label": "真实电量", "bind": "{level}" },
+      { "type": "status", "label": "伪装成", "bind": "{modeName}" },
+      { "type": "select", "param": "mode", "label": "伪装成" },
+      { "type": "button", "label": "开始伪装", "action": "spoof" },
+      { "type": "note", "text": "用 dumpsys battery 伪装电量状态，10 分钟后自动恢复" }
+    ]
+  },
+  "selftest": "selftest.js"
+}

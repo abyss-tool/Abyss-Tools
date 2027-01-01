@@ -1,11 +1,19 @@
 # anurjs 官方示例模块（ANUR-1）
 
-两个示例展示 ANUR-1 的典型玩法（当前 v1.2.0）：
+六个官方模块展示 ANUR-1 的典型玩法。前两个（v1.2.0）首启自动装机、开箱即玩；后四个（v1.0.0，2027-01-02）
+**随包但不自动装** —— 在「脚本 → 模块仓库」里点「安装（无需下载）」才装（字节就在 APK 里，不经网络）：
 
-| 模块 | id | 能力 | 触发 | 说明 |
-| --- | --- | --- | --- | --- |
-| 一键提速 | `abyss.sample.perfmode` | `settings.global.write`（L1）+ `settings.global.read` | 手动 | 三个动画时长一键写档位值，120 秒自动回滚 |
-| 电量播报 | `abyss.sample.battery` | `device.status` / `ui.notify`（全 L0） | 手动 + `interval:30m` | 后台读电量发通知，展示后台只放行 L0 |
+| 模块 | id | 能力 | 触发 | 说明 | 装机 |
+| --- | --- | --- | --- | --- | --- |
+| 一键提速 | `abyss.sample.perfmode` | `settings.global.write`（L1）+ `settings.global.read` | 手动 | 三个动画时长一键写档位值，120 秒自动回滚 | 首启自动 |
+| 电量播报 | `abyss.sample.battery` | `device.status` / `ui.notify`（全 L0） | 手动 + `interval:30m` | 后台读电量发通知，展示后台只放行 L0 | 首启自动 |
+| 音量预设 | `abyss.sample.volume` | `media.volume`（L1） | 手动 | 会议 / 外出 / 夜间三组预设，三路音量一次写好，30 分钟自动恢复 | 仓库页签自选 |
+| 临时不息屏 | `abyss.sample.keepawake` | `settings.system.write`（L1）+ `settings.system.read` | 手动 | 把屏幕超时临时改为 10 / 30 / 60 分钟，1 小时后恢复原值 | 仓库页签自选 |
+| 连通性检测 | `abyss.sample.netcheck` | `net.fetch`（L0） | 手动 | 对 GitHub / 百度 / Google 204 各发一次 HTTPS GET，显示可达与耗时；失败给人话 | 仓库页签自选 |
+| 电量伪装 | `abyss.sample.batteryspoof` | `device.battery`（L1）+ `device.status` | 手动 | 用 dumpsys battery 伪装电量耗尽 / 低电量 / 拔电 / 充满 / 充电中，10 分钟自动恢复 | 仓库页签自选 |
+
+「装机」一列对应 `AnurBuiltinPins`：`IDS`（首启自动）与 `OPT_IN_IDS`（自选）都在 `PINS` 固定表里，
+按整包哈希走内置信任；差别只在首启要不要替用户装。后四个里三个带 L1 写能力，自选才装是刻意的。
 
 ## v1.2.0 演示的三项清单能力
 
@@ -21,22 +29,23 @@
 ## 重新打包
 
 ```bash
-python3 tools/anur_tool.py build --dir samples/anur/perf-mode \
-    --key samples/anur/keys/demo.seed --out samples/anur/perf-mode.anur
-python3 tools/anur_tool.py build --dir samples/anur/battery-report \
-    --key samples/anur/keys/demo.seed --out samples/anur/battery-report.anur
+for m in perf-mode battery-report volume keepawake netcheck battery-spoof; do
+  python3 tools/anur_tool.py build --dir samples/anur/$m \
+      --key samples/anur/keys/demo.seed --out samples/anur/$m.anur
+done
 ```
 
 重新打包后必须同步三处，门禁 `tools/validate_anur.py` 会逐一核对：
 
 1. 把新的 `.anur` 拷到 `app/src/main/assets/anur/`；
 2. 更新 `feature/anur/.../AnurBuiltinPins.kt` 里 `PINS` 的整包 SHA-256；
-3. `IDS` 里的模块 id 不变时不用动。
+3. `IDS` / `OPT_IN_IDS` 里的模块 id 不变时不用动。
 
 图标由 `python3 tools/anur_icons.py` 生成（纯标准库、可复现；`--check` 不靠肉眼核对尺寸、配色与位置）。
 
-内置包随 APK 分发：首启时装好；应用升级带来更高版本的示例时，已装的旧版本会被升级
-（用户同意过的 L1 能力与停用状态都保留），用户自己侧载了更新版本的除外。
+内置包随 APK 分发：`IDS` 里的两个首启装好；应用升级带来更高版本的示例时，已装的旧版本会被升级
+（用户同意过的 L1 能力与停用状态都保留），用户自己侧载了更新版本的除外。`OPT_IN_IDS` 里的四个
+不自动装（用户没装就不动）；用户装过之后，应用升级带来更高版本时与首启自动的那两个走同一套升级规则。
 
 ## 密钥说明
 

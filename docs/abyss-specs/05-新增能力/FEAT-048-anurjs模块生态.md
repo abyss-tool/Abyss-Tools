@@ -74,6 +74,11 @@ MIME：`application/vnd.anur.module+zip`。
 声明的 L1 能力与停用状态保留，新加的 L1 能力要重新征得同意；同版本、用户自己装了更新版本、
 装机记录的版本号读不懂三种情况都不动。安装与「打开方式」的文件读取都在 IO 线程执行，不占主线程。
 
+随包自选模块（2027-01-02）：固定表新增四个官方模块（音量预设 / 临时不息屏 / 连通性检测 / 电量伪装），
+字节随 APK 分发、哈希进 `PINS`，但列在 `AnurBuiltinPins.OPT_IN_IDS` 而不是 `IDS` —— 首启不自动装，
+要用户在「模块仓库」页签里点「安装（无需下载）」；三个带 L1 写能力的模块自选才装是刻意的。
+`validate_anur.py` 门禁对六个包一视同仁（签名 / 资产字节 / 固定表三者不漂移）。
+
 在线模块仓库（2027-01-01）：官方注册表 [`abyss-tool/Abyss-Modules`](https://github.com/abyss-tool/Abyss-Modules)
 （对标 MCP 官方 registry + servers）的 `registry.json`（`anur-registry-v1`，DC-022 §9）是「模块仓库」页签的
 唯一数据源。索引经 `.minisig` 验签（N-SEC-001 同一把官方钥，`AbyssChannels.ANUR_REGISTRY_JSON`）后解析，每条
@@ -131,10 +136,13 @@ MIME：`application/vnd.anur.module+zip`。
 ## 9. 工具与示例
 
 `tools/anur_tool.py`（keygen/build/verify，纯标准库 RFC 8032 Ed25519，可复现构建）；
-`samples/anur/` 两个官方示例（v1.2.0）随 APK 内置（固定哈希表）：一键提速 = L1 + 回滚，卡片带
-档位下拉与按钮、三组参数预设（柔和 0.75 / 均衡 0.5 / 急速 0.25），清单声明 `fallback` ——
+`samples/anur/` 六个官方模块随 APK 内置（固定哈希表）。首启自动装的两个（v1.2.0）：一键提速 = L1 + 回滚，
+卡片带档位下拉与按钮、三组参数预设（柔和 0.75 / 均衡 0.5 / 急速 0.25），清单声明 `fallback` ——
 没有 Shizuku / Root 时脚本读到降级标记改走演示分支，一条设置都不写；电量播报 = L0 + 间隔，
-卡片带播报按钮。两者都带包内 `icon.png`，由 `tools/anur_icons.py` 生成并自检（`--check`）。
+卡片带播报按钮。随包自选的四个（v1.0.0，2027-01-02）：音量预设（`media.volume` ×3 路 + 预设 + 降级）、
+临时不息屏（`settings.system.write screen_off_timeout`，1 小时恢复）、连通性检测（`net.fetch`，
+每个按钮只测一个站点 —— 动作 3 秒预算）、电量伪装（`device.battery` 五形态）。
+全部带包内 `icon.png`，由 `tools/anur_icons.py` 生成并自检（`--check`）。
 门禁 `validate_anur.py`（第 25 步）保证示例、内置资产与固定表三者不漂移。
 
 ## 10. 实现索引

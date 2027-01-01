@@ -8,24 +8,40 @@ import com.abyss.tools.core.anur.AnurReadResult
 import com.abyss.tools.core.common.SemVer
 
 /**
- * 内置示例模块的固定哈希表（FEAT-048）：随 APK 分发的 `.anur` 走「内置信任」
+ * 随包官方模块的固定哈希表（FEAT-048）：随 APK 分发的 `.anur` 走「内置信任」
  * —— 整包 SHA-256 命中即信任，不需要作者签名。哈希与 `samples/anur/` 里的
- * 官方示例一一对应，`tools/validate_anur.py` 门禁保证两者不漂移。
+ * 官方模块一一对应，`tools/validate_anur.py` 门禁保证两者不漂移。
+ *
+ * 随包模块分两类：[IDS] 里的两个示例首启自动装机（开箱即玩）；[OPT_IN_IDS] 里的
+ * 只随包分发、不自动装 —— 要用户在「模块仓库」页签里点「安装」才装（多数带 L1 写能力，
+ * 不替用户决定）。两类都进 [PINS]，从仓库重装时都走 APK 内的字节、不经网络。
  *
  * 侧载同名包（哈希命中）同样按内置信任处理 —— 固定表认的是字节，不是来源。
  */
 object AnurBuiltinPins : AnurPinTable {
 
-    /** 资产目录（app assets）里的示例文件名 → 整包 SHA-256。 */
+    /** 资产目录（app assets）里的模块文件名 → 整包 SHA-256。 */
     val PINS: Map<String, String> = mapOf(
         "perf-mode.anur" to "9d77f90fa15576be5e56a1fc72de0ddeed35b6685d6d78f21b0d048d294933b4",
         "battery-report.anur" to "0cb23aa13fa3297f0b3fbd674472f1424c860395bda69bbf8daa43cf4b8f5c08",
+        "volume.anur" to "0fe764c8f28a298b0b6fd934dbe64341f21eb49c8ae3e296b594954e307444ec",
+        "keepawake.anur" to "6dd80d4e9786b4fb795a8da3f7f8bffc833ef3dd66004a69b555859108604951",
+        "netcheck.anur" to "aa08d02c8aaf8bdbc47880b9d1c2dec7a1340d8905a17c40c7726b8ea1e9af58",
+        "battery-spoof.anur" to "d6d6c4f961adcbf809498d6fabe981b916a5232c5b5c198d2a77120b5ca161c5",
     )
 
-    /** 资产文件名 → 模块 id（首启安装时按 id 判重）。 */
+    /** 首启自动装机的示例：资产文件名 → 模块 id（按 id 判重）。 */
     val IDS: Map<String, String> = mapOf(
         "perf-mode.anur" to "abyss.sample.perfmode",
         "battery-report.anur" to "abyss.sample.battery",
+    )
+
+    /** 随包但不自动装机的官方模块：资产文件名 → 模块 id（装机编排 [installInto] 只走 [IDS]）。 */
+    val OPT_IN_IDS: Map<String, String> = mapOf(
+        "volume.anur" to "abyss.sample.volume",
+        "keepawake.anur" to "abyss.sample.keepawake",
+        "netcheck.anur" to "abyss.sample.netcheck",
+        "battery-spoof.anur" to "abyss.sample.batteryspoof",
     )
 
     /** 资产目录名（app/src/main/assets/anur）。 */
@@ -52,8 +68,10 @@ object AnurBuiltinPins : AnurPinTable {
     }
 
     /**
-     * 随包示例的装机 / 升级编排（不依赖 Context，资产字节由调用方读进来）。返回装上或
+     * 随包模块的装机 / 升级编排（不依赖 Context，资产字节由调用方读进来）。返回装上或
      * 升级的模块数。读不到资产、随包损坏、安装失败都只经 [warn] 记诊断，不抛、不阻断启动。
+     *
+     * [IDS] 里的没装就装；[OPT_IN_IDS] 里的只在用户已经装过时才按升级规则升级 —— 没装不替他装。
      */
     internal fun installInto(
         store: AnurModuleStore,
@@ -62,7 +80,10 @@ object AnurBuiltinPins : AnurPinTable {
         warn: (file: String, error: Throwable) -> Unit,
     ): Int {
         var installed = 0
-        for ((file, id) in IDS) {
+        for ((file, id) in IDS + OPT_IN_IDS) {
+            val optIn = file !in IDS
+            val installedVersion = store.record(id)?.version
+            if (optIn && installedVersion == null) continue
             val bytes = try {
                 readAsset(file)
             } catch (e: Exception) {
@@ -78,7 +99,7 @@ object AnurBuiltinPins : AnurPinTable {
                 }
             }
             if (bundledVersion == null) continue
-            if (!shouldInstall(store.record(id)?.version, bundledVersion)) continue
+            if (!shouldInstall(installedVersion, bundledVersion)) continue
             runCatching { repository.install(bytes) }
                 .onFailure { warn(file, it) }
                 .onSuccess { if (it is AnurInstallResult.Installed) installed++ }
