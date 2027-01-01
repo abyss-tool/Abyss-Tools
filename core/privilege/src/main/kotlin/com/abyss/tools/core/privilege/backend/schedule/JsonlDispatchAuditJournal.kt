@@ -41,7 +41,7 @@ import kotlinx.serialization.json.Json
 class JsonlDispatchAuditJournal(
     private val file: File,
     private val clockMs: () -> Long = System::currentTimeMillis,
-    /** 轮转状态变化回调（装配层接诊断日志；回调异常不落审计路径、不影响写入——诊断镜像失败不得反噬审计行）。 */
+    /** 轮转尝试结果回调（每次超限轮转尝试后调用——成功也调；装配层接诊断日志；回调异常不落审计路径、不影响写入——诊断镜像失败不得反噬审计行）。 */
     private val onRotationStateChange: ((AuditRotationState) -> Unit)? = null,
 ) {
     private val lock = Any()

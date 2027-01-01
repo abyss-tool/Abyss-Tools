@@ -25,10 +25,14 @@ import com.abyss.tools.core.privilege.backend.schedule.DispatchChoice
 import com.abyss.tools.core.privilege.backend.schedule.DispatchChoiceCodec
 import com.abyss.tools.core.privilege.backend.schedule.DispatchChoiceResolution
 import com.abyss.tools.core.privilege.backend.schedule.DispatchPreferenceStore
+import com.abyss.tools.core.privilege.backend.schedule.JsonlDispatchAuditJournal
 import com.abyss.tools.core.privilege.backend.schedule.KeyValueDispatchPreferenceStore
 import com.abyss.tools.device.DeviceRepository
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -63,6 +67,7 @@ class PrivilegeCenterControllerPinTest {
         const val PROBE = "identity-probe"
         const val DAEMON = "nexus-daemon-start"
         const val PROBE_TITLE = "Root 身份验证（只读）"
+        const val DAEMON_TITLE = "归墟 daemon Root 启动"
         const val OP_PROBE_KEY = KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + PROBE
         const val OP_DAEMON_KEY = KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + DAEMON
         const val GLOBAL_KEY = KeyValueDispatchPreferenceStore.KEY_GLOBAL
@@ -85,9 +90,14 @@ class PrivilegeCenterControllerPinTest {
         @Volatile
         var failOn: ((String) -> Boolean)? = null
 
+        /** P11-F 后续（F-POST-03）：写入闸门（在记录与落盘**之前**调用——制造一次可控的 IO 延迟窗口）。 */
+        @Volatile
+        var writeGate: ((key: String) -> Unit)? = null
+
         fun read(key: String): String? = synchronized(lock) { map[key] }
 
         fun write(key: String, value: String?) {
+            writeGate?.invoke(key)
             writes += key to value
             if (failOn?.invoke(key) == true) throw IllegalStateException("调度偏好写入失败：$key")
             synchronized(lock) { if (value == null) map.remove(key) else map[key] = value }
@@ -120,6 +130,7 @@ class PrivilegeCenterControllerPinTest {
         rootReadback: Boolean = false,
         compat: Boolean = false,
         preferences: DispatchPreferenceStore? = backing.store,
+        auditRotationState: (() -> JsonlDispatchAuditJournal.AuditRotationState?)? = null,
     ) {
         val channelCalls = AtomicInteger()
         val audit = CopyOnWriteArrayList<DispatchAuditRecord>()
@@ -171,6 +182,7 @@ class PrivilegeCenterControllerPinTest {
             deviceRepository = deviceRepository,
             dispatchAudit = DispatchAuditSink { audit += it },
             preferences = preferences,
+            auditRotationState = auditRotationState,
             // 与装配层同源：矩阵档案轴的作用域档案全集（生产由 AbyssApplication 注入同一份档案）
             compatRecords = { if (compat) listOf(COMPAT_RECORD) else emptyList() },
         )
@@ -517,8 +529,7 @@ class PrivilegeCenterControllerPinTest {
 
     // ── 用户操作与持久化状态一致性 ──────────────────────────────────────────
 
-    @Test fun `every accepted pin action is reflected identically by the persisted store and the pin rows`() {
-        val b = Backing()
+    @Test fun `every accepted pin action is reflected identically by the persisted store and the pin rows`() {        val b = Backing()
         val h = Harness(b)
         h.awaitPins()
         // (操作, 用户选择)
@@ -560,5 +571,81 @@ class PrivilegeCenterControllerPinTest {
             assertEquals(DispatchChoiceResolution.Resolved(DEFAULT, overridden = false), b.store.resolveStrict(op))
             assertEquals("已钉选 root-su", h.pin(op).effectiveChoiceText)
         }
+    }
+
+    // ── P11-F 后续 · F-POST-03：钉选动作并发串行化（OPEN-8 落地） ───────────
+
+    @Test fun `concurrent set and restore actions are serialized so hints never contradict persisted state`() {
+        val b = Backing()
+        val h = Harness(b)
+        h.awaitPins()
+        // 制造一次受控的 IO 延迟窗口：第一个到达的 op:daemon 写入在闸门处挂起
+        val firstWriteStarted = CountDownLatch(1)
+        val releaseFirstWrite = CountDownLatch(1)
+        val gatedOnce = AtomicInteger(0)
+        b.writeGate = { key ->
+            if (key == OP_DAEMON_KEY && gatedOnce.compareAndSet(0, 1)) {
+                firstWriteStarted.countDown()
+                releaseFirstWrite.await(20, TimeUnit.SECONDS)
+            }
+        }
+        assertTrue(h.controller.setDispatchChoice(DAEMON, DispatchChoice.Pin(RESEARCH_ID)))
+        assertTrue("闸门内的写入必须已开始（测试前提）", firstWriteStarted.await(20, TimeUnit.SECONDS))
+
+        // 动作 2（恢复默认）此刻受理：串行化意味着它的写入必须等动作 1 完整结束（写入+核实+提示+刷新）后才开始
+        assertTrue(h.controller.clearDispatchChoice(DAEMON))
+        val deadline = System.currentTimeMillis() + SAMPLE_WINDOW_MS
+        while (System.currentTimeMillis() < deadline) {
+            assertEquals("恢复默认的持久化写入必须等设钉选动作完整结束（否则提示与钉选行会矛盾）", 0, b.writes.size)
+            Thread.sleep(50)
+        }
+
+        releaseFirstWrite.countDown()
+        // 串行结果：写入按到达序完整落盘（先设后清），提示与钉选行一致（后到达者生效，如实呈现）
+        h.await("恢复默认提示") { it.lastResultHint == "已恢复默认（$DAEMON_TITLE）" }
+        h.await("钉选行回到装配默认") { m ->
+            m.pins.single { p -> p.operationId == DAEMON }.let { p -> p.effectiveChoiceText == "已钉选 root-su" && !p.operationOverride }
+        }
+        assertEquals(
+            "写入按到达序完整落盘（先设后清，无交错）",
+            listOf(OP_DAEMON_KEY to "pin:$RESEARCH_ID", OP_DAEMON_KEY to null),
+            b.writes.toList(),
+        )
+        assertEquals("持久化终态与界面钉选行一致（默认）", DispatchChoiceResolution.Resolved(DEFAULT, overridden = false), b.store.resolveStrict(DAEMON))
+    }
+
+    @Test fun `pin write failure under concurrency still reports honestly`() {
+        // F-POST-03 失败场景：串行化下「设钉选（写失败）」+「恢复默认」的最终一致——失败不假装成功，
+        // 后续动作照常进行（锁不吞失败、不阻断下一个用户动作）
+        val b = Backing().apply { failOn = { it == OP_DAEMON_KEY } }
+        val h = Harness(b)
+        h.awaitPins()
+        assertTrue(h.controller.setDispatchChoice(DAEMON, DispatchChoice.Pin(RESEARCH_ID)))
+        h.await("写入失败如实提示") { it.lastResultHint == "钉选未更改：写入失败，请重试（$DAEMON_TITLE）" }
+        b.failOn = null
+        assertTrue(h.controller.clearDispatchChoice(DAEMON))
+        h.await("恢复默认照常生效（锁不吞失败）") { it.lastResultHint == "已恢复默认（$DAEMON_TITLE）" }
+        h.await("钉选行回到默认") { m -> m.pins.single { p -> p.operationId == DAEMON }.let { p -> p.effectiveChoiceText == "已钉选 root-su" && !p.operationOverride } }
+    }
+
+    // ── P11-F 后续 · F-POST-01：审计存储健康呈现 ──────────────────────────
+
+    @Test fun `audit storage note appears when rotation fails and clears after recovery`() {
+        val states = AtomicReference<JsonlDispatchAuditJournal.AuditRotationState?>(null)
+        val h = Harness(Backing(), auditRotationState = { states.get() })
+        h.awaitPins()
+        assertNull("健康（从未失败）时无提示", h.controller.state.value.auditStorageNote)
+
+        states.set(JsonlDispatchAuditJournal.AuditRotationState(succeeded = false, atEpochMs = 1L, diagnosis = "审计目录不可写（写入仍成功，重命名被拒）"))
+        h.controller.refreshOverviews()
+        val m = h.await("轮转失败提示可见") { it.auditStorageNote != null }
+        assertTrue(
+            "提示说明现状与去向（不删数据 / 仍追加 / 自动重试）：${m.auditStorageNote}",
+            m.auditStorageNote!!.startsWith("审计存储异常：日志轮转失败") && m.auditStorageNote.contains("审计行仍在追加") && m.auditStorageNote.contains("自动重试"),
+        )
+
+        states.set(JsonlDispatchAuditJournal.AuditRotationState(succeeded = true, atEpochMs = 2L, diagnosis = null))
+        h.controller.refreshOverviews()
+        h.await("恢复后提示清空") { it.auditStorageNote == null }
     }
 }

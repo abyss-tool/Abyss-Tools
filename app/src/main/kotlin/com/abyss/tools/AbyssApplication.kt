@@ -744,8 +744,24 @@ object ServiceRegistry {
             )
             // P11-E：调度审计日志（JSONL 同步落盘——「审计不可丢：写失败即拒绝执行」）与钉选偏好
             // （SharedPreferences 本地持久化——不进档案、不上传；偏好只决定 DispatchMode，不参与放行）。
+            // P11-F 后续（F-POST-01）：轮转失败经回调进诊断日志（可见化——不静默；行仍追加、零删除）。
             val dispatchJournal = com.abyss.tools.core.privilege.backend.schedule.JsonlDispatchAuditJournal(
                 File(appContext.filesDir, "diag/privilege-dispatch.jsonl"),
+                onRotationStateChange = { state ->
+                    if (state.succeeded) {
+                        DiagnosticsLog.info(
+                            DiagnosticsLog.Kind.GENERAL,
+                            "privilege-dispatch",
+                            "调度审计日志轮转完成（.1 已归档替换）",
+                        )
+                    } else {
+                        DiagnosticsLog.warn(
+                            DiagnosticsLog.Kind.GENERAL,
+                            "privilege-dispatch",
+                            "调度审计日志轮转失败（${state.diagnosis}）——审计行仍在追加、历史记录未删除；下次追加自动重试",
+                        )
+                    }
+                },
             )
             val dispatchPrefs = appContext.getSharedPreferences("privilege_dispatch_prefs", android.content.Context.MODE_PRIVATE)
             val dispatchPreferenceStore = com.abyss.tools.core.privilege.backend.schedule.KeyValueDispatchPreferenceStore(
@@ -821,6 +837,8 @@ object ServiceRegistry {
                 // P11-E：执行前耐久门（STARTED 审计写失败 → 拒绝执行）+ 钉选偏好
                 auditGate = dispatchJournal.durabilityGate,
                 preferences = dispatchPreferenceStore,
+                // P11-F 后续（F-POST-01）：审计存储健康入口（权限中心「后端总览」如实呈现轮转失败）
+                auditRotationState = { dispatchJournal.rotationState() },
             )
         }
         // ADR-020 D-4 授权点桥：会话令牌签发前经归墟取权裁决（双读窗口见 NexusMigration）。
