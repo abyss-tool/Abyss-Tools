@@ -294,11 +294,15 @@ class SecureAdbKeyStoreEmulatorTest {
             runCatching {
                 server.accept().use { raw ->
                     raw.soTimeout = 20_000
-                    val plainIn = DataInputStream(BufferedInputStream(raw.getInputStream()))
+                    // 前奏阶段不能带缓冲读：缓冲流可能把随后的 ClientHello 一起吞进自己的缓冲区，
+                    // TLS 层随后从原始 socket 读就再也读不到它，握手互等到超时（快慢设备上时序不同 → 偶发）
+                    val plainIn = DataInputStream(raw.getInputStream())
                     val plainOut = BufferedOutputStream(raw.getOutputStream())
                     val connect = readPacket(plainIn)
                     check(connect.arg1 == com.abyss.tools.core.shell.wireless.AdbConnection.MAX_PAYLOAD) { "前奏 CNXN maxdata 不符" }
                     writePacket(plainOut, 0x534c5453, 0x01000000, 0, ByteArray(0)) // STLS
+                    // 与真实 adbd 同序：收到客户端回的 STLS 才开始 TLS 握手，否则这 24 字节会被当成 ClientHello
+                    check(readPacket(plainIn).command == 0x534c5453) { "客户端应回 STLS" }
                     val socket = serverContext.socketFactory.createSocket(raw, "127.0.0.1", raw.port, false) as SSLSocket
                     socket.use {
                         socket.useClientMode = false
@@ -311,9 +315,11 @@ class SecureAdbKeyStoreEmulatorTest {
                     val open = readPacket(input)
                     check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
                     writePacket(output, 0x59414b4f, 100, open.arg0, ByteArray(0))
-                    writePacket(output, 0x45545257, 100, open.arg0, byteArrayOf(1) + "uid=2000(shell)".toByteArray())
+                    writePacket(output, 0x45545257, 100, open.arg0, shellPacket(1, "uid=2000(shell)".toByteArray()))
                     check(readPacket(input).command == 0x59414b4f)
-                    writePacket(output, 0x45545257, 100, open.arg0, byteArrayOf(3, 0))
+                    writePacket(output, 0x45545257, 100, open.arg0, shellPacket(3, byteArrayOf(0)))
+                    // 读完客户端对最后一条 WRTE 的 OKAY 再关闭：带着未读数据关闭会触发 RST，客户端丢掉尚未读走的包
+                    check(readPacket(input).command == 0x59414b4f)
                     writePacket(output, 0x45534c43, 100, open.arg0, ByteArray(0))
                     }
                 }
@@ -358,6 +364,9 @@ class SecureAdbKeyStoreEmulatorTest {
         val arg0 = buffer.int
         val arg1 = buffer.int
         val length = buffer.int
+        buffer.int // data_check
+        val magic = buffer.int
+        check(magic == command.inv()) { "包头 magic 非法：command=0x%08x magic=0x%08x".format(command, magic) }
         val payload = ByteArray(length)
         input.readFully(payload)
         return DevicePacket(command, arg0, arg1, payload)
@@ -372,10 +381,15 @@ class SecureAdbKeyStoreEmulatorTest {
         var sum = 0
         for (byte in payload) sum += byte.toInt() and 0xff
         header.putInt(sum)
+        header.putInt(command.inv()) // 与真实 adbd 一致：magic = command ^ 0xffffffff
         output.write(header.array())
         output.write(payload)
         output.flush()
     }
+
+    /** 与 adbd 同格式的 shell v2 协议包：id(1) + 长度(4, 小端) + 数据。 */
+    private fun shellPacket(id: Int, data: ByteArray): ByteArray =
+        byteArrayOf(id.toByte()) + ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(data.size).array() + data
 
     companion object {
         /** 测试别名——与生产别名隔离，避免触碰真实配对状态（复审 F-13 硬性要求）。 */

@@ -50,7 +50,7 @@
 | FR-001 | `BootEnv` 纯逻辑：`preserved` / `removed` 集合可断言；`removed ⊆ {CLASSPATH}` 且 `BOOTCLASSPATH ∈ preserved`。 |
 | FR-002 | 缺失 `BOOTCLASSPATH` 时走 `.pb` 回退解析；解析失败返回 `EnvMissing`，不得启动。 |
 | FR-003 | starter 以 `app_process` 拉起 `NexusMain`，nice-name 为 `abyss_nexusd`，classpath 指向本 APK。 |
-| FR-004 | `NexusMain` 启动后发布 Binder 服务；重复启动幂等（已存在即复用，不重复 addService）。 |
+| FR-004 | `NexusMain` 启动后把 Binder 交给宿主；重复启动幂等（已存在即复用，不重复交接）。**修订（ADR-027）**：交接方式由 ServiceManager 发布改为经宿主 `NexusBinderProvider`（`call` + `Bundle`）——正式版系统 SELinux 拒绝 shell 域 `addService`；单实例由文件锁保证。 |
 | FR-005 | 客户端通过 `INexusRuntime` 取运行信息、签发/吊销 grant；Binder 死亡触发 `Dead → Reconnecting`。 |
 | FR-006 | `INexusRuntime` / `NexusSessionGrantData` / `NexusCapabilityData` / `CallerIdentityData` 契约只保留一份定义，禁止第二副本（`nexus_aidl_gate.py`）。 |
 | FR-007 | 激活矩阵（root / 无线调试 / 电脑 adb / 浏览器 / OTG / 开机自启）只作为探测输入与状态展示，不自起独立激活 UI。 |
@@ -144,7 +144,7 @@ parcelable CallerIdentityData {
 | V-011 | Binder 死亡后 `Dead → Reconnecting → Failed` 全程状态可观测，重入幂等 | `NexusRuntimeStateTest` |
 | V-012 | AIDL 方法与字段清单唯一，无第二副本；方法签名与契约一致 | `nexus_aidl_gate.py` |
 | V-017 | 清空 `BOOTCLASSPATH` 的坏输入被 `EnvMissing` 拒绝，绝不报启动成功 | `BootEnvTest` + 真机 T-07 |
-| V-019 | 重复 `start()` 不重复 addService；旧 grant 被清理 | `NexusRuntimeStateTest` |
+| V-019 | 重复 `start()` 不重复交接 Binder（ADR-027：文件锁保证单实例，重复启动只触发重发）；旧 grant 被清理 | `NexusRuntimeStateTest` |
 | V-020 | 无终端输入明文落日志 | 静态扫描 + 代码评审 |
 
 ## 9. 回滚点

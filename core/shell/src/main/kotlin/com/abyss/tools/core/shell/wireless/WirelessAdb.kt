@@ -179,6 +179,8 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         }
         val stdout = ByteArrayOutputStream()
         val stderr = ByteArrayOutputStream()
+        // 跨 ADB 包的半包：一条 shell 协议包可能被拆在相邻的两个 WRTE 里
+        val pending = ByteArrayOutputStream()
         var exitCode: Int? = null
         while (true) {
             val packet = readPacket()
@@ -186,14 +188,28 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
                 A_WRTE -> {
                     if (remoteId == -1) remoteId = packet.arg0
                     writePacket(A_OKAY, localId, packet.arg0, ByteArray(0))
-                    val payload = packet.payload
-                    if (payload.isEmpty()) continue
-                    when (payload[0].toInt() and 0xff) {
-                        SHELL_ID_STDOUT -> appendCapped(stdout, payload, maxBytes)
-                        SHELL_ID_STDERR -> appendCapped(stderr, payload, maxBytes)
-                        SHELL_ID_EXIT -> exitCode = if (payload.size > 1) payload[1].toInt() and 0xff else 0
-                        else -> Unit
+                    if (packet.payload.isEmpty()) continue
+                    pending.write(packet.payload)
+                    val buffer = pending.toByteArray()
+                    // shell v2 协议包：id(1 字节) + 长度(4 字节小端) + 数据；一个 ADB 包可含多条
+                    // （AOSP shell_protocol.h / ReportError 的写法）。此前漏读长度字段，
+                    // 输出前面多出 4 个字节、退出码取到的是长度而不是值。
+                    var offset = 0
+                    while (offset + SHELL_HEADER_LENGTH <= buffer.size) {
+                        val id = buffer[offset].toInt() and 0xff
+                        val length = ByteBuffer.wrap(buffer, offset + 1, 4).order(ByteOrder.LITTLE_ENDIAN).int
+                        val dataStart = offset + SHELL_HEADER_LENGTH
+                        if (length < 0 || length > buffer.size - dataStart) break // 半包，等下一个 ADB 包
+                        when (id) {
+                            SHELL_ID_STDOUT -> appendCapped(stdout, buffer, dataStart, length, maxBytes)
+                            SHELL_ID_STDERR -> appendCapped(stderr, buffer, dataStart, length, maxBytes)
+                            SHELL_ID_EXIT -> exitCode = if (length > 0) buffer[dataStart].toInt() and 0xff else 0
+                            else -> Unit
+                        }
+                        offset = dataStart + length
                     }
+                    pending.reset()
+                    if (offset < buffer.size) pending.write(buffer, offset, buffer.size - offset)
                 }
                 A_CLSE -> return ShellResult(exitCode, stdout.toString("UTF-8"), stderr.toString("UTF-8"))
                 else -> Unit
@@ -201,11 +217,11 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         }
     }
 
-    private fun appendCapped(target: ByteArrayOutputStream, payload: ByteArray, maxBytes: Int) {
+    private fun appendCapped(target: ByteArrayOutputStream, payload: ByteArray, start: Int, length: Int, maxBytes: Int) {
         val available = maxBytes - target.size()
         if (available <= 0) return
-        val length = minOf(payload.size - 1, available)
-        if (length > 0) target.write(payload, 1, length)
+        val count = minOf(length, available)
+        if (count > 0) target.write(payload, start, count)
     }
 
     private fun writePacket(command: Int, arg0: Int, arg1: Int, payload: ByteArray) {
@@ -215,6 +231,11 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         header.putInt(arg1)
         header.putInt(payload.size)
         header.putInt(checksum(payload))
+        // amessage.magic 必须等于 command ^ 0xffffffff（adb.cpp `check_header`）。
+        // 此前这里恒为 0：adbd 把每一个包都判成坏包静默丢弃（`HandleRead` 的返回值
+        // 无人消费），前奏的 CNXN 得不到 STLS 回应，双方互等到超时 —— 模拟器矩阵
+        // 六个版本在同一处失败的根因。配对走的是配对协议而非 ADB 包，所以没有暴露。
+        header.putInt(command.inv())
         output.write(header.array())
         output.write(payload)
         output.flush()
@@ -255,9 +276,15 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         /** A_STLS 协议版本下限（adb.h：A_STLS_VERSION_MIN）。 */
         private const val STLS_VERSION_MIN: Int = 0x01000000
 
+        /** 客户端回给设备的 STLS 版本（adb.h：A_STLS_VERSION）。 */
+        private const val STLS_VERSION: Int = 0x01000000
+
         private const val SHELL_ID_STDOUT: Int = 1
         private const val SHELL_ID_STDERR: Int = 2
         private const val SHELL_ID_EXIT: Int = 3
+
+        /** shell v2 协议包头：id 1 字节 + 长度 4 字节。 */
+        private const val SHELL_HEADER_LENGTH: Int = 5
 
         /** adb 的 data_check 是负载字节求和。 */
         fun checksum(payload: ByteArray): Int {
@@ -285,6 +312,12 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
             if (packet.command != A_STLS || packet.arg0 < STLS_VERSION_MIN) {
                 throw IOException("ADB 协议异常：期望 STLS（无线通道升级请求），收到 0x%08x".format(packet.command))
             }
+            // 官方客户端收到设备的 STLS 后会回一个 STLS（adb.cpp 的 A_STLS 分支先
+            // `send_tls_request` 再握手）；adbd 收到它才开始 TLS 握手（`adbd_auth_tls_handshake`）。
+            // 少了这一步，adbd 一直在明文层等下一个 ADB 包，客户端的 ClientHello 被
+            // `check_header` 判成坏包静默丢弃（`HandleRead` 的返回值无人消费），
+            // 表现就是双方互等到超时 —— 模拟器矩阵六个版本同点同因。
+            prelude.writePacket(A_STLS, STLS_VERSION, 0, ByteArray(0))
         }
     }
 }

@@ -130,18 +130,30 @@ class NexusRuntimeService(
     }
 
     /**
-     * 停用（ADR-025 撤销闭环）：只有归墟宿主可以调用；吊销全部 grant、摘除服务、
+     * 停用（ADR-025 撤销闭环）：只有归墟宿主可以调用；吊销全部 grant、清理单实例锁、
      * 退出常驻进程。在途 exec 不等待——进程退出即终止其子进程树（看门狗语义）。
      */
     override fun shutdown() {
         authenticator.requireHost(Binder.getCallingUid())
         val invalidated = issuer.invalidateAll()
-        val removed = NexusServiceManager.removeService()
-        Log.i(TAG, "shutdown by host: grants invalidated=$invalidated service removed=$removed; exiting")
-        kotlin.system.exitProcess(0)
+        NexusDaemonLock.release()
+        Log.i(TAG, "shutdown by host: grants invalidated=$invalidated; exiting")
+        // 先让这次 Binder 事务正常回复，再退出：在事务内直接 exitProcess 会让宿主收到
+        // DeadObject / 事务失败，把一次成功的停用误报成失败（模拟器矩阵实证）
+        Thread({
+            try {
+                Thread.sleep(SHUTDOWN_REPLY_GRACE_MS)
+            } catch (e: InterruptedException) {
+                return@Thread
+            }
+            kotlin.system.exitProcess(0)
+        }, "abyss-nexus-shutdown").start()
     }
 
     private companion object {
         const val TAG = "NEXUS"
+
+        /** 留给 Binder 回复落地的余量。 */
+        const val SHUTDOWN_REPLY_GRACE_MS: Long = 300L
     }
 }

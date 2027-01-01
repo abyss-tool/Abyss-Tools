@@ -361,12 +361,24 @@ jobs:
   #  · 最小权限：沿用工作流级 permissions.contents: read，不触碰任何 secrets；
   #  · 证据口径：模拟器通过 ≠ 真机通过（真机项维持 UNTESTED 登记，见
   #    INSTRUMENTED_TESTING.md）。
+  # ── 模拟器仪器化测试（N-ENG-002 基线 + DL-029 工作包 B 六版本矩阵）──────────
+  # Android 11/12/13/14/15/16（API 30/31/33/34/35/36）逐版本行——C3 残留条件①：
+  # 「Android 11–16 模拟器矩阵」与「本机自连往返」（WirelessSelfConnectMatrixTest，
+  # keystore 密钥对真实 adbd 的配对/连接/断言全链）。
+  # 纪律：fail-fast 关闭（一个版本红灯不取消其余——逐版本证据必须各自落档）；
+  # 不跳过失败版本（红灯即该版本行红灯，如实进矩阵报告）；门禁不降（Build & Test
+  # 等作业零变化；本作业原本就有的 0 用例空转守卫对每个版本腿分别生效）。
+  # 证据口径：模拟器通过 ≠ 真机通过（真机项恒 UNTESTED，见 INSTRUMENTED_TESTING.md）。
   instrumented:
-    name: Instrumented (emulator)
+    name: Instrumented (API ${{ matrix.api }})
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ["30", "31", "33", "34", "35", "36"]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      EMU_API_LEVEL: "34"
+      EMU_API_LEVEL: ${{ matrix.api }}
       EMU_ABI: "x86_64"
       EMU_TAG: "default"
     steps:
@@ -483,9 +495,26 @@ jobs:
             timeout 30 "$ADB" shell settings put global "$key" 0 >/dev/null 2>&1 || true
           done
 
+      # DL-029 无线自连前置说明：开发者选项组件启用**无 shell 路径**——user 构建
+      # PMS 拒绝 shell 改系统应用组件状态（r6 runner 端真 shell 亦
+      # SecurityException: Shell cannot change component state 实证）；测试内
+      # 以真实用户旅程（About 页点版本号 7 次）完成启用，见
+      # WirelessSelfConnectMatrixTest.ensureDeveloperOptionsViaBuildNumber。
+
+      # DL-029 工作包 B · 分腿策略（门禁不降 + 矩阵证据最大化）：
+      #  - API 34 腿 = 既有全量 androidTest 套件（原门禁零变化——44 例基线照常全跑）；
+      #  - 其余五腿 = 矩阵专项类（SecureAdbKeyStoreEmulatorTest = keystore 平台签名面
+      #    基础验证[隔离信号]，WirelessSelfConnectMatrixTest = 真实 adbd 本机自连全链
+      #    [配对/连接/断言/撤销]）——B3 纪律：基础面红灯（平台 keystore 问题）与配对面
+      #    红灯（协议/实现问题）在同一腿内即可分账；0 用例空转守卫对每腿分别生效。
       - name: Run instrumented tests (connectedDebugAndroidTest)
         run: |
-          ./gradlew :app:connectedDebugAndroidTest --stacktrace
+          if [ "$EMU_API_LEVEL" = "34" ]; then
+            ./gradlew :app:connectedDebugAndroidTest --stacktrace
+          else
+            ./gradlew :app:connectedDebugAndroidTest --stacktrace \
+              -Pandroid.testInstrumentationRunnerArguments.class=com.abyss.tools.SecureAdbKeyStoreEmulatorTest,com.abyss.tools.WirelessSelfConnectMatrixTest
+          fi
           echo "TESTS_EXIT_CODE=0" >> "$GITHUB_ENV"
 
       - name: Summarize results (job summary)
@@ -525,7 +554,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: abyss-tools-instrumented-report
+          name: abyss-tools-instrumented-report-api${{ matrix.api }}
           path: |
             app/build/outputs/androidTest-results/connected/
             app/build/reports/androidTests/connected/

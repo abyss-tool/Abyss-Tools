@@ -44,7 +44,7 @@ class NexusChannelException(
  * `readExecOutput` 分片读回；记录丢失时如实标注截断，不假装读全。
  */
 class NexusShellGateway(
-    private val binder: () -> IBinder? = { NexusServiceManager.getService() },
+    private val binder: () -> IBinder? = { NexusBinderRegistry.current() },
     private val caller: () -> CallerIdentity,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ShellGateway {

@@ -399,6 +399,14 @@
 
         <!-- 统一 FileProvider：应用管理器（提取 APK 分享）与二维码工坊
              （PNG 分享）共用，路径映射见 res/xml/file_paths.xml -->
+        <!-- 归墟常驻服务把 Binder 交给宿主的入口（与 Shizuku 的 ShizukuProvider 同构）：
+             只有 root / shell 身份的调用才会被接受，并会核对 Binder 自报的身份。 -->
+        <provider
+            android:name="com.abyss.tools.nexus.NexusBinderProvider"
+            android:authorities="com.abyss.tools.nexus.binder"
+            android:exported="true"
+            android:multiprocess="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="com.abyss.tools.fileprovider"

@@ -234,12 +234,63 @@ class WirelessAdbTest {
     private fun writePacket(output: BufferedOutputStream, command: Int, arg0: Int, arg1: Int, payload: ByteArray) {
         val header = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN)
         header.putInt(command).putInt(arg0).putInt(arg1).putInt(payload.size).putInt(AdbConnection.checksum(payload))
+        header.putInt(command.inv()) // 与真实 adbd 一致：magic = command ^ 0xffffffff
         output.write(header.array())
         output.write(payload)
         output.flush()
     }
 
-    private class DevicePacket(val command: Int, val arg0: Int, val arg1: Int, val payload: ByteArray)
+    @Test
+    fun shellV2ReadsLengthFieldAndCoalescedOrSplitPackets() {
+        // 与 adbd 同格式的 shell v2 包（id + 4 字节长度 + 数据）：
+        // 第一条 stdout 包被拆在两个 ADB 包里；随后一个 ADB 包里并排三条（stdout / stderr / 退出码）
+        val stdoutPacket = shellPacket(1, "hello world".toByteArray())
+        val splitAt = 7
+        val server = ServerSocket(0)
+        val failure = arrayOf<Throwable?>(null)
+        val device = Thread {
+            runCatching {
+                server.accept().use { raw ->
+                    raw.soTimeout = 20_000
+                    val input = DataInputStream(BufferedInputStream(raw.getInputStream()))
+                    val output = BufferedOutputStream(raw.getOutputStream())
+                    writePacket(output, 0x4e584e43, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "device::features=shell_v2".toByteArray())
+                    val open = readPacket(input)
+                    writePacket(output, 0x59414b4f, 100, open.arg0, ByteArray(0))
+                    writePacket(output, 0x45545257, 100, open.arg0, stdoutPacket.copyOfRange(0, splitAt))
+                    check(readPacket(input).command == 0x59414b4f)
+                    writePacket(
+                        output, 0x45545257, 100, open.arg0,
+                        stdoutPacket.copyOfRange(splitAt, stdoutPacket.size) +
+                            shellPacket(2, "warn".toByteArray()) +
+                            shellPacket(3, byteArrayOf(7)),
+                    )
+                    // 先读完客户端对最后一条 WRTE 的 OKAY 再关闭：带着未读数据关闭会触发 RST，
+                    // 客户端可能丢失尚未读走的输出
+                    check(readPacket(input).command == 0x59414b4f)
+                    writePacket(output, 0x45534c43, 100, open.arg0, ByteArray(0))
+                }
+            }.onFailure { failure[0] = it }
+        }
+        device.start()
+        val port = server.localPort
+        val result = Socket("127.0.0.1", port).use { AdbConnection.open(it).shell("id") }
+        device.join(20_000)
+        server.close()
+        failure[0]?.let { throw AssertionError("假设备线程失败", it) }
+        assertEquals("hello world", result.stdout)
+        assertEquals("warn", result.stderr)
+        assertEquals(7, result.exitCode)
+    }
+
+    /** 与 adbd 同格式的 shell v2 协议包：id(1) + 长度(4, 小端) + 数据。 */
+    private fun shellPacket(id: Int, data: ByteArray): ByteArray =
+        byteArrayOf(id.toByte()) + ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(data.size).array() + data
+
+    private class DevicePacket(val command: Int, val arg0: Int, val arg1: Int, val payload: ByteArray) {
+        /** 与 adbd `check_header` 同判据：magic 必须等于 command ^ 0xffffffff。 */
+        fun hasValidMagic(magic: Int): Boolean = magic == command.inv()
+    }
 
     private fun readPacket(input: DataInputStream): DevicePacket {
         val header = ByteArray(24)
@@ -249,10 +300,13 @@ class WirelessAdbTest {
         val arg0 = buffer.int
         val arg1 = buffer.int
         val length = buffer.int
-        buffer.int
+        buffer.int // data_check
+        val magic = buffer.int
         val payload = ByteArray(length)
         input.readFully(payload)
-        return DevicePacket(command, arg0, arg1, payload)
+        val packet = DevicePacket(command, arg0, arg1, payload)
+        check(packet.hasValidMagic(magic)) { "包头 magic 非法：command=0x%08x magic=0x%08x".format(command, magic) }
+        return packet
     }
 
     @Test
@@ -270,11 +324,11 @@ class WirelessAdbTest {
                     val open = readPacket(input)
                     check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
                     writePacket(output, 0x59414b4f, remoteId, open.arg0, ByteArray(0))
-                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(1) + "uid=2000(shell)".toByteArray())
+                    writePacket(output, 0x45545257, remoteId, open.arg0, shellPacket(1, "uid=2000(shell)".toByteArray()))
                     check(readPacket(input).command == 0x59414b4f)
-                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(2) + "warn".toByteArray())
+                    writePacket(output, 0x45545257, remoteId, open.arg0, shellPacket(2, "warn".toByteArray()))
                     check(readPacket(input).command == 0x59414b4f)
-                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(3, 0))
+                    writePacket(output, 0x45545257, remoteId, open.arg0, shellPacket(3, byteArrayOf(0)))
                     writePacket(output, 0x45534c43, remoteId, open.arg0, ByteArray(0))
                 }
             }.onFailure { failure[0] = it }
@@ -359,11 +413,15 @@ class WirelessAdbTest {
             runCatching {
                 server.accept().use { raw ->
                     raw.soTimeout = 20_000
-                    val plainIn = DataInputStream(BufferedInputStream(raw.getInputStream()))
+                    // 前奏阶段不带缓冲读：缓冲流可能把随后的 ClientHello 吞进自己的缓冲区，TLS 层就再也读不到它
+                    val plainIn = DataInputStream(raw.getInputStream())
                     val plainOut = BufferedOutputStream(raw.getOutputStream())
                     val connect = readPacket(plainIn)
                     check(connect.arg1 == AdbConnection.MAX_PAYLOAD) { "前奏 CNXN maxdata 不符" }
                     writePacket(plainOut, 0x534c5453, 0x01000000, 0, ByteArray(0)) // STLS
+                    // 官方客户端会回一个 STLS，adbd 收到后才开始 TLS 握手（adb.cpp A_STLS 分支）
+                    val echo = readPacket(plainIn)
+                    check(echo.command == 0x534c5453 && echo.payload.isEmpty()) { "客户端应回一个无负载的 STLS，实际 0x%08x".format(echo.command) }
                     val socket = serverContext.socketFactory.createSocket(raw, "127.0.0.1", raw.port, false) as SSLSocket
                     socket.use {
                         socket.useClientMode = false
@@ -376,11 +434,11 @@ class WirelessAdbTest {
                     val open = readPacket(input)
                     check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
                     writePacket(output, 0x59414b4f, remoteId, open.arg0, ByteArray(0))
-                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(1) + "uid=2000(shell)".toByteArray())
+                    writePacket(output, 0x45545257, remoteId, open.arg0, shellPacket(1, "uid=2000(shell)".toByteArray()))
                     check(readPacket(input).command == 0x59414b4f)
-                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(2) + "warn".toByteArray())
+                    writePacket(output, 0x45545257, remoteId, open.arg0, shellPacket(2, "warn".toByteArray()))
                     check(readPacket(input).command == 0x59414b4f)
-                    writePacket(output, 0x45545257, remoteId, open.arg0, byteArrayOf(3, 0))
+                    writePacket(output, 0x45545257, remoteId, open.arg0, shellPacket(3, byteArrayOf(0)))
                     writePacket(output, 0x45534c43, remoteId, open.arg0, ByteArray(0))
                     }
                 }

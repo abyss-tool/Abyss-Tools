@@ -170,6 +170,12 @@ ghproxy.net / gh-proxy.com / ghproxy.cn / raw.gitmirror.com）。信任模型：
   `CLASSPATH`；缺失时走 `.pb` 回退，失败即拒绝启动，绝不带空值硬启。
 - **Binder 服务**：`INexusRuntime` 唯一契约；AIDL 与
   `@Parcelize` 数据类只落 `core/linux-runtime/src/main/aidl`。
+- **Binder 交接（ADR-027）**：常驻服务不挂 ServiceManager（正式版系统 SELinux 拒绝
+  shell 域 `addService`），而是经 `getContentProviderExternal` 取到宿主的
+  `NexusBinderProvider`，把 Binder 放进 `Bundle` 用 `call("sendBinder")` 交过去。
+  宿主接收时校验 `Binder.getCallingUid()` 必须是 0 / 2000 / 自身，并按 `INexusRuntime`
+  做一次往返核对自报 uid 与进程名，通过才登记并触发重探；解包前给 `Bundle` 设置
+  应用的类加载器。常驻服务以文件锁保证单实例，交接失败即退出。
 - **daemon 侧鉴权**（ADR-025）：`issueGrant` / `exec` / `shutdown` 的调用方身份以
   `Binder.getCallingUid()` 为准，由 daemon 自己经系统 `package` 服务反查
   （`NexusServiceManager.resolveCaller`，归墟唯一反射点）：该 uid 必须持有宿主包

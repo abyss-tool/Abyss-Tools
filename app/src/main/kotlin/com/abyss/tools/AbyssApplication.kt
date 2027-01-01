@@ -75,15 +75,16 @@ import com.abyss.tools.core.privilege.PrivilegeClient
 import com.abyss.tools.feature.downloader.DownloaderRepository
 import com.abyss.tools.core.plugin.NexusMigration
 import com.abyss.tools.nexus.NexusAuditBridge
+import com.abyss.tools.nexus.NexusBinderRegistry
 import com.abyss.tools.nexus.NexusCallerResolver
 import com.abyss.tools.nexus.NexusGrantPolicy
 import com.abyss.tools.nexus.NexusHookScheduler
 import com.abyss.tools.nexus.NexusPrivilegeClient
 import com.abyss.tools.nexus.NexusRuntimeMonitor
-import com.abyss.tools.nexus.NexusServiceManager
 import com.abyss.tools.nexus.NexusShellGateway
 import com.abyss.tools.nexus.NexusShellAdapter
 import com.abyss.tools.nexus.NexusStarter
+import com.abyss.tools.nexus.NexusWirelessStart
 import com.abyss.tools.nexus.toFacet
 import com.abyss.tools.core.update.AgentReleaseManager
 import com.abyss.tools.core.update.ApkInstallGateway
@@ -315,6 +316,9 @@ object ServiceRegistry {
     val shizuposedStatus = MutableStateFlow<ShizuposedStatus?>(null)
     private val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** 无线启动会话的宿主作用域：会话是阻塞 IO，不随调用方取消，就绪后由编排收回（[NexusWirelessStart]）。 */
+    private val wirelessSessionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     /** 主壳启动预热：加载插件索引并读取一次 Linux 运行环境状态。 */
     fun warmUpRuntime() {
         linuxRuntime.warmUp(runtimeScope)
@@ -359,10 +363,10 @@ object ServiceRegistry {
     fun shutdownRuntime() {
         linuxRuntime.shutdown()
         runtimeScope.cancel()
+        wirelessSessionScope.cancel()
         clipboardScope.cancel()
     }
 
-    /** 控制台 / onResume 触发归墟 Binder 重探（N-NXS-003）。 */
     /** 经无线调试启动后等待归墟就绪的上限。 */
     const val WIRELESS_READY_WAIT_MS: Long = 15_000L
 
@@ -451,10 +455,6 @@ object ServiceRegistry {
         }
     }
 
-    /**
-     * 经无线调试连接端口拉起归墟常驻服务，并等待 Binder 就绪。
-     * 启动命令放进独立会话（setsid），连接断开后常驻服务继续运行。
-     */
     /** 内置特权：经当前特权通道授予一项权限并读回，返回一句人话结论（双壳同构入口）。 */
     suspend fun grantBuiltinPrivilege(privilege: com.abyss.tools.core.shell.BuiltinPrivilegeCommands.Privilege): String {
         val pkg = appContextRef?.packageName ?: return "无法获取应用包名"
@@ -477,6 +477,7 @@ object ServiceRegistry {
     /**
      * 经无线调试连接端口拉起归墟常驻服务并等待就绪（[startViaWireless] 的结论形态——
      * ADR-025 归墟 daemon 后端的无线路线复用）。失败原因一律人话。
+     * 成功的裁决是「常驻服务就绪」而非「shell 会话结束」，编排见 [NexusWirelessStart]。
      */
     private suspend fun startViaWirelessResult(host: String, port: Int): Result<Unit> = withContext(Dispatchers.IO) {
         val apkPath = appContextRef?.packageCodePath
@@ -485,26 +486,13 @@ object ServiceRegistry {
         // 不得用 adbCommand：那是给电脑上 adb 客户端的命令形态，设备端没有 adb 可执行（M7 审查修复项）
         val spec = NexusStarter.buildStartSpec(apkPath)
             .getOrElse { return@withContext Result.failure(IllegalStateException("环境缺失，无线路线拒绝启动：${it.message ?: it.javaClass.simpleName}")) }
-        val command = NexusStarter.wirelessStartShell(spec)
-        when (val outcome = wirelessAdb.shell(host, port, command, 15_000)) {
-            is WirelessAdb.Outcome.Failed -> Result.failure(IllegalStateException(outcome.reason))
-            is WirelessAdb.Outcome.Shell -> {
-                if (outcome.exitCode != null && outcome.exitCode != 0) {
-                    return@withContext Result.failure(IllegalStateException("退出码 ${outcome.exitCode}：${outcome.stderr.take(200)}"))
-                }
-                if (awaitNexusReady(WIRELESS_READY_WAIT_MS).isFailure) {
-                    Result.failure(
-                        IllegalStateException(
-                            "启动命令已执行，但没有检测到归墟服务：" +
-                                outcome.stderr.take(200).ifBlank { "请确认无线调试已开启后重试" },
-                        ),
-                    )
-                } else {
-                    Result.success(Unit)
-                }
-            }
-            else -> Result.failure(IllegalStateException("未知的返回结果"))
-        }
+        val starter = NexusWirelessStart(
+            runSession = { wirelessAdb.shell(host, port, NexusStarter.wirelessStartShell(spec), NexusWirelessStart.SESSION_TIMEOUT_MS) },
+            isReady = { nexusRuntime.state.value.execReady },
+            probe = { nexusRuntime.refresh() },
+        )
+        starter.await(WIRELESS_READY_WAIT_MS, wirelessSessionScope)
+            .onSuccess { privilegeRepository.refresh() }
     }
 
     /** 等待归墟常驻服务就绪（期间持续重探）；超时如实失败。 */
@@ -733,7 +721,6 @@ object ServiceRegistry {
         // APK 安装网关（真实实现）：宿主自更新与 APK 插件共用同一条
         // PackageInstaller 通道（同签名门禁 + 用户确认页转发 + 结果广播等待）。
         val apkGateway = PackageInstallerApkGateway(appContext)
-
         // N-DL-006：下载器「安装」衔接 —— 完成通知 / 任务卡「安装」共用同一 PackageInstaller 通道
         //（同签名门禁 / 用户确认转发 / 结果等待）；下载页按需懒建单例，此处先注入网关。
         DownloaderRepository.get(appContext).setApkInstaller(apkGateway)
@@ -803,7 +790,7 @@ object ServiceRegistry {
         )
         // 归墟执行通道：命令在常驻服务里执行，不依赖 Shizuku（内置优先，Shizuku 兜底）
         val nexusDaemonChannel = NexusShellGateway(
-            binder = { NexusServiceManager.getService() },
+            binder = { NexusBinderRegistry.current() },
             caller = { nexusCallerResolver.resolveSelf() ?: nexusSelf },
         )
         val nexusFacade = NexusShellAdapter(
@@ -827,6 +814,7 @@ object ServiceRegistry {
         // ADR-025：归墟运行态变化（就绪 / 死亡）即时反映到权限中心的授权态与断言缓存
         runtimeScope.launch { nexusRuntime.state.collect { privilegeCenterOrNull()?.refreshDaemon() } }
         // Binder 死亡即旧 grant 全部失效（N-NXS-003）：门面缓存的凭证同步作废。
+        NexusBinderRegistry.onAccepted = { NexusBinderRegistry.welcome(nexusRuntime, nexusFacade, nexusDaemonChannel) } // Binder 交来即重探
         nexusRuntime.addOnBinderDead {
             nexusFacade.invalidate()
             nexusDaemonChannel.invalidate()

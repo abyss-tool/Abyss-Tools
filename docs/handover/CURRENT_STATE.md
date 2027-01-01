@@ -2,6 +2,8 @@
 
 > 维护规则：每个实质工作批次结束必须更新本文件（AGENT_RULES §3.1）；状态只写 GitHub 可核验事实。
 
+> **内置特权 · 应用内无线调试自连全链 + Binder 交接（2027-01-02，ADR-027，PR #518 待合并）**：① 应用内「配对 → 连接 → 启动归墟 → Binder 就绪（uid=2000）→ 经常驻服务执行 → 停用」已在 Android 11 / 12 / 13 / 14 / 15 / 16 模拟器矩阵（CI 六腿）全链通过（head `aacfdcaa`）；连接通道对真实 adbd 的三处修正——包头 magic（`command ^ 0xffffffff`）、客户端回 STLS、shell v2 长度字段。② 常驻服务**不再挂 ServiceManager**（SELinux 实证拒绝 shell 域 `addService`）：经 `getContentProviderExternal` 取宿主 `NexusBinderProvider`，`call("sendBinder")` + `Bundle` 交接，宿主校验调用方 uid 与自报身份；单实例文件锁 + 重发请求。③ 设备端启动脚本由顶层 shell 直接派生后台作业（禁止 `( … ) >/dev/null &` 子壳等待形态——mksh 另存的描述符会让 adb shell 会话挂到超时）；电脑路线 `adb shell` 命令包住同一份脚本。④ 停用：daemon 先回复 Binder 事务再退出；宿主侧 Binder 随之死亡即按已停用处理。⑤ 已知局限：google_apis 镜像的 adbd 不强制认证，「未配对必须被拒」待真机验证；模拟器通过 ≠ 真机通过（`QA-009` 真机项恒 UNTESTED）。详见 `docs/内置特权_实施进度.md` §2.13 与 `ADR-027`。
+
 > **anurjs 模块仓库页签完善 + 随包自选官方模块（2027-01-02，DL-030）**：① 「模块仓库」页签补齐商店能力——条目详情弹层
 > （说明全文 / 每项能力人话解释与风险 / 作者 / 来源 / 包体 / 日期 / 所需宿主版本）、搜索（名称 / 简介 / id / 作者 / 分类中文名 /
 > 能力标签与人话说明）与分类下拉、两个及以上可更新项时「全部更新」（逐个安装并汇报未完成原因）、L1 同意按队列逐个弹；

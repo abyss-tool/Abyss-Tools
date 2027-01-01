@@ -67,7 +67,10 @@
    的 SPI 走权限引擎相位（激活 → `id` 读回断言 → AUTHORIZED），身份断言只经
    归墟自己的执行通道、不回落 Shizuku；daemon 侧身份以 `Binder.getCallingUid()`
    经系统反查为准（`NexusServiceManager.resolveCaller`），客户端自报身份只做
-   一致性比对。AIDL 新增方法须同步 `nexus_aidl_gate.py` 与
+   一致性比对。常驻服务的 Binder 经宿主 `NexusBinderProvider` 交接（`call` +
+   `Bundle`），不挂 ServiceManager——正式版系统 SELinux 拒绝 shell 域 `addService`
+   （ADR-027）。设备端启动脚本必须让 adb shell 会话立即结束：由顶层 shell 直接
+   派生后台作业，禁止用带重定向的子壳包裹常驻服务。AIDL 新增方法须同步 `nexus_aidl_gate.py` 与
    `AidlContractSurfaceTest` 冻结集。
 
 ## 数据契约纪律（fail-closed）
