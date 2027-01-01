@@ -368,7 +368,7 @@ internal fun WhatsNewSettingsCard(
 @Composable
 private fun produceRemoteImage(url: String): androidx.compose.runtime.State<ImageBitmap?> =
     produceState<ImageBitmap?>(initialValue = null, key1 = url) {
-        value = if (!url.startsWith("https://raw.githubusercontent.com/")) {
+        value = if (!url.startsWith(com.abyss.tools.core.common.AbyssChannels.ANNOUNCEMENTS_RAW_BASE + "/")) {
             null
         } else {
             withContext(Dispatchers.IO) {

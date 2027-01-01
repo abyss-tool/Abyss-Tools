@@ -176,6 +176,8 @@ fun SettingsSectionScreen(
     onOpenThemeHub: (() -> Unit)? = null,
     // GitHub 登录编排（设置 → 账号 / 反馈；null = 未接线诚实提示）。
     githubAuth: com.abyss.tools.core.github.GitHubAuthManager? = null,
+    // 作者公告内容仓（更新页「作者公告 / 本次更新内容」入口；null = 未接线不渲染）。
+    announcements: com.abyss.tools.core.update.AnnouncementRepository? = null,
     /** N-NXS-001：归墟引擎摘要（null = 权限分区不渲染归墟卡）。 */
     nexusSummary: NexusPermissionSummary? = null,
     /** N-NXS-001：前往归墟控制台（app 壳 push 独立路由 Screen.Nexus，M4 起）。 */
@@ -222,8 +224,9 @@ fun SettingsSectionScreen(
                 versionName = versionName,
                 onClearPluginCache = onClearPluginCache,
                 mirrorRouter = mirrorRouter,
+                announcements = announcements,
             )
-            SettingsSections.ABOUT -> AboutSectionPage(
+            SettingsSections. AboutSectionPage(
                 versionName = versionName,
             )
             SettingsSections.SESSION -> if (sessionLog != null && onUndoEvent != null) {

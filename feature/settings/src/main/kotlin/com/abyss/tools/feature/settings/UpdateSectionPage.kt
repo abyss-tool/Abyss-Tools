@@ -472,6 +472,8 @@ internal fun UpdateSectionPage(
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // 作者公告 / 本次更新内容 / 清除已读（更新后首启序列的复看入口）
+            announcements?.let { WhatsNewSettingsCard(settings = settings, announcements = it, updateManager = updateManager) }
             SectionHeader(title = "补丁更新")
             Box(Modifier.fillMaxWidth().entranceStagger(0)) {
                 UpdateSectionCard(
@@ -729,10 +731,6 @@ private fun UpdateSectionCard(
             }
             Spacer(Modifier.size(10.dp))
             OutlinedButton(onClick = onOpenChangelog) { Text("更新日志") }
-        }
-        if (announcements != null) {
-            Spacer(Modifier.size(6.dp))
-            WhatsNewSettingsCard(settings = settings, announcements = announcements, updateManager = updateManager)
         }
         Spacer(Modifier.size(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {

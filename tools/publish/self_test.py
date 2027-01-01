@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import base64
 import hashlib
 import http.server
@@ -449,11 +450,13 @@ def self_test() -> int:
             check("发布仿真①：delivery 声明与 patch 对象一致",
                   ver["delivery"]["patch"] is True and ver["patch"]["fromTag"] == "v0.12.138")
             kept_seeded = len([p for p in seeded["patches"] if p["toTag"] in {f"v0.12.{n}" for n in range(132, 139)}])
-            arch = json.loads(contents["patches/archive/2026Q4.json"][0])
+            # #469：归档路径按当前 UTC 季度动态推导（写死 2026Q4 跨季度即 KeyError）
+            arch_path = archive_path(datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
+            arch = json.loads(contents[arch_path][0])
             check("发布仿真①：被淘汰的历史腿全部进季度归档（无丢失）",
                   arch["schema"] == "abyss-patches-archive-v1" and len(arch["patches"]) == 18 - kept_seeded,
                   f"→ 归档 {len(arch['patches'])} 条")
-            check("发布仿真①：归档清单带 detached 签名", "patches/archive/2026Q4.json.minisig" in contents)
+            check("发布仿真①：归档清单带 detached 签名", f"{arch_path}.minisig" in contents)
 
             # ①b 聚合腿被体积门禁拒发：汇总随清单签名登记（v0.12.139 首跑形态）
             run("v0.12.139b", 309, patch="v0.12.138", agg_skips="ratio-over-gate:7")
