@@ -173,9 +173,19 @@ class WirelessSelfConnectMatrixTest {
         log("场景②⑩ 连接 + id 断言 ✓：${idResult.stdout.trim()}")
 
         // ── 场景⑥：关闭无线调试（系统侧）→ 命令必须失败（断线 fail-closed）──
-        assertTrue("[UI] 无线调试应可关闭", setWirelessDebugging(enabled = false))
-        val disconnected = wireless.shell(connectAddress.first, connectPort, ID)
-        assertTrue("[PROTO] 无线调试关闭后命令必须失败（实际 $disconnected）", disconnected is WirelessAdb.Outcome.Failed)
+        // 门禁信号 = 连接层（版本无关）。r14 六腿取证：设置直写后 adbd 侧 `adb wifi
+        // stopped` 同帧生效（x33 logcat），但设置界面地址行仅 API 30 关闭后消失、
+        // 31+ 呈现不同/滞后——UI 观察跨版本脆弱，降级为证据注释；门禁即场景⑥设计
+        // 验证点本身（关闭后命令必须失败）。轮询覆盖框架侧异步关闭窗口。
+        shellCommand("settings put global adb_wifi_enabled 0")
+        var disconnected: WirelessAdb.Outcome? = null
+        assertTrue(
+            "[PROTO] 无线调试关闭后命令必须失败（实际 $disconnected）",
+            waitFor(15_000) {
+                disconnected = wireless.shell(connectAddress.first, connectPort, ID)
+                disconnected is WirelessAdb.Outcome.Failed
+            },
+        )
         log("场景⑥ 断线（无线调试关闭）✓：${(disconnected as WirelessAdb.Outcome.Failed).reason}")
 
         // ── 场景⑦：重开无线调试 → 端口变化观察（源码级预期：临时端口）→ 新端口重连 ──
