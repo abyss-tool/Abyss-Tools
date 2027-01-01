@@ -226,6 +226,15 @@ class DispatchPreferenceTest {
         assertEquals(DispatchChoiceResolution.Resolved(default, overridden = false), b.store.resolveStrict("nexus-daemon-start"))
     }
 
+    @Test fun `restoreDefault clears an operation override when no global key exists`() {
+        val b = Backing()
+        b.map[KeyValueDispatchPreferenceStore.KEY_OP_PREFIX + "identity-probe"] = "pin:root-su"
+        b.store.restoreDefault("identity-probe")
+        assertEquals("只写一次（删除按操作键），不凭空创建全局键", listOf("op:identity-probe" to null), b.writes)
+        assertFalse(b.map.containsKey(KeyValueDispatchPreferenceStore.KEY_GLOBAL))
+        assertEquals(DispatchChoiceResolution.Resolved(default, overridden = false), b.store.resolveStrict("identity-probe"))
+    }
+
     @Test fun `restoreDefault with nothing to clear writes nothing`() {
         val b = Backing()
         b.store.restoreDefault("identity-probe")

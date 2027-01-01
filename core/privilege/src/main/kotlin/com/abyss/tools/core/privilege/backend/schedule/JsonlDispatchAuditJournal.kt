@@ -3,6 +3,7 @@ package com.abyss.tools.core.privilege.backend.schedule
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -23,8 +24,9 @@ import kotlinx.serialization.json.Json
  *
  * P11-F · 异常退出 / 中断下的数据一致性：进程可能在写入中途被杀，文件尾留下一条**没有换行结尾的残行**。
  * 若不处理，下一条追加的记录会与残行拼接成一条不可解码的坏行——刚通过耐久门落盘的 STARTED 记录等于丢失
- * （门「写成功」却在读回时消失）。因此每次追加前先检查文件尾：残行存在就先补一个换行把残行封口（残行本身
- * 仍按坏行如实计数，不猜测、不修补），再追加新行。[readAll] 同时上报 [Readback.tornTail] 供诊断。
+ * （门「写成功」却在读回时消失）。因此每次追加前先检查文件尾：残行存在就先补一个换行把残行封口（不可解码的
+ * 残行按坏行如实计数，不猜测、不修补），再追加新行。封口先于轮转——残行在文件被改名进 `.1` 之前终结，
+ * 归档文件同样以换行收尾。[readAll] 同时上报 [Readback.tornTail] 供诊断。
  */
 class JsonlDispatchAuditJournal(
     private val file: File,
@@ -50,8 +52,9 @@ class JsonlDispatchAuditJournal(
     fun append(line: DispatchAuditLine) = synchronized(lock) {
         try {
             file.parentFile?.mkdirs()
-            rotateIfOversized()
+            // 理由：封口必须先于轮转——否则带残行的超限文件会被原样改名进 .1，归档文件的残行永远等不到封口
             sealTornTail()
+            rotateIfOversized()
             FileOutputStream(file, true).use { out ->
                 out.write((json.encodeToString(line) + "\n").toByteArray(Charsets.UTF_8))
                 out.fd.sync()
@@ -91,7 +94,7 @@ class JsonlDispatchAuditJournal(
     /** 文件非空且最后一个字节不是换行 = 异常退出留下的残行。 */
     private fun hasTornTail(): Boolean {
         if (!file.isFile || file.length() == 0L) return false
-        return java.io.RandomAccessFile(file, "r").use { raf ->
+        return RandomAccessFile(file, "r").use { raf ->
             raf.seek(raf.length() - 1)
             raf.read() != '\n'.code
         }

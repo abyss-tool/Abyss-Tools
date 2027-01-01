@@ -3,6 +3,7 @@ package com.abyss.tools.core.privilege.backend.schedule
 import com.abyss.tools.core.privilege.backend.PrivilegeElevation
 import com.abyss.tools.core.privilege.backend.rootsu.PrivilegeExecutionEngine
 import java.io.File
+import java.io.FileOutputStream
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,6 +142,33 @@ class JsonlDispatchAuditJournalTest {
         assertEquals(2, raw.size)
         assertTrue(raw[0].startsWith("{\"kind\":\"outcome\"") && !raw[0].endsWith("}"))
         assertTrue(raw[1].endsWith("}"))
+    }
+
+    @Test fun `torn tail is sealed before rotation so the archived file ends with a newline`() {
+        val dir = tmp.newFolder()
+        val f = File(dir, "j.jsonl")
+        // 超限文件 + 文件尾残行（进程在超限后的写入中途被杀）：一条合法行 + 一条无换行结尾的超长残行
+        f.writeText(validLine("d0") + "\n")
+        FileOutputStream(f, true).use { out ->
+            out.write("{".toByteArray())
+            out.write(ByteArray(JsonlDispatchAuditJournal.MAX_FILE_BYTES.toInt() + 16) { 'x'.code.toByte() })
+        }
+        assertTrue(f.length() > JsonlDispatchAuditJournal.MAX_FILE_BYTES)
+        val journal = JsonlDispatchAuditJournal(f)
+        assertTrue(journal.readAll().tornTail)
+        journal.durabilityGate.ensureDurable(record("Started", sent = false))
+        // 封口先于轮转：归档文件以换行收尾（先轮转后封口会把残行原样带进 .1，永远等不到封口）
+        val archived = File(dir, "j.jsonl.1")
+        assertTrue(archived.isFile)
+        val raw = archived.readBytes()
+        assertEquals('\n'.code, raw.last().toInt())
+        assertFalse(JsonlDispatchAuditJournal(archived).readAll().tornTail)
+        assertEquals("归档：合法行保留、超长残行按坏行计数", 1 to 1, JsonlDispatchAuditJournal(archived).readAll().let { it.lines.size to it.badLines })
+        // 当前文件是全新的：只含刚追加的记录，可独立解码
+        val back = journal.readAll()
+        assertEquals(listOf("Started"), back.lines.map { it.outcomeKind })
+        assertEquals(0, back.badLines)
+        assertFalse(back.tornTail)
     }
 
     @Test fun `intact file ending with a newline is never re-sealed`() {
