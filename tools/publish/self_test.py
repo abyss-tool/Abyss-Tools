@@ -1,6 +1,7 @@
 import base64
 import contextlib
 import hashlib
+from collections.abc import Iterator
 import http.server
 import json
 import re
@@ -37,12 +38,13 @@ class _FrozenDatetime(datetime):
 
     @classmethod
     def now(cls, tz=None):
-        # 与 datetime.now(tz) 语义一致：给 tz 即换算到该时区，不给即返回 naive 本地时间
+        # 与 datetime.now(tz) 语义一致：给 tz 即换算到该时区，不给即返回冻结时刻的 naive UTC 墙钟
+        # （生产恒传 timezone.utc——该分支现无调用方，保留只为语义完整）
         return cls.now_utc.astimezone(tz) if tz is not None else cls.now_utc.replace(tzinfo=None)
 
 
 @contextlib.contextmanager
-def _frozen_publish_clock(instant: datetime):
+def _frozen_publish_clock(instant: datetime) -> Iterator[None]:
     """冻结发布时钟：块内 `published_at` 恒为 instant；退出时恢复真实时钟（含 run() 经 die() 抛 SystemExit 的路径）。"""
     real = sequence.datetime
     _FrozenDatetime.now_utc = instant  # 先定时刻再替换类：块内任何读取都是 instant
@@ -51,6 +53,7 @@ def _frozen_publish_clock(instant: datetime):
         yield
     finally:
         sequence.datetime = real
+
 
 def self_test() -> int:
     """C-02 修复的自测夹具（纯函数，零网络 / 零签名材料）。
@@ -299,7 +302,9 @@ def self_test() -> int:
           # 西侧陷阱 = UTC 季初 00:30（本地 −2h 即退回上季）。本地时区实现必须被这两类抓出。
           and archive_path("2026-06-30T23:30:00Z") == "patches/archive/2026Q2.json"
           and archive_path("2026-07-01T00:30:00Z") == "patches/archive/2026Q3.json"
-          and archive_path("2026-10-01T00:30:00Z") == "patches/archive/2026Q4.json")
+          and archive_path("2026-10-01T00:30:00Z") == "patches/archive/2026Q4.json"
+          # 3 月（季初 00:30 → Q1）：三月单独误判须被抓出
+          and archive_path("2027-03-31T00:30:00Z") == "patches/archive/2027Q1.json")
     check("归档合并去重（已有条目优先）",
           [p["fromTag"] for p in merge_archive([leg("a", "c")], [leg("a", "c"), leg("b", "c")])] == ["a", "b"])
     health = build_channel_health("v0.12.139", 8, 8, None)
@@ -552,9 +557,9 @@ def self_test() -> int:
                   and contents["changelog.json"][0] == log_before)
             check("发布仿真④：补发后 publishedAt / notes / commitSha 等原字段保留",
                   published_before == FIRST_PUBLISH_AT.strftime("%Y-%m-%dT%H:%M:%SZ")
-                  and ver["publishedAt"] == published_before and ver["notes"] == notes_before and ver["commitSha"] == "c" * 7,
+                  and ver["publishedAt"] == published_before and ver.get("notes") == notes_before and ver["commitSha"] == "c" * 7,
                   f"→ 补发前 {published_before} / 补发后 {ver.get('publishedAt')}"
-                  + ("" if ver.get("notes") == notes_before else " / notes 被改写"))
+                  + ("" if ver.get("notes") == notes_before else " / notes 被改写（或缺键）"))
 
             # ⑤ 补发只针对通道现值
             expect_die("发布仿真⑤：对非最新版补发被拒",
