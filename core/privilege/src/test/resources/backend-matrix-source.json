@@ -1,0 +1,127 @@
+{
+    "fixtureVersion": 1,
+    "backends": [
+        {
+            "id": "research-ghostlock",
+            "version": "0.1.0",
+            "track": "TEMPORARY_ROOT_RESEARCH",
+            "displayName": "GhostLock 路线（研究登记）",
+            "verificationStatus": "THEORETICAL"
+        },
+        {
+            "id": "research-dirtyfrag",
+            "version": "0.1.0",
+            "track": "TEMPORARY_ROOT_RESEARCH",
+            "displayName": "DirtyFrag 路线（研究登记）",
+            "verificationStatus": "THEORETICAL"
+        },
+        {
+            "id": "research-ghostkey",
+            "version": "0.1.0",
+            "track": "TEMPORARY_ROOT_RESEARCH",
+            "displayName": "GhostKey 路线（研究登记）",
+            "verificationStatus": "THEORETICAL"
+        },
+        {
+            "id": "research-stellar-private",
+            "version": "0.1.0",
+            "track": "TEMPORARY_ROOT_RESEARCH",
+            "displayName": "私有载荷模式（反面教材登记）",
+            "verificationStatus": "UNKNOWN"
+        },
+        {
+            "id": "root-su",
+            "version": "1.0.0",
+            "track": "EXISTING_ROOT",
+            "displayName": "既有 Root 接入（ROOT_SU）",
+            "verificationStatus": "THEORETICAL"
+        },
+        {
+            "id": "shizuku-shell",
+            "version": "0.1.0",
+            "track": "SHELL_CHANNEL",
+            "displayName": "Shell 通道（Shizuku 家族）",
+            "verificationStatus": "THEORETICAL"
+        },
+        {
+            "id": "dhizuku",
+            "version": "0.1.0",
+            "track": "POLICY_DELEGATION",
+            "displayName": "Dhizuku（Device Owner 委托）",
+            "verificationStatus": "THEORETICAL"
+        },
+        {
+            "id": "device-admin",
+            "version": "0.1.0",
+            "track": "POLICY_DELEGATION",
+            "displayName": "设备管理员（本 App）",
+            "verificationStatus": "THEORETICAL"
+        },
+        {
+            "id": "nexus-daemon",
+            "version": "0.1.0",
+            "track": "SHELL_CHANNEL",
+            "displayName": "归墟 daemon（登记视图）",
+            "verificationStatus": "THEORETICAL"
+        },
+        {
+            "id": "adb-wireless-local",
+            "version": "0.0.1",
+            "track": "SHELL_CHANNEL",
+            "displayName": "ADB 无线调试（占位 · OPEN-2 未立项）",
+            "verificationStatus": "THEORETICAL"
+        }
+    ],
+    "operations": [
+        {
+            "operationId": "identity-probe",
+            "displayName": "Root 身份验证（只读）",
+            "category": "IDENTITY_DIAGNOSIS",
+            "channelType": "ROOT_SU",
+            "minElevation": "NORMAL_APP",
+            "archiveGate": "REQUIRED",
+            "idempotency": "READ_ONLY",
+            "userConfirmationRequired": true,
+            "params": [],
+            "commands": [
+                {
+                    "template": "id",
+                    "purpose": "读回进程 uid（uid=0 才是 root 进程）"
+                },
+                {
+                    "template": "id -Z",
+                    "purpose": "读回 SELinux 域（受限域判定依据）"
+                },
+                {
+                    "template": "grep CapEff /proc/self/status",
+                    "purpose": "读回有效能力位（FULL 级判定依据）"
+                }
+            ],
+            "assertionProtocol": "SU_THREE_SEGMENT",
+            "assertionRequiredElevation": "ROOT_UID"
+        },
+        {
+            "operationId": "nexus-daemon-start",
+            "displayName": "归墟 daemon Root 启动",
+            "category": "DAEMON_LIFECYCLE",
+            "channelType": "ROOT_SU",
+            "minElevation": "ROOT_UID",
+            "archiveGate": "REQUIRED",
+            "idempotency": "NON_IDEMPOTENT_WRITE",
+            "userConfirmationRequired": true,
+            "params": [
+                "apkPath=AbsolutePath",
+                "mainClass=Token",
+                "niceName=Token"
+            ],
+            "commands": [
+                {
+                    "template": "env -u CLASSPATH /system/bin/app_process",
+                    "purpose": "启动载体前缀（固定常量段）；类路径与主类为 NexusStartSpec 单引号包裹的运行时参数"
+                }
+            ],
+            "assertionProtocol": "SU_THREE_SEGMENT",
+            "assertionRequiredElevation": "ROOT_UID"
+        }
+    ]
+}
