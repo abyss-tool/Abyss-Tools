@@ -51,7 +51,7 @@ internal class LinuxPtyDriver(
     private val scope: CoroutineScope,
     private val onEof: (String) -> Unit,
 ) : TerminalViewHost {
-    override val emulator = TerminalEmulator(initialCols, initialRows)
+    override val emulator = TerminalEmulator(initialCols, initialRows, maxScrollback = MAX_SCROLLBACK_LINES)
 
     /**
      * 网格变更回调：按帧合并 —— 输出再快，主线程每个消息循环最多派发一次，
@@ -305,6 +305,9 @@ internal class LinuxPtyDriver(
 
     companion object {
         const val READ_CHUNK_BYTES = 4096
+
+        /** 回滚历史行数上限（此前 500 行，稍长的输出就翻不回去）。 */
+        const val MAX_SCROLLBACK_LINES = 2000
 
         /** 启动动画落幕后静态标志下方的一行说明。 */
         const val SPLASH_SUBTITLE = "Linux 环境 · 终端已就绪"
