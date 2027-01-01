@@ -358,6 +358,9 @@ class SecureAdbKeyStoreEmulatorTest {
         val arg0 = buffer.int
         val arg1 = buffer.int
         val length = buffer.int
+        buffer.int // data_check
+        val magic = buffer.int
+        check(magic == command.inv()) { "包头 magic 非法：command=0x%08x magic=0x%08x".format(command, magic) }
         val payload = ByteArray(length)
         input.readFully(payload)
         return DevicePacket(command, arg0, arg1, payload)
@@ -372,6 +375,7 @@ class SecureAdbKeyStoreEmulatorTest {
         var sum = 0
         for (byte in payload) sum += byte.toInt() and 0xff
         header.putInt(sum)
+        header.putInt(command.inv()) // 与真实 adbd 一致：magic = command ^ 0xffffffff
         output.write(header.array())
         output.write(payload)
         output.flush()
