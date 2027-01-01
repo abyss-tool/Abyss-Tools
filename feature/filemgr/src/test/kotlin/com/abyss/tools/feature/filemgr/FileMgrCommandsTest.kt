@@ -228,4 +228,205 @@ class FileMgrCommandsTest {
         assertEquals("1.0 KB", FsBytes.format(1024))
         assertEquals("1.5 MB", FsBytes.format(1024 * 1024 + 512 * 1024))
     }
+
+    // ── 排序（视图选项：四键 × 升降 × 文件夹优先）──────────────────────
+
+    private fun row(
+        name: String,
+        isDir: Boolean = false,
+        size: Long? = null,
+        modified: Long? = null,
+    ): FsRow = FsRow(name, isDir, executable = false, sizeBytes = size, modeOctal = null, modifiedMs = modified, kind = ChannelKind.SHELL, ref = "/sdcard/$name")
+
+    @Test
+    fun `sortRows 名称升降与大小写`() {
+        val rows = listOf(row("b.txt"), row("A.txt"), row("c.txt"), row("a.txt"))
+        assertEquals(listOf("A.txt", "a.txt", "b.txt", "c.txt"), FileMgrCommands.sortRows(rows, SortKey.NAME, false, false).map { it.name })
+        assertEquals(listOf("c.txt", "b.txt", "A.txt", "a.txt"), FileMgrCommands.sortRows(rows, SortKey.NAME, true, false).map { it.name })
+    }
+
+    @Test
+    fun `sortRows 大小与修改时间 null 视为最小`() {
+        val rows = listOf(row("unknown.txt", size = null), row("big.bin", size = 900), row("small.bin", size = 10))
+        assertEquals(
+            listOf("unknown.txt", "small.bin", "big.bin"),
+            FileMgrCommands.sortRows(rows, SortKey.SIZE, false, false).map { it.name },
+        )
+        // 降序：null 仍是最小，排到最后。
+        assertEquals(
+            listOf("big.bin", "small.bin", "unknown.txt"),
+            FileMgrCommands.sortRows(rows, SortKey.SIZE, true, false).map { it.name },
+        )
+        val byTime = listOf(row("old", modified = 100L), row("noTime", modified = null), row("new", modified = 200L))
+        assertEquals(
+            listOf("noTime", "old", "new"),
+            FileMgrCommands.sortRows(byTime, SortKey.MODIFIED, false, false).map { it.name },
+        )
+        assertEquals(
+            listOf("new", "old", "noTime"),
+            FileMgrCommands.sortRows(byTime, SortKey.MODIFIED, true, false).map { it.name },
+        )
+    }
+
+    @Test
+    fun `sortRows 类型按扩展名且无扩展名恒排最后`() {
+        val rows = listOf(row("README"), row("a.ZIP"), row("b.pdf"), row("notes.txt"), row(".bashrc"), row("trailing."))
+        // 扩展名不区分大小写（ZIP → zip）；无扩展名一组保持输入顺序。
+        assertEquals(
+            listOf("b.pdf", "notes.txt", "a.ZIP", "README", ".bashrc", "trailing."),
+            FileMgrCommands.sortRows(rows, SortKey.TYPE, false, false).map { it.name },
+        )
+        // 降序只反转扩展名序，无扩展名 / 隐藏文件仍在最后。
+        assertEquals(
+            listOf("a.ZIP", "notes.txt", "b.pdf", "README", ".bashrc", "trailing."),
+            FileMgrCommands.sortRows(rows, SortKey.TYPE, true, false).map { it.name },
+        )
+    }
+
+    @Test
+    fun `sortRows 文件夹优先与稳定排序`() {
+        val rows = listOf(row("zDir", isDir = true), row("a.txt"), row("aDir", isDir = true), row("b.txt"))
+        assertEquals(
+            listOf("aDir", "zDir", "a.txt", "b.txt"),
+            FileMgrCommands.sortRows(rows, SortKey.NAME, false, true).map { it.name },
+        )
+        // 不区分大小写时键相同的行保持输入顺序（稳定）。
+        val same = listOf(row("B.txt"), row("b.txt"), row("A.txt"), row("a.txt"))
+        assertEquals(
+            listOf("A.txt", "a.txt", "B.txt", "b.txt"),
+            FileMgrCommands.sortRows(same, SortKey.NAME, false, false).map { it.name },
+        )
+        // foldersFirst=false：目录与文件按键混排。
+        assertEquals(
+            listOf("a.txt", "aDir", "b.txt", "zDir"),
+            FileMgrCommands.sortRows(rows, SortKey.NAME, false, false).map { it.name },
+        )
+        // 目录按类型排序时没有扩展名：与无扩展名文件同组。
+        val mixed = listOf(row("dir.old", isDir = true), row("x.md"))
+        assertEquals(listOf("x.md", "dir.old"), FileMgrCommands.sortRows(mixed, SortKey.TYPE, false, false).map { it.name })
+    }
+
+    @Test
+    fun `sortRows 单行与空列表原样返回`() {
+        val empty = emptyList<FsRow>()
+        assertEquals(empty, FileMgrCommands.sortRows(empty, SortKey.NAME, true, true))
+        val single = listOf(row("only"))
+        assertEquals(single, FileMgrCommands.sortRows(single, SortKey.SIZE, true, false))
+    }
+
+    // ── 冲突改名 ───────────────────────────────────────────────────
+
+    @Test
+    fun `conflictRename 空闲名原样返回`() {
+        assertEquals("a.txt", FileMgrCommands.conflictRename(setOf("b.txt"), "a.txt"))
+        assertEquals("a.txt", FileMgrCommands.conflictRename(emptySet(), "a.txt"))
+    }
+
+    @Test
+    fun `conflictRename 序号插在扩展名之前`() {
+        assertEquals("a (1).txt", FileMgrCommands.conflictRename(setOf("a.txt"), "a.txt"))
+        // 已占用的序号跳过。
+        assertEquals("a (3).txt", FileMgrCommands.conflictRename(setOf("a.txt", "a (1).txt", "a (2).txt"), "a.txt"))
+        // 只认最后一个扩展名；无扩展名直接追加；点开头隐藏文件不当作扩展名。
+        assertEquals("a.tar (1).gz", FileMgrCommands.conflictRename(setOf("a.tar.gz"), "a.tar.gz"))
+        assertEquals("Downloads (1)", FileMgrCommands.conflictRename(setOf("Downloads"), "Downloads"))
+        assertEquals(".bashrc (1)", FileMgrCommands.conflictRename(setOf(".bashrc"), ".bashrc"))
+    }
+
+    // ── 存储分析命令与解析 ───────────────────────────────────────────
+
+    @Test
+    fun `大文件与目录占用命令形态及参数收敛`() {
+        assertEquals(
+            "find '/sdcard' -type f -size +1048576c 2>/dev/null | head -n 50",
+            FileMgrCommands.largeFiles("/sdcard", 1_048_576L, 50),
+        )
+        // 越界数字收敛进合法区间（0 → 1 字节；离谱上限 → 500）。
+        assertEquals(
+            "find '/sdcard' -type f -size +1c 2>/dev/null | head -n 500",
+            FileMgrCommands.largeFiles("/sdcard", 0L, 999_999),
+        )
+        assertEquals(
+            "find '/sdcard' -type f -size +1000000000000c 2>/dev/null | head -n 1",
+            FileMgrCommands.largeFiles("/sdcard", Long.MAX_VALUE, 0),
+        )
+        assertEquals(
+            "cd '/sdcard/Download' && du -sk -- * .[!.]* 2>/dev/null | sort -rn | head -n 30",
+            FileMgrCommands.dirSizes("/sdcard/Download", 30),
+        )
+        assertEquals(
+            "cd '/sdcard' && du -sk -- * .[!.]* 2>/dev/null | sort -rn | head -n 1",
+            FileMgrCommands.dirSizes("/sdcard", -5),
+        )
+        // 相对路径 / 含控制字符一律拒绝。
+        try {
+            FileMgrCommands.largeFiles("sdcard", 1L, 1)
+            fail("相对路径必须被拒绝")
+        } catch (expected: IllegalArgumentException) {
+        }
+        try {
+            FileMgrCommands.dirSizes("/sdcard/evil\nname", 10)
+            fail("含换行的路径必须被拒绝")
+        } catch (expected: IllegalArgumentException) {
+        }
+    }
+
+    @Test
+    fun `parseSizePaths 单字段与 stat 批量格式都按位置对位`() {
+        val paths = listOf("/sdcard/a.bin", "/sdcard/b.bin")
+        val single = FileMgrCommands.parseSizePaths("1024\n2048\n", paths).getOrThrow()
+        assertEquals(listOf(1024L, 2048L), single.map { it.sizeBytes })
+        assertEquals("/sdcard/b.bin", single[1].path)
+        val batch = FileMgrCommands.parseSizePaths("regular file|644|10|1735000000\nregular file|600|20|1735000001", paths).getOrThrow()
+        assertEquals(listOf(10L, 20L), batch.map { it.sizeBytes })
+    }
+
+    @Test
+    fun `parseSizePaths 对位失败整批拒收`() {
+        val paths = listOf("/sdcard/a.bin", "/sdcard/b.bin")
+        assertTrue(FileMgrCommands.parseSizePaths("1", paths).isFailure)
+        assertTrue(FileMgrCommands.parseSizePaths("1\n2\n3", paths).isFailure)
+        assertTrue(FileMgrCommands.parseSizePaths("abc\n2", paths).isFailure)
+        assertTrue(FileMgrCommands.parseSizePaths("-5\n2", paths).isFailure)
+        assertTrue(FileMgrCommands.parseSizePaths("regular file|644|bad|1\nregular file|644|2|1", paths).isFailure)
+        assertTrue(FileMgrCommands.parseSizePaths("", emptyList()).isFailure)
+    }
+
+    @Test
+    fun `parseDirSizes 制表符与空格分隔都认且坏行跳过`() {
+        val output = "4096\tDownload\n12 my dir\n\tNoSize\nnot-a-number\tX\n\n-4\tNeg\n"
+        val rows = FileMgrCommands.parseDirSizes(output)
+        assertEquals(listOf("Download" to 4096L, "my dir" to 12L), rows.map { it.path to it.sizeKb })
+        // 传入 baseDir 拼回绝对路径。
+        val absolute = FileMgrCommands.parseDirSizes("4096\tDownload", baseDir = "/sdcard/")
+        assertEquals("/sdcard/Download", absolute.single().path)
+        assertTrue(FileMgrCommands.parseDirSizes("").isEmpty())
+    }
+
+    // ── chmod 校验 ──────────────────────────────────────────────────
+
+    @Test
+    fun `chmod 命令形态与白名单前缀`() {
+        assertEquals("chmod 644 '/sdcard/a.txt'", FileMgrCommands.chmod("/sdcard/a.txt", "644"))
+        assertEquals("chmod 0755 '/data/local/tmp/run.sh'", FileMgrCommands.chmod("/data/local/tmp/run.sh", "0755"))
+        for (red in listOf("/system/build.prop", "/data/misc/x", "/proc/x", "/sdcard/../etc")) {
+            try {
+                FileMgrCommands.chmod(red, "644")
+                fail("非白名单前缀必须被拒绝：$red")
+            } catch (expected: IllegalArgumentException) {
+            }
+        }
+    }
+
+    @Test
+    fun `chmod 非法权限位拒绝`() {
+        for (bad in listOf("", "8", "12", "abcd", "00", "12345", "7 7 7", "-1", "0x1")) {
+            try {
+                FileMgrCommands.chmod("/sdcard/a.txt", bad)
+                fail("非法权限位必须被拒绝：$bad")
+            } catch (expected: IllegalArgumentException) {
+                assertTrue(expected.message.orEmpty().contains("八进制"))
+            }
+        }
+    }
 }
