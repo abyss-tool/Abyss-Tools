@@ -99,6 +99,7 @@ internal fun NexusBuiltinAuthorizationCard(
     onRevoke: () -> Unit,
     onAuthorizeWireless: suspend (host: String, connectPort: Int, pairingPort: Int?, pairingCode: String?) -> Unit,
     onDisconnectWireless: () -> Unit,
+    onRevokeWirelessPairing: () -> Unit,
     onOpenPairing: () -> Unit,
     onCopy: (String) -> Unit,
 ) {
@@ -233,6 +234,10 @@ internal fun NexusBuiltinAuthorizationCard(
                         ) { Text(text = "只连接并断言（不启动）") }
                         if (ui.wireless.connected) {
                             TextButton(onClick = onDisconnectWireless, enabled = !ui.wireless.busy) { Text(text = "断开") }
+                        }
+                        // M7 C5-D：用户可主动撤销配对——删除本机配对密钥，重新连接须重新配对
+                        if (ui.wireless.pairedKeyPresent) {
+                            TextButton(onClick = onRevokeWirelessPairing, enabled = !ui.wireless.busy) { Text(text = "撤销配对") }
                         }
                     }
                 }

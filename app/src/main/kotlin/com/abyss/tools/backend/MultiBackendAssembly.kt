@@ -248,6 +248,12 @@ object MultiBackendAssembly {
             return Result.success(Unit)
         }
 
+        /** 撤销配对：断开并删除配对密钥（重新连接须重新配对——M7 C5-D）。 */
+        override fun forgetPairing(): Result<Unit> {
+            endpoint = null
+            return runCatching { keyStore.delete() }
+        }
+
         private companion object {
             const val CONNECT_PROBE_TIMEOUT_MS = 10_000L
         }

@@ -22,7 +22,9 @@
    `core:shell` 同纪律：Shizuku AAR 只进网关实现，指令编排
    （ShizukuCommands）零 Android 依赖可单测。
 6. **手动 DI（ServiceRegistry）**：框架期不引 Hilt/KSP/kapt —— 新依赖
-   先问「能不能用接口隔离」。
+   先问「能不能用接口隔离」。**唯一例外（ADR-026）**：KSP 只用于 `:app` 的
+   AppFunctions（Android MCP）元数据生成（`@AppFunctionDeclaration` 只能在编译期
+   由官方处理器生成清单，无法用接口隔离替代）；不引入 Hilt / kapt，其他模块仍禁止 KSP。
 
 ## 归墟引擎纪律（N-NXS / ADR-020）
 

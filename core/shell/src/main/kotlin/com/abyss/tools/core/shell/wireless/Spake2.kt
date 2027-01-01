@@ -9,7 +9,8 @@ import java.security.SecureRandom
  *
  * 与 RFC 9383 的差别（照 BoringSSL 实现，不照 RFC）：
  *  - 长度前缀是小端 8 字节；
- *  - 密码先取 SHA-512，再对前 32 字节做约减得到掩码标量；
+ *  - 密码先取 SHA-512，再对**完整 64 字节摘要**做约减得到掩码标量（`x25519_sc_reduce(s[64])`
+ *    的语义——历史版本误读成「只取前 32 字节」，与 adbd 的 BoringSSL 不一致，配对必然失败）；
  *  - 掩码标量有「低三位补零」的兼容补丁（`disable_password_scalar_hack` 关闭时的行为）；
  *  - 共享密钥是整个 SHA-512 摘要（64 字节）。
  *
@@ -40,7 +41,9 @@ class Spake2(private val role: Role, myName: ByteArray, theirName: ByteArray) {
 
         val digest = MessageDigest.getInstance("SHA-512").digest(password)
         passwordHash = digest
-        var mask = Ed25519.fromLittleEndian(digest.sliceArray(0 until 32)).mod(Ed25519.L)
+        // BoringSSL：SHA-512(password) 的完整 64 字节小端值经 x25519_sc_reduce 约减（mod L）；
+        // 只取前 32 字节是历史误读，会导致与 adbd 配对必然失败（M7 审查修复项）
+        var mask = Ed25519.fromLittleEndian(digest).mod(Ed25519.L)
         // 兼容补丁：逐位把低三位置零（每步加 L 的倍数）
         val order = Ed25519.L
         if (mask.testBit(0)) mask = mask.add(order)

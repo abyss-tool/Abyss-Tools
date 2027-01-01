@@ -34,6 +34,8 @@ dependencies {
     implementation(libs.shizuku.provider)
 
     implementation(libs.kotlinx.coroutines.core)
+    // ADR-026 代理工具桥：arguments 以 JSON 对象传入（纯 JVM 解析）
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit)
     // v0.11.0：ConcurrentShellGateway 并发闸门语义需要协程测试（runTest / async）。

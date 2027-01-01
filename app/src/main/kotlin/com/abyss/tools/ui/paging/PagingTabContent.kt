@@ -25,8 +25,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.MpkgOpenAssociation
 import com.abyss.tools.ServiceRegistry
-import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.Capability
+import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.PrivilegeSnapshot
 import com.abyss.tools.core.common.ToolCatalog
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
@@ -392,6 +392,7 @@ private fun PagingScreenRouter(
                     registry.authorizeWirelessChannel(host, connectPort, pairingPort, code)
                 },
                 onDisconnectWirelessChannel = { registry.disconnectWirelessChannel() },
+                onRevokeWirelessPairingChannel = { registry.revokeWirelessPairingChannel() },
                 onPinAction = { action -> registry.privilegeCenterOrNull()?.applyPinAction(action) }, // P11-E：钉选管理（双壳成对）
             )
         }
@@ -526,37 +527,9 @@ private fun PagingScreenRouter(
         )
 
         is Screen.Tool -> {
-            // 门禁裁决 + 会话内粘性（NB-30 同款语义，镜像自旧壳）
-            val gateTool = ToolCatalog.byId(screen.toolId)
-            val allowedNow = privilegeSnapshot.allows(gateTool?.access?.required ?: emptySet())
-            val gateKey = screen.stateKey()
-            if (!screen.ungated && gateTool != null && allowedNow) {
-                backStack.markGatePassed(gateKey)
-            }
-            val gateOpen = screen.ungated || gateTool == null || allowedNow ||
-                backStack.isGatePassed(gateKey)
-            if (gateTool != null && !gateOpen) {
-                val anyModeUsable = gateTool.access.modes
-                    .filterNot { Capability.SHIZUKU_SHELL in it.required }
-                    .filterNot { it.deprecated }
-                    .any { privilegeSnapshot.allows(it.required) }
-                ToolScreen(
-                    toolId = screen.toolId,
-                    onOpenPlugin = { pluginId ->
-                        if (pluginId.isBlank()) controller.selectTab(2, smooth = true)
-                        else backStack.push(Screen.PluginDetail(pluginId))
-                    },
-                    onBack = { backStack.pop() },
-                    snapshot = privilegeSnapshot,
-                    onOpenCapability = onOpenCapability,
-                    installedPluginIds = installedPluginIds,
-                    onEnterUngated = if (anyModeUsable) {
-                        { backStack.replace(Screen.Tool(screen.toolId, ungated = true)) }
-                    } else {
-                        null
-                    },
-                )
-            } else when (screen.toolId) {
+            // 「以受限模式进入」已取消：工具页一律直达；缺少特权通道时由功能页与
+            // 执行流水如实给出输出提示（不再在路由层拦截）。
+            when (screen.toolId) {
                 ToolCatalog.ID_BATTERY_DISGUISE -> BatterySpoofScreen(
                     shizukuStatus = shizukuStatus,
                     gateway = registry.nexusShellGateway,

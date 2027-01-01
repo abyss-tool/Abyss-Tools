@@ -758,6 +758,14 @@ class PrivilegeCenterController(
                 onSuccess = { "无线调试通道已就绪：身份断言 ${wireless.asserted?.label ?: "已通过"}" },
                 onFailure = { "无线调试授权未完成：${it.message ?: it.javaClass.simpleName}" },
             )
+            // M7 C5：配对/授权事件入诊断审计（无命令明文、无地址以外敏感值——配对码与密钥不入日志）
+            runCatching {
+                DiagnosticsLog.info(
+                    DiagnosticsLog.Kind.NEXUS,
+                    subject = "wireless-channel",
+                    message = "无线调试通道授权动作：结论=${wireless.asserted?.label ?: "未完成"}（${if (pairingPort != null) "含配对" else "仅连接"}）",
+                )
+            }
             _state.value = _state.value.copy(lastResultHint = note, wireless = _state.value.wireless.copy(busy = false))
             refreshWireless()
             refreshOverviews()
@@ -772,6 +780,34 @@ class PrivilegeCenterController(
                 onSuccess = { "无线调试通道已断开（配对密钥保留，下次无需重新配对）" },
                 onFailure = { "断开未完成：${it.message ?: it.javaClass.simpleName}" },
             )
+            runCatching {
+                DiagnosticsLog.info(
+                    DiagnosticsLog.Kind.NEXUS,
+                    subject = "wireless-channel",
+                    message = "无线调试通道断开（配对密钥保留）",
+                )
+            }
+            _state.value = _state.value.copy(lastResultHint = note)
+            refreshWireless()
+            refreshOverviews()
+        }
+    }
+
+    /** 撤销配对（彻底，M7 C5-D）：断开 + 删除配对密钥；重新连接必须重新配对。 */
+    fun revokeWirelessPairing() {
+        val wireless = wirelessBackend() ?: return
+        scope.launch {
+            val note = wireless.revokePairing().fold(
+                onSuccess = { "配对已撤销并删除本机配对密钥——重新连接须重新配对（输入新的六位配对码）" },
+                onFailure = { "撤销配对未完成：${it.message ?: it.javaClass.simpleName}" },
+            )
+            runCatching {
+                DiagnosticsLog.info(
+                    DiagnosticsLog.Kind.NEXUS,
+                    subject = "wireless-channel",
+                    message = "无线调试配对撤销（断开 + 删除配对密钥）",
+                )
+            }
             _state.value = _state.value.copy(lastResultHint = note)
             refreshWireless()
             refreshOverviews()

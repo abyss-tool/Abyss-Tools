@@ -67,13 +67,14 @@ SPI_METHOD_RE = re.compile(r"^\s*(?:suspend\s+)?fun\s+([a-zA-Z][a-zA-Z0-9_]*)\s*
 # 增删调用点 = 显式改本表 + 评审记录（P11-E selector 消费 grant 轴时须登记）。
 ALLOWS_FROZEN_SITES: dict[str, int] = {
     "app/src/main/kotlin/com/abyss/tools/nexus/NexusShellAdapter.kt": 1,
-    "app/src/main/kotlin/com/abyss/tools/ui/AbyssRoot.kt": 2,
-    "app/src/main/kotlin/com/abyss/tools/ui/paging/PagingTabContent.kt": 2,
+    # 2027-01-01 评审：取消工具页「以受限模式进入」门禁后，两个应用外壳的路由层不再调用
+    # `.allows(`（工具页一律直达，缺少特权通道时由功能页与执行流水给出输出提示），销记两条。
     "core/common/src/main/kotlin/com/abyss/tools/core/common/WorkbenchState.kt": 1,
     "core/designsystem/src/main/kotlin/com/abyss/tools/core/designsystem/component/PrivilegeChip.kt": 2,
     "core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/NexusGrantIssuer.kt": 1,
     "core/privilege/src/main/kotlin/com/abyss/tools/core/privilege/PrivilegeClient.kt": 1,
-    "feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt": 3,
+    # 同上：ToolScreen 的「以受限模式进入」按钮（第 3 处消费点）随门禁一并取消，冻结数 3 → 2。
+    "feature/navhub/src/main/kotlin/com/abyss/tools/feature/navhub/NavHubScreen.kt": 2,
 }
 # 生产源集根枚举（对齐 nexus_invariant_gate._production_roots 约定：分组目录
 # 下逐模块 <group>/<module>/src/main + app/src/main；不存在的目录不进扫描面，
