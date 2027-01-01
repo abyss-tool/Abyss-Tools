@@ -299,6 +299,28 @@ class SecureAdbKeyStoreEmulatorTest {
                     val connect = readPacket(plainIn)
                     check(connect.arg1 == com.abyss.tools.core.shell.wireless.AdbConnection.MAX_PAYLOAD) { "前奏 CNXN maxdata 不符" }
                     writePacket(plainOut, 0x534c5453, 0x01000000, 0, ByteArray(0)) // STLS
+                    // 真实协议（adb.cpp handle_packet case A_STLS）：客户端收到 STLS 后先回发
+                    // A_STLS echo 才开始 TLS——echo 是 adbd 读线程的停止信号。假设备必须先把
+                    // 这 24 字节吃掉再包 TLS，否则 echo 被当成 TLS 握手记录的首字节 → 握手
+                    // 即断（connection closed）。必须对原始流精确读：echo 之后客户端立即发
+                    // ClientHello，缓冲流预读会吞 TLS 字节（真 adbd 是 ReadFdExactly 无预读）。
+                    val echoHeader = ByteArray(24)
+                    var echoOff = 0
+                    while (echoOff < echoHeader.size) {
+                        val n = raw.getInputStream().read(echoHeader, echoOff, echoHeader.size - echoOff)
+                        check(n > 0) { "A_STLS echo 到来前连接已关闭" }
+                        echoOff += n
+                    }
+                    val echoBuf = ByteBuffer.wrap(echoHeader).order(ByteOrder.LITTLE_ENDIAN)
+                    val echoCommand = echoBuf.int
+                    val echoArg0 = echoBuf.int
+                    echoBuf.int // arg1
+                    val echoLen = echoBuf.int
+                    echoBuf.int // data_check
+                    val echoMagic = echoBuf.int
+                    check(echoCommand == 0x534c5453 && echoArg0 == 0x01000000 && echoLen == 0 && echoMagic == echoCommand.inv()) {
+                        "前奏 echo 应为 A_STLS(v1)，收到 command=0x%08x".format(echoCommand)
+                    }
                     val socket = serverContext.socketFactory.createSocket(raw, "127.0.0.1", raw.port, false) as SSLSocket
                     socket.use {
                         socket.useClientMode = false
@@ -311,9 +333,12 @@ class SecureAdbKeyStoreEmulatorTest {
                     val open = readPacket(input)
                     check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
                     writePacket(output, 0x59414b4f, 100, open.arg0, ByteArray(0))
-                    writePacket(output, 0x45545257, 100, open.arg0, byteArrayOf(1) + "uid=2000(shell)".toByteArray())
+                    // shell v2 子帧真实线格式（shell_protocol.h）：[id:1][length:4 LE][data]
+                    // ——直接 [id][data] 会被客户端解析成长度域吞进数据（stdout 前缀多 4 字节
+                    // 乱码、exit 帧长度字节被当退出码）。
+                    writePacket(output, 0x45545257, 100, open.arg0, shellV2Frame(1, "uid=2000(shell)".toByteArray()))
                     check(readPacket(input).command == 0x59414b4f)
-                    writePacket(output, 0x45545257, 100, open.arg0, byteArrayOf(3, 0))
+                    writePacket(output, 0x45545257, 100, open.arg0, shellV2Frame(3, byteArrayOf(0)))
                     writePacket(output, 0x45534c43, 100, open.arg0, ByteArray(0))
                     }
                 }
@@ -364,6 +389,18 @@ class SecureAdbKeyStoreEmulatorTest {
         val payload = ByteArray(length)
         input.readFully(payload)
         return DevicePacket(command, arg0, arg1, payload)
+    }
+
+    /** shell v2 子帧（真实线格式，shell_protocol.h）：[id:1][length:4 LE][data]。 */
+    private fun shellV2Frame(id: Int, data: ByteArray): ByteArray {
+        val frame = ByteArray(5 + data.size)
+        frame[0] = id.toByte()
+        frame[1] = (data.size and 0xff).toByte()
+        frame[2] = ((data.size shr 8) and 0xff).toByte()
+        frame[3] = ((data.size shr 16) and 0xff).toByte()
+        frame[4] = ((data.size shr 24) and 0xff).toByte()
+        data.copyInto(frame, 5)
+        return frame
     }
 
     private fun writePacket(output: BufferedOutputStream, command: Int, arg0: Int, arg1: Int, payload: ByteArray) {
