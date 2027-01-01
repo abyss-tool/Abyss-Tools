@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 灵动岛：仅组件清单必需的资源文案（通知监听服务在系统「通知访问」页的展示名）。
+     功能页文案一律留在 Kotlin（仓库惯例，UI-001 文案预算扫描面）。 -->
+<resources>
+    <string name="island_listener_label">深渊灵动岛</string>
+</resources>

@@ -114,6 +114,12 @@ internal fun GlassIntensityCard(settings: SettingsRepository) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(18.dp)) {
+            if (settings.liquidNavBarEnabled) {
+                // LG-NAV-001：实验栏接管默认玻璃档时如实声明调校归属（不冒充生效）。
+                GlassSafeModeBanner(
+                    text = "液态玻璃导航栏（实验版）已启用：本页玻璃强度 / 边缘光 / 折射等调校只作用于原版栏，对实验栏不生效；弹动 / 按压形变 / 回弹阻尼照常生效", // keep-text: 实验栏接管下调校归属必须可解释
+                )
+            }
             if (safeGlassMode == RenderSafeMode.GlassMode.NO_LENS) {
                 GlassSafeModeBanner(
                     text = "检测到近期异常退出，折射（lens）已临时停用 —— 本页折射 / 色散调校暂不生效；正常使用后自动恢复", // keep-text: 断路器降级状态反馈（NO_LENS 档）——调校不生效必须可解释
@@ -122,7 +128,7 @@ internal fun GlassIntensityCard(settings: SettingsRepository) {
                 GlassSafeModeBanner(
                     text = "渲染安全模式已启用：为保主壳可用，玻璃效果已整体降级，本页调校暂不生效；正常使用一段时间自动恢复，或到 设置 → 诊断 立即重置", // keep-text: 断路器降级状态反馈（FROSTED 档）——调校不生效必须可解释 + 可自愈路径
                 )
-            } else if (!LocalGlassSamplingLive.current) {
+            } else if (!LocalGlassSamplingLive.current && !settings.liquidNavBarEnabled) {
                 // 采样链降级横幅（用户反馈「玻璃与液滴面板选项无法生效」）：
                 // 透传态壁纸镜像不可得（动态壁纸无快照 / OEM 拒读）或系统低于
                 // Android 12 时，底栏整条玻璃链回落 M3 卡面 —— 滑杆全部失效
@@ -653,6 +659,67 @@ internal fun GlassIntensityCard(settings: SettingsRepository) {
                 Switch(
                     checked = settings.dynamicColor,
                     onCheckedChange = { settings.dynamicColor = it },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * LG-NAV-001 · 液态玻璃导航栏实验版整栏开关卡（「玻璃与液滴」页顶）。
+ * 如实声明（CORE-006 纪律）：接管范围 / 不受影响的面 / 能力口径 / 调校归属。
+ */
+@Composable
+internal fun LiquidNavBarExperimentCard(settings: SettingsRepository) {
+    val enabled = settings.liquidNavBarEnabled
+    AbyssGlassSurface(
+        backdrop = null,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "液态玻璃导航栏",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        StatusChip(text = "实验版", tone = ChipTone.INFO)
+                    }
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = "从零设计的第二套底栏：磨砂玻璃外壳 + 清透折射液滴，拖动时液滴拉伸变薄", // keep-text: 实验版能力说明（一句话讲清设计）
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = { settings.liquidNavBarEnabled = it },
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            // 说明行随开关态如实变化：接管范围 / 低版本能力口径 / 调校归属。
+            val notes = buildList {
+                add("开启后整栏替换默认玻璃底栏，各主题专属底栏与赛博舰坞不变") // keep-text: 接管范围说明
+                if (enabled && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    add("本机系统低于 Android 13：实验栏无折射，仅模糊与回退色") // keep-text: 能力边界（无 RuntimeShader）
+                }
+                if (enabled) {
+                    add("玻璃强度 / 边缘光 / 折射调校只作用于原版栏；弹动 / 形变 / 回弹照常生效") // keep-text: 调校归属
+                }
+            }
+            notes.forEach { note ->
+                Text(
+                    text = "· $note",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

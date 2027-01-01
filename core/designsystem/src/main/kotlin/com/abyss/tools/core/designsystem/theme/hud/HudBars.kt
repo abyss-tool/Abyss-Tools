@@ -44,6 +44,7 @@ fun HudSegmentBar(
     progress: () -> Float,
     modifier: Modifier = Modifier,
     segments: Int = HudSegmentBarChrome.SegmentCount,
+    barHeight: androidx.compose.ui.unit.Dp = HudSegmentBarChrome.BarHeight,
 ) {
     if (LocalHudTheme.current == null) return
     // 数据线色：义眼红 / 荧光黄档 = 副色调（青，与 PullToRefresh HUD 指示器 /
@@ -54,7 +55,7 @@ fun HudSegmentBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(HudSegmentBarChrome.BarHeight)
+            .height(barHeight)
             .drawBehind {
                 val segCount = segments.coerceAtLeast(1)
                 val gap = HudSegmentBarChrome.SegmentGap.toPx()

@@ -1,13 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 灵动岛：前台服务声明由 manifest merger 自动并入宿主 app 的 <application>
-     （android:name 相对 namespace "com.abyss.tools.feature.island" 解析）。
+<!-- 灵动岛：前台服务与通知监听组件声明经 manifest merger 自动并入宿主 app 的
+     <application>（android:name 相对 namespace "com.abyss.tools.feature.island" 解析）。
      SYSTEM_ALERT_WINDOW 权限与 FOREGROUND_SERVICE 权限在宿主 app manifest 声明。 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
+        <!-- 悬浮球前台服务：TYPE_APPLICATION_OVERLAY 两个窗口（球 + 面板） -->
         <service
             android:name=".FloatingBallService"
             android:exported="false" />
+
+        <!-- 通知监听：媒体会话（MediaSessionManager 需「已启用的通知监听」）+ 通知摘要。
+             exported=true + 系统权限 = 仅 system_server 可绑定；用户须在系统
+             「通知访问」显式授权，可随时撤销（撤销 = 无媒体 / 无摘要，如实降级）。
+             feature/statusbar 另有只供歌词的同名类型监听组件（模块间不互相依赖），
+             系统设置里会出现两个条目，功能页已如实说明建议都开启。 -->
+        <service
+            android:name=".IslandListenerService"
+            android:exported="true"
+            android:label="@string/island_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

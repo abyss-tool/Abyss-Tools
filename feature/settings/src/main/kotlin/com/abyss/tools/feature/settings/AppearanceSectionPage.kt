@@ -279,7 +279,11 @@ private fun GlassDetailPage(settings: SettingsRepository) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SectionHeader(title = "玻璃与液滴")
+        // LG-NAV-001：实验版整栏开关置于页首（模式开关优先于精调项）。
         Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+            LiquidNavBarExperimentCard(settings)
+        }
+        Box(Modifier.fillMaxWidth().entranceStagger(1)) {
             GlassIntensityCard(settings)
         }
     }

@@ -16,6 +16,8 @@ object SettingsSections {
     const val SESSION = "session"
     const val DIAGNOSTICS = "diagnostics"
     const val ABOUT = "about"
+    const val ACCOUNT = "account"
+    const val FEEDBACK = "feedback"
 
     data class Entry(
         val id: String,
@@ -28,6 +30,9 @@ object SettingsSections {
         Entry(PERMISSION, "security", "权限"),
         Entry(APPEARANCE, "wallpaper", "界面"),
         Entry(UPDATE, "update", "更新"),
+        // GitHub 绑定（按需授权）与反馈（需登录，自动开 Issue 并附带诊断日志）
+        Entry(ACCOUNT, "account_tree", "账号"),
+        Entry(FEEDBACK, "edit", "反馈"),
         Entry(SESSION, "history", "会话"),
         // U3 收口（M3E 改版 §5 诊断中心行）：DiagnosticsLog 首个真实渲染页
         Entry(DIAGNOSTICS, "bug_report", "诊断"),
