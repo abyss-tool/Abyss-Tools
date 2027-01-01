@@ -248,6 +248,8 @@ dependencies {
     // 专用空 Activity，debug APK 清单零变化）。
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)
+        // DL-029 工作包 B：无线调试设置页 UI 自动化（本机自连矩阵——读配对码/开关；仅测试 APK）
+        androidTestImplementation(libs.androidx.test.uiautomator)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.junit)
