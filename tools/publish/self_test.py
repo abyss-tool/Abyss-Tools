@@ -449,11 +449,21 @@ def self_test() -> int:
             check("发布仿真①：delivery 声明与 patch 对象一致",
                   ver["delivery"]["patch"] is True and ver["patch"]["fromTag"] == "v0.12.138")
             kept_seeded = len([p for p in seeded["patches"] if p["toTag"] in {f"v0.12.{n}" for n in range(132, 139)}])
-            arch = json.loads(contents["patches/archive/2026Q4.json"][0])
+            # 归档路径按归档时刻（UTC）所在季度分文件——夹具不得写死季度：
+            # 2027-01-01 起写死的 2026Q4 与实际写入的 2027Q1 不符 → KeyError，
+            # 门禁随日期误报（P11-F 开工实测）。改为取仿真实际写入的归档键，并断言
+            # 它与清单自身 generatedAt 经 archive_path 的映射一致（检查强度不降）。
+            arch_keys = sorted(k for k in contents if k.startswith("patches/archive/") and k.endswith(".json"))
+            check("发布仿真①：归档清单恰好写入一个季度文件", len(arch_keys) == 1, f"→ {arch_keys}")
+            arch_key = arch_keys[0] if arch_keys else "patches/archive/<未写入>.json"
+            arch = json.loads(contents[arch_key][0]) if arch_keys else {}
+            check("发布仿真①：归档路径 = 归档时刻所在 UTC 季度（与 archive_path 同源）",
+                  bool(arch) and arch_key == archive_path(arch["generatedAt"]),
+                  f"→ {arch_key} / generatedAt={arch.get('generatedAt')}")
             check("发布仿真①：被淘汰的历史腿全部进季度归档（无丢失）",
-                  arch["schema"] == "abyss-patches-archive-v1" and len(arch["patches"]) == 18 - kept_seeded,
-                  f"→ 归档 {len(arch['patches'])} 条")
-            check("发布仿真①：归档清单带 detached 签名", "patches/archive/2026Q4.json.minisig" in contents)
+                  arch.get("schema") == "abyss-patches-archive-v1" and len(arch.get("patches", [])) == 18 - kept_seeded,
+                  f"→ 归档 {len(arch.get('patches', []))} 条")
+            check("发布仿真①：归档清单带 detached 签名", f"{arch_key}.minisig" in contents)
 
             # ①b 聚合腿被体积门禁拒发：汇总随清单签名登记（v0.12.139 首跑形态）
             run("v0.12.139b", 309, patch="v0.12.138", agg_skips="ratio-over-gate:7")
