@@ -88,8 +88,8 @@ internal fun FileMgrController.batchMoveCopyToOtherPane(fromPane: Int, rows: Lis
                             picked
                         }
                     } catch (cancelled: CancellationException) {
-                        // 契约的 CANCEL 以取消异常传播：作用域仍活着即用户取消，否则是真取消
-                        if (!coroutineContext.isActive) throw cancelled
+                        // 契约的 CANCEL 以取消异常传播：launch 作用域仍活着即用户取消，否则是真取消
+                        if (!isActive) throw cancelled
                         ConflictChoice.CANCEL
                     }
                     when (choice) {
@@ -302,9 +302,12 @@ private suspend fun FileMgrController.collectZipSources(
 ): List<FileMgrArchive.ZipSource> {
     val sources = ArrayList<FileMgrArchive.ZipSource>()
     for (row in rows) {
+        // SAF 走 ContentResolver 查询、Local 遍历目录树，都在 IO 线程执行
         val entries: List<Pair<String, String>> = when (loc) {
-            is FsLocation.Saf -> FileMgrIo.collectSafFiles(context, loc, row).getOrThrow()
-            is FsLocation.Local -> FileMgrIo.collectLocalFiles(row)
+            is FsLocation.Saf -> withContext(Dispatchers.IO) {
+                FileMgrIo.collectSafFiles(context, loc, row).getOrThrow()
+            }
+            is FsLocation.Local -> withContext(Dispatchers.IO) { FileMgrIo.collectLocalFiles(row) }
             is FsLocation.Shell -> {
                 if (row.isDir) {
                     throw IOException("shell 来源的目录打包暂不支持（目录递归读取未实现，明示不做）：${row.name}")
