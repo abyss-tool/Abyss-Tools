@@ -25,6 +25,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -385,6 +386,84 @@ class WirelessAdbTest {
         server.close()
         if (outcome is WirelessAdb.Outcome.Shell) failure[0]?.let { throw AssertionError("模拟设备线程失败", it) }
         return outcome
+    }
+
+    /**
+     * DL-029 A · 独立设计审查 F-1：客户端 CertificateVerify 签名实例必须按密钥后端路由——
+     * AndroidKeyStore 提供者族不注册通用 "RSASSA-PSS"（AOSP 注册表仅摘要专名
+     * "SHA256withRSA/PSS"，参数平台固定）；软件密钥维持通用名 + 显式 PSS 参数。
+     */
+    @Test
+    fun clientSignatureRoutingSeparatesOpaqueAndSoftwareKeys() {
+        val softwareKey = AdbKey.generate().privateKey
+        // 假「不透明密钥」：getEncoded()==null 是 AndroidKeyStore 不可导出密钥的平台契约
+        val opaqueKey = object : java.security.PrivateKey {
+            override fun getAlgorithm(): String = softwareKey.algorithm
+            override fun getFormat(): String? = softwareKey.format
+            override fun getEncoded(): ByteArray? = null
+        }
+        val client = Tls13Client(
+            input = ByteArrayInputStream(ByteArray(0)), // 哑流——只测签名路由，不握手
+            output = ByteArrayOutputStream(),
+            clientCertificateDer = ByteArray(0),
+            clientPrivateKey = softwareKey,
+        )
+
+        // 软件密钥：通用 RSASSA-PSS + 显式 salt=摘要长 参数
+        val softwareSignature = client.clientSignatureFor(Tls13Client.SIG_RSA_PSS_RSAE_SHA256, softwareKey)
+        assertEquals("RSASSA-PSS", softwareSignature.algorithm)
+        val params = softwareSignature.parameters?.getParameterSpec(java.security.spec.PSSParameterSpec::class.java)
+        assertEquals("SHA-256", params?.digestAlgorithm)
+        assertEquals(32, params?.saltLength)
+
+        // 不透明密钥：路由到平台摘要专名（JVM 上无该注册——以异常消息证明路由方向）
+        try {
+            client.clientSignatureFor(Tls13Client.SIG_RSA_PSS_RSAE_SHA256, opaqueKey)
+            throw AssertionError("JVM 上不应存在 AndroidKeyStore 专名提供者")
+        } catch (expected: java.security.NoSuchAlgorithmException) {
+            assertTrue("应请求平台专名（实际：${expected.message}）", expected.message!!.contains("SHA256withRSA/PSS"))
+        }
+
+        // 名称映射逐项钉死（防漂移）
+        assertEquals("SHA256withRSA/PSS", client.opaqueKeyPssName(Tls13Client.SIG_RSA_PSS_RSAE_SHA256))
+        assertEquals("SHA384withRSA/PSS", client.opaqueKeyPssName(Tls13Client.SIG_RSA_PSS_RSAE_SHA384))
+        assertEquals("SHA512withRSA/PSS", client.opaqueKeyPssName(Tls13Client.SIG_RSA_PSS_RSAE_SHA512))
+
+        // PKCS1 专名在两类密钥下同名可用（专名在软件与 AndroidKeyStore 提供者中均已注册）
+        assertEquals("SHA256withRSA", client.clientSignatureFor(Tls13Client.SIG_RSA_PKCS1_SHA256, opaqueKey).algorithm)
+        assertEquals("SHA256withRSA", client.clientSignatureFor(Tls13Client.SIG_RSA_PKCS1_SHA256, softwareKey).algorithm)
+    }
+
+    /** DL-029 A · 审查 F-2：不透明密钥的签名算法协商收敛到授权集（SHA-256 RSA 族），无交集 fail-closed。 */
+    @Test
+    fun clientSignatureNegotiationConvergesToAuthorizedSetForOpaqueKeys() {
+        // 服务端仅提供 SHA-384/512 族：不透明密钥协商失败（fail-closed，授权集无交集）；
+        // 软件密钥按「客户端偏好 ∩ 服务端列表」协商到 384（既有行为不变）
+        val sha384Only = listOf(Tls13Client.SIG_RSA_PSS_RSAE_SHA384, Tls13Client.SIG_RSA_PKCS1_SHA384)
+        assertNull(Tls13Client.negotiateClientSignatureAlgorithm(sha384Only, opaqueKey = true))
+        assertEquals(
+            Tls13Client.SIG_RSA_PSS_RSAE_SHA384,
+            Tls13Client.negotiateClientSignatureAlgorithm(sha384Only, opaqueKey = false),
+        )
+        // 软件密钥「无交集」时按客户端首选发出（由服务端裁决——既有行为）
+        assertEquals(
+            Tls13Client.SIG_RSA_PSS_RSAE_SHA256,
+            Tls13Client.negotiateClientSignatureAlgorithm(emptyList(), opaqueKey = false),
+        )
+
+        // 正常面（真机 adbd 恒提供 SHA-256 RSA 族）：两者都协商到 0x0804
+        assertEquals(
+            Tls13Client.SIG_RSA_PSS_RSAE_SHA256,
+            Tls13Client.negotiateClientSignatureAlgorithm(
+                listOf(Tls13Client.SIG_RSA_PSS_RSAE_SHA256, Tls13Client.SIG_RSA_PSS_RSAE_SHA512),
+                opaqueKey = true,
+            ),
+        )
+        // 不透明密钥只认授权集：服务端仅给 PKCS1-SHA256 → 回退 PKCS1（专名已注册）
+        assertEquals(
+            Tls13Client.SIG_RSA_PKCS1_SHA256,
+            Tls13Client.negotiateClientSignatureAlgorithm(listOf(Tls13Client.SIG_RSA_PKCS1_SHA256), opaqueKey = true),
+        )
     }
 
     @Test

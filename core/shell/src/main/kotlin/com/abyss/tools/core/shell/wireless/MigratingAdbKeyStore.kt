@@ -13,9 +13,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  *  - 配对凭据重建成本低（一次六位码配对），收益是把密钥暴露面彻底翻页。
  *
  * 行为（fail-closed 全覆盖）：
- *  - [load]：只读安全存储；读到 null 时顺带触发一次性旧钥擦除（首次触达即收口，
- *    不让明文旧钥在文件系统多留一刻）。
- *  - [createNew]：先擦旧钥，再在安全库内生成新钥（新钥 = 新身份，须重新配对）。
+ *  - [load]：只读安全存储；**存储级异常原样上抛**（上层人话化——不吞成「无钥」，防止瞬时
+ *    故障误导销毁式重建，独立设计审查 F-4）；干净返回 null（无钥）时顺带触发一次性旧钥
+ *    擦除（首次触达即收口，不让明文旧钥在文件系统多留一刻）。
+ *  - [createNew]：先擦旧钥；**旧钥仍可读（擦除未收口）时阻断生成**（审查 F-5——与
+ *    「配对暂不可用、重试清除」的提示语义一致，不允许新配对完成而旧明文钥仍在盘上）；
+ *    收口后由安全库就地生成新钥（新钥 = 新身份，须重新配对）。
  *  - [delete]：撤销配对时两边都清（安全库条目 + 残留旧文件钥）。
  *  - 擦除失败：不静默——经 [MigrationEvent.LegacyWipeFailed] 上报，且每次触达重试，
  *    在成功前维持「未配对」状态；**任何路径都不回退用旧钥**。
@@ -37,13 +40,21 @@ class MigratingAdbKeyStore(
     private val wiped = AtomicBoolean(false)
 
     override fun load(): AdbKey? {
-        val current = runCatching { secure.load() }.getOrNull() // 理由：安全存储读取异常按「无钥」fail-closed（重新生成须重新配对），不抛到界面
+        // DL-029 A · 审查 F-4：安全存储的「存储级异常」原样上抛（上层人话化——WirelessAdb 已把
+        // current() 收进 try，快照侧调用点自带 fail-closed），不再吞成「无钥」——否则瞬时故障会
+        // 误导 createNew 销毁健康条目。仅干净返回 null（无钥）才触发旧钥收口。
+        val current = secure.load()
         if (current == null) wipeLegacyOnce()
         return current
     }
 
     override fun createNew(): AdbKey {
         wipeLegacyOnce()
+        // DL-029 A · 审查 F-5：旧钥擦除未收口（仍可读）时阻断新钥生成——「配对暂不可用，重试清除」
+        // 与提示文案一致（不回退、不静默，也不允许「新配对完成而旧明文钥仍在盘上」违反不变式③）。
+        if (legacy != null && legacyPending()) {
+            throw IllegalStateException("旧配对密钥文件清除未完成——已阻止生成新钥（不回退旧钥、不静默）；请稍后重试")
+        }
         return secure.createNew() // 生成失败（keystore 不可用等）原样上抛 → 上层人话化，绝不回退旧钥
     }
 

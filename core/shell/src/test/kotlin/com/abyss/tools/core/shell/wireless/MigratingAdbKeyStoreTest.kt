@@ -203,26 +203,52 @@ class MigratingAdbKeyStoreTest {
     }
 
     @Test
-    fun secureStoreLoadFailureIsFailClosedAsUnpaired() {
+    fun secureStoreLoadFailurePropagatesWithoutDestroyingAnything() {
         val legacy = FakeStore().apply { key = AdbKey.generate() }
+        val healthyKey = AdbKey.generate()
         val secure = object : AdbKeyStore {
-            override fun load(): AdbKey? = throw java.security.KeyStoreException("keystore 不可用")
-            override fun createNew(): AdbKey = throw java.security.KeyStoreException("keystore 不可用")
+            override fun load(): AdbKey? = throw java.security.KeyStoreException("keystore 暂时不可用")
+            override fun createNew(): AdbKey = healthyKey.also { key = it }
+            var key: AdbKey? = null
             override fun delete() = Unit
         }
         val recorder = Recorder()
         val store = MigratingAdbKeyStore(legacy, secure, recorder::record)
 
-        // 读侧：安全存储故障按「未配对」fail-closed（同时照常收口旧钥）
-        assertNull(store.load())
-        assertEquals(1, recorder.wiped)
-        // 写侧：生成失败原样上抛 → 上层人话化，绝不回退旧钥
+        // 审查 F-4：存储级异常上抛（人话化），不吞成「无钥」——也不触发旧钥收口
+        try {
+            store.load()
+            throw AssertionError("存储级异常应上抛而非返回 null")
+        } catch (expected: java.security.KeyStoreException) {
+            assertEquals(0, legacy.deletes.get())
+            assertEquals(0, recorder.events.size)
+        }
+    }
+
+    /** 审查 F-5：旧钥擦除未收口（仍可读）时，createNew 必须阻断——不允许「新配对完成而旧明文钥仍在盘上」。 */
+    @Test
+    fun createNewIsBlockedWhileLegacyWipeIsUnsettled() {
+        val legacy = FakeStore().apply {
+            key = AdbKey.generate()
+            failDelete = true
+        }
+        val secure = secureWith(null)
+        val recorder = Recorder()
+        val store = MigratingAdbKeyStore(legacy, secure, recorder::record)
+
         try {
             store.createNew()
-            throw AssertionError("createNew 应把安全存储故障上抛")
-        } catch (expected: java.security.KeyStoreException) {
-            assertNull(legacy.key)
+            throw AssertionError("擦除未收口时 createNew 应阻断")
+        } catch (expected: IllegalStateException) {
+            assertTrue(expected.message!!.contains("清除未完成"))
         }
+        assertNull("阻断期间不得在安全库生成新钥", secure.key)
+
+        legacy.failDelete = false
+        val fresh = store.createNew() // 擦除收口后放行
+        assertSame(fresh, secure.key)
+        assertNull(legacy.key)
+        assertEquals(1, recorder.wiped)
     }
 
     @Test
