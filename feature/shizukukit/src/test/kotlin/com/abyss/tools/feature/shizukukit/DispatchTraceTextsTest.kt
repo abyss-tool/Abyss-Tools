@@ -13,7 +13,7 @@ class DispatchTraceTextsTest {
     private fun trace(
         outcome: String = "Success",
         backend: String? = "root-su",
-        fallbacks: List<String> = emptyList(),
+        fallbacks: List<FallbackInfo> = emptyList(),
         sent: Boolean = true,
         sideEffects: String = "NONE",
         retry: Boolean = false,
@@ -22,7 +22,7 @@ class DispatchTraceTextsTest {
         human: String = "成功",
     ) = DispatchTraceInfo(
         operationId = "identity-probe", operationTitle = "Root 身份验证（只读）", outcome = outcome, selectedBackendId = backend, selectionReason = "钉选 root-su",
-        rejectedCandidates = rejected, fallbackLines = fallbacks, executionRequestSent = sent, sideEffects = sideEffects,
+        rejectedCandidates = rejected, fallbacks = fallbacks, executionRequestSent = sent, sideEffects = sideEffects,
         retryAllowed = retry, failureKind = null, humanDetail = human, auditDurable = auditDurable, endedAtEpochMs = 0L,
     )
 
@@ -31,9 +31,25 @@ class DispatchTraceTextsTest {
     }
 
     @Test fun `fallback is shown explicitly and never hidden`() {
-        val lines = DispatchTraceTexts.fallbackNotes(trace(fallbacks = listOf("由 shizuku-shell 切换到 root-su（UNAVAILABLE）")))
-        assertEquals(listOf("自动回退：由 shizuku-shell 切换到 root-su（通道不可用）"), lines)
+        val lines = DispatchTraceTexts.fallbackNotes(
+            trace(
+                fallbacks = listOf(
+                    FallbackInfo(fromBackendId = "shizuku-shell", toBackendId = "root-su", cause = "UNAVAILABLE", decision = "SwitchBackend"),
+                    FallbackInfo(fromBackendId = "root-su", toBackendId = null, cause = "TIMEOUT", decision = "RetrySameBackend"),
+                ),
+            ),
+        )
+        assertEquals(listOf("自动回退：由 shizuku-shell 切换到 root-su（通道不可用）", "自动回退：在 root-su 重试（超时）"), lines)
         assertTrue(DispatchTraceTexts.fallbackNotes(trace()).isEmpty())
+    }
+
+    /** P11-F · F-05：回退文案由结构化字段直译——不再解析核心层拼好的字符串。 */
+    @Test fun `fallback text is built from structured fields and never rewrites backend ids`() {
+        // 后端标识里恰好出现形如「（TIMEOUT）」的片段：只译失败类型枚举名，标识本身一个字不动
+        val f = FallbackInfo(fromBackendId = "lab（TIMEOUT）", toBackendId = "x（UNAVAILABLE）", cause = "TIMEOUT", decision = "SwitchBackend")
+        assertEquals("由 lab（TIMEOUT） 切换到 x（UNAVAILABLE）（超时）", DispatchTraceTexts.fallbackText(f))
+        // 未知失败类型原样呈现，不猜测
+        assertEquals("在 a 重试（SomethingNew）", DispatchTraceTexts.fallbackText(FallbackInfo("a", null, "SomethingNew", "RetrySameBackend")))
     }
 
     @Test fun `unknown outcome with request sent is honest and not retryable`() {
@@ -59,6 +75,11 @@ class DispatchTraceTextsTest {
         assertTrue(d.contains("其它通道 shizuku-shell 不可用：通道已断开"))
     }
 
+    /**
+     * 注意（P11-F · F-05）：下面的类别名清单是手写的——feature 模块不可见核心类型（I-12），抄一份清单与生产文案
+     * 同变仍同过。以核心层 sealed 层级为唯一事实源的全量核对在 `:app` 的 `DispatchTextsCoverageTest`
+     * （反射枚举核心层结果类别）。本用例只保留为若干具体文案的回归钉。
+     */
     @Test fun `outcome labels cover every core result kind and pass through unknown ones`() {
         val known = listOf(
             "Success", "UserDenied", "NotAuthorized", "EligibilityInsufficient", "NotSupported", "CapabilityInsufficient",
@@ -92,16 +113,18 @@ class DispatchTraceTextsTest {
         assertEquals("X · 当前不可用：原因未知", DispatchTraceTexts.optionLabel(bad.copy(displayName = "X", rejectionReason = null)))
     }
 
-    @Test fun `history line, failure labels and audit-note dedupe`() {
+    @Test fun `history line, failure labels and the separate audit line`() {
         assertEquals("12-31 19:03 · Root 身份验证（只读） · 成功 · root-su", DispatchTraceTexts.historyLine(trace(), "12-31 19:03"))
         assertEquals("通道不可用", DispatchTraceTexts.failureLabel("UNAVAILABLE"))
         assertEquals("SomethingElse", DispatchTraceTexts.failureLabel("SomethingElse"))
-        // 审计行与说明行各司其职：审计未落账时既有独立审计行，说明行也不重复带后缀
-        val notDurable = DispatchTraceTexts.detailLines(trace(human = "执行超时（审计未落账）", auditDurable = false))
+        // 审计行与说明行各司其职：审计未落账由 auditDurable 单独承载；说明文字原样呈现
+        // （调度器追加的「（审计未落账）」后缀已在控制器层按唯一事实源常量剥离——见 :app DispatchTraceUiMappingTest）
+        val notDurable = DispatchTraceTexts.detailLines(trace(human = "执行超时", auditDurable = false))
         assertTrue(notDurable.contains("审计：本次终态审计未落账（结果已如实返回，记录缺失）"))
-        assertTrue(notDurable.contains("说明：执行超时"))
-        assertFalse(notDurable.contains("说明：执行超时（审计未落账）"))
-        // 审计正常落账时，说明行不得被误删后缀以外的内容
-        assertEquals(listOf("说明：执行超时"), DispatchTraceTexts.detailLines(trace(human = "执行超时")).filter { it.startsWith("说明") })
+        assertEquals(listOf("说明：执行超时"), notDurable.filter { it.startsWith("说明") })
+        // 审计正常落账时：不出现审计行，说明行原样
+        val durable = DispatchTraceTexts.detailLines(trace(human = "执行超时", auditDurable = true))
+        assertFalse(durable.any { it.contains("审计") })
+        assertEquals(listOf("说明：执行超时"), durable.filter { it.startsWith("说明") })
     }
 }
