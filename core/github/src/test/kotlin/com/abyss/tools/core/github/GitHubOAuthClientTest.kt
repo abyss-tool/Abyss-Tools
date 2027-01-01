@@ -77,7 +77,7 @@ class GitHubOAuthClientTest {
                 else -> 404 to "{}"
             }
         }) { endpoints ->
-            val client = GitHubOAuthClient(clientId = "Iv1.test", endpoints = endpoints)
+            val client = GitHubOAuthClient(clientId = "Iv1.test", clientSecret = "", endpoints = endpoints)
             val tokens = client.exchangeCode("code123", Pkce.codeVerifier())
             val account = client.verifyAndBind(tokens)
             assertEquals("meng411722", account.user.login)
