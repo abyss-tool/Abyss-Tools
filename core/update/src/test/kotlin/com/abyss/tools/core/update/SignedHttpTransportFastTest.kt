@@ -9,6 +9,11 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -39,14 +44,27 @@ class SignedHttpTransportFastTest {
     private val versionUrl = "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/version.json"
     private val patchesUrl = "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/patches.json"
 
-    /** 条件 GET fake：按 URL 记录 If-None-Match，命中即回 304；统计并发峰值与响应体下发次数。 */
-    private class ConditionalFakeTransport(private val bodies: Map<String, String>) : HttpTransport {
-        val etags = mutableMapOf<String, String>()
-        val requests = mutableListOf<Pair<String, String?>>()
+    /**
+     * 条件 GET fake：按 URL 记录 If-None-Match，命中即回 304；统计并发峰值与响应体下发次数。
+     *
+     * 线程安全：[getSignedBatch] 会在多个 `Dispatchers.IO` 线程上并发调用
+     * [getBytesConditional]，所以这里的记录结构必须是并发容器。普通 `ArrayList` /
+     * `LinkedHashMap` 的并发写入会丢更新——2026-12-31 main CI 红灯即此因
+     * （4 次请求只记到 3 次，`assertEquals(4, requests.size)` 误报；生产代码无误）。
+     * 回归钉：用例 `request log never loses a record under concurrent conditional gets`。
+     *
+     * @param delayMs 单次请求的模拟时延；批量峰值并发用例用默认值拉开窗口，压力用例传 0。
+     */
+    private class ConditionalFakeTransport(
+        private val bodies: Map<String, String>,
+        private val delayMs: Long = 40,
+    ) : HttpTransport {
+        val etags = ConcurrentHashMap<String, String>()
+        val requests: MutableList<Pair<String, String?>> = CopyOnWriteArrayList()
         val active = AtomicInteger()
         val maxActive = AtomicInteger()
         val bodyHits = AtomicInteger()
-        val forceNotModified = mutableSetOf<String>()
+        val forceNotModified: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
         override fun get(url: String): String = String(getBytes(url))
 
@@ -60,7 +78,7 @@ class SignedHttpTransportFastTest {
             val now = active.incrementAndGet()
             maxActive.updateAndGet { maxOf(it, now) }
             try {
-                Thread.sleep(40) // 拉长请求窗口，使并发 / 串行在 maxActive 上可区分
+                Thread.sleep(delayMs) // 拉长请求窗口，使并发 / 串行在 maxActive 上可区分
                 val body = bodies[url] ?: throw IOException("404 not found: $url")
                 val current = etags.getOrPut(url) { "\"etag-${url.hashCode().toUInt()}\"" }
                 if (url in forceNotModified || (etag != null && etag == current)) {
@@ -113,6 +131,43 @@ class SignedHttpTransportFastTest {
             "清单之间必须并发（单份内部仍成对串行）：实测峰值并发 ${t.maxActive.get()}",
             t.maxActive.get() >= 2,
         )
+    }
+
+    @Test
+    fun `request log never loses a record under concurrent conditional gets`() {
+        // 回归钉（2026-12-31 main CI 红灯根因）：getSignedBatch 在多个 IO 线程上并发调用替身，
+        // 替身的请求记录若退回非并发容器，并发 add 会丢更新——上一用例的
+        // `assertEquals(4, requests.size)` 就会以 expected:<4> but was:<3> 误报。
+        // 这里直接以多线程压测替身的记录面，不依赖 getSignedBatch 的调度时序。
+        // 压测检出本质上是概率性的（独立审查复测：记录器退回 ArrayList 时多次运行均能检出，
+        // 但并非每次）；下方结构断言保证退回非并发容器时必红。
+        val threads = 8
+        val perThread = 6_000
+        val t = ConditionalFakeTransport(mapOf(versionUrl to "hello"), delayMs = 0)
+        val gate = CountDownLatch(1)
+        val workerFailures = ConcurrentLinkedQueue<Throwable>()
+        val workers = (1..threads).map {
+            Thread {
+                try {
+                    check(gate.await(30, TimeUnit.SECONDS)) { "起跑门超时" }
+                    repeat(perThread) { t.getBytesConditional(versionUrl, null) }
+                } catch (e: Throwable) {
+                    // 工作线程的异常不会让 JUnit 失败，必须带回主线程断言
+                    workerFailures += e
+                }
+            }.apply { start() }
+        }
+        gate.countDown()
+        workers.forEach { it.join() }
+        assertTrue("工作线程异常：$workerFailures", workerFailures.isEmpty())
+
+        assertTrue(
+            "请求记录器必须是 java.util.concurrent 并发容器（批量路径多 IO 线程并发写入）",
+            t.requests.javaClass.name.startsWith("java.util.concurrent."),
+        )
+        assertEquals("并发条件 GET 的每一次请求都必须被记录", threads * perThread, t.requests.size)
+        assertEquals("每次请求都应下发响应体", threads * perThread, t.bodyHits.get())
+        assertTrue(t.requests.all { it == versionUrl to null })
     }
 
     @Test

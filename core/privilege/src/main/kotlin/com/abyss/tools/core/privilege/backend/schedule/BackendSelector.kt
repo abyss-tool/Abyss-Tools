@@ -17,6 +17,8 @@ sealed interface SelectionResult {
         val primary: ScoredCandidate,
         val ranked: List<ScoredCandidate>,
         val selectionReason: String,
+        /** 本轮被淘汰的候选及原因（可追溯——「为什么没选它」）。 */
+        val rejections: List<CandidateRejection> = emptyList(),
     ) : SelectionResult
 
     /** 无任何候选合格——每个被淘汰候选的主要原因（逐轴人话）。 */
@@ -132,10 +134,12 @@ object DefaultBackendSelector : BackendSelector {
         val primary = ordered.first()
         val reason = buildString {
             append(modeLabel)
-            append("；就低就实：断言贴合度 ${primary.elevationFit}；轨道权重 ${primary.trackWeight}；合格候选 ${ordered.size} 个")
+            // 未断言候选贴合度为哨兵值——对外说「待闭环断言」，不暴露 Int.MAX_VALUE
+            val fitText = if (primary.elevationFit == Int.MAX_VALUE) "待闭环断言" else primary.elevationFit.toString()
+            append("；就低就实：断言贴合度 $fitText；轨道权重 ${primary.trackWeight}；合格候选 ${ordered.size} 个")
             if (ordered.size > 1) append("（其余已排序候选——回退须逐一经决策表放行：${ordered.drop(1).joinToString(",") { it.backendId }}）")
         }
-        return SelectionResult.Selected(op.operationId, primary, ordered, reason)
+        return SelectionResult.Selected(op.operationId, primary, ordered, reason, rejections.sortedBy { it.backendId })
     }
 
     /** 逐项独立判定（次序固定——首个失败轴即主要原因）。null = 合格。 */
@@ -154,23 +158,39 @@ object DefaultBackendSelector : BackendSelector {
         !c.supportsOperation -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_UNSUPPORTED, "后端未声明支持本操作（未实现能力不伪装可用）")
         c.capabilityEvidence == null -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_EVIDENCE_MISSING, "无能力证据（不得凭后端名称 / 设备型号推断）")
         c.capabilityEvidence.operationId != operationId -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_EVIDENCE_MISSING, "能力证据不针对本操作（不得跨操作复用）")
-        c.capabilityEvidence.source != CapabilityEvidence.Source.ASSERTED -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_EVIDENCE_MISSING, "能力证据非读回断言（自报声明不采信——唯一可信源 = 读回断言）")
+        // 证据来源：读回断言或通道探测可采信；自报声明不采信
+        c.capabilityEvidence.source == CapabilityEvidence.Source.DECLARED -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_EVIDENCE_MISSING, "能力证据仅为自报声明（不采信——须读回断言或通道探测）")
         c.capabilityEvidence.isExpired(nowEpochMs, policyTtlMs) -> CandidateRejection(c.backendId, RejectionAxis.CAPABILITY_EVIDENCE_EXPIRED, "能力证据已过期")
-        c.assertedElevation == null || c.assertedElevation.rank < minElevationRank ->
-            CandidateRejection(c.backendId, RejectionAxis.ELEVATION_INSUFFICIENT, "断言身份不足或未断言（要求 rank ≥ $minElevationRank，唯一可信源 = 读回断言）")
+        // 身份轴：已断言但不足 → 拒绝（设备已知不满足）；**未断言 → 闭环内断言**（引擎阶段 8 在
+        // 任何执行之前建立身份，失败即拒绝——调度器不宣称能力存在，只是选择「在谁上尝试闭环」）
+        c.assertedElevation != null && c.assertedElevation.rank < minElevationRank ->
+            CandidateRejection(c.backendId, RejectionAxis.ELEVATION_INSUFFICIENT, "断言身份低于要求（rank ${c.assertedElevation.rank} < $minElevationRank，唯一可信源 = 读回断言）")
         !c.compatDeterminable -> CandidateRejection(c.backendId, RejectionAxis.COMPAT_INDETERMINATE, "设备兼容性无法判定（不猜测）")
         cell == null -> CandidateRejection(c.backendId, RejectionAxis.GATE_REJECTED, "六轴判定缺失（不可判定——不猜测）")
         // 格绑定：矩阵格必须正是「本操作 × 本后端」——防止拿别的操作的格冒充资格判定
         cell.operationId != operationId || cell.backendId != c.backendId ->
             CandidateRejection(c.backendId, RejectionAxis.GATE_REJECTED, "六轴判定与本操作 / 本后端不匹配（${cell.operationId}@${cell.backendId}）——拒绝")
-        cell.state != BackendCapabilityMatrix.CellVerdict.State.EXECUTABLE ->
+        cell.state != BackendCapabilityMatrix.CellVerdict.State.EXECUTABLE && !isIdentityPendingOnly(cell, c) ->
             CandidateRejection(
                 c.backendId,
                 RejectionAxis.GATE_REJECTED,
                 "六轴未全过（${cell.state}）：${cell.axes.firstOrNull { !it.passed }?.reason ?: "未知轴"}",
+                // 结构化失败轴（结果映射依据）；不可判定格无「失败轴」可言 → null
+                if (cell.state == BackendCapabilityMatrix.CellVerdict.State.NOT_EXECUTABLE) cell.axes.firstOrNull { !it.passed }?.axis else null,
             )
         c.status != BackendStatus.AVAILABLE -> CandidateRejection(c.backendId, RejectionAxis.UNAVAILABLE, "后端运行时不可用（status=${c.status}）")
         c.inFlight -> CandidateRejection(c.backendId, RejectionAxis.IN_FLIGHT, "该后端已有执行在途（互斥）")
         else -> null
+    }
+
+    /**
+     * 「仅身份轴待闭环内断言」：矩阵格唯一未过的轴是身份轴，且原因是没有缓存断言
+     * （assertedElevation == null——结构判定，不匹配人话文本）。此时允许进入闭环，
+     * 由引擎阶段 8 断言；若断言不足，引擎在执行前拒绝。其余任何轴未过均不可选。
+     */
+    private fun isIdentityPendingOnly(cell: BackendCapabilityMatrix.CellVerdict, c: BackendCandidateState): Boolean {
+        if (c.assertedElevation != null) return false
+        val failing = cell.axes.filter { !it.passed }
+        return failing.size == 1 && failing.single().axis == BackendCapabilityMatrix.Axis.IDENTITY && !failing.single().indeterminate
     }
 }

@@ -32,7 +32,9 @@ class NexusAuditBridge(
         }
         // 旧授权点的续签放行大约每 50 秒一条：只进诊断日志供窗口收口前核对存量，
         // 不进会话日志 —— 控制台审计面板只展示会话日志里最近的 8 条，不能被它刷满。
-        if (event.kind == NexusAuditKind.SESSION_LEGACY_AUTH) return
+        // P11-D 后端回退记录同理：它是调度器的自动决策（非用户动作、非拦截），会话日志的
+        // APPLIED/BLOCKED × USER 语义不适用——只进诊断日志（NEXUS 分账）。
+        if (event.kind == NexusAuditKind.SESSION_LEGACY_AUTH || event.kind == NexusAuditKind.BACKEND_FALLBACK) return
         sessionLog?.let { log ->
             val outcome = when (event.kind) {
                 NexusAuditKind.GRANT_ISSUED, NexusAuditKind.GRANT_REVOKED -> SessionOutcome.APPLIED

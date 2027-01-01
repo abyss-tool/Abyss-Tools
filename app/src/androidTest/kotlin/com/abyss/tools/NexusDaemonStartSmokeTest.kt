@@ -20,12 +20,15 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class NexusDaemonStartSmokeTest {
 
-    /** 带显式超时的状态等待（对齐 AppLaunchSmokeTest awaitText 纪律——不盲等）。 */
-    private fun awaitResultHint(timeoutMs: Long = 15_000): String? {
+    /**
+     * 带显式超时的状态等待（对齐 AppLaunchSmokeTest awaitText 纪律——不盲等）。控制器提示跨用例常驻
+     * （别的用例类也会写 `lastResultHint`）：只认**相对动作之前的提示已变化**的那一条，陈旧提示不得让断言假通过。
+     */
+    private fun awaitResultHint(since: String?, timeoutMs: Long = 15_000): String? {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             val hint = ServiceRegistry.privilegeCenterOrNull()?.state?.value?.lastResultHint
-            if (hint != null) return hint
+            if (hint != null && hint != since) return hint
             Thread.sleep(200)
         }
         return null
@@ -34,6 +37,7 @@ class NexusDaemonStartSmokeTest {
     @Test
     fun daemonStartOnNonRootEmulatorFailsClosedWithoutConfirmation() {
         // F-4 收口后唯一入口：装配层发起引擎闭环（原 Runtime.exec 旁路已销除）
+        val hintBefore = ServiceRegistry.privilegeCenterOrNull()?.state?.value?.lastResultHint
         val note = ServiceRegistry.startNexus()
         // 同步返回值三态均为人话（发起 / 环境缺失 / 引擎未装配）——绝不静默
         assertTrue(
@@ -42,7 +46,7 @@ class NexusDaemonStartSmokeTest {
         )
         // 引擎闭环终态（模拟器无 root → BACKEND_UNAVAILABLE / 读数未就绪 →
         // INSPECTING——两态均如实拒绝；不伪造「已启动」）
-        val hint = awaitResultHint()
+        val hint = awaitResultHint(hintBefore)
         assertNotNull("引擎闭环应在超时内给出结果人话（lastResultHint）", hint)
         assertTrue(
             "非 root 模拟器上 daemon 启动必须如实拒绝（实际：$hint）",
