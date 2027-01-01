@@ -241,7 +241,7 @@ object ToolCatalog {
             category = ToolCategory.DEV,
             status = ToolStatus.PLUGIN,
             pluginId = "abyss-plugin-app-builder",
-            iconKey = "construction",
+            iconKey = "app_builder",
             access = ToolAccess(
                 required = setOf(SH, INST),
                 modes = listOf(
@@ -258,7 +258,7 @@ object ToolCatalog {
             title = "ELF 检查器",
             category = ToolCategory.DEV,
             status = ToolStatus.BUILT_IN,
-            iconKey = "code",
+            iconKey = "elf_inspect",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(mode("静态解析", NONE, "只读随机访问，不反汇编不脱壳")),
@@ -271,7 +271,7 @@ object ToolCatalog {
             title = "网页预览工作室",
             category = ToolCategory.DEV,
             status = ToolStatus.BUILT_IN,
-            iconKey = "lan",
+            iconKey = "web_preview",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(mode("本地预览", NONE, "零网络红线：远程请求一律拦截")),
@@ -283,7 +283,7 @@ object ToolCatalog {
             category = ToolCategory.DEV,
             status = ToolStatus.PLUGIN,
             pluginId = "abyss-plugin-linux",
-            iconKey = "terminal",
+            iconKey = "linux_runtime",
             access = ToolAccess(
                 required = setOf(SH, INST),
                 modes = listOf(
@@ -301,7 +301,7 @@ object ToolCatalog {
             title = "预装应用清理",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "storage",
+            iconKey = "debloat",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "移除 / 恢复"), guide = ToolGuide.SHIZUKU),
         ),
         // N-CLN-001：存储清理 —— 应用残留目录 / 空目录删除（读回验证）+ 共享存储占用排行。
@@ -310,7 +310,7 @@ object ToolCatalog {
             title = "存储清理",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "folder",
+            iconKey = "cleaner",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "扫描 / 清理"), guide = ToolGuide.SHIZUKU),
         ),
         // N-CLP-001：剪贴板历史 —— 前台记录零权限；后台记录经 Shizuku 用户服务
@@ -341,7 +341,7 @@ object ToolCatalog {
             title = "进程监视器",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "memory",
+            iconKey = "process_monitor",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "列表 / 强停"), guide = ToolGuide.SHIZUKU),
         ),
         // N-UIA-001：UI 层级分析 —— uiautomator dump 快照语义（零 AccessibilityService，
@@ -351,7 +351,7 @@ object ToolCatalog {
             title = "UI 层级分析",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "account_tree",
+            iconKey = "ui_tree",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "dump 与查看"), guide = ToolGuide.SHIZUKU),
         ),
         // N-SETE-001：SetEdit —— 三命名空间结构化键值编辑，写入走读回断言与
@@ -361,7 +361,7 @@ object ToolCatalog {
             title = "设置编辑器",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "tune",
+            iconKey = "settings_editor",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "列表 / 编辑"), guide = ToolGuide.SHIZUKU),
         ),
         // N-SQLV-001：SQLite 查看器 —— 工作副本（SHA-256 指纹）只读浏览 +
@@ -371,7 +371,7 @@ object ToolCatalog {
             title = "SQLite 查看器",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "storage",
+            iconKey = "database",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(
@@ -399,7 +399,7 @@ object ToolCatalog {
             title = "应用更新跟踪器",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "update",
+            iconKey = "app_update",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(
@@ -413,7 +413,7 @@ object ToolCatalog {
             title = "系统控制中心",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "tune",
+            iconKey = "control_center",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("只读诊断", "写入 settings / appops"), guide = ToolGuide.SHIZUKU),
         ),
         ToolDef(
@@ -421,7 +421,7 @@ object ToolCatalog {
             title = "Shizuku 工具箱",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "security",
+            iconKey = "shizuku_kit",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "执行指令"), guide = ToolGuide.SHIZUKU),
         ),
         ToolDef(
@@ -429,7 +429,7 @@ object ToolCatalog {
             title = "电池与性能",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "bolt",
+            iconKey = "battery_boost",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(
@@ -446,7 +446,7 @@ object ToolCatalog {
             category = ToolCategory.SYSTEM,
             status = ToolStatus.PLUGIN,
             pluginId = "abyss-plugin-virus-guard",
-            iconKey = "shield",
+            iconKey = "virus_guard",
             access = ToolAccess(
                 required = setOf(SH, INST, OBS),
                 modes = listOf(
@@ -462,7 +462,7 @@ object ToolCatalog {
             title = "设备管理器",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "shield",
+            iconKey = "device_admin",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(
@@ -478,7 +478,7 @@ object ToolCatalog {
             title = "Provider 探测",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "security",
+            iconKey = "radar",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(
@@ -493,7 +493,7 @@ object ToolCatalog {
             title = "场景性能引擎",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "speed",
+            iconKey = "scenario_engine",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(
@@ -508,7 +508,7 @@ object ToolCatalog {
             title = "设备健康时间线",
             category = ToolCategory.SYSTEM,
             status = ToolStatus.BUILT_IN,
-            iconKey = "timeline",
+            iconKey = "health_timeline",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(
@@ -554,7 +554,7 @@ object ToolCatalog {
             title = "Logcat 查看器",
             category = ToolCategory.TERMINAL,
             status = ToolStatus.BUILT_IN,
-            iconKey = "bug_report",
+            iconKey = "logcat",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("说明卡", "读取日志"), guide = ToolGuide.SHIZUKU),
         ),
         // 注：脚本实验室（script-lab）已下线 —— 继任者 anurjs 模块生态是底部导航
@@ -564,7 +564,7 @@ object ToolCatalog {
             title = "任务蓝图",
             category = ToolCategory.TERMINAL,
             status = ToolStatus.BUILT_IN,
-            iconKey = "account_tree",
+            iconKey = "blueprint",
             access = ToolAccess(
                 required = setOf(SH),
                 modes = shizukuDual(
@@ -588,7 +588,7 @@ object ToolCatalog {
             title = "隔离空间",
             category = ToolCategory.SANDBOX,
             status = ToolStatus.BUILT_IN,
-            iconKey = "layers",
+            iconKey = "sandbox",
             access = ToolAccess(
                 required = setOf(SH),
                 modes = listOf(
@@ -603,7 +603,7 @@ object ToolCatalog {
             title = "应用双开",
             category = ToolCategory.SANDBOX,
             status = ToolStatus.BUILT_IN,
-            iconKey = "copy",
+            iconKey = "app_clone",
             access = ToolAccess(
                 required = setOf(SH),
                 modes = listOf(
@@ -624,7 +624,7 @@ object ToolCatalog {
             title = "电量伪装",
             category = ToolCategory.DISGUISE,
             status = ToolStatus.BUILT_IN,
-            iconKey = "battery",
+            iconKey = "battery_mask",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("配置预览", "dumpsys battery"), guide = ToolGuide.SHIZUKU),
         ),
         ToolDef(
@@ -632,7 +632,7 @@ object ToolCatalog {
             title = "定位伪装",
             category = ToolCategory.DISGUISE,
             status = ToolStatus.BUILT_IN,
-            iconKey = "location",
+            iconKey = "location_mask",
             access = ToolAccess(required = setOf(SH), modes = shizukuDual("配置预览", "mock_location appops"), guide = ToolGuide.SHIZUKU),
         ),
         ToolDef(
@@ -640,7 +640,7 @@ object ToolCatalog {
             title = "信号伪装",
             category = ToolCategory.DISGUISE,
             status = ToolStatus.BUILT_IN,
-            iconKey = "signal",
+            iconKey = "signal_mask",
             access = ToolAccess(
                 required = setOf(SH),
                 modes = shizukuDual(
@@ -655,7 +655,7 @@ object ToolCatalog {
             title = "机型伪装",
             category = ToolCategory.DISGUISE,
             status = ToolStatus.BUILT_IN,
-            iconKey = "smartphone",
+            iconKey = "device_mask",
             access = ToolAccess(
                 required = setOf(SH),
                 modes = shizukuDual(
@@ -671,7 +671,7 @@ object ToolCatalog {
             title = "隐私守卫",
             category = ToolCategory.DISGUISE,
             status = ToolStatus.BUILT_IN,
-            iconKey = "visibility_off",
+            iconKey = "privacy_guard",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(
@@ -691,7 +691,7 @@ object ToolCatalog {
             title = "取色器",
             category = ToolCategory.MEDIA,
             status = ToolStatus.BUILT_IN,
-            iconKey = "brush",
+            iconKey = "color_picker",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(mode("图片取色", NONE, "零权限；屏幕实时取色列入后续批次")),
@@ -702,7 +702,7 @@ object ToolCatalog {
             title = "媒体实验室",
             category = ToolCategory.MEDIA,
             status = ToolStatus.BUILT_IN,
-            iconKey = "movie",
+            iconKey = "media_lab",
             access = ToolAccess(),
         ),
         ToolDef(
@@ -720,7 +720,7 @@ object ToolCatalog {
             title = "图像实验室",
             category = ToolCategory.MEDIA,
             status = ToolStatus.BUILT_IN,
-            iconKey = "image",
+            iconKey = "image_lab",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(mode("本地处理", NONE, "无需授权，图片不出本机")),
@@ -733,7 +733,7 @@ object ToolCatalog {
             title = "Polyglot 生成器",
             category = ToolCategory.DEV,
             status = ToolStatus.BUILT_IN,
-            iconKey = "folder_zip",
+            iconKey = "polyglot",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(
@@ -749,7 +749,7 @@ object ToolCatalog {
             title = "自动化编排",
             category = ToolCategory.AUTOMATION,
             status = ToolStatus.BUILT_IN,
-            iconKey = "bolt",
+            iconKey = "automation",
             access = ToolAccess(
                 // N-ACC-001（v0.12）：代点模式已降级，无障碍不再作为执行能力，
                 // 整页门禁降为 Shizuku 单门槛（与 ID_TASK_BLUEPRINT 同构）。
@@ -782,7 +782,7 @@ object ToolCatalog {
             title = "灵动岛与悬浮球",
             category = ToolCategory.DESKTOP,
             status = ToolStatus.BUILT_IN,
-            iconKey = "swap",
+            iconKey = "island",
             access = ToolAccess(
                 required = setOf(OV),
                 modes = listOf(
@@ -808,7 +808,7 @@ object ToolCatalog {
             title = "网络优化",
             category = ToolCategory.NETWORK,
             status = ToolStatus.BUILT_IN,
-            iconKey = "lan",
+            iconKey = "net_optimize",
             access = ToolAccess(
                 required = NONE,
                 modes = shizukuDual("本机概览", "诊断与策略"),
@@ -835,7 +835,7 @@ object ToolCatalog {
             title = "MCP 能力服务",
             category = ToolCategory.NETWORK,
             status = ToolStatus.BUILT_IN,
-            iconKey = "lan",
+            iconKey = "mcp_service",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(mode("只读外联", NONE, "默认关闭 · 配对鉴权 · 全程审计")),
@@ -849,7 +849,7 @@ object ToolCatalog {
             title = "HTTP 文件服务器",
             category = ToolCategory.NETWORK,
             status = ToolStatus.BUILT_IN,
-            iconKey = "lan",
+            iconKey = "http_server",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(mode("浏览 / 下载", NONE, "SAF 共享根 + token 鉴权")),
@@ -863,7 +863,7 @@ object ToolCatalog {
             title = "局域网互传",
             category = ToolCategory.NETWORK,
             status = ToolStatus.BUILT_IN,
-            iconKey = "send",
+            iconKey = "lan_share",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(mode("收发文件", NONE, "无需授权")),
@@ -893,7 +893,7 @@ object ToolCatalog {
             title = "文件加密",
             category = ToolCategory.DATA,
             status = ToolStatus.BUILT_IN,
-            iconKey = "security",
+            iconKey = "file_crypt",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(mode("加密 / 解密", NONE, "SAF 进出，密码不落盘")),
@@ -907,7 +907,7 @@ object ToolCatalog {
             title = "压缩档实验室",
             category = ToolCategory.DATA,
             status = ToolStatus.BUILT_IN,
-            iconKey = "folder_zip",
+            iconKey = "archive_lab",
             access = ToolAccess(
                 required = NONE,
                 modes = listOf(

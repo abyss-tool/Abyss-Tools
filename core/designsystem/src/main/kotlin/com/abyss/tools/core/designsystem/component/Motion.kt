@@ -1,6 +1,7 @@
 package com.abyss.tools.core.designsystem.component
 
 import android.provider.Settings
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -23,6 +24,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -160,6 +162,25 @@ fun rememberBreathAlpha(
         ),
         label = "abyss_breath_alpha",
     ).value
+}
+
+/**
+ * 二态色彩过渡（N-UI-002 §4.4「徽章色变」同族）：状态点 / 选中项等随状态
+ * 翻面的颜色以 `fastEffectsSpec` 交叉淡入 —— 不过冲、禁扫光；首次组合即
+ * 目标色（无起始闪变）。
+ *
+ * 直切分支：reduced motion（系统移除动画）与 Mono 档（ARC-012「不引入
+ * 新动效」）原值返回，调用方不必各自判定。
+ */
+@Composable
+fun abyssCrossfadeColor(target: Color, label: String): Color {
+    if (LocalMonoTheme.current || rememberReducedMotion()) return target
+    val color by animateColorAsState(
+        targetValue = target,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec<Color>(),
+        label = label,
+    )
+    return color
 }
 
 /**

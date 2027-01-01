@@ -77,10 +77,20 @@ import com.abyss.tools.core.designsystem.theme.tufttally.tuftDropEdge
 import com.abyss.tools.core.designsystem.theme.tufttally.tuftPressIntoEdge
 import com.abyss.tools.core.designsystem.theme.AbyssTheme
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.abyssCrossfadeColor
 import com.abyss.tools.core.designsystem.component.pressScale
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+
+/**
+ * 底栏选中态双色交叉淡入（N-UI-002 §4.4 徽章色变同族）：图标 / 文字 / 选中
+ * 底随 selectedIndex 翻面时以 effects spec 渐变，不再硬跳；reduced motion 与
+ * Mono 档（ARC-012「不引入新动效」）由 [abyssCrossfadeColor] 直切。
+ */
+@Composable
+private fun selectionTint(selected: Boolean, on: Color, off: Color, label: String): Color =
+    abyssCrossfadeColor(if (selected) on else off, label)
 
 /**
  * ARC-012 §7.5 单色档底栏：实底 `#1C1C1C` + 顶部 1dp 分割线，选中项
@@ -113,7 +123,7 @@ internal fun MonoBottomBar(
         Row(Modifier.fillMaxWidth().height(MonoBarHeight)) {
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
-                val tint = if (selected) MonoColors.On else MonoColors.NavUnselected
+                val tint = selectionTint(selected, MonoColors.On, MonoColors.NavUnselected, "mono_bar_tint")
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -131,7 +141,7 @@ internal fun MonoBottomBar(
                             .width(32.dp)
                             .height(2.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(if (selected) MonoColors.On else Color.Transparent),
+                            .background(selectionTint(selected, MonoColors.On, Color.Transparent, "mono_bar_indicator")),
                     )
                     Spacer(Modifier.size(6.dp))
                     if (item.badge != null) {
@@ -205,6 +215,8 @@ internal fun StompboxBottomBar(
     ) {
         items.forEachIndexed { index, item ->
             val selected = index == selectedIndex
+            val slab = selectionTint(selected, StompboxColors.Ink, StompboxColors.Surface, "stompbox_bar_slab")
+            val labelTint = selectionTint(selected, StompboxColors.Yellow, StompboxColors.Ink, "stompbox_bar_label")
             val interaction = remember { MutableInteractionSource() }
             val slot = RoundedCornerShape(StompboxDimens.BoxRadius)
             Row(
@@ -218,7 +230,7 @@ internal fun StompboxBottomBar(
                         color = shadowColor,
                     )
                     .clip(slot)
-                    .background(if (selected) StompboxColors.Ink else StompboxColors.Surface)
+                    .background(slab)
                     .border(StompboxDimens.Border, StompboxColors.Ink, slot)
                     .clickable(
                         interactionSource = interaction,
@@ -240,29 +252,29 @@ internal fun StompboxBottomBar(
                             )
                         },
                     ) {
-                        BarGlyph(item, selected)
+                        BarGlyph(item, labelTint)
                     }
                 } else {
-                    BarGlyph(item, selected)
+                    BarGlyph(item, labelTint)
                 }
                 Spacer(Modifier.size(StompboxDimens.BarGlyphGap))
                 Text(
                     text = item.label,
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (selected) StompboxColors.Yellow else StompboxColors.Ink,
+                    color = labelTint,
                 )
             }
         }
     }
 }
 
-/** 海报档底栏字形：选中 = 荧光黄（墨 slab 上），未选中 = 墨（白底上）。 */
+/** 海报档底栏字形：选中 = 荧光黄（墨 slab 上），未选中 = 墨（白底上）；色值由调用方过渡后传入。 */
 @Composable
-private fun BarGlyph(item: AbyssNavItem, selected: Boolean) {
+private fun BarGlyph(item: AbyssNavItem, tint: Color) {
     Icon(
         imageVector = item.icon,
         contentDescription = item.label,
-        tint = if (selected) StompboxColors.Yellow else StompboxColors.Ink,
+        tint = tint,
         modifier = Modifier.size(StompboxDimens.BarGlyphSize),
     )
 }
@@ -515,7 +527,7 @@ internal fun PosyLaurelBottomBar(
         items.forEachIndexed { index, item ->
             val selected = index == selectedIndex
             val interaction = remember { MutableInteractionSource() }
-            val tint = if (selected) selectedTint else unselectedTint
+            val tint = selectionTint(selected, selectedTint, unselectedTint, "theme_bar_tint")
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -620,7 +632,7 @@ internal fun EmberRibbonBottomBar(
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
                 val interaction = remember { MutableInteractionSource() }
-                val tint = if (selected) selectedTint else unselectedTint
+                val tint = selectionTint(selected, selectedTint, unselectedTint, "theme_bar_tint")
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -732,7 +744,7 @@ internal fun IvoryTideBottomBar(
                 items.forEachIndexed { index, item ->
                     val selected = index == selectedIndex
                     val interaction = remember { MutableInteractionSource() }
-                    val tint = if (selected) selectedTint else unselectedTint
+                    val tint = selectionTint(selected, selectedTint, unselectedTint, "theme_bar_tint")
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -834,6 +846,8 @@ internal fun TideLampBottomBar(
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
                 val interaction = remember { MutableInteractionSource() }
+                val tile = selectionTint(selected, selectedTile, Color.Transparent, "tide_lamp_bar_tile")
+                val glyphTint = selectionTint(selected, onTile, unselectedTint, "tide_lamp_bar_tint")
                 // 选中 = 青蓝 14pt 圆角瓷片 + 白字形白字面；未选 = 透明底
                 // Secondary 字（选中态反转，§1「Selected state inverts」）。
                 Column(
@@ -847,15 +861,9 @@ internal fun TideLampBottomBar(
                             onClickLabel = "切换到${item.label}",
                             role = Role.Button,
                         ) { onSelect(index) }
-                        .then(
-                            if (selected) {
-                                Modifier
-                                    .clip(RoundedCornerShape(TideLampDimens.SelectedTileRadius))
-                                    .background(selectedTile)
-                            } else {
-                                Modifier
-                            },
-                        ),
+                        // 选中瓷片：底色随选中态交叉淡入（未选中即透明）
+                        .clip(RoundedCornerShape(TideLampDimens.SelectedTileRadius))
+                        .background(tile),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -875,7 +883,7 @@ internal fun TideLampBottomBar(
                             Icon(
                                 imageVector = item.icon,
                                 contentDescription = item.label,
-                                tint = if (selected) onTile else unselectedTint,
+                                tint = glyphTint,
                                 modifier = Modifier.size(TideLampDimens.TabGlyphSlot),
                             )
                         }
@@ -883,7 +891,7 @@ internal fun TideLampBottomBar(
                         Icon(
                             imageVector = item.icon,
                             contentDescription = item.label,
-                            tint = if (selected) onTile else unselectedTint,
+                            tint = glyphTint,
                             modifier = Modifier.size(TideLampDimens.TabGlyphSlot),
                         )
                     }
@@ -891,7 +899,7 @@ internal fun TideLampBottomBar(
                     Text(
                         text = item.label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) onTile else unselectedTint,
+                        color = glyphTint,
                     )
                 }
             }
@@ -943,6 +951,8 @@ internal fun CandyWheelBottomBar(
             items.forEachIndexed { index, item ->
                 val selected = index == selectedIndex
                 val interaction = remember { MutableInteractionSource() }
+                val keyTileTint = selectionTint(selected, keyTile, Color.Transparent, "candy_bar_key")
+                val glyphTint = selectionTint(selected, onKey, unselectedTint, "candy_bar_tint")
                 // 选中 = 珍珠中心键瓷片 + 墨字形；未选 = 环上字形色
                 //（浅环墨 / 深环白 —— onTint 纪律）。
                 Column(
@@ -956,15 +966,9 @@ internal fun CandyWheelBottomBar(
                             onClickLabel = "切换到${item.label}",
                             role = Role.Button,
                         ) { onSelect(index) }
-                        .then(
-                            if (selected) {
-                                Modifier
-                                    .clip(RoundedCornerShape(CandyWheelDimens.DeviceRadius / 2f))
-                                    .background(keyTile)
-                            } else {
-                                Modifier
-                            },
-                        ),
+                        // 选中键瓷片：底色随选中态交叉淡入（未选中即透明）
+                        .clip(RoundedCornerShape(CandyWheelDimens.DeviceRadius / 2f))
+                        .background(keyTileTint),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
@@ -984,7 +988,7 @@ internal fun CandyWheelBottomBar(
                             Icon(
                                 imageVector = item.icon,
                                 contentDescription = item.label,
-                                tint = if (selected) onKey else unselectedTint,
+                                tint = glyphTint,
                                 modifier = Modifier.size(CandyWheelDimens.TabGlyphSlot),
                             )
                         }
@@ -992,7 +996,7 @@ internal fun CandyWheelBottomBar(
                         Icon(
                             imageVector = item.icon,
                             contentDescription = item.label,
-                            tint = if (selected) onKey else unselectedTint,
+                            tint = glyphTint,
                             modifier = Modifier.size(CandyWheelDimens.TabGlyphSlot),
                         )
                     }
@@ -1000,7 +1004,7 @@ internal fun CandyWheelBottomBar(
                     Text(
                         text = item.label,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) onKey else unselectedTint,
+                        color = glyphTint,
                     )
                 }
             }
