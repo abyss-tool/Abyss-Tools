@@ -222,7 +222,7 @@ class AnurStoreRepositoryTest {
         val store = f.store
         assertTrue(store.refresh().getOrThrow().items.isNotEmpty())
 
-        fun reasonOf(e: com.abyss.tools.core.anur.AnurRegistryEntry) =
+        suspend fun reasonOf(e: com.abyss.tools.core.anur.AnurRegistryEntry): String =
             (store.fetchPackage(e) as AnurPackageResult.Failed).reason
 
         // 一致 → 放行（基线：证明下面的拒绝都来自错配，而不是夹具本身）
