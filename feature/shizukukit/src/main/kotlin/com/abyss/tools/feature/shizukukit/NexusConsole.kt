@@ -165,7 +165,7 @@ fun NexusConsoleScreen(
         KitHeader(
             onBack = onBack,
             title = "归墟引擎",
-            subtitle = "内置特权为主 · Shizuku 兼容 · 全 App 唯一取权入口",
+            subtitle = "全 App 唯一取权入口 · 第 7 Provider",
         )
 
         NexusChannelOverviewCard(

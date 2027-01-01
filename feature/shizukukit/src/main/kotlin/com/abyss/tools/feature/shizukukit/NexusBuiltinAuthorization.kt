@@ -112,6 +112,12 @@ internal fun NexusBuiltinAuthorizationCard(
 
     KitCard {
         KitCardTitle("内置特权授权")
+        Spacer(Modifier.size(4.dp))
+        Text(
+            text = "内置特权为主 · Shizuku 兼容",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.size(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val label = if (ui.ready && ui.phase != "AUTHORIZED") "已就绪 · 待断言" else builtinPhaseLabel(ui.phase)
