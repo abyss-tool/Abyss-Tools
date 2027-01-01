@@ -485,14 +485,14 @@ class AnurRepositoryTest {
     fun `随包自选模块：没装不替用户装，装了旧版本才按升级规则升级`() {
         val rig = Rig(tmp)
         val main = mapOf("main.js" to AnurFeaturePkg.MAIN_JS.toByteArray())
-        fun package(version: String): ByteArray {
+        fun bundledVersion(version: String): ByteArray {
             val manifest = AnurFeaturePkg.manifest().toString(Charsets.UTF_8)
                 .replace("\"id\":\"${AnurFeaturePkg.ID}\"", "\"id\":\"abyss.sample.volume\"")
                 .replace("\"version\":\"1.0.0\"", "\"version\":\"$version\"")
             return AnurFeaturePkg.build(manifest.toByteArray(), main)
         }
         val onlyVolume: (String) -> ByteArray = { file ->
-            if (file == "volume.anur") package("1.1.0") else throw java.io.FileNotFoundException(file)
+            if (file == "volume.anur") bundledVersion("1.1.0") else throw java.io.FileNotFoundException(file)
         }
         val warnings = mutableListOf<String>()
         fun warn(file: String, error: Throwable) { warnings += file }
@@ -502,13 +502,13 @@ class AnurRepositoryTest {
         assertNull(rig.store.record("abyss.sample.volume"))
 
         // 用户装过 1.0.0：随包带来 1.1.0 → 升级
-        assertTrue(rig.repository.install(package("1.0.0")) is AnurInstallResult.Installed)
+        assertTrue(rig.repository.install(bundledVersion("1.0.0")) is AnurInstallResult.Installed)
         assertEquals(1, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, ::warn))
         assertEquals("1.1.0", rig.store.record("abyss.sample.volume")!!.version)
 
         // 同版本不再动；用户装的更新版本不降级
         assertEquals(0, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, ::warn))
-        assertTrue(rig.repository.install(package("1.2.0")) is AnurInstallResult.Installed)
+        assertTrue(rig.repository.install(bundledVersion("1.2.0")) is AnurInstallResult.Installed)
         assertEquals(0, AnurBuiltinPins.installInto(rig.store, rig.repository, onlyVolume, ::warn))
         assertEquals("1.2.0", rig.store.record("abyss.sample.volume")!!.version)
         assertTrue("读不到的资产只记诊断不抛", warnings.isNotEmpty())

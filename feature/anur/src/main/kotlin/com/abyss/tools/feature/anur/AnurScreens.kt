@@ -208,7 +208,7 @@ fun AnurScreen(
                     store = store,
                     onInstall = { entry -> installing = true; scope.launch { installFromStore(entry) } },
                     onOpenModule = onOpenModule,
-                    onUpdateAll = ::updateAll,
+                    onUpdateAll = { entries -> updateAll(entries) },
                     onOpenUrl = openUrl,
                     updatingAll = updatingAll,
                     bottomClearance = bottomClearance,
