@@ -224,18 +224,19 @@ class PrivilegeCenterControllerPinTest {
          * 流外状态（后备 / 回调）的等待：带显式超时的 20ms 轮询。**不能**用 `state.first { … }` 等这类事件——
          * StateFlow 值不变就不再发射，谓词依赖流外状态时会一直等到超时（独立审查 M-1 实测复现）。
          */
-        fun <T> awaitValue(what: String, timeoutMs: Long = 15_000, read: () -> T?): T {
+        fun <T> awaitValue(what: String, timeoutMs: Long = 15_000, detail: () -> String = { "" }, read: () -> T?): T {
             val deadline = System.currentTimeMillis() + timeoutMs
             while (true) {
                 read()?.let { return it }
-                if (System.currentTimeMillis() > deadline) error("状态在 ${timeoutMs}ms 内未满足：$what")
+                // 诊断信息在超时那一刻才求值（等待前的快照通常是「还没落盘」，没有诊断价值）
+                if (System.currentTimeMillis() > deadline) error("状态在 ${timeoutMs}ms 内未满足：$what${detail()}")
                 Thread.sleep(20)
             }
         }
 
-        /** 偏好后备条件等待（超时信息附当前偏好快照）。 */
+        /** 偏好后备条件等待（超时信息附当时的偏好快照）。 */
         fun awaitBacking(what: String, timeoutMs: Long = 15_000, condition: () -> Boolean) {
-            awaitValue("$what（偏好=${backing.entries}）", timeoutMs) { if (condition()) Unit else null }
+            awaitValue(what, timeoutMs, detail = { "（偏好=${backing.entries}）" }) { if (condition()) Unit else null }
         }
 
         fun pin(operationId: String) = controller.state.value.pins.single { it.operationId == operationId }
@@ -315,7 +316,7 @@ class PrivilegeCenterControllerPinTest {
         h.awaitValue("兼容性资格门读数") { h.deviceRepository.compatibility.value.firstOrNull { it.allowsHighPrivilege() } }
         assertEquals("钉选记录损坏——请重新设置", h.awaitPins().pins.single { it.operationId == PROBE }.effectiveChoiceText)
         h.controller.runIdentityProbe()
-        val hint = h.await("损坏提示") { it.lastResultHint?.startsWith("钉选记录损坏") == true } .lastResultHint!!
+        val hint = h.await("损坏提示") { it.lastResultHint?.startsWith("钉选记录损坏") == true }.lastResultHint!!
         assertTrue("提示指出损坏的键：$hint", hint.contains(OP_PROBE_KEY) && hint.contains("未执行"))
         h.assertNothingExecuted()
     }
