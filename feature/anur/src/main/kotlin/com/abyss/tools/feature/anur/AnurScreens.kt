@@ -27,8 +27,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,7 +57,7 @@ import com.abyss.tools.core.anur.AnurRegistryEntry
 import com.abyss.tools.core.common.UiState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -185,27 +183,13 @@ fun AnurScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            SingleChoiceSegmentedButtonRow(
+            AbyssSegmentedSwitchRow(
+                items = AnurLibraryTab.entries,
+                selected = { option -> tab == option },
+                onSelect = { option -> tab = option },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            ) {
-                AnurLibraryTab.entries.forEachIndexed { index, option ->
-                    HudSegmentedButton(
-                        selected = tab == option,
-                        onClick = { tab = option },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = AnurLibraryTab.entries.size),
-                        label = {
-                            Text(
-                                text = option.label,
-                                style = if (tab == option) {
-                                    MaterialTheme.typography.labelLargeEmphasized
-                                } else {
-                                    MaterialTheme.typography.labelLarge
-                                },
-                            )
-                        },
-                    )
-                }
-            }
+                label = { option, active -> Text( text = option.label, style = if (active) { MaterialTheme.typography.labelLargeEmphasized } else { MaterialTheme.typography.labelLarge }, ) },
+            )
             if (tab == AnurLibraryTab.STORE) {
                 AnurStoreTab(
                     store = store,

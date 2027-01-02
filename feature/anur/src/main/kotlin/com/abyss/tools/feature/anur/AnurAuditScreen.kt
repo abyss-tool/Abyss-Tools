@@ -18,9 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -42,7 +40,7 @@ import com.abyss.tools.core.anur.AnurCapabilities
 import com.abyss.tools.core.anur.AnurRisk
 import com.abyss.tools.core.anur.AnurTriggerPresets
 import com.abyss.tools.core.designsystem.component.SectionHeader
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
@@ -113,32 +111,15 @@ fun AnurAuditScreen(
             item { SectionHeader(title = "能力流水（${entries.size} 条${if (denied > 0) "，$denied 条被拒" else ""}）") }
             item {
                 // GH #393：审计过滤由单选 FilterChip 平铺收敛为 M3 分段按钮
-                SingleChoiceSegmentedButtonRow(
+                AbyssSegmentedSwitchRow(
+                    items = AnurAuditFilter.entries,
+                    selected = { option -> filter == option },
+                    onSelect = { option -> filter = option },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
-                ) {
-                    AnurAuditFilter.entries.forEachIndexed { index, option ->
-                        HudSegmentedButton(
-                            selected = filter == option,
-                            onClick = { filter = option },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = AnurAuditFilter.entries.size,
-                            ),
-                            label = {
-                                Text(
-                                    text = option.label,
-                                    style = if (filter == option) {
-                                        MaterialTheme.typography.labelLargeEmphasized
-                                    } else {
-                                        MaterialTheme.typography.labelLarge
-                                    },
-                                )
-                            },
-                        )
-                    }
-                }
+                    label = { option, active -> Text( text = option.label, style = if (active) { MaterialTheme.typography.labelLargeEmphasized } else { MaterialTheme.typography.labelLarge }, ) },
+                )
             }
             if (shown.isEmpty()) {
                 item {

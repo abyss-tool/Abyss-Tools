@@ -22,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +42,7 @@ import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 
 /** 应用选择条目。 */
 internal data class AppEntry(
@@ -161,7 +161,7 @@ internal fun AppOpsPanel(
                     Text(if (manualOpen) "收起手动输入" else "手动输入包名")
                 }
                 if (manualOpen) {
-                    OutlinedTextField(
+                    AbyssOutlinedTextField(
                         value = pkg,
                         onValueChange = onPkgChange,
                         label = { Text("包名") },
@@ -209,7 +209,7 @@ internal fun AppOpsPanel(
                     Text(if (customOpOpen) "收起自定义 op" else "自定义 op（Android 12+ 可加 android: 前缀）")
                 }
                 if (customOpOpen || op.isBlank()) {
-                    OutlinedTextField(
+                    AbyssOutlinedTextField(
                         value = op,
                         onValueChange = onOpChange,
                         label = { Text("op 名（如 RUN_IN_BACKGROUND）") },
@@ -385,7 +385,7 @@ private fun AppPickerSheet(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.size(10.dp))
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
                 label = { Text("搜索应用名 / 包名") },

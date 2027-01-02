@@ -31,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,6 +77,7 @@ import com.abyss.tools.feature.lantransfer.core.LsIpv4
 import com.abyss.tools.feature.lantransfer.core.LsPeer
 import com.abyss.tools.feature.lantransfer.core.LsPeerSource
 import com.abyss.tools.feature.lantransfer.core.LsProtocol
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
@@ -363,7 +363,7 @@ private fun StatusCard(
             )
         }
         Spacer(Modifier.size(8.dp))
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = state.alias,
             onValueChange = onAliasChange,
             modifier = Modifier.fillMaxWidth(),
@@ -814,7 +814,7 @@ private fun ManualTargetCard(
     onAddressChange: (String) -> Unit,
     onUse: () -> Unit,
 ) {
-    OutlinedTextField(
+    AbyssOutlinedTextField(
         value = address,
         onValueChange = onAddressChange,
         modifier = Modifier.fillMaxWidth(),

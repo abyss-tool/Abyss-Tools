@@ -34,8 +34,6 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,13 +65,13 @@ import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -571,17 +569,13 @@ private fun OpChooserCard(
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(10.dp))
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            MediaOp.entries.forEachIndexed { index, candidate ->
-                HudSegmentedButton(
-                    selected = op == candidate,
-                    onClick = { onOpChange(candidate) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = MediaOp.entries.size),
-                ) {
-                    Text(candidate.title)
-                }
-            }
-        }
+        AbyssSegmentedSwitchRow(
+            items = MediaOp.entries,
+            selected = { candidate -> op == candidate },
+            onSelect = { candidate -> onOpChange(candidate) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { candidate, _ -> Text(candidate.title) },
+        )
         Spacer(Modifier.size(8.dp))
         Text(
             text = honestOpNote(op),

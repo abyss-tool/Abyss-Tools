@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,6 +17,7 @@ import com.abyss.tools.core.designsystem.component.EffectBadge
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.shell.VerifiedShellActions
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 
 /** 一枚生效态徽章的渲染输入（语气 + 断言时刻）。 */
 internal data class BadgeState(
@@ -53,7 +53,7 @@ internal fun SystemLayerSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.size(10.dp))
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = deviceName,
             onValueChange = onDeviceName,
             label = { Text("系统设备名（留空 = 档案名）") },
@@ -61,7 +61,7 @@ internal fun SystemLayerSection(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.size(6.dp))
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = bluetoothName,
             onValueChange = onBluetoothName,
             label = { Text("蓝牙名（留空 = 同设备名）") },

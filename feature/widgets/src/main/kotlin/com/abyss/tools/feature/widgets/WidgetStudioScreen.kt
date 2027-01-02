@@ -23,8 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,11 +53,11 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -192,32 +190,17 @@ fun WidgetStudioScreen(
             item {
                 SectionHeader(title = "吸积盘色系")
                 // GH #395：色系单选由 FilterChip 收敛为 M3 SegmentedButton
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    BlackHoleTheme.entries.forEachIndexed { index, t ->
-                        HudSegmentedButton(
-                            selected = theme == t,
-                            onClick = {
-                                theme = t
-                                WidgetStudioPrefs.setTheme(context, t)
-                                BlackHoleTicker.refreshNow(context)
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = BlackHoleTheme.entries.size,
-                            ),
-                            label = {
-                                Text(
-                                    text = t.label,
-                                    style = if (theme == t) {
-                                        MaterialTheme.typography.labelLargeEmphasized
-                                    } else {
-                                        MaterialTheme.typography.labelLarge
-                                    },
-                                )
-                            },
-                        )
-                    }
-                }
+                AbyssSegmentedSwitchRow(
+                    items = BlackHoleTheme.entries,
+                    selected = { t -> theme == t },
+                    onSelect = { t ->
+                        theme = t
+                        WidgetStudioPrefs.setTheme(context, t)
+                        BlackHoleTicker.refreshNow(context)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { t, active -> Text( text = t.label, style = if (active) { MaterialTheme.typography.labelLargeEmphasized } else { MaterialTheme.typography.labelLarge }, ) },
+                )
             }
 
             // ── 节奏（一个开关管全部四组件）─────────────────────────────

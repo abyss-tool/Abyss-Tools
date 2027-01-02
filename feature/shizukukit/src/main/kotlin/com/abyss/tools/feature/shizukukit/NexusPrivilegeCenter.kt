@@ -15,7 +15,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +36,7 @@ import com.abyss.tools.core.shell.ProviderId
 import com.abyss.tools.core.shell.ProviderStatus
 import com.abyss.tools.core.shell.ShizuposedPhase
 import com.abyss.tools.core.shell.ShizuposedStatus
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 
 /** 通道总览里一行的状态：标签 + 色调。 */
 private data class ChannelBadge(val label: String, val tone: ChipTone)
@@ -209,7 +209,7 @@ internal fun WirelessPairingSheet(
                     "打开开发者选项，进入无线调试，点按使用配对码配对设备，记下地址与 6 位配对码"
                 },
             )
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = addressInput,
                 onValueChange = { addressInput = it },
                 modifier = Modifier.fillMaxWidth(),
@@ -224,7 +224,7 @@ internal fun WirelessPairingSheet(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = code,
                 onValueChange = { code = it.filter { ch -> ch in '0'..'9' }.take(WirelessDebugGuide.CODE_LENGTH) },
                 modifier = Modifier.fillMaxWidth(),
@@ -279,7 +279,7 @@ internal fun WirelessPairingSheet(
                     "回到无线调试主页，记下主页显示的连接地址（与配对地址不同），连接后会启动归墟常驻服务"
                 },
             )
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = connectInput,
                 onValueChange = { connectInput = it },
                 modifier = Modifier.fillMaxWidth(),

@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 
 /**
  * v2 面板与选择器（N-SCN-002 §6.1）：全局六轴编辑、单应用行、档位与应用选择器。
@@ -268,7 +268,7 @@ internal fun ResolutionEditor(
     if (custom) {
         val size = ScenarioContractV2.parseResolutionToken(resolution ?: "") ?: (1080 to 2400)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = size.first.toString(),
                 onValueChange = { text ->
                     text.toIntOrNull()?.let { width -> onChange("${width}x${size.second}") }
@@ -278,7 +278,7 @@ internal fun ResolutionEditor(
                 modifier = Modifier.weight(1f),
                 enabled = enabled,
             )
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = size.second.toString(),
                 onValueChange = { text ->
                     text.toIntOrNull()?.let { height -> onChange("${size.first}x${height}") }
@@ -398,7 +398,7 @@ internal fun AppPickerDialog(
         title = { Text(text = "选择应用", color = MaterialTheme.colorScheme.onSurface) },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
+                AbyssOutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text(text = "搜索应用名或包名", color = MaterialTheme.colorScheme.onSurfaceVariant) },

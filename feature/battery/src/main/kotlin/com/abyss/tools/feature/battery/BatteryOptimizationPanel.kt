@@ -16,10 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,9 +34,10 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 
 /** 已装应用条目（选择器数据；本模块不依赖工具箱模块，故自带一份）。 */
 internal data class InstalledApp(
@@ -360,7 +358,7 @@ private fun StandbyBucketCard(
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(6.dp))
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = pkg,
             onValueChange = onPkgChange,
             label = { Text("包名") },
@@ -392,26 +390,14 @@ private fun StandbyBucketCard(
         // GH #395：待机桶单选由 FilterChip 收敛为 M3 分段按钮（两组各 3 档）
         val bucketRows = listOf(StandbyBucket.entries.take(3), StandbyBucket.entries.drop(3))
         bucketRows.forEach { row ->
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                row.forEachIndexed { index, option ->
-                    HudSegmentedButton(
-                        selected = bucket == option,
-                        // HudSegmentedButton 无 enabled 参数：交互门禁在点击侧等价于原 FilterChip
-                        onClick = { if (!busy && pkg.isNotBlank()) onSet(pkg, option) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = row.size),
-                        label = {
-                            Text(
-                                text = option.label,
-                                style = if (bucket == option) {
-                                    MaterialTheme.typography.labelLargeEmphasized
-                                } else {
-                                    MaterialTheme.typography.labelLarge
-                                },
-                            )
-                        },
-                    )
-                }
-            }
+            // 交互门禁在点击侧等价于原 FilterChip
+            AbyssSegmentedSwitchRow(
+                items = row,
+                selected = { option -> bucket == option },
+                onSelect = { option -> if (!busy && pkg.isNotBlank()) onSet(pkg, option) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { option, active -> Text( text = option.label, style = if (active) { MaterialTheme.typography.labelLargeEmphasized } else { MaterialTheme.typography.labelLarge }, ) },
+            )
         }
         Spacer(Modifier.size(4.dp))
         Text(
@@ -504,7 +490,7 @@ internal fun AppPickerSheet(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.size(10.dp))
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
                 label = { Text("搜索应用名 / 包名") },

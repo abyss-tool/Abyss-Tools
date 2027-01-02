@@ -19,13 +19,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,9 +51,10 @@ import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -217,25 +215,13 @@ fun SqlLabScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-                        listOf("表" to 0, "SQL 控制台" to 1).forEachIndexed { index, (label, value) ->
-                            HudSegmentedButton(
-                                selected = tab == value,
-                                onClick = { tab = value },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
-                                label = {
-                                    Text(
-                                        text = label,
-                                        style = if (tab == value) {
-                                            MaterialTheme.typography.labelLargeEmphasized
-                                        } else {
-                                            MaterialTheme.typography.labelLarge
-                                        },
-                                    )
-                                },
-                            )
-                        }
-                    }
+                    AbyssSegmentedSwitchRow(
+                        items = listOf("表" to 0, "SQL 控制台" to 1),
+                        selected = { item -> val label = item.first; val value = item.second; tab == value },
+                        onSelect = { item -> val label = item.first; val value = item.second; tab = value },
+                        modifier = Modifier.weight(1f),
+                        label = { item, active -> val label = item.first; val value = item.second; Text( text = label, style = if (active) { MaterialTheme.typography.labelLargeEmphasized } else { MaterialTheme.typography.labelLarge }, ) },
+                    )
                     Spacer(Modifier.weight(1f))
                     if (editMode) {
                         OutlinedButton(onClick = {
@@ -575,7 +561,7 @@ private fun ConsoleTab(
     onExport: (String) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = input,
             onValueChange = onInput,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),

@@ -16,11 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,8 +34,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 
 /**
  * 系统设置面板（v0.12）：namespace 从下拉改成三枚常驻胶囊；键名预设做成
@@ -116,28 +114,13 @@ internal fun SettingsPanel(
             KitCard {
                 KitCardTitle("命名空间")
                 Spacer(Modifier.size(8.dp))
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SettingsCommands.Namespace.entries.forEachIndexed { index, ns ->
-                        HudSegmentedButton(
-                            selected = ns == namespace,
-                            onClick = { onNamespaceChange(ns) },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = SettingsCommands.Namespace.entries.size,
-                            ),
-                            label = {
-                                Text(
-                                    text = ns.cli,
-                                    style = if (ns == namespace) {
-                                        MaterialTheme.typography.labelLargeEmphasized
-                                    } else {
-                                        MaterialTheme.typography.labelLarge
-                                    },
-                                )
-                            },
-                        )
-                    }
-                }
+                AbyssSegmentedSwitchRow(
+                    items = SettingsCommands.Namespace.entries,
+                    selected = { ns -> ns == namespace },
+                    onSelect = { ns -> onNamespaceChange(ns) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { ns, active -> Text( text = ns.cli, style = if (active) { MaterialTheme.typography.labelLargeEmphasized } else { MaterialTheme.typography.labelLarge }, ) },
+                )
                 Spacer(Modifier.size(6.dp))
                 Text(
                     text = "global 影响全机 / system 为系统表 / secure 只读敏感",
@@ -151,7 +134,7 @@ internal fun SettingsPanel(
             KitCard {
                 KitCardTitle("键名")
                 Spacer(Modifier.size(8.dp))
-                OutlinedTextField(
+                AbyssOutlinedTextField(
                     value = key,
                     onValueChange = onKeyChange,
                     label = { Text("如 window_animation_scale") },
@@ -211,7 +194,7 @@ internal fun SettingsPanel(
                     LabeledStatusChip(text = "需确认", tone = ChipTone.WARN)
                 }
                 Spacer(Modifier.size(8.dp))
-                OutlinedTextField(
+                AbyssOutlinedTextField(
                     value = value,
                     onValueChange = onValueChange,
                     label = { Text("新值（空值会被拒绝）") },

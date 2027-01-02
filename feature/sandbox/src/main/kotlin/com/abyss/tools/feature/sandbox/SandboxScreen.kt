@@ -34,7 +34,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,6 +68,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -850,7 +850,7 @@ private fun CreateSpaceCard(
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(10.dp))
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = name,
             onValueChange = onNameChange,
             modifier = Modifier.fillMaxWidth(),
@@ -924,7 +924,7 @@ private fun TwinAppCard(
             }
         }
         Spacer(Modifier.size(10.dp))
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
             modifier = Modifier.fillMaxWidth(),

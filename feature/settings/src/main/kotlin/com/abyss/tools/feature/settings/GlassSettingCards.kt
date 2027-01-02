@@ -17,8 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -52,8 +50,8 @@ import com.abyss.tools.core.designsystem.glass.LocalGlassTintOpacity
 import com.abyss.tools.core.designsystem.glass.resolveEdgeMembraneAlpha
 import com.abyss.tools.core.designsystem.glass.resolveGlassTuningState
 import com.abyss.tools.core.designsystem.glass.resolveReadabilityFloor
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import java.util.Locale
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import java.io.File
 import androidx.compose.ui.platform.LocalContext
 import kotlin.math.roundToInt
@@ -328,24 +326,21 @@ internal fun GlassIntensityCard(settings: SettingsRepository) {
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.size(6.dp))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                AbyssEdgeTint.entries.forEachIndexed { index, tint ->
-                    HudSegmentedButton(
-                        selected = settings.glassEdgeTint == tint,
-                        onClick = { settings.glassEdgeTint = tint },
-                        shape = SegmentedButtonDefaults.itemShape(index, AbyssEdgeTint.entries.size),
-                        label = {
-                            Text(
-                                when (tint) {
-                                    AbyssEdgeTint.COLD -> "冷白"
-                                    AbyssEdgeTint.WARM -> "暖金"
-                                    AbyssEdgeTint.AURORA -> "极光"
-                                },
-                            )
+            AbyssSegmentedSwitchRow(
+                items = AbyssEdgeTint.entries,
+                selected = { tint -> settings.glassEdgeTint == tint },
+                onSelect = { tint -> settings.glassEdgeTint = tint },
+                modifier = Modifier.fillMaxWidth(),
+                label = { tint, _ ->
+                    Text(
+                        when (tint) {
+                            AbyssEdgeTint.COLD -> "冷白"
+                            AbyssEdgeTint.WARM -> "暖金"
+                            AbyssEdgeTint.AURORA -> "极光"
                         },
                     )
-                }
-            }
+                },
+            )
 
             Spacer(Modifier.size(6.dp))
 
@@ -626,23 +621,20 @@ internal fun GlassIntensityCard(settings: SettingsRepository) {
                 )
             }
             Spacer(Modifier.size(8.dp))
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                AbyssIndicatorStyle.entries.forEachIndexed { index, style ->
-                    HudSegmentedButton(
-                        selected = settings.navIndicatorStyle == style,
-                        onClick = { settings.navIndicatorStyle = style },
-                        shape = SegmentedButtonDefaults.itemShape(index, AbyssIndicatorStyle.entries.size),
-                        label = {
-                            Text(
-                                when (style) {
-                                    AbyssIndicatorStyle.FROSTED -> "霜面液滴"
-                                    AbyssIndicatorStyle.CLEAR -> "清透玻璃"
-                                },
-                            )
+            AbyssSegmentedSwitchRow(
+                items = AbyssIndicatorStyle.entries,
+                selected = { style -> settings.navIndicatorStyle == style },
+                onSelect = { style -> settings.navIndicatorStyle = style },
+                modifier = Modifier.fillMaxWidth(),
+                label = { style, _ ->
+                    Text(
+                        when (style) {
+                            AbyssIndicatorStyle.FROSTED -> "霜面液滴"
+                            AbyssIndicatorStyle.CLEAR -> "清透玻璃"
                         },
                     )
-                }
-            }
+                },
+            )
 
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
 

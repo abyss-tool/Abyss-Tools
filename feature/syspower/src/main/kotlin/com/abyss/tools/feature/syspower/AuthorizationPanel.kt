@@ -43,7 +43,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,6 +76,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 
 /**
  * 共享执行器：busy 单旗守卫顺序执行（页面全部写动作共用，防并发写互踩
@@ -384,7 +384,7 @@ internal fun AuthorizationPanel(
             )
         }
         Spacer(Modifier.size(10.dp))
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = search,
             onValueChange = { search = it },
             label = { Text("搜索应用名 / 包名") },

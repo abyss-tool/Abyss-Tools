@@ -21,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -96,6 +95,7 @@ import com.abyss.tools.core.statusbar.ThemeTokens
 import com.abyss.tools.core.statusbar.TokenBounds
 import com.abyss.tools.core.statusbar.WifiStyle
 import com.abyss.tools.core.statusbar.validateStatusBarContract
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -1197,7 +1197,7 @@ private fun CustomTextConfig(contract: StatusBarContract, editor: ContractEditor
             }
         }
     }
-    OutlinedTextField(
+    AbyssOutlinedTextField(
         value = text,
         onValueChange = { next -> if (next.length <= TokenBounds.CUSTOM_TEXT_MAX) text = next },
         label = { Text("自定义文字（最多 64 字，清空即关闭本功能）") },
@@ -1211,7 +1211,7 @@ private fun CustomTextConfig(contract: StatusBarContract, editor: ContractEditor
         label = { it.label },
         onSelect = { speed -> editor.edit { it.copy(customText = it.customText.copy(speed = speed)) } },
     )
-    OutlinedTextField(
+    AbyssOutlinedTextField(
         value = custom.countdown.label,
         onValueChange = { label -> if (label.length <= TokenBounds.COUNTDOWN_LABEL_MAX) editor.edit { it.copy(customText = it.customText.copy(countdown = it.customText.countdown.copy(label = label))) } },
         label = { Text("倒计时名（最多 8 字，留空不显示标签）") },
@@ -1226,7 +1226,7 @@ private fun CustomTextConfig(contract: StatusBarContract, editor: ContractEditor
             editor.edit { it.copy(customText = it.customText.copy(countdown = it.customText.countdown.copy(targetDate = dateText))) }
         }
     }
-    OutlinedTextField(
+    AbyssOutlinedTextField(
         value = dateText,
         onValueChange = { raw ->
             val cleaned = raw.filter { it.isDigit() || it == '-' }.take(10)

@@ -25,13 +25,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,12 +53,13 @@ import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.PrivilegeChannel
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -276,7 +274,7 @@ fun LogcatScreen(
 
                     // ── 7. 关键字过滤（标签或消息，大小写不敏感）────────
                     item(key = "search") {
-                        OutlinedTextField(
+                        AbyssOutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
                             modifier = Modifier.fillMaxWidth(),
@@ -511,28 +509,13 @@ private fun BufferChips(
     selected: LogcatQuery.Buffer,
     onSelect: (LogcatQuery.Buffer) -> Unit,
 ) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        LogcatQuery.Buffer.entries.forEachIndexed { index, candidate ->
-            HudSegmentedButton(
-                selected = selected == candidate,
-                onClick = { onSelect(candidate) },
-                shape = SegmentedButtonDefaults.itemShape(
-                    index = index,
-                    count = LogcatQuery.Buffer.entries.size,
-                ),
-                label = {
-                    Text(
-                        text = candidate.label,
-                        style = if (selected == candidate) {
-                            MaterialTheme.typography.labelLargeEmphasized
-                        } else {
-                            MaterialTheme.typography.labelLarge
-                        },
-                    )
-                },
-            )
-        }
-    }
+    AbyssSegmentedSwitchRow(
+        items = LogcatQuery.Buffer.entries,
+        selected = { candidate -> selected == candidate },
+        onSelect = { candidate -> onSelect(candidate) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { candidate, active -> Text( text = candidate.label, style = if (active) { MaterialTheme.typography.labelLargeEmphasized } else { MaterialTheme.typography.labelLarge }, ) },
+    )
 }
 
 /** 级别过滤分段按钮（全部 / ≥调试 / ≥信息 / ≥警告 / ≥错误，单选）。 */
@@ -542,25 +525,13 @@ private fun LevelChips(
     selected: LevelFilter,
     onSelect: (LevelFilter) -> Unit,
 ) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        LevelFilter.entries.forEachIndexed { index, candidate ->
-            HudSegmentedButton(
-                selected = selected == candidate,
-                onClick = { onSelect(candidate) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = LevelFilter.entries.size),
-                label = {
-                    Text(
-                        text = candidate.label,
-                        style = if (selected == candidate) {
-                            MaterialTheme.typography.labelLargeEmphasized
-                        } else {
-                            MaterialTheme.typography.labelLarge
-                        },
-                    )
-                },
-            )
-        }
-    }
+    AbyssSegmentedSwitchRow(
+        items = LevelFilter.entries,
+        selected = { candidate -> selected == candidate },
+        onSelect = { candidate -> onSelect(candidate) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { candidate, active -> Text( text = candidate.label, style = if (active) { MaterialTheme.typography.labelLargeEmphasized } else { MaterialTheme.typography.labelLarge }, ) },
+    )
 }
 
 /**

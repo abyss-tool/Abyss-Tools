@@ -42,9 +42,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -75,11 +72,12 @@ import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import java.io.File
@@ -472,7 +470,7 @@ private fun GeneratePane(
     onShare: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = content,
             onValueChange = onContentChange,
             label = { Text("内容（URL 或任意文本）") },
@@ -493,17 +491,13 @@ private fun GeneratePane(
         )
 
         SectionHeader(title = "纠错级别")
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            EC_OPTIONS.forEachIndexed { index, option ->
-                HudSegmentedButton(
-                    selected = ecOption == option,
-                    onClick = { onEcOptionChange(option) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = EC_OPTIONS.size),
-                ) {
-                    Text(option.label)
-                }
-            }
-        }
+        AbyssSegmentedSwitchRow(
+            items = EC_OPTIONS,
+            selected = { option -> ecOption == option },
+            onSelect = { option -> onEcOptionChange(option) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { option, _ -> Text(option.label) },
+        )
 
         SectionHeader(title = "导出尺寸")
         Slider(

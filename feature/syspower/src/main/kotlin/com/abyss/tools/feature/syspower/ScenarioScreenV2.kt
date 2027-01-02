@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -43,11 +41,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.shell.ActionRunner
 import com.abyss.tools.core.shell.EffectState
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -753,26 +751,14 @@ internal fun ChoiceChips(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         // GH #395：每组最多 3 档，单选收敛为 M3 SegmentedButton
         options.chunked(3).forEach { rowOptions ->
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                rowOptions.forEachIndexed { index, (value, label) ->
-                    HudSegmentedButton(
-                        selected = selected == value,
-                        // HudSegmentedButton 无 enabled 参数：点击侧保留原门禁
-                        onClick = { if (enabled) onSelect(value) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = rowOptions.size),
-                        label = {
-                            Text(
-                                text = label,
-                                style = if (selected == value) {
-                                    MaterialTheme.typography.labelLargeEmphasized
-                                } else {
-                                    MaterialTheme.typography.labelLarge
-                                },
-                            )
-                        },
-                    )
-                }
-            }
+            // 点击侧保留原门禁
+            AbyssSegmentedSwitchRow(
+                items = rowOptions,
+                selected = { item -> val value = item.first; val label = item.second; selected == value },
+                onSelect = { item -> val value = item.first; val label = item.second; if (enabled) onSelect(value) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { item, active -> val value = item.first; val label = item.second; Text( text = label, style = if (active) { MaterialTheme.typography.labelLargeEmphasized } else { MaterialTheme.typography.labelLarge }, ) },
+            )
         }
     }
 }

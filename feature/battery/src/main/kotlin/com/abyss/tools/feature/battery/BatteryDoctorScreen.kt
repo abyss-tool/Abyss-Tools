@@ -29,8 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,9 +59,9 @@ import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -496,21 +494,15 @@ fun BatteryDoctorScreen(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BatteryTabStrip(selected: BatteryTab, onSelect: (BatteryTab) -> Unit) {
-    SingleChoiceSegmentedButtonRow(
+    AbyssSegmentedSwitchRow(
+        items = BatteryTab.entries,
+        selected = { item -> item == selected },
+        onSelect = { item -> onSelect(item) },
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 4.dp),
-    ) {
-        BatteryTab.entries.forEachIndexed { index, item ->
-            HudSegmentedButton(
-                selected = item == selected,
-                onClick = { onSelect(item) },
-                shape = SegmentedButtonDefaults.itemShape(index, BatteryTab.entries.size),
-            ) {
-                Text(item.label)
-            }
-        }
-    }
+        label = { item, _ -> Text(item.label) },
+    )
 }
 
 /** 总览：电量结算卡 + 耗电比例条 + 内存占用。 */

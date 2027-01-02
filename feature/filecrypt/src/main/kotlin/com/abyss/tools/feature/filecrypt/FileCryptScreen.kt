@@ -19,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,6 +43,7 @@ import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -339,14 +339,13 @@ private enum class Mode { ENCRYPT, DECRYPT }
 @Composable
 private fun PasswordField(value: String, onValueChange: (String) -> Unit, label: String) {
     var visible by remember { mutableStateOf(false) }
-    OutlinedTextField(
+    AbyssOutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp),
         singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         label = { Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant) },
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),

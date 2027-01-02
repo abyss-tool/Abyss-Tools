@@ -15,7 +15,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +36,7 @@ import com.abyss.tools.core.preview.render.HtmlSandbox
 import com.abyss.tools.core.preview.render.MediaPreview
 import com.abyss.tools.core.preview.render.SvgPreview
 import com.abyss.tools.core.preview.ui.bodyFontSize
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 
 /** 压缩包目录：条目可点击，宿主负责解包并嵌套预览。 */
 @Composable
@@ -165,7 +165,7 @@ fun FontContent(
             stringResource(com.abyss.tools.core.preview.R.string.preview_font_glyphs),
             descriptor.glyphCount?.toString() ?: "-",
         )
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = sample,
             onValueChange = { sample = it },
             label = { Text(stringResource(com.abyss.tools.core.preview.R.string.preview_font_sample)) },

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -18,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 
 /**
  * 机型档案区（N-SBX-001 页面重排）：厂商过滤 + 26 款预置 chips + 自定义三件。
@@ -91,7 +91,7 @@ internal fun ModelProfileSection(
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(6.dp))
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = customModel,
             onValueChange = onCustomModel,
             label = { Text("自定义型号（如 Pixel 10 Pro）") },
@@ -99,7 +99,7 @@ internal fun ModelProfileSection(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.size(6.dp))
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = customBrand,
             onValueChange = onCustomBrand,
             label = { Text("自定义品牌（如 google）") },
@@ -107,7 +107,7 @@ internal fun ModelProfileSection(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.size(6.dp))
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = customFingerprint,
             onValueChange = onCustomFingerprint,
             label = { Text("自定义构建指纹 FINGERPRINT") },

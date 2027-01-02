@@ -26,7 +26,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,6 +64,7 @@ import com.abyss.tools.core.anur.AnurPlanAction
 import com.abyss.tools.core.anur.AnurRunPlan
 import com.abyss.tools.core.anur.AnurScriptResult
 import com.abyss.tools.core.designsystem.component.SectionHeader
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -467,7 +467,7 @@ fun AnurDetailScreen(
             }
             item { SectionHeader(title = "Playground") }
             item {
-                OutlinedTextField(
+                AbyssOutlinedTextField(
                     value = playgroundSource,
                     onValueChange = { playgroundSource = it },
                     modifier = Modifier

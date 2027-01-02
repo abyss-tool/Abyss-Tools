@@ -16,12 +16,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,11 +43,12 @@ import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -136,7 +134,7 @@ fun SysProbeScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.weight(1f),
@@ -167,32 +165,15 @@ fun SysProbeScreen(
             }
         }
         // GH #395：单选过滤档收敛为 M3 SegmentedButton
-        SingleChoiceSegmentedButtonRow(
+        AbyssSegmentedSwitchRow(
+            items = SysProbeCommands.Filter.entries,
+            selected = { entry -> filter == entry },
+            onSelect = { entry -> filter = entry },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 2.dp),
-        ) {
-            SysProbeCommands.Filter.entries.forEachIndexed { index, entry ->
-                HudSegmentedButton(
-                    selected = filter == entry,
-                    onClick = { filter = entry },
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = SysProbeCommands.Filter.entries.size,
-                    ),
-                    label = {
-                        Text(
-                            text = entry.label,
-                            style = if (filter == entry) {
-                                MaterialTheme.typography.labelLargeEmphasized
-                            } else {
-                                MaterialTheme.typography.labelLarge
-                            },
-                        )
-                    },
-                )
-            }
-        }
+            label = { entry, active -> Text( text = entry.label, style = if (active) { MaterialTheme.typography.labelLargeEmphasized } else { MaterialTheme.typography.labelLarge }, ) },
+        )
         when (val state = snapshot) {
             null -> Box(Modifier.fillMaxSize()) { LoadingState(message = "正在读取进程列表") }
             is UiState.Loading -> Box(Modifier.fillMaxSize()) { LoadingState(message = "正在读取进程列表") }
