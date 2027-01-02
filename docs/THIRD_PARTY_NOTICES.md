@@ -56,7 +56,7 @@ Abyss Tools contains Kotlin ports of format-decoding algorithms from the followi
 ## Dhizuku API（MIT License）
 
 - Project: https://github.com/iamr0s/Dhizuku-API
-- Artifact: `io.github.iamr0s:Dhizuku-API` 2.8.0（Maven Central；许可取自 POM）
+- Artifact: `io.github.iamr0s:Dhizuku-API` 2.9.0（Maven Central；许可取自 POM；2.8.0 → 2.9.0 经 FG-2 许可基线审阅：MIT 不变）
 - Used for: DeviceOwner 身份共享通道（ARC-011，只用 init / isPermissionGranted / requestPermission）。
 
 ## Archivo Black（SIL Open Font License 1.1）
