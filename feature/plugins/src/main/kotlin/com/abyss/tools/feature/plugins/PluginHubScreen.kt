@@ -20,11 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -48,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AbyssChannels
 import com.abyss.tools.core.common.MIRROR_AUTO
@@ -66,6 +64,7 @@ import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
 import com.abyss.tools.core.designsystem.theme.hud.HudPullToRefreshBox
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.plugin.LinuxRuntimePhase
 import com.abyss.tools.core.plugin.LinuxRuntimeStatus
 import com.abyss.tools.core.plugin.PluginBroker
@@ -128,6 +127,8 @@ fun PluginHubScreen(
     shizuposedStatus: StateFlow<ShizuposedStatus?>? = null,
     onRefreshRuntimeEnvironment: () -> Unit = {},
     onOpenShizuku: (() -> Unit)? = null,
+    /** 底部导航栏 + 手势区的让位（宿主壳按实际栏高传入；列表内容在栏下方收尾，不被盖住）。 */
+    bottomClearance: Dp = 0.dp,
 ) {
     var indexState by remember { mutableStateOf<UiState<PluginIndex>>(UiState.Loading) }
     var retryKey by remember { mutableStateOf(0) }
@@ -206,7 +207,7 @@ fun PluginHubScreen(
             if (!backOnEnd) {
                 if (onBack != null) {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        Icon(AbyssIcons.icon("arrow_back"), contentDescription = "返回")
                     }
                 } else {
                     Spacer(Modifier.size(12.dp))
@@ -247,7 +248,7 @@ fun PluginHubScreen(
             }
             if (backOnEnd && onBack != null) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+                    Icon(AbyssIcons.icon("arrow_forward"), contentDescription = "返回")
                 }
             }
         }
@@ -278,7 +279,9 @@ fun PluginHubScreen(
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
                             start = 20.dp,
                             end = 20.dp,
-                            bottom = 32.dp,
+                            // 底部让位：此前固定 32dp，窄屏的悬浮底栏（约 80dp + 手势区）盖住列表最后一段，
+                            // 排在末尾的插件卡与它们的操作都够不着 —— 「插件页滑不到最下面」的根因。
+                            bottom = bottomClearance + 16.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -615,7 +618,7 @@ private fun PluginCard(entry: PluginIndexEntry, installed: Boolean, onClick: () 
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Rounded.Extension,
+                    imageVector = AbyssIcons.icon("extension"),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(22.dp),

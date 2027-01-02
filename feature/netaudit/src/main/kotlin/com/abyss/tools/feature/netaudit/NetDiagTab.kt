@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,6 +31,7 @@ import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.shell.NetDiagCommands
 import com.abyss.tools.core.shell.NetHealthVerdict
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -94,7 +93,7 @@ internal fun NetDiagTab(
                                         )
                                     } else {
                                         Icon(
-                                            imageVector = Icons.Rounded.Refresh,
+                                            imageVector = AbyssIcons.icon("refresh"),
                                             contentDescription = "刷新",
                                         )
                                     }

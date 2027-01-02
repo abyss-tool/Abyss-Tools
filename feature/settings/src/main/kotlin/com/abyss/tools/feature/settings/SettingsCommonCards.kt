@@ -16,10 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -123,7 +120,7 @@ internal fun OnboardingSectionCard(onRestart: () -> Unit) {
             "重跑引导" to "换机 / 授权失效时重新配置",
         ),
         actionText = "重新运行新手引导",
-        actionIcon = Icons.Rounded.Refresh,
+        actionIcon = AbyssIcons.icon("refresh"),
         onAction = onRestart,
     )
 }
@@ -139,7 +136,7 @@ internal fun PluginSectionCard(onClearPluginCache: () -> Unit) {
             "本地缓存" to "下载中的补丁 / 安装包",
         ),
         actionText = "清除本地插件缓存",
-        actionIcon = Icons.Rounded.Delete,
+        actionIcon = AbyssIcons.icon("delete"),
         onAction = onClearPluginCache,
     )
 }
@@ -155,7 +152,7 @@ internal fun AboutCard(versionName: String, onShowLicense: () -> Unit) {
             "插件中心" to AbyssChannels.PLUGIN_HUB_REPO,
         ),
         actionText = "许可与免责声明（UGRL）",
-        actionIcon = Icons.Rounded.Info,
+        actionIcon = AbyssIcons.icon("info"),
         onAction = onShowLicense,
     )
 }

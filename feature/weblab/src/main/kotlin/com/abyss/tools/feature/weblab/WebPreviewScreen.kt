@@ -28,11 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -63,7 +58,9 @@ import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import java.io.File
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
@@ -209,7 +206,7 @@ fun WebPreviewScreen(
                 console = emptyList()
                 reloadTick++
             }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "重载")
+                Icon(AbyssIcons.icon("refresh"), contentDescription = "重载")
             }
         }
         Row(
@@ -473,7 +470,7 @@ private fun FileListPane(
 ) {
     LazyColumn(
         modifier = modifier,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = AbyssSpacing.Screen, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items(files, key = { it.name }) { file ->
@@ -597,7 +594,7 @@ private fun WebLabHeader(title: String, onBack: () -> Unit) {
     ) {
         val backOnEnd = hudBackMirrored()
         if (!backOnEnd) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
+            IconButton(onClick = onBack) { Icon(AbyssIcons.icon("arrow_back"), contentDescription = "返回") }
         }
         Text(
             text = title,
@@ -607,7 +604,7 @@ private fun WebLabHeader(title: String, onBack: () -> Unit) {
         )
         if (backOnEnd) {
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回") }
+            IconButton(onClick = onBack) { Icon(AbyssIcons.icon("arrow_forward"), contentDescription = "返回") }
         }
     }
 }

@@ -14,13 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -59,6 +52,7 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.shell.ShizukuStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -270,7 +264,7 @@ fun ClipboardScreen(
                             placeholder = { Text("按内容过滤") },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.Search,
+                                    imageVector = AbyssIcons.icon("search"),
                                     contentDescription = null,
                                 )
                             },
@@ -373,7 +367,7 @@ private fun ClipboardHeader(title: String, onBack: () -> Unit) {
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = AbyssIcons.icon("arrow_back"),
                     contentDescription = "返回",
                 )
             }
@@ -389,7 +383,7 @@ private fun ClipboardHeader(title: String, onBack: () -> Unit) {
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = AbyssIcons.icon("arrow_forward"),
                     contentDescription = "返回",
                 )
             }
@@ -473,7 +467,7 @@ private fun WarnBanner(message: String, onDismiss: (() -> Unit)?) {
         if (onDismiss != null) {
             IconButton(onClick = onDismiss) {
                 Icon(
-                    imageVector = Icons.Rounded.Close,
+                    imageVector = AbyssIcons.icon("close"),
                     contentDescription = "关闭提示",
                 )
             }
@@ -505,7 +499,7 @@ private fun Toolbar(
         )
         IconButton(onClick = onClear, enabled = clearEnabled) {
             Icon(
-                imageVector = Icons.Rounded.Delete,
+                imageVector = AbyssIcons.icon("delete"),
                 contentDescription = "清空历史",
             )
         }
@@ -557,7 +551,7 @@ private fun ClipboardRow(
             Row {
                 IconButton(onClick = onTogglePin) {
                     Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowUp,
+                        imageVector = AbyssIcons.icon("chevron_up"),
                         contentDescription = if (pinned) "取消置顶" else "置顶",
                         tint = if (pinned) {
                             MaterialTheme.colorScheme.primary
@@ -568,7 +562,7 @@ private fun ClipboardRow(
                 }
                 IconButton(onClick = onDelete) {
                     Icon(
-                        imageVector = Icons.Rounded.Delete,
+                        imageVector = AbyssIcons.icon("delete"),
                         contentDescription = "删除",
                     )
                 }

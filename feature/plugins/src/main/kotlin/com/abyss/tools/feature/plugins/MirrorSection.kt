@@ -9,10 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +35,7 @@ import com.abyss.tools.core.common.MirrorRegion
 import com.abyss.tools.core.common.MirrorStrategy
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.update.MirrorLatencyProbe
 import com.abyss.tools.core.update.MirrorRouter
 import com.abyss.tools.core.update.formatMirrorSpeed
@@ -162,13 +159,13 @@ fun MirrorSection(
             }
             IconButton(onClick = runProbe, enabled = !probing) {
                 Icon(
-                    Icons.Rounded.Speed,
+                    AbyssIcons.icon("speed"),
                     contentDescription = "测速",
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
             Icon(
-                imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                imageVector = if (expanded) AbyssIcons.icon("chevron_up") else AbyssIcons.icon("chevron_down"),
                 contentDescription = if (expanded) "收起下载通道" else "展开下载通道",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )

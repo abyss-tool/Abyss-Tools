@@ -254,7 +254,9 @@ class PluginInstaller(
     ): Result<PluginManifest> {
         hostApiGate(entry)?.let { return it }
         onPhase(ApkPipelinePhase.DOWNLOADING)
-        val file = downloadApk(entry, onProgress).getOrThrow()
+        // 上次下载且校验通过的安装包还在缓存里就直接复用：安装被取消 / 权限未开 / 系统安装器
+        // 拒绝之后重试，不必再下载十几 MB（此前每次重试都从零下载）。
+        val file = reusableApk(entry) ?: downloadApk(entry, onProgress).getOrThrow()
         onPhase(ApkPipelinePhase.VERIFYING)
         if (!verifyApk(entry, file)) {
             // NB-9：坏 APK 就地删除（含 .part 残留）—— 与 UpdateManager 对主壳
@@ -280,6 +282,9 @@ class PluginInstaller(
             onFailure = { Result.failure(it) },
         )
     }
+
+    /** 缓存里仍有校验通过的安装包时返回它，否则 null（不信任任何未过校验的残留文件）。 */
+    private fun reusableApk(entry: PluginIndexEntry): File? = cachedApkFile(entry)?.takeIf { verifyApk(entry, it) }
 
     /**
      * 最近一次下载的 APK 缓存文件（UI 侧解析包名 / 引导系统卸载 APK 本体用）。

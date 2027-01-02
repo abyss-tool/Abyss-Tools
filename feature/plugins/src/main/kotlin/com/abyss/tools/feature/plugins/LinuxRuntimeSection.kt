@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,7 +28,6 @@ import com.abyss.tools.core.plugin.LinuxRuntimeRemedy
 import com.abyss.tools.core.plugin.LinuxRuntimeStatus
 import com.abyss.tools.core.plugin.LinuxRuntimeStatusReducer
 import com.abyss.tools.core.shell.ShizuposedAction
-import com.abyss.tools.core.shell.ShizuposedFacts
 import com.abyss.tools.core.shell.ShizuposedPhase
 import com.abyss.tools.core.shell.ShizuposedStatus
 
@@ -76,7 +76,8 @@ internal fun LinuxRuntimeSectionCard(
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                 when (status.remedy) {
-                    LinuxRuntimeRemedy.INSTALL -> TextButton(onClick = onInstall) { Text("去安装") }
+                    // 未安装时这是整张卡唯一要做的动作：用实心主按钮，而不是和次要动作同样式的文字按钮
+                    LinuxRuntimeRemedy.INSTALL -> Button(onClick = onInstall) { Text("安装 Linux 运行环境") }
                     LinuxRuntimeRemedy.OPEN_PLUGIN -> TextButton(onClick = onOpenPlugin) { Text("打开 Linux 插件") }
                     LinuxRuntimeRemedy.AUTHORIZE_SHIZUKU -> TextButton(onClick = onOpenPlugin) { Text("去授权") }
                     LinuxRuntimeRemedy.UPGRADE_HOST -> TextButton(onClick = onOpenPlugin) { Text("查看 Linux 插件") }
@@ -110,6 +111,8 @@ internal fun ShizuposedSectionCard(
         ShizuposedPhase.SHIZUKU_DOWN -> "ShizuPosed：已安装，等待 Shizuku 启动" to ChipTone.WARN
         ShizuposedPhase.MANAGER_READY -> "ShizuPosed：管理器可用" to ChipTone.INFO
         ShizuposedPhase.HOOKED -> "ShizuPosed：已在本进程生效" to ChipTone.OK
+        ShizuposedPhase.ABYSS_POSED_ONLINE -> "AbyssPosed：在线" to ChipTone.OK
+        ShizuposedPhase.ABYSS_POSED_OFFLINE -> "AbyssPosed：已安装，状态提供者未应答" to ChipTone.WARN
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
@@ -127,14 +130,14 @@ internal fun ShizuposedSectionCard(
                 if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                 when (status.action) {
                     ShizuposedAction.OPEN_PROJECT -> TextButton(
-                        onClick = { context.launchPackageOrUrl(null, ShizuposedFacts.PROJECT_URL) },
+                        onClick = { context.launchPackageOrUrl(null, status.projectUrl) },
                     ) { Text("查看项目说明") }
                     ShizuposedAction.OPEN_SHIZUKU -> if (onOpenShizuku != null) {
                         TextButton(onClick = onOpenShizuku) { Text("打开 Shizuku") }
                     }
                     ShizuposedAction.OPEN_MANAGER -> TextButton(
-                        onClick = { context.launchPackageOrUrl(ShizuposedFacts.MANAGER_PACKAGE, null) },
-                    ) { Text("打开 ShizuPosed") }
+                        onClick = { context.launchPackageOrUrl(status.managerPackage, null) },
+                    ) { Text("打开管理器") }
                     ShizuposedAction.NONE -> Unit
                 }
                 TextButton(onClick = onRefresh) { Text("重新检测") }

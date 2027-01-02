@@ -39,6 +39,7 @@ import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.SectionHeader
+import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 
 /**
  * 存储分析页（C2-4）：以活动栏当前位置为源，列出大文件 Top 50（最小体积可选）与
@@ -56,7 +57,7 @@ internal fun AnalyzerPage(state: FileMgrState, controller: FileMgrController) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = AbyssSpacing.XXXL),
     ) {
         item {
             SectionHeader(title = "存储分析")

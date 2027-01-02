@@ -2,6 +2,12 @@
 package com.abyss.tools.feature.plugins
 
 import android.content.Intent
+import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.runtime.DisposableEffect
+import android.content.Context
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.background
@@ -16,10 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,6 +62,7 @@ import com.abyss.tools.core.designsystem.glass.AbyssGlassSurface
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.glass.GlassBackdrop
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.plugin.PluginChannelClient
 import com.abyss.tools.core.plugin.PluginIndex
 import com.abyss.tools.core.plugin.PluginIndexEntry
@@ -95,6 +98,8 @@ fun PluginDetailScreen(
     onPluginsChanged: () -> Unit = {},
     /** 已安装插件的「进入插件页面」动作（宿主路由到真实功能页）。 */
     onEnterPlugin: (() -> Unit)? = null,
+    /** 底部导航栏 + 手势区的让位（宿主壳按实际栏高传入）。 */
+    bottomClearance: Dp = 0.dp,
 ) {
     // 列表页已拉到的索引先上屏（免白屏），后台仍重拉一次保证新鲜
     var indexState by remember {
@@ -145,6 +150,7 @@ fun PluginDetailScreen(
                     onBack = onBack,
                     onPluginsChanged = onPluginsChanged,
                     onEnterPlugin = onEnterPlugin,
+                    bottomClearance = bottomClearance,
                 )
             }
         }
@@ -165,7 +171,7 @@ private fun DetailBar(title: String, onBack: () -> Unit) {
         val backOnEnd = hudBackMirrored()
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                Icon(AbyssIcons.icon("arrow_back"), contentDescription = "返回")
             }
         }
         Text(
@@ -177,7 +183,7 @@ private fun DetailBar(title: String, onBack: () -> Unit) {
         if (backOnEnd) {
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+                Icon(AbyssIcons.icon("arrow_forward"), contentDescription = "返回")
             }
         }
     }
@@ -204,6 +210,7 @@ private fun PluginDetailContent(
     onBack: () -> Unit,
     onPluginsChanged: () -> Unit,
     onEnterPlugin: (() -> Unit)? = null,
+    bottomClearance: Dp = 0.dp,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -252,36 +259,66 @@ private fun PluginDetailContent(
     var progress by remember { mutableFloatStateOf(-1f) }
     var failure by remember { mutableStateOf<String?>(null) }
 
+    // ── 「安装未知应用」权限 ─────────────────────────────────────────
+    // 没有这项权限时，系统对本次安装会话只回一次「待用户操作」就把它丢弃，
+    // 最终结果广播永远不会来，120 秒后以「安装超时」收场 —— 用户看到的就是
+    // 「点了安装没反应」。所以先引导去系统设置开权限，回来后自动继续安装。
+    var installPermissionGranted by remember { mutableStateOf(unknownSourcesAllowed(context)) }
+    var awaitingInstallPermission by remember { mutableStateOf(false) }
+
     val startInstall: () -> Unit = {
         if (phase != InstallPhase.DOWNLOADING && phase != InstallPhase.VERIFYING &&
             phase != InstallPhase.INSTALLING && phase != InstallPhase.REGISTERING
         ) {
-            phase = InstallPhase.DOWNLOADING
-            failure = null
-            scope.launch {
-                // v0.3.0：一条龙安装（下载 → 校验 → 系统安装器 → 版本账本同步）
-                installer.installApkPlugin(
-                    entry,
-                    onProgress = { read, total ->
-                        progress = if (total > 0) read.toFloat() / total else -1f
-                    },
-                    onPhase = { p ->
-                        phase = when (p) {
-                            PluginInstaller.ApkPipelinePhase.DOWNLOADING -> InstallPhase.DOWNLOADING
-                            PluginInstaller.ApkPipelinePhase.VERIFYING -> InstallPhase.VERIFYING
-                            PluginInstaller.ApkPipelinePhase.INSTALLING -> InstallPhase.INSTALLING
-                            PluginInstaller.ApkPipelinePhase.REGISTERING -> InstallPhase.REGISTERING
-                        }
-                    },
-                ).onSuccess {
-                    phase = InstallPhase.DONE
-                    refreshLocal()
-                }.onFailure {
-                    phase = InstallPhase.FAILED
-                    failure = it.message ?: "安装失败"
+            if (!unknownSourcesAllowed(context)) {
+                awaitingInstallPermission = true
+                installPermissionGranted = false
+                openUnknownSourcesSettings(context)
+            } else {
+                phase = InstallPhase.DOWNLOADING
+                failure = null
+                scope.launch {
+                    // v0.3.0：一条龙安装（下载 → 校验 → 系统安装器 → 版本账本同步）
+                    installer.installApkPlugin(
+                        entry,
+                        onProgress = { read, total ->
+                            progress = if (total > 0) read.toFloat() / total else -1f
+                        },
+                        onPhase = { p ->
+                            phase = when (p) {
+                                PluginInstaller.ApkPipelinePhase.DOWNLOADING -> InstallPhase.DOWNLOADING
+                                PluginInstaller.ApkPipelinePhase.VERIFYING -> InstallPhase.VERIFYING
+                                PluginInstaller.ApkPipelinePhase.INSTALLING -> InstallPhase.INSTALLING
+                                PluginInstaller.ApkPipelinePhase.REGISTERING -> InstallPhase.REGISTERING
+                            }
+                        },
+                    ).onSuccess {
+                        phase = InstallPhase.DONE
+                        refreshLocal()
+                    }.onFailure {
+                        phase = InstallPhase.FAILED
+                        failure = it.message ?: "安装失败"
+                    }
                 }
             }
         }
+    }
+
+    // 从系统设置回来：权限已开且之前是因此中断的 → 自动开始安装；没开则如实保持提示
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val granted = unknownSourcesAllowed(context)
+                installPermissionGranted = granted
+                if (granted && awaitingInstallPermission) {
+                    awaitingInstallPermission = false
+                    startInstall()
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // ── 数据插件安装状态机（manifest 校验 + 原子落盘）──────────────────
@@ -388,7 +425,8 @@ private fun PluginDetailContent(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 20.dp,
                 end = 20.dp,
-                bottom = 32.dp,
+                // 底部让位：安装按钮等信息此前会被窄屏的悬浮底栏盖住，够不着
+                bottom = bottomClearance + 24.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -409,7 +447,7 @@ private fun PluginDetailContent(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Extension,
+                                    imageVector = AbyssIcons.icon("extension"),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.size(32.dp),
@@ -469,6 +507,11 @@ private fun PluginDetailContent(
                             progress = progress,
                             failure = failure,
                             apkPublished = entry.apk != null,
+                            permissionMissing = !installPermissionGranted,
+                            onOpenInstallPermission = {
+                                awaitingInstallPermission = true
+                                openUnknownSourcesSettings(context)
+                            },
                             onInstall = { requestReview(ReviewTarget.APK) },
                             onRetry = startInstall,
                         )
@@ -973,16 +1016,42 @@ private fun PatchApplyUi(
     }
 }
 
+/** 是否已允许本应用安装未知来源应用（查询失败按未授权处理，走引导）。 */
+private fun unknownSourcesAllowed(context: Context): Boolean =
+    runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
+
+/** 打开系统「安装未知应用」设置页（定位到本应用）。 */
+private fun openUnknownSourcesSettings(context: Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
 @Composable
 private fun InstallFlowUi(
     phase: InstallPhase,
     progress: Float,
     failure: String?,
     apkPublished: Boolean,
+    permissionMissing: Boolean = false,
+    onOpenInstallPermission: () -> Unit = {},
     onInstall: () -> Unit,
     onRetry: () -> Unit = onInstall,
 ) {
     Column {
+        if (permissionMissing && apkPublished) {
+            Text(
+                text = "需先允许「安装未知应用」",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.size(6.dp))
+            OutlinedButton(onClick = onOpenInstallPermission) { Text("去开启安装权限") }
+            Spacer(Modifier.size(10.dp))
+        }
         when (phase) {
             InstallPhase.IDLE -> {
                 Text(

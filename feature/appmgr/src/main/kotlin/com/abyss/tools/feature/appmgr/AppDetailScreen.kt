@@ -14,12 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +45,7 @@ import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -311,7 +306,7 @@ fun AppDetailScreen(
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
+                                    imageVector = AbyssIcons.icon("play"),
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -338,7 +333,7 @@ fun AppDetailScreen(
                             Spacer(Modifier.size(6.dp))
                             OutlinedButton(modifier = Modifier.hudRightHand(), onClick = { shareExtracted(file) }) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Share,
+                                    imageVector = AbyssIcons.icon("share"),
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -357,7 +352,7 @@ fun AppDetailScreen(
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Lock,
+                                        imageVector = AbyssIcons.icon("lock"),
                                         contentDescription = null,
                                         modifier = Modifier.size(16.dp),
                                     )
@@ -448,7 +443,7 @@ fun AppDetailScreen(
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Delete,
+                                    imageVector = AbyssIcons.icon("delete"),
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -479,7 +474,7 @@ fun AppDetailScreen(
             onDismissRequest = { showForceStopDialog = false },
             icon = {
                 Icon(
-                    imageVector = Icons.Rounded.Warning,
+                    imageVector = AbyssIcons.icon("warning"),
                     contentDescription = null,
                 )
             },

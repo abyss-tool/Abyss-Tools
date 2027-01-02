@@ -24,9 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -181,7 +178,7 @@ private fun FileMgrHeader(title: String, onBack: () -> Unit) {
         val backOnEnd = hudBackMirrored()
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
-                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                Icon(imageVector = AbyssIcons.icon("arrow_back"), contentDescription = "返回")
             }
         }
         Text(
@@ -193,7 +190,7 @@ private fun FileMgrHeader(title: String, onBack: () -> Unit) {
         if (backOnEnd) {
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onBack) {
-                Icon(imageVector = Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+                Icon(imageVector = AbyssIcons.icon("arrow_forward"), contentDescription = "返回")
             }
         }
     }
@@ -278,7 +275,7 @@ private fun PageSwitchRow(state: FileMgrState, controller: FileMgrController) {
             controller.refreshStorage()
             controller.refresh(state.activePane)
         }) {
-            Icon(imageVector = Icons.Filled.Refresh, contentDescription = "刷新")
+            Icon(imageVector = AbyssIcons.icon("refresh"), contentDescription = "刷新")
         }
     }
 }

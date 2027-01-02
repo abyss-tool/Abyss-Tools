@@ -117,6 +117,10 @@ import com.abyss.tools.core.appearance.AppearanceBackdrop
 import com.abyss.tools.core.appearance.LocalAppearanceSettings
 import com.abyss.tools.core.appearance.monoEnforced
 import com.abyss.tools.core.wallpaperbridge.LocalWallpaperThemeSnapshot
+import com.abyss.tools.core.wallpaperbridge.PassthroughVeil
+import com.abyss.tools.core.wallpaperbridge.resolvePassthroughDarkIcons
+import com.abyss.tools.core.wallpaperbridge.resolvePassthroughVeil
+import com.abyss.tools.core.wallpaperbridge.wallpaperScrimIsDark
 import com.abyss.tools.core.wallpaperbridge.WallpaperSource as BridgeSource
 import com.abyss.tools.core.wallpaperbridge.WallpaperWindowController
 import com.abyss.tools.core.wallpaperbridge.rememberWallpaperBridgeState
@@ -249,6 +253,8 @@ fun AbyssRoot(
     privilegeSnapshot: PrivilegeSnapshot = PrivilegeSnapshot(),
     /** 「去授权」统一落点（能力 → 系统页 / 请求）。 */
     onOpenCapability: (Capability) -> Unit = {},
+    /** LG-WP-001：透传态系统栏图标明暗上提（null = 回主题自动；AbyssTheme 单点裁决）。 */
+    onSystemBarsDarkIcons: (Boolean?) -> Unit = {},
 ) {
     val registry = ServiceRegistry
     // 内置特权为主：「去授权」缺少 shell 级通道时落到归墟控制台（取走即清空）
@@ -448,6 +454,20 @@ fun AbyssRoot(
         wallpaperId = wallpaperBridge.theme?.wallpaperId ?: 0,
     )
     val effectiveBackdrop = if (transparencyLive && bridgeMirror == null) null else backdrop
+    // LG-WP-001：透传态系统栏图标随壁纸明暗（状态栏 / 导航栏背后是壁纸而非
+    // 应用底色）；明暗口径与 T1 语义层同源（wallpaperScrimIsDark），经回调
+    // 上提由 AbyssTheme 单点裁决 —— 不与主题效果抢写系统栏。
+    val themeDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val wallpaperDark = wallpaperScrimIsDark(wallpaperBridge.theme, themeDark)
+    LaunchedEffect(transparencyLive, wallpaperDark, onSystemBarsDarkIcons) {
+        onSystemBarsDarkIcons(resolvePassthroughDarkIcons(transparencyLive, wallpaperDark))
+    }
+    // LG-WP-001：透传纱罩裁决（默认强度 0 = 不画，「壁纸本色直出」零回归）。
+    val veilStrength = settings.passthroughVeilStrength
+    val veilWhite = settings.passthroughVeilWhite
+    val passthroughVeil = remember(transparencyLive, veilStrength, veilWhite, wallpaperDark) {
+        if (transparencyLive) resolvePassthroughVeil(veilStrength, veilWhite, wallpaperDark) else PassthroughVeil.None
+    }
 
     // ── N-WP-007（FR-014 · P4）：帧心跳 —— 最近 1s 渲染帧数（内存计数，
     // 零网络零落盘）；t 真实累加才跳（省电冻结静帧不冒充播放）。
@@ -903,6 +923,19 @@ fun AbyssRoot(
                             .align(Alignment.BottomCenter),
                     )
                 }
+                // LG-WP-001 · 透传纱罩：壁纸（含 T2 镜像）之上、内容与各采样面
+                // 之下 —— 屏幕所见与玻璃折射（Backdrop / Haze 源均挂本 Box）
+                // 是同一画面。默认强度 0 不组合（「壁纸本色直出」零回归）。
+                if (transparencyLive && passthroughVeil.isActive) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(
+                                (if (passthroughVeil.light) Color.White else MaterialTheme.colorScheme.scrim)
+                                    .copy(alpha = passthroughVeil.alpha),
+                            ),
+                    )
+                }
                 // ── N-BG-002 §3.1 玻璃采样面（双平面之二）──────────────
                 // 采样源 Box 第一个子节点：按 SamplePolicy ≤1/≤4 次/秒把
                 // 低频快照画进采样层（重录仅由采样档驱动）；动态背景关闭时
@@ -1211,6 +1244,8 @@ fun AbyssRoot(
                                 shizuposedStatus = registry.shizuposedStatus,
                                 onRefreshRuntimeEnvironment = { registry.refreshRuntimeEnvironment() },
                                 onOpenShizuku = onOpenShizuku,
+                                // 内容在悬浮底栏下方收尾（与首页 / 设置页同一让位口径）
+                                bottomClearance = bottomClearance,
                             )
 
                             is Screen.PluginDetail -> PluginDetailScreen(
@@ -1218,6 +1253,7 @@ fun AbyssRoot(
                                 repository = registry.pluginRepository,
                                 channelClient = registry.channelClient,
                                 installer = registry.pluginInstaller,
+                                bottomClearance = bottomClearance,
                                 // 玻璃采样收敛（v0.8.0）：同 Dashboard —— 页内玻璃全 Frosted
                                 backdrop = null,
                                 onBack = { backStack.pop() },

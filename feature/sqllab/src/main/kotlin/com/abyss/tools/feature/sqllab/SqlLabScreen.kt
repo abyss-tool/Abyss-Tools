@@ -18,10 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -57,8 +53,10 @@ import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -428,7 +426,7 @@ private fun SqlLabHeader(onBack: () -> Unit) {
     ) {
         val backOnEnd = hudBackMirrored()
         if (!backOnEnd) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
+            IconButton(onClick = onBack) { Icon(AbyssIcons.icon("arrow_back"), contentDescription = "返回") }
         }
         Text(
             text = "SQLite 查看器",
@@ -438,7 +436,7 @@ private fun SqlLabHeader(onBack: () -> Unit) {
         )
         if (backOnEnd) {
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回") }
+            IconButton(onClick = onBack) { Icon(AbyssIcons.icon("arrow_forward"), contentDescription = "返回") }
         }
     }
 }
@@ -464,7 +462,7 @@ private fun TablesTab(
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, bottom = 120.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = AbyssSpacing.Screen, end = AbyssSpacing.Screen, bottom = AbyssSpacing.XXXL),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 items(tables, key = { it.name }) { meta ->
@@ -557,7 +555,7 @@ private fun TablesTab(
                             val csv = SqlCsv.rows((listOf(page.columns) + page.rows.map { it }))
                             onExport(csv)
                         }) {
-                            Icon(Icons.Filled.Share, contentDescription = "导出 CSV")
+                            Icon(AbyssIcons.icon("share"), contentDescription = "导出 CSV")
                         }
                     }
                 }
@@ -640,7 +638,7 @@ private fun ConsoleTab(
 private fun ResultGrid(columns: List<String>, rows: List<List<String?>>) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, bottom = 120.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = AbyssSpacing.Screen, end = AbyssSpacing.Screen, bottom = AbyssSpacing.XXXL),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         item(key = "header") {

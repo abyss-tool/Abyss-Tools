@@ -5,7 +5,8 @@
     python3 tools/anur_icons.py --check    不靠肉眼核对图标：尺寸、配色、图形位置、体积
 
 一键提速：墨色圆底 + 琥珀色闪电；电量播报：墨色圆底 + 绿色电池；音量预设：蓝色喇叭；
-临时不息屏：紫色月牙；连通性检测：青色地球；电量伪装：琥珀色「电池 + 闪电」。
+临时不息屏：紫色月牙；连通性检测：青色地球；电量伪装：琥珀色「电池 + 闪电」；
+提示音与震动试听：粉色铃铛；猜数字：金色问号；开发者状态速查：青柠色终端；应用版本速查：天蓝色信息圆。
 4×4 超采样做抗锯齿，输出 96×96 的 RGB PNG（约 1 KB，远低于 256 KiB 的包内图标上限）。
 纯标准库、可复现：同一份代码任何时候打出来的字节完全相同，固定哈希表才不会漂。
 """
@@ -29,6 +30,10 @@ GREEN = (84, 200, 110)
 BLUE = (64, 140, 255)
 VIOLET = (150, 110, 255)
 TEAL = (30, 170, 190)
+PINK = (255, 112, 140)    # 提示音与震动试听
+GOLD = (255, 205, 70)     # 猜数字
+LIME = (150, 220, 80)     # 开发者状态速查
+SKY = (110, 200, 255)     # 应用版本速查
 BOLT = [(54, 18), (28, 52), (44, 52), (38, 78), (66, 42), (50, 42)]
 # 音量：喇叭箱体 + 锥体
 SPEAKER = [(24, 36), (38, 36), (52, 24), (52, 72), (38, 60), (24, 60)]
@@ -40,6 +45,10 @@ TARGETS = (
     ("samples/anur/keepawake/icon.png", "moon"),
     ("samples/anur/netcheck/icon.png", "globe"),
     ("samples/anur/battery-spoof/icon.png", "boltbattery"),
+    ("samples/anur/hint-tone/icon.png", "bell"),
+    ("samples/anur/guess-number/icon.png", "question"),
+    ("samples/anur/dev-state/icon.png", "terminal"),
+    ("samples/anur/app-info/icon.png", "info"),
 )
 
 
@@ -152,6 +161,39 @@ def shape_of(name: str):
     if name == "boltbattery":
         return boltbattery, AMBER
 
+    def bell(x: float, y: float) -> bool:
+        # 铃铛：钟形主体 + 顶部小柄 + 下面的铃舌，再并两道短振动线
+        body = in_polygon(x, y, [(48, 22), (40, 28), (35, 40), (34, 54), (28, 62), (68, 62), (62, 54), (61, 40), (56, 28)])
+        knob = (x - 48) ** 2 + (y - 21) ** 2 <= 4 * 4
+        clapper = (x - 48) ** 2 + (y - 69) ** 2 <= 5 * 5
+        return body or knob or clapper
+    if name == "bell":
+        return bell, PINK
+    def question(x: float, y: float) -> bool:
+        # 问号：缺了左下角的一圈弧 + 中间竖笔 + 下面的点
+        arc = in_circle(x, y, 22) and not in_circle(x, y, 15) and not (x < 50 and y > 48)
+        stem = in_rounded_rect(x, y, 45, 46, 51, 62, 2)
+        dot = (x - 48) ** 2 + (y - 71) ** 2 <= 5 * 5
+        return arc or stem or dot
+    if name == "question":
+        return question, GOLD
+    def terminal(x: float, y: float) -> bool:
+        # 终端：描边方框 + 大于号 + 下划线
+        shell = in_rounded_rect(x, y, 20, 30, 76, 66, 7)
+        hollow = in_rounded_rect(x, y, 25, 35, 71, 61, 4)
+        chevron = in_polygon(x, y, [(32, 41), (41, 48), (32, 55), (35, 55), (44, 48), (35, 41)])
+        underscore = in_rounded_rect(x, y, 48, 53, 62, 57, 1)
+        return (shell and not hollow) or chevron or underscore
+    if name == "terminal":
+        return terminal, LIME
+    def info(x: float, y: float) -> bool:
+        # 信息：描边圆 + 上面的点 + 中间的竖笔
+        ring = in_circle(x, y, 24) and not in_circle(x, y, 19)
+        dot = (x - 48) ** 2 + (y - 35) ** 2 <= 4 * 4
+        bar = in_rounded_rect(x, y, 45, 43, 51, 62, 3)
+        return ring or dot or bar
+    if name == "info":
+        return info, SKY
     return battery, GREEN
 
 

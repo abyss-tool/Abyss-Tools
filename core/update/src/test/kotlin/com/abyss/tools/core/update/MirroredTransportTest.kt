@@ -20,11 +20,8 @@ class MirroredTransportTest {
 
     private val rawUrl = "https://raw.githubusercontent.com/abyss-tool/Abyss-Tools-Release/main/version.json"
 
-    /** ghfast 反代（目录序首个）改写形态。 */
-    private val ghfastUrl = "https://ghfast.top/$rawUrl"
-
-    /** raw host 等价镜像改写形态。 */
-    private val rawGitmirrorUrl = "https://raw.gitmirror.com/abyss-tool/Abyss-Tools-Release/main/version.json"
+    /** 目录序首个反代（gh-proxy.org）的改写形态。 */
+    private val firstMirrorUrl = "https://gh-proxy.org/$rawUrl"
 
     /** fake transport：按 URL 路由字节/错误，记录请求落点。 */
     private class ByteFakeTransport(
@@ -58,11 +55,11 @@ class MirroredTransportTest {
         val raw = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) +
             "version\r\n".toByteArray() +
             byteArrayOf(0xFF.toByte(), 0xFE.toByte(), 0x00)
-        val fake = ByteFakeTransport { url -> if (url == ghfastUrl) raw else null }
+        val fake = ByteFakeTransport { url -> if (url == firstMirrorUrl) raw else null }
         val result = mirrored(fake).getBytes(rawUrl)
         assertArrayEquals("原始字节必须逐字节保真（无 decode/re-encode 往返）", raw, result)
-        // 首选镜像 = 目录序首个（ghfast），且签名路径绝不调 get()
-        assertEquals(listOf(ghfastUrl), fake.requested)
+        // 首选镜像 = 目录序首个（gh-proxy.org），且签名路径绝不调 get()
+        assertEquals(listOf(firstMirrorUrl), fake.requested)
     }
 
     @Test
@@ -70,7 +67,7 @@ class MirroredTransportTest {
         val raw = "hello".toByteArray()
         // 全部反代/镜像 500，仅 DIRECT（原始 URL）可用
         val fake = ByteFakeTransport(
-            failAt = setOf(ghfastUrl, rawGitmirrorUrl, "https://ghproxy.net/$rawUrl",
+            failAt = setOf(firstMirrorUrl, "https://ghproxy.net/$rawUrl",
                 "https://gh-proxy.com/$rawUrl", "https://ghproxy.cn/$rawUrl"),
             bytes = { url -> if (url == rawUrl) raw else null },
         )
@@ -102,14 +99,14 @@ class MirroredTransportTest {
         val manifest = "hello".toByteArray()
         val fake = ByteFakeTransport { url ->
             when (url) {
-                ghfastUrl -> manifest
-                "$ghfastUrl.minisig" -> helloSig.toByteArray()
+                firstMirrorUrl -> manifest
+                "$firstMirrorUrl.minisig" -> helloSig.toByteArray()
                 else -> null
             }
         }
         val signed = SignedHttpTransport(mirrored(fake), "version.json")
         assertEquals("hello", signed.getSigned(rawUrl))
         // 清单 → 签名，双双命中镜像改写 URL（证据：无原始 URL 直连）
-        assertEquals(listOf(ghfastUrl, "$ghfastUrl.minisig"), fake.requested)
+        assertEquals(listOf(firstMirrorUrl, "$firstMirrorUrl.minisig"), fake.requested)
     }
 }

@@ -21,9 +21,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -66,6 +63,7 @@ import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -377,7 +375,7 @@ fun BatteryDoctorScreen(
             val backOnEnd = hudBackMirrored()
             if (!backOnEnd) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    Icon(AbyssIcons.icon("arrow_back"), contentDescription = "返回")
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -397,7 +395,7 @@ fun BatteryDoctorScreen(
             LabeledStatusChip(text = "主壳内置", tone = ChipTone.OK)
             if (backOnEnd) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回")
+                    Icon(AbyssIcons.icon("arrow_forward"), contentDescription = "返回")
                 }
             }
         }

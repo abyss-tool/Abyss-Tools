@@ -94,12 +94,18 @@ internal fun AppearanceSectionPage(
                     )
                 }
             }
+            // LG-WP-001：透传态显示（纱罩强度 / 亮壁纸白纱）—— 紧随系统壁纸桥卡。
+            if (WALLPAPER_BRIDGE_V1) {
+                Box(Modifier.fillMaxWidth().entranceStagger(5)) {
+                    PassthroughDisplayCard(settings = settings)
+                }
+            }
             // N-WP-009 v2 · 三级详情入口：壁纸链收敛为「自定义壁纸」三级页
             //（应用内壁纸主体，N-UI-006 迁入）+ 玻璃与液滴 / 应用图标；
             // 壁纸源总控卡与「壁纸与背景」页随用户指令下线；
             // 「换页动效」页随 N-ANIM-003 整体下线（2026-12-11 用户指令）。
             AppearanceDetailPages.ALL.forEachIndexed { index, entry ->
-                Box(Modifier.fillMaxWidth().entranceStagger(5 + index)) {
+                Box(Modifier.fillMaxWidth().entranceStagger(6 + index)) {
                     AppearanceDetailEntryCard(
                         entry = entry,
                         settings = settings,

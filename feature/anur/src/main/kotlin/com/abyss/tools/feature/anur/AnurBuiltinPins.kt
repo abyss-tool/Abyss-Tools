@@ -28,6 +28,10 @@ object AnurBuiltinPins : AnurPinTable {
         "keepawake.anur" to "6dd80d4e9786b4fb795a8da3f7f8bffc833ef3dd66004a69b555859108604951",
         "netcheck.anur" to "e0285b44c4c37987ac45f2eed317b058a1b551a2bc2e8e2ad53d5de88ea69fe9",
         "battery-spoof.anur" to "d6d6c4f961adcbf809498d6fabe981b916a5232c5b5c198d2a77120b5ca161c5",
+        "hint-tone.anur" to "92003a7781bf61bbd4db2f056c7600a406ac482e5a287509d336a45ee8a78bcf",
+        "guess-number.anur" to "4ab473a57e90258f877c53851dea04db66062858217f5668d62bf238d19091c5",
+        "dev-state.anur" to "eb47c1b7b1b84315acbc3fc215ff7ef21cec3c03f8a89ffc68ca185ca7037946",
+        "app-info.anur" to "ec0862c4a1e64fdb532348d84807eedd2f1b50b01916fa6fd270e5f290cdd86f",
     )
 
     /** 首启自动装机的示例：资产文件名 → 模块 id（按 id 判重）。 */
@@ -42,6 +46,10 @@ object AnurBuiltinPins : AnurPinTable {
         "keepawake.anur" to "abyss.sample.keepawake",
         "netcheck.anur" to "abyss.sample.netcheck",
         "battery-spoof.anur" to "abyss.sample.batteryspoof",
+        "hint-tone.anur" to "abyss.sample.hinttone",
+        "guess-number.anur" to "abyss.sample.guess",
+        "dev-state.anur" to "abyss.sample.devstate",
+        "app-info.anur" to "abyss.sample.appinfo",
     )
 
     /** 资产目录名（app/src/main/assets/anur）。 */

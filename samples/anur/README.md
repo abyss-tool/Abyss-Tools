@@ -11,6 +11,10 @@
 | 临时不息屏 | `abyss.sample.keepawake` | `settings.system.write`（L1）+ `settings.system.read` | 手动 | 把屏幕超时临时改为 10 / 30 / 60 分钟，1 小时后恢复原值 | 仓库页签自选 |
 | 连通性检测 | `abyss.sample.netcheck` | `net.fetch`（L0） | 手动 | 对 GitHub / 百度 / Google 204 各发一次 HTTPS GET，显示可达与耗时；失败给人话 | 仓库页签自选 |
 | 电量伪装 | `abyss.sample.batteryspoof` | `device.battery`（L1）+ `device.status` | 手动 | 用 dumpsys battery 伪装电量耗尽 / 低电量 / 拔电 / 充满 / 充电中，10 分钟自动恢复 | 仓库页签自选 |
+| 提示音与震动试听 | `abyss.sample.hinttone` | `media.tone` / `ui.haptic`（全 L0） | 手动 | 下拉选提示音、滑时长播放；五种震动强度；连播按键音。只播放，不改任何系统状态 | 仓库页签自选 |
+| 猜数字 | `abyss.sample.guess` | `ui.toast`（L0） | 手动 | 你想一个 1~100 的数，模块二分法来猜（最多 7 次）；进度存在模块自己的键值存储里 | 仓库页签自选 |
+| 开发者状态速查 | `abyss.sample.devstate` | `settings.global.read` / `settings.secure.read`（全 L0） | 手动 | 只读 USB 调试 / 无线调试 / 开发者选项 / 充电常亮 / 省电模式 / 位置信息 / 开机次数；没有 Shizuku / Root 时走演示模式 | 仓库页签自选 |
+| 应用版本速查 | `abyss.sample.appinfo` | `pkg.info`（L0） | 手动 | 查常见应用装没装、版本名 / 版本号 / 目标 SDK；只读，不改动任何应用 | 仓库页签自选 |
 
 「装机」一列对应 `AnurBuiltinPins`：`IDS`（首启自动）与 `OPT_IN_IDS`（自选）都在 `PINS` 固定表里，
 按整包哈希走内置信任；差别只在首启要不要替用户装。后四个里三个带 L1 写能力，自选才装是刻意的。

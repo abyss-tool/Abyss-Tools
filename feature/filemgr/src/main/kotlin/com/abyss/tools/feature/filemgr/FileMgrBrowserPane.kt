@@ -17,13 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +41,7 @@ import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
+import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 
 /**
  * 单栏视图（FR-002：面包屑 + 前进 / 后退 / 上级；FR-009 栏内搜索；C2-1 列表 / 网格；
@@ -127,7 +122,7 @@ private fun PaneToolbar(
             enabled = pane.back.isNotEmpty(),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                imageVector = AbyssIcons.icon("arrow_back"),
                 contentDescription = "后退",
                 tint = if (pane.back.isEmpty()) {
                     MaterialTheme.colorScheme.outlineVariant
@@ -141,7 +136,7 @@ private fun PaneToolbar(
             enabled = pane.forward.isNotEmpty(),
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                imageVector = AbyssIcons.icon("arrow_forward"),
                 contentDescription = "前进",
                 tint = if (pane.forward.isEmpty()) {
                     MaterialTheme.colorScheme.outlineVariant
@@ -152,7 +147,7 @@ private fun PaneToolbar(
         }
         IconButton(onClick = { controller.up(paneIndex) }) {
             Icon(
-                imageVector = Icons.Filled.KeyboardArrowUp,
+                imageVector = AbyssIcons.icon("chevron_up"),
                 contentDescription = "上级",
                 tint = MaterialTheme.colorScheme.onSurface,
             )
@@ -168,14 +163,14 @@ private fun PaneToolbar(
         }
         IconButton(onClick = { controller.state.dialog = PendingDialog.NewFolder(paneIndex) }) {
             Icon(
-                imageVector = Icons.Filled.Add,
+                imageVector = AbyssIcons.icon("add"),
                 contentDescription = "新建目录",
                 tint = MaterialTheme.colorScheme.onSurface,
             )
         }
         IconButton(onClick = onToggleSearch) {
             Icon(
-                imageVector = if (searchOpen) Icons.Filled.Clear else Icons.Filled.Search,
+                imageVector = if (searchOpen) Icons.Filled.Clear else AbyssIcons.icon("search"),
                 contentDescription = if (searchOpen) "关闭搜索" else "搜索",
                 tint = MaterialTheme.colorScheme.onSurface,
             )
@@ -307,7 +302,7 @@ private fun PaneList(
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        start = 10.dp, end = 10.dp, bottom = 120.dp,
+                        start = 10.dp, end = 10.dp, bottom = AbyssSpacing.XXXL,
                     ),
                 ) {
                     items(visibleRows, key = { it.ref }) { row ->
@@ -400,7 +395,7 @@ private fun FsRowItem(
                 modifier = Modifier.size(36.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.MoreVert,
+                    imageVector = AbyssIcons.icon("more_vert"),
                     contentDescription = "更多操作",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp),
@@ -442,7 +437,7 @@ private fun SearchResults(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            start = 10.dp, end = 10.dp, bottom = 120.dp,
+                            start = 10.dp, end = 10.dp, bottom = AbyssSpacing.XXXL,
                         ),
                     ) {
                         items(hits.value, key = { it.path }) { hit ->

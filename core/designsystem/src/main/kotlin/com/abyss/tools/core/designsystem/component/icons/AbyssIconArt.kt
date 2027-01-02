@@ -37,29 +37,36 @@ private const val AccentAlpha = 0.18f
 private const val StrokeWidth = 1.75f
 private const val Viewport = 24f
 
+private fun buildIcon(name: String, autoMirror: Boolean, parts: Array<out Pair<Char, String>>): ImageVector =
+    ImageVector.Builder(
+        name = name,
+        // 方向性画稿（返回 / 前进箭头）在 RTL 布局下整枚水平镜像。
+        autoMirror = autoMirror,
+        defaultWidth = Viewport.dp,
+        defaultHeight = Viewport.dp,
+        viewportWidth = Viewport,
+        viewportHeight = Viewport,
+    ).apply {
+        parts.forEach { (mode, data) ->
+            addPath(
+                fill = when (mode) {
+                    ACCENT -> AccentInk
+                    FILL -> Ink
+                    else -> null
+                },
+                stroke = if (mode == LINE) Ink else null,
+                strokeLineWidth = if (mode == LINE) StrokeWidth else 0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+                pathData = addPathNodes(data),
+            )
+        }
+    }.build()
+
 /** 登记一枚画稿：返回 key → lazy(ImageVector)，路径解析推迟到首次取用。 */
 internal fun icon(name: String, vararg parts: Pair<Char, String>): Pair<String, Lazy<ImageVector>> =
-    name to lazy {
-        ImageVector.Builder(
-            name = name,
-            defaultWidth = Viewport.dp,
-            defaultHeight = Viewport.dp,
-            viewportWidth = Viewport,
-            viewportHeight = Viewport,
-        ).apply {
-            parts.forEach { (mode, data) ->
-                addPath(
-                    fill = when (mode) {
-                        ACCENT -> AccentInk
-                        FILL -> Ink
-                        else -> null
-                    },
-                    stroke = if (mode == LINE) Ink else null,
-                    strokeLineWidth = if (mode == LINE) StrokeWidth else 0f,
-                    strokeLineCap = StrokeCap.Round,
-                    strokeLineJoin = StrokeJoin.Round,
-                    pathData = addPathNodes(data),
-                )
-            }
-        }.build()
-    }
+    name to lazy { buildIcon(name, autoMirror = false, parts) }
+
+/** 登记方向性画稿（autoMirror）：语义与 [icon] 相同，仅 RTL 下自动镜像。 */
+internal fun directionalIcon(name: String, vararg parts: Pair<Char, String>): Pair<String, Lazy<ImageVector>> =
+    name to lazy { buildIcon(name, autoMirror = true, parts) }

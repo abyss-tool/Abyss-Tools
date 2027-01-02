@@ -16,12 +16,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -60,6 +55,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 
 @Composable
 internal fun BackupHeader(title: String, onBack: () -> Unit) {
@@ -76,7 +72,7 @@ internal fun BackupHeader(title: String, onBack: () -> Unit) {
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = AbyssIcons.icon("arrow_back"),
                     contentDescription = "返回",
                 )
             }
@@ -92,7 +88,7 @@ internal fun BackupHeader(title: String, onBack: () -> Unit) {
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = AbyssIcons.icon("arrow_forward"),
                     contentDescription = "返回",
                 )
             }
@@ -220,7 +216,7 @@ internal fun ApkLibraryCard(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             placeholder = { Text("按名称 / 包名搜索") },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            leadingIcon = { Icon(AbyssIcons.icon("search"), contentDescription = null) },
             trailingIcon = {
                 if (query.isNotEmpty()) {
                     IconButton(onClick = { onQueryChange("") }) {
@@ -423,7 +419,7 @@ internal fun ExportResultCard(
                 }
                 IconButton(onClick = { onShare(apk) }) {
                     Icon(
-                        imageVector = Icons.Rounded.Share,
+                        imageVector = AbyssIcons.icon("share"),
                         contentDescription = "分享 ${apk.displayName}",
                     )
                 }
@@ -479,10 +475,10 @@ internal fun ConfigBackupCard(
                     )
                 }
                 IconButton(onClick = { onShare(zip) }) {
-                    Icon(imageVector = Icons.Rounded.Share, contentDescription = "分享备份包")
+                    Icon(imageVector = AbyssIcons.icon("share"), contentDescription = "分享备份包")
                 }
                 IconButton(onClick = { onOpen(zip) }) {
-                    Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = "打开备份包")
+                    Icon(imageVector = AbyssIcons.icon("play"), contentDescription = "打开备份包")
                 }
             }
         }
