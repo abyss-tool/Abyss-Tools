@@ -62,7 +62,7 @@ from cleanroom_license import (  # noqa: E402
 )
 
 TOOL = "tools/cleanroom_bytescan.py"
-TOOL_VERSION = "1.2"  # 1.2：证据索引 fail-closed（被拒不回退缓存）+ 许可模块拆出；1.1：POM 索引 + licenseSources
+TOOL_VERSION = "1.3"  # 1.3：第五轮复审修正（基线缺席 / 空洞扫描 / 索引为空 fail-closed、坐标绑定、dex 头校验）；1.2：证据索引 fail-closed（被拒不回退缓存）+ 许可模块拆出；1.1：POM 索引 + licenseSources
 SCHEMA = "abyss-cleanroom-bytescan-v2"
 # v1：依赖图 + 构件文件；v2 起附带 init script 向仓库取得的许可证据 POM（poms/<sha256>.xml）。
 # 两者都可扫描，但只有 v2 的 POM 证据与机器 / 缓存布局无关（CI 首跑教训）。
@@ -96,6 +96,9 @@ class DexFile:
         if len(data) < 112 or not data.startswith(b"dex\n"):
             raise ValueError(f"{name}: not a dex file")
         (self.file_size,) = struct.unpack_from("<I", data, 32)
+        if self.file_size != len(data):
+            # 第五轮复审 F5-9：头部长度撒谎会让「自有字节 + 共享表 = 文件大小」的恒等式失真
+            raise ValueError(f"{name}: dex header file_size {self.file_size} != actual {len(data)}")
         (self.string_ids_size, self.string_ids_off) = struct.unpack_from("<II", data, 56)
         (self.type_ids_size, self.type_ids_off) = struct.unpack_from("<II", data, 64)
         (self.proto_ids_size, self.proto_ids_off) = struct.unpack_from("<II", data, 72)
@@ -554,8 +557,13 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
         p = Path(a["file"])
         if not p.is_file():
             raise SystemExit(f"构件文件不存在：{a['file']}")
+        actual_sha, actual_bytes = sha256_file(p), p.stat().st_size
+        # 第五轮复审 F5-7：报告的逐条可追溯列只采信实算值；classpath 自报值若给出且与实算不符 → fail-closed
+        if (a.get("fileSha256") and a["fileSha256"] != actual_sha) or \
+                (a.get("fileBytes") is not None and a["fileBytes"] != actual_bytes):
+            raise SystemExit(f"构件登记与实际文件不符：{a['file']}（classpath 自报 sha256 / 大小与实算不一致）")
         arts.append(Artifact(a["group"], a["artifact"], a["version"], a["extension"], a.get("classifier", ""),
-                             p, a.get("fileSha256") or sha256_file(p), a.get("fileBytes") or p.stat().st_size))
+                             p, actual_sha, actual_bytes))
     for a in arts:
         index_artifact(a)
         resolve_license(a, pom_index, gradle_cache, fallback)
@@ -787,6 +795,9 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
             f"未归属 dex 类 {len(unattributed_classes)} 个 / 未归属条目 {len(unattributed)} 个；禁入前缀命中 {sum(forbid_hits.values())} 类"]
     if risky_bytes > 0:
         fail_reasons = [r for r in fail_reasons if r != "风险字节 > 0"] + [f"风险字节 {risky_bytes:,.0f} > 0（未归属字节 + 未分类构件字节）"]
+    # 第五轮复审 F5-2：空洞扫描不得 PASS——没有任何 dex / 类 / 构件时「100% 归属」是真空成立
+    hollow = hollow_scan_reasons(len(arts), dex_total, sum(v.get("classes", 0) for v in per_owner.values()))
+    fail_reasons = fail_reasons + hollow
     verdict = "PASS" if not fail_reasons else "FAIL"
     generated = {k: dict(v) for k, v in per_owner.items() if k.startswith("generated-")}
     result = {
@@ -870,6 +881,7 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
 def classpath_summary(classpath_json: Path) -> dict:
     """依赖图摘要（入库用）：模块清单 + 构件文件 SHA-256 + 边表摘要。完整边表（约 1900 条）由 CI 每次重算。"""
     cp = json.loads(classpath_json.read_text(encoding="utf-8"))
+    pom_index = load_pom_index(classpath_json)  # 校验后的索引（第五轮复审 F5-7：不回显 JSON 自报计数）
     edges = sorted(f"{e['from']} -> {e['to']} ({e['requested']})" for e in cp.get("edges", []))
     return {
         "schema": cp.get("schema"), "configuration": cp.get("configuration"), "gradleVersion": cp.get("gradleVersion"),
@@ -877,17 +889,31 @@ def classpath_summary(classpath_json: Path) -> dict:
         "moduleCount": cp.get("moduleCount"), "artifactFileCount": cp.get("artifactCount"),
         "duplicateResolutions": cp.get("duplicateResolutions", 0), "edgeCount": cp.get("edgeCount"),
         "edgeListSha256": hashlib.sha256("\n".join(edges).encode("utf-8")).hexdigest(),
-        "pomEvidenceCount": cp.get("pomCount"), "modulesWithoutPom": cp.get("pomMissing", []),
+        "pomEvidenceCount": len(pom_index.index), "pomEvidenceDeclared": pom_index.declared,
+        "pomEvidenceRejected": len(pom_index.rejected), "modulesWithoutPom": cp.get("pomMissing", []),
         "auxPomsWithoutEvidence": cp.get("pomMissingAux", []),
-        "pomEvidenceSha256": pom_set_digest({g: r.get("sha256", "") for g, r in (cp.get("poms") or {}).items()}),
+        "pomEvidenceSha256": pom_set_digest(pom_index.digests),
         "projects": cp.get("projects", []),
         "artifacts": [{"gav": f"{a['group']}:{a['artifact']}:{a['version']}", "extension": a["extension"],
-                       "file": Path(a["file"]).name, "sha256": a.get("fileSha256"), "bytes": a.get("fileBytes")} for a in cp["artifacts"]],
+                       "file": Path(a["file"]).name, "sha256": sha256_file(Path(a["file"])), "bytes": Path(a["file"]).stat().st_size}
+                      for a in cp["artifacts"]],
         "modules": [f"{m['group']}:{m['artifact']}:{m['version']}" for m in cp.get("modules", [])],
     }
 
 
 # ── 基线漂移 ────────────────────────────────────────────────────────────────
+def hollow_scan_reasons(artifact_count: int, dex_count: int, class_count: int) -> list:
+    """空洞扫描判据（纯函数，自测用）：无构件 / 无 dex / 无类 任一成立即 FAIL。"""
+    reasons = []
+    if artifact_count == 0:
+        reasons.append("空洞扫描：classpath 无任何构件")
+    if dex_count == 0:
+        reasons.append("空洞扫描：APK 不含任何 dex")
+    if class_count == 0:
+        reasons.append("空洞扫描：未解析到任何 dex 类")
+    return reasons
+
+
 def verdict_fail_reasons(gpl_artifacts: list, unclassified: list, unattributed_classes: list, unattributed: list,
                          forbid_hits: dict, ambiguous: list, risky_bytes: float, rejected: Optional[dict] = None) -> list:
     """判定式（纯函数，自测用）：GPL 家族构件 / 未分类构件 / 任何未归属（含仅 dex 类未归属）/ 禁入前缀 / 歧义 / 风险字节 任一 > 0 即 FAIL。"""
@@ -960,6 +986,10 @@ def render_markdown(result: dict, baseline_drift: list, classpath_source: str) -
         f"| 禁入类前缀命中 | **{sum(s['attribution']['forbiddenClassPrefixHits'].values())}** |",
         f"| 基线漂移 | **{len(baseline_drift)}**{'：' + '；'.join(f"{d['kind']} {d['gav']}" for d in baseline_drift[:6]) if baseline_drift else ''} |",
         f"| **技术判定** | **{s['verdictTechnical']}**{'：' + '；'.join(s['failReasons']) if s['failReasons'] else ''} |",
+    ]
+    for w in s.get("warnings") or []:
+        lines.append(f"| ⚠ 告警 | {w} |")
+    lines += [
         "",
         "> 技术判定 ≠ 法务签署。FG-2 的最终状态由安全侧 + 发布侧在签署材料上签字后另行记录。",
         "",
@@ -1115,35 +1145,85 @@ def self_test() -> int:
     with tempfile.TemporaryDirectory() as td:
         cpj = Path(td) / "cp.json"
         (Path(td) / "poms").mkdir()
-        good = Path(td) / "poms" / "a.xml"
-        good.write_text("<project><licenses><license><name>MIT License</name></licenses></project>", encoding="utf-8")
-        bad = Path(td) / "poms" / "b.xml"
-        bad.write_text("<project/>", encoding="utf-8")
+        def pom(g, a, v, body=""):
+            return f"<project><groupId>{g}</groupId><artifactId>{a}</artifactId><version>{v}</version>{body}</project>"
+
+        def place(text):
+            """按 init script 命名约定落盘 poms/<sha256>.xml，返回 (path, sha)。"""
+            sha = sha256_bytes(text.encode("utf-8"))
+            q = Path(td) / "poms" / f"{sha}.xml"
+            q.write_text(text, encoding="utf-8")
+            return q, sha
+
+        MIT = "<licenses><license><name>MIT License</name></license></licenses>"
+        good, good_sha = place(pom("g", "a", "1", MIT))
+        FF = "f" * 64
+        (Path(td) / "poms" / (FF + ".xml")).write_text(pom("g", "b", "1", MIT), encoding="utf-8")  # 文件名 = 索引 sha，但内容 sha ≠ 索引 sha
+        mismatch, _ = place(pom("org.other", "b", "2", MIT))  # F5-6：坐标与索引键不符
         outside = Path(td) / "evil.xml"
         outside.write_text("<project/>", encoding="utf-8")
-        (Path(td) / "poms" / "link.xml").symlink_to(outside)
+        zeros = "0" * 64
+        (Path(td) / "poms" / f"{zeros}.xml").symlink_to(outside)  # 以合法命名的符号链接（F5-11 形态）
+        (Path(td) / "poms" / "sub").mkdir()
+        (Path(td) / "poms" / "sub" / "x.xml").write_text(pom("g", "sub", "1"), encoding="utf-8")
         # 伪造缓存：g:a:1 的缓存副本存在——被拒后不得用它「续命」；g:z:9 索引无记录 → 允许回退
         cache = Path(td) / "cache"
         cdir = cache / "g" / "a" / "1" / "abc"
         cdir.mkdir(parents=True)
-        (cdir / "a-1.pom").write_text("<project><licenses><license><name>MIT License</name></licenses></project>", encoding="utf-8")
+        (cdir / "a-1.pom").write_text(pom("g", "a", "1", MIT), encoding="utf-8")
         cpj.write_text(json.dumps({"schema": CLASSPATH_SCHEMA, "poms": {
-            "g:a:1": {"sha256": sha256_bytes(good.read_bytes()), "file": "poms/a.xml"},
-            "g:b:1": {"sha256": "0" * 64, "file": "poms/b.xml"},
-            "g:c:1": {"sha256": "1" * 64, "file": "poms/missing.xml"},
+            "g:a:1": {"sha256": good_sha, "file": f"poms/{good_sha}.xml"},
+            "g:b:1": {"sha256": FF, "file": f"poms/{FF}.xml"},
+            "g:c:1": {"sha256": "1" * 64, "file": f"poms/{1 * 0 or '1' * 64}.xml"},
             "g:d:1": {"sha256": "2" * 64, "file": "poms/../evil.xml"},
             "g:e:1": {"sha256": sha256_bytes(outside.read_bytes()), "file": str(outside)},
-            "g:f:1": {"sha256": sha256_bytes(outside.read_bytes()), "file": "poms/link.xml"},
-            "g:h:1": {"file": "poms/a.xml"}}}), encoding="utf-8")
+            "g:f:1": {"sha256": zeros, "file": f"poms/{zeros}.xml"},
+            "g:h:1": {"file": f"poms/{good_sha}.xml"},
+            "g:i:1": {"sha256": 123, "file": f"poms/{good_sha}.xml"},
+            "g:j:1": {"sha256": sha256_bytes(mismatch.read_bytes()), "file": f"poms/{sha256_bytes(mismatch.read_bytes())}.xml"},
+            "g:s:1": {"sha256": sha256_bytes(b"x"), "file": "poms/sub/x.xml"},
+            "g:t:1": {"sha256": good_sha, "file": f"poms/./{good_sha}.xml"}}}), encoding="utf-8")
         idx = load_pom_index(cpj)
-        check("pom index: matching sha256 accepted", idx.index.get("g:a:1") == good and idx.digests.get("g:a:1"))
+        check("pom index: matching sha256 + coordinates accepted", idx.index.get("g:a:1") == good and idx.digests.get("g:a:1"))
         check("pom index: sha256 mismatch rejected", idx.rejected.get("g:b:1") == "sha256 mismatch")
         check("pom index: missing file rejected", "g:c:1" in idx.rejected)
         check("pom index: .. path rejected", "g:d:1" in idx.rejected and "g:d:1" not in idx.index)
         check("pom index: absolute path rejected", "g:e:1" in idx.rejected and "g:e:1" not in idx.index)
-        check("pom index: symlink rejected", "g:f:1" in idx.rejected and "g:f:1" not in idx.index)
+        check("pom index: symlink (sha-named) rejected", "g:f:1" in idx.rejected and "g:f:1" not in idx.index)
         check("pom index: record without sha256 rejected", "g:h:1" in idx.rejected and "g:h:1" not in idx.index)
-        check("pom index: declared count counts every record", idx.declared == 7 and len(idx.index) == 1 and len(idx.rejected) == 6)
+        check("pom index: non-string sha256 rejected without traceback (F5-4)", idx.rejected.get("g:i:1") == "sha256 missing or malformed")
+        check("pom index: POM coordinates must match index key (F5-6)", str(idx.rejected.get("g:j:1", "")).startswith("pom coordinates mismatch"))
+        check("pom index: subdirectory file rejected (F5-5)", "g:s:1" in idx.rejected)
+        check("pom index: '.' segment rejected (F5-5)", "g:t:1" in idx.rejected)
+        check("pom index: declared count counts every record",
+              idx.declared == 11 and len(idx.index) == 1 and len(idx.rejected) == 10)
+        # poms 容器类型错误 → 整份索引作废（人话错误，不抛 traceback）
+        badc = Path(td) / "badc.json"
+        badc.write_text(json.dumps({"schema": CLASSPATH_SCHEMA, "poms": ["g:a:1"]}), encoding="utf-8")
+        idx_badc = load_pom_index(badc)
+        check("pom index: non-object poms container rejected wholesale (F5-4)", "<poms>" in idx_badc.rejected and idx_badc.index == {})
+        # 坏 JSON 不再静默为空索引（F5-10）
+        badj = Path(td) / "bad.json"
+        badj.write_text("{not json", encoding="utf-8")
+        try:
+            load_pom_index(badj)
+            raised = False
+        except ValueError:
+            raised = True
+        check("pom index: malformed classpath JSON raises (no silent empty index, F5-10)", raised)
+        # poms/ 本身是符号链接 → 整份索引不采信（F5-5）
+        td2 = Path(td) / "linkcase"
+        (td2 / "realpoms").mkdir(parents=True)
+        (td2 / "poms").symlink_to(td2 / "realpoms")
+        g2, s2 = None, None
+        text2 = pom("g", "a", "1", MIT)
+        s2 = sha256_bytes(text2.encode("utf-8"))
+        g2 = td2 / "realpoms" / f"{s2}.xml"
+        g2.write_text(text2, encoding="utf-8")
+        cp3 = td2 / "cp.json"
+        cp3.write_text(json.dumps({"schema": CLASSPATH_SCHEMA, "poms": {"g:a:1": {"sha256": s2, "file": f"poms/{s2}.xml"}}}), encoding="utf-8")
+        idx3 = load_pom_index(cp3)
+        check("pom index: poms/ directory symlink → nothing accepted (F5-5)", idx3.index == {} and "g:a:1" in idx3.rejected)
         empty = load_pom_index(Path(td) / "nope.json")
         check("pom index: missing classpath JSON tolerated (empty)", empty.index == {} and empty.rejected == {})
         # find_pom：索引命中 / 被拒不回退（即使缓存里有）/ 无记录才回退缓存 / 两处都没有
@@ -1160,12 +1240,13 @@ def self_test() -> int:
         check("verdict: rejected POM evidence must FAIL even if cache has a copy",
               any("被拒" in r for r in verdict_fail_reasons([], [], [], [], {}, [], 0.0, {"g:b:1": "sha256 mismatch"})))
         # 父 POM 经索引：构造 g:k:1 自身 POM 无许可段、父 POM g:p:1 在索引里
-        (Path(td) / "poms" / "k.xml").write_text("<project><parent><groupId>g</groupId><artifactId>p</artifactId><version>1</version></parent></project>", encoding="utf-8")
-        (Path(td) / "poms" / "p2.xml").write_text("<project><licenses><license><name>The Apache Software License, Version 2.0</name></license></licenses></project>", encoding="utf-8")
+        ktext = "<project><groupId>g</groupId><artifactId>k</artifactId><version>1</version><parent><groupId>g</groupId><artifactId>p</artifactId><version>1</version></parent></project>"
+        kpath, ksha = place(ktext)
+        ppath, psha = place(pom("g", "p", "1", "<licenses><license><name>The Apache Software License, Version 2.0</name></license></licenses>"))
         cpj2 = Path(td) / "cp2.json"
         cpj2.write_text(json.dumps({"schema": CLASSPATH_SCHEMA, "poms": {
-            "g:k:1": {"sha256": sha256_bytes((Path(td) / "poms" / "k.xml").read_bytes()), "file": "poms/k.xml"},
-            "g:p:1": {"sha256": sha256_bytes((Path(td) / "poms" / "p2.xml").read_bytes()), "file": "poms/p2.xml"}}}), encoding="utf-8")
+            "g:k:1": {"sha256": ksha, "file": f"poms/{ksha}.xml"},
+            "g:p:1": {"sha256": psha, "file": f"poms/{psha}.xml"}}}), encoding="utf-8")
         art = Artifact("g", "k", "1", "jar", "", Path(td) / "k.jar", "x", 0)
         resolve_license(art, load_pom_index(cpj2), Path(td) / "nocache", {"rules": []})
         check("resolve_license: parent POM via index labelled parent-pom",
@@ -1179,6 +1260,57 @@ def self_test() -> int:
         check("pom set digest: deterministic and content-bound",
               pom_set_digest({"x:1": "aa", "y:2": "bb"}) == pom_set_digest({"y:2": "bb", "x:1": "aa"}) != pom_set_digest({"x:1": "aa", "y:2": "cc"}))
     check("verdict: GPL artifact must FAIL", verdict_fail_reasons(["g:b:1"], [], [], [], {}, [], 0.0) != [])
+
+    # 7) 第五轮独立复审回归钉
+    lying = bytearray(_minimal_dex())
+    struct.pack_into("<I", lying, 32, 10000)
+    try:
+        DexFile(bytes(lying), "lying.dex")
+        lie_rejected = False
+    except ValueError:
+        lie_rejected = True
+    check("dex: header file_size lie rejected (F5-9)", lie_rejected)
+    check("hollow scan: no artifact / no dex / no class all FAIL (F5-2)",
+          hollow_scan_reasons(0, 1, 1) and hollow_scan_reasons(1, 0, 1) and hollow_scan_reasons(1, 1, 0)
+          and hollow_scan_reasons(1, 1, 1) == [])
+    try:
+        main(["--apk", "x", "--classpath", "y", "--check"])
+        check_no_base = False
+    except SystemExit as e:
+        check_no_base = (e.code == 2)
+    check("cli: --check without --baseline is an error (F5-1/F5-11)", check_no_base)
+    check("cli: missing baseline file exits 2, never silently skips drift check (F5-1)",
+          main(["--apk", "x", "--classpath", "y", "--baseline", "/nonexistent/baseline.json"]) == 2)
+    # --require-pom-evidence：索引声明 0 + 许可全部来自缓存 → FAIL；索引有证据 → 不受影响（F5-3）
+    _orig_run_scan = globals()["run_scan"]  # 自测以 __main__ 运行：必须改本模块全局，不能 import 第二份副本
+    try:
+        def fake_scan_empty_index(*a, **k):
+            return {"schema": SCHEMA, "tool": "t", "generated": "g", "apk": {"file": "a.apk", "sha256": "x", "bytes": 1, "entryCount": 1,
+                    "versionName": "?", "versionCode": "?"},
+                    "classpath": {"schema": CLASSPATH_SCHEMA, "configuration": "c", "pomEvidenceDeclared": 0, "pomEvidenceCount": 0,
+                                  "pomEvidenceRejected": {}, "pomEvidenceSha256": None, "moduleCount": 1, "artifactFileCount": 1,
+                                  "projectModuleCount": 0, "edgeCount": 0, "projects": [], "gradleVersion": "?"},
+                    "summary": {"verdictTechnical": "PASS", "failReasons": [], "componentCount": 1, "gplFamilyArtifacts": [],
+                                "gplBytes": 0.0, "weakCopyleftArtifacts": [], "unclassifiedArtifacts": [],
+                                "attribution": {"entriesUnattributed": 0, "classesUnattributed": 0},
+                                "licenseSources": {"pom-cache": 1}},
+                    "entries": [], "unattributed": [], "unattributedClasses": [], "ambiguousXml": []}
+        globals()["run_scan"] = fake_scan_empty_index
+        rc_empty = main(["--apk", "x", "--classpath", "y", "--require-pom-evidence"])
+        rc_empty_noflag = main(["--apk", "x", "--classpath", "y"])
+        def fake_scan_ok(*a, **k):
+            r = fake_scan_empty_index()
+            r["classpath"]["pomEvidenceDeclared"] = 1
+            r["classpath"]["pomEvidenceCount"] = 1
+            r["summary"]["licenseSources"] = {"pom": 1}
+            return r
+        globals()["run_scan"] = fake_scan_ok
+        rc_ok = main(["--apk", "x", "--classpath", "y", "--require-pom-evidence"])
+    finally:
+        globals()["run_scan"] = _orig_run_scan
+    check("cli: --require-pom-evidence FAILS on empty index + cache-sourced licenses (F5-3)", rc_empty == 1)
+    check("cli: without the flag the empty-index case only warns (exit 0) (F5-3)", rc_empty_noflag == 0)
+    check("cli: --require-pom-evidence passes when POM evidence is present", rc_ok == 0)
 
     # 5) 负例变异：一个 GPL 构件必须让判定变 FAIL 且 gplBytes > 0
     fam = {"GPL_FAMILY": {"artifacts": 1, "classes": 1, "dexOwned": 100, "dexShared": 0.0, "resources": 0, "xml": 0, "native": 0, "estimatedBytes": 100.0}}
@@ -1214,7 +1346,9 @@ def main(argv=None) -> int:
     ap.add_argument("--out-json")
     ap.add_argument("--out-md")
     ap.add_argument("--baseline", help="许可基线 JSON（--check 时比对漂移）")
-    ap.add_argument("--check", action="store_true", help="判据不满足 / 基线漂移时退出码 1")
+    ap.add_argument("--check", action="store_true", help="判据不满足 / 基线漂移时退出码 1（必须同时给 --baseline）")
+    ap.add_argument("--require-pom-evidence", action="store_true",
+                    help="POM 证据索引声明数为 0 且有许可来自本机 Gradle 缓存时判 FAIL（CI 用；签署材料口径 = 证据须为仓库 POM）")
     ap.add_argument("--write-baseline", help="把本次扫描的构件许可写入基线文件（人工审阅后提交）")
     ap.add_argument("--out-classpath-summary", help="依赖图摘要（模块 / 构件文件 SHA-256 / 边数与边表摘要；完整边表不入库，由 CI 重算）")
     ap.add_argument("--gradle-cache", default=os.path.expanduser("~/.gradle/caches/modules-2/files-2.1"))
@@ -1230,15 +1364,26 @@ def main(argv=None) -> int:
         return self_test()
     if not args.apk or not args.classpath:
         ap.error("--apk 与 --classpath 必填（或 --self-test）")
-    result = run_scan(Path(args.apk), Path(args.classpath), Path(args.gradle_cache), Path(args.repo_root),
-                      args.forbid_class_prefix, args.generated_at)
-    drift = []
-    if args.baseline and Path(args.baseline).exists():
-        drift = check_baseline(result, json.loads(Path(args.baseline).read_text(encoding="utf-8")))
-        result["baseline"] = {"file": str(args.baseline), "drift": drift}
-        if drift:
-            result["summary"]["failReasons"].append(f"基线漂移 {len(drift)} 条")
-            result["summary"]["verdictTechnical"] = "FAIL"
+    if args.check and not args.baseline:
+        ap.error("--check 必须同时给 --baseline（否则漂移检查会被静默跳过——第五轮复审 F5-1）")
+    if args.baseline and not Path(args.baseline).is_file():
+        # 基线缺席 = 环境错误（退出码 2），绝不静默跳过漂移检查
+        print(f"ERROR: baseline file not found: {args.baseline}", file=sys.stderr)
+        return 2
+    try:
+        result = run_scan(Path(args.apk), Path(args.classpath), Path(args.gradle_cache), Path(args.repo_root),
+                          args.forbid_class_prefix, args.generated_at)
+        drift = []
+        if args.baseline:
+            drift = check_baseline(result, json.loads(Path(args.baseline).read_text(encoding="utf-8")))
+            result["baseline"] = {"file": str(args.baseline), "drift": drift}
+            if drift:
+                result["summary"]["failReasons"].append(f"基线漂移 {len(drift)} 条")
+                result["summary"]["verdictTechnical"] = "FAIL"
+    except (OSError, ValueError, KeyError, struct.error, zipfile.BadZipFile, json.JSONDecodeError) as e:
+        # 人话错误 + 退出码 1（fail-closed；不再以 traceback 结束——第五轮复审 F5-10）
+        print(f"ERROR: scan failed: {e.__class__.__name__}: {e}", file=sys.stderr)
+        return 1
     if args.write_baseline:
         Path(args.write_baseline).write_text(json.dumps(write_baseline(result), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         print(f"baseline written: {args.write_baseline} ({len(result['entries'])} artifacts)")
@@ -1266,13 +1411,24 @@ def main(argv=None) -> int:
     if rejected:
         print(f"WARNING: {len(rejected)} POM evidence entries REJECTED (no cache fallback; verdict FAIL): "
               + "; ".join(f"{g} ({r})" for g, r in list(rejected.items())[:10]))
+    warnings = []
     if s["componentCount"] and result["classpath"].get("pomEvidenceDeclared", 0) == 0 and cache_sourced > 0:
-        print("WARNING: POM evidence index is empty — every license was sourced from the local Gradle cache "
-              "(v1 classpath JSON or poms/ missing). Re-run the init-script dump so the evidence is repository POMs pinned by SHA-256.")
+        scope = "every license" if cache_sourced == s["componentCount"] else "some licenses"
+        warnings.append(f"POM evidence index is empty — {scope} sourced from the local Gradle cache "
+                        "(v1 classpath JSON or poms/ missing). Re-run the init-script dump so the evidence is repository POMs pinned by SHA-256.")
     if s["componentCount"] and pom_sourced == 0:
         # CI 首跑（run 53273804749）就是这种形态：152/152「无 POM」——是许可证据没拿到，不是许可真的变了
-        print("WARNING: 0 licenses sourced from POM — POM evidence unavailable (classpath JSON without poms/ or "
-              "Gradle cache layout differs). Re-run the init-script dump (abyss-runtime-classpath-v2) before reading the drift as a license change.")
+        warnings.append("0 licenses sourced from POM — POM evidence unavailable (classpath JSON without poms/ or "
+                        "Gradle cache layout differs). Re-run the init-script dump (abyss-runtime-classpath-v2) before reading the drift as a license change.")
+    if warnings:
+        result["summary"]["warnings"] = warnings
+        for w in warnings:
+            print(f"WARNING: {w}")
+            if os.environ.get("GITHUB_ACTIONS") == "true":
+                print(f"::warning::cleanroom_bytescan: {w}")
+        if args.require_pom_evidence and result["classpath"].get("pomEvidenceDeclared", 0) == 0 and cache_sourced > 0:
+            s["failReasons"].append("POM 证据索引为空而许可来自本机缓存（--require-pom-evidence）")
+            s["verdictTechnical"] = "FAIL"
     # fail-closed：判定不是 PASS 一律退出码 1（--check 只是把基线漂移也纳入判定；默认同样红）
     return 0 if s["verdictTechnical"] == "PASS" else 1
 

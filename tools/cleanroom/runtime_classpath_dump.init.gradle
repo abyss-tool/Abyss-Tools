@@ -123,6 +123,10 @@ gradle.projectsEvaluated {
                     if (pf == null || !pf.isFile()) { poms[gav] = null; return null }
                     def sha = digest(pf)
                     def dest = new File(pomDir, "${sha}.xml")
+                    // 目标路径若是预置的符号链接 / 非普通文件 → 不收编，先删再写（第五轮复审 F5-11）
+                    if (dest.exists() && (java.nio.file.Files.isSymbolicLink(dest.toPath()) || !dest.isFile())) {
+                        java.nio.file.Files.deleteIfExists(dest.toPath())
+                    }
                     if (!dest.exists()) {
                         dest.withOutputStream { out -> pf.withInputStream { s -> out << s } }
                     }
