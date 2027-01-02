@@ -247,23 +247,25 @@ class SecureAdbKeyStoreEmulatorTest {
         }
 
         val invalid = listOf(
-            "magic 错误" to rawFrame(A_STLS, A_STLS_VERSION, 0, magic = 0),
-            "command 错误（A_CNXN）" to rawFrame(A_CNXN, A_STLS_VERSION, 0),
-            "arg0 版本不符" to rawFrame(A_STLS, 0, 0),
-            "arg1 非零" to rawFrame(A_STLS, A_STLS_VERSION, 1),
-            "负载非空" to rawFrame(A_STLS, A_STLS_VERSION, 0, "x".toByteArray()),
-            "data_check 非零" to rawFrame(A_STLS, A_STLS_VERSION, 0, dataCheck = 5),
-            "帧头截断" to valid.copyOf(23),
+            Triple("magic 错误", rawFrame(A_STLS, A_STLS_VERSION, 0, magic = 0), "magic 非法"),
+            Triple("command 错误（A_CNXN）", rawFrame(A_CNXN, A_STLS_VERSION, 0), "客户端应回 STLS"),
+            Triple("arg0 版本不符", rawFrame(A_STLS, 0, 0), "arg0 应为 A_STLS_VERSION"),
+            Triple("arg1 非零", rawFrame(A_STLS, A_STLS_VERSION, 1), "arg1 应为 0"),
+            Triple("负载非空", rawFrame(A_STLS, A_STLS_VERSION, 0, "x".toByteArray()), "应为空负载"),
+            Triple("data_check 非零", rawFrame(A_STLS, A_STLS_VERSION, 0, dataCheck = 5), "data_check 应为 0"),
+            Triple("帧头截断", valid.copyOf(23), "EOFException"),
         )
-        for ((name, echo) in invalid) {
+        for ((name, echo, fragment) in invalid) {
             val (enteredTls, failure) = runFakeDevicePrelude { raw ->
                 raw.getOutputStream().apply { write(rawFrame(A_CNXN, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "host::features=shell_v2,cmd".toByteArray())); flush() }
                 DataInputStream(raw.getInputStream()).readFully(ByteArray(24))
                 raw.getOutputStream().apply { write(echo); flush() }
+                if (echo.size < 24) raw.shutdownOutput() // 截断帧靠 EOF 判定，不等超时
                 runCatching { raw.getInputStream().read() } // 等假设备拒绝并关闭
             }
             assertFalse("$name → 假设备不得进入 TLS 握手", enteredTls)
             assertTrue("$name → 假设备应拒绝（实际 ${failure?.javaClass?.simpleName}）", failure != null)
+            assertTrue("$name → 拒绝原因应含「$fragment」，实际 $failure", failure.toString().contains(fragment))
         }
     }
 

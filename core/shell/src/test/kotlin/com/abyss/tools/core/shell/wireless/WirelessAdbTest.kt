@@ -440,15 +440,15 @@ class WirelessAdbTest {
                             output.write(rawFrame(0x4e584e43, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "device::features=shell_v2".toByteArray(), magic = deviceCnxnMagic))
                             output.flush()
                         }
-                    val open = readPacket(input)
-                    check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
-                    writePacket(output, 0x59414b4f, remoteId, open.arg0, ByteArray(0))
-                    writePacket(output, 0x45545257, remoteId, open.arg0, shellPacket(1, "uid=2000(shell)".toByteArray()))
-                    check(readPacket(input).command == 0x59414b4f)
-                    writePacket(output, 0x45545257, remoteId, open.arg0, shellPacket(2, "warn".toByteArray()))
-                    check(readPacket(input).command == 0x59414b4f)
-                    writePacket(output, 0x45545257, remoteId, open.arg0, shellPacket(3, byteArrayOf(0)))
-                    writePacket(output, 0x45534c43, remoteId, open.arg0, ByteArray(0))
+                        val open = readPacket(input)
+                        check(String(open.payload, Charsets.UTF_8) == "shell,v2,raw:id") { "OPEN 内容不符" }
+                        writePacket(output, 0x59414b4f, remoteId, open.arg0, ByteArray(0))
+                        writePacket(output, 0x45545257, remoteId, open.arg0, shellPacket(1, "uid=2000(shell)".toByteArray()))
+                        check(readPacket(input).command == 0x59414b4f)
+                        writePacket(output, 0x45545257, remoteId, open.arg0, shellPacket(2, "warn".toByteArray()))
+                        check(readPacket(input).command == 0x59414b4f)
+                        writePacket(output, 0x45545257, remoteId, open.arg0, shellPacket(3, byteArrayOf(0)))
+                        writePacket(output, 0x45534c43, remoteId, open.arg0, ByteArray(0))
                     }
                 }
             }.onFailure { failure[0] = it }
@@ -658,7 +658,12 @@ class WirelessAdbTest {
      * 前奏探针服务端：像 adbd 一样校验客户端 CNXN，然后发送 [serverFrame]（可任意构造），再观察客户端：
      * 合法 STLS → 应回送 24 字节 STLS 并开始 TLS；非法帧 → 不应回送任何字节并关闭连接。
      */
-    private fun runPreludeProbe(serverFrame: ByteArray, signalEof: Boolean = false): Pair<WirelessAdb.Outcome, PreludeObservation> {
+    private fun runPreludeProbe(
+        serverFrame: ByteArray,
+        signalEof: Boolean = false,
+        windowMs: Int = 3_000,
+        clientTimeoutMs: Long = 20_000,
+    ): Pair<WirelessAdb.Outcome, PreludeObservation> {
         val server = ServerSocket(0)
         val observation = arrayOf<PreludeObservation?>(null)
         val failure = arrayOf<Throwable?>(null)
@@ -673,7 +678,7 @@ class WirelessAdbTest {
                     // 截断帧只有在对端关闭（EOF）之后才可判定：用半关闭把「没有更多字节了」告诉客户端
                     if (signalEof) raw.shutdownOutput()
                     // 观察窗口：合法帧时客户端会回送 echo + ClientHello；非法帧时客户端应直接关闭连接
-                    raw.soTimeout = 3_000
+                    raw.soTimeout = windowMs
                     val received = ByteArrayOutputStream()
                     val buffer = ByteArray(4096)
                     var closed = false
@@ -691,8 +696,8 @@ class WirelessAdbTest {
             }.onFailure { failure[0] = it }
         }
         device.start()
-        val outcome = WirelessAdb(AdbKeyManager(singleKeyStore(AdbKey.generate()))).shell("127.0.0.1", server.localPort, "id", 20_000)
-        device.join(20_000)
+        val outcome = WirelessAdb(AdbKeyManager(singleKeyStore(AdbKey.generate()))).shell("127.0.0.1", server.localPort, "id", clientTimeoutMs)
+        device.join(20_000L + windowMs)
         server.close()
         failure[0]?.let { throw AssertionError("前奏探针服务端失败", it) }
         return outcome to observation[0]!!
@@ -826,27 +831,53 @@ class WirelessAdbTest {
         }
     }
 
-    /** 假设备严格判据：客户端回送的 STLS 任一字段不合法 → 拒绝（合法帧放行作对照）。 */
+    /** 假设备严格判据：客户端回送的 STLS 任一字段不合法 → 以对应原因拒绝（合法帧放行作对照）。 */
     @Test
     fun fakeDeviceRejectsClientStlsEchoWithAnyInvalidField() {
         expectStlsEcho(DataInputStream(ByteArrayInputStream(aospStlsFrame()))) // 对照：AOSP 形态必须通过
         val invalid = listOf(
-            "magic 错误" to rawFrame(A_STLS, A_STLS_VERSION, 0, magic = 0),
-            "command 错误（A_CNXN）" to rawFrame(A_CNXN, A_STLS_VERSION, 0),
-            "arg0 版本不符" to rawFrame(A_STLS, 0, 0),
-            "arg1 非零" to rawFrame(A_STLS, A_STLS_VERSION, 1),
-            "负载非空" to rawFrame(A_STLS, A_STLS_VERSION, 0, "x".toByteArray()),
-            "data_check 非零" to rawFrame(A_STLS, A_STLS_VERSION, 0, dataCheck = 5),
-            "帧头截断" to aospStlsFrame().copyOf(23),
+            Triple("magic 错误", rawFrame(A_STLS, A_STLS_VERSION, 0, magic = 0), "magic 非法"),
+            Triple("command 错误（A_CNXN）", rawFrame(A_CNXN, A_STLS_VERSION, 0), "客户端应回 STLS"),
+            Triple("arg0 版本不符", rawFrame(A_STLS, 0, 0), "arg0 应为 A_STLS_VERSION"),
+            Triple("arg1 非零", rawFrame(A_STLS, A_STLS_VERSION, 1), "arg1 应为 0"),
+            Triple("负载非空", rawFrame(A_STLS, A_STLS_VERSION, 0, "x".toByteArray()), "应为空负载"),
+            Triple("data_check 非零", rawFrame(A_STLS, A_STLS_VERSION, 0, dataCheck = 5), "data_check 应为 0"),
+            Triple("帧头截断", aospStlsFrame().copyOf(23), "EOFException"),
         )
-        for ((name, bytes) in invalid) {
+        for ((name, bytes, fragment) in invalid) {
             try {
                 expectStlsEcho(DataInputStream(ByteArrayInputStream(bytes)))
                 fail("$name：假设备不应放行")
             } catch (expected: Exception) {
-                assertTrue("$name → ${expected.javaClass.simpleName}", expected is IllegalStateException || expected is IOException)
+                assertTrue("$name → $expected", expected.toString().contains(fragment))
             }
         }
+    }
+
+    /**
+     * 前奏必须精确消费 STLS 帧（24 字节）且**不多读**：设备把多余字节紧随 STLS 一起发出时，
+     * 这些字节必须原样留给 TLS 层——TLS 把它们判为非法记录并**立即**失败；若前奏改回缓冲读，
+     * 多余字节会被吞进缓冲区，TLS 层等不到任何字节，只能等到读超时。
+     * 探针窗口（8s）刻意长于客户端超时（4s）：两种失败形态在此可区分。
+     */
+    @Test
+    fun stlsPreludeReadsExactlyTheStlsFrameAndLeavesFollowingBytesToTls() {
+        val marker = "NOT-TLS!".toByteArray(Charsets.US_ASCII)
+        val (outcome, observation) = runPreludeProbe(aospStlsFrame() + marker, windowMs = 8_000, clientTimeoutMs = 4_000)
+        assertArrayEquals("客户端仍应回送 AOSP 形态的 STLS", aospStlsFrame(), observation.clientBytes.copyOf(24))
+        assertTrue("回送之后客户端应开始 TLS（ClientHello 记录）", observation.clientBytes.size > 24 && observation.clientBytes[24] == 0x16.toByte())
+        val reason = failedReason(outcome)
+        assertTrue("多余字节应交给 TLS 层并立即判为非法记录（不是等到超时），实际：$reason", !reason.contains("超时"))
+        assertTrue("客户端应在探针窗口内以失败关闭连接，而不是等到自己的超时", observation.clientClosed)
+    }
+
+    /** 版本前向兼容：设备 STLS 的 arg0 高于本客户端已知版本时不得误拒（AOSP host 侧对 arg0 不设上限）。 */
+    @Test
+    fun stlsPreludeAcceptsServerStlsWithHigherVersionAndEchoesAospVersion() {
+        val (outcome, observation) = runPreludeProbe(rawHeader(A_STLS, 0x02000000, 0, 0))
+        assertTrue("高版本 STLS 应回送（实际收到 ${observation.clientBytes.size} 字节）", observation.clientBytes.size > 24)
+        assertArrayEquals("回送恒为 A_STLS_VERSION 形态", aospStlsFrame(), observation.clientBytes.copyOf(24))
+        assertTrue("探针不回 ServerHello，握手必然失败 → Failed（实际 $outcome）", outcome is WirelessAdb.Outcome.Failed)
     }
 
     /**

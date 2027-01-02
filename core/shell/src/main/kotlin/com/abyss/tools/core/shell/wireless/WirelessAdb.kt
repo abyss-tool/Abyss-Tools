@@ -273,7 +273,7 @@ class AdbConnection private constructor(private val socket: Socket, stream: java
         val length = buffer.int
         val dataCheck = buffer.int
         val magic = buffer.int
-        // amessage.magic 必须等于 command ^ 0xffffffff（adb.h；adbd `check_header` 同判据）。
+        // amessage.magic 必须等于 command ^ 0xffffffff（types.h `amessage` 注释；adbd `check_header` 同判据）。
         // 此前这里没有读 magic：坏帧被当合法包继续处理。
         if (magic != command.inv()) {
             throw IOException("ADB 帧头非法：magic 与 command 不匹配（command=0x%08x magic=0x%08x）".format(command, magic))
@@ -343,12 +343,14 @@ class AdbConnection private constructor(private val socket: Socket, stream: java
 
         /**
          * 连接通道明文前奏：发 CNXN，等 STLS（AOSP `handle_new_connection`：
-         * adbd 收到 CNXN 后回 `send_tls_request`；版本 ≥ A_STLS_VERSION_MIN）。
+         * adbd 收到 CNXN 且 `use_tls` 时回 `send_tls_request`）。
          * 调用方随后在同一 socket 上做 TLS。不持有/不关闭 socket（所有权归 TLS 层）。
          *
          * 服务端 STLS 的全部字段按 AOSP `send_tls_request` 逐项核对：`command = A_STLS`、
-         * `arg0` 不低于 `A_STLS_VERSION_MIN`（AOSP host 侧收到 STLS 时不判定 arg0；这里按 CNXN 的
-         * 版本协商惯例——`min(对端版本, 本端版本)`、低于下限即拒——取下限判据，回送恒为 `A_STLS_VERSION`）、
+         * `arg0` 不低于 `A_STLS_VERSION_MIN`（这是本客户端自己的 fail-closed 策略，**比 AOSP 接收侧更严**：
+         * AOSP host 收到 STLS 时不判定 arg0，CNXN 的版本协商也只做 `min(对端版本, A_VERSION)` 钳制、
+         * 不因低于下限而拒绝；AOSP 发出的 STLS arg0 恒为 `A_STLS_VERSION`，故该判据不会误拒任何
+         * AOSP 设备，回送恒为 `A_STLS_VERSION`）、
          * `arg1 = 0`、`data_length = 0`；`data_check` 对空负载帧恒为 0（`send_packet`：协议版本 ≥
          * `A_VERSION_SKIP_CHECKSUM` 时写 0，否则写校验和——空负载的校验和也是 0）；magic 由
          * [readPacket] 校验。任一字段不符即在回送客户端 STLS 之前拒绝——不会带着可疑的升级请求进入 TLS。
