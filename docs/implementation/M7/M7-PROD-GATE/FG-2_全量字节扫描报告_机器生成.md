@@ -1,9 +1,9 @@
 # FG-2 全量字节扫描报告（机器生成）
 
-- 扫描时间：2027-01-02T09:09:58Z　工具：`tools/cleanroom_bytescan.py@1.1`
+- 扫描时间：2027-01-02T00:00:00Z　工具：`tools/cleanroom_bytescan.py@1.2`
 - 产物：`abyss-tools-v0.12.250.apk`（30,029,529 字节；SHA-256 `8a10324be29c016fb80785717d73b1363aa8b0c85424ebdec02c26ccf444ddd1`；versionName 0.12.250 / versionCode 419）
 - 依赖图：`releaseRuntimeClasspath`（Gradle 9.3.1）：221 个模块构件 / 152 个实际文件 / 61 个项目内模块 / 1900 条依赖边；来源 `releaseRuntimeClasspath.json（CI 每次重算；入库件为其摘要 releaseRuntimeClasspath-summary.json）`
-- 许可来源：init script 向仓库取得的 POM `223` 份（证据集合 SHA-256 `22a645b1422ec46b17e03c58b1d5ff2b9c4b3715059460078ac2675876adee91`）；分布 {'parent-pom': 9, 'pom': 143}；缺段按构件内嵌 LICENSE → `tools/cleanroom_license_fallback.json` 证据表；仍不明 = UNCLASSIFIED
+- 许可来源：init script 向仓库取得的 POM `223` 份（声明 223，被拒 0；证据集合 SHA-256 `22a645b1422ec46b17e03c58b1d5ff2b9c4b3715059460078ac2675876adee91`）；分布 {'parent-pom': 9, 'pom': 143}；缺段按构件内嵌 LICENSE → `tools/cleanroom_license_fallback.json` 证据表；仍不明 = UNCLASSIFIED
 
 ## 1. 判定
 

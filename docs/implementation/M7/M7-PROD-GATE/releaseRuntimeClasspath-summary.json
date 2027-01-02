@@ -18,6 +18,9 @@
  "edgeListSha256": "0ee3c4c1779ed6652e8f6777013ce3e52663f05de1afd3282ee65b17d4240e46",
  "pomEvidenceCount": 223,
  "modulesWithoutPom": [],
+ "auxPomsWithoutEvidence": [
+  "org.jetbrains.kotlinx:kotlinx-coroutines:1.11.0"
+ ],
  "pomEvidenceSha256": "22a645b1422ec46b17e03c58b1d5ff2b9c4b3715059460078ac2675876adee91",
  "projects": [
   ":core:anur",

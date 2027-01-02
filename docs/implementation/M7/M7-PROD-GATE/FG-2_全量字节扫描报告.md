@@ -19,8 +19,8 @@ DL-029 工作包 C 的 `cleanroom-bytescan.json`（schema v1）以 `gradlew :app
 | 扫描对象 | 依赖声明文本 | **实际发布产物** `abyss-tools-v0.12.250.apk`（30,029,529 字节，GitHub Release 资产 digest 与本地 SHA-256 一致：`8a10324b…4ddd1`） |
 | 依赖图 | `--configuration releaseRuntimeClasspath` 文本 | `resolutionResult` 图解析：**221 模块构件 / 1,900 条边 / 61 个项目内模块**，实际解析出的 **152 个 AAR/JAR 文件逐个登记 SHA-256** |
 | 字节归属 | 无 | 6 个 dex 共 **55,515 个类**逐类归属；1,232 个 zip 条目逐条归属；**0 未归属、0 歧义** |
-| 许可证据 | POM + 人工补判 | init script 向仓库逐模块取得的 **223 份 POM**（152 份自身 + 父 POM / KMP 根 POM；每份登记 SHA-256，读取前校验）；缺段按构件内嵌 LICENSE → 证据表；仍不明计风险字节（fail-closed） |
-| 工具 | 无（一次性脚本） | `tools/cleanroom_bytescan.py`（自测 + 变异验证）+ CI 作业 `Cleanroom bytescan (FG-2)` |
+| 许可证据 | POM + 人工补判 | init script 向仓库逐模块取得的 **223 份 POM**（152 份自身 + 9 父 POM + 62 KMP 根 POM；每份登记 SHA-256，读取前校验 SHA-256 与路径，被拒即 FAIL 且不回退缓存）；缺段按构件内嵌 LICENSE → 证据表；仍不明计风险字节（fail-closed） |
+| 工具 | 无（一次性脚本） | `tools/cleanroom_bytescan.py`（归属与判定）+ `tools/cleanroom_license.py`（许可判定与证据解析；自测 + 变异验证）+ CI 作业 `Cleanroom bytescan (FG-2)` |
 | 漂移防护 | 无 | 许可基线 `tools/cleanroom_bytescan_baseline.json`（152 构件）；新增构件 / 家族变化即 CI 红灯 |
 
 ## 2. 判定式（不变）
@@ -74,12 +74,19 @@ GPL 家族 = GPL-2.0 / GPL-3.0 / LGPL-2.0 / LGPL-2.1 / LGPL-3.0 / AGPL-1.0 / AGP
    **被复制进自有包名的第三方源码会被记为自研**——本扫描证明的是**产物的来源构成**（哪些字节来自哪个构件文件），
    不是源码相似度；源码级净室核查仍由净室台账（FG-5）与代码审查承担。
 3. 许可按构件（非按文件）判定；同一构件内多许可文件（如 Rhino 内含的 MPL 与其它许可文件）只反映构件级声明。
-4. **许可证据不取自某台机器的 Gradle 缓存目录。** CI 首跑（run 53273804749）在 runner 上 152/152 模块都查不到
-   缓存里的 POM，扫描器退到构件内嵌 LICENSE 文本——同一产物、同一基线，本地 PASS、CI 却报 152 条「许可漂移」+ 59 个
-   未分类。这是证据定位缺陷（依赖缓存布局 / HOME），不是许可变化。修正：init script 用分离配置逐模块向仓库取
-   `<坐标>@pom`，沿 `<parent>` 链（≤3 级）与 KMP 根模块补取，落在导出 JSON 同目录的 `poms/<sha256>.xml`；
-   扫描器只认索引里 SHA-256 相符的文件，并输出 `licenseSources` 分布（本次：自身 POM 143、父 POM 9、内嵌 / 证据表 0）。
-   POM 文件不入库（CI 每次作为工件上传），入库的是证据集合指纹 `pomEvidenceSha256`（见摘要 JSON）。
+4. **许可证据首选 init script 向仓库取得的 POM，而不是某台机器的 Gradle 缓存目录。** CI 首跑（run 53273804749）在
+   runner 上 152/152 模块都查不到缓存里的 POM，扫描器退到构件内嵌 LICENSE 文本——同一基线、同版本产物（CI 构建的
+   `app-release.apk` SHA `ccd0d2cc…` 与发布资产 `8a10324b…` 字节数 / 条目数 / 逐构件归属数字相同，字节不同），
+   本地 PASS、CI 却报 152 条「许可漂移」+ 59 个未分类。这是证据定位缺陷（依赖缓存布局 / HOME），不是许可变化。
+   修正：init script 用分离配置逐模块向仓库取 `<坐标>@pom`，沿 `<parent>` 链（≤3 级）与 KMP 根模块（`-android` /
+   `-jvm` / `-java8`）补取，落在导出 JSON 同目录的 `poms/<sha256>.xml`（v0.12.250：223 份 = 152 自身 + 9 父 POM +
+   62 KMP 根 POM；1 份根 POM `org.jetbrains.kotlinx:kotlinx-coroutines:1.11.0` 仓库不提供独立 POM 工件，如实登记于
+   `auxPomsWithoutEvidence`，不影响任何构件分类）。扫描器对索引逐条校验 SHA-256 与路径（必须为 `poms/` 下的相对路径、
+   非符号链接）；**被拒条目不回退 Gradle 缓存、列入 `pomEvidenceRejected` 并使判定 FAIL**（独立复审 R1）；只有索引里
+   没有记录的坐标才允许回退缓存，并单独计为 `*-cache`。输出 `licenseSources` 分布（本次：自身 POM 143、父 POM 9、
+   缓存 / 内嵌 / 证据表 0）。POM 文件不入库（CI 每次作为工件上传），入库的是证据集合指纹 `pomEvidenceSha256`
+   （见摘要 JSON）；该指纹钉住的是「JSON 记录 ↔ 证据文件」的自洽，POM 内容本身的真实性由许可基线漂移与 GPL 家族
+   判定兜底（同时改文件与 JSON 的 SHA 会表现为漂移 → FAIL）。
 
 ### 3.2 唯一的弱著佐权构件：Rhino
 
@@ -114,20 +121,22 @@ python3 tools/cleanroom_bytescan.py --self-test
   （schema `abyss-cleanroom-bytescan-v2`，每条含构件坐标 / 文件 SHA-256 / 许可 / 许可证据 / dex 类数 / 估算字节）。
 - 依赖图摘要：`releaseRuntimeClasspath-summary.json`（同目录；221 模块 + 152 文件 SHA-256 + 边表 SHA-256 + POM 证据集合 SHA-256）。
 - 机器生成报告：`FG-2_全量字节扫描报告_机器生成.md`（同目录，逐构件表；完整依赖图 `releaseRuntimeClasspath.json` 不入库，由 CI 每次重算，入库件为其摘要）。
-- 扫描器退出码为 fail-closed：判定不是 PASS 一律退出 1（含仅 dex 类未归属、风险字节 > 0）。
+- 扫描器退出码为 fail-closed：判定不是 PASS 一律退出 1（含仅 dex 类未归属、风险字节 > 0、许可证据被拒）；`--check` 只是显式写法（给出 `--baseline` 即比对基线）。
 
 ## 5. 工具有效性验证（证明扫描不是空转）
 
 | 验证 | 构造 | 期望 | 实测 |
 |---|---|---|---|
-| 自测 | 许可分类（含 CC-BY-SA / NC / ND、BSD-4-Clause、MIT+GPL 双许可均 fail-closed）/ 极小 dex 解析 / arsc 容错 / 基线漂移（家族 + 许可名）/ 归属函数 / 判定式（纯类缺席、风险字节）/ POM 证据索引（SHA-256 不符、文件缺失一律不进索引） | 全过 | PASS（0 failures） |
+| 自测 | 许可分类（含 CC-BY-SA / NC / ND、BSD-4-Clause、MIT+GPL 双许可均 fail-closed）/ 极小 dex 解析 / arsc 容错 / 基线漂移（家族 + 许可名）/ 归属函数 / 判定式（纯类缺席、风险字节）/ POM 证据索引（SHA-256 不符、文件缺失、`..`、绝对路径、符号链接、缺 SHA 一律被拒且不回退缓存；无记录坐标回退缓存并标 `pom-cache`；父 POM 经索引）| 全过 | PASS（0 failures） |
 | 变异 M1 | 在依赖图中注入一个 POM 声明 GPL-3.0 的构件 | FAIL，gplBytes > 0 | **FAIL，gpl=1，gplBytes=63,729** |
 | 变异 M2 | 从依赖图抽走 OkHttp（带资源文件） | 其 320 个类无法归属 → FAIL | **FAIL，未归属类 320** |
 | 变异 M2b（复审 P1-2 回归钉） | 从依赖图抽走 `guava:failureaccess`（**纯类 jar，无资源文件**） | 仅 dex 类未归属也必须 FAIL、退出码 1 | **FAIL，未归属类 2，退出码 1** |
 | 变异 M3 | 把 `okhttp3/` 加入禁入前缀 | 禁入命中 → FAIL | **FAIL** |
 | 对照 | 原始输入 | PASS，退出码 0 | **PASS** |
 | 基线负例 | 基线删一构件 + 把 Rhino 改记宽松 | 漂移 2 条 → 退出码 1 | **漂移 2，退出码 1** |
-| 证据缺席（CI 首跑回归钉） | `--gradle-cache` 指向不存在的目录（复现 runner 上无缓存 POM 的形态） | 许可证据来自 init script 取得的 POM → 仍 PASS、漂移 0 | **PASS，漂移 0，licenseSource = {pom 143, parent-pom 9}** |
+| 证据缺席（CI 首跑回归钉） | `--gradle-cache` 指向不存在的目录（复现 runner 上无缓存 POM 的形态） | 许可证据来自 init script 取得的 POM → 仍 PASS、漂移 0 | **PASS，漂移 0，pomEvidence 223/223，licenseSource = {pom 143, parent-pom 9}，cacheSourced 0** |
+| 证据被拒（独立复审 R1） | 篡改索引中 Rhino 的 POM 文件（追加 1 行），**且 Gradle 缓存里保留同坐标 POM 副本** | 不得用缓存副本「续命」→ FAIL | **FAIL，pomEvidence 222/223，rejected 1（sha256 mismatch），退出码 1** |
+| 证据目录整体缺失 | 删除 `poms/` 且缓存目录不存在 | 退到内嵌 LICENSE → 未分类 / 漂移 → FAIL | **FAIL（独立复审复现：unclassified 59、漂移 152，与 CI 首跑一致）** |
 
 ## 6. CI 自动复查
 
@@ -170,6 +179,7 @@ python3 tools/cleanroom_bytescan.py --self-test
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
+| 1.3 | 2027-01-02 | 独立复审（PASS WITH CONDITIONS）修正：被拒证据不回退缓存并 FAIL、路径 / 符号链接校验、`-ktx` 不再当 KMP 变体、抓取失败如实登记、工具拆出 `cleanroom_license.py`；措辞更正（产物 SHA 不同、钉住范围）；数字不变 |
 | 1.2 | 2027-01-02 | CI 首跑红灯根因修正：许可证据改为 init script 向仓库取得的 POM（223 份，SHA-256 钉住），不再依赖 Gradle 缓存布局；补「证据缺席」回归钉；数字不变 |
 | 1.1 | 2027-01-02 | 独立复审（PASS WITH CONDITIONS）修正：R 类按库包名归属刷新数字、补方法学限制、M2b 回归钉、CI 作业改为「独立门禁 PR」表述 |
 | 1.0 | 2027-01-02 | M7-PROD-GATE：v2 实产物字节扫描（v0.12.250）+ 工具 + 基线 + 变异验证；FG-2 维持 PENDING |

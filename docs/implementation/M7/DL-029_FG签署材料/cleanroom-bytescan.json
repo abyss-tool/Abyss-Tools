@@ -1,7 +1,7 @@
 {
  "schema": "abyss-cleanroom-bytescan-v2",
- "tool": "tools/cleanroom_bytescan.py@1.1",
- "generated": "2027-01-02T09:09:58Z",
+ "tool": "tools/cleanroom_bytescan.py@1.2",
+ "generated": "2027-01-02T00:00:00Z",
  "apk": {
   "file": "abyss-tools-v0.12.250.apk",
   "sha256": "8a10324be29c016fb80785717d73b1363aa8b0c85424ebdec02c26ccf444ddd1",
@@ -81,9 +81,15 @@
    ":plugin-sdk:plugin-api",
    ":vendor:backdrop"
   ],
+  "pomEvidenceSchema": "abyss-runtime-classpath-v2",
+  "pomEvidenceDeclared": 223,
   "pomEvidenceCount": 223,
+  "pomEvidenceRejected": {},
   "pomEvidenceSha256": "22a645b1422ec46b17e03c58b1d5ff2b9c4b3715059460078ac2675876adee91",
-  "modulesWithoutPom": []
+  "modulesWithoutPom": [],
+  "auxPomsWithoutEvidence": [
+   "org.jetbrains.kotlinx:kotlinx-coroutines:1.11.0"
+  ]
  },
  "method": [
   "依赖图：Gradle releaseRuntimeClasspath resolutionResult（含全部传递依赖与边）",

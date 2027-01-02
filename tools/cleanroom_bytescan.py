@@ -13,9 +13,11 @@
               AAR / 本仓的 res/<type>/<name>.xml；辅以二进制 AXML 字符串池类名；
   ─ resources.arsc / AndroidManifest.xml / baseline.prof → 构建生成物单列。
 
-许可判定：Gradle 缓存内每个构件的 POM <licenses>（逐文件登记）；POM 无许可段
-的按 tools/cleanroom_license_fallback.json 的证据表补判；仍不明的按
-UNCLASSIFIED 计入风险字节（fail-closed，不得记 0）。
+许可判定：init script 向仓库逐模块取得的 POM <licenses>（导出 JSON 同目录 poms/<sha256>.xml，
+读取前校验 SHA-256 与路径；被拒条目不回退 Gradle 缓存并使判定 FAIL）；POM 无许可段的先看
+Maven 父 POM / KMP 根 POM，再看构件内嵌 LICENSE，再按 tools/cleanroom_license_fallback.json
+的证据表补判；仍不明的按 UNCLASSIFIED 计入风险字节（fail-closed，不得记 0）。
+退出码 fail-closed：判定不是 PASS 一律退出 1（--check 只是显式写法，给出 --baseline 即比对基线）。
 
 用法：
   # 1) 导出 release 运行时闭包（Gradle init script，零编译）
@@ -51,8 +53,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
+# 许可判定 + 证据解析（N-ENG-012 文件长度纪律：由本文件拆出；脚本直接运行时 tools/ 已在 sys.path）
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cleanroom_license import (  # noqa: E402
+    FAMILY_SEVERITY, GPL_PATTERNS, PERMISSIVE_PATTERNS, PomIndex, SPDX_CANON, WEAK_COPYLEFT_PATTERNS,
+    classify_license, embedded_license, find_pom, load_pom_index, pick_license, pom_licenses, pom_parent,
+    pom_set_digest, resolve_license,
+)
+
 TOOL = "tools/cleanroom_bytescan.py"
-TOOL_VERSION = "1.1"  # 1.1：许可证据 POM 索引（CI 首跑教训）+ licenseSources
+TOOL_VERSION = "1.2"  # 1.2：证据索引 fail-closed（被拒不回退缓存）+ 许可模块拆出；1.1：POM 索引 + licenseSources
 SCHEMA = "abyss-cleanroom-bytescan-v2"
 # v1：依赖图 + 构件文件；v2 起附带 init script 向仓库取得的许可证据 POM（poms/<sha256>.xml）。
 # 两者都可扫描，但只有 v2 的 POM 证据与机器 / 缓存布局无关（CI 首跑教训）。
@@ -67,74 +77,6 @@ VENDORED_PREFIXES = {"com/kyant/backdrop/": ("vendor:backdrop", "Apache-2.0（ve
 GENERATED_PACKAGE_PREFIXES = ("appfunctions_aggregated_deps/",)  # androidx.appfunctions KSP 生成
 REPO_ROOT = Path(__file__).resolve().parent.parent
 FALLBACK_TABLE = REPO_ROOT / "tools" / "cleanroom_license_fallback.json"
-
-# ── 许可家族判定 ─────────────────────────────────────────────────────────────
-GPL_PATTERNS = [
-    r"\bGPL-?[23]\.0\b", r"\bLGPL-?[23]\.[0-9]\b", r"\bAGPL-?[13]\.0\b",
-    r"\bGNU (Lesser |Affero )?General Public License\b",
-    r"licenses/(lgpl|gpl|agpl)", r"opensource\.org/licenses/(GPL|LGPL|AGPL)",
-    r"gnu\.org/licenses/(old-)?(lgpl|gpl|agpl)",
-]
-WEAK_COPYLEFT_PATTERNS = [
-    r"\bMPL-?[12](\.0|\.1)?\b", r"Mozilla Public License", r"\bCDDL\b", r"Common Development",
-    r"\bEPL-?[12](\.0)?\b", r"Eclipse Public License", r"\bCPL\b", r"Common Public License",
-]
-PERMISSIVE_PATTERNS = [
-    r"\bApache(\s+Software)?\s+Licen[sc]e\b", r"Apache-2\.0", r"http://www\.apache\.org/licenses/LICENSE-2\.0",
-    r"\bMIT\b", r"\bBSD(-| )?([23])?-Clause\b", r"\bBSD\b(?!.*GNU)(?![- ]4)",
-    r"\bISC\b", r"\b0BSD\b", r"\bCC0\b", r"\bCC-BY-(?!SA|NC|ND)(\d\.\d)?\b", r"Public Domain", r"public domain",
-    # 注：CC-BY-SA（共享性）/ CC-BY-NC（非商业）/ CC-BY-ND（禁改）都不是宽松许可——
-    # 故意不列入任何家族，落到 UNCLASSIFIED（fail-closed：计入风险字节、CI 红灯、须人工裁决）。
-    r"\bOFL-?1\.1\b", r"SIL Open Font License", r"Unicode-DFS", r"\bUnlicense\b",
-    r"\bZlib\b", r"\bBSL-?1\.0\b", r"Boost Software License", r"\bPython-2\.0\b",
-]
-# 显式 SPDX 标识（fallback 表 / POM <name> 直接给 SPDX 时命中）
-SPDX_CANON = {
-    "Apache-2.0": "PERMISSIVE", "MIT": "PERMISSIVE", "BSD-2-Clause": "PERMISSIVE",
-    "BSD-3-Clause": "PERMISSIVE", "ISC": "PERMISSIVE", "0BSD": "PERMISSIVE", "CC0-1.0": "PERMISSIVE",
-    "CC-BY-4.0": "PERMISSIVE", "OFL-1.1": "PERMISSIVE", "Unicode-DFS-2016": "PERMISSIVE",
-    "Unlicense": "PERMISSIVE", "Zlib": "PERMISSIVE", "BSL-1.0": "PERMISSIVE",
-    "MPL-1.0": "WEAK_COPYLEFT", "MPL-1.1": "WEAK_COPYLEFT", "MPL-2.0": "WEAK_COPYLEFT",
-    "CDDL-1.0": "WEAK_COPYLEFT", "CDDL-1.1": "WEAK_COPYLEFT", "EPL-1.0": "WEAK_COPYLEFT",
-    "EPL-2.0": "WEAK_COPYLEFT", "CPL-1.0": "WEAK_COPYLEFT",
-    "GPL-2.0": "GPL_FAMILY", "GPL-2.0-only": "GPL_FAMILY", "GPL-2.0-or-later": "GPL_FAMILY",
-    "GPL-3.0": "GPL_FAMILY", "GPL-3.0-only": "GPL_FAMILY", "GPL-3.0-or-later": "GPL_FAMILY",
-    "LGPL-2.0": "GPL_FAMILY", "LGPL-2.1": "GPL_FAMILY", "LGPL-3.0": "GPL_FAMILY",
-    "AGPL-3.0": "GPL_FAMILY", "AGPL-1.0": "GPL_FAMILY",
-}
-
-
-def classify_license(name: str, url: str = "") -> Tuple[str, str]:
-    """返回 (family, matched_label)。family ∈ GPL_FAMILY / WEAK_COPYLEFT / PERMISSIVE / UNCLASSIFIED。"""
-    text = f"{name} {url}".strip()
-    low = text.lower()
-    # 最先判著佐权：文本含 GPL / LGPL / AGPL 字样（含「MIT and GPL」双许可、GPLv2 + exception 词形）
-    # 一律按 GPL 家族处理（fail-closed）——不得被后面的 MIT/Apache 宽松匹配抢先放行
-    if re.search(r"\b(GPL|LGPL|AGPL)v?[0-9.]*\b|\bGPL\b", text, re.I):
-        return "GPL_FAMILY", "GPL"
-    if re.search(r"\bBSD[- ]4(-Clause)?\b|\b4-Clause BSD\b|advertising clause", text, re.I):
-        return "UNCLASSIFIED", "bsd-4-clause"  # 广告条款须人工裁决
-    for pat in GPL_PATTERNS:
-        if re.search(pat, text, re.I):
-            spdx = "LGPL" if ("lesser" in low or "lgpl" in low) else ("AGPL" if ("affero" in low or "agpl" in low) else "GPL")
-            return "GPL_FAMILY", spdx
-    for spdx, fam in SPDX_CANON.items():
-        if fam == "WEAK_COPYLEFT" and re.search(r"(?<![A-Za-z0-9-])" + re.escape(spdx) + r"(?![A-Za-z0-9.])", text, re.I):
-            return "WEAK_COPYLEFT", spdx
-    for pat in WEAK_COPYLEFT_PATTERNS:
-        if re.search(pat, text, re.I):
-            return "WEAK_COPYLEFT", "MPL/CDDL/EPL"
-    for spdx, fam in SPDX_CANON.items():
-        if fam == "PERMISSIVE" and re.search(r"(?<![A-Za-z0-9-])" + re.escape(spdx) + r"(?![A-Za-z0-9.])", text, re.I):
-            return "PERMISSIVE", spdx
-    if re.search(r"\bCC-(BY|ZERO)[A-Z-]*-(SA|NC|ND)\b|ShareAlike|NonCommercial|NoDeriv", text, re.I) \
-            and not re.search(r"^CC0\b", text.strip(), re.I):
-        return "UNCLASSIFIED", "cc-restrictive"
-    for pat in PERMISSIVE_PATTERNS:
-        if re.search(pat, text, re.I):
-            return "PERMISSIVE", "Apache-2.0/MIT/BSD-family"
-    return "UNCLASSIFIED", "unclassified"
-
 
 # ── DEX 解析 ────────────────────────────────────────────────────────────────
 @dataclass
@@ -540,174 +482,6 @@ def index_artifact(art: Artifact):
                     art.hashes[sha256_bytes(b)] = n
 
 
-# ── 许可解析 ────────────────────────────────────────────────────────────────
-def load_pom_index(classpath_json: Path) -> Tuple[Dict[str, Path], Dict[str, str]]:
-    """classpath JSON（abyss-runtime-classpath-v2）的 poms: {gav: {sha256, file}} → ({gav: 路径}, {gav: sha256})。
-
-    POM 由 init script 向仓库逐个取得并落在 JSON 同目录的 poms/ 下；读取时逐文件校验 SHA-256，
-    不符者不进索引（fail-closed：证据文件被改动就不能当许可证据）。
-    """
-    try:
-        data = json.loads(classpath_json.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}, {}
-    index: Dict[str, Path] = {}
-    digests: Dict[str, str] = {}
-    for gav, rec in (data.get("poms") or {}).items():
-        if not isinstance(rec, dict) or not rec.get("file"):
-            continue
-        p = classpath_json.parent / rec["file"]
-        if not p.is_file():
-            continue
-        if rec.get("sha256") and sha256_bytes(p.read_bytes()) != rec["sha256"]:
-            continue
-        index[gav] = p
-        digests[gav] = rec.get("sha256", "")
-    return index, digests
-
-
-def pom_set_digest(digests: Dict[str, str]) -> str:
-    """POM 证据集合指纹：对 (gav, sha256) 排序后逐行哈希——入库摘要可据此钉住「看的是哪些 POM」。"""
-    if not digests:
-        return ""
-    lines = "\n".join(f"{g} {digests[g]}" for g in sorted(digests))
-    return hashlib.sha256(lines.encode("utf-8")).hexdigest()
-
-
-def find_pom(pom_index: Dict[str, Path], gradle_cache: Path, group: str, name: str, version: str) -> Optional[Path]:
-    """POM 定位：① init script 取得的证据文件（与缓存布局 / HOME 无关）→ ② Gradle 缓存目录（本地手工复跑的回退）。"""
-    hit = pom_index.get(f"{group}:{name}:{version}")
-    if hit is not None:
-        return hit
-    d = gradle_cache / group / name / version
-    if not d.is_dir():
-        return None
-    cands = sorted(d.rglob(f"{name}-{version}.pom"))
-    return cands[0] if cands else None
-
-
-def pom_licenses(pom: Path) -> list:
-    try:
-        txt = pom.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return []
-    out = []
-    for m in re.finditer(r"<license>(.*?)</license>", txt, re.S):
-        block = m.group(1)
-        n = re.search(r"<name>(.*?)</name>", block, re.S)
-        u = re.search(r"<url>(.*?)</url>", block, re.S)
-        out.append({"name": (n.group(1).strip() if n else ""), "url": (u.group(1).strip() if u else "")})
-    return out
-
-
-def pom_parent(pom: Path) -> Optional[Tuple[str, str, str]]:
-    txt = pom.read_text(encoding="utf-8", errors="replace")
-    m = re.search(r"<parent>(.*?)</parent>", txt, re.S)
-    if not m:
-        return None
-    blk = m.group(1)
-    def tag(t):
-        mm = re.search(rf"<{t}>(.*?)</{t}>", blk, re.S)
-        return mm.group(1).strip() if mm else None
-    g, n, v = tag("groupId"), tag("artifactId"), tag("version")
-    return (g, n, v) if g and n and v else None
-
-
-def embedded_license(art: Artifact) -> list:
-    """构件文件内自带的许可 / NOTICE 文本（META-INF/LICENSE*、顶层 LICENSE*）→ [(entry, sha256, head_text)]。"""
-    out = []
-    try:
-        with art.open() as z:
-            for n in z.namelist():
-                base = n.rsplit("/", 1)[-1].upper()
-                if n.endswith("/") or not base.startswith(("LICENSE", "NOTICE", "LICENCE", "COPYING")):
-                    continue
-                if not (n.startswith("META-INF/") or "/" not in n):
-                    continue
-                data = z.read(n)
-                out.append((n, sha256_bytes(data), data[:4096].decode("utf-8", "replace")))
-    except (zipfile.BadZipFile, OSError):
-        pass
-    return out
-
-
-FAMILY_SEVERITY = {"UNCLASSIFIED": 4, "GPL_FAMILY": 3, "WEAK_COPYLEFT": 2, "PERMISSIVE": 1}
-
-
-def pick_license(lic: list, evidence: str) -> tuple:
-    """多许可 POM：逐条分类，取最严格者（GPL / 未分类 > 弱著佐权 > 宽松）——不得只看第一条（复审 P3-14）。"""
-    best = None
-    for entry in lic:
-        fam, spdx = classify_license(entry["name"], entry["url"])
-        if best is None or FAMILY_SEVERITY[fam] > FAMILY_SEVERITY[best[2]]:
-            best = (entry["name"], entry["url"], fam, spdx)
-    return best[0], best[1], best[2], best[3], evidence
-
-
-def resolve_license(art: Artifact, pom_index: Dict[str, Path], gradle_cache: Path, fallback: dict) -> None:
-    """许可证据优先级：自身 POM → 父 POM（Maven 继承，最多 3 级）→ KMP 根模块 POM → 构件内嵌 LICENSE → 证据表 → UNCLASSIFIED。"""
-    pom = find_pom(pom_index, gradle_cache, art.group, art.name, art.version)
-    lic = pom_licenses(pom) if pom else []
-    if lic:
-        art.license_name, art.license_url, art.license_family, art.license_spdx, art.license_evidence = \
-            pick_license(lic, f"POM <licenses> ({pom.name})" + (f"，{len(lic)} 项取最严格" if len(lic) > 1 else ""))
-        art.license_source = "pom"
-        return
-    # 父 POM（Maven 许可继承）
-    seen = {art.gav}
-    cur = pom
-    for _ in range(3):
-        par = pom_parent(cur) if cur else None
-        if not par or ":".join(par) in seen:
-            break
-        seen.add(":".join(par))
-        pp = find_pom(pom_index, gradle_cache, *par)
-        if not pp:
-            break
-        lic = pom_licenses(pp)
-        if lic:
-            art.license_name, art.license_url, art.license_family, art.license_spdx, art.license_evidence = \
-                pick_license(lic, f"POM <parent> {':'.join(par)} <licenses> ({pp.name})")
-            art.license_source = "parent-pom"
-            return
-        cur = pp
-    for suffix in ("-android", "-jvm", "-java8", "-ktx"):
-        if art.name.endswith(suffix):
-            rp = find_pom(pom_index, gradle_cache, art.group, art.name[: -len(suffix)], art.version)
-            lic = pom_licenses(rp) if rp else []
-            if lic:
-                art.license_name, art.license_url, art.license_family, art.license_spdx, art.license_evidence = \
-                    pick_license(lic, f"POM <licenses> of {rp.name}")
-                art.license_source = "kmp-root-pom"
-                return
-    # 构件内嵌 LICENSE / NOTICE（比 POM 更贴近二进制本体）
-    for entry, digest, head in embedded_license(art):
-        fam, spdx = classify_license(head, "")
-        if fam != "UNCLASSIFIED":
-            art.license_name = spdx
-            art.license_url = ""
-            art.license_family, art.license_spdx = fam, spdx
-            art.license_evidence = f"embedded {entry} (sha256 {digest[:12]})"
-            art.license_source = "embedded"
-            return
-    for rule in fallback.get("rules", []):
-        if rule.get("gav") == art.gav or (rule.get("group") == art.group and rule.get("name") in (None, art.name)):
-            art.license_name = rule["license"]
-            art.license_url = rule.get("url", "")
-            art.license_source = "fallback"
-            # 证据表只提供「许可名 + 来源」，家族一律由许可文本推导——表里不允许直写 family（防绕过）
-            fam, spdx = classify_license(rule["license"], rule.get("url", ""))
-            if fam == "UNCLASSIFIED":
-                art.license_family = "UNCLASSIFIED"
-                art.license_evidence = f"fallback table entry for {art.gav} does not name a recognizable license"
-                return
-            art.license_family, art.license_spdx = fam, spdx
-            art.license_evidence = f"fallback table: {rule.get('evidence', '')}（POM 无许可段：{pom.name if pom else '无 POM'}）"
-            return
-    art.license_family = "UNCLASSIFIED"
-    art.license_source = "none"
-    art.license_evidence = f"POM 无许可段（{pom.name if pom else '无 POM'}）且无证据表规则"
-
 
 # ── 归属核心 ────────────────────────────────────────────────────────────────
 GENERATED_R = re.compile(r"^(?:.*/)?R(?:\$[^/]*)?$")
@@ -772,7 +546,8 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
     cp = json.loads(classpath_json.read_text(encoding="utf-8"))
     if cp.get("schema") not in CLASSPATH_SCHEMAS_ACCEPTED:
         raise SystemExit(f"classpath schema 不符：期望 {CLASSPATH_SCHEMAS_ACCEPTED}，实际 {cp.get('schema')}")
-    pom_index, pom_digests = load_pom_index(classpath_json)
+    pom_index = load_pom_index(classpath_json)
+    pom_digests = pom_index.digests
     arts = []
     for a in cp["artifacts"]:
         p = Path(a["file"])
@@ -1005,7 +780,7 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
     risky_bytes = float(unattr.get("dexOwned", 0) + unattributed_entry_bytes)
     risky_bytes += families.get("UNCLASSIFIED", {}).get("estimatedBytes", 0.0) if "UNCLASSIFIED" in families else 0.0
     fail_reasons = verdict_fail_reasons(gpl_artifacts, unclassified, unattributed_classes, unattributed,
-                                          forbid_hits, xml_ambiguous, risky_bytes)
+                                          forbid_hits, xml_ambiguous, risky_bytes, pom_index.rejected)
     if unattributed or unattributed_classes or forbid_hits:
         fail_reasons = [r for r in fail_reasons if r != "存在未归属 / 禁入前缀命中"] + [
             f"未归属 dex 类 {len(unattributed_classes)} 个 / 未归属条目 {len(unattributed)} 个；禁入前缀命中 {sum(forbid_hits.values())} 类"]
@@ -1023,8 +798,12 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
                       "moduleCount": cp.get("moduleCount"), "artifactFileCount": cp.get("artifactCount"),
                       "projectModuleCount": len(cp.get("projects", [])), "edgeCount": cp.get("edgeCount"),
                       "projects": cp.get("projects", []),
-                      "pomEvidenceCount": len(pom_index), "pomEvidenceSha256": pom_set_digest(pom_digests),
-                      "modulesWithoutPom": cp.get("pomMissing", []) if cp.get("schema") != "abyss-runtime-classpath-v1" else None},
+                      "pomEvidenceSchema": cp.get("schema"),
+                      "pomEvidenceDeclared": pom_index.declared, "pomEvidenceCount": len(pom_index.index),
+                      "pomEvidenceRejected": dict(sorted(pom_index.rejected.items())),
+                      "pomEvidenceSha256": pom_set_digest(pom_digests),
+                      "modulesWithoutPom": cp.get("pomMissing", []) if cp.get("schema") != "abyss-runtime-classpath-v1" else None,
+                      "auxPomsWithoutEvidence": cp.get("pomMissingAux", []) if cp.get("schema") != "abyss-runtime-classpath-v1" else None},
         "method": [
             "依赖图：Gradle releaseRuntimeClasspath resolutionResult（含全部传递依赖与边）",
             "构件文件：分离配置复刻属性解析出的实际 AAR/JAR（SHA-256 逐文件登记）",
@@ -1098,6 +877,7 @@ def classpath_summary(classpath_json: Path) -> dict:
         "duplicateResolutions": cp.get("duplicateResolutions", 0), "edgeCount": cp.get("edgeCount"),
         "edgeListSha256": hashlib.sha256("\n".join(edges).encode("utf-8")).hexdigest(),
         "pomEvidenceCount": cp.get("pomCount"), "modulesWithoutPom": cp.get("pomMissing", []),
+        "auxPomsWithoutEvidence": cp.get("pomMissingAux", []),
         "pomEvidenceSha256": pom_set_digest({g: r.get("sha256", "") for g, r in (cp.get("poms") or {}).items()}),
         "projects": cp.get("projects", []),
         "artifacts": [{"gav": f"{a['group']}:{a['artifact']}:{a['version']}", "extension": a["extension"],
@@ -1108,7 +888,7 @@ def classpath_summary(classpath_json: Path) -> dict:
 
 # ── 基线漂移 ────────────────────────────────────────────────────────────────
 def verdict_fail_reasons(gpl_artifacts: list, unclassified: list, unattributed_classes: list, unattributed: list,
-                         forbid_hits: dict, ambiguous: list, risky_bytes: float) -> list:
+                         forbid_hits: dict, ambiguous: list, risky_bytes: float, rejected: Optional[dict] = None) -> list:
     """判定式（纯函数，自测用）：GPL 家族构件 / 未分类构件 / 任何未归属（含仅 dex 类未归属）/ 禁入前缀 / 歧义 / 风险字节 任一 > 0 即 FAIL。"""
     reasons = []
     if gpl_artifacts:
@@ -1121,6 +901,8 @@ def verdict_fail_reasons(gpl_artifacts: list, unclassified: list, unattributed_c
         reasons.append(f"归属歧义 {len(ambiguous)} 条")
     if risky_bytes > 0:
         reasons.append("风险字节 > 0")
+    if rejected:
+        reasons.append(f"许可证据被拒 {len(rejected)} 条（SHA-256 不符 / 路径非法 / 文件缺失——不回退缓存）")
     return reasons
 
 
@@ -1162,7 +944,7 @@ def render_markdown(result: dict, baseline_drift: list, classpath_source: str) -
         f"- 扫描时间：{result['generated']}　工具：`{result['tool']}`",
         f"- 产物：`{a['file']}`（{a['bytes']:,} 字节；SHA-256 `{a['sha256']}`；versionName {a['versionName']} / versionCode {a['versionCode']}）",
         f"- 依赖图：`{result['classpath']['configuration']}`（Gradle {result['classpath']['gradleVersion']}）：{result['classpath']['moduleCount']} 个模块构件 / {result['classpath']['artifactFileCount']} 个实际文件 / {result['classpath']['projectModuleCount']} 个项目内模块 / {result['classpath']['edgeCount']} 条依赖边；来源 `{classpath_source}`",
-        f"- 许可来源：init script 向仓库取得的 POM `{result['classpath'].get('pomEvidenceCount', 0)}` 份（证据集合 SHA-256 `{result['classpath'].get('pomEvidenceSha256') or '—'}`）；分布 {result['summary']['licenseSources']}；缺段按构件内嵌 LICENSE → `tools/cleanroom_license_fallback.json` 证据表；仍不明 = UNCLASSIFIED",
+        f"- 许可来源：init script 向仓库取得的 POM `{result['classpath'].get('pomEvidenceCount', 0)}` 份（声明 {result['classpath'].get('pomEvidenceDeclared', 0)}，被拒 {len(result['classpath'].get('pomEvidenceRejected') or {})}；证据集合 SHA-256 `{result['classpath'].get('pomEvidenceSha256') or '—'}`）；分布 {result['summary']['licenseSources']}；缺段按构件内嵌 LICENSE → `tools/cleanroom_license_fallback.json` 证据表；仍不明 = UNCLASSIFIED",
         "",
         "## 1. 判定",
         "",
@@ -1326,7 +1108,8 @@ def self_test() -> int:
     check("verdict: risky bytes must FAIL", verdict_fail_reasons([], [], [], [], {}, [], 178.0) != [])
     check("verdict: clean input passes", verdict_fail_reasons([], [], [], [], {}, [], 0.0) == [])
 
-    # 4b) POM 证据索引（CI 首跑教训：许可证据不得依赖缓存布局）：SHA-256 不符 / 文件缺失 → 不进索引（fail-closed）
+    # 4b) POM 证据索引（CI 首跑教训 + 复审 R1/R2/R3）：SHA-256 不符 / 缺失 / 路径非法 / 符号链接 → 进 rejected，
+    #     不回退缓存；索引无记录的坐标才允许回退缓存（来源 *-cache）；被拒清单使判定 FAIL。
     import tempfile
     with tempfile.TemporaryDirectory() as td:
         cpj = Path(td) / "cp.json"
@@ -1335,17 +1118,63 @@ def self_test() -> int:
         good.write_text("<project><licenses><license><name>MIT License</name></licenses></project>", encoding="utf-8")
         bad = Path(td) / "poms" / "b.xml"
         bad.write_text("<project/>", encoding="utf-8")
+        outside = Path(td) / "evil.xml"
+        outside.write_text("<project/>", encoding="utf-8")
+        (Path(td) / "poms" / "link.xml").symlink_to(outside)
+        # 伪造缓存：g:a:1 的缓存副本存在——被拒后不得用它「续命」；g:z:9 索引无记录 → 允许回退
+        cache = Path(td) / "cache"
+        cdir = cache / "g" / "a" / "1" / "abc"
+        cdir.mkdir(parents=True)
+        (cdir / "a-1.pom").write_text("<project><licenses><license><name>MIT License</name></licenses></project>", encoding="utf-8")
         cpj.write_text(json.dumps({"schema": CLASSPATH_SCHEMA, "poms": {
             "g:a:1": {"sha256": sha256_bytes(good.read_bytes()), "file": "poms/a.xml"},
             "g:b:1": {"sha256": "0" * 64, "file": "poms/b.xml"},
-            "g:c:1": {"sha256": "1" * 64, "file": "poms/missing.xml"}}}), encoding="utf-8")
-        idx, dig = load_pom_index(cpj)
-        check("pom index: matching sha256 accepted", idx.get("g:a:1") == good)
-        check("pom index: sha256 mismatch rejected", "g:b:1" not in idx)
-        check("pom index: missing file rejected", "g:c:1" not in idx)
-        check("pom index: empty file list tolerated", load_pom_index(Path(td) / "nope.json") == ({}, {}))
-        check("pom index: find_pom prefers index over cache", find_pom(idx, Path(td) / "nocache", "g", "a", "1") == good)
-        check("pom index: find_pom falls back to cache dir", find_pom({}, Path(td) / "nocache", "g", "a", "1") is None)
+            "g:c:1": {"sha256": "1" * 64, "file": "poms/missing.xml"},
+            "g:d:1": {"sha256": "2" * 64, "file": "poms/../evil.xml"},
+            "g:e:1": {"sha256": sha256_bytes(outside.read_bytes()), "file": str(outside)},
+            "g:f:1": {"sha256": sha256_bytes(outside.read_bytes()), "file": "poms/link.xml"},
+            "g:h:1": {"file": "poms/a.xml"}}}), encoding="utf-8")
+        idx = load_pom_index(cpj)
+        check("pom index: matching sha256 accepted", idx.index.get("g:a:1") == good and idx.digests.get("g:a:1"))
+        check("pom index: sha256 mismatch rejected", idx.rejected.get("g:b:1") == "sha256 mismatch")
+        check("pom index: missing file rejected", "g:c:1" in idx.rejected)
+        check("pom index: .. path rejected", "g:d:1" in idx.rejected and "g:d:1" not in idx.index)
+        check("pom index: absolute path rejected", "g:e:1" in idx.rejected and "g:e:1" not in idx.index)
+        check("pom index: symlink rejected", "g:f:1" in idx.rejected and "g:f:1" not in idx.index)
+        check("pom index: record without sha256 rejected", "g:h:1" in idx.rejected and "g:h:1" not in idx.index)
+        check("pom index: declared count counts every record", idx.declared == 7 and len(idx.index) == 1 and len(idx.rejected) == 6)
+        empty = load_pom_index(Path(td) / "nope.json")
+        check("pom index: missing classpath JSON tolerated (empty)", empty.index == {} and empty.rejected == {})
+        # find_pom：索引命中 / 被拒不回退（即使缓存里有）/ 无记录才回退缓存 / 两处都没有
+        check("pom index: find_pom prefers index", find_pom(idx, cache, "g", "a", "1") == (good, "index"))
+        rejected_idx = load_pom_index(cpj)
+        check("pom index: rejected entry never falls back to cache", find_pom(rejected_idx, cache, "g", "b", "1") == (None, "rejected"))
+        cached = find_pom(idx, cache, "g", "a", "9")  # 索引无记录、缓存也无
+        check("pom index: absent everywhere → None", cached == (None, "absent"))
+        (cache / "g" / "z" / "9" / "abc").mkdir(parents=True)
+        (cache / "g" / "z" / "9" / "abc" / "z-9.pom").write_text("<project/>", encoding="utf-8")
+        check("pom index: no record → cache fallback allowed and labelled",
+              find_pom(idx, cache, "g", "z", "9") == (cache / "g" / "z" / "9" / "abc" / "z-9.pom", "cache"))
+        # 被拒清单进判定：缓存里有副本也不能 PASS（复审 R1 场景）
+        check("verdict: rejected POM evidence must FAIL even if cache has a copy",
+              any("被拒" in r for r in verdict_fail_reasons([], [], [], [], {}, [], 0.0, {"g:b:1": "sha256 mismatch"})))
+        # 父 POM 经索引：构造 g:k:1 自身 POM 无许可段、父 POM g:p:1 在索引里
+        (Path(td) / "poms" / "k.xml").write_text("<project><parent><groupId>g</groupId><artifactId>p</artifactId><version>1</version></parent></project>", encoding="utf-8")
+        (Path(td) / "poms" / "p2.xml").write_text("<project><licenses><license><name>The Apache Software License, Version 2.0</name></license></licenses></project>", encoding="utf-8")
+        cpj2 = Path(td) / "cp2.json"
+        cpj2.write_text(json.dumps({"schema": CLASSPATH_SCHEMA, "poms": {
+            "g:k:1": {"sha256": sha256_bytes((Path(td) / "poms" / "k.xml").read_bytes()), "file": "poms/k.xml"},
+            "g:p:1": {"sha256": sha256_bytes((Path(td) / "poms" / "p2.xml").read_bytes()), "file": "poms/p2.xml"}}}), encoding="utf-8")
+        art = Artifact("g", "k", "1", "jar", "", Path(td) / "k.jar", "x", 0)
+        resolve_license(art, load_pom_index(cpj2), Path(td) / "nocache", {"rules": []})
+        check("resolve_license: parent POM via index labelled parent-pom",
+              art.license_source == "parent-pom" and art.license_family == "PERMISSIVE")
+        # 索引整体缺失（v1 形态）→ 回退缓存并标 pom-cache（不冒充 index）
+        (cache / "g" / "q" / "1" / "abc").mkdir(parents=True)
+        (cache / "g" / "q" / "1" / "abc" / "q-1.pom").write_text("<project><licenses><license><name>MIT License</name></license></licenses></project>", encoding="utf-8")
+        art2 = Artifact("g", "q", "1", "jar", "", Path(td) / "q.jar", "x", 0)
+        resolve_license(art2, load_pom_index(Path(td) / "nope.json"), cache, {"rules": []})
+        check("resolve_license: cache fallback labelled pom-cache", art2.license_source == "pom-cache")
         check("pom set digest: deterministic and content-bound",
               pom_set_digest({"x:1": "aa", "y:2": "bb"}) == pom_set_digest({"y:2": "bb", "x:1": "aa"}) != pom_set_digest({"x:1": "aa", "y:2": "cc"}))
     check("verdict: GPL artifact must FAIL", verdict_fail_reasons(["g:b:1"], [], [], [], {}, [], 0.0) != [])
@@ -1425,11 +1254,17 @@ def main(argv=None) -> int:
         print(f"markdown written: {args.out_md}")
     s = result["summary"]
     src = s["licenseSources"]
-    pom_sourced = src.get("pom", 0) + src.get("parent-pom", 0) + src.get("kmp-root-pom", 0)
+    pom_sourced = sum(v for k, v in src.items() if k.startswith(("pom", "parent-pom", "kmp-root-pom")))
+    rejected = result["classpath"].get("pomEvidenceRejected") or {}
+    cache_sourced = sum(v for k, v in src.items() if k.endswith("-cache"))
     print(f"verdict: {s['verdictTechnical']} | components={s['componentCount']} gpl={len(s['gplFamilyArtifacts'])} "
           f"gplBytes={s['gplBytes']} weak={len(s['weakCopyleftArtifacts'])} unclassified={len(s['unclassifiedArtifacts'])} "
           f"unattributed={s['attribution']['entriesUnattributed']}/{s['attribution']['classesUnattributed']} drift={len(drift)} "
-          f"| licenseSource={src}")
+          f"| licenseSource={src} pomEvidence={result['classpath'].get('pomEvidenceCount', 0)}"
+          f"/{result['classpath'].get('pomEvidenceDeclared', 0)} rejected={len(rejected)} cacheSourced={cache_sourced}")
+    if rejected:
+        print(f"WARNING: {len(rejected)} POM evidence entries REJECTED (no cache fallback; verdict FAIL): "
+              + "; ".join(f"{g} ({r})" for g, r in list(rejected.items())[:10]))
     if s["componentCount"] and pom_sourced == 0:
         # CI 首跑（run 53273804749）就是这种形态：152/152「无 POM」——是许可证据没拿到，不是许可真的变了
         print("WARNING: 0 licenses sourced from POM — POM evidence unavailable (classpath JSON without poms/ or "
