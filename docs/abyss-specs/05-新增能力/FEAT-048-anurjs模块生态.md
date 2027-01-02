@@ -79,7 +79,10 @@ MIME：`application/vnd.anur.module+zip`。
 要用户在「模块仓库」页签里点「安装（无需下载）」；三个带 L1 写能力的模块自选才装是刻意的。
 第二批（2027-01-02 晚）：再增四个全 L0 的随包自选模块（提示音与震动试听 / 猜数字 / 开发者状态速查 / 应用版本速查），
 固定表 `PINS` 与 `OPT_IN_IDS` 同步为 10 项。
-`validate_anur.py` 门禁对十个包一视同仁（签名 / 资产字节 / 固定表三者不漂移）。
+第三批（2027-01-02 晚）：再增六个随包自选模块（充电常亮 L1 / 显示密度 L1 / 应用统计 / 通知测试 / 久坐提醒 `interval:60m` /
+公网 IP 查询，全部 L0 或自动回滚的 L1），固定表 16 项。宿主语言预算的 JavaScript 上限随之由 2% 调到 5%（N-LANG-001 §9 D-4，
+目录白名单不变）。「模块仓库」页签搜索框下方有开发者入口（写一个模块 / 投稿我的模块，`AnurDeveloperLinks`）。
+`validate_anur.py` 门禁对十六个包一视同仁（签名 / 资产字节 / 固定表三者不漂移）。
 
 在线模块仓库（2027-01-01）：官方注册表 [`abyss-tool/Abyss-Modules`](https://github.com/abyss-tool/Abyss-Modules)
 （对标 MCP 官方 registry + servers）的 `registry.json`（`anur-registry-v1`，DC-022 §9）是「模块仓库」页签的
@@ -138,7 +141,7 @@ MIME：`application/vnd.anur.module+zip`。
 ## 9. 工具与示例
 
 `tools/anur_tool.py`（keygen/build/verify，纯标准库 RFC 8032 Ed25519，可复现构建）；
-`samples/anur/` 十个官方模块随 APK 内置（固定哈希表）。首启自动装的两个（v1.2.0）：一键提速 = L1 + 回滚，
+`samples/anur/` 十六个官方模块随 APK 内置（固定哈希表）。首启自动装的两个（v1.2.0）：一键提速 = L1 + 回滚，
 卡片带档位下拉与按钮、三组参数预设（柔和 0.75 / 均衡 0.5 / 急速 0.25），清单声明 `fallback` ——
 没有 Shizuku / Root 时脚本读到降级标记改走演示分支，一条设置都不写；电量播报 = L0 + 间隔，
 卡片带播报按钮。随包自选的四个（v1.0.0，2027-01-02）：音量预设（`media.volume` ×3 路 + 预设 + 降级）、
