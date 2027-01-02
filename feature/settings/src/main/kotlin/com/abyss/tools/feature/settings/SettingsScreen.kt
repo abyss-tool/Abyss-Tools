@@ -1,6 +1,8 @@
 // 设置外壳：入口列表页 + 分区路由 + 公共页头。N-ENG-012 拆分批瘦身（分区实现见各 *SectionPage / 卡片文件）。
 package com.abyss.tools.feature.settings
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,7 +68,7 @@ fun SettingsScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp)) {
-                Spacer(Modifier.size(10.dp))
+                Spacer(Modifier.size(12.dp))
                 Text(
                     text = "设置",
                     style = MaterialTheme.typography.headlineSmall,
@@ -73,7 +76,13 @@ fun SettingsScreen(
                     // N-UI-002 FR-003：标题显式取色（onSurface）
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                Spacer(Modifier.size(10.dp))
+                Spacer(Modifier.size(2.dp))
+                Text(
+                    text = "账号 · 外观 · 权限 · 更新",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(12.dp))
             }
 
             LazyColumn(
@@ -83,7 +92,7 @@ fun SettingsScreen(
                     end = 20.dp,
                     bottom = bottomClearance,
                 ),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // 顶部账号卡片：头像 + 登录态 + 入口（未绑定给引导，已绑定显示昵称）
                 item(key = "settings-account-card") {
@@ -93,21 +102,31 @@ fun SettingsScreen(
                             onOpenAccount = { onOpenSection(SettingsSections.ACCOUNT) },
                         )
                     }
-                    Spacer(Modifier.size(6.dp))
                 }
-                // 分区入口卡（FEAT-035）：错峰 Box 只包卡片（标题在页头，
-                // 不与卡片同框 —— v0.9.x「文字重叠」病灶防线）。
-                items(
-                    count = SettingsSections.ALL.size,
-                    key = { index -> "section-${SettingsSections.ALL[index].id}" },
-                ) { index ->
-                    val entry = SettingsSections.ALL[index]
-                    Box(Modifier.fillMaxWidth().entranceStagger(index)) {
-                        ListRowCard(
-                            icon = AbyssIcons.icon(entry.iconKey),
-                            title = entry.title,
-                            onClick = { onOpenSection(entry.id) },
+                // 分组入口卡：常用 / 支持 / 关于（账号由顶部卡片承接，不重复列出）
+                SETTINGS_GROUPS.forEachIndexed { groupIndex, (groupTitle, ids) ->
+                    item(key = "settings-group-$groupTitle") {
+                        Text(
+                            text = groupTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp),
                         )
+                    }
+                    items(
+                        count = ids.size,
+                        key = { i -> "section-${ids[i]}" },
+                    ) { i ->
+                        val entry = SettingsSections.byId(ids[i]) ?: return@items
+                        Box(Modifier.fillMaxWidth().entranceStagger(groupIndex + 1 + i)) {
+                            ListRowCard(
+                                icon = AbyssIcons.icon(entry.iconKey),
+                                title = entry.title,
+                                badge = { SettingRowBadge(entry.id, githubAuth) },
+                                onClick = { onOpenSection(entry.id) },
+                            )
+                        }
                     }
                 }
             }
@@ -124,9 +143,53 @@ fun SettingsScreen(
     }
 }
 
+/** 设置首页分组：账号由顶部卡片承接，其余入口按用途三段式呈现。 */
+private val SETTINGS_GROUPS: List<Pair<String, List<String>>> = listOf(
+    "常用" to listOf(
+        SettingsSections.PERMISSION,
+        SettingsSections.APPEARANCE,
+        SettingsSections.UPDATE,
+    ),
+    "支持" to listOf(
+        SettingsSections.FEEDBACK,
+        SettingsSections.SESSION,
+        SettingsSections.DIAGNOSTICS,
+    ),
+    "关于" to listOf(SettingsSections.ABOUT),
+)
+
+/** 入口行尾徽标：版本 / 登录态提示 + 右向箭头（给行卡明确的「可进入」暗示）。 */
+@Composable
+private fun SettingRowBadge(sectionId: String, githubAuth: GitHubAuthManager?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        when (sectionId) {
+            SettingsSections.UPDATE -> LabeledStatusChip(
+                text = "v${com.abyss.tools.core.common.AppInfo.VERSION_NAME}",
+                tone = ChipTone.NEUTRAL,
+            )
+            SettingsSections.FEEDBACK -> {
+                val fallback = remember { MutableStateFlow(GitHubAuthState(token = null, user = null)) }
+                val state by (githubAuth?.state ?: fallback).collectAsState()
+                LabeledStatusChip(
+                    text = if (state.isLoggedIn) "已登录" else "需登录",
+                    tone = if (state.isLoggedIn) ChipTone.OK else ChipTone.WARN,
+                )
+            }
+            else -> Unit
+        }
+        Spacer(Modifier.size(6.dp))
+        Icon(
+            imageVector = AbyssIcons.icon("arrow_forward"),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
 /**
- * 设置首页顶部账号卡片：圆形头像 + 昵称 / 状态 + 进入「账号」分区的入口。
- * 未绑定时展示占位头像与引导文案；点击整卡进入账号分区完成绑定。
+ * 设置首页顶部账号卡片：圆形头像（已登录带描边光环）+ 昵称 / 状态 + 入口。
+ * 未绑定时右侧给「去绑定」胶囊提示动作；整卡可点，进入「账号」分区。
  */
 @Composable
 private fun SettingsAccountCard(
@@ -140,6 +203,10 @@ private fun SettingsAccountCard(
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.large,
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
@@ -149,12 +216,22 @@ private fun SettingsAccountCard(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            GitHubAvatar(
-                avatarUrl = if (loggedIn) user?.avatarUrl else null,
-                fallbackText = if (loggedIn) user?.login.orEmpty() else "",
-                size = 52.dp,
-                githubAuth = githubAuth,
-            )
+            Box(
+                modifier = if (loggedIn) {
+                    Modifier
+                        .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), CircleShape)
+                        .padding(2.dp)
+                } else {
+                    Modifier
+                },
+            ) {
+                GitHubAvatar(
+                    avatarUrl = if (loggedIn) user?.avatarUrl else null,
+                    fallbackText = if (loggedIn) user?.login.orEmpty() else "",
+                    size = 52.dp,
+                    githubAuth = githubAuth,
+                )
+            }
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -180,10 +257,23 @@ private fun SettingsAccountCard(
                 )
             }
             Spacer(Modifier.size(8.dp))
-            LabeledStatusChip(
-                text = if (loggedIn) "已绑定" else "未绑定",
-                tone = if (loggedIn) ChipTone.OK else ChipTone.NEUTRAL,
-            )
+            if (loggedIn) {
+                LabeledStatusChip(text = "已绑定", tone = ChipTone.OK)
+            } else {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = MaterialTheme.shapes.small,
+                ) {
+                    Text(
+                        text = "去绑定",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
             Spacer(Modifier.size(6.dp))
             Icon(
                 imageVector = AbyssIcons.icon("arrow_forward"),
