@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """FG-2 字节扫描报告渲染（Markdown）——从 cleanroom_bytescan.py 拆出（扫描器 1.3，文件行数预算）。
 只依赖扫描结果字典；无文件系统副作用。"""
-from typing import List
 
 
 def render_markdown(result: dict, baseline_drift: list, classpath_source: str) -> str:

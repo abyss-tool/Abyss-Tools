@@ -1175,9 +1175,13 @@ def self_test() -> int:
         kpath, ksha = place(ktext)
         ppath, psha = place(pom("g", "p", "1", "<licenses><license><name>The Apache Software License, Version 2.0</name></license></licenses>"))
         cpj2 = Path(td) / "cp2.json"
+        kidtext = "<project><parent><groupId>g</groupId><artifactId>p</artifactId><version>1</version></parent><artifactId>kid</artifactId></project>"
+        kidpath, kidsha = place(kidtext)  # groupId / version 继承 parent → 坐标 g:kid:1
         cpj2.write_text(json.dumps({"schema": CLASSPATH_SCHEMA, "poms": {
             "g:k:1": {"sha256": ksha, "file": f"poms/{ksha}.xml"},
+            "g:kid:1": {"sha256": kidsha, "file": f"poms/{kidsha}.xml"},
             "g:p:1": {"sha256": psha, "file": f"poms/{psha}.xml"}}}), encoding="utf-8")
+        check("pom index: parent-inherited groupId/version accepted (F5-6 positive)", load_pom_index(cpj2).index.get("g:kid:1") == kidpath)
         art = Artifact("g", "k", "1", "jar", "", Path(td) / "k.jar", "x", 0)
         resolve_license(art, load_pom_index(cpj2), Path(td) / "nocache", {"rules": []})
         check("resolve_license: parent POM via index labelled parent-pom",
@@ -1239,7 +1243,8 @@ def self_test() -> int:
                                 "ownCode": {"license": "x", "classes": 0, "dexOwnedBytes": 0, "dexSharedBytes": 0.0, "resourceBytes": 0}},
                     "entries": [], "unattributed": [], "unattributedClasses": [], "ambiguousXml": []}
         globals()["run_scan"] = fake_scan_empty_index
-        outj, outm = Path(tempfile.gettempdir()) / "abyss_bs_selftest.json", Path(tempfile.gettempdir()) / "abyss_bs_selftest.md"
+        _td_out = tempfile.TemporaryDirectory()  # R7-4：自测产物不落固定路径
+        outj, outm = Path(_td_out.name) / "abyss_bs_selftest.json", Path(_td_out.name) / "abyss_bs_selftest.md"
         rc_empty, log_empty = quiet_main(["--apk", "x", "--classpath", "y", "--require-pom-evidence", "--out-json", str(outj), "--out-md", str(outm)])
         written = json.loads(outj.read_text(encoding="utf-8"))
         check("cli: --require-pom-evidence FAIL is reflected in the written JSON before exit (R6-1)",
@@ -1268,15 +1273,44 @@ def self_test() -> int:
         globals()["run_scan"] = fake_scan_ok
         rc_ok, log_ok = quiet_main(["--apk", "x", "--classpath", "y", "--require-pom-evidence"])
         check("cli: clean run has no warnings and PASS in the log", rc_ok == 0 and "WARNING" not in log_ok and "verdict: PASS" in log_ok)
-        # F5-7：classpath 自报 sha / 大小与实算不符 → fail-closed
-        try:
-            _orig_run_scan(Path("/nonexistent.apk"), Path("/nonexistent.json"), Path("/nonexistent-cache"), Path("."), [], None)
-            shape_ok = False
-        except (SystemExit, OSError, ValueError):
-            shape_ok = True
-        check("scan: malformed inputs fail closed without traceback (R6-4)", shape_ok)
+        # R6-4 / R7-1：形状检查必须被真实触发（顶层非对象 / artifacts 非数组 / 记录字段类型错）
+        def shape_msg(payload: str, apk_bytes: bytes) -> str:
+            with tempfile.TemporaryDirectory() as tdx:
+                apx = Path(tdx) / "a.apk"; apx.write_bytes(apk_bytes)
+                cpx = Path(tdx) / "cp.json"; cpx.write_text(payload, encoding="utf-8")
+                try:
+                    _orig_run_scan(apx, cpx, Path(tdx), Path(REPO_ROOT), [], None)
+                    return ""
+                except SystemExit as e:
+                    return str(e)
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as _z:
+            _z.writestr("AndroidManifest.xml", b"<manifest/>")
+        apk_bytes = buf.getvalue()
+        check("scan: top-level non-object classpath rejected with human message", "顶层必须是对象" in shape_msg("[1,2]", apk_bytes))
+        check("scan: artifacts non-list rejected with human message",
+              "artifacts 必须是数组" in shape_msg(json.dumps({"schema": CLASSPATH_SCHEMA, "artifacts": {}}), apk_bytes))
+        check("scan: artifact record with non-string file rejected with human message",
+              "字段缺失或类型错误" in shape_msg(json.dumps({"schema": CLASSPATH_SCHEMA, "artifacts": [
+                  {"group": "g", "artifact": "a", "version": "1", "file": 5}]}), apk_bytes))
+        # F5-2 接线：无 dex 的 APK + 无构件 → 空洞扫描 FAIL（经 run_scan 端到端）
+        with tempfile.TemporaryDirectory() as tdx:
+            apx = Path(tdx) / "hollow.apk"; apx.write_bytes(apk_bytes)
+            cpx = Path(tdx) / "cp.json"; cpx.write_text(json.dumps({"schema": CLASSPATH_SCHEMA, "configuration": "releaseRuntimeClasspath", "artifacts": []}), encoding="utf-8")
+            rh = _orig_run_scan(apx, cpx, Path(tdx), Path(REPO_ROOT), [], None)
+            check("scan: APK without dex and no artifacts is a hollow FAIL (F5-2 wiring)",
+                  rh["summary"]["verdictTechnical"] == "FAIL" and any("空洞扫描" in x for x in rh["summary"]["failReasons"]))
+        # F5-7 接线：classpath 自报 sha256 与实算不符 → fail-closed
+        with tempfile.TemporaryDirectory() as tdx:
+            jar = Path(tdx) / "a.jar"
+            with zipfile.ZipFile(jar, "w") as jz:
+                jz.writestr("test/A.class", b"\xca\xfe\xba\xbe")
+            check("scan: self-reported sha256 mismatch fails closed (F5-7 wiring)",
+                  "自报 sha256" in shape_msg(json.dumps({"schema": CLASSPATH_SCHEMA, "artifacts": [
+                      {"group": "g", "artifact": "a", "version": "1", "extension": "jar", "file": str(jar), "fileSha256": "0" * 64}]}), apk_bytes))
     finally:
         globals()["run_scan"] = _orig_run_scan
+        _td_out.cleanup()
     check("cli: --require-pom-evidence FAILS on empty index + cache-sourced licenses (F5-3)", rc_empty == 1)
     check("cli: without the flag the empty-index case only warns (exit 0) (F5-3)", rc_empty_noflag == 0)
     check("cli: --require-pom-evidence passes when POM evidence is present", rc_ok == 0)
@@ -1344,7 +1378,10 @@ def main(argv=None) -> int:
                           args.forbid_class_prefix, args.generated_at)
         drift = []
         if args.baseline:
-            drift = check_baseline(result, json.loads(Path(args.baseline).read_text(encoding="utf-8")))
+            baseline_doc = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
+            if not isinstance(baseline_doc, dict) or not isinstance(baseline_doc.get("artifacts"), dict):
+                raise SystemExit("基线 JSON 顶层必须是对象且 artifacts 为对象")
+            drift = check_baseline(result, baseline_doc)
             result["baseline"] = {"file": str(args.baseline), "drift": drift}
             if drift:
                 result["summary"]["failReasons"].append(f"基线漂移 {len(drift)} 条")
@@ -1378,20 +1415,25 @@ def main(argv=None) -> int:
         if args.require_pom_evidence and cache_sourced > 0:
             s["failReasons"].append(f"{cache_sourced} 个构件的许可来自本机 Gradle 缓存而非仓库 POM（--require-pom-evidence）")
             s["verdictTechnical"] = "FAIL"
-    if args.write_baseline:
-        Path(args.write_baseline).write_text(json.dumps(write_baseline(result), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        print(f"baseline written: {args.write_baseline} ({len(result['entries'])} artifacts)")
-    if args.out_classpath_summary:
-        Path(args.out_classpath_summary).write_text(json.dumps(classpath_summary(Path(args.classpath)), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        print(f"classpath summary written: {args.out_classpath_summary}")
-    if args.out_json:
-        Path(args.out_json).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.out_json).write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        print(f"json written: {args.out_json}")
-    if args.out_md:
-        Path(args.out_md).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.out_md).write_text(render_markdown(result, drift, Path(args.classpath).name + "（CI 每次重算；入库件为其摘要 releaseRuntimeClasspath-summary.json）"), encoding="utf-8")
-        print(f"markdown written: {args.out_md}")
+    try:
+        if args.write_baseline:
+            Path(args.write_baseline).write_text(json.dumps(write_baseline(result), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            print(f"baseline written: {args.write_baseline} ({len(result['entries'])} artifacts)")
+        if args.out_classpath_summary:
+            Path(args.out_classpath_summary).write_text(json.dumps(classpath_summary(Path(args.classpath)), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            print(f"classpath summary written: {args.out_classpath_summary}")
+        if args.out_json:
+            Path(args.out_json).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.out_json).write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+            print(f"json written: {args.out_json}")
+        if args.out_md:
+            Path(args.out_md).parent.mkdir(parents=True, exist_ok=True)
+            Path(args.out_md).write_text(render_markdown(result, drift, Path(args.classpath).name + "（CI 每次重算；入库件为其摘要 releaseRuntimeClasspath-summary.json）"), encoding="utf-8")
+            print(f"markdown written: {args.out_md}")
+    except OSError as e:
+        # R7-3：写盘失败（如 --out-json 父路径是普通文件）→ 人话错误 + 退出码 2
+        print(f"ERROR: cannot write outputs: {e}", file=sys.stderr)
+        return 2
     print(f"verdict: {s['verdictTechnical']} | components={s['componentCount']} gpl={len(s['gplFamilyArtifacts'])} "
           f"gplBytes={s['gplBytes']} weak={len(s['weakCopyleftArtifacts'])} unclassified={len(s['unclassifiedArtifacts'])} "
           f"unattributed={s['attribution']['entriesUnattributed']}/{s['attribution']['classesUnattributed']} drift={len(drift)} "
