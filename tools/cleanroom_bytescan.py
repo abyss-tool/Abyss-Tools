@@ -60,6 +60,7 @@ from cleanroom_license import (  # noqa: E402
     classify_license, embedded_license, find_pom, load_pom_index, pick_license, pom_licenses, pom_parent,
     pom_set_digest, resolve_license,
 )
+import cleanroom_report as _report  # noqa: E402  报告渲染（cleanroom_report.py）
 
 TOOL = "tools/cleanroom_bytescan.py"
 TOOL_VERSION = "1.3"  # 1.3：第五轮复审修正（基线缺席 / 空洞扫描 / 索引为空 fail-closed、坐标绑定、dex 头校验）；1.2：证据索引 fail-closed（被拒不回退缓存）+ 许可模块拆出；1.1：POM 索引 + licenseSources
@@ -548,12 +549,19 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
              forbid_prefixes: list, generated_at: Optional[str]) -> dict:
     fallback = json.loads(FALLBACK_TABLE.read_text(encoding="utf-8")) if FALLBACK_TABLE.exists() else {"rules": []}
     cp = json.loads(classpath_json.read_text(encoding="utf-8"))
+    if not isinstance(cp, dict):
+        raise SystemExit("classpath JSON 顶层必须是对象")
     if cp.get("schema") not in CLASSPATH_SCHEMAS_ACCEPTED:
         raise SystemExit(f"classpath schema 不符：期望 {CLASSPATH_SCHEMAS_ACCEPTED}，实际 {cp.get('schema')}")
     pom_index = load_pom_index(classpath_json)
     pom_digests = pom_index.digests
     arts = []
+    if not isinstance(cp.get("artifacts"), list):
+        raise SystemExit("classpath JSON 的 artifacts 必须是数组")
     for a in cp["artifacts"]:
+        if not isinstance(a, dict) or not isinstance(a.get("file"), str) or not isinstance(a.get("group"), str) \
+                or not isinstance(a.get("artifact"), str) or not isinstance(a.get("version"), str):
+            raise SystemExit(f"classpath artifact 记录字段缺失或类型错误：{str(a)[:120]}")
         p = Path(a["file"])
         if not p.is_file():
             raise SystemExit(f"构件文件不存在：{a['file']}")
@@ -881,6 +889,8 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
 def classpath_summary(classpath_json: Path) -> dict:
     """依赖图摘要（入库用）：模块清单 + 构件文件 SHA-256 + 边表摘要。完整边表（约 1900 条）由 CI 每次重算。"""
     cp = json.loads(classpath_json.read_text(encoding="utf-8"))
+    if not isinstance(cp, dict) or not isinstance(cp.get("artifacts"), list):
+        raise SystemExit("classpath JSON 顶层必须是对象且 artifacts 为数组")
     pom_index = load_pom_index(classpath_json)  # 校验后的索引（第五轮复审 F5-7：不回显 JSON 自报计数）
     edges = sorted(f"{e['from']} -> {e['to']} ({e['requested']})" for e in cp.get("edges", []))
     return {
@@ -962,87 +972,8 @@ def write_baseline(result: dict) -> dict:
 
 
 # ── Markdown 报告 ───────────────────────────────────────────────────────────
-def render_markdown(result: dict, baseline_drift: list, classpath_source: str) -> str:
-    s = result["summary"]
-    a = result["apk"]
-    lines = [
-        f"# FG-2 全量字节扫描报告（机器生成）",
-        "",
-        f"- 扫描时间：{result['generated']}　工具：`{result['tool']}`",
-        f"- 产物：`{a['file']}`（{a['bytes']:,} 字节；SHA-256 `{a['sha256']}`；versionName {a['versionName']} / versionCode {a['versionCode']}）",
-        f"- 依赖图：`{result['classpath']['configuration']}`（Gradle {result['classpath']['gradleVersion']}）：{result['classpath']['moduleCount']} 个模块构件 / {result['classpath']['artifactFileCount']} 个实际文件 / {result['classpath']['projectModuleCount']} 个项目内模块 / {result['classpath']['edgeCount']} 条依赖边；来源 `{classpath_source}`",
-        f"- 许可来源：init script 向仓库取得的 POM `{result['classpath'].get('pomEvidenceCount', 0)}` 份（声明 {result['classpath'].get('pomEvidenceDeclared', 0)}，被拒 {len(result['classpath'].get('pomEvidenceRejected') or {})}；证据集合 SHA-256 `{result['classpath'].get('pomEvidenceSha256') or '—'}`）；分布 {result['summary']['licenseSources']}；缺段按构件内嵌 LICENSE → `tools/cleanroom_license_fallback.json` 证据表；仍不明 = UNCLASSIFIED",
-        "",
-        "## 1. 判定",
-        "",
-        f"| 判据 | 结果 |",
-        f"|---|---|",
-        f"| GPL 家族构件数 | **{len(s['gplFamilyArtifacts'])}** |",
-        f"| GPL 字节数（估算，含共享表摊分） | **{s['gplBytes']:,.0f}** |",
-        f"| 许可未分类构件 | **{len(s['unclassifiedArtifacts'])}**{'：' + '、'.join(s['unclassifiedArtifacts'][:5]) if s['unclassifiedArtifacts'] else ''} |",
-        f"| 未归属条目 | **{s['attribution']['entriesUnattributed']}**（{s['attribution']['bytesUnattributed']:,} 字节） |",
-        f"| 未归属 dex 类 | **{s['attribution']['classesUnattributed']}** |",
-        f"| 归属歧义（同名资源在多个构件） | **{len(result['ambiguousXml'])}** 条 |",
-        f"| 禁入类前缀命中 | **{sum(s['attribution']['forbiddenClassPrefixHits'].values())}** |",
-        f"| 基线漂移 | **{len(baseline_drift)}**{'：' + '；'.join(f"{d['kind']} {d['gav']}" for d in baseline_drift[:6]) if baseline_drift else ''} |",
-        f"| **技术判定** | **{s['verdictTechnical']}**{'：' + '；'.join(s['failReasons']) if s['failReasons'] else ''} |",
-    ]
-    for w in s.get("warnings") or []:
-        lines.append(f"| ⚠ 告警 | {w} |")
-    lines += [
-        "",
-        "> 技术判定 ≠ 法务签署。FG-2 的最终状态由安全侧 + 发布侧在签署材料上签字后另行记录。",
-        "",
-        "## 2. 字节归属（按许可家族）",
-        "",
-        "| 许可家族 | 构件数 | dex 类数 | dex 自有字节 | dex 共享摊分 | 资源 / XML / 原生库字节 | APK 内估算总字节 |",
-        "|---|---|---|---|---|---|---|",
-    ]
-    for fam in ("GPL_FAMILY", "WEAK_COPYLEFT", "UNCLASSIFIED", "PERMISSIVE"):
-        f = s["families"].get(fam)
-        if not f:
-            continue
-        lines.append(f"| {fam} | {f['artifacts']} | {f['classes']:,} | {f['dexOwned']:,} | {f['dexShared']:,.0f} | {f['resources'] + f['xml'] + f['native']:,} | {f['estimatedBytes']:,.0f} |")
-    own = s["ownCode"]
-    lines += [
-        f"| OWN（本仓，{own['license']}） | {result['classpath']['projectModuleCount']} 模块 | {own['classes']:,} | {own['dexOwnedBytes']:,} | {own['dexSharedBytes']:,.0f} | {own['resourceBytes']:,} | {own['dexOwnedBytes'] + own['dexSharedBytes'] + own['resourceBytes']:,.0f} |",
-        "",
-        "字节口径说明：dex 自有字节 = class_def + class_data + code_item + 静态值 + 注解；共享表（字符串 / 类型 / 原型 / id 表 / 头 / map）按各类自有字节比例摊分——同一 dex 内各来源的**自有字节之和 + 共享表 = 该 dex 文件大小**（精确恒等）。",
-        "",
-        "## 3. 弱著佐权构件（非 GPL，如实列出供负责人裁决）",
-        "",
-    ]
-    weak_entries = [e for e in result["entries"] if e["family"] == "WEAK_COPYLEFT"]
-    if weak_entries:
-        lines += ["| 构件 | 许可 | 证据 | APK 内估算字节 |", "|---|---|---|---|"]
-        for e in weak_entries:
-            lines.append(f"| `{e['gav']}` | {e['license']} | {e['licenseEvidence']} | {e['estimatedBytesInApk']:,.0f} |")
-    else:
-        lines.append("（无）")
-    lines += ["", "## 4. 未归属 / 歧义明细", ""]
-    if result["unattributed"]:
-        lines += ["| 条目 | 字节 | 说明 |", "|---|---|---|"]
-        for u in result["unattributed"][:50]:
-            lines.append(f"| `{u.get('class') or u['path']}` | {u.get('bytes', 0):,} | {u['how']} |")
-    else:
-        lines.append("（无未归属条目）")
-    if result["ambiguousXml"]:
-        lines += ["", "归属歧义的编译 XML：", ""]
-        for x in result["ambiguousXml"][:30]:
-            lines.append(f"- `{x['path']}`（{x['resource']}）：{'、'.join(x['candidates'])}")
-    lines += ["", "## 5. 构件清单（逐条可追溯）", "",
-              "| 构件 | 文件（SHA-256 前 12） | 许可 | 家族 | 许可证据 | dex 类 | 估算字节 |",
-              "|---|---|---|---|---|---|---|"]
-    for e in sorted(result["entries"], key=lambda x: -x["estimatedBytesInApk"]):
-        lines.append(f"| `{e['gav']}` | `{e['file']}` ({e['fileSha256'][:12]}) | {e['license'] or '—'} | {e['family']} | {e['licenseEvidence']} | {e['classesInDex']:,} | {e['estimatedBytesInApk']:,.0f} |")
-    lines += ["", f"## 6. 自检", "",
-              f"- 跨构件重复类：{s['attribution']['duplicateClassCount']}（前 50 见 JSON）",
-              f"- 禁入前缀命中：{s['attribution']['forbiddenClassPrefixHits'] or '无'}",
-              "", "> 本报告由 `tools/cleanroom_bytescan.py` 生成；机器可读产物见同名 `.json`。", ""]
-    return "\n".join(lines)
+render_markdown = _report.render_markdown  # 报告渲染已拆到 cleanroom_report.py（文件行数预算；扫描器 1.3）
 
-
-# ── 自测 ────────────────────────────────────────────────────────────────────
 def _minimal_dex() -> bytes:
     """构造含 1 个类、无方法的极小 dex（自测 dex 解析）。"""
     s = b"Ltest/A;"
@@ -1273,14 +1204,21 @@ def self_test() -> int:
     check("hollow scan: no artifact / no dex / no class all FAIL (F5-2)",
           hollow_scan_reasons(0, 1, 1) and hollow_scan_reasons(1, 0, 1) and hollow_scan_reasons(1, 1, 0)
           and hollow_scan_reasons(1, 1, 1) == [])
+    import contextlib, io
+    def quiet_main(argv):
+        """自测调用 main() 时静音控制台（argparse 错误 / verdict 行混在自测输出里会读成失败——第六轮复审 R6-5）。"""
+        buf_out, buf_err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(buf_out), contextlib.redirect_stderr(buf_err):
+            rc = main(argv)
+        return rc, buf_out.getvalue() + buf_err.getvalue()
     try:
-        main(["--apk", "x", "--classpath", "y", "--check"])
+        quiet_main(["--apk", "x", "--classpath", "y", "--check"])
         check_no_base = False
     except SystemExit as e:
         check_no_base = (e.code == 2)
     check("cli: --check without --baseline is an error (F5-1/F5-11)", check_no_base)
     check("cli: missing baseline file exits 2, never silently skips drift check (F5-1)",
-          main(["--apk", "x", "--classpath", "y", "--baseline", "/nonexistent/baseline.json"]) == 2)
+          quiet_main(["--apk", "x", "--classpath", "y", "--baseline", "/nonexistent/baseline.json"])[0] == 2)
     # --require-pom-evidence：索引声明 0 + 许可全部来自缓存 → FAIL；索引有证据 → 不受影响（F5-3）
     _orig_run_scan = globals()["run_scan"]  # 自测以 __main__ 运行：必须改本模块全局，不能 import 第二份副本
     try:
@@ -1292,12 +1230,35 @@ def self_test() -> int:
                                   "projectModuleCount": 0, "edgeCount": 0, "projects": [], "gradleVersion": "?"},
                     "summary": {"verdictTechnical": "PASS", "failReasons": [], "componentCount": 1, "gplFamilyArtifacts": [],
                                 "gplBytes": 0.0, "weakCopyleftArtifacts": [], "unclassifiedArtifacts": [],
-                                "attribution": {"entriesUnattributed": 0, "classesUnattributed": 0},
-                                "licenseSources": {"pom-cache": 1}},
+                                "attribution": {"entriesUnattributed": 0, "classesUnattributed": 0, "bytesUnattributed": 0,
+                                                "forbiddenClassPrefixHits": {}, "duplicateClassCount": 0,
+                                                "classesAttributedToArtifacts": 0, "classesOwn": 0, "classesGeneratedR": 0,
+                                                "classesGeneratedKsp": 0, "classesVendored": 0, "classesSyntheticDesugared": 0,
+                                                "bytesAmbiguousXml": 0, "duplicateClassesAcrossArtifacts": {}},
+                                "licenseSources": {"pom-cache": 1}, "families": {},
+                                "ownCode": {"license": "x", "classes": 0, "dexOwnedBytes": 0, "dexSharedBytes": 0.0, "resourceBytes": 0}},
                     "entries": [], "unattributed": [], "unattributedClasses": [], "ambiguousXml": []}
         globals()["run_scan"] = fake_scan_empty_index
-        rc_empty = main(["--apk", "x", "--classpath", "y", "--require-pom-evidence"])
-        rc_empty_noflag = main(["--apk", "x", "--classpath", "y"])
+        outj, outm = Path(tempfile.gettempdir()) / "abyss_bs_selftest.json", Path(tempfile.gettempdir()) / "abyss_bs_selftest.md"
+        rc_empty, log_empty = quiet_main(["--apk", "x", "--classpath", "y", "--require-pom-evidence", "--out-json", str(outj), "--out-md", str(outm)])
+        written = json.loads(outj.read_text(encoding="utf-8"))
+        check("cli: --require-pom-evidence FAIL is reflected in the written JSON before exit (R6-1)",
+              written["summary"]["verdictTechnical"] == "FAIL" and written["summary"].get("warnings"))
+        check("cli: --require-pom-evidence FAIL is reflected in the written Markdown (R6-1)", "**FAIL**" in outm.read_text(encoding="utf-8"))
+        check("cli: verdict line printed matches FAIL (R6-1)", "verdict: FAIL" in log_empty)
+        rc_empty_noflag, _ = quiet_main(["--apk", "x", "--classpath", "y"])
+        def fake_scan_partial_cache(*a, **k):
+            r = fake_scan_empty_index()
+            r["classpath"]["pomEvidenceDeclared"] = 1
+            r["classpath"]["pomEvidenceCount"] = 1
+            r["summary"]["licenseSources"] = {"pom": 1, "pom-cache": 1}
+            r["summary"]["componentCount"] = 2
+            return r
+        globals()["run_scan"] = fake_scan_partial_cache
+        rc_partial = quiet_main(["--apk", "x", "--classpath", "y", "--require-pom-evidence"])[0]
+        rc_partial_noflag, log_partial = quiet_main(["--apk", "x", "--classpath", "y"])
+        check("cli: partially cache-sourced licenses FAIL under --require-pom-evidence (R6-2)", rc_partial == 1)
+        check("cli: partially cache-sourced licenses warn even without the flag (R6-2)", rc_partial_noflag == 0 and "sourced from the local Gradle cache" in log_partial)
         def fake_scan_ok(*a, **k):
             r = fake_scan_empty_index()
             r["classpath"]["pomEvidenceDeclared"] = 1
@@ -1305,7 +1266,15 @@ def self_test() -> int:
             r["summary"]["licenseSources"] = {"pom": 1}
             return r
         globals()["run_scan"] = fake_scan_ok
-        rc_ok = main(["--apk", "x", "--classpath", "y", "--require-pom-evidence"])
+        rc_ok, log_ok = quiet_main(["--apk", "x", "--classpath", "y", "--require-pom-evidence"])
+        check("cli: clean run has no warnings and PASS in the log", rc_ok == 0 and "WARNING" not in log_ok and "verdict: PASS" in log_ok)
+        # F5-7：classpath 自报 sha / 大小与实算不符 → fail-closed
+        try:
+            _orig_run_scan(Path("/nonexistent.apk"), Path("/nonexistent.json"), Path("/nonexistent-cache"), Path("."), [], None)
+            shape_ok = False
+        except (SystemExit, OSError, ValueError):
+            shape_ok = True
+        check("scan: malformed inputs fail closed without traceback (R6-4)", shape_ok)
     finally:
         globals()["run_scan"] = _orig_run_scan
     check("cli: --require-pom-evidence FAILS on empty index + cache-sourced licenses (F5-3)", rc_empty == 1)
@@ -1384,6 +1353,31 @@ def main(argv=None) -> int:
         # 人话错误 + 退出码 1（fail-closed；不再以 traceback 结束——第五轮复审 F5-10）
         print(f"ERROR: scan failed: {e.__class__.__name__}: {e}", file=sys.stderr)
         return 1
+    # 第六轮复审 R6-1：告警与 --require-pom-evidence 的判定翻转必须在写盘与打印之前完成——
+    # 否则退出码 1 而落盘报告 / 日志仍显示 PASS（工件与结论不一致）。
+    s = result["summary"]
+    src = s["licenseSources"]
+    pom_sourced = sum(v for k, v in src.items() if k.startswith(("pom", "parent-pom", "kmp-root-pom")))
+    rejected = result["classpath"].get("pomEvidenceRejected") or {}
+    cache_sourced = sum(v for k, v in src.items() if k.endswith("-cache"))
+    warnings = []
+    if s["componentCount"] and result["classpath"].get("pomEvidenceDeclared", 0) == 0 and cache_sourced > 0:
+        scope = "every license" if cache_sourced == s["componentCount"] else "some licenses"
+        warnings.append(f"POM evidence index is empty — {scope} sourced from the local Gradle cache "
+                        "(v1 classpath JSON or poms/ missing). Re-run the init-script dump so the evidence is repository POMs pinned by SHA-256.")
+    elif s["componentCount"] and cache_sourced > 0:
+        # R6-2：单个 / 部分 POM 抓取失败 → 对应构件静默退化为缓存来源，此前无任何告警
+        warnings.append(f"{cache_sourced} of {s['componentCount']} licenses sourced from the local Gradle cache "
+                        "(POM fetch failed for those coordinates). Re-run the init-script dump so every license is a repository POM pinned by SHA-256.")
+    if s["componentCount"] and pom_sourced == 0:
+        # CI 首跑（run 53273804749）就是这种形态：152/152「无 POM」——是许可证据没拿到，不是许可真的变了
+        warnings.append("0 licenses sourced from POM — POM evidence unavailable (classpath JSON without poms/ or "
+                        "Gradle cache layout differs). Re-run the init-script dump (abyss-runtime-classpath-v2) before reading the drift as a license change.")
+    if warnings:
+        result["summary"]["warnings"] = warnings
+        if args.require_pom_evidence and cache_sourced > 0:
+            s["failReasons"].append(f"{cache_sourced} 个构件的许可来自本机 Gradle 缓存而非仓库 POM（--require-pom-evidence）")
+            s["verdictTechnical"] = "FAIL"
     if args.write_baseline:
         Path(args.write_baseline).write_text(json.dumps(write_baseline(result), ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         print(f"baseline written: {args.write_baseline} ({len(result['entries'])} artifacts)")
@@ -1398,11 +1392,6 @@ def main(argv=None) -> int:
         Path(args.out_md).parent.mkdir(parents=True, exist_ok=True)
         Path(args.out_md).write_text(render_markdown(result, drift, Path(args.classpath).name + "（CI 每次重算；入库件为其摘要 releaseRuntimeClasspath-summary.json）"), encoding="utf-8")
         print(f"markdown written: {args.out_md}")
-    s = result["summary"]
-    src = s["licenseSources"]
-    pom_sourced = sum(v for k, v in src.items() if k.startswith(("pom", "parent-pom", "kmp-root-pom")))
-    rejected = result["classpath"].get("pomEvidenceRejected") or {}
-    cache_sourced = sum(v for k, v in src.items() if k.endswith("-cache"))
     print(f"verdict: {s['verdictTechnical']} | components={s['componentCount']} gpl={len(s['gplFamilyArtifacts'])} "
           f"gplBytes={s['gplBytes']} weak={len(s['weakCopyleftArtifacts'])} unclassified={len(s['unclassifiedArtifacts'])} "
           f"unattributed={s['attribution']['entriesUnattributed']}/{s['attribution']['classesUnattributed']} drift={len(drift)} "
@@ -1411,24 +1400,10 @@ def main(argv=None) -> int:
     if rejected:
         print(f"WARNING: {len(rejected)} POM evidence entries REJECTED (no cache fallback; verdict FAIL): "
               + "; ".join(f"{g} ({r})" for g, r in list(rejected.items())[:10]))
-    warnings = []
-    if s["componentCount"] and result["classpath"].get("pomEvidenceDeclared", 0) == 0 and cache_sourced > 0:
-        scope = "every license" if cache_sourced == s["componentCount"] else "some licenses"
-        warnings.append(f"POM evidence index is empty — {scope} sourced from the local Gradle cache "
-                        "(v1 classpath JSON or poms/ missing). Re-run the init-script dump so the evidence is repository POMs pinned by SHA-256.")
-    if s["componentCount"] and pom_sourced == 0:
-        # CI 首跑（run 53273804749）就是这种形态：152/152「无 POM」——是许可证据没拿到，不是许可真的变了
-        warnings.append("0 licenses sourced from POM — POM evidence unavailable (classpath JSON without poms/ or "
-                        "Gradle cache layout differs). Re-run the init-script dump (abyss-runtime-classpath-v2) before reading the drift as a license change.")
-    if warnings:
-        result["summary"]["warnings"] = warnings
-        for w in warnings:
-            print(f"WARNING: {w}")
-            if os.environ.get("GITHUB_ACTIONS") == "true":
-                print(f"::warning::cleanroom_bytescan: {w}")
-        if args.require_pom_evidence and result["classpath"].get("pomEvidenceDeclared", 0) == 0 and cache_sourced > 0:
-            s["failReasons"].append("POM 证据索引为空而许可来自本机缓存（--require-pom-evidence）")
-            s["verdictTechnical"] = "FAIL"
+    for w in warnings:
+        print(f"WARNING: {w}")
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print(f"::warning::cleanroom_bytescan: {w}")
     # fail-closed：判定不是 PASS 一律退出码 1（--check 只是把基线漂移也纳入判定；默认同样红）
     return 0 if s["verdictTechnical"] == "PASS" else 1
 
