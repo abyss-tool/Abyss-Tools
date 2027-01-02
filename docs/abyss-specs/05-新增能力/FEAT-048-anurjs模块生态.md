@@ -145,7 +145,8 @@ MIME：`application/vnd.anur.module+zip`。
 临时不息屏（`settings.system.write screen_off_timeout`，1 小时恢复）、连通性检测（`net.fetch`，
 每个按钮只测一个站点 —— 动作 3 秒预算）、电量伪装（`device.battery` 五形态）。第二批四个（v1.0.0，2027-01-02，
 全部 L0）：提示音与震动试听（`media.tone` / `ui.haptic`，`kind: toy`）、猜数字（`ui.toast` + `anur.store`，`kind: game`）、
-开发者状态速查（`settings.*.read` 七项分两个按钮）、应用版本速查（`pkg.info` + `fallback`）。
+开发者状态速查（`settings.*.read` 七项分两个按钮）、应用版本速查（`pkg.info` + `fallback`）；前三者 v1.0.1
+（参数名与动作名按宿主装载规则只用小写字母 / 数字 / `_`，v1.0.0 的包无法装载），应用版本速查 v1.0.0。
 作者侧基础设施（模板仓库 / 可复用发布工作流 / Issue 投稿机器人 / 教程与宿主 API 速查）见模块仓库
 `abyss-tool/Abyss-Modules` 的 `docs/` 与 `.github/`；实施记录 `docs/implementation/FEAT-048/2027-01-02_anurjs生态落地与第二批官方模块_实施记录.md`。
 全部带包内 `icon.png`，由 `tools/anur_icons.py` 生成并自检（`--check`）。

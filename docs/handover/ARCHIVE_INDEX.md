@@ -147,7 +147,7 @@ docs/
 
 | 文件 | 类别 | 状态 | 关联 |
 |---|---|---|---|
-| [`implementation/FEAT-048/2027-01-02_anurjs生态落地与第二批官方模块_实施记录.md`](../implementation/FEAT-048/2027-01-02_anurjs生态落地与第二批官方模块_实施记录.md) | 实施记录（纯 GitHub 生态架构 / 作者侧基础设施 / 投稿机器人两种模式 / 第二批四个模块 / 组织主页 / 验证 / 红线） | 已合并；真机待验收 | PR #528；FEAT-048 §9 / QA-010 §3；DL-031；子仓 abyss-tool/Abyss-Modules PR #2–#9、abyss-tool/Abyss-Plugins PR #14 |
+| [`implementation/FEAT-048/2027-01-02_anurjs生态落地与第二批官方模块_实施记录.md`](../implementation/FEAT-048/2027-01-02_anurjs生态落地与第二批官方模块_实施记录.md) | 实施记录（纯 GitHub 生态架构 / 作者侧基础设施 / 投稿机器人两种模式 / 第二批四个模块 / 一次红着合并的失误与修正 / 组织主页 / 验证 / 红线） | 已合并；真机待验收 | PR #528 / #531；FEAT-048 §9 / QA-010 §3；DL-031；子仓 abyss-tool/Abyss-Modules PR #2–#9、abyss-tool/Abyss-Plugins PR #14 |
 | [`sessions/2027-01-02_anurjs生态落地与第二批官方模块.md`](sessions/2027-01-02_anurjs生态落地与第二批官方模块.md) | 会话交接记录（AGENT_RULES §3.4） | 存档 | PR #528 |
 
 ### 2.11 UI 批次补登（2027-01-01；液态玻璃导航栏实验版 LG-NAV-001，PR #501）
