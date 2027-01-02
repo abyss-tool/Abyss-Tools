@@ -18,7 +18,7 @@
 | **C1** | FG-2 全量字节扫描（技术判据） | 实际构建产物 v0.12.250 字节级归属：55,515 dex 类 / 1,232 条目 100% 归属；GPL 家族 0；未分类 0；许可基线 0 漂移；变异验证全部被杀 | `cleanroom-bytescan.json`（v2）、《FG-2_全量字节扫描报告.md》、`releaseRuntimeClasspath-summary.json` | **PASS（技术判定）** |
 | **C2** | FG-2 弱著佐权清单处置（Rhino MPL 2.0） | 如实列出 + NOTICE 登记 + MPL §3.2 源码指针 | 《FG-2 报告》§3.2；`THIRD_PARTY_NOTICES.md` | **PENDING**（负责人裁决是否接受内置） |
 | **C3** | FG-2 签署（安全侧 + 发布侧） | 签署材料 v1.3 更新 | 《FG-2_GPL字节扫描签署材料.md》 | **PENDING** |
-| **C4** | FG-2 CI 自动复查 | `Cleanroom bytescan (FG-2)` 作业（独立门禁 PR #530，堆叠于 #526）；许可基线漂移即红 | 《自动化条件关闭报告.md》 | **PENDING**（PR 开启待合并——main 红灯；合并并首次通过前不构成已生效门禁） |
+| **C4** | FG-2 CI 自动复查 | `Cleanroom bytescan (FG-2)` 作业（独立门禁 PR #530，堆叠于 #526）；许可基线漂移即红 | 《自动化条件关闭报告.md》 | **PASS**（作业已合并；首跑红→修正→复跑绿；并入 main 后首次真实检出 Dhizuku-API 2.9.0 漂移并经审阅更新基线） |
 | **D** | FG-4 LICENSE / NOTICE 与命名过审 | 致谢清单补齐（7 → 14 节）；命名面产物级复核（0 上游品牌类）；5 项法务待决登记；DL-029 材料锚点更正 | 《FG-4_NOTICE审核报告.md》；`THIRD_PARTY_NOTICES.md` | **PENDING**（法务 + 架构） |
 | **E1** | 生产 APK 签名身份与指纹一致性 | 实测 v0.12.250 证书 SHA-256 = `PublisherSignatures.PINNED_SHA256`；发布链逐环节核对 | 《生产信任根与签名档案审批清单.md》§1–2 | **PASS（现状核对；非新审批）** |
 | **E2** | 兼容档案生产信任根 | 只整理：`CompatTrustRoot.Unconfigured` 原样；审批清单 A-1～A-6 | 同上 §4 | **PENDING（待负责人审批）** |
@@ -32,9 +32,9 @@
 
 | 状态 | 条件 |
 |---|---|
-| **PASS** | C1（FG-2 技术判定）、E1（签名现状核对）、G1、G2、自动化条件 AC-1～AC-9（见《自动化条件关闭报告.md》；C4 的 CI 作业本身待合并） |
+| **PASS** | C1（FG-2 技术判定）、C4（FG-2 CI 自动复查）、E1（签名现状核对）、G1、G2、自动化条件 AC-1～AC-10（见《自动化条件关闭报告.md》；C4 的 CI 作业本身待合并） |
 | **FAIL** | 无 |
-| **PENDING** | B（FG-1）、C2、C3、C4（CI 作业待合并）、D（FG-4）、E2、E3、F |
+| **PENDING** | B（FG-1）、C2、C3、D（FG-4）、E2、E3、F |
 | **UNTESTED** | A1（8 项）、A2（9 项） |
 | **CONDITIONAL** | **M7 生产准入整体** |
 
@@ -50,5 +50,6 @@
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
+| 1.2 | 2027-01-02 | CI 首跑红灯（许可证据依赖 Gradle 缓存布局）→ 修正（init script 向仓库取 POM，SHA-256 钉住）→ 复跑绿；PR #526 / #530 已合并；C4 → PASS；DL-032 避让 |
 | 1.1 | 2027-01-02 | C4 状态改为 PENDING（PR #530 待合并）；自动化条件行引用 AC-1～AC-9 |
 | 1.0 | 2027-01-02 | M7-PROD-GATE 首版总台账 |
