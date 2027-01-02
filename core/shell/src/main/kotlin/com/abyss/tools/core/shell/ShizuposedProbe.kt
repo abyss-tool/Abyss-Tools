@@ -39,6 +39,7 @@ class ShizuposedProbe(
                 checkNotNull(reply) { "状态提供者没有返回" }
                 reply.getStringArrayList(ShizuposedFacts.ABYSS_POSED_KEY_PROCESSES).orEmpty() to
                     reply.getStringArrayList(ShizuposedFacts.ABYSS_POSED_KEY_MODULES).orEmpty()
+                // 理由：状态提供者是可选能力（管理器进程可能未运行），读不到就按「离线」如实报告，不放大为崩溃
             }.getOrNull()
         }
         if (abyssPosed != null) {
