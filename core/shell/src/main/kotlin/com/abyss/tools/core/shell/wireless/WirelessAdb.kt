@@ -140,19 +140,22 @@ class WirelessAdb(
     }
 }
 
-/** ADB 报文协议（CNXN / OPEN / OKAY / WRTE / CLSE），只在已建立的 TLS 连接之上工作。 */
-class AdbConnection private constructor(private val socket: Socket) : Closeable {
+/**
+ * ADB 报文协议（CNXN / OPEN / OKAY / WRTE / CLSE / STLS）：TLS 内的报文交换与连接通道的
+ * 明文前奏（[stlsPrelude]）共用同一套入站帧校验（`readPacket`）。
+ */
+class AdbConnection private constructor(private val socket: Socket, stream: java.io.InputStream) : Closeable {
 
     /** 设备在 CNXN 里自报的标识串。 */
     var banner: String = ""
         private set
 
-    private val input = DataInputStream(BufferedInputStream(socket.getInputStream()))
+    private val input = DataInputStream(stream)
     private val output = BufferedOutputStream(socket.getOutputStream())
 
     class ShellResult(val exitCode: Int?, val stdout: String, val stderr: String)
 
-    private class Packet(val command: Int, val arg0: Int, val arg1: Int, val payload: ByteArray)
+    private class Packet(val command: Int, val arg0: Int, val arg1: Int, val dataCheck: Int, val payload: ByteArray)
 
     /**
      * 在已建立 TLS 的连接上等待设备自报 CNXN（连接通道协议：握手后 adbd 先说话，
@@ -231,7 +234,7 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         header.putInt(arg1)
         header.putInt(payload.size)
         header.putInt(checksum(payload))
-        // amessage.magic 必须等于 command ^ 0xffffffff（adb.cpp `check_header`）。
+        // amessage.magic 必须等于 command ^ 0xffffffff（transport.cpp `check_header`）。
         // 此前这里恒为 0：adbd 把每一个包都判成坏包静默丢弃（`HandleRead` 的返回值
         // 无人消费），前奏的 CNXN 得不到 STLS 回应，双方互等到超时 —— 模拟器矩阵
         // 六个版本在同一处失败的根因。配对走的是配对协议而非 ADB 包，所以没有暴露。
@@ -241,19 +244,57 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
         output.flush()
     }
 
+    /**
+     * 读一个 ADB 报文（`amessage` 24 字节帧头 + 负载），对入站帧做与 adbd 同等级别的校验，非法即拒。
+     *
+     * 对照 AOSP（Android 11 `system/core/adb/transport.cpp` 与 mainline
+     * `packages/modules/adb/transport.cpp`，两版逐字同构）：
+     *  - `FdConnection::Read`：先读满 `sizeof(amessage)`，读不满即拒；
+     *  - `check_header`：`magic` 必须等于 `command ^ 0xffffffff`，`data_length` 不得超过
+     *    `MAX_PAYLOAD`（adb.h：1 MiB）；
+     *  - `FdConnection::Read` 在 `payload.resize` **之前**拦截 `data_length > MAX_PAYLOAD`——
+     *    长度边界必须先于负载分配，攻击者不能用非法长度触发大内存分配。
+     *
+     * `data_check`：AOSP 的入站路径**不校验**该字段（两版都没有 `check_data`；发出侧
+     * `send_packet` 在协议版本 ≥ `A_VERSION_SKIP_CHECKSUM` 时恒写 0）。这里同样只读不校验，
+     * 不擅自增加与协议不兼容的硬校验；它只在 [stlsPrelude] 里按「空负载帧恒为 0」的
+     * 发出侧不变量核对。
+     *
+     * 失败一律抛 [IOException]（fail-closed）：帧头不完整 / magic 不符 / 长度非法 / 负载不完整
+     * 各有明确文案，绝不返回看似有效的空包。
+     */
     private fun readPacket(): Packet {
         val header = ByteArray(HEADER_LENGTH)
-        input.readFully(header)
+        readExactly(header, "ADB 帧头不完整：连接在 24 字节帧头读满前中断")
         val buffer = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
         val command = buffer.int
         val arg0 = buffer.int
         val arg1 = buffer.int
         val length = buffer.int
-        buffer.int // data_check：adbd 不校验，读取后丢弃
-        if (length < 0 || length > MAX_PAYLOAD * 2) throw IOException("ADB 报文长度非法：$length")
+        val dataCheck = buffer.int
+        val magic = buffer.int
+        // amessage.magic 必须等于 command ^ 0xffffffff（adb.h；adbd `check_header` 同判据）。
+        // 此前这里没有读 magic：坏帧被当合法包继续处理。
+        if (magic != command.inv()) {
+            throw IOException("ADB 帧头非法：magic 与 command 不匹配（command=0x%08x magic=0x%08x）".format(command, magic))
+        }
+        // 上限 = adb.h MAX_PAYLOAD（与 adbd `FdConnection::Read` 的 read overflow 拦截同值）；
+        // 线上出现 ≥ 2^31 的值在 Int 里是负数，同样拒绝。长度检查必须在分配负载之前。
+        if (length < 0 || length > MAX_PAYLOAD) {
+            throw IOException("ADB 报文长度非法：%s（允许 0..%d）".format(java.lang.Integer.toUnsignedString(length), MAX_PAYLOAD))
+        }
         val payload = ByteArray(length)
-        input.readFully(payload)
-        return Packet(command, arg0, arg1, payload)
+        if (length > 0) readExactly(payload, "ADB 负载不完整：帧头声明 $length 字节，连接在负载读满前中断")
+        return Packet(command, arg0, arg1, dataCheck, payload)
+    }
+
+    /** 读满 [target]；对端提前关闭时抛带明确文案的 IOException（不吞异常、不返回空包）。 */
+    private fun readExactly(target: ByteArray, message: String) {
+        try {
+            input.readFully(target)
+        } catch (e: java.io.EOFException) {
+            throw IOException(message, e)
+        }
     }
 
     override fun close() {
@@ -295,7 +336,7 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
 
         /** 在已完成 TLS 握手的连接上建立 ADB 连接（等设备先发 CNXN）。 */
         fun open(socket: Socket): AdbConnection {
-            val connection = AdbConnection(socket)
+            val connection = AdbConnection(socket, BufferedInputStream(socket.getInputStream()))
             connection.awaitDeviceBanner()
             return connection
         }
@@ -304,19 +345,42 @@ class AdbConnection private constructor(private val socket: Socket) : Closeable 
          * 连接通道明文前奏：发 CNXN，等 STLS（AOSP `handle_new_connection`：
          * adbd 收到 CNXN 后回 `send_tls_request`；版本 ≥ A_STLS_VERSION_MIN）。
          * 调用方随后在同一 socket 上做 TLS。不持有/不关闭 socket（所有权归 TLS 层）。
+         *
+         * 服务端 STLS 的全部字段按 AOSP `send_tls_request` 逐项核对：`command = A_STLS`、
+         * `arg0` 不低于 `A_STLS_VERSION_MIN`（AOSP host 侧收到 STLS 时不判定 arg0；这里按 CNXN 的
+         * 版本协商惯例——`min(对端版本, 本端版本)`、低于下限即拒——取下限判据，回送恒为 `A_STLS_VERSION`）、
+         * `arg1 = 0`、`data_length = 0`；`data_check` 对空负载帧恒为 0（`send_packet`：协议版本 ≥
+         * `A_VERSION_SKIP_CHECKSUM` 时写 0，否则写校验和——空负载的校验和也是 0）；magic 由
+         * [readPacket] 校验。任一字段不符即在回送客户端 STLS 之前拒绝——不会带着可疑的升级请求进入 TLS。
          */
         fun stlsPrelude(socket: Socket) {
-            val prelude = AdbConnection(socket)
+            // 前奏阶段不带缓冲读（AOSP `DispatchRead` 精确读 24 字节）：缓冲流可能把
+            // 紧随其后的字节预读进自己的缓冲区，TLS 层随后从原始 socket 读就再也读不到。
+            val prelude = AdbConnection(socket, socket.getInputStream())
             prelude.writePacket(A_CNXN, VERSION, MAX_PAYLOAD, "host::features=shell_v2,cmd".toByteArray(Charsets.US_ASCII))
             val packet = prelude.readPacket()
-            if (packet.command != A_STLS || packet.arg0 < STLS_VERSION_MIN) {
+            if (packet.command != A_STLS) {
                 throw IOException("ADB 协议异常：期望 STLS（无线通道升级请求），收到 0x%08x".format(packet.command))
+            }
+            if (packet.arg0 < STLS_VERSION_MIN) {
+                throw IOException("ADB 协议异常：STLS 版本不支持 arg0=0x%08x（下限 0x%08x）".format(packet.arg0, STLS_VERSION_MIN))
+            }
+            if (packet.arg1 != 0) {
+                throw IOException("ADB 协议异常：STLS arg1 应为 0，收到 0x%08x".format(packet.arg1))
+            }
+            if (packet.payload.isNotEmpty()) {
+                throw IOException("ADB 协议异常：STLS 应为空负载，收到 ${packet.payload.size} 字节")
+            }
+            if (packet.dataCheck != 0) {
+                throw IOException("ADB 协议异常：STLS data_check 应为 0（AOSP 空负载帧语义），收到 0x%08x".format(packet.dataCheck))
             }
             // 官方客户端收到设备的 STLS 后会回一个 STLS（adb.cpp 的 A_STLS 分支先
             // `send_tls_request` 再握手）；adbd 收到它才开始 TLS 握手（`adbd_auth_tls_handshake`）。
             // 少了这一步，adbd 一直在明文层等下一个 ADB 包，客户端的 ClientHello 被
             // `check_header` 判成坏包静默丢弃（`HandleRead` 的返回值无人消费），
             // 表现就是双方互等到超时 —— 模拟器矩阵六个版本同点同因。
+            // 回送字段与 AOSP `send_tls_request` 一致：A_STLS / arg0 = A_STLS_VERSION / arg1 = 0 /
+            // 空负载（data_check = 0，magic 由 writePacket 写）。
             prelude.writePacket(A_STLS, STLS_VERSION, 0, ByteArray(0))
         }
     }
