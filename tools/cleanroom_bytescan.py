@@ -78,7 +78,7 @@ WEAK_COPYLEFT_PATTERNS = [
 ]
 PERMISSIVE_PATTERNS = [
     r"\bApache(\s+Software)?\s+Licen[sc]e\b", r"Apache-2\.0", r"http://www\.apache\.org/licenses/LICENSE-2\.0",
-    r"\bMIT\b", r"\bBSD(-[23])?-Clause\b", r"\bBSD\b(?!.*GNU)(?!-4)",
+    r"\bMIT\b", r"\bBSD(-| )?([23])?-Clause\b", r"\bBSD\b(?!.*GNU)(?![- ]4)",
     r"\bISC\b", r"\b0BSD\b", r"\bCC0\b", r"\bCC-BY-(?!SA|NC|ND)(\d\.\d)?\b", r"Public Domain", r"public domain",
     # 注：CC-BY-SA（共享性）/ CC-BY-NC（非商业）/ CC-BY-ND（禁改）都不是宽松许可——
     # 故意不列入任何家族，落到 UNCLASSIFIED（fail-closed：计入风险字节、CI 红灯、须人工裁决）。
@@ -109,6 +109,8 @@ def classify_license(name: str, url: str = "") -> Tuple[str, str]:
     # 一律按 GPL 家族处理（fail-closed）——不得被后面的 MIT/Apache 宽松匹配抢先放行
     if re.search(r"\b(GPL|LGPL|AGPL)v?[0-9.]*\b|\bGPL\b", text, re.I):
         return "GPL_FAMILY", "GPL"
+    if re.search(r"\bBSD[- ]4(-Clause)?\b|\b4-Clause BSD\b|advertising clause", text, re.I):
+        return "UNCLASSIFIED", "bsd-4-clause"  # 广告条款须人工裁决
     for pat in GPL_PATTERNS:
         if re.search(pat, text, re.I):
             spdx = "LGPL" if ("lesser" in low or "lgpl" in low) else ("AGPL" if ("affero" in low or "agpl" in low) else "GPL")
@@ -955,17 +957,13 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
     unattributed_entry_bytes = sum(e.get("bytes", 0) for e in entries if e.get("owner") == "unattributed")
     risky_bytes = float(unattr.get("dexOwned", 0) + unattributed_entry_bytes)
     risky_bytes += families.get("UNCLASSIFIED", {}).get("estimatedBytes", 0.0) if "UNCLASSIFIED" in families else 0.0
-    fail_reasons = []
-    if gpl_artifacts:
-        fail_reasons.append(f"GPL 家族构件 {len(gpl_artifacts)} 个：{gpl_artifacts[:5]}")
-    if unclassified:
-        fail_reasons.append(f"许可未分类构件 {len(unclassified)} 个：{unclassified[:5]}")
+    fail_reasons = verdict_fail_reasons(gpl_artifacts, unclassified, unattributed_classes, unattributed,
+                                          forbid_hits, xml_ambiguous, risky_bytes)
     if unattributed or unattributed_classes or forbid_hits:
-        fail_reasons.append(f"未归属 dex 类 {len(unattributed_classes)} 个 / 未归属条目 {len(unattributed)} 个；禁入前缀命中 {sum(forbid_hits.values())} 类")
+        fail_reasons = [r for r in fail_reasons if r != "存在未归属 / 禁入前缀命中"] + [
+            f"未归属 dex 类 {len(unattributed_classes)} 个 / 未归属条目 {len(unattributed)} 个；禁入前缀命中 {sum(forbid_hits.values())} 类"]
     if risky_bytes > 0:
-        fail_reasons.append(f"风险字节 {risky_bytes:,.0f} > 0（未归属字节 + 未分类构件字节）")
-    if amb:
-        fail_reasons.append(f"归属歧义（同名资源在多个构件）{len(xml_ambiguous)} 条")
+        fail_reasons = [r for r in fail_reasons if r != "风险字节 > 0"] + [f"风险字节 {risky_bytes:,.0f} > 0（未归属字节 + 未分类构件字节）"]
     verdict = "PASS" if not fail_reasons else "FAIL"
     generated = {k: dict(v) for k, v in per_owner.items() if k.startswith("generated-")}
     result = {
@@ -1239,6 +1237,8 @@ def self_test() -> int:
     check("CC-BY-4.0 → PERMISSIVE", classify_license("CC-BY-4.0")[0] == "PERMISSIVE")
     check("CC0-1.0 → PERMISSIVE", classify_license("CC0-1.0")[0] == "PERMISSIVE")
     check("BSD-4-Clause is NOT silently permissive (advertising clause → needs review)", classify_license("BSD-4-Clause")[0] == "UNCLASSIFIED")
+    check("BSD 4-Clause (space variant) is NOT silently permissive", classify_license("BSD 4-Clause")[0] == "UNCLASSIFIED")
+    check("BSD 3-Clause (space variant) → PERMISSIVE", classify_license("BSD 3-Clause")[0] == "PERMISSIVE")
     check("MIT and GPL dual → GPL_FAMILY", classify_license("MIT and GPL")[0] == "GPL_FAMILY")
 
     # 2) dex 解析（极小 dex）

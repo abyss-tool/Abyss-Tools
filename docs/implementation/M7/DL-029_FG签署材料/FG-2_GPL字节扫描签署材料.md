@@ -19,19 +19,18 @@ FG-2 = PASS ⇔ （主 APK 全部字节中 GPL 家族许可构件的字节数 = 
 - **非 GPL 弱著佐权（如 MPL 2.0）与带 NOTICE 义务的宽松许可**：不计入 GPL 字节，但**如实列出**
   供负责人裁决是否接受（本材料不替负责人作此裁量）。
 
-## 2. 扫描方法学（可复现）
+## 2. 扫描方法学（v1.2——对实际构建产物，可复现）
 
-1. **依赖图解析**：`gradlew :app:dependencies --configuration releaseRuntimeClasspath`
-   得到 release 运行时闭包（test/androidTest 依赖不进 release APK，不计字节，另列观察项）。
-2. **构件许可分类**：对闭包内每个构件取其 POM `<licenses>`（Gradle 缓存内文件，逐个登记）；
-   POM 缺许可字段 → 以该构件官方仓库 LICENSE 实查补齐；仍不明 → 风险登记（非 0 处理）。
-3. **APK 字节对账**：release APK（CI `Build & Test` 产物）按构件归字节——dex 类归属
-   （Mapping via class name → 构件包名）、资源/so 归属；自研代码字节全部归属本仓（UGRL——非 GPL）。
-4. **运行时下载再 exec 路径静态扫描**：全仓静态扫描「下载→落盘→exec/加载执行」链
-   （`DexClassLoader` 归口门禁 dcl_guard 既有 + 可执行文件下载面），确认该面全部走
-   已审计通道（更新通道 / 插件通道——产物各自经签名校验），无 GPL 可执行字节引入路径。
-5. **产物**：`cleanroom-bytescan.json`（schema：逐构件 {group, artifact, version, license,
-   bytesInReleaseApk, classification} + 汇总 {gplBytes, riskyBytes, weakCopyleftList}）。
+1. **依赖图解析**：`./gradlew --init-script tools/cleanroom/runtime_classpath_dump.init.gradle -q :app:abyssDumpReleaseRuntimeClasspath`
+   —— `releaseRuntimeClasspath` 的 `resolutionResult` 图（含全部传递依赖与边）+ 实际解析出的 AAR/JAR 文件逐个 SHA-256。
+2. **许可分类**：逐构件 POM `<licenses>` → Maven 父 POM 继承（最多 3 级）→ KMP 根模块 POM → 构件内嵌 `META-INF/LICENSE*`
+   → 证据表 `tools/cleanroom_license_fallback.json`；仍不明 = UNCLASSIFIED（风险字节，不记 0）。多许可 POM 取最严格者。
+3. **APK 字节对账**：dex 逐类解析（自有字节估算 + 共享表按比例摊分）、zip 条目逐条归属（内容哈希 / `resources.arsc`
+   `(type,name)` 回溯 / AXML 字符串池类名）——目标：0 未归属。
+4. **许可基线**：`tools/cleanroom_bytescan_baseline.json`——新构件 / 许可变化即漂移（CI 红灯，须审阅后更新）。
+5. **产物**：`cleanroom-bytescan.json`（schema `abyss-cleanroom-bytescan-v2`：逐构件 {gav, file, sha256, license, family,
+   evidence, classesInDex, estimatedBytes} + summary {gplBytes, riskyBytes, families, attribution}）。
+6. **运行时下载再 exec 面**：维持 `tools/dcl_guard.py` R1～R6 静态门禁与各通道验签（字节扫描不覆盖该面）。
 
 ## 3. 字节扫描证据（M7-PROD-GATE v1.2 口径——实际构建产物）
 
@@ -78,4 +77,4 @@ FG-2 = PASS ⇔ （主 APK 全部字节中 GPL 家族许可构件的字节数 = 
 |---|---|---|
 | 1.0 | 2027-01-01 | 首版（DL-029 工作包 C）：判定式 + 方法学 + 依赖面清单（许可分类待机械扫描回填）+ 签署栏 |
 | 1.1 | 2027-01-01 | 机械扫描完成回填：144 构件全量分类（GPL 族 0 / MPL 1 / POM 无段 9 项按官方仓库补判）→ `cleanroom-bytescan.json` 产物入库；gplBytes = 0 技术判定成立——**签字仍归安全+发布，FG-2 维持 PENDING** |
-| 1.2 | 2027-01-02 | M7-PROD-GATE：**扫描升级为实际构建产物的字节级归属**（v0.12.250 release APK：55,515 dex 类 / 1,232 条目 100% 归属，GPL 家族 0，未分类 0）；`cleanroom-bytescan.json` 升级为 schema v2；构件口径更正为 221 模块 / 152 文件；Shizuku / Dhizuku 许可更正为 MIT（POM）；工具 `tools/cleanroom_bytescan.py` + 许可基线 + CI 作业入库；详见 `../M7-PROD-GATE/FG-2_全量字节扫描报告.md`；**签字仍归安全 + 发布，FG-2 维持 PENDING** |
+| 1.2 | 2027-01-02 | M7-PROD-GATE：**扫描升级为实际构建产物的字节级归属**（v0.12.250 release APK：55,515 dex 类 / 1,232 条目 100% 归属，GPL 家族 0，未分类 0）；`cleanroom-bytescan.json` 升级为 schema v2；构件口径更正为 221 模块 / 152 文件；Shizuku / Dhizuku 许可更正为 MIT（POM）；工具 `tools/cleanroom_bytescan.py` + 许可基线入库，CI 自动复查作业以独立门禁 PR 交付；详见 `../M7-PROD-GATE/FG-2_全量字节扫描报告.md`；**签字仍归安全 + 发布，FG-2 维持 PENDING** |
