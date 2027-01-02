@@ -22,7 +22,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,6 +41,7 @@ import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.ErrorState
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 
 /**
  * 单栏视图（FR-002：面包屑 + 前进 / 后退 / 上级；FR-009 栏内搜索；C2-1 列表 / 网格；
@@ -191,7 +191,7 @@ private fun SearchBar(
             .padding(horizontal = 12.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = pane.searchQuery,
             onValueChange = { pane.searchQuery = it },
             modifier = Modifier.weight(1f),

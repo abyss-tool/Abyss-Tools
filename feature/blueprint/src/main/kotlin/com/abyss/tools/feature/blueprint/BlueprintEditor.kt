@@ -24,9 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,12 +45,13 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.rememberSheetHideExit
 import com.abyss.tools.core.designsystem.theme.hud.HudTimePicker
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -226,7 +224,7 @@ internal fun BlueprintEditor(
             SectionHeader(
                 title = "蓝图 JSON",
             )
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = json,
                 onValueChange = {
                     json = it
@@ -306,21 +304,16 @@ internal fun BlueprintEditor(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.size(8.dp))
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    ScheduleMode.entries.forEachIndexed { index, mode ->
-                        HudSegmentedButton(
-                            selected = scheduleMode == mode,
-                            onClick = {
-                                scheduleMode = mode
-                                saveError = null
-                            },
-                            shape = SegmentedButtonDefaults.itemShape(
-                                index = index,
-                                count = ScheduleMode.entries.size,
-                            ),
-                        ) { Text(mode.label) }
-                    }
-                }
+                AbyssSegmentedSwitchRow(
+                    items = ScheduleMode.entries,
+                    selected = { mode -> scheduleMode == mode },
+                    onSelect = { mode ->
+                        scheduleMode = mode
+                        saveError = null
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { mode, _ -> Text(mode.label) },
+                )
                 when (scheduleMode) {
                     ScheduleMode.OFF -> {
                         Spacer(Modifier.size(8.dp))
@@ -333,7 +326,7 @@ internal fun BlueprintEditor(
 
                     ScheduleMode.INTERVAL -> {
                         Spacer(Modifier.size(10.dp))
-                        OutlinedTextField(
+                        AbyssOutlinedTextField(
                             value = intervalText,
                             onValueChange = { raw ->
                                 intervalText = raw.filter(Char::isDigit).take(5)

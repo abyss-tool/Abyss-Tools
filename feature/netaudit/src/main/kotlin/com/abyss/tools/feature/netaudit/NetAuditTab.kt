@@ -25,13 +25,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,9 +56,10 @@ import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.NetTuneActions
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -271,7 +269,7 @@ internal fun NetAuditTab(
 
                 // ── 搜索（按应用名 / 包名过滤）─────────────────────
                 item(key = "search") {
-                    OutlinedTextField(
+                    AbyssOutlinedTextField(
                         value = audit.query,
                         onValueChange = { audit.query = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -470,25 +468,13 @@ private fun UidScopeChips(
     selected: UidScope,
     onSelect: (UidScope) -> Unit,
 ) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        UidScope.entries.forEachIndexed { index, scope ->
-            HudSegmentedButton(
-                selected = selected == scope,
-                onClick = { onSelect(scope) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = UidScope.entries.size),
-                label = {
-                    Text(
-                        text = scope.label,
-                        style = if (selected == scope) {
-                            MaterialTheme.typography.labelLargeEmphasized
-                        } else {
-                            MaterialTheme.typography.labelLarge
-                        },
-                    )
-                },
-            )
-        }
-    }
+    AbyssSegmentedSwitchRow(
+        items = UidScope.entries,
+        selected = { scope -> selected == scope },
+        onSelect = { scope -> onSelect(scope) },
+        modifier = Modifier.fillMaxWidth(),
+        label = { scope, active -> Text( text = scope.label, style = if (active) { MaterialTheme.typography.labelLargeEmphasized } else { MaterialTheme.typography.labelLarge }, ) },
+    )
 }
 
 /** 榜单行尾部展示的后台策略人话；未读取到（null）不展示，不猜默认值。 */

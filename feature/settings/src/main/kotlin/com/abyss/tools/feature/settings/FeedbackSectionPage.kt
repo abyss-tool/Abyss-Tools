@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,6 +41,7 @@ import com.abyss.tools.core.github.FeedbackDraft
 import com.abyss.tools.core.github.FeedbackIssueBuilder
 import com.abyss.tools.core.github.FeedbackThrottle
 import com.abyss.tools.core.github.GitHubAuthManager
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -86,14 +86,14 @@ internal fun FeedbackSectionPage(
                 FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k.label) })
             }
         }
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = title,
             onValueChange = { title = it.take(80) },
             label = { Text("一句话标题") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = description,
             onValueChange = { description = it.take(3000) },
             label = { Text("问题描述（发生了什么 / 期望什么 / 复现步骤）") },

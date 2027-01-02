@@ -22,8 +22,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,11 +46,11 @@ import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -160,15 +158,13 @@ fun TelemetryScreen(onBack: () -> Unit) {
                 )
             }
             item {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    TelemetryTimelineMath.Window.entries.forEachIndexed { index, w ->
-                        HudSegmentedButton(
-                            selected = window == w,
-                            onClick = { window = w },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
-                        ) { Text(w.label) }
-                    }
-                }
+                AbyssSegmentedSwitchRow(
+                    items = TelemetryTimelineMath.Window.entries,
+                    selected = { w -> window == w },
+                    onSelect = { w -> window = w },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { w, _ -> Text(w.label) },
+                )
             }
 
             when (val state = timeline) {

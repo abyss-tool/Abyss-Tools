@@ -23,7 +23,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +57,7 @@ import com.abyss.tools.core.shell.ActionSink
 import com.abyss.tools.core.shell.EffectState
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
@@ -134,7 +134,7 @@ fun SetEditScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = state.query,
                 onValueChange = { state.query = it },
                 modifier = Modifier.weight(1f),
@@ -586,7 +586,7 @@ private fun EditDialog(
                         onRoute(sentinel)
                     }) { Text("前往功能页", color = MaterialTheme.colorScheme.primary) }
                 } else {
-                    OutlinedTextField(
+                    AbyssOutlinedTextField(
                         value = newValue,
                         onValueChange = { newValue = it },
                         modifier = Modifier.fillMaxWidth(),

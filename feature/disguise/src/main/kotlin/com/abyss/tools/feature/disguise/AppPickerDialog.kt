@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -37,6 +36,7 @@ import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -81,7 +81,7 @@ internal fun AppPickerDialog(
         title = { Text("选择目标应用") },
         text = {
             Column {
-                OutlinedTextField(
+                AbyssOutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text("搜索应用名或包名") },

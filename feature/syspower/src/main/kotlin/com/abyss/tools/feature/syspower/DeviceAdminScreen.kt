@@ -20,7 +20,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,6 +44,7 @@ import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -362,7 +362,7 @@ fun DeviceAdminScreen(
                     )
                     if (action.confirm == ConfirmPolicy.TYPED) {
                         Spacer(Modifier.size(12.dp))
-                        OutlinedTextField(
+                        AbyssOutlinedTextField(
                             value = typedInput,
                             onValueChange = { typedInput = it },
                             singleLine = true,
@@ -511,7 +511,7 @@ private fun ParameterActionRows(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = lockSeconds,
                 onValueChange = { lockSeconds = it.filter(Char::isDigit).take(6) },
                 label = { Text("最长锁屏时限（秒，0 清除）") },
@@ -525,7 +525,7 @@ private fun ParameterActionRows(
             ) { Text("应用") }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = pwLength,
                 onValueChange = { pwLength = it.filter(Char::isDigit).take(2) },
                 label = { Text("密码最短长度（0..16，下次设密生效）") },

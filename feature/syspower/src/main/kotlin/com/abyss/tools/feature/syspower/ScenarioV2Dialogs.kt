@@ -14,7 +14,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +35,7 @@ import com.abyss.tools.core.designsystem.component.EffectBadge
 import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.shell.EffectState
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 
 // ── 单应用详情编辑器 ───────────────────────────────────────────────────
 
@@ -157,7 +157,7 @@ internal fun PerAppEditorDialog(
                     if (resolutionCustom) {
                         val size = ScenarioContractV2.parseResolutionToken(resolution ?: "") ?: (1080 to 2400)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
+                            AbyssOutlinedTextField(
                                 value = size.first.toString(),
                                 onValueChange = { text ->
                                     text.toIntOrNull()?.let { width ->
@@ -169,7 +169,7 @@ internal fun PerAppEditorDialog(
                                 modifier = Modifier.weight(1f),
                                 enabled = enabled,
                             )
-                            OutlinedTextField(
+                            AbyssOutlinedTextField(
                                 value = size.second.toString(),
                                 onValueChange = { text ->
                                     text.toIntOrNull()?.let { height ->

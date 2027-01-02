@@ -32,7 +32,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,6 +62,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.update.ApkInstallGateway
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -965,7 +965,7 @@ private fun AddSourceDialog(
         title = { Text("添加跟踪源") },
         text = {
             Column {
-                OutlinedTextField(
+                AbyssOutlinedTextField(
                     value = input,
                     onValueChange = onInput,
                     modifier = Modifier.fillMaxWidth(),
@@ -1026,7 +1026,7 @@ private fun AppPickerDialog(
         title = { Text("选择要关联的应用") },
         text = {
             Column {
-                OutlinedTextField(
+                AbyssOutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),

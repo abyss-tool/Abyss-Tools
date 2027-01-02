@@ -26,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +54,7 @@ import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.PrivilegeChannel
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -326,7 +326,7 @@ fun DebloatScreen(
                     }
 
                     item(key = "search") {
-                        OutlinedTextField(
+                        AbyssOutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
                             modifier = Modifier.fillMaxWidth(),

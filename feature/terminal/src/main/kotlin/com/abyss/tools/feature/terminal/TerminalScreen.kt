@@ -39,11 +39,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 
 
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -97,9 +94,10 @@ import com.abyss.tools.core.plugin.LinuxRuntimePhase
 import com.abyss.tools.core.plugin.LinuxRuntimeStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudInputChip
 import com.abyss.tools.core.designsystem.theme.hud.HudPlainTooltip
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -755,7 +753,7 @@ private fun InputRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.weight(1f),
@@ -842,20 +840,13 @@ private fun FontSizeRow(
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-            FONT_LABELS.forEachIndexed { index, label ->
-                HudSegmentedButton(
-                    selected = selectedIndex == index,
-                    onClick = { onSelect(index) },
-                    shape = SegmentedButtonDefaults.itemShape(
-                        index = index,
-                        count = FONT_LABELS.size,
-                    ),
-                ) {
-                    Text(label)
-                }
-            }
-        }
+        AbyssSegmentedSwitchRow(
+            items = FONT_LABELS,
+            selected = { FONT_LABELS.indexOf(it) == selectedIndex },
+            onSelect = { label -> onSelect(FONT_LABELS.indexOf(label)) },
+            modifier = Modifier.weight(1f),
+            label = { label, _ -> Text(label) },
+        )
     }
 }
 

@@ -18,8 +18,6 @@ import androidx.compose.material.icons.rounded.List
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,10 +34,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -224,44 +222,38 @@ fun ShizukuKitScreen(
     }
 }
 
-/** M3 分段按钮导航（HudSegmentedButton 归口，选中态形状与配色由组件托管）。 */
+/** 单选滑块切换导航（AbyssSegmentedSwitchRow 归口，轨道 / 滑动选中块 / 配色由组件托管）。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun KitTabBar(selected: KitTab, onSelect: (KitTab) -> Unit) {
-    SingleChoiceSegmentedButtonRow(
+    AbyssSegmentedSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
-    ) {
-        KitTab.entries.forEachIndexed { index, item ->
-            val active = item == selected
-            HudSegmentedButton(
-                selected = active,
-                onClick = { onSelect(item) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = KitTab.entries.size),
-                label = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = item.title,
-                            style = if (active) {
-                                MaterialTheme.typography.labelLargeEmphasized
-                            } else {
-                                MaterialTheme.typography.labelLarge
-                            },
-                        )
-                    }
-                },
-            )
-        }
-    }
+        items = KitTab.entries,
+        selected = { it == selected },
+        onSelect = onSelect,
+        label = { item, active ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = item.icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = item.title,
+                    style = if (active) {
+                        MaterialTheme.typography.labelLargeEmphasized
+                    } else {
+                        MaterialTheme.typography.labelLarge
+                    },
+                )
+            }
+        },
+    )
 }
 
 /** 已装应用清单（BottomSheet 选择器数据，Dispatchers.IO 一次性加载）。 */

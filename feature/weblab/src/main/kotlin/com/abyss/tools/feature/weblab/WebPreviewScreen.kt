@@ -33,7 +33,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,6 +60,7 @@ import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import java.io.File
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
@@ -434,7 +434,7 @@ private fun PreviewPane(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OutlinedTextField(
+                AbyssOutlinedTextField(
                     value = consoleInput,
                     onValueChange = { consoleInput = it },
                     modifier = Modifier.weight(1f),
@@ -532,7 +532,7 @@ private fun NewFileDialog(onDismiss: () -> Unit, onCreate: (name: String, templa
                         )
                     }
                 }
-                OutlinedTextField(
+                AbyssOutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     singleLine = true,

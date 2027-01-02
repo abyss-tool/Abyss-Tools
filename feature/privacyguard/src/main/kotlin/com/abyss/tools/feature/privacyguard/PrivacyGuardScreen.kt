@@ -18,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +48,7 @@ import com.abyss.tools.feature.syspower.PermissionAuditCommands
 import com.abyss.tools.feature.syspower.SensitiveOpsCommands
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -370,7 +370,7 @@ fun PrivacyGuardScreen(
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
                         .padding(16.dp),
                 ) {
-                    OutlinedTextField(
+                    AbyssOutlinedTextField(
                         value = auditPkg,
                         onValueChange = { auditPkg = it },
                         label = { Text("应用包名（如 com.android.chrome）") },

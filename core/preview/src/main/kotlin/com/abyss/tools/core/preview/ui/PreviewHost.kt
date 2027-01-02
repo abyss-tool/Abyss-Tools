@@ -36,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -69,6 +68,7 @@ import com.abyss.tools.core.preview.contract.ThemeMode
 import com.abyss.tools.core.preview.ui.content.DescriptorContent
 import com.abyss.tools.core.preview.ui.content.exportText
 import com.abyss.tools.core.preview.ui.content.searchHits
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import kotlinx.coroutines.launch
 
 /**
@@ -405,7 +405,7 @@ private fun SearchOverlay(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.width(8.dp))
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = query,
                 onValueChange = onQuery,
                 placeholder = { Text(stringResourceCompat(R.string.preview_search_hint)) },

@@ -17,7 +17,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,6 +35,7 @@ import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.shell.NetTuneActions
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 
 // keep-text: 免责声明（私有 DNS 的收益归属与翻车恢复口径）
 private const val DNS_NOTE = "仅加密域名解析，不改变带宽；主机不可用时解析会失败，改回「自动」即恢复"
@@ -204,7 +204,7 @@ private fun PrivateDnsCard(
         }
         if (state.dnsPreset == DnsPreset.CUSTOM) {
             Spacer(Modifier.size(8.dp))
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = state.dnsInput,
                 onValueChange = { state.dnsInput = it },
                 modifier = Modifier.fillMaxWidth(),

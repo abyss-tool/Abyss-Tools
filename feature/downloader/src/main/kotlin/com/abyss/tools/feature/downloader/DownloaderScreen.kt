@@ -19,7 +19,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,6 +50,7 @@ import com.abyss.tools.feature.downloader.engine.DownloadPhase
 import com.abyss.tools.feature.downloader.engine.TaskSnapshot
 import com.abyss.tools.feature.downloader.engine.VerifyState
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -119,7 +119,7 @@ fun DownloaderScreen(onBack: () -> Unit) {
         ) {
             item(key = "add-task") {
                 AbyssCard {
-                    OutlinedTextField(
+                    AbyssOutlinedTextField(
                         value = url,
                         onValueChange = { url = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -131,7 +131,7 @@ fun DownloaderScreen(onBack: () -> Unit) {
                         singleLine = true,
                     )
                     if (showMirrors) {
-                        OutlinedTextField(
+                        AbyssOutlinedTextField(
                             value = mirrorsText,
                             onValueChange = { mirrorsText = it },
                             modifier = Modifier
@@ -140,7 +140,7 @@ fun DownloaderScreen(onBack: () -> Unit) {
                             label = { Text("镜像地址（每行一个）", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         )
                     }
-                    OutlinedTextField(
+                    AbyssOutlinedTextField(
                         value = fileName,
                         onValueChange = { fileName = it },
                         modifier = Modifier

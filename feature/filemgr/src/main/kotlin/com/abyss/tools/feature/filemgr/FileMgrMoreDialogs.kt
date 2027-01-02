@@ -17,7 +17,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.InfoRow
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 
 /**
  * C2 新增对话框（状态驱动）：批量删除 / 批量跨栏 / 同名冲突 / 解压 / 哈希结果 /
@@ -220,7 +220,7 @@ internal fun ExtractDialog(state: FileMgrState, controller: FileMgrController, d
                     }
                 }
                 Spacer(Modifier.size(6.dp))
-                OutlinedTextField(
+                AbyssOutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
                     singleLine = true,
@@ -326,7 +326,7 @@ internal fun ChmodDialog(state: FileMgrState, controller: FileMgrController, dia
             Column {
                 InfoRow(label = "名称", value = dialog.row.name)
                 InfoRow(label = "当前权限", value = dialog.row.modeOctal?.let { "octal $it" } ?: "未知（stat 未读到）")
-                OutlinedTextField(
+                AbyssOutlinedTextField(
                     value = mode,
                     onValueChange = { input -> mode = input.filter { it in '0'..'7' }.take(4) },
                     singleLine = true,

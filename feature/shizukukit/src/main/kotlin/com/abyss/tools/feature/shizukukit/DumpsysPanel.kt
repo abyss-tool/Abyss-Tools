@@ -8,10 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,7 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 
 /** 诊断类别（纯展示分组，命令本身仍走 DumpsysCommands 白名单）。 */
 private enum class DumpsysCategory(val label: String) {
@@ -70,7 +68,7 @@ internal fun DumpsysPanel(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = search,
                 onValueChange = { search = it },
                 label = { Text("搜索诊断项 / 命令") },
@@ -81,25 +79,13 @@ internal fun DumpsysPanel(
 
         item {
             // GH #395：诊断类别单选收敛为 M3 分段按钮
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                DumpsysCategory.entries.forEachIndexed { index, item ->
-                    HudSegmentedButton(
-                        selected = item == category,
-                        onClick = { category = item },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = DumpsysCategory.entries.size),
-                        label = {
-                            Text(
-                                text = item.label,
-                                style = if (item == category) {
-                                    MaterialTheme.typography.labelLargeEmphasized
-                                } else {
-                                    MaterialTheme.typography.labelLarge
-                                },
-                            )
-                        },
-                    )
-                }
-            }
+            AbyssSegmentedSwitchRow(
+                items = DumpsysCategory.entries,
+                selected = { item -> item == category },
+                onSelect = { item -> category = item },
+                modifier = Modifier.fillMaxWidth(),
+                label = { item, active -> Text( text = item.label, style = if (active) { MaterialTheme.typography.labelLargeEmphasized } else { MaterialTheme.typography.labelLarge }, ) },
+            )
         }
 
         item {

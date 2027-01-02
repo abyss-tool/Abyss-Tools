@@ -21,12 +21,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,9 +50,10 @@ import com.abyss.tools.core.designsystem.component.SectionHeader
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -243,25 +241,13 @@ private fun TabRow(current: ElfTab, onPick: (ElfTab) -> Unit, onExport: () -> Un
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.weight(1f)) {
-            ElfTab.entries.forEachIndexed { index, entry ->
-                HudSegmentedButton(
-                    selected = current == entry,
-                    onClick = { onPick(entry) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = ElfTab.entries.size),
-                    label = {
-                        Text(
-                            text = entry.label,
-                            style = if (current == entry) {
-                                MaterialTheme.typography.labelLargeEmphasized
-                            } else {
-                                MaterialTheme.typography.labelLarge
-                            },
-                        )
-                    },
-                )
-            }
-        }
+        AbyssSegmentedSwitchRow(
+            items = ElfTab.entries,
+            selected = { entry -> current == entry },
+            onSelect = { entry -> onPick(entry) },
+            modifier = Modifier.weight(1f),
+            label = { entry, active -> Text( text = entry.label, style = if (active) { MaterialTheme.typography.labelLargeEmphasized } else { MaterialTheme.typography.labelLarge }, ) },
+        )
         IconButton(onClick = { exportTarget = true }) {
             Icon(AbyssIcons.icon("share"), contentDescription = "导出", tint = MaterialTheme.colorScheme.onSurface)
         }
@@ -437,7 +423,7 @@ private fun SymbolsTab(opened: OpenedElf) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.weight(1f),
@@ -569,7 +555,7 @@ private fun RelocsTab(opened: OpenedElf) {
     var query by remember { mutableStateOf("") }
     val file = opened.file
     Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),

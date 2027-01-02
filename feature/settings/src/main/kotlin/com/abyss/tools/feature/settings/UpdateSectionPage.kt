@@ -19,8 +19,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -77,8 +75,8 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudSnackbarHost
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import java.io.File
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.getValue
@@ -746,24 +744,21 @@ private fun UpdateSectionCard(
             )
         }
         Spacer(Modifier.size(6.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            UpdateMode.entries.forEachIndexed { index, mode ->
-                HudSegmentedButton(
-                    selected = settings.updateMode == mode,
-                    onClick = { onModeChange(mode) },
-                    shape = SegmentedButtonDefaults.itemShape(index, UpdateMode.entries.size),
-                    label = {
-                        Text(
-                            when (mode) {
-                                UpdateMode.AUTO -> "自动"
-                                UpdateMode.PATCH -> "优先补丁"
-                                UpdateMode.FULL -> "完整包"
-                            },
-                        )
+        AbyssSegmentedSwitchRow(
+            items = UpdateMode.entries,
+            selected = { mode -> settings.updateMode == mode },
+            onSelect = { mode -> onModeChange(mode) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { mode, _ ->
+                Text(
+                    when (mode) {
+                        UpdateMode.AUTO -> "自动"
+                        UpdateMode.PATCH -> "优先补丁"
+                        UpdateMode.FULL -> "完整包"
                     },
                 )
-            }
-        }
+            },
+        )
 
         Spacer(Modifier.size(10.dp))
         InfoRow(label = "发布仓", value = AbyssChannels.RELEASE_REPO)

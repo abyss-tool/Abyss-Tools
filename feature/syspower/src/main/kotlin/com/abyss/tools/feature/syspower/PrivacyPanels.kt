@@ -20,7 +20,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +44,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -81,7 +81,7 @@ private fun AppSearchList(
     onAppSelected: (InstalledAppInfo) -> Unit,
 ) {
     var search by remember { mutableStateOf("") }
-    OutlinedTextField(
+    AbyssOutlinedTextField(
         value = search,
         onValueChange = { search = it },
         label = { Text("搜索应用名 / 包名") },
@@ -630,7 +630,7 @@ internal fun DeviceIdlePanel(
             )
         }
         Spacer(Modifier.size(10.dp))
-        OutlinedTextField(
+        AbyssOutlinedTextField(
             value = newPkg,
             onValueChange = {
                 newPkg = it.filter { ch -> ch.isLetterOrDigit() || ch == '.' || ch == '_' }.take(64)

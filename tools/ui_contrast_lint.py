@@ -102,6 +102,12 @@ MANAGED_CALLS = (
     "HudSearchBar",
     "HudSnackbarHost",
     "HudBadge",
+    # UI-FORM-001 / UI-FORM-002（2027-01-02）：全仓输入框与单选切换的归口包装件 ——
+    # AbyssOutlinedTextField 委托 M3 OutlinedTextField（槽内取色链不变）；
+    # AbyssSegmentedSwitchRow 向 label 供给随选中态渐变的 LocalContentColor
+    # （HUD 态早退委托 HudSegmentedButton），显式 color = 会冻结状态化配色。
+    "AbyssOutlinedTextField",
+    "AbyssSegmentedSwitchRow",
 )
 _MANAGED_ALT = "|".join(re.escape(name) for name in MANAGED_CALLS)
 # N-UI-002 PR-3：纯尾随 lambda 调用（如 `PlainTooltip { Text(…) }`，无括号）
@@ -342,6 +348,8 @@ def self_test() -> int:
         'PlainTooltip { Text("返回") }',
         'ExtendedFloatingActionButton(text = { Text("清屏") }, onClick = {})',
         'SearchBar(query = q, onQueryChange = {}, placeholder = { Text("搜索") })',
+        'AbyssOutlinedTextField(value = v, onValueChange = {}, label = { Text("包名") })',
+        'AbyssSegmentedSwitchRow(items = listOf(1), selected = 1, onSelect = {}, label = { item, active -> Text("冷白") })',
     ):
         if scan_source(managed_sample):
             print(f"  [✗] M3 托管面被误报：{managed_sample[:48]!r}")

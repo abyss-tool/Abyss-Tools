@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.InfoRow
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 
 /**
  * 文件管理器既有对话框（新建 / 重命名 / 删除 / 跨栏 / 属性 / 行动作面板）；
@@ -136,7 +136,7 @@ internal fun NewFolderDialog(state: FileMgrState, controller: FileMgrController,
         onDismissRequest = { state.dialog = null },
         title = { Text("新建目录", color = MaterialTheme.colorScheme.onSurface) },
         text = {
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
@@ -167,7 +167,7 @@ internal fun RenameDialog(state: FileMgrState, controller: FileMgrController, di
         onDismissRequest = { state.dialog = null },
         title = { Text("重命名", color = MaterialTheme.colorScheme.onSurface) },
         text = {
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,

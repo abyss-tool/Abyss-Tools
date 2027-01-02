@@ -22,9 +22,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -50,9 +47,10 @@ import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 
 /** 动画速度档位（0x = 全关提速感；0.5x 半速；1x 系统默认）。 */
 private val ANIM_OPTIONS: List<Pair<String, Float>> = listOf(
@@ -685,15 +683,13 @@ private fun DisplayAppearanceCard(
             headlineContent = { Text("动画速度") },
             supportingContent = { Text("当前: ${animScale?.let { scaleLabel(it) } ?: "未知"} · 三张动画表同步写入") },
         )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            ANIM_OPTIONS.forEachIndexed { index, (label, value) ->
-                HudSegmentedButton(
-                    selected = animScale == value,
-                    onClick = { onAnimScaleSelect(value) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = ANIM_OPTIONS.size),
-                ) { Text(label) }
-            }
-        }
+        AbyssSegmentedSwitchRow(
+            items = ANIM_OPTIONS,
+            selected = { item -> val label = item.first; val value = item.second; animScale == value },
+            onSelect = { item -> val label = item.first; val value = item.second; onAnimScaleSelect(value) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { item, _ -> val label = item.first; val value = item.second; Text(label) },
+        )
         Spacer(Modifier.size(6.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(EXTENDED_ANIM_OPTIONS) { (label, value) ->
@@ -709,15 +705,13 @@ private fun DisplayAppearanceCard(
             headlineContent = { Text("休眠时间（熄屏）") },
             supportingContent = { Text("当前: ${timeoutSeconds?.let { timeoutLabel(it) } ?: "未知"} · 毫秒存储") },
         )
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            TIMEOUT_OPTIONS.forEachIndexed { index, (label, value) ->
-                HudSegmentedButton(
-                    selected = timeoutSeconds == value,
-                    onClick = { onTimeoutSelect(value) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = TIMEOUT_OPTIONS.size),
-                ) { Text(label) }
-            }
-        }
+        AbyssSegmentedSwitchRow(
+            items = TIMEOUT_OPTIONS,
+            selected = { item -> val label = item.first; val value = item.second; timeoutSeconds == value },
+            onSelect = { item -> val label = item.first; val value = item.second; onTimeoutSelect(value) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { item, _ -> val label = item.first; val value = item.second; Text(label) },
+        )
     }
 }
 
@@ -815,14 +809,14 @@ private fun DisplayDangerCard(
         if (showCustom) {
             Spacer(Modifier.size(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                AbyssOutlinedTextField(
                     value = customW,
                     onValueChange = onCustomWChange,
                     label = { Text("宽（3-4 位）") },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
-                OutlinedTextField(
+                AbyssOutlinedTextField(
                     value = customH,
                     onValueChange = onCustomHChange,
                     label = { Text("高（3-4 位）") },
@@ -862,7 +856,7 @@ private fun DisplayDangerCard(
         }
         if (showCustom) {
             Spacer(Modifier.size(8.dp))
-            OutlinedTextField(
+            AbyssOutlinedTextField(
                 value = customDensity,
                 onValueChange = onCustomDensityChange,
                 label = { Text("自定义 DPI（3 位数字，写入时夹取 120-640）") },

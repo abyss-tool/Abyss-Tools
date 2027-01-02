@@ -15,8 +15,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,7 +40,6 @@ import com.abyss.tools.core.designsystem.component.EffectBadgeTone
 import com.abyss.tools.core.designsystem.component.EffectScopeCard
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
-import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.shell.ActionError
@@ -56,6 +53,7 @@ import com.abyss.tools.core.shell.NetTuneActions
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.PrivilegeChannel
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.component.AbyssSegmentedSwitchRow
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -384,7 +382,7 @@ private const val PROBE_TIMEOUT_MS = 3_000
  * 数据纪律：远端读数一律 UiState 三态；写操作一律「差异预览 → 二次确认 →
  * 读回断言 → 不一致自动回滚」（SHL-009）。
  */
-@OptIn(ExperimentalMaterial3Api::class) // SingleChoiceSegmentedButtonRow / AlertDialog：按需 OptIn
+@OptIn(ExperimentalMaterial3Api::class) // AlertDialog：按需 OptIn
 @Composable
 fun NetOptScreen(
     shizukuStatus: ShizukuStatus,
@@ -431,21 +429,15 @@ fun NetOptScreen(
     ) {
         NetOptHeader(title = "网络优化", onBack = onBack)
 
-        SingleChoiceSegmentedButtonRow(
+        AbyssSegmentedSwitchRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
-        ) {
-            NetOptTab.entries.forEachIndexed { index, candidate ->
-                HudSegmentedButton(
-                    selected = tabIndex == index,
-                    onClick = { tabIndex = index },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = NetOptTab.entries.size),
-                ) {
-                    Text(candidate.label)
-                }
-            }
-        }
+            items = NetOptTab.entries,
+            selected = { NetOptTab.entries.indexOf(it) == tabIndex },
+            onSelect = { candidate -> tabIndex = NetOptTab.entries.indexOf(candidate) },
+            label = { candidate, _ -> Text(candidate.label) },
+        )
 
         when (tab) {
             NetOptTab.DIAG -> NetDiagTab(

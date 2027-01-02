@@ -27,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +54,7 @@ import com.abyss.tools.core.shell.MockLocationCommands
 import com.abyss.tools.core.shell.PrivilegeChannel
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
+import com.abyss.tools.core.designsystem.component.AbyssOutlinedTextField
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -330,14 +330,14 @@ fun LocationSpoofScreen(
                         .padding(16.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
+                        AbyssOutlinedTextField(
                             value = settings.latText,
                             onValueChange = { settings.latText = it },
                             label = { Text("纬度") },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
-                        OutlinedTextField(
+                        AbyssOutlinedTextField(
                             value = settings.lngText,
                             onValueChange = { settings.lngText = it },
                             label = { Text("经度") },
@@ -346,7 +346,7 @@ fun LocationSpoofScreen(
                         )
                     }
                     Spacer(Modifier.size(8.dp))
-                    OutlinedTextField(
+                    AbyssOutlinedTextField(
                         value = spotName,
                         onValueChange = {
                             spotName = it
