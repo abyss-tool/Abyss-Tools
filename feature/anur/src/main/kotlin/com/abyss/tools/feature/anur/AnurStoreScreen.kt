@@ -53,6 +53,7 @@ import kotlinx.coroutines.launch
  * 远端数据走 [UiState] 三态（骨架 / 人话错误 + 重试 / 列表）；被运行时策略拒收的条目
  * 只在末尾点名，不进可安装集合。列表上方是搜索框与分类筛选（纯函数 [AnurStoreFilter]），
  * 点卡片弹出详情（[AnurStoreDetailSheet]）；有可更新项时章节头给「全部更新」。
+ * 搜索框下方是开发者入口（[AnurDeveloperLinks]：写一个模块 / 投稿我的模块）。
  * 文案纪律（UI-001）：短句、无句号长文案。
  */
 @Composable
@@ -108,6 +109,14 @@ fun AnurStoreTab(
             }
             if (categories.size > 1) {
                 item { CategoryChooser(categories = categories, selected = category, onSelect = { category = it }) }
+            }
+            // 开发者入口：教程与投稿表单都在 GitHub 上，App 只负责把人送过去（不内嵌网页、不代为提交）
+            item {
+                Row(modifier = Modifier.padding(start = 8.dp)) {
+                    AnurDeveloperLinks.entries.forEach { (label, url) ->
+                        TextButton(onClick = { onOpenUrl(url) }) { Text(label) }
+                    }
+                }
             }
             item {
                 SectionHeader(
