@@ -92,6 +92,7 @@ object ShizuposedStatusReducer {
     /** 重构版优先：装了 AbyssPosed 就按它自己的状态契约如实报告，不再猜上游管理器的状态。 */
     private fun reduceAbyssPosed(version: String?, processes: List<String>?, modules: List<String>?): ShizuposedStatus {
         val base = ShizuposedStatus(
+            phase = ShizuposedPhase.ABYSS_POSED_OFFLINE,
             managerVersion = version?.takeIf { it.isNotBlank() },
             action = ShizuposedAction.OPEN_MANAGER,
             managerPackage = ShizuposedFacts.ABYSS_POSED_PACKAGE,

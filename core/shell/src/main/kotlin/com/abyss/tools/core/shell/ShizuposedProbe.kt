@@ -28,6 +28,7 @@ class ShizuposedProbe(
         val abyssPosedState: Pair<List<String>, List<String>>? = if (abyssPosed == null) {
             null
         } else {
+            // 理由：状态提供者是可选能力（管理器进程可能未运行），读不到就按「离线」如实报告，不放大为崩溃
             runCatching {
                 val reply = context.contentResolver.call(
                     android.net.Uri.parse("content://${ShizuposedFacts.ABYSS_POSED_STATUS_AUTHORITY}"),
@@ -46,6 +47,7 @@ class ShizuposedProbe(
                 managerVersion = abyssPosed.versionName,
                 statusProviderReachable = abyssPosedState != null,
                 hostProcessHooked = false,
+                // 理由：宿主注入的 Shizuku 运行态闭包只用于展示，探测失败按「未运行」报告
                 shizukuRunning = runCatching(shizukuRunning).getOrDefault(false),
                 sdkInt = Build.VERSION.SDK_INT,
                 abyssPosedInstalled = true,
