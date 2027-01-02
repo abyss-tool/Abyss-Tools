@@ -369,6 +369,79 @@ jobs:
   # 不跳过失败版本（红灯即该版本行红灯，如实进矩阵报告）；门禁不降（Build & Test
   # 等作业零变化；本作业原本就有的 0 用例空转守卫对每个版本腿分别生效）。
   # 证据口径：模拟器通过 ≠ 真机通过（真机项恒 UNTESTED，见 INSTRUMENTED_TESTING.md）。
+  # ── FG-2 净室字节扫描（M7-PROD-GATE，2027-01-02）────────────────────────
+  # 对 Build & Test 产出的 release APK 做**实际产物**的逐类 / 逐条目字节归属与
+  # 许可核对（tools/cleanroom_bytescan.py）：GPL 家族构件 = 0、无未分类构件、
+  # 归属覆盖完整（dex 类与 zip 条目 0 未归属）、许可基线（tools/cleanroom_bytescan_
+  # baseline.json）无漂移——任一不满足即红。新引入依赖必须先审阅许可再更新基线，
+  # 这是 FG-2「状态闸门」的 CI 自动复查面。签名块不是 zip 条目，fork PR 的未签名
+  # 包同样可扫；本作业只读产物与依赖缓存，不触碰任何签名 secret。
+  cleanroom-bytescan:
+    name: Cleanroom bytescan (FG-2)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle (caching)
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Download release APK (Build & Test artifact)
+        uses: actions/download-artifact@v8
+        with:
+          name: abyss-tools-release-apk
+          path: ${{ runner.temp }}/apk
+
+      - name: Scanner self-test
+        run: python3 tools/cleanroom_bytescan.py --self-test
+
+      - name: Resolve releaseRuntimeClasspath (zero compile)
+        env:
+          ABYSS_CLASSPATH_OUT: ${{ runner.temp }}/cleanroom/releaseRuntimeClasspath.json
+        run: |
+          ./gradlew --init-script tools/cleanroom/runtime_classpath_dump.init.gradle \
+            -q :app:abyssDumpReleaseRuntimeClasspath
+
+      - name: Byte scan + license baseline check
+        run: |
+          APK=$(ls "$RUNNER_TEMP"/apk/*.apk | head -1)
+          # 许可证据 POM 由上一步 init script 向仓库取得（classpath JSON 同目录 poms/），不依赖 runner 的
+          # Gradle 缓存布局；--gradle-cache 只是本地手工复跑的回退源（CI 首跑 run 53273804749 教训）。
+          echo "POM evidence files: $(ls "$RUNNER_TEMP/cleanroom/poms" 2>/dev/null | wc -l)"
+          # 诊断（不含任何密钥）：runner 的 HOME / Gradle 缓存里有多少 POM——首跑 152/152「无 POM」的 runner 侧证据
+          echo "HOME=$HOME GRADLE_USER_HOME=${GRADLE_USER_HOME:-<unset>}"
+          echo "POM files in Gradle cache: $(find "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1" -name '*.pom' 2>/dev/null | wc -l)"
+          python3 tools/cleanroom_bytescan.py --apk "$APK" \
+            --classpath "$RUNNER_TEMP/cleanroom/releaseRuntimeClasspath.json" \
+            --gradle-cache "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1" \
+            --baseline tools/cleanroom_bytescan_baseline.json --check \
+            --out-json "$RUNNER_TEMP/cleanroom/cleanroom-bytescan.json" \
+            --out-md "$RUNNER_TEMP/cleanroom/report.md"
+          {
+            echo "## FG-2 净室字节扫描（CI 自动复查）"
+            echo
+            sed -n '1,30p' "$RUNNER_TEMP/cleanroom/report.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload scan artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: abyss-cleanroom-bytescan
+          path: ${{ runner.temp }}/cleanroom/
+          if-no-files-found: ignore
+
   instrumented:
     name: Instrumented (API ${{ matrix.api }})
     strategy:
