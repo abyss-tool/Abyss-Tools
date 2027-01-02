@@ -226,6 +226,8 @@ flowchart TB
     VIR["<b>abyss-plugin-virus-guard</b><br/>病毒拦截 · 统一实现"]
     LIN["<b>abyss-plugin-linux</b><br/>Linux 运行环境（唯一引擎持有方）"]
     PRE["<b>Abyss-Tools-Preview</b><br/>孵化仓 · core/preview 预览内核"]
+    MOD["<b>Abyss-Modules</b><br/>anurjs 模块仓库 · registry.json + 签名"]
+    TPL["<b>anur-module-template</b><br/>模块模板 · 打标签即发 Release"]
     ARC["<b>14 个归档仓</b><br/>只读 · 大内置化 / 收编"]
 
     DEV -->|"tag v* → release.yml<br/>发布者指纹硬校验"| REL
@@ -237,6 +239,8 @@ flowchart TB
     REL -->|"客户端固定读取点<br/>version.json + APK 资产"| DEV
     DEV -.->|"同构工程独立演进"| PRE
     DEV -.->|"内置化迁移后归档"| ARC
+    DEV -->|"samples/anur 示例源码 + 固定哈希表"| MOD
+    TPL -->|"作者 Release 资产 · Issue 投稿机器人校验"| MOD
 ```
 
 ### 核心仓（4）
@@ -248,7 +252,7 @@ flowchart TB
 | [**Abyss-Plugins**](https://github.com/abyss-tool/Abyss-Plugins) | 插件中心：App「插件」tab 的**唯一索引数据源** | `plugins.json`（`abyss-plugin-index-v1`）· 每日 `sync-index.yml` 聚合 |
 | [**Abyss-Modules**](https://github.com/abyss-tool/Abyss-Modules) | 模块仓库：anurjs 模块生态的官方注册表，App「脚本 → 模块仓库」的唯一索引数据源 | `registry.json`（`anur-registry-v1`）+ `.minisig`（N-SEC-001 同一把官方钥）· 官方模块 Release |
 
-### 引擎级插件仓（3）
+### 引擎级插件仓（4）
 
 只有「自带完整引擎」的能力才留在插件位（v0.8.0 分界收紧）：
 
@@ -257,6 +261,17 @@ flowchart TB
 | [**abyss-plugin-app-builder**](https://github.com/abyss-tool/abyss-plugin-app-builder) | 开发与构建 | 手机端 APK 构建：静态预检 + 三路径编排（Anpyra / aapt2 固定壳 / 标准 Gradle）+ 产物签名安装闭环 | `HOST_API v2`；`depends abyss-plugin-linux` `linux-runtime-v1 >=0.2.0 <1.0.0`（非可选） |
 | [**abyss-plugin-virus-guard**](https://github.com/abyss-tool/abyss-plugin-virus-guard) | 系统工具 | 安装事件拦截 · ClamAV 级本地特征库 · VirusTotal 云查询 · 全盘扫描处置 | `HOST_API v1`；**独立 Shizuku 授权**（安装监听与静默处置） |
 | [**abyss-plugin-linux**](https://github.com/abyss-tool/abyss-plugin-linux) | 运行时底座 | PRoot 用户态 + QEMU 完整系统双执行域，统一 `RuntimeSession`；唯一持有 rootfs / 镜像 / 引擎 / Shizuku 授权 | `HOST_API v2`；对外提供 `linux-runtime-v1`；资产走 `abyss-asset-v1` 大资产通道 |
+| [**abyss-plugin-phone-server**](https://github.com/abyss-tool/abyss-plugin-phone-server) | 网络工具 | 把手机变成局域网服务器（Nginx / Python / Node.js / PHP / SSH）；2026-12-26 入位 | 依赖 Linux 运行环境 |
+
+### anurjs 模块生态配套（3）
+
+模块作者全程只需要 GitHub：模板起步、打标签发布、Issue 表单投稿、机器人校验后自动开 PR。
+
+| 仓库 | 说明 |
+| --- | --- |
+| [**anur-module-template**](https://github.com/abyss-tool/anur-module-template) | 模块模板（Use this template）：最小可运行模块 + 可复用发布工作流 |
+| [**anur-module-example**](https://github.com/abyss-tool/anur-module-example) | 从模板生成、已走完整条发布与投稿链路的示例 |
+| [**abyss-tool.github.io**](https://github.com/abyss-tool/abyss-tool.github.io) | 生态主页（[abyss-tool.github.io](https://abyss-tool.github.io/)），每日从插件 / 模块两份签名索引重新生成 |
 
 ### 孵化仓（1）
 

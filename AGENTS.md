@@ -99,12 +99,14 @@ SELinux 红线，见 app/build.gradle.kts 注释）。升降版本须整组联�
 ## 仓库矩阵
 
 - 开发仓（本仓）→ 发布仓 `Abyss-Tools-Release`（version.json 等）→
-  客户端；插件中心 `Abyss-Plugins`（plugins.json）→ 三个引擎级
-  `abyss-plugin-*` 插件仓（应用构建器 / 病毒拦截 / 虚拟机 —— v0.8.0
-  起分界收紧，历史上的十三个轻量插件仓已归档）。
+  客户端；插件中心 `Abyss-Plugins`（plugins.json）→ 四个引擎级
+  `abyss-plugin-*` 插件仓（应用构建器 / 病毒拦截 / Linux 运行环境 /
+  手机变服务器 —— v0.8.0 起分界收紧，历史上的十三个轻量插件仓已归档）。
 - 插件侧改动：先改插件仓（含其 CI 校验），再同步插件中心索引。
 - 模块仓库 `Abyss-Modules`（anurjs 注册表 `registry.json` + `.minisig`）→
-  App「脚本 → 模块仓库」。注册表契约（anur-registry-v1）两侧同构：
+  App「脚本 → 模块仓库」；作者侧配套：模板仓 `anur-module-template`、
+  示例仓 `anur-module-example`、生态主页 `abyss-tool.github.io`（纯 GitHub，
+  无服务器：索引 raw + 签名、包 Releases、目录 Pages、投稿 Issue 表单 + 机器人）。注册表契约（anur-registry-v1）两侧同构：
   仓库侧 `tools/registry_common.py` ↔ 宿主侧 `core:anur` 的 `AnurRegistryPolicy`，
   改字段须两侧同步并以仓库 CI 的 `--cross-check` 为准。
 
