@@ -22,6 +22,77 @@ Abyss Tools contains Kotlin ports of format-decoding algorithms from the followi
 - Used for: LG-NAV-001 液态玻璃导航栏实验版 —— `hazeSource` 内容采样与 `hazeGlass`
   玻璃材质（折射 / 高光 / 菲涅尔 / 色散）。仅 `:core:designsystem` 的 `glass` 包直接依赖。
 
+## vendored: backdrop（Apache License 2.0）
+
+- Project: https://github.com/Kyant0/AndroidLiquidGlass（源码 vendored，tag `1.0.0` 血统 + 本仓热修，见 `vendor/backdrop/README.md`）
+- Copyright: Kyant and the AndroidLiquidGlass contributors
+- License text: `vendor/backdrop/LICENSE`（随源码保留，SRS-007 FR-005）
+- Used for: 玻璃底栏底座（`core:designsystem` 的 `glass` 包封装，业务组件零感知）。编译进 APK 的类
+  以 `com.kyant.backdrop` 命名空间随包分发（M7-PROD-GATE 字节扫描单列 `vendor:backdrop` 来源）。
+
+## Mozilla Rhino（Mozilla Public License 2.0）
+
+- Project: https://github.com/mozilla/rhino
+- Artifact: `org.mozilla:rhino:1.9.3`（Maven Central；**文件级弱著佐权，非 GPL 家族**）
+- Copyright: Mozilla and individual contributors
+- Used for: `:core:anur` 的 anurjs 模块脚本引擎（FEAT-048，纯 Java，无原生库）
+- Source availability（MPL 2.0 §3.2）: 本仓以**未修改**的官方发布 jar 形式分发；对应源码可自
+  https://github.com/mozilla/rhino/releases/tag/Rhino1_9_3_Release 获取。本仓未修改其中任何文件。
+
+## OkHttp public suffix 列表（Mozilla Public License 2.0 数据）
+
+- Artifact: `com.squareup.okhttp3:okhttp:4.12.1`（OkHttp 本体 Apache License 2.0）
+- 文件: `okhttp3/internal/publicsuffix/publicsuffixes.gz`（Mozilla Public Suffix List，MPL 2.0）
+- Project: https://publicsuffix.org/ ；源: https://github.com/publicsuffix/list
+- Used for: OkHttp 的 Cookie / 域名匹配内置数据；随 OkHttp 未修改分发。
+
+## Shizuku API / Provider（MIT License）
+
+- Project: https://github.com/RikkaApps/Shizuku
+- Artifacts: `dev.rikka.shizuku:api` / `provider` / `aidl` / `shared` 13.1.5（Maven Central；许可取自各构件 POM）
+- Copyright: RikkaApps / RikkaW
+- Used for: 免 Root 提权底座的客户端 API（`core:shell` 的 Shizuku 兼容通道）。
+
+## Dhizuku API（MIT License）
+
+- Project: https://github.com/iamr0s/Dhizuku-API
+- Artifact: `io.github.iamr0s:Dhizuku-API` 2.8.0（Maven Central；许可取自 POM）
+- Used for: DeviceOwner 身份共享通道（ARC-011，只用 init / isPermissionGranted / requestPermission）。
+
+## Archivo Black（SIL Open Font License 1.1）
+
+- Project: https://github.com/Omnibus-Type/ArchivoBlack
+- Copyright 2017 The Archivo Black Project Authors
+- Used for: 主题字体（`core/designsystem/src/main/res/font/archivo_black.ttf`）；许可全文
+  `docs/design-cards/font-licenses/Archivo-Black-OFL.txt`。
+
+## Baloo 2（SIL Open Font License 1.1）
+
+- Project: https://github.com/EkType/Baloo2
+- Copyright 2019 The Baloo 2 Project Authors
+- Used for: 潮汐灯主题字体族（`baloo2_bold` / `baloo2_semibold` / `baloo2_extrabold`，
+  `core/designsystem/.../theme/tidelamp/TideLampFonts.kt`）；许可全文 `docs/design-cards/font-licenses/Baloo-2-OFL.txt`。
+
+## 运行时依赖（随 APK 分发的二进制构件）
+
+APK 的运行时闭包由 CI 字节扫描逐构件登记许可与字节归属（M7-PROD-GATE，`tools/cleanroom_bytescan.py`），
+机器可读清单见 `docs/implementation/M7/DL-029_FG签署材料/cleanroom-bytescan.json`（schema
+`abyss-cleanroom-bytescan-v2`，每条含构件坐标、文件 SHA-256、许可与证据来源）。截至 v0.12.250：
+**152 个构件文件 / 221 个模块构件，GPL 家族 0，弱著佐权 1（Rhino）**。按许可家族汇总：
+
+| 许可家族 | 许可 | 构件（主干） |
+|---|---|---|
+| 宽松 | Apache License 2.0 | AndroidX 全家族（activity / appcompat / compose / core / fragment / lifecycle / material3 / room / appsearch / appfunctions / work / graphics-path 原生库 …）、Google Material、Kotlin 标准库与协程 / 序列化、OkHttp、Okio、Guava（android 变体）、ZXing core、Apache Commons（compress / io / codec / lang3）、Haze、Google Auto Service annotations |
+| 宽松 | MIT | Shizuku api / provider / aidl / shared、Dhizuku-API |
+| 宽松 | CC0 1.0 | net.i2p.crypto:eddsa（通道清单 detached 签名验签） |
+| 宽松 | 0BSD | org.tukaani:xz（VCDIFF 补丁 LZMA 段解码） |
+| 弱著佐权 | MPL 2.0 | Mozilla Rhino（见上）；OkHttp 携带的 public suffix 列表（数据） |
+
+AndroidX 构件自带的 `META-INF/androidx/*/LICENSE.txt` 与 OkHttp 的 `okhttp3/internal/publicsuffix/NOTICE`
+已随 APK 原样打包；其余 Apache-2.0 构件的许可副本以本文件及上述各节为准。
+
+> 本文件是技术侧致谢与许可登记，不构成法律意见；FG-4 的正式过审由负责人与法务另行签署。
+
 ### Apache License 2.0（全文）
 
 ```

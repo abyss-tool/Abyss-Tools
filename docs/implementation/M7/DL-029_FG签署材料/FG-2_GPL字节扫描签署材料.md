@@ -75,4 +75,5 @@ androidx.test / compose-ui-test / uiautomator）不进 release APK（releaseRunt
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | 1.0 | 2027-01-01 | 首版（DL-029 工作包 C）：判定式 + 方法学 + 依赖面清单（许可分类待机械扫描回填）+ 签署栏 |
+| 1.2 | 2027-01-02 | M7-PROD-GATE：**扫描升级为实际构建产物的字节级归属**（v0.12.250 release APK：55,515 dex 类 / 1,232 条目 100% 归属，GPL 家族 0，未分类 0）；`cleanroom-bytescan.json` 升级为 schema v2；构件口径更正为 221 模块 / 152 文件；Shizuku / Dhizuku 许可更正为 MIT（POM）；工具 `tools/cleanroom_bytescan.py` + 许可基线 + CI 作业入库；详见 `../M7-PROD-GATE/FG-2_全量字节扫描报告.md`；**签字仍归安全 + 发布，FG-2 维持 PENDING** |
 | 1.1 | 2027-01-01 | 机械扫描完成回填：144 构件全量分类（GPL 族 0 / MPL 1 / POM 无段 9 项按官方仓库补判）→ `cleanroom-bytescan.json` 产物入库；gplBytes = 0 技术判定成立——**签字仍归安全+发布，FG-2 维持 PENDING** |
