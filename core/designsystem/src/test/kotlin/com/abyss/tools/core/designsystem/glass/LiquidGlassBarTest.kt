@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.abyss.tools.core.designsystem.component.AbyssIcons
@@ -53,10 +54,16 @@ class LiquidGlassBarTest {
     )
 
     /** 宿主：采样源 Box 挂 Haze 源 + 经旧栏入口分流到实验栏（图标透镜默认开）。 */
-    private fun showBar(glass: Boolean, selectedIndex: Int, iconLens: Boolean = true, onSelect: (Int) -> Unit) {
+    private fun showBar(
+        glass: Boolean,
+        selectedIndex: Int,
+        iconLens: Boolean = true,
+        labels: LiquidNavLabelMode = LiquidNavLabelMode.ICON_LABEL,
+        onSelect: (Int) -> Unit,
+    ) {
         composeRule.setContent {
             AbyssTheme {
-                val link = rememberLiquidGlassNavLink(enabled = true, glassEnabled = glass, iconLens = iconLens)
+                val link = rememberLiquidGlassNavLink(enabled = true, glassEnabled = glass, iconLens = iconLens, labels = labels)
                 val nav = checkNotNull(link) { "enabled=true must produce a link" }
                 CompositionLocalProvider(LocalLiquidGlassNav provides nav) {
                     Box(
@@ -125,6 +132,20 @@ class LiquidGlassBarTest {
         composeRule.onNodeWithText("设置").assertIsSelected()
         composeRule.onAllNodes(isSelectable()).assertCountEquals(items.size)
         assertTrue(unexpected.isEmpty())
+    }
+
+    @Test
+    fun iconOnlyModeKeepsAnAccessibleName() {
+        // LG-NAV-003：仅图标模式不排文字，槽位仍须有可读名称（contentDescription = 页签名），选中语义与点按不变。
+        var picked = -1
+        showBar(glass = false, selectedIndex = 1, labels = LiquidNavLabelMode.ICON, onSelect = { picked = it })
+        composeRule.onAllNodesWithText("功能").assertCountEquals(0)
+        composeRule.onNodeWithContentDescription("功能").assertIsSelected()
+        composeRule.onNodeWithContentDescription("仪表盘").assertIsNotSelected()
+        composeRule.onAllNodes(isSelectable()).assertCountEquals(items.size)
+        composeRule.onNodeWithContentDescription("设置").performClick()
+        composeRule.waitForIdle()
+        assertEquals(3, picked)
     }
 
     @Test
