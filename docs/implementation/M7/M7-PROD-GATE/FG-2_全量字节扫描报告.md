@@ -77,7 +77,9 @@ GPL 家族 = GPL-2.0 / GPL-3.0 / LGPL-2.0 / LGPL-2.1 / LGPL-3.0 / AGPL-1.0 / AGP
 4. **许可证据首选 init script 向仓库取得的 POM，而不是某台机器的 Gradle 缓存目录。** CI 首跑（run 53273804749）在
    runner 上 152/152 模块都查不到缓存里的 POM，扫描器退到构件内嵌 LICENSE 文本——同一基线、同版本产物（CI 构建的
    `app-release.apk` SHA `ccd0d2cc…` 与发布资产 `8a10324b…` 字节数 / 条目数 / 逐构件归属数字相同，字节不同），
-   本地 PASS、CI 却报 152 条「许可漂移」+ 59 个未分类。这是证据定位缺陷（依赖缓存布局 / HOME），不是许可变化。
+   本地 PASS、CI 却报 152 条「许可漂移」+ 59 个未分类。这是证据定位缺陷，不是许可变化。根因已在后续 CI 运行的
+   runner 诊断中闭合：**Gradle 默认只取 `.module` 元数据，不会主动下载 POM**——runner 缓存里的 223 份 POM 正是
+   init script 用 `<坐标>@pom` 取下来的（本地缓存之所以有 POM，是别的工具早先取过），与 HOME / 缓存布局无关。
    修正：init script 用分离配置逐模块向仓库取 `<坐标>@pom`，沿 `<parent>` 链（≤3 级）与 KMP 根模块（`-android` /
    `-jvm` / `-java8`）补取，落在导出 JSON 同目录的 `poms/<sha256>.xml`（v0.12.250：223 份 = 152 自身 + 9 父 POM +
    62 KMP 根 POM；1 份根 POM `org.jetbrains.kotlinx:kotlinx-coroutines:1.11.0` 仓库不提供独立 POM 工件，如实登记于
@@ -144,8 +146,12 @@ python3 tools/cleanroom_bytescan.py --self-test
 自测 → 导出运行时闭包 → 扫描 + 基线比对（`--check`）→ 报告写入作业摘要、JSON / Markdown 作为
 `abyss-cleanroom-bytescan` 工件上传（含当次使用的 POM 证据 `poms/`）。任一判据不满足或基线漂移即红。
 **新引入依赖须先审阅许可再更新基线**（基线文件本身是评审面）。本作业只读产物，不触碰任何签名 secret。
-作业判定行附带 `licenseSource` 分布：若 POM 来源为 0，说明许可证据没拿到（环境 / 工具问题），不能读作许可变化——
-扫描器会同时打印 WARNING。首次运行（红，证据定位缺陷）与修正后复跑结果见《自动化条件关闭报告.md》。
+作业判定行附带 `licenseSource` 分布与 `pomEvidence n/declared rejected cacheSourced`：rejected > 0 = 证据被改（FAIL）；
+pomEvidence = 0 = 证据没拿到——都不能读作许可变化；扫描器会同时打印 WARNING。首次运行（红，证据定位缺陷）、修正后
+复跑、以及**门禁首次真实检出**（并入 main 后报 `io.github.iamr0s:Dhizuku-API` 2.8.0 → 2.9.0 漂移——负责人 #514
+Dependabot 递增；审阅 2.9.0 的 POM 许可仍为 MIT 后更新基线，run 53286329053 → 53288836970）均见
+《自动化条件关闭报告.md》§2。许可基线 `tools/cleanroom_bytescan_baseline.json` 现登记 Dhizuku-API 2.9.0；本报告
+§3 的数字仍对应 v0.12.250 发布资产（Dhizuku 2.8.0），不是当前 main 构建。
 
 ## 7. 运行时「下载后再执行」面（闸门判据第二分句）
 
@@ -179,6 +185,7 @@ python3 tools/cleanroom_bytescan.py --self-test
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
+| 1.4 | 2027-01-02 | 根因闭合（Gradle 默认不下载 POM）；登记门禁首次真实漂移检出（Dhizuku-API 2.9.0，MIT 不变，基线已审阅更新）；§3 数字对应 v0.12.250 资产的口径说明 |
 | 1.3 | 2027-01-02 | 独立复审（PASS WITH CONDITIONS）修正：被拒证据不回退缓存并 FAIL、路径 / 符号链接校验、`-ktx` 不再当 KMP 变体、抓取失败如实登记、工具拆出 `cleanroom_license.py`；措辞更正（产物 SHA 不同、钉住范围）；数字不变 |
 | 1.2 | 2027-01-02 | CI 首跑红灯根因修正：许可证据改为 init script 向仓库取得的 POM（223 份，SHA-256 钉住），不再依赖 Gradle 缓存布局；补「证据缺席」回归钉；数字不变 |
 | 1.1 | 2027-01-02 | 独立复审（PASS WITH CONDITIONS）修正：R 类按库包名归属刷新数字、补方法学限制、M2b 回归钉、CI 作业改为「独立门禁 PR」表述 |

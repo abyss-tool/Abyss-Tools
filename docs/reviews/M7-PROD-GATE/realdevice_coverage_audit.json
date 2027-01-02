@@ -1,0 +1,277 @@
+{
+  "meta": {
+    "repo": "/home/z/projects/深渊工具/m7gate/Abyss-Tools",
+    "head": "1fa720d5afaeb7277f97ba18e699d3e1326becdf (v0.12.250)",
+    "auditDate": "2027-01-02",
+    "mode": "read-only (no repo file modified, no Gradle run)",
+    "setADoc": "docs/abyss-specs/08-测试与验收/QA-009-归墟引擎验收清单.md §4 (lines 85-94)",
+    "setBDoc": "docs/qa/test-plans/权限调度真机验证台账.md §3 (lines 49-57)",
+    "acceptanceScript": "tools/nexus_device_acceptance.py"
+  },
+  "setA": [
+    {
+      "id": "T-01",
+      "title": "无线调试启动 (Android 13 / shell uid 2000)",
+      "method": "自动 (QA-009 line 87)",
+      "scriptImplements": true,
+      "scriptEvidence": "tools/nexus_device_acceptance.py:398-417 check_t01 (uid==2000 gate line 400; start_background su=False line 405; PASS iff present is True and uid==2000 line 412); dispatch lines 519-520; --list row line 608; readiness probe = `service check abyss_nexus` via Device.service_present lines 331-336 / parse_service_check lines 89-95 / SERVICE_FOUND_RE line 56",
+      "scriptCaveats": [
+        "Readiness probe is obsolete since ADR-027 (commit 131562c1, 2027-01-02): app/src/main/kotlin/com/abyss/tools/nexus/NexusMain.kt:44-49 hands the Binder to the host via NexusBinderPusher.send() and never calls ServiceManager.addService; NexusServiceManager.kt:9-12 documents the removal. On v0.12.250 `service check abyss_nexus` therefore returns 'not found' even when the daemon is healthy, so check_t01 can only yield FAIL (false negative). Script content last changed in fe911284 (2026-12-13); b31af58b only changed file mode.",
+        "The check does not exercise wireless debugging at all: no in-app pairing, no adbd auth, transport-agnostic (uses whatever transport `--serial` is on). It launches abyss_nexusd from the host adb shell, not via the App's wireless route (ServiceRegistry.startViaWireless).",
+        "No Android-version assertion (doc says Android 13).",
+        "Launcher shape diverges from production NexusStarter.wirelessStartShell (app/.../nexus/NexusStarter.kt:47-52 uses setsid + `</dev/null`); script uses `nohup sh -c '<cmd>' >/dev/null 2>&1 &` with no stdin redirect (lines 390-395) and a hard 10 s timeout that raises AdbError -> exit 3 (lines 291-292, 649-651). This is the stall shape ADR-027 §1 describes; unverified on a device."
+      ],
+      "automatedTests": [
+        {"class": "PrivilegedProviderTest", "file": "core/shell/src/test/kotlin/com/abyss/tools/core/shell/PrivilegedProviderTest.kt", "testCount": 19, "note": "QA-009 V-001/V-002 evidence; ABYSS_NEXUS caps incl. REMOTE_BINDER asserted at lines 178-193"},
+        {"class": "NexusStarterWirelessCommandTest", "file": "app/src/test/kotlin/com/abyss/tools/nexus/NexusStarterWirelessCommandTest.kt", "testCount": 4, "note": "not cited by QA-009; wireless start command shape (JVM)"},
+        {"class": "NexusWirelessStartTest", "file": "app/src/test/kotlin/com/abyss/tools/nexus/NexusWirelessStartTest.kt", "testCount": 6, "note": "not cited by QA-009; readiness semantics (JVM)"},
+        {"class": "WirelessSelfConnectMatrixTest", "file": "app/src/androidTest/kotlin/com/abyss/tools/WirelessSelfConnectMatrixTest.kt", "testCount": 1, "note": "not cited by QA-009; emulator-only (assumeTrue isEmulator, lines 72-75); full in-app chain pair -> connect -> startViaWireless -> uid 2000 at lines 172-177. Emulator evidence, not real-device."}
+      ],
+      "needsRealDevice": "yes for the documented scenario (real adbd auth enforcement on Android 13; ADR-027 §4 notes google_apis emulator adbd does not enforce auth). The script's own preconditions are only adb shell uid 2000 + installed APK (lines 400, 495-499), which an emulator also satisfies."
+    },
+    {
+      "id": "T-02",
+      "title": "su 启动 (Android 14 / root)",
+      "method": "自动（需 su）(QA-009 line 88)",
+      "scriptImplements": true,
+      "scriptEvidence": "tools/nexus_device_acceptance.py:420-439 check_t02 (has_su gate lines 422-424 -> SKIP when no su; start_background su=True line 426 -> `nohup su -c` line 391; PASS iff present is True and uid==0 line 434); has_su lines 316-321; dispatch lines 521-522; --list row line 609",
+      "scriptCaveats": [
+        "Same obsolete `service check abyss_nexus` readiness probe as T-01 -> can only yield FAIL on v0.12.250 when the daemon is healthy.",
+        "No Android-version assertion (doc says Android 14).",
+        "Same launcher-shape/stall risk as T-01 (su branch line 391)."
+      ],
+      "automatedTests": [
+        {"class": "NexusDaemonStartSmokeTest", "file": "app/src/androidTest/kotlin/com/abyss/tools/NexusDaemonStartSmokeTest.kt", "testCount": 1, "note": "instrumented; asserts the NEGATIVE path on a non-root emulator (daemonStartOnNonRootEmulatorFailsClosedWithoutConfirmation). Not a su start."}
+      ],
+      "needsRealDevice": "yes — requires `su -c id -u` == 0 (lines 316-321, 434); CI emulator image has no su so the check SKIPs (lines 421-424)."
+    },
+    {
+      "id": "T-03",
+      "title": "BOOTCLASSPATH 继承 (Android 15)",
+      "method": "自动（需同 uid/root 读 environ）(QA-009 line 89)",
+      "scriptImplements": true,
+      "scriptEvidence": "tools/nexus_device_acceptance.py:442-467 check_t03 (starts daemon as shell line 444; reads /proc/<pid>/environ lines 451 + Device.read_environ 367-375 with su fallback; unreadable -> MANUAL lines 452-458; verdict via bootenv_verdict lines 121-128 -> PASS/FAIL lines 459-460); dispatch lines 523-524; --list row line 610",
+      "scriptCaveats": [
+        "Line 446 gates on the obsolete `service check abyss_nexus` probe: if the service is 'not found' (always, post ADR-027) the check returns FAIL at line 447-450 before environ is ever read.",
+        "No Android-version assertion (doc says Android 15)."
+      ],
+      "automatedTests": [
+        {"class": "NexusBootEnvTest", "file": "core/privilege/src/test/kotlin/com/abyss/tools/core/privilege/NexusBootEnvTest.kt", "testCount": 7, "note": "QA-009 cites this as `BootEnvTest` (name does not exist verbatim; actual class is NexusBootEnvTest, committed as such in 18bbf389)"},
+        {"class": "NexusStartSpecTest", "file": "core/privilege/src/test/kotlin/com/abyss/tools/core/privilege/NexusStartSpecTest.kt", "testCount": 4, "note": "command shape (JVM)"}
+      ],
+      "needsRealDevice": "not inherently: the daemon is spawned by adb shell (uid 2000) and environ is read same-uid first with su only as fallback (lines 367-375), so root is not required; doc's Android 15 target is the only device-specific requirement and the script does not enforce it."
+    },
+    {
+      "id": "T-04",
+      "title": "端到端取权 (Android 16)",
+      "method": "MANUAL (QA-009 line 90)",
+      "scriptImplements": false,
+      "scriptEvidence": "tools/nexus_device_acceptance.py:525-536 — manual_check only (3 text steps, status always MANUAL); helper manual_check lines 486-487; --list row line 611. No automation of the steps.",
+      "scriptCaveats": [],
+      "automatedTests": [
+        {"class": "NexusShellAdapterTest", "file": "app/src/test/kotlin/com/abyss/tools/nexus/NexusShellAdapterTest.kt", "testCount": 10, "note": "QA-009 V-007 partial evidence (grant reuse / fail-closed, JVM); not an end-to-end run"}
+      ],
+      "needsRealDevice": "yes — UI flow + audit event inspection on the device; nothing automated exercises the end-to-end privilege request on a device."
+    },
+    {
+      "id": "T-05",
+      "title": "吊销后重连",
+      "method": "MANUAL (QA-009 line 91)",
+      "scriptImplements": false,
+      "scriptEvidence": "tools/nexus_device_acceptance.py:537-548 — manual_check only (3 text steps, status always MANUAL); --list row line 612",
+      "scriptCaveats": [],
+      "automatedTests": [
+        {"class": "NexusRuntimeTrackerTest", "file": "core/privilege/src/test/kotlin/com/abyss/tools/core/privilege/NexusRuntimeTrackerTest.kt", "testCount": 10, "note": "state machine Dead -> Reconnecting -> Failed (JVM); QA-009 also cites `NexusRuntimeStateTest` which does not exist (no such file in git history)"},
+        {"class": "NexusGrantIssuerLifecycleTest", "file": "core/privilege/src/test/kotlin/com/abyss/tools/core/privilege/NexusGrantIssuerLifecycleTest.kt", "testCount": 8, "note": "old grants invalidated after Binder death (JVM)"},
+        {"class": "NexusReconnectLoopTest", "file": "app/src/test/kotlin/com/abyss/tools/nexus/NexusReconnectLoopTest.kt", "testCount": 5, "note": "not cited by QA-009"}
+      ],
+      "needsRealDevice": "yes — requires a real Binder death / late death callback / pingBinder round trip (QA-009 V-011/V-019 notes lines 45, 48 state these can only be verified on a device)."
+    },
+    {
+      "id": "T-06",
+      "title": "旧插件 fail-closed",
+      "method": "MANUAL (QA-009 line 92)",
+      "scriptImplements": false,
+      "scriptEvidence": "tools/nexus_device_acceptance.py:549-560 — manual_check only (3 text steps, status always MANUAL); --list row line 613",
+      "scriptCaveats": [],
+      "automatedTests": [
+        {"class": "HostGrantGateTest", "file": "core/privilege/src/test/kotlin/com/abyss/tools/core/privilege/HostGrantGateTest.kt", "testCount": 16, "note": "QA-009 V-006 evidence (JVM)"},
+        {"class": "HostGrantMigrationTest", "file": "core/plugin/src/test/kotlin/com/abyss/tools/core/plugin/HostGrantMigrationTest.kt", "testCount": 28, "note": "QA-009 V-004/V-006 evidence: old auth point outside dual-read window -> E_PLUGIN_UPGRADE_REQUIRED (JVM)"}
+      ],
+      "needsRealDevice": "yes — requires installing an old plugin build and triggering a privileged action on the device."
+    },
+    {
+      "id": "T-07",
+      "title": "清空 BOOTCLASSPATH -> EnvMissing，不报成功",
+      "method": "自动 (QA-009 line 93)",
+      "scriptImplements": true,
+      "scriptEvidence": "tools/nexus_device_acceptance.py:470-483 check_t07 (fixture build_command(drop_boot=True) line 472 -> `-u BOOTCLASSPATH` at line 78; starts as shell line 473; waits min(timeout, 8) s line 474; PASS iff service not present AND no `ready pid=` log line, lines 476-481); self-test fixture case lines 202-203; dispatch lines 561-562; --list row line 614",
+      "scriptCaveats": [
+        "Semantics differ from the doc: `EnvMissing` is a starter-side decision (NexusStartSpec.fromEnv, core/privilege/.../NexusStartSpec.kt:56-80; BootEnvResolver.resolve, NexusBootEnv.kt:67-73) that the script bypasses by invoking app_process directly with the variable dropped. The script therefore measures the OS/app_process consequence (no `ready` line), not the App's EnvMissing refusal path; that path is JVM-only (NexusBootEnvTest line 42, NexusStartSpecTest line 40).",
+        "Because `service check abyss_nexus` is always 'not found' post ADR-027, the `present is True` half of the judgement at line 476 is now vacuous; PASS rests solely on the absence of the `ready pid=` log within 8 s.",
+        "8-second window (min(timeout, 8)) — slower devices could in principle emit `ready` later; a late start would not be caught."
+      ],
+      "automatedTests": [
+        {"class": "NexusBootEnvTest", "file": "core/privilege/src/test/kotlin/com/abyss/tools/core/privilege/NexusBootEnvTest.kt", "testCount": 7, "note": "`BOOTCLASSPATH 缺失且回退失败 - EnvMissing（不硬启）` at line 42; `pb 回退抛异常 - 同样 EnvMissing` at line 54"},
+        {"class": "NexusStartSpecTest", "file": "core/privilege/src/test/kotlin/com/abyss/tools/core/privilege/NexusStartSpecTest.kt", "testCount": 4, "note": "`BOOTCLASSPATH 缺失 - 拒绝生成规格` at line 40"}
+      ],
+      "needsRealDevice": "no (doc says 任一; the script runs on any adb-reachable device including an emulator). The behaviour under test is OS-level app_process behaviour."
+    },
+    {
+      "id": "T-08",
+      "title": "FOLLOW_STARTUP / PERSISTENT_CONFIG 未实测不声明",
+      "method": "MANUAL + 静态门禁 (QA-009 line 94)",
+      "scriptImplements": false,
+      "scriptEvidence": "tools/nexus_device_acceptance.py:563-574 — manual_check only; step text explicitly says `nexus_invariant_gate.py 已在 CI 守卫（本脚本不重复静态断言）` (line 570); --list row line 615. Static gate that backs the claim: tools/nexus_invariant_gate.py:369-372 (ABYSS_NEXUS must carry BASELINE_CAPS; FOLLOW_STARTUP/PERSISTENT_CONFIG in the caps line -> error), with its own mutation fixtures at lines 677-687.",
+      "scriptCaveats": [],
+      "automatedTests": [
+        {"class": "PrivilegedProviderTest", "file": "core/shell/src/test/kotlin/com/abyss/tools/core/shell/PrivilegedProviderTest.kt", "testCount": 19, "note": "`归墟是第 7 个 Provider 且能力位只含基线三件套` lines 178-193 asserts FOLLOW_STARTUP/PERSISTENT_CONFIG are not declared; `followStartupCapable 不把归墟算作可重放挂点` line 240"}
+      ],
+      "needsRealDevice": "yes for the positive capability claim (follow/persist can only be declared after on-device measurement); the current non-declaration is fully covered by static gate + JVM and needs no device."
+    }
+  ],
+  "setB": [
+    {
+      "id": "M7-T1",
+      "title": "无线配对 UX 实测",
+      "cited": [
+        {"class": "Spake2AndPairingTest", "file": "core/shell/src/test/kotlin/com/abyss/tools/core/shell/wireless/Spake2AndPairingTest.kt", "exists": true, "testCount": 6, "methods": [
+          {"name": "spake2MatchesReferenceVector", "exists": true, "line": 25, "note": "ledger cites the class as 'BoringSSL 语义向量' (no method name); this is the vector test (KDoc lines 18-23: derived per BoringSSL spake25519.cc semantics)"},
+          {"name": "pairingExchangesPublicKeyAndDeviceGuid", "exists": true, "line": 118},
+          {"name": "wrongCodeFailsInsteadOfPretendingSuccess", "exists": true, "line": 134, "note": "not cited; covers the 'wrong code -> retryable failure' half of the row"}
+        ]}
+      ],
+      "uncitedAutomation": ["app/src/androidTest/.../WirelessSelfConnectMatrixTest.kt scenarios ① (lines 149-155) and ③ (lines 137-147) — emulator only"],
+      "notes": "All citations resolve. UX parts (dialog timing, 60 s window, retry affordance, GUID echo in the UI) are manual-only."
+    },
+    {
+      "id": "M7-T2",
+      "title": "端口随机化规律",
+      "cited": [],
+      "uncitedAutomation": ["app/src/androidTest/.../WirelessSelfConnectMatrixTest.kt scenario ⑦ (lines 187-195): logs old/new connect port after toggling wireless debugging — observation only (`变化=` log line 191), not asserted; no reboot leg"],
+      "notes": "Ledger cites only AOSP adb_wifi.cpp source evidence and states 无自动化（真机专属）— accurate. No test asserts port change."
+    },
+    {
+      "id": "M7-T3",
+      "title": "系统侧撤销配对效果",
+      "cited": [
+        {"class": "WirelessFuzzTest", "file": "core/shell/src/test/kotlin/com/abyss/tools/core/shell/wireless/WirelessFuzzTest.kt", "exists": true, "testCount": 5, "methods": [
+          {"name": "tlsHandshakeRejectsGarbageStreams", "exists": true, "line": 83, "note": "ledger cites the method bare (no class); it lives in WirelessFuzzTest. Tests rejection of garbage streams, i.e. generic TLS refusal semantics — not a device-side 'forget device' flow"}
+        ]}
+      ],
+      "uncitedAutomation": ["WirelessAdbTest.connectionChannelRejectsClientCertificateThatIsNotPaired (core/shell/.../WirelessAdbTest.kt:377) is the closer protocol analogue of 'unpaired key is refused' but is not cited"],
+      "notes": "Citation resolves verbatim. Coverage is rejection semantics only; the system-side revoke + re-pair flow is manual."
+    },
+    {
+      "id": "M7-T4",
+      "title": "厂商差异",
+      "cited": [],
+      "uncitedAutomation": [],
+      "notes": "No test cited (C3 vendor matrix, real-device UNTESTED). No automation exists or is claimed."
+    },
+    {
+      "id": "M7-T5",
+      "title": "本机自连真机可用性（含 Shizuku/LADB 共存性）",
+      "cited": [
+        {"class": "WirelessAdbTest", "file": "core/shell/src/test/kotlin/com/abyss/tools/core/shell/wireless/WirelessAdbTest.kt", "exists": true, "testCount": 24, "methods": [
+          {"name": "adbFramingAgainstFakeDevice", "exists": true, "line": 317, "note": "ledger cites the method bare (no class); it lives in WirelessAdbTest (24 @Test — matches the 'WirelessAdbTest 24 例' figure quoted in docs/handover/CURRENT_STATE.md:98)"}
+        ]}
+      ],
+      "uncitedAutomation": ["WirelessSelfConnectMatrixTest scenarios ②⑩ (lines 160-170) assert `id` -> uid=2000 on a real adbd, emulator only", "No test covers Shizuku/LADB coexistence"],
+      "notes": "Citation resolves verbatim. Protocol-layer (fake device) coverage only; real loopback + coexistence is manual."
+    },
+    {
+      "id": "M7-T6",
+      "title": "六位码爆破窗口实测",
+      "cited": [],
+      "uncitedAutomation": [],
+      "notes": "Ledger cites only AOSP pairing_server.cpp source evidence (kMaxPairingAttempts=20). No test performs repeated wrong codes (grep for kMaxPairingAttempts / repeat(20) in tests: none). Single wrong-code case exists (Spake2AndPairingTest.wrongCodeFailsInsteadOfPretendingSuccess) but is not a lockout test."
+    },
+    {
+      "id": "M7-T7",
+      "title": "无线激活路线（本轮修复后）",
+      "cited": [
+        {"class": "NexusStarterWirelessCommandTest", "file": "app/src/test/kotlin/com/abyss/tools/nexus/NexusStarterWirelessCommandTest.kt", "exists": true, "testCount": 4, "methods": []}
+      ],
+      "uncitedAutomation": ["app/src/test/.../nexus/NexusWirelessStartTest.kt (6 @Test) — readiness semantics", "WirelessSelfConnectMatrixTest lines 172-177: ServiceRegistry.startViaWireless -> nexusRuntime uid == 2000 on emulator"],
+      "notes": "Class citation resolves; test names: wirelessCommandRunsAppProcessDirectlyWithoutAdbPrefix (:34), wirelessCommandStartsDetachedBackgroundJobWithoutWaitingSubshell (:44), innerCommandIsTheShellCommandWithQuotesEscapedForEmbedding (:60), computerRouteWrapsTheSameDeviceScriptInAdbShell (:76). Command shape only; the real-device launch is UNTESTED as the ledger states."
+    },
+    {
+      "id": "M7-T8",
+      "title": "撤销配对闭环",
+      "cited": [
+        {"class": "AdbWirelessBackendTest", "file": "core/privilege/src/test/kotlin/com/abyss/tools/core/privilege/backend/adbwireless/AdbWirelessBackendTest.kt", "exists": true, "testCount": 8, "methods": [
+          {"name": "revokePairingClearsKeyEndpointAndAssertion", "exists": true, "line": 72, "note": "ledger cites the method bare (no class); uses FakeWirelessChannel (JVM double)"}
+        ]},
+        {"class": "SecureAdbKeyStoreEmulatorTest", "file": "app/src/androidTest/kotlin/com/abyss/tools/SecureAdbKeyStoreEmulatorTest.kt", "exists": true, "testCount": 9, "methods": [
+          {"name": "deleteClearsEntryAndRegenerationCreatesNewIdentity", "exists": true, "line": 209, "note": "instrumented; no emulator guard in the class, runs against the real AndroidKeyStore of whatever device it is on; CI runs it on the emulator legs (.github/workflows/ci.yml:516 at HEAD 1fa720d5; line 582 in the concurrently modified worktree)"}
+        ]}
+      ],
+      "uncitedAutomation": ["WirelessSelfConnectMatrixTest scenario ⑧⑨ (lines 197-206) — emulator, assertion conditional on authEnforced"],
+      "notes": "All citations resolve verbatim."
+    },
+    {
+      "id": "M7-T9",
+      "title": "AndroidKeyStore 迁移真机确认",
+      "cited": [
+        {"class": "MigratingAdbKeyStoreTest", "file": "core/shell/src/test/kotlin/com/abyss/tools/core/shell/wireless/MigratingAdbKeyStoreTest.kt", "exists": true, "testCount": 15, "methods": [], "note": "'全矩阵' = 15 @Test over a FakeStore (JVM double; KDoc lines 16-23)"},
+        {"class": "WirelessSelfConnectMatrixTest", "file": "app/src/androidTest/kotlin/com/abyss/tools/WirelessSelfConnectMatrixTest.kt", "exists": true, "testCount": 1, "methods": [
+          {"name": "wirelessSelfConnectFullLifecycleOnThisApiLevel", "exists": true, "line": 113, "note": "'场景⑧' is NOT a method: it is a labelled block (lines 197-206, KDoc lines 33-35: ⑧ 撤销配对) inside this single @Test. Its assertion (old key unusable after delete) executes only when authEnforced is true (line 201); on google_apis images that do not enforce auth it is log-only (lines 204-205)."}
+        ]}
+      ],
+      "uncitedAutomation": ["SecureAdbKeyStoreEmulatorTest.securityLevelDescriptionIsReportedHonestly (:222) — the only automated check touching the 'security level' audit field; accepts SOFTWARE on emulators"],
+      "notes": "Both class citations resolve. The scenario-⑧ citation is a block label, not a test method, and it covers revoke-then-repair, not the upgrade path (old file key -> migration hint -> old key erased -> uninstall/reinstall) that defines M7-T9; the upgrade path is covered only by the JVM MigratingAdbKeyStoreTest with a fake store."
+    }
+  ],
+  "executionPackages": {
+    "docs/qa/test-plans/DL-029_真机实验室执行包_M7-T1-T8.md": {
+      "coversM7T1toT8": true,
+      "coversM7T9": true,
+      "evidence": "Title line 1 '(+ M7-T9 迁移确认)'; dedicated card '### M7-T9 · AndroidKeyStore 迁移真机确认' at lines 173-191; pre-snapshot command for files/wireless-adb at line 36; changelog line 205",
+      "note": "File name still says T1-T8 but content includes M7-T9."
+    },
+    "docs/qa/test-plans/DL-029_真机实验室执行包_T01-T08.md": {
+      "coversLedgerT01toT08": true,
+      "coversQA009T01toT08": false,
+      "evidence": "Header lines 4-7: '对象：《权限调度真机验证台账.md》T-01～T-08（钉选 / 损坏恢复 / Root 身份验证 / daemon 启动 / 审计日志读回 / 崩溃一致性）. T-09～T-14 ... 留台账原定义'; cards T-01..T-08 at lines 23-116 are the privilege-dispatch items (钉选设置与落盘, 恢复默认, ...), unrelated to QA-009's T-01..T-08 (无线调试启动, su 启动, ...)",
+      "note": "Name collision only: the T-xx ids in this package are the ledger's, not QA-009's."
+    },
+    "qa009ExecutionPackage": {
+      "exists": false,
+      "evidence": "git ls-files docs/qa/test-plans -> README.md, 权限调度真机验证台账.md, DL-029_真机实验室执行包_M7-T1-T8.md, DL-029_真机实验室执行包_T01-T08.md only. QA-009 has only §4.1 command skeleton (lines 96-115) plus tools/nexus_device_acceptance.py --execute. No evidence directory (docs/qa/test-reports/evidence/ referenced by the ledger line 20 is absent from git)."
+    }
+  },
+  "selfTests": {
+    "nexus_device_acceptance": {
+      "command": "python3 -I tools/nexus_device_acceptance.py --self-test",
+      "result": "pass",
+      "exitCode": 0,
+      "outputTail": "[self-test] ✓ 26/26 例符合预期（命令 / 解析 / 判据 / 证据 / 聚合）"
+    },
+    "nexus_device_acceptance_list": {
+      "command": "python3 -I tools/nexus_device_acceptance.py --list",
+      "exitCode": 0,
+      "outputTail": "T-01 无线调试 · shell 启动 自动 adb shell uid=2000 / T-02 Root · su 启动 自动 设备有 su / T-03 BOOTCLASSPATH 继承 自动（需同 uid/root 读 environ） T-01 启动后 / T-04 端到端取权 MANUAL / T-05 吊销后重连 MANUAL / T-06 旧插件 fail-closed MANUAL / T-07 清空 BOOTCLASSPATH 自动 坏输入夹具 / T-08 follow / persist 不声明 MANUAL + 静态门禁"
+    },
+    "dcl_guard": {
+      "command": "python3 -I tools/dcl_guard.py --self-test",
+      "result": "pass",
+      "exitCode": 0,
+      "outputTail": "[dcl-guard] ✓ 自测 9 例全部通过（五类坏写法 + R6 插件句柄边界均被拒，合法写法放行）"
+    }
+  },
+  "gaps": [
+    "G1 (blocking for QA-009 auto items): tools/nexus_device_acceptance.py probes readiness with `service check abyss_nexus` (lines 56, 89-95, 331-336). Since ADR-027 (commit 131562c1, 2027-01-02; NexusMain.kt:44-49, NexusServiceManager.kt:9-12) the daemon never registers with ServiceManager, so T-01/T-02/T-03 can only report FAIL on v0.12.250 and T-07's PASS rests solely on the absence of the `ready` log line. Script content dates from fe911284 (2026-12-13). ADR-027 §4 itself states '真机验收（QA-009）尚未执行'.",
+    "G2: Script launcher (`nohup sh -c '<cmd>' >/dev/null 2>&1 &`, lines 390-395, 10 s hard timeout) diverges from production NexusStarter.wirelessStartShell (NexusStarter.kt:47-52: setsid/nohup + `</dev/null`), the exact stall shape ADR-027 §1 / NexusStarterWirelessCommandTest KDoc describe; on an affected device start_background raises AdbError and the run exits 3. Unverified on hardware.",
+    "G3: QA-009 cites four test classes that do not exist verbatim: `BootEnvTest` (actual NexusBootEnvTest), `HookPolicyTest` (actual NexusHookPolicyTest), `NexusRuntimeStateTest` (no such file in any commit; closest NexusRuntimeTrackerTest), `HookSpawnEvidenceTest` (no such file in any commit; the V-015 cases `无 marker 且 pid 不存活 - 无证据` / `marker 或 pid 任一成立 - 有证据` / `超出等待窗口 - 无效证据` live in NexusHookPolicyTest.kt:66-83).",
+    "G4: QA-009 T-01 is labelled 无线调试启动 but the script performs no wireless-debugging step (no pairing, no adbd auth, transport-agnostic); the in-app wireless chain is automated only on the emulator (WirelessSelfConnectMatrixTest, emulator-guarded lines 72-75) and is not referenced by QA-009.",
+    "G5: No execution package exists for QA-009's own T-01～T-08 beyond the script's --execute mode and the §4.1 command skeleton; docs/qa/test-plans/DL-029_真机实验室执行包_T01-T08.md covers the 权限调度 ledger's T-01～T-08, not QA-009's (id collision).",
+    "G6: DL-029_真机实验室执行包_M7-T1-T8.md does cover M7-T9 (lines 173-191) despite its file name; no gap.",
+    "G7: No real-device evidence exists anywhere: docs/qa/test-reports/evidence/ (ledger §1 line 20) is absent from git; both ledgers correctly keep all real-device rows at 待执行/UNTESTED.",
+    "G8: M7-T2, M7-T4, M7-T6 have no automated coverage (ledger says so: source-evidence / manual); the Shizuku/LADB coexistence half of M7-T5 has no automation; no test exercises the 20-attempt pairing lockout.",
+    "G9: M7-T9's 'WirelessSelfConnectMatrixTest 场景⑧' is a labelled block inside the single @Test wirelessSelfConnectFullLifecycleOnThisApiLevel (lines 197-206), asserted only when the emulator image enforces auth; it covers revoke+re-pair, not the M7-T9 upgrade path (file key -> migration hint -> erase -> reinstall), which is covered only by JVM MigratingAdbKeyStoreTest with a fake store.",
+    "G10 (cosmetic): QA-009 §4.1 says the self-test is '纳入 local_gate [7/26]'; tools/local_gate.sh now labels the step [7/38] and auto-discovers tools/*.py implementing --self-test (lines 243-259) — mechanism intact, count stale.",
+    "G11: QA-009 §4 device/OS targets (T-01 Android 13, T-02 Android 14, T-03 Android 15, T-04 Android 16) are not asserted by the script (no ro.build.version.sdk check beyond recording it at lines 501-506)."
+  ],
+  "repoStateNote": "Another process is modifying the checkout concurrently during this audit (first status: 2 modified + 4 untracked; later status adds .github/workflows/ci.yml, staged M7-PROD-GATE docs, tools/cleanroom/*). None of the audited files (acceptance script, both ledgers, both execution packages, cited test files, nexus_invariant_gate.py, local_gate.sh) differ from HEAD 1fa720d5; all line numbers are HEAD line numbers. Nothing in the repo was written by this audit."
+}
