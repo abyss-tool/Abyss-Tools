@@ -31,8 +31,8 @@ function card() {
     { type: "status", label: "位置信息", bind: "{location}" },
     { type: "status", label: "累计开机次数", bind: "{boots}" },
     { type: "row", items: [
-      { type: "button", label: "查调试选项", action: "devOptions" },
-      { type: "button", label: "查电源与位置", action: "powerAndLocation" }
+      { type: "button", label: "查调试选项", action: "dev_options" },
+      { type: "button", label: "查电源与位置", action: "power_and_location" }
     ] },
     { type: "note", bind: "{updated}" }
   ]);
@@ -40,7 +40,7 @@ function card() {
 }
 card();
 
-anur.action("devOptions", function () {
+anur.action("dev_options", function () {
   view.adb = onOff(readSetting("settings.global.read", "adb_enabled"));
   view.adbwifi = onOff(readSetting("settings.global.read", "adb_wifi_enabled"));
   view.devopts = onOff(readSetting("settings.global.read", "development_settings_enabled"));
@@ -49,7 +49,7 @@ anur.action("devOptions", function () {
   return "ok";
 });
 
-anur.action("powerAndLocation", function () {
+anur.action("power_and_location", function () {
   var stay = readSetting("settings.global.read", "stay_on_while_plugged_in");
   view.stayon = (stay == null || stay === "" || stay === "null" || stay === "0") ? "已关闭" : "已开启（" + stay + "）";
   view.saver = onOff(readSetting("settings.global.read", "low_power"));

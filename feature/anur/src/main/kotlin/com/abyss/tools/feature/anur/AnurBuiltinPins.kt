@@ -28,9 +28,9 @@ object AnurBuiltinPins : AnurPinTable {
         "keepawake.anur" to "6dd80d4e9786b4fb795a8da3f7f8bffc833ef3dd66004a69b555859108604951",
         "netcheck.anur" to "e0285b44c4c37987ac45f2eed317b058a1b551a2bc2e8e2ad53d5de88ea69fe9",
         "battery-spoof.anur" to "d6d6c4f961adcbf809498d6fabe981b916a5232c5b5c198d2a77120b5ca161c5",
-        "hint-tone.anur" to "668d250b621f60a93b1ec20714ec522387c4f292fe8608a8c3bdbc991b97a221",
-        "guess-number.anur" to "2ac8a5cf64b0ccd19208d3f17a7057f586abd7c2f4877f06515b9f1e51e92e72",
-        "dev-state.anur" to "b9adeff0d7dd637d3ce250eb060665e88e628834d37925e353ee34bd6a94a7ad",
+        "hint-tone.anur" to "92003a7781bf61bbd4db2f056c7600a406ac482e5a287509d336a45ee8a78bcf",
+        "guess-number.anur" to "4ab473a57e90258f877c53851dea04db66062858217f5668d62bf238d19091c5",
+        "dev-state.anur" to "eb47c1b7b1b84315acbc3fc215ff7ef21cec3c03f8a89ffc68ca185ca7037946",
         "app-info.anur" to "ec0862c4a1e64fdb532348d84807eedd2f1b50b01916fa6fd270e5f290cdd86f",
     )
 
