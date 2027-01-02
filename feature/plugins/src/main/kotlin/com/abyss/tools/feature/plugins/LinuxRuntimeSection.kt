@@ -28,7 +28,6 @@ import com.abyss.tools.core.plugin.LinuxRuntimeRemedy
 import com.abyss.tools.core.plugin.LinuxRuntimeStatus
 import com.abyss.tools.core.plugin.LinuxRuntimeStatusReducer
 import com.abyss.tools.core.shell.ShizuposedAction
-import com.abyss.tools.core.shell.ShizuposedFacts
 import com.abyss.tools.core.shell.ShizuposedPhase
 import com.abyss.tools.core.shell.ShizuposedStatus
 
@@ -129,14 +128,14 @@ internal fun ShizuposedSectionCard(
                 if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                 when (status.action) {
                     ShizuposedAction.OPEN_PROJECT -> TextButton(
-                        onClick = { context.launchPackageOrUrl(null, ShizuposedFacts.PROJECT_URL) },
+                        onClick = { context.launchPackageOrUrl(null, status.projectUrl) },
                     ) { Text("查看项目说明") }
                     ShizuposedAction.OPEN_SHIZUKU -> if (onOpenShizuku != null) {
                         TextButton(onClick = onOpenShizuku) { Text("打开 Shizuku") }
                     }
                     ShizuposedAction.OPEN_MANAGER -> TextButton(
-                        onClick = { context.launchPackageOrUrl(ShizuposedFacts.MANAGER_PACKAGE, null) },
-                    ) { Text("打开 ShizuPosed") }
+                        onClick = { context.launchPackageOrUrl(status.managerPackage, null) },
+                    ) { Text("打开管理器") }
                     ShizuposedAction.NONE -> Unit
                 }
                 TextButton(onClick = onRefresh) { Text("重新检测") }

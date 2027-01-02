@@ -68,6 +68,66 @@ class ShizuposedStatusReducerTest {
     }
 
     @Test
+    fun `装了重构版时按它自己的状态契约报告在线与已装载进程`() {
+        val status = ShizuposedStatusReducer.reduce(
+            installed = false,
+            managerVersion = null,
+            statusProviderReachable = false,
+            hostProcessHooked = false,
+            shizukuRunning = false,
+            sdkInt = 34,
+            abyssPosedInstalled = true,
+            abyssPosedVersion = "0.1.0",
+            abyssPosedProcesses = listOf("com.example.target", ""),
+            abyssPosedModules = listOf("com.example.module"),
+        )
+        assertEquals(ShizuposedPhase.ABYSS_POSED_ONLINE, status.phase)
+        assertEquals(ShizuposedAction.OPEN_MANAGER, status.action)
+        assertEquals("com.abyss.posed.manager", status.managerPackage)
+        assertEquals(listOf("com.example.target"), status.processes)
+        assertEquals(listOf("com.example.module"), status.modules)
+        assertEquals(true, status.summary.contains("1 个进程"))
+        assertEquals(false, status.summary.contains("已激活"))
+    }
+
+    @Test
+    fun `重构版状态提供者没有应答时如实报告离线`() {
+        val status = ShizuposedStatusReducer.reduce(
+            installed = true,
+            managerVersion = "1.5.1",
+            statusProviderReachable = true,
+            hostProcessHooked = false,
+            shizukuRunning = true,
+            sdkInt = 34,
+            abyssPosedInstalled = true,
+            abyssPosedVersion = "0.1.0",
+            abyssPosedProcesses = null,
+            abyssPosedModules = null,
+        )
+        assertEquals(ShizuposedPhase.ABYSS_POSED_OFFLINE, status.phase)
+        assertEquals(true, status.summary.contains("没有应答"))
+        assertEquals("https://github.com/abyss-tool/Abyss-Posed", status.projectUrl)
+    }
+
+    @Test
+    fun `重构版在线但没有进程装载模块时不虚构进程`() {
+        val status = ShizuposedStatusReducer.reduce(
+            installed = false,
+            managerVersion = null,
+            statusProviderReachable = false,
+            hostProcessHooked = false,
+            shizukuRunning = false,
+            sdkInt = 34,
+            abyssPosedInstalled = true,
+            abyssPosedProcesses = emptyList(),
+            abyssPosedModules = emptyList(),
+        )
+        assertEquals(ShizuposedPhase.ABYSS_POSED_ONLINE, status.phase)
+        assertEquals(emptyList<String>(), status.processes)
+        assertEquals(true, status.summary.contains("没有进程装载模块"))
+    }
+
+    @Test
     fun `事实常量与来源页面一致`() {
         assertEquals("com.shizuposed.manager", ShizuposedFacts.MANAGER_PACKAGE)
         assertEquals("com.shizuposed.manager.status", ShizuposedFacts.STATUS_PROVIDER_AUTHORITY)

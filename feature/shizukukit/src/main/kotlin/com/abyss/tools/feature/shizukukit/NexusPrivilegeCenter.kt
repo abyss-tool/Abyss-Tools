@@ -35,6 +35,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudModalBottomSheet
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.shell.ProviderId
 import com.abyss.tools.core.shell.ProviderStatus
+import com.abyss.tools.core.shell.ShizuposedPhase
 import com.abyss.tools.core.shell.ShizuposedStatus
 
 /** 通道总览里一行的状态：标签 + 色调。 */
@@ -402,7 +403,7 @@ private fun CopyableCommand(text: String?, placeholder: String, copied: Boolean,
     }
 }
 
-/** ShizuPosed（归墟版）状态卡：只展示检测到的事实，不猜「已激活」。 */
+/** ShizuPosed / AbyssPosed 状态卡：只展示检测到的事实，不猜「已激活」。 */
 @Composable
 internal fun NexusShizuposedCard(status: ShizuposedStatus?, onOpenShizuku: () -> Unit) {
     KitCard {
@@ -436,8 +437,20 @@ internal fun NexusShizuposedCard(status: ShizuposedStatus?, onOpenShizuku: () ->
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.size(4.dp))
+        if (status.processes.isNotEmpty()) {
+            Text(
+                text = "进程：" + status.processes.joinToString("、"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.size(4.dp))
+        }
         Text(
-            text = "归墟版以 ShizuPosed 的公开接口契约为准，本仓不引入其二进制，也不移植其隐蔽相关实现",
+            text = when (status.phase) {
+                ShizuposedPhase.ABYSS_POSED_ONLINE, ShizuposedPhase.ABYSS_POSED_OFFLINE ->
+                    "重构版 abyss-tool/Abyss-Posed，状态来自其状态提供者"
+                else -> "归墟版以 ShizuPosed 的公开接口契约为准，本仓不引入其二进制，也不移植其隐蔽相关实现"
+            },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
