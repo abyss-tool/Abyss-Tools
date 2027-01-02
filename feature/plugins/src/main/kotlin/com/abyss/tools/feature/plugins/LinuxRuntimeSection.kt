@@ -163,7 +163,7 @@ private fun linuxPhaseTone(phase: LinuxRuntimePhase): ChipTone = when (phase) {
 /** 打开指定包的启动入口，没有安装时退回打开项目主页。 */
 private fun Context.launchPackageOrUrl(packageName: String?, url: String?) {
     val launch = packageName?.let { pkg ->
-        runCatching { packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
+        PluginAppLauncher.openIntent(this, pkg)
     }
     val intent = launch
         ?: url?.let { Intent(Intent.ACTION_VIEW, Uri.parse(it)) }

@@ -237,7 +237,7 @@ private fun PluginDetailContent(
     }
     val pluginLaunchIntent = remember(apkPackage) {
         apkPackage?.let { pkg ->
-            context.packageManager.getLaunchIntentForPackage(pkg)
+            PluginAppLauncher.openIntent(context, pkg)
                 // N-APR-001 · D-2：拉起时附加外观修订号提示（仅白名单三引擎插件，
                 // 16 hex 索引提示，不携带主题 JSON）。
                 ?.also { intent -> PluginAppLauncher.attachAppearanceHint(intent, pkg) }
@@ -725,7 +725,7 @@ private fun PluginDetailContent(
                         val launch = if (resolves) {
                             targeted
                         } else {
-                            context.packageManager.getLaunchIntentForPackage(packageName)
+                            PluginAppLauncher.openIntent(context, packageName)
                         }
                         launch?.let {
                             // N-APR-001 · D-2：扩展点拉起同款外观提示（白名单三包）。
