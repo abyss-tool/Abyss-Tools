@@ -12,6 +12,10 @@
   - 默认 **dry-run**：没有 `--execute` 绝不执行 adb；没有 `--serial` 绝不猜设备。
   - 启动命令镜像 `NexusStartSpec.shellCommand()`：保留 `BOOTCLASSPATH`、
     只 unset `CLASSPATH`；T-07 才是「清空 BOOTCLASSPATH」的坏输入夹具。
+  - **就绪判据（ADR-027，2027-01-02 修订）**：常驻服务不再挂 ServiceManager，改以
+    `pidof abyss_nexusd` 的活进程集合 + `NEXUS: ready pid=… uid=…` 日志行判定，且日志 pid
+    必须仍在活进程集合内；后台拉起形态与宿主 `NexusStarter.wirelessStartShell` 一致
+    （顶层 shell 派生 `setsid`/`nohup … </dev/null >/dev/null 2>&1 &`，adb shell 会话立即返回）。
   - 证据里**不记录命令明文**：`-Djava.class.path=<apk>` 一律脱敏成 `<apk>`
     （N-NXS-002 FR-010 / V-020 口径）。
   - 所有 adb 调用都走参数数组，绝不过 shell；远程命令只做本仓自己的
@@ -53,7 +57,9 @@ FAIL = "FAIL"
 MANUAL = "MANUAL"
 SKIP = "SKIP"
 
-SERVICE_FOUND_RE = re.compile(rf"Service\s+{re.escape(SERVICE_NAME)}:\s*found")
+# ADR-027（2027-01-02）起常驻服务不再挂 ServiceManager（SELinux 拒绝 shell 域 addService），
+# Binder 经宿主 NexusBinderProvider 交接——就绪判据改为「abyss_nexusd 进程存在 + ready 日志行」，
+# `service check abyss_nexus` 已恒为 not found，保留常量只为历史报告可读。
 READY_RE = re.compile(r"ready\s+pid=(\d+)\s+uid=(\d+)")
 CLASSPATH_RE = re.compile(r"-Djava\.class\.path=(\S+)")
 
@@ -86,13 +92,38 @@ def redact_command(command: str) -> str:
     return CLASSPATH_RE.sub("-Djava.class.path=<apk>", command)
 
 
-def parse_service_check(output: str) -> bool | None:
-    """`service check abyss_nexus` 输出判定；认不出返回 None（fail-closed）。"""
-    if SERVICE_FOUND_RE.search(output or ""):
-        return True
-    if re.search(rf"Service\s+{re.escape(SERVICE_NAME)}:\s*not\s+found", output or ""):
-        return False
+def parse_proc_status_uid(output: str) -> int | None:
+    """`/proc/<pid>/status` 的 `Uid:\t<real>\t<effective>\t...` 行 → real uid；解析不出返回 None（fail-closed）。"""
+    for line in (output or "").splitlines():
+        if line.startswith("Uid:"):
+            toks = line.split()
+            if len(toks) >= 2 and toks[1].isdigit():
+                return int(toks[1])
     return None
+
+
+def parse_pidof_output(output: str) -> list[int]:
+    """`pidof abyss_nexusd` 输出 → pid 列表（空白分隔的正整数；无输出 / 非数字 → []，fail-closed）。"""
+    pids: list[int] = []
+    for tok in (output or "").split():
+        if tok.isdigit() and int(tok) > 0:
+            pids.append(int(tok))
+    return sorted(set(pids))
+
+
+def launch_command(command: str, *, su: bool) -> str:
+    """与宿主 `NexusStarter.wirelessStartShell` 同形态的设备端启动命令（ADR-027 §1）：
+    由顶层 shell 直接派生后台作业，重定向只落在后台作业上（`</dev/null` 显式关闭 stdin），
+    顶层 shell 不等待、adb shell 会话立即结束；优先 setsid，无则 nohup。"""
+    inner = f"su -c {shlex.quote(command)}" if su else command
+    job = f"sh -c {shlex.quote(inner)} </dev/null >/dev/null 2>&1 &"
+    return (
+        "if command -v setsid >/dev/null 2>&1; then\n"
+        f"  setsid {job}\n"
+        "else\n"
+        f"  nohup {job}\n"
+        "fi"
+    )
 
 
 def parse_ready_logcat(line: str) -> tuple[int, int] | None:
@@ -206,11 +237,21 @@ def self_test() -> int:
     quoted = build_command(tricky)
     case("路径含空格引号可往返", shlex.split(quoted)[-4] == f"-Djava.class.path={tricky}")
 
-    case("service found 判定", parse_service_check("Service abyss_nexus: found") is True)
-    case("service not found 判定", parse_service_check("Service abyss_nexus: not found") is False)
-    case("service 坏输出 fail-closed", parse_service_check("garbage") is None)
 
     case("ready 日志解析", parse_ready_logcat("I/NEXUS: ready pid=123 uid=2000") == (123, 2000))
+    # ADR-027 后就绪探测：abyss_nexusd 进程集合（替代 service check）
+    case("pidof 单 pid", parse_pidof_output("12345\n") == [12345])
+    case("pidof 多 pid 去重排序", parse_pidof_output("77 12 77") == [12, 77])
+    case("pidof 无输出 → []", parse_pidof_output("") == [])
+    case("/proc status Uid 解析 real uid", parse_proc_status_uid("Name:\tabyss_nexusd\nUid:\t2000\t2000\t2000\t2000\n") == 2000)
+    case("/proc status 无 Uid 行 → None", parse_proc_status_uid("Name:\tx\n") is None)
+    case("pidof 垃圾输出不当作 pid", parse_pidof_output("abc 0 -5 2.5") == [])
+    # ADR-027 §1 启动命令形态：顶层 shell 派生后台作业、stdin 显式关闭、setsid 优先
+    _lc = launch_command("env -u CLASSPATH /system/bin/app_process x", su=False)
+    case("启动命令：setsid / nohup 双分支", "if command -v setsid" in _lc and "  setsid sh -c" in _lc and "  nohup sh -c" in _lc)
+    case("启动命令：stdin 显式关闭 + 后台作业", "</dev/null >/dev/null 2>&1 &" in _lc and _lc.rstrip().endswith("fi"))
+    case("启动命令：不带 adb shell 前缀（设备端直跑）", not _lc.startswith("adb "))
+    case("启动命令：su 路径包在 sh -c 内", "su -c " in launch_command("id", su=True))
     case("ready 坏日志返回 None", parse_ready_logcat("I/NEXUS: publish failed") is None)
 
     env = parse_proc_environ(b"BOOTCLASSPATH=/x\x00CLASSPATH=/y\x00OTHER=z\x00")
@@ -276,6 +317,7 @@ class Device:
     def __init__(self, serial: str, timeout: int):
         self.serial = serial
         self.timeout = timeout
+        self.pre_launch_pids: set[int] = set()  # 拉起前已存在的 abyss_nexusd pid（就绪探测排除）
 
     def run(self, args: list[str], *, timeout: int | None = None, binary: bool = False):
         argv = ["adb", "-s", self.serial, *args]
@@ -328,24 +370,50 @@ class Device:
             except AdbError:
                 continue
 
-    def service_present(self) -> bool | None:
+    def daemon_pids(self) -> list[int] | None:
+        """活着的 abyss_nexusd pid 列表；adb 失败返回 None（fail-closed，不等于「不存在」）。"""
         try:
-            _, out, _ = self.shell(f"service check {SERVICE_NAME}", timeout=10)
+            _, out, _ = self.shell(f"pidof {NICE_NAME}", timeout=10)
         except AdbError:
             return None
-        return parse_service_check(out)
+        return parse_pidof_output(out)
+
+    def service_present(self) -> bool | None:
+        """ADR-027 后的就绪探测：abyss_nexusd 进程存在（替代 ServiceManager 注册检查）。"""
+        pids = self.daemon_pids()
+        return None if pids is None else bool(pids)
 
     def wait_ready(self, timeout: int) -> tuple[bool | None, int | None, int | None]:
+        """返回 (进程存在, ready 日志 pid, 进程 real uid)。就绪 = 日志 pid 是**本次拉起后新出现**的活进程，
+        且其 /proc/<pid>/status 的 real uid 可读（不信任日志自报的 uid——复审 P2-6）。"""
+        def probe() -> tuple[bool | None, int | None, int | None]:
+            pids = self.daemon_pids()
+            present = None if pids is None else bool(pids)
+            pid, _log_uid = self.read_ready_identity()
+            if pid is not None and (pids is None or pid not in pids or pid in self.pre_launch_pids):
+                # 日志里的 ready 行来自已退出的旧进程 / 拉起前就存在的进程（宿主再拉起、残留）——不算就绪
+                pid = None
+            uid = self.read_proc_uid(pid) if pid is not None else None
+            if pid is not None and uid is None:
+                pid = None  # 读不到 uid 就不判就绪（fail-closed）
+            return present, pid, uid
+
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
-            present = self.service_present()
-            pid, uid = self.read_ready_identity()
+            present, pid, uid = probe()
             if present is True and pid is not None:
                 return True, pid, uid
             time.sleep(0.5)
-        present = self.service_present()
-        pid, uid = self.read_ready_identity()
-        return present, pid, uid
+        return probe()
+
+    def read_proc_uid(self, pid: int | None) -> int | None:
+        if pid is None:
+            return None
+        try:
+            _, out, _ = self.shell(f"cat /proc/{int(pid)}/status", timeout=10)
+        except AdbError:
+            return None
+        return parse_proc_status_uid(out)
 
     def read_ready_identity(self) -> tuple[int | None, int | None]:
         try:
@@ -384,15 +452,12 @@ class Device:
 
 
 def start_background(device: Device, command: str, *, su: bool) -> None:
-    """后台拉起 app_process（adb shell 会等前台命令，必须 &）。"""
+    """后台拉起 app_process（adb shell 会等前台命令，必须 &）。
+    先回收旧进程并记下拉起前的 pid 集合（通常为空），就绪探测只认之后新出现的 pid。"""
     device.stop_service(su=su)
+    device.pre_launch_pids = set(device.daemon_pids() or [])
     device.clear_logcat()
-    remote = (
-        f"nohup su -c {shlex.quote(command)} >/dev/null 2>&1 &"
-        if su
-        else f"nohup sh -c {shlex.quote(command)} >/dev/null 2>&1 &"
-    )
-    device.shell(remote, timeout=10)
+    device.shell(launch_command(command, su=su), timeout=10)
 
 
 def check_t01(device: Device, apk: str, timeout: int) -> CheckResult:
@@ -405,7 +470,7 @@ def check_t01(device: Device, apk: str, timeout: int) -> CheckResult:
     start_background(device, command, su=False)
     present, pid, uid = device.wait_ready(timeout)
     c.evidence = [
-        f"service check → {present}",
+        f"abyss_nexusd 进程存在 → {present}（ADR-027：不再挂 ServiceManager）",
         f"ready pid={pid} uid={uid}",
         f"命令骨架：{redact_command(command)}",
     ]
@@ -427,7 +492,7 @@ def check_t02(device: Device, apk: str, timeout: int) -> CheckResult:
     present, pid, uid = device.wait_ready(timeout)
     c.status = FAIL
     c.evidence = [
-        f"service check → {present}",
+        f"abyss_nexusd 进程存在 → {present}（ADR-027：不再挂 ServiceManager）",
         f"ready pid={pid} uid={uid}",
         f"命令骨架：{redact_command(command)}",
     ]
@@ -472,7 +537,7 @@ def check_t07(device: Device, apk: str, timeout: int) -> CheckResult:
     command = build_command(apk, drop_boot=True)
     start_background(device, command, su=False)
     present, pid, _ = device.wait_ready(min(timeout, 8))
-    c.evidence = [f"service check → {present}", f"ready pid={pid}"]
+    c.evidence = [f"abyss_nexusd 进程存在 → {present}（ADR-027：不再挂 ServiceManager）", f"ready pid={pid}"]
     if present is True or pid is not None:
         c.evidence += ["坏输入竟然发布了 Binder —— 违反 fail-closed"] + device.logcat_tail(10)
     else:

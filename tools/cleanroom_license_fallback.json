@@ -1,0 +1,5 @@
+{
+ "schema": "abyss-cleanroom-license-fallback-v1",
+ "note": "FG-2 许可证据表（兜底）。解析顺序：自身 POM <licenses> → 父 POM（Maven 继承，最多 3 级）→ KMP 根模块 POM → 构件内嵌 META-INF/LICENSE* → 本表 → UNCLASSIFIED（计入风险字节，CI 红灯）。只有当某构件的 POM 全链与内嵌文本都无法给出许可时才登记本表；每条必须附官方来源证据（url + evidence），禁止凭印象填写。",
+ "rules": []
+}

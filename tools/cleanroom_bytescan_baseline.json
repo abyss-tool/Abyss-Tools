@@ -1,0 +1,614 @@
+{
+ "schema": "abyss-cleanroom-bytescan-baseline-v1",
+ "note": "FG-2 许可基线：运行时闭包内每个构件的许可家族。新增构件 / 家族变化 = 漂移 → CI 红灯，须审阅许可后更新本文件。",
+ "artifacts": {
+  "androidx.activity:activity-compose:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.activity:activity-ktx:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.activity:activity:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.annotation:annotation-experimental:1.5.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.annotation:annotation-jvm:1.10.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.appcompat:appcompat-resources:1.7.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.appcompat:appcompat:1.7.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.appfunctions:appfunctions:1.0.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.appsearch:appsearch-platform-storage:1.1.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.appsearch:appsearch:1.1.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.arch.core:core-common:2.2.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.arch.core:core-runtime:2.2.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.autofill:autofill:1.0.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.cardview:cardview:1.0.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.collection:collection-jvm:1.6.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.collection:collection-ktx:1.6.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.animation:animation-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.animation:animation-core-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.foundation:foundation-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.foundation:foundation-layout-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.material3.adaptive:adaptive-android:1.3.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.material3:material3-adaptive-navigation-suite-android:1.5.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.material3:material3-android:1.5.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.material3:material3-ripple-android:1.5.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.material:material-icons-core-android:1.7.8": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.material:material-icons-extended-android:1.7.8": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.material:material-ripple-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.runtime:runtime-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.runtime:runtime-annotation-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.runtime:runtime-retain-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.runtime:runtime-saveable-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.ui:ui-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.ui:ui-geometry-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.ui:ui-graphics-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.ui:ui-text-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.ui:ui-tooling-preview-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.ui:ui-unit-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.compose.ui:ui-util-android:1.13.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.concurrent:concurrent-futures-ktx:1.1.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.concurrent:concurrent-futures:1.1.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.constraintlayout:constraintlayout-core:1.1.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.constraintlayout:constraintlayout:2.2.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.coordinatorlayout:coordinatorlayout:1.1.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.core:core-ktx:1.20.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.core:core-viewtree:1.0.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.core:core:1.20.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.cursoradapter:cursoradapter:1.0.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.customview:customview-poolingcontainer:1.0.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.customview:customview:1.2.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.drawerlayout:drawerlayout:1.1.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.dynamicanimation:dynamicanimation:1.1.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.emoji2:emoji2-views-helper:1.7.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.emoji2:emoji2:1.7.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.fragment:fragment-ktx:1.9.2": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.fragment:fragment:1.9.2": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.graphics:graphics-path:1.1.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.graphics:graphics-shapes-android:1.1.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.interpolator:interpolator:1.0.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-common-java8:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-common-jvm:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-livedata-core-ktx:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-livedata-core:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-livedata:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-process:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-runtime-android:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-runtime-compose-android:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-runtime-ktx-android:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-service:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-viewmodel-android:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-viewmodel-ktx:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.lifecycle:lifecycle-viewmodel:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.loader:loader:1.0.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.navigationevent:navigationevent-android:1.1.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.navigationevent:navigationevent-compose-android:1.1.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.profileinstaller:profileinstaller:1.4.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.recyclerview:recyclerview:1.3.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.resourceinspection:resourceinspection-annotation:1.0.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.room:room-common-jvm:2.7.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.room:room-runtime-android:2.7.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.savedstate:savedstate-android:1.5.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.savedstate:savedstate-compose-android:1.5.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.savedstate:savedstate-ktx:1.5.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.sqlite:sqlite-android:2.5.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.sqlite:sqlite-framework-android:2.5.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.startup:startup-runtime:1.1.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.tracing:tracing-android:2.0.5": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.tracing:tracing-ktx:2.0.5": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.transition:transition:1.5.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.vectordrawable:vectordrawable-animated:1.1.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.vectordrawable:vectordrawable:1.1.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.versionedparcelable:versionedparcelable:1.1.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.viewpager2:viewpager2:1.1.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.viewpager:viewpager:1.0.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.window:window-core-android:1.5.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.window:window:1.5.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.work:work-runtime-ktx:2.12.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "androidx.work:work-runtime:2.12.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "com.google.android.material:material:1.14.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "com.google.auto.service:auto-service-annotations:1.0-rc6": {
+   "family": "PERMISSIVE",
+   "license": "Apache 2.0"
+  },
+  "com.google.code.findbugs:jsr305:3.0.2": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "com.google.errorprone:error_prone_annotations:2.30.0": {
+   "family": "PERMISSIVE",
+   "license": "Apache 2.0"
+  },
+  "com.google.guava:failureaccess:1.0.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "com.google.guava:guava:32.0.1-android": {
+   "family": "PERMISSIVE",
+   "license": "Apache License, Version 2.0"
+  },
+  "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "com.google.j2objc:j2objc-annotations:2.8": {
+   "family": "PERMISSIVE",
+   "license": "Apache License, Version 2.0"
+  },
+  "com.google.zxing:core:3.6.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "com.squareup.okhttp3:okhttp:4.12.1": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "com.squareup.okio:okio-jvm:3.6.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "commons-codec:commons-codec:1.19.0": {
+   "family": "PERMISSIVE",
+   "license": "Apache-2.0"
+  },
+  "commons-io:commons-io:2.20.0": {
+   "family": "PERMISSIVE",
+   "license": "Apache-2.0"
+  },
+  "dev.chrisbanes.haze:haze-android:2.3.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "dev.chrisbanes.haze:haze-glass-android:2.3.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "dev.chrisbanes.haze:haze-utils-android:2.3.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "dev.rikka.shizuku:aidl:13.1.5": {
+   "family": "PERMISSIVE",
+   "license": "MIT License"
+  },
+  "dev.rikka.shizuku:api:13.1.5": {
+   "family": "PERMISSIVE",
+   "license": "MIT License"
+  },
+  "dev.rikka.shizuku:provider:13.1.5": {
+   "family": "PERMISSIVE",
+   "license": "MIT License"
+  },
+  "dev.rikka.shizuku:shared:13.1.5": {
+   "family": "PERMISSIVE",
+   "license": "MIT License"
+  },
+  "io.github.iamr0s:Dhizuku-API:2.8.0": {
+   "family": "PERMISSIVE",
+   "license": "MIT License"
+  },
+  "net.i2p.crypto:eddsa:0.3.0": {
+   "family": "PERMISSIVE",
+   "license": "CC0 1.0 Universal"
+  },
+  "net.lingala.zip4j:zip4j:2.12.0": {
+   "family": "PERMISSIVE",
+   "license": "Apache License, Version 2.0"
+  },
+  "org.apache.commons:commons-compress:1.28.0": {
+   "family": "PERMISSIVE",
+   "license": "Apache-2.0"
+  },
+  "org.apache.commons:commons-lang3:3.18.0": {
+   "family": "PERMISSIVE",
+   "license": "Apache-2.0"
+  },
+  "org.checkerframework:checker-qual:3.33.0": {
+   "family": "PERMISSIVE",
+   "license": "The MIT License"
+  },
+  "org.jetbrains.androidx.lifecycle:lifecycle-common-jvm:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.androidx.lifecycle:lifecycle-runtime-android:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose-android:2.11.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.compose.animation:animation-android:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.compose.animation:animation-core-android:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.compose.foundation:foundation-android:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.compose.foundation:foundation-layout-android:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.compose.runtime:runtime-android:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.compose.runtime:runtime-saveable-android:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.compose.ui:ui-android:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.compose.ui:ui-geometry-android:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.compose.ui:ui-graphics-android:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.compose.ui:ui-text-android:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.compose.ui:ui-unit-android:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.compose.ui:ui-util-android:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jetbrains.kotlin:kotlin-parcelize-runtime:2.5.0": {
+   "family": "PERMISSIVE",
+   "license": "Apache-2.0"
+  },
+  "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.10": {
+   "family": "PERMISSIVE",
+   "license": "The Apache License, Version 2.0"
+  },
+  "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.10": {
+   "family": "PERMISSIVE",
+   "license": "The Apache License, Version 2.0"
+  },
+  "org.jetbrains.kotlin:kotlin-stdlib:2.5.0": {
+   "family": "PERMISSIVE",
+   "license": "Apache-2.0"
+  },
+  "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0": {
+   "family": "PERMISSIVE",
+   "license": "Apache-2.0"
+  },
+  "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0": {
+   "family": "PERMISSIVE",
+   "license": "Apache-2.0"
+  },
+  "org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.11.0": {
+   "family": "PERMISSIVE",
+   "license": "Apache-2.0"
+  },
+  "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "Apache-2.0"
+  },
+  "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.13.0": {
+   "family": "PERMISSIVE",
+   "license": "Apache-2.0"
+  },
+  "org.jetbrains:annotations:23.0.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache Software License, Version 2.0"
+  },
+  "org.jspecify:jspecify:1.0.0": {
+   "family": "PERMISSIVE",
+   "license": "The Apache License, Version 2.0"
+  },
+  "org.mozilla:rhino:1.9.3": {
+   "family": "WEAK_COPYLEFT",
+   "license": "Mozilla Public License, Version 2.0"
+  },
+  "org.tukaani:xz:1.13": {
+   "family": "PERMISSIVE",
+   "license": "0BSD"
+  }
+ }
+}

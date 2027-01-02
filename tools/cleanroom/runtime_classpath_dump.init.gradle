@@ -1,0 +1,204 @@
+// FG-2 净室字节扫描 · 运行时闭包导出（Gradle init script，不改任何构建脚本）
+//
+// 用法（由 tools/cleanroom_bytescan.py 调用，也可手工执行）：
+//   ABYSS_CLASSPATH_OUT=/path/out.json \
+//   ./gradlew --init-script tools/cleanroom/runtime_classpath_dump.init.gradle \
+//             -q :app:abyssDumpReleaseRuntimeClasspath
+//
+// 作用：把 :app 的 releaseRuntimeClasspath（即 release APK 的运行时类路径）拆成
+// 两层导出：
+//   ① 依赖图（resolutionResult，零编译）：全部模块构件 + 项目内模块 + 边
+//      （谁依赖谁、请求版本 vs 选中版本），用于证明传递依赖无遗漏；
+//   ② 模块构件实际文件：把全部模块坐标放进一条「只含模块、复刻原配置属性」
+//      的分离配置解析，得到真实 AAR/JAR 路径与 SHA-256（不解析项目内模块的
+//      产物——AGP 为项目模块发布多个附属变体，整条配置直接取产物会歧义；
+//      自研代码按包名归属）。
+//   ③ 许可证据 POM（abyss-runtime-classpath-v2 起）：逐模块向仓库取 `<坐标>@pom`，
+//      沿 <parent> 链向上取父 POM（≤ 3 级）与 KMP 根模块 POM（-android / -jvm /
+//      -java8 后缀；-ktx 是独立 AndroidX 构件而非 KMP 变体，不在此列）。每个 POM 落
+//      poms/<sha256>.xml，JSON 记 gav → {sha256, file}，扫描器读取前校验 SHA-256 与路径
+//      （fail-closed：被拒条目不回退缓存）。取不到的 POM 如实登记：自身 POM 缺失 → pomMissing，
+//      父 / 根 POM 缺失 → pomMissingAux；抓取异常的类名打印到 stderr（不吞掉原因）。
+//      为什么不直接翻 Gradle 缓存目录：CI 首跑（run 53273804749）在 runner 上 152/152
+//      模块都「无 POM」——许可证据不能依赖某台机器的缓存布局或 HOME。
+//
+// 只读：不修改任何项目的构建配置，不写仓库文件（输出路径由环境变量
+// ABYSS_CLASSPATH_OUT 指定，缺省落 app/build/cleanroom/）。
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    if (app.tasks.findByName('abyssDumpReleaseRuntimeClasspath') != null) return
+    app.tasks.register('abyssDumpReleaseRuntimeClasspath') {
+        group = 'verification'
+        description = 'FG-2: dump releaseRuntimeClasspath dependency graph + resolved module artifact files'
+        outputs.upToDateWhen { false }
+        doLast {
+            def target = System.getenv('ABYSS_CLASSPATH_OUT') ?
+                    new File(System.getenv('ABYSS_CLASSPATH_OUT')) :
+                    app.layout.buildDirectory.file('cleanroom/releaseRuntimeClasspath.json').get().asFile
+            def cfg = app.configurations.getByName('releaseRuntimeClasspath')
+
+            // ── ① 依赖图（只解析组件，不取产物 → 不触发编译、不触发项目变体歧义）
+            def root = cfg.incoming.resolutionResult.root
+            def modules = [] as Set
+            def projects = [] as Set
+            def edges = []
+            // 组件按 id 只展开一次：解析图是有环 DAG（如 kotlin-stdlib ↔ coroutines 互引），
+            // 不去重会无限递归（StackOverflowError）。
+            def visited = new HashSet()
+            def walk
+            walk = { comp, depth ->
+                def key = comp.id.displayName
+                if (!visited.add(key)) return
+                comp.dependencies.each { dep ->
+                    def sel = dep.selected
+                    def cid = sel.id
+                    def isProject = cid instanceof org.gradle.api.artifacts.component.ProjectComponentIdentifier
+                    def to = isProject ? cid.projectPath : "${cid.group}:${cid.module}:${cid.version}"
+                    def req = dep.requested
+                    def requested = req instanceof org.gradle.api.artifacts.component.ModuleComponentSelector ?
+                            "${req.group}:${req.module}:${req.version}" : (req.displayName ?: '')
+                    edges << [from: (comp.id instanceof org.gradle.api.artifacts.component.ProjectComponentIdentifier ?
+                                    comp.id.projectPath : "${comp.id.group}:${comp.id.module}:${comp.id.version}"),
+                              to: to, requested: requested,
+                              transitive: depth > 0]
+                    if (isProject) {
+                        projects << cid.projectPath
+                    } else {
+                        modules << [group: cid.group, artifact: cid.module, version: cid.version]
+                    }
+                    walk(sel, depth + 1)
+                }
+            }
+            walk(root, 0)
+            def projectList = app.configurations.getByName('releaseRuntimeClasspath').dependencies
+                    .findAll { it instanceof org.gradle.api.artifacts.ProjectDependency }
+                    .collect { it.dependencyProject.path }.sort()
+
+            // ── ② 模块构件实际文件：分离配置只放模块坐标，复刻原配置属性（KMP 选 android 变体）
+            def detached = app.configurations.detachedConfiguration()
+            cfg.attributes.keySet().each { k -> detached.attributes.attribute(k, cfg.attributes.getAttribute(k)) }
+            modules.each { m -> detached.dependencies.add(app.dependencies.create("${m.group}:${m.artifact}:${m.version}")) }
+            // 同一构件文件可能经多条依赖边被解析多次 —— 按文件路径去重（登记重复解析数供核对）
+            def files = []
+            def seenFiles = new HashSet()
+            def duplicateResolutions = 0
+            detached.resolvedConfiguration.resolvedArtifacts.each { a ->
+                def id = a.moduleVersion.id
+                def f = a.file
+                if (!seenFiles.add(f.absolutePath)) { duplicateResolutions += 1; return }
+                files << [
+                    group: id.group, artifact: a.name, version: id.version,
+                    extension: (a.extension ?: ''), classifier: (a.classifier ?: ''),
+                    file: f.absolutePath, fileSha256: digest(f), fileBytes: f.length(),
+                ]
+            }
+            files.sort { x, y -> (x.group + ':' + x.artifact + ':' + x.version + ':' + x.classifier) <=>
+                             (y.group + ':' + y.artifact + ':' + y.version + ':' + y.classifier) }
+
+            // ── ③ 许可证据 POM：向仓库逐个取 <坐标>@pom（分离配置、非传递），再沿 <parent> 链
+            //     向上取父 POM（≤ 3 级）与 KMP 根模块 POM。取不到的如实登记 pomMissing。
+            def pomDir = new File(target.parentFile, 'poms')
+            // 先清空上次残留：证据目录里只能有本次取到的 POM。不跟随符号链接（独立复审 N1）：
+            // poms/ 本身是链接 → 只删链接；是目录 → 只删其中的 *.xml 文件，不递归进子目录 / 链接。
+            if (java.nio.file.Files.isSymbolicLink(pomDir.toPath())) {
+                java.nio.file.Files.deleteIfExists(pomDir.toPath())
+            } else if (pomDir.isDirectory()) {
+                pomDir.listFiles().each { f ->
+                    if (f.isFile() && !java.nio.file.Files.isSymbolicLink(f.toPath()) && f.name.endsWith('.xml')) f.delete()
+                }
+            }
+            pomDir.mkdirs()
+            def poms = [:]            // gav -> [sha256, file]（取不到 = null）
+            def pomMissing = [] as Set        // 自身 POM 取不到的模块
+            def pomMissingAux = [] as Set     // 父 / KMP 根 POM 取不到的坐标
+            def fetchPom
+            fetchPom = { String g, String n, String v ->
+                def gav = "${g}:${n}:${v}"
+                if (poms.containsKey(gav)) return poms[gav]
+                try {
+                    def pc = app.configurations.detachedConfiguration()
+                    pc.transitive = false
+                    pc.dependencies.add(app.dependencies.create("${gav}@pom"))
+                    def pf = pc.resolvedConfiguration.resolvedArtifacts.findResult { it.file }
+                    if (pf == null || !pf.isFile()) { poms[gav] = null; return null }
+                    def sha = digest(pf)
+                    def dest = new File(pomDir, "${sha}.xml")
+                    if (!dest.exists()) {
+                        dest.withOutputStream { out -> pf.withInputStream { s -> out << s } }
+                    }
+                    poms[gav] = [sha256: sha, file: "poms/${sha}.xml"]
+                    return poms[gav]
+                } catch (Exception e) {
+                    System.err.println("abyssDumpReleaseRuntimeClasspath: POM fetch failed for ${gav}: ${e.class.name}: ${e.message}")
+                    poms[gav] = null
+                    return null
+                }
+            }
+            def parentOf = { File pomFile ->
+                try {
+                    def p = new groovy.xml.XmlSlurper().parse(pomFile).parent
+                    if (p == null || p.isEmpty()) return null
+                    def g = p.groupId.text()?.trim(), n = p.artifactId.text()?.trim(), v = p.version.text()?.trim()
+                    (g && n && v) ? [g, n, v] : null
+                } catch (Exception e) {
+                    System.err.println("abyssDumpReleaseRuntimeClasspath: <parent> parse failed for ${pomFile.name}: ${e.class.name}: ${e.message}")
+                    null
+                }
+            }
+            files.each { a ->
+                def own = fetchPom(a.group, a.artifact, a.version)
+                if (own == null) pomMissing << "${a.group}:${a.artifact}:${a.version}"
+                def cur = own
+                for (int i = 0; i < 3 && cur != null; i++) {
+                    def par = parentOf(new File(target.parentFile, cur.file))
+                    if (par == null) break
+                    def next = fetchPom(par[0], par[1], par[2])
+                    if (next == null) { pomMissingAux << par.join(':'); break }
+                    if (next.is(cur)) break
+                    cur = next
+                }
+                for (suffix in ['-android', '-jvm', '-java8']) {
+                    if (a.artifact.endsWith(suffix)) {
+                        def rootName = a.artifact.substring(0, a.artifact.length() - suffix.length())
+                        if (fetchPom(a.group, rootName, a.version) == null) pomMissingAux << "${a.group}:${rootName}:${a.version}"
+                    }
+                }
+            }
+            def pomIndex = poms.findAll { k, v -> v != null }.collectEntries { k, v -> [k, v] }
+
+            def payload = [
+                schema       : 'abyss-runtime-classpath-v2',
+                configuration: 'releaseRuntimeClasspath',
+                gradleVersion: gradle.gradleVersion,
+                attributes   : cfg.attributes.keySet().collect { it.name }.sort(),
+                rootProject  : app.path,
+                directProjects: projectList,
+                projects     : projects.sort(),
+                moduleCount  : modules.size(),
+                modules      : modules.sort { x, y -> (x.group + ':' + x.artifact + ':' + x.version) <=> (y.group + ':' + y.artifact + ':' + y.version) },
+                artifactCount: files.size(),
+                duplicateResolutions: duplicateResolutions,
+                artifacts    : files,
+                edgeCount    : edges.size(),
+                edges        : edges,
+                pomCount     : pomIndex.size(),
+                pomMissing   : pomMissing.sort(),
+                pomMissingAux: pomMissingAux.sort(),
+                poms         : pomIndex.sort(),
+            ]
+            target.parentFile.mkdirs()
+            target.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(payload))
+            println "abyssDumpReleaseRuntimeClasspath: ${modules.size()} modules / ${files.size()} artifact files / ${edges.size()} edges / ${projects.size()} projects / ${pomIndex.size()} POMs (${pomMissing.size()} modules without POM, ${pomMissingAux.size()} parent/root POMs unavailable) -> ${target}"
+        }
+    }
+}
+
+def digest(File f) {
+    def md = java.security.MessageDigest.getInstance('SHA-256')
+    f.withInputStream { s ->
+        byte[] buf = new byte[1 << 16]
+        int n
+        while ((n = s.read(buf)) > 0) md.update(buf, 0, n)
+    }
+    md.digest().encodeHex().toString()
+}
