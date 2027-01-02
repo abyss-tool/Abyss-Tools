@@ -2,7 +2,10 @@
 // 登录路径：浏览器 OAuth（PKCE）主路径；GitHub 要求凭据时自动可切设备码登录。
 package com.abyss.tools.feature.settings
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -78,6 +82,10 @@ internal fun AccountSectionPage(githubAuth: GitHubAuthManager?) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainerLow,
             shape = MaterialTheme.shapes.large,
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+            ),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -87,12 +95,18 @@ internal fun AccountSectionPage(githubAuth: GitHubAuthManager?) {
                 if (state.isLoggedIn) {
                     val user = state.user
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        GitHubAvatar(
-                            avatarUrl = user?.avatarUrl,
-                            fallbackText = user?.login ?: "",
-                            size = 72.dp,
-                            githubAuth = githubAuth,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), CircleShape)
+                                .padding(2.dp),
+                        ) {
+                            GitHubAvatar(
+                                avatarUrl = user?.avatarUrl,
+                                fallbackText = user?.login ?: "",
+                                size = 72.dp,
+                                githubAuth = githubAuth,
+                            )
+                        }
                         Spacer(Modifier.size(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -171,12 +185,10 @@ internal fun AccountSectionPage(githubAuth: GitHubAuthManager?) {
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) }
                         Button(
                             enabled = githubAuth != null && device == null,
                             onClick = {
@@ -184,6 +196,7 @@ internal fun AccountSectionPage(githubAuth: GitHubAuthManager?) {
                                 request?.onSuccess { if (!safeOpenUri(uriHandler, it.authorizeUrl)) message = "没有可打开链接的应用" }
                                     ?.onFailure { message = it.message }
                             },
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text("绑定 GitHub", color = MaterialTheme.colorScheme.onPrimary)
                         }
@@ -196,6 +209,7 @@ internal fun AccountSectionPage(githubAuth: GitHubAuthManager?) {
                                         ?.onFailure { message = it.message }
                                 }
                             },
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text("设备码登录（备用）", color = MaterialTheme.colorScheme.primary)
                         }
