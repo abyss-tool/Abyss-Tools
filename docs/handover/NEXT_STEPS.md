@@ -2,6 +2,8 @@
 
 > 维护规则：随 CURRENT_STATE 同步更新；每项任务标注前置条件与是否需负责人决策。
 
+> **2027-01-02 更新（anurjs 生态落地 + 第二批官方模块，DL-031）**：PR #528 合并（`d6147057`（bump `dca91d7c`）→ **v0.12.252 / code 421**）；`Abyss-Modules` PR #9 登记 4 个新模块（重签 `5755980d`，11 个条目）。待办：① 第二批 4 个模块与投稿链路真机验收（QA-010 §3 场景 13–16）；② **负责人决定**模块仓库是否勾选「Allow GitHub Actions to create and approve pull requests」（勾选后投稿机器人自动开 PR，否则维护者点对比链接）；③ **负责人吊销**对话中粘贴过的两个 PAT；④ 应用构建器 0.6.0 / 病毒拦截 0.2.0 的 Release APK 由各自仓库流水线产出后，插件目录页自动转为「APK 已发布」；⑤ 非内置官方模块的作者签名钥（未立项）。
+
 > **2027-01-02 更新（内置特权：无线自连矩阵 + Binder 交接 + 协议安全收尾，ADR-027 / DL-029）**：PR #518（`feat/wireless-self-connect-matrix`）**已合并**（merge `3ca944b3`，最终 head `8743f88d`，Run 1613 = `53191760239` 六腿全绿 → v0.12.248 / 417）；旧的 #498 已关闭、**未合并**，不得恢复其叠栈拓扑。合并后协议安全收尾 **PR #522 已合并**（`fix/dl029-inbound-frame-validation` → merge `72638241` → bump `ad81dac1` → **v0.12.249 / 418**；Run 1616 = `53256168072` 六腿全绿；独立复审 PASS WITH CONDITIONS，P3 全部收口）。当前无待合并的无线相关 PR。待办：① 真机验收 `QA-009` T-01～T-08 + M7-T1～T-8（**UNTESTED**；重点：未配对强制拒绝——模拟器镜像 adbd 不强制认证、Provider 交接在各厂商 ROM 的形态、启动会话立即返回、停用收敛 Idle；执行包见 `docs/qa/test-plans/DL-029_真机实验室执行包_*.md`）；② FG-1 / FG-2 / FG-4 签署（**PENDING**，负责人专属；材料在 `docs/implementation/M7/DL-029_FG签署材料/`）；③ M7 生产准入终裁归负责人（现 **CONDITIONAL**：模拟器矩阵与 AndroidKeyStore 模拟器验证已完成，残留 = 真机 + 签署 + 生产信任根审批）；④ 剪贴板后台捕获（Shizuku 用户服务）迁移到归墟（未立项）；⑤ ShizuPosed（归墟版）接入待用户提供仓库地址。
 
 > **2027-01-02 更新（模块仓库页签完善 + 随包自选模块，DL-030）**：PR #519 合并（`cd5719dc`（bump `55d04103`） → **v0.12.246 / code 415**）；`Abyss-Modules` 登记
