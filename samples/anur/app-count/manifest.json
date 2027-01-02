@@ -1,0 +1,53 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.appcount",
+  "name": "应用统计",
+  "version": "1.0.0",
+  "kind": "tool",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": [
+    "ui.toast",
+    "pkg.list"
+  ],
+  "triggers": [
+    "manual"
+  ],
+  "author": {
+    "name": "Abyss 示例",
+    "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc="
+  },
+  "selftest": "selftest.js",
+  "ui": {
+    "card": [
+      {
+        "type": "status",
+        "label": "第三方应用",
+        "bind": "{third}"
+      },
+      {
+        "type": "status",
+        "label": "系统应用",
+        "bind": "{system}"
+      },
+      {
+        "type": "status",
+        "label": "全部应用",
+        "bind": "{total}"
+      },
+      {
+        "type": "text",
+        "bind": "{sample}"
+      },
+      {
+        "type": "button",
+        "label": "重新统计",
+        "action": "count"
+      },
+      {
+        "type": "note",
+        "text": "只读 cmd package list，不改动任何应用"
+      }
+    ]
+  }
+}

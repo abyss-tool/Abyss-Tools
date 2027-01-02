@@ -30,6 +30,9 @@ N-LANG-001 · 语言预算门禁（M2，fail-closed）。
     超 5% → 上限取 6%。动因与 ① 同源：门禁脚本自身是 Python。上限仍
     拦得住「Python 变第二主力」（Kotlin 93% vs Python 5.3%，Java ≤8%
     的第二位之争不受影响）。
+  ③ anurjs 官方模块扩容（2027-01-02，FEAT-048 第二 / 三批）：官方随包模块从 2 个增到 16 个，
+    每个模块一份 ES5 脚本 → 39/1596 = 2.44%，超 2% → JavaScript 上限取 5%。目录白名单
+    （只允许 samples/anur/**）不变；上限仍拦得住「脚本变成第二实现语言」。
 """
 
 from __future__ import annotations
@@ -107,7 +110,7 @@ THRESHOLDS: dict[str, Cap] = {
     "shell": Cap(max_pct=2.0, note="命令模板 / bootstrap / 工具链"),
     "python": Cap(max_pct=6.0, note="门禁脚本（§0 原写 4%，两次偏差链见文件头说明）"),
     # FEAT-048：ANUR-1 示例模块脚本（Rhino ES6 子集），只允许出现在 samples/anur/。
-    "javascript": Cap(max_pct=2.0, note="anurjs 模块示例（FEAT-048）"),
+    "javascript": Cap(max_pct=5.0, note="anurjs 官方随包模块（FEAT-048，偏差链 ③ 见文件头）"),
 }
 
 # §3.1 目录白名单（唯一合法落点）。Kotlin 覆盖其余全部业务 / UI / 纯 JVM 内核，

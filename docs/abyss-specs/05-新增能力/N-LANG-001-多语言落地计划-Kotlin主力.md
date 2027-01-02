@@ -164,6 +164,7 @@
 | --- | --- | --- |
 | D-1 | Python 占比上限由「≤ 4%」调整为「≤ 5%」 | 实测基线 322 Kotlin / 12 Python / 1 Shell；`N-LANG-001 §3.3` 要求新增 `lang_budget.py` / `validate_shell_templates.py` / `validate_lua.py` 三支门禁，落地当天即 15/338 = 4.44%，4% 阈值立刻红。取 5% 仍足以拦住「Python 变第二主力」；阈值集中在 `tools/lang_budget.py` 的 `THRESHOLDS`，后续随 Kotlin 增长回调时只改一处 |
 | D-2 | `AGENTS.md` 未新增「语言边界」段 | 该文件属受保护的协作者指令文件，本轮改动通道不允许写入；语言纪律已完整写入本 spec + `tools/lang_budget.py` 头注释 + `ci.yml`/`pr_guard.py` 注释，维护者可另行补 `AGENTS.md` 一节 |
+| D-4 | JavaScript 占比上限由「≤ 2%」调整为「≤ 5%」（2027-01-02） | FEAT-048 anurjs 官方随包模块从 2 个扩到 16 个（每个模块一份 ES5 脚本），实测 39/1596 = 2.44% 超原上限。目录白名单不变（JavaScript 只允许出现在 `samples/anur/**`），上限仍拦得住「脚本变成第二实现语言」；阈值只在 `tools/lang_budget.py` 的 `THRESHOLDS`，偏差链见该文件头 ③ |
 | D-3 | `:core:bridge` / `:core:script` 模块未新建 | 属 `N-LANG-002/004` 的实现步骤，需要同步 `settings.gradle.kts` 模块地图与 `ARC-002`，按「一次改动一件事」留待对应分项 spec 的 PR |
 
 ## 10. 变更记录

@@ -286,10 +286,12 @@ class AnurSamplesTest {
         override val moduleVersion: String,
         override val params: Map<String, String>,
         private val answers: Map<String, Any?> = emptyMap(),
+        private val http: (String) -> String? = { null },
     ) : AnurScriptHost {
         val caps = ArrayList<Pair<String, Map<String, Any?>>>()
         val toasts = ArrayList<String>()
         val states = ArrayList<String>()
+        val notifies = ArrayList<String>()
         val store = HashMap<String, String>()
         override val faceId: String? get() = "main"
         override val degrade: AnurDegradeInfo? get() = null
@@ -305,11 +307,11 @@ class AnurSamplesTest {
             if (value == null) store.remove(key) else store[key] = value
             return null
         }
-        override fun httpFetch(method: String, url: String, headers: Map<String, String>, body: String?): String? = null
+        override fun httpFetch(method: String, url: String, headers: Map<String, String>, body: String?): String? = http(url)
         override fun toast(text: String) { toasts += text }
         override fun render(cardJson: String) = Unit
         override fun uiState(patchJson: String) { states += patchJson }
-        override fun notify(title: String, text: String) = Unit
+        override fun notify(title: String, text: String) { notifies += title }
     }
 
     private fun readyPkg(file: String): AnurPackage? {
@@ -451,5 +453,138 @@ class AnurSamplesTest {
         val absent = rt2.runAction("lookup")
         assertEquals("未安装", absent.value)
         assertTrue("未安装时不显示版本，实际：${missing.states.last()}", missing.states.last().contains("\"version\":\"-\""))
+    }
+
+    @Test
+    fun `官方示例 stay-on：按范围写充电常亮并回读，降级时一条都不写`() {
+        val manifest = loadSample("stay-on.anur") ?: return
+        assertEquals("abyss.sample.stayon", manifest.id)
+        assertEquals("写系统状态要带自动回滚", 3600, manifest.autoRevert)
+        val pkg = readyPkg("stay-on.anur")!!
+
+        val host = RecordingHost(manifest.id, manifest.version, mapOf("scope" to "usb")) { tag, _ -> if (tag.endsWith(".read")) "2" else "0" }
+        val rt = AnurScriptRuntime(host, clock = { 0L })
+        assertTrue(rt.load(pkg.text("main.js")!!, "main.js").ok)
+        assertTrue("打开会话不应写任何设置，实际：${host.caps}", host.caps.isEmpty())
+
+        val result = rt.runAction("enable")
+        assertTrue("enable 应当跑通，实际：${result.error}", result.ok)
+        assertEquals("done:usb", result.value)
+        val write = host.caps.first { it.first == "settings.global.write" }
+        assertEquals("stay_on_while_plugged_in", write.second["key"].toString())
+        assertEquals("2", write.second["value"].toString())
+        assertTrue("写后要回读一次", host.caps.any { it.first == "settings.global.read" && it.second["key"] == "stay_on_while_plugged_in" })
+        assertTrue("回读值要显示出来，实际：${host.states.last()}", host.states.last().contains("\"current\":\"USB\""))
+
+        val degraded = RecordingHost(manifest.id, manifest.version, mapOf("scope" to "usb"), AnurDegradeInfo("settings.global.write", "需要 Shizuku 或 Root"))
+        val rt2 = AnurScriptRuntime(degraded, clock = { 0L })
+        rt2.load(pkg.text("main.js")!!, "main.js")
+        assertEquals("demo:usb", rt2.runAction("enable").value)
+        assertTrue("降级不写设置，实际：${degraded.caps}", degraded.caps.none { it.first.endsWith(".write") })
+    }
+
+    @Test
+    fun `官方示例 density：按档位写 DPI，降级时不写`() {
+        val manifest = loadSample("density.anur") ?: return
+        assertEquals("abyss.sample.density", manifest.id)
+        val pkg = readyPkg("density.anur")!!
+
+        val host = RecordingHost(manifest.id, manifest.version, mapOf("size" to "small"))
+        val rt = AnurScriptRuntime(host, clock = { 0L })
+        assertTrue(rt.load(pkg.text("main.js")!!, "main.js").ok)
+        assertTrue(host.caps.isEmpty())
+        val result = rt.runAction("apply")
+        assertEquals("done:560", result.value)
+        assertEquals("display.density", host.caps.single().first)
+        assertEquals(560, host.caps.single().second["dpi"].toString().toDoubleOrNull()?.toInt() ?: -1)
+
+        val degraded = RecordingHost(manifest.id, manifest.version, mapOf("size" to "small"), AnurDegradeInfo("display.density", "需要 Shizuku 或 Root"))
+        val rt2 = AnurScriptRuntime(degraded, clock = { 0L })
+        rt2.load(pkg.text("main.js")!!, "main.js")
+        assertEquals("demo:small", rt2.runAction("apply").value)
+        assertTrue(degraded.caps.isEmpty())
+    }
+
+    @Test
+    fun `官方示例 app-count：打开即统计第三方与全部应用，只读`() {
+        val manifest = loadSample("app-count.anur") ?: return
+        assertEquals("abyss.sample.appcount", manifest.id)
+        val pkg = readyPkg("app-count.anur")!!
+
+        val host = RecordingHost(manifest.id, manifest.version, emptyMap()) { _, args ->
+            if (args["thirdParty"] == true) listOf("a", "b", "c") else listOf("a", "b", "c", "s1", "s2")
+        }
+        val rt = AnurScriptRuntime(host, clock = { 0L })
+        assertTrue(rt.load(pkg.text("main.js")!!, "main.js").ok)
+        assertEquals(listOf(true, false), host.caps.map { it.second["thirdParty"] })
+        val state = host.states.last()
+        assertTrue("第三方应有 3 个，实际：$state", state.contains("\"third\":\"3 个\""))
+        assertTrue("系统应用应有 2 个，实际：$state", state.contains("\"system\":\"2 个\""))
+        assertTrue("全部应有 5 个，实际：$state", state.contains("\"total\":\"5 个\""))
+
+        val again = rt.runAction("count")
+        assertEquals("3 个", again.value)
+        assertEquals(4, host.caps.size)
+        assertTrue("只用 pkg.list 一项只读能力，实际：${host.caps}", host.caps.all { it.first == "pkg.list" })
+    }
+
+    @Test
+    fun `官方示例 notify-test：按场景发通知，带震动时调用一次双击`() {
+        val manifest = loadSample("notify-test.anur") ?: return
+        assertEquals("abyss.sample.notifytest", manifest.id)
+        val pkg = readyPkg("notify-test.anur")!!
+
+        val host = MapStoreHost(manifest.id, manifest.version, mapOf("scene" to "haptic"))
+        val rt = AnurScriptRuntime(host, clock = { 0L })
+        assertTrue(rt.load(pkg.text("main.js")!!, "main.js").ok)
+        assertTrue("打开会话不发通知，实际：${host.notifies}", host.notifies.isEmpty())
+        assertEquals("sent:haptic", rt.runAction("send").value)
+        assertEquals(1, host.notifies.size)
+        assertEquals("double", host.caps.single().second["pattern"].toString())
+
+        val plain = MapStoreHost(manifest.id, manifest.version, mapOf("scene" to "plain"))
+        val rt2 = AnurScriptRuntime(plain, clock = { 0L })
+        rt2.load(pkg.text("main.js")!!, "main.js")
+        assertEquals("sent:plain", rt2.runAction("send").value)
+        assertEquals(1, plain.notifies.size)
+        assertTrue("只发通知时不震动，实际：${plain.caps}", plain.caps.isEmpty())
+    }
+
+    @Test
+    fun `官方示例 sedentary：入口与动作各提醒一次，全部 L0`() {
+        val manifest = loadSample("sedentary.anur") ?: return
+        assertEquals("abyss.sample.sedentary", manifest.id)
+        assertTrue("后台触发只能带 L0 能力，实际：${manifest.capabilities}", manifest.capabilities.none { it.endsWith(".write") })
+        assertTrue(manifest.triggers.any { it.startsWith("interval:") })
+        val pkg = readyPkg("sedentary.anur")!!
+
+        val host = MapStoreHost(manifest.id, manifest.version, emptyMap())
+        val rt = AnurScriptRuntime(host, clock = { 0L })
+        assertTrue(rt.load(pkg.text("main.js")!!, "main.js").ok)
+        assertEquals("间隔触发时入口要提醒一次", 1, host.notifies.size)
+        assertEquals("reminded", rt.runAction("remind").value)
+        assertEquals(2, host.notifies.size)
+        assertEquals("light", host.caps.first().second["pattern"].toString())
+        assertTrue("提醒间隔要显示出来，实际：${host.states.last()}", host.states.last().contains("60 分钟"))
+    }
+
+    @Test
+    fun `官方示例 net-ip：解析公网 IP，两个服务都没返回时如实报错`() {
+        val manifest = loadSample("net-ip.anur") ?: return
+        assertEquals("abyss.sample.netip", manifest.id)
+        val pkg = readyPkg("net-ip.anur")!!
+
+        val host = MapStoreHost(manifest.id, manifest.version, emptyMap(), http = { url -> if (url.contains("ipify")) "{\"ip\":\"203.0.113.7\"}" else "" })
+        val rt = AnurScriptRuntime(host, clock = { 0L })
+        assertTrue(rt.load(pkg.text("main.js")!!, "main.js").ok)
+        assertEquals("点按钮前不联网", 0, host.caps.size)
+        assertEquals("203.0.113.7", rt.runAction("lookup").value)
+        assertTrue("来源要显示，实际：${host.states.last()}", host.states.last().contains("\"source\":\"api.ipify.org\""))
+
+        val offline = MapStoreHost(manifest.id, manifest.version, emptyMap(), http = { "" })
+        val rt2 = AnurScriptRuntime(offline, clock = { 0L })
+        rt2.load(pkg.text("main.js")!!, "main.js")
+        assertEquals("error", rt2.runAction("lookup").value)
+        assertTrue("失败要如实显示，实际：${offline.states.last()}", offline.states.last().contains("查询失败"))
     }
 }

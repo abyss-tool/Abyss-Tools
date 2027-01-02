@@ -1,0 +1,62 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.stayon",
+  "name": "充电常亮",
+  "version": "1.0.0",
+  "kind": "tool",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": [
+    "ui.toast",
+    "settings.global.read",
+    "settings.global.write"
+  ],
+  "triggers": [
+    "manual"
+  ],
+  "author": {
+    "name": "Abyss 示例",
+    "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc="
+  },
+  "selftest": "selftest.js",
+  "autoRevert": 3600,
+  "fallback": {
+    "on": "settings.global.write",
+    "do": "degrade"
+  },
+  "params": {
+    "scope": {
+      "type": "enum",
+      "label": "常亮范围",
+      "values": [
+        "ac",
+        "usb",
+        "all"
+      ],
+      "default": "all"
+    }
+  },
+  "ui": {
+    "card": [
+      {
+        "type": "status",
+        "label": "当前设置",
+        "bind": "{current}"
+      },
+      {
+        "type": "select",
+        "param": "scope",
+        "label": "常亮范围"
+      },
+      {
+        "type": "button",
+        "label": "开启（1 小时后恢复）",
+        "action": "enable"
+      },
+      {
+        "type": "note",
+        "bind": "{note}"
+      }
+    ]
+  }
+}
