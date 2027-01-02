@@ -1,5 +1,5 @@
 {
- "schema": "abyss-runtime-classpath-v1",
+ "schema": "abyss-runtime-classpath-v2",
  "configuration": "releaseRuntimeClasspath",
  "gradleVersion": "9.3.1",
  "attributes": [
@@ -16,6 +16,9 @@
  "duplicateResolutions": 3,
  "edgeCount": 1900,
  "edgeListSha256": "0ee3c4c1779ed6652e8f6777013ce3e52663f05de1afd3282ee65b17d4240e46",
+ "pomEvidenceCount": 223,
+ "modulesWithoutPom": [],
+ "pomEvidenceSha256": "22a645b1422ec46b17e03c58b1d5ff2b9c4b3715059460078ac2675876adee91",
  "projects": [
   ":core:anur",
   ":core:appearance",

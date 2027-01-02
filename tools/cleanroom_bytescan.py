@@ -52,9 +52,12 @@ from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 TOOL = "tools/cleanroom_bytescan.py"
-TOOL_VERSION = "1.0"
+TOOL_VERSION = "1.1"  # 1.1：许可证据 POM 索引（CI 首跑教训）+ licenseSources
 SCHEMA = "abyss-cleanroom-bytescan-v2"
-CLASSPATH_SCHEMA = "abyss-runtime-classpath-v1"
+# v1：依赖图 + 构件文件；v2 起附带 init script 向仓库取得的许可证据 POM（poms/<sha256>.xml）。
+# 两者都可扫描，但只有 v2 的 POM 证据与机器 / 缓存布局无关（CI 首跑教训）。
+CLASSPATH_SCHEMA = "abyss-runtime-classpath-v2"
+CLASSPATH_SCHEMAS_ACCEPTED = ("abyss-runtime-classpath-v1", "abyss-runtime-classpath-v2")
 BASELINE_SCHEMA = "abyss-cleanroom-bytescan-baseline-v1"
 # 自研源集命名空间（settings.gradle.kts 各模块 namespace）：宿主 + 插件 SDK（core/linux-runtime 用 com.abyss.plugin）
 OWN_PACKAGE_PREFIXES = ("com/abyss/tools/", "com/abyss/plugin/")
@@ -462,6 +465,8 @@ class Artifact:
     license_family: str = "UNCLASSIFIED"
     license_spdx: str = ""
     license_evidence: str = ""
+    # 许可证据来源：pom / parent-pom / kmp-root-pom / embedded / fallback / none
+    license_source: str = "none"
 
     @property
     def gav(self) -> str:
@@ -536,7 +541,44 @@ def index_artifact(art: Artifact):
 
 
 # ── 许可解析 ────────────────────────────────────────────────────────────────
-def find_pom(gradle_cache: Path, group: str, name: str, version: str) -> Optional[Path]:
+def load_pom_index(classpath_json: Path) -> Tuple[Dict[str, Path], Dict[str, str]]:
+    """classpath JSON（abyss-runtime-classpath-v2）的 poms: {gav: {sha256, file}} → ({gav: 路径}, {gav: sha256})。
+
+    POM 由 init script 向仓库逐个取得并落在 JSON 同目录的 poms/ 下；读取时逐文件校验 SHA-256，
+    不符者不进索引（fail-closed：证据文件被改动就不能当许可证据）。
+    """
+    try:
+        data = json.loads(classpath_json.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}, {}
+    index: Dict[str, Path] = {}
+    digests: Dict[str, str] = {}
+    for gav, rec in (data.get("poms") or {}).items():
+        if not isinstance(rec, dict) or not rec.get("file"):
+            continue
+        p = classpath_json.parent / rec["file"]
+        if not p.is_file():
+            continue
+        if rec.get("sha256") and sha256_bytes(p.read_bytes()) != rec["sha256"]:
+            continue
+        index[gav] = p
+        digests[gav] = rec.get("sha256", "")
+    return index, digests
+
+
+def pom_set_digest(digests: Dict[str, str]) -> str:
+    """POM 证据集合指纹：对 (gav, sha256) 排序后逐行哈希——入库摘要可据此钉住「看的是哪些 POM」。"""
+    if not digests:
+        return ""
+    lines = "\n".join(f"{g} {digests[g]}" for g in sorted(digests))
+    return hashlib.sha256(lines.encode("utf-8")).hexdigest()
+
+
+def find_pom(pom_index: Dict[str, Path], gradle_cache: Path, group: str, name: str, version: str) -> Optional[Path]:
+    """POM 定位：① init script 取得的证据文件（与缓存布局 / HOME 无关）→ ② Gradle 缓存目录（本地手工复跑的回退）。"""
+    hit = pom_index.get(f"{group}:{name}:{version}")
+    if hit is not None:
+        return hit
     d = gradle_cache / group / name / version
     if not d.is_dir():
         return None
@@ -602,13 +644,14 @@ def pick_license(lic: list, evidence: str) -> tuple:
     return best[0], best[1], best[2], best[3], evidence
 
 
-def resolve_license(art: Artifact, gradle_cache: Path, fallback: dict) -> None:
+def resolve_license(art: Artifact, pom_index: Dict[str, Path], gradle_cache: Path, fallback: dict) -> None:
     """许可证据优先级：自身 POM → 父 POM（Maven 继承，最多 3 级）→ KMP 根模块 POM → 构件内嵌 LICENSE → 证据表 → UNCLASSIFIED。"""
-    pom = find_pom(gradle_cache, art.group, art.name, art.version)
+    pom = find_pom(pom_index, gradle_cache, art.group, art.name, art.version)
     lic = pom_licenses(pom) if pom else []
     if lic:
         art.license_name, art.license_url, art.license_family, art.license_spdx, art.license_evidence = \
             pick_license(lic, f"POM <licenses> ({pom.name})" + (f"，{len(lic)} 项取最严格" if len(lic) > 1 else ""))
+        art.license_source = "pom"
         return
     # 父 POM（Maven 许可继承）
     seen = {art.gav}
@@ -618,24 +661,24 @@ def resolve_license(art: Artifact, gradle_cache: Path, fallback: dict) -> None:
         if not par or ":".join(par) in seen:
             break
         seen.add(":".join(par))
-        pp = find_pom(gradle_cache, *par)
+        pp = find_pom(pom_index, gradle_cache, *par)
         if not pp:
             break
         lic = pom_licenses(pp)
         if lic:
-            art.license_name, art.license_url = lic[0]["name"], lic[0]["url"]
-            art.license_evidence = f"POM <parent> {':'.join(par)} <licenses> ({pp.name})"
-            art.license_family, art.license_spdx = classify_license(lic[0]["name"], lic[0]["url"])
+            art.license_name, art.license_url, art.license_family, art.license_spdx, art.license_evidence = \
+                pick_license(lic, f"POM <parent> {':'.join(par)} <licenses> ({pp.name})")
+            art.license_source = "parent-pom"
             return
         cur = pp
     for suffix in ("-android", "-jvm", "-java8", "-ktx"):
         if art.name.endswith(suffix):
-            rp = find_pom(gradle_cache, art.group, art.name[: -len(suffix)], art.version)
+            rp = find_pom(pom_index, gradle_cache, art.group, art.name[: -len(suffix)], art.version)
             lic = pom_licenses(rp) if rp else []
             if lic:
-                art.license_name, art.license_url = lic[0]["name"], lic[0]["url"]
-                art.license_evidence = f"POM <licenses> of {rp.name}"
-                art.license_family, art.license_spdx = classify_license(lic[0]["name"], lic[0]["url"])
+                art.license_name, art.license_url, art.license_family, art.license_spdx, art.license_evidence = \
+                    pick_license(lic, f"POM <licenses> of {rp.name}")
+                art.license_source = "kmp-root-pom"
                 return
     # 构件内嵌 LICENSE / NOTICE（比 POM 更贴近二进制本体）
     for entry, digest, head in embedded_license(art):
@@ -645,11 +688,13 @@ def resolve_license(art: Artifact, gradle_cache: Path, fallback: dict) -> None:
             art.license_url = ""
             art.license_family, art.license_spdx = fam, spdx
             art.license_evidence = f"embedded {entry} (sha256 {digest[:12]})"
+            art.license_source = "embedded"
             return
     for rule in fallback.get("rules", []):
         if rule.get("gav") == art.gav or (rule.get("group") == art.group and rule.get("name") in (None, art.name)):
             art.license_name = rule["license"]
             art.license_url = rule.get("url", "")
+            art.license_source = "fallback"
             # 证据表只提供「许可名 + 来源」，家族一律由许可文本推导——表里不允许直写 family（防绕过）
             fam, spdx = classify_license(rule["license"], rule.get("url", ""))
             if fam == "UNCLASSIFIED":
@@ -660,6 +705,7 @@ def resolve_license(art: Artifact, gradle_cache: Path, fallback: dict) -> None:
             art.license_evidence = f"fallback table: {rule.get('evidence', '')}（POM 无许可段：{pom.name if pom else '无 POM'}）"
             return
     art.license_family = "UNCLASSIFIED"
+    art.license_source = "none"
     art.license_evidence = f"POM 无许可段（{pom.name if pom else '无 POM'}）且无证据表规则"
 
 
@@ -724,8 +770,9 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
              forbid_prefixes: list, generated_at: Optional[str]) -> dict:
     fallback = json.loads(FALLBACK_TABLE.read_text(encoding="utf-8")) if FALLBACK_TABLE.exists() else {"rules": []}
     cp = json.loads(classpath_json.read_text(encoding="utf-8"))
-    if cp.get("schema") != CLASSPATH_SCHEMA:
-        raise SystemExit(f"classpath schema 不符：期望 {CLASSPATH_SCHEMA}，实际 {cp.get('schema')}")
+    if cp.get("schema") not in CLASSPATH_SCHEMAS_ACCEPTED:
+        raise SystemExit(f"classpath schema 不符：期望 {CLASSPATH_SCHEMAS_ACCEPTED}，实际 {cp.get('schema')}")
+    pom_index, pom_digests = load_pom_index(classpath_json)
     arts = []
     for a in cp["artifacts"]:
         p = Path(a["file"])
@@ -735,7 +782,7 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
                              p, a.get("fileSha256") or sha256_file(p), a.get("fileBytes") or p.stat().st_size))
     for a in arts:
         index_artifact(a)
-        resolve_license(a, gradle_cache, fallback)
+        resolve_license(a, pom_index, gradle_cache, fallback)
     arts.sort(key=lambda x: x.gav)
 
     class_to_art: Dict[str, Artifact] = {}
@@ -975,13 +1022,15 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
         "classpath": {"schema": cp["schema"], "configuration": cp["configuration"], "gradleVersion": cp.get("gradleVersion"),
                       "moduleCount": cp.get("moduleCount"), "artifactFileCount": cp.get("artifactCount"),
                       "projectModuleCount": len(cp.get("projects", [])), "edgeCount": cp.get("edgeCount"),
-                      "projects": cp.get("projects", [])},
+                      "projects": cp.get("projects", []),
+                      "pomEvidenceCount": len(pom_index), "pomEvidenceSha256": pom_set_digest(pom_digests),
+                      "modulesWithoutPom": cp.get("pomMissing", []) if cp.get("schema") != "abyss-runtime-classpath-v1" else None},
         "method": [
             "依赖图：Gradle releaseRuntimeClasspath resolutionResult（含全部传递依赖与边）",
             "构件文件：分离配置复刻属性解析出的实际 AAR/JAR（SHA-256 逐文件登记）",
             "dex：逐类解析 class_def / class_data / code_item / static_values / annotations 得自有字节；共享表按自有字节比例摊",
             "资源：内容 SHA-256 回溯构件条目或本仓源文件；编译 XML 经 resources.arsc (type,name) 回溯 res/<type>/<name>.xml，兜底 AXML 字符串池类名",
-            "许可：Gradle 缓存 POM <licenses> 逐文件；缺段按 tools/cleanroom_license_fallback.json 证据表；仍不明 = UNCLASSIFIED（风险字节，不记 0）",
+            "许可：init script 向仓库逐模块取得的 POM <licenses>（poms/<sha256>.xml，读取前校验 SHA-256；父 POM ≤3 级 / KMP 根 POM）；缺段按构件内嵌 LICENSE → tools/cleanroom_license_fallback.json 证据表；仍不明 = UNCLASSIFIED（风险字节，不记 0）",
         ],
         "summary": {
             "componentCount": len(arts),
@@ -989,6 +1038,8 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
             "gplBytes": round(gpl_bytes, 2),
             "weakCopyleftArtifacts": weak,
             "unclassifiedArtifacts": unclassified,
+            # 许可证据来源分布——POM 证据整体缺席（pom=0）说明是环境 / 工具问题而不是许可变化，必须一眼看出
+            "licenseSources": dict(sorted(Counter(a.license_source for a in arts).items())),
             "attribution": {
                 "dexTotalBytes": dex_total,
                 "classesTotal": sum(v.get("classes", 0) for v in per_owner.values()),
@@ -1022,7 +1073,7 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
         "entries": [
             {"gav": a.gav, "group": a.group, "name": a.name, "version": a.version, "file": a.path.name, "fileSha256": a.sha256,
              "fileBytes": a.file_bytes, "license": a.license_name, "licenseUrl": a.license_url, "family": a.license_family,
-             "spdx": a.license_spdx, "licenseEvidence": a.license_evidence,
+             "spdx": a.license_spdx, "licenseEvidence": a.license_evidence, "licenseSource": a.license_source,
              "classesInDex": a.classes_in_dex, "dexOwnedBytes": a.dex_owned_bytes, "dexSharedBytes": round(a.dex_shared_bytes, 2),
              "resourceBytes": a.resource_bytes, "xmlBytes": a.xml_bytes, "nativeBytes": a.native_bytes,
              "estimatedBytesInApk": round(a.dex_owned_bytes + a.dex_shared_bytes + a.resource_bytes + a.xml_bytes + a.native_bytes, 2),
@@ -1046,6 +1097,8 @@ def classpath_summary(classpath_json: Path) -> dict:
         "moduleCount": cp.get("moduleCount"), "artifactFileCount": cp.get("artifactCount"),
         "duplicateResolutions": cp.get("duplicateResolutions", 0), "edgeCount": cp.get("edgeCount"),
         "edgeListSha256": hashlib.sha256("\n".join(edges).encode("utf-8")).hexdigest(),
+        "pomEvidenceCount": cp.get("pomCount"), "modulesWithoutPom": cp.get("pomMissing", []),
+        "pomEvidenceSha256": pom_set_digest({g: r.get("sha256", "") for g, r in (cp.get("poms") or {}).items()}),
         "projects": cp.get("projects", []),
         "artifacts": [{"gav": f"{a['group']}:{a['artifact']}:{a['version']}", "extension": a["extension"],
                        "file": Path(a["file"]).name, "sha256": a.get("fileSha256"), "bytes": a.get("fileBytes")} for a in cp["artifacts"]],
@@ -1109,7 +1162,7 @@ def render_markdown(result: dict, baseline_drift: list, classpath_source: str) -
         f"- 扫描时间：{result['generated']}　工具：`{result['tool']}`",
         f"- 产物：`{a['file']}`（{a['bytes']:,} 字节；SHA-256 `{a['sha256']}`；versionName {a['versionName']} / versionCode {a['versionCode']}）",
         f"- 依赖图：`{result['classpath']['configuration']}`（Gradle {result['classpath']['gradleVersion']}）：{result['classpath']['moduleCount']} 个模块构件 / {result['classpath']['artifactFileCount']} 个实际文件 / {result['classpath']['projectModuleCount']} 个项目内模块 / {result['classpath']['edgeCount']} 条依赖边；来源 `{classpath_source}`",
-        f"- 许可来源：POM `<licenses>` 逐文件；缺段按 `tools/cleanroom_license_fallback.json` 证据表；仍不明 = UNCLASSIFIED",
+        f"- 许可来源：init script 向仓库取得的 POM `{result['classpath'].get('pomEvidenceCount', 0)}` 份（证据集合 SHA-256 `{result['classpath'].get('pomEvidenceSha256') or '—'}`）；分布 {result['summary']['licenseSources']}；缺段按构件内嵌 LICENSE → `tools/cleanroom_license_fallback.json` 证据表；仍不明 = UNCLASSIFIED",
         "",
         "## 1. 判定",
         "",
@@ -1272,6 +1325,29 @@ def self_test() -> int:
     check("verdict: pure-class absence must FAIL", verdict_fail_reasons([], [], ["Lx/Y;"], [], {}, [], 0) != [])
     check("verdict: risky bytes must FAIL", verdict_fail_reasons([], [], [], [], {}, [], 178.0) != [])
     check("verdict: clean input passes", verdict_fail_reasons([], [], [], [], {}, [], 0.0) == [])
+
+    # 4b) POM 证据索引（CI 首跑教训：许可证据不得依赖缓存布局）：SHA-256 不符 / 文件缺失 → 不进索引（fail-closed）
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        cpj = Path(td) / "cp.json"
+        (Path(td) / "poms").mkdir()
+        good = Path(td) / "poms" / "a.xml"
+        good.write_text("<project><licenses><license><name>MIT License</name></licenses></project>", encoding="utf-8")
+        bad = Path(td) / "poms" / "b.xml"
+        bad.write_text("<project/>", encoding="utf-8")
+        cpj.write_text(json.dumps({"schema": CLASSPATH_SCHEMA, "poms": {
+            "g:a:1": {"sha256": sha256_bytes(good.read_bytes()), "file": "poms/a.xml"},
+            "g:b:1": {"sha256": "0" * 64, "file": "poms/b.xml"},
+            "g:c:1": {"sha256": "1" * 64, "file": "poms/missing.xml"}}}), encoding="utf-8")
+        idx, dig = load_pom_index(cpj)
+        check("pom index: matching sha256 accepted", idx.get("g:a:1") == good)
+        check("pom index: sha256 mismatch rejected", "g:b:1" not in idx)
+        check("pom index: missing file rejected", "g:c:1" not in idx)
+        check("pom index: empty file list tolerated", load_pom_index(Path(td) / "nope.json") == ({}, {}))
+        check("pom index: find_pom prefers index over cache", find_pom(idx, Path(td) / "nocache", "g", "a", "1") == good)
+        check("pom index: find_pom falls back to cache dir", find_pom({}, Path(td) / "nocache", "g", "a", "1") is None)
+        check("pom set digest: deterministic and content-bound",
+              pom_set_digest({"x:1": "aa", "y:2": "bb"}) == pom_set_digest({"y:2": "bb", "x:1": "aa"}) != pom_set_digest({"x:1": "aa", "y:2": "cc"}))
     check("verdict: GPL artifact must FAIL", verdict_fail_reasons(["g:b:1"], [], [], [], {}, [], 0.0) != [])
 
     # 5) 负例变异：一个 GPL 构件必须让判定变 FAIL 且 gplBytes > 0
@@ -1348,9 +1424,16 @@ def main(argv=None) -> int:
         Path(args.out_md).write_text(render_markdown(result, drift, Path(args.classpath).name + "（CI 每次重算；入库件为其摘要 releaseRuntimeClasspath-summary.json）"), encoding="utf-8")
         print(f"markdown written: {args.out_md}")
     s = result["summary"]
+    src = s["licenseSources"]
+    pom_sourced = src.get("pom", 0) + src.get("parent-pom", 0) + src.get("kmp-root-pom", 0)
     print(f"verdict: {s['verdictTechnical']} | components={s['componentCount']} gpl={len(s['gplFamilyArtifacts'])} "
           f"gplBytes={s['gplBytes']} weak={len(s['weakCopyleftArtifacts'])} unclassified={len(s['unclassifiedArtifacts'])} "
-          f"unattributed={s['attribution']['entriesUnattributed']}/{s['attribution']['classesUnattributed']} drift={len(drift)}")
+          f"unattributed={s['attribution']['entriesUnattributed']}/{s['attribution']['classesUnattributed']} drift={len(drift)} "
+          f"| licenseSource={src}")
+    if s["componentCount"] and pom_sourced == 0:
+        # CI 首跑（run 53273804749）就是这种形态：152/152「无 POM」——是许可证据没拿到，不是许可真的变了
+        print("WARNING: 0 licenses sourced from POM — POM evidence unavailable (classpath JSON without poms/ or "
+              "Gradle cache layout differs). Re-run the init-script dump (abyss-runtime-classpath-v2) before reading the drift as a license change.")
     # fail-closed：判定不是 PASS 一律退出码 1（--check 只是把基线漂移也纳入判定；默认同样红）
     return 0 if s["verdictTechnical"] == "PASS" else 1
 

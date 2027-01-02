@@ -13,6 +13,12 @@
 //      的分离配置解析，得到真实 AAR/JAR 路径与 SHA-256（不解析项目内模块的
 //      产物——AGP 为项目模块发布多个附属变体，整条配置直接取产物会歧义；
 //      自研代码按包名归属）。
+//   ③ 许可证据 POM（abyss-runtime-classpath-v2 起）：逐模块向仓库取 `<坐标>@pom`，
+//      沿 <parent> 链向上取父 POM（≤ 3 级）与 KMP 根模块 POM（-android / -jvm /
+//      -java8 / -ktx 后缀）。每个 POM 落 poms/<sha256>.xml，JSON 记 gav → {sha256, file}，
+//      扫描器读取前校验 SHA-256（fail-closed）。
+//      为什么不直接翻 Gradle 缓存目录：CI 首跑（run 53273804749）在 runner 上 152/152
+//      模块都「无 POM」——许可证据不能依赖某台机器的缓存布局或 HOME。
 //
 // 只读：不修改任何项目的构建配置，不写仓库文件（输出路径由环境变量
 // ABYSS_CLASSPATH_OUT 指定，缺省落 app/build/cleanroom/）。
@@ -87,8 +93,63 @@ gradle.projectsEvaluated {
             files.sort { x, y -> (x.group + ':' + x.artifact + ':' + x.version + ':' + x.classifier) <=>
                              (y.group + ':' + y.artifact + ':' + y.version + ':' + y.classifier) }
 
+            // ── ③ 许可证据 POM：向仓库逐个取 <坐标>@pom（分离配置、非传递），再沿 <parent> 链
+            //     向上取父 POM（≤ 3 级）与 KMP 根模块 POM。取不到的如实登记 pomMissing。
+            def pomDir = new File(target.parentFile, 'poms')
+            pomDir.mkdirs()
+            def poms = [:]            // gav -> [sha256, file]（取不到 = null）
+            def pomMissing = [] as Set
+            def fetchPom
+            fetchPom = { String g, String n, String v ->
+                def gav = "${g}:${n}:${v}"
+                if (poms.containsKey(gav)) return poms[gav]
+                try {
+                    def pc = app.configurations.detachedConfiguration()
+                    pc.transitive = false
+                    pc.dependencies.add(app.dependencies.create("${gav}@pom"))
+                    def pf = pc.resolvedConfiguration.resolvedArtifacts.findResult { it.file }
+                    if (pf == null || !pf.isFile()) { poms[gav] = null; return null }
+                    def sha = digest(pf)
+                    def dest = new File(pomDir, "${sha}.xml")
+                    if (!dest.exists()) {
+                        dest.withOutputStream { out -> pf.withInputStream { s -> out << s } }
+                    }
+                    poms[gav] = [sha256: sha, file: "poms/${sha}.xml"]
+                    return poms[gav]
+                } catch (Exception e) {
+                    poms[gav] = null
+                    return null
+                }
+            }
+            def parentOf = { File pomFile ->
+                try {
+                    def p = new groovy.xml.XmlSlurper().parse(pomFile).parent
+                    if (p == null || p.isEmpty()) return null
+                    def g = p.groupId.text()?.trim(), n = p.artifactId.text()?.trim(), v = p.version.text()?.trim()
+                    (g && n && v) ? [g, n, v] : null
+                } catch (Exception e) { null }
+            }
+            files.each { a ->
+                def own = fetchPom(a.group, a.artifact, a.version)
+                if (own == null) pomMissing << "${a.group}:${a.artifact}:${a.version}"
+                def cur = own
+                for (int i = 0; i < 3 && cur != null; i++) {
+                    def par = parentOf(new File(target.parentFile, cur.file))
+                    if (par == null) break
+                    def next = fetchPom(par[0], par[1], par[2])
+                    if (next == null || next.is(cur)) break
+                    cur = next
+                }
+                for (suffix in ['-android', '-jvm', '-java8', '-ktx']) {
+                    if (a.artifact.endsWith(suffix)) {
+                        fetchPom(a.group, a.artifact.substring(0, a.artifact.length() - suffix.length()), a.version)
+                    }
+                }
+            }
+            def pomIndex = poms.findAll { k, v -> v != null }.collectEntries { k, v -> [k, v] }
+
             def payload = [
-                schema       : 'abyss-runtime-classpath-v1',
+                schema       : 'abyss-runtime-classpath-v2',
                 configuration: 'releaseRuntimeClasspath',
                 gradleVersion: gradle.gradleVersion,
                 attributes   : cfg.attributes.keySet().collect { it.name }.sort(),
@@ -102,10 +163,13 @@ gradle.projectsEvaluated {
                 artifacts    : files,
                 edgeCount    : edges.size(),
                 edges        : edges,
+                pomCount     : pomIndex.size(),
+                pomMissing   : pomMissing.sort(),
+                poms         : pomIndex.sort(),
             ]
             target.parentFile.mkdirs()
             target.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(payload))
-            println "abyssDumpReleaseRuntimeClasspath: ${modules.size()} modules / ${files.size()} artifact files / ${edges.size()} edges / ${projects.size()} projects -> ${target}"
+            println "abyssDumpReleaseRuntimeClasspath: ${modules.size()} modules / ${files.size()} artifact files / ${edges.size()} edges / ${projects.size()} projects / ${pomIndex.size()} POMs (${pomMissing.size()} modules without POM) -> ${target}"
         }
     }
 }
