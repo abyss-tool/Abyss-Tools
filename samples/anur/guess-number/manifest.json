@@ -1,0 +1,20 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.guess",
+  "name": "猜数字",
+  "version": "1.0.0",
+  "kind": "game",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": [
+    "ui.toast"
+  ],
+  "triggers": [
+    "manual"
+  ],
+  "author": {
+    "name": "Abyss 示例",
+    "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc="
+  },
+  "selftest": "selftest.js"
+}

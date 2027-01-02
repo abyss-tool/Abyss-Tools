@@ -1,0 +1,44 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.appinfo",
+  "name": "应用版本速查",
+  "version": "1.0.0",
+  "kind": "tool",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": [
+    "ui.toast",
+    "pkg.info"
+  ],
+  "triggers": [
+    "manual"
+  ],
+  "author": {
+    "name": "Abyss 示例",
+    "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc="
+  },
+  "selftest": "selftest.js",
+  "fallback": {
+    "on": "pkg.info",
+    "do": "degrade"
+  },
+  "params": {
+    "app": {
+      "type": "enum",
+      "label": "应用",
+      "values": [
+        "微信",
+        "QQ",
+        "淘宝",
+        "支付宝",
+        "抖音",
+        "哔哩哔哩",
+        "高德地图",
+        "百度地图",
+        "Chrome",
+        "YouTube"
+      ],
+      "default": "微信"
+    }
+  }
+}
