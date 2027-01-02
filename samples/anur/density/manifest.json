@@ -1,0 +1,57 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.density",
+  "name": "显示密度",
+  "version": "1.0.0",
+  "kind": "tool",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": [
+    "ui.toast",
+    "display.density"
+  ],
+  "triggers": [
+    "manual"
+  ],
+  "author": {
+    "name": "Abyss 示例",
+    "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc="
+  },
+  "selftest": "selftest.js",
+  "autoRevert": 1800,
+  "fallback": {
+    "on": "display.density",
+    "do": "degrade"
+  },
+  "params": {
+    "size": {
+      "type": "enum",
+      "label": "显示大小",
+      "values": [
+        "small",
+        "normal",
+        "large",
+        "xlarge"
+      ],
+      "default": "large"
+    }
+  },
+  "ui": {
+    "card": [
+      {
+        "type": "select",
+        "param": "size",
+        "label": "显示大小"
+      },
+      {
+        "type": "button",
+        "label": "应用（30 分钟后恢复）",
+        "action": "apply"
+      },
+      {
+        "type": "note",
+        "bind": "{note}"
+      }
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.notifytest",
+  "name": "通知测试",
+  "version": "1.0.0",
+  "kind": "tool",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": [
+    "ui.toast",
+    "ui.notify",
+    "ui.haptic"
+  ],
+  "triggers": [
+    "manual"
+  ],
+  "author": {
+    "name": "Abyss 示例",
+    "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc="
+  },
+  "selftest": "selftest.js",
+  "params": {
+    "scene": {
+      "type": "enum",
+      "label": "场景",
+      "values": [
+        "plain",
+        "haptic"
+      ],
+      "default": "plain"
+    }
+  },
+  "ui": {
+    "card": [
+      {
+        "type": "select",
+        "param": "scene",
+        "label": "场景"
+      },
+      {
+        "type": "button",
+        "label": "发送测试通知",
+        "action": "send"
+      },
+      {
+        "type": "note",
+        "text": "用来确认通知权限与通道正常，不改动任何设置"
+      }
+    ]
+  }
+}

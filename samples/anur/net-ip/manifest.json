@@ -1,0 +1,44 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.netip",
+  "name": "公网 IP 查询",
+  "version": "1.0.0",
+  "kind": "tool",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": [
+    "ui.toast",
+    "net.fetch"
+  ],
+  "triggers": [
+    "manual"
+  ],
+  "author": {
+    "name": "Abyss 示例",
+    "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc="
+  },
+  "selftest": "selftest.js",
+  "ui": {
+    "card": [
+      {
+        "type": "status",
+        "label": "公网 IP",
+        "bind": "{ip}"
+      },
+      {
+        "type": "status",
+        "label": "来源",
+        "bind": "{source}"
+      },
+      {
+        "type": "button",
+        "label": "查询",
+        "action": "lookup"
+      },
+      {
+        "type": "note",
+        "text": "向第三方服务发一次查询请求；只发送查询本身，不带任何设备信息"
+      }
+    ]
+  }
+}

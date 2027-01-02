@@ -32,6 +32,12 @@ object AnurBuiltinPins : AnurPinTable {
         "guess-number.anur" to "4ab473a57e90258f877c53851dea04db66062858217f5668d62bf238d19091c5",
         "dev-state.anur" to "eb47c1b7b1b84315acbc3fc215ff7ef21cec3c03f8a89ffc68ca185ca7037946",
         "app-info.anur" to "ec0862c4a1e64fdb532348d84807eedd2f1b50b01916fa6fd270e5f290cdd86f",
+        "stay-on.anur" to "cc343082539cf41be8dfeb5ae473839cab719fd307404e2f1c2648b5db87dd88",
+        "density.anur" to "33a3155fa6593b2acc5cb5a833bfb326af50c453d347359e2fa486b73d521416",
+        "app-count.anur" to "1528dddb999a8d02dd2fd2b289303b67e73b18a4b7af8eb136fc592dc80cff2e",
+        "notify-test.anur" to "3e5fe609486eb2db679f7930fd1da8e21a5247a11cd791c15985134e4b6a107e",
+        "sedentary.anur" to "52b0e93ce5273c89c717cd8ab764386d4868df293746b21bf6eda0f64a718703",
+        "net-ip.anur" to "1fda87a8ef214238e31a5ea0d87f46c59ff2c45a72128b4c18a1afaf42ab4d5a",
     )
 
     /** 首启自动装机的示例：资产文件名 → 模块 id（按 id 判重）。 */
@@ -50,6 +56,12 @@ object AnurBuiltinPins : AnurPinTable {
         "guess-number.anur" to "abyss.sample.guess",
         "dev-state.anur" to "abyss.sample.devstate",
         "app-info.anur" to "abyss.sample.appinfo",
+        "stay-on.anur" to "abyss.sample.stayon",
+        "density.anur" to "abyss.sample.density",
+        "app-count.anur" to "abyss.sample.appcount",
+        "notify-test.anur" to "abyss.sample.notifytest",
+        "sedentary.anur" to "abyss.sample.sedentary",
+        "net-ip.anur" to "abyss.sample.netip",
     )
 
     /** 资产目录名（app/src/main/assets/anur）。 */

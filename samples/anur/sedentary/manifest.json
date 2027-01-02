@@ -1,0 +1,41 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.sedentary",
+  "name": "久坐提醒",
+  "version": "1.0.0",
+  "kind": "tool",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": [
+    "ui.toast",
+    "ui.notify",
+    "ui.haptic"
+  ],
+  "triggers": [
+    "manual",
+    "interval:60m"
+  ],
+  "author": {
+    "name": "Abyss 示例",
+    "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc="
+  },
+  "selftest": "selftest.js",
+  "ui": {
+    "card": [
+      {
+        "type": "status",
+        "label": "提醒间隔",
+        "bind": "{interval}"
+      },
+      {
+        "type": "button",
+        "label": "现在提醒我",
+        "action": "remind"
+      },
+      {
+        "type": "note",
+        "text": "每 60 分钟后台提醒一次：起来活动一下（后台只放行 L0）"
+      }
+    ]
+  }
+}

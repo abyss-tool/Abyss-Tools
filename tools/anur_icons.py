@@ -34,6 +34,12 @@ PINK = (255, 112, 140)    # 提示音与震动试听
 GOLD = (255, 205, 70)     # 猜数字
 LIME = (150, 220, 80)     # 开发者状态速查
 SKY = (110, 200, 255)     # 应用版本速查
+CORAL = (255, 110, 80)    # 充电常亮
+MINT = (80, 220, 170)     # 显示密度
+INDIGO = (130, 150, 255)  # 应用统计
+LAVENDER = (200, 150, 255)  # 通知测试
+APRICOT = (255, 190, 110)  # 久坐提醒
+STEEL = (140, 170, 210)   # 公网 IP 查询
 BOLT = [(54, 18), (28, 52), (44, 52), (38, 78), (66, 42), (50, 42)]
 # 音量：喇叭箱体 + 锥体
 SPEAKER = [(24, 36), (38, 36), (52, 24), (52, 72), (38, 60), (24, 60)]
@@ -49,6 +55,12 @@ TARGETS = (
     ("samples/anur/guess-number/icon.png", "question"),
     ("samples/anur/dev-state/icon.png", "terminal"),
     ("samples/anur/app-info/icon.png", "info"),
+    ("samples/anur/stay-on/icon.png", "plug"),
+    ("samples/anur/density/icon.png", "grid"),
+    ("samples/anur/app-count/icon.png", "stack"),
+    ("samples/anur/notify-test/icon.png", "envelope"),
+    ("samples/anur/sedentary/icon.png", "clock"),
+    ("samples/anur/net-ip/icon.png", "pin"),
 )
 
 
@@ -194,6 +206,55 @@ def shape_of(name: str):
         return ring or dot or bar
     if name == "info":
         return info, SKY
+    def plug(x: float, y: float) -> bool:
+        # 插头：两根插脚 + 本体 + 线
+        prong1 = in_rounded_rect(x, y, 36, 24, 41, 42, 2)
+        prong2 = in_rounded_rect(x, y, 55, 24, 60, 42, 2)
+        body = in_rounded_rect(x, y, 31, 40, 65, 62, 6)
+        cable = in_rounded_rect(x, y, 45, 62, 51, 74, 2)
+        return prong1 or prong2 or body or cable
+    if name == "plug":
+        return plug, CORAL
+    def grid(x: float, y: float) -> bool:
+        # 3×3 圆点阵：表示密度档位
+        for cx in (32, 48, 64):
+            for cy in (32, 48, 64):
+                if (x - cx) ** 2 + (y - cy) ** 2 <= 5 * 5:
+                    return True
+        return False
+    if name == "grid":
+        return grid, MINT
+    def stack(x: float, y: float) -> bool:
+        # 三层描边方块：表示应用列表
+        for top, bottom in ((26, 40), (41, 55), (56, 70)):
+            if in_rounded_rect(x, y, 26, top, 70, bottom, 4) and not in_rounded_rect(x, y, 31, top + 5, 65, bottom - 5, 2):
+                return True
+        return False
+    if name == "stack":
+        return stack, INDIGO
+    def envelope(x: float, y: float) -> bool:
+        # 信封：描边方框 + 盖口折线
+        shell = in_rounded_rect(x, y, 22, 30, 74, 66, 5)
+        hollow = in_rounded_rect(x, y, 27, 35, 69, 61, 3)
+        flap = in_polygon(x, y, [(24, 33), (48, 52), (72, 33), (72, 39), (48, 59), (24, 39)]) and not in_polygon(x, y, [(30, 36), (48, 51), (66, 36), (48, 45)])
+        return (shell and not hollow) or flap
+    if name == "envelope":
+        return envelope, LAVENDER
+    def clock(x: float, y: float) -> bool:
+        # 时钟：描边圆 + 时针与分针
+        ring = in_circle(x, y, 24) and not in_circle(x, y, 19)
+        hour = in_rounded_rect(x, y, 45, 44, 51, 56, 2)
+        minute = in_rounded_rect(x, y, 46, 45, 62, 51, 2)
+        return ring or hour or minute
+    if name == "clock":
+        return clock, APRICOT
+    def pin(x: float, y: float) -> bool:
+        # 定位针：带孔的圆 + 向下的尖
+        head = (x - 48) ** 2 + (y - 40) ** 2 <= 16 * 16 and not ((x - 48) ** 2 + (y - 40) ** 2 <= 6 * 6)
+        tip = in_polygon(x, y, [(35, 48), (61, 48), (48, 76)])
+        return head or tip
+    if name == "pin":
+        return pin, STEEL
     return battery, GREEN
 
 

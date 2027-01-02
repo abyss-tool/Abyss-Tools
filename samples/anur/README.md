@@ -15,6 +15,12 @@
 | 猜数字 | `abyss.sample.guess` | `ui.toast`（L0） | 手动 | 你想一个 1~100 的数，模块二分法来猜（最多 7 次）；进度存在模块自己的键值存储里 | 仓库页签自选 |
 | 开发者状态速查 | `abyss.sample.devstate` | `settings.global.read` / `settings.secure.read`（全 L0） | 手动 | 只读 USB 调试 / 无线调试 / 开发者选项 / 充电常亮 / 省电模式 / 位置信息 / 开机次数；没有 Shizuku / Root 时走演示模式 | 仓库页签自选 |
 | 应用版本速查 | `abyss.sample.appinfo` | `pkg.info`（L0） | 手动 | 查常见应用装没装、版本名 / 版本号 / 目标 SDK；只读，不改动任何应用 | 仓库页签自选 |
+| 充电常亮 | `abyss.sample.stayon` | `settings.global.write`（L1）+ `settings.global.read` | 手动 | 把 `stay_on_while_plugged_in` 写成交流电 / USB / 任何电源，1 小时后恢复原值 | 仓库页签自选 |
+| 显示密度 | `abyss.sample.density` | `display.density`（L1） | 手动 | 四档 DPI（560 / 480 / 400 / 320），30 分钟后恢复设备默认密度；没有 Shizuku / Root 时走演示模式 | 仓库页签自选 |
+| 应用统计 | `abyss.sample.appcount` | `pkg.list`（L0） | 手动 | 统计第三方 / 系统 / 全部应用个数并列出前几个，只读 | 仓库页签自选 |
+| 通知测试 | `abyss.sample.notifytest` | `ui.notify` / `ui.haptic`（全 L0） | 手动 | 发一条测试通知（可选带双击震动），用来确认通知权限与通道正常 | 仓库页签自选 |
+| 久坐提醒 | `abyss.sample.sedentary` | `ui.notify` / `ui.haptic`（全 L0） | 手动 + `interval:60m` | 每 60 分钟后台提醒起来活动一下，展示后台只放行 L0 | 仓库页签自选 |
+| 公网 IP 查询 | `abyss.sample.netip` | `net.fetch`（L0） | 手动 | 向 api.ipify.org / ifconfig.me 各发一次 HTTPS GET，谁先返回用谁；失败给人话 | 仓库页签自选 |
 
 「装机」一列对应 `AnurBuiltinPins`：`IDS`（首启自动）与 `OPT_IN_IDS`（自选）都在 `PINS` 固定表里，
 按整包哈希走内置信任；差别只在首启要不要替用户装。后四个里三个带 L1 写能力，自选才装是刻意的。
