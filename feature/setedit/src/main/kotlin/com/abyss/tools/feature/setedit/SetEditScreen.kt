@@ -16,11 +16,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -53,7 +49,9 @@ import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.shell.ActionPhase
 import com.abyss.tools.core.shell.ActionRunner
 import com.abyss.tools.core.shell.ActionSink
@@ -129,7 +127,7 @@ fun SetEditScreen(
                 },
             )
             IconButton(onClick = { state.refresh(gateway, scope) }) {
-                Icon(Icons.Filled.Refresh, contentDescription = "刷新")
+                Icon(AbyssIcons.icon("refresh"), contentDescription = "刷新")
             }
         }
         Row(
@@ -185,7 +183,7 @@ fun SetEditScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            start = 12.dp, end = 12.dp, bottom = 120.dp,
+                            start = AbyssSpacing.Screen, end = AbyssSpacing.Screen, bottom = AbyssSpacing.XXXL,
                         ),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -457,7 +455,7 @@ private fun SetEditHeader(onBack: () -> Unit) {
     ) {
         val backOnEnd = hudBackMirrored()
         if (!backOnEnd) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
+            IconButton(onClick = onBack) { Icon(AbyssIcons.icon("arrow_back"), contentDescription = "返回") }
         }
         Text(
             text = "设置编辑器",
@@ -467,7 +465,7 @@ private fun SetEditHeader(onBack: () -> Unit) {
         )
         if (backOnEnd) {
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回") }
+            IconButton(onClick = onBack) { Icon(AbyssIcons.icon("arrow_forward"), contentDescription = "返回") }
         }
     }
 }

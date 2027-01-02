@@ -264,6 +264,8 @@ class MainActivity : FragmentActivity() {
             // 默认路径与基线逐字节一致）。
             // N-UI-009 §5.1：HudTheme 稳定壳 + snapScheme —— 主题转场期间
             // 跳过 420ms 线族渐变直接落位（幕布揭示前颜色已就位）。
+            // LG-WP-001：透传态系统栏图标明暗（AbyssRoot 按壁纸明暗上提；非透传态为 null）。
+            var systemBarsDarkIcons by remember { mutableStateOf<Boolean?>(null) }
             AbyssTheme(
                 // 主题完全隔离批：装配点只传 themeId（九布尔经仓储投影）+ 主题
                 // 可玩选项值；档位知识归各主题包（AbyssThemeRegistry）。
@@ -275,6 +277,7 @@ class MainActivity : FragmentActivity() {
                 // ARC-021 D-5：糖果转盘机身子档同构接线。
                 candyWheelBody = registry.settings.candyWheelBody,
                 themeOptions = registry.settings.themeOptions.snapshot,
+                systemBarsDarkIcons = systemBarsDarkIcons,
             ) {
                 HudTheme(
                     enabled = registry.settings.cyberpunkTheme,
@@ -411,6 +414,7 @@ class MainActivity : FragmentActivity() {
                             onReopenOnboarding = { onboardingDone = false },
                             privilegeSnapshot = privilegeSnapshot,
                             onOpenCapability = openCapability,
+                            onSystemBarsDarkIcons = { systemBarsDarkIcons = it },
                             // CORE-006 v2（v0.11.81 恢复接线）：断路器档位映射 ——
                             // FROSTED = 全玻璃下线（glassEnabled=false 即采样源
                             // backdrop=null，AbyssRoot 既有语义）；NO_LENS = 只停

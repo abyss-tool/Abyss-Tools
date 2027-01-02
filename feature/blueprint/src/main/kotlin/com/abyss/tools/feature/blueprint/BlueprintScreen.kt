@@ -16,12 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -52,6 +46,7 @@ import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import kotlinx.coroutines.Dispatchers
@@ -266,6 +261,7 @@ fun BlueprintScreen(
 
                 BlueprintTab.AUTOMATION -> AutomationTab(
                     library = library,
+                    onRefresh = { refresh() },
                     shizukuAuthorized = shizukuAuthorized,
                     onCreate = {
                         editing = null
@@ -342,7 +338,7 @@ private fun LibraryTab(
                         }
                         Button(onClick = onCreate) {
                             Icon(
-                                imageVector = Icons.Rounded.Add,
+                                imageVector = AbyssIcons.icon("add"),
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -449,9 +445,9 @@ private fun BlueprintLibraryRow(
             }
             Icon(
                 imageVector = if (expanded) {
-                    Icons.Rounded.KeyboardArrowUp
+                    AbyssIcons.icon("chevron_up")
                 } else {
-                    Icons.Rounded.KeyboardArrowDown
+                    AbyssIcons.icon("chevron_down")
                 },
                 contentDescription = if (expanded) "收起" else "展开",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -491,7 +487,7 @@ private fun BlueprintLibraryRow(
                 } else {
                     Button(modifier = Modifier.hudRightHand(), onClick = onRun, enabled = !anyRunning && !gateBlocked) {
                         Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
+                            imageVector = AbyssIcons.icon("play"),
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -549,6 +545,7 @@ private fun BlueprintLibraryRow(
 private fun AutomationTab(
     library: UiState<LibrarySnapshot>,
     shizukuAuthorized: Boolean,
+    onRefresh: () -> Unit,
     onCreate: () -> Unit,
     onCancelSchedule: (BlueprintManifest) -> Unit,
 ) {
@@ -558,9 +555,11 @@ private fun AutomationTab(
             modifier = Modifier.fillMaxSize(),
         )
 
-        is UiState.Error -> EmptyState(
-            title = "调度清单暂不可用",
-            message = "蓝图库读取失败，稍后重进本页即可恢复。",
+        // LG-UI-002：读取失败是错误态而非空态（此前画成空态且无重试）—— 接上重试。
+        is UiState.Error -> ErrorState(
+            message = "蓝图库读取失败，可重试或稍后重进本页",
+            modifier = Modifier.fillMaxSize(),
+            onRetry = onRefresh,
         )
 
         is UiState.Data -> {

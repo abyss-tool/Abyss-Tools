@@ -14,12 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +43,7 @@ import com.abyss.tools.core.designsystem.component.InfoRow
 import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -254,7 +249,7 @@ fun FileCryptScreen(onBack: () -> Unit) {
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
                 ) {
-                    Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(AbyssIcons.icon("lock"), contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(
                         text = "加密一个文件",
                         style = MaterialTheme.typography.labelLargeEmphasized,
@@ -268,7 +263,7 @@ fun FileCryptScreen(onBack: () -> Unit) {
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
                 ) {
-                    Icon(Icons.Rounded.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(AbyssIcons.icon("info"), contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(
                         text = "解密 .abyssenc 文件",
                         style = MaterialTheme.typography.labelLargeEmphasized,
@@ -309,7 +304,7 @@ fun FileCryptScreen(onBack: () -> Unit) {
                                 .weight(1f)
                                 .heightIn(min = 48.dp),
                         ) {
-                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(AbyssIcons.icon("check"), contentDescription = null, modifier = Modifier.size(18.dp))
                             Text(
                                 text = if (mode == Mode.ENCRYPT) "选择保存位置并加密" else "校验密码并解密",
                                 style = MaterialTheme.typography.labelLargeEmphasized,
@@ -375,7 +370,7 @@ private fun CryptHeader(onBack: () -> Unit) {
     ) {
         val backOnEnd = hudBackMirrored()
         if (!backOnEnd) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
+            IconButton(onClick = onBack) { Icon(AbyssIcons.icon("arrow_back"), contentDescription = "返回") }
         }
         Text(
             text = "文件加密",
@@ -384,7 +379,7 @@ private fun CryptHeader(onBack: () -> Unit) {
         )
         if (backOnEnd) {
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回") }
+            IconButton(onClick = onBack) { Icon(AbyssIcons.icon("arrow_forward"), contentDescription = "返回") }
         }
     }
 }

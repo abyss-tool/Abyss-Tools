@@ -17,14 +17,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -70,6 +62,7 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -696,7 +689,7 @@ private fun ArchiveLabHeader(title: String, onBack: () -> Unit) {
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = AbyssIcons.icon("arrow_back"),
                     contentDescription = "返回",
                 )
             }
@@ -711,7 +704,7 @@ private fun ArchiveLabHeader(title: String, onBack: () -> Unit) {
         if (backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = AbyssIcons.icon("arrow_forward"),
                     contentDescription = "返回",
                 )
             }
@@ -742,7 +735,7 @@ private fun BoundaryCard() {
     AbyssCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = Icons.Rounded.Info,
+                imageVector = AbyssIcons.icon("info"),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -1005,7 +998,7 @@ private fun EntryRow(entry: ArchiveEntryInfo, onShare: (() -> Unit)?) {
         }
         if (entry.encrypted) {
             Icon(
-                imageVector = Icons.Rounded.Lock,
+                imageVector = AbyssIcons.icon("lock"),
                 contentDescription = "已加密",
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -1014,7 +1007,7 @@ private fun EntryRow(entry: ArchiveEntryInfo, onShare: (() -> Unit)?) {
         if (onShare != null) {
             IconButton(onClick = onShare) {
                 Icon(
-                    imageVector = Icons.Rounded.Share,
+                    imageVector = AbyssIcons.icon("share"),
                     contentDescription = "分享 ${entry.name}",
                 )
             }
@@ -1138,7 +1131,7 @@ private fun SourceRow(source: PickedSource, onRemove: () -> Unit) {
         }
         IconButton(onClick = onRemove) {
             Icon(
-                imageVector = Icons.Rounded.Close,
+                imageVector = AbyssIcons.icon("close"),
                 contentDescription = "移除 ${source.entryName}",
             )
         }
@@ -1204,7 +1197,7 @@ private fun CreateActionCard(
             val outcome = state.value
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Rounded.Check,
+                    imageVector = AbyssIcons.icon("check"),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp),

@@ -20,12 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -242,7 +237,7 @@ private fun ToolSearchField(
         placeholder = { Text("搜索工具") },
         leadingIcon = {
             Icon(
-                imageVector = Icons.Rounded.Search,
+                imageVector = AbyssIcons.icon("search"),
                 contentDescription = null,
             )
         },
@@ -250,7 +245,7 @@ private fun ToolSearchField(
             if (query.isNotEmpty()) {
                 IconButton(onClick = { onQueryChange("") }) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = AbyssIcons.icon("close"),
                         contentDescription = "清空搜索",
                     )
                 }
@@ -417,7 +412,7 @@ internal fun DetailHeader(title: String, onBack: () -> Unit) {
         if (!backOnEnd) {
             androidx.compose.material3.IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = AbyssIcons.icon("arrow_back"),
                     contentDescription = "返回",
                 )
             }
@@ -432,7 +427,7 @@ internal fun DetailHeader(title: String, onBack: () -> Unit) {
             Spacer(Modifier.weight(1f))
             androidx.compose.material3.IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = AbyssIcons.icon("arrow_forward"),
                     contentDescription = "返回",
                 )
             }

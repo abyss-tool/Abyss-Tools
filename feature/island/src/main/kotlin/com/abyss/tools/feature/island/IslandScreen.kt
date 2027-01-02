@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +40,7 @@ import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 
 /**
  * 灵动岛功能页：授权门禁（悬浮窗 + 通知访问）+ 悬浮球开关 + 显示内容 / 手势 /
@@ -309,7 +307,7 @@ private fun IslandHeader(onBack: () -> Unit) {
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = AbyssIcons.icon("arrow_back"),
                     contentDescription = "返回",
                 )
             }
@@ -328,7 +326,7 @@ private fun IslandHeader(onBack: () -> Unit) {
         if (backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = AbyssIcons.icon("arrow_forward"),
                     contentDescription = "返回",
                 )
             }

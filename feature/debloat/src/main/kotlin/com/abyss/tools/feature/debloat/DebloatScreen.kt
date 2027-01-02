@@ -17,11 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +51,7 @@ import com.abyss.tools.core.designsystem.component.LoadingState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.PrivilegeChannel
 import com.abyss.tools.core.shell.ShizukuStatus
@@ -280,7 +276,7 @@ fun DebloatScreen(
                                         )
                                     } else {
                                         Icon(
-                                            imageVector = Icons.Rounded.Refresh,
+                                            imageVector = AbyssIcons.icon("refresh"),
                                             contentDescription = "刷新",
                                         )
                                     }
@@ -337,7 +333,7 @@ fun DebloatScreen(
                             placeholder = { Text("按应用名或包名过滤") },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.Search,
+                                    imageVector = AbyssIcons.icon("search"),
                                     contentDescription = null,
                                 )
                             },
@@ -447,7 +443,7 @@ private fun DebloatHeader(title: String, onBack: () -> Unit) {
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = AbyssIcons.icon("arrow_back"),
                     contentDescription = "返回",
                 )
             }
@@ -462,7 +458,7 @@ private fun DebloatHeader(title: String, onBack: () -> Unit) {
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = AbyssIcons.icon("arrow_forward"),
                     contentDescription = "返回",
                 )
             }

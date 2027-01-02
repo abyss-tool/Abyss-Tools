@@ -8,11 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +45,7 @@ internal fun SelectionToolbar(
     ) {
         IconButton(onClick = { controller.clearSelection(paneIndex) }) {
             Icon(
-                imageVector = Icons.Filled.Close,
+                imageVector = AbyssIcons.icon("close"),
                 contentDescription = "退出选择",
                 tint = MaterialTheme.colorScheme.onSurface,
             )
@@ -74,16 +69,16 @@ internal fun SelectionToolbar(
         SelectionAction(icon = AbyssIcons.icon("cut"), label = "移动到另一栏", enabled = rows.isNotEmpty()) {
             state.dialog = PendingDialog.BatchMoveCopy(paneIndex, rows, move = true)
         }
-        SelectionAction(icon = Icons.Filled.Delete, label = "删除", enabled = rows.isNotEmpty()) {
+        SelectionAction(icon = AbyssIcons.icon("delete"), label = "删除", enabled = rows.isNotEmpty()) {
             state.dialog = PendingDialog.BatchDelete(paneIndex, rows)
         }
-        SelectionAction(icon = Icons.Filled.Share, label = "分享", enabled = rows.isNotEmpty()) {
+        SelectionAction(icon = AbyssIcons.icon("share"), label = "分享", enabled = rows.isNotEmpty()) {
             controller.batchShare(paneIndex, rows)
         }
         SelectionAction(icon = AbyssIcons.icon("folder_zip"), label = "压缩为 ZIP", enabled = rows.isNotEmpty()) {
             state.dialog = PendingDialog.ZipTarget(paneIndex, rows)
         }
-        SelectionAction(icon = Icons.Filled.MoreVert, label = "更多", enabled = true) {
+        SelectionAction(icon = AbyssIcons.icon("more_vert"), label = "更多", enabled = true) {
             state.dialog = PendingDialog.SelectionMore(paneIndex)
         }
     }

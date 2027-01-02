@@ -23,9 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -64,6 +61,7 @@ import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.designsystem.theme.hud.HudBadge
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -280,7 +278,7 @@ internal fun NetAuditTab(
                         placeholder = { Text("按应用名过滤") },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Rounded.Search,
+                                imageVector = AbyssIcons.icon("search"),
                                 contentDescription = null,
                             )
                         },
@@ -391,7 +389,7 @@ private fun SummaryCard(
                     )
                 } else {
                     Icon(
-                        imageVector = Icons.Rounded.Refresh,
+                        imageVector = AbyssIcons.icon("refresh"),
                         contentDescription = "刷新",
                     )
                 }

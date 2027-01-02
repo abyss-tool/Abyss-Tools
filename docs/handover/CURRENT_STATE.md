@@ -78,7 +78,8 @@
 |---|---|---|
 | #460 | feat/terminal-real-grid | 维护者：Linux 会话真·终端网格渲染（P11-D 期间新开，零触碰） |
 | #496 | feat/ui-icons-motion | Agent（2027-01-01）：深渊图标集（112 枚自绘矢量，50 个工具专属图标）+ 组件层动效（状态色交叉淡入 / 错误态呼吸 / 三态占位入场 / 主题底栏选中过渡）；只动 `core:designsystem` 与 `ToolCatalog` 图标键，零触碰权限引擎；待负责人真机验收，记录见 `docs/implementation/UI/`；**PR 已于 2027-01-01 合并**（本行保留作归档，不再开放） |
-| #501 | feat/liquid-glass-nav-experiment | Agent（2027-01-01）：液态玻璃导航栏实验版（LG-NAV-001）——Haze 2.3.0 `haze-glass` 材质的第二套底栏（磨砂外壳 + 清透折射液滴），设置 → 外观 → 玻璃与液滴 整栏切换、默认关；新增 `core:designsystem` `glass/` 两文件 + 旧栏入口一处分流 + `AbyssRoot` 挂采样源 + `feature:settings` 开关卡 + 一条门禁登记项（`appearance_scope_gate` 非外观域键），零触碰权限引擎；**PR CI 五作业全绿（run 53162811247，head `41f19dc5e6`，已变基到 main `3b5b123f`）、真机未验收、未获合并授权**；记录见 `docs/implementation/UI/` |
+| #501 | feat/liquid-glass-nav-experiment | Agent（2027-01-01）：液态玻璃导航栏实验版（LG-NAV-001）——Haze 2.3.0 `haze-glass` 材质的第二套底栏（磨砂外壳 + 清透折射液滴），设置 → 外观 → 玻璃与液滴 整栏切换、默认关；新增 `core:designsystem` `glass/` 两文件 + 旧栏入口一处分流 + `AbyssRoot` 挂采样源 + `feature:settings` 开关卡 + 一条门禁登记项（`appearance_scope_gate` 非外观域键），零触碰权限引擎；**PR 已于 2027-01-01 16:47 UTC 由负责人账号合并**（merge `7548eea3`；功能提交 head `41f19dc5e6` 的 CI 五作业全绿 run 53162811247；**真机未验收**）——本行保留作归档，不再开放；记录见 `docs/implementation/UI/`（该批文档正文仍写「未合并」，以本行为准） |
+| #520 | feat/passthrough-display-and-feature-pages | Agent（2027-01-02）：透传态显示设置项与系统栏修复 + 功能页 UI 一致性（LG-WP-001 / LG-UI-002）——壁纸映射（N-WP-008）T0 透传态新增纱罩强度 / 亮壁纸白纱两项设置 + 「透传态显示」卡，状态栏 / 导航栏图标改按壁纸明暗裁决（`core:wallpaper-bridge` 纯 JVM 契约 + `AbyssRoot` 纱罩层 + `AbyssTheme` 可空覆盖）；功能页 242 处原生图标换深渊图标（图标集 112 → 122）、页面级留白归一 `AbyssSpacing`、蓝图重试 / 插件权限确认行按压反馈两处缺陷；两条门禁登记项（`appearance_scope_gate` 非外观域键），零触碰权限引擎、`AppearanceContract` 零改动；**PR CI 5/5 绿（run 53180800422，head `31d4bd1d94`）、真机未验收、未获合并授权**；记录见 `docs/implementation/UI/2027-01-02_透传态显示与功能页一致性_实施记录.md` |
 | #459 | feat/theme-isolation-hub-redesign | 维护者：主题隔离架构 + 主题中心（P11-D 期间新开，零触碰） |
 | #397 / #396 | dependabot | zxing 3.6.0 / zip4j 2.12.0 |
 | #391 | feat/shizuku-toolbox-real-output | 工具箱输出小窗 + 功能页直达（**+9,840/−1,113，移除 12 处授权置灰与门禁卡片，改 `:core:shell`——P11-0 登记 OPEN-1 合并冲突面**；base 落后 main 8 版本） |
@@ -364,3 +365,5 @@ PR #518（`feat/wireless-self-connect-matrix`，18 提交 / 32 文件）合并 `
 | 0.34 | 2027-01-01 | UI 线补登（液态玻璃导航栏实验版，PR #501，LG-NAV-001）：§2 开放 PR 表新增 #501 行（CI 5/5 绿 / 真机未验收 / 未获合并授权），#496 行标注已于 2027-01-01 合并（归档行保留）；其余段落未改——§1 基线行未随并行线刷新，终值以 API 实查为准。记录见 `docs/implementation/UI/`、`docs/handover/sessions/2027-01-01_液态玻璃导航栏实验版.md`。 |
 | 0.36 | 2027-01-02 | **DL-029 合并后协议安全收尾**（PR #522 合并 `72638241` → bump `ad81dac1` → v0.12.249 / 418）：头部段改为 #518 已合并（merge `3ca944b3` / Run 1613）+ 收尾摘要；§1 基线刷新（main `ad81dac1` / v0.12.249 / 418 / CI 10 作业）；§3 新增收尾批与 #518 批；六版本回归 Run 1616；真机 UNTESTED / FG PENDING / M7 CONDITIONAL 不变 |
 | 0.35 | 2027-01-01 | PR #501 CI 证据回填：五作业全绿（run 53162811247，已变基到 main `3b5b123f`）。 |
+| 0.36 | 2027-01-02 | UI 线补登（透传态显示与功能页一致性，PR #520，LG-WP-001 / LG-UI-002）：§2 开放 PR 表新增 #520 行（CI 5/5 绿 / 真机未验收 / 未获合并授权）；#501 行标注已于 2027-01-01 由负责人账号合并（merge `7548eea3`，归档行保留）；其余段落未改——§1 基线行未随并行线刷新（撰写时 API 实查 main `c71e0923` / v0.12.245），终值以 API 实查为准。 |
+| 0.37 | 2027-01-02 | PR #520 CI 证据回填：五作业全绿（run 53180800422）。 |

@@ -53,6 +53,7 @@ import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudSearchBar
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import kotlinx.coroutines.launch
 
 /** 列表排序模式。 */
@@ -259,7 +260,7 @@ fun AppManagerScreen(
                             placeholder = { Text("搜索应用名或包名") },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = Icons.Rounded.Search,
+                                    imageVector = AbyssIcons.icon("search"),
                                     contentDescription = null,
                                 )
                             },
@@ -488,7 +489,7 @@ private fun RecentKeywordRow(keyword: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = Icons.Rounded.Search,
+            imageVector = AbyssIcons.icon("search"),
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(18.dp),

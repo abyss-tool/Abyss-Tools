@@ -19,15 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -47,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.rememberReducedMotion
 import com.abyss.tools.core.designsystem.theme.hud.HudThemeResolver
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.update.UpdateFailure
 import com.abyss.tools.core.update.UpdateFailureReason
 import com.abyss.tools.core.update.UpdateSessionSummary
@@ -73,12 +67,12 @@ fun UpdateFailureSheet(
     val reduced = rememberReducedMotion()
     val fadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val (categoryIcon, categoryTone) = when (failure.reason.category) {
-        "security" -> Icons.Rounded.Security to ChipTone.ERROR
-        "network" -> Icons.Rounded.Warning to ChipTone.WARN
-        "storage" -> Icons.Rounded.Settings to ChipTone.INFO
-        "install" -> Icons.Rounded.Apps to ChipTone.ULTRA
-        "parse" -> Icons.Rounded.Warning to ChipTone.ERROR
-        else -> Icons.Rounded.Info to ChipTone.NEUTRAL
+        "security" -> AbyssIcons.icon("security") to ChipTone.ERROR
+        "network" -> AbyssIcons.icon("warning") to ChipTone.WARN
+        "storage" -> AbyssIcons.icon("settings") to ChipTone.INFO
+        "install" -> AbyssIcons.icon("apps") to ChipTone.ULTRA
+        "parse" -> AbyssIcons.icon("warning") to ChipTone.ERROR
+        else -> AbyssIcons.icon("info") to ChipTone.NEUTRAL
     }
     val suggestion = suggestionFor(failure.reason)
 
@@ -158,7 +152,7 @@ fun UpdateFailureSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Icon(
-                                imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
+                                imageVector = if (ok) Icons.Rounded.CheckCircle else AbyssIcons.icon("warning"),
                                 contentDescription = null,
                                 tint = stateTone.content,
                                 modifier = Modifier.size(18.dp),
@@ -220,7 +214,7 @@ fun UpdateFailureSheet(
                         .heightIn(min = 48.dp),
                 ) {
                     Icon(
-                        imageVector = if (failure.reason.recoverable) Icons.Rounded.Refresh else Icons.Rounded.Close,
+                        imageVector = if (failure.reason.recoverable) AbyssIcons.icon("refresh") else AbyssIcons.icon("close"),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )

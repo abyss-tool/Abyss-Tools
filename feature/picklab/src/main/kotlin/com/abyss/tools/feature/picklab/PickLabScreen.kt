@@ -26,12 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -62,6 +56,7 @@ import com.abyss.tools.core.designsystem.component.EmptyState
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -160,7 +155,7 @@ fun PickLabScreen(onBack: () -> Unit) {
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(AbyssIcons.icon("add"), contentDescription = null, modifier = Modifier.size(18.dp))
                         Text(
                             text = "选择图片",
                             style = MaterialTheme.typography.labelLargeEmphasized,
@@ -269,7 +264,7 @@ fun PickLabScreen(onBack: () -> Unit) {
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
                 ) {
-                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(AbyssIcons.icon("check"), contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(
                         text = "存入历史",
                         style = MaterialTheme.typography.labelLargeEmphasized,
@@ -346,7 +341,7 @@ private fun PickHeader(onBack: () -> Unit) {
     ) {
         val backOnEnd = hudBackMirrored()
         if (!backOnEnd) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回") }
+            IconButton(onClick = onBack) { Icon(AbyssIcons.icon("arrow_back"), contentDescription = "返回") }
         }
         Text(
             text = "取色器",
@@ -355,7 +350,7 @@ private fun PickHeader(onBack: () -> Unit) {
         )
         if (backOnEnd) {
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "返回") }
+            IconButton(onClick = onBack) { Icon(AbyssIcons.icon("arrow_forward"), contentDescription = "返回") }
         }
     }
 }

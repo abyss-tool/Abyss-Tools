@@ -25,11 +25,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -78,6 +73,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -409,7 +405,7 @@ private fun MediaLabHeader(onBack: () -> Unit) {
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = AbyssIcons.icon("arrow_back"),
                     contentDescription = "返回",
                 )
             }
@@ -426,7 +422,7 @@ private fun MediaLabHeader(onBack: () -> Unit) {
         if (backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = AbyssIcons.icon("arrow_forward"),
                     contentDescription = "返回",
                 )
             }
@@ -480,7 +476,7 @@ private fun PickCard(
                     BadgedBox(
                         badge = { HudBadge { Text("已选择") } },
                     ) {
-                        Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null)
+                        Icon(imageVector = AbyssIcons.icon("play"), contentDescription = null)
                     }
                 },
             )
@@ -645,7 +641,7 @@ private fun RunSection(
     Column(modifier = Modifier.fillMaxWidth()) {
         ExtendedFloatingActionButton(
             onClick = onRun,
-            icon = { Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null) },
+            icon = { Icon(imageVector = AbyssIcons.icon("play"), contentDescription = null) },
             text = { Text("开始处理") },
             // EFAB 无 enabled 参数：门槛 + 半透明 + 下方人话原因共同表达「不可用」
             // §23 按键右手位：EFAB 挂 hudRightHand（fillMaxWidth + wrapContent(CenterEnd)，
@@ -724,10 +720,10 @@ private fun JobRow(
                 MediaJob.JobStatus.DONE -> Row {
                     if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                     IconButton(onClick = onShare) {
-                        Icon(imageVector = Icons.Rounded.Share, contentDescription = "分享")
+                        Icon(imageVector = AbyssIcons.icon("share"), contentDescription = "分享")
                     }
                     IconButton(onClick = onOpen) {
-                        Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = "打开")
+                        Icon(imageVector = AbyssIcons.icon("play"), contentDescription = "打开")
                     }
                 }
 

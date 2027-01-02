@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -133,7 +131,7 @@ internal fun IslandPanel(
                 .size(40.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.Close,
+                imageVector = AbyssIcons.icon("close"),
                 contentDescription = "收起面板",
                 modifier = Modifier.size(18.dp),
             )

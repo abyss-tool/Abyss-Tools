@@ -3,7 +3,6 @@ package com.abyss.tools.feature.plugins
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -39,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.plugin.PermissionAudit
 import com.abyss.tools.core.plugin.PermissionGroup
 import com.abyss.tools.core.plugin.PluginIndexEntry
@@ -325,7 +322,7 @@ private fun PermissionItemRow(perm: PluginPermission, highlightTransmission: Boo
             Spacer(Modifier.size(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(
-                    imageVector = Icons.Rounded.Warning,
+                    imageVector = AbyssIcons.icon("warning"),
                     contentDescription = null,
                     tint = ChipTone.ERROR.content,
                     modifier = Modifier.size(14.dp),
@@ -390,7 +387,7 @@ internal fun PermissionReviewDialog(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Warning,
+                                    imageVector = AbyssIcons.icon("warning"),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(16.dp),
@@ -425,7 +422,7 @@ internal fun PermissionReviewDialog(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Lock,
+                                    imageVector = AbyssIcons.icon("lock"),
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onTertiaryContainer,
                                     modifier = Modifier.size(16.dp),
@@ -475,13 +472,10 @@ internal fun PermissionReviewDialog(
                 // 显式确认复选框（FR-004：必须勾选才能继续）
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    // LG-UI-002：恢复默认按压反馈（此前 indication = null 且无替代反馈，点击像没反应）。
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { acknowledged = !acknowledged },
-                        ),
+                        .clickable { acknowledged = !acknowledged },
                 ) {
                     Checkbox(
                         checked = acknowledged,

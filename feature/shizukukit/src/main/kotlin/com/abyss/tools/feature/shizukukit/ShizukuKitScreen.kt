@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.List
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.shell.ShellGateway
 import com.abyss.tools.core.shell.ShizukuStatus
 import java.io.File
@@ -48,8 +47,8 @@ import kotlinx.coroutines.withContext
 
 /** 四个分区，导航用图标 + 短标签（比 TabRow 的四字纯文本更好扫读）。 */
 internal enum class KitTab(val title: String, val icon: ImageVector) {
-    APPOPS("授权", Icons.Rounded.Lock),
-    SETTINGS("设置", Icons.Rounded.Settings),
+    APPOPS("授权", AbyssIcons.icon("lock")),
+    SETTINGS("设置", AbyssIcons.icon("settings")),
     DUMPSYS("诊断", Icons.Rounded.List),
     HISTORY("历史", Icons.Rounded.DateRange),
 }

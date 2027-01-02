@@ -28,10 +28,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.List
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.AssistChip
@@ -87,6 +83,7 @@ import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
 import com.abyss.tools.core.designsystem.component.ChipTone
 import com.abyss.tools.core.designsystem.component.StatusChip
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
+import com.abyss.tools.core.designsystem.theme.AbyssSpacing
 import com.abyss.tools.core.designsystem.theme.hud.HudThemeContract
 import com.abyss.tools.core.designsystem.theme.hud.LocalHudTheme
 import com.abyss.tools.core.designsystem.theme.hud.hudRightHand
@@ -399,7 +396,7 @@ fun TerminalScreen(
                         },
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Delete,
+                            imageVector = AbyssIcons.icon("delete"),
                             contentDescription = "清屏（清空当前输出）",
                         )
                     }
@@ -549,7 +546,7 @@ private fun TerminalHeader(
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = AbyssIcons.icon("arrow_back"),
                         contentDescription = "返回",
                     )
                 }
@@ -584,7 +581,7 @@ private fun TerminalHeader(
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        imageVector = AbyssIcons.icon("arrow_forward"),
                         contentDescription = "返回",
                     )
                 }
@@ -638,7 +635,7 @@ private fun ConsoleArea(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = AbyssSpacing.Screen, vertical = 10.dp),
             ) {
                 items(lines) { line ->
                     ConsoleLineText(line = line, fontSize = fontSize)
@@ -1003,7 +1000,7 @@ private fun HistoryChip(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Close,
+                    imageVector = AbyssIcons.icon("close"),
                     contentDescription = "删除这条历史",
                     modifier = Modifier.size(16.dp),
                 )

@@ -37,6 +37,7 @@ import com.abyss.tools.core.appearance.FrostSpec
 import com.abyss.tools.core.appearance.GaussianBlurProfile
 import com.abyss.tools.core.appearance.GlassSampleSpec
 import com.abyss.tools.core.appearance.InAppWallpaperScrimPolicy
+import com.abyss.tools.core.wallpaperbridge.PassthroughVeilPolicy
 import com.abyss.tools.core.appearance.legacyScrimMigrates
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelBody
@@ -173,6 +174,34 @@ class SettingsRepository(context: Context) {
         set(value) {
             _liquidNavBarEnabled = value
             prefs.edit().putBoolean(KEY_LIQUID_NAV_BAR_ENABLED, value).apply()
+        }
+
+    private var _passthroughVeilStrength by mutableFloatStateOf(
+        prefs.getFloat(KEY_PASSTHROUGH_VEIL_STRENGTH, PassthroughVeilPolicy.STRENGTH_DEFAULT)
+            .coerceIn(0f, PassthroughVeilPolicy.STRENGTH_MAX)
+    )
+
+    /**
+     * LG-WP-001：透传纱罩强度（0..0.6，默认 0 = 壁纸本色直出零回归）。
+     * 仅 T0 透传态（系统壁纸桥生效）可见；画面直接压在壁纸上时可按需调高。
+     */
+    var passthroughVeilStrength: Float
+        get() = _passthroughVeilStrength
+        set(value) {
+            _passthroughVeilStrength = value.coerceIn(0f, PassthroughVeilPolicy.STRENGTH_MAX)
+            prefs.edit().putFloat(KEY_PASSTHROUGH_VEIL_STRENGTH, _passthroughVeilStrength).apply()
+        }
+
+    private var _passthroughVeilWhite by mutableStateOf(
+        prefs.getBoolean(KEY_PASSTHROUGH_VEIL_WHITE, PassthroughVeilPolicy.WHITE_FOR_LIGHT_DEFAULT)
+    )
+
+    /** LG-WP-001：亮壁纸盖白纱（关 = 一律黑纱）。暗壁纸恒为黑纱。 */
+    var passthroughVeilWhite: Boolean
+        get() = _passthroughVeilWhite
+        set(value) {
+            _passthroughVeilWhite = value
+            prefs.edit().putBoolean(KEY_PASSTHROUGH_VEIL_WHITE, value).apply()
         }
 
     var glassEdgeLightEnabled: Boolean
@@ -1308,6 +1337,9 @@ class SettingsRepository(context: Context) {
         const val KEY_GLASS_CHROMATIC = "glass_chromatic"
         const val KEY_GLASS_EDGE_GLOW = "glass_edge_glow"
         const val KEY_GLASS_EDGE_LIGHT_ENABLED = "glass_edge_light_enabled"
+        // LG-WP-001：透传纱罩强度 / 亮壁纸白纱（宿主主窗口透传态显示，HOST_ONLY 语义）
+        const val KEY_PASSTHROUGH_VEIL_STRENGTH = "wallpaper_passthrough_veil_strength"
+        const val KEY_PASSTHROUGH_VEIL_WHITE = "wallpaper_passthrough_veil_white"
         // LG-NAV-001：液态玻璃导航栏实验版整栏开关
         const val KEY_LIQUID_NAV_BAR_ENABLED = "glass_liquid_nav_bar_enabled"
         const val KEY_GLASS_TINT_OPACITY = "glass_tint_opacity"

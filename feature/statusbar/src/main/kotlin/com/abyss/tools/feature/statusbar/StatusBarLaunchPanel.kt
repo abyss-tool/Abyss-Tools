@@ -7,9 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import com.abyss.tools.core.statusbar.FeatureId
 import com.abyss.tools.core.statusbar.FeatureMethodChoice
 import com.abyss.tools.core.statusbar.FeatureMethodOrder
@@ -142,7 +140,7 @@ internal fun LaunchMethodEditor(
                         },
                         enabled = selected.indexOf(id) > 0,
                     ) {
-                        Icon(imageVector = Icons.Rounded.KeyboardArrowUp, contentDescription = "上移${method.label}")
+                        Icon(imageVector = AbyssIcons.icon("chevron_up"), contentDescription = "上移${method.label}")
                     }
                     IconButton(
                         onClick = {
@@ -154,7 +152,7 @@ internal fun LaunchMethodEditor(
                         },
                         enabled = selected.indexOf(id) in 0 until selected.lastIndex,
                     ) {
-                        Icon(imageVector = Icons.Rounded.KeyboardArrowDown, contentDescription = "下移${method.label}")
+                        Icon(imageVector = AbyssIcons.icon("chevron_down"), contentDescription = "下移${method.label}")
                     }
                 }
                 Spacer(Modifier.weight(1f))

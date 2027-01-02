@@ -23,14 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -76,6 +68,7 @@ import com.abyss.tools.core.shell.ShizukuStatus
 import com.abyss.tools.core.designsystem.theme.hud.HudListItem
 import com.abyss.tools.core.designsystem.theme.hud.HudBadge
 import com.abyss.tools.core.designsystem.theme.hud.hudBackMirrored
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -363,7 +356,7 @@ fun SandboxScreen(
                         // hudRightHand 吞满行宽压塌 weight(1f) 标题；槽位天然行尾右舷。
                         IconButton(onClick = { if (!busy) refresh() }, enabled = !busy) {
                             Icon(
-                                imageVector = Icons.Rounded.Refresh,
+                                imageVector = AbyssIcons.icon("refresh"),
                                 contentDescription = "刷新用户列表",
                             )
                         }
@@ -649,7 +642,7 @@ private fun SandboxHeader(title: String, busy: Boolean, onBack: () -> Unit) {
         if (!backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = AbyssIcons.icon("arrow_back"),
                     contentDescription = "返回",
                 )
             }
@@ -670,7 +663,7 @@ private fun SandboxHeader(title: String, busy: Boolean, onBack: () -> Unit) {
         if (backOnEnd) {
             IconButton(onClick = onBack) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    imageVector = AbyssIcons.icon("arrow_forward"),
                     contentDescription = "返回",
                 )
             }
@@ -791,7 +784,7 @@ private fun UserRow(
                         if (hudRightHanded()) { Spacer(Modifier.weight(1f)) } // §22 按键右手位（HUD 开启态推至行尾右舷）
                         IconButton(onClick = onStart, enabled = !busy) {
                             Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
+                                imageVector = AbyssIcons.icon("play"),
                                 contentDescription = "拉起空间",
                             )
                         }
@@ -806,7 +799,7 @@ private fun UserRow(
                                     enabled = !busy,
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.MoreVert,
+                                        imageVector = AbyssIcons.icon("more_vert"),
                                         contentDescription = "更多操作",
                                     )
                                 }
@@ -940,7 +933,7 @@ private fun TwinAppCard(
             singleLine = true,
             leadingIcon = {
                 Icon(
-                    imageVector = Icons.Rounded.Search,
+                    imageVector = AbyssIcons.icon("search"),
                     contentDescription = null,
                 )
             },
@@ -1062,7 +1055,7 @@ private fun AppRow(
                         enabled = enabled,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.MoreVert,
+                            imageVector = AbyssIcons.icon("more_vert"),
                             contentDescription = "更多操作",
                         )
                     }
@@ -1193,7 +1186,7 @@ private fun RemoveUserDialog(
         onDismissRequest = onDismiss,
         icon = {
             Icon(
-                imageVector = Icons.Rounded.Warning,
+                imageVector = AbyssIcons.icon("warning"),
                 contentDescription = null,
             )
         },

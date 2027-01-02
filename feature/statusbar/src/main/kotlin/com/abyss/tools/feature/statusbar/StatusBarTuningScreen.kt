@@ -14,9 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -1312,10 +1309,10 @@ private fun IconOrderEditor(contract: StatusBarContract, editor: ContractEditor)
             )
             if (selectedSlot) {
                 IconButton(enabled = index > 0, onClick = { editor.tokens { moveSlot(it, slot, -1) } }) {
-                    Icon(imageVector = Icons.Rounded.KeyboardArrowUp, contentDescription = "上移${slot.label}")
+                    Icon(imageVector = AbyssIcons.icon("chevron_up"), contentDescription = "上移${slot.label}")
                 }
                 IconButton(enabled = index in 0 until order.lastIndex, onClick = { editor.tokens { moveSlot(it, slot, +1) } }) {
-                    Icon(imageVector = Icons.Rounded.KeyboardArrowDown, contentDescription = "下移${slot.label}")
+                    Icon(imageVector = AbyssIcons.icon("chevron_down"), contentDescription = "下移${slot.label}")
                 }
             }
         }
