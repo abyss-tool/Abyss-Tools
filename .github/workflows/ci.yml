@@ -416,8 +416,12 @@ jobs:
       - name: Byte scan + license baseline check
         run: |
           APK=$(ls "$RUNNER_TEMP"/apk/*.apk | head -1)
+          # 许可证据 POM 由上一步 init script 向仓库取得（classpath JSON 同目录 poms/），不依赖 runner 的
+          # Gradle 缓存布局；--gradle-cache 只是本地手工复跑的回退源（CI 首跑 run 53273804749 教训）。
+          echo "POM evidence files: $(ls "$RUNNER_TEMP/cleanroom/poms" 2>/dev/null | wc -l)"
           python3 tools/cleanroom_bytescan.py --apk "$APK" \
             --classpath "$RUNNER_TEMP/cleanroom/releaseRuntimeClasspath.json" \
+            --gradle-cache "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1" \
             --baseline tools/cleanroom_bytescan_baseline.json --check \
             --out-json "$RUNNER_TEMP/cleanroom/cleanroom-bytescan.json" \
             --out-md "$RUNNER_TEMP/cleanroom/report.md"
