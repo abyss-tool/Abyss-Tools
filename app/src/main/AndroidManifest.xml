@@ -93,6 +93,8 @@
         <!-- ShizuPosed 管理器：整包可见。状态 provider（authority com.shizuposed.manager.status）属于该包；
              不用 provider 写法，因为该写法会与依赖库 Dhizuku-API 的 queries 声明在清单合并时冲突 -->
         <package android:name="com.shizuposed.manager" />
+        <!-- AbyssPosed（abyss-tool/Abyss-Posed，ShizuPosed 重构版）管理器：同上，按包声明整包可见。 -->
+        <package android:name="com.abyss.posed.manager" />
         <!-- P9（N-DPR-001 0.5 FR-015）：root 管理器家族可见性——P4 的 RootAvailabilityProbe 早已按这些包名
              探测，但此前未在此声明，API 30+ 包可见性过滤后探测结果恒空。只增加可见性声明，
              不新增权限、不新增操作；探测结果只作展示与诊断，不参与放行判定。

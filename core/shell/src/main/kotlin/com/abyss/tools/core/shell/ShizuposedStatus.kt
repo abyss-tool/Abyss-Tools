@@ -28,6 +28,18 @@ object ShizuposedFacts {
 
     const val PROJECT_URL: String = "https://github.com/Sharif-bot-cmd/ShizuPosed"
     const val THREAD_URL: String = "https://xdaforums.com/t/xposed-no-root-shizuposed-xposed-via-shizuku.4795160"
+
+    /**
+     * AbyssPosed（abyss-tool/Abyss-Posed）：ShizuPosed 的重构版，归墟驱动的 Xposed 兼容模块运行框架。
+     * 状态面契约来自该仓库的 `ARCHITECTURE.md` / `docs/agent-bridge.md`（2027-01-02）：
+     * `content://<管理器包名>.status` 的 `query` 方法返回 `processes`（已装载模块的进程）与 `modules`（已装载的模块）。
+     */
+    const val ABYSS_POSED_PACKAGE: String = "com.abyss.posed.manager"
+    const val ABYSS_POSED_STATUS_AUTHORITY: String = "com.abyss.posed.manager.status"
+    const val ABYSS_POSED_QUERY_METHOD: String = "query"
+    const val ABYSS_POSED_KEY_PROCESSES: String = "processes"
+    const val ABYSS_POSED_KEY_MODULES: String = "modules"
+    const val ABYSS_POSED_PROJECT_URL: String = "https://github.com/abyss-tool/Abyss-Posed"
 }
 
 /** ShizuPosed 的可得阶段。 */
@@ -38,6 +50,10 @@ enum class ShizuposedPhase {
     UNSUPPORTED,
     /** 已安装，但 Shizuku 未运行 —— 框架依赖 Shizuku 的 shell uid 起进程。 */
     SHIZUKU_DOWN,
+    /** 重构版 AbyssPosed 在线：状态提供者应答，已装载模块的进程与模块清单如实列出。 */
+    ABYSS_POSED_ONLINE,
+    /** 已安装重构版 AbyssPosed，但其状态提供者没有应答（管理器进程可能未运行）。 */
+    ABYSS_POSED_OFFLINE,
     /** 管理器在线；是否对本应用生效以其模块作用域与「Activated」显示为准。 */
     MANAGER_READY,
     /** 当前进程由 ShizuPosed 启动（进程内启发式命中）。 */
@@ -53,6 +69,14 @@ data class ShizuposedStatus(
     val managerVersion: String? = null,
     val summary: String = "",
     val action: ShizuposedAction = ShizuposedAction.NONE,
+    /** 「打开管理器」要启动的包（上游 ShizuPosed 或重构版 AbyssPosed）。 */
+    val managerPackage: String = ShizuposedFacts.MANAGER_PACKAGE,
+    /** 「查看项目说明」要打开的地址。 */
+    val projectUrl: String = ShizuposedFacts.PROJECT_URL,
+    /** 已装载模块的进程（仅重构版在线时有内容）。 */
+    val processes: List<String> = emptyList(),
+    /** 已装载的模块包名（仅重构版在线时有内容）。 */
+    val modules: List<String> = emptyList(),
 )
 
 /**
@@ -65,6 +89,35 @@ data class ShizuposedStatus(
  */
 object ShizuposedStatusReducer {
 
+    /** 重构版优先：装了 AbyssPosed 就按它自己的状态契约如实报告，不再猜上游管理器的状态。 */
+    private fun reduceAbyssPosed(version: String?, processes: List<String>?, modules: List<String>?): ShizuposedStatus {
+        val base = ShizuposedStatus(
+            phase = ShizuposedPhase.ABYSS_POSED_OFFLINE,
+            managerVersion = version?.takeIf { it.isNotBlank() },
+            action = ShizuposedAction.OPEN_MANAGER,
+            managerPackage = ShizuposedFacts.ABYSS_POSED_PACKAGE,
+            projectUrl = ShizuposedFacts.ABYSS_POSED_PROJECT_URL,
+        )
+        if (processes == null) {
+            return base.copy(
+                phase = ShizuposedPhase.ABYSS_POSED_OFFLINE,
+                summary = "已安装重构版 AbyssPosed，但它的状态提供者没有应答（管理器进程可能未运行）",
+            )
+        }
+        val loaded = processes.filter { it.isNotBlank() }
+        val names = modules.orEmpty().filter { it.isNotBlank() }.distinct()
+        return base.copy(
+            phase = ShizuposedPhase.ABYSS_POSED_ONLINE,
+            processes = loaded,
+            modules = names,
+            summary = if (loaded.isEmpty()) {
+                "重构版 AbyssPosed 在线：当前没有进程装载模块（在它的管理器里启用模块、勾选作用域后点运行）"
+            } else {
+                "重构版 AbyssPosed 在线：${loaded.size} 个进程已装载模块" + if (names.isEmpty()) "" else "（${names.joinToString("、")}）"
+            },
+        )
+    }
+
     fun reduce(
         installed: Boolean,
         managerVersion: String?,
@@ -72,7 +125,14 @@ object ShizuposedStatusReducer {
         hostProcessHooked: Boolean,
         shizukuRunning: Boolean,
         sdkInt: Int,
+        abyssPosedInstalled: Boolean = false,
+        abyssPosedVersion: String? = null,
+        abyssPosedProcesses: List<String>? = null,
+        abyssPosedModules: List<String>? = null,
     ): ShizuposedStatus {
+        if (abyssPosedInstalled) {
+            return reduceAbyssPosed(abyssPosedVersion, abyssPosedProcesses, abyssPosedModules)
+        }
         if (hostProcessHooked) {
             return ShizuposedStatus(
                 phase = ShizuposedPhase.HOOKED,

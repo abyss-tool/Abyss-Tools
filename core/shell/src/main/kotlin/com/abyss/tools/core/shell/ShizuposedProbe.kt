@@ -23,6 +23,40 @@ class ShizuposedProbe(
 ) {
     fun probe(): ShizuposedStatus {
         val pm = context.packageManager
+        // 重构版（abyss-tool/Abyss-Posed）优先：它有自己的状态契约，能如实列出已装载模块的进程
+        val abyssPosed = runCatching { pm.getPackageInfo(ShizuposedFacts.ABYSS_POSED_PACKAGE, 0) }.getOrNull()
+        val abyssPosedState: Pair<List<String>, List<String>>? = if (abyssPosed == null) {
+            null
+        } else {
+            // 理由：状态提供者是可选能力（管理器进程可能未运行），读不到就按「离线」如实报告，不放大为崩溃
+            runCatching {
+                val reply = context.contentResolver.call(
+                    android.net.Uri.parse("content://${ShizuposedFacts.ABYSS_POSED_STATUS_AUTHORITY}"),
+                    ShizuposedFacts.ABYSS_POSED_QUERY_METHOD,
+                    null,
+                    null,
+                )
+                checkNotNull(reply) { "状态提供者没有返回" }
+                reply.getStringArrayList(ShizuposedFacts.ABYSS_POSED_KEY_PROCESSES).orEmpty() to
+                    reply.getStringArrayList(ShizuposedFacts.ABYSS_POSED_KEY_MODULES).orEmpty()
+                // 理由：状态提供者是可选能力（管理器进程可能未运行），读不到就按「离线」如实报告，不放大为崩溃
+            }.getOrNull()
+        }
+        if (abyssPosed != null) {
+            return ShizuposedStatusReducer.reduce(
+                installed = true,
+                managerVersion = abyssPosed.versionName,
+                statusProviderReachable = abyssPosedState != null,
+                hostProcessHooked = false,
+                // 理由：宿主注入的 Shizuku 运行态闭包只用于展示，探测失败按「未运行」报告
+                shizukuRunning = runCatching(shizukuRunning).getOrDefault(false),
+                sdkInt = Build.VERSION.SDK_INT,
+                abyssPosedInstalled = true,
+                abyssPosedVersion = abyssPosed.versionName,
+                abyssPosedProcesses = abyssPosedState?.first,
+                abyssPosedModules = abyssPosedState?.second,
+            )
+        }
         val installed = runCatching { pm.getPackageInfo(ShizuposedFacts.MANAGER_PACKAGE, 0) }.getOrNull()
         val providerReachable = if (installed == null) {
             false
