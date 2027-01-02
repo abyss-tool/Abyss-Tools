@@ -102,6 +102,9 @@ NON_APPEARANCE_KEYS = {
     "glass_liquid_nav_container", "glass_liquid_nav_drop", "glass_liquid_nav_icon_lens",
     "glass_liquid_nav_clarity", "glass_liquid_nav_lens_strength", "glass_liquid_nav_fluidity",
     "glass_liquid_nav_rim",
+    # LG-NAV-003：实验栏更多调优与新特性（宿主主窗口导航壳自身，HOST_ONLY 语义同上）
+    "glass_liquid_nav_tint", "glass_liquid_nav_drop_size", "glass_liquid_nav_magnify",
+    "glass_liquid_nav_impact", "glass_liquid_nav_label_mode", "glass_liquid_nav_haptics",
 }
 
 errors: list[str] = []
