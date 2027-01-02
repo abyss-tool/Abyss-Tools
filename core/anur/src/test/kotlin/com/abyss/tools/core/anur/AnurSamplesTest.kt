@@ -339,7 +339,7 @@ class AnurSamplesTest {
         val call = host.caps.last()
         assertEquals("media.tone", call.first)
         assertEquals("ack", call.second["tone"].toString())
-        assertEquals(300, call.second["duration"].toString().toDoubleOrNull()?.toInt() ?: -1)
+        assertEquals(300, call.second["durationMs"].toString().toDoubleOrNull()?.toInt() ?: -1)
 
         val haptic = rt.runAction("haptic")
         assertTrue(haptic.ok)
