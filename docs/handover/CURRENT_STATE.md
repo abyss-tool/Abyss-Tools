@@ -2,7 +2,7 @@
 
 > 维护规则：每个实质工作批次结束必须更新本文件（AGENT_RULES §3.1）；状态只写 GitHub 可核验事实。
 
-> **内置特权 · 应用内无线调试自连全链 + Binder 交接（2027-01-02，ADR-027，PR #518 待合并）**：① 应用内「配对 → 连接 → 启动归墟 → Binder 就绪（uid=2000）→ 经常驻服务执行 → 停用」已在 Android 11 / 12 / 13 / 14 / 15 / 16 模拟器矩阵（CI 六腿）全链通过（head `aacfdcaa`）；连接通道对真实 adbd 的三处修正——包头 magic（`command ^ 0xffffffff`）、客户端回 STLS、shell v2 长度字段。② 常驻服务**不再挂 ServiceManager**（SELinux 实证拒绝 shell 域 `addService`）：经 `getContentProviderExternal` 取宿主 `NexusBinderProvider`，`call("sendBinder")` + `Bundle` 交接，宿主校验调用方 uid 与自报身份；单实例文件锁 + 重发请求。③ 设备端启动脚本由顶层 shell 直接派生后台作业（禁止 `( … ) >/dev/null &` 子壳等待形态——mksh 另存的描述符会让 adb shell 会话挂到超时）；电脑路线 `adb shell` 命令包住同一份脚本。④ 停用：daemon 先回复 Binder 事务再退出；宿主侧 Binder 随之死亡即按已停用处理。⑤ 已知局限：google_apis 镜像的 adbd 不强制认证，「未配对必须被拒」待真机验证；模拟器通过 ≠ 真机通过（`QA-009` 真机项恒 UNTESTED）。详见 `docs/内置特权_实施进度.md` §2.13 与 `ADR-027`。
+> **内置特权 · 应用内无线调试自连全链 + Binder 交接（2027-01-02，ADR-027 / DL-029，PR #518 已合并）**：① 应用内「配对 → 连接 → 启动归墟 → Binder 就绪（uid=2000）→ 经常驻服务执行 → 停用」已在 Android 11 / 12 / 13 / 14 / 15 / 16 模拟器矩阵（CI 六腿）全链通过——PR #518（负责人分支 `feat/wireless-self-connect-matrix`，最终 head `8743f88d`，Run 1613 = `53191760239` 十作业全绿，六腿 XML：五腿 8/8、API 34 全套件 52）**已合并**：merge commit `3ca944b3`（2027-01-01T20:18:40Z，merged_by `abysssnare`）→ v0.12.248 / 417；连接通道对真实 adbd 的三处修正——包头 magic（`command ^ 0xffffffff`）、客户端回 STLS、shell v2 长度字段。旧的 PR #498 已关闭**未合并**。② 常驻服务**不再挂 ServiceManager**（SELinux 实证拒绝 shell 域 `addService`）：经 `getContentProviderExternal` 取宿主 `NexusBinderProvider`，`call("sendBinder")` + `Bundle` 交接，宿主校验调用方 uid 与自报身份；单实例文件锁 + 重发请求。③ 设备端启动脚本由顶层 shell 直接派生后台作业（禁止 `( … ) >/dev/null &` 子壳等待形态——mksh 另存的描述符会让 adb shell 会话挂到超时）；电脑路线 `adb shell` 命令包住同一份脚本。④ 停用：daemon 先回复 Binder 事务再退出；宿主侧 Binder 随之死亡即按已停用处理。⑤ **合并后协议安全收尾（DL-029 收尾，PR #522 已合并 `72638241` → v0.12.249 / 418）**：#518 入库代码的 `AdbConnection.readPacket()` 此前不读 `amessage.magic`、负载上限为 2 MiB、服务端 STLS 只查 command、假设备只查 command——已按 AOSP（Android 11 ↔ mainline 逐字同构）最小修复：magic 校验、上限 = adb.h `MAX_PAYLOAD`（1 MiB，分配前拦截）、STLS 全字段核对（command / arg0 下限 / arg1 = 0 / 空负载 / data_check = 0）、前奏精确读、假设备逐字段判据；JVM 负例 `WirelessAdbTest` 24 例（含 8 例新增）+ androidTest 9 例（含 2 例新增）；变异验证逐项必红；独立复审 PASS WITH CONDITIONS（P0/P1/P2 零项，P3 七项全部收口）；六版本矩阵以新代码重跑全绿（Run 1616 = `53256168072`）。⑥ 已知局限：CI 模拟器镜像的 adbd 不强制认证，「未配对必须被拒」待真机验证；模拟器通过 ≠ 真机通过（`QA-009` 真机项恒 UNTESTED）；M7 生产准入仍 CONDITIONAL（FG-1/2/4 PENDING）。详见 `docs/内置特权_实施进度.md` §2.13、`ADR-027`、`docs/reviews/PR/2027-01-02_DL-029合并后协议安全收尾报告.md`。
 
 > **anurjs 模块仓库页签完善 + 随包自选官方模块（2027-01-02，DL-030）**：① 「模块仓库」页签补齐商店能力——条目详情弹层
 > （说明全文 / 每项能力人话解释与风险 / 作者 / 来源 / 包体 / 日期 / 所需宿主版本）、搜索（名称 / 简介 / id / 作者 / 分类中文名 /
@@ -65,12 +65,12 @@
 
 | 项 | 值 |
 |---|---|
-| 主仓 main SHA | **见发布批 bump**（P11-F：#474 `3bdb8fca` → bump `9e65f18d`（v0.12.218）→ #475 `f9a5d702` → bump `282fd8d0`（v0.12.219）→ #476 `959c8a22` → bump `494e1be0`（v0.12.220）→ #477 `afc86b6c` → bump `50524a43`（v0.12.221）→ P11-F 文档批随后一 bump——终值以 API 实查为准；P11-E 文档批 → bump `8982fd3f`（v0.12.217 / 386）；P11-E：#471 `40d9d7d5` → bump `aa9a0b06` → #472 `4ae80ad8` → bump `2723fb6a` → P11-E 文档批随后一 bump；P11-D 收尾：#469 `2b85362c` → bump `69f8d73c` → 收尾文档批 #470 `7b563583` → bump `40acc329`；P11-D 后：#451→#458 各一 bump + 维护者交错；P11-D 合并链 #451 `88fd54e2` → #455 `3a9913bd` → #456 `475e613c` → #457 `be11532b` → #458 `274534c3` → 文档批）；P11-C 后：#445→#449 各一 bump——以 API 实查为准；P11-C 合并链：#445 `2b797e14` → #446 `743332d8` → #447 `67916826` → #448 `3cd40c72` → #449（门禁批，I-13）→ 文档批（本批）；P11-B 合并链：#438 `51ef7df9` + #439 `f81e951d`；P10 合并链：#431 `2b2c1ea2` → #432 `ea65ef7a` → #433 `9fb56384` → #434 `a7b5e396` → #435 `e9d27dbe` → #436 `33318920`（DL-019 执行批，API 逐个实查 merged=true）；P9 合并链：#426 `713b591c` → #427 `9e0be025` → #428 `c03f6799` → #429 `7192c136`；P8 合并链：#420～#425 见 `docs/reviews/PR/2026-12-31_P8阶段正式收尾报告.md` |
-| 当前版本 | **v0.12.221 / versionCode 390**（#477 合并触发，bump `50524a43`；P11-F 文档批随后一 bump——终值以 API 实查为准）｜历史：P11-F 批 3 #477 → v0.12.221 / 390；批 2 #476 → v0.12.220 / 389；批 1 #475 → v0.12.219 / 388；门禁修复 #474 → v0.12.218 / 387；P11-E 文档批 → v0.12.217 / 386；P11-E 批 2 → v0.12.216 / 385；P11-E 批 1 → v0.12.215 / 384；P11-D 收尾文档批 → v0.12.214 / 383；#469 → v0.12.213 / 382；P11-D 文档批 → v0.12.212 / 381；P11-D 代码批终态 v0.12.211 / 380；P11-C 终态 v0.12.202 / 371（#448 F-4 合并触发；#449 门禁批与本批随后各一 bump——终值以 API 实查为准。执行期基线漂移如实登记：授权书历史基线 v0.12.195/364 已过时，开工实查 main `757f2610` / v0.12.196 / 365，收口 #448 时 v0.12.202 / 371） |
+| 主仓 main SHA | **`ad81dac1469efc38090753f69a2409f70a864834`**（PR #522 合并 `72638241` → bump `ad81dac1`；DL-029 收尾，2027-01-02 API 实查）｜前一基线 `83f52fc6`（#518 合并 `3ca944b3` → bump，v0.12.248 / 417）｜更早：**见发布批 bump**（P11-F：#474 `3bdb8fca` → bump `9e65f18d`（v0.12.218）→ #475 `f9a5d702` → bump `282fd8d0`（v0.12.219）→ #476 `959c8a22` → bump `494e1be0`（v0.12.220）→ #477 `afc86b6c` → bump `50524a43`（v0.12.221）→ P11-F 文档批随后一 bump——终值以 API 实查为准；P11-E 文档批 → bump `8982fd3f`（v0.12.217 / 386）；P11-E：#471 `40d9d7d5` → bump `aa9a0b06` → #472 `4ae80ad8` → bump `2723fb6a` → P11-E 文档批随后一 bump；P11-D 收尾：#469 `2b85362c` → bump `69f8d73c` → 收尾文档批 #470 `7b563583` → bump `40acc329`；P11-D 后：#451→#458 各一 bump + 维护者交错；P11-D 合并链 #451 `88fd54e2` → #455 `3a9913bd` → #456 `475e613c` → #457 `be11532b` → #458 `274534c3` → 文档批）；P11-C 后：#445→#449 各一 bump——以 API 实查为准；P11-C 合并链：#445 `2b797e14` → #446 `743332d8` → #447 `67916826` → #448 `3cd40c72` → #449（门禁批，I-13）→ 文档批（本批）；P11-B 合并链：#438 `51ef7df9` + #439 `f81e951d`；P10 合并链：#431 `2b2c1ea2` → #432 `ea65ef7a` → #433 `9fb56384` → #434 `a7b5e396` → #435 `e9d27dbe` → #436 `33318920`（DL-019 执行批，API 逐个实查 merged=true）；P9 合并链：#426 `713b591c` → #427 `9e0be025` → #428 `c03f6799` → #429 `7192c136`；P8 合并链：#420～#425 见 `docs/reviews/PR/2026-12-31_P8阶段正式收尾报告.md` |
+| 当前版本 | **v0.12.249 / versionCode 418**（PR #522 合并触发 Auto Release bump `ad81dac1`）｜历史：#518 → v0.12.248 / 417；#519 → v0.12.246 / 415｜更早：**v0.12.221 / versionCode 390**（#477 合并触发，bump `50524a43`；P11-F 文档批随后一 bump——终值以 API 实查为准）｜历史：P11-F 批 3 #477 → v0.12.221 / 390；批 2 #476 → v0.12.220 / 389；批 1 #475 → v0.12.219 / 388；门禁修复 #474 → v0.12.218 / 387；P11-E 文档批 → v0.12.217 / 386；P11-E 批 2 → v0.12.216 / 385；P11-E 批 1 → v0.12.215 / 384；P11-D 收尾文档批 → v0.12.214 / 383；#469 → v0.12.213 / 382；P11-D 文档批 → v0.12.212 / 381；P11-D 代码批终态 v0.12.211 / 380；P11-C 终态 v0.12.202 / 371（#448 F-4 合并触发；#449 门禁批与本批随后各一 bump——终值以 API 实查为准。执行期基线漂移如实登记：授权书历史基线 v0.12.195/364 已过时，开工实查 main `757f2610` / v0.12.196 / 365，收口 #448 时 v0.12.202 / 371） |
 | 规格体系 | 425 份（spec_lint）；N-DPR-001 **0.7** / N-DCP-001 **0.6** / N-RTB-001 **0.7**（P11-D OPEN-3 裁决落库）/ DC-027 **0.5**（含 §8.1 v2）/ DC-028 **0.2**（P10 终态）；local_gate --jvm **38 步**（I-13 并入 nexus_invariant_gate 既有步，步数不变）；P11-C 本地复跑 `:core:privilege 358 + :core:shell 212 + :core:statusbar 167 = 737/737` 零失败零跳过 |
 | 模块数 | 61 include（含 `:core:device`） |
 | 子仓 main | Release `f846823b` / Plugins `1d360e04` / linux `bf532fdc` / app-builder `5429aee4` / virus-guard `225d28e3` / phone-server `ca9c6cdd`（后四者含 P8-D 2026-12-30 跨仓重放；各含 `docs/handover/REPO_HANDOVER.md`） |
-| CI 检查集 | 5 作业（Build & Test · PR Title · PR Guard · Validate Manifests · Instrumented (emulator)）；main 无分支保护 |
+| CI 检查集 | PR 事件 **10 作业**（Build & Test · PR Title · PR Guard · Validate Manifests · Instrumented 六腿 API 30/31/33/34/35/36，API 34 腿 = 全量 androidTest 套件）；main 无分支保护 |
 
 ## 2. 开放 PR（7 + 本文档批：无一触碰权限引擎内核；#391 与权限 UI 消费面相关）
 
@@ -86,6 +86,24 @@
 | #385 | feat/ndl007-quota-lru | 下载器配额 |
 
 ## 3. 已合并批次（最新在前：P11-F 为 DL-025；P11-E 为 DL-024 第二阶段；P11-D 收尾核查为 DL-024 第一阶段；P11-D 为 DL-023；P11-C 为 DL-022；P11-0 为本地交付批；P10 执行批为 DL-019；P9 执行批为 DL-018；#417 为第六授权书合并批；#415/#416 为最终授权发布批；更早批次见变更记录）
+
+### DL-029 合并后协议安全收尾批（2027-01-02，DL-029 收尾——生产协议帧校验严格化）
+
+| 项 | 内容 |
+|---|---|
+| 授权 | 负责人《DL-029 合并后协议安全收尾授权》（2027-01-02）：只处理合并后审查发现的协议帧校验缺口 / 假设备严格性 / 负例 / 独立复审 / 文档同步；不启动新阶段、不新增无线功能模式 |
+| 缺口 | main `83f52fc6` 的 `readPacket()` 不读 magic、上限 `MAX_PAYLOAD*2`、`stlsPrelude()` 只查 command 与版本下限、假设备只查 command |
+| AOSP 对照 | Android 11 `android-11.0.0_r32` ↔ mainline `packages/modules/adb@1cf2f017` 逐字同构：`check_header`（magic）、`FdConnection::Read`（`data_length > MAX_PAYLOAD` 在 `resize` 前拒绝）、无 `check_data`（入站不校验 data_check）、`send_tls_request`（A_STLS / arg0=A_STLS_VERSION / arg1=0 / len=0） |
+| 修复 | PR #522（分支 `fix/dl029-inbound-frame-validation`，4 提交 `61998728` / `ac913d98` / `ea04a7a9`）：合并 `72638241` → bump `ad81dac1` → **v0.12.249 / 418** |
+| 测试 | JVM `:core:shell:testDebugUnitTest` 335/335（`WirelessAdbTest` 24 例）；androidTest `SecureAdbKeyStoreEmulatorTest` 9 例；变异验证：还原到 main 版本三例红（坏 magic CNXN 被报 Shell 成功），逐项去校验必红，前奏改回缓冲读必红 |
+| 六版本回归 | Run 1616 = `53256168072`（最终 head）：十作业全绿；五腿 10/10（keystore 9 + 矩阵 1），API 34 全套件 54/54；前一 head `ac913d98` Run 1615 = `53252649820` 同形 |
+| 独立复审 | 独立上下文（仅源码 + AOSP 原文）：`ac913d98` → **PASS WITH CONDITIONS**（P0/P1/P2 零项，P3 七项）；条件 ① 六腿 CI 绿已满足；P3 由 `ea04a7a9` 全部收口并经增量复审。报告 `docs/reviews/DL-029/2027-01-02_入站帧校验独立协议与安全复审报告.md` |
+| 红线 | 未改 TLS 验证策略 / 配对算法 / AndroidKeyStore 私钥使用 / Binder Provider 交接 / daemon 启动 / `allows()` / 命令白名单；真机恒 UNTESTED，FG 恒 PENDING |
+| 同批文档 | #518 终态登记（已合并 / Run 1613）、#498 closed 未合并；DL-029 矩阵报告终稿（r1–r19 + 负责人 #518 系列 13 轮）、AndroidKeyStore 设计 / 实施报告、密码学独立复审报告、FG 签署材料、真机执行包入库 |
+
+### 内置特权无线自连矩阵 + Binder 交接批（2027-01-01，ADR-027 / DL-029 主体——负责人 PR #518）
+
+PR #518（`feat/wireless-self-connect-matrix`，18 提交 / 32 文件）合并 `3ca944b3`（2027-01-01T20:18:40Z，merged_by `abysssnare`）→ v0.12.248 / 417；Run 1613 = `53191760239` 十作业全绿（六腿 XML：五腿 8/8、API 34 全套件 52）。内容：无线连接通道对真实 adbd 可用（magic / STLS 回送 / shell v2 长度字段）、Android 11–16 模拟器矩阵 CI、Binder 经宿主 Provider 交接（ADR-027）、启动脚本后台派生 + 就绪探测、停用事务回复与 Binder 死亡收敛、AndroidKeyStore 密钥（`SecureAdbKeyStore`）与配对通道 PSS 签名路由修复。历史：PR #497 关闭（内容回退）、PR #498 关闭未合并。
 
 ### 「P11-F 后续 + M7 准入」执行批（2027-01-01，DL-027）
 
@@ -344,4 +362,5 @@
 | 0.32 | 2027-01-01 | **「P11-F 后续 + M7 准备」完成态（DL-027）**：快照头新增终态段；§3 新增本批表（#479/#480/#481/#483 全部合并 → v0.12.223～.226 / 392～395；文档批终值以 API 实查为准）；§5 第 9 项改已裁决落地（残留两项登记）+ PAT 第八次提醒；§6 改停在 M7 实施条件与新路线图授权门槛前；androidTest 计数勘误 33→37（PR #484 独立事实核对发现，CI 日志 + @Test 计数双证）。 |
 | 0.31 | 2027-01-01 | **P11-F 文档批独立事实核对修正**（只读代理逐条对照 GitHub / 源码 / 提交后）：§3 P11-E 文档批行回填（#473 `35386638` → v0.12.217 / 386）并标注 P11-E 遗留已随 P11-F 关闭；P11-F 红线证据枚举补 `NexusConsoleMapper`；#474 审查记录说明；快照头「本地测试能力」改为如实（切片脚本未入库）；「季节」更正为「季度」；§6 下一阶段编号口径注记。 |
 | 0.34 | 2027-01-01 | UI 线补登（液态玻璃导航栏实验版，PR #501，LG-NAV-001）：§2 开放 PR 表新增 #501 行（CI 5/5 绿 / 真机未验收 / 未获合并授权），#496 行标注已于 2027-01-01 合并（归档行保留）；其余段落未改——§1 基线行未随并行线刷新，终值以 API 实查为准。记录见 `docs/implementation/UI/`、`docs/handover/sessions/2027-01-01_液态玻璃导航栏实验版.md`。 |
+| 0.36 | 2027-01-02 | **DL-029 合并后协议安全收尾**（PR #522 合并 `72638241` → bump `ad81dac1` → v0.12.249 / 418）：头部段改为 #518 已合并（merge `3ca944b3` / Run 1613）+ 收尾摘要；§1 基线刷新（main `ad81dac1` / v0.12.249 / 418 / CI 10 作业）；§3 新增收尾批与 #518 批；六版本回归 Run 1616；真机 UNTESTED / FG PENDING / M7 CONDITIONAL 不变 |
 | 0.35 | 2027-01-01 | PR #501 CI 证据回填：五作业全绿（run 53162811247，已变基到 main `3b5b123f`）。 |

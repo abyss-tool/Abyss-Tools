@@ -1,0 +1,1184 @@
+{
+ "schema": "abyss-cleanroom-bytescan-v1",
+ "generated": "2027-01-01",
+ "scope": "app releaseRuntimeClasspath 全闭包（144 构件，Gradle --configuration releaseRuntimeClasspath 实测）+ 本仓 61 模块",
+ "method": [
+  "依赖图：gradle :app:dependencies --configuration releaseRuntimeClasspath（2027-01-01，基线见 DL-029 FG-2 材料）",
+  "许可分类：逐构件 POM <licenses> 抽取（Gradle 缓存内 POM，144/144 命中）；POM 无许可段的 9 项按官方仓库 LICENSE 补判（签署前安全侧抽查）",
+  "GPL 字节判定：release APK 的全部代码字节 = 本仓模块（UGRL）+ 闭包内构件——GPL 族构件数 = 0 → gplBytes = 0（构造性判定，无需逐字节映射）",
+  "运行时下载再 exec 路径：全仓静态门禁既有覆盖（dcl_guard N-PLG-001 五类坏写法红线 + 渠道白名单 FetchHostPolicy/ChannelPolicy + 更新/插件通道签名校验）——本轮零新增下载执行面（git diff 核对）"
+ ],
+ "summary": {
+  "componentCount": 144,
+  "gplBytes": 0,
+  "gplFamilyComponents": 0,
+  "weakCopyleftList": [
+   "org.mozilla:rhino:1.9.3"
+  ],
+  "unclassifiedComponents": [],
+  "verdictTechnical": "GPL 字节数 = 0（技术判定成立；签字归安全+发布——FG-2 状态仍为 PENDING）"
+ },
+ "entries": [
+  {
+   "component": "androidx.activity:activity:1.9.3",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.annotation:annotation-jvm:1.10.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.appcompat:appcompat:1.7.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.appcompat:appcompat-resources:1.7.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.appfunctions:appfunctions:1.0.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.appsearch:appsearch:1.1.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.appsearch:appsearch-platform-storage:1.1.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.arch.core:core-common:2.2.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.arch.core:core-runtime:2.2.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.autofill:autofill:1.0.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.cardview:cardview:1.0.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.collection:collection-jvm:1.6.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose:compose-bom:2026.12.00",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.animation:animation:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.animation:animation-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.animation:animation-core:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.animation:animation-core-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.foundation:foundation-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.foundation:foundation-layout-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.material:material-icons-core:1.7.8",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.material:material-icons-core-android:1.7.8",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.material:material-icons-extended:1.7.8",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.material:material-icons-extended-android:1.7.8",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.material:material-ripple-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.material3:material3-adaptive-navigation-suite-android:1.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.material3:material3-android:1.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.material3:material3-ripple:1.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.material3:material3-ripple-android:1.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.material3.adaptive:adaptive-android:1.3.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.runtime:runtime:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.runtime:runtime-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.runtime:runtime-annotation:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.runtime:runtime-annotation-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.runtime:runtime-retain:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.runtime:runtime-retain-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.runtime:runtime-saveable:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.runtime:runtime-saveable-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.ui:ui-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.ui:ui-geometry:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.ui:ui-geometry-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.ui:ui-graphics:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.ui:ui-graphics-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.ui:ui-text:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.ui:ui-text-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.ui:ui-tooling-preview-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.ui:ui-unit:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.ui:ui-unit-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.ui:ui-util:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.compose.ui:ui-util-android:1.13.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.concurrent:concurrent-futures-ktx:1.1.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.constraintlayout:constraintlayout:2.2.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.constraintlayout:constraintlayout-core:1.1.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.coordinatorlayout:coordinatorlayout:1.1.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.core:core-viewtree:1.0.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.cursoradapter:cursoradapter:1.0.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.customview:customview-poolingcontainer:1.0.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.dynamicanimation:dynamicanimation:1.1.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.emoji2:emoji2:1.7.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.fragment:fragment-ktx:1.9.2",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.graphics:graphics-path:1.1.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.graphics:graphics-shapes:1.0.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.graphics:graphics-shapes-android:1.0.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.interpolator:interpolator:1.0.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.lifecycle:lifecycle-common:2.10.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.lifecycle:lifecycle-common-jvm:2.10.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.lifecycle:lifecycle-livedata-core:2.10.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.lifecycle:lifecycle-livedata-core-ktx:2.10.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.lifecycle:lifecycle-runtime:2.10.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.lifecycle:lifecycle-runtime-android:2.10.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.lifecycle:lifecycle-runtime-compose:2.10.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.lifecycle:lifecycle-runtime-compose-android:2.10.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.lifecycle:lifecycle-runtime-ktx-android:2.10.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.lifecycle:lifecycle-viewmodel-android:2.10.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.10.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.loader:loader:1.0.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.navigationevent:navigationevent:1.1.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.navigationevent:navigationevent-android:1.1.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.profileinstaller:profileinstaller:1.4.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.recyclerview:recyclerview:1.3.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.resourceinspection:resourceinspection-annotation:1.0.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.room:room-common:2.7.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.room:room-common-jvm:2.7.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.room:room-runtime:2.7.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.room:room-runtime-android:2.7.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.savedstate:savedstate-android:1.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.savedstate:savedstate-compose:1.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.savedstate:savedstate-compose-android:1.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.sqlite:sqlite:2.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.sqlite:sqlite-android:2.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.sqlite:sqlite-framework:2.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.sqlite:sqlite-framework-android:2.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.startup:startup-runtime:1.1.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.tracing:tracing-android:2.0.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.transition:transition:1.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.vectordrawable:vectordrawable:1.1.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.vectordrawable:vectordrawable-animated:1.1.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.versionedparcelable:versionedparcelable:1.1.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.viewpager:viewpager:1.0.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.viewpager2:viewpager2:1.1.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.window:window:1.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.window:window-core:1.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.window:window-core-android:1.5.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.work:work-runtime:2.12.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "androidx.work:work-runtime-ktx:2.12.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "com.google.android.material:material:1.14.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "com.google.auto.service:auto-service-annotations:1.0-rc6",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "官方仓库 LICENSE（google/auto 标注 Apache-2.0）"
+  },
+  {
+   "component": "com.google.code.findbugs:jsr305:3.0.2",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "com.google.errorprone:error_prone_annotations:2.30.0",
+   "license": [
+    "Apache 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "com.google.guava:failureaccess:1.0.1",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "官方仓库 LICENSE（google/guava 标注 Apache-2.0）"
+  },
+  {
+   "component": "com.google.guava:guava:32.0.1-android",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "官方仓库 LICENSE（google/guava 标注 Apache-2.0）"
+  },
+  {
+   "component": "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "官方仓库 LICENSE（google/guava 标注 Apache-2.0）"
+  },
+  {
+   "component": "com.google.j2objc:j2objc-annotations:2.8",
+   "license": [
+    "Apache License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "com.google.zxing:core:3.5.4",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "官方仓库 LICENSE（zxing/zxing 标注 Apache-2.0）"
+  },
+  {
+   "component": "com.squareup.okhttp3:okhttp:4.12.1",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "com.squareup.okio:okio:3.6.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "com.squareup.okio:okio-jvm:3.6.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "commons-codec:commons-codec:1.19.0",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "官方仓库 LICENSE.txt（apache/commons-codec）"
+  },
+  {
+   "component": "commons-io:commons-io:2.20.0",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "官方仓库 LICENSE.txt（apache/commons-io）"
+  },
+  {
+   "component": "dev.rikka.shizuku:aidl:13.1.5",
+   "license": [
+    "MIT License"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "dev.rikka.shizuku:api:13.1.5",
+   "license": [
+    "MIT License"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "dev.rikka.shizuku:provider:13.1.5",
+   "license": [
+    "MIT License"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "dev.rikka.shizuku:shared:13.1.5",
+   "license": [
+    "MIT License"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "io.github.iamr0s:Dhizuku-API:2.8.0",
+   "license": [
+    "MIT License"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "net.i2p.crypto:eddsa:0.3.0",
+   "license": [
+    "CC0 1.0 Universal"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "net.lingala.zip4j:zip4j:2.11.5",
+   "license": [
+    "Apache License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.apache.commons:commons-compress:1.28.0",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "官方仓库 LICENSE.txt（apache/commons-compress）"
+  },
+  {
+   "component": "org.apache.commons:commons-lang3:3.18.0",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "官方仓库 LICENSE.txt（apache/commons-lang3）"
+  },
+  {
+   "component": "org.checkerframework:checker-qual:3.33.0",
+   "license": [
+    "The MIT License"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jetbrains:annotations:23.0.0",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jetbrains.kotlin:kotlin-bom:1.8.22",
+   "license": [
+    "The Apache Software License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jetbrains.kotlin:kotlin-parcelize-runtime:2.5.0",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jetbrains.kotlin:kotlin-stdlib:2.5.0",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.10",
+   "license": [
+    "The Apache License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.10",
+   "license": [
+    "The Apache License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.11.0",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jetbrains.kotlinx:kotlinx-serialization-bom:1.13.0",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jetbrains.kotlinx:kotlinx-serialization-core:1.13.0",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.13.0",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.13.0",
+   "license": [
+    "Apache-2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.jspecify:jspecify:1.0.0",
+   "license": [
+    "The Apache License, Version 2.0"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.mozilla:rhino:1.9.3",
+   "license": [
+    "Mozilla Public License, Version 2.0"
+   ],
+   "classification": "WEAK_COPYLEFT",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "org.tukaani:xz:1.13",
+   "license": [
+    "0BSD"
+   ],
+   "classification": "PERMISSIVE",
+   "evidence": "POM <licenses>"
+  },
+  {
+   "component": "abyss-tools 自研 61 模块（app/core/feature/vendor:backdrop）",
+   "license": [
+    "UGRL v1.0（本仓）",
+    "Apache-2.0（vendor:backdrop）"
+   ],
+   "classification": "OWN_UGRL",
+   "evidence": "仓库 LICENSE + THIRD_PARTY_NOTICES.md"
+  }
+ ]
+}
