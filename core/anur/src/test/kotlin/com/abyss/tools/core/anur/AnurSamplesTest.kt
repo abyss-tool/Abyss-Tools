@@ -326,20 +326,20 @@ class AnurSamplesTest {
         assertEquals("kind 是 toy", "toy", manifest.kind)
         val pkg = readyPkg("hint-tone.anur")!!
 
-        val host = RecordingHost(manifest.id, manifest.version, mapOf("tone" to "ack", "durationMs" to "300", "pattern" to "tick"))
+        val host = RecordingHost(manifest.id, manifest.version, mapOf("tone" to "ack", "duration" to "300", "pattern" to "tick"))
         val rt = AnurScriptRuntime(host, clock = { 0L })
         val load = rt.load(pkg.text("main.js")!!, "main.js")
         assertTrue("hint-tone 入口应当载入成功，实际：${load.error}", load.ok)
-        assertTrue("应当注册三个动作，实际：${rt.actions}", setOf("playTone", "haptic", "keypad").all { it in rt.actions })
+        assertTrue("应当注册三个动作，实际：${rt.actions}", setOf("play_tone", "haptic", "keypad").all { it in rt.actions })
         assertTrue("打开会话不应调用任何能力，实际：${host.caps}", host.caps.isEmpty())
 
-        val tone = rt.runAction("playTone")
+        val tone = rt.runAction("play_tone")
         assertTrue("playTone 应当跑通，实际：${tone.error}", tone.ok)
         assertEquals("确认音", tone.value)
         val call = host.caps.last()
         assertEquals("media.tone", call.first)
         assertEquals("ack", call.second["tone"].toString())
-        assertEquals(300, call.second["durationMs"].toString().toDoubleOrNull()?.toInt() ?: -1)
+        assertEquals(300, call.second["duration"].toString().toDoubleOrNull()?.toInt() ?: -1)
 
         val haptic = rt.runAction("haptic")
         assertTrue(haptic.ok)
@@ -373,7 +373,7 @@ class AnurSamplesTest {
             val lo = host.store["lo"]?.toInt() ?: 1
             val hi = host.store["hi"]?.toInt() ?: 100
             val guess = (lo + hi) / 2
-            val result = if (guess == secret) rt.runAction("correct") else if (guess > secret) rt.runAction("tooBig") else rt.runAction("tooSmall")
+            val result = if (guess == secret) rt.runAction("correct") else if (guess > secret) rt.runAction("too_big") else rt.runAction("too_small")
             assertTrue("动作应当跑通，实际：${result.error}", result.ok)
             steps++
             if (guess == secret) break
@@ -403,13 +403,13 @@ class AnurSamplesTest {
         assertTrue(rt.load(pkg.text("main.js")!!, "main.js").ok)
         assertTrue("打开会话不读任何设置，实际：${host.caps}", host.caps.isEmpty())
 
-        assertTrue(rt.runAction("devOptions").ok)
+        assertTrue(rt.runAction("dev_options").ok)
         assertEquals(listOf("adb_enabled", "adb_wifi_enabled", "development_settings_enabled"), host.caps.map { it.second["key"].toString() })
         val first = host.states.last()
         assertTrue("USB 调试应显示已开启，实际：$first", first.contains("\"adb\":\"已开启\""))
         assertTrue("未设置要如实显示，实际：$first", first.contains("\"adbwifi\":\"未设置\""))
 
-        assertTrue(rt.runAction("powerAndLocation").ok)
+        assertTrue(rt.runAction("power_and_location").ok)
         assertEquals(7, host.caps.size)
         assertTrue("位置模式走 secure 命名空间", host.caps.any { it.first == "settings.secure.read" && it.second["key"] == "location_mode" })
         val second = host.states.last()

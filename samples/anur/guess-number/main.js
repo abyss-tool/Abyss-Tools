@@ -21,8 +21,8 @@ function show(s, noteText) {
     { type: "status", label: "剩余范围", bind: "{range}" },
     { type: "status", label: "已猜几次", bind: "{count}" },
     { type: "row", items: [
-      { type: "button", label: "大了", action: "tooBig" },
-      { type: "button", label: "小了", action: "tooSmall" },
+      { type: "button", label: "大了", action: "too_big" },
+      { type: "button", label: "小了", action: "too_small" },
       { type: "button", label: "对了", action: "correct" }
     ] },
     { type: "button", label: "重新开始", action: "restart" },
@@ -34,13 +34,13 @@ function show(s, noteText) {
 var start = read();
 show(start, start.count === 0 ? "想一个 1 到 100 的整数，别告诉我，看我几次猜中" : "接着上次继续");
 
-anur.action("tooBig", function () {
+anur.action("too_big", function () {
   var s = read();
   if (!broken(s)) { s.hi = guessOf(s) - 1; s.count++; save(s); }
   show(s, broken(s) ? "前后回答对不上了，点重新开始再来" : "往小猜");
   return String(guessOf(s));
 });
-anur.action("tooSmall", function () {
+anur.action("too_small", function () {
   var s = read();
   if (!broken(s)) { s.lo = guessOf(s) + 1; s.count++; save(s); }
   show(s, broken(s) ? "前后回答对不上了，点重新开始再来" : "往大猜");

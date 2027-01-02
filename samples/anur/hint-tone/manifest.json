@@ -2,7 +2,7 @@
   "spec": 1,
   "id": "abyss.sample.hinttone",
   "name": "提示音与震动试听",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "kind": "toy",
   "runtime": "rhino",
   "entry": "main.js",
@@ -34,15 +34,6 @@
       ],
       "default": "beep"
     },
-    "durationMs": {
-      "type": "int",
-      "label": "时长",
-      "min": 50,
-      "max": 2000,
-      "step": 50,
-      "default": 300,
-      "unit": "毫秒"
-    },
     "pattern": {
       "type": "enum",
       "label": "震动强度",
@@ -54,6 +45,15 @@
         "double"
       ],
       "default": "medium"
+    },
+    "duration": {
+      "type": "int",
+      "label": "时长",
+      "min": 50,
+      "max": 2000,
+      "step": 50,
+      "default": 300,
+      "unit": "毫秒"
     }
   }
 }
