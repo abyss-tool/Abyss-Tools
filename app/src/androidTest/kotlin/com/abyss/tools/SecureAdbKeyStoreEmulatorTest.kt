@@ -3,6 +3,7 @@ package com.abyss.tools
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.abyss.tools.backend.SecureAdbKeyStore
 import com.abyss.tools.core.shell.wireless.AdbKey
+import com.abyss.tools.core.shell.wireless.AdbConnection
 import com.abyss.tools.core.shell.wireless.AdbKeyManager
 import com.abyss.tools.core.shell.wireless.SingleKeyX509KeyManager
 import com.abyss.tools.core.shell.wireless.WirelessAdb
@@ -27,6 +28,7 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -229,6 +231,67 @@ class SecureAdbKeyStoreEmulatorTest {
         )
     }
 
+    /**
+     * DL-029 合并后协议安全收尾：假设备逐字段验证客户端回送的 STLS——任一字段不合法都必须在
+     * TLS 握手之前拒绝（合法 AOSP 形态放行作对照）。
+     */
+    @Test
+    fun fakeDeviceRejectsInvalidClientStlsInsteadOfStartingTls() {
+        val valid = rawHeader(A_STLS, A_STLS_VERSION, 0, 0)
+        runFakeDevicePrelude { raw ->
+            raw.getOutputStream().apply { write(rawFrame(A_CNXN, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "host::features=shell_v2,cmd".toByteArray())); flush() }
+            DataInputStream(raw.getInputStream()).readFully(ByteArray(24))
+            raw.getOutputStream().apply { write(valid); flush() }
+        }.let { (enteredTls, failure) ->
+            assertTrue("合法 STLS 回送应放行到 TLS（实际 $failure）", enteredTls && failure == null)
+        }
+
+        val invalid = listOf(
+            "magic 错误" to rawFrame(A_STLS, A_STLS_VERSION, 0, magic = 0),
+            "command 错误（A_CNXN）" to rawFrame(A_CNXN, A_STLS_VERSION, 0),
+            "arg0 版本不符" to rawFrame(A_STLS, 0, 0),
+            "arg1 非零" to rawFrame(A_STLS, A_STLS_VERSION, 1),
+            "负载非空" to rawFrame(A_STLS, A_STLS_VERSION, 0, "x".toByteArray()),
+            "data_check 非零" to rawFrame(A_STLS, A_STLS_VERSION, 0, dataCheck = 5),
+            "帧头截断" to valid.copyOf(23),
+        )
+        for ((name, echo) in invalid) {
+            val (enteredTls, failure) = runFakeDevicePrelude { raw ->
+                raw.getOutputStream().apply { write(rawFrame(A_CNXN, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "host::features=shell_v2,cmd".toByteArray())); flush() }
+                DataInputStream(raw.getInputStream()).readFully(ByteArray(24))
+                raw.getOutputStream().apply { write(echo); flush() }
+                runCatching { raw.getInputStream().read() } // 等假设备拒绝并关闭
+            }
+            assertFalse("$name → 假设备不得进入 TLS 握手", enteredTls)
+            assertTrue("$name → 假设备应拒绝（实际 ${failure?.javaClass?.simpleName}）", failure != null)
+        }
+    }
+
+    /** 客户端不回送 STLS（重发 CNXN / 直接发 ClientHello 字节 / 直接关闭）→ 假设备在 TLS 之前拒绝。 */
+    @Test
+    fun fakeDeviceDoesNotEnterTlsWhenClientSkipsStlsEcho() {
+        val clientHello = byteArrayOf(0x16, 0x03, 0x01, 0x00, 0x28) + ByteArray(40)
+        val skips = listOf(
+            "重发 CNXN" to Pair({ raw: java.net.Socket -> raw.getOutputStream().apply { write(rawFrame(A_CNXN, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "host::features=shell_v2,cmd".toByteArray())); flush() } }, "客户端应回 STLS"),
+            "直接发 ClientHello" to Pair({ raw: java.net.Socket -> raw.getOutputStream().apply { write(clientHello); flush() } }, "magic 非法"),
+            "不发任何字节直接关闭" to Pair({ raw: java.net.Socket -> raw.shutdownOutput() }, ""),
+        )
+        for ((name, skip) in skips) {
+            val (action, fragment) = skip
+            val (enteredTls, failure) = runFakeDevicePrelude { raw ->
+                raw.getOutputStream().apply { write(rawFrame(A_CNXN, AdbConnection.VERSION, AdbConnection.MAX_PAYLOAD, "host::features=shell_v2,cmd".toByteArray())); flush() }
+                val stls = ByteArray(24)
+                DataInputStream(raw.getInputStream()).readFully(stls)
+                assertEquals("设备应先发合法 STLS", rawHeader(A_STLS, A_STLS_VERSION, 0, 0).toList(), stls.toList())
+                action(raw)
+                runCatching { raw.getInputStream().read() }
+            }
+            assertFalse("$name → 假设备不得进入 TLS 握手", enteredTls)
+            assertTrue("$name → 假设备应拒绝（实际 ${failure?.javaClass?.simpleName}）", failure != null)
+            assertTrue("$name → 拒绝原因应含「$fragment」，实际 $failure", failure.toString().contains(fragment))
+        }
+    }
+
     // ── 服务端装配（复审 F-A：KeyManagerFactory，镜像 JVM 互通测试写法）──────────
 
     /** TLS 1.3 服务端：服务器证书由 KeyManagerFactory 提供；needClientAuth 时校验客户端证书。 */
@@ -299,10 +362,10 @@ class SecureAdbKeyStoreEmulatorTest {
                     val plainIn = DataInputStream(raw.getInputStream())
                     val plainOut = BufferedOutputStream(raw.getOutputStream())
                     val connect = readPacket(plainIn)
-                    check(connect.arg1 == com.abyss.tools.core.shell.wireless.AdbConnection.MAX_PAYLOAD) { "前奏 CNXN maxdata 不符" }
-                    writePacket(plainOut, 0x534c5453, 0x01000000, 0, ByteArray(0)) // STLS
-                    // 与真实 adbd 同序：收到客户端回的 STLS 才开始 TLS 握手，否则这 24 字节会被当成 ClientHello
-                    check(readPacket(plainIn).command == 0x534c5453) { "客户端应回 STLS" }
+                    check(connect.command == A_CNXN && connect.arg1 == AdbConnection.MAX_PAYLOAD) { "前奏 CNXN 不符" }
+                    writePacket(plainOut, A_STLS, A_STLS_VERSION, 0, ByteArray(0)) // STLS
+                    // 与真实 adbd 同序：收到客户端回的 STLS **且全字段合法** 才开始 TLS 握手，否则这 24 字节会被当成 ClientHello
+                    expectStlsEcho(plainIn)
                     val socket = serverContext.socketFactory.createSocket(raw, "127.0.0.1", raw.port, false) as SSLSocket
                     socket.use {
                         socket.useClientMode = false
@@ -354,8 +417,12 @@ class SecureAdbKeyStoreEmulatorTest {
         override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
     }
 
-    private class DevicePacket(val command: Int, val arg0: Int, val arg1: Int, val payload: ByteArray)
+    private class DevicePacket(val command: Int, val arg0: Int, val arg1: Int, val dataCheck: Int, val payload: ByteArray)
 
+    /**
+     * 测试侧读包，与生产 [AdbConnection] 及 adbd `check_header` + `FdConnection::Read` 同判据：
+     * magic 必须等于 command ^ 0xffffffff；长度越界（含负数）必须在分配负载之前拦截。
+     */
     private fun readPacket(input: DataInputStream): DevicePacket {
         val header = ByteArray(24)
         input.readFully(header)
@@ -364,12 +431,64 @@ class SecureAdbKeyStoreEmulatorTest {
         val arg0 = buffer.int
         val arg1 = buffer.int
         val length = buffer.int
-        buffer.int // data_check
+        val dataCheck = buffer.int
         val magic = buffer.int
         check(magic == command.inv()) { "包头 magic 非法：command=0x%08x magic=0x%08x".format(command, magic) }
+        check(length in 0..AdbConnection.MAX_PAYLOAD) { "负载长度非法：$length（adbd 在分配前拦截）" }
         val payload = ByteArray(length)
         input.readFully(payload)
-        return DevicePacket(command, arg0, arg1, payload)
+        return DevicePacket(command, arg0, arg1, dataCheck, payload)
+    }
+
+    /**
+     * 假设备对客户端回送 STLS 的判据——不再只看 command。与 adbd 收到 A_STLS 的真实路径同构并加严：
+     * 帧头 magic 正确、command = A_STLS、arg0 = A_STLS_VERSION、arg1 = 0、空负载、data_check = 0
+     * （AOSP `send_tls_request` 空负载帧的发出侧不变量）。任一不符即拒绝，不进入 TLS。
+     */
+    private fun expectStlsEcho(input: DataInputStream) {
+        val echo = readPacket(input)
+        check(echo.command == A_STLS) { "客户端应回 STLS，实际 0x%08x".format(echo.command) }
+        check(echo.arg0 == A_STLS_VERSION) { "客户端 STLS arg0 应为 A_STLS_VERSION 0x%08x，实际 0x%08x".format(A_STLS_VERSION, echo.arg0) }
+        check(echo.arg1 == 0) { "客户端 STLS arg1 应为 0，实际 0x%08x".format(echo.arg1) }
+        check(echo.payload.isEmpty()) { "客户端 STLS 应为空负载，实际 ${echo.payload.size} 字节" }
+        check(echo.dataCheck == 0) { "客户端 STLS data_check 应为 0（空负载帧语义），实际 0x%08x".format(echo.dataCheck) }
+    }
+
+    /** 原始 amessage 帧头（字段可任意构造——用于破坏单个字段的负例）。 */
+    private fun rawHeader(command: Int, arg0: Int, arg1: Int, length: Int, dataCheck: Int = 0, magic: Int = command.inv()): ByteArray =
+        ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN).putInt(command).putInt(arg0).putInt(arg1).putInt(length).putInt(dataCheck).putInt(magic).array()
+
+    /** 原始 amessage 帧：帧头 + 负载（data_check 默认按 AOSP 字节求和）。 */
+    private fun rawFrame(command: Int, arg0: Int, arg1: Int, payload: ByteArray = ByteArray(0), dataCheck: Int = AdbConnection.checksum(payload), magic: Int = command.inv()): ByteArray =
+        rawHeader(command, arg0, arg1, payload.size, dataCheck, magic) + payload
+
+    /**
+     * 假设备前奏驱动器：CNXN 校验 → 发 STLS（AOSP `send_tls_request` 形态）→ [expectStlsEcho] →
+     * 通过才标记「进入 TLS」（真实假设备在此处才 createSocket + startHandshake）。
+     * [clientAction] 在原始 socket 上扮演任意客户端。返回（是否进入 TLS、假设备侧失败原因）。
+     */
+    private fun runFakeDevicePrelude(clientAction: (java.net.Socket) -> Unit): Pair<Boolean, Throwable?> {
+        val server = ServerSocket(0)
+        val enteredTls = arrayOf(false)
+        val failure = arrayOf<Throwable?>(null)
+        val device = Thread {
+            runCatching {
+                server.accept().use { raw ->
+                    raw.soTimeout = 10_000
+                    val plainIn = DataInputStream(raw.getInputStream()) // 无缓冲精确读：不预读后续字节
+                    val connect = readPacket(plainIn)
+                    check(connect.command == A_CNXN && connect.arg1 == AdbConnection.MAX_PAYLOAD) { "前奏 CNXN 不符" }
+                    raw.getOutputStream().apply { write(rawHeader(A_STLS, A_STLS_VERSION, 0, 0)); flush() }
+                    expectStlsEcho(plainIn)
+                    enteredTls[0] = true
+                }
+            }.onFailure { failure[0] = it }
+        }
+        device.start()
+        java.net.Socket("127.0.0.1", server.localPort).use { raw -> raw.soTimeout = 10_000; clientAction(raw) }
+        device.join(10_000)
+        server.close()
+        return enteredTls[0] to failure[0]
     }
 
     private fun writePacket(output: BufferedOutputStream, command: Int, arg0: Int, arg1: Int, payload: ByteArray) {
@@ -395,5 +514,10 @@ class SecureAdbKeyStoreEmulatorTest {
         /** 测试别名——与生产别名隔离，避免触碰真实配对状态（复审 F-13 硬性要求）。 */
         private const val TEST_ALIAS: String = "test-abyss-adb-wireless"
         private const val SERVER_PASSWORD: String = "server"
+
+        /** adb.h：A_CNXN / A_STLS 与 `A_STLS_VERSION`（A11 ↔ mainline 同值）。 */
+        private const val A_CNXN: Int = 0x4e584e43
+        private const val A_STLS: Int = 0x534c5453
+        private const val A_STLS_VERSION: Int = 0x01000000
     }
 }
