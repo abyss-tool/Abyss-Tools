@@ -1108,6 +1108,9 @@ fun AbyssRoot(
                                     onOpenThemeHub = { backStack.push(Screen.ThemeHub) },
                                     announcements = registry.announcements,
                                     githubAuth = registry.githubAuth,
+                                    onOpenAccountSection = {
+                                        backStack.push(Screen.SettingsSection(SettingsSections.ACCOUNT))
+                                    },
                                 )
 
                                 // 主题中心（设置 → 界面 → 主题汇聚页）与主题设置页
