@@ -177,6 +177,19 @@ class LiquidDropMotionTest {
     }
 
     @Test
+    fun `impact gain scales the squash`() {
+        // LG-NAV-003 触碰弹性：0 = 不压扁，2 = 加倍；NaN 视为 1；越界实夹。
+        val strideOverSlot = 74f / 70f
+        val base = resolveDropSquash(0f, strideOverSlot, 1f)
+        assertEquals(1f, resolveDropSquash(0f, strideOverSlot, 1f, 0f), 1e-6f)
+        assertEquals(base, resolveDropSquash(0f, strideOverSlot, 1f, Float.NaN), 1e-6f)
+        val doubled = resolveDropSquash(0f, strideOverSlot, 1f, 2f)
+        assertEquals(2f * (1f - base), 1f - doubled, 1e-5f)
+        assertEquals(doubled, resolveDropSquash(0f, strideOverSlot, 1f, 9f), 1e-6f)
+        assertTrue(doubled < base && base < 1f)
+    }
+
+    @Test
     fun `max stretch honours the not too long feedback`() {
         assertEquals(0.6f, MAX_STRETCH_SLOTS, 0f)
         val profile = resolveMotionProfile(resolveDropSpec(LiquidDropStyle.BEAD))

@@ -189,7 +189,7 @@ private fun AppearanceDetailEntryCard(
                     AppearanceDetailPages.GLASS ->
                         String.format(Locale.ROOT, "%.1f×", settings.glassIntensity)
                     AppearanceDetailPages.LIQUID_NAV ->
-                        if (settings.liquidNavBarEnabled) "实验版已启用" else "实验版"
+                        if (settings.liquidNav.enabled) "实验版已启用" else "实验版"
                     // N-ICON-002：图标区徽章自定义态感知（偏好缓存口径）
                     else -> if (settings.iconCustomMode) "自定义" else settings.launcherIcon.label
                 },

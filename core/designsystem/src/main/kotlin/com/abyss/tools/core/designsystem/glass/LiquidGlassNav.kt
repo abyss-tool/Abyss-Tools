@@ -16,6 +16,10 @@ package com.abyss.tools.core.designsystem.glass
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
@@ -23,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.abyss.tools.core.designsystem.component.AbyssIcons
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.hazeSource
 import com.abyss.tools.core.designsystem.theme.LocalMonoTheme
@@ -51,7 +56,44 @@ object LiquidNavDefaults {
     const val RIM_GAIN = 1f
     /** 图标透镜默认开启。 */
     const val ICON_LENS = true
+
+    // ── LG-NAV-003 · 更多调优与新特性（滑杆值 0..1，默认居中 = 档位基准）──
+    /** 染色强度滑杆值：0.5 → 材质层增益 ×1（最左 → ×0.25，最右 → ×2；规格内钳位 0.25..2）。 */
+    const val TINT = 0.5f
+    /** 液滴大小滑杆值：0.5 → ×1（0 → ×0.85，1 → ×1.15；钳位 0.8..1.2）。 */
+    const val DROP_SIZE = 0.5f
+    /** 图标放大加成滑杆值：0 → 不加成，1 → +25%。 */
+    const val MAGNIFY = 0f
+    /** 触碰弹性滑杆值：0.5 → 冲量 ×1（0 → 不压扁，1 → ×2；钳位 0..2）。 */
+    const val IMPACT = 0.5f
+    /** 标签模式默认：图标 + 文字。 */
+    val LABELS: LiquidNavLabelMode = LiquidNavLabelMode.ICON_LABEL
+    /** 换页触感反馈默认关闭（新特性，用户自开）。 */
+    const val HAPTICS = false
 }
+
+/** 液态玻璃导航栏标签模式。 */
+enum class LiquidNavLabelMode { ICON_LABEL, ICON }
+
+/** 偏好 id → 标签模式（未知 / 空 id fail-closed 回默认）。 */
+fun resolveLiquidNavLabelMode(id: String?): LiquidNavLabelMode =
+    LiquidNavLabelMode.entries.firstOrNull { it.name == id } ?: LiquidNavDefaults.LABELS
+
+/** 染色倍率（档位基准 × 本倍率）；NaN → 1。 */
+internal fun resolveLiquidTintGain(slider: Float): Float =
+    (if (slider.isFinite()) slider else LiquidNavDefaults.TINT).coerceIn(0f, 1f) * 2f
+
+/** 液滴尺寸倍率；NaN → 1。 */
+internal fun resolveLiquidDropScale(slider: Float): Float =
+    0.85f + 0.3f * (if (slider.isFinite()) slider else LiquidNavDefaults.DROP_SIZE).coerceIn(0f, 1f)
+
+/** 图标放大加成（叠加在档位基准之上）；NaN → 0。 */
+internal fun resolveLiquidMagnifyGain(slider: Float): Float =
+    0.25f * (if (slider.isFinite()) slider else LiquidNavDefaults.MAGNIFY).coerceIn(0f, 1f)
+
+/** 触碰冲量倍率；NaN → 1。 */
+internal fun resolveLiquidImpactGain(slider: Float): Float =
+    (if (slider.isFinite()) slider else LiquidNavDefaults.IMPACT).coerceIn(0f, 1f) * 2f
 
 /** 偏好 id → 外观档（未知 / 空 id fail-closed 回默认档；设置持久化用 name）。 */
 fun resolveLiquidContainerStyle(id: String?): LiquidContainerStyle =
@@ -66,6 +108,11 @@ data class LiquidNavTuning(
     val iconLensStrength: Float = LiquidNavDefaults.ICON_LENS_STRENGTH,
     val fluidity: Float = LiquidNavDefaults.FLUIDITY,
     val rimGain: Float = LiquidNavDefaults.RIM_GAIN,
+    /** LG-NAV-003：染色强度 / 液滴大小 / 图标放大加成 / 触碰弹性（滑杆值 0..1）。 */
+    val tint: Float = LiquidNavDefaults.TINT,
+    val dropSize: Float = LiquidNavDefaults.DROP_SIZE,
+    val magnify: Float = LiquidNavDefaults.MAGNIFY,
+    val impact: Float = LiquidNavDefaults.IMPACT,
 ) {
     companion object {
         val Default = LiquidNavTuning()
@@ -129,6 +176,9 @@ class LiquidGlassNavLink internal constructor(
     val container: LiquidContainerStyle,
     val drop: LiquidDropStyle,
     val iconLens: Boolean,
+    /** LG-NAV-003：标签模式 / 换页触感反馈。 */
+    val labelMode: LiquidNavLabelMode = LiquidNavDefaults.LABELS,
+    val haptics: Boolean = LiquidNavDefaults.HAPTICS,
     internal val containerSpec: LiquidContainerSpec,
     internal val dropSpec: LiquidDropSpec,
 ) {
@@ -190,10 +240,12 @@ fun rememberLiquidGlassNavLink(
     drop: LiquidDropStyle = LiquidNavDefaults.DROP,
     iconLens: Boolean = LiquidNavDefaults.ICON_LENS,
     tuning: LiquidNavTuning = LiquidNavTuning.Default,
+    labels: LiquidNavLabelMode = LiquidNavDefaults.LABELS,
+    haptics: Boolean = LiquidNavDefaults.HAPTICS,
 ): LiquidGlassNavLink? {
     if (!enabled) return null
     val state = rememberHazeState()
-    return remember(state, glassEnabled, container, drop, iconLens, tuning) {
+    return remember(state, glassEnabled, container, drop, iconLens, tuning, labels, haptics) {
         // 玻璃总闸关闭 = 实底档：不挂采样节点（无消费方即无录制）。
         val source = if (glassEnabled) Modifier.hazeSource(state) else Modifier
         LiquidGlassNavLink(
@@ -203,8 +255,50 @@ fun rememberLiquidGlassNavLink(
             container = container,
             drop = drop,
             iconLens = iconLens,
-            containerSpec = resolveContainerSpec(container, tuning.clarity, tuning.rimGain),
-            dropSpec = resolveDropSpec(drop, tuning.iconLensStrength, tuning.fluidity),
+            labelMode = labels,
+            haptics = haptics,
+            containerSpec = resolveContainerSpec(container, tuning.clarity, tuning.rimGain, resolveLiquidTintGain(tuning.tint)),
+            dropSpec = resolveDropSpec(
+                drop,
+                tuning.iconLensStrength,
+                tuning.fluidity,
+                resolveLiquidDropScale(tuning.dropSize),
+                resolveLiquidMagnifyGain(tuning.magnify),
+                resolveLiquidImpactGain(tuning.impact),
+            ),
         )
     }
 }
+
+/**
+ * 设置页实时预览：以同一链接规格渲染实验栏（独立管线——未挂画布，点按 / 拖动只改预览选中）。
+ * 调用方负责给它一块带采样源（[LiquidGlassNavLink.source]）的背景。
+ */
+@Composable
+fun LiquidNavPreviewBar(
+    link: LiquidGlassNavLink,
+    modifier: Modifier = Modifier,
+    items: List<AbyssNavItem> = rememberLiquidNavPreviewItems(),
+) {
+    var selected by rememberSaveable { mutableIntStateOf(0) }
+    AbyssLiquidGlassBar(
+        link = link,
+        items = items,
+        selectedIndex = selected.coerceIn(0, (items.size - 1).coerceAtLeast(0)),
+        onSelect = { selected = it },
+        modifier = modifier,
+        pagerSync = null,
+    )
+}
+
+/** 预览用的四个导航项（与底栏同图标语汇：仪表盘 / 功能 / 插件 / 设置）。 */
+@Composable
+internal fun rememberLiquidNavPreviewItems(): List<AbyssNavItem> =
+    remember {
+        listOf(
+            AbyssNavItem(AbyssIcons.icon("dashboard"), "仪表盘"),
+            AbyssNavItem(AbyssIcons.icon("explore"), "功能"),
+            AbyssNavItem(AbyssIcons.icon("extension"), "插件"),
+            AbyssNavItem(AbyssIcons.icon("settings"), "设置"),
+        )
+    }

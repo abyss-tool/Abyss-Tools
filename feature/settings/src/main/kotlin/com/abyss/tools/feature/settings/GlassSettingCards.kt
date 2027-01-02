@@ -114,7 +114,7 @@ internal fun GlassIntensityCard(settings: SettingsRepository) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(18.dp)) {
-            if (settings.liquidNavBarEnabled) {
+            if (settings.liquidNav.enabled) {
                 // LG-NAV-002：实验栏启用时原版栏被整栏替换 —— 本页只管原版栏，实验栏调校在专属页。
                 GlassSafeModeBanner(
                     text = "实验版导航栏已启用：本页只调校原版栏，实验栏的开关 / 外观 / 透镜在「液态玻璃导航栏」页", // keep-text: 实验栏接管下调校归属必须可解释
@@ -128,7 +128,7 @@ internal fun GlassIntensityCard(settings: SettingsRepository) {
                 GlassSafeModeBanner(
                     text = "渲染安全模式已启用：为保主壳可用，玻璃效果已整体降级，本页调校暂不生效；正常使用一段时间自动恢复，或到 设置 → 诊断 立即重置", // keep-text: 断路器降级状态反馈（FROSTED 档）——调校不生效必须可解释 + 可自愈路径
                 )
-            } else if (!LocalGlassSamplingLive.current && !settings.liquidNavBarEnabled) {
+            } else if (!LocalGlassSamplingLive.current && !settings.liquidNav.enabled) {
                 // 采样链降级横幅（用户反馈「玻璃与液滴面板选项无法生效」）：
                 // 透传态壁纸镜像不可得（动态壁纸无快照 / OEM 拒读）或系统低于
                 // Android 12 时，底栏整条玻璃链回落 M3 卡面 —— 滑杆全部失效

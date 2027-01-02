@@ -224,9 +224,12 @@ internal fun resolveContainerSpec(
     style: LiquidContainerStyle,
     clarity: Float = DEFAULT_CLARITY,
     rimGain: Float = 1f,
+    tintGain: Float = 1f,
 ): LiquidContainerSpec {
     val c = if (clarity.isFinite()) clarity.coerceIn(0f, 1f) else DEFAULT_CLARITY
     val rim = if (rimGain.isFinite()) rimGain.coerceIn(0f, 2f) else 1f
+    // 染色强度：档位基准增益 × 调校倍率（Beer–Lambert 薄膜不透明度不变，只改材质层用多少）。
+    val tint = if (tintGain.isFinite()) tintGain.coerceIn(0.25f, 2f) else 1f
     val slab: GlassSlab
     val height: Dp
     val shape: ContinuousRoundedCornerShape
@@ -281,7 +284,7 @@ internal fun resolveContainerSpec(
         height = height,
         shape = shape,
         blurDp = blur,
-        tintGain = tintGain,
+        tintGain = tintGain * tint,
         refractionStrength = slab.refractionStrength(blur, band),
         displacementDp = slab.displacementDp().toFloat().dp,
         edgeBandDp = band.toFloat().dp,
@@ -323,6 +326,8 @@ internal data class LiquidDropSpec(
     val pressScaleY: Float,
     val pressLight: Float,
     val pressRefraction: Float,
+    /** 触碰冲量倍率（0 = 不压扁，1 = 基准，2 = 最明显）。 */
+    val impactGain: Float = 1f,
 )
 
 /** 默认清晰度（主流「清、薄」：悬浮胶囊 ≈4dp 微模糊）；公开默认值见 [LiquidNavDefaults]。 */
@@ -337,9 +342,16 @@ internal fun resolveDropSpec(
     style: LiquidDropStyle,
     lensStrength: Float = DEFAULT_ICON_LENS_STRENGTH,
     fluidity: Float = DEFAULT_FLUIDITY,
+    sizeScale: Float = 1f,
+    magnifyGain: Float = 0f,
+    impactGain: Float = 1f,
 ): LiquidDropSpec {
     val lens = if (lensStrength.isFinite()) lensStrength.coerceIn(0f, 1f) else DEFAULT_ICON_LENS_STRENGTH
     val fluid = if (fluidity.isFinite()) fluidity.coerceIn(0f, 1f) else DEFAULT_FLUIDITY
+    // LG-NAV-003：尺寸等比缩放（几何相似 → 折射角不变，环带 / 位移随尺度）/ 图标放大加成 / 触碰冲量倍率。
+    val scale = if (sizeScale.isFinite()) sizeScale.coerceIn(0.8f, 1.2f) else 1f
+    val magnify = if (magnifyGain.isFinite()) magnifyGain.coerceIn(0f, 0.25f) else 0f
+    val impact = if (impactGain.isFinite()) impactGain.coerceIn(0f, 2f) else 1f
     val slab: GlassSlab
     val height: Dp
     val blur: Double
@@ -384,31 +396,41 @@ internal fun resolveDropSpec(
             pressScaleY = 0.97f
         }
     }
-    val band = slab.edgeBandDp(LiquidOptics.LENS_VISIBLE_SHIFT_DP)
+    val scaled = slab.copy(
+        chordDp = slab.chordDp * scale.toDouble(),
+        centreThicknessDp = slab.centreThicknessDp * scale.toDouble(),
+        edgeThicknessDp = slab.edgeThicknessDp * scale.toDouble(),
+    )
+    val slabHeight = height * scale
+    // 几何相似：可见位移阈值随尺度等比，否则环带会超线性变宽（阈值固定时 ×1.2 的液滴环带变 ×1.225），
+    // 折射强度按（1 − 模糊 / 环带）折减也不再不变；阈值同比 → 整颗液滴是基准光学的等比副本。
+    val band = scaled.edgeBandDp(LiquidOptics.LENS_VISIBLE_SHIFT_DP * scale.toDouble())
     val halo = style == LiquidDropStyle.HALO
     // 液感：0 = 基准比值 × 0.6（紧致）→ 1 = × 1.6（最液态）；默认 1.0 恒等。
     val tail = (tailRatio * (0.6f + fluid)).coerceIn(0.5f, 4f)
     return LiquidDropSpec(
         style = style,
-        height = height,
-        blurDp = blur,
+        height = slabHeight,
+        // 模糊随尺度等比：环带同比 → 折射强度按（1 − 模糊 / 环带）折减，强度不随尺寸变。
+        blurDp = blur * scale.toDouble(),
         tintAlpha = tintAlpha,
         // 光晕档不做折射（纯柔光薄膜）；折射强度按（1 − 模糊占比）折减。
-        refractionStrength = if (halo) 0f else slab.refractionStrength(blur, band),
-        displacementDp = if (halo) 0.dp else slab.displacementDp().toFloat().dp,
+        refractionStrength = if (halo) 0f else scaled.refractionStrength(blur * scale.toDouble(), band),
+        displacementDp = if (halo) 0.dp else scaled.displacementDp().toFloat().dp,
         edgeBandDp = band.toFloat().dp,
-        depth = slab.depth,
-        chroma = if (halo) 0f else slab.chroma(chromaScale),
-        rimIntensity = if (halo) 0.3f else slab.specular(LiquidOptics.SPECULAR_GAIN_LIGHT) + 0.4f,
-        specular = if (halo) 0.2f else slab.specular(LiquidOptics.SPECULAR_GAIN_LIGHT),
-        iconMagnification = magnification,
+        depth = scaled.depth,
+        chroma = if (halo) 0f else scaled.chroma(chromaScale),
+        rimIntensity = if (halo) 0.3f else scaled.specular(LiquidOptics.SPECULAR_GAIN_LIGHT) + 0.4f,
+        specular = if (halo) 0.2f else scaled.specular(LiquidOptics.SPECULAR_GAIN_LIGHT),
+        iconMagnification = magnification + magnify,
         iconLensRefraction = 0.75f * lens,
-        iconLensChroma = (LiquidOptics.dispersionRatio(slab.rimIncidenceDeg) * LiquidOptics.LENS_CHROMA_EXAGGERATION * lens).toFloat().coerceIn(0f, 1f),
+        iconLensChroma = (LiquidOptics.dispersionRatio(scaled.rimIncidenceDeg) * LiquidOptics.LENS_CHROMA_EXAGGERATION * lens).toFloat().coerceIn(0f, 1f),
         tailFrequencyRatio = tail,
         pressScaleX = pressScaleX,
         pressScaleY = pressScaleY,
         pressLight = 0.8f,
         pressRefraction = 1.3f,
+        impactGain = impact,
     )
 }
 

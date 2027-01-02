@@ -101,4 +101,36 @@ class LiquidGlassNavTest {
         assertEquals(resolveContainerSpec(LiquidContainerStyle.FLOATING).blurDp, resolveContainerSpec(LiquidContainerStyle.FLOATING, LiquidNavTuning.Default.clarity, LiquidNavTuning.Default.rimGain).blurDp, 0.0)
     }
 
+
+    @Test
+    fun `slider mappings centre on the style base`() {
+        // LG-NAV-003：滑杆 0..1，默认居中 = 档位基准；NaN 回默认。
+        assertEquals(1f, resolveLiquidTintGain(0.5f), 1e-6f)
+        assertEquals(0f, resolveLiquidTintGain(0f), 1e-6f)
+        assertEquals(2f, resolveLiquidTintGain(1f), 1e-6f)
+        assertEquals(1f, resolveLiquidTintGain(Float.NaN), 1e-6f)
+        assertEquals(1f, resolveLiquidDropScale(0.5f), 1e-6f)
+        assertEquals(0.85f, resolveLiquidDropScale(0f), 1e-6f)
+        assertEquals(1.15f, resolveLiquidDropScale(1f), 1e-6f)
+        assertEquals(1f, resolveLiquidDropScale(Float.NaN), 1e-6f)
+        assertEquals(0f, resolveLiquidMagnifyGain(LiquidNavDefaults.MAGNIFY), 1e-6f)
+        assertEquals(0.25f, resolveLiquidMagnifyGain(1f), 1e-6f)
+        assertEquals(0f, resolveLiquidMagnifyGain(Float.NaN), 1e-6f)
+        assertEquals(1f, resolveLiquidImpactGain(LiquidNavDefaults.IMPACT), 1e-6f)
+        assertEquals(0f, resolveLiquidImpactGain(0f), 1e-6f)
+        assertEquals(2f, resolveLiquidImpactGain(1f), 1e-6f)
+        assertEquals(1f, resolveLiquidImpactGain(Float.NaN), 1e-6f)
+        assertEquals(LiquidNavDefaults.TINT, LiquidNavTuning.Default.tint, 0f)
+        assertEquals(LiquidNavDefaults.DROP_SIZE, LiquidNavTuning.Default.dropSize, 0f)
+        assertEquals(LiquidNavDefaults.MAGNIFY, LiquidNavTuning.Default.magnify, 0f)
+        assertEquals(LiquidNavDefaults.IMPACT, LiquidNavTuning.Default.impact, 0f)
+    }
+
+    @Test
+    fun `label mode resolves fail closed`() {
+        assertEquals(LiquidNavLabelMode.ICON_LABEL, resolveLiquidNavLabelMode(null))
+        assertEquals(LiquidNavLabelMode.ICON, resolveLiquidNavLabelMode("ICON"))
+        assertEquals(LiquidNavDefaults.LABELS, resolveLiquidNavLabelMode("unknown"))
+        assertEquals(2, LiquidNavLabelMode.entries.size)
+    }
 }
