@@ -1,0 +1,26 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.devstate",
+  "name": "开发者状态速查",
+  "version": "1.0.0",
+  "kind": "tool",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": [
+    "ui.toast",
+    "settings.global.read",
+    "settings.secure.read"
+  ],
+  "triggers": [
+    "manual"
+  ],
+  "author": {
+    "name": "Abyss 示例",
+    "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc="
+  },
+  "selftest": "selftest.js",
+  "fallback": {
+    "on": "settings.global.read",
+    "do": "degrade"
+  }
+}

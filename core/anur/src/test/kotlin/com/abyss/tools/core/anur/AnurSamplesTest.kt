@@ -279,4 +279,177 @@ class AnurSamplesTest {
         assertTrue(toasts.single().contains("演示模式"))
         assertTrue(renders.single().contains("需要 Shizuku 或 Root"))
     }
+
+    /** 带内存键值存储的假宿主（猜数字把进度存进 store，关掉再打开要能接着猜）。 */
+    private class MapStoreHost(
+        override val moduleId: String,
+        override val moduleVersion: String,
+        override val params: Map<String, String>,
+        private val answers: Map<String, Any?> = emptyMap(),
+    ) : AnurScriptHost {
+        val caps = ArrayList<Pair<String, Map<String, Any?>>>()
+        val toasts = ArrayList<String>()
+        val states = ArrayList<String>()
+        val store = HashMap<String, String>()
+        override val faceId: String? get() = "main"
+        override val degrade: AnurDegradeInfo? get() = null
+        override fun cap(tag: String, args: Map<String, Any?>): Any? {
+            caps += tag to args
+            return answers[(args["key"] ?: args["package"]).toString()]
+        }
+        override fun log(text: String) = Unit
+        override fun emit(event: String, payload: Any?) = Unit
+        override fun subscribe(event: String): String? = null
+        override fun storeGet(key: String): String? = store[key]
+        override fun storeSet(key: String, value: String?): String? {
+            if (value == null) store.remove(key) else store[key] = value
+            return null
+        }
+        override fun httpFetch(method: String, url: String, headers: Map<String, String>, body: String?): String? = null
+        override fun toast(text: String) { toasts += text }
+        override fun render(cardJson: String) = Unit
+        override fun uiState(patchJson: String) { states += patchJson }
+        override fun notify(title: String, text: String) = Unit
+    }
+
+    private fun readyPkg(file: String): AnurPackage? {
+        val dir = samplesDir() ?: return null
+        val f = File(dir, file)
+        if (!f.isFile) return null
+        return (AnurPackageLoader.load(f.readBytes(), AnurPinTable { true }) as AnurLoadResult.Ready).pkg
+    }
+
+    @Test
+    fun `官方示例 hint-tone：按参数播放与震动，连播固定五个按键音`() {
+        val manifest = loadSample("hint-tone.anur") ?: return
+        assertEquals("abyss.sample.hinttone", manifest.id)
+        assertEquals("kind 是 toy", "toy", manifest.kind)
+        val pkg = readyPkg("hint-tone.anur")!!
+
+        val host = RecordingHost(manifest.id, manifest.version, mapOf("tone" to "ack", "durationMs" to "300", "pattern" to "tick"))
+        val rt = AnurScriptRuntime(host, clock = { 0L })
+        val load = rt.load(pkg.text("main.js")!!, "main.js")
+        assertTrue("hint-tone 入口应当载入成功，实际：${load.error}", load.ok)
+        assertTrue("应当注册三个动作，实际：${rt.actions}", setOf("playTone", "haptic", "keypad").all { it in rt.actions })
+        assertTrue("打开会话不应调用任何能力，实际：${host.caps}", host.caps.isEmpty())
+
+        val tone = rt.runAction("playTone")
+        assertTrue("playTone 应当跑通，实际：${tone.error}", tone.ok)
+        assertEquals("确认音", tone.value)
+        val call = host.caps.last()
+        assertEquals("media.tone", call.first)
+        assertEquals("ack", call.second["tone"].toString())
+        assertEquals(300, call.second["durationMs"].toString().toDoubleOrNull()?.toInt() ?: -1)
+
+        val haptic = rt.runAction("haptic")
+        assertTrue(haptic.ok)
+        assertEquals("震动：轻点", haptic.value)
+        assertEquals("tick", host.caps.last().second["pattern"].toString())
+
+        val keypad = rt.runAction("keypad")
+        assertTrue(keypad.ok)
+        assertEquals("连播 5 个", keypad.value)
+        val dtmf = host.caps.filter { it.first == "media.tone" && it.second["tone"].toString().startsWith("dtmf") }
+        assertEquals(5, dtmf.size)
+        assertEquals("只会用到 media.tone 与 ui.haptic 两项 L0 能力", setOf("media.tone", "ui.haptic"), host.caps.map { it.first }.toSet())
+    }
+
+    @Test
+    fun `官方示例 guess-number：二分法七次内猜中，重新开始后回到 1 到 100`() {
+        val manifest = loadSample("guess-number.anur") ?: return
+        assertEquals("abyss.sample.guess", manifest.id)
+        assertEquals("kind 是 game", "game", manifest.kind)
+        val pkg = readyPkg("guess-number.anur")!!
+
+        val secret = 73
+        val host = MapStoreHost(manifest.id, manifest.version, emptyMap())
+        val rt = AnurScriptRuntime(host, clock = { 0L })
+        val load = rt.load(pkg.text("main.js")!!, "main.js")
+        assertTrue("guess-number 入口应当载入成功，实际：${load.error}", load.ok)
+        assertTrue("第一次显示的猜测是 50", host.states.last().contains("\"guess\":50"))
+
+        var steps = 0
+        while (steps < 10) {
+            val lo = host.store["lo"]?.toInt() ?: 1
+            val hi = host.store["hi"]?.toInt() ?: 100
+            val guess = (lo + hi) / 2
+            val result = if (guess == secret) rt.runAction("correct") else if (guess > secret) rt.runAction("tooBig") else rt.runAction("tooSmall")
+            assertTrue("动作应当跑通，实际：${result.error}", result.ok)
+            steps++
+            if (guess == secret) break
+        }
+        assertTrue("二分法最多 7 次，实际 $steps 次", steps <= 7)
+        assertTrue("猜中要弹提示，实际：${host.toasts}", host.toasts.last().contains("猜中了"))
+        assertTrue("提示里要写明用了几次，实际：${host.toasts}", host.toasts.last().contains("我用了 $steps 次"))
+
+        val reset = rt.runAction("restart")
+        assertTrue(reset.ok)
+        assertTrue("重新开始后回到 1 到 100，实际：${host.states.last()}", host.states.last().contains("\"range\":\"1 ~ 100\""))
+    }
+
+    @Test
+    fun `官方示例 dev-state：分两组只读设置；降级时说明原因`() {
+        val manifest = loadSample("dev-state.anur") ?: return
+        assertEquals("abyss.sample.devstate", manifest.id)
+        assertTrue("只声明只读能力，实际：${manifest.capabilities}", manifest.capabilities.all { it.endsWith(".read") || it == "ui.toast" })
+        val pkg = readyPkg("dev-state.anur")!!
+
+        val answers = mapOf(
+            "adb_enabled" to "1", "adb_wifi_enabled" to null, "development_settings_enabled" to "1",
+            "stay_on_while_plugged_in" to "0", "low_power" to "0", "location_mode" to "3", "boot_count" to "42",
+        )
+        val host = MapStoreHost(manifest.id, manifest.version, emptyMap(), answers)
+        val rt = AnurScriptRuntime(host, clock = { 0L })
+        assertTrue(rt.load(pkg.text("main.js")!!, "main.js").ok)
+        assertTrue("打开会话不读任何设置，实际：${host.caps}", host.caps.isEmpty())
+
+        assertTrue(rt.runAction("devOptions").ok)
+        assertEquals(listOf("adb_enabled", "adb_wifi_enabled", "development_settings_enabled"), host.caps.map { it.second["key"].toString() })
+        val first = host.states.last()
+        assertTrue("USB 调试应显示已开启，实际：$first", first.contains("\"adb\":\"已开启\""))
+        assertTrue("未设置要如实显示，实际：$first", first.contains("\"adbwifi\":\"未设置\""))
+
+        assertTrue(rt.runAction("powerAndLocation").ok)
+        assertEquals(7, host.caps.size)
+        assertTrue("位置模式走 secure 命名空间", host.caps.any { it.first == "settings.secure.read" && it.second["key"] == "location_mode" })
+        val second = host.states.last()
+        assertTrue("位置应显示高精度，实际：$second", second.contains("\"location\":\"高精度\""))
+        assertTrue("开机次数应显示 42 次，实际：$second", second.contains("\"boots\":\"42 次\""))
+
+        val degraded = RecordingHost(
+            manifest.id, manifest.version, emptyMap(),
+            AnurDegradeInfo("settings.global.read", "需要 Shizuku 或 Root"),
+        )
+        val rt2 = AnurScriptRuntime(degraded, clock = { 0L })
+        rt2.load(pkg.text("main.js")!!, "main.js")
+        assertTrue("降级时卡片要说明原因，实际：${degraded.states}", degraded.states.first().contains("演示模式"))
+    }
+
+    @Test
+    fun `官方示例 app-info：按所选应用查 pkg.info，未安装时如实显示`() {
+        val manifest = loadSample("app-info.anur") ?: return
+        assertEquals("abyss.sample.appinfo", manifest.id)
+        val pkg = readyPkg("app-info.anur")!!
+
+        val installed = RecordingHost(
+            manifest.id, manifest.version, mapOf("app" to "微信"),
+        ) { tag, _ -> mapOf("installed" to true, "versionName" to "8.0.50", "versionCode" to 2840L, "targetSdk" to 33L) }
+        val rt = AnurScriptRuntime(installed, clock = { 0L })
+        assertTrue(rt.load(pkg.text("main.js")!!, "main.js").ok)
+        val result = rt.runAction("lookup")
+        assertTrue("lookup 应当跑通，实际：${result.error}", result.ok)
+        assertEquals("已安装", result.value)
+        assertEquals("pkg.info", installed.caps.single().first)
+        assertEquals("com.tencent.mm", installed.caps.single().second["package"].toString())
+        val state = installed.states.last()
+        assertTrue("版本名应显示 8.0.50，实际：$state", state.contains("8.0.50"))
+        assertTrue("版本号应显示 2840，实际：$state", state.contains("2840"))
+
+        val missing = RecordingHost(manifest.id, manifest.version, mapOf("app" to "微信")) { _, _ -> mapOf("installed" to false) }
+        val rt2 = AnurScriptRuntime(missing, clock = { 0L })
+        rt2.load(pkg.text("main.js")!!, "main.js")
+        val absent = rt2.runAction("lookup")
+        assertEquals("未安装", absent.value)
+        assertTrue("未安装时不显示版本，实际：${missing.states.last()}", missing.states.last().contains("\"version\":\"-\""))
+    }
 }

@@ -1,0 +1,59 @@
+{
+  "spec": 1,
+  "id": "abyss.sample.hinttone",
+  "name": "提示音与震动试听",
+  "version": "1.0.0",
+  "kind": "toy",
+  "runtime": "rhino",
+  "entry": "main.js",
+  "capabilities": [
+    "ui.toast",
+    "media.tone",
+    "ui.haptic"
+  ],
+  "triggers": [
+    "manual"
+  ],
+  "author": {
+    "name": "Abyss 示例",
+    "key": "ed25519:l44gPDN+JlziEeotLQa+XaPdNY1yLw1Wgci6SjPSzMc="
+  },
+  "selftest": "selftest.js",
+  "params": {
+    "tone": {
+      "type": "enum",
+      "label": "提示音",
+      "values": [
+        "beep",
+        "ack",
+        "nack",
+        "prompt",
+        "dtmf1",
+        "dtmf5",
+        "dtmf9"
+      ],
+      "default": "beep"
+    },
+    "durationMs": {
+      "type": "int",
+      "label": "时长",
+      "min": 50,
+      "max": 2000,
+      "step": 50,
+      "default": 300,
+      "unit": "毫秒"
+    },
+    "pattern": {
+      "type": "enum",
+      "label": "震动强度",
+      "values": [
+        "light",
+        "medium",
+        "heavy",
+        "tick",
+        "double"
+      ],
+      "default": "medium"
+    }
+  }
+}
