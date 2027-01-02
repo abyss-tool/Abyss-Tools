@@ -98,6 +98,10 @@ NON_APPEARANCE_KEYS = {
     "onboarding_completed", "quick_tool_ids", "download_mirror", "update_mode",
     "mpkg_scan_tree_uris", "mpkg_open_association", "appearance_bg_scrim_v3_migrated", "glass_liquid_nav_bar_enabled",
     "wallpaper_passthrough_veil_strength", "wallpaper_passthrough_veil_white",
+    # LG-NAV-002：实验栏外观 / 调优（宿主主窗口专属 UI 开关与档位，HOST_ONLY 语义，不进 APPLICABILITY）
+    "glass_liquid_nav_container", "glass_liquid_nav_drop", "glass_liquid_nav_icon_lens",
+    "glass_liquid_nav_clarity", "glass_liquid_nav_lens_strength", "glass_liquid_nav_fluidity",
+    "glass_liquid_nav_rim",
 }
 
 errors: list[str] = []
