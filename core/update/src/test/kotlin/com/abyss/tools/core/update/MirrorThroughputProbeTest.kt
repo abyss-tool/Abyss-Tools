@@ -24,7 +24,7 @@ class MirrorThroughputProbeTest {
         bytesRead = 256 * 1024L,
     )
     private val unreachable = MirrorProbeResult(
-        MirrorCatalog.byId("ghfast")!!,
+        MirrorCatalog.byId("gh-proxy-org")!!,
         latencyMs = null,
         throughputBps = null,
     )

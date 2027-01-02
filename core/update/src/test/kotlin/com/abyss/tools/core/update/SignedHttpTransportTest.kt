@@ -107,24 +107,24 @@ class SignedHttpTransportTest {
     // v0.12.28 更新失败修复：同源成对拉取 + 验签失败换源重试
     // ══════════════════════════════════════════════════════════════════════
 
-    /** 路由器（空探测缓存 → 目录序：4 个 ghproxy → raw.gitmirror → DIRECT）。 */
+    /** 路由器（空探测缓存 → 目录序：4 个 ghproxy 系反代 → DIRECT）。 */
     private fun freshRouter(): MirrorRouter = MirrorRouter().apply {
         preferenceProvider = { MIRROR_AUTO }
         probeCache = emptyMap()
     }
 
     /**
-     * 镜像错配回归场景：首个镜像源（ghfast）缓存错配（清单被改 / 签名仍旧），
+     * 镜像错配回归场景：首个镜像源（gh-proxy.org）缓存错配（清单被改 / 签名仍旧），
      * 其余镜像 404，直连源字节对合法 —— 必须成对换源重试后拿到原文，
-     * 且清单与签名在 ghfast 上是**背靠背成对**请求（同源语义）。
+     * 且清单与签名在首个镜像上是**背靠背成对**请求（同源语义）。
      */
     @Test
     fun `skewed mirror origin retries paired to next origin`() {
-        val ghfastManifest = "https://ghfast.top/$url"
+        val firstMirrorManifest = "https://gh-proxy.org/$url"
         val responses = mapOf(
-            // ghfast：缓存错配对（验签必失败）
-            ghfastManifest to "hallO",
-            "$ghfastManifest.minisig" to helloSig,
+            // 首个镜像：缓存错配对（验签必失败）
+            firstMirrorManifest to "hallO",
+            "$firstMirrorManifest.minisig" to helloSig,
             // 其余镜像 404（未注册即抛）；直连源字节对合法
             url to "hello",
             "$url.minisig" to helloSig,
@@ -132,15 +132,13 @@ class SignedHttpTransportTest {
         val t = FakeTransport(responses)
         val signed = SignedHttpTransport(t, "version.json", null, freshRouter())
         assertEquals("hello", signed.getSigned(url))
-        // 同源成对：ghfast 清单+签名背靠背；404 镜像只拉清单即换源；直连对成功
+        // 同源成对：首个镜像清单+签名背靠背；404 镜像只拉清单即换源；直连对成功
         assertEquals(
             listOf(
-                ghfastManifest, "$ghfastManifest.minisig",
+                firstMirrorManifest, "$firstMirrorManifest.minisig",
                 "https://ghproxy.net/$url",
                 "https://gh-proxy.com/$url",
                 "https://ghproxy.cn/$url",
-                // HOST_SWAP 形态：raw host 等价替换
-                "https://raw.gitmirror.com/abyss-tool/Abyss-Tools-Release/main/version.json",
                 url, "$url.minisig",
             ),
             t.requested,
@@ -151,11 +149,8 @@ class SignedHttpTransportTest {
     @Test
     fun `all origins verify failures stay fail-closed`() {
         val urls = listOf(
-            "https://ghfast.top/", "https://ghproxy.net/", "https://gh-proxy.com/", "https://ghproxy.cn/",
-        ).map { "$it$url" } + listOf(
-            "https://raw.gitmirror.com/abyss-tool/Abyss-Tools-Release/main/version.json",
-            url,
-        )
+            "https://gh-proxy.org/", "https://ghproxy.net/", "https://gh-proxy.com/", "https://ghproxy.cn/",
+        ).map { "$it$url" } + listOf(url)
         val responses = buildMap {
             urls.forEach { u ->
                 put(u, "hallO") // 全源字节对都错配（或真投毒）
@@ -170,7 +165,7 @@ class SignedHttpTransportTest {
         } catch (e: SignatureVerificationException) {
             assertTrue("应保留 fail-closed 人话语义: ${e.message}", e.message!!.contains("全部失败"))
             assertTrue("应保留劫持提示: ${e.message}", e.message!!.contains("通道可能被劫持"))
-            assertTrue("应含逐源失败明细: ${e.message}", e.message!!.contains("ghfast:验签失败"))
+            assertTrue("应含逐源失败明细: ${e.message}", e.message!!.contains("gh-proxy-org:验签失败"))
         }
     }
 

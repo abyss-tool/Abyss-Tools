@@ -90,16 +90,17 @@ object MirrorCatalog {
     /**
      * ghproxy 系反代（PREFIX 形态，github.com + raw 双支持）。
      *
-     * 清单纪律：只收录 2026 年社区公认存活且无需注册的公共反代；排序即
-     * 「自动择优时的探测顺序偏好」。任何镜像长期不可用直接从表里删 ——
-     * 镜像死亡是常态，目录必须可演进。
+     * 清单纪律：只收录实测存活且无需注册的公共反代；排序即「自动择优时的
+     * 探测顺序偏好」。任何镜像长期不可用直接从表里删 —— 镜像死亡是常态，
+     * 目录必须可演进（2026-12 实测：ghfast.top / raw.gitmirror.com 已 NXDOMAIN，下架；
+     * gh-proxy.org 发布包与 raw 均可用，补入链首）。
      */
     private val ghProxies = listOf(
         DownloadMirror(
-            id = "ghfast",
-            label = "ghfast.top",
+            id = "gh-proxy-org",
+            label = "gh-proxy.org",
             strategy = MirrorStrategy.PREFIX,
-            prefix = "https://ghfast.top/",
+            prefix = "https://gh-proxy.org/",
             region = MirrorRegion.DOMESTIC,
         ),
         DownloadMirror(
@@ -125,17 +126,9 @@ object MirrorCatalog {
         ),
     )
 
-    /** raw 文本的 host 等价镜像（raw.gitmirror.com ← raw.githubusercontent.com）。 */
-    private val rawSwaps = listOf(
-        DownloadMirror(
-            id = "raw-gitmirror",
-            label = "raw.gitmirror.com",
-            strategy = MirrorStrategy.HOST_SWAP,
-            swapHost = "raw.gitmirror.com",
-            appliesTo = setOf(MirrorAssetKind.RAW),
-            region = MirrorRegion.DOMESTIC,
-        ),
-    )
+    // raw 文本的 host 等价镜像（raw.gitmirror.com）已下架：域名解析不存在（NXDOMAIN），
+    // 排在链首时每次下载都先撞一个不存在的域。raw 形态由上面的 PREFIX 反代覆盖。
+    private val rawSwaps: List<DownloadMirror> = emptyList()
 
     /** 全量目录（UI 列表与白名单的单一事实源）。 */
     val all: List<DownloadMirror> = listOf(DIRECT) + ghProxies + rawSwaps

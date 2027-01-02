@@ -1211,6 +1211,8 @@ fun AbyssRoot(
                                 shizuposedStatus = registry.shizuposedStatus,
                                 onRefreshRuntimeEnvironment = { registry.refreshRuntimeEnvironment() },
                                 onOpenShizuku = onOpenShizuku,
+                                // 内容在悬浮底栏下方收尾（与首页 / 设置页同一让位口径）
+                                bottomClearance = bottomClearance,
                             )
 
                             is Screen.PluginDetail -> PluginDetailScreen(
@@ -1218,6 +1220,7 @@ fun AbyssRoot(
                                 repository = registry.pluginRepository,
                                 channelClient = registry.channelClient,
                                 installer = registry.pluginInstaller,
+                                bottomClearance = bottomClearance,
                                 // 玻璃采样收敛（v0.8.0）：同 Dashboard —— 页内玻璃全 Frosted
                                 backdrop = null,
                                 onBack = { backStack.pop() },
