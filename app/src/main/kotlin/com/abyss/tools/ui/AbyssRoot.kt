@@ -65,6 +65,7 @@ import com.abyss.tools.core.designsystem.glass.AdaptiveGlass
 import com.abyss.tools.core.designsystem.glass.GLASS_READABILITY_LUMA_DEAD_ZONE
 import com.abyss.tools.core.designsystem.glass.GlassBackgroundProfile
 import com.abyss.tools.core.designsystem.glass.GlassBackgroundStats
+import com.abyss.tools.core.designsystem.glass.LiquidNavTuning
 import com.abyss.tools.core.designsystem.glass.LocalBackdropSourcePolicy
 import com.abyss.tools.core.designsystem.glass.LocalBackgroundGlassAdjustment
 import com.abyss.tools.core.designsystem.glass.LocalBackgroundGlassProfile
@@ -274,10 +275,20 @@ fun AbyssRoot(
     // 位置保持；冷启动 / 进程重建仍由既有序列化恢复（ saver 逻辑随参数
     // 上移，不新增 pref 键）。
     val settings = registry.settings
-    // LG-NAV-001：液态玻璃导航栏实验版的采样链接（设置开关关闭 = null，零节点）。
+    // LG-NAV-002：液态玻璃导航栏实验版的采样链接（设置开关关闭 = null，零节点）；
+    // 外观档与调优在链接里一次裁决成规格（与原版玻璃调校分离，键互不串用）。
     val liquidNavLink = rememberLiquidGlassNavLink(
         enabled = settings.liquidNavBarEnabled,
         glassEnabled = glassEnabled,
+        container = settings.liquidNavContainer,
+        drop = settings.liquidNavDrop,
+        iconLens = settings.liquidNavIconLens,
+        tuning = LiquidNavTuning(
+            clarity = settings.liquidNavClarity,
+            iconLensStrength = settings.liquidNavLensStrength,
+            fluidity = settings.liquidNavFluidity,
+            rimGain = settings.liquidNavRim,
+        ),
     )
     // HUD 实底画布：背景三源在渲染层整体让位，偏好保留，退出即恢复。
     val solidHudCanvas = LocalHudTheme.current != null

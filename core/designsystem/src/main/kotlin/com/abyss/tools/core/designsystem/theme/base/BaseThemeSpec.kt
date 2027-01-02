@@ -8,6 +8,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import com.abyss.tools.core.common.appearance.AppearanceThemeId
 import com.abyss.tools.core.designsystem.glass.AbyssGlassPalette
+import com.abyss.tools.core.common.appearance.AppearanceContract
 import com.abyss.tools.core.designsystem.theme.AbyssDarkColors
 import com.abyss.tools.core.designsystem.theme.AbyssLightColors
 import com.abyss.tools.core.designsystem.theme.AbyssShapes
@@ -23,12 +24,22 @@ object BaseThemeSpec : AbyssThemeSpec {
     override val usesLiquidGlass = true
     override val allowsDynamicColor = true
 
+    /** LG-ACC-001：强调色选项（经典 = BASE 原色板）。 */
+    override val options get() = listOf(
+        BaseAccentScheme.option(AppearanceContract.BASE_LIGHT_ARGB.getValue("primary")),
+    )
+
     override fun colorScheme(
         isDark: Boolean,
         dynamicScheme: ColorScheme?,
         candyWheelBody: CandyWheelBody,
         options: ThemeOptionValues,
-    ): ColorScheme = dynamicScheme ?: if (isDark) AbyssDarkColors else AbyssLightColors
+        // LG-ACC-001：初始主题强调色（仅固定色板档生效；动态取色档由壁纸做主，不叠加）。
+    ): ColorScheme {
+        val base = if (isDark) AbyssDarkColors else AbyssLightColors
+        if (dynamicScheme != null) return dynamicScheme
+        return BaseAccentScheme.resolve(options, isDark, base, AppearanceContract.BASE_LIGHT_ARGB.getValue("primary"))
+    }
 
     override fun typography(): Typography = AbyssTypography
 

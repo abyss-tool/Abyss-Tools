@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -176,6 +177,14 @@ class AbyssNavPagerSync internal constructor(
         get() = scrollEnabledState
 
     private val scrollEnabledState = mutableStateOf(true)
+
+    /**
+     * 连续画布位置（页索引 + 页内偏移，0..pageCount−1）—— 实验栏液滴自有动效模型
+     * （LG-NAV-002 LiquidDropMotion）的位置源；与旧透镜的 [attach] 管线互不影响。
+     */
+    val pagerPosition: State<Float> = derivedStateOf {
+        pagerState.currentPage + pagerState.currentPageOffsetFraction
+    }
 
     private var enabled = true
     private var motion: AbyssLiquidMotion? = null

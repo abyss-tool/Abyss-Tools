@@ -39,6 +39,11 @@ import com.abyss.tools.core.appearance.GlassSampleSpec
 import com.abyss.tools.core.appearance.InAppWallpaperScrimPolicy
 import com.abyss.tools.core.wallpaperbridge.PassthroughVeilPolicy
 import com.abyss.tools.core.appearance.legacyScrimMigrates
+import com.abyss.tools.core.designsystem.glass.LiquidContainerStyle
+import com.abyss.tools.core.designsystem.glass.LiquidDropStyle
+import com.abyss.tools.core.designsystem.glass.LiquidNavDefaults
+import com.abyss.tools.core.designsystem.glass.resolveLiquidContainerStyle
+import com.abyss.tools.core.designsystem.glass.resolveLiquidDropStyle
 import com.abyss.tools.core.designsystem.theme.CyberpunkAccent
 import com.abyss.tools.core.designsystem.theme.candywheel.CandyWheelBody
 import com.abyss.tools.core.update.MirrorRouter
@@ -203,6 +208,46 @@ class SettingsRepository(context: Context) {
             _passthroughVeilWhite = value
             prefs.edit().putBoolean(KEY_PASSTHROUGH_VEIL_WHITE, value).apply()
         }
+
+    // ── LG-NAV-002：实验栏外观 / 调优（只作用于实验栏；原版玻璃调校 = glass_* 键，两者分离）──
+    // 本文件逼近 1500 行门禁线：这组属性用紧凑写法（一行一个写回），说明见 LiquidNavSettingCards.kt。
+    // 档位 0..1（边缘亮边 0..2）读取即钳位；外观档 id 未知 / 空值 fail-closed 回默认档。
+    private var _liquidNavContainer by mutableStateOf(resolveLiquidContainerStyle(prefs.getString(KEY_LIQUID_NAV_CONTAINER, null)))
+    private var _liquidNavDrop by mutableStateOf(resolveLiquidDropStyle(prefs.getString(KEY_LIQUID_NAV_DROP, null)))
+    private var _liquidNavIconLens by mutableStateOf(prefs.getBoolean(KEY_LIQUID_NAV_ICON_LENS, LiquidNavDefaults.ICON_LENS))
+    private var _liquidNavClarity by mutableFloatStateOf(prefs.getFloat(KEY_LIQUID_NAV_CLARITY, LiquidNavDefaults.CLARITY).coerceIn(0f, 1f))
+    private var _liquidNavLensStrength by mutableFloatStateOf(prefs.getFloat(KEY_LIQUID_NAV_LENS_STRENGTH, LiquidNavDefaults.ICON_LENS_STRENGTH).coerceIn(0f, 1f))
+    private var _liquidNavFluidity by mutableFloatStateOf(prefs.getFloat(KEY_LIQUID_NAV_FLUIDITY, LiquidNavDefaults.FLUIDITY).coerceIn(0f, 1f))
+    private var _liquidNavRim by mutableFloatStateOf(prefs.getFloat(KEY_LIQUID_NAV_RIM, LiquidNavDefaults.RIM_GAIN).coerceIn(0f, 2f))
+
+    /** 实验栏外层容器外观。 */
+    var liquidNavContainer: LiquidContainerStyle
+        get() = _liquidNavContainer
+        set(value) { _liquidNavContainer = value; prefs.edit().putString(KEY_LIQUID_NAV_CONTAINER, value.name).apply() }
+    /** 实验栏液滴外观。 */
+    var liquidNavDrop: LiquidDropStyle
+        get() = _liquidNavDrop
+        set(value) { _liquidNavDrop = value; prefs.edit().putString(KEY_LIQUID_NAV_DROP, value.name).apply() }
+    /** 图标透镜开关。 */
+    var liquidNavIconLens: Boolean
+        get() = _liquidNavIconLens
+        set(value) { _liquidNavIconLens = value; prefs.edit().putBoolean(KEY_LIQUID_NAV_ICON_LENS, value).apply() }
+    /** 容器清晰度（0 最磨砂 → 1 全清）。 */
+    var liquidNavClarity: Float
+        get() = _liquidNavClarity
+        set(value) { _liquidNavClarity = value.coerceIn(0f, 1f); prefs.edit().putFloat(KEY_LIQUID_NAV_CLARITY, _liquidNavClarity).apply() }
+    /** 图标透镜强度（0..1）。 */
+    var liquidNavLensStrength: Float
+        get() = _liquidNavLensStrength
+        set(value) { _liquidNavLensStrength = value.coerceIn(0f, 1f); prefs.edit().putFloat(KEY_LIQUID_NAV_LENS_STRENGTH, _liquidNavLensStrength).apply() }
+    /** 液感（0 紧致 → 1 最液态）：尾缘弹簧相对前缘的滞后量。 */
+    var liquidNavFluidity: Float
+        get() = _liquidNavFluidity
+        set(value) { _liquidNavFluidity = value.coerceIn(0f, 1f); prefs.edit().putFloat(KEY_LIQUID_NAV_FLUIDITY, _liquidNavFluidity).apply() }
+    /** 边缘亮边倍率（0 关 → 2 最亮）。 */
+    var liquidNavRim: Float
+        get() = _liquidNavRim
+        set(value) { _liquidNavRim = value.coerceIn(0f, 2f); prefs.edit().putFloat(KEY_LIQUID_NAV_RIM, _liquidNavRim).apply() }
 
     var glassEdgeLightEnabled: Boolean
         get() = _glassEdgeLightEnabled
@@ -1342,6 +1387,14 @@ class SettingsRepository(context: Context) {
         const val KEY_PASSTHROUGH_VEIL_WHITE = "wallpaper_passthrough_veil_white"
         // LG-NAV-001：液态玻璃导航栏实验版整栏开关
         const val KEY_LIQUID_NAV_BAR_ENABLED = "glass_liquid_nav_bar_enabled"
+        // LG-NAV-002：实验栏外观 / 调优（容器 / 液滴 / 图标透镜 / 清晰度 / 透镜强度 / 液感 / 亮边）
+        const val KEY_LIQUID_NAV_CONTAINER = "glass_liquid_nav_container"
+        const val KEY_LIQUID_NAV_DROP = "glass_liquid_nav_drop"
+        const val KEY_LIQUID_NAV_ICON_LENS = "glass_liquid_nav_icon_lens"
+        const val KEY_LIQUID_NAV_CLARITY = "glass_liquid_nav_clarity"
+        const val KEY_LIQUID_NAV_LENS_STRENGTH = "glass_liquid_nav_lens_strength"
+        const val KEY_LIQUID_NAV_FLUIDITY = "glass_liquid_nav_fluidity"
+        const val KEY_LIQUID_NAV_RIM = "glass_liquid_nav_rim"
         const val KEY_GLASS_TINT_OPACITY = "glass_tint_opacity"
         const val KEY_GLASS_BLUR_SCALE = "glass_blur_scale"
         const val KEY_GLASS_LENS_SCALE = "glass_lens_scale"

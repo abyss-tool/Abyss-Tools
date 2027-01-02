@@ -37,6 +37,7 @@ import com.abyss.tools.core.designsystem.theme.hud.HudGlassNavRail
 import com.abyss.tools.core.designsystem.theme.hud.hudRailWidth
 import com.abyss.tools.core.appearance.AppearanceBackdrop
 import com.abyss.tools.core.designsystem.glass.GlassLayerBackdrop
+import com.abyss.tools.core.designsystem.glass.activeLiquidNavHost
 import com.abyss.tools.core.common.AbyssIndicatorStyle
 import com.abyss.tools.core.designsystem.glass.AbyssNavPagerSync
 import androidx.compose.foundation.layout.BoxScope
@@ -226,6 +227,9 @@ internal fun BoxScope.AbyssChromeOverlayBar(
                 // 玻璃胶囊的悬浮边距，紧贴屏幕边缘 + 安全区（零回归不变）；
                 // 默认玻璃档保留胶囊悬浮边距（16/10dp）。
                 val solidBar = LocalMonoTheme.current
+                // LG-NAV-002：实验栏的宿主边距随容器外观（悬浮胶囊 / 贴底坞 / 紧凑岛）；
+                // Mono / 主题专属底栏优先接管时链接为空 → 边距回到实际渲染者。
+                val liquidNav = activeLiquidNavHost()
                 AbyssGlassBottomBar(
                     backdrop = effectiveBackdrop,
                     items = bottomItems,
@@ -245,10 +249,14 @@ internal fun BoxScope.AbyssChromeOverlayBar(
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .then(
-                            if (solidBar) {
-                                Modifier
-                            } else {
-                                Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                            when {
+                                solidBar -> Modifier
+                                // 实验栏：容器外观自报边距（贴底坞贴边、悬浮胶囊留边）。
+                                liquidNav != null -> Modifier.padding(
+                                    horizontal = liquidNav.horizontalInset,
+                                    vertical = liquidNav.bottomInset,
+                                )
+                                else -> Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                             },
                         ),
                 )

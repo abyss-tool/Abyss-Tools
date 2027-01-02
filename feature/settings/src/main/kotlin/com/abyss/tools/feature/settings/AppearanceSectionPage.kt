@@ -145,6 +145,9 @@ object AppearanceDetailPages {
     /** 应用图标：少女 / 自定义图片 / 隐匿模式（N-ICON-002 精简版）。 */
     const val ICONS = "icons"
 
+    /** 液态玻璃导航栏（实验版专属：开关 / 外观 / 透镜 / 手感，LG-NAV-002 与原版玻璃分离）。 */
+    const val LIQUID_NAV = "liquid_nav"
+
     data class Entry(
         val id: String,
         val iconKey: String,
@@ -154,6 +157,8 @@ object AppearanceDetailPages {
     val ALL: List<Entry> = listOf(
         Entry(WALLPAPER, "wallpaper", "自定义壁纸"),
         Entry(GLASS, "brush", "玻璃与液滴"),
+        // LG-NAV-002：实验栏设置独立成页（与「玻璃与液滴」的原版调校分离）。
+        Entry(LIQUID_NAV, "droplet", "液态玻璃导航栏"),
         Entry(ICONS, "apps", "应用图标"),
     )
 
@@ -183,6 +188,8 @@ private fun AppearanceDetailEntryCard(
                         if (wallpaper != null && wallpaper.enabled && !mono) "生效中" else "未启用"
                     AppearanceDetailPages.GLASS ->
                         String.format(Locale.ROOT, "%.1f×", settings.glassIntensity)
+                    AppearanceDetailPages.LIQUID_NAV ->
+                        if (settings.liquidNavBarEnabled) "实验版已启用" else "实验版"
                     // N-ICON-002：图标区徽章自定义态感知（偏好缓存口径）
                     else -> if (settings.iconCustomMode) "自定义" else settings.launcherIcon.label
                 },
@@ -197,6 +204,7 @@ private fun AppearanceDetailEntryCard(
  * N-UI-005 · 外观三级详情页（FEAT-035 分区页之下再一级）：
  *  - 自定义壁纸：用户自选本地图片 / 视频（N-WP-009 v3，预览即所得）；
  *  - 玻璃与液滴：玻璃调校卡（含断路器横幅）+ 采样档 / 浅色蒙层；
+ *  - 液态玻璃导航栏：实验版专属（开关 / 外观 / 透镜 / 手感，LG-NAV-002）；
  *  - 应用图标：少女 + 自定义图片 + 隐匿模式（N-ICON-002 精简版）。
  * 未知 pageId 诚实报错（fail-closed，与 SettingsSectionScreen 同纪律）。
  */
@@ -236,6 +244,7 @@ fun AppearanceDetailScreen(
                 }
             }
             AppearanceDetailPages.GLASS -> GlassDetailPage(settings)
+            AppearanceDetailPages.LIQUID_NAV -> LiquidNavDetailPage(settings)
             AppearanceDetailPages.ICONS -> IconsDetailPage(
                 settings = settings,
                 launcherIcons = launcherIcons,
@@ -273,7 +282,7 @@ private fun CustomWallpaperPage(
     }
 }
 
-/** 三级页 · 玻璃与液滴（断路器横幅 + 强度三参 + 边缘光 + 指示器 + 采样档）。 */
+/** 三级页 · 玻璃与液滴（原版栏：断路器横幅 + 强度三参 + 边缘光 + 指示器 + 采样档）。 */
 @Composable
 private fun GlassDetailPage(settings: SettingsRepository) {
     Column(
@@ -285,11 +294,8 @@ private fun GlassDetailPage(settings: SettingsRepository) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SectionHeader(title = "玻璃与液滴")
-        // LG-NAV-001：实验版整栏开关置于页首（模式开关优先于精调项）。
+        // LG-NAV-002：实验版条目已迁至「液态玻璃导航栏」专属页 —— 本页只放原版栏调校。
         Box(Modifier.fillMaxWidth().entranceStagger(0)) {
-            LiquidNavBarExperimentCard(settings)
-        }
-        Box(Modifier.fillMaxWidth().entranceStagger(1)) {
             GlassIntensityCard(settings)
         }
     }
