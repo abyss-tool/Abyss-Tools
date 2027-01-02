@@ -1,0 +1,121 @@
+// FG-2 净室字节扫描 · 运行时闭包导出（Gradle init script，不改任何构建脚本）
+//
+// 用法（由 tools/cleanroom_bytescan.py 调用，也可手工执行）：
+//   ABYSS_CLASSPATH_OUT=/path/out.json \
+//   ./gradlew --init-script tools/cleanroom/runtime_classpath_dump.init.gradle \
+//             -q :app:abyssDumpReleaseRuntimeClasspath
+//
+// 作用：把 :app 的 releaseRuntimeClasspath（即 release APK 的运行时类路径）拆成
+// 两层导出：
+//   ① 依赖图（resolutionResult，零编译）：全部模块构件 + 项目内模块 + 边
+//      （谁依赖谁、请求版本 vs 选中版本），用于证明传递依赖无遗漏；
+//   ② 模块构件实际文件：把全部模块坐标放进一条「只含模块、复刻原配置属性」
+//      的分离配置解析，得到真实 AAR/JAR 路径与 SHA-256（不解析项目内模块的
+//      产物——AGP 为项目模块发布多个附属变体，整条配置直接取产物会歧义；
+//      自研代码按包名归属）。
+//
+// 只读：不修改任何项目的构建配置，不写仓库文件（输出路径由环境变量
+// ABYSS_CLASSPATH_OUT 指定，缺省落 app/build/cleanroom/）。
+gradle.projectsEvaluated {
+    def app = gradle.rootProject.project(':app')
+    if (app.tasks.findByName('abyssDumpReleaseRuntimeClasspath') != null) return
+    app.tasks.register('abyssDumpReleaseRuntimeClasspath') {
+        group = 'verification'
+        description = 'FG-2: dump releaseRuntimeClasspath dependency graph + resolved module artifact files'
+        outputs.upToDateWhen { false }
+        doLast {
+            def target = System.getenv('ABYSS_CLASSPATH_OUT') ?
+                    new File(System.getenv('ABYSS_CLASSPATH_OUT')) :
+                    app.layout.buildDirectory.file('cleanroom/releaseRuntimeClasspath.json').get().asFile
+            def cfg = app.configurations.getByName('releaseRuntimeClasspath')
+
+            // ── ① 依赖图（只解析组件，不取产物 → 不触发编译、不触发项目变体歧义）
+            def root = cfg.incoming.resolutionResult.root
+            def modules = [] as Set
+            def projects = [] as Set
+            def edges = []
+            // 组件按 id 只展开一次：解析图是有环 DAG（如 kotlin-stdlib ↔ coroutines 互引），
+            // 不去重会无限递归（StackOverflowError）。
+            def visited = new HashSet()
+            def walk
+            walk = { comp, depth ->
+                def key = comp.id.displayName
+                if (!visited.add(key)) return
+                comp.dependencies.each { dep ->
+                    def sel = dep.selected
+                    def cid = sel.id
+                    def isProject = cid instanceof org.gradle.api.artifacts.component.ProjectComponentIdentifier
+                    def to = isProject ? cid.projectPath : "${cid.group}:${cid.module}:${cid.version}"
+                    def req = dep.requested
+                    def requested = req instanceof org.gradle.api.artifacts.component.ModuleComponentSelector ?
+                            "${req.group}:${req.module}:${req.version}" : (req.displayName ?: '')
+                    edges << [from: (comp.id instanceof org.gradle.api.artifacts.component.ProjectComponentIdentifier ?
+                                    comp.id.projectPath : "${comp.id.group}:${comp.id.module}:${comp.id.version}"),
+                              to: to, requested: requested,
+                              transitive: depth > 0]
+                    if (isProject) {
+                        projects << cid.projectPath
+                    } else {
+                        modules << [group: cid.group, artifact: cid.module, version: cid.version]
+                    }
+                    walk(sel, depth + 1)
+                }
+            }
+            walk(root, 0)
+            def projectList = app.configurations.getByName('releaseRuntimeClasspath').dependencies
+                    .findAll { it instanceof org.gradle.api.artifacts.ProjectDependency }
+                    .collect { it.dependencyProject.path }.sort()
+
+            // ── ② 模块构件实际文件：分离配置只放模块坐标，复刻原配置属性（KMP 选 android 变体）
+            def detached = app.configurations.detachedConfiguration()
+            cfg.attributes.keySet().each { k -> detached.attributes.attribute(k, cfg.attributes.getAttribute(k)) }
+            modules.each { m -> detached.dependencies.add(app.dependencies.create("${m.group}:${m.artifact}:${m.version}")) }
+            // 同一构件文件可能经多条依赖边被解析多次 —— 按文件路径去重（登记重复解析数供核对）
+            def files = []
+            def seenFiles = new HashSet()
+            def duplicateResolutions = 0
+            detached.resolvedConfiguration.resolvedArtifacts.each { a ->
+                def id = a.moduleVersion.id
+                def f = a.file
+                if (!seenFiles.add(f.absolutePath)) { duplicateResolutions += 1; return }
+                files << [
+                    group: id.group, artifact: a.name, version: id.version,
+                    extension: (a.extension ?: ''), classifier: (a.classifier ?: ''),
+                    file: f.absolutePath, fileSha256: digest(f), fileBytes: f.length(),
+                ]
+            }
+            files.sort { x, y -> (x.group + ':' + x.artifact + ':' + x.version + ':' + x.classifier) <=>
+                             (y.group + ':' + y.artifact + ':' + y.version + ':' + y.classifier) }
+
+            def payload = [
+                schema       : 'abyss-runtime-classpath-v1',
+                configuration: 'releaseRuntimeClasspath',
+                gradleVersion: gradle.gradleVersion,
+                attributes   : cfg.attributes.keySet().collect { it.name }.sort(),
+                rootProject  : app.path,
+                directProjects: projectList,
+                projects     : projects.sort(),
+                moduleCount  : modules.size(),
+                modules      : modules.sort { x, y -> (x.group + ':' + x.artifact + ':' + x.version) <=> (y.group + ':' + y.artifact + ':' + y.version) },
+                artifactCount: files.size(),
+                duplicateResolutions: duplicateResolutions,
+                artifacts    : files,
+                edgeCount    : edges.size(),
+                edges        : edges,
+            ]
+            target.parentFile.mkdirs()
+            target.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(payload))
+            println "abyssDumpReleaseRuntimeClasspath: ${modules.size()} modules / ${files.size()} artifact files / ${edges.size()} edges / ${projects.size()} projects -> ${target}"
+        }
+    }
+}
+
+def digest(File f) {
+    def md = java.security.MessageDigest.getInstance('SHA-256')
+    f.withInputStream { s ->
+        byte[] buf = new byte[1 << 16]
+        int n
+        while ((n = s.read(buf)) > 0) md.update(buf, 0, n)
+    }
+    md.digest().encodeHex().toString()
+}
