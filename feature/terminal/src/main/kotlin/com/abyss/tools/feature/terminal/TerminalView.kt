@@ -1,15 +1,12 @@
 package com.abyss.tools.feature.terminal
-/*
- * 宿主侧副本 —— 与 abyss-plugin-linux `app/src/main/kotlin/com/abyss/plugin/linux/ui/TerminalView.kt`
- * 同源（插件 v0.7.0）。两个仓库分属不同 Gradle 工程，无法直接依赖，故按字节复制（仅 package 行不同）。
- * 改动任一侧的输入 / 绘制 / 滚动行为时必须两仓同批同步。
- */
 
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.view.HapticFeedbackConstants
+import android.content.Intent
+import android.net.Uri
 import android.view.GestureDetector
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -20,6 +17,8 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.OverScroller
+import android.widget.ArrayAdapter
+import android.widget.ListPopupWindow
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlin.math.ceil
@@ -191,7 +190,12 @@ class TerminalView(context: Context) : View(context) {
             val target = host ?: return
             val row = (e.y / cellHeight).toInt()
             val text = lineTextAt(row)
-            if (text.isNotBlank()) {
+            // 长按在网址上（或一条只有一个网址的逻辑行上）：弹出 打开 / 复制
+            val link = linkAt(row, (e.x / cellWidth).toInt())
+            if (link != null) {
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                showLinkMenu(link, text, e.x, e.y)
+            } else if (text.isNotBlank()) {
                 performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 target.onLineCopied(text)
             }
@@ -484,6 +488,69 @@ class TerminalView(context: Context) : View(context) {
             }
             return builder.toString().trimEnd()
         }
+    }
+
+    /** 触点所在逻辑行里的网址（跨自动换行的行也能定位）；没有 → null。 */
+    private fun linkAt(visibleRow: Int, col: Int): String? {
+        val target = host ?: return null
+        val emulator = target.emulator
+        synchronized(emulator) {
+            val history = emulator.scrollbackLines()
+            val screen = emulator.screenLines()
+            val total = history.size + screen.size
+            val first = (total - rows + topRow).toInt().coerceIn(0, max(total - rows, 0))
+            val width = emulator.cols
+            val cells = ArrayList<List<String>>(rows)
+            for (visible in 0 until rows) {
+                val index = first + visible
+                val line = when {
+                    index < 0 || index >= total -> null
+                    index < history.size -> history[index]
+                    else -> screen[index - history.size]
+                }
+                val rowCells = ArrayList<String>(width)
+                if (line == null) {
+                    repeat(width) { rowCells.add(" ") }
+                } else {
+                    for (c in 0 until width) {
+                        val code = line.codes[c]
+                        rowCells.add(
+                            when (code) {
+                                TerminalEmulator.WIDE_CONTINUATION -> ""
+                                TerminalEmulator.SPACE -> " "
+                                else -> String(Character.toChars(code))
+                            },
+                        )
+                    }
+                }
+                cells.add(rowCells)
+            }
+            return TerminalLinks.findIn(cells, visibleRow, col)?.url
+        }
+    }
+
+    /** 网址操作菜单：在触点旁弹出，打开 / 复制链接 / 复制整行。 */
+    private fun showLinkMenu(url: String, lineText: String, x: Float, y: Float) {
+        val target = host ?: return
+        val items = arrayOf("打开链接", "复制链接", "复制整行")
+        val popup = ListPopupWindow(context).apply {
+            anchorView = this@TerminalView
+            setAdapter(ArrayAdapter(context, android.R.layout.simple_list_item_1, items))
+            isModal = true
+            this.x = x.toInt()
+            this.y = y.toInt()
+        }
+        popup.setOnItemClickListener { _, _, position, _ ->
+            popup.dismiss()
+            when (position) {
+                0 -> runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                1 -> target.onLineCopied(url)
+                else -> target.onLineCopied(lineText)
+            }
+        }
+        runCatching { popup.show() }
     }
 
     // ── 触摸 ───────────────────────────────────────────────────────────
