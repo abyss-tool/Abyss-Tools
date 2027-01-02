@@ -111,6 +111,8 @@ internal fun ShizuposedSectionCard(
         ShizuposedPhase.SHIZUKU_DOWN -> "ShizuPosed：已安装，等待 Shizuku 启动" to ChipTone.WARN
         ShizuposedPhase.MANAGER_READY -> "ShizuPosed：管理器可用" to ChipTone.INFO
         ShizuposedPhase.HOOKED -> "ShizuPosed：已在本进程生效" to ChipTone.OK
+        ShizuposedPhase.ABYSS_POSED_ONLINE -> "AbyssPosed：在线" to ChipTone.OK
+        ShizuposedPhase.ABYSS_POSED_OFFLINE -> "AbyssPosed：已安装，状态提供者未应答" to ChipTone.WARN
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
