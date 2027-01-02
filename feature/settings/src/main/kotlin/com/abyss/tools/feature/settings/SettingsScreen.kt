@@ -355,6 +355,8 @@ fun SettingsSectionScreen(
     onOpenThemeHub: (() -> Unit)? = null,
     // GitHub 登录编排（设置 → 账号 / 反馈；null = 未接线诚实提示）。
     githubAuth: com.abyss.tools.core.github.GitHubAuthManager? = null,
+    // 反馈分区未登录时「去绑定」直达账号分区（app 壳 push 同级设置子页）。
+    onOpenAccountSection: (() -> Unit)? = null,
     // 作者公告内容仓（更新页「作者公告 / 本次更新内容」入口；null = 未接线不渲染）。
     announcements: com.abyss.tools.core.update.AnnouncementRepository? = null,
     /** N-NXS-001：归墟引擎摘要（null = 权限分区不渲染归墟卡）。 */
@@ -396,7 +398,11 @@ fun SettingsSectionScreen(
                 onOpenThemeHub = onOpenThemeHub,
             )
             SettingsSections.ACCOUNT -> AccountSectionPage(githubAuth = githubAuth)
-            SettingsSections.FEEDBACK -> FeedbackSectionPage(settings = settings, githubAuth = githubAuth)
+            SettingsSections.FEEDBACK -> FeedbackSectionPage(
+                settings = settings,
+                githubAuth = githubAuth,
+                onOpenAccount = onOpenAccountSection,
+            )
             SettingsSections.UPDATE -> UpdateSectionPage(
                 settings = settings,
                 updateManager = updateManager,

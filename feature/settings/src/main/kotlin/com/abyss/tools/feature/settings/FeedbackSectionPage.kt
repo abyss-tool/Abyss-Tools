@@ -3,6 +3,7 @@
 package com.abyss.tools.feature.settings
 
 import android.os.Build
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,9 +14,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,13 +34,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.common.AppInfo
 import com.abyss.tools.core.common.AbyssServiceChannels
 import com.abyss.tools.core.common.CrashGuard
 import com.abyss.tools.core.common.diagnostics.DiagnosticsLog
 import com.abyss.tools.core.designsystem.component.AbyssLoadingIndicator
+import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
+import com.abyss.tools.core.designsystem.theme.hud.HudSegmentedButton
 import com.abyss.tools.core.github.FeedbackDecision
 import com.abyss.tools.core.github.FeedbackDraft
 import com.abyss.tools.core.github.FeedbackIssueBuilder
@@ -49,6 +57,7 @@ import kotlinx.coroutines.withContext
 internal fun FeedbackSectionPage(
     settings: SettingsRepository,
     githubAuth: GitHubAuthManager?,
+    onOpenAccount: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -74,43 +83,125 @@ internal fun FeedbackSectionPage(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         SectionHeader(title = "反馈")
-        if (!state.isLoggedIn) {
-            Text(
-                text = "提交反馈需要先绑定 GitHub（设置 → 账号），用于追溯与防止刷屏",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FeedbackDraft.Kind.entries.forEach { k ->
-                FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k.label) })
+
+        // ── 身份状态卡：已登录显示头像与账号，未登录给绑定引导 ─────────
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = MaterialTheme.shapes.large,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.isLoggedIn) {
+                    val user = state.user
+                    GitHubAvatar(
+                        avatarUrl = user?.avatarUrl,
+                        fallbackText = user?.login.orEmpty(),
+                        size = 40.dp,
+                        githubAuth = githubAuth,
+                    )
+                    Spacer(Modifier.size(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "以 @${user?.login.orEmpty()} 提交反馈",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.size(2.dp))
+                        Text(
+                            text = "自动附带脱敏后的诊断与崩溃日志",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    LabeledStatusChip("已登录", ChipTone.OK)
+                } else {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "提交反馈需要先绑定 GitHub",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.size(2.dp))
+                        Text(
+                            text = "用于追溯与防止刷屏，不登录不影响其他功能",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (onOpenAccount != null) {
+                        Spacer(Modifier.size(8.dp))
+                        Button(onClick = onOpenAccount) {
+                            Text("去绑定", color = MaterialTheme.colorScheme.onPrimary)
+                        }
+                    } else {
+                        LabeledStatusChip("未登录", ChipTone.NEUTRAL)
+                    }
+                }
             }
         }
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it.take(80) },
-            label = { Text("一句话标题") },
-            singleLine = true,
+
+        // ── 反馈表单卡 ───────────────────────────────────────────────
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = MaterialTheme.shapes.large,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
             modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = description,
-            onValueChange = { description = it.take(3000) },
-            label = { Text("问题描述（发生了什么 / 期望什么 / 复现步骤）") },
-            minLines = 4,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(text = "附带诊断与崩溃日志", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                Text(
-                    text = "自动整理最近诊断与最近一次崩溃，令牌类信息会脱敏",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    FeedbackDraft.Kind.entries.forEachIndexed { index, k ->
+                        HudSegmentedButton(
+                            selected = kind == k,
+                            onClick = { kind = k },
+                            shape = SegmentedButtonDefaults.itemShape(index, FeedbackDraft.Kind.entries.size),
+                            label = { Text(k.label) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it.take(80) },
+                    label = { Text("一句话标题") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it.take(3000) },
+                    label = { Text("问题描述（发生了什么 / 期望什么 / 复现步骤）") },
+                    minLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = "附带诊断与崩溃日志",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "自动整理最近诊断与最近一次崩溃，令牌类信息会脱敏",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.size(8.dp))
+                    Switch(checked = attachLogs, onCheckedChange = { attachLogs = it })
+                }
             }
-            Switch(checked = attachLogs, onCheckedChange = { attachLogs = it })
         }
+
         Button(
             enabled = !busy && state.isLoggedIn && githubAuth != null,
             onClick = {
@@ -119,6 +210,7 @@ internal fun FeedbackSectionPage(
                 val token = state.token ?: return@Button
                 busy = true
                 result = null
+                resultUrl = null
                 scope.launch {
                     val decision = throttle.evaluate(
                         nowMillis = System.currentTimeMillis(),
@@ -215,16 +307,38 @@ internal fun FeedbackSectionPage(
                 color = MaterialTheme.colorScheme.onPrimary,
             )
         }
+
         result?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (resultError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            )
-        }
-        resultUrl?.let { url ->
-            TextButton(onClick = { if (!safeOpenUri(uriHandler, url)) result = "没有可打开链接的应用" }) {
-                Text("在 GitHub 查看", color = MaterialTheme.colorScheme.primary)
+            Surface(
+                color = if (resultError) {
+                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                },
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (resultError) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        },
+                    )
+                    resultUrl?.let { url ->
+                        TextButton(onClick = {
+                            if (!safeOpenUri(uriHandler, url)) {
+                                resultError = true
+                                result = "没有可打开链接的应用"
+                            }
+                        }) {
+                            Text("在 GitHub 查看", color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
             }
         }
     }
