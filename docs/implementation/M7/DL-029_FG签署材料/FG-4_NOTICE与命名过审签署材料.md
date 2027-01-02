@@ -70,5 +70,5 @@
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
-| 1.1 | 2027-01-02 | M7-PROD-GATE：致谢清单补齐（7 → 14 节：Archivo Black / Baloo 2 / vendored backdrop / Rhino / publicsuffix / Shizuku / Dhizuku / 运行时依赖总表）；`vendor:backdrop` 的 NOTICE 锚点更正（`vendor/backdrop/LICENSE`，非 `docs/assets/NOTICE.md`）；命名核查升级为 v0.12.250 实际产物 dex 字符串表复核；详见 `../M7-PROD-GATE/FG-4_NOTICE审核报告.md`；**FG-4 维持 PENDING** |
 | 1.0 | 2027-01-01 | 首版（DL-029 工作包 C）：NOTICE/致谢四要素核对 + 命名双面口径 + 法务意见分界 + 签署栏 |
+| 1.1 | 2027-01-02 | M7-PROD-GATE：致谢清单补齐（7 → 14 节：Archivo Black / Baloo 2 / vendored backdrop / Rhino / publicsuffix / Shizuku / Dhizuku / 运行时依赖总表）；`vendor:backdrop` 的 NOTICE 锚点更正（`vendor/backdrop/LICENSE`，非 `docs/assets/NOTICE.md`）；命名核查升级为 v0.12.250 实际产物 dex 字符串表复核；详见 `../M7-PROD-GATE/FG-4_NOTICE审核报告.md`；**FG-4 维持 PENDING** |

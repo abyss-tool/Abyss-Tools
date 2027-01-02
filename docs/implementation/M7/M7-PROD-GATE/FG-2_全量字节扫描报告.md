@@ -54,18 +54,26 @@ GPL 家族 = GPL-2.0 / GPL-3.0 / LGPL-2.0 / LGPL-2.1 / LGPL-3.0 / AGPL-1.0 / AGP
 
 | 来源 | 许可家族 | 类数 | dex 自有字节 | dex 共享摊分 | 资源 / XML / 原生库 | APK 内估算总字节 |
 |---|---|---|---|---|---|---|
-| 第三方构件（宽松） | Apache-2.0 / MIT / CC0 / 0BSD | 39,832 | 32,586,914 | 29,799,976 | 1,140,281 | 63,527,171 |
+| 第三方构件（宽松） | Apache-2.0 / MIT / CC0 / 0BSD | 39,928 | 32,612,275 | 29,824,630 | 1,140,281 | 63,577,186 |
 | 第三方构件（弱著佐权） | MPL 2.0（Rhino） | 1,308 | 870,527 | 543,137 | 75,747 | 1,489,411 |
 | 本仓自研（61 模块） | UGRL v1.0 | 14,031 | 10,574,892 | 8,682,842 | 1,259,491 | 20,517,225 |
 | vendored `vendor:backdrop` | Apache-2.0 | 76 | 50,741 | 37,914 | 0 | 88,655 |
-| 构建生成（R 类 266 / KSP 2） | AGP / androidx.appfunctions 编译器生成 | 268 | 106,192 | 91,446 | — | 197,638 |
+| 构建生成（R 类 170 / KSP 2） | AGP / androidx.appfunctions 编译器生成（其余 96 个库包名下的 R 类已归入对应构件） | 172 | 80,831 | 66,791 | — | 147,622 |
 | 构建生成（非类） | `resources.arsc` 1,726,916 + `AndroidManifest.xml` 36,400 + AGP 元数据 23,530 | — | — | — | 1,786,846 | 1,786,846 |
 | **合计** | | **55,515** | | | | **87,606,945 = APK 原始字节总量（精确恒等）** |
 
-字节口径：dex 自有字节 = `class_def` + `class_data` + `code_item` + 静态值 + 注解；共享表（字符串 / 类型 /
-原型 / id 表 / 头 / map）= 文件大小 − Σ自有，按各类自有字节比例摊分——因此**同一 dex 内各来源之和恒等于文件大小**
-（已校验：83,344,580 字节，6 个 dex 全部成立）。D8 脱糖生成的 7,198 个合成类（`$$ExternalSyntheticLambda*`、
+字节口径：dex 自有字节 = `class_def` + `class_data` + `code_item` + 静态值 + 注解的**估算值**；共享表（字符串 /
+类型 / 原型 / id 表 / 头 / map）= 文件大小 − Σ自有，按各类自有字节比例摊分——因此**同一 dex 内各来源之和恒等于
+文件大小**（已校验：83,344,580 字节，6 个 dex 全部成立）。D8 脱糖生成的 7,198 个合成类（`$$ExternalSyntheticLambda*`、
 `-IA`、`-CC`）按基类归属并单独计数。
+
+**方法学限制（如实声明，独立复审 P2-8 / P3-9）**：
+1. 逐类自有字节是估算：带 `tries` 的 `code_item` 多计约 8 字节、共享注解项按引用重复计、`catch_handler_list` 漏计——
+   独立复审按 dex `map_list` 估算自有段上界约低 2%；**精确恒等只对各来源合计与文件大小成立**，单来源数字请按 ±2% 读。
+2. 「本仓自研」按包名前缀（`com.abyss.tools.*` / `com.abyss.plugin.*`，与 53 个模块 namespace 一致）归属：
+   **被复制进自有包名的第三方源码会被记为自研**——本扫描证明的是**产物的来源构成**（哪些字节来自哪个构件文件），
+   不是源码相似度；源码级净室核查仍由净室台账（FG-5）与代码审查承担。
+3. 许可按构件（非按文件）判定；同一构件内多许可文件（如 Rhino 内含的 MPL 与其它许可文件）只反映构件级声明。
 
 ### 3.2 唯一的弱著佐权构件：Rhino
 
@@ -99,22 +107,24 @@ python3 tools/cleanroom_bytescan.py --self-test
 - 机器可读产物（验收产物名不变）：`docs/implementation/M7/DL-029_FG签署材料/cleanroom-bytescan.json`
   （schema `abyss-cleanroom-bytescan-v2`，每条含构件坐标 / 文件 SHA-256 / 许可 / 许可证据 / dex 类数 / 估算字节）。
 - 依赖图摘要：`releaseRuntimeClasspath-summary.json`（同目录；221 模块 + 152 文件 SHA-256 + 边表 SHA-256）。
-- 机器生成报告：`FG-2_全量字节扫描报告_机器生成.md`（同目录，逐构件表）。
+- 机器生成报告：`FG-2_全量字节扫描报告_机器生成.md`（同目录，逐构件表；完整依赖图 `releaseRuntimeClasspath.json` 不入库，由 CI 每次重算，入库件为其摘要）。
+- 扫描器退出码为 fail-closed：判定不是 PASS 一律退出 1（含仅 dex 类未归属、风险字节 > 0）。
 
 ## 5. 工具有效性验证（证明扫描不是空转）
 
 | 验证 | 构造 | 期望 | 实测 |
 |---|---|---|---|
-| 自测 | 许可分类表 15 例 / 极小 dex 解析 / arsc 容错 / 基线漂移 / 归属函数 | 全过 | PASS（0 failures） |
+| 自测 | 许可分类（含 CC-BY-SA / NC / ND、BSD-4-Clause、MIT+GPL 双许可均 fail-closed）/ 极小 dex 解析 / arsc 容错 / 基线漂移（家族 + 许可名）/ 归属函数 / 判定式（纯类缺席、风险字节） | 全过 | PASS（0 failures） |
 | 变异 M1 | 在依赖图中注入一个 POM 声明 GPL-3.0 的构件 | FAIL，gplBytes > 0 | **FAIL，gpl=1，gplBytes=63,729** |
-| 变异 M2 | 从依赖图抽走 OkHttp | 其 320 个类无法归属 → FAIL | **FAIL，未归属类 320** |
+| 变异 M2 | 从依赖图抽走 OkHttp（带资源文件） | 其 320 个类无法归属 → FAIL | **FAIL，未归属类 320** |
+| 变异 M2b（复审 P1-2 回归钉） | 从依赖图抽走 `guava:failureaccess`（**纯类 jar，无资源文件**） | 仅 dex 类未归属也必须 FAIL、退出码 1 | **FAIL，未归属类 2，退出码 1** |
 | 变异 M3 | 把 `okhttp3/` 加入禁入前缀 | 禁入命中 → FAIL | **FAIL** |
-| 对照 | 原始输入 | PASS | **PASS** |
+| 对照 | 原始输入 | PASS，退出码 0 | **PASS** |
 | 基线负例 | 基线删一构件 + 把 Rhino 改记宽松 | 漂移 2 条 → 退出码 1 | **漂移 2，退出码 1** |
 
 ## 6. CI 自动复查
 
-`ci.yml` 新增作业 **`Cleanroom bytescan (FG-2)`**（`needs: build`）：下载 Build & Test 产出的 release APK →
+`ci.yml` 新增作业 **`Cleanroom bytescan (FG-2)`**（`needs: build`；**按仓库铁律以独立门禁 PR 交付**，合并与首次运行结果见《自动化条件关闭报告.md》）：下载 Build & Test 产出的 release APK →
 自测 → 导出运行时闭包 → 扫描 + 基线比对（`--check`）→ 报告写入作业摘要、JSON / Markdown 作为
 `abyss-cleanroom-bytescan` 工件上传。任一判据不满足或基线漂移即红。**新引入依赖须先审阅许可再更新基线**
 （基线文件本身是评审面）。本作业只读产物与依赖缓存，不触碰任何签名 secret。首次运行结果见
@@ -152,4 +162,5 @@ python3 tools/cleanroom_bytescan.py --self-test
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
-| 1.0 | 2027-01-02 | M7-PROD-GATE：v2 实产物字节扫描（v0.12.250）+ 工具 + 基线 + CI 作业 + 变异验证；FG-2 维持 PENDING |
+| 1.1 | 2027-01-02 | 独立复审（PASS WITH CONDITIONS）修正：R 类按库包名归属刷新数字、补方法学限制、M2b 回归钉、CI 作业改为「独立门禁 PR」表述 |
+| 1.0 | 2027-01-02 | M7-PROD-GATE：v2 实产物字节扫描（v0.12.250）+ 工具 + 基线 + 变异验证；FG-2 维持 PENDING |

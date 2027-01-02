@@ -92,6 +92,16 @@ def redact_command(command: str) -> str:
     return CLASSPATH_RE.sub("-Djava.class.path=<apk>", command)
 
 
+def parse_proc_status_uid(output: str) -> int | None:
+    """`/proc/<pid>/status` 的 `Uid:\t<real>\t<effective>\t...` 行 → real uid；解析不出返回 None（fail-closed）。"""
+    for line in (output or "").splitlines():
+        if line.startswith("Uid:"):
+            toks = line.split()
+            if len(toks) >= 2 and toks[1].isdigit():
+                return int(toks[1])
+    return None
+
+
 def parse_pidof_output(output: str) -> list[int]:
     """`pidof abyss_nexusd` 输出 → pid 列表（空白分隔的正整数；无输出 / 非数字 → []，fail-closed）。"""
     pids: list[int] = []
@@ -233,6 +243,8 @@ def self_test() -> int:
     case("pidof 单 pid", parse_pidof_output("12345\n") == [12345])
     case("pidof 多 pid 去重排序", parse_pidof_output("77 12 77") == [12, 77])
     case("pidof 无输出 → []", parse_pidof_output("") == [])
+    case("/proc status Uid 解析 real uid", parse_proc_status_uid("Name:\tabyss_nexusd\nUid:\t2000\t2000\t2000\t2000\n") == 2000)
+    case("/proc status 无 Uid 行 → None", parse_proc_status_uid("Name:\tx\n") is None)
     case("pidof 垃圾输出不当作 pid", parse_pidof_output("abc 0 -5 2.5") == [])
     # ADR-027 §1 启动命令形态：顶层 shell 派生后台作业、stdin 显式关闭、setsid 优先
     _lc = launch_command("env -u CLASSPATH /system/bin/app_process x", su=False)
@@ -305,6 +317,7 @@ class Device:
     def __init__(self, serial: str, timeout: int):
         self.serial = serial
         self.timeout = timeout
+        self.pre_launch_pids: set[int] = set()  # 拉起前已存在的 abyss_nexusd pid（就绪探测排除）
 
     def run(self, args: list[str], *, timeout: int | None = None, binary: bool = False):
         argv = ["adb", "-s", self.serial, *args]
@@ -371,14 +384,18 @@ class Device:
         return None if pids is None else bool(pids)
 
     def wait_ready(self, timeout: int) -> tuple[bool | None, int | None, int | None]:
-        """返回 (进程存在, ready 日志 pid, ready 日志 uid)。只有日志 pid 仍在活进程集合里才算就绪。"""
+        """返回 (进程存在, ready 日志 pid, 进程 real uid)。就绪 = 日志 pid 是**本次拉起后新出现**的活进程，
+        且其 /proc/<pid>/status 的 real uid 可读（不信任日志自报的 uid——复审 P2-6）。"""
         def probe() -> tuple[bool | None, int | None, int | None]:
             pids = self.daemon_pids()
             present = None if pids is None else bool(pids)
-            pid, uid = self.read_ready_identity()
-            if pid is not None and pids is not None and pid not in pids:
-                # 日志里的 ready 行来自已退出的旧进程——不能当作就绪证据
-                pid, uid = None, None
+            pid, _log_uid = self.read_ready_identity()
+            if pid is not None and (pids is None or pid not in pids or pid in self.pre_launch_pids):
+                # 日志里的 ready 行来自已退出的旧进程 / 拉起前就存在的进程（宿主再拉起、残留）——不算就绪
+                pid = None
+            uid = self.read_proc_uid(pid) if pid is not None else None
+            if pid is not None and uid is None:
+                pid = None  # 读不到 uid 就不判就绪（fail-closed）
             return present, pid, uid
 
         deadline = time.monotonic() + timeout
@@ -388,6 +405,15 @@ class Device:
                 return True, pid, uid
             time.sleep(0.5)
         return probe()
+
+    def read_proc_uid(self, pid: int | None) -> int | None:
+        if pid is None:
+            return None
+        try:
+            _, out, _ = self.shell(f"cat /proc/{int(pid)}/status", timeout=10)
+        except AdbError:
+            return None
+        return parse_proc_status_uid(out)
 
     def read_ready_identity(self) -> tuple[int | None, int | None]:
         try:
@@ -426,8 +452,10 @@ class Device:
 
 
 def start_background(device: Device, command: str, *, su: bool) -> None:
-    """后台拉起 app_process（adb shell 会等前台命令，必须 &）。"""
+    """后台拉起 app_process（adb shell 会等前台命令，必须 &）。
+    先回收旧进程并记下拉起前的 pid 集合（通常为空），就绪探测只认之后新出现的 pid。"""
     device.stop_service(su=su)
+    device.pre_launch_pids = set(device.daemon_pids() or [])
     device.clear_logcat()
     device.shell(launch_command(command, su=su), timeout=10)
 

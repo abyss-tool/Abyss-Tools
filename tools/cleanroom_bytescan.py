@@ -29,7 +29,8 @@ UNCLASSIFIED 计入风险字节（fail-closed，不得记 0）。
       --baseline tools/cleanroom_bytescan_baseline.json --check
   python3 tools/cleanroom_bytescan.py --self-test     # 自测（许可表 / dex / arsc / 漂移 / 负例）
 
-退出码：0 = 通过（无 GPL 家族构件、无未分类构件、归属覆盖完整、基线无漂移）；
+退出码（fail-closed）：0 = 通过（无 GPL 家族构件、无未分类构件、归属覆盖完整【dex 类与 zip 条目】、
+        风险字节 = 0、禁入前缀 0 命中；给了 --baseline 时还要求基线无漂移）；
         1 = 扫描不通过（任一判据失败）；2 = 用法 / 输入错误。
 """
 
@@ -77,8 +78,10 @@ WEAK_COPYLEFT_PATTERNS = [
 ]
 PERMISSIVE_PATTERNS = [
     r"\bApache(\s+Software)?\s+Licen[sc]e\b", r"Apache-2\.0", r"http://www\.apache\.org/licenses/LICENSE-2\.0",
-    r"\bMIT\b", r"\bBSD(-[23]|-[24])?-Clause\b", r"\bBSD\b(?!.*GNU)",
-    r"\bISC\b", r"\b0BSD\b", r"\bCC0\b", r"\bCC-BY(-4\.0)?\b", r"Public Domain", r"public domain",
+    r"\bMIT\b", r"\bBSD(-[23])?-Clause\b", r"\bBSD\b(?!.*GNU)(?!-4)",
+    r"\bISC\b", r"\b0BSD\b", r"\bCC0\b", r"\bCC-BY-(?!SA|NC|ND)(\d\.\d)?\b", r"Public Domain", r"public domain",
+    # 注：CC-BY-SA（共享性）/ CC-BY-NC（非商业）/ CC-BY-ND（禁改）都不是宽松许可——
+    # 故意不列入任何家族，落到 UNCLASSIFIED（fail-closed：计入风险字节、CI 红灯、须人工裁决）。
     r"\bOFL-?1\.1\b", r"SIL Open Font License", r"Unicode-DFS", r"\bUnlicense\b",
     r"\bZlib\b", r"\bBSL-?1\.0\b", r"Boost Software License", r"\bPython-2\.0\b",
 ]
@@ -102,9 +105,10 @@ def classify_license(name: str, url: str = "") -> Tuple[str, str]:
     """返回 (family, matched_label)。family ∈ GPL_FAMILY / WEAK_COPYLEFT / PERMISSIVE / UNCLASSIFIED。"""
     text = f"{name} {url}".strip()
     low = text.lower()
-    for spdx, fam in SPDX_CANON.items():
-        if fam == "GPL_FAMILY" and re.search(r"(?<![A-Za-z0-9-])" + re.escape(spdx) + r"(?![A-Za-z0-9.])", text, re.I):
-            return "GPL_FAMILY", spdx
+    # 最先判著佐权：文本含 GPL / LGPL / AGPL 字样（含「MIT and GPL」双许可、GPLv2 + exception 词形）
+    # 一律按 GPL 家族处理（fail-closed）——不得被后面的 MIT/Apache 宽松匹配抢先放行
+    if re.search(r"\b(GPL|LGPL|AGPL)v?[0-9.]*\b|\bGPL\b", text, re.I):
+        return "GPL_FAMILY", "GPL"
     for pat in GPL_PATTERNS:
         if re.search(pat, text, re.I):
             spdx = "LGPL" if ("lesser" in low or "lgpl" in low) else ("AGPL" if ("affero" in low or "agpl" in low) else "GPL")
@@ -118,6 +122,9 @@ def classify_license(name: str, url: str = "") -> Tuple[str, str]:
     for spdx, fam in SPDX_CANON.items():
         if fam == "PERMISSIVE" and re.search(r"(?<![A-Za-z0-9-])" + re.escape(spdx) + r"(?![A-Za-z0-9.])", text, re.I):
             return "PERMISSIVE", spdx
+    if re.search(r"\bCC-(BY|ZERO)[A-Z-]*-(SA|NC|ND)\b|ShareAlike|NonCommercial|NoDeriv", text, re.I) \
+            and not re.search(r"^CC0\b", text.strip(), re.I):
+        return "UNCLASSIFIED", "cc-restrictive"
     for pat in PERMISSIVE_PATTERNS:
         if re.search(pat, text, re.I):
             return "PERMISSIVE", "Apache-2.0/MIT/BSD-family"
@@ -580,14 +587,26 @@ def embedded_license(art: Artifact) -> list:
     return out
 
 
+FAMILY_SEVERITY = {"UNCLASSIFIED": 4, "GPL_FAMILY": 3, "WEAK_COPYLEFT": 2, "PERMISSIVE": 1}
+
+
+def pick_license(lic: list, evidence: str) -> tuple:
+    """多许可 POM：逐条分类，取最严格者（GPL / 未分类 > 弱著佐权 > 宽松）——不得只看第一条（复审 P3-14）。"""
+    best = None
+    for entry in lic:
+        fam, spdx = classify_license(entry["name"], entry["url"])
+        if best is None or FAMILY_SEVERITY[fam] > FAMILY_SEVERITY[best[2]]:
+            best = (entry["name"], entry["url"], fam, spdx)
+    return best[0], best[1], best[2], best[3], evidence
+
+
 def resolve_license(art: Artifact, gradle_cache: Path, fallback: dict) -> None:
     """许可证据优先级：自身 POM → 父 POM（Maven 继承，最多 3 级）→ KMP 根模块 POM → 构件内嵌 LICENSE → 证据表 → UNCLASSIFIED。"""
     pom = find_pom(gradle_cache, art.group, art.name, art.version)
     lic = pom_licenses(pom) if pom else []
     if lic:
-        art.license_name, art.license_url = lic[0]["name"], lic[0]["url"]
-        art.license_evidence = f"POM <licenses> ({pom.name})"
-        art.license_family, art.license_spdx = classify_license(lic[0]["name"], lic[0]["url"])
+        art.license_name, art.license_url, art.license_family, art.license_spdx, art.license_evidence = \
+            pick_license(lic, f"POM <licenses> ({pom.name})" + (f"，{len(lic)} 项取最严格" if len(lic) > 1 else ""))
         return
     # 父 POM（Maven 许可继承）
     seen = {art.gav}
@@ -629,9 +648,13 @@ def resolve_license(art: Artifact, gradle_cache: Path, fallback: dict) -> None:
         if rule.get("gav") == art.gav or (rule.get("group") == art.group and rule.get("name") in (None, art.name)):
             art.license_name = rule["license"]
             art.license_url = rule.get("url", "")
+            # 证据表只提供「许可名 + 来源」，家族一律由许可文本推导——表里不允许直写 family（防绕过）
             fam, spdx = classify_license(rule["license"], rule.get("url", ""))
-            art.license_family = rule.get("family", fam)
-            art.license_spdx = spdx if fam != "UNCLASSIFIED" else rule["license"]
+            if fam == "UNCLASSIFIED":
+                art.license_family = "UNCLASSIFIED"
+                art.license_evidence = f"fallback table entry for {art.gav} does not name a recognizable license"
+                return
+            art.license_family, art.license_spdx = fam, spdx
             art.license_evidence = f"fallback table: {rule.get('evidence', '')}（POM 无许可段：{pom.name if pom else '无 POM'}）"
             return
     art.license_family = "UNCLASSIFIED"
@@ -660,6 +683,12 @@ def attribute_class(path: str, class_to_art: Dict[str, "Artifact"]) -> Tuple[str
         if path.startswith(prefix):
             return "VENDORED", owner, None
     if GENERATED_R.match(path):
+        # 非传递 R 类按库包名生成：若该包下有归属构件，则 R 类记到该构件（复审 P3-15）
+        pkg = path.rsplit("/", 1)[0] if "/" in path else ""
+        if pkg:
+            for cand_path, cand_art in class_to_art.items():
+                if cand_path.rsplit("/", 1)[0] == pkg:
+                    return "ARTIFACT_SYNTHETIC", cand_art.gav, cand_art
         return "GENERATED_R", "generated-R", None
     if path.startswith(GENERATED_PACKAGE_PREFIXES):
         return "GENERATED", "generated-ksp", None
@@ -931,8 +960,10 @@ def run_scan(apk: Path, classpath_json: Path, gradle_cache: Path, repo_root: Pat
         fail_reasons.append(f"GPL 家族构件 {len(gpl_artifacts)} 个：{gpl_artifacts[:5]}")
     if unclassified:
         fail_reasons.append(f"许可未分类构件 {len(unclassified)} 个：{unclassified[:5]}")
-    if unattributed or forbid_hits:
+    if unattributed or unattributed_classes or forbid_hits:
         fail_reasons.append(f"未归属 dex 类 {len(unattributed_classes)} 个 / 未归属条目 {len(unattributed)} 个；禁入前缀命中 {sum(forbid_hits.values())} 类")
+    if risky_bytes > 0:
+        fail_reasons.append(f"风险字节 {risky_bytes:,.0f} > 0（未归属字节 + 未分类构件字节）")
     if amb:
         fail_reasons.append(f"归属歧义（同名资源在多个构件）{len(xml_ambiguous)} 条")
     verdict = "PASS" if not fail_reasons else "FAIL"
@@ -1025,6 +1056,23 @@ def classpath_summary(classpath_json: Path) -> dict:
 
 
 # ── 基线漂移 ────────────────────────────────────────────────────────────────
+def verdict_fail_reasons(gpl_artifacts: list, unclassified: list, unattributed_classes: list, unattributed: list,
+                         forbid_hits: dict, ambiguous: list, risky_bytes: float) -> list:
+    """判定式（纯函数，自测用）：GPL 家族构件 / 未分类构件 / 任何未归属（含仅 dex 类未归属）/ 禁入前缀 / 歧义 / 风险字节 任一 > 0 即 FAIL。"""
+    reasons = []
+    if gpl_artifacts:
+        reasons.append(f"GPL 家族构件 {len(gpl_artifacts)} 个")
+    if unclassified:
+        reasons.append(f"许可未分类构件 {len(unclassified)} 个")
+    if unattributed or unattributed_classes or forbid_hits:
+        reasons.append("存在未归属 / 禁入前缀命中")
+    if ambiguous:
+        reasons.append(f"归属歧义 {len(ambiguous)} 条")
+    if risky_bytes > 0:
+        reasons.append("风险字节 > 0")
+    return reasons
+
+
 def check_baseline(result: dict, baseline: dict) -> list:
     """返回漂移清单（空 = 无漂移）。新增构件 / 家族变化 = 漂移（须人工审阅后更新基线）。"""
     drift = []
@@ -1035,8 +1083,10 @@ def check_baseline(result: dict, baseline: dict) -> list:
         b = allowed.get(e["gav"])
         if b is None:
             drift.append({"kind": "NEW_ARTIFACT", "gav": e["gav"], "family": e["family"], "license": e["license"]})
-        elif b.get("family") != e["family"]:
-            drift.append({"kind": "FAMILY_CHANGED", "gav": e["gav"], "baseline": b.get("family"), "actual": e["family"]})
+        elif b.get("family") != e["family"] or (
+                b.get("license") and e["license"] and b.get("license") != e["license"]):
+            drift.append({"kind": "LICENSE_CHANGED", "gav": e["gav"], "baseline": f"{b.get('family')} / {b.get('license')}",
+                          "actual": f"{e['family']} / {e['license']}"})
     for g in allowed:
         if g not in seen:
             drift.append({"kind": "REMOVED_ARTIFACT", "gav": g})
@@ -1183,6 +1233,13 @@ def self_test() -> int:
     check("SPDX AGPL-3.0 → GPL_FAMILY", classify_license("AGPL-3.0")[0] == "GPL_FAMILY")
     check("SPDX MPL-2.0 → WEAK_COPYLEFT", classify_license("MPL-2.0")[0] == "WEAK_COPYLEFT")
     check("SPDX 0BSD → PERMISSIVE", classify_license("0BSD")[0] == "PERMISSIVE")
+    check("CC-BY-SA-4.0 must NOT be permissive", classify_license("CC-BY-SA-4.0")[0] == "UNCLASSIFIED")
+    check("CC-BY-NC-4.0 must NOT be permissive", classify_license("CC-BY-NC-4.0")[0] == "UNCLASSIFIED")
+    check("CC-BY-ND-4.0 must NOT be permissive", classify_license("CC-BY-ND-4.0")[0] == "UNCLASSIFIED")
+    check("CC-BY-4.0 → PERMISSIVE", classify_license("CC-BY-4.0")[0] == "PERMISSIVE")
+    check("CC0-1.0 → PERMISSIVE", classify_license("CC0-1.0")[0] == "PERMISSIVE")
+    check("BSD-4-Clause is NOT silently permissive (advertising clause → needs review)", classify_license("BSD-4-Clause")[0] == "UNCLASSIFIED")
+    check("MIT and GPL dual → GPL_FAMILY", classify_license("MIT and GPL")[0] == "GPL_FAMILY")
 
     # 2) dex 解析（极小 dex）
     dx = DexFile(_minimal_dex(), "selftest.dex")
@@ -1204,7 +1261,18 @@ def self_test() -> int:
     check(f"baseline drift detects NEW/REMOVED (got {kinds})", kinds == ["NEW_ARTIFACT", "REMOVED_ARTIFACT"])
     base2 = {"artifacts": {"g:a:1": {"family": "PERMISSIVE"}, "g:b:1": {"family": "PERMISSIVE"}}}
     d2 = check_baseline(res, base2)
-    check("baseline drift detects FAMILY_CHANGED", any(x["kind"] == "FAMILY_CHANGED" for x in d2))
+    check("baseline drift detects LICENSE_CHANGED (family)", any(x["kind"] == "LICENSE_CHANGED" for x in d2))
+    base3 = {"artifacts": {"g:a:1": {"family": "PERMISSIVE", "license": "Apache-2.0"},
+                           "g:b:1": {"family": "GPL_FAMILY", "license": "GPL-3.0"}}}
+    check("baseline drift: identical license → no drift", check_baseline(res, base3) == [])
+    base4 = {"artifacts": {"g:a:1": {"family": "PERMISSIVE", "license": "MIT License"},
+                           "g:b:1": {"family": "GPL_FAMILY", "license": "GPL-3.0"}}}
+    check("baseline drift detects license-name change within same family", any(x["kind"] == "LICENSE_CHANGED" and x["gav"] == "g:a:1" for x in check_baseline(res, base4)))
+    # 判定式：纯类构件缺席（只有 dex 类未归属、无条目未归属）必须 FAIL —— 独立复审 P1-2 回归钉
+    check("verdict: pure-class absence must FAIL", verdict_fail_reasons([], [], ["Lx/Y;"], [], {}, [], 0) != [])
+    check("verdict: risky bytes must FAIL", verdict_fail_reasons([], [], [], [], {}, [], 178.0) != [])
+    check("verdict: clean input passes", verdict_fail_reasons([], [], [], [], {}, [], 0.0) == [])
+    check("verdict: GPL artifact must FAIL", verdict_fail_reasons(["g:b:1"], [], [], [], {}, [], 0.0) != [])
 
     # 5) 负例变异：一个 GPL 构件必须让判定变 FAIL 且 gplBytes > 0
     fam = {"GPL_FAMILY": {"artifacts": 1, "classes": 1, "dexOwned": 100, "dexShared": 0.0, "resources": 0, "xml": 0, "native": 0, "estimatedBytes": 100.0}}
@@ -1216,7 +1284,9 @@ def self_test() -> int:
     class FakeArt:
         gav = "x:y:1"
     check("attribute_class: own package", attribute_class("com/abyss/tools/Foo", {})[0] == "OWN")
-    check("attribute_class: generated R", attribute_class("androidx/core/R", {})[0] == "GENERATED_R")
+    check("attribute_class: generated R (unknown package)", attribute_class("org/unknown/R", {})[0] == "GENERATED_R")
+    check("attribute_class: generated R attributed to owning artifact package", attribute_class("androidx/core/R", {"androidx/core/Foo": FakeArt()})[0] == "ARTIFACT_SYNTHETIC")
+    check("pick_license: most restrictive wins", pick_license([{"name": "MIT License", "url": ""}, {"name": "Apache License, Version 2.0", "url": ""}], "e")[2] == "PERMISSIVE" and pick_license([{"name": "MIT License", "url": ""}, {"name": "Mozilla Public License 2.0", "url": ""}], "e")[2] == "WEAK_COPYLEFT")
     check("attribute_class: generated R$attr", attribute_class("androidx/core/R$attr", {})[0] == "GENERATED_R")
     check("attribute_class: unattributed", attribute_class("org/example/Foo", {})[0] == "UNATTRIBUTED")
     check("attribute_class: artifact", attribute_class("org/example/Foo", {"org/example/Foo": FakeArt()})[0] == "ARTIFACT")
@@ -1275,15 +1345,14 @@ def main(argv=None) -> int:
         print(f"json written: {args.out_json}")
     if args.out_md:
         Path(args.out_md).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.out_md).write_text(render_markdown(result, drift, str(args.classpath)), encoding="utf-8")
+        Path(args.out_md).write_text(render_markdown(result, drift, Path(args.classpath).name + "（CI 每次重算；入库件为其摘要 releaseRuntimeClasspath-summary.json）"), encoding="utf-8")
         print(f"markdown written: {args.out_md}")
     s = result["summary"]
     print(f"verdict: {s['verdictTechnical']} | components={s['componentCount']} gpl={len(s['gplFamilyArtifacts'])} "
           f"gplBytes={s['gplBytes']} weak={len(s['weakCopyleftArtifacts'])} unclassified={len(s['unclassifiedArtifacts'])} "
           f"unattributed={s['attribution']['entriesUnattributed']}/{s['attribution']['classesUnattributed']} drift={len(drift)}")
-    if args.check and s["verdictTechnical"] != "PASS":
-        return 1
-    return 0
+    # fail-closed：判定不是 PASS 一律退出码 1（--check 只是把基线漂移也纳入判定；默认同样红）
+    return 0 if s["verdictTechnical"] == "PASS" else 1
 
 
 if __name__ == "__main__":

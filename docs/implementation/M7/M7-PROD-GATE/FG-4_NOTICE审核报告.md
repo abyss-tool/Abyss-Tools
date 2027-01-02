@@ -47,7 +47,7 @@ JetBrains Mono）遗漏了以下**随 APK 分发**的第三方内容。本阶段
 | 面 | 实测（v0.12.250 dex） | 判定 |
 |---|---|---|
 | **类名（命名面）** | 含 `Guru` / `Ultra` / `AceGuru` / `XStealth` / `LSPosed` / `LSPatch` 的类 = **0**；`de/robv/android/xposed/*` 桩 = **0**（compileOnly 未进包）。`Xposed` 子串命中的 39 个类全部是第三方库的 `Exposed*`（Compose `ExposedDropdownMenu*`、Guava `ExposedByteArrayOutputStream`、Kotlin `ExposedCopyVisibility`）——非命名面 | ✅ 命名面零上游品牌词 |
-| 字符串常量 | `Ultra-Guru/Android-Guru-Agent` ×10：FEAT-037「深渊agent」置顶卡文案与渠道 URL（`AbyssChannels`）；`LSPatch` / `LSPosed` 各 ×4：伪装模块「下一步需在 LSPatch 中修补目标应用，或在 LSPosed 中启用本模块」使用说明 | ✅ 合规展示 / 使用说明面（客观事实名，非产品命名）——**与 DL-029 结论一致，但 FEAT-037 卡片文案为本次新登记的展示位** |
+| 字符串常量 | `Ultra-Guru/Android-Guru-Agent` ×4：FEAT-037「深渊agent」置顶卡文案与渠道 URL（`AbyssChannels`）；`LSPatch` / `LSPosed` 各 ×4：伪装模块「下一步需在 LSPatch 中修补目标应用，或在 LSPosed 中启用本模块」使用说明；含 `guru` 子串的字符串共 10 条 | **展示面事实登记（非命名面，不构成法律结论）**——与 DL-029 结论一致；FEAT-037 卡片文案为本次新登记的展示位，是否属「如实使用第三方名」归法务（§3-2） |
 | 模块 / 包名 | `com.abyss.tools.*`（宿主）、`com.abyss.plugin.*`（插件 SDK）、`com.kyant.backdrop`（vendored，保留上游包名以遵守 Apache-2.0 §4 来源标注） | ✅ |
 
 ## 3. 需要法务意见的部分（本报告不代答）
