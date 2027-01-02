@@ -278,17 +278,24 @@ fun AbyssRoot(
     // LG-NAV-002：液态玻璃导航栏实验版的采样链接（设置开关关闭 = null，零节点）；
     // 外观档与调优在链接里一次裁决成规格（与原版玻璃调校分离，键互不串用）。
     val liquidNavLink = rememberLiquidGlassNavLink(
-        enabled = settings.liquidNavBarEnabled,
+        enabled = settings.liquidNav.enabled,
         glassEnabled = glassEnabled,
-        container = settings.liquidNavContainer,
-        drop = settings.liquidNavDrop,
-        iconLens = settings.liquidNavIconLens,
+        container = settings.liquidNav.container,
+        drop = settings.liquidNav.drop,
+        iconLens = settings.liquidNav.iconLens,
         tuning = LiquidNavTuning(
-            clarity = settings.liquidNavClarity,
-            iconLensStrength = settings.liquidNavLensStrength,
-            fluidity = settings.liquidNavFluidity,
-            rimGain = settings.liquidNavRim,
+            clarity = settings.liquidNav.clarity,
+            iconLensStrength = settings.liquidNav.lensStrength,
+            fluidity = settings.liquidNav.fluidity,
+            rimGain = settings.liquidNav.rim,
+            // LG-NAV-003：染色强度 / 液滴大小 / 图标放大 / 触碰弹性。
+            tint = settings.liquidNav.tint,
+            dropSize = settings.liquidNav.dropSize,
+            magnify = settings.liquidNav.magnify,
+            impact = settings.liquidNav.impact,
         ),
+        labels = settings.liquidNav.labelMode,
+        haptics = settings.liquidNav.haptics,
     )
     // HUD 实底画布：背景三源在渲染层整体让位，偏好保留，退出即恢复。
     val solidHudCanvas = LocalHudTheme.current != null
