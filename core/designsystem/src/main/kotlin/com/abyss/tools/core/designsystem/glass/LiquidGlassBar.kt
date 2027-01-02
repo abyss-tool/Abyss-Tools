@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,12 +70,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
@@ -125,6 +130,17 @@ internal fun AbyssLiquidGlassBar(
     }
     val motionPolicy = if (reducedMotion) GlassReducedMotionPolicy.Reduced else GlassReducedMotionPolicy.System
     val lensing = glass && link.iconLens
+    // LG-NAV-003：触碰弹性倍率 / 标签模式 / 换页触感反馈。
+    val impactGain = drop.impactGain
+    val showLabels = link.labelMode == LiquidNavLabelMode.ICON_LABEL
+    val haptics = LocalHapticFeedback.current
+    var hapticIndex by remember { mutableIntStateOf(selectedIndex) }
+    LaunchedEffect(selectedIndex) {
+        if (hapticIndex != selectedIndex) {
+            hapticIndex = selectedIndex
+            if (link.haptics) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        }
+    }
 
     val count = items.size.coerceAtLeast(1)
     val motion = rememberLiquidDropMotion(selectedIndex.coerceIn(0, count - 1), count, drop, reducedMotion)
@@ -240,7 +256,7 @@ internal fun AbyssLiquidGlassBar(
             // ② 液滴：位置 / 宽度在 layout 阶段解析，拉伸变薄 + 触碰冲量在 graphicsLayer。
             Box(
                 modifier = Modifier
-                    .dropPlacement(motion, padPx, slotWidthPx, stridePx, dropHeightPx, shellCentrePx, strideOverSlot)
+                    .dropPlacement(motion, padPx, slotWidthPx, stridePx, dropHeightPx, shellCentrePx, strideOverSlot, impactGain)
                     .then(
                         if (glass) {
                             Modifier.hazeGlass(
@@ -260,10 +276,10 @@ internal fun AbyssLiquidGlassBar(
             if (lensing) {
                 Box(
                     modifier = Modifier
-                        .dropPlacement(motion, padPx, slotWidthPx, stridePx, dropHeightPx, shellCentrePx, strideOverSlot)
+                        .dropPlacement(motion, padPx, slotWidthPx, stridePx, dropHeightPx, shellCentrePx, strideOverSlot, impactGain)
                         .drawWithContent {
                             drawContent()
-                            drawDropKeyLight(impact = motion.impact, dark = dark)
+                            drawDropKeyLight(impact = motion.impact, dark = dark, gain = impactGain)
                         }
                         // 副本是整栏尺寸的图层（负偏移摆放）：显式裁在液滴胶囊内，
                         // 不依赖 Haze 在各渲染档的裁剪行为。
@@ -293,6 +309,7 @@ internal fun AbyssLiquidGlassBar(
                         frameTopPx = frameTopPx,
                         containerHeight = container.height,
                         containerAlignBottom = container.alignBottom,
+                        showLabels = showLabels,
                     )
                 }
             }
@@ -300,13 +317,18 @@ internal fun AbyssLiquidGlassBar(
 
         // ③ 字形行：图标 + 标签零位移，Role.Tab 选中语义随 selectedIndex 下发；
         // 透镜开启时液滴胶囊内裁空（由 ②' 的副本承担绘制）。
-        Box(modifier = Modifier.matchParentSize().dropCutout(lensing, motion, padPx, slotWidthPx, stridePx, dropHeightPx, shellCentrePx, strideOverSlot)) {
+        Box(
+            modifier = Modifier.matchParentSize().dropCutout(
+                lensing, motion, padPx, slotWidthPx, stridePx, dropHeightPx, shellCentrePx, strideOverSlot, impactGain,
+            ),
+        ) {
             NavGlyphRow(
                 items = items,
                 count = count,
                 selectedIndex = selectedIndex,
                 interactions = interactions,
                 reducedMotion = reducedMotion,
+                showLabels = showLabels,
                 tintTransform = { it },
                 onSelect = { currentOnSelect(it) },
                 modifier = glyphRowFrame(container.height, container.alignBottom),
@@ -334,9 +356,10 @@ private fun Modifier.dropPlacement(
     heightPx: Float,
     centreYPx: Float,
     strideOverSlot: Float,
+    impactGain: Float,
 ): Modifier = layout { measurable, constraints ->
     val edges = resolveDropEdges(motion.head, motion.tail, padPx, slotWidthPx, stridePx)
-    val height = (heightPx * resolveDropSquash(motion.head - motion.tail, strideOverSlot, motion.impact))
+    val height = (heightPx * resolveDropSquash(motion.head - motion.tail, strideOverSlot, motion.impact, impactGain))
         .roundToInt().coerceAtLeast(1)
     val width = (edges.right - edges.left).roundToInt().coerceAtLeast(1)
     val placeable = measurable.measure(Constraints.fixed(width, height))
@@ -371,6 +394,7 @@ private fun LensEchoHost(
     frameTopPx: Float,
     containerHeight: Dp,
     containerAlignBottom: Boolean,
+    showLabels: Boolean,
 ) {
     Box(
         modifier = Modifier.layout { measurable, constraints ->
@@ -389,6 +413,7 @@ private fun LensEchoHost(
             selectedIndex = selectedIndex,
             interactions = interactions,
             reducedMotion = reducedMotion,
+            showLabels = showLabels,
             tintTransform = { lerp(it, Color.White, ECHO_BRIGHTEN) },
             onSelect = null,
             modifier = glyphRowFrame(containerHeight, containerAlignBottom)
@@ -417,11 +442,12 @@ private fun Modifier.dropCutout(
     heightPx: Float,
     centreYPx: Float,
     strideOverSlot: Float,
+    impactGain: Float,
 ): Modifier {
     if (!enabled) return this
     return drawWithContent {
         val edges = resolveDropEdges(motion.head, motion.tail, padPx, slotWidthPx, stridePx)
-        val h = heightPx * resolveDropSquash(motion.head - motion.tail, strideOverSlot, motion.impact)
+        val h = heightPx * resolveDropSquash(motion.head - motion.tail, strideOverSlot, motion.impact, impactGain)
         val top = centreYPx - h / 2f
         val r = h / 2f
         val path = Path().apply {
@@ -431,9 +457,9 @@ private fun Modifier.dropCutout(
     }
 }
 
-/** 液滴左上打光（单一光源，左上 −37°）；触碰冲量时打光增强 = 「碰到图标亮一下」。 */
-private fun DrawScope.drawDropKeyLight(impact: Float, dark: Boolean) {
-    val boost = 1f + 0.6f * impact.coerceIn(0f, 1f)
+/** 液滴左上打光（单一光源，左上 −37°）；触碰冲量时打光增强 = 「碰到图标亮一下」（[gain] = 触碰弹性倍率）。 */
+private fun DrawScope.drawDropKeyLight(impact: Float, dark: Boolean, gain: Float) {
+    val boost = 1f + 0.6f * (impact * gain).coerceIn(0f, 1f)
     val alpha = ((if (dark) 0.14f else 0.22f) * boost).coerceIn(0f, 0.5f)
     val w = size.width
     val h = size.height
@@ -464,6 +490,7 @@ private fun NavGlyphRow(
     selectedIndex: Int,
     interactions: List<MutableInteractionSource>,
     reducedMotion: Boolean,
+    showLabels: Boolean,
     tintTransform: (Color) -> Color,
     onSelect: ((Int) -> Unit)?,
     modifier: Modifier,
@@ -492,8 +519,11 @@ private fun NavGlyphRow(
                 "liquid_nav_tint",
             )
             // 导航控件 = 底行（Role.Tab 语义 / 点按）；透镜副本只是绘制层，无 selectable。
+            // 仅图标模式（LG-NAV-003）没有文字节点 → 以页签名作 contentDescription，TalkBack 仍可读。
             val clickModifier = if (onSelect != null) {
-                Modifier.selectable(
+                Modifier
+                    .then(if (showLabels) Modifier else Modifier.semantics { contentDescription = item.label })
+                    .selectable(
                     selected = selected,
                     interactionSource = interaction,
                     indication = null,
@@ -511,7 +541,7 @@ private fun NavGlyphRow(
                     .then(clickModifier),
                 contentAlignment = Alignment.Center,
             ) {
-                LiquidNavGlyph(item = item, tint = tintTransform(tint), scale = { glyphScale })
+                LiquidNavGlyph(item = item, tint = tintTransform(tint), scale = { glyphScale }, showLabels = showLabels)
             }
         }
     }
@@ -519,7 +549,7 @@ private fun NavGlyphRow(
 
 /** 槽位字形块：图标（可带角标）+ 标签；[scale] 在 graphicsLayer 读状态（零重组）。 */
 @Composable
-private fun LiquidNavGlyph(item: AbyssNavItem, tint: Color, scale: () -> Float) {
+private fun LiquidNavGlyph(item: AbyssNavItem, tint: Color, scale: () -> Float, showLabels: Boolean) {
     Column(
         modifier = Modifier.graphicsLayer {
             val s = scale()
@@ -548,13 +578,16 @@ private fun LiquidNavGlyph(item: AbyssNavItem, tint: Color, scale: () -> Float) 
         } else {
             NavGlyphIcon(item.icon, tint)
         }
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = item.label,
-            style = MaterialTheme.typography.labelMedium,
-            color = tint,
-            maxLines = 1,
-        )
+        // 仅图标模式（LG-NAV-003）：不排标签，图标在槽位内垂直居中。
+        if (showLabels) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = item.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = tint,
+                maxLines = 1,
+            )
+        }
     }
 }
 

@@ -126,12 +126,14 @@ internal fun resolveDropEdges(head: Float, tail: Float, padPx: Float, slotPx: Fl
 /**
  * 高度缩放（面积守恒按 [AREA_CONSERVATION_FRACTION] 折算：宽随拉伸增长 → 等比例变薄）× 触碰冲量（纵向压一下，可为负 = 轻微拉高）。
  * [strideOverSlot] = 步距 / 槽宽（拉伸 1 槽时宽度的相对增长）。
+ * [impactGain] = 触碰弹性倍率（LG-NAV-003：0 = 不压扁，1 = 基准，2 = 最明显；NaN → 1）。
  */
-internal fun resolveDropSquash(stretchSlots: Float, strideOverSlot: Float, impact: Float): Float {
+internal fun resolveDropSquash(stretchSlots: Float, strideOverSlot: Float, impact: Float, impactGain: Float = 1f): Float {
     val stretch = if (stretchSlots.isFinite()) abs(stretchSlots).coerceIn(0f, MAX_STRETCH_SLOTS) else 0f
     val widthScale = 1f + AREA_CONSERVATION_FRACTION * stretch * strideOverSlot.coerceAtLeast(0f)
     val area = 1f / widthScale
-    val impulse = 1f - IMPACT_SQUASH * (if (impact.isFinite()) impact.coerceIn(-1f, 1f) else 0f)
+    val gain = if (impactGain.isFinite()) impactGain.coerceIn(0f, 2f) else 1f
+    val impulse = 1f - IMPACT_SQUASH * gain * (if (impact.isFinite()) impact.coerceIn(-1f, 1f) else 0f)
     return (area * impulse).coerceIn(0.5f, 1.5f)
 }
 

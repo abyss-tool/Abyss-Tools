@@ -239,4 +239,49 @@ class LiquidOpticsTest {
         assertEquals((2.0 * PI * 2.6).pow(2).toFloat(), profile.headStiffness, 1e-2f)
         assertEquals(profile.tailOmega * profile.tailOmega, profile.tailStiffness, 1e-3f)
     }
+
+    @Test
+    fun `drop size scales geometry but keeps the optics`() {
+        // LG-NAV-003 液滴大小：等比缩放（几何相似）—— 折射角 / 深度 / 折射强度不变，高度 / 环带 / 位移 / 模糊随尺度。
+        // 可见位移阈值也随尺度等比：阈值固定时环带会超线性变宽（×1.2 的液滴环带 ×1.225），强度随之漂移。
+        val base = resolveDropSpec(LiquidDropStyle.LENS)
+        val big = resolveDropSpec(LiquidDropStyle.LENS, sizeScale = 1.2f)
+        assertEquals(base.height.value * 1.2f, big.height.value, 1e-4f)
+        assertEquals(base.depth, big.depth, 1e-6f)
+        assertEquals(base.rimIntensity, big.rimIntensity, 1e-4f)
+        assertEquals(base.edgeBandDp.value * 1.2f, big.edgeBandDp.value, 0.01f)
+        assertEquals(base.displacementDp.value * 1.2f, big.displacementDp.value, 0.05f)
+        assertEquals(base.blurDp * 1.2, big.blurDp, 1e-6)
+        assertEquals(base.refractionStrength, big.refractionStrength, 1e-4f)
+        assertEquals(base.iconMagnification, big.iconMagnification, 0f)
+        // NaN / 越界：回 1 / 夹到 0.8..1.2。
+        assertEquals(base.height.value, resolveDropSpec(LiquidDropStyle.LENS, sizeScale = Float.NaN).height.value, 1e-4f)
+        assertEquals(base.height.value * 1.2f, resolveDropSpec(LiquidDropStyle.LENS, sizeScale = 5f).height.value, 1e-4f)
+        assertEquals(base.height.value * 0.8f, resolveDropSpec(LiquidDropStyle.LENS, sizeScale = -1f).height.value, 1e-4f)
+    }
+
+    @Test
+    fun `magnify and impact gains stack on the style base`() {
+        // 图标放大加成叠加在档位基准之上（上限 +25%）；触碰弹性倍率原样进规格。
+        val base = resolveDropSpec(LiquidDropStyle.BEAD)
+        assertEquals(base.iconMagnification, resolveDropSpec(LiquidDropStyle.BEAD, magnifyGain = Float.NaN).iconMagnification, 1e-6f)
+        assertEquals(base.iconMagnification + 0.25f, resolveDropSpec(LiquidDropStyle.BEAD, magnifyGain = 1f).iconMagnification, 1e-5f)
+        assertEquals(base.iconMagnification + 0.25f, resolveDropSpec(LiquidDropStyle.BEAD, magnifyGain = 3f).iconMagnification, 1e-5f)
+        assertEquals(1f, base.impactGain, 0f)
+        assertEquals(2f, resolveDropSpec(LiquidDropStyle.BEAD, impactGain = 9f).impactGain, 0f)
+        assertEquals(0f, resolveDropSpec(LiquidDropStyle.BEAD, impactGain = -1f).impactGain, 0f)
+        assertEquals(1f, resolveDropSpec(LiquidDropStyle.BEAD, impactGain = Float.NaN).impactGain, 0f)
+    }
+
+    @Test
+    fun `tint gain multiplies the style tint`() {
+        // 染色强度：档位基准 × 倍率（钳位 0.25..2；NaN → 1）；其余光学量不动。
+        val base = resolveContainerSpec(LiquidContainerStyle.FLOATING)
+        assertEquals(base.tintGain * 2f, resolveContainerSpec(LiquidContainerStyle.FLOATING, tintGain = 2f).tintGain, 1e-6f)
+        assertEquals(base.tintGain * 0.25f, resolveContainerSpec(LiquidContainerStyle.FLOATING, tintGain = 0f).tintGain, 1e-6f)
+        assertEquals(base.tintGain, resolveContainerSpec(LiquidContainerStyle.FLOATING, tintGain = Float.NaN).tintGain, 1e-6f)
+        val double = resolveContainerSpec(LiquidContainerStyle.FLOATING, tintGain = 2f)
+        assertEquals(base.refractionStrength, double.refractionStrength, 0f)
+        assertEquals(base.blurDp, double.blurDp, 0.0)
+    }
 }
