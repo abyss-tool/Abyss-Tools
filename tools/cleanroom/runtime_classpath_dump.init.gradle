@@ -98,8 +98,15 @@ gradle.projectsEvaluated {
             // ── ③ 许可证据 POM：向仓库逐个取 <坐标>@pom（分离配置、非传递），再沿 <parent> 链
             //     向上取父 POM（≤ 3 级）与 KMP 根模块 POM。取不到的如实登记 pomMissing。
             def pomDir = new File(target.parentFile, 'poms')
-            // 先清空上次残留：证据目录里只能有本次取到的 POM
-            if (pomDir.isDirectory()) pomDir.deleteDir()
+            // 先清空上次残留：证据目录里只能有本次取到的 POM。不跟随符号链接（独立复审 N1）：
+            // poms/ 本身是链接 → 只删链接；是目录 → 只删其中的 *.xml 文件，不递归进子目录 / 链接。
+            if (java.nio.file.Files.isSymbolicLink(pomDir.toPath())) {
+                java.nio.file.Files.deleteIfExists(pomDir.toPath())
+            } else if (pomDir.isDirectory()) {
+                pomDir.listFiles().each { f ->
+                    if (f.isFile() && !java.nio.file.Files.isSymbolicLink(f.toPath()) && f.name.endsWith('.xml')) f.delete()
+                }
+            }
             pomDir.mkdirs()
             def poms = [:]            // gav -> [sha256, file]（取不到 = null）
             def pomMissing = [] as Set        // 自身 POM 取不到的模块

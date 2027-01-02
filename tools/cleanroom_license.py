@@ -128,6 +128,9 @@ class PomIndex:
                 self.rejected[gav] = "record without file"
                 continue
             rel = rec["file"]
+            if not isinstance(rel, str):
+                self.rejected[gav] = "record without file"
+                continue
             if rel.startswith("/") or "\\" in rel or any(part in ("..", "") for part in rel.split("/")) or not rel.startswith("poms/"):
                 self.rejected[gav] = "file must be a relative path under poms/"
                 continue

@@ -407,7 +407,8 @@ class Artifact:
     license_family: str = "UNCLASSIFIED"
     license_spdx: str = ""
     license_evidence: str = ""
-    # 许可证据来源：pom / parent-pom / kmp-root-pom / embedded / fallback / none
+    # 许可证据来源：pom / parent-pom / kmp-root-pom（索引证据）；同名 -cache 后缀 = 索引无记录、回退 Gradle 缓存；
+    # embedded = 构件内嵌 LICENSE；fallback = 证据表；none = 无证据（UNCLASSIFIED）
     license_source: str = "none"
 
     @property
@@ -1265,6 +1266,9 @@ def main(argv=None) -> int:
     if rejected:
         print(f"WARNING: {len(rejected)} POM evidence entries REJECTED (no cache fallback; verdict FAIL): "
               + "; ".join(f"{g} ({r})" for g, r in list(rejected.items())[:10]))
+    if s["componentCount"] and result["classpath"].get("pomEvidenceDeclared", 0) == 0 and cache_sourced > 0:
+        print("WARNING: POM evidence index is empty — every license was sourced from the local Gradle cache "
+              "(v1 classpath JSON or poms/ missing). Re-run the init-script dump so the evidence is repository POMs pinned by SHA-256.")
     if s["componentCount"] and pom_sourced == 0:
         # CI 首跑（run 53273804749）就是这种形态：152/152「无 POM」——是许可证据没拿到，不是许可真的变了
         print("WARNING: 0 licenses sourced from POM — POM evidence unavailable (classpath JSON without poms/ or "
