@@ -426,7 +426,7 @@ class AnurSamplesTest {
     }
 
     @Test
-    fun `官方示例 app-info：按所选应用查 pkg.info，未安装时如实显示`() {
+    fun `官方示例 app-info：按所选应用查版本信息，未安装时如实显示`() {
         val manifest = loadSample("app-info.anur") ?: return
         assertEquals("abyss.sample.appinfo", manifest.id)
         val pkg = readyPkg("app-info.anur")!!
