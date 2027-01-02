@@ -10,13 +10,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -27,27 +28,29 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.SectionHeader
-import com.abyss.tools.core.designsystem.component.StatusChip
+import com.abyss.tools.core.designsystem.theme.hud.hudRightHanded
 import com.abyss.tools.core.github.DeviceCodeResponse
 import com.abyss.tools.core.github.GitHubAuthManager
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun AccountSectionPage(githubAuth: GitHubAuthManager?) {
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
-    val fallbackState = remember { kotlinx.coroutines.flow.MutableStateFlow(com.abyss.tools.core.github.GitHubAuthState(null, null)) }
+    val fallbackState = remember { MutableStateFlow(com.abyss.tools.core.github.GitHubAuthState(null, null)) }
     val state by (githubAuth?.state ?: fallbackState).collectAsState()
     var message by remember { mutableStateOf<String?>(null) }
     var device by remember { mutableStateOf<DeviceCodeResponse?>(null) }
     var deviceStatus by remember { mutableStateOf("等待授权…") }
 
-    val fallbackRecommend = remember { kotlinx.coroutines.flow.MutableStateFlow(false) }
+    val fallbackRecommend = remember { MutableStateFlow(false) }
     // #502/#506：code 交换提示需要 client_secret 时自动切到设备码登录（UI 换设备码态）
     val recommendDevice by (githubAuth?.recommendDeviceFlow ?: fallbackRecommend).collectAsState()
     LaunchedEffect(recommendDevice) {
@@ -70,72 +73,177 @@ internal fun AccountSectionPage(githubAuth: GitHubAuthManager?) {
             .padding(bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SectionHeader(title = "GitHub 绑定")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "登录只用于需要身份的入口（反馈提交等），不影响其它功能",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            StatusChip(
-                text = when {
-                    githubAuth == null -> "未接线"
-                    !githubAuth.isConfigured -> "未配置 Client ID"
-                    state.isLoggedIn -> "@${state.user?.login}"
-                    else -> "未登录"
-                },
-                tone = if (state.isLoggedIn) ChipTone.OK else ChipTone.NEUTRAL,
-            )
-        }
-        if (state.isLoggedIn) {
-            state.user?.let { user ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(text = user.name ?: user.login, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                    Text(text = "@${user.login} · id ${user.id}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            OutlinedButton(onClick = { githubAuth?.logout(); message = "已解除绑定" }) {
-                Text("解除绑定", color = MaterialTheme.colorScheme.primary)
-            }
-        } else {
-            Button(onClick = {
-                val request = githubAuth?.startLogin()
-                request?.onSuccess { if (!safeOpenUri(uriHandler, it.authorizeUrl)) message = "没有可打开链接的应用" }
-                    ?.onFailure { message = it.message }
-            }) {
-                Text("绑定 GitHub", color = MaterialTheme.colorScheme.onPrimary)
-            }
-            Spacer(Modifier.size(4.dp))
-            OutlinedButton(onClick = {
-                scope.launch {
-                    githubAuth?.startDeviceLogin()
-                        ?.onSuccess { deviceStatus = "打开 GitHub 输入设备码后授权"; device = it }
-                        ?.onFailure { message = it.message }
-                }
-            }) {
-                Text("设备码登录（备用）", color = MaterialTheme.colorScheme.primary)
-            }
-            device?.let { d ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                    Text(text = "设备码", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(text = d.userCode, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
-                    Text(text = deviceStatus, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedButton(onClick = { if (!safeOpenUri(uriHandler, d.verificationUri)) message = "没有可打开链接的应用" }) {
-                        Text("打开 ${d.verificationUri.removePrefix("https://")}", color = MaterialTheme.colorScheme.primary)
+        SectionHeader(title = "账号")
+
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = MaterialTheme.shapes.large,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (state.isLoggedIn) {
+                    val user = state.user
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GitHubAvatar(
+                            avatarUrl = user?.avatarUrl,
+                            fallbackText = user?.login ?: "",
+                            size = 72.dp,
+                            githubAuth = githubAuth,
+                        )
+                        Spacer(Modifier.size(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = user?.name?.takeIf { it.isNotBlank() } ?: user?.login.orEmpty(),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Spacer(Modifier.size(2.dp))
+                            Text(
+                                text = "@${user?.login.orEmpty()}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.size(8.dp))
+                            LabeledStatusChip("已绑定", ChipTone.OK)
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "GitHub ID",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "${user?.id ?: 0L}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    user?.htmlUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                        TextButton(onClick = { if (!safeOpenUri(uriHandler, url)) message = "没有可打开链接的应用" }) {
+                            Text("查看 GitHub 主页", color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) }
+                        OutlinedButton(onClick = { githubAuth?.logout(); message = "已解除绑定" }) {
+                            Text("解除绑定", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        GitHubAvatar(
+                            avatarUrl = null,
+                            fallbackText = "",
+                            size = 72.dp,
+                            githubAuth = githubAuth,
+                        )
+                        Spacer(Modifier.size(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "GitHub 账号",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(Modifier.size(8.dp))
+                                LabeledStatusChip("未绑定", ChipTone.NEUTRAL)
+                            }
+                            Spacer(Modifier.size(4.dp))
+                            Text(
+                                text = "登录只用于反馈提交等需要身份的入口，不影响其它功能",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (githubAuth == null || !githubAuth.isConfigured) {
+                        Text(
+                            text = if (githubAuth == null) "账号服务未接线" else "未配置 GITHUB_OAUTH_CLIENT_ID",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (hudRightHanded()) { Spacer(Modifier.weight(1f)) }
+                        Button(
+                            enabled = githubAuth != null && device == null,
+                            onClick = {
+                                val request = githubAuth?.startLogin()
+                                request?.onSuccess { if (!safeOpenUri(uriHandler, it.authorizeUrl)) message = "没有可打开链接的应用" }
+                                    ?.onFailure { message = it.message }
+                            },
+                        ) {
+                            Text("绑定 GitHub", color = MaterialTheme.colorScheme.onPrimary)
+                        }
+                        OutlinedButton(
+                            enabled = githubAuth != null && device == null,
+                            onClick = {
+                                scope.launch {
+                                    githubAuth?.startDeviceLogin()
+                                        ?.onSuccess { deviceStatus = "打开 GitHub 输入设备码后授权"; device = it }
+                                        ?.onFailure { message = it.message }
+                                }
+                            },
+                        ) {
+                            Text("设备码登录（备用）", color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
             }
         }
+
+        device?.let { d ->
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = "在浏览器打开并输入以下设备码",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    Text(
+                        text = d.userCode,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = deviceStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                    OutlinedButton(onClick = { if (!safeOpenUri(uriHandler, d.verificationUri)) message = "没有可打开链接的应用" }) {
+                        Text("打开授权页面", color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+
         message?.let {
-            Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

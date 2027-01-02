@@ -15,6 +15,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -88,6 +89,56 @@ class GitHubApiClient(private val client: OkHttpClient) {
 
     /** 401 = token 失效（用于启动恢复时清理死 token）。 */
     fun isUnauthorized(failure: Throwable): Boolean = (failure as? IOException)?.message?.contains("401") == true
+
+    /**
+     * 头像字节下载（`GET avatar_url`）：域白名单 + 体积上限 512 KB。
+     * 头像只是装饰，失败一律按「无头像」由 UI 回退首字母，不影响登录态。
+     */
+    suspend fun fetchAvatar(avatarUrl: String): Result<ByteArray> = withContext(Dispatchers.IO) {
+        ioCall {
+            val url = avatarUrl.toHttpUrlOrNull() ?: throw IOException("头像地址非法")
+            if (!isAllowedAvatarUrl(url.scheme, url.host)) throw IOException("头像域名不在白名单")
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "Abyss-Tools")
+                .get()
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("头像 HTTP ${response.code}")
+                val finalUrl = response.request.url
+                if (!isAllowedAvatarUrl(finalUrl.scheme, finalUrl.host)) {
+                    throw IOException("头像重定向落点不在白名单")
+                }
+                val body = response.body ?: throw IOException("头像空响应")
+                if (body.contentLength() > MAX_AVATAR_BYTES) throw IOException("头像体积超限")
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8 * 1024)
+                var total = 0
+                body.byteStream().use { input ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        total += read
+                        if (total > MAX_AVATAR_BYTES) throw IOException("头像体积超限")
+                        out.write(buffer, 0, read)
+                    }
+                }
+                out.toByteArray()
+            }
+        }
+    }
+
+    companion object {
+        /** 头像体积上限（GitHub 头像通常 < 100 KB，512 KB 冗余防线）。 */
+        const val MAX_AVATAR_BYTES: Long = 512L * 1024L
+
+        /** 头像域白名单：仅 GitHub 头像 CDN（`avatars.githubusercontent.com` 等）。 */
+        fun isAllowedAvatarUrl(scheme: String?, host: String?): Boolean =
+            scheme == "https" && host != null &&
+                (host == "avatars.githubusercontent.com" ||
+                    host == "github.com" ||
+                    host.endsWith(".githubusercontent.com"))
+    }
 
     private suspend inline fun <T> ioCall(crossinline block: () -> T): Result<T> = try {
         Result.success(block())

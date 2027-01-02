@@ -376,6 +376,7 @@ private fun PagingScreenRouter(
                 onOpenSection = { backStack.push(Screen.SettingsSection(it)) },
                 launcherIcons = registry.launcherIconGateway,
                 bottomClearance = bottomClearance,
+                githubAuth = registry.githubAuth,
             )
 
             // N-NXS-001 M4：归墟引擎控制台独立页（仪表盘首屏卡 / 工具箱页头 /
