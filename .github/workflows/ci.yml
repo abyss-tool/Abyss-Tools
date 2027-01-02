@@ -425,7 +425,7 @@ jobs:
           python3 tools/cleanroom_bytescan.py --apk "$APK" \
             --classpath "$RUNNER_TEMP/cleanroom/releaseRuntimeClasspath.json" \
             --gradle-cache "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1" \
-            --baseline tools/cleanroom_bytescan_baseline.json --check \
+            --baseline tools/cleanroom_bytescan_baseline.json --check --require-pom-evidence \
             --out-json "$RUNNER_TEMP/cleanroom/cleanroom-bytescan.json" \
             --out-md "$RUNNER_TEMP/cleanroom/report.md"
           {

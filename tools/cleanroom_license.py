@@ -115,38 +115,84 @@ class PomIndex:
         self.rejected: Dict[str, str] = {}
         self.schema = ""
         self.declared = 0
+        self.poms_dir_is_symlink = False
         try:
             data = json.loads(classpath_json.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return
+        except FileNotFoundError:
+            return  # classpath JSON 本身缺席由 run_scan 的前置解析报错；这里保持「空索引」语义
+        except (OSError, ValueError) as e:
+            raise ValueError(f"POM 索引所在 classpath JSON 不可解析：{classpath_json}（{e}）") from e
         self.schema = data.get("schema", "")
         base = classpath_json.parent.resolve()
         poms_dir = base / "poms"
-        for gav, rec in (data.get("poms") or {}).items():
+        raw_index = data.get("poms") or {}
+        if not isinstance(raw_index, dict):
+            # 容器类型错误：整份索引作废（fail-closed，人话错误——第五轮复审 F5-4/F5-10）
+            self.rejected["<poms>"] = "poms index must be a JSON object"
+            self.declared = 1
+            return
+        # poms/ 本身是符号链接 → 整份索引不采信（N1 已在写入侧堵住，这里做纵深防御——F5-5）
+        self.poms_dir_is_symlink = poms_dir.is_symlink()
+        for gav, rec in raw_index.items():
             self.declared += 1
-            if not isinstance(rec, dict) or not rec.get("file"):
+            if not isinstance(gav, str) or not isinstance(rec, dict) or not rec.get("file"):
                 self.rejected[gav] = "record without file"
                 continue
             rel = rec["file"]
             if not isinstance(rel, str):
                 self.rejected[gav] = "record without file"
                 continue
-            if rel.startswith("/") or "\\" in rel or any(part in ("..", "") for part in rel.split("/")) or not rel.startswith("poms/"):
-                self.rejected[gav] = "file must be a relative path under poms/"
+            # 只接受 init script 的命名约定 poms/<sha256>.xml（扁平、无 `.` 段、无子目录——F5-5）
+            sha = rec.get("sha256", "")
+            if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
+                self.rejected[gav] = "sha256 missing or malformed"
+                continue
+            if rel != f"poms/{sha}.xml" or rel.startswith("/") or "\\" in rel:
+                self.rejected[gav] = "file must be poms/<sha256>.xml (flat, relative)"
                 continue
             path = base / rel
-            if path.is_symlink() or not path.is_file() or poms_dir.resolve() not in path.resolve().parents:
+            if self.poms_dir_is_symlink or path.is_symlink() or not path.is_file() or poms_dir.resolve() not in path.resolve().parents:
                 self.rejected[gav] = "missing file / symlink / outside poms/"
-                continue
-            sha = rec.get("sha256", "")
-            if not re.fullmatch(r"[0-9a-f]{64}", sha):
-                self.rejected[gav] = "sha256 missing or malformed"
                 continue
             if sha256_bytes(path.read_bytes()) != sha:
                 self.rejected[gav] = "sha256 mismatch"
                 continue
+            # 索引键 ↔ POM 自身坐标绑定（groupId/artifactId/version，缺省继承 <parent>——F5-6）
+            coords = pom_coordinates(path)
+            if coords is None:
+                self.rejected[gav] = "pom unparsable"
+                continue
+            if f"{coords[0]}:{coords[1]}:{coords[2]}" != gav:
+                self.rejected[gav] = f"pom coordinates mismatch ({'/'.join(coords)})"
+                continue
             self.index[gav] = path
             self.digests[gav] = sha
+
+
+def pom_coordinates(pom_path: Path) -> Optional[Tuple[str, str, str]]:
+    """读 POM 自身坐标 (groupId, artifactId, version)；groupId / version 缺省时按 Maven 语义继承 <parent>。"""
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.parse(pom_path).getroot()
+    except (ET.ParseError, OSError):
+        return None
+
+    def local(tag: str) -> str:
+        return tag.rsplit("}", 1)[-1]
+
+    def child(elem, name):
+        for c in elem:
+            if local(c.tag) == name:
+                return (c.text or "").strip()
+        return None
+
+    parent = next((c for c in root if local(c.tag) == "parent"), None)
+    group = child(root, "groupId") or (child(parent, "groupId") if parent is not None else None)
+    version = child(root, "version") or (child(parent, "version") if parent is not None else None)
+    artifact = child(root, "artifactId")
+    if not (group and artifact and version):
+        return None
+    return group, artifact, version
 
 
 def find_pom(pom_index: "PomIndex", gradle_cache: Path, group: str, name: str, version: str) -> Tuple[Optional[Path], str]:

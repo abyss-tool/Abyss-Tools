@@ -123,6 +123,14 @@ gradle.projectsEvaluated {
                     if (pf == null || !pf.isFile()) { poms[gav] = null; return null }
                     def sha = digest(pf)
                     def dest = new File(pomDir, "${sha}.xml")
+                    // 目标路径若是预置的符号链接 / 非普通文件 → 不收编，先删再写（第五轮复审 F5-11）
+                    // 用 NOFOLLOW_LINKS 判定：悬空链接 exists() 为 false 会被跳过，随后写盘会跟随链接落到 poms/ 之外（第六轮复审 R6-3）
+                    def dp = dest.toPath()
+                    if (java.nio.file.Files.isSymbolicLink(dp) ||
+                            (java.nio.file.Files.exists(dp, java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
+                             !java.nio.file.Files.isRegularFile(dp, java.nio.file.LinkOption.NOFOLLOW_LINKS))) {
+                        java.nio.file.Files.deleteIfExists(dp)
+                    }
                     if (!dest.exists()) {
                         dest.withOutputStream { out -> pf.withInputStream { s -> out << s } }
                     }
