@@ -103,4 +103,15 @@ class GitHubCoreTest {
         assertTrue(body.contains("[邮箱已脱敏]"))
         assertTrue(body.contains("access_token=[已脱敏]"))
     }
+
+    @Test
+    fun avatarHostWhitelist_onlyGithubCdnHttps() {
+        assertTrue(GitHubApiClient.isAllowedAvatarUrl("https", "avatars.githubusercontent.com"))
+        assertTrue(GitHubApiClient.isAllowedAvatarUrl("https", "github.com"))
+        assertTrue(GitHubApiClient.isAllowedAvatarUrl("https", "user-images.githubusercontent.com"))
+        assertFalse(GitHubApiClient.isAllowedAvatarUrl("http", "avatars.githubusercontent.com"))
+        assertFalse(GitHubApiClient.isAllowedAvatarUrl("https", "evil.example.com"))
+        assertFalse(GitHubApiClient.isAllowedAvatarUrl("https", "evilgithubusercontent.com"))
+        assertFalse(GitHubApiClient.isAllowedAvatarUrl("https", null))
+    }
 }

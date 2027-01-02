@@ -1056,6 +1056,7 @@ fun AbyssRoot(
                                     onOpenSection = { backStack.push(Screen.SettingsSection(it)) },
                                     launcherIcons = registry.launcherIconGateway,
                                     bottomClearance = bottomClearance,
+                                    githubAuth = registry.githubAuth,
                                 )
 
                                 is Screen.SettingsSection -> SettingsSectionScreen(

@@ -1,6 +1,7 @@
 // 设置外壳：入口列表页 + 分区路由 + 公共页头。N-ENG-012 拆分批瘦身（分区实现见各 *SectionPage / 卡片文件）。
 package com.abyss.tools.feature.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,9 +17,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -31,7 +36,12 @@ import com.abyss.tools.core.common.LauncherIconGateway
 import com.abyss.tools.feature.wallpaper.InAppWallpaperController
 import com.abyss.tools.feature.background.BackgroundRepository
 import com.abyss.tools.core.designsystem.component.AbyssIcons
+import com.abyss.tools.core.designsystem.component.ChipTone
+import com.abyss.tools.core.designsystem.component.LabeledStatusChip
 import com.abyss.tools.core.designsystem.component.ListRowCard
+import com.abyss.tools.core.github.GitHubAuthManager
+import com.abyss.tools.core.github.GitHubAuthState
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.abyss.tools.core.designsystem.component.entranceStagger
 import com.abyss.tools.core.designsystem.component.hudHeaderDivider
 import com.abyss.tools.core.update.MirrorRouter
@@ -46,6 +56,8 @@ fun SettingsScreen(
     onOpenSection: (String) -> Unit,
     launcherIcons: LauncherIconGateway,
     bottomClearance: Dp,
+    /** GitHub 账号管理器：设置首页顶部「账号卡片」的头像 / 登录态来源；null = 占位未接线。 */
+    githubAuth: GitHubAuthManager? = null,
 ) {
     Box(
         modifier = Modifier
@@ -73,6 +85,16 @@ fun SettingsScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                // 顶部账号卡片：头像 + 登录态 + 入口（未绑定给引导，已绑定显示昵称）
+                item(key = "settings-account-card") {
+                    Box(Modifier.fillMaxWidth().entranceStagger(0)) {
+                        SettingsAccountCard(
+                            githubAuth = githubAuth,
+                            onOpenAccount = { onOpenSection(SettingsSections.ACCOUNT) },
+                        )
+                    }
+                    Spacer(Modifier.size(6.dp))
+                }
                 // 分区入口卡（FEAT-035）：错峰 Box 只包卡片（标题在页头，
                 // 不与卡片同框 —— v0.9.x「文字重叠」病灶防线）。
                 items(
@@ -99,6 +121,76 @@ fun SettingsScreen(
                 .align(Alignment.BottomCenter)
                 .padding(start = 16.dp, end = 16.dp, bottom = bottomClearance),
         )
+    }
+}
+
+/**
+ * 设置首页顶部账号卡片：圆形头像 + 昵称 / 状态 + 进入「账号」分区的入口。
+ * 未绑定时展示占位头像与引导文案；点击整卡进入账号分区完成绑定。
+ */
+@Composable
+private fun SettingsAccountCard(
+    githubAuth: GitHubAuthManager?,
+    onOpenAccount: () -> Unit,
+) {
+    val fallbackState = remember { MutableStateFlow(GitHubAuthState(token = null, user = null)) }
+    val state by (githubAuth?.state ?: fallbackState).collectAsState()
+    val user = state.user
+    val loggedIn = state.isLoggedIn
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .clickable(onClick = onOpenAccount),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GitHubAvatar(
+                avatarUrl = if (loggedIn) user?.avatarUrl else null,
+                fallbackText = if (loggedIn) user?.login.orEmpty() else "",
+                size = 52.dp,
+                githubAuth = githubAuth,
+            )
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = if (loggedIn) {
+                        user?.name?.takeIf { it.isNotBlank() } ?: user?.login.orEmpty()
+                    } else {
+                        "未绑定 GitHub"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.size(2.dp))
+                Text(
+                    text = when {
+                        loggedIn -> "@${user?.login.orEmpty()}"
+                        githubAuth == null -> "账号服务未接线"
+                        !githubAuth.isConfigured -> "未配置 GITHUB_OAUTH_CLIENT_ID"
+                        else -> "登录后可将反馈以你的账号提交，不影响其它功能"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            LabeledStatusChip(
+                text = if (loggedIn) "已绑定" else "未绑定",
+                tone = if (loggedIn) ChipTone.OK else ChipTone.NEUTRAL,
+            )
+            Spacer(Modifier.size(6.dp))
+            Icon(
+                imageVector = AbyssIcons.icon("arrow_forward"),
+                contentDescription = "打开账号",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
